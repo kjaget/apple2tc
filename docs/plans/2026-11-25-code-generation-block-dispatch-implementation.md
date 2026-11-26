@@ -1,8 +1,8 @@
 # Generation-aware Simple C: block-oriented dispatch implementation plan
 
-Status: **Iteration 3 implemented and approved at Review Gate 3.** The
-partial-overlay, active-generation/suffix, and write-targeted continuation
-follow-ups pass; broader combinations remain unproved.
+Status: **Iteration 3 approved at Review Gate 3; Iteration 4 Tasks 1-5
+implemented and validated; Review Gate 4 is pending.** Broader state and
+layout combinations remain unproved.
 This plan follows the [living design](2026-11-17-code-generation-switching.md)
 and the [first implementation plan](2026-11-20-code-generation-switching-implementation.md).
 The current emitter uses maintained validity metadata and block-oriented
@@ -839,18 +839,12 @@ representation, keep the states separate.
 3. **Test canonicalization in isolation — complete.** The helper-level
    regression and its current scope are recorded below. This task made no
    changes to generation-aware candidate selection.
-4. **Deduplicate before expensive work.** Integrate the canonical state list
-   before `Disas` construction and disassembly. Build each unique state once;
-   ensure all later candidate and block references use canonical IDs without
-   changing which code is available for dispatch.
-5. **Compare behavior and costs.** Run the focused generation-switch suite
-   and compare a duplicate-state fixture with its non-deduplicated behavior.
-   For Bolo, report raw generation count, exact canonical state count, number
-   of `Disas` constructions, output C size/line count and conversion time.
-   Reconcile the 34 segment-managed byte projections found above with the
-   full canonical-state count, including the effects of first-observation
-   seeding and effective range semantics. Explain any difference and verify
-   that no states were merged based only on a hash.
+4. **Deduplicate before expensive work — complete.** The CLI scans
+   materialized snapshots before constructing and fully disassembling each
+   candidate; implementation and scope are recorded below.
+5. **Compare behavior and costs — complete.** Focused behavior, Bolo counts,
+   output shape, syntax and timing have been measured below. The earlier
+   projection-only count has been reconciled against actual materialization.
 6. **Stop for review.** Present the equivalence definition, focused test
    results, Bolo measurements and representative generated C. Do not begin
    recording-side suppression or block-body sharing until the user reviews
@@ -861,11 +855,11 @@ representation, keep the states separate.
 #### Candidate construction
 
 The CLI loads the input binary once and uses the same binary, run-data path,
-start configuration and supported options for all candidates. In
-generation-aware mode, `generationStateCount()` is the number of entries in
-`RuntimeData::generations`. Candidate index `i` selects generation state `i`;
-the first `Disas` object is reused for index 0 and later candidates get fresh
-objects. Each object runs `Disas::run()` and materializes its state before
+start configuration and supported options for all candidates. The current
+generation-aware path uses one scratch materializer to scan the
+`RuntimeData::generations` entries and retain representative source indices.
+It then runs a full candidate `Disas` only for each representative. Each full
+candidate materializes its selected cumulative generation before
 `identifyAsmBlocks()`.
 
 The state-specific process in `Disas::materializeGenerationState()` is:
@@ -915,9 +909,12 @@ states.
   flag.
 - `BaseStats`, `Branches`, the input binary and its initial memory-range
   configuration, and the accepted command-line configuration are shared
-  during one candidate pass. `--generation-aware` rejects `--rom`,
-  `--language-card`, `--code-at` and `--inline-str`; do not silently widen
-  this iteration to those modes.
+  during one candidate pass. `--generation-aware` supports `--code-at`:
+  asserted targets are seeded into every candidate state's disassembly while
+  the recording remains unchanged. Recorded destinations are also seeded for
+  indirect JMPs and absolute JSR/JMP instructions whose operands differ from
+  the candidate's first-observed bytes or are marked as changed. `--rom`,
+  `--language-card` and `--inline-str` remain unsupported.
 
 #### Existing late equivalence check and key implications
 
@@ -1021,6 +1018,9 @@ the input, so it must share generation 0's representative while retaining
 earlier overlays and bytes outside the segment. A later one-byte change must
 produce a new representative. Separate cases verify that equal memory bytes
 do not merge when range semantics or the observed-code map differ.
+The test also forces all snapshots into one hash bucket and verifies that
+exactly equal snapshots merge while different range or observed-code contents
+remain separate.
 
 The test target is included in the focused
 [`generation-switch-test.sh`](../../tests/generation-switch-test.sh) suite.
@@ -1031,11 +1031,9 @@ build`, and `git diff --check`. The generation-switch fixture output remains
 29,913 bytes / 876 lines with 12 dirty guards, 12 block selectors and 12
 whole-state counter checks.
 
-This is deliberately a helper-level test only: `Disas` materialization and
-the generation-aware CLI do not use the canonicalizer yet. No production
-candidate is skipped, and runtime behavior is unchanged. Iteration 4's next
-task must construct these snapshots from real materialized candidates and
-intern them before duplicate `Disas` work.
+At this point the test exercised the helper in isolation. Task 4 below
+integrates it with real materialized candidates; the focused regression
+continues to cover both layers.
 
 ### Task 4 result: intern states before full disassembly
 
@@ -1063,15 +1061,59 @@ The main switch fixture is now 29,609 bytes / 868 lines, with the same 12
 dirty guards, 12 block selectors and 12 whole-state counter checks as before
 deduplication.
 
-On the 1,500-frame Bolo recording, the scan retained **31** representative
-states from 7,614 generation entries; the generated output was 3,535,748
-bytes / 85,398 lines and one run took 9.17 seconds. This is an initial
-measurement, not a before/after benchmark. The earlier analysis found 34
-distinct segment-managed byte projections. That projection count is not
-silently treated as the expected canonical count; Task 5 must reconcile the
-difference against the full materialized-state definition, particularly
-first-observation seeding and mapping semantics. No conclusion about a
-recording-format change follows from this result.
+### Task 5 result: behavior and cost comparison
+
+The duplicate-state regression appends a generation with no code segments to
+the switch recording. Its registers are copied from the preceding generation.
+The generated C is byte-identical with and without that appended entry, so the
+no-op candidate does not change emitted code or dispatch IDs. The existing
+focused suite also compares generated execution with interpreter results for
+the switch, preloaded, delayed, same-block, validity and partial-overlay
+fixtures. It passes with deduplication enabled.
+
+The canonicalizer test forces collisions by supplying a constant hash
+function. Distinct snapshots that collide remain separate, while an identical
+snapshot reuses its representative; this verifies exact equality rather than
+hash-only merging.
+
+For the 1,500-frame Bolo recording:
+
+| Measure | Result |
+| --- | ---: |
+| Raw generation entries | 7,614 |
+| Full candidate snapshots retained | 31 |
+| Full candidate disassemblies | 31 |
+| `Disas` objects total | 32 (one scratch materializer plus 31 candidates) |
+| Generated C | 3,535,748 bytes / 85,398 lines |
+| Conversion time | 9.17 seconds (one measured run) |
+| Generated C syntax check | Passed with `cc -std=gnu11 -pthread -Iinclude -fsyntax-only` |
+
+The prior count of 34 used a segment-managed byte projection initialized
+with input-binary bytes and `$FF` for unbacked memory. The actual
+generation-state materializer first seeds eligible unmapped bytes from
+`FirstInstructions`, so those projection differences are not always state
+differences. An independent reconstruction using the opcode instruction
+sizes and the materializer's mapped/unmapped seeding rule produced 31 full
+snapshots and the same first-representative generation indices as the C++
+scanner. Specifically, segment projections for generations 0, 1 and 2
+collapse to one materialized state; projections for generations 3, 4 and 5
+collapse to another. For example, at `$0CEE` and `$0ECE`, the projection
+treated an omitted segment byte as `$FF`, while `FirstInstructions` supplies
+the same byte as the corresponding explicit segment. Effective range and
+observed-code comparison produced no additional Bolo distinctions.
+
+This reconciles 34 projection images to 31 actual materialized snapshots
+without weakening equality: all snapshot components are compared after hash
+lookup, and collision behavior is tested directly. The 9.17-second result is
+a single-run measurement; no same-machine full 7,614-candidate baseline was
+completed, so it is not presented as a before/after speedup. The switch
+fixture is 29,609 bytes / 868 lines, with 12 dirty guards, 12 block selectors
+and 12 whole-state counter checks.
+
+Validation passed: `ninja -C build tools/apple2tc/apple2tc
+tests/apple2tc/generation-state-canonicalization-test`, `bash -n
+tests/generation-switch-test.sh`, `bash tests/generation-switch-test.sh
+build`, the Bolo generated-C syntax check above, and `git diff --check`.
 
 ### Deferred follow-ups
 

@@ -17,6 +17,10 @@ static void check(bool condition, const char *message) {
   }
 }
 
+static uint64_t constantHash(const generation_state::Snapshot &) {
+  return 0;
+}
+
 static generation_state::Snapshot baseSnapshot() {
   generation_state::Snapshot snapshot;
   snapshot.memory.fill(0xff);
@@ -76,12 +80,14 @@ static void testMappingAndObservedCodeArePartOfState() {
   auto differentObservation = base;
   differentObservation.observedCode.emplace(0xc600, std::array<uint8_t, 3>{0xa9, 0x11, 0x60});
 
-  Canonicalizer canonicalizer;
+  Canonicalizer canonicalizer(constantHash);
   const auto original = canonicalizer.intern(base);
   const auto mapping = canonicalizer.intern(differentMapping);
   const auto observation = canonicalizer.intern(differentObservation);
-  check(original.inserted && mapping.inserted && observation.inserted,
-        "range semantics and observed code each distinguish states");
+  const auto repeated = canonicalizer.intern(base);
+  check(original.inserted && mapping.inserted && observation.inserted &&
+            !repeated.inserted && repeated.representative == original.representative,
+        "exact equality distinguishes state fields even when hashes collide");
   check(canonicalizer.size() == 3, "all semantically distinct snapshots remain separate");
 }
 

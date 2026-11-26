@@ -11,9 +11,19 @@ cd "$(dirname "$0")"
 "$build/tests/apple2tc/generation-state-canonicalization-test"
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
+  "$tmp/code-at.b33" "$tmp/code-at.json" "$tmp/code-at.txt" \
+  "$tmp/code-at-generated.c" "$tmp/code-at.log" "$tmp/code-at-generate.log" \
+  "$tmp/dynamic-jmp.b33" "$tmp/dynamic-jmp.json" "$tmp/dynamic-jmp.log" \
+  "$tmp/dynamic-jmp-generated.c" \
+  "$tmp/dynamic-jsr.b33" "$tmp/dynamic-jsr.json" "$tmp/dynamic-jsr.log" \
+  "$tmp/dynamic-jsr-generated.c" \
   "$tmp/no-transition.b33" "$tmp/same-block.b33" "$tmp/states.b33" "$tmp/switch.ram" \
   "$tmp/partial-instruction.b33" "$tmp/partial-instruction.json" \
   "$tmp/rom-call.b33" "$tmp/rom-call.json" "$tmp/rom-call-generated.c" \
+  "$tmp/indirect-branch.b33" "$tmp/indirect-branch.json" \
+  "$tmp/dynamic-operand.b33" "$tmp/dynamic-operand.json" \
+  "$tmp/dynamic-operand-generated.c" "$tmp/dynamic-operand-driver.o" \
+  "$tmp/dynamic-operand-run" \
   "$tmp/disk2-rom.b33" "$tmp/disk2-rom.json" \
   "$tmp/peripheral-rom.b33" "$tmp/peripheral-rom.json" "$tmp/io-code.b33" \
   "$tmp/io-code.json" "$tmp/upper-write-driver.o" "$tmp/upper-write-run" \
@@ -87,6 +97,35 @@ trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
 "$build/tools/a6502/a6502" generation-state.s "$tmp/states.b33"
 "$build/tools/a6502/a6502" generation-switch-ambiguous.s "$tmp/ambiguous.b33"
 "$build/tools/a6502/a6502" generation-switch-independent.s "$tmp/independent.b33"
+"$build/tools/a6502/a6502" generation-dynamic-jmp.s "$tmp/dynamic-jmp.b33"
+"$build/tools/a6502/a6502" generation-dynamic-jsr.s "$tmp/dynamic-jsr.b33"
+"$build/tools/a6502/a6502" generation-code-at.s "$tmp/code-at.b33"
+if ! "$build/tools/a2run/a2run" "$tmp/code-at.b33" --collect --limit=20 --frames=150 \
+    --out="$tmp/code-at.json" >"$tmp/code-at.log" 2>&1; then
+  cat "$tmp/code-at.log" >&2
+  exit 1
+fi
+printf '$0400 $0500\n' >"$tmp/code-at.txt"
+"$build/tools/apple2tc/apple2tc" "$tmp/code-at.b33" --generation-aware \
+  --run-data="$tmp/code-at.json" --code-at="$tmp/code-at.txt" \
+  >"$tmp/code-at-generated.c" 2>"$tmp/code-at-generate.log"
+grep -q 'case 0x0500:' "$tmp/code-at-generated.c"
+if ! "$build/tools/a2run/a2run" "$tmp/dynamic-jmp.b33" --collect --limit=20 --frames=150 \
+    --out="$tmp/dynamic-jmp.json" >"$tmp/dynamic-jmp.log" 2>&1; then
+  cat "$tmp/dynamic-jmp.log" >&2
+  exit 1
+fi
+"$build/tools/apple2tc/apple2tc" "$tmp/dynamic-jmp.b33" --generation-aware \
+  --run-data="$tmp/dynamic-jmp.json" >"$tmp/dynamic-jmp-generated.c"
+grep -q 'case 0x0500:' "$tmp/dynamic-jmp-generated.c"
+if ! "$build/tools/a2run/a2run" "$tmp/dynamic-jsr.b33" --collect --limit=20 --frames=150 \
+    --out="$tmp/dynamic-jsr.json" >"$tmp/dynamic-jsr.log" 2>&1; then
+  cat "$tmp/dynamic-jsr.log" >&2
+  exit 1
+fi
+"$build/tools/apple2tc/apple2tc" "$tmp/dynamic-jsr.b33" --generation-aware \
+  --run-data="$tmp/dynamic-jsr.json" >"$tmp/dynamic-jsr-generated.c"
+grep -q 'case 0x0500:' "$tmp/dynamic-jsr-generated.c"
 for name in switch preloaded delayed no-transition same-block validity-rmw validity-indirect-hit; do
   if ! "$build/tools/a2run/a2run" "$tmp/$name.b33" --collect --limit=20 --frames=150 \
       --snapshot-at=0380 --snapshot-out="$tmp/$name.ram" --out="$tmp/$name.json" \
@@ -472,6 +511,27 @@ with rom_call_output_path.open("w") as stream:
 assert rom_call_result.returncode == 0, rom_call_result.stderr
 assert "case 0xd393:" in rom_call_output_path.read_text()
 
+indirect_branch_binary = tmp / "indirect-branch.b33"
+indirect_branch_binary.write_bytes(
+    bytes([0x00, 0x03, 0x06, 0x00, 0x6c, 0x04, 0x03, 0xea, 0x00, 0x04]))
+indirect_branch_recording = {
+    "BranchTargets": [0x400],
+    "Branches": {"768": [0x400]},
+    "FirstInstructions": [
+        [0x300, 0x6c, 0x04, 0x03, False],
+        [0x400, 0x60, 0x00, 0x00, False],
+    ],
+    "generations": [{"regs": rom_regs, "code": []}],
+}
+indirect_branch_path = tmp / "indirect-branch.json"
+indirect_branch_path.write_text(json.dumps(indirect_branch_recording))
+indirect_branch_result = subprocess.run(
+    [str(apple2tc), str(indirect_branch_binary), "--generation-aware",
+     f"--run-data={indirect_branch_path}"],
+    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+assert indirect_branch_result.returncode == 0, indirect_branch_result.stderr
+assert "case 0x0400:" in indirect_branch_result.stdout
+
 disk2_rom_binary = tmp / "disk2-rom.b33"
 disk2_rom_binary.write_bytes(bytes([0x00, 0x03, 0x03, 0x00, 0x4c, 0x00, 0xc6]))
 disk2_rom_recording = {
@@ -564,6 +624,54 @@ assert unsupported_upper_memory.returncode != 0 and \
 
 print("Generation interpreter and recording checks passed")
 PY
+
+python3 - "$tmp" "$build/tools/apple2tc/apple2tc" <<'PY'
+import json
+import pathlib
+import subprocess
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+apple2tc = pathlib.Path(sys.argv[2])
+binary = tmp / "dynamic-operand.b33"
+binary.write_bytes(bytes([
+    0x00, 0x03, 0x0d, 0x00,
+    0xa9, 0x10,
+    0x8d, 0x0b, 0x03,
+    0xa9, 0x00,
+    0x8d, 0x0b, 0x03,
+    0x4c, 0x00, 0x04,
+]))
+regs = dict(pc=0x300, a=0, x=0, y=0, status=0x20, sp=0xff)
+recording = {
+    "BranchTargets": [0x400],
+    "Branches": {"778": [0x400]},
+    "FirstInstructions": [
+        [0x300, 0xa9, 0x10, 0x8d, False],
+        [0x302, 0x8d, 0x0b, 0x03, False],
+        [0x305, 0xa9, 0x00, 0x8d, False],
+        [0x307, 0x8d, 0x0b, 0x03, False],
+        [0x30a, 0x4c, 0x00, 0x04, False],
+        [0x400, 0x4c, 0x00, 0x04, False],
+    ],
+    "generations": [{"regs": regs, "code": []}],
+}
+recording_path = tmp / "dynamic-operand.json"
+recording_path.write_text(json.dumps(recording))
+generated_path = tmp / "dynamic-operand-generated.c"
+with generated_path.open("w") as stream:
+    result = subprocess.run(
+        [str(apple2tc), str(binary), "--generation-aware",
+         f"--run-data={recording_path}"],
+        stdout=stream, stderr=subprocess.PIPE, text=True)
+assert result.returncode == 0, result.stderr
+PY
+cc -std=c11 -I../include -I"$tmp" -c generation-dynamic-operand-driver.c \
+  -o "$tmp/dynamic-operand-driver.o"
+c++ "$tmp/dynamic-operand-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/dynamic-operand-run"
+"$tmp/dynamic-operand-run"
+echo "Runtime-written JMP operands do not trigger generation matching"
 
 cc -std=c11 -I../include -I"$tmp" -c generation-switch-independent-driver.c \
   -o "$tmp/independent-driver.o"

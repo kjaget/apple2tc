@@ -259,11 +259,11 @@ int main(int argc, char **argv) {
     return 2;
   }
   if (generationAware &&
-      (noGenerations || languageCard || rom || !codeAtPath.empty() || !inlineStrPath.empty() ||
+      (noGenerations || languageCard || rom || !inlineStrPath.empty() ||
        generationState.has_value())) {
     fprintf(stderr,
             "--generation-aware cannot be combined with --no-gen, --generation-state, "
-            "--language-card, --rom, --code-at, or --inline-str\n");
+            "--language-card, --rom, or --inline-str\n");
     return 2;
   }
   if (generationAware && runDataPath.empty()) {

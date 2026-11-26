@@ -602,8 +602,6 @@ void Disas::run(bool noGenerations) {
     throw std::runtime_error("--generation-state cannot be combined with --no-gen");
   if (generationState_ && languageCard_)
     throw std::runtime_error("--generation-state does not support --language-card");
-  if (generationState_ && !codeAt_.empty())
-    throw std::runtime_error("--generation-state does not support --code-at");
   if (generationState_ && !inlineStr_.empty())
     throw std::runtime_error("--generation-state does not support --inline-str");
 
@@ -709,12 +707,46 @@ void Disas::run(bool noGenerations) {
 
   identifyAsmBlocks();
 
-  if (runData_ && !generationState_) {
+  if (runData_) {
     unsigned newBlocks = 0;
-    for (auto addr : runData_->branchTargets) {
-      AsmBlock *block = addWork(addr, nullptr);
-      // Count how many unfinished blocks are created.
-      newBlocks += !block->size();
+    if (!generationState_) {
+      for (auto addr : runData_->branchTargets) {
+        AsmBlock *block = addWork(addr, nullptr);
+        newBlocks += !block->size();
+      }
+    } else {
+      for (const CodeAtEdge &edge : codeAt_) {
+        AsmBlock *block = addWork(edge.target, nullptr);
+        newBlocks += !block->size();
+      }
+
+      // Static disassembly follows the current state for direct branches, but
+      // cannot resolve recorded destinations for indirect JMPs or self-modified
+      // absolute calls and jumps.
+      if (runData_->firstInstructions) {
+        for (const auto &[source, targets] : runData_->allBranches) {
+          const auto observed = runData_->firstInstructions->find(source);
+          if (observed == runData_->firstInstructions->end())
+            continue;
+          const CPUInst inst = decodeCode(source);
+          const ThreeBytes candidateBytes = peek3(source);
+          const bool modifiedAbsoluteOperand =
+              (inst.kind == CPUInstKind::JMP || inst.kind == CPUInstKind::JSR) &&
+              inst.addrMode == CPUAddrMode::Abs &&
+              observed->second.bytes.d[0] == candidateBytes.d[0] &&
+              (observed->second.operandChanged ||
+               observed->second.bytes.d[1] != candidateBytes.d[1] ||
+               observed->second.bytes.d[2] != candidateBytes.d[2]);
+          const bool indirectJmp =
+              inst.kind == CPUInstKind::JMP && inst.addrMode == CPUAddrMode::Ind;
+          if (!indirectJmp && !modifiedAbsoluteOperand)
+            continue;
+          for (auto target : targets) {
+            AsmBlock *block = addWork(target, nullptr);
+            newBlocks += !block->size();
+          }
+        }
+      }
     }
     if (newBlocks)
       printf("// %u new runtime blocks added\n", newBlocks);

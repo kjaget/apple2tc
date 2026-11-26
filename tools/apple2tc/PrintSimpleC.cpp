@@ -389,6 +389,18 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
   if (codeBytes.empty())
     throw std::runtime_error("--generation-aware found no low-memory code to emit");
 
+  // Written operand bytes are runtime-selected, not generation-state bytes.
+  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex) {
+    for (const auto &[pc, inst] : stateCode[stateIndex]) {
+      for (unsigned byteIndex = 1; byteIndex < inst.size; ++byteIndex) {
+        if (states[stateIndex]->checkSelfModified((uint16_t)(pc + byteIndex))) {
+          dynamicOperands.insert(pc);
+          break;
+        }
+      }
+    }
+  }
+
   std::set<uint16_t> instructionPCs;
   for (const auto &code : stateCode)
     for (const auto &[pc, inst] : code) {

@@ -81,8 +81,13 @@ inline uint64_t hashSnapshot(const Snapshot &snapshot) {
 
 class Canonicalizer {
 public:
+  using HashFunction = uint64_t (*)(const Snapshot &);
+
+  explicit Canonicalizer(HashFunction hashFunction = hashSnapshot)
+      : hashFunction_(hashFunction) {}
+
   InternResult intern(const Snapshot &snapshot) {
-    const uint64_t hash = hashSnapshot(snapshot);
+    const uint64_t hash = hashFunction_(snapshot);
     auto &bucket = buckets_[hash];
     for (size_t candidate : bucket)
       if (representatives_[candidate] == snapshot)
@@ -103,6 +108,7 @@ public:
   }
 
 private:
+  HashFunction hashFunction_;
   std::vector<Snapshot> representatives_{};
   std::unordered_map<uint64_t, std::vector<size_t>> buckets_{};
 };
