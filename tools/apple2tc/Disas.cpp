@@ -7,6 +7,8 @@
 
 #include "Disas.h"
 
+#include "GenerationState.h"
+
 #include "apple2tc/a2io.h"
 #include "apple2tc/apple2iodefs.h"
 #include "apple2tc/apple2plus_rom.h"
@@ -77,7 +79,7 @@ Disas::Disas(std::string runDataPath) : runDataPath_(std::move(runDataPath)) {
 
 Disas::~Disas() = default;
 
-void Disas::loadBinary(uint16_t addr, const uint8_t *data, size_t len) {
+void Disas::loadBinary(uint16_t addr, const uint8_t *data, size_t len, bool announce) {
   if (len == 0)
     return;
   if (addr + len > 0x10000)
@@ -87,7 +89,8 @@ void Disas::loadBinary(uint16_t addr, const uint8_t *data, size_t len) {
   addMemRange(MemRange(addr, (uint16_t)(addr + len - 1), true));
   memcpy(memory_ + addr, data, len);
 
-  printf("// Loaded binary at [$%04X..$%04X]\n", addr, (uint16_t)(addr + len - 1));
+  if (announce)
+    printf("// Loaded binary at [$%04X..$%04X]\n", addr, (uint16_t)(addr + len - 1));
 }
 
 void Disas::loadROM(const uint8_t *data, size_t len) {
@@ -421,7 +424,26 @@ void Disas::validateCodeAt() const {
   }
 }
 
-void Disas::materializeGenerationState(unsigned index) {
+static void validateGenerationSegment(unsigned index, const RuntimeData::Segment &segment) {
+  const uint32_t segmentEnd = (uint32_t)segment.addr + segment.bytes.size();
+  if (segmentEnd > 0x10000)
+    throw std::runtime_error(format(
+        "--generation-state %u cannot materialize generation segment at $%04X",
+        index,
+        segment.addr));
+  if (segment.addr < 0xC100 && segmentEnd > 0xC000)
+    throw std::runtime_error(format(
+        "--generation-state %u cannot materialize I/O segment at $%04X",
+        index,
+        segment.addr));
+  if (segmentEnd > 0xC100)
+    throw std::runtime_error(format(
+        "--generation-state %u does not support writes to $C100-$FFFF (segment at $%04X)",
+        index,
+        segment.addr));
+}
+
+void Disas::materializeGenerationState(unsigned index, bool announce) {
   if (!runData_ || !runData_->firstInstructions || runData_->firstInstructions->empty())
     throw std::runtime_error(
         "--generation-state requires non-empty FirstInstructions run-data");
@@ -497,25 +519,10 @@ void Disas::materializeGenerationState(unsigned index) {
 
   for (unsigned generation = 0; generation <= index; ++generation) {
     for (const auto &segment : runData_->generations[generation].code) {
-      const uint32_t segmentEnd = (uint32_t)segment.addr + segment.bytes.size();
-      if (segmentEnd > 0x10000)
-        throw std::runtime_error(format(
-            "--generation-state %u cannot materialize generation segment at $%04X",
-            index,
-            segment.addr));
-      if (segment.addr < 0xC100 && segmentEnd > 0xC000)
-        throw std::runtime_error(format(
-            "--generation-state %u cannot materialize I/O segment at $%04X",
-            index,
-            segment.addr));
-      if (segmentEnd > 0xC100)
-        throw std::runtime_error(format(
-            "--generation-state %u does not support writes to $C100-$FFFF (segment at $%04X)",
-            index,
-            segment.addr));
+      validateGenerationSegment(index, segment);
+      generation_state::applySegment(memory_, segment.addr, segment.bytes);
       for (size_t i = 0; i < segment.bytes.size(); ++i) {
         uint16_t addr = (uint16_t)(segment.addr + i);
-        memory_[addr] = segment.bytes[i];
         generationByteProvenance_[addr] = generation + 2;
         generationObservedBytes_[addr] = true;
       }
@@ -534,9 +541,56 @@ void Disas::materializeGenerationState(unsigned index) {
     addMemRange(MemRange((uint16_t)from, (uint16_t)(addr - 1), true));
   }
 
-  printf(
-      "// Materialized generation state %u from first observations and segment overrides\n",
-      index);
+  if (announce)
+    printf(
+        "// Materialized generation state %u from first observations and segment overrides\n",
+        index);
+}
+
+std::vector<unsigned> Disas::findGenerationStateRepresentatives(
+    const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len) {
+  Disas materializer(runDataPath);
+  materializer.loadBinary(binaryStart, binary, len, false);
+  materializer.runData_ = RuntimeData::load(runDataPath);
+
+  const size_t stateCount = materializer.generationStateCount();
+  if (stateCount == 0) {
+    materializer.generationState_ = 0;
+    materializer.materializeGenerationState(0, false);
+  }
+
+  materializer.generationState_ = 0;
+  materializer.materializeGenerationState(0, false);
+  generation_state::Snapshot snapshot;
+  memcpy(snapshot.memory.data(), materializer.memory_, snapshot.memory.size());
+  for (const auto &range : materializer.memRanges_) {
+    const auto kind = range.writable ? generation_state::MemoryRangeKind::Writable
+                                     : generation_state::MemoryRangeKind::ReadOnly;
+    std::fill(
+        snapshot.rangeKinds.begin() + range.from,
+        snapshot.rangeKinds.begin() + range.to + 1,
+        kind);
+  }
+  for (const auto &[address, bytes] : materializer.observedCode_)
+    snapshot.observedCode.emplace(
+        address, std::array<uint8_t, 3>{bytes.d[0], bytes.d[1], bytes.d[2]});
+
+  generation_state::Canonicalizer canonicalizer;
+  std::vector<unsigned> representatives;
+  representatives.reserve(stateCount);
+  for (size_t index = 0; index < stateCount; ++index) {
+    if (index != 0) {
+      for (const auto &segment : materializer.runData_->generations[index].code) {
+        validateGenerationSegment((unsigned)index, segment);
+        generation_state::applySegment(snapshot, segment.addr, segment.bytes);
+      }
+    }
+
+    const auto result = canonicalizer.intern(snapshot);
+    if (result.inserted)
+      representatives.push_back((unsigned)index);
+  }
+  return representatives;
 }
 
 void Disas::run(bool noGenerations) {

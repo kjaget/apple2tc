@@ -306,21 +306,19 @@ int main(int argc, char **argv) {
     }
     std::vector<std::shared_ptr<Disas>> generationStates;
     if (generationAware) {
-      dis->setGenerationState(0);
-      dis->run(false);
-      size_t stateCount = dis->generationStateCount();
-      generationStates.push_back(dis);
-      for (size_t i = 0; i < stateCount; ++i) {
+      const auto representatives = Disas::findGenerationStateRepresentatives(
+          runDataPath, start, binary.data(), binary.size());
+      for (size_t i = 0; i < representatives.size(); ++i) {
         std::shared_ptr<Disas> state;
         if (i == 0) {
-          continue;
+          state = dis;
         } else {
           state = std::make_shared<Disas>(runDataPath);
           state->setUseFirstObserved(true);
           state->loadBinary(start, binary.data(), binary.size());
           state->setStart(start);
         }
-        state->setGenerationState((unsigned)i);
+        state->setGenerationState(representatives[i]);
         state->run(false);
         generationStates.push_back(std::move(state));
       }

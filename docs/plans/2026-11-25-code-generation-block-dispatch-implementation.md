@@ -6,7 +6,8 @@ follow-ups pass; broader combinations remain unproved.
 This plan follows the [living design](2026-11-17-code-generation-switching.md)
 and the [first implementation plan](2026-11-20-code-generation-switching-implementation.md).
 The current emitter uses maintained validity metadata and block-oriented
-dispatch; the follow-ups below refine its safety and selection costs.
+dispatch; the follow-ups below refine its safety, selection and repeated-state
+costs.
 
 ## Goal
 
@@ -46,9 +47,12 @@ failure.
 The implementation has useful directed replay, ambiguity, timing and yield
 tests. Retain them as regression evidence, not proof of complete correctness
 or a prescription for continuing the current placement of checks. Keep
-ordinary Simple C and unsupported-option diagnostics unchanged. Language-card
-code, ROM, IR and arbitrary host mutations remain out of scope. Independent
-region combinations and partial overlays are the immediate follow-up below.
+ordinary Simple C and unsupported-option diagnostics unchanged. Static ROM
+code in `$C100-$FFFF` may be emitted without generation checks; writes to that
+range remain unsupported and must fail explicitly. `$C000-$C0FF` is soft-switch
+I/O and is not executable code. Language-card changes, IR and arbitrary host
+mutations remain out of scope. Independent region combinations and partial
+overlays are the immediate follow-up below.
 
 ## Proposed mechanism
 
@@ -102,10 +106,12 @@ static constraint. Dynamic indexed and indirect addresses, read-modify-write
 operations, and stack writes need conservative handling unless equivalently
 proved safe. Update metadata in or through the common low-memory write path,
 including public `ram_poke` and generated stack pushes; do not assume a
-recorded store PC lists all possible writes. Preserve existing memory and I/O
-semantics, and keep ordinary non-generation-aware builds unaffected. Direct
-host mutation outside the supported helpers and language-card mapping changes
-remain excluded unless separately designed.
+recorded store PC lists all possible writes. ROM at `$C100-$FFFF` is treated
+as immutable: generated generation-aware code must report any attempted write
+there. `$C000-$C0FF` remains soft-switch I/O, not executable code. Preserve
+existing memory and I/O semantics, and keep ordinary non-generation-aware
+builds unaffected. Direct host mutation outside the supported helpers and
+language-card mapping changes remain excluded unless separately designed.
 
 An original basic-block entry alone cannot protect a store that changes a
 later instruction in the same block. For example, the existing
@@ -771,6 +777,335 @@ and whether another refinement iteration is needed.
 Review Gate 3 was approved by the user. The post-gate correctness and selector
 refinements above are implemented; broader state and layout coverage remains
 open, as listed below.
+
+## Proposed Iteration 4: canonicalize repeated code states before disassembly
+
+### Evidence from the Bolo recording
+
+Analysis of
+[`decoded/bolo/bolo-1.json`](../../decoded/bolo/bolo-1.json), recorded from
+[`decoded/bolo/bolo-patched.b33`](../../decoded/bolo/bolo-patched.b33), found
+7,614 generation entries, 10,724 segments and 18,082 payload bytes. Of the
+segments, 7,604 contain one byte and 3,108 contain three bytes.
+
+Applying the segments cumulatively over the input binary produces 34 distinct
+images over the segment-managed code bytes. Of the payload-bearing generation
+entries, 3,110 add no byte changes to the cumulative image. From generation
+117 through 7612, the code-image sequence repeats with a period of 88 entries.
+This is a cycle in the recorded generated-code bytes, not proof that the full
+emulator state repeats.
+
+The recording trigger in
+[`DebugState6502.cpp`](../../lib/cpuemu/DebugState6502.cpp) checks whether a
+store targets an instruction start that was previously generated/executed;
+it does not first compare the old and new byte values. Thus some entries
+represent stores that produce no new recorded code image. The changed bytes,
+however, show genuine recurring code variants: for example, `$0D7B` toggles
+between `RTS` and `STA abs,X` forms. Most entries have writer PC `$961A`, whose
+first-observed instruction is `STA ($E3),Y`.
+
+The current code-generation path materializes and disassembles every recorded
+generation in
+[`apple2tc.cpp`](../../tools/apple2tc/apple2tc.cpp) before the emitter's
+later candidate-signature deduplication in
+[`PrintSimpleC.cpp`](../../tools/apple2tc/PrintSimpleC.cpp). That ordering
+preserves output candidates but performs avoidable work for repeated states.
+
+### Goal and scope
+
+Reduce generation-aware conversion work by identifying equivalent
+code-analysis inputs before constructing and disassembling full candidate
+`Disas` objects. One scratch materializer may be used to enumerate snapshots,
+but only unique candidates should undergo full disassembly. Preserve
+fail-closed dispatch, block contiguity and the current runtime validity rules.
+This iteration changes candidate materialization only; it does not change
+runtime dispatch or what the emulator records.
+
+Do not treat a hash match alone as proof of equivalence. The canonical
+signature and equality check must include every state-specific input that can
+affect decoding, executable coverage, generated block layout, static operands,
+or candidate validity. Inputs shared by every candidate in one invocation
+need not be repeated in each candidate key, but must remain fixed for the
+entire deduplication pass. If equivalence cannot be proved from the run-data
+representation, keep the states separate.
+
+### Small implementation tasks
+
+1. **Trace candidate inputs — complete.** The source trace and its implications
+   are recorded below. This task made no code or test changes.
+2. **Define exact state equivalence — complete.** The conservative
+   within-invocation relation and canonical contents are specified below.
+   This task made no code or test changes.
+3. **Test canonicalization in isolation — complete.** The helper-level
+   regression and its current scope are recorded below. This task made no
+   changes to generation-aware candidate selection.
+4. **Deduplicate before expensive work.** Integrate the canonical state list
+   before `Disas` construction and disassembly. Build each unique state once;
+   ensure all later candidate and block references use canonical IDs without
+   changing which code is available for dispatch.
+5. **Compare behavior and costs.** Run the focused generation-switch suite
+   and compare a duplicate-state fixture with its non-deduplicated behavior.
+   For Bolo, report raw generation count, exact canonical state count, number
+   of `Disas` constructions, output C size/line count and conversion time.
+   Reconcile the 34 segment-managed byte projections found above with the
+   full canonical-state count, including the effects of first-observation
+   seeding and effective range semantics. Explain any difference and verify
+   that no states were merged based only on a hash.
+6. **Stop for review.** Present the equivalence definition, focused test
+   results, Bolo measurements and representative generated C. Do not begin
+   recording-side suppression or block-body sharing until the user reviews
+   this iteration.
+
+### Task 1 findings: candidate inputs and equivalence
+
+#### Candidate construction
+
+The CLI loads the input binary once and uses the same binary, run-data path,
+start configuration and supported options for all candidates. In
+generation-aware mode, `generationStateCount()` is the number of entries in
+`RuntimeData::generations`. Candidate index `i` selects generation state `i`;
+the first `Disas` object is reused for index 0 and later candidates get fresh
+objects. Each object runs `Disas::run()` and materializes its state before
+`identifyAsmBlocks()`.
+
+The state-specific process in `Disas::materializeGenerationState()` is:
+
+1. Initialize candidate provenance/observation maps from scratch while
+   retaining the input binary's loaded memory and ranges.
+2. Process every `FirstInstructions` entry. Instructions observed in
+   `$C100-$CFFF` are kept in `observedCode_`; `$D000-$FFFF` observations are
+   not used to seed code because that area is supplied by mapped ROM. For
+   low-memory instructions, decode the observed bytes to determine instruction
+   size and mark their bytes observed. Bytes outside the input binary may seed
+   memory, but a mapped/unmapped instruction whose mapped bytes conflict with
+   the observation leaves its unmapped tail unseeded. This avoids replacing
+   the original binary byte with a mixed-time observation.
+3. Apply code segments cumulatively from generations `0` through candidate
+   index `i`, in order. Later segments overwrite earlier bytes. Each segment
+   marks its bytes as observed/provided; previously unmapped provided bytes
+   also extend the candidate's memory ranges. Segments crossing `$C000` or
+   entering `$C100-$FFFF` are rejected by this mode.
+4. Call `identifyAsmBlocks()` against the resulting candidate memory and
+   decoding state.
+
+Thus the primary per-candidate difference is not just generation `i`'s
+payload: it is the result of applying the full prefix `0..i` over the common
+input binary and common first-observation data. Equal payload lists or equal
+latest-generation segments do not by themselves establish equal candidate
+states.
+
+#### Other inputs and shared data
+
+- `RuntimeData::getStartRegs()` chooses `BaseStats.startRegs` when present,
+  otherwise `generations[0].regs`. That same result sets the starting PC for
+  every candidate and initializes generated C registers. The registers stored
+  in later generation entries are parsed but are not used to materialize
+  candidate code.
+- `BranchTargets` are added as disassembly work only when
+  `generationState_` is unset, so that list does not affect this mode.
+  `Branches`/`allBranches` can add observed targets when
+  `observedCode_` is nonempty; the map is common to all candidates but can
+  affect block discovery. Observed-code overlap handling also adds block
+  entries before final disassembly.
+- `FirstInstructions` includes the shared `operandChanged` flag as well as
+  bytes. `printSimpleCGenerations()` uses that flag, and operand-byte
+  differences across candidate disassemblies, to determine dynamic operands.
+  Deduplicating identical candidates should not change that union, but a
+  canonicalization key used across invocations would need to account for the
+  flag.
+- `BaseStats`, `Branches`, the input binary and its initial memory-range
+  configuration, and the accepted command-line configuration are shared
+  during one candidate pass. `--generation-aware` rejects `--rom`,
+  `--language-card`, `--code-at` and `--inline-str`; do not silently widen
+  this iteration to those modes.
+
+#### Existing late equivalence check and key implications
+
+After disassembly, `printSimpleCGenerations()` records each state's decoded
+instruction map and block-start/size map. Its byte signature covers decoded
+low-memory instruction bytes, omitting operand bytes classified as dynamic.
+States with the same signature are merged only if their instruction PCs,
+instruction kinds, addressing modes, sizes and block layouts also agree;
+otherwise code generation fails with a diagnostic. This is the current
+output-oriented equivalence check, but it runs too late to save disassembly
+work.
+
+Before disassembly, use a conservative signature of the *materialized
+candidate*, not merely the generation segments. It must distinguish memory
+bytes and executable/mapped-range semantics that can change decoding or code
+eligibility, along with any candidate-specific observed-code inputs. Within
+one invocation, binary bytes, `FirstInstructions`, start configuration and
+branch metadata are shared; they can be held as common inputs rather than
+duplicated in each key. A whole materialized memory/range comparison may keep
+some output-equivalent states separate, which is safe; an unsafe merge is not.
+
+Do not include the numeric generation provenance labels as identity: current
+materialization uses them to determine whether bytes have provenance when
+extending ranges, not to choose code behavior by the historical generation
+number. Compare the resulting range/coverage semantics instead. The
+`generationObservedBytes_` array is currently assigned during materialization
+but has no reader in this path, so do not treat it as a semantic dependency
+unless a consumer is added. Revisit this finding if its use changes.
+
+### Task 2 definition: canonical state equivalence
+
+Equivalence is defined only among candidates in the same generation-aware
+invocation. Let `C` be the shared compilation context: input binary bytes and
+initial range mapping, start registers/start PC, `FirstInstructions` (including
+the `operandChanged` flags), `BaseStats`, `Branches`/`allBranches`, and the
+accepted command-line options. The context must remain identical throughout
+one deduplication pass. `BranchTargets` is not part of this context for this
+mode because `Disas::run()` does not add those targets when
+`generationState_` is set.
+
+For each candidate `i`, define its canonical materialized state `S_i` as:
+
+1. **Memory image `M_i`:** every byte in the complete 64-KiB `memory_` array
+   after loading the common input binary, applying `FirstInstructions`
+   materialization rules, and cumulatively applying generations `0..i`.
+2. **Range semantics `R_i`:** the effective mapping and writability of every
+   address after materialization. Canonicalize this as per-address states
+   (unmapped, mapped writable, or mapped read-only), or an equivalent
+   normalized representation. Do not compare raw `MemRange` partitioning if
+   adjacent ranges have identical semantics.
+3. **Observed-code map `O_i`:** the sorted address-to-three-byte mapping in
+   `observedCode_`, including any observed code used by `decodeCode()` or
+   `canDecodeCode()`.
+4. **Other candidate-specific decode eligibility inputs:** include any
+   additional per-candidate value found to affect decoding, block discovery,
+   or code eligibility. `recordedOnly_` and the `generationState_` mode flag
+   are common to this invocation; `generationByteProvenance_`'s numeric
+   generation labels are not semantic once `R_i` is represented. The current
+   `generationObservedBytes_` field has no reader and is excluded unless that
+   changes.
+
+With shared context fixed, candidates `i` and `j` are equivalent exactly when
+`M_i == M_j`, `R_i == R_j`, `O_i == O_j`, and all other candidate-specific
+decode-eligibility inputs are equal. Their generation indices and
+generation-specific register snapshots do not independently distinguish
+states: the index controls which cumulative overlay is materialized, and
+later generation registers are not used in candidate decoding or generated
+startup state.
+
+Hash the canonical representation to find candidate matches, but merge only
+after exact equality of every component. Hashing is an accelerator, never
+evidence of equivalence. Keep the first candidate as the canonical
+representative and map each original generation index to that representative
+where later consumers or diagnostics need the original index. Do not use
+segment-list equality, generation-delta equality, or the later
+output-oriented signature by itself as a pre-disassembly key.
+
+This relation is intentionally conservative: equal materialized memory,
+mapping and observed-code inputs under the same context guarantee equivalent
+inputs to deterministic disassembly. It can retain candidates that the
+post-disassembly emitter could prove output-equivalent, such as states that
+differ only in bytes outside decoded code. That under-deduplication is
+acceptable for this iteration; merging states that disassemble differently
+is not. Keep the existing post-disassembly signature and block-layout check
+as a validation backstop until the new path has focused regression coverage.
+
+### Task 3 result: isolated canonicalization regression
+
+[`GenerationState.h`](../../tools/apple2tc/GenerationState.h) now defines the
+snapshot shape used by the planned pre-disassembly canonicalizer: all memory
+bytes, per-address mapping/writability, and the observed-code map. Its
+canonicalizer hashes snapshots to find candidates and then compares every
+snapshot field exactly before reusing a representative. The same header
+provides a partial-segment overlay helper; a newly covered unmapped address
+becomes writable.
+
+[`generation-state-canonicalization-test.cpp`](../../tests/apple2tc/generation-state-canonicalization-test.cpp)
+starts from a small input-memory image and applies generation segments
+cumulatively. Generation 1 adds a partial segment whose byte already matches
+the input, so it must share generation 0's representative while retaining
+earlier overlays and bytes outside the segment. A later one-byte change must
+produce a new representative. Separate cases verify that equal memory bytes
+do not merge when range semantics or the observed-code map differ.
+
+The test target is included in the focused
+[`generation-switch-test.sh`](../../tests/generation-switch-test.sh) suite.
+Validation passed: `ninja -C build
+tests/apple2tc/generation-state-canonicalization-test`, `bash -n
+tests/generation-switch-test.sh`, `bash tests/generation-switch-test.sh
+build`, and `git diff --check`. The generation-switch fixture output remains
+29,913 bytes / 876 lines with 12 dirty guards, 12 block selectors and 12
+whole-state counter checks.
+
+This is deliberately a helper-level test only: `Disas` materialization and
+the generation-aware CLI do not use the canonicalizer yet. No production
+candidate is skipped, and runtime behavior is unchanged. Iteration 4's next
+task must construct these snapshots from real materialized candidates and
+intern them before duplicate `Disas` work.
+
+### Task 4 result: intern states before full disassembly
+
+`Disas::findGenerationStateRepresentatives()` now uses one scratch
+materializer to construct the first materialized snapshot, then applies each
+subsequent generation's segments incrementally. It hashes and exactly compares
+the resulting full memory/range/observed-code snapshots. This avoids
+re-parsing run-data and reapplying every earlier generation for each
+candidate. Only representative generation indices are returned to the CLI;
+the CLI constructs and fully disassembles one candidate per representative.
+The single scratch `Disas` does not identify blocks or emit a candidate.
+
+The existing full-state materialization path and the incremental scan share
+segment validation and the same byte-overlay helper. The scanner derives
+normalized address-range semantics from the materialized ranges; generation
+provenance labels remain excluded. `--generation-state` continues to use the
+original single-state path.
+
+The focused regression appends an empty generation to the switch recording.
+Its full materialized state duplicates the preceding candidate, and the
+generated C is byte-identical with or without that appended generation. This
+checks the CLI integration, in addition to the isolated canonicalizer tests.
+The full `generation-switch-test.sh` suite and the canonicalizer target pass.
+The main switch fixture is now 29,609 bytes / 868 lines, with the same 12
+dirty guards, 12 block selectors and 12 whole-state counter checks as before
+deduplication.
+
+On the 1,500-frame Bolo recording, the scan retained **31** representative
+states from 7,614 generation entries; the generated output was 3,535,748
+bytes / 85,398 lines and one run took 9.17 seconds. This is an initial
+measurement, not a before/after benchmark. The earlier analysis found 34
+distinct segment-managed byte projections. That projection count is not
+silently treated as the expected canonical count; Task 5 must reconcile the
+difference against the full materialized-state definition, particularly
+first-observation seeding and mapping semantics. No conclusion about a
+recording-format change follows from this result.
+
+### Deferred follow-ups
+
+- **Compare cumulative state payloads with delta segments:** generation
+  entries currently contain sparse code segments that are applied in order
+  over earlier entries. Investigate whether serializing each entry as its
+  cumulative code image improves random access or downstream processing enough
+  to justify repeated bytes and larger recordings. Measure storage, read time
+  and materialization time on Bolo and a recording with different code-change
+  patterns; enumerate all run-data consumers and preserve the meaning of
+  generation boundaries.
+
+  Cumulative payloads could make each state independently available and make
+  comparisons straightforward, but repeated unchanged code may greatly
+  increase recording size. Repeated-state and cycle detection do not inherently
+  require cumulative payloads: a consumer can apply deltas incrementally,
+  hash the resulting canonical state, and compare exact states. Include a
+  hybrid option in the investigation: retain delta segments as the source of
+  truth while storing each distinct cumulative image once with generation
+  entries referencing it. Do not change the run-data format in Iteration 4.
+- **Suppress redundant recorder snapshots:** separately consider avoiding a
+  new generation record when a capture adds no code-byte changes. Preserve
+  the recorder's execution/write tracking reset semantics, and prove that
+  dropping a snapshot does not discard information required by another
+  consumer of run-data.
+- **Share block bodies across distinct states:** after exact state
+  canonicalization is reviewed, consider interning generated basic-block
+  bodies by their complete static code/layout signature so recurring block
+  variants can reuse emitted C across different global candidates. Keep
+  validity metadata and dispatch selection distinct from body storage.
+
+These are separate iterations, not part of Iteration 4. The observed 88-entry
+cycle is evidence about this Bolo recording only; do not assume other programs
+or recordings have the same period or number of unique states.
 
 ## After review
 

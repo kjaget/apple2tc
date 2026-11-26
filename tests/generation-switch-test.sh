@@ -8,6 +8,7 @@ fi
 
 build=$(cd "$1" && pwd)
 cd "$(dirname "$0")"
+"$build/tests/apple2tc/generation-state-canonicalization-test"
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
   "$tmp/no-transition.b33" "$tmp/same-block.b33" "$tmp/states.b33" "$tmp/switch.ram" \
@@ -38,6 +39,7 @@ trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
   "$tmp/switch.log" "$tmp/preloaded.log" "$tmp/delayed.log" \
   "$tmp/no-transition.log" "$tmp/same-block.log" \
   "$tmp/generation-switch-generated.c" "$tmp/generate.log" "$tmp/driver.o" \
+  "$tmp/switch-duplicate.json" "$tmp/switch-duplicate-generated.c" \
   "$tmp/generated-run" "$tmp/generated.out" "$tmp/generation-aware-generate.log" \
   "$tmp/validity-rmw-generation-aware.log" "$tmp/validity-rmw-aware.out" \
   "$tmp/validity-driver.o" "$tmp/validity-run" "$tmp/validity.out" \
@@ -600,6 +602,24 @@ fi
 "$build/tools/apple2tc/apple2tc" "$tmp/switch.b33" --generation-aware \
   --run-data="$tmp/switch.json" >"$tmp/generation-switch-generated.c" \
   2>"$tmp/generation-aware-generate.log"
+python3 - "$tmp/switch.json" "$tmp/switch-duplicate.json" <<'PY'
+import copy
+import json
+import pathlib
+import sys
+
+source, destination = map(pathlib.Path, sys.argv[1:])
+recording = json.loads(source.read_text())
+recording["generations"].append({
+    "regs": copy.deepcopy(recording["generations"][-1]["regs"]),
+    "code": [],
+})
+destination.write_text(json.dumps(recording))
+PY
+"$build/tools/apple2tc/apple2tc" "$tmp/switch.b33" --generation-aware \
+  --run-data="$tmp/switch-duplicate.json" >"$tmp/switch-duplicate-generated.c" \
+  2>"$tmp/generation-aware-generate.log"
+cmp "$tmp/generation-switch-generated.c" "$tmp/switch-duplicate-generated.c"
 grep -Fq '/* $030C LDA */ s_a = update_nz(0x11);' "$tmp/generation-switch-generated.c"
 grep -Fq '/* $0900 LDA */ s_a = update_nz(peek(0x0901));' \
   "$tmp/generation-switch-generated.c"

@@ -385,7 +385,7 @@ public:
   explicit Disas(std::string runDataPath);
   ~Disas();
 
-  void loadBinary(uint16_t addr, const uint8_t *data, size_t len);
+  void loadBinary(uint16_t addr, const uint8_t *data, size_t len, bool announce = true);
   void loadROM(const uint8_t *data, size_t len);
   void loadDisk2ROM(void);
 
@@ -421,6 +421,8 @@ public:
   void setGenerationState(unsigned index) {
     generationState_ = index;
   }
+  static std::vector<unsigned> findGenerationStateRepresentatives(
+      const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len);
 
   /// Record the inline-string routines declared with `--inline-str`.
   void setInlineStr(std::vector<uint16_t> addrs) {
@@ -521,7 +523,7 @@ private:
   /// recording at all. Must run before the branch targets are turned into work.
   void applyCodeAt();
   /// Build a cumulative code view without carrying CFG blocks between states.
-  void materializeGenerationState(unsigned index);
+  void materializeGenerationState(unsigned index, bool announce = true);
   /// Check that every `--code-at` edge actually landed: the target has to be the
   /// start of a block, and the origin has to be an instruction that can carry
   /// extra targets. Must run after the final identifyAsmBlocks().
