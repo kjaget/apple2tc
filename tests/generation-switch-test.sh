@@ -60,7 +60,11 @@ trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
   "$tmp/operand-run" "$tmp/operand-aware.out" \
   "$tmp/ambiguous-driver.o" "$tmp/ambiguous-pc-driver.o" \
   "$tmp/ambiguous-run" "$tmp/ambiguous-pc-run" \
-  "$tmp/ambiguous-generation-aware.log" "$tmp/ambiguous-pc-generation-aware.log"; \
+  "$tmp/ambiguous-generation-aware.log" "$tmp/ambiguous-pc-generation-aware.log" \
+  "$tmp/independent.b33" "$tmp/independent.json" \
+  "$tmp/generation-switch-independent-generated.c" \
+  "$tmp/independent-driver.o" "$tmp/independent-run" \
+  "$tmp/partial-affected.log" "$tmp/suffix-driver.o" "$tmp/suffix-run"; \
   rmdir "$tmp"' EXIT
 
 "$build/tools/a6502/a6502" generation-switch.s "$tmp/switch.b33"
@@ -74,6 +78,7 @@ trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
 "$build/tools/a6502/a6502" generation-stack-written-code.s "$tmp/stack-written-code.b33"
 "$build/tools/a6502/a6502" generation-state.s "$tmp/states.b33"
 "$build/tools/a6502/a6502" generation-switch-ambiguous.s "$tmp/ambiguous.b33"
+"$build/tools/a6502/a6502" generation-switch-independent.s "$tmp/independent.b33"
 for name in switch preloaded delayed no-transition same-block validity-rmw validity-indirect-hit; do
   if ! "$build/tools/a2run/a2run" "$tmp/$name.b33" --collect --limit=20 --frames=150 \
       --snapshot-at=0380 --snapshot-out="$tmp/$name.ram" --out="$tmp/$name.json" \
@@ -344,6 +349,39 @@ ambiguous_recording = {
 }
 (tmp / "ambiguous.json").write_text(json.dumps(ambiguous_recording))
 
+independent_regs = dict(pc=0x300, a=0, x=0, y=0, status=0x20, sp=0xff)
+independent_recording = {
+    "BranchTargets": [0x380, 0x400, 0x500],
+    "Branches": {},
+    "FirstInstructions": [
+        [0x300, 0x20, 0x00, 0x04, False],
+        [0x303, 0x20, 0x00, 0x05, False],
+        [0x306, 0x4c, 0x80, 0x03, False],
+        [0x380, 0x4c, 0x80, 0x03, False],
+        [0x400, 0x4c, 0x00, 0x04, False],
+        [0x500, 0x4c, 0x00, 0x05, False],
+    ],
+    "generations": [
+        {"regs": independent_regs, "code": []},
+        {"regs": independent_regs, "code": [
+            {"addr": 0x400, "bytes": [0xa9, 0x11, 0x4c, 0x80, 0x03]},
+        ]},
+        {"regs": independent_regs, "code": [
+            {"addr": 0x400, "bytes": [0x4c, 0x00, 0x04]},
+            {"addr": 0x500, "bytes": [0xa9, 0x22, 0x4c, 0x80, 0x03]},
+        ]},
+    ],
+}
+independent_path = tmp / "independent.json"
+independent_path.write_text(json.dumps(independent_recording))
+independent_generated_path = tmp / "generation-switch-independent-generated.c"
+with independent_generated_path.open("w") as stream:
+    independent_result = subprocess.run(
+        [str(apple2tc), str(tmp / "independent.b33"), "--generation-aware",
+         f"--run-data={independent_path}"],
+        stdout=stream, stderr=subprocess.PIPE, text=True)
+assert independent_result.returncode == 0, independent_result.stderr
+
 def disassemble_state(index, data_path=states_path):
     output = tmp / f"state{index}.asm"
     with output.open("w") as stream:
@@ -416,6 +454,20 @@ assert unsupported_upper_memory.returncode != 0 and \
 print("Generation interpreter and recording checks passed")
 PY
 
+cc -std=c11 -I../include -I"$tmp" -c generation-switch-independent-driver.c \
+  -o "$tmp/independent-driver.o"
+c++ "$tmp/independent-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/independent-run"
+"$tmp/independent-run" known-a
+"$tmp/independent-run" known-b
+"$tmp/independent-run" partial-unaffected
+"$tmp/independent-run" unrecorded-composition
+if "$tmp/independent-run" partial-affected >"$tmp/partial-affected.log" 2>&1; then
+  echo "Expected a partially overlaid executable region to fail closed" >&2
+  exit 1
+fi
+grep -q 'Unknown generation instruction at \$0400' "$tmp/partial-affected.log"
+
 if [ "${2:-}" = "--reproduce" ]; then
   "$build/tools/apple2tc/apple2tc" "$tmp/switch.b33" --simple-c \
     --run-data="$tmp/switch.json" >"$tmp/generation-switch-generated.c" 2>"$tmp/generate.log"
@@ -469,7 +521,7 @@ if "s_ram[" in selector_code or "generation_match(void)" in selector_code:
     raise SystemExit("FAIL: generation selector still scans simulated memory")
 print("Generation-aware switch output: "
       f"{len(generated.encode())} bytes / {len(generated.splitlines())} lines, "
-      f"{generated.count('if (s_generation_dirty)')} dirty guards, "
+      f"{generated.count('if (s_generation_dirty')} dirty guards, "
       f"{generated.count('int selected = generation_match_at_pc(')} block selectors, "
       f"{generated.count('int complete = generation_complete_match();')} full-state counter checks, "
       f"{generated.count('// resume inside block')} resume cases")
@@ -613,14 +665,17 @@ cases = pattern.findall(generated)
 if not cases:
     raise SystemExit("FAIL: same-block entry case was not emitted")
 for case in cases:
-    checks = [match.start() for match in re.finditer(r"if \(s_generation_dirty\)", case)]
+    checks = [match.start() for match in
+              re.finditer(r"if \(s_generation_dirty(?:\)|\s*&&)", case)]
     store = case.find("/* $0302 STA */")
     target = case.find("/* $0305 ")
-    if len(checks) != 2 or store < 0 or target < 0 or not store < checks[1] < target:
+    if (len(checks) != 2 or store < 0 or target < 0 or not store < checks[1] < target or
+            "s_generation_last_write_origin == 0x0302" not in case or
+            "generation_write_affects_pc(0x0305" not in case):
         raise SystemExit("FAIL: same-block write lacks one targeted continuation check")
 print("Same-block output: "
       f"{len(generated.encode())} bytes / {len(generated.splitlines())} lines, "
-      f"{generated.count('if (s_generation_dirty)')} dirty guards, "
+      f"{generated.count('if (s_generation_dirty')} dirty guards, "
       f"{generated.count('int selected = generation_match_at_pc(')} block selectors, "
       f"{generated.count('int complete = generation_complete_match();')} full-state counter checks, "
       f"{generated.count('// resume inside block')} resume cases")
@@ -805,10 +860,13 @@ cases = pattern.findall(generated)
 if not cases:
     raise SystemExit("FAIL: computed-store block was not emitted")
 for case in cases:
-    checks = [match.start() for match in re.finditer(r"if \(s_generation_dirty\)", case)]
+    checks = [match.start() for match in
+              re.finditer(r"if \(s_generation_dirty(?:\)|\s*&&)", case)]
     store = case.find("/* $030C STA */")
     target = case.find("/* $030E ")
-    if len(checks) != 2 or store < 0 or target < 0 or not store < checks[1] < target:
+    if (len(checks) != 2 or store < 0 or target < 0 or not store < checks[1] < target or
+            "s_generation_last_write_origin == 0x030c" not in case or
+            "generation_write_affects_pc(0x030e" not in case):
         raise SystemExit("FAIL: indirect same-block store lacks a targeted continuation")
 PY
 cc -std=c11 -DCHECK_GENERATION_VALIDITY -I../include -I"$tmp" \
@@ -837,6 +895,11 @@ cc -std=c11 -DCHECK_GENERATION_VALIDITY -I../include -I"$tmp" \
 c++ "$tmp/driver.o" "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" \
   -pthread -lm -o "$tmp/generated-run"
 "$tmp/generated-run" >"$tmp/same-block-aware.out"
+cc -std=c11 -I../include -I"$tmp" -c generation-switch-suffix-driver.c \
+  -o "$tmp/suffix-driver.o"
+c++ "$tmp/suffix-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/suffix-run"
+"$tmp/suffix-run"
 python3 - "$tmp" <<'PY'
 import pathlib
 import sys

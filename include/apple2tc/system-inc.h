@@ -28,6 +28,12 @@ static uint8_t s_ram[0x10000];
 #ifdef APPLE2TC_GENERATION_AWARE
 static bool s_generation_dirty = false;
 static unsigned s_active_generation = 0;
+static bool s_generation_write_event_valid = false;
+static uint16_t s_generation_write_origin = 0xFFFF;
+static uint16_t s_generation_last_write_origin = 0xFFFF;
+static uint16_t s_generation_last_write_address = 0;
+static uint8_t s_generation_last_write_old_value = 0;
+static uint8_t s_generation_last_write_new_value = 0;
 static void generation_initialize_validity(void);
 static bool generation_track_write(uint16_t addr, uint8_t old_value, uint8_t new_value);
 #endif
@@ -77,6 +83,8 @@ void reset_regs(void) {
 #ifdef APPLE2TC_GENERATION_AWARE
   s_active_generation = 0;
   s_generation_dirty = true;
+  s_generation_write_event_valid = false;
+  s_generation_write_origin = 0xFFFF;
   generation_initialize_validity();
 #endif
 }
@@ -90,6 +98,8 @@ void set_regs(regs_t r) {
   s_sp = r.sp;
 #ifdef APPLE2TC_GENERATION_AWARE
   s_generation_dirty = true;
+  s_generation_write_event_valid = false;
+  s_generation_write_origin = 0xFFFF;
 #endif
 }
 
@@ -127,12 +137,22 @@ static inline void ram_poke_impl(uint16_t addr, uint8_t value) {
   s_ram[addr] = value;
 #ifdef APPLE2TC_GENERATION_AWARE
   if (addr < 0xC000) {
-    if (generation_track_write(addr, old_value, value))
+    if (generation_track_write(addr, old_value, value)) {
       s_generation_dirty = true;
+      s_generation_write_event_valid = true;
+      s_generation_last_write_origin = s_generation_write_origin;
+      s_generation_last_write_address = addr;
+      s_generation_last_write_old_value = old_value;
+      s_generation_last_write_new_value = value;
+    }
   }
 #endif
 }
 void ram_poke(uint16_t addr, uint8_t value) {
+#ifdef APPLE2TC_GENERATION_AWARE
+  s_generation_write_event_valid = false;
+  s_generation_write_origin = 0xFFFF;
+#endif
   ram_poke_impl(addr, value);
 }
 uint8_t ram_peek(uint16_t addr) {

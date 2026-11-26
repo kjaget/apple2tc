@@ -33,8 +33,22 @@ static bool sameCode(const SimpleCCode &a, const SimpleCCode &b) {
   return true;
 }
 
-static void printGenerationCheck(FILE *f, uint16_t pc, unsigned cycleAdjustment) {
-  fprintf(f, "      if (s_generation_dirty) {\n");
+static void printGenerationCheck(FILE *f,
+                                 uint16_t pc,
+                                 unsigned cycleAdjustment,
+                                 bool afterSingleWrite = false,
+                                 uint16_t writePC = 0) {
+  if (afterSingleWrite) {
+    fprintf(f,
+            "      if (s_generation_dirty && s_generation_write_event_valid && "
+            "s_generation_last_write_origin == 0x%04x && "
+            "generation_write_affects_pc(0x%04x, s_generation_last_write_address, "
+            "s_generation_last_write_old_value, s_generation_last_write_new_value)) {\n",
+            writePC,
+            pc);
+  } else {
+    fprintf(f, "      if (s_generation_dirty) {\n");
+  }
   fprintf(f,
           "        int complete = generation_complete_match();\n"
           "        if (complete == -2) { fprintf(stderr, \"Ambiguous generation state at "
@@ -89,6 +103,11 @@ static bool instructionWritesMemory(CPUInst inst) {
   default:
     return false;
   }
+}
+
+static bool instructionHasSingleMemoryWrite(CPUInst inst) {
+  return instructionWritesMemory(inst) && inst.kind != CPUInstKind::BRK &&
+         inst.kind != CPUInstKind::JSR;
 }
 
 static bool memorySuffixContainsRange(const std::set<uint16_t> &suffixBytes,
@@ -192,6 +211,8 @@ void Disas::printSimpleCPrologue(FILE *f, bool generationAware) {
     fprintf(f,
             "  s_active_generation = 0;\n"
             "  s_generation_dirty = false;\n"
+            "  s_generation_write_event_valid = false;\n"
+            "  s_generation_write_origin = 0xFFFF;\n"
             "  generation_initialize_validity();\n");
   fprintf(f, "}\n");
 }
@@ -437,35 +458,10 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
       throw std::runtime_error(format(
           "--generation-aware found conflicting byte constraints at $%04X", addr));
   };
-  for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
-    ValidityUnit unit;
-    wholeStateValidityUnits.push_back(validityUnits.size());
-    for (const auto &[addr, byte] : signatures[representativeStates[candidate]])
-      addConstraint(unit, addr, byte);
-    validityUnits.push_back(std::move(unit));
-  }
-
-  for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
-    const Disas &state = *states[representativeStates[candidate]];
-    for (const auto &[blockAddress, block] : state.asmBlocks_) {
-      if (!state.canDecodeCode((uint16_t)blockAddress))
-        continue;
-      ValidityUnit unit;
-      const size_t unitIndex = validityUnits.size();
-      for (const auto &[pc, inst] : block.instructions(&state)) {
-        pcValidityUnits[pc][candidate].insert(unitIndex);
-        for (unsigned i = 0; i < inst.size; ++i) {
-          if (i && dynamicOperands.count(pc))
-            continue;
-          addConstraint(unit, (uint16_t)(pc + i), state.peek((uint16_t)(pc + i)));
-        }
-      }
-      validityUnits.push_back(std::move(unit));
-    }
-  }
 
   std::set<uint16_t> generationResumePCs;
   std::set<uint16_t> generationDispatchPCs;
+  std::set<uint16_t> generationWriteContinuationPCs;
   for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
     Disas &state = *states[representativeStates[candidate]];
     state.simpleCDynamicOperands_ = dynamicOperands;
@@ -481,10 +477,53 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
           generationTransitionBoundaries(state, instructions, state.simpleCDynamicOperands_);
       generationResumePCs.insert(boundaries.begin(), boundaries.end());
       generationDispatchPCs.insert(boundaries.begin(), boundaries.end());
+      for (size_t i = 0; i + 1 < instructions.size(); ++i)
+        if (boundaries.count(instructions[i + 1].first) &&
+            instructionHasSingleMemoryWrite(instructions[i].second))
+          generationWriteContinuationPCs.insert(instructions[i + 1].first);
     }
   }
   for (size_t stateIndex : representativeStates)
     states[stateIndex]->simpleCGenerationResumePCs_ = generationResumePCs;
+
+  for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
+    ValidityUnit unit;
+    wholeStateValidityUnits.push_back(validityUnits.size());
+    for (const auto &[addr, byte] : signatures[representativeStates[candidate]])
+      addConstraint(unit, addr, byte);
+    validityUnits.push_back(std::move(unit));
+  }
+
+  for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
+    const Disas &state = *states[representativeStates[candidate]];
+    for (const auto &[blockAddress, block] : state.asmBlocks_) {
+      if (!state.canDecodeCode((uint16_t)blockAddress))
+        continue;
+      std::vector<std::pair<uint16_t, CPUInst>> instructions;
+      for (const auto &instruction : block.instructions(&state))
+        instructions.push_back(instruction);
+      for (size_t first = 0; first < instructions.size(); ++first) {
+        const uint16_t pc = instructions[first].first;
+        if (!generationDispatchPCs.count(pc))
+          continue;
+        ValidityUnit unit;
+        const size_t unitIndex = validityUnits.size();
+        pcValidityUnits[pc][candidate].insert(unitIndex);
+        for (size_t index = first; index < instructions.size(); ++index) {
+          const auto &[instructionPC, inst] = instructions[index];
+          for (unsigned i = 0; i < inst.size; ++i) {
+            if (i && dynamicOperands.count(instructionPC))
+              continue;
+            addConstraint(
+                unit,
+                (uint16_t)(instructionPC + i),
+                state.peek((uint16_t)(instructionPC + i)));
+          }
+        }
+        validityUnits.push_back(std::move(unit));
+      }
+    }
+  }
 
   using AddressConstraints = std::map<uint16_t, std::vector<std::pair<size_t, uint8_t>>>;
   AddressConstraints addressConstraints;
@@ -616,6 +655,64 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
           "  return changed;\n"
           "}\n");
 
+  if (!generationWriteContinuationPCs.empty()) {
+    fprintf(f,
+            "\nstatic bool generation_write_affects_pc(uint16_t pc, uint16_t addr, "
+            "uint8_t old_value, uint8_t new_value) {\n"
+            "  if (addr >= 0xC000 || old_value == new_value)\n"
+            "    return false;\n"
+            "  size_t low = 0;\n"
+            "  size_t high = sizeof(s_generation_validity_addresses) / "
+            "sizeof(s_generation_validity_addresses[0]);\n"
+            "  while (low < high) {\n"
+            "    size_t middle = low + (high - low) / 2;\n"
+            "    if (s_generation_validity_addresses[middle].address < addr)\n"
+            "      low = middle + 1;\n"
+            "    else\n"
+            "      high = middle;\n"
+            "  }\n"
+            "  if (low == sizeof(s_generation_validity_addresses) / "
+            "sizeof(s_generation_validity_addresses[0]) ||\n"
+            "      s_generation_validity_addresses[low].address != addr)\n"
+            "    return false;\n"
+            "  const generation_validity_address_t *address = "
+            "&s_generation_validity_addresses[low];\n"
+            "  for (size_t i = 0; i < address->count; ++i) {\n"
+            "    const generation_validity_constraint_t *constraint = "
+            "&s_generation_validity_constraints[address->first + i];\n"
+            "    switch (pc) {\n");
+    for (uint16_t pc : generationWriteContinuationPCs) {
+      const auto &candidates = pcValidityUnits.at(pc);
+      std::set<size_t> relevantUnits;
+      for (const auto &[candidate, units] : candidates) {
+        (void)candidate;
+        relevantUnits.insert(units.begin(), units.end());
+      }
+      fprintf(f, "    case 0x%04x:\n      if (", pc);
+      bool first = true;
+      for (size_t unit : relevantUnits) {
+        fprintf(f,
+                "%sconstraint->unit == %zu",
+                first ? "" : " || ",
+                unit);
+        first = false;
+      }
+      fprintf(f,
+              ") {\n"
+              "        bool old_matches = old_value == constraint->expected;\n"
+              "        bool new_matches = new_value == constraint->expected;\n"
+              "        if (old_matches != new_matches) return true;\n"
+              "      }\n"
+              "      break;\n");
+    }
+    fprintf(f,
+            "    default: return false;\n"
+            "    }\n"
+            "  }\n"
+            "  return false;\n"
+            "}\n");
+  }
+
   fprintf(f, "\nstatic int generation_complete_match(void) {\n");
   fprintf(f, "  int matched = -1;\n");
   for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
@@ -739,8 +836,19 @@ void Disas::printSimpleCRange(FILE *f, const AsmBlock &block, const AsmBlock * /
       unsigned instCycles = simpleCGenerationAware_ && !inst.isInvalid()
                                ? cpuInstCycles(inst.kind, inst.addrMode)
                                : 0;
-      if (simpleCGenerationAware_ && index > first && transitionBoundaries.count(addr))
-        printGenerationCheck(f, addr, remainingCycles);
+      if (simpleCGenerationAware_ && index > first && transitionBoundaries.count(addr)) {
+        const auto [writePC, writeInst] = instructions[index - 1];
+        const bool afterSingleWrite = instructionHasSingleMemoryWrite(writeInst);
+        printGenerationCheck(f, addr, remainingCycles, afterSingleWrite, writePC);
+      }
+      if (simpleCGenerationAware_ && instructionHasSingleMemoryWrite(inst) &&
+          index + 1 < instructions.size() &&
+          transitionBoundaries.count(instructions[index + 1].first)) {
+        fprintf(f,
+                "      s_generation_write_event_valid = false;\n"
+                "      s_generation_write_origin = 0x%04x;\n",
+                addr);
+      }
       fall = printSimpleCInst(
           f,
           addr,

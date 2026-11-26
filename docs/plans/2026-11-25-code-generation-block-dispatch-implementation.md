@@ -1,11 +1,12 @@
 # Generation-aware Simple C: block-oriented dispatch implementation plan
 
-Status: **Iteration 0 complete; Iteration 1 implemented and awaiting human
-review at Gate 1.** Dispatch behavior is unchanged; later iterations remain
-proposed only.
+Status: **Iteration 3 implemented and approved at Review Gate 3.** The
+partial-overlay, active-generation/suffix, and write-targeted continuation
+follow-ups pass; broader combinations remain unproved.
 This plan follows the [living design](2026-11-17-code-generation-switching.md)
 and the [first implementation plan](2026-11-20-code-generation-switching-implementation.md).
-The current emitter is the functional baseline, not the desired output shape.
+The current emitter uses maintained validity metadata and block-oriented
+dispatch; the follow-ups below refine its safety and selection costs.
 
 ## Goal
 
@@ -25,11 +26,11 @@ proposed next one.
 
 ## Baseline and scope
 
-The current `--generation-aware` emitter materializes complete low-memory
-switches, computes signatures and calls a matcher when its global dirty flag
-is set. Its generated code has a guard between instructions, plus duplicated
-resume suffixes. The shared write helper marks the flag for every low-memory
-write. The selected example
+The original `--generation-aware` emitter materialized complete low-memory
+switches, computed signatures and called a matcher when its global dirty flag
+was set. Its generated code had a guard between instructions, plus duplicated
+resume suffixes. Iterations 1-3 replaced that approach with write-maintained
+validity metadata and block-entry or targeted continuation checks. The selected example
 [`tests/1.c`](../../tests/1.c) illustrates the resulting shape; it is a
 local generated inspection artifact, **not** a required fixture, input or
 checked-in baseline. Regenerate an example from repository fixtures instead
@@ -42,12 +43,12 @@ The metadata may validate only the static constraints actually represented;
 unseen executable code and unsupported combinations still require explicit
 failure.
 
-The initial implementation has useful directed replay, ambiguity, timing and
-yield tests. Retain them as regression evidence, not proof of complete
-correctness or a prescription for continuing the current placement of
-checks. Keep ordinary Simple C and unsupported-option diagnostics unchanged.
-Do not extend this iteration to language-card code, ROM, IR, arbitrary host
-mutations, independent-region combinations or unrecorded code.
+The implementation has useful directed replay, ambiguity, timing and yield
+tests. Retain them as regression evidence, not proof of complete correctness
+or a prescription for continuing the current placement of checks. Keep
+ordinary Simple C and unsupported-option diagnostics unchanged. Language-card
+code, ROM, IR and arbitrary host mutations remain out of scope. Independent
+region combinations and partial overlays are the immediate follow-up below.
 
 ## Proposed mechanism
 
@@ -536,23 +537,114 @@ improvement, not the optimization target.
    dynamic operand reads remain allowed. Report code size, guard counts,
    storage cost and, separately, any measured runtime and build costs.
 
-### Follow-up TODOs from Review Gate 2
+### First post-gate correctness slice: partial overlays and independent regions
 
-- **Narrow the block selector further:** use the caller's generation and the
-  exact instruction range represented by the current block or remaining
-  suffix to avoid checking unrelated candidate/state units when the current
-  block remains valid. The Iteration 3 implementation removes RAM scans and
-  indexes block-validity units by dispatch PC; refine candidate work only with
-  tests for partial states and ambiguous matches.
-- **Specialize post-write continuation selection:** the write hook receives
-  the effective address and old/new byte values. Carry the relevant write fact
-  to the immediately following targeted continuation so it can reconsider
-  only affected candidate constraints instead of reusing the general
-  block-entry selector. Preserve conservative handling for writes that may
-  hit multiple instructions, dynamic targets, or unknown code.
+**Status: focused fixture implemented and passing; broader combinations remain
+unproved.**
 
-These are explicit follow-up TODOs, not additional Iteration 3 acceptance
-criteria.
+Use a small synthetic recording with two independently changed executable
+regions. Each recorded candidate changes only one region, so their combination
+does not match any complete candidate. Exercise:
+
+1. Each known single-region candidate at its affected dispatch PC; verify the
+   expected generated body is selected and a unique complete match clears the
+   dirty state.
+2. A write that leaves one region in an intermediate, unrecorded byte state,
+   followed by dispatch through an unaffected region. It may continue only
+   through a uniquely valid current segment, and must leave global validity
+   unresolved.
+3. Dispatch into that partially overlaid region. It must either select a
+   uniquely valid represented body or fail closed before executing an
+   unsupported instruction, with a specific PC diagnostic.
+4. The unrecorded composition of the two known regional changes. Establish
+   whether block-local metadata safely supports each independently validated
+   segment while the whole state remains unresolved, or whether the current
+   representation correctly rejects the composition. Do not clear the dirty
+   state without a unique complete-state match.
+
+Record which behavior is observed and retain the tests as the safety
+precondition for narrowing the selector. Do not infer support for arbitrary
+combinations from a single successful path.
+
+#### Findings
+
+The focused fixture in
+[`generation-switch-independent.s`](../../tests/generation-switch-independent.s)
+and
+[`generation-switch-independent-driver.c`](../../tests/generation-switch-independent-driver.c)
+passes all five driver scenarios. Each known single-region version selects its
+complete candidate and clears the dirty flag. With only the opcode at `$0400`
+changed, the unaffected `$0500` block executes under the active generation and
+leaves the dirty flag set; dispatch into the partial `$0400` block fails closed
+with `Unknown generation instruction at $0400`.
+
+The composition of region A from generation 1 and region B from generation 2
+has no complete-state match, but its tested entries each have one matching
+block candidate. The selector executes each region under its respective
+candidate and retains the dirty flag. This establishes support for this
+specific composition of independently validated blocks, not arbitrary or
+interleaved overlays. The synthetic recording explicitly restores region A
+to its baseline in generation 2 because recording generation segments are
+applied cumulatively.
+
+### Second post-gate slice: active generation and remaining suffix
+
+**Status: implemented and passing the focused generation-switch suite.**
+
+Validity units are now emitted for each candidate at each generated dispatch
+PC. A block-entry unit covers the whole block; a targeted continuation unit
+covers only the instructions beginning at that continuation PC through the end
+of its containing block. The selector still checks the preferred generation
+first, then uses unique-candidate fallback when no complete state matches.
+Whole-state validity remains separate and unresolved partial states keep the
+dirty flag set.
+
+[`generation-switch-suffix-driver.c`](../../tests/generation-switch-suffix-driver.c)
+changes the already-executed `$0300` opcode, leaving no complete candidate,
+then resumes at `$0305`. The active generation's remaining suffix still
+matches, so it safely executes the `LDA` and store at `$0200`; the dirty flag
+remains set. This case would fail with whole-block validity because the
+already-executed prefix no longer matches. Existing ambiguous-state,
+ambiguous-block and partial-region cases continue to pass.
+
+The focused suite reports the main switch fixture unchanged at 29,833 bytes /
+874 lines. The same-block fixture grows from 17,446 bytes / 431 lines to
+17,654 bytes / 447 lines as suffix validity metadata is emitted; dirty guard,
+selector and full-state-check counts are unchanged. This is structural
+evidence only, not a runtime measurement. The additional suffix constraints
+increase metadata size when a block has multiple targeted continuations.
+
+### Third post-gate slice: write-targeted continuation selection
+
+**Status: implemented and passing the focused generation-switch suite.**
+
+For a single-write instruction with a targeted continuation, generated code
+records the instruction PC and the common RAM-write hook captures the actual
+effective address and old/new values when that write changes indexed
+constraints. The continuation first checks whether that exact write changed
+any validity constraint in the remaining suffix at its PC. If not, it skips
+selection and leaves global dirty state for a later block entry. If so, it
+uses the existing complete-state and unique block-selection checks, preserving
+ambiguity and unknown-code failures. The helper is emitted only when a
+single-write continuation exists.
+
+Writes by `JSR` and `BRK`, which can write multiple stack bytes, keep the
+general continuation check. Indexed and indirect single-byte stores use their
+actual effective address; all candidate suffix units at that address are
+considered, so overlapping constraints remain conservative. Changes to
+dynamic operands do not trigger this path unless they affect another static
+constraint.
+
+The same-block and indirect-hit fixtures verify the specialized continuation
+still switches before executing changed code and preserves interpreter output.
+The suffix driver also checks that a write to unrelated data and an unchanged
+write do not affect the current suffix. Existing ambiguity and unknown-code
+tests continue to pass.
+
+The generated main switch fixture is 29,913 bytes / 876 lines, up 80 bytes
+from the suffix-only version. The same-block fixture is 19,610 bytes / 485
+lines, up 1,956 bytes from the suffix-only version. These are structural
+measurements, not runtime results.
 
 ### Iteration 3 findings
 
@@ -585,8 +677,8 @@ cases. The same-block fixture is 17,446 bytes / 431 lines, with 8 guards,
 structure, not a runtime-performance target or measurement. Tests also
 assert that generated selector helper bodies contain no `s_ram[...]` reads.
 These directed tests do not establish correctness for independently changing
-unrecorded regions, every partial-overlay ordering, or realistic game-sized
-recordings.
+unrecorded regions beyond the focused composition above, every partial-overlay
+ordering, or realistic game-sized recordings.
 
 The generated `generation_validity_unit_t` descriptor table was not read by
 runtime code; only test drivers used it to label counters. It has been removed
