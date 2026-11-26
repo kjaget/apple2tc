@@ -38,6 +38,8 @@ static void printGenerationCheck(FILE *f,
                                  unsigned cycleAdjustment,
                                  bool afterSingleWrite = false,
                                  uint16_t writePC = 0) {
+  if (pc >= 0xC100)
+    return;
   if (afterSingleWrite) {
     fprintf(f,
             "      if (s_generation_dirty && s_generation_write_event_valid && "
@@ -359,9 +361,14 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
         continue;
       stateBlocks[stateIndex].emplace((uint16_t)block.addr(), block.size());
       for (const auto [pc, inst] : block.instructions(&state)) {
-        if ((uint32_t)pc + inst.size > 0xC000)
+        const uint32_t instructionEnd = (uint32_t)pc + inst.size;
+        if (pc < 0xC100 && instructionEnd > 0xC000)
           throw std::runtime_error(format(
-              "--generation-aware does not support code at or above $C000 (instruction $%04X)",
+              "--generation-aware does not support executable code in I/O at $%04X",
+              pc));
+        if (instructionEnd > 0x10000)
+          throw std::runtime_error(format(
+              "--generation-aware does not support an instruction crossing $FFFF at $%04X",
               pc));
         auto [it, inserted] = stateCode[stateIndex].emplace(pc, inst);
         if (!inserted &&
@@ -369,9 +376,12 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
              it->second.size != inst.size))
           throw std::runtime_error(format(
               "--generation-aware found conflicting instruction decodes at $%04X", pc));
-        for (unsigned i = 0; i < inst.size; ++i)
-          codeBytes.insert((uint16_t)(pc + i));
-        if (state.recordedOperandChanged(pc))
+        for (unsigned i = 0; i < inst.size; ++i) {
+          uint16_t addr = (uint16_t)(pc + i);
+          if (addr < 0xC000)
+            codeBytes.insert(addr);
+        }
+        if (pc < 0xC000 && state.recordedOperandChanged(pc))
           dynamicOperands.insert(pc);
       }
     }
@@ -422,6 +432,8 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
         if (i && dynamicOperands.count(pc))
           continue;
         uint16_t addr = (uint16_t)(pc + i);
+        if (addr >= 0xC000)
+          continue;
         signatures[stateIndex].emplace_back(addr, states[stateIndex]->peek(addr));
       }
     }
@@ -469,6 +481,8 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
       (void)blockAddress;
       if (!state.canDecodeCode((uint16_t)block.addr()))
         continue;
+      if (block.addr() >= 0xC100)
+        continue;
       generationDispatchPCs.insert((uint16_t)block.addr());
       std::vector<std::pair<uint16_t, CPUInst>> instructions;
       for (const auto &instruction : block.instructions(&state))
@@ -514,10 +528,9 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
           for (unsigned i = 0; i < inst.size; ++i) {
             if (i && dynamicOperands.count(instructionPC))
               continue;
-            addConstraint(
-                unit,
-                (uint16_t)(instructionPC + i),
-                state.peek((uint16_t)(instructionPC + i)));
+            uint16_t addr = (uint16_t)(instructionPC + i);
+            if (addr < 0xC000)
+              addConstraint(unit, addr, state.peek(addr));
           }
         }
         validityUnits.push_back(std::move(unit));

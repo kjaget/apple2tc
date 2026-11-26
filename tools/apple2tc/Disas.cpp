@@ -437,7 +437,16 @@ void Disas::materializeGenerationState(unsigned index) {
   std::vector<uint16_t> firstPC(0x10000, 0);
 
   for (const auto &[pc, instruction] : *runData_->firstInstructions) {
-    if (pc >= A2_IO_RANGE_START)
+    if (pc >= 0xC000 && pc < 0xC100)
+      throw std::runtime_error(format(
+          "--generation-state %u cannot materialize executable code in I/O at $%04X",
+          index,
+          pc));
+    if (pc >= 0xC100 && pc < 0xD000) {
+      observedCode_.emplace(pc, instruction.bytes);
+      continue;
+    }
+    if (pc >= 0xD000)
       continue;
     CPUInst inst = decodeInst(pc, instruction.bytes);
     if ((uint32_t)pc + inst.size > A2_IO_RANGE_START)
@@ -455,18 +464,19 @@ void Disas::materializeGenerationState(unsigned index) {
       hasUnmappedByte |= !mapped;
       mappedByteDiffers |= mapped && memory_[addr] != instruction.bytes.d[i];
     }
-    if (hasMappedByte && hasUnmappedByte && mappedByteDiffers)
-      throw std::runtime_error(format(
-          "--generation-state %u cannot combine binary and first-observed bytes for "
-          "instruction at $%04X",
-          index,
-          pc));
+    const bool seedUnmappedBytes =
+        !(hasMappedByte && hasUnmappedByte && mappedByteDiffers);
 
     for (unsigned i = 0; i < inst.size; ++i) {
       uint16_t addr = (uint16_t)(pc + i);
       uint8_t byte = instruction.bytes.d[i];
       generationObservedBytes_[addr] = true;
       if (findMemRange(addr) != memRanges_.end())
+        continue;
+      // A changed mapped byte means this observation is not a coherent image
+      // for an instruction that also extends beyond the input binary. Leave
+      // its unmapped tail unknown until a recorded generation supplies it.
+      if (!seedUnmappedBytes)
         continue;
       generationByteProvenance_[addr] = 1;
       if (seededUnmapped[addr] && memory_[addr] != byte)
@@ -487,9 +497,20 @@ void Disas::materializeGenerationState(unsigned index) {
 
   for (unsigned generation = 0; generation <= index; ++generation) {
     for (const auto &segment : runData_->generations[generation].code) {
-      if ((uint32_t)segment.addr + segment.bytes.size() > A2_IO_RANGE_START)
+      const uint32_t segmentEnd = (uint32_t)segment.addr + segment.bytes.size();
+      if (segmentEnd > 0x10000)
         throw std::runtime_error(format(
-            "--generation-state %u cannot materialize upper-memory segment at $%04X",
+            "--generation-state %u cannot materialize generation segment at $%04X",
+            index,
+            segment.addr));
+      if (segment.addr < 0xC100 && segmentEnd > 0xC000)
+        throw std::runtime_error(format(
+            "--generation-state %u cannot materialize I/O segment at $%04X",
+            index,
+            segment.addr));
+      if (segmentEnd > 0xC100)
+        throw std::runtime_error(format(
+            "--generation-state %u does not support writes to $C100-$FFFF (segment at $%04X)",
             index,
             segment.addr));
       for (size_t i = 0; i < segment.bytes.size(); ++i) {

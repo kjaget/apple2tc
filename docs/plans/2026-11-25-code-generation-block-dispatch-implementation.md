@@ -768,8 +768,9 @@ remain in generated instruction expressions for dynamic operands.
 results. The human decides whether the design satisfies the intended style
 and whether another refinement iteration is needed.
 
-Review Gate 3 was approved by the user. The two follow-up TODOs above remain
-open; no additional refinement iteration has been started.
+Review Gate 3 was approved by the user. The post-gate correctness and selector
+refinements above are implemented; broader state and layout coverage remains
+open, as listed below.
 
 ## After review
 

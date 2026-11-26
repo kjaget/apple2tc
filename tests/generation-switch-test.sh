@@ -11,6 +11,12 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
   "$tmp/no-transition.b33" "$tmp/same-block.b33" "$tmp/states.b33" "$tmp/switch.ram" \
+  "$tmp/partial-instruction.b33" "$tmp/partial-instruction.json" \
+  "$tmp/rom-call.b33" "$tmp/rom-call.json" "$tmp/rom-call-generated.c" \
+  "$tmp/disk2-rom.b33" "$tmp/disk2-rom.json" \
+  "$tmp/peripheral-rom.b33" "$tmp/peripheral-rom.json" "$tmp/io-code.b33" \
+  "$tmp/io-code.json" "$tmp/upper-write-driver.o" "$tmp/upper-write-run" \
+  "$tmp/upper-write-c100.log" "$tmp/upper-write-d000.log" \
   "$tmp/validity-rmw.b33" "$tmp/validity-rmw.ram" "$tmp/validity-rmw.ram.regs" \
   "$tmp/validity-rmw.json" "$tmp/validity-rmw.log" \
   "$tmp/validity-indirect-hit.b33" "$tmp/validity-indirect-hit.ram" \
@@ -417,6 +423,108 @@ expect_instruction(state1, 0x403, "RTS")
 assert not has_instruction(state1, 0x402, "RTS"), [
     line for line in state1.splitlines() if line.startswith("/*0402*/")]
 
+boundary_binary = tmp / "partial-instruction.b33"
+boundary_binary.write_bytes(bytes([0x00, 0x03, 0x01, 0x00, 0x00]))
+boundary_recording = {
+    "BranchTargets": [],
+    "Branches": {},
+    "FirstInstructions": [[0x300, 0xa9, 0x11, 0x00, False]],
+    "generations": [
+        {"regs": regs, "code": []},
+        {"regs": regs, "code": [{"addr": 0x300, "bytes": [0xa9, 0x11]}]},
+    ],
+}
+boundary_recording_path = tmp / "partial-instruction.json"
+boundary_recording_path.write_text(json.dumps(boundary_recording))
+
+def disassemble_boundary_state(index):
+    return subprocess.run(
+        [str(apple2tc), str(boundary_binary), "--asm",
+         f"--run-data={boundary_recording_path}", f"--generation-state={index}"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+boundary_state0 = disassemble_boundary_state(0)
+boundary_state1 = disassemble_boundary_state(1)
+assert boundary_state0.returncode == 0, boundary_state0.stderr
+assert boundary_state1.returncode == 0, boundary_state1.stderr
+expect_instruction(boundary_state0.stdout, 0x300, "BRK")
+expect_instruction(boundary_state1.stdout, 0x300, "LDA", "#$11")
+
+rom_regs = dict(pc=0x300, a=0, x=0, y=0, status=0x20, sp=0xff)
+rom_call_binary = tmp / "rom-call.b33"
+rom_call_binary.write_bytes(bytes([0x00, 0x03, 0x03, 0x00, 0x4c, 0x93, 0xd3]))
+rom_call_recording = {
+    "BranchTargets": [0xd393],
+    "Branches": {"768": [0xd393]},
+    "FirstInstructions": [[0x300, 0x4c, 0x93, 0xd3, False]],
+    "generations": [{"regs": rom_regs, "code": []}],
+}
+rom_call_path = tmp / "rom-call.json"
+rom_call_path.write_text(json.dumps(rom_call_recording))
+rom_call_output_path = tmp / "rom-call-generated.c"
+with rom_call_output_path.open("w") as stream:
+    rom_call_result = subprocess.run(
+        [str(apple2tc), str(rom_call_binary), "--generation-aware",
+         f"--run-data={rom_call_path}"],
+        stdout=stream, stderr=subprocess.PIPE, text=True)
+assert rom_call_result.returncode == 0, rom_call_result.stderr
+assert "case 0xd393:" in rom_call_output_path.read_text()
+
+disk2_rom_binary = tmp / "disk2-rom.b33"
+disk2_rom_binary.write_bytes(bytes([0x00, 0x03, 0x03, 0x00, 0x4c, 0x00, 0xc6]))
+disk2_rom_recording = {
+    "BranchTargets": [0xc600],
+    "Branches": {"768": [0xc600]},
+    "FirstInstructions": [[0x300, 0x4c, 0x00, 0xc6, False]],
+    "generations": [{"regs": rom_regs, "code": []}],
+}
+disk2_rom_path = tmp / "disk2-rom.json"
+disk2_rom_path.write_text(json.dumps(disk2_rom_recording))
+disk2_rom_result = subprocess.run(
+    [str(apple2tc), str(disk2_rom_binary), "--generation-aware",
+     f"--run-data={disk2_rom_path}"],
+    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+assert disk2_rom_result.returncode == 0, disk2_rom_result.stderr
+assert "case 0xc600:" in disk2_rom_result.stdout
+
+peripheral_rom_binary = tmp / "peripheral-rom.b33"
+peripheral_rom_binary.write_bytes(bytes([0x00, 0x03, 0x03, 0x00, 0x4c, 0x00, 0xc1]))
+peripheral_rom_recording = {
+    "BranchTargets": [0xc100],
+    "Branches": {"768": [0xc100]},
+    "FirstInstructions": [
+        [0x300, 0x4c, 0x00, 0xc1, False],
+        [0xc100, 0x60, 0x00, 0x00, False],
+    ],
+    "generations": [{"regs": rom_regs, "code": []}],
+}
+peripheral_rom_path = tmp / "peripheral-rom.json"
+peripheral_rom_path.write_text(json.dumps(peripheral_rom_recording))
+peripheral_rom_result = subprocess.run(
+    [str(apple2tc), str(peripheral_rom_binary), "--generation-aware",
+     f"--run-data={peripheral_rom_path}"],
+    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+assert peripheral_rom_result.returncode == 0, peripheral_rom_result.stderr
+assert "case 0xc100:" in peripheral_rom_result.stdout
+
+io_code_binary = tmp / "io-code.b33"
+io_code_binary.write_bytes(bytes([0x00, 0x03, 0x03, 0x00, 0x4c, 0x00, 0xc0]))
+io_code_recording = {
+    "BranchTargets": [0xc000],
+    "Branches": {"768": [0xc000]},
+    "FirstInstructions": [[0x300, 0x4c, 0x00, 0xc0, False]],
+    "generations": [{"regs": rom_regs, "code": []}],
+}
+io_code_path = tmp / "io-code.json"
+io_code_path.write_text(json.dumps(io_code_recording))
+unsupported_io_code = subprocess.run(
+    [str(apple2tc), str(io_code_binary), "--generation-aware",
+     f"--run-data={io_code_path}"],
+    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+assert unsupported_io_code.returncode != 0 and \
+    "does not support executable code in I/O at $C000" in unsupported_io_code.stderr, \
+    unsupported_io_code.stderr
+
 unavailable, _ = disassemble_state(2)
 assert (unavailable.returncode != 0 and
         "--generation-state 2 is unavailable" in unavailable.stderr), \
@@ -449,7 +557,8 @@ upper_memory["generations"][1]["code"] = [
 incomplete_path.write_text(json.dumps(upper_memory))
 unsupported_upper_memory, _ = disassemble_state(1, incomplete_path)
 assert unsupported_upper_memory.returncode != 0 and \
-    "cannot materialize upper-memory segment at $D000" in unsupported_upper_memory.stderr
+    "does not support writes to $C100-$FFFF (segment at $D000)" in \
+    unsupported_upper_memory.stderr
 
 print("Generation interpreter and recording checks passed")
 PY
@@ -552,6 +661,23 @@ cc -std=c11 -DCHECK_GENERATION_VALIDITY -I../include -I"$tmp" \
 c++ "$tmp/driver.o" "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" \
   -pthread -lm -o "$tmp/generated-run"
 "$tmp/generated-run" >"$tmp/generated-aware.out"
+cc -std=c11 -I../include -I"$tmp" -c generation-upper-write-driver.c \
+  -o "$tmp/upper-write-driver.o"
+c++ "$tmp/upper-write-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/upper-write-run"
+"$tmp/upper-write-run" softswitch
+if "$tmp/upper-write-run" peripheral >"$tmp/upper-write-c100.log" 2>&1; then
+  echo "Expected a generation-aware write to \$C100 to fail" >&2
+  exit 1
+fi
+grep -Fq 'Generation-aware writes to $C100-$FFFF are unsupported' \
+  "$tmp/upper-write-c100.log"
+if "$tmp/upper-write-run" language-card >"$tmp/upper-write-d000.log" 2>&1; then
+  echo "Expected a generation-aware write to \$D000 to fail" >&2
+  exit 1
+fi
+grep -Fq 'Generation-aware writes to $C100-$FFFF are unsupported' \
+  "$tmp/upper-write-d000.log"
 python3 - "$tmp" <<'PY'
 import pathlib
 import sys

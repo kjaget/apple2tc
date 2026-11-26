@@ -36,6 +36,15 @@ static uint8_t s_generation_last_write_old_value = 0;
 static uint8_t s_generation_last_write_new_value = 0;
 static void generation_initialize_validity(void);
 static bool generation_track_write(uint16_t addr, uint8_t old_value, uint8_t new_value);
+static inline void generation_reject_upper_memory_write(uint16_t addr) {
+  if (addr >= 0xC100) {
+    fprintf(stderr,
+            "Generation-aware writes to $C100-$FFFF are unsupported (attempted at $%04X)\n",
+            addr);
+    error_handler(s_pc);
+    abort();
+  }
+}
 #endif
 
 uint8_t g_debug = 0;
@@ -127,6 +136,9 @@ const uint8_t *get_hires_page(unsigned page_index) {
 static inline void ram_poke_impl(uint16_t addr, uint8_t value) {
   if (g_debug & DebugMem)
     printf("$%04x: $%04x=$%02x\n", s_pc, addr, value);
+#ifdef APPLE2TC_GENERATION_AWARE
+  generation_reject_upper_memory_write(addr);
+#endif
   if (addr >= 0xD000) {
     io_poke(addr, value);
     return;
@@ -189,6 +201,9 @@ static inline void poke(uint16_t addr, uint8_t value) {
   if (addr < 0xC000) {
     ram_poke_impl(addr, value);
   } else {
+#ifdef APPLE2TC_GENERATION_AWARE
+    generation_reject_upper_memory_write(addr);
+#endif
     io_poke(addr, value);
   }
 }

@@ -17,7 +17,7 @@ and part of the code to be relocated has been overwritten.
 
 [preamble.s](preamble.s) is a stub that jumps over the relocation code at the start of
 `bolo-relocated.b33` and sets up the graphics mode, and sets the memory and
-registers to look as if the relocation just occurred. That last pat may not be
+registers to look as if the relocation just occurred. That last part may not be
 necessary but we are playing it safe. It has to be assembled with `a6502` into
 `preamble.b33`, which can be loaded just before the original image.
 

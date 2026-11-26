@@ -473,6 +473,13 @@ public:
   }
 
   bool canDecodeCode(uint16_t addr) const {
+    if (generationState_ && addr >= 0xC100) {
+      const auto range = findMemRange(addr);
+      if (range != memRanges_.end() && !range->writable)
+        return true;
+      if (addr < 0xD000)
+        return observedCode_.count(addr) != 0;
+    }
     return !recordedOnly_[addr] || observedCode_.count(addr);
   }
 
