@@ -34,7 +34,7 @@ int main(void) {
   size_t whole_initial = s_generation_whole_state_units[0];
   size_t whole_replaced = s_generation_whole_state_units[1];
   assert(s_generation_validity_mismatches[whole_initial] == 0);
-  assert(s_generation_validity_mismatches[whole_replaced] == 1);
+  assert(s_generation_validity_mismatches[whole_replaced] == 0);
 
   ram_poke(0x0200, 0x55);
   assert(!s_generation_dirty);
@@ -42,19 +42,19 @@ int main(void) {
   ram_poke(0x0901, 0x33);
   assert(!s_generation_dirty);
   assert(s_generation_validity_mismatches[whole_initial] == 0);
-  assert(s_generation_validity_mismatches[whole_replaced] == 1);
+  assert(s_generation_validity_mismatches[whole_replaced] == 0);
 
   uint16_t computed_address = 0x0900;
   ram_poke(computed_address, 0xa2);
-  assert(s_generation_dirty);
-  assert(s_generation_validity_mismatches[whole_initial] == 1);
+  assert(!s_generation_dirty);
+  assert(s_generation_validity_mismatches[whole_initial] == 0);
   assert(s_generation_validity_mismatches[whole_replaced] == 0);
   assert_validity_matches_ram();
   ram_poke(computed_address, 0xa2);
   assert_validity_matches_ram();
   ram_poke(computed_address, 0xa9);
   assert(s_generation_validity_mismatches[whole_initial] == 0);
-  assert(s_generation_validity_mismatches[whole_replaced] == 1);
+  assert(s_generation_validity_mismatches[whole_replaced] == 0);
   assert_validity_matches_ram();
 
   set_regs(get_regs());
@@ -66,7 +66,7 @@ int main(void) {
   run_emulated(1000);
   assert_validity_matches_ram();
   assert(s_generation_validity_mismatches[whole_initial] == 0);
-  assert(s_generation_validity_mismatches[whole_replaced] == 1);
+  assert(s_generation_validity_mismatches[whole_replaced] == 0);
 
   reset_regs();
   assert_validity_matches_ram();

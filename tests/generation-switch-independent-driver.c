@@ -38,7 +38,8 @@ int main(int argc, char **argv) {
     s_pc = 0x0500;
     run_emulated(20);
     assert(s_active_generation == 0);
-    assert(s_generation_dirty);
+    assert(!s_generation_dirty);
+    assert(s_generation_opcode_site_states[0] == SIZE_MAX);
   } else if (strcmp(argv[1], "partial-affected") == 0) {
     ram_poke(0x0400, 0xa9);
     s_pc = 0x0400;

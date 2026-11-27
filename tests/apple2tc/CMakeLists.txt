@@ -9,3 +9,4 @@ add_executable(generation-state-canonicalization-test
 target_include_directories(generation-state-canonicalization-test PRIVATE
   ${APPLE2TC_ROOT_DIR}/tools/apple2tc
 )
+target_link_libraries(generation-state-canonicalization-test d6502)

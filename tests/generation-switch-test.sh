@@ -82,6 +82,13 @@ trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
   "$tmp/independent.b33" "$tmp/independent.json" \
   "$tmp/generation-switch-independent-generated.c" \
   "$tmp/independent-driver.o" "$tmp/independent-run" \
+  "$tmp/site-composition.b33" "$tmp/site-composition.json" \
+  "$tmp/generation-site-composition-generated.c" \
+  "$tmp/site-composition-driver.o" "$tmp/site-composition-run" "$tmp/site-composition.out" \
+  "$tmp/site-composition-invalid.out" \
+  "$tmp/site-control-flow.b33" "$tmp/site-control-flow.json" \
+  "$tmp/generation-site-control-flow-generated.c" \
+  "$tmp/site-control-flow-driver.o" "$tmp/site-control-flow-run" \
   "$tmp/partial-affected.log" "$tmp/suffix-driver.o" "$tmp/suffix-run"; \
   rmdir "$tmp"' EXIT
 
@@ -97,6 +104,8 @@ trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
 "$build/tools/a6502/a6502" generation-state.s "$tmp/states.b33"
 "$build/tools/a6502/a6502" generation-switch-ambiguous.s "$tmp/ambiguous.b33"
 "$build/tools/a6502/a6502" generation-switch-independent.s "$tmp/independent.b33"
+"$build/tools/a6502/a6502" generation-site-composition.s "$tmp/site-composition.b33"
+"$build/tools/a6502/a6502" generation-site-control-flow.s "$tmp/site-control-flow.b33"
 "$build/tools/a6502/a6502" generation-dynamic-jmp.s "$tmp/dynamic-jmp.b33"
 "$build/tools/a6502/a6502" generation-dynamic-jsr.s "$tmp/dynamic-jsr.b33"
 "$build/tools/a6502/a6502" generation-code-at.s "$tmp/code-at.b33"
@@ -428,6 +437,68 @@ with independent_generated_path.open("w") as stream:
          f"--run-data={independent_path}"],
         stdout=stream, stderr=subprocess.PIPE, text=True)
 assert independent_result.returncode == 0, independent_result.stderr
+site_composition_regs = dict(pc=0x300, a=0, x=0, y=0, status=0x20, sp=0xff)
+site_composition_recording = {
+    "BranchTargets": [0x380, 0x400],
+    "Branches": {},
+    "FirstInstructions": [
+        [0x300, 0x20, 0x00, 0x04, False],
+        [0x303, 0x4c, 0x80, 0x03, False],
+        [0x380, 0x4c, 0x80, 0x03, False],
+        [0x400, 0xa9, 0x11, 0x00, False],
+        [0x402, 0x8d, 0x00, 0x02, False],
+        [0x405, 0xa9, 0x22, 0x00, False],
+        [0x407, 0x8d, 0x01, 0x02, False],
+        [0x40a, 0x60, 0x00, 0x00, False],
+    ],
+    "generations": [
+        {"regs": site_composition_regs, "code": []},
+        {"regs": site_composition_regs, "code": [
+            {"addr": 0x400, "bytes": [0xa2]},
+        ]},
+        {"regs": site_composition_regs, "code": [
+            {"addr": 0x405, "bytes": [0xa2]},
+        ]},
+    ],
+}
+site_composition_path = tmp / "site-composition.json"
+site_composition_path.write_text(json.dumps(site_composition_recording))
+site_composition_generated_path = tmp / "generation-site-composition-generated.c"
+with site_composition_generated_path.open("w") as stream:
+    site_composition_result = subprocess.run(
+        [str(apple2tc), str(tmp / "site-composition.b33"), "--generation-aware",
+         f"--run-data={site_composition_path}"],
+        stdout=stream, stderr=subprocess.PIPE, text=True)
+assert site_composition_result.returncode == 0, site_composition_result.stderr
+site_control_flow_recording = {
+    "BranchTargets": [0x303, 0x380, 0x400],
+    "Branches": {},
+    "FirstInstructions": [
+        [0x300, 0xa9, 0x44, 0x00, False],
+        [0x302, 0x20, 0x00, 0x04, False],
+        [0x305, 0x4c, 0x80, 0x03, False],
+        [0x380, 0x4c, 0x80, 0x03, False],
+        [0x400, 0x9d, 0x00, 0x02, False],
+        [0x403, 0xa9, 0x11, 0x00, False],
+        [0x405, 0x8d, 0x01, 0x02, False],
+        [0x408, 0x60, 0x00, 0x00, False],
+    ],
+    "generations": [
+        {"regs": site_composition_regs, "code": []},
+        {"regs": site_composition_regs, "code": [
+            {"addr": 0x400, "bytes": [0x60]},
+        ]},
+    ],
+}
+site_control_flow_path = tmp / "site-control-flow.json"
+site_control_flow_path.write_text(json.dumps(site_control_flow_recording))
+site_control_flow_generated_path = tmp / "generation-site-control-flow-generated.c"
+with site_control_flow_generated_path.open("w") as stream:
+    site_control_flow_result = subprocess.run(
+        [str(apple2tc), str(tmp / "site-control-flow.b33"), "--generation-aware",
+         f"--run-data={site_control_flow_path}"],
+        stdout=stream, stderr=subprocess.PIPE, text=True)
+assert site_control_flow_result.returncode == 0, site_control_flow_result.stderr
 
 def disassemble_state(index, data_path=states_path):
     output = tmp / f"state{index}.asm"
@@ -673,6 +744,32 @@ c++ "$tmp/dynamic-operand-driver.o" "$build/lib/a2host/liba2host.a" \
 "$tmp/dynamic-operand-run"
 echo "Runtime-written JMP operands do not trigger generation matching"
 
+cc -std=c11 -I../include -I"$tmp" -c generation-site-composition-driver.c \
+  -o "$tmp/site-composition-driver.o"
+c++ "$tmp/site-composition-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/site-composition-run"
+if ! "$tmp/site-composition-run" >"$tmp/site-composition.out" 2>&1; then
+  cat "$tmp/site-composition.out" >&2
+  exit 1
+fi
+echo "Independent local opcode variants compose within one basic block"
+for variant in operand opcode; do
+  if "$tmp/site-composition-run" "$variant" >"$tmp/site-composition-invalid.out" 2>&1; then
+    echo "Expected unsupported local $variant variant to fail closed" >&2
+    exit 1
+  fi
+  grep -q 'Unknown generation instruction at \$0405' "$tmp/site-composition-invalid.out"
+done
+echo "Mismatched operands and unknown local opcodes fail closed"
+
+cc -std=c11 -I../include -I"$tmp" -c generation-site-control-flow-driver.c \
+  -o "$tmp/site-control-flow-driver.o"
+c++ "$tmp/site-control-flow-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/site-control-flow-run"
+"$tmp/site-control-flow-run"
+"$tmp/site-control-flow-run" patched
+echo "RTS/STA local variants preserve fall-through and return dispatch"
+
 cc -std=c11 -I../include -I"$tmp" -c generation-switch-independent-driver.c \
   -o "$tmp/independent-driver.o"
 c++ "$tmp/independent-driver.o" "$build/lib/a2host/liba2host.a" \
@@ -741,6 +838,24 @@ generated = pathlib.Path(sys.argv[1]).read_text()
 if "generation_validity_unit_t" in generated or "s_generation_validity_units" in generated:
     raise SystemExit("FAIL: unused generation validity unit table was emitted")
 
+body_definitions = re.findall(
+    r"^static void run_generation_block_(\d+)\(", generated, re.MULTILINE)
+body_dispatches = re.findall(
+    r"run_generation_block_(\d+)\(&branchTarget\);",
+    generated,
+    re.MULTILINE)
+if (len(body_definitions) != len(set(body_definitions)) or
+        set(body_dispatches) != set(body_definitions)):
+    raise SystemExit("FAIL: generated block dispatch references missing or duplicate bodies")
+if (generated.count("static void run_generation(bool *branchTargetRef)") != 1 or
+        "static void run_generation_0(" in generated):
+    raise SystemExit("FAIL: generated output does not use a single generation dispatcher")
+if "if (s_active_generation >= " not in generated or \
+        "Invalid generation state %u" not in generated:
+    raise SystemExit("FAIL: single dispatcher does not reject invalid active generations")
+if "s_generation_opcode_site_states" not in generated:
+    raise SystemExit("FAIL: changing opcode sites were not factored into local state")
+
 def block_cases(address):
     pattern = re.compile(
         rf"^    case 0x{address:04x}: // \[\$.*?"
@@ -752,12 +867,13 @@ cases = block_cases(0x0300)
 if not cases or any(case.count("if (s_generation_dirty)") != 1 for case in cases):
     raise SystemExit("FAIL: ordinary block has checks between translated instructions")
 selector_start = generated.index("static int generation_complete_match(void)")
-selector_end = generated.index("static void run_generation_0(", selector_start)
+selector_end = generated.index("static void run_generation(", selector_start)
 selector_code = generated[selector_start:selector_end]
 if "s_ram[" in selector_code or "generation_match(void)" in selector_code:
     raise SystemExit("FAIL: generation selector still scans simulated memory")
 print("Generation-aware switch output: "
       f"{len(generated.encode())} bytes / {len(generated.splitlines())} lines, "
+      f"{len(body_definitions)} shared block bodies / {len(body_dispatches)} dispatch cases, "
       f"{generated.count('if (s_generation_dirty')} dirty guards, "
       f"{generated.count('int selected = generation_match_at_pc(')} block selectors, "
       f"{generated.count('int complete = generation_complete_match();')} full-state counter checks, "
@@ -927,8 +1043,18 @@ for case in cases:
             "s_generation_last_write_origin == 0x0302" not in case or
             "generation_write_affects_pc(0x0305" not in case):
         raise SystemExit("FAIL: same-block write lacks one targeted continuation check")
+if not re.search(
+        r"case 0x0305: // generation-specific block bodies\s+"
+        r"switch \(s_active_generation\) \{\s+"
+        r"case 0:\s+run_generation_block_\d+\(&branchTarget\);\s+"
+        r"break;\s+case 1:\s+run_generation_block_\d+\(&branchTarget\);",
+        generated):
+    raise SystemExit("FAIL: differing same-block code does not dispatch by generation at its PC")
+shared_body_count = sum(
+    line.startswith("static void run_generation_block_") for line in generated.splitlines())
 print("Same-block output: "
       f"{len(generated.encode())} bytes / {len(generated.splitlines())} lines, "
+      f"{shared_body_count} shared block bodies, "
       f"{generated.count('if (s_generation_dirty')} dirty guards, "
       f"{generated.count('int selected = generation_match_at_pc(')} block selectors, "
       f"{generated.count('int complete = generation_complete_match();')} full-state counter checks, "

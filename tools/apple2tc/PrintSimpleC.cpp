@@ -10,30 +10,100 @@
 
 #include "Disas.h"
 
+#include <algorithm>
+#include <cstdarg>
 #include <limits>
 
 #include "apple2tc/apple2iodefs.h"
 #include "apple2tc/apple2plus_rom.h"
 #include "apple2tc/support.h"
 
+class SimpleCWriter {
+public:
+  explicit SimpleCWriter(FILE *file) : file_(file) {}
+  explicit SimpleCWriter(std::string *text) : text_(text) {}
+
+  int vprint(const char *format, va_list args) {
+    if (file_)
+      return vfprintf(file_, format, args);
+
+    va_list sizeArgs;
+    va_copy(sizeArgs, args);
+    const int size = vsnprintf(nullptr, 0, format, sizeArgs);
+    va_end(sizeArgs);
+    if (size < 0)
+      throw std::runtime_error("failed to format generated C block");
+
+    std::vector<char> buffer(static_cast<size_t>(size) + 1);
+    const int written = vsnprintf(buffer.data(), buffer.size(), format, args);
+    if (written != size)
+      throw std::runtime_error("failed to format generated C block");
+    text_->append(buffer.data(), static_cast<size_t>(written));
+    return written;
+  }
+
+private:
+  FILE *file_ = nullptr;
+  std::string *text_ = nullptr;
+};
+
+static int fprintf(SimpleCWriter *f, const char *format, ...) {
+  va_list args;
+  va_start(args, format);
+  const int result = f->vprint(format, args);
+  va_end(args);
+  return result;
+}
+
 namespace {
 
 using SimpleCCode = std::map<uint16_t, CPUInst>;
 
-static bool sameCode(const SimpleCCode &a, const SimpleCCode &b) {
+static bool sameCode(
+    const SimpleCCode &a,
+    const SimpleCCode &b,
+    const std::set<uint16_t> &opcodeSites) {
   if (a.size() != b.size())
     return false;
   auto ia = a.begin();
   auto ib = b.begin();
   for (; ia != a.end(); ++ia, ++ib) {
-    if (ia->first != ib->first || ia->second.kind != ib->second.kind ||
-        ia->second.addrMode != ib->second.addrMode || ia->second.size != ib->second.size)
+    if (ia->first != ib->first)
+      return false;
+    if (opcodeSites.count(ia->first)) {
+      if (ia->second.size != ib->second.size)
+        return false;
+      continue;
+    }
+    if (ia->second.kind != ib->second.kind || ia->second.addrMode != ib->second.addrMode ||
+        ia->second.size != ib->second.size)
       return false;
   }
   return true;
 }
 
-static void printGenerationCheck(FILE *f,
+static bool simpleCInstFallsThrough(CPUInst inst) {
+  switch (inst.kind) {
+  case CPUInstKind::BCC:
+  case CPUInstKind::BCS:
+  case CPUInstKind::BEQ:
+  case CPUInstKind::BMI:
+  case CPUInstKind::BNE:
+  case CPUInstKind::BPL:
+  case CPUInstKind::BVC:
+  case CPUInstKind::BVS:
+  case CPUInstKind::BRK:
+  case CPUInstKind::JMP:
+  case CPUInstKind::JSR:
+  case CPUInstKind::RTI:
+  case CPUInstKind::RTS:
+    return false;
+  default:
+    return true;
+  }
+}
+
+static void printGenerationCheck(SimpleCWriter *f,
                                  uint16_t pc,
                                  unsigned cycleAdjustment,
                                  bool afterSingleWrite = false,
@@ -162,25 +232,27 @@ static bool memoryWriteMayHitSuffix(CPUInst inst, const std::set<uint16_t> &suff
 static std::set<uint16_t> generationTransitionBoundaries(
     const Disas &state,
     const std::vector<std::pair<uint16_t, CPUInst>> &instructions,
-    const std::set<uint16_t> &dynamicOperands) {
+    const std::set<uint16_t> &dynamicOperands,
+    const std::set<uint16_t> &localOpcodeSites) {
   std::set<uint16_t> boundaries;
-    std::set<uint16_t> suffixBytes;
-    for (size_t i = instructions.size(); i-- > 0;) {
+  std::set<uint16_t> suffixBytes;
+  for (size_t i = instructions.size(); i-- > 0;) {
     const auto [pc, inst] = instructions[i];
-      if (i + 1 < instructions.size() && instructionWritesMemory(inst)) {
-        bool dynamicTarget = dynamicOperands.count(pc) || state.recordedOperandChanged(pc);
-        for (unsigned byteIndex = 1; !dynamicTarget && byteIndex < inst.size; ++byteIndex)
-          dynamicTarget = state.checkSelfModified((uint16_t)(pc + byteIndex)).has_value();
+    if (i + 1 < instructions.size() && instructionWritesMemory(inst)) {
+      bool dynamicTarget = dynamicOperands.count(pc) || state.recordedOperandChanged(pc);
+      for (unsigned byteIndex = 1; !dynamicTarget && byteIndex < inst.size; ++byteIndex)
+        dynamicTarget = state.checkSelfModified((uint16_t)(pc + byteIndex)).has_value();
 
-        if (dynamicTarget || memoryWriteMayHitSuffix(inst, suffixBytes))
-          boundaries.insert(instructions[i + 1].first);
-      }
+      if (dynamicTarget || memoryWriteMayHitSuffix(inst, suffixBytes))
+        boundaries.insert(instructions[i + 1].first);
+    }
 
-      for (unsigned byteIndex = 0; byteIndex < inst.size; ++byteIndex) {
-        if (byteIndex && dynamicOperands.count(pc))
-          continue;
-        suffixBytes.insert((uint16_t)(pc + byteIndex));
-      }
+    for (unsigned byteIndex = 0; byteIndex < inst.size; ++byteIndex) {
+      if ((byteIndex == 0 && localOpcodeSites.count(pc)) ||
+          (byteIndex && dynamicOperands.count(pc)))
+        continue;
+      suffixBytes.insert((uint16_t)(pc + byteIndex));
+    }
   }
   return boundaries;
 }
@@ -316,6 +388,7 @@ void Disas::printMemoryDefinitions(FILE *f) {
 
 void Disas::printSimpleC(FILE *f) {
   printSimpleCPrologue(f);
+  SimpleCWriter writer(f);
 
   fprintf(f, "\n");
   fprintf(f, "void run_emulated(unsigned run_cycles) {\n");
@@ -332,7 +405,7 @@ void Disas::printSimpleC(FILE *f) {
     if (!canDecodeCode(block.addr()))
       continue;
     const AsmBlock *nextBlock = it != end ? &it->second : nullptr;
-    printSimpleCRange(f, block, nextBlock);
+    printSimpleCRange(&writer, block, nextBlock);
   }
 
   fprintf(f, "    default:\n");
@@ -436,11 +509,90 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
     }
   }
 
+  using OpcodeVariantSources =
+      std::map<uint16_t, std::map<std::vector<uint8_t>, std::pair<CPUInst, Disas *>>>;
+  std::set<uint16_t> firstObservedPCs;
+  std::map<uint16_t, std::set<uint8_t>> evidenceBytes;
+  if (runData_ && runData_->firstInstructions) {
+    for (const auto &[pc, instruction] : *runData_->firstInstructions) {
+      firstObservedPCs.insert(pc);
+      for (uint16_t offset = 0; offset < 3; ++offset)
+        evidenceBytes[(uint16_t)(pc + offset)].insert(instruction.bytes.d[offset]);
+    }
+    for (const auto &generation : runData_->generations) {
+      for (const auto &segment : generation.code) {
+        for (size_t offset = 0; offset < segment.bytes.size(); ++offset)
+          evidenceBytes[(uint16_t)(segment.addr + offset)].insert(segment.bytes[offset]);
+      }
+    }
+  }
+  OpcodeVariantSources opcodeVariantSources;
+  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex) {
+    Disas *state = states[stateIndex];
+    for (const auto &[pc, inst] : stateCode[stateIndex]) {
+      if (inst.isInvalid())
+        continue;
+      const uint8_t opcode = state->peek(pc);
+      std::vector<uint8_t> signature{opcode};
+      if (!dynamicOperands.count(pc))
+        for (unsigned byteIndex = 1; byteIndex < inst.size; ++byteIndex)
+          signature.push_back(state->peek((uint16_t)(pc + byteIndex)));
+      if (!firstObservedPCs.count(pc))
+        continue;
+      bool evidenced = true;
+      for (size_t offset = 0; offset < signature.size(); ++offset) {
+        auto bytes = evidenceBytes.find((uint16_t)(pc + offset));
+        if (bytes == evidenceBytes.end() || !bytes->second.count(signature[offset])) {
+          evidenced = false;
+          break;
+        }
+      }
+      if (!evidenced)
+        continue;
+      auto &variants = opcodeVariantSources[pc];
+      variants.emplace(std::move(signature), std::make_pair(inst, state));
+    }
+  }
+
+  std::set<uint16_t> localOpcodeSites;
+  size_t nextOpcodeSiteId = 0;
+  for (const auto &[pc, variants] : opcodeVariantSources) {
+    std::set<uint8_t> opcodes;
+    for (const auto &[signature, source] : variants) {
+      (void)source;
+      opcodes.insert(signature.front());
+    }
+    if (opcodes.size() < 2)
+      continue;
+    localOpcodeSites.insert(pc);
+    Disas::SimpleCOpcodeSite site;
+    site.id = nextOpcodeSiteId++;
+    for (const auto &[signature, source] : variants) {
+      Disas::SimpleCOpcodeSiteVariant variant{
+          signature.front(),
+          source.first,
+          source.second,
+          cpuInstCycles(source.first.kind, source.first.addrMode)};
+      variant.staticOperandByteCount = static_cast<uint8_t>(signature.size() - 1);
+      for (size_t i = 1; i < signature.size(); ++i)
+        variant.staticOperands[i - 1] = signature[i];
+      site.byteCount =
+          std::max(site.byteCount, static_cast<uint8_t>(1 + variant.staticOperandByteCount));
+      site.variants.push_back(variant);
+    }
+    for (Disas *state : states)
+      state->simpleCOpcodeSites_[pc] = site;
+  }
+  for (Disas *state : states)
+    state->simpleCOpcodeSiteAddresses_ = localOpcodeSites;
+
   using Signature = std::vector<std::pair<uint16_t, uint8_t>>;
   std::vector<Signature> signatures(states.size());
   for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
     for (const auto &[pc, inst] : stateCode[stateIndex]) {
       for (unsigned i = 0; i < inst.size; ++i) {
+        if (i == 0 && localOpcodeSites.count(pc))
+          continue;
         if (i && dynamicOperands.count(pc))
           continue;
         uint16_t addr = (uint16_t)(pc + i);
@@ -454,18 +606,15 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
   std::vector<size_t> representativeStates;
   for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
     size_t representative = 0;
-    while (representative < representativeStates.size() &&
-           signatures[stateIndex] != signatures[representativeStates[representative]])
-      ++representative;
+    for (; representative < representativeStates.size(); ++representative) {
+      const size_t candidate = representativeStates[representative];
+      if (signatures[stateIndex] == signatures[candidate] &&
+          sameCode(stateCode[stateIndex], stateCode[candidate], localOpcodeSites) &&
+          stateBlocks[stateIndex] == stateBlocks[candidate])
+        break;
+    }
     if (representative == representativeStates.size()) {
       representativeStates.push_back(stateIndex);
-    } else if (!sameCode(stateCode[stateIndex], stateCode[representativeStates[representative]]) ||
-               stateBlocks[stateIndex] != stateBlocks[representativeStates[representative]]) {
-      throw std::runtime_error(format(
-          "--generation-aware states %zu and %zu have identical code bytes but different "
-          "disassemblies",
-          representativeStates[representative],
-          stateIndex));
     }
   }
 
@@ -486,6 +635,28 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
   std::set<uint16_t> generationResumePCs;
   std::set<uint16_t> generationDispatchPCs;
   std::set<uint16_t> generationWriteContinuationPCs;
+  for (const auto &[pc, site] : states.front()->simpleCOpcodeSites_) {
+    generationDispatchPCs.insert(pc);
+    generationResumePCs.insert(pc);
+    const unsigned firstSize = site.variants.front().instruction.size;
+    const bool sameSize = std::all_of(
+        site.variants.begin(), site.variants.end(), [firstSize](const auto &variant) {
+          return variant.instruction.size == firstSize;
+        });
+    const bool allFallThrough = std::all_of(
+        site.variants.begin(), site.variants.end(), [](const auto &variant) {
+          return simpleCInstFallsThrough(variant.instruction);
+        });
+    if (!sameSize || !allFallThrough) {
+      for (const auto &variant : site.variants) {
+        if (!simpleCInstFallsThrough(variant.instruction))
+          continue;
+        const uint16_t continuation = (uint16_t)(pc + variant.instruction.size);
+        generationDispatchPCs.insert(continuation);
+        generationResumePCs.insert(continuation);
+      }
+    }
+  }
   for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
     Disas &state = *states[representativeStates[candidate]];
     state.simpleCDynamicOperands_ = dynamicOperands;
@@ -500,7 +671,10 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
       for (const auto &instruction : block.instructions(&state))
         instructions.push_back(instruction);
       auto boundaries =
-          generationTransitionBoundaries(state, instructions, state.simpleCDynamicOperands_);
+          generationTransitionBoundaries(state,
+                                         instructions,
+                                         state.simpleCDynamicOperands_,
+                                         state.simpleCOpcodeSiteAddresses_);
       generationResumePCs.insert(boundaries.begin(), boundaries.end());
       generationDispatchPCs.insert(boundaries.begin(), boundaries.end());
       for (size_t i = 0; i + 1 < instructions.size(); ++i)
@@ -511,6 +685,10 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
   }
   for (size_t stateIndex : representativeStates)
     states[stateIndex]->simpleCGenerationResumePCs_ = generationResumePCs;
+  for (Disas *state : states) {
+    state->simpleCGenerationAware_ = true;
+    state->simpleCDynamicOperands_ = dynamicOperands;
+  }
 
   for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
     ValidityUnit unit;
@@ -537,7 +715,11 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
         pcValidityUnits[pc][candidate].insert(unitIndex);
         for (size_t index = first; index < instructions.size(); ++index) {
           const auto &[instructionPC, inst] = instructions[index];
+          if (index != first && localOpcodeSites.count(instructionPC))
+            break;
           for (unsigned i = 0; i < inst.size; ++i) {
+            if (i == 0 && localOpcodeSites.count(instructionPC))
+              continue;
             if (i && dynamicOperands.count(instructionPC))
               continue;
             uint16_t addr = (uint16_t)(instructionPC + i);
@@ -555,6 +737,25 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
   for (size_t unitIndex = 0; unitIndex < validityUnits.size(); ++unitIndex)
     for (const auto &[addr, expected] : validityUnits[unitIndex].constraints)
       addressConstraints[addr].emplace_back(unitIndex, expected);
+  std::map<uint16_t, std::vector<std::pair<size_t, uint8_t>>> opcodeSiteDependencies;
+  for (const auto &[pc, site] : states.front()->simpleCOpcodeSites_)
+    for (uint8_t offset = 0; offset < site.byteCount; ++offset)
+        opcodeSiteDependencies[(uint16_t)(pc + offset)].emplace_back(site.id, offset);
+  for (auto &[addr, dependencies] : opcodeSiteDependencies) {
+    (void)addr;
+    std::sort(dependencies.begin(), dependencies.end());
+    dependencies.erase(
+        std::unique(dependencies.begin(), dependencies.end()), dependencies.end());
+  }
+  std::set<uint16_t> trackedAddresses;
+  for (const auto &[addr, constraints] : addressConstraints) {
+    (void)constraints;
+    trackedAddresses.insert(addr);
+  }
+  for (const auto &[addr, dependencies] : opcodeSiteDependencies) {
+    (void)dependencies;
+    trackedAddresses.insert(addr);
+  }
 
   printSimpleCPrologue(f, true);
   fprintf(f,
@@ -569,7 +770,14 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
           "  uint16_t address;\n"
           "  size_t first;\n"
           "  size_t count;\n"
+          "  size_t site_first;\n"
+          "  size_t site_count;\n"
           "} generation_validity_address_t;\n");
+  fprintf(f,
+          "typedef struct {\n"
+          "  size_t site;\n"
+          "  uint8_t offset;\n"
+          "} generation_opcode_site_dependency_t;\n");
   fprintf(f,
           "/* Maps candidate generation IDs to whole-state mismatch-counter indexes. */\n");
   fprintf(f, "static const size_t s_generation_whole_state_units[%zu] = {",
@@ -600,20 +808,115 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
   assert(constraintOffset == constraintCount);
   fprintf(f, "};\n");
 
+  size_t siteDependencyCount = 0;
+  for (const auto &[addr, dependencies] : opcodeSiteDependencies) {
+    (void)addr;
+    if (dependencies.size() > std::numeric_limits<size_t>::max() - siteDependencyCount)
+      throw std::runtime_error("--generation-aware opcode-site dependency count overflows size_t");
+    siteDependencyCount += dependencies.size();
+  }
+  fprintf(
+      f,
+      "static const generation_opcode_site_dependency_t "
+      "s_generation_opcode_site_dependencies[%zu] = {\n",
+      std::max<size_t>(1, siteDependencyCount));
+  if (!siteDependencyCount)
+    fprintf(f, "  {0, 0},\n");
+  else
+    for (const auto &[addr, dependencies] : opcodeSiteDependencies) {
+      (void)addr;
+      for (const auto &[site, offset] : dependencies)
+        fprintf(f, "  {%zu, %u},\n", site, offset);
+    }
+  fprintf(f, "};\n");
+
   fprintf(f,
           "static const generation_validity_address_t "
           "s_generation_validity_addresses[%zu] = {\n",
-          addressConstraints.size());
+          trackedAddresses.size());
   constraintOffset = 0;
-  for (const auto &[addr, constraints] : addressConstraints) {
+  size_t siteDependencyOffset = 0;
+  for (uint16_t addr : trackedAddresses) {
+    auto constraints = addressConstraints.find(addr);
+    auto dependencies = opcodeSiteDependencies.find(addr);
+    const size_t count =
+        constraints == addressConstraints.end() ? 0 : constraints->second.size();
+    const size_t dependencyCount = dependencies == opcodeSiteDependencies.end()
+                                       ? 0
+                                       : dependencies->second.size();
     fprintf(f,
-            "  {0x%04x, %zu, %zu},\n",
+            "  {0x%04x, %zu, %zu, %zu, %zu},\n",
             addr,
             constraintOffset,
-            constraints.size());
-    constraintOffset += constraints.size();
+            count,
+            siteDependencyOffset,
+            dependencyCount);
+    constraintOffset += count;
+    siteDependencyOffset += dependencyCount;
   }
   fprintf(f, "};\n");
+  fprintf(f,
+          "static uint8_t s_generation_opcode_site_bytes[%zu][3];\n"
+          "static size_t s_generation_opcode_site_states[%zu];\n"
+          "static void generation_resolve_opcode_site(size_t site) {\n"
+          "  switch (site) {\n",
+          std::max<size_t>(1, nextOpcodeSiteId),
+          std::max<size_t>(1, nextOpcodeSiteId));
+  for (const auto &[pc, site] : states.front()->simpleCOpcodeSites_) {
+    fprintf(
+        f,
+        "  case %zu: {\n"
+        "    size_t matched = SIZE_MAX;\n"
+        "    bool multiple = false;\n",
+        site.id);
+    for (size_t variant = 0; variant < site.variants.size(); ++variant)
+      {
+        const auto &siteVariant = site.variants[variant];
+        fprintf(
+            f,
+            "    if (s_generation_opcode_site_bytes[%zu][0] == 0x%02x",
+            site.id,
+            siteVariant.opcode);
+        for (size_t byte = 0; byte < siteVariant.staticOperandByteCount; ++byte)
+          fprintf(
+              f,
+              " && s_generation_opcode_site_bytes[%zu][%zu] == 0x%02x",
+              site.id,
+              byte + 1,
+              siteVariant.staticOperands[byte]);
+        fprintf(
+            f,
+            ") { if (matched != SIZE_MAX) multiple = true; else matched = %zu; }\n",
+            variant);
+      }
+    fprintf(
+        f,
+        "    s_generation_opcode_site_states[%zu] = multiple ? SIZE_MAX : matched;\n"
+        "    break;\n"
+        "  }\n",
+        site.id);
+  }
+  fprintf(f, "  default: break;\n  }\n}\n");
+  fprintf(
+      f,
+      "static void generation_update_opcode_site_state(size_t site, uint8_t offset, "
+      "uint8_t value) {\n"
+      "  if (offset >= 3) return;\n"
+      "  s_generation_opcode_site_bytes[site][offset] = value;\n"
+      "  generation_resolve_opcode_site(site);\n"
+      "}\n"
+      "static void generation_initialize_opcode_sites(void) {\n");
+  for (const auto &[pc, site] : states.front()->simpleCOpcodeSites_) {
+    for (uint8_t offset = 0; offset < site.byteCount; ++offset)
+      fprintf(
+          f,
+          "  s_generation_opcode_site_bytes[%zu][%u] = s_ram[0x%04x];\n",
+          site.id,
+          offset,
+          static_cast<uint16_t>(pc + offset));
+    fprintf(f, "  generation_resolve_opcode_site(%zu);\n", site.id);
+  }
+  fprintf(f, "}\n");
   fprintf(f,
           "/* Counter: number of this unit's expected bytes that differ from RAM. */\n"
           "static size_t s_generation_validity_mismatches[%zu];\n"
@@ -634,6 +937,7 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
           "        ++s_generation_validity_mismatches[constraint->unit];\n"
           "    }\n"
           "  }\n"
+          "  generation_initialize_opcode_sites();\n"
           "  s_generation_validity_initialized = true;\n"
           "}\n");
   fprintf(f,
@@ -658,6 +962,12 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
           "    return false;\n"
           "  const generation_validity_address_t *address = "
           "&s_generation_validity_addresses[low];\n"
+          "  for (size_t i = 0; i < address->site_count; ++i) {\n"
+          "    const generation_opcode_site_dependency_t *dependency = "
+          "&s_generation_opcode_site_dependencies[address->site_first + i];\n"
+          "    generation_update_opcode_site_state(dependency->site, dependency->offset, "
+          "new_value);\n"
+          "  }\n"
           "  bool changed = false;\n"
           "  for (size_t i = 0; i < address->count; ++i) {\n"
           "    const generation_validity_constraint_t *constraint = "
@@ -789,50 +1099,209 @@ void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states)
   }
   fprintf(f, "  default: return -1;\n  }\n  return matched;\n}\n");
 
+  std::map<std::string, size_t> sharedBlockBodies;
+  std::vector<const std::string *> bodyByIndex;
+  std::vector<std::map<uint16_t, size_t>> stateBlockBodies(states.size());
+  auto blockCaseBody = [](const std::string &body, uint16_t pc) {
+    char casePrefix[32];
+    snprintf(casePrefix, sizeof(casePrefix), "    case 0x%04x:", pc);
+    size_t start = body.find(casePrefix);
+    while (start != std::string::npos && start != 0 && body[start - 1] != '\n')
+      start = body.find(casePrefix, start + 1);
+    if (start == std::string::npos)
+      return std::string{};
+    const size_t codeStart = body.find('\n', start);
+    if (codeStart == std::string::npos)
+      return std::string{};
+    size_t end = body.find("\n    case 0x", codeStart);
+    if (end == std::string::npos)
+      end = body.find("\n  }", codeStart);
+    if (end == std::string::npos)
+      end = body.size();
+    return body.substr(start, end - start) + '\n';
+  };
   for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
     Disas &state = *states[representativeStates[candidate]];
     state.simpleCGenerationAware_ = true;
     state.simpleCDynamicOperands_ = dynamicOperands;
-    fprintf(f, "\nstatic void run_generation_%zu(bool *branchTargetRef) {\n", candidate);
-    fprintf(f, "  bool branchTarget = *branchTargetRef;\n");
-    fprintf(f, "  uint16_t tmp16;\n");
-    fprintf(f, "  uint8_t tmp;\n");
-    fprintf(f, "  switch (s_pc) {\n");
+    std::map<uint16_t, uint16_t> dispatchOrigins;
+    auto addDispatch = [&](uint16_t pc,
+                           const std::string &blockBody,
+                           uint16_t sourcePC,
+                           bool isResume) {
+      (void)isResume;
+      std::string body = blockCaseBody(blockBody, pc);
+      if (body.empty())
+        throw std::runtime_error(
+            format("--generation-aware could not extract generated block case at $%04X", pc));
+      auto [bodyIt, insertedBody] =
+          sharedBlockBodies.emplace(std::move(body), bodyByIndex.size());
+      if (insertedBody)
+        bodyByIndex.push_back(&bodyIt->first);
+      const size_t bodyIndex = bodyIt->second;
+      auto [it, inserted] = stateBlockBodies[candidate].emplace(pc, bodyIndex);
+      if (!inserted && it->second != bodyIndex) {
+        const uint16_t previousSourcePC = dispatchOrigins.at(pc);
+        throw std::runtime_error(
+            format("--generation-aware has conflicting shared block dispatch at $%04X "
+                   "(from $%04X and $%04X)",
+                   pc,
+                   previousSourcePC,
+                   sourcePC));
+      }
+      dispatchOrigins.emplace(pc, sourcePC);
+    };
+
     for (auto it = state.asmBlocks_.begin(), end = state.asmBlocks_.end(); it != end;) {
       const AsmBlock &block = it->second;
       ++it;
       if (!state.canDecodeCode((uint16_t)block.addr()))
         continue;
       const AsmBlock *nextBlock = it != end ? &it->second : nullptr;
-      state.printSimpleCRange(f, block, nextBlock);
+
+      std::string body;
+      SimpleCWriter bodyWriter(&body);
+      state.printSimpleCRange(&bodyWriter, block, nextBlock);
+      addDispatch((uint16_t)block.addr(), body, (uint16_t)block.addr(), false);
+
+      size_t instructionIndex = 0;
+      for (const auto &[addr, inst] : block.instructions(&state)) {
+        (void)inst;
+        if (instructionIndex != 0 && state.simpleCGenerationResumePCs_.count(addr) &&
+            !state.cfindAsmBlockAt(addr))
+          addDispatch(addr, body, (uint16_t)block.addr(), true);
+        ++instructionIndex;
+      }
     }
-    fprintf(f, "  default:\n");
-    fprintf(f,
-            "    fprintf(stderr, \"Unknown code address in generation %%u: $%%04X\\n\", "
-            "s_active_generation, s_pc);\n");
-    fprintf(f, "    error_handler(s_pc);\n");
-    fprintf(f, "  }\n");
-    fprintf(f, "  *branchTargetRef = branchTarget;\n");
-    fprintf(f, "}\n");
   }
+
+  std::map<uint16_t, std::map<size_t, std::vector<size_t>>> pcBodies;
+  for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate)
+    for (const auto &[pc, bodyIndex] : stateBlockBodies[candidate])
+      pcBodies[pc][bodyIndex].push_back(candidate);
+
+  std::set<size_t> generationDispatchedBodies;
+  for (const auto &[pc, bodies] : pcBodies) {
+    (void)pc;
+    if (bodies.size() > 1)
+      for (const auto &[bodyIndex, candidates] : bodies) {
+        (void)candidates;
+        generationDispatchedBodies.insert(bodyIndex);
+      }
+  }
+
+  for (size_t bodyIndex : generationDispatchedBodies) {
+    fprintf(
+        f,
+        "\nstatic void run_generation_block_%zu(bool *branchTargetRef) {\n"
+        "  bool branchTarget = *branchTargetRef;\n"
+        "  uint16_t tmp16;\n"
+        "  uint8_t tmp;\n"
+        "  switch (s_pc) {\n",
+        bodyIndex);
+    const std::string &body = *bodyByIndex[bodyIndex];
+    if (fwrite(body.data(), 1, body.size(), f) != body.size())
+      throw std::runtime_error("failed to write shared generation block body");
+    fprintf(
+        f,
+        "  }\n"
+        "  *branchTargetRef = branchTarget;\n"
+        "}\n");
+  }
+
+  fprintf(
+      f,
+      "\nstatic void run_generation(bool *branchTargetRef) {\n"
+      "  bool branchTarget = *branchTargetRef;\n"
+      "  uint16_t tmp16;\n"
+      "  uint8_t tmp;\n"
+      "  if (s_active_generation >= %zu) {\n"
+      "    fprintf(stderr, \"Invalid generation state %%u\\n\", s_active_generation);\n"
+      "    error_handler(s_pc);\n"
+      "    return;\n"
+      "  }\n"
+      "  switch (s_pc) {\n",
+      representativeStates.size());
+  for (const auto &[pc, bodies] : pcBodies) {
+    if (bodies.size() == 1) {
+      const auto &[bodyIndex, candidates] = *bodies.begin();
+      if (candidates.size() != representativeStates.size()) {
+        const std::string &body = *bodyByIndex[bodyIndex];
+        const size_t codeStart = body.find('\n');
+        if (codeStart == std::string::npos)
+          throw std::runtime_error(
+              format("--generation-aware could not emit generated block case at $%04X", pc));
+        if (fwrite(body.data(), 1, codeStart + 1, f) != codeStart + 1)
+          throw std::runtime_error("failed to write inline generation block label");
+        fprintf(f, "    if (");
+        for (size_t index = 0; index < candidates.size(); ++index)
+          fprintf(f,
+                  "%ss_active_generation != %zu",
+                  index == 0 ? "" : " && ",
+                  candidates[index]);
+        fprintf(
+            f,
+            ") {\n"
+            "      fprintf(stderr, \"Unknown code address in generation %%u: $%%04X\\n\", "
+            "s_active_generation, s_pc);\n"
+            "      error_handler(s_pc);\n"
+            "      return;\n"
+            "    }\n");
+        if (fwrite(body.data() + codeStart + 1,
+                   1,
+                   body.size() - codeStart - 1,
+                   f) != body.size() - codeStart - 1)
+          throw std::runtime_error("failed to write inline generation block body");
+        continue;
+      }
+      const std::string &body = *bodyByIndex[bodyIndex];
+      if (fwrite(body.data(), 1, body.size(), f) != body.size())
+        throw std::runtime_error("failed to write inline generation block case");
+      continue;
+    }
+
+    fprintf(f, "    case 0x%04x: // generation-specific block bodies\n", pc);
+    fprintf(f, "      switch (s_active_generation) {\n");
+    for (const auto &[bodyIndex, candidates] : bodies) {
+      for (size_t candidate : candidates)
+        fprintf(f, "      case %zu:\n", candidate);
+      fprintf(f,
+              "        run_generation_block_%zu(&branchTarget);\n"
+              "        break;\n",
+              bodyIndex);
+    }
+    fprintf(
+        f,
+        "      default:\n"
+        "        fprintf(stderr, \"Unknown code address in generation %%u: $%%04X\\n\", "
+        "s_active_generation, s_pc);\n"
+        "        error_handler(s_pc);\n"
+        "        return;\n"
+        "      }\n"
+        "      break;\n");
+  }
+  fprintf(f, "  default:\n");
+  fprintf(f,
+          "    fprintf(stderr, \"Unknown code address in generation %%u: $%%04X\\n\", "
+          "s_active_generation, s_pc);\n");
+  fprintf(f, "    error_handler(s_pc);\n");
+  fprintf(
+      f,
+      "  }\n"
+      "  *branchTargetRef = branchTarget;\n"
+      "}\n");
 
   fprintf(f, "\nvoid run_emulated(unsigned run_cycles) {\n");
   fprintf(f, "  bool branchTarget = true;\n");
   fprintf(f, "  s_remaining_cycles += (int)run_cycles;\n");
-  fprintf(f, "  while (s_remaining_cycles > 0) {\n");
-  fprintf(f, "    switch (s_active_generation) {\n");
-  for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate)
-    fprintf(f, "    case %zu: run_generation_%zu(&branchTarget); break;\n", candidate, candidate);
-  fprintf(f, "    default: fprintf(stderr, \"Invalid generation state %%u\\n\", "
-              "s_active_generation); error_handler(s_pc);\n");
-  fprintf(f, "    }\n");
-  fprintf(f, "  }\n");
+  fprintf(f, "  while (s_remaining_cycles > 0) run_generation(&branchTarget);\n");
   fprintf(f, "}\n");
 
   printSimpleCEpilogue(f);
 }
 
-void Disas::printSimpleCRange(FILE *f, const AsmBlock &block, const AsmBlock * /*nextBlock*/) {
+void Disas::printSimpleCRange(
+    SimpleCWriter *f, const AsmBlock &block, const AsmBlock * /*nextBlock*/) {
   if (block.misaligned())
     fprintf(f, "    // WARNING: misaligned block\n");
   fprintf(
@@ -851,7 +1320,10 @@ void Disas::printSimpleCRange(FILE *f, const AsmBlock &block, const AsmBlock * /
     instructions.push_back(instruction);
   const std::set<uint16_t> transitionBoundaries =
       simpleCGenerationAware_
-          ? generationTransitionBoundaries(*this, instructions, simpleCDynamicOperands_)
+          ? generationTransitionBoundaries(*this,
+                                           instructions,
+                                           simpleCDynamicOperands_,
+                                           simpleCOpcodeSiteAddresses_)
           : std::set<uint16_t>{};
   auto emitInstructions = [&](size_t first, unsigned remainingCycles) {
     bool fall = false;
@@ -874,12 +1346,83 @@ void Disas::printSimpleCRange(FILE *f, const AsmBlock &block, const AsmBlock * /
                 "      s_generation_write_origin = 0x%04x;\n",
                 addr);
       }
-      fall = printSimpleCInst(
-          f,
-          addr,
-          inst,
-          simpleCDynamicOperands_.count(addr) ||
-              languageCard_ || (runData_ && runData_->firstInstructions));
+      auto opcodeSite = simpleCOpcodeSites_.find(addr);
+      if (simpleCGenerationAware_ && opcodeSite != simpleCOpcodeSites_.end()) {
+        const auto &site = opcodeSite->second;
+        const unsigned firstSize = site.variants.front().instruction.size;
+        const bool sameSize = std::all_of(
+            site.variants.begin(), site.variants.end(), [firstSize](const auto &variant) {
+              return variant.instruction.size == firstSize;
+            });
+        const bool allFallThrough = std::all_of(
+            site.variants.begin(), site.variants.end(), [](const auto &variant) {
+              return simpleCInstFallsThrough(variant.instruction);
+            });
+        const bool siteBoundary = !sameSize || !allFallThrough;
+        fprintf(f, "      switch (s_generation_opcode_site_states[%zu]) {\n", site.id);
+        for (size_t variantIndex = 0; variantIndex < site.variants.size(); ++variantIndex) {
+          const auto &variant = site.variants[variantIndex];
+          const bool variantFallsThrough = simpleCInstFallsThrough(variant.instruction);
+          fprintf(f, "      case %zu:\n", variantIndex);
+          const int cycleDelta = static_cast<int>(variant.cycles) -
+                                static_cast<int>(instCycles);
+          if (cycleDelta > 0)
+            fprintf(
+                f,
+                "        s_cycles += %d; s_remaining_cycles -= %d;\n",
+                cycleDelta,
+                cycleDelta);
+          else if (cycleDelta < 0)
+            fprintf(
+                f,
+                "        s_cycles -= %d; s_remaining_cycles += %d;\n",
+                -cycleDelta,
+                -cycleDelta);
+          const bool dynamicOperand =
+              simpleCDynamicOperands_.count(addr) || languageCard_ ||
+              (runData_ && runData_->firstInstructions);
+          const bool emittedFallThrough =
+              variant.source->printSimpleCInst(f, addr, variant.instruction, dynamicOperand);
+          assert(emittedFallThrough == variantFallsThrough);
+          if (variantFallsThrough && siteBoundary)
+            fprintf(
+                f,
+                "        s_pc = 0x%04x;\n",
+                static_cast<uint16_t>(addr + variant.instruction.size));
+          if (variantFallsThrough)
+            fprintf(f, "        break;\n");
+        }
+        fprintf(
+            f,
+            "      default:\n"
+            "        fprintf(stderr, \"Unknown generation instruction at $%%04X\\n\", "
+            "0x%04x);\n"
+            "        error_handler(0x%04x);\n"
+            "        return;\n"
+            "      }\n",
+            addr,
+            addr);
+        if (siteBoundary) {
+          const unsigned suffixCycles = remainingCycles - instCycles;
+          if (suffixCycles)
+            fprintf(
+                f,
+                "      s_cycles -= %u; s_remaining_cycles += %u;\n",
+                suffixCycles,
+                suffixCycles);
+          fprintf(f, "      *branchTargetRef = branchTarget;\n      return;\n");
+          fall = false;
+          break;
+        }
+        fall = true;
+      } else {
+        fall = printSimpleCInst(
+            f,
+            addr,
+            inst,
+            simpleCDynamicOperands_.count(addr) ||
+                languageCard_ || (runData_ && runData_->firstInstructions));
+      }
       remainingCycles -= instCycles;
     }
 
@@ -910,7 +1453,8 @@ void Disas::printSimpleCRange(FILE *f, const AsmBlock &block, const AsmBlock * /
   }
 }
 
-bool Disas::printSimpleCInst(FILE *f, uint16_t pc, CPUInst inst, bool dynamicOperand) {
+bool Disas::printSimpleCInst(
+    SimpleCWriter *f, uint16_t pc, CPUInst inst, bool dynamicOperand) {
   bool fall = true;
   scSelfModOperand_ = false;
   scDynamicOperand_ = dynamicOperand;
@@ -1292,7 +1836,7 @@ bool Disas::printSimpleCInst(FILE *f, uint16_t pc, CPUInst inst, bool dynamicOpe
     fall = false;
     break;
   }
-  fputc('\n', f);
+  fprintf(f, "\n");
   return fall;
 }
 

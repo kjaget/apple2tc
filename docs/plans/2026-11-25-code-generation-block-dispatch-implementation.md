@@ -1,8 +1,11 @@
 # Generation-aware Simple C: block-oriented dispatch implementation plan
 
-Status: **Iteration 3 approved at Review Gate 3; Iteration 4 Tasks 1-5
-implemented and validated; Review Gate 4 is pending.** Broader state and
-layout combinations remain unproved.
+Status: **Iterations through the shared dispatcher in Iteration 7 have been
+implemented and focused-test validated; Review Gate 7 is pending.** Bolo
+replay and broader state and layout combinations remain unproved. The new
+[local-validity revamp](2026-11-26-code-generation-local-validity-implementation.md)
+is the proposed next implementation direction; this document retains the
+earlier iterations and their findings as history.
 This plan follows the [living design](2026-11-17-code-generation-switching.md)
 and the [first implementation plan](2026-11-20-code-generation-switching-implementation.md).
 The current emitter uses maintained validity metadata and block-oriented
@@ -1148,6 +1151,721 @@ build`, the Bolo generated-C syntax check above, and `git diff --check`.
 These are separate iterations, not part of Iteration 4. The observed 88-entry
 cycle is evidence about this Bolo recording only; do not assume other programs
 or recordings have the same period or number of unique states.
+
+## Proposed Iteration 5: inventory and share opcode-site variants
+
+**Prerequisite:** Review Gate 4 approves the canonicalization work above.
+This iteration first verifies an evidence-backed site model, then shares
+identical code bodies across existing whole-state candidates. It must not
+silently change runtime state selection or compose independently observed
+variants. Keep the existing whole-state validity mechanism as the correctness
+backstop.
+
+### Bolo evidence motivating this iteration
+
+The newer
+[`bolo-1.json`](../../decoded/bolo/bolo-1.json) recording has 10,676
+generation entries. Applying its segments cumulatively using the materializer's
+input-binary and `FirstInstructions` rules produces 3,625 exact snapshots and
+3,623 distinct low-memory opcode vectors. This is a different recording from
+the 7,614-entry, 31-snapshot recording measured for Iteration 4; do not
+combine their measurements. The newer recording continued through gameplay;
+the earlier recording ended earlier in program execution, so the counts are
+not like-for-like samples of the same run duration or behavior.
+
+Across the low-memory instruction starts, 378 sites have two byte values in
+saved generation segments: `$60` (`RTS`) and `$9D` (`STA abs,X`). The `$9D`
+operand pair is fixed at each site in the saved segments. These sites form two
+dense ranges, each containing 189 addresses spaced three bytes apart:
+`$0CF4-$0F28` and `$9DB4-$9FE8`.
+
+The sites do not change in lockstep. Their saved-segment transition schedules
+are distinct per site; the recorded sequence contains 5,890 `$60 -> $9D`
+transitions and 5,884 `$9D -> $60` transitions. The 378 independent binary
+choices have a theoretical product of `2^378`, while the recording contains
+3,604 fully evidenced joint configurations. The product is not a claim that
+all combinations are reachable.
+
+Some early materialized candidates treat original input-binary bytes at
+later-observed instruction starts as additional opcode choices. In 187 of
+the toggling sites, that creates an extra value not present in the first
+observation or saved code segments. Two other candidate-only variations are
+at `$9DAE` (`$26` vs. observed `$9D`) and `$9DB1` (`$2A` vs. observed `$9D`);
+neither has a saved alternative. Treat initial-image bytes with no execution
+evidence as unknown initial contents, not as observed executable variants.
+Do not discard them from memory semantics if a supported execution could
+reach them before being overwritten.
+
+The generation-level `Branches` map is aggregated across the run, not indexed
+by generation. Static reachability over that union cannot prove which
+combination was executable at a particular save point. Saved segments prove
+that their represented modified code ran, but do not alone prove that every
+cumulative combination is a complete simultaneous image or should select a
+separate generated program.
+
+### Small implementation tasks
+
+1. **Extract evidence-backed opcode sites — complete.** The internal
+   `collectOpcodeSiteEvidence` helper reports only addresses in the
+   first-observed instruction map, keeping original input-image bytes,
+   first-observed bytes and saved-segment observations separate. Saved
+   observations retain their generation index and are read relative to the
+   instruction address, including when a segment starts earlier. Missing
+   segment observations remain absent rather than being inferred as unchanged;
+   segment bytes at other addresses do not create sites. Focused regression
+   coverage verifies mapped versus unmapped input bytes, source separation,
+   generation ordering, and segment-relative extraction. The helper target,
+   `apple2tc`, and `bash tests/generation-switch-test.sh build` all build/pass.
+2. **Define site and variant identity — complete.** An opcode site is a
+   first-observed instruction start with more than one execution-backed opcode
+   byte. `OpcodeSiteVariant` identifies the opcode, decoded instruction kind,
+   addressing mode and size. It includes operand bytes only when the generated
+   operation embeds them as constants; runtime-selected operands do not split
+   variants. Partial saved operands stay explicitly incomplete, and unknown or
+   unobserved variants fail rather than matching approximately.
+3. **Test extraction and evidence classification — complete.** Focused
+   synthetic coverage verifies an opcode changing and restoring, an
+   operand-only change under both static and runtime-selected operand rules,
+   an input-image byte without execution evidence, incomplete segment
+   evidence, and explicit failure for invalid or valid-but-unobserved opcodes.
+   An independent audit of the full Bolo recording confirms 378 sites in the
+   two 189-slot ranges, only `$60`/`$9D` saved opcode variants, fixed `$9D`
+   operands at every site, and 187 input-image opcode mismatches. The recording
+   is not added as a test fixture.
+4. **Measure region signatures before choosing a sharing boundary — complete.**
+   Materialize each generation prefix over the original Bolo binary, seed
+   `FirstInstructions` only where the image is unmapped, and exclude signatures
+   containing opcode bytes absent from first-observation/saved-segment evidence.
+   This yields 979 and 976 fully evidenced configurations for the two regions,
+   and 3,604 joint configurations. Seeding first observations over mapped input
+   bytes instead yields 981/981/3,617 and is incorrect: it erases the
+   initial-image distinction. These counts motivate sharing but do not prove
+   that the address ranges are suitable abstractions elsewhere. Prefer CFG-
+   and evidence-based boundaries; do not hardcode Bolo addresses.
+5. **Intern identical block or region bodies across candidates — complete.**
+   Generation-aware blocks are rendered to an in-memory C string and interned
+   by exact emitted-body equality. This conservatively includes instruction
+   layout, operands, cycles, generation checks, resume entries and emitted
+   side-effect behavior. Each unique body is emitted once as a
+   `run_generation_block_N` helper; every candidate retains its own
+   block-address switch and calls the interned helper. Generation IDs,
+   validity units and selection behavior are unchanged. No Bolo address or
+   region is hardcoded.
+6. **Validate sharing without claiming runtime improvement — complete.**
+   The focused generation-switch suite passes and now asserts that shared body
+   helpers are reused while block-address dispatch remains. Its switch fixture
+   changed from 29,609 to 25,139 generated bytes (12 dispatch labels share 7
+   bodies); the same-block fixture changed from 19,610 to 19,472 bytes and
+   emits 3 shared bodies. Both continue to match interpreter RAM, cycles and
+   debug/probe events.
+
+   For Bolo cost comparison, a 96-checkpoint sample was built from the full
+   recording by coalescing each interval's segment writes into an equivalent
+   cumulative overlay. The reduced prefixes were verified byte-for-byte at
+   every selected checkpoint; they canonicalize to 83 states. Before sharing,
+   generated C was 360,832,717 bytes with 289,969 inline block/resume bodies;
+   conversion took 15.32 s and peaked at 438,328 KB RSS. After sharing, C was
+   107,119,246 bytes (70.3% smaller), with 3,940 unique body helpers and the
+   same 289,969 state/block dispatch labels; conversion took 19.51 s and
+   peaked at 462,628 KB RSS. The shared output compiles as GNU C11; the focused
+   suite compiles and runs its generated C fixtures. The helper adds modest
+   conversion-time and memory overhead in this sample, so the result is a
+   source-size improvement with measurable conversion-time and memory overhead,
+   not a runtime-performance claim.
+
+   A full-recording generation-cost baseline was stopped after 12 minutes at
+   about 4.8 GB RSS before output was complete. Do not treat that partial run
+   as a full-recording measurement. The full recording was used for the
+   evidence and region-signature audits above; only cost measurements use the
+   verified reduced sample. The existing Bolo `$0D06` replay failure remains
+   separate and is not claimed to be fixed by body interning.
+7. **Review Gate 5 — approved.** The user approved the evidence model and
+   block-body sharing results. Iteration 6 remains a separate task; no runtime
+   state representation change or unobserved variant composition is included
+   in this approval.
+
+## Proposed Iteration 6: compose local opcode-site state
+
+**Prerequisite:** Review Gate 5 approves the evidence model and body-sharing
+results. This is a separate, higher-risk runtime change. It replaces the
+assumption that one whole-program candidate identifies all code with local
+variant metadata only after the small tests establish how independent sites
+can be composed safely.
+
+### Iteration 6 implementation status
+
+The initial local-composition implementation is in progress. Opcode-site
+variants are resolved from cached opcode/static-operand bytes updated by the
+shared memory-write path; generated instruction bodies select the local
+variant without enumerating whole-program combinations. Site-opcode bytes are
+excluded from whole-state validity constraints and write-transition boundary
+checks, allowing same-size variants to remain inline in a basic block.
+
+Only instruction starts and byte values corroborated by `FirstInstructions`
+or saved generation segments are eligible local variants. This prevents a
+valid-looking opcode found only in the input image from being treated as an
+observed executable variant. Overlapping disassembly resumes share a dispatch
+only when their emitted continuation code is identical; otherwise generation
+fails closed.
+
+The focused `apple2tc` build and `bash tests/generation-switch-test.sh build`
+pass. Coverage includes an unrecorded composition of two evidence-backed sites
+in one block, fail-closed behavior for mismatched static operands and unknown
+local opcodes, and an `RTS`/`STA abs,X` size/control-flow transition. The
+existing same-block fixture also verifies that an input-image-only opcode
+continues to use a targeted transition check rather than local composition.
+
+A Bolo sample was derived from the current `decoded/bolo/bolo-1.json` by
+selecting one first-RTS checkpoint for each of the 378 traced patch sites plus
+the final checkpoint. The generated C has 378 local sites (189 in each
+189-slot range), each with exactly the evidenced `$60` and `$9D` variants and
+its fixed operands. Generation took 2m51s and peaked at 2,172,088 KB RSS; the
+output is 476,528,706 bytes. This is a coverage-focused sample, not the full
+10,676-generation recording.
+
+An evenly sampled 96-checkpoint recording generated 107,075,094 bytes of C in
+21.08s at 465,992 KB peak RSS. The output contains 204 evidenced Bolo sites
+(93 in the first range and 111 in the second); each inspected site has RTS and
+STA variants with fixed operands. GNU C11 syntax-only validation passed in
+8.42s at 1,355,860 KB peak RSS. Generation printed nonfatal invalid-instruction
+warnings at `$0090` and `$2017`.
+
+This verifies emitted Bolo dispatch shape, not Bolo runtime support. Exact
+cycle/debug/probe parity for the size/control-flow-changing fixture, broader
+write/restore sequences, full-recording generation, Bolo replay, and runtime
+measurements remain open. The figures above are the Iteration 6 baseline;
+Iteration 7 below records the response to review feedback.
+
+1. **Add an independent-site fixture — initial scope complete.** The fixture
+   has two same-block sites whose opcode changes are deliberately out of sync.
+   It composes a combination absent from the whole-generation recording
+   without emitting four copies of the surrounding program. Unknown local
+   opcodes remain an explicit failure.
+2. **Track local state from writes — initial implementation complete.** Stable
+   site and variant IDs are resolved from cached opcode/static-operand bytes.
+   The shared low-memory write path updates affected sites; unchanged and
+   unrelated writes do not introduce a local variant. Runtime-selected
+   operands remain separate from the local static signature.
+3. **Emit variant bodies once — initial implementation complete.** Site
+   variants are emitted as local switches inside generated block bodies;
+   independent sites are not combined into whole-program cases. Existing exact
+   block-body interning continues to share identical generated bodies across
+   candidates. Iteration 7 measures Bolo-scale output and dispatcher costs.
+4. **Preserve basic-block shape where possible — partial.** Same-size
+   fall-through variants dispatch inline, with no whole-generation check
+   between the modifying store and the site. Different-size/control-flow
+   variants are explicit boundaries; the `RTS`/`STA abs,X` fixture verifies
+   return versus fall-through memory behavior. Exact cycle/debug/probe parity
+   for that fixture and Bolo runtime behavior remain pending.
+5. **Test mutation and composition boundaries — partial.** Independent-site
+   composition, mismatched static operands, unknown local opcodes, and the
+   size/control-flow boundary are covered. Restore/multi-site write sequences,
+   writes to later operands, and full register/flag/stack/cycle comparisons at
+   equivalent stop points remain to be tested.
+6. **Validate Bolo incrementally — partial.** A trace-derived 380-checkpoint
+   sample confirms 378 local sites across both 189-slot regions, with only
+   evidenced RTS/STA variants and fixed operands. Its 476,528,706-byte output
+   took 2m51s and 2,172,088 KB peak RSS to generate. The 96-checkpoint sample's
+   107,075,094-byte output passed GNU C11 syntax checking after 21.08s
+   generation; full-recording generation, recorded input replay, and runtime
+   measurements remain necessary before drawing support or performance
+   conclusions.
+7. **Review Gate 6 — feedback addressed by Iteration 7.** The user identified
+   repeated per-generation PC dispatchers and suggested one dispatcher with
+   generation sub-dispatch only where a PC has distinct bodies.
+
+## Iteration 7: one PC dispatcher
+
+### User feedback and implementation
+
+Review found that most `run_generation_N()` functions repeated the same
+PC-to-block mapping. The emitter now creates one `run_generation()` and one
+PC switch. At PCs where every supported generation emits the same body, the
+instruction case is inlined directly; if that PC is supported by only some
+candidate generations, an explicit active-generation guard preserves the
+old fail-closed behavior. Only PCs with multiple distinct generated bodies
+switch on `s_active_generation` and call small `run_generation_block_N()`
+helpers. Invalid active-generation IDs are still rejected.
+
+Block cases are interned individually, including resume cases, so distinct
+generation bodies can share identical per-PC code without keeping the former
+per-generation top-level switches. The existing cycle, branch-target, dirty
+state, and targeted-continuation handling remains in each emitted case body.
+
+### Validation and measured effect
+
+The `apple2tc` target builds, and
+`bash tests/generation-switch-test.sh build` passes. It verifies both inline
+shared code and generation-specific dispatch for differing same-block code;
+the existing replay, register, RAM, cycle, debug, and probe assertions also
+pass.
+
+For the same 96-checkpoint Bolo sample, output fell from 107,075,094 bytes /
+3,353,646 lines to 88,440,862 bytes / 3,065,550 lines (17.4% fewer bytes).
+The prior output had 83 `run_generation_N()` functions, 3,928 block helpers,
+and 290,047 helper calls. The new output has one `run_generation()`, 677
+helpers/calls, and generation sub-dispatch at 288 PCs. Generation took 20.59s
+at 472,100 KB peak RSS; GNU C11 syntax-only validation passed in 7.05s at
+1,325,592 KB peak RSS. The generator printed a nonfatal invalid-instruction
+warning at `$2017`.
+
+The reduction in dispatcher duplication is substantial, but total C shrank
+by 17.4% only, and generation/compile memory remains high. This points to
+remaining output beyond the old per-generation dispatch tables; do not infer
+that Bolo is runnable from syntax validation. Full-trace generation and Bolo
+replay remain open.
+
+### Remaining generated-C size analysis
+
+The 88,440,862-byte sample is dominated by validity metadata and candidate
+selection, not the new block dispatch:
+
+- `s_generation_validity_constraints`: 39,518,113 bytes (44.7%), with
+  2,514,727 emitted entries.
+- `generation_match_at_pc`: 42,970,803 bytes (48.6%) and 410,760 lines. It
+  emits 2,564 PC cases, 202,812 preferred-candidate branches, 202,812
+  non-strict candidate branches, and 405,628 mismatch-counter references.
+- Shared variant helpers plus the unified PC dispatcher account for roughly
+  4.8 MB (5.4%) combined.
+
+The next strongest size target is replacing the generated per-PC/per-candidate
+conditional ladder in `generation_match_at_pc` with compact PC/candidate/unit
+tables and a shared lookup loop. Any such change must preserve the preferred
+active-generation rule, strict versus non-strict behavior, unique-match
+requirement, and ambiguity failures. The 39.5 MB constraint table is the
+subsequent target; table compression should be considered only after measuring
+the selector refactor. No selector representation change has been made yet.
+
+1. **Use one dispatcher and inline common PC bodies — complete.** Generate one
+   outer PC switch, with direct instruction code for a single body and
+   generation dispatch only for distinct per-PC bodies.
+2. **Preserve unsupported-PC and invalid-generation failures — complete.**
+   Candidate-specific PC support remains guarded, and invalid active
+   generations retain an explicit diagnostic.
+3. **Cover both dispatch shapes — complete.** The focused test exercises
+   directly emitted common code and a differing-body same-block PC.
+4. **Measure Bolo output — partial.** The 96-checkpoint sample is syntax-valid
+   and 17.4% smaller than the prior emitter output; runtime replay and larger
+   recordings remain unverified.
+5. **Review Gate 7 — size analysis requested.** The largest remaining sources
+   are the per-PC candidate selector and validity constraint table; the
+   table-driven selector is the recommended next target.
+
+## Next evaluation: directed fixtures and Bolo block alternatives
+
+Before replacing the validity representation, evaluate whether emitted code
+matches the intended dispatch granularity. Treat Bolo's RTS/STA patching as the
+first measured workload, not as the general model for all self-modifying
+programs.
+
+### Directed fixture evaluation
+
+1. **One common body:** provide duplicate and distinct run-data generations
+   that all decode a block identically. Confirm the PC body is emitted once,
+   with no per-generation body dispatch, and that unrelated writes do not
+   cause a body selection.
+2. **One changed block:** use a single write to change one block's static code
+   from one known body to another. Confirm the change is dispatched only at
+   the affected PC (or required continuation), and unaffected blocks stay
+   common. Compare registers, flags, stack, RAM, cycles, and debug/probe events
+   against the interpreter.
+3. **Known alternatives and fail-closed behavior:** verify both alternatives,
+   write/restore, unknown opcode and mismatched operand cases. For a block with
+   only one known body, an unobserved code mutation must still fail before
+   executing stale code.
+4. **Separate code sites:** retain the independent-site fixture to ensure
+   independently changing opcode sites do not become a whole-program or
+   whole-block Cartesian product.
+5. **Block continuity:** distinguish a true basic-block entry from resume and
+   targeted-continuation PCs. Count dispatches per original block so a block
+   is not reported as several independent generation switches just because it
+   has multiple safe continuation points.
+
+### Bolo source-shape evaluation
+
+Regenerate both the evenly sampled 96-checkpoint recording and the
+378-site/380-checkpoint coverage sample with the same emitter revision.
+Classify every emitted PC by original block-entry versus resume/continuation,
+then report:
+
+- total translated PCs and original basic blocks;
+- PCs/blocks with one common body versus multiple distinct bodies;
+- body alternative count per changed block, separating local opcode-site
+  switches from generation-specific body dispatch;
+- the addresses and runtime values that discriminate each body alternative;
+- which writes cause those values, including the writer PCs/instructions from
+  the longer [Bolo write trace](../../../gssquared/build/bolo.csv);
+- for blocks with multiple mutable opcode sites, whether one write reliably
+  acts as a final/commit write or whether all discriminator bytes must be
+  validated before selecting the new body;
+- generated source bytes, validity-selector/table bytes, helper/call counts,
+  generation time, and peak memory.
+
+**Expected shape to test, not assume:** most Bolo code should have one body
+independent of generation. Roughly 200 changed blocks are expected to have
+exactly two alternatives, RTS (`$60`) and `STA` (`$9D`), selected by the
+single opcode-byte write from other code. Existing counts are not yet block
+counts: the evenly sampled recording contains 204 evidenced opcode sites, the
+coverage sample contains 378 sites, and the current 96-checkpoint output has
+288 PCs with generation-specific bodies. Resolve how these numbers relate
+after separating block entries, resume PCs and local opcode sites; do not
+equate one opcode site with one basic block.
+
+#### Initial 96-checkpoint findings
+
+The current output has 2,564 translated PCs selected by the validity matcher,
+3,539 unique original block starts, and 77 resume PCs. All 288
+generation-specific body-dispatch PCs are original block starts; none are
+resume PCs. The per-PC body alternatives are 187 two-body cases and 101
+three-body cases.
+
+All 204 evidenced local opcode sites are among those dispatch PCs. At each,
+the helper bodies contain the same instruction sequence after removing
+block-cycle placement: the local RTS/STA site switch is repeated inside
+multiple generated block helpers. For example, `$9DB4` has three emitted
+bodies with the same RTS/STA operations but `CYCLES` base charges of 0, 5,
+and 6, with compensating instruction-cycle deltas. This normalization is only
+a source-shape observation, not proof those bodies can be merged: `CYCLES`
+dispatches debug/probe events before the deltas are applied.
+
+Of the other 84 dispatch PCs, four have the same instruction sequence with
+different block/cycle placement, one has a prefix-versus-extended block
+(`$1100`), and 79 have different instruction sequences, mostly in `$9Dxx`-
+`$9Fxx`. At `$9DAE`, for example, the input image decodes as the original
+`ROL`/`DEC`/`ROR` code, while `FirstInstructions` records `STA $4000,X` and a
+saved segment installs that STA sequence. `--generation-state=0` retains the
+input-image instructions.
+
+The source provenance changes how traces may be compared. Per
+[`decoded/bolo/README.md`](../../decoded/bolo/README.md), `bolo.b33` relocates
+its second image part out of the HGR page; `bolo-relocated.b33` is a manually
+saved post-copy image, and `bolo-patched.b33` adds a preamble. The user
+clarified that `bolo-1.json` is from a run of `bolo-relocated.b33`, while
+`bolo.csv` likely records the base `bolo.b33` startup. Do not align their
+startup chronology. Compare them only after the code overlay is installed.
+
+The base relocation itself can be validated independently. `bolo.b33` loads
+at `$1100` through `$80FF`; the relocated image's destination bytes exactly
+match copying `$4000`-`$7FE2` to `$6000`-`$9FE2` (16,355 bytes, offset
+`+$2000`). In the CSV, `$1127` (`STA ($92),Y`) writes every destination byte
+exactly once in strictly descending order, from `$9FE2` at cycle `0000B3F638`
+to `$6000` at `0000C03527`; every value matches `bolo-relocated.b33`. The
+first instruction fetch anywhere in the destination range is `$9233` at cycle
+`0000C0355E`, 55 cycles after the last copy store. No instruction fetch in
+that range occurs during the copy in this trace. After the final store, the
+copy loop completes and calls `$9233` at cycle `0000C03558`; this is the
+control-flow boundary immediately before execution of the relocated code. The
+final write at `$6000` changes the base byte `$BD` to `$00`, but `$6000` is not
+a `FirstInstructions` PC; an explicit write sentinel there would require
+tracking a non-code write. For this trace, dispatch at `$9233` is stronger
+evidence that the copy completed; neither boundary should be assumed for other
+paths without validation.
+
+The copy is a code-and-data relocation, not merely a data move. In the base
+CSV, 3,381 distinct instruction PCs execute in the mapped destination portion
+`$6000`-`$80FF` and 1,962 in the added extension `$8100`-`$9FE2`. Separately,
+the relocated JSON has 4,409 `FirstInstructions` PCs in the full destination
+range; 4,372 have an opcode different from the base image at that address
+(2,469 in the mapped portion, 1,903 in the extension).
+
+The relocated JSON does not contain the base relocation as saved code
+segments. Its code segments touch only 565 distinct bytes in the destination
+range, all `$9DAE`-`$9FE2`, and none in `$6000`-`$80FF`; those are later
+RTS/STA patches. This follows from the materializer: it does not overwrite
+mapped bytes with `FirstInstructions` ([`Disas.cpp`](../../tools/apple2tc/Disas.cpp#L496))
+and only applies saved code segments afterwards
+([`Disas.cpp`](../../tools/apple2tc/Disas.cpp#L522)). The generated
+[`generation_track_write`](../../tools/apple2tc/PrintSimpleC.cpp#L944) hook
+tracks addresses represented in the candidate validity table, not arbitrary
+memory ranges. Therefore, pairing this relocated-image JSON with base
+`bolo.b33` cannot create a valid post-copy candidate for the 2,469 changed
+instruction starts in mapped `$6000`-`$80FF`. Writes may invalidate any
+emitted base-code constraints there, but the relocated opcode bodies are not
+available to select; a base-image run-data capture or explicit relocation
+state is required before claiming base-Bolo support. The `FirstInstructions`
+data can seed observed bytes in the unmapped extension, but it does not encode
+the complete 16,355-byte copy.
+
+A fresh base-image collection is feasible without gameplay input:
+
+```sh
+build/tools/a2run/a2run --collect --frames=800 \
+  --out=/tmp/bolo-base-capture.json decoded/bolo/bolo.b33
+```
+
+It reached `$9233` and recorded 3,690 `FirstInstructions` entries, 2,032
+generations, and 3,075 instruction PCs in the relocation destination. Of the
+1,981 mapped destination PCs, 1,945 first opcodes differ from the base image.
+The first saved generation is at `$961A`; its 48 segments contain 3,136 bytes
+and cover only 923 of those 1,945 changed mapped opcode sites. Across all
+generations, segments intersect 9,188 destination bytes. This shows that a
+base run captures useful relocated code evidence, but the collector saves it
+incrementally when already-executed code is modified; it does not emit a
+coherent relocation state at the earlier `$9233` entry.
+
+No new collector option is needed for the atomic capture: the existing
+`a2run --snapshot-at=<PC> --snapshot-out=<path>` takes a one-shot 64 KB RAM
+snapshot and a `.regs` sidecar at the first arrival, and fails if the PC is
+never reached. The directed self-modifying fixtures in
+[`generation-switch-test.sh`](../../tests/generation-switch-test.sh) already
+exercise this facility. A Bolo capture at the trace-supported boundary is:
+
+```sh
+build/tools/a2run/a2run decoded/bolo/bolo.b33 --collect --frames=800 \
+  --snapshot-at=9233 --snapshot-out=/tmp/bolo-postcopy.ram \
+  --out=/tmp/bolo-postcopy.json
+```
+
+This was run with no key replay. The sidecar reports `pc 9233`, and all 16,355
+bytes at `$6000`-`$9FE2` exactly match the source bytes `$4000`-`$7FE2` copied
+by Bolo. This is a coherent, atomic capture distinct from the ordinary JSON
+generation segments. However, the snapshot is not necessary to recover every
+opcode that the base run actually executes. In this same 800-frame capture,
+all 1,945 mapped destination PCs whose copied opcode differs from the base
+eventually have that copied opcode in `generations[].code`; cumulative states
+2026-2031 all match the copied opcode at those sites. The first generation at
+`$961A` had only 923 because the collector records code incrementally as it is
+executed and saved.
+
+There is a precise exception: 189 PCs in `$9DAE`-`$9FE2` have copied opcodes
+that never appear in any generation segment. Their first observed opcodes are
+the patched `$9D`/`$60` forms (184/5 in this capture), so the copied bytes were
+overwritten before their first fetch. The long CSV independently shows writes
+to these sites before the first fetch in its trace. If those copied bytes are
+never executed, generation-aware code needs the observed `$9D`/`$60` bodies,
+not the pre-patch bytes. If another path executes them before patching, a
+recording must exercise that path or the snapshot can supply the missing
+evidence.
+
+Thus `$9233` snapshot capture is a useful exact-memory cross-check and a
+fallback for code overwritten before first fetch, but it is not required for
+the currently observed Bolo instruction bodies. Do not integrate the full RAM
+dump as executable code; first validate that the base run-data alone supplies
+the alternatives needed by generation-aware dispatch. The `$9233` checkpoint
+is specific to the observed Bolo startup path, not a generic relocation
+completion rule.
+
+For that steady-state comparison, 189 instruction addresses in
+`$9D00`-`$A000` have different opcodes in `bolo-relocated.b33` and
+`FirstInstructions`. After each address's first saved `$9D`/`$60` write in
+the JSON, its observed values are only `$9D` and/or `$60`: 187 addresses have
+both values and two have only `$9D`. The CSV fetches all 189 addresses. At 170
+addresses the fetched-opcode set exactly matches the post-overlay JSON set
+(168 have both RTS and STA; two have only STA). At the remaining 19, CSV sees
+only STA while JSON also records RTS. Thus every CSV steady-state opcode is
+represented by the JSON, but the gameplay trace covers fewer RTS variants.
+This is address-by-address steady-state evidence, not proof the two startup
+paths are equivalent.
+
+Separately, the CSV's own base-binary startup shows that all 189 addresses had
+been written before its first fetch in the range (`$9DAE` at cycle
+`00017DF42F`); their latest values were 188 `$9D` opcodes and one `$60`. The
+last write before that fetch is at cycle `00017DF41D`, from `$960F`
+(`STA ($E3),Y`), writing RTS. This is evidence about the base trace only and
+must not be used to infer the relocated JSON run's startup order.
+
+#### Representative unpatched gameplay run: body inventory
+
+The user-provided
+[`bolo_unpatched.json`](../../decoded/bolo/bolo_unpatched.json) records
+gameplay from the base image. It contains 5,995 `FirstInstructions` PCs, 30,703
+generation entries, 45,173 code segments and 85,959 saved code bytes.
+Materializing `FirstInstructions` plus generation segments cumulatively finds
+375 instruction PCs with two observed opcodes, all `$60` (`RTS`) and `$9D`
+(`STA abs,X`). Their operands are fixed at each PC. The first observation is
+`$9D` at 371 sites and `$60` at four:
+
+- 189 sites are `$0CF4-$0F28`, every three bytes.
+- 186 extension sites are `$9DB4-$9DDE` (15), `$9DE4-$9E50` (37),
+  `$9E56-$9EC2` (37), and `$9EC8-$9FE8` (97). The holes are `$9DE1`,
+  `$9E53`, and `$9EC5`.
+
+All 375 sites occur in `BranchTargets` and as origins in `Branches`; every
+recorded outgoing target is `$9618`, the return continuation for the RTS form.
+The branch map also associates `$9615` with 380 observed destinations. Its
+first-observed bytes are `JSR $0E44` with `operandChanged=true`; those
+destinations include 373 mutable sites. The two mutable sites not in that
+destination set are `$9DDE` and `$9E50`; the other seven destinations are the
+fixed-opcode PCs `$0CEE`, `$0CF1`, `$9DAE`, `$9DB1`, `$9DE1`, `$9E53`, and
+`$9EC5`. This is evidence for one self-modifying call site that can enter many
+locations in the screen-write sequences, not for 375 independent
+generation-selected bodies. At a mutable site, `RTS` returns to `$9618`, while
+the fixed-operand `STA abs,X` falls through. The stores at representative
+sites target `$2800` (`$0CF4`) and `$3BD0` (`$0F28`) in HGR page 1, and
+`$4800` (`$9DB4`) and `$5BD0` (`$9FE8`) in page 2. This supports the
+interpretation that RTS temporarily suppresses screen writes rather than
+selecting unrelated code.
+
+Across the cumulative JSON segments there are 29,138 observed site-value
+changes, evenly split between `$60 -> $9D` and `$9D -> $60`. These are changes
+seen in saved code snapshots, not a direct count or timestamp of stores. Of the
+generation entries, 30,701 have writer PC `$961A` with `A=$9D` and `Y=$00`;
+the instruction is `STA ($E3),Y`. The remaining two entries are the empty
+initial record at `$1100` and the final empty record at `$7074`. The collector
+saves a generation only when a store targets an already-executed instruction,
+so its saved PC is not a complete list of all stores or a per-site write log.
+
+The longer CSV supplies that missing writer evidence, but not a chronology to
+align with this JSON run. In that trace `$9584` (`STA ($82),Y`) and `$9586`
+(`STA ($84),Y`) each initialize their respective 189- and 186-site ranges with
+`$9D`. The steady-state writers `$960F` and `$961A` are both `STA ($E3),Y`:
+the former writes `$60`, the latter `$9D`; each was recorded 14,011 times over
+355 sites. The CSV's `$1127` relocation is a separate startup operation:
+184 of the high-range sites lie inside its `$6000-$9FE2` copy extent, while
+`$9FE5` and `$9FE8` are beyond it. The CSV and JSON therefore agree on the
+two-opcode writer pattern, but differ in coverage; do not use their event
+counts or startup order as interchangeable evidence. The 20 sites not toggled
+by the two steady-state writers in this CSV still have both opcode variants in
+the gameplay JSON.
+
+The state-specific disassembly probe is useful only when its scope is explicit.
+The cumulative state at index 15,653 has all 375 mutable sites in `$9D` form,
+and `--generation-state=15653 --asm` lists all 375 as `STA abs,X` instructions.
+At index 30,702, the final cumulative state has 371 `$9D` sites and four `$60`
+sites. State 0 retains the original input-image instructions and is not a
+post-relocation body inventory. Also, neither the `--generation-state` nor
+all-generations `--asm` `Code range` heading count is a basic-block count:
+state mode does not add `BranchTargets` as work, and the assembly printer
+suppresses a heading when one `AsmBlock` begins exactly where the preceding
+block ends. Count actual block entries and their targets, not these headings.
+
+The 380 destinations from `$9615` provide a concrete entry inventory for the
+two sequences: 373 mutable PCs plus seven fixed-opcode PCs. In the all-`STA`
+state the mutable instructions are laid out as two near-contiguous runs, with
+the three fixed high-range PCs `$9DE1`, `$9E53`, and `$9EC5` between them.
+Two mutable sites, `$9DDE` and `$9E50`, are not direct destinations from
+`$9615`; the recording has no incoming `Branches` target for either, so treat
+them as fall-through candidates unless another entry is established. The next
+body inventory should trace each dynamic-call entry through its fall-through
+suffix to the first RTS/return, and compare those suffixes across observed
+opcode vectors. This distinguishes shared contiguous code from the many valid
+entry PCs without assuming that each site is an independent generated body.
+
+One separate complication is operand self-modification. `FirstInstructions`
+marks 21 PCs with `operandChanged`; six also show operand-byte alternatives in
+saved segments: `$699A`, `$834B`, `$89C4`, `$8A33`, `$9362`, and `$93E6`.
+These do not add opcode variants to the 375-site inventory. The current emitter
+already treats recorded operand changes as dynamic operands, distinct from
+opcode selection, but those PCs still need to be accounted for in source-shape
+and replay validation. Do not infer that the remaining blocks are all static
+until those dynamic operands are classified.
+
+#### Source-shape implication: local choices, global candidates
+
+The current emitter recognizes the 375 PCs as local opcode sites, emits a
+per-site state and a two-case body switch, and treats each RTS/STA site as a
+boundary with a continuation at `$PC+3` for STA. That matches the observed
+one-instruction alternatives and avoids a whole-program code body per opcode
+site.
+
+The run-data control flow adds an important qualification: the modified JSR at
+`$9615` can target 373 of those sites, and the STA alternative then falls
+through through the surrounding sequence. A body inventory must therefore
+compare the code suffix reached from each target and identify its first RTS,
+not count each local opcode choice as a separate whole body. The two
+fall-through candidate sites and the seven fixed-opcode call destinations
+must remain in that analysis.
+
+It does not, by itself, collapse whole-state candidates. The 30,703 recorded
+states contain 5,361 distinct joint vectors across just these 375 opcode bytes.
+Each distinct vector is a different full-memory snapshot, so the existing
+pre-disassembly snapshot canonicalizer must retain at least 5,361
+representatives. The later `sameCode()` comparison also requires equal
+instruction sizes at local opcode sites; `$60` RTS has size one and `$9D` STA
+has size three, so candidates with different site vectors cannot merge there
+either. Other code differences may raise the representative count further.
+This is a source-and-run-data lower bound, not a measured generated-C size or
+an exact count of emitted helpers.
+
+Do not run full C generation on this 30,703-entry recording yet. The next
+source-shape step is to measure candidate and body counts without emitting the
+full file, then design any candidate factoring so it preserves the currently
+supported joint-state set and still rejects unknown combinations. A local
+site switch is not evidence that arbitrary products of site alternatives are
+safe.
+
+A source-level comparison of the generated 96-checkpoint C also separates
+the startup candidates from steady-state body shape. Among 288
+generation-specific block-entry PCs, 80 have multiple instruction sequences
+after ignoring `CYCLES` placement: 70 have a unique candidate-0 body, and the
+other ten differ between candidate 1 and candidates 2-82 (including the
+prefix/extended case at `$1100` and partially overlaid `$9Fxx` code). Once
+candidates 0 and 1 are excluded for this *analysis only*, all 288 PCs have one
+instruction sequence across candidates 2-82. This does not justify discarding
+startup states: the base binary has its own relocation path, and the JSON
+recording begins from a different image. It does show the 288 current switches
+are not 288 independent steady-state body alternatives; investigate startup
+replacement separately from post-overlay RTS/STA site selection. Preserve
+cycle/probe timing and fail-closed behavior while doing so.
+
+Source-shape and syntax-only validation have passed for the reduced sample.
+The next evaluation should keep the base binary's relocation transition
+separate from the relocated run-data's startup overlay and steady-state
+RTS/STA changes. Crosswalk candidate-0/1 body differences to those transitions
+before deciding whether any startup candidate can be pruned. Then validate
+cycle/probe timing and compare generated output with `a2run` at equivalent
+PCs, recording RAM/register/cycle/probe differences. Sparse sample syntax
+validity alone is not Bolo runtime validation. Do not start a full-recording
+build until source and compiler resource costs are understood.
+
+### One-write trigger versus complete block signature
+
+For each block whose emitted body can change at multiple opcode addresses,
+evaluate two distinct policies:
+
+1. **Sentinel/commit-write policy:** one selected opcode write, perhaps the
+   last write in a patch sequence, triggers selection of the new block body.
+   This is compact, but is safe only if all other required bytes are already
+   in the expected state before the sentinel can cause execution of that body.
+   Test whether the writer order is invariant across recorded transitions and
+   whether control flow can reach the block between the first patch write and
+   the sentinel.
+2. **Complete-discriminator policy:** track the current values of every
+   mutable opcode byte used to distinguish the block's known alternatives.
+   Select only when the complete discriminator tuple matches a known body;
+   an incomplete or unknown tuple must not execute a guessed alternative.
+   This costs more per write or at block dispatch, but does not infer unwritten
+   bytes from a sentinel event.
+
+The base Bolo relocation is a useful, separate test case: `$1127` copies the
+overlapping range in descending order, no destination instruction executes
+during the copy, and control flow calls `$9233` only after the last store.
+This supports a control-flow completion boundary for this trace, not a generic
+last-opcode-write rule. The final store is to `$6000`, which is not an observed
+instruction PC, so it is not itself an opcode discriminator; any use as a
+sentinel would need explicit tracking of the non-code write. Compare this
+trace-specific boundary with complete-signature validation before adopting a
+commit-write policy.
+
+Use the directed multi-site fixture to write the sentinel first, last, and
+not at all; execute the block between writes; then restore bytes in different
+orders. Compare observed behavior with each policy. For Bolo, reconstruct
+per-address write order and byte values from the long trace, group sites by
+original block, identify any candidate sentinel, and look for executions of
+the affected block during partial updates. Treat trace-consistent ordering as
+evidence for the recorded run only, not proof for all gameplay paths.
+
+The safer default is to let any write to a relevant byte mark only its
+dependent block dirty, then validate the complete small discriminator tuple
+at the next dispatch. This avoids selecting an alternative on every write
+while still observing all relevant mutations. A sentinel can be an additional
+hint or eager-resolution trigger, but cannot replace invalidation for other
+relevant writes unless the ordering/control-flow invariant is established.
+Compare generated metadata size, write-path cost, block-entry cost, and
+fail-closed coverage for both policies. Do not implement the sentinel policy
+merely because its current trace ordering looks convenient.
+
+### Broader replacement pattern (future, not the current driver)
+
+The EOS example may replace a long contiguous range with one new code block,
+unlike Bolo's repeated RTS/STA patches. Keep the representation capable of
+grouping a coherent multi-instruction body change into one block alternative;
+do not create a generation switch for each changed byte or instruction merely
+because it is individually tracked. Still, do not treat a sequence of writes
+as atomic: select or resume only at a boundary supported by execution and
+write evidence, and fail closed if partially written code can execute. Add a
+directed contiguous-range replacement fixture when that workload is taken up;
+it is not a primary implementation driver until such a case is encountered.
 
 ## After review
 

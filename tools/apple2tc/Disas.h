@@ -12,6 +12,7 @@
 #include "apple2tc/IteratorRange.h"
 #include "apple2tc/d6502.h"
 
+#include <array>
 #include <deque>
 #include <map>
 #include <optional>
@@ -22,6 +23,7 @@
 
 // Forward declarations.
 class Disas;
+class SimpleCWriter;
 
 struct Range {
   uint16_t from;
@@ -559,16 +561,31 @@ private:
 
   void printSimpleCPrologue(FILE *f, bool generationAware = false);
   void printSimpleCEpilogue(FILE *f);
-  void printSimpleCRange(FILE *f, const AsmBlock &block, const AsmBlock *nextBlock);
+  void printSimpleCRange(SimpleCWriter *f, const AsmBlock &block, const AsmBlock *nextBlock);
   /// \return true if the generated instruction "falls through" to whatever
   ///     follows.
-  bool printSimpleCInst(FILE *f, uint16_t pc, CPUInst inst, bool dynamicOperand = false);
+  bool printSimpleCInst(
+      SimpleCWriter *f, uint16_t pc, CPUInst inst, bool dynamicOperand = false);
   std::string simpleCRead(CPUInst inst) const;
   static const char *simpleCReadOp(CPUInst inst);
   static const char *simpleCWriteOp(CPUInst inst);
   std::string simpleCAddr(CPUInst inst) const;
 
 private:
+  struct SimpleCOpcodeSiteVariant {
+    uint8_t opcode;
+    CPUInst instruction;
+    Disas *source;
+    unsigned cycles;
+    std::array<uint8_t, 2> staticOperands{};
+    uint8_t staticOperandByteCount = 0;
+  };
+  struct SimpleCOpcodeSite {
+    size_t id;
+    uint8_t byteCount = 1;
+    std::vector<SimpleCOpcodeSiteVariant> variants;
+  };
+
   /// Current PC in simple C mode.
   uint16_t scPC_ = 0;
   /// Whether the current operand supports self modification.
@@ -577,6 +594,8 @@ private:
   bool simpleCGenerationAware_ = false;
   std::set<uint16_t> simpleCDynamicOperands_{};
   std::set<uint16_t> simpleCGenerationResumePCs_{};
+  std::set<uint16_t> simpleCOpcodeSiteAddresses_{};
+  std::map<uint16_t, SimpleCOpcodeSite> simpleCOpcodeSites_{};
 
 private:
   /// Optional path to a JSON file with runtime data.
