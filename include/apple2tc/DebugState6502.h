@@ -261,6 +261,7 @@ private:
     std::vector<uint8_t> mainRAM;
   };
   std::optional<LanguageCardStart> languageCardStart_{};
+  uint64_t collectedInstructionCount_ = 0;
 
   /// Entry 0 retains the current collector's tracking and save semantics.
   GenerationMemoryTracking memoryTracking_{};
@@ -272,10 +273,27 @@ private:
   };
 
   struct Generation {
+    struct EvidenceSample {
+      ThreeBytes bytes;
+      Emu6502::Regs regs;
+      uint64_t instructionIndex;
+      unsigned cycles;
+    };
+    struct EvidenceCount {
+      uint64_t executions = 0;
+      std::optional<EvidenceSample> first;
+    };
+    struct InstructionEvidence {
+      EvidenceCount differentOpcode;
+      EvidenceCount sameOpcodeDifferentOperands;
+      EvidenceCount ambiguousLegacyOperandChange;
+    };
+
     Emu6502::Regs regs;
     /// Descriptors of memory stored in data.
     std::vector<MemDesc> descs{};
     std::vector<uint8_t> data{};
+    std::map<uint16_t, InstructionEvidence> instructionEvidence{};
     explicit Generation(Emu6502::Regs regs) : regs(regs) {}
 
     void addRange(uint16_t addr, uint16_t len, const uint8_t *d) {

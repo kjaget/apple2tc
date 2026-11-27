@@ -23,6 +23,7 @@ void DebugState6502::setModeCollect(Emu6502 *emu, unsigned int limit) {
   virtualSP_ = emu->getRegs().sp;
   memoryTracking_.reset();
   firstInstructions_.clear();
+  collectedInstructionCount_ = 0;
   languageCardStart_.reset();
   generations_.clear();
   generations_.emplace_back(emu->getRegs());
@@ -64,6 +65,7 @@ void DebugState6502::clearCollectedData() {
   branchTargets_.clear();
   allBranches_.clear();
   firstInstructions_.clear();
+  collectedInstructionCount_ = 0;
   languageCardStart_.reset();
   generations_.clear();
 }
@@ -276,17 +278,39 @@ static inline int getStackChange(CPUInstKind kind) {
 Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
   auto &memory = memoryTracking_[0];
   ThreeBytes b = ram_peek3(emu, pc);
+  CPUInst inst = decodeInst(pc, b);
   auto [first, inserted] = firstInstructions_.try_emplace(pc, ObservedInstruction{b});
-  if (!inserted && !first->second.operandChanged) {
-    CPUInst initial = decodeInst(pc, first->second.bytes);
+  if (!inserted) {
+    const bool differentOpcode = b.d[0] != first->second.bytes.d[0];
+    const CPUInst initial = differentOpcode ? decodeInst(pc, first->second.bytes) : inst;
+    bool differentOperands = false;
     for (unsigned i = 1; i < initial.size; ++i) {
       if (b.d[i] != first->second.bytes.d[i]) {
-        first->second.operandChanged = true;
+        differentOperands = true;
         break;
       }
     }
+    if (differentOperands)
+      first->second.operandChanged = true;
+
+    if (differentOpcode || differentOperands) {
+      auto &evidence = generations_.back().instructionEvidence[pc];
+      auto record = [&](Generation::EvidenceCount &count) {
+        ++count.executions;
+        if (!count.first)
+          count.first = Generation::EvidenceSample{
+              b, emu->getRegs(), collectedInstructionCount_, emu->getCycles()};
+      };
+      if (differentOpcode) {
+        record(evidence.differentOpcode);
+        if (differentOperands)
+          record(evidence.ambiguousLegacyOperandChange);
+      } else {
+        record(evidence.sameOpcodeDifferentOperands);
+      }
+    }
   }
-  CPUInst inst = decodeInst(pc, b);
+  ++collectedInstructionCount_;
   Emu6502::Regs regs = emu->getRegs();
   // Effective address.
   uint16_t ea;

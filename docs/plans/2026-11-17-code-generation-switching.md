@@ -130,6 +130,65 @@ for a new generation if hard-coding that value would lead to meaningful optimiza
 opportunities. That last bit would be a later goal rather than part of the 
 initial implementaion.
 
+### Proposed unit identity and compact keys
+
+Investigate building each block or safe-continuation unit in three stages:
+
+1. Inventory its full set of possible instruction starts and opcode values
+   across evidenced bodies, including overlapping streams, changed lengths
+   and control flow. Record static operand dependencies separately; an opcode
+   in one stream may be an operand in another.
+2. Identify which of those bytes can be modified by supported writes or
+   mapping changes. Use evidence to find candidates, but do not infer
+   immutability merely because no writer appeared in a recording. Include
+   static operands where their value is part of a body.
+3. Among the relevant PC/address values, seek a small key that distinguishes
+   the distinct supported bodies for that entry, not generation numbers.
+   One changing opcode may distinguish two bodies even if several opcode
+   bytes differ. Use more addresses when no single address distinguishes the
+   bodies; duplicate generations with the same body need no distinction.
+   If necessary, consider static operand bytes as well. This is a minimization
+   guideline, not a requirement for an expensive global optimum.
+
+The key is for **selection**, not proof that the rest of the block matches.
+For example, observed `(P,Q)=(A,B)` and `(C,D)` are distinguished by `P`,
+but `(C,B)` selects the second key while retaining a stale `Q`. Treat such an
+inconsistent block as unsupported when entered: report an error before
+executing it, and suggest collecting more run-data or inspecting a missing
+write if appropriate. This diagnosis does not assume the recording is
+complete, nor does more data automatically make the state safe.
+
+Compare ways to enforce that contract without paying for a full scan on every
+entry: track all relevant static bytes on writes and cache validity, prove a
+specific correlation for all supported paths, or conservatively retain the
+complete signature when no proof or compact validation exists. Merely
+tracking the key, assuming a final write, or relying on recorded write order
+cannot detect the example above. Partial updates may exist between writes;
+only execution of an invalid affected entry must fail. Preserve targeted
+continuations and independent locally valid compositions, and evaluate the
+same representation for Simple C and IR-C.
+
+### Multiple run-data recordings
+
+It would be useful to supply several run-data JSON files for the same program,
+for example recordings of different early user-input paths, and combine their
+evidence to discover additional bodies and control-flow edges. This is a
+proposed capability, not current CLI behavior. The current loader accepts
+one path; repeated `--run-data` options currently replace the previous path.
+
+Treat each recording as an independent ordered history from its own start:
+do not concatenate partial generation segments or invent a transition from
+the end of one run to the start of another. Preserve source/entry provenance,
+and merge compatible evidence only after reconstructing it in its own context.
+Conflicting first observations are possible alternatives, not an arbitrary
+winner. Review initial registers, image and memory mapping compatibility,
+branch/operand metadata and missing evidence explicitly; reject incompatible
+inputs with useful diagnostics rather than silently combining them. Decide
+the CLI and startup semantics before implementation, preserve single-file
+behavior, and test order independence of merged evidence where semantics allow
+it. The detailed staged work and review gate are in the
+[local-validity plan](2026-11-26-code-generation-local-validity-implementation.md).
+
 ### Constraints
 
 - Preserve the semantics of registers, flags, stack, memory, I/O, control flow,

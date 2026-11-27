@@ -169,6 +169,52 @@ must become its own block. A large overlay can contain many shared blocks and
 some changed ones, but copying its bytes must not itself trigger execution or
 assume an atomic transition.
 
+### Proposed staged unit identity and selection keys
+
+Use the following as a guideline to evaluate during phases 2 and 3, not as a
+requirement to implement a particular algorithm:
+
+1. Inventory every evidenced instruction start and opcode alternative for
+   each entry/body/continuation, including size-changing and overlapping
+   streams. Preserve provenance, static operands, successors and cycle/probe
+   semantics; missing evidence is unknown, not another opcode value.
+2. Identify the static bytes that can be changed through supported writes or
+   mappings. Distinguish an observed writer from a sound immutability proof;
+   include bytes that are dynamic operands in one stream but static in
+   another. A writable single-body entry still needs invalidation.
+3. Find a small set of address/value observations that distinguishes
+   **different semantic bodies** at that entry. A single changing PC can be
+   sufficient even when multiple opcodes differ; use a tuple when necessary.
+   Multiple generations supporting the same body need not be distinguished.
+   A static operand may be required if opcode values alone cannot distinguish
+   bodies. If candidate evidence is incomplete or two distinct bodies have
+   indistinguishable known values, do not guess: retain a safe representation
+   or reject the unsupported ambiguity.
+
+For fully evidenced candidate signatures, one way to search is to identify,
+for each pair of distinct bodies, the addresses whose values differ, then
+choose addresses covering all such pairs. Where a body has multiple supported
+signatures, compare signatures of different bodies, not just one
+representative each. Seek a compact deterministic key and measure its size;
+exact minimization may be expensive, so compare a bounded exact method for
+small cases with a deterministic heuristic/fallback for larger ones. The
+decision gate should choose bounds and tie-breaking rather than assuming
+global optimality.
+
+The key only selects a *candidate* body. It does not prove that other static
+bytes agree. With supported signatures `(P,Q)=(A,B)` and `(C,D)`, selecting
+on `P` alone would incorrectly accept `(C,B)` unless `Q` is also accounted
+for. Treat an inconsistent or unknown state as an error before its affected
+entry executes; diagnostic guidance may suggest collecting more run-data or
+examining a missing patch write. It is not necessarily a collector problem,
+and new evidence must still establish safe code and entry semantics.
+Track and validate all required static dependencies, or use a separately
+reviewed sound proof of correlation; key-only tracking and a presumed commit
+write are not such proofs. Full validation can be incremental or cached
+after relevant writes rather than repeated on every unchanged entry. Allow
+partial patches while other valid entries execute and preserve correctly
+evidenced independent-site compositions.
+
 ### One generator, specialized output
 
 The long-term implementation uses the same body inventory and emission path
@@ -385,6 +431,103 @@ unsupported mutation route before removing a guard.
    differences and compare behavior, cycles, debug and probes. Run focused
    generation regressions as well so extraction does not change semantics.
 
+#### Phase 1a, Task 1 inventory
+
+Inventory captured before the extraction decision. Comparison is the
+approved pre-generation baseline `0a0040adf40c8b149d0e766f4a770d7f704e43f0`
+against current `HEAD` `48d76dad2579a1c3d2fa6f558e8d597b78b2580f`. The five
+production files below have no unstaged changes; the pre-existing worktree
+changes are in `2026-11-23-context.md`, the two plans, and Bolo/EOS data and
+local configuration files. Preserve them. The baseline delta is 1,711
+insertions and 32 deletions across these five files.
+
+| File / changed area | Classification | Ordinary-path impact and migration note |
+| --- | --- | --- |
+| `PrintSimpleC.cpp`: `SimpleCWriter`, its `FILE *`/string sinks, and use by the normal printer | Shared instruction/block emission | Lets the same C instruction emission write to a file or interned body text. Keep the shared sink and existing instruction formatting; it is not measurement instrumentation. |
+| `PrintSimpleC.cpp`: state/body comparison, transition-boundary discovery, candidate/site/validity metadata, generated validity helpers, `printGenerationCheck`, generation dispatcher, resume cases and local opcode-site switches | Generation-specific correctness and dispatch | Currently concentrated in `printSimpleCGenerations`, but generation conditions are also interleaved into `printSimpleCRange` and `printSimpleCInst`. This is the main extraction boundary candidate. Preserve the reference output until a replacement is validated. |
+| `PrintSimpleC.cpp`: existing `printSimpleC` and `printSimpleCInst` routed through `SimpleCWriter`; generation-only behavior is gated by `simpleCGenerationAware_` or by calling `printSimpleCGenerations` | Shared emission with generation-specific branches | The ordinary entry point does not enable generation mode. Retain the common opcode-to-C translation and verify no-generation output before/after any extraction rather than reverting the shared sink or duplicating the instruction emitter. |
+| `Disas.h`: run-data generation structures, generation-state/provenance fields and accessors, generation-aware Simple C fields, and materialization/printing APIs | Generation-specific analysis and state | These are currently attached to `Disas`, which also owns disassembly and ordinary Simple C emission. The eventual boundary should make the data needed by generation planning explicit without copying all of `Disas` or forcing ordinary generation to construct generation state. |
+| `Disas.cpp`: cumulative-state materialization, provenance and observed-byte tracking, canonical representative discovery, generation-state restrictions, and extra branch-target recovery for indirect/dynamically modified JMP/JSR | Generation-specific analysis; some support shared disassembly context | `--generation-state` and generation-aware state construction are separate from normal `run(false)` behavior. The dynamic-target recovery is scoped to materialized generation-state disassembly and must remain with that analysis unless a shared generalization is justified by tests. `loadBinary(..., announce)` is output suppression for internal representative materialization, not runtime instrumentation. |
+| `apple2tc.cpp`: `--generation-aware`/`--generation-state` parsing, compatibility checks, candidate-state construction and generation-aware output selection | Generation-specific CLI/workflow | Ordinary action selection and invocation remain the non-generation path. Keep compatibility/error behavior; later unification must make flags choose compatibility semantics, not a second permanent emitter. |
+| `system-inc.h`: conditional validity state, write attribution, changed-byte hook, initialization/reset, write routing and upper-memory rejection | Generation-specific correctness-critical runtime | This is not optional instrumentation: it prevents stale/unsupported code from executing and supports targeted continuations. Keep correctness diagnostics and existing debug/probe/cycle behavior. Any new invalidation/validity representation must preserve these write paths or explicitly reject unsupported mutation. |
+| Production measurement/profile/shadow code in these five files | None identified | No opt-in runtime counters, timing probes or shadow-comparison output were found in the generated runtime or the named production files. `s_generation_validity_mismatches` is correctness-critical cached validity bookkeeping, not a performance counter. Static source-shape counts in `generation-switch-test.sh` are test-only. |
+| Later commits in the compared files | Generation-related follow-up, not a safe revert list | `c9aadb2` adds representative-state canonicalization; `2d334bf` improves `--code-at` and dynamic JMP/JSR handling for generation-state disassembly; `48d76da` is the recorded pre-plan snapshot. These are part of the baseline-to-current diff and must be retained or explicitly replaced based on behavior, not removed merely to reduce the diff. No unrelated functional change was identified in the five-file diff. |
+
+Task 1 is complete as an inventory only; no production code was changed.
+The inventory confirms the large generator delta is mostly generation
+analysis/dispatch and correctness state, while shared instruction formatting
+is a smaller reusable seam. The current placement of generation conditionals
+inside common block emission is the coupling to reduce. Optional performance
+measurement is not currently present in those files, so there is nothing to
+remove in this step.
+
+#### Phase 1a execution record
+
+**Task 2 — boundary decision and extraction.** The user approved a
+`SimpleCGenerationPlan` boundary: generation candidate analysis and per-entry
+decisions are kept separate from the shared fixed-instruction emitter, with
+the old generation-aware output retained as the reference.
+`Disas::printSimpleCGenerations` now forwards to this plan. The plan's
+`buildCandidateInventory()` owns candidate instruction maps, block sizes,
+code-byte inventory, dynamic operands, local opcode sites, signatures and
+representative-state selection. The ordinary `printSimpleC` and
+`printSimpleCInst` remain the common instruction translation path.
+
+The follow-up extraction added `buildValidityMetadata()`, which constructs a
+returned `ValidityMetadata` value containing validity constraints, per-PC
+unit associations, tracked-address indexes, opcode-site dependencies, and
+dispatch/resume/write-continuation PC sets. It no longer mutates candidate
+`Disas` objects. `emitValidityTables()` separately serializes the plan's static validity and
+opcode-site tables, and `emitRuntimeHelpers()` emits the generated validity
+tracking and generation-matching helpers. The shared `Disas` emitter now
+accepts an explicit `SimpleCGenerationContext` for generation-only settings;
+generation state is no longer stored on candidate `Disas` objects. Ordinary
+Simple C calls omit the context and continue through the same instruction
+emitter. `buildBodyInventory()` separately generates and interns candidate
+block/resume bodies, then records candidate-to-body mappings and the set of
+PCs requiring generation dispatch. `emitDispatch()` serializes those shared
+bodies and dispatch mappings. `emit()` now coordinates plan construction,
+runtime support emission, body inventory, dispatch emission and the common
+prologue/epilogue.
+
+The generation-specific planning and serialization stages are now explicit.
+The plan still uses friend access to read disassembly and candidate state
+internals, but no longer stores generation-specific emission state on
+candidate `Disas` objects. Gate 1a is ready for review before beginning Phase 2.
+
+**Task 3 — ordinary-path preservation.** No generation conditions were added
+to the ordinary entry point. After both extraction steps, assembled
+`generation-switch`,
+`generation-same-block` and `generation-site-composition` inputs, generated
+ordinary Simple C was byte-identical before and after the extraction:
+
+| Fixture | Source bytes / lines | SHA-256 (before and after) |
+| --- | ---: | --- |
+| `generation-switch` | 3,653 / 96 | `1b8b3e21f00633032666de19d03ebec07a446b16157d928cf57eb9c4f264d65d` |
+| `generation-same-block` | 2,005 / 54 | `0626feebfaf951dffb21325aaf5edd7dae9ca7208ac50f6b108224d5d5f6a7a0` |
+| `generation-site-composition` | 3,064 / 70 | `0eb4e98b382b2ecbd8530aa0d50c837036414c25c36300e6cab5abf02a541b37` |
+
+No intentional ordinary-source difference was observed. The focused
+generation-switch suite also passed before and after the extraction; it
+compares interpreter/generated results and covers cycles, debug/probe events,
+same-block transitions, ordinary Simple C, RMW writes, unknown alternatives
+and continuation handling.
+
+**Task 4 — measurement separation.** The inventory found no optional
+production profiling, timing counters or shadow comparison in the named
+generator/runtime files. Existing mismatch counters are required validity
+state, and focused-harness source-shape counts are test-only. No optional
+measurement code was added or removed.
+
+**Task 5 — validation.** After the candidate/metadata extraction,
+validity-table and runtime-helper serializer splits, explicit-context change,
+shared-body inventory extraction and dispatch serializer split, ran
+`cmake --build build --target apple2tc generation-state-canonicalization-test`
+and `bash tests/generation-switch-test.sh build`; both passed. Regenerated the
+three ordinary fixtures and confirmed their C output remained byte-identical
+to the saved pre-extraction output. `git diff --check` passed. No source
+differences were intentional.
+
 **Gate 1a:** review the proposed boundaries, remaining baseline deltas and
 instrumentation inventory before relying on them for later tasks. Complete
 any necessary extraction incrementally; preserve the reference mode until
@@ -406,8 +549,17 @@ the replacement is validated.
 4. Report original block entries, targeted continuations, body counts and
    dependency counts. Use Bolo to inspect representative output shape, not
    to infer general rules from its addresses or trace.
+5. Inventory instruction starts and opcode alternatives per entry, then
+   classify their static bytes by supported mutability and evidence. Include
+   overlapping uses and static operands. Report unknown mutability rather
+   than treating unobserved writes as impossible.
+6. Prototype compact selection keys over distinct body signatures. Report
+   single-address, multi-address and indistinguishable cases separately,
+   along with key bytes and complete validation-dependency bytes. Do not
+   change emitted code or relax complete validity.
 
-**Gate 2:** approve body identity and the inventory. No runtime changes yet.
+**Gate 2:** approve body identity, inventory and key-search direction. No
+runtime changes yet.
 
 ### 3. Introduce local validity alongside the existing selector
 
@@ -441,6 +593,13 @@ the replacement is validated.
    resolved before execution and reused afterward. Repeat for invalid and
    ambiguous results and overlapping/suffix dependencies. Test counters are
    opt-in or test-only and are not permanent hot-path instrumentation.
+7. Evaluate reduced keys against full-signature validation in shadow mode:
+   a single distinguishing address with multiple changing opcodes, a tuple
+   requiring multiple addresses, and an indistinguishable or unknown
+   candidate. Enter a mixed partial state whose key matches a known body but
+   another static byte does not; the result must be invalid, then become
+   valid after completion or restoration. Compare metadata and write/entry
+   costs and retain full dependencies independent of the key.
 
 **Gate 3:** review local state invariants, resolution timing, write/entry
 costs and shadow results.
@@ -596,6 +755,51 @@ of full `Disas` instances.
 format change before enabling the collector optimization or making a new
 recording format the default.
 
+### 7a. Combine evidence from multiple run-data recordings
+
+This is a later, general capability for runs that explore different input
+paths, not a prerequisite for implementing single-recording local validity.
+Investigation may start after phase 1; runtime integration depends on the
+approved body and evidence model. Keep each recording's generation overlays
+ordered and materialized independently from its own initial context. Do not
+append generations into one chronological sequence or carry an overlay from
+one recording into another.
+
+1. Inventory all current run-data consumers and CLI behavior, including
+   `BaseStats` and start registers, `FirstInstructions`, branch targets and
+   edges, operand-change flags, generation segments, `LanguageCardStart`,
+   `--generation-state`, `--no-gen`, Simple C and IR-C. Identify which
+   inputs are evidence unions, per-run histories or startup configuration.
+2. **[DECISION]** Specify repeated-file CLI syntax and deterministic startup
+   selection; define when binaries, load/start state, mapping and format
+   are compatible, and how conflicts or insufficient provenance are
+   diagnosed. Existing recordings may not identify their source image, so
+   explicitly specify how unverified provenance is handled; do not silently
+   assert compatibility. Preserve one-file behavior and consider current
+   last-option-wins behavior for repeated `--run-data`.
+3. **[DECISION]** Specify evidence merging: union branch evidence without
+   inventing per-generation edges; retain conflicting first observations as
+   separate per-run alternatives; conservatively combine operand-change
+   evidence; preserve source and generation provenance; deduplicate only
+   collision-checked equivalent bodies/states in equivalent context. Resolve
+   incompatible initial registers and `LanguageCardStart` by the approved
+   startup policy or explicit rejection, never an arbitrary overwrite.
+4. Implement loading and independent reconstruction in bounded slices with
+   tests, then feed the merged evidence to the shared inventory. Keep
+   `--generation-state` indexing semantics explicit and backward-compatible,
+   or reject the combination until separately designed. Test reversed file
+   order where the startup policy is unchanged.
+5. Create two small recordings of a fixture whose input branches early and
+   exposes different opcode bodies and branch edges. Test each recording alone
+   and together; verify both interpreter-matched generated paths, unknown
+   rejection, and no fabricated transition or cross-run overlay. Cover
+   incompatible startup/image/mapping, conflicting first observations,
+   duplicate and malformed inputs, older recordings, and single-file
+   compatibility. Exercise both backends when IR-C support is ready.
+
+**Gate 7a:** review merge semantics, compatibility diagnostics, generated
+behavior and resource measurements before advertising multi-file support.
+
 ### 8. Bring the same design to IR-C
 
 1. **[DECISION]** Specify a backend-neutral body/entry/validity interface from tasks 2-5;
@@ -722,7 +926,9 @@ phase complete merely because one checklist item passes.
   phases 2-5 proceed in order. Phase 6 depends on the phase 2 inventory and
   should not replace the reference path before phase 5 passes. Phase 7's
   collector investigation may proceed after phase 1 independently, but any
-  recording-format change requires its own decision and Gate 7. Phase 8
+  recording-format change requires its own decision and Gate 7. Phase 7a
+  investigation may also start after phase 1; integration requires the
+  approved body/evidence model and its own Gate 7a. Phase 8
   depends on the approved representation and semantics from phases 2-5.
   Phase 9 requires the applicable earlier gates; phase 10 requires Gate 9 and
   separate compatibility review. Gates remain human review stops.
@@ -769,6 +975,278 @@ phase complete merely because one checklist item passes.
   baseline and any required measurement approach. Resolve unknown mutation
   routes before a task relies on proving immutability. Stop at Gate 1.
 
+#### Task 1.1 baseline record
+
+Baseline facts were captured 2026-11-27 before the validation and fixture
+work recorded below. No build, test, fixture generation or benchmark was run
+as part of Task 1.1 itself.
+
+| Item | Recorded value |
+| --- | --- |
+| Current revision | `48d76dad2579a1c3d2fa6f558e8d597b78b2580f` (`Snapshot before working on 2026-11-26-code-generation-local-validity-implementation`) |
+| Proposed pre-work baseline | `0a0040adf40c8b149d0e766f4a770d7f704e43f0`; parent `1cef955494a43a305f62161e7549aa7e7d2b3e1e`; 2026-11-20; subject `Missed updates to EOS readme` |
+| Baseline verification | The commit exists and is an ancestor of current `HEAD`. It has no `GenerationState` file, generation-aware emitter identifiers, or generation-aware CLI identifiers in `tools/apple2tc`. The initial generation-state and generation-aware implementation commits (`03dec7f`, `fe0717c`) are later in history. This verifies it as the pre-generation-switching code comparison point. |
+| Baseline caveat | It is a historical source baseline, not a fully reproducible historical performance environment: the compiler/dependency versions and build settings used when it was made are not recorded here. Current `HEAD` is 16 commits later and includes unrelated work, so comparisons must isolate the relevant generator/runtime changes rather than treat every difference as generation switching. |
+| Worktree at capture | Modified: `2026-11-23-context.md`, `decoded/bolo/CMakeLists.txt`, `decoded/eos/eos.json`. Untracked: `.vscode/`, `decoded/bolo/bolo-1-code-at.txt`, `decoded/bolo/bolo-1.c`, `decoded/bolo/bolo-1.json`, `decoded/bolo/bolo_unpatched.json`, `decoded/bolo/keys.txt`, `decoded/eos/empty.b33`. These pre-existing changes are out of scope; preserve them. |
+| Host and tools | Linux `6.8.0-110-generic` x86_64; CMake `3.28.3`; Ninja `1.11.1`; `/usr/bin/c++` and `/usr/bin/cc`, GCC `15.2.0`. |
+| Existing `build/` configuration | CMake generator Ninja; `CMAKE_BUILD_TYPE` empty; C and C++ flags empty; C++ target compile command uses `-std=gnu++17`. The generation-switch harness compiles generated C with `cc -std=c11`. |
+| Focused suite commands | Build: `cmake --build build --target apple2tc generation-state-canonicalization-test`. Run: `bash tests/generation-switch-test.sh build`. Optional legacy-path reproduction supported by the harness: `bash tests/generation-switch-test.sh build --reproduce`. Task 1.2 below records the build/run result. |
+| Directed fixture workflow | The harness assembles `tests/generation-switch.s` and other `tests/generation*.s` inputs with `build/tools/a6502/a6502`, collects runtime JSON with `build/tools/a2run/a2run`, then invokes `build/tools/apple2tc/apple2tc`. Its harness fingerprint and all current generation assembly fixture fingerprints are listed below. |
+| Bolo comparison candidates | Available run-data: `decoded/bolo/bolo.json` (596 generations), `decoded/bolo/bolo-1.json` (10,676), `decoded/bolo/bolo_unpatched.json` (30,703), `decoded/bolo/bolo-1-even-96-iter6.json` (96 generations), and `decoded/bolo/bolo-1-first-96-iter6.json` (96 generations). Unmodified `bolo.b33` is not a valid pair for the even sample; the approved Task 1.4 measurement pair is `bolo-patched.b33` plus the even sample. No `bolo*.csv` was found under this repository at capture. |
+
+Current harness and directed fixture SHA-256 values (at revision
+`48d76dad2579a1c3d2fa6f558e8d597b78b2580f`):
+
+| Input | SHA-256 |
+| --- | --- |
+| `tests/generation-switch-test.sh` | `ed5b6f106d1e22167eb5a5a7749066c67aa7f2b9a5ba7fe9c59a17cdbb443683` |
+| `tests/generation-code-at.s` | `501d7dc493e2ab0a09112fe8502d456623d8dd4ea5be891399702b1e535ce41f` |
+| `tests/generation-dynamic-jmp.s` | `e3995ec693fe6339d60025b8faf09412433cf98061f1d7b74f6f8fde570f3e3a` |
+| `tests/generation-dynamic-jsr.s` | `82a975631ab4e6cf75c07c241b5f064454a88f735fda81d48f9685842ef4f376` |
+| `tests/generation-preloaded.s` | `827464f13db9427c9f6218e8cc86d6ca1a4d3211bd8d3ac69968b0e15c04f578` |
+| `tests/generation-same-block.s` | `01337d31dad7960ce80a153e1d3553f393bf59287d63fa98361958354be6e4a7` |
+| `tests/generation-site-composition.s` | `411f3c0ff55d3b1e98aadc27d7391aec5ab81b31e9b7939f453c5d2e70d598a9` |
+| `tests/generation-site-control-flow.s` | `42ae928f149b316ffb33904393786f7bdcbc5efba2ac3d330188c8437632ad21` |
+| `tests/generation-stack-written-code.s` | `3d8961ce5d492138cfd17ffd79df5632c4a99634f09c0c195283e796ce67a06d` |
+| `tests/generation-state.s` | `d39e9782d837ec23b1a54531d349a72e867df760cb8f2a67a7fd9e1fdbbb5894` |
+| `tests/generation-switch-ambiguous.s` | `4dc54d1049fc983fbc1b9443466f9f586ef3b447704989ef19a5f363292aab3b` |
+| `tests/generation-switch-delayed.s` | `9196c733b1edd2d4e1fc9dcd58a540f6af73b494b22833b65470d4e2fc35ce50` |
+| `tests/generation-switch-independent.s` | `7f48ceb607d13235ee1a56da7368802be5a154f526cbb0a08719f1c6aff571dc` |
+| `tests/generation-switch-no-transition.s` | `0b4d3bafd05db00d4d817d2b73634bf0c37abf530104137e44f6abcadf3b3565` |
+| `tests/generation-switch.s` | `827923af592729868cf121c51ee85f456fd01c51629eb86087620307690b7bba` |
+| `tests/generation-validity-indirect-hit.s` | `72a9d4694163c483edcee3f0cc9ef848b8d383eee8db5c125b9fefaaa3969bd8` |
+| `tests/generation-validity-rmw.s` | `acdfafb2c8aed084f21cea9e55e328d6475a26fbe3416ec53f1a3ae76711fc8e` |
+
+Available Bolo input SHA-256 values:
+
+| Input | SHA-256 |
+| --- | --- |
+| `decoded/bolo/bolo.b33` | `5e7d7181adee99c48694a6548e710e792c21478a6aeaee74810f2b577ffb714e` |
+| `decoded/bolo/bolo.json` | `24f1bb2352bc99ab5479e0a9e5ea9336a858f47437b158642c67427c501390cc` |
+| `decoded/bolo/bolo-1.json` | `80335927209032e750a0f2ea4bc9ee2306521420fbeb4e5899c21c085a18057a` |
+| `decoded/bolo/bolo_unpatched.json` (untracked at capture) | `ccd14f4c06e2bcf2ce7f70db50b6f70c17a0453af31d46619fc08d8b91e9b741` |
+| `decoded/bolo/bolo-relocated.b33` | `21c6a3cfca4a62f1b7aea4acefca7b627b9742d19f9c42f4b40a63dfc8111658` |
+| `decoded/bolo/bolo-patched.b33` | `7e69229b4fc6474a22abfa5cbc3d4c362c8622171fde81947af50264db0041f5` |
+| `decoded/bolo/bolo-1-even-96-iter6.json` (untracked; supplied as the historical even sample) | `14dbab514105fcdaf36736131d6218f6cbb622d9bf25d5409c621db95302be55` |
+| `decoded/bolo/bolo-1-first-96-iter6.json` (untracked; moved from `decoded/eos/`) | `5034c89a31905042a2366b3398e08475e58484aa7f6b19a0fb2c504f770383f6` |
+
+#### Tasks 1.2–1.6 results
+
+**Task 1.2 — focused suite.** Executed once:
+`cmake --build build --target apple2tc generation-state-canonicalization-test`
+followed by `bash tests/generation-switch-test.sh build`. The build reported
+`ninja: no work to do`; the test script exited successfully. Interpreter and
+recording checks, generation-aware output checks, same-block transitions,
+write/restore cases, cycles, and debug/probe comparisons all passed. No
+pre-existing failure was observed.
+
+**Task 1.3 — directed Simple C reference output.** Recreated the two directed
+fixtures using the existing `--generation-aware` reference path, writing all
+generated files to temporary storage. From `tests/`, the commands were:
+
+```sh
+build/tools/a6502/a6502 generation-switch.s "$tmp/switch.b33"
+build/tools/a2run/a2run "$tmp/switch.b33" --collect --limit=20 --frames=150 \
+  --snapshot-at=0380 --snapshot-out="$tmp/switch.ram" --out="$tmp/switch.json"
+build/tools/apple2tc/apple2tc "$tmp/switch.b33" --generation-aware \
+  --run-data="$tmp/switch.json" >"$tmp/switch.c"
+```
+
+The same commands were run with `generation-same-block.s` and corresponding
+`same-block` output names. The snippets below were checked against those
+generated files. `$030C` is emitted inline as common fixed code:
+
+```c
+/* $030C LDA */ s_a = update_nz(0x11);
+/* $030E STA */ poke(0x0901, s_a);
+```
+
+The varying `$0900` site selects between observed `LDX` and `LDA` bodies while
+using the runtime operand at `$0901`:
+
+```c
+CYCLES(0x0900, 8);
+switch (s_generation_opcode_site_states[0]) {
+case 0:
+  /* $0900 LDX */ s_x = update_nz(peek(0x0901));
+  break;
+case 1:
+  /* $0900 LDA */ s_a = update_nz(peek(0x0901));
+  break;
+...
+}
+```
+
+In the same-block fixture, the store at `$0302` has a targeted continuation
+check before the modified instruction at `$0305`:
+
+```c
+/* $0302 STA */ poke(0x0305, s_a);
+if (s_generation_dirty && s_generation_write_event_valid &&
+    s_generation_last_write_origin == 0x0302 &&
+    generation_write_affects_pc(0x0305, s_generation_last_write_address,
+                                s_generation_last_write_old_value,
+                                s_generation_last_write_new_value)) {
+  ...
+}
+```
+
+The resulting `$0305` PC dispatches to distinct generation bodies. The
+test-only shape summary reports `switch`: 20,567 bytes / 601 lines, 6 dirty
+guards, 6 block selectors and 6 full-state counter checks; `same-block`:
+20,945 bytes / 548 lines, 4 shared block bodies, 7 dirty guards, 7 block
+selectors, 7 full-state counter checks and 2 resume cases. These are source
+shape and size observations, not runtime-cost measurements.
+
+**Task 1.4 — Bolo baseline availability (source pairing unresolved).** The
+historical [`bolo-1-even-96-iter6.json`](../../decoded/bolo/bolo-1-even-96-iter6.json)
+is now available with 96 generations and SHA-256
+`14dbab514105fcdaf36736131d6218f6cbb622d9bf25d5409c621db95302be55`. Its
+`FirstInstructions` and non-generation metadata match full `bolo-1.json`, and
+all 96 sampled register records occur in that recording. The separate
+[`bolo-1-first-96-iter6.json`](../../decoded/bolo/bolo-1-first-96-iter6.json)
+has also been moved from `decoded/eos/` into `decoded/bolo/`; it remains a
+first-96 sample, not the historical even sample.
+
+The requested check against unmodified `bolo.b33` found a material mismatch:
+the B33 header loads `$7000` bytes at `$1100` (through `$80FF`), but sample
+generation 0 has PC `$10DD`, outside that image. Of the 5,120
+`FirstInstructions`, 206 addresses are below the image, 1,908 are above it,
+and only 3,006 are within it; just 500 of those in-range three-byte
+instructions match `bolo.b33` exactly. By comparison, 4,695 of 4,909
+in-range instruction triples match `bolo-relocated.b33`, and 4,709 of 4,923
+match `bolo-patched.b33`. The first recorded memory overlays also include
+segments at `$0CEE`, `$0EC8`, `$9DAE`, and `$9F88`, outside the original
+image's address range. These byte comparisons are evidence of a source-image
+mismatch, not proof of the exact recording procedure: runtime relocation and
+self-modification can naturally make observed bytes differ from an input
+image.
+
+As a direct pairing diagnostic, this command generated C with unmodified
+`bolo.b33` and the even sample:
+
+```sh
+build/tools/apple2tc/apple2tc decoded/bolo/bolo.b33 --simple-c \
+  --run-data=decoded/bolo/bolo-1-even-96-iter6.json --generation-aware \
+  >/tmp/bolo-even96-base.c 2>/tmp/bolo-even96-base.stderr
+```
+
+Generation completed but warned that `$10DD` and numerous other PCs were
+undefined or invalid. It emitted 23,761,560 bytes / 726,202 lines in 12.21
+seconds at 174,140 KB peak RSS; stderr contained 199,781 bytes / 4,814 lines.
+This is not a valid baseline for the sample and is not comparable to the
+historical 88,440,862-byte result.
+
+The user approved `bolo-patched.b33` as the measurement input instead. This is
+explicitly a patched-image baseline, not a measurement of unmodified
+`bolo.b33`. The approved generation and syntax-validation commands were:
+
+```sh
+/usr/bin/time -f 'elapsed=%e maxrss_kb=%M exit=%x' \
+  -o /tmp/bolo-even96-patched-generate.time \
+  build/tools/apple2tc/apple2tc decoded/bolo/bolo-patched.b33 --simple-c \
+  --run-data=decoded/bolo/bolo-1-even-96-iter6.json --generation-aware \
+  >/tmp/bolo-even96-patched.c 2>/tmp/bolo-even96-patched-generate.stderr
+/usr/bin/time -f 'elapsed=%e maxrss_kb=%M exit=%x' \
+  -o /tmp/bolo-even96-patched-syntax.time \
+  cc -std=gnu11 -pthread -Iinclude -fsyntax-only \
+  /tmp/bolo-even96-patched.c
+```
+
+Generation succeeded and emitted 88,415,146 bytes / 3,064,875 lines in 20.46
+seconds at 472,572 KB peak RSS. The generated C SHA-256 is
+`4051e339b7616eb3f8b5759ee61c5695c63013beec071636d7f8d6031dea74d9`. The
+generator wrote 47,116 bytes / 1,190 stderr lines, including 1,107 warnings
+(among them invalid-instruction warnings at `$0000`, `$0090`, `$00B1`,
+`$00B7`, `$03E8`, `$2017`, and many addresses in `$9Dxx-$9Fxx`). GNU C11
+syntax-only validation passed in 7.20 seconds at 1,325,400 KB peak RSS. The
+historical output was 88,440,862 bytes / 3,065,550 lines; this run is 25,716
+bytes smaller (about 0.03%), consistent in scale but not an exact
+reproduction across generator revisions. No object-size or runtime replay
+measurement was made. Syntax validation does not establish that the generated
+Bolo program runs correctly.
+
+The earlier exploratory results for the separate first-96 sample are not
+reproducible comparisons to this even sample: with `bolo-relocated.b33`,
+generation produced 22,627,996 bytes / 751,359 lines in 4.61 seconds at
+124,976 KB peak RSS and warned that `$10DD` was undefined/invalid. With
+`bolo-patched.b33`, it produced 22,654,692 bytes / 752,799 lines in 4.60
+seconds at 125,508 KB peak RSS and 2,255 stderr lines, including a ROM notice
+and warnings. The respective `s_generation_validity_constraints` sections
+were 8,444,966 and 8,465,095 bytes; `generation_match_at_pc` was 9,897,600
+and 9,901,394 bytes. No compile, object-size, or replay measurement was made
+for those exploratory outputs.
+
+Retain the previous results in the
+[block-dispatch plan](2026-11-25-code-generation-block-dispatch-implementation.md#iteration-7-one-pc-dispatcher)
+as historical only: 88,440,862 bytes / 3,065,550 lines, 20.59 seconds and
+472,100 KB peak RSS to generate; syntax-only GNU C11 validation took 7.05
+seconds and 1,325,592 KB peak RSS. The same historical analysis attributes
+39,518,113 bytes to validity constraints and 42,970,803 bytes to
+`generation_match_at_pc`. Exact sample data and reproduction procedure are
+required before those values can serve as a reproducible Phase 1 benchmark.
+
+**Task 1.5 — mutation and initialization inventory.** Existing behavior is
+limited to the generated runtime and its supported low-memory code model:
+
+| Entry point / operation | Existing tracking behavior and boundary |
+| --- | --- |
+| Generated CPU stores, read-modify-write stores, zero-page stores and stack pushes | `poke`, `poke_zpg` and `push8` route writes through `ram_poke_impl` in [`system-inc.h`](../../include/apple2tc/system-inc.h#L136), [`system-inc.h`](../../include/apple2tc/system-inc.h#L188), [`system-inc.h`](../../include/apple2tc/system-inc.h#L200) and [`system-inc.h`](../../include/apple2tc/system-inc.h#L220). For changed bytes below `$C000`, `generation_track_write` updates matching validity units and opcode-site bytes; only a write that changes a tracked signature marks generation state dirty. Unchanged and unrelated writes do not. The generator marks the originating store only for a targeted continuation in [`PrintSimpleC.cpp`](../../tools/apple2tc/PrintSimpleC.cpp#L1343). |
+| Public `ram_poke(addr, value)` | Clears writer attribution, then calls the same implementation; changed signature-relevant low-RAM writes are observed but treated as un-attributed host writes. See [`system-inc.h`](../../include/apple2tc/system-inc.h#L163). Writes at or above `$C100` fail closed in generation-aware mode. The `$C000-$C0FF` backing area is not generation-tracked; executable code in the I/O range is rejected by [`PrintSimpleC.cpp`](../../tools/apple2tc/PrintSimpleC.cpp#L435). |
+| `reset_regs()` and `set_regs()` | `reset_regs()` fills RAM with `$FF`, resets the active generation and initializes validity; the bulk fill itself bypasses per-write tracking, but validity is initialized against the resulting memory. `set_regs()` changes registers only and sets generation state dirty so a restored PC is checked. See [`system-inc.h`](../../include/apple2tc/system-inc.h#L84) and [`system-inc.h`](../../include/apple2tc/system-inc.h#L101). |
+| Generated `init_emulated()` | The generated initializer copies initial RAM/language-card state before calling `generation_initialize_validity()`, so those startup writes bypass the runtime hook but are included in initial validation. See [`PrintSimpleC.cpp`](../../tools/apple2tc/PrintSimpleC.cpp#L262) and [`PrintSimpleC.cpp`](../../tools/apple2tc/PrintSimpleC.cpp#L284). `--generation-aware` currently rejects `--language-card` and `--rom` in [`apple2tc.cpp`](../../tools/apple2tc/apple2tc.cpp#L258). |
+| Host initialization and reboot | `a2host_init_emulation()` resets state, installs a Disk II ROM at `$C600` through a cast of `get_ram()`, then calls `init_emulated()`. The user approved modeling fixed ROM contents in `$C100-$CFFF` as initialized, simulated read-only memory; the current generation-aware path does not yet provide that general model. See [`a2host.c`](../../lib/a2host/a2host.c#L976) and [`disk2.c`](../../lib/a2io/disk2.c#L361). `a2host_reboot()` loops over all addresses through public `ram_poke`, which would hit the `$C100+` rejection in a generation-aware generated runtime. Its comment says this reboot path is currently used only by the 6502 engine, not generated builds; keep that limitation explicit. See [`a2host.c`](../../lib/a2host/a2host.c#L1040) and [`a2host.c`](../../lib/a2host/a2host.c#L1067). |
+| I/O, ROM and language-card host APIs | `io_load_rom`, `io_restore_language_card`, `io_refresh_main_ram_view` and `io_write_upper_visible` manipulate I/O or `$D000-$FFFF` mapped state outside `generation_track_write`; the current generation-aware CLI excludes `--rom` and language-card mode. The user approved fixed Apple II Plus ROM contents at `$D000-$FFFF` as a potential initialized, simulated read-only region. This is not approval for writable language-card RAM, dynamic bank mapping, or untracked runtime writes; those remain unsupported until their semantics are separately specified. See [`a2host.c`](../../lib/a2host/a2host.c#L398), [`a2host.c`](../../lib/a2host/a2host.c#L407), [`a2host.c`](../../lib/a2host/a2host.c#L425) and [`a2host.c`](../../lib/a2host/a2host.c#L429). |
+| Probes and snapshots | Probe `peek8` is read-only; register assignment is rejected, and probe actions are counters/output/key delivery/stop. Snapshots write `get_ram()` and registers to files; they do not call `ram_poke`. See [`probes.md`](../probes.md#L188), [`probes.md`](../probes.md#L271), [`probe.c`](../../lib/a2host/probe.c#L107) and [`probe.c`](../../lib/a2host/probe.c#L643). `get_ram()` refreshes the high-memory view, which remains outside the supported generation-aware executable-code range. |
+| Direct RAM writes found in repository search | The only direct element assignment to `s_ram` is the central `s_ram[addr] = value` in `ram_poke_impl`; generated startup also uses explicit bulk initialization. `a2_disk2_install_rom` is the known cast-based direct write and targets `$C600`. This source search does not constrain external code that casts away `get_ram()`'s `const`. |
+| Trace collector | Separate from generated-code validity: [`DebugState6502.cpp`](../../lib/cpuemu/DebugState6502.cpp#L276) observes instructions during `Mode::Collect`; a normal memory-writing instruction targeting an already executed address calls `saveGeneration()` before the store, regardless of whether the value changes ([`DebugState6502.cpp`](../../lib/cpuemu/DebugState6502.cpp#L350)). It does not provide a complete write history or prove unobserved bytes immutable. |
+
+No untracked low-RAM mutation route was found among the in-repository host,
+probe and generated-runtime APIs. External callers that mutate through a
+casted `get_ram()` pointer remain outside the tracking contract. The user
+approved fixed peripheral ROM (`$C100-$CFFF`) and Apple II Plus ROM
+(`$D000-$FFFF`) as initialized, simulated read-only regions; this is a design
+constraint for future implementation, not behavior implemented by the current
+generation-aware path. The model must distinguish immutable ROM from writable
+language-card RAM and dynamic mapping, and must fail closed if writes or
+mapping changes can alter the selected bytes.
+
+**Task 1.6 — instrumentation and measurement inventory.**
+
+| Item | Classification | Reason / present status |
+| --- | --- | --- |
+| Runtime validity counters, dirty state, write tracking, body selection and fail-closed diagnostics | **Keep** until superseded by an approved implementation | They prevent stale generated instructions and are part of correctness, not optional profiling. Their current implementation is in [`system-inc.h`](../../include/apple2tc/system-inc.h#L28) and [`PrintSimpleC.cpp`](../../tools/apple2tc/PrintSimpleC.cpp#L920). |
+| Cycle charging, debug output and probe dispatch | **Keep** | `CYCLES()` and edge-cycle accounting affect timing and observable debug/probe behavior in [`system-inc.h`](../../include/apple2tc/system-inc.h#L54). |
+| `a2run --collect` / `DebugState6502::collectData` and run-data output | **Isolate** as trace-collection tooling | Needed to produce evidence for decompilation, but distinct from production generated-code validity. Same-value write-triggered generation saves are a known collection behavior; changing them requires preserving all relevant evidence. |
+| `--generation-aware` CLI, candidate materialization and generation-specific emitter/runtime blocks | **Isolate** behind the reference path during migration | Preserve as the behavior oracle until the new path passes review gates; eventually converge on one generator, not two permanent implementations. |
+| Test-harness generated-source counts | **Keep test-only** | The Python checks in [`generation-switch-test.sh`](../../tests/generation-switch-test.sh#L858) parse source bytes, helper/case counts and emitted guard counts. They are static shape measurements, not runtime counters. |
+| Optional production instrumentation to remove now | **None identified** | No correctness-critical tracking, diagnostics, debug or probe behavior is removed in Phase 1. |
+
+The directed harness currently supplies total generated-source size and static
+shape counts for the two fixtures. The following measurements are unavailable
+for a reproducible Phase 1 baseline: generated-C section sizes for the directed
+fixtures; compiled object/metadata size; current decompiler and C-compiler
+wall-time/peak-RSS; replay wall-time; and runtime counts for write-hook calls,
+dirty transitions, signature resolutions/cache hits, and body selections.
+Existing tests compare behavior and cycle/probe results but do not collect
+these performance counters. Add opt-in or test-only measurement only in a
+dedicated task; normal generated output must not pay for disabled measurement.
+
+**Gate 1 decisions received:**
+
+| Decision | Approved direction |
+| --- | --- |
+| Experimental option | Use `--generation-local-validity`; retain `--generation-aware` as the reference during migration. |
+| Source baseline | Approve `0a0040a`, with the historical toolchain caveat above. |
+| Mutation contract | Track writable low RAM through the shared write path. Fixed ROM contents at `$C100-$CFFF` and `$D000-$FFFF` may be initialized as simulated read-only memory; this does not approve writable language-card RAM or dynamic mapping. |
+| Measurement approach | Use opt-in/test-only counters and external timing, RSS, object-size and source measurements in dedicated tasks; do not burden normal output with disabled measurement. |
+| Bolo sample | The historical even-96 file is available. The user approved `bolo-patched.b33` as its Task 1.4 measurement pairing after the unmodified `bolo.b33` pairing produced undefined/invalid PCs. Task 1.4 is complete as a patched-image baseline; do not describe it as an unmodified-Bolo result. |
+
+**Gate 1 is closed.** Phase 1a has not started; wait for explicit approval
+before beginning it. Preserve the existing upper-memory fail-closed
+behavior until the approved read-only ROM model has a separately reviewed
+initialization, write and mapping contract.
+
 ### Phase 1a: isolation and ordinary-path cleanup
 
 - **[TASK 1a.1]** Compare the baseline with current `PrintSimpleC.cpp`,
@@ -792,11 +1270,63 @@ phase complete merely because one checklist item passes.
 - **[DECISION 2.D]** Specify the exact body, entry and continuation fields,
   semantic equality, cycle/probe identity and evidence provenance. Include
   how two equivalent bodies at different PCs retain their own dependencies.
+  **Direction approved 2026-11-27:** Intern opcode templates by their absolute
+  instruction PCs and opcode/decode sequences; different addresses are
+  different templates. Operand and ordinary data values do not split opcode
+  templates. Keep per-entry bindings, execution/continuation contracts and
+  evidence separately, so a constant-specialized emitted body is not confused
+  with another specialization or a dynamic-operand body. Assume operands
+  static unless run-data proves otherwise, using the first executed operand
+  as the baseline; differences in partial saved segments alone are not proof
+  of execution. A recording that omits an actual dynamic operand needs better
+  collection. Preserve provenance and unknown evidence, and do not weaken the
+  current reference emitter's existing fail-closed checks. First-instruction
+  `operandChanged` compares later executions against first observed bytes,
+  not write events, and must not be interpreted as a complete write history.
+  Phase 2 inventories existing materialized candidates without changing
+  emission; incremental reuse before disassembly remains Phase 6.
 - **[TASK 2.1]** Add the approved descriptor types without connecting them
   to output. Add a focused equality test and build its target.
-- **[TASK 2.2]** Add tests distinguishing static operands, instruction lengths,
-  entry/exit targets and cycle/probe behavior. Implement equality until each
-  test passes; keep dynamic-only operands out of static identity as approved.
+- **[TASK 2.2]** Test that different operand values share an opcode template
+  but distinct static specializations remain distinguishable; instruction
+  lengths, entry/exit targets and cycle/probe behavior must not be conflated.
+  Dynamic-only operand values are excluded from specialized body identity.
+  **Progress:** Preliminary descriptor/equality types and focused tests are in
+  `SemanticBody.h` and `semantic-body-test.cpp`; they are not connected to the
+  generator. They separate absolute-PC opcode templates, operand bindings
+  (constant, dynamic or unknown), block/continuation entry contracts,
+  outgoing edges, byte-mapping context and candidate byte provenance.
+  Equality distinguishes specialization, cycle/probe and mapping contracts
+  without splitting opcode templates on operands. The focused target builds
+  and passes. These types still need to be populated from actual candidates
+  and validated against directed entries, continuations and overlapping code.
+- **Collection evidence diagnostic, approved 2026-11-27:** New recordings add
+  `GenerationInstructionEvidence`, version 1, without changing legacy
+  `FirstInstructions` or generation segments. For each generation/PC with a
+  relevant execution, it counts (a) executions with an opcode different from
+  that PC's first opcode, (b) executions of the first opcode with different
+  operand bytes, and (c) different-opcode executions whose bytes differ within
+  the first opcode's operand span and could set the legacy operand flag. The
+  third count overlaps the first. Totals report both executions and distinct
+  PC/generation pairs, not globally unique PCs.
+
+  Each nonzero category retains its first sample's three raw bytes, registers,
+  zero-based instruction index since collection started, and emulator cycle
+  counter. It also retains the PC and the first-observed three bytes for
+  correlating with an instruction trace. The cycle counter is the emulator's
+  wrapping simplified counter, not the external Bolo CSV cycle domain. The
+  sample is taken at execution, before any generation save caused by that
+  instruction; generation numbers identify the collector's then-current
+  interval, not proof that a particular segment contains that instruction.
+  Sparse records do not imply unlisted code was unchanged or unexecuted.
+  Same-opcode comparison is against the *first* opcode only; it does not prove
+  or disprove operand variation within later opcode alternatives. A sample is
+  not a complete execution or write trace. This diagnostic remains in
+  collection until complex runs have been reviewed; it does not add generated
+  runtime checks. Older recordings lack these diagnostics.
+- **Phase 2 report interface:** The user selected an opt-in `apple2tc`
+  report written separately from generated C. It is not implemented yet;
+  candidate construction and the remaining Phase 2 tasks are still pending.
 - **[TASK 2.3]** Build descriptors for one existing candidate from `Disas`
   blocks. Test block starts and resume entries against a directed fixture;
   emitted C remains unchanged.
@@ -804,7 +1334,21 @@ phase complete merely because one checklist item passes.
   reuse and a forced hash collision with unequal bodies.
 - **[TASK 2.5]** Inventory all reference candidates, retaining candidate-to-
   body/entry associations. Compare counts and representative bodies with the
-  existing emitter; run the focused suite. Stop at Gate 2.
+  existing emitter; run the focused suite.
+- **[TASK 2.6]** For a directed fixture, report all evidenced opcode starts
+  and values per entry, including overlapping streams; retain provenance and
+  list static operand dependencies. Verify against the fixture's bodies.
+- **[TASK 2.7]** Classify those dependencies as writable, proven immutable,
+  or uncertain under supported mutation routes. Test an unobserved possible
+  writer and a byte used as both operand and opcode.
+- **[DECISION 2.D2]** Specify compact key search, bounds, deterministic
+  tie-breaking, incomplete evidence handling, and body-versus-signature
+  comparisons. Distinguish the selection key from complete validation.
+- **[TASK 2.8]** Prototype and test a one-address key for bodies differing at
+  multiple opcodes, a two-address key when no one address suffices, duplicate
+  generations for the same body, and indistinguishable/incomplete bodies.
+  Compare small-case results with an exhaustive reference, report key and
+  validation sizes, and stop at Gate 2.
 
 ### Phase 3: local validity in shadow mode
 
@@ -831,9 +1375,15 @@ phase complete merely because one checklist item passes.
 - **[TASK 3.7]** Measure synthetic independent-site scaling and write-heavy
   versus entry-heavy workloads. If eager or hybrid comparison needs a
   prototype, keep it isolated and temporary; record code, memory and time.
+- **[TASK 3.8]** Shadow-test a key that selects a known body while a non-key
+  opcode or static operand still has the old value: reject on entry, allow
+  unaffected blocks, then accept the completed or restored signature.
+  Compare against the complete reference matcher; test cached rejection and
+  no repeated resolution on unchanged entries.
 - **[DECISION 3.D2]** Choose lazy, eager or hybrid policy from the evidence.
-  State how invalid results and partial writes are cached and which fast-path
-  work remains. Stop at Gate 3.
+  State how the selection key, all validation dependencies, invalid results
+  and partial writes are handled and which fast-path work remains. Stop at
+  Gate 3.
 
 ### Phase 4: local dispatch
 
@@ -919,6 +1469,32 @@ phase complete merely because one checklist item passes.
   Compare `a2run` and headless `a2emu` collection output.
 - **[TASK 7.6]** Compare recording size, saves, wall time and RSS against the
   reference fixture and a bounded representative capture. Stop at Gate 7.
+
+### Phase 7a: multiple run-data files
+
+- **[TASK 7a.1]** Inventory CLI and run-data fields/consumers; report which
+  fields are startup state, per-run history or mergeable evidence. Record
+  current repeated-option and single-file behavior.
+- **[DECISION 7a.D1]** Specify file syntax, compatibility and startup policy,
+  including unverified source images, start registers, memory mapping and
+  per-file generation-state addressing. Define explicit incompatibility
+  diagnostics and backward compatibility before changing the CLI.
+- **[TASK 7a.2]** Test single-file compatibility and independently load two
+  recordings; test malformed and incompatible inputs. Implement only the
+  approved loading/validation behavior.
+- **[TASK 7a.3]** Test and implement independent ordered reconstruction from
+  each recording's initial context, including a partial overlay that would
+  be wrong if inherited from another run. Preserve provenance.
+- **[DECISION 7a.D2]** Specify the conservative merge of body, first
+  observation, branch and operand evidence; decide deduplication and unknown
+  handling without fabricating cross-run transitions.
+- **[TASK 7a.4]** Test and implement evidence merge with conflicting first
+  observations, duplicate bodies, branch union and order independence under
+  the approved startup policy.
+- **[TASK 7a.5]** Use an early-diverging input fixture to compare each run
+  and merged generated behavior with the interpreter; test unknown rejection
+  and verify no cross-run state leakage. Record time and memory, then stop at
+  Gate 7a. Exercise IR-C separately once that backend supports the model.
 
 ### Phase 8: IR and IR-C
 

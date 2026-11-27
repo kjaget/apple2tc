@@ -1,5 +1,7 @@
 #include "apple2tc/DebugState6502.h"
 
+#include "nlohmann/json.hpp"
+
 #include <cstdlib>
 #include <iostream>
 #include <sstream>
@@ -89,8 +91,95 @@ static void testCollectionReset() {
   check(repeated == collectNop(restarted, emu), "restarting clears unsaved instruction tracking");
 }
 
+static void testInstructionEvidence() {
+  Emu6502 emu(0xc000, 0xcfff);
+  DebugState6502 debug;
+  auto execute = [&](uint16_t pc) {
+    emu.setRegs(Emu6502::Regs{pc, 0, 0, 0, Emu6502::STATUS_IGNORED, 0xff});
+    DebugState6502::debugStateCB(&debug, &emu, pc);
+  };
+  emu.poke(0x0300, 0x8d);
+  emu.poke(0x0301, 0x00);
+  emu.poke(0x0302, 0x09);
+  emu.poke(0x0900, 0xa9);
+  emu.poke(0x0901, 0x11);
+  emu.poke(0x0902, 0x60);
+  debug.setModeCollect(&emu, 0);
+  execute(0x0300);
+  execute(0x0900);
+  emu.poke(0x0901, 0x22);
+  execute(0x0900);
+  execute(0x0900);
+  execute(0x0300);
+  emu.poke(0x0900, 0xea);
+  emu.poke(0x0901, 0x11);
+  execute(0x0900);
+  emu.poke(0x0901, 0x22);
+  execute(0x0900);
+
+  std::ostringstream result;
+  debug.finishCollection(&emu, result);
+  const auto json = nlohmann::json::parse(result.str());
+  const auto &evidence = json.at("GenerationInstructionEvidence");
+  check(evidence.at("version") == 1, "evidence schema version");
+  const auto &totals = evidence.at("totals");
+  check(totals.at("sameOpcodeDifferentOperands").at("executions") == 2 &&
+            totals.at("sameOpcodeDifferentOperands").at("pcGenerations") == 1,
+        "same-opcode operand differences are counted per execution and PC/generation");
+  check(totals.at("differentOpcode").at("executions") == 2 &&
+            totals.at("ambiguousLegacyOperandChange").at("executions") == 1,
+        "opcode changes and ambiguous legacy comparisons are counted separately");
+  const auto &generations = evidence.at("generations");
+  check(generations.size() == 2 && generations[0].at("generation") == 0 &&
+            generations[1].at("generation") == 1,
+        "evidence is attributed to the generation active at execution");
+  const auto &firstSite = generations[0].at("sites").at(0);
+  check(firstSite.at("pc") == 0x0900 &&
+            firstSite.at("firstBytes") == nlohmann::json::array({0xa9, 0x11, 0x60}) &&
+            firstSite.at("sameOpcodeDifferentOperands").at("instructionIndex") == 2 &&
+            firstSite.at("sameOpcodeDifferentOperands").at("regs").at("pc") == 0x0900,
+        "same-opcode sample preserves baseline, instruction index and registers");
+  const auto &changedSite = generations[1].at("sites").at(0);
+  check(changedSite.at("differentOpcode").at("bytes") ==
+            nlohmann::json::array({0xea, 0x11, 0x60}) &&
+            changedSite.at("ambiguousLegacyOperandChange").at("bytes") ==
+                nlohmann::json::array({0xea, 0x22, 0x60}) &&
+            changedSite.at("ambiguousLegacyOperandChange").at("instructionIndex") == 6,
+        "opcode and ambiguous samples retain separate first examples");
+  const auto &legacy = json.at("FirstInstructions");
+  bool legacyChanged = false;
+  for (const auto &instruction : legacy)
+    if (instruction.at(0) == 0x0900)
+      legacyChanged = instruction.at(4).get<bool>();
+  check(legacyChanged, "legacy operandChanged remains populated");
+}
+
+static void testOpcodeChangeCanMimicOperandChange() {
+  Emu6502 emu(0xc000, 0xcfff);
+  DebugState6502 debug;
+  emu.setRegs(Emu6502::Regs{0x0900, 0, 0, 0, Emu6502::STATUS_IGNORED, 0xff});
+  emu.poke(0x0900, 0xa9);
+  emu.poke(0x0901, 0x11);
+  debug.setModeCollect(&emu, 0);
+  DebugState6502::debugStateCB(&debug, &emu, 0x0900);
+  emu.poke(0x0900, 0xea);
+  emu.poke(0x0901, 0x22);
+  DebugState6502::debugStateCB(&debug, &emu, 0x0900);
+  std::ostringstream result;
+  debug.finishCollection(&emu, result);
+  const auto json = nlohmann::json::parse(result.str());
+  const auto &totals = json.at("GenerationInstructionEvidence").at("totals");
+  check(totals.at("ambiguousLegacyOperandChange").at("executions") == 1 &&
+            totals.at("sameOpcodeDifferentOperands").at("executions") == 0,
+        "a changed opcode can trigger the legacy flag without an observed operand change");
+  check(json.at("FirstInstructions").at(0).at(4).get<bool>(),
+        "opcode length changes preserve the legacy operand flag");
+}
+
 int main() {
   testTracking();
   testCollectionReset();
+  testInstructionEvidence();
+  testOpcodeChangeCanMimicOperandChange();
   return 0;
 }

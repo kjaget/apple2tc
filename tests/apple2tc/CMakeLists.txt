@@ -10,3 +10,6 @@ target_include_directories(generation-state-canonicalization-test PRIVATE
   ${APPLE2TC_ROOT_DIR}/tools/apple2tc
 )
 target_link_libraries(generation-state-canonicalization-test d6502)
+
+add_executable(semantic-body-test semantic-body-test.cpp)
+target_include_directories(semantic-body-test PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)

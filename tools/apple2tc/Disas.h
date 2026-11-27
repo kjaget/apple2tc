@@ -23,6 +23,7 @@
 
 // Forward declarations.
 class Disas;
+class SimpleCGenerationPlan;
 class SimpleCWriter;
 
 struct Range {
@@ -384,6 +385,26 @@ public:
     Certain,
   };
 
+  struct SimpleCOpcodeSiteVariant {
+    uint8_t opcode;
+    CPUInst instruction;
+    Disas *source;
+    unsigned cycles;
+    std::array<uint8_t, 2> staticOperands{};
+    uint8_t staticOperandByteCount = 0;
+  };
+  struct SimpleCOpcodeSite {
+    size_t id;
+    uint8_t byteCount = 1;
+    std::vector<SimpleCOpcodeSiteVariant> variants;
+  };
+  struct SimpleCGenerationContext {
+    std::set<uint16_t> dynamicOperands;
+    std::set<uint16_t> resumePCs;
+    std::set<uint16_t> opcodeSiteAddresses;
+    std::map<uint16_t, SimpleCOpcodeSite> opcodeSites;
+  };
+
   explicit Disas(std::string runDataPath);
   ~Disas();
 
@@ -521,6 +542,8 @@ public:
   }
 
 private:
+  friend class SimpleCGenerationPlan;
+
   /// Merge the `--code-at` edges into runData_, creating it if there is no
   /// recording at all. Must run before the branch targets are turned into work.
   void applyCodeAt();
@@ -561,41 +584,30 @@ private:
 
   void printSimpleCPrologue(FILE *f, bool generationAware = false);
   void printSimpleCEpilogue(FILE *f);
-  void printSimpleCRange(SimpleCWriter *f, const AsmBlock &block, const AsmBlock *nextBlock);
+  void printSimpleCRange(
+      SimpleCWriter *f,
+      const AsmBlock &block,
+      const AsmBlock *nextBlock,
+      const SimpleCGenerationContext *generation = nullptr);
   /// \return true if the generated instruction "falls through" to whatever
   ///     follows.
   bool printSimpleCInst(
-      SimpleCWriter *f, uint16_t pc, CPUInst inst, bool dynamicOperand = false);
+      SimpleCWriter *f,
+      uint16_t pc,
+      CPUInst inst,
+      bool dynamicOperand = false,
+      const SimpleCGenerationContext *generation = nullptr);
   std::string simpleCRead(CPUInst inst) const;
   static const char *simpleCReadOp(CPUInst inst);
   static const char *simpleCWriteOp(CPUInst inst);
   std::string simpleCAddr(CPUInst inst) const;
 
 private:
-  struct SimpleCOpcodeSiteVariant {
-    uint8_t opcode;
-    CPUInst instruction;
-    Disas *source;
-    unsigned cycles;
-    std::array<uint8_t, 2> staticOperands{};
-    uint8_t staticOperandByteCount = 0;
-  };
-  struct SimpleCOpcodeSite {
-    size_t id;
-    uint8_t byteCount = 1;
-    std::vector<SimpleCOpcodeSiteVariant> variants;
-  };
-
   /// Current PC in simple C mode.
   uint16_t scPC_ = 0;
   /// Whether the current operand supports self modification.
   bool scSelfModOperand_ = false;
   bool scDynamicOperand_ = false;
-  bool simpleCGenerationAware_ = false;
-  std::set<uint16_t> simpleCDynamicOperands_{};
-  std::set<uint16_t> simpleCGenerationResumePCs_{};
-  std::set<uint16_t> simpleCOpcodeSiteAddresses_{};
-  std::map<uint16_t, SimpleCOpcodeSite> simpleCOpcodeSites_{};
 
 private:
   /// Optional path to a JSON file with runtime data.
