@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <set>
 #include <unordered_map>
@@ -224,6 +225,7 @@ struct Inventory {
   Interner<OpcodeTemplate> templates{hashOpcodeTemplate};
   Interner<BodyDescriptor> bodies{hashBodyDescriptor};
   std::vector<Candidate> candidates;
+  std::map<uint16_t, std::set<uint8_t>> changedOpcodes;
 };
 
 } // namespace semantic_body
@@ -233,5 +235,7 @@ public:
   static semantic_body::Inventory build(
       const std::vector<Disas *> &states,
       const std::vector<size_t> &representativeStates,
-      const std::set<uint16_t> &resumePCs);
+      const std::set<uint16_t> &resumePCs,
+      uint16_t initialAddress,
+      const std::vector<uint8_t> &initialBytes);
 };

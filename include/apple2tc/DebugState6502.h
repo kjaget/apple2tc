@@ -95,6 +95,9 @@ public:
     languageCardStart_ =
         LanguageCardStart{card, prevIOAddr, std::vector<uint8_t>(mainRAM, mainRAM + 0xC000)};
   }
+  void setDisk2Mounted(bool mounted) {
+    disk2Mounted_ = mounted;
+  }
   void setModeTrace(unsigned limit, bool btOnly);
   Mode getMode() const {
     return mode_;
@@ -261,6 +264,7 @@ private:
     std::vector<uint8_t> mainRAM;
   };
   std::optional<LanguageCardStart> languageCardStart_{};
+  std::optional<bool> disk2Mounted_{};
   uint64_t collectedInstructionCount_ = 0;
 
   /// Entry 0 retains the current collector's tracking and save semantics.

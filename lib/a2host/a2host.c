@@ -399,6 +399,16 @@ void io_load_rom(const uint8_t *rom, uint16_t size) {
   a2_language_card_load_rom(&io_.language_card, rom, size);
 }
 
+void io_set_disk2_rom_present(int present) {
+  if (!present && (io_.disk2.drive[0].mounted || io_.disk2.drive[1].mounted)) {
+    fprintf(stderr, "Disk II media conflicts with the recorded absence of its ROM\n");
+    abort();
+  }
+  a2_io_set_disk2_rom_present(&io_, present != 0);
+  if (present)
+    a2_disk2_install_rom((uint8_t *)get_ram());
+}
+
 uint8_t io_peek_upper(uint16_t addr) {
   assert(addr >= 0xD000);
   return a2_language_card_peek(&io_.language_card, addr - 0xD000);

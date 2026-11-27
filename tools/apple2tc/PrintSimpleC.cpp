@@ -263,7 +263,8 @@ static std::set<uint16_t> generationTransitionBoundaries(
 
 } // namespace
 
-void Disas::printSimpleCPrologue(FILE *f, bool generationAware, bool localValidityShadow) {
+void Disas::printSimpleCPrologue(FILE *f, bool generationAware, bool localValidityShadow,
+                                 std::optional<bool> disk2ROM) {
   if (generationAware)
     fprintf(f, "#define APPLE2TC_GENERATION_AWARE 1\n");
   if (localValidityShadow)
@@ -273,6 +274,8 @@ void Disas::printSimpleCPrologue(FILE *f, bool generationAware, bool localValidi
   printMemoryDeclarations(f);
   fprintf(f, "\nvoid init_emulated(void) {\n");
   printMemoryInitialization(f);
+  if (disk2ROM)
+    fprintf(f, "  io_set_disk2_rom_present(%d);\n", *disk2ROM ? 1 : 0);
 
   // Generation 0 saves the registers on start. If it is present, use it.
   // FIXME: use startup regs.
@@ -428,10 +431,13 @@ void Disas::printSimpleC(FILE *f) {
 
 class SimpleCGenerationPlan {
 public:
-  explicit SimpleCGenerationPlan(const std::vector<Disas *> &states) : states_(states) {
+  SimpleCGenerationPlan(const std::vector<Disas *> &states, uint16_t initialAddress,
+                        const std::vector<uint8_t> &initialBytes)
+      : states_(states), initialAddress_(initialAddress), initialBytes_(initialBytes) {
     buildCandidateInventory();
   }
   void emit(FILE *f, FILE *semanticReport, bool localValidityShadow);
+  void emitLocal(FILE *f, bool disk2ROM, bool inputROM);
 
 private:
   void buildCandidateInventory();
@@ -461,6 +467,8 @@ private:
   };
 
   std::vector<Disas *> states_;
+  uint16_t initialAddress_;
+  const std::vector<uint8_t> &initialBytes_;
   std::vector<SimpleCCode> stateCode_;
   std::vector<std::map<uint16_t, uint32_t>> stateBlocks_;
   std::set<uint16_t> codeBytes_;
@@ -481,8 +489,16 @@ private:
 };
 
 void Disas::printSimpleCGenerations(
-    FILE *f, const std::vector<Disas *> &states, FILE *semanticReport, bool localValidityShadow) {
-  SimpleCGenerationPlan(states).emit(f, semanticReport, localValidityShadow);
+    FILE *f, const std::vector<Disas *> &states, uint16_t initialAddress,
+    const std::vector<uint8_t> &initialBytes, FILE *semanticReport, bool localValidityShadow) {
+  SimpleCGenerationPlan(states, initialAddress, initialBytes).emit(
+      f, semanticReport, localValidityShadow);
+}
+
+void Disas::printSimpleCLocalValidity(
+    FILE *f, const std::vector<Disas *> &states, uint16_t initialAddress,
+    const std::vector<uint8_t> &initialBytes, bool disk2ROM, bool inputROM) {
+  SimpleCGenerationPlan(states, initialAddress, initialBytes).emitLocal(f, disk2ROM, inputROM);
 }
 
 void SimpleCGenerationPlan::buildCandidateInventory() {
@@ -1269,7 +1285,8 @@ void SimpleCGenerationPlan::reportSemanticInventory(
   using namespace semantic_body;
   using nlohmann::json;
   const Inventory inventory =
-      SemanticInventoryBuilder::build(states_, representativeStates_, metadata.resumePCs);
+      SemanticInventoryBuilder::build(
+          states_, representativeStates_, metadata.resumePCs, initialAddress_, initialBytes_);
   json candidates = json::array();
   std::map<uint16_t, std::map<uint16_t, std::vector<json>>> opcodeEvidence;
   std::map<uint16_t, std::vector<KeySignature>> keySignatures;
@@ -1446,6 +1463,9 @@ void SimpleCGenerationPlan::reportSemanticInventory(
                             {"selectionKey", {{"status", status}, {"addresses", key.addresses},
                                               {"validationSizes", std::move(validationSizes)}}}});
   }
+  json changedOpcodes = json::array();
+  for (const auto &[pc, values] : inventory.changedOpcodes)
+    changedOpcodes.push_back({{"pc", pc}, {"values", values}});
   json report{{"version", 1},
               {"scope", "reference-candidates"},
               {"templateCount", inventory.templates.values().size()},
@@ -1457,7 +1477,9 @@ void SimpleCGenerationPlan::reportSemanticInventory(
                 "Saved-segment and initial-image bytes do not prove execution.",
                 "Unknown operands are not counted as known static dependencies.",
                 "Selection keys are analysis-only and do not replace complete validation.",
+                "Changed opcode values are evidence, not necessarily complete executable bodies.",
                 "Upper-memory mutability is uncertain pending a complete mapping model."}},
+              {"changedOpcodes", std::move(changedOpcodes)},
               {"entryOpcodes", std::move(entryOpcodes)},
               {"candidates", std::move(candidates)}};
   const std::string text = report.dump(2) + '\n';
@@ -1600,7 +1622,8 @@ void SimpleCGenerationPlan::emit(FILE *f, FILE *semanticReport, bool localValidi
   std::optional<semantic_body::Inventory> shadowInventory;
   if (localValidityShadow)
     shadowInventory.emplace(
-        SemanticInventoryBuilder::build(states_, representativeStates_, generationResumePCs));
+        SemanticInventoryBuilder::build(
+            states_, representativeStates_, generationResumePCs, initialAddress_, initialBytes_));
   base.printSimpleCPrologue(f, true, localValidityShadow);
   if (shadowInventory)
     emitLocalValidityShadow(f, *shadowInventory);
@@ -1614,11 +1637,85 @@ void SimpleCGenerationPlan::emit(FILE *f, FILE *semanticReport, bool localValidi
   base.printSimpleCEpilogue(f);
 }
 
+void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM) {
+  const auto inventory = SemanticInventoryBuilder::build(
+      states_, representativeStates_, {}, initialAddress_, initialBytes_);
+  Disas &base = *states_.at(representativeStates_.front());
+  std::set<uint16_t> unsupported;
+  std::set<uint16_t> entries;
+  for (const Disas *state : states_) {
+    for (const auto &[address, block] : state->asmBlocks_) {
+      if (!state->canDecodeCode((uint16_t)address))
+        continue;
+      const uint16_t entry = (uint16_t)address;
+      entries.insert(entry);
+      const auto baseBlock = base.asmBlocks_.find(address);
+      if (baseBlock == base.asmBlocks_.end() || baseBlock->second.size() != block.size())
+        unsupported.insert(entry);
+      const auto supportedROMByte = [&](uint16_t byte) {
+        return (disk2ROM && byte >= 0xC600 && byte <= 0xC6FF) ||
+            (inputROM && byte >= initialAddress_);
+      };
+      if (entry >= 0xC000 && !supportedROMByte(entry))
+        unsupported.insert(entry);
+      for (const auto &[pc, inst] : block.instructions(state)) {
+        for (unsigned offset = 0; offset < inst.size; ++offset) {
+          const uint16_t byte = (uint16_t)(pc + offset);
+          if (inventory.changedOpcodes.count(byte) &&
+              (offset == 0 || !dynamicOperands_.count(pc)))
+            unsupported.insert(entry);
+          if (entry >= 0xC000 && !supportedROMByte(byte))
+            unsupported.insert(entry);
+        }
+        if (entry >= 0xC000) {
+          auto observed = state->observedCode_.find(pc);
+          if (observed != state->observedCode_.end())
+            for (unsigned offset = 0; offset < inst.size; ++offset)
+              if (observed->second.d[offset] != state->peek((uint16_t)(pc + offset)))
+                unsupported.insert(entry);
+        }
+      }
+    }
+  }
+
+  base.printSimpleCPrologue(f, false, false, disk2ROM);
+  fprintf(f, "\nvoid run_emulated(unsigned run_cycles) {\n"
+             "  bool branchTarget = true;\n"
+             "  s_remaining_cycles += (int)run_cycles;\n"
+             "  while (s_remaining_cycles > 0) {\n"
+             "    uint16_t tmp16;\n"
+             "    uint8_t tmp;\n"
+             "    switch (s_pc) {\n");
+  SimpleCWriter writer(f);
+  for (uint16_t entry : entries) {
+    if (unsupported.count(entry)) {
+      fprintf(f, "    case 0x%04x:\n"
+                 "      fprintf(stderr, \"Unsupported local generation at $%%04X\\n\", s_pc);\n"
+                 "      error_handler(s_pc);\n"
+                 "      return;\n", entry);
+      continue;
+    }
+    const auto it = base.asmBlocks_.find(entry);
+    if (it == base.asmBlocks_.end())
+      throw std::runtime_error("local generation entry is missing its initial block");
+    base.printSimpleCRange(&writer, it->second, nullptr, nullptr, &dynamicOperands_);
+  }
+  fprintf(f, "    default:\n"
+             "      fprintf(stderr, \"Unknown code address: $%%04X\\n\", s_pc);\n"
+             "      error_handler(s_pc);\n"
+             "      return;\n"
+             "    }\n"
+             "  }\n"
+             "}\n");
+  base.printSimpleCEpilogue(f);
+}
+
 void Disas::printSimpleCRange(
     SimpleCWriter *f,
     const AsmBlock &block,
     const AsmBlock * /*nextBlock*/,
-    const SimpleCGenerationContext *generation) {
+    const SimpleCGenerationContext *generation,
+    const std::set<uint16_t> *localDynamicOperands) {
   if (block.misaligned())
     fprintf(f, "    // WARNING: misaligned block\n");
   fprintf(
@@ -1744,8 +1841,10 @@ void Disas::printSimpleCRange(
             addr,
             inst,
             (generation && generation->dynamicOperands.count(addr)) ||
+                (localDynamicOperands && localDynamicOperands->count(addr)) ||
                 languageCard_ || (runData_ && runData_->firstInstructions),
-            generation);
+            generation,
+            localDynamicOperands);
       }
       remainingCycles -= instCycles;
     }
@@ -1782,13 +1881,15 @@ bool Disas::printSimpleCInst(
     uint16_t pc,
     CPUInst inst,
     bool dynamicOperand,
-    const SimpleCGenerationContext *generation) {
+    const SimpleCGenerationContext *generation,
+    const std::set<uint16_t> *localDynamicOperands) {
   bool fall = true;
   scSelfModOperand_ = false;
   scDynamicOperand_ = dynamicOperand;
   scPC_ = pc;
 
-  if (generation && generation->dynamicOperands.count(pc)) {
+  if ((generation && generation->dynamicOperands.count(pc)) ||
+      (localDynamicOperands && localDynamicOperands->count(pc))) {
     fprintf(f, "      // WARNING: operand self modification.\n");
     scSelfModOperand_ = true;
   }

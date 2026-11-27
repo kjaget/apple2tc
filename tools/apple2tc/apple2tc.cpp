@@ -67,6 +67,8 @@ static void printHelp() {
   fprintf(stderr, "  --asm               Generate asm listing (default)\n");
   fprintf(stderr, "  --simple-c          Generate simple C code\n");
   fprintf(stderr, "  --generation-aware  Generate Simple C with runtime code-state dispatch\n");
+  fprintf(stderr, "  --generation-local-validity  Experimental Simple C local dispatch\n");
+  fprintf(stderr, "  --disk2-rom=present|absent  Disk II state for a legacy recording\n");
   fprintf(stderr, "  --local-validity-shadow  Track local validity without changing dispatch\n");
   fprintf(stderr, "  --semantic-inventory=f  Write generation body inventory to a JSON file\n");
   fprintf(stderr, "  --language-card     Enable language-card mapping (requires a new recording)\n");
@@ -100,6 +102,7 @@ int main(int argc, char **argv) {
   };
   bool noGenerations = false;
   bool generationAware = false;
+  bool generationLocalValidity = false;
   bool localValidityShadow = false;
   bool languageCard = false;
   bool preserveRetAddr = false;
@@ -121,6 +124,7 @@ int main(int argc, char **argv) {
   std::string knownDataPath;
   std::string semanticInventoryPath;
   std::optional<unsigned> generationState;
+  std::optional<bool> disk2ROM;
   bool rom = false;
   for (int i = 1; i < argc; ++i) {
     if (strncmp(argv[i], "-v", 2) == 0 && strlen(argv[i]) == 3 && isdigit(argv[i][2])) {
@@ -142,6 +146,21 @@ int main(int argc, char **argv) {
     if (strcmp(argv[i], "--generation-aware") == 0) {
       action = Action::GenSimpleC;
       generationAware = true;
+      continue;
+    }
+    if (strcmp(argv[i], "--generation-local-validity") == 0) {
+      action = Action::GenSimpleC;
+      generationLocalValidity = true;
+      continue;
+    }
+    constexpr char disk2ROMArg[] = "--disk2-rom=";
+    if (strncmp(argv[i], disk2ROMArg, sizeof(disk2ROMArg) - 1) == 0) {
+      const char *value = argv[i] + sizeof(disk2ROMArg) - 1;
+      if (disk2ROM || (strcmp(value, "present") != 0 && strcmp(value, "absent") != 0)) {
+        fprintf(stderr, "--disk2-rom must be specified once as present or absent\n");
+        return 2;
+      }
+      disk2ROM = strcmp(value, "present") == 0;
       continue;
     }
     if (strcmp(argv[i], "--local-validity-shadow") == 0) {
@@ -258,6 +277,28 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  if (generationLocalValidity) {
+    if (generationAware || localValidityShadow || noGenerations || languageCard ||
+        generationState || !inlineStrPath.empty() || !semanticInventoryPath.empty()) {
+      fprintf(stderr,
+              "--generation-local-validity cannot be combined with --generation-aware, "
+              "--local-validity-shadow, --no-gen, --language-card, "
+              "--generation-state, --inline-str, or --semantic-inventory\n");
+      return 2;
+    }
+    if (action != Action::GenSimpleC) {
+      fprintf(stderr, "--generation-local-validity requires --simple-c output\n");
+      return 2;
+    }
+    if (runDataPath.empty()) {
+      fprintf(stderr, "--generation-local-validity requires --run-data\n");
+      return 2;
+    }
+  } else if (disk2ROM) {
+    fprintf(stderr, "--disk2-rom requires --generation-local-validity\n");
+    return 2;
+  }
+
   if (languageCard && action != Action::GenSimpleC && action != Action::GenIRC1) {
     fprintf(stderr, "--language-card requires --simple-c or --irc1\n");
     return 2;
@@ -304,10 +345,44 @@ int main(int argc, char **argv) {
 
   // Load the input binary.
   auto [binary, start] = loadInputBinary(inputPath.c_str(), rom);
+  if (generationLocalValidity && rom && binary.size() > 0x3000) {
+    fprintf(stderr, "--generation-local-validity requires a ROM within $D000-$FFFF\n");
+    return 2;
+  }
 
   try {
+    std::optional<bool> selectedDisk2ROM;
+    if (generationLocalValidity) {
+      const auto runData = RuntimeData::load(runDataPath);
+      if (!runData->disk2Mounted && !disk2ROM) {
+        fprintf(stderr, "Recording lacks Disk2Mounted; specify --disk2-rom=present or absent "
+                        "or collect a new recording\n");
+        return 2;
+      }
+      if (runData->disk2Mounted && disk2ROM && *runData->disk2Mounted != *disk2ROM) {
+        fprintf(stderr, "--disk2-rom conflicts with recorded Disk2Mounted\n");
+        return 2;
+      }
+      selectedDisk2ROM = disk2ROM ? disk2ROM : runData->disk2Mounted;
+      if (rom && runData->firstInstructions) {
+        for (const auto &[pc, instruction] : *runData->firstInstructions) {
+          if (pc < start)
+            continue;
+          const auto inst = decodeInst(pc, instruction.bytes);
+          for (unsigned offset = 0; offset < inst.size && (unsigned)pc + offset < 0x10000;
+               ++offset) {
+            if (binary[(unsigned)pc + offset - start] != instruction.bytes.d[offset]) {
+              fprintf(stderr, "Recorded instruction at $%04X conflicts with the input ROM\n", pc);
+              return 2;
+            }
+          }
+        }
+      }
+    }
     auto dis = std::make_shared<Disas>(runDataPath);
     dis->setLanguageCard(languageCard);
+    if (selectedDisk2ROM)
+      dis->setDisk2ROM(*selectedDisk2ROM);
     dis->setUseFirstObserved(action != Action::GenAsm);
     if (generationState)
       dis->setGenerationState(*generationState);
@@ -336,9 +411,9 @@ int main(int argc, char **argv) {
       dis->setStart(start);
     }
     std::vector<std::shared_ptr<Disas>> generationStates;
-    if (generationAware) {
+    if (generationAware || generationLocalValidity) {
       const auto representatives = Disas::findGenerationStateRepresentatives(
-          runDataPath, start, binary.data(), binary.size());
+          runDataPath, start, binary.data(), binary.size(), selectedDisk2ROM, rom);
       for (size_t i = 0; i < representatives.size(); ++i) {
         std::shared_ptr<Disas> state;
         if (i == 0) {
@@ -346,8 +421,15 @@ int main(int argc, char **argv) {
         } else {
           state = std::make_shared<Disas>(runDataPath);
           state->setUseFirstObserved(true);
-          state->loadBinary(start, binary.data(), binary.size());
-          state->setStart(start);
+          if (selectedDisk2ROM)
+            state->setDisk2ROM(*selectedDisk2ROM);
+          if (rom) {
+            state->loadROM(binary.data(), binary.size());
+            state->setStart(state->peek16(0xFFFC));
+          } else {
+            state->loadBinary(start, binary.data(), binary.size());
+            state->setStart(start);
+          }
         }
         state->setGenerationState(representatives[i]);
         state->run(false);
@@ -371,7 +453,7 @@ int main(int argc, char **argv) {
       dis->printAsmListing();
       break;
     case Action::GenSimpleC:
-      if (generationAware) {
+      if (generationAware || generationLocalValidity) {
         std::vector<Disas *> states;
         states.reserve(generationStates.size());
         for (const auto &state : generationStates)
@@ -384,8 +466,13 @@ int main(int argc, char **argv) {
             return 2;
           }
         }
-        generationStates.front()->printSimpleCGenerations(
-            stdout, states, report.get(), localValidityShadow);
+        if (generationLocalValidity) {
+          generationStates.front()->printSimpleCLocalValidity(
+              stdout, states, start, binary, *selectedDisk2ROM, rom);
+        } else {
+          generationStates.front()->printSimpleCGenerations(
+              stdout, states, start, binary, report.get(), localValidityShadow);
+        }
         if (report && fclose(report.release()) != 0) {
           perror(semanticInventoryPath.c_str());
           return 2;

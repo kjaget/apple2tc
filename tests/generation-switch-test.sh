@@ -27,7 +27,7 @@ trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
   "$tmp/disk2-rom.b33" "$tmp/disk2-rom.json" \
   "$tmp/peripheral-rom.b33" "$tmp/peripheral-rom.json" "$tmp/io-code.b33" \
   "$tmp/io-code.json" "$tmp/upper-write-driver.o" "$tmp/upper-write-run" \
-  "$tmp/upper-write-c100.log" "$tmp/upper-write-d000.log" \
+  "$tmp/upper-write-c100.log" "$tmp/upper-write-d000.log" "$tmp/disk-conflict.log" \
   "$tmp/validity-rmw.b33" "$tmp/validity-rmw.ram" "$tmp/validity-rmw.ram.regs" \
   "$tmp/validity-rmw.json" "$tmp/validity-rmw.log" \
   "$tmp/validity-indirect-hit.b33" "$tmp/validity-indirect-hit.ram" \
@@ -209,6 +209,25 @@ def expect_instruction(listing, addr, mnemonic, operand=None):
             f"missing ${addr:04X} {mnemonic} {operand or ''}; lines={matching}")
 
 switch = read_case("switch", [0x11, 0x22, 0x11], 0x11)
+assert switch["Disk2Mounted"] is False
+with tempfile.TemporaryDirectory(dir=tmp) as disk_dir:
+    disk_dir = pathlib.Path(disk_dir)
+    disk_path = disk_dir / "empty.dsk"
+    disk_path.write_bytes(bytes(143360))
+    recording_path = disk_dir / "mounted.json"
+    a2run = apple2tc.parent.parent / "a2run" / "a2run"
+    mounted = subprocess.run(
+        [str(a2run), "--from-rom", "--collect", "--limit=20", "--frames=150",
+         f"--disk1={disk_path}", f"--out={recording_path}"], capture_output=True)
+    assert mounted.returncode == 0, mounted.stderr
+    assert json.loads(recording_path.read_text())["Disk2Mounted"] is True
+    invalid_recording = dict(switch, Disk2Mounted="yes")
+    invalid_path = disk_dir / "invalid.json"
+    invalid_path.write_text(json.dumps(invalid_recording))
+    invalid = subprocess.run(
+        [str(apple2tc), str(tmp / "switch.b33"), "--generation-aware",
+         f"--run-data={invalid_path}"], capture_output=True)
+    assert invalid.returncode != 0 and b"Invalid Disk2Mounted" in invalid.stderr
 switch_saved_pcs = [generation["regs"]["pc"] for generation in switch["generations"]]
 assert switch_saved_pcs == [0x0300, 0x031e, 0x0330, 0x0380], switch_saved_pcs
 assert switch["Branches"]["790"] == [0x900]
@@ -308,6 +327,9 @@ with tempfile.TemporaryDirectory(dir=tmp) as report_dir:
     assert baseline.returncode == with_report.returncode == 0, with_report.stderr
     assert baseline.stdout == with_report.stdout, "inventory changed generated C"
     report = json.loads(report_path.read_text())
+    changed = {item["pc"]: set(item["values"]) for item in report["changedOpcodes"]}
+    assert changed[0x305] == {0xa9, 0xa2}
+    assert 0x300 not in changed and 0x380 not in changed
     assert report["scope"] == "reference-candidates"
     candidates = report["candidates"]
     assert len(candidates) >= 2 and candidates[0]["generation"] == 0
@@ -354,6 +376,315 @@ with tempfile.TemporaryDirectory(dir=tmp) as report_dir:
                           "--local-validity-shadow"], capture_output=True)
     assert bad.returncode != 0 and b"requires --generation-aware" in bad.stderr
     assert b"APPLE2TC_LOCAL_VALIDITY_SHADOW" not in baseline.stdout
+    local_command = [str(apple2tc), str(tmp / "same-block.b33"),
+                     "--generation-local-validity", f"--run-data={tmp / 'same-block.json'}"]
+    local = subprocess.run(local_command, capture_output=True)
+    assert local.returncode == 0, local.stderr
+    assert b"io_set_disk2_rom_present(0)" in local.stdout
+    assert b"Unsupported local generation" in local.stdout
+    assert b"generation_match" not in local.stdout and b"generation_dirty" not in local.stdout
+    for option in ("--generation-aware", "--local-validity-shadow", "--no-gen",
+                   "--language-card", "--generation-state=0", "--ir",
+                   f"--semantic-inventory={report_path}"):
+        invalid = subprocess.run(local_command + [option], capture_output=True)
+        assert invalid.returncode != 0 and b"--generation-local-validity" in invalid.stderr
+        assert not invalid.stdout
+    missing = subprocess.run([str(apple2tc), str(tmp / "same-block.b33"),
+                              "--generation-local-validity"], capture_output=True)
+    assert missing.returncode != 0 and b"requires --run-data" in missing.stderr
+    legacy = json.loads((tmp / "same-block.json").read_text())
+    del legacy["Disk2Mounted"]
+    legacy_path = pathlib.Path(report_dir) / "legacy.json"
+    legacy_path.write_text(json.dumps(legacy))
+    legacy_command = [str(apple2tc), str(tmp / "same-block.b33"),
+                      "--generation-local-validity", f"--run-data={legacy_path}"]
+    missing = subprocess.run(legacy_command, capture_output=True)
+    assert missing.returncode != 0 and b"Recording lacks Disk2Mounted" in missing.stderr
+    for choice in ("present", "absent"):
+        accepted = subprocess.run(legacy_command + [f"--disk2-rom={choice}"], capture_output=True)
+        assert accepted.returncode == 0, accepted.stderr
+        expected = 1 if choice == "present" else 0
+        assert f"io_set_disk2_rom_present({expected})".encode() in accepted.stdout
+    conflict = subprocess.run(local_command + ["--disk2-rom=present"], capture_output=True)
+    assert conflict.returncode != 0 and b"conflicts with recorded" in conflict.stderr
+    invalid = subprocess.run(local_command + ["--disk2-rom=maybe"], capture_output=True)
+    assert invalid.returncode != 0 and b"--disk2-rom" in invalid.stderr
+    duplicate = subprocess.run(legacy_command + ["--disk2-rom=present", "--disk2-rom=absent"],
+                               capture_output=True)
+    assert duplicate.returncode != 0 and b"specified once" in duplicate.stderr
+    reference = subprocess.run(command + ["--disk2-rom=absent"], capture_output=True)
+    assert reference.returncode != 0 and b"requires --generation-local-validity" in reference.stderr
+    no_change_command = [str(apple2tc), str(tmp / "no-transition.b33"),
+                         "--generation-local-validity", f"--run-data={tmp / 'no-transition.json'}"]
+    generated = subprocess.run(no_change_command, capture_output=True)
+    assert generated.returncode == 0, generated.stderr
+    source = generated.stdout.decode()
+    entry = source.split("case 0x0300:", 1)[1].split("case 0x", 1)[0]
+    assert "CYCLES(0x0300" in entry and "Unsupported local generation" not in entry
+    generated_path = pathlib.Path(report_dir) / "generation-switch-generated.c"
+    generated_path.write_bytes(generated.stdout)
+    obj = pathlib.Path(report_dir) / "driver.o"
+    exe = pathlib.Path(report_dir) / "run"
+    subprocess.run(["cc", "-std=c11", "-I../include", f"-I{report_dir}", "-c",
+                    "generation-switch-driver.c", "-o", str(obj)], check=True)
+    build = apple2tc.parent.parent.parent
+    subprocess.run(["c++", str(obj), str(build / "lib/a2host/liba2host.a"),
+                    str(build / "lib/a2io/liba2io.a"), "-pthread", "-lm", "-o", str(exe)],
+                   check=True)
+    execution = subprocess.run([str(exe)], capture_output=True)
+    assert execution.returncode == 0, execution.stderr
+    ram = (tmp / "no-transition.ram").read_bytes()
+    expected = " ".join(f"${addr:04x}={ram[addr]:02x}" for addr in range(0x200, 0x203))
+    assert execution.stdout.decode().strip() == expected
+
+    costs = {int(pc, 16): int(cycles) for pc, cycles in
+             re.findall(r"CYCLES\(0x([0-9a-fA-F]+),\s*(\d+)\)", source)}
+    assert 0x300 in costs and 0x380 in costs
+    work = pathlib.Path(report_dir)
+    probe = work / "timing.probe"
+    sites = ", ".join(f"${pc:04X}" for pc in sorted(costs) if pc != 0x380)
+    probe.write_text('probe visit(site = pc) { printf("%04X\\n", site) }\n'
+                     'probe finish() { stop }\n'
+                     f"install visit at {sites}\ninstall finish at $0380\n")
+    interpreter_ram = work / "interpreter.ram"
+    interpreter_probes = work / "interpreter.probes"
+    interpreter = subprocess.run(
+        [str(build / "tools/a2run/a2run"), str(tmp / "no-transition.b33"),
+         "--from-rom", "--frames=150", "--trace", f"--probe={probe}",
+         f"--probe-out={interpreter_probes}", "--snapshot-at=0380",
+         f"--snapshot-out={interpreter_ram}"], capture_output=True, text=True)
+    assert interpreter.returncode == 0, interpreter.stderr
+    subprocess.run(["cc", "-std=c11", "-I../include", f"-I{report_dir}", "-c",
+                    "generation-switch-yield-driver.c", "-o", str(obj)], check=True)
+    subprocess.run(["c++", str(obj), str(build / "lib/a2host/liba2host.a"),
+                    str(build / "lib/a2io/liba2io.a"), "-pthread", "-lm", "-o", str(exe)],
+                   check=True)
+
+    def events(trace, start_pc=0x300):
+        found = []
+        for line in trace.splitlines():
+            match = re.match(r"\s*(\d+)\s+([0-9A-F]{4}):", line)
+            if match:
+                cycles, pc = int(match.group(1)), int(match.group(2), 16)
+                if pc in costs:
+                    found.append((cycles, pc))
+                if pc == 0x380:
+                    break
+        assert found and found[0][1] == start_pc and found[-1][1] == 0x380, (found, trace[:3000])
+        return found
+
+    def fields(path):
+        return dict(line.split(maxsplit=1) for line in path.read_text().splitlines())
+
+    interp_events = events(interpreter.stdout)
+    expected_events = [(cycles - interp_events[0][0], pc) for cycles, pc in interp_events]
+    interp_regs = fields(pathlib.Path(str(interpreter_ram) + ".regs"))
+    for budget in (1, 1000):
+        gen_ram = work / f"generated-{budget}.ram"
+        gen_probes = work / f"generated-{budget}.probes"
+        generated_run = subprocess.run(
+            [str(exe), str(probe), str(gen_probes), str(gen_ram), str(budget)],
+            capture_output=True, text=True)
+        assert generated_run.returncode == 0, generated_run.stderr
+        gen_events = [(cycles - costs[pc], pc) for cycles, pc in events(generated_run.stdout)]
+        assert [(cycles - gen_events[0][0], pc) for cycles, pc in gen_events] == expected_events
+        assert gen_probes.read_text() == interpreter_probes.read_text()
+        for start, end in ((0x200, 0x202), (0x900, 0x903)):
+            actual_ram = gen_ram.read_bytes()[start:end]
+            expected_ram = interpreter_ram.read_bytes()[start:end]
+            assert actual_ram == expected_ram, (budget, hex(start), actual_ram, expected_ram)
+        gen_regs = fields(pathlib.Path(str(gen_ram) + ".regs"))
+        for key in ("pc", "a", "x", "y", "sp", "status"):
+            assert gen_regs[key] == interp_regs[key], (budget, key, gen_regs[key], interp_regs[key])
+        offset = interp_events[0][0] - gen_events[0][0]
+        assert int(gen_regs["cycles"]) - costs[0x380] + offset == int(interp_regs["cycles"])
+    generated_path.write_bytes(local.stdout)
+    subprocess.run(["cc", "-std=c11", "-I../include", f"-I{report_dir}", "-c",
+                    "generation-switch-driver.c", "-o", str(obj)], check=True)
+    subprocess.run(["c++", str(obj), str(build / "lib/a2host/liba2host.a"),
+                    str(build / "lib/a2io/liba2io.a"), "-pthread", "-lm", "-o", str(exe)],
+                   check=True)
+    execution = subprocess.run([str(exe)], capture_output=True)
+    assert execution.returncode != 0 and b"Unsupported local generation" in execution.stderr
+    disk_binary = pathlib.Path(report_dir) / "disk-read.b33"
+    image = bytearray([0xea] * 0x83)
+    image[:9] = bytes([0xad, 0x00, 0xc6, 0x8d, 0x00, 0x02, 0x4c, 0x80, 0x03])
+    image[0x80:] = bytes([0x4c, 0x80, 0x03])
+    disk_binary.write_bytes(bytes([0x00, 0x03, len(image), 0x00]) + image)
+    disk_record_path = work / "disk-read.json"
+    boot_rom = bytearray([0xea] * 0x3000)
+    boot_rom[0x2ffc:0x2ffe] = bytes([0x3c, 0xd4])
+    boot_rom_path = work / "boot.rom"
+    boot_rom_path.write_bytes(boot_rom)
+    disk_path = work / "empty.dsk"
+    disk_path.write_bytes(bytes(143360))
+    for present, expected in ((True, "a2"), (False, "00")):
+        disk_args = [f"--disk1={disk_path}"] if present else []
+        recorded = subprocess.run(
+            [str(build / "tools/a2run/a2run"), str(disk_binary), f"--rom={boot_rom_path}",
+             "--collect", "--limit=20", "--frames=150", "--snapshot-at=0380",
+             f"--snapshot-out={interpreter_ram}", f"--out={disk_record_path}"] + disk_args,
+            capture_output=True, text=True)
+        assert recorded.returncode == 0, recorded.stderr
+        assert json.loads(disk_record_path.read_text())["Disk2Mounted"] is present
+        assert interpreter_ram.read_bytes()[0x200] == int(expected, 16)
+        generated = subprocess.run(
+            [str(apple2tc), str(disk_binary), "--generation-local-validity",
+             f"--run-data={disk_record_path}"], capture_output=True)
+        assert generated.returncode == 0, generated.stderr
+        source = generated.stdout.decode()
+        assert ("static const uint8_t s_mem_c600" in source) == present
+        generated_path.write_bytes(generated.stdout)
+        subprocess.run(["cc", "-std=c11", "-I../include", f"-I{report_dir}", "-c",
+                        "generation-switch-driver.c", "-o", str(obj)], check=True)
+        subprocess.run(["c++", str(obj), str(build / "lib/a2host/liba2host.a"),
+                        str(build / "lib/a2io/liba2io.a"), "-pthread", "-lm", "-o", str(exe)],
+                       check=True)
+        execution = subprocess.run([str(exe)], capture_output=True)
+        assert execution.returncode == 0, execution.stderr
+        assert f"$0200={expected}" in execution.stdout.decode(), execution.stdout
+        costs = {int(pc, 16): int(cycles) for pc, cycles in
+                 re.findall(r"CYCLES\(0x([0-9a-fA-F]+),\s*(\d+)\)", source)}
+        probe.write_text('probe finish() { stop }\ninstall finish at $0380\n')
+        interpreter = subprocess.run(
+            [str(build / "tools/a2run/a2run"), str(disk_binary), f"--rom={boot_rom_path}",
+             "--collect", "--limit=20", "--frames=150", "--trace", f"--probe={probe}",
+             f"--probe-out={interpreter_probes}", "--snapshot-at=0380",
+             f"--snapshot-out={interpreter_ram}", f"--out={work / 'disk-trace.json'}"] +
+            disk_args, capture_output=True, text=True)
+        assert interpreter.returncode == 0, interpreter.stderr
+        subprocess.run(["cc", "-std=c11", "-I../include", f"-I{report_dir}", "-c",
+                        "generation-switch-yield-driver.c", "-o", str(obj)], check=True)
+        subprocess.run(["c++", str(obj), str(build / "lib/a2host/liba2host.a"),
+                        str(build / "lib/a2io/liba2io.a"), "-pthread", "-lm", "-o", str(exe)],
+                       check=True)
+        # The warm-restart breakpoint changes PC to $0300 after the trace
+        # captured its old $D43C address, before executing the first instruction.
+        trace = re.sub(r"(?m)^(\s*\d+\s+)D43C:", r"\g<1>0300:",
+                       interpreter.stdout, count=1)
+        interp_events = events(trace)
+        expected_events = [(cycles - interp_events[0][0], pc) for cycles, pc in interp_events]
+        interp_regs = fields(pathlib.Path(str(interpreter_ram) + ".regs"))
+        for budget in (1, 1000):
+            gen_ram = work / f"disk-generated-{budget}.ram"
+            gen_probes = work / f"disk-generated-{budget}.probes"
+            generated_run = subprocess.run(
+                [str(exe), str(probe), str(gen_probes), str(gen_ram), str(budget)],
+                capture_output=True, text=True)
+            assert generated_run.returncode == 0, generated_run.stderr
+            gen_events = [(cycles - costs[pc], pc) for cycles, pc in events(generated_run.stdout)]
+            assert [(cycles - gen_events[0][0], pc) for cycles, pc in gen_events] == expected_events
+            assert gen_probes.read_text() == interpreter_probes.read_text()
+            assert gen_ram.read_bytes()[0x200] == interpreter_ram.read_bytes()[0x200]
+            gen_regs = fields(pathlib.Path(str(gen_ram) + ".regs"))
+            for key in ("pc", "a", "x", "y", "sp", "status"):
+                assert gen_regs[key] == interp_regs[key], (present, budget, key)
+            offset = interp_events[0][0] - gen_events[0][0]
+            assert int(gen_regs["cycles"]) - costs[0x380] + offset == int(interp_regs["cycles"])
+
+    rom = bytearray([0xea] * 0x1000)
+    rom[:21] = bytes([0xa9, 0x4c, 0x8d, 0x80, 0x03,
+                      0xa9, 0x80, 0x8d, 0x81, 0x03,
+                      0xa9, 0x03, 0x8d, 0x82, 0x03,
+                      0xad, 0x40, 0xf0, 0x8d, 0x00, 0x02])
+    rom[21:30] = bytes([0xad, 0x00, 0xe0, 0x8d, 0x01, 0x02, 0x4c, 0x80, 0x03])
+    rom[0x40] = 0x42
+    rom[0xffc:0xffe] = bytes([0x00, 0xf0])
+    rom_path = work / "input.rom"
+    rom_path.write_bytes(rom)
+    rom_record = work / "rom.json"
+    rom_ram = work / "rom-interpreter.ram"
+    recorded = subprocess.run(
+        [str(build / "tools/a2run/a2run"), f"--rom={rom_path}", "--from-rom",
+         "--collect", "--limit=20", "--frames=150", "--snapshot-at=0380",
+         f"--snapshot-out={rom_ram}", f"--out={rom_record}"], capture_output=True, text=True)
+    assert recorded.returncode == 0, recorded.stderr
+    rom_command = [str(apple2tc), str(rom_path), "--rom", "--generation-local-validity",
+                   f"--run-data={rom_record}"]
+    generated = subprocess.run(rom_command, capture_output=True)
+    assert generated.returncode == 0, generated.stderr
+    rom_source = generated.stdout.decode()
+    rom_case = re.search(r"case 0xf000:.*?(?=\n    case 0x|\n    default:)",
+                         rom_source, re.DOTALL)
+    assert rom_case and "Unsupported local generation" not in rom_case.group()
+    generated_path.write_bytes(generated.stdout)
+    subprocess.run(["cc", "-std=c11", "-DPRESERVE_START_PC", "-I../include",
+                    f"-I{report_dir}", "-c", "generation-switch-driver.c", "-o", str(obj)],
+                   check=True)
+    subprocess.run(["c++", str(obj), str(build / "lib/a2host/liba2host.a"),
+                    str(build / "lib/a2io/liba2io.a"), "-pthread", "-lm", "-o", str(exe)],
+                   check=True)
+    execution = subprocess.run([str(exe)], capture_output=True)
+    assert execution.returncode == 0, execution.stderr
+    assert "$0200=42" in execution.stdout.decode()
+    assert "$0201=ff" in execution.stdout.decode()
+    assert rom_ram.read_bytes()[0x200] == 0x42
+    assert rom_ram.read_bytes()[0x201] == 0xff
+
+    costs = {int(pc, 16): int(cycles) for pc, cycles in
+             re.findall(r"CYCLES\(0x([0-9a-fA-F]+),\s*(\d+)\)", rom_source)}
+    assert 0xf000 in costs and 0x380 in costs
+    sites = ", ".join(f"${pc:04X}" for pc in sorted(costs) if pc != 0x380)
+    probe.write_text('probe visit(site = pc) { printf("%04X\\n", site) }\n'
+                     'probe finish() { stop }\n'
+                     f"install visit at {sites}\ninstall finish at $0380\n")
+    interpreter = subprocess.run(
+        [str(build / "tools/a2run/a2run"), f"--rom={rom_path}", "--from-rom",
+         "--collect", "--limit=20", "--frames=150", "--trace", f"--probe={probe}",
+         f"--probe-out={interpreter_probes}", "--snapshot-at=0380",
+         f"--snapshot-out={interpreter_ram}", f"--out={work / 'rom-trace.json'}"],
+        capture_output=True, text=True)
+    assert interpreter.returncode == 0, interpreter.stderr
+    subprocess.run(["cc", "-std=c11", "-I../include", f"-I{report_dir}", "-c",
+                    "generation-switch-yield-driver.c", "-o", str(obj)], check=True)
+    subprocess.run(["c++", str(obj), str(build / "lib/a2host/liba2host.a"),
+                    str(build / "lib/a2io/liba2io.a"), "-pthread", "-lm", "-o", str(exe)],
+                   check=True)
+    interp_events = events(interpreter.stdout, 0xf000)
+    expected_events = [(cycles - interp_events[0][0], pc) for cycles, pc in interp_events]
+    interp_regs = fields(pathlib.Path(str(interpreter_ram) + ".regs"))
+    for budget in (1, 1000):
+        gen_ram = work / f"rom-generated-{budget}.ram"
+        gen_probes = work / f"rom-generated-{budget}.probes"
+        generated_run = subprocess.run(
+            [str(exe), str(probe), str(gen_probes), str(gen_ram), str(budget)],
+            capture_output=True, text=True)
+        assert generated_run.returncode == 0, generated_run.stderr
+        gen_events = [(cycles - costs[pc], pc)
+                      for cycles, pc in events(generated_run.stdout, 0xf000)]
+        assert [(cycles - gen_events[0][0], pc) for cycles, pc in gen_events] == expected_events
+        assert gen_probes.read_text() == interpreter_probes.read_text()
+        assert gen_ram.read_bytes()[0x200:0x202] == interpreter_ram.read_bytes()[0x200:0x202]
+        gen_regs = fields(pathlib.Path(str(gen_ram) + ".regs"))
+        for key in ("pc", "a", "x", "y", "sp", "status"):
+            assert gen_regs[key] == interp_regs[key], (budget, key, gen_regs[key], interp_regs[key])
+        offset = interp_events[0][0] - gen_events[0][0]
+        assert int(gen_regs["cycles"]) - costs[0x380] + offset == int(interp_regs["cycles"])
+
+    conflicting = json.loads(rom_record.read_text())
+    for instruction in conflicting["FirstInstructions"]:
+        if instruction[0] == 0xf000:
+            instruction[1] ^= 1
+            break
+    else:
+        raise AssertionError("ROM entry missing from recording")
+    conflict_path = work / "rom-conflict.json"
+    conflict_path.write_text(json.dumps(conflicting))
+    conflict = subprocess.run(rom_command[:-1] + [f"--run-data={conflict_path}"],
+                              capture_output=True)
+    assert conflict.returncode != 0 and b"conflicts with the input ROM" in conflict.stderr
+    full_rom = work / "full.rom"
+    full_rom.write_bytes(bytes([0xff]) * 0x2000 + rom)
+    full = subprocess.run([str(apple2tc), str(full_rom), "--rom",
+                           "--generation-local-validity", f"--run-data={rom_record}"],
+                          capture_output=True)
+    assert full.returncode == 0, full.stderr
+    oversized = work / "oversized.rom"
+    oversized.write_bytes(bytes(0x3001))
+    rejected = subprocess.run([str(apple2tc), str(oversized), "--rom",
+                               "--generation-local-validity", f"--run-data={rom_record}"],
+                              capture_output=True)
+    assert rejected.returncode != 0 and b"within $D000-$FFFF" in rejected.stderr
     for path in ("", str(pathlib.Path(report_dir) / "missing" / "report.json")):
         bad = subprocess.run(command + [f"--semantic-inventory={path}"], capture_output=True)
         assert bad.returncode != 0 and bad.stderr
@@ -394,6 +725,23 @@ with tempfile.TemporaryDirectory(dir=tmp) as fixture_dir:
     assert block_key["status"] == "single-body" and block_key["addresses"] == []
     assert block_key["validationSizes"][0]["knownAndUnknownDependencies"] == 3
     data = json.loads(recording.read_text())
+    overlap_recording = json.loads(json.dumps(data))
+    overlap_recording["FirstInstructions"].append([0x341, 0x60, 0x03, 0x60, False])
+    overlap_recording["GenerationInstructionEvidence"] = {
+        "version": 1, "generations": [{"generation": 0, "sites": [{
+            "pc": 0x341, "firstBytes": [0x60, 0x03, 0x60],
+            "differentOpcode": {"executions": 1, "bytes": [0x61, 0x03, 0x60]}
+        }]}]
+    }
+    overlap_path = fixture / "overlap-evidence.json"
+    overlap_path.write_text(json.dumps(overlap_recording))
+    result = subprocess.run(
+        [str(apple2tc), str(binary), "--generation-aware", f"--run-data={overlap_path}",
+         f"--code-at={code_at}", f"--semantic-inventory={report_path}"], capture_output=True)
+    assert result.returncode == 0, result.stderr
+    overlap_report = json.loads(report_path.read_text())
+    changed = {item["pc"]: set(item["values"]) for item in overlap_report["changedOpcodes"]}
+    assert changed[0x341] == {0x60, 0x61}
     first = next(i for i in data["FirstInstructions"] if i[0] == 0x340)
     first[4] = True
     data["GenerationInstructionEvidence"] = {
@@ -609,17 +957,48 @@ with tempfile.TemporaryDirectory(dir=tmp) as report_dir:
     assert result.returncode == 0, result.stderr
     assert result.stdout == site_composition_generated_path.read_bytes()
     report = json.loads(report_path.read_text())
+    changed = {item["pc"]: set(item["values"]) for item in report["changedOpcodes"]}
+    assert changed[0x400] == changed[0x405] == {0xa9, 0xa2}
     entry = next(e for e in report["candidates"][0]["entries"] if e["pc"] == 0x400)
     reference_insts = {i["pc"]: i for i in entry["referenceInstructions"]}
     for pc in (0x400, 0x405):
         assert reference_insts[pc]["dynamicOperand"]
         assert {v["opcode"] for v in reference_insts[pc]["siteVariants"]} == {0xa9, 0xa2}
+    same_value_recording = json.loads(json.dumps(site_composition_recording))
+    for generation in same_value_recording["generations"][1:]:
+        generation["code"][0]["bytes"] = [0xa9]
+    same_value_path = pathlib.Path(report_dir) / "same-value.json"
+    same_value_path.write_text(json.dumps(same_value_recording))
+    result = subprocess.run(
+        [str(apple2tc), str(tmp / "site-composition.b33"), "--generation-aware",
+         f"--run-data={same_value_path}", f"--semantic-inventory={report_path}"],
+        capture_output=True)
+    assert result.returncode == 0, result.stderr
+    changed = {item["pc"]: set(item["values"])
+               for item in json.loads(report_path.read_text())["changedOpcodes"]}
+    assert 0x400 not in changed and 0x405 not in changed
+    initial_recording = json.loads(json.dumps(site_composition_recording))
+    next(i for i in initial_recording["FirstInstructions"] if i[0] == 0x400)[1] = 0xa2
+    initial_recording["generations"] = [{
+        "regs": site_composition_regs, "code": [{"addr": 0x400, "bytes": [0xa2]}]
+    }]
+    initial_path = pathlib.Path(report_dir) / "initial.json"
+    initial_path.write_text(json.dumps(initial_recording))
+    result = subprocess.run(
+        [str(apple2tc), str(tmp / "site-composition.b33"), "--generation-aware",
+         f"--run-data={initial_path}", f"--semantic-inventory={report_path}"],
+        capture_output=True)
+    assert result.returncode == 0, result.stderr
+    changed = {item["pc"]: set(item["values"])
+               for item in json.loads(report_path.read_text())["changedOpcodes"]}
+    assert changed[0x400] == {0xa9, 0xa2}
     dynamic_recording = json.loads(json.dumps(site_composition_recording))
     next(i for i in dynamic_recording["FirstInstructions"] if i[0] == 0x400)[4] = True
     dynamic_recording["GenerationInstructionEvidence"] = {
         "version": 1, "generations": [{"generation": 0, "sites": [{
             "pc": 0x400, "firstBytes": [0xa9, 0x11, 0],
-            "sameOpcodeDifferentOperands": {"executions": 1, "bytes": [0xa9, 0x33, 0]}
+            "sameOpcodeDifferentOperands": {"executions": 1, "bytes": [0xa9, 0x33, 0]},
+            "differentOpcode": {"executions": 1, "bytes": [0xa0, 0x11, 0]}
         }]}]
     }
     dynamic_path = pathlib.Path(report_dir) / "dynamic.json"
@@ -632,6 +1011,8 @@ with tempfile.TemporaryDirectory(dir=tmp) as report_dir:
     assert baseline.returncode == result.returncode == 0, result.stderr
     assert baseline.stdout == result.stdout
     report = json.loads(report_path.read_text())
+    changed = {item["pc"]: set(item["values"]) for item in report["changedOpcodes"]}
+    assert changed[0x400] == {0xa0, 0xa2, 0xa9}
     entry = next(e for e in report["candidates"][0]["entries"] if e["pc"] == 0x400)
     operand = next(o for o in entry["operands"] if o["pc"] == 0x400)
     assert operand["kind"] == "dynamic"
@@ -1094,6 +1475,13 @@ cc -std=c11 -I../include -I"$tmp" -c generation-upper-write-driver.c \
 c++ "$tmp/upper-write-driver.o" "$build/lib/a2host/liba2host.a" \
   "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/upper-write-run"
 "$tmp/upper-write-run" softswitch
+"$tmp/upper-write-run" disk-rom
+if "$tmp/upper-write-run" disk-conflict >"$tmp/disk-conflict.log" 2>&1; then
+  echo "Expected mounted media to conflict with an absent recorded ROM" >&2
+  exit 1
+fi
+grep -Fq 'Disk II media conflicts with the recorded absence of its ROM' \
+  "$tmp/disk-conflict.log"
 if "$tmp/upper-write-run" peripheral >"$tmp/upper-write-c100.log" 2>&1; then
   echo "Expected a generation-aware write to \$C100 to fail" >&2
   exit 1

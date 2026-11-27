@@ -589,6 +589,20 @@ static void test_disk2_write(void) {
   free(image);
 }
 
+static void test_disk2_recorded_rom(void) {
+  a2_iostate_t io;
+  a2_io_init(&io);
+  check(a2_io_inspect(&io, 0xC600, 0) == 0, "unmounted Disk II ROM is absent by default");
+  a2_io_set_disk2_rom_present(&io, true);
+  check(a2_io_peek(&io, 0xC600, 0) == a2_disk2_rom_peek(0),
+        "recorded Disk II ROM is visible without media");
+  check(a2_io_inspect(&io, 0xC6FF, 0) == a2_disk2_rom_peek(0xFF),
+        "inspection sees the recorded Disk II ROM");
+  a2_io_set_disk2_rom_present(&io, false);
+  check(a2_io_inspect(&io, 0xC600, 0) == 0, "recorded absent ROM is not visible");
+  a2_io_done(&io);
+}
+
 int main(void) {
   test_speaker();
   test_kbdstrb();
@@ -602,6 +616,7 @@ int main(void) {
   test_paddle_rearm();
   test_buttons_and_mirroring();
   test_disk2_write();
+  test_disk2_recorded_rom();
   test_game_port();
 
   if (failures) {

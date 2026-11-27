@@ -305,6 +305,7 @@ struct RuntimeData {
   /// First-observed instruction bytes and operand changes, indexed by CPU address.
   std::optional<std::map<uint16_t, ObservedInstruction>> firstInstructions{};
   std::optional<LanguageCardStart> languageCardStart{};
+  std::optional<bool> disk2Mounted{};
   /// All executable generations.
   std::vector<Generation> generations;
 
@@ -433,6 +434,10 @@ public:
     languageCard_ = enabled;
   }
 
+  void setDisk2ROM(bool present) {
+    disk2ROM_ = present;
+  }
+
   bool languageCard() const {
     return languageCard_;
   }
@@ -445,7 +450,8 @@ public:
     generationState_ = index;
   }
   static std::vector<unsigned> findGenerationStateRepresentatives(
-      const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len);
+      const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len,
+      std::optional<bool> disk2ROM = std::nullopt, bool inputROM = false);
 
   /// Record the inline-string routines declared with `--inline-str`.
   void setInlineStr(std::vector<uint16_t> addrs) {
@@ -512,8 +518,13 @@ public:
   void printAsmListing();
   void printSimpleC(FILE *f);
   void printSimpleCGenerations(
-      FILE *f, const std::vector<Disas *> &states, FILE *semanticReport = nullptr,
+      FILE *f, const std::vector<Disas *> &states,
+      uint16_t initialAddress, const std::vector<uint8_t> &initialBytes,
+      FILE *semanticReport = nullptr,
       bool localValidityShadow = false);
+  void printSimpleCLocalValidity(FILE *f, const std::vector<Disas *> &states,
+                                 uint16_t initialAddress, const std::vector<uint8_t> &initialBytes,
+                                 bool disk2ROM, bool inputROM);
   void printMemoryDeclarations(FILE *f);
   void printMemoryInitialization(FILE *f);
   void printMemoryDefinitions(FILE *f);
@@ -585,13 +596,15 @@ private:
   void printAsmCodeRange(const AsmBlock &block, std::optional<uint32_t> &lastAddr);
   void printAsmDataRange(Range r);
 
-  void printSimpleCPrologue(FILE *f, bool generationAware = false, bool localValidityShadow = false);
+  void printSimpleCPrologue(FILE *f, bool generationAware = false, bool localValidityShadow = false,
+                            std::optional<bool> disk2ROM = std::nullopt);
   void printSimpleCEpilogue(FILE *f);
   void printSimpleCRange(
       SimpleCWriter *f,
       const AsmBlock &block,
       const AsmBlock *nextBlock,
-      const SimpleCGenerationContext *generation = nullptr);
+      const SimpleCGenerationContext *generation = nullptr,
+      const std::set<uint16_t> *localDynamicOperands = nullptr);
   /// \return true if the generated instruction "falls through" to whatever
   ///     follows.
   bool printSimpleCInst(
@@ -599,7 +612,8 @@ private:
       uint16_t pc,
       CPUInst inst,
       bool dynamicOperand = false,
-      const SimpleCGenerationContext *generation = nullptr);
+      const SimpleCGenerationContext *generation = nullptr,
+      const std::set<uint16_t> *localDynamicOperands = nullptr);
   std::string simpleCRead(CPUInst inst) const;
   static const char *simpleCReadOp(CPUInst inst);
   static const char *simpleCWriteOp(CPUInst inst);
@@ -616,6 +630,7 @@ private:
   /// Optional path to a JSON file with runtime data.
   std::string runDataPath_;
   bool languageCard_ = false;
+  std::optional<bool> disk2ROM_{};
   bool useFirstObserved_ = false;
   std::optional<unsigned> generationState_{};
   /// 0 is base memory, 1 is FirstInstructions, and n+2 is generation n.

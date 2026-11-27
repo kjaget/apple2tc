@@ -42,6 +42,9 @@ void io_poke(uint16_t addr, uint8_t value);
 /// io_load_rom loads a ROM into the high address space of the machine.
 void io_load_rom(const uint8_t *rom, uint16_t size);
 
+/// Configure the recorded Disk II ROM for a generated program.
+void io_set_disk2_rom_present(int present);
+
 /// Read the currently visible language-card byte without accessing a soft switch.
 uint8_t io_peek_upper(uint16_t addr);
 

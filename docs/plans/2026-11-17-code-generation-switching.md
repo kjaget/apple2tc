@@ -4,7 +4,7 @@
 [local-validity revamp](2026-11-26-code-generation-local-validity-implementation.md)
 replaces whole-state-scaled runtime selection with shared semantic bodies and
 write-driven local validity, while retaining fail-closed handling for writable
-single-body code. It covers Simple C, collector/decompiler costs and eventual
+entries with evidenced alternatives. It covers Simple C, collector/decompiler costs and eventual
 IR-C, and includes cleanup of unnecessary Simple C changes and isolation or
 removal of optional instrumentation. The long-term goal is one unified
 generator, generation-aware by default, with one-body cases specialized
@@ -13,6 +13,30 @@ writes versus the first entry after a write; either way, unchanged subsequent
 entries use cached validity rather than revalidating a signature. The older
 iteration notes below document implemented behavior and historical proposals;
 the revamp has not yet been implemented.
+
+**Updated recording-coverage assumption:** The user has revised the earlier
+requirement to guard all writable code. The new path should omit generation
+guards for entries with no evidence of changing opcodes, even in RAM; missing
+modifications are a run-data collection coverage problem. This is an
+assumption, not proof of immutability: an unrecorded mutation may cause stale
+generated code to execute without a diagnostic. Preserve full local
+validation for tracked alternatives, dynamic-operand and overlap semantics,
+and explicit unsupported-mapping checks. Revisit the rules when generated
+Simple C or IR-C fails to match `a2run` or `a2emu`: investigate recording
+coverage and iteratively make the smallest changes needed for observed Apple
+II software behavior. Synthetic fixtures can reproduce demonstrated failures,
+but hypothetical cases alone should not drive unnecessary complexity. The
+earlier discussion below and completed phase
+results are historical where they contradict this direction. See the current
+contract and ordered tasks in the local-validity plan.
+
+**Disk II ROM:** Match the emulator's optional Disk II ROM: record whether a
+disk is mounted at collection start as one run-wide flag, and initialize the
+same ROM image when present. Older recordings without the flag require an
+explicit presence choice or a new recording. The flag does not supply disk
+media or describe changes of disk presence during a run. As with RAM,
+untracked entries rely on recording coverage, not host-wide enforcement of
+an immutable mapping. Handle observed mapping divergences iteratively.
 
 Cycle equivalence for the revamp is among `a2emu`, `a2run`, generated
 Simple C and IR-C under the project's shared simplified model: indexed

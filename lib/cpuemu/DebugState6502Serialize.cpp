@@ -46,6 +46,8 @@ void DebugState6502::finishCollection(const Emu6502 *emu, std::ostream &os) {
   stats["stackUnderflow"] = collected_.stackUnderflow;
 
   root["BaseStats"] = stats;
+  if (disk2Mounted_)
+    root["Disk2Mounted"] = *disk2Mounted_;
   // BranchTargets.
   {
     std::vector<uint16_t> branchTargets;

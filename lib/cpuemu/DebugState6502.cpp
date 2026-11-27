@@ -25,6 +25,7 @@ void DebugState6502::setModeCollect(Emu6502 *emu, unsigned int limit) {
   firstInstructions_.clear();
   collectedInstructionCount_ = 0;
   languageCardStart_.reset();
+  disk2Mounted_.reset();
   generations_.clear();
   generations_.emplace_back(emu->getRegs());
 }
@@ -67,6 +68,7 @@ void DebugState6502::clearCollectedData() {
   firstInstructions_.clear();
   collectedInstructionCount_ = 0;
   languageCardStart_.reset();
+  disk2Mounted_.reset();
   generations_.clear();
 }
 

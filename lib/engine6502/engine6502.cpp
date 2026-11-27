@@ -161,6 +161,7 @@ void startCollecting() {
   s_dbg.setModeCollect(&s_emu, s_limit);
   const auto *io = a2host_io();
   s_dbg.setLanguageCardStart(io->language_card, io->prev_io_addr, s_emu.getMainRAM());
+  s_dbg.setDisk2Mounted(io->disk2.drive[0].mounted || io->disk2.drive[1].mounted);
 }
 
 /// Write out what was collected. Called when the engine stops itself, which is

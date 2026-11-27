@@ -20,7 +20,12 @@ namespace {
 using json = nlohmann::json;
 using DynamicOperands = std::map<uint16_t, std::array<bool, 3>>;
 
-DynamicOperands loadDynamicOperands(const std::string &path, const RuntimeData *runData) {
+struct InstructionEvidence {
+  DynamicOperands dynamicOperands;
+  std::map<uint16_t, std::set<uint8_t>> opcodes;
+};
+
+InstructionEvidence loadInstructionEvidence(const std::string &path, const RuntimeData *runData) {
   std::ifstream input(path);
   if (!input)
     throw std::runtime_error("Cannot read instruction evidence from " + path);
@@ -38,7 +43,7 @@ DynamicOperands loadDynamicOperands(const std::string &path, const RuntimeData *
       !(*evidence)["version"].is_number_integer() || (*evidence)["version"] != 1 ||
       !evidence->contains("generations") || !(*evidence)["generations"].is_array())
     throw invalid();
-  DynamicOperands result;
+  InstructionEvidence result;
   for (const auto &generation : (*evidence)["generations"]) {
     if (!generation.is_object() || !generation.contains("sites") ||
         !generation["sites"].is_array())
@@ -46,6 +51,32 @@ DynamicOperands loadDynamicOperands(const std::string &path, const RuntimeData *
     for (const auto &site : generation["sites"]) {
       if (!site.is_object())
         throw invalid();
+      for (const char *kind : {"differentOpcode", "ambiguousLegacyOperandChange"}) {
+        if (!site.contains(kind))
+          continue;
+        if (!site.contains("pc") || !site["pc"].is_number_integer() ||
+            site["pc"] < 0 || site["pc"] > 0xffff || !runData || !runData->firstInstructions)
+          throw invalid();
+        const uint16_t pc = site["pc"].get<uint16_t>();
+        const auto first = runData->firstInstructions->find(pc);
+        const auto &sample = site[kind];
+        if (first == runData->firstInstructions->end() || !sample.is_object() ||
+            !sample.contains("executions") || !sample["executions"].is_number_integer() ||
+            sample["executions"] <= 0 || !sample.contains("bytes") ||
+            !sample["bytes"].is_array() || sample["bytes"].size() != 3 ||
+            !site.contains("firstBytes") || !site["firstBytes"].is_array() ||
+            site["firstBytes"].size() != 3)
+          throw invalid();
+        for (size_t i = 0; i < 3; ++i)
+          if (!sample["bytes"][i].is_number_integer() || sample["bytes"][i] < 0 ||
+              sample["bytes"][i] > 0xff || !site["firstBytes"][i].is_number_integer() ||
+              site["firstBytes"][i] != first->second.bytes.d[i])
+            throw invalid();
+        const uint8_t opcode = sample["bytes"][0].get<uint8_t>();
+        if (opcode == first->second.bytes.d[0])
+          throw invalid();
+        result.opcodes[pc].insert(opcode);
+      }
       if (!site.contains("sameOpcodeDifferentOperands"))
         continue;
       if (!site.contains("pc") || !site["pc"].is_number_integer() ||
@@ -76,7 +107,7 @@ DynamicOperands loadDynamicOperands(const std::string &path, const RuntimeData *
       bool changed = false;
       for (unsigned offset = 1; offset < inst.size; ++offset)
         if (bytes[offset] != first->second.bytes.d[offset]) {
-          result[pc][offset] = true;
+          result.dynamicOperands[pc][offset] = true;
           changed = true;
         }
       if (!changed)
@@ -90,11 +121,47 @@ DynamicOperands loadDynamicOperands(const std::string &path, const RuntimeData *
 semantic_body::Inventory SemanticInventoryBuilder::build(
     const std::vector<Disas *> &states,
     const std::vector<size_t> &representativeStates,
-    const std::set<uint16_t> &resumePCs) {
+    const std::set<uint16_t> &resumePCs,
+    uint16_t initialAddress,
+    const std::vector<uint8_t> &initialBytes) {
   using namespace semantic_body;
   Inventory inventory;
   const Disas &base = *states.at(representativeStates.at(0));
-  const DynamicOperands dynamicOperands = loadDynamicOperands(base.runDataPath_, base.getRunData());
+  const InstructionEvidence instructionEvidence =
+      loadInstructionEvidence(base.runDataPath_, base.getRunData());
+  const DynamicOperands &dynamicOperands = instructionEvidence.dynamicOperands;
+  auto opcodeValues = instructionEvidence.opcodes;
+  const RuntimeData *runData = base.getRunData();
+  if (runData && runData->firstInstructions)
+    for (const auto &[pc, instruction] : *runData->firstInstructions)
+      opcodeValues[pc].insert(instruction.bytes.d[0]);
+  for (const Disas *state : states)
+    for (const auto &[blockAddress, block] : state->asmBlocks_) {
+      if (!state->canDecodeCode((uint16_t)blockAddress))
+        continue;
+      for (const auto &[pc, inst] : block.instructions(state)) {
+        (void)inst;
+        if (state->findMemRange(pc) != state->memRanges_.end())
+          opcodeValues[pc].insert(state->peek(pc));
+      }
+    }
+  for (auto &[pc, values] : opcodeValues) {
+    const size_t offset = (size_t)pc - initialAddress;
+    if (pc >= initialAddress && offset < initialBytes.size())
+      values.insert(initialBytes[offset]);
+  }
+  if (runData)
+    for (const auto &generation : runData->generations)
+      for (const auto &segment : generation.code)
+        for (size_t offset = 0; offset < segment.bytes.size(); ++offset) {
+          const uint16_t address = (uint16_t)(segment.addr + offset);
+          auto it = opcodeValues.find(address);
+          if (it != opcodeValues.end())
+            it->second.insert(segment.bytes[offset]);
+        }
+  for (auto &[pc, values] : opcodeValues)
+    if (values.size() > 1)
+      inventory.changedOpcodes.emplace(pc, std::move(values));
   for (size_t stateIndex : representativeStates) {
     const Disas &state = *states.at(stateIndex);
     Candidate candidate{stateIndex, state.generationState_, {}};

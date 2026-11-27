@@ -105,6 +105,17 @@ void Disas::loadROM(const uint8_t *data, size_t len) {
 }
 
 void Disas::loadDisk2ROM() {
+    if (disk2ROM_ && *disk2ROM_) {
+      for (const auto &range : memRanges_)
+        if (range.from <= 0xC6FF && range.to >= 0xC600) {
+          if (range.from != 0xC600 || range.to != 0xC6FF || range.writable)
+            throw std::runtime_error("Disk II ROM overlaps an input memory range");
+          for (unsigned i = 0; i != 0x100; ++i)
+            if (memory_[0xC600 + i] != a2_disk2_rom_peek(i))
+              throw std::runtime_error("Disk II ROM conflicts with the input memory range");
+          return;
+        }
+    }
     const auto it = findMemRange(0xC600);
     if (it == memRanges_.cend()) {
       addMemRange(MemRange(0xC600, 0xC6FF, false));
@@ -163,7 +174,7 @@ AsmBlock *Disas::addWork(uint16_t addr, AsmBlock **curBlock) {
   // Disk II boot ROM sits in the $C600-$C6FF soft-switch window. The live
   // emulator resolves it via the IO layer, but the disassembler needs the bytes
   // present in its own `memory_` image before `--code-at` can validate the target.
-  if (addr >= 0xC600 && addr <= 0xC6FF) {
+  if (addr >= 0xC600 && addr <= 0xC6FF && (!disk2ROM_ || *disk2ROM_)) {
     loadDisk2ROM();
   }
 
@@ -548,9 +559,17 @@ void Disas::materializeGenerationState(unsigned index, bool announce) {
 }
 
 std::vector<unsigned> Disas::findGenerationStateRepresentatives(
-    const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len) {
+    const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len,
+    std::optional<bool> disk2ROM, bool inputROM) {
   Disas materializer(runDataPath);
-  materializer.loadBinary(binaryStart, binary, len, false);
+  if (inputROM)
+    materializer.loadROM(binary, len);
+  else
+    materializer.loadBinary(binaryStart, binary, len, false);
+  if (disk2ROM)
+    materializer.setDisk2ROM(*disk2ROM);
+  if (disk2ROM && *disk2ROM)
+    materializer.loadDisk2ROM();
   materializer.runData_ = RuntimeData::load(runDataPath);
 
   const size_t stateCount = materializer.generationStateCount();
@@ -597,6 +616,9 @@ void Disas::run(bool noGenerations) {
   // Load the start address from runtime data, if available.
   if (!runDataPath_.empty())
     runData_ = RuntimeData::load(runDataPath_);
+
+  if (disk2ROM_ && *disk2ROM_)
+    loadDisk2ROM();
 
   if (generationState_ && noGenerations)
     throw std::runtime_error("--generation-state cannot be combined with --no-gen");

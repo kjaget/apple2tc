@@ -425,6 +425,16 @@ void a2_io_set_button(a2_iostate_t *io, unsigned n, bool down) {
     io->gameport.buttons &= (uint8_t) ~(1u << n);
 }
 
+void a2_io_set_disk2_rom_present(a2_iostate_t *io, bool present) {
+  io->disk2_rom_override = true;
+  io->disk2_rom_present = present;
+}
+
+static bool disk2_rom_present(const a2_iostate_t *io) {
+  return io->disk2_rom_override ? io->disk2_rom_present
+                                : io->disk2.drive[0].mounted || io->disk2.drive[1].mounted;
+}
+
 void a2_io_done(a2_iostate_t *io) {
   a2_disk2_done(&io->disk2);
   memset(io, 0, sizeof(*io));
@@ -496,9 +506,8 @@ static uint8_t io_peek_impl(a2_iostate_t *io, uint16_t addr, unsigned cycles, bo
   const uint16_t prev_io_addr = io->prev_io_addr;
   io->prev_io_addr = addr;
 
-  // Disk II boot ROM: $C600-$C6FF (only when a disk is mounted).
-  if (addr >= 0xC600 && addr <= 0xC6FF &&
-      (io->disk2.drive[0].mounted || io->disk2.drive[1].mounted))
+  // Disk II boot ROM: $C600-$C6FF.
+  if (addr >= 0xC600 && addr <= 0xC6FF && disk2_rom_present(io))
     return a2_disk2_rom_peek(addr - 0xC600);
 
   // Language card : $D000-$FFFF maps banked RAM & ROM, selectable by $C080-$C08F.
@@ -668,8 +677,7 @@ uint8_t a2_io_peek(a2_iostate_t *io, uint16_t addr, unsigned cycles) {
 uint8_t a2_io_inspect(const a2_iostate_t *io, uint16_t addr, unsigned cycles) {
   if (addr >= 0xD000)
     return a2_language_card_peek(&io->language_card, addr - 0xD000);
-  if (addr >= 0xC600 && addr <= 0xC6FF &&
-      (io->disk2.drive[0].mounted || io->disk2.drive[1].mounted))
+  if (addr >= 0xC600 && addr <= 0xC6FF && disk2_rom_present(io))
     return a2_disk2_rom_peek(addr - 0xC600);
   a2_iostate_t copy = *io;
   copy.spkr_cb = NULL;

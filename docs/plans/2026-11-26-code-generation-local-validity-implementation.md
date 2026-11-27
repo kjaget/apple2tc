@@ -79,18 +79,35 @@ It does not claim that IR-C already supports generations.
 
 ## Correctness contract
 
+**Revised recording-coverage assumption:** The user has superseded the
+earlier requirement to validate all writable code. Treat a code byte with no
+demonstrated opcode change in available run-data as stable for generated
+execution, even in writable RAM. This is not a proof of immutability: a
+missing recording can lead to stale translated instructions without a
+diagnostic. Collection coverage is the responsibility of the run-data
+workflow. Reconsider the assumption when generated Simple C or IR-C behavior
+fails to match `a2run` or `a2emu` at equivalent execution boundaries. First
+investigate whether the recording covers the behavior; then iteratively revise
+the generation rules as needed to match the interpreter. Prefer the simplest
+rules supported by observed Apple II software behavior over complexity for
+cases that have not occurred in real programs. Focused synthetic fixtures may
+reproduce and test a demonstrated mismatch; a hypothetical case alone does not
+require a more complex generation rule. This direction applies to Simple C
+and eventual IR-C. Historical phase
+results and proposals below remain records of the previous contract; where
+they conflict, this revised contract and the updated Phase 4 tasks take
+precedence.
+
 The following are acceptance requirements, including for code that has only
 one observed body:
 
-- Never execute stale static instructions. An unobserved write to a single-body
-  block is still an error before the affected instruction executes. Lack of a
-  recorded alternative is **not** proof that a writable block cannot change.
-- A guard can be omitted entirely only with a sound proof that every static
-  byte on that path is immutable under all supported CPU, stack, host, probe,
-  initialization, reset and mapping operations. Otherwise retain the
-  smallest necessary local validity check, or an equivalent safe invalidation
-  mechanism. A recorded set of writers alone is not that proof.
-- Validate the current visible static bytes needed by the selected body,
+- Omit generation-specific guards and tracking for entries with no evidenced
+  changing opcode and one supported body, even if their bytes are writable.
+  Do not describe that decision as an immutability proof. An unrecorded
+  mutation of such code is outside the recording-coverage assumption and
+  need not be detected.
+- When recorded evidence requires local body selection or validity, validate
+  the current visible static bytes needed by the selected body,
   including static operands and overlapping instruction streams. Treat truly
   dynamic operands as runtime data, but track the same byte if it is an
   opcode or static operand in another stream. Unknown and ambiguous
@@ -120,9 +137,9 @@ one observed body:
   external Bolo CSV. Its cycle counts come from a different emulator and are
   not expected to match these engines; use the CSV for appropriate behavioral
   and ordering evidence, not as the cycle-parity oracle.
-- First target the existing low-memory subset. Do not silently relax the
-  existing restrictions on I/O, upper-memory writes, ROM or language-card
-  mapping. Do not fetch opcode bytes through side-effecting I/O.
+- Preserve the reference mode's restrictions. Extend the experimental path
+  only under separately reviewed ROM and mapping contracts. Do not fetch
+  opcode bytes through side-effecting I/O.
 - Preserve ordinary Simple C and existing debugging, probe and error-reporting
   behavior. Removing instrumentation means removing optional measurement or
   obsolete experimental machinery, not suppressing errors or eliminating
@@ -130,8 +147,8 @@ one observed body:
 - A unified generator must support inputs with no run-data or no recorded
   generations, not just recordings accepted by today's opt-in mode. Missing
   observations do not prove immutability or supply unrecorded alternatives.
-  Preserve existing supported workflows and make any newly detected unsafe
-  execution fail explicitly; document any intentional behavior change.
+  Preserve existing supported   workflows; document the recording-coverage assumption and any intentional
+  behavior change.
 
 ## Proposed representation
 
@@ -152,11 +169,11 @@ provenance and from whether an entry is supported in a given context.
 
 Classify each entry:
 
-1. **Proven immutable, one body:** emit ordinary fixed code with no
-   generation-specific entry guard or dispatch.
-2. **Writable, one body:** emit that body directly; keep local invalidation
-   and a cheap fail-closed validity check where needed. No generation-choice
-   switch is required.
+1. **One body, no evidenced opcode change:** emit ordinary fixed code with
+   no generation-specific entry guard or dispatch, whether writable or not.
+2. **One body requiring validity due to recorded change evidence:** emit
+   that body directly; keep local invalidation and a cheap fail-closed check.
+   No generation-choice switch is required.
 3. **Multiple bodies:** resolve only the relevant local validity unit and
    dispatch on its body ID. Share each body across all supporting states.
 4. **Locally composable site inside a body:** represent a small evidenced
@@ -178,10 +195,10 @@ requirement to implement a particular algorithm:
    each entry/body/continuation, including size-changing and overlapping
    streams. Preserve provenance, static operands, successors and cycle/probe
    semantics; missing evidence is unknown, not another opcode value.
-2. Identify the static bytes that can be changed through supported writes or
-   mappings. Distinguish an observed writer from a sound immutability proof;
-   include bytes that are dynamic operands in one stream but static in
-   another. A writable single-body entry still needs invalidation.
+2. Identify recorded opcode changes and the static dependencies of entries
+   requiring validity. Distinguish absence of observed changes from a sound
+   immutability proof; include bytes that are dynamic operands in one stream
+   but static in another. Mere writability does not require invalidation.
 3. Find a small set of address/value observations that distinguishes
    **different semantic bodies** at that entry. A single changing PC can be
    sufficient even when multiple opcodes differ; use a tuple when necessary.
@@ -221,9 +238,9 @@ The long-term implementation uses the same body inventory and emission path
 for one or many alternatives. Specialization depends on the evidence and
 mutability of each entry, not on whether `--generation-aware` was supplied.
 One known body needs no generation-choice switch or whole-state candidate
-table. If that body is writable, fail-closed invalidation may still be needed;
-only proven immutable code can omit it. Thus one-body output should resemble
-ordinary Simple C where safe, but need not be byte-for-byte identical.
+table. If no recorded opcode change requires validity, it also needs no
+generation guard, even in RAM. This is conditional on recording coverage,
+not proof that writes are impossible.
 
 No run-data, empty or older recordings, `--no-gen`, ROM and language-card
 workflows must be evaluated against their existing semantics before the
@@ -255,13 +272,13 @@ mutation paths must be routed through tracking or explicitly prohibited.
 Each unit retains enough current byte information to validate its **complete**
 static discriminator/signature when necessary. Prefer a compact local state ID
 plus dirty/unknown state and sparse cached bytes. Initialization may inspect
-ordinary RAM directly. A unit containing a single known body still needs an
-invalid state.
+ordinary RAM directly. A tracked unit containing a single known body still
+needs an invalid state.
 
 **Cache invariant:** once a unit has been resolved, repeated entries with no
 relevant write or mapping change use its cached valid body or cached invalid
 result. They must not revalidate the signature, scan code memory, or compare
-the tuple on every execution. A writable single-body entry may still need a
+the tuple on every execution. A tracked single-body entry may still need a
 cheap cached-validity check; a multi-body entry uses the cached body ID. A
 relevant mutation invalidates or updates every dependent entry/suffix,
 including overlapping streams. Reset, initialization and supported mapping or
@@ -302,12 +319,12 @@ in **bytes** as well as entry counts, including C struct padding.
 A possible emitted shape, illustrative rather than prescribed:
 
 ```c
-case 0x3000:                 /* one body, proven immutable */
+case 0x3000:                 /* one body, no evidenced opcode changes */
   CYCLES(0x3000, /* existing block cost */);
   /* fixed translated instructions */
   break;
 
-case 0x4000:                 /* one known body, writable */
+case 0x4000:                 /* one known body requiring validity */
   if (unit_dirty[U])
     resolve_unit(U);        /* cache full-signature result and clear dirty */
   if (unit_invalid[U]) {
@@ -606,9 +623,10 @@ costs and shadow results.
 
 ### 4. Emit minimal one-body cases and local body dispatch
 
-1. Under the experimental mode, emit the three entry classifications above:
-   guard-free only for proven immutable code, direct single-body code with
-   local validity where writable, and local body selection for alternatives.
+1. Under the experimental mode, emit the entry classifications above:
+   guard-free for one body without evidenced opcode changes, direct
+   single-body code with local validity where evidence requires it, and
+   local body selection for alternatives.
 2. Update affected units on actual writes; resolve dirty units at entry using
    the complete local signature if the selected policy is lazy, or use the
    already-resolved cached result if eager. Never repeat full validation on
@@ -623,9 +641,9 @@ costs and shadow results.
    combination absent from the recording. Keep correlated/overlapping
    alternatives coupled unless their composition is established. Test both
    safe composition and explicit rejection of an unsupported combination.
-5. Test generated source shape: no generation guard on a proven-immutable
-   case; no generation-choice switch or whole-state lookup on a writable
-   single-body case; body dispatch only where alternatives exist. Check
+5. Test generated source shape: no generation guard for a one-body entry
+   without evidenced changes; no generation-choice switch or whole-state
+   lookup on a tracked single-body case; body dispatch only where alternatives exist. Check
    semantic behavior, not only helper names or textual counts.
 6. Route generation-specific case, validity and dispatch emission through
    the task 1a boundary. Avoid adding generation-mode branches throughout
@@ -877,8 +895,8 @@ costs, and generator cleanup before default convergence.
 2. **[DECISION]** Resolve existing workflow and mapping compatibility, then
    extend the shared body inventory and emitter to handle one-body and
    multi-body inputs through the same path. Represent absent evidence
-   explicitly and retain sound validity checks where writable code can be
-   changed. Add any mapping-aware support required by existing workflows;
+   explicitly and retain validity checks where recorded changes require them.
+   Add any mapping-aware support required by existing workflows;
    postpone the default switch if it cannot be made safe.
 3. Generate the same Simple C through the unified path with or without the
    compatibility flag. Keep the flag accepted as the proposed alias, not a
@@ -888,9 +906,10 @@ costs, and generator cleanup before default convergence.
    emitter/selector branches only after their behavior is covered.
 4. Compare flag-present and flag-absent output and behavior for one-body and
    multi-body recordings. Exercise no run-data, empty/older recordings and
-   supported option combinations. Assert that an unknown write to a writable
-   single-body block is rejected before stale code runs; verify known dynamic
-   operands, initialization, reset and public writes.
+   supported option combinations. Assert unknown writes to tracked blocks are
+   rejected before stale code runs; verify known dynamic operands,
+   initialization, reset and public writes. Untracked blocks rely on recording
+   coverage and are not required to detect an unrecorded write.
 5. Compare ordinary one-body source shape, object size, runtime and write
    overhead with the task 1 baseline. Require no choice switch or candidate
    table solely because the unified generator is used; explain necessary
@@ -1566,11 +1585,13 @@ initialization, write and mapping contract.
 
 - **[TASK 4.1]** Add the approved experimental mode selection without changing
   the existing option's behavior. Test CLI parsing and unsupported options.
-- **[TASK 4.2]** Emit a proven-immutable single-body case with no generation
-  guard. Test its source shape and interpreter behavior.
-- **[TASK 4.3]** Emit a writable single-body case using cached validity and
-  no body-choice switch. Test unchanged execution, unknown mutation and
-  restore; invalid execution must stop before the body runs.
+- **[TASK 4.2]** Emit a single-body case with no evidenced opcode change and
+  no generation guard, including writable RAM. Test its source shape and
+  recorded interpreter behavior. Apply the separately reviewed ROM contract.
+- **[TASK 4.3]** Emit a single-body case which requires validity because of
+  recorded change evidence, using cached validity and no body-choice switch.
+  Test unchanged execution, unknown mutation and restore; invalid execution
+  in that tracked case must stop before the body runs.
 - **[TASK 4.4]** Emit a two-body local dispatch from the cached unit ID.
   Test both alternatives and unknown/ambiguous results.
 - **[DECISION 4.D]** Define the precise evidence and CFG conditions for
@@ -1581,6 +1602,274 @@ initialization, write and mapping contract.
   unrecorded valid combination and a rejected unsupported one.
 - **[TASK 4.6]** Verify source shape and run the complete focused suite;
   present one case of each kind at Gate 4. Keep the reference path.
+
+**Progress 4.1:** The reserved `--generation-local-validity` option is parsed
+separately from the reference mode. Until local dispatch is implemented it
+fails explicitly rather than silently emitting reference code. CLI rejection
+cases and the existing generation-switch regressions pass after rebuilding
+`apple2tc`.
+
+**Task 4.2 — revised recording assumption and historical fixed-ROM proposal.**
+The user chose
+to specify the contract now rather than defer this task, and requested
+optional Disk II ROM support in addition to Apple II Plus ROM, matching
+whether a disk was mounted during collection. The
+user also noted that the reference implementation's rejection of `--rom`
+is not a reason to exclude it from the new path. The inventory currently
+classifies all low RAM as writable and upper memory as uncertain; no byte is
+proven immutable. That classification no longer prevents a guard-free
+single-body entry: the user has since selected the recording-coverage
+assumption above. Keep the existing reference option behavior unchanged.
+
+The original proposed scope covers the built-in Disk II ROM at `$C600-$C6FF` when a
+disk was mounted, and a fully initialized Apple II Plus ROM image at
+`$D000-$FFFF`. Preserve the emulator's current optional Disk II behavior:
+`a2_io_peek` and `a2_io_inspect` expose the controller ROM when at least one
+drive is mounted. When present, its bytes are fixed and immutable for
+generated code; otherwise do not silently install it. Match the interpreter's
+actual read, inspection and snapshot semantics rather than assuming all
+memory-view APIs are identical. Other peripheral addresses remain uncertain.
+
+**Disk-presence evidence decision:** Use a recording-wide flag captured from
+the actual mounted state at collection start. The user selected this over
+detecting a Disk II ROM region in the initial generation: the current initial
+generation starts empty, and saved
+segments describe generated/executed code, so absence of a ROM segment does
+not show that the controller was absent. A program can also read ROM bytes as
+data without executing them. One flag applies to all generations; changing
+disk presence during collection is not represented by this initial design.
+For older recordings without the flag, require an explicit disk-presence
+choice or a new recording; do not silently assume either presence or absence.
+Reject malformed or conflicting evidence explicitly. Preserve existing
+reference-mode and ordinary workflows until their compatibility is separately
+reviewed.
+
+Also support `--rom` in the experimental mode for an input ROM that fits in
+`$D000-$FFFF`, with the same bytes and initialization semantics used by the
+interpreter; reject a larger or conflicting image explicitly until its
+mapping is specified. `--language-card` and dynamic bank mapping remain
+unsupported by this fixed-ROM proof.
+
+The following contract is a historical proposal, not an implemented guarantee.
+The user subsequently chose the simpler recording-based approach documented
+under Progress 4.2b and 4.2c below. In particular, do not implement its
+host-wide lifecycle restrictions or immutable-byte proof without new evidence
+and review.
+
+1. **Image and evidence.** Only a byte supplied by a known, non-writable,
+   fully initialized Disk II or selected upper ROM range is eligible. The
+   image used for decoding, generated initialization and runtime reads must
+   be identical.
+   Compare any recorded first-executed instruction bytes and other relevant
+   recorded evidence against that image; reject conflicting or incomplete
+   evidence rather than silently substituting a ROM. Do not infer immutability
+   merely from a read-only disassembly range, an unobserved writer or a
+   first-execution observation.
+2. **Mapping.** While an experimental program relying on this proof is
+   runnable, a present Disk II ROM and upper reads must continue to resolve
+   to their exact ROM images. A read
+   *or* write of `$C080-$C08F` can change the language-card mapping even when
+   `--language-card` was not selected. Reject such accesses explicitly before
+   they change mapping, including calls through the public host I/O API.
+   Continue to reject CPU and `ram_poke` writes at `$C100-$FFFF`. Other
+   supported I/O and low-RAM writes retain their existing behavior. This is
+   an explicit temporary restriction, not an assertion that language-card
+   accesses do not occur.
+3. **Host mutations and lifecycle.** The host must enforce the fixed-ROM
+   invariant for the whole runnable interval, not just for generated CPU
+   stores. In particular, prevent `io_load_rom`, `io_restore_language_card`
+   and `io_write_upper_visible` from changing the image or mapping after it
+   becomes runnable. Establish the initial image and mapping before marking
+   the engine ready; `run_emulated` must fail closed while uninitialized.
+   `reset_regs` invalidates readiness until generated initialization restores
+   the agreed state. Repeated initialization must restore the same image;
+   reject host reinitialization or reboot before it can modify a runnable
+   fixed-ROM machine, unless a separately defined safe shutdown/restart
+   protocol is implemented. `set_regs`, `get_ram`/view refresh and probes
+   must not invalidate the proof. External code that circumvents the API by
+   casting away `get_ram()`'s constness remains outside the supported
+   contract, as in Phase 1.
+4. **Entry selection.** Under the recording-coverage assumption, omit a local
+   generation guard for a single-body entry with no evidenced opcode change,
+   including in RAM. This does not claim that its bytes are immutable.
+   For entries requiring selection or validation, use their complete static
+   dependencies, including overlapping streams; reject known conflicting or
+   unsupported alternatives. A dynamic operand is runtime data only when
+   established as such, and an overlapping opcode or static use remains a
+   dependency. Do not add per-entry byte or mapping comparisons to the
+   untracked case.
+5. **Compatibility and observability.** Apply fixed-ROM restrictions only
+   when experimental output actually relies on the proof. Preserve reference
+   output and preserve the existing optional Disk II behavior. Preserve cycle counts, probes,
+   register state and yields. Match the interpreter's simplified timing
+   model, not the external cycle CSV. No rule may depend on Bolo or another
+   specific game.
+
+The proposal is motivated by existing behavior: generated initialization
+copies ranges into `s_ram` and calls `io_load_rom`, while upper `peek` reads
+the language-card I/O state, not necessarily that flat copy. Both reads and
+writes of its soft switches alter mapping; `io_write_upper_visible` can
+even change visible ROM bytes. `get_ram` refreshes a view and is not itself
+an immutability guarantee. See
+[`system-inc.h`](../../include/apple2tc/system-inc.h),
+[`a2host.c`](../../lib/a2host/a2host.c),
+[`a2io.c`](../../lib/a2io/a2io.c), and
+[`language_card.c`](../../lib/a2io/language_card.c).
+
+If approved, perform these bounded subtasks in order:
+
+- **[TASK 4.2a]** Define and test how coherent initial bytes, first-execution
+  observations and generation evidence identify an opcode change, including
+  overlaps and continuations. Same-value snapshots are not change evidence;
+  missing evidence is not an immutable proof. If recorded semantic
+  alternatives cannot safely be handled under these rules, stop for a
+  decision rather than silently discarding an alternative.
+- **[TASK 4.2b]** Emit a guard-free one-body RAM entry with no evidenced
+  opcode change. Check its source shape and interpreter parity for a recorded
+  execution. A synthetic unrecorded mutation need not be rejected; document
+  the coverage limitation rather than presenting it as proof of correctness.
+- **[DECISION 4.2C — resolved]** Record initial disk presence as a global
+  run-data flag. For older recordings require an explicit presence choice
+  or a new recording. A single flag does not model changes in presence while
+  collecting; do not claim otherwise.
+- **[TASK 4.2c]** Capture and consume recording-wide disk-presence evidence
+  using the approved compatibility policy, including an explicit presence
+  choice for older recordings. Initialize and decode the Disk II ROM only
+  when present; test mounted and unmounted recordings, including a data-only
+  ROM read, and legacy/malformed/conflicting evidence. Presence of a ROM
+  does not supply disk media or reproduce disk contents; retain the normal
+  runtime media requirements. Preserve emulator and Disk II soft-switch
+  behavior.
+- **[TASK 4.2d — superseded]** Do not add a host-wide fixed-ROM lifecycle
+  contract. Use recording coverage rather than an immutability proof, and
+  address observed mapping-related divergences iteratively.
+- **[TASK 4.2e]** Permit supported `--rom` inputs in the experimental path
+  and carry the selected ROM image through representative-state construction
+  and generated initialization. Reject unsupported ranges and conflicting
+  recordings; keep reference option behavior unchanged.
+- **[TASK 4.2f — revised]** Check applicable recorded ROM instruction bytes
+  against the supplied image; reject recorded conflicts. Do not introduce an
+  immutable-byte classification or a host-wide lifecycle contract.
+- **[TASK 4.2g]** Emit guard-free entries for the covered ROMs under the new
+  mode. Assert their generated source shapes and compare registers, memory,
+  cycles, probes, and repeated execution with `a2run`, including both mounted
+  and unmounted disk cases; retain applicable tests of mapping and mutations
+  according to the reviewed contract.
+- **[REVIEW 4.2]** Show the generated entry, enforcement behavior and test
+  results before proceeding to Task 4.3. If the host integration requires a
+  materially different lifecycle or additional restrictions, stop for review.
+
+**Task 4.2a investigation:** The Phase 2 semantic inventory
+only contains the reference emitter's representative states. Reference
+representative selection deliberately ignores opcode sites handled locally,
+so different recorded opcodes can be absent from the semantic candidates even
+though they appear in `referenceInstructions` site variants. The existing
+site-composition test demonstrates two such alternatives at both `$0400` and
+`$0405`. Classifying an entry as unchanged from semantic candidates alone
+would therefore lose known evidence. Additionally, newer
+`GenerationInstructionEvidence` can record a changed opcode executed between
+saved segments, but currently only same-opcode operand evidence is consumed
+by the inventory; its opcode sample is not a complete body or write trace.
+The historical 96-generation Bolo recording inspected here has no such
+diagnostic field, and its initial generation has no code segments.
+
+**Decision received:** Collect changes from all relevant materialized states
+and recorded evidence, and explicitly reject an affected entry when a
+recorded alternative lacks a complete emit-ready body. Do not equate a single
+representative body with absence of recorded change, and do not infer missing
+opcode alternatives from incomplete samples. Independent composition remains
+subject to Decision 4.D.
+
+**Progress 4.2a:** The semantic inventory now reports `changedOpcodes` from
+known initial input bytes, first-execution opcodes, all materialized states,
+saved segments and recorded opcode-change samples. Equal values are not
+classified as a change. Opcode starts from overlapping streams are included.
+The diagnostic's samples and candidate inventory are not complete execution
+traces or complete emit-ready bodies; the report does not yet implement
+dispatch or rejection. Focused generation-switch tests cover initial-image
+differences, same-value segments, local sites omitted from representative
+body choices, diagnostic-only samples, overlapping starts and continuations.
+The `apple2tc` build and `bash tests/generation-switch-test.sh build` pass.
+
+**Ordering question after the disk-presence decision:** Task 4.2b currently
+precedes 4.2c, but enabling the experimental CLI for 4.2b without a disk
+choice would contradict the approved policy for existing recordings, which
+lack the new flag. Implementing disk-presence capture and compatibility first
+would allow 4.2b to use that policy from its first executable output. The
+alternative is to keep 4.2b internal/test-only until 4.2c supplies the CLI
+contract.
+
+**Ordering decision:** Implement disk-presence capture and compatibility
+before Task 4.2b.
+
+**Progress 4.2c:** `a2run`/`a2emu` collection records `Disk2Mounted` once at
+collection start, and the run-data reader accepts an optional boolean and
+rejects malformed values. The reserved experimental CLI accepts
+`--disk2-rom=present|absent` for legacy recordings, requires that choice
+when the field is missing, and rejects a conflicting choice. The experimental
+emitter remains unavailable. Mounted and unmounted collection, legacy,
+malformed and conflicting input, and existing generation regressions pass.
+The host can expose the recorded ROM without media and rejects mounted media
+when the recording says no disk; focused host checks pass. Disassembler
+selection and generated initialization are not connected yet. The `a2io-test`
+ROM checks pass, but its existing game-port silence check fails on unrelated
+`$C060/$C070` diagnostics.
+
+**Progress 4.2b and 4.2c:** Experimental output now emits a contiguous,
+guard-free body for entries with one available body and no recorded opcode
+change. Entries affected by recorded changes currently fail explicitly
+before execution; Tasks 4.3 and 4.4 will implement their dispatch. The
+no-transition fixture's source shape and modified RAM match, and its
+registers, normalized cycles, debug events and probes match `a2run` for
+both single-cycle and 1,000-cycle call budgets. This is a recording-coverage
+assumption, not proof against an unrecorded mutation.
+
+The disassembler and generated initialization now honor the recorded Disk II
+presence choice. Generated-program tests read the ROM as data without
+executing it: present without media returns the ROM byte, while absent returns
+the unmounted I/O value. The tests also check that the ROM image is emitted
+only when present. These cases originally used synthetic recording metadata;
+subsequent mounted and unmounted
+`a2run` recordings now exercise the data reads, register and RAM results,
+normalized cycles and repeated execution; the disk test's stop probe also
+matches. The complete generation regression script and `git diff --check`
+pass.
+
+**Pause before 4.2d:** The proposed fixed-ROM lifecycle enforcement and
+immutable-byte proof were written before the recording-coverage assumption
+was adopted. They add host-wide restrictions even though untracked RAM entries
+already rely on recording coverage rather than immutability. Confirm whether
+to implement those restrictions or simplify the remaining ROM tasks under the
+same recording-based contract. `--rom` and language-card support remain
+unimplemented in the experimental mode, and no fixed-ROM lifecycle guarantee
+is currently claimed.
+
+**Decision 4.2d:** Use the simpler recording-based contract. Preserve ROM
+initialization and runtime reads, implement practical `--rom` support, and
+handle observed unsupported behavior explicitly. Defer host-wide lifecycle
+enforcement and the immutability proof. This does not claim that arbitrary
+mapping changes are safe.
+
+**Progress 4.2e–4.2g:** The experimental path accepts ROM inputs up to
+`$3000` bytes and carries the selected image through representative-state
+construction and initialization. Executed first-instruction bytes conflicting
+with that image and oversized images are rejected. A shorter ROM's unfilled
+upper region reads as `$FF`, as in the interpreter. A recorded upper-ROM
+program executes a guard-free entry and matches `a2run` on modified RAM,
+registers, normalized cycles, probes and debug events for single-cycle and
+1,000-cycle call budgets. The Disk II comparisons cover ROM data reads, not
+execution of the Disk II firmware; mounted collection uses a disk image,
+whereas generated playback needs no media for the recorded-present ROM read.
+Neither test establishes arbitrary language-card mapping or media changes.
+The existing reference-mode `--rom` restriction is unchanged.
+
+**Review 4.2:** Stop before Task 4.3. Guard-free entries are emitted as
+contiguous translated instructions. Known changed entries are still explicit
+unsupported stubs; local validation and dispatch have not yet been enabled.
+Unrecorded opcode changes can execute stale code. The simpler ROM decision
+does not enforce fixed mapping or host lifecycle. The generation regression
+and local-validity tests pass. The unrelated pre-existing `a2io-test`
+game-port diagnostic failure remains outside this task.
 
 ### Phase 5: continuation, overlays and timing
 
@@ -1686,8 +1975,9 @@ initialization, write and mapping contract.
 - **[TASK 8.2]** Add an optimization regression showing a tracked write
   remains before validity selection. Implement the approved effect model and
   run the relevant IR tests.
-- **[TASK 8.3]** Add IR-C tests for writable single-body validity and two
-  local alternatives; compare interpreter registers, RAM and cycle events.
+- **[TASK 8.3]** Add IR-C tests for an untracked writable single body, a
+  single body requiring validity, and two local alternatives; compare
+  interpreter registers, RAM and cycle events under the recording assumption.
 - **[TASK 8.4]** Add independent-site, same-block and overlay cases, one at
   a time, including unknown rejection and simplified page-cross cycle parity.
   Test the relevant optimization levels.

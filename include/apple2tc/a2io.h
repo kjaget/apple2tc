@@ -315,6 +315,8 @@ typedef struct {
   a2_gameport_t gameport;
   /// Disk II controller state.
   a2_disk2_t disk2;
+  bool disk2_rom_override;
+  bool disk2_rom_present;
 
   /// Language card state.
   a2_language_card_t language_card;
@@ -362,6 +364,8 @@ static inline unsigned a2_io_keys_expect(const a2_iostate_t *io) {
 void a2_io_set_paddle(a2_iostate_t *io, unsigned n, uint8_t value);
 /// Press or release pushbutton \p n (0-2).
 void a2_io_set_button(a2_iostate_t *io, unsigned n, bool down);
+/// Select recorded Disk II ROM visibility independently of mounted media.
+void a2_io_set_disk2_rom_present(a2_iostate_t *io, bool present);
 uint8_t a2_io_peek(a2_iostate_t *io, uint16_t addr, unsigned cycles);
 /// Return the value of a CPU read without changing device state.
 uint8_t a2_io_inspect(const a2_iostate_t *io, uint16_t addr, unsigned cycles);

@@ -89,6 +89,13 @@ std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path) {
 
   auto res = std::make_unique<RuntimeData>();
 
+  auto disk2Mounted = root.find("Disk2Mounted");
+  if (disk2Mounted != root.end()) {
+    if (!disk2Mounted->is_boolean())
+      throw std::runtime_error("Invalid Disk2Mounted in " + path);
+    res->disk2Mounted = disk2Mounted->get<bool>();
+  }
+
   auto it = root.find("BaseStats");
   if (it != root.end()) {
     const json &bs = *it;
