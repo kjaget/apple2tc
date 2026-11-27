@@ -512,7 +512,8 @@ public:
   void printAsmListing();
   void printSimpleC(FILE *f);
   void printSimpleCGenerations(
-      FILE *f, const std::vector<Disas *> &states, FILE *semanticReport = nullptr);
+      FILE *f, const std::vector<Disas *> &states, FILE *semanticReport = nullptr,
+      bool localValidityShadow = false);
   void printMemoryDeclarations(FILE *f);
   void printMemoryInitialization(FILE *f);
   void printMemoryDefinitions(FILE *f);
@@ -584,7 +585,7 @@ private:
   void printAsmCodeRange(const AsmBlock &block, std::optional<uint32_t> &lastAddr);
   void printAsmDataRange(Range r);
 
-  void printSimpleCPrologue(FILE *f, bool generationAware = false);
+  void printSimpleCPrologue(FILE *f, bool generationAware = false, bool localValidityShadow = false);
   void printSimpleCEpilogue(FILE *f);
   void printSimpleCRange(
       SimpleCWriter *f,

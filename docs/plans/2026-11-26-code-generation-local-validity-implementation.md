@@ -1441,9 +1441,32 @@ initialization, write and mapping contract.
 - **[DECISION 3.D1]** Specify the signature, unit identity, dirty/invalid
   states and reverse-index invariants, including multiple dependents for an
   overlapping byte. Select a simple reference matcher for tests.
+  **Direction approved 2026-11-27:** Use an opt-in shadow unit for each
+  entry/continuation and compatible mapping context. Its signatures retain
+  all static opcode and operand dependencies, including unknown evidence.
+  Changed writes dirty every dependent unit, including overlapping entries
+  and suffixes; unchanged and unrelated writes do not. Resolve a dirty unit
+  with a straightforward full-signature matcher and cache a matching body,
+  no known match, ambiguous match, or unknown result. An incomplete candidate
+  whose known bytes match prevents a proven unique match. Do not read I/O or
+  unmodeled upper mappings as ordinary RAM. The existing selector remains
+  authoritative; a no-known-match result does not prove that an unrecorded
+  composed alternative is invalid.
 - **[TASK 3.1]** Add a unit test for one writable single-body signature:
   initial match, mismatch, restore and unknown. Implement the reference
   matcher without changing generated dispatch.
+- **Progress 3.1–3.3:** A C-compatible full-signature matcher distinguishes
+  unique, no-known-match, unknown and ambiguous results. It does not read
+  `$C000+` as ordinary RAM. Entry units are grouped by entry PC, originating
+  block PC, entry kind and language-card setting; unknown bytes remain
+  dependencies. A sparse sorted reverse index deduplicates each address/unit
+  pair while preserving multiple dependents. Initialization resolves against
+  actual RAM and is repeated after reset and generated memory loading. The
+  shadow resolver currently uses the same straightforward matcher as the test
+  oracle; comparisons against it verify cache and update propagation, not an
+  independent matching algorithm. Duplicate signatures within one unit are
+  coalesced, and identical constraint lists and signature lists are interned
+  across units in emitted shadow metadata.
 - **[TASK 3.2]** Add and test the address-to-unit index for one address,
   unrelated addresses and two overlapping dependents.
 - **[TASK 3.3]** Add shadow initialization from actual RAM and test reset
@@ -1454,22 +1477,90 @@ initialization, write and mapping contract.
 - **[TASK 3.5]** Extend focused tests to indirect, indexed, RMW and stack
   writes and a dynamic-operand/overlapping-opcode byte. Address any supported
   mutation route missing from phase 1's inventory before continuing.
+- **Progress 3.4–3.5:** `--local-validity-shadow` requires
+  `--generation-aware` and emits shadow metadata, initialization, changed-write
+  tracking and entry resolution. It does not select or reject execution; the
+  existing selector remains authoritative. Shadow hooks run through the
+  existing low-RAM write path, including public writes. Directed fixtures
+  check direct, indexed, indirect, RMW and stack writes, reset/reload, and a
+  dynamic operand overlapping another entry's opcode. The overlap test uses
+  synthetic diagnostic evidence to exercise the dynamic binding. Same-block
+  shadow execution also matches interpreter debug/probe events and cycle
+  accounting. Default generation does not emit shadow code.
 - **[TASK 3.6]** Add a repeated-entry/cache test with test-only counters:
   after initial resolution, 1,000 unchanged entries add zero full resolutions;
   a relevant change forces at most one lazy resolution before subsequent
   unchanged entries. Check unknown, ambiguity and restoration separately.
+- **Progress 3.6:** Test-only counters verify 1,000 repeated entries perform
+  no additional resolution for matching, no-known-match, unknown and
+  ambiguous results. A changed dependency causes one resolution on the next
+  entry; unchanged/unrelated writes cause none, and multiple writes before
+  entry coalesce. The counters are not present in normal generated output.
 - **[TASK 3.7]** Measure synthetic independent-site scaling and write-heavy
   versus entry-heavy workloads. If eager or hybrid comparison needs a
   prototype, keep it isolated and temporary; record code, memory and time.
+- **Progress 3.7:** `local-validity-benchmark` emits actual shadow source for
+  4, 16, 64 and 128 independent two-body sites with both 2 and 64 recorded
+  joint vectors. For each site count the emitted shadow source is
+  byte-identical across the two vector counts. Respectively, source sizes
+  were 2,527 / 8,190 / 31,074 / 62,031 bytes; metadata sizes including
+  struct padding and shadow state were 608 / 2,336 / 9,248 / 18,464 bytes;
+  address and dependent counts each equal the site count. These metadata
+  totals exclude generated machine code and the program's RAM.
+
+  One Debug-build run on 64 independent sites gave:
+
+  | Workload | Prototype | Changed writes / affected updates | Full resolutions | Entries | Time |
+  | --- | --- | ---: | ---: | ---: | ---: |
+  | Entry-heavy | Lazy | 1,000 / 1,000 | 1,000 | 1,000,000 | 5,763 us |
+  | Entry-heavy | Eager full match | 1,000 / 1,000 | 1,000 | 1,000,000 | 5,648 us |
+  | Write-heavy | Lazy | 1,000,000 / 1,000,000 | 1,000 | 1,000 | 17,121 us |
+  | Write-heavy | Eager full match | 1,000,000 / 1,000,000 | 1,000,000 | 1,000 | 31,358 us |
+  | 16-byte overlay | Lazy | 16,000 / 16,000 | 1,000 | 1,000 | 297 us |
+  | 16-byte overlay | Eager full match | 16,000 / 16,000 | 16,000 | 1,000 | 630 us |
+
+  The overlay metadata was 776 bytes. Eager is a test-only prototype that
+  immediately performs the same full match after each write, not an optimized
+  incremental mismatch-counter implementation; no separate eager generated
+  code or object-size measurement was made. These single-run synthetic
+  timings do not establish a general performance winner.
 - **[TASK 3.8]** Shadow-test a key that selects a known body while a non-key
   opcode or static operand still has the old value: reject on entry, allow
   unaffected blocks, then accept the completed or restored signature.
   Compare against the complete reference matcher; test cached rejection and
   no repeated resolution on unchanged entries.
+- **Progress 3.8:** The test uses the Phase 2 key finder to select a body on
+  one changed opcode while another static byte retains its old value. Full
+  shadow matching rejects the partial signature, an unrelated unit remains
+  valid, and completed and restored signatures select the expected bodies.
+  Repeated rejected and valid entries reuse their cached results. This is a
+  shadow test only; generated execution still uses the reference selector.
 - **[DECISION 3.D2]** Choose lazy, eager or hybrid policy from the evidence.
   State how the selection key, all validation dependencies, invalid results
   and partial writes are handled and which fast-path work remains. Stop at
   Gate 3.
+  **Direction approved 2026-11-27:** Use lazy resolution provisionally. A
+  changed dependency dirties every affected unit; the first subsequent entry
+  matches the complete static signature and caches the result. Unchanged and
+  unrelated writes do not dirty it. A compact key may narrow candidate bodies
+  but must never replace full validation; if no sound key is available, fall
+  back to complete matching. Future authoritative dispatch must reject an
+  unknown, ambiguous or no-match result before executing that affected entry,
+  while allowing partial writes and unaffected entries. Repeated entries use
+  the cached result with no signature scan. The synthetic comparison does not
+  rule out a more efficient incremental eager or hybrid policy; revisit if
+  representative measurements justify it.
+
+  **Gate 3:** Stop before Phase 4. Shadow results are diagnostic, not yet
+  authoritative: the inventory still does not establish all composed
+  alternatives or supported upper-memory mapping semantics. No runtime
+  decision relies on the prototype keys. Full matching in the current shadow
+  also reuses the reference matcher, so the tests independently exercise
+  invalidation and caching but do not compare two matching implementations.
+  Focused validation passed with `cmake --build build --target apple2tc
+  local-validity-test local-validity-index-test local-validity-benchmark`,
+  both local validity tests, `build/tests/apple2tc/local-validity-benchmark`,
+  `bash tests/generation-switch-test.sh build` and `git diff --check`.
 
 ### Phase 4: local dispatch
 

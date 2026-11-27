@@ -49,6 +49,9 @@ trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
   "$tmp/switch.log" "$tmp/preloaded.log" "$tmp/delayed.log" \
   "$tmp/no-transition.log" "$tmp/same-block.log" \
   "$tmp/generation-switch-generated.c" "$tmp/generate.log" "$tmp/driver.o" \
+  "$tmp/shadow-generated.c" "$tmp/shadow-generate.log" "$tmp/shadow-driver.o" \
+  "$tmp/shadow-run" "$tmp/shadow-writes.b33" "$tmp/shadow-writes.json" \
+  "$tmp/shadow-writes.log" \
   "$tmp/switch-duplicate.json" "$tmp/switch-duplicate-generated.c" \
   "$tmp/generated-run" "$tmp/generated.out" "$tmp/generation-aware-generate.log" \
   "$tmp/validity-rmw-generation-aware.log" "$tmp/validity-rmw-aware.out" \
@@ -70,6 +73,8 @@ trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
   "$tmp/same-block-yield-one.ram" "$tmp/same-block-yield-one.ram.regs" \
   "$tmp/same-block-yield-bulk.trace" "$tmp/same-block-yield-bulk.probes" \
   "$tmp/same-block-yield-bulk.ram" "$tmp/same-block-yield-bulk.ram.regs" \
+  "$tmp/same-block-shadow.trace" "$tmp/same-block-shadow.probes" \
+  "$tmp/same-block-shadow.ram" "$tmp/same-block-shadow.ram.regs" \
   "$tmp/generated-aware.out" "$tmp/same-block-aware.out" \
   "$tmp/same-block-generation-aware.log" "$tmp/unknown-generation-aware.log" \
   "$tmp/unknown-driver.o" "$tmp/unknown-run" "$tmp/delayed-aware.out" \
@@ -97,6 +102,7 @@ trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
 "$build/tools/a6502/a6502" generation-switch-delayed.s "$tmp/delayed.b33"
 "$build/tools/a6502/a6502" generation-switch-no-transition.s "$tmp/no-transition.b33"
 "$build/tools/a6502/a6502" generation-same-block.s "$tmp/same-block.b33"
+"$build/tools/a6502/a6502" generation-shadow-writes.s "$tmp/shadow-writes.b33"
 "$build/tools/a6502/a6502" generation-validity-rmw.s "$tmp/validity-rmw.b33"
 "$build/tools/a6502/a6502" generation-validity-indirect-hit.s \
   "$tmp/validity-indirect-hit.b33"
@@ -143,6 +149,11 @@ for name in switch preloaded delayed no-transition same-block validity-rmw valid
     exit 1
   fi
 done
+if ! "$build/tools/a2run/a2run" "$tmp/shadow-writes.b33" --collect --limit=20 --frames=150 \
+    --out="$tmp/shadow-writes.json" >"$tmp/shadow-writes.log" 2>&1; then
+  cat "$tmp/shadow-writes.log" >&2
+  exit 1
+fi
 if ! "$build/tools/a2run/a2run" "$tmp/stack-written-code.b33" --collect --limit=20 \
     --frames=150 --snapshot-at=0380 --snapshot-out="$tmp/stack-written-code.ram" \
     --out="$tmp/stack-written-code.json" >"$tmp/stack-written-code.log" 2>&1; then
@@ -339,6 +350,10 @@ with tempfile.TemporaryDirectory(dir=tmp) as report_dir:
     bad = subprocess.run([str(apple2tc), str(tmp / "same-block.b33"),
                           f"--semantic-inventory={report_path}"], capture_output=True)
     assert bad.returncode != 0 and b"requires --generation-aware" in bad.stderr
+    bad = subprocess.run([str(apple2tc), str(tmp / "same-block.b33"),
+                          "--local-validity-shadow"], capture_output=True)
+    assert bad.returncode != 0 and b"requires --generation-aware" in bad.stderr
+    assert b"APPLE2TC_LOCAL_VALIDITY_SHADOW" not in baseline.stdout
     for path in ("", str(pathlib.Path(report_dir) / "missing" / "report.json")):
         bad = subprocess.run(command + [f"--semantic-inventory={path}"], capture_output=True)
         assert bad.returncode != 0 and bad.stderr
@@ -378,6 +393,29 @@ with tempfile.TemporaryDirectory(dir=tmp) as fixture_dir:
     block_key = next(e["selectionKey"] for e in report["entryOpcodes"] if e["pc"] == 0x340)
     assert block_key["status"] == "single-body" and block_key["addresses"] == []
     assert block_key["validationSizes"][0]["knownAndUnknownDependencies"] == 3
+    data = json.loads(recording.read_text())
+    first = next(i for i in data["FirstInstructions"] if i[0] == 0x340)
+    first[4] = True
+    data["GenerationInstructionEvidence"] = {
+        "version": 1, "generations": [{"generation": 0, "sites": [{
+            "pc": 0x340, "firstBytes": first[1:4],
+            "sameOpcodeDifferentOperands": {
+                "executions": 1, "bytes": [first[1], 0x61, first[3]]}
+        }]}]
+    }
+    recording.write_text(json.dumps(data))
+    generated, obj, exe = fixture / "shadow-generated.c", fixture / "driver.o", fixture / "run"
+    with generated.open("wb") as stream:
+        subprocess.run([str(apple2tc), str(binary), "--generation-aware",
+                        "--local-validity-shadow", f"--run-data={recording}",
+                        f"--code-at={code_at}"], check=True, stdout=stream)
+    subprocess.run(["cc", "-std=c11", "-I../include", f"-I{fixture}", "-c",
+                    "local-validity-overlap-driver.c", "-o", str(obj)], check=True)
+    build = apple2tc.parent.parent.parent
+    subprocess.run(["c++", str(obj), str(build / "lib/a2host/liba2host.a"),
+                    str(build / "lib/a2io/liba2io.a"), "-pthread", "-lm", "-o", str(exe)],
+                   check=True)
+    subprocess.run([str(exe)], check=True)
 
 preloaded = read_case("preloaded", [0x11, 0x22], 0x60)
 first = {entry[0]: entry[1:] for entry in preloaded["FirstInstructions"]}
@@ -1239,6 +1277,16 @@ c++ "$tmp/yield-driver.o" "$build/lib/a2host/liba2host.a" \
 "$tmp/yield-bulk-run" "$tmp/same-block-timing.probe" \
   "$tmp/same-block-yield-bulk.probes" "$tmp/same-block-yield-bulk.ram" 1000 \
   >"$tmp/same-block-yield-bulk.trace"
+"$build/tools/apple2tc/apple2tc" "$tmp/same-block.b33" --generation-aware \
+  --local-validity-shadow --run-data="$tmp/same-block.json" \
+  >"$tmp/generation-switch-generated.c" 2>"$tmp/shadow-generate.log"
+cc -std=c11 -I../include -I"$tmp" -c generation-switch-yield-driver.c \
+  -o "$tmp/yield-driver.o"
+c++ "$tmp/yield-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/yield-bulk-run"
+"$tmp/yield-bulk-run" "$tmp/same-block-timing.probe" \
+  "$tmp/same-block-shadow.probes" "$tmp/same-block-shadow.ram" 1 \
+  >"$tmp/same-block-shadow.trace"
 python3 - "$tmp" <<'PY'
 import pathlib
 import re
@@ -1280,7 +1328,7 @@ def probes(path):
     lines = path.read_text().splitlines()
     return lines[:lines.index("0380") + 1] if "0380" in lines else lines
 
-for name in ("same-block-yield-one", "same-block-yield-bulk"):
+for name in ("same-block-yield-one", "same-block-yield-bulk", "same-block-shadow"):
     observed = events(tmp / f"{name}.trace")
     observed = [(cycles - costs[pc], pc) for cycles, pc in observed]
     offset = interpreter_events[0][0] - observed[0][0]
@@ -1305,6 +1353,27 @@ for name in ("same-block-yield-one", "same-block-yield-bulk"):
         raise SystemExit(f"FAIL: {name} same-block transition cycles differ")
 print("Intra-block transition debug/probe events and yield cycle accounting match")
 PY
+"$build/tools/apple2tc/apple2tc" "$tmp/same-block.b33" --generation-aware \
+  --local-validity-shadow --run-data="$tmp/same-block.json" >"$tmp/shadow-generated.c" \
+  2>"$tmp/shadow-generate.log"
+cc -std=c11 -I../include -I"$tmp" -c local-validity-shadow-driver.c -o "$tmp/shadow-driver.o"
+c++ "$tmp/shadow-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/shadow-run"
+"$tmp/shadow-run"
+"$build/tools/apple2tc/apple2tc" "$tmp/shadow-writes.b33" --generation-aware \
+  --local-validity-shadow --run-data="$tmp/shadow-writes.json" >"$tmp/shadow-generated.c" \
+  2>"$tmp/shadow-generate.log"
+cc -std=c11 -I../include -I"$tmp" -c local-validity-writes-driver.c -o "$tmp/shadow-driver.o"
+c++ "$tmp/shadow-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/shadow-run"
+"$tmp/shadow-run"
+"$build/tools/apple2tc/apple2tc" "$tmp/stack-written-code.b33" --generation-aware \
+  --local-validity-shadow --run-data="$tmp/stack-written-code.json" \
+  >"$tmp/shadow-generated.c" 2>"$tmp/shadow-generate.log"
+cc -std=c11 -I../include -I"$tmp" -c local-validity-stack-driver.c -o "$tmp/shadow-driver.o"
+c++ "$tmp/shadow-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/shadow-run"
+"$tmp/shadow-run"
 "$build/tools/apple2tc/apple2tc" "$tmp/switch.b33" --generation-aware \
   --run-data="$tmp/switch.json" >"$tmp/generation-switch-generated.c" \
   2>"$tmp/generation-aware-generate.log"

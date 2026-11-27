@@ -67,6 +67,7 @@ static void printHelp() {
   fprintf(stderr, "  --asm               Generate asm listing (default)\n");
   fprintf(stderr, "  --simple-c          Generate simple C code\n");
   fprintf(stderr, "  --generation-aware  Generate Simple C with runtime code-state dispatch\n");
+  fprintf(stderr, "  --local-validity-shadow  Track local validity without changing dispatch\n");
   fprintf(stderr, "  --semantic-inventory=f  Write generation body inventory to a JSON file\n");
   fprintf(stderr, "  --language-card     Enable language-card mapping (requires a new recording)\n");
   fprintf(stderr, "  --ir                Generate IR\n");
@@ -99,6 +100,7 @@ int main(int argc, char **argv) {
   };
   bool noGenerations = false;
   bool generationAware = false;
+  bool localValidityShadow = false;
   bool languageCard = false;
   bool preserveRetAddr = false;
   bool altExits = false;
@@ -140,6 +142,10 @@ int main(int argc, char **argv) {
     if (strcmp(argv[i], "--generation-aware") == 0) {
       action = Action::GenSimpleC;
       generationAware = true;
+      continue;
+    }
+    if (strcmp(argv[i], "--local-validity-shadow") == 0) {
+      localValidityShadow = true;
       continue;
     }
     constexpr char semanticInventoryArg[] = "--semantic-inventory=";
@@ -291,6 +297,10 @@ int main(int argc, char **argv) {
     fprintf(stderr, "--semantic-inventory requires --generation-aware\n");
     return 2;
   }
+  if (localValidityShadow && !generationAware) {
+    fprintf(stderr, "--local-validity-shadow requires --generation-aware\n");
+    return 2;
+  }
 
   // Load the input binary.
   auto [binary, start] = loadInputBinary(inputPath.c_str(), rom);
@@ -374,7 +384,8 @@ int main(int argc, char **argv) {
             return 2;
           }
         }
-        generationStates.front()->printSimpleCGenerations(stdout, states, report.get());
+        generationStates.front()->printSimpleCGenerations(
+            stdout, states, report.get(), localValidityShadow);
         if (report && fclose(report.release()) != 0) {
           perror(semanticInventoryPath.c_str());
           return 2;

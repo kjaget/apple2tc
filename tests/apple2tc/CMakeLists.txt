@@ -13,3 +13,15 @@ target_link_libraries(generation-state-canonicalization-test d6502)
 
 add_executable(semantic-body-test semantic-body-test.cpp)
 target_include_directories(semantic-body-test PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
+
+add_executable(local-validity-test local-validity-test.c)
+target_include_directories(local-validity-test PRIVATE ${APPLE2TC_ROOT_DIR}/include)
+
+add_executable(local-validity-index-test local-validity-index-test.cpp)
+target_include_directories(local-validity-index-test PRIVATE
+  ${APPLE2TC_ROOT_DIR}/include ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
+
+add_executable(local-validity-benchmark
+  local-validity-benchmark.cpp ${APPLE2TC_ROOT_DIR}/tools/apple2tc/LocalValidityShadow.cpp)
+target_include_directories(local-validity-benchmark PRIVATE
+  ${APPLE2TC_ROOT_DIR}/include ${APPLE2TC_ROOT_DIR}/tools/apple2tc)

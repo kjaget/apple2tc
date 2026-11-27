@@ -13,6 +13,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef APPLE2TC_LOCAL_VALIDITY_SHADOW
+#include "apple2tc/local-validity.h"
+static void local_shadow_initialize(void);
+static void local_shadow_write(uint16_t address, uint8_t old_value, uint8_t new_value);
+#endif
+
 static uint16_t s_pc = 0;
 static uint8_t s_a = 0;
 static uint8_t s_x = 0;
@@ -96,6 +102,9 @@ void reset_regs(void) {
   s_generation_write_origin = 0xFFFF;
   generation_initialize_validity();
 #endif
+#ifdef APPLE2TC_LOCAL_VALIDITY_SHADOW
+  local_shadow_initialize();
+#endif
 }
 
 void set_regs(regs_t r) {
@@ -157,6 +166,9 @@ static inline void ram_poke_impl(uint16_t addr, uint8_t value) {
       s_generation_last_write_old_value = old_value;
       s_generation_last_write_new_value = value;
     }
+#ifdef APPLE2TC_LOCAL_VALIDITY_SHADOW
+    local_shadow_write(addr, old_value, value);
+#endif
   }
 #endif
 }

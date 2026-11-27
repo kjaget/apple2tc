@@ -18,6 +18,7 @@ add_executable(apple2tc
   IRC1.cpp IRC1.h
   PrintSimpleC.cpp
   SemanticBody.cpp SemanticBody.h SemanticKey.h
+  LocalValidityShadow.cpp LocalValidityShadow.h LocalValidityIndex.h
   ir/IR.cpp ir/ValueList.h ir/IR.h ir/IRUtil.cpp ir/IRUtil.h
   ir/IRDump.cpp ir/IRDump.h
   )

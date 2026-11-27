@@ -9,6 +9,7 @@
 /// any optimizations.
 
 #include "Disas.h"
+#include "LocalValidityShadow.h"
 #include "SemanticBody.h"
 #include "SemanticKey.h"
 
@@ -262,9 +263,11 @@ static std::set<uint16_t> generationTransitionBoundaries(
 
 } // namespace
 
-void Disas::printSimpleCPrologue(FILE *f, bool generationAware) {
+void Disas::printSimpleCPrologue(FILE *f, bool generationAware, bool localValidityShadow) {
   if (generationAware)
     fprintf(f, "#define APPLE2TC_GENERATION_AWARE 1\n");
+  if (localValidityShadow)
+    fprintf(f, "#define APPLE2TC_LOCAL_VALIDITY_SHADOW 1\n");
   fprintf(f, "\n#include \"apple2tc/system-inc.h\"\n\n");
 
   printMemoryDeclarations(f);
@@ -291,6 +294,8 @@ void Disas::printSimpleCPrologue(FILE *f, bool generationAware) {
             "  s_generation_write_event_valid = false;\n"
             "  s_generation_write_origin = 0xFFFF;\n"
             "  generation_initialize_validity();\n");
+  if (localValidityShadow)
+    fprintf(f, "  local_shadow_initialize();\n");
   fprintf(f, "}\n");
 }
 
@@ -426,7 +431,7 @@ public:
   explicit SimpleCGenerationPlan(const std::vector<Disas *> &states) : states_(states) {
     buildCandidateInventory();
   }
-  void emit(FILE *f, FILE *semanticReport);
+  void emit(FILE *f, FILE *semanticReport, bool localValidityShadow);
 
 private:
   void buildCandidateInventory();
@@ -470,14 +475,14 @@ private:
   void emitRuntimeHelpers(FILE *f, const ValidityMetadata &metadata);
   BodyInventory buildBodyInventory(
       const Disas::SimpleCGenerationContext &generation, const std::set<uint16_t> &resumePCs);
-  void emitDispatch(FILE *f, const BodyInventory &inventory);
+  void emitDispatch(FILE *f, const BodyInventory &inventory, bool localValidityShadow);
   void reportSemanticInventory(
       FILE *f, const ValidityMetadata &metadata, const BodyInventory &reference);
 };
 
 void Disas::printSimpleCGenerations(
-    FILE *f, const std::vector<Disas *> &states, FILE *semanticReport) {
-  SimpleCGenerationPlan(states).emit(f, semanticReport);
+    FILE *f, const std::vector<Disas *> &states, FILE *semanticReport, bool localValidityShadow) {
+  SimpleCGenerationPlan(states).emit(f, semanticReport, localValidityShadow);
 }
 
 void SimpleCGenerationPlan::buildCandidateInventory() {
@@ -1460,7 +1465,8 @@ void SimpleCGenerationPlan::reportSemanticInventory(
     throw std::runtime_error("failed to write semantic inventory report");
 }
 
-void SimpleCGenerationPlan::emitDispatch(FILE *f, const BodyInventory &inventory) {
+void SimpleCGenerationPlan::emitDispatch(
+    FILE *f, const BodyInventory &inventory, bool localValidityShadow) {
   const std::vector<size_t> &representativeStates = representativeStates_;
   const auto &bodyByIndex = inventory.bodyByIndex;
   const auto &pcBodies = inventory.bodiesByPC;
@@ -1495,8 +1501,9 @@ void SimpleCGenerationPlan::emitDispatch(FILE *f, const BodyInventory &inventory
       "    error_handler(s_pc);\n"
       "    return;\n"
       "  }\n"
+      "%s"
       "  switch (s_pc) {\n",
-      representativeStates.size());
+      representativeStates.size(), localValidityShadow ? "  local_shadow_enter(s_pc);\n" : "");
   for (const auto &[pc, bodies] : pcBodies) {
     if (bodies.size() == 1) {
       const auto &[bodyIndex, candidates] = *bodies.begin();
@@ -1573,7 +1580,7 @@ void SimpleCGenerationPlan::emitDispatch(FILE *f, const BodyInventory &inventory
   fprintf(f, "}\n");
 }
 
-void SimpleCGenerationPlan::emit(FILE *f, FILE *semanticReport) {
+void SimpleCGenerationPlan::emit(FILE *f, FILE *semanticReport, bool localValidityShadow) {
   const std::vector<Disas *> &states = states_;
   if (states.empty())
     throw std::runtime_error("--generation-aware requires at least one materialized state");
@@ -1590,13 +1597,19 @@ void SimpleCGenerationPlan::emit(FILE *f, FILE *semanticReport) {
   generationContext.opcodeSiteAddresses = localOpcodeSites;
   generationContext.opcodeSites = opcodeSites_;
 
-  base.printSimpleCPrologue(f, true);
+  std::optional<semantic_body::Inventory> shadowInventory;
+  if (localValidityShadow)
+    shadowInventory.emplace(
+        SemanticInventoryBuilder::build(states_, representativeStates_, generationResumePCs));
+  base.printSimpleCPrologue(f, true, localValidityShadow);
+  if (shadowInventory)
+    emitLocalValidityShadow(f, *shadowInventory);
   emitValidityTables(f, metadata);
   emitRuntimeHelpers(f, metadata);
   BodyInventory bodyInventory = buildBodyInventory(generationContext, generationResumePCs);
   if (semanticReport)
     reportSemanticInventory(semanticReport, metadata, bodyInventory);
-  emitDispatch(f, bodyInventory);
+  emitDispatch(f, bodyInventory, localValidityShadow);
 
   base.printSimpleCEpilogue(f);
 }
