@@ -511,7 +511,8 @@ public:
   void run(bool noGenerations);
   void printAsmListing();
   void printSimpleC(FILE *f);
-  void printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states);
+  void printSimpleCGenerations(
+      FILE *f, const std::vector<Disas *> &states, FILE *semanticReport = nullptr);
   void printMemoryDeclarations(FILE *f);
   void printMemoryInitialization(FILE *f);
   void printMemoryDefinitions(FILE *f);
@@ -543,6 +544,7 @@ public:
 
 private:
   friend class SimpleCGenerationPlan;
+  friend class SemanticInventoryBuilder;
 
   /// Merge the `--code-at` edges into runData_, creating it if there is no
   /// recording at all. Must run before the branch targets are turned into work.

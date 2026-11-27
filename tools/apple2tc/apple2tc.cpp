@@ -54,6 +54,12 @@ static std::tuple<std::vector<uint8_t>, uint16_t> loadInputBinary(const char *in
 }
 
 static const char *s_appPath;
+struct FileCloser {
+  void operator()(FILE *file) const {
+    fclose(file);
+  }
+};
+
 static void printHelp() {
   fprintf(stderr, "syntax: %s [options] input_file\n", s_appPath);
   fprintf(stderr, "  -v<number>          Verbosity level\n");
@@ -61,6 +67,7 @@ static void printHelp() {
   fprintf(stderr, "  --asm               Generate asm listing (default)\n");
   fprintf(stderr, "  --simple-c          Generate simple C code\n");
   fprintf(stderr, "  --generation-aware  Generate Simple C with runtime code-state dispatch\n");
+  fprintf(stderr, "  --semantic-inventory=f  Write generation body inventory to a JSON file\n");
   fprintf(stderr, "  --language-card     Enable language-card mapping (requires a new recording)\n");
   fprintf(stderr, "  --ir                Generate IR\n");
   fprintf(stderr, "  --irc1              Generate C1 representation of the IR\n");
@@ -110,6 +117,7 @@ int main(int argc, char **argv) {
   std::string inlineStrPath;
   std::string coveragePath;
   std::string knownDataPath;
+  std::string semanticInventoryPath;
   std::optional<unsigned> generationState;
   bool rom = false;
   for (int i = 1; i < argc; ++i) {
@@ -132,6 +140,15 @@ int main(int argc, char **argv) {
     if (strcmp(argv[i], "--generation-aware") == 0) {
       action = Action::GenSimpleC;
       generationAware = true;
+      continue;
+    }
+    constexpr char semanticInventoryArg[] = "--semantic-inventory=";
+    if (strncmp(argv[i], semanticInventoryArg, sizeof(semanticInventoryArg) - 1) == 0) {
+      semanticInventoryPath = argv[i] + sizeof(semanticInventoryArg) - 1;
+      if (semanticInventoryPath.empty()) {
+        fprintf(stderr, "--semantic-inventory requires an output path\n");
+        return 2;
+      }
       continue;
     }
     if (strcmp(argv[i], "--language-card") == 0) {
@@ -270,6 +287,10 @@ int main(int argc, char **argv) {
     fprintf(stderr, "--generation-aware requires --run-data\n");
     return 2;
   }
+  if (!semanticInventoryPath.empty() && !generationAware) {
+    fprintf(stderr, "--semantic-inventory requires --generation-aware\n");
+    return 2;
+  }
 
   // Load the input binary.
   auto [binary, start] = loadInputBinary(inputPath.c_str(), rom);
@@ -345,7 +366,19 @@ int main(int argc, char **argv) {
         states.reserve(generationStates.size());
         for (const auto &state : generationStates)
           states.push_back(state.get());
-        generationStates.front()->printSimpleCGenerations(stdout, states);
+        std::unique_ptr<FILE, FileCloser> report;
+        if (!semanticInventoryPath.empty()) {
+          report.reset(fopen(semanticInventoryPath.c_str(), "wt"));
+          if (!report) {
+            perror(semanticInventoryPath.c_str());
+            return 2;
+          }
+        }
+        generationStates.front()->printSimpleCGenerations(stdout, states, report.get());
+        if (report && fclose(report.release()) != 0) {
+          perror(semanticInventoryPath.c_str());
+          return 2;
+        }
       } else {
         dis->printSimpleC(stdout);
       }

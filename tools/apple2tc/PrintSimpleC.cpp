@@ -9,6 +9,8 @@
 /// any optimizations.
 
 #include "Disas.h"
+#include "SemanticBody.h"
+#include "SemanticKey.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -17,6 +19,7 @@
 #include "apple2tc/apple2iodefs.h"
 #include "apple2tc/apple2plus_rom.h"
 #include "apple2tc/support.h"
+#include "nlohmann/json.hpp"
 
 class SimpleCWriter {
 public:
@@ -423,7 +426,7 @@ public:
   explicit SimpleCGenerationPlan(const std::vector<Disas *> &states) : states_(states) {
     buildCandidateInventory();
   }
-  void emit(FILE *f);
+  void emit(FILE *f, FILE *semanticReport);
 
 private:
   void buildCandidateInventory();
@@ -468,10 +471,13 @@ private:
   BodyInventory buildBodyInventory(
       const Disas::SimpleCGenerationContext &generation, const std::set<uint16_t> &resumePCs);
   void emitDispatch(FILE *f, const BodyInventory &inventory);
+  void reportSemanticInventory(
+      FILE *f, const ValidityMetadata &metadata, const BodyInventory &reference);
 };
 
-void Disas::printSimpleCGenerations(FILE *f, const std::vector<Disas *> &states) {
-  SimpleCGenerationPlan(states).emit(f);
+void Disas::printSimpleCGenerations(
+    FILE *f, const std::vector<Disas *> &states, FILE *semanticReport) {
+  SimpleCGenerationPlan(states).emit(f, semanticReport);
 }
 
 void SimpleCGenerationPlan::buildCandidateInventory() {
@@ -1253,6 +1259,207 @@ SimpleCGenerationPlan::BodyInventory SimpleCGenerationPlan::buildBodyInventory(
   return inventory;
 }
 
+void SimpleCGenerationPlan::reportSemanticInventory(
+    FILE *f, const ValidityMetadata &metadata, const BodyInventory &reference) {
+  using namespace semantic_body;
+  using nlohmann::json;
+  const Inventory inventory =
+      SemanticInventoryBuilder::build(states_, representativeStates_, metadata.resumePCs);
+  json candidates = json::array();
+  std::map<uint16_t, std::map<uint16_t, std::vector<json>>> opcodeEvidence;
+  std::map<uint16_t, std::vector<KeySignature>> keySignatures;
+  std::vector<std::map<uint16_t, size_t>> candidateReference(representativeStates_.size());
+  for (const auto &[pc, referenceBodies] : reference.bodiesByPC)
+    for (const auto &[id, supportingCandidates] : referenceBodies)
+      for (size_t candidate : supportingCandidates)
+        if (!candidateReference.at(candidate).emplace(pc, id).second)
+          throw std::runtime_error(format("multiple reference bodies at $%04X", pc));
+  auto reportCandidate = [&](size_t candidate) {
+    const Candidate &semanticCandidate = inventory.candidates.at(candidate);
+    const Disas &state = *states_.at(semanticCandidate.state);
+    json entries = json::array();
+    std::set<uint16_t> reportedPCs;
+    for (const EntryEvidence &semanticEntry : semanticCandidate.entries) {
+      const BodyDescriptor &body = inventory.bodies.values().at(semanticEntry.body);
+      const uint16_t entryPC = body.entry.pc;
+      KeySignature signature{semanticEntry.body, {}};
+      auto addDependency = [&](uint16_t address, std::optional<uint8_t> value) {
+        auto [it, inserted] = signature.bytes.emplace(address, value);
+        if (!inserted && it->second != value)
+          it->second = std::nullopt;
+      };
+      json evidence = json::array();
+      json staticDependencies = json::array();
+      for (const ByteEvidence &item : semanticEntry.bytes) {
+        json byte{{"pc", item.instructionPC}, {"offset", item.byteOffset},
+                  {"address", item.address}, {"value", item.value}};
+        switch (item.mapping) {
+        case MemoryKind::Unmapped: byte["mapping"] = "unmapped"; break;
+        case MemoryKind::Writable: byte["mapping"] = "writable"; break;
+        case MemoryKind::ReadOnly: byte["mapping"] = "read-only"; break;
+        case MemoryKind::IO: byte["mapping"] = "io"; break;
+        }
+        switch (item.source) {
+        case EvidenceSource::InitialImage: byte["source"] = "initial-image"; break;
+        case EvidenceSource::FirstExecution: byte["source"] = "first-execution"; break;
+        case EvidenceSource::SavedSegment: byte["source"] = "saved-segment"; break;
+        case EvidenceSource::Unknown: byte["source"] = "unknown"; break;
+        }
+        switch (item.mutability) {
+        case Mutability::Writable: byte["mutability"] = "writable"; break;
+        case Mutability::ProvenImmutable: byte["mutability"] = "proven-immutable"; break;
+        case Mutability::Uncertain: byte["mutability"] = "uncertain"; break;
+        }
+        if (item.generation)
+          byte["generation"] = *item.generation;
+        if (item.byteOffset == 0) {
+          addDependency(item.address, item.source == EvidenceSource::Unknown
+                                          ? std::nullopt : std::optional<uint8_t>(item.value));
+          json observation{{"candidate", candidate}, {"value", item.value},
+                           {"source", byte["source"]},
+                           {"firstExecutedValue", item.firstExecutedOpcode}};
+          if (item.generation)
+            observation["generation"] = *item.generation;
+          opcodeEvidence[entryPC][item.instructionPC].push_back(std::move(observation));
+        } else {
+          const auto binding = std::find_if(
+              body.operands.begin(), body.operands.end(), [&](const OperandBinding &operand) {
+                return operand.instructionPC == item.instructionPC &&
+                       operand.byteOffset == item.byteOffset;
+              });
+          if (binding != body.operands.end() && binding->kind == OperandKind::Constant)
+            staticDependencies.push_back(byte);
+          if (binding != body.operands.end() && binding->kind != OperandKind::Dynamic)
+            addDependency(item.address,
+                          binding->kind == OperandKind::Constant &&
+                                  item.source != EvidenceSource::Unknown
+                              ? std::optional<uint8_t>(item.value) : std::nullopt);
+        }
+        evidence.push_back(std::move(byte));
+      }
+
+      json entry{{"pc", body.entry.pc},
+                 {"blockPC", body.entry.blockPC},
+                 {"kind", body.entry.kind == EntryKind::Continuation ? "continuation" : "block"},
+                 {"baseCycles", body.entry.baseCycles},
+                 {"chargesBlockEntry", body.entry.chargesBlockEntry},
+                 {"misaligned", body.entry.misaligned},
+                 {"invalid", body.entry.invalid},
+                 {"instructions", json::array()},
+                 {"operands", json::array()},
+                 {"staticDependencies", std::move(staticDependencies)},
+                 {"referenceInstructions", json::array()},
+                 {"edges", json::array()},
+                 {"bytes", std::move(evidence)}};
+      std::set<uint16_t> dependencies;
+      for (const auto &inst : body.opcodes.instructions)
+        dependencies.insert(inst.pc);
+      for (const auto &operand : body.operands)
+        if (operand.kind == OperandKind::Constant)
+          dependencies.insert((uint16_t)(operand.instructionPC + operand.byteOffset));
+      entry["knownDependencyCount"] = dependencies.size();
+      entry["template"] = semanticEntry.opcodeTemplate;
+      entry["body"] = semanticEntry.body;
+      const auto referenceBody = candidateReference[candidate].find(entryPC);
+      if (referenceBody == candidateReference[candidate].end())
+        throw std::runtime_error(format("semantic inventory candidate missing at $%04X",
+                                        entryPC));
+      entry["referenceBody"] = referenceBody->second;
+      for (const auto &inst : body.opcodes.instructions) {
+        entry["instructions"].push_back({{"pc", inst.pc}, {"opcode", inst.opcode},
+                                         {"kind", cpuInstName(inst.kind)},
+                                         {"mode", static_cast<unsigned>(inst.mode)},
+                                         {"size", inst.size}});
+        json referenceInstruction{
+            {"pc", inst.pc},
+            {"dynamicOperand", dynamicOperands_.count(inst.pc) || state.languageCard_ ||
+                                   (state.runData_ && state.runData_->firstInstructions)},
+            {"siteVariants", json::array()}};
+        auto site = opcodeSites_.find(inst.pc);
+        if (site != opcodeSites_.end()) {
+          referenceInstruction["site"] = site->second.id;
+          for (const auto &variant : site->second.variants) {
+            json staticOperands = json::array();
+            for (unsigned i = 0; i < variant.staticOperandByteCount; ++i)
+              staticOperands.push_back(variant.staticOperands[i]);
+            referenceInstruction["siteVariants"].push_back(
+                {{"opcode", variant.opcode},
+                 {"kind", cpuInstName(variant.instruction.kind)},
+                 {"mode", static_cast<unsigned>(variant.instruction.addrMode)},
+                 {"size", variant.instruction.size}, {"cycles", variant.cycles},
+                 {"staticOperands", std::move(staticOperands)}});
+          }
+        }
+        entry["referenceInstructions"].push_back(std::move(referenceInstruction));
+      }
+      for (const auto &operand : body.operands)
+        entry["operands"].push_back(
+            {{"pc", operand.instructionPC}, {"offset", operand.byteOffset},
+             {"kind", operand.kind == OperandKind::Constant ? "constant"
+                          : operand.kind == OperandKind::Dynamic ? "dynamic" : "unknown"},
+             {"value", operand.value}});
+      for (const auto &edge : body.entry.edges) {
+        json target = edge.target ? json(*edge.target) : json(nullptr);
+        entry["edges"].push_back({{"kind", static_cast<unsigned>(edge.kind)}, {"target", target}});
+      }
+      reportedPCs.insert(entryPC);
+      keySignatures[entryPC].push_back(std::move(signature));
+      entries.push_back(std::move(entry));
+    }
+    for (const auto &[pc, id] : candidateReference[candidate]) {
+      (void)id;
+      if (!reportedPCs.count(pc))
+        throw std::runtime_error(format("semantic inventory is missing reference entry $%04X", pc));
+    }
+    candidates.push_back({{"candidate", candidate},
+                          {"state", semanticCandidate.state},
+                          {"generation", semanticCandidate.generation
+                                             ? json(*semanticCandidate.generation) : json(nullptr)},
+                          {"entries", std::move(entries)}});
+  };
+  for (size_t candidate = 0; candidate < representativeStates_.size(); ++candidate)
+    reportCandidate(candidate);
+  json entryOpcodes = json::array();
+  for (const auto &[entryPC, starts] : opcodeEvidence) {
+    json opcodeStarts = json::array();
+    for (const auto &[pc, alternatives] : starts)
+      opcodeStarts.push_back({{"pc", pc}, {"alternatives", alternatives}});
+    const KeyResult key = findCompactKey(keySignatures.at(entryPC));
+    const char *status = nullptr;
+    switch (key.status) {
+    case KeyStatus::SingleBody: status = "single-body"; break;
+    case KeyStatus::Found: status = "found"; break;
+    case KeyStatus::Incomplete: status = "incomplete"; break;
+    case KeyStatus::SearchLimit: status = "search-limit"; break;
+    case KeyStatus::NoKeyWithinBound: status = "no-key-within-bound"; break;
+    }
+    json validationSizes = json::array();
+    for (const auto &[body, count] : key.validationSizes)
+      validationSizes.push_back({{"body", body}, {"knownAndUnknownDependencies", count}});
+    entryOpcodes.push_back({{"pc", entryPC},
+                            {"opcodeStarts", std::move(opcodeStarts)},
+                            {"selectionKey", {{"status", status}, {"addresses", key.addresses},
+                                              {"validationSizes", std::move(validationSizes)}}}});
+  }
+  json report{{"version", 1},
+              {"scope", "reference-candidates"},
+              {"templateCount", inventory.templates.values().size()},
+              {"bodyCount", inventory.bodies.values().size()},
+              {"referenceBodyCount", reference.bodyByIndex.size()},
+              {"limitations",
+               {"Descriptors describe materialized candidate decodes, not reference C text or "
+                "all locally composed opcode variants.",
+                "Saved-segment and initial-image bytes do not prove execution.",
+                "Unknown operands are not counted as known static dependencies.",
+                "Selection keys are analysis-only and do not replace complete validation.",
+                "Upper-memory mutability is uncertain pending a complete mapping model."}},
+              {"entryOpcodes", std::move(entryOpcodes)},
+              {"candidates", std::move(candidates)}};
+  const std::string text = report.dump(2) + '\n';
+  if (fwrite(text.data(), 1, text.size(), f) != text.size())
+    throw std::runtime_error("failed to write semantic inventory report");
+}
+
 void SimpleCGenerationPlan::emitDispatch(FILE *f, const BodyInventory &inventory) {
   const std::vector<size_t> &representativeStates = representativeStates_;
   const auto &bodyByIndex = inventory.bodyByIndex;
@@ -1366,7 +1573,7 @@ void SimpleCGenerationPlan::emitDispatch(FILE *f, const BodyInventory &inventory
   fprintf(f, "}\n");
 }
 
-void SimpleCGenerationPlan::emit(FILE *f) {
+void SimpleCGenerationPlan::emit(FILE *f, FILE *semanticReport) {
   const std::vector<Disas *> &states = states_;
   if (states.empty())
     throw std::runtime_error("--generation-aware requires at least one materialized state");
@@ -1387,6 +1594,8 @@ void SimpleCGenerationPlan::emit(FILE *f) {
   emitValidityTables(f, metadata);
   emitRuntimeHelpers(f, metadata);
   BodyInventory bodyInventory = buildBodyInventory(generationContext, generationResumePCs);
+  if (semanticReport)
+    reportSemanticInventory(semanticReport, metadata, bodyInventory);
   emitDispatch(f, bodyInventory);
 
   base.printSimpleCEpilogue(f);

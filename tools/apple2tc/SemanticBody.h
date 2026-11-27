@@ -12,7 +12,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <set>
+#include <unordered_map>
 #include <vector>
+
+class Disas;
 
 namespace semantic_body {
 
@@ -41,7 +45,8 @@ enum class EntryKind : uint8_t { Block, Continuation };
 enum class EdgeKind : uint8_t { FallThrough, Branch, Call, Return, Indirect };
 enum class OperandKind : uint8_t { Constant, Dynamic, Unknown };
 enum class MemoryKind : uint8_t { Unmapped, Writable, ReadOnly, IO };
-enum class EvidenceSource : uint8_t { InputImage, FirstExecution, SavedSegment };
+enum class Mutability : uint8_t { Writable, ProvenImmutable, Uncertain };
+enum class EvidenceSource : uint8_t { InitialImage, FirstExecution, SavedSegment, Unknown };
 
 struct MappedByte {
   uint16_t address;
@@ -62,14 +67,20 @@ struct DecodeContext {
 };
 
 struct ByteEvidence {
+  uint16_t instructionPC;
+  uint8_t byteOffset;
   uint16_t address;
   uint8_t value;
   EvidenceSource source;
   std::optional<size_t> generation;
+  MemoryKind mapping;
+  Mutability mutability;
+  bool firstExecutedOpcode;
 };
 
 struct EntryEvidence {
-  size_t candidate;
+  size_t opcodeTemplate;
+  size_t body;
   std::vector<ByteEvidence> bytes;
 };
 
@@ -123,4 +134,104 @@ struct BodyDescriptor {
   }
 };
 
+inline void hashValue(uint64_t &hash, uint64_t value) {
+  for (unsigned i = 0; i < 8; ++i) {
+    hash ^= (value >> (i * 8)) & 0xff;
+    hash *= 1099511628211ull;
+  }
+}
+
+inline uint64_t hashOpcodeTemplate(const OpcodeTemplate &body) {
+  uint64_t hash = 14695981039346656037ull;
+  hashValue(hash, body.instructions.size());
+  for (const auto &inst : body.instructions) {
+    hashValue(hash, inst.pc);
+    hashValue(hash, inst.opcode);
+    hashValue(hash, static_cast<uint8_t>(inst.kind));
+    hashValue(hash, static_cast<uint8_t>(inst.mode));
+    hashValue(hash, inst.size);
+  }
+  return hash;
+}
+
+inline uint64_t hashBodyDescriptor(const BodyDescriptor &body) {
+  uint64_t hash = hashOpcodeTemplate(body.opcodes);
+  hashValue(hash, body.operands.size());
+  for (const auto &operand : body.operands) {
+    hashValue(hash, operand.instructionPC);
+    hashValue(hash, operand.byteOffset);
+    hashValue(hash, static_cast<uint8_t>(operand.kind));
+    if (operand.kind == OperandKind::Constant)
+      hashValue(hash, operand.value);
+  }
+  hashValue(hash, body.entry.pc);
+  hashValue(hash, body.entry.blockPC);
+  hashValue(hash, static_cast<uint8_t>(body.entry.kind));
+  hashValue(hash, body.entry.baseCycles);
+  hashValue(hash, body.entry.chargesBlockEntry);
+  hashValue(hash, body.entry.misaligned);
+  hashValue(hash, body.entry.invalid);
+  hashValue(hash, body.entry.edges.size());
+  for (const auto &edge : body.entry.edges) {
+    hashValue(hash, static_cast<uint8_t>(edge.kind));
+    hashValue(hash, edge.target.has_value());
+    if (edge.target)
+      hashValue(hash, *edge.target);
+  }
+  hashValue(hash, body.context.languageCard);
+  hashValue(hash, body.context.bytes.size());
+  for (const auto &byte : body.context.bytes) {
+    hashValue(hash, byte.address);
+    hashValue(hash, static_cast<uint8_t>(byte.kind));
+  }
+  return hash;
+}
+
+template <typename T> class Interner {
+public:
+  using HashFunction = uint64_t (*)(const T &);
+
+  explicit Interner(HashFunction hashFunction) : hashFunction_(hashFunction) {}
+
+  size_t intern(const T &value) {
+    auto &bucket = buckets_[hashFunction_(value)];
+    for (size_t id : bucket)
+      if (values_[id] == value)
+        return id;
+    const size_t id = values_.size();
+    values_.push_back(value);
+    bucket.push_back(id);
+    return id;
+  }
+
+  const std::vector<T> &values() const {
+    return values_;
+  }
+
+private:
+  HashFunction hashFunction_;
+  std::vector<T> values_;
+  std::unordered_map<uint64_t, std::vector<size_t>> buckets_;
+};
+
+struct Candidate {
+  size_t state;
+  std::optional<unsigned> generation;
+  std::vector<EntryEvidence> entries;
+};
+
+struct Inventory {
+  Interner<OpcodeTemplate> templates{hashOpcodeTemplate};
+  Interner<BodyDescriptor> bodies{hashBodyDescriptor};
+  std::vector<Candidate> candidates;
+};
+
 } // namespace semantic_body
+
+class SemanticInventoryBuilder {
+public:
+  static semantic_body::Inventory build(
+      const std::vector<Disas *> &states,
+      const std::vector<size_t> &representativeStates,
+      const std::set<uint16_t> &resumePCs);
+};

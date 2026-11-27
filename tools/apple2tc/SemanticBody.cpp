@@ -1,0 +1,205 @@
+/*
+ * Copyright (c) Tzvetan Mikov.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+#include "SemanticBody.h"
+#include "Disas.h"
+
+#include "nlohmann/json.hpp"
+
+#include <algorithm>
+#include <array>
+#include <fstream>
+#include <map>
+#include <stdexcept>
+
+namespace {
+using json = nlohmann::json;
+using DynamicOperands = std::map<uint16_t, std::array<bool, 3>>;
+
+DynamicOperands loadDynamicOperands(const std::string &path, const RuntimeData *runData) {
+  std::ifstream input(path);
+  if (!input)
+    throw std::runtime_error("Cannot read instruction evidence from " + path);
+  json root;
+  input >> root;
+  if (input.bad())
+    throw std::runtime_error("Error reading instruction evidence from " + path);
+  auto evidence = root.find("GenerationInstructionEvidence");
+  if (evidence == root.end())
+    return {};
+  const auto invalid = [&]() {
+    return std::runtime_error("Invalid GenerationInstructionEvidence in " + path);
+  };
+  if (!evidence->is_object() || !evidence->contains("version") ||
+      !(*evidence)["version"].is_number_integer() || (*evidence)["version"] != 1 ||
+      !evidence->contains("generations") || !(*evidence)["generations"].is_array())
+    throw invalid();
+  DynamicOperands result;
+  for (const auto &generation : (*evidence)["generations"]) {
+    if (!generation.is_object() || !generation.contains("sites") ||
+        !generation["sites"].is_array())
+      throw invalid();
+    for (const auto &site : generation["sites"]) {
+      if (!site.is_object())
+        throw invalid();
+      if (!site.contains("sameOpcodeDifferentOperands"))
+        continue;
+      if (!site.contains("pc") || !site["pc"].is_number_integer() ||
+          site["pc"] < 0 || site["pc"] > 0xffff || !runData || !runData->firstInstructions)
+        throw invalid();
+      const uint16_t pc = site["pc"].get<uint16_t>();
+      const auto first = runData->firstInstructions->find(pc);
+      if (first == runData->firstInstructions->end())
+        throw invalid();
+      const auto &sample = site["sameOpcodeDifferentOperands"];
+      if (!sample.is_object() || !sample.contains("executions") ||
+          !sample["executions"].is_number_integer() || sample["executions"] <= 0 ||
+          !sample.contains("bytes") || !sample["bytes"].is_array() ||
+          sample["bytes"].size() != 3 || !site.contains("firstBytes") ||
+          !site["firstBytes"].is_array() || site["firstBytes"].size() != 3)
+        throw invalid();
+      std::array<uint8_t, 3> bytes{};
+      for (size_t i = 0; i < bytes.size(); ++i) {
+        if (!sample["bytes"][i].is_number_integer() || sample["bytes"][i] < 0 ||
+            sample["bytes"][i] > 0xff || !site["firstBytes"][i].is_number_integer() ||
+            site["firstBytes"][i] != first->second.bytes.d[i])
+          throw invalid();
+        bytes[i] = sample["bytes"][i].get<uint8_t>();
+      }
+      if (bytes[0] != first->second.bytes.d[0])
+        throw invalid();
+      const CPUInst inst = decodeInst(pc, first->second.bytes);
+      bool changed = false;
+      for (unsigned offset = 1; offset < inst.size; ++offset)
+        if (bytes[offset] != first->second.bytes.d[offset]) {
+          result[pc][offset] = true;
+          changed = true;
+        }
+      if (!changed)
+        throw invalid();
+    }
+  }
+  return result;
+}
+} // namespace
+
+semantic_body::Inventory SemanticInventoryBuilder::build(
+    const std::vector<Disas *> &states,
+    const std::vector<size_t> &representativeStates,
+    const std::set<uint16_t> &resumePCs) {
+  using namespace semantic_body;
+  Inventory inventory;
+  const Disas &base = *states.at(representativeStates.at(0));
+  const DynamicOperands dynamicOperands = loadDynamicOperands(base.runDataPath_, base.getRunData());
+  for (size_t stateIndex : representativeStates) {
+    const Disas &state = *states.at(stateIndex);
+    Candidate candidate{stateIndex, state.generationState_, {}};
+    for (const auto &[blockAddress, block] : state.asmBlocks_) {
+      if (!state.canDecodeCode((uint16_t)blockAddress))
+        continue;
+      std::vector<std::pair<uint16_t, CPUInst>> instructions;
+      for (const auto &instruction : block.instructions(&state))
+        instructions.push_back(instruction);
+      for (size_t first = 0; first < instructions.size(); ++first) {
+        const uint16_t entryPC = instructions[first].first;
+        if (first && (!resumePCs.count(entryPC) || state.cfindAsmBlockAt(entryPC)))
+          continue;
+        BodyDescriptor body{
+            {}, {},
+            {entryPC, (uint16_t)blockAddress, first ? EntryKind::Continuation : EntryKind::Block,
+             0, first == 0, block.misaligned(), block.invalid(), {}},
+            {state.languageCard_, {}}};
+        std::vector<ByteEvidence> evidence;
+        for (size_t i = first; i < instructions.size(); ++i) {
+          const auto &[pc, inst] = instructions[i];
+          auto observed = state.observedCode_.find(pc);
+          const ThreeBytes bytes =
+              observed == state.observedCode_.end() ? state.peek3(pc) : observed->second;
+          body.opcodes.instructions.push_back({pc, bytes.d[0], inst.kind, inst.addrMode, inst.size});
+          if (!inst.isInvalid())
+            body.entry.baseCycles += cpuInstCycles(inst.kind, inst.addrMode);
+          const auto *runData = state.getRunData();
+          const ObservedInstruction *firstInstruction = nullptr;
+          if (runData && runData->firstInstructions) {
+            auto it = runData->firstInstructions->find(pc);
+            if (it != runData->firstInstructions->end())
+              firstInstruction = &it->second;
+          }
+          for (unsigned offset = 0; offset < inst.size; ++offset) {
+            const uint16_t address = (uint16_t)(pc + offset);
+            auto range = state.findMemRange(address);
+            const MemoryKind mapping = address >= 0xC000 && address < 0xC100
+                                           ? MemoryKind::IO
+                                           : range == state.memRanges_.end()
+                                                 ? MemoryKind::Unmapped
+                                                 : range->writable ? MemoryKind::Writable
+                                                                   : MemoryKind::ReadOnly;
+            body.context.bytes.push_back({address, mapping});
+            EvidenceSource source;
+            std::optional<size_t> generation;
+            if (observed != state.observedCode_.end()) {
+              source = EvidenceSource::FirstExecution;
+            } else if (address < state.generationByteProvenance_.size() &&
+                       state.generationByteProvenance_[address] >= 2) {
+              source = EvidenceSource::SavedSegment;
+              generation = state.generationByteProvenance_[address] - 2;
+            } else if (address < state.generationByteProvenance_.size() &&
+                       state.generationByteProvenance_[address] == 1) {
+              source = EvidenceSource::FirstExecution;
+            } else {
+              source = mapping == MemoryKind::Unmapped ? EvidenceSource::Unknown
+                                                       : EvidenceSource::InitialImage;
+            }
+            evidence.push_back({pc, (uint8_t)offset, address, bytes.d[offset], source, generation,
+                                mapping, address < 0xC000 ? Mutability::Writable
+                                                          : Mutability::Uncertain,
+                                offset == 0 && firstInstruction &&
+                                             firstInstruction->bytes.d[0] == bytes.d[0]});
+            if (offset) {
+              OperandKind kind = OperandKind::Unknown;
+              uint8_t value = bytes.d[offset];
+              if (firstInstruction && firstInstruction->bytes.d[0] == bytes.d[0]) {
+                auto dynamic = dynamicOperands.find(pc);
+                if (dynamic != dynamicOperands.end() && dynamic->second[offset]) {
+                  kind = OperandKind::Dynamic;
+                } else if (!firstInstruction->operandChanged &&
+                           firstInstruction->bytes.d[offset] == bytes.d[offset]) {
+                  kind = OperandKind::Constant;
+                  value = firstInstruction->bytes.d[offset];
+                }
+              }
+              body.operands.push_back({pc, (uint8_t)offset, kind, value});
+            }
+          }
+        }
+
+        const auto &[tailPC, tail] = instructions.back();
+        if (const AsmBlock *fall = block.getFallBlock())
+          body.entry.edges.push_back({EdgeKind::FallThrough, (uint16_t)fall->addr()});
+        if (tail.kind == CPUInstKind::RTS || tail.kind == CPUInstKind::RTI) {
+          body.entry.edges.push_back({EdgeKind::Return, std::nullopt});
+        } else if (tail.kind == CPUInstKind::BRK) {
+          body.entry.edges.push_back({EdgeKind::Indirect, std::nullopt});
+        } else if (tail.kind == CPUInstKind::JMP || tail.kind == CPUInstKind::JSR ||
+                   tail.addrMode == CPUAddrMode::Rel) {
+          const EdgeKind kind = tail.kind == CPUInstKind::JSR ? EdgeKind::Call : EdgeKind::Branch;
+          const bool dynamic = tail.addrMode == CPUAddrMode::Ind ||
+              std::any_of(body.operands.begin(), body.operands.end(), [&](const auto &operand) {
+                return operand.instructionPC == tailPC && operand.kind != OperandKind::Constant;
+              });
+          body.entry.edges.push_back({kind, dynamic ? std::nullopt
+                                                    : std::optional<uint16_t>(tail.operand)});
+        }
+        const size_t templateID = inventory.templates.intern(body.opcodes);
+        const size_t bodyID = inventory.bodies.intern(body);
+        candidate.entries.push_back({templateID, bodyID, std::move(evidence)});
+      }
+    }
+    inventory.candidates.push_back(std::move(candidate));
+  }
+  return inventory;
+}

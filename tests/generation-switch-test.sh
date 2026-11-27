@@ -287,6 +287,98 @@ block_lines = [
 ]
 assert len(block_lines) == 1, block_lines
 
+with tempfile.TemporaryDirectory(dir=tmp) as report_dir:
+    report_path = pathlib.Path(report_dir) / "inventory.json"
+    command = [str(apple2tc), str(tmp / "same-block.b33"), "--generation-aware",
+               f"--run-data={tmp / 'same-block.json'}"]
+    baseline = subprocess.run(command, capture_output=True)
+    with_report = subprocess.run(command + [f"--semantic-inventory={report_path}"],
+                                 capture_output=True)
+    assert baseline.returncode == with_report.returncode == 0, with_report.stderr
+    assert baseline.stdout == with_report.stdout, "inventory changed generated C"
+    report = json.loads(report_path.read_text())
+    assert report["scope"] == "reference-candidates"
+    candidates = report["candidates"]
+    assert len(candidates) >= 2 and candidates[0]["generation"] == 0
+    entries = candidates[0]["entries"]
+    block = next(e for e in entries if e["pc"] == 0x300 and e["kind"] == "block")
+    resume = next(e for e in entries
+                  if e["pc"] == 0x305 and e["kind"] == "continuation")
+    assert [(i["pc"], i["opcode"]) for i in block["instructions"]] == [
+        (0x300, 0xa9), (0x302, 0x8d), (0x305, 0xa9), (0x307, 0x8d), (0x30a, 0x4c)
+    ]
+    assert [i["pc"] for i in resume["instructions"]] == [0x305, 0x307, 0x30a]
+    assert block["baseCycles"] == 15 and block["chargesBlockEntry"]
+    assert resume["baseCycles"] == 9 and not resume["chargesBlockEntry"]
+    assert any(b["address"] == 0x305 and b["source"] == "initial-image"
+               for b in resume["bytes"])
+    continuations = [e for c in candidates for e in c["entries"]
+                     if e["pc"] == 0x305 and e["kind"] == "continuation"]
+    assert {e["instructions"][0]["opcode"] for e in continuations} == {0xa9, 0xa2}
+    assert len({e["template"] for e in continuations}) == 2
+    reference_inst = next(i for i in resume["referenceInstructions"] if i["pc"] == 0x305)
+    assert reference_inst["dynamicOperand"]
+    unchanged = [e for c in candidates for e in c["entries"] if e["pc"] == 0x380]
+    assert len(unchanged) >= 2
+    assert len({e["body"] for e in unchanged}) == 1
+    assert len({e["referenceBody"] for e in unchanged}) == 1
+    all_entries = [e for c in candidates for e in c["entries"]]
+    for field, count in (("template", "templateCount"), ("body", "bodyCount"),
+                         ("referenceBody", "referenceBodyCount")):
+        assert {e[field] for e in all_entries} == set(range(report[count]))
+    for e in all_entries:
+        assert f'case 0x{e["pc"]:04x}:'.encode() in with_report.stdout
+    alternatives = next(e for e in report["entryOpcodes"] if e["pc"] == 0x305)
+    assert alternatives["selectionKey"]["status"] == "incomplete"
+    assert alternatives["selectionKey"]["addresses"] == []
+    starts = {s["pc"]: s["alternatives"] for s in alternatives["opcodeStarts"]}
+    assert {v["value"] for v in starts[0x305]} == {0xa9, 0xa2}
+    assert any(v["firstExecutedValue"] for v in starts[0x305])
+    assert all(v["source"] in ("initial-image", "saved-segment", "first-execution")
+               for v in starts[0x305])
+    bad = subprocess.run([str(apple2tc), str(tmp / "same-block.b33"),
+                          f"--semantic-inventory={report_path}"], capture_output=True)
+    assert bad.returncode != 0 and b"requires --generation-aware" in bad.stderr
+    for path in ("", str(pathlib.Path(report_dir) / "missing" / "report.json")):
+        bad = subprocess.run(command + [f"--semantic-inventory={path}"], capture_output=True)
+        assert bad.returncode != 0 and bad.stderr
+
+with tempfile.TemporaryDirectory(dir=tmp) as fixture_dir:
+    fixture = pathlib.Path(fixture_dir)
+    binary, recording = fixture / "overlap.b33", fixture / "overlap.json"
+    code_at, report_path = fixture / "code-at.txt", fixture / "report.json"
+    subprocess.run([str(apple2tc.parent.parent / "a6502" / "a6502"),
+                    "generation-semantic-overlap.s", str(binary)], check=True,
+                   capture_output=True)
+    subprocess.run([str(apple2tc.parent.parent / "a2run" / "a2run"), str(binary),
+                    "--collect", "--limit=20", "--frames=10", f"--out={recording}"],
+                   check=True, capture_output=True)
+    observed_pcs = {i[0] for i in json.loads(recording.read_text())["FirstInstructions"]}
+    assert 0x340 in observed_pcs and 0x341 not in observed_pcs and 0x30a not in observed_pcs
+    code_at.write_text("$0304 $0341\n")
+    subprocess.run([str(apple2tc), str(binary), "--generation-aware",
+                    f"--run-data={recording}", f"--code-at={code_at}",
+                    f"--semantic-inventory={report_path}"], check=True,
+                   stdout=subprocess.DEVNULL)
+    report = json.loads(report_path.read_text())
+    entries = report["candidates"][0]["entries"]
+    block = next(e for e in entries if e["pc"] == 0x340)
+    overlap = next(e for e in entries if e["pc"] == 0x341)
+    operand_byte = next(b for b in block["bytes"] if b["address"] == 0x341)
+    opcode_byte = next(b for b in overlap["bytes"] if b["address"] == 0x341)
+    assert operand_byte["offset"] == 1 and opcode_byte["offset"] == 0
+    assert operand_byte["value"] == opcode_byte["value"] == 0x60
+    assert operand_byte["mutability"] == opcode_byte["mutability"] == "writable"
+    assert any(d["address"] == 0x341 and d["value"] == 0x60
+               and d["mutability"] == "writable"
+               for d in block["staticDependencies"])
+    starts = next(e["opcodeStarts"] for e in report["entryOpcodes"] if e["pc"] == 0x341)
+    assert starts[0]["pc"] == 0x341 and starts[0]["alternatives"][0]["value"] == 0x60
+    assert not starts[0]["alternatives"][0]["firstExecutedValue"]
+    block_key = next(e["selectionKey"] for e in report["entryOpcodes"] if e["pc"] == 0x340)
+    assert block_key["status"] == "single-body" and block_key["addresses"] == []
+    assert block_key["validationSizes"][0]["knownAndUnknownDependencies"] == 3
+
 preloaded = read_case("preloaded", [0x11, 0x22], 0x60)
 first = {entry[0]: entry[1:] for entry in preloaded["FirstInstructions"]}
 assert first[0x400][:3] == [0xa9, 0x11, 0x60]
@@ -470,6 +562,48 @@ with site_composition_generated_path.open("w") as stream:
          f"--run-data={site_composition_path}"],
         stdout=stream, stderr=subprocess.PIPE, text=True)
 assert site_composition_result.returncode == 0, site_composition_result.stderr
+with tempfile.TemporaryDirectory(dir=tmp) as report_dir:
+    report_path = pathlib.Path(report_dir) / "inventory.json"
+    result = subprocess.run(
+        [str(apple2tc), str(tmp / "site-composition.b33"), "--generation-aware",
+         f"--run-data={site_composition_path}", f"--semantic-inventory={report_path}"],
+        capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == site_composition_generated_path.read_bytes()
+    report = json.loads(report_path.read_text())
+    entry = next(e for e in report["candidates"][0]["entries"] if e["pc"] == 0x400)
+    reference_insts = {i["pc"]: i for i in entry["referenceInstructions"]}
+    for pc in (0x400, 0x405):
+        assert reference_insts[pc]["dynamicOperand"]
+        assert {v["opcode"] for v in reference_insts[pc]["siteVariants"]} == {0xa9, 0xa2}
+    dynamic_recording = json.loads(json.dumps(site_composition_recording))
+    next(i for i in dynamic_recording["FirstInstructions"] if i[0] == 0x400)[4] = True
+    dynamic_recording["GenerationInstructionEvidence"] = {
+        "version": 1, "generations": [{"generation": 0, "sites": [{
+            "pc": 0x400, "firstBytes": [0xa9, 0x11, 0],
+            "sameOpcodeDifferentOperands": {"executions": 1, "bytes": [0xa9, 0x33, 0]}
+        }]}]
+    }
+    dynamic_path = pathlib.Path(report_dir) / "dynamic.json"
+    dynamic_path.write_text(json.dumps(dynamic_recording))
+    command = [str(apple2tc), str(tmp / "site-composition.b33"), "--generation-aware",
+               f"--run-data={dynamic_path}"]
+    baseline = subprocess.run(command, capture_output=True)
+    result = subprocess.run(command + [f"--semantic-inventory={report_path}"],
+                            capture_output=True)
+    assert baseline.returncode == result.returncode == 0, result.stderr
+    assert baseline.stdout == result.stdout
+    report = json.loads(report_path.read_text())
+    entry = next(e for e in report["candidates"][0]["entries"] if e["pc"] == 0x400)
+    operand = next(o for o in entry["operands"] if o["pc"] == 0x400)
+    assert operand["kind"] == "dynamic"
+    assert not any(d["address"] == 0x401 for d in entry["staticDependencies"])
+    dynamic_recording["GenerationInstructionEvidence"]["generations"][0]["sites"][0][
+        "sameOpcodeDifferentOperands"]["bytes"][0] = 0xa2
+    dynamic_path.write_text(json.dumps(dynamic_recording))
+    bad = subprocess.run(command + [f"--semantic-inventory={report_path}"],
+                         capture_output=True)
+    assert bad.returncode != 0 and b"Invalid GenerationInstructionEvidence" in bad.stderr
 site_control_flow_recording = {
     "BranchTargets": [0x303, 0x380, 0x400],
     "Branches": {},
@@ -499,6 +633,18 @@ with site_control_flow_generated_path.open("w") as stream:
          f"--run-data={site_control_flow_path}"],
         stdout=stream, stderr=subprocess.PIPE, text=True)
 assert site_control_flow_result.returncode == 0, site_control_flow_result.stderr
+with tempfile.TemporaryDirectory(dir=tmp) as report_dir:
+    report_path = pathlib.Path(report_dir) / "inventory.json"
+    result = subprocess.run(
+        [str(apple2tc), str(tmp / "site-control-flow.b33"), "--generation-aware",
+         f"--run-data={site_control_flow_path}", f"--semantic-inventory={report_path}"],
+        capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == site_control_flow_generated_path.read_bytes()
+    report = json.loads(report_path.read_text())
+    selection = next(e["selectionKey"] for e in report["entryOpcodes"] if e["pc"] == 0x400)
+    assert selection["status"] == "found" and selection["addresses"] == [0x400]
+    assert all(v["knownAndUnknownDependencies"] >= 1 for v in selection["validationSizes"])
 
 def disassemble_state(index, data_path=states_path):
     output = tmp / f"state{index}.asm"

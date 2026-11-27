@@ -1325,8 +1325,47 @@ initialization, write and mapping contract.
   collection until complex runs have been reviewed; it does not add generated
   runtime checks. Older recordings lack these diagnostics.
 - **Phase 2 report interface:** The user selected an opt-in `apple2tc`
-  report written separately from generated C. It is not implemented yet;
-  candidate construction and the remaining Phase 2 tasks are still pending.
+  report written separately from generated C. The preliminary report is
+  enabled with `--semantic-inventory=<path>` together with
+  `--generation-aware --simple-c --run-data=<path>`. It inventories the
+  reference emitter's representative candidates and their block and targeted
+  continuation entries. It associates each entry with interned opcode-template,
+  preliminary semantic-body, and emitted-reference-body IDs. IDs are local to
+  one report. Candidate state/generation indices identify materialized input;
+  they do not prove the entire candidate was executed.
+
+  `entryOpcodes` groups candidate opcode values and byte provenance by entry
+  and instruction PC. `firstExecutedValue` only confirms that the opcode
+  matches the first execution at that PC. `initial-image` and `saved-segment`
+  are materialized-byte sources, not proof of execution; segment provenance
+  records the most recent contributing saved generation. Each entry also
+  lists per-instruction bytes, mapping, mutability, and known static operand
+  dependencies. `knownDependencyCount` counts distinct opcode-start and
+  known-constant-operand addresses, not unknown operands or a complete
+  validation signature. All low RAM is classified writable even without an
+  observed writer; upper memory remains uncertain until its runtime mapping
+  and mutation contract is proved. No byte is yet classified proven immutable.
+
+  **Reference versus semantic inventory, approved 2026-11-27:** Keep a reusable
+  semantic candidate inventory separate from reference-emitter behavior.
+  `SemanticInventoryBuilder` builds interned descriptors and byte evidence
+  independently of Simple C; the report associates these with extracted
+  reference bodies. `referenceInstructions` separately records each candidate
+  instruction's reference dynamic-operand setting and any local opcode-site
+  variants, including their sizes, cycles and static site constraints. These
+  fields describe the reference's site plan, not proof that every listed
+  instruction is reachable after a terminal variant.
+
+  Candidate descriptors and their cycle/edge fields describe materialized
+  suffixes, not every combination of locally composed variants. The report
+  reads version-1 collection diagnostics to mark an operand byte dynamic when
+  a same-first-opcode sample proves it changed. A diagnostic retains only the
+  first sample per category and generation, so an unchanged byte in that sample
+  is not proof that it never varied. Ambiguous legacy operand changes and
+  absent/mismatched first observations remain unknown. Diagnostic loading is
+  currently opt-in with the report and rereads the recording once; ordinary
+  generation is unchanged. Do not use provisional descriptors, IDs or known
+  dependency counts as complete dispatch validation signatures.
 - **[TASK 2.3]** Build descriptors for one existing candidate from `Disas`
   blocks. Test block starts and resume entries against a directed fixture;
   emitted C remains unchanged.
@@ -1341,14 +1380,61 @@ initialization, write and mapping contract.
 - **[TASK 2.7]** Classify those dependencies as writable, proven immutable,
   or uncertain under supported mutation routes. Test an unobserved possible
   writer and a byte used as both operand and opcode.
+- **Progress through 2.7:** The collision-checked interners have duplicate and
+  forced-collision tests. The directed same-block fixture verifies block and
+  continuation suffixes, cycle contracts, candidate associations, differing
+  opcode alternatives, reference-body reuse and byte-identical generated C
+  with/without the report. The overlap fixture asserts an unexecuted writer
+  and an unexecuted entry whose opcode is another entry's operand; both uses
+  are reported writable. A composed-site fixture verifies reference variants
+  and reference operand reads separately, and a synthetic diagnostic checks
+  proven dynamic operands and malformed evidence. `cmake --build build --target apple2tc
+  semantic-body-test`, `build/tests/apple2tc/semantic-body-test`, and
+  `bash tests/generation-switch-test.sh build` pass. The report is still
+  preliminary for the reasons above. No generation dispatch or emitted C
+  behavior has been changed.
+
+  As a bounded shape check, the first two generations of
+  `bolo-1-first-96-iter6.json` with `bolo-patched.b33` canonicalized to one
+  representative: 3,603 entries (3,527 block, 76 continuation), 3,603 opcode
+  templates, 3,603 semantic bodies and 3,603 reference bodies. The report was
+  18,473,314 bytes, with 5,977 constant and 5,510 unknown operand-byte
+  bindings and no reference opcode sites. Its key statuses were 1,786
+  single-body and 1,817 incomplete. Under a 1 GiB virtual-memory cap the
+  command took 1.43 seconds and 129,480 KiB peak RSS. The recording is a
+  truncated sample, not a representative gameplay comparison or proof of
+  completeness; the disassembler also emitted invalid-instruction warnings.
+  The report's size warrants profiling before using it on a full recording.
 - **[DECISION 2.D2]** Specify compact key search, bounds, deterministic
   tie-breaking, incomplete evidence handling, and body-versus-signature
   comparisons. Distinguish the selection key from complete validation.
+  **Direction approved 2026-11-27:** For the analysis-only prototype, search
+  one address before two, in ascending lexicographic order, with at most 128
+  eligible addresses and 64 distinct bodies. Compare every candidate signature
+  against signatures of other bodies; multiple signatures for one body do not
+  need distinguishing. An eligible address must have a known dependency value
+  in every candidate signature. Unknown or conflicting dependency evidence
+  yields `incomplete`; exceeding a bound yields `search-limit`. Neither is a
+  proof that no key exists. `no-key-within-bound` means no one- or two-address
+  key was found among the common eligible addresses, not that no larger key
+  exists. A single fully evidenced body needs no choice key. Key selection
+  does not replace complete validation of opcodes and static operands.
 - **[TASK 2.8]** Prototype and test a one-address key for bodies differing at
   multiple opcodes, a two-address key when no one address suffices, duplicate
   generations for the same body, and indistinguishable/incomplete bodies.
   Compare small-case results with an exhaustive reference, report key and
   validation sizes, and stop at Gate 2.
+  **Progress:** `SemanticKey.h` implements the bounded search; the opt-in report
+  adds a `selectionKey` per entry with status, addresses and distinct
+  known/unknown dependency counts per body. These counts describe the
+  inventoried candidate dependencies, not proven complete validation for
+  locally composed reference variants. Tests cover one- and two-address keys,
+  repeated bodies, unknown evidence, indistinguishable signatures, both
+  search limits and 4,096 small cases compared with an independent pairwise
+  exhaustive reference. Directed reports cover a one-address key, a
+  single-body entry and an incomplete entry. Generated dispatch is unchanged.
+  **Stop at Gate 2:** review these results and the remaining evidence and
+  composed-variant limitations before Phase 3.
 
 ### Phase 3: local validity in shadow mode
 

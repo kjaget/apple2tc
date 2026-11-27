@@ -17,6 +17,7 @@ add_executable(apple2tc
   Dominators.cpp Dominators.h
   IRC1.cpp IRC1.h
   PrintSimpleC.cpp
+  SemanticBody.cpp SemanticBody.h SemanticKey.h
   ir/IR.cpp ir/ValueList.h ir/IR.h ir/IRUtil.cpp ir/IRUtil.h
   ir/IRDump.cpp ir/IRDump.h
   )
