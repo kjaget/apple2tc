@@ -237,5 +237,6 @@ public:
       const std::vector<size_t> &representativeStates,
       const std::set<uint16_t> &resumePCs,
       uint16_t initialAddress,
-      const std::vector<uint8_t> &initialBytes);
+      const std::vector<uint8_t> &initialBytes,
+      const std::set<uint16_t> *entryFilter = nullptr);
 };

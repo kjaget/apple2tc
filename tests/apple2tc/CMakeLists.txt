@@ -22,6 +22,7 @@ target_include_directories(local-validity-index-test PRIVATE
   ${APPLE2TC_ROOT_DIR}/include ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
 
 add_executable(local-validity-benchmark
-  local-validity-benchmark.cpp ${APPLE2TC_ROOT_DIR}/tools/apple2tc/LocalValidityShadow.cpp)
+  local-validity-benchmark.cpp ${APPLE2TC_ROOT_DIR}/tools/apple2tc/LocalValidityShadow.cpp
+  ${APPLE2TC_ROOT_DIR}/tools/apple2tc/LocalValidityUnits.cpp)
 target_include_directories(local-validity-benchmark PRIVATE
   ${APPLE2TC_ROOT_DIR}/include ${APPLE2TC_ROOT_DIR}/tools/apple2tc)

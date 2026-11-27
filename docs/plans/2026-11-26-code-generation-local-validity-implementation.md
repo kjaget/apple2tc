@@ -1597,9 +1597,9 @@ initialization, write and mapping contract.
 - **[DECISION 4.D]** Define the precise evidence and CFG conditions for
   independently composing sites. Specify rejection for unsupported coupled
   or overlapping combinations.
-- **[TASK 4.5]** Enable only the approved composition case. Extend the
-  existing independent/site-composition fixtures to cover a previously
-  unrecorded valid combination and a rejected unsupported one.
+- **[TASK 4.5]** Enable the approved independent-entry case. Test a
+  previously unrecorded combination across entries and reject an unsupported
+  mixed signature within an entry.
 - **[TASK 4.6]** Verify source shape and run the complete focused suite;
   present one case of each kind at Gate 4. Keep the reference path.
 
@@ -1870,6 +1870,81 @@ Unrecorded opcode changes can execute stale code. The simpler ROM decision
 does not enforce fixed mapping or host lifecycle. The generation regression
 and local-validity tests pass. The unrelated pre-existing `a2io-test`
 game-port diagnostic failure remains outside this task.
+
+**Progress 4.3:** A tracked entry with exactly one complete available
+signature now emits that body directly, with a cached validity check before
+its cycle charge and instructions. Changed low-RAM writes invalidate every
+dependent unit; same-value and unrelated writes do not. Unknown opcode or
+static-operand values fail at that entry, while unaffected entries can run
+and restoration makes the original body valid again. Unavailable alternative
+opcodes are not silently selected. Multiple signatures, incomplete evidence,
+upper-memory dependencies and possible writes into a later static part of the
+same block remain explicit unsupported stubs, pending later tasks. Dynamic
+store targets are conservatively included in this same-block restriction.
+
+The generated write hook currently checks every low-RAM write when any
+tracked unit exists; identifying store sites that cannot affect a unit remains
+a later optimization. Output with no tracked units retains the guard-free
+path. Focused tests cover public and generated writes, unchanged and unrelated
+writes, cached repeated execution, invalid opcode and operand values,
+restoration, reset/reinitialization, same-block restrictions and an `a2run`
+RAM comparison. The reference shadow path shares the signature construction
+logic but retains its existing behavior.
+
+**Progress 4.4:** An eligible tracked entry with two complete recorded
+signatures and distinct bodies resolves and caches its local body ID, then
+dispatches to contiguous translated instructions for that body. A cached
+unknown, no-match or ambiguous result fails before the body executes.
+The experimental inventory considers all materialized states for tracked
+entries, including states collapsed by the reference representative
+selection. Known static operand bytes remain part of the complete signature;
+established dynamic operands remain runtime data.
+
+This first step accepts two bodies only when their instruction PC/size layout,
+entry edges and context agree, their dependencies are supported low RAM, and
+neither can write a later static part of its own block. Changed-length and
+terminal-layout alternatives, incomplete evidence and other unsupported
+cases remain stubs. At this stage, before Decision 4.D, at most one eligible
+multi-body entry was enabled in a generated program. Two correlated opcode
+changes within that entry were supported only as complete recorded signatures,
+not as independently composed combinations; a partial combination failed.
+
+The generation-switch fixture compares both alternatives with `a2run`,
+including RAM, registers, normalized cycles, probes, debug events and small
+and large call budgets. Focused tests also exercise caching, invalidation,
+restoration, rejection of unknown and no-match signatures, injected cached
+unknown and ambiguous results, a coupled two-opcode pair with different
+cycle costs, partial-pair rejection and the multiple-entry restriction.
+Actual ambiguous matching is separately covered by the local-validity tests.
+The `apple2tc`, local-validity test and benchmark targets build; both local
+validity tests, the benchmark and `tests/generation-switch-test.sh build`
+pass. A Bolo generation run completes, but Bolo runtime parity has not been
+established.
+
+**Decision 4.D — approved:** Allow multiple entries to choose independently
+from their own complete recorded signatures, even if the resulting pairing
+was not recorded. Each entry must still meet the existing layout, control-flow,
+dependency and same-block-write restrictions; unsupported entries remain
+stubs. Shared static bytes are tracked by each affected entry, and the current
+bytes must match that entry's complete signature before it executes. This
+does not detect an incomplete update spanning multiple entries if each entry
+individually matches a recorded signature. Keep changes within one entry as
+complete recorded patterns: do not infer mixed instruction combinations from
+individually observed opcodes. Any future within-block composition requires
+separate review.
+
+**Progress 4.5:** Removed the temporary one-multi-body-entry limit; each
+eligible entry now uses its own cached resolver. A synthetic fixture records
+two entries changing in sequence and executes the previously unrecorded
+combination of the first entry's initial body and the second entry's
+alternative body. Its registers and normalized cycles match `a2run`.
+Additional checks cover cached repeated entry, restoring both bodies,
+executing one unaffected entry while the other has invalid bytes, and
+rejecting a partial two-opcode pattern or unknown opcode before that
+entry's instructions or cycle charge. Existing reference independent-site
+tests remain unchanged; their different terminal layouts are not eligible
+for this step and remain a Phase 5 concern. The focused generation-switch
+suite passes.
 
 ### Phase 5: continuation, overlays and timing
 

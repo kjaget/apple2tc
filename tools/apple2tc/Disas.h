@@ -597,14 +597,17 @@ private:
   void printAsmDataRange(Range r);
 
   void printSimpleCPrologue(FILE *f, bool generationAware = false, bool localValidityShadow = false,
-                            std::optional<bool> disk2ROM = std::nullopt);
+                            std::optional<bool> disk2ROM = std::nullopt,
+                            bool localValidity = false);
   void printSimpleCEpilogue(FILE *f);
   void printSimpleCRange(
       SimpleCWriter *f,
       const AsmBlock &block,
       const AsmBlock *nextBlock,
       const SimpleCGenerationContext *generation = nullptr,
-      const std::set<uint16_t> *localDynamicOperands = nullptr);
+      const std::set<uint16_t> *localDynamicOperands = nullptr,
+      std::optional<size_t> localUnit = std::nullopt,
+      std::optional<size_t> localBodyCase = std::nullopt);
   /// \return true if the generated instruction "falls through" to whatever
   ///     follows.
   bool printSimpleCInst(

@@ -9,13 +9,16 @@
 /// any optimizations.
 
 #include "Disas.h"
+#include "LocalValidityIndex.h"
 #include "LocalValidityShadow.h"
+#include "LocalValidityUnits.h"
 #include "SemanticBody.h"
 #include "SemanticKey.h"
 
 #include <algorithm>
 #include <cstdarg>
 #include <limits>
+#include <numeric>
 
 #include "apple2tc/apple2iodefs.h"
 #include "apple2tc/apple2plus_rom.h"
@@ -264,11 +267,13 @@ static std::set<uint16_t> generationTransitionBoundaries(
 } // namespace
 
 void Disas::printSimpleCPrologue(FILE *f, bool generationAware, bool localValidityShadow,
-                                 std::optional<bool> disk2ROM) {
+                                 std::optional<bool> disk2ROM, bool localValidity) {
   if (generationAware)
     fprintf(f, "#define APPLE2TC_GENERATION_AWARE 1\n");
   if (localValidityShadow)
     fprintf(f, "#define APPLE2TC_LOCAL_VALIDITY_SHADOW 1\n");
+  if (localValidity)
+    fprintf(f, "#define APPLE2TC_LOCAL_VALIDITY 1\n");
   fprintf(f, "\n#include \"apple2tc/system-inc.h\"\n\n");
 
   printMemoryDeclarations(f);
@@ -299,6 +304,8 @@ void Disas::printSimpleCPrologue(FILE *f, bool generationAware, bool localValidi
             "  generation_initialize_validity();\n");
   if (localValidityShadow)
     fprintf(f, "  local_shadow_initialize();\n");
+  if (localValidity)
+    fprintf(f, "  local_validity_initialize();\n");
   fprintf(f, "}\n");
 }
 
@@ -1637,11 +1644,61 @@ void SimpleCGenerationPlan::emit(FILE *f, FILE *semanticReport, bool localValidi
   base.printSimpleCEpilogue(f);
 }
 
+static void emitLocalValidity(FILE *f, const std::vector<LocalValidityUnit> &units) {
+  std::vector<std::vector<a2_local_signature_t>> signatures(units.size());
+  std::vector<a2_local_unit_t> views;
+  views.reserve(units.size());
+  for (size_t i = 0; i < units.size(); ++i) {
+    for (const auto &signature : units[i].signatures)
+      signatures[i].push_back({signature.body, signature.constraints.data(),
+                               signature.constraints.size(), signature.complete});
+    views.push_back({signatures[i].data(), signatures[i].size()});
+  }
+  const LocalValidityIndex index = buildLocalValidityIndex(views);
+  for (size_t i = 0; i < units.size(); ++i) {
+    for (size_t j = 0; j < units[i].signatures.size(); ++j) {
+      fprintf(f, "static const a2_local_constraint_t s_local_constraints_%zu_%zu[] = {", i, j);
+      for (const auto &constraint : units[i].signatures[j].constraints)
+        fprintf(f, "{0x%04x, 0x%02x, true},", constraint.address, constraint.expected);
+      fprintf(f, "};\n");
+    }
+    fprintf(f, "static const a2_local_signature_t s_local_signature_%zu[] = {\n", i);
+    for (size_t j = 0; j < units[i].signatures.size(); ++j)
+      fprintf(f, "  {%zu, s_local_constraints_%zu_%zu, %zu, true},\n",
+              units[i].signatures[j].body, i, j, units[i].signatures[j].constraints.size());
+    fprintf(f, "};\n");
+  }
+  fprintf(f, "static const a2_local_unit_t s_local_units[] = {\n");
+  for (size_t i = 0; i < units.size(); ++i)
+    fprintf(f, "  {s_local_signature_%zu, %zu},\n", i, units[i].signatures.size());
+  fprintf(f, "};\nstatic a2_local_state_t s_local_states[%zu];\n", units.size());
+  fprintf(f, "static const a2_local_index_entry_t s_local_addresses[] = {\n");
+  for (const auto &entry : index.entries)
+    fprintf(f, "  {0x%04x, %zu, %zu},\n", entry.address, entry.first, entry.count);
+  fprintf(f, "};\nstatic const size_t s_local_dependents[] = {");
+  for (size_t unit : index.dependents)
+    fprintf(f, "%zu,", unit);
+  fprintf(f, "};\nstatic const a2_local_index_t s_local_index = "
+             "{s_local_addresses, %zu, s_local_dependents, %zu};\n",
+          index.entries.size(), index.dependents.size());
+  fprintf(f,
+          "static void local_validity_initialize(void) {\n"
+          "  a2_local_initialize(s_local_units, %zu, s_local_states, s_ram);\n"
+          "}\n"
+          "static void local_validity_write(uint16_t address, uint8_t old_value, "
+          "uint8_t new_value) {\n"
+          "  a2_local_track_write(&s_local_index, s_local_states, %zu, address, old_value, "
+          "new_value);\n"
+          "}\n", units.size(), units.size());
+}
+
 void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM) {
   const auto inventory = SemanticInventoryBuilder::build(
       states_, representativeStates_, {}, initialAddress_, initialBytes_);
   Disas &base = *states_.at(representativeStates_.front());
   std::set<uint16_t> unsupported;
+  std::set<uint16_t> baseMismatch;
+  std::set<uint16_t> needsValidity;
   std::set<uint16_t> entries;
   for (const Disas *state : states_) {
     for (const auto &[address, block] : state->asmBlocks_) {
@@ -1651,7 +1708,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM) {
       entries.insert(entry);
       const auto baseBlock = base.asmBlocks_.find(address);
       if (baseBlock == base.asmBlocks_.end() || baseBlock->second.size() != block.size())
-        unsupported.insert(entry);
+        baseMismatch.insert(entry);
       const auto supportedROMByte = [&](uint16_t byte) {
         return (disk2ROM && byte >= 0xC600 && byte <= 0xC6FF) ||
             (inputROM && byte >= initialAddress_);
@@ -1663,7 +1720,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM) {
           const uint16_t byte = (uint16_t)(pc + offset);
           if (inventory.changedOpcodes.count(byte) &&
               (offset == 0 || !dynamicOperands_.count(pc)))
-            unsupported.insert(entry);
+            needsValidity.insert(entry);
           if (entry >= 0xC000 && !supportedROMByte(byte))
             unsupported.insert(entry);
         }
@@ -1678,7 +1735,100 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM) {
     }
   }
 
-  base.printSimpleCPrologue(f, false, false, disk2ROM);
+  for (uint16_t entry : baseMismatch)
+    if (!needsValidity.count(entry))
+      unsupported.insert(entry);
+
+  std::vector<LocalValidityUnit> candidates;
+  std::map<uint16_t, std::map<size_t, size_t>> bodyStates;
+  std::optional<semantic_body::Inventory> localInventory;
+  if (!needsValidity.empty()) {
+    std::vector<size_t> allStates(states_.size());
+    std::iota(allStates.begin(), allStates.end(), 0);
+    localInventory.emplace(SemanticInventoryBuilder::build(
+        states_, allStates, {}, initialAddress_, initialBytes_, &needsValidity));
+    candidates = buildLocalValidityUnits(*localInventory, &dynamicOperands_);
+    for (const auto &candidate : localInventory->candidates)
+      for (const auto &entry : candidate.entries) {
+        const auto &body = localInventory->bodies.values().at(entry.body);
+        bodyStates[body.entry.pc].emplace(entry.body, candidate.state);
+      }
+  }
+  std::map<uint16_t, std::vector<const LocalValidityUnit *>> unitsByPC;
+  for (const auto &unit : candidates)
+    unitsByPC[unit.pc].push_back(&unit);
+  std::map<uint16_t, LocalValidityUnit> eligible;
+  for (uint16_t entry : needsValidity) {
+    if (unsupported.count(entry))
+      continue;
+    const auto found = unitsByPC.find(entry);
+    if (found == unitsByPC.end() || found->second.size() != 1 ||
+        found->second.front()->signatures.empty() ||
+        found->second.front()->signatures.size() > 2) {
+      unsupported.insert(entry);
+      continue;
+    }
+    const auto &unit = *found->second.front();
+    const bool multiple = unit.signatures.size() == 2;
+    if ((!multiple && baseMismatch.count(entry)) ||
+        (multiple && unit.signatures[0].body == unit.signatures[1].body) ||
+        std::any_of(unit.signatures.begin(), unit.signatures.end(), [](const auto &signature) {
+          return !signature.complete || signature.constraints.empty() ||
+              std::any_of(signature.constraints.begin(), signature.constraints.end(),
+                          [](const auto &c) { return !c.known || c.address >= 0xC000; });
+        })) {
+      unsupported.insert(entry);
+      continue;
+    }
+    if (multiple) {
+      const auto &a = localInventory->bodies.values().at(unit.signatures[0].body);
+      const auto &b = localInventory->bodies.values().at(unit.signatures[1].body);
+      if (a.entry.edges != b.entry.edges || a.entry.misaligned != b.entry.misaligned ||
+          !(a.context == b.context) ||
+          a.opcodes.instructions.size() != b.opcodes.instructions.size()) {
+        unsupported.insert(entry);
+        continue;
+      }
+      for (size_t i = 0; i < a.opcodes.instructions.size(); ++i)
+        if (a.opcodes.instructions[i].pc != b.opcodes.instructions[i].pc ||
+            a.opcodes.instructions[i].size != b.opcodes.instructions[i].size)
+          unsupported.insert(entry);
+    }
+    for (const auto &signature : unit.signatures) {
+      const auto bodyState = bodyStates.at(entry).at(signature.body);
+      const Disas &state = *states_.at(bodyState);
+      const auto &block = state.asmBlocks_.at(entry);
+      std::vector<std::pair<uint16_t, CPUInst>> instructions;
+      for (const auto &instruction : block.instructions(&state))
+        instructions.push_back(instruction);
+      std::set<uint16_t> suffix;
+      for (size_t i = instructions.size(); i-- > 0;) {
+        const auto &[pc, inst] = instructions[i];
+        if (instructionWritesMemory(inst) && !suffix.empty() &&
+            (dynamicOperands_.count(pc) || memoryWriteMayHitSuffix(inst, suffix)))
+          unsupported.insert(entry);
+        for (unsigned offset = 0; offset < inst.size; ++offset) {
+          const uint16_t address = (uint16_t)(pc + offset);
+          if (std::any_of(signature.constraints.begin(), signature.constraints.end(),
+                          [address](const auto &c) { return c.address == address; }))
+            suffix.insert(address);
+        }
+      }
+    }
+    if (!unsupported.count(entry))
+      eligible.emplace(entry, unit);
+  }
+
+  std::vector<LocalValidityUnit> trackedUnits;
+  std::map<uint16_t, size_t> trackedEntries;
+  for (const auto &[entry, unit] : eligible) {
+    trackedEntries.emplace(entry, trackedUnits.size());
+    trackedUnits.push_back(unit);
+  }
+
+  base.printSimpleCPrologue(f, false, false, disk2ROM, !trackedUnits.empty());
+  if (!trackedUnits.empty())
+    emitLocalValidity(f, trackedUnits);
   fprintf(f, "\nvoid run_emulated(unsigned run_cycles) {\n"
              "  bool branchTarget = true;\n"
              "  s_remaining_cycles += (int)run_cycles;\n"
@@ -1695,10 +1845,37 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM) {
                  "      return;\n", entry);
       continue;
     }
-    const auto it = base.asmBlocks_.find(entry);
-    if (it == base.asmBlocks_.end())
-      throw std::runtime_error("local generation entry is missing its initial block");
-    base.printSimpleCRange(&writer, it->second, nullptr, nullptr, &dynamicOperands_);
+    const auto unit = trackedEntries.find(entry);
+    if (unit != trackedEntries.end() && trackedUnits[unit->second].signatures.size() == 2) {
+      fprintf(f, "    case 0x%04x: {\n"
+                 "      a2_local_match_t match = a2_local_resolve("
+                 "&s_local_units[%zu], &s_local_states[%zu], s_ram);\n"
+                 "      if (match.kind != A2_LOCAL_MATCH) {\n"
+                 "        fprintf(stderr, \"Invalid local code at $%%04X\\n\", s_pc);\n"
+                 "        error_handler(s_pc);\n"
+                 "        return;\n"
+                 "      }\n"
+                 "      switch (match.body) {\n", entry, unit->second, unit->second);
+      for (const auto &signature : trackedUnits[unit->second].signatures) {
+        Disas &state = *states_.at(bodyStates.at(entry).at(signature.body));
+        state.printSimpleCRange(&writer, state.asmBlocks_.at(entry), nullptr, nullptr,
+                                &dynamicOperands_, std::nullopt, signature.body);
+      }
+      fprintf(f, "      default:\n"
+                 "        fprintf(stderr, \"Invalid local body at $%%04X\\n\", s_pc);\n"
+                 "        error_handler(s_pc);\n"
+                 "        return;\n"
+                 "      }\n"
+                 "      break;\n"
+                 "    }\n");
+    } else {
+      const auto it = base.asmBlocks_.find(entry);
+      if (it == base.asmBlocks_.end())
+        throw std::runtime_error("local generation entry is missing its initial block");
+      base.printSimpleCRange(&writer, it->second, nullptr, nullptr, &dynamicOperands_,
+                             unit == trackedEntries.end() ? std::nullopt
+                                                          : std::optional<size_t>(unit->second));
+    }
   }
   fprintf(f, "    default:\n"
              "      fprintf(stderr, \"Unknown code address: $%%04X\\n\", s_pc);\n"
@@ -1715,18 +1892,27 @@ void Disas::printSimpleCRange(
     const AsmBlock &block,
     const AsmBlock * /*nextBlock*/,
     const SimpleCGenerationContext *generation,
-    const std::set<uint16_t> *localDynamicOperands) {
+    const std::set<uint16_t> *localDynamicOperands,
+    std::optional<size_t> localUnit,
+    std::optional<size_t> localBodyCase) {
   if (block.misaligned())
     fprintf(f, "    // WARNING: misaligned block\n");
-  fprintf(
-      f,
-      "    case 0x%04x: // [$%04X..$%04X] %4u bytes\n",
-      block.addr(),
-      block.addr(),
-      block.endAddr() - 1,
-      block.size());
+  if (localBodyCase)
+    fprintf(f, "      case %zu: // [$%04X..$%04X] %4u bytes\n",
+            *localBodyCase, block.addr(), block.endAddr() - 1, block.size());
+  else
+    fprintf(f, "    case 0x%04x: // [$%04X..$%04X] %4u bytes\n",
+            block.addr(), block.addr(), block.endAddr() - 1, block.size());
   if (generation)
     printGenerationCheck(f, (uint16_t)block.addr(), 0);
+  if (localUnit)
+    fprintf(f,
+            "      if (a2_local_resolve(&s_local_units[%zu], &s_local_states[%zu], s_ram).kind "
+            "!= A2_LOCAL_MATCH) {\n"
+            "        fprintf(stderr, \"Invalid local code at $%%04X\\n\", s_pc);\n"
+            "        error_handler(s_pc);\n"
+            "        return;\n"
+            "      }\n", *localUnit, *localUnit);
   fprintf(f, "      CYCLES(0x%04x, %u);\n", block.addr(), block.baseCycles(this));
 
   std::vector<std::pair<uint16_t, CPUInst>> instructions;
