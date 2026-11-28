@@ -124,7 +124,8 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
     const std::set<uint16_t> &resumePCs,
     uint16_t initialAddress,
     const std::vector<uint8_t> &initialBytes,
-    const std::set<uint16_t> *entryFilter) {
+    const std::set<uint16_t> *entryFilter,
+    bool includeOverlappingContinuations) {
   using namespace semantic_body;
   Inventory inventory;
   const Disas &base = *states.at(representativeStates.at(0));
@@ -174,7 +175,8 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
         instructions.push_back(instruction);
       for (size_t first = 0; first < instructions.size(); ++first) {
         const uint16_t entryPC = instructions[first].first;
-        if (first && (!resumePCs.count(entryPC) || state.cfindAsmBlockAt(entryPC)))
+        if (first && (!resumePCs.count(entryPC) ||
+                      (!includeOverlappingContinuations && state.cfindAsmBlockAt(entryPC))))
           continue;
         if (entryFilter && !entryFilter->count(entryPC))
           continue;

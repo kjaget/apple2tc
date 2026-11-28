@@ -6,11 +6,20 @@
 #include <stdlib.h>
 
 int main(int argc, char **argv) {
-  if (argc != 5)
+  if (argc != 5 && argc != 7 && argc != 9)
     return 2;
 
   a2host_init_emulation();
   init_emulated();
+  if (argc >= 7) {
+    s_y = (uint8_t)strtoul(argv[5], NULL, 16);
+    s_sp = (uint8_t)strtoul(argv[6], NULL, 16);
+  }
+  if (argc == 9) {
+    s_x = (uint8_t)strtoul(argv[7], NULL, 16);
+    if (strtoul(argv[8], NULL, 10))
+      ram_poke(0x0400, 0x60);
+  }
   probe_load_script(argv[1]);
   probe_set_output_path(argv[2]);
 

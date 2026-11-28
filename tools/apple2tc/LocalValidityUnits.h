@@ -21,6 +21,9 @@ struct LocalValiditySignature {
 
 struct LocalValidityUnit {
   uint16_t pc;
+  uint16_t blockPC;
+  semantic_body::EntryKind kind;
+  bool languageCard;
   std::vector<LocalValiditySignature> signatures;
 };
 

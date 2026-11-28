@@ -17,7 +17,8 @@ target_include_directories(semantic-body-test PRIVATE ${APPLE2TC_ROOT_DIR}/tools
 add_executable(local-validity-test local-validity-test.c)
 target_include_directories(local-validity-test PRIVATE ${APPLE2TC_ROOT_DIR}/include)
 
-add_executable(local-validity-index-test local-validity-index-test.cpp)
+add_executable(local-validity-index-test
+  local-validity-index-test.cpp ${APPLE2TC_ROOT_DIR}/tools/apple2tc/LocalValidityUnits.cpp)
 target_include_directories(local-validity-index-test PRIVATE
   ${APPLE2TC_ROOT_DIR}/include ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
 

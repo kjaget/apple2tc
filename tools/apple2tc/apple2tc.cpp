@@ -70,7 +70,8 @@ static void printHelp() {
   fprintf(stderr, "  --generation-local-validity  Experimental Simple C local dispatch\n");
   fprintf(stderr, "  --disk2-rom=present|absent  Disk II state for a legacy recording\n");
   fprintf(stderr, "  --local-validity-shadow  Track local validity without changing dispatch\n");
-  fprintf(stderr, "  --semantic-inventory=f  Write generation body inventory to a JSON file\n");
+  fprintf(stderr, "  --semantic-inventory=f  Write generation body or local continuation inventory "
+                  "to JSON\n");
   fprintf(stderr, "  --language-card     Enable language-card mapping (requires a new recording)\n");
   fprintf(stderr, "  --ir                Generate IR\n");
   fprintf(stderr, "  --irc1              Generate C1 representation of the IR\n");
@@ -279,11 +280,11 @@ int main(int argc, char **argv) {
 
   if (generationLocalValidity) {
     if (generationAware || localValidityShadow || noGenerations || languageCard ||
-        generationState || !inlineStrPath.empty() || !semanticInventoryPath.empty()) {
+        generationState || !inlineStrPath.empty()) {
       fprintf(stderr,
               "--generation-local-validity cannot be combined with --generation-aware, "
               "--local-validity-shadow, --no-gen, --language-card, "
-              "--generation-state, --inline-str, or --semantic-inventory\n");
+              "--generation-state, or --inline-str\n");
       return 2;
     }
     if (action != Action::GenSimpleC) {
@@ -334,8 +335,9 @@ int main(int argc, char **argv) {
     fprintf(stderr, "--generation-aware requires --run-data\n");
     return 2;
   }
-  if (!semanticInventoryPath.empty() && !generationAware) {
-    fprintf(stderr, "--semantic-inventory requires --generation-aware\n");
+  if (!semanticInventoryPath.empty() && !generationAware && !generationLocalValidity) {
+    fprintf(stderr, "--semantic-inventory requires --generation-aware or "
+                    "--generation-local-validity\n");
     return 2;
   }
   if (localValidityShadow && !generationAware) {
@@ -468,7 +470,7 @@ int main(int argc, char **argv) {
         }
         if (generationLocalValidity) {
           generationStates.front()->printSimpleCLocalValidity(
-              stdout, states, start, binary, *selectedDisk2ROM, rom);
+              stdout, states, start, binary, *selectedDisk2ROM, rom, report.get());
         } else {
           generationStates.front()->printSimpleCGenerations(
               stdout, states, start, binary, report.get(), localValidityShadow);

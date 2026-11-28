@@ -80,7 +80,8 @@ std::vector<LocalValidityUnit> buildLocalValidityUnits(
     }
   std::vector<LocalValidityUnit> units;
   for (auto &[identity, signatures] : grouped)
-    units.push_back({std::get<0>(identity), std::move(signatures)});
+    units.push_back({std::get<0>(identity), std::get<1>(identity), std::get<2>(identity),
+                     std::get<3>(identity), std::move(signatures)});
   if (units.empty())
     throw std::runtime_error("local validity inventory has no entries");
   return units;

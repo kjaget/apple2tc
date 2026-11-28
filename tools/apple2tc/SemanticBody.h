@@ -238,5 +238,6 @@ public:
       const std::set<uint16_t> &resumePCs,
       uint16_t initialAddress,
       const std::vector<uint8_t> &initialBytes,
-      const std::set<uint16_t> *entryFilter = nullptr);
+      const std::set<uint16_t> *entryFilter = nullptr,
+      bool includeOverlappingContinuations = false);
 };
