@@ -14,6 +14,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -73,6 +74,7 @@ struct ByteEvidence {
   uint16_t address;
   uint8_t value;
   EvidenceSource source;
+  std::string sourceFile;
   std::optional<size_t> generation;
   MemoryKind mapping;
   Mutability mutability;
@@ -218,12 +220,15 @@ private:
 struct Candidate {
   size_t state;
   std::optional<unsigned> generation;
+  std::string sourceFile;
+  std::vector<std::string> sourceFiles;
   std::vector<EntryEvidence> entries;
 };
 
 struct MaterializedState {
   size_t state;
   std::optional<unsigned> generation;
+  std::string sourceFile;
   std::vector<unsigned> sourceGenerations;
 };
 
@@ -246,5 +251,6 @@ public:
       uint16_t initialAddress,
       const std::vector<uint8_t> &initialBytes,
       const std::set<uint16_t> *entryFilter = nullptr,
-      bool includeOverlappingContinuations = false);
+      bool includeOverlappingContinuations = false,
+      const std::vector<std::vector<size_t>> *representativeAliases = nullptr);
 };

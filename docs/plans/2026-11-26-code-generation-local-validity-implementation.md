@@ -1457,6 +1457,27 @@ initialization, write and mapping contract.
   **Stop at Gate 2:** review these results and the remaining evidence and
   composed-variant limitations before Phase 3.
 
+**Phase 2 follow-up — invalid-tail blocks (added 2026-11-30; pending before
+Phase 8):** Some generated blocks may decode data as instructions until they
+end at an invalid opcode. In the Bolo `foo.c` example, `$1827` is one such
+terminal; `$1819` branches to `$184E` or `$1821`, which also lead to invalid
+instructions, and no blocks lead to `$1819`. These are evidence that the
+region may be data, not proof based on address or invalidity alone.
+
+- **[TASK 2.9]** Inventory blocks ending in invalid instructions and trace
+  their incoming/outgoing edges. For the `$1819` example, establish whether
+  either successor has a valid reachable continuation and whether `$1819`
+  has any valid predecessor or independent entry/execution evidence. Report
+  connected invalid-tail regions separately from isolated invalid blocks;
+  do not infer code/data boundaries solely from the example's addresses.
+- **[TASK 2.10]** Propose and test a conservative filter for blocks supported
+  by that evidence as accidental data-as-code. Compare retained blocks,
+  semantic bodies, generated output size and processing cost before/after;
+  check representative code flow and behavior against the interpreter. Keep
+  ambiguous blocks and their diagnostics unless the evidence justifies
+  exclusion. Record any simplifications in inventory or code generation, then
+  stop for review before applying the filter more broadly.
+
 ### Phase 3: local validity in shadow mode
 
 - **[DECISION 3.D1]** Specify the signature, unit identity, dirty/invalid
@@ -2271,8 +2292,11 @@ contains the newer `changedOpcodes` and `materializedStates` root fields.
 These are sequential end-to-end measurements, not a controlled cache-on/cache-
 off A/B, so they do not establish that the cache caused the time difference.
 Peak RSS is essentially unchanged for the optional inventory and slightly
-higher for the normal run. Stop here at Gate 6 for review before beginning
-Phase 7 or expanding the reuse optimization.
+higher for the normal run.
+
+**Gate 6 — resolved:** The user chose to keep the conservative exact-body
+cache and proceed to Phase 7. Do not expand reuse beyond the approved
+state-local CFG and exact-signature contract without another review.
 
 ### Phase 7: collector evidence and redundant saves
 
@@ -2297,6 +2321,106 @@ Phase 7 or expanding the reuse optimization.
   Compare `a2run` and headless `a2emu` collection output.
 - **[TASK 7.6]** Compare recording size, saves, wall time and RSS against the
   reference fixture and a bounded representative capture. Stop at Gate 7.
+
+**Progress 7.1 — repeated same-value baseline:** Added a real-emulator fixture
+that writes an opcode, executes it, repeats same-value writes with execution
+between them, writes a different opcode, executes it and restores the original.
+The existing collector produces an initial record, four write-triggered saves
+and a separate final record. The saved target snapshots are
+`EA, EA, EA, 38, EA` (five recorded bytes); normalized evidence retains both
+distinct executed opcodes. The fixture verifies the changed opcode's
+execution-time sample before restoration.
+
+**Progress 7.2 — operand changes across two segments:** Added a second
+real-emulator fixture with executed `LDA immediate` bodies at `$0400` and
+`$0500`. Each site sees two operand values between save boundaries, and a
+same-value write at `$0400` causes the collector to save both code segments.
+The initial record is empty, the two write-triggered saves each contain both
+sites, and the final record is separate. The interpreter stops with `A=$88`;
+the final operands are `$77` and `$88`. The saved snapshots preserve operands
+`$11/$44`, then `$33/$66`, then `$77/$88` (12 saved code bytes total);
+`GenerationInstructionEvidence` retains the first changed samples `$22/$55`
+and execution counts.
+
+This exposes the loss risk for suppression: without the second save boundary,
+the current evidence model would group the later operand executions together
+and retain only their first sample per site and generation. If more values were
+executed before the eventual save, intermediate versions such as `$33/$66`
+would no longer be present in either that first sample or the final snapshot.
+At this point no collector optimization had been enabled; see Progress 7.4.
+
+**Decision 7.D1 — resolved:** Observe completed explicit STA/STX/STY writes
+only when they reach ordinary writable RAM. The event reports the executing
+PC, actual address, and old/new byte values, including same-value writes.
+Exclude I/O, ROM/language-card, read-modify-write, stack and other implicit
+writes. Add a versioned `ExecutedInstructionVariants` extension because the
+existing evidence's one sample plus count cannot retain every intermediate
+operand or opcode version when saves are delayed.
+
+**Progress 7.3 — execution variants and loader compatibility:** Added the
+ordinary-RAM explicit-store observer and verified same-value old/new reporting
+while RMW and I/O writes remain excluded. The collector now records each
+distinct executed instruction byte sequence that differs from its first
+observation, grouped by generation and PC, with mapping, execution count,
+first registers/cycle/instruction-index sample, and associated branch targets.
+The version-1 loader validates generation alignment, main-RAM bounds, decoded
+instruction length, uniqueness, sample registers, and edge targets. Recordings
+without the extension remain accepted; unsupported versions and malformed
+records are rejected. Tests preserve intermediate operands `$22/$33/$55/$66`
+and `$77/$88`, and verify that valid new evidence does not alter generated
+output. Save suppression remained disabled at this point; see Progress 7.4.
+
+**Progress 7.4 — same-value ordinary stores:** The collector now defers save
+decisions for observable explicit stores in ordinary low RAM until the CPU
+write callback reports actual old/new values. Same-value writes do not save.
+For a changed write to an executed instruction start, the callback saves the
+pre-write code snapshot by substituting the reported old byte into the saved
+segment; it uses the still-pre-instruction registers, without mutating live
+emulator memory. Changed and unsupported writes retain conservative behavior.
+RMW, I/O, ROM/language-card and implicit writes remain outside the suppression
+scope.
+
+The repeated-opcode fixture now produces four records instead of six: the
+initial state, two changed-write saves and the final record. Saved target bytes
+fall from five to three (`EA, 38, EA`), while execution evidence still records
+the changed opcode. The two-site operand fixture now produces only the initial
+and final records and saves four code bytes instead of twelve. Its interpreter
+result remains `A=$88`, and the versioned evidence retains every intermediate
+operand variant (`$22/$33/$77` and `$55/$66/$88`) in the unsplit execution
+generation. The collector test and generation-switch CLI suite pass. This
+remains limited to the approved simple-store case; computed-store, RMW,
+overlap, restore edge cases and emulator-front-end output comparison remain
+for Task 7.5.
+
+**Progress 7.5 — edge cases and frontend parity:** Added computed indexed and
+indirect store coverage, conservative RMW behavior, overlapping instruction
+starts, changed-write restoration, and final-save checks. RMW remains on the
+existing save path; no RMW suppression was added. The collector test and
+`bash tests/generation-switch-test.sh build` pass. The latter confirms
+byte-identical `a2run` and headless `a2emu` recordings, RAM snapshots and
+register sidecars. Its duplicate-generation fixture now appends empty entries
+to both optional per-generation evidence extensions, keeping their indexes
+aligned with the synthetic recording.
+
+**Progress 7.6 — collector measurements:** On the reference
+`generation-switch.s` fixture, one collection run took 0.03 s and peaked at
+6,308 KiB RSS. Its JSON was 308,172 bytes with four generations, three saved
+segments and seven saved code bytes. On a bounded Bolo capture
+(`bolo-patched.b33`, 800 frames, snapshot at `$9233`), three runs each produced
+the same 10,457,241-byte recording: 2,380 generations, 3,764 first-instruction
+observations, 3,784 saved segments and 7,742 saved code bytes. Median wall time
+was 11.31 s (11.30–11.33 s) and median peak RSS was 106,592 KiB
+(106,480–106,776 KiB).
+
+The comparable pre-optimization fixture evidence is the Task 7.1/7.2 save
+count and code-byte baseline: the repeated-opcode case changes from six
+generations and five target bytes to four generations and three target bytes;
+the two-site operand case changes from four generations and twelve code bytes
+to two generations and four code bytes. Pre-optimization recording sizes,
+wall times and RSS were not captured for those exact runs, and the historical
+Bolo recording is not the same capture. Therefore the new wall-time/RSS and
+large-capture size figures are current measurements, not controlled before/
+after claims.
 
 ### Phase 7a: multiple run-data files
 
@@ -2323,6 +2447,135 @@ Phase 7 or expanding the reuse optimization.
   and merged generated behavior with the interpreter; test unknown rejection
   and verify no cross-run state leakage. Record time and memory, then stop at
   Gate 7a. Exercise IR-C separately once that backend supports the model.
+
+**Progress 7a.1 — run-data inventory:** The collector emits these field groups:
+
+| Fields | Meaning and current consumers | Multi-recording treatment candidate |
+|---|---|---|
+| `BaseStats.startRegs`, `generations[0].regs` | Startup registers; `getStartRegs()` prefers `BaseStats` and falls back to the first generation. `BaseStats` also includes a collection limit and run-wide decimal/stack flags. | Startup context must be checked; counters/flags remain attributable to their source run unless a merge rule is approved. |
+| `Disk2Mounted`, `LanguageCardStart` | Optional machine and memory-mapping context. Language-card state can include the starting RAM and ROM images. | Require compatible mappings and settings; do not combine conflicting startup snapshots. |
+| `generations[].regs`, `generations[].code` | Ordered per-run register checkpoints and code-segment overlays. `Disas` applies these cumulatively for a single recording. | Reconstruct independently from each file's own initial context; generation indices are file-local. |
+| `FirstInstructions` | First-observed instruction bytes and operand-change flags, indexed by PC. Used for disassembly and semantic body analysis. | Preserve source provenance; conflicting first observations cannot be resolved by last-writer-wins. |
+| `BranchTargets`, `Branches` | Runtime target set and origin-to-target observations, used to seed blocks and resolve dynamic edges. | Candidate for a provenance-preserving union, but do not infer transitions between recordings. |
+| `GenerationInstructionEvidence` | Optional category samples/counts by generation and site; `SemanticBody` reads it for dynamic operands and opcode alternatives. | Keep per-file/generation provenance until an explicit merge rule is approved. |
+| `ExecutedInstructionVariants` | Optional validated changed-instruction byte variants, samples and branch targets by generation/site. It is loaded but is not currently consumed by code generation. | Keep per-file; its generation indices and samples cannot be merged by simple array concatenation. |
+| Input image identity | Not recorded. The input binary is supplied separately to `apple2tc`; sparse first-instruction observations do not prove that two recordings used the same original image. | Must be addressed explicitly for multi-file compatibility, especially for legacy recordings. |
+
+`--run-data` currently accepts one path. Repeating the option silently
+overwrites the prior path, so the last occurrence wins; no merge or diagnostic
+occurs. A single path is loaded by the existing `RuntimeData::load` path and
+continues to drive the current single-recording behavior. `--generation-state`
+is a bare generation index for that one file. Existing focused CLI coverage
+uses the one-file path and passed during Task 7.5; repeated-option behavior is
+currently established by the parser assignment rather than a dedicated test.
+
+**Decision 7a.D1 — proposal presented:** Use repeated `--run-data=PATH`
+options, independently reconstruct each file, require equal startup registers
+and machine mapping, and use `FILE_INDEX:GENERATION` for file-local state
+selection. Source-image identity is absent, so the user also chose a policy
+for accepting such legacy recordings.
+
+**Decision 7a.D1 — resolved:** Use repeated `--run-data=PATH` options.
+For multiple files, warn that their source-image identity is not recorded and
+allow them under the caller's responsibility. Require matching startup
+registers and machine-mapping metadata, and use
+`--generation-state=FILE_INDEX:GENERATION`; retain the existing bare numeric
+generation selector for a single file.
+
+**Progress 7a.2–7a.3 — compatibility and independent reconstruction:** The
+CLI now retains repeated paths instead of silently letting the last one win.
+It validates each recording and rejects differing startup registers or
+machine-mapping metadata with path-specific diagnostics. For a compatible
+multi-file invocation it warns that source-image identity is unverified.
+Until the merge contract is approved, multi-file use is limited to
+`--asm --generation-state=FILE_INDEX:GENERATION`; generation-aware and other
+multi-file code-generation modes fail clearly rather than treating separate
+runs as one chronology.
+
+The file-local selector constructs the selected `Disas` from the supplied
+input image and only that file's ordered generations. Tests compare it with
+the corresponding one-file output, including a partial recording that omits
+an overlay present in another file. Single-file output remains unchanged.
+Malformed variant metadata, incompatible startup registers/mappings, missing
+file-local selection, and selector compatibility are covered by
+`generation-switch-test.sh`. Combining observations from separate files is
+intentionally not implemented before Decision 7a.D2.
+
+**Decision 7a.D2 — proposal presented:** Keep each file's initial state and
+ordered generations as a separate history; never infer a transition from the
+last state of one file to the first state of another. De-duplicate bodies only
+when their existing exact signatures match, while retaining source-file
+provenance. Union observed branch edges as possible CFG edges, but retain their
+source provenance and do not infer unobserved edges. Preserve conflicting
+first-observed bytes as distinct alternatives rather than choosing a winner;
+unknown or unmaterialized variants continue to fail closed. Infer dynamic
+operands only from evidence within a recording, not merely because initial
+operands differ between recordings. Require merged output to be independent of
+input-file order.
+
+This boundary is needed because `SimpleCGenerationPlan` currently treats its
+state vector as one ordered sequence: candidate construction compares bodies
+across states, while validity and transition planning use those state
+signatures. Concatenating files directly would invent cross-run state
+transitions. The proposal keeps static body reuse separate from the
+per-recording chronology.
+
+**Decision 7a.D2 — resolved:** The user approved isolated histories, exact
+signature-only body deduplication with source provenance, branch-edge union
+with source provenance and no inferred edges, distinct source-labeled first
+observation alternatives, within-recording-only dynamic-operand evidence,
+order-independent results, and fail-closed handling of unknown variants.
+
+**Progress 7a.4 — provenance-preserving evidence merge:** Generation-aware
+reconstruction remains per file and in sorted path order; no transition is
+added between recordings. Exact duplicate materialized states share one
+candidate, while the semantic inventory now lists every supporting
+`sourceFile` for that candidate. Byte evidence and opcode observations retain
+their source path. The report also exposes conflicting first-observed byte
+alternatives and the union of recorded origin/target branch edges, each with
+sorted source paths. These provenance fields are outside body/template
+identity, so they do not prevent exact-signature body reuse. Operand-change
+evidence continues to be loaded and applied per recording.
+
+Focused synthetic coverage checks differing first observations at `$0900`,
+an injected recorded branch edge and its source, exact duplicate-body reuse,
+and byte-identical C and inventory output when the two input paths are
+reversed. The duplicate case confirms that body and template counts match the
+single-recording case while both source paths remain attached to candidates.
+The branch fixture adds one edge to a copied recording specifically to test
+union/provenance; it is not claimed as an independently observed runtime
+branch.
+
+**Progress 7a.5 — bounded behavior and resource check:** The early-diverging
+`$0900` fixture's merged generated executable matches the interpreter's
+recorded RAM result. An unknown `$0900` opcode is rejected before executing
+the merged body. Reversed input order produces identical output, and separate
+per-file histories are reconstructed without a synthetic cross-file
+transition. A bounded Debug-build generation measurement on this tiny fixture
+was:
+
+| Inputs | Elapsed | Maximum RSS |
+|---|---:|---:|
+| One recording | 0.22 s | 8,148 KiB |
+| Two recordings | 0.64 s | 8,972 KiB |
+
+These are single measurements on a small synthetic fixture, not representative
+performance claims. The isolated multi-recording checks passed with
+`cd tests && sed -n '1,327p' generation-switch-test.sh | bash -s ../build`.
+The first full-suite run exposed an incorrect `external-invalid` fixture in
+the local-continuation driver: it changed `$0305` to `$A2`, which is a
+recorded and supported opcode body, so the generated code correctly accepted
+it. The fixture now uses unrecorded opcode `$02` to test rejection. After
+that correction, `bash tests/generation-switch-test.sh build` passed,
+including the existing interpreter, generation-aware, local-validity and
+shadow checks.
+
+**Gate 7a — review:** Tasks 7a.1–7a.5 are implemented and the focused
+multi-recording evidence/behavior checks pass. Before advancing to Phase 8,
+review whether the merged Simple C behavior, provenance report, unknown
+rejection and bounded measurements satisfy the approved contract. The
+full focused generation-switch suite passes. IR-C remains out of scope until
+its backend supports this model.
 
 ### Phase 8: IR and IR-C
 

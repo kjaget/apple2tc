@@ -30,7 +30,7 @@ int main(int argc, char **argv) {
     run_emulated(1);
     assert(s_a == 0x11 && s_pc == 0x0380);
     if (strcmp(argv[1], "external-invalid") == 0) {
-      ram_poke(0x0305, 0xa2);
+      ram_poke(0x0305, 0x02);
       s_pc = 0x0305;
       s_remaining_cycles = 0;
       run_emulated(1);

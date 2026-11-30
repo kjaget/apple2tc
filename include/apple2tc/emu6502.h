@@ -49,12 +49,28 @@ public:
     StopRequesed,
   };
 
+  struct MemoryWrite {
+    uint16_t pc;
+    uint16_t address;
+    uint8_t oldValue;
+    uint8_t newValue;
+  };
+  using WriteObserver = void (*)(void *ctx, const MemoryWrite &write);
+
 public:
   explicit Emu6502(unsigned ioRangeStart, unsigned ioRangeEnd);
 
   void setDebugStateCB(void *ctx, StopReason (*debugStateCB)(void *, Emu6502 *, uint16_t pc)) {
     debugStateCB_ = debugStateCB;
     debugStateCBCtx_ = ctx;
+  }
+  void setWriteObserver(void *ctx, WriteObserver writeObserver) {
+    writeObserver_ = writeObserver;
+    writeObserverCtx_ = ctx;
+  }
+  [[nodiscard]] bool isOrdinaryWritableRAM(uint16_t addr) const {
+    return addr < 0xC000 && (addr < ioRangeStart_ || addr > ioRangeEnd_) &&
+        addr < romStart_;
   }
 
   /// Load ROM data at the end of address space and mark it as read-only.
@@ -198,6 +214,17 @@ protected:
   virtual void ioLoadROM(const uint8_t *rom, uint16_t size);
 
 private:
+  void store(uint16_t addr, uint8_t value) {
+    if ((addr < ioRangeStart_ || addr > ioRangeEnd_) && addr < romStart_) {
+      uint8_t oldValue = ram_[addr];
+      ram_[addr] = value;
+      if (writeObserver_ && isOrdinaryWritableRAM(addr))
+        writeObserver_(writeObserverCtx_, MemoryWrite{pc_, addr, oldValue, value});
+    } else {
+      poke(addr, value);
+    }
+  }
+
   void push8(uint8_t v) {
     ram_[STACK_PAGE_ADDR + sp_--] = v;
   }
@@ -357,6 +384,8 @@ private:
   /// the execution loop to terminated by returning StopRequested.
   StopReason (*debugStateCB_)(void *ctx, Emu6502 *emu, uint16_t pc) = nullptr;
   void *debugStateCBCtx_ = nullptr;
+  WriteObserver writeObserver_ = nullptr;
+  void *writeObserverCtx_ = nullptr;
 
 protected:
   /// 64Kb of RAM.

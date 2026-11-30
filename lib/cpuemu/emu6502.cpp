@@ -861,57 +861,57 @@ Emu6502::StopReason Emu6502::runFor(unsigned runCycles) {
       break;
 
     case 0x85: // STA zpg.
-      poke_zpg(OP8(), a_);
+      store(OP8(), a_);
       pc_ += 2;
       break;
     case 0x95: // STA zpg,X.
-      poke_zpg_x(OP8(), a_);
+      store(static_cast<uint8_t>(OP8() + x_), a_);
       pc_ += 2;
       break;
     case 0x8D: // STA abs.
-      poke(OP16(), a_);
+      store(OP16(), a_);
       pc_ += 3;
       break;
     case 0x9D: // STA abs,X.
-      poke_abs_x(OP16(), a_);
+      store(static_cast<uint16_t>(OP16() + x_), a_);
       pc_ += 3;
       break;
     case 0x99: // STA abs,Y.
-      poke_abs_y(OP16(), a_);
+      store(static_cast<uint16_t>(OP16() + y_), a_);
       pc_ += 3;
       break;
     case 0x81: // STA (ind,X)
-      poke_x_ind(OP8(), a_);
+      store(peek16_zpg(OP8() + x_), a_);
       pc_ += 2;
       break;
     case 0x91: // STA (ind),Y
-      poke_ind_y(OP8(), a_);
+      store(static_cast<uint16_t>(peek16_zpg(OP8()) + y_), a_);
       pc_ += 2;
       break;
 
     case 0x86: // STX zpg.
-      poke_zpg(OP8(), x_);
+      store(OP8(), x_);
       pc_ += 2;
       break;
     case 0x96: // STX zpg,Y.
-      poke_zpg_y(OP8(), x_);
+      store(static_cast<uint8_t>(OP8() + y_), x_);
       pc_ += 2;
       break;
     case 0x8E: // STX abs.
-      poke(OP16(), x_);
+      store(OP16(), x_);
       pc_ += 3;
       break;
 
     case 0x84: // STY zpg.
-      poke_zpg(OP8(), y_);
+      store(OP8(), y_);
       pc_ += 2;
       break;
     case 0x94: // STY zpg,X.
-      poke_zpg_x(OP8(), y_);
+      store(static_cast<uint8_t>(OP8() + x_), y_);
       pc_ += 2;
       break;
     case 0x8C: // STY abs.
-      poke(OP16(), y_);
+      store(OP16(), y_);
       pc_ += 3;
       break;
 

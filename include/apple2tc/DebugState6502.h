@@ -19,6 +19,7 @@
 #include <ostream>
 #include <optional>
 #include <map>
+#include <set>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -164,11 +165,16 @@ private:
   void addRecord(const InstRecord &rec);
   Emu6502::StopReason debugState(Emu6502 *emu, uint16_t pc);
   Emu6502::StopReason collectData(Emu6502 *emu, uint16_t pc);
-  void saveGeneration(const Emu6502 *emu, Emu6502::Regs regs);
+  static void writeObserverCB(void *ctx, const Emu6502::MemoryWrite &write);
+  void observeWrite(const Emu6502::MemoryWrite &write);
+  void clearWriteObserver();
+  void saveGeneration(const Emu6502 *emu, Emu6502::Regs regs,
+                      const Emu6502::MemoryWrite *pendingWrite = nullptr);
 
 private:
   /// Debugging mode.
   Mode mode_ = Mode::None;
+  Emu6502 *collectingEmu_ = nullptr;
 
   /// Whether to attempt to resolve operand addresses to well known AppleII symbols.
   bool resolveApple2Symbols_ = true;
@@ -292,12 +298,19 @@ private:
       EvidenceCount sameOpcodeDifferentOperands;
       EvidenceCount ambiguousLegacyOperandChange;
     };
+    struct ExecutedInstructionVariant {
+      std::vector<uint8_t> bytes;
+      uint64_t executions = 0;
+      std::optional<EvidenceSample> first;
+      std::set<uint16_t> branchTargets;
+    };
 
     Emu6502::Regs regs;
     /// Descriptors of memory stored in data.
     std::vector<MemDesc> descs{};
     std::vector<uint8_t> data{};
     std::map<uint16_t, InstructionEvidence> instructionEvidence{};
+    std::map<uint16_t, std::vector<ExecutedInstructionVariant>> executedInstructionVariants{};
     explicit Generation(Emu6502::Regs regs) : regs(regs) {}
 
     void addRange(uint16_t addr, uint16_t len, const uint8_t *d) {

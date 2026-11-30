@@ -10,11 +10,14 @@
 
 #include "apple2tc/support.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstring>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <tuple>
+#include <vector>
 
 static std::tuple<std::vector<uint8_t>, uint16_t> loadInputBinary(const char *inputPath, bool rom) {
   std::vector<uint8_t> binary;
@@ -60,6 +63,61 @@ struct FileCloser {
   }
 };
 
+struct GenerationStateSelection {
+  std::optional<unsigned> fileIndex;
+  unsigned generation;
+};
+
+static bool sameStartRegs(const Regs &a, const Regs &b) {
+  return a.pc == b.pc && a.a == b.a && a.x == b.x && a.y == b.y &&
+      a.status == b.status && a.sp == b.sp;
+}
+
+static bool sameMachineMapping(const RuntimeData &a, const RuntimeData &b) {
+  if (a.disk2Mounted != b.disk2Mounted ||
+      a.languageCardStart.has_value() != b.languageCardStart.has_value())
+    return false;
+  if (!a.languageCardStart)
+    return true;
+
+  const auto &left = *a.languageCardStart;
+  const auto &right = *b.languageCardStart;
+  return left.powerOn == right.powerOn && left.bank1 == right.bank1 &&
+      left.bank2 == right.bank2 && left.high == right.high && left.rom == right.rom &&
+      left.mainRAM == right.mainRAM && left.readRom == right.readRom &&
+      left.bank == right.bank && left.writeProtected == right.writeProtected &&
+      left.prevIOAddr == right.prevIOAddr;
+}
+
+static void validateRunDataStartup(const std::vector<std::string> &paths) {
+  if (paths.size() < 2)
+    return;
+
+  std::vector<std::unique_ptr<RuntimeData>> recordings;
+  recordings.reserve(paths.size());
+  for (const auto &path : paths)
+    recordings.push_back(RuntimeData::load(path));
+
+  const Regs *expectedRegs = recordings[0]->getStartRegs();
+  if (!expectedRegs)
+    throw std::runtime_error("Run-data file has no startup registers: " + paths[0]);
+  for (size_t i = 1; i < recordings.size(); ++i) {
+    const Regs *regs = recordings[i]->getStartRegs();
+    if (!regs)
+      throw std::runtime_error("Run-data file has no startup registers: " + paths[i]);
+    if (!sameStartRegs(*expectedRegs, *regs))
+      throw std::runtime_error(
+          "Incompatible run-data startup registers between " + paths[0] + " and " + paths[i]);
+    if (!sameMachineMapping(*recordings[0], *recordings[i]))
+      throw std::runtime_error(
+          "Incompatible run-data machine mapping between " + paths[0] + " and " + paths[i]);
+  }
+
+  fprintf(stderr,
+          "warning: run-data files do not record source-image identity; "
+          "assuming they match the supplied input binary\n");
+}
+
 static void printHelp() {
   fprintf(stderr, "syntax: %s [options] input_file\n", s_appPath);
   fprintf(stderr, "  -v<number>          Verbosity level\n");
@@ -82,7 +140,7 @@ static void printHelp() {
   fprintf(stderr, "  --alt-exit          Identify routines that exit by discarding their return\n");
   fprintf(stderr, "                      address and jumping into the caller\n");
   fprintf(stderr, "  -O<number>          Optimization level (default 0)\n");
-  fprintf(stderr, "  --run-data=d.json   Load runtime data from specified file\n");
+  fprintf(stderr, "  --run-data=d.json   Load runtime data; repeat for independent recordings\n");
   fprintf(stderr, "  --routines-report=f Write routine candidate analysis to file\n");
   fprintf(stderr, "  --extern-routines=f Declare the routines listed in the file external\n");
   fprintf(stderr, "  --code-at=f         Add hand-asserted 'origin target' branch edges\n");
@@ -90,7 +148,7 @@ static void printHelp() {
   fprintf(stderr, "  --coverage=f        Write a code/data coverage report to file\n");
   fprintf(stderr, "  --known-data=f      Declare 'from to name' data ranges for --coverage\n");
   fprintf(stderr, "  --no-gen            Ignore runtime generations\n");
-  fprintf(stderr, "  --generation-state=n Select a cumulative state for --asm\n");
+  fprintf(stderr, "  --generation-state=n|file:n Select a cumulative state for --asm\n");
 }
 
 int main(int argc, char **argv) {
@@ -116,6 +174,7 @@ int main(int argc, char **argv) {
   s_appPath = argc ? argv[0] : "apple2tc";
 
   std::string inputPath;
+  std::vector<std::string> runDataPaths;
   std::string runDataPath;
   std::string routinesReportPath;
   std::string externRoutinesPath;
@@ -124,7 +183,7 @@ int main(int argc, char **argv) {
   std::string coveragePath;
   std::string knownDataPath;
   std::string semanticInventoryPath;
-  std::optional<unsigned> generationState;
+  std::optional<GenerationStateSelection> generationState;
   std::optional<bool> disk2ROM;
   bool rom = false;
   for (int i = 1; i < argc; ++i) {
@@ -214,7 +273,7 @@ int main(int argc, char **argv) {
       continue;
     }
     if (strncmp(argv[i], "--run-data=", 11) == 0) {
-      runDataPath = argv[i] + 11;
+      runDataPaths.emplace_back(argv[i] + 11);
       continue;
     }
     if (strcmp(argv[i], "--no-gen") == 0) {
@@ -224,13 +283,27 @@ int main(int argc, char **argv) {
     constexpr char generationStateArg[] = "--generation-state=";
     if (strncmp(argv[i], generationStateArg, sizeof(generationStateArg) - 1) == 0) {
       const char *value = argv[i] + sizeof(generationStateArg) - 1;
-      unsigned index;
-      auto result = std::from_chars(value, value + strlen(value), index);
-      if (value == result.ptr || result.ec != std::errc{} || *result.ptr) {
-        fprintf(stderr, "Invalid --generation-state index: %s\n", value);
-        return 2;
+      const char *separator = strchr(value, ':');
+      unsigned generation;
+      auto parseIndex = [](const char *begin, const char *end, unsigned &index) {
+        auto result = std::from_chars(begin, end, index);
+        return begin != result.ptr && result.ec == std::errc{} && result.ptr == end;
+      };
+      if (separator) {
+        unsigned fileIndex;
+        if (strchr(separator + 1, ':') || !parseIndex(value, separator, fileIndex) ||
+            !parseIndex(separator + 1, value + strlen(value), generation)) {
+          fprintf(stderr, "Invalid --generation-state selector: %s\n", value);
+          return 2;
+        }
+        generationState = GenerationStateSelection{fileIndex, generation};
+      } else {
+        if (!parseIndex(value, value + strlen(value), generation)) {
+          fprintf(stderr, "Invalid --generation-state index: %s\n", value);
+          return 2;
+        }
+        generationState = GenerationStateSelection{std::nullopt, generation};
       }
-      generationState = index;
       continue;
     }
     if (strncmp(argv[i], "--routines-report=", 18) == 0) {
@@ -270,6 +343,35 @@ int main(int argc, char **argv) {
     fprintf(stderr, "Too many arguments\n");
     printHelp();
     return 1;
+  }
+
+  if (runDataPaths.size() > 1) {
+    if (generationAware && !generationLocalValidity && !localValidityShadow &&
+        !generationState) {
+      runDataPath = *std::min_element(runDataPaths.begin(), runDataPaths.end());
+    } else if (action == Action::GenAsm && generationState &&
+               generationState->fileIndex) {
+      if (*generationState->fileIndex >= runDataPaths.size()) {
+        fprintf(stderr,
+                "--generation-state file index %u is unavailable; supplied %zu run-data files\n",
+                *generationState->fileIndex,
+                runDataPaths.size());
+        return 2;
+      }
+      runDataPath = runDataPaths[*generationState->fileIndex];
+    } else {
+      fprintf(stderr,
+              "Multiple --run-data files require --generation-aware output or "
+              "--asm with --generation-state=FILE_INDEX:GENERATION\n");
+      return 2;
+    }
+  } else if (!runDataPaths.empty()) {
+    runDataPath = runDataPaths.front();
+    if (generationState && generationState->fileIndex &&
+        *generationState->fileIndex != 0) {
+      fprintf(stderr, "--generation-state file index is out of range for one run-data file\n");
+      return 2;
+    }
   }
 
   if (inputPath.empty()) {
@@ -353,6 +455,7 @@ int main(int argc, char **argv) {
   }
 
   try {
+    validateRunDataStartup(runDataPaths);
     std::optional<bool> selectedDisk2ROM;
     if (generationLocalValidity) {
       const auto runData = RuntimeData::load(runDataPath);
@@ -387,9 +490,12 @@ int main(int argc, char **argv) {
       dis->setDisk2ROM(*selectedDisk2ROM);
     dis->setUseFirstObserved(action != Action::GenAsm);
     if (generationState)
-      dis->setGenerationState(*generationState);
-    if (!codeAtPath.empty())
-      dis->setCodeAt(loadCodeAt(codeAtPath));
+      dis->setGenerationState(generationState->generation);
+    std::vector<CodeAtEdge> codeAtEdges;
+    if (!codeAtPath.empty()) {
+      codeAtEdges = loadCodeAt(codeAtPath);
+      dis->setCodeAt(codeAtEdges);
+    }
     if (!inlineStrPath.empty()) {
       // Refused rather than warned about, because the failure is invisible.
       // A declared routine whose body is still generated pops its return
@@ -416,36 +522,46 @@ int main(int argc, char **argv) {
     if (generationAware || generationLocalValidity) {
       auto disassemblyBodyCache = std::make_shared<DisassemblyBodyCache>();
       dis->setDisassemblyBodyCache(disassemblyBodyCache);
-      const auto representativeMap = Disas::findGenerationStateRepresentatives(
-          runDataPath, start, binary.data(), binary.size(), selectedDisk2ROM, rom);
-      const auto &representatives = representativeMap.representatives;
-      for (size_t i = 0; i < representatives.size(); ++i) {
-        std::shared_ptr<Disas> state;
-        if (i == 0) {
-          state = dis;
-        } else {
-          state = std::make_shared<Disas>(runDataPath);
-          state->setUseFirstObserved(true);
-          if (selectedDisk2ROM)
-            state->setDisk2ROM(*selectedDisk2ROM);
-          if (rom) {
-            state->loadROM(binary.data(), binary.size());
-            state->setStart(state->peek16(0xFFFC));
+      std::vector<std::string> sourcePaths = runDataPaths;
+      if (sourcePaths.empty())
+        sourcePaths.push_back(runDataPath);
+      std::sort(sourcePaths.begin(), sourcePaths.end());
+      bool firstState = true;
+      for (const auto &sourcePath : sourcePaths) {
+        const auto representativeMap = Disas::findGenerationStateRepresentatives(
+            sourcePath, start, binary.data(), binary.size(), selectedDisk2ROM, rom);
+        const auto &representatives = representativeMap.representatives;
+        for (size_t i = 0; i < representatives.size(); ++i) {
+          std::shared_ptr<Disas> state;
+          if (firstState) {
+            state = dis;
+            firstState = false;
           } else {
-            state->loadBinary(start, binary.data(), binary.size());
-            state->setStart(start);
+            state = std::make_shared<Disas>(sourcePath);
+            state->setUseFirstObserved(true);
+            if (selectedDisk2ROM)
+              state->setDisk2ROM(*selectedDisk2ROM);
+            if (rom) {
+              state->loadROM(binary.data(), binary.size());
+              state->setStart(state->peek16(0xFFFC));
+            } else {
+              state->loadBinary(start, binary.data(), binary.size());
+              state->setStart(start);
+            }
+            if (!codeAtEdges.empty())
+              state->setCodeAt(codeAtEdges);
           }
+          state->setDisassemblyBodyCache(disassemblyBodyCache);
+          state->setGenerationState(representatives[i]);
+          std::vector<unsigned> aliases;
+          for (size_t generation = 0;
+               generation < representativeMap.stateToRepresentative.size(); ++generation)
+            if (representativeMap.stateToRepresentative[generation] == representatives[i])
+              aliases.push_back((unsigned)generation);
+          state->setGenerationAliases(std::move(aliases));
+          state->run(false);
+          generationStates.push_back(std::move(state));
         }
-        state->setDisassemblyBodyCache(disassemblyBodyCache);
-        state->setGenerationState(representatives[i]);
-        std::vector<unsigned> aliases;
-        for (size_t generation = 0; generation < representativeMap.stateToRepresentative.size();
-             ++generation)
-          if (representativeMap.stateToRepresentative[generation] == representatives[i])
-            aliases.push_back((unsigned)generation);
-        state->setGenerationAliases(std::move(aliases));
-        state->run(false);
-        generationStates.push_back(std::move(state));
       }
     } else {
       dis->run(noGenerations);

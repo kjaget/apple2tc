@@ -308,6 +308,19 @@ struct RuntimeData {
     std::vector<Segment> code{};
     Generation(){};
   };
+  struct ExecutedInstructionVariant {
+    uint16_t pc;
+    std::string mapping;
+    std::vector<uint8_t> bytes;
+    uint64_t executions;
+    uint64_t instructionIndex;
+    unsigned cycles;
+    Regs regs{};
+    std::vector<uint16_t> branchTargets;
+  };
+  struct GenerationInstructionVariants {
+    std::vector<ExecutedInstructionVariant> variants{};
+  };
   struct LanguageCardStart {
     bool powerOn = false;
     std::vector<uint8_t> bank1, bank2, high, rom, mainRAM;
@@ -329,6 +342,8 @@ struct RuntimeData {
   std::optional<bool> disk2Mounted{};
   /// All executable generations.
   std::vector<Generation> generations;
+  /// Distinct changed instruction variants observed during execution, by generation.
+  std::optional<std::vector<GenerationInstructionVariants>> executedInstructionVariants{};
 
   /// Return the start regs if present or nullptr.
   const Regs *getStartRegs() const;

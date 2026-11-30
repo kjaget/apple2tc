@@ -14,6 +14,24 @@ tmp=$(mktemp -d)
 trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
   "$tmp/code-at.b33" "$tmp/code-at.json" "$tmp/code-at.txt" \
   "$tmp/code-at-generated.c" "$tmp/code-at.log" "$tmp/code-at-generate.log" \
+  "$tmp/multi-a.json" "$tmp/multi-b.json" "$tmp/multi-register-mismatch.json" \
+  "$tmp/multi-mapping-mismatch.json" "$tmp/multi-malformed.json" \
+  "$tmp/multi-duplicate.json" "$tmp/multi-branch.json" \
+  "$tmp/multi-branch-report.json" "$tmp/multi-branch.c" \
+  "$tmp/multi-merged.c" "$tmp/multi-merged-reversed.c" \
+  "$tmp/multi-merged.json" "$tmp/multi-merged-reversed.json" \
+  "$tmp/multi-single.json" "$tmp/multi-duplicate-report.json" \
+  "$tmp/multi-duplicate.c" "$tmp/multi-single.c" \
+  "$tmp/multi-merged-driver.o" "$tmp/multi-merged-run" "$tmp/multi-merged.out" \
+  "$tmp/multi-merged-unknown-driver.o" "$tmp/multi-merged-unknown-run" \
+  "$tmp/multi-merged-unknown.log" \
+  "$tmp/multi-partial.json" "$tmp/multi-a-state0.asm" "$tmp/multi-a-state1.asm" \
+  "$tmp/multi-b-state0.asm" "$tmp/multi-b-state1.asm" "$tmp/multi-partial-state0.asm" \
+  "$tmp/multi-select-a.asm" "$tmp/multi-select-b.asm" "$tmp/multi-select-b0.asm" \
+  "$tmp/multi-select-partial.asm" \
+  "$tmp/multi-warning.log" "$tmp/multi-invalid.log" \
+  "$tmp/multi-register-error.log" "$tmp/multi-mapping-error.log" \
+  "$tmp/multi-malformed-error.log" \
   "$tmp/dynamic-jmp.b33" "$tmp/dynamic-jmp.json" "$tmp/dynamic-jmp.log" \
   "$tmp/dynamic-jmp-generated.c" \
   "$tmp/dynamic-jsr.b33" "$tmp/dynamic-jsr.json" "$tmp/dynamic-jsr.log" \
@@ -150,6 +168,191 @@ for name in switch preloaded delayed no-transition same-block validity-rmw valid
     exit 1
   fi
 done
+python3 - "$tmp" <<'PY'
+import copy
+import json
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+recording = json.loads((tmp / "switch.json").read_text())
+(tmp / "multi-a.json").write_text(json.dumps(recording))
+second = copy.deepcopy(recording)
+segment = next(segment for segment in second["generations"][1]["code"]
+               if segment["addr"] == 0x0900)
+assert segment["bytes"][0] == 0xa9
+segment["bytes"][0] = 0xa0
+first_observation = next(item for item in second["FirstInstructions"] if item[0] == 0x0900)
+first_observation[1] = 0xa0
+second.pop("GenerationInstructionEvidence", None)
+second.pop("ExecutedInstructionVariants", None)
+(tmp / "multi-b.json").write_text(json.dumps(second))
+duplicate = copy.deepcopy(recording)
+(tmp / "multi-duplicate.json").write_text(json.dumps(duplicate))
+branch_recording = copy.deepcopy(recording)
+branch_recording["Branches"].setdefault(str(0x0300), []).append(0x0380)
+(tmp / "multi-branch.json").write_text(json.dumps(branch_recording))
+
+partial = copy.deepcopy(recording)
+partial["FirstInstructions"] = [
+    instruction for instruction in partial["FirstInstructions"]
+    if instruction[0] != 0x0900
+]
+for generation in partial["generations"]:
+    generation["code"] = [
+        segment for segment in generation["code"]
+        if not (segment["addr"] <= 0x0900 < segment["addr"] + len(segment["bytes"]))
+    ]
+partial.pop("ExecutedInstructionVariants", None)
+partial.pop("GenerationInstructionEvidence", None)
+(tmp / "multi-partial.json").write_text(json.dumps(partial))
+
+register_mismatch = copy.deepcopy(recording)
+register_mismatch["BaseStats"]["startRegs"]["a"] ^= 0x01
+(tmp / "multi-register-mismatch.json").write_text(json.dumps(register_mismatch))
+mapping_mismatch = copy.deepcopy(recording)
+mapping_mismatch["Disk2Mounted"] = not mapping_mismatch["Disk2Mounted"]
+(tmp / "multi-mapping-mismatch.json").write_text(json.dumps(mapping_mismatch))
+malformed = copy.deepcopy(recording)
+malformed["ExecutedInstructionVariants"]["version"] = 2
+(tmp / "multi-malformed.json").write_text(json.dumps(malformed))
+PY
+apple2tc="$build/tools/apple2tc/apple2tc"
+"$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-a.json" \
+  --generation-state=0 >"$tmp/multi-a-state0.asm"
+"$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-a.json" \
+  --generation-state=1 >"$tmp/multi-a-state1.asm"
+"$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-b.json" \
+  --generation-state=0 >"$tmp/multi-b-state0.asm"
+"$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-b.json" \
+  --generation-state=1 >"$tmp/multi-b-state1.asm"
+"$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-partial.json" \
+  --generation-state=0 >"$tmp/multi-partial-state0.asm"
+"$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-a.json" \
+  --run-data="$tmp/multi-b.json" --generation-state=0:1 \
+  >"$tmp/multi-select-a.asm" 2>"$tmp/multi-warning.log"
+"$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-a.json" \
+  --run-data="$tmp/multi-b.json" --generation-state=1:1 \
+  >"$tmp/multi-select-b.asm" 2>>"$tmp/multi-warning.log"
+"$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-a.json" \
+  --run-data="$tmp/multi-b.json" --generation-state=1:0 \
+  >"$tmp/multi-select-b0.asm" 2>>"$tmp/multi-warning.log"
+"$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-a.json" \
+  --run-data="$tmp/multi-partial.json" --generation-state=1:0 \
+  >"$tmp/multi-select-partial.asm" 2>>"$tmp/multi-warning.log"
+cmp "$tmp/multi-a-state1.asm" "$tmp/multi-select-a.asm"
+cmp "$tmp/multi-b-state1.asm" "$tmp/multi-select-b.asm"
+cmp "$tmp/multi-b-state0.asm" "$tmp/multi-select-b0.asm"
+cmp "$tmp/multi-partial-state0.asm" "$tmp/multi-select-partial.asm"
+if cmp -s "$tmp/multi-a-state0.asm" "$tmp/multi-partial-state0.asm"; then
+  echo "Expected the partial recording to omit the other run's code overlay" >&2
+  exit 1
+fi
+"$apple2tc" "$tmp/switch.b33" --simple-c --generation-aware \
+  --run-data="$tmp/multi-a.json" --run-data="$tmp/multi-b.json" \
+  --semantic-inventory="$tmp/multi-merged.json" >"$tmp/multi-merged.c" \
+  2>"$tmp/multi-warning.log" || { cat "$tmp/multi-warning.log" >&2; exit 1; }
+"$apple2tc" "$tmp/switch.b33" --simple-c --generation-aware \
+  --run-data="$tmp/multi-b.json" --run-data="$tmp/multi-a.json" \
+  --semantic-inventory="$tmp/multi-merged-reversed.json" >"$tmp/multi-merged-reversed.c" \
+  2>>"$tmp/multi-warning.log"
+cmp "$tmp/multi-merged.c" "$tmp/multi-merged-reversed.c"
+cmp "$tmp/multi-merged.json" "$tmp/multi-merged-reversed.json"
+cp "$tmp/multi-merged.c" "$tmp/generation-switch-generated.c"
+cc -std=c11 -I../include -I"$tmp" -c generation-switch-driver.c \
+  -o "$tmp/multi-merged-driver.o"
+c++ "$tmp/multi-merged-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/multi-merged-run"
+"$tmp/multi-merged-run" >"$tmp/multi-merged.out"
+python3 - "$tmp" <<'PY'
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+ram = (tmp / "switch.ram").read_bytes()
+expected = " ".join(f"${addr:04x}={ram[addr]:02x}" for addr in range(0x200, 0x203))
+assert (tmp / "multi-merged.out").read_text().strip() == expected
+PY
+cc -std=c11 -I../include -I"$tmp" -c generation-switch-unknown-driver.c \
+  -o "$tmp/multi-merged-unknown-driver.o"
+c++ "$tmp/multi-merged-unknown-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/multi-merged-unknown-run"
+if "$tmp/multi-merged-unknown-run" >"$tmp/multi-merged-unknown.log" 2>&1; then
+  echo "Expected unknown merged opcode to fail closed" >&2
+  exit 1
+fi
+grep -q 'Unknown generation instruction at \$0900' "$tmp/multi-merged-unknown.log"
+"$apple2tc" "$tmp/switch.b33" --simple-c --generation-aware \
+  --run-data="$tmp/multi-a.json" --semantic-inventory="$tmp/multi-single.json" \
+  >"$tmp/multi-single.c" 2>>"$tmp/multi-warning.log"
+"$apple2tc" "$tmp/switch.b33" --simple-c --generation-aware \
+  --run-data="$tmp/multi-a.json" --run-data="$tmp/multi-duplicate.json" \
+  --semantic-inventory="$tmp/multi-duplicate-report.json" >"$tmp/multi-duplicate.c" \
+  2>>"$tmp/multi-warning.log"
+"$apple2tc" "$tmp/switch.b33" --simple-c --generation-aware \
+  --run-data="$tmp/multi-a.json" --run-data="$tmp/multi-branch.json" \
+  --semantic-inventory="$tmp/multi-branch-report.json" >"$tmp/multi-branch.c" \
+  2>>"$tmp/multi-warning.log"
+python3 - "$tmp" <<'PY'
+import json
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+merged = json.loads((tmp / "multi-merged.json").read_text())
+first_observations = [
+    item for item in merged["firstObservationAlternatives"] if item["pc"] == 0x0900
+]
+assert {tuple(item["bytes"]) for item in first_observations} >= {(0xa9, 0x11, 0x60), (0xa0, 0x11, 0x60)}
+assert any(str(tmp / "multi-a.json") in item["sources"] for item in first_observations)
+assert any(str(tmp / "multi-b.json") in item["sources"] for item in first_observations)
+branch_report = json.loads((tmp / "multi-branch-report.json").read_text())
+edge = next(item for item in branch_report["observedBranchEdges"]
+            if item["origin"] == 0x0300 and item["target"] == 0x0380)
+assert str(tmp / "multi-branch.json") in edge["sources"]
+
+single = json.loads((tmp / "multi-single.json").read_text())
+duplicate = json.loads((tmp / "multi-duplicate-report.json").read_text())
+assert single["bodyCount"] == duplicate["bodyCount"]
+assert single["templateCount"] == duplicate["templateCount"]
+expected_sources = {str(tmp / "multi-a.json"), str(tmp / "multi-duplicate.json")}
+assert duplicate["candidates"]
+assert all(expected_sources <= set(candidate["sourceFiles"])
+           for candidate in duplicate["candidates"])
+duplicate_sources = {
+    source for item in duplicate["firstObservationAlternatives"] if item["pc"] == 0x0900
+    for source in item["sources"]
+}
+assert expected_sources <= duplicate_sources
+PY
+grep -q 'do not record source-image identity' "$tmp/multi-warning.log"
+if "$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-a.json" \
+    --run-data="$tmp/multi-b.json" >"$tmp/multi-invalid.log" 2>&1; then
+  echo "Expected multiple run-data files to require file-local state selection" >&2
+  exit 1
+fi
+grep -q 'generation-state=FILE_INDEX:GENERATION' "$tmp/multi-invalid.log"
+if "$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-a.json" \
+    --run-data="$tmp/multi-register-mismatch.json" --generation-state=0:0 \
+    >"$tmp/multi-register-error.log" 2>&1; then
+  echo "Expected mismatched startup registers to reject multiple run-data files" >&2
+  exit 1
+fi
+grep -q 'Incompatible run-data startup registers' "$tmp/multi-register-error.log"
+if "$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-a.json" \
+    --run-data="$tmp/multi-mapping-mismatch.json" --generation-state=0:0 \
+    >"$tmp/multi-mapping-error.log" 2>&1; then
+  echo "Expected mismatched machine mappings to reject multiple run-data files" >&2
+  exit 1
+fi
+grep -q 'Incompatible run-data machine mapping' "$tmp/multi-mapping-error.log"
+if "$apple2tc" "$tmp/switch.b33" --asm --run-data="$tmp/multi-a.json" \
+    --run-data="$tmp/multi-malformed.json" --generation-state=0:0 \
+    >"$tmp/multi-malformed-error.log" 2>&1; then
+  echo "Expected malformed per-generation evidence to be rejected" >&2
+  exit 1
+fi
+grep -q 'Invalid ExecutedInstructionVariants' "$tmp/multi-malformed-error.log"
 if ! "$build/tools/a2run/a2run" "$tmp/shadow-writes.b33" --collect --limit=20 --frames=150 \
     --out="$tmp/shadow-writes.json" >"$tmp/shadow-writes.log" 2>&1; then
   cat "$tmp/shadow-writes.log" >&2
@@ -211,6 +414,20 @@ def expect_instruction(listing, addr, mnemonic, operand=None):
 
 switch = read_case("switch", [0x11, 0x22, 0x11], 0x11)
 assert switch["Disk2Mounted"] is False
+with tempfile.TemporaryDirectory(dir=tmp) as frontend_dir:
+    frontend_dir = pathlib.Path(frontend_dir)
+    a2emu = apple2tc.parent.parent / "a2emu" / "a2emu"
+    emu_recording = frontend_dir / "switch-emu.json"
+    emu_snapshot = frontend_dir / "switch-emu.ram"
+    emu_result = subprocess.run(
+        [str(a2emu), "--headless", str(tmp / "switch.b33"), "--collect", "--limit=20",
+         "--frames=150", "--snapshot-at=0380", f"--snapshot-out={emu_snapshot}",
+         f"--out={emu_recording}"], capture_output=True)
+    assert emu_result.returncode == 0, emu_result.stderr
+    assert emu_recording.read_bytes() == (tmp / "switch.json").read_bytes()
+    assert emu_snapshot.read_bytes() == (tmp / "switch.ram").read_bytes()
+    assert pathlib.Path(str(emu_snapshot) + ".regs").read_bytes() == \
+        pathlib.Path(str(tmp / "switch.ram") + ".regs").read_bytes()
 with tempfile.TemporaryDirectory(dir=tmp) as disk_dir:
     disk_dir = pathlib.Path(disk_dir)
     disk_path = disk_dir / "empty.dsk"
@@ -334,6 +551,7 @@ with tempfile.TemporaryDirectory(dir=tmp) as report_dir:
     assert report["scope"] == "reference-candidates"
     restored_recording = json.loads(json.dumps(same_block))
     start_regs = restored_recording["generations"][0]["regs"]
+    restored_recording.pop("ExecutedInstructionVariants", None)
     restored_recording["generations"] = [
         {"regs": start_regs, "code": []},
         {"regs": start_regs, "code": [{"addr": 0x305, "bytes": [0xa2]}]},
@@ -1395,6 +1613,41 @@ with tempfile.TemporaryDirectory(dir=tmp) as report_dir:
                             capture_output=True)
     assert baseline.returncode == result.returncode == 0, result.stderr
     assert baseline.stdout == result.stdout
+    variant_recording = json.loads(json.dumps(dynamic_recording))
+    variant_recording["ExecutedInstructionVariants"] = {
+        "version": 1,
+        "generations": [
+            {"generation": 0, "sites": [{
+                "pc": 0x400, "mapping": "main-ram", "variants": [{
+                    "bytes": [0xa9, 0x33], "executions": 2, "instructionIndex": 3,
+                    "cycles": 14,
+                    "regs": {"pc": 0x400, "a": 0, "x": 0, "y": 0,
+                             "status": 0x20, "sp": 0xff},
+                    "branchTargets": []
+                }]
+            }]},
+            {"generation": 1, "sites": []},
+            {"generation": 2, "sites": []}
+        ]
+    }
+    variant_path = pathlib.Path(report_dir) / "executed-variants.json"
+    variant_path.write_text(json.dumps(variant_recording))
+    variant_command = [str(apple2tc), str(tmp / "site-composition.b33"),
+                       "--generation-aware", f"--run-data={variant_path}"]
+    variant_result = subprocess.run(variant_command, capture_output=True)
+    assert variant_result.returncode == 0, variant_result.stderr
+    assert variant_result.stdout == baseline.stdout
+    for malformed in (("version", 2), ("bytes", [0xa9])):
+        bad_variant_recording = json.loads(json.dumps(variant_recording))
+        if malformed[0] == "version":
+            bad_variant_recording["ExecutedInstructionVariants"]["version"] = malformed[1]
+        else:
+            bad_variant_recording["ExecutedInstructionVariants"]["generations"][0][
+                "sites"][0]["variants"][0]["bytes"] = malformed[1]
+        variant_path.write_text(json.dumps(bad_variant_recording))
+        bad_variant_result = subprocess.run(variant_command, capture_output=True)
+        assert bad_variant_result.returncode != 0
+        assert b"Invalid ExecutedInstructionVariants" in bad_variant_result.stderr
     report = json.loads(report_path.read_text())
     changed = {item["pc"]: set(item["values"]) for item in report["changedOpcodes"]}
     assert changed[0x400] == {0xa0, 0xa2, 0xa9}
@@ -2153,6 +2406,13 @@ recording["generations"].append({
     "regs": copy.deepcopy(recording["generations"][-1]["regs"]),
     "code": [],
 })
+for key in ("GenerationInstructionEvidence", "ExecutedInstructionVariants"):
+    extension = recording.get(key)
+    if extension is not None:
+        extension["generations"].append({
+            "generation": len(extension["generations"]),
+            "sites": [],
+        })
 destination.write_text(json.dumps(recording))
 PY
 "$build/tools/apple2tc/apple2tc" "$tmp/switch.b33" --generation-aware \

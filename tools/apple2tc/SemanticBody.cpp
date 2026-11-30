@@ -125,24 +125,41 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
     uint16_t initialAddress,
     const std::vector<uint8_t> &initialBytes,
     const std::set<uint16_t> *entryFilter,
-    bool includeOverlappingContinuations) {
+    bool includeOverlappingContinuations,
+    const std::vector<std::vector<size_t>> *representativeAliases) {
   using namespace semantic_body;
   Inventory inventory;
   inventory.materializedStates.reserve(states.size());
   for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
     const Disas &state = *states[stateIndex];
     inventory.materializedStates.push_back(
-        {stateIndex, state.generationState_, state.generationAliases_});
+        {stateIndex, state.generationState_, state.runDataPath_, state.generationAliases_});
   }
-  const Disas &base = *states.at(representativeStates.at(0));
-  const InstructionEvidence instructionEvidence =
-      loadInstructionEvidence(base.runDataPath_, base.getRunData());
-  const DynamicOperands &dynamicOperands = instructionEvidence.dynamicOperands;
-  auto opcodeValues = instructionEvidence.opcodes;
-  const RuntimeData *runData = base.getRunData();
-  if (runData && runData->firstInstructions)
-    for (const auto &[pc, instruction] : *runData->firstInstructions)
-      opcodeValues[pc].insert(instruction.bytes.d[0]);
+  std::map<std::string, InstructionEvidence> instructionEvidenceBySource;
+  for (const Disas *state : states)
+    if (!instructionEvidenceBySource.count(state->runDataPath_))
+      instructionEvidenceBySource.emplace(
+          state->runDataPath_,
+          loadInstructionEvidence(state->runDataPath_, state->getRunData()));
+
+  std::map<uint16_t, std::set<uint8_t>> opcodeValues;
+  for (const auto &[sourcePath, instructionEvidence] : instructionEvidenceBySource) {
+    (void)sourcePath;
+    for (const auto &[pc, values] : instructionEvidence.opcodes)
+      opcodeValues[pc].insert(values.begin(), values.end());
+  }
+  for (const auto &[sourcePath, instructionEvidence] : instructionEvidenceBySource) {
+    (void)instructionEvidence;
+    const auto source = std::find_if(states.begin(), states.end(), [&](const Disas *state) {
+      return state->runDataPath_ == sourcePath;
+    });
+    if (source == states.end())
+      continue;
+    const RuntimeData *runData = (*source)->getRunData();
+    if (runData && runData->firstInstructions)
+      for (const auto &[pc, instruction] : *runData->firstInstructions)
+        opcodeValues[pc].insert(instruction.bytes.d[0]);
+  }
   for (const Disas *state : states)
     for (const auto &[blockAddress, block] : state->asmBlocks_) {
       if (!state->canDecodeCode((uint16_t)blockAddress))
@@ -158,21 +175,47 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
     if (pc >= initialAddress && offset < initialBytes.size())
       values.insert(initialBytes[offset]);
   }
-  if (runData)
-    for (const auto &generation : runData->generations)
-      for (const auto &segment : generation.code)
-        for (size_t offset = 0; offset < segment.bytes.size(); ++offset) {
-          const uint16_t address = (uint16_t)(segment.addr + offset);
-          auto it = opcodeValues.find(address);
-          if (it != opcodeValues.end())
-            it->second.insert(segment.bytes[offset]);
-        }
+  for (const auto &[sourcePath, instructionEvidence] : instructionEvidenceBySource) {
+    (void)instructionEvidence;
+    const auto source = std::find_if(states.begin(), states.end(), [&](const Disas *state) {
+      return state->runDataPath_ == sourcePath;
+    });
+    if (source == states.end())
+      continue;
+    const RuntimeData *runData = (*source)->getRunData();
+    if (runData)
+      for (const auto &generation : runData->generations)
+        for (const auto &segment : generation.code)
+          for (size_t offset = 0; offset < segment.bytes.size(); ++offset) {
+            const uint16_t address = (uint16_t)(segment.addr + offset);
+            auto it = opcodeValues.find(address);
+            if (it != opcodeValues.end())
+              it->second.insert(segment.bytes[offset]);
+          }
+  }
   for (auto &[pc, values] : opcodeValues)
     if (values.size() > 1)
       inventory.changedOpcodes.emplace(pc, std::move(values));
   for (size_t stateIndex : representativeStates) {
     const Disas &state = *states.at(stateIndex);
-    Candidate candidate{stateIndex, state.generationState_, {}};
+    Candidate candidate{stateIndex, state.generationState_, state.runDataPath_, {},
+                        {}};
+    if (representativeAliases) {
+      const size_t candidateIndex = inventory.candidates.size();
+      if (candidateIndex >= representativeAliases->size())
+        throw std::runtime_error("Invalid representative source provenance");
+      for (size_t alias : representativeAliases->at(candidateIndex)) {
+        const std::string &sourcePath = states.at(alias)->runDataPath_;
+        if (std::find(candidate.sourceFiles.begin(), candidate.sourceFiles.end(), sourcePath) ==
+            candidate.sourceFiles.end())
+          candidate.sourceFiles.push_back(sourcePath);
+      }
+      std::sort(candidate.sourceFiles.begin(), candidate.sourceFiles.end());
+    } else {
+      candidate.sourceFiles.push_back(state.runDataPath_);
+    }
+    const auto &dynamicOperands =
+        instructionEvidenceBySource.at(state.runDataPath_).dynamicOperands;
     for (const auto &[blockAddress, block] : state.asmBlocks_) {
       if (!state.canDecodeCode((uint16_t)blockAddress))
         continue;
@@ -232,11 +275,12 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
               source = mapping == MemoryKind::Unmapped ? EvidenceSource::Unknown
                                                        : EvidenceSource::InitialImage;
             }
-            evidence.push_back({pc, (uint8_t)offset, address, bytes.d[offset], source, generation,
-                                mapping, address < 0xC000 ? Mutability::Writable
-                                                          : Mutability::Uncertain,
+            evidence.push_back({pc, (uint8_t)offset, address, bytes.d[offset], source,
+                                state.runDataPath_, generation, mapping,
+                                address < 0xC000 ? Mutability::Writable
+                                                 : Mutability::Uncertain,
                                 offset == 0 && firstInstruction &&
-                                             firstInstruction->bytes.d[0] == bytes.d[0]});
+                                    firstInstruction->bytes.d[0] == bytes.d[0]});
             if (offset) {
               OperandKind kind = OperandKind::Unknown;
               uint8_t value = bytes.d[offset];

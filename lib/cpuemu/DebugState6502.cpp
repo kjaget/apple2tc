@@ -11,9 +11,13 @@
 
 void DebugState6502::setModeNone() {
   mode_ = Mode::None;
+  clearWriteObserver();
 }
 
 void DebugState6502::setModeCollect(Emu6502 *emu, unsigned int limit) {
+  clearWriteObserver();
+  collectingEmu_ = emu;
+  emu->setWriteObserver(this, writeObserverCB);
   mode_ = Mode::Collect;
   limit_ = limit;
   icount_ = 0;
@@ -63,6 +67,7 @@ void DebugState6502::printHistory() {
 }
 
 void DebugState6502::clearCollectedData() {
+  clearWriteObserver();
   branchTargets_.clear();
   allBranches_.clear();
   firstInstructions_.clear();
@@ -97,6 +102,30 @@ void DebugState6502::addNonDebug(uint16_t from, uint16_t to) {
 
 Emu6502::StopReason DebugState6502::debugStateCB(void *ctx, Emu6502 *emu, uint16_t pc) {
   return static_cast<DebugState6502 *>(ctx)->debugState(emu, pc);
+}
+
+void DebugState6502::writeObserverCB(void *ctx, const Emu6502::MemoryWrite &write) {
+  static_cast<DebugState6502 *>(ctx)->observeWrite(write);
+}
+
+void DebugState6502::clearWriteObserver() {
+  if (collectingEmu_) {
+    collectingEmu_->setWriteObserver(nullptr, nullptr);
+    collectingEmu_ = nullptr;
+  }
+}
+
+void DebugState6502::observeWrite(const Emu6502::MemoryWrite &write) {
+  if (mode_ != Mode::Collect || write.oldValue == write.newValue)
+    return;
+
+  auto &memory = memoryTracking_[0];
+  if (!memory.execStart.get(write.address))
+    return;
+
+  Emu6502 *emu = collectingEmu_;
+  saveGeneration(emu, emu->getRegs(), &write);
+  memory.written.set(write.address, true);
 }
 
 void DebugState6502::printRecord(const InstRecord &rec, bool showInst) const {
@@ -282,6 +311,7 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
   ThreeBytes b = ram_peek3(emu, pc);
   CPUInst inst = decodeInst(pc, b);
   auto [first, inserted] = firstInstructions_.try_emplace(pc, ObservedInstruction{b});
+  bool changedFromFirst = false;
   if (!inserted) {
     const bool differentOpcode = b.d[0] != first->second.bytes.d[0];
     const CPUInst initial = differentOpcode ? decodeInst(pc, first->second.bytes) : inst;
@@ -292,10 +322,11 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
         break;
       }
     }
+    changedFromFirst = differentOpcode || differentOperands;
     if (differentOperands)
       first->second.operandChanged = true;
 
-    if (differentOpcode || differentOperands) {
+    if (changedFromFirst) {
       auto &evidence = generations_.back().instructionEvidence[pc];
       auto record = [&](Generation::EvidenceCount &count) {
         ++count.executions;
@@ -324,6 +355,24 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
     ea = debug_peek(emu, 0xFFFE) + (debug_peek(emu, 0xFFFF) << 8);
   else
     ea = operandEA(emu, regs, inst.addrMode, inst.operand);
+
+  if (changedFromFirst && pc < 0xC000 && static_cast<unsigned>(pc) + inst.size <= 0xC000) {
+    auto &variants = generations_.back().executedInstructionVariants[pc];
+    auto variant = std::find_if(variants.begin(), variants.end(), [&](const auto &candidate) {
+      return candidate.bytes.size() == inst.size &&
+          std::equal(candidate.bytes.begin(), candidate.bytes.end(), b.d);
+    });
+    if (variant == variants.end()) {
+      variants.push_back(Generation::ExecutedInstructionVariant{});
+      variant = std::prev(variants.end());
+      variant->bytes.assign(b.d, b.d + inst.size);
+      variant->first = Generation::EvidenceSample{
+          b, regs, collectedInstructionCount_, emu->getCycles()};
+    }
+    ++variant->executions;
+    if (instIsBranch(inst.kind, inst.addrMode) || inst.kind == CPUInstKind::RTS)
+      variant->branchTargets.insert(ea);
+  }
 
   // Track whether D was ever set and used as set.
   if (regs.status & Emu6502::STATUS_D) {
@@ -374,7 +423,11 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
       return Emu6502::StopReason::StopRequesed;
     ++icount_;
   } else if (instWritesMemNormal(inst.kind, inst.addrMode)) {
-    if (memory.execStart.get(ea)) {
+    const bool explicitStore = inst.kind == CPUInstKind::STA ||
+        inst.kind == CPUInstKind::STX || inst.kind == CPUInstKind::STY;
+    const bool deferToWriteObserver =
+        explicitStore && emu->isOrdinaryWritableRAM(ea);
+    if (memory.execStart.get(ea) && !deferToWriteObserver) {
       // We are modifying something that we executed. Save all previously generated instructions.
       saveGeneration(emu, regs);
     }
@@ -383,7 +436,8 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
   return Emu6502::StopReason::None;
 }
 
-void DebugState6502::saveGeneration(const Emu6502 *emu, Emu6502::Regs regs) {
+void DebugState6502::saveGeneration(
+    const Emu6502 *emu, Emu6502::Regs regs, const Emu6502::MemoryWrite *pendingWrite) {
   auto &memory = memoryTracking_[0];
   fprintf(stderr, "Recording generation %zu\n", generations_.size());
   generations_.emplace_back(regs);
@@ -395,7 +449,13 @@ void DebugState6502::saveGeneration(const Emu6502 *emu, Emu6502::Regs regs) {
     unsigned to = memory.execFull.findClearBit(from + 1);
     fprintf(stderr, "  Segment [$%04X..$%04X]\n", from, to - 1);
     branchTargets_.insert(from);
-    gen.addRange(from, to - from, ram + from);
+    if (pendingWrite && pendingWrite->address >= from && pendingWrite->address < to) {
+      std::vector<uint8_t> snapshot(ram + from, ram + to);
+      snapshot[pendingWrite->address - from] = pendingWrite->oldValue;
+      gen.addRange(from, to - from, snapshot.data());
+    } else {
+      gen.addRange(from, to - from, ram + from);
+    }
     memory.written.setMulti(from, to, false);
     if (to == memory.execFull.size())
       break;

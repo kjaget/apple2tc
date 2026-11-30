@@ -483,6 +483,7 @@ private:
   std::set<uint16_t> localOpcodeSites_;
   std::vector<Signature> signatures_;
   std::vector<size_t> representativeStates_;
+  std::vector<std::vector<size_t>> representativeStateAliases_;
   std::map<uint16_t, Disas::SimpleCOpcodeSite> opcodeSites_;
 
   ValidityMetadata buildValidityMetadata();
@@ -570,29 +571,42 @@ void SimpleCGenerationPlan::buildCandidateInventory() {
       (void)inst;
       instructionPCs.insert(pc);
     }
+  std::map<std::string, std::vector<size_t>> statesBySource;
+  for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex)
+    statesBySource[states_[stateIndex]->runDataPath_].push_back(stateIndex);
   for (uint16_t pc : instructionPCs) {
-    const CPUInst *referenceInst = nullptr;
-    size_t referenceState = 0;
-    for (size_t stateIndex = 0; stateIndex < stateCode_.size(); ++stateIndex) {
-      auto inst = stateCode_[stateIndex].find(pc);
-      if (inst != stateCode_[stateIndex].end()) {
-        referenceInst = &inst->second;
-        referenceState = stateIndex;
-        break;
-      }
-    }
-    if (!referenceInst || referenceInst->size <= 1 || dynamicOperands_.count(pc))
-      continue;
-    for (size_t stateIndex = referenceState + 1; stateIndex < stateCode_.size(); ++stateIndex) {
-      auto other = stateCode_[stateIndex].find(pc);
-      if (other == stateCode_[stateIndex].end() || other->second.size != referenceInst->size)
-        continue;
-      for (unsigned i = 1; i < referenceInst->size; ++i) {
-        if (states_[referenceState]->peek((uint16_t)(pc + i)) !=
-            states_[stateIndex]->peek((uint16_t)(pc + i))) {
-          dynamicOperands_.insert(pc);
+    for (const auto &[sourcePath, sourceStates] : statesBySource) {
+      (void)sourcePath;
+      const CPUInst *referenceInst = nullptr;
+      size_t referenceState = 0;
+      for (size_t stateIndex : sourceStates) {
+        auto inst = stateCode_[stateIndex].find(pc);
+        if (inst != stateCode_[stateIndex].end()) {
+          referenceInst = &inst->second;
+          referenceState = stateIndex;
           break;
         }
+      }
+      if (!referenceInst || referenceInst->size <= 1 || dynamicOperands_.count(pc))
+        continue;
+      for (size_t stateIndex : sourceStates) {
+        if (stateIndex == referenceState)
+          continue;
+        auto other = stateCode_[stateIndex].find(pc);
+        if (other == stateCode_[stateIndex].end() ||
+            other->second.size != referenceInst->size ||
+            other->second.kind != referenceInst->kind ||
+            other->second.addrMode != referenceInst->addrMode)
+          continue;
+        for (unsigned i = 1; i < referenceInst->size; ++i) {
+          if (states_[referenceState]->peek((uint16_t)(pc + i)) !=
+              states_[stateIndex]->peek((uint16_t)(pc + i))) {
+            dynamicOperands_.insert(pc);
+            break;
+          }
+        }
+        if (dynamicOperands_.count(pc))
+          break;
       }
       if (dynamicOperands_.count(pc))
         break;
@@ -601,21 +615,24 @@ void SimpleCGenerationPlan::buildCandidateInventory() {
 
   using OpcodeVariantSources =
       std::map<uint16_t, std::map<std::vector<uint8_t>, std::pair<CPUInst, Disas *>>>;
-  std::set<uint16_t> firstObservedPCs;
-  std::map<uint16_t, std::set<uint8_t>> evidenceBytes;
-  const Disas &base = *states_.front();
-  if (base.runData_ && base.runData_->firstInstructions) {
-    for (const auto &[pc, instruction] : *base.runData_->firstInstructions) {
-      firstObservedPCs.insert(pc);
+  struct SourceInstructionEvidence {
+    std::set<uint16_t> firstObservedPCs;
+    std::map<uint16_t, std::set<uint8_t>> bytes;
+  };
+  std::map<std::string, SourceInstructionEvidence> instructionEvidenceBySource;
+  for (Disas *state : states_) {
+    if (!state->runData_ || !state->runData_->firstInstructions)
+      continue;
+    auto &sourceEvidence = instructionEvidenceBySource[state->runDataPath_];
+    for (const auto &[pc, instruction] : *state->runData_->firstInstructions) {
+      sourceEvidence.firstObservedPCs.insert(pc);
       for (uint16_t offset = 0; offset < 3; ++offset)
-        evidenceBytes[(uint16_t)(pc + offset)].insert(instruction.bytes.d[offset]);
+        sourceEvidence.bytes[(uint16_t)(pc + offset)].insert(instruction.bytes.d[offset]);
     }
-    for (const auto &generation : base.runData_->generations) {
-      for (const auto &segment : generation.code) {
+    for (const auto &generation : state->runData_->generations)
+      for (const auto &segment : generation.code)
         for (size_t offset = 0; offset < segment.bytes.size(); ++offset)
-          evidenceBytes[(uint16_t)(segment.addr + offset)].insert(segment.bytes[offset]);
-      }
-    }
+          sourceEvidence.bytes[(uint16_t)(segment.addr + offset)].insert(segment.bytes[offset]);
   }
   OpcodeVariantSources opcodeVariantSources;
   for (size_t stateIndex = 0; stateIndex < stateCode_.size(); ++stateIndex) {
@@ -628,12 +645,15 @@ void SimpleCGenerationPlan::buildCandidateInventory() {
       if (!dynamicOperands_.count(pc))
         for (unsigned byteIndex = 1; byteIndex < inst.size; ++byteIndex)
           signature.push_back(state->peek((uint16_t)(pc + byteIndex)));
-      if (!firstObservedPCs.count(pc))
+      const auto sourceEvidence = instructionEvidenceBySource.find(state->runDataPath_);
+      if (sourceEvidence == instructionEvidenceBySource.end() ||
+          !sourceEvidence->second.firstObservedPCs.count(pc))
         continue;
       bool evidenced = true;
       for (size_t offset = 0; offset < signature.size(); ++offset) {
-        auto bytes = evidenceBytes.find((uint16_t)(pc + offset));
-        if (bytes == evidenceBytes.end() || !bytes->second.count(signature[offset])) {
+        auto bytes = sourceEvidence->second.bytes.find((uint16_t)(pc + offset));
+        if (bytes == sourceEvidence->second.bytes.end() ||
+            !bytes->second.count(signature[offset])) {
           evidenced = false;
           break;
         }
@@ -698,8 +718,12 @@ void SimpleCGenerationPlan::buildCandidateInventory() {
           stateBlocks_[stateIndex] == stateBlocks_[candidate])
         break;
     }
-    if (representative == representativeStates_.size())
+    if (representative == representativeStates_.size()) {
       representativeStates_.push_back(stateIndex);
+      representativeStateAliases_.push_back({stateIndex});
+    } else {
+      representativeStateAliases_[representative].push_back(stateIndex);
+    }
   }
 }
 
@@ -1294,8 +1318,42 @@ void SimpleCGenerationPlan::reportSemanticInventory(
   using nlohmann::json;
   const Inventory inventory =
       SemanticInventoryBuilder::build(
-          states_, representativeStates_, metadata.resumePCs, initialAddress_, initialBytes_);
+          states_, representativeStates_, metadata.resumePCs, initialAddress_, initialBytes_,
+          nullptr, false, &representativeStateAliases_);
   json candidates = json::array();
+  using FirstObservation = std::pair<std::vector<uint8_t>, bool>;
+  std::map<uint16_t, std::map<FirstObservation, std::set<std::string>>> firstObservations;
+  std::map<std::pair<uint16_t, uint16_t>, std::set<std::string>> observedBranchEdges;
+  for (const Disas *state : states_) {
+    const RuntimeData *runData = state->getRunData();
+    if (!runData)
+      continue;
+    if (runData->firstInstructions)
+      for (const auto &[pc, instruction] : *runData->firstInstructions)
+        firstObservations[pc]
+                         [{std::vector<uint8_t>(instruction.bytes.d, instruction.bytes.d + 3),
+                           instruction.operandChanged}]
+                             .insert(state->runDataPath_);
+    for (const auto &[origin, targets] : runData->allBranches)
+      for (uint16_t target : targets)
+        observedBranchEdges[{origin, target}].insert(state->runDataPath_);
+  }
+  json firstObservationAlternatives = json::array();
+  for (const auto &[pc, observations] : firstObservations)
+    for (const auto &[observation, sources] : observations) {
+      json bytes = json::array();
+      for (uint8_t byte : observation.first)
+        bytes.push_back(byte);
+      firstObservationAlternatives.push_back(
+          {{"pc", pc}, {"bytes", std::move(bytes)},
+           {"operandChanged", observation.second},
+           {"sources", std::vector<std::string>(sources.begin(), sources.end())}});
+    }
+  json branchEdges = json::array();
+  for (const auto &[edge, sources] : observedBranchEdges)
+    branchEdges.push_back(
+        {{"origin", edge.first}, {"target", edge.second},
+         {"sources", std::vector<std::string>(sources.begin(), sources.end())}});
   std::map<uint16_t, std::map<uint16_t, std::vector<json>>> opcodeEvidence;
   std::map<uint16_t, std::vector<KeySignature>> keySignatures;
   std::vector<std::map<uint16_t, size_t>> candidateReference(representativeStates_.size());
@@ -1322,7 +1380,8 @@ void SimpleCGenerationPlan::reportSemanticInventory(
       json staticDependencies = json::array();
       for (const ByteEvidence &item : semanticEntry.bytes) {
         json byte{{"pc", item.instructionPC}, {"offset", item.byteOffset},
-                  {"address", item.address}, {"value", item.value}};
+                  {"address", item.address}, {"value", item.value},
+                  {"sourceFile", item.sourceFile}};
         switch (item.mapping) {
         case MemoryKind::Unmapped: byte["mapping"] = "unmapped"; break;
         case MemoryKind::Writable: byte["mapping"] = "writable"; break;
@@ -1347,6 +1406,7 @@ void SimpleCGenerationPlan::reportSemanticInventory(
                                           ? std::nullopt : std::optional<uint8_t>(item.value));
           json observation{{"candidate", candidate}, {"value", item.value},
                            {"source", byte["source"]},
+                           {"sourceFile", item.sourceFile},
                            {"firstExecutedValue", item.firstExecutedOpcode}};
           if (item.generation)
             observation["generation"] = *item.generation;
@@ -1445,6 +1505,8 @@ void SimpleCGenerationPlan::reportSemanticInventory(
                           {"state", semanticCandidate.state},
                           {"generation", semanticCandidate.generation
                                              ? json(*semanticCandidate.generation) : json(nullptr)},
+                          {"sourceFile", semanticCandidate.sourceFile},
+                          {"sourceFiles", semanticCandidate.sourceFiles},
                           {"entries", std::move(entries)}});
   };
   for (size_t candidate = 0; candidate < representativeStates_.size(); ++candidate)
@@ -1479,6 +1541,7 @@ void SimpleCGenerationPlan::reportSemanticInventory(
     materializedStates.push_back(
         {{"state", state.state},
          {"generation", state.generation ? json(*state.generation) : json(nullptr)},
+         {"sourceFile", state.sourceFile},
          {"sourceGenerations", state.sourceGenerations}});
   json report{{"version", 1},
               {"scope", "reference-candidates"},
@@ -1495,6 +1558,8 @@ void SimpleCGenerationPlan::reportSemanticInventory(
                 "Changed opcode values are evidence, not necessarily complete executable bodies.",
                 "Upper-memory mutability is uncertain pending a complete mapping model."}},
               {"changedOpcodes", std::move(changedOpcodes)},
+              {"firstObservationAlternatives", std::move(firstObservationAlternatives)},
+              {"observedBranchEdges", std::move(branchEdges)},
               {"entryOpcodes", std::move(entryOpcodes)},
               {"candidates", std::move(candidates)}};
   const std::string text = report.dump(2) + '\n';
