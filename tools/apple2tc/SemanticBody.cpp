@@ -276,11 +276,12 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
                                                        : EvidenceSource::InitialImage;
             }
             evidence.push_back({pc, (uint8_t)offset, address, bytes.d[offset], source,
-                                state.runDataPath_, generation, mapping,
+                                generation, mapping,
                                 address < 0xC000 ? Mutability::Writable
                                                  : Mutability::Uncertain,
                                 offset == 0 && firstInstruction &&
-                                    firstInstruction->bytes.d[0] == bytes.d[0]});
+                                    firstInstruction->bytes.d[0] == bytes.d[0],
+                                state.runDataPath_});
             if (offset) {
               OperandKind kind = OperandKind::Unknown;
               uint8_t value = bytes.d[offset];

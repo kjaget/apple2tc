@@ -74,11 +74,11 @@ struct ByteEvidence {
   uint16_t address;
   uint8_t value;
   EvidenceSource source;
-  std::string sourceFile;
   std::optional<size_t> generation;
   MemoryKind mapping;
   Mutability mutability;
   bool firstExecutedOpcode;
+  std::string sourceFile{};
 };
 
 struct EntryEvidence {
@@ -221,8 +221,8 @@ struct Candidate {
   size_t state;
   std::optional<unsigned> generation;
   std::string sourceFile;
-  std::vector<std::string> sourceFiles;
   std::vector<EntryEvidence> entries;
+  std::vector<std::string> sourceFiles{};
 };
 
 struct MaterializedState {
