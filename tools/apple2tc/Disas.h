@@ -9,16 +9,20 @@
 
 #include "ir/ValueList.h"
 
+#include "DisassemblyReuse.h"
+#include "GenerationState.h"
 #include "apple2tc/IteratorRange.h"
 #include "apple2tc/d6502.h"
 
 #include <array>
 #include <deque>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // Forward declarations.
@@ -152,8 +156,18 @@ public:
   /// of an existing block.
   void splitInto(AsmBlock *nextBlock);
 
+  void setDecodedBody(std::shared_ptr<const DecodedInstructionBody> body) {
+    decodedBody_ = std::move(body);
+  }
+
   const AsmBlock *getFallBlock() const {
     return successors_.empty() ? nullptr : successors_[0].value();
+  }
+  size_t successorCount() const {
+    return successors_.size();
+  }
+  const AsmBlock *successor(size_t index) const {
+    return successors_[index].value();
   }
 
   class EndIterator {
@@ -182,10 +196,13 @@ public:
     friend class AsmBlock;
 
     /// Constructor used for begin().
-    explicit InstIterator(const Disas *disas, uint32_t addr);
+    explicit InstIterator(
+        const Disas *disas,
+        uint32_t addr,
+        std::shared_ptr<const DecodedInstructionBody> body);
 
   public:
-    using Inst = std::pair<uint16_t, CPUInst>;
+    using Inst = DecodedInstruction;
 
     InstIterator &operator++();
     const Inst &operator*() {
@@ -198,10 +215,13 @@ public:
   private:
     const Disas *disas_;
     Inst inst_;
+    std::shared_ptr<const DecodedInstructionBody> body_{};
+    size_t bodyIndex_ = 0;
   };
 
   [[nodiscard]] auto instructions(const Disas *disas) const {
-    return makeIteratorRange(InstIterator(disas, addr_), EndIterator(addr_ + size_));
+    return makeIteratorRange(
+        InstIterator(disas, addr_, decodedBody_), EndIterator(addr_ + size_));
   }
 
   /// Sum of cpuInstCycles() over every instruction in the block: the cost of
@@ -224,6 +244,7 @@ private:
   /// This block starts at the middle of an instruction in an earlier overlapping
   /// block.
   bool misaligned_ = false;
+  std::shared_ptr<const DecodedInstructionBody> decodedBody_{};
   /// Successor 0 is always the fall block. It may be empty.
   BlockList successors_;
   char name_[kNameSize];
@@ -449,7 +470,13 @@ public:
   void setGenerationState(unsigned index) {
     generationState_ = index;
   }
-  static std::vector<unsigned> findGenerationStateRepresentatives(
+  void setGenerationAliases(std::vector<unsigned> aliases) {
+    generationAliases_ = std::move(aliases);
+  }
+  void setDisassemblyBodyCache(std::shared_ptr<DisassemblyBodyCache> cache) {
+    disassemblyBodyCache_ = std::move(cache);
+  }
+  static generation_state::RepresentativeMap findGenerationStateRepresentatives(
       const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len,
       std::optional<bool> disk2ROM = std::nullopt, bool inputROM = false);
 
@@ -590,6 +617,7 @@ private:
   AsmBlock *addWork(uint16_t addr, AsmBlock **curBlock);
 
   void identifyAsmBlocks();
+  void cacheDisassemblyBodies();
   std::map<uint16_t, ThreeBytes> observedCode_{};
   std::vector<bool> recordedOnly_ = std::vector<bool>(0x10000, false);
 
@@ -636,6 +664,7 @@ private:
   std::optional<bool> disk2ROM_{};
   bool useFirstObserved_ = false;
   std::optional<unsigned> generationState_{};
+  std::vector<unsigned> generationAliases_{};
   /// 0 is base memory, 1 is FirstInstructions, and n+2 is generation n.
   std::vector<uint32_t> generationByteProvenance_{};
   /// Bytes explicitly observed as part of executed instructions.
@@ -676,6 +705,7 @@ private:
   /// AsmBlocks ordered in increasing starting address. Their ranges may overlap,
   /// if a second block refers to a misaligned offset within the first.
   std::map<uint16_t, AsmBlock> asmBlocks_{};
+  std::shared_ptr<DisassemblyBodyCache> disassemblyBodyCache_{};
   std::deque<AsmBlock *> work_{};
   /// NOTE: we rely in the labels being sorted by address.
   std::map<uint16_t, LabelDesc> dataLabels_{};

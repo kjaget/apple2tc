@@ -414,8 +414,11 @@ int main(int argc, char **argv) {
     }
     std::vector<std::shared_ptr<Disas>> generationStates;
     if (generationAware || generationLocalValidity) {
-      const auto representatives = Disas::findGenerationStateRepresentatives(
+      auto disassemblyBodyCache = std::make_shared<DisassemblyBodyCache>();
+      dis->setDisassemblyBodyCache(disassemblyBodyCache);
+      const auto representativeMap = Disas::findGenerationStateRepresentatives(
           runDataPath, start, binary.data(), binary.size(), selectedDisk2ROM, rom);
+      const auto &representatives = representativeMap.representatives;
       for (size_t i = 0; i < representatives.size(); ++i) {
         std::shared_ptr<Disas> state;
         if (i == 0) {
@@ -433,7 +436,14 @@ int main(int argc, char **argv) {
             state->setStart(start);
           }
         }
+        state->setDisassemblyBodyCache(disassemblyBodyCache);
         state->setGenerationState(representatives[i]);
+        std::vector<unsigned> aliases;
+        for (size_t generation = 0; generation < representativeMap.stateToRepresentative.size();
+             ++generation)
+          if (representativeMap.stateToRepresentative[generation] == representatives[i])
+            aliases.push_back((unsigned)generation);
+        state->setGenerationAliases(std::move(aliases));
         state->run(false);
         generationStates.push_back(std::move(state));
       }

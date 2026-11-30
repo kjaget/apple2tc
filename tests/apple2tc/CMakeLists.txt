@@ -11,6 +11,9 @@ target_include_directories(generation-state-canonicalization-test PRIVATE
 )
 target_link_libraries(generation-state-canonicalization-test d6502)
 
+add_executable(disassembly-reuse-test disassembly-reuse-test.cpp)
+target_include_directories(disassembly-reuse-test PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
+
 add_executable(semantic-body-test semantic-body-test.cpp)
 target_include_directories(semantic-body-test PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
 

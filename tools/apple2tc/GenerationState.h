@@ -119,6 +119,20 @@ struct InternResult {
   bool inserted;
 };
 
+struct RepresentativeMap {
+  std::vector<unsigned> representatives;
+  std::vector<unsigned> stateToRepresentative;
+
+  void record(unsigned state, InternResult result) {
+    if (result.inserted) {
+      if (result.representative != representatives.size())
+        throw std::logic_error("canonical state representative index is not sequential");
+      representatives.push_back(state);
+    }
+    stateToRepresentative.push_back(representatives.at(result.representative));
+  }
+};
+
 inline void applySegment(
     uint8_t *memory, uint16_t address, const std::vector<uint8_t> &bytes) {
   if (bytes.size() > kAddressSpaceSize - address)

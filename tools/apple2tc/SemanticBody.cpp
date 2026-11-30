@@ -128,6 +128,12 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
     bool includeOverlappingContinuations) {
   using namespace semantic_body;
   Inventory inventory;
+  inventory.materializedStates.reserve(states.size());
+  for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
+    const Disas &state = *states[stateIndex];
+    inventory.materializedStates.push_back(
+        {stateIndex, state.generationState_, state.generationAliases_});
+  }
   const Disas &base = *states.at(representativeStates.at(0));
   const InstructionEvidence instructionEvidence =
       loadInstructionEvidence(base.runDataPath_, base.getRunData());

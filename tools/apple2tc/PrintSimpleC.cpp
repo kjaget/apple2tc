@@ -1474,8 +1474,15 @@ void SimpleCGenerationPlan::reportSemanticInventory(
   json changedOpcodes = json::array();
   for (const auto &[pc, values] : inventory.changedOpcodes)
     changedOpcodes.push_back({{"pc", pc}, {"values", values}});
+  json materializedStates = json::array();
+  for (const auto &state : inventory.materializedStates)
+    materializedStates.push_back(
+        {{"state", state.state},
+         {"generation", state.generation ? json(*state.generation) : json(nullptr)},
+         {"sourceGenerations", state.sourceGenerations}});
   json report{{"version", 1},
               {"scope", "reference-candidates"},
+              {"materializedStates", std::move(materializedStates)},
               {"templateCount", inventory.templates.values().size()},
               {"bodyCount", inventory.bodies.values().size()},
               {"referenceBodyCount", reference.bodyByIndex.size()},

@@ -221,9 +221,16 @@ struct Candidate {
   std::vector<EntryEvidence> entries;
 };
 
+struct MaterializedState {
+  size_t state;
+  std::optional<unsigned> generation;
+  std::vector<unsigned> sourceGenerations;
+};
+
 struct Inventory {
   Interner<OpcodeTemplate> templates{hashOpcodeTemplate};
   Interner<BodyDescriptor> bodies{hashBodyDescriptor};
+  std::vector<MaterializedState> materializedStates;
   std::vector<Candidate> candidates;
   std::map<uint16_t, std::set<uint8_t>> changedOpcodes;
 };

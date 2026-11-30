@@ -352,14 +352,15 @@ body-choice switch. Optimize further only when proof justifies it.
 ### Safe boundaries
 
 At original entries and externally reachable PCs, select/validate before
-executing dependent instructions. A write in a body that might alter its
-unexecuted suffix requires a targeted continuation or exit before the first
-affected instruction. Analyze exact direct ranges where possible; computed
-stores, stack writes and overlapping streams require conservative treatment.
-The continuation must validate the *remaining* relevant bytes and preserve
-the original cycle and debug/probe contract. If a body cannot safely continue
-after a changed-length or control-flow variant, leave it at a supported
-boundary rather than guessing.
+executing dependent instructions. Under the Phase 5 recording-coverage
+decision, split at evidenced opcode changes even when they occur in a block;
+do not add post-store checks merely because an unrecorded opcode change is
+possible. The continuation must validate the *remaining* relevant bytes and
+preserve the original cycle and debug/probe contract. Keep existing
+restrictions for static dependencies and overlapping streams unless they
+are explicitly supported. If a body cannot safely continue after a
+changed-length or control-flow variant, leave it at a supported boundary
+rather than guessing.
 
 A large sequence of writes may temporarily have no valid body. It is safe to
 defer resolution until execution reaches that region, not to assume the
@@ -654,9 +655,10 @@ old mode yet.
 
 ### 5. Preserve tight blocks and handle hazardous transitions
 
-1. Reuse existing write-range analysis to identify stores that may affect the
-   current suffix. Emit a targeted continuation only for a possible hazard;
-   an unknown computed destination must remain conservative.
+1. Split emitted sequences at instruction PCs with recorded opcode-change
+   evidence, so a preceding store can reach the changed instruction through
+   local selection. Do not add a special check after each potentially
+   modifying store solely for unrecorded same-block opcode changes.
 2. **[DECISION]** Establish correct changed-length/terminal continuation and
    entry contracts, then support variants with valid continuation and entry
    identities. Keep contiguous fixed operations where safe, rather than a
@@ -1946,15 +1948,45 @@ tests remain unchanged; their different terminal layouts are not eligible
 for this step and remain a Phase 5 concern. The focused generation-switch
 suite passes.
 
+**Progress 4.6 / Gate 4:** The focused source-shape checks now verify
+multi-instruction guard-free and tracked single-body cases each have one
+cycle charge and contiguous translated instructions, with no body-choice
+switch, whole-generation lookup or instruction-byte reads in those fixtures.
+The two-body fixture has one cycle charge per alternative and executes its
+complete selected body. The generation-state canonicalization, semantic-body,
+local-validity, local-validity-index, generation-tracking and generation
+switch tests pass; the reference generation-aware path remains in place.
+The switch fixture compares RAM, registers, normalized cycles, probes and
+debug events with `a2run` for one-cycle and 1,000-cycle budgets; the
+independent-entry fixture also compares its unrecorded combination with
+`a2run` as described above.
+
+For review, the user's Bolo output generated with
+`--simple-c --generation-local-validity --run-data=bolo-1-first-96-iter6.json
+--disk2-rom=absent` is byte-identical to current output. It includes a
+guard-free multi-instruction case at `$10DD`, a tracked single-body case at
+`$9E7E`, and two-body dispatch at `$9DE7`. The latter reads dynamic operands
+at runtime; those are not per-instruction opcode checks. Bolo runtime parity
+has not been established. `$0D75` remains an unsupported `RTS`/`STA`
+terminal/length alternative until Phase 5; same-block write hazards, upper
+memory dependencies and incomplete or more-than-two-signature cases also
+remain restricted. The recording-coverage assumption and the limitation
+for partial updates spanning separately valid entries remain in force.
+
+**Gate 4:** Stop for human review of these cases and the interpreter
+comparisons before Phase 5.
+
 ### Phase 5: continuation, overlays and timing
 
 - **[DECISION 5.D]** Specify continuation identity and cycle/probe accounting
   for same-block writes and changed-length/terminal alternatives.
-- **[TASK 5.1]** Apply existing write-range analysis to the experimental
-  direct-store same-block fixture. Assert a check at the first affected suffix
-  and no extra check for an unrelated direct store.
-- **[TASK 5.2]** Cover indirect/indexed same-block hits and non-hits. Compare
-  state and normalized cycles/probes with `a2run`.
+- **[TASK 5.1]** Split at recorded changed-opcode PCs in the experimental
+  direct-store same-block fixture; select the remaining recorded body at
+  the split and do not add checks after unrelated stores. Preserve cycle,
+  probe, debug and yield behavior. Break this into the bounded subtasks below.
+- **[TASK 5.2]** Cover indirect/indexed stores reaching a recorded split and
+  non-hitting stores. Compare state and normalized cycles/probes with `a2run`;
+  do not infer new checks solely from a possible store destination.
 - **[TASK 5.3]** Add changed-size/terminal continuation behavior using the
   existing site-control-flow fixture; test both branches and cycle accounting.
 - **[TASK 5.4]** Add a small overlay fixture with complete install and restore;
@@ -1965,6 +1997,155 @@ suite passes.
 - **[TASK 5.6]** Add page-cross/non-cross indexed access and taken/not-taken
   branch timing checks against the project's interpreter. Run repeated small
   and large cycle budgets; stop at Gate 5.
+
+**Decision 5.D — direction approved:** Under the recording-coverage
+assumption, do not add special post-store opcode checks for changes absent
+from the recording. Instead, make recorded changed-opcode PCs into selectable
+boundaries even when they were previously in the middle of a block. A
+continuation validates the instructions still to run, not an already
+executed prefix. Preserve original externally reachable entries and keep
+internal continuation identity separate where needed. Unsupported or
+incomplete alternatives fail before their instructions execute. Different
+terminal/length alternatives select their own behavior: for Bolo `$0D75`,
+`RTS` returns while `STA $3680,X` continues at `$0D78`.
+
+The existing `generation-same-block` recording demonstrates why this still
+requires implementation: it records a store at `$0302` changing the opcode
+at `$0305`, but both disassembled states currently keep `$0305` inside the
+block starting at `$0300`; experimental output rejects that block. Recording
+a generation does not currently split it automatically. Do not treat
+unrecorded writes as evidence that a split is required. Existing safeguards
+for static operands and other unsupported cases are not implicitly relaxed.
+
+An internal split must not by itself create a new externally observable
+probe/debug event or an unintended yield. Preserve cycle charging at
+equivalent observable boundaries and the actual cost of the selected
+instructions, including terminal and changed-length alternatives. Compare
+against the interpreter's simplified timing. If a valid execution cannot
+meet that contract with the selected representation, stop for a decision
+rather than silently changing the contract.
+
+**Task 5.1 bounded sequence:**
+
+1. Identify recorded changed-opcode instruction boundaries in each
+   materialized state, including existing external entries and overlaps;
+   distinguish an instruction boundary from an operand byte.
+2. Construct and test local signatures for the remaining instruction
+   sequence at each supported internal split. Exclude the executed prefix,
+   retain full static dependencies, and reject incomplete or incompatible
+   alternatives.
+3. Emit the direct-store fixture's prefix and selected continuation without
+   per-store opcode checks. Preserve separate external entry behavior, cycles,
+   probes, debug events and yields; leave unsafe cases unsupported.
+4. Compare the direct-store fixture with `a2run` under one-cycle and larger
+   budgets, and verify an unrelated store adds no extra selection boundary.
+   Run the focused suite before proceeding to Task 5.2.
+
+**Task 5.1 investigation (initial state):** The shared inventory already
+recorded changed opcode addresses and the reference path could describe
+`$0305` as a continuation with its own suffix instructions and cycle count.
+The experimental emitter did not yet request continuation entries and
+rejected the containing block. Reuse instruction-start information rather
+than treating every changed byte as an opcode or splitting an overlapping
+stream at an operand. An ordinary block split would add a `CYCLES` probe/debug
+event and scheduler boundary. This investigation predates the implementation
+below; the direct-store fixture is now supported. The recording-coverage
+assumption remains: do not infer splits from unrecorded writes.
+
+**Task 5.1 progress — continuation identity:** Local validity units now retain
+their originating block PC, entry kind and language-card context as well as
+the entry PC. These values already determined grouping, but were previously
+discarded after grouping, leaving callers unable to distinguish an internal
+continuation from an external entry at the same address. A focused test builds
+both identities, verifies two recorded suffix alternatives, excludes an
+already-executed prefix from their signatures and rejects a changed static
+operand. This was preparatory; internal continuation execution was added in
+the later Phase 5 progress below. The local-validity index test and
+generation-switch suite passed at this stage; the user's bounded Bolo C output
+was byte-identical before the continuation emitter was enabled.
+
+**Task 5.1 progress — experimental continuation inventory:** The opt-in
+`--semantic-inventory=<path>` also accepts `--generation-local-validity`.
+In this mode it writes a separate `local-continuations` JSON report, not the
+reference-mode report. It considers every materialized state, finds recorded
+changed-opcode PCs that are actual instruction starts inside a block, and
+builds local signatures for the remaining instructions. An internal
+continuation and an overlapping external entry remain distinct. The report
+includes the parent and continuation PCs, instructions, cycle cost, signature
+constraints, evidence completeness, RAM mapping, layout compatibility and
+whether distinct bodies can be distinguished by their known constraints.
+An observed opcode without a materialized body makes `complete` false; this
+is conservative across overlapping contexts and does not claim the missing
+opcode was executed from that particular parent. All IDs are report-local.
+
+The inventory and eligibility checks are deliberately separate. The report
+records a per-unit `emitted` field: completeness, distinguishability and
+layout alone are not sufficient to make a unit executable. On the bounded
+Bolo recording the earlier diagnostic-only version contained 142 continuation
+units, none complete under its conservative cross-context rule. That result
+was not evidence that no continuation could be emitted; the focused direct
+fixture had complete evidence and is now executable.
+
+**Progress 5.1 and 5.2 — same-block selection (complete):** The experimental
+emitter supports one recorded internal split per parent when it has exactly
+two complete, distinguishable low-RAM suffix signatures and a stable,
+fall-through prefix. The continuation resolver validates the entire remaining
+static signature, including operands. Writes from the already-executed prefix
+to suffix bytes are allowed because the selection occurs after those writes;
+writes that can corrupt a later prefix instruction or a later suffix
+instruction remain unsupported. Direct, indirect and indexed stores are
+covered, including a non-hitting indexed store which does not trigger a
+resolver call. The entry is charged and probed once; the internal split adds
+no probe/debug event or yield. A failed resolution rolls back the precharged
+suffix cycles and reports the continuation PC before executing suffix code.
+
+The direct, indirect and indexed fixtures compare registers, affected RAM,
+normalized cycles, probes and debug events with `a2run` under one- and
+1,000-cycle budgets. Other checks cover an unrelated store, same-value and
+restoring writes, altered static operands, and overlapping external entries.
+An external entry remains distinct from an internal continuation at the same
+PC: its materialized body can run, while an unmaterialized alternative fails
+closed. Multiple splits in one parent and incomplete evidence remain
+unsupported.
+
+**Progress 5.3 — changed layout and unequal suffix costs (complete):** The
+site-control-flow fixture selects a terminal RTS or a longer STA body at the
+same external entry. Both paths preserve their own return/fall-through
+behavior and costs. The internal terminal-suffix fixture also exercises a
+changed-length RTS versus STA after an in-block store. The original entry
+charges its base-block cycles once. After resolving the suffix, generated
+code silently adjusts `s_cycles` and `s_remaining_cycles` by the selected
+cost difference, analogous to the existing taken-branch cycle adjustment.
+The resolver-failure path first removes the baseline suffix charge, then
+reports the continuation PC. These adjustments add no probe/debug event and
+do not create a scheduler yield. The user approved this accounting approach.
+Both external and internal RTS/STA paths are compared with `a2run` for
+registers, affected memory, normalized cycles, probes and debug events with
+one- and 1,000-cycle budgets. An incomplete recorded terminal alternative is
+explicitly rejected. The bounded Bolo output now emits RTS/STA at `$0D75`,
+with the STA path continuing at `$0D78`; this is source-shape evidence, not
+Bolo runtime validation.
+
+**Progress 5.4 and 5.5 — overlays (complete):** A compact fixture installs,
+changes and restores code at two opcode sites. It exercises recorded
+alternatives, an alternate write order, execution of unaffected code while
+one overlay is being changed, and attempts to execute two incomplete
+intermediate combinations. Supported states execute their complete recorded
+body; incomplete states fail before the affected body changes registers or
+RAM. Interpreter comparisons cover registers, code/data RAM, normalized
+cycles, probes and debug events for one- and 1,000-cycle budgets.
+
+**Progress 5.6 — timing and Gate 5 (complete):** The timing fixture covers
+indexed reads both across and not across a page boundary, and taken and
+not-taken conditional branches. Both call-budget sizes are compared to the
+project interpreter, including register/RAM snapshots, normalized cycles,
+probes and debug events. The focused generation-switch suite, local validity
+unit/index tests and semantic-body test pass; `git diff --check` is clean.
+The implementation remains conservative: it requires complete, distinguishable
+recorded signatures, supports at most one split per parent and does not infer
+unrecorded opcode alternatives or arbitrary intermediate overlays. Changed
+layouts are supported only for the explicit RTS/STA terminal forms described
+above. Bolo runtime parity has not been established.
 
 ### Phase 6: apple2tc state and disassembly costs
 
@@ -1986,6 +2167,112 @@ suite passes.
 - **[TASK 6.5]** Add changed-length and target/overlap invalidation tests;
   implement conservative recomputation. Compare the inventory with the
   reference path, then measure time and RSS. Stop at Gate 6.
+
+**Progress 6.1 — baseline measurements:** Measured the generation-aware
+Simple C command end to end with `/usr/bin/time` on the current `build`
+configuration (`CMAKE_BUILD_TYPE` is empty). Individual state-materialization
+and disassembly wall times are unavailable; `Disas::run(bool)` breakpoint
+counts give the number of disassembly runs without adding code instrumentation.
+
+| Input | Recorded states | Distinct materialized representatives / `Disas::run` calls | Semantic inventory candidates | Elapsed | Peak RSS |
+|---|---:|---:|---:|---:|---:|
+| `tests/generation-same-block.s` and its 2-generation recording | 2 | 2 | 2 | 0.35 s | 7,268 KiB |
+| `decoded/bolo/bolo-patched.b33` with `bolo-1-first-96-iter6.json` | 96 | 20 | 18 | 10.97 s | 122,468 KiB |
+
+The Bolo recording has 5,120 first-instruction observations, 352 saved
+segments and 81,196 saved bytes. The semantic-candidate count is a later,
+separate body/CFG deduplication stage; it is not the number of `Disas` runs.
+The inventory report is optional and materially changes the measurement: a
+separate run with `--semantic-inventory` took 50.23 s and peaked at
+1,789,672 KiB. Do not attribute that optional report's cost to state
+materialization.
+
+`sizeof(generation_state::Snapshot)` is 131,120 bytes on this build. It
+contains a full 64-KiB memory image, a per-address 64-KiB mapping-kind array
+and the observed-code map. The 20 Bolo representatives therefore require
+about 2.50 MiB of fixed snapshot storage (plus map allocations) while
+representatives are being found; that canonicalizer is destroyed before the
+20 disassemblies are constructed. The measured normal-path peak is about
+119.6 MiB, so replacing dense snapshots alone has limited expected impact on
+this sample. The current snapshot hash is only a bucket selector: equality
+checks all memory bytes, all mapping kinds and the complete observed-code
+map, so collisions cannot merge distinct snapshots.
+
+**Decision 6.D1 — requested before Task 6.2:** The current state identity
+does not include `generationByteProvenance_`; it compares materialized bytes,
+mapping kinds and observed-code triples. Provenance still labels byte evidence
+when each `Disas` is built. Choose whether to keep that provenance separate
+from executable-state identity and retain/merge its evidence per original
+generation, or include it in state identity and allow byte-identical mapped
+states with different evidence histories to remain separate. Also choose
+whether to retain the current dense snapshot representation or replace it
+with shared-base/sparse overlays. Recommendations and tradeoffs are presented
+for review before proceeding to Task 6.2.
+
+**Decision 6.D1 — resolved:** Keep dense snapshots and the existing exact
+identity key (all memory bytes, per-address mapping kinds, and observed-code
+triples; hash collisions are checked by full equality). Keep write/evidence
+provenance outside executable-state identity, but preserve the association
+from each original generation to its canonical materialized state.
+
+**Progress 6.2 — isolated canonicalization and restore coverage:** The chosen
+dense `Snapshot` and `Canonicalizer` were already implemented in
+`GenerationState.h`. Added a representative map that records the first
+generation retained for each unique snapshot and maps every original
+generation back to it. Unit coverage now includes cumulative partial overlays,
+restoration to an earlier byte-identical state, no-op duplicates, mapping and
+observed-code differences, and forced hash collisions with exact equality.
+
+**Progress 6.3 — representative-discovery integration:** Representative
+discovery now returns that generation-to-representative mapping. The CLI
+attaches each original generation ID to its representative `Disas` as
+sidecar metadata; the semantic inventory reports it under `materializedStates`
+separately from later semantic candidate deduplication. An end-to-end recording
+with install, restore and duplicate states confirms the mapping
+`0 -> 0`, `1 -> 1`, `2 -> 0`, `3 -> 0`. Generated C behavior is unchanged.
+The generation-state canonicalization and semantic-body tests and the focused
+generation-switch suite pass.
+
+**Decision 6.D2 — resolved:** Keep every generation's CFG state-local and
+rediscover it from scratch. Reuse only immutable decoded instruction bodies
+whose exact signature matches: start/end, bytes, mapping kinds, decode
+availability, recorded-only status, observed-code entries, ordered outgoing
+successors and invalid/misaligned status. A changed byte, size, mapping,
+successor or boundary therefore misses. Do not cache blocks that overlap any
+other block. An incoming edge to the block start does not affect its body;
+an entry into its interior changes the block boundary or creates an overlap,
+which prevents reuse. If a change cannot be localized, full `Disas::run`
+rediscovery remains the fallback.
+
+**Progress 6.4 — exact block-body reuse:** Added a shared immutable decoded
+body cache for generation-aware disassembly. It is consulted only after each
+representative has independently rebuilt and validated its CFG; a cache miss
+decodes the current block and stores it, while an exact hit shares only the
+decoded instruction vector. Successor links and all other CFG data remain
+owned by the current `Disas`. A focused unit test verifies a hit for an
+unchanged signature and misses for changed bytes, block length, successor,
+mapping and overlap status.
+
+**Progress 6.5 — invalidation, reference and measurements:** Changed-length,
+target, mapping and misaligned/overlap signatures are covered by invalidation
+tests; the implementation still performs complete CFG rediscovery for every
+representative. The focused generation-switch suite and semantic-body test
+pass. For the 96-generation Bolo sample, the cached report's complete
+`candidates` section is byte-for-byte identical to the previously saved
+reference section (10,077,157 lines); `bodyCount` remains 3,762,
+`referenceBodyCount` 3,768 and `templateCount` 3,762. The report now also
+contains the newer `changedOpcodes` and `materializedStates` root fields.
+
+| Input and mode | Earlier measurement | Current cached measurement |
+|---|---:|---:|
+| Bolo, normal generation-aware Simple C | 10.97 s / 122,468 KiB | 8.21 s / 125,504 KiB |
+| Bolo, optional semantic inventory | 50.23 s / 1,789,672 KiB | 35.11 s / 1,792,836 KiB |
+
+These are sequential end-to-end measurements, not a controlled cache-on/cache-
+off A/B, so they do not establish that the cache caused the time difference.
+Peak RSS is essentially unchanged for the optional inventory and slightly
+higher for the normal run. Stop here at Gate 6 for review before beginning
+Phase 7 or expanding the reuse optimization.
 
 ### Phase 7: collector evidence and redundant saves
 
@@ -2071,6 +2358,10 @@ suite passes.
 - **[TASK 9.4]** Compare source/table/object bytes, generation/compile cost
   and runtime with the identical phase 1 sample. Report the 10x/4x targets
   separately from correctness results.
+- **[TASK 9.5]** Investigate retaining why each generated block starts and
+  emitting a concise comment where useful. Candidate reasons include program
+  entry, branch target and recorded generation-change split; inventory other
+  reasons and cases with multiple causes before choosing a representation.
 - **[DECISION 9.D]** Review parity, measured costs, missing coverage and
   whether obsolete reference/instrumentation code can be removed. Remove only
   after approval and rerun affected tests. Stop at Gate 9.

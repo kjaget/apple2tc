@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <stdexcept>
 #include <utility>
 
@@ -26,6 +27,8 @@ void AsmBlock::splitInto(AsmBlock *nextBlock) {
   assert(size() && "This block must have non-zero size (otherwise it wouldn't overlap anything)");
   assert(!nextBlock->size() && "Block to split into must not have a size");
 
+  decodedBody_.reset();
+  nextBlock->decodedBody_.reset();
   nextBlock->size_ = size_ + addr_ - nextBlock->addr_;
   size_ = nextBlock->addr_ - addr_;
 
@@ -51,14 +54,34 @@ unsigned AsmBlock::baseCycles(const Disas *disas) const {
   return total;
 }
 
-AsmBlock::InstIterator::InstIterator(const Disas *disas, uint32_t addr)
-    : EndIterator(addr), disas_(disas) {
-  inst_ = std::make_pair((uint16_t)addr, disas->decodeCode((uint16_t)addr));
+AsmBlock::InstIterator::InstIterator(
+    const Disas *disas,
+    uint32_t addr,
+    std::shared_ptr<const DecodedInstructionBody> body)
+    : EndIterator(addr), disas_(disas), body_(std::move(body)) {
+  if (body_) {
+    auto it = std::lower_bound(
+        body_->begin(), body_->end(), addr, [](const Inst &inst, uint32_t target) {
+          return inst.first < target;
+        });
+    if (it == body_->end() || it->first != addr)
+      throw std::logic_error("cached block body does not start at the requested instruction");
+    bodyIndex_ = static_cast<size_t>(it - body_->begin());
+    inst_ = *it;
+  } else {
+    inst_ = std::make_pair((uint16_t)addr, disas->decodeCode((uint16_t)addr));
+  }
 }
 
 AsmBlock::InstIterator &AsmBlock::InstIterator::operator++() {
   addr_ += inst_.second.size;
-  inst_ = std::make_pair((uint16_t)addr_, disas_->decodeCode((uint16_t)addr_));
+  if (body_) {
+    ++bodyIndex_;
+    if (bodyIndex_ < body_->size())
+      inst_ = (*body_)[bodyIndex_];
+  } else {
+    inst_ = std::make_pair((uint16_t)addr_, disas_->decodeCode((uint16_t)addr_));
+  }
   return *this;
 }
 
@@ -435,6 +458,79 @@ void Disas::validateCodeAt() const {
   }
 }
 
+void Disas::cacheDisassemblyBodies() {
+  if (!disassemblyBodyCache_)
+    return;
+
+  std::set<uint16_t> overlappingBlocks;
+  const AsmBlock *furthestBlock = nullptr;
+  uint32_t furthestEnd = 0;
+  for (const auto &[address, block] : asmBlocks_) {
+    if (furthestBlock && disassemblyBodyRangesOverlap(
+                             furthestBlock->addr(), furthestEnd, block.addr(), block.endAddr())) {
+      overlappingBlocks.insert(static_cast<uint16_t>(furthestBlock->addr()));
+      overlappingBlocks.insert(address);
+    }
+    if (block.endAddr() > furthestEnd) {
+      furthestEnd = block.endAddr();
+      furthestBlock = &block;
+    }
+  }
+
+  for (auto it = asmBlocks_.begin(); it != asmBlocks_.end(); ++it) {
+    AsmBlock &block = it->second;
+    if (!block.size() || overlappingBlocks.count(it->first))
+      continue;
+
+    DisassemblyBodySignature signature{
+        static_cast<uint16_t>(block.addr()),
+        block.endAddr(),
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        block.invalid(),
+        block.misaligned()};
+    signature.memoryBytes.reserve(block.size());
+    signature.mappingKinds.reserve(block.size());
+    signature.decodeAvailability.reserve(block.size());
+    signature.recordedOnly.reserve(block.size());
+    for (uint32_t address = block.addr(); address < block.endAddr(); ++address) {
+      signature.memoryBytes.push_back(memory_[address]);
+      const auto range = findMemRange(static_cast<uint16_t>(address));
+      signature.mappingKinds.push_back(
+          range == memRanges_.end() ? 0 : (range->writable ? 1 : 2));
+      signature.decodeAvailability.push_back(canDecodeCode(static_cast<uint16_t>(address)));
+      signature.recordedOnly.push_back(recordedOnly_[address]);
+    }
+
+    for (auto observed = observedCode_.lower_bound(block.addr());
+         observed != observedCode_.end() && observed->first < block.endAddr();
+         ++observed)
+      signature.observedCode.emplace_back(
+          observed->first,
+          std::array<uint8_t, 3>{
+              observed->second.d[0], observed->second.d[1], observed->second.d[2]});
+
+    for (size_t successor = 0; successor < block.successorCount(); ++successor) {
+      const AsmBlock *target = block.successor(successor);
+      signature.successors.push_back(target ? target->addr() : 0x10000);
+    }
+
+    auto body = disassemblyBodyCache_->find(signature);
+    if (!body) {
+      DecodedInstructionBody decoded;
+      decoded.reserve(block.size());
+      for (const auto &[address, instruction] : block.instructions(this))
+        decoded.emplace_back(address, instruction);
+      body = disassemblyBodyCache_->insert(std::move(signature), std::move(decoded));
+    }
+    block.setDecodedBody(std::move(body));
+  }
+}
+
 static void validateGenerationSegment(unsigned index, const RuntimeData::Segment &segment) {
   const uint32_t segmentEnd = (uint32_t)segment.addr + segment.bytes.size();
   if (segmentEnd > 0x10000)
@@ -558,7 +654,7 @@ void Disas::materializeGenerationState(unsigned index, bool announce) {
         index);
 }
 
-std::vector<unsigned> Disas::findGenerationStateRepresentatives(
+generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
     const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len,
     std::optional<bool> disk2ROM, bool inputROM) {
   Disas materializer(runDataPath);
@@ -595,8 +691,9 @@ std::vector<unsigned> Disas::findGenerationStateRepresentatives(
         address, std::array<uint8_t, 3>{bytes.d[0], bytes.d[1], bytes.d[2]});
 
   generation_state::Canonicalizer canonicalizer;
-  std::vector<unsigned> representatives;
-  representatives.reserve(stateCount);
+  generation_state::RepresentativeMap result;
+  result.representatives.reserve(stateCount);
+  result.stateToRepresentative.reserve(stateCount);
   for (size_t index = 0; index < stateCount; ++index) {
     if (index != 0) {
       for (const auto &segment : materializer.runData_->generations[index].code) {
@@ -605,11 +702,9 @@ std::vector<unsigned> Disas::findGenerationStateRepresentatives(
       }
     }
 
-    const auto result = canonicalizer.intern(snapshot);
-    if (result.inserted)
-      representatives.push_back((unsigned)index);
+    result.record((unsigned)index, canonicalizer.intern(snapshot));
   }
-  return representatives;
+  return result;
 }
 
 void Disas::run(bool noGenerations) {
@@ -818,6 +913,7 @@ void Disas::run(bool noGenerations) {
   }
 
   validateCodeAt();
+  cacheDisassemblyBodies();
 
   // TODO: identify and coalesce misaligned blocks which come back in sync after
   //       one instruction.

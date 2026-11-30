@@ -204,6 +204,34 @@ static void testCumulativePartialSegmentsCanonicalize() {
   check(canonicalizer.size() == 2, "only distinct states are retained");
 }
 
+static void testRestoredStatesRetainGenerationAliases() {
+  using generation_state::Canonicalizer;
+  using generation_state::RepresentativeMap;
+
+  auto initial = baseSnapshot();
+  auto installed = initial;
+  generation_state::applySegment(installed, 0x0100, {0xaa});
+  auto restored = installed;
+  generation_state::applySegment(restored, 0x0100, {0x10});
+  auto duplicate = restored;
+  generation_state::applySegment(duplicate, 0x0101, {0x20});
+
+  Canonicalizer canonicalizer;
+  RepresentativeMap map;
+  map.record(0, canonicalizer.intern(initial));
+  map.record(1, canonicalizer.intern(installed));
+  map.record(2, canonicalizer.intern(restored));
+  map.record(3, canonicalizer.intern(duplicate));
+
+  check(map.representatives == std::vector<unsigned>{0, 1},
+        "restored bytes reuse the original representative");
+  check(map.stateToRepresentative == std::vector<unsigned>{0, 1, 0, 0},
+        "every original generation keeps its representative association");
+  check(canonicalizer.representative(0) == initial &&
+            canonicalizer.representative(1) == installed,
+        "canonical representatives retain exact materialized snapshots");
+}
+
 static void testMappingAndObservedCodeArePartOfState() {
   using generation_state::Canonicalizer;
   using generation_state::MemoryRangeKind;
@@ -229,6 +257,7 @@ int main() {
   testOpcodeSiteEvidenceKeepsSourcesSeparate();
   testOpcodeSiteVariantIdentity();
   testCumulativePartialSegmentsCanonicalize();
+  testRestoredStatesRetainGenerationAliases();
   testMappingAndObservedCodeArePartOfState();
   return 0;
 }

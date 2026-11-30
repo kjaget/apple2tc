@@ -9,6 +9,7 @@ fi
 build=$(cd "$1" && pwd)
 cd "$(dirname "$0")"
 "$build/tests/apple2tc/generation-state-canonicalization-test"
+"$build/tests/apple2tc/disassembly-reuse-test"
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
   "$tmp/code-at.b33" "$tmp/code-at.json" "$tmp/code-at.txt" \
@@ -331,6 +332,27 @@ with tempfile.TemporaryDirectory(dir=tmp) as report_dir:
     assert changed[0x305] == {0xa9, 0xa2}
     assert 0x300 not in changed and 0x380 not in changed
     assert report["scope"] == "reference-candidates"
+    restored_recording = json.loads(json.dumps(same_block))
+    start_regs = restored_recording["generations"][0]["regs"]
+    restored_recording["generations"] = [
+        {"regs": start_regs, "code": []},
+        {"regs": start_regs, "code": [{"addr": 0x305, "bytes": [0xa2]}]},
+        {"regs": start_regs, "code": [{"addr": 0x305, "bytes": [0xa9]}]},
+        {"regs": start_regs, "code": []},
+    ]
+    restored_path = pathlib.Path(report_dir) / "restored-states.json"
+    restored_path.write_text(json.dumps(restored_recording))
+    restored_report = subprocess.run(
+        [str(apple2tc), str(tmp / "same-block.b33"), "--generation-aware",
+         f"--run-data={restored_path}", f"--semantic-inventory={report_path}"],
+        capture_output=True)
+    assert restored_report.returncode == 0, restored_report.stderr
+    restored_inventory = json.loads(report_path.read_text())
+    source_generations = {
+        state["generation"]: state["sourceGenerations"]
+        for state in restored_inventory["materializedStates"]
+    }
+    assert source_generations == {0: [0, 2, 3], 1: [1]}, source_generations
     candidates = report["candidates"]
     assert len(candidates) >= 2 and candidates[0]["generation"] == 0
     entries = candidates[0]["entries"]
