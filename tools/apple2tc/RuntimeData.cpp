@@ -19,6 +19,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <set>
 #include <stdexcept>
 
 using json = nlohmann::json;
@@ -79,6 +80,57 @@ loadSegmentBytes(const json &value, uint16_t addr, const std::string &path) {
   return bytes;
 }
 
+// Encode a variant's instruction bytes as a 32-bit value, with the
+// least significant byte is the instruction length.
+// The most significant byte is the opcode, followed by 0, 1 or 2
+// operand bytes.  Unused operand bytes are 0xFF.
+// Used to keep a std::set() of seen variant encodings for efficient lookup
+class SeenVariant {
+public:
+  // Append a byte to the instruction encoding.
+  // Use the length 
+  void push_back(const uint8_t byte) {
+    const unsigned instructionSize = encoding_ & 0xFF;
+    if (instructionSize >= 3) {
+      throw std::length_error("Instruction encoding exceeds 3 bytes");
+    }
+    size_t opByte = 3 - instructionSize;
+    encoding_ &= ~(0xFFu << (opByte * 8));
+    encoding_ |= static_cast<uint32_t>(byte) << (opByte * 8);
+    encoding_ = (encoding_ & ~0xFFu) | (instructionSize + 1);
+  }
+  ThreeBytes bytes(void) const {
+    return ThreeBytes{.d = {static_cast<uint8_t>(encoding_ >> 24),
+                            static_cast<uint8_t>(encoding_ >> 16),
+                            static_cast<uint8_t>(encoding_ >> 8)}};
+  }
+  std::vector<uint8_t> vector(void) const {
+    const size_t instructionSize = encoding_ & 0xFF;
+    std::vector<uint8_t> result;
+    result.reserve(instructionSize);
+    for (size_t i = 0; i < instructionSize; ++i) {
+      result.push_back(static_cast<uint8_t>(encoding_ >> (24 - i * 8)));
+    }
+    return result;
+  }
+
+  uint32_t encoding(void) const {
+    return encoding_;
+  }
+  uint32_t size(void) const {
+    return encoding_ & 0xFF;
+  }
+  bool operator<(const SeenVariant &other) const {
+    return encoding_ < other.encoding_;
+  }
+
+private:
+  // 3 bytes of 0xFF, last byte is instruction length.
+  // The most significant byte is the opcode, followed
+  // by 0, 1 or 2 operand bytes.  Unused operand bytes are 0xFF.
+  uint32_t encoding_{0xFFFFFF00};
+};
+
 static void loadExecutedInstructionVariants(
     const json &value, RuntimeData &data, const std::string &path) {
   const std::string error = "Invalid ExecutedInstructionVariants in " + path;
@@ -99,7 +151,7 @@ static void loadExecutedInstructionVariants(
       throw std::runtime_error(error);
 
     RuntimeData::GenerationInstructionVariants parsedGeneration;
-    std::vector<uint16_t> seenSites;
+    std::set<uint16_t> seenSites;
     for (const auto &site : jsonGeneration["sites"]) {
       if (!site.is_object() || !site.contains("pc") || !site["pc"].is_number_integer() ||
           site["pc"] < 0 || site["pc"] >= 0xC000 || !site.contains("mapping") ||
@@ -109,11 +161,10 @@ static void loadExecutedInstructionVariants(
       const uint16_t pc = site["pc"].get<uint16_t>();
       const auto first = data.firstInstructions->find(pc);
       if (first == data.firstInstructions->end() ||
-          std::find(seenSites.begin(), seenSites.end(), pc) != seenSites.end())
+          !seenSites.insert(pc).second)
         throw std::runtime_error(error);
-      seenSites.push_back(pc);
 
-      std::vector<std::vector<uint8_t>> seenVariants;
+      std::set<SeenVariant> seenVariants;
       for (const auto &variant : site["variants"]) {
         if (!variant.is_object() || !variant.contains("bytes") ||
             !variant["bytes"].is_array() || variant["bytes"].empty() ||
@@ -128,24 +179,19 @@ static void loadExecutedInstructionVariants(
             !variant.contains("branchTargets") || !variant["branchTargets"].is_array())
           throw std::runtime_error(error);
 
-        std::vector<uint8_t> bytes;
+        SeenVariant seenVariant;
         for (const auto &byte : variant["bytes"]) {
           if (!byte.is_number_integer() || byte < 0 || byte > 0xFF)
             throw std::runtime_error(error);
-          bytes.push_back(byte.get<uint8_t>());
+          seenVariant.push_back(byte.get<uint8_t>());
         }
-        ThreeBytes instructionBytes{{bytes[0], 0, 0}};
-        if (bytes.size() > 1)
-          instructionBytes.d[1] = bytes[1];
-        if (bytes.size() > 2)
-          instructionBytes.d[2] = bytes[2];
+        ThreeBytes instructionBytes{seenVariant.bytes()};
         const CPUInst instruction = decodeInst(pc, instructionBytes);
-        if (instruction.size != bytes.size() ||
+        if (instruction.size != seenVariant.size() ||
             static_cast<unsigned>(pc) + instruction.size > 0xC000 ||
-            std::equal(bytes.begin(), bytes.end(), first->second.bytes.d) ||
-            std::find(seenVariants.begin(), seenVariants.end(), bytes) != seenVariants.end())
+            !std::memcmp(seenVariant.bytes().d, first->second.bytes.d, 3) ||
+            !seenVariants.insert(seenVariant).second)
           throw std::runtime_error(error);
-        seenVariants.push_back(bytes);
 
         const auto &regs = variant["regs"];
         auto validReg = [&](const char *key, unsigned max) {
@@ -160,7 +206,7 @@ static void loadExecutedInstructionVariants(
         RuntimeData::ExecutedInstructionVariant parsedVariant{
             .pc = pc,
             .mapping = "main-ram",
-            .bytes = std::move(bytes),
+            .bytes = std::move(seenVariant.vector()),
             .executions = variant["executions"].get<uint64_t>(),
             .instructionIndex = variant["instructionIndex"].get<uint64_t>(),
             .cycles = variant["cycles"].get<unsigned>(),
