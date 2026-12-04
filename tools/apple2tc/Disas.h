@@ -370,7 +370,7 @@ struct RuntimeData {
     uint64_t instructionIndex;
     unsigned cycles;
     Regs regs{};
-    std::vector<uint16_t> branchTargets;
+    std::set<uint16_t> branchTargets;
   };
   struct GenerationInstructionVariants {
     std::vector<ExecutedInstructionVariant> variants{};

@@ -165,11 +165,9 @@ static void loadExecutedInstructionVariants(
           if (!target.is_number_integer() || target < 0 || target > 0xFFFF)
             throw std::runtime_error(error);
           const uint16_t address = target.get<uint16_t>();
-          if (std::find(parsedVariant.branchTargets.begin(),
-                        parsedVariant.branchTargets.end(), address) !=
-              parsedVariant.branchTargets.end())
+          if (parsedVariant.branchTargets.count(address) != 0)
             throw std::runtime_error(error);
-          parsedVariant.branchTargets.push_back(address);
+          parsedVariant.branchTargets.insert(address);
         }
         parsedGeneration.variants.push_back(std::move(parsedVariant));
       }

@@ -820,6 +820,31 @@ one recording into another.
 **Gate 7a:** review merge semantics, compatibility diagnostics, generated
 behavior and resource measurements before advertising multi-file support.
 
+### 7b. Reuse run-data and account for variant parsing
+
+The current generator can load the same recording repeatedly during startup
+validation, representative discovery and per-state disassembly; semantic
+inventory construction also separately reads instruction evidence from JSON.
+Measure these costs, then design one reusable recording per input file without
+sharing mutable per-disassembly state. Determine whether the validated
+`ExecutedInstructionVariants` data is needed by current or planned consumers
+before choosing how to retain or defer it. Preserve malformed-input
+diagnostics and single- and multi-recording behavior.
+
+**Gate 7b:** review load counts, time and memory measurements, ownership and
+validation semantics, and the intended use of variant evidence.
+
+### 7c. Discover dynamic jump targets
+
+Investigate automatically discovering targets such as Bolo's self-modified
+`JMP` at `$877C`, currently supplemented by `--code-at`. Compare observed
+edges from collection with targets that can be derived statically, and keep
+their provenance and completeness distinct. Test generic collection and
+analysis mechanisms rather than hard-coding the Bolo addresses.
+
+**Gate 7c:** review recovered targets, evidence strength, unknown-target
+behavior and interpreter parity before removing any manual assertions.
+
 ### 8. Bring the same design to IR-C
 
 1. **[DECISION]** Specify a backend-neutral body/entry/validity interface from tasks 2-5;
@@ -2576,6 +2601,102 @@ review whether the merged Simple C behavior, provenance report, unknown
 rejection and bounded measurements satisfy the approved contract. The
 full focused generation-switch suite passes. IR-C remains out of scope until
 its backend supports this model.
+
+### Phase 7b: run-data loading and variant consumption
+
+This follow-up extends the Phase 6 generator-cost investigation. It can be
+investigated independently of IR-C, after the current Gate 7a review; do not
+reopen or rewrite completed Phase 6/7 results.
+
+- **[TASK 7b.1]** Inventory and count JSON reads and `RuntimeData::load`
+  calls per input file for ordinary, `--generation-state`,
+  `--generation-aware`, local-validity and multi-file invocations. Include
+  startup compatibility checks, representative discovery, each `Disas::run`
+  and `SemanticInventoryBuilder`'s separate instruction-evidence read.
+  Measure wall time and peak RSS on a small fixture and a bounded Bolo
+  recording; report input size, generation/representative counts and
+  load/parse counts. Separate full JSON parsing from typed variant validation
+  and disassembly costs where measurable.
+- **[TASK 7b.2]** Trace all consumers of `ExecutedInstructionVariants`,
+  including its byte, mapping, execution, register and branch-target fields.
+  Document what is validated or stored today, which data reaches code
+  generation or diagnostics, and why any unconsumed evidence was collected.
+  Compare with `GenerationInstructionEvidence`, first observations and saved
+  segments; identify evidence that would otherwise be lost if variant
+  payloads were discarded. Coordinate any branch-target use with Phase 7c.
+- **[DECISION 7b.D1]** Choose an ownership and validation model. Prefer
+  parsing each recording once per invocation and reusing immutable evidence;
+  isolate per-state changes, including `--code-at`'s additions to branch
+  collections. Specify recording lifetime, file-local provenance,
+  per-generation reconstruction, multi-file compatibility and repeated-path
+  handling. Decide whether variant data should be consumed, retained, or
+  validated without retention/deferred; explicitly preserve malformed and
+  unsupported-version errors rather than silently ignoring evidence.
+- **[TASK 7b.3]** Implement the approved bounded change and add focused tests:
+  prove one parse per distinct input under the chosen path identity policy;
+  preserve outputs and diagnostics for one file and multiple files, restored
+  states and partial overlays; verify `--code-at` cannot leak assertions
+  between independently reconstructed states or recordings. Exercise absent,
+  legacy, malformed, duplicate and unsupported variant metadata.
+- **[TASK 7b.4]** Compare semantic inventory, generated output and interpreter
+  replay before and after the change, then repeat Task 7b.1 measurements with
+  the same commands and inputs. Report load counts, time and peak RSS without
+  claiming an improvement unsupported by measurements. Stop at Gate 7b.
+
+**Gate 7b:** Review the intended variant-evidence lifecycle, parsing and
+ownership model, compatibility tests and measured costs.
+
+### Phase 7c: automatic dynamic control-flow targets
+
+The Bolo `--code-at` example
+[`bolo-1-code-at.txt`](../../decoded/bolo/bolo-1-code-at.txt) asserts eight
+targets for `$877C`, whose operands are assembled from tables at `$8697` and
+`$869F` using a selector masked to 0–7. These are manually derived possible
+edges, not proof that each edge was executed. A prior generated run reached
+`$8E4D` without a generated case; simply expanding a recording to its first
+256 generations did not remove that failure. Treat this as a motivating
+example, not as permission to special-case the program.
+
+- **[TASK 7c.1]** Reproduce the `$877C` case with the relevant Bolo image and
+  recordings, with and without the manual file. Inventory the actual
+  `Branches`, `BranchTargets`, operand-change flags and variant-associated
+  branch targets. Establish which of the eight asserted destinations were
+  observed, which are missing, whether each destination is materializable,
+  and why existing disassembly/code generation does or does not emit it.
+  Compare against interpreter traces; distinguish an unobserved target from
+  a code-generation bug or an incompatible recording.
+- **[TASK 7c.2]** Investigate both collection and generator approaches:
+  recording every actually taken dynamic JMP/JSR target with enough source,
+  generation and mapping provenance, and deriving bounded possible targets
+  from instruction/data flow and tables. Check what existing `Branches` and
+  `ExecutedInstructionVariants` already capture before adding a schema.
+  An observed-edge union cannot establish unexecuted targets; static
+  candidates are not runtime observations. Identify invalidation needs for
+  mutable tables and operands, ambiguity, overlapping instructions and
+  unsupported mappings.
+- **[DECISION 7c.D1]** Choose a generic, bounded discovery policy and its
+  evidence/completeness contract. Define how to seed disassembly and CFG
+  edges, retain source and generation provenance, handle old recordings and
+  multiple histories, and diagnose or reject unresolved/unknown targets.
+  Decide whether inferred candidates require user review or can be used
+  automatically; never silently treat an incomplete observed set as complete.
+  Preserve `--code-at` as an explicit override unless separately approved.
+- **[TASK 7c.3]** Add small fixtures for a self-modified absolute JMP with
+  paired tables and multiple selector values, an indirect JMP, and an
+  unknown or mutable target. Test taken versus unobserved targets and
+  provenance, plus changed table or mapping contexts. Implement the approved
+  mechanism without hard-coded Bolo addresses; verify no fabricated edges
+  and fail-closed behavior when evidence is insufficient.
+- **[TASK 7c.4]** Compare discovered Bolo edges with the eight manual
+  assertions and explain missing or additional candidates individually.
+  Compare generated execution against `a2run` for bounded runs exercising
+  available targets, including `$8E4D` where reproducible; separately report
+  untested destinations and unrelated earlier failures. Measure collection
+  and generation cost, then stop at Gate 7c.
+
+**Gate 7c:** Review evidence quality, target coverage, failure behavior and
+interpreter parity before relying on automatic discovery or omitting the
+manual Bolo assertions.
 
 ### Phase 8: IR and IR-C
 
