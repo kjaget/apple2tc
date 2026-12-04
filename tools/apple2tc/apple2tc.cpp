@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <charconv>
 #include <cstring>
+#include <map>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -89,14 +91,34 @@ static bool sameMachineMapping(const RuntimeData &a, const RuntimeData &b) {
       left.prevIOAddr == right.prevIOAddr;
 }
 
-static void validateRunDataStartup(const std::vector<std::string> &paths) {
+class RunDataCache {
+public:
+  explicit RunDataCache(bool loadInstructionEvidence)
+      : loadInstructionEvidence_(loadInstructionEvidence) {}
+
+  std::shared_ptr<const RuntimeData> get(const std::string &path) {
+    auto it = recordings_.find(path);
+    if (it != recordings_.end())
+      return it->second;
+    std::shared_ptr<const RuntimeData> recording =
+        RuntimeData::load(path, loadInstructionEvidence_);
+    recordings_.emplace(path, recording);
+    return recording;
+  }
+
+private:
+  bool loadInstructionEvidence_;
+  std::map<std::string, std::shared_ptr<const RuntimeData>> recordings_;
+};
+
+static void validateRunDataStartup(const std::vector<std::string> &paths, RunDataCache &cache) {
   if (paths.size() < 2)
     return;
 
-  std::vector<std::unique_ptr<RuntimeData>> recordings;
+  std::vector<std::shared_ptr<const RuntimeData>> recordings;
   recordings.reserve(paths.size());
   for (const auto &path : paths)
-    recordings.push_back(RuntimeData::load(path));
+    recordings.push_back(cache.get(path));
 
   const Regs *expectedRegs = recordings[0]->getStartRegs();
   if (!expectedRegs)
@@ -455,10 +477,13 @@ int main(int argc, char **argv) {
   }
 
   try {
-    validateRunDataStartup(runDataPaths);
+    RunDataCache runDataCache(generationLocalValidity || localValidityShadow ||
+                              ((generationAware || generationLocalValidity) &&
+                               !semanticInventoryPath.empty()));
+    validateRunDataStartup(runDataPaths, runDataCache);
     std::optional<bool> selectedDisk2ROM;
     if (generationLocalValidity) {
-      const auto runData = RuntimeData::load(runDataPath);
+      const auto runData = runDataCache.get(runDataPath);
       if (!runData->disk2Mounted && !disk2ROM) {
         fprintf(stderr, "Recording lacks Disk2Mounted; specify --disk2-rom=present or absent "
                         "or collect a new recording\n");
@@ -485,6 +510,8 @@ int main(int argc, char **argv) {
       }
     }
     auto dis = std::make_shared<Disas>(runDataPath);
+    if (!runDataPath.empty())
+      dis->setRunData(runDataCache.get(runDataPath));
     dis->setLanguageCard(languageCard);
     if (selectedDisk2ROM)
       dis->setDisk2ROM(*selectedDisk2ROM);
@@ -529,7 +556,8 @@ int main(int argc, char **argv) {
       bool firstState = true;
       for (const auto &sourcePath : sourcePaths) {
         const auto representativeMap = Disas::findGenerationStateRepresentatives(
-            sourcePath, start, binary.data(), binary.size(), selectedDisk2ROM, rom);
+            sourcePath, start, binary.data(), binary.size(), selectedDisk2ROM, rom,
+            runDataCache.get(sourcePath));
         const auto &representatives = representativeMap.representatives;
         for (size_t i = 0; i < representatives.size(); ++i) {
           std::shared_ptr<Disas> state;
@@ -538,6 +566,7 @@ int main(int argc, char **argv) {
             firstState = false;
           } else {
             state = std::make_shared<Disas>(sourcePath);
+            state->setRunData(runDataCache.get(sourcePath));
             state->setUseFirstObserved(true);
             if (selectedDisk2ROM)
               state->setDisk2ROM(*selectedDisk2ROM);

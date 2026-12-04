@@ -6,6 +6,7 @@
  */
 
 #include "Disas.h"
+#include "InstructionEvidence.h"
 
 #include "apple2tc/support.h"
 
@@ -177,7 +178,8 @@ static void loadExecutedInstructionVariants(
   data.executedInstructionVariants = std::move(generations);
 }
 
-std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path) {
+std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path,
+                                               bool loadInstructionEvidence) {
   json root;
   {
     std::ifstream is(path);
@@ -315,6 +317,9 @@ std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path) {
   it = root.find("ExecutedInstructionVariants");
   if (it != root.end())
     loadExecutedInstructionVariants(*it, *res, path);
+
+  if (loadInstructionEvidence)
+    res->instructionEvidence = parseInstructionEvidence(root, res.get(), path);
 
   return res;
 }

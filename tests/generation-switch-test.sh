@@ -14,6 +14,8 @@ tmp=$(mktemp -d)
 trap 'rm -f "$tmp/switch.b33" "$tmp/preloaded.b33" "$tmp/delayed.b33" \
   "$tmp/code-at.b33" "$tmp/code-at.json" "$tmp/code-at.txt" \
   "$tmp/code-at-generated.c" "$tmp/code-at.log" "$tmp/code-at-generate.log" \
+  "$tmp/code-at-second.json" "$tmp/code-at-merge.json" "$tmp/code-at-merge.c" \
+  "$tmp/parse-single.trace" "$tmp/parse-multi.trace" "$tmp/parse-repeat.trace" \
   "$tmp/multi-a.json" "$tmp/multi-b.json" "$tmp/multi-register-mismatch.json" \
   "$tmp/multi-mapping-mismatch.json" "$tmp/multi-malformed.json" \
   "$tmp/multi-duplicate.json" "$tmp/multi-branch.json" \
@@ -144,6 +146,50 @@ printf '$0400 $0500\n' >"$tmp/code-at.txt"
   --run-data="$tmp/code-at.json" --code-at="$tmp/code-at.txt" \
   >"$tmp/code-at-generated.c" 2>"$tmp/code-at-generate.log"
 grep -q 'case 0x0500:' "$tmp/code-at-generated.c"
+python3 - "$tmp/code-at.json" "$tmp/code-at-second.json" <<'PY'
+import json
+import pathlib
+import sys
+
+source, destination = map(pathlib.Path, sys.argv[1:])
+recording = json.loads(source.read_text())
+recording["Branches"].setdefault(str(0x0400), []).append(0x0300)
+destination.write_text(json.dumps(recording))
+PY
+"$build/tools/apple2tc/apple2tc" "$tmp/code-at.b33" --generation-aware \
+  --run-data="$tmp/code-at.json" --run-data="$tmp/code-at-second.json" \
+  --code-at="$tmp/code-at.txt" --semantic-inventory="$tmp/code-at-merge.json" \
+  >"$tmp/code-at-merge.c" 2>"$tmp/code-at-generate.log"
+python3 - "$tmp" <<'PY'
+import json
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+report = json.loads((tmp / "code-at-merge.json").read_text())
+edges = {(item["origin"], item["target"]): set(item["sources"])
+         for item in report["observedBranchEdges"]}
+assert edges[(0x0400, 0x0500)] == {
+    str(tmp / "code-at.json"), str(tmp / "code-at-second.json")}
+assert edges[(0x0400, 0x0300)] == {str(tmp / "code-at-second.json")}
+PY
+if command -v strace >/dev/null && strace -e trace=openat -o /dev/null true 2>/dev/null; then
+  for mode in single multi repeat; do
+    inputs=(--run-data="$tmp/code-at.json")
+    if [ "$mode" = multi ]; then
+      inputs+=(--run-data="$tmp/code-at-second.json")
+    elif [ "$mode" = repeat ]; then
+      inputs+=(--run-data="$tmp/code-at.json")
+    fi
+    strace -e trace=openat -o "$tmp/parse-$mode.trace" \
+      "$build/tools/apple2tc/apple2tc" "$tmp/code-at.b33" --generation-aware \
+      "${inputs[@]}" --code-at="$tmp/code-at.txt" >/dev/null 2>/dev/null
+    [ "$(grep -c "\"$tmp/code-at.json\"" "$tmp/parse-$mode.trace")" -eq 1 ]
+    if [ "$mode" = multi ]; then
+      [ "$(grep -c "\"$tmp/code-at-second.json\"" "$tmp/parse-$mode.trace")" -eq 1 ]
+    fi
+  done
+fi
 if ! "$build/tools/a2run/a2run" "$tmp/dynamic-jmp.b33" --collect --limit=20 --frames=150 \
     --out="$tmp/dynamic-jmp.json" >"$tmp/dynamic-jmp.log" 2>&1; then
   cat "$tmp/dynamic-jmp.log" >&2
@@ -1637,13 +1683,17 @@ with tempfile.TemporaryDirectory(dir=tmp) as report_dir:
     variant_result = subprocess.run(variant_command, capture_output=True)
     assert variant_result.returncode == 0, variant_result.stderr
     assert variant_result.stdout == baseline.stdout
-    for malformed in (("version", 2), ("bytes", [0xa9])):
+    for malformed in (("version", 2), ("bytes", [0xa9]), ("duplicate", None)):
         bad_variant_recording = json.loads(json.dumps(variant_recording))
         if malformed[0] == "version":
             bad_variant_recording["ExecutedInstructionVariants"]["version"] = malformed[1]
-        else:
+        elif malformed[0] == "bytes":
             bad_variant_recording["ExecutedInstructionVariants"]["generations"][0][
                 "sites"][0]["variants"][0]["bytes"] = malformed[1]
+        else:
+            variants = bad_variant_recording["ExecutedInstructionVariants"]["generations"][0][
+                "sites"][0]["variants"]
+            variants.append(json.loads(json.dumps(variants[0])))
         variant_path.write_text(json.dumps(bad_variant_recording))
         bad_variant_result = subprocess.run(variant_command, capture_output=True)
         assert bad_variant_result.returncode != 0

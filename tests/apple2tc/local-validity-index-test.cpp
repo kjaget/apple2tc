@@ -112,8 +112,156 @@ static void checkContinuationUnits() {
         "incomplete continuation evidence is not silently accepted");
 }
 
+static size_t addSingleInstructionCandidate(semantic_body::Inventory &inventory, size_t state,
+                                            uint16_t pc, uint8_t opcode, CPUInstKind kind) {
+  using namespace semantic_body;
+  Candidate candidate{state, std::nullopt, {}};
+  BodyDescriptor body{{{{pc, opcode, kind, CPUAddrMode::Implied, 1}}},
+                      {},
+                      {pc, pc, EntryKind::Block, 0, true, false,
+                       kind == CPUInstKind::INVALID,
+                       kind == CPUInstKind::RTS
+                           ? std::vector<Edge>{{EdgeKind::Return, std::nullopt}}
+                           : std::vector<Edge>{}},
+                      {false, {{pc, MemoryKind::Writable}}}};
+  const size_t templateID = inventory.templates.intern(body.opcodes);
+  const size_t bodyID = inventory.bodies.intern(body);
+  candidate.entries.push_back(
+      {templateID, bodyID,
+       {{pc, 0, pc, opcode, EvidenceSource::InitialImage, std::nullopt,
+         MemoryKind::Writable, Mutability::Writable, false}}});
+  inventory.candidates.push_back(std::move(candidate));
+  return bodyID;
+}
+
+static void checkUnexecutedInvalidBodies() {
+  using namespace semantic_body;
+  constexpr uint16_t pc = 0x0400;
+  Inventory inventory;
+  const size_t invalidBody =
+      addSingleInstructionCandidate(inventory, 0, pc, 0x02, CPUInstKind::INVALID);
+  const size_t validBody =
+      addSingleInstructionCandidate(inventory, 1, pc, 0x60, CPUInstKind::RTS);
+  inventory.executedOpcodes[pc].insert(0x60);
+
+  std::set<std::pair<size_t, uint16_t>> filtered;
+  auto units = buildLocalValidityUnits(inventory, nullptr, &filtered);
+  check(filtered.size() == 1 && filtered.count({0, pc}),
+        "unexecuted invalid body is reported as filtered");
+  check(units.size() == 1 && units[0].signatures.size() == 1 &&
+            units[0].signatures[0].body == validBody,
+        "only the positively observed valid body remains");
+  const a2_local_signature_t validSignature{
+      units[0].signatures[0].body, units[0].signatures[0].constraints.data(),
+      units[0].signatures[0].constraints.size(), units[0].signatures[0].complete};
+  const a2_local_unit_t validUnit{&validSignature, 1};
+  uint8_t ram[0x10000] = {};
+  ram[pc] = 0x60;
+  check(a2_local_reference_match(&validUnit, ram).kind == A2_LOCAL_MATCH,
+        "the observed valid body matches at runtime");
+  ram[pc] = 0x02;
+  check(a2_local_reference_match(&validUnit, ram).kind == A2_LOCAL_NO_MATCH,
+        "the filtered invalid opcode still fails closed at runtime");
+
+  inventory.executedOpcodes[pc].insert(0x02);
+  filtered.clear();
+  units = buildLocalValidityUnits(inventory, nullptr, &filtered);
+  check(filtered.empty() && units.size() == 1 && units[0].signatures.size() == 2 &&
+            std::any_of(units[0].signatures.begin(), units[0].signatures.end(),
+                        [invalidBody](const LocalValiditySignature &signature) {
+                          return signature.body == invalidBody && !signature.complete;
+                        }),
+        "an invalid opcode with execution evidence remains fail-closed");
+
+  inventory.executedOpcodes.clear();
+  filtered.clear();
+  units = buildLocalValidityUnits(inventory, nullptr, &filtered);
+  check(filtered.empty() && units.size() == 1 && units[0].signatures.size() == 2,
+        "missing execution evidence does not filter invalid bodies");
+}
+
+static void checkUnexecutedEntryBodies() {
+  using namespace semantic_body;
+  constexpr uint16_t pc = 0x0500;
+  Inventory inventory;
+  addSingleInstructionCandidate(inventory, 0, pc, 0xea, CPUInstKind::NOP);
+  const size_t observedBody =
+      addSingleInstructionCandidate(inventory, 1, pc, 0x60, CPUInstKind::RTS);
+  inventory.executedOpcodes[pc].insert(0x60);
+
+  std::set<std::pair<size_t, uint16_t>> filtered;
+  auto units = buildLocalValidityUnits(inventory, nullptr, &filtered);
+  check(filtered.size() == 1 && filtered.count({0, pc}),
+        "unexecuted entry body is filtered when another supported opcode executed");
+  check(units.size() == 1 && units[0].signatures.size() == 1 &&
+            units[0].signatures[0].body == observedBody,
+        "the positively observed entry body is retained");
+  const auto &observedSignature = units[0].signatures[0];
+  const a2_local_signature_t runtimeSignature{
+      observedSignature.body, observedSignature.constraints.data(),
+      observedSignature.constraints.size(), observedSignature.complete};
+  const a2_local_unit_t runtimeUnit{&runtimeSignature, 1};
+  uint8_t ram[0x10000] = {};
+  ram[pc] = 0xea;
+  check(a2_local_reference_match(&runtimeUnit, ram).kind == A2_LOCAL_NO_MATCH,
+        "the filtered unobserved opcode still fails closed at runtime");
+  ram[pc] = 0x60;
+  check(a2_local_reference_match(&runtimeUnit, ram).kind == A2_LOCAL_MATCH,
+        "the positively observed opcode matches at runtime");
+
+  inventory.executedOpcodes[pc].insert(0xea);
+  filtered.clear();
+  units = buildLocalValidityUnits(inventory, nullptr, &filtered);
+  check(filtered.empty() && units.size() == 1 && units[0].signatures.size() == 2,
+        "a body with positive execution evidence remains an alternative");
+
+  inventory.executedOpcodes.clear();
+  filtered.clear();
+  units = buildLocalValidityUnits(inventory, nullptr, &filtered);
+  check(filtered.empty() && units.size() == 1 && units[0].signatures.size() == 2,
+        "missing entry execution evidence retains both bodies");
+
+  inventory.executedOpcodes[pc].insert(0x02);
+  filtered.clear();
+  units = buildLocalValidityUnits(inventory, nullptr, &filtered);
+  check(filtered.empty() && units.size() == 1 && units[0].signatures.size() == 2,
+        "an invalid executed opcode does not justify filtering another body");
+}
+
+static void checkUnexecutedOpcodeAlternatives() {
+  using namespace semantic_body;
+  constexpr uint16_t pc = 0x0600;
+  Inventory inventory;
+  const std::set<uint8_t> supportedOpcodes{0x9d};
+  inventory.executedOpcodes[pc].insert(0x9d);
+  check(isUnexecutedOpcodeAlternative(inventory, pc, 0x60, supportedOpcodes),
+        "an unexecuted valid alternative is ignored when a supported opcode was observed");
+  check(!isUnexecutedOpcodeAlternative(inventory, pc, 0x9d, supportedOpcodes),
+        "an opcode with execution evidence is not treated as unexecuted");
+
+  inventory.executedOpcodes[pc].insert(0x60);
+  check(!isUnexecutedOpcodeAlternative(inventory, pc, 0x60, supportedOpcodes),
+        "a positively observed alternative remains required");
+
+  inventory.executedOpcodes[pc].clear();
+  check(!isUnexecutedOpcodeAlternative(inventory, pc, 0x60, supportedOpcodes),
+        "missing execution evidence does not filter an alternative");
+
+  inventory.executedOpcodes[pc].insert(0xea);
+  check(!isUnexecutedOpcodeAlternative(inventory, pc, 0x60, supportedOpcodes),
+        "evidence for an unsupported opcode does not validate the candidate layout");
+
+  inventory.executedOpcodes[pc].clear();
+  inventory.executedOpcodes[pc].insert(0x02);
+  check(!isUnexecutedOpcodeAlternative(inventory, pc, 0x60, {0x02}),
+        "an invalid observed opcode is not a supported alternative");
+}
+
 int main() {
   checkContinuationUnits();
+  checkUnexecutedInvalidBodies();
+  checkUnexecutedEntryBodies();
+  checkUnexecutedOpcodeAlternatives();
   const a2_local_constraint_t first[] = {{0x301, 0x11, true}, {0x302, 0, false}};
   const a2_local_constraint_t alternative[] = {{0x301, 0x22, true}};
   const a2_local_constraint_t overlap[] = {{0x302, 0x60, true}};

@@ -375,6 +375,10 @@ struct RuntimeData {
   struct GenerationInstructionVariants {
     std::vector<ExecutedInstructionVariant> variants{};
   };
+  struct InstructionEvidence {
+    std::map<uint16_t, std::array<bool, 3>> dynamicOperands;
+    std::map<uint16_t, std::set<uint8_t>> opcodes;
+  };
   struct LanguageCardStart {
     bool powerOn = false;
     std::vector<uint8_t> bank1, bank2, high, rom, mainRAM;
@@ -398,6 +402,7 @@ struct RuntimeData {
   std::vector<Generation> generations;
   /// Distinct changed instruction variants observed during execution, by generation.
   std::optional<std::vector<GenerationInstructionVariants>> executedInstructionVariants{};
+  std::optional<InstructionEvidence> instructionEvidence{};
 
   /// Return the start regs if present or nullptr.
   const Regs *getStartRegs() const;
@@ -408,7 +413,8 @@ struct RuntimeData {
     return it != allBranches.end() ? &it->second : nullptr;
   }
 
-  static std::unique_ptr<RuntimeData> load(const std::string &path);
+  static std::unique_ptr<RuntimeData> load(const std::string &path,
+                                           bool loadInstructionEvidence = false);
 };
 
 /// An extra dynamic control-flow edge, supplied with `--code-at`: the branch at
@@ -513,6 +519,19 @@ public:
   const RuntimeData *getRunData() const {
     return runData_.get();
   }
+  void setRunData(std::shared_ptr<const RuntimeData> runData) {
+    runData_ = std::move(runData);
+  }
+  const std::unordered_map<uint16_t, std::vector<uint16_t>> &allBranches() const {
+    return branchOverlay_ ? branchOverlay_->allBranches : runData_->allBranches;
+  }
+  const std::vector<uint16_t> *branchTargetsFrom(uint16_t origin) const {
+    if (!runData_)
+      return nullptr;
+    const auto &branches = allBranches();
+    const auto it = branches.find(origin);
+    return it != branches.end() ? &it->second : nullptr;
+  }
 
   /// Record hand-asserted dynamic control-flow edges, to be merged into the
   /// runtime data at the start of run(). See CodeAtEdge and loadCodeAt().
@@ -547,7 +566,8 @@ public:
   }
   static generation_state::RepresentativeMap findGenerationStateRepresentatives(
       const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len,
-      std::optional<bool> disk2ROM = std::nullopt, bool inputROM = false);
+      std::optional<bool> disk2ROM = std::nullopt, bool inputROM = false,
+      std::shared_ptr<const RuntimeData> runData = nullptr);
 
   /// Record the inline-string routines declared with `--inline-str`.
   void setInlineStr(std::vector<uint16_t> addrs) {
@@ -654,8 +674,7 @@ private:
   friend class SimpleCGenerationPlan;
   friend class SemanticInventoryBuilder;
 
-  /// Merge the `--code-at` edges into runData_, creating it if there is no
-  /// recording at all. Must run before the branch targets are turned into work.
+  /// Merge `--code-at` edges into a private branch overlay before disassembly.
   void applyCodeAt();
   /// Build a cumulative code view without carrying CFG blocks between states.
   void materializeGenerationState(unsigned index, bool announce = true);
@@ -740,10 +759,15 @@ private:
   std::vector<bool> generationObservedBytes_{};
 
   /// Optional runtime execution data.
-  std::unique_ptr<RuntimeData> runData_;
+  std::shared_ptr<const RuntimeData> runData_;
 
-  /// Hand-asserted dynamic control-flow edges from `--code-at`, merged into
-  /// runData_ by applyCodeAt().
+  struct BranchOverlay {
+    std::vector<uint16_t> branchTargets;
+    std::unordered_map<uint16_t, std::vector<uint16_t>> allBranches;
+  };
+  std::optional<BranchOverlay> branchOverlay_;
+
+  /// Hand-asserted dynamic control-flow edges from `--code-at`.
   std::vector<CodeAtEdge> codeAt_{};
 
   /// Routines declared with `--inline-str`. See loadInlineStr().

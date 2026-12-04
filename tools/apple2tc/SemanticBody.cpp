@@ -7,32 +7,19 @@
 
 #include "SemanticBody.h"
 #include "Disas.h"
+#include "InstructionEvidence.h"
 
 #include "nlohmann/json.hpp"
 
 #include <algorithm>
 #include <array>
-#include <fstream>
 #include <map>
 #include <stdexcept>
 
-namespace {
 using json = nlohmann::json;
-using DynamicOperands = std::map<uint16_t, std::array<bool, 3>>;
 
-struct InstructionEvidence {
-  DynamicOperands dynamicOperands;
-  std::map<uint16_t, std::set<uint8_t>> opcodes;
-};
-
-InstructionEvidence loadInstructionEvidence(const std::string &path, const RuntimeData *runData) {
-  std::ifstream input(path);
-  if (!input)
-    throw std::runtime_error("Cannot read instruction evidence from " + path);
-  json root;
-  input >> root;
-  if (input.bad())
-    throw std::runtime_error("Error reading instruction evidence from " + path);
+RuntimeData::InstructionEvidence parseInstructionEvidence(
+    const json &root, const RuntimeData *runData, const std::string &path) {
   auto evidence = root.find("GenerationInstructionEvidence");
   if (evidence == root.end())
     return {};
@@ -43,7 +30,7 @@ InstructionEvidence loadInstructionEvidence(const std::string &path, const Runti
       !(*evidence)["version"].is_number_integer() || (*evidence)["version"] != 1 ||
       !evidence->contains("generations") || !(*evidence)["generations"].is_array())
     throw invalid();
-  InstructionEvidence result;
+  RuntimeData::InstructionEvidence result;
   for (const auto &generation : (*evidence)["generations"]) {
     if (!generation.is_object() || !generation.contains("sites") ||
         !generation["sites"].is_array())
@@ -116,7 +103,6 @@ InstructionEvidence loadInstructionEvidence(const std::string &path, const Runti
   }
   return result;
 }
-} // namespace
 
 semantic_body::Inventory SemanticInventoryBuilder::build(
     const std::vector<Disas *> &states,
@@ -135,18 +121,22 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
     inventory.materializedStates.push_back(
         {stateIndex, state.generationState_, state.runDataPath_, state.generationAliases_});
   }
-  std::map<std::string, InstructionEvidence> instructionEvidenceBySource;
+  std::map<std::string, const RuntimeData::InstructionEvidence *> instructionEvidenceBySource;
   for (const Disas *state : states)
-    if (!instructionEvidenceBySource.count(state->runDataPath_))
+    if (!instructionEvidenceBySource.count(state->runDataPath_)) {
+      if (!state->getRunData() || !state->getRunData()->instructionEvidence)
+        throw std::runtime_error("Instruction evidence was not loaded for " + state->runDataPath_);
       instructionEvidenceBySource.emplace(
-          state->runDataPath_,
-          loadInstructionEvidence(state->runDataPath_, state->getRunData()));
+          state->runDataPath_, &*state->getRunData()->instructionEvidence);
+    }
 
   std::map<uint16_t, std::set<uint8_t>> opcodeValues;
   for (const auto &[sourcePath, instructionEvidence] : instructionEvidenceBySource) {
     (void)sourcePath;
-    for (const auto &[pc, values] : instructionEvidence.opcodes)
+    for (const auto &[pc, values] : instructionEvidence->opcodes) {
       opcodeValues[pc].insert(values.begin(), values.end());
+      inventory.executedOpcodes[pc].insert(values.begin(), values.end());
+    }
   }
   for (const auto &[sourcePath, instructionEvidence] : instructionEvidenceBySource) {
     (void)instructionEvidence;
@@ -157,8 +147,10 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
       continue;
     const RuntimeData *runData = (*source)->getRunData();
     if (runData && runData->firstInstructions)
-      for (const auto &[pc, instruction] : *runData->firstInstructions)
+      for (const auto &[pc, instruction] : *runData->firstInstructions) {
         opcodeValues[pc].insert(instruction.bytes.d[0]);
+        inventory.executedOpcodes[pc].insert(instruction.bytes.d[0]);
+      }
   }
   for (const Disas *state : states)
     for (const auto &[blockAddress, block] : state->asmBlocks_) {
@@ -215,7 +207,7 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
       candidate.sourceFiles.push_back(state.runDataPath_);
     }
     const auto &dynamicOperands =
-        instructionEvidenceBySource.at(state.runDataPath_).dynamicOperands;
+        instructionEvidenceBySource.at(state.runDataPath_)->dynamicOperands;
     for (const auto &[blockAddress, block] : state.asmBlocks_) {
       if (!state.canDecodeCode((uint16_t)blockAddress))
         continue;

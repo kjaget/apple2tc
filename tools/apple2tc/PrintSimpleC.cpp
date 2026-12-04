@@ -1334,7 +1334,7 @@ void SimpleCGenerationPlan::reportSemanticInventory(
                          [{std::vector<uint8_t>(instruction.bytes.d, instruction.bytes.d + 3),
                            instruction.operandChanged}]
                              .insert(state->runDataPath_);
-    for (const auto &[origin, targets] : runData->allBranches)
+    for (const auto &[origin, targets] : state->allBranches())
       for (uint16_t target : targets)
         observedBranchEdges[{origin, target}].insert(state->runDataPath_);
   }
@@ -1952,59 +1952,118 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
         return (disk2ROM && byte >= 0xC600 && byte <= 0xC6FF) ||
             (inputROM && byte >= initialAddress_);
       };
-      if (entry >= 0xC000 && !supportedROMByte(entry))
+      if (entry >= 0xC000 && !supportedROMByte(entry)) {
         unsupported.insert(entry);
+        fprintf(stderr, "Unsupported ROM entry at $%04X\n", entry);
+      }
       for (const auto &[pc, inst] : block.instructions(state)) {
         for (unsigned offset = 0; offset < inst.size; ++offset) {
           const uint16_t byte = (uint16_t)(pc + offset);
           if (inventory.changedOpcodes.count(byte) &&
               (offset == 0 || !dynamicOperands_.count(pc)))
             needsValidity.insert(entry);
-          if (entry >= 0xC000 && !supportedROMByte(byte))
+          if (entry >= 0xC000 && !supportedROMByte(byte)) {
+            fprintf(stderr, "Unsupported ROM byte at $%04X\n", byte);
             unsupported.insert(entry);
+          }
         }
         if (entry >= 0xC000) {
           auto observed = state->observedCode_.find(pc);
           if (observed != state->observedCode_.end())
             for (unsigned offset = 0; offset < inst.size; ++offset)
-              if (observed->second.d[offset] != state->peek((uint16_t)(pc + offset)))
+              if (observed->second.d[offset] != state->peek((uint16_t)(pc + offset))) {
+                fprintf(stderr, "Unsupported peek() mismatch $%04X : observed $%02X, peek() $%02X\n",
+                        (uint16_t)(pc + offset), observed->second.d[offset],
+                        state->peek((uint16_t)(pc + offset)));
                 unsupported.insert(entry);
+              }
         }
       }
     }
   }
 
   for (uint16_t entry : baseMismatch)
-    if (!needsValidity.count(entry))
+    if (!needsValidity.count(entry)) {
       unsupported.insert(entry);
+      fprintf(stderr, "Unsupported base mismatch at $%04X\n", entry);
+    }
 
   std::vector<LocalValidityUnit> candidates;
   std::map<uint16_t, std::map<size_t, size_t>> bodyStates;
   std::optional<semantic_body::Inventory> localInventory;
+  std::set<std::pair<size_t, uint16_t>> filteredUnexecutedEntries;
+  std::set<uint16_t> filteredBaseEntries;
   if (!needsValidity.empty()) {
     std::vector<size_t> allStates(states_.size());
     std::iota(allStates.begin(), allStates.end(), 0);
     localInventory.emplace(SemanticInventoryBuilder::build(
         states_, allStates, {}, initialAddress_, initialBytes_, &needsValidity));
-    candidates = buildLocalValidityUnits(*localInventory, &dynamicOperands_);
+    candidates = buildLocalValidityUnits(
+        *localInventory, &dynamicOperands_, &filteredUnexecutedEntries);
+    std::set<uint16_t> filteredUnexecutedPCs;
+    for (const auto &[state, entry] : filteredUnexecutedEntries) {
+      (void)state;
+      filteredUnexecutedPCs.insert(entry);
+    }
+    for (uint16_t entry : filteredUnexecutedPCs)
+      fprintf(stderr,
+              "Filtered unexecuted body at $%04X because a supported entry opcode was observed "
+              "instead\n",
+              entry);
+    const size_t baseStateIndex = representativeStates_.front();
+    for (const auto &[state, entry] : filteredUnexecutedEntries)
+      if (state == baseStateIndex)
+        filteredBaseEntries.insert(entry);
     for (const auto &candidate : localInventory->candidates)
       for (const auto &entry : candidate.entries) {
         const auto &body = localInventory->bodies.values().at(entry.body);
+        if (filteredUnexecutedEntries.count({candidate.state, body.entry.pc}))
+          continue;
         bodyStates[body.entry.pc].emplace(entry.body, candidate.state);
       }
+  }
+  const std::set<uint16_t> originalBaseMismatch = std::move(baseMismatch);
+  for (uint16_t entry : originalBaseMismatch) {
+    if (!needsValidity.count(entry)) {
+      baseMismatch.insert(entry);
+      continue;
+    }
+    size_t referenceState = representativeStates_.front();
+    if (filteredUnexecutedEntries.count({referenceState, entry})) {
+      const auto found = bodyStates.find(entry);
+      if (found == bodyStates.end() || found->second.empty()) {
+        baseMismatch.insert(entry);
+        continue;
+      }
+      referenceState = found->second.begin()->second;
+    }
+    const auto referenceBlock = states_.at(referenceState)->asmBlocks_.find(entry);
+    bool mismatch = referenceBlock == states_.at(referenceState)->asmBlocks_.end();
+    for (size_t stateIndex = 0; !mismatch && stateIndex < states_.size(); ++stateIndex) {
+      if (filteredUnexecutedEntries.count({stateIndex, entry}))
+        continue;
+      const auto block = states_[stateIndex]->asmBlocks_.find(entry);
+      mismatch = block == states_[stateIndex]->asmBlocks_.end() ||
+          block->second.size() != referenceBlock->second.size();
+    }
+    if (mismatch)
+      baseMismatch.insert(entry);
   }
   std::map<uint16_t, std::vector<const LocalValidityUnit *>> unitsByPC;
   for (const auto &unit : candidates)
     unitsByPC[unit.pc].push_back(&unit);
   std::map<uint16_t, LocalValidityUnit> eligible;
   for (uint16_t entry : needsValidity) {
-    if (unsupported.count(entry))
+    if (unsupported.count(entry)) {
+      fprintf(stderr, "Unsupported validity at $%04X\n", entry);
       continue;
+    }
     const auto found = unitsByPC.find(entry);
     if (found == unitsByPC.end() || found->second.size() != 1 ||
         found->second.front()->signatures.empty() ||
         found->second.front()->signatures.size() > 2) {
       unsupported.insert(entry);
+      fprintf(stderr, "Unsupported size or signature count at $%04X\n", entry);
       continue;
     }
     const auto &unit = *found->second.front();
@@ -2016,6 +2075,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
               std::any_of(signature.constraints.begin(), signature.constraints.end(),
                           [](const auto &c) { return !c.known || c.address >= 0xC000; });
         })) {
+      fprintf(stderr, "Unsupported incomplete or unknown signature at $%04X : multiple=%d, signatures size = %ld, baseMismatch=%ld\n", entry, multiple, unit.signatures.size(), baseMismatch.count(entry));
       unsupported.insert(entry);
       continue;
     }
@@ -2024,6 +2084,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       const auto &b = localInventory->bodies.values().at(unit.signatures[1].body);
       if (a.entry.misaligned || b.entry.misaligned ||
           a.context.languageCard != b.context.languageCard) {
+        fprintf(stderr, "Unsupported misaligned or language card mismatch at $%04X\n", entry);
         unsupported.insert(entry);
         continue;
       }
@@ -2034,6 +2095,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
           sameLayout &= a.opcodes.instructions[i].pc == b.opcodes.instructions[i].pc &&
                         a.opcodes.instructions[i].size == b.opcodes.instructions[i].size;
       if (sameLayout && !(a.context == b.context)) {
+        fprintf(stderr, "Unsupported same layout with different context at $%04X\n", entry);
         unsupported.insert(entry);
         continue;
       }
@@ -2047,9 +2109,11 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
           const auto found = inventory.changedOpcodes.find(pc);
           if (found != inventory.changedOpcodes.end())
             for (uint8_t opcode : found->second)
-              complete &= opcodes.count(opcode) != 0;
+              if (!opcodes.count(opcode))
+                complete &= isUnexecutedOpcodeAlternative(inventory, pc, opcode, opcodes);
         }
         if (!isRTSAndSTA(a, b) || !complete) {
+          fprintf(stderr, "Unsupported non-RTS/STA or incomplete layout at $%04X\n", entry);
           unsupported.insert(entry);
           continue;
         }
@@ -2066,8 +2130,10 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       for (size_t i = instructions.size(); i-- > 0;) {
         const auto &[pc, inst] = instructions[i];
         if (instructionWritesMemory(inst) && !suffix.empty() &&
-            (dynamicOperands_.count(pc) || memoryWriteMayHitSuffix(inst, suffix)))
+            (dynamicOperands_.count(pc) || memoryWriteMayHitSuffix(inst, suffix))) {
+          fprintf(stderr, "Unsupported memory write to suffix at $%04X\n", entry);
           unsupported.insert(entry);
+        }
         for (unsigned offset = 0; offset < inst.size; ++offset) {
           const uint16_t address = (uint16_t)(pc + offset);
           if (std::any_of(signature.constraints.begin(), signature.constraints.end(),
@@ -2086,8 +2152,10 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     for (const auto &unit : continuations->units)
       byBlock[unit.blockPC].push_back(&unit);
     for (const auto &[entry, units] : byBlock) {
-      if (!unsupported.count(entry) || entry >= 0xC000 || units.size() != 1)
+      if (!unsupported.count(entry) || entry >= 0xC000 || units.size() != 1) {
+        fprintf(stderr, "Unsupported continuation block at $%04X\n", entry);
         continue;
+      }
       const auto &unit = *units.front();
       const auto evidence = inspectLocalContinuation(unit, inventory, *continuations);
       if (!evidence.complete || !evidence.lowRAM || !evidence.distinguishable ||
@@ -2165,6 +2233,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       if (safe) {
         continuationEntries.emplace(entry, &unit);
         unsupported.erase(entry);
+        fprintf(stderr, "Removed unsupported continuation at $%04X\n", entry);
       }
     }
   }
@@ -2276,7 +2345,9 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       continue;
     }
     const auto unit = trackedEntries.find(entry);
-    if (unit != trackedEntries.end() && trackedUnits[unit->second].signatures.size() == 2) {
+    if (unit != trackedEntries.end() &&
+        (trackedUnits[unit->second].signatures.size() == 2 ||
+         filteredBaseEntries.count(entry))) {
       fprintf(f, "    case 0x%04x: {\n"
                  "      a2_local_match_t match = a2_local_resolve("
                  "&s_local_units[%zu], &s_local_states[%zu], s_ram);\n"

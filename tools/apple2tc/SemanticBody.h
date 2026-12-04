@@ -238,6 +238,7 @@ struct Inventory {
   std::vector<MaterializedState> materializedStates;
   std::vector<Candidate> candidates;
   std::map<uint16_t, std::set<uint8_t>> changedOpcodes;
+  std::map<uint16_t, std::set<uint8_t>> executedOpcodes;
 };
 
 } // namespace semantic_body

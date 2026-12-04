@@ -37,7 +37,7 @@ public:
 
 private:
   const std::vector<uint16_t> *branchTargetsFrom(uint16_t addr) const {
-    return runData_ ? runData_->branchTargetsFrom(addr) : nullptr;
+    return dis_->branchTargetsFrom(addr);
   }
 
   void genAsmBlock(const AsmBlock &asmBlock);

@@ -362,15 +362,16 @@ void Disas::applyCodeAt() {
   // reach the disassembler through the ordinary path.
   if (!runData_)
     runData_ = std::make_unique<RuntimeData>();
+  branchOverlay_.emplace(BranchOverlay{runData_->branchTargets, runData_->allBranches});
 
   for (const auto &edge : codeAt_) {
     // Seeds disassembly of the target.
-    runData_->branchTargets.push_back(edge.target);
+    branchOverlay_->branchTargets.push_back(edge.target);
     // Makes the target a successor of the branch at the origin. That is what
     // turns it into a "dynamic block", which is what gets an entry in the
     // generated address-to-block map -- without it the target would be
     // decompiled but unreachable.
-    auto &targets = runData_->allBranches[edge.origin];
+    auto &targets = branchOverlay_->allBranches[edge.origin];
     if (std::find(targets.begin(), targets.end(), edge.target) == targets.end()) {
       targets.push_back(edge.target);
       // RuntimeData::load() sorts each target list; keep that invariant.
@@ -380,7 +381,7 @@ void Disas::applyCodeAt() {
 
   // branchTargets is documented as sorted by address. Note this only runs when
   // there is at least one edge, so a plain --run-data build is untouched.
-  auto &bt = runData_->branchTargets;
+  auto &bt = branchOverlay_->branchTargets;
   std::sort(bt.begin(), bt.end());
   bt.erase(std::unique(bt.begin(), bt.end()), bt.end());
 
@@ -656,7 +657,7 @@ void Disas::materializeGenerationState(unsigned index, bool announce) {
 
 generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
     const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len,
-    std::optional<bool> disk2ROM, bool inputROM) {
+    std::optional<bool> disk2ROM, bool inputROM, std::shared_ptr<const RuntimeData> runData) {
   Disas materializer(runDataPath);
   if (inputROM)
     materializer.loadROM(binary, len);
@@ -666,7 +667,7 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
     materializer.setDisk2ROM(*disk2ROM);
   if (disk2ROM && *disk2ROM)
     materializer.loadDisk2ROM();
-  materializer.runData_ = RuntimeData::load(runDataPath);
+  materializer.runData_ = runData ? std::move(runData) : RuntimeData::load(runDataPath);
 
   const size_t stateCount = materializer.generationStateCount();
   if (stateCount == 0) {
@@ -709,7 +710,7 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
 
 void Disas::run(bool noGenerations) {
   // Load the start address from runtime data, if available.
-  if (!runDataPath_.empty())
+  if (!runData_ && !runDataPath_.empty())
     runData_ = RuntimeData::load(runDataPath_);
 
   if (disk2ROM_ && *disk2ROM_)
@@ -724,9 +725,10 @@ void Disas::run(bool noGenerations) {
 
   const bool hasRecording = runData_ != nullptr;
   if (languageCard_ && !runData_) {
-    runData_ = std::make_unique<RuntimeData>();
-    runData_->languageCardStart.emplace();
-    runData_->languageCardStart->powerOn = true;
+    auto synthetic = std::make_unique<RuntimeData>();
+    synthetic->languageCardStart.emplace();
+    synthetic->languageCardStart->powerOn = true;
+    runData_ = std::move(synthetic);
   }
   if (languageCard_ &&
       (!runData_->languageCardStart || (hasRecording && !runData_->firstInstructions)))
@@ -827,7 +829,7 @@ void Disas::run(bool noGenerations) {
   if (runData_) {
     unsigned newBlocks = 0;
     if (!generationState_) {
-      for (auto addr : runData_->branchTargets) {
+      for (auto addr : branchOverlay_ ? branchOverlay_->branchTargets : runData_->branchTargets) {
         AsmBlock *block = addWork(addr, nullptr);
         newBlocks += !block->size();
       }
@@ -841,7 +843,7 @@ void Disas::run(bool noGenerations) {
       // cannot resolve recorded destinations for indirect JMPs or self-modified
       // absolute calls and jumps.
       if (runData_->firstInstructions) {
-        for (const auto &[source, targets] : runData_->allBranches) {
+        for (const auto &[source, targets] : allBranches()) {
           const auto observed = runData_->firstInstructions->find(source);
           if (observed == runData_->firstInstructions->end())
             continue;
@@ -872,7 +874,7 @@ void Disas::run(bool noGenerations) {
   }
 
   if (!observedCode_.empty()) {
-    for (const auto &branch : runData_->allBranches)
+    for (const auto &branch : allBranches())
       for (uint16_t target : branch.second)
         if (recordedOnly_[target] || observedCode_.count(target))
           addWork(target, nullptr);

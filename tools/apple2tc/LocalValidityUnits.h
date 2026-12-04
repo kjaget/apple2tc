@@ -11,6 +11,7 @@
 #include "apple2tc/local-validity.h"
 
 #include <set>
+#include <utility>
 #include <vector>
 
 struct LocalValiditySignature {
@@ -27,6 +28,12 @@ struct LocalValidityUnit {
   std::vector<LocalValiditySignature> signatures;
 };
 
+bool isUnexecutedInvalidOpcode(const semantic_body::Inventory &inventory, uint16_t pc,
+                               uint8_t opcode);
+bool isUnexecutedOpcodeAlternative(const semantic_body::Inventory &inventory, uint16_t pc,
+                                   uint8_t opcode, const std::set<uint8_t> &supportedOpcodes);
+
 std::vector<LocalValidityUnit> buildLocalValidityUnits(
     const semantic_body::Inventory &inventory,
-    const std::set<uint16_t> *dynamicInstructions = nullptr);
+    const std::set<uint16_t> *dynamicInstructions = nullptr,
+    std::set<std::pair<size_t, uint16_t>> *filteredUnexecutedEntries = nullptr);

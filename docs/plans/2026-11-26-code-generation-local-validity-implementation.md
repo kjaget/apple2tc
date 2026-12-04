@@ -1503,6 +1503,20 @@ region may be data, not proof based on address or invalidity alone.
   exclusion. Record any simplifications in inventory or code generation, then
   stop for review before applying the filter more broadly.
 
+**Progress 2026-12-04:** Local-validity candidate construction now filters an
+invalid body only when each invalid opcode is absent from execution evidence
+and that address has a positively observed supported opcode alternative.
+Execution evidence combines `FirstInstructions` with changed-opcode
+`GenerationInstructionEvidence`; missing evidence or an observed invalid
+opcode retains the candidate and the existing fail-closed behavior. In
+`bolo-patched-3.json`, `$9F10` starts as `$14`, but its first observed opcode is
+`$9D`, with `$60` observed later. Generation from the first 512 states now
+emits the `$9D` body; the first 4096 states emit both `$9D` and `$60`. The
+4096-state output still rejects `$9F16`, so this does not establish that the
+full Bolo run works. This is candidate-level filtering only; TASK 2.9's
+invalid-tail graph inventory and TASK 2.10's broader size, cost and
+interpreter comparisons remain open.
+
 ### Phase 3: local validity in shadow mode
 
 - **[DECISION 3.D1]** Specify the signature, unit identity, dirty/invalid
@@ -2624,6 +2638,70 @@ reopen or rewrite completed Phase 6/7 results.
   Compare with `GenerationInstructionEvidence`, first observations and saved
   segments; identify evidence that would otherwise be lost if variant
   payloads were discarded. Coordinate any branch-target use with Phase 7c.
+
+  **Progress 7b.1–7b.2 (2026-12-04):** On the current build, traced
+  `openat` calls to the recording as a proxy for complete JSON reads:
+
+  | Invocation | Recording reads |
+  | --- | ---: |
+  | Ordinary Simple C or a single `--generation-state` | 1 |
+  | Generation-aware, one file, two representative states | 3 |
+  | Local validity, one file, two representative states | 7 |
+  | Generation-aware, two distinct files, two representatives each | 4 per file |
+  | Assembly state selection, two files | 1 per file for compatibility, plus 1 for the selected file |
+
+  Generation-aware adds one read for representative discovery and one per
+  representative; its optional semantic report and shadow mode each add
+  another per-file semantic-inventory read. Local validity adds a startup
+  read and, for the measured fixture, three semantic-inventory reads.
+  Multi-file local validity is not currently supported. The small fixture was
+  `generation-switch.s` assembled and collected with `--limit=20 --frames=150`:
+  the JSON was 308,172 bytes with four generations and two representatives.
+  Untraced runs took 0.07 s / 7,044 KiB (ordinary), 0.05 s / 7,020 KiB
+  (state 0), 0.19 s / 7,960 KiB (generation-aware), and 0.37 s / 9,296 KiB
+  (local validity). These are single measurements, not statistically stable.
+
+  The Bolo command used `bolo-patched.b33`, `--simple-c`,
+  `--generation-local-validity`, `--code-at=bolo-1-code-at.txt`, and
+  `--run-data=bolo-patched-3-first512.json`. Its 5,201,986-byte recording
+  contains 512 generations and produced 37 representative disassemblies.
+  It read the recording 42 times: 39 `RuntimeData::load` calls (startup,
+  representative discovery, and 37 states) and three semantic-inventory
+  reads. An untraced run took 78.07 s and 407,356 KiB peak RSS. The same
+  recording in a single `--asm --generation-state=0` run took 1.84–1.86 s
+  and 55,648–55,808 KiB across three runs. An experimental copy with
+  `ExecutedInstructionVariants` removed was 757,288 bytes and took
+  0.27–0.28 s and 10,596–10,724 KiB. This comparison includes parsing the
+  extra JSON as well as validation and storage; it does not isolate either
+  cost or imply the metadata can be safely ignored.
+
+  The loader validates and stores variant bytes, instruction length, RAM
+  mapping, positive execution count, first instruction index/cycle/register
+  sample and distinct branch targets per generation and site. No code
+  generation or diagnostics currently consume the stored
+  `executedInstructionVariants`. They preserve *all distinct changed byte
+  sequences*, needed to avoid losing intermediate executions when save
+  boundaries are suppressed (Progress 7.2–7.4). `FirstInstructions` keeps
+  only the first observation per PC; `GenerationInstructionEvidence` keeps
+  counts and one sample per category, not all variants; saved segments are
+  memory snapshots, not proof of execution. `Branches` aggregates observed
+  edges without associating them with particular instruction bytes or
+  generation. Variant-specific branch targets remain relevant to Phase 7c.
+
+  **Proposed 7b.D1 model:** Cache a fully validated, immutable typed recording
+  for the invocation by exact supplied path string, retaining variant payloads
+  for future consumers. Parse instruction evidence during the same JSON read;
+  preserve its existing validation conditions and error behavior. Share the
+  recording across representative disassemblies, keeping materialized memory,
+  code-at branch additions and other state-specific changes separate. Use the
+  current input order and file-local generation/provenance semantics for
+  compatibility checks and selection; repeated identical path strings reuse
+  the parse without collapsing their existing input positions. Different path
+  spellings remain distinct, avoiding filesystem-canonicalization and
+  diagnostic changes. Preserve malformed and unsupported-version failures.
+  Review this model before implementation; in particular, retaining variants
+  avoids throwing away evidence, while sharing removes per-state duplication.
+
 - **[DECISION 7b.D1]** Choose an ownership and validation model. Prefer
   parsing each recording once per invocation and reusing immutable evidence;
   isolate per-state changes, including `--code-at`'s additions to branch
@@ -2632,6 +2710,8 @@ reopen or rewrite completed Phase 6/7 results.
   handling. Decide whether variant data should be consumed, retained, or
   validated without retention/deferred; explicitly preserve malformed and
   unsupported-version errors rather than silently ignoring evidence.
+  **Approved 2026-12-04:** Use the proposed exact-path cache and immutable
+  shared recordings, retaining validated variant payloads.
 - **[TASK 7b.3]** Implement the approved bounded change and add focused tests:
   prove one parse per distinct input under the chosen path identity policy;
   preserve outputs and diagnostics for one file and multiple files, restored
@@ -2642,6 +2722,40 @@ reopen or rewrite completed Phase 6/7 results.
   replay before and after the change, then repeat Task 7b.1 measurements with
   the same commands and inputs. Report load counts, time and peak RSS without
   claiming an improvement unsupported by measurements. Stop at Gate 7b.
+
+**Progress 7b.3–7b.4:** The CLI caches each supplied path string once per
+invocation. Startup checks, representative discovery and all reconstructed
+states share the validated recording; `--code-at` uses a per-disassembly
+branch overlay rather than mutating it. Instruction evidence is parsed from
+the same JSON when a semantic inventory is required. Its validation now occurs
+at recording load rather than at later inventory construction; ordinary
+non-inventory invocations still do not validate that optional section. Variant
+payloads are still validated and retained, not consumed or discarded.
+
+Traced reads fell from 3 to 1 for the single-file generation-aware fixture,
+from 7 to 1 for local validity, and from 4 per file to 1 per file for
+two-file generation-aware output. A repeated identical path is also read
+once. Single-file ordinary and state-selection modes remain at one read.
+Single-file output and diagnostics for all four modes, multi-file output and
+diagnostics, and reference/shadow semantic reports were byte-identical to
+the baseline. Focused integration tests exercise asserted edges and
+recording-specific branch provenance; when `strace` is available they also
+check single, distinct and repeated-path read counts. Existing tests cover
+legacy, malformed and unsupported variant metadata, and a duplicate-variant
+case was added. The generation-switch suite's interpreter comparisons pass.
+
+On the identical 512-generation Bolo command, one untraced optimized run
+took 2.02 s and 218,716 KiB peak RSS, versus 78.07 s and 407,356 KiB before;
+recording reads fell from 42 to 1. Generated C and diagnostics were
+byte-identical. These are individual runs, not a statistical benchmark.
+On the small fixture, one optimized run took 0.01 s / 6,672 KiB for
+generation-aware and 0.01 s / 6,220 KiB for local validity, versus
+0.19 s / 7,960 KiB and 0.37 s / 9,296 KiB respectively before.
+
+The affected targets and focused tests build and pass. A full `ninja -C build`
+initially failed because the separately configured `bolo-foo` target used an
+incomplete `bolo-patched-3.c`. With the user's approval, that file was
+regenerated from the 512-generation Bolo recording and the full build passes.
 
 **Gate 7b:** Review the intended variant-evidence lifecycle, parsing and
 ownership model, compatibility tests and measured costs.
@@ -2694,9 +2808,443 @@ example, not as permission to special-case the program.
   untested destinations and unrelated earlier failures. Measure collection
   and generation cost, then stop at Gate 7c.
 
+**Progress 7c.1–7c.2 (2026-12-04):** Compared the legacy
+`bolo-1-first-256.json` with `bolo-relocated.b33` and the newer
+`bolo-patched-3-first512.json` / `bolo-patched-3-first8000.json` with
+`bolo-patched.b33`. The legacy recording lacks `Disk2Mounted`, so generation
+requires an explicit `--disk2-rom=absent`; it predates the two instruction
+evidence sections. The two images are not interchangeable startup traces:
+the relocated image is not directly executable, while the patched image adds
+an executable preamble.
+
+| Asserted target | Legacy `Branches[$877C]` | Patched recording `Branches[$877C]` | Variant evidence in first 8000 |
+|---|---|---|---|
+| `$8DE6` | yes | yes | yes, first at generation 6306 |
+| `$8E11` | yes | yes | yes, first at generation 4068 |
+| `$8E4D` | no | yes | yes, first at generation 3940 |
+| `$8E76` | no | yes | first-observed instruction is `JMP $8E76` |
+| `$8D18` | yes | yes | yes, first at generation 1452 |
+| `$8D41` | yes | yes | no changed variant in first 8000 |
+| `$8D7D` | yes | no | no |
+| `$8DA8` | yes | yes | no changed variant in first 8000 |
+
+Both `FirstInstructions` entries flag operand changes. The complete newer
+recording also has changed variants for `$8D41` and `$8DA8`, first at
+generations 10258 and 23597 respectively; `$8D7D` remains absent. Variant
+records cover changed executions, not the first observed instruction.
+`runtrim.py` trims generation snapshots and per-generation evidence, but
+retains the original recording's global `Branches`, `BranchTargets` and
+`FirstInstructions`. Consequently the seven patched-recording edges above
+are evidence from the *full* collection, not necessarily from the first 512
+or 8000 generations. `BranchTargets` is not an edge list: it also receives
+saved-segment starts, so target membership alone does not establish a jump
+from `$877C`.
+
+With the patched image and first-512 recording, local-validity generation
+emits the seven globally recorded targets without `--code-at`, but not
+`$8D7D`; with the file it emits all eight. With the relocated image and
+first-256 legacy recording, it emits the six globally recorded targets
+without assertions, and all eight with assertions. Each emitted case begins
+with a decoded `DEX` at the asserted address; this establishes a materialized
+entry, not full execution or correctness of the destination body. The earlier
+`$8E4D` failure is consistent with the legacy recording not containing that
+edge, but the original failure's precise binary and output have not been
+independently reproduced. Do not claim that adding generations to a trimmed
+recording changes its global branch evidence.
+
+An independent bounded interpreter replay used `bolo-patched.b33`,
+`--key-file=decoded/bolo/keys.txt --frames=7500` and a probe at `$877C`
+reporting `peek16($877D)`. It reached `$8D18` 143 times, `$8D41` 135,
+`$8D7D` 129, `$8DA8` 88, `$8DE6` 23 and `$8E11` 29. It did not reach
+`$8E4D` or `$8E76` in this replay. The key file is not established as the
+input used to collect either JSON, so these observations are an independent
+run, not evidence about the chronology or coverage of those recordings.
+In particular, `$8D7D` was executed here despite being absent from the newer
+JSON; recorded edges alone cannot discover every possible destination.
+
+The collector currently adds the effective target to global `Branches` and
+`BranchTargets` for branch instructions before executing them. For
+unconditional JMP/JSR these are actual destinations; for conditional
+branches the stored target is a potential branch destination, not proof the
+condition was taken. Changed instruction variants additionally store their
+target set by generation and instruction bytes, but unchanged first
+executions are not represented there. Existing generation-state disassembly
+already seeds recorded destinations for indirect JMP and modified absolute
+JMP/JSR, and `--code-at` adds asserted edges through a separate per-state
+overlay. It cannot infer an unobserved table entry. A new collector schema is
+therefore not a prerequisite for using the existing global JMP observations;
+it would need a separate justification if exact taken-edge chronology,
+mapping or complete variant association is required.
+
+The Bolo sequence masks a selector to 0–7, indexes two byte tables with the
+same selector, writes the results into the JMP operand, then performs the
+JMP. A generic analysis would need to preserve the shared selector
+correlation instead of combining arbitrary low/high bytes; bound the value
+set and work; and handle overwritten registers, intervening branches, table
+and operand writes, overlapping code and mapping changes. These are possible
+static candidates, not execution observations. A table initially present in
+RAM is not automatically immutable; either prove the applicable values,
+track relevant writes and mapping changes under an approved contract, or
+report the result as incomplete. An unresolved jump must retain explicit
+unknown-target behavior rather than claiming the inferred set is complete.
+
+**Decision 7c.D1 remains open:** Review whether bounded static candidates
+should initially be advisory and exported for explicit `--code-at` review,
+or accepted automatically under a defined proof/invalidation contract. In
+either case preserve observed, inferred and user-asserted provenance
+separately and do not hard-code the Bolo addresses or table pattern.
+
 **Gate 7c:** Review evidence quality, target coverage, failure behavior and
 interpreter parity before relying on automatic discovery or omitting the
 manual Bolo assertions.
+
+### Phase 7d: multiple continuations and overlapping opcode evidence
+
+The first-8000-generation Bolo recording reproduces an unsupported dispatch at
+`$9DAE` with:
+
+```sh
+../../build/tools/apple2tc/apple2tc --simple-c \
+  --run-data=bolo-patched-3-first8000.json \
+  --generation-local-validity --code-at=bolo-1-code-at.txt \
+  bolo-patched.b33
+```
+
+`$9DAE` itself is a supported `STA $4000,X` (`9D 00 40`), not an unsupported
+6502 instruction. The generator reports
+`Unsupported incomplete or unknown signature at $9DAE : multiple=1, signatures size = 2, baseMismatch=1`,
+then `Unsupported continuation block at $9DAE`. The first rejection is in
+the local-validity eligibility check; the fallback only accepts exactly one
+continuation unit per block. The local-continuation inventory has multiple
+units under block `$9DAE` (seven in this recording), and none is emitted.
+Its `$9DB0` continuation is incomplete and lists `$40` as an unmaterialized
+opcode. In generation 26's saved segment, however, `$9DB0` is the high
+operand byte of the `STA` at `$9DAE`; `FirstInstructions` records starts at
+`$9DAE` and `$9DB1`, but not `$9DB0`. The recording has no
+`GenerationInstructionEvidence` or `ExecutedInstructionVariants` entry for
+this region. Thus the available evidence does not establish whether `$40`
+was executed as an opcode at `$9DB0` in another decode, or is only an operand
+in the saved stream. `baseMismatch` means at least one compared disassembly
+block is absent or has a different size from the reference; current
+diagnostics do not identify which state causes it.
+
+This is a general inventory/coverage limitation, not a Bolo-specific opcode
+case. Do not special-case `$9DAE`, assume that an operand byte can never be an
+opcode at another entry, or drop an alternative merely because the recording
+does not show it. Preserve fail-closed behavior until both the block layout
+and all relevant instruction alternatives are supported by sufficient
+evidence.
+
+- **[TASK 7d.1]** Improve diagnostics for a local-validity base mismatch.
+  Identify the reference state and each missing or differently sized block,
+  and report its body/layout and source generation where available. Confirm
+  whether `$9DAE` differs because a block is absent, its decoded extent
+  changes, or its entry/body association changes. Keep this diagnostic
+  inventory-only; do not loosen eligibility.
+- **[TASK 7d.2]** Before using the slow first-8000 input, generate and run
+  the first-512 Bolo output with the same image, `--generation-local-validity`,
+  code-at file and replay input. Capture the first failing PC and generator
+  diagnostics, then compare them with first-4096/first-8000 outputs already
+  available. If the short recording reaches the same rejection path, use it
+  as the primary reproduction while investigating and fixing the general
+  cause; defer full first-8000 generation/replay until the short fixture
+  demonstrates the fix. If its failure differs, keep both cases separate and
+  investigate the cheaper reproduction first without assuming a shared cause.
+- **[TASK 7d.3]** Trace every continuation candidate under `$9DAE` across
+  representative states for the shortest reproducing recording. For each
+  candidate PC, distinguish instruction starts from operand bytes per body,
+  list all materialized and unmaterialized opcode variants, and correlate
+  snapshots with `FirstInstructions`, `GenerationInstructionEvidence` and
+  `ExecutedInstructionVariants`. Establish whether the existing run data is
+  incomplete or candidate construction is treating a byte as an opcode
+  without execution evidence. Reuse this diagnosis for longer recordings
+  unless evidence shows a distinct layout or candidate set.
+- **[DECISION 7d.D1]** Choose a general representation for multiple
+  continuation points within one parent block. Compare grouping compatible
+  points into a complete local unit with selecting/splitting at the earliest
+  safe continuation and representing the remaining suffix. Specify how the
+  representation handles changed instruction size, overlapping starts,
+  correlated alternatives, memory writes into the suffix, edges, cycle
+  charges and probe/debug observability. Retain the contiguous fixed-code
+  prefix wherever the evidence permits; do not add a per-instruction validity
+  check as a shortcut.
+- **[DECISION 7d.D2]** Define the evidence requirement for opcode alternatives
+  at overlapping addresses. Use positive execution evidence and provenance
+  to distinguish an executed opcode from a snapshot byte that is an operand
+  in another stream. Unknown alternatives remain unsupported unless the
+  recording or collector can establish a sound completeness condition; a
+  missing entry in run-data alone is not proof that the alternative is
+  impossible.
+- **[TASK 7d.4]** Add focused non-Bolo fixtures for multiple changed
+  continuation points in one block, an operand byte that is an instruction
+  start in another body, a size-changing alternative, and missing execution
+  evidence. Verify emitted fixed-code prefixes, local selection, cycles and
+  memory-write safety; verify that ambiguous or incomplete cases fail
+  explicitly without generating a success-shaped fallback.
+- **[TASK 7d.5]** Implement only the approved generic representation and
+  evidence policy. First regenerate and replay the shortest failing Bolo
+  recording; only after it passes, run the exact first-8000 command, inspect
+  the local-continuation inventory and generated source, then replay a bounded
+  Bolo run against `a2run`. Report whether `$9DAE` is supported, any remaining
+  unsupported PC with its evidence gap, and any behavior or performance
+  change. Do not add a Bolo address exception.
+
+**Gate 7d:** Review the identified state/layout mismatch, continuation
+representation, execution-evidence completeness and focused fixture results.
+Require explicit fail-closed behavior for unresolved overlap before proceeding
+to Phase 8.
+
+**Progress 7d.0 (2026-12-04):** The shorter first-512 recording reproduces
+the first-8000 runtime failure. The built `bolo-foo` target, configured from
+`bolo-patched-3-first512.c`, was replayed headlessly for 7500 frames with
+`decoded/bolo/keys.txt`; it exits at `Unsupported local generation at
+$9DAE`. Regenerating the same first-512 C with semantic inventory reports
+`Unsupported incomplete or unknown signature at $9DAE : multiple=1,
+signatures size = 2, baseMismatch=1`, followed by
+`Unsupported continuation block at $9DAE`. It also rejects `$9DB1` through
+the same eligibility/fallback path. The continuation inventory under block
+`$9DAE` has seven entries (`$9DB0`, `$9DB2`, `$9DB5`, `$9DB8`, `$9DBB`,
+`$9DBE`, `$9DC1`); all are incomplete, with `$40` unmaterialized at `$9DB0`
+and `$00` at the other entries. This matches the already captured
+first-4096/first-8000 `$9DAE` eligibility and continuation-fallback diagnostics,
+so the first-512 input is now the primary reproduction. The exact
+state-specific cause of `baseMismatch`, and whether the unmaterialized
+opcodes represent executed overlapping streams or snapshot operands, remain
+unresolved. The attempted extra state-listing command was denied; no conclusion
+about the particular differing representative state is drawn from it. Follow
+TASK 7d.1 and 7d.3 before changing dispatch eligibility; verify first-8000
+only after the shorter case passes.
+
+**Progress 7d.1:** The first-512 state trace identifies the base mismatch at
+`$9DAE`: the initial image decodes an unexecuted old-code body there, while
+`FirstInstructions` records the first executed opcode as `$9D`. The patched
+body is a three-byte `STA $4000,X`; the initial-image body spans to `$9DC1`
+and ends in invalid code. This uses positive entry-opcode evidence, not an
+assumption that a missing execution record alone proves an alternative
+impossible.
+
+The local-validity inventory now filters a candidate body when its entry
+opcode was not observed but a different supported opcode was positively
+observed at that same PC. It continues to retain candidates when their own
+opcode was observed, when evidence is missing, or when the only observed
+opcode is invalid. The runtime signature remains fail-closed. Focused tests
+cover those cases and runtime matching; `ninja -C build
+local-validity-index-test apple2tc` and
+`build/tests/apple2tc/local-validity-index-test` pass.
+
+Regenerated first-512 C passes the previous `$9DAE` rejection, then reaches
+`$9E17` during a 7500-frame replay. The full 31,462-generation recording
+confirms that `$60` is eventually executed there: `GenerationInstructionEvidence`
+records it beginning at generation 26760, `ExecutedInstructionVariants` records
+the corresponding instruction, and saved snapshots contain `$60` from
+generation 26886. Neither first-512 nor first-8000 contains this evidence, so
+those truncated files must not synthesize the RTS body from the preceding
+store.
+
+Even with the full evidence, code generation initially rejected `$9E17`.
+A compact reproduction made from the first 512 snapshots plus the full
+recording's `$9E17` RTS snapshot and execution evidence reproduced the
+rejection. The layout-completeness check was treating valid opcode bytes from
+saved states as required layouts even when execution evidence showed that no
+such opcode had executed. It previously tolerated only unexecuted invalid
+opcodes. The generalized check now ignores an unexecuted alternative only
+when execution evidence positively supports a valid opcode represented by
+the candidate bodies at that address. Any observed third opcode remains
+unsupported, and runtime matching still fails closed. The compact reproduction
+now emits both the `$9D` STA and `$60` RTS bodies at `$9E17`; focused tests
+cover missing, matching, unrelated, invalid, and positive alternative evidence.
+Generating from first-512 alone still emits only the observed STA body, as
+required; that truncated recording cannot safely replay the later RTS state.
+
+The full-recording generation completed in about 4m38s, reached approximately
+26.8 GB RSS near completion, and produced about 1.39 GB of diagnostics for a
+roughly 3 MB C file. This reinforces the separate Phase 7e work on memory use
+and diagnostic volume. Temporary generated source and run data were confined
+to session storage and removed after analysis; the existing `decoded/bolo`
+source was not replaced.
+
+**Progress 7d.2 (`$9DB7`):** The first-2048 run-data records only
+`$9D 00 4C` at `$9DB7`; it has no execution-evidence or executed-variant entry
+there. The full recording does contain RTS executions beginning at generation
+13459, with a saved `$60` snapshot at generation 13460, followed by a return to
+`$9D`. Consequently, C generated from first-2048 (and first-256) has only the
+STA body at this PC and cannot safely accept the later RTS state. A compact
+reproduction that adds the full-recording evidence for `$9DB7` and `$9E17`
+does emit both STA and RTS bodies at `$9DB7`, with no layout rejection.
+
+The 256-generation trim/code-generation run took 1.71s (about 268 MB peak RSS),
+versus 2.59s (about 264 MB) for 2048 in single runs. Both generated programs
+replay with the current `keys.txt` fail earlier at `$9E17`; adding only the
+verified `$9E17` RTS evidence advances that replay to `$9E89`, still before
+`$9DB7`. Thus this does not reproduce the reported `$9DB7` runtime failure
+with the current replay input. Keep first-256 as a faster code-generation
+check, but use data containing the relevant execution evidence for coverage
+tests. Confirm the exact replay command and input before attributing the
+reported failure to an additional generator bug.
+
+### Phase 7e: large-recording generation performance
+
+Phase 7b eliminated redundant JSON reads, but larger recordings expose costs
+after parsing. The supplied Bolo Callgrind capture is
+[`callgrind.out.119440`](../../decoded/bolo/callgrind.out.119440). Its header
+identifies the first **4096**, not first 8000, generations and the
+`--simple-c --generation-local-validity --code-at=bolo-1-code-at.txt`
+command. It records `Ir` (executed instructions), not elapsed time or
+allocation counts. Build identity and whether it predates the Phase 7b cache
+must be established before treating it as a current baseline.
+
+`callgrind_annotate --inclusive=no --tree=none --auto=no` reports 183.92
+billion total instructions. Among the exclusive rows are
+`hashBodyDescriptor` at 17.39 billion (9.46%), tree operations attributed
+to `buildCandidateInventory` at 16.25 billion (8.84%), and `_int_free` at
+11.42 billion (6.21%). Other rows include allocator routines,
+`hashOpcodeTemplate`, `hashSnapshot`, and operations attributed to
+`SemanticInventoryBuilder::build`. These are function/source-attribution
+rows, not isolated wall times or allocation counts. Inclusive costs overlap
+with their callees and must not be added to exclusive or other inclusive
+costs. Use this capture to prioritize investigation, not to assert an
+improvement or assume these are still the hottest paths in the current build.
+The full-recording `$9E17` check above provides a separate uninstrumented
+observation: about 4m38s elapsed, RSS was approximately 26.8 GB near
+completion, and stderr reached 1.39 GB. Reproduce these figures before using
+them as a baseline; investigate the source of repeated diagnostics as well as
+allocation and inventory costs.
+
+Existing work already canonicalizes exact cumulative snapshots before
+representative disassembly: equality includes memory, range kinds and
+observed-code triples, and every original generation maps to a representative.
+`buildCandidateInventory` later merges candidates using code, block and
+signature comparisons; Phase 6 retains separate state-local CFG discovery and
+shares only exact eligible decoded bodies. Semantic inventory construction
+currently occurs in multiple passes, some over all materialized states rather
+than only the later candidates. Investigate these distinct stages and their
+actual counts before proposing additional merging. A saved generation is a
+partial cumulative update, not an independent full snapshot: deleting repeated
+segments or merging apparently similar generations during JSON parsing can
+lose intervening updates, execution evidence, or generation provenance.
+
+- **[TASK 7e.1] Establish a reproducible baseline.** Record the executable
+  revision/build configuration, input sizes and hashes, machine and exact
+  commands. Use the same image, code-at file and flags for first-512,
+  first-4096 and first-8000 recordings, plus a small existing fixture. Capture
+  uninstrumented elapsed time and peak RSS across repeated runs; separately
+  capture fresh Callgrind `Ir` and identify inclusive versus exclusive costs.
+  Record output and diagnostic hashes, exit status, generation count, exact
+  snapshot representatives, `Disas::run` count, later candidate count, body
+  and template counts, and semantic-inventory build calls/input sizes. Use
+  bounded temporary instrumentation or external tools where necessary; report
+  unavailable measurements rather than inferring them. With `OUTPUT_C` set
+  to a new disposable output path, the 8000 command is:
+
+  ```sh
+  cd decoded/bolo
+  ../../build/tools/apple2tc/apple2tc --simple-c \
+    --run-data=bolo-patched-3-first8000.json \
+    --generation-local-validity --code-at=bolo-1-code-at.txt \
+    bolo-patched.b33 > "$OUTPUT_C"
+  ```
+
+  Redirect generated output and diagnostics to disposable paths, not a
+  user-owned generated file. Document whether the older profile is
+  comparable; do not time the Callgrind run as the normal runtime.
+- **[TASK 7e.2] Attribute the hot loops.** Inspect source-line and caller
+  costs inside `buildCandidateInventory` and each invocation of
+  `SemanticInventoryBuilder::build`, including tree searches/inserts, repeated
+  per-PC/per-state work, body/continuation construction and hashing. In
+  particular, check whether source-wide `FirstInstructions` and generation
+  segments are repeatedly traversed for states sharing the same immutable
+  recording; measure the effect before deduplicating that work. Inventory
+  which passes need all states, candidate aliases or distinct evidence, and
+  where input-independent or source-wide results could be shared. Preserve
+  per-state overlays and provenance. Rank the proposed changes using measured
+  counts and cost, not just the apparent complexity of a loop.
+- **[TASK 7e.3] Measure body-hash alternatives.** Count descriptor and
+  template hash calls, bytes/fields visited, bucket sizes, exact equality
+  comparisons and collisions on the same fixtures and Bolo inputs. Compare
+  the current hash with a cheaper stable subset or cached/reused hash, and
+  consider avoiding a second traversal of the opcode template when computing
+  the body hash. A hash is only a bucket selector: full descriptor equality
+  must still decide identity, equal descriptors must always hash equally,
+  and collisions must never merge distinct bodies. Measure collision-heavy
+  cases as well as typical ones; a faster hash that greatly increases equality
+  work or changes determinism may not be a win.
+- **[TASK 7e.4] Attribute allocations and temporary containers.** Measure
+  allocation/free counts, requested bytes and peak memory by call site using
+  an appropriate allocation profiler or bounded instrumentation; Callgrind
+  allocator instruction cost alone is not an allocation count. Examine
+  per-state maps/sets, per-block instruction vectors, per-entry
+  `BodyDescriptor`/byte-evidence vectors, strings and interner copies.
+  Compare reserving known sizes, reusing loop-local scratch buffers, moving
+  values and sharing immutable data where lifetimes permit. Ensure reused
+  storage is cleared, no retained references outlive it, and candidate
+  evidence remains independent. Avoid new allocators or arenas unless
+  simpler changes are measured and insufficient.
+- **[TASK 7e.4a] Reduce repeated-object memory.** Measure peak RSS and retained
+  and transient heap bytes separately, attributing object counts, `sizeof`,
+  alignment/padding, vector size/capacity distributions and string lengths to
+  the hottest repeated structures. Include container backing allocations
+  rather than comparing `sizeof` alone. Inspect the instruction-byte
+  `std::vector<uint8_t>` keys in `buildCandidateInventory` (at most three
+  bytes), repeated `ByteEvidence::sourceFile` strings, and descriptor,
+  constraint and evidence vectors; use measured distributions to identify
+  other candidates rather than assuming every string allocates.
+
+  Compare a fixed byte array plus explicit length for bounded instruction
+  signatures, compact indices into invocation-owned immutable source-path
+  storage for repeated provenance, and right-sized or shared immutable
+  representations for other short data. Consider field layout, tagged
+  unions and narrower indices only where bounds and lifetime are explicit.
+  Do not impose an arbitrary fixed limit on variable-length bodies, suffixes,
+  edges or paths, truncate data, or remove information used by equality,
+  diagnostics or reports. Account for small-string optimization, inline-array
+  padding, larger containing objects and retained capacity: an allocation
+  reduction is not necessarily a peak-memory reduction. Preserve meaningful
+  ordering, full byte/length identity and source provenance; test boundary
+  lengths, distinct paths, alias lifetimes and equality/collision cases for
+  whichever representation is approved.
+- **[TASK 7e.5] Characterize state repetition and safe reuse.** For each
+  input, map recorded generations to exact snapshot representatives and then
+  to later semantic candidates; report duplicate/restored counts, local body
+  counts and where duplicates still incur work. Compare repeated whole
+  snapshots with different combinations of locally unchanged bodies. Determine
+  the earliest safe reuse point after cumulative updates and validation, and
+  evaluate an intermediate state/body inventory usable by both Simple C and
+  future IR without requiring IR generation now. Preserve original
+  generation-to-representative aliases, byte and source provenance, mapping,
+  observed-code/branch/operand evidence, code-at overlays, transitions and
+  unknown/unsupported behavior. Do not equate generation order with runtime
+  dispatch or merge independent histories solely because bytes match.
+- **[DECISION 7e.D1]** Review the measurements and select incremental,
+  independently measurable optimizations. Specify exact reuse/equality keys,
+  ownership and lifetimes, deterministic ordering, cache bounds and fallback
+  for unknown or changed CFG/mapping/overlap. Identify whether any proposal
+  expands Phase 6's state-local CFG contract and obtain review before doing so.
+  Decide whether earlier/shared deduplication pays for its memory and
+  complexity; do not require a separate preprocessing tool if the existing
+  pipeline can reuse the same analysis safely.
+- **[TASK 7e.6] Implement and validate one approved optimization at a time.**
+  Add focused tests only for changed behavior or invariants: forced hash
+  collisions, equivalent and distinct descriptors, repeated/restored states,
+  partial overlays, differing mappings and evidence/branch provenance, as
+  applicable. Compare representatives, alias maps, semantic bodies,
+  constraints, diagnostics and generated C with the baseline; if output
+  ordering intentionally changes, explain it and compare semantics rather
+  than claiming byte identity. Run focused generation and interpreter-parity
+  tests, including no-run-data and multi-file/reference workflows affected by
+  the change. Preserve explicit failures and the Phase 7d unresolved cases.
+- **[TASK 7e.7] Re-measure and review.** Repeat the same uninstrumented and
+  profiler measurements after each change, including 512/4096/8000 scaling,
+  output size, peak RSS, retained/transient heap, repeated-object sizes,
+  collision/equality and allocation counts. Report medians and individual
+  runs, memory versus speed tradeoffs, correctness results and whether
+  remaining costs moved elsewhere. Compare bounded generated execution with
+  `a2run` where the recording supports it; report unrelated unsupported entries
+  without treating successful generation as gameplay parity.
+
+**Gate 7e:** Review measured end-to-end improvements and scaling, unchanged
+or explicitly explained output/diagnostics, preserved evidence and collision
+correctness, and any remaining bottlenecks before adopting broader state or
+CFG reuse.
 
 ### Phase 8: IR and IR-C
 

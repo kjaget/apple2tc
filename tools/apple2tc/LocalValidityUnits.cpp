@@ -26,17 +26,75 @@ bool sameSignature(const LocalValiditySignature &a, const LocalValiditySignature
   }
   return true;
 }
+
+bool hasUnexecutedInvalidOpcode(const semantic_body::BodyDescriptor &body,
+                                const semantic_body::Inventory &inventory) {
+  bool foundInvalid = false;
+  for (const auto &instruction : body.opcodes.instructions) {
+    if (instruction.kind != CPUInstKind::INVALID)
+      continue;
+    foundInvalid = true;
+    if (!isUnexecutedInvalidOpcode(inventory, instruction.pc, instruction.opcode))
+      return false;
+  }
+  return foundInvalid;
+}
+
+bool hasUnexecutedEntryOpcode(const semantic_body::BodyDescriptor &body,
+                              const semantic_body::Inventory &inventory) {
+  if (body.opcodes.instructions.empty() ||
+      body.opcodes.instructions.front().pc != body.entry.pc)
+    return false;
+  const auto &entryInstruction = body.opcodes.instructions.front();
+  const auto observed = inventory.executedOpcodes.find(body.entry.pc);
+  if (observed == inventory.executedOpcodes.end() ||
+      observed->second.count(entryInstruction.opcode))
+    return false;
+  return std::any_of(observed->second.begin(), observed->second.end(), [](uint8_t opcode) {
+    return decodeOpcode(opcode).kind != CPUInstKind::INVALID;
+  });
+}
 } // namespace
+
+bool isUnexecutedInvalidOpcode(const semantic_body::Inventory &inventory, uint16_t pc,
+                               uint8_t opcode) {
+  if (decodeOpcode(opcode).kind != CPUInstKind::INVALID)
+    return false;
+  const auto observed = inventory.executedOpcodes.find(pc);
+  if (observed == inventory.executedOpcodes.end() || observed->second.count(opcode))
+    return false;
+  return std::any_of(observed->second.begin(), observed->second.end(), [](uint8_t executed) {
+    return decodeOpcode(executed).kind != CPUInstKind::INVALID;
+  });
+}
+
+bool isUnexecutedOpcodeAlternative(const semantic_body::Inventory &inventory, uint16_t pc,
+                                  uint8_t opcode, const std::set<uint8_t> &supportedOpcodes) {
+  const auto observed = inventory.executedOpcodes.find(pc);
+  if (observed == inventory.executedOpcodes.end() || observed->second.count(opcode))
+    return false;
+  return std::any_of(supportedOpcodes.begin(), supportedOpcodes.end(), [&](uint8_t supported) {
+    return decodeOpcode(supported).kind != CPUInstKind::INVALID &&
+           observed->second.count(supported);
+  });
+}
 
 std::vector<LocalValidityUnit> buildLocalValidityUnits(
     const semantic_body::Inventory &inventory,
-    const std::set<uint16_t> *dynamicInstructions) {
+    const std::set<uint16_t> *dynamicInstructions,
+    std::set<std::pair<size_t, uint16_t>> *filteredUnexecutedEntries) {
   using namespace semantic_body;
   using Identity = std::tuple<uint16_t, uint16_t, EntryKind, bool>;
   std::map<Identity, std::vector<LocalValiditySignature>> grouped;
   for (const auto &candidate : inventory.candidates)
     for (const auto &entry : candidate.entries) {
       const auto &body = inventory.bodies.values().at(entry.body);
+      if (hasUnexecutedEntryOpcode(body, inventory) ||
+          hasUnexecutedInvalidOpcode(body, inventory)) {
+        if (filteredUnexecutedEntries)
+          filteredUnexecutedEntries->emplace(candidate.state, body.entry.pc);
+        continue;
+      }
       std::map<uint16_t, std::optional<uint8_t>> dependencies;
       auto add = [&](uint16_t address, std::optional<uint8_t> value) {
         auto [it, inserted] = dependencies.emplace(address, value);
