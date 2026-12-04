@@ -306,12 +306,66 @@ struct RuntimeData {
   struct Generation {
     Regs regs{};
     std::vector<Segment> code{};
-    Generation(){};
+    Generation() {};
   };
+  // Encode a variant's instruction bytes as a 32-bit value, with the
+  // least significant byte is the instruction length.
+  // The most significant byte is the opcode, followed by 0, 1 or 2
+  // operand bytes.  Unused operand bytes are 0xFF.
+  // Used to keep a std::set() of seen variant encodings for efficient lookup
+  class SeenVariant {
+  public:
+    // Append a byte to the instruction encoding.
+    // Use the length
+    void push_back(const uint8_t byte) {
+      const unsigned instructionSize = encoding_ & 0xFF;
+      if (instructionSize >= 3) {
+        throw std::length_error("Instruction encoding exceeds 3 bytes");
+      }
+      size_t opByte = 3 - instructionSize;
+      encoding_ &= ~(0xFFu << (opByte * 8));
+      encoding_ |= static_cast<uint32_t>(byte) << (opByte * 8);
+      encoding_ = (encoding_ & ~0xFFu) | (instructionSize + 1);
+    }
+    ThreeBytes bytes(void) const {
+      return ThreeBytes{
+          .d = {
+              static_cast<uint8_t>(encoding_ >> 24),
+              static_cast<uint8_t>(encoding_ >> 16),
+              static_cast<uint8_t>(encoding_ >> 8)}};
+    }
+    std::vector<uint8_t> vector(void) const {
+      const size_t instructionSize = encoding_ & 0xFF;
+      std::vector<uint8_t> result;
+      result.reserve(instructionSize);
+      for (size_t i = 0; i < instructionSize; ++i) {
+        result.push_back(static_cast<uint8_t>(encoding_ >> (24 - i * 8)));
+      }
+      return result;
+    }
+
+    uint32_t encoding(void) const {
+      return encoding_;
+    }
+    uint32_t size(void) const {
+      return encoding_ & 0xFF;
+    }
+    bool operator<(const SeenVariant &other) const {
+      return encoding_ < other.encoding_;
+    }
+
+  private:
+    // 3 bytes of default value 0xFF, last byte is instruction length.
+    // The most significant byte is the opcode, followed
+    // by 0, 1 or 2 operand bytes.  Unused operand bytes are 0xFF.
+    uint32_t encoding_{0xFFFFFF00};
+  };
+
   struct ExecutedInstructionVariant {
     uint16_t pc;
     std::string mapping;
-    std::vector<uint8_t> bytes;
+    // std::vector<uint8_t> bytes;
+    SeenVariant bytes;
     uint64_t executions;
     uint64_t instructionIndex;
     unsigned cycles;

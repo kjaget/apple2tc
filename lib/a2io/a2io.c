@@ -688,6 +688,7 @@ uint8_t a2_io_inspect(const a2_iostate_t *io, uint16_t addr, unsigned cycles) {
 void a2_io_poke(a2_iostate_t *io, uint16_t addr, uint8_t value, unsigned cycles) {
   advance_clock(io, cycles);
 
+  #if 0
   // Writes to these addresses shouldn't be passed through to peek?
   switch (addr) {
     case 0xC000:
@@ -698,6 +699,7 @@ void a2_io_poke(a2_iostate_t *io, uint16_t addr, uint8_t value, unsigned cycles)
        fprintf(stderr, "[%u] Returning from poke $%04X\n", cycles, addr);
       return;
   }
+      #endif
 
   // Disk II soft switches need dedicated write handling.
   if ((addr & 0xFFF0) == 0xC0E0) {
