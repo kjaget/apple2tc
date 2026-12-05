@@ -7,83 +7,17 @@
 
 #define A2_LOCAL_TEST_COUNTERS 1
 #include "LocalValidityIndex.h"
-#include "LocalValidityShadow.h"
 
 #include <array>
 #include <chrono>
-#include <cstdio>
 #include <cstdlib>
 #include <iostream>
-#include <string>
-
-using namespace semantic_body;
 
 static void check(bool condition, const char *message) {
   if (!condition) {
     std::cerr << "FAIL: " << message << '\n';
     std::exit(1);
   }
-}
-
-static std::string renderInventory(const Inventory &inventory) {
-  FILE *file = tmpfile();
-  check(file != nullptr, "create temporary source");
-  emitLocalValidityShadow(file, inventory);
-  check(!ferror(file) && fflush(file) == 0, "write temporary source");
-  const long length = ftell(file);
-  check(length >= 0 && fseek(file, 0, SEEK_SET) == 0, "size temporary source");
-  std::string result(static_cast<size_t>(length), '\0');
-  check(fread(result.data(), 1, result.size(), file) == result.size(), "read temporary source");
-  check(fclose(file) == 0, "close temporary source");
-  return result;
-}
-
-static std::string sourceFor(size_t siteCount, size_t candidateCount) {
-  Inventory inventory;
-  for (size_t candidateIndex = 0; candidateIndex < candidateCount; ++candidateIndex) {
-    Candidate candidate{candidateIndex, std::nullopt, {}};
-    for (size_t site = 0; site < siteCount; ++site) {
-      uint16_t pc = static_cast<uint16_t>(0x2000 + site);
-      bool alternate = candidateIndex == 1 ||
-                       (candidateIndex > 1 && ((candidateIndex >> (site % 6)) & 1));
-      uint8_t opcode = alternate ? 0xe8 : 0xea;
-      BodyDescriptor body{
-          {{{pc, opcode, alternate ? CPUInstKind::INX : CPUInstKind::NOP,
-             CPUAddrMode::Implied, 1}}},
-          {}, {pc, pc, EntryKind::Block, 2, true, false, false, {}},
-          {false, {{pc, MemoryKind::Writable}}}};
-      const size_t templateID = inventory.templates.intern(body.opcodes);
-      const size_t bodyID = inventory.bodies.intern(body);
-      candidate.entries.push_back(
-          {templateID, bodyID,
-           {{pc, 0, pc, opcode, EvidenceSource::InitialImage, std::nullopt,
-             MemoryKind::Writable, Mutability::Writable, true}}});
-    }
-    inventory.candidates.push_back(std::move(candidate));
-  }
-  return renderInventory(inventory);
-}
-
-static void checkSharedDependencies() {
-  Inventory inventory;
-  Candidate candidate{0, std::nullopt, {}};
-  for (uint16_t entryPC : {0x400, 0x401}) {
-    BodyDescriptor body{
-        {{{0x400, 0x60, CPUInstKind::RTS, CPUAddrMode::Implied, 1}}},
-        {}, {entryPC, entryPC, EntryKind::Block, 6, true, false, false, {}},
-        {false, {{0x400, MemoryKind::Writable}}}};
-    size_t templateID = inventory.templates.intern(body.opcodes);
-    size_t bodyID = inventory.bodies.intern(body);
-    candidate.entries.push_back(
-        {templateID, bodyID,
-         {{0x400, 0, 0x400, 0x60, EvidenceSource::InitialImage, std::nullopt,
-           MemoryKind::Writable, Mutability::Writable, true}}});
-  }
-  inventory.candidates.push_back(std::move(candidate));
-  const std::string source = renderInventory(inventory);
-  check(source.find("s_local_constraints_0[]") != std::string::npos &&
-            source.find("s_local_constraints_1[]") == std::string::npos,
-        "identical dependency lists are shared across distinct units");
 }
 
 struct Fixtures {
@@ -198,14 +132,9 @@ static void runOverlayWorkload(bool eager) {
 }
 
 int main() {
-  checkSharedDependencies();
   for (size_t sites : {4u, 16u, 64u, 128u}) {
-    const auto two = sourceFor(sites, 2);
-    const auto many = sourceFor(sites, 64);
-    check(two == many, "joint candidate combinations must not expand local metadata");
     const Fixtures fixture(sites);
-    std::cout << "sites=" << sites << " combinations=2,64 source_bytes=" << two.size()
-              << " metadata_bytes=" << fixture.metadataBytes()
+    std::cout << "sites=" << sites << " metadata_bytes=" << fixture.metadataBytes()
               << " index_addresses=" << fixture.index.entries.size()
               << " index_dependents=" << fixture.index.dependents.size() << '\n';
   }

@@ -31,35 +31,12 @@ struct GenerationMemoryBits {
   BitSet execStart{0x10000};
   /// Bytes of those executed instructions.
   BitSet execFull{0x10000};
-};
-
-class GenerationMemoryTracking {
-public:
-  std::size_t size() const {
-    return entries_.size();
-  }
-
-  GenerationMemoryBits &operator[](std::size_t index) {
-    return entries_[index];
-  }
-
-  const GenerationMemoryBits &operator[](std::size_t index) const {
-    return entries_[index];
-  }
-
-  void appendCopy() {
-    entries_.push_back(entries_.back());
-  }
 
   void reset() {
-    entries_.resize(1);
-    entries_[0].written.clear();
-    entries_[0].execStart.clear();
-    entries_[0].execFull.clear();
+    written.clear();
+    execStart.clear();
+    execFull.clear();
   }
-
-private:
-  std::vector<GenerationMemoryBits> entries_{1};
 };
 
 /// A helper class for dumping debug state to stdout.
@@ -273,8 +250,7 @@ private:
   std::optional<bool> disk2Mounted_{};
   uint64_t collectedInstructionCount_ = 0;
 
-  /// Entry 0 retains the current collector's tracking and save semantics.
-  GenerationMemoryTracking memoryTracking_{};
+  GenerationMemoryBits memoryTracking_{};
 
   /// A descriptor of a range of memory.
   struct MemDesc {

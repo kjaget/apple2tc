@@ -9,7 +9,6 @@ add_executable(generation-state-canonicalization-test
 target_include_directories(generation-state-canonicalization-test PRIVATE
   ${APPLE2TC_ROOT_DIR}/tools/apple2tc
 )
-target_link_libraries(generation-state-canonicalization-test d6502)
 
 add_executable(disassembly-reuse-test disassembly-reuse-test.cpp)
 target_include_directories(disassembly-reuse-test PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
@@ -27,8 +26,7 @@ target_include_directories(local-validity-index-test PRIVATE
 target_link_libraries(local-validity-index-test d6502)
 
 add_executable(local-validity-benchmark
-  local-validity-benchmark.cpp ${APPLE2TC_ROOT_DIR}/tools/apple2tc/LocalValidityShadow.cpp
-  ${APPLE2TC_ROOT_DIR}/tools/apple2tc/LocalValidityUnits.cpp)
+  local-validity-benchmark.cpp ${APPLE2TC_ROOT_DIR}/tools/apple2tc/LocalValidityUnits.cpp)
 target_include_directories(local-validity-benchmark PRIVATE
   ${APPLE2TC_ROOT_DIR}/include ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
 target_link_libraries(local-validity-benchmark d6502)

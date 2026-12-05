@@ -119,7 +119,7 @@ void DebugState6502::observeWrite(const Emu6502::MemoryWrite &write) {
   if (mode_ != Mode::Collect || write.oldValue == write.newValue)
     return;
 
-  auto &memory = memoryTracking_[0];
+  auto &memory = memoryTracking_;
   if (!memory.execStart.get(write.address))
     return;
 
@@ -307,7 +307,7 @@ static inline int getStackChange(CPUInstKind kind) {
 }
 
 Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
-  auto &memory = memoryTracking_[0];
+  auto &memory = memoryTracking_;
   ThreeBytes b = ram_peek3(emu, pc);
   CPUInst inst = decodeInst(pc, b);
   auto [first, inserted] = firstInstructions_.try_emplace(pc, ObservedInstruction{b});
@@ -438,7 +438,7 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
 
 void DebugState6502::saveGeneration(
     const Emu6502 *emu, Emu6502::Regs regs, const Emu6502::MemoryWrite *pendingWrite) {
-  auto &memory = memoryTracking_[0];
+  auto &memory = memoryTracking_;
   fprintf(stderr, "Recording generation %zu\n", generations_.size());
   generations_.emplace_back(regs);
   auto &gen = generations_.back();

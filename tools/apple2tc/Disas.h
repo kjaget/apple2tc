@@ -482,26 +482,6 @@ public:
     Certain,
   };
 
-  struct SimpleCOpcodeSiteVariant {
-    uint8_t opcode;
-    CPUInst instruction;
-    Disas *source;
-    unsigned cycles;
-    std::array<uint8_t, 2> staticOperands{};
-    uint8_t staticOperandByteCount = 0;
-  };
-  struct SimpleCOpcodeSite {
-    size_t id;
-    uint8_t byteCount = 1;
-    std::vector<SimpleCOpcodeSiteVariant> variants;
-  };
-  struct SimpleCGenerationContext {
-    std::set<uint16_t> dynamicOperands;
-    std::set<uint16_t> resumePCs;
-    std::set<uint16_t> opcodeSiteAddresses;
-    std::map<uint16_t, SimpleCOpcodeSite> opcodeSites;
-  };
-
   explicit Disas(std::string runDataPath);
   ~Disas();
 
@@ -633,11 +613,6 @@ public:
   void run(bool noGenerations);
   void printAsmListing();
   void printSimpleC(FILE *f);
-  void printSimpleCGenerations(
-      FILE *f, const std::vector<Disas *> &states,
-      uint16_t initialAddress, const std::vector<uint8_t> &initialBytes,
-      FILE *semanticReport = nullptr,
-      bool localValidityShadow = false);
   void printSimpleCLocalValidity(FILE *f, const std::vector<Disas *> &states,
                                  uint16_t initialAddress, const std::vector<uint8_t> &initialBytes,
                                  bool disk2ROM, bool inputROM, FILE *semanticReport = nullptr);
@@ -712,15 +687,12 @@ private:
   void printAsmCodeRange(const AsmBlock &block, std::optional<uint32_t> &lastAddr);
   void printAsmDataRange(Range r);
 
-  void printSimpleCPrologue(FILE *f, bool generationAware = false, bool localValidityShadow = false,
-                            std::optional<bool> disk2ROM = std::nullopt,
+  void printSimpleCPrologue(FILE *f, std::optional<bool> disk2ROM = std::nullopt,
                             bool localValidity = false);
   void printSimpleCEpilogue(FILE *f);
   void printSimpleCRange(
       SimpleCWriter *f,
       const AsmBlock &block,
-      const AsmBlock *nextBlock,
-      const SimpleCGenerationContext *generation = nullptr,
       const std::set<uint16_t> *localDynamicOperands = nullptr,
       std::optional<size_t> localUnit = std::nullopt,
       std::optional<size_t> localBodyCase = std::nullopt);
@@ -731,7 +703,6 @@ private:
       uint16_t pc,
       CPUInst inst,
       bool dynamicOperand = false,
-      const SimpleCGenerationContext *generation = nullptr,
       const std::set<uint16_t> *localDynamicOperands = nullptr);
   std::string simpleCRead(CPUInst inst) const;
   static const char *simpleCReadOp(CPUInst inst);

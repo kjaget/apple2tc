@@ -13,12 +13,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef APPLE2TC_LOCAL_VALIDITY_SHADOW
-#include "apple2tc/local-validity.h"
-static void local_shadow_initialize(void);
-static void local_shadow_write(uint16_t address, uint8_t old_value, uint8_t new_value);
-#endif
-
 #ifdef APPLE2TC_LOCAL_VALIDITY
 #include "apple2tc/local-validity.h"
 static void local_validity_initialize(void);
@@ -36,28 +30,6 @@ static int s_cycles = 0;
 static int s_remaining_cycles = 0;
 
 static uint8_t s_ram[0x10000];
-
-#ifdef APPLE2TC_GENERATION_AWARE
-static bool s_generation_dirty = false;
-static unsigned s_active_generation = 0;
-static bool s_generation_write_event_valid = false;
-static uint16_t s_generation_write_origin = 0xFFFF;
-static uint16_t s_generation_last_write_origin = 0xFFFF;
-static uint16_t s_generation_last_write_address = 0;
-static uint8_t s_generation_last_write_old_value = 0;
-static uint8_t s_generation_last_write_new_value = 0;
-static void generation_initialize_validity(void);
-static bool generation_track_write(uint16_t addr, uint8_t old_value, uint8_t new_value);
-static inline void generation_reject_upper_memory_write(uint16_t addr) {
-  if (addr >= 0xC100) {
-    fprintf(stderr,
-            "Generation-aware writes to $C100-$FFFF are unsupported (attempted at $%04X)\n",
-            addr);
-    error_handler(s_pc);
-    abort();
-  }
-}
-#endif
 
 uint8_t g_debug = 0;
 
@@ -101,16 +73,6 @@ void reset_regs(void) {
   s_y = 0;
   s_status = STATUS_IGNORED;
   s_sp = 0xFF;
-#ifdef APPLE2TC_GENERATION_AWARE
-  s_active_generation = 0;
-  s_generation_dirty = true;
-  s_generation_write_event_valid = false;
-  s_generation_write_origin = 0xFFFF;
-  generation_initialize_validity();
-#endif
-#ifdef APPLE2TC_LOCAL_VALIDITY_SHADOW
-  local_shadow_initialize();
-#endif
 #ifdef APPLE2TC_LOCAL_VALIDITY
   local_validity_initialize();
 #endif
@@ -123,11 +85,6 @@ void set_regs(regs_t r) {
   s_y = r.y;
   s_status = r.status;
   s_sp = r.sp;
-#ifdef APPLE2TC_GENERATION_AWARE
-  s_generation_dirty = true;
-  s_generation_write_event_valid = false;
-  s_generation_write_origin = 0xFFFF;
-#endif
 }
 
 regs_t get_regs(void) {
@@ -154,42 +111,20 @@ const uint8_t *get_hires_page(unsigned page_index) {
 static inline void ram_poke_impl(uint16_t addr, uint8_t value) {
   if (g_debug & DebugMem)
     printf("$%04x: $%04x=$%02x\n", s_pc, addr, value);
-#ifdef APPLE2TC_GENERATION_AWARE
-  generation_reject_upper_memory_write(addr);
-#endif
   if (addr >= 0xD000) {
     io_poke(addr, value);
     return;
   }
-#if defined(APPLE2TC_GENERATION_AWARE) || defined(APPLE2TC_LOCAL_VALIDITY)
+#ifdef APPLE2TC_LOCAL_VALIDITY
   uint8_t old_value = s_ram[addr];
 #endif
   s_ram[addr] = value;
-#ifdef APPLE2TC_GENERATION_AWARE
-  if (addr < 0xC000) {
-    if (generation_track_write(addr, old_value, value)) {
-      s_generation_dirty = true;
-      s_generation_write_event_valid = true;
-      s_generation_last_write_origin = s_generation_write_origin;
-      s_generation_last_write_address = addr;
-      s_generation_last_write_old_value = old_value;
-      s_generation_last_write_new_value = value;
-    }
-#ifdef APPLE2TC_LOCAL_VALIDITY_SHADOW
-    local_shadow_write(addr, old_value, value);
-#endif
-  }
-#endif
 #ifdef APPLE2TC_LOCAL_VALIDITY
   if (addr < 0xC000)
     local_validity_write(addr, old_value, value);
 #endif
 }
 void ram_poke(uint16_t addr, uint8_t value) {
-#ifdef APPLE2TC_GENERATION_AWARE
-  s_generation_write_event_valid = false;
-  s_generation_write_origin = 0xFFFF;
-#endif
   ram_poke_impl(addr, value);
 }
 uint8_t ram_peek(uint16_t addr) {
@@ -226,9 +161,6 @@ static inline void poke(uint16_t addr, uint8_t value) {
   if (addr < 0xC000) {
     ram_poke_impl(addr, value);
   } else {
-#ifdef APPLE2TC_GENERATION_AWARE
-    generation_reject_upper_memory_write(addr);
-#endif
     io_poke(addr, value);
   }
 }

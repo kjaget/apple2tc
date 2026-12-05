@@ -12,7 +12,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
-#include <optional>
 #include <stdexcept>
 #include <unordered_map>
 #include <utility>
@@ -38,81 +37,6 @@ struct Snapshot {
            a.observedCode == b.observedCode;
   }
 };
-
-struct CodeByteObservation {
-  std::array<uint8_t, 3> bytes{};
-  uint8_t byteCount = 0;
-};
-
-struct SavedCodeObservation {
-  size_t generation;
-  CodeByteObservation code;
-};
-
-struct OpcodeSiteEvidence {
-  uint16_t address;
-  std::optional<CodeByteObservation> inputImage;
-  std::optional<CodeByteObservation> firstObserved;
-  std::vector<SavedCodeObservation> savedSegments;
-};
-
-/// Collect byte evidence at instruction starts without treating its sources as
-/// interchangeable. `inputImage` must describe the original loaded image,
-/// before first observations or generation segments are applied.
-template <typename FirstInstructions, typename Generations>
-std::vector<OpcodeSiteEvidence> collectOpcodeSiteEvidence(
-    const Snapshot &inputImage,
-    const FirstInstructions &firstInstructions,
-    const Generations &generations) {
-  std::map<uint16_t, OpcodeSiteEvidence> sites;
-  for (const auto &[address, instruction] : firstInstructions) {
-    OpcodeSiteEvidence evidence;
-    evidence.address = address;
-    evidence.firstObserved.emplace();
-    evidence.firstObserved->byteCount = 3;
-    for (size_t i = 0; i < 3; ++i)
-      evidence.firstObserved->bytes[i] = instruction.bytes.d[i];
-
-    CodeByteObservation inputBytes;
-    for (size_t i = 0; i < 3 && static_cast<size_t>(address) + i < kAddressSpaceSize; ++i) {
-      const size_t current = static_cast<size_t>(address) + i;
-      if (inputImage.rangeKinds[current] == MemoryRangeKind::Unmapped)
-        break;
-      inputBytes.bytes[i] = inputImage.memory[current];
-      ++inputBytes.byteCount;
-    }
-    if (inputBytes.byteCount)
-      evidence.inputImage = inputBytes;
-    sites.emplace(address, std::move(evidence));
-  }
-
-  for (size_t generation = 0; generation < generations.size(); ++generation) {
-    for (const auto &segment : generations[generation].code) {
-      if (segment.bytes.size() > kAddressSpaceSize - segment.addr)
-        throw std::out_of_range("generation segment exceeds address space");
-      const size_t segmentEnd = static_cast<size_t>(segment.addr) + segment.bytes.size();
-      for (auto site = sites.lower_bound(segment.addr);
-           site != sites.end() && site->first < segmentEnd;
-           ++site) {
-        const size_t offset = site->first - segment.addr;
-        CodeByteObservation savedBytes;
-        const size_t count = std::min<size_t>(3, segment.bytes.size() - offset);
-        for (size_t i = 0; i < count; ++i)
-          savedBytes.bytes[i] = segment.bytes[offset + i];
-        savedBytes.byteCount = static_cast<uint8_t>(count);
-        site->second.savedSegments.push_back({generation, savedBytes});
-      }
-    }
-  }
-
-  std::vector<OpcodeSiteEvidence> result;
-  result.reserve(sites.size());
-  for (auto &[address, evidence] : sites) {
-    (void)address;
-    result.push_back(std::move(evidence));
-  }
-  return result;
-}
 
 struct InternResult {
   size_t representative;

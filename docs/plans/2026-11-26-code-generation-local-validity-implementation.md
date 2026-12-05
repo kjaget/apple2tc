@@ -2,8 +2,8 @@
 
 ## Purpose and status
 
-This is a proposed revamp, not a description of implemented behavior. It
-supersedes the table-driven-selector recommendation in the
+This is a proposed revamp in progress, not a description of fully implemented
+behavior. It supersedes the table-driven-selector recommendation in the
 [block-dispatch plan](2026-11-25-code-generation-block-dispatch-implementation.md#remaining-generated-c-size-analysis)
 as the primary direction. A compact version of the existing selector may be
 useful as a temporary compatibility step, but retaining one validity unit per
@@ -37,8 +37,163 @@ The [living design](2026-11-17-code-generation-switching.md),
 and [session context](../../2026-11-23-context.md) describe existing behavior
 and evidence. In particular, `--generation-aware` currently supports Simple C
 only. This plan retains the existing paths temporarily for comparison until the
-new path meets its gates, then makes the unified implementation the default.
-It does not claim that IR-C already supports generations.
+local path can replace the older generation-aware path at the new early
+replacement gate, then eventually makes the unified implementation the
+default. It does not claim that IR-C already supports generations.
+
+## Updated direction and priority
+
+The following direction supersedes conflicting proposals and execution order
+below; completed progress and measurements remain historical records. In
+particular, the earlier Phase 6 decision to retain dense exact snapshots and
+state-local CFG discovery is not a permanent constraint on the new model.
+Any replacement still needs an explicit correctness and comparison gate.
+
+1. **Make real programs run.** The primary outcome is useful generated code
+   for programs in `decoded/`, ultimately through IR-C. Prioritize observed
+   failures and achievable replay progress on compatible Bolo, EOS and other
+   available examples over hypothetical 6502 programs. Design general
+   mechanisms for the instruction patterns found there, applicable to
+   reasonably similar future code; do not hard-code program addresses,
+   instruction pairs or other example-specific exceptions. Preserve explicit
+   unsupported-case diagnostics and the recording-coverage contract; this
+   project is not trying to build a universal emulator.
+2. **Improve iteration speed first.** Triage Phase 7e's measured costs and
+   make the smallest justified memory/time improvements before expensive
+   long-run experimentation. Then build the compact model below if it
+   addresses the measured state-combination bottleneck. Measure rather than
+   assuming that either snapshots or any one allocation is dominant.
+3. **Finish the current replacement before starting another.** Close the
+   existing local-validity replacement of the older generation-aware path
+   through Phase 7r before integrating the compact-view model. Evolve that
+   local path in place for subsequent work, retiring superseded pieces in the
+   same reviewed slices. The old emitter was an incomplete learning exercise,
+   not a behavioral or generated-source standard: favor the more useful
+   generation-local-validity behavior. Remove comparison-only and
+   legacy-only code and audit collection data that may have served only the
+   old path. Do not retain a third production implementation for side-by-side
+   comparison. Preserve the ordinary non-generation path until its separate
+   unified-default compatibility gate.
+4. **Factor small changes into local alternatives.** Within a mostly fixed
+   full-address-space code view, retain fixed instruction sequences and
+   sparse alternative ranges. Repeated changes between the same few local
+   alternatives must not require a separate full `Disas` or full inventory
+   for each joint vector. Preserve the existing compact emitted-block shape.
+5. **Support large replacements separately.** A sufficiently large coherent
+   replacement may create a new whole code view, with a self-contained PC
+   dispatcher containing the replacement and all surviving code. Smaller
+   alternatives in that view remain local. The threshold and the evidence
+   establishing a coherent transition are decisions to measure, not a fixed
+   byte count or an assumption that a saved generation is an atomic overlay.
+6. **Generalize changed layouts and control flow.** Replace the existing
+   opcode-specific RTS/STA eligibility exception with general instruction
+   length, entry, continuation and control-flow handling. RTS/STA remains a
+   regression example, not a special case.
+7. **Finish the remaining goals.** Preserve collection, multi-recording,
+   dynamic-target, IR-C, parity and unified-default work; remove superseded
+   paths once their replacements pass the relevant gates. Revise and simplify
+   existing code as each slice replaces it, rather than layering another
+   permanent implementation on top. During IR-C work, identify and extract
+   genuinely shared generation analysis from `PrintSimpleC.cpp` for both
+   backends; leave Simple C formatting and emission there. This is part of
+   Phase 8, not a separate prerequisite or an upfront framework.
+
+Use an actual decoded program or recording as the primary reproduction and
+acceptance workload. A small extracted or minimized fixture is useful for
+fast iteration, and a synthetic test is justified for a specific observed
+failure or necessary correctness/scaling invariant. Reuse existing tests;
+do not make speculative scenarios into mandatory new features or a broad
+matrix of hypothetical tests. Generalize from observed instruction semantics,
+lengths, control flow and evidence, not the identity of a particular example:
+the RTS/STA case, for example, must use general changed-length and changed-flow
+handling. A small related non-RTS/STA test can verify that the implementation
+isn't a disguised special case. When an example or its recording is unavailable,
+record that limitation and select another real workload rather than reporting
+a synthetic pass as equivalent program progress.
+
+The current implementation is not yet this model: `apple2tc.cpp` creates a
+`Disas` per exact snapshot representative, while `PrintSimpleC.cpp` builds
+local inventories from materialized states. Its `isRTSAndSTA` explicitly
+admits that opcode pair for otherwise incompatible layouts, both at entries
+and in continuation fallback; the current local path also limits eligible
+units to two signatures and the fallback to one continuation per block.
+These are present limitations, not general rules to carry forward.
+
+### Full views, local options and large transitions
+
+A **code view** is a complete logical view of the supported address space and
+its mapping/evidence context, not necessarily a physical 64 KiB copy. It
+contains unconditional code and sparse local option sets; its original
+run-data generations and their evidence remain provenance, not runtime view
+IDs. For a small observed change, find the affected instruction/entry region
+using decoded instruction boundaries and control flow, retain the previous
+supported code as an option, and add or reuse each evidenced new option.
+Options may have more than two alternatives. Repeated restorations reuse an
+option rather than creating a view per observed joint state.
+
+Ranges are an implementation aid, not a license to split an instruction.
+When extents or entry layouts differ, split only at safe instruction/entry
+boundaries and preserve correlated tuples and overlapping streams. A shorter
+terminal body can leave a longer body's suffix unexecuted without splitting
+only when its exit and all independent entries into that suffix are
+represented and validated; otherwise split, retain a coupled region, or
+reject it. A snapshot byte is not necessarily an executed opcode.
+
+For a supported large replacement, derive a successor view from the preceding
+view, share unaffected code where safe, and replace the old unconditional
+code *and* old option sets in the overwritten region. Options surviving
+outside the region remain available only under their established contracts;
+new local options within it require evidence applicable after the replacement.
+Retain an earlier view when restoration or another supported transition needs
+it. Do not mix alternatives from different views merely because their
+addresses coincide. Multiple independent recordings have separate histories:
+do not infer a transition or temporal ordering across files. The working
+hypothesis is that compatible recordings of the same program begin in the
+same state, encounter corresponding large replacements under the same
+store/overwrite conditions (not necessarily at the same cycle), and differ
+mainly in the small local options they expose. Investigate and exploit this
+when evidence supports it: align equivalent large views by actual code,
+mapping and transition evidence and merge evidenced local options with
+provenance. This is a hypothesis, not a completeness or equivalence proof:
+the existing recording format may not record all writes. Diagnose missing
+or conflicting evidence and retain separate views or reject unsupported
+combinations rather than inventing transitions or assuming equal timing.
+
+Each emitted view is a complete PC case set, potentially implemented as a
+separate `run_emulated`-style function; shared helpers or bodies are allowed
+when semantics and observability agree. Runtime dispatch must use actual
+tracked memory/mapping and safe control-flow boundaries, not a generation
+number, assumed write order or a guessed last write. A complete replacement
+may be installed through many writes; execution during installation must
+select a proven valid body/view or fail explicitly, while unaffected valid
+code can continue. Determine how the discriminator, local validity and view
+transition interact before emitting the new dispatcher; unknown or ambiguous
+views must not execute stale code. The recording-coverage assumption below
+still applies to code with no evidenced opcode change.
+
+### Revised execution sequence
+
+Use the reproducible-recording workflow in Phase 7s to support the bounded
+Phase 7e triage and subsequent comparisons; start with Bolo and expand to
+other decoded examples as their inputs permit. Investigate and, if approved,
+implement the direct generation-prefix option in Phase 7t before finalizing
+7s's reduced-input workflow. Existing trimmed files may still be used for
+initial 7e triage; neither 7s nor 7t requires waiting for the schema audit.
+After bounded 7e triage and quick wins, finish the currently underway
+replacement and audit legacy-only run-data at Phase 7r. Then evolve the local
+implementation through
+Phases 7f, 7g and 7h in dependency order: compact view inventory; general
+local layouts; then large-view discovery and dispatch. Phase 7d's unresolved
+evidence/continuation investigation feeds 7f/7g rather than requiring a
+separate opcode-specific fix first. Phase 7e's deeper profiling continues
+when measurements justify it, including after each representation change.
+Phase 7c and collector work remain independent investigations where noted;
+their missing evidence must not be manufactured to unblock these phases.
+Phase 8 follows the approved view and local semantics, and Phases 9 and 10
+remain the representative-validation and ordinary-path default-transition
+gates. Remove the older generation-aware emitter at Gate 7r, not Gate 9;
+clean up within later slices and retain no parallel compact-view implementation.
+Record decisions and update the living design after review.
 
 ## Current problems to remove
 
@@ -182,9 +337,9 @@ Classify each entry:
    coupled block/region alternative.
 
 This is a semantic classification, not a rule that every modified instruction
-must become its own block. A large overlay can contain many shared blocks and
-some changed ones, but copying its bytes must not itself trigger execution or
-assume an atomic transition.
+must become its own block. A large replacement can instead warrant a new
+full code view as described above; copying its bytes must not itself trigger
+execution or assume an atomic transition.
 
 ### Proposed staged unit identity and selection keys
 
@@ -375,10 +530,11 @@ tasks. Use the [small-task execution checklist](#small-task-execution-checklist)
 below as the implementation sequence. Items marked **[DECISION]** require a
 more capable model or human review before dependent coding proceeds; items
 marked **[TASK]** are bounded implementation or verification steps.
-Keep the existing `--generation-aware` path available as a reference while
-developing a separately selected experimental local-validity mode; choose
-and document the CLI spelling during task 1. Do not silently change existing
-option behavior. At each gate present actual generated snippets, behavioral
+The earlier migration kept `--generation-aware` as a reference during initial
+local-validity work. Phase 7r now retires that incomplete path and comparison
+machinery; do not make its generated output the replacement's parity target.
+Document intentional option changes rather than silently changing them. At
+each gate present actual generated snippets, behavioral
 results and costs for human review, then update this plan and the living
 design before the next gate. The temporary comparison mode is a development
 aid, not a commitment to maintain two generation implementations indefinitely.
@@ -897,8 +1053,9 @@ before declaring IR-C generation switching supported.
    compiled table bytes and runtime effects.
 4. Run the focused generation suite, ordinary no-option regression and
    relevant broader tests; report pre-existing failures separately. Update
-   user-facing option/support documentation. Replace the old mode or change
-   defaults only after human review of compatibility and fail-closed behavior.
+   user-facing option/support documentation. The old generation-aware mode
+   is retired at Phase 7r; change ordinary defaults only after human review of
+   compatibility and fail-closed behavior.
 5. Once the replacement is approved, remove obsolete experimental
    whole-state emitter/selector machinery and temporary comparison or shadow
    instrumentation, unless an explicitly reviewed supported mode requires
@@ -968,16 +1125,14 @@ phase complete merely because one checklist item passes.
   Record the chosen approach, rejected alternatives, invariants and test
   cases in this plan before implementing dependent tasks. Do not turn a
   conjecture or a Bolo observation into a general proof.
-- Work in checklist order within each phase. Phase 1 and 1a precede phase 2;
-  phases 2-5 proceed in order. Phase 6 depends on the phase 2 inventory and
-  should not replace the reference path before phase 5 passes. Phase 7's
-  collector investigation may proceed after phase 1 independently, but any
-  recording-format change requires its own decision and Gate 7. Phase 7a
-  investigation may also start after phase 1; integration requires the
-  approved body/evidence model and its own Gate 7a. Phase 8
-  depends on the approved representation and semantics from phases 2-5.
-  Phase 9 requires the applicable earlier gates; phase 10 requires Gate 9 and
-  separate compatibility review. Gates remain human review stops.
+- Follow the revised execution sequence above for remaining work; historical
+  phase progress and gates still apply where not superseded. Phase 7's
+  collector investigation and Phase 7a investigation may proceed independently
+  after Phase 1, but recording-format changes and multi-file integration still
+  require their own decisions and gates. Phase 8 depends on approved local
+  and full-view semantics; Phase 9 requires applicable earlier gates, and
+  Phase 10 requires Gate 9 and separate compatibility review. Gates remain
+  human review stops.
 - Preserve existing worktree changes. Baseline and benchmark files belong in
   temporary or session storage unless a durable fixture is explicitly needed.
   Do not commit generated Bolo recordings or large generated C files.
@@ -3123,6 +3278,21 @@ partial cumulative update, not an independent full snapshot: deleting repeated
 segments or merging apparently similar generations during JSON parsing can
 lose intervening updates, execution evidence, or generation provenance.
 
+**Priority adjustment:** Start with a bounded 512-generation run and the
+small fixture, using existing profiling evidence to select quick wins.
+Measure individual stages and diagnostic volume before allocating time to
+fresh full Callgrind captures or repeated 4096/8000 runs. Suppress or
+aggregate only redundant informational diagnostics; preserve actionable
+unsupported/ambiguous errors and their context, and test that they still
+surface. Implement and measure each safe, high-value change without waiting
+for an exhaustive investigation of every possible allocator or hash. Run
+4096/8000 scaling comparisons after a promising slice with a resource budget;
+reserve the full recording for a later gate. Phase 7r follows once the initial
+triage and first useful optimization are reviewed, or once the triage shows
+no safe quick win; 7f follows Gate 7r. The detailed 7e tasks remain a menu for
+attributing the remaining costs, not a requirement to run every expensive
+profiler before starting 7f.
+
 - **[TASK 7e.1] Establish a reproducible baseline.** Record the executable
   revision/build configuration, input sizes and hashes, machine and exact
   commands. Use the same image, code-at file and flags for first-512,
@@ -3241,16 +3411,1017 @@ lose intervening updates, execution evidence, or generation provenance.
   `a2run` where the recording supports it; report unrelated unsupported entries
   without treating successful generation as gameplay parity.
 
-**Gate 7e:** Review measured end-to-end improvements and scaling, unchanged
-or explicitly explained output/diagnostics, preserved evidence and collision
-correctness, and any remaining bottlenecks before adopting broader state or
-CFG reuse.
+**Gate 7e:** Review the bounded triage and each quick win before 7r proceeds.
+Review measured end-to-end improvements and scaling, unchanged or explicitly
+explained output/diagnostics, preserved evidence and collision correctness,
+and remaining bottlenecks before approving production use of broader state
+or CFG reuse. Longer scaling measurements may follow the initial 7f work.
+
+### Phase 7t: direct run-data generation prefix
+
+Investigate a decompiler option to consume only the first N recorded
+generations from a full run-data file. Prefer this over maintaining multiple
+derived JSON files if it preserves the intended evidence and improves the
+iteration workflow. This is a processing limit, not a collector frame or
+instruction limit and not a claim that the input was recorded for only N
+generations. It does not alter runtime generation dispatch.
+
+- **[TASK 7t.1] Trace current prefix semantics.** Inventory the `runtrim.py`
+  slicing and its consumers in `RuntimeData`, `Disas`, `RunDataCache`,
+  instruction-evidence parsing and semantic inventory. Document that N is a
+  count of leading entries including generation 0, and that the script trims
+  `generations` and both per-generation evidence sections, recomputes
+  instruction-evidence totals, but retains full-recording global
+  `FirstInstructions`, `Branches` and `BranchTargets`. Record any additional
+  global fields and how they are used. Map when JSON parsing, semantic
+  validation, snapshot construction and disassembly occur; identify which
+  costs a prefix applied at each point would actually avoid.
+- **[DECISION 7t.D] Specify the option and evidence contract.** Choose a
+  clear CLI spelling (for example `--run-data-generations=N`) and define
+  positive counts, omitted option, invalid/overflow values, empty recordings
+  and counts exceeding the available generations. Specify the requested and
+  actual count diagnostics, and how the limit interacts with `--no-gen`,
+  `--generation-state`, action selection and flag ordering. For multiple
+  run-data files, explicitly specify per-file limits and file-local
+  generation indexing; do not concatenate histories. The default comparison
+  target is existing `runtrim.py` prefix semantics on valid input, including
+  global evidence and the evidence-section alignment, unless a difference is
+  explicitly approved and documented. Decide how semantic validation of
+  discarded generations works, including malformed JSON, unsupported
+  evidence versions and invalid records beyond the limit; never silently
+  accept malformed input by accident. Preserve no-option behavior.
+- **[TASK 7t.2] Implement bounded loading and processing.** Apply the
+  approved limit consistently before representative discovery,
+  materialization, disassembly and inventory work; keep generation-indexed
+  evidence and aliases aligned, and recompute or correctly scope any totals.
+  Update the shared loader/cache and all relevant callers rather than adding
+  a separate decompiler path. The current loader first parses the full JSON
+  into a `nlohmann::json` tree, so limiting downstream generations alone
+  does not stop file I/O or full JSON parsing and may not reduce parse peak
+  RSS. Measure this separately; only consider streaming or another parsing
+  change if measured costs justify it and the chosen validation contract
+  can be preserved. Do not claim early file-reading termination without
+  demonstrating it.
+- **[TASK 7t.3] Verify equivalence and errors.** On an existing focused
+  recording, compare direct prefix processing with `runtrim.py` at N=1,
+  an intermediate N and the full count. Compare retained cumulative
+  generations, evidence and totals, semantic bodies, constraints,
+  diagnostics and generated behavior; allow documented provenance/path or
+  ordering differences rather than demanding identical source text. Verify
+  absent option, invalid counts, the approved too-large/empty behavior,
+  malformed retained and discarded records and out-of-range generation-state
+  selection. Exercise independent multi-file prefixes and startup checks
+  when that mode supports them; preserve file-local provenance. Run existing
+  focused tests and a bounded interpreter comparison.
+- **[TASK 7t.4] Evaluate discovery and cost.** With the same full Bolo
+  recording and image, generate using several increasing N values such as
+  512, 4096 and 8000, bounded by available resources; report requested and
+  actual counts, elapsed time, peak RSS, parsing versus downstream costs and
+  generated results against equivalent trimmed-file runs. Compare
+  distinct evidenced local options per entry/region, including signatures
+  and provenance, and show which options first appear or remain missing at
+  each prefix. Use existing inventory or a small opt-in summary if needed,
+  not always-on instrumentation or a mandatory huge inventory dump. Report
+  the smallest *tested* N covering the options seen in the chosen full
+  recording, if established; a plateau is not proof of all possible
+  gameplay options, and full-recording global evidence may include later
+  observations. Do not assume option counts are monotonic without checking
+  evidence filtering and body identity.
+- **[TASK 7t.5] Document and integrate.** Document the option, count semantics,
+  evidence limitations, output naming and interaction with multiple
+  recordings in CLI help and relevant example documentation; use the full
+  recording and limit in Phase 7s. Audit independent uses of `runtrim.py`
+  before deciding whether to retain it for producing portable trimmed files
+  or remove it. Do not delete the tool or existing user-owned recordings
+  merely because the new option exists.
+
+**Gate 7t:** Review prefix equivalence, error and multi-file semantics, actual
+generation-count visibility, Bolo option discovery and measured time/RSS
+before relying on the option in 7s. Explicitly report any full-file parsing
+cost and evidence-coverage limitations.
+
+### Phase 7s: repeatable decoded-example recordings and output
+
+This workflow supports 7e and later replay gates; it may be implemented in
+parallel with triage rather than waiting for the emitter or schema cleanup.
+Start with Bolo and keep extension to other `decoded/` examples simple.
+Do not overwrite committed or user-owned generated output or recordings.
+
+- **[TASK 7s.1] Inventory the existing workflow.** Document the actual
+  image, build tools, key/replay inputs, frame and instruction limits, ROM,
+  disk/mapping and `--code-at` requirements for a reproducible Bolo run.
+  Inspect `decoded/bolo/decompile.sh`, `tools/runtrim.py` and the existing
+  EOS and Snake Byte instructions before choosing what to reuse. Distinguish
+  `a2run --limit` from a generation count. Note missing or untracked inputs,
+  image differences and whether the recording being compared actually came
+  from the selected image and replay; never assume these are interchangeable.
+- **[DECISION 7s.D] Choose the smallest reproducible interface.** Specify a
+  script or equivalent using existing tools, with explicit build directory,
+  image, replay input, collection limits, output directory and generator
+  options. Support collecting a new full recording or deliberately reusing a
+  supplied one, then generating C for requested leading-generation counts.
+  Prefer the direct prefix option from 7t if approved; do not require a set of
+  dependent trimmed JSON files. Use a collision-resistant naming convention
+  identifying program, image/variant, scenario, full versus `first-N`, and
+  backend. For example, `bolo-patched-gameplay-full.json` and
+  `bolo-patched-gameplay-first-512-simple-c.c`; exact labels must come from
+  explicit inputs, not guesses. Decide where outputs and a concise provenance
+  record live; default to a disposable or user-selected directory, not the
+  committed example sources.
+- **[TASK 7s.2] Implement collection and provenance.** Reuse `a2run` for
+  headless collection and expose the required parameters without a large
+  configuration framework. Capture the precise commands, tool/build identity,
+  image, replay, disk and code-at paths and hashes, relevant flags, frame and
+  instruction limits, and exit status; distinguish collected versus supplied
+  recordings. Do not copy private inputs into artifacts. Fail with an
+  actionable message on missing or incompatible prerequisites, including
+  external EOS disks where applicable. Write safely to new output paths and
+  refuse existing destinations unless the user explicitly chooses overwrite;
+  never implicitly replace committed recordings, handwritten C or replay
+  baselines.
+- **[TASK 7s.3] Select named prefixes.** Use the approved 7t CLI option to
+  process requested Bolo prefixes, including 512, 4096 and 8000 where the
+  full recording contains enough generations, without writing separate JSON
+  files. If 7t is not approved or is unavailable, use `tools/runtrim.py` as
+  an explicitly labeled fallback. Record the full source hash and requested
+  and actual counts; do not name a shorter prefix `first-N`. Per-generation
+  evidence must stay aligned. A trimmed or CLI-limited prefix that retains
+  whole-recording `Branches`, `BranchTargets` and `FirstInstructions` is not
+  a separately collected N-generation run and must not be described as having
+  only prefix-time global evidence. Do not invent missing chronology.
+- **[TASK 7s.4] Generate matching C.** Invoke the existing local-validity
+  Simple C path using each matching image, full JSON and selected prefix
+  (or the explicitly labeled trimmed-file fallback), code-at file and
+  explicit options; derive the C name from the same run identity and backend.
+  Propagate generation failures, keep diagnostics separate from C,
+  and avoid leaving a failed or partial output with a success-shaped name.
+  Capture exact command and status. Keep future IR-C support in the interface
+  only where useful; do not imply IR-C generation switching already works.
+- **[TASK 7s.5] Check repeatability and document use.** Run the workflow
+  twice on the same bounded Bolo inputs in separate output directories and
+  compare recording and C hashes, prefix counts, provenance and exit status. If
+  outputs differ, identify the nondeterministic source and describe the
+  strongest reproducibility actually achieved; compare semantic evidence and
+  replay checkpoints where byte identity is not justified. Verify the
+  unavailable-input and existing-output failures and the too-large prefix
+  case. Document commands, naming, prefix limitations and cleanup in the
+  relevant example README. Describe how to supply external inputs for EOS
+  or add another example without changing existing canonical recordings;
+  do not replace Snake Byte's historical oracle.
+
+**Gate 7s:** Review the commands, attributable outputs, actual counts,
+prefix-evidence caveat, overwrite safety and repeatability before relying on
+the workflow for performance comparisons or replay claims.
+
+### Phase 7r: finish the current generation-path replacement
+
+After 7e triage, converge the existing opt-in generation paths before
+integrating 7f. This is not the Phase 10 switch of ordinary Simple C to the
+unified default. At the start of this phase, the CLI and emitter had separate
+`--generation-aware` and `--generation-local-validity` paths, plus shadow
+comparison machinery; the latter path still has known eligibility and
+coverage gaps. The old generation-aware emitter was an incomplete learning
+exercise, and its generated C is not a parity target. Favor the local path's
+behavior and source shape; preserve useful lessons and shared functionality,
+not legacy-only machinery or every experimental behavior. Do not silently
+change CLI semantics or damage ordinary, collector or IR workflows.
+
+**Removal priority (2026-12-05):** The legacy emitter will be removed; its
+tests need not pass before removal. The local emitter is a work in progress:
+require focused small regressions for the behavior retained or introduced,
+including multiple recordings, but do not require successful Bolo or other
+real-program replay. Record known real-program failures for follow-up after
+legacy cleanup; do not make fixing them a removal or Gate 7r prerequisite.
+Removing legacy code must not change the local path's existing failures:
+preserve their failure stage, relevant diagnostics and failing PC or other
+observable failure point, including for reproducible full-program examples.
+Capture and compare baselines with identical inputs, flags and replay setup;
+do not mask a changed failure by accepting any nonzero exit. Separately
+identify and verify intentional local behavior changes required by the
+multi-recording port, rather than attributing them to cleanup.
+
+- **[TASK 7r.1] Inventory legacy-only and shared code.** Map actual
+  option/action selection, inputs, output behavior and failures for both
+  modes, including multi-recording support, ROM/mapping restrictions, `--code-at`, dynamic
+  operands, continuation/overlap behavior and diagnostics. List emitters,
+  helpers, write tracking, shadow instrumentation and tests as local/shared,
+  legacy-only or comparison-only. Identify genuine independently used
+  workflows and real-program evidence worth retaining, not a feature-parity
+  checklist for the old emitter. Record current real-program replay failures
+  and shortest reproducible inputs.
+- **[DECISION 7r.D] Set the removal contract.** Select the minimal local-path
+  fixes and focused regressions needed to remove legacy-only and comparison
+  code. Use local-validity behavior and interpreter results as the primary
+  reference, not byte-identical legacy output or legacy dispatch restrictions.
+  Record intentional local behavior changes; removed development-only options
+  need no special diagnostic and follow generic unknown-option handling.
+  Separately protect ordinary and independently used workflows. Do not block
+  removal merely to reproduce an inferior legacy
+  source shape or unneeded experimental feature. Retain
+  `--generation-local-validity` as the sole generation option; remove
+  `--generation-aware` and the shadow option without compatibility aliases or
+  special removed-option messages. Preserve standalone action selection and
+  flag ordering where applicable. Keep the ordinary path and `--no-gen` semantics
+  unchanged until Phase 10. Identify reference or shadow code to remove and
+  a concrete exit criterion for anything temporarily retained. Multiple
+  compatible `--run-data` recordings are a required supported workflow,
+  not an optional legacy feature; their local-path port and verification
+  below must pass before retiring the legacy implementation.
+- **[TASK 7r.2] Address removal-critical local-path gaps.** In small slices,
+  implement the independently required behavior and focused fixture coverage
+  needed to remove the old emitter, using existing local machinery without a
+  parallel view-model emitter. Apply relevant 7d continuation/evidence work
+  only as needed for those requirements; defer real-program replay fixes until
+  after removal. Solutions must generalize observed instruction patterns, not
+  introduce opcode- or program-specific fixes. Compare focused generated
+  behavior with `a2run` and report unsupported cases explicitly.
+- **[TASK 7r.2a] Port multiple recordings to local generation.** Build on the
+  resolved Phase 7a contract and shared loading, compatibility validation,
+  independent per-file state reconstruction and provenance machinery. Accept
+  repeated `--run-data` with `--generation-local-validity`; retain one-file
+  behavior and the existing file-indexed `--generation-state` assembly
+  workflow. Check startup registers and mapping for every input, warn that
+  source-image identity is unverified, and report incompatible, malformed or
+  insufficient inputs explicitly. Define and test how the local path's ROM
+  and `--disk2-rom` options interact with multiple recordings, including
+  old recordings with missing mapping metadata; do not silently assume a
+  mapping or weaken compatibility checks.
+- **[TASK 7r.2b] Preserve multi-run evidence in local dispatch.** Keep each
+  file's ordered overlays and generation indices separate; never carry a
+  state or invent a transition between recordings. Audit the local emitter's
+  base-state, missing-block, continuation and body selection logic so
+  compatible code and observed branch targets from every recording can
+  contribute, including code absent from the first recording. Preserve
+  source provenance, conflicting first observations, `--code-at` edges and
+  exact-context deduplication. Retain the approved within-recording-only
+  dynamic-operand evidence policy; do not infer runtime modification solely
+  from differing initial operands across files. Ensure local validity does
+  not fabricate unsupported combinations or accept unknown code, and
+  diagnose cases that cannot be represented safely rather than dropping a
+  recording's evidence or silently choosing the first.
+- **[TASK 7r.2c] Verify the local multi-recording contract.** Adapt the
+  meaningful Phase 7a regressions to the local path and add an independently
+  collected, early-diverging fixture: compare each interpreter run with the
+  corresponding execution of the merged generated program. Cover distinct
+  observed code and branches, conflicting first observations, dynamic
+  operands, partial overlays, `--code-at`, duplicated inputs, unknown
+  variants, both file orders, one-file behavior and startup, mapping,
+  malformed and legacy-recording failures. Check ROM/Disk II combinations
+  and action ordering for the retained opt-in spelling; the legacy spelling
+  is not retained. Confirm
+  deterministic results for reversed inputs under the approved startup
+  policy; record generation time/RSS and any explicitly unsupported cases.
+  Do not use legacy generated C as the behavioral oracle.
+- **[TASK 7r.3] Retire the older generation-aware implementation.** After
+  the approved removal criteria and Tasks 7r.2a–7r.2c pass, route applicable
+  opt-in invocations to the local implementation, remove obsolete emitter,
+  selector, CLI branching and shadow/comparison code with no remaining
+  supported consumer, and
+  update help and directly affected documentation. Remove or adapt tests
+  that exercise only the legacy emitter or old-versus-new comparison; port
+  tests of required behavior to the local path. Separate focused local tests
+  from legacy-only checks in `generation-switch-test.sh` and its test runner
+  as needed, so legacy failures cannot prevent local validation. Preserve required write
+  tracking, diagnostics, debug/probes and shared helpers. Historical output
+  or a revision can be consulted for lessons without retaining a second
+  production emitter.
+- **[TASK 7r.4] Verify and review.** Exercise the approved CLI/workflow
+  matrix, focused local regressions and ordinary no-option behavior. Report
+  known real-program failures and generation time/RSS; successful real-program
+  replay is not required for removal. Before removing shared legacy code,
+  capture local-path failure baselines for failing focused fixtures and
+  reproducible full-program examples, including exact commands, input
+  identity, failure stage, diagnostics, failure point and relevant observable
+  state or side effects where available. Repeat the same
+  cases after removal and investigate any difference, including an earlier
+  failure, changed error, or unexpected success; record unavailable inputs
+  or resource limitations explicitly. Compare any intended multi-recording
+  changes separately from removal-only changes. Confirm the retained
+  `--generation-local-validity` option selects the local implementation and
+  `--generation-aware` follows generic unknown-option handling. Inventory any remaining
+  temporary machinery and its owner/removal condition.
+
+- **[TASK 7r.5] Audit run-data producers and consumers.** Starting with
+  `DebugState6502` collection/serialization and `RuntimeData` loading, trace
+  every generation-related field and subfield through the emulator, loader,
+  disassembly, local validity, IR/IR-C, diagnostics, trim tools, tests and
+  example workflows. Make a field-level keep/remove/uncertain table with
+  cited producers, consumers and purpose; include collection-time in-memory
+  state and costs, not just serialized JSON size. Distinguish unused today
+  from needed for future evidence: for example, the newer executed-variant
+  records were introduced to preserve intermediate execution evidence when
+  same-value saves are suppressed, so lack of a current code-generation
+  consumer alone does not establish that they are disposable.
+- **[DECISION 7r.D2] Choose safe schema cleanup.** For fields proven to
+  serve only the removed legacy or comparison paths, decide whether to stop
+  collecting/serializing them and remove corresponding loader/processing
+  code. Preserve evidence needed for local dispatch, collector correctness,
+  recorded variants, mapping, branches, dynamic operands, future IR-C and
+  independently used tools. Specify treatment of existing committed and old
+  recordings, optional/versioned fields, malformed or unsupported versions,
+  missing information and diagnostics. Do not silently substitute defaults,
+  discard useful evidence, or require users to recollect old inputs without
+  an explicitly documented compatibility decision.
+- **[TASK 7r.6] Remove proven legacy-only data end to end.** For each approved
+  field or subfield, remove its collector bookkeeping and JSON serialization,
+  then remove obsolete loading and processing, and update any affected
+  `runtrim.py`, tests and documentation. If old recordings are still
+  supported, either accept the legacy field under the approved compatibility
+  policy or migrate it explicitly; ensure retained consumers still receive
+  equivalent evidence. Make no schema removal for entries marked uncertain;
+  document them and a concrete follow-up.
+- **[TASK 7r.7] Verify collection and loading.** Collect a bounded real
+  example and run focused collector/loader regressions on fresh and existing
+  recordings, including missing/malformed versioned evidence as applicable.
+  Compare the retained instruction, branch, operand and mapping evidence
+  and local generated behavior against the pre-cleanup baseline; verify
+  headless `a2emu`/`a2run` parity where supported. Report removed fields and
+  before/after recording size and collection/generation costs. If no
+  legacy-only data is proven removable, report that result rather than
+  removing a field speculatively.
+- **[TASK 7r.8] Prepare the history-based code review.** Verify that
+  `0a0040adf40c8b149d0e766f4a770d7f704e43f0` is an ancestor of the review
+  revision; record the revision, worktree status and baseline. Inventory
+  repository-wide tracked changes since that commit, including staged and
+  unstaged changes, and use commit history where a net diff hides moved,
+  rewritten or subsequently repurposed additions. Identify relevant
+  untracked task files separately without modifying unrelated user files.
+  Include code, generated-runtime helpers, tests, data structures and
+  run-data JSON fields, collection, serialization, loading and processing;
+  do not restrict the review to the current cleanup diff or one source file.
+- **[TASK 7r.9] Review retained generation-related additions.** Conduct a
+  code review of the inventory, tracing each relevant addition to its
+  current producers, consumers and purpose. Classify it as removed,
+  necessary for local validity, necessary for an independently supported
+  workflow, comparison/legacy-only, or unresolved. Specifically inspect
+  whole-state selection, shadow/comparison hooks, candidate and validity
+  data structures, and the 7r.5 run-data field audit. For each retained item
+  cite the current use and explain why it is needed; mere presence in a
+  legacy test or hypothetical future use is not sufficient. Record findings,
+  their evidence and disposition in this plan. Do not remove shared
+  functionality or unrelated changes simply because they were added after
+  the baseline.
+- **[TASK 7r.10] Resolve review findings and recheck.** Remove identified
+  legacy-only or comparison-only code and data end to end; retain and
+  document independently justified functionality. Re-run the affected local
+  generation, collector/loader and ordinary-workflow checks; use focused
+  interpreter comparisons, not successful real-program replay, as a gate.
+  Re-review the resulting
+  changes against the inventory and record resolved findings and any
+  remaining blockers. Preserve old-recording compatibility according to
+  7r.D2; do not treat legacy generated C as an oracle.
+
+**Gate 7r:** Review focused local-path behavior, removal of
+legacy/comparison code, schema audit, the completed baseline-to-current code
+review and any explicit compatibility changes before 7f. Require verified
+multi-recording support through the local implementation before removing the
+legacy emitter or completing the gate. Neither passing legacy-emitter tests
+nor successful real-program replay is required; track the latter for work
+after removal. Require the documented before/after local failure comparisons,
+including reproducible full-program examples, to show cleanup did not alter
+their failures. Require dispositions
+for review findings and reasons for retained generation-related additions;
+unresolved legacy-only code or data blocks completion. Legacy output
+equivalence is not a gate. If a genuinely required independent workflow is
+blocked, report and resolve that specific blocker rather than carrying several
+parallel generation emitters forward.
+
+**Initial progress 7r (2026-12-05; incomplete):** At revision
+`561e25a07f7a24e602bc8d1834ebfef5fcf890ae`, the review baseline
+`0a0040adf40c8b149d0e766f4a770d7f704e43f0` is an ancestor. The committed
+baseline-to-HEAD diff has 106 changed paths; five tracked files also had
+unstaged changes before this work, including this plan. There are also
+untracked Bolo recordings, generated C, profiling files and other user files.
+The history-based review and field-level run-data audit remain outstanding.
+
+The two CLI flags currently each select Simple C when encountered, and a
+later output flag can override that action and provoke a diagnostic.
+`--generation-aware` alone supports multiple recordings and rejects `--rom`;
+`--generation-local-validity` supports ROM and explicit legacy Disk II
+mapping, but rejects multiple recordings. Both use shared state materialization
+and `SimpleCGenerationPlan::buildCandidateInventory`; the local emitter uses
+`SemanticInventoryBuilder`, `LocalValidityUnits` and the local write hooks.
+The legacy emitter and `LocalValidityShadow` remain in use by the legacy and
+comparison paths respectively. Neither path has been retired, and no schema
+field has been removed. The local path's dependence on legacy candidate
+construction needs review before removal.
+
+A ROM-only local recording previously failed in shared candidate construction
+with `--generation-aware found no low-memory code to emit`, even though the
+local emitter supports input ROM. Local generation now accepts materialized
+ROM code without low-memory instructions; the legacy restriction remains
+unchanged. A fresh ROM-only recording, generated program and interpreter
+agree on the `$0200` result. A regression was added to the existing generation
+suite, but that suite currently fails earlier: the same-block continuation at
+`$0305` has only the observed `$A2` body after evidence filtering, whereas the
+test expects both `$A9` and `$A2` and a complete emitted continuation. This
+needs a sound continuation/evidence disposition for the focused local test,
+not an assertion changed solely to make the suite pass. Legacy-only failures
+are not a prerequisite for removal.
+Local-validity index, semantic-body, disassembly reuse, state canonicalization
+and local-validity reference tests pass; the ordinary `trees` optimized IR
+baseline also matches.
+
+For the existing untracked patched-Bolo first-512 recording, local generation
+with the patched image and code-at file took 1.22 seconds and 218,880 KiB peak
+RSS, emitting 1,326,366 bytes of C and 7,998,527 bytes of diagnostics (single
+run). A 7500-frame generated replay with the available key file fails at
+`Invalid local code at $9E17`, after 729 frame hashes, consistent with the
+previously documented missing RTS evidence in this prefix. An interpreter
+run completed 7500 frames, but its frame hashes differ from the first frame;
+the recording's startup state and interpreter invocation have not been
+established as equivalent, so this is not a valid parity comparison. Follow up
+on the real-program replay and compatible comparison setup after legacy
+removal. Before Gate 7r, complete the focused local regression disposition,
+multi-recording support, and removal/schema/history reviews.
+
+**Progress 7r — collector tracking cleanup (2026-12-05):** The
+baseline-to-HEAD history introduced `GenerationMemoryTracking` in `b45d23d`.
+Its append/copy and multi-entry operations have no production caller; only
+the container's own test used them. Collection always used entry zero
+(`DebugState6502::observeWrite`, `collectData`, and `saveGeneration` in
+`lib/cpuemu/DebugState6502.cpp`). Removed the unused container and its
+container-only test, retaining the same three bitsets and their reset,
+write, execution and save behavior. The collector reset and generation
+tracking tests remain. This removes no serialized field and is not a
+completed field audit or approval to discard execution evidence.
+
+The collector and instruction-variant tests pass. A bounded collection using
+`build/tools/a2run/a2run decoded/bolo/bolo-patched.b33 --frames=150 --collect
+--limit=20 --out=...` produced byte-identical 284,783-byte JSON before and
+after; single-run measurements were 0.00 s / 6,220 KiB and 0.01 s / 6,220
+KiB respectively. The post-change headless `a2emu` recording matched
+`a2run` byte-for-byte. Focused local-validity index, semantic-body,
+disassembly reuse, state canonicalization and local-validity reference tests
+also pass.
+
+For the first-512 Bolo local failure baseline, the patched image, recording,
+code-at file and key file SHA-256 values were respectively
+`7e69229b4fc6474a22abfa5cbc3d4c362c8622171fde81947af50264db0041f5`,
+`aa7cd77f4dd96fcab75828d483c2e5b863199653cf08daaa5a70bdd4d3fa63fa`,
+`4a360f3d133104afd7822a5b4f2ec1cbb2a630ba5c4f2b6a350865238402c159` and
+`111b6334277b4d993600f6efabfa06a2c23f84d1c119e23a4bdc2b156f0dc9e2`.
+Before and after this cleanup, the same local generation command produced
+byte-identical C and diagnostics; replay after cleanup still exits with
+`Invalid local code at $9E17` after 729 frame hashes. This comparison covers
+only this cleanup slice, not the remaining emitter removal.
+
+At this point multiple recordings were still rejected by the local CLI. The existing shared
+per-source reconstruction is not sufficient by itself: local dispatch uses
+the first representative as its base and currently rejects missing or
+differently sized base blocks. Porting must address that behavior and its
+evidence/validity consequences before routing multiple inputs to the local
+emitter; do not simply remove the CLI rejection. Tasks 7r.2a–7r.2c and the
+legacy-emitter, shadow and schema reviews remain open.
+
+**Progress 7r.1 — generation-path inventory (2026-12-05):** The following
+classifications describe the implementation before the multi-recording work
+below, not a feature-parity
+requirement for legacy output.
+
+| Area | Current use and disposition |
+|---|---|
+| CLI/actions | [`apple2tc.cpp`](../../tools/apple2tc/apple2tc.cpp) makes either generation flag select Simple C at its position in the argument list. A later output action causes the corresponding generation-mode validation to fail. Both require run data and reject `--no-gen`, `--language-card`, `--generation-state`, and `--inline-str`; the local flag also rejects the legacy flag and shadow. Ordinary Simple C, `--no-gen`, IR and file-indexed assembly selection are separate workflows to retain. |
+| Inputs and mapping | The legacy flag accepts multiple independently reconstructed recordings but rejects input ROM; local accepts one recording and ROM up to `$3000` bytes. Local requires recorded `Disk2Mounted` or `--disk2-rom=present|absent`, rejects a conflicting override, checks recorded ROM instructions against the input, and only supports the input ROM and selected Disk II ROM in upper memory. Legacy uses its existing low-memory restrictions and rejects upper-memory writes. Neither currently accepts the language card in these modes. |
+| Multiple runs | `RunDataCache`, `validateRunDataStartup`, `Disas::findGenerationStateRepresentatives` and the shared state-building loop are shared infrastructure. Paths are sorted for code generation; startup registers and mapping must agree, and absent image identity produces a warning. The local CLI rejects multiple recordings before this loop; lifting that check alone is unsafe because its base-block and body selection assume one representative baseline. Preserve separate histories, source evidence and the Phase 7a compatibility policy while porting. |
+| `--code-at` and branches | [`Disas::applyCodeAt`](../../tools/apple2tc/Disas.cpp) adds asserted edges to a per-disassembly branch overlay, seeds targets and validates origins/targets. The same edges are installed on each generated state. Preserve this shared facility, recorded branch targets and dynamic JMP/JSR behavior; do not rely on the legacy report alone as proof that local multi-run execution reaches all targets. |
+| Candidate construction | `SimpleCGenerationPlan::buildCandidateInventory` in [`PrintSimpleC.cpp`](../../tools/apple2tc/PrintSimpleC.cpp) is currently shared: it decodes states, gathers dynamic operands, constructs opcode-site data, signatures and representative states. The local path consumes its dynamic operands and representatives, even though several intermediate structures were designed for the legacy emitter. Audit each dependency before extracting or deleting it; merely removing legacy selector methods does not make the entire constructor disposable. |
+| Local emitter | `emitLocal`, `SemanticInventoryBuilder`, `LocalValidityUnits`, `LocalValidityIndex` and [`local-validity.h`](../../include/apple2tc/local-validity.h) build local signatures and write-maintained cached resolution. The generated runtime hooks in [`system-inc.h`](../../include/apple2tc/system-inc.h) are required for writes, including stack writes. Local unsupported layouts emit a runtime `Unsupported local generation` case; nonmatching tracked code reports `Invalid local code`; unknown PCs report `Unknown code address`. Keep these fail-closed paths and single-recording failure baselines during cleanup. |
+| Local eligibility | The current local emitter compares entries to its first representative, limits an eligible entry to one or two signatures, checks instruction layouts, overlap context and suffix writes, and only uses its restricted continuation fallback when the evidence and layout qualify. `--semantic-inventory` on the local path reports local continuation units. Keep behavior during removal; broaden it only in separately tested, intentional work, including what the multi-run port requires. |
+| Legacy selection | `printSimpleCGenerations`, `ValidityMetadata`, the whole-state/per-PC mismatch tables, legacy write-event tracking, generation match helpers, generated `run_generation` dispatch and legacy semantic report serve the old emitter. Remove once local multi-run requirements pass; retain shared dynamic operand discovery, instruction printing, cycles, probes and other helpers that the local or ordinary paths actually use. |
+| Comparison instrumentation | `LocalValidityShadow.cpp`, `--local-validity-shadow`, the `APPLE2TC_LOCAL_VALIDITY_SHADOW` hooks and shadow-only drivers exist for the old emitter's comparison. Remove without a special removed-option diagnostic; it follows generic unknown-option handling. The `local-validity-benchmark` currently combines shadow-source-size checks with independent local index/write workloads: adapt the independently useful measurements to the retained local path rather than keeping shadow production code for the benchmark. |
+| Tests | [`generation-switch-test.sh`](../../tests/generation-switch-test.sh) mixes legacy, shadow, local, interpreter, loader and ordinary checks, so its early legacy or stale local failures currently hide later focused tests. Remove legacy/comparison-only assertions and drivers, retain or isolate tests for required local and independent workflows, and keep the collector, canonicalization, disassembly reuse, semantic-body, local validity and index tests. The retained opt-in spelling must exercise the local implementation. |
+
+**Decision 7r.D — removal contract (updated 2026-12-05):** The initial
+decision retained both generation spellings and requested a special
+`--local-validity-shadow` diagnostic. The user later clarified these options
+were iterative-development artifacts, not released interfaces.
+`--generation-local-validity` is the sole supported generation option;
+`--generation-aware` is removed from parsing and help, and
+`--local-validity-shadow` follows generic unknown-option handling. No
+compatibility alias or removed-feature message is required. Repeated run-data,
+ROM and explicit Disk II mapping follow the local multi-recording contract;
+`--no-gen` and ordinary output behavior remain unchanged. Do not preserve
+legacy source shape or require legacy-only tests to pass. The benchmark's
+shadow source-rendering dependency is temporary: migrate or remove that
+comparison-only measurement when shadow is removed.
+
+**Shortest focused failure:** Assemble `tests/generation-same-block.s` with
+`a6502`, collect that binary using `a2run --collect --limit=20 --frames=150`,
+then generate with `--generation-local-validity --run-data=...`. Compiling the
+result with `generation-switch-driver.c` and running it currently exits 1
+with `Unsupported local generation at $0300`; generation reports
+`Unsupported memory write to suffix at $0300`. Its continuation inventory
+contains the observed `$A2` body, but also reports unmaterialized `$A9`;
+the current mixed suite expects the old two-body continuation and fails
+before later tests execute. This is a local failure baseline, not a reason to
+repair the continuation before removal. Preserve its failure unless a
+separately justified change deliberately addresses it. The bounded first-512
+Bolo failure and its input identities are recorded above.
+
+**Progress 7r.2a–7r.2c — multi-recording port (paused, 2026-12-05):**
+The local CLI now accepts repeated recordings, sorts paths for deterministic
+state construction, deduplicates repeated identical paths, validates startup
+registers and mapping across inputs, and checks ROM observations from every
+file. Different recordings are reconstructed independently. Multiple-source
+local inventory includes every materialized state; missing low-memory base
+entries use guarded recorded bodies. Equivalent signatures are deduplicated
+only when their opcode templates, contexts, entry contracts and constraints
+match. An unmaterialized first observation is explicitly diagnosed and its
+entry fails closed; representing that observation safely remains future work.
+The existing strict mapping policy rejects mixed recordings with and without
+`Disk2Mounted`, even with an override; two legacy recordings both missing it
+require an explicit override. Source-image identity remains unverified and is
+warned about.
+
+Before the latest ROM work, `bash tests/generation-local-multi-test.sh build`
+passed focused cases for independently collected diverging RAM paths and
+opcode alternatives, reversed inputs, duplicate paths, interpreter RAM and
+register comparisons, unknown code, `--code-at`, file-indexed assembly,
+startup/mapping/version failures, legacy recordings, Disk II mapping, ROM-only
+input, and within-recording dynamic operands. Synthetic first-observation and
+partial-overlay cases verified distinct materialized operand contexts and
+rejected mixed combinations; a conflicting observation without a matching
+materialized state was rejected rather than silently discarded. These tests
+are now included in `tests/run-tests.sh`. A single small two-recording
+generation measurement was 0.01 s / 7,136 KiB peak RSS.
+
+The prior keyboard-driven ROM fixture failed during collection because the
+Apple II startup carriage return remained latched. That fixture was removed.
+The replacement fixture consumes the initial key, waits for distinct scheduled
+keys, and collects two compatible ROM recordings; the second-only `$F030`
+entry is asserted absent from the first recording and present in generated
+output. Both generated paths match their interpreter snapshots, and reversing
+recording order produces byte-identical C.
+
+Focused local-validity index, semantic-body, disassembly reuse, state
+canonicalization, local-validity reference and collector tests passed before
+the ROM slice. A fresh single-recording Bolo generation before that slice
+produced 1,326,366 bytes of C (SHA-256
+`4cc262fe2c098a2639b2ffa6a8b8a0aca7c22180637e4de7958b3ec79b9068ca`);
+replay with the recorded first-512 inputs and 7500 frames still exited at
+`Invalid local code at $9E17` after 729 frame hashes. This is not a
+before/after comparison for eventual legacy removal. The same-block baseline
+above also remains to be rechecked after cleanup.
+
+**Progress 7r.2b–7r.2c — multi-recording verification:** The dedicated
+`tests/generation-local-multi-test.sh` regression covers independently
+collected RAM paths, distinct opcode bodies, unknown code, dynamic operands,
+partial overlays, `--code-at`, duplicated inputs, input order, compatibility
+errors, old recordings, ROM/Disk II settings, and file-indexed assembly. The
+new ROM case additionally proves that code absent from the first recording is
+contributed by the second and remains deterministic in either input order.
+The focused suite passes. Multi-recording port tasks 7r.2a–7r.2c are complete;
+known unsupported cases remain fail-closed and are retained in the test.
+
+**Progress 7r.3–7r.4 — emitter retirement and failure comparison:** The
+generation-aware emitter, its selector/report helpers and generation write
+event tracking are removed. `--generation-local-validity` is the sole
+generation option; `--generation-aware` is absent from help and parsing.
+`--local-validity-shadow` has no special parser or removed-feature message and
+uses generic unknown-option handling. Ordinary Simple C and `--no-gen` are
+unchanged. The shadow module, generated hooks, shadow-only benchmark rendering
+and mixed legacy test suite were removed. The benchmark retains local
+index/write workloads, and `tests/run-tests.sh` runs focused local regressions.
+
+`ninja -C build` and `bash tests/generation-local-multi-test.sh build` pass.
+The focused benchmark passes. A full test invocation from `tests/` ran through
+the other regressions but stopped at `FAIL: a2mcp transcript reboot differs
+from its baseline`; this failure was not compared against the review baseline.
+The same-block local failure still exits 1 with `Unsupported local generation
+at $0300`. For the patched Bolo first-512 inputs, post-cleanup generated C
+(`4cc262fe2c098a2639b2ffa6a8b8a0aca7c22180637e4de7958b3ec79b9068ca`) and
+diagnostics (`aaa3757c3bb4e9994bbf6a504b834c0f3a93e2d74a078491b092c8bcf02eaead`)
+match the stored pre-cleanup artifacts byte-for-byte. Replay still exits 1 at
+`Invalid local code at $9E17` after 729 frame hashes; all 729 hashes match the
+stored baseline exactly. Input identities are the patched image
+`7e69229b4fc6474a22abfa5cbc3d4c362c8622171fde81947af50264db0041f5`,
+first-512 recording
+`aa7cd77f4dd96fcab75828d483c2e5b863199653cf08daaa5a70bdd4d3fa63fa`,
+code-at file
+`4a360f3d133104afd7822a5b4f2ec1cbb2a630ba5c4f2b6a350865238402c159`,
+and key file
+`111b6334277b4d993600f6efabfa06a2c23f84d1c119e23a4bdc2b156f0dc9e2`.
+
+**Progress 7r.5 — run-data field audit:** The current collector writes the
+following generation-related root fields. None is proven to exist only for
+the removed emitter or shadow comparison:
+
+| Field | Producer and in-memory state | Loader and consumers | Disposition |
+|---|---|---|---|
+| `generations[].regs`, `generations[].code[]` (`addr`, `bytes`) | `DebugState6502::Generation` stores each boundary's registers and saved executed-code segments; `saveGeneration` snapshots the tracked bytes. The serializer writes both. | `RuntimeData::load` requires the array and each entry; `Disas::materializeGenerationState` and `findGenerationStateRepresentatives` apply the segments. `getStartRegs` uses `generations[0].regs` only as a fallback when `BaseStats` is absent; later boundary registers currently have no production reader after emitter removal. | Keep the code history; keep register fields for recording compatibility and metadata. No schema change. |
+| `BaseStats` (`limit`, `startRegs`, decimal and stack flags) | Collected globally for each recording and serialized with the run data. | `RuntimeData::load` reads every subfield. `getStartRegs` and the generated prologue use `startRegs`; `GenIR` uses `decimalSet` to select ADC/SBC lowering. `limit`, `decimalADC`, `decimalSBC`, `stackOverflow` and `stackUnderflow` have no current internal reader. | Keep: the object is shared with IR/runtime-data workflows, and unused statistics are not evidence of legacy-only purpose. |
+| `FirstInstructions` (`pc`, three bytes, optional `operandChanged`) | `collectData` records the first bytes per executed PC and updates the operand-change flag; serialization preserves the stable positional form. | `RuntimeData::load` accepts old four-element entries and warns that operand-change evidence is absent; the fifth boolean is validated when present. `Disas`, `SemanticInventoryBuilder` and local emission use observations for seeding code, validating evidence, and discovering alternatives. | Keep. Four-element legacy entries remain accepted with the existing warning. |
+| `GenerationInstructionEvidence` (`version`, `totals`, `generations[].{generation,sites[]}`, per-site opcode/operand categories and sample) | `collectData` retains counts and the first execution sample per changed PC/category in each generation. The maps are part of each in-memory `Generation`; serialization is version 1. | The local-generation loader parses this optional section. `parseInstructionEvidence` validates first bytes and records executed opcode alternatives and dynamic operand offsets consumed by `SemanticInventoryBuilder`. Sample registers, cycle/index details and `totals` are not needed by the current local builder; `runtrim.py` recomputes totals. | Keep; it directly supplies local-validity evidence. Optional when absent; malformed or unsupported versions fail explicitly. |
+| `ExecutedInstructionVariants` (`version`, per-generation sites, bytes/count/index/cycles/registers/branch targets) | `collectData` records actual changed instruction variants when executed, with a sample and variant-specific branch targets; this preserves intermediate evidence even when a redundant save is suppressed. Serialization is version 1. | `RuntimeData::load` strictly validates and stores it, but no current production consumer reads the stored variants. `tests/cpuemu/generation-tracking-test.cpp` verifies the evidence, and `runtrim.py` trims it by generation. | Keep conservatively. Its richer execution evidence is not established as legacy-only; lack of a current reader alone is insufficient reason to discard it. |
+| `BranchTargets`, `Branches` | The collector records executed branch/RTS destinations and branch-origin mappings; saved segment starts are also inserted into `BranchTargets`. Both are serialized. | `RuntimeData::load` reconstructs them; `Disas` seeds blocks and recovers dynamic destinations, and `GenIR` uses origin-indexed targets for IR control flow. | Keep. `BranchTargets` is not an edge list; use `Branches` for origin/target relationships. |
+| `Disk2Mounted` | The emulator records whether either Disk II drive was mounted; serialized only when known. | `RuntimeData::load` validates it; multi-recording compatibility and local-generation mapping selection use it; generated Simple C sets the selected mapping. Old recordings without it remain supported only with an explicit `--disk2-rom` override. | Keep; required to preserve mapping and fail-closed compatibility. |
+| `LanguageCardStart` | The emulator captures language-card banks/ROM, prior I/O address and a 48-KiB main-RAM snapshot at collection start. | Loader validates the snapshot; CLI compatibility checks compare mapping; `Disas` and Simple C use it to reconstruct and initialize language-card state. | Keep; independently supported language-card workflows use it. |
+
+Primary references: [`DebugState6502.h`](../../include/apple2tc/DebugState6502.h#L185),
+[`DebugState6502.cpp`](../../lib/cpuemu/DebugState6502.cpp#L304),
+[`DebugState6502Serialize.cpp`](../../lib/cpuemu/DebugState6502Serialize.cpp#L37),
+[`RuntimeData.cpp`](../../tools/apple2tc/RuntimeData.cpp#L84),
+[`SemanticBody.cpp`](../../tools/apple2tc/SemanticBody.cpp#L20),
+[`Disas.cpp`](../../tools/apple2tc/Disas.cpp#L555),
+[`GenIR.cpp`](../../tools/apple2tc/GenIR.cpp#L220),
+[`PrintSimpleC.cpp`](../../tools/apple2tc/PrintSimpleC.cpp#L180),
+[`runtrim.py`](../../tools/runtrim.py#L15), and
+[`generation-tracking-test.cpp`](../../tests/cpuemu/generation-tracking-test.cpp#L80).
+
+Collection-time state is not limited to serialized JSON: each collector holds
+three 65,536-bit write/execution bitsets (8 KiB each), a first-instruction map,
+branch sets, saved segment byte vectors, and per-generation ordered maps for
+instruction evidence and executed variants. The language-card snapshot adds
+48 KiB of main RAM when enabled. Evidence stores one detailed sample per
+category/variant plus execution counters and branch targets, rather than one
+sample per execution. The bounded collector comparison already recorded above
+produced byte-identical 284,783-byte JSON before/after collector bookkeeping
+cleanup, at 0.01 s / 6,220 KiB after cleanup.
+
+**Decision 7r.D2 — schema disposition:** No field or subfield is proven to
+serve only the removed emitter or comparison hooks, so no collection,
+serialization, loader or trim field is removed in 7r.6. Existing recordings
+remain compatible: `generations` is required; `BaseStats`, mapping fields,
+first-instruction and versioned execution-evidence sections retain their
+current optional/strictness rules. `FirstInstructions` still accepts the old
+four-value form with a warning; absent evidence sections remain valid; present
+versioned evidence must be version 1 and malformed data fails. `Disk2Mounted`
+absence continues to require the explicit local-generation override.
+`runtrim.py` keeps all static root evidence, trims generation-indexed arrays
+and recomputes evidence totals. No migration or recollection is required.
+
+**Progress 7r.6–7r.7 — no schema removal; collection/loading verification:**
+`generation-tracking-test` passes its fresh collection checks for versioned
+evidence, per-generation variants, branch targets and redundant-save cases.
+The multi-recording regression now checks rejection of malformed versions,
+acceptance of old recordings without the optional evidence fields, and
+`runtrim.py` preservation/trimming behavior. It also compares independently
+collected generated executions to interpreter RAM/register state. Focused
+canonicalization, disassembly reuse, semantic-body, local-validity reference
+and index tests pass; headless `a2emu` and `a2run` produce matching hashes.
+No run-data schema fields were removed, so there is no before/after recording
+size delta to report. Post-cleanup first-512 Bolo generation took 1.16 s /
+192,844 KiB peak RSS and emitted 1,326,366 bytes of C plus 7,998,497 bytes of
+diagnostics; these outputs match the stored pre-cleanup artifacts byte for
+byte. Bolo replay retains the same known failure and frame hashes.
+
+**Next in order:** proceed to Tasks 7r.8–7r.10: verify the baseline ancestry
+and worktree inventory, review retained additions across history, resolve
+findings and recheck. The full suite's a2mcp transcript failure still needs
+baseline disposition; do not mark Gate 7r complete until the history review
+and this test-suite failure are resolved or documented.
+
+**Progress 7r.8–7r.10 — baseline review and recheck (2026-12-05):** The
+review baseline `0a0040adf40c8b149d0e766f4a770d7f704e43f0` is an ancestor of
+review revision `561e25a07f7a24e602bc8d1834ebfef5fcf890ae`. The committed
+baseline-to-revision inventory contains 106 changed paths across the
+generation plans, emulator/collector, run-data processing, local validity,
+tests and unrelated project work. At review, the worktree had no staged
+paths, 49 unstaged tracked paths and 35 untracked paths, including unrelated
+user recordings and generated artifacts; those files were not reverted or
+included in the generation review. Commit history was checked in addition to
+the net diff, including the original generation-state/emitter work,
+canonicalization, dynamic-target handling and multi-run changes.
+
+| Retained or removed item | Review finding and disposition |
+|---|---|
+| Old generation-aware emitter, whole-state/per-PC selectors, legacy validity metadata, write-event dispatch and semantic report | Removed. No `run_generation`, `ValidityMetadata`, old mismatch-selector or legacy write-event identifiers remain in production. `--generation-aware` is not retained as an alias; `--local-validity-shadow` has no special diagnostic. |
+| Local candidate inventory, semantic bodies, local validity units/index and runtime write hooks | Retained for the local emitter. `printSimpleCLocalValidity` consumes `SemanticInventoryBuilder`, `buildLocalValidityUnits` and `buildLocalValidityIndex`; `system-inc.h` initializes tracking and calls the local write hook for RAM writes. Multi-recording, local index/reference, semantic-body, and unknown-code regressions exercise this path. |
+| Generation-state materialization, source provenance and representative canonicalization | Retained for local multi-recording and the separate file-indexed `--generation-state` assembly workflow. The focused multi-recording script compares one-file assembly with each selected file/generation, and canonicalization tests cumulative overlays, restored aliases and collision-safe equality. |
+| `GenerationMemoryTracking` and opcode-site evidence helpers | Removed after the production-call audit found no consumer beyond entry-zero collection and test-only opcode-site assertions. The collector retains its existing write/execution tracking behavior; `CodeByteObservation`, `OpcodeSiteEvidence`, `collectOpcodeSiteEvidence` and `OpcodeSite.h` have no remaining references. |
+| Shadow comparison module, hooks, benchmark rendering, helper and shadow-state driver | Removed. Independent local index/write benchmark workloads and local write tracking remain. The `local-validity-shadow-check.h` and shadow-state assertions were retired; `generation-shadow-writes.s` was restored separately as a functional self-modifying-code fixture, not as a shadow-comparison test. |
+| Run-data fields | No field is proven legacy-only. Keep/remove decisions and producers/consumers remain as recorded in 7r.5–7r.D2; in particular, retain `ExecutedInstructionVariants` conservatively despite the absence of a current production reader. |
+| Historical generation assembly fixtures | Keep as source artifacts referenced by the historical design/implementation records; they do not build into production. The active suite uses the multi-recording fixtures, the same-block failure fixture, and selected local-validity behavior fixtures. |
+
+The previously run focused regressions passed after the review cleanup:
+`ninja -C build`,
+`bash tests/generation-local-multi-test.sh build`, canonicalization,
+disassembly reuse, local-validity index/reference, semantic-body, collector
+and instruction-variant tests, and the local index/write benchmark. The
+multi-recording script also verifies the unchanged same-block failure at
+`$0300`. `cd tests && ./run-tests.sh ../build` reaches
+the pre-existing `a2mcp transcript reboot differs from its baseline` failure.
+To disposition it, the same reboot transcript command was run from a clean
+worktree at the review baseline and from the current revision: both fail
+against `tests/mcp/reboot.expected` at the same transcript stage (after
+response 2). The baseline run produces 4,041 lines / 158,362 bytes and the
+current run 4,040 lines / 158,359 bytes; their IO diagnostics differ, but
+neither result is caused by the generation cleanup. The expected transcript
+contains four JSON responses and no diagnostic stream. No a2mcp or unrelated
+host changes were made to conceal this existing failure.
+
+The review found no other retained production path serving only the retired
+emitter or shadow comparator. The data-field audit remains intentionally
+conservative: unconsumed execution variants are not removed speculatively.
+
+**Progress 7r — ported local behavior comparisons (2026-12-05):** The legacy
+`generation-switch-test.sh` had observable local-validity cases mixed with
+legacy-emitter and implementation-shape assertions. The new
+`tests/generation-local-behavior-test.py`, added to `tests/run-tests.sh`,
+compares local generated execution against `a2run` RAM, registers, filtered
+instruction traces, probes and cycle totals using the historical yield/probe
+driver. The trace comparison starts at `$0300`, filters to emitted cycle
+markers, and compensates generated cycles; terminal-suffix parity passes.
+`tests/generation-local-multi-test.sh` continues to pass its multi-recording
+interpreter comparisons.
+The built CLI help lists only `--generation-local-validity`; probes of
+`--generation-aware` and `--local-validity-shadow` return generic usage
+output without a special removed-feature diagnostic.
+
+The focused behavior test intentionally remains main-runner-failing while
+these expected-success behaviors are broken. The exact command
+`cd tests && python3 generation-local-behavior-test.py ../build` reports:
+
+| Fixture | Observed mismatch |
+|---|---|
+| unrelated store | Generated replay fails with `Unsupported local generation at $0300`. |
+| indirect store | Generated replay fails with `Unsupported local generation at $0300`. |
+| indexed store | Generated replay fails with `Unsupported local generation at $0320`. |
+| timing | Generated replay fails with `Unsupported local generation at $0320`. |
+| overlay | Interpreter emits five probes; generated execution emits four and omits `$030A`, at cycle budgets 1 and 1000. RAM, registers and normalized instruction traces otherwise match. |
+| site control flow | At both budgets, RAM `$0200..$0201` is `8c11` in the interpreter and `ff11` in generated execution; X is `9D` versus `F8`. The default RTS/STA driver assertion and the patched RTS driver assertion also fail. |
+| terminal suffix | RAM, registers, normalized instruction trace, probes and compensated cycle totals match the interpreter. |
+
+`ninja -C build` and `bash tests/generation-local-multi-test.sh build` pass.
+`cd tests && ./run-tests.sh ../build` now reaches the new behavior test and
+stops on the listed parity failures, before the previously documented
+`a2mcp` transcript failure. No production behavior was changed to address
+these findings. Add the following to future local-validity behavior work,
+not as Phase 7r cleanup fixes:
+
+- Make unrelated and indirect stores at `$0300` executable without the
+  unsupported-generation failure.
+- Make indexed-store and timing fixtures at `$0320` execute with interpreter
+  parity.
+- Preserve the `$030A` probe in overlay dispatch.
+- Correct RTS/STA site-control-flow execution and compare RAM, registers,
+  probes and cycles with the interpreter.
+
+The new comparison suite ports the relevant observable behaviors; source
+shape checks, legacy generation selectors and shadow-comparison assertions
+remain intentionally retired.
+
+The deleted `generation-shadow-writes.s` fixture was restored because it
+exercises three useful 6502 self-modifying write forms against executable
+bytes at `$0340`: read-modify-write (`INC`), indirect `STA`, and indexed
+`STA`. It is now run by the existing local-validity behavior harness and
+compared with interpreter RAM and registers; its case passes. The old
+`local-validity-writes-driver.c` shadow-state checks and shadow helper were
+not restored because they assert removed implementation internals. No new
+assembly scenario or dedicated driver was added. The deleted unknown-opcode
+driver was not restored because the active multi-recording regression
+already exercises fail-closed handling for unknown code.
+
+No other deleted driver was restored as part of this fixture port. The
+behavior harness run after this port still reports the previously documented
+failures for unrelated/indirect writes, indexed/timing cases, overlay probes,
+and site-control-flow parity; the restored write-pattern case passes. These
+failures remain future-work TODOs, not Phase 7r fixes.
+
+The generation-specific Gate 7r removal, schema and history-review criteria
+are complete, with the local behavior fixes above explicitly deferred to
+future work. The current repository test command returns nonzero on the
+ported behavior mismatches before reaching the separately reproduced a2mcp
+baseline failure; that a2mcp issue remains documented for follow-up and the
+full suite is not reported as passing.
+
+### Phase 7f: compact code-view inventory for local alternatives
+
+This phase targets the large number of small generation changes and the
+processing cost of distinct joint vectors. It evolves the remaining local
+path in bounded slices, rather than introducing another parallel emitter. A view
+describes translated code and evidence; it does not replace the live RAM
+used by the generated program. Start with one view and leave large-view
+discovery and runtime view switching to Phase 7h. Limit integration here to
+histories for which that single-view model is supported: do not fold a known
+large replacement into the same option namespace and then treat its old and
+new local choices as freely composable. Preserve or explicitly reject such
+cases until 7h supplies a safe transition.
+
+- **[TASK 7f.1] Bound the workload and model.** Using the 7e baseline, count
+  unique exact states, observed local changes and repeated/restored local
+  bodies, along with `Disas`/inventory counts and peak RSS. Include the
+  first-512 sample and, within a stated memory/time budget, first-4096 and
+  first-8000. Identify how cumulative segments, first observations, executed
+  variants, dynamic operands, branch evidence, mappings and `--code-at`
+  reach the current inventory. Distinguish an observed instruction from a
+  saved byte and an exact snapshot representative from a semantic body.
+- **[DECISION 7f.D1] Define the view and update contract.** Specify the
+  address/mapping representation, ownership and sharing, interval and entry
+  identities, instruction boundaries, option signatures, provenance and
+  unknown bytes. Define how an incremental cumulative segment updates the
+  view without treating untouched bytes as new evidence, and how repeated
+  bodies/options are interned with collision-checked equality. Specify CFG
+  invalidation for size, incoming and outgoing edges, overlapping streams,
+  mappings and dynamic operands; use full rediscovery or explicit rejection
+  when a safe incremental result cannot be established. Decide which
+  existing `SemanticBody`, `LocalValidityUnits`, `Disas` and cache interfaces
+  to revise or remove. Use saved baselines, existing tests or a prior revision
+  for bounded comparison; do not restore the retired emitter.
+- **[TASK 7f.2] Model local option insertion.** Add a focused model test and
+  implement a fixed view plus sparse options: extract the prior code as the
+  first option, insert a distinct evidenced alternative, reuse it on repeated
+  switches and restore, and support additional alternatives when real
+  evidence warrants them. Preserve
+  fixed code and exact entry/evidence identity. Base focused cases on observed
+  changes and necessary invariants; cover overlapping extents when relevant
+  to supported evidence. Never split through an instruction or infer an
+  executed alternative from a segment alone.
+- **[TASK 7f.3] Preserve dependencies and histories.** Integrate cumulative
+  updates and evidence without retaining a full state per local combination.
+  Keep per-file generation provenance and aliases, unknown and mapping
+  distinctions, static operands, independently recorded branch targets and
+  code-at assertions. Test separate recordings, restores, incomplete
+  segments and forced hash collisions; do not merge unrelated histories or
+  silently accept an unsupported composition.
+- **[TASK 7f.4] Compare inventories before emission.** On small existing
+  fixtures, compare entry/body/continuation semantics, complete static
+  constraints, supported edges and explicit rejections with a saved baseline
+  or prior revision of the materialized analysis. Explain intentional
+  differences, including existing limitations; supplement the comparison
+  with interpreter behavior rather than treating the old path as a
+  correctness oracle. Include a local
+  alternative not present in the initial image and a dynamic operand that
+  overlaps a static byte in another stream.
+- **[TASK 7f.5] Demonstrate scaling and integrate.** Use a synthetic
+  recording with a fixed set of independent two-choice sites and increasing
+  repeated and distinct joint vectors. Report retained/transient bytes,
+  peak RSS, elapsed time, `Disas` runs, stored bodies and option sets; show
+  that code-model storage and decoding do not scale as full program size
+  times joint-vector count when local evidence is unchanged. Account
+  separately for unavoidable input and provenance growth. Connect the
+  approved inventory to the local path incrementally, replacing obsolete
+  analysis as it is superseded; preserve ordinary fixed blocks, local
+  validity and unknown rejection. Compare against a saved baseline or prior
+  revision. Run the focused suite and bounded Bolo measurements.
+- **[TASK 7f.6] Simplify replaced code.** Remove or consolidate duplicate
+  inventory construction, temporary adapters and obsolete data structures
+  made unnecessary by this slice, after checking all callers. Identify any
+  temporary test-only comparison helper and its removal condition; do not
+  retain a parallel production emitter. Retain required tracking,
+  diagnostics, debug and probe behavior. Record remaining legacy paths.
+
+**Gate 7f:** Review exact invariants, evidence and output comparisons,
+structural scaling and measured 512/4096/8000 costs. If safe incremental CFG
+reuse is not established, retain a bounded fallback or explicit rejection;
+do not claim the memory goal is met merely because generated C is smaller.
+
+### Phase 7g: general local layouts and continuations
+
+Build on the 7f view and the unresolved Phase 7d evidence work. The current
+`isRTSAndSTA` tests actual instruction kinds; it is not a generic
+changed-length rule. Replace both its entry and continuation uses, not just
+its name or diagnostic. Do not treat absence of an execution record as proof
+that a snapshot byte is impossible.
+
+- **[TASK 7g.1] Establish the cases.** Trace the existing entry and
+  continuation eligibility, including the two-signature and one-continuation
+  restrictions, suffix write checks and current cycle charging. Complete
+  applicable 7d.1/7d.3 evidence investigation using the shortest
+  reproducer; identify which outcomes are evidence gaps versus layout
+  limitations. Retain the compact Bolo RTS/STA example only where positive
+  execution evidence supports both bodies.
+- **[DECISION 7g.D1] Define generic layout semantics.** Specify selection and
+  complete static-byte validation for different lengths and successors,
+  terminal versus fall-through alternatives, multiple continuations, external
+  entries, overlapping instruction streams and same-block writes. Define
+  when a shorter terminal alternative can omit its unreachable suffix, how
+  independent suffix entries remain valid, and when choices must be coupled
+  or rejected. Account for instruction and block cycles, return addresses,
+  yield, debug and probes at every split. Do not broaden acceptance based on
+  the two opcode names.
+- **[TASK 7g.2] Add focused layout regressions.** Exercise the existing
+  RTS/STA example and extract further cases from real programs when available.
+  A small non-RTS/STA case is justified to verify that the replacement is
+  generic rather than a renamed opcode exception. Add overlap, multiple
+  alternatives or partial-installation cases when observed or needed to
+  verify the chosen invariant, not as a speculative feature matrix. Compare
+  supported paths with the interpreter and verify explicit rejection where
+  evidence is insufficient.
+- **[TASK 7g.3] Implement generic region and continuation selection.** Use
+  the approved shared body/option model and targeted safe boundaries; preserve
+  contiguous fixed prefixes and full signature validation. Handle or
+  explicitly reject same-block suffix mutations and coupled combinations.
+  Remove `isRTSAndSTA` and its opcode-specific eligibility/diagnostics once
+  equivalent evidenced cases work; do not add another opcode-pair exception.
+- **[TASK 7g.4] Verify behavior and source shape.** Compare PC, registers,
+  flags, stack, RAM, I/O, cycles, yield and debug/probe events against
+  `a2run` at equivalent boundaries, using the project's simplified cycle
+  model. Run the focused generation suite; inspect emitted fixed prefixes
+  and local choices for unnecessary per-instruction guards. Regenerate and
+  replay the shortest supported Bolo case before a longer recording; record
+  missing execution evidence and first unsupported PC separately from defects.
+
+**Gate 7g:** Review generality, removed special cases, overlap/evidence and
+continuation safety, interpreter parity and generated shape before treating
+changed-layout support as complete.
+
+### Phase 7h: large replacement views and whole-dispatch transitions
+
+This phase adds the separate large-replacement mechanism on top of 7f and
+7g; it is not a per-basic-block switch replicated across a long range. The
+base Bolo relocation and EOS disk-loaded code are representative workloads,
+not patterns or addresses to recognize specially.
+
+- **[TASK 7h.1] Investigate large-transition evidence.** Inspect available
+  base Bolo and EOS image/recording pairs and the collector's actual segment
+  and execution evidence. Report changed address extents, instruction
+  coverage, gaps, incoming/outgoing entries, mapping and the chronology that
+  is actually known. Determine whether a large replacement is fragmented
+  across saved generations and whether execution occurs while it is being
+  installed. Do not align recordings from different images or infer a
+  complete write log or atomic commit from segment order.
+- **[TASK 7h.1a] Compare compatible recordings.** For available recordings
+  of the same image, compare startup context and large replacement regions,
+  actual evidenced writer/overwrite conditions and resulting code/mapping;
+  separately compare the local options each recording exposes. Record
+  overlap, disagreements, gaps and provenance without requiring matching
+  cycle counts or generation indices. State whether the collector evidence
+  can establish the hypothesized common transitions; collect or inspect
+  additional real-run evidence only if needed and available.
+- **[DECISION 7h.D1] Choose discovery and promotion.** Define a deterministic,
+  measurable policy for grouping evidenced changes into a coherent large
+  replacement, including fragmented observations, overlaps, gaps and
+  uncertain boundaries. Compare footprint, changed instruction/body counts,
+  number of local dispatches and estimated emitted/runtime cost; choose a
+  threshold only from measured tradeoffs, with documented tie-breaking and
+  fallback. Specify how to distinguish a broad replacement from many
+  independent small patches. If evidence cannot establish a supported view
+  and transition, keep a safe local representation or reject affected
+  execution explicitly; never promote on size alone as proof of atomicity.
+  Define how independently reconstructed compatible histories align matching
+  views and union evidenced small options without importing another file's
+  chronology. Retain separate views or reject unresolved conflicts.
+- **[TASK 7h.2] Construct successor views.** Use a real replacement or a
+  minimal extraction of one to implement the chosen view construction. Derive a full
+  successor from its predecessor, retaining unaffected fixed code and valid
+  outside option sets; remove predecessor fixed bodies and option sets in
+  the replaced region and insert only supported replacement code. Test
+  relevant boundaries, later local alternatives and restoration when
+  supported by actual evidence or required to validate the representation.
+  Preserve per-view entry/edge/mapping and provenance semantics and share
+  immutable data without aliasing mutable updates.
+- **[DECISION 7h.D2] Define runtime transition and emission.** Specify how
+  actual writes and mapping changes invalidate relevant view and local
+  validity, how a complete candidate is distinguished and validated at safe
+  execution boundaries, and how unknown, partial or ambiguous states fail.
+  In particular, unaffected common code may execute during installation
+  without committing to a guessed view. Define cross-view calls, returns,
+  dynamic targets, same-block writes, reset, host mutations, cycle/yield and
+  probe boundaries; prevent stale cached choices and recursive dispatcher
+  growth. Specify handling of transitions back to a prior view and of
+  unrelated recording histories. A one-write sentinel is not a proof of
+  complete installation.
+- **[TASK 7h.3] Emit self-contained PC dispatchers.** Emit one logical PC
+  case set per supported full view, including inherited surviving code and
+  local choices as well as replaced code. A separate function per view is
+  one possible implementation; shared code is allowed if each view remains
+  complete and execution semantics are unchanged. Add safe runtime selection
+  and transfer without relying on generation sequence numbers. Show generated
+  snippets for fixed code, replacement, local alternatives and transfers;
+  verify small changes alone do not create a full dispatcher per checkpoint.
+- **[TASK 7h.4] Test installation and control flow.** Exercise observed
+  multi-block replacement and interaction with surviving code, using a
+  focused extraction when faster. Add partial-installation, restoration,
+  invalid/ambiguous signature or old-option leakage checks as needed to
+  validate the chosen safety invariant or reproduce actual behavior, not
+  to require support for arbitrary hypothetical writes. Compare observable
+  interpreter state and events at equivalent boundaries; unsupported tracked
+  partial states must fail before stale code executes.
+- **[TASK 7h.5] Validate representative workloads and cost.** With compatible
+  evidence, compare unpatched Bolo startup relocation separately from
+  gameplay, then an EOS replacement when its prerequisites are available.
+  Report actual reached checkpoints and gaps; use `a2run` as cycle oracle.
+  Measure view count, case and local-option counts, source/object sizes,
+  generation/compile time, peak RSS and replay cost for 512/4096/8000 and,
+  only within a documented resource budget, the full recording. Compare
+  against the same 7e inputs and report diagnostics and failures separately.
+  Where compatible multiple recordings are available, verify corresponding
+  large views and each recording's newly evidenced local options; report
+  missing proof and unsupported divergent transitions.
+- **[TASK 7h.6] Consolidate.** Remove replaced experimental state/selector
+  and dispatch machinery where no supported path or pending comparison needs
+  it; document anything intentionally retained and its removal gate. Keep
+  common emitters, explicit errors and correctness-critical write tracking.
+  Update the living design with approved semantics and measured limitations.
+
+**Gate 7h:** Review promotion evidence, threshold tradeoffs, complete
+per-view source shape, partial-write and restoration safety, representative
+parity and measured resource scaling. Do not enable a whole-view transition
+by default solely because a generated program compiles.
 
 ### Phase 8: IR and IR-C
 
 - **[DECISION 8.D1]** Map semantic bodies and validity operations to existing
-  IR or specify the smallest needed new IR operations. Specify versioned
-  entry identity and failure behavior before changing `GenIR`.
+  IR or specify the smallest needed new IR operations. Include complete
+  code views, local options and safe view transitions, and specify versioned
+  entry identity and failure behavior before changing `GenIR`. Identify
+  generation analysis and data-structure processing in `PrintSimpleC.cpp`
+  that both backends actually need; factor it into shared code as IR-C
+  integration establishes commonality. Keep Simple C-specific formatting and
+  emission in its writer, reuse existing shared helpers, and remove redundant
+  processing rather than duplicating it or introducing a speculative framework.
 - **[TASK 8.1]** Add an IR test for one shared body and distinct bodies at
   one PC. Implement body/entry construction without enabling a default.
 - **[DECISION 8.D2]** Audit SSA, DCE, CFG simplification, liveness and IRC1
@@ -3264,9 +4435,15 @@ CFG reuse.
   interpreter registers, RAM and cycle events under the recording assumption.
 - **[TASK 8.4]** Add independent-site, same-block and overlay cases, one at
   a time, including unknown rejection and simplified page-cross cycle parity.
-  Test the relevant optimization levels.
-- **[TASK 8.5]** Measure output, compile and execution costs on the same
-  bounded fixtures. Present optimized IR/C snippets at Gate 8.
+  Include a large replacement with surviving code, local options in the
+  successor and partial-installation rejection. Test the relevant
+  optimization levels and ordering across view transitions.
+- **[TASK 8.5]** Generate and run an available `decoded/` program through
+  IR-C as early as its supported subset permits; compare useful execution
+  checkpoints with `a2run` and report the first blocker and evidence gaps.
+  Measure output, compile and execution costs on the same bounded real
+  workload and focused fixtures. Present optimized IR/C snippets, extracted
+  shared analysis and remaining backend-specific processing at Gate 8.
 
 ### Phase 9: representative validation and cleanup
 

@@ -10,7 +10,6 @@
 
 #include "Disas.h"
 #include "LocalValidityIndex.h"
-#include "LocalValidityShadow.h"
 #include "LocalValidityUnits.h"
 #include "SemanticBody.h"
 #include "SemanticKey.h"
@@ -66,10 +65,7 @@ namespace {
 
 using SimpleCCode = std::map<uint16_t, CPUInst>;
 
-static bool sameCode(
-    const SimpleCCode &a,
-    const SimpleCCode &b,
-    const std::set<uint16_t> &opcodeSites) {
+static bool sameCode(const SimpleCCode &a, const SimpleCCode &b) {
   if (a.size() != b.size())
     return false;
   auto ia = a.begin();
@@ -77,11 +73,6 @@ static bool sameCode(
   for (; ia != a.end(); ++ia, ++ib) {
     if (ia->first != ib->first)
       return false;
-    if (opcodeSites.count(ia->first)) {
-      if (ia->second.size != ib->second.size)
-        return false;
-      continue;
-    }
     if (ia->second.kind != ib->second.kind || ia->second.addrMode != ib->second.addrMode ||
         ia->second.size != ib->second.size)
       return false;
@@ -110,58 +101,6 @@ static bool simpleCInstFallsThrough(CPUInst inst) {
   }
 }
 
-static void printGenerationCheck(SimpleCWriter *f,
-                                 uint16_t pc,
-                                 unsigned cycleAdjustment,
-                                 bool afterSingleWrite = false,
-                                 uint16_t writePC = 0) {
-  if (pc >= 0xC100)
-    return;
-  if (afterSingleWrite) {
-    fprintf(f,
-            "      if (s_generation_dirty && s_generation_write_event_valid && "
-            "s_generation_last_write_origin == 0x%04x && "
-            "generation_write_affects_pc(0x%04x, s_generation_last_write_address, "
-            "s_generation_last_write_old_value, s_generation_last_write_new_value)) {\n",
-            writePC,
-            pc);
-  } else {
-    fprintf(f, "      if (s_generation_dirty) {\n");
-  }
-  fprintf(f,
-          "        int complete = generation_complete_match();\n"
-          "        if (complete == -2) { fprintf(stderr, \"Ambiguous generation state at "
-          "$%%04X\\n\", 0x%04x); error_handler(0x%04x); return; }\n",
-          pc,
-          pc);
-  fprintf(f,
-          "        int selected = generation_match_at_pc("
-          "complete >= 0 ? (unsigned)complete : s_active_generation, "
-          "0x%04x, complete >= 0);\n",
-          pc);
-  fprintf(f,
-          "        if (selected == -2) { fprintf(stderr, \"Ambiguous generation block at "
-          "$%%04X\\n\", 0x%04x); error_handler(0x%04x); return; }\n"
-          "        if (selected < 0) { fprintf(stderr, \"Unknown generation instruction at "
-          "$%%04X\\n\", 0x%04x); error_handler(0x%04x); return; }\n"
-          "        if (complete >= 0) s_generation_dirty = false;\n",
-          pc,
-          pc,
-          pc,
-          pc);
-  fprintf(f, "        if ((unsigned)selected != s_active_generation) {\n");
-  if (cycleAdjustment) {
-    fprintf(f, "          s_cycles -= %u;\n", cycleAdjustment);
-    fprintf(f, "          s_remaining_cycles += %u;\n", cycleAdjustment);
-  }
-  fprintf(f, "          s_pc = 0x%04x;\n", pc);
-  fprintf(f, "          s_active_generation = (unsigned)selected;\n");
-  fprintf(f, "          *branchTargetRef = branchTarget;\n");
-  fprintf(f, "          return;\n");
-  fprintf(f, "        }\n");
-  fprintf(f, "      }\n");
-}
-
 static bool instructionWritesMemory(CPUInst inst) {
   switch (inst.kind) {
   case CPUInstKind::ASL:
@@ -182,11 +121,6 @@ static bool instructionWritesMemory(CPUInst inst) {
   default:
     return false;
   }
-}
-
-static bool instructionHasSingleMemoryWrite(CPUInst inst) {
-  return instructionWritesMemory(inst) && inst.kind != CPUInstKind::BRK &&
-         inst.kind != CPUInstKind::JSR;
 }
 
 static bool memorySuffixContainsRange(const std::set<uint16_t> &suffixBytes,
@@ -236,42 +170,9 @@ static bool memoryWriteMayHitSuffix(CPUInst inst, const std::set<uint16_t> &suff
   return true;
 }
 
-static std::set<uint16_t> generationTransitionBoundaries(
-    const Disas &state,
-    const std::vector<std::pair<uint16_t, CPUInst>> &instructions,
-    const std::set<uint16_t> &dynamicOperands,
-    const std::set<uint16_t> &localOpcodeSites) {
-  std::set<uint16_t> boundaries;
-  std::set<uint16_t> suffixBytes;
-  for (size_t i = instructions.size(); i-- > 0;) {
-    const auto [pc, inst] = instructions[i];
-    if (i + 1 < instructions.size() && instructionWritesMemory(inst)) {
-      bool dynamicTarget = dynamicOperands.count(pc) || state.recordedOperandChanged(pc);
-      for (unsigned byteIndex = 1; !dynamicTarget && byteIndex < inst.size; ++byteIndex)
-        dynamicTarget = state.checkSelfModified((uint16_t)(pc + byteIndex)).has_value();
-
-      if (dynamicTarget || memoryWriteMayHitSuffix(inst, suffixBytes))
-        boundaries.insert(instructions[i + 1].first);
-    }
-
-    for (unsigned byteIndex = 0; byteIndex < inst.size; ++byteIndex) {
-      if ((byteIndex == 0 && localOpcodeSites.count(pc)) ||
-          (byteIndex && dynamicOperands.count(pc)))
-        continue;
-      suffixBytes.insert((uint16_t)(pc + byteIndex));
-    }
-  }
-  return boundaries;
-}
-
 } // namespace
 
-void Disas::printSimpleCPrologue(FILE *f, bool generationAware, bool localValidityShadow,
-                                 std::optional<bool> disk2ROM, bool localValidity) {
-  if (generationAware)
-    fprintf(f, "#define APPLE2TC_GENERATION_AWARE 1\n");
-  if (localValidityShadow)
-    fprintf(f, "#define APPLE2TC_LOCAL_VALIDITY_SHADOW 1\n");
+void Disas::printSimpleCPrologue(FILE *f, std::optional<bool> disk2ROM, bool localValidity) {
   if (localValidity)
     fprintf(f, "#define APPLE2TC_LOCAL_VALIDITY 1\n");
   fprintf(f, "\n#include \"apple2tc/system-inc.h\"\n\n");
@@ -295,15 +196,6 @@ void Disas::printSimpleCPrologue(FILE *f, bool generationAware, bool localValidi
   } else {
     fprintf(f, "  s_pc = 0x%04x;\n", *start_);
   }
-  if (generationAware)
-    fprintf(f,
-            "  s_active_generation = 0;\n"
-            "  s_generation_dirty = false;\n"
-            "  s_generation_write_event_valid = false;\n"
-            "  s_generation_write_origin = 0xFFFF;\n"
-            "  generation_initialize_validity();\n");
-  if (localValidityShadow)
-    fprintf(f, "  local_shadow_initialize();\n");
   if (localValidity)
     fprintf(f, "  local_validity_initialize();\n");
   fprintf(f, "}\n");
@@ -422,8 +314,7 @@ void Disas::printSimpleC(FILE *f) {
     ++it;
     if (!canDecodeCode(block.addr()))
       continue;
-    const AsmBlock *nextBlock = it != end ? &it->second : nullptr;
-    printSimpleCRange(&writer, block, nextBlock);
+    printSimpleCRange(&writer, block);
   }
 
   fprintf(f, "    default:\n");
@@ -443,65 +334,19 @@ public:
       : states_(states), initialAddress_(initialAddress), initialBytes_(initialBytes) {
     buildCandidateInventory();
   }
-  void emit(FILE *f, FILE *semanticReport, bool localValidityShadow);
   void emitLocal(FILE *f, bool disk2ROM, bool inputROM, FILE *semanticReport);
 
 private:
   void buildCandidateInventory();
 
   using Signature = std::vector<std::pair<uint16_t, uint8_t>>;
-  struct ValidityUnit {
-    std::map<uint16_t, uint8_t> constraints;
-  };
-  using PCValidityUnits = std::map<uint16_t, std::map<size_t, std::set<size_t>>>;
-  using AddressConstraints = std::map<uint16_t, std::vector<std::pair<size_t, uint8_t>>>;
-  struct ValidityMetadata {
-    std::vector<ValidityUnit> units;
-    std::vector<size_t> wholeStateUnits;
-    PCValidityUnits pcUnits;
-    AddressConstraints addressConstraints;
-    std::map<uint16_t, std::vector<std::pair<size_t, uint8_t>>> opcodeSiteDependencies;
-    std::set<uint16_t> trackedAddresses;
-    std::set<uint16_t> resumePCs;
-    std::set<uint16_t> dispatchPCs;
-    std::set<uint16_t> writeContinuationPCs;
-  };
-  struct BodyInventory {
-    std::map<std::string, size_t> sharedBodies;
-    std::vector<const std::string *> bodyByIndex;
-    std::map<uint16_t, std::map<size_t, std::vector<size_t>>> bodiesByPC;
-    std::set<size_t> dispatchedBodies;
-  };
 
   std::vector<Disas *> states_;
   uint16_t initialAddress_;
   const std::vector<uint8_t> &initialBytes_;
-  std::vector<SimpleCCode> stateCode_;
-  std::vector<std::map<uint16_t, uint32_t>> stateBlocks_;
-  std::set<uint16_t> codeBytes_;
   std::set<uint16_t> dynamicOperands_;
-  std::set<uint16_t> localOpcodeSites_;
-  std::vector<Signature> signatures_;
   std::vector<size_t> representativeStates_;
-  std::vector<std::vector<size_t>> representativeStateAliases_;
-  std::map<uint16_t, Disas::SimpleCOpcodeSite> opcodeSites_;
-
-  ValidityMetadata buildValidityMetadata();
-  void emitValidityTables(FILE *f, const ValidityMetadata &metadata);
-  void emitRuntimeHelpers(FILE *f, const ValidityMetadata &metadata);
-  BodyInventory buildBodyInventory(
-      const Disas::SimpleCGenerationContext &generation, const std::set<uint16_t> &resumePCs);
-  void emitDispatch(FILE *f, const BodyInventory &inventory, bool localValidityShadow);
-  void reportSemanticInventory(
-      FILE *f, const ValidityMetadata &metadata, const BodyInventory &reference);
 };
-
-void Disas::printSimpleCGenerations(
-    FILE *f, const std::vector<Disas *> &states, uint16_t initialAddress,
-    const std::vector<uint8_t> &initialBytes, FILE *semanticReport, bool localValidityShadow) {
-  SimpleCGenerationPlan(states, initialAddress, initialBytes).emit(
-      f, semanticReport, localValidityShadow);
-}
 
 void Disas::printSimpleCLocalValidity(
     FILE *f, const std::vector<Disas *> &states, uint16_t initialAddress,
@@ -511,77 +356,69 @@ void Disas::printSimpleCLocalValidity(
 }
 
 void SimpleCGenerationPlan::buildCandidateInventory() {
-  stateCode_.resize(states_.size());
-  stateBlocks_.resize(states_.size());
+  std::vector<SimpleCCode> stateCode(states_.size());
+  std::vector<std::map<uint16_t, uint32_t>> stateBlocks(states_.size());
   for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex) {
     const Disas &state = *states_[stateIndex];
-    for (const auto &[blockAddr, block] : state.asmBlocks()) {
+    for (const auto &[blockAddr, block] : state.asmBlocks_) {
       (void)blockAddr;
-      if (!state.canDecodeCode((uint16_t)block.addr()))
+      if (!state.canDecodeCode(static_cast<uint16_t>(block.addr())))
         continue;
-      stateBlocks_[stateIndex].emplace((uint16_t)block.addr(), block.size());
-      for (const auto [pc, inst] : block.instructions(&state)) {
-        const uint32_t instructionEnd = (uint32_t)pc + inst.size;
+      stateBlocks[stateIndex].emplace(static_cast<uint16_t>(block.addr()), block.size());
+      for (const auto &[pc, inst] : block.instructions(&state)) {
+        const uint32_t instructionEnd = static_cast<uint32_t>(pc) + inst.size;
         if (pc < 0xC100 && instructionEnd > 0xC000)
           throw std::runtime_error(format(
-              "--generation-aware does not support executable code in I/O at $%04X",
-              pc));
+              "Local generation does not support executable code in I/O at $%04X", pc));
         if (instructionEnd > 0x10000)
           throw std::runtime_error(format(
-              "--generation-aware does not support an instruction crossing $FFFF at $%04X",
-              pc));
-        auto [it, inserted] = stateCode_[stateIndex].emplace(pc, inst);
+              "Local generation does not support an instruction crossing $FFFF at $%04X", pc));
+        auto [it, inserted] = stateCode[stateIndex].emplace(pc, inst);
         if (!inserted &&
             (it->second.kind != inst.kind || it->second.addrMode != inst.addrMode ||
              it->second.size != inst.size))
           throw std::runtime_error(format(
-              "--generation-aware found conflicting instruction decodes at $%04X", pc));
-        for (unsigned i = 0; i < inst.size; ++i) {
-          uint16_t addr = (uint16_t)(pc + i);
-          if (addr < 0xC000)
-            codeBytes_.insert(addr);
-        }
+              "Local generation found conflicting instruction decodes at $%04X", pc));
       }
     }
   }
-  if (codeBytes_.empty())
-    throw std::runtime_error("--generation-aware found no low-memory code to emit");
+  if (std::all_of(stateCode.begin(), stateCode.end(), [](const auto &code) {
+        return code.empty();
+      }))
+    throw std::runtime_error("Local generation found no code to emit");
 
-  for (size_t stateIndex = 0; stateIndex < stateCode_.size(); ++stateIndex)
-    for (const auto &[pc, inst] : stateCode_[stateIndex]) {
+  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex)
+    for (const auto &[pc, inst] : stateCode[stateIndex]) {
       (void)inst;
       if (pc < 0xC000 && states_[stateIndex]->recordedOperandChanged(pc))
         dynamicOperands_.insert(pc);
     }
 
-  for (size_t stateIndex = 0; stateIndex < stateCode_.size(); ++stateIndex) {
-    for (const auto &[pc, inst] : stateCode_[stateIndex]) {
-      for (unsigned byteIndex = 1; byteIndex < inst.size; ++byteIndex) {
-        if (states_[stateIndex]->checkSelfModified((uint16_t)(pc + byteIndex))) {
+  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex)
+    for (const auto &[pc, inst] : stateCode[stateIndex])
+      for (unsigned byteIndex = 1; byteIndex < inst.size; ++byteIndex)
+        if (states_[stateIndex]->checkSelfModified(static_cast<uint16_t>(pc + byteIndex))) {
           dynamicOperands_.insert(pc);
           break;
         }
-      }
-    }
-  }
 
   std::set<uint16_t> instructionPCs;
-  for (const auto &code : stateCode_)
-    for (const auto &[pc, inst] : code) {
+  std::map<std::string, std::vector<size_t>> statesBySource;
+  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex) {
+    statesBySource[states_[stateIndex]->runDataPath_].push_back(stateIndex);
+    for (const auto &[pc, inst] : stateCode[stateIndex]) {
       (void)inst;
       instructionPCs.insert(pc);
     }
-  std::map<std::string, std::vector<size_t>> statesBySource;
-  for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex)
-    statesBySource[states_[stateIndex]->runDataPath_].push_back(stateIndex);
-  for (uint16_t pc : instructionPCs) {
+  }
+  for (uint16_t pc : instructionPCs)
     for (const auto &[sourcePath, sourceStates] : statesBySource) {
       (void)sourcePath;
       const CPUInst *referenceInst = nullptr;
       size_t referenceState = 0;
       for (size_t stateIndex : sourceStates) {
-        auto inst = stateCode_[stateIndex].find(pc);
-        if (inst != stateCode_[stateIndex].end()) {
+        auto inst = stateCode[stateIndex].find(pc);
+        if (inst != stateCode[stateIndex].end()) {
           referenceInst = &inst->second;
           referenceState = stateIndex;
           break;
@@ -592,1129 +429,47 @@ void SimpleCGenerationPlan::buildCandidateInventory() {
       for (size_t stateIndex : sourceStates) {
         if (stateIndex == referenceState)
           continue;
-        auto other = stateCode_[stateIndex].find(pc);
-        if (other == stateCode_[stateIndex].end() ||
+        auto other = stateCode[stateIndex].find(pc);
+        if (other == stateCode[stateIndex].end() ||
             other->second.size != referenceInst->size ||
             other->second.kind != referenceInst->kind ||
             other->second.addrMode != referenceInst->addrMode)
           continue;
-        for (unsigned i = 1; i < referenceInst->size; ++i) {
-          if (states_[referenceState]->peek((uint16_t)(pc + i)) !=
-              states_[stateIndex]->peek((uint16_t)(pc + i))) {
+        for (unsigned offset = 1; offset < referenceInst->size; ++offset)
+          if (states_[referenceState]->peek(static_cast<uint16_t>(pc + offset)) !=
+              states_[stateIndex]->peek(static_cast<uint16_t>(pc + offset))) {
             dynamicOperands_.insert(pc);
             break;
           }
-        }
         if (dynamicOperands_.count(pc))
           break;
       }
       if (dynamicOperands_.count(pc))
         break;
     }
-  }
 
-  using OpcodeVariantSources =
-      std::map<uint16_t, std::map<std::vector<uint8_t>, std::pair<CPUInst, Disas *>>>;
-  struct SourceInstructionEvidence {
-    std::set<uint16_t> firstObservedPCs;
-    std::map<uint16_t, std::set<uint8_t>> bytes;
-  };
-  std::map<std::string, SourceInstructionEvidence> instructionEvidenceBySource;
-  for (Disas *state : states_) {
-    if (!state->runData_ || !state->runData_->firstInstructions)
-      continue;
-    auto &sourceEvidence = instructionEvidenceBySource[state->runDataPath_];
-    for (const auto &[pc, instruction] : *state->runData_->firstInstructions) {
-      sourceEvidence.firstObservedPCs.insert(pc);
-      for (uint16_t offset = 0; offset < 3; ++offset)
-        sourceEvidence.bytes[(uint16_t)(pc + offset)].insert(instruction.bytes.d[offset]);
-    }
-    for (const auto &generation : state->runData_->generations)
-      for (const auto &segment : generation.code)
-        for (size_t offset = 0; offset < segment.bytes.size(); ++offset)
-          sourceEvidence.bytes[(uint16_t)(segment.addr + offset)].insert(segment.bytes[offset]);
-  }
-  OpcodeVariantSources opcodeVariantSources;
-  for (size_t stateIndex = 0; stateIndex < stateCode_.size(); ++stateIndex) {
-    Disas *state = states_[stateIndex];
-    for (const auto &[pc, inst] : stateCode_[stateIndex]) {
-      if (inst.isInvalid())
-        continue;
-      const uint8_t opcode = state->peek(pc);
-      std::vector<uint8_t> signature{opcode};
-      if (!dynamicOperands_.count(pc))
-        for (unsigned byteIndex = 1; byteIndex < inst.size; ++byteIndex)
-          signature.push_back(state->peek((uint16_t)(pc + byteIndex)));
-      const auto sourceEvidence = instructionEvidenceBySource.find(state->runDataPath_);
-      if (sourceEvidence == instructionEvidenceBySource.end() ||
-          !sourceEvidence->second.firstObservedPCs.count(pc))
-        continue;
-      bool evidenced = true;
-      for (size_t offset = 0; offset < signature.size(); ++offset) {
-        auto bytes = sourceEvidence->second.bytes.find((uint16_t)(pc + offset));
-        if (bytes == sourceEvidence->second.bytes.end() ||
-            !bytes->second.count(signature[offset])) {
-          evidenced = false;
-          break;
-        }
+  std::vector<Signature> signatures(states_.size());
+  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex)
+    for (const auto &[pc, inst] : stateCode[stateIndex])
+      for (unsigned offset = 0; offset < inst.size; ++offset) {
+        const uint16_t address = static_cast<uint16_t>(pc + offset);
+        if (address >= 0xC000 || (offset && dynamicOperands_.count(pc)))
+          continue;
+        signatures[stateIndex].emplace_back(address, states_[stateIndex]->peek(address));
       }
-      if (!evidenced)
-        continue;
-      auto &variants = opcodeVariantSources[pc];
-      variants.emplace(std::move(signature), std::make_pair(inst, state));
-    }
-  }
-
-  size_t nextOpcodeSiteId = 0;
-  for (const auto &[pc, variants] : opcodeVariantSources) {
-    std::set<uint8_t> opcodes;
-    for (const auto &[signature, source] : variants) {
-      (void)source;
-      opcodes.insert(signature.front());
-    }
-    if (opcodes.size() < 2)
-      continue;
-    localOpcodeSites_.insert(pc);
-    Disas::SimpleCOpcodeSite site;
-    site.id = nextOpcodeSiteId++;
-    for (const auto &[signature, source] : variants) {
-      Disas::SimpleCOpcodeSiteVariant variant{
-          signature.front(),
-          source.first,
-          source.second,
-          cpuInstCycles(source.first.kind, source.first.addrMode)};
-      variant.staticOperandByteCount = static_cast<uint8_t>(signature.size() - 1);
-      for (size_t i = 1; i < signature.size(); ++i)
-        variant.staticOperands[i - 1] = signature[i];
-      site.byteCount =
-          std::max(site.byteCount, static_cast<uint8_t>(1 + variant.staticOperandByteCount));
-      site.variants.push_back(variant);
-    }
-    opcodeSites_.emplace(pc, std::move(site));
-  }
-
-  signatures_.resize(states_.size());
-  for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex) {
-    for (const auto &[pc, inst] : stateCode_[stateIndex]) {
-      for (unsigned i = 0; i < inst.size; ++i) {
-        if (i == 0 && localOpcodeSites_.count(pc))
-          continue;
-        if (i && dynamicOperands_.count(pc))
-          continue;
-        uint16_t addr = (uint16_t)(pc + i);
-        if (addr >= 0xC000)
-          continue;
-        signatures_[stateIndex].emplace_back(addr, states_[stateIndex]->peek(addr));
-      }
-    }
-  }
 
   for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex) {
     size_t representative = 0;
     for (; representative < representativeStates_.size(); ++representative) {
       const size_t candidate = representativeStates_[representative];
-      if (signatures_[stateIndex] == signatures_[candidate] &&
-          sameCode(stateCode_[stateIndex], stateCode_[candidate], localOpcodeSites_) &&
-          stateBlocks_[stateIndex] == stateBlocks_[candidate])
+      if (signatures[stateIndex] == signatures[candidate] &&
+          sameCode(stateCode[stateIndex], stateCode[candidate]) &&
+          stateBlocks[stateIndex] == stateBlocks[candidate])
         break;
     }
-    if (representative == representativeStates_.size()) {
+    if (representative == representativeStates_.size())
       representativeStates_.push_back(stateIndex);
-      representativeStateAliases_.push_back({stateIndex});
-    } else {
-      representativeStateAliases_[representative].push_back(stateIndex);
-    }
   }
-}
-
-SimpleCGenerationPlan::ValidityMetadata SimpleCGenerationPlan::buildValidityMetadata() {
-  const std::vector<Disas *> &states = states_;
-  if (states.empty())
-    throw std::runtime_error("--generation-aware requires at least one materialized state");
-  const std::vector<size_t> &representativeStates = representativeStates_;
-  const std::set<uint16_t> &dynamicOperands = dynamicOperands_;
-  const std::set<uint16_t> &localOpcodeSites = localOpcodeSites_;
-
-  ValidityMetadata metadata;
-  auto &validityUnits = metadata.units;
-  auto &wholeStateValidityUnits = metadata.wholeStateUnits;
-  auto &pcValidityUnits = metadata.pcUnits;
-  auto &generationResumePCs = metadata.resumePCs;
-  auto &generationDispatchPCs = metadata.dispatchPCs;
-  auto &generationWriteContinuationPCs = metadata.writeContinuationPCs;
-  auto addConstraint = [](ValidityUnit &unit, uint16_t addr, uint8_t value) {
-    auto [it, inserted] = unit.constraints.emplace(addr, value);
-    if (!inserted && it->second != value)
-      throw std::runtime_error(format(
-          "--generation-aware found conflicting byte constraints at $%04X", addr));
-  };
-
-  for (const auto &[pc, site] : opcodeSites_) {
-    generationDispatchPCs.insert(pc);
-    generationResumePCs.insert(pc);
-    const unsigned firstSize = site.variants.front().instruction.size;
-    const bool sameSize = std::all_of(
-        site.variants.begin(), site.variants.end(), [firstSize](const auto &variant) {
-          return variant.instruction.size == firstSize;
-        });
-    const bool allFallThrough = std::all_of(
-        site.variants.begin(), site.variants.end(), [](const auto &variant) {
-          return simpleCInstFallsThrough(variant.instruction);
-        });
-    if (!sameSize || !allFallThrough) {
-      for (const auto &variant : site.variants) {
-        if (!simpleCInstFallsThrough(variant.instruction))
-          continue;
-        const uint16_t continuation = (uint16_t)(pc + variant.instruction.size);
-        generationDispatchPCs.insert(continuation);
-        generationResumePCs.insert(continuation);
-      }
-    }
-  }
-  for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
-    Disas &state = *states[representativeStates[candidate]];
-    for (const auto &[blockAddress, block] : state.asmBlocks_) {
-      (void)blockAddress;
-      if (!state.canDecodeCode((uint16_t)block.addr()))
-        continue;
-      if (block.addr() >= 0xC100)
-        continue;
-      generationDispatchPCs.insert((uint16_t)block.addr());
-      std::vector<std::pair<uint16_t, CPUInst>> instructions;
-      for (const auto &instruction : block.instructions(&state))
-        instructions.push_back(instruction);
-      auto boundaries =
-          generationTransitionBoundaries(state,
-                                         instructions,
-                                         dynamicOperands,
-                                         localOpcodeSites);
-      generationResumePCs.insert(boundaries.begin(), boundaries.end());
-      generationDispatchPCs.insert(boundaries.begin(), boundaries.end());
-      for (size_t i = 0; i + 1 < instructions.size(); ++i)
-        if (boundaries.count(instructions[i + 1].first) &&
-            instructionHasSingleMemoryWrite(instructions[i].second))
-          generationWriteContinuationPCs.insert(instructions[i + 1].first);
-    }
-  }
-  for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
-    ValidityUnit unit;
-    wholeStateValidityUnits.push_back(validityUnits.size());
-    for (const auto &[addr, byte] : signatures_[representativeStates[candidate]])
-      addConstraint(unit, addr, byte);
-    validityUnits.push_back(std::move(unit));
-  }
-
-  for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
-    const Disas &state = *states[representativeStates[candidate]];
-    for (const auto &[blockAddress, block] : state.asmBlocks_) {
-      if (!state.canDecodeCode((uint16_t)blockAddress))
-        continue;
-      std::vector<std::pair<uint16_t, CPUInst>> instructions;
-      for (const auto &instruction : block.instructions(&state))
-        instructions.push_back(instruction);
-      for (size_t first = 0; first < instructions.size(); ++first) {
-        const uint16_t pc = instructions[first].first;
-        if (!generationDispatchPCs.count(pc))
-          continue;
-        ValidityUnit unit;
-        const size_t unitIndex = validityUnits.size();
-        pcValidityUnits[pc][candidate].insert(unitIndex);
-        for (size_t index = first; index < instructions.size(); ++index) {
-          const auto &[instructionPC, inst] = instructions[index];
-          if (index != first && localOpcodeSites.count(instructionPC))
-            break;
-          for (unsigned i = 0; i < inst.size; ++i) {
-            if (i == 0 && localOpcodeSites.count(instructionPC))
-              continue;
-            if (i && dynamicOperands.count(instructionPC))
-              continue;
-            uint16_t addr = (uint16_t)(instructionPC + i);
-            if (addr < 0xC000)
-              addConstraint(unit, addr, state.peek(addr));
-          }
-        }
-        validityUnits.push_back(std::move(unit));
-      }
-    }
-  }
-
-  auto &addressConstraints = metadata.addressConstraints;
-  for (size_t unitIndex = 0; unitIndex < validityUnits.size(); ++unitIndex)
-    for (const auto &[addr, expected] : validityUnits[unitIndex].constraints)
-      addressConstraints[addr].emplace_back(unitIndex, expected);
-  auto &opcodeSiteDependencies = metadata.opcodeSiteDependencies;
-  for (const auto &[pc, site] : opcodeSites_)
-    for (uint8_t offset = 0; offset < site.byteCount; ++offset)
-        opcodeSiteDependencies[(uint16_t)(pc + offset)].emplace_back(site.id, offset);
-  for (auto &[addr, dependencies] : opcodeSiteDependencies) {
-    (void)addr;
-    std::sort(dependencies.begin(), dependencies.end());
-    dependencies.erase(
-        std::unique(dependencies.begin(), dependencies.end()), dependencies.end());
-  }
-  auto &trackedAddresses = metadata.trackedAddresses;
-  for (const auto &[addr, constraints] : addressConstraints) {
-    (void)constraints;
-    trackedAddresses.insert(addr);
-  }
-  for (const auto &[addr, dependencies] : opcodeSiteDependencies) {
-    (void)dependencies;
-    trackedAddresses.insert(addr);
-  }
-
-  return metadata;
-}
-
-void SimpleCGenerationPlan::emitValidityTables(
-    FILE *f, const ValidityMetadata &metadata) {
-  const auto &validityUnits = metadata.units;
-  const auto &wholeStateValidityUnits = metadata.wholeStateUnits;
-  const auto &addressConstraints = metadata.addressConstraints;
-  const auto &opcodeSiteDependencies = metadata.opcodeSiteDependencies;
-  const auto &trackedAddresses = metadata.trackedAddresses;
-
-  fprintf(f,
-          "\n/* One expected byte for a validity unit. */\n"
-          "/* unit indexes the mismatch counter; expected is the required byte at that address. */\n"
-          "typedef struct {\n"
-          "  size_t unit;\n"
-          "  uint8_t expected;\n"
-          "} generation_validity_constraint_t;\n"
-          "/* Sorted by address; first/count select this address's constraints. */\n"
-          "typedef struct {\n"
-          "  uint16_t address;\n"
-          "  size_t first;\n"
-          "  size_t count;\n"
-          "  size_t site_first;\n"
-          "  size_t site_count;\n"
-          "} generation_validity_address_t;\n");
-  fprintf(f,
-          "typedef struct {\n"
-          "  size_t site;\n"
-          "  uint8_t offset;\n"
-          "} generation_opcode_site_dependency_t;\n");
-  fprintf(f,
-          "/* Maps candidate generation IDs to whole-state mismatch-counter indexes. */\n");
-  fprintf(f, "static const size_t s_generation_whole_state_units[%zu] = {",
-          wholeStateValidityUnits.size());
-  for (size_t i = 0; i < wholeStateValidityUnits.size(); ++i)
-    fprintf(f, "%s%zu", i ? ", " : "", wholeStateValidityUnits[i]);
-  fprintf(f, "};\n");
-
-  size_t constraintCount = 0;
-  for (const auto &[addr, constraints] : addressConstraints) {
-    (void)addr;
-    if (constraints.size() > std::numeric_limits<size_t>::max() - constraintCount)
-      throw std::runtime_error("--generation-aware validity constraint count overflows size_t");
-    constraintCount += constraints.size();
-  }
-  fprintf(f,
-          "static const generation_validity_constraint_t "
-          "s_generation_validity_constraints[%zu] = {\n",
-          constraintCount);
-  size_t constraintOffset = 0;
-  for (const auto &[addr, constraints] : addressConstraints) {
-    (void)addr;
-    for (const auto &[unit, expected] : constraints) {
-      fprintf(f, "  {%zu, 0x%02x},\n", unit, expected);
-      ++constraintOffset;
-    }
-  }
-  assert(constraintOffset == constraintCount);
-  fprintf(f, "};\n");
-
-  size_t siteDependencyCount = 0;
-  for (const auto &[addr, dependencies] : opcodeSiteDependencies) {
-    (void)addr;
-    if (dependencies.size() > std::numeric_limits<size_t>::max() - siteDependencyCount)
-      throw std::runtime_error("--generation-aware opcode-site dependency count overflows size_t");
-    siteDependencyCount += dependencies.size();
-  }
-  fprintf(
-      f,
-      "static const generation_opcode_site_dependency_t "
-      "s_generation_opcode_site_dependencies[%zu] = {\n",
-      std::max<size_t>(1, siteDependencyCount));
-  if (!siteDependencyCount)
-    fprintf(f, "  {0, 0},\n");
-  else
-    for (const auto &[addr, dependencies] : opcodeSiteDependencies) {
-      (void)addr;
-      for (const auto &[site, offset] : dependencies)
-        fprintf(f, "  {%zu, %u},\n", site, offset);
-    }
-  fprintf(f, "};\n");
-
-  fprintf(f,
-          "static const generation_validity_address_t "
-          "s_generation_validity_addresses[%zu] = {\n",
-          trackedAddresses.size());
-  constraintOffset = 0;
-  size_t siteDependencyOffset = 0;
-  for (uint16_t addr : trackedAddresses) {
-    auto constraints = addressConstraints.find(addr);
-    auto dependencies = opcodeSiteDependencies.find(addr);
-    const size_t count =
-        constraints == addressConstraints.end() ? 0 : constraints->second.size();
-    const size_t dependencyCount = dependencies == opcodeSiteDependencies.end()
-                                       ? 0
-                                       : dependencies->second.size();
-    fprintf(f,
-            "  {0x%04x, %zu, %zu, %zu, %zu},\n",
-            addr,
-            constraintOffset,
-            count,
-            siteDependencyOffset,
-            dependencyCount);
-    constraintOffset += count;
-    siteDependencyOffset += dependencyCount;
-  }
-  fprintf(f, "};\n");
-  fprintf(f,
-          "static uint8_t s_generation_opcode_site_bytes[%zu][3];\n"
-          "static size_t s_generation_opcode_site_states[%zu];\n"
-          "static void generation_resolve_opcode_site(size_t site) {\n"
-          "  switch (site) {\n",
-          std::max<size_t>(1, opcodeSites_.size()),
-          std::max<size_t>(1, opcodeSites_.size()));
-  for (const auto &[pc, site] : opcodeSites_) {
-    fprintf(
-        f,
-        "  case %zu: {\n"
-        "    size_t matched = SIZE_MAX;\n"
-        "    bool multiple = false;\n",
-        site.id);
-    for (size_t variant = 0; variant < site.variants.size(); ++variant) {
-      const auto &siteVariant = site.variants[variant];
-      fprintf(
-          f,
-          "    if (s_generation_opcode_site_bytes[%zu][0] == 0x%02x",
-          site.id,
-          siteVariant.opcode);
-      for (size_t byte = 0; byte < siteVariant.staticOperandByteCount; ++byte)
-        fprintf(
-            f,
-            " && s_generation_opcode_site_bytes[%zu][%zu] == 0x%02x",
-            site.id,
-            byte + 1,
-            siteVariant.staticOperands[byte]);
-      fprintf(
-          f,
-          ") { if (matched != SIZE_MAX) multiple = true; else matched = %zu; }\n",
-          variant);
-    }
-    fprintf(
-        f,
-        "    s_generation_opcode_site_states[%zu] = multiple ? SIZE_MAX : matched;\n"
-        "    break;\n"
-        "  }\n",
-        site.id);
-  }
-  fprintf(f, "  default: break;\n  }\n}\n");
-  fprintf(
-      f,
-      "static void generation_update_opcode_site_state(size_t site, uint8_t offset, "
-      "uint8_t value) {\n"
-      "  if (offset >= 3) return;\n"
-      "  s_generation_opcode_site_bytes[site][offset] = value;\n"
-      "  generation_resolve_opcode_site(site);\n"
-      "}\n"
-      "static void generation_initialize_opcode_sites(void) {\n");
-  for (const auto &[pc, site] : opcodeSites_) {
-    for (uint8_t offset = 0; offset < site.byteCount; ++offset)
-      fprintf(
-          f,
-          "  s_generation_opcode_site_bytes[%zu][%u] = s_ram[0x%04x];\n",
-          site.id,
-          offset,
-          static_cast<uint16_t>(pc + offset));
-    fprintf(f, "  generation_resolve_opcode_site(%zu);\n", site.id);
-  }
-  fprintf(f, "}\n");
-}
-
-void SimpleCGenerationPlan::emitRuntimeHelpers(
-    FILE *f, const ValidityMetadata &metadata) {
-  const auto &validityUnits = metadata.units;
-  const auto &wholeStateValidityUnits = metadata.wholeStateUnits;
-  const auto &pcValidityUnits = metadata.pcUnits;
-  const auto &generationDispatchPCs = metadata.dispatchPCs;
-  const auto &generationWriteContinuationPCs = metadata.writeContinuationPCs;
-  const auto &representativeStates = representativeStates_;
-
-  fprintf(f,
-          "/* Counter: number of this unit's expected bytes that differ from RAM. */\n"
-          "static size_t s_generation_validity_mismatches[%zu];\n"
-          "static bool s_generation_validity_initialized = false;\n",
-          validityUnits.size());
-  fprintf(f,
-          "\nstatic void generation_initialize_validity(void) {\n"
-          "  memset(s_generation_validity_mismatches, 0, "
-          "sizeof(s_generation_validity_mismatches));\n"
-          "  for (size_t i = 0; i < sizeof(s_generation_validity_addresses) / "
-          "sizeof(s_generation_validity_addresses[0]); ++i) {\n"
-          "    const generation_validity_address_t *address = "
-          "&s_generation_validity_addresses[i];\n"
-          "    for (size_t j = 0; j < address->count; ++j) {\n"
-          "      const generation_validity_constraint_t *constraint = "
-          "&s_generation_validity_constraints[address->first + j];\n"
-          "      if (s_ram[address->address] != constraint->expected)\n"
-          "        ++s_generation_validity_mismatches[constraint->unit];\n"
-          "    }\n"
-          "  }\n"
-          "  generation_initialize_opcode_sites();\n"
-          "  s_generation_validity_initialized = true;\n"
-          "}\n");
-  fprintf(f,
-          "\nstatic bool generation_track_write(uint16_t addr, uint8_t old_value, "
-          "uint8_t new_value) {\n"
-          "  if (!s_generation_validity_initialized || addr >= 0xC000 || "
-          "old_value == new_value)\n"
-          "    return false;\n"
-          "  size_t low = 0;\n"
-          "  size_t high = sizeof(s_generation_validity_addresses) / "
-          "sizeof(s_generation_validity_addresses[0]);\n"
-          "  while (low < high) {\n"
-          "    size_t middle = low + (high - low) / 2;\n"
-          "    if (s_generation_validity_addresses[middle].address < addr)\n"
-          "      low = middle + 1;\n"
-          "    else\n"
-          "      high = middle;\n"
-          "  }\n"
-          "  if (low == sizeof(s_generation_validity_addresses) / "
-          "sizeof(s_generation_validity_addresses[0]) ||\n"
-          "      s_generation_validity_addresses[low].address != addr)\n"
-          "    return false;\n"
-          "  const generation_validity_address_t *address = "
-          "&s_generation_validity_addresses[low];\n"
-          "  for (size_t i = 0; i < address->site_count; ++i) {\n"
-          "    const generation_opcode_site_dependency_t *dependency = "
-          "&s_generation_opcode_site_dependencies[address->site_first + i];\n"
-          "    generation_update_opcode_site_state(dependency->site, dependency->offset, "
-          "new_value);\n"
-          "  }\n"
-          "  bool changed = false;\n"
-          "  for (size_t i = 0; i < address->count; ++i) {\n"
-          "    const generation_validity_constraint_t *constraint = "
-          "&s_generation_validity_constraints[address->first + i];\n"
-          "    bool old_matches = old_value == constraint->expected;\n"
-          "    bool new_matches = new_value == constraint->expected;\n"
-          "    if (old_matches == new_matches)\n"
-          "      continue;\n"
-          "    changed = true;\n"
-          "    if (new_matches) {\n"
-          "      if (s_generation_validity_mismatches[constraint->unit] == 0) {\n"
-          "        fprintf(stderr, \"Generation validity counter underflow at $%%04X\\n\", addr);\n"
-          "        abort();\n"
-          "      }\n"
-          "      --s_generation_validity_mismatches[constraint->unit];\n"
-          "    } else {\n"
-          "      ++s_generation_validity_mismatches[constraint->unit];\n"
-          "    }\n"
-          "  }\n"
-          "  return changed;\n"
-          "}\n");
-
-  if (!generationWriteContinuationPCs.empty()) {
-    fprintf(f,
-            "\nstatic bool generation_write_affects_pc(uint16_t pc, uint16_t addr, "
-            "uint8_t old_value, uint8_t new_value) {\n"
-            "  if (addr >= 0xC000 || old_value == new_value)\n"
-            "    return false;\n"
-            "  size_t low = 0;\n"
-            "  size_t high = sizeof(s_generation_validity_addresses) / "
-            "sizeof(s_generation_validity_addresses[0]);\n"
-            "  while (low < high) {\n"
-            "    size_t middle = low + (high - low) / 2;\n"
-            "    if (s_generation_validity_addresses[middle].address < addr)\n"
-            "      low = middle + 1;\n"
-            "    else\n"
-            "      high = middle;\n"
-            "  }\n"
-            "  if (low == sizeof(s_generation_validity_addresses) / "
-            "sizeof(s_generation_validity_addresses[0]) ||\n"
-            "      s_generation_validity_addresses[low].address != addr)\n"
-            "    return false;\n"
-            "  const generation_validity_address_t *address = "
-            "&s_generation_validity_addresses[low];\n"
-            "  for (size_t i = 0; i < address->count; ++i) {\n"
-            "    const generation_validity_constraint_t *constraint = "
-            "&s_generation_validity_constraints[address->first + i];\n"
-            "    switch (pc) {\n");
-    for (uint16_t pc : generationWriteContinuationPCs) {
-      const auto &candidates = pcValidityUnits.at(pc);
-      std::set<size_t> relevantUnits;
-      for (const auto &[candidate, units] : candidates) {
-        (void)candidate;
-        relevantUnits.insert(units.begin(), units.end());
-      }
-      fprintf(f, "    case 0x%04x:\n      if (", pc);
-      bool first = true;
-      for (size_t unit : relevantUnits) {
-        fprintf(
-            f,
-            "%sconstraint->unit == %zu",
-            first ? "" : " || ",
-            unit);
-        first = false;
-      }
-      fprintf(f,
-              ") {\n"
-              "        bool old_matches = old_value == constraint->expected;\n"
-              "        bool new_matches = new_value == constraint->expected;\n"
-              "        if (old_matches != new_matches) return true;\n"
-              "      }\n"
-              "      break;\n");
-    }
-    fprintf(f,
-            "    default: return false;\n"
-            "    }\n"
-            "  }\n"
-            "  return false;\n"
-            "}\n");
-  }
-
-  fprintf(f, "\nstatic int generation_complete_match(void) {\n");
-  fprintf(f, "  int matched = -1;\n");
-  for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
-    fprintf(f,
-            "  if (s_generation_validity_mismatches["
-            "s_generation_whole_state_units[%zu]] == 0) {\n"
-            "    if (matched >= 0) return -2;\n"
-            "    matched = %zu;\n"
-            "  }\n",
-            wholeStateValidityUnits[candidate],
-            candidate);
-  }
-  fprintf(f, "  return matched;\n}\n");
-
-  fprintf(f,
-          "\nstatic int generation_match_at_pc(unsigned preferred_generation, "
-          "uint16_t pc, bool strict) {\n"
-          "  int matched = -1;\n"
-          "  switch (pc) {\n");
-  for (uint16_t pc : generationDispatchPCs) {
-    fprintf(f, "  case 0x%04x:\n", pc);
-    auto pcUnits = pcValidityUnits.find(pc);
-    assert(pcUnits != pcValidityUnits.end());
-    for (const auto &[candidate, units] : pcUnits->second) {
-      fprintf(f, "    if (preferred_generation == %zu && (", candidate);
-      bool firstUnit = true;
-      for (size_t unit : units) {
-        fprintf(f, "%ss_generation_validity_mismatches[%zu] == 0",
-                firstUnit ? "" : " || ",
-                unit);
-        firstUnit = false;
-      }
-      fprintf(f, ")) return %zu;\n", candidate);
-    }
-    for (const auto &[candidate, units] : pcUnits->second) {
-      fprintf(f, "    if (!strict && (");
-      bool firstUnit = true;
-      for (size_t unit : units) {
-        fprintf(f, "%ss_generation_validity_mismatches[%zu] == 0",
-                firstUnit ? "" : " || ",
-                unit);
-        firstUnit = false;
-      }
-      fprintf(f,
-              ")) { if (matched >= 0) return -2; matched = %zu; }\n",
-              candidate);
-    }
-    fprintf(f, "    break;\n");
-  }
-  fprintf(f, "  default: return -1;\n  }\n  return matched;\n}\n");
-}
-
-SimpleCGenerationPlan::BodyInventory SimpleCGenerationPlan::buildBodyInventory(
-    const Disas::SimpleCGenerationContext &generation, const std::set<uint16_t> &resumePCs) {
-  BodyInventory inventory;
-  std::vector<std::map<uint16_t, size_t>> stateBlockBodies(states_.size());
-  auto blockCaseBody = [](const std::string &body, uint16_t pc) {
-    char casePrefix[32];
-    snprintf(casePrefix, sizeof(casePrefix), "    case 0x%04x:", pc);
-    size_t start = body.find(casePrefix);
-    while (start != std::string::npos && start != 0 && body[start - 1] != '\n')
-      start = body.find(casePrefix, start + 1);
-    if (start == std::string::npos)
-      return std::string{};
-    const size_t codeStart = body.find('\n', start);
-    if (codeStart == std::string::npos)
-      return std::string{};
-    size_t end = body.find("\n    case 0x", codeStart);
-    if (end == std::string::npos)
-      end = body.find("\n  }", codeStart);
-    if (end == std::string::npos)
-      end = body.size();
-    return body.substr(start, end - start) + '\n';
-  };
-  const std::vector<size_t> &representativeStates = representativeStates_;
-  for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate) {
-    Disas &state = *states_[representativeStates[candidate]];
-    std::map<uint16_t, uint16_t> dispatchOrigins;
-    auto addDispatch = [&](uint16_t pc, const std::string &blockBody, uint16_t sourcePC) {
-      std::string body = blockCaseBody(blockBody, pc);
-      if (body.empty())
-        throw std::runtime_error(
-            format("--generation-aware could not extract generated block case at $%04X", pc));
-      auto [bodyIt, insertedBody] =
-          inventory.sharedBodies.emplace(std::move(body), inventory.bodyByIndex.size());
-      if (insertedBody)
-        inventory.bodyByIndex.push_back(&bodyIt->first);
-      const size_t bodyIndex = bodyIt->second;
-      auto [it, inserted] = stateBlockBodies[candidate].emplace(pc, bodyIndex);
-      if (!inserted && it->second != bodyIndex) {
-        const uint16_t previousSourcePC = dispatchOrigins.at(pc);
-        throw std::runtime_error(
-            format("--generation-aware has conflicting shared block dispatch at $%04X "
-                   "(from $%04X and $%04X)",
-                   pc,
-                   previousSourcePC,
-                   sourcePC));
-      }
-      dispatchOrigins.emplace(pc, sourcePC);
-    };
-
-    for (auto it = state.asmBlocks_.begin(), end = state.asmBlocks_.end(); it != end;) {
-      const AsmBlock &block = it->second;
-      ++it;
-      if (!state.canDecodeCode((uint16_t)block.addr()))
-        continue;
-      const AsmBlock *nextBlock = it != end ? &it->second : nullptr;
-
-      std::string body;
-      SimpleCWriter bodyWriter(&body);
-      state.printSimpleCRange(&bodyWriter, block, nextBlock, &generation);
-      addDispatch((uint16_t)block.addr(), body, (uint16_t)block.addr());
-
-      size_t instructionIndex = 0;
-      for (const auto &[addr, inst] : block.instructions(&state)) {
-        (void)inst;
-        if (instructionIndex != 0 && resumePCs.count(addr) && !state.cfindAsmBlockAt(addr))
-          addDispatch(addr, body, (uint16_t)block.addr());
-        ++instructionIndex;
-      }
-    }
-  }
-
-  for (size_t candidate = 0; candidate < representativeStates.size(); ++candidate)
-    for (const auto &[pc, bodyIndex] : stateBlockBodies[candidate])
-      inventory.bodiesByPC[pc][bodyIndex].push_back(candidate);
-
-  for (const auto &[pc, bodies] : inventory.bodiesByPC) {
-    (void)pc;
-    if (bodies.size() > 1)
-      for (const auto &[bodyIndex, candidates] : bodies) {
-        (void)candidates;
-        inventory.dispatchedBodies.insert(bodyIndex);
-      }
-  }
-  return inventory;
-}
-
-void SimpleCGenerationPlan::reportSemanticInventory(
-    FILE *f, const ValidityMetadata &metadata, const BodyInventory &reference) {
-  using namespace semantic_body;
-  using nlohmann::json;
-  const Inventory inventory =
-      SemanticInventoryBuilder::build(
-          states_, representativeStates_, metadata.resumePCs, initialAddress_, initialBytes_,
-          nullptr, false, &representativeStateAliases_);
-  json candidates = json::array();
-  using FirstObservation = std::pair<std::vector<uint8_t>, bool>;
-  std::map<uint16_t, std::map<FirstObservation, std::set<std::string>>> firstObservations;
-  std::map<std::pair<uint16_t, uint16_t>, std::set<std::string>> observedBranchEdges;
-  for (const Disas *state : states_) {
-    const RuntimeData *runData = state->getRunData();
-    if (!runData)
-      continue;
-    if (runData->firstInstructions)
-      for (const auto &[pc, instruction] : *runData->firstInstructions)
-        firstObservations[pc]
-                         [{std::vector<uint8_t>(instruction.bytes.d, instruction.bytes.d + 3),
-                           instruction.operandChanged}]
-                             .insert(state->runDataPath_);
-    for (const auto &[origin, targets] : state->allBranches())
-      for (uint16_t target : targets)
-        observedBranchEdges[{origin, target}].insert(state->runDataPath_);
-  }
-  json firstObservationAlternatives = json::array();
-  for (const auto &[pc, observations] : firstObservations)
-    for (const auto &[observation, sources] : observations) {
-      json bytes = json::array();
-      for (uint8_t byte : observation.first)
-        bytes.push_back(byte);
-      firstObservationAlternatives.push_back(
-          {{"pc", pc}, {"bytes", std::move(bytes)},
-           {"operandChanged", observation.second},
-           {"sources", std::vector<std::string>(sources.begin(), sources.end())}});
-    }
-  json branchEdges = json::array();
-  for (const auto &[edge, sources] : observedBranchEdges)
-    branchEdges.push_back(
-        {{"origin", edge.first}, {"target", edge.second},
-         {"sources", std::vector<std::string>(sources.begin(), sources.end())}});
-  std::map<uint16_t, std::map<uint16_t, std::vector<json>>> opcodeEvidence;
-  std::map<uint16_t, std::vector<KeySignature>> keySignatures;
-  std::vector<std::map<uint16_t, size_t>> candidateReference(representativeStates_.size());
-  for (const auto &[pc, referenceBodies] : reference.bodiesByPC)
-    for (const auto &[id, supportingCandidates] : referenceBodies)
-      for (size_t candidate : supportingCandidates)
-        if (!candidateReference.at(candidate).emplace(pc, id).second)
-          throw std::runtime_error(format("multiple reference bodies at $%04X", pc));
-  auto reportCandidate = [&](size_t candidate) {
-    const Candidate &semanticCandidate = inventory.candidates.at(candidate);
-    const Disas &state = *states_.at(semanticCandidate.state);
-    json entries = json::array();
-    std::set<uint16_t> reportedPCs;
-    for (const EntryEvidence &semanticEntry : semanticCandidate.entries) {
-      const BodyDescriptor &body = inventory.bodies.values().at(semanticEntry.body);
-      const uint16_t entryPC = body.entry.pc;
-      KeySignature signature{semanticEntry.body, {}};
-      auto addDependency = [&](uint16_t address, std::optional<uint8_t> value) {
-        auto [it, inserted] = signature.bytes.emplace(address, value);
-        if (!inserted && it->second != value)
-          it->second = std::nullopt;
-      };
-      json evidence = json::array();
-      json staticDependencies = json::array();
-      for (const ByteEvidence &item : semanticEntry.bytes) {
-        json byte{{"pc", item.instructionPC}, {"offset", item.byteOffset},
-                  {"address", item.address}, {"value", item.value},
-                  {"sourceFile", item.sourceFile}};
-        switch (item.mapping) {
-        case MemoryKind::Unmapped: byte["mapping"] = "unmapped"; break;
-        case MemoryKind::Writable: byte["mapping"] = "writable"; break;
-        case MemoryKind::ReadOnly: byte["mapping"] = "read-only"; break;
-        case MemoryKind::IO: byte["mapping"] = "io"; break;
-        }
-        switch (item.source) {
-        case EvidenceSource::InitialImage: byte["source"] = "initial-image"; break;
-        case EvidenceSource::FirstExecution: byte["source"] = "first-execution"; break;
-        case EvidenceSource::SavedSegment: byte["source"] = "saved-segment"; break;
-        case EvidenceSource::Unknown: byte["source"] = "unknown"; break;
-        }
-        switch (item.mutability) {
-        case Mutability::Writable: byte["mutability"] = "writable"; break;
-        case Mutability::ProvenImmutable: byte["mutability"] = "proven-immutable"; break;
-        case Mutability::Uncertain: byte["mutability"] = "uncertain"; break;
-        }
-        if (item.generation)
-          byte["generation"] = *item.generation;
-        if (item.byteOffset == 0) {
-          addDependency(item.address, item.source == EvidenceSource::Unknown
-                                          ? std::nullopt : std::optional<uint8_t>(item.value));
-          json observation{{"candidate", candidate}, {"value", item.value},
-                           {"source", byte["source"]},
-                           {"sourceFile", item.sourceFile},
-                           {"firstExecutedValue", item.firstExecutedOpcode}};
-          if (item.generation)
-            observation["generation"] = *item.generation;
-          opcodeEvidence[entryPC][item.instructionPC].push_back(std::move(observation));
-        } else {
-          const auto binding = std::find_if(
-              body.operands.begin(), body.operands.end(), [&](const OperandBinding &operand) {
-                return operand.instructionPC == item.instructionPC &&
-                       operand.byteOffset == item.byteOffset;
-              });
-          if (binding != body.operands.end() && binding->kind == OperandKind::Constant)
-            staticDependencies.push_back(byte);
-          if (binding != body.operands.end() && binding->kind != OperandKind::Dynamic)
-            addDependency(item.address,
-                          binding->kind == OperandKind::Constant &&
-                                  item.source != EvidenceSource::Unknown
-                              ? std::optional<uint8_t>(item.value) : std::nullopt);
-        }
-        evidence.push_back(std::move(byte));
-      }
-
-      json entry{{"pc", body.entry.pc},
-                 {"blockPC", body.entry.blockPC},
-                 {"kind", body.entry.kind == EntryKind::Continuation ? "continuation" : "block"},
-                 {"baseCycles", body.entry.baseCycles},
-                 {"chargesBlockEntry", body.entry.chargesBlockEntry},
-                 {"misaligned", body.entry.misaligned},
-                 {"invalid", body.entry.invalid},
-                 {"instructions", json::array()},
-                 {"operands", json::array()},
-                 {"staticDependencies", std::move(staticDependencies)},
-                 {"referenceInstructions", json::array()},
-                 {"edges", json::array()},
-                 {"bytes", std::move(evidence)}};
-      std::set<uint16_t> dependencies;
-      for (const auto &inst : body.opcodes.instructions)
-        dependencies.insert(inst.pc);
-      for (const auto &operand : body.operands)
-        if (operand.kind == OperandKind::Constant)
-          dependencies.insert((uint16_t)(operand.instructionPC + operand.byteOffset));
-      entry["knownDependencyCount"] = dependencies.size();
-      entry["template"] = semanticEntry.opcodeTemplate;
-      entry["body"] = semanticEntry.body;
-      const auto referenceBody = candidateReference[candidate].find(entryPC);
-      if (referenceBody == candidateReference[candidate].end())
-        throw std::runtime_error(format("semantic inventory candidate missing at $%04X",
-                                        entryPC));
-      entry["referenceBody"] = referenceBody->second;
-      for (const auto &inst : body.opcodes.instructions) {
-        entry["instructions"].push_back({{"pc", inst.pc}, {"opcode", inst.opcode},
-                                         {"kind", cpuInstName(inst.kind)},
-                                         {"mode", static_cast<unsigned>(inst.mode)},
-                                         {"size", inst.size}});
-        json referenceInstruction{
-            {"pc", inst.pc},
-            {"dynamicOperand", dynamicOperands_.count(inst.pc) || state.languageCard_ ||
-                                   (state.runData_ && state.runData_->firstInstructions)},
-            {"siteVariants", json::array()}};
-        auto site = opcodeSites_.find(inst.pc);
-        if (site != opcodeSites_.end()) {
-          referenceInstruction["site"] = site->second.id;
-          for (const auto &variant : site->second.variants) {
-            json staticOperands = json::array();
-            for (unsigned i = 0; i < variant.staticOperandByteCount; ++i)
-              staticOperands.push_back(variant.staticOperands[i]);
-            referenceInstruction["siteVariants"].push_back(
-                {{"opcode", variant.opcode},
-                 {"kind", cpuInstName(variant.instruction.kind)},
-                 {"mode", static_cast<unsigned>(variant.instruction.addrMode)},
-                 {"size", variant.instruction.size}, {"cycles", variant.cycles},
-                 {"staticOperands", std::move(staticOperands)}});
-          }
-        }
-        entry["referenceInstructions"].push_back(std::move(referenceInstruction));
-      }
-      for (const auto &operand : body.operands)
-        entry["operands"].push_back(
-            {{"pc", operand.instructionPC}, {"offset", operand.byteOffset},
-             {"kind", operand.kind == OperandKind::Constant ? "constant"
-                          : operand.kind == OperandKind::Dynamic ? "dynamic" : "unknown"},
-             {"value", operand.value}});
-      for (const auto &edge : body.entry.edges) {
-        json target = edge.target ? json(*edge.target) : json(nullptr);
-        entry["edges"].push_back({{"kind", static_cast<unsigned>(edge.kind)}, {"target", target}});
-      }
-      reportedPCs.insert(entryPC);
-      keySignatures[entryPC].push_back(std::move(signature));
-      entries.push_back(std::move(entry));
-    }
-    for (const auto &[pc, id] : candidateReference[candidate]) {
-      (void)id;
-      if (!reportedPCs.count(pc))
-        throw std::runtime_error(format("semantic inventory is missing reference entry $%04X", pc));
-    }
-    candidates.push_back({{"candidate", candidate},
-                          {"state", semanticCandidate.state},
-                          {"generation", semanticCandidate.generation
-                                             ? json(*semanticCandidate.generation) : json(nullptr)},
-                          {"sourceFile", semanticCandidate.sourceFile},
-                          {"sourceFiles", semanticCandidate.sourceFiles},
-                          {"entries", std::move(entries)}});
-  };
-  for (size_t candidate = 0; candidate < representativeStates_.size(); ++candidate)
-    reportCandidate(candidate);
-  json entryOpcodes = json::array();
-  for (const auto &[entryPC, starts] : opcodeEvidence) {
-    json opcodeStarts = json::array();
-    for (const auto &[pc, alternatives] : starts)
-      opcodeStarts.push_back({{"pc", pc}, {"alternatives", alternatives}});
-    const KeyResult key = findCompactKey(keySignatures.at(entryPC));
-    const char *status = nullptr;
-    switch (key.status) {
-    case KeyStatus::SingleBody: status = "single-body"; break;
-    case KeyStatus::Found: status = "found"; break;
-    case KeyStatus::Incomplete: status = "incomplete"; break;
-    case KeyStatus::SearchLimit: status = "search-limit"; break;
-    case KeyStatus::NoKeyWithinBound: status = "no-key-within-bound"; break;
-    }
-    json validationSizes = json::array();
-    for (const auto &[body, count] : key.validationSizes)
-      validationSizes.push_back({{"body", body}, {"knownAndUnknownDependencies", count}});
-    entryOpcodes.push_back({{"pc", entryPC},
-                            {"opcodeStarts", std::move(opcodeStarts)},
-                            {"selectionKey", {{"status", status}, {"addresses", key.addresses},
-                                              {"validationSizes", std::move(validationSizes)}}}});
-  }
-  json changedOpcodes = json::array();
-  for (const auto &[pc, values] : inventory.changedOpcodes)
-    changedOpcodes.push_back({{"pc", pc}, {"values", values}});
-  json materializedStates = json::array();
-  for (const auto &state : inventory.materializedStates)
-    materializedStates.push_back(
-        {{"state", state.state},
-         {"generation", state.generation ? json(*state.generation) : json(nullptr)},
-         {"sourceFile", state.sourceFile},
-         {"sourceGenerations", state.sourceGenerations}});
-  json report{{"version", 1},
-              {"scope", "reference-candidates"},
-              {"materializedStates", std::move(materializedStates)},
-              {"templateCount", inventory.templates.values().size()},
-              {"bodyCount", inventory.bodies.values().size()},
-              {"referenceBodyCount", reference.bodyByIndex.size()},
-              {"limitations",
-               {"Descriptors describe materialized candidate decodes, not reference C text or "
-                "all locally composed opcode variants.",
-                "Saved-segment and initial-image bytes do not prove execution.",
-                "Unknown operands are not counted as known static dependencies.",
-                "Selection keys are analysis-only and do not replace complete validation.",
-                "Changed opcode values are evidence, not necessarily complete executable bodies.",
-                "Upper-memory mutability is uncertain pending a complete mapping model."}},
-              {"changedOpcodes", std::move(changedOpcodes)},
-              {"firstObservationAlternatives", std::move(firstObservationAlternatives)},
-              {"observedBranchEdges", std::move(branchEdges)},
-              {"entryOpcodes", std::move(entryOpcodes)},
-              {"candidates", std::move(candidates)}};
-  const std::string text = report.dump(2) + '\n';
-  if (fwrite(text.data(), 1, text.size(), f) != text.size())
-    throw std::runtime_error("failed to write semantic inventory report");
-}
-
-void SimpleCGenerationPlan::emitDispatch(
-    FILE *f, const BodyInventory &inventory, bool localValidityShadow) {
-  const std::vector<size_t> &representativeStates = representativeStates_;
-  const auto &bodyByIndex = inventory.bodyByIndex;
-  const auto &pcBodies = inventory.bodiesByPC;
-
-  for (size_t bodyIndex : inventory.dispatchedBodies) {
-    fprintf(
-        f,
-        "\nstatic void run_generation_block_%zu(bool *branchTargetRef) {\n"
-        "  bool branchTarget = *branchTargetRef;\n"
-        "  uint16_t tmp16;\n"
-        "  uint8_t tmp;\n"
-        "  switch (s_pc) {\n",
-        bodyIndex);
-    const std::string &body = *bodyByIndex[bodyIndex];
-    if (fwrite(body.data(), 1, body.size(), f) != body.size())
-      throw std::runtime_error("failed to write shared generation block body");
-    fprintf(
-        f,
-        "  }\n"
-        "  *branchTargetRef = branchTarget;\n"
-        "}\n");
-  }
-
-  fprintf(
-      f,
-      "\nstatic void run_generation(bool *branchTargetRef) {\n"
-      "  bool branchTarget = *branchTargetRef;\n"
-      "  uint16_t tmp16;\n"
-      "  uint8_t tmp;\n"
-      "  if (s_active_generation >= %zu) {\n"
-      "    fprintf(stderr, \"Invalid generation state %%u\\n\", s_active_generation);\n"
-      "    error_handler(s_pc);\n"
-      "    return;\n"
-      "  }\n"
-      "%s"
-      "  switch (s_pc) {\n",
-      representativeStates.size(), localValidityShadow ? "  local_shadow_enter(s_pc);\n" : "");
-  for (const auto &[pc, bodies] : pcBodies) {
-    if (bodies.size() == 1) {
-      const auto &[bodyIndex, candidates] = *bodies.begin();
-      if (candidates.size() != representativeStates.size()) {
-        const std::string &body = *bodyByIndex[bodyIndex];
-        const size_t codeStart = body.find('\n');
-        if (codeStart == std::string::npos)
-          throw std::runtime_error(
-              format("--generation-aware could not emit generated block case at $%04X", pc));
-        if (fwrite(body.data(), 1, codeStart + 1, f) != codeStart + 1)
-          throw std::runtime_error("failed to write inline generation block label");
-        fprintf(f, "    if (");
-        for (size_t index = 0; index < candidates.size(); ++index)
-          fprintf(f,
-                  "%ss_active_generation != %zu",
-                  index == 0 ? "" : " && ",
-                  candidates[index]);
-        fprintf(
-            f,
-            ") {\n"
-            "      fprintf(stderr, \"Unknown code address in generation %%u: $%%04X\\n\", "
-            "s_active_generation, s_pc);\n"
-            "      error_handler(s_pc);\n"
-            "      return;\n"
-            "    }\n");
-        if (fwrite(body.data() + codeStart + 1,
-                   1,
-                   body.size() - codeStart - 1,
-                   f) != body.size() - codeStart - 1)
-          throw std::runtime_error("failed to write inline generation block body");
-        continue;
-      }
-      const std::string &body = *bodyByIndex[bodyIndex];
-      if (fwrite(body.data(), 1, body.size(), f) != body.size())
-        throw std::runtime_error("failed to write inline generation block case");
-      continue;
-    }
-
-    fprintf(f, "    case 0x%04x: // generation-specific block bodies\n", pc);
-    fprintf(f, "      switch (s_active_generation) {\n");
-    for (const auto &[bodyIndex, candidates] : bodies) {
-      for (size_t candidate : candidates)
-        fprintf(f, "      case %zu:\n", candidate);
-      fprintf(f,
-              "        run_generation_block_%zu(&branchTarget);\n"
-              "        break;\n",
-              bodyIndex);
-    }
-    fprintf(
-        f,
-        "      default:\n"
-        "        fprintf(stderr, \"Unknown code address in generation %%u: $%%04X\\n\", "
-        "s_active_generation, s_pc);\n"
-        "        error_handler(s_pc);\n"
-        "        return;\n"
-        "      }\n"
-        "      break;\n");
-  }
-  fprintf(f, "  default:\n");
-  fprintf(f,
-          "    fprintf(stderr, \"Unknown code address in generation %%u: $%%04X\\n\", "
-          "s_active_generation, s_pc);\n");
-  fprintf(f, "    error_handler(s_pc);\n");
-  fprintf(
-      f,
-      "  }\n"
-      "  *branchTargetRef = branchTarget;\n"
-      "}\n");
-
-  fprintf(f, "\nvoid run_emulated(unsigned run_cycles) {\n");
-  fprintf(f, "  bool branchTarget = true;\n");
-  fprintf(f, "  s_remaining_cycles += (int)run_cycles;\n");
-  fprintf(f, "  while (s_remaining_cycles > 0) run_generation(&branchTarget);\n");
-  fprintf(f, "}\n");
-}
-
-void SimpleCGenerationPlan::emit(FILE *f, FILE *semanticReport, bool localValidityShadow) {
-  const std::vector<Disas *> &states = states_;
-  if (states.empty())
-    throw std::runtime_error("--generation-aware requires at least one materialized state");
-  Disas &base = *states.front();
-
-  const std::set<uint16_t> &dynamicOperands = dynamicOperands_;
-  const std::set<uint16_t> &localOpcodeSites = localOpcodeSites_;
-  const std::vector<size_t> &representativeStates = representativeStates_;
-  ValidityMetadata metadata = buildValidityMetadata();
-  const auto &generationResumePCs = metadata.resumePCs;
-  Disas::SimpleCGenerationContext generationContext;
-  generationContext.dynamicOperands = dynamicOperands;
-  generationContext.resumePCs = generationResumePCs;
-  generationContext.opcodeSiteAddresses = localOpcodeSites;
-  generationContext.opcodeSites = opcodeSites_;
-
-  std::optional<semantic_body::Inventory> shadowInventory;
-  if (localValidityShadow)
-    shadowInventory.emplace(
-        SemanticInventoryBuilder::build(
-            states_, representativeStates_, generationResumePCs, initialAddress_, initialBytes_));
-  base.printSimpleCPrologue(f, true, localValidityShadow);
-  if (shadowInventory)
-    emitLocalValidityShadow(f, *shadowInventory);
-  emitValidityTables(f, metadata);
-  emitRuntimeHelpers(f, metadata);
-  BodyInventory bodyInventory = buildBodyInventory(generationContext, generationResumePCs);
-  if (semanticReport)
-    reportSemanticInventory(semanticReport, metadata, bodyInventory);
-  emitDispatch(f, bodyInventory, localValidityShadow);
-
-  base.printSimpleCEpilogue(f);
 }
 
 static void emitLocalValidity(FILE *f, const std::vector<LocalValidityUnit> &units) {
@@ -1930,8 +685,16 @@ static void reportLocalContinuations(FILE *f, const semantic_body::Inventory &in
 }
 
 void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FILE *semanticReport) {
+  const bool multipleSources = std::any_of(states_.begin(), states_.end(), [&](const Disas *state) {
+    return state->runDataPath_ != states_.front()->runDataPath_;
+  });
+  std::vector<size_t> inventoryStates = representativeStates_;
+  if (multipleSources) {
+    inventoryStates.resize(states_.size());
+    std::iota(inventoryStates.begin(), inventoryStates.end(), 0);
+  }
   const auto inventory = SemanticInventoryBuilder::build(
-      states_, representativeStates_, {}, initialAddress_, initialBytes_);
+      states_, inventoryStates, {}, initialAddress_, initialBytes_);
   auto continuations = buildLocalContinuations(
       states_, inventory, initialAddress_, initialBytes_, dynamicOperands_);
   Disas &base = *states_.at(representativeStates_.front());
@@ -1939,15 +702,45 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
   std::set<uint16_t> baseMismatch;
   std::set<uint16_t> needsValidity;
   std::set<uint16_t> entries;
-  for (const Disas *state : states_) {
+  // Multi-source ROM entry selection still needs the Phase 7r ROM regression.
+  std::map<uint16_t, Disas *> missingROMEntries;
+  if (multipleSources) {
+    std::map<uint16_t, const semantic_body::EntryEvidence *> bodies;
+    for (const auto &candidate : inventory.candidates)
+      for (const auto &entry : candidate.entries) {
+        const auto &body = inventory.bodies.values().at(entry.body);
+        auto [it, inserted] = bodies.emplace(body.entry.pc, &entry);
+        if (!inserted) {
+          const auto &other = *it->second;
+          const auto &otherBody = inventory.bodies.values().at(other.body);
+          bool same = body.opcodes == otherBody.opcodes &&
+              body.context == otherBody.context && entry.bytes.size() == other.bytes.size();
+          for (size_t i = 0; same && i < entry.bytes.size(); ++i)
+            same = entry.bytes[i].address == other.bytes[i].address &&
+                entry.bytes[i].source != semantic_body::EvidenceSource::Unknown &&
+                other.bytes[i].source != semantic_body::EvidenceSource::Unknown &&
+                entry.bytes[i].value == other.bytes[i].value;
+          if (!same)
+            needsValidity.insert(body.entry.pc);
+        }
+      }
+  }
+  for (Disas *state : states_) {
     for (const auto &[address, block] : state->asmBlocks_) {
       if (!state->canDecodeCode((uint16_t)address))
         continue;
       const uint16_t entry = (uint16_t)address;
       entries.insert(entry);
       const auto baseBlock = base.asmBlocks_.find(address);
-      if (baseBlock == base.asmBlocks_.end() || baseBlock->second.size() != block.size())
+      if (multipleSources && entry >= 0xC000 && baseBlock == base.asmBlocks_.end()) {
+        auto [it, inserted] = missingROMEntries.emplace(entry, state);
+        if (!inserted && it->second->asmBlocks_.at(entry).size() != block.size())
+          baseMismatch.insert(entry);
+      } else if (baseBlock == base.asmBlocks_.end() || baseBlock->second.size() != block.size()) {
         baseMismatch.insert(entry);
+        if (multipleSources && entry < 0xC000 && baseBlock == base.asmBlocks_.end())
+          needsValidity.insert(entry);
+      }
       const auto supportedROMByte = [&](uint16_t byte) {
         return (disk2ROM && byte >= 0xC600 && byte <= 0xC6FF) ||
             (inputROM && byte >= initialAddress_);
@@ -1982,6 +775,45 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     }
   }
 
+  if (multipleSources) {
+    using Observation = std::pair<std::string, uint16_t>;
+    std::map<Observation, std::set<uint16_t>> observationEntries;
+    std::set<Observation> materializedObservations;
+    for (const auto &candidate : inventory.candidates) {
+      const auto &recording = *states_.at(candidate.state)->getRunData();
+      if (!recording.firstInstructions)
+        continue;
+      for (const auto &entry : candidate.entries) {
+        const auto &body = inventory.bodies.values().at(entry.body);
+        for (const auto &instruction : body.opcodes.instructions) {
+          const auto observed = recording.firstInstructions->find(instruction.pc);
+          if (observed == recording.firstInstructions->end())
+            continue;
+          Observation key{candidate.sourceFile, instruction.pc};
+          observationEntries[key].insert(body.entry.pc);
+          bool matches = true;
+          for (const auto &byte : entry.bytes) {
+            if (byte.instructionPC != instruction.pc ||
+                (byte.byteOffset && dynamicOperands_.count(instruction.pc)))
+              continue;
+            matches &= byte.source != semantic_body::EvidenceSource::Unknown &&
+                byte.value == observed->second.bytes.d[byte.byteOffset];
+          }
+          if (matches)
+            materializedObservations.insert(key);
+        }
+      }
+    }
+    for (const auto &[observation, affected] : observationEntries) {
+      if (materializedObservations.count(observation))
+        continue;
+      for (uint16_t entry : affected)
+        unsupported.insert(entry);
+      fprintf(stderr, "Unsupported unmaterialized first observation at $%04X in %s\n",
+              observation.second, observation.first.c_str());
+    }
+  }
+
   for (uint16_t entry : baseMismatch)
     if (!needsValidity.count(entry)) {
       unsupported.insert(entry);
@@ -2000,6 +832,32 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
         states_, allStates, {}, initialAddress_, initialBytes_, &needsValidity));
     candidates = buildLocalValidityUnits(
         *localInventory, &dynamicOperands_, &filteredUnexecutedEntries);
+    if (multipleSources) {
+      for (auto &unit : candidates) {
+        std::vector<LocalValiditySignature> unique;
+        for (auto &signature : unit.signatures) {
+          const auto &body = localInventory->bodies.values().at(signature.body);
+          const bool duplicate = std::any_of(unique.begin(), unique.end(), [&](const auto &other) {
+            const auto &otherBody = localInventory->bodies.values().at(other.body);
+            if (!(body.opcodes == otherBody.opcodes) || !(body.context == otherBody.context) ||
+                !(body.entry == otherBody.entry) || signature.complete != other.complete ||
+                signature.constraints.size() != other.constraints.size())
+              return false;
+            for (size_t i = 0; i < signature.constraints.size(); ++i) {
+              const auto &a = signature.constraints[i];
+              const auto &b = other.constraints[i];
+              if (a.address != b.address || a.known != b.known ||
+                  (a.known && a.expected != b.expected))
+                return false;
+            }
+            return true;
+          });
+          if (!duplicate)
+            unique.push_back(std::move(signature));
+        }
+        unit.signatures = std::move(unique);
+      }
+    }
     std::set<uint16_t> filteredUnexecutedPCs;
     for (const auto &[state, entry] : filteredUnexecutedEntries) {
       (void)state;
@@ -2021,6 +879,10 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
           continue;
         bodyStates[body.entry.pc].emplace(entry.body, candidate.state);
       }
+    if (multipleSources)
+      for (uint16_t entry : needsValidity)
+        if (base.asmBlocks_.find(entry) == base.asmBlocks_.end() && bodyStates.count(entry))
+          filteredBaseEntries.insert(entry);
   }
   const std::set<uint16_t> originalBaseMismatch = std::move(baseMismatch);
   for (uint16_t entry : originalBaseMismatch) {
@@ -2029,7 +891,9 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       continue;
     }
     size_t referenceState = representativeStates_.front();
-    if (filteredUnexecutedEntries.count({referenceState, entry})) {
+    if (filteredUnexecutedEntries.count({referenceState, entry}) ||
+        (multipleSources && states_.at(referenceState)->asmBlocks_.find(entry) ==
+                                states_.at(referenceState)->asmBlocks_.end())) {
       const auto found = bodyStates.find(entry);
       if (found == bodyStates.end() || found->second.empty()) {
         baseMismatch.insert(entry);
@@ -2043,6 +907,8 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       if (filteredUnexecutedEntries.count({stateIndex, entry}))
         continue;
       const auto block = states_[stateIndex]->asmBlocks_.find(entry);
+      if (multipleSources && block == states_[stateIndex]->asmBlocks_.end())
+        continue;
       mismatch = block == states_[stateIndex]->asmBlocks_.end() ||
           block->second.size() != referenceBlock->second.size();
     }
@@ -2252,7 +1118,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
 
   if (semanticReport)
     reportLocalContinuations(semanticReport, inventory, continuations, continuationEntries);
-  base.printSimpleCPrologue(f, false, false, disk2ROM, !trackedUnits.empty());
+  base.printSimpleCPrologue(f, disk2ROM, !trackedUnits.empty());
   if (!trackedUnits.empty())
     emitLocalValidity(f, trackedUnits);
   fprintf(f, "\nvoid run_emulated(unsigned run_cycles) {\n"
@@ -2293,7 +1159,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
         base.printSimpleCInst(&writer, pc, inst,
                               dynamicOperands_.count(pc) || base.languageCard_ ||
                                   (base.runData_ && base.runData_->firstInstructions),
-                              nullptr, &dynamicOperands_);
+                              &dynamicOperands_);
       }
       fprintf(f,
               "      a2_local_match_t match = a2_local_resolve("
@@ -2327,7 +1193,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
             fall = state.printSimpleCInst(
                 &writer, pc, inst, dynamicOperands_.count(pc) || state.languageCard_ ||
                                        (state.runData_ && state.runData_->firstInstructions),
-                nullptr, &dynamicOperands_);
+                &dynamicOperands_);
         }
         if (fall) {
           const AsmBlock *fallBlock = sourceBlock.getFallBlock();
@@ -2359,8 +1225,8 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
                  "      switch (match.body) {\n", entry, unit->second, unit->second);
       for (const auto &signature : trackedUnits[unit->second].signatures) {
         Disas &state = *states_.at(bodyStates.at(entry).at(signature.body));
-        state.printSimpleCRange(&writer, state.asmBlocks_.at(entry), nullptr, nullptr,
-                                &dynamicOperands_, std::nullopt, signature.body);
+        state.printSimpleCRange(&writer, state.asmBlocks_.at(entry), &dynamicOperands_,
+                                std::nullopt, signature.body);
       }
       fprintf(f, "      default:\n"
                  "        fprintf(stderr, \"Invalid local body at $%%04X\\n\", s_pc);\n"
@@ -2370,12 +1236,15 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
                  "      break;\n"
                  "    }\n");
     } else {
-      const auto it = base.asmBlocks_.find(entry);
-      if (it == base.asmBlocks_.end())
+      Disas *source = &base;
+      if (multipleSources && missingROMEntries.count(entry))
+        source = missingROMEntries.at(entry);
+      const auto it = source->asmBlocks_.find(entry);
+      if (it == source->asmBlocks_.end())
         throw std::runtime_error("local generation entry is missing its initial block");
-      base.printSimpleCRange(&writer, it->second, nullptr, nullptr, &dynamicOperands_,
-                             unit == trackedEntries.end() ? std::nullopt
-                                                          : std::optional<size_t>(unit->second));
+      source->printSimpleCRange(&writer, it->second, &dynamicOperands_,
+                                unit == trackedEntries.end()
+                                    ? std::nullopt : std::optional<size_t>(unit->second));
     }
   }
   fprintf(f, "    default:\n"
@@ -2391,8 +1260,6 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
 void Disas::printSimpleCRange(
     SimpleCWriter *f,
     const AsmBlock &block,
-    const AsmBlock * /*nextBlock*/,
-    const SimpleCGenerationContext *generation,
     const std::set<uint16_t> *localDynamicOperands,
     std::optional<size_t> localUnit,
     std::optional<size_t> localBodyCase) {
@@ -2404,8 +1271,6 @@ void Disas::printSimpleCRange(
   else
     fprintf(f, "    case 0x%04x: // [$%04X..$%04X] %4u bytes\n",
             block.addr(), block.addr(), block.endAddr() - 1, block.size());
-  if (generation)
-    printGenerationCheck(f, (uint16_t)block.addr(), 0);
   if (localUnit)
     fprintf(f,
             "      if (a2_local_resolve(&s_local_units[%zu], &s_local_states[%zu], s_ram).kind "
@@ -2416,150 +1281,17 @@ void Disas::printSimpleCRange(
             "      }\n", *localUnit, *localUnit);
   fprintf(f, "      CYCLES(0x%04x, %u);\n", block.addr(), block.baseCycles(this));
 
-  std::vector<std::pair<uint16_t, CPUInst>> instructions;
-  for (const auto &instruction : block.instructions(this))
-    instructions.push_back(instruction);
-  const std::set<uint16_t> transitionBoundaries =
-      generation
-          ? generationTransitionBoundaries(*this,
-                                           instructions,
-                                           generation->dynamicOperands,
-                                           generation->opcodeSiteAddresses)
-          : std::set<uint16_t>{};
-  auto emitInstructions = [&](size_t first, unsigned remainingCycles) {
-    bool fall = false;
-    size_t index = first;
-    for (auto it = instructions.begin() + first; it != instructions.end(); ++it, ++index) {
-      const auto [addr, inst] = *it;
-      unsigned instCycles = generation && !inst.isInvalid()
-                               ? cpuInstCycles(inst.kind, inst.addrMode)
-                               : 0;
-      if (generation && index > first && transitionBoundaries.count(addr)) {
-        const auto [writePC, writeInst] = instructions[index - 1];
-        const bool afterSingleWrite = instructionHasSingleMemoryWrite(writeInst);
-        printGenerationCheck(f, addr, remainingCycles, afterSingleWrite, writePC);
-      }
-      if (generation && instructionHasSingleMemoryWrite(inst) &&
-          index + 1 < instructions.size() &&
-          transitionBoundaries.count(instructions[index + 1].first)) {
-        fprintf(f,
-                "      s_generation_write_event_valid = false;\n"
-                "      s_generation_write_origin = 0x%04x;\n",
-                addr);
-      }
-      const SimpleCOpcodeSite *opcodeSite = nullptr;
-      if (generation) {
-        auto site = generation->opcodeSites.find(addr);
-        if (site != generation->opcodeSites.end())
-          opcodeSite = &site->second;
-      }
-      if (opcodeSite) {
-        const auto &site = *opcodeSite;
-        const unsigned firstSize = site.variants.front().instruction.size;
-        const bool sameSize = std::all_of(
-            site.variants.begin(), site.variants.end(), [firstSize](const auto &variant) {
-              return variant.instruction.size == firstSize;
-            });
-        const bool allFallThrough = std::all_of(
-            site.variants.begin(), site.variants.end(), [](const auto &variant) {
-              return simpleCInstFallsThrough(variant.instruction);
-            });
-        const bool siteBoundary = !sameSize || !allFallThrough;
-        fprintf(f, "      switch (s_generation_opcode_site_states[%zu]) {\n", site.id);
-        for (size_t variantIndex = 0; variantIndex < site.variants.size(); ++variantIndex) {
-          const auto &variant = site.variants[variantIndex];
-          const bool variantFallsThrough = simpleCInstFallsThrough(variant.instruction);
-          fprintf(f, "      case %zu:\n", variantIndex);
-          const int cycleDelta = static_cast<int>(variant.cycles) -
-                                static_cast<int>(instCycles);
-          if (cycleDelta > 0)
-            fprintf(
-                f,
-                "        s_cycles += %d; s_remaining_cycles -= %d;\n",
-                cycleDelta,
-                cycleDelta);
-          else if (cycleDelta < 0)
-            fprintf(
-                f,
-                "        s_cycles -= %d; s_remaining_cycles += %d;\n",
-                -cycleDelta,
-                -cycleDelta);
-          const bool dynamicOperand =
-              generation->dynamicOperands.count(addr) || languageCard_ ||
-              (runData_ && runData_->firstInstructions);
-          const bool emittedFallThrough =
-              variant.source->printSimpleCInst(
-                  f, addr, variant.instruction, dynamicOperand, generation);
-          assert(emittedFallThrough == variantFallsThrough);
-          if (variantFallsThrough && siteBoundary)
-            fprintf(
-                f,
-                "        s_pc = 0x%04x;\n",
-                static_cast<uint16_t>(addr + variant.instruction.size));
-          if (variantFallsThrough)
-            fprintf(f, "        break;\n");
-        }
-        fprintf(
-            f,
-            "      default:\n"
-            "        fprintf(stderr, \"Unknown generation instruction at $%%04X\\n\", "
-            "0x%04x);\n"
-            "        error_handler(0x%04x);\n"
-            "        return;\n"
-            "      }\n",
-            addr,
-            addr);
-        if (siteBoundary) {
-          const unsigned suffixCycles = remainingCycles - instCycles;
-          if (suffixCycles)
-            fprintf(
-                f,
-                "      s_cycles -= %u; s_remaining_cycles += %u;\n",
-                suffixCycles,
-                suffixCycles);
-          fprintf(f, "      *branchTargetRef = branchTarget;\n      return;\n");
-          fall = false;
-          break;
-        }
-        fall = true;
-      } else {
-        fall = printSimpleCInst(
-            f,
-            addr,
-            inst,
-            (generation && generation->dynamicOperands.count(addr)) ||
-                (localDynamicOperands && localDynamicOperands->count(addr)) ||
-                languageCard_ || (runData_ && runData_->firstInstructions),
-            generation,
-            localDynamicOperands);
-      }
-      remainingCycles -= instCycles;
-    }
-
-    if (fall) {
-      const AsmBlock *fallBlock = block.getFallBlock();
-      assert(fallBlock && "we fell, so there must be a fall block");
-      fprintf(f, "      s_pc = 0x%04x;\n", fallBlock->addr());
-      fprintf(f, "      break;\n");
-    }
-  };
-  emitInstructions(0, generation ? block.baseCycles(this) : 0);
-
-  if (!generation)
-    return;
-
-  unsigned suffixCycles = block.baseCycles(this);
-  for (size_t i = 0; i < instructions.size(); ++i) {
-    const auto [addr, inst] = instructions[i];
-    if (i != 0 && generation->resumePCs.count(addr) && !cfindAsmBlockAt(addr)) {
-      fprintf(f, "    case 0x%04x: // resume inside block $%04X\n", addr, block.addr());
-      printGenerationCheck(f, addr, 0);
-      fprintf(f, "      s_cycles += %u;\n", suffixCycles);
-      fprintf(f, "      s_remaining_cycles -= %u;\n", suffixCycles);
-      emitInstructions(i, suffixCycles);
-    }
-    if (!inst.isInvalid())
-      suffixCycles -= cpuInstCycles(inst.kind, inst.addrMode);
+  bool fall = false;
+  for (const auto &[pc, inst] : block.instructions(this))
+    fall = printSimpleCInst(
+        f, pc, inst,
+        (localDynamicOperands && localDynamicOperands->count(pc)) || languageCard_ ||
+            (runData_ && runData_->firstInstructions),
+        localDynamicOperands);
+  if (fall) {
+    const AsmBlock *fallBlock = block.getFallBlock();
+    assert(fallBlock && "we fell, so there must be a fall block");
+    fprintf(f, "      s_pc = 0x%04x;\n      break;\n", fallBlock->addr());
   }
 }
 
@@ -2568,15 +1300,13 @@ bool Disas::printSimpleCInst(
     uint16_t pc,
     CPUInst inst,
     bool dynamicOperand,
-    const SimpleCGenerationContext *generation,
     const std::set<uint16_t> *localDynamicOperands) {
   bool fall = true;
   scSelfModOperand_ = false;
   scDynamicOperand_ = dynamicOperand;
   scPC_ = pc;
 
-  if ((generation && generation->dynamicOperands.count(pc)) ||
-      (localDynamicOperands && localDynamicOperands->count(pc))) {
+  if (localDynamicOperands && localDynamicOperands->count(pc)) {
     fprintf(f, "      // WARNING: operand self modification.\n");
     scSelfModOperand_ = true;
   }

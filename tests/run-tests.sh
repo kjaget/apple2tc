@@ -155,7 +155,8 @@ rm selfmod-overlap-test.c selfmod-overlap-test.ir selfmod-overlap.b33
 
 # Reproduce recorded opcode generations and initial preloaded code.
 "$bin/tests/cpuemu/generation-tracking-test"
-bash generation-switch-test.sh "$bin"
+bash generation-local-multi-test.sh "$bin"
+python3 generation-local-behavior-test.py "$bin"
 
 # Common IR behavior without language-card mode: recorded operand changes,
 # BRK/RTI with a ROM vector, and fall-through across $FFFF.

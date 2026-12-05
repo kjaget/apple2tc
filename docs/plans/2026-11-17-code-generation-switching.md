@@ -12,7 +12,50 @@ without unnecessary choice dispatch. The plan compares resolving validity on
 writes versus the first entry after a write; either way, unchanged subsequent
 entries use cached validity rather than revalidating a signature. The older
 iteration notes below document implemented behavior and historical proposals;
-the revamp has not yet been implemented.
+the revamp is not yet complete.
+
+**Current priorities:** The local-validity implementation is in progress.
+After bounded performance triage, finish replacing the older
+generation-aware emitter before integrating another code-view representation;
+keep ordinary Simple C until its separate compatibility/default gate.
+Subsequent local-option and large-replacement work should evolve the remaining
+path rather than maintain another parallel production emitter. The old
+generation-aware output was an incomplete learning exercise, not a practical
+source-shape or behavior oracle: favor the newer local-validity path and
+interpreter comparisons. Retire comparison-only and legacy-only machinery,
+and audit whether any collector JSON fields and corresponding reader code
+exist solely for that old implementation. Preserve independently needed
+evidence and old-recording compatibility under a documented policy. See Phase
+7r and the revised sequence in the
+[implementation plan](2026-11-26-code-generation-local-validity-implementation.md).
+Its completion gate includes a repository-wide code and data-structure review
+from `0a0040adf40c8b149d0e766f4a770d7f704e43f0`, including run-data JSON
+additions, to remove legacy-only machinery and justify retained shared code.
+
+The primary objective is useful execution of real programs in `decoded/`,
+ultimately through IR-C. Use small extractions for iteration and synthetic
+tests for demonstrated failures or necessary invariants, not speculative
+universal-6502 coverage. This is not permission for program-specific or
+opcode-pair special cases: generalize the instruction and control-flow
+patterns observed in real programs so similar future code can benefit. For
+example, RTS/STA alternatives call for general changed-length and changed-flow
+handling, not an RTS/STA-specific rule. Compare supported execution with the
+interpreter and report missing evidence and limitations. As IR-C integration identifies
+common processing, factor generation analysis out of `PrintSimpleC.cpp` for
+both backends while leaving C-specific formatting and emission there; do this
+as part of IR-C design, not as a separate prerequisite.
+
+Add a simple repeatable workflow for collecting and naming decoded-example
+recordings and matching generated C, starting with Bolo. Investigate an
+`apple2tc` option to process a leading generation count directly from one full
+recording, avoiding multiple dependent trimmed JSON files and enabling quick
+comparisons of which local options each prefix exposes. Current `runtrim.py`
+retains whole-recording global observations, so its prefixes are not
+equivalent to separately collected short runs; a direct option needs an
+explicit evidence contract. The loader currently parses the entire JSON
+first, so a downstream limit alone does not eliminate parsing costs. Preserve
+input provenance and avoid overwriting canonical or user-owned files. Phases
+7t and 7s of the implementation plan contain the detailed tasks.
 
 **Updated recording-coverage assumption:** The user has revised the earlier
 requirement to guard all writable code. The new path should omit generation
@@ -54,8 +97,8 @@ instruction, which is not the desired generated-code shape. The proposed
 replacement is block-oriented, write-driven invalidation, developed in small
 human-reviewed iterations; see the
 [block-oriented implementation plan](2026-11-25-code-generation-block-dispatch-implementation.md).
-The initial emitter and its tests remain the behavioral baseline, not the
-preferred final structure. A newer Bolo recording also shows hundreds of
+The initial emitter and its tests were a historical baseline, not the
+preferred final structure or a required parity target. A newer Bolo recording also shows hundreds of
 independently changing opcode sites, so the longer-term direction is to share
 code by block/site variants rather than require a separate whole-program body
 for every combination. The first local-site implementation is followed by a
@@ -194,11 +237,12 @@ same representation for Simple C and IR-C.
 
 ### Multiple run-data recordings
 
-It would be useful to supply several run-data JSON files for the same program,
-for example recordings of different early user-input paths, and combine their
-evidence to discover additional bodies and control-flow edges. This is a
-proposed capability, not current CLI behavior. The current loader accepts
-one path; repeated `--run-data` options currently replace the previous path.
+Several run-data JSON files for the same program can expose additional bodies
+and control-flow edges. The implementation now accepts repeated `--run-data`
+options and reconstructs histories independently; Phase 7a in the
+[implementation plan](2026-11-26-code-generation-local-validity-implementation.md#phase-7a-multiple-run-data-files)
+records the implemented merge, compatibility checks, limitations and review
+status. Earlier notes about a single-file loader are historical.
 
 Treat each recording as an independent ordered history from its own start:
 do not concatenate partial generation segments or invent a transition from
@@ -208,10 +252,21 @@ Conflicting first observations are possible alternatives, not an arbitrary
 winner. Review initial registers, image and memory mapping compatibility,
 branch/operand metadata and missing evidence explicitly; reject incompatible
 inputs with useful diagnostics rather than silently combining them. Decide
-the CLI and startup semantics before implementation, preserve single-file
+any further CLI and startup changes before implementation, preserve single-file
 behavior, and test order independence of merged evidence where semantics allow
 it. The detailed staged work and review gate are in the
 [local-validity plan](2026-11-26-code-generation-local-validity-implementation.md).
+
+The working hypothesis for compatible recordings is a common initial state and
+corresponding large replacements triggered by the same store/overwrite
+conditions, possibly at different cycles, with divergent paths primarily
+revealing additional small local options. Compare available real recordings
+to test this. When evidence supports equivalence, align the corresponding
+large views and combine their evidenced local options with provenance; do not
+concatenate histories or infer a cross-run transition. A saved generation is
+not a complete write log, so missing or conflicting evidence must not be
+treated as proof of the hypothesis. Keep views separate or report unsupported
+behavior where their correspondence cannot be established.
 
 ### Constraints
 
@@ -241,8 +296,7 @@ describes recording written-then-executed code and closing a generation before
 an executed address is overwritten. This is useful prior art, not a complete
 runtime generation-switching design.
 
-The current [collector](../../lib/cpuemu/DebugState6502.cpp) uses entry 0 of
-`GenerationMemoryTracking`:
+The current [collector](../../lib/cpuemu/DebugState6502.cpp) tracks:
 
 - `written` (formerly `memWritten_`) for addresses observed written; saved
   executable ranges are cleared from it, while other written addresses can

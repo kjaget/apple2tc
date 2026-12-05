@@ -1,0 +1,442 @@
+#!/bin/bash
+set -euo pipefail
+
+if [ "$#" -ne 1 ]; then
+  echo "Usage: $0 <build-dir>" >&2
+  exit 2
+fi
+
+build=$(cd "$1" && pwd)
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -f "$tmp/multi.b33" "$tmp/a.keys" "$tmp/b.keys" "$tmp/a.json" "$tmp/b.json" \
+  "$tmp/a.ram" "$tmp/a.ram.regs" "$tmp/b.ram" "$tmp/b.ram.regs" \
+  "$tmp/a.generated.ram" "$tmp/a.generated.ram.regs" \
+  "$tmp/b.generated.ram" "$tmp/b.generated.ram.regs" \
+  "$tmp/generated.c" "$tmp/reversed.c" \
+  "$tmp/generated.o" "$tmp/generated-run" \
+  "$tmp/unknown.o" "$tmp/unknown-run" "$tmp/unknown.log" \
+  "$tmp/same-block.b33" "$tmp/same-block.json" "$tmp/same-block.c" \
+  "$tmp/same-block.o" "$tmp/same-block-run" "$tmp/same-block.log" \
+  "$tmp/variants.b33" "$tmp/variants-a.json" "$tmp/variants-b.json" \
+  "$tmp/variants-a.ram" "$tmp/variants-a.ram.regs" \
+  "$tmp/variants-b.ram" "$tmp/variants-b.ram.regs" \
+  "$tmp/variants-a.generated.ram" "$tmp/variants-a.generated.ram.regs" \
+  "$tmp/variants-b.generated.ram" "$tmp/variants-b.generated.ram.regs" \
+  "$tmp/variants.c" "$tmp/variants-reversed.c" "$tmp/variants.o" "$tmp/variants-run" \
+  "$tmp/operand-b.json" "$tmp/operand.o" "$tmp/operand-run" "$tmp/operand.log" \
+  "$tmp/trimmed.json" \
+  "$tmp/collect.log" "$tmp/generate.log" "$tmp/generated.log"; rmdir "$tmp"' EXIT
+
+"$build/tools/a6502/a6502" generation-local-multi.s "$tmp/multi.b33"
+printf '1000 65\n' >"$tmp/a.keys"
+printf '1000 66\n' >"$tmp/b.keys"
+for name in a b; do
+  "$build/tools/a2run/a2run" "$tmp/multi.b33" --collect --limit=20 --frames=150 \
+    --key-file="$tmp/$name.keys" --snapshot-at=0380 --snapshot-out="$tmp/$name.ram" \
+    --out="$tmp/$name.json" >"$tmp/collect.log" 2>&1
+done
+
+apple2tc="$build/tools/apple2tc/apple2tc"
+if ! "$apple2tc" "$tmp/multi.b33" --generation-local-validity \
+    --run-data="$tmp/a.json" --run-data="$tmp/b.json" >"$tmp/generated.c" \
+    2>"$tmp/generate.log"; then
+  cat "$tmp/generate.log" >&2
+  exit 1
+fi
+"$apple2tc" "$tmp/multi.b33" --generation-local-validity \
+  --run-data="$tmp/b.json" --run-data="$tmp/a.json" >"$tmp/reversed.c" \
+  2>>"$tmp/generate.log"
+cmp "$tmp/generated.c" "$tmp/reversed.c"
+cc -std=c11 -I../include -c "$tmp/generated.c" -o "$tmp/generated.o"
+c++ "$tmp/generated.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
+  "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
+  -o "$tmp/generated-run"
+for name in a b; do
+  if ! "$tmp/generated-run" --frames=150 --key-file="$tmp/$name.keys" --snapshot-at=0380 \
+      --snapshot-out="$tmp/$name.generated.ram" >"$tmp/generated.log" 2>&1; then
+    cat "$tmp/generated.log" >&2
+    cat "$tmp/generate.log" >&2
+    exit 1
+  fi
+done
+cc -std=c11 -I../include -I"$tmp" -c generation-local-multi-unknown-driver.c \
+  -o "$tmp/unknown.o"
+c++ "$tmp/unknown.o" "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" \
+  -pthread -lm -o "$tmp/unknown-run"
+if "$tmp/unknown-run" >"$tmp/unknown.log" 2>&1; then
+  echo "Expected unknown code at \$0500 to fail closed" >&2
+  exit 1
+fi
+grep -q 'Invalid local code at \$0500' "$tmp/unknown.log"
+
+"$build/tools/a6502/a6502" generation-same-block.s "$tmp/same-block.b33"
+"$build/tools/a2run/a2run" "$tmp/same-block.b33" --collect --limit=20 --frames=150 \
+  --out="$tmp/same-block.json" >"$tmp/collect.log" 2>&1
+"$apple2tc" "$tmp/same-block.b33" --generation-local-validity \
+  --run-data="$tmp/same-block.json" >"$tmp/same-block.c" 2>"$tmp/generate.log"
+cc -std=c11 -I../include -c "$tmp/same-block.c" -o "$tmp/same-block.o"
+c++ "$tmp/same-block.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
+  "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
+  -o "$tmp/same-block-run"
+if "$tmp/same-block-run" --frames=150 >"$tmp/same-block.log" 2>&1; then
+  echo "Expected same-block local generation at \$0300 to fail closed" >&2
+  exit 1
+fi
+grep -q 'Unsupported local generation at \$0300' "$tmp/same-block.log"
+
+python3 - "$tmp" <<'PY'
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+for name, expected in (("a", 0x11), ("b", 0x22)):
+    interpreter = (tmp / f"{name}.ram").read_bytes()
+    generated = (tmp / f"{name}.generated.ram").read_bytes()
+    assert interpreter[0x200] == generated[0x200] == expected
+    regs = [dict(line.split(maxsplit=1) for line in
+                 (tmp / f"{name}{suffix}.ram.regs").read_text().splitlines())
+            for suffix in ("", ".generated")]
+    assert int(regs[0]["pc"], 16) == int(regs[1]["pc"], 16) == 0x380
+    for key in ("a", "x", "y", "sp", "status"):
+        assert regs[0][key] == regs[1][key], (name, key, regs)
+PY
+python3 - "$tmp" "$apple2tc" <<'PY'
+import copy
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+tmp, apple2tc = pathlib.Path(sys.argv[1]), sys.argv[2]
+recording = json.loads((tmp / "a.json").read_text())
+base = [apple2tc, str(tmp / "multi.b33"), "--generation-local-validity"]
+
+def run(*args):
+    return subprocess.run(base + list(args), capture_output=True)
+
+one = run(f"--run-data={tmp / 'a.json'}")
+duplicate = run(f"--run-data={tmp / 'a.json'}", f"--run-data={tmp / 'a.json'}")
+assert one.returncode == duplicate.returncode == 0, (one.stderr, duplicate.stderr)
+assert one.stdout == duplicate.stdout
+
+for index, name in enumerate(("a", "b")):
+    single = subprocess.run([apple2tc, str(tmp / "multi.b33"), "--asm",
+                             f"--run-data={tmp / (name + '.json')}", "--generation-state=0"],
+                            capture_output=True)
+    selected = subprocess.run([apple2tc, str(tmp / "multi.b33"), "--asm",
+                               f"--run-data={tmp / 'a.json'}", f"--run-data={tmp / 'b.json'}",
+                               f"--generation-state={index}:0"], capture_output=True)
+    assert single.returncode == selected.returncode == 0, (single.stderr, selected.stderr)
+    assert single.stdout == selected.stdout
+
+with tempfile.TemporaryDirectory(dir=tmp) as directory:
+    directory = pathlib.Path(directory)
+    def check(data, expected, *extra):
+        path = directory / "other.json"
+        path.write_text(json.dumps(data))
+        result = run(f"--run-data={tmp / 'a.json'}", f"--run-data={path}", *extra)
+        assert result.returncode != 0 and expected in result.stderr, result.stderr
+
+    changed = copy.deepcopy(recording)
+    changed["BaseStats"]["startRegs"]["a"] ^= 1
+    check(changed, b"Incompatible run-data startup registers")
+    changed = copy.deepcopy(recording)
+    changed["Disk2Mounted"] = not changed["Disk2Mounted"]
+    check(changed, b"Incompatible run-data machine mapping")
+    changed = copy.deepcopy(recording)
+    del changed["Disk2Mounted"]
+    check(changed, b"Incompatible run-data machine mapping", "--disk2-rom=absent")
+    changed = copy.deepcopy(recording)
+    changed["ExecutedInstructionVariants"]["version"] = 2
+    check(changed, b"Invalid ExecutedInstructionVariants")
+    changed = copy.deepcopy(recording)
+    changed["GenerationInstructionEvidence"]["version"] = 2
+    check(changed, b"Invalid GenerationInstructionEvidence")
+    changed = copy.deepcopy(recording)
+    del changed["BaseStats"]
+    changed["generations"] = []
+    changed.pop("GenerationInstructionEvidence", None)
+    changed.pop("ExecutedInstructionVariants", None)
+    check(changed, b"no startup registers")
+
+    legacy = copy.deepcopy(recording)
+    del legacy["Disk2Mounted"]
+    legacy.pop("GenerationInstructionEvidence", None)
+    legacy.pop("ExecutedInstructionVariants", None)
+    first, second = directory / "legacy-a.json", directory / "legacy-b.json"
+    first.write_text(json.dumps(legacy))
+    second.write_text(json.dumps(legacy))
+    inputs = [f"--run-data={first}", f"--run-data={second}"]
+    missing = run(*inputs)
+    assert missing.returncode != 0 and b"Recording lacks Disk2Mounted" in missing.stderr
+    accepted = run(*inputs, "--disk2-rom=absent")
+    assert accepted.returncode == 0, accepted.stderr
+
+    image = directory / "code-at.b33"
+    assembled = subprocess.run([str(pathlib.Path(apple2tc).parents[1] / "a6502" / "a6502"),
+                                "generation-code-at.s", str(image)], capture_output=True)
+    assert assembled.returncode == 0, assembled.stderr
+    first, second = directory / "code-a.json", directory / "code-b.json"
+    collected = subprocess.run([str(pathlib.Path(apple2tc).parents[1] / "a2run" / "a2run"),
+                                str(image), "--collect", "--limit=20", "--frames=150",
+                                f"--out={first}"], capture_output=True)
+    assert collected.returncode == 0, collected.stderr
+    second.write_bytes(first.read_bytes())
+    code_at = directory / "edges.txt"
+    code_at.write_text("$0400 $0500\n")
+    generated = subprocess.run(
+        [apple2tc, str(image), "--generation-local-validity", f"--run-data={first}",
+         f"--run-data={second}", f"--code-at={code_at}"], capture_output=True)
+    assert generated.returncode == 0, generated.stderr
+    assert b"case 0x0500:" in generated.stdout
+
+    tools = pathlib.Path(apple2tc).parents[1]
+    trimmed = tmp / "trimmed.json"
+    subprocess.run(
+        [sys.executable, str(tools.parent.parent / "tools" / "runtrim.py"),
+         str(tmp / "a.json"), str(trimmed), "--generations", "1"],
+        check=True, capture_output=True)
+    original = json.loads((tmp / "a.json").read_text())
+    trimmed_data = json.loads(trimmed.read_text())
+    assert len(trimmed_data["generations"]) == 1
+    for field in ("BaseStats", "Disk2Mounted", "BranchTargets", "Branches", "FirstInstructions"):
+        assert trimmed_data[field] == original[field]
+    for field in ("GenerationInstructionEvidence", "ExecutedInstructionVariants"):
+        section = trimmed_data[field]
+        assert all(g["generation"] < 1 for g in section["generations"])
+
+    disk = directory / "empty.dsk"
+    disk.write_bytes(bytes(143360))
+    boot_rom = bytearray([0xea] * 0x3000)
+    boot_rom[0x2ffc:0x2ffe] = bytes([0x3c, 0xd4])
+    boot_path = directory / "boot.rom"
+    boot_path.write_bytes(boot_rom)
+    mounted = directory / "mounted.json"
+    collected = subprocess.run(
+        [str(tools / "a2run" / "a2run"), str(tmp / "multi.b33"), f"--disk1={disk}",
+         f"--rom={boot_path}", "--collect", "--limit=20", "--frames=150",
+         f"--key-file={tmp / 'a.keys'}", f"--out={mounted}"], capture_output=True)
+    assert collected.returncode == 0, collected.stderr
+    assert json.loads(mounted.read_text())["Disk2Mounted"] is True
+    second.write_bytes(mounted.read_bytes())
+    inputs = [f"--run-data={mounted}", f"--run-data={second}"]
+    assert run(*inputs, "--disk2-rom=present").returncode == 0
+    wrong = run(*inputs, "--disk2-rom=absent")
+    assert wrong.returncode != 0 and b"conflicts with recorded Disk2Mounted" in wrong.stderr
+
+    rom = bytearray([0xea] * 0x1000)
+    program = bytes([
+        0xad, 0x00, 0xc0,       # Consume the initial carriage return.
+        0x2c, 0x10, 0xc0,
+        0xad, 0x00, 0xc0,       # Wait for the scheduled key.
+        0x10, 0xfb,
+        0x8d, 0xf0, 0x02,
+        0x2c, 0x10, 0xc0,
+        0xad, 0xf0, 0x02,
+        0x29, 0x7f,
+        0xc9, 0x41,
+        0xf0, 0x06,
+        0x4c, 0x30, 0xf0,
+    ])
+    rom[:len(program)] = program
+    rom[0x20:0x26] = bytes([0xa9, 0x42, 0x8d, 0x00, 0x02, 0x4c])
+    rom[0x26:0x29] = bytes([0x25, 0xf0, 0xea])
+    rom[0x30:0x36] = bytes([0xa9, 0x43, 0x8d, 0x00, 0x02, 0x4c])
+    rom[0x36:0x38] = bytes([0x35, 0xf0])
+    rom[0xffc:0xffe] = bytes([0x00, 0xf0])
+    rom_path = directory / "input.rom"
+    rom_path.write_bytes(rom)
+    rom_records, rom_keys = [], []
+    for name, key, snapshot in (("a", 65, "f025"), ("b", 66, "f035")):
+        key_path = directory / f"rom-{name}.keys"
+        key_path.write_text(f"30 {key}\n")
+        rom_record = directory / f"rom-{name}.json"
+        recorded = subprocess.run(
+            [str(tools / "a2run" / "a2run"), f"--rom={rom_path}", "--from-rom",
+             "--collect", "--frames=150", f"--key-file={key_path}",
+             f"--snapshot-at={snapshot}", f"--snapshot-out={directory / f'rom-{name}.ram'}",
+             f"--out={rom_record}"], capture_output=True)
+        assert recorded.returncode == 0, recorded.stderr
+        rom_records.append(rom_record)
+        rom_keys.append(key_path)
+    observed_rom_entries = [
+        {item[0] for item in json.loads(record.read_text())["FirstInstructions"]}
+        for record in rom_records
+    ]
+    assert 0xf030 not in observed_rom_entries[0] and 0xf030 in observed_rom_entries[1]
+    rom_command = [apple2tc, str(rom_path), "--rom", "--generation-local-validity",
+                   *(f"--run-data={record}" for record in rom_records)]
+    generated = subprocess.run(rom_command, capture_output=True)
+    assert generated.returncode == 0, generated.stderr
+    assert b"case 0xf000:" in generated.stdout and b"case 0xf030:" in generated.stdout
+    reversed_rom = subprocess.run(
+        [apple2tc, str(rom_path), "--rom", "--generation-local-validity",
+         *(f"--run-data={record}" for record in reversed(rom_records))],
+        capture_output=True)
+    assert reversed_rom.returncode == 0 and reversed_rom.stdout == generated.stdout
+    (directory / "rom-generated.c").write_bytes(generated.stdout)
+    obj, executable = directory / "rom.o", directory / "rom-run"
+    subprocess.run(["cc", "-std=c11", "-I../include", "-c",
+                    str(directory / "rom-generated.c"), "-o", str(obj)], check=True)
+    build = tools.parent
+    subprocess.run(["c++", str(obj),
+                    str(build / "lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o"),
+                    str(build / "lib/a2host/liba2host.a"),
+                    str(build / "lib/a2io/liba2io.a"), "-pthread", "-lm",
+                    "-o", str(executable)], check=True)
+    for name, key, expected, snapshot in (
+            ("a", rom_keys[0], 0x42, "f025"), ("b", rom_keys[1], 0x43, "f035")):
+        generated_ram = directory / f"rom-{name}.generated.ram"
+        execution = subprocess.run(
+            [str(executable), "--frames=150", f"--key-file={key}",
+             f"--snapshot-at={snapshot}", f"--snapshot-out={generated_ram}"],
+            capture_output=True)
+        assert execution.returncode == 0, execution.stderr
+        assert generated_ram.read_bytes()[0x200] == expected
+        assert (directory / f"rom-{name}.ram").read_bytes()[0x200] == expected
+    conflicting = json.loads(rom_records[0].read_text())
+    next(item for item in conflicting["FirstInstructions"] if item[0] == 0xf000)[1] ^= 1
+    rom_records[1].write_text(json.dumps(conflicting))
+    conflict = subprocess.run(rom_command, capture_output=True)
+    assert conflict.returncode != 0 and b"conflicts with the input ROM" in conflict.stderr
+
+    dynamic_image = directory / "dynamic.b33"
+    assembled = subprocess.run([str(tools / "a6502" / "a6502"),
+                                "generation-local-multi-dynamic.s", str(dynamic_image)],
+                               capture_output=True)
+    assert assembled.returncode == 0, assembled.stderr
+    inputs = []
+    for name in ("a", "b"):
+        recording, snapshot = directory / f"dynamic-{name}.json", directory / f"dynamic-{name}.ram"
+        collected = subprocess.run(
+            [str(tools / "a2run" / "a2run"), str(dynamic_image), "--collect", "--limit=20",
+             "--frames=150", "--snapshot-at=0380", f"--snapshot-out={snapshot}",
+             f"--out={recording}"], capture_output=True)
+        assert collected.returncode == 0, collected.stderr
+        assert snapshot.read_bytes()[0x200:0x202] == bytes([0x55, 0x66])
+        instructions = json.loads(recording.read_text())["FirstInstructions"]
+        assert next(item for item in instructions if item[0] == 0x600)[4] is True
+        inputs.append(f"--run-data={recording}")
+    generated = subprocess.run(
+        [apple2tc, str(dynamic_image), "--generation-local-validity", *inputs],
+        capture_output=True)
+    assert generated.returncode == 0, generated.stderr
+    source = directory / "dynamic.c"
+    source.write_bytes(generated.stdout)
+    subprocess.run(["cc", "-std=c11", "-I../include", "-c", str(source),
+                    "-o", str(obj)], check=True)
+    subprocess.run(["c++", str(obj),
+                    str(build / "lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o"),
+                    str(build / "lib/a2host/liba2host.a"), str(build / "lib/a2io/liba2io.a"),
+                    "-pthread", "-lm", "-o", str(executable)], check=True)
+    generated_ram = directory / "dynamic-generated.ram"
+    execution = subprocess.run([str(executable), "--frames=150", "--snapshot-at=0380",
+                                f"--snapshot-out={generated_ram}"], capture_output=True)
+    assert execution.returncode == 0, (execution.stderr, generated.stderr)
+    assert generated_ram.read_bytes()[0x200:0x202] == bytes([0x55, 0x66])
+PY
+"$build/tools/a6502/a6502" generation-local-multi-variants.s "$tmp/variants.b33"
+for name in a b; do
+  "$build/tools/a2run/a2run" "$tmp/variants.b33" --collect --limit=20 --frames=150 \
+    --key-file="$tmp/$name.keys" --snapshot-at=0380 \
+    --snapshot-out="$tmp/variants-$name.ram" --out="$tmp/variants-$name.json" \
+    >"$tmp/collect.log" 2>&1
+done
+if ! "$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+    --run-data="$tmp/variants-a.json" --run-data="$tmp/variants-b.json" \
+    >"$tmp/variants.c" 2>"$tmp/generate.log"; then
+  cat "$tmp/generate.log" >&2
+  exit 1
+fi
+"$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+  --run-data="$tmp/variants-b.json" --run-data="$tmp/variants-a.json" \
+  >"$tmp/variants-reversed.c" 2>>"$tmp/generate.log"
+cmp "$tmp/variants.c" "$tmp/variants-reversed.c"
+cc -std=c11 -I../include -c "$tmp/variants.c" -o "$tmp/variants.o"
+c++ "$tmp/variants.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
+  "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
+  -o "$tmp/variants-run"
+for name in a b; do
+  if ! "$tmp/variants-run" --frames=150 --key-file="$tmp/$name.keys" --snapshot-at=0380 \
+      --snapshot-out="$tmp/variants-$name.generated.ram" >"$tmp/generated.log" 2>&1; then
+    cat "$tmp/generated.log" "$tmp/generate.log" >&2
+    exit 1
+  fi
+done
+python3 - "$tmp" <<'PY'
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+for name in ("a", "b"):
+    interpreter = (tmp / f"variants-{name}.ram").read_bytes()
+    generated = (tmp / f"variants-{name}.generated.ram").read_bytes()
+    assert interpreter[0x200] == generated[0x200] == 0x55
+    regs = [dict(line.split(maxsplit=1) for line in
+                 (tmp / f"variants-{name}{suffix}.ram.regs").read_text().splitlines())
+            for suffix in ("", ".generated")]
+    for key in ("pc", "a", "x", "y", "sp", "status"):
+        assert regs[0][key] == regs[1][key], (name, key, regs)
+PY
+python3 - "$tmp" <<'PY'
+import json
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+recording = json.loads((tmp / "variants-a.json").read_text())
+instruction = next(item for item in recording["FirstInstructions"] if item[0] == 0x600)
+instruction[2] = 0x66
+next(item for item in recording["FirstInstructions"] if item[0] == 0x602)[2] = 0x66
+(tmp / "operand-b.json").write_text(json.dumps(recording))
+PY
+"$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+  --run-data="$tmp/variants-a.json" --run-data="$tmp/operand-b.json" \
+  >"$tmp/generated.c" 2>"$tmp/generate.log"
+grep -q 'Unsupported unmaterialized first observation at \$0600' "$tmp/generate.log"
+cc -std=c11 -I../include -I"$tmp" -c generation-local-multi-operand-driver.c \
+  -o "$tmp/operand.o"
+c++ "$tmp/operand.o" "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" \
+  -pthread -lm -o "$tmp/operand-run"
+for value in 55 66 77; do
+  if "$tmp/operand-run" "$value" "$value" >"$tmp/operand.log" 2>&1; then
+    echo "Expected unmaterialized first-observation conflict to fail closed" >&2
+    exit 1
+  fi
+  grep -q 'Unsupported local generation at \$0600' "$tmp/operand.log"
+done
+python3 - "$tmp/operand-b.json" <<'PY'
+import json
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+recording = json.loads(path.read_text())
+recording["generations"][0]["code"].extend([
+    {"addr": 0x601, "bytes": [0x66]},
+    {"addr": 0x603, "bytes": [0x66]},
+])
+path.write_text(json.dumps(recording))
+PY
+"$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+  --run-data="$tmp/variants-a.json" --run-data="$tmp/operand-b.json" \
+  >"$tmp/generated.c" 2>"$tmp/generate.log"
+cc -std=c11 -I../include -I"$tmp" -c generation-local-multi-operand-driver.c \
+  -o "$tmp/operand.o"
+c++ "$tmp/operand.o" "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" \
+  -pthread -lm -o "$tmp/operand-run"
+for value in 55 66; do
+  "$tmp/operand-run" "$value" "$value" >"$tmp/operand.log" 2>&1 ||
+    { cat "$tmp/operand.log" >&2; exit 1; }
+done
+for values in "55 66" "66 55" "77 77"; do
+  read -r first second <<<"$values"
+  if "$tmp/operand-run" "$first" "$second" >"$tmp/operand.log" 2>&1; then
+    echo "Expected an unrecorded operand combination to fail closed" >&2
+    exit 1
+  fi
+  grep -q 'Invalid local code at \$0600' "$tmp/operand.log"
+done
+echo "Local multi-recording paths match the interpreter"

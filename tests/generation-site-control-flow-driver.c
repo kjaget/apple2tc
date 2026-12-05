@@ -8,9 +8,9 @@ int main(int argc, char **argv) {
   a2host_init_emulation();
   init_emulated();
 
-  bool patched = argc > 1 && strcmp(argv[1], "patched") == 0;
-  uint8_t original_value = ram_peek(0x0200);
-  uint8_t original_following_value = ram_peek(0x0201);
+  const bool patched = argc > 1 && strcmp(argv[1], "patched") == 0;
+  const uint8_t original_value = ram_peek(0x0200);
+  const uint8_t original_following_value = ram_peek(0x0201);
   if (patched)
     ram_poke(0x0400, 0x60);
 
