@@ -12,12 +12,114 @@
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
+#include <map>
+#include <optional>
 
 static void check(bool condition, const char *message) {
   if (!condition) {
     std::cerr << "FAIL: " << message << '\n';
     std::exit(1);
   }
+}
+
+struct PriorMaterializedSignature {
+  size_t body;
+  std::vector<a2_local_constraint_t> constraints;
+  bool complete;
+};
+
+// Test-only projection of the dense builder from the pre-7f revision.
+static bool sameConstraints(const std::vector<a2_local_constraint_t> &a,
+                            const std::vector<a2_local_constraint_t> &b) {
+  if (a.size() != b.size())
+    return false;
+  for (size_t i = 0; i < a.size(); ++i)
+    if (a[i].address != b[i].address || a[i].known != b[i].known ||
+        a[i].ignored != b[i].ignored ||
+        (a[i].known && a[i].expected != b[i].expected))
+      return false;
+  return true;
+}
+
+static std::vector<PriorMaterializedSignature> priorMaterializedUnit(
+    const semantic_body::Inventory &inventory, const LocalValidityUnit &unit,
+    const std::set<uint16_t> *dynamicInstructions) {
+  using namespace semantic_body;
+  std::vector<PriorMaterializedSignature> signatures;
+  for (const auto &candidate : inventory.candidates)
+    for (const auto &entry : candidate.entries) {
+      const auto &body = inventory.bodies.values().at(entry.body);
+      if (body.entry.pc != unit.pc || body.entry.blockPC != unit.blockPC ||
+          body.entry.kind != unit.kind || body.context.languageCard != unit.languageCard)
+        continue;
+
+      std::map<uint16_t, std::optional<uint8_t>> dependencies;
+      auto add = [&](uint16_t address, std::optional<uint8_t> value) {
+        auto [it, inserted] = dependencies.emplace(address, value);
+        if (!inserted && it->second != value)
+          it->second.reset();
+      };
+      for (const auto &byte : entry.bytes) {
+        if (!byte.byteOffset) {
+          add(byte.address, byte.source == EvidenceSource::Unknown
+                                ? std::nullopt
+                                : std::optional<uint8_t>(byte.value));
+          continue;
+        }
+        const auto binding = std::find_if(
+            body.operands.begin(), body.operands.end(), [&](const OperandBinding &operand) {
+              return operand.instructionPC == byte.instructionPC &&
+                     operand.byteOffset == byte.byteOffset;
+            });
+        check(binding != body.operands.end(),
+              "prior materializer fixture contains its operand binding");
+        if (dynamicInstructions ? dynamicInstructions->count(byte.instructionPC) != 0
+                                : binding->kind == OperandKind::Dynamic)
+          continue;
+        if (dynamicInstructions)
+          add(byte.address, byte.source != EvidenceSource::Unknown
+                                ? std::optional<uint8_t>(byte.value)
+                                : std::nullopt);
+        else
+          add(byte.address,
+              binding->kind == OperandKind::Constant && byte.source != EvidenceSource::Unknown
+                  ? std::optional<uint8_t>(binding->value)
+                  : std::nullopt);
+      }
+
+      PriorMaterializedSignature signature{entry.body, {}, !body.entry.invalid &&
+                                                               !dependencies.empty()};
+      for (const auto &[address, value] : dependencies)
+        signature.constraints.push_back({address, value.value_or(0), value.has_value()});
+      const bool alreadyPresent =
+          std::any_of(signatures.begin(), signatures.end(), [&](const auto &existing) {
+            return existing.body == signature.body && existing.complete == signature.complete &&
+                   sameConstraints(existing.constraints, signature.constraints);
+          });
+      if (!alreadyPresent)
+        signatures.push_back(std::move(signature));
+    }
+  return signatures;
+}
+
+static bool matchesPriorMaterialization(
+    const std::vector<LocalValiditySignature> &current,
+    const std::vector<PriorMaterializedSignature> &prior, bool compareCompleteness = true) {
+  if (current.size() != prior.size())
+    return false;
+  return std::all_of(current.begin(), current.end(), [&](const auto &signature) {
+    return std::any_of(prior.begin(), prior.end(), [&](const auto &baseline) {
+      return signature.body == baseline.body &&
+             (!compareCompleteness || signature.complete == baseline.complete) &&
+             sameConstraints(signature.constraints, baseline.constraints);
+    });
+  });
+}
+
+static bool matchesPriorOption(const LocalCodeOptionRef &current,
+                               const PriorMaterializedSignature &prior) {
+  return current.body == prior.body && current.complete == prior.complete &&
+         sameConstraints(current.materialize(), prior.constraints);
 }
 
 static void checkContinuationUnits() {
@@ -73,6 +175,10 @@ static void checkContinuationUnits() {
         "unit identity retains origin and entry kind");
   auto continuationSignatures = materializeLocalValiditySignatures(*continuation);
   check(continuationSignatures.size() == 2, "continuation retains both recorded bodies");
+  const auto priorContinuation =
+      priorMaterializedUnit(inventory, *continuation, &dynamicInstructions);
+  check(matchesPriorMaterialization(continuationSignatures, priorContinuation),
+        "continuation bodies and full constraints match the pre-7f materialized inventory");
   check(continuation->codeViews.size() == 2,
         "separate recordings keep separate source-scoped code views");
   const auto viewForSourceA =
@@ -290,6 +396,12 @@ static void checkSavedSegmentsAreNotExecutionEvidence() {
   auto signatures = materializeLocalValiditySignatures(units[0]);
   check(signatures.size() == 2 && signatures[0].complete && !signatures[1].complete,
         "unverified byte alternatives are not emitted as complete signatures");
+  const auto priorSignatures = priorMaterializedUnit(inventory, units[0], nullptr);
+  check(priorSignatures.size() == 2 &&
+            matchesPriorMaterialization(signatures, priorSignatures, false) &&
+            priorSignatures[0].complete && priorSignatures[1].complete &&
+            !signatures[1].complete,
+        "saved-byte constraints match the prior inventory while execution support stays fail-closed");
   const auto optionRefs = localCodeOptions(units[0]);
   check(optionRefs.size() == signatures.size() &&
             optionRefs[0].body == signatures[0].body && optionRefs[0].complete &&
@@ -354,17 +466,24 @@ static void checkDynamicOperandOverlapRemainsPerStream() {
   });
   check(dynamicUnit != units.end() && overlappingUnit != units.end(),
         "overlapping instruction streams remain distinct entries");
-  const auto dynamicSignatures = materializeLocalValiditySignatures(*dynamicUnit);
-  const auto overlappingSignatures = materializeLocalValiditySignatures(*overlappingUnit);
-  check(dynamicSignatures.size() == 1 &&
-            std::none_of(dynamicSignatures[0].constraints.begin(),
-                         dynamicSignatures[0].constraints.end(),
-                         [](const auto &constraint) { return constraint.address == 0x0801; }),
+  const auto dynamicOptions = localCodeOptions(*dynamicUnit);
+  const auto overlappingOptions = localCodeOptions(*overlappingUnit);
+  check(dynamicOptions.size() == 1 && overlappingOptions.size() == 1,
+        "overlapping instruction streams each retain their option");
+  const auto dynamicConstraints = dynamicOptions[0].materialize();
+  const auto overlappingConstraints = overlappingOptions[0].materialize();
+  const auto priorDynamic = priorMaterializedUnit(inventory, *dynamicUnit, &dynamicInstructions);
+  const auto priorOverlapping =
+      priorMaterializedUnit(inventory, *overlappingUnit, &dynamicInstructions);
+  check(priorDynamic.size() == 1 && priorOverlapping.size() == 1 &&
+            matchesPriorOption(dynamicOptions[0], priorDynamic[0]) &&
+            matchesPriorOption(overlappingOptions[0], priorOverlapping[0]),
+        "dynamic-overlap constraints match the pre-7f materialized inventory per stream");
+  check(std::none_of(dynamicConstraints.begin(), dynamicConstraints.end(),
+                     [](const auto &constraint) { return constraint.address == 0x0801; }),
         "a dynamic operand is excluded from its own stream's static constraints");
-  check(overlappingSignatures.size() == 1 &&
-            std::any_of(overlappingSignatures[0].constraints.begin(),
-                        overlappingSignatures[0].constraints.end(),
-                        [](const auto &constraint) { return constraint.address == 0x0801; }),
+  check(std::any_of(overlappingConstraints.begin(), overlappingConstraints.end(),
+                    [](const auto &constraint) { return constraint.address == 0x0801; }),
         "the same byte remains constrained as an opcode in the overlapping stream");
 }
 

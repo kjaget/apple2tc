@@ -159,9 +159,12 @@ int main(void) {
                                                        {0x301, 0x22, true}};
   const a2_local_constraint_t sparse_unknown[] = {{0x300, 0xa3, true},
                                                    {0x301, 0, false}};
+  const a2_local_constraint_t sparse_ignored[] = {{0x300, 0xa4, true},
+                                                   {0x301, 0, false, true}};
   const a2_local_option_t sparse_options[] = {
-      {1, NULL, 0, true}, {2, sparse_replacement, 2, true}, {4, sparse_unknown, 2, true}};
-  const a2_local_view_t sparse_views[] = {{sparse_fixed, 2, sparse_options, 3}};
+      {1, NULL, 0, true}, {2, sparse_replacement, 2, true}, {4, sparse_unknown, 2, true},
+      {5, sparse_ignored, 2, true}};
+  const a2_local_view_t sparse_views[] = {{sparse_fixed, 2, sparse_options, 4}};
   const a2_local_sparse_unit_t sparse_unit = {sparse_views, 1};
   const a2_local_constraint_t dense_unknown[] = {{0x300, 0xa3, true},
                                                   {0x301, 0, false}};
@@ -186,6 +189,11 @@ int main(void) {
   check(a2_local_sparse_reference_match(&sparse_unit, ram).kind ==
             a2_local_reference_match(&dense_unit, ram).kind,
         "an unknown sparse override remains unknown like the dense reference");
+  ram[0x300] = 0xa4;
+  ram[0x301] = 0x5a;
+  result = a2_local_sparse_reference_match(&sparse_unit, ram);
+  check(result.kind == A2_LOCAL_MATCH && result.body == 5,
+        "an explicitly ignored suffix byte does not invalidate a shorter layout");
   const a2_local_option_t ambiguous_options[] = {
       {1, NULL, 0, true}, {5, NULL, 0, true}};
   const a2_local_view_t ambiguous_views[] = {{sparse_fixed, 2, ambiguous_options, 2}};

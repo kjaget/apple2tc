@@ -20,6 +20,7 @@ bool sameConstraints(const std::vector<a2_local_constraint_t> &a,
     return false;
   for (size_t i = 0; i < a.size(); ++i)
     if (a[i].address != b[i].address || a[i].known != b[i].known ||
+        a[i].ignored != b[i].ignored ||
         (a[i].known && a[i].expected != b[i].expected))
       return false;
   return true;
@@ -134,7 +135,8 @@ std::vector<LocalCodeOptionRef> localCodeOptions(const LocalValidityUnit &unit) 
       const auto &option = view.options()[optionIndex];
       LocalCodeOptionRef candidate{
           option.body, &view, optionIndex,
-          option.complete && ((viewIndex == 0 && optionIndex == 0) || option.executionBacked)};
+          option.complete && ((viewIndex == 0 && optionIndex == 0) || option.executionBacked),
+          option.executionBacked};
       auto existing = std::find_if(options.begin(), options.end(),
                                    [&](const LocalCodeOptionRef &current) {
                                      return current.body == candidate.body &&
@@ -143,8 +145,10 @@ std::vector<LocalCodeOptionRef> localCodeOptions(const LocalValidityUnit &unit) 
                                    });
       if (existing == options.end())
         options.push_back(candidate);
-      else
+      else {
         existing->complete |= candidate.complete;
+        existing->executionBacked |= candidate.executionBacked;
+      }
     }
   }
   return options;

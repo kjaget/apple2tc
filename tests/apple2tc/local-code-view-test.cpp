@@ -28,9 +28,22 @@ static semantic_body::BodyDescriptor body(uint8_t opcode, CPUInstKind kind, uint
                    {0x0302, semantic_body::MemoryKind::Writable}}}};
 }
 
+static semantic_body::BodyDescriptor jumpBody() {
+  using namespace semantic_body;
+  return {{{{0x0300, 0x4c, CPUInstKind::JMP, CPUAddrMode::Abs, 3}}},
+          {{0x0300, 1, OperandKind::Constant, 0x30},
+           {0x0300, 2, OperandKind::Constant, 0x03}},
+          {0x0300, 0x0300, EntryKind::Block, 3, true, false, false,
+           {{EdgeKind::Branch, 0x0350}}},
+          {false, {{0x0300, MemoryKind::Writable},
+                   {0x0301, MemoryKind::Writable},
+                   {0x0302, MemoryKind::Writable}}}};
+}
+
 static bool sameConstraint(const a2_local_constraint_t &a,
                            const a2_local_constraint_t &b) {
-  return a.address == b.address && a.expected == b.expected && a.known == b.known;
+  return a.address == b.address && a.expected == b.expected && a.known == b.known &&
+         a.ignored == b.ignored;
 }
 
 int main() {
@@ -108,16 +121,15 @@ int main() {
   }
   check(rejected, "a different mapping context requires a distinct code view");
 
-  rejected = false;
-  auto changedLayout = alternate;
-  changedLayout.opcodes.instructions[0].size = 1;
-  try {
-    view.insert("recording-a.json", 7, changedLayout, alternateBytes, true, false,
-                {8});
-  } catch (const LocalCodeViewError &) {
-    rejected = true;
-  }
-  check(rejected, "options cannot split or alter the fixed instruction boundaries");
+  const std::vector<a2_local_constraint_t> jumpBytes{
+      {0x0300, 0x4c, true}, {0x0301, 0x30, true}, {0x0302, 0x03, true}};
+  const auto changedLayout = jumpBody();
+  const size_t jumpID =
+      view.insert("recording-a.json", 7, changedLayout, jumpBytes, true, true, {8});
+  check(changedLayout.opcodes.instructions.size() == 1 &&
+            changedLayout.opcodes.instructions[0].size == 3 &&
+            view.materialize(jumpID).size() == jumpBytes.size(),
+        "execution-backed options may have a different instruction layout");
 
   std::cout << "Local code view checks passed\n";
 }

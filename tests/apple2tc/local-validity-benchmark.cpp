@@ -197,7 +197,8 @@ static uint64_t grayCode(size_t value) {
   return static_cast<uint64_t>(value) ^ (static_cast<uint64_t>(value) >> 1);
 }
 
-static int runCodeViewBenchmark(size_t sites, size_t records, bool distinct) {
+static int runCodeViewBenchmark(size_t sites, size_t records, bool distinct,
+                                size_t massifSnapshotPulses = 0) {
   using namespace semantic_body;
   if (!sites || sites > 64 || !records || records > 10000) {
     std::cerr << "Code-view benchmark requires 1..64 sites and 1..10000 records\n";
@@ -272,11 +273,24 @@ static int runCodeViewBenchmark(size_t sites, size_t records, bool distinct) {
             << " estimated_input_bytes=" << inputBytes
             << " estimated_code_view_bytes=" << modelBytes
             << " estimated_retained_bytes=" << inputBytes + modelBytes << '\n';
+  constexpr size_t snapshotMarkerBytes = 4 * 1024 * 1024;
+  void *snapshotMarker = nullptr;
+  if (massifSnapshotPulses) {
+    snapshotMarker = std::malloc(snapshotMarkerBytes);
+    check(snapshotMarker != nullptr, "Massif snapshot marker allocation succeeds");
+  }
+  // Trigger profiler snapshots while the completed inventory is still alive.
+  for (size_t i = 0; i < massifSnapshotPulses; ++i) {
+    void *allocationPulse = std::malloc(64);
+    check(allocationPulse != nullptr, "Massif snapshot allocation pulse succeeds");
+    std::free(allocationPulse);
+  }
+  std::free(snapshotMarker);
   return 0;
 }
 
 int main(int argc, char **argv) {
-  if (argc == 5 && std::string_view(argv[1]) == "--code-view") {
+  if ((argc == 5 || argc == 7) && std::string_view(argv[1]) == "--code-view") {
     const size_t sites = std::strtoull(argv[2], nullptr, 10);
     const size_t records = std::strtoull(argv[3], nullptr, 10);
     const std::string_view mode(argv[4]);
@@ -284,11 +298,27 @@ int main(int argc, char **argv) {
       std::cerr << "Code-view benchmark mode must be repeated or distinct\n";
       return 2;
     }
-    return runCodeViewBenchmark(sites, records, mode == "distinct");
+    size_t massifSnapshotPulses = 0;
+    if (argc == 7) {
+      if (std::string_view(argv[5]) != "--massif-snapshot-pulses") {
+        std::cerr << "Expected --massif-snapshot-pulses before pulse count\n";
+        return 2;
+      }
+      char *end = nullptr;
+      const unsigned long pulseCount = std::strtoul(argv[6], &end, 10);
+      if (end == argv[6] || *end != '\0' || pulseCount > 100000) {
+        std::cerr << "Massif snapshot pulse count must be in the range 0..100000\n";
+        return 2;
+      }
+      massifSnapshotPulses = static_cast<size_t>(pulseCount);
+    }
+    return runCodeViewBenchmark(sites, records, mode == "distinct",
+                                massifSnapshotPulses);
   }
   if (argc != 1) {
     std::cerr << "Usage: " << argv[0]
-              << " [--code-view <sites> <records> <repeated|distinct>]\n";
+              << " [--code-view <sites> <records> <repeated|distinct> "
+                 "[--massif-snapshot-pulses <count>]]\n";
     return 2;
   }
   for (size_t sites : {4u, 16u, 64u, 128u}) {

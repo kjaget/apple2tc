@@ -4315,6 +4315,39 @@ to pass this gate. If safe incremental CFG reuse is not established, retain a
 bounded fallback or explicit rejection; do not claim the memory goal is met
 merely because generated C is smaller.
 
+**Decision 7f.D2 — use measured sparse implementation as the forward
+baseline (2026-12-07):** The recorded current first-512, first-4096-prefix
+and first-8000 generation runs, plus the synthetic retained/transient-memory
+measurements, are the baseline for future performance comparisons. Compare
+like-for-like inputs and settings; investigate memory use against this
+baseline if a later change causes a significant performance regression.
+There is no need to reconstruct an old same-length 4096 run or measure
+cumulative temporary allocation volume solely to proceed. These data are
+single-run reference points, not statistically stable performance claims or
+evidence of an end-to-end memory reduction.
+
+The comparable 8000-record run was faster once (61.41 s versus 78.20 s) with
+similar peak RSS. The 512 run was slower once (1.52 s versus 1.30 s), but both
+runs are quick; treat that single-run difference as a reference datapoint, not
+a diagnostic or user-impacting slowdown. Run-to-run noise may explain it.
+If 512 ever becomes unusably slow, expect the 4096 and 8000 workloads to be
+worse as well and investigate the larger-workload behavior. The 4096-prefix
+run has no same-length historical baseline, so do not characterize generation
+as uniformly faster or use these single runs as hard thresholds. The focused
+previously passing tests and interpreter-backed fixtures remain passing, but
+whole-program Bolo runtime parity is not established: the saved 8000-record
+output fails at `$0D57`, whose one-byte RTS and three-byte STA alternatives
+are a changed-layout case assigned to 7g. Keep that replay result as
+unresolved follow-up, not as a proven regression or an unchanged baseline.
+
+**Gate 7f disposition (2026-12-07):** Accepted to proceed to Phase 7g. The
+single-view sparse-option implementation, focused behavior coverage, prior
+inventory comparison and bounded scaling measurements are complete for this
+phase's scope. The missing historical 4096 comparison, cumulative allocation
+volume and end-to-end Bolo parity are non-blocking evidence gaps under
+Decision 7f.D2; retain them as caveats rather than extending 7f. Changed-layout
+support and the `$0D57` replay are 7g work.
+
 **Progress 7f.1 — bounded evidence and baseline (2026-12-07):** Reused the
 documented 96-state and 512-state representative counts, then independently
 counted exact snapshot representatives and generation-indexed instruction
@@ -4459,9 +4492,20 @@ Added overlapping streams where one stream treats a byte as a dynamic operand
 and another treats that address as a static opcode; the expected materialized
 constraints remain independent. Existing continuation tests compare
 materialized option bodies, complete constraints, and runtime selection
-against explicit fixture expectations. The focused inventory test and
-multi-recording integration test pass. These are comparison assertions, not a
-saved-output baseline diff, so no 7f.4 parity conclusion is recorded.
+against explicit fixture expectations.
+
+Added a test-only projection of the dense materialized builder from pre-7f
+revision `561e25a`. On the continuation fixture, the sparse inventory retains
+the same body IDs and exact constraints as the prior analysis across separate
+recordings. The dynamic/static overlapping-stream fixture also matches the
+prior per-stream constraints. In the saved-byte-only fixture, the byte
+constraints match but the prior builder marks the option complete while the
+new evidence contract deliberately leaves it incomplete; this is the approved
+fail-closed difference, not a parity regression. Existing semantic-body and
+runtime tests continue to cover entry/edge contracts and explicit rejection.
+The focused inventory test and multi-recording integration test pass. This
+closes the bounded prior-revision comparison for 7f.4; no checked-in
+serialized inventory golden was added.
 
 **Progress 7f.5 — sparse generated runtime and bounded scaling (2026-12-07):**
 Generated Simple C now stores each local unit as fixed constraints plus
@@ -4502,20 +4546,91 @@ joint vector. The measurement supports bounded local-option storage, but it
 does not quantify `Disas` cache reuse or establish end-to-end scaling for a
 real Bolo recording. Reproduce a row with
 `/usr/bin/time -f 'max_rss_kb=%M elapsed_s=%e' build/tests/apple2tc/local-validity-benchmark --code-view 64 <records> <repeated|distinct>`.
-Build-time temporary allocations were not isolated from process peak RSS, so
-no separate transient-byte estimate is claimed.
+
+Added an opt-in Massif snapshot mode to the benchmark. A 4 MiB marker is
+allocated after model construction while the inventory remains alive; 2,000
+small allocation pulses make the settled state visible to Massif. The marker
+is subtracted from the settled `mem_heap_B`. The table reports the highest
+pre-marker useful-heap sample and its positive excess over the settled
+sample; it does not count cumulative temporary allocation volume.
+
+| Mode / records | Estimated retained bytes | Massif settled useful heap | Highest pre-marker sample | Transient live-heap excess |
+|---|---:|---:|---:|---:|
+| repeated / 512 | 3,772,160 | 3,868,432 | 3,869,456 | 1,024 |
+| distinct / 512 | 3,793,336 | 3,889,608 | 3,890,632 | 1,024 |
+| repeated / 4096 | 29,921,024 | 30,017,296 | 30,015,296 | 0 |
+| distinct / 4096 | 30,106,016 | 30,202,288 | 30,216,672 | 14,384 |
+| repeated / 8000 | 58,521,344 | 58,617,616 | 58,615,620 | 0 |
+| distinct / 8000 | 58,657,176 | 58,753,448 | 58,753,448 | 0 |
+
+These are live-heap samples from Valgrind Massif 3.22.0 with
+`--time-unit=B --peak-inaccuracy=0.1 --detailed-freq=1 --max-snapshots=1000
+--stacks=no`; the 4 MiB marker and pulses are excluded from the settled
+estimate. The largest observed excess is below Massif's 0.1% peak-inaccuracy
+threshold for its workload, so this shows no material transient live-heap
+high-water above the retained model at this resolution. It does not estimate
+total temporary bytes allocated over time. The settled useful heap exceeds
+the benchmark's payload estimate by 96,272 bytes in each row; the estimate
+omits runtime/container overhead, and Massif's extra-heap accounting is also
+excluded.
 
 Current first-512 Bolo generation completes in 1.52 s at 179,956 KiB peak
-RSS. Its generated output has 29,662 lines, 3,453 `case` lines and 185
+RSS. Its generated output has 29,662 lines, 3,647 `case` lines and 185
 `switch` lines, and contains the sparse runtime representation. The prior
 single baseline was 1.30 s / 179,404 KiB / 29,098 lines / 3,647 `case` lines
 / 185 `switch` lines. These are one-run measurements; emitted-source line
 counts changed with the representation, not evidence of behavioral
 regression. The baseline first-512 replay failure at `$9E17` after 729
 matching frame hashes is not reclassified as fixed or newly introduced by
-this source-generation measurement. First-4096 and first-8000 Bolo runs were
-not repeated because their recorded baseline peak RSS is over 5 GiB and 9
-GiB, respectively; the focused interpreter-backed integration case passes.
+this source-generation measurement. The focused interpreter-backed
+integration case passes; new first-4096-prefix and first-8000 measurements
+follow below.
+
+After the compact emitter cleanup, bounded current generation runs reported:
+
+| Input | Generations | Elapsed | Peak RSS | Warning lines | Generated C lines | `case` / `switch` lines |
+|---|---:|---:|---:|---:|---:|---:|
+| first512 | 512 | 1.52 s | 179,956 KiB | not recounted | 29,662 | 3,647 / 185 |
+| first4096 prefix | 4096 | 32.14 s | 4,852,528 KiB | 14,243 | 39,487 | 3,916 / 275 |
+| first8000 | 8000 | 61.41 s | 9,188,376 KiB | 24,847 | 46,426 | 3,986 / 310 |
+
+The named first4096 JSON contains 4,906 generations; the exact 4,096-prefix
+measurement used a temporary copy with `generations`,
+`ExecutedInstructionVariants.generations`, and
+`GenerationInstructionEvidence.generations` all truncated to 4,096 entries.
+The prior 39.03 s / 5,256,884 KiB measurement was for all 4,906 generations,
+so it is not an apples-to-apples baseline for this prefix. The current
+first8000 run is comparable to its 78.20 s / 9,172,460 KiB baseline: this
+single run used similar peak memory, with the same case/switch counts but
+more generated-source lines. Do not treat the elapsed-time difference from
+one run as a performance conclusion. The larger real workload therefore
+does not establish an end-to-end memory reduction; the synthetic option
+counts establish only that local option storage does not multiply by the
+number of joint vectors.
+
+Compared the current first-512 output with the saved
+`decoded/bolo/bolo-patched-512.c` artifact: its 29,098 lines, 3,647 `case`
+lines and 185 `switch` lines match the recorded baseline. The current output
+has 29,662 lines with the same case/switch counts; the textual diff contains
+1,628 additions and 1,064 deletions, consistent with the generated-runtime
+representation change. The similarly named
+`decoded/bolo/bolo-patched-3-first512.c` has 27,119 lines and does not match
+that baseline, so it was not used for this comparison. This is a saved
+generated-source comparison, not the missing pre-emission inventory diff or
+a runtime-equivalence oracle.
+
+**Bounded 8000-record replay check (2026-12-07):** The user-configured
+`bolo-foo-run` target (from `bolo-patched-8000.c`) was already up to date.
+Running it headlessly for 7500 frames with `decoded/bolo/keys.txt` loaded 168
+keys, then exited 1 with `Invalid local code at $0D57`; the frame-hash file
+contains 726 lines. The generated dispatch at `$0D57` has both a one-byte RTS
+body and a three-byte STA body. This exposes a changed-length local-layout
+case, which is deferred to Phase 7g; the runtime failure's exact state and
+cause have not been established. There is no before-replacement replay result
+for this exact 8000-record output/input pairing, and the earlier interpreter
+run did not establish an equivalent startup state. Classify this as unresolved
+real-replay evidence, not as a proven regression or an unchanged baseline;
+do not claim Bolo runtime parity from the generated-source measurements.
 
 **Progress 7f.6 — emitter adapter cleanup (2026-12-07):** The emitted
 dependency index is now built directly from sparse fixed constraints and
@@ -4529,17 +4644,23 @@ instead of materialized a second time. Restored the
 `Unsupported unmaterialized first observation` diagnostic required by the
 existing fail-closed regression. `materializeLocalValiditySignatures` is now
 used only by focused tests as a dense compatibility oracle; remove it only
-after those tests assert sparse-runtime equivalence directly. The dense C
-matcher and dense index builder remain test/benchmark reference paths, not
-production runtime paths.
+after all dense-reference consumers have moved to sparse assertions and the
+prior-revision fixture comparisons no longer need it. The dense C matcher
+and dense index builder remain test/benchmark reference paths, not production
+runtime paths. The test-only `priorMaterializedUnit` comparison projection
+is based on revision `561e25a`; remove it only after the recorded pre-7f
+fixture outcomes are retained as independent golden expectations.
 
 The sparse index fixture checks fixed, option-added and unknown-override
 addresses, and the multi-recording integration test still compiles generated
 C and matches interpreter snapshots while asserting that dense signature
 arrays are absent. Runtime sparse integration and the synthetic workload are
-complete, but Gate 7f remains open: there is no saved-output inventory diff,
-no isolated transient-allocation measurement, and no new
-first-4096/first-8000 Bolo measurement.
+complete. The bounded prior-revision inventory comparison for 7f.4 is
+complete. Per Decision 7f.D2, Massif's transient live-heap result is retained
+without a cumulative allocation-volume measurement, and current
+real-recording measurements are not an end-to-end memory claim. The first-4096
+measurement has no same-length prior baseline; this remains a documented
+caveat rather than a blocker to Phase 7g.
 
 ### Phase 7g: general local layouts and continuations
 
@@ -4565,6 +4686,29 @@ that a snapshot byte is impossible.
   or rejected. Account for instruction and block cycles, return addresses,
   yield, debug and probes at every split. Do not broaden acceptance based on
   the two opcode names.
+
+**Decision 7g.D1 — option-local layouts and conservative successors
+(2026-12-07):** Keep code-view identity scoped by source history, entry PC and
+block identity, entry kind, and decode/mapping context; instruction boundaries
+belong to each body option rather than being fixed by the view. Every option
+still needs a complete active-byte signature, and different layouts are
+eligible only when both sides have execution evidence, their overlapping
+mapping contexts agree, and all options remain pairwise distinguishable.
+Unknown active bytes, invalid or misaligned decodes, missing changed-opcode
+coverage, overlapping incompatible mappings, and suffix writes that can
+modify the selected code remain fail-closed.
+
+A shorter terminal option may mark bytes beyond its reachable body as ignored
+for that option; this is distinct from unknown evidence. Bytes reachable as an
+independent entry remain separately emitted. For a newly introduced low-RAM
+successor with no base CFG block, emit it as a fixed block only if its decoded
+body is valid and every instruction byte and mapping is unchanged across the
+base and all recorded states. Otherwise the successor requires its own
+supported local option or is explicitly rejected. For multiple continuation
+points in one block, use the earliest unique split and treat its complete
+suffix bodies as coupled choices; every later changed opcode must be covered
+by those bodies and pass the same evidence, signature, prefix, and write-safety
+checks, or the block remains unsupported.
 - **[TASK 7g.2] Add focused layout regressions.** Exercise the existing
   RTS/STA example and extract further cases from real programs when available.
   A small non-RTS/STA case is justified to verify that the replacement is
@@ -4590,6 +4734,73 @@ that a snapshot byte is impossible.
 **Gate 7g:** Review generality, removed special cases, overlap/evidence and
 continuation safety, interpreter parity and generated shape before treating
 changed-layout support as complete.
+
+**Progress 7g.1–7g.3 (2026-12-07):** Removed the opcode-pair eligibility
+special case and the fixed instruction-layout restriction from `LocalCodeView`.
+The existing RTS/STA evidence at Bolo `$0D57` remains execution-backed on both
+sides. Added `generation-local-generic-layout.s`: an executed two-byte LDA
+alternative and three-byte JMP alternative have different successors, with
+the second target introduced only by that changed layout. The code view now
+retains both bodies; the new successor is emitted only after its bytes and
+mapping compare equal across the base and every recorded state. The focused
+fixture matches interpreter RAM, registers, PC sequence, probes, and elapsed
+cycles at budgets 1 and 1000. Its generated source has one sparse dispatch at
+the changed entry and body-level cycle charges, not per-instruction validity
+guards.
+
+The local-code-view unit test now covers distinct instruction boundaries, and
+the terminal-suffix fixture still passes with ignored tombstones. The
+multi-continuation path now chooses the earliest unique split and checks
+additional changes through the complete coupled suffix options rather than
+rejecting every block with multiple split candidates. The behavior harness
+was corrected to compare PC sequences when one entry has multiple possible
+cycle charges, retain exact timing comparison when charges are unambiguous,
+and anchor total-cycle comparison at the interpreter's first entry event.
+
+Focused build and sparse validity/index/code-view tests pass. The behavior
+suite still reports its documented baseline failures: unrelated and indirect
+cases reject at `$0300`; indexed and timing cases reject at `$0320`; overlay
+misses probe `$030A`; and site-control-flow retains its RAM/register and
+driver-assertion mismatches. The terminal-suffix and multi-store-code-write
+fixtures pass, as does the new generic-layout fixture. These unchanged
+failures remain follow-up evidence, not reasons to weaken their assertions.
+
+The refreshed first-512 Bolo output now passes the earlier `$9DAE`
+continuation rejection and stops at `$9E17` after 729 frame hashes, consistent
+with the documented absence of RTS execution evidence at that address in this
+prefix. A preloaded `a2run` run with the same key file completes 7,500 frames,
+but its hashes differ from the generated replay at the first frame; startup
+equivalence is therefore still unestablished, and this is not a full Bolo
+parity comparison.
+
+The first-512 semantic inventory still reports seven continuation candidates
+under block `$9DAE` (`$9DB0`, `$9DB2`, `$9DB5`, `$9DB8`, `$9DBB`, `$9DBE`,
+`$9DC1`); all remain incomplete and un-emitted. The first candidate has an
+unmaterialized `$40` opcode at `$9DB0`, which is an operand byte in the saved
+`STA` stream and has no supporting execution record. Keep these coupled
+continuation choices rejected rather than inferring an opcode from the saved
+byte. The parent `$9DAE` body is now handled by the ordinary local option path;
+this replay does not demonstrate acceptance of an incomplete suffix.
+
+**Bolo `$0D57` replay (2026-12-07):** Trimming the first-8000 recording to
+2,459 saved states includes the generation-indexed RTS execution record at
+generation 2,458, but not the following state delta that writes `$60` at
+`$0D57`; fresh output therefore retains only the STA option and still rejects
+there after 726 frame hashes. The 2,460-state prefix includes that next delta.
+Fresh generation emits both the three-byte STA and one-byte RTS options at
+`$0D57`, with the RTS option marking the unreachable trailing bytes ignored.
+The same bounded replay then advances to `$9E17` after 728 frame hashes. The
+2,460-state prefix does not contain the `$9E17` RTS execution evidence, which
+starts at generation 26,760 in the full recording; keep that later rejection
+fail-closed and distinct from the fixed `$0D57` layout. This is not a full
+interpreter-parity result, and a larger replay from the same 8,000-state
+recording would encounter the known `$9E17` evidence gap.
+
+Still required before Gate 7g: finish the source-shape,
+cycle/yield/debug/probe review for all accepted split paths and keep the
+unmaterialized Bolo continuation suffix as an explicit fail-closed limitation.
+The Bolo `$0D57` shortest-prefix dispatch check is complete; full Bolo runtime
+parity is not claimed.
 
 ### Phase 7h: large replacement views and whole-dispatch transitions
 

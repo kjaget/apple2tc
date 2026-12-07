@@ -22,6 +22,8 @@ cases = (
      ((0x200, 0x201), (0x320, 0x32b)), (0x300, 0x320), ()),
     ("terminal-suffix", "generation-local-terminal-continuation.s",
      ((0x200, 0x202), (0x320, 0x32f)), (0x300, 0x30a, 0x312, 0x320), ()),
+    ("generic-layout", "generation-local-generic-layout.s",
+     ((0x200, 0x202), (0x340, 0x351)), (0x300, 0x340, 0x350), ()),
     ("timing", "generation-local-timing.s",
      ((0x200, 0x202), (0x220, 0x222), (0x320, 0x331)), (0x300, 0x320), ()),
     ("overlay", "generation-local-overlay.s",
@@ -101,11 +103,12 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
     parse_regs = lambda text: dict(line.split(maxsplit=1) for line in text.splitlines())
     expected = parse_regs(pathlib.Path(str(interpreter_ram) + ".regs").read_text())
 
-    costs = {
-        int(pc, 16): int(cycles)
-        for pc, cycles in re.findall(
-            r"CYCLES\(0x([0-9a-fA-F]+),\s*(\d+)\)", generated_source.read_text())
-    }
+    cost_samples = {}
+    for pc, cycles in re.findall(
+            r"CYCLES\(0x([0-9a-fA-F]+),\s*(\d+)\)", generated_source.read_text()):
+        cost_samples.setdefault(int(pc, 16), set()).add(int(cycles))
+    costs = {pc: next(iter(samples)) for pc, samples in cost_samples.items()
+             if len(samples) == 1}
 
     def trace_events(text):
         events = []
@@ -120,7 +123,7 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
                     continue
                 if event[1] == 0x0300:
                     started = True
-                if started and event[1] in costs:
+                if started and event[1] in cost_samples:
                     events.append(event)
                 if started and event[1] == 0x0380:
                     break
@@ -135,7 +138,7 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
         if result.returncode:
             fail(name, f"generated replay (budget {budget})", result)
             return
-        if 0x0300 not in costs or 0x0380 not in costs:
+        if 0x0300 not in cost_samples or 0x0380 not in costs:
             failures.append(f"{name}: generated source lacks entry/stop cycle markers")
             return
         interpreter_events = trace_events(interpreter_trace)
@@ -159,25 +162,32 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
         if not generated_events:
             failures.append(f"{name}: generated trace lacks entry/stop events at budget {budget}")
             continue
-        generated_events = [(cycles - costs[pc], pc) for cycles, pc in generated_events]
-        expected_events = [
-            (cycles - interpreter_events[0][0], pc) for cycles, pc in interpreter_events]
-        actual_events = [
-            (cycles - generated_events[0][0], pc) for cycles, pc in generated_events]
-        if actual_events != expected_events:
+        expected_pcs = [pc for _, pc in interpreter_events]
+        actual_pcs = [pc for _, pc in generated_events]
+        if actual_pcs != expected_pcs:
             difference = next(
-                (index for index, (expected_event, generated_event) in enumerate(
-                    zip(expected_events, actual_events)) if expected_event != generated_event),
-                min(len(expected_events), len(actual_events)))
-            expected_event = expected_events[difference] if difference < len(expected_events) \
+                (index for index, (expected_pc, generated_pc) in enumerate(
+                    zip(expected_pcs, actual_pcs)) if expected_pc != generated_pc),
+                min(len(expected_pcs), len(actual_pcs)))
+            expected_event = expected_pcs[difference] if difference < len(expected_pcs) \
                 else "<end>"
-            generated_event = actual_events[difference] if difference < len(actual_events) \
+            generated_event = actual_pcs[difference] if difference < len(actual_pcs) \
                 else "<end>"
+            format_pc = lambda pc: f"${pc:04X}" if isinstance(pc, int) else pc
             failures.append(
-                f"{name}: normalized instruction trace differs at budget {budget}: "
-                f"interpreter={len(expected_events)} generated={len(actual_events)} events, "
-                f"first difference #{difference}: interpreter={expected_event} "
-                f"generated={generated_event}")
+                f"{name}: instruction PC sequence differs at budget {budget}: "
+                f"interpreter={len(expected_pcs)} generated={len(actual_pcs)} events, "
+                f"first difference #{difference}: interpreter={format_pc(expected_event)} "
+                f"generated={format_pc(generated_event)}")
+        elif all(len(cost_samples[pc]) == 1 for pc in actual_pcs):
+            generated_events = [(cycles - costs[pc], pc) for cycles, pc in generated_events]
+            expected_events = [
+                (cycles - interpreter_events[0][0], pc) for cycles, pc in interpreter_events]
+            actual_events = [
+                (cycles - generated_events[0][0], pc) for cycles, pc in generated_events]
+            if actual_events != expected_events:
+                failures.append(
+                    f"{name}: normalized instruction timing differs at budget {budget}")
         expected_probes = interpreter_probes.read_text().splitlines()
         actual_probes = generated_probes.read_text().splitlines()
         if actual_probes != expected_probes:
@@ -195,7 +205,7 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
                 f"first difference #{difference}: interpreter={expected_site} "
                 f"generated={actual_site}")
         if 0x0380 in costs and interpreter_events and generated_events:
-            offset = interpreter_events[0][0] - generated_events[0][0]
+            offset = interpreter_events[0][0]
             expected_cycles = int(expected["cycles"])
             actual_cycles = int(actual["cycles"]) - costs[0x0380] + offset
             if actual_cycles != expected_cycles:

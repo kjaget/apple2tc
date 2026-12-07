@@ -16,6 +16,7 @@ typedef struct {
   uint16_t address;
   uint8_t expected;
   bool known;
+  bool ignored;
 } a2_local_constraint_t;
 
 typedef struct {
@@ -105,7 +106,9 @@ static inline a2_local_match_t a2_local_reference_match(
     bool incomplete = !signature->complete;
     for (size_t j = 0; j < signature->constraint_count; ++j) {
       const a2_local_constraint_t *constraint = &signature->constraints[j];
-      if (!constraint->known || constraint->address >= 0xC000) {
+      if (constraint->ignored) {
+        continue;
+      } else if (!constraint->known || constraint->address >= 0xC000) {
         incomplete = true;
       } else if (ram[constraint->address] != constraint->expected) {
         matches = false;
@@ -169,7 +172,9 @@ static inline a2_local_match_t a2_local_sparse_reference_match(
           constraint = &option->changes[change_index++];
           ++fixed_index;
         }
-        if (!constraint->known || constraint->address >= 0xC000) {
+        if (constraint->ignored) {
+          continue;
+        } else if (!constraint->known || constraint->address >= 0xC000) {
           incomplete = true;
         } else if (ram[constraint->address] != constraint->expected) {
           matches = false;
