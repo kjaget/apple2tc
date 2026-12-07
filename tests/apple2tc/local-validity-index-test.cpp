@@ -25,6 +25,9 @@ static void checkContinuationUnits() {
   Inventory inventory;
   for (uint8_t opcode : {0xa9, 0xa2}) {
     Candidate candidate{inventory.candidates.size(), std::nullopt, {}};
+    candidate.sourceFile = "recording-a.json";
+    candidate.generation = opcode == 0xa9 ? 0u : 1u;
+    candidate.sourceFiles = {"recording-a.json", "recording-a-alias.json"};
     for (EntryKind kind : {EntryKind::Block, EntryKind::Continuation}) {
       const uint16_t blockPC = kind == EntryKind::Block ? 0x0305 : 0x0300;
       BodyDescriptor body{
@@ -40,7 +43,9 @@ static void checkContinuationUnits() {
       const size_t bodyID = inventory.bodies.intern(body);
       candidate.entries.push_back(
           {templateID, bodyID,
-           {{0x0305, 0, 0x0305, opcode, EvidenceSource::SavedSegment, 1,
+           {{0x0305, 0, 0x0305, opcode,
+             opcode == 0xa9 ? EvidenceSource::InitialImage : EvidenceSource::SavedSegment,
+             opcode == 0xa9 ? std::nullopt : std::optional<size_t>(1),
              MemoryKind::Writable, Mutability::Writable, true},
             {0x0305, 1, 0x0306, 0x11, EvidenceSource::InitialImage, std::nullopt,
              MemoryKind::Writable, Mutability::Writable, true},
@@ -49,6 +54,11 @@ static void checkContinuationUnits() {
     }
     inventory.candidates.push_back(std::move(candidate));
   }
+  Candidate otherRecording = inventory.candidates.front();
+  otherRecording.state = inventory.candidates.size();
+  otherRecording.sourceFile = "recording-b.json";
+  otherRecording.sourceFiles = {"recording-b.json"};
+  inventory.candidates.push_back(std::move(otherRecording));
   const std::set<uint16_t> dynamicInstructions;
   const auto units = buildLocalValidityUnits(inventory, &dynamicInstructions);
   check(units.size() == 2, "internal continuation and external entry retain separate units");
@@ -61,9 +71,31 @@ static void checkContinuationUnits() {
   });
   check(continuation != units.end() && external != units.end(),
         "unit identity retains origin and entry kind");
-  check(continuation->signatures.size() == 2, "continuation retains both recorded bodies");
+  auto continuationSignatures = materializeLocalValiditySignatures(*continuation);
+  check(continuationSignatures.size() == 2, "continuation retains both recorded bodies");
+  check(continuation->codeViews.size() == 2,
+        "separate recordings keep separate source-scoped code views");
+  const auto viewForSourceA =
+      std::find_if(continuation->codeViews.begin(), continuation->codeViews.end(),
+                   [](const LocalCodeView &view) {
+                     return view.identity().sourceFile == "recording-a.json";
+                   });
+  check(viewForSourceA != continuation->codeViews.end(),
+        "the first recording retains its code view");
+  const auto &codeView = *viewForSourceA;
+  check(codeView.options().size() == 2 && codeView.fixedConstraints().size() == 3 &&
+            codeView.options()[1].changes.size() == 1,
+        "the inventory stores the opcode alternative as one sparse option");
+  const size_t originalCandidate = codeView.options()[0].provenance[0].candidate;
+  check(originalCandidate == 0 &&
+            inventory.candidates[originalCandidate].generation == 0u &&
+            inventory.candidates[originalCandidate].sourceFiles[1] == "recording-a-alias.json",
+        "view provenance preserves generation, source candidate and history aliases");
+  const size_t alternateCandidate = codeView.options()[1].provenance[0].candidate;
+  check(inventory.candidates[alternateCandidate].generation == 1u,
+        "sparse alternatives retain their source generation provenance");
   std::vector<a2_local_signature_t> signatures;
-  for (const auto &signature : continuation->signatures) {
+  for (const auto &signature : continuationSignatures) {
     check(signature.complete && signature.constraints.size() == 3,
           "continuation retains its full static signature");
     check(std::none_of(signature.constraints.begin(), signature.constraints.end(),
@@ -101,8 +133,10 @@ static void checkContinuationUnits() {
         return u.pc == 0x0305 && u.blockPC == 0x0300 && u.kind == EntryKind::Continuation;
       });
   check(incompleteContinuation != incompleteUnits.end(), "incomplete continuation is retained");
+  const auto incompleteSignatures =
+      materializeLocalValiditySignatures(*incompleteContinuation);
   signatures.clear();
-  for (const auto &signature : incompleteContinuation->signatures)
+  for (const auto &signature : incompleteSignatures)
     signatures.push_back({signature.body, signature.constraints.data(),
                           signature.constraints.size(), signature.complete});
   const a2_local_unit_t incompleteUnit{signatures.data(), signatures.size()};
@@ -146,14 +180,15 @@ static void checkUnexecutedInvalidBodies() {
 
   std::set<std::pair<size_t, uint16_t>> filtered;
   auto units = buildLocalValidityUnits(inventory, nullptr, &filtered);
+  auto signatures = materializeLocalValiditySignatures(units.at(0));
   check(filtered.size() == 1 && filtered.count({0, pc}),
         "unexecuted invalid body is reported as filtered");
-  check(units.size() == 1 && units[0].signatures.size() == 1 &&
-            units[0].signatures[0].body == validBody,
+  check(units.size() == 1 && signatures.size() == 1 &&
+            signatures[0].body == validBody,
         "only the positively observed valid body remains");
   const a2_local_signature_t validSignature{
-      units[0].signatures[0].body, units[0].signatures[0].constraints.data(),
-      units[0].signatures[0].constraints.size(), units[0].signatures[0].complete};
+      signatures[0].body, signatures[0].constraints.data(),
+      signatures[0].constraints.size(), signatures[0].complete};
   const a2_local_unit_t validUnit{&validSignature, 1};
   uint8_t ram[0x10000] = {};
   ram[pc] = 0x60;
@@ -166,8 +201,9 @@ static void checkUnexecutedInvalidBodies() {
   inventory.executedOpcodes[pc].insert(0x02);
   filtered.clear();
   units = buildLocalValidityUnits(inventory, nullptr, &filtered);
-  check(filtered.empty() && units.size() == 1 && units[0].signatures.size() == 2 &&
-            std::any_of(units[0].signatures.begin(), units[0].signatures.end(),
+  signatures = materializeLocalValiditySignatures(units.at(0));
+  check(filtered.empty() && units.size() == 1 && signatures.size() == 2 &&
+            std::any_of(signatures.begin(), signatures.end(),
                         [invalidBody](const LocalValiditySignature &signature) {
                           return signature.body == invalidBody && !signature.complete;
                         }),
@@ -176,7 +212,8 @@ static void checkUnexecutedInvalidBodies() {
   inventory.executedOpcodes.clear();
   filtered.clear();
   units = buildLocalValidityUnits(inventory, nullptr, &filtered);
-  check(filtered.empty() && units.size() == 1 && units[0].signatures.size() == 2,
+  signatures = materializeLocalValiditySignatures(units.at(0));
+  check(filtered.empty() && units.size() == 1 && signatures.size() == 2,
         "missing execution evidence does not filter invalid bodies");
 }
 
@@ -191,12 +228,13 @@ static void checkUnexecutedEntryBodies() {
 
   std::set<std::pair<size_t, uint16_t>> filtered;
   auto units = buildLocalValidityUnits(inventory, nullptr, &filtered);
+  auto signatures = materializeLocalValiditySignatures(units.at(0));
   check(filtered.size() == 1 && filtered.count({0, pc}),
         "unexecuted entry body is filtered when another supported opcode executed");
-  check(units.size() == 1 && units[0].signatures.size() == 1 &&
-            units[0].signatures[0].body == observedBody,
+  check(units.size() == 1 && signatures.size() == 1 &&
+            signatures[0].body == observedBody,
         "the positively observed entry body is retained");
-  const auto &observedSignature = units[0].signatures[0];
+  const auto &observedSignature = signatures[0];
   const a2_local_signature_t runtimeSignature{
       observedSignature.body, observedSignature.constraints.data(),
       observedSignature.constraints.size(), observedSignature.complete};
@@ -212,20 +250,122 @@ static void checkUnexecutedEntryBodies() {
   inventory.executedOpcodes[pc].insert(0xea);
   filtered.clear();
   units = buildLocalValidityUnits(inventory, nullptr, &filtered);
-  check(filtered.empty() && units.size() == 1 && units[0].signatures.size() == 2,
+  signatures = materializeLocalValiditySignatures(units.at(0));
+  check(filtered.empty() && units.size() == 1 && signatures.size() == 2,
         "a body with positive execution evidence remains an alternative");
 
   inventory.executedOpcodes.clear();
   filtered.clear();
   units = buildLocalValidityUnits(inventory, nullptr, &filtered);
-  check(filtered.empty() && units.size() == 1 && units[0].signatures.size() == 2,
+  signatures = materializeLocalValiditySignatures(units.at(0));
+  check(filtered.empty() && units.size() == 1 && signatures.size() == 2,
         "missing entry execution evidence retains both bodies");
 
   inventory.executedOpcodes[pc].insert(0x02);
   filtered.clear();
   units = buildLocalValidityUnits(inventory, nullptr, &filtered);
-  check(filtered.empty() && units.size() == 1 && units[0].signatures.size() == 2,
+  signatures = materializeLocalValiditySignatures(units.at(0));
+  check(filtered.empty() && units.size() == 1 && signatures.size() == 2,
         "an invalid executed opcode does not justify filtering another body");
+}
+
+static void checkSavedSegmentsAreNotExecutionEvidence() {
+  using namespace semantic_body;
+  constexpr uint16_t pc = 0x0700;
+  Inventory inventory;
+  addSingleInstructionCandidate(inventory, 0, pc, 0xea, CPUInstKind::NOP);
+  addSingleInstructionCandidate(inventory, 1, pc, 0x60, CPUInstKind::RTS);
+  for (auto &candidate : inventory.candidates)
+    for (auto &entry : candidate.entries) {
+      entry.bytes[0].source = EvidenceSource::SavedSegment;
+      entry.bytes[0].generation = 1;
+      entry.bytes[0].firstExecutedOpcode = false;
+    }
+
+  const auto units = buildLocalValidityUnits(inventory);
+  check(units.size() == 1 && units[0].codeViews.size() == 1 &&
+            units[0].codeViews[0].options().size() == 2 &&
+            !units[0].codeViews[0].options()[1].executionBacked,
+        "saved byte segments alone remain explicitly unverified");
+  auto signatures = materializeLocalValiditySignatures(units[0]);
+  check(signatures.size() == 2 && signatures[0].complete && !signatures[1].complete,
+        "unverified byte alternatives are not emitted as complete signatures");
+  const auto optionRefs = localCodeOptions(units[0]);
+  check(optionRefs.size() == signatures.size() &&
+            optionRefs[0].body == signatures[0].body && optionRefs[0].complete &&
+            optionRefs[1].body == signatures[1].body && !optionRefs[1].complete &&
+            optionRefs[1].materialize().size() == signatures[1].constraints.size(),
+        "non-materializing option references preserve bodies, evidence, and constraints");
+
+  inventory.executedOpcodes[pc] = {0xea, 0x60};
+  const auto executedUnits = buildLocalValidityUnits(inventory);
+  signatures = materializeLocalValiditySignatures(executedUnits[0]);
+  const auto executedOptionRefs = localCodeOptions(executedUnits[0]);
+  check(signatures.size() == 2 && signatures[0].complete && signatures[1].complete,
+        "execution evidence promotes saved byte alternatives for emission");
+  check(executedOptionRefs.size() == signatures.size() &&
+            executedOptionRefs[1].complete,
+        "execution-backed option references retain promoted completeness");
+}
+
+static void checkDynamicOperandOverlapRemainsPerStream() {
+  using namespace semantic_body;
+  Inventory inventory;
+  Candidate candidate{0, 0, "overlap.json", {}};
+  BodyDescriptor dynamicBody{
+      {{{0x0800, 0xa9, CPUInstKind::LDA, CPUAddrMode::Imm, 2},
+        {0x0802, 0x60, CPUInstKind::RTS, CPUAddrMode::Implied, 1}}},
+      {{0x0800, 1, OperandKind::Dynamic, 0}},
+      {0x0800, 0x0800, EntryKind::Block, 8, true, false, false,
+       {{EdgeKind::Return, std::nullopt}}},
+      {false, {{0x0800, MemoryKind::Writable}, {0x0801, MemoryKind::Writable},
+               {0x0802, MemoryKind::Writable}}}};
+  BodyDescriptor overlappingBody{
+      {{{0x0801, 0x60, CPUInstKind::RTS, CPUAddrMode::Implied, 1}}},
+      {},
+      {0x0801, 0x0801, EntryKind::Block, 6, true, false, false,
+       {{EdgeKind::Return, std::nullopt}}},
+      {false, {{0x0801, MemoryKind::Writable}}}};
+  const size_t dynamicTemplate = inventory.templates.intern(dynamicBody.opcodes);
+  const size_t dynamicID = inventory.bodies.intern(dynamicBody);
+  candidate.entries.push_back(
+      {dynamicTemplate, dynamicID,
+       {{0x0800, 0, 0x0800, 0xa9, EvidenceSource::InitialImage, std::nullopt,
+         MemoryKind::Writable, Mutability::Writable, false},
+        {0x0800, 1, 0x0801, 0x60, EvidenceSource::InitialImage, std::nullopt,
+         MemoryKind::Writable, Mutability::Writable, false},
+        {0x0802, 0, 0x0802, 0x60, EvidenceSource::InitialImage, std::nullopt,
+         MemoryKind::Writable, Mutability::Writable, false}}});
+  const size_t overlappingTemplate = inventory.templates.intern(overlappingBody.opcodes);
+  const size_t overlappingID = inventory.bodies.intern(overlappingBody);
+  candidate.entries.push_back(
+      {overlappingTemplate, overlappingID,
+       {{0x0801, 0, 0x0801, 0x60, EvidenceSource::InitialImage, std::nullopt,
+         MemoryKind::Writable, Mutability::Writable, false}}});
+  inventory.candidates.push_back(std::move(candidate));
+
+  const std::set<uint16_t> dynamicInstructions{0x0800};
+  const auto units = buildLocalValidityUnits(inventory, &dynamicInstructions);
+  const auto dynamicUnit = std::find_if(units.begin(), units.end(), [](const auto &unit) {
+    return unit.pc == 0x0800;
+  });
+  const auto overlappingUnit = std::find_if(units.begin(), units.end(), [](const auto &unit) {
+    return unit.pc == 0x0801;
+  });
+  check(dynamicUnit != units.end() && overlappingUnit != units.end(),
+        "overlapping instruction streams remain distinct entries");
+  const auto dynamicSignatures = materializeLocalValiditySignatures(*dynamicUnit);
+  const auto overlappingSignatures = materializeLocalValiditySignatures(*overlappingUnit);
+  check(dynamicSignatures.size() == 1 &&
+            std::none_of(dynamicSignatures[0].constraints.begin(),
+                         dynamicSignatures[0].constraints.end(),
+                         [](const auto &constraint) { return constraint.address == 0x0801; }),
+        "a dynamic operand is excluded from its own stream's static constraints");
+  check(overlappingSignatures.size() == 1 &&
+            std::any_of(overlappingSignatures[0].constraints.begin(),
+                        overlappingSignatures[0].constraints.end(),
+                        [](const auto &constraint) { return constraint.address == 0x0801; }),
+        "the same byte remains constrained as an opcode in the overlapping stream");
 }
 
 static void checkUnexecutedOpcodeAlternatives() {
@@ -261,6 +401,8 @@ int main() {
   checkContinuationUnits();
   checkUnexecutedInvalidBodies();
   checkUnexecutedEntryBodies();
+  checkSavedSegmentsAreNotExecutionEvidence();
+  checkDynamicOperandOverlapRemainsPerStream();
   checkUnexecutedOpcodeAlternatives();
   const a2_local_constraint_t first[] = {{0x301, 0x11, true}, {0x302, 0, false}};
   const a2_local_constraint_t alternative[] = {{0x301, 0x22, true}};
@@ -281,6 +423,27 @@ int main() {
         "unknown operand and overlapping opcode retain both dependents");
   check(!a2_local_index_find(&index, 0x300) && !a2_local_index_find(&index, 0x303),
         "unrelated addresses have no dependents");
+  const a2_local_constraint_t sparseFixed0[] = {{0x501, 0x11, true}};
+  const a2_local_constraint_t sparseChanges0[] = {
+      {0x502, 0x22, true}, {0x503, 0, false}};
+  const a2_local_option_t sparseOptions0[] = {{0, sparseChanges0, 2, true}};
+  const a2_local_view_t sparseViews0[] = {{sparseFixed0, 1, sparseOptions0, 1}};
+  const a2_local_constraint_t sparseFixed1[] = {{0x503, 0x60, true}};
+  const a2_local_option_t sparseOptions1[] = {{1, nullptr, 0, true}};
+  const a2_local_view_t sparseViews1[] = {{sparseFixed1, 1, sparseOptions1, 1}};
+  const std::vector<a2_local_sparse_unit_t> sparseUnits{
+      {sparseViews0, 1}, {sparseViews1, 1}};
+  const LocalValidityIndex sparseStorage = buildLocalValidityIndex(sparseUnits);
+  const a2_local_index_t sparseIndex = sparseStorage.view();
+  check(sparseIndex.entry_count == 3 && sparseIndex.dependent_count == 4,
+        "sparse index includes fixed and option-only dependency addresses");
+  entry = a2_local_index_find(&sparseIndex, 0x502);
+  check(entry && entry->count == 1 && sparseIndex.dependents[entry->first] == 0,
+        "sparse index includes added constraint addresses");
+  entry = a2_local_index_find(&sparseIndex, 0x503);
+  check(entry && entry->count == 2 && sparseIndex.dependents[entry->first] == 0 &&
+            sparseIndex.dependents[entry->first + 1] == 1,
+        "sparse unknown overrides retain invalidation for every dependent unit");
   uint8_t ram[0x10000] = {};
   ram[0x301] = 0x11;
   ram[0x302] = 0x60;

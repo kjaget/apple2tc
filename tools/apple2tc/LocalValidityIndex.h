@@ -39,3 +39,25 @@ inline LocalValidityIndex buildLocalValidityIndex(const std::vector<a2_local_uni
   }
   return result;
 }
+
+inline LocalValidityIndex
+buildLocalValidityIndex(const std::vector<a2_local_sparse_unit_t> &units) {
+  std::map<uint16_t, std::set<size_t>> addressUnits;
+  for (size_t unitIndex = 0; unitIndex < units.size(); ++unitIndex) {
+    const auto &unit = units[unitIndex];
+    for (size_t viewIndex = 0; viewIndex < unit.view_count; ++viewIndex) {
+      const auto &view = unit.views[viewIndex];
+      for (size_t i = 0; i < view.fixed_constraint_count; ++i)
+        addressUnits[view.fixed_constraints[i].address].insert(unitIndex);
+      for (size_t i = 0; i < view.option_count; ++i)
+        for (size_t j = 0; j < view.options[i].change_count; ++j)
+          addressUnits[view.options[i].changes[j].address].insert(unitIndex);
+    }
+  }
+  LocalValidityIndex result;
+  for (const auto &[address, dependents] : addressUnits) {
+    result.entries.push_back({address, result.dependents.size(), dependents.size()});
+    result.dependents.insert(result.dependents.end(), dependents.begin(), dependents.end());
+  }
+  return result;
+}

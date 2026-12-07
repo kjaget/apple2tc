@@ -152,6 +152,61 @@ int main(void) {
   result = a2_local_reference_match(&units[0], ram);
   check(result.kind == A2_LOCAL_MATCH && result.body == 1 && states[0].cached.body == 1,
         "restored signature selects the original body");
+
+  const a2_local_constraint_t sparse_fixed[] = {{0x300, 0xa9, true},
+                                                 {0x301, 0x11, true}};
+  const a2_local_constraint_t sparse_replacement[] = {{0x300, 0xa2, true},
+                                                       {0x301, 0x22, true}};
+  const a2_local_constraint_t sparse_unknown[] = {{0x300, 0xa3, true},
+                                                   {0x301, 0, false}};
+  const a2_local_option_t sparse_options[] = {
+      {1, NULL, 0, true}, {2, sparse_replacement, 2, true}, {4, sparse_unknown, 2, true}};
+  const a2_local_view_t sparse_views[] = {{sparse_fixed, 2, sparse_options, 3}};
+  const a2_local_sparse_unit_t sparse_unit = {sparse_views, 1};
+  const a2_local_constraint_t dense_unknown[] = {{0x300, 0xa3, true},
+                                                  {0x301, 0, false}};
+  const a2_local_signature_t dense_options[] = {
+      {1, sparse_fixed, 2, true}, {2, sparse_replacement, 2, true},
+      {4, dense_unknown, 2, true}};
+  const a2_local_unit_t dense_unit = {dense_options, 3};
+  ram[0x300] = 0xa9;
+  ram[0x301] = 0x11;
+  result = a2_local_sparse_reference_match(&sparse_unit, ram);
+  check(result.kind == A2_LOCAL_MATCH && result.body == 1 &&
+            result.kind == a2_local_reference_match(&dense_unit, ram).kind,
+        "sparse fixed option matches its dense reference");
+  ram[0x300] = 0xa2;
+  ram[0x301] = 0x11;
+  check(a2_local_sparse_reference_match(&sparse_unit, ram).kind == A2_LOCAL_NO_MATCH,
+        "partially installed sparse changes do not match");
+  ram[0x300] = 0xa3;
+  ram[0x301] = 0x22;
+  check(a2_local_sparse_reference_match(&sparse_unit, ram).kind == A2_LOCAL_UNKNOWN,
+        "an unknown sparse override remains unknown");
+  check(a2_local_sparse_reference_match(&sparse_unit, ram).kind ==
+            a2_local_reference_match(&dense_unit, ram).kind,
+        "an unknown sparse override remains unknown like the dense reference");
+  const a2_local_option_t ambiguous_options[] = {
+      {1, NULL, 0, true}, {5, NULL, 0, true}};
+  const a2_local_view_t ambiguous_views[] = {{sparse_fixed, 2, ambiguous_options, 2}};
+  const a2_local_sparse_unit_t ambiguous_unit = {ambiguous_views, 1};
+  ram[0x300] = 0xa9;
+  ram[0x301] = 0x11;
+  check(a2_local_sparse_reference_match(&ambiguous_unit, ram).kind == A2_LOCAL_AMBIGUOUS,
+        "different sparse bodies matching one view remain ambiguous");
+  a2_local_sparse_initialize(&sparse_unit, 1, &state, ram);
+  check(!state.dirty && state.cached.kind == A2_LOCAL_MATCH && state.cached.body == 1,
+        "sparse initialization resolves the current RAM");
+  const a2_local_index_entry_t sparse_entries[] = {{0x300, 0, 1}, {0x301, 1, 1}};
+  const size_t sparse_dependents[] = {0, 0};
+  const a2_local_index_t sparse_index = {sparse_entries, 2, sparse_dependents, 2};
+  ram[0x300] = 0xa2;
+  ram[0x301] = 0x22;
+  a2_local_track_write(&sparse_index, &state, 1, 0x300, 0xa9, 0xa2);
+  a2_local_track_write(&sparse_index, &state, 1, 0x301, 0x11, 0x22);
+  result = a2_local_sparse_resolve(&sparse_unit, &state, ram);
+  check(!state.dirty && result.kind == A2_LOCAL_MATCH && result.body == 2,
+        "sparse resolution selects a fully installed option after tracked writes");
   puts("Local validity reference checks passed");
   return 0;
 }

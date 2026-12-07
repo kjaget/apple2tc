@@ -7,11 +7,13 @@
 
 #define A2_LOCAL_TEST_COUNTERS 1
 #include "LocalValidityIndex.h"
+#include "LocalValidityUnits.h"
 
 #include <array>
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
+#include <string_view>
 
 static void check(bool condition, const char *message) {
   if (!condition) {
@@ -131,7 +133,164 @@ static void runOverlayWorkload(bool eager) {
             << " entries=1000 metadata_bytes=" << metadata << " sink=" << sink << '\n';
 }
 
-int main() {
+static size_t estimatedCandidateBytes(const semantic_body::Inventory &inventory) {
+  size_t bytes = inventory.candidates.capacity() * sizeof(semantic_body::Candidate);
+  for (const auto &candidate : inventory.candidates) {
+    bytes += candidate.sourceFiles.capacity() * sizeof(std::string);
+    if (candidate.sourceFile.capacity() >= sizeof(std::string))
+      bytes += candidate.sourceFile.capacity() + 1;
+    for (const auto &source : candidate.sourceFiles)
+      if (source.capacity() >= sizeof(std::string))
+        bytes += source.capacity() + 1;
+    bytes += candidate.entries.capacity() * sizeof(semantic_body::EntryEvidence);
+    for (const auto &entry : candidate.entries) {
+      bytes += entry.bytes.capacity() * sizeof(semantic_body::ByteEvidence);
+      for (const auto &byte : entry.bytes)
+        if (byte.sourceFile.capacity() >= sizeof(std::string))
+          bytes += byte.sourceFile.capacity() + 1;
+    }
+  }
+  return bytes;
+}
+
+static size_t estimatedBodyBytes(const semantic_body::Inventory &inventory) {
+  using namespace semantic_body;
+  size_t bytes = inventory.templates.values().capacity() * sizeof(OpcodeTemplate) +
+                 inventory.bodies.values().capacity() * sizeof(BodyDescriptor);
+  for (const auto &opcodeTemplate : inventory.templates.values())
+    bytes += opcodeTemplate.instructions.capacity() * sizeof(Instruction);
+  for (const auto &body : inventory.bodies.values()) {
+    bytes += body.opcodes.instructions.capacity() * sizeof(Instruction);
+    bytes += body.operands.capacity() * sizeof(OperandBinding);
+    bytes += body.entry.edges.capacity() * sizeof(Edge);
+    bytes += body.context.bytes.capacity() * sizeof(MappedByte);
+  }
+  return bytes;
+}
+
+static size_t estimatedCodeViewBytes(const std::vector<LocalValidityUnit> &units,
+                                     const semantic_body::Inventory &inventory) {
+  size_t bytes = units.capacity() * sizeof(LocalValidityUnit);
+  for (const auto &unit : units) {
+    bytes += unit.codeViews.capacity() * sizeof(LocalCodeView);
+    for (const auto &view : unit.codeViews) {
+      if (view.identity().sourceFile.capacity() >= sizeof(std::string))
+        bytes += view.identity().sourceFile.capacity() + 1;
+      bytes += view.identity().context.bytes.capacity() * sizeof(semantic_body::MappedByte);
+      bytes += view.fixedConstraints().capacity() * sizeof(a2_local_constraint_t);
+      bytes += view.options().capacity() * sizeof(LocalCodeOption);
+      if (!view.options().empty()) {
+        const auto &body = inventory.bodies.values().at(view.options().front().body);
+        bytes += body.opcodes.instructions.size() *
+                 sizeof(std::pair<uint16_t, uint8_t>);
+      }
+      for (const auto &option : view.options()) {
+        bytes += option.changes.capacity() * sizeof(a2_local_constraint_t);
+        bytes += option.provenance.capacity() * sizeof(LocalCodeProvenance);
+      }
+    }
+  }
+  return bytes;
+}
+
+static uint64_t grayCode(size_t value) {
+  return static_cast<uint64_t>(value) ^ (static_cast<uint64_t>(value) >> 1);
+}
+
+static int runCodeViewBenchmark(size_t sites, size_t records, bool distinct) {
+  using namespace semantic_body;
+  if (!sites || sites > 64 || !records || records > 10000) {
+    std::cerr << "Code-view benchmark requires 1..64 sites and 1..10000 records\n";
+    return 2;
+  }
+
+  Inventory inventory;
+  std::vector<std::array<size_t, 2>> bodyIDs(sites);
+  std::vector<std::array<size_t, 2>> templateIDs(sites);
+  for (size_t site = 0; site < sites; ++site) {
+    const uint16_t pc = static_cast<uint16_t>(0x2000 + site * 4);
+    for (size_t option = 0; option < 2; ++option) {
+      const uint8_t opcode = option ? 0xe8 : 0xea;
+      const CPUInstKind kind = option ? CPUInstKind::INX : CPUInstKind::NOP;
+      BodyDescriptor body{
+          {{{pc, opcode, kind, CPUAddrMode::Implied, 1}}},
+          {},
+          {pc, pc, EntryKind::Block, 2, true, false, false, {}},
+          {false, {{pc, MemoryKind::Writable}}}};
+      templateIDs[site][option] = inventory.templates.intern(body.opcodes);
+      bodyIDs[site][option] = inventory.bodies.intern(body);
+    }
+  }
+
+  const auto start = std::chrono::steady_clock::now();
+  for (size_t record = 0; record < records; ++record) {
+    Candidate candidate{record, static_cast<unsigned>(record), "synthetic.json", {}};
+    candidate.sourceFiles.push_back(candidate.sourceFile);
+    candidate.entries.reserve(sites);
+    const uint64_t pattern = grayCode(record);
+    for (size_t site = 0; site < sites; ++site) {
+      const size_t option = !distinct || record == 0 ? 0
+                            : record == 1             ? 1
+                                                     : (pattern >> site) & 1;
+      const uint16_t pc = static_cast<uint16_t>(0x2000 + site * 4);
+      const uint8_t opcode = option ? 0xe8 : 0xea;
+      candidate.entries.push_back(
+          {templateIDs[site][option], bodyIDs[site][option],
+           {{pc, 0, pc, opcode, EvidenceSource::FirstExecution, record,
+             MemoryKind::Writable, Mutability::Writable, true, "synthetic.json"}}});
+    }
+    inventory.candidates.push_back(std::move(candidate));
+  }
+  const auto units = buildLocalValidityUnits(inventory);
+  const auto elapsed =
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::steady_clock::now() - start)
+          .count();
+
+  size_t options = 0;
+  size_t provenance = 0;
+  size_t sparseChanges = 0;
+  for (const auto &unit : units)
+    for (const auto &view : unit.codeViews)
+      for (const auto &option : view.options()) {
+        ++options;
+        provenance += option.provenance.size();
+        sparseChanges += option.changes.size();
+      }
+
+  const size_t bodyBytes = estimatedBodyBytes(inventory);
+  const size_t inputBytes = estimatedCandidateBytes(inventory) + bodyBytes;
+  const size_t modelBytes = estimatedCodeViewBytes(units, inventory);
+  std::cout << "code-view mode=" << (distinct ? "distinct" : "repeated")
+            << " sites=" << sites << " records=" << records
+            << " distinct_joint_vectors=" << (distinct ? records : 1)
+            << " elapsed_ms=" << elapsed << " disas_runs=0"
+            << " bodies=" << inventory.bodies.values().size()
+            << " templates=" << inventory.templates.values().size()
+            << " code_views=" << units.size() << " options=" << options
+            << " sparse_changes=" << sparseChanges << " provenance_refs=" << provenance
+            << " estimated_input_bytes=" << inputBytes
+            << " estimated_code_view_bytes=" << modelBytes
+            << " estimated_retained_bytes=" << inputBytes + modelBytes << '\n';
+  return 0;
+}
+
+int main(int argc, char **argv) {
+  if (argc == 5 && std::string_view(argv[1]) == "--code-view") {
+    const size_t sites = std::strtoull(argv[2], nullptr, 10);
+    const size_t records = std::strtoull(argv[3], nullptr, 10);
+    const std::string_view mode(argv[4]);
+    if (mode != "repeated" && mode != "distinct") {
+      std::cerr << "Code-view benchmark mode must be repeated or distinct\n";
+      return 2;
+    }
+    return runCodeViewBenchmark(sites, records, mode == "distinct");
+  }
+  if (argc != 1) {
+    std::cerr << "Usage: " << argv[0]
+              << " [--code-view <sites> <records> <repeated|distinct>]\n";
+    return 2;
+  }
   for (size_t sites : {4u, 16u, 64u, 128u}) {
     const Fixtures fixture(sites);
     std::cout << "sites=" << sites << " metadata_bytes=" << fixture.metadataBytes()

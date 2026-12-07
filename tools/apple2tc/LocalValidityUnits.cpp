@@ -14,17 +14,64 @@
 #include <tuple>
 
 namespace {
-bool sameSignature(const LocalValiditySignature &a, const LocalValiditySignature &b) {
-  if (a.body != b.body || a.complete != b.complete ||
-      a.constraints.size() != b.constraints.size())
+bool sameConstraints(const std::vector<a2_local_constraint_t> &a,
+                    const std::vector<a2_local_constraint_t> &b) {
+  if (a.size() != b.size())
     return false;
-  for (size_t i = 0; i < a.constraints.size(); ++i) {
-    const auto &x = a.constraints[i];
-    const auto &y = b.constraints[i];
-    if (x.address != y.address || x.known != y.known || (x.known && x.expected != y.expected))
+  for (size_t i = 0; i < a.size(); ++i)
+    if (a[i].address != b[i].address || a[i].known != b[i].known ||
+        (a[i].known && a[i].expected != b[i].expected))
       return false;
-  }
   return true;
+}
+
+bool sameSignature(const LocalValiditySignature &a, const LocalValiditySignature &b) {
+  return a.body == b.body && sameConstraints(a.constraints, b.constraints);
+}
+
+struct GroupedValidityUnit {
+  std::vector<LocalCodeView> codeViews;
+};
+
+bool hasExecutionEvidence(const semantic_body::EntryEvidence &entry,
+                          const semantic_body::BodyDescriptor &body,
+                          const semantic_body::Inventory &inventory) {
+  if (std::any_of(entry.bytes.begin(), entry.bytes.end(), [](const auto &byte) {
+        return byte.source == semantic_body::EvidenceSource::FirstExecution ||
+               byte.firstExecutedOpcode;
+      }))
+    return true;
+  const auto executed = inventory.executedOpcodes.find(body.entry.pc);
+  return executed != inventory.executedOpcodes.end() &&
+         !body.opcodes.instructions.empty() &&
+         body.opcodes.instructions.front().pc == body.entry.pc &&
+         executed->second.count(body.opcodes.instructions.front().opcode) != 0;
+}
+
+void addCodeViewOption(GroupedValidityUnit &group, size_t candidateIndex,
+                       const semantic_body::Candidate &candidate,
+                       const semantic_body::EntryEvidence &entry,
+                       const semantic_body::BodyDescriptor &body,
+                       const LocalValiditySignature &signature,
+                       const semantic_body::Inventory &inventory) {
+  const auto &sourceFile = candidate.sourceFile;
+  auto view = std::find_if(
+      group.codeViews.begin(), group.codeViews.end(), [&](const LocalCodeView &codeView) {
+        const auto &identity = codeView.identity();
+        return identity.sourceFile == sourceFile && identity.pc == body.entry.pc &&
+               identity.blockPC == body.entry.blockPC && identity.kind == body.entry.kind &&
+               identity.context == body.context;
+      });
+  if (view == group.codeViews.end()) {
+    group.codeViews.emplace_back(sourceFile, entry.body, body, signature.constraints,
+                                 signature.complete, hasExecutionEvidence(entry, body, inventory),
+                                 LocalCodeProvenance{candidateIndex});
+    return;
+  }
+
+  view->insert(sourceFile, entry.body, body, signature.constraints, signature.complete,
+               hasExecutionEvidence(entry, body, inventory),
+               LocalCodeProvenance{candidateIndex});
 }
 
 bool hasUnexecutedInvalidOpcode(const semantic_body::BodyDescriptor &body,
@@ -79,14 +126,48 @@ bool isUnexecutedOpcodeAlternative(const semantic_body::Inventory &inventory, ui
   });
 }
 
+std::vector<LocalCodeOptionRef> localCodeOptions(const LocalValidityUnit &unit) {
+  std::vector<LocalCodeOptionRef> options;
+  for (size_t viewIndex = 0; viewIndex < unit.codeViews.size(); ++viewIndex) {
+    const auto &view = unit.codeViews[viewIndex];
+    for (size_t optionIndex = 0; optionIndex < view.options().size(); ++optionIndex) {
+      const auto &option = view.options()[optionIndex];
+      LocalCodeOptionRef candidate{
+          option.body, &view, optionIndex,
+          option.complete && ((viewIndex == 0 && optionIndex == 0) || option.executionBacked)};
+      auto existing = std::find_if(options.begin(), options.end(),
+                                   [&](const LocalCodeOptionRef &current) {
+                                     return current.body == candidate.body &&
+                                            sameConstraints(current.materialize(),
+                                                            candidate.materialize());
+                                   });
+      if (existing == options.end())
+        options.push_back(candidate);
+      else
+        existing->complete |= candidate.complete;
+    }
+  }
+  return options;
+}
+
+std::vector<LocalValiditySignature>
+materializeLocalValiditySignatures(const LocalValidityUnit &unit) {
+  std::vector<LocalValiditySignature> signatures;
+  for (const auto &option : localCodeOptions(unit))
+    signatures.push_back({option.body, option.materialize(), option.complete});
+  return signatures;
+}
+
 std::vector<LocalValidityUnit> buildLocalValidityUnits(
     const semantic_body::Inventory &inventory,
     const std::set<uint16_t> *dynamicInstructions,
     std::set<std::pair<size_t, uint16_t>> *filteredUnexecutedEntries) {
   using namespace semantic_body;
   using Identity = std::tuple<uint16_t, uint16_t, EntryKind, bool>;
-  std::map<Identity, std::vector<LocalValiditySignature>> grouped;
-  for (const auto &candidate : inventory.candidates)
+  std::map<Identity, GroupedValidityUnit> grouped;
+  for (size_t candidateIndex = 0; candidateIndex < inventory.candidates.size();
+       ++candidateIndex) {
+    const auto &candidate = inventory.candidates[candidateIndex];
     for (const auto &entry : candidate.entries) {
       const auto &body = inventory.bodies.values().at(entry.body);
       if (hasUnexecutedEntryOpcode(body, inventory) ||
@@ -130,16 +211,14 @@ std::vector<LocalValidityUnit> buildLocalValidityUnits(
         signature.constraints.push_back({address, value.value_or(0), value.has_value()});
       Identity identity{body.entry.pc, body.entry.blockPC, body.entry.kind,
                         body.context.languageCard};
-      auto &signatures = grouped[identity];
-      if (std::none_of(signatures.begin(), signatures.end(), [&](const LocalValiditySignature &s) {
-            return sameSignature(s, signature);
-          }))
-        signatures.push_back(std::move(signature));
+      auto &group = grouped[identity];
+      addCodeViewOption(group, candidateIndex, candidate, entry, body, signature, inventory);
     }
+  }
   std::vector<LocalValidityUnit> units;
-  for (auto &[identity, signatures] : grouped)
+  for (auto &[identity, group] : grouped)
     units.push_back({std::get<0>(identity), std::get<1>(identity), std::get<2>(identity),
-                     std::get<3>(identity), std::move(signatures)});
+                     std::get<3>(identity), std::move(group.codeViews)});
   if (units.empty())
     throw std::runtime_error("local validity inventory has no entries");
   return units;

@@ -4199,6 +4199,21 @@ large replacement into the same option namespace and then treat its old and
 new local choices as freely composable. Preserve or explicitly reject such
 cases until 7h supplies a safe transition.
 
+**Implementation direction (2026-12-07):** Replace the existing,
+work-in-progress `--generation-local-validity` implementation in place with
+the compact code-view and sparse-option model. Do not build a parallel
+production implementation or retain the current emitter as a runtime fallback.
+Use the existing focused tests and recorded output/replay results as the
+behavioral baseline: preserve every currently passing case and its assertions,
+and keep known failures distinct from regressions. A test that failed before
+the replacement and still fails afterward is a known limitation/future-work
+item, not automatically a regression or a requirement to stop and fix it
+immediately. Fix such a failure when the new model naturally resolves it or
+when it is necessary to reach feature parity; otherwise preserve its assertion
+and document it for follow-up. Do not make a test pass by weakening or deleting
+its assertion. Compare generated output with saved baselines where useful, but
+use interpreter behavior—not the old generator—as the correctness oracle.
+
 - **[TASK 7f.1] Bound the workload and model.** Using the 7e baseline, count
   unique exact states, observed local changes and repeated/restored local
   bodies, along with `Disas`/inventory counts and peak RSS. Include the
@@ -4207,6 +4222,9 @@ cases until 7h supplies a safe transition.
   variants, dynamic operands, branch evidence, mappings and `--code-at`
   reach the current inventory. Distinguish an observed instruction from a
   saved byte and an exact snapshot representative from a semantic body.
+  Record the focused-suite pass/failure baseline from the latest verified
+  results before changing implementation; do not rerun already documented
+  measurements without a specific gap to fill.
 - **[DECISION 7f.D1] Define the view and update contract.** Specify the
   address/mapping representation, ownership and sharing, interval and entry
   identities, instruction boundaries, option signatures, provenance and
@@ -4219,11 +4237,32 @@ cases until 7h supplies a safe transition.
   existing `SemanticBody`, `LocalValidityUnits`, `Disas` and cache interfaces
   to revise or remove. Use saved baselines, existing tests or a prior revision
   for bounded comparison; do not restore the retired emitter.
+- **Decision recorded (2026-12-07):** Approved the following contract. A
+  code view is immutable and scoped to a compatible source/mapping identity;
+  it starts from the binary and first-observation baseline and receives
+  cumulative saved segments as sparse updates. Live RAM remains authoritative
+  at runtime. Options are keyed by source/view, entry identity,
+  mapping/decode context, instruction boundaries and control-flow contract.
+  Only execution-backed candidates may be marked as supported alternatives;
+  saved-byte-only candidates may be retained as explicitly unverified, never
+  as proof of execution. Options retain static constraints and provenance,
+  with dynamic operands excluded from static validity checks. First
+  observations and generation-indexed execution evidence establish
+  alternatives, while richer variant evidence may be absent without
+  invalidating existing supported inputs. Interning uses hash buckets plus
+  exact equality, and per-file generation histories and aliases remain
+  distinct. Reuse a body/CFG
+  only when its complete signature matches; otherwise rediscover the affected
+  region, use bounded full rediscovery, or explicitly reject when safe
+  incremental closure cannot be established. Replace the existing
+  `SemanticBody`, `LocalValidityUnits`, `Disas` and cache path in place; do not
+  add a parallel emitter. General changed layouts and large-view transitions
+  remain deferred to 7g and 7h, respectively.
 - **[TASK 7f.2] Model local option insertion.** Add a focused model test and
-  implement a fixed view plus sparse options: extract the prior code as the
-  first option, insert a distinct evidenced alternative, reuse it on repeated
-  switches and restore, and support additional alternatives when real
-  evidence warrants them. Preserve
+  replace the existing local-validity model with a fixed view plus sparse
+  options: extract the prior code as the first option, insert a distinct
+  evidenced alternative, reuse it on repeated switches and restore, and
+  support additional alternatives when real evidence warrants them. Preserve
   fixed code and exact entry/evidence identity. Base focused cases on observed
   changes and necessary invariants; cover overlapping extents when relevant
   to supported evidence. Never split through an instruction or infer an
@@ -4250,11 +4289,15 @@ cases until 7h supplies a safe transition.
   peak RSS, elapsed time, `Disas` runs, stored bodies and option sets; show
   that code-model storage and decoding do not scale as full program size
   times joint-vector count when local evidence is unchanged. Account
-  separately for unavoidable input and provenance growth. Connect the
-  approved inventory to the local path incrementally, replacing obsolete
-  analysis as it is superseded; preserve ordinary fixed blocks, local
-  validity and unknown rejection. Compare against a saved baseline or prior
-  revision. Run the focused suite and bounded Bolo measurements.
+  separately for unavoidable input and provenance growth. Integrate the
+  approved inventory directly into `--generation-local-validity`, replacing
+  obsolete analysis as it is superseded; preserve ordinary fixed blocks,
+  local validity and unknown rejection. Compare against saved baselines or
+  prior revisions and keep all previously passing focused cases green.
+  Recheck baseline failures: fix those naturally covered by this work, but
+  retain unchanged failures as explicit follow-up rather than expanding scope
+  solely to make them pass. Never drop or weaken their assertions. Run the
+  focused suite and bounded Bolo measurements.
 - **[TASK 7f.6] Simplify replaced code.** Remove or consolidate duplicate
   inventory construction, temporary adapters and obsolete data structures
   made unnecessary by this slice, after checking all callers. Identify any
@@ -4263,9 +4306,240 @@ cases until 7h supplies a safe transition.
   diagnostics, debug and probe behavior. Record remaining legacy paths.
 
 **Gate 7f:** Review exact invariants, evidence and output comparisons,
-structural scaling and measured 512/4096/8000 costs. If safe incremental CFG
-reuse is not established, retain a bounded fallback or explicit rejection;
-do not claim the memory goal is met merely because generated C is smaller.
+structural scaling and measured 512/4096/8000 costs. Confirm the replacement
+is integrated in place and has feature parity with the starting
+`--generation-local-validity` path: previously passing tests remain passing,
+and failures that existed at the start are either fixed or explicitly recorded
+as unchanged follow-up work. Fixing every pre-existing failure is not required
+to pass this gate. If safe incremental CFG reuse is not established, retain a
+bounded fallback or explicit rejection; do not claim the memory goal is met
+merely because generated C is smaller.
+
+**Progress 7f.1 — bounded evidence and baseline (2026-12-07):** Reused the
+documented 96-state and 512-state representative counts, then independently
+counted exact snapshot representatives and generation-indexed instruction
+evidence from the existing patched-Bolo recordings. The count uses the
+`generation_state::Snapshot` identity (all memory bytes, mapping kinds and
+observed-code triples) and collision-checked equality; it applies the image,
+first-observation seeds and cumulative segments as the existing materializer
+does. The first-512 result, 37 representatives, matches the earlier recorded
+measurement.
+
+| Prefix measured | Source file contains | Exact snapshot representatives / expected `Disas::run` calls | States aliasing an earlier snapshot | Immediate repeats | Non-adjacent returns | Distinct snapshots that return |
+|---|---:|---:|---:|---:|---:|---:|
+| first 512 | 512 | 37 | 475 | 163 | 312 | 22 |
+| first 4096 | 4906 | 1083 | 3013 | 1344 | 1669 | 170 |
+| first 8000 | 8000 | 2047 | 5953 | 2203 | 3750 | 647 |
+
+The file named `bolo-patched-3-first4096.json` actually contains 4906
+generation records. The row above counts its first 4096 records; the previous
+timing run used the entire file and therefore measured 4906 records, not 4096.
+The full 4906-record file has 1175 exact representatives. The 512 and 8000
+rows use their complete named files. “Non-adjacent returns” are duplicate
+generation entries whose representative differs from the immediately
+preceding entry; these demonstrate restoration/repetition of an exact
+materialized state, not proof that each restored byte sequence executed.
+
+| Prefix | `ExecutedInstructionVariants` records | Sites with evidenced opcode alternatives | Sites with same-opcode operand variation |
+|---|---:|---:|---:|
+| first 512 | 27,383 | 10 | 5 |
+| first 4096 | 50,035 | 199 | 12 |
+| first 8000 | 78,887 | 234 | 15 |
+
+These are execution-backed instruction-variant records and site counts, not
+semantic-body counts: operand values can differ while sharing one translated
+instruction body. The recordings contain 6086 `FirstInstructions` sites.
+`BranchTargets` has 1354 entries, `Branches` has 1695 origins, and
+`bolo-1-code-at.txt` supplies 11 asserted edges. The root-level
+`FirstInstructions`, `BranchTargets` and `Branches` are shared across these
+prefix files rather than restricted to the prefix; only the generation-indexed
+evidence is prefix-filtered. The recording marks `Disk2Mounted` false.
+
+Existing semantic inventory measurements are limited to smaller cases:
+`bolo-1-first-96-iter6.json` has 20 exact representatives and 18 later
+semantic candidates. Candidate/body/template counts were not measured for the
+512/4096/8000 inputs; the optional inventory report materially increases cost,
+so no such counts are inferred from representative or instruction-variant
+counts.
+
+The bounded generation-local baseline runs recorded in the 7f survey were:
+
+| Input file | Actual generations processed | Elapsed | Peak RSS | Warnings | Generated C lines | `case` / `switch` lines |
+|---|---:|---:|---:|---:|---:|---:|
+| first512 | 512 | 1.30 s | 179,404 KiB | 2,737 | 29,098 | 3,647 / 185 |
+| first4096-named file | 4906 | 39.03 s | 5,256,884 KiB | 15,255 | 39,355 | 3,926 / 280 |
+| first8000 | 8000 | 78.20 s | 9,172,460 KiB | 24,847 | 45,487 | 3,986 / 310 |
+
+These are single bounded measurements, not statistically stable comparisons.
+The first-4096 prefix was not separately timed; report that cost as unavailable
+rather than relabeling the 4906-record measurement.
+
+The current analysis path materializes cumulative `generations[].code`
+segments over the binary/first-observation base; an untouched byte is inherited,
+not new evidence. `FirstInstructions` seeds executable observations and carries
+the operand-change flag. `GenerationInstructionEvidence` contributes
+generation-scoped opcode and dynamic-operand evidence. `ExecutedInstructionVariants`
+contains richer generation/site/byte execution records and branch targets, but
+the current production inventory loads and validates it without consuming it.
+`Branches` and `BranchTargets` seed disassembly/control-flow discovery;
+`--code-at` adds separately asserted edges to each disassembly. Mapping kinds
+participate in exact snapshot identity and in each semantic body's decode
+context; generation provenance labels byte evidence but is not part of exact
+snapshot identity. The semantic inventory then interns opcode templates and
+body descriptors containing instruction boundaries, operand bindings, entry
+contracts, edges, mapping context and byte provenance. `LocalValidityUnits`
+groups those bodies by entry identity and complete static-byte constraints.
+Thus an observed executed instruction, a saved segment byte, an exact
+snapshot representative and an interned semantic body remain distinct counts.
+
+The baseline test disposition is also recorded: the focused
+`generation-local-multi-test.sh` and canonicalization, disassembly-reuse,
+semantic-body, local-index/reference, collector and variant tests pass. The
+same-block `$0300` rejection is expected in the current multi-recording
+regression. The expected-success behavior cases for unrelated/indirect writes
+at `$0300`, indexed/timing cases at `$0320`, overlay probe `$030A`, and
+site-control-flow/RTS parity fail in `generation-local-behavior-test.py`;
+terminal-suffix and the multi-store-code-write case pass. The first-512 Bolo
+replay fails at `$9E17` after 729 matching frame hashes. The full suite also
+has the separately baseline-reproduced `a2mcp` reboot-transcript mismatch.
+These failures remain parity/future-work markers, not automatic 7f blockers.
+
+**Progress 7f.2 — sparse option model (2026-12-07):** Added
+`LocalCodeView`/`LocalCodeOption` as a fixed constraint view with sparse
+per-option changes. The model scopes views by source, entry and full decode
+context; checks instruction boundaries; preserves unknown overrides; and
+reuses options by exact materialized constraints and body identity. New
+alternatives carry an explicit execution-backed flag; saved-byte-only options
+remain unverified, and later execution evidence can promote the interned
+option. Candidate provenance references are retained on each option, keeping
+its source, generation and alias history reachable without copying the
+inventory's per-byte evidence. `LocalValidityUnit` now stores only code views,
+not duplicated full signatures. A transient materialization adapter preserves
+the current emitter/runtime interface; it marks only the first view's initial
+option as the baseline and requires execution evidence for other options to
+be complete. Identical body/constraint signatures across views coalesce while
+retaining the stronger evidence status. Existing multi-source signature
+deduplication is preserved at the eligibility/emission boundary.
+
+Focused tests cover the first option, sparse byte deltas, saved-byte-only
+unverified alternatives, promotion by execution evidence, repeated
+switch/restore, a third alternative, unknown evidence, separate recordings
+and alias provenance, source/mapping separation and layout rejection. The
+inventory test additionally verifies that an unverified option materializes
+as incomplete and becomes complete when execution evidence is present.
+`git diff --check` passes. CMake Tools still cannot configure the project and
+reports no CMake diagnostics. The user confirmed the existing `build/` tree
+was configured with Ninja and `ninja` completed successfully. The focused
+`local-code-view-test`, `local-validity-index-test` and `semantic-body-test`
+binaries all pass, as does `generation-local-multi-test.sh build` (including
+the interpreter comparison). These checks validate the model and preserve a
+key existing runtime path; broader generated-output parity and the runtime
+integration gate remain open. The transient dense adapter is intended to be
+removed or narrowed in 7f.5/7f.6 as the runtime path is replaced.
+
+**Progress 7f.3 — provenance and evidence audit (2026-12-07):** The sparse
+options retain candidate references, so per-file source, generation, alias
+lists and byte-level source/generation evidence remain reachable without
+copying those histories into every option. Mapping identity remains in
+`DecodeContext`; static/dynamic/unknown operands remain distinguished in
+`BodyDescriptor` and constraint construction; branch edges remain part of
+the body contract. Added a focused assertion that options retain their
+candidate generation and alias provenance. Existing tests cover exact
+interner equality under forced hash collision and `--code-at`/branch-target
+input handling. This is a source/test audit only: the tests could not be run
+through CMake Tools because its configure action remains unavailable. The
+user-provided Ninja build and focused test results above pass, but 7f.3 still
+needs review of cumulative-update evidence and coverage beyond the current
+multi-recording integration test.
+
+**Progress 7f.4 — inventory comparison cases (2026-12-07):** Updated the
+focused inventory fixture so its changed opcode exists only in a saved
+generation segment, not the initial image, while retaining execution evidence.
+Added overlapping streams where one stream treats a byte as a dynamic operand
+and another treats that address as a static opcode; the expected materialized
+constraints remain independent. Existing continuation tests compare
+materialized option bodies, complete constraints, and runtime selection
+against explicit fixture expectations. The focused inventory test and
+multi-recording integration test pass. These are comparison assertions, not a
+saved-output baseline diff, so no 7f.4 parity conclusion is recorded.
+
+**Progress 7f.5 — sparse generated runtime and bounded scaling (2026-12-07):**
+Generated Simple C now stores each local unit as fixed constraints plus
+per-option sparse changes and resolves it with the sparse runtime matcher.
+Unknown overrides, completeness, ambiguity and write invalidation are
+preserved; the generated dependency index is still built from the full
+materialized constraints, so a changed byte cannot miss an option that
+overrides or removes a fixed constraint. The production path no longer
+constructs or retains dense signature arrays. The generated-C multi-recording
+test asserts the sparse unit type, compiles the output, checks the interpreter
+snapshots, and retains the unknown-code fail-closed case.
+Focused local-validity, local-index, code-view, semantic-body and
+multi-recording tests pass.
+
+The bounded synthetic measurement uses 64 independent two-choice sites.
+Body descriptors are preconstructed, so these rows measure candidate
+construction and `buildLocalValidityUnits`, not disassembly (`Disas` runs:
+zero). The model keeps each candidate's evidence and provenance; repeated
+and distinct modes differ only in which of the two evidenced options each
+candidate selects.
+
+| Mode | Records / distinct joint vectors | Bodies / templates | Code views / options / sparse changes | Provenance refs | Estimated code-view bytes | Estimated retained bytes | Peak RSS | Elapsed |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| repeated | 512 / 1 | 128 / 128 | 64 / 64 / 0 | 32,768 | 278,272 | 3,772,160 | 7,872 KiB | 0.01 s |
+| repeated | 4096 / 1 | 128 / 128 | 64 / 64 / 0 | 262,144 | 2,113,280 | 29,921,024 | 36,864 KiB | 0.23 s |
+| repeated | 8000 / 1 | 128 / 128 | 64 / 64 / 0 | 512,000 | 4,210,432 | 58,521,344 | 68,496 KiB | 0.94 s |
+| distinct | 512 / 512 | 128 / 128 | 64 / 128 / 64 | 32,768 | 299,448 | 3,793,336 | 8,064 KiB | 0.02 s |
+| distinct | 4096 / 4096 | 128 / 128 | 64 / 128 / 64 | 262,144 | 2,298,272 | 30,106,016 | 36,672 KiB | 0.26 s |
+| distinct | 8000 / 8000 | 128 / 128 | 64 / 128 / 64 | 512,000 | 4,346,264 | 58,657,176 | 68,728 KiB | 0.79 s |
+
+The payload estimate includes candidate evidence, body/template payload and
+the sparse code-view vectors, but excludes allocator and hash-container
+overhead; peak RSS includes those costs. Total retained bytes still grow with
+the unavoidable candidate and provenance history. For 8000 records the
+runtime option count remains 64 for repeated vectors and 128 for 8000
+distinct vectors, rather than storing 64 complete instruction streams per
+joint vector. The measurement supports bounded local-option storage, but it
+does not quantify `Disas` cache reuse or establish end-to-end scaling for a
+real Bolo recording. Reproduce a row with
+`/usr/bin/time -f 'max_rss_kb=%M elapsed_s=%e' build/tests/apple2tc/local-validity-benchmark --code-view 64 <records> <repeated|distinct>`.
+Build-time temporary allocations were not isolated from process peak RSS, so
+no separate transient-byte estimate is claimed.
+
+Current first-512 Bolo generation completes in 1.52 s at 179,956 KiB peak
+RSS. Its generated output has 29,662 lines, 3,453 `case` lines and 185
+`switch` lines, and contains the sparse runtime representation. The prior
+single baseline was 1.30 s / 179,404 KiB / 29,098 lines / 3,647 `case` lines
+/ 185 `switch` lines. These are one-run measurements; emitted-source line
+counts changed with the representation, not evidence of behavioral
+regression. The baseline first-512 replay failure at `$9E17` after 729
+matching frame hashes is not reclassified as fixed or newly introduced by
+this source-generation measurement. First-4096 and first-8000 Bolo runs were
+not repeated because their recorded baseline peak RSS is over 5 GiB and 9
+GiB, respectively; the focused interpreter-backed integration case passes.
+
+**Progress 7f.6 — emitter adapter cleanup (2026-12-07):** The emitted
+dependency index is now built directly from sparse fixed constraints and
+option changes, including addresses introduced or made unknown by an option.
+`emitLocalValidity` no longer constructs temporary dense C signature/unit
+descriptors. Production analysis and body-case emission now keep compact
+`LocalCodeOptionRef`s; they materialize only the constraints needed for an
+individual comparison or output record. The reference array is not copied
+into another tracking vector, and accepted continuation options are reused
+instead of materialized a second time. Restored the
+`Unsupported unmaterialized first observation` diagnostic required by the
+existing fail-closed regression. `materializeLocalValiditySignatures` is now
+used only by focused tests as a dense compatibility oracle; remove it only
+after those tests assert sparse-runtime equivalence directly. The dense C
+matcher and dense index builder remain test/benchmark reference paths, not
+production runtime paths.
+
+The sparse index fixture checks fixed, option-added and unknown-override
+addresses, and the multi-recording integration test still compiles generated
+C and matches interpreter snapshots while asserting that dense signature
+arrays are absent. Runtime sparse integration and the synthetic workload are
+complete, but Gate 7f remains open: there is no saved-output inventory diff,
+no isolated transient-allocation measurement, and no new
+first-4096/first-8000 Bolo measurement.
 
 ### Phase 7g: general local layouts and continuations
 

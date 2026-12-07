@@ -30,6 +30,25 @@ typedef struct {
   size_t signature_count;
 } a2_local_unit_t;
 
+typedef struct {
+  size_t body;
+  const a2_local_constraint_t *changes;
+  size_t change_count;
+  bool complete;
+} a2_local_option_t;
+
+typedef struct {
+  const a2_local_constraint_t *fixed_constraints;
+  size_t fixed_constraint_count;
+  const a2_local_option_t *options;
+  size_t option_count;
+} a2_local_view_t;
+
+typedef struct {
+  const a2_local_view_t *views;
+  size_t view_count;
+} a2_local_sparse_unit_t;
+
 typedef enum {
   A2_LOCAL_MATCH,
   A2_LOCAL_NO_MATCH,
@@ -116,6 +135,71 @@ static inline a2_local_match_t a2_local_reference_match(
   return result;
 }
 
+static inline a2_local_match_t a2_local_sparse_reference_match(
+    const a2_local_sparse_unit_t *unit, const uint8_t *ram) {
+  assert(unit && ram && unit->views && unit->view_count);
+  bool found = false;
+  bool unknown = false;
+  bool ambiguous = false;
+  size_t body = 0;
+  for (size_t i = 0; i < unit->view_count; ++i) {
+    const a2_local_view_t *view = &unit->views[i];
+    assert((view->fixed_constraints || !view->fixed_constraint_count) &&
+           (view->options || !view->option_count));
+    for (size_t j = 0; j < view->option_count; ++j) {
+      const a2_local_option_t *option = &view->options[j];
+      assert(option->changes || !option->change_count);
+      size_t fixed_index = 0;
+      size_t change_index = 0;
+      bool matches = true;
+      bool incomplete = !option->complete;
+      while (fixed_index < view->fixed_constraint_count ||
+             change_index < option->change_count) {
+        const a2_local_constraint_t *constraint;
+        if (change_index == option->change_count ||
+            (fixed_index < view->fixed_constraint_count &&
+             view->fixed_constraints[fixed_index].address <
+                 option->changes[change_index].address)) {
+          constraint = &view->fixed_constraints[fixed_index++];
+        } else if (fixed_index == view->fixed_constraint_count ||
+                   option->changes[change_index].address <
+                       view->fixed_constraints[fixed_index].address) {
+          constraint = &option->changes[change_index++];
+        } else {
+          constraint = &option->changes[change_index++];
+          ++fixed_index;
+        }
+        if (!constraint->known || constraint->address >= 0xC000) {
+          incomplete = true;
+        } else if (ram[constraint->address] != constraint->expected) {
+          matches = false;
+          break;
+        }
+      }
+      if (!matches)
+        continue;
+      if (incomplete) {
+        unknown = true;
+      } else if (!found) {
+        found = true;
+        body = option->body;
+      } else if (body != option->body) {
+        ambiguous = true;
+      }
+    }
+  }
+  a2_local_match_t result = {A2_LOCAL_NO_MATCH, 0};
+  if (ambiguous)
+    result.kind = A2_LOCAL_AMBIGUOUS;
+  else if (unknown)
+    result.kind = A2_LOCAL_UNKNOWN;
+  else if (found) {
+    result.kind = A2_LOCAL_MATCH;
+    result.body = body;
+  }
+  return result;
+}
+
 typedef struct {
   a2_local_match_t cached;
   bool dirty;
@@ -139,6 +223,19 @@ static inline void a2_local_initialize(
   }
 }
 
+static inline void a2_local_sparse_initialize(
+    const a2_local_sparse_unit_t *units, size_t count,
+    a2_local_state_t *states, const uint8_t *ram) {
+  assert(ram && (units || !count) && (states || !count));
+  for (size_t i = 0; i < count; ++i) {
+#ifdef A2_LOCAL_TEST_COUNTERS
+    ++s_a2_local_full_resolutions;
+#endif
+    states[i].cached = a2_local_sparse_reference_match(&units[i], ram);
+    states[i].dirty = false;
+  }
+}
+
 static inline a2_local_match_t a2_local_resolve(
     const a2_local_unit_t *unit, a2_local_state_t *state, const uint8_t *ram) {
   assert(unit && state && ram);
@@ -147,6 +244,19 @@ static inline a2_local_match_t a2_local_resolve(
     ++s_a2_local_full_resolutions;
 #endif
     state->cached = a2_local_reference_match(unit, ram);
+    state->dirty = false;
+  }
+  return state->cached;
+}
+
+static inline a2_local_match_t a2_local_sparse_resolve(
+    const a2_local_sparse_unit_t *unit, a2_local_state_t *state, const uint8_t *ram) {
+  assert(unit && state && ram);
+  if (state->dirty) {
+#ifdef A2_LOCAL_TEST_COUNTERS
+    ++s_a2_local_full_resolutions;
+#endif
+    state->cached = a2_local_sparse_reference_match(unit, ram);
     state->dirty = false;
   }
   return state->cached;

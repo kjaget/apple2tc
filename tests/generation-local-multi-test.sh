@@ -44,6 +44,12 @@ if ! "$apple2tc" "$tmp/multi.b33" --generation-local-validity \
   cat "$tmp/generate.log" >&2
   exit 1
 fi
+grep -q 'a2_local_sparse_unit_t s_local_units' "$tmp/generated.c"
+grep -q 'a2_local_sparse_initialize(s_local_units' "$tmp/generated.c"
+if grep -q 'a2_local_signature_t s_local_signature_' "$tmp/generated.c"; then
+  echo "Expected sparse local validity data, found dense signatures" >&2
+  exit 1
+fi
 "$apple2tc" "$tmp/multi.b33" --generation-local-validity \
   --run-data="$tmp/b.json" --run-data="$tmp/a.json" >"$tmp/reversed.c" \
   2>>"$tmp/generate.log"
