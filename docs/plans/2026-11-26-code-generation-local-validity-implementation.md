@@ -990,10 +990,13 @@ diagnostics and single- and multi-recording behavior.
 **Gate 7b:** review load counts, time and memory measurements, ownership and
 validation semantics, and the intended use of variant evidence.
 
-### 7c. Discover dynamic jump targets
+### 7c. Discover dynamic control-flow targets
 
 Investigate automatically discovering targets such as Bolo's self-modified
-`JMP` at `$877C`, currently supplemented by `--code-at`. Compare observed
+`JMP` at `$877C`, self-modified `JSR` at `$875E`, and self-modified `JMP` at
+`$7A17`, currently supplemented by `--code-at`. The `$875E` call selected
+`$8B13`, and the `$7A17` jump selected `$7A1A` during replay; neither target
+appears in the full recording's observed variants/edges. Compare observed
 edges from collection with targets that can be derived statically, and keep
 their provenance and completeness distinct. Test generic collection and
 analysis mechanisms rather than hard-coding the Bolo addresses.
@@ -3190,7 +3193,7 @@ local-validity-index-test apple2tc` and
 Regenerated first-512 C passes the previous `$9DAE` rejection, then reaches
 `$9E17` during a 7500-frame replay. The full 31,462-generation recording
 confirms that `$60` is eventually executed there: `GenerationInstructionEvidence`
-records it beginning at generation 26760, `ExecutedInstructionVariants` records
+records it beginning at generation 26885, `ExecutedInstructionVariants` records
 the corresponding instruction, and saved snapshots contain `$60` from
 generation 26886. Neither first-512 nor first-8000 contains this evidence, so
 those truncated files must not synthesize the RTS body from the preceding
@@ -3353,11 +3356,11 @@ profiler before starting 7f.
   and transient heap bytes separately, attributing object counts, `sizeof`,
   alignment/padding, vector size/capacity distributions and string lengths to
   the hottest repeated structures. Include container backing allocations
-  rather than comparing `sizeof` alone. Inspect the instruction-byte
-  `std::vector<uint8_t>` keys in `buildCandidateInventory` (at most three
-  bytes), repeated `ByteEvidence::sourceFile` strings, and descriptor,
-  constraint and evidence vectors; use measured distributions to identify
-  other candidates rather than assuming every string allocates.
+  rather than comparing `sizeof` alone. Inspect bounded instruction-byte
+  storage, repeated byte-evidence source paths, and descriptor, constraint
+  and evidence vectors; use measured distributions to identify other
+  candidates rather than assuming every string allocates. The detailed
+  bounded-byte follow-up below reflects the current implementation.
 
   Compare a fixed byte array plus explicit length for bounded instruction
   signatures, compact indices into invocation-owned immutable source-path
@@ -3416,6 +3419,396 @@ Review measured end-to-end improvements and scaling, unchanged or explicitly
 explained output/diagnostics, preserved evidence and collision correctness,
 and remaining bottlenecks before approving production use of broader state
 or CFG reuse. Longer scaling measurements may follow the initial 7f work.
+
+**Progress 7e.1–7e.7 — bounded triage and three optimizations (2026-12-07):**
+
+- Baseline build: `HEAD` `4374456f8eeabc204e2db8cbe5ecf7afa7e53c00`,
+  Linux 6.8.0-110-generic x86_64, Intel Core i7-12800HX, 24 logical CPUs,
+  `RelWithDebInfo`, GCC 15.2. Before the changes below, the executable SHA-256 was
+  `579154de9ce317e69876b5aa19b25b7a137a743e0303d9cceed4adf919d1ee8b`
+  (ELF BuildID `55435e21994c8dd672d9611d4b8e058e0152c184`). The latest
+  `callgrind.out.2267187` uses the exact planned first-8000 command and inputs,
+  was captured after that executable was built, and the Phase 7b JSON cache
+  commit predates it. Callgrind does not store the executable BuildID, so
+  binary identity is strongly supported by its path/timestamps and unchanged
+  C++ sources, not independently proved by the profile itself.
+- Input hashes: `bolo-patched.b33` (36,618 bytes),
+  `7e69229b4fc6474a22abfa5cbc3d4c362c8622171fde81947af50264db0041f5`;
+  `bolo-1-code-at.txt` (329 bytes),
+  `4a360f3d133104afd7822a5b4f2ec1cbb2a630ba5c4f2b6a350865238402c159`;
+  first-512 JSON (5,201,986 bytes, 512 generations),
+  `aa7cd77f4dd96fcab75828d483c2e5b863199653cf08daaa5a70bdd4d3fa63fa`;
+  first-4096-named JSON (13,468,022 bytes, **4,906** generation entries),
+  `f3f04ab9fb36ca1214f0f2549bdd05aa49b9b028245c4c0f2e17ea0c8e6049d3`;
+  first-8000 JSON (20,126,461 bytes, 8,000 generations),
+  `88e31d39a176e482db024d68279165af8a221ac10bf340aac28a748a9ba2fdf8`.
+  Treat the 4096 filename as a label, not a generation count.
+- Commands used from `decoded/bolo` were the planned command with the
+  corresponding `--run-data=bolo-patched-3-first{512,4096,8000}.json`, with
+  generated C and stderr redirected to disposable files. The 512 and small
+  fixture baselines were established first. The small fixture was assembled
+  from `tests/generation-local-unrelated-store.s`, collected with
+  `a2run --collect --limit=20 --frames=150`, then generated with
+  `--simple-c --generation-local-validity`.
+- Exact snapshot/call counts from Callgrind: 512 input entries caused 37
+  `Disas::run` calls (475 repeated snapshots); first-8000 caused 2,047
+  `Disas::run` calls (5,953 repeated snapshots). `hashSnapshot` was called 512
+  and 8,000 times respectively; `SemanticInventoryBuilder::build` was called
+  three times for each input; `hashBodyDescriptor` was called 139,159 and
+  8,173,069 times. Each builder call received 37/2,047 `Disas` states;
+  `buildCandidateInventory` ran once. Post-inventory candidate counts, the
+  full generation alias map, and distinct body/template counts were not
+  instrumented.
+- The old first-8000 profile totals 271,528,041,384 Ir; exclusive costs
+  include `hashBodyDescriptor` 11.27%, allocator `malloc`/`free` 11.32%
+  combined, tree work in `SemanticInventoryBuilder::build` 4.73%, and
+  `buildCandidateInventory` 3.70%. The separately captured 512 profile totals
+  6,698,853,066 Ir. Reusing the opcode-template hash across the template and
+  body interners reduced this to 6,491,011,333 Ir (3.10%); sharing the
+  source-wide opcode evidence across the three inventory passes reduced it
+  further to 6,240,510,451 Ir (another 3.86%, 6.84% combined). These are
+  same-input Callgrind instruction-count comparisons, not wall-time claims.
+- The first change computes each opcode-template hash once and passes that
+  value to both interners. Full `BodyDescriptor` equality remains the identity
+  check; focused tests cover precomputed-hash equivalence and forced
+  collisions. The second change computes changed/executed opcode evidence once
+  for the `emitLocal` invocation. Candidate construction, per-state evidence,
+  and state-local CFG discovery remain per pass; no Phase 6 reuse contract was
+  expanded.
+- Post-change uninstrumented runs: first-512 output was 1,349,179 bytes and
+  stderr was 122,696 bytes / 2,954 lines (340 distinct lines); their hashes
+  are respectively
+  `2fe8f7c23bf20244c61c9bc98e83f2e550501047ea8ceda4c2e6e1f938bc24bd` and
+  `640ac16e894ee69b8c0bbac8bf72dd842b0c88163b1ac79aa696589991d1d2ce`.
+  The first-4096-named input (4,906 entries) completed in 30.53s at 5,267,260
+  KiB peak RSS, with 1,775,167 output bytes and 666,660 diagnostic bytes /
+  16,610 lines (output SHA-256
+  `0643ab2eacef989e41888e3fb5af9e3d08ce5d810164d96447647a025afa50f1`,
+  stderr SHA-256
+  `c8d9ded77c4bf4fbb3c577560089a8004c80062f3966a72313f1a081c97f0047`).
+  First-8000 completed in 55.58s at 9,189,100 KiB peak RSS, with 2,014,436
+  output bytes and 1,083,476 diagnostic bytes / 27,074 lines (output SHA-256
+  `49c55678692c7d9acbb908783aacd842a6d52252b2034bd0dc8b7811c408d7b0`,
+  stderr SHA-256
+  `515dcdd6a422d354dd7ed73d6a592b71a620f822c45f9e222ddd8f7301f2012e`).
+  The 8000 output is byte-identical to the existing
+  `decoded/bolo/bolo-patched-8000.c`; the older 4096 output is not a comparable
+  same-command baseline. These are single-run scale observations.
+- Focused semantic-body checks and `bash tests/generation-local-multi-test.sh
+  build` pass; a no-run-data Simple C smoke test passes. The
+  `generation-local-behavior-test.py` runtime-parity suite reports 12 fixture
+  failures and 3 passes on both the changed build and a detached, unmodified
+  `HEAD` build, so those failures predate these optimizations. No warning
+  suppression or aggregation was made.
+- Memory profiling: Valgrind Memcheck xtree on the bounded 512 input observed
+  5,926,270 allocations and frees and 375,548,795 cumulative allocated bytes,
+  with no Memcheck errors and zero live bytes at exit. Massif's peak was
+  158,113,644 useful heap bytes plus 19,868,636 allocator-overhead bytes.
+  Its largest peak allocation trees were `ByteEvidence` vector storage
+  (66,783,360 bytes), source-path string allocations in
+  `SemanticInventoryBuilder::build` (22,929,749 bytes), and
+  `Disas::addWork` map nodes (23,076,728 bytes).
+- A Massif-only first-8000 run completed in 8:32.64 with 14,804,540 KiB
+  profiler-process peak RSS. At peak, Massif attributed 8,210,331,753 useful
+  heap bytes plus 930,742,263 allocator-overhead bytes. The largest separate
+  peak allocation trees were `ByteEvidence` vector storage (3,736,434,752
+  bytes), source-path string allocations in `SemanticInventoryBuilder::build`
+  (1,326,291,090 bytes), and `Disas::addWork` map nodes (1,259,821,688 bytes).
+  Other large trees included generation-byte provenance vectors
+  (536,608,768 bytes) and `EntryEvidence` vectors (416,625,920 bytes). A
+  layout probe measured `sizeof(ByteEvidence) == 64`,
+  `sizeof(EntryEvidence) == 40`, and `sizeof(std::string) == 32`; the peak
+  `ByteEvidence` backing allocation is about 58.4 million slots. These peak
+  trees are retained-heap attribution, not cumulative allocation totals, and
+  nested call-tree rows must not be added together.
+- The per-byte `sourceFile` was copied from the owning state path and was not
+  read by current production consumers; the containing candidate already
+  retains source-file provenance. With approval at 7e.D1, `ByteEvidence` now
+  stores an index into `Inventory::evidenceSourcePaths`, which owns one string
+  per distinct path for the inventory lifetime. Candidate-level provenance
+  and deterministic candidate ordering are unchanged. The post-change layout
+  probe measures `sizeof(ByteEvidence) == 40` (down from 64); the 8000 peak
+  backing allocation fell from 3,736,434,752 to 2,338,024,120 bytes, a
+  1,398,410,632-byte reduction (37.4%). The 1,326,291,090-byte repeated
+  per-byte source-string peak tree disappeared.
+- The same-input post-change 8000 Massif run peaked at 5,487,353,779 useful
+  heap bytes plus 471,354,565 allocator-overhead bytes, versus 8,210,331,753
+  plus 930,742,263 before the change. Total Massif heap at peak fell from
+  9,141,074,016 to 5,958,708,344 bytes (34.8%); profiler-process peak RSS fell
+  from 14,804,540 to 9,433,152 KiB. Instrumented elapsed time was 8:32.64
+  before and 6:48.93 after. In single uninstrumented 8000 runs, elapsed time
+  was 55.58s / peak RSS 9,189,100 KiB before and 49.55s / 5,746,132 KiB after;
+  treat these timing values as observations, not repeated-run statistics.
+- A temporary environment-gated trace captured the exact first-8000 mapping
+  and was removed after collection. All 8,000 generations map to 2,047 exact
+  snapshot representatives (5,953 duplicates); 1,094 representatives have
+  aliases, with a largest alias group of 454 generations. New snapshot
+  representatives continue throughout the recording: 37 in generations
+  0–511, 1,046 in 512–4095 and 964 in 4096–7999 (24.7% of that final band).
+  Thus, the first-8000 run has not reached a duplicate-only tail.
+- The later Simple C code-signature/block-shape deduplication merges one
+  additional snapshot representative: generation 17 maps to the candidate
+  represented by generation 6. The primary body inventory consequently has
+  2,046 candidates; the continuation and local-validity inventory passes
+  preserve all 2,047 snapshot representatives. Across those three builds,
+  candidate entry counts and globally interned bodies/templates were:
+  primary: 6,843,404 entries, 3,867 bodies/templates; continuation:
+  676,126 entries, 942 bodies and 888 templates; local-validity: 653,539
+  entries, 766 bodies/templates. Median entry counts per candidate were
+  3,344, 329 and 319 respectively. The trace confirmed repeated body
+  descriptors are interned across candidates, while per-state evidence work
+  remains in the all-state passes.
+- `asmBlocks_` investigation: `sizeof(AsmBlock) == 144`,
+  `sizeof(std::map<uint16_t, AsmBlock>::value_type) == 152`, and the libstdc++
+  tree node is 184 bytes. The 1,259,821,688-byte `Disas::addWork` peak tree
+  therefore represents 6,846,857 map nodes. Each block's `successors_`
+  `ValueList` is 88 bytes: two inline 32-byte intrusive use nodes plus its
+  24-byte container state. A specialized fixed two-successor representation
+  could reduce that field to 72 bytes and save about 109.5 MB (104.5 MiB,
+  1.8% of the post-index Massif peak) without moving blocks or changing map
+  ordering. This requires preserving reverse-use links during `splitInto`,
+  including null fall-throughs. The user chose to defer this modest,
+  memory-only change; no map or successor-container change was made.
+  Replacing the ordered map with a flat container is not a safe drop-in:
+  iteration and predecessor lookup are address-ordered, and block pointers
+  are retained by the work queue and CFG edges.
+- Post-change 8000 generated C remains byte-identical to
+  `decoded/bolo/bolo-patched-8000.c` (2,014,436 bytes,
+  SHA-256 `49c55678692c7d9acbb908783aacd842a6d52252b2034bd0dc8b7811c408d7b0`);
+  diagnostics also match the prior uninstrumented hash
+  `515dcdd6a422d354dd7ed73d6a592b71a620f822c45f9e222ddd8f7301f2012e`.
+  The updated semantic-body test, local-validity benchmark smoke test and
+  `bash tests/generation-local-multi-test.sh build` pass.
+- Exact per-vector size/capacity distributions and string-length
+  distributions remain unmeasured. The 8000 profile used Massif only;
+  allocation counts at that scale remain unmeasured. Exact
+  aliases are now mapped; a fresh 8000 Callgrind profile remains deferred.
+  `Disas::addWork` map-node allocation remains a large measured peak hotspot
+  (1,259,821,688 bytes at 8000), and its ordered/stable-address requirements
+  make a container change a separate design decision. The 4096-named file's
+  actual generation count must be considered in any future comparison. These
+  bounded optimizations do not approve broader state/CFG reuse; review the
+  remaining hotspots at Gate 7e before proceeding to 7r.
+
+### Phase 7e follow-ups: multi-recording sharing and compact variants
+
+The user reports a single full `bolo-patched-3.json` run took about two minutes
+(2026-12-07), but a subsequent run with two generation files used much more
+memory (2026-12-08). The two-file observation has not yet been profiled.
+Investigate the multi-recording problem rather than assuming it scales like
+the single-file run. Compact instruction bytes are a separate optimization;
+neither change should depend on the other. Investigate sharing the minimal
+opcode content of blocks as part of multi-recording work; broader CFG/state
+sharing remains a separate decision.
+
+The reported two-file command, run from `decoded/bolo`, was:
+
+```sh
+../../build/tools/apple2tc/apple2tc --simple-c \
+  --run-data=bolo-patched-3.json --run-data=bolo-patched-4.json \
+  --generation-local-validity --code-at=bolo-1-code-at.txt bolo-patched.b33
+```
+
+The command is the user's observation, not a measured baseline: retain these
+exact inputs and flags, record their current hashes and build identity, and
+redirect outputs to disposable files when reproducing it.
+
+**Current implementation and boundaries.** `RunDataCache` loads once per path,
+but distinct files retain separate `RuntimeData` and generation segments.
+`validateRunDataStartup` checks startup registers and machine mapping and
+warns that recordings do not identify their source image; those checks alone
+do not prove that first observations or initial generation contents match.
+For local-validity output, `apple2tc.cpp` sorts unique source paths and calls
+`Disas::findGenerationStateRepresentatives` separately for each. Its
+canonicalizer compares complete materialized memory, range kinds and
+observed-code triples within that file, after cumulatively applying segment
+updates. Each representative is then disassembled with that source's run-data
+and evidence. Later code-shape and semantic-body interning are separate
+stages, not cross-file pre-disassembly canonicalization.
+
+`RuntimeData::ExecutedInstructionVariant::bytes` already uses the four-byte
+`SeenVariant` encoding in `tools/apple2tc/Disas.h`; the loader checks the
+encoded length and uses it to detect duplicate variants at a site. In
+contrast, the collector's `DebugState6502::Generation::ExecutedInstructionVariant`
+in `include/apple2tc/DebugState6502.h` stores a byte vector per variant and
+compares it in `lib/cpuemu/DebugState6502.cpp`. Its serializer writes the
+byte array in the existing JSON format. `SimpleCGenerationPlan` currently
+uses decoded-instruction maps and address/byte signatures, not
+instruction-byte vector keys. Audit for other actual bounded-byte uses before
+choosing targets; do not confuse variable-length generation segments with
+individual instruction variants.
+
+#### Multi-recording invariant sharing and variant merging
+
+- **[TASK 7e.8] Baseline and attribute two-file growth.** Obtain the exact
+  supplied two-file command, input paths and sizes, hashes, executable/build
+  identity and generation counts; use disposable output paths. Record individual
+  elapsed time, peak RSS, generated output, diagnostics and exit status for
+  each file alone, both files together in both orders, and the same path
+  repeated. Use bounded prefixes and the existing multi-file fixture before
+  a resource-budgeted full pair. Attribute retained and transient memory by
+  stage/call site: parsed JSON and `RuntimeData`, generation segment bytes,
+  canonical snapshots, materialized `Disas`/CFG, and semantic inventories
+  including byte evidence. Count source-local and cross-source exact
+  snapshots, first-generation and invariant-byte overlap, representative
+  disassemblies, instruction variants, body/template candidates and aliases.
+  Compare the pair to the separate runs without assuming memory must equal
+  their sum. Record insufficient evidence or profiler limits explicitly.
+- **[TASK 7e.9] Define and measure a shared base.** Trace what constitutes
+  the effective starting state: input binary/ROM and options, startup
+  registers and machine mapping, first observations including overlap and
+  unmapped-byte seeding, and each file's first generation segments. Compare
+  actual materialized bytes, mapped/unmapped/read-only kinds and observed
+  code, not just filenames, addresses, hashes, or matching startup registers.
+  Distinguish an identical complete initial state from common byte ranges
+  with source-specific differences. Prototype or calculate the savings of an
+  immutable shared base plus independent per-source overlays, including
+  index and lifetime overhead and transient parse/materialization peaks.
+  If bases differ or identity is unknown, retain separate bases or share only
+  proven identical immutable components; do not invent values for unknown
+  bytes or weaken existing startup validation and diagnostics.
+- **[TASK 7e.10] Preserve independent histories and evidence.** For each
+  source, begin from its effective base and apply that source's segments in
+  generation order, including partial writes, no-ops, changes and
+  restorations. Never append one recording's updates to another's history,
+  splice segments into one artificial timeline, or drop an update merely
+  because its bytes occur elsewhere. Preserve every `(source path, generation)`
+  alias and generation-specific byte provenance, registers, first-observation
+  and operand-change evidence, execution counts/samples, branch targets,
+  `--code-at` overlays and mapping/unknown distinctions. Retain the
+  file-indexed `--generation-state` selection contract, source-specific
+  reports and deterministic path ordering.
+- **[TASK 7e.11] Evaluate safe cross-file reuse.** First compare sharing
+  immutable base/segment storage with a shared exact-snapshot interner:
+  bucket by hash and verify full equality, reset the working snapshot for
+  each independent source, and retain source-qualified aliases. Exact
+  snapshot equality alone does not establish equivalent disassembly: audit
+  differing branch evidence, first-instruction metadata, operand flags,
+  overlays and all other source-dependent inputs. Share a `Disas`/CFG only
+  if its complete relevant context is proven equivalent and per-source
+  evidence is still represented; otherwise reuse only immutable parts or
+  retain source-local disassembly. Consider the memory cost of keeping a
+  global interner alive across files and avoid creating more full copies
+  than it saves. Keep Phase 6's state-local CFG contract unless an explicit
+  reviewed extension proves a wider reuse safe.
+- **[TASK 7e.12] Merge duplicate instruction variants at the right level.**
+  Count repeated opcodes at each site separately from repeated complete
+  opcode-plus-operand byte sequences across generations and files. Intern
+  equal immutable instruction encodings or opcode templates where useful,
+  while retaining associations to every source/generation and distinct
+  operands, lengths, mapping, execution metadata and branch evidence.
+  Same opcode alone may share opcode-level work but is not sufficient to
+  collapse complete instruction variants, snapshots, blocks or CFGs.
+  Measure whether sharing reduces the actual retained peak and repeated
+  processing; preserve existing full-byte/length identity and avoid
+  reconstructing per-generation evidence from a lossy union.
+- **[TASK 7e.12a] Minimize block opcode identity.** Treat a variant's core as
+  the ordered instruction opcode values at their instruction addresses,
+  beginning at an entry address, rather than automatically including all
+  tracking information in its identity. Audit `OpcodeTemplate`,
+  `BodyDescriptor`, `EntryEvidence` and the per-state `AsmBlock`/CFG to
+  identify which fields are intrinsic to opcode/decode identity, derivable
+  from it, or contextual. For a fixed decoder, evaluate a compact exact key
+  consisting of the entry and ordered opcode sequence with the necessary
+  instruction boundaries/extent; do not assume matching raw opcode bytes at
+  arbitrary offsets imply matching instruction starts. Check full equality
+  after hashing. Measure distinct keys, reuse across sources/generations and
+  retained bytes against today's templates, descriptors and per-state blocks;
+  the previously measured 2,046 primary candidates versus 3,867 interned
+  bodies/templates are a starting point, not proof of this key's savings.
+- **[TASK 7e.12b] Separate shared content from state-local contracts.**
+  Design and measure an immutable opcode-content layer with references from
+  per-entry/per-state context, rather than duplicating source, generation,
+  operands, mapping, evidence, validity constraints, edges or execution
+  metadata inside each shared opcode object. Use references or shared
+  immutable context where safe, but keep everything needed to reconstruct
+  source-specific diagnostics, inventories and runtime behavior; filtering
+  tracking information out of a *key* must not discard that information.
+  Explore sharing common instruction sequences even when branch targets,
+  entry points, continuations or overlap split blocks differently; use
+  state-local boundaries and edges, or exact shared subranges, rather than
+  forcing different CFGs to become one. Distinguish sharing opcode content
+  from merging executable bodies: operands, mapping, decode context, entry
+  behavior, cycle accounting, branch edges and validity constraints may
+  require separate bindings or bodies. Compare the incremental costs of
+  splitting, indexing, references and evidence against the saved block and
+  inventory storage, including transient construction memory. If new
+  interning merely duplicates existing `OpcodeTemplate` sharing, do not add
+  it; target the actual remaining repeated storage instead.
+- **[DECISION 7e.D2]** Review the two-file attribution, base equality and
+  variant overlap. Choose the simplest independently measurable sharing
+  slice, define exact keys, collision checks, ownership/lifetimes and
+  source-qualified provenance, and approve any broader CFG reuse separately.
+  If sharing is not material, record the evidence rather than adding a cache.
+- **[TASK 7e.13] Implement and validate approved slices one at a time.** Add
+  focused tests for identical and differing bases, partial/overlapping
+  first-observation seeding, independent divergent and restored histories,
+  same opcode with different operands or lengths, equal bytes with different
+  branch/operand/provenance evidence, mappings and forced hash collisions.
+  Include equal opcode sequences with different operands, branch targets,
+  block boundaries, overlapping entries and cycle/entry contracts: verify
+  that content can be shared without incorrectly merging contextual behavior
+  or changing unknown/unsupported results.
+  Include invalid segments and source-specific failure diagnostics,
+  duplicate paths, reversed input order, `--code-at`, no-run-data and
+  file-indexed generation selection. Extend
+  `tests/generation-local-multi-test.sh` and
+  `tests/apple2tc/generation-state-canonicalization-test.cpp` as appropriate;
+  compare source/generation aliases, inventory evidence, generated C and
+  diagnostics against the baseline. Run affected focused tests and bounded
+  generated-code/interpreter parity for each recording. Re-measure both
+  single-file regressions and two-file peak RSS, stage allocations, counts
+  and elapsed time with the same commands; explain intentional output
+  changes and report pre-existing parity failures separately.
+
+#### Compact instruction-byte variant storage
+
+- **[TASK 7e.14] Inventory and baseline.** Audit collector and decompiler
+  storage, comparisons, serialization, parsing and conversions of
+  opcode-plus-operand sequences limited to one instruction. Count variant
+  objects, lengths, vector sizes/capacities and allocations/frees, retained
+  bytes and hot comparisons on representative collection and decompilation
+  workloads. Measure whole object layout and container overhead, not just
+  the byte payload. Establish existing JSON and generated-output baselines;
+  separately note that the decompiler's stored `SeenVariant` is already
+  compact and measure whether any `vector()` conversions actually occur.
+- **[TASK 7e.15] Select and implement a bounded representation.** Compare
+  adapting/extracting `SeenVariant` for shared use with a fixed three-byte
+  array plus explicit length, considering library dependencies, public
+  headers, alignment, ordered lookup and copying. Keep variable-length
+  segments, snapshots and whole instruction blocks as variable-length data.
+  Preserve byte order, exact byte *and length* equality (including real
+  `0xFF` bytes), deterministic comparison/iteration, and the existing
+  one-to-three-byte validation. Keep the serialized JSON schema and byte
+  array order unchanged; serialize only the significant bytes. Avoid
+  materializing a temporary vector in hot paths unless measurement supports
+  it. Implement only measured wins and preserve collector counts, first
+  samples and branch targets.
+- **[TASK 7e.16] Validate and re-measure.** Add focused cases for lengths
+  one through three, differing lengths with shared prefixes and `0xFF`
+  operands, distinct operands, duplicates, and invalid empty/oversize input
+  at the relevant validation boundaries. Exercise repeated executions and
+  branch-target/sample retention, collector JSON round-trip and loader
+  rejection of malformed or duplicate variants. Run the affected
+  generation-tracking and runtime-data tests plus the relevant multi-file
+  test; compare JSON meaning, generated output and diagnostics. Repeat the
+  collector and decompiler allocation, peak RSS and time measurements,
+  including any size increase in containing objects, and report tradeoffs.
+
+### Deferred broader block-sharing investigation
+
+The opcode-content separation in 7e.12a–b is distinct from broader
+state/CFG sharing; this follow-up remains separately gated:
+
+- **TODO: Prune repeated instruction blocks across states.** Run directed
+  experiments with a large fixed generation and small deltas. Compare exact
+  snapshot representative counts with distinct instruction-byte variants,
+  semantic candidates and unique instruction blocks; quantify how much
+  repeated block storage and processing remains after whole-state
+  canonicalization. Determine whether block-level sharing/pruning is
+  materially useful for Bolo and larger inputs. Preserve address, instruction
+  length/bytes, mapping, CFG/branch and evidence/provenance distinctions;
+  keep this investigation independent of the bounded-byte encoding work.
 
 ### Phase 7t: direct run-data generation prefix
 
@@ -4622,15 +5015,19 @@ a runtime-equivalence oracle.
 **Bounded 8000-record replay check (2026-12-07):** The user-configured
 `bolo-foo-run` target (from `bolo-patched-8000.c`) was already up to date.
 Running it headlessly for 7500 frames with `decoded/bolo/keys.txt` loaded 168
-keys, then exited 1 with `Invalid local code at $0D57`; the frame-hash file
-contains 726 lines. The generated dispatch at `$0D57` has both a one-byte RTS
-body and a three-byte STA body. This exposes a changed-length local-layout
-case, which is deferred to Phase 7g; the runtime failure's exact state and
-cause have not been established. There is no before-replacement replay result
-for this exact 8000-record output/input pairing, and the earlier interpreter
-run did not establish an equivalent startup state. Classify this as unresolved
-real-replay evidence, not as a proven regression or an unchanged baseline;
-do not claim Bolo runtime parity from the generated-source measurements.
+keys, then exited 1 with `Invalid local code at $9E17`; the frame-hash file
+contains 728 lines. The generated dispatch at `$9E17` has only the `$9D 00 4E`
+STA option. A conditional GDB breakpoint immediately before sparse resolution
+confirmed that live RAM contains `$60 00 4E` at the failing dispatch. The
+first-8000 run-data records the initial `$9D 00 4E` at generation 24, but has
+no `$9E17` generation-opcode evidence or executed-variant evidence. The full
+31,462-generation recording does contain RTS evidence there (first recorded at
+generation 26,885, with `$60` snapshots beginning at 26,886). Thus the
+first-8000 output's rejection is the intended fail-closed result for an
+unrecorded runtime alternative, not a changed-layout matcher defect. To
+support this replay path, generate from evidence that includes the `$9E17` RTS;
+do not infer it from unobserved live code or the preceding store. This check
+does not establish whole-program interpreter parity.
 
 **Progress 7f.6 — emitter adapter cleanup (2026-12-07):** The emitted
 dependency index is now built directly from sparse fixed constraints and
@@ -4791,10 +5188,49 @@ Fresh generation emits both the three-byte STA and one-byte RTS options at
 `$0D57`, with the RTS option marking the unreachable trailing bytes ignored.
 The same bounded replay then advances to `$9E17` after 728 frame hashes. The
 2,460-state prefix does not contain the `$9E17` RTS execution evidence, which
-starts at generation 26,760 in the full recording; keep that later rejection
+starts at generation 26,885 in the full recording; keep that later rejection
 fail-closed and distinct from the fixed `$0D57` layout. This is not a full
 interpreter-parity result, and a larger replay from the same 8,000-state
 recording would encounter the known `$9E17` evidence gap.
+
+**Bolo `$8B13` replay (2026-12-07):** Full-recording generated C reaches
+`$8B13` through the indirect/self-modifying `JSR` at `$875E`, which reads its
+destination from `$875F..$8760`. A hardware watchpoint on `s_pc` confirmed the
+transfer from the `$874D` block to `$8B13`; the live target bytes are
+`A9 0C 85 81...` and match the original `bolo-patched.b33`. The
+31,462-generation recording contains 102 executed variants at `$875E`, with
+targets `$87E4`, `$887C`,
+`$8900` and `$877F`, but no `$8B13` execution or target bytes. Consequently,
+the full generated switch has no `$8B13` case and correctly reports an unknown
+address when this replay selects the unrecorded fifth target. The supplied
+`bolo-1-code-at.txt` asserts eight `$877C` jump-table edges, not this JSR edge.
+
+An isolated assertion `$875E $8B13` in a temporary `--code-at` file caused
+both ordinary Simple C from the full recording and generation-local Simple C
+from the first-512 prefix to emit the `$8B13` body. The latter compiled and
+replayed through `$8B13`, then reached the known `$9E17` missing-RTS-evidence
+failure after 729 frame hashes. This isolates `$8B13` as a missing hand-asserted
+dynamic edge, not a local-validity dispatch defect. Add the edge to the
+working `--code-at` file and regenerate to include this statically present
+routine; do not add `$8B13` as observed run-data evidence. The user's
+untracked code-at file and generated full source were left unchanged.
+
+**Bolo `$7A1A` replay with `keys2.txt` (2026-12-07):** The full-generated
+program loaded 3 keys and failed with `Unknown code address: $7A1A` after 701
+frame hashes. A hardware watchpoint confirmed `s_pc` transferred from the
+`$7A03` block to `$7A1A`. That block writes a target into `$7A18..$7A19` and
+executes `JMP ($7A18)` at `$7A17`; at failure the live operand is `$7A1A`,
+whose bytes (`20 0E 75...`) are present in the original binary. The full
+recording only lists `$7BB7` as the branch target at `$7A17`; it has no
+execution evidence there and no recorded `$7A1A` block. The current code-at
+file's `$875E $8B13` assertion does not cover this separate edge.
+
+Adding `$7A17 $7A1A` to a temporary code-at file made generation-local Simple
+C from the first-512 prefix emit the target. That output compiled and replayed
+past `$7A1A`, then failed at `$9DBA` after 623 hashes, a separate remaining
+prefix failure. The evidence supports `$7A1A` as another valid but unrecorded
+dynamic target; add the assertion and regenerate the full output to include
+it. The user's code-at file and generated source were not modified.
 
 Still required before Gate 7g: finish the source-shape,
 cycle/yield/debug/probe review for all accepted split paths and keep the

@@ -78,7 +78,7 @@ struct ByteEvidence {
   MemoryKind mapping;
   Mutability mutability;
   bool firstExecutedOpcode;
-  std::string sourceFile{};
+  size_t sourcePathIndex; // Index into Inventory::evidenceSourcePaths.
 };
 
 struct EntryEvidence {
@@ -157,8 +157,9 @@ inline uint64_t hashOpcodeTemplate(const OpcodeTemplate &body) {
   return hash;
 }
 
-inline uint64_t hashBodyDescriptor(const BodyDescriptor &body) {
-  uint64_t hash = hashOpcodeTemplate(body.opcodes);
+inline uint64_t hashBodyDescriptorWithTemplateHash(
+    const BodyDescriptor &body, uint64_t templateHash) {
+  uint64_t hash = templateHash;
   hashValue(hash, body.operands.size());
   for (const auto &operand : body.operands) {
     hashValue(hash, operand.instructionPC);
@@ -190,6 +191,10 @@ inline uint64_t hashBodyDescriptor(const BodyDescriptor &body) {
   return hash;
 }
 
+inline uint64_t hashBodyDescriptor(const BodyDescriptor &body) {
+  return hashBodyDescriptorWithTemplateHash(body, hashOpcodeTemplate(body.opcodes));
+}
+
 template <typename T> class Interner {
 public:
   using HashFunction = uint64_t (*)(const T &);
@@ -197,7 +202,12 @@ public:
   explicit Interner(HashFunction hashFunction) : hashFunction_(hashFunction) {}
 
   size_t intern(const T &value) {
-    auto &bucket = buckets_[hashFunction_(value)];
+    return intern(value, hashFunction_(value));
+  }
+
+  // The supplied hash must match the configured hash function for this value.
+  size_t intern(const T &value, uint64_t hash) {
+    auto &bucket = buckets_[hash];
     for (size_t id : bucket)
       if (values_[id] == value)
         return id;
@@ -237,6 +247,12 @@ struct Inventory {
   Interner<BodyDescriptor> bodies{hashBodyDescriptor};
   std::vector<MaterializedState> materializedStates;
   std::vector<Candidate> candidates;
+  std::vector<std::string> evidenceSourcePaths;
+  std::map<uint16_t, std::set<uint8_t>> changedOpcodes;
+  std::map<uint16_t, std::set<uint8_t>> executedOpcodes;
+};
+
+struct SharedEvidence {
   std::map<uint16_t, std::set<uint8_t>> changedOpcodes;
   std::map<uint16_t, std::set<uint8_t>> executedOpcodes;
 };
@@ -245,12 +261,16 @@ struct Inventory {
 
 class SemanticInventoryBuilder {
 public:
+  static semantic_body::SharedEvidence collectSharedEvidence(
+      const std::vector<Disas *> &states,
+      uint16_t initialAddress,
+      const std::vector<uint8_t> &initialBytes);
+
   static semantic_body::Inventory build(
       const std::vector<Disas *> &states,
+      const semantic_body::SharedEvidence &sharedEvidence,
       const std::vector<size_t> &representativeStates,
       const std::set<uint16_t> &resumePCs,
-      uint16_t initialAddress,
-      const std::vector<uint8_t> &initialBytes,
       const std::set<uint16_t> *entryFilter = nullptr,
       bool includeOverlappingContinuations = false,
       const std::vector<std::vector<size_t>> *representativeAliases = nullptr);

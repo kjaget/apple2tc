@@ -134,7 +134,11 @@ static void runOverlayWorkload(bool eager) {
 }
 
 static size_t estimatedCandidateBytes(const semantic_body::Inventory &inventory) {
-  size_t bytes = inventory.candidates.capacity() * sizeof(semantic_body::Candidate);
+  size_t bytes = inventory.evidenceSourcePaths.capacity() * sizeof(std::string) +
+                 inventory.candidates.capacity() * sizeof(semantic_body::Candidate);
+  for (const auto &source : inventory.evidenceSourcePaths)
+    if (source.capacity() >= sizeof(std::string))
+      bytes += source.capacity() + 1;
   for (const auto &candidate : inventory.candidates) {
     bytes += candidate.sourceFiles.capacity() * sizeof(std::string);
     if (candidate.sourceFile.capacity() >= sizeof(std::string))
@@ -143,12 +147,8 @@ static size_t estimatedCandidateBytes(const semantic_body::Inventory &inventory)
       if (source.capacity() >= sizeof(std::string))
         bytes += source.capacity() + 1;
     bytes += candidate.entries.capacity() * sizeof(semantic_body::EntryEvidence);
-    for (const auto &entry : candidate.entries) {
+    for (const auto &entry : candidate.entries)
       bytes += entry.bytes.capacity() * sizeof(semantic_body::ByteEvidence);
-      for (const auto &byte : entry.bytes)
-        if (byte.sourceFile.capacity() >= sizeof(std::string))
-          bytes += byte.sourceFile.capacity() + 1;
-    }
   }
   return bytes;
 }
@@ -206,6 +206,7 @@ static int runCodeViewBenchmark(size_t sites, size_t records, bool distinct,
   }
 
   Inventory inventory;
+  inventory.evidenceSourcePaths.push_back("synthetic.json");
   std::vector<std::array<size_t, 2>> bodyIDs(sites);
   std::vector<std::array<size_t, 2>> templateIDs(sites);
   for (size_t site = 0; site < sites; ++site) {
@@ -238,7 +239,7 @@ static int runCodeViewBenchmark(size_t sites, size_t records, bool distinct,
       candidate.entries.push_back(
           {templateIDs[site][option], bodyIDs[site][option],
            {{pc, 0, pc, opcode, EvidenceSource::FirstExecution, record,
-             MemoryKind::Writable, Mutability::Writable, true, "synthetic.json"}}});
+             MemoryKind::Writable, Mutability::Writable, true, 0}}});
     }
     inventory.candidates.push_back(std::move(candidate));
   }

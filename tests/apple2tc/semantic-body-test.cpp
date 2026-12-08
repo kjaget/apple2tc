@@ -109,6 +109,14 @@ int main() {
   other.operands[0].value ^= 0xff;
   check(hashedBodies.intern(other) == dynamicId,
         "dynamic operand values do not change the body hash or identity");
+  const uint64_t templateHash = hashOpcodeTemplate(body.opcodes);
+  check(hashBodyDescriptorWithTemplateHash(body, templateHash) == hashBodyDescriptor(body),
+        "precomputed template hash preserves the body descriptor hash");
+  Interner<BodyDescriptor> prehashedBodies(constantHash);
+  const size_t prehashedId = prehashedBodies.intern(body, 0);
+  check(prehashedBodies.intern(body, 0) == prehashedId &&
+            prehashedBodies.intern(other, 0) != prehashedId,
+        "prehashed interning still uses full descriptor equality after a collision");
   Interner<OpcodeTemplate> templates(hashOpcodeTemplate);
   check(templates.intern(body.opcodes) == templates.intern(other.opcodes),
         "body specializations reuse the same opcode template");

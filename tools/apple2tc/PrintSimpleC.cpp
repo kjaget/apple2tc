@@ -12,11 +12,10 @@
 #include "LocalValidityIndex.h"
 #include "LocalValidityUnits.h"
 #include "SemanticBody.h"
-#include "SemanticKey.h"
+// #include "SemanticKey.h"
 
 #include <algorithm>
 #include <cstdarg>
-#include <limits>
 #include <numeric>
 
 #include "apple2tc/apple2iodefs.h"
@@ -282,7 +281,7 @@ void Disas::printMemoryDefinitions(FILE *f) {
       continue;
     unsigned len = mr.to - mr.from + 1;
     fprintf(f, "static const uint8_t s_mem_%04x[0x%04x] = {", mr.from, len);
-    for (unsigned i = 0; i != len; ++i) {
+    for (uint16_t i = 0; i != len; ++i) {
       if (i % 16 == 0)
         fprintf(f, "\n  ");
       else
@@ -596,7 +595,7 @@ struct LocalContinuationInventory {
 
 static std::optional<LocalContinuationInventory> buildLocalContinuations(
     const std::vector<Disas *> &states, const semantic_body::Inventory &inventory,
-    uint16_t initialAddress, const std::vector<uint8_t> &initialBytes,
+    const semantic_body::SharedEvidence &sharedEvidence,
     const std::set<uint16_t> &dynamicOperands) {
   std::set<uint16_t> changedPCs;
   for (const auto &[pc, values] : inventory.changedOpcodes) {
@@ -609,7 +608,7 @@ static std::optional<LocalContinuationInventory> buildLocalContinuations(
   std::iota(allStates.begin(), allStates.end(), 0);
   LocalContinuationInventory result{
       SemanticInventoryBuilder::build(
-          states, allStates, changedPCs, initialAddress, initialBytes, &changedPCs, true),
+          states, sharedEvidence, allStates, changedPCs, &changedPCs, true),
       {}, {}};
   for (auto &candidate : result.inventory.candidates) {
     auto &entries = candidate.entries;
@@ -804,10 +803,12 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     inventoryStates.resize(states_.size());
     std::iota(inventoryStates.begin(), inventoryStates.end(), 0);
   }
+  const auto sharedEvidence = SemanticInventoryBuilder::collectSharedEvidence(
+      states_, initialAddress_, initialBytes_);
   const auto inventory = SemanticInventoryBuilder::build(
-      states_, inventoryStates, {}, initialAddress_, initialBytes_);
+      states_, sharedEvidence, inventoryStates, {});
   auto continuations = buildLocalContinuations(
-      states_, inventory, initialAddress_, initialBytes_, dynamicOperands_);
+      states_, inventory, sharedEvidence, dynamicOperands_);
   Disas &base = *states_.at(representativeStates_.front());
   std::set<uint16_t> unsupported;
   std::set<uint16_t> baseMismatch;
@@ -942,7 +943,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     std::vector<size_t> allStates(states_.size());
     std::iota(allStates.begin(), allStates.end(), 0);
     localInventory.emplace(SemanticInventoryBuilder::build(
-        states_, allStates, {}, initialAddress_, initialBytes_, &needsValidity));
+        states_, sharedEvidence, allStates, {}, &needsValidity));
     candidates = buildLocalValidityUnits(
         *localInventory, &dynamicOperands_, &filteredUnexecutedEntries);
     candidateSignatures.reserve(candidates.size());

@@ -106,15 +106,24 @@ RuntimeData::InstructionEvidence parseInstructionEvidence(
 
 semantic_body::Inventory SemanticInventoryBuilder::build(
     const std::vector<Disas *> &states,
+    const semantic_body::SharedEvidence &sharedEvidence,
     const std::vector<size_t> &representativeStates,
     const std::set<uint16_t> &resumePCs,
-    uint16_t initialAddress,
-    const std::vector<uint8_t> &initialBytes,
     const std::set<uint16_t> *entryFilter,
     bool includeOverlappingContinuations,
     const std::vector<std::vector<size_t>> *representativeAliases) {
   using namespace semantic_body;
   Inventory inventory;
+  std::map<std::string, size_t> sourcePathIndices;
+  std::vector<size_t> stateSourcePathIndices;
+  stateSourcePathIndices.reserve(states.size());
+  for (const Disas *state : states) {
+    auto [sourcePath, inserted] =
+        sourcePathIndices.emplace(state->runDataPath_, inventory.evidenceSourcePaths.size());
+    if (inserted)
+      inventory.evidenceSourcePaths.push_back(state->runDataPath_);
+    stateSourcePathIndices.push_back(sourcePath->second);
+  }
   inventory.materializedStates.reserve(states.size());
   for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
     const Disas &state = *states[stateIndex];
@@ -130,64 +139,8 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
           state->runDataPath_, &*state->getRunData()->instructionEvidence);
     }
 
-  std::map<uint16_t, std::set<uint8_t>> opcodeValues;
-  for (const auto &[sourcePath, instructionEvidence] : instructionEvidenceBySource) {
-    (void)sourcePath;
-    for (const auto &[pc, values] : instructionEvidence->opcodes) {
-      opcodeValues[pc].insert(values.begin(), values.end());
-      inventory.executedOpcodes[pc].insert(values.begin(), values.end());
-    }
-  }
-  for (const auto &[sourcePath, instructionEvidence] : instructionEvidenceBySource) {
-    (void)instructionEvidence;
-    const auto source = std::find_if(states.begin(), states.end(), [&](const Disas *state) {
-      return state->runDataPath_ == sourcePath;
-    });
-    if (source == states.end())
-      continue;
-    const RuntimeData *runData = (*source)->getRunData();
-    if (runData && runData->firstInstructions)
-      for (const auto &[pc, instruction] : *runData->firstInstructions) {
-        opcodeValues[pc].insert(instruction.bytes.d[0]);
-        inventory.executedOpcodes[pc].insert(instruction.bytes.d[0]);
-      }
-  }
-  for (const Disas *state : states)
-    for (const auto &[blockAddress, block] : state->asmBlocks_) {
-      if (!state->canDecodeCode((uint16_t)blockAddress))
-        continue;
-      for (const auto &[pc, inst] : block.instructions(state)) {
-        (void)inst;
-        if (state->findMemRange(pc) != state->memRanges_.end())
-          opcodeValues[pc].insert(state->peek(pc));
-      }
-    }
-  for (auto &[pc, values] : opcodeValues) {
-    const size_t offset = (size_t)pc - initialAddress;
-    if (pc >= initialAddress && offset < initialBytes.size())
-      values.insert(initialBytes[offset]);
-  }
-  for (const auto &[sourcePath, instructionEvidence] : instructionEvidenceBySource) {
-    (void)instructionEvidence;
-    const auto source = std::find_if(states.begin(), states.end(), [&](const Disas *state) {
-      return state->runDataPath_ == sourcePath;
-    });
-    if (source == states.end())
-      continue;
-    const RuntimeData *runData = (*source)->getRunData();
-    if (runData)
-      for (const auto &generation : runData->generations)
-        for (const auto &segment : generation.code)
-          for (size_t offset = 0; offset < segment.bytes.size(); ++offset) {
-            const uint16_t address = (uint16_t)(segment.addr + offset);
-            auto it = opcodeValues.find(address);
-            if (it != opcodeValues.end())
-              it->second.insert(segment.bytes[offset]);
-          }
-  }
-  for (auto &[pc, values] : opcodeValues)
-    if (values.size() > 1)
-      inventory.changedOpcodes.emplace(pc, std::move(values));
+  inventory.changedOpcodes = sharedEvidence.changedOpcodes;
+  inventory.executedOpcodes = sharedEvidence.executedOpcodes;
   for (size_t stateIndex : representativeStates) {
     const Disas &state = *states.at(stateIndex);
     Candidate candidate{stateIndex, state.generationState_, state.runDataPath_, {},
@@ -273,7 +226,7 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
                                                  : Mutability::Uncertain,
                                 offset == 0 && firstInstruction &&
                                     firstInstruction->bytes.d[0] == bytes.d[0],
-                                state.runDataPath_});
+                                stateSourcePathIndices[stateIndex]});
             if (offset) {
               OperandKind kind = OperandKind::Unknown;
               uint8_t value = bytes.d[offset];
@@ -309,12 +262,90 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
           body.entry.edges.push_back({kind, dynamic ? std::nullopt
                                                     : std::optional<uint16_t>(tail.operand)});
         }
-        const size_t templateID = inventory.templates.intern(body.opcodes);
-        const size_t bodyID = inventory.bodies.intern(body);
+        const uint64_t templateHash = hashOpcodeTemplate(body.opcodes);
+        const size_t templateID = inventory.templates.intern(body.opcodes, templateHash);
+        const size_t bodyID = inventory.bodies.intern(
+            body, hashBodyDescriptorWithTemplateHash(body, templateHash));
         candidate.entries.push_back({templateID, bodyID, std::move(evidence)});
       }
     }
     inventory.candidates.push_back(std::move(candidate));
   }
   return inventory;
+}
+
+semantic_body::SharedEvidence SemanticInventoryBuilder::collectSharedEvidence(
+    const std::vector<Disas *> &states,
+    uint16_t initialAddress,
+    const std::vector<uint8_t> &initialBytes) {
+  using namespace semantic_body;
+  std::map<std::string, const RuntimeData::InstructionEvidence *> instructionEvidenceBySource;
+  for (const Disas *state : states)
+    if (!instructionEvidenceBySource.count(state->runDataPath_)) {
+      if (!state->getRunData() || !state->getRunData()->instructionEvidence)
+        throw std::runtime_error("Instruction evidence was not loaded for " + state->runDataPath_);
+      instructionEvidenceBySource.emplace(
+          state->runDataPath_, &*state->getRunData()->instructionEvidence);
+    }
+
+  SharedEvidence evidence;
+  std::map<uint16_t, std::set<uint8_t>> opcodeValues;
+  for (const auto &[sourcePath, instructionEvidence] : instructionEvidenceBySource) {
+    (void)sourcePath;
+    for (const auto &[pc, values] : instructionEvidence->opcodes) {
+      opcodeValues[pc].insert(values.begin(), values.end());
+      evidence.executedOpcodes[pc].insert(values.begin(), values.end());
+    }
+  }
+  for (const auto &[sourcePath, instructionEvidence] : instructionEvidenceBySource) {
+    (void)instructionEvidence;
+    const auto source = std::find_if(states.begin(), states.end(), [&](const Disas *state) {
+      return state->runDataPath_ == sourcePath;
+    });
+    if (source == states.end())
+      continue;
+    const RuntimeData *runData = (*source)->getRunData();
+    if (runData && runData->firstInstructions)
+      for (const auto &[pc, instruction] : *runData->firstInstructions) {
+        opcodeValues[pc].insert(instruction.bytes.d[0]);
+        evidence.executedOpcodes[pc].insert(instruction.bytes.d[0]);
+      }
+  }
+  for (const Disas *state : states)
+    for (const auto &[blockAddress, block] : state->asmBlocks_) {
+      if (!state->canDecodeCode((uint16_t)blockAddress))
+        continue;
+      for (const auto &[pc, inst] : block.instructions(state)) {
+        (void)inst;
+        if (state->findMemRange(pc) != state->memRanges_.end())
+          opcodeValues[pc].insert(state->peek(pc));
+      }
+    }
+  for (auto &[pc, values] : opcodeValues) {
+    const size_t offset = (size_t)pc - initialAddress;
+    if (pc >= initialAddress && offset < initialBytes.size())
+      values.insert(initialBytes[offset]);
+  }
+  for (const auto &[sourcePath, instructionEvidence] : instructionEvidenceBySource) {
+    (void)instructionEvidence;
+    const auto source = std::find_if(states.begin(), states.end(), [&](const Disas *state) {
+      return state->runDataPath_ == sourcePath;
+    });
+    if (source == states.end())
+      continue;
+    const RuntimeData *runData = (*source)->getRunData();
+    if (runData)
+      for (const auto &generation : runData->generations)
+        for (const auto &segment : generation.code)
+          for (size_t offset = 0; offset < segment.bytes.size(); ++offset) {
+            const uint16_t address = (uint16_t)(segment.addr + offset);
+            auto it = opcodeValues.find(address);
+            if (it != opcodeValues.end())
+              it->second.insert(segment.bytes[offset]);
+          }
+  }
+  for (auto &[pc, values] : opcodeValues)
+    if (values.size() > 1)
+      evidence.changedOpcodes.emplace(pc, std::move(values));
+  return evidence;
 }

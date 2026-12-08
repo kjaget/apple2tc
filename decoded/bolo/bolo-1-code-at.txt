@@ -1,0 +1,16 @@
+# $877C is a JMP whose operand bytes are written from the paired tables at
+# $8697/$869F. The selector is masked to 0..7, so all eight table entries are
+# possible destinations; keep these assertions separate from the run recording.
+$877C $8DE6
+$877C $8E11
+$877C $8E4D
+$877C $8E76
+$877C $8D18
+$877C $8D41
+$877C $8D7D
+$877C $8DA8
+
+# The $8B13 failure is a missing control-flow edge, not a local-validity dispatch 
+# defect. Execution reaches it via the self-modifying JSR at $875E in the $874D 
+# block, which reads its destination from $875F..$8760. 
+$875E $8B13
