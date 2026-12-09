@@ -161,16 +161,17 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
     }
     const auto &dynamicOperands =
         instructionEvidenceBySource.at(state.runDataPath_)->dynamicOperands;
-    for (const auto &[blockAddress, block] : state.asmBlocks_) {
+    auto addBlockEntries = [&](uint16_t blockAddress, const auto &block) {
       if (!state.canDecodeCode((uint16_t)blockAddress))
-        continue;
+        return;
       std::vector<std::pair<uint16_t, CPUInst>> instructions;
       for (const auto &instruction : block.instructions(&state))
         instructions.push_back(instruction);
       for (size_t first = 0; first < instructions.size(); ++first) {
         const uint16_t entryPC = instructions[first].first;
         if (first && (!resumePCs.count(entryPC) ||
-                      (!includeOverlappingContinuations && state.cfindAsmBlockAt(entryPC))))
+                      (!includeOverlappingContinuations &&
+                       (state.findCompactBlock(entryPC) || state.cfindAsmBlockAt(entryPC)))))
           continue;
         if (entryFilter && !entryFilter->count(entryPC))
           continue;
@@ -246,7 +247,7 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
         }
 
         const auto &[tailPC, tail] = instructions.back();
-        if (const AsmBlock *fall = block.getFallBlock())
+        if (const auto *fall = block.getFallBlock(&state))
           body.entry.edges.push_back({EdgeKind::FallThrough, (uint16_t)fall->addr()});
         if (tail.kind == CPUInstKind::RTS || tail.kind == CPUInstKind::RTI) {
           body.entry.edges.push_back({EdgeKind::Return, std::nullopt});
@@ -268,6 +269,15 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
             body, hashBodyDescriptorWithTemplateHash(body, templateHash));
         candidate.entries.push_back({templateID, bodyID, std::move(evidence)});
       }
+    };
+    if (!state.compactBlocks().empty()) {
+      for (auto handle : state.compactBlocks()) {
+        const auto &block = state.compactBlock(handle);
+        addBlockEntries(static_cast<uint16_t>(block.addr()), block);
+      }
+    } else {
+      for (const auto &[blockAddress, block] : state.asmBlocks_)
+        addBlockEntries(blockAddress, block);
     }
     inventory.candidates.push_back(std::move(candidate));
   }
@@ -311,16 +321,29 @@ semantic_body::SharedEvidence SemanticInventoryBuilder::collectSharedEvidence(
         evidence.executedOpcodes[pc].insert(instruction.bytes.d[0]);
       }
   }
-  for (const Disas *state : states)
-    for (const auto &[blockAddress, block] : state->asmBlocks_) {
+  for (const Disas *state : states) {
+    auto addBlockOpcodes = [&](const auto &block) {
+      const uint16_t blockAddress = static_cast<uint16_t>(block.addr());
       if (!state->canDecodeCode((uint16_t)blockAddress))
-        continue;
+        return;
       for (const auto &[pc, inst] : block.instructions(state)) {
         (void)inst;
         if (state->findMemRange(pc) != state->memRanges_.end())
           opcodeValues[pc].insert(state->peek(pc));
       }
+    };
+    if (!state->compactBlocks().empty()) {
+      for (auto handle : state->compactBlocks()) {
+        const auto &block = state->compactBlock(handle);
+        addBlockOpcodes(block);
+      }
+    } else {
+      for (const auto &[blockAddress, block] : state->asmBlocks_) {
+        (void)blockAddress;
+        addBlockOpcodes(block);
+      }
     }
+  }
   for (auto &[pc, values] : opcodeValues) {
     const size_t offset = (size_t)pc - initialAddress;
     if (pc >= initialAddress && offset < initialBytes.size())

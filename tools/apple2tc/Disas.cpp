@@ -16,7 +16,7 @@
 
 #include <algorithm>
 #include <cstring>
-#include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -532,6 +532,135 @@ void Disas::cacheDisassemblyBodies() {
   }
 }
 
+CompactAsmBlockStore::Key CompactAsmBlockStore::keyFor(const CompactAsmBlock &block) {
+  return {
+      static_cast<uint16_t>(block.address_),
+      block.endAddress_,
+      block.successors_,
+      block.successorCount_,
+      block.invalid_,
+      block.misaligned_,
+      block.decodedBody_.get(),
+  };
+}
+
+size_t CompactAsmBlockStore::KeyHash::operator()(const Key &key) const {
+  size_t hash = 0;
+  const auto combine = [&hash](size_t value) {
+    hash ^= value + 0x9e3779b9 + (hash << 6) + (hash >> 2);
+  };
+  combine(std::hash<uint16_t>{}(key.address));
+  combine(std::hash<uint32_t>{}(key.endAddress));
+  for (uint32_t successor : key.successors)
+    combine(std::hash<uint32_t>{}(successor));
+  combine(std::hash<uint8_t>{}(key.successorCount));
+  combine(std::hash<bool>{}(key.invalid));
+  combine(std::hash<bool>{}(key.misaligned));
+  combine(std::hash<const DecodedInstructionBody *>{}(key.decodedBody));
+  return hash;
+}
+
+CompactAsmBlockStore::Handle CompactAsmBlockStore::intern(CompactAsmBlock block) {
+  const Key key = keyFor(block);
+  const auto existing = handles_.find(key);
+  if (existing != handles_.end())
+    return existing->second;
+  if (blocks_.size() >= std::numeric_limits<Handle>::max())
+    throw std::overflow_error("too many unique compact generation blocks");
+  const auto handle = static_cast<Handle>(blocks_.size());
+  blocks_.push_back(std::move(block));
+  try {
+    handles_.emplace(key, handle);
+  } catch (...) {
+    blocks_.pop_back();
+    throw;
+  }
+  return handle;
+}
+
+void Disas::setCompactAsmBlockStore(std::shared_ptr<CompactAsmBlockStore> store) {
+  if (!store)
+    throw std::invalid_argument("compact generation block store must not be null");
+  if (store == compactAsmBlockStore_)
+    return;
+
+  if (!compactBlocks_.empty()) {
+    if (!compactAsmBlockStore_)
+      throw std::logic_error("compact generation blocks have no owning store");
+    std::vector<CompactAsmBlockStore::Handle> handles;
+    handles.reserve(compactBlocks_.size());
+    for (auto handle : compactBlocks_)
+      handles.push_back(store->intern(compactAsmBlockStore_->at(handle)));
+    compactBlocks_ = std::move(handles);
+  }
+  compactAsmBlockStore_ = std::move(store);
+}
+
+void Disas::compactGenerationBlocks() {
+  if (!compactBlocks_.empty())
+    return;
+  if (!compactAsmBlockStore_)
+    compactAsmBlockStore_ = std::make_shared<CompactAsmBlockStore>();
+  std::vector<CompactAsmBlockStore::Handle> compactBlocks;
+  compactBlocks.reserve(asmBlocks_.size());
+  for (const auto &[address, block] : asmBlocks_) {
+    std::shared_ptr<const DecodedInstructionBody> decodedBody = block.decodedBody();
+    if (!decodedBody) {
+      DecodedInstructionBody decoded;
+      for (const auto &instruction : block.instructions(this))
+        decoded.push_back(instruction);
+      decodedBody =
+          std::make_shared<const DecodedInstructionBody>(std::move(decoded));
+    }
+
+    if (block.successorCount() > 2)
+      throw std::logic_error("generation block has more than two successors");
+    CompactAsmBlock compact;
+    compact.address_ = address;
+    compact.endAddress_ = block.endAddr();
+    compact.successorCount_ = static_cast<uint8_t>(block.successorCount());
+    compact.invalid_ = block.invalid();
+    compact.misaligned_ = block.misaligned();
+    compact.decodedBody_ = std::move(decodedBody);
+    for (size_t successor = 0; successor < block.successorCount(); ++successor) {
+      const AsmBlock *target = block.successor(successor);
+      compact.successors_[successor] = target ? target->addr() : 0x10000;
+    }
+    compactBlocks.push_back(compactAsmBlockStore_->intern(std::move(compact)));
+  }
+  compactBlocks_ = std::move(compactBlocks);
+  std::map<uint16_t, AsmBlock>().swap(asmBlocks_);
+}
+
+const CompactAsmBlock *Disas::findCompactBlock(uint16_t addr) const {
+  if (!compactAsmBlockStore_)
+    return nullptr;
+  const auto it = std::lower_bound(
+      compactBlocks_.begin(), compactBlocks_.end(), addr,
+      [this](CompactAsmBlockStore::Handle handle, uint16_t address) {
+        return compactAsmBlockStore_->at(handle).addr() < address;
+      });
+  if (it == compactBlocks_.end())
+    return nullptr;
+  const CompactAsmBlock &block = compactAsmBlockStore_->at(*it);
+  return block.addr() == addr ? &block : nullptr;
+}
+
+const CompactAsmBlock *CompactAsmBlock::getFallBlock(const Disas *disas) const {
+  if (!disas || successorCount_ == 0 || successors_[0] >= 0x10000)
+    return nullptr;
+  return disas->findCompactBlock(static_cast<uint16_t>(successors_[0]));
+}
+
+unsigned CompactAsmBlock::baseCycles(const Disas *disas) const {
+  unsigned total = 0;
+  for (const auto &instruction : instructions(disas)) {
+    if (instruction.second.kind != CPUInstKind::INVALID)
+      total += cpuInstCycles(instruction.second.kind, instruction.second.addrMode);
+  }
+  return total;
+}
+
 static void validateGenerationSegment(unsigned index, const RuntimeData::Segment &segment) {
   const uint32_t segmentEnd = (uint32_t)segment.addr + segment.bytes.size();
   if (segmentEnd > 0x10000)
@@ -959,6 +1088,12 @@ void Disas::run(bool noGenerations) {
 
 std::vector<bool> Disas::codeCoverage() const {
   std::vector<bool> covered(0x10000, false);
+  for (auto handle : compactBlocks_) {
+    const auto &block = compactAsmBlockStore_->at(handle);
+    if (canDecodeCode(static_cast<uint16_t>(block.addr())))
+      for (uint32_t address = block.addr(); address < block.endAddr(); ++address)
+        covered[static_cast<uint16_t>(address)] = true;
+  }
   for (const auto &[addr, block] : asmBlocks_) {
     if (!canDecodeCode(addr))
       continue;

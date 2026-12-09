@@ -12,6 +12,7 @@
 #include "DisassemblyReuse.h"
 #include "GenerationState.h"
 #include "apple2tc/IteratorRange.h"
+#include "apple2tc/InstructionBytes.h"
 #include "apple2tc/d6502.h"
 
 #include <array>
@@ -159,9 +160,15 @@ public:
   void setDecodedBody(std::shared_ptr<const DecodedInstructionBody> body) {
     decodedBody_ = std::move(body);
   }
+  const std::shared_ptr<const DecodedInstructionBody> &decodedBody() const {
+    return decodedBody_;
+  }
 
   const AsmBlock *getFallBlock() const {
     return successors_.empty() ? nullptr : successors_[0].value();
+  }
+  const AsmBlock *getFallBlock(const Disas *) const {
+    return getFallBlock();
   }
   size_t successorCount() const {
     return successors_.size();
@@ -250,6 +257,76 @@ private:
   char name_[kNameSize];
 };
 
+struct CompactAsmBlock {
+  uint16_t address_;
+  uint32_t endAddress_;
+  std::array<uint32_t, 2> successors_{};
+  uint8_t successorCount_ = 0;
+  bool invalid_ = false;
+  bool misaligned_ = false;
+  std::shared_ptr<const DecodedInstructionBody> decodedBody_{};
+
+  uint32_t addr() const {
+    return address_;
+  }
+  uint32_t endAddr() const {
+    return endAddress_;
+  }
+  uint32_t size() const {
+    return endAddress_ - address_;
+  }
+  bool invalid() const {
+    return invalid_;
+  }
+  bool misaligned() const {
+    return misaligned_;
+  }
+  const DecodedInstructionBody &instructions(const Disas *) const {
+    return *decodedBody_;
+  }
+  const CompactAsmBlock *getFallBlock(const Disas *disas) const;
+  unsigned baseCycles(const Disas *disas) const;
+};
+
+class CompactAsmBlockStore {
+public:
+  using Handle = uint32_t;
+
+  Handle intern(CompactAsmBlock block);
+  const CompactAsmBlock &at(Handle handle) const {
+    return blocks_.at(handle);
+  }
+  size_t size() const {
+    return blocks_.size();
+  }
+
+private:
+  struct Key {
+    uint16_t address;
+    uint32_t endAddress;
+    std::array<uint32_t, 2> successors;
+    uint8_t successorCount;
+    bool invalid;
+    bool misaligned;
+    const DecodedInstructionBody *decodedBody;
+
+    friend bool operator==(const Key &a, const Key &b) {
+      return a.address == b.address && a.endAddress == b.endAddress &&
+          a.successors == b.successors && a.successorCount == b.successorCount &&
+          a.invalid == b.invalid && a.misaligned == b.misaligned &&
+          a.decodedBody == b.decodedBody;
+    }
+  };
+  struct KeyHash {
+    size_t operator()(const Key &key) const;
+  };
+
+  static Key keyFor(const CompactAsmBlock &block);
+
+  std::deque<CompactAsmBlock> blocks_{};
+  std::unordered_map<Key, Handle, KeyHash> handles_{};
+};
+
 struct MemRange : public Range {
   bool writable;
 
@@ -308,58 +385,7 @@ struct RuntimeData {
     std::vector<Segment> code{};
     Generation() {};
   };
-  // Encode a variant's instruction bytes as a 32-bit value, with the
-  // least significant byte is the instruction length.
-  // The most significant byte is the opcode, followed by 0, 1 or 2
-  // operand bytes.  Unused operand bytes are 0xFF.
-  // Used to keep a std::set() of seen variant encodings for efficient lookup
-  class SeenVariant {
-  public:
-    // Append a byte to the instruction encoding.
-    // Use the length
-    void push_back(const uint8_t byte) {
-      const unsigned instructionSize = encoding_ & 0xFF;
-      if (instructionSize >= 3) {
-        throw std::length_error("Instruction encoding exceeds 3 bytes");
-      }
-      size_t opByte = 3 - instructionSize;
-      encoding_ &= ~(0xFFu << (opByte * 8));
-      encoding_ |= static_cast<uint32_t>(byte) << (opByte * 8);
-      encoding_ = (encoding_ & ~0xFFu) | (instructionSize + 1);
-    }
-    ThreeBytes bytes(void) const {
-      return ThreeBytes{
-          .d = {
-              static_cast<uint8_t>(encoding_ >> 24),
-              static_cast<uint8_t>(encoding_ >> 16),
-              static_cast<uint8_t>(encoding_ >> 8)}};
-    }
-    std::vector<uint8_t> vector(void) const {
-      const size_t instructionSize = encoding_ & 0xFF;
-      std::vector<uint8_t> result;
-      result.reserve(instructionSize);
-      for (size_t i = 0; i < instructionSize; ++i) {
-        result.push_back(static_cast<uint8_t>(encoding_ >> (24 - i * 8)));
-      }
-      return result;
-    }
-
-    uint32_t encoding(void) const {
-      return encoding_;
-    }
-    uint32_t size(void) const {
-      return encoding_ & 0xFF;
-    }
-    bool operator<(const SeenVariant &other) const {
-      return encoding_ < other.encoding_;
-    }
-
-  private:
-    // 3 bytes of default value 0xFF, last byte is instruction length.
-    // The most significant byte is the opcode, followed
-    // by 0, 1 or 2 operand bytes.  Unused operand bytes are 0xFF.
-    uint32_t encoding_{0xFFFFFF00};
-  };
+  using SeenVariant = InstructionBytes;
 
   struct ExecutedInstructionVariant {
     uint16_t pc;
@@ -544,6 +570,10 @@ public:
   void setDisassemblyBodyCache(std::shared_ptr<DisassemblyBodyCache> cache) {
     disassemblyBodyCache_ = std::move(cache);
   }
+  void setCompactAsmBlockStore(std::shared_ptr<CompactAsmBlockStore> store);
+  std::shared_ptr<CompactAsmBlockStore> compactAsmBlockStore() const {
+    return compactAsmBlockStore_;
+  }
   static generation_state::RepresentativeMap findGenerationStateRepresentatives(
       const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len,
       std::optional<bool> disk2ROM = std::nullopt, bool inputROM = false,
@@ -564,6 +594,14 @@ public:
   auto asmBlocks() const {
     return makeIteratorRange(asmBlocks_.cbegin(), asmBlocks_.cend());
   }
+  void compactGenerationBlocks();
+  const std::vector<CompactAsmBlockStore::Handle> &compactBlocks() const {
+    return compactBlocks_;
+  }
+  const CompactAsmBlock &compactBlock(CompactAsmBlockStore::Handle handle) const {
+    return compactAsmBlockStore_->at(handle);
+  }
+  const CompactAsmBlock *findCompactBlock(uint16_t addr) const;
   const AsmBlock *cfindAsmBlockContaining(uint16_t addr) const {
     auto it = asmBlocks_.upper_bound(addr);
     // Check if the target overlaps the previous range.
@@ -696,6 +734,12 @@ private:
       const std::set<uint16_t> *localDynamicOperands = nullptr,
       std::optional<size_t> localUnit = std::nullopt,
       std::optional<size_t> localBodyCase = std::nullopt);
+  void printSimpleCRange(
+      SimpleCWriter *f,
+      const CompactAsmBlock &block,
+      const std::set<uint16_t> *localDynamicOperands = nullptr,
+      std::optional<size_t> localUnit = std::nullopt,
+      std::optional<size_t> localBodyCase = std::nullopt);
   /// \return true if the generated instruction "falls through" to whatever
   ///     follows.
   bool printSimpleCInst(
@@ -769,7 +813,9 @@ private:
   /// AsmBlocks ordered in increasing starting address. Their ranges may overlap,
   /// if a second block refers to a misaligned offset within the first.
   std::map<uint16_t, AsmBlock> asmBlocks_{};
+  std::vector<CompactAsmBlockStore::Handle> compactBlocks_{};
   std::shared_ptr<DisassemblyBodyCache> disassemblyBodyCache_{};
+  std::shared_ptr<CompactAsmBlockStore> compactAsmBlockStore_{};
   std::deque<AsmBlock *> work_{};
   /// NOTE: we rely in the labels being sorted by address.
   std::map<uint16_t, LabelDesc> dataLabels_{};

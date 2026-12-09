@@ -1,9 +1,10 @@
-#include "apple2tc/d6502.h"
+#include "apple2tc/InstructionBytes.h"
 
 #include <array>
 #include <cstdint>
 #include <iostream>
 #include <set>
+#include <stdexcept>
 
 namespace {
 
@@ -25,20 +26,20 @@ constexpr std::array<uint8_t, 151> supportedOpcodes{
 
 constexpr uint8_t unusedByte = 0xff;
 
-uint32_t encode(uint8_t opcode, unsigned instructionSize) {
-  const uint8_t operand1 = instructionSize > 1 ? 0x12 : unusedByte;
-  const uint8_t operand2 = instructionSize > 2 ? 0x34 : unusedByte;
-  const uint8_t validOperands = instructionSize == 1 ? 0 : instructionSize == 2 ? 1 : 3;
-  return static_cast<uint32_t>(opcode) |
-         (static_cast<uint32_t>(operand1) << 8) |
-         (static_cast<uint32_t>(operand2) << 16) |
-         (static_cast<uint32_t>(validOperands) << 24);
+InstructionBytes encode(uint8_t opcode, unsigned instructionSize) {
+  InstructionBytes bytes;
+  bytes.push_back(opcode);
+  if (instructionSize > 1)
+    bytes.push_back(0x12);
+  if (instructionSize > 2)
+    bytes.push_back(0x34);
+  return bytes;
 }
 
 } // namespace
 
 int main() {
-  std::set<uint32_t> seenVariants;
+  std::set<InstructionBytes> seenVariants;
   for (uint8_t opcode : supportedOpcodes) {
     if (decodeOpcode(opcode).kind == CPUInstKind::INVALID) {
       std::cerr << "Opcode $" << std::hex << static_cast<unsigned>(opcode)
@@ -46,7 +47,7 @@ int main() {
       return 1;
     }
     for (unsigned instructionSize = 1; instructionSize <= 3; ++instructionSize) {
-      const uint32_t variant = encode(opcode, instructionSize);
+      const InstructionBytes variant = encode(opcode, instructionSize);
       if (!seenVariants.insert(variant).second) {
         std::cerr << "Duplicate encoding for opcode $" << std::hex
                   << static_cast<unsigned>(opcode) << " with size " << std::dec
@@ -61,6 +62,28 @@ int main() {
     std::cerr << "Expected " << expected << " unique encodings, found "
               << seenVariants.size() << '\n';
     return 1;
+  }
+  InstructionBytes ffOperand;
+  ffOperand.push_back(0xA9);
+  ffOperand.push_back(0xFF);
+  InstructionBytes duplicateFFOperand;
+  duplicateFFOperand.push_back(0xA9);
+  duplicateFFOperand.push_back(0xFF);
+  InstructionBytes differentOperand;
+  differentOperand.push_back(0xA9);
+  differentOperand.push_back(0xFE);
+  if (ffOperand.size() != 2 || ffOperand.at(0) != 0xA9 || ffOperand.at(1) != 0xFF ||
+      ffOperand.bytes().d[2] != unusedByte ||
+      ffOperand == encode(0xA9, 1) || !(ffOperand == duplicateFFOperand) ||
+      ffOperand == differentOperand) {
+    std::cerr << "Length and 0xFF operand bytes were not preserved\n";
+    return 1;
+  }
+  try {
+    ffOperand.push_back(0x00);
+    ffOperand.push_back(0x01);
+    return 1;
+  } catch (const std::length_error &) {
   }
   std::cout << "Unique instruction variant encodings: " << seenVariants.size() << '\n';
   return 0;

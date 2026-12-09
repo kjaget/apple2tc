@@ -11,6 +11,7 @@
 #include "apple2tc/a2io.h"
 #include "apple2tc/d6502.h"
 #include "apple2tc/emu6502.h"
+#include "apple2tc/InstructionBytes.h"
 
 #include <cstddef>
 #include <cstring>
@@ -275,7 +276,7 @@ private:
       EvidenceCount ambiguousLegacyOperandChange;
     };
     struct ExecutedInstructionVariant {
-      std::vector<uint8_t> bytes;
+      InstructionBytes bytes;
       uint64_t executions = 0;
       std::optional<EvidenceSample> first;
       std::set<uint16_t> branchTargets;

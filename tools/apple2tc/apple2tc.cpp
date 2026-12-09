@@ -12,10 +12,12 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -515,7 +517,9 @@ int main(int argc, char **argv) {
     std::vector<std::shared_ptr<Disas>> generationStates;
     if (generationOutput) {
       auto disassemblyBodyCache = std::make_shared<DisassemblyBodyCache>();
+      auto compactBlockStore = std::make_shared<CompactAsmBlockStore>();
       dis->setDisassemblyBodyCache(disassemblyBodyCache);
+      dis->setCompactAsmBlockStore(compactBlockStore);
       std::vector<std::string> sourcePaths = runDataPaths;
       if (sourcePaths.empty())
         sourcePaths.push_back(runDataPath);
@@ -549,6 +553,7 @@ int main(int argc, char **argv) {
               state->setCodeAt(codeAtEdges);
           }
           state->setDisassemblyBodyCache(disassemblyBodyCache);
+          state->setCompactAsmBlockStore(compactBlockStore);
           state->setGenerationState(representatives[i]);
           std::vector<unsigned> aliases;
           for (size_t generation = 0;
@@ -557,6 +562,8 @@ int main(int argc, char **argv) {
               aliases.push_back((unsigned)generation);
           state->setGenerationAliases(std::move(aliases));
           state->run(false);
+          if (action == Action::GenSimpleC)
+            state->compactGenerationBlocks();
           generationStates.push_back(std::move(state));
         }
       }

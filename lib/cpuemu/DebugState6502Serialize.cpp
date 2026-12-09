@@ -158,8 +158,11 @@ void DebugState6502::finishCollection(const Emu6502 *emu, std::ostream &os) {
         json branchTargets = json::array();
         for (uint16_t target : variant.branchTargets)
           branchTargets.push_back(target);
+        json bytes = json::array();
+        for (size_t i = 0; i < variant.bytes.size(); ++i)
+          bytes.push_back(variant.bytes.at(i));
         jsonVariants.push_back({
-            {"bytes", variant.bytes},
+            {"bytes", std::move(bytes)},
             {"executions", variant.executions},
             {"instructionIndex", sample.instructionIndex},
             {"cycles", sample.cycles},

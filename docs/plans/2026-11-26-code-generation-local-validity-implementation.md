@@ -3795,20 +3795,288 @@ individual instruction variants.
   collector and decompiler allocation, peak RSS and time measurements,
   including any size increase in containing objects, and report tradeoffs.
 
-### Deferred broader block-sharing investigation
+**Progress 7e.8 — bounded multi-recording baseline (2026-12-09):**
+
+- Full inputs used for the supplied command: `bolo-patched-3.json` is
+  70,144,506 bytes / 31,462 generations
+  (SHA-256 `6083c5be17f478d08c21f0135eb3733bfd8d7003d15e38bd8030f02d66828727`);
+  `bolo-patched-4.json` is 62,248,405 bytes / 24,911 generations
+  (SHA-256 `430072b7c23cf8f1f572142a717c15e0f3de0b31552a9099202ce07a245c8044`).
+  The input binary SHA-256 is
+  `7e69229b4fc6474a22abfa5cbc3d4c362c8622171fde81947af50264db0041f5`;
+  `bolo-1-code-at.txt` SHA-256 is
+  `419d0bbfead143d0fb23da6fb64818cec5b7d5a72adc465cc2a4aa6f7ffc0cfd`.
+  Build revision: `e145b2bea19eb1eca2c3d4e9a26d25609748efea`;
+  executable SHA-256:
+  `4fd5a7a95550a23589885c352baf3b0d4ab414d97773351afcbf42ec15bc5c42`.
+- To avoid beginning with the unbounded 31,462/24,911-generation pair,
+  both files were trimmed with `tools/runtrim.py` to independent 512- and
+  2,048-generation prefixes. Each run used the supplied `--simple-c`,
+  `--generation-local-validity`, `--code-at` and binary arguments; generated
+  C and diagnostics were redirected to a disposable directory. Runs were
+  sequential, uninstrumented, and timed with `/usr/bin/time`.
+- At 512 generations, file 3 alone: 1.15s / 121,996 KiB peak RSS; file 4
+  alone: 1.19s / 126,568 KiB. Repeating file 3 under two `--run-data`
+  arguments preserved generated-C SHA-256 and used 1.55s / 122,036 KiB.
+  The two distinct inputs used 2.39s / 241,116 KiB; reversed order used
+  2.71s / 241,076 KiB. Generated-C hashes match between the two orders.
+- At 2,048 generations, file 3 alone: 1.77s / 154,732 KiB peak RSS; file 4
+  alone: 21.66s / 2,529,464 KiB. Repeating file 3 used 1.82s / 154,916 KiB
+  and produced the same generated-C hash as file 3 alone. The distinct pair
+  used 27.76s / 2,694,928 KiB; reversed order used 27.71s / 2,695,628 KiB.
+  The pair's generated-C SHA-256 matched in both orders. These measurements
+  show that the early bounded cost is dominated by file 4 rather than simply
+  the number of files or duplicate-path handling. They do not establish peak
+  scaling for the complete recordings or identify the internal allocation
+  stage. At measurement time, system-wide available memory was about 23 GiB.
+- The file-4-only 3,072-generation prefix completed in 28.81s at
+  3,240,820 KiB peak RSS. At 4,096 generations it completed in 29.10s at
+  3,348,220 KiB; the two-file pair completed in 66.54s at 6,529,672 KiB.
+  Reversing the pair took 67.55s at 6,530,532 KiB and produced the same
+  generated-C and diagnostic hashes. The 8,192-generation pair was run with
+  a 12 GiB per-process RSS guard; it reached the guard and was terminated
+  after 127.92s, at a sampled 12,590,572 KiB. Its partial output is not a
+  valid result. This indicates strong growth between 4,096 and 8,192 for
+  the pair; no full-recording run is authorized by this measurement.
+- Valgrind Massif on the successful 4,096-generation pair completed in
+  612.07s, with profiler-process peak RSS 10,596,948 KiB. At Massif snapshot
+  47, retained useful heap was 6,248,319,343 bytes and allocator overhead
+  was 533,268,281 bytes (6,781,587,624 bytes total). The largest retained
+  allocation paths were `ByteEvidence` vector backing storage in
+  `SemanticInventoryBuilder::build` (2,693,266,200 bytes: 2,533,678,080 in
+  the primary inventory and 156,261,360 in the local inventory, 39.7% of
+  useful heap); `Disas::addWork` ordered-map nodes (1,429,315,496 bytes,
+  21.1%); per-state storage allocated by `materializeGenerationState`
+  (589,037,568 bytes, 8.7%); `EntryEvidence` vector backing storage
+  (460,697,600 bytes, 6.8%); and `Disas::run` set/map nodes
+  (402,511,640 and 196,756,992 bytes). These are peak retained bytes, not
+  cumulative allocation totals; call-tree parent/child rows overlap and must
+  not be summed. The profile is saved under the session's
+  `files/phase7e-multi/4096-pair.massif`.
+- Full-pair RSS profiling and stage attribution remain pending. Do not
+  extrapolate the bounded peaks linearly or start the full pair without an
+  agreed memory budget and a profiling plan that can stop safely.
+
+**Progress 7e.9 — effective generation-zero base comparison (2026-12-09):**
+
+- Both recordings use the same input image (load range `$10DD-$9FE2`),
+  matching startup registers, machine mapping and generation-zero registers.
+  Their generation-zero saved-code segment lists are both empty.
+- `BaseStats` differs. `FirstInstructions` is not identical: file 3 has
+  6,086 entries, file 4 has 6,224; 5,800 PCs are common, 286 entries occur
+  only in file 3, 424 only in file 4, and 24 shared PCs have different
+  recorded instruction metadata/bytes. `BranchTargets` and `Branches` also
+  differ.
+- To test the actual materialized state rather than infer from JSON fields,
+  a temporary trace serialized the generation-zero `Snapshot` produced by
+  `findGenerationStateRepresentatives` on 512-generation prefixes. The
+  snapshots are not equal: 18 memory bytes differ and 12 range-kind entries
+  differ, all in three low-memory clusters around `$0D78`, `$0DEA` and
+  `$0E5C`; both `observedCode` maps are empty. These bytes are below the
+  input image's load range and are seeded from source-specific first
+  observations. Thus the same binary/startup does not imply the same
+  effective full base. A safe design may share the immutable input-image
+  portion but must model first-observation-seeded bytes/mapping as
+  source-qualified differences; it cannot merge them into one unqualified
+  concrete snapshot. The temporary trace code was removed and `apple2tc`
+  rebuilt.
+- Next, measure exact snapshot overlap across sources after each independent
+  cumulative history and assess source-qualified reuse. Keep first-observation
+  metadata, branches, dynamic operands, generation provenance and diagnostics
+  distinct even where materialized snapshots happen to compare equal.
+- Exact cross-source snapshot comparison on the 4,096-generation prefixes
+  found 1,083 snapshot representatives in file 3 and 1,164 in file 4, with
+  only seven byte-for-byte matches (representative generations
+  `32↔2024`, `73↔2025`, `78↔2027`, `85↔2036`, `51↔2039`, `34↔2041`,
+  `41↔2053`). The temporary trace serialized each canonical snapshot's full
+  memory, range kinds and observed-code map; matching was checked by exact
+  serialized equality, not hash equality. This bounds the cross-file
+  whole-snapshot dedup opportunity at this prefix; it does not establish that
+  the matching states have interchangeable source-specific branch/evidence
+  contexts. Trace code was removed, the normal build restored, and the
+  generation-state and multi-recording tests pass.
+
+**Progress 7e.10–7e.12 — independent evidence and reuse attribution (2026-12-10):**
+
+- An exact variant inventory of the two 4,096-generation prefixes found
+  50,035 records / 25,072 distinct `(PC, full instruction bytes)` keys in
+  file 3, and 58,143 / 25,066 in file 4. The corresponding `(PC, opcode)`
+  key counts are only 211 and 217, and every such key has multiple
+  full-byte/length variants. Within each file, 753 and 1,077 full-byte keys
+  recur across generations, accounting for 24,963 and 33,077 repeated
+  records. Across files, 24,846 full-byte keys and 116 `(PC, opcode)` keys
+  overlap; the union is 25,292 full-byte keys and 312 opcode keys. This
+  confirms substantial repeated *records*, but does not permit dropping
+  generation/source associations, execution samples/counts, branch targets,
+  or operands: opcode-only equality is much too coarse, and even exact
+  instruction bytes do not establish equal block/CFG/evidence context.
+- The existing `DisassemblyBodyCache` is already shared across source files.
+  A temporary counter trace on the two 4,096-generation prefixes completed
+  successfully (68.47s; sampled peak RSS 6,530,196 KiB). File 3 had 1,083
+  representatives and 3,717,506 cache hits / 3,825 misses; file 4 had 1,164
+  representatives and 4,005,235 hits / 144 misses. The 7,722,741 hits out
+  of 7,726,710 lookups (99.95%) show extensive reuse of exact decoded bodies,
+  including across the files; only 144 additional cache keys were needed
+  while processing file 4. The cache key includes memory, mapping, decode
+  availability, recorded-only bytes, observed-code data, successors and
+  validity flags, so this is not evidence that less-contextual opcode-only
+  sharing is safe. Cache hits reuse decoded instruction vectors; they do not
+  remove the retained per-state `AsmBlock` map nodes or semantic byte-evidence
+  work, which dominate the measured peak. The temporary trace was removed,
+  and no cache or CFG behavior was changed.
+- `OpcodeTemplate` identity currently includes each instruction's address,
+  opcode, decoded kind, addressing mode and size. `BodyDescriptor` additionally
+  includes operand bindings, entry/edge contract and decode context; the
+  decoded-body cache uses a still more state-specific signature. These
+  mechanisms already share exact bodies/templates while keeping evidence
+  and provenance in their owning inventories. The variant counts above
+  motivate compact storage for the collector's bounded instruction-byte
+  vectors, but do not by themselves justify another opcode/block interner.
+
+**Decision 7e.D2 (2026-12-10):** The user chose to defer additional
+cross-recording sharing and proceed to compact instruction-byte storage.
+Keep the existing exact decoded-body cache and source-local state/evidence
+contracts; do not add a new opcode-only, snapshot, or CFG interner based on
+these measurements.
+
+**Progress 7e.14–7e.16 — compact instruction-byte storage (2026-12-10):**
+
+- An exact 4,096-generation-prefix inventory found 50,035 instruction-variant
+  records in file 3 (2,328 one-byte and 47,707 three-byte encodings) and
+  58,143 in file 4 (3,023 one-byte and 55,120 three-byte encodings). The
+  bounded prefixes contain no two-byte variants; focused tests cover that
+  length. Existing run-data parsing already stores these encodings in a
+  four-byte value. The collector instead held a vector object for each
+  variant; a layout probe matching its declared fields measured 120 bytes
+  per variant, including the 24-byte vector object. On this libstdc++
+  implementation, assigning one, two or three bytes to an empty vector
+  produced capacity equal to size and one backing allocation per variant.
+- Introduced the shared four-byte `InstructionBytes` value type and retained
+  `RuntimeData::SeenVariant` as an alias. Collection now compares and stores
+  encoded bytes without allocating a vector, and serialization appends only
+  significant bytes directly to the JSON array. There are no production
+  vector materializations for individual instruction variants. The compact
+  collector variant layout is 104 bytes, a measured 16-byte reduction per
+  object. For the 108,178 bounded records this represents 1,730,848 fewer
+  inline bytes and removes 108,178 small backing allocations (313,832
+  payload bytes, before allocator overhead). These are object/allocation
+  deltas, not an end-to-end RSS claim.
+- Focused encoding tests cover lengths one through three, shared prefixes
+  with different lengths, distinct operands, `0xFF`, duplicate encodings and
+  rejection beyond three bytes. `generation-tracking-test` covers collected
+  evidence and JSON bytes; `generation-local-multi-test.sh` exercises the
+  collector-to-loader-to-decompiler path. No run-data schema change is made.
+  The collector's full-workload allocation count and peak RSS have not been
+  separately profiled; the measured bounded object and allocation reductions
+  establish the targeted storage improvement without changing generated
+  output semantics.
+
+### Phase 7e follow-ups: block sharing and state lifetimes
 
 The opcode-content separation in 7e.12a–b is distinct from broader
-state/CFG sharing; this follow-up remains separately gated:
+state/CFG sharing.
 
-- **TODO: Prune repeated instruction blocks across states.** Run directed
-  experiments with a large fixed generation and small deltas. Compare exact
-  snapshot representative counts with distinct instruction-byte variants,
-  semantic candidates and unique instruction blocks; quantify how much
-  repeated block storage and processing remains after whole-state
-  canonicalization. Determine whether block-level sharing/pruning is
-  materially useful for Bolo and larger inputs. Preserve address, instruction
-  length/bytes, mapping, CFG/branch and evidence/provenance distinctions;
-  keep this investigation independent of the bounded-byte encoding work.
+- **IN PROGRESS: Prune repeated instruction blocks across states.** The
+  compact-record implementation below releases each generation's mutable
+  `AsmBlock` map after disassembly, stores 32-bit handles per state, and
+  interns immutable block records in a shared store. The interning key
+  includes every compact-record field and decoded-body identity, while
+  evidence/provenance stays state-local. Continue validating scaling and
+  whether more permissive instruction-content equality is worth its added
+  hashing and comparison cost. Preserve address, instruction length/bytes,
+  mapping, CFG/branch and evidence/provenance distinctions; do not treat
+  matching content as permission to prune a state-local block.
+- **TODO: Release or compact state as its consumers finish.** Trace the
+  lifetime and peak overlap of parsed run-data, materialized snapshots,
+  representative aliases, per-state `Disas`/`AsmBlock` structures, semantic
+  inventories, byte evidence and shared caches. Measure which structures can
+  be destroyed or cleared after their final consumer, and whether a full state
+  can safely transition to a smaller immutable or indexed representation as
+  analysis advances. Include cross-file processing and output/provenance
+  requirements; do not free information needed by later generation selection,
+  diagnostics, evidence reports or code generation. Compare measured peak
+  memory and runtime, including any rematerialization cost, before adopting a
+  lifetime or representation change.
+
+**User-reported full-recording follow-up:** After the compact instruction-byte
+change, the complete two-file `bolo-patched-3.json` /
+`bolo-patched-4.json` command ran to completion; previously the OS killed it.
+The user first observed `top` VIRT peaking around 34 GB, then reported about
+29 GB after the compact state-local block records. These are virtual-address
+observations, not RSS or physical-memory measurements, and are not directly
+comparable to the bounded RSS figures below. The improvement is encouraging;
+do not attribute the full difference to one optimization without a matched
+measurement.
+
+**Progress: repeated block-content experiment (2026-12-09):**
+
+- An instrumented run of the same two independent 4,096-generation prefixes
+  completed in 76.55s at a sampled peak RSS of 6,530,068 KiB. It disassembled
+  1,083 and 1,164 exact snapshot representatives, respectively. Across the
+  pair there were 7,768,019 non-empty `AsmBlock` instances but only 4,089
+  distinct core signatures, so 7,763,930 instances (99.95%) repeated a
+  signature. The core key was block entry address plus the ordered instruction
+  addresses, sizes and opcode bytes; a second key retained all instruction
+  bytes including operands.
+- The full-byte signature set also had 4,089 keys. Adding block end address,
+  invalid/misaligned flags and ordered successor addresses (fall-through then
+  branch) still yielded 4,089 structural keys, with no core key observed under
+  multiple such contexts. These are bounded facts, not a proof of
+  interchangeability: source/generation evidence, mappings, predecessor
+  user-lists, validity overlays and diagnostics were intentionally excluded.
+  Different dynamic-operand evidence must remain available even where the
+  materialized `AsmBlock` content is equal.
+- The 7,768,019 instances correspond exactly to the prior Massif attribution
+  of 1,429,315,496 bytes for `Disas::addWork` map nodes at this prefix pair
+  (184 bytes per node). Repeated block storage is therefore a substantial
+  remaining memory target, distinct from repeated instruction-vector storage.
+  The shared `DisassemblyBodyCache` already has a 99.95% lookup hit rate; it
+  shares decoded instruction vectors but leaves every state-local map node,
+  successor list and reverse-use link resident. A new opcode/body cache alone
+  would duplicate existing work. No block/CFG representation was changed.
+- The temporary signature trace was removed. `ValueList` embeds intrusive
+  links whose owners and reverse users are state-local, so sharing `AsmBlock`
+  objects directly is unsafe without a redesigned handle/edge representation.
+  Estimate that representation's memory and pointer-stability costs before
+  production implementation.
+
+**Progress: compact records and shared handles (2026-12-09):**
+
+- Each state now keeps sorted 32-bit handles into a shared
+  `CompactAsmBlockStore`. Its 40-byte records retain block address/end,
+  successors, invalid/misaligned flags and a shared decoded-body pointer.
+  Store interning requires exact metadata plus decoded-body pointer identity;
+  state-local evidence/provenance and discovery links are not merged. The
+  record store uses stable-address storage because lookup returns record
+  pointers while other states may still be compacted.
+- A bounded first-8000 run measured 7,069,980 state handles and 40,205 unique
+  records (99.43% handle reuse). With 4-byte IDs, the state arrays use
+  28,279,920 bytes and the unique records use 1,608,200 bytes: about 29.9 MB
+  before hash-table/container overhead, versus 282,799,200 bytes for 40-byte
+  per-state records. This is an estimated 252,911,080-byte reduction
+  (about 241 MiB) in block-record storage. A 16-byte shared-pointer handle
+  would use about 114.7 MB for these counts, so the 32-bit ID representation
+  is substantially smaller.
+- On the same bounded input and current `--code-at` file, peak RSS was
+  4,844,256 KiB with per-state 40-byte records and 4,600,164 KiB with shared
+  handles; generated C was byte-identical. These are single runs, so treat
+  the 238 MiB RSS difference as a directional measurement rather than a
+  variance-controlled benchmark. The final shared-handle run completed in
+  39.08s; the earlier run was 48.06s, which is not evidence of a speedup.
+- Local-validity generation and semantic inventory consume the compact
+  records, and coverage can read either representation. Generation output
+  compacts each state immediately after `run(false)`; the local-validity entry
+  point also compacts unconverted callers idempotently. Ordinary disassembly
+  and IR paths keep their existing `AsmBlock` representation.
+- `bash tests/generation-local-multi-test.sh build` passes, including
+  interpreter parity and reversed input ordering. The generation-state
+  canonicalization, disassembly-reuse and semantic-body focused test
+  executables pass. An earlier structural-signature experiment found fewer
+  distinct full-content signatures than this pointer-identity store, so
+  content-based body interning could reduce the unique pool further; its
+  likely benefit is limited to shrinking the unique-record pool, while the
+  4-byte per-state handles already capture the dominant saving. A matched
+  full two-file RSS/VIRT run remains open.
 
 ### Phase 7t: direct run-data generation prefix
 

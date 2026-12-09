@@ -358,14 +358,16 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
 
   if (changedFromFirst && pc < 0xC000 && static_cast<unsigned>(pc) + inst.size <= 0xC000) {
     auto &variants = generations_.back().executedInstructionVariants[pc];
+    InstructionBytes instructionBytes;
+    for (unsigned i = 0; i < inst.size; ++i)
+      instructionBytes.push_back(b.d[i]);
     auto variant = std::find_if(variants.begin(), variants.end(), [&](const auto &candidate) {
-      return candidate.bytes.size() == inst.size &&
-          std::equal(candidate.bytes.begin(), candidate.bytes.end(), b.d);
+      return candidate.bytes == instructionBytes;
     });
     if (variant == variants.end()) {
       variants.push_back(Generation::ExecutedInstructionVariant{});
       variant = std::prev(variants.end());
-      variant->bytes.assign(b.d, b.d + inst.size);
+      variant->bytes = instructionBytes;
       variant->first = Generation::EvidenceSample{
           b, regs, collectedInstructionCount_, emu->getCycles()};
     }
