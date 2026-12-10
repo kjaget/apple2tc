@@ -135,9 +135,9 @@ constexpr int kInvalidBody = -1;
 
 enum class SiteTableKind : uint8_t { Plain, Table, Unsupported };
 
-struct SiteObservation {
+struct SiteObservations {
+  std::vector<int> bodyIds;
   std::vector<uint8_t> bytes;
-  int bodyId;
 };
 
 struct EntrySiteTable {
@@ -177,6 +177,22 @@ inline bool isUnexecutedInvalidOpcode(
   if (observed == evidence.executedOpcodes.end() || observed->second.count(opcode))
     return false;
   return hasExecutedValidOpcode(observed->second);
+}
+
+template <typename ReadByte>
+inline void setSiteObservation(
+    SiteObservations &observations, size_t row, const std::vector<uint16_t> &siteAddresses,
+    int bodyId, ReadByte readByte) {
+  if (row >= observations.bodyIds.size() ||
+      (siteAddresses.size() != 0 &&
+       observations.bodyIds.size() >
+           std::numeric_limits<size_t>::max() / siteAddresses.size()) ||
+      observations.bytes.size() != observations.bodyIds.size() * siteAddresses.size())
+    throw std::invalid_argument("site observation storage has mismatched dimensions");
+  observations.bodyIds[row] = bodyId;
+  const size_t offset = row * siteAddresses.size();
+  for (size_t site = 0; site < siteAddresses.size(); ++site)
+    observations.bytes[offset + site] = readByte(siteAddresses[site]);
 }
 
 StateCode collectStateCode(const std::vector<Disas *> &states);
@@ -263,9 +279,9 @@ inline std::set<uint16_t> sitesIn(
 
 inline EntrySiteTable buildEntrySiteTable(
     const std::vector<uint16_t> &siteAddresses,
-    const std::vector<SiteObservation> &observations) {
+    const SiteObservations &observations) {
   EntrySiteTable result;
-  if (observations.empty()) {
+  if (observations.bodyIds.empty()) {
     result.unsupportedReason = "entry has no state observations";
     return result;
   }
@@ -273,19 +289,20 @@ inline EntrySiteTable buildEntrySiteTable(
   if (!std::is_sorted(siteAddresses.begin(), siteAddresses.end()) ||
       std::adjacent_find(siteAddresses.begin(), siteAddresses.end()) != siteAddresses.end())
     throw std::invalid_argument("site addresses must be sorted and unique");
-  for (const auto &observation : observations)
-    if (observation.bytes.size() != siteAddresses.size())
-      throw std::invalid_argument("site observation has mismatched byte count");
-
+  if (siteAddresses.size() != 0 &&
+      observations.bodyIds.size() > std::numeric_limits<size_t>::max() / siteAddresses.size())
+    throw std::length_error("site observation storage is too large");
+  if (observations.bytes.size() != observations.bodyIds.size() * siteAddresses.size())
+    throw std::invalid_argument("site observation storage has mismatched dimensions");
   std::vector<size_t> reducedSites(siteAddresses.size());
   for (size_t site = 0; site < reducedSites.size(); ++site)
     reducedSites[site] = site;
 
   const size_t maxSize = std::numeric_limits<size_t>::max();
-  if (observations.size() > maxSize / 2)
+  if (observations.bodyIds.size() > maxSize / 2)
     throw std::length_error("too many site observations");
   size_t bucketCount = 1;
-  const size_t requiredBuckets = observations.size() * 2;
+  const size_t requiredBuckets = observations.bodyIds.size() * 2;
   while (bucketCount < requiredBuckets) {
     if (bucketCount > maxSize / 2)
       throw std::length_error("too many site observations");
@@ -294,30 +311,33 @@ inline EntrySiteTable buildEntrySiteTable(
   const size_t emptyBucket = maxSize;
   std::vector<size_t> buckets(bucketCount, emptyBucket);
   const auto sameTuple = [&](size_t left, size_t right, size_t excludedSite) {
+    const size_t leftOffset = left * siteAddresses.size();
+    const size_t rightOffset = right * siteAddresses.size();
     for (size_t i = 0; i < reducedSites.size(); ++i) {
       if (i == excludedSite)
         continue;
-      if (observations[left].bytes[reducedSites[i]] !=
-          observations[right].bytes[reducedSites[i]])
+      if (observations.bytes[leftOffset + reducedSites[i]] !=
+          observations.bytes[rightOffset + reducedSites[i]])
         return false;
     }
     return true;
   };
   const auto makeRows = [&](size_t excludedSite) {
     std::fill(buckets.begin(), buckets.end(), emptyBucket);
-    for (size_t row = 0; row < observations.size(); ++row) {
+    for (size_t row = 0; row < observations.bodyIds.size(); ++row) {
       uint64_t hash = 14695981039346656037ULL;
+      const size_t offset = row * siteAddresses.size();
       for (size_t i = 0; i < reducedSites.size(); ++i) {
         if (i == excludedSite)
           continue;
-        hash ^= observations[row].bytes[reducedSites[i]];
+        hash ^= observations.bytes[offset + reducedSites[i]];
         hash *= 1099511628211ULL;
       }
       size_t bucket = static_cast<size_t>(hash) & (bucketCount - 1);
       while (buckets[bucket] != emptyBucket) {
         const size_t previous = buckets[bucket];
         if (sameTuple(row, previous, excludedSite)) {
-          if (observations[row].bodyId != observations[previous].bodyId)
+          if (observations.bodyIds[row] != observations.bodyIds[previous])
             return false;
           break;
         }
@@ -351,12 +371,13 @@ inline EntrySiteTable buildEntrySiteTable(
   result.addrs.reserve(reducedSites.size());
   for (size_t site : reducedSites)
     result.addrs.push_back(siteAddresses[site]);
-  for (const auto &observation : observations) {
+  for (size_t row = 0; row < observations.bodyIds.size(); ++row) {
     std::vector<uint8_t> tuple;
     tuple.reserve(reducedSites.size());
+    const size_t offset = row * siteAddresses.size();
     for (size_t site : reducedSites)
-      tuple.push_back(observation.bytes[site]);
-    result.rows.emplace(std::move(tuple), observation.bodyId);
+      tuple.push_back(observations.bytes[offset + site]);
+    result.rows.emplace(std::move(tuple), observations.bodyIds[row]);
   }
   if (result.rows.size() > 255) {
     result.unsupportedReason = "entry requires more than 255 variant rows";

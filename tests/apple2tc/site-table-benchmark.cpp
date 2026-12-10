@@ -16,23 +16,26 @@ int main() {
   constexpr uint16_t firstAddress = 0x0900;
   constexpr size_t siteCount = 256;
   constexpr int bodyCount = 128;
-  constexpr int observationsPerBody = 16;
+  constexpr int observationsPerBody = 64;
 
   std::vector<uint16_t> addresses;
   addresses.reserve(siteCount);
   for (size_t site = 0; site < siteCount; ++site)
     addresses.push_back(static_cast<uint16_t>(firstAddress + site));
 
-  std::vector<variant_plan::SiteObservation> observations;
-  observations.reserve(bodyCount * observationsPerBody);
+  variant_plan::SiteObservations observations;
+  const size_t observationCount = bodyCount * observationsPerBody;
+  observations.bodyIds.resize(observationCount);
+  observations.bytes.resize(observationCount * siteCount);
+  size_t row = 0;
   for (int body = 0; body < bodyCount; ++body)
     for (int replica = 0; replica < observationsPerBody; ++replica) {
-      std::vector<uint8_t> bytes;
-      bytes.reserve(siteCount);
-      bytes.push_back(static_cast<uint8_t>(body));
+      observations.bodyIds[row] = body;
+      const size_t offset = row * siteCount;
+      observations.bytes[offset] = static_cast<uint8_t>(body);
       for (size_t site = 1; site < siteCount; ++site)
-        bytes.push_back(static_cast<uint8_t>(replica));
-      observations.push_back({std::move(bytes), body});
+        observations.bytes[offset + site] = static_cast<uint8_t>(replica);
+      ++row;
     }
 
   const auto start = std::chrono::steady_clock::now();

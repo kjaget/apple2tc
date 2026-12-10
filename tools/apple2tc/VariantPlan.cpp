@@ -274,16 +274,19 @@ SiteTableInventory buildSiteTables(
   for (const auto &[entry, candidates] : candidatesByEntry) {
     const auto &siteAddressSet = sitesByEntry.at(entry);
     const std::vector<uint16_t> siteAddresses(siteAddressSet.begin(), siteAddressSet.end());
-    std::vector<SiteObservation> observations;
-    observations.reserve(candidates.size());
-    for (const auto &candidate : candidates) {
-      SiteObservation observation;
+    if (siteAddresses.size() != 0 &&
+        candidates.size() > std::numeric_limits<size_t>::max() / siteAddresses.size())
+      throw std::length_error("site observations are too large");
+    SiteObservations observations;
+    observations.bodyIds.resize(candidates.size());
+    observations.bytes.resize(candidates.size() * siteAddresses.size());
+    for (size_t row = 0; row < candidates.size(); ++row) {
+      const auto &candidate = candidates[row];
       const Disas &state = *states.at(candidate.stateIndex);
-      observation.bytes.reserve(siteAddresses.size());
-      for (uint16_t address : siteAddresses)
-        observation.bytes.push_back(state.peek(address));
-      observation.bodyId = candidate.filtered ? kInvalidBody : candidate.bodyId;
-      observations.push_back(std::move(observation));
+      setSiteObservation(
+          observations, row, siteAddresses,
+          candidate.filtered ? kInvalidBody : candidate.bodyId,
+          [&state](uint16_t address) { return state.peek(address); });
     }
     inventory.entries.emplace(entry, buildEntrySiteTable(siteAddresses, observations));
   }

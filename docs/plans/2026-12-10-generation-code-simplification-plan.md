@@ -1007,7 +1007,7 @@ Bolo-specific shape (section 0).
     `3844806554138203267`. First8000 keyed output is byte-identical to S4.8.1.
     The full test runner reaches the later a2mcp reboot transcript-baseline
     check and fails there.
-  * [ ] **S4.8.3 Flatten site-table observation storage.**
+  * [x] **S4.8.3 Flatten site-table observation storage.**
     1. Give each entry a single sorted `std::vector<uint16_t>` of site
        addresses and one body plus one flat `std::vector<uint8_t>` (or
        fixed-width view) per candidate state. The value at index `i` is the
@@ -1023,6 +1023,15 @@ Bolo-specific shape (section 0).
        cover different site sets; assert that every row is populated from the
        correct aligned address and no missing-byte fallback is introduced.
     5. Use the S4.8.2 benchmark to verify this task lowers peak RSS.
+
+    Flattened each entry's observation values into one row-major byte vector
+    with a parallel body-ID vector, populated only after the union of site
+    addresses is known. Added a union/alignment regression that checks every
+    row's exact bytes. On the 256-site / 8,192-observation benchmark, peak RSS
+    fell from 5,952 KiB to 5,376 KiB; the table digest remained
+    `3844806554138203267` (2.82 s before, 3.02 s after). First8000 keyed output
+    is byte-identical to S4.8.2. The full test runner reaches the later a2mcp
+    reboot transcript-baseline check and fails there.
   * [ ] **S4.8.4 Remove avoidable allocation from split and operand scans.**
     1. In `splitVirtualBlock`, retain the reverse instruction walk, but replace
        `std::set<uint16_t> suffixSites` with a sorted, duplicate-free vector of

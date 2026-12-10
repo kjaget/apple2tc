@@ -325,9 +325,22 @@ int main() {
       (void)address;
       bytes.push_back(value);
     }
-    return variant_plan::SiteObservation{std::move(bytes), bodyId};
+    return std::make_pair(std::move(bytes), bodyId);
   };
-  const auto reducedTable = variant_plan::buildEntrySiteTable(
+  const auto buildTable = [](const std::vector<uint16_t> &addresses,
+                             const std::vector<std::pair<std::vector<uint8_t>, int>> &rows) {
+    variant_plan::SiteObservations observations;
+    observations.bodyIds.resize(rows.size());
+    observations.bytes.resize(rows.size() * addresses.size());
+    for (size_t row = 0; row < rows.size(); ++row) {
+      size_t site = 0;
+      variant_plan::setSiteObservation(
+          observations, row, addresses, rows[row].second,
+          [&](uint16_t) { return rows[row].first.at(site++); });
+    }
+    return variant_plan::buildEntrySiteTable(addresses, observations);
+  };
+  const auto reducedTable = buildTable(
       {0x0800, 0x0801},
       {observation({{0x0800, 0}, {0x0801, 0}}, 0),
        observation({{0x0800, 0}, {0x0801, 1}}, 1),
@@ -340,7 +353,7 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  const auto plainTable = variant_plan::buildEntrySiteTable(
+  const auto plainTable = buildTable(
       {0x0800, 0x0801},
       {observation({{0x0800, 0}, {0x0801, 0}}, 7),
        observation({{0x0800, 1}, {0x0801, 1}}, 7)});
@@ -350,7 +363,7 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  const auto filteredTable = variant_plan::buildEntrySiteTable(
+  const auto filteredTable = buildTable(
       {0x0800},
       {observation({{0x0800, 0xEA}}, 7),
        observation({{0x0800, 0x60}}, variant_plan::kInvalidBody)});
@@ -362,7 +375,7 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  const auto conflictTable = variant_plan::buildEntrySiteTable(
+  const auto conflictTable = buildTable(
       {0x0800},
       {observation({{0x0800, 0xEA}}, 1), observation({{0x0800, 0xEA}}, 2)});
   if (conflictTable.kind != variant_plan::SiteTableKind::Unsupported ||
@@ -372,7 +385,7 @@ int main() {
   }
 
   std::vector<uint16_t> tooManySites;
-  std::vector<variant_plan::SiteObservation> siteLimitObservations;
+  std::vector<std::pair<std::vector<uint8_t>, int>> siteLimitObservations;
   for (uint16_t site = 0; site < 9; ++site)
     tooManySites.push_back(static_cast<uint16_t>(0x0900 + site));
   for (int body = 0; body < 10; ++body) {
@@ -381,8 +394,7 @@ int main() {
       bytes.push_back(body == 0 ? 0 : static_cast<uint8_t>(site + 1 == body));
     siteLimitObservations.push_back({std::move(bytes), body});
   }
-  const auto siteLimitTable =
-      variant_plan::buildEntrySiteTable(tooManySites, siteLimitObservations);
+  const auto siteLimitTable = buildTable(tooManySites, siteLimitObservations);
   if (siteLimitTable.kind != variant_plan::SiteTableKind::Unsupported ||
       siteLimitTable.unsupportedReason != "entry requires more than eight site bytes") {
     std::cerr << "entries requiring more than eight reduced site bytes must be unsupported\n";
@@ -390,7 +402,7 @@ int main() {
   }
 
   std::vector<uint16_t> rowLimitSites;
-  std::vector<variant_plan::SiteObservation> rowLimitObservations;
+  std::vector<std::pair<std::vector<uint8_t>, int>> rowLimitObservations;
   for (uint16_t site = 0; site < 8; ++site)
     rowLimitSites.push_back(static_cast<uint16_t>(0x0A00 + site));
   for (int body = 0; body < 256; ++body) {
@@ -399,19 +411,19 @@ int main() {
       bytes.push_back(static_cast<uint8_t>((body >> site) & 1));
     rowLimitObservations.push_back({std::move(bytes), body});
   }
-  const auto rowLimitTable =
-      variant_plan::buildEntrySiteTable(rowLimitSites, rowLimitObservations);
+  const auto rowLimitTable = buildTable(rowLimitSites, rowLimitObservations);
   if (rowLimitTable.kind != variant_plan::SiteTableKind::Unsupported ||
       rowLimitTable.unsupportedReason != "entry requires more than 255 variant rows") {
     std::cerr << "entries requiring more than 255 rows must be unsupported\n";
     return EXIT_FAILURE;
   }
 
-  std::vector<variant_plan::SiteObservation> reducibleRowObservations;
+  std::vector<std::pair<std::vector<uint8_t>, int>> reducibleRowObservations;
   for (int body = 0; body < 128; ++body)
     for (uint8_t replica = 0; replica < 2; ++replica)
-      reducibleRowObservations.push_back({{static_cast<uint8_t>(body), replica}, body});
-  const auto reducibleRowTable = variant_plan::buildEntrySiteTable(
+      reducibleRowObservations.push_back(
+          {{static_cast<uint8_t>(body), replica}, body});
+  const auto reducibleRowTable = buildTable(
       {0x0B00, 0x0B01}, reducibleRowObservations);
   if (reducibleRowTable.kind != variant_plan::SiteTableKind::Table ||
       reducibleRowTable.addrs != std::vector<uint16_t>{0x0B00} ||
@@ -420,16 +432,47 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  std::vector<variant_plan::SiteObservation> greedyObservations;
+  std::vector<std::pair<std::vector<uint8_t>, int>> greedyObservations;
   for (uint8_t first : {uint8_t{0}, uint8_t{1}})
     for (uint8_t last : {uint8_t{0}, uint8_t{1}})
       greedyObservations.push_back({{first, first, last, last}, first * 2 + last});
-  const auto greedyTable = variant_plan::buildEntrySiteTable(
+  const auto greedyTable = buildTable(
       {0x0C00, 0x0C01, 0x0C02, 0x0C03}, greedyObservations);
   if (greedyTable.kind != variant_plan::SiteTableKind::Table ||
       greedyTable.addrs != std::vector<uint16_t>{0x0C01, 0x0C03} ||
       greedyTable.rows.size() != 4) {
     std::cerr << "greedy site reduction must retain the same ascending-address key\n";
+    return EXIT_FAILURE;
+  }
+
+  const std::vector<uint16_t> firstVirtualSites{0x0D00, 0x0D02};
+  const std::vector<uint16_t> secondVirtualSites{0x0D01, 0x0D02};
+  std::vector<uint16_t> unionSites;
+  std::set_union(
+      firstVirtualSites.begin(), firstVirtualSites.end(),
+      secondVirtualSites.begin(), secondVirtualSites.end(), std::back_inserter(unionSites));
+  const std::map<uint16_t, uint8_t> firstStateBytes{
+      {0x0D00, 0x10}, {0x0D01, 0x11}, {0x0D02, 0x12}};
+  const std::map<uint16_t, uint8_t> secondStateBytes{
+      {0x0D00, 0x20}, {0x0D01, 0x21}, {0x0D02, 0x22}};
+  variant_plan::SiteObservations alignedObservations;
+  alignedObservations.bodyIds.resize(2);
+  alignedObservations.bytes.resize(2 * unionSites.size());
+  variant_plan::setSiteObservation(
+      alignedObservations, 0, unionSites, 10,
+      [&](uint16_t address) { return firstStateBytes.at(address); });
+  variant_plan::setSiteObservation(
+      alignedObservations, 1, unionSites, 11,
+      [&](uint16_t address) { return secondStateBytes.at(address); });
+  const auto unionTable =
+      variant_plan::buildEntrySiteTable(unionSites, alignedObservations);
+  if (unionSites != std::vector<uint16_t>{0x0D00, 0x0D01, 0x0D02} ||
+      alignedObservations.bytes != std::vector<uint8_t>{0x10, 0x11, 0x12, 0x20, 0x21, 0x22} ||
+      unionTable.kind != variant_plan::SiteTableKind::Table ||
+      unionTable.addrs != std::vector<uint16_t>{0x0D02} ||
+      unionTable.rows.size() != 2 || unionTable.rows.at({0x12}) != 10 ||
+      unionTable.rows.at({0x22}) != 11) {
+    std::cerr << "site union rows must read every byte at its aligned address without fallback\n";
     return EXIT_FAILURE;
   }
   return EXIT_SUCCESS;
