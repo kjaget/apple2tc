@@ -12,7 +12,6 @@
 #include "DisassemblyReuse.h"
 #include "GenerationState.h"
 #include "apple2tc/IteratorRange.h"
-#include "apple2tc/InstructionBytes.h"
 #include "apple2tc/d6502.h"
 
 #include <array>
@@ -385,22 +384,6 @@ struct RuntimeData {
     std::vector<Segment> code{};
     Generation() {};
   };
-  using SeenVariant = InstructionBytes;
-
-  struct ExecutedInstructionVariant {
-    uint16_t pc;
-    std::string mapping;
-    // std::vector<uint8_t> bytes;
-    SeenVariant bytes;
-    uint64_t executions;
-    uint64_t instructionIndex;
-    unsigned cycles;
-    Regs regs{};
-    std::set<uint16_t> branchTargets;
-  };
-  struct GenerationInstructionVariants {
-    std::vector<ExecutedInstructionVariant> variants{};
-  };
   struct InstructionEvidence {
     std::map<uint16_t, std::array<bool, 3>> dynamicOperands;
     std::map<uint16_t, std::set<uint8_t>> opcodes;
@@ -426,8 +409,6 @@ struct RuntimeData {
   std::optional<bool> disk2Mounted{};
   /// All executable generations.
   std::vector<Generation> generations;
-  /// Distinct changed instruction variants observed during execution, by generation.
-  std::optional<std::vector<GenerationInstructionVariants>> executedInstructionVariants{};
   std::optional<InstructionEvidence> instructionEvidence{};
 
   /// Return the start regs if present or nullptr.

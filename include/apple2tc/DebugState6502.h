@@ -11,7 +11,6 @@
 #include "apple2tc/a2io.h"
 #include "apple2tc/d6502.h"
 #include "apple2tc/emu6502.h"
-#include "apple2tc/InstructionBytes.h"
 
 #include <cstddef>
 #include <cstring>
@@ -20,7 +19,6 @@
 #include <ostream>
 #include <optional>
 #include <map>
-#include <set>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -275,19 +273,11 @@ private:
       EvidenceCount sameOpcodeDifferentOperands;
       EvidenceCount ambiguousLegacyOperandChange;
     };
-    struct ExecutedInstructionVariant {
-      InstructionBytes bytes;
-      uint64_t executions = 0;
-      std::optional<EvidenceSample> first;
-      std::set<uint16_t> branchTargets;
-    };
-
     Emu6502::Regs regs;
     /// Descriptors of memory stored in data.
     std::vector<MemDesc> descs{};
     std::vector<uint8_t> data{};
     std::map<uint16_t, InstructionEvidence> instructionEvidence{};
-    std::map<uint16_t, std::vector<ExecutedInstructionVariant>> executedInstructionVariants{};
     explicit Generation(Emu6502::Regs regs) : regs(regs) {}
 
     void addRange(uint16_t addr, uint16_t len, const uint8_t *d) {

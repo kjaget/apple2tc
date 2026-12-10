@@ -356,26 +356,6 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
   else
     ea = operandEA(emu, regs, inst.addrMode, inst.operand);
 
-  if (changedFromFirst && pc < 0xC000 && static_cast<unsigned>(pc) + inst.size <= 0xC000) {
-    auto &variants = generations_.back().executedInstructionVariants[pc];
-    InstructionBytes instructionBytes;
-    for (unsigned i = 0; i < inst.size; ++i)
-      instructionBytes.push_back(b.d[i]);
-    auto variant = std::find_if(variants.begin(), variants.end(), [&](const auto &candidate) {
-      return candidate.bytes == instructionBytes;
-    });
-    if (variant == variants.end()) {
-      variants.push_back(Generation::ExecutedInstructionVariant{});
-      variant = std::prev(variants.end());
-      variant->bytes = instructionBytes;
-      variant->first = Generation::EvidenceSample{
-          b, regs, collectedInstructionCount_, emu->getCycles()};
-    }
-    ++variant->executions;
-    if (instIsBranch(inst.kind, inst.addrMode) || inst.kind == CPUInstKind::RTS)
-      variant->branchTargets.insert(ea);
-  }
-
   // Track whether D was ever set and used as set.
   if (regs.status & Emu6502::STATUS_D) {
     collected_.decimalSet = true;

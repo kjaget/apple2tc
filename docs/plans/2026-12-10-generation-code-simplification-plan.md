@@ -521,13 +521,15 @@ Goal: every field written is used; nothing is stored per generation that is
 only needed in aggregate. Old recordings are converted, not supported by the
 loader (section 0).
 
-* [ ] **S1.1 Remove `ExecutedInstructionVariants`.**
+* [x] **S1.1 Remove `ExecutedInstructionVariants`.**
   * [DebugState6502.cpp](../../lib/cpuemu/DebugState6502.cpp) `collectData()`:
     delete the `changedFromFirst && pc < 0xC000 ...` block that fills
     `generations_.back().executedInstructionVariants`.
   * [DebugState6502.h](../../include/apple2tc/DebugState6502.h): delete
     `Generation::ExecutedInstructionVariant`, `executedInstructionVariants`,
-    `collectedInstructionCount_`, and the `<set>` include if unused.
+    and the `<set>` include if unused. Defer removing
+    `collectedInstructionCount_` until S1.2 because the retained
+    `GenerationInstructionEvidence` still uses it for `instructionIndex`.
   * [DebugState6502Serialize.cpp](../../lib/cpuemu/DebugState6502Serialize.cpp):
     delete the `variantGenerations` block and `root["ExecutedInstructionVariants"]`.
   * [RuntimeData.cpp](../../tools/apple2tc/RuntimeData.cpp): delete
@@ -546,7 +548,7 @@ loader (section 0).
     byte-identical to the S0.1 output (the old key is now ignored).
 * [ ] **S1.2 Replace per-generation evidence with a global compact table.**
   * Collector: in `DebugState6502` replace `Generation::InstructionEvidence`,
-    `EvidenceCount`, `EvidenceSample` with one member
+    `EvidenceCount`, `EvidenceSample`, and `collectedInstructionCount_` with one member
     `std::map<uint16_t, InstructionVariantEvidence> instructionVariants_` where
     `struct InstructionVariantEvidence { std::set<uint8_t> opcodes; uint8_t operandMask; }`.
     In `collectData()` when `changedFromFirst`: if the opcode differs from the

@@ -147,44 +147,6 @@ void DebugState6502::finishCollection(const Emu6502 *emu, std::ostream &os) {
                                           {"pcGenerations", ambiguousPCGenerations}}}}},
       {"generations", std::move(evidenceGenerations)},
   };
-  json variantGenerations = json::array();
-  for (size_t generation = 0; generation < generations_.size(); ++generation) {
-    const auto &variants = generations_[generation].executedInstructionVariants;
-    json sites = json::array();
-    for (const auto &[pc, siteVariants] : variants) {
-      json jsonVariants = json::array();
-      for (const auto &variant : siteVariants) {
-        const auto &sample = *variant.first;
-        json branchTargets = json::array();
-        for (uint16_t target : variant.branchTargets)
-          branchTargets.push_back(target);
-        json bytes = json::array();
-        for (size_t i = 0; i < variant.bytes.size(); ++i)
-          bytes.push_back(variant.bytes.at(i));
-        jsonVariants.push_back({
-            {"bytes", std::move(bytes)},
-            {"executions", variant.executions},
-            {"instructionIndex", sample.instructionIndex},
-            {"cycles", sample.cycles},
-            {"regs", saveRegs(sample.regs)},
-            {"branchTargets", std::move(branchTargets)},
-        });
-      }
-      sites.push_back({
-          {"pc", pc},
-          {"mapping", "main-ram"},
-          {"variants", std::move(jsonVariants)},
-      });
-    }
-    variantGenerations.push_back({
-        {"generation", generation},
-        {"sites", std::move(sites)},
-    });
-  }
-  root["ExecutedInstructionVariants"] = {
-      {"version", 1},
-      {"generations", std::move(variantGenerations)},
-  };
   if (languageCardStart_) {
     const auto &card = languageCardStart_->card;
     root["LanguageCardStart"] = {

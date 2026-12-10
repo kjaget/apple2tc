@@ -112,25 +112,6 @@ static void testInstructionEvidence() {
       legacyChanged = instruction.at(4).get<bool>();
   check(legacyChanged, "legacy operandChanged remains populated");
 
-  const auto &variants = json.at("ExecutedInstructionVariants");
-  check(variants.at("version") == 1 &&
-            variants.at("generations").size() == json.at("generations").size(),
-        "executed instruction variants use a versioned per-generation schema");
-  const auto &variantGenerations = variants.at("generations");
-  const auto &firstGenerationSite = variantGenerations[0].at("sites").at(0);
-  auto executionsFor = [&](const nlohmann::json &site, std::vector<uint8_t> bytes) {
-    for (const auto &variant : site.at("variants"))
-      if (variant.at("bytes") == bytes)
-        return variant.at("executions").get<uint64_t>();
-    return uint64_t{0};
-  };
-  check(firstGenerationSite.at("pc") == 0x0900 &&
-            firstGenerationSite.at("mapping") == "main-ram" &&
-            executionsFor(firstGenerationSite, {0xa9, 0x22}) == 2 &&
-            executionsFor(firstGenerationSite, {0xea}) == 2,
-        "distinct changed instruction bytes and their execution counts are retained");
-  check(variantGenerations[1].at("sites").empty(),
-        "the separate final generation contains no unexecuted variants");
 }
 
 static void testOpcodeChangeCanMimicOperandChange() {
@@ -153,11 +134,6 @@ static void testOpcodeChangeCanMimicOperandChange() {
         "a changed opcode can trigger the legacy flag without an observed operand change");
   check(json.at("FirstInstructions").at(0).at(4).get<bool>(),
         "opcode length changes preserve the legacy operand flag");
-  const auto &variant = json.at("ExecutedInstructionVariants").at("generations")[0]
-                            .at("sites")[0].at("variants")[0];
-  check(variant.at("bytes") == nlohmann::json::array({0xd0, 0x02}) &&
-            variant.at("branchTargets") == nlohmann::json::array({0x0904}),
-        "variant evidence associates the branch destination with the changed branch");
 }
 
 struct ObservedWrites {
@@ -304,11 +280,6 @@ static void testRepeatedSameValueOpcodeWrites() {
             evidence.at("generations")[0].at("sites")[0].at("differentOpcode").at("bytes") ==
                 nlohmann::json::array({0x38, 0x60, 0xff}),
         "execution-time evidence records the changed opcode before restoration");
-  const auto &variants = json.at("ExecutedInstructionVariants").at("generations")[1]
-                             .at("sites")[0].at("variants")[0];
-  check(variants.at("bytes") == nlohmann::json::array({0x38}) &&
-            variants.at("executions") == 1,
-        "changed opcode evidence remains available after redundant saves are suppressed");
 }
 
 struct DelayedSaveFixture {
@@ -429,21 +400,6 @@ static void testDelayedSameValueSavePreservesIntermediateOperands() {
   checkOperandSample(0x0400, 0x22, 3);
   checkOperandSample(0x0500, 0x55, 3);
 
-  const auto &variantGenerations = json.at("ExecutedInstructionVariants").at("generations");
-  auto hasVariant = [&](size_t generation, uint16_t pc, uint8_t operand) {
-    for (const auto &site : variantGenerations[generation].at("sites")) {
-      if (site.at("pc") != pc)
-        continue;
-      for (const auto &variant : site.at("variants"))
-        if (variant.at("bytes") == nlohmann::json::array({0xa9, operand}))
-          return variant.at("executions") == 1;
-    }
-    return false;
-  };
-  check(hasVariant(0, 0x0400, 0x22) && hasVariant(0, 0x0400, 0x33) &&
-            hasVariant(0, 0x0400, 0x77) && hasVariant(0, 0x0500, 0x55) &&
-            hasVariant(0, 0x0500, 0x66) && hasVariant(0, 0x0500, 0x88),
-        "all intermediate operand versions survive in the coalesced generation");
 }
 
 static void testComputedStoresAndRestore() {

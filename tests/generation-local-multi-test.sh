@@ -155,22 +155,17 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
     del changed["Disk2Mounted"]
     check(changed, b"Incompatible run-data machine mapping", "--disk2-rom=absent")
     changed = copy.deepcopy(recording)
-    changed["ExecutedInstructionVariants"]["version"] = 2
-    check(changed, b"Invalid ExecutedInstructionVariants")
-    changed = copy.deepcopy(recording)
     changed["GenerationInstructionEvidence"]["version"] = 2
     check(changed, b"Invalid GenerationInstructionEvidence")
     changed = copy.deepcopy(recording)
     del changed["BaseStats"]
     changed["generations"] = []
     changed.pop("GenerationInstructionEvidence", None)
-    changed.pop("ExecutedInstructionVariants", None)
     check(changed, b"no startup registers")
 
     legacy = copy.deepcopy(recording)
     del legacy["Disk2Mounted"]
     legacy.pop("GenerationInstructionEvidence", None)
-    legacy.pop("ExecutedInstructionVariants", None)
     first, second = directory / "legacy-a.json", directory / "legacy-b.json"
     first.write_text(json.dumps(legacy))
     second.write_text(json.dumps(legacy))
@@ -209,7 +204,7 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
     assert len(trimmed_data["generations"]) == 1
     for field in ("BaseStats", "Disk2Mounted", "BranchTargets", "Branches", "FirstInstructions"):
         assert trimmed_data[field] == original[field]
-    for field in ("GenerationInstructionEvidence", "ExecutedInstructionVariants"):
+    for field in ("GenerationInstructionEvidence",):
         section = trimmed_data[field]
         assert all(g["generation"] < 1 for g in section["generations"])
 

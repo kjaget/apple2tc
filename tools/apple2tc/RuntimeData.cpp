@@ -18,9 +18,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
-#include <limits>
 #include <map>
-#include <set>
 #include <stdexcept>
 
 using json = nlohmann::json;
@@ -79,103 +77,6 @@ loadSegmentBytes(const json &value, uint16_t addr, const std::string &path) {
     bytes.push_back(entry.get<uint8_t>());
   }
   return bytes;
-}
-
-static void loadExecutedInstructionVariants(
-    const json &value, RuntimeData &data, const std::string &path) {
-  const std::string error = "Invalid ExecutedInstructionVariants in " + path;
-  if (!value.is_object() || !value.contains("version") ||
-      !value["version"].is_number_integer() || value["version"] != 1 ||
-      !value.contains("generations") || !value["generations"].is_array() ||
-      value["generations"].size() != data.generations.size() || !data.firstInstructions)
-    throw std::runtime_error(error);
-
-  std::vector<RuntimeData::GenerationInstructionVariants> generations;
-  generations.reserve(data.generations.size());
-  for (size_t generation = 0; generation < value["generations"].size(); ++generation) {
-    const auto &jsonGeneration = value["generations"][generation];
-    if (!jsonGeneration.is_object() || !jsonGeneration.contains("generation") ||
-        !jsonGeneration["generation"].is_number_integer() ||
-        jsonGeneration["generation"] != generation || !jsonGeneration.contains("sites") ||
-        !jsonGeneration["sites"].is_array())
-      throw std::runtime_error(error);
-
-    RuntimeData::GenerationInstructionVariants parsedGeneration;
-    std::set<uint16_t> seenSites;
-    for (const auto &site : jsonGeneration["sites"]) {
-      if (!site.is_object() || !site.contains("pc") || !site["pc"].is_number_integer() ||
-          site["pc"] < 0 || site["pc"] >= 0xC000 || !site.contains("mapping") ||
-          site["mapping"] != "main-ram" || !site.contains("variants") ||
-          !site["variants"].is_array() || site["variants"].empty())
-        throw std::runtime_error(error);
-      const uint16_t pc = site["pc"].get<uint16_t>();
-      const auto first = data.firstInstructions->find(pc);
-      if (first == data.firstInstructions->end() ||
-          !seenSites.insert(pc).second)
-        throw std::runtime_error(error);
-
-      std::set<RuntimeData::SeenVariant> seenVariants;
-      for (const auto &variant : site["variants"]) {
-        if (!variant.is_object() || !variant.contains("bytes") ||
-            !variant["bytes"].is_array() || variant["bytes"].empty() ||
-            variant["bytes"].size() > 3 || !variant.contains("executions") ||
-            !variant["executions"].is_number_integer() || variant["executions"] <= 0 ||
-            !variant.contains("instructionIndex") ||
-            !variant["instructionIndex"].is_number_integer() ||
-            variant["instructionIndex"] < 0 || !variant.contains("cycles") ||
-            !variant["cycles"].is_number_integer() || variant["cycles"] < 0 ||
-            variant["cycles"] > std::numeric_limits<unsigned>::max() ||
-            !variant.contains("regs") || !variant["regs"].is_object() ||
-            !variant.contains("branchTargets") || !variant["branchTargets"].is_array())
-          throw std::runtime_error(error);
-
-        RuntimeData::SeenVariant seenVariant;
-        for (const auto &byte : variant["bytes"]) {
-          if (!byte.is_number_integer() || byte < 0 || byte > 0xFF)
-            throw std::runtime_error(error);
-          seenVariant.push_back(byte.get<uint8_t>());
-        }
-        ThreeBytes instructionBytes{seenVariant.bytes()};
-        const CPUInst instruction = decodeInst(pc, instructionBytes);
-        if (instruction.size != seenVariant.size() ||
-            static_cast<unsigned>(pc) + instruction.size > 0xC000 ||
-            !std::memcmp(seenVariant.bytes().d, first->second.bytes.d, 3) ||
-            !seenVariants.insert(seenVariant).second)
-          throw std::runtime_error(error);
-
-        const auto &regs = variant["regs"];
-        auto validReg = [&](const char *key, unsigned max) {
-          return regs.contains(key) && regs[key].is_number_integer() &&
-              regs[key] >= 0 && regs[key] <= max;
-        };
-        if (!validReg("pc", 0xFFFF) || regs["pc"] != pc || !validReg("a", 0xFF) ||
-            !validReg("x", 0xFF) || !validReg("y", 0xFF) ||
-            !validReg("status", 0xFF) || !validReg("sp", 0xFF))
-          throw std::runtime_error(error);
-
-        RuntimeData::ExecutedInstructionVariant parsedVariant{
-            .pc = pc,
-            .mapping = "main-ram",
-            .bytes = seenVariant,
-            .executions = variant["executions"].get<uint64_t>(),
-            .instructionIndex = variant["instructionIndex"].get<uint64_t>(),
-            .cycles = variant["cycles"].get<unsigned>(),
-            .regs = loadRegs(regs),
-        };
-        for (const auto &target : variant["branchTargets"]) {
-          if (!target.is_number_integer() || target < 0 || target > 0xFFFF)
-            throw std::runtime_error(error);
-          const uint16_t address = target.get<uint16_t>();
-          if (parsedVariant.branchTargets.count(address) != 0)
-            throw std::runtime_error(error);
-          parsedVariant.branchTargets.insert(address);
-        }
-        parsedGeneration.variants.push_back(std::move(parsedVariant));
-      }
-    }
-    generations.push_back(std::move(parsedGeneration));
-  }
-  data.executedInstructionVariants = std::move(generations);
 }
 
 std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path,
@@ -313,10 +214,6 @@ std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path,
           Segment{.addr = addr, .bytes = std::move(bytes)});
     }
   }
-
-  it = root.find("ExecutedInstructionVariants");
-  if (it != root.end())
-    loadExecutedInstructionVariants(*it, *res, path);
 
   if (loadInstructionEvidence)
     res->instructionEvidence = parseInstructionEvidence(root, res.get(), path);
