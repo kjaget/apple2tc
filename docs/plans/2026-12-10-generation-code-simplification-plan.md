@@ -748,14 +748,18 @@ per-state data, and fold duplicates early.
   operand byte (offset >= 1) of an instruction in `r`'s decoded blocks and the
   PC of that instruction is in the final `dynamicOperands` set. If any
   difference fails the check, `s` becomes its own representative. Verify with
-  `cmp` against the unfolded output on first512/2048/8000.
+  `cmp` against the unfolded output on first512/2048/8000. Gate evaluation
+  after S3.5: first8000 took 26.03 s / 2.35 GB across 2,047 representatives;
+  per-state disassembly was 7.16 s versus 17.03 s in `emit`, so this gate is
+  not met and S3.6 was not started. Generated C still matches S0.1.
 * [ ] **S3.7 [GATE] D4 Delta disassembly (research only).** Do not start
   without approval. Sketch to evaluate: disassemble the base state once; for
   each state, re-decode only blocks that contain a byte differing from base and
   whose entry/leader set could change; share all other blocks by handle. Needs
   proof that block boundaries (leaders from other blocks' control flow) are
-  unaffected, so it is a design task, not a mechanical one.
-* [ ] **S3.8 Do not statically decode ROM beyond recorded code (B6).**
+  unaffected, so it is a design task, not a mechanical one. Deferred by user
+  while S3.8 proceeds.
+* [x] **S3.8 Do not statically decode ROM beyond recorded code (B6).**
   In `Disas::canDecodeCode`, for generation mode, stop returning `true` for
   every read-only mapped address `>= $C100`: accept only addresses in
   `observedCode_` (recorded first-observed bytes), plus the explicitly
@@ -766,7 +770,15 @@ per-state data, and fold duplicates early.
   `generation-local-multi-test.sh` ROM cases (`--rom` entries `$F000/$F030`),
   and the Bolo stub count. If any executed ROM instruction in a recording
   yields a stub, print it once at generation time (it makes the generated
-  program stop at run time).
+  program stop at run time). Verified: the multi-recording/ROM and fallthrough
+  tests passed; the generated Bolo C compiled and its non-ROM instruction
+  bodies were semantically unchanged. On first8000, ROM dispatch entries fell
+  from 1,052 (all unsupported stubs) to one recorded ROM stub at `$D43C`, which
+  is reported once. Total unsupported stubs fell from 1,083 to 32. Runtime was
+  25.09 s / 1.79 GB versus 33.13 s / 2.35 GB for S3.5, and the change is limited
+  to the S0.1 comparison's ROM cases plus three unreachable, invalid non-ROM
+  stubs (`$0090`, `$00B1`, `$00B7`) that had been discovered only through static
+  ROM paths. The user accepted those three removals.
 
 ## Stage S4: new planner and variant-table emitter  [GATE] D1, D3
 

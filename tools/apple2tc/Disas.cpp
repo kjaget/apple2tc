@@ -116,13 +116,15 @@ void Disas::loadBinary(uint16_t addr, const uint8_t *data, size_t len, bool anno
     printf("// Loaded binary at [$%04X..$%04X]\n", addr, (uint16_t)(addr + len - 1));
 }
 
-void Disas::loadROM(const uint8_t *data, size_t len) {
+void Disas::loadROM(const uint8_t *data, size_t len, bool inputROM) {
   if (len == 0)
     return;
   if (len > 0x10000)
     throw std::range_error("ROM is too large");
   const uint16_t start = 0x10000 - len;
   addMemRange(MemRange(start, 0xFFFF, false));
+  if (inputROM)
+    inputROMRange_ = Range{start, 0xFFFF};
   memcpy(memory_ + start, data, len);
   fprintf(stderr, "Auto-loaded Apple II ROM\n");
 }
@@ -480,7 +482,8 @@ void Disas::cacheDisassemblyBodies() {
 
   for (auto it = asmBlocks_.begin(); it != asmBlocks_.end(); ++it) {
     AsmBlock &block = it->second;
-    if (!block.size() || overlappingBlocks.count(it->first))
+    if (!block.size() || overlappingBlocks.count(it->first) ||
+        !canDecodeCode(static_cast<uint16_t>(it->first)))
       continue;
 
     DisassemblyBodySignature signature{
@@ -598,8 +601,12 @@ void Disas::compactGenerationBlocks() {
     std::shared_ptr<const DecodedInstructionBody> decodedBody = block.decodedBody();
     if (!decodedBody) {
       DecodedInstructionBody decoded;
-      for (const auto &instruction : block.instructions(this))
-        decoded.push_back(instruction);
+      if (canDecodeCode(static_cast<uint16_t>(address))) {
+        for (const auto &instruction : block.instructions(this))
+          decoded.push_back(instruction);
+      } else {
+        decoded.emplace_back(static_cast<uint16_t>(address), CPUInst::invalid());
+      }
       decodedBody =
           std::make_shared<const DecodedInstructionBody>(std::move(decoded));
     }
@@ -685,12 +692,10 @@ void Disas::seedGenerationFirstInstructions() {
       throw std::runtime_error(format(
           "generation output cannot materialize executable code in I/O at $%04X",
           pc));
-    if (pc >= 0xC100 && pc < 0xD000) {
+    if (pc >= 0xC100) {
       observedCode_.emplace(pc, instruction.bytes);
       continue;
     }
-    if (pc >= 0xD000)
-      continue;
     CPUInst inst = decodeInst(pc, instruction.bytes);
     if ((uint32_t)pc + inst.size > A2_IO_RANGE_START)
       throw std::runtime_error(format(
@@ -786,7 +791,7 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
     std::optional<bool> disk2ROM, bool inputROM, std::shared_ptr<const RuntimeData> runData) {
   Disas materializer(runDataPath);
   if (inputROM)
-    materializer.loadROM(binary, len);
+    materializer.loadROM(binary, len, true);
   else
     materializer.loadBinary(binaryStart, binary, len, false);
   if (disk2ROM)

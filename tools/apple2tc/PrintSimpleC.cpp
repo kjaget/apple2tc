@@ -1753,6 +1753,23 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
   if (semanticReport)
     reportLocalContinuations(
         semanticReport, sharedEvidence, continuations, continuationEntries);
+  std::set<uint16_t> executedROMStubInstructions;
+  for (uint16_t entry : unsupported) {
+    if (entry < 0xC100)
+      continue;
+    for (Disas *state : states_) {
+      const CompactAsmBlock *block = state->findCompactBlock(entry);
+      if (!block)
+        continue;
+      for (const auto &[pc, instruction] : block->instructions(state))
+        if (pc >= 0xC100 && state->observedCode_.count(pc))
+          executedROMStubInstructions.insert(pc);
+    }
+  }
+  for (uint16_t pc : executedROMStubInstructions)
+    fprintf(stderr,
+            "Warning: executed ROM instruction at $%04X will stop in an unsupported local stub\n",
+            pc);
   base.printSimpleCPrologue(f, disk2ROM, !trackedUnits.empty());
   if (!trackedUnits.empty())
     emitLocalValidity(f, trackedUnits, trackedSignatures);

@@ -492,7 +492,7 @@ public:
   ~Disas();
 
   void loadBinary(uint16_t addr, const uint8_t *data, size_t len, bool announce = true);
-  void loadROM(const uint8_t *data, size_t len);
+  void loadROM(const uint8_t *data, size_t len, bool inputROM = false);
   void loadDisk2ROM(void);
 
   [[nodiscard]] std::optional<uint16_t> getStart() const {
@@ -622,11 +622,14 @@ public:
 
   bool canDecodeCode(uint16_t addr) const {
     if (generationMode_ && addr >= 0xC100) {
-      const auto range = findMemRange(addr);
-      if (range != memRanges_.end() && !range->writable)
+      if (inputROMRange_ && addr >= inputROMRange_->from && addr <= inputROMRange_->to)
         return true;
-      if (addr < 0xD000)
-        return observedCode_.count(addr) != 0;
+      if (addr >= 0xC600 && addr <= 0xC6FF) {
+        const auto range = findMemRange(addr);
+        if (range != memRanges_.end() && !range->writable)
+          return true;
+      }
+      return observedCode_.count(addr) != 0;
     }
     return !recordedOnly_[addr] || observedCode_.count(addr);
   }
@@ -750,6 +753,7 @@ private:
   bool useFirstObserved_ = false;
   bool generationMode_ = false;
   std::optional<unsigned> generationIndex_{};
+  std::optional<Range> inputROMRange_{};
   /// 0 is base memory, 1 is FirstInstructions, and 2 is a saved segment.
   std::vector<uint8_t> generationByteProvenance_{};
 

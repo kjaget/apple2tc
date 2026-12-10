@@ -443,7 +443,7 @@ int main(int argc, char **argv) {
       dis->setInlineStr(loadInlineStr(inlineStrPath));
     }
     if (rom) {
-      dis->loadROM(binary.data(), binary.size());
+      dis->loadROM(binary.data(), binary.size(), true);
       dis->setStart(dis->peek16(0xFFFC));
     } else {
       dis->loadBinary(start, binary.data(), binary.size());
@@ -484,7 +484,7 @@ int main(int argc, char **argv) {
             if (selectedDisk2ROM)
               state->setDisk2ROM(*selectedDisk2ROM);
             if (rom) {
-              state->loadROM(binary.data(), binary.size());
+              state->loadROM(binary.data(), binary.size(), true);
               state->setStart(state->peek16(0xFFFC));
             } else {
               state->loadBinary(start, binary.data(), binary.size());
