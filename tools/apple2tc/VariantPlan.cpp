@@ -12,6 +12,7 @@
 #include "apple2tc/support.h"
 
 #include <algorithm>
+#include <iterator>
 #include <stdexcept>
 
 namespace variant_plan {
@@ -120,6 +121,34 @@ std::set<uint16_t> computeDynamicOperands(
     }
 
   return dynamicOperands;
+}
+
+StateVirtualBlocks collectVirtualBlocks(
+    const std::vector<Disas *> &states, const std::set<uint16_t> &variableSites,
+    const std::set<uint16_t> &dynamicOperands) {
+  StateVirtualBlocks stateBlocks(states.size());
+  for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
+    const Disas &state = *states[stateIndex];
+    for (auto handle : state.compactBlocks()) {
+      const auto &block = state.compactBlock(handle);
+      if (!state.canDecodeCode(static_cast<uint16_t>(block.addr())))
+        continue;
+
+      BlockInstructions decodedBlock{
+          static_cast<uint16_t>(block.addr()), {}, {}, block.misaligned(), block.invalid()};
+      for (const auto &instruction : block.instructions(&state))
+        decodedBlock.instructions.emplace_back(instruction.first, instruction.second);
+      for (size_t successor = 0; successor < block.successorCount_; ++successor)
+        decodedBlock.successors.push_back(block.successors_[successor]);
+
+      auto virtualBlocks = splitVirtualBlock(decodedBlock, variableSites, dynamicOperands);
+      stateBlocks[stateIndex].insert(
+          stateBlocks[stateIndex].end(),
+          std::make_move_iterator(virtualBlocks.begin()),
+          std::make_move_iterator(virtualBlocks.end()));
+    }
+  }
+  return stateBlocks;
 }
 
 } // namespace variant_plan

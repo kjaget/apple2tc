@@ -802,7 +802,7 @@ Bolo-specific shape (section 0).
   the S3.8 output byte-for-byte (1,794,327 bytes) using the same run-data input.
   `generation-local-behavior-test.py` still reports the failures listed in
   section 1.7, which were confirmed against the clean S3.2 baseline.
-* [ ] **S4.2 Virtual blocks and the split rule (class 7, fixes B1).**
+* [x] **S4.2 Virtual blocks and the split rule (class 7, fixes B1).**
   Work on each state's decoded compact blocks without changing `Disas`. For
   every block `B` with instructions `I0..In`, process from the last
   instruction backwards and cut `B` immediately after `Ii` (`i < n`) when
@@ -824,7 +824,13 @@ Bolo-specific shape (section 0).
   split anywhere else (section 0): no split because a block has many sites, no
   split before a site, no split per instruction. A store that cannot hit a site
   of its own block leaves the block whole. The rule must be written once, in
-  one function, and applied identically to every state.
+  one function, and applied identically to every state. Implemented the shared
+  write-hazard helpers and reverse-order split planner in `VariantPlan`; each
+  virtual block records an instruction range, successors, and its fallthrough
+  entry. Verified: planner/unit target builds and passes, multi-recording and
+  fallthrough integration tests pass, and first8000 Bolo output remains
+  byte-identical to S3.8 (1,794,327 bytes). Emission remains unchanged until
+  S4.6.
 * [ ] **S4.3 Body identity.**
   Define `struct BodyKey { std::vector<InstKey> insts; std::vector<uint32_t>
   successors; bool misaligned, invalid; }` where `InstKey` is

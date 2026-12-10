@@ -9,9 +9,12 @@
 
 #include "SemanticBody.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <set>
+#include <utility>
 #include <vector>
 
 class Disas;
@@ -19,11 +22,160 @@ class Disas;
 namespace variant_plan {
 
 using StateCode = std::vector<std::map<uint16_t, CPUInst>>;
+using Instruction = std::pair<uint16_t, CPUInst>;
+
+struct BlockInstructions {
+  uint16_t entry;
+  std::vector<Instruction> instructions;
+  std::vector<uint32_t> successors;
+  bool misaligned;
+  bool invalid;
+};
+
+struct VirtualBlock {
+  uint16_t entry;
+  uint16_t sourceBlock;
+  size_t instructionBegin;
+  size_t instructionEnd;
+  std::vector<uint32_t> successors;
+  bool misaligned;
+  bool invalid;
+  std::optional<uint16_t> fallthroughEntry;
+};
+
+using StateVirtualBlocks = std::vector<std::vector<VirtualBlock>>;
 
 StateCode collectStateCode(const std::vector<Disas *> &states);
 std::set<uint16_t> computeDynamicOperands(const std::vector<Disas *> &states);
 std::set<uint16_t> computeDynamicOperands(
     const std::vector<Disas *> &states, const StateCode &stateCode);
+StateVirtualBlocks collectVirtualBlocks(
+    const std::vector<Disas *> &states, const std::set<uint16_t> &variableSites,
+    const std::set<uint16_t> &dynamicOperands);
+
+inline bool instructionWritesMemory(CPUInst inst) {
+  switch (inst.kind) {
+  case CPUInstKind::ASL:
+  case CPUInstKind::LSR:
+  case CPUInstKind::ROL:
+  case CPUInstKind::ROR:
+    return inst.addrMode != CPUAddrMode::A;
+  case CPUInstKind::BRK:
+  case CPUInstKind::DEC:
+  case CPUInstKind::INC:
+  case CPUInstKind::JSR:
+  case CPUInstKind::PHA:
+  case CPUInstKind::PHP:
+  case CPUInstKind::STA:
+  case CPUInstKind::STX:
+  case CPUInstKind::STY:
+    return true;
+  default:
+    return false;
+  }
+}
+
+inline bool memoryWriteMayHitSuffix(CPUInst inst, const std::set<uint16_t> &suffixBytes) {
+  if (suffixBytes.empty())
+    return false;
+
+  const auto containsRange = [&suffixBytes](uint16_t start, uint16_t end) {
+    const auto it = suffixBytes.lower_bound(start);
+    return it != suffixBytes.end() && *it <= end;
+  };
+  if (inst.kind == CPUInstKind::BRK || inst.kind == CPUInstKind::JSR ||
+      inst.kind == CPUInstKind::PHA || inst.kind == CPUInstKind::PHP)
+    return containsRange(0x0100, 0x01ff);
+
+  switch (inst.addrMode) {
+  case CPUAddrMode::Abs:
+    return suffixBytes.count(inst.operand) != 0;
+  case CPUAddrMode::Zpg:
+    return suffixBytes.count(static_cast<uint8_t>(inst.operand)) != 0;
+  case CPUAddrMode::Abs_X:
+  case CPUAddrMode::Abs_Y:
+    if (static_cast<uint32_t>(inst.operand) + 0xff <= 0xffff)
+      return containsRange(inst.operand, static_cast<uint16_t>(inst.operand + 0xff));
+    return containsRange(inst.operand, 0xffff) ||
+           containsRange(0, static_cast<uint16_t>(inst.operand + 0xff));
+  case CPUAddrMode::Zpg_X:
+  case CPUAddrMode::Zpg_Y:
+    return containsRange(0, 0x00ff);
+  case CPUAddrMode::Ind:
+  case CPUAddrMode::X_Ind:
+  case CPUAddrMode::Ind_Y:
+    return true;
+  case CPUAddrMode::A:
+  case CPUAddrMode::Imm:
+  case CPUAddrMode::Implied:
+  case CPUAddrMode::Rel:
+  case CPUAddrMode::_last:
+  case CPUAddrMode::_invalid:
+    return true;
+  }
+  return true;
+}
+
+inline std::vector<VirtualBlock> splitVirtualBlock(
+    const BlockInstructions &block, const std::set<uint16_t> &variableSites,
+    const std::set<uint16_t> &dynamicOperands) {
+  const size_t instructionCount = block.instructions.size();
+  std::vector<bool> splitAfter(instructionCount, false);
+  std::set<uint16_t> suffixSites;
+  for (size_t i = instructionCount; i-- > 0;) {
+    const auto &[pc, inst] = block.instructions[i];
+    if (i + 1 < instructionCount && !suffixSites.empty() &&
+        instructionWritesMemory(inst) &&
+        (dynamicOperands.count(pc) || memoryWriteMayHitSuffix(inst, suffixSites)))
+      splitAfter[i] = true;
+
+    for (unsigned offset = 0; offset < inst.size; ++offset) {
+      const uint32_t address = static_cast<uint32_t>(pc) + offset;
+      if (address > 0xffff)
+        break;
+      if (variableSites.count(static_cast<uint16_t>(address)) &&
+          (offset == 0 || !dynamicOperands.count(pc)))
+        suffixSites.insert(static_cast<uint16_t>(address));
+    }
+  }
+
+  std::vector<VirtualBlock> result;
+  if (instructionCount == 0) {
+    result.push_back(
+        {block.entry, block.entry, 0, 0, block.successors, block.misaligned, block.invalid,
+         std::nullopt});
+    return result;
+  }
+
+  size_t rangeStart = 0;
+  for (size_t i = 0; i < instructionCount; ++i) {
+    if (i + 1 < instructionCount && !splitAfter[i])
+      continue;
+
+    VirtualBlock virtualBlock{
+        block.instructions[rangeStart].first,
+        block.entry,
+        rangeStart,
+        i + 1,
+        {},
+        rangeStart == 0 && block.misaligned,
+        i + 1 == instructionCount && block.invalid,
+        std::nullopt,
+    };
+    if (i + 1 < instructionCount) {
+      const uint16_t nextEntry = block.instructions[i + 1].first;
+      virtualBlock.successors.push_back(nextEntry);
+      virtualBlock.fallthroughEntry = nextEntry;
+    } else {
+      virtualBlock.successors = block.successors;
+      if (!block.successors.empty() && block.successors.front() < 0x10000)
+        virtualBlock.fallthroughEntry = static_cast<uint16_t>(block.successors.front());
+    }
+    result.push_back(std::move(virtualBlock));
+    rangeStart = i + 1;
+  }
+  return result;
+}
 
 inline std::set<uint16_t> variableSites(const semantic_body::SharedEvidence &evidence) {
   std::set<uint16_t> sites;

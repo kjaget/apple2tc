@@ -65,6 +65,8 @@ static int fprintf(SimpleCWriter *f, const char *format, ...) {
 namespace {
 
 using SimpleCCode = std::map<uint16_t, CPUInst>;
+using variant_plan::instructionWritesMemory;
+using variant_plan::memoryWriteMayHitSuffix;
 
 static bool sameCode(const SimpleCCode &a, const SimpleCCode &b) {
   if (a.size() != b.size())
@@ -100,75 +102,6 @@ static bool simpleCInstFallsThrough(CPUInst inst) {
   default:
     return true;
   }
-}
-
-static bool instructionWritesMemory(CPUInst inst) {
-  switch (inst.kind) {
-  case CPUInstKind::ASL:
-  case CPUInstKind::LSR:
-  case CPUInstKind::ROL:
-  case CPUInstKind::ROR:
-    return inst.addrMode != CPUAddrMode::A;
-  case CPUInstKind::BRK:
-  case CPUInstKind::DEC:
-  case CPUInstKind::INC:
-  case CPUInstKind::JSR:
-  case CPUInstKind::PHA:
-  case CPUInstKind::PHP:
-  case CPUInstKind::STA:
-  case CPUInstKind::STX:
-  case CPUInstKind::STY:
-    return true;
-  default:
-    return false;
-  }
-}
-
-static bool memorySuffixContainsRange(const std::set<uint16_t> &suffixBytes,
-                                      uint16_t start,
-                                      uint16_t end) {
-  auto it = suffixBytes.lower_bound(start);
-  return it != suffixBytes.end() && *it <= end;
-}
-
-static bool memoryWriteMayHitSuffix(CPUInst inst, const std::set<uint16_t> &suffixBytes) {
-  if (suffixBytes.empty())
-    return false;
-
-  if (inst.kind == CPUInstKind::BRK || inst.kind == CPUInstKind::JSR ||
-      inst.kind == CPUInstKind::PHA || inst.kind == CPUInstKind::PHP) {
-    return memorySuffixContainsRange(suffixBytes, 0x0100, 0x01ff);
-  }
-
-  switch (inst.addrMode) {
-  case CPUAddrMode::Abs:
-    return suffixBytes.count(inst.operand) != 0;
-  case CPUAddrMode::Zpg:
-    return suffixBytes.count((uint8_t)inst.operand) != 0;
-  case CPUAddrMode::Abs_X:
-  case CPUAddrMode::Abs_Y:
-    if ((uint32_t)inst.operand + 0xff <= 0xffff)
-      return memorySuffixContainsRange(
-          suffixBytes, inst.operand, (uint16_t)(inst.operand + 0xff));
-    return memorySuffixContainsRange(suffixBytes, inst.operand, 0xffff) ||
-           memorySuffixContainsRange(
-               suffixBytes, 0, (uint16_t)(inst.operand + 0xff));
-  case CPUAddrMode::Zpg_X:
-  case CPUAddrMode::Zpg_Y:
-    return memorySuffixContainsRange(suffixBytes, 0, 0x00ff);
-  case CPUAddrMode::Ind:
-  case CPUAddrMode::X_Ind:
-  case CPUAddrMode::Ind_Y:
-    return true;
-  case CPUAddrMode::A:
-  case CPUAddrMode::Imm:
-  case CPUAddrMode::Implied:
-  case CPUAddrMode::Rel:
-  case CPUAddrMode::_last:
-  case CPUAddrMode::_invalid:
-    return true;
-  }
-  return true;
 }
 
 } // namespace
