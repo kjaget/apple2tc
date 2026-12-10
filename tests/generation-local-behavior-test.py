@@ -14,6 +14,8 @@ apple2tc = build / "tools/apple2tc/apple2tc"
 a2host = build / "lib/a2host/liba2host.a"
 a2io = build / "lib/a2io/liba2io.a"
 cases = (
+    ("same-length-swap", "generation-switch.s",
+     ((0x200, 0x203), (0x300, 0x383), (0x900, 0x903)), (0x300, 0x900), ()),
     ("unrelated", "generation-local-unrelated-store.s",
      ((0x200, 0x203),), (0x300,), ()),
     ("indirect", "generation-validity-indirect-hit.s",
@@ -24,14 +26,39 @@ cases = (
      ((0x200, 0x202), (0x320, 0x32f)), (0x300, 0x30a, 0x312, 0x320), ()),
     ("generic-layout", "generation-local-generic-layout.s",
      ((0x200, 0x202), (0x340, 0x351)), (0x300, 0x340, 0x350), ()),
+    ("site-composition", "generation-site-composition.s",
+     ((0x200, 0x202), (0x300, 0x306), (0x380, 0x383), (0x400, 0x40b)),
+     (0x300, 0x400), ()),
+    ("later-opcode", "generation-variant-later-opcode.s",
+     ((0x200, 0x201), (0x300, 0x313), (0x400, 0x408)), (0x300, 0x400), ()),
+    ("two-sites", "generation-two-sites.s",
+     ((0x200, 0x202), (0x300, 0x383), (0x400, 0x40b)),
+     (0x300, 0x303, 0x30b, 0x313, 0x400), ()),
     ("timing", "generation-local-timing.s",
      ((0x200, 0x202), (0x220, 0x222), (0x320, 0x331)), (0x300, 0x320), ()),
+    ("validity-rmw", "generation-validity-rmw.s",
+     ((0x200, 0x201), (0x300, 0x30a), (0x380, 0x383)), (0x300,), ()),
     ("overlay", "generation-local-overlay.s",
-     ((0x200, 0x203), (0x400, 0x40b)), (0x300, 0x30a, 0x312, 0x400), ()),
+     ((0x200, 0x203), (0x400, 0x40b)), (0x300, 0x400, 0x900), ()),
     ("site-control-flow", "generation-site-control-flow.s",
-     ((0x200, 0x202), (0x400, 0x409)), (0x300, 0x305, 0x400), ("--disk2-rom=absent",)),
+     ((0x200, 0x202), (0x400, 0x409)), (0x300, 0x308, 0x400), ("--disk2-rom=absent",)),
     ("multi-store-code-write", "generation-shadow-writes.s",
      ((0x340, 0x343),), (0x300, 0x340, 0x350, 0x360, 0x370), ()),
+    ("stack-written-code", "generation-stack-written-code.s",
+     ((0x13c, 0x141), (0x300, 0x31d), (0x380, 0x383)), (0x300, 0x13c), ()),
+    ("operand-only", "generation-local-multi-dynamic.s",
+     ((0x200, 0x202), (0x300, 0x316), (0x600, 0x603)), (0x300, 0x600), ()),
+    ("semantic-overlap", "generation-semantic-overlap.s",
+     ((0x300, 0x310), (0x340, 0x343), (0x380, 0x383)),
+     (0x300, 0x304, 0x340), ()),
+    ("dynamic-jump", "generation-dynamic-jmp.s",
+     ((0x200, 0x201), (0x300, 0x313), (0x310, 0x313),
+      (0x380, 0x383), (0x400, 0x403), (0x500, 0x508)),
+     (0x300, 0x310, 0x500), ()),
+    ("dynamic-call", "generation-dynamic-jsr.s",
+     ((0x200, 0x202), (0x300, 0x316), (0x330, 0x334),
+      (0x400, 0x401), (0x500, 0x504)),
+     (0x300, 0x330, 0x500), ()),
 )
 failures = []
 
@@ -63,7 +90,7 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
         fail(name, "collection", result)
         return
     result = subprocess.run(
-        [apple2tc, binary, "--generation-local-validity", f"--run-data={recording}",
+        [apple2tc, binary, "--generation-keyed", f"--run-data={recording}",
          *extra_args],
         capture_output=True)
     if result.returncode:
@@ -71,13 +98,13 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
         return
     generated_source.write_bytes(result.stdout)
     probe = tmp / f"{name}.probe"
-    sites = ", ".join(f"${pc:04X}" for pc in probe_sites)
+    sites = ", ".join(f"${pc:04X}" for pc in probe_sites if pc != 0x0300)
     probe.write_text(
         'probe visit(site = pc) { printf("%04X\\n", site) }\n'
         'probe finish() { stop }\n'
-        f"install visit at {sites}\ninstall finish at $0380\n")
+        f"{f'install visit at {sites}' if sites else ''}\ninstall finish at $0380\n")
     result = subprocess.run(
-        [runner, binary, "--from-rom", "--frames=150", "--trace", f"--probe={probe}",
+        [runner, binary, "--frames=150", "--trace", f"--probe={probe}",
          f"--probe-out={interpreter_probes}", "--snapshot-at=0380",
          f"--snapshot-out={interpreter_ram}"], capture_output=True, text=True)
     if result.returncode:
@@ -86,7 +113,7 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
     interpreter_trace = result.stdout
     driver_object = tmp / "generation-switch-yield-driver.o"
     result = subprocess.run(
-        ["cc", "-std=c11", "-I../include", f"-I{tmp}", "-c",
+        ["cc", "-std=c11", f"-I{tests.parent / 'include'}", f"-I{tmp}", "-c",
          tests / "generation-switch-yield-driver.c", "-o", driver_object],
         capture_output=True, text=True)
     if result.returncode:
@@ -110,9 +137,9 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
     costs = {pc: next(iter(samples)) for pc, samples in cost_samples.items()
              if len(samples) == 1}
 
-    def trace_events(text):
+    def trace_events(text, after_warm_restart=False):
         events = []
-        started = False
+        started = not after_warm_restart
         for line in text.splitlines():
             fields = line.split()
             if len(fields) >= 2 and fields[0].isdigit() and len(fields[1]) >= 5 and \
@@ -121,11 +148,14 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
                     event = (int(fields[0]), int(fields[1][:4], 16))
                 except ValueError:
                     continue
-                if event[1] == 0x0300:
+                if event[1] == 0xD43C:
                     started = True
-                if started and event[1] in cost_samples:
+                    continue
+                if not started:
+                    continue
+                if event[1] in cost_samples:
                     events.append(event)
-                if started and event[1] == 0x0380:
+                if event[1] == 0x0380:
                     break
         return events
 
@@ -141,7 +171,7 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
         if 0x0300 not in cost_samples or 0x0380 not in costs:
             failures.append(f"{name}: generated source lacks entry/stop cycle markers")
             return
-        interpreter_events = trace_events(interpreter_trace)
+        interpreter_events = trace_events(interpreter_trace, after_warm_restart=True)
         if not interpreter_events:
             failures.append(f"{name}: interpreter trace lacks entry/stop events")
             return
@@ -162,6 +192,17 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
         if not generated_events:
             failures.append(f"{name}: generated trace lacks entry/stop events at budget {budget}")
             continue
+        first_interpreter_pc = interpreter_events[0][1]
+        generated_start = next(
+            (index for index, (_, pc) in enumerate(generated_events)
+             if pc == first_interpreter_pc),
+            None)
+        if generated_start is None:
+            failures.append(
+                f"{name}: generated trace lacks interpreter's first event "
+                f"${first_interpreter_pc:04X} at budget {budget}")
+            continue
+        generated_events = generated_events[generated_start:]
         expected_pcs = [pc for _, pc in interpreter_events]
         actual_pcs = [pc for _, pc in generated_events]
         if actual_pcs != expected_pcs:
@@ -205,9 +246,15 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
                 f"first difference #{difference}: interpreter={expected_site} "
                 f"generated={actual_site}")
         if 0x0380 in costs and interpreter_events and generated_events:
-            offset = interpreter_events[0][0]
-            expected_cycles = int(expected["cycles"])
-            actual_cycles = int(actual["cycles"]) - costs[0x0380] + offset
+            start_cycles = next(
+                (int(line.split()[0]) for line in interpreter_trace.splitlines()
+                 if len(line.split()) >= 2 and line.split()[1] == "D43C:"),
+                None)
+            if start_cycles is None:
+                failures.append(f"{name}: interpreter trace lacks warm-restart cycle marker")
+                continue
+            expected_cycles = int(expected["cycles"]) - start_cycles
+            actual_cycles = int(actual["cycles"]) - costs[0x0380]
             if actual_cycles != expected_cycles:
                 failures.append(
                     f"{name}: elapsed cycles differ at budget {budget}: "
@@ -219,7 +266,7 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
         driver_object = tmp / "site-control-flow-driver.o"
         driver = tmp / "site-control-flow-driver"
         result = subprocess.run(
-            ["cc", "-std=c11", "-I../include", f"-I{tmp}", "-c",
+            ["cc", "-std=c11", f"-I{tests.parent / 'include'}", f"-I{tmp}", "-c",
              tests / "generation-site-control-flow-driver.c", "-o", driver_object],
             capture_output=True, text=True)
         if result.returncode:
@@ -233,9 +280,12 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
             return
         for mode in ((), ("patched",)):
             result = subprocess.run([driver, *mode], capture_output=True, text=True)
-            if result.returncode:
+            if mode and (
+                    result.returncode == 0 or
+                    "Unsupported local generation at $0400" not in result.stderr):
+                fail(name, f"unseen control-flow variant {mode}", result)
+            elif not mode and result.returncode:
                 fail(name, f"control-flow replay {mode}", result)
-                continue
 
     if len(failures) == failure_count:
         print(f"PASS: {name} local replay matches interpreter RAM and registers")

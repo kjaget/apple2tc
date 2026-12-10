@@ -912,29 +912,22 @@ Bolo-specific shape (section 0).
   pass. First8000 Bolo generated C compiled at 1,498,932 bytes (24.49 s /
   1,955,036 KiB), with 320 variant lookups and one unsupported stub at `$D43C`;
   it contains no legacy validity runtime references.
-* [ ] **S4.7 Tests and acceptance.**
-  * Add the fixtures of section 7 (each is a few lines) and compare generated
-    output against `a2run` for RAM, registers and cycles, in the same style as
-    `generation-local-behavior-test.py`.
-  * Flip `generation-same-block` in `generation-local-multi-test.sh` from
-    "expect `Unsupported local generation at $0300`" to "must match the
-    interpreter" (D3).
-  * `python3 tests/generation-local-behavior-test.py build`: `unrelated`,
-    `indirect`, `indexed`, `timing` must pass without any per-fixture rule.
-    Fix B3 (`ldx #$00` in the fixture; same entry mode for collection and
-    replay) and B4 (probe only real block entries) in the test, not the
-    generator.
-  * `generation-local-multi-test.sh`: remove the three `grep` checks for
-    `a2_local_sparse_unit_t`, `a2_local_sparse_initialize`, and
-    `a2_local_signature_t`; keep every behavioral assertion (including
-    `Invalid local code at $0500`, reversed-order run-data output equality).
-  * `generation-local-fallthrough-split-test.sh`: delete the `grep` for
-    `fall-through prefix` and the exact `CYCLES(...)` lines; keep the replay
-    comparison against the interpreter. If it fails, apply D2.
-  * Bolo probe 4.1: time and RSS at or below the S3 results; output smaller than
-    the 1.93 MB baseline; Bolo replay from S0.2 gets at least as far.
-  * Count of `Unsupported local generation` stubs below `$C000` in the full
-    Bolo output must drop from 45 (B5); the ROM stub count must not increase.
+* [x] **S4.7 Tests and acceptance.**
+  Added section 7 fixtures and interpreter comparisons; all 19 behavior
+  fixtures pass, including RAM/register checks. Same-block and multi-recording
+  checks (including fail-closed `$0500` and reversed-order output equality),
+  fallthrough replay, planner tests, and Python syntax validation pass. Removed
+  the specified output-shape greps while retaining behavioral assertions; B3
+  and B4 are fixed in the test harness.
+
+  Normalized the first8000 run-data with `runtrim.py --compact` so recorded
+  opcode variants are available to the loader. Keyed generation completed in
+  24.32 s / 1,498,684 KiB and produced 1,857,754 bytes, below the S3.8 time/RSS
+  and the 1,932,898-byte baseline. The compiled replay produced 728 frame
+  hashes and stopped at `$9E17` during frame 728, matching the S0.2 stopping
+  point. The normalized full recording compacted to 23,549 generations and
+  generated 2,751,102 bytes in 82.06 s / 4,799,052 KiB; it has zero RAM
+  unsupported stubs and one ROM stub at `$D43C`, with no ROM-stub increase.
 
 ## Stage S5: delete the superseded machinery  [GATE] D2
 

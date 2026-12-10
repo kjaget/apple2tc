@@ -1,4 +1,5 @@
         org     $300
+        ldx     #$00
         lda     #$44
         jsr     routine
         jmp     done

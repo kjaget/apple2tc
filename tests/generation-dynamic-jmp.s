@@ -13,8 +13,11 @@ dynamic:
 old_target:
         jmp     old_target
 
+        org     $380
+done:   jmp     done
+
         org     $500
 new_target:
         lda     #$5a
         sta     $0200
-        jmp     new_target
+        jmp     done

@@ -39,10 +39,6 @@ grep -q 'case 0x0343' "$tmp/generated.c"
 grep -q 'case 0x0350' "$tmp/generated.c"
 grep -q 'case 0x0353' "$tmp/generated.c"
 grep -q 'case 0x0356' "$tmp/generated.c"
-grep -A20 'case 0x0350:' "$tmp/generated.c" | grep 'fall-through prefix' >/dev/null
-grep -Fq 'CYCLES(0x0340, 4);' "$tmp/generated.c"
-grep -Fq 'CYCLES(0x0343, 10);' "$tmp/generated.c"
-grep -Fq 'CYCLES(0x0343, 6);' "$tmp/generated.c"
 cc -std=c11 -I../include -c "$tmp/generated.c" -o "$tmp/generated.o"
 c++ "$tmp/generated.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
   "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
@@ -119,4 +115,4 @@ for name in ("long", "split", "chain"):
         assert "0340" in actual_probes and "0343" in actual_probes, (name, actual_probes)
 PY
 
-echo "PASS: fall-through prefix and independent suffix paths match the interpreter"
+echo "PASS: fall-through split paths match the interpreter"

@@ -22,17 +22,24 @@ trap 'rm -f "$tmp/multi.b33" "$tmp/a.keys" "$tmp/b.keys" "$tmp/a.json" "$tmp/b.j
   "$tmp/unknown.o" "$tmp/unknown-run" "$tmp/unknown.log" \
   "$tmp/same-block.b33" "$tmp/same-block.json" "$tmp/same-block.c" \
   "$tmp/same-block.o" "$tmp/same-block-run" "$tmp/same-block.log" \
+  "$tmp/same-block-interpreter.ram" "$tmp/same-block-interpreter.ram.regs" \
+  "$tmp/same-block-generated.ram" "$tmp/same-block-generated.ram.regs" \
   "$tmp/variants.b33" "$tmp/variants-a.json" "$tmp/variants-b.json" \
   "$tmp/variants-a.ram" "$tmp/variants-a.ram.regs" \
   "$tmp/variants-b.ram" "$tmp/variants-b.ram.regs" \
+  "$tmp/variants-a.collect.log" "$tmp/variants-b.collect.log" \
   "$tmp/variants-a.generated.ram" "$tmp/variants-a.generated.ram.regs" \
   "$tmp/variants-b.generated.ram" "$tmp/variants-b.generated.ram.regs" \
   "$tmp/variants-a.keyed.ram" "$tmp/variants-a.keyed.ram.regs" \
   "$tmp/variants-b.keyed.ram" "$tmp/variants-b.keyed.ram.regs" \
+  "$tmp/variants-a.keyed.probes" "$tmp/variants-b.keyed.probes" \
+  "$tmp/variants.probe" "$tmp/variants-driver.o" "$tmp/variants-driver" \
+  "$tmp/generation-switch-generated.c" \
   "$tmp/variants.c" "$tmp/variants-reversed.c" "$tmp/variants.o" "$tmp/variants-run" \
   "$tmp/operand-b.json" "$tmp/operand.o" "$tmp/operand-run" "$tmp/operand.log" \
   "$tmp/trimmed.json" \
-  "$tmp/collect.log" "$tmp/generate.log" "$tmp/generated.log"; rmdir "$tmp"' EXIT
+  "$tmp/collect.log" "$tmp/generate.log" "$tmp/generated.log" \
+  "$tmp/interpreter.log"; rmdir "$tmp"' EXIT
 
 "$build/tools/a6502/a6502" generation-local-multi.s "$tmp/multi.b33"
 printf '1000 65\n' >"$tmp/a.keys"
@@ -48,12 +55,6 @@ if ! "$apple2tc" "$tmp/multi.b33" --generation-local-validity \
     --run-data="$tmp/a.json" --run-data="$tmp/b.json" >"$tmp/generated.c" \
     2>"$tmp/generate.log"; then
   cat "$tmp/generate.log" >&2
-  exit 1
-fi
-grep -q 'a2_local_sparse_unit_t s_local_units' "$tmp/generated.c"
-grep -q 'a2_local_sparse_initialize(s_local_units' "$tmp/generated.c"
-if grep -q 'a2_local_signature_t s_local_signature_' "$tmp/generated.c"; then
-  echo "Expected sparse local validity data, found dense signatures" >&2
   exit 1
 fi
 "$apple2tc" "$tmp/multi.b33" --generation-local-validity \
@@ -97,17 +98,16 @@ grep -q 'Invalid local code at \$0500' "$tmp/unknown.log"
 "$build/tools/a6502/a6502" generation-same-block.s "$tmp/same-block.b33"
 "$build/tools/a2run/a2run" "$tmp/same-block.b33" --collect --limit=20 --frames=150 \
   --out="$tmp/same-block.json" >"$tmp/collect.log" 2>&1
-"$apple2tc" "$tmp/same-block.b33" --generation-local-validity \
+"$apple2tc" "$tmp/same-block.b33" --generation-keyed \
   --run-data="$tmp/same-block.json" >"$tmp/same-block.c" 2>"$tmp/generate.log"
 cc -std=c11 -I../include -c "$tmp/same-block.c" -o "$tmp/same-block.o"
 c++ "$tmp/same-block.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
   "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
   -o "$tmp/same-block-run"
-if "$tmp/same-block-run" --frames=150 >"$tmp/same-block.log" 2>&1; then
-  echo "Expected same-block local generation at \$0300 to fail closed" >&2
-  exit 1
-fi
-grep -q 'Unsupported local generation at \$0300' "$tmp/same-block.log"
+"$build/tools/a2run/a2run" "$tmp/same-block.b33" --frames=150 --trace --snapshot-at=0380 \
+  --snapshot-out="$tmp/same-block-interpreter.ram" >"$tmp/interpreter.log" 2>&1
+"$tmp/same-block-run" --frames=150 --snapshot-at=0380 \
+  --snapshot-out="$tmp/same-block-generated.ram" >"$tmp/same-block.log" 2>&1
 
 python3 - "$tmp" <<'PY'
 import pathlib
@@ -125,6 +125,27 @@ for name, expected in (("a", 0x11), ("b", 0x22)):
     assert int(regs[0]["pc"], 16) == int(regs[1]["pc"], 16) == 0x380
     for key in ("a", "x", "y", "sp", "status"):
         assert regs[0][key] == regs[1][key], (name, key, regs)
+PY
+python3 - "$tmp" <<'PY'
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+interpreter_ram = (tmp / "same-block-interpreter.ram").read_bytes()
+generated_ram = (tmp / "same-block-generated.ram").read_bytes()
+for start, end in ((0x0200, 0x0201), (0x0300, 0x030D)):
+    assert interpreter_ram[start:end] == generated_ram[start:end], (
+        start, interpreter_ram[start:end].hex(), generated_ram[start:end].hex())
+expected = dict(line.split(maxsplit=1) for line in
+                (tmp / "same-block-interpreter.ram.regs").read_text().splitlines())
+actual = dict(line.split(maxsplit=1) for line in
+              (tmp / "same-block-generated.ram.regs").read_text().splitlines())
+for key in ("pc", "a", "x", "y", "sp", "status"):
+    assert expected[key] == actual[key], (key, expected[key], actual[key])
+start_cycles = next(
+    int(line.split()[0]) for line in (tmp / "interpreter.log").read_text().splitlines()
+    if len(line.split()) >= 2 and line.split()[1] == "D43C:")
+assert int(expected["cycles"]) - start_cycles == int(actual["cycles"]) - 3
 PY
 python3 - "$tmp" "$apple2tc" <<'PY'
 import copy
@@ -403,10 +424,10 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
 PY
 "$build/tools/a6502/a6502" generation-local-multi-variants.s "$tmp/variants.b33"
 for name in a b; do
-  "$build/tools/a2run/a2run" "$tmp/variants.b33" --collect --limit=20 --frames=150 \
+  "$build/tools/a2run/a2run" "$tmp/variants.b33" --collect --limit=20 --frames=150 --trace \
     --key-file="$tmp/$name.keys" --snapshot-at=0380 \
     --snapshot-out="$tmp/variants-$name.ram" --out="$tmp/variants-$name.json" \
-    >"$tmp/collect.log" 2>&1
+    >"$tmp/variants-$name.collect.log" 2>&1
 done
 if ! "$apple2tc" "$tmp/variants.b33" --generation-local-validity \
     --run-data="$tmp/variants-a.json" --run-data="$tmp/variants-b.json" \
@@ -420,10 +441,15 @@ fi
 cmp "$tmp/variants.c" "$tmp/variants-reversed.c"
 "$apple2tc" "$tmp/variants.b33" --generation-keyed \
   --run-data="$tmp/variants-a.json" --run-data="$tmp/variants-b.json" >"$tmp/keyed.c"
-cc -std=c11 -I../include -c "$tmp/keyed.c" -o "$tmp/keyed.o"
-c++ "$tmp/keyed.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
-  "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
-  -o "$tmp/keyed-run"
+cp "$tmp/keyed.c" "$tmp/generation-switch-generated.c"
+cc -std=c11 -I../include -I"$tmp" -c generation-switch-yield-driver.c \
+  -o "$tmp/variants-driver.o"
+c++ "$tmp/variants-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/variants-driver"
+cat >"$tmp/variants.probe" <<'PROBE'
+probe finish() { stop }
+install finish at $0380
+PROBE
 cc -std=c11 -I../include -I"$tmp" -c generation-local-keyed-unknown-driver.c \
   -o "$tmp/keyed-unknown.o"
 c++ "$tmp/keyed-unknown.o" "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" \
@@ -443,8 +469,12 @@ for name in a b; do
     cat "$tmp/generated.log" "$tmp/generate.log" >&2
     exit 1
   fi
-  if ! "$tmp/keyed-run" --frames=150 --key-file="$tmp/$name.keys" --snapshot-at=0380 \
-      --snapshot-out="$tmp/variants-$name.keyed.ram" >"$tmp/generated.log" 2>&1; then
+  start_cycle=$(awk '$2 == "D43C:" { print $1; exit }' \
+    "$tmp/variants-$name.collect.log")
+  if ! "$tmp/variants-driver" "$tmp/variants.probe" \
+      "$tmp/variants-$name.keyed.probes" "$tmp/variants-$name.keyed.ram" 1 \
+      "--key-file=$tmp/$name.keys" "--key-offset=$start_cycle" \
+      >"$tmp/generated.log" 2>&1; then
     cat "$tmp/generated.log" "$tmp/generate.log" >&2
     exit 1
   fi
@@ -464,6 +494,14 @@ for name in ("a", "b"):
             for suffix in ("", ".generated", ".keyed")]
     for key in ("pc", "a", "x", "y", "sp", "status"):
         assert regs[0][key] == regs[1][key], (name, key, regs)
+        assert regs[0][key] == regs[2][key], (name, key, regs)
+    collect_lines = (tmp / f"variants-{name}.collect.log").read_text().splitlines()
+    start_cycles = next(
+        int(line.split()[0]) for line in collect_lines
+        if len(line.split()) >= 2 and line.split()[1] == "D43C:")
+    expected_cycles = int(regs[0]["cycles"]) - start_cycles
+    assert expected_cycles == int(regs[2]["cycles"]) - 3, (
+        name, expected_cycles, regs[2]["cycles"])
 PY
 python3 - "$tmp" <<'PY'
 import json

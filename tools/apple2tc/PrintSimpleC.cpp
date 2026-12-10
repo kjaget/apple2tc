@@ -374,8 +374,10 @@ void SimpleCGenerationPlan::buildCandidateInventory() {
 void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   const auto sharedEvidence = SemanticInventoryBuilder::collectSharedEvidence(
       states_, initialAddress_, initialBytes_);
-  const auto stateCode = variant_plan::collectStateCode(states_);
-  const auto dynamicOperands = variant_plan::computeDynamicOperands(states_, stateCode);
+  const auto dynamicOperands = [&] {
+    const auto stateCode = variant_plan::collectStateCode(states_);
+    return variant_plan::computeDynamicOperands(states_, stateCode);
+  }();
   std::set<uint16_t> variableSites;
   for (const auto &[pc, opcodes] : sharedEvidence.changedOpcodes) {
     (void)opcodes;
@@ -389,9 +391,24 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
       states_, virtualBlocks, bodies, variableSites, dynamicOperands, sharedEvidence);
 
   std::map<uint16_t, std::string> unsupported;
+  std::map<uint16_t, std::set<uint8_t>> entryOpcodes;
+  for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex)
+    for (const auto &virtualBlock : virtualBlocks[stateIndex])
+      if (states_[stateIndex]->canDecodeCode(virtualBlock.entry))
+        entryOpcodes[virtualBlock.entry].insert(states_[stateIndex]->peek(virtualBlock.entry));
+
   const auto markUnsupported = [&](uint16_t entry, const std::string &reason) {
     unsupported.try_emplace(entry, reason);
   };
+  std::map<uint16_t, uint8_t> fixedEntryOpcodes;
+  for (const auto &[entry, opcodes] : entryOpcodes) {
+    if (entry >= 0xC000 || variableSites.count(entry))
+      continue;
+    if (opcodes.size() != 1)
+      markUnsupported(entry, "unrecorded entry opcode variation");
+    else
+      fixedEntryOpcodes.emplace(entry, *opcodes.begin());
+  }
   for (Disas *state : states_)
     for (auto handle : state->compactBlocks()) {
       const auto &block = state->compactBlock(handle);
@@ -526,16 +543,34 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
       if (!table.plainBody)
         throw std::runtime_error("plain variant entry has no body");
       fprintf(f, "    case 0x%04x: {\n", entry);
+      if (const auto opcode = fixedEntryOpcodes.find(entry);
+          opcode != fixedEntryOpcodes.end())
+        fprintf(f, "      if (s_ram[0x%04x] != 0x%02x) {\n"
+                   "        fprintf(stderr, \"Unsupported local generation at $%%04X\\n\", "
+                   "s_pc);\n"
+                   "        error_handler(s_pc);\n"
+                   "        return;\n"
+                   "      }\n",
+                entry, opcode->second);
       emitBody(*table.plainBody);
       fprintf(f, "    }\n");
       continue;
     }
 
     const std::string suffix = format("%04x", entry);
-    fprintf(f, "    case 0x%04x: {\n"
-               "      switch (select_variant(s_sites_%s, %zu, s_values_%s, "
+    fprintf(f, "    case 0x%04x: {\n", entry);
+    if (const auto opcode = fixedEntryOpcodes.find(entry);
+        opcode != fixedEntryOpcodes.end())
+      fprintf(f, "      if (s_ram[0x%04x] != 0x%02x) {\n"
+                 "        fprintf(stderr, \"Unsupported local generation at $%%04X\\n\", "
+                 "s_pc);\n"
+                 "        error_handler(s_pc);\n"
+                 "        return;\n"
+                 "      }\n",
+              entry, opcode->second);
+    fprintf(f, "      switch (select_variant(s_sites_%s, %zu, s_values_%s, "
                "s_bodies_%s, %zu)) {\n",
-            entry, suffix.c_str(), table.addrs.size(), suffix.c_str(), suffix.c_str(),
+            suffix.c_str(), table.addrs.size(), suffix.c_str(), suffix.c_str(),
             table.rows.size());
     std::set<int> emittedBodies;
     for (const auto &[tuple, bodyId] : table.rows) {
