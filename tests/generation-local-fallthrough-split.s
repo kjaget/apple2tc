@@ -5,7 +5,11 @@ start:  lda     $c000
         cmp     #$c1
         beq     selectLong
         cmp     #$c2
+        beq     selectSplit
+        cmp     #$c3
         bne     start
+        jmp     chainLayout
+selectSplit:
         lda     #$20
         sta     $30
         lda     #$04
@@ -52,6 +56,52 @@ splitLayout:
         jsr     indirectEntry
         jmp     done
 
+        org     $480
+chainLayout:
+        lda     #$44
+        jsr     chainStart
+        lda     #$60
+        sta     $0350
+        lda     #$33
+        sta     $0356
+        jsr     chainStart
+        lda     #$8d
+        sta     $0350
+        lda     #$60
+        sta     $0353
+        lda     #$55
+        jsr     chainStart
+        lda     #$8d
+        sta     $0353
+        lda     #$60
+        sta     $0356
+        lda     #$66
+        jsr     chainStart
+        lda     #$53
+        sta     $32
+        lda     #$03
+        sta     $33
+        jsr     chainIndirectEntry
+        lda     #$56
+        sta     $32
+        lda     #$03
+        sta     $33
+        jsr     chainIndirectEntry
+        jmp     done
+
+        org     $350
+chainStart:
+        sta     $0202
+chainMiddle:
+        sta     $0203
+chainSuffix:
+        sta     $0204
+        rts
+
         org     $460
 indirectEntry:
         jmp     ($30)
+
+        org     $4d0
+chainIndirectEntry:
+        jmp     ($32)

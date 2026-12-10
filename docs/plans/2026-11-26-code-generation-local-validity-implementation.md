@@ -5648,6 +5648,51 @@ also compiled and replayed both supplied key files for 7,500 frames without an
 unsupported-local-generation report. This confirms those bounded cases still
 generate and run, not full interpreter parity.
 
+**Chained continuation follow-up (2026-12-09):** Combined Bolo run-data exposed
+a long local entry at `$0E2F` whose fall-through reaches an independently
+eligible dispatcher at `$0E32`, then a further independently eligible RTS
+variant at `$0E35`. The changed-opcode coverage check previously considered
+only the immediate suffix; it rejected `$0E2F` because the `$0E35` RTS opcode
+was not present in the `$0E2F` long-body signatures. Factoring now defers
+changed opcodes at or beyond the split, validates each against complete,
+execution-backed options at that exact downstream PC, and requires compatible
+overlapping context and matching source-state constraints. Those downstream
+constraints are included in prefix write-safety. Pending factors are checked
+in reverse address order so an independently accepted later continuation is
+available when validating an earlier one.
+
+The regression now includes a three-stage STA/RTS layout and confirms that
+the first entry is emitted as a fall-through prefix while independently
+dispatching its downstream entries. Interpreter/generated RAM, registers, and
+probes are compared for all three recorded paths. The original follow-up
+assertion failed only because its grep searched for `case 0x0350 {` although
+the generated C uses `case 0x0350:`; corrected the assertion to match the
+actual syntax. The corrected focused test now passes, and the multi-recording
+local-generation regression passes. Regenerating the reported combined Bolo
+inputs emits a local dispatcher at `$0E2F` with both the STA fall-through
+prefix and RTS alternative; the resulting 3.4 MB C source compiles
+successfully. This addresses the chained continuation finding, but does not
+close the outstanding negative-validation checklist or Gate 7g.
+
+**Downstream opcode regression (2026-12-09):** The chained-opcode check
+initially deferred every changed opcode beyond a split, including alternatives
+that existing validity logic explicitly classifies as unexecuted. That
+over-rejected otherwise safe factors: combined Bolo generation left `$9DED`
+and `$9E83` unsupported. Address-scoped diagnostics showed `$9DED` deferred
+unexecuted `$9DF0` opcode `$33`; `$9E83` likewise deferred unexecuted variants
+past `$9E86`. Keep the established `isUnexecutedOpcodeAlternative` allowance:
+defer a downstream opcode only when it is not an allowed unexecuted
+alternative, and require those remaining execution-backed alternatives to be
+covered by independently eligible downstream entries. This retains the
+`$0E2F` requirement without rejecting harmless, unexecuted code-view bytes.
+
+The chained fixture now writes `$33` at `$0356` in a path that returns before
+executing that byte, then overwrites it before the later suffix path. The
+fall-through regression and multi-recording regression pass. Fresh combined
+Bolo generation now emits local dispatch at `$9DED` and `$9E83`; the generated
+C compiles and both all-key recordings replay for 970 frames without either
+reported unsupported-local-generation error.
+
 Still required before Gate 7g: finish the source-shape,
 cycle/yield/debug/probe review for all accepted split paths and keep the
 unmaterialized Bolo continuation suffix as an explicit fail-closed limitation.

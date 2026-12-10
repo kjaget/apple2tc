@@ -692,6 +692,7 @@ struct LocalFallthroughFactor {
   std::map<size_t, std::set<size_t>> prefixBodyStates;
   LocalValidityUnit unit;
   std::vector<LocalCodeOptionRef> signatures;
+  std::set<std::pair<uint16_t, uint8_t>> downstreamOpcodes;
 };
 
 static bool sameLocalConstraints(const std::vector<a2_local_constraint_t> &a,
@@ -764,7 +765,6 @@ static std::optional<LocalFallthroughFactor> factorLocalFallthroughOptions(
     std::vector<const LocalCodeOptionRef *> terminalOptions;
     bool partitioned = true;
     bool hasLongPrefix = false;
-    bool hasBoundaryPrefix = false;
     for (const auto &signature : signatures) {
       const auto &state = *states.at(bodyStates.at(unit.pc).at(signature.body));
       const auto *block = state.findCompactBlock(unit.pc);
@@ -789,7 +789,6 @@ static std::optional<LocalFallthroughFactor> factorLocalFallthroughOptions(
       } else if (block->endAddr() == split && !instructions.empty() &&
                  simpleCInstFallsThrough(instructions.back().second)) {
         prefixOptions.push_back(&signature);
-        hasBoundaryPrefix = true;
       } else if (block->endAddr() < split && !instructions.empty() &&
                  !simpleCInstFallsThrough(instructions.back().second)) {
         terminalOptions.push_back(&signature);
@@ -799,7 +798,7 @@ static std::optional<LocalFallthroughFactor> factorLocalFallthroughOptions(
       }
     }
     if (!partitioned || prefixOptions.size() < 2 || terminalOptions.empty() ||
-        !hasLongPrefix || !hasBoundaryPrefix)
+        !hasLongPrefix)
       continue;
 
     const auto &firstBody = inventory.bodies.values().at(prefixOptions.front()->body);
@@ -928,7 +927,7 @@ static std::optional<LocalFallthroughFactor> factorLocalFallthroughOptions(
                     [](const auto &entry) { return entry.second.empty(); }))
       continue;
     return LocalFallthroughFactor{split, std::move(prefixBodyStates), std::move(projected),
-                                  std::move(projectedSignatures)};
+                                  std::move(projectedSignatures), {}};
   }
   return std::nullopt;
 }
@@ -1440,8 +1439,15 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
                     });
               }
             }
-            if (!suffixCovered)
-              valid &= isUnexecutedOpcodeAlternative(inventory, pc, opcode, opcodes);
+            if (!suffixCovered) {
+              const bool unexecuted =
+                  isUnexecutedOpcodeAlternative(inventory, pc, opcode, opcodes);
+              if (factor && pc >= factor->split && !unexecuted) {
+                factor->downstreamOpcodes.emplace(pc, opcode);
+              } else {
+                valid &= unexecuted;
+              }
+            }
           }
         }
       }
@@ -1491,7 +1497,8 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
   }
 
   std::map<uint16_t, LocalFallthroughFactor> factored;
-  for (auto &[entry, factor] : pendingFactors) {
+  for (auto factorIt = pendingFactors.rbegin(); factorIt != pendingFactors.rend(); ++factorIt) {
+    auto &[entry, factor] = *factorIt;
     const uint16_t split = factor.split;
     if (!eligible.count(split))
       continue;
@@ -1534,6 +1541,47 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     }
     safe &= pairedStates == prefixStates &&
             pairedSuffixOptions.size() == suffixSignatures.size();
+    for (const auto &[pc, opcode] : factor.downstreamOpcodes) {
+      const auto downstream = eligibleSignatures.find(pc);
+      if (pc < split || downstream == eligibleSignatures.end()) {
+        safe = false;
+        continue;
+      }
+
+      std::set<size_t> opcodeStates;
+      for (size_t stateIndex : prefixStates)
+        if (states_.at(stateIndex)->peek(pc) == opcode)
+          opcodeStates.insert(stateIndex);
+
+      std::set<size_t> pairedOpcodeStates;
+      bool covered = false;
+      for (const auto &signature : *downstream->second) {
+        if (!signature.complete || !signature.executionBacked)
+          continue;
+        const auto &suffixBody = localInventory->bodies.values().at(signature.body);
+        const bool hasOpcode = std::any_of(
+            suffixBody.opcodes.instructions.begin(), suffixBody.opcodes.instructions.end(),
+            [pc, opcode](const auto &instruction) {
+              return instruction.pc == pc && instruction.opcode == opcode;
+            });
+        if (!hasOpcode)
+          continue;
+        covered = true;
+        for (const auto &constraint : signature.materialize())
+          if (!constraint.ignored)
+            suffixBytes.insert(constraint.address);
+        for (const auto &[body, sourceStates] : factor.prefixBodyStates) {
+          const auto &prefixBody = localInventory->bodies.values().at(body);
+          if (!matchingOverlappingContext(prefixBody, suffixBody))
+            continue;
+          for (size_t stateIndex : sourceStates)
+            if (opcodeStates.count(stateIndex) &&
+                localOptionMatchesState(signature, *states_.at(stateIndex)))
+              pairedOpcodeStates.insert(stateIndex);
+        }
+      }
+      safe &= covered && !opcodeStates.empty() && pairedOpcodeStates == opcodeStates;
+    }
     for (const auto &[body, sourceStates] : factor.prefixBodyStates) {
       (void)body;
       for (size_t stateIndex : sourceStates) {
