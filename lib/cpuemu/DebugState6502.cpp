@@ -9,6 +9,8 @@
 
 #include "apple2tc/a2symbols.h"
 
+#include <algorithm>
+
 void DebugState6502::setModeNone() {
   mode_ = Mode::None;
   clearWriteObserver();
@@ -26,6 +28,8 @@ void DebugState6502::setModeCollect(Emu6502 *emu, unsigned int limit) {
   collected_.startRegs = emu->getRegs();
   virtualSP_ = emu->getRegs().sp;
   memoryTracking_.reset();
+  std::fill(lastSaved_.begin(), lastSaved_.end(), 0);
+  savedValid_.clear();
   firstInstructions_.clear();
   instructionVariants_.clear();
   languageCardStart_.reset();
@@ -72,6 +76,8 @@ void DebugState6502::clearCollectedData() {
   allBranches_.clear();
   firstInstructions_.clear();
   instructionVariants_.clear();
+  std::fill(lastSaved_.begin(), lastSaved_.end(), 0);
+  savedValid_.clear();
   languageCardStart_.reset();
   disk2Mounted_.reset();
   generations_.clear();
@@ -413,23 +419,37 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
 void DebugState6502::saveGeneration(
     const Emu6502 *emu, Emu6502::Regs regs, const Emu6502::MemoryWrite *pendingWrite) {
   auto &memory = memoryTracking_;
-  fprintf(stderr, "Recording generation %zu\n", generations_.size());
-  generations_.emplace_back(regs);
-  auto &gen = generations_.back();
+  Generation gen(regs);
 
   unsigned from = 0;
   const auto &ram = emu->getMainRAM();
   while ((from = memory.execFull.findSetBit(from)) != memory.execFull.size()) {
     unsigned to = memory.execFull.findClearBit(from + 1);
-    fprintf(stderr, "  Segment [$%04X..$%04X]\n", from, to - 1);
     branchTargets_.insert(from);
-    if (pendingWrite && pendingWrite->address >= from && pendingWrite->address < to) {
-      std::vector<uint8_t> snapshot(ram + from, ram + to);
-      snapshot[pendingWrite->address - from] = pendingWrite->oldValue;
-      gen.addRange(from, to - from, snapshot.data());
-    } else {
-      gen.addRange(from, to - from, ram + from);
+    unsigned runStart = 0;
+    std::vector<uint8_t> runBytes;
+    auto finishRun = [&]() {
+      if (runBytes.empty())
+        return;
+      gen.addRange(static_cast<uint16_t>(runStart),
+                   static_cast<uint16_t>(runBytes.size()), runBytes.data());
+      runBytes.clear();
+    };
+    for (unsigned address = from; address < to; ++address) {
+      uint8_t value = ram[address];
+      if (pendingWrite && pendingWrite->address == address)
+        value = pendingWrite->oldValue;
+      if (!savedValid_.get(address) || lastSaved_[address] != value) {
+        if (runBytes.empty())
+          runStart = address;
+        runBytes.push_back(value);
+        lastSaved_[address] = value;
+        savedValid_.set(address, true);
+      } else {
+        finishRun();
+      }
     }
+    finishRun();
     memory.written.setMulti(from, to, false);
     if (to == memory.execFull.size())
       break;
@@ -438,4 +458,11 @@ void DebugState6502::saveGeneration(
 
   memory.execStart.clear();
   memory.execFull.clear();
+  if (!gen.descs.empty()) {
+    fprintf(stderr, "Recording generation %zu\n", generations_.size());
+    for (const auto &desc : gen.descs)
+      fprintf(stderr, "  Segment [$%04X..$%04X]\n", static_cast<unsigned>(desc.addr),
+              static_cast<unsigned>(desc.addr) + desc.len - 1);
+    generations_.push_back(std::move(gen));
+  }
 }

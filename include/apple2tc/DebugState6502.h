@@ -255,6 +255,8 @@ private:
   std::optional<bool> disk2Mounted_{};
 
   GenerationMemoryBits memoryTracking_{};
+  std::vector<uint8_t> lastSaved_ = std::vector<uint8_t>(0x10000);
+  BitSet savedValid_{0x10000};
 
   /// A descriptor of a range of memory.
   struct MemDesc {

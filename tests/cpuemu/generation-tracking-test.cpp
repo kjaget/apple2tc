@@ -164,7 +164,7 @@ static Emu6502::StopReason repeatedOpcodeWriteCB(void *ctx, Emu6502 *emu, uint16
   const auto reason = DebugState6502::debugStateCB(fixture.debug, emu, pc);
   if (pc == 0x0400)
     ++fixture.targetExecutions;
-  if (pc == 0x0328 && fixture.targetExecutions == 5)
+  if (pc == 0x032d && fixture.targetExecutions == 5)
     return Emu6502::StopReason::StopRequesed;
   return reason;
 }
@@ -189,7 +189,9 @@ static void testRepeatedSameValueOpcodeWrites() {
       0xa9, 0xea,                   // LDA #$EA (restore)
       0x8d, 0x00, 0x04,             // STA $0400
       0x20, 0x00, 0x04,             // JSR $0400
-      0xea,                         // Stop at $0328 after the fifth RTS
+      0xa9, 0xea,                   // LDA #$EA
+      0x8d, 0x00, 0x04,             // STA $0400 (same value after the final run)
+      0xea,                         // Stop at $032D
   };
   for (size_t i = 0; i < sizeof(program); ++i)
     emu.poke(static_cast<uint16_t>(0x0300 + i), program[i]);
@@ -209,7 +211,7 @@ static void testRepeatedSameValueOpcodeWrites() {
   const auto json = nlohmann::json::parse(result.str());
   const auto &generations = json.at("generations");
   check(generations.size() == 4 && generations[0].at("code").empty(),
-        "same-value stores avoid saves while changed writes and the final record remain");
+        "consecutive duplicate saves are omitted while A, B, A remain recorded");
 
   const std::vector<std::vector<uint8_t>> expectedSnapshots{
       {0xea}, {0x38}, {0xea}};

@@ -605,7 +605,7 @@ code cleanup is finished as needed.
 
 ## Stage S2: collector duplicate-generation elimination
 
-* [ ] **S2.1 Save only bytes that changed since they were last saved.**
+* [x] **S2.1 Save only bytes that changed since they were last saved.**
   In `DebugState6502::saveGeneration` keep two members:
   `std::vector<uint8_t> lastSaved_(0x10000)` and a `BitSet savedValid_{0x10000}`
   (reset in `setModeCollect`/`clearCollectedData`). For each executed segment
@@ -627,8 +627,9 @@ code cleanup is finished as needed.
     consecutive duplicate saves are not recorded and that A, B, A (not A, B)
     are recorded.
   * Verify: `generation-tracking-test`; `generation-local-multi-test.sh`;
-    re-collect a small recording and confirm generated C is identical to
-    what the old collector produced for the same keys.
+    both passed after a full build. Re-collecting the small operand-observed
+    recording with the same keys produced byte-identical generated C before
+    and after the collector change (570,246 bytes).
 * [ ] **S2.2 Remove the per-save stderr noise.** `saveGeneration` prints
   `Recording generation N` and a line per segment for every save (tens of
   thousands of lines on Bolo). Print only when `A2TC_VERBOSE` is set. Pure
