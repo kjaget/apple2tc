@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
@@ -49,6 +50,37 @@ struct VirtualBlock {
 };
 
 using StateVirtualBlocks = std::vector<std::vector<VirtualBlock>>;
+using DecodedSourceBlockKey = std::pair<size_t, uint16_t>;
+using DecodedSourceBlocks = std::map<DecodedSourceBlockKey, std::vector<Instruction>>;
+
+struct Planner {
+  using InstructionIterator = std::vector<Instruction>::const_iterator;
+  using InstructionRange = std::pair<InstructionIterator, InstructionIterator>;
+
+  StateVirtualBlocks virtualBlocks;
+  DecodedSourceBlocks decodedSourceBlocks;
+
+  const std::vector<Instruction> &sourceInstructions(size_t stateIndex, uint16_t sourceBlock) const {
+    const auto found = decodedSourceBlocks.find({stateIndex, sourceBlock});
+    if (found == decodedSourceBlocks.end())
+      throw std::invalid_argument("virtual block has no cached source compact block");
+    return found->second;
+  }
+
+  InstructionRange instructionRange(size_t stateIndex, const VirtualBlock &virtualBlock) const {
+    const auto &instructions = sourceInstructions(stateIndex, virtualBlock.sourceBlock);
+    if (virtualBlock.instructionBegin > virtualBlock.instructionEnd ||
+        virtualBlock.instructionEnd > instructions.size())
+      throw std::invalid_argument("virtual block instruction range is invalid");
+    return {instructions.begin() + virtualBlock.instructionBegin,
+            instructions.begin() + virtualBlock.instructionEnd};
+  }
+};
+
+inline std::vector<VirtualBlock> splitVirtualBlock(
+    const BlockInstructions &block, const std::set<uint16_t> &variableSites,
+    const std::set<uint16_t> &dynamicOperands,
+    const std::set<uint16_t> *sharedBlockEntries);
 
 struct InstKey {
   uint16_t pc;
@@ -148,14 +180,27 @@ inline bool isUnexecutedInvalidOpcode(
 }
 
 StateCode collectStateCode(const std::vector<Disas *> &states);
-// Decodes the instructions of a virtual block's source compact block in `state`.
-std::vector<Instruction> sourceInstructions(const Disas &state, uint16_t sourceBlock);
 std::set<uint16_t> computeDynamicOperands(const std::vector<Disas *> &states);
 std::set<uint16_t> computeDynamicOperands(
     const std::vector<Disas *> &states, const StateCode &stateCode);
-StateVirtualBlocks collectVirtualBlocks(
+Planner collectVirtualBlocks(
     const std::vector<Disas *> &states, const std::set<uint16_t> &variableSites,
     const std::set<uint16_t> &dynamicOperands);
+inline void addSourceBlock(
+    Planner &planner, size_t stateIndex, BlockInstructions block,
+    const std::set<uint16_t> &variableSites, const std::set<uint16_t> &dynamicOperands,
+    const std::set<uint16_t> *sharedBlockEntries = nullptr) {
+  if (stateIndex >= planner.virtualBlocks.size())
+    throw std::invalid_argument("source block state index is invalid");
+  auto virtualBlocks = splitVirtualBlock(block, variableSites, dynamicOperands, sharedBlockEntries);
+  const DecodedSourceBlockKey key{stateIndex, block.entry};
+  if (!planner.decodedSourceBlocks.emplace(key, std::move(block.instructions)).second)
+    throw std::invalid_argument("source compact block was decoded more than once");
+  auto &stateBlocks = planner.virtualBlocks[stateIndex];
+  stateBlocks.insert(
+      stateBlocks.end(), std::make_move_iterator(virtualBlocks.begin()),
+      std::make_move_iterator(virtualBlocks.end()));
+}
 inline BodyKey makeBodyKey(
     const std::vector<Instruction> &instructions, const VirtualBlock &block,
     const std::set<uint16_t> &dynamicOperands) {
@@ -174,10 +219,10 @@ inline BodyKey makeBodyKey(
   return key;
 }
 BodyInventory internBodies(
-    const std::vector<Disas *> &states, const StateVirtualBlocks &virtualBlocks,
+    const std::vector<Disas *> &states, const Planner &planner,
     const std::set<uint16_t> &dynamicOperands);
 SiteTableInventory buildSiteTables(
-    const std::vector<Disas *> &states, const StateVirtualBlocks &virtualBlocks,
+    const std::vector<Disas *> &states, const Planner &planner,
     const BodyInventory &bodies, const std::set<uint16_t> &variableSites,
     const std::set<uint16_t> &dynamicOperands,
     const semantic_body::SharedEvidence &evidence);
@@ -196,6 +241,24 @@ inline std::set<uint16_t> sitesIn(
         sites.insert(byteAddress);
     }
   return sites;
+}
+template <typename Iterator>
+inline std::set<uint16_t> sitesIn(
+      Iterator begin, Iterator end, const std::set<uint16_t> &variableSites,
+      const std::set<uint16_t> &dynamicOperands) {
+    std::set<uint16_t> sites;
+    for (auto instruction = begin; instruction != end; ++instruction) {
+      const auto &[pc, inst] = *instruction;
+      for (unsigned offset = 0; offset < inst.size; ++offset) {
+        const uint32_t address = static_cast<uint32_t>(pc) + offset;
+        if (address > 0xffff)
+          break;
+        const uint16_t byteAddress = static_cast<uint16_t>(address);
+        if (variableSites.count(byteAddress) && (offset == 0 || !dynamicOperands.count(pc)))
+          sites.insert(byteAddress);
+      }
+    }
+    return sites;
 }
 
 inline EntrySiteTable buildEntrySiteTable(

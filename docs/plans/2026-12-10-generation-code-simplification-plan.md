@@ -942,7 +942,7 @@ Bolo-specific shape (section 0).
   row order, body ordering, or unsupported reason merely to make a fixture
   pass.
 
-  * [ ] **S4.8.1 Decode every compact source block once per state.**
+  * [x] **S4.8.1 Decode every compact source block once per state.**
     1. Add an internal per-state, per-source-block decoded instruction cache.
        The key is `(stateIndex, sourceBlock address)` and the value is the
        existing `std::vector<Instruction>` used by the planner. Keep the
@@ -963,6 +963,14 @@ Bolo-specific shape (section 0).
     5. Review with the largest available split fixture and confirm the number
        of decoded source blocks is one per `(stateIndex, compact block)`, not
        one per virtual block/body emission.
+
+    Implemented an owned planner containing virtual-block ranges and one
+    decoded instruction vector per `(stateIndex, source block)`. The three-way
+    split invariant test verifies all body ranges share that vector and retain
+    their original instruction contents. Planner tests and the S4.7 generation
+    fixture scripts pass; keyed first8000 output remains byte-identical to the
+    S4.7 artifact (1,857,754 bytes). The full `run-tests.sh` invocation reaches
+    the later a2mcp reboot transcript check, which fails against its baseline.
   * [ ] **S4.8.2 Bound the cost of greedy site reduction.**
     1. Keep the current ascending-address greedy order exactly: start with all
        sites, attempt to remove each address in ascending order, and retain a

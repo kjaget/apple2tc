@@ -126,6 +126,40 @@ int main() {
     return EXIT_FAILURE;
   }
 
+  variant_plan::Planner planner;
+  planner.virtualBlocks.resize(1);
+  const auto splitEntries = std::set<uint16_t>{0x0412, 0x0413};
+  variant_plan::addSourceBlock(
+      planner, 0,
+      makeBlock({
+          {0x0410, instruction(CPUInstKind::LDA, CPUAddrMode::Imm, 0x11, 2)},
+          {0x0412, instruction(CPUInstKind::TAX, CPUAddrMode::Implied, 0, 1)},
+          {0x0413, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},
+      }),
+      {}, {}, &splitEntries);
+  const auto &cachedInstructions = planner.sourceInstructions(0, 0x0410);
+  if (planner.decodedSourceBlocks.size() != 1 ||
+      planner.virtualBlocks[0].size() != 3 || cachedInstructions.size() != 3) {
+    std::cerr << "three virtual blocks must share one decoded source block\n";
+    return EXIT_FAILURE;
+  }
+  const std::vector<uint16_t> expectedBodyPCs{0x0410, 0x0412, 0x0413};
+  for (size_t i = 0; i < planner.virtualBlocks[0].size(); ++i) {
+    const auto &virtualBlock = planner.virtualBlocks[0][i];
+    const auto &source =
+        planner.sourceInstructions(0, virtualBlock.sourceBlock);
+    const auto range = planner.instructionRange(0, virtualBlock);
+    const auto bodyKey = variant_plan::makeBodyKey(source, virtualBlock, {});
+    if (&source != &cachedInstructions || virtualBlock.instructionBegin != i ||
+        virtualBlock.instructionEnd != i + 1 || range.second - range.first != 1 ||
+        range.first->first != expectedBodyPCs[i] || bodyKey.insts.size() != 1 ||
+        bodyKey.insts.front().pc != expectedBodyPCs[i] ||
+        bodyKey.insts.front().kind != cachedInstructions[i].second.kind) {
+      std::cerr << "virtual body ranges must reuse the cached instructions unchanged\n";
+      return EXIT_FAILURE;
+    }
+  }
+
   const auto sitesOnly = makeBlock({
       {0x0300, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},
       {0x0301, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},

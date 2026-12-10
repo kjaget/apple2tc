@@ -27,11 +27,13 @@ bool hasUnexecutedEntryOpcode(
       evidence, entry, firstInstruction.first, state.observedOpcodeByte(entry));
 }
 
+template <typename Iterator>
 bool hasUnexecutedInvalidOpcode(
-    const Disas &state, const std::vector<Instruction> &instructions,
+    const Disas &state, Iterator begin, Iterator end,
     const semantic_body::SharedEvidence &evidence) {
   bool foundInvalid = false;
-  for (const auto &[pc, inst] : instructions) {
+  for (auto instruction = begin; instruction != end; ++instruction) {
+    const auto &[pc, inst] = *instruction;
     if (inst.kind != CPUInstKind::INVALID)
       continue;
     foundInvalid = true;
@@ -41,29 +43,7 @@ bool hasUnexecutedInvalidOpcode(
   return foundInvalid;
 }
 
-std::vector<Instruction> virtualInstructions(
-    const Disas &state, const VirtualBlock &virtualBlock) {
-  std::vector<Instruction> instructions = sourceInstructions(state, virtualBlock.sourceBlock);
-  if (virtualBlock.instructionBegin > virtualBlock.instructionEnd ||
-      virtualBlock.instructionEnd > instructions.size())
-    throw std::invalid_argument("virtual block instruction range is invalid");
-  return std::vector<Instruction>(
-      instructions.begin() + virtualBlock.instructionBegin,
-      instructions.begin() + virtualBlock.instructionEnd);
-}
-
 } // namespace
-
-std::vector<Instruction> sourceInstructions(const Disas &state, uint16_t sourceBlock) {
-  const CompactAsmBlock *block = state.findCompactBlock(sourceBlock);
-  if (!block)
-    throw std::invalid_argument("virtual block has no source compact block");
-
-  std::vector<Instruction> instructions;
-  for (const auto &instruction : block->instructions(&state))
-    instructions.emplace_back(instruction.first, instruction.second);
-  return instructions;
-}
 
 StateCode collectStateCode(const std::vector<Disas *> &states) {
   StateCode stateCode(states.size());
@@ -171,10 +151,11 @@ std::set<uint16_t> computeDynamicOperands(
   return dynamicOperands;
 }
 
-StateVirtualBlocks collectVirtualBlocks(
+Planner collectVirtualBlocks(
     const std::vector<Disas *> &states, const std::set<uint16_t> &variableSites,
     const std::set<uint16_t> &dynamicOperands) {
-  StateVirtualBlocks stateBlocks(states.size());
+  Planner planner;
+  planner.virtualBlocks.resize(states.size());
   std::set<uint16_t> sharedBlockEntries;
   for (const Disas *state : states)
     for (auto handle : state->compactBlocks()) {
@@ -198,33 +179,30 @@ StateVirtualBlocks collectVirtualBlocks(
       for (size_t successor = 0; successor < block.successorCount_; ++successor)
         decodedBlock.successors.push_back(block.successors_[successor]);
 
-      auto virtualBlocks =
-          splitVirtualBlock(decodedBlock, variableSites, dynamicOperands, &sharedBlockEntries);
-      stateBlocks[stateIndex].insert(
-          stateBlocks[stateIndex].end(),
-          std::make_move_iterator(virtualBlocks.begin()),
-          std::make_move_iterator(virtualBlocks.end()));
+      addSourceBlock(
+          planner, stateIndex, std::move(decodedBlock), variableSites, dynamicOperands,
+          &sharedBlockEntries);
     }
   }
-  return stateBlocks;
+  return planner;
 }
 
 BodyInventory internBodies(
-    const std::vector<Disas *> &states, const StateVirtualBlocks &virtualBlocks,
+    const std::vector<Disas *> &states, const Planner &planner,
     const std::set<uint16_t> &dynamicOperands) {
-  if (states.size() != virtualBlocks.size())
+  if (states.size() != planner.virtualBlocks.size())
     throw std::invalid_argument("virtual block input has mismatched state counts");
 
   BodyInventory inventory;
   inventory.stateBodyIds.resize(states.size());
   for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
     auto &stateBodyIds = inventory.stateBodyIds[stateIndex];
-    stateBodyIds.reserve(virtualBlocks[stateIndex].size());
+    stateBodyIds.reserve(planner.virtualBlocks[stateIndex].size());
     for (size_t virtualBlockIndex = 0;
-         virtualBlockIndex < virtualBlocks[stateIndex].size(); ++virtualBlockIndex) {
-      const auto &virtualBlock = virtualBlocks[stateIndex][virtualBlockIndex];
-      const auto instructions =
-          sourceInstructions(*states[stateIndex], virtualBlock.sourceBlock);
+         virtualBlockIndex < planner.virtualBlocks[stateIndex].size(); ++virtualBlockIndex) {
+      const auto &virtualBlock = planner.virtualBlocks[stateIndex][virtualBlockIndex];
+      const auto &instructions =
+          planner.sourceInstructions(stateIndex, virtualBlock.sourceBlock);
       BodyKey key = makeBodyKey(instructions, virtualBlock, dynamicOperands);
       stateBodyIds.push_back(inventory.intern(
           std::move(key), {stateIndex, virtualBlockIndex}));
@@ -234,11 +212,12 @@ BodyInventory internBodies(
 }
 
 SiteTableInventory buildSiteTables(
-    const std::vector<Disas *> &states, const StateVirtualBlocks &virtualBlocks,
+    const std::vector<Disas *> &states, const Planner &planner,
     const BodyInventory &bodies, const std::set<uint16_t> &variableSites,
     const std::set<uint16_t> &dynamicOperands,
     const semantic_body::SharedEvidence &evidence) {
-  if (states.size() != virtualBlocks.size() || states.size() != bodies.stateBodyIds.size())
+  if (states.size() != planner.virtualBlocks.size() ||
+      states.size() != bodies.stateBodyIds.size())
     throw std::invalid_argument("site-table input has mismatched state counts");
 
   struct Candidate {
@@ -250,25 +229,28 @@ SiteTableInventory buildSiteTables(
   std::map<uint16_t, std::set<uint16_t>> sitesByEntry;
   SiteTableInventory inventory;
   for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
-    if (bodies.stateBodyIds[stateIndex].size() != virtualBlocks[stateIndex].size())
+    if (bodies.stateBodyIds[stateIndex].size() !=
+        planner.virtualBlocks[stateIndex].size())
       throw std::invalid_argument("site-table body IDs do not match virtual blocks");
     const Disas &state = *states[stateIndex];
     for (size_t virtualBlockIndex = 0;
-         virtualBlockIndex < virtualBlocks[stateIndex].size(); ++virtualBlockIndex) {
-      const auto &virtualBlock = virtualBlocks[stateIndex][virtualBlockIndex];
+         virtualBlockIndex < planner.virtualBlocks[stateIndex].size(); ++virtualBlockIndex) {
+      const auto &virtualBlock = planner.virtualBlocks[stateIndex][virtualBlockIndex];
       if (!state.canDecodeCode(virtualBlock.entry))
         continue;
-      auto instructions = virtualInstructions(state, virtualBlock);
-      const auto sites = sitesIn(instructions, variableSites, dynamicOperands);
+      const auto instructionRange = planner.instructionRange(stateIndex, virtualBlock);
+      const auto sites =
+          sitesIn(instructionRange.first, instructionRange.second, variableSites, dynamicOperands);
       const int bodyId = bodies.stateBodyIds[stateIndex][virtualBlockIndex];
       if (bodyId < 0 || static_cast<size_t>(bodyId) >= bodies.bodySource.size())
         throw std::invalid_argument("site-table references an unknown body ID");
 
       bool filtered = false;
-      if (!instructions.empty())
-        filtered = hasUnexecutedEntryOpcode(state, virtualBlock.entry, instructions.front(),
-                                             evidence) ||
-                   hasUnexecutedInvalidOpcode(state, instructions, evidence);
+      if (instructionRange.first != instructionRange.second)
+        filtered =
+            hasUnexecutedEntryOpcode(state, virtualBlock.entry, *instructionRange.first, evidence) ||
+            hasUnexecutedInvalidOpcode(
+                state, instructionRange.first, instructionRange.second, evidence);
       if (filtered)
         inventory.filteredUnexecutedEntries.emplace(stateIndex, virtualBlock.entry);
 

@@ -379,17 +379,16 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     return variant_plan::computeDynamicOperands(states_, stateCode);
   }();
   const auto variableSites = variant_plan::variableSites(sharedEvidence);
-  const auto virtualBlocks =
+  const auto planner =
       variant_plan::collectVirtualBlocks(states_, variableSites, dynamicOperands);
-  const auto bodies =
-      variant_plan::internBodies(states_, virtualBlocks, dynamicOperands);
+  const auto bodies = variant_plan::internBodies(states_, planner, dynamicOperands);
   const auto siteTables = variant_plan::buildSiteTables(
-      states_, virtualBlocks, bodies, variableSites, dynamicOperands, sharedEvidence);
+      states_, planner, bodies, variableSites, dynamicOperands, sharedEvidence);
 
   std::map<uint16_t, std::string> unsupported;
   std::map<uint16_t, std::set<uint8_t>> entryOpcodes;
   for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex)
-    for (const auto &virtualBlock : virtualBlocks[stateIndex])
+    for (const auto &virtualBlock : planner.virtualBlocks[stateIndex])
       if (states_[stateIndex]->canDecodeCode(virtualBlock.entry))
         entryOpcodes[virtualBlock.entry].insert(states_[stateIndex]->peek(virtualBlock.entry));
 
@@ -483,12 +482,11 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
       throw std::runtime_error("variant table references an unknown body");
     const auto &source = bodies.bodySource[static_cast<size_t>(bodyId)];
     Disas &state = *states_.at(source.stateIndex);
-    const auto &virtualBlock = virtualBlocks.at(source.stateIndex).at(source.virtualBlockIndex);
-    const auto instructions =
-        variant_plan::sourceInstructions(state, virtualBlock.sourceBlock);
-    if (virtualBlock.instructionBegin > virtualBlock.instructionEnd ||
-        virtualBlock.instructionEnd > instructions.size())
-      throw std::runtime_error("variant body instruction range is invalid");
+    const auto &virtualBlock =
+        planner.virtualBlocks.at(source.stateIndex).at(source.virtualBlockIndex);
+    const auto &instructions =
+        planner.sourceInstructions(source.stateIndex, virtualBlock.sourceBlock);
+    planner.instructionRange(source.stateIndex, virtualBlock);
 
     unsigned cycles = 0;
     for (size_t i = virtualBlock.instructionBegin; i < virtualBlock.instructionEnd; ++i)
