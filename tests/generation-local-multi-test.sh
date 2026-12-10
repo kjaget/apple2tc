@@ -440,7 +440,15 @@ PY
 "$apple2tc" "$tmp/variants.b33" --generation-local-validity \
   --run-data="$tmp/variants-a.json" --run-data="$tmp/operand-b.json" \
   >"$tmp/generated.c" 2>"$tmp/generate.log"
-grep -q 'Unsupported unmaterialized first observation at \$0600' "$tmp/generate.log"
+if grep -q 'Unsupported local generation at .*: ' "$tmp/generate.log"; then
+  echo "Reason diagnostics should be silent without A2TC_VERBOSE=1" >&2
+  exit 1
+fi
+A2TC_VERBOSE=1 "$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+  --run-data="$tmp/variants-a.json" --run-data="$tmp/operand-b.json" \
+  >/dev/null 2>"$tmp/generate.log"
+grep -q 'Unsupported local generation at \$0600: unmaterialized first observation' \
+  "$tmp/generate.log"
 cc -std=c11 -I../include -I"$tmp" -c generation-local-multi-operand-driver.c \
   -o "$tmp/operand.o"
 c++ "$tmp/operand.o" "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" \

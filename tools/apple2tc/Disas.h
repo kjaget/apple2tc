@@ -663,6 +663,15 @@ public:
     const auto observed = observedCode_.find(addr);
     return observed == observedCode_.end() ? peek(addr) : observed->second.d[0];
   }
+  bool observedCodeMatches(uint16_t pc, const CPUInst &inst) const {
+    const auto observed = observedCode_.find(pc);
+    if (observed == observedCode_.end())
+      return true;
+    for (unsigned offset = 0; offset < inst.size; ++offset)
+      if (observed->second.d[offset] != peek(static_cast<uint16_t>(pc + offset)))
+        return false;
+    return true;
+  }
   uint16_t peek16(uint16_t addr) const {
     return peek(addr) + peek(addr + 1) * 256;
   }
@@ -673,6 +682,9 @@ public:
 
   /// Return a view of the memory ranges.
   auto memRanges() {
+    return makeIteratorRange(memRanges_.cbegin(), memRanges_.cend());
+  }
+  auto memRanges() const {
     return makeIteratorRange(memRanges_.cbegin(), memRanges_.cend());
   }
 

@@ -868,7 +868,7 @@ Bolo-specific shape (section 0).
   limits in `VariantPlan`. Verified focused planner tests, multi-recording and
   fallthrough integration tests, and byte-identical Bolo output against the
   S4.2 reference (1,684,810 bytes).
-* [ ] **S4.5 Remaining safety checks as small named functions** (copy logic, do
+* [x] **S4.5 Remaining safety checks as small named functions** (copy logic, do
   not redesign): ROM/I-O unsupported entries (`supportedROMByte`,
   `observedCode_` mismatch); `baseMismatch` / `introducedBlockSources` /
   `missingROMEntries`; the multi-recording "unmaterialized first observation"
@@ -877,7 +877,22 @@ Bolo-specific shape (section 0).
   records a short reason string; print the reasons to stderr only when
   `A2TC_VERBOSE` is set (this replaces the ten commented-out
   `fprintf(stderr, ...)` lines). Use the reasons to classify B5 and either fix
-  by rule or list each remaining entry in the commit message.
+  by rule or list each remaining entry in the commit message. Extracted the
+  named checks, added reason-gated diagnostics, and verified the multi-recording
+  and fallthrough tests. The legacy emitter retains its write-suffix guard until
+  it is retired; the keyed planner uses the S4.2 split.
+  On first8000 Bolo, output remained 1,684,810 bytes (22.44 s / 2,438,068 KiB);
+  31 RAM stubs remain: `$1100`, `$9E3D`, `$9E3F`, `$9E4B`, `$9E5B`, `$9E5D`,
+  `$9E63`, `$9E6A`, `$9E6C`, `$9E70`, `$9E84`, `$9E94`, `$9E9A`, `$9EA0`,
+  `$9EB0`, `$9ED5`, `$9ED9`, `$9EE4`, `$9EEA`, `$9EEE`, `$9EF9`, `$9EFA`,
+  `$9F45`, `$9F57`, `$9F63`, `$9F6F`, `$9F75`, `$9F78`, `$9F9F`, `$9FA8`,
+  `$9FC5`. Reasons: 29 incomplete/unknown signatures, `$1100` base-block
+  mismatch, and `$9EB0` missing/ambiguous validity unit. Full file 3 (31,462
+  generations) produced the same RAM stubs in 84.12 s / 7,791,172 KiB. Adding a
+  bounded file-4 prefix (2,048 generations) to first8000 increased the count to
+  47 RAM stubs and took 62.50 s / 4,623,440 KiB, so separate Bolo recordings
+  are not added to routine validation. The first8000 output has one ROM stub,
+  `$D43C`.
 * [ ] **S4.6 Emitter and runtime helper.**
   Add `select_variant()` (section 1.1) to `system-inc.h`, unconditionally, with
   no `#ifdef`. Emit per entry: a plain `case` for plain entries; otherwise the

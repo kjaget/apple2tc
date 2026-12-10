@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cstdarg>
+#include <cstdlib>
 #include <numeric>
 
 #include "apple2tc/apple2iodefs.h"
@@ -67,6 +68,30 @@ namespace {
 using SimpleCCode = std::map<uint16_t, CPUInst>;
 using variant_plan::instructionWritesMemory;
 using variant_plan::memoryWriteMayHitSuffix;
+
+static bool supportedROMByte(
+    bool disk2ROM, bool inputROM, uint16_t initialAddress, uint16_t byte) {
+  return (disk2ROM && byte >= 0xC600 && byte <= 0xC6FF) ||
+      (inputROM && byte >= initialAddress);
+}
+
+static bool blockSizeMismatch(const CompactAsmBlock *baseBlock, const CompactAsmBlock &block) {
+  return !baseBlock || baseBlock->size() != block.size();
+}
+
+static bool materializesFirstObservation(
+    const semantic_body::EntryEvidence &entry, uint16_t instructionPC,
+    const ObservedInstruction &observed, const std::set<uint16_t> &dynamicOperands) {
+  for (const auto &byte : entry.bytes) {
+    if (byte.instructionPC != instructionPC ||
+        (byte.byteOffset && dynamicOperands.count(instructionPC)))
+      continue;
+    if (byte.source == semantic_body::EvidenceSource::Unknown ||
+        byte.value != observed.bytes.d[byte.byteOffset])
+      return false;
+  }
+  return true;
+}
 
 static bool sameCode(const SimpleCCode &a, const SimpleCCode &b) {
   if (a.size() != b.size())
@@ -802,6 +827,34 @@ static bool validLocalBlock(const CompactAsmBlock &block, Disas &state, uint16_t
   return !simpleCInstFallsThrough(instructions.back().second) || block.getFallBlock(&state);
 }
 
+static semantic_body::MemoryKind memoryKindAt(const Disas &state, uint16_t address) {
+  if (address >= 0xC000 && address < 0xC100)
+    return semantic_body::MemoryKind::IO;
+  for (const auto &range : state.memRanges())
+    if (range.inside(address))
+      return range.writable ? semantic_body::MemoryKind::Writable
+                            : semantic_body::MemoryKind::ReadOnly;
+  return semantic_body::MemoryKind::Unmapped;
+}
+
+static bool introducedBlockIsStable(
+    const Disas &base, const std::vector<Disas *> &states, const Disas &source,
+    const CompactAsmBlock &sourceBlock) {
+  for (const auto &[pc, instruction] : sourceBlock.instructions(&source))
+    for (unsigned offset = 0; offset < instruction.size; ++offset) {
+      const uint16_t address = static_cast<uint16_t>(pc + offset);
+      const uint8_t expected = source.peek(address);
+      const auto expectedMapping = memoryKindAt(source, address);
+      if (base.peek(address) != expected || memoryKindAt(base, address) != expectedMapping)
+        return false;
+      for (const Disas *state : states)
+        if (state->peek(address) != expected ||
+            memoryKindAt(*state, address) != expectedMapping)
+          return false;
+    }
+  return true;
+}
+
 template <typename Evidence>
 static LocalContinuationEvidence inspectLocalContinuation(
     const LocalValidityUnit &unit, const Evidence &evidence,
@@ -935,6 +988,15 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       states_, sharedEvidence, dynamicOperands_);
   Disas &base = *states_.at(representativeStates_.front());
   std::set<uint16_t> unsupported;
+  std::map<uint16_t, std::string> unsupportedReasons;
+  const auto markUnsupported = [&](uint16_t entry, std::string reason) {
+    unsupported.insert(entry);
+    unsupportedReasons.try_emplace(entry, std::move(reason));
+  };
+  const auto clearUnsupported = [&](uint16_t entry) {
+    unsupported.erase(entry);
+    unsupportedReasons.erase(entry);
+  };
   std::set<uint16_t> baseMismatch;
   std::set<uint16_t> needsValidity;
   std::set<uint16_t> entries;
@@ -972,20 +1034,17 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       const CompactAsmBlock *baseBlock = base.findCompactBlock(address);
       if (multipleSources && entry >= 0xC000 && !baseBlock) {
         auto [it, inserted] = missingROMEntries.emplace(entry, state);
-        if (!inserted && it->second->findCompactBlock(entry)->size() != block.size())
+        if (!inserted &&
+            blockSizeMismatch(it->second->findCompactBlock(entry), block))
           baseMismatch.insert(entry);
-      } else if (!baseBlock || baseBlock->size() != block.size()) {
+      } else if (blockSizeMismatch(baseBlock, block)) {
         baseMismatch.insert(entry);
         if (multipleSources && entry < 0xC000 && !baseBlock)
           needsValidity.insert(entry);
       }
-      const auto supportedROMByte = [&](uint16_t byte) {
-        return (disk2ROM && byte >= 0xC600 && byte <= 0xC6FF) ||
-            (inputROM && byte >= initialAddress_);
-      };
-      if (entry >= 0xC000 && !supportedROMByte(entry)) {
-        unsupported.insert(entry);
-        // fprintf(stderr, "unsupported ROM entry at $%04X\n", entry);
+      if (entry >= 0xC000 &&
+          !supportedROMByte(disk2ROM, inputROM, initialAddress_, entry)) {
+        markUnsupported(entry, "unsupported ROM/I-O entry");
       }
       for (const auto &[pc, inst] : block.instructions(state)) {
         for (unsigned offset = 0; offset < inst.size; ++offset) {
@@ -993,22 +1052,13 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
           if (sharedEvidence.changedOpcodes.count(byte) &&
               (offset == 0 || !dynamicOperands_.count(pc)))
             needsValidity.insert(entry);
-          if (entry >= 0xC000 && !supportedROMByte(byte)) {
-            // fprintf(stderr, "unsupported ROM byte at $%04X\n", byte);
-            unsupported.insert(entry);
+          if (entry >= 0xC000 &&
+              !supportedROMByte(disk2ROM, inputROM, initialAddress_, byte)) {
+            markUnsupported(entry, "unsupported ROM/I-O instruction byte");
           }
         }
-        if (entry >= 0xC000) {
-          auto observed = state->observedCode_.find(pc);
-          if (observed != state->observedCode_.end())
-            for (unsigned offset = 0; offset < inst.size; ++offset)
-              if (observed->second.d[offset] != state->peek((uint16_t)(pc + offset))) {
-                // fprintf(stderr, "unsupported peek() mismatch $%04X : observed $%02X, peek() $%02X\n",
-                        // (uint16_t)(pc + offset), observed->second.d[offset],
-                        // state->peek((uint16_t)(pc + offset)));
-                unsupported.insert(entry);
-              }
-        }
+        if (entry >= 0xC000 && !state->observedCodeMatches(pc, inst))
+          markUnsupported(entry, "observed code byte mismatch");
       }
     }
   }
@@ -1029,15 +1079,8 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
             continue;
           Observation key{candidate.sourceFile, instruction.pc};
           observationEntries[key].insert(body.entry.pc);
-          bool matches = true;
-          for (const auto &byte : entry.bytes) {
-            if (byte.instructionPC != instruction.pc ||
-                (byte.byteOffset && dynamicOperands_.count(instruction.pc)))
-              continue;
-            matches &= byte.source != semantic_body::EvidenceSource::Unknown &&
-                byte.value == observed->second.bytes.d[byte.byteOffset];
-          }
-          if (matches)
+          if (materializesFirstObservation(
+                  entry, instruction.pc, observed->second, dynamicOperands_))
             materializedObservations.insert(key);
         }
       }
@@ -1046,17 +1089,14 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       if (materializedObservations.count(observation))
         continue;
       for (uint16_t entry : affected)
-        unsupported.insert(entry);
-      fprintf(stderr, "Unsupported unmaterialized first observation at $%04X in %s\n",
-              observation.second, observation.first.c_str());
+        markUnsupported(entry, "unmaterialized first observation");
     }
   }
 
   std::map<uint16_t, Disas *> introducedBlockSources;
   for (uint16_t entry : baseMismatch)
     if (!needsValidity.count(entry) && base.findCompactBlock(entry)) {
-      unsupported.insert(entry);
-      // fprintf(stderr, "unsupported base mismatch at $%04X\n", entry);
+      markUnsupported(entry, "base block mismatch");
     }
 
   std::vector<LocalValidityUnit> candidates;
@@ -1176,32 +1216,10 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     const auto &sourceBlock = *source->findCompactBlock(entry);
     if (!validLocalBlock(sourceBlock, *source, entry))
       continue;
-    auto memoryKind = [](const Disas &state, uint16_t address) {
-      if (address >= 0xC000 && address < 0xC100)
-        return semantic_body::MemoryKind::IO;
-      const auto range = state.findMemRange(address);
-      if (range == state.memRanges_.end())
-        return semantic_body::MemoryKind::Unmapped;
-      return range->writable ? semantic_body::MemoryKind::Writable
-                             : semantic_body::MemoryKind::ReadOnly;
-    };
-    bool stable = true;
-    for (const auto &[pc, instruction] : sourceBlock.instructions(source)) {
-      for (unsigned offset = 0; offset < instruction.size; ++offset) {
-        const uint16_t address = static_cast<uint16_t>(pc + offset);
-        const uint8_t expected = source->peek(address);
-        const auto expectedMapping = memoryKind(*source, address);
-        stable &= base.peek(address) == expected &&
-                  memoryKind(base, address) == expectedMapping;
-        for (const Disas *state : states_)
-          stable &= state->peek(address) == expected &&
-                    memoryKind(*state, address) == expectedMapping;
-      }
-    }
-    if (stable) {
+    if (introducedBlockIsStable(base, states_, *source, sourceBlock)) {
       introducedBlockSources.emplace(entry, source);
     } else {
-      unsupported.insert(entry);
+      markUnsupported(entry, "introduced block is not stable across states");
     }
   }
   for (const auto &[entry, source] : introducedBlockSources) {
@@ -1219,21 +1237,17 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
   std::map<uint16_t, const std::vector<LocalCodeOptionRef> *> eligibleSignatures;
   std::map<uint16_t, LocalFallthroughFactor> pendingFactors;
   for (uint16_t entry : needsValidity) {
-    if (unsupported.count(entry)) {
-      // fprintf(stderr, "unsupported validity at $%04X\n", entry);
+    if (unsupported.count(entry))
       continue;
-    }
     const auto found = unitsByPC.find(entry);
     if (found == unitsByPC.end() || found->second.size() != 1) {
-      unsupported.insert(entry);
-      // fprintf(stderr, "unsupported size or signature count at $%04X\n", entry);
+      markUnsupported(entry, "missing or ambiguous local validity unit");
       continue;
     }
     const auto &unit = *found->second.front();
     const auto &signatures = *signaturesByUnit.at(&unit);
     if (signatures.empty()) {
-      unsupported.insert(entry);
-      // fprintf(stderr, "unsupported size or signature count at $%04X\n", entry);
+      markUnsupported(entry, "empty local body signatures");
       continue;
     }
     const bool multiple = signatures.size() > 1;
@@ -1248,8 +1262,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
               std::any_of(constraints.begin(), constraints.end(),
                           [](const auto &c) { return !c.ignored && (!c.known || c.address >= 0xC000); });
         })) {
-      // fprintf(stderr, "unsupported incomplete or unknown signature at $%04X : multiple=%d, signatures size = %ld, baseMismatch=%ld\n", entry, multiple, signatures.size(), baseMismatch.count(entry));
-      unsupported.insert(entry);
+      markUnsupported(entry, "incomplete or unknown local body signature");
       continue;
     }
     if (multiple) {
@@ -1321,7 +1334,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
         }
       }
       if (!valid || (!distinguishable && !factor)) {
-        unsupported.insert(entry);
+        markUnsupported(entry, "variant bodies are not safely distinguishable");
         continue;
       }
     }
@@ -1338,8 +1351,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
         const auto &[pc, inst] = instructions[i];
         if (instructionWritesMemory(inst) && !suffix.empty() &&
             (dynamicOperands_.count(pc) || memoryWriteMayHitSuffix(inst, suffix))) {
-          // fprintf(stderr, "unsupported memory write to suffix at $%04X\n", entry);
-          unsupported.insert(entry);
+          markUnsupported(entry, "write may modify a later instruction in the block");
         }
         for (unsigned offset = 0; offset < inst.size; ++offset) {
           const uint16_t address = (uint16_t)(pc + offset);
@@ -1358,7 +1370,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       assert(factor);
       pendingFactors.emplace(entry, std::move(*factor));
       // Keep the entry unresolved until the independently eligible suffix is validated.
-      unsupported.insert(entry);
+      markUnsupported(entry, "awaiting validated fallthrough factor");
     } else {
       eligible.emplace(entry, unit);
       eligibleSignatures.emplace(entry, &signatures);
@@ -1483,7 +1495,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     assert(inserted);
     eligible.emplace(entry, factoredEntry->second.unit);
     eligibleSignatures.emplace(entry, &factoredEntry->second.signatures);
-    unsupported.erase(entry);
+    clearUnsupported(entry);
   }
 
   std::map<uint16_t, const LocalValidityUnit *> continuationEntries;
@@ -1493,10 +1505,8 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     for (const auto &unit : continuations->units)
       byBlock[unit.blockPC].push_back(&unit);
     for (const auto &[entry, units] : byBlock) {
-      if (!unsupported.count(entry) || entry >= 0xC000 || units.empty()) {
-        // fprintf(stderr, "unsupported continuation block at $%04X\n", entry);
+      if (!unsupported.count(entry) || entry >= 0xC000 || units.empty())
         continue;
-      }
       const auto earliest = std::min_element(
           units.begin(), units.end(),
           [](const LocalValidityUnit *a, const LocalValidityUnit *b) { return a->pc < b->pc; });
@@ -1586,7 +1596,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       if (safe) {
         continuationEntries.emplace(entry, &unit);
         continuationSignatures.emplace(entry, std::move(signatures));
-        unsupported.erase(entry);
+        clearUnsupported(entry);
         fprintf(stderr, "Removed unsupported continuation at $%04X\n", entry);
       }
     }
@@ -1627,6 +1637,11 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     fprintf(stderr,
             "Warning: executed ROM instruction at $%04X will stop in an unsupported local stub\n",
             pc);
+  const char *verbose = std::getenv("A2TC_VERBOSE");
+  if (verbose && verbose[0] == '1' && verbose[1] == '\0')
+    for (const auto &[entry, reason] : unsupportedReasons)
+      if (unsupported.count(entry))
+        fprintf(stderr, "Unsupported local generation at $%04X: %s\n", entry, reason.c_str());
   base.printSimpleCPrologue(f, disk2ROM, !trackedUnits.empty());
   if (!trackedUnits.empty())
     emitLocalValidity(f, trackedUnits, trackedSignatures);
