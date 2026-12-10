@@ -350,6 +350,18 @@ private:
 void Disas::printSimpleCLocalValidity(
     FILE *f, const std::vector<Disas *> &states, uint16_t initialAddress,
     const std::vector<uint8_t> &initialBytes, bool disk2ROM, bool inputROM, FILE *semanticReport) {
+  std::shared_ptr<CompactAsmBlockStore> blockStore;
+  for (Disas *state : states)
+    if (state->compactAsmBlockStore()) {
+      blockStore = state->compactAsmBlockStore();
+      break;
+    }
+  if (!blockStore)
+    blockStore = std::make_shared<CompactAsmBlockStore>();
+  for (Disas *state : states)
+    state->setCompactAsmBlockStore(blockStore);
+  for (Disas *state : states)
+    state->compactGenerationBlocks();
   SimpleCGenerationPlan(states, initialAddress, initialBytes).emitLocal(
       f, disk2ROM, inputROM, semanticReport);
 }
@@ -359,8 +371,8 @@ void SimpleCGenerationPlan::buildCandidateInventory() {
   std::vector<std::map<uint16_t, uint32_t>> stateBlocks(states_.size());
   for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex) {
     const Disas &state = *states_[stateIndex];
-    for (const auto &[blockAddr, block] : state.asmBlocks_) {
-      (void)blockAddr;
+    for (auto handle : state.compactBlocks()) {
+      const auto &block = state.compactBlock(handle);
       if (!state.canDecodeCode(static_cast<uint16_t>(block.addr())))
         continue;
       stateBlocks[stateIndex].emplace(static_cast<uint16_t>(block.addr()), block.size());
@@ -675,7 +687,253 @@ static bool localOptionsDistinguishable(const LocalCodeOptionRef &a,
   return false;
 }
 
-static bool validLocalBlock(const AsmBlock &block, Disas &state, uint16_t entry) {
+struct LocalFallthroughFactor {
+  uint16_t split;
+  std::map<size_t, std::set<size_t>> prefixBodyStates;
+  LocalValidityUnit unit;
+  std::vector<LocalCodeOptionRef> signatures;
+};
+
+static bool sameLocalConstraints(const std::vector<a2_local_constraint_t> &a,
+                                 const std::vector<a2_local_constraint_t> &b) {
+  if (a.size() != b.size())
+    return false;
+  for (size_t i = 0; i < a.size(); ++i)
+    if (a[i].address != b[i].address || a[i].known != b[i].known ||
+        a[i].ignored != b[i].ignored ||
+        (a[i].known && a[i].expected != b[i].expected))
+      return false;
+  return true;
+}
+
+static std::set<size_t> localOptionSourceStates(
+    const LocalCodeOptionRef &option, const LocalValidityUnit &unit,
+    const semantic_body::Inventory &inventory) {
+  std::set<size_t> states;
+  const auto constraints = option.materialize();
+  for (const auto &view : unit.codeViews) {
+    for (size_t optionIndex = 0; optionIndex < view.options().size(); ++optionIndex) {
+      const auto &viewOption = view.options()[optionIndex];
+      if (viewOption.body != option.body ||
+          !sameLocalConstraints(view.materialize(optionIndex), constraints))
+        continue;
+      for (const auto &provenance : viewOption.provenance)
+        if (provenance.candidate < inventory.candidates.size())
+          states.insert(inventory.candidates[provenance.candidate].state);
+    }
+  }
+  return states;
+}
+
+static bool localOptionMatchesState(const LocalCodeOptionRef &option,
+                                    const Disas &state) {
+  if (!option.complete)
+    return false;
+  for (const auto &constraint : option.materialize()) {
+    if (constraint.ignored)
+      continue;
+    if (!constraint.known || state.peek(constraint.address) != constraint.expected)
+      return false;
+  }
+  return true;
+}
+
+static std::optional<LocalFallthroughFactor> factorLocalFallthroughOptions(
+    const LocalValidityUnit &unit, const std::vector<LocalCodeOptionRef> &signatures,
+    const semantic_body::Inventory &inventory,
+    const std::map<uint16_t, std::map<size_t, size_t>> &bodyStates,
+    const std::vector<Disas *> &states, const std::set<uint16_t> &dynamicOperands) {
+  if (signatures.size() < 3)
+    return std::nullopt;
+  std::set<uint16_t> candidateSplits;
+  for (const auto &signature : signatures) {
+    const auto &block = *states.at(bodyStates.at(unit.pc).at(signature.body))
+                             ->findCompactBlock(unit.pc);
+    for (const auto &[pc, instruction] : block.instructions(
+             states.at(bodyStates.at(unit.pc).at(signature.body))))
+      if (pc != unit.pc)
+        candidateSplits.insert(pc);
+    const auto instructions = block.instructions(
+        states.at(bodyStates.at(unit.pc).at(signature.body)));
+    if (!instructions.empty() && simpleCInstFallsThrough(instructions.back().second))
+      candidateSplits.insert(static_cast<uint16_t>(block.endAddr()));
+  }
+
+  for (uint16_t split : candidateSplits) {
+    std::vector<const LocalCodeOptionRef *> prefixOptions;
+    std::vector<const LocalCodeOptionRef *> terminalOptions;
+    bool partitioned = true;
+    bool hasLongPrefix = false;
+    bool hasBoundaryPrefix = false;
+    for (const auto &signature : signatures) {
+      const auto &state = *states.at(bodyStates.at(unit.pc).at(signature.body));
+      const auto *block = state.findCompactBlock(unit.pc);
+      if (!block || block->invalid() || block->misaligned()) {
+        partitioned = false;
+        break;
+      }
+      std::vector<std::pair<uint16_t, CPUInst>> instructions;
+      for (const auto &instruction : block->instructions(&state))
+        instructions.push_back(instruction);
+      auto boundary = std::find_if(instructions.begin(), instructions.end(),
+                                   [split](const auto &instruction) {
+                                     return instruction.first == split;
+                                   });
+      if (boundary != instructions.end()) {
+        if (boundary == instructions.begin()) {
+          partitioned = false;
+          break;
+        }
+        prefixOptions.push_back(&signature);
+        hasLongPrefix = true;
+      } else if (block->endAddr() == split && !instructions.empty() &&
+                 simpleCInstFallsThrough(instructions.back().second)) {
+        prefixOptions.push_back(&signature);
+        hasBoundaryPrefix = true;
+      } else if (block->endAddr() < split && !instructions.empty() &&
+                 !simpleCInstFallsThrough(instructions.back().second)) {
+        terminalOptions.push_back(&signature);
+      } else {
+        partitioned = false;
+        break;
+      }
+    }
+    if (!partitioned || prefixOptions.size() < 2 || terminalOptions.empty() ||
+        !hasLongPrefix || !hasBoundaryPrefix)
+      continue;
+
+    const auto &firstBody = inventory.bodies.values().at(prefixOptions.front()->body);
+    Disas &firstState = *states.at(bodyStates.at(unit.pc).at(prefixOptions.front()->body));
+    const auto *firstBlock = firstState.findCompactBlock(unit.pc);
+    std::vector<std::pair<uint16_t, CPUInst>> prefixInstructions;
+    for (const auto &instruction : firstBlock->instructions(&firstState)) {
+      if (instruction.first == split)
+        break;
+      prefixInstructions.push_back(instruction);
+    }
+    if (prefixInstructions.empty())
+      continue;
+
+    bool commonPrefix = true;
+    for (const auto *option : prefixOptions) {
+      const auto &body = inventory.bodies.values().at(option->body);
+      const auto &state = *states.at(bodyStates.at(unit.pc).at(option->body));
+      const auto *block = state.findCompactBlock(unit.pc);
+      std::vector<std::pair<uint16_t, CPUInst>> instructions;
+      for (const auto &instruction : block->instructions(&state)) {
+        if (instruction.first == split)
+          break;
+        instructions.push_back(instruction);
+      }
+      if (instructions.size() != prefixInstructions.size() ||
+          !option->complete || !option->executionBacked ||
+          !matchingOverlappingContext(firstBody, body)) {
+        commonPrefix = false;
+        break;
+      }
+      for (size_t i = 0; i < instructions.size(); ++i) {
+        const auto &[pc, inst] = instructions[i];
+        const auto &[firstPC, firstInst] = prefixInstructions[i];
+        if (pc != firstPC || inst.kind != firstInst.kind ||
+            inst.addrMode != firstInst.addrMode || inst.size != firstInst.size ||
+            (!dynamicOperands.count(pc) && inst.operand != firstInst.operand) ||
+            !simpleCInstFallsThrough(inst)) {
+          commonPrefix = false;
+          break;
+        }
+      }
+      if (!commonPrefix)
+        break;
+    }
+    if (!commonPrefix)
+      continue;
+
+    LocalValidityUnit projected{unit.pc, unit.blockPC, unit.kind, unit.languageCard, {}};
+    auto addOption = [&](const LocalCodeOptionRef &option,
+                         std::vector<a2_local_constraint_t> constraints) {
+      const auto &descriptor = inventory.bodies.values().at(option.body);
+      const auto &sourceView = *option.view;
+      projected.codeViews.emplace_back(
+          sourceView.identity().sourceFile, option.body, descriptor, constraints,
+          option.complete, option.executionBacked, LocalCodeProvenance{0});
+    };
+    const auto prefixConstraints = prefixOptions.front()->materialize();
+    std::set<uint16_t> prefixBytes;
+    for (const auto &[pc, instruction] : prefixInstructions)
+      for (unsigned offset = 0; offset < instruction.size; ++offset)
+        prefixBytes.insert(static_cast<uint16_t>(pc + offset));
+    std::vector<a2_local_constraint_t> projectedConstraints;
+    for (uint16_t address : prefixBytes) {
+      const auto constraint = std::lower_bound(
+          prefixConstraints.begin(), prefixConstraints.end(), address,
+          [](const auto &value, uint16_t key) { return value.address < key; });
+      if (constraint == prefixConstraints.end() || constraint->address != address ||
+          !constraint->known || constraint->ignored) {
+        commonPrefix = false;
+        break;
+      }
+      projectedConstraints.push_back(*constraint);
+    }
+    for (const auto *option : prefixOptions) {
+      const auto constraints = option->materialize();
+      for (const auto &expected : projectedConstraints) {
+        const auto actual = std::lower_bound(
+            constraints.begin(), constraints.end(), expected.address,
+            [](const auto &value, uint16_t key) { return value.address < key; });
+        if (actual == constraints.end() || actual->address != expected.address ||
+            !actual->known || actual->ignored || actual->expected != expected.expected) {
+          commonPrefix = false;
+          break;
+        }
+      }
+      if (!commonPrefix)
+        break;
+    }
+    if (!commonPrefix)
+      continue;
+    addOption(*prefixOptions.front(), std::move(projectedConstraints));
+    for (const auto *option : terminalOptions)
+      addOption(*option, option->materialize());
+
+    auto projectedSignatures = localCodeOptions(projected);
+    bool distinguishable = projectedSignatures.size() == terminalOptions.size() + 1;
+    for (size_t i = 0; distinguishable && i < projectedSignatures.size(); ++i)
+      for (size_t j = i + 1; distinguishable && j < projectedSignatures.size(); ++j)
+        distinguishable = localOptionsDistinguishable(projectedSignatures[i],
+                                                      projectedSignatures[j]);
+    if (!distinguishable)
+      continue;
+
+    std::set<uint16_t> suffixBytes;
+    for (const auto *option : prefixOptions)
+      for (const auto &constraint : option->materialize())
+        if (constraint.address >= split && !constraint.ignored)
+          suffixBytes.insert(constraint.address);
+    for (const auto &[pc, instruction] : prefixInstructions)
+      if (instructionWritesMemory(instruction) &&
+          (dynamicOperands.count(pc) || memoryWriteMayHitSuffix(instruction, suffixBytes))) {
+        commonPrefix = false;
+        break;
+      }
+    if (!commonPrefix)
+      continue;
+
+    std::map<size_t, std::set<size_t>> prefixBodyStates;
+    for (const auto *option : prefixOptions) {
+      const auto statesForOption = localOptionSourceStates(*option, unit, inventory);
+      auto &statesForBody = prefixBodyStates[option->body];
+      statesForBody.insert(statesForOption.begin(), statesForOption.end());
+    }
+    if (std::all_of(prefixBodyStates.begin(), prefixBodyStates.end(),
+                    [](const auto &entry) { return entry.second.empty(); }))
+      continue;
+    return LocalFallthroughFactor{split, std::move(prefixBodyStates), std::move(projected),
+                                  std::move(projectedSignatures)};
+  }
+  return std::nullopt;
+}
+
+static bool validLocalBlock(const CompactAsmBlock &block, Disas &state, uint16_t entry) {
   if (block.invalid() || block.misaligned())
     return false;
   std::vector<std::pair<uint16_t, CPUInst>> instructions;
@@ -683,7 +941,7 @@ static bool validLocalBlock(const AsmBlock &block, Disas &state, uint16_t entry)
     instructions.push_back(instruction);
   if (instructions.empty() || instructions.front().first != entry)
     return false;
-  return !simpleCInstFallsThrough(instructions.back().second) || block.getFallBlock();
+  return !simpleCInstFallsThrough(instructions.back().second) || block.getFallBlock(&state);
 }
 
 static LocalContinuationEvidence inspectLocalContinuation(
@@ -838,19 +1096,21 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       }
   }
   for (Disas *state : states_) {
-    for (const auto &[address, block] : state->asmBlocks_) {
+    for (auto handle : state->compactBlocks()) {
+      const auto &block = state->compactBlock(handle);
+      const uint16_t address = static_cast<uint16_t>(block.addr());
       if (!state->canDecodeCode((uint16_t)address))
         continue;
       const uint16_t entry = (uint16_t)address;
       entries.insert(entry);
-      const auto baseBlock = base.asmBlocks_.find(address);
-      if (multipleSources && entry >= 0xC000 && baseBlock == base.asmBlocks_.end()) {
+      const CompactAsmBlock *baseBlock = base.findCompactBlock(address);
+      if (multipleSources && entry >= 0xC000 && !baseBlock) {
         auto [it, inserted] = missingROMEntries.emplace(entry, state);
-        if (!inserted && it->second->asmBlocks_.at(entry).size() != block.size())
+        if (!inserted && it->second->findCompactBlock(entry)->size() != block.size())
           baseMismatch.insert(entry);
-      } else if (baseBlock == base.asmBlocks_.end() || baseBlock->second.size() != block.size()) {
+      } else if (!baseBlock || baseBlock->size() != block.size()) {
         baseMismatch.insert(entry);
-        if (multipleSources && entry < 0xC000 && baseBlock == base.asmBlocks_.end())
+        if (multipleSources && entry < 0xC000 && !baseBlock)
           needsValidity.insert(entry);
       }
       const auto supportedROMByte = [&](uint16_t byte) {
@@ -928,7 +1188,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
 
   std::map<uint16_t, Disas *> introducedBlockSources;
   for (uint16_t entry : baseMismatch)
-    if (!needsValidity.count(entry) && base.asmBlocks_.count(entry)) {
+    if (!needsValidity.count(entry) && base.findCompactBlock(entry)) {
       unsupported.insert(entry);
       // fprintf(stderr, "unsupported base mismatch at $%04X\n", entry);
     }
@@ -1001,7 +1261,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       }
     if (multipleSources)
       for (uint16_t entry : needsValidity)
-        if (base.asmBlocks_.find(entry) == base.asmBlocks_.end() && bodyStates.count(entry))
+        if (!base.findCompactBlock(entry) && bodyStates.count(entry))
           filteredBaseEntries.insert(entry);
   }
   const std::set<uint16_t> originalBaseMismatch = std::move(baseMismatch);
@@ -1012,8 +1272,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     }
     size_t referenceState = representativeStates_.front();
     if (filteredUnexecutedEntries.count({referenceState, entry}) ||
-        (multipleSources && states_.at(referenceState)->asmBlocks_.find(entry) ==
-                                states_.at(referenceState)->asmBlocks_.end())) {
+        (multipleSources && !states_.at(referenceState)->findCompactBlock(entry))) {
       const auto found = bodyStates.find(entry);
       if (found == bodyStates.end() || found->second.empty()) {
         baseMismatch.insert(entry);
@@ -1021,16 +1280,16 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       }
       referenceState = found->second.begin()->second;
     }
-    const auto referenceBlock = states_.at(referenceState)->asmBlocks_.find(entry);
-    bool mismatch = referenceBlock == states_.at(referenceState)->asmBlocks_.end();
+    const CompactAsmBlock *referenceBlock =
+        states_.at(referenceState)->findCompactBlock(entry);
+    bool mismatch = referenceBlock == nullptr;
     for (size_t stateIndex = 0; !mismatch && stateIndex < states_.size(); ++stateIndex) {
       if (filteredUnexecutedEntries.count({stateIndex, entry}))
         continue;
-      const auto block = states_[stateIndex]->asmBlocks_.find(entry);
-      if (multipleSources && block == states_[stateIndex]->asmBlocks_.end())
+      const CompactAsmBlock *block = states_[stateIndex]->findCompactBlock(entry);
+      if (multipleSources && !block)
         continue;
-      mismatch = block == states_[stateIndex]->asmBlocks_.end() ||
-          block->second.size() != referenceBlock->second.size();
+      mismatch = !block || block->size() != referenceBlock->size();
     }
     if (mismatch)
       baseMismatch.insert(entry);
@@ -1040,13 +1299,13 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       continue;
     Disas *source = nullptr;
     for (Disas *state : states_)
-      if (state->asmBlocks_.count(entry)) {
+      if (state->findCompactBlock(entry)) {
         source = state;
         break;
       }
     if (!source)
       continue;
-    const auto &sourceBlock = source->asmBlocks_.at(entry);
+    const auto &sourceBlock = *source->findCompactBlock(entry);
     if (!validLocalBlock(sourceBlock, *source, entry))
       continue;
     auto memoryKind = [](const Disas &state, uint16_t address) {
@@ -1090,6 +1349,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
   }
   std::map<uint16_t, LocalValidityUnit> eligible;
   std::map<uint16_t, const std::vector<LocalCodeOptionRef> *> eligibleSignatures;
+  std::map<uint16_t, LocalFallthroughFactor> pendingFactors;
   for (uint16_t entry : needsValidity) {
     if (unsupported.count(entry)) {
       // fprintf(stderr, "unsupported validity at $%04X\n", entry);
@@ -1109,6 +1369,8 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       continue;
     }
     const bool multiple = signatures.size() > 1;
+    bool distinguishable = true;
+    std::optional<LocalFallthroughFactor> factor;
     if ((!multiple && baseMismatch.count(entry)) ||
         std::any_of(signatures.begin(), signatures.end(), [](const auto &signature) {
           if (!signature.complete)
@@ -1128,14 +1390,16 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       Disas &firstState =
           *states_.at(bodyStates.at(entry).at(signatures.front().body));
       bool valid = !firstBody.entry.misaligned && !firstBody.entry.invalid &&
-                   validLocalBlock(firstState.asmBlocks_.at(entry), firstState, entry);
+                   validLocalBlock(*firstState.findCompactBlock(entry), firstState, entry);
       std::map<uint16_t, std::set<uint8_t>> materializedOpcodes;
       for (const auto &signature : signatures) {
         const auto &body = bodies.at(signature.body);
         Disas &state = *states_.at(bodyStates.at(entry).at(signature.body));
         const bool sameLayout = sameLocalBodyLayout(firstBody, body);
+        const bool blockValid =
+            validLocalBlock(*state.findCompactBlock(entry), state, entry);
         valid &= !body.entry.misaligned && !body.entry.invalid &&
-                 validLocalBlock(state.asmBlocks_.at(entry), state, entry);
+                 blockValid;
         if (sameLayout) {
           valid &= firstBody.context == body.context;
         } else {
@@ -1147,16 +1411,41 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       }
       for (size_t i = 0; valid && i < signatures.size(); ++i)
         for (size_t j = i + 1; valid && j < signatures.size(); ++j)
-          valid &= localOptionsDistinguishable(signatures[i], signatures[j]);
+          distinguishable &= localOptionsDistinguishable(signatures[i], signatures[j]);
+      if (valid && !distinguishable)
+        factor = factorLocalFallthroughOptions(
+            unit, signatures, *localInventory, bodyStates, states_, dynamicOperands_);
       for (const auto &[pc, opcodes] : materializedOpcodes) {
         const auto changed = inventory.changedOpcodes.find(pc);
         if (changed == inventory.changedOpcodes.end())
           continue;
-        for (uint8_t opcode : changed->second)
-          if (!opcodes.count(opcode))
-            valid &= isUnexecutedOpcodeAlternative(inventory, pc, opcode, opcodes);
+        for (uint8_t opcode : changed->second) {
+          if (!opcodes.count(opcode)) {
+            bool suffixCovered = false;
+            if (factor && pc >= factor->split) {
+              const auto suffixCandidate = unitsByPC.find(factor->split);
+              if (suffixCandidate != unitsByPC.end() && suffixCandidate->second.size() == 1) {
+                const auto &suffixOptions = *signaturesByUnit.at(suffixCandidate->second.front());
+                suffixCovered = std::any_of(
+                    suffixOptions.begin(), suffixOptions.end(), [&](const auto &option) {
+                      if (!option.complete || !option.executionBacked)
+                        return false;
+                      const auto &suffixBody = localInventory->bodies.values().at(option.body);
+                      return std::any_of(
+                          suffixBody.opcodes.instructions.begin(),
+                          suffixBody.opcodes.instructions.end(),
+                          [pc, opcode](const auto &instruction) {
+                            return instruction.pc == pc && instruction.opcode == opcode;
+                          });
+                    });
+              }
+            }
+            if (!suffixCovered)
+              valid &= isUnexecutedOpcodeAlternative(inventory, pc, opcode, opcodes);
+          }
+        }
       }
-      if (!valid) {
+      if (!valid || (!distinguishable && !factor)) {
         unsupported.insert(entry);
         continue;
       }
@@ -1165,7 +1454,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       const auto constraints = signature.materialize();
       const auto bodyState = bodyStates.at(entry).at(signature.body);
       const Disas &state = *states_.at(bodyState);
-      const auto &block = state.asmBlocks_.at(entry);
+      const auto &block = *state.findCompactBlock(entry);
       std::vector<std::pair<uint16_t, CPUInst>> instructions;
       for (const auto &instruction : block.instructions(&state))
         instructions.push_back(instruction);
@@ -1187,10 +1476,97 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
         }
       }
     }
-    if (!unsupported.count(entry)) {
+    // A factor may only be staged after every ordinary validity and write check passes.
+    if (unsupported.count(entry))
+      continue;
+    if (multiple && !distinguishable) {
+      assert(factor);
+      pendingFactors.emplace(entry, std::move(*factor));
+      // Keep the entry unresolved until the independently eligible suffix is validated.
+      unsupported.insert(entry);
+    } else {
       eligible.emplace(entry, unit);
       eligibleSignatures.emplace(entry, &signatures);
     }
+  }
+
+  std::map<uint16_t, LocalFallthroughFactor> factored;
+  for (auto &[entry, factor] : pendingFactors) {
+    const uint16_t split = factor.split;
+    if (!eligible.count(split))
+      continue;
+    const auto &suffixSignatures = *eligibleSignatures.at(split);
+    if (suffixSignatures.empty())
+      continue;
+
+    std::set<size_t> prefixStates;
+    for (const auto &[body, sourceStates] : factor.prefixBodyStates) {
+      (void)body;
+      prefixStates.insert(sourceStates.begin(), sourceStates.end());
+    }
+    if (prefixStates.empty())
+      continue;
+
+    bool safe = true;
+    std::set<uint16_t> suffixBytes;
+    for (const auto &signature : suffixSignatures)
+      for (const auto &constraint : signature.materialize())
+        if (!constraint.ignored)
+          suffixBytes.insert(constraint.address);
+    std::set<size_t> pairedStates;
+    std::set<size_t> pairedSuffixOptions;
+    for (size_t optionIndex = 0; optionIndex < suffixSignatures.size(); ++optionIndex) {
+      const auto &signature = suffixSignatures[optionIndex];
+      if (!signature.executionBacked)
+        continue;
+      const auto &suffixDescriptor =
+          localInventory->bodies.values().at(signature.body);
+      for (const auto &[body, sourceStates] : factor.prefixBodyStates) {
+        const auto &prefixDescriptor = localInventory->bodies.values().at(body);
+        if (!matchingOverlappingContext(prefixDescriptor, suffixDescriptor))
+          continue;
+        for (size_t stateIndex : sourceStates)
+          if (localOptionMatchesState(signature, *states_.at(stateIndex))) {
+            pairedStates.insert(stateIndex);
+            pairedSuffixOptions.insert(optionIndex);
+          }
+      }
+    }
+    safe &= pairedStates == prefixStates &&
+            pairedSuffixOptions.size() == suffixSignatures.size();
+    for (const auto &[body, sourceStates] : factor.prefixBodyStates) {
+      (void)body;
+      for (size_t stateIndex : sourceStates) {
+        const auto &state = *states_.at(stateIndex);
+        const auto *block = state.findCompactBlock(entry);
+        if (!block) {
+          safe = false;
+          break;
+        }
+        for (const auto &[pc, instruction] : block->instructions(&state)) {
+          if (pc == split)
+            break;
+          if (instructionWritesMemory(instruction) &&
+              (dynamicOperands_.count(pc) ||
+               memoryWriteMayHitSuffix(instruction, suffixBytes))) {
+            safe = false;
+            break;
+          }
+        }
+        if (!safe)
+          break;
+      }
+      if (!safe)
+        break;
+    }
+    if (!safe)
+      continue;
+
+    auto [factoredEntry, inserted] = factored.emplace(entry, std::move(factor));
+    assert(inserted);
+    eligible.emplace(entry, factoredEntry->second.unit);
+    eligibleSignatures.emplace(entry, &factoredEntry->second.signatures);
+    unsupported.erase(entry);
   }
 
   std::map<uint16_t, const LocalValidityUnit *> continuationEntries;
@@ -1230,12 +1606,11 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       }
       if (!validLayouts)
         continue;
-      const auto baseIt = base.asmBlocks_.find(entry);
-      if (baseIt == base.asmBlocks_.end() || baseIt->second.misaligned() ||
-          baseIt->second.invalid())
+      const CompactAsmBlock *baseBlock = base.findCompactBlock(entry);
+      if (!baseBlock || baseBlock->misaligned() || baseBlock->invalid())
         continue;
       std::vector<std::pair<uint16_t, CPUInst>> baseInstructions;
-      for (const auto &instruction : baseIt->second.instructions(&base))
+      for (const auto &instruction : baseBlock->instructions(&base))
         baseInstructions.push_back(instruction);
       auto split = std::find_if(baseInstructions.begin(), baseInstructions.end(),
                                 [&](const auto &instruction) { return instruction.first == unit.pc; });
@@ -1252,13 +1627,13 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
             safe = false;
       }
       for (const Disas *state : states_) {
-        const auto it = state->asmBlocks_.find(entry);
-        if (it == state->asmBlocks_.end() || it->second.misaligned() || it->second.invalid()) {
+        const CompactAsmBlock *block = state->findCompactBlock(entry);
+        if (!block || block->misaligned() || block->invalid()) {
           safe = false;
           break;
         }
         std::vector<std::pair<uint16_t, CPUInst>> instructions;
-        for (const auto &instruction : it->second.instructions(state))
+        for (const auto &instruction : block->instructions(state))
           instructions.push_back(instruction);
         if (instructions.size() <= splitIndex || instructions[splitIndex].first != unit.pc) {
           safe = false;
@@ -1339,7 +1714,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     const auto continuation = continuationEntries.find(entry);
     if (continuation != continuationEntries.end()) {
       const auto &unit = *continuation->second;
-      const auto &block = base.asmBlocks_.at(entry);
+      const auto &block = *base.findCompactBlock(entry);
       const size_t unitID = continuationUnitIDs.at(entry);
       unsigned suffixCycles = 0;
       bool inSuffix = false;
@@ -1376,7 +1751,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
         if (!emittedBodies.insert(signature.body).second)
           continue;
         Disas &state = *states_.at(continuations->bodyStates.at(signature.body));
-        const auto &sourceBlock = state.asmBlocks_.at(entry);
+        const auto &sourceBlock = *state.findCompactBlock(entry);
         fprintf(f, "      case %zu:\n", signature.body);
         const unsigned selectedCycles =
             continuations->inventory.bodies.values().at(signature.body).entry.baseCycles;
@@ -1398,7 +1773,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
                 &dynamicOperands_);
         }
         if (fall) {
-          const AsmBlock *fallBlock = sourceBlock.getFallBlock();
+          const CompactAsmBlock *fallBlock = sourceBlock.getFallBlock(&state);
           assert(fallBlock && "continuation must have a fall-through block");
           fprintf(f, "      s_pc = 0x%04x;\n      break;\n", fallBlock->addr());
         }
@@ -1430,8 +1805,33 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
         if (!emittedBodies.insert(signature.body).second)
           continue;
         Disas &state = *states_.at(bodyStates.at(entry).at(signature.body));
-        state.printSimpleCRange(&writer, state.asmBlocks_.at(entry), &dynamicOperands_,
-                                std::nullopt, signature.body);
+        const auto *block = state.findCompactBlock(entry);
+        const auto split = factored.find(entry);
+        if (split != factored.end() &&
+            split->second.prefixBodyStates.count(signature.body)) {
+          unsigned prefixCycles = 0;
+          for (const auto &[pc, instruction] : block->instructions(&state)) {
+            if (pc == split->second.split)
+              break;
+            prefixCycles += cpuInstCycles(instruction.kind, instruction.addrMode);
+          }
+          fprintf(f, "      case %zu: // [$%04X..$%04X] fall-through prefix\n"
+                     "      CYCLES(0x%04x, %u);\n",
+                  signature.body, entry, split->second.split - 1, entry, prefixCycles);
+          for (const auto &[pc, instruction] : block->instructions(&state)) {
+            if (pc == split->second.split)
+              break;
+            state.printSimpleCInst(
+                &writer, pc, instruction,
+                dynamicOperands_.count(pc) || state.languageCard_ ||
+                    (state.runData_ && state.runData_->firstInstructions),
+                &dynamicOperands_);
+          }
+          fprintf(f, "      s_pc = 0x%04x;\n      break;\n", split->second.split);
+        } else {
+          state.printSimpleCRange(&writer, *block, &dynamicOperands_,
+                                  std::nullopt, signature.body);
+        }
       }
       fprintf(f, "      default:\n"
                  "        fprintf(stderr, \"Invalid local body at $%%04X\\n\", s_pc);\n"
@@ -1447,10 +1847,10 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       const auto introduced = introducedBlockSources.find(entry);
       if (introduced != introducedBlockSources.end())
         source = introduced->second;
-      const auto it = source->asmBlocks_.find(entry);
-      if (it == source->asmBlocks_.end())
+      const CompactAsmBlock *block = source->findCompactBlock(entry);
+      if (!block)
         throw std::runtime_error("local generation entry is missing its initial block");
-      source->printSimpleCRange(&writer, it->second, &dynamicOperands_,
+      source->printSimpleCRange(&writer, *block, &dynamicOperands_,
                                 unit == trackedEntries.end()
                                     ? std::nullopt : std::optional<size_t>(unit->second));
     }
@@ -1498,6 +1898,44 @@ void Disas::printSimpleCRange(
         localDynamicOperands);
   if (fall) {
     const AsmBlock *fallBlock = block.getFallBlock();
+    assert(fallBlock && "we fell, so there must be a fall block");
+    fprintf(f, "      s_pc = 0x%04x;\n      break;\n", fallBlock->addr());
+  }
+}
+
+void Disas::printSimpleCRange(
+    SimpleCWriter *f,
+    const CompactAsmBlock &block,
+    const std::set<uint16_t> *localDynamicOperands,
+    std::optional<size_t> localUnit,
+    std::optional<size_t> localBodyCase) {
+  if (block.misaligned())
+    fprintf(f, "    // WARNING: misaligned block\n");
+  if (localBodyCase)
+    fprintf(f, "      case %zu: // [$%04X..$%04X] %4u bytes\n",
+            *localBodyCase, block.addr(), block.endAddr() - 1, block.size());
+  else
+    fprintf(f, "    case 0x%04x: // [$%04X..$%04X] %4u bytes\n",
+            block.addr(), block.addr(), block.endAddr() - 1, block.size());
+  if (localUnit)
+    fprintf(f,
+            "      if (a2_local_sparse_resolve(&s_local_units[%zu], &s_local_states[%zu], s_ram).kind "
+            "!= A2_LOCAL_MATCH) {\n"
+            "        fprintf(stderr, \"Invalid local code at $%%04X\\n\", s_pc);\n"
+            "        error_handler(s_pc);\n"
+            "        return;\n"
+            "      }\n", *localUnit, *localUnit);
+  fprintf(f, "      CYCLES(0x%04x, %u);\n", block.addr(), block.baseCycles(this));
+
+  bool fall = false;
+  for (const auto &[pc, inst] : block.instructions(this))
+    fall = printSimpleCInst(
+        f, pc, inst,
+        (localDynamicOperands && localDynamicOperands->count(pc)) || languageCard_ ||
+            (runData_ && runData_->firstInstructions),
+        localDynamicOperands);
+  if (fall) {
+    const CompactAsmBlock *fallBlock = block.getFallBlock(this);
     assert(fallBlock && "we fell, so there must be a fall block");
     fprintf(f, "      s_pc = 0x%04x;\n      break;\n", fallBlock->addr());
   }

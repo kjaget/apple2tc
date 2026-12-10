@@ -5374,6 +5374,7 @@ points in one block, use the earliest unique split and treat its complete
 suffix bodies as coupled choices; every later changed opcode must be covered
 by those bodies and pass the same evidence, signature, prefix, and write-safety
 checks, or the block remains unsupported.
+
 - **[TASK 7g.2] Add focused layout regressions.** Exercise the existing
   RTS/STA example and extract further cases from real programs when available.
   A small non-RTS/STA case is justified to verify that the replacement is
@@ -5395,6 +5396,44 @@ checks, or the block remains unsupported.
   and local choices for unnecessary per-instruction guards. Regenerate and
   replay the shortest supported Bolo case before a longer recording; record
   missing execution evidence and first unsupported PC separately from defects.
+
+**Bolo `$9DC9` case — split and reuse the `$9DCC` suffix:** The existing
+[`bolo-patched-combined.c`](../../decoded/bolo/bolo-patched-combined.c) emits
+an unsupported `$9DC9` case while `$9DCC` already has local STA/RTS
+alternatives. A reduced reproduction from the existing recordings found three
+`$9DC9` bodies: `STA $9DC9; STA $9DCC`, `RTS $9DC9`, and `STA $9DC9` ending
+at the `$9DCC` boundary. The two STA bodies have identical constraints over
+their shared bytes, so pairwise local distinguishability rejects the whole
+unit. This is a body-layout partition issue, not missing RTS evidence.
+
+1. **Directed regression:** Add a focused fixture for those three alternatives
+   and an independent `$9DCC` entry. Assert the current rejection, then cover
+   the intended split without an opcode- or address-specific rule.
+2. **Normalize safe fall-through layouts:** Split the longer STA body at the
+   common instruction boundary `$9DCC`, represent the `$9DC9` prefix once,
+   and route fall-through through the `$9DCC` local dispatch. Keep the RTS
+   alternative terminal. Reuse an existing `$9DCC` option when its instruction
+   bytes, mapping/decode context and control-flow contract match; otherwise
+   add its suffix option with source-state provenance.
+3. **Preserve selection safety:** Require complete active-byte signatures,
+   compatible overlapping contexts, valid instruction boundaries, and a
+   fall-through prefix. Preserve prefix/suffix correlations rather than
+   creating unsupported cross-products. Prove that prefix writes cannot
+   corrupt the not-yet-executed suffix. Keep other ambiguous or unsafe layouts
+   fail-closed, and preserve cycle accounting, probes, debug events and yields
+   at both entry points.
+4. **Directed validation first:** Compare each fixture path with the
+   interpreter, including independent entry at `$9DCC`; check control flow,
+   registers, affected RAM, cycles, probes and debug events. Add negative cases
+   for unmatched suffixes, changed operands, incompatible contexts, and writes
+   that can corrupt the suffix. Run the focused local-validity and
+   multi-recording suites, then a bounded Bolo sample.
+5. **Full-recording final validation:** Only after directed and bounded tests
+   pass, rerun the user's full two-recording command from `decoded/bolo`:
+   `../../build/tools/apple2tc/apple2tc --simple-c --run-data=bolo-patched-3.json --run-data=bolo-patched-4.json --generation-local-validity --code-at=bolo-1-code-at.txt bolo-patched.b33`.
+   Emit to a temporary C file so the existing reference remains intact,
+   compile it, and replay the supplied keys. Verify `$9DC9` dispatches both
+   recorded paths and no longer reports `Unsupported local generation`.
 
 **Gate 7g:** Review generality, removed special cases, overlap/evidence and
 continuation safety, interpreter parity and generated shape before treating
@@ -5500,11 +5539,148 @@ prefix failure. The evidence supports `$7A1A` as another valid but unrecorded
 dynamic target; add the assertion and regenerate the full output to include
 it. The user's code-at file and generated source were not modified.
 
+**Progress 7g.2–7g.3 (2026-12-09):** Added generic fall-through factoring for
+indistinguishable entry alternatives. A shared, fully constrained prefix may
+be emitted once when the remaining alternatives terminate before a common,
+independently eligible suffix; that suffix retains its own sparse selection.
+Eligibility requires execution-backed layouts, compatible overlapping
+contexts, source-state suffix bytes matching complete execution-backed suffix
+options, and no prefix write that can corrupt the suffix. Changed opcodes
+beyond the split are accepted only when covered by that suffix inventory.
+Added a two-recording non-RTS-specific fixture that covers the shared prefix,
+terminal alternative and independent suffix entry; generated replay matches
+interpreter RAM, registers and probes at both entries.
+
+**7g follow-up — factoring review (2026-12-09):** The current factoring works
+for the directed positive case, but duplicates parts of ordinary eligibility
+and keeps its intermediate results in several parallel maps. More importantly,
+a factor is put in `pendingFactors` before the ordinary per-body write-safety
+check. That check can mark the entry unsupported, but the later factor pass can
+still install it and erase the unsupported marker. The later check considers
+writes to the selected suffix; it does not replace the ordinary check for a
+prefix instruction writing a later prefix instruction. This is a potential
+fail-open path, not a demonstrated Bolo failure. Complete the following before
+accepting Gate 7g:
+
+1. **Reproduce the rejection being lost.** Extend the directed fixture or add
+   a small companion fixture with the same general long/boundary/terminal
+   layout and an independently eligible suffix. Make one prefix instruction
+   write a constrained byte of a later prefix instruction, with the write
+   unable to hit the selected suffix. Ensure the evidence reaches factoring
+   and the ordinary reverse write-safety scan rejects the body; assert the
+   final generated entry remains unsupported rather than being reinstated.
+   Demonstrate that this regression fails on the current implementation.
+   Also cover a prefix write into an active suffix byte and a safe write outside
+   both ranges, so the checks reject unsafe cases without banning all writes.
+2. **Preserve all rejection reasons.** Only queue or finalize a factor after
+   the original entry has passed every ordinary validity and write-safety
+   check, or explicitly carry those results forward. Do not use a single
+   unsupported marker both for “awaiting suffix validation” and for an
+   independently failed check: accepting a factor must not clear an unrelated
+   rejection. Retain the reverse scan for writes to later instructions within
+   each prefix/body, and separately check prefix writes against every active
+   constraint of the independently selected suffix. If checks are combined,
+   prove the combined byte set covers both requirements, including dynamic
+   operands, indexed and indirect writes, and wraparound.
+3. **Normalize before the existing selection checks.** Investigate projecting
+   proven-identical fall-through prefixes into one logical body before the
+   ordinary pairwise distinguishability check. The existing matcher permits
+   multiple matching signatures with the same body ID, and the existing check
+   treats them as distinguishable for selection purposes. Keep terminal
+   alternatives distinct and reuse the ordinary completeness, context, layout,
+   changed-opcode and write-safety checks rather than creating a parallel
+   eligibility path. Projection must preserve the present prefix constraints
+   and suffix-dispatch behavior: simply relabeling full-body signatures can
+   make accepted combinations too restrictive, while dropping constraints
+   without proving prefix identity can admit unsafe combinations. Keep
+   normalization conditional on a common instruction boundary, identical
+   fall-through instructions and active bytes, execution evidence, compatible
+   mapping/decode context, and an independently eligible suffix with the
+   required opcode and control-flow coverage. Retain a separate suffix
+   validation stage if it is needed to establish those dependencies; do not
+   weaken rejection merely to reduce code.
+4. **Simplify state and preserve provenance.** Keep the projected unit,
+   signatures, split and prefix-body metadata together with lifetimes safe for
+   `LocalCodeOptionRef`, instead of maintaining parallel factored maps.
+   Compute the prefix-source/suffix-option pairing relation once and use it to
+   check both that every prefix source has a matching suffix and that every
+   accepted suffix is paired. Audit deduplication: `localCodeOptions` can
+   merge identical body/constraint options from different code views, whereas
+   `localOptionSourceStates` reads provenance from the retained view. Make
+   sure correlation checks include all contributing source states, including
+   duplicate options from different recordings; preserve or aggregate their
+   provenance, or otherwise fail closed. Add a focused multi-recording test
+   that would expose a lost source state. Avoid synthetic provenance being
+   mistaken for real execution evidence.
+5. **Validate safety and behavior.** Add negative cases for an unmatched
+   suffix, incompatible overlapping context, missing or changed active
+   operand, and ambiguous or unexecuted suffix alternatives; check that each
+   remains unsupported or takes the established invalid-code path, never a
+   silently accepted body. Keep positive coverage of all three layout
+   alternatives and independent suffix entry. Compare interpreter and generated
+   PC, registers, flags, stack and affected RAM, plus cycles, debug/probe
+   events and yield behavior at budgets that end immediately before and at
+   the split. Run the focused fixture and local validity/code-view tests, then
+   the relevant multi-recording suite; record pre-existing failures separately.
+   Regenerate and compile full two-recording Bolo output and replay both
+   supplied key files. Verify explicitly that the targeted `$9DC9` paths are
+   reached; successful bounded replay alone does not establish that or full
+   interpreter parity. Inspect the emitted dispatch and report any remaining
+   unsupported case without adding Bolo-specific selection rules.
+
+**Review implementation update (2026-12-09):** Factoring is now queued only
+after the ordinary per-entry validity and reverse write-safety scan has
+completed without rejection. This prevents a later suffix check from clearing
+an unrelated earlier rejection: an entry that fails the ordinary checks never
+enters the pending-factor map. Accepted factor metadata is held in one
+`LocalFallthroughFactor` map rather than parallel split/body/unit/signature
+maps. Prefix source-state provenance now aggregates equivalent body/constraint
+options across every code view, and one computed source-state/suffix-option
+pairing relation must cover every prefix source and every suffix option.
+
+The focused fall-through regression, multi-recording regression, and local
+validity/index/code-view/semantic-body unit tests pass with this change. The
+explicit negative fixture for an ordinary write-safety rejection being
+re-enabled, and the remaining unmatched-suffix/context/operand negative cases,
+are still outstanding; do not treat these passes as completing the full
+negative-validation checklist or Gate 7g. Fresh full two-recording Bolo output
+also compiled and replayed both supplied key files for 7,500 frames without an
+unsupported-local-generation report. This confirms those bounded cases still
+generate and run, not full interpreter parity.
+
 Still required before Gate 7g: finish the source-shape,
 cycle/yield/debug/probe review for all accepted split paths and keep the
 unmaterialized Bolo continuation suffix as an explicit fail-closed limitation.
 The Bolo `$0D57` shortest-prefix dispatch check is complete; full Bolo runtime
 parity is not claimed.
+
+### Deferred TODOs: emulator keyboard exploration
+
+These are emulator and evidence-collection improvements, separate from the
+Phase 7g acceptance criteria.
+
+- **TODO: Explore keyboard-dependent paths from emulator state.** Investigate
+  an emulator-side mode that snapshots execution when a pending keyboard value
+  is read from `$C000`, forks the machine state across candidate 7-bit ASCII
+  values (including control codes), and executes each fork under explicit
+  instruction/frame and fork-count budgets. Record the resulting instruction
+  coverage and source-to-target edges so decompilation can discover
+  keyboard-selected dispatch paths without a separate recorded run per key.
+  Keep this synthetic exploration evidence distinguishable from ordinary
+  observed run-data; define how it is serialized, consumed by disassembly and
+  IR generation, and prevented from being reported as a real execution.
+  Validate with a deterministic keyboard-driven dispatch fixture and verify
+  that ordinary collection and existing run-data behavior are unchanged.
+- **TODO: Support control-character input in interactive `a2emu`.** Trace
+  keyboard events from the windowed frontend through the shared input path.
+  Translate Ctrl+letter combinations to their ASCII control values (for
+  example, Ctrl+S to `0x13`) instead of queuing the letter's printable ASCII
+  value; preserve unmodified key behavior. Cover the full Ctrl+A–Ctrl+Z
+  mapping, and determine whether the frontend can reliably represent other
+  control-key combinations such as Ctrl+Space or punctuation controls. Test
+  that Ctrl+S and S remain distinct, that a queued control value reaches the
+  emulated keyboard latch unchanged, and that keyboard-input behavior in the
+  other frontends is not unintentionally altered.
 
 ### Phase 7h: large replacement views and whole-dispatch transitions
 
