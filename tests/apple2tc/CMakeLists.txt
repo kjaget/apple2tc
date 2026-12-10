@@ -13,6 +13,9 @@ target_include_directories(generation-state-canonicalization-test PRIVATE
 add_executable(disassembly-reuse-test disassembly-reuse-test.cpp)
 target_include_directories(disassembly-reuse-test PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
 
+add_executable(variant-plan-test variant-plan-test.cpp)
+target_include_directories(variant-plan-test PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
+
 add_executable(semantic-body-test semantic-body-test.cpp)
 target_include_directories(semantic-body-test PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
 

@@ -789,7 +789,7 @@ can be compared; select the new path with a temporary hidden option
 `--generation-keyed` (removed in S5). Nothing in this stage may encode a
 Bolo-specific shape (section 0).
 
-* [ ] **S4.1 Sites and dynamic operands.**
+* [x] **S4.1 Sites and dynamic operands.**
   Extract `buildCandidateInventory`'s dynamic-operand computation into a free
   function `computeDynamicOperands(states)` returning `std::set<uint16_t>`
   (PC-keyed), behavior unchanged. Add
@@ -797,7 +797,11 @@ Bolo-specific shape (section 0).
   `changedOpcodes` below `$C000` (addresses at or above `$C000` still make the
   entry unsupported exactly as today). A site is an address, not an
   instruction: it is in the set because an opcode byte there has more than one
-  recorded value.
+  recorded value. Verified: the planner target and focused site test built and
+  passed; multi-recording and fallthrough tests passed; first8000 Bolo C matched
+  the S3.8 output byte-for-byte (1,794,327 bytes) using the same run-data input.
+  `generation-local-behavior-test.py` still reports the failures listed in
+  section 1.7, which were confirmed against the clean S3.2 baseline.
 * [ ] **S4.2 Virtual blocks and the split rule (class 7, fixes B1).**
   Work on each state's decoded compact blocks without changing `Disas`. For
   every block `B` with instructions `I0..In`, process from the last

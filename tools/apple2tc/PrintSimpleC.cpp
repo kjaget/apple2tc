@@ -12,6 +12,7 @@
 #include "LocalValidityIndex.h"
 #include "LocalValidityUnits.h"
 #include "SemanticBody.h"
+#include "VariantPlan.h"
 // #include "SemanticKey.h"
 #include "Timing.h"
 
@@ -370,95 +371,18 @@ void Disas::printSimpleCLocalValidity(
 void SimpleCGenerationPlan::buildCandidateInventory() {
   std::vector<SimpleCCode> stateCode(states_.size());
   std::vector<std::map<uint16_t, uint32_t>> stateBlocks(states_.size());
-  for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex) {
+  const variant_plan::StateCode decodedStateCode =
+      variant_plan::collectStateCode(states_);
+  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex) {
     const Disas &state = *states_[stateIndex];
     for (auto handle : state.compactBlocks()) {
       const auto &block = state.compactBlock(handle);
-      if (!state.canDecodeCode(static_cast<uint16_t>(block.addr())))
-        continue;
-      stateBlocks[stateIndex].emplace(static_cast<uint16_t>(block.addr()), block.size());
-      for (const auto &[pc, inst] : block.instructions(&state)) {
-        const uint32_t instructionEnd = static_cast<uint32_t>(pc) + inst.size;
-        if (pc < 0xC100 && instructionEnd > 0xC000)
-          throw std::runtime_error(format(
-              "Local generation does not support executable code in I/O at $%04X", pc));
-        if (instructionEnd > 0x10000)
-          throw std::runtime_error(format(
-              "Local generation does not support an instruction crossing $FFFF at $%04X", pc));
-        auto [it, inserted] = stateCode[stateIndex].emplace(pc, inst);
-        if (!inserted &&
-            (it->second.kind != inst.kind || it->second.addrMode != inst.addrMode ||
-             it->second.size != inst.size))
-          throw std::runtime_error(format(
-              "Local generation found conflicting instruction decodes at $%04X", pc));
-      }
+      if (state.canDecodeCode(static_cast<uint16_t>(block.addr())))
+        stateBlocks[stateIndex].emplace(static_cast<uint16_t>(block.addr()), block.size());
     }
+    stateCode[stateIndex] = decodedStateCode[stateIndex];
   }
-  if (std::all_of(stateCode.begin(), stateCode.end(), [](const auto &code) {
-        return code.empty();
-      }))
-    throw std::runtime_error("Local generation found no code to emit");
-
-  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex)
-    for (const auto &[pc, inst] : stateCode[stateIndex]) {
-      (void)inst;
-      if (pc < 0xC000 && states_[stateIndex]->recordedOperandChanged(pc))
-        dynamicOperands_.insert(pc);
-    }
-
-  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex)
-    for (const auto &[pc, inst] : stateCode[stateIndex])
-      for (unsigned byteIndex = 1; byteIndex < inst.size; ++byteIndex)
-        if (states_[stateIndex]->checkSelfModified(static_cast<uint16_t>(pc + byteIndex))) {
-          dynamicOperands_.insert(pc);
-          break;
-        }
-
-  std::set<uint16_t> instructionPCs;
-  std::map<std::string, std::vector<size_t>> statesBySource;
-  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex) {
-    statesBySource[states_[stateIndex]->runDataPath_].push_back(stateIndex);
-    for (const auto &[pc, inst] : stateCode[stateIndex]) {
-      (void)inst;
-      instructionPCs.insert(pc);
-    }
-  }
-  for (uint16_t pc : instructionPCs)
-    for (const auto &[sourcePath, sourceStates] : statesBySource) {
-      (void)sourcePath;
-      const CPUInst *referenceInst = nullptr;
-      size_t referenceState = 0;
-      for (size_t stateIndex : sourceStates) {
-        auto inst = stateCode[stateIndex].find(pc);
-        if (inst != stateCode[stateIndex].end()) {
-          referenceInst = &inst->second;
-          referenceState = stateIndex;
-          break;
-        }
-      }
-      if (!referenceInst || referenceInst->size <= 1 || dynamicOperands_.count(pc))
-        continue;
-      for (size_t stateIndex : sourceStates) {
-        if (stateIndex == referenceState)
-          continue;
-        auto other = stateCode[stateIndex].find(pc);
-        if (other == stateCode[stateIndex].end() ||
-            other->second.size != referenceInst->size ||
-            other->second.kind != referenceInst->kind ||
-            other->second.addrMode != referenceInst->addrMode)
-          continue;
-        for (unsigned offset = 1; offset < referenceInst->size; ++offset)
-          if (states_[referenceState]->peek(static_cast<uint16_t>(pc + offset)) !=
-              states_[stateIndex]->peek(static_cast<uint16_t>(pc + offset))) {
-            dynamicOperands_.insert(pc);
-            break;
-          }
-        if (dynamicOperands_.count(pc))
-          break;
-      }
-      if (dynamicOperands_.count(pc))
-        break;
-    }
+  dynamicOperands_ = variant_plan::computeDynamicOperands(states_, decodedStateCode);
 
   std::vector<Signature> signatures(states_.size());
   for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex)

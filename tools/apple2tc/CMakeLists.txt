@@ -20,6 +20,7 @@ add_executable(apple2tc
   SemanticBody.cpp SemanticBody.h SemanticKey.h
   LocalValidityIndex.h
   LocalValidityUnits.cpp LocalValidityUnits.h
+  VariantPlan.cpp VariantPlan.h
   ir/IR.cpp ir/ValueList.h ir/IR.h ir/IRUtil.cpp ir/IRUtil.h
   ir/IRDump.cpp ir/IRDump.h
   )

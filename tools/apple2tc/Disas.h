@@ -505,6 +505,9 @@ public:
   const RuntimeData *getRunData() const {
     return runData_.get();
   }
+  const std::string &runDataPath() const {
+    return runDataPath_;
+  }
   void setRunData(std::shared_ptr<const RuntimeData> runData) {
     runData_ = std::move(runData);
   }
