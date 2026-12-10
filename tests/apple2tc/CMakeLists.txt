@@ -17,6 +17,10 @@ add_executable(variant-plan-test variant-plan-test.cpp)
 target_include_directories(variant-plan-test PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
 target_link_libraries(variant-plan-test d6502)
 
+add_executable(site-table-benchmark site-table-benchmark.cpp)
+target_include_directories(site-table-benchmark PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
+target_link_libraries(site-table-benchmark d6502)
+
 add_executable(semantic-body-test semantic-body-test.cpp)
 target_include_directories(semantic-body-test PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
 

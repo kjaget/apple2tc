@@ -136,7 +136,7 @@ constexpr int kInvalidBody = -1;
 enum class SiteTableKind : uint8_t { Plain, Table, Unsupported };
 
 struct SiteObservation {
-  std::map<uint16_t, uint8_t> bytes;
+  std::vector<uint8_t> bytes;
   int bodyId;
 };
 
@@ -262,7 +262,7 @@ inline std::set<uint16_t> sitesIn(
 }
 
 inline EntrySiteTable buildEntrySiteTable(
-    const std::set<uint16_t> &siteAddresses,
+    const std::vector<uint16_t> &siteAddresses,
     const std::vector<SiteObservation> &observations) {
   EntrySiteTable result;
   if (observations.empty()) {
@@ -270,50 +270,101 @@ inline EntrySiteTable buildEntrySiteTable(
     return result;
   }
 
-  auto makeRows = [&](const std::set<uint16_t> &addresses,
-                      std::map<std::vector<uint8_t>, int> &rows) {
-    rows.clear();
-    for (const auto &observation : observations) {
-      std::vector<uint8_t> tuple;
-      tuple.reserve(addresses.size());
-      for (uint16_t address : addresses) {
-        const auto value = observation.bytes.find(address);
-        if (value == observation.bytes.end())
-          throw std::invalid_argument("site observation is missing a required byte");
-        tuple.push_back(value->second);
-      }
-      const auto [it, inserted] = rows.emplace(std::move(tuple), observation.bodyId);
-      if (!inserted && it->second != observation.bodyId)
+  if (!std::is_sorted(siteAddresses.begin(), siteAddresses.end()) ||
+      std::adjacent_find(siteAddresses.begin(), siteAddresses.end()) != siteAddresses.end())
+    throw std::invalid_argument("site addresses must be sorted and unique");
+  for (const auto &observation : observations)
+    if (observation.bytes.size() != siteAddresses.size())
+      throw std::invalid_argument("site observation has mismatched byte count");
+
+  std::vector<size_t> reducedSites(siteAddresses.size());
+  for (size_t site = 0; site < reducedSites.size(); ++site)
+    reducedSites[site] = site;
+
+  const size_t maxSize = std::numeric_limits<size_t>::max();
+  if (observations.size() > maxSize / 2)
+    throw std::length_error("too many site observations");
+  size_t bucketCount = 1;
+  const size_t requiredBuckets = observations.size() * 2;
+  while (bucketCount < requiredBuckets) {
+    if (bucketCount > maxSize / 2)
+      throw std::length_error("too many site observations");
+    bucketCount *= 2;
+  }
+  const size_t emptyBucket = maxSize;
+  std::vector<size_t> buckets(bucketCount, emptyBucket);
+  const auto sameTuple = [&](size_t left, size_t right, size_t excludedSite) {
+    for (size_t i = 0; i < reducedSites.size(); ++i) {
+      if (i == excludedSite)
+        continue;
+      if (observations[left].bytes[reducedSites[i]] !=
+          observations[right].bytes[reducedSites[i]])
         return false;
     }
     return true;
   };
+  const auto makeRows = [&](size_t excludedSite) {
+    std::fill(buckets.begin(), buckets.end(), emptyBucket);
+    for (size_t row = 0; row < observations.size(); ++row) {
+      uint64_t hash = 14695981039346656037ULL;
+      for (size_t i = 0; i < reducedSites.size(); ++i) {
+        if (i == excludedSite)
+          continue;
+        hash ^= observations[row].bytes[reducedSites[i]];
+        hash *= 1099511628211ULL;
+      }
+      size_t bucket = static_cast<size_t>(hash) & (bucketCount - 1);
+      while (buckets[bucket] != emptyBucket) {
+        const size_t previous = buckets[bucket];
+        if (sameTuple(row, previous, excludedSite)) {
+          if (observations[row].bodyId != observations[previous].bodyId)
+            return false;
+          break;
+        }
+        bucket = (bucket + 1) & (bucketCount - 1);
+      }
+      if (buckets[bucket] == emptyBucket)
+        buckets[bucket] = row;
+    }
+    return true;
+  };
 
-  std::set<uint16_t> reducedAddresses = siteAddresses;
-  if (!makeRows(reducedAddresses, result.rows)) {
+  if (!makeRows(maxSize)) {
     result.unsupportedReason = "site bytes do not distinguish bodies";
     return result;
   }
-  for (uint16_t address : siteAddresses) {
-    auto candidate = reducedAddresses;
-    candidate.erase(address);
-    std::map<std::vector<uint8_t>, int> candidateRows;
-    if (makeRows(candidate, candidateRows)) {
-      reducedAddresses = std::move(candidate);
-      result.rows = std::move(candidateRows);
-    }
+  for (size_t site = 0; site < siteAddresses.size(); ++site) {
+    const auto selected =
+        std::lower_bound(reducedSites.begin(), reducedSites.end(), site);
+    if (selected == reducedSites.end() || *selected != site)
+      continue;
+    const size_t selectedIndex = static_cast<size_t>(selected - reducedSites.begin());
+    if (makeRows(selectedIndex))
+      reducedSites.erase(selected);
   }
 
-  if (reducedAddresses.size() > 8) {
+  if (reducedSites.size() > 8) {
     result.unsupportedReason = "entry requires more than eight site bytes";
     return result;
   }
+
+  result.addrs.reserve(reducedSites.size());
+  for (size_t site : reducedSites)
+    result.addrs.push_back(siteAddresses[site]);
+  for (const auto &observation : observations) {
+    std::vector<uint8_t> tuple;
+    tuple.reserve(reducedSites.size());
+    for (size_t site : reducedSites)
+      tuple.push_back(observation.bytes[site]);
+    result.rows.emplace(std::move(tuple), observation.bodyId);
+  }
   if (result.rows.size() > 255) {
     result.unsupportedReason = "entry requires more than 255 variant rows";
+    result.rows.clear();
+    result.addrs.clear();
     return result;
   }
 
-  result.addrs.assign(reducedAddresses.begin(), reducedAddresses.end());
   std::set<int> validBodies;
   bool hasInvalid = false;
   for (const auto &[tuple, bodyId] : result.rows) {

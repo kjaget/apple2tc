@@ -318,8 +318,14 @@ int main() {
 
   const auto observation = [](std::initializer_list<std::pair<uint16_t, uint8_t>> values,
                               int bodyId) {
-    return variant_plan::SiteObservation{
-        std::map<uint16_t, uint8_t>(values.begin(), values.end()), bodyId};
+    std::map<uint16_t, uint8_t> sortedValues(values.begin(), values.end());
+    std::vector<uint8_t> bytes;
+    bytes.reserve(sortedValues.size());
+    for (const auto &[address, value] : sortedValues) {
+      (void)address;
+      bytes.push_back(value);
+    }
+    return variant_plan::SiteObservation{std::move(bytes), bodyId};
   };
   const auto reducedTable = variant_plan::buildEntrySiteTable(
       {0x0800, 0x0801},
@@ -365,15 +371,14 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  std::set<uint16_t> tooManySites;
+  std::vector<uint16_t> tooManySites;
   std::vector<variant_plan::SiteObservation> siteLimitObservations;
   for (uint16_t site = 0; site < 9; ++site)
-    tooManySites.insert(static_cast<uint16_t>(0x0900 + site));
+    tooManySites.push_back(static_cast<uint16_t>(0x0900 + site));
   for (int body = 0; body < 10; ++body) {
-    std::map<uint16_t, uint8_t> bytes;
+    std::vector<uint8_t> bytes;
     for (uint16_t site = 0; site < 9; ++site)
-      bytes.emplace(static_cast<uint16_t>(0x0900 + site),
-                    body == 0 ? 0 : static_cast<uint8_t>(site + 1 == body));
+      bytes.push_back(body == 0 ? 0 : static_cast<uint8_t>(site + 1 == body));
     siteLimitObservations.push_back({std::move(bytes), body});
   }
   const auto siteLimitTable =
@@ -384,16 +389,14 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  std::set<uint16_t> rowLimitSites;
+  std::vector<uint16_t> rowLimitSites;
   std::vector<variant_plan::SiteObservation> rowLimitObservations;
   for (uint16_t site = 0; site < 8; ++site)
-    rowLimitSites.insert(static_cast<uint16_t>(0x0A00 + site));
+    rowLimitSites.push_back(static_cast<uint16_t>(0x0A00 + site));
   for (int body = 0; body < 256; ++body) {
-    std::map<uint16_t, uint8_t> bytes;
+    std::vector<uint8_t> bytes;
     for (uint16_t site = 0; site < 8; ++site)
-      bytes.emplace(
-          static_cast<uint16_t>(0x0A00 + site),
-          static_cast<uint8_t>((body >> site) & 1));
+      bytes.push_back(static_cast<uint8_t>((body >> site) & 1));
     rowLimitObservations.push_back({std::move(bytes), body});
   }
   const auto rowLimitTable =
@@ -401,6 +404,32 @@ int main() {
   if (rowLimitTable.kind != variant_plan::SiteTableKind::Unsupported ||
       rowLimitTable.unsupportedReason != "entry requires more than 255 variant rows") {
     std::cerr << "entries requiring more than 255 rows must be unsupported\n";
+    return EXIT_FAILURE;
+  }
+
+  std::vector<variant_plan::SiteObservation> reducibleRowObservations;
+  for (int body = 0; body < 128; ++body)
+    for (uint8_t replica = 0; replica < 2; ++replica)
+      reducibleRowObservations.push_back({{static_cast<uint8_t>(body), replica}, body});
+  const auto reducibleRowTable = variant_plan::buildEntrySiteTable(
+      {0x0B00, 0x0B01}, reducibleRowObservations);
+  if (reducibleRowTable.kind != variant_plan::SiteTableKind::Table ||
+      reducibleRowTable.addrs != std::vector<uint16_t>{0x0B00} ||
+      reducibleRowTable.rows.size() != 128) {
+    std::cerr << "a full key above 255 rows must be allowed to reduce below the row limit\n";
+    return EXIT_FAILURE;
+  }
+
+  std::vector<variant_plan::SiteObservation> greedyObservations;
+  for (uint8_t first : {uint8_t{0}, uint8_t{1}})
+    for (uint8_t last : {uint8_t{0}, uint8_t{1}})
+      greedyObservations.push_back({{first, first, last, last}, first * 2 + last});
+  const auto greedyTable = variant_plan::buildEntrySiteTable(
+      {0x0C00, 0x0C01, 0x0C02, 0x0C03}, greedyObservations);
+  if (greedyTable.kind != variant_plan::SiteTableKind::Table ||
+      greedyTable.addrs != std::vector<uint16_t>{0x0C01, 0x0C03} ||
+      greedyTable.rows.size() != 4) {
+    std::cerr << "greedy site reduction must retain the same ascending-address key\n";
     return EXIT_FAILURE;
   }
   return EXIT_SUCCESS;

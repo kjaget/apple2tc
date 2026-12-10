@@ -272,14 +272,16 @@ SiteTableInventory buildSiteTables(
             entry);
 
   for (const auto &[entry, candidates] : candidatesByEntry) {
-    const auto &siteAddresses = sitesByEntry.at(entry);
+    const auto &siteAddressSet = sitesByEntry.at(entry);
+    const std::vector<uint16_t> siteAddresses(siteAddressSet.begin(), siteAddressSet.end());
     std::vector<SiteObservation> observations;
     observations.reserve(candidates.size());
     for (const auto &candidate : candidates) {
       SiteObservation observation;
       const Disas &state = *states.at(candidate.stateIndex);
+      observation.bytes.reserve(siteAddresses.size());
       for (uint16_t address : siteAddresses)
-        observation.bytes.emplace(address, state.peek(address));
+        observation.bytes.push_back(state.peek(address));
       observation.bodyId = candidate.filtered ? kInvalidBody : candidate.bodyId;
       observations.push_back(std::move(observation));
     }

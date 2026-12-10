@@ -971,7 +971,7 @@ Bolo-specific shape (section 0).
     fixture scripts pass; keyed first8000 output remains byte-identical to the
     S4.7 artifact (1,857,754 bytes). The full `run-tests.sh` invocation reaches
     the later a2mcp reboot transcript check, which fails against its baseline.
-  * [ ] **S4.8.2 Bound the cost of greedy site reduction.**
+  * [x] **S4.8.2 Bound the cost of greedy site reduction.**
     1. Keep the current ascending-address greedy order exactly: start with all
        sites, attempt to remove each address in ascending order, and retain a
        removal only if the remaining tuple-to-body relation is still a
@@ -997,6 +997,16 @@ Bolo-specific shape (section 0).
     6. Add a focused generation benchmark with synthetic observations and
        enough sites to exercise the pre-limit reduction path. Record time and
        peak RSS before and after in the task commit; output tables must match.
+
+    Implemented indexed observation bytes and reusable open-addressed
+    candidate storage with exact tuple comparisons, preserving the ascending
+    greedy order and rejecting full-key conflicts before reduction. Added
+    coverage for reducible and irreducible row limits and greedy selection.
+    On the 256-site / 2,048-observation benchmark, time improved from 1.51 s
+    / 29,568 KiB peak RSS to 1.12 s / 4,032 KiB; the table digest remained
+    `3844806554138203267`. First8000 keyed output is byte-identical to S4.8.1.
+    The full test runner reaches the later a2mcp reboot transcript-baseline
+    check and fails there.
   * [ ] **S4.8.3 Flatten site-table observation storage.**
     1. Give each entry a single sorted `std::vector<uint16_t>` of site
        addresses and one body plus one flat `std::vector<uint8_t>` (or
