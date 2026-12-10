@@ -7,6 +7,7 @@
 
 #include "Disas.h"
 #include "PubIR.h"
+#include "Timing.h"
 
 #include "apple2tc/support.h"
 
@@ -102,9 +103,11 @@ public:
     auto it = recordings_.find(path);
     if (it != recordings_.end())
       return it->second;
+    a2tc_timing::Timer timing("load run-data");
     std::shared_ptr<const RuntimeData> recording =
         RuntimeData::load(path, loadInstructionEvidence_);
     recordings_.emplace(path, recording);
+    timing.report(path.c_str());
     return recording;
   }
 
@@ -527,11 +530,15 @@ int main(int argc, char **argv) {
       sourcePaths.erase(std::unique(sourcePaths.begin(), sourcePaths.end()), sourcePaths.end());
       bool firstState = true;
       for (const auto &sourcePath : sourcePaths) {
+        a2tc_timing::Timer timing("find representatives");
         const auto representativeMap = Disas::findGenerationStateRepresentatives(
             sourcePath, start, binary.data(), binary.size(), selectedDisk2ROM, rom,
             runDataCache.get(sourcePath));
+        timing.report(sourcePath.c_str());
         const auto &representatives = representativeMap.representatives;
         for (size_t i = 0; i < representatives.size(); ++i) {
+          const size_t stateIndex = generationStates.size();
+          a2tc_timing::Timer stateTiming("per-state disassembly");
           std::shared_ptr<Disas> state;
           if (firstState) {
             state = dis;
@@ -564,6 +571,12 @@ int main(int argc, char **argv) {
           state->run(false);
           if (action == Action::GenSimpleC)
             state->compactGenerationBlocks();
+          if (stateTiming.active()) {
+            char detail[80];
+            snprintf(detail, sizeof(detail), "state=%zu generation=%u", stateIndex,
+                     representatives[i]);
+            stateTiming.report(detail);
+          }
           generationStates.push_back(std::move(state));
         }
       }
@@ -598,8 +611,10 @@ int main(int argc, char **argv) {
             return 2;
           }
         }
+        a2tc_timing::Timer emitTiming("emit");
         generationStates.front()->printSimpleCLocalValidity(
             stdout, states, start, binary, *selectedDisk2ROM, rom, report.get());
+        emitTiming.report();
         if (report && fclose(report.release()) != 0) {
           perror(semanticInventoryPath.c_str());
           return 2;

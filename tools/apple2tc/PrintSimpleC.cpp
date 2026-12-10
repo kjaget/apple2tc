@@ -13,6 +13,7 @@
 #include "LocalValidityUnits.h"
 #include "SemanticBody.h"
 // #include "SemanticKey.h"
+#include "Timing.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -633,7 +634,9 @@ static std::optional<LocalContinuationInventory> buildLocalContinuations(
   }
   if (result.bodyStates.empty())
     return std::nullopt;
+  a2tc_timing::Timer validityTiming("buildLocalValidityUnits");
   result.units = buildLocalValidityUnits(result.inventory, &dynamicOperands);
+  validityTiming.report();
   return result;
 }
 
@@ -1060,10 +1063,14 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     inventoryStates.resize(states_.size());
     std::iota(inventoryStates.begin(), inventoryStates.end(), 0);
   }
+  a2tc_timing::Timer evidenceTiming("collectSharedEvidence");
   const auto sharedEvidence = SemanticInventoryBuilder::collectSharedEvidence(
       states_, initialAddress_, initialBytes_);
+  evidenceTiming.report();
+  a2tc_timing::Timer inventoryTiming("first SemanticInventoryBuilder::build");
   const auto inventory = SemanticInventoryBuilder::build(
       states_, sharedEvidence, inventoryStates, {});
+  inventoryTiming.report();
   auto continuations = buildLocalContinuations(
       states_, inventory, sharedEvidence, dynamicOperands_);
   Disas &base = *states_.at(representativeStates_.front());
@@ -1203,8 +1210,10 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     std::iota(allStates.begin(), allStates.end(), 0);
     localInventory.emplace(SemanticInventoryBuilder::build(
         states_, sharedEvidence, allStates, {}, &needsValidity));
+    a2tc_timing::Timer validityTiming("buildLocalValidityUnits");
     candidates = buildLocalValidityUnits(
         *localInventory, &dynamicOperands_, &filteredUnexecutedEntries);
+    validityTiming.report();
     candidateSignatures.reserve(candidates.size());
     for (const auto &unit : candidates)
       candidateSignatures.push_back(localCodeOptions(unit));

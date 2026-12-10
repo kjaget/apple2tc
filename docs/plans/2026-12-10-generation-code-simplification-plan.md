@@ -478,7 +478,7 @@ cd decoded/bolo
 for n in 512 2048 8000; do
   /usr/bin/time -f "first$n %es %MKB" ../../build/tools/apple2tc/apple2tc \
     bolo-patched.b33 --generation-local-validity \
-    --run-data=bolo-patched-3-first$n.json > /tmp/bolo-$n.c \
+    --run-data=bolo-patched-3-first$n.json > /tmp/bolo-$n.c
   wc -c /tmp/bolo-$n.c
 done
 ```
@@ -498,14 +498,16 @@ count or PC) at HEAD in S0.2 and require "not worse".
 
 ## Stage S0: baseline and instrumentation
 
-* [ ] **S0.1 Record baseline.** Run all commands in 4.1. Save the output in
+* [x] **S0.1 Record baseline.** Run all commands in 4.1. Save the output in
   `/tmp/baseline-*.log` (not in the repo). Write the list of failing
   checks (section 1.7) into the commit message of S0.3 only.
-* [ ] **S0.2 Bolo replay baseline.** Generate C from `bolo-patched-3-first8000.json`,
+* [x] **S0.2 Bolo replay baseline.** Generate C from `bolo-patched-3-first8000.json`,
   build it as in `decoded/bolo/CMakeLists.txt` (`bolo-foo`), replay with
   `decoded/bolo/keys.txt` and note the frame/PC where it first reports an
-  error. Keep the generated file in `/tmp`, not in the repo.
-* [ ] **S0.3 Phase timing.** Add an environment-variable-gated (`A2TC_TIMING=1`)
+  error. Keep the generated file in `/tmp`, not in the repo. At HEAD it reports
+  `Invalid local code at $9E17` during frame 728 (zero-based), after hashes for
+  frames 0 through 727.
+* [x] **S0.3 Phase timing.** Add an environment-variable-gated (`A2TC_TIMING=1`)
   stderr line after each of these phases in `apple2tc.cpp` /
   `PrintSimpleC.cpp`: load run-data; find representatives; per-state disassembly
   loop; `collectSharedEvidence`; first `SemanticInventoryBuilder::build`;
