@@ -121,6 +121,12 @@ struct SiteTableInventory {
   std::set<std::pair<size_t, uint16_t>> filteredUnexecutedEntries;
 };
 
+inline bool hasExecutedValidOpcode(const std::set<uint8_t> &executed) {
+  return std::any_of(executed.begin(), executed.end(), [](uint8_t opcode) {
+    return decodeOpcode(opcode).kind != CPUInstKind::INVALID;
+  });
+}
+
 inline bool isUnexecutedEntryOpcode(
     const semantic_body::SharedEvidence &evidence, uint16_t entry, uint16_t instructionPC,
     uint8_t opcode) {
@@ -128,9 +134,7 @@ inline bool isUnexecutedEntryOpcode(
   if (instructionPC != entry || observed == evidence.executedOpcodes.end() ||
       observed->second.count(opcode))
     return false;
-  return std::any_of(observed->second.begin(), observed->second.end(), [](uint8_t executed) {
-    return decodeOpcode(executed).kind != CPUInstKind::INVALID;
-  });
+  return hasExecutedValidOpcode(observed->second);
 }
 
 inline bool isUnexecutedInvalidOpcode(
@@ -140,12 +144,12 @@ inline bool isUnexecutedInvalidOpcode(
   const auto observed = evidence.executedOpcodes.find(pc);
   if (observed == evidence.executedOpcodes.end() || observed->second.count(opcode))
     return false;
-  return std::any_of(observed->second.begin(), observed->second.end(), [](uint8_t executed) {
-    return decodeOpcode(executed).kind != CPUInstKind::INVALID;
-  });
+  return hasExecutedValidOpcode(observed->second);
 }
 
 StateCode collectStateCode(const std::vector<Disas *> &states);
+// Decodes the instructions of a virtual block's source compact block in `state`.
+std::vector<Instruction> sourceInstructions(const Disas &state, uint16_t sourceBlock);
 std::set<uint16_t> computeDynamicOperands(const std::vector<Disas *> &states);
 std::set<uint16_t> computeDynamicOperands(
     const std::vector<Disas *> &states, const StateCode &stateCode);

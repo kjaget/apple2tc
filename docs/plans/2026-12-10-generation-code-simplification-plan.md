@@ -823,7 +823,13 @@ Bolo-specific shape (section 0).
   (total cycles are unchanged; only the yield granularity differs). Do **not**
   split anywhere else (section 0): no split because a block has many sites, no
   split before a site, no split per instruction. A store that cannot hit a site
-  of its own block leaves the block whole. The rule must be written once, in
+  of its own block leaves the block whole. The one alignment exception (added
+  in S4.6): also cut immediately before an instruction whose PC is an entry
+  decoded as a compact-block start in any state (`sharedBlockEntries`, computed
+  in `collectVirtualBlocks`). This keeps identical site tuples from conflicting
+  only because compact-block boundaries differ between states. It introduces no
+  write-hazard test, so it is the only split not covered by rule 1. The rule
+  must be written once, in
   one function, and applied identically to every state. Implemented the shared
   write-hazard helpers and reverse-order split planner in `VariantPlan`; each
   virtual block records an instruction range, successors, and its fallthrough
@@ -928,6 +934,155 @@ Bolo-specific shape (section 0).
   point. The normalized full recording compacted to 23,549 generations and
   generated 2,751,102 bytes in 82.06 s / 4,799,052 KiB; it has zero RAM
   unsupported stubs and one ROM stub at `$D43C`, with no ROM-stub increase.
+* [ ] **S4.8 Interim: S4 review follow-ups.** Found by the S4 commit review
+  (`8092dd6`..`316fa54`). These are implementation tasks, not acceptance
+  relaxations. After each task, run the full S4.7 suite and verify keyed Bolo
+  first8000 output remains byte-identical (1,857,754 bytes) to avoid changing
+  table selection while reducing its cost. Do not alter the selected addresses,
+  row order, body ordering, or unsupported reason merely to make a fixture
+  pass.
+
+  * [ ] **S4.8.1 Decode every compact source block once per state.**
+    1. Add an internal per-state, per-source-block decoded instruction cache.
+       The key is `(stateIndex, sourceBlock address)` and the value is the
+       existing `std::vector<Instruction>` used by the planner. Keep the
+       virtual block's existing begin/end range as the slice; do not copy the
+       full source vector into every `VirtualBlock`.
+    2. Build that cache in `collectVirtualBlocks` while each compact block is
+       already being decoded. Return it with, or store it alongside, the
+       `StateVirtualBlocks` and pass one owned planner object through
+       `internBodies`, `buildSiteTables`, and `emitKeyed`.
+    3. Replace all `sourceInstructions` and `virtualInstructions` decoding in
+       those three consumers and in `emitBody` with views/indexed access into
+       the cache. Keep range bounds checks at the API boundary.
+    4. Add an invariant test containing one source block split into at least
+       three virtual blocks. The test must prove each body's range refers to
+       the same cached vector and that body contents are unchanged. A simple
+       call-count hook in a planner test helper is acceptable; do not expose it
+       in production code.
+    5. Review with the largest available split fixture and confirm the number
+       of decoded source blocks is one per `(stateIndex, compact block)`, not
+       one per virtual block/body emission.
+  * [ ] **S4.8.2 Bound the cost of greedy site reduction.**
+    1. Keep the current ascending-address greedy order exactly: start with all
+       sites, attempt to remove each address in ascending order, and retain a
+       removal only if the remaining tuple-to-body relation is still a
+       function.
+    2. Change `SiteObservation` storage to values indexed by the sorted site
+       address vector. This is the representation prerequisite for S4.8.3 and
+       permits constructing candidate keys without a `std::map` lookup per
+       byte.
+    3. When the full table is constructed, reject conflicts immediately:
+       dropping an address cannot repair a conflict between two identical full
+       tuples. Do not apply the 255-row limit early; reducing the key can
+       collapse rows. Apply the row limit to the final reduced relation.
+    4. Replace the per-candidate allocation/copy path with reusable row-key
+       storage. At minimum, avoid constructing a new `std::set` and fresh
+       result map for every attempted removal. Preserve exact `std::vector`
+       key semantics for the final comparison; do not use an unchecked hash as
+       the conflict criterion.
+    5. Add tests proving that (a) a conflict is rejected before reduction,
+       (b) a full key with more than 255 rows can still reduce below the limit
+       and must not be rejected early, (c) a 256-row irreducible key remains
+       rejected, and (d) an example with removable low and later addresses
+       still chooses the same ascending-greedy final key.
+    6. Add a focused generation benchmark with synthetic observations and
+       enough sites to exercise the pre-limit reduction path. Record time and
+       peak RSS before and after in the task commit; output tables must match.
+  * [ ] **S4.8.3 Flatten site-table observation storage.**
+    1. Give each entry a single sorted `std::vector<uint16_t>` of site
+       addresses and one body plus one flat `std::vector<uint8_t>` (or
+       fixed-width view) per candidate state. The value at index `i` is the
+       byte for address `i`.
+    2. Remove the `std::map<uint16_t, uint8_t>` allocation in each
+       `SiteObservation`. If the same entry is accumulated through multiple
+       states, resize/merge once after its union of addresses is known rather
+       than repeatedly rebuilding maps.
+    3. Convert the flattened observations to the final
+       `map<vector<uint8_t>, body>` only once after reduction. Keep the
+       emitted `addrs`, tuples, and body IDs byte-identical.
+    4. Add an address-union test in which different virtual-block observations
+       cover different site sets; assert that every row is populated from the
+       correct aligned address and no missing-byte fallback is introduced.
+    5. Use the S4.8.2 benchmark to verify this task lowers peak RSS.
+  * [ ] **S4.8.4 Remove avoidable allocation from split and operand scans.**
+    1. In `splitVirtualBlock`, retain the reverse instruction walk, but replace
+       `std::set<uint16_t> suffixSites` with a sorted, duplicate-free vector of
+       suffix bytes. Its ordering must be deterministic and
+       `memoryWriteMayHitSuffix` must support the vector with
+       `std::lower_bound`; do not switch to a linear 64-KiB-per-call bitmap.
+    2. In `computeDynamicOperands`, avoid repeated source-string construction
+       and pointer-path lookups: group state indices by source once, then
+       compare the two operand bytes for equal decoded instruction shape as
+       today. If a bulk range-comparison API already exists or is naturally
+       added to `Disas`, use it; otherwise do not add a 64-KiB memory copy just
+       to compare one 16-bit operand.
+    3. Add split tests for adjacent duplicate site bytes, address wrap at
+       `$FFFF`, indexed writes, and zero-page indexed writes against the
+       vector-backed helper. Existing result tuples must not change.
+    4. Benchmark Bolo planner time/RSS and confirm this task does not trade a
+       measurable generation-time improvement for an unbounded per-call
+       allocation.
+  * [ ] **S4.8.5 Audit and test keyed-path safety parity.**
+    1. Audit the S4.5 safety rules one by one for keyed generation: ROM/I-O
+       support, observed-code mismatch, base mismatch, introduced stable
+       blocks, ROM entries absent from the base state, and multi-recording
+       unmaterialized first observations. The current keyed path has direct
+       ROM and observed-byte checks, but does not invoke the legacy
+       `baseMismatch` / introduced-block / `missingROMEntries` /
+       `materializesFirstObservation` logic.
+    2. For each rule, either call the same named free helper with planner
+       inputs or document why the new body/table invariant is equivalent.
+       Equivalence is acceptable only if a test demonstrates the unsafe entry
+       becomes a keyed unsupported stub. Do not count `markUnsupported` as
+       coverage unless the keyed call path actually reaches it for the case.
+    3. In particular, port or replace the multi-recording "unmaterialized first
+       observation" check and add its missing keyed regression. The existing
+       test currently exercises only `--generation-local-validity`.
+    4. Add focused keyed integration cases for base mismatch, introduced stable
+       versus unstable block, a ROM entry absent from the first state, and an
+       unmaterialized first observation. For each expected failure, assert
+       `A2TC_VERBOSE=1` reports the intended reason and the generated entry is
+       a fail-closed stub.
+    5. Keep the legacy path behavior unchanged until S5. Verify both paths
+       using the same fixture where the old and new planners share a safety
+       rule.
+  * [ ] **S4.8.6 Restore useful acceptance assertions, not obsolete shapes.**
+    1. Keep the sparse-unit greps removed: they assert the superseded legacy
+       emitter's storage layout and conflict with S4.4/S4.6's behavioral
+       acceptance. Record that decision in this item when it is closed.
+    2. Keep total-cycle and normalized event timing checks. The deleted exact
+       `CYCLES(PC, N)` strings are implementation-shaped assertions and are
+       not stronger than the replay checks; verify every behavior fixture
+       actually reaches the total-cycle comparison and restore it where
+       ambiguous `cost_samples` currently cause the timing comparison to be
+       skipped.
+    3. Replace the hard-coded `$D43C` warm-restart marker in behavior tests
+       with the recorded startup PC (read from the run-data for that fixture)
+       or a test-side helper that identifies the generated run's first common
+       event. The fixture contract must not depend on a ROM address unrelated
+       to the behavior being tested.
+    4. Restore `$030A`, `$0312`, and any other removed real probe sites in the
+       `overlay` fixture if they remain entry-reachable. Run the keyed test;
+       only remove a site after documenting that S4.2's permitted yield split
+       makes that exact probe impossible. Do not replace missing sites with a
+       special generated-output grep.
+    5. Add a short checklist to the passing test output or this plan listing
+       which proposed behavior fixture covers each of the nine classes in
+       section 7 and the dynamic jump/call cases.
+  * [ ] **S4.8.7 Verify keyed input-order determinism.**
+    1. Generate keyed C for at least the `generation-local-multi` and
+       `generation-local-multi-variants` recordings in both
+       `a.json,b.json` and `b.json,a.json` order.
+    2. Require byte-identical output. If body IDs or body source selection are
+       state-order dependent, canonicalize body interning/source selection
+       without changing body identity, table rows, or runtime behavior.
+    3. Replay both generated executables and retain fail-closed checks for
+       unseen tuples.
+    4. The earlier statement that `emitBody` recomputes `dynamicOperands` is
+       false in the reviewed code: `emitKeyed` computes one set and captures
+       it. If S4.8.1 introduces a planner object, store the set there once;
+       do not add a separate memoization layer solely for this item.
 
 ## Stage S5: delete the superseded machinery  [GATE] D2
 

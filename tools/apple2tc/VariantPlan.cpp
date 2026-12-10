@@ -43,13 +43,7 @@ bool hasUnexecutedInvalidOpcode(
 
 std::vector<Instruction> virtualInstructions(
     const Disas &state, const VirtualBlock &virtualBlock) {
-  const CompactAsmBlock *sourceBlock = state.findCompactBlock(virtualBlock.sourceBlock);
-  if (!sourceBlock)
-    throw std::invalid_argument("virtual block has no source compact block");
-
-  std::vector<Instruction> instructions;
-  for (const auto &instruction : sourceBlock->instructions(&state))
-    instructions.emplace_back(instruction.first, instruction.second);
+  std::vector<Instruction> instructions = sourceInstructions(state, virtualBlock.sourceBlock);
   if (virtualBlock.instructionBegin > virtualBlock.instructionEnd ||
       virtualBlock.instructionEnd > instructions.size())
     throw std::invalid_argument("virtual block instruction range is invalid");
@@ -59,6 +53,17 @@ std::vector<Instruction> virtualInstructions(
 }
 
 } // namespace
+
+std::vector<Instruction> sourceInstructions(const Disas &state, uint16_t sourceBlock) {
+  const CompactAsmBlock *block = state.findCompactBlock(sourceBlock);
+  if (!block)
+    throw std::invalid_argument("virtual block has no source compact block");
+
+  std::vector<Instruction> instructions;
+  for (const auto &instruction : block->instructions(&state))
+    instructions.emplace_back(instruction.first, instruction.second);
+  return instructions;
+}
 
 StateCode collectStateCode(const std::vector<Disas *> &states) {
   StateCode stateCode(states.size());
@@ -218,14 +223,8 @@ BodyInventory internBodies(
     for (size_t virtualBlockIndex = 0;
          virtualBlockIndex < virtualBlocks[stateIndex].size(); ++virtualBlockIndex) {
       const auto &virtualBlock = virtualBlocks[stateIndex][virtualBlockIndex];
-      const CompactAsmBlock *sourceBlock = states[stateIndex]->findCompactBlock(
-          virtualBlock.sourceBlock);
-      if (!sourceBlock)
-        throw std::invalid_argument("virtual block has no source compact block");
-
-      std::vector<Instruction> instructions;
-      for (const auto &instruction : sourceBlock->instructions(states[stateIndex]))
-        instructions.emplace_back(instruction.first, instruction.second);
+      const auto instructions =
+          sourceInstructions(*states[stateIndex], virtualBlock.sourceBlock);
       BodyKey key = makeBodyKey(instructions, virtualBlock, dynamicOperands);
       stateBodyIds.push_back(inventory.intern(
           std::move(key), {stateIndex, virtualBlockIndex}));

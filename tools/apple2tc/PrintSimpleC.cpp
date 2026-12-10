@@ -378,11 +378,7 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     const auto stateCode = variant_plan::collectStateCode(states_);
     return variant_plan::computeDynamicOperands(states_, stateCode);
   }();
-  std::set<uint16_t> variableSites;
-  for (const auto &[pc, opcodes] : sharedEvidence.changedOpcodes) {
-    (void)opcodes;
-    variableSites.insert(pc);
-  }
+  const auto variableSites = variant_plan::variableSites(sharedEvidence);
   const auto virtualBlocks =
       variant_plan::collectVirtualBlocks(states_, variableSites, dynamicOperands);
   const auto bodies =
@@ -426,6 +422,9 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
           if (entry >= 0xC000 &&
               !supportedROMByte(disk2ROM, inputROM, initialAddress_, address))
             markUnsupported(entry, "unsupported ROM/I-O instruction byte");
+          if (address >= 0xC000 && sharedEvidence.changedOpcodes.count(address) &&
+              (offset == 0 || !dynamicOperands.count(pc)))
+            markUnsupported(entry, "variant byte at or above $C000");
         }
       }
     }
@@ -485,13 +484,8 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     const auto &source = bodies.bodySource[static_cast<size_t>(bodyId)];
     Disas &state = *states_.at(source.stateIndex);
     const auto &virtualBlock = virtualBlocks.at(source.stateIndex).at(source.virtualBlockIndex);
-    const CompactAsmBlock *sourceBlock = state.findCompactBlock(virtualBlock.sourceBlock);
-    if (!sourceBlock)
-      throw std::runtime_error("variant body has no source compact block");
-
-    std::vector<std::pair<uint16_t, CPUInst>> instructions;
-    for (const auto &instruction : sourceBlock->instructions(&state))
-      instructions.push_back(instruction);
+    const auto instructions =
+        variant_plan::sourceInstructions(state, virtualBlock.sourceBlock);
     if (virtualBlock.instructionBegin > virtualBlock.instructionEnd ||
         virtualBlock.instructionEnd > instructions.size())
       throw std::runtime_error("variant body instruction range is invalid");
@@ -519,7 +513,8 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     if (fallsThrough) {
       std::optional<uint16_t> next = virtualBlock.fallthroughEntry;
       if (!next) {
-        const CompactAsmBlock *fallBlock = sourceBlock->getFallBlock(&state);
+        const CompactAsmBlock *fallBlock =
+            state.findCompactBlock(virtualBlock.sourceBlock)->getFallBlock(&state);
         if (fallBlock)
           next = static_cast<uint16_t>(fallBlock->addr());
       }
