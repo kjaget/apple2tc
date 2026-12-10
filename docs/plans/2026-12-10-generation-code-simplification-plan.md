@@ -643,11 +643,8 @@ code cleanup is finished as needed.
   proves they matter. Verify with `generation-tracking-test` and a
   re-collection of one Bolo run compared before/after (same generation count and
   segment bytes after S2.1).
-* [ ] **S2.4 Check emulator hot-path cost.** Run a fixed-frame `a2run` of
-  `bolo-patched.b33` before/after the `store()` change (`git stash` the
-  collector changes; same binary options) and confirm no measurable
-  slowdown outside `--collect`. If the observer check costs more than ~1%,
-  keep two `store` variants selected once per run.
+* [ ] **S2.4 Check emulator hot-path cost (not applicable).** Not run because
+  optional S2.3 was skipped; there is no `store()` change to benchmark.
 
 ## Stage S3: apple2tc state pipeline (independent of the runtime redesign)
 
