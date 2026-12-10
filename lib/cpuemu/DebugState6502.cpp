@@ -10,6 +10,7 @@
 #include "apple2tc/a2symbols.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 void DebugState6502::setModeNone() {
   mode_ = Mode::None;
@@ -459,10 +460,12 @@ void DebugState6502::saveGeneration(
   memory.execStart.clear();
   memory.execFull.clear();
   if (!gen.descs.empty()) {
-    fprintf(stderr, "Recording generation %zu\n", generations_.size());
-    for (const auto &desc : gen.descs)
-      fprintf(stderr, "  Segment [$%04X..$%04X]\n", static_cast<unsigned>(desc.addr),
-              static_cast<unsigned>(desc.addr) + desc.len - 1);
+    if (std::getenv("A2TC_VERBOSE")) {
+      fprintf(stderr, "Recording generation %zu\n", generations_.size());
+      for (const auto &desc : gen.descs)
+        fprintf(stderr, "  Segment [$%04X..$%04X]\n", static_cast<unsigned>(desc.addr),
+                static_cast<unsigned>(desc.addr) + desc.len - 1);
+    }
     generations_.push_back(std::move(gen));
   }
 }

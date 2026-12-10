@@ -630,10 +630,10 @@ code cleanup is finished as needed.
     both passed after a full build. Re-collecting the small operand-observed
     recording with the same keys produced byte-identical generated C before
     and after the collector change (570,246 bytes).
-* [ ] **S2.2 Remove the per-save stderr noise.** `saveGeneration` prints
-  `Recording generation N` and a line per segment for every save (tens of
-  thousands of lines on Bolo). Print only when `A2TC_VERBOSE` is set. Pure
-  output change; update any test that greps for these lines.
+* [x] **S2.2 Remove the per-save stderr noise.** `saveGeneration` prints
+  `Recording generation N` and a line per segment only when `A2TC_VERBOSE` is
+  set. Default `generation-tracking-test` stderr was empty; with
+  `A2TC_VERBOSE=1` it emitted 25 lines. `generation-local-multi-test.sh` passed.
 * [ ] **S2.3 (optional, low priority) One write-notification path.** Route
   INC/DEC/ASL/LSR/ROL/ROR-memory writes in
   [emu6502.cpp](../../lib/cpuemu/emu6502.cpp) through `Emu6502::store()` and
