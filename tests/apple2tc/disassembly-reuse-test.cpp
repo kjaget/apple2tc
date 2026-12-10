@@ -22,13 +22,7 @@ static DisassemblyBodySignature signature() {
       0x1000,
       0x1003,
       {0xad, 0x00, 0x20},
-      {1, 1, 1},
-      {1, 1, 1},
-      {0, 0, 0},
-      {},
-      {0x1003},
-      false,
-      false,
+      0x123456789abcdef0,
   };
 }
 
@@ -51,23 +45,12 @@ int main() {
   auto changedLength = original;
   changedLength.end = 0x1002;
   changedLength.memoryBytes.pop_back();
-  changedLength.mappingKinds.pop_back();
-  changedLength.decodeAvailability.pop_back();
-  changedLength.recordedOnly.pop_back();
   check(!cache.find(changedLength), "changed block length invalidates body reuse");
 
-  auto changedTarget = original;
-  changedTarget.successors[0] = 0x2000;
-  check(!cache.find(changedTarget), "changed outgoing target invalidates body reuse");
+  auto changedContext = original;
+  changedContext.contextHash ^= 1;
+  check(!cache.find(changedContext), "changed decode context invalidates body reuse");
 
-  auto changedMapping = original;
-  changedMapping.mappingKinds[1] = 2;
-  check(!cache.find(changedMapping), "changed memory mapping invalidates body reuse");
-
-  auto overlapping = original;
-  overlapping.misaligned = true;
-  check(!cache.find(overlapping), "misaligned block state invalidates body reuse");
-
-  check(cache.hits() == 1 && cache.misses() == 5,
+  check(cache.hits() == 1 && cache.misses() == 3,
         "cache accounting reflects exact hits and invalidating changes");
 }

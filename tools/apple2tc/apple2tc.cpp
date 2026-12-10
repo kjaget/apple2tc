@@ -497,12 +497,6 @@ int main(int argc, char **argv) {
           state->setCompactAsmBlockStore(compactBlockStore);
           state->setGenerationMode(true);
           state->setGenerationIndex(representatives[i]);
-          std::vector<unsigned> aliases;
-          for (size_t generation = 0;
-               generation < representativeMap.stateToRepresentative.size(); ++generation)
-            if (representativeMap.stateToRepresentative[generation] == representatives[i])
-              aliases.push_back((unsigned)generation);
-          state->setGenerationAliases(std::move(aliases));
           state->materializeFromProjection(
               projection, representativeMap.values.at(i),
               representativeMap.byteProvenance.at(i));

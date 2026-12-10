@@ -9,7 +9,6 @@
 
 #include "apple2tc/d6502.h"
 
-#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -29,20 +28,12 @@ struct DisassemblyBodySignature {
   uint16_t start;
   uint32_t end;
   std::vector<uint8_t> memoryBytes;
-  std::vector<uint8_t> mappingKinds;
-  std::vector<uint8_t> decodeAvailability;
-  std::vector<uint8_t> recordedOnly;
-  std::vector<std::pair<uint16_t, std::array<uint8_t, 3>>> observedCode;
-  std::vector<uint32_t> successors;
-  bool invalid;
-  bool misaligned;
+  uint64_t contextHash;
 
   friend bool operator<(const DisassemblyBodySignature &a,
                         const DisassemblyBodySignature &b) {
-    return std::tie(a.start, a.end, a.memoryBytes, a.mappingKinds, a.decodeAvailability,
-                    a.recordedOnly, a.observedCode, a.successors, a.invalid, a.misaligned) <
-           std::tie(b.start, b.end, b.memoryBytes, b.mappingKinds, b.decodeAvailability,
-                    b.recordedOnly, b.observedCode, b.successors, b.invalid, b.misaligned);
+    return std::tie(a.start, a.end, a.memoryBytes, a.contextHash) <
+           std::tie(b.start, b.end, b.memoryBytes, b.contextHash);
   }
 };
 

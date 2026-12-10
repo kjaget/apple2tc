@@ -41,7 +41,7 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
   for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
     const Disas &state = *states[stateIndex];
     inventory.materializedStates.push_back(
-        {stateIndex, state.generationIndex_, state.runDataPath_, state.generationAliases_});
+        {stateIndex, state.generationIndex_, state.runDataPath_});
   }
   std::map<std::string, const RuntimeData::InstructionEvidence *> instructionEvidenceBySource;
   for (const Disas *state : states)
@@ -120,13 +120,11 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
                                                                    : MemoryKind::ReadOnly;
             body.context.bytes.push_back({address, mapping});
             EvidenceSource source;
-            std::optional<size_t> generation;
             if (observed != state.observedCode_.end()) {
               source = EvidenceSource::FirstExecution;
             } else if (address < state.generationByteProvenance_.size() &&
-                       state.generationByteProvenance_[address] >= 2) {
+                       state.generationByteProvenance_[address] == 2) {
               source = EvidenceSource::SavedSegment;
-              generation = state.generationByteProvenance_[address] - 2;
             } else if (address < state.generationByteProvenance_.size() &&
                        state.generationByteProvenance_[address] == 1) {
               source = EvidenceSource::FirstExecution;
@@ -135,7 +133,7 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
                                                        : EvidenceSource::InitialImage;
             }
             evidence.push_back({pc, (uint8_t)offset, address, bytes.d[offset], source,
-                                generation, mapping,
+                                std::nullopt, mapping,
                                 address < 0xC000 ? Mutability::Writable
                                                  : Mutability::Uncertain,
                                 offset == 0 && firstInstruction &&

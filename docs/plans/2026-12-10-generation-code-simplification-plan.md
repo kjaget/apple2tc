@@ -705,7 +705,7 @@ per-state data, and fold duplicates early.
   and canonicalization tests passed. `generation-local-behavior-test.py` still
   reports its existing failures; running it against the clean S3.2 baseline
   produced the same failures.
-* [ ] **S3.4 Delete write-only per-state arrays.**
+* [x] **S3.4 Delete write-only per-state arrays.**
   Remove `Disas::generationObservedBytes_` (assigned, never read),
   `generationAliases_` / `setGenerationAliases` (only feeds
   `MaterializedState`), and turn `generationByteProvenance_` from
@@ -713,8 +713,12 @@ per-state data, and fold duplicates early.
   `materializeFrom*` (it is only needed to decide which unmapped bytes become
   `MemRange`s). If `SemanticBody.cpp` still reads it (until S5), pass a
   `std::vector<uint8_t>` (0 base, 1 first-execution, 2 saved segment) member
-  and delete it with S5.
-* [ ] **S3.5 Collapse the two interning layers.**
+  and delete it with S5. Removed the write-only arrays and aliases, narrowed
+  retained semantic provenance to `uint8_t` categories, and used a local copy
+  for `MemRange` construction. The 512/2048/8000 Bolo outputs matched S0.1;
+  focused generation and local-validity tests passed. First8000 peak RSS was
+  2.35 GB.
+* [x] **S3.5 Collapse the two interning layers.**
   Measure with `A2TC_TIMING`: comment out the call to `cacheDisassemblyBodies()`
   in `Disas::run` and time the Bolo probe. If time is equal or better, delete
   `cacheDisassemblyBodies`, `AsmBlock::decodedBody_`, `setDecodedBody`,
@@ -725,7 +729,11 @@ per-state data, and fold duplicates early.
   instruction list with a full equality fallback). Otherwise shrink
   `DisassemblyBodySignature` to `{start, end, memoryBytes}` plus one
   precomputed `uint64_t` context hash (mapping kinds / decode availability /
-  recordedOnly / observed code) and keep it.
+  recordedOnly / observed code) and keep it. With the cache disabled, first8000
+  took 43.99 s / 3.79 GB versus 36.99 s / 2.35 GB with the original cache, so
+  retained it and replaced its context vectors with the hash. The slim-cache
+  run took 33.13 s / 2.35 GB and matched the S0.1 C output; cache and generation
+  tests passed.
 * [ ] **S3.6 [GATE] D4 Early folding of operand-only duplicates.**
   Only if timing from S3.1-S3.5 shows the per-state disassembly loop still
   dominates. Algorithm (exact, not heuristic): process representative candidates

@@ -484,41 +484,32 @@ void Disas::cacheDisassemblyBodies() {
       continue;
 
     DisassemblyBodySignature signature{
-        static_cast<uint16_t>(block.addr()),
-        block.endAddr(),
-        {},
-        {},
-        {},
-        {},
-        {},
-        {},
-        block.invalid(),
-        block.misaligned()};
+        static_cast<uint16_t>(block.addr()), block.endAddr(), {}, 0};
     signature.memoryBytes.reserve(block.size());
-    signature.mappingKinds.reserve(block.size());
-    signature.decodeAvailability.reserve(block.size());
-    signature.recordedOnly.reserve(block.size());
+    uint64_t contextHash = 14695981039346656037ull;
+    const auto addContextByte = [&contextHash](uint8_t byte) {
+      contextHash ^= byte;
+      contextHash *= 1099511628211ull;
+    };
     for (uint32_t address = block.addr(); address < block.endAddr(); ++address) {
       signature.memoryBytes.push_back(memory_[address]);
       const auto range = findMemRange(static_cast<uint16_t>(address));
-      signature.mappingKinds.push_back(
-          range == memRanges_.end() ? 0 : (range->writable ? 1 : 2));
-      signature.decodeAvailability.push_back(canDecodeCode(static_cast<uint16_t>(address)));
-      signature.recordedOnly.push_back(recordedOnly_[address]);
+      addContextByte(range == memRanges_.end() ? 0 : (range->writable ? 1 : 2));
+      addContextByte(canDecodeCode(static_cast<uint16_t>(address)) ? 1 : 0);
+      addContextByte(recordedOnly_[address] ? 1 : 0);
     }
 
+    addContextByte(0xFF);
     for (auto observed = observedCode_.lower_bound(block.addr());
          observed != observedCode_.end() && observed->first < block.endAddr();
-         ++observed)
-      signature.observedCode.emplace_back(
-          observed->first,
-          std::array<uint8_t, 3>{
-              observed->second.d[0], observed->second.d[1], observed->second.d[2]});
-
-    for (size_t successor = 0; successor < block.successorCount(); ++successor) {
-      const AsmBlock *target = block.successor(successor);
-      signature.successors.push_back(target ? target->addr() : 0x10000);
+         ++observed) {
+      addContextByte(static_cast<uint8_t>(observed->first));
+      addContextByte(static_cast<uint8_t>(observed->first >> 8));
+      for (uint8_t byte : observed->second.d)
+        addContextByte(byte);
     }
+    addContextByte(0xFE);
+    signature.contextHash = contextHash;
 
     auto body = disassemblyBodyCache_->find(signature);
     if (!body) {
@@ -686,7 +677,6 @@ void Disas::seedGenerationFirstInstructions() {
         "generation output requires non-empty FirstInstructions run-data");
 
   generationByteProvenance_.assign(0x10000, 0);
-  generationObservedBytes_.assign(0x10000, false);
   std::vector<bool> seededUnmapped(0x10000, false);
   std::vector<uint16_t> firstPC(0x10000, 0);
 
@@ -722,7 +712,6 @@ void Disas::seedGenerationFirstInstructions() {
     for (unsigned i = 0; i < inst.size; ++i) {
       uint16_t addr = (uint16_t)(pc + i);
       uint8_t byte = instruction.bytes.d[i];
-      generationObservedBytes_[addr] = true;
       if (findMemRange(addr) != memRanges_.end())
         continue;
       // A changed mapped byte means this observation is not a coherent image
@@ -748,7 +737,7 @@ void Disas::seedGenerationFirstInstructions() {
 
 void Disas::materializeFromProjection(
     const generation_state::Projection &projection, const std::vector<int16_t> &values,
-    const std::vector<uint32_t> &byteProvenance) {
+    const std::vector<uint8_t> &byteProvenance) {
   if (!generationMode_ || !generationIndex_)
     throw std::logic_error("generation projection requires an indexed generation state");
   if (projection.touched.size() != values.size() ||
@@ -758,28 +747,31 @@ void Disas::materializeFromProjection(
   if (disk2ROM_ && *disk2ROM_)
     loadDisk2ROM();
   seedGenerationFirstInstructions();
+  std::vector<uint8_t> materializedByteProvenance = generationByteProvenance_;
 
   for (size_t i = 0; i < projection.touched.size(); ++i) {
     const uint16_t address = projection.touched[i];
     if (values[i] < -1 || values[i] > 0xFF)
       throw std::logic_error("generation projection contains an invalid byte value");
+    if (byteProvenance[i] > 2)
+      throw std::logic_error("generation projection contains invalid byte provenance");
     if (values[i] < 0 && byteProvenance[i] != 0)
       throw std::logic_error("unmapped generation projection byte has provenance");
     generationByteProvenance_[address] = byteProvenance[i];
+    materializedByteProvenance[address] = byteProvenance[i];
     if (values[i] < 0)
       continue;
     memory_[address] = static_cast<uint8_t>(values[i]);
-    if (byteProvenance[i])
-      generationObservedBytes_[address] = true;
   }
 
   for (uint32_t addr = 0; addr < 0x10000;) {
-    if (!generationByteProvenance_[addr] || findMemRange((uint16_t)addr) != memRanges_.end()) {
+    if (!materializedByteProvenance[addr] ||
+        findMemRange((uint16_t)addr) != memRanges_.end()) {
       ++addr;
       continue;
     }
     uint32_t from = addr++;
-    while (addr < 0x10000 && generationByteProvenance_[addr] &&
+    while (addr < 0x10000 && materializedByteProvenance[addr] &&
            findMemRange((uint16_t)addr) == memRanges_.end())
       ++addr;
     addMemRange(MemRange((uint16_t)from, (uint16_t)(addr - 1), true));
@@ -823,7 +815,7 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
   generation_state::Projection projection;
   projection.touched = std::move(touched);
   projection.values.resize(projection.touched.size(), -1);
-  std::vector<uint32_t> byteProvenance(projection.touched.size(), 0);
+  std::vector<uint8_t> byteProvenance(projection.touched.size(), 0);
   for (size_t index = 0; index < projection.touched.size(); ++index) {
     const uint16_t address = projection.touched[index];
     byteProvenance[index] = materializer.generationByteProvenance_[address];
@@ -844,7 +836,7 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
           projection.touched.begin(), projection.touched.end(), segment.addr);
       const size_t offset = first - projection.touched.begin();
       for (size_t i = 0; i < segment.bytes.size(); ++i)
-        byteProvenance[offset + i] = index + 2;
+        byteProvenance[offset + i] = 2;
     }
 
     const auto interned = canonicalizer.intern(projection);

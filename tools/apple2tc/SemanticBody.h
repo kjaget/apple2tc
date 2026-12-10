@@ -239,7 +239,6 @@ struct MaterializedState {
   size_t state;
   std::optional<unsigned> generation;
   std::string sourceFile;
-  std::vector<unsigned> sourceGenerations;
 };
 
 struct Inventory {

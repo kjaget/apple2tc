@@ -547,12 +547,9 @@ public:
   void setGenerationIndex(unsigned index) {
     generationIndex_ = index;
   }
-  void setGenerationAliases(std::vector<unsigned> aliases) {
-    generationAliases_ = std::move(aliases);
-  }
   void materializeFromProjection(const generation_state::Projection &projection,
                                  const std::vector<int16_t> &values,
-                                 const std::vector<uint32_t> &byteProvenance);
+                                 const std::vector<uint8_t> &byteProvenance);
   void setDisassemblyBodyCache(std::shared_ptr<DisassemblyBodyCache> cache) {
     disassemblyBodyCache_ = std::move(cache);
   }
@@ -753,11 +750,8 @@ private:
   bool useFirstObserved_ = false;
   bool generationMode_ = false;
   std::optional<unsigned> generationIndex_{};
-  std::vector<unsigned> generationAliases_{};
-  /// 0 is base memory, 1 is FirstInstructions, and n+2 is generation n.
-  std::vector<uint32_t> generationByteProvenance_{};
-  /// Bytes explicitly observed as part of executed instructions.
-  std::vector<bool> generationObservedBytes_{};
+  /// 0 is base memory, 1 is FirstInstructions, and 2 is a saved segment.
+  std::vector<uint8_t> generationByteProvenance_{};
 
   /// Optional runtime execution data.
   std::shared_ptr<const RuntimeData> runData_;
