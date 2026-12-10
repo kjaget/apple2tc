@@ -154,18 +154,21 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
     changed = copy.deepcopy(recording)
     del changed["Disk2Mounted"]
     check(changed, b"Incompatible run-data machine mapping", "--disk2-rom=absent")
-    changed = copy.deepcopy(recording)
-    changed["GenerationInstructionEvidence"]["version"] = 2
-    check(changed, b"Invalid GenerationInstructionEvidence")
+    for invalid_variants in (
+        [{"pc": 0x10000, "opcodes": [0xea]}],
+        [{"pc": 0x0300, "opcodes": [0x100]}],
+        [{"pc": 0x0300, "operands": [0]}],
+    ):
+        changed = copy.deepcopy(recording)
+        changed["InstructionVariants"] = invalid_variants
+        check(changed, b"Invalid InstructionVariants")
     changed = copy.deepcopy(recording)
     del changed["BaseStats"]
     changed["generations"] = []
-    changed.pop("GenerationInstructionEvidence", None)
     check(changed, b"no startup registers")
 
     legacy = copy.deepcopy(recording)
     del legacy["Disk2Mounted"]
-    legacy.pop("GenerationInstructionEvidence", None)
     first, second = directory / "legacy-a.json", directory / "legacy-b.json"
     first.write_text(json.dumps(legacy))
     second.write_text(json.dumps(legacy))
@@ -204,9 +207,60 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
     assert len(trimmed_data["generations"]) == 1
     for field in ("BaseStats", "Disk2Mounted", "BranchTargets", "Branches", "FirstInstructions"):
         assert trimmed_data[field] == original[field]
-    for field in ("GenerationInstructionEvidence",):
-        section = trimmed_data[field]
-        assert all(g["generation"] < 1 for g in section["generations"])
+    assert trimmed_data["InstructionVariants"] == original["InstructionVariants"]
+
+    runtrim = tools.parent.parent / "tools" / "runtrim.py"
+    compact_input = directory / "legacy-compact.json"
+    compact_output = directory / "compact.json"
+    compact_fixture = {
+        "Disk2Mounted": True,
+        "generations": [
+            {"regs": {}, "code": [{"addr": 0x1000, "bytes": [1, 2, 3]}]},
+            {"regs": {}, "code": [{"addr": 0x1000, "bytes": [1, 2, 3]}]},
+            {"regs": {}, "code": [{"addr": 0x1000, "bytes": [1, 4, 3]}]},
+        ],
+        "GenerationInstructionEvidence": {
+            "version": 1,
+            "generations": [{
+                "generation": 0,
+                "sites": [{
+                    "pc": 0x1000,
+                    "firstBytes": [0xa9, 1, 0x60],
+                    "differentOpcode": {"bytes": [0xea, 1, 0x60]},
+                    "ambiguousLegacyOperandChange": {"bytes": [0xd0, 2, 0x60]},
+                    "sameOpcodeDifferentOperands": {"bytes": [0xa9, 2, 0x60]},
+                }],
+            }],
+        },
+        "ExecutedInstructionVariants": {"ignored": True},
+    }
+    compact_input.write_text(json.dumps(compact_fixture))
+    compacted = subprocess.run(
+        [sys.executable, str(runtrim), "--compact", str(compact_input), str(compact_output)],
+        capture_output=True)
+    assert compacted.returncode == 0, compacted.stderr
+    compacted_data = json.loads(compact_output.read_text())
+    assert compacted_data["InstructionVariants"] == [
+        {"pc": 0x1000, "opcodes": [0xd0, 0xea], "operands": [1]}
+    ]
+    assert compacted_data["generations"] == [
+        {"regs": {}, "code": [{"addr": 0x1000, "bytes": [1, 2, 3]}]},
+        {"regs": {}, "code": [{"addr": 0x1001, "bytes": [4]}]},
+    ]
+    assert "GenerationInstructionEvidence" not in compacted_data
+    assert "ExecutedInstructionVariants" not in compacted_data
+
+    compact_fixture.pop("Disk2Mounted")
+    compact_input.write_text(json.dumps(compact_fixture))
+    missing_disk = subprocess.run(
+        [sys.executable, str(runtrim), "--compact", str(compact_input),
+         str(compact_output)], capture_output=True)
+    assert missing_disk.returncode != 0 and b"lacks Disk2Mounted" in missing_disk.stderr
+    supplied_disk = subprocess.run(
+        [sys.executable, str(runtrim), "--compact", "--disk2-mounted=false",
+         str(compact_input), str(compact_output)], capture_output=True)
+    assert supplied_disk.returncode == 0, supplied_disk.stderr
+    assert json.loads(compact_output.read_text())["Disk2Mounted"] is False
 
     disk = directory / "empty.dsk"
     disk.write_bytes(bytes(143360))

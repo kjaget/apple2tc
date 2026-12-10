@@ -7,7 +7,6 @@
 
 #include "SemanticBody.h"
 #include "Disas.h"
-#include "InstructionEvidence.h"
 
 #include "nlohmann/json.hpp"
 
@@ -17,92 +16,6 @@
 #include <stdexcept>
 
 using json = nlohmann::json;
-
-RuntimeData::InstructionEvidence parseInstructionEvidence(
-    const json &root, const RuntimeData *runData, const std::string &path) {
-  auto evidence = root.find("GenerationInstructionEvidence");
-  if (evidence == root.end())
-    return {};
-  const auto invalid = [&]() {
-    return std::runtime_error("Invalid GenerationInstructionEvidence in " + path);
-  };
-  if (!evidence->is_object() || !evidence->contains("version") ||
-      !(*evidence)["version"].is_number_integer() || (*evidence)["version"] != 1 ||
-      !evidence->contains("generations") || !(*evidence)["generations"].is_array())
-    throw invalid();
-  RuntimeData::InstructionEvidence result;
-  for (const auto &generation : (*evidence)["generations"]) {
-    if (!generation.is_object() || !generation.contains("sites") ||
-        !generation["sites"].is_array())
-      throw invalid();
-    for (const auto &site : generation["sites"]) {
-      if (!site.is_object())
-        throw invalid();
-      for (const char *kind : {"differentOpcode", "ambiguousLegacyOperandChange"}) {
-        if (!site.contains(kind))
-          continue;
-        if (!site.contains("pc") || !site["pc"].is_number_integer() ||
-            site["pc"] < 0 || site["pc"] > 0xffff || !runData || !runData->firstInstructions)
-          throw invalid();
-        const uint16_t pc = site["pc"].get<uint16_t>();
-        const auto first = runData->firstInstructions->find(pc);
-        const auto &sample = site[kind];
-        if (first == runData->firstInstructions->end() || !sample.is_object() ||
-            !sample.contains("executions") || !sample["executions"].is_number_integer() ||
-            sample["executions"] <= 0 || !sample.contains("bytes") ||
-            !sample["bytes"].is_array() || sample["bytes"].size() != 3 ||
-            !site.contains("firstBytes") || !site["firstBytes"].is_array() ||
-            site["firstBytes"].size() != 3)
-          throw invalid();
-        for (size_t i = 0; i < 3; ++i)
-          if (!sample["bytes"][i].is_number_integer() || sample["bytes"][i] < 0 ||
-              sample["bytes"][i] > 0xff || !site["firstBytes"][i].is_number_integer() ||
-              site["firstBytes"][i] != first->second.bytes.d[i])
-            throw invalid();
-        const uint8_t opcode = sample["bytes"][0].get<uint8_t>();
-        if (opcode == first->second.bytes.d[0])
-          throw invalid();
-        result.opcodes[pc].insert(opcode);
-      }
-      if (!site.contains("sameOpcodeDifferentOperands"))
-        continue;
-      if (!site.contains("pc") || !site["pc"].is_number_integer() ||
-          site["pc"] < 0 || site["pc"] > 0xffff || !runData || !runData->firstInstructions)
-        throw invalid();
-      const uint16_t pc = site["pc"].get<uint16_t>();
-      const auto first = runData->firstInstructions->find(pc);
-      if (first == runData->firstInstructions->end())
-        throw invalid();
-      const auto &sample = site["sameOpcodeDifferentOperands"];
-      if (!sample.is_object() || !sample.contains("executions") ||
-          !sample["executions"].is_number_integer() || sample["executions"] <= 0 ||
-          !sample.contains("bytes") || !sample["bytes"].is_array() ||
-          sample["bytes"].size() != 3 || !site.contains("firstBytes") ||
-          !site["firstBytes"].is_array() || site["firstBytes"].size() != 3)
-        throw invalid();
-      std::array<uint8_t, 3> bytes{};
-      for (size_t i = 0; i < bytes.size(); ++i) {
-        if (!sample["bytes"][i].is_number_integer() || sample["bytes"][i] < 0 ||
-            sample["bytes"][i] > 0xff || !site["firstBytes"][i].is_number_integer() ||
-            site["firstBytes"][i] != first->second.bytes.d[i])
-          throw invalid();
-        bytes[i] = sample["bytes"][i].get<uint8_t>();
-      }
-      if (bytes[0] != first->second.bytes.d[0])
-        throw invalid();
-      const CPUInst inst = decodeInst(pc, first->second.bytes);
-      bool changed = false;
-      for (unsigned offset = 1; offset < inst.size; ++offset)
-        if (bytes[offset] != first->second.bytes.d[offset]) {
-          result.dynamicOperands[pc][offset] = true;
-          changed = true;
-        }
-      if (!changed)
-        throw invalid();
-    }
-  }
-  return result;
-}
 
 semantic_body::Inventory SemanticInventoryBuilder::build(
     const std::vector<Disas *> &states,
@@ -133,10 +46,10 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
   std::map<std::string, const RuntimeData::InstructionEvidence *> instructionEvidenceBySource;
   for (const Disas *state : states)
     if (!instructionEvidenceBySource.count(state->runDataPath_)) {
-      if (!state->getRunData() || !state->getRunData()->instructionEvidence)
+      if (!state->getRunData())
         throw std::runtime_error("Instruction evidence was not loaded for " + state->runDataPath_);
       instructionEvidenceBySource.emplace(
-          state->runDataPath_, &*state->getRunData()->instructionEvidence);
+          state->runDataPath_, &state->getRunData()->instructionEvidence);
     }
 
   inventory.changedOpcodes = sharedEvidence.changedOpcodes;
@@ -292,10 +205,10 @@ semantic_body::SharedEvidence SemanticInventoryBuilder::collectSharedEvidence(
   std::map<std::string, const RuntimeData::InstructionEvidence *> instructionEvidenceBySource;
   for (const Disas *state : states)
     if (!instructionEvidenceBySource.count(state->runDataPath_)) {
-      if (!state->getRunData() || !state->getRunData()->instructionEvidence)
+      if (!state->getRunData())
         throw std::runtime_error("Instruction evidence was not loaded for " + state->runDataPath_);
       instructionEvidenceBySource.emplace(
-          state->runDataPath_, &*state->getRunData()->instructionEvidence);
+          state->runDataPath_, &state->getRunData()->instructionEvidence);
     }
 
   SharedEvidence evidence;

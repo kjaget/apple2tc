@@ -96,23 +96,18 @@ static bool sameMachineMapping(const RuntimeData &a, const RuntimeData &b) {
 
 class RunDataCache {
 public:
-  explicit RunDataCache(bool loadInstructionEvidence)
-      : loadInstructionEvidence_(loadInstructionEvidence) {}
-
   std::shared_ptr<const RuntimeData> get(const std::string &path) {
     auto it = recordings_.find(path);
     if (it != recordings_.end())
       return it->second;
     a2tc_timing::Timer timing("load run-data");
-    std::shared_ptr<const RuntimeData> recording =
-        RuntimeData::load(path, loadInstructionEvidence_);
+    std::shared_ptr<const RuntimeData> recording = RuntimeData::load(path);
     recordings_.emplace(path, recording);
     timing.report(path.c_str());
     return recording;
   }
 
 private:
-  bool loadInstructionEvidence_;
   std::map<std::string, std::shared_ptr<const RuntimeData>> recordings_;
 };
 
@@ -445,7 +440,7 @@ int main(int argc, char **argv) {
   }
 
   try {
-    RunDataCache runDataCache(generationOutput);
+    RunDataCache runDataCache;
     validateRunDataStartup(runDataPaths, runDataCache);
     std::optional<bool> selectedDisk2ROM;
     if (generationOutput) {

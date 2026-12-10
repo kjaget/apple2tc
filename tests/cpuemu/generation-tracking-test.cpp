@@ -52,7 +52,7 @@ static void testCollectionReset() {
   check(repeated == collectNop(restarted, emu), "restarting clears unsaved instruction tracking");
 }
 
-static void testInstructionEvidence() {
+static void testInstructionVariants() {
   Emu6502 emu(0xc000, 0xcfff);
   DebugState6502 debug;
   auto execute = [&](uint16_t pc) {
@@ -81,30 +81,11 @@ static void testInstructionEvidence() {
   std::ostringstream result;
   debug.finishCollection(&emu, result);
   const auto json = nlohmann::json::parse(result.str());
-  const auto &evidence = json.at("GenerationInstructionEvidence");
-  check(evidence.at("version") == 1, "evidence schema version");
-  const auto &totals = evidence.at("totals");
-  check(totals.at("sameOpcodeDifferentOperands").at("executions") == 2 &&
-            totals.at("sameOpcodeDifferentOperands").at("pcGenerations") == 1,
-        "same-opcode operand differences are counted per execution and PC/generation");
-  check(totals.at("differentOpcode").at("executions") == 2 &&
-            totals.at("ambiguousLegacyOperandChange").at("executions") == 1,
-        "opcode changes and ambiguous legacy comparisons are counted separately");
-  const auto &generations = evidence.at("generations");
-  check(generations.size() == 1 && generations[0].at("generation") == 0,
-        "evidence is attributed to the generation active at execution");
-  const auto &firstSite = generations[0].at("sites").at(0);
-  check(firstSite.at("pc") == 0x0900 &&
-            firstSite.at("firstBytes") == nlohmann::json::array({0xa9, 0x11, 0x60}) &&
-            firstSite.at("sameOpcodeDifferentOperands").at("instructionIndex") == 2 &&
-            firstSite.at("sameOpcodeDifferentOperands").at("regs").at("pc") == 0x0900,
-        "same-opcode sample preserves baseline, instruction index and registers");
-  check(firstSite.at("differentOpcode").at("bytes") ==
-            nlohmann::json::array({0xea, 0x11, 0x60}) &&
-            firstSite.at("ambiguousLegacyOperandChange").at("bytes") ==
-                nlohmann::json::array({0xea, 0x22, 0x60}) &&
-            firstSite.at("ambiguousLegacyOperandChange").at("instructionIndex") == 6,
-        "opcode and ambiguous samples retain separate first examples");
+  const auto &variants = json.at("InstructionVariants");
+  check(variants.size() == 1 && variants[0].at("pc") == 0x0900 &&
+            variants[0].at("opcodes") == nlohmann::json::array({0xea}) &&
+            variants[0].at("operands") == nlohmann::json::array({1}),
+        "opcode and dynamic operand evidence is aggregated by instruction address");
   const auto &legacy = json.at("FirstInstructions");
   bool legacyChanged = false;
   for (const auto &instruction : legacy)
@@ -128,10 +109,11 @@ static void testOpcodeChangeCanMimicOperandChange() {
   std::ostringstream result;
   debug.finishCollection(&emu, result);
   const auto json = nlohmann::json::parse(result.str());
-  const auto &totals = json.at("GenerationInstructionEvidence").at("totals");
-  check(totals.at("ambiguousLegacyOperandChange").at("executions") == 1 &&
-            totals.at("sameOpcodeDifferentOperands").at("executions") == 0,
-        "a changed opcode can trigger the legacy flag without an observed operand change");
+  const auto &variants = json.at("InstructionVariants");
+  check(variants.size() == 1 && variants[0].at("pc") == 0x0900 &&
+            variants[0].at("opcodes") == nlohmann::json::array({0xd0}) &&
+            !variants[0].contains("operands"),
+        "opcode changes are retained without classifying their bytes as dynamic operands");
   check(json.at("FirstInstructions").at(0).at(4).get<bool>(),
         "opcode length changes preserve the legacy operand flag");
 }
@@ -273,13 +255,10 @@ static void testRepeatedSameValueOpcodeWrites() {
       break;
     }
   check(foundFirstInstruction, "initial executed bytes remain in FirstInstructions");
-  const auto &evidence = json.at("GenerationInstructionEvidence");
-  check(evidence.at("totals").at("differentOpcode").at("executions") == 1 &&
-            evidence.at("generations").size() == 1 &&
-            evidence.at("generations")[0].at("generation") == 1 &&
-            evidence.at("generations")[0].at("sites")[0].at("differentOpcode").at("bytes") ==
-                nlohmann::json::array({0x38, 0x60, 0xff}),
-        "execution-time evidence records the changed opcode before restoration");
+  const auto &variants = json.at("InstructionVariants");
+  check(variants.size() == 1 && variants[0].at("pc") == 0x0400 &&
+            variants[0].at("opcodes") == nlohmann::json::array({0x38}),
+        "global opcode evidence retains a changed opcode after restoration");
 }
 
 struct DelayedSaveFixture {
@@ -383,22 +362,16 @@ static void testDelayedSameValueSavePreservesIntermediateOperands() {
   }
   check(savedBytes == 4, "the final snapshot retains both two-byte code segments");
 
-  const auto &evidence = json.at("GenerationInstructionEvidence").at("generations");
-  check(evidence.size() == 1 && evidence[0].at("generation") == 0,
-        "operand evidence remains attached to the unsplit execution interval");
-  auto checkOperandSample = [&](uint16_t pc, uint8_t operand, uint64_t executions) {
-    for (const auto &site : evidence[0].at("sites"))
-      if (site.at("pc") == pc) {
-        const auto &sample = site.at("sameOpcodeDifferentOperands");
-        check(sample.at("executions") == executions &&
-                  sample.at("bytes") == nlohmann::json::array({0xa9, operand, 0x60}),
-              "operand evidence stores the first observed sample and total execution count");
-        return;
-      }
-    check(false, "operand-change site is present in generation evidence");
+  const auto &variants = json.at("InstructionVariants");
+  auto hasOperand = [&](uint16_t pc) {
+    for (const auto &variant : variants)
+      if (variant.at("pc") == pc)
+        return variant.at("operands") == nlohmann::json::array({1}) &&
+            !variant.contains("opcodes");
+    return false;
   };
-  checkOperandSample(0x0400, 0x22, 3);
-  checkOperandSample(0x0500, 0x55, 3);
+  check(variants.size() == 2 && hasOperand(0x0400) && hasOperand(0x0500),
+        "global evidence retains operand offsets across generation saves");
 
 }
 
@@ -560,7 +533,7 @@ static void testOverlappingExecutedStartsKeepPreWriteSnapshot() {
 
 int main() {
   testCollectionReset();
-  testInstructionEvidence();
+  testInstructionVariants();
   testOpcodeChangeCanMimicOperandChange();
   testOrdinaryRAMWriteObserver();
   testRepeatedSameValueOpcodeWrites();

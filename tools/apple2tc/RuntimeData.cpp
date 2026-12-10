@@ -6,7 +6,6 @@
  */
 
 #include "Disas.h"
-#include "InstructionEvidence.h"
 
 #include "apple2tc/support.h"
 
@@ -19,6 +18,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <set>
 #include <stdexcept>
 
 using json = nlohmann::json;
@@ -79,8 +79,62 @@ loadSegmentBytes(const json &value, uint16_t addr, const std::string &path) {
   return bytes;
 }
 
-std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path,
-                                               bool loadInstructionEvidence) {
+static RuntimeData::InstructionEvidence
+parseInstructionEvidence(const json &root, const std::string &path) {
+  RuntimeData::InstructionEvidence result;
+  const auto evidence = root.find("InstructionVariants");
+  if (evidence == root.end())
+    return result;
+  const auto invalid = [&] {
+    return std::runtime_error("Invalid InstructionVariants in " + path);
+  };
+  if (!evidence->is_array())
+    throw invalid();
+
+  std::set<uint16_t> seenPCs;
+  for (const auto &site : *evidence) {
+    if (!site.is_object() || !site.contains("pc") || !site["pc"].is_number_integer() ||
+        site["pc"] < 0 || site["pc"] > 0xFFFF)
+      throw invalid();
+    const uint16_t pc = site["pc"].get<uint16_t>();
+    if (!seenPCs.insert(pc).second)
+      throw invalid();
+
+    const auto opcodes = site.find("opcodes");
+    const auto operands = site.find("operands");
+    if (opcodes == site.end() && operands == site.end())
+      throw invalid();
+    if (opcodes != site.end()) {
+      if (!opcodes->is_array() || opcodes->empty())
+        throw invalid();
+      std::set<uint8_t> seenOpcodes;
+      for (const auto &value : *opcodes) {
+        if (!value.is_number_integer() || value < 0 || value > 0xFF)
+          throw invalid();
+        const uint8_t opcode = value.get<uint8_t>();
+        if (!seenOpcodes.insert(opcode).second)
+          throw invalid();
+        result.opcodes[pc].insert(opcode);
+      }
+    }
+    if (operands != site.end()) {
+      if (!operands->is_array() || operands->empty())
+        throw invalid();
+      std::set<uint8_t> seenOperands;
+      for (const auto &value : *operands) {
+        if (!value.is_number_integer() || value < 1 || value > 2)
+          throw invalid();
+        const uint8_t offset = value.get<uint8_t>();
+        if (!seenOperands.insert(offset).second)
+          throw invalid();
+        result.dynamicOperands[pc][offset] = true;
+      }
+    }
+  }
+  return result;
+}
+
+std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path) {
   json root;
   {
     std::ifstream is(path);
@@ -215,8 +269,7 @@ std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path,
     }
   }
 
-  if (loadInstructionEvidence)
-    res->instructionEvidence = parseInstructionEvidence(root, res.get(), path);
+  res->instructionEvidence = parseInstructionEvidence(root, path);
 
   return res;
 }

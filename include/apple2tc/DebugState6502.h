@@ -19,6 +19,7 @@
 #include <ostream>
 #include <optional>
 #include <map>
+#include <set>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -240,6 +241,11 @@ private:
 
   /// First bytes and observed operand changes at each instruction address.
   std::map<uint16_t, ObservedInstruction> firstInstructions_{};
+  struct InstructionVariantEvidence {
+    std::set<uint8_t> opcodes;
+    uint8_t operandMask = 0;
+  };
+  std::map<uint16_t, InstructionVariantEvidence> instructionVariants_{};
   struct LanguageCardStart {
     a2_language_card_t card;
     uint16_t prevIOAddr;
@@ -247,7 +253,6 @@ private:
   };
   std::optional<LanguageCardStart> languageCardStart_{};
   std::optional<bool> disk2Mounted_{};
-  uint64_t collectedInstructionCount_ = 0;
 
   GenerationMemoryBits memoryTracking_{};
 
@@ -258,26 +263,10 @@ private:
   };
 
   struct Generation {
-    struct EvidenceSample {
-      ThreeBytes bytes;
-      Emu6502::Regs regs;
-      uint64_t instructionIndex;
-      unsigned cycles;
-    };
-    struct EvidenceCount {
-      uint64_t executions = 0;
-      std::optional<EvidenceSample> first;
-    };
-    struct InstructionEvidence {
-      EvidenceCount differentOpcode;
-      EvidenceCount sameOpcodeDifferentOperands;
-      EvidenceCount ambiguousLegacyOperandChange;
-    };
     Emu6502::Regs regs;
     /// Descriptors of memory stored in data.
     std::vector<MemDesc> descs{};
     std::vector<uint8_t> data{};
-    std::map<uint16_t, InstructionEvidence> instructionEvidence{};
     explicit Generation(Emu6502::Regs regs) : regs(regs) {}
 
     void addRange(uint16_t addr, uint16_t len, const uint8_t *d) {

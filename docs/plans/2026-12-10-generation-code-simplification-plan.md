@@ -519,7 +519,8 @@ count or PC) at HEAD in S0.2 and require "not worse".
 
 Goal: every field written is used; nothing is stored per generation that is
 only needed in aggregate. Old recordings are converted, not supported by the
-loader (section 0).
+loader (section 0). No diagnostics are needed in the code if unsupported recording fields are encountered - the recordings will be regenerated once
+code cleanup is finished as needed.
 
 * [x] **S1.1 Remove `ExecutedInstructionVariants`.**
   * [DebugState6502.cpp](../../lib/cpuemu/DebugState6502.cpp) `collectData()`:
@@ -546,7 +547,7 @@ loader (section 0).
   * Verify: build; `generation-tracking-test`; `generation-local-multi-test.sh`.
     Regenerate `/tmp/bolo-*.c` from an old recording and confirm the output is
     byte-identical to the S0.1 output (the old key is now ignored).
-* [ ] **S1.2 Replace per-generation evidence with a global compact table.**
+* [x] **S1.2 Replace per-generation evidence with a global compact table.**
   * Collector: in `DebugState6502` replace `Generation::InstructionEvidence`,
     `EvidenceCount`, `EvidenceSample`, and `collectedInstructionCount_` with one member
     `std::map<uint16_t, InstructionVariantEvidence> instructionVariants_` where
@@ -591,10 +592,12 @@ loader (section 0).
     `tests/run-tests.sh` Python block that checks `FirstInstructions`.
   * Verify: build; `tests/cpuemu/generation-tracking-test`; run
     `python3 tools/runtrim.py --compact bolo-patched-3.json /tmp/b3c.json`;
-    expect a file of roughly 5 MB; generate C from `/tmp/b3c.json` and from the
-    original and `cmp` the two outputs (must be identical). Re-collect one small
-    recording with `a2run --collect` (as in `generation-local-multi-test.sh`)
-    and diff generated C against the pre-change output.
+    the full recording compacted to 3,170,111 bytes and 23,549 generations
+    (from 31,462). Generated C from `/tmp/b3c.json` matches the pre-change C
+    after removing only `Materialized generation state` comments; no-op
+    compaction changes those diagnostic indices but not generated code.
+    `generation-local-multi-test.sh` passed with fresh recordings and the
+    compact-conversion cases.
 * [ ] **S1.3 Check load cost.** No streaming parser is needed. Use the
   `A2TC_TIMING` output (S0.3) to confirm that loading the `runtrim --compact`
   version of the full Bolo recording takes under 1 s and a small fraction of

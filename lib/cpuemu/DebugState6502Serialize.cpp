@@ -93,60 +93,23 @@ void DebugState6502::finishCollection(const Emu6502 *emu, std::ostream &os) {
         {addr, bytes.d[0], bytes.d[1], bytes.d[2], instruction.operandChanged});
   }
   root["FirstInstructions"] = std::move(firstInstructions);
-  json evidenceGenerations = json::array();
-  uint64_t differentOpcodeExecutions = 0;
-  uint64_t sameOpcodeOperandExecutions = 0;
-  uint64_t ambiguousExecutions = 0;
-  size_t differentOpcodePCGenerations = 0;
-  size_t sameOpcodeOperandPCGenerations = 0;
-  size_t ambiguousPCGenerations = 0;
-  for (size_t generation = 0; generation < generations_.size(); ++generation) {
-    const auto &evidence = generations_[generation].instructionEvidence;
-    if (evidence.empty())
-      continue;
-    json sites = json::array();
-    for (const auto &[pc, site] : evidence) {
-      const auto &first = firstInstructions_.at(pc).bytes;
-      json item{
-          {"pc", pc},
-          {"firstBytes", {first.d[0], first.d[1], first.d[2]}},
-      };
-      auto writeCount = [&](const char *name, const Generation::EvidenceCount &count,
-                            uint64_t &total, size_t &pcGenerations) {
-        if (!count.first)
-          return;
-        const auto &sample = *count.first;
-        item[name] = {
-            {"executions", count.executions},
-            {"bytes", {sample.bytes.d[0], sample.bytes.d[1], sample.bytes.d[2]}},
-            {"instructionIndex", sample.instructionIndex},
-            {"cycles", sample.cycles},
-            {"regs", saveRegs(sample.regs)},
-        };
-        total += count.executions;
-        ++pcGenerations;
-      };
-      writeCount("differentOpcode", site.differentOpcode,
-                 differentOpcodeExecutions, differentOpcodePCGenerations);
-      writeCount("sameOpcodeDifferentOperands", site.sameOpcodeDifferentOperands,
-                 sameOpcodeOperandExecutions, sameOpcodeOperandPCGenerations);
-      writeCount("ambiguousLegacyOperandChange", site.ambiguousLegacyOperandChange,
-                 ambiguousExecutions, ambiguousPCGenerations);
-      sites.push_back(std::move(item));
-    }
-    evidenceGenerations.push_back({{"generation", generation}, {"sites", std::move(sites)}});
+  json instructionVariants = json::array();
+  for (const auto &[pc, evidence] : instructionVariants_) {
+    json item{{"pc", pc}};
+    json opcodes = json::array();
+    for (uint8_t opcode : evidence.opcodes)
+      opcodes.push_back(opcode);
+    if (!opcodes.empty())
+      item["opcodes"] = std::move(opcodes);
+    json operands = json::array();
+    for (uint8_t offset = 1; offset <= 2; ++offset)
+      if (evidence.operandMask & (1U << offset))
+        operands.push_back(offset);
+    if (!operands.empty())
+      item["operands"] = std::move(operands);
+    instructionVariants.push_back(std::move(item));
   }
-  root["GenerationInstructionEvidence"] = {
-      {"version", 1},
-      {"totals",
-       {{"differentOpcode", {{"executions", differentOpcodeExecutions},
-                             {"pcGenerations", differentOpcodePCGenerations}}},
-        {"sameOpcodeDifferentOperands", {{"executions", sameOpcodeOperandExecutions},
-                                        {"pcGenerations", sameOpcodeOperandPCGenerations}}},
-        {"ambiguousLegacyOperandChange", {{"executions", ambiguousExecutions},
-                                          {"pcGenerations", ambiguousPCGenerations}}}}},
-      {"generations", std::move(evidenceGenerations)},
-  };
+  root["InstructionVariants"] = std::move(instructionVariants);
   if (languageCardStart_) {
     const auto &card = languageCardStart_->card;
     root["LanguageCardStart"] = {

@@ -409,7 +409,7 @@ struct RuntimeData {
   std::optional<bool> disk2Mounted{};
   /// All executable generations.
   std::vector<Generation> generations;
-  std::optional<InstructionEvidence> instructionEvidence{};
+  InstructionEvidence instructionEvidence{};
 
   /// Return the start regs if present or nullptr.
   const Regs *getStartRegs() const;
@@ -420,8 +420,7 @@ struct RuntimeData {
     return it != allBranches.end() ? &it->second : nullptr;
   }
 
-  static std::unique_ptr<RuntimeData> load(const std::string &path,
-                                           bool loadInstructionEvidence = false);
+  static std::unique_ptr<RuntimeData> load(const std::string &path);
 };
 
 /// An extra dynamic control-flow edge, supplied with `--code-at`: the branch at

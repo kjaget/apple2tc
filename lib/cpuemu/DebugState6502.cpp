@@ -27,7 +27,7 @@ void DebugState6502::setModeCollect(Emu6502 *emu, unsigned int limit) {
   virtualSP_ = emu->getRegs().sp;
   memoryTracking_.reset();
   firstInstructions_.clear();
-  collectedInstructionCount_ = 0;
+  instructionVariants_.clear();
   languageCardStart_.reset();
   disk2Mounted_.reset();
   generations_.clear();
@@ -71,7 +71,7 @@ void DebugState6502::clearCollectedData() {
   branchTargets_.clear();
   allBranches_.clear();
   firstInstructions_.clear();
-  collectedInstructionCount_ = 0;
+  instructionVariants_.clear();
   languageCardStart_.reset();
   disk2Mounted_.reset();
   generations_.clear();
@@ -327,23 +327,15 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
       first->second.operandChanged = true;
 
     if (changedFromFirst) {
-      auto &evidence = generations_.back().instructionEvidence[pc];
-      auto record = [&](Generation::EvidenceCount &count) {
-        ++count.executions;
-        if (!count.first)
-          count.first = Generation::EvidenceSample{
-              b, emu->getRegs(), collectedInstructionCount_, emu->getCycles()};
-      };
-      if (differentOpcode) {
-        record(evidence.differentOpcode);
-        if (differentOperands)
-          record(evidence.ambiguousLegacyOperandChange);
-      } else {
-        record(evidence.sameOpcodeDifferentOperands);
-      }
+      auto &evidence = instructionVariants_[pc];
+      if (differentOpcode)
+        evidence.opcodes.insert(b.d[0]);
+      else
+        for (unsigned i = 1; i < initial.size; ++i)
+          if (b.d[i] != first->second.bytes.d[i])
+            evidence.operandMask |= static_cast<uint8_t>(1U << i);
     }
   }
-  ++collectedInstructionCount_;
   Emu6502::Regs regs = emu->getRegs();
   // Effective address.
   uint16_t ea;
