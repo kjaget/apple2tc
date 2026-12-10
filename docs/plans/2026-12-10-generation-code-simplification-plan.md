@@ -598,11 +598,10 @@ code cleanup is finished as needed.
     compaction changes those diagnostic indices but not generated code.
     `generation-local-multi-test.sh` passed with fresh recordings and the
     compact-conversion cases.
-* [ ] **S1.3 Check load cost.** No streaming parser is needed. Use the
-  `A2TC_TIMING` output (S0.3) to confirm that loading the `runtrim --compact`
-  version of the full Bolo recording takes under 1 s and a small fraction of
-  the old peak RSS. If not, report which key dominates instead of changing the
-  parser.
+* [x] **S1.3 Check load cost.** No streaming parser is needed. On the compact
+  full Bolo recording, `A2TC_TIMING` reported `load run-data` at 111 ms and
+  43,172 KB RSS. That is about 1% of the S0 first-8000 run's 4,170,340 KB peak;
+  no loader changes are warranted.
 
 ## Stage S2: collector duplicate-generation elimination
 
