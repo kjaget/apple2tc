@@ -116,15 +116,27 @@ bool isUnexecutedInvalidOpcode(const semantic_body::Inventory &inventory, uint16
   });
 }
 
-bool isUnexecutedOpcodeAlternative(const semantic_body::Inventory &inventory, uint16_t pc,
-                                  uint8_t opcode, const std::set<uint8_t> &supportedOpcodes) {
-  const auto observed = inventory.executedOpcodes.find(pc);
-  if (observed == inventory.executedOpcodes.end() || observed->second.count(opcode))
+template <typename Evidence>
+static bool isUnexecutedOpcodeAlternativeImpl(
+    const Evidence &evidence, uint16_t pc, uint8_t opcode,
+    const std::set<uint8_t> &supportedOpcodes) {
+  const auto observed = evidence.executedOpcodes.find(pc);
+  if (observed == evidence.executedOpcodes.end() || observed->second.count(opcode))
     return false;
   return std::any_of(supportedOpcodes.begin(), supportedOpcodes.end(), [&](uint8_t supported) {
     return decodeOpcode(supported).kind != CPUInstKind::INVALID &&
            observed->second.count(supported);
   });
+}
+
+bool isUnexecutedOpcodeAlternative(const semantic_body::Inventory &inventory, uint16_t pc,
+                                  uint8_t opcode, const std::set<uint8_t> &supportedOpcodes) {
+  return isUnexecutedOpcodeAlternativeImpl(inventory, pc, opcode, supportedOpcodes);
+}
+
+bool isUnexecutedOpcodeAlternative(const semantic_body::SharedEvidence &evidence, uint16_t pc,
+                                  uint8_t opcode, const std::set<uint8_t> &supportedOpcodes) {
+  return isUnexecutedOpcodeAlternativeImpl(evidence, pc, opcode, supportedOpcodes);
 }
 
 std::vector<LocalCodeOptionRef> localCodeOptions(const LocalValidityUnit &unit) {

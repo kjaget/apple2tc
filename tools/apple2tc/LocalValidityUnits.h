@@ -229,6 +229,8 @@ bool isUnexecutedInvalidOpcode(const semantic_body::Inventory &inventory, uint16
                                uint8_t opcode);
 bool isUnexecutedOpcodeAlternative(const semantic_body::Inventory &inventory, uint16_t pc,
                                    uint8_t opcode, const std::set<uint8_t> &supportedOpcodes);
+bool isUnexecutedOpcodeAlternative(const semantic_body::SharedEvidence &evidence, uint16_t pc,
+                                   uint8_t opcode, const std::set<uint8_t> &supportedOpcodes);
 
 std::vector<LocalValidityUnit> buildLocalValidityUnits(
     const semantic_body::Inventory &inventory,

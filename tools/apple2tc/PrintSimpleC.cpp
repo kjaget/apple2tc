@@ -607,11 +607,10 @@ struct LocalContinuationInventory {
 };
 
 static std::optional<LocalContinuationInventory> buildLocalContinuations(
-    const std::vector<Disas *> &states, const semantic_body::Inventory &inventory,
-    const semantic_body::SharedEvidence &sharedEvidence,
+    const std::vector<Disas *> &states, const semantic_body::SharedEvidence &sharedEvidence,
     const std::set<uint16_t> &dynamicOperands) {
   std::set<uint16_t> changedPCs;
-  for (const auto &[pc, values] : inventory.changedOpcodes) {
+  for (const auto &[pc, values] : sharedEvidence.changedOpcodes) {
     (void)values;
     changedPCs.insert(pc);
   }
@@ -946,8 +945,9 @@ static bool validLocalBlock(const CompactAsmBlock &block, Disas &state, uint16_t
   return !simpleCInstFallsThrough(instructions.back().second) || block.getFallBlock(&state);
 }
 
+template <typename Evidence>
 static LocalContinuationEvidence inspectLocalContinuation(
-    const LocalValidityUnit &unit, const semantic_body::Inventory &inventory,
+    const LocalValidityUnit &unit, const Evidence &evidence,
     const LocalContinuationInventory &data,
     const std::vector<LocalCodeOptionRef> &signatures) {
   LocalContinuationEvidence result;
@@ -976,12 +976,12 @@ static LocalContinuationEvidence inspectLocalContinuation(
                              first.opcodes.instructions[i].size == body.opcodes.instructions[i].size;
   }
   for (const auto &[pc, opcodes] : materializedOpcodes) {
-    const auto changed = inventory.changedOpcodes.find(pc);
-    if (changed == inventory.changedOpcodes.end())
+    const auto changed = evidence.changedOpcodes.find(pc);
+    if (changed == evidence.changedOpcodes.end())
       continue;
     for (uint8_t opcode : changed->second)
       if (!opcodes.count(opcode) &&
-          !isUnexecutedOpcodeAlternative(inventory, pc, opcode, opcodes))
+          !isUnexecutedOpcodeAlternative(evidence, pc, opcode, opcodes))
         result.missingOpcodes.push_back(opcode);
   }
   result.complete &= result.missingOpcodes.empty();
@@ -1009,7 +1009,7 @@ static LocalContinuationEvidence inspectLocalContinuation(
   return result;
 }
 
-static void reportLocalContinuations(FILE *f, const semantic_body::Inventory &inventory,
+static void reportLocalContinuations(FILE *f, const semantic_body::SharedEvidence &sharedEvidence,
                                      const std::optional<LocalContinuationInventory> &data,
                                      const std::map<uint16_t, const LocalValidityUnit *> &emitted) {
   using json = nlohmann::json;
@@ -1018,7 +1018,7 @@ static void reportLocalContinuations(FILE *f, const semantic_body::Inventory &in
     const auto &suffixes = data->inventory;
     for (const auto &unit : data->units) {
       const auto materialized = localCodeOptions(unit);
-      const auto evidence = inspectLocalContinuation(unit, inventory, *data, materialized);
+      const auto evidence = inspectLocalContinuation(unit, sharedEvidence, *data, materialized);
       const auto selected = emitted.find(unit.blockPC);
       json signatures = json::array();
       for (const auto &signature : materialized) {
@@ -1058,21 +1058,24 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
   const bool multipleSources = std::any_of(states_.begin(), states_.end(), [&](const Disas *state) {
     return state->runDataPath_ != states_.front()->runDataPath_;
   });
-  std::vector<size_t> inventoryStates = representativeStates_;
-  if (multipleSources) {
-    inventoryStates.resize(states_.size());
-    std::iota(inventoryStates.begin(), inventoryStates.end(), 0);
-  }
   a2tc_timing::Timer evidenceTiming("collectSharedEvidence");
   const auto sharedEvidence = SemanticInventoryBuilder::collectSharedEvidence(
       states_, initialAddress_, initialBytes_);
   evidenceTiming.report();
-  a2tc_timing::Timer inventoryTiming("first SemanticInventoryBuilder::build");
-  const auto inventory = SemanticInventoryBuilder::build(
-      states_, sharedEvidence, inventoryStates, {});
-  inventoryTiming.report();
+  std::optional<semantic_body::Inventory> inventory;
+  if (multipleSources || semanticReport) {
+    std::vector<size_t> inventoryStates = representativeStates_;
+    if (multipleSources) {
+      inventoryStates.resize(states_.size());
+      std::iota(inventoryStates.begin(), inventoryStates.end(), 0);
+    }
+    a2tc_timing::Timer inventoryTiming("first SemanticInventoryBuilder::build");
+    inventory.emplace(SemanticInventoryBuilder::build(
+        states_, sharedEvidence, inventoryStates, {}));
+    inventoryTiming.report();
+  }
   auto continuations = buildLocalContinuations(
-      states_, inventory, sharedEvidence, dynamicOperands_);
+      states_, sharedEvidence, dynamicOperands_);
   Disas &base = *states_.at(representativeStates_.front());
   std::set<uint16_t> unsupported;
   std::set<uint16_t> baseMismatch;
@@ -1082,13 +1085,13 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
   std::map<uint16_t, Disas *> missingROMEntries;
   if (multipleSources) {
     std::map<uint16_t, const semantic_body::EntryEvidence *> bodies;
-    for (const auto &candidate : inventory.candidates)
+    for (const auto &candidate : inventory->candidates)
       for (const auto &entry : candidate.entries) {
-        const auto &body = inventory.bodies.values().at(entry.body);
+        const auto &body = inventory->bodies.values().at(entry.body);
         auto [it, inserted] = bodies.emplace(body.entry.pc, &entry);
         if (!inserted) {
           const auto &other = *it->second;
-          const auto &otherBody = inventory.bodies.values().at(other.body);
+          const auto &otherBody = inventory->bodies.values().at(other.body);
           bool same = body.opcodes == otherBody.opcodes &&
               body.context == otherBody.context && entry.bytes.size() == other.bytes.size();
           for (size_t i = 0; same && i < entry.bytes.size(); ++i)
@@ -1130,7 +1133,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       for (const auto &[pc, inst] : block.instructions(state)) {
         for (unsigned offset = 0; offset < inst.size; ++offset) {
           const uint16_t byte = (uint16_t)(pc + offset);
-          if (inventory.changedOpcodes.count(byte) &&
+          if (sharedEvidence.changedOpcodes.count(byte) &&
               (offset == 0 || !dynamicOperands_.count(pc)))
             needsValidity.insert(entry);
           if (entry >= 0xC000 && !supportedROMByte(byte)) {
@@ -1157,12 +1160,12 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
     using Observation = std::pair<std::string, uint16_t>;
     std::map<Observation, std::set<uint16_t>> observationEntries;
     std::set<Observation> materializedObservations;
-    for (const auto &candidate : inventory.candidates) {
+    for (const auto &candidate : inventory->candidates) {
       const auto &recording = *states_.at(candidate.state)->getRunData();
       if (!recording.firstInstructions)
         continue;
       for (const auto &entry : candidate.entries) {
-        const auto &body = inventory.bodies.values().at(entry.body);
+        const auto &body = inventory->bodies.values().at(entry.body);
         for (const auto &instruction : body.opcodes.instructions) {
           const auto observed = recording.firstInstructions->find(instruction.pc);
           if (observed == recording.firstInstructions->end())
@@ -1424,8 +1427,8 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
         factor = factorLocalFallthroughOptions(
             unit, signatures, *localInventory, bodyStates, states_, dynamicOperands_);
       for (const auto &[pc, opcodes] : materializedOpcodes) {
-        const auto changed = inventory.changedOpcodes.find(pc);
-        if (changed == inventory.changedOpcodes.end())
+        const auto changed = sharedEvidence.changedOpcodes.find(pc);
+        if (changed == sharedEvidence.changedOpcodes.end())
           continue;
         for (uint8_t opcode : changed->second) {
           if (!opcodes.count(opcode)) {
@@ -1450,7 +1453,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
             }
             if (!suffixCovered) {
               const bool unexecuted =
-                  isUnexecutedOpcodeAlternative(inventory, pc, opcode, opcodes);
+                  isUnexecutedOpcodeAlternative(sharedEvidence, pc, opcode, opcodes);
               if (factor && pc >= factor->split && !unexecuted) {
                 factor->downstreamOpcodes.emplace(pc, opcode);
               } else {
@@ -1647,7 +1650,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
       const auto &unit = **earliest;
       auto signatures = localCodeOptions(unit);
       const auto evidence =
-          inspectLocalContinuation(unit, inventory, *continuations, signatures);
+          inspectLocalContinuation(unit, sharedEvidence, *continuations, signatures);
       if (!evidence.complete || !evidence.lowRAM || !evidence.distinguishable ||
           signatures.size() < 2)
         continue;
@@ -1680,7 +1683,7 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
         safe &= !inst.isInvalid() && simpleCInstFallsThrough(inst);
         for (unsigned offset = 0; offset < inst.size; ++offset)
           if ((offset == 0 || !dynamicOperands_.count(pc)) &&
-              inventory.changedOpcodes.count(static_cast<uint16_t>(pc + offset)))
+              sharedEvidence.changedOpcodes.count(static_cast<uint16_t>(pc + offset)))
             safe = false;
       }
       for (const Disas *state : states_) {
@@ -1748,7 +1751,8 @@ void SimpleCGenerationPlan::emitLocal(FILE *f, bool disk2ROM, bool inputROM, FIL
   }
 
   if (semanticReport)
-    reportLocalContinuations(semanticReport, inventory, continuations, continuationEntries);
+    reportLocalContinuations(
+        semanticReport, sharedEvidence, continuations, continuationEntries);
   base.printSimpleCPrologue(f, disk2ROM, !trackedUnits.empty());
   if (!trackedUnits.empty())
     emitLocalValidity(f, trackedUnits, trackedSignatures);
