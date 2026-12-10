@@ -1032,7 +1032,7 @@ Bolo-specific shape (section 0).
     `3844806554138203267` (2.82 s before, 3.02 s after). First8000 keyed output
     is byte-identical to S4.8.2. The full test runner reaches the later a2mcp
     reboot transcript-baseline check and fails there.
-  * [ ] **S4.8.4 Remove avoidable allocation from split and operand scans.**
+  * [x] **S4.8.4 Remove avoidable allocation from split and operand scans.**
     1. In `splitVirtualBlock`, retain the reverse instruction walk, but replace
        `std::set<uint16_t> suffixSites` with a sorted, duplicate-free vector of
        suffix bytes. Its ordering must be deterministic and
@@ -1050,6 +1050,16 @@ Bolo-specific shape (section 0).
     4. Benchmark Bolo planner time/RSS and confirm this task does not trade a
        measurable generation-time improvement for an unbounded per-call
        allocation.
+
+    Replaced split suffix sets with sorted duplicate-free vectors and
+    lower-bound queries, while retaining a non-allocating set overload for
+    legacy callers. Operand comparisons now group states by run-data source
+    once before comparing matching instruction shapes. Added tests for
+    duplicate sites, wrapping indexed ranges, and zero-page indexed writes.
+    First8000 Bolo time/RSS was 3:25.47 / 1,997,556 KiB before and 3:26.18 /
+    1,997,860 KiB after; there was no measurable performance change, and keyed
+    output is byte-identical to S4.8.3. The full test runner reaches the later
+    a2mcp reboot transcript-baseline check and fails there.
   * [ ] **S4.8.5 Audit and test keyed-path safety parity.**
     1. Audit the S4.5 safety rules one by one for keyed generation: ROM/I-O
        support, observed-code mismatch, base mismatch, introduced stable

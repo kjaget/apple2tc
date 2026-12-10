@@ -102,40 +102,42 @@ std::set<uint16_t> computeDynamicOperands(
           break;
         }
 
-  std::set<uint16_t> instructionPCs;
-  std::map<std::string, std::vector<size_t>> statesBySource;
+  std::map<std::string, size_t> sourceGroupByPath;
+  std::vector<std::vector<size_t>> statesBySource;
   for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex) {
-    statesBySource[states[stateIndex]->runDataPath()].push_back(stateIndex);
-    for (const auto &[pc, inst] : stateCode[stateIndex]) {
-      (void)inst;
-      instructionPCs.insert(pc);
+    const std::string &sourcePath = states[stateIndex]->runDataPath();
+    auto group = sourceGroupByPath.find(sourcePath);
+    size_t groupIndex;
+    if (group == sourceGroupByPath.end()) {
+      groupIndex = statesBySource.size();
+      sourceGroupByPath.emplace(sourcePath, groupIndex);
+      statesBySource.emplace_back();
+    } else {
+      groupIndex = group->second;
     }
+    statesBySource[groupIndex].push_back(stateIndex);
   }
-  for (uint16_t pc : instructionPCs)
-    for (const auto &[sourcePath, sourceStates] : statesBySource) {
-      (void)sourcePath;
-      const CPUInst *referenceInst = nullptr;
-      size_t referenceState = 0;
-      for (size_t stateIndex : sourceStates) {
-        auto inst = stateCode[stateIndex].find(pc);
-        if (inst != stateCode[stateIndex].end()) {
-          referenceInst = &inst->second;
-          referenceState = stateIndex;
-          break;
-        }
+  for (const auto &sourceStates : statesBySource) {
+    std::map<uint16_t, size_t> referenceStates;
+    for (size_t stateIndex : sourceStates)
+      for (const auto &[pc, inst] : stateCode[stateIndex]) {
+      (void)inst;
+      referenceStates.try_emplace(pc, stateIndex);
       }
-      if (!referenceInst || referenceInst->size <= 1 || dynamicOperands.count(pc))
+    for (const auto &[pc, referenceState] : referenceStates) {
+      const CPUInst &referenceInst = stateCode[referenceState].at(pc);
+      if (referenceInst.size <= 1 || dynamicOperands.count(pc))
         continue;
       for (size_t stateIndex : sourceStates) {
         if (stateIndex == referenceState)
           continue;
         auto other = stateCode[stateIndex].find(pc);
         if (other == stateCode[stateIndex].end() ||
-            other->second.size != referenceInst->size ||
-            other->second.kind != referenceInst->kind ||
-            other->second.addrMode != referenceInst->addrMode)
+            other->second.size != referenceInst.size ||
+            other->second.kind != referenceInst.kind ||
+            other->second.addrMode != referenceInst.addrMode)
           continue;
-        for (unsigned offset = 1; offset < referenceInst->size; ++offset)
+        for (unsigned offset = 1; offset < referenceInst.size; ++offset)
           if (states[referenceState]->peek(static_cast<uint16_t>(pc + offset)) !=
               states[stateIndex]->peek(static_cast<uint16_t>(pc + offset))) {
             dynamicOperands.insert(pc);
@@ -147,6 +149,7 @@ std::set<uint16_t> computeDynamicOperands(
       if (dynamicOperands.count(pc))
         break;
     }
+  }
 
   return dynamicOperands;
 }

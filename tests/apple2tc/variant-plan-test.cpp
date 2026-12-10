@@ -126,6 +126,30 @@ int main() {
     return EXIT_FAILURE;
   }
 
+  std::vector<uint16_t> suffixBytes{0x0010, 0x0304, 0x4001, 0xFF80, 0xFFFF};
+  variant_plan::addSuffixSite(suffixBytes, 0x0300);
+  variant_plan::addSuffixSite(suffixBytes, 0x0300);
+  variant_plan::addSuffixSite(suffixBytes, 0x0304);
+  variant_plan::addSuffixSite(suffixBytes, 0x0010);
+  if (suffixBytes !=
+      std::vector<uint16_t>{0x0010, 0x0300, 0x0304, 0x4001, 0xFF80, 0xFFFF} ||
+      !variant_plan::memoryWriteMayHitSuffix(
+          instruction(CPUInstKind::STA, CPUAddrMode::Abs_X, 0x0300, 3), suffixBytes) ||
+      !variant_plan::memoryWriteMayHitSuffix(
+          instruction(CPUInstKind::STA, CPUAddrMode::Abs_Y, 0x4000, 3), suffixBytes) ||
+      !variant_plan::memoryWriteMayHitSuffix(
+          instruction(CPUInstKind::STA, CPUAddrMode::Abs_X, 0xFF80, 3),
+          std::vector<uint16_t>{0x0010}) ||
+      !variant_plan::memoryWriteMayHitSuffix(
+          instruction(CPUInstKind::STA, CPUAddrMode::Zpg_X, 0x40, 2),
+          std::vector<uint16_t>{0x00FE}) ||
+      !variant_plan::memoryWriteMayHitSuffix(
+          instruction(CPUInstKind::STA, CPUAddrMode::Zpg_Y, 0x40, 2),
+          std::vector<uint16_t>{0x0000})) {
+    std::cerr << "sorted suffix sites must handle duplicate, wrapped, and indexed ranges\n";
+    return EXIT_FAILURE;
+  }
+
   variant_plan::Planner planner;
   planner.virtualBlocks.resize(1);
   const auto splitEntries = std::set<uint16_t>{0x0412, 0x0413};

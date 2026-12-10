@@ -427,13 +427,33 @@ inline bool instructionWritesMemory(CPUInst inst) {
   }
 }
 
-inline bool memoryWriteMayHitSuffix(CPUInst inst, const std::set<uint16_t> &suffixBytes) {
+inline void addSuffixSite(std::vector<uint16_t> &suffixSites, uint16_t address) {
+  const auto site = std::lower_bound(suffixSites.begin(), suffixSites.end(), address);
+  if (site == suffixSites.end() || *site != address)
+    suffixSites.insert(site, address);
+}
+
+template <typename OrderedSites>
+inline auto suffixLowerBound(const OrderedSites &suffixBytes, uint16_t address) {
+  return std::lower_bound(suffixBytes.begin(), suffixBytes.end(), address);
+}
+
+inline auto suffixLowerBound(const std::set<uint16_t> &suffixBytes, uint16_t address) {
+  return suffixBytes.lower_bound(address);
+}
+
+template <typename OrderedSites>
+inline bool memoryWriteMayHitSuffix(CPUInst inst, const OrderedSites &suffixBytes) {
   if (suffixBytes.empty())
     return false;
 
   const auto containsRange = [&suffixBytes](uint16_t start, uint16_t end) {
-    const auto it = suffixBytes.lower_bound(start);
+    const auto it = suffixLowerBound(suffixBytes, start);
     return it != suffixBytes.end() && *it <= end;
+  };
+  const auto containsAddress = [&suffixBytes](uint16_t address) {
+    const auto it = suffixLowerBound(suffixBytes, address);
+    return it != suffixBytes.end() && *it == address;
   };
   if (inst.kind == CPUInstKind::BRK || inst.kind == CPUInstKind::JSR ||
       inst.kind == CPUInstKind::PHA || inst.kind == CPUInstKind::PHP)
@@ -441,9 +461,9 @@ inline bool memoryWriteMayHitSuffix(CPUInst inst, const std::set<uint16_t> &suff
 
   switch (inst.addrMode) {
   case CPUAddrMode::Abs:
-    return suffixBytes.count(inst.operand) != 0;
+    return containsAddress(inst.operand);
   case CPUAddrMode::Zpg:
-    return suffixBytes.count(static_cast<uint8_t>(inst.operand)) != 0;
+    return containsAddress(static_cast<uint8_t>(inst.operand));
   case CPUAddrMode::Abs_X:
   case CPUAddrMode::Abs_Y:
     if (static_cast<uint32_t>(inst.operand) + 0xff <= 0xffff)
@@ -474,7 +494,7 @@ inline std::vector<VirtualBlock> splitVirtualBlock(
     const std::set<uint16_t> *sharedBlockEntries = nullptr) {
   const size_t instructionCount = block.instructions.size();
   std::vector<bool> splitAfter(instructionCount, false);
-  std::set<uint16_t> suffixSites;
+  std::vector<uint16_t> suffixSites;
   for (size_t i = instructionCount; i-- > 0;) {
     const auto &[pc, inst] = block.instructions[i];
     if (i + 1 < instructionCount && sharedBlockEntries &&
@@ -491,7 +511,7 @@ inline std::vector<VirtualBlock> splitVirtualBlock(
         break;
       if (variableSites.count(static_cast<uint16_t>(address)) &&
           (offset == 0 || !dynamicOperands.count(pc)))
-        suffixSites.insert(static_cast<uint16_t>(address));
+        addSuffixSite(suffixSites, static_cast<uint16_t>(address));
     }
   }
 
