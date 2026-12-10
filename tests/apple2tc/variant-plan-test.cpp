@@ -35,6 +35,10 @@ bool hasEntries(
   return true;
 }
 
+bool sameBodyKey(const variant_plan::BodyKey &a, const variant_plan::BodyKey &b) {
+  return !(a < b) && !(b < a);
+}
+
 } // namespace
 
 int main() {
@@ -165,6 +169,77 @@ int main() {
           variant_plan::splitVirtualBlock(readModifyWrite, {0x0303}, {}),
           {0x0300, 0x0303})) {
     std::cerr << "a read-modify-write instruction must split before a later opcode site\n";
+    return EXIT_FAILURE;
+  }
+
+  const variant_plan::VirtualBlock bodyBlock{
+      0x0400, 0x0400, 0, 2, {0x0500, 0x0600}, false, false, std::nullopt};
+  const std::vector<variant_plan::Instruction> bodyInstructions{
+      {0x0400, instruction(CPUInstKind::LDA, CPUAddrMode::Imm, 0x11, 2)},
+      {0x0402, instruction(CPUInstKind::STA, CPUAddrMode::Abs, 0x3000, 3)},
+  };
+  const auto bodyKey = variant_plan::makeBodyKey(bodyInstructions, bodyBlock, {0x0400});
+
+  const std::vector<variant_plan::Instruction> changedDynamicOperand{
+      {0x0400, instruction(CPUInstKind::LDA, CPUAddrMode::Imm, 0x77, 2)},
+      {0x0402, instruction(CPUInstKind::STA, CPUAddrMode::Abs, 0x3000, 3)},
+  };
+  if (!sameBodyKey(
+          bodyKey,
+          variant_plan::makeBodyKey(changedDynamicOperand, bodyBlock, {0x0400}))) {
+    std::cerr << "dynamic operands must be omitted from body identity\n";
+    return EXIT_FAILURE;
+  }
+
+  auto requireDistinctBody = [&](const std::vector<variant_plan::Instruction> &instructions,
+                                 const variant_plan::VirtualBlock &block,
+                                 const std::set<uint16_t> &dynamicOperands) {
+    return !sameBodyKey(bodyKey, variant_plan::makeBodyKey(instructions, block, dynamicOperands));
+  };
+  auto changedStaticOperand = bodyInstructions;
+  changedStaticOperand[1].second.operand = 0x3001;
+  auto changedInstructionKind = bodyInstructions;
+  changedInstructionKind[1].second.kind = CPUInstKind::INC;
+  auto changedInstructionMode = bodyInstructions;
+  changedInstructionMode[1].second.addrMode = CPUAddrMode::Abs_X;
+  auto changedInstructionSize = bodyInstructions;
+  changedInstructionSize[1].second.size = 2;
+  auto changedInstructionPC = bodyInstructions;
+  changedInstructionPC[1].first = 0x0403;
+  auto changedSuccessors = bodyBlock;
+  changedSuccessors.successors = {0x0500};
+  auto changedMisalignment = bodyBlock;
+  changedMisalignment.misaligned = true;
+  auto changedInvalidity = bodyBlock;
+  changedInvalidity.invalid = true;
+  auto changedLength = bodyBlock;
+  changedLength.instructionEnd = 1;
+  if (!requireDistinctBody(changedStaticOperand, bodyBlock, {0x0400}) ||
+      !requireDistinctBody(changedInstructionKind, bodyBlock, {0x0400}) ||
+      !requireDistinctBody(changedInstructionMode, bodyBlock, {0x0400}) ||
+      !requireDistinctBody(changedInstructionSize, bodyBlock, {0x0400}) ||
+      !requireDistinctBody(changedInstructionPC, bodyBlock, {0x0400}) ||
+      !requireDistinctBody(bodyInstructions, changedSuccessors, {0x0400}) ||
+      !requireDistinctBody(bodyInstructions, changedMisalignment, {0x0400}) ||
+      !requireDistinctBody(bodyInstructions, changedInvalidity, {0x0400}) ||
+      !requireDistinctBody(bodyInstructions, changedLength, {0x0400})) {
+    std::cerr << "body identity omitted a static instruction or control-flow property\n";
+    return EXIT_FAILURE;
+  }
+
+  variant_plan::BodyInventory bodies;
+  const int firstBody = bodies.intern(bodyKey, {0, 0});
+  const int repeatedBody = bodies.intern(
+      variant_plan::makeBodyKey(changedDynamicOperand, bodyBlock, {0x0400}), {1, 2});
+  const int secondBody = bodies.intern(
+      variant_plan::makeBodyKey(changedStaticOperand, bodyBlock, {0x0400}), {2, 3});
+  if (firstBody != 0 || repeatedBody != firstBody || secondBody != 1 ||
+      bodies.bodyIds.size() != 2 || bodies.bodySource.size() != 2 ||
+      bodies.bodySource[0].stateIndex != 0 ||
+      bodies.bodySource[0].virtualBlockIndex != 0 ||
+      bodies.bodySource[1].stateIndex != 2 ||
+      bodies.bodySource[1].virtualBlockIndex != 3) {
+    std::cerr << "body interning must deduplicate keys and preserve the first source\n";
     return EXIT_FAILURE;
   }
   return EXIT_SUCCESS;

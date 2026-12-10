@@ -11,9 +11,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
+#include <stdexcept>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -45,12 +48,81 @@ struct VirtualBlock {
 
 using StateVirtualBlocks = std::vector<std::vector<VirtualBlock>>;
 
+struct InstKey {
+  uint16_t pc;
+  CPUInstKind kind;
+  CPUAddrMode addrMode;
+  uint8_t size;
+  uint16_t operand;
+
+  friend bool operator<(const InstKey &a, const InstKey &b) {
+    return std::tie(a.pc, a.kind, a.addrMode, a.size, a.operand) <
+           std::tie(b.pc, b.kind, b.addrMode, b.size, b.operand);
+  }
+};
+
+struct BodyKey {
+  std::vector<InstKey> insts;
+  std::vector<uint32_t> successors;
+  bool misaligned;
+  bool invalid;
+
+  friend bool operator<(const BodyKey &a, const BodyKey &b) {
+    return std::tie(a.insts, a.successors, a.misaligned, a.invalid) <
+           std::tie(b.insts, b.successors, b.misaligned, b.invalid);
+  }
+};
+
+struct BodySource {
+  size_t stateIndex;
+  size_t virtualBlockIndex;
+};
+
+struct BodyInventory {
+  std::map<BodyKey, int> bodyIds;
+  std::vector<BodySource> bodySource;
+  std::vector<std::vector<int>> stateBodyIds;
+
+  int intern(BodyKey key, BodySource source) {
+    const auto found = bodyIds.find(key);
+    if (found != bodyIds.end())
+      return found->second;
+    if (bodySource.size() >= static_cast<size_t>(std::numeric_limits<int>::max()))
+      throw std::overflow_error("too many generated bodies");
+
+    const int bodyId = static_cast<int>(bodySource.size());
+    bodyIds.emplace(std::move(key), bodyId);
+    bodySource.push_back(source);
+    return bodyId;
+  }
+};
+
 StateCode collectStateCode(const std::vector<Disas *> &states);
 std::set<uint16_t> computeDynamicOperands(const std::vector<Disas *> &states);
 std::set<uint16_t> computeDynamicOperands(
     const std::vector<Disas *> &states, const StateCode &stateCode);
 StateVirtualBlocks collectVirtualBlocks(
     const std::vector<Disas *> &states, const std::set<uint16_t> &variableSites,
+    const std::set<uint16_t> &dynamicOperands);
+inline BodyKey makeBodyKey(
+    const std::vector<Instruction> &instructions, const VirtualBlock &block,
+    const std::set<uint16_t> &dynamicOperands) {
+  if (block.instructionBegin > block.instructionEnd ||
+      block.instructionEnd > instructions.size())
+    throw std::invalid_argument("virtual block instruction range is invalid");
+
+  BodyKey key{{}, block.successors, block.misaligned, block.invalid};
+  key.insts.reserve(block.instructionEnd - block.instructionBegin);
+  for (size_t i = block.instructionBegin; i < block.instructionEnd; ++i) {
+    const auto &[pc, inst] = instructions[i];
+    key.insts.push_back(
+        {pc, inst.kind, inst.addrMode, inst.size,
+         dynamicOperands.count(pc) ? uint16_t{0} : inst.operand});
+  }
+  return key;
+}
+BodyInventory internBodies(
+    const std::vector<Disas *> &states, const StateVirtualBlocks &virtualBlocks,
     const std::set<uint16_t> &dynamicOperands);
 
 inline bool instructionWritesMemory(CPUInst inst) {

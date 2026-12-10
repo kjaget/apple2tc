@@ -151,4 +151,34 @@ StateVirtualBlocks collectVirtualBlocks(
   return stateBlocks;
 }
 
+BodyInventory internBodies(
+    const std::vector<Disas *> &states, const StateVirtualBlocks &virtualBlocks,
+    const std::set<uint16_t> &dynamicOperands) {
+  if (states.size() != virtualBlocks.size())
+    throw std::invalid_argument("virtual block input has mismatched state counts");
+
+  BodyInventory inventory;
+  inventory.stateBodyIds.resize(states.size());
+  for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
+    auto &stateBodyIds = inventory.stateBodyIds[stateIndex];
+    stateBodyIds.reserve(virtualBlocks[stateIndex].size());
+    for (size_t virtualBlockIndex = 0;
+         virtualBlockIndex < virtualBlocks[stateIndex].size(); ++virtualBlockIndex) {
+      const auto &virtualBlock = virtualBlocks[stateIndex][virtualBlockIndex];
+      const CompactAsmBlock *sourceBlock = states[stateIndex]->findCompactBlock(
+          virtualBlock.sourceBlock);
+      if (!sourceBlock)
+        throw std::invalid_argument("virtual block has no source compact block");
+
+      std::vector<Instruction> instructions;
+      for (const auto &instruction : sourceBlock->instructions(states[stateIndex]))
+        instructions.emplace_back(instruction.first, instruction.second);
+      BodyKey key = makeBodyKey(instructions, virtualBlock, dynamicOperands);
+      stateBodyIds.push_back(inventory.intern(
+          std::move(key), {stateIndex, virtualBlockIndex}));
+    }
+  }
+  return inventory;
+}
+
 } // namespace variant_plan

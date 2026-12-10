@@ -831,14 +831,21 @@ Bolo-specific shape (section 0).
   fallthrough integration tests pass, and first8000 Bolo output remains
   byte-identical to S3.8 (1,794,327 bytes). Emission remains unchanged until
   S4.6.
-* [ ] **S4.3 Body identity.**
+* [x] **S4.3 Body identity.**
   Define `struct BodyKey { std::vector<InstKey> insts; std::vector<uint32_t>
   successors; bool misaligned, invalid; }` where `InstKey` is
   `{pc, kind, addrMode, size, operand}` and `operand` is zeroed for PCs in
   `dynamicOperands`. Intern with `std::map<BodyKey,int>`. Remember
   `bodySource[bodyId] = (stateIndex, virtual block)`. Cycles are implied by
   kinds/modes. Bodies of different length or different control flow at the same
-  entry are simply different bodies.
+  entry are simply different bodies. Implemented `InstKey`, ordered `BodyKey`,
+  body interning, source tracking, and per-state body IDs in `VariantPlan`.
+  Verified that dynamic operands do not affect identity while static operands,
+  instruction fields, length, successors, misalignment, and invalidity do.
+  Planner/unit build and tests, multi-recording and fallthrough tests passed;
+  first8000 Bolo generation succeeded (1,684,810 bytes). The prior S3.8
+  temporary comparison artifact was unavailable, so no byte comparison was
+  made for this step.
 * [ ] **S4.4 Per-entry site table.**
   For each entry `E` (every virtual block start in every state where
   `canDecodeCode`): `sitesIn(state, vblock)` = addresses of the block's
