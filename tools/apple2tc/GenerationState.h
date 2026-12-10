@@ -8,10 +8,8 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <map>
 #include <stdexcept>
 #include <unordered_map>
 #include <utility>
@@ -21,21 +19,9 @@ namespace generation_state {
 
 inline constexpr size_t kAddressSpaceSize = 0x10000;
 
-enum class MemoryRangeKind : uint8_t {
-  Unmapped,
-  Writable,
-  ReadOnly,
-};
-
-struct Snapshot {
-  std::array<uint8_t, kAddressSpaceSize> memory{};
-  std::array<MemoryRangeKind, kAddressSpaceSize> rangeKinds{};
-  std::map<uint16_t, std::array<uint8_t, 3>> observedCode{};
-
-  friend bool operator==(const Snapshot &a, const Snapshot &b) {
-    return a.memory == b.memory && a.rangeKinds == b.rangeKinds &&
-           a.observedCode == b.observedCode;
-  }
+struct Projection {
+  std::vector<uint16_t> touched;
+  std::vector<int16_t> values;
 };
 
 struct InternResult {
@@ -66,51 +52,57 @@ inline void applySegment(
 }
 
 inline void applySegment(
-    Snapshot &snapshot, uint16_t address, const std::vector<uint8_t> &bytes) {
-  applySegment(snapshot.memory.data(), address, bytes);
+    Projection &projection, uint16_t address, const std::vector<uint8_t> &bytes) {
+  if (bytes.size() > kAddressSpaceSize - address)
+    throw std::out_of_range("generation segment exceeds address space");
+  if (projection.values.size() != projection.touched.size())
+    throw std::logic_error("generation projection has mismatched touched and value counts");
+
+  const auto first = std::lower_bound(
+      projection.touched.begin(), projection.touched.end(), address);
+  const size_t offset = first - projection.touched.begin();
   for (size_t i = 0; i < bytes.size(); ++i) {
-    const size_t current = address + i;
-    if (snapshot.rangeKinds[current] == MemoryRangeKind::Unmapped)
-      snapshot.rangeKinds[current] = MemoryRangeKind::Writable;
+    const uint32_t current = static_cast<uint32_t>(address) + i;
+    if (offset + i >= projection.touched.size() ||
+        projection.touched[offset + i] != current)
+      throw std::logic_error("generation segment address is missing from projection");
+    projection.values[offset + i] = bytes[i];
   }
 }
 
-inline uint64_t hashSnapshot(const Snapshot &snapshot) {
+inline uint64_t hashSnapshot(const Projection &projection) {
   uint64_t hash = 14695981039346656037ull;
   auto addByte = [&hash](uint8_t byte) {
     hash ^= byte;
     hash *= 1099511628211ull;
   };
 
-  for (uint8_t byte : snapshot.memory)
-    addByte(byte);
-  for (MemoryRangeKind kind : snapshot.rangeKinds)
-    addByte(static_cast<uint8_t>(kind));
-  for (const auto &[address, bytes] : snapshot.observedCode) {
-    addByte(static_cast<uint8_t>(address));
-    addByte(static_cast<uint8_t>(address >> 8));
-    for (uint8_t byte : bytes)
-      addByte(byte);
+  for (int16_t value : projection.values) {
+    const uint16_t encoded = static_cast<uint16_t>(value);
+    addByte(static_cast<uint8_t>(encoded));
+    addByte(static_cast<uint8_t>(encoded >> 8));
   }
   return hash;
 }
 
 class Canonicalizer {
 public:
-  using HashFunction = uint64_t (*)(const Snapshot &);
+  using HashFunction = uint64_t (*)(const Projection &);
 
   explicit Canonicalizer(HashFunction hashFunction = hashSnapshot)
       : hashFunction_(hashFunction) {}
 
-  InternResult intern(const Snapshot &snapshot) {
-    const uint64_t hash = hashFunction_(snapshot);
+  InternResult intern(const Projection &projection) {
+    if (projection.values.size() != projection.touched.size())
+      throw std::logic_error("generation projection has mismatched touched and value counts");
+    const uint64_t hash = hashFunction_(projection);
     auto &bucket = buckets_[hash];
     for (size_t candidate : bucket)
-      if (representatives_[candidate] == snapshot)
+      if (representatives_[candidate] == projection.values)
         return {candidate, false};
 
     const size_t index = representatives_.size();
-    representatives_.push_back(snapshot);
+    representatives_.push_back(projection.values);
     bucket.push_back(index);
     return {index, true};
   }
@@ -119,13 +111,13 @@ public:
     return representatives_.size();
   }
 
-  const Snapshot &representative(size_t index) const {
+  const std::vector<int16_t> &representative(size_t index) const {
     return representatives_.at(index);
   }
 
 private:
   HashFunction hashFunction_;
-  std::vector<Snapshot> representatives_{};
+  std::vector<std::vector<int16_t>> representatives_{};
   std::unordered_map<uint64_t, std::vector<size_t>> buckets_{};
 };
 

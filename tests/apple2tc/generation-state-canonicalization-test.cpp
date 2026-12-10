@@ -19,28 +19,18 @@ static void check(bool condition, const char *message) {
   }
 }
 
-static uint64_t constantHash(const generation_state::Snapshot &) {
+static uint64_t constantHash(const generation_state::Projection &) {
   return 0;
 }
 
-static generation_state::Snapshot baseSnapshot() {
-  generation_state::Snapshot snapshot;
-  snapshot.memory.fill(0xff);
-  snapshot.rangeKinds.fill(generation_state::MemoryRangeKind::Unmapped);
-  snapshot.memory[0x0100] = 0x10;
-  snapshot.memory[0x0101] = 0x20;
-  snapshot.memory[0x0102] = 0x30;
-  snapshot.memory[0x0103] = 0x40;
-  for (size_t address = 0x0100; address <= 0x0103; ++address)
-    snapshot.rangeKinds[address] = generation_state::MemoryRangeKind::Writable;
-  return snapshot;
+static generation_state::Projection baseProjection() {
+  return {{0x0100, 0x0101, 0x0102, 0x0103, 0x0200}, {0x10, 0x20, 0x30, 0x40, -1}};
 }
 
 static void testCumulativePartialSegmentsCanonicalize() {
   using generation_state::Canonicalizer;
-  using generation_state::MemoryRangeKind;
 
-  const auto base = baseSnapshot();
+  const auto base = baseProjection();
   auto generation0 = base;
   generation_state::applySegment(generation0, 0x0100, {0xaa});
 
@@ -50,14 +40,12 @@ static void testCumulativePartialSegmentsCanonicalize() {
   auto generation2 = generation1;
   generation_state::applySegment(generation2, 0x0102, {0xbb});
 
-  check(generation1.memory[0x0100] == 0xaa && generation1.memory[0x0101] == 0x20 &&
-            generation1.memory[0x0102] == 0x30 && generation1.memory[0x0103] == 0x40,
+  check(generation1.values[0] == 0xaa && generation1.values[1] == 0x20 &&
+            generation1.values[2] == 0x30 && generation1.values[3] == 0x40,
         "partial segment preserves input bytes outside its range and earlier overlays");
-  check(generation1.memory[0x0200] == 0xff &&
-            generation1.rangeKinds[0x0200] == MemoryRangeKind::Unmapped,
-        "partial segment preserves unrelated unmapped memory");
-  check(generation2.memory[0x0100] == 0xaa && generation2.memory[0x0101] == 0x20 &&
-            generation2.memory[0x0102] == 0xbb && generation2.memory[0x0103] == 0x40,
+  check(generation1.values[4] == -1, "partial segment preserves unrelated unmapped memory");
+  check(generation2.values[0] == 0xaa && generation2.values[1] == 0x20 &&
+            generation2.values[2] == 0xbb && generation2.values[3] == 0x40,
         "later partial segment overlays cumulatively");
 
   Canonicalizer canonicalizer;
@@ -76,7 +64,7 @@ static void testRestoredStatesRetainGenerationAliases() {
   using generation_state::Canonicalizer;
   using generation_state::RepresentativeMap;
 
-  auto initial = baseSnapshot();
+  auto initial = baseProjection();
   auto installed = initial;
   generation_state::applySegment(installed, 0x0100, {0xaa});
   auto restored = installed;
@@ -95,35 +83,34 @@ static void testRestoredStatesRetainGenerationAliases() {
         "restored bytes reuse the original representative");
   check(map.stateToRepresentative == std::vector<unsigned>{0, 1, 0, 0},
         "every original generation keeps its representative association");
-  check(canonicalizer.representative(0) == initial &&
-            canonicalizer.representative(1) == installed,
+  check(canonicalizer.representative(0) == initial.values &&
+            canonicalizer.representative(1) == installed.values,
         "canonical representatives retain exact materialized snapshots");
 }
 
-static void testMappingAndObservedCodeArePartOfState() {
+static void testMappingAndBytesArePartOfState() {
   using generation_state::Canonicalizer;
-  using generation_state::MemoryRangeKind;
 
-  const auto base = baseSnapshot();
+  const auto base = baseProjection();
   auto differentMapping = base;
-  differentMapping.rangeKinds[0x0103] = MemoryRangeKind::Unmapped;
-  auto differentObservation = base;
-  differentObservation.observedCode.emplace(0xc600, std::array<uint8_t, 3>{0xa9, 0x11, 0x60});
+  generation_state::applySegment(differentMapping, 0x0200, {0xff});
+  auto differentByte = base;
+  differentByte.values[0] = 0x99;
 
   Canonicalizer canonicalizer(constantHash);
   const auto original = canonicalizer.intern(base);
   const auto mapping = canonicalizer.intern(differentMapping);
-  const auto observation = canonicalizer.intern(differentObservation);
+  const auto byte = canonicalizer.intern(differentByte);
   const auto repeated = canonicalizer.intern(base);
-  check(original.inserted && mapping.inserted && observation.inserted &&
+  check(original.inserted && mapping.inserted && byte.inserted &&
             !repeated.inserted && repeated.representative == original.representative,
-        "exact equality distinguishes state fields even when hashes collide");
+        "exact equality distinguishes mapped and changed bytes even when hashes collide");
   check(canonicalizer.size() == 3, "all semantically distinct snapshots remain separate");
 }
 
 int main() {
   testCumulativePartialSegmentsCanonicalize();
   testRestoredStatesRetainGenerationAliases();
-  testMappingAndObservedCodeArePartOfState();
+  testMappingAndBytesArePartOfState();
   return 0;
 }

@@ -806,19 +806,27 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
 
   materializer.generationState_ = 0;
   materializer.materializeGenerationState(0, false);
-  generation_state::Snapshot snapshot;
-  memcpy(snapshot.memory.data(), materializer.memory_, snapshot.memory.size());
-  for (const auto &range : materializer.memRanges_) {
-    const auto kind = range.writable ? generation_state::MemoryRangeKind::Writable
-                                     : generation_state::MemoryRangeKind::ReadOnly;
-    std::fill(
-        snapshot.rangeKinds.begin() + range.from,
-        snapshot.rangeKinds.begin() + range.to + 1,
-        kind);
+
+  std::vector<uint16_t> touched;
+  for (size_t index = 0; index < stateCount; ++index) {
+    const auto &generation = materializer.runData_->generations[index];
+    for (const auto &segment : generation.code) {
+      validateGenerationSegment(static_cast<unsigned>(index), segment);
+      for (size_t offset = 0; offset < segment.bytes.size(); ++offset)
+        touched.push_back(static_cast<uint16_t>(segment.addr + offset));
+    }
   }
-  for (const auto &[address, bytes] : materializer.observedCode_)
-    snapshot.observedCode.emplace(
-        address, std::array<uint8_t, 3>{bytes.d[0], bytes.d[1], bytes.d[2]});
+  std::sort(touched.begin(), touched.end());
+  touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
+
+  generation_state::Projection projection;
+  projection.touched = std::move(touched);
+  projection.values.resize(projection.touched.size(), -1);
+  for (size_t index = 0; index < projection.touched.size(); ++index) {
+    const uint16_t address = projection.touched[index];
+    if (materializer.findMemRange(address) != materializer.memRanges_.end())
+      projection.values[index] = materializer.memory_[address];
+  }
 
   generation_state::Canonicalizer canonicalizer;
   generation_state::RepresentativeMap result;
@@ -828,11 +836,11 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
     if (index != 0) {
       for (const auto &segment : materializer.runData_->generations[index].code) {
         validateGenerationSegment((unsigned)index, segment);
-        generation_state::applySegment(snapshot, segment.addr, segment.bytes);
+        generation_state::applySegment(projection, segment.addr, segment.bytes);
       }
     }
 
-    result.record((unsigned)index, canonicalizer.intern(snapshot));
+    result.record((unsigned)index, canonicalizer.intern(projection));
   }
   return result;
 }
