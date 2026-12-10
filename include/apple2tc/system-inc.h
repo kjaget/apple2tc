@@ -31,6 +31,19 @@ static int s_remaining_cycles = 0;
 
 static uint8_t s_ram[0x10000];
 
+static inline int select_variant(const uint16_t *sites, unsigned nsites,
+                                 const uint8_t *values, const int *bodies,
+                                 unsigned nrows) {
+  for (unsigned row = 0; row != nrows; ++row) {
+    unsigned site = 0;
+    while (site != nsites && s_ram[sites[site]] == values[row * nsites + site])
+      ++site;
+    if (site == nsites)
+      return bodies[row];
+  }
+  return -1;
+}
+
 uint8_t g_debug = 0;
 
 #define CYCLES(pc, cycles)                                                 \

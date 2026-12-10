@@ -15,6 +15,10 @@ trap 'rm -f "$tmp/multi.b33" "$tmp/a.keys" "$tmp/b.keys" "$tmp/a.json" "$tmp/b.j
   "$tmp/b.generated.ram" "$tmp/b.generated.ram.regs" \
   "$tmp/generated.c" "$tmp/reversed.c" \
   "$tmp/generated.o" "$tmp/generated-run" \
+  "$tmp/keyed.c" "$tmp/keyed.o" "$tmp/keyed-run" \
+  "$tmp/keyed-unknown.o" "$tmp/keyed-unknown-run" "$tmp/keyed-unknown.log" \
+  "$tmp/a.keyed.ram" "$tmp/a.keyed.ram.regs" \
+  "$tmp/b.keyed.ram" "$tmp/b.keyed.ram.regs" \
   "$tmp/unknown.o" "$tmp/unknown-run" "$tmp/unknown.log" \
   "$tmp/same-block.b33" "$tmp/same-block.json" "$tmp/same-block.c" \
   "$tmp/same-block.o" "$tmp/same-block-run" "$tmp/same-block.log" \
@@ -23,6 +27,8 @@ trap 'rm -f "$tmp/multi.b33" "$tmp/a.keys" "$tmp/b.keys" "$tmp/a.json" "$tmp/b.j
   "$tmp/variants-b.ram" "$tmp/variants-b.ram.regs" \
   "$tmp/variants-a.generated.ram" "$tmp/variants-a.generated.ram.regs" \
   "$tmp/variants-b.generated.ram" "$tmp/variants-b.generated.ram.regs" \
+  "$tmp/variants-a.keyed.ram" "$tmp/variants-a.keyed.ram.regs" \
+  "$tmp/variants-b.keyed.ram" "$tmp/variants-b.keyed.ram.regs" \
   "$tmp/variants.c" "$tmp/variants-reversed.c" "$tmp/variants.o" "$tmp/variants-run" \
   "$tmp/operand-b.json" "$tmp/operand.o" "$tmp/operand-run" "$tmp/operand.log" \
   "$tmp/trimmed.json" \
@@ -58,9 +64,21 @@ cc -std=c11 -I../include -c "$tmp/generated.c" -o "$tmp/generated.o"
 c++ "$tmp/generated.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
   "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
   -o "$tmp/generated-run"
+"$apple2tc" "$tmp/multi.b33" --generation-keyed \
+  --run-data="$tmp/a.json" --run-data="$tmp/b.json" >"$tmp/keyed.c"
+cc -std=c11 -I../include -c "$tmp/keyed.c" -o "$tmp/keyed.o"
+c++ "$tmp/keyed.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
+  "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
+  -o "$tmp/keyed-run"
 for name in a b; do
   if ! "$tmp/generated-run" --frames=150 --key-file="$tmp/$name.keys" --snapshot-at=0380 \
       --snapshot-out="$tmp/$name.generated.ram" >"$tmp/generated.log" 2>&1; then
+    cat "$tmp/generated.log" >&2
+    cat "$tmp/generate.log" >&2
+    exit 1
+  fi
+  if ! "$tmp/keyed-run" --frames=150 --key-file="$tmp/$name.keys" --snapshot-at=0380 \
+      --snapshot-out="$tmp/$name.keyed.ram" >"$tmp/generated.log" 2>&1; then
     cat "$tmp/generated.log" >&2
     cat "$tmp/generate.log" >&2
     exit 1
@@ -99,10 +117,11 @@ tmp = pathlib.Path(sys.argv[1])
 for name, expected in (("a", 0x11), ("b", 0x22)):
     interpreter = (tmp / f"{name}.ram").read_bytes()
     generated = (tmp / f"{name}.generated.ram").read_bytes()
-    assert interpreter[0x200] == generated[0x200] == expected
+    keyed = (tmp / f"{name}.keyed.ram").read_bytes()
+    assert interpreter[0x200] == generated[0x200] == keyed[0x200] == expected
     regs = [dict(line.split(maxsplit=1) for line in
                  (tmp / f"{name}{suffix}.ram.regs").read_text().splitlines())
-            for suffix in ("", ".generated")]
+            for suffix in ("", ".generated", ".keyed")]
     assert int(regs[0]["pc"], 16) == int(regs[1]["pc"], 16) == 0x380
     for key in ("a", "x", "y", "sp", "status"):
         assert regs[0][key] == regs[1][key], (name, key, regs)
@@ -399,6 +418,21 @@ fi
   --run-data="$tmp/variants-b.json" --run-data="$tmp/variants-a.json" \
   >"$tmp/variants-reversed.c" 2>>"$tmp/generate.log"
 cmp "$tmp/variants.c" "$tmp/variants-reversed.c"
+"$apple2tc" "$tmp/variants.b33" --generation-keyed \
+  --run-data="$tmp/variants-a.json" --run-data="$tmp/variants-b.json" >"$tmp/keyed.c"
+cc -std=c11 -I../include -c "$tmp/keyed.c" -o "$tmp/keyed.o"
+c++ "$tmp/keyed.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
+  "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
+  -o "$tmp/keyed-run"
+cc -std=c11 -I../include -I"$tmp" -c generation-local-keyed-unknown-driver.c \
+  -o "$tmp/keyed-unknown.o"
+c++ "$tmp/keyed-unknown.o" "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" \
+  -pthread -lm -o "$tmp/keyed-unknown-run"
+if "$tmp/keyed-unknown-run" >"$tmp/keyed-unknown.log" 2>&1; then
+  echo "Expected an unseen keyed variant at \$0600 to fail closed" >&2
+  exit 1
+fi
+grep -q 'Invalid local code at \$0600' "$tmp/keyed-unknown.log"
 cc -std=c11 -I../include -c "$tmp/variants.c" -o "$tmp/variants.o"
 c++ "$tmp/variants.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
   "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
@@ -406,6 +440,11 @@ c++ "$tmp/variants.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_m
 for name in a b; do
   if ! "$tmp/variants-run" --frames=150 --key-file="$tmp/$name.keys" --snapshot-at=0380 \
       --snapshot-out="$tmp/variants-$name.generated.ram" >"$tmp/generated.log" 2>&1; then
+    cat "$tmp/generated.log" "$tmp/generate.log" >&2
+    exit 1
+  fi
+  if ! "$tmp/keyed-run" --frames=150 --key-file="$tmp/$name.keys" --snapshot-at=0380 \
+      --snapshot-out="$tmp/variants-$name.keyed.ram" >"$tmp/generated.log" 2>&1; then
     cat "$tmp/generated.log" "$tmp/generate.log" >&2
     exit 1
   fi
@@ -418,10 +457,11 @@ tmp = pathlib.Path(sys.argv[1])
 for name in ("a", "b"):
     interpreter = (tmp / f"variants-{name}.ram").read_bytes()
     generated = (tmp / f"variants-{name}.generated.ram").read_bytes()
-    assert interpreter[0x200] == generated[0x200] == 0x55
+    keyed = (tmp / f"variants-{name}.keyed.ram").read_bytes()
+    assert interpreter[0x200] == generated[0x200] == keyed[0x200] == 0x55
     regs = [dict(line.split(maxsplit=1) for line in
                  (tmp / f"variants-{name}{suffix}.ram.regs").read_text().splitlines())
-            for suffix in ("", ".generated")]
+            for suffix in ("", ".generated", ".keyed")]
     for key in ("pc", "a", "x", "y", "sp", "status"):
         assert regs[0][key] == regs[1][key], (name, key, regs)
 PY

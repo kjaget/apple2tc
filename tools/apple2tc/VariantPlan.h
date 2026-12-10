@@ -331,12 +331,16 @@ inline bool memoryWriteMayHitSuffix(CPUInst inst, const std::set<uint16_t> &suff
 
 inline std::vector<VirtualBlock> splitVirtualBlock(
     const BlockInstructions &block, const std::set<uint16_t> &variableSites,
-    const std::set<uint16_t> &dynamicOperands) {
+    const std::set<uint16_t> &dynamicOperands,
+    const std::set<uint16_t> *sharedBlockEntries = nullptr) {
   const size_t instructionCount = block.instructions.size();
   std::vector<bool> splitAfter(instructionCount, false);
   std::set<uint16_t> suffixSites;
   for (size_t i = instructionCount; i-- > 0;) {
     const auto &[pc, inst] = block.instructions[i];
+    if (i + 1 < instructionCount && sharedBlockEntries &&
+        sharedBlockEntries->count(block.instructions[i + 1].first))
+      splitAfter[i] = true;
     if (i + 1 < instructionCount && !suffixSites.empty() &&
         instructionWritesMemory(inst) &&
         (dynamicOperands.count(pc) || memoryWriteMayHitSuffix(inst, suffixSites)))

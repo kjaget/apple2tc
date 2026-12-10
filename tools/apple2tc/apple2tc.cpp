@@ -174,6 +174,7 @@ int main(int argc, char **argv) {
   };
   bool noGenerations = false;
   bool generationOutput = false;
+  bool generationKeyed = false;
   bool languageCard = false;
   bool preserveRetAddr = false;
   bool altExits = false;
@@ -216,6 +217,12 @@ int main(int argc, char **argv) {
     if (strcmp(argv[i], "--generation-local-validity") == 0) {
       action = Action::GenSimpleC;
       generationOutput = true;
+      continue;
+    }
+    if (strcmp(argv[i], "--generation-keyed") == 0) {
+      action = Action::GenSimpleC;
+      generationOutput = true;
+      generationKeyed = true;
       continue;
     }
     constexpr char disk2ROMArg[] = "--disk2-rom=";
@@ -368,6 +375,10 @@ int main(int argc, char **argv) {
   }
   if (!semanticInventoryPath.empty() && !generationOutput) {
     fprintf(stderr, "--semantic-inventory requires generation output\n");
+    return 2;
+  }
+  if (generationKeyed && !semanticInventoryPath.empty()) {
+    fprintf(stderr, "--generation-keyed cannot be combined with --semantic-inventory\n");
     return 2;
   }
 
@@ -545,7 +556,8 @@ int main(int argc, char **argv) {
         }
         a2tc_timing::Timer emitTiming("emit");
         generationStates.front()->printSimpleCLocalValidity(
-            stdout, states, start, binary, *selectedDisk2ROM, rom, report.get());
+            stdout, states, start, binary, *selectedDisk2ROM, rom, report.get(),
+            generationKeyed);
         emitTiming.report();
         if (report && fclose(report.release()) != 0) {
           perror(semanticInventoryPath.c_str());

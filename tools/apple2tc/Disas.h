@@ -642,7 +642,8 @@ public:
   void printSimpleC(FILE *f);
   void printSimpleCLocalValidity(FILE *f, const std::vector<Disas *> &states,
                                  uint16_t initialAddress, const std::vector<uint8_t> &initialBytes,
-                                 bool disk2ROM, bool inputROM, FILE *semanticReport = nullptr);
+                                 bool disk2ROM, bool inputROM, FILE *semanticReport = nullptr,
+                                 bool keyed = false);
   void printMemoryDeclarations(FILE *f);
   void printMemoryInitialization(FILE *f);
   void printMemoryDefinitions(FILE *f);

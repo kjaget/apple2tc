@@ -117,6 +117,14 @@ int main() {
     std::cerr << "a known write that misses the later site must not split\n";
     return EXIT_FAILURE;
   }
+  const std::set<uint16_t> sharedBlockEntries{0x0303};
+  if (!hasEntries(
+          variant_plan::splitVirtualBlock(
+              knownDisjointWrite, {}, {}, &sharedBlockEntries),
+          {0x0300, 0x0303})) {
+    std::cerr << "a block boundary observed in another state must be preserved\n";
+    return EXIT_FAILURE;
+  }
 
   const auto sitesOnly = makeBlock({
       {0x0300, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},

@@ -893,7 +893,7 @@ Bolo-specific shape (section 0).
   47 RAM stubs and took 62.50 s / 4,623,440 KiB, so separate Bolo recordings
   are not added to routine validation. The first8000 output has one ROM stub,
   `$D43C`.
-* [ ] **S4.6 Emitter and runtime helper.**
+* [x] **S4.6 Emitter and runtime helper.**
   Add `select_variant()` (section 1.1) to `system-inc.h`, unconditionally, with
   no `#ifdef`. Emit per entry: a plain `case` for plain entries; otherwise the
   three small `static const` arrays and a
@@ -904,6 +904,14 @@ Bolo-specific shape (section 0).
   ends with `s_pc = next; break;`. Keep the message texts
   `Invalid local code at $%04X` and `Unsupported local generation at $%04X`. Do
   not emit `a2_local_*`, `local_validity_*` or `APPLE2TC_LOCAL_VALIDITY`.
+  Implemented behind the temporary, hidden `--generation-keyed` flag; the
+  existing `--generation-local-validity` path remains available. Aligned
+  virtual blocks at entries discovered in other states so identical site tuples
+  do not conflict solely because compact-block boundaries differ. Multi-state,
+  unseen-variant fail-closed, fallthrough/split replay, and planner unit tests
+  pass. First8000 Bolo generated C compiled at 1,498,932 bytes (24.49 s /
+  1,955,036 KiB), with 320 variant lookups and one unsupported stub at `$D43C`;
+  it contains no legacy validity runtime references.
 * [ ] **S4.7 Tests and acceptance.**
   * Add the fixtures of section 7 (each is a few lines) and compare generated
     output against `a2run` for RAM, registers and cycles, in the same style as

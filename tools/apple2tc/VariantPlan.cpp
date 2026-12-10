@@ -170,6 +170,15 @@ StateVirtualBlocks collectVirtualBlocks(
     const std::vector<Disas *> &states, const std::set<uint16_t> &variableSites,
     const std::set<uint16_t> &dynamicOperands) {
   StateVirtualBlocks stateBlocks(states.size());
+  std::set<uint16_t> sharedBlockEntries;
+  for (const Disas *state : states)
+    for (auto handle : state->compactBlocks()) {
+      const auto &block = state->compactBlock(handle);
+      const uint16_t entry = static_cast<uint16_t>(block.addr());
+      if (state->canDecodeCode(entry))
+        sharedBlockEntries.insert(entry);
+    }
+
   for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
     const Disas &state = *states[stateIndex];
     for (auto handle : state.compactBlocks()) {
@@ -184,7 +193,8 @@ StateVirtualBlocks collectVirtualBlocks(
       for (size_t successor = 0; successor < block.successorCount_; ++successor)
         decodedBlock.successors.push_back(block.successors_[successor]);
 
-      auto virtualBlocks = splitVirtualBlock(decodedBlock, variableSites, dynamicOperands);
+      auto virtualBlocks =
+          splitVirtualBlock(decodedBlock, variableSites, dynamicOperands, &sharedBlockEntries);
       stateBlocks[stateIndex].insert(
           stateBlocks[stateIndex].end(),
           std::make_move_iterator(virtualBlocks.begin()),
