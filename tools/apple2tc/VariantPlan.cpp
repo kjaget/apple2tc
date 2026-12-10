@@ -12,10 +12,53 @@
 #include "apple2tc/support.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <iterator>
 #include <stdexcept>
 
 namespace variant_plan {
+
+namespace {
+
+bool hasUnexecutedEntryOpcode(
+    const Disas &state, uint16_t entry, const Instruction &firstInstruction,
+    const semantic_body::SharedEvidence &evidence) {
+  return isUnexecutedEntryOpcode(
+      evidence, entry, firstInstruction.first, state.observedOpcodeByte(entry));
+}
+
+bool hasUnexecutedInvalidOpcode(
+    const Disas &state, const std::vector<Instruction> &instructions,
+    const semantic_body::SharedEvidence &evidence) {
+  bool foundInvalid = false;
+  for (const auto &[pc, inst] : instructions) {
+    if (inst.kind != CPUInstKind::INVALID)
+      continue;
+    foundInvalid = true;
+    if (!isUnexecutedInvalidOpcode(evidence, pc, state.observedOpcodeByte(pc)))
+      return false;
+  }
+  return foundInvalid;
+}
+
+std::vector<Instruction> virtualInstructions(
+    const Disas &state, const VirtualBlock &virtualBlock) {
+  const CompactAsmBlock *sourceBlock = state.findCompactBlock(virtualBlock.sourceBlock);
+  if (!sourceBlock)
+    throw std::invalid_argument("virtual block has no source compact block");
+
+  std::vector<Instruction> instructions;
+  for (const auto &instruction : sourceBlock->instructions(&state))
+    instructions.emplace_back(instruction.first, instruction.second);
+  if (virtualBlock.instructionBegin > virtualBlock.instructionEnd ||
+      virtualBlock.instructionEnd > instructions.size())
+    throw std::invalid_argument("virtual block instruction range is invalid");
+  return std::vector<Instruction>(
+      instructions.begin() + virtualBlock.instructionBegin,
+      instructions.begin() + virtualBlock.instructionEnd);
+}
+
+} // namespace
 
 StateCode collectStateCode(const std::vector<Disas *> &states) {
   StateCode stateCode(states.size());
@@ -177,6 +220,79 @@ BodyInventory internBodies(
       stateBodyIds.push_back(inventory.intern(
           std::move(key), {stateIndex, virtualBlockIndex}));
     }
+  }
+  return inventory;
+}
+
+SiteTableInventory buildSiteTables(
+    const std::vector<Disas *> &states, const StateVirtualBlocks &virtualBlocks,
+    const BodyInventory &bodies, const std::set<uint16_t> &variableSites,
+    const std::set<uint16_t> &dynamicOperands,
+    const semantic_body::SharedEvidence &evidence) {
+  if (states.size() != virtualBlocks.size() || states.size() != bodies.stateBodyIds.size())
+    throw std::invalid_argument("site-table input has mismatched state counts");
+
+  struct Candidate {
+    size_t stateIndex;
+    int bodyId;
+    bool filtered;
+  };
+  std::map<uint16_t, std::vector<Candidate>> candidatesByEntry;
+  std::map<uint16_t, std::set<uint16_t>> sitesByEntry;
+  SiteTableInventory inventory;
+  for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
+    if (bodies.stateBodyIds[stateIndex].size() != virtualBlocks[stateIndex].size())
+      throw std::invalid_argument("site-table body IDs do not match virtual blocks");
+    const Disas &state = *states[stateIndex];
+    for (size_t virtualBlockIndex = 0;
+         virtualBlockIndex < virtualBlocks[stateIndex].size(); ++virtualBlockIndex) {
+      const auto &virtualBlock = virtualBlocks[stateIndex][virtualBlockIndex];
+      if (!state.canDecodeCode(virtualBlock.entry))
+        continue;
+      auto instructions = virtualInstructions(state, virtualBlock);
+      const auto sites = sitesIn(instructions, variableSites, dynamicOperands);
+      const int bodyId = bodies.stateBodyIds[stateIndex][virtualBlockIndex];
+      if (bodyId < 0 || static_cast<size_t>(bodyId) >= bodies.bodySource.size())
+        throw std::invalid_argument("site-table references an unknown body ID");
+
+      bool filtered = false;
+      if (!instructions.empty())
+        filtered = hasUnexecutedEntryOpcode(state, virtualBlock.entry, instructions.front(),
+                                             evidence) ||
+                   hasUnexecutedInvalidOpcode(state, instructions, evidence);
+      if (filtered)
+        inventory.filteredUnexecutedEntries.emplace(stateIndex, virtualBlock.entry);
+
+      sitesByEntry[virtualBlock.entry].insert(sites.begin(), sites.end());
+      candidatesByEntry[virtualBlock.entry].push_back(
+          {stateIndex, bodyId, filtered});
+    }
+  }
+
+  std::set<uint16_t> filteredEntries;
+  for (const auto &[stateIndex, entry] : inventory.filteredUnexecutedEntries) {
+    (void)stateIndex;
+    filteredEntries.insert(entry);
+  }
+  for (uint16_t entry : filteredEntries)
+    fprintf(stderr,
+            "Filtered unexecuted body at $%04X because a supported entry opcode was observed "
+            "instead\n",
+            entry);
+
+  for (const auto &[entry, candidates] : candidatesByEntry) {
+    const auto &siteAddresses = sitesByEntry.at(entry);
+    std::vector<SiteObservation> observations;
+    observations.reserve(candidates.size());
+    for (const auto &candidate : candidates) {
+      SiteObservation observation;
+      const Disas &state = *states.at(candidate.stateIndex);
+      for (uint16_t address : siteAddresses)
+        observation.bytes.emplace(address, state.peek(address));
+      observation.bodyId = candidate.filtered ? kInvalidBody : candidate.bodyId;
+      observations.push_back(std::move(observation));
+    }
+    inventory.entries.emplace(entry, buildEntrySiteTable(siteAddresses, observations));
   }
   return inventory;
 }

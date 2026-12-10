@@ -54,6 +54,26 @@ int main() {
     return EXIT_FAILURE;
   }
 
+  semantic_body::SharedEvidence executedEvidence;
+  executedEvidence.executedOpcodes[0x0400] = {0xEA};
+  executedEvidence.executedOpcodes[0x0401] = {0xEA};
+  if (!variant_plan::isUnexecutedEntryOpcode(
+          executedEvidence, 0x0400, 0x0400, 0x60) ||
+      variant_plan::isUnexecutedEntryOpcode(
+          executedEvidence, 0x0400, 0x0401, 0x60) ||
+      variant_plan::isUnexecutedEntryOpcode(
+          executedEvidence, 0x0400, 0x0400, 0xEA) ||
+      !variant_plan::isUnexecutedInvalidOpcode(executedEvidence, 0x0401, 0x02) ||
+      variant_plan::isUnexecutedInvalidOpcode(executedEvidence, 0x0401, 0xEA)) {
+    std::cerr << "unexecuted-body filtering must use executed opcode evidence\n";
+    return EXIT_FAILURE;
+  }
+  executedEvidence.executedOpcodes[0x0401].insert(0x02);
+  if (variant_plan::isUnexecutedInvalidOpcode(executedEvidence, 0x0401, 0x02)) {
+    std::cerr << "an executed invalid opcode must not be filtered\n";
+    return EXIT_FAILURE;
+  }
+
   const auto directWrite = makeBlock({
       {0x0300, instruction(CPUInstKind::STA, CPUAddrMode::Abs, 0x0303, 3)},
       {0x0303, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},
@@ -240,6 +260,105 @@ int main() {
       bodies.bodySource[1].stateIndex != 2 ||
       bodies.bodySource[1].virtualBlockIndex != 3) {
     std::cerr << "body interning must deduplicate keys and preserve the first source\n";
+    return EXIT_FAILURE;
+  }
+
+  const std::vector<variant_plan::Instruction> siteInstructions{
+      {0x0700, instruction(CPUInstKind::LDA, CPUAddrMode::Abs, 0x1234, 3)},
+      {0x0703, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},
+  };
+  if (variant_plan::sitesIn(
+          siteInstructions, {0x0700, 0x0701, 0x0702, 0x0703}, {0x0700}) !=
+      std::set<uint16_t>{0x0700, 0x0703}) {
+    std::cerr << "sitesIn must include opcodes and only non-dynamic operand sites\n";
+    return EXIT_FAILURE;
+  }
+
+  const auto observation = [](std::initializer_list<std::pair<uint16_t, uint8_t>> values,
+                              int bodyId) {
+    return variant_plan::SiteObservation{
+        std::map<uint16_t, uint8_t>(values.begin(), values.end()), bodyId};
+  };
+  const auto reducedTable = variant_plan::buildEntrySiteTable(
+      {0x0800, 0x0801},
+      {observation({{0x0800, 0}, {0x0801, 0}}, 0),
+       observation({{0x0800, 0}, {0x0801, 1}}, 1),
+       observation({{0x0800, 1}, {0x0801, 0}}, 0)});
+  if (reducedTable.kind != variant_plan::SiteTableKind::Table ||
+      reducedTable.addrs != std::vector<uint16_t>{0x0801} ||
+      reducedTable.rows.size() != 2 || reducedTable.rows.at({0}) != 0 ||
+      reducedTable.rows.at({1}) != 1) {
+    std::cerr << "site table reduction must greedily remove redundant addresses\n";
+    return EXIT_FAILURE;
+  }
+
+  const auto plainTable = variant_plan::buildEntrySiteTable(
+      {0x0800, 0x0801},
+      {observation({{0x0800, 0}, {0x0801, 0}}, 7),
+       observation({{0x0800, 1}, {0x0801, 1}}, 7)});
+  if (plainTable.kind != variant_plan::SiteTableKind::Plain ||
+      plainTable.plainBody != 7 || !plainTable.addrs.empty() || !plainTable.rows.empty()) {
+    std::cerr << "a single body without invalid rows must be a plain entry\n";
+    return EXIT_FAILURE;
+  }
+
+  const auto filteredTable = variant_plan::buildEntrySiteTable(
+      {0x0800},
+      {observation({{0x0800, 0xEA}}, 7),
+       observation({{0x0800, 0x60}}, variant_plan::kInvalidBody)});
+  if (filteredTable.kind != variant_plan::SiteTableKind::Table ||
+      filteredTable.rows.size() != 2 ||
+      filteredTable.rows.at({0xEA}) != 7 ||
+      filteredTable.rows.at({0x60}) != variant_plan::kInvalidBody) {
+    std::cerr << "filtered opcode combinations must remain INVALID table rows\n";
+    return EXIT_FAILURE;
+  }
+
+  const auto conflictTable = variant_plan::buildEntrySiteTable(
+      {0x0800},
+      {observation({{0x0800, 0xEA}}, 1), observation({{0x0800, 0xEA}}, 2)});
+  if (conflictTable.kind != variant_plan::SiteTableKind::Unsupported ||
+      conflictTable.unsupportedReason != "site bytes do not distinguish bodies") {
+    std::cerr << "a site tuple mapping to multiple bodies must be unsupported\n";
+    return EXIT_FAILURE;
+  }
+
+  std::set<uint16_t> tooManySites;
+  std::vector<variant_plan::SiteObservation> siteLimitObservations;
+  for (uint16_t site = 0; site < 9; ++site)
+    tooManySites.insert(static_cast<uint16_t>(0x0900 + site));
+  for (int body = 0; body < 10; ++body) {
+    std::map<uint16_t, uint8_t> bytes;
+    for (uint16_t site = 0; site < 9; ++site)
+      bytes.emplace(static_cast<uint16_t>(0x0900 + site),
+                    body == 0 ? 0 : static_cast<uint8_t>(site + 1 == body));
+    siteLimitObservations.push_back({std::move(bytes), body});
+  }
+  const auto siteLimitTable =
+      variant_plan::buildEntrySiteTable(tooManySites, siteLimitObservations);
+  if (siteLimitTable.kind != variant_plan::SiteTableKind::Unsupported ||
+      siteLimitTable.unsupportedReason != "entry requires more than eight site bytes") {
+    std::cerr << "entries requiring more than eight reduced site bytes must be unsupported\n";
+    return EXIT_FAILURE;
+  }
+
+  std::set<uint16_t> rowLimitSites;
+  std::vector<variant_plan::SiteObservation> rowLimitObservations;
+  for (uint16_t site = 0; site < 8; ++site)
+    rowLimitSites.insert(static_cast<uint16_t>(0x0A00 + site));
+  for (int body = 0; body < 256; ++body) {
+    std::map<uint16_t, uint8_t> bytes;
+    for (uint16_t site = 0; site < 8; ++site)
+      bytes.emplace(
+          static_cast<uint16_t>(0x0A00 + site),
+          static_cast<uint8_t>((body >> site) & 1));
+    rowLimitObservations.push_back({std::move(bytes), body});
+  }
+  const auto rowLimitTable =
+      variant_plan::buildEntrySiteTable(rowLimitSites, rowLimitObservations);
+  if (rowLimitTable.kind != variant_plan::SiteTableKind::Unsupported ||
+      rowLimitTable.unsupportedReason != "entry requires more than 255 variant rows") {
+    std::cerr << "entries requiring more than 255 rows must be unsupported\n";
     return EXIT_FAILURE;
   }
   return EXIT_SUCCESS;

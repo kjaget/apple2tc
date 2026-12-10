@@ -846,7 +846,7 @@ Bolo-specific shape (section 0).
   first8000 Bolo generation succeeded (1,684,810 bytes). The prior S3.8
   temporary comparison artifact was unavailable, so no byte comparison was
   made for this step.
-* [ ] **S4.4 Per-entry site table.**
+* [x] **S4.4 Per-entry site table.**
   For each entry `E` (every virtual block start in every state where
   `canDecodeCode`): `sitesIn(state, vblock)` = addresses of the block's
   instruction bytes (opcode of every instruction, plus operand bytes whose PC
@@ -862,7 +862,12 @@ Bolo-specific shape (section 0).
   full-set variant skip the reduction). Result: `Table { addrs; rows of values
   -> body }`. If `|addrs| > 8` or rows > 255 mark unsupported.
   Single body and no `INVALID` tuples -> plain entry, no lookup. Single body
-  with `INVALID` tuples -> table with one body.
+  with `INVALID` tuples -> table with one body. Implemented per-entry site
+  collection, `executedOpcodes`-based unexecuted-entry/invalid filtering,
+  conflict detection, ascending greedy key reduction, and the 8-address/255-row
+  limits in `VariantPlan`. Verified focused planner tests, multi-recording and
+  fallthrough integration tests, and byte-identical Bolo output against the
+  S4.2 reference (1,684,810 bytes).
 * [ ] **S4.5 Remaining safety checks as small named functions** (copy logic, do
   not redesign): ROM/I-O unsupported entries (`supportedROMByte`,
   `observedCode_` mismatch); `baseMismatch` / `introducedBlockSources` /

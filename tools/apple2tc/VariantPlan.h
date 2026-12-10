@@ -9,12 +9,14 @@
 
 #include "SemanticBody.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <stdexcept>
 #include <tuple>
 #include <utility>
@@ -97,6 +99,52 @@ struct BodyInventory {
   }
 };
 
+constexpr int kInvalidBody = -1;
+
+enum class SiteTableKind : uint8_t { Plain, Table, Unsupported };
+
+struct SiteObservation {
+  std::map<uint16_t, uint8_t> bytes;
+  int bodyId;
+};
+
+struct EntrySiteTable {
+  SiteTableKind kind = SiteTableKind::Unsupported;
+  std::vector<uint16_t> addrs;
+  std::map<std::vector<uint8_t>, int> rows;
+  std::optional<int> plainBody;
+  std::string unsupportedReason;
+};
+
+struct SiteTableInventory {
+  std::map<uint16_t, EntrySiteTable> entries;
+  std::set<std::pair<size_t, uint16_t>> filteredUnexecutedEntries;
+};
+
+inline bool isUnexecutedEntryOpcode(
+    const semantic_body::SharedEvidence &evidence, uint16_t entry, uint16_t instructionPC,
+    uint8_t opcode) {
+  const auto observed = evidence.executedOpcodes.find(entry);
+  if (instructionPC != entry || observed == evidence.executedOpcodes.end() ||
+      observed->second.count(opcode))
+    return false;
+  return std::any_of(observed->second.begin(), observed->second.end(), [](uint8_t executed) {
+    return decodeOpcode(executed).kind != CPUInstKind::INVALID;
+  });
+}
+
+inline bool isUnexecutedInvalidOpcode(
+    const semantic_body::SharedEvidence &evidence, uint16_t pc, uint8_t opcode) {
+  if (decodeOpcode(opcode).kind != CPUInstKind::INVALID)
+    return false;
+  const auto observed = evidence.executedOpcodes.find(pc);
+  if (observed == evidence.executedOpcodes.end() || observed->second.count(opcode))
+    return false;
+  return std::any_of(observed->second.begin(), observed->second.end(), [](uint8_t executed) {
+    return decodeOpcode(executed).kind != CPUInstKind::INVALID;
+  });
+}
+
 StateCode collectStateCode(const std::vector<Disas *> &states);
 std::set<uint16_t> computeDynamicOperands(const std::vector<Disas *> &states);
 std::set<uint16_t> computeDynamicOperands(
@@ -124,6 +172,99 @@ inline BodyKey makeBodyKey(
 BodyInventory internBodies(
     const std::vector<Disas *> &states, const StateVirtualBlocks &virtualBlocks,
     const std::set<uint16_t> &dynamicOperands);
+SiteTableInventory buildSiteTables(
+    const std::vector<Disas *> &states, const StateVirtualBlocks &virtualBlocks,
+    const BodyInventory &bodies, const std::set<uint16_t> &variableSites,
+    const std::set<uint16_t> &dynamicOperands,
+    const semantic_body::SharedEvidence &evidence);
+
+inline std::set<uint16_t> sitesIn(
+    const std::vector<Instruction> &instructions, const std::set<uint16_t> &variableSites,
+    const std::set<uint16_t> &dynamicOperands) {
+  std::set<uint16_t> sites;
+  for (const auto &[pc, inst] : instructions)
+    for (unsigned offset = 0; offset < inst.size; ++offset) {
+      const uint32_t address = static_cast<uint32_t>(pc) + offset;
+      if (address > 0xffff)
+        break;
+      const uint16_t byteAddress = static_cast<uint16_t>(address);
+      if (variableSites.count(byteAddress) && (offset == 0 || !dynamicOperands.count(pc)))
+        sites.insert(byteAddress);
+    }
+  return sites;
+}
+
+inline EntrySiteTable buildEntrySiteTable(
+    const std::set<uint16_t> &siteAddresses,
+    const std::vector<SiteObservation> &observations) {
+  EntrySiteTable result;
+  if (observations.empty()) {
+    result.unsupportedReason = "entry has no state observations";
+    return result;
+  }
+
+  auto makeRows = [&](const std::set<uint16_t> &addresses,
+                      std::map<std::vector<uint8_t>, int> &rows) {
+    rows.clear();
+    for (const auto &observation : observations) {
+      std::vector<uint8_t> tuple;
+      tuple.reserve(addresses.size());
+      for (uint16_t address : addresses) {
+        const auto value = observation.bytes.find(address);
+        if (value == observation.bytes.end())
+          throw std::invalid_argument("site observation is missing a required byte");
+        tuple.push_back(value->second);
+      }
+      const auto [it, inserted] = rows.emplace(std::move(tuple), observation.bodyId);
+      if (!inserted && it->second != observation.bodyId)
+        return false;
+    }
+    return true;
+  };
+
+  std::set<uint16_t> reducedAddresses = siteAddresses;
+  if (!makeRows(reducedAddresses, result.rows)) {
+    result.unsupportedReason = "site bytes do not distinguish bodies";
+    return result;
+  }
+  for (uint16_t address : siteAddresses) {
+    auto candidate = reducedAddresses;
+    candidate.erase(address);
+    std::map<std::vector<uint8_t>, int> candidateRows;
+    if (makeRows(candidate, candidateRows)) {
+      reducedAddresses = std::move(candidate);
+      result.rows = std::move(candidateRows);
+    }
+  }
+
+  if (reducedAddresses.size() > 8) {
+    result.unsupportedReason = "entry requires more than eight site bytes";
+    return result;
+  }
+  if (result.rows.size() > 255) {
+    result.unsupportedReason = "entry requires more than 255 variant rows";
+    return result;
+  }
+
+  result.addrs.assign(reducedAddresses.begin(), reducedAddresses.end());
+  std::set<int> validBodies;
+  bool hasInvalid = false;
+  for (const auto &[tuple, bodyId] : result.rows) {
+    (void)tuple;
+    if (bodyId == kInvalidBody)
+      hasInvalid = true;
+    else
+      validBodies.insert(bodyId);
+  }
+  if (validBodies.size() == 1 && !hasInvalid) {
+    result.kind = SiteTableKind::Plain;
+    result.plainBody = *validBodies.begin();
+    result.rows.clear();
+  } else {
+    result.kind = SiteTableKind::Table;
+  }
+  return result;
+}
 
 inline bool instructionWritesMemory(CPUInst inst) {
   switch (inst.kind) {

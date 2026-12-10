@@ -659,6 +659,10 @@ public:
   uint8_t peek(uint16_t addr) const {
     return memory_[addr];
   }
+  uint8_t observedOpcodeByte(uint16_t addr) const {
+    const auto observed = observedCode_.find(addr);
+    return observed == observedCode_.end() ? peek(addr) : observed->second.d[0];
+  }
   uint16_t peek16(uint16_t addr) const {
     return peek(addr) + peek(addr + 1) * 256;
   }
