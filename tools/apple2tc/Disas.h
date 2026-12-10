@@ -541,12 +541,18 @@ public:
     useFirstObserved_ = enabled;
   }
 
-  void setGenerationState(unsigned index) {
-    generationState_ = index;
+  void setGenerationMode(bool enabled) {
+    generationMode_ = enabled;
+  }
+  void setGenerationIndex(unsigned index) {
+    generationIndex_ = index;
   }
   void setGenerationAliases(std::vector<unsigned> aliases) {
     generationAliases_ = std::move(aliases);
   }
+  void materializeFromProjection(const generation_state::Projection &projection,
+                                 const std::vector<int16_t> &values,
+                                 const std::vector<uint32_t> &byteProvenance);
   void setDisassemblyBodyCache(std::shared_ptr<DisassemblyBodyCache> cache) {
     disassemblyBodyCache_ = std::move(cache);
   }
@@ -618,7 +624,7 @@ public:
   }
 
   bool canDecodeCode(uint16_t addr) const {
-    if (generationState_ && addr >= 0xC100) {
+    if (generationMode_ && addr >= 0xC100) {
       const auto range = findMemRange(addr);
       if (range != memRanges_.end() && !range->writable)
         return true;
@@ -669,8 +675,7 @@ private:
 
   /// Merge `--code-at` edges into a private branch overlay before disassembly.
   void applyCodeAt();
-  /// Build a cumulative code view without carrying CFG blocks between states.
-  void materializeGenerationState(unsigned index, bool announce = true);
+  void seedGenerationFirstInstructions();
   /// Check that every `--code-at` edge actually landed: the target has to be the
   /// start of a block, and the origin has to be an instruction that can carry
   /// extra targets. Must run after the final identifyAsmBlocks().
@@ -746,7 +751,8 @@ private:
   bool languageCard_ = false;
   std::optional<bool> disk2ROM_{};
   bool useFirstObserved_ = false;
-  std::optional<unsigned> generationState_{};
+  bool generationMode_ = false;
+  std::optional<unsigned> generationIndex_{};
   std::vector<unsigned> generationAliases_{};
   /// 0 is base memory, 1 is FirstInstructions, and n+2 is generation n.
   std::vector<uint32_t> generationByteProvenance_{};

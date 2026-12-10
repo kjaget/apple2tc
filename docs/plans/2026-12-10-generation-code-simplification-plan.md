@@ -654,7 +654,7 @@ code cleanup is finished as needed.
 Goal: scale roughly linearly in the number of *distinct* states, hold only small
 per-state data, and fold duplicates early.
 
-* [ ] **S3.1 Do not build the full inventory for single-recording runs.**
+* [x] **S3.1 Do not build the full inventory for single-recording runs.**
   In `SimpleCGenerationPlan::emitLocal` replace the first
   `SemanticInventoryBuilder::build(states_, sharedEvidence, inventoryStates, {})`
   with `sharedEvidence` wherever only `changedOpcodes` / `executedOpcodes` are
@@ -665,7 +665,7 @@ per-state data, and fold duplicates early.
   Verify with the 4.1 Bolo probe (expect a large RSS drop at first8000) and
   `cmp` against `/tmp/bolo-*.c` from S0.1.
   (This is an interim win; the code is deleted in S5.)
-* [ ] **S3.2 Sparse projection instead of 128 KB snapshots.**
+* [x] **S3.2 Sparse projection instead of 128 KB snapshots.**
   In [GenerationState.h](../../tools/apple2tc/GenerationState.h) replace
   `Snapshot` (memory + rangeKinds + observedCode) by
   `struct Projection { std::vector<uint16_t> touched; std::vector<int16_t> values; }`
@@ -683,8 +683,9 @@ per-state data, and fold duplicates early.
   states interned once).
   Expected: per-generation work drops from ~128 KB to O(#touched); stored
   representatives shrink by ~100x.
-* [ ] **S3.3 Build each representative from its projection, not by replay.**
-  Add `Disas::materializeFromProjection(const Projection&, const std::vector<int16_t>& values)`
+* [x] **S3.3 Build each representative from its projection, not by replay.**
+  Add `Disas::materializeFromProjection(const Projection&, const std::vector<int16_t>& values,
+  const std::vector<uint32_t>& byteProvenance)`
   that (a) runs the existing FirstInstructions seeding part of
   `materializeGenerationState` once, (b) writes `values[i] >= 0` into
   `memory_[touched[i]]` and creates `MemRange`s for newly written unmapped
@@ -693,13 +694,17 @@ per-state data, and fold duplicates early.
   `values` for each representative (store them in `RepresentativeMap`).
   Delete `materializeGenerationState(index)`, the `--generation-state` switch
   and `GenerationStateSelection` (debug-only; no longer needed). The
-  `generationState_` member then only acts as a "generation mode" flag used by
-  `canDecodeCode`; rename it `generationMode_` (bool) if convenient.
+  `generationMode_` member acts as the "generation mode" flag used by
+  `canDecodeCode`. `byteProvenance` remains necessary because `SemanticBody.cpp`
+  consumes it until S5.
   S2.1's trimming is done by the collector and by `runtrim.py --compact`, so
   the loader needs no trimming code.
-  Verify: Bolo probe (time should now be roughly linear in representatives);
-  `cmp` generated C against S0.1 (must be identical); the four generation
-  tests.
+  Verified: Bolo probe wall times were 0.59 s / 0.88 s / 34.22 s for
+  first512 / first2048 / first8000; generated C matched the S0.1 outputs with
+  `cmp` for all three. Generation tracking, multi-recording, fallthrough split,
+  and canonicalization tests passed. `generation-local-behavior-test.py` still
+  reports its existing failures; running it against the clean S3.2 baseline
+  produced the same failures.
 * [ ] **S3.4 Delete write-only per-state arrays.**
   Remove `Disas::generationObservedBytes_` (assigned, never read),
   `generationAliases_` / `setGenerationAliases` (only feeds

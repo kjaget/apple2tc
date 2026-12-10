@@ -127,16 +127,6 @@ duplicate = run(f"--run-data={tmp / 'a.json'}", f"--run-data={tmp / 'a.json'}")
 assert one.returncode == duplicate.returncode == 0, (one.stderr, duplicate.stderr)
 assert one.stdout == duplicate.stdout
 
-for index, name in enumerate(("a", "b")):
-    single = subprocess.run([apple2tc, str(tmp / "multi.b33"), "--asm",
-                             f"--run-data={tmp / (name + '.json')}", "--generation-state=0"],
-                            capture_output=True)
-    selected = subprocess.run([apple2tc, str(tmp / "multi.b33"), "--asm",
-                               f"--run-data={tmp / 'a.json'}", f"--run-data={tmp / 'b.json'}",
-                               f"--generation-state={index}:0"], capture_output=True)
-    assert single.returncode == selected.returncode == 0, (single.stderr, selected.stderr)
-    assert single.stdout == selected.stdout
-
 with tempfile.TemporaryDirectory(dir=tmp) as directory:
     directory = pathlib.Path(directory)
     def check(data, expected, *extra):

@@ -32,6 +32,9 @@ struct InternResult {
 struct RepresentativeMap {
   std::vector<unsigned> representatives;
   std::vector<unsigned> stateToRepresentative;
+  std::vector<uint16_t> touched;
+  std::vector<std::vector<int16_t>> values;
+  std::vector<std::vector<uint32_t>> byteProvenance;
 
   void record(unsigned state, InternResult result) {
     if (result.inserted) {
@@ -113,6 +116,10 @@ public:
 
   const std::vector<int16_t> &representative(size_t index) const {
     return representatives_.at(index);
+  }
+
+  std::vector<std::vector<int16_t>> releaseRepresentatives() {
+    return std::move(representatives_);
   }
 
 private:

@@ -12,7 +12,6 @@
 #include "apple2tc/support.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -66,11 +65,6 @@ struct FileCloser {
   void operator()(FILE *file) const {
     fclose(file);
   }
-};
-
-struct GenerationStateSelection {
-  std::optional<unsigned> fileIndex;
-  unsigned generation;
 };
 
 static bool sameStartRegs(const Regs &a, const Regs &b) {
@@ -168,7 +162,6 @@ static void printHelp() {
   fprintf(stderr, "  --coverage=f        Write a code/data coverage report to file\n");
   fprintf(stderr, "  --known-data=f      Declare 'from to name' data ranges for --coverage\n");
   fprintf(stderr, "  --no-gen            Ignore runtime generations\n");
-  fprintf(stderr, "  --generation-state=n|file:n Select a cumulative state for --asm\n");
 }
 
 int main(int argc, char **argv) {
@@ -201,7 +194,6 @@ int main(int argc, char **argv) {
   std::string coveragePath;
   std::string knownDataPath;
   std::string semanticInventoryPath;
-  std::optional<GenerationStateSelection> generationState;
   std::optional<bool> disk2ROM;
   bool rom = false;
   for (int i = 1; i < argc; ++i) {
@@ -289,32 +281,6 @@ int main(int argc, char **argv) {
       noGenerations = true;
       continue;
     }
-    constexpr char generationStateArg[] = "--generation-state=";
-    if (strncmp(argv[i], generationStateArg, sizeof(generationStateArg) - 1) == 0) {
-      const char *value = argv[i] + sizeof(generationStateArg) - 1;
-      const char *separator = strchr(value, ':');
-      unsigned generation;
-      auto parseIndex = [](const char *begin, const char *end, unsigned &index) {
-        auto result = std::from_chars(begin, end, index);
-        return begin != result.ptr && result.ec == std::errc{} && result.ptr == end;
-      };
-      if (separator) {
-        unsigned fileIndex;
-        if (strchr(separator + 1, ':') || !parseIndex(value, separator, fileIndex) ||
-            !parseIndex(separator + 1, value + strlen(value), generation)) {
-          fprintf(stderr, "Invalid --generation-state selector: %s\n", value);
-          return 2;
-        }
-        generationState = GenerationStateSelection{fileIndex, generation};
-      } else {
-        if (!parseIndex(value, value + strlen(value), generation)) {
-          fprintf(stderr, "Invalid --generation-state index: %s\n", value);
-          return 2;
-        }
-        generationState = GenerationStateSelection{std::nullopt, generation};
-      }
-      continue;
-    }
     if (strncmp(argv[i], "--routines-report=", 18) == 0) {
       routinesReportPath = argv[i] + 18;
       continue;
@@ -355,31 +321,15 @@ int main(int argc, char **argv) {
   }
 
   if (runDataPaths.size() > 1) {
-    if (generationOutput && !generationState) {
+    if (generationOutput) {
       runDataPath = *std::min_element(runDataPaths.begin(), runDataPaths.end());
-    } else if (action == Action::GenAsm && generationState &&
-               generationState->fileIndex) {
-      if (*generationState->fileIndex >= runDataPaths.size()) {
-        fprintf(stderr,
-                "--generation-state file index %u is unavailable; supplied %zu run-data files\n",
-                *generationState->fileIndex,
-                runDataPaths.size());
-        return 2;
-      }
-      runDataPath = runDataPaths[*generationState->fileIndex];
     } else {
       fprintf(stderr,
-              "Multiple --run-data files require local-validity Simple C output or "
-              "--asm with --generation-state=FILE_INDEX:GENERATION\n");
+              "Multiple --run-data files require local-validity Simple C output\n");
       return 2;
     }
   } else if (!runDataPaths.empty()) {
     runDataPath = runDataPaths.front();
-    if (generationState && generationState->fileIndex &&
-        *generationState->fileIndex != 0) {
-      fprintf(stderr, "--generation-state file index is out of range for one run-data file\n");
-      return 2;
-    }
   }
 
   if (inputPath.empty()) {
@@ -389,10 +339,10 @@ int main(int argc, char **argv) {
   }
 
   if (generationOutput) {
-    if (noGenerations || languageCard || generationState || !inlineStrPath.empty()) {
+    if (noGenerations || languageCard || !inlineStrPath.empty()) {
       fprintf(stderr,
               "generation output cannot be combined with --no-gen, --language-card, "
-              "--generation-state, or --inline-str\n");
+              "or --inline-str\n");
       return 2;
     }
     if (action != Action::GenSimpleC) {
@@ -414,17 +364,6 @@ int main(int argc, char **argv) {
   }
   if (languageCard && !coveragePath.empty()) {
     fprintf(stderr, "--coverage is not supported with --language-card\n");
-    return 2;
-  }
-  if (generationState && action != Action::GenAsm) {
-    fprintf(stderr, "--generation-state currently supports only --asm output\n");
-    return 2;
-  }
-  if (generationState &&
-      (noGenerations || languageCard || rom || !codeAtPath.empty() || !inlineStrPath.empty())) {
-    fprintf(stderr,
-            "--generation-state cannot be combined with --no-gen, --language-card, --rom, "
-            "--code-at, or --inline-str\n");
     return 2;
   }
   if (!semanticInventoryPath.empty() && !generationOutput) {
@@ -483,8 +422,6 @@ int main(int argc, char **argv) {
     if (selectedDisk2ROM)
       dis->setDisk2ROM(*selectedDisk2ROM);
     dis->setUseFirstObserved(action != Action::GenAsm);
-    if (generationState)
-      dis->setGenerationState(generationState->generation);
     std::vector<CodeAtEdge> codeAtEdges;
     if (!codeAtPath.empty()) {
       codeAtEdges = loadCodeAt(codeAtPath);
@@ -531,6 +468,8 @@ int main(int argc, char **argv) {
             runDataCache.get(sourcePath));
         timing.report(sourcePath.c_str());
         const auto &representatives = representativeMap.representatives;
+        generation_state::Projection projection;
+        projection.touched = representativeMap.touched;
         for (size_t i = 0; i < representatives.size(); ++i) {
           const size_t stateIndex = generationStates.size();
           a2tc_timing::Timer stateTiming("per-state disassembly");
@@ -556,13 +495,17 @@ int main(int argc, char **argv) {
           }
           state->setDisassemblyBodyCache(disassemblyBodyCache);
           state->setCompactAsmBlockStore(compactBlockStore);
-          state->setGenerationState(representatives[i]);
+          state->setGenerationMode(true);
+          state->setGenerationIndex(representatives[i]);
           std::vector<unsigned> aliases;
           for (size_t generation = 0;
                generation < representativeMap.stateToRepresentative.size(); ++generation)
             if (representativeMap.stateToRepresentative[generation] == representatives[i])
               aliases.push_back((unsigned)generation);
           state->setGenerationAliases(std::move(aliases));
+          state->materializeFromProjection(
+              projection, representativeMap.values.at(i),
+              representativeMap.byteProvenance.at(i));
           state->run(false);
           if (action == Action::GenSimpleC)
             state->compactGenerationBlocks();

@@ -665,30 +665,25 @@ static void validateGenerationSegment(unsigned index, const RuntimeData::Segment
   const uint32_t segmentEnd = (uint32_t)segment.addr + segment.bytes.size();
   if (segmentEnd > 0x10000)
     throw std::runtime_error(format(
-        "--generation-state %u cannot materialize generation segment at $%04X",
+        "generation %u segment exceeds address space at $%04X",
         index,
         segment.addr));
   if (segment.addr < 0xC100 && segmentEnd > 0xC000)
     throw std::runtime_error(format(
-        "--generation-state %u cannot materialize I/O segment at $%04X",
+        "generation %u cannot materialize I/O segment at $%04X",
         index,
         segment.addr));
   if (segmentEnd > 0xC100)
     throw std::runtime_error(format(
-        "--generation-state %u does not support writes to $C100-$FFFF (segment at $%04X)",
+        "generation %u does not support writes to $C100-$FFFF (segment at $%04X)",
         index,
         segment.addr));
 }
 
-void Disas::materializeGenerationState(unsigned index, bool announce) {
+void Disas::seedGenerationFirstInstructions() {
   if (!runData_ || !runData_->firstInstructions || runData_->firstInstructions->empty())
     throw std::runtime_error(
-        "--generation-state requires non-empty FirstInstructions run-data");
-  if (index >= runData_->generations.size())
-    throw std::runtime_error(format(
-        "--generation-state %u is unavailable; recording has %zu states",
-        index,
-        runData_->generations.size()));
+        "generation output requires non-empty FirstInstructions run-data");
 
   generationByteProvenance_.assign(0x10000, 0);
   generationObservedBytes_.assign(0x10000, false);
@@ -698,8 +693,7 @@ void Disas::materializeGenerationState(unsigned index, bool announce) {
   for (const auto &[pc, instruction] : *runData_->firstInstructions) {
     if (pc >= 0xC000 && pc < 0xC100)
       throw std::runtime_error(format(
-          "--generation-state %u cannot materialize executable code in I/O at $%04X",
-          index,
+          "generation output cannot materialize executable code in I/O at $%04X",
           pc));
     if (pc >= 0xC100 && pc < 0xD000) {
       observedCode_.emplace(pc, instruction.bytes);
@@ -710,8 +704,7 @@ void Disas::materializeGenerationState(unsigned index, bool announce) {
     CPUInst inst = decodeInst(pc, instruction.bytes);
     if ((uint32_t)pc + inst.size > A2_IO_RANGE_START)
       throw std::runtime_error(format(
-          "--generation-state %u cannot materialize instruction crossing $C000 at $%04X",
-          index,
+          "generation output cannot materialize instruction crossing $C000 at $%04X",
           pc));
     bool hasMappedByte = false;
     bool hasUnmappedByte = false;
@@ -740,9 +733,7 @@ void Disas::materializeGenerationState(unsigned index, bool announce) {
       generationByteProvenance_[addr] = 1;
       if (seededUnmapped[addr] && memory_[addr] != byte)
         throw std::runtime_error(format(
-            "--generation-state %u has conflicting first-observed bytes at $%04X "
-            "(instruction PCs $%04X and $%04X)",
-            index,
+            "conflicting first-observed bytes at $%04X (instruction PCs $%04X and $%04X)",
             addr,
             firstPC[addr],
             pc));
@@ -753,17 +744,33 @@ void Disas::materializeGenerationState(unsigned index, bool announce) {
       }
     }
   }
+}
 
-  for (unsigned generation = 0; generation <= index; ++generation) {
-    for (const auto &segment : runData_->generations[generation].code) {
-      validateGenerationSegment(index, segment);
-      generation_state::applySegment(memory_, segment.addr, segment.bytes);
-      for (size_t i = 0; i < segment.bytes.size(); ++i) {
-        uint16_t addr = (uint16_t)(segment.addr + i);
-        generationByteProvenance_[addr] = generation + 2;
-        generationObservedBytes_[addr] = true;
-      }
-    }
+void Disas::materializeFromProjection(
+    const generation_state::Projection &projection, const std::vector<int16_t> &values,
+    const std::vector<uint32_t> &byteProvenance) {
+  if (!generationMode_ || !generationIndex_)
+    throw std::logic_error("generation projection requires an indexed generation state");
+  if (projection.touched.size() != values.size() ||
+      projection.touched.size() != byteProvenance.size())
+    throw std::invalid_argument("generation projection has inconsistent vector sizes");
+
+  if (disk2ROM_ && *disk2ROM_)
+    loadDisk2ROM();
+  seedGenerationFirstInstructions();
+
+  for (size_t i = 0; i < projection.touched.size(); ++i) {
+    const uint16_t address = projection.touched[i];
+    if (values[i] < -1 || values[i] > 0xFF)
+      throw std::logic_error("generation projection contains an invalid byte value");
+    if (values[i] < 0 && byteProvenance[i] != 0)
+      throw std::logic_error("unmapped generation projection byte has provenance");
+    generationByteProvenance_[address] = byteProvenance[i];
+    if (values[i] < 0)
+      continue;
+    memory_[address] = static_cast<uint8_t>(values[i]);
+    if (byteProvenance[i])
+      generationObservedBytes_[address] = true;
   }
 
   for (uint32_t addr = 0; addr < 0x10000;) {
@@ -778,10 +785,8 @@ void Disas::materializeGenerationState(unsigned index, bool announce) {
     addMemRange(MemRange((uint16_t)from, (uint16_t)(addr - 1), true));
   }
 
-  if (announce)
-    printf(
-        "// Materialized generation state %u from first observations and segment overrides\n",
-        index);
+  printf("// Materialized generation state %u from first observations and segment overrides\n",
+         *generationIndex_);
 }
 
 generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
@@ -799,13 +804,9 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
   materializer.runData_ = runData ? std::move(runData) : RuntimeData::load(runDataPath);
 
   const size_t stateCount = materializer.generationStateCount();
-  if (stateCount == 0) {
-    materializer.generationState_ = 0;
-    materializer.materializeGenerationState(0, false);
-  }
-
-  materializer.generationState_ = 0;
-  materializer.materializeGenerationState(0, false);
+  if (stateCount == 0)
+    throw std::runtime_error("generation output requires at least one recorded state");
+  materializer.seedGenerationFirstInstructions();
 
   std::vector<uint16_t> touched;
   for (size_t index = 0; index < stateCount; ++index) {
@@ -822,9 +823,12 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
   generation_state::Projection projection;
   projection.touched = std::move(touched);
   projection.values.resize(projection.touched.size(), -1);
+  std::vector<uint32_t> byteProvenance(projection.touched.size(), 0);
   for (size_t index = 0; index < projection.touched.size(); ++index) {
     const uint16_t address = projection.touched[index];
-    if (materializer.findMemRange(address) != materializer.memRanges_.end())
+    byteProvenance[index] = materializer.generationByteProvenance_[address];
+    if (materializer.findMemRange(address) != materializer.memRanges_.end() ||
+        byteProvenance[index] != 0)
       projection.values[index] = materializer.memory_[address];
   }
 
@@ -832,16 +836,24 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
   generation_state::RepresentativeMap result;
   result.representatives.reserve(stateCount);
   result.stateToRepresentative.reserve(stateCount);
+  result.byteProvenance.reserve(stateCount);
   for (size_t index = 0; index < stateCount; ++index) {
-    if (index != 0) {
-      for (const auto &segment : materializer.runData_->generations[index].code) {
-        validateGenerationSegment((unsigned)index, segment);
-        generation_state::applySegment(projection, segment.addr, segment.bytes);
-      }
+    for (const auto &segment : materializer.runData_->generations[index].code) {
+      generation_state::applySegment(projection, segment.addr, segment.bytes);
+      const auto first = std::lower_bound(
+          projection.touched.begin(), projection.touched.end(), segment.addr);
+      const size_t offset = first - projection.touched.begin();
+      for (size_t i = 0; i < segment.bytes.size(); ++i)
+        byteProvenance[offset + i] = index + 2;
     }
 
-    result.record((unsigned)index, canonicalizer.intern(projection));
+    const auto interned = canonicalizer.intern(projection);
+    result.record((unsigned)index, interned);
+    if (interned.inserted)
+      result.byteProvenance.push_back(byteProvenance);
   }
+  result.touched = std::move(projection.touched);
+  result.values = canonicalizer.releaseRepresentatives();
   return result;
 }
 
@@ -853,12 +865,12 @@ void Disas::run(bool noGenerations) {
   if (disk2ROM_ && *disk2ROM_)
     loadDisk2ROM();
 
-  if (generationState_ && noGenerations)
-    throw std::runtime_error("--generation-state cannot be combined with --no-gen");
-  if (generationState_ && languageCard_)
-    throw std::runtime_error("--generation-state does not support --language-card");
-  if (generationState_ && !inlineStr_.empty())
-    throw std::runtime_error("--generation-state does not support --inline-str");
+  if (generationMode_ && noGenerations)
+    throw std::runtime_error("generation output cannot be combined with --no-gen");
+  if (generationMode_ && languageCard_)
+    throw std::runtime_error("generation output does not support --language-card");
+  if (generationMode_ && !inlineStr_.empty())
+    throw std::runtime_error("generation output does not support --inline-str");
 
   const bool hasRecording = runData_ != nullptr;
   if (languageCard_ && !runData_) {
@@ -875,7 +887,7 @@ void Disas::run(bool noGenerations) {
     if (hasRecording)
       std::fill(recordedOnly_.begin() + 0xD000, recordedOnly_.end(), true);
   }
-  if (!generationState_ && useFirstObserved_ && runData_ && runData_->firstInstructions)
+  if (!generationMode_ && useFirstObserved_ && runData_ && runData_->firstInstructions)
     for (const auto &[addr, instruction] : *runData_->firstInstructions)
       observedCode_.emplace(addr, instruction.bytes);
   if (languageCard_ && !runData_->languageCardStart->powerOn) {
@@ -916,10 +928,8 @@ void Disas::run(bool noGenerations) {
     throw std::logic_error("starting address not set");
   addWork(*start_, nullptr)->setName("START");
 
-  // Just naively load all runtime data generations.
-  if (generationState_) {
-    materializeGenerationState(*generationState_);
-  } else if (!noGenerations && runData_) {
+  // Generation-output states were materialized from their projection before run().
+  if (!generationMode_ && !noGenerations && runData_) {
     unsigned genIndex = 0;
     for (const auto &gen : runData_->generations) {
       // printf("// Generation %u\n", genIndex++);
@@ -965,7 +975,7 @@ void Disas::run(bool noGenerations) {
 
   if (runData_) {
     unsigned newBlocks = 0;
-    if (!generationState_) {
+    if (!generationMode_) {
       for (auto addr : branchOverlay_ ? branchOverlay_->branchTargets : runData_->branchTargets) {
         AsmBlock *block = addWork(addr, nullptr);
         newBlocks += !block->size();

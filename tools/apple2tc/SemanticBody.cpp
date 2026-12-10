@@ -41,7 +41,7 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
   for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
     const Disas &state = *states[stateIndex];
     inventory.materializedStates.push_back(
-        {stateIndex, state.generationState_, state.runDataPath_, state.generationAliases_});
+        {stateIndex, state.generationIndex_, state.runDataPath_, state.generationAliases_});
   }
   std::map<std::string, const RuntimeData::InstructionEvidence *> instructionEvidenceBySource;
   for (const Disas *state : states)
@@ -56,7 +56,7 @@ semantic_body::Inventory SemanticInventoryBuilder::build(
   inventory.executedOpcodes = sharedEvidence.executedOpcodes;
   for (size_t stateIndex : representativeStates) {
     const Disas &state = *states.at(stateIndex);
-    Candidate candidate{stateIndex, state.generationState_, state.runDataPath_, {},
+    Candidate candidate{stateIndex, state.generationIndex_, state.runDataPath_, {},
                         {}};
     if (representativeAliases) {
       const size_t candidateIndex = inventory.candidates.size();
