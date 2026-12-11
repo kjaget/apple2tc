@@ -116,8 +116,10 @@ struct BodyInventory {
   std::map<BodyKey, int> bodyIds;
   std::vector<BodySource> bodySource;
   std::vector<std::vector<int>> stateBodyIds;
+  uint64_t internAttempts = 0;
 
   int intern(BodyKey key, BodySource source) {
+    ++internAttempts;
     const auto found = bodyIds.find(key);
     if (found != bodyIds.end())
       return found->second;
@@ -151,6 +153,9 @@ struct EntrySiteTable {
 struct SiteTableInventory {
   std::map<uint16_t, EntrySiteTable> entries;
   std::set<std::pair<size_t, uint16_t>> filteredUnexecutedEntries;
+  uint64_t candidateObservations = 0;
+  uint64_t duplicateObservations = 0;
+  uint64_t finalRows = 0;
 };
 
 struct OpcodeEvidence {

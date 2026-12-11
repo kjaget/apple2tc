@@ -383,9 +383,12 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     timing.report();
   }
   std::set<uint16_t> dynamicOperands;
+  uint64_t stateCodeEntries = 0;
   {
     a2tc_timing::Timer timing("dynamic operands");
     const auto stateCode = variant_plan::collectStateCode(states_);
+    for (const auto &code : stateCode)
+      stateCodeEntries += code.size();
     dynamicOperands = variant_plan::computeDynamicOperands(states_, stateCode);
     timing.report();
   }
@@ -672,6 +675,63 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
              "  }\n"
              "}\n");
   base.printSimpleCEpilogue(f);
+  if (a2tc_timing::enabled()) {
+    std::map<std::string, uint64_t> representativesBySource;
+    uint64_t compactBlocksVisited = 0;
+    uint64_t virtualBlocks = 0;
+    uint64_t decodedInstructions = 0;
+    for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex) {
+      ++representativesBySource[states_[stateIndex]->runDataPath()];
+      compactBlocksVisited += states_[stateIndex]->compactBlocks().size();
+      virtualBlocks += planner.virtualBlocks[stateIndex].size();
+    }
+    for (const auto &[key, instructions] : planner.decodedSourceBlocks) {
+      (void)key;
+      decodedInstructions += instructions.size();
+    }
+    uint64_t keyedEntries = 0;
+    for (const auto &[entry, table] : siteTables.entries) {
+      (void)entry;
+      if (table.kind == variant_plan::SiteTableKind::Table)
+        ++keyedEntries;
+    }
+    size_t uniqueCompactBlocks = 0;
+    if (base.compactAsmBlockStore())
+      uniqueCompactBlocks = base.compactAsmBlockStore()->size();
+
+    std::string representativesBySourceValue;
+    for (const auto &[path, count] : representativesBySource) {
+      (void)path;
+      if (!representativesBySourceValue.empty())
+        representativesBySourceValue += ",";
+      representativesBySourceValue += std::to_string(count);
+    }
+    std::fprintf(stderr,
+                 "A2TC_TIMING phase=planning counters states=%zu sources=%zu "
+                 "representatives_by_source=%s "
+                 "compact_blocks_visited=%llu unique_compact_blocks=%zu "
+                 "state_code_entries=%llu decoded_source_blocks=%zu "
+                 "decoded_instructions=%llu virtual_blocks=%llu "
+                 "body_attempts=%llu unique_bodies=%zu "
+                 "candidate_observations=%llu duplicate_observations=%llu "
+                 "final_rows=%llu variable_sites=%zu dynamic_operands=%zu "
+                 "keyed_entries=%llu unsupported_entries=%zu\n",
+                 states_.size(), representativesBySource.size(),
+                 representativesBySourceValue.c_str(),
+                 static_cast<unsigned long long>(compactBlocksVisited),
+                 uniqueCompactBlocks,
+                 static_cast<unsigned long long>(stateCodeEntries),
+                 planner.decodedSourceBlocks.size(),
+                 static_cast<unsigned long long>(decodedInstructions),
+                 static_cast<unsigned long long>(virtualBlocks),
+                 static_cast<unsigned long long>(bodies.internAttempts),
+                 bodies.bodySource.size(),
+                 static_cast<unsigned long long>(siteTables.candidateObservations),
+                 static_cast<unsigned long long>(siteTables.duplicateObservations),
+                 static_cast<unsigned long long>(siteTables.finalRows),
+                 variableSites.size(), dynamicOperands.size(),
+                 static_cast<unsigned long long>(keyedEntries), unsupported.size());
+  }
   bodyTiming.report();
 }
 

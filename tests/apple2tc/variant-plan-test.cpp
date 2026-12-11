@@ -323,6 +323,7 @@ int main() {
       variant_plan::makeBodyKey(changedStaticOperand, bodyBlock, {0x0400}), {2, 3});
   if (firstBody != 0 || repeatedBody != firstBody || secondBody != 1 ||
       bodies.bodyIds.size() != 2 || bodies.bodySource.size() != 2 ||
+      bodies.internAttempts != 3 ||
       bodies.bodySource[0].stateIndex != 0 ||
       bodies.bodySource[0].virtualBlockIndex != 0 ||
       bodies.bodySource[1].stateIndex != 2 ||
