@@ -32,6 +32,41 @@ namespace variant_plan {
 
 using Instruction = std::pair<uint16_t, CPUInst>;
 
+enum class BlockMemoryKind : uint8_t {
+  Immutable,
+  Mutable,
+  Crossing,
+};
+
+template <typename ReadWritability>
+inline BlockMemoryKind classifyBlockMemory(
+    uint16_t from, uint16_t to, ReadWritability readWritability) {
+  if (to < from)
+    throw std::invalid_argument("block memory range is empty or reversed");
+  std::optional<bool> first;
+  bool same = true;
+  for (uint32_t address = from;; ++address) {
+    const auto writability = readWritability(static_cast<uint16_t>(address));
+    if (!writability) {
+      same = false;
+      if (address == to)
+        break;
+      continue;
+    }
+    if (!first)
+      first = writability;
+    else if (*first != *writability)
+      same = false;
+    if (address == to)
+      break;
+  }
+  if (same && first && !*first)
+    return BlockMemoryKind::Immutable;
+  if (same && first && *first)
+    return BlockMemoryKind::Mutable;
+  return BlockMemoryKind::Crossing;
+}
+
 struct BlockInstructions {
   uint16_t entry;
   std::vector<Instruction> instructions;

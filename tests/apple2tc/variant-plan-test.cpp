@@ -42,6 +42,29 @@ bool sameBodyKey(const variant_plan::BodyKey &a, const variant_plan::BodyKey &b)
 } // namespace
 
 int main() {
+  const auto immutableRange = variant_plan::classifyBlockMemory(
+      0xD000, 0xD003,
+      [](uint16_t) { return std::optional<bool>{false}; });
+  const auto mutableRange = variant_plan::classifyBlockMemory(
+      0x0400, 0x0403,
+      [](uint16_t) { return std::optional<bool>{true}; });
+  const auto crossingRange = variant_plan::classifyBlockMemory(
+      0xCFFF, 0xD001,
+      [](uint16_t address) {
+        return address < 0xD000 ? std::optional<bool>{true}
+                                : std::optional<bool>{false};
+      });
+  const auto unmappedRange = variant_plan::classifyBlockMemory(
+      0x0500, 0x0501,
+      [](uint16_t) { return std::optional<bool>{}; });
+  if (immutableRange != variant_plan::BlockMemoryKind::Immutable ||
+      mutableRange != variant_plan::BlockMemoryKind::Mutable ||
+      crossingRange != variant_plan::BlockMemoryKind::Crossing ||
+      unmappedRange != variant_plan::BlockMemoryKind::Crossing) {
+    std::cerr << "compact block memory classification must distinguish fixed, mutable, and crossing ranges\n";
+    return EXIT_FAILURE;
+  }
+
   variant_plan::OpcodeEvidence evidence;
   evidence.changedOpcodes.emplace(0x0300, std::set<uint8_t>{0xA9, 0xA2});
   evidence.changedOpcodes.emplace(0xBFFF, std::set<uint8_t>{0xEA, 0x60});

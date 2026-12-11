@@ -521,6 +521,20 @@ Required result:
 * any current Bolo ROM exception (such as an existing unsupported stub) stays
   byte-for-byte and reason-for-reason.
 
+P3.1 status: implemented and measured on the one-source and four-source
+benchmarks. Compact blocks are classified by the writability of every byte:
+
+* first256: 185 immutable visits / 149 unique immutable handles, 90,239
+  mutable visits / 4,135 unique mutable handles, 176 crossing visits / 9
+  unique crossing handles.
+* four-source: 3,310 immutable visits / 2,649 unique immutable handles,
+  1,414,713 mutable visits / 7,289 unique mutable handles, 1,638 crossing
+  visits / 10 unique crossing handles.
+
+The fixed region is therefore only about 0.23% of block visits. A fixed-block
+inventory can remove at most a small number of repeated blocks and is not a
+primary RSS/time win. Digests remain unchanged.
+
 ### P3.2 Build the immutable block inventory once
 
 Materialize and compact the input/ROM portion once, then let representative
@@ -545,6 +559,11 @@ Acceptance:
 * P0 counters show planner/disassembly work in fixed regions drop to a
   constant plus references.
 
+P3.2 status: not justified by P3.1. Mutable blocks dominate in all measured
+workloads, while immutable blocks are already represented by shared compact
+handles. A dedicated inventory would add state/provenance complexity without
+a measurable gate.
+
 ### P3.3 Reuse complete disassembly layouts across equivalent states
 
 Before this task, determine whether the expensive part is decoded-body work or
@@ -568,6 +587,13 @@ Acceptance:
 * the cache is bounded by unique layouts or existing input lifetime, not by
   raw generation count;
 * output, source membership, and safety checks remain deterministic.
+
+P3.3 status: deferred. The existing `CompactAsmBlockStore` already interns
+decoded exact compact blocks, and P3.1 shows the main repeated work is in
+mutable blocks. P4's compact post-disassembly state view is the next measured
+place to deduplicate and release retained layouts. No whole-layout cache was
+added until a profile isolates `identifyAsmBlocks`/layout graph construction
+as more important than body decoding and state retention.
 
 ## Stage P4: retain observations, not live `Disas` objects
 

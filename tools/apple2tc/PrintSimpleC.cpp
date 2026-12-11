@@ -742,11 +742,51 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     uint64_t compactBlocksVisited = 0;
     uint64_t virtualBlocks = 0;
     uint64_t decodedInstructions = 0;
+    uint64_t immutableBlocksVisited = 0;
+    uint64_t mutableBlocksVisited = 0;
+    uint64_t crossingBlocksVisited = 0;
+    std::set<CompactAsmBlockStore::Handle> immutableHandles;
+    std::set<CompactAsmBlockStore::Handle> mutableHandles;
+    std::set<CompactAsmBlockStore::Handle> crossingHandles;
     for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex) {
       ++representativesBySource[states_[stateIndex]->runDataPath()];
       compactBlocksVisited += states_[stateIndex]->compactBlocks().size();
       virtualBlocks += planner.virtualBlocks[stateIndex].size();
+      for (auto handle : states_[stateIndex]->compactBlocks()) {
+        const auto &block = states_[stateIndex]->compactBlock(handle);
+        variant_plan::BlockMemoryKind kind =
+            variant_plan::BlockMemoryKind::Crossing;
+        if (block.endAddr() > block.addr()) {
+          kind = variant_plan::classifyBlockMemory(
+              static_cast<uint16_t>(block.addr()),
+              static_cast<uint16_t>(block.endAddr() - 1),
+              [&](uint16_t address) {
+                return states_[stateIndex]->memoryWritability(address);
+              });
+        }
+        if (kind == variant_plan::BlockMemoryKind::Immutable) {
+          ++immutableBlocksVisited;
+          immutableHandles.insert(handle);
+        } else if (kind == variant_plan::BlockMemoryKind::Mutable) {
+          ++mutableBlocksVisited;
+          mutableHandles.insert(handle);
+        } else {
+          ++crossingBlocksVisited;
+          crossingHandles.insert(handle);
+        }
+      }
     }
+    std::fprintf(
+        stderr,
+        "A2TC_TIMING phase=block classification immutable_visits=%llu "
+        "immutable_unique_handles=%zu mutable_visits=%llu mutable_unique_handles=%zu "
+        "crossing_visits=%llu crossing_unique_handles=%zu\n",
+        static_cast<unsigned long long>(immutableBlocksVisited),
+        immutableHandles.size(),
+        static_cast<unsigned long long>(mutableBlocksVisited),
+        mutableHandles.size(),
+        static_cast<unsigned long long>(crossingBlocksVisited),
+        crossingHandles.size());
     for (const auto &[key, instructions] : planner.decodedSourceBlocks) {
       (void)key;
       decodedInstructions += instructions.instructions().size();
