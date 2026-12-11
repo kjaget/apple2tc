@@ -934,7 +934,7 @@ Bolo-specific shape (section 0).
   point. The normalized full recording compacted to 23,549 generations and
   generated 2,751,102 bytes in 82.06 s / 4,799,052 KiB; it has zero RAM
   unsupported stubs and one ROM stub at `$D43C`, with no ROM-stub increase.
-* [ ] **S4.8 Interim: S4 review follow-ups.** Found by the S4 commit review
+* [x] **S4.8 Interim: S4 review follow-ups.** Found by the S4 commit review
   (`8092dd6`..`316fa54`). These are implementation tasks, not acceptance
   relaxations. After each task, run the full S4.7 suite and verify keyed Bolo
   first8000 output remains byte-identical (1,857,754 bytes) to avoid changing
