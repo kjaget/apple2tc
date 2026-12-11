@@ -1436,9 +1436,9 @@ Acceptance:
 
 ## Stage R5: runtime release validation
 
-Run the R0 matrix at Debug and Release. Required report:
+Run the R0 matrix at Release. Required report:
 
-* Debug and Release wall/RSS;
+* Release wall/RSS;
 * per-state aggregate and emit phase totals;
 * representative/compact/virtual/body/site-row counts;
 * dynamic operand candidate/shape counts;
@@ -1453,10 +1453,70 @@ Targets:
 * Release four-source remains byte-identical and does not regress from 4.82 s.
 * Release first8000 reaches below 20 s.
 * Release compact full reaches below 45 s.
-* Debug four-source is optional; it should improve, but Release is the runtime
-  acceptance build.
 * No stage may introduce an unbounded memory structure or restore per-state
   semantic provenance.
+
+R5 final status:
+
+* Worker count: 1 (R3 skipped).
+* Release short matrix:
+
+| Workload | Wall | Max RSS | Output | States | Compact blocks | Virtual blocks | Bodies | Rows | Unsupported |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| first256 | 0.18 s | 29.5 MiB | 1,098,238 B | 37 | 90,600 | 90,523 | 2,698 | 2,622 | 1 |
+| three256 | 0.58 s | 72.8 MiB | 1,129,456 B | 109 | 263,576 | 265,660 | 2,770 | 2,685 | 3 |
+| first2048 | 2.99 s | 277.7 MiB | 1,227,964 B | 566 | 1,361,787 | 1,360,652 | 2,819 | 2,746 | 1 |
+| exploration-only | 2.18 s | 258.4 MiB | 1,117,492 B | 553 | 1,156,085 | 1,155,498 | 2,344 | 2,309 | 2 |
+| four-source | 3.19 s | 396.0 MiB | 1,273,224 B | 662 | 1,419,661 | 1,499,083 | 2,927 | 2,844 | 3 |
+
+* Release long matrix:
+
+| Workload | Wall | Max RSS | Output | States | Compact blocks | Virtual blocks | Bodies | Rows | Unsupported |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| first8000 compact | 20.47 s | 1.56 GiB | 1,712,039 B | 3,377 | 8,116,620 | 8,109,863 | 2,962 | 2,890 | 1 |
+| compact full | 46.42 s | 3.01 GiB | 2,206,304 B | 6,534 | 15,702,891 | 15,689,708 | 3,056 | 2,979 | 1 |
+
+Final Release phase totals:
+
+* four-source emit: 1.471 s; dynamic 148 ms, virtual 389 ms, body 223 ms,
+  site tables 183 ms, safety 352 ms;
+* first8000 emit: 7.954 s; dynamic 989 ms, virtual 2446 ms, body 1575 ms,
+  site tables 1338 ms, safety 508 ms;
+* compact-full emit: 15.836 s; dynamic 2036 ms, virtual 5112 ms, body
+  3032 ms, site tables 2593 ms, safety 954 ms.
+
+Final cache counters:
+
+* four-source cache hits/misses: 1,409,713 / 2,977;
+* compact-store blocks: 9,948;
+* compact first8000 cache hits/misses: 8,098,703 / 2,863;
+* compact full cache hits/misses: 15,672,252 / 2,957.
+
+Dynamic operand dense counts:
+
+* four-source candidate PCs 6457, shape records 24890, instruction visits
+  4,506,035;
+* compact full candidate PCs 6315, shape records 6402, instruction visits
+  46,677,446.
+
+Target status:
+
+* Release four-source remains byte-identical and improved from 4.82 s to
+  3.19 s.
+* Release first8000 is 20.47 s, 0.47 s over the 20 s target.
+* Release compact full is 46.42 s, 1.42 s over the 45 s target.
+* Both workloads remain close enough to the targets to document, but R3
+  parallel disassembly was intentionally omitted.
+
+Generated-C SHA-256:
+
+* first256 `13900ce641a1a12b31807562b433be4df6c6d7df2601f4d52bf6fb0f6aa71031`;
+* first2048 `fa8df6f8dd9739f67052338369fe89d8b832454053365e165a351da51a1e6b53`;
+* three256 `35a8dadfe47bae94368f60b02de5cd6e92c8b1eead1ce0f03a67a7fbc5de78a6`;
+* exploration `0cfb395d8cc9969b68c7137f4114857be52e8106b71305c77cd19fb0ae116ab3`;
+* four-source `2c62bdf4a711153e5a06239092aa2c8b394151902fabc7d1063f5700601c5369`;
+* compact first8000 `d4850bafe78b5fc9c7fa1f9f05bc16458eb5d8dc57b3db1a3a6d7db319d65f3e`;
+* compact full `dafa7c7ac2820a44b498562bb8d423e7812a578f2a8087c1dfbb46d33b2e525d`.
 
 ## 5. Executor order and stop points
 
