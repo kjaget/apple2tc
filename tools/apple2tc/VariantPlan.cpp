@@ -177,13 +177,17 @@ Planner collectVirtualBlocks(
 
       BlockInstructions decodedBlock{
           static_cast<uint16_t>(block.addr()), {}, {}, block.misaligned(), block.invalid()};
-      for (const auto &instruction : block.instructions(&state))
+      const auto &borrowedInstructions = block.instructions(&state);
+      for (const auto &instruction : borrowedInstructions)
         decodedBlock.instructions.emplace_back(instruction.first, instruction.second);
       for (size_t successor = 0; successor < block.successorCount_; ++successor)
         decodedBlock.successors.push_back(block.successors_[successor]);
 
-      addSourceBlock(
-          planner, stateIndex, std::move(decodedBlock), variableSites, dynamicOperands,
+      const std::vector<Instruction> *borrowed =
+          &borrowedInstructions;
+      addBorrowedSourceBlock(
+          planner, stateIndex, std::move(decodedBlock),
+          borrowed, variableSites, dynamicOperands,
           &sharedBlockEntries);
     }
   }

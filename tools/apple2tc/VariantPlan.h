@@ -15,6 +15,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -52,7 +53,21 @@ struct VirtualBlock {
 
 using StateVirtualBlocks = std::vector<std::vector<VirtualBlock>>;
 using DecodedSourceBlockKey = std::pair<size_t, uint16_t>;
-using DecodedSourceBlocks = std::map<DecodedSourceBlockKey, std::vector<Instruction>>;
+
+struct DecodedSourceBlock {
+  const std::vector<Instruction> *borrowed = nullptr;
+  std::shared_ptr<const std::vector<Instruction>> owned;
+
+  const std::vector<Instruction> &instructions() const {
+    if (borrowed)
+      return *borrowed;
+    if (owned)
+      return *owned;
+    throw std::invalid_argument("decoded source block has no instruction storage");
+  }
+};
+
+using DecodedSourceBlocks = std::map<DecodedSourceBlockKey, DecodedSourceBlock>;
 
 struct Planner {
   using InstructionIterator = std::vector<Instruction>::const_iterator;
@@ -65,7 +80,7 @@ struct Planner {
     const auto found = decodedSourceBlocks.find({stateIndex, sourceBlock});
     if (found == decodedSourceBlocks.end())
       throw std::invalid_argument("virtual block has no cached source compact block");
-    return found->second;
+    return found->second.instructions();
   }
 
   InstructionRange instructionRange(size_t stateIndex, const VirtualBlock &virtualBlock) const {
@@ -267,7 +282,31 @@ inline void addSourceBlock(
     throw std::invalid_argument("source block state index is invalid");
   auto virtualBlocks = splitVirtualBlock(block, variableSites, dynamicOperands, sharedBlockEntries);
   const DecodedSourceBlockKey key{stateIndex, block.entry};
-  if (!planner.decodedSourceBlocks.emplace(key, std::move(block.instructions)).second)
+  auto owned = std::make_shared<const std::vector<Instruction>>(
+      std::move(block.instructions));
+  if (!planner.decodedSourceBlocks.emplace(key, DecodedSourceBlock{nullptr, owned}).second)
+    throw std::invalid_argument("source compact block was decoded more than once");
+  auto &stateBlocks = planner.virtualBlocks[stateIndex];
+  stateBlocks.insert(
+      stateBlocks.end(), std::make_move_iterator(virtualBlocks.begin()),
+      std::make_move_iterator(virtualBlocks.end()));
+}
+
+inline void addBorrowedSourceBlock(
+    Planner &planner, size_t stateIndex, BlockInstructions block,
+    const std::vector<Instruction> *borrowed,
+    const std::set<uint16_t> &variableSites, const std::set<uint16_t> &dynamicOperands,
+    const std::set<uint16_t> *sharedBlockEntries = nullptr) {
+  if (!borrowed)
+    throw std::invalid_argument("borrowed source block is null");
+  if (stateIndex >= planner.virtualBlocks.size())
+    throw std::invalid_argument("source block state index is invalid");
+  auto virtualBlocks =
+      splitVirtualBlock(block, variableSites, dynamicOperands, sharedBlockEntries);
+  const DecodedSourceBlockKey key{stateIndex, block.entry};
+  if (!planner.decodedSourceBlocks
+           .emplace(key, DecodedSourceBlock{borrowed, nullptr})
+           .second)
     throw std::invalid_argument("source compact block was decoded more than once");
   auto &stateBlocks = planner.virtualBlocks[stateIndex];
   stateBlocks.insert(

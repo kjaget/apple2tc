@@ -186,6 +186,32 @@ int main() {
     }
   }
 
+  variant_plan::Planner borrowedPlanner;
+  borrowedPlanner.virtualBlocks.resize(1);
+  std::vector<variant_plan::Instruction> borrowedInstructions{
+      {0x0420, instruction(CPUInstKind::LDA, CPUAddrMode::Imm, 0x22, 2)},
+      {0x0422, instruction(CPUInstKind::RTS, CPUAddrMode::Implied, 0, 1)},
+  };
+  variant_plan::BlockInstructions borrowedBlock{
+      0x0420,
+      borrowedInstructions,
+      {0x0423},
+      false,
+      false,
+  };
+  variant_plan::addBorrowedSourceBlock(
+      borrowedPlanner, 0, borrowedBlock, &borrowedInstructions, {}, {});
+  const auto borrowedEntry =
+      borrowedPlanner.decodedSourceBlocks.find({0, 0x0420});
+  if (borrowedEntry == borrowedPlanner.decodedSourceBlocks.end() ||
+      borrowedEntry->second.borrowed != &borrowedInstructions ||
+      borrowedEntry->second.owned ||
+      &borrowedEntry->second.instructions() != &borrowedInstructions ||
+      borrowedPlanner.sourceInstructions(0, 0x0420).size() != 2) {
+    std::cerr << "production source blocks must borrow compact decoded instructions\n";
+    return EXIT_FAILURE;
+  }
+
   const auto sitesOnly = makeBlock({
       {0x0300, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},
       {0x0301, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},

@@ -748,7 +748,7 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     }
     for (const auto &[key, instructions] : planner.decodedSourceBlocks) {
       (void)key;
-      decodedInstructions += instructions.size();
+      decodedInstructions += instructions.instructions().size();
     }
     uint64_t keyedEntries = 0;
     for (const auto &[entry, table] : siteTables.entries) {
