@@ -90,7 +90,7 @@ void GenIR::genAsmBlock(const AsmBlock &asmBlock) {
 }
 
 void GenIR::genInst(uint16_t pc, const CPUInst &inst, const AsmBlock &asmBlock) {
-  selfModOperand_ = dis_->observedOperandChanged(pc);
+  selfModOperand_ = dis_->operandChanged(pc, true);
   pc_ = pc;
 
   for (unsigned i = 1, e = inst.size; i != e; ++i) {

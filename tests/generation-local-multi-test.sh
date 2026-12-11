@@ -241,7 +241,7 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
     check(changed, b"Incompatible run-data machine mapping")
     changed = copy.deepcopy(recording)
     del changed["Disk2Mounted"]
-    check(changed, b"Incompatible run-data machine mapping", "--disk2-rom=absent")
+    check(changed, b"Incompatible run-data machine mapping")
     for invalid_variants in (
         [{"pc": 0x10000, "opcodes": [0xea]}],
         [{"pc": 0x0300, "opcodes": [0x100]}],
@@ -263,8 +263,6 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
     inputs = [f"--run-data={first}", f"--run-data={second}"]
     missing = run(*inputs)
     assert missing.returncode != 0 and b"Recording lacks Disk2Mounted" in missing.stderr
-    accepted = run(*inputs, "--disk2-rom=absent")
-    assert accepted.returncode == 0, accepted.stderr
 
     image = directory / "code-at.b33"
     assembled = subprocess.run([str(pathlib.Path(apple2tc).parents[1] / "a6502" / "a6502"),
@@ -365,9 +363,7 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
     assert json.loads(mounted.read_text())["Disk2Mounted"] is True
     second.write_bytes(mounted.read_bytes())
     inputs = [f"--run-data={mounted}", f"--run-data={second}"]
-    assert run(*inputs, "--disk2-rom=present").returncode == 0
-    wrong = run(*inputs, "--disk2-rom=absent")
-    assert wrong.returncode != 0 and b"conflicts with recorded Disk2Mounted" in wrong.stderr
+    assert run(*inputs).returncode == 0
 
     rom = bytearray([0xea] * 0x1000)
     program = bytes([

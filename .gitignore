@@ -1,6 +1,14 @@
 build/
 build-release/
 cmake-build*/
+__pycache__/
+*.pyc
+decoded/bolo/exploration-*/
+*.perf
+perf.data*
+*.json~
+keys*.txt~
+.vscode/
 .idea/
 .DS_Store
 embuild/

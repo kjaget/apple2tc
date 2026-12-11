@@ -134,6 +134,12 @@ static void validateRunDataStartup(const std::vector<std::string> &paths, RunDat
           "assuming they match the supplied input binary\n");
 }
 
+static std::vector<std::string> sortedRunDataPaths(std::vector<std::string> paths) {
+  std::sort(paths.begin(), paths.end());
+  paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+  return paths;
+}
+
 static void printHelp() {
   fprintf(stderr, "syntax: %s [options] input_file\n", s_appPath);
   fprintf(stderr, "  -v<number>          Verbosity level\n");
@@ -141,7 +147,6 @@ static void printHelp() {
   fprintf(stderr, "  --asm               Generate asm listing (default)\n");
   fprintf(stderr, "  --simple-c          Generate simple C code\n");
   fprintf(stderr, "  --generation-local-validity  Generate Simple C with local validity checks\n");
-  fprintf(stderr, "  --disk2-rom=present|absent  Disk II state for a legacy recording\n");
   fprintf(stderr, "  --language-card     Enable language-card mapping (requires a new recording)\n");
   fprintf(stderr, "  --ir                Generate IR\n");
   fprintf(stderr, "  --irc1              Generate C1 representation of the IR\n");
@@ -191,7 +196,6 @@ int main(int argc, char **argv) {
   std::string inlineStrPath;
   std::string coveragePath;
   std::string knownDataPath;
-  std::optional<bool> disk2ROM;
   bool rom = false;
   for (int i = 1; i < argc; ++i) {
     if (strncmp(argv[i], "-v", 2) == 0 && strlen(argv[i]) == 3 && isdigit(argv[i][2])) {
@@ -213,16 +217,6 @@ int main(int argc, char **argv) {
     if (strcmp(argv[i], "--generation-local-validity") == 0) {
       action = Action::GenSimpleC;
       generationOutput = true;
-      continue;
-    }
-    constexpr char disk2ROMArg[] = "--disk2-rom=";
-    if (strncmp(argv[i], disk2ROMArg, sizeof(disk2ROMArg) - 1) == 0) {
-      const char *value = argv[i] + sizeof(disk2ROMArg) - 1;
-      if (disk2ROM || (strcmp(value, "present") != 0 && strcmp(value, "absent") != 0)) {
-        fprintf(stderr, "--disk2-rom must be specified once as present or absent\n");
-        return 2;
-      }
-      disk2ROM = strcmp(value, "present") == 0;
       continue;
     }
     if (strcmp(argv[i], "--language-card") == 0) {
@@ -308,17 +302,13 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  if (runDataPaths.size() > 1) {
-    if (generationOutput) {
-      runDataPath = *std::min_element(runDataPaths.begin(), runDataPaths.end());
-    } else {
-      fprintf(stderr,
-              "Multiple --run-data files require local-validity Simple C output\n");
-      return 2;
-    }
-  } else if (!runDataPaths.empty()) {
-    runDataPath = runDataPaths.front();
+  runDataPaths = sortedRunDataPaths(std::move(runDataPaths));
+  if (runDataPaths.size() > 1 && !generationOutput) {
+    fprintf(stderr,
+            "Multiple --run-data files require local-validity Simple C output\n");
+    return 2;
   }
+  runDataPath = runDataPaths.empty() ? std::string() : runDataPaths.front();
 
   if (inputPath.empty()) {
     fprintf(stderr, "Not enough arguments\n");
@@ -341,11 +331,7 @@ int main(int argc, char **argv) {
       fprintf(stderr, "generation output requires --run-data\n");
       return 2;
     }
-  } else if (disk2ROM) {
-    fprintf(stderr, "--disk2-rom requires generation output\n");
-    return 2;
   }
-
   if (languageCard && action != Action::GenSimpleC && action != Action::GenIRC1) {
     fprintf(stderr, "--language-card requires --simple-c or --irc1\n");
     return 2;
@@ -367,16 +353,13 @@ int main(int argc, char **argv) {
     std::optional<bool> selectedDisk2ROM;
     if (generationOutput) {
       const auto runData = runDataCache.get(runDataPath);
-      if (!runData->disk2Mounted && !disk2ROM) {
-        fprintf(stderr, "Recording lacks Disk2Mounted; specify --disk2-rom=present or absent "
-                        "or collect a new recording\n");
+      if (!runData->disk2Mounted) {
+        fprintf(stderr,
+                "Recording lacks Disk2Mounted; compact it with "
+                "runtrim.py --compact --disk2-mounted=true|false\n");
         return 2;
       }
-      if (runData->disk2Mounted && disk2ROM && *runData->disk2Mounted != *disk2ROM) {
-        fprintf(stderr, "--disk2-rom conflicts with recorded Disk2Mounted\n");
-        return 2;
-      }
-      selectedDisk2ROM = disk2ROM ? disk2ROM : runData->disk2Mounted;
+      selectedDisk2ROM = runData->disk2Mounted;
       if (rom) {
         for (const auto &path : runDataPaths) {
           const auto recording = runDataCache.get(path);
@@ -393,6 +376,7 @@ int main(int argc, char **argv) {
                   return 2;
                 }
               }
+
             }
           }
         }
@@ -446,9 +430,7 @@ int main(int argc, char **argv) {
       dis->setCompactAsmBlockStore(compactBlockStore);
       std::vector<std::string> sourcePaths = runDataPaths;
       if (sourcePaths.empty())
-        sourcePaths.push_back(runDataPath);
-      std::sort(sourcePaths.begin(), sourcePaths.end());
-      sourcePaths.erase(std::unique(sourcePaths.begin(), sourcePaths.end()), sourcePaths.end());
+        sourcePaths = sortedRunDataPaths({runDataPath});
       bool firstState = true;
       for (const auto &sourcePath : sourcePaths) {
         a2tc_timing::Timer timing("find representatives");

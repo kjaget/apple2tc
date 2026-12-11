@@ -13,7 +13,6 @@
 #include "Timing.h"
 
 #include <algorithm>
-#include <cstdarg>
 #include <cstdlib>
 #include <functional>
 #include <numeric>
@@ -22,43 +21,6 @@
 #include "apple2tc/apple2plus_rom.h"
 #include "apple2tc/support.h"
 #include "nlohmann/json.hpp"
-
-class SimpleCWriter {
-public:
-  explicit SimpleCWriter(FILE *file) : file_(file) {}
-  explicit SimpleCWriter(std::string *text) : text_(text) {}
-
-  int vprint(const char *format, va_list args) {
-    if (file_)
-      return vfprintf(file_, format, args);
-
-    va_list sizeArgs;
-    va_copy(sizeArgs, args);
-    const int size = vsnprintf(nullptr, 0, format, sizeArgs);
-    va_end(sizeArgs);
-    if (size < 0)
-      throw std::runtime_error("failed to format generated C block");
-
-    std::vector<char> buffer(static_cast<size_t>(size) + 1);
-    const int written = vsnprintf(buffer.data(), buffer.size(), format, args);
-    if (written != size)
-      throw std::runtime_error("failed to format generated C block");
-    text_->append(buffer.data(), static_cast<size_t>(written));
-    return written;
-  }
-
-private:
-  FILE *file_ = nullptr;
-  std::string *text_ = nullptr;
-};
-
-static int fprintf(SimpleCWriter *f, const char *format, ...) {
-  va_list args;
-  va_start(args, format);
-  const int result = f->vprint(format, args);
-  va_end(args);
-  return result;
-}
 
 namespace {
 
@@ -314,8 +276,6 @@ void Disas::printMemoryDefinitions(FILE *f) {
 
 void Disas::printSimpleC(FILE *f) {
   printSimpleCPrologue(f);
-  SimpleCWriter writer(f);
-
   fprintf(f, "\n");
   fprintf(f, "void run_emulated(unsigned run_cycles) {\n");
   fprintf(f, "  bool branchTarget = true;\n");
@@ -330,7 +290,7 @@ void Disas::printSimpleC(FILE *f) {
     ++it;
     if (!canDecodeCode(block.addr()))
       continue;
-    printSimpleCRange(&writer, block);
+    printSimpleCRange(f, block);
   }
 
   fprintf(f, "    default:\n");
@@ -618,7 +578,6 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   prologueTiming.report();
 
   a2tc_timing::Timer bodyTiming("emit bodies and switch");
-  SimpleCWriter writer(f);
   fprintf(f, "\nvoid run_emulated(unsigned run_cycles) {\n");
   fprintf(f, "  bool branchTarget = true;\n");
   fprintf(f, "  s_remaining_cycles += (int)run_cycles;\n");
@@ -663,11 +622,8 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     bool fallsThrough = true;
     for (size_t i = virtualBlock.instructionBegin; i < virtualBlock.instructionEnd; ++i) {
       const auto &[pc, instruction] = instructions[i];
-      fallsThrough = state.printSimpleCInst(
-          &writer, pc, instruction,
-          dynamicOperands.count(pc) || state.languageCard_ ||
-              (state.runData_ && state.runData_->firstInstructions),
-          &dynamicOperands);
+      fallsThrough =
+          state.printSimpleCInst(f, pc, instruction, &dynamicOperands);
     }
     if (fallsThrough) {
       std::optional<uint16_t> next = virtualBlock.fallthroughEntry;
@@ -932,35 +888,44 @@ static bool introducedBlockIsStable(
 }
 
 
-void Disas::printSimpleCRange(SimpleCWriter *f, const AsmBlock &block) {
+namespace {
+template <typename Block>
+void printSimpleCBlock(FILE *f, Disas *disas, const Block &block) {
   if (block.misaligned())
     fprintf(f, "    // WARNING: misaligned block\n");
   fprintf(f, "    case 0x%04x: // [$%04X..$%04X] %4u bytes\n",
           block.addr(), block.addr(), block.endAddr() - 1, block.size());
-  fprintf(f, "      CYCLES(0x%04x, %u);\n", block.addr(), block.baseCycles(this));
+  fprintf(f, "      CYCLES(0x%04x, %u);\n", block.addr(), block.baseCycles(disas));
 
-  bool fall = false;
-  for (const auto &[pc, inst] : block.instructions(this))
-    fall = printSimpleCInst(f, pc, inst, languageCard_ || (runData_ && runData_->firstInstructions));
+  bool fall = true;
+  for (const auto &[pc, inst] : block.instructions(disas))
+    fall = disas->printSimpleCInst(f, pc, inst);
   if (fall) {
-    const AsmBlock *fallBlock = block.getFallBlock();
+    const Block *fallBlock = block.getFallBlock(disas);
     assert(fallBlock && "we fell, so there must be a fall block");
     fprintf(f, "      s_pc = 0x%04x;\n      break;\n", fallBlock->addr());
   }
 }
+}
+
+void Disas::printSimpleCRange(FILE *f, const AsmBlock &block) {
+  printSimpleCBlock(f, this, block);
+}
 
 bool Disas::printSimpleCInst(
-    SimpleCWriter *f,
+    FILE *f,
     uint16_t pc,
     CPUInst inst,
-    bool dynamicOperand,
-    const std::set<uint16_t> *localDynamicOperands) {
+    const std::set<uint16_t> *dynamicOperands) {
   bool fall = true;
   scSelfModOperand_ = false;
+  const bool dynamicOperand =
+      (dynamicOperands && dynamicOperands->count(pc)) || languageCard_ ||
+      (runData_ && runData_->firstInstructions);
   scDynamicOperand_ = dynamicOperand;
   scPC_ = pc;
 
-  if (localDynamicOperands && localDynamicOperands->count(pc)) {
+  if (dynamicOperands && dynamicOperands->count(pc)) {
     fprintf(f, "      // WARNING: operand self modification.\n");
     scSelfModOperand_ = true;
   }
@@ -968,7 +933,7 @@ bool Disas::printSimpleCInst(
   if (selfModifers_.count(pc))
     fprintf(f, "      // WARNING: performs self modification.\n");
 
-  if (observedOperandChanged(pc)) {
+  if (operandChanged(pc, true)) {
     fprintf(f, "      // WARNING: operand self modification.\n");
     scSelfModOperand_ = true;
   }

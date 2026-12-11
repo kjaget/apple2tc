@@ -28,8 +28,6 @@
 // Forward declarations.
 class Disas;
 class SimpleCGenerationPlan;
-class SimpleCWriter;
-
 struct Range {
   uint16_t from;
   /// Inclusive end of range.
@@ -648,13 +646,9 @@ public:
     return std::nullopt;
   }
 
-  bool observedOperandChanged(uint16_t pc) const {
-    if (!observedCode_.count(pc) || !runData_ || !runData_->firstInstructions)
+  bool operandChanged(uint16_t pc, bool requireObserved) const {
+    if (requireObserved && !observedCode_.count(pc))
       return false;
-    auto it = runData_->firstInstructions->find(pc);
-    return it != runData_->firstInstructions->end() && it->second.operandChanged;
-  }
-  bool recordedOperandChanged(uint16_t pc) const {
     if (!runData_ || !runData_->firstInstructions)
       return false;
     auto it = runData_->firstInstructions->find(pc);
@@ -783,17 +777,17 @@ private:
   void printAsmCodeRange(const AsmBlock &block, std::optional<uint32_t> &lastAddr);
   void printAsmDataRange(Range r);
 
+public:
   void printSimpleCPrologue(FILE *f, std::optional<bool> disk2ROM = std::nullopt);
   void printSimpleCEpilogue(FILE *f);
-  void printSimpleCRange(SimpleCWriter *f, const AsmBlock &block);
+  void printSimpleCRange(FILE *f, const AsmBlock &block);
   /// \return true if the generated instruction "falls through" to whatever
   ///     follows.
   bool printSimpleCInst(
-      SimpleCWriter *f,
+      FILE *f,
       uint16_t pc,
       CPUInst inst,
-      bool dynamicOperand = false,
-      const std::set<uint16_t> *localDynamicOperands = nullptr);
+      const std::set<uint16_t> *dynamicOperands = nullptr);
   std::string simpleCRead(CPUInst inst) const;
   static const char *simpleCReadOp(CPUInst inst);
   static const char *simpleCWriteOp(CPUInst inst);

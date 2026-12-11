@@ -113,7 +113,7 @@ std::set<uint16_t> computeDynamicOperands(
           stateInstruction[pc] = inst;
         }
 
-        if (pc < 0xC000 && state.recordedOperandChanged(pc))
+        if (pc < 0xC000 && state.operandChanged(pc, false))
           dynamicOperands.insert(pc);
         if (inst.size <= 1)
           continue;
