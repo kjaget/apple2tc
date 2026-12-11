@@ -870,6 +870,516 @@ Keep only the phase timing behind `A2TC_TIMING`. Delete:
 
 Remove temporary benchmark output and profiler files from the workspace.
 
+## Stage R0: runtime review baseline and measurement
+
+P0-P5 optimized the memory-oriented representation. The remaining runtime
+problem is different: long optimized builds spend CPU on repeated
+representative disassembly and several planner-wide scans. The following
+baseline was collected after P5 from a Debug build and a Release build:
+
+| Workload | Build | Wall | Max RSS | Emit |
+| --- | --- | ---: | ---: | ---: |
+| one-256 | Release | not a timing bottleneck | use for correctness | small |
+| first2048 | Debug | 36.39 s | 225 MiB | not representative of optimized STL |
+| first2048 | Release | 4.00 s | 224 MiB | 1.860 s |
+| four-source | Debug | 43.40 s | 340 MiB | 24.903 s |
+| four-source | Release | 4.82 s | 339 MiB | 2.533 s |
+| first8000 compact | Release | 32.91 s | 1.25 GiB | 14.756 s |
+| compact full | Release | 71.61 s | 2.41 GiB | 30.833 s |
+
+Release four-source phase time:
+
+```text
+dynamic operands       0.766 s
+virtual blocks         0.416 s
+body intern            0.265 s
+site tables            0.395 s
+generation safety      0.473 s
+body/switch emission   0.129 s
+```
+
+Release first8000 phase time:
+
+```text
+dynamic operands       6.734 s
+virtual blocks         2.499 s
+body intern            1.784 s
+site tables            2.244 s
+generation safety      0.425 s
+body/switch emission   0.632 s
+```
+
+The current Release profile on four-source attributes about:
+
+* 18% to `computeDynamicOperands`;
+* 7% to `buildSiteTables`;
+* 6% to `markUnmaterializedFirstObservations`;
+* 6% to `decodeInst`;
+* 5% to `internBodies`;
+* 4% to malloc work;
+* 3% to compact-block store operations.
+
+Debug is still useful for cache/allocator defects, but Release is the release
+acceptance build. Do not accept a container rewrite because it wins only with
+`-O0`.
+
+### R0.1 Split per-state timing into materialization and disassembly work
+
+Wrap separate `A2TC_TIMING` scopes around:
+
+1. state construction/materialization;
+2. `Disas::run` branch discovery;
+3. `identifyAsmBlocks`;
+4. `cacheDisassemblyBodies`;
+5. `compactGenerationBlocks`;
+6. release of transient state.
+
+The existing `per-state disassembly` timer remains as the total.
+
+Add:
+
+* decoded-body cache hits/misses/signature bytes;
+* compact-store inserted/existing block counts;
+* decoded instructions and basic-block counts per state;
+* one final aggregate line so a 6,500-state run does not require parsing every
+  per-state line.
+
+Keep every new measurement behind `A2TC_TIMING`.
+
+Acceptance:
+
+* generated C is byte-identical;
+* normal stderr is unchanged;
+* first256 reports every phase;
+* Release four-source and first8000 reports aggregate state counts and totals.
+
+### R0.2 Establish the short runtime matrix
+
+Use this matrix for all R-stage iteration:
+
+| Fixture | Build | Use |
+| --- | --- | --- |
+| first256 | Debug + Release | output identity and very fast smoke timing |
+| three first256 | Release | multi-source safety and ordering |
+| first2048 | Release | representative growth and planner/runtime signal |
+| exploration-only | Release | different layout and source shape |
+| four-source | Release + Debug | main CPU profile |
+| first8000 compact | Release | long-run acceptance |
+| compact full | Release | optional final-only check |
+
+Use `runtrim.py` to create a 128/256-generation copy of an exploration file
+when a 30-second four-source profile is too slow for an iteration.
+
+For each run report Debug and Release wall/RSS separately, generated-C SHA-256,
+representatives, compact blocks, virtual blocks, unique bodies, dynamic
+operand PCs, candidate/final site rows, and cache hits/misses.
+
+### R0.3 Freeze correctness oracles
+
+Before R1:
+
+* retain the existing first256 and multi-source SHA-256 assertions;
+* capture normalized first2048 output after removing no more than the
+  deterministic summary header if that header gains runtime counters;
+* capture first8000 and four-source SHA-256 outside the repository;
+* run input-order reversal;
+* retain the `variant-plan-test` collision, split, row-limit, and greedy-site
+  tests.
+
+No R-stage may update an output digest without a documented semantic
+requirement.
+
+## Stage R1: remove repeated planner indexing and observation copies
+
+This stage is the highest-confidence Release CPU work. It should be completed
+before changing disassembly parallelism.
+
+### R1.1 Replace dynamic-operand observation expansion with a dense aggregator
+
+Current `computeDynamicOperands` retains 3,802,090 state observations in the
+four-source workload and 14.433 s on the compact full Release run. The caller
+does not need one retained observation per state. It needs only:
+
+* decode-shape conflict validation for the same state/PC;
+* recorded/self-modified dynamic evidence;
+* the first operand value for each compatible source/PC/shape and a flag when
+  a later matching shape differs.
+
+Implement:
+
+1. A reusable 65,536-entry `uint32_t` PC-to-candidate index initialized to
+   `0xFFFFFFFF`, plus a vector of compact `PcOperandEvidence`.
+2. Each candidate holds at most a small list of source-local shape/value
+   records, not one record per state. If more than a fixed small number of
+   shapes occur at one PC, append exactly and preserve conflict semantics;
+   do not silently cap.
+3. A reusable state-stamp array for duplicate decode detection in the current
+   state. Advance the stamp per state rather than clearing 64 KiB.
+4. While streaming compact instructions, compare shape and up to two operand
+   bytes directly against the source-local record. Mark `dynamicOperands` on
+   the first differing operand and skip later storage for that PC.
+5. Keep generation of the `sparse_operand_observations` timing value, but
+   redefine it to report `candidate PCs`, `shape records`, and `instruction
+   visits`; the old 3.8-million-observation value should disappear.
+
+Do not reintroduce `StateCode`, generation aliases, or provenance.
+
+Acceptance:
+
+* existing dynamic-operand, multi-operand, and source-local safety fixtures
+  pass;
+* first256 and four-source C are byte-identical;
+* Release four-source dynamic-operand time improves by at least 30% from
+  0.766 s;
+* compact-full dynamic-operand time improves by at least 30% from 14.433 s;
+* peak RSS does not increase.
+
+### R1.2 Split borrowed source blocks without instruction copies
+
+`collectVirtualBlocks` still copies every decoded instruction into
+`BlockInstructions` before borrowing the original vector. Replace
+`BlockInstructions` in the production planner with a view:
+
+```text
+entry
+const DecodedInstructionBody &instructions
+successors/count/flags
+```
+
+`splitVirtualBlock` must accept an instruction iterator/range and refer to the
+borrowed body. The synthetic unit-test overload may continue owning a vector.
+Do not copy the source vector before splitting.
+
+Acceptance:
+
+* add a test with a three-way split and assert all virtual blocks refer to
+  the original vector;
+* `decoded_instructions` remains unchanged and no temporary instruction-copy
+  counter is needed;
+* first256/four-source digests match;
+* Release `virtual blocks` improves by at least 15% from 0.416 s on
+  four-source and by at least 15% from 2.499 s on first8000.
+
+### R1.3 Replace `decodedSourceBlocks` map lookup with state-local slots
+
+Add `sourceSlot` to `VirtualBlock`. Store one ordered vector of borrowed source
+blocks per state, then make `Planner::sourceInstructions(state, slot)` an
+O(1) bounds check. Keep `sourceBlock` entry separately because ROM safety,
+fallthrough lookup, and emission diagnostics use the address.
+
+Retain the `std::map` interface only for the old synthetic tests or delete it
+after tests are migrated. Production `DecodedSourceBlockKey` lookup should be
+absent.
+
+Acceptance:
+
+* tests cover invalid state/slot and range boundaries;
+* the 1.49-million-virtual-block four-source planner no longer performs a
+  `std::map` lookup in `sourceInstructions`;
+* first256/four-source C is byte-identical;
+* `sourceInstructions`, `instructionRange`, and planner virtual-block CPU share
+  fall in the Release profile.
+
+### R1.4 Remove per-observation site-set allocations
+
+In the first site-table pass, do not call `sitesIn()` into a fresh
+`std::set<uint16_t>` for every virtual block. Add a non-allocating iterator
+that yields opcode and eligible non-dynamic operand site addresses, then
+insert directly into `sitesByEntry[entry]`.
+
+Keep the union behavior and ascending-address order unchanged.
+
+Acceptance:
+
+* all greedy-site, 255/256-row, overlap, and dynamic-operand tests pass;
+* no new body/table ordering;
+* Release `site tables` improves by at least 15% on four-source and
+  first8000.
+
+### R1.5 Hash exact site-row candidates without a fresh tuple vector
+
+The four-source build still visits 1,494,970 duplicate site observations to
+produce 2,908 unique relationships. Replace the second-pass tuple allocation
+with:
+
+* a deterministic hash of the entry's sorted site addresses and state bytes;
+* an entry-local bucket of existing row IDs;
+* exact byte-by-byte comparison against the stored row on hash collision;
+* construction of the final `std::vector<uint8_t>` only on the first unique
+  row.
+
+Preserve the final `std::map<vector<uint8_t>,int>` and its row order. A hash
+is never a correctness decision. Test forced collisions.
+
+Acceptance:
+
+* candidate/final row semantics remain unchanged;
+* forced-collision test distinguishes differing tuples and detects
+  differing-body conflicts;
+* four-source generated C is byte-identical;
+* malloc samples or site-table time falls measurably on four-source.
+
+## Stage R2: make disassembly/cache lookups O(1) or near O(1)
+
+Use memory headroom only where a profile from R0 shows the cost remains.
+
+### R2.1 Add a packed memory-mapping table
+
+Add a shared `std::array<uint64_t, 2048>` two-bit-per-address table to each
+`Disas`:
+
+* `00` unmapped;
+* `01` writable;
+* `10` read-only.
+
+Update it in `addMemRange`. Use it for `memoryWritability`, mappedness checks,
+disassembly-body signature construction, and the hot planner safety queries.
+Keep `memRanges_` for range ownership, overlap checking, diagnostics, and
+coverage.
+
+Expected memory cost is 16 KiB per retained `Disas`: about 10 MiB for the
+four-source run and about 52 MiB for the compact full recording. P2/P4 savings
+are large enough to spend this explicitly.
+
+Acceptance:
+
+* mapped/unmapped and writable/read-only tests at `MemRange` boundaries,
+  `$0000`, `$FFFF`, I/O, ROM, Disk II ROM, and materialized projection bytes;
+* normal diagnostics and `canDecodeCode` behavior are unchanged;
+* peak-RSS increase remains below 64 MiB on compact full;
+* `findMemRange`/`memoryWritability` CPU time and total Release first2048 or
+  first8000 time improve.
+
+If the profiler no longer attributes meaningful time to mappedness lookup,
+skip this task.
+
+### R2.2 Replace ordered disassembly-body cache with exact hash buckets
+
+`DisassemblyBodySignature` is currently compared through
+`std::map`, including a vector lexicographic comparison. Replace it with an
+unordered table keyed by:
+
+* start/end;
+* exact memory-byte range;
+* mapping/capability/context hash;
+* an exact equality collision check.
+
+Store the computed 64-bit body hash in the signature to avoid recomputing on
+lookups. Reserve buckets from a measured prior cache size. Consider a
+sharded small table if R3 parallelism is later enabled.
+
+Acceptance:
+
+* extend `disassembly-reuse-test.cpp` with forced hash collisions and
+  different mapping/observed contexts;
+* hit/miss counts remain semantically identical;
+* generated C is byte-identical;
+* cache signature construction, allocation, and lookup improve enough to
+  justify any memory increase.
+
+### R2.3 Move opcode evidence collection fully into compaction
+
+The current streamed P5 path still creates `GenerationObservation` and scans
+compact blocks to populate opcode evidence. Instead, while
+`compactGenerationBlocks` already iterates each `AsmBlock` and decoded body,
+merge opcode values directly into a caller-supplied aggregate or a small
+per-state map.
+
+Keep `GenerationObservation::opcodeEvidence` only if observation interning
+still consumes it; otherwise remove that redundant per-observation map.
+
+Acceptance:
+
+* there is no second decoded-block scan solely for opcode evidence;
+* `collectOpcodeEvidence` contains only source/first/generated-segment merging
+  and already-streamed values;
+* opcode evidence and changed-site sets are identical;
+* P5 first256/four-source digests remain unchanged.
+
+### R2.4 Dense source-local first-observation index
+
+`markUnmaterializedFirstObservations` currently builds a per-source
+`std::map<uint16_t, vector<Site>>` by walking every virtual block.
+
+Build a compact 65,536-slot first-offset index and a flat `Site` vector:
+
+1. Use the run-data's `FirstInstructions` PCs as the only valid slots.
+2. While collecting/interning virtual blocks, append sites for an instruction
+   only when its PC is in that first-observation set.
+3. Preserve state index and entry.
+4. Use a `std::bitset<65536>` or direct table for `dynamicOperands`.
+
+If this cannot be folded into the planner without another complete pass,
+skip it and retain the current exact implementation.
+
+Acceptance:
+
+* multi-source unmaterialized operand, stable/unstable introduced block, and
+  source-order reversal tests pass;
+* no source-local first observation becomes allowed by another source;
+* four-source generation-safety time improves by at least 30% from 0.473 s
+  Release.
+
+## Stage R3: parallel representative disassembly
+
+Do this after R1/R2 serial improvements, because it is the largest
+implementation and synchronization risk.
+
+The P6 data shows about 18 s of first8000 and 41 s of compact-full wall time
+outside the already-timed planner/emitter phases. Representative
+disassembly/materialization is the only large remaining serial block.
+
+### R3.1 Refactor state materialization into an ordered task result
+
+Extract the current loop body into a function that takes:
+
+* source path/index;
+* representative generation index;
+* shared immutable binary/ROM and projection;
+* representative values;
+* code-at edges and mapping options;
+* read-only shared run data.
+
+Return a `shared_ptr<Disas>` placed into an explicit output index, not push
+order. The serial task runner must produce byte-identical state ordering.
+
+Acceptance:
+
+* serial `jobs=1` output and every existing test are unchanged;
+* no task captures `Disas`'s mutable global state by reference;
+* source/representative index remains deterministic and available in
+  diagnostics.
+
+### R3.2 Make disassembly/body/compact caches safe for concurrent use
+
+Prefer sharding over one global lock:
+
+1. `DisassemblyBodyCache`: shard by signature hash, with exact lock-protected
+   equality on each bucket.
+2. `CompactAsmBlockStore`: protect intern map/deque mutation, or use a
+   thread-safe insertion facade that returns a stable handle.
+3. Keep all `Disas` state per task.
+4. Use only atomics for hit/miss counters.
+
+Do not make `compactBlock()` or planner read methods lock; no planner reads
+begin until all workers finish.
+
+Acceptance:
+
+* ThreadSanitizer-style or stress runs at 1, 2, 4, and 8 workers produce
+  byte-identical C for three- and four-source inputs;
+* repeated 10-run jobs=4 checks produce stable SHA-256;
+* cache hit/miss totals equal serial execution;
+* compact-block handle insertion order may differ internally, but table/body
+  order and output must not.
+
+### R3.3 Add bounded worker control
+
+Add a hidden `--generation-jobs=<N>` option or
+`A2TC_GENERATION_JOBS=<N>` environment setting. Start at N=1 by default until
+validated. Reject zero and values greater than a fixed memory-safe cap.
+
+Task queue behavior:
+
+* preserve deterministic completion storage by `(source order, representative
+  order)`;
+* cap the number of materialized workers so transient state does not grow with
+  the whole state count;
+* execute long/short tasks in source/reprepresentative order; do not merge
+  generation timelines.
+
+Budget for this memory-for-speed trade:
+
+* jobs=2: allow first8000 peak up to 1.75 GiB and compact full up to 3.25 GiB;
+* jobs=4: allow first8000 up to 2.25 GiB and compact full up to 4.0 GiB;
+* reject the worker count/configuration if peak RSS or system-memory
+  feasibility exceeds the machine budget.
+
+### R3.4 Benchmark and select the default
+
+Run Release first2048, four-source, first8000, and compact full at 1/2/4
+workers. Report:
+
+* wall, user CPU, max RSS;
+* speedup from serial;
+* body-cache lock contention if available;
+* exact output digest;
+* replay and unsupported-reason equality.
+
+Make the default greater than one only if:
+
+* four-source and first8000 improve by at least 1.35x with no correctness
+  change;
+* compact full improves by at least 1.5x, or first8000 improves by at least
+  1.6x;
+* RSS remains below the explicit budget above;
+* the 1-worker result remains byte-identical for debugging.
+
+## Stage R4: consolidate repeated planner scans
+
+Only implement after R1-R3. Profile again; do not preempt a working
+parallelism change with more representation churn.
+
+### R4.1 Record reusable virtual-block classifications
+
+While collecting virtual blocks, optionally retain:
+
+* entry decode status;
+* body source;
+* variable site addresses/slab;
+* ROM/fixed-byte scan facts;
+* invalid/unexecuted filter state;
+* first-observation PC membership.
+
+The second site-table and generation-safety passes should consume these
+classifications instead of rereading every compact block and instruction.
+This is an aggregate, not a semantic evidence graph: do not add provenance,
+generation aliases, or source histories.
+
+Acceptance:
+
+* site-table and safety reasons stay exact;
+* no duplicate semantic inventory exists;
+* memory cost is reported per virtual block and accepted only if the
+  corresponding Release CPU phase falls.
+
+### R4.2 Combine entry opcode/base/safety loops
+
+The current emitter scans compact blocks repeatedly for base mismatches,
+entry opcodes, ROM support, observed-code matching, and introduced-block
+stability. After R4.1, fold reads that do not depend on the site table into one
+deterministic pass. Preserve the exact first reason selected for every entry.
+
+Acceptance:
+
+* all verbose unsupported reasons match before/after;
+* generation safety time improves by at least 25%;
+* first8000/four-source C and runtime replay match.
+
+## Stage R5: runtime release validation
+
+Run the R0 matrix at Debug and Release. Required report:
+
+* Debug and Release wall/RSS;
+* per-state aggregate and emit phase totals;
+* representative/compact/virtual/body/site-row counts;
+* dynamic operand candidate/shape counts;
+* planner source-slot, source-copy, and decoded-copy totals;
+* body-cache hits/misses and compact-store intern hit ratio;
+* worker count/CPU/RSS for 1/2/4 jobs;
+* generated-C SHA-256 and unsupported reasons;
+* Bolo 728-frame `$9E17` replay.
+
+Targets:
+
+* Release four-source remains byte-identical and does not regress from 4.82 s.
+* Release first8000 reaches below 20 s.
+* Release compact full reaches below 45 s.
+* Debug four-source is optional; it should improve, but Release is the runtime
+  acceptance build.
+* No stage may introduce an unbounded memory structure or restore per-state
+  semantic provenance.
+
 ## 5. Executor order and stop points
 
 A simpler model should implement tasks in this order:
@@ -887,6 +1397,14 @@ A simpler model should implement tasks in this order:
    cost.
 10. P5 only if final profiles still show repeated aggregate scans.
 11. P6.
+12. R0 instrumentation and Release/Debug baselines.
+13. R1.1, R1.2, R1.3; stop if Release planner time is not measurably lower.
+14. R1.4 and R1.5 only if site-table profile remains above 5%.
+15. R2.1 and R2.2 only if mappedness/cache lookup still appears in perf.
+16. R2.3 and R2.4 while preserving exact evidence semantics.
+17. R3.1-R3.4; keep the 1-worker path as the default until gates pass.
+18. R4 only if post-parallelism emit/safety scanning is still material.
+19. R5.
 
 Do not start by rewriting `GenerationState` canonicalization or by loading
 fewer ROM bytes. The baseline shows representative discovery itself is cheap;
