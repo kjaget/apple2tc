@@ -1240,6 +1240,12 @@ Acceptance:
 * cache signature construction, allocation, and lookup improve enough to
   justify any memory increase.
 
+R2.2 implementation status: completed. `DisassemblyBodyCache` now uses exact
+hash buckets with forced-collision coverage and exact signature equality.
+Four-source emit changed from 1.508 s to 1.495 s and first2048 emit from
+1.860 s to 1.169 s in the measured runs; cache semantics and digests remain
+unchanged.
+
 ### R2.3 Move opcode evidence collection fully into compaction
 
 The current streamed P5 path still creates `GenerationObservation` and scans

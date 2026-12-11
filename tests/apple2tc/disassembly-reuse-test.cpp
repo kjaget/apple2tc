@@ -23,6 +23,7 @@ static DisassemblyBodySignature signature() {
       0x1003,
       {0xad, 0x00, 0x20},
       0x123456789abcdef0,
+      0,
   };
 }
 
@@ -53,4 +54,18 @@ int main() {
 
   check(cache.hits() == 1 && cache.misses() == 3,
         "cache accounting reflects exact hits and invalidating changes");
+
+  DisassemblyBodyCache collisionCache(
+      [](const DisassemblyBodySignature &) -> uint64_t { return 1; });
+  const auto collisionA = signature();
+  auto collisionB = collisionA;
+  collisionB.contextHash ^= 0x55;
+  const auto bodyA = collisionCache.insert(
+      collisionA, {{0x1000, CPUInst{CPUInstKind::LDA, CPUAddrMode::Implied, 0, 1}}});
+  const auto bodyB = collisionCache.insert(
+      collisionB, {{0x1000, CPUInst{CPUInstKind::STA, CPUAddrMode::Implied, 0, 1}}});
+  check(bodyA != bodyB, "forced hash collisions preserve distinct bodies");
+  check(collisionCache.find(collisionA) == bodyA &&
+            collisionCache.find(collisionB) == bodyB,
+        "forced hash collisions use exact signature equality");
 }
