@@ -1269,7 +1269,7 @@ Only after S4.7 passes.
     `generation-local-fallthrough-split-test.sh`, and
     `generation-local-behavior-test.py` all pass.
 
-  * [ ] **S5.4.2 Replace the introduced-block compatibility check without
+  * [x] **S5.4.2 Replace the introduced-block compatibility check without
     semantic types.** Keep the policy, but reduce its representation:
 
     - Require `validLocalBlock` semantics inline or in a single
@@ -1288,6 +1288,13 @@ Only after S4.7 passes.
     `generation-local-multi-test.sh` must retain their current result and
     reason text. No separate I/O/ROM/writable/unmapped data structure is
     needed.
+    Result: replaced `memoryKindAt` with `Disas::memoryWritability` comparison
+    in `introducedBlockIsStable`. The existing `validLocalBlock` already meets
+    the complete-block requirement, so no new `VariantPlan` helper was added.
+    Verification: `generation-local-multi-test.sh` passes, with the `$0710`
+    stable and unstable cases unchanged. Keyed Bolo output (1857754 bytes, md5
+    9c0d1dd3...) is byte-identical to baseline, and the variants output is
+    unchanged.
 
   * [ ] **S5.4.3 Reduce shared evidence to opcode observations and move it
     into `VariantPlan`.** `collectSharedEvidence` currently produces exactly

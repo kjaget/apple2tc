@@ -667,16 +667,6 @@ static bool validLocalBlock(const CompactAsmBlock &block, Disas &state, uint16_t
   return !simpleCInstFallsThrough(instructions.back().second) || block.getFallBlock(&state);
 }
 
-static semantic_body::MemoryKind memoryKindAt(const Disas &state, uint16_t address) {
-  if (address >= 0xC000 && address < 0xC100)
-    return semantic_body::MemoryKind::IO;
-  for (const auto &range : state.memRanges())
-    if (range.inside(address))
-      return range.writable ? semantic_body::MemoryKind::Writable
-                            : semantic_body::MemoryKind::ReadOnly;
-  return semantic_body::MemoryKind::Unmapped;
-}
-
 static bool introducedBlockIsStable(
     const Disas &base, const std::vector<Disas *> &states, const Disas &source,
     const CompactAsmBlock &sourceBlock) {
@@ -684,12 +674,13 @@ static bool introducedBlockIsStable(
     for (unsigned offset = 0; offset < instruction.size; ++offset) {
       const uint16_t address = static_cast<uint16_t>(pc + offset);
       const uint8_t expected = source.peek(address);
-      const auto expectedMapping = memoryKindAt(source, address);
-      if (base.peek(address) != expected || memoryKindAt(base, address) != expectedMapping)
+      const auto expectedWritability = source.memoryWritability(address);
+      if (base.peek(address) != expected ||
+          base.memoryWritability(address) != expectedWritability)
         return false;
       for (const Disas *state : states)
         if (state->peek(address) != expected ||
-            memoryKindAt(*state, address) != expectedMapping)
+            state->memoryWritability(address) != expectedWritability)
           return false;
     }
   return true;
