@@ -308,7 +308,6 @@ SiteTableInventory buildSiteTables(
                         bool filtered) {
     if (filtered || conflictingEntries.count(entry))
       return;
-    ++inventory.candidateObservations;
     const Disas &state = *states.at(stateIndex);
     const auto &siteAddresses = siteAddressesByEntry.at(entry);
     std::vector<uint8_t> tuple;
@@ -316,7 +315,9 @@ SiteTableInventory buildSiteTables(
     for (uint16_t address : siteAddresses)
       tuple.push_back(state.peek(address));
     auto [row, inserted] = rowsByEntry[entry].emplace(std::move(tuple), bodyId);
-    if (!inserted) {
+    if (inserted) {
+      ++inventory.candidateObservations;
+    } else {
       if (row->second == bodyId)
         ++inventory.duplicateObservations;
       else

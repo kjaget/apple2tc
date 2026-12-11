@@ -753,6 +753,14 @@ Acceptance:
 * 255-row and greedy site-reduction tests still pass;
 * generated rows remain in their existing order.
 
+P5 status: P5.1 and P5.2 are implemented. P5.1 reduced four-source opcode
+evidence collection from 2.219 s to 21 ms while preserving peak RSS near
+266 MiB. P5.2 now counts only exact unique tuple/body inserts as candidate
+observations; in the four-source benchmark candidate observations fell from
+1,494,970 to 2,908 and final rows are 2,844. Exact duplicate observations
+remain separately counted, differing bodies remain immediate conflicts, and
+row/order output is unchanged.
+
 ## Stage P6: clean up and validate
 
 ### P6.1 Set performance budgets
