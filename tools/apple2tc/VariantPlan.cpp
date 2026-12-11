@@ -312,6 +312,13 @@ SiteTableInventory buildSiteTables(
     siteAddressesByEntry.emplace(
         entry, std::vector<uint16_t>(siteAddressSet.begin(), siteAddressSet.end()));
   std::map<uint16_t, std::map<std::vector<uint8_t>, int>> rowsByEntry;
+  struct CachedRowCandidate {
+    std::vector<uint8_t> tuple;
+    int bodyId;
+  };
+  std::map<uint16_t,
+           std::unordered_map<uint64_t, std::vector<CachedRowCandidate>>>
+      rowBucketsByEntry;
   std::set<uint16_t> conflictingEntries;
   visitObservations([&](size_t stateIndex, uint16_t entry, const auto &, int bodyId,
                         bool filtered) {
@@ -319,18 +326,47 @@ SiteTableInventory buildSiteTables(
       return;
     const Disas &state = *states.at(stateIndex);
     const auto &siteAddresses = siteAddressesByEntry.at(entry);
+    uint64_t hash = 14695981039346656037ULL;
+    for (uint16_t address : siteAddresses) {
+      hash ^= state.peek(address);
+      hash *= 1099511628211ULL;
+    }
+    auto &bucket = rowBucketsByEntry[entry][hash];
+    CachedRowCandidate *exact = nullptr;
+    for (auto &candidate : bucket) {
+      if (candidate.tuple.size() != siteAddresses.size())
+        continue;
+      bool matches = true;
+      for (size_t site = 0; site < siteAddresses.size(); ++site)
+        if (candidate.tuple[site] != state.peek(siteAddresses[site])) {
+          matches = false;
+          break;
+        }
+      if (matches) {
+        exact = &candidate;
+        break;
+      }
+    }
+    if (exact) {
+      if (exact->bodyId == bodyId)
+        ++inventory.duplicateObservations;
+      else
+        conflictingEntries.insert(entry);
+      return;
+    }
+
     std::vector<uint8_t> tuple;
     tuple.reserve(siteAddresses.size());
     for (uint16_t address : siteAddresses)
       tuple.push_back(state.peek(address));
-    auto [row, inserted] = rowsByEntry[entry].emplace(std::move(tuple), bodyId);
+    auto [row, inserted] = rowsByEntry[entry].emplace(tuple, bodyId);
     if (inserted) {
       ++inventory.candidateObservations;
+      bucket.push_back({std::move(tuple), bodyId});
+    } else if (row->second != bodyId) {
+      conflictingEntries.insert(entry);
     } else {
-      if (row->second == bodyId)
-        ++inventory.duplicateObservations;
-      else
-        conflictingEntries.insert(entry);
+      ++inventory.duplicateObservations;
     }
   });
 

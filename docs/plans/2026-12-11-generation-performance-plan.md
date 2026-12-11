@@ -1158,6 +1158,23 @@ Acceptance:
 * four-source generated C is byte-identical;
 * malloc samples or site-table time falls measurably on four-source.
 
+R1 implementation status:
+
+* R1.1 completed and committed: 64 KiB PC index plus source/shape records.
+* R1.2 completed and committed: borrowed production virtual-block views.
+* R1.3 completed and committed: per-state source slots with address fallback.
+* R1.4 was attempted and reverted after a pass-alignment `map::at` fatal;
+  its set-based per-virtual-block union remains unchanged.
+* R1.5 completed and committed: entry-local exact hash buckets in the second
+  site-row pass, with exact tuple comparison on collisions.
+
+Release benchmark deltas:
+
+* dynamic operands: first2048 617→150 ms; four-source 766→137 ms; compact
+  full 14.433→1.877 s;
+* virtual blocks: four-source 416→349 ms; first8000 2499→2209 ms;
+* site tables: four-source 395→168 ms; first8000 2244→1275 ms.
+
 ## Stage R2: make disassembly/cache lookups O(1) or near O(1)
 
 Use memory headroom only where a profile from R0 shows the cost remains.
