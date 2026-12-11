@@ -1112,6 +1112,13 @@ Acceptance:
 * `sourceInstructions`, `instructionRange`, and planner virtual-block CPU share
   fall in the Release profile.
 
+R1.3 implementation status: completed. `VirtualBlock` now carries
+`sourceSlot`, `Planner` owns per-state source-block slabs, production
+`sourceInstructions(state, slot)` is an O(1) bounds lookup, and the address-keyed
+map remains only as a compatibility/synthetic fallback. Four-source virtual
+block time was 366 ms and first8000 was 2.209 s after source-slot migration;
+four-source/fallback output digests remain unchanged.
+
 ### R1.4 Remove per-observation site-set allocations
 
 In the first site-table pass, do not call `sitesIn()` into a fresh

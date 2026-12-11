@@ -635,7 +635,7 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     const auto &virtualBlock =
         planner.virtualBlocks.at(source.stateIndex).at(source.virtualBlockIndex);
     const auto &instructions =
-        planner.sourceInstructions(source.stateIndex, virtualBlock.sourceBlock);
+        planner.sourceInstructions(source.stateIndex, virtualBlock.sourceSlot);
     planner.instructionRange(source.stateIndex, virtualBlock);
     const CompactAsmBlock *sourceBlock = state.findCompactBlock(virtualBlock.sourceBlock);
     if (missingROMEntries.count(virtualBlock.sourceBlock) &&

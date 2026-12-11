@@ -95,6 +95,7 @@ struct VirtualBlock {
   bool misaligned;
   bool invalid;
   std::optional<uint16_t> fallthroughEntry;
+  uint32_t sourceSlot = 0;
 };
 
 using StateVirtualBlocks = std::vector<std::vector<VirtualBlock>>;
@@ -120,7 +121,15 @@ struct Planner {
   using InstructionRange = std::pair<InstructionIterator, InstructionIterator>;
 
   StateVirtualBlocks virtualBlocks;
+  std::vector<std::vector<DecodedSourceBlock>> stateSourceSlots;
   DecodedSourceBlocks decodedSourceBlocks;
+
+  const std::vector<Instruction> &sourceInstructions(size_t stateIndex, uint32_t sourceSlot) const {
+    if (stateIndex >= stateSourceSlots.size() ||
+        sourceSlot >= stateSourceSlots[stateIndex].size())
+      throw std::invalid_argument("virtual block has no state source slot");
+    return stateSourceSlots[stateIndex][sourceSlot].instructions();
+  }
 
   const std::vector<Instruction> &sourceInstructions(size_t stateIndex, uint16_t sourceBlock) const {
     const auto found = decodedSourceBlocks.find({stateIndex, sourceBlock});
@@ -130,7 +139,11 @@ struct Planner {
   }
 
   InstructionRange instructionRange(size_t stateIndex, const VirtualBlock &virtualBlock) const {
-    const auto &instructions = sourceInstructions(stateIndex, virtualBlock.sourceBlock);
+    const auto &instructions =
+        stateIndex < stateSourceSlots.size() &&
+                virtualBlock.sourceSlot < stateSourceSlots[stateIndex].size()
+            ? sourceInstructions(stateIndex, virtualBlock.sourceSlot)
+            : sourceInstructions(stateIndex, virtualBlock.sourceBlock);
     if (virtualBlock.instructionBegin > virtualBlock.instructionEnd ||
         virtualBlock.instructionEnd > instructions.size())
       throw std::invalid_argument("virtual block instruction range is invalid");
@@ -347,6 +360,14 @@ inline void addSourceBlock(
       std::move(block.instructions));
   if (!planner.decodedSourceBlocks.emplace(key, DecodedSourceBlock{nullptr, owned}).second)
     throw std::invalid_argument("source compact block was decoded more than once");
+  if (stateIndex >= planner.stateSourceSlots.size())
+    planner.stateSourceSlots.resize(stateIndex + 1);
+  const uint32_t sourceSlot =
+      static_cast<uint32_t>(planner.stateSourceSlots[stateIndex].size());
+  planner.stateSourceSlots[stateIndex].push_back(
+      DecodedSourceBlock{nullptr, owned});
+  for (auto &virtualBlock : virtualBlocks)
+    virtualBlock.sourceSlot = sourceSlot;
   auto &stateBlocks = planner.virtualBlocks[stateIndex];
   stateBlocks.insert(
       stateBlocks.end(), std::make_move_iterator(virtualBlocks.begin()),
@@ -820,6 +841,14 @@ inline void addBorrowedBlockView(
            .emplace(key, DecodedSourceBlock{&block.instructions, nullptr})
            .second)
     throw std::invalid_argument("source compact block was decoded more than once");
+  if (stateIndex >= planner.stateSourceSlots.size())
+    planner.stateSourceSlots.resize(stateIndex + 1);
+  const uint32_t sourceSlot =
+      static_cast<uint32_t>(planner.stateSourceSlots[stateIndex].size());
+  planner.stateSourceSlots[stateIndex].push_back(
+      DecodedSourceBlock{&block.instructions, nullptr});
+  for (auto &virtualBlock : virtualBlocks)
+    virtualBlock.sourceSlot = sourceSlot;
   auto &stateBlocks = planner.virtualBlocks[stateIndex];
   stateBlocks.insert(
       stateBlocks.end(), std::make_move_iterator(virtualBlocks.begin()),

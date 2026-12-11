@@ -180,6 +180,7 @@ Planner collectVirtualBlocks(
     const std::set<uint16_t> &dynamicOperands) {
   Planner planner;
   planner.virtualBlocks.resize(states.size());
+  planner.stateSourceSlots.resize(states.size());
   std::set<uint16_t> sharedBlockEntries;
   for (const Disas *state : states)
     for (auto handle : state->compactBlocks()) {
@@ -230,7 +231,7 @@ BodyInventory internBodies(
          virtualBlockIndex < planner.virtualBlocks[stateIndex].size(); ++virtualBlockIndex) {
       const auto &virtualBlock = planner.virtualBlocks[stateIndex][virtualBlockIndex];
       const auto &instructions =
-          planner.sourceInstructions(stateIndex, virtualBlock.sourceBlock);
+          planner.sourceInstructions(stateIndex, virtualBlock.sourceSlot);
       BodyKey key = makeBodyKey(instructions, virtualBlock, dynamicOperands);
       stateBodyIds.push_back(inventory.intern(
           std::move(key), {stateIndex, virtualBlockIndex}));

@@ -188,7 +188,8 @@ int main() {
           {0x0413, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},
       }),
       {}, {}, &splitEntries);
-  const auto &cachedInstructions = planner.sourceInstructions(0, 0x0410);
+  const auto &cachedInstructions =
+      planner.sourceInstructions(0, static_cast<uint16_t>(0x0410));
   if (planner.decodedSourceBlocks.size() != 1 ||
       planner.virtualBlocks[0].size() != 3 || cachedInstructions.size() != 3) {
     std::cerr << "three virtual blocks must share one decoded source block\n";
@@ -232,7 +233,7 @@ int main() {
       borrowedEntry->second.borrowed != &borrowedInstructions ||
       borrowedEntry->second.owned ||
       &borrowedEntry->second.instructions() != &borrowedInstructions ||
-      borrowedPlanner.sourceInstructions(0, 0x0420).size() != 2) {
+      borrowedPlanner.sourceInstructions(0, static_cast<uint16_t>(0x0420)).size() != 2) {
     std::cerr << "production source blocks must borrow compact decoded instructions\n";
     return EXIT_FAILURE;
   }
@@ -248,7 +249,8 @@ int main() {
       0x0430, viewInstructions, {0x0433, 0}, 1, false, false};
   variant_plan::addBorrowedBlockView(viewPlanner, 0, view, {}, {});
   if (viewPlanner.virtualBlocks[0].size() != 1 ||
-      &viewPlanner.sourceInstructions(0, 0x0430) != &viewInstructions ||
+      &viewPlanner.sourceInstructions(0, static_cast<uint16_t>(0x0430)) !=
+          &viewInstructions ||
       viewPlanner.virtualBlocks[0][0].instructionBegin != 0 ||
       viewPlanner.virtualBlocks[0][0].instructionEnd != 3) {
     std::cerr << "borrowed block view must retain the original instruction vector\n";
