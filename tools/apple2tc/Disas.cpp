@@ -1075,7 +1075,11 @@ void Disas::run(bool noGenerations) {
                observed->second.bytes.d[2] != candidateBytes.d[2]);
           const bool indirectJmp =
               inst.kind == CPUInstKind::JMP && inst.addrMode == CPUAddrMode::Ind;
-          if (!indirectJmp && !modifiedAbsoluteOperand)
+          const bool indirectJsr =
+              inst.kind == CPUInstKind::JSR && inst.addrMode == CPUAddrMode::Ind;
+          const bool stackReturn =
+              inst.kind == CPUInstKind::RTS || inst.kind == CPUInstKind::RTI;
+          if (!indirectJmp && !indirectJsr && !stackReturn && !modifiedAbsoluteOperand)
             continue;
           for (auto target : targets) {
             AsmBlock *block = addWork(target, nullptr);

@@ -31,6 +31,7 @@ using variant_plan::memoryWriteMayHitSuffix;
 static bool supportedROMByte(
     bool disk2ROM, bool inputROM, uint16_t initialAddress, uint16_t byte) {
   return (disk2ROM && byte >= 0xC600 && byte <= 0xC6FF) ||
+      (!inputROM && byte >= 0xD000) ||
       (inputROM && byte >= initialAddress);
 }
 
