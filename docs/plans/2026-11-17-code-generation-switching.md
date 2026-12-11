@@ -1,36 +1,23 @@
 # Code generations in generated C
 
-**Next implementation direction:** The proposed
-[local-validity revamp](2026-11-26-code-generation-local-validity-implementation.md)
-replaces whole-state-scaled runtime selection with shared semantic bodies and
-write-driven local validity, while retaining fail-closed handling for writable
-entries with evidenced alternatives. It covers Simple C, collector/decompiler costs and eventual
-IR-C, and includes cleanup of unnecessary Simple C changes and isolation or
-removal of optional instrumentation. The long-term goal is one unified
-generator, generation-aware by default, with one-body cases specialized
-without unnecessary choice dispatch. The plan compares resolving validity on
-writes versus the first entry after a write; either way, unchanged subsequent
-entries use cached validity rather than revalidating a signature. The older
-iteration notes below document implemented behavior and historical proposals;
-the revamp is not yet complete.
+**Next implementation direction:** The completed generation-aware Simple C
+path now uses a backend-independent variant table. Equivalent instruction
+views are interned as bodies; each PC entry has either one body or a compact
+site-address/table mapping from recorded runtime bytes to a body ID. The
+removed semantic-body, `LocalValidity*`, `a2_local_*` and whole-state runtime
+selector machinery are historical, not design targets. See
+[the implementation history](2026-11-26-code-generation-local-validity-implementation.md)
+for the settled contract and
+[the performance plan](2026-12-11-generation-performance-plan.md) for the
+completed representation and runtime optimization work.
 
-**Current priorities:** The local-validity implementation is in progress.
-After bounded performance triage, finish replacing the older
-generation-aware emitter before integrating another code-view representation;
-keep ordinary Simple C until its separate compatibility/default gate.
-Subsequent local-option and large-replacement work should evolve the remaining
-path rather than maintain another parallel production emitter. The old
-generation-aware output was an incomplete learning exercise, not a practical
-source-shape or behavior oracle: favor the newer local-validity path and
-interpreter comparisons. Retire comparison-only and legacy-only machinery,
-and audit whether any collector JSON fields and corresponding reader code
-exist solely for that old implementation. Preserve independently needed
-evidence and old-recording compatibility under a documented policy. See Phase
-7r and the revised sequence in the
-[implementation plan](2026-11-26-code-generation-local-validity-implementation.md).
-Its completion gate includes a repository-wide code and data-structure review
-from `0a0040adf40c8b149d0e766f4a770d7f704e43f0`, including run-data JSON
-additions, to remove legacy-only machinery and justify retained shared code.
+**Current priorities:** The small remaining carry-over tasks and the three
+major next steps are ordered in the
+[generation follow-up plan](2026-12-11-generation-follow-up-plan.md):
+dynamic evidence/prefix/defaulting cleanup, then large replacement views,
+IR/IR-C, and finally language-card generation. Future work must evolve the
+existing planner and compact site tables rather than introduce another
+production emitter.
 
 The primary objective is useful execution of real programs in `decoded/`,
 ultimately through IR-C. Use small extractions for iteration and synthetic
@@ -54,8 +41,10 @@ retains whole-recording global observations, so its prefixes are not
 equivalent to separately collected short runs; a direct option needs an
 explicit evidence contract. The loader currently parses the entire JSON
 first, so a downstream limit alone does not eliminate parsing costs. Preserve
-input provenance and avoid overwriting canonical or user-owned files. Phases
-7t and 7s of the implementation plan contain the detailed tasks.
+input provenance and avoid overwriting canonical or user-owned files. Phase 1
+of the
+[follow-up plan](2026-12-11-generation-follow-up-plan.md#phase-1-bounded-carry-over-work)
+contains the detailed tasks.
 
 **Updated recording-coverage assumption:** The user has revised the earlier
 requirement to guard all writable code. The new path should omit generation
@@ -71,13 +60,15 @@ II software behavior. Synthetic fixtures can reproduce demonstrated failures,
 but hypothetical cases alone should not drive unnecessary complexity. The
 earlier discussion below and completed phase
 results are historical where they contradict this direction. See the current
-contract and ordered tasks in the local-validity plan.
+contract in the historical record and the active work in the follow-up plan.
 
 **Disk II ROM:** Match the emulator's optional Disk II ROM: record whether a
 disk is mounted at collection start as one run-wide flag, and initialize the
-same ROM image when present. Older recordings without the flag require an
-explicit presence choice or a new recording. The flag does not supply disk
-media or describe changes of disk presence during a run. As with RAM,
+same ROM image when present. Current generation output requires
+`Disk2Mounted`; normalize an older recording with
+`runtrim.py --compact --disk2-mounted=true|false`, or collect it again. The
+removed `--disk2-rom` CLI override must not be reintroduced. The flag does not
+supply disk media or describe changes of disk presence during a run. As with RAM,
 untracked entries rely on recording coverage, not host-wide enforcement of
 an immutable mapping. Handle observed mapping divergences iteratively.
 
@@ -92,20 +83,14 @@ test-driven steps are described in the [implementation plan](2026-11-20-code-gen
 Later questions and optimizations remain open. Record implementation findings
 and changes of direction here as the work progresses.
 
-**Next direction:** The first working emitter validates before every
-instruction, which is not the desired generated-code shape. The proposed
-replacement is block-oriented, write-driven invalidation, developed in small
-human-reviewed iterations; see the
-[block-oriented implementation plan](2026-11-25-code-generation-block-dispatch-implementation.md).
-The initial emitter and its tests were a historical baseline, not the
-preferred final structure or a required parity target. A newer Bolo recording also shows hundreds of
-independently changing opcode sites, so the longer-term direction is to share
-code by block/site variants rather than require a separate whole-program body
-for every combination. The first local-site implementation is followed by a
-single shared PC dispatcher: common PC bodies are emitted inline and only
-distinct per-PC bodies dispatch on generation. The 96-checkpoint Bolo sample
-is 17.4% smaller after this change, but remains 88.4 MB and has not been
-replayed; see the staged measurements below and the block-oriented plan.
+**Next direction:** The shared PC dispatcher and per-entry variant table are
+now implemented. `InstructionVariants` identifies the bytes that distinguish
+recorded bodies; plain entries need no dispatch, and multi-body entries select
+an interned body from a compact tuple table. The revised recording assumption
+is coverage-based: entries without an evidenced opcode alternative are not
+guarded merely because their address is writable. The remaining large-view,
+IR/IR-C and language-card work is tracked in the follow-up plan rather than in
+the historical block-oriented proposal.
 The current Bolo evaluation separates startup from steady state: `bolo-1.json`
 comes from `bolo-relocated.b33`, while the longer `bolo.csv` likely comes from
 base `bolo.b33`. Their startup traces must not be aligned. In the steady-state
@@ -130,7 +115,7 @@ capture verifies the full 16,355-byte copy, but is not needed for code bodies
 that are never executed before patching. See the block-oriented plan.
 
 A representative gameplay run from the unmodified base image,
-[`bolo_unpatched.json`](../../decoded/bolo/bolo_unpatched.json), records 375
+the historical, no-longer-present `bolo_unpatched.json`, records 375
 two-opcode sites (`$60`/`$9D`) with fixed per-site operands: 189 in
 `$0CF4-$0F28` and 186 in `$9DB4-$9FE8`. All 375 occur in `BranchTargets` and
 are recorded as `Branches` sources whose RTS edge returns to `$9618`. More
@@ -241,8 +226,9 @@ Several run-data JSON files for the same program can expose additional bodies
 and control-flow edges. The implementation now accepts repeated `--run-data`
 options and reconstructs histories independently; Phase 7a in the
 [implementation plan](2026-11-26-code-generation-local-validity-implementation.md#phase-7a-multiple-run-data-files)
-records the implemented merge, compatibility checks, limitations and review
-status. Earlier notes about a single-file loader are historical.
+records the implemented compatibility contract. Earlier notes about a
+single-file loader are historical. Remaining startup-metadata work is in
+[Phase 1.1](2026-12-11-generation-follow-up-plan.md#11-reconcile-multi-recording-startup-metadata).
 
 Treat each recording as an independent ordered history from its own start:
 do not concatenate partial generation segments or invent a transition from
@@ -312,7 +298,7 @@ The current [collector](../../lib/cpuemu/DebugState6502.cpp) tracks:
   write; suppressing a save safely requires reliable write values and
   preservation of other executed-byte and operand evidence that would
   otherwise be captured by that snapshot. See task 7 in the
-  [local-validity plan](2026-11-26-code-generation-local-validity-implementation.md#7-improve-collection-and-avoid-redundant-generation-saves).
+  [historical contract](2026-11-26-code-generation-local-validity-implementation.md#7-improve-collection-and-avoid-redundant-generation-saves).
 - `firstInstructions_` separately records the first observed instruction bytes
   at each collected PC and whether its operand was observed to change. The
   bitsets do not store those values; `execStart` and `execFull` are
@@ -360,8 +346,8 @@ require additional observations or recollection only when needed.
 
 ### Bolo's independently changing opcode sites
 
-Analysis on 2026-11-26 of the newer
-[`bolo-1.json`](../../decoded/bolo/bolo-1.json) recording found 10,676
+Analysis on 2026-11-26 of the historical, no-longer-present `bolo-1.json`
+recording found 10,676
 generation entries, 3,625 exact cumulatively materialized snapshots, and
 3,623 distinct low-memory opcode vectors. Among instruction starts with
 saved code evidence, 378 sites toggle between `$60` (`RTS`) and `$9D`
@@ -485,7 +471,7 @@ even when the opcode itself has changed; it is not a per-version operand
 history. The saved PCs identify collector events, not sufficient conditions
 for switching at runtime.
 
-[`generation-preloaded.s`](../../tests/generation-preloaded.s) first executes
+The historical, no-longer-present `generation-preloaded.s` first executes
 preloaded `$A9 $11 $60` at `$0400`, then replaces it with the longer
 `$AE $10 $02 $60` (`LDX $0210; RTS`). At `$0380` the interpreter has
 `$0200=$11`, `$0201=$22`, A=`$60`, X=`$22`, Y=`$00`, SP=`$FF`, and

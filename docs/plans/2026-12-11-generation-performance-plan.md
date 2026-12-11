@@ -14,6 +14,13 @@ The original performance timings in the S4/S5 plan were collected on another
 computer. Use the measurements below as the local baseline and use relative
 changes for acceptance.
 
+## 0. Status
+
+Mostly implemented.  Skipped ## R3 - parallel representative disassembly
+due to risk and current perf is acceptable.
+
+Left timing code in place for future use if needed.
+
 ## 1. Local baseline
 
 Commands were run with the existing binary at

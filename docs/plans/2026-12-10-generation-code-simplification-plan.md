@@ -1517,7 +1517,7 @@ Only after S4.7 passes.
 
 ## Stage S6: general cleanup of the remaining additions
 
-* [ ] **S6.1 Revert unrelated edits** (verify build and tests after each):
+* [x] **S6.1 Revert unrelated edits** (verify build and tests after each):
   (do not touch the `#if 0` in `lib/a2io/a2io.c`; it is the owner's separate
   experiment); `include/apple2tc/BitSet.h` (restore the original raw-array
   implementation; nothing copies a `BitSet`); `lib/a2host/CMakeLists.txt`
@@ -1525,27 +1525,27 @@ Only after S4.7 passes.
   fails); stray includes added only for the deleted code in
   `ir/IR.h`, `ir/IRUtil.h`, `tools/a6502/a6502.cpp` need no action: they only
   add missing includes.
-* [ ] **S6.2 Restore `FILE*` printing.** Delete `class SimpleCWriter` and its
+* [x] **S6.2 Restore `FILE*` printing.** Delete `class SimpleCWriter` and its
   `fprintf` shim. `Disas::printSimpleCRange`, `printSimpleCInst` take
   `FILE *f` again (original signatures from `0a0040a`). The only text-buffer
   constructor has no user.
-* [ ] **S6.3 One block emitter.** `printSimpleCRange(const AsmBlock&)` and
+* [x] **S6.3 One block emitter.** `printSimpleCRange(const AsmBlock&)` and
   `printSimpleCRange(const CompactAsmBlock&)` are identical except for the type.
   Make one function taking a tiny view
   `struct BlockView { uint32_t addr, endAddr, size; bool misaligned; const DecodedInstructionBody &insts; uint32_t fallAddr; bool hasFall; unsigned baseCycles; }`
   built by two helper constructors, or make it a template. Generated text must
   be unchanged.
-* [ ] **S6.4 `printSimpleCInst` dynamic-operand parameters.** Callers compute
+* [x] **S6.4 `printSimpleCInst` dynamic-operand parameters.** Callers compute
   `(set && set->count(pc)) || languageCard_ || (runData_ && firstInstructions)`
   and then pass both that bool and the set, which the function checks again.
   Pass the set only and compute the flag inside. Unchanged output.
-* [ ] **S6.5 Operand-changed helper.** Merge
+* [x] **S6.5 Operand-changed helper.** Merge
   `Disas::recordedOperandChanged` and `observedOperandChanged` into one function
   with a `bool requireObserved` parameter (or delete `recordedOperandChanged` if
   the planner no longer needs it).
-* [ ] **S6.6 `GenerationMemoryBits`.** Keep (it is the old three members
+* [x] **S6.6 `GenerationMemoryBits`.** Keep (it is the old three members
   grouped). Delete `reset()` if unused after S2.1; otherwise leave.
-* [ ] **S6.7 apple2tc.cpp argument handling.** Delete `--generation-state`
+* [x] **S6.7 apple2tc.cpp argument handling.** Delete `--generation-state`
   (and `GenerationStateSelection`, `--asm` selection logic),
   `--semantic-inventory` and `--disk2-rom` (the recording must carry
   `Disk2Mounted`; use `runtrim.py --compact --disk2-mounted=...` for old
@@ -1555,7 +1555,7 @@ Only after S4.7 passes.
   `--generation-local-validity` to something shorter such as `--generation-aware`
   (update the tests and docs). Update the tests that used the deleted
   switches.
-* [ ] **S6.8 Repo hygiene.** `git rm decoded/bolo/__pycache__/*.pyc`; add
+* [x] **S6.8 Repo hygiene.** `git rm decoded/bolo/__pycache__/*.pyc`; add
   `__pycache__/`, `*.pyc`, `decoded/bolo/exploration-*/`, `*.perf`,
   `perf.data*`, `*.json~`, `keys*.txt~` and `.vscode/` to `.gitignore`.
   Large untracked experiment outputs in `decoded/bolo/` (`bolo-patched-*.json`,
@@ -1564,7 +1564,7 @@ Only after S4.7 passes.
   `docs/plans/`) and fix inbound links.
   Remove the `bolo-foo` entry in `decoded/bolo/CMakeLists.txt` if it is only a
   scratch target.
-* [ ] **S6.9 Keep and document what is justified.** Explicitly keep, with a
+* [x] **S6.9 Keep and document what is justified.** Explicitly keep, with a
   one-line reason in the commit message of S8.1: the emulator write observer
   (needs the old byte value to capture the pre-write code), `Disk2Mounted` and
   `io_set_disk2_rom_present` (Disk II ROM fidelity, with its `a2io_test`),
@@ -1574,7 +1574,7 @@ Only after S4.7 passes.
 
 ## Stage S7: IR-C readiness (no code, check only)
 
-* [ ] **S7.1** Confirm nothing in `VariantPlan.{h,cpp}` depends on Simple C
+* [x] **S7.1** Confirm nothing in `VariantPlan.{h,cpp}` depends on Simple C
   formatting: it should output the virtual blocks, `{entry, siteAddrs, rows ->
   bodyId}` and `bodySource` only, so the IR-C backend can consume it later. If `VariantPlan` includes
   anything from `PrintSimpleC.cpp`, move that include out.
@@ -1590,7 +1590,7 @@ Only after S4.7 passes.
   superlinear growth between first2048 and first8000.
 * [ ] **S8.2 Remove S0.3 instrumentation** or keep it behind `A2TC_TIMING` if the
   user wants it.
-* [ ] **S8.3 Docs.** Rewrite `docs/plans/2026-11-26-code-generation-local-validity-implementation.md`
+* [x] **S8.3 Docs.** Rewrite `docs/plans/2026-11-26-code-generation-local-validity-implementation.md`
   down to the current contract and the final design (the file is 5,900 lines
   of iteration history). Update
   [2026-11-17-code-generation-switching.md](2026-11-17-code-generation-switching.md)

@@ -599,6 +599,73 @@ specific place in the script: `--probe-dump requires --probe=<script>`,
 loaded`, and file-open failures (`cannot open probe script '<path>':
 <reason>`).
 
+## Generation run-data JSON
+
+The emulator's `--collect` output is also consumed by `apple2tc` as generation
+evidence. This is separate from the probe script format, but the probe and
+run-data workflows are often combined to collect comparable replay inputs.
+
+The compact current schema contains:
+
+| field | purpose |
+| --- | --- |
+| `BaseStats` | startup registers and collection/runtime flags |
+| `Disk2Mounted` | whether either Disk II drive was mounted at collection start |
+| `LanguageCardStart` | optional full startup state for a language-card recording |
+| `FirstInstructions` | first observed instruction bytes and operand-change information by PC |
+| `Branches`, `BranchTargets` | observed CFG evidence |
+| `generations` | ordered register checkpoints and saved executable-code segments |
+| `InstructionVariants` | global alternate opcode bytes and operand offsets used by the variant planner |
+
+The generation planner treats `InstructionVariants` as a compact union, not
+as a generation-by-generation execution log. Each entry has a `pc`, an
+optional `opcodes` array and an optional `operands` array. Operand offsets are
+normally 1 or 2. The first observed opcode remains represented by
+`FirstInstructions`; generated selection uses only evidenced alternatives.
+
+Two older run-data sections are no longer accepted by the current reader:
+
+* `ExecutedInstructionVariants` preserved execution samples that no production
+  consumer used;
+* `GenerationInstructionEvidence` stored repeated per-generation samples whose
+  useful opcode/operand union is now represented by `InstructionVariants`.
+
+Normalize old recordings with:
+
+```sh
+python3 tools/runtrim.py --compact input.json compact.json
+```
+
+For a legacy file without `Disk2Mounted`, add the known collection-start state:
+
+```sh
+python3 tools/runtrim.py --compact \
+  --disk2-mounted=true input.json compact.json
+```
+
+Use `false` if no drive was mounted. Guessing this value is unsafe because
+it controls whether the Disk II ROM is part of generated startup mapping.
+Current generation output rejects missing `Disk2Mounted`; the old
+`--disk2-rom` decompiler override was removed.
+
+Compaction:
+
+* converts `GenerationInstructionEvidence` into `InstructionVariants`;
+* rejects input containing both the old and new evidence sections;
+* removes `GenerationInstructionEvidence`;
+* removes `ExecutedInstructionVariants`;
+* removes saved code bytes unchanged from the previous saved generation;
+* preserves whole-recording `FirstInstructions`, `Branches` and `BranchTargets`.
+
+`runtrim.py --generations=N` can produce a portable prefix file, while
+`--compact --generations=N` does both conversions. A prefix is still derived
+from a longer recording: retained global observations can include code or
+control flow first seen after generation N. Do not describe that artifact as a
+separately collected N-generation recording. The
+[follow-up plan](plans/2026-12-11-generation-follow-up-plan.md#13-add-a-command-line-generation-consumption-limit)
+tracks a direct `apple2tc` consumption limit with explicit evidence and
+diagnostic semantics.
+
 ## Execution status
 
 Everything in this document executes. `probe_dispatch()` is called from the
