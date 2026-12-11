@@ -85,6 +85,12 @@ if ! "$apple2tc" "$tmp/multi.b33" --generation-local-validity \
   cat "$tmp/generate.log" >&2
   exit 1
 fi
+digest=$(sha256sum "$tmp/generated.c" | awk '{print $1}')
+echo "P0.4 multi-source generated-C SHA-256: $digest"
+if [ "$digest" != "3bd6b883e9c8711331edb3766e8165d4757f1a3039865a0df2ded6df10dccacd" ]; then
+  echo "FAIL: unexpected multi-source generated-C SHA-256: $digest" >&2
+  exit 1
+fi
 if grep -Fq 's_sites_0500' "$tmp/generated.c" ||
       grep -Fq 's_ram[0x0500]' "$tmp/generated.c"; then
     echo "Expected a single-body entry at \$0500 without variant tables or opcode checks" >&2
