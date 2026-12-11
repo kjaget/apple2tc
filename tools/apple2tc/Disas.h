@@ -698,7 +698,6 @@ public:
 
 private:
   friend class SimpleCGenerationPlan;
-  friend class SemanticInventoryBuilder;
 
   /// Merge `--code-at` edges into a private branch overlay before disassembly.
   void applyCodeAt();

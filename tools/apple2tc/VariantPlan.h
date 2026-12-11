@@ -7,7 +7,7 @@
 
 #pragma once
 
-#include "SemanticBody.h"
+#include "apple2tc/d6502.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -153,6 +153,15 @@ struct SiteTableInventory {
   std::set<std::pair<size_t, uint16_t>> filteredUnexecutedEntries;
 };
 
+struct OpcodeEvidence {
+  std::map<uint16_t, std::set<uint8_t>> changedOpcodes;
+  std::map<uint16_t, std::set<uint8_t>> executedOpcodes;
+};
+
+OpcodeEvidence collectOpcodeEvidence(
+    const std::vector<Disas *> &states, uint16_t initialAddress,
+    const std::vector<uint8_t> &initialBytes);
+
 inline bool hasExecutedValidOpcode(const std::set<uint8_t> &executed) {
   return std::any_of(executed.begin(), executed.end(), [](uint8_t opcode) {
     return decodeOpcode(opcode).kind != CPUInstKind::INVALID;
@@ -160,7 +169,7 @@ inline bool hasExecutedValidOpcode(const std::set<uint8_t> &executed) {
 }
 
 inline bool isUnexecutedEntryOpcode(
-    const semantic_body::SharedEvidence &evidence, uint16_t entry, uint16_t instructionPC,
+    const OpcodeEvidence &evidence, uint16_t entry, uint16_t instructionPC,
     uint8_t opcode) {
   const auto observed = evidence.executedOpcodes.find(entry);
   if (instructionPC != entry || observed == evidence.executedOpcodes.end() ||
@@ -170,7 +179,7 @@ inline bool isUnexecutedEntryOpcode(
 }
 
 inline bool isUnexecutedInvalidOpcode(
-    const semantic_body::SharedEvidence &evidence, uint16_t pc, uint8_t opcode) {
+    const OpcodeEvidence &evidence, uint16_t pc, uint8_t opcode) {
   if (decodeOpcode(opcode).kind != CPUInstKind::INVALID)
     return false;
   const auto observed = evidence.executedOpcodes.find(pc);
@@ -241,7 +250,7 @@ SiteTableInventory buildSiteTables(
     const std::vector<Disas *> &states, const Planner &planner,
     const BodyInventory &bodies, const std::set<uint16_t> &variableSites,
     const std::set<uint16_t> &dynamicOperands,
-    const semantic_body::SharedEvidence &evidence);
+    const OpcodeEvidence &evidence);
 
 inline std::set<uint16_t> sitesIn(
     const std::vector<Instruction> &instructions, const std::set<uint16_t> &variableSites,
@@ -553,7 +562,7 @@ inline std::vector<VirtualBlock> splitVirtualBlock(
   return result;
 }
 
-inline std::set<uint16_t> variableSites(const semantic_body::SharedEvidence &evidence) {
+inline std::set<uint16_t> variableSites(const OpcodeEvidence &evidence) {
   std::set<uint16_t> sites;
   for (const auto &[address, opcodes] : evidence.changedOpcodes)
     if (address < 0xC000)

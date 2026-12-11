@@ -42,7 +42,7 @@ bool sameBodyKey(const variant_plan::BodyKey &a, const variant_plan::BodyKey &b)
 } // namespace
 
 int main() {
-  semantic_body::SharedEvidence evidence;
+  variant_plan::OpcodeEvidence evidence;
   evidence.changedOpcodes.emplace(0x0300, std::set<uint8_t>{0xA9, 0xA2});
   evidence.changedOpcodes.emplace(0xBFFF, std::set<uint8_t>{0xEA, 0x60});
   evidence.changedOpcodes.emplace(0xC000, std::set<uint8_t>{0xEA, 0x60});
@@ -54,7 +54,7 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  semantic_body::SharedEvidence executedEvidence;
+  variant_plan::OpcodeEvidence executedEvidence;
   executedEvidence.executedOpcodes[0x0400] = {0xEA};
   executedEvidence.executedOpcodes[0x0401] = {0xEA};
   if (!variant_plan::isUnexecutedEntryOpcode(

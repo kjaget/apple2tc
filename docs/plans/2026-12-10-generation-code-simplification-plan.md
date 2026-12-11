@@ -1296,7 +1296,7 @@ Only after S4.7 passes.
     9c0d1dd3...) is byte-identical to baseline, and the variants output is
     unchanged.
 
-  * [ ] **S5.4.3 Reduce shared evidence to opcode observations and move it
+  * [x] **S5.4.3 Reduce shared evidence to opcode observations and move it
     into `VariantPlan`.** `collectSharedEvidence` currently produces exactly
     two useful maps:
 
@@ -1326,6 +1326,18 @@ Only after S4.7 passes.
     `BodyDescriptor`, `Interner`, `Candidate`, `MaterializedState`,
     `Inventory`, and `SemanticInventoryBuilder`. Do not replace them
     one-for-one.
+    Result: added `variant_plan::OpcodeEvidence` and
+    `variant_plan::collectOpcodeEvidence` to `VariantPlan.{h,cpp}`. The
+    collector keeps the same value sources and uses public `Disas` accessors
+    (`runDataPath()`, `memoryWritability()`, `asmBlocks()`), so the
+    `SemanticInventoryBuilder` friend was removed. Deleted `SemanticBody.{h,cpp}`
+    and their CMake entries, and updated `PrintSimpleC.cpp` and
+    `variant-plan-test.cpp`.
+    Verification: `variant-plan-test` and `generation-state-canonicalization-test`
+    pass. `generation-local-multi-test.sh`, `generation-local-fallthrough-split-test.sh`,
+    `generation-local-behavior-test.py` and `generation-tracking-test` pass.
+    Keyed Bolo output (1857754 bytes, md5 9c0d1dd3...) and variants output
+    (85288 bytes) are byte-identical to baseline.
 
   * [ ] **S5.4.4 Remove `generationByteProvenance_` by using mappedness
     directly.** The projection already encodes the only required fact:

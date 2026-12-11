@@ -22,7 +22,7 @@ namespace {
 
 bool hasUnexecutedEntryOpcode(
     const Disas &state, uint16_t entry, const Instruction &firstInstruction,
-    const semantic_body::SharedEvidence &evidence) {
+    const OpcodeEvidence &evidence) {
   return isUnexecutedEntryOpcode(
       evidence, entry, firstInstruction.first, state.observedOpcodeByte(entry));
 }
@@ -30,7 +30,7 @@ bool hasUnexecutedEntryOpcode(
 template <typename Iterator>
 bool hasUnexecutedInvalidOpcode(
     const Disas &state, Iterator begin, Iterator end,
-    const semantic_body::SharedEvidence &evidence) {
+    const OpcodeEvidence &evidence) {
   bool foundInvalid = false;
   for (auto instruction = begin; instruction != end; ++instruction) {
     const auto &[pc, inst] = *instruction;
@@ -218,7 +218,7 @@ SiteTableInventory buildSiteTables(
     const std::vector<Disas *> &states, const Planner &planner,
     const BodyInventory &bodies, const std::set<uint16_t> &variableSites,
     const std::set<uint16_t> &dynamicOperands,
-    const semantic_body::SharedEvidence &evidence) {
+    const OpcodeEvidence &evidence) {
   if (states.size() != planner.virtualBlocks.size() ||
       states.size() != bodies.stateBodyIds.size())
     throw std::invalid_argument("site-table input has mismatched state counts");
@@ -294,6 +294,72 @@ SiteTableInventory buildSiteTables(
     inventory.entries.emplace(entry, buildEntrySiteTable(siteAddresses, observations));
   }
   return inventory;
+}
+
+OpcodeEvidence collectOpcodeEvidence(
+    const std::vector<Disas *> &states, uint16_t initialAddress,
+    const std::vector<uint8_t> &initialBytes) {
+  std::map<std::string, const RuntimeData *> runDataBySource;
+  for (const Disas *state : states) {
+    if (runDataBySource.count(state->runDataPath()))
+      continue;
+    if (!state->getRunData())
+      throw std::runtime_error("Instruction evidence was not loaded for " + state->runDataPath());
+    runDataBySource.emplace(state->runDataPath(), state->getRunData());
+  }
+
+  OpcodeEvidence evidence;
+  std::map<uint16_t, std::set<uint8_t>> opcodeValues;
+  for (const auto &[sourcePath, runData] : runDataBySource)
+    for (const auto &[pc, values] : runData->instructionEvidence.opcodes) {
+      opcodeValues[pc].insert(values.begin(), values.end());
+      evidence.executedOpcodes[pc].insert(values.begin(), values.end());
+    }
+  for (const auto &[sourcePath, runData] : runDataBySource)
+    if (runData->firstInstructions)
+      for (const auto &[pc, instruction] : *runData->firstInstructions) {
+        opcodeValues[pc].insert(instruction.bytes.d[0]);
+        evidence.executedOpcodes[pc].insert(instruction.bytes.d[0]);
+      }
+  for (const Disas *state : states) {
+    auto addBlockOpcodes = [&](const auto &block) {
+      const uint16_t blockAddress = static_cast<uint16_t>(block.addr());
+      if (!state->canDecodeCode(blockAddress))
+        return;
+      for (const auto &[pc, inst] : block.instructions(state)) {
+        (void)inst;
+        if (state->memoryWritability(pc).has_value())
+          opcodeValues[pc].insert(state->peek(pc));
+      }
+    };
+    if (!state->compactBlocks().empty()) {
+      for (auto handle : state->compactBlocks())
+        addBlockOpcodes(state->compactBlock(handle));
+    } else {
+      for (const auto &[blockAddress, block] : state->asmBlocks()) {
+        (void)blockAddress;
+        addBlockOpcodes(block);
+      }
+    }
+  }
+  for (auto &[pc, values] : opcodeValues) {
+    const size_t offset = (size_t)pc - initialAddress;
+    if (pc >= initialAddress && offset < initialBytes.size())
+      values.insert(initialBytes[offset]);
+  }
+  for (const auto &[sourcePath, runData] : runDataBySource)
+    for (const auto &generation : runData->generations)
+      for (const auto &segment : generation.code)
+        for (size_t offset = 0; offset < segment.bytes.size(); ++offset) {
+          const uint16_t address = (uint16_t)(segment.addr + offset);
+          auto it = opcodeValues.find(address);
+          if (it != opcodeValues.end())
+            it->second.insert(segment.bytes[offset]);
+        }
+  for (auto &[pc, values] : opcodeValues)
+    if (values.size() > 1)
+      evidence.changedOpcodes.emplace(pc, std::move(values));
+  return evidence;
 }
 
 } // namespace variant_plan

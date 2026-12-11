@@ -9,7 +9,6 @@
 /// any optimizations.
 
 #include "Disas.h"
-#include "SemanticBody.h"
 #include "VariantPlan.h"
 #include "Timing.h"
 
@@ -376,7 +375,7 @@ void Disas::printSimpleCGeneration(
 }
 
 void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
-  const auto sharedEvidence = SemanticInventoryBuilder::collectSharedEvidence(
+  const auto sharedEvidence = variant_plan::collectOpcodeEvidence(
       states_, initialAddress_, initialBytes_);
   const auto dynamicOperands = [&] {
     const auto stateCode = variant_plan::collectStateCode(states_);
