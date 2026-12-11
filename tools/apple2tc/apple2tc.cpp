@@ -434,6 +434,11 @@ int main(int argc, char **argv) {
     }
     std::vector<std::shared_ptr<Disas>> generationStates;
     std::map<uint16_t, std::set<uint8_t>> streamedOpcodeEvidence;
+    uint64_t materializeElapsedMs = 0;
+    uint64_t runElapsedMs = 0;
+    uint64_t compactElapsedMs = 0;
+    uint64_t observationElapsedMs = 0;
+    uint64_t releaseElapsedMs = 0;
     if (generationOutput) {
       auto disassemblyBodyCache = std::make_shared<DisassemblyBodyCache>();
       auto compactBlockStore = std::make_shared<CompactAsmBlockStore>();
@@ -481,15 +486,37 @@ int main(int argc, char **argv) {
           state->setCompactAsmBlockStore(compactBlockStore);
           state->setGenerationMode(true);
           state->setGenerationIndex(representatives[i]);
-          state->materializeFromProjection(projection, representativeMap.values.at(i));
-          state->run(false);
-          if (action == Action::GenSimpleC)
+          char stateDetail[80];
+          snprintf(stateDetail, sizeof(stateDetail), "state=%zu generation=%u",
+                   stateIndex, representatives[i]);
+          {
+            a2tc_timing::Timer timer("state materialize");
+            state->materializeFromProjection(projection, representativeMap.values.at(i));
+            materializeElapsedMs += static_cast<uint64_t>(timer.elapsedMilliseconds());
+          }
+          {
+            a2tc_timing::Timer timer("state run");
+            state->run(false);
+            runElapsedMs += static_cast<uint64_t>(timer.elapsedMilliseconds());
+          }
+          if (action == Action::GenSimpleC) {
+            a2tc_timing::Timer timer("state compact");
             state->compactGenerationBlocks();
-          const auto observation = state->makeGenerationObservation(
-              projection, representativeMap.values.at(i), representatives[i]);
-          for (const auto &[pc, values] : observation.opcodeEvidence)
-            streamedOpcodeEvidence[pc].insert(values.begin(), values.end());
-          state->releasePostCompactionState();
+            compactElapsedMs += static_cast<uint64_t>(timer.elapsedMilliseconds());
+          }
+          {
+            a2tc_timing::Timer timer("state observation");
+            const auto observation = state->makeGenerationObservation(
+                projection, representativeMap.values.at(i), representatives[i]);
+            for (const auto &[pc, values] : observation.opcodeEvidence)
+              streamedOpcodeEvidence[pc].insert(values.begin(), values.end());
+            observationElapsedMs += static_cast<uint64_t>(timer.elapsedMilliseconds());
+          }
+          {
+            a2tc_timing::Timer timer("state release");
+            state->releasePostCompactionState();
+            releaseElapsedMs += static_cast<uint64_t>(timer.elapsedMilliseconds());
+          }
           if (stateTiming.active()) {
             char detail[80];
             snprintf(detail, sizeof(detail), "state=%zu generation=%u", stateIndex,
@@ -499,6 +526,21 @@ int main(int argc, char **argv) {
           generationStates.push_back(std::move(state));
         }
       }
+      if (a2tc_timing::enabled())
+        std::fprintf(
+            stderr,
+            "A2TC_TIMING phase=state aggregate state_count=%zu cache_hits=%zu "
+            "cache_misses=%zu compact_store_blocks=%zu materialize_ms=%llu "
+            "run_ms=%llu compact_ms=%llu observation_ms=%llu release_ms=%llu\n",
+            generationStates.size(),
+            disassemblyBodyCache->hits(),
+            disassemblyBodyCache->misses(),
+            compactBlockStore->size(),
+            static_cast<unsigned long long>(materializeElapsedMs),
+            static_cast<unsigned long long>(runElapsedMs),
+            static_cast<unsigned long long>(compactElapsedMs),
+            static_cast<unsigned long long>(observationElapsedMs),
+            static_cast<unsigned long long>(releaseElapsedMs));
     } else {
       dis->run(noGenerations);
     }

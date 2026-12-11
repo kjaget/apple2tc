@@ -43,6 +43,14 @@ public:
     return active_;
   }
 
+  long long elapsedMilliseconds() const {
+    if (!active_)
+      return 0;
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               Clock::now() - started_)
+        .count();
+  }
+
   void report(const char *detail = nullptr) const {
     if (!active_)
       return;
