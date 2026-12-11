@@ -290,6 +290,11 @@ struct CompactAsmBlock {
 class CompactAsmBlockStore {
 public:
   using Handle = uint32_t;
+  struct MemoryStats {
+    uint64_t blockCount = 0;
+    uint64_t blockCapacity = 0;
+    uint64_t handleBucketCount = 0;
+  };
 
   Handle intern(CompactAsmBlock block);
   const CompactAsmBlock &at(Handle handle) const {
@@ -298,6 +303,7 @@ public:
   size_t size() const {
     return blocks_.size();
   }
+  MemoryStats memoryStats() const;
 
 private:
   struct Key {
@@ -483,6 +489,25 @@ std::vector<KnownDataRange> loadKnownData(const std::string &path);
 
 class Disas {
 public:
+  struct GenerationMemoryStats {
+    uint64_t objectBytes = 0;
+    uint64_t fixedMemoryBytes = 0;
+    uint64_t memRangesSize = 0;
+    uint64_t memRangesCapacity = 0;
+    uint64_t asmBlocksSize = 0;
+    uint64_t compactHandlesSize = 0;
+    uint64_t compactHandlesCapacity = 0;
+    uint64_t workDequeSize = 0;
+    uint64_t workDequeCapacity = 0;
+    uint64_t dataLabelsSize = 0;
+    uint64_t selfModifiersBuckets = 0;
+    uint64_t selfModifiedSize = 0;
+    uint64_t selfModifiedBuckets = 0;
+    uint64_t observedCodeSize = 0;
+    uint64_t recordedOnlyCapacity = 0;
+    uint64_t branchOverlayBranches = 0;
+    uint64_t branchOverlayBuckets = 0;
+  };
   enum class SelfModifiedKind : uint8_t {
     Indexed,
     Certain,
@@ -583,6 +608,7 @@ public:
   const std::vector<CompactAsmBlockStore::Handle> &compactBlocks() const {
     return compactBlocks_;
   }
+  GenerationMemoryStats generationMemoryStats() const;
   const CompactAsmBlock &compactBlock(CompactAsmBlockStore::Handle handle) const {
     return compactAsmBlockStore_->at(handle);
   }

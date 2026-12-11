@@ -706,6 +706,30 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
         representativesBySourceValue += ",";
       representativesBySourceValue += std::to_string(count);
     }
+    Disas::GenerationMemoryStats retainedStateMemory;
+    for (Disas *state : states_) {
+      const auto stats = state->generationMemoryStats();
+      retainedStateMemory.objectBytes += stats.objectBytes;
+      retainedStateMemory.fixedMemoryBytes += stats.fixedMemoryBytes;
+      retainedStateMemory.memRangesSize += stats.memRangesSize;
+      retainedStateMemory.memRangesCapacity += stats.memRangesCapacity;
+      retainedStateMemory.asmBlocksSize += stats.asmBlocksSize;
+      retainedStateMemory.compactHandlesSize += stats.compactHandlesSize;
+      retainedStateMemory.compactHandlesCapacity += stats.compactHandlesCapacity;
+      retainedStateMemory.workDequeSize += stats.workDequeSize;
+      retainedStateMemory.workDequeCapacity += stats.workDequeCapacity;
+      retainedStateMemory.dataLabelsSize += stats.dataLabelsSize;
+      retainedStateMemory.selfModifiersBuckets += stats.selfModifiersBuckets;
+      retainedStateMemory.selfModifiedSize += stats.selfModifiedSize;
+      retainedStateMemory.selfModifiedBuckets += stats.selfModifiedBuckets;
+      retainedStateMemory.observedCodeSize += stats.observedCodeSize;
+      retainedStateMemory.recordedOnlyCapacity += stats.recordedOnlyCapacity;
+      retainedStateMemory.branchOverlayBranches += stats.branchOverlayBranches;
+      retainedStateMemory.branchOverlayBuckets += stats.branchOverlayBuckets;
+    }
+    CompactAsmBlockStore::MemoryStats compactStoreMemory;
+    if (base.compactAsmBlockStore())
+      compactStoreMemory = base.compactAsmBlockStore()->memoryStats();
     std::fprintf(stderr,
                  "A2TC_TIMING phase=planning counters states=%zu sources=%zu "
                  "representatives_by_source=%s "
@@ -731,6 +755,35 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
                  static_cast<unsigned long long>(siteTables.finalRows),
                  variableSites.size(), dynamicOperands.size(),
                  static_cast<unsigned long long>(keyedEntries), unsupported.size());
+    std::fprintf(
+        stderr,
+        "A2TC_TIMING phase=retained-state memory object_bytes=%llu fixed_memory_bytes=%llu "
+        "mem_ranges_size=%llu mem_ranges_capacity=%llu asm_blocks_size=%llu "
+        "compact_handles_size=%llu compact_handles_capacity=%llu work_deque_size=%llu "
+        "work_deque_capacity=%llu data_labels_size=%llu self_modifier_buckets=%llu "
+        "self_modified_size=%llu self_modified_buckets=%llu observed_code_size=%llu "
+        "recorded_only_capacity=%llu branch_overlay_branches=%llu "
+        "branch_overlay_buckets=%llu compact_store_blocks=%llu "
+        "compact_store_handle_buckets=%llu\n",
+        static_cast<unsigned long long>(retainedStateMemory.objectBytes),
+        static_cast<unsigned long long>(retainedStateMemory.fixedMemoryBytes),
+        static_cast<unsigned long long>(retainedStateMemory.memRangesSize),
+        static_cast<unsigned long long>(retainedStateMemory.memRangesCapacity),
+        static_cast<unsigned long long>(retainedStateMemory.asmBlocksSize),
+        static_cast<unsigned long long>(retainedStateMemory.compactHandlesSize),
+        static_cast<unsigned long long>(retainedStateMemory.compactHandlesCapacity),
+        static_cast<unsigned long long>(retainedStateMemory.workDequeSize),
+        static_cast<unsigned long long>(retainedStateMemory.workDequeCapacity),
+        static_cast<unsigned long long>(retainedStateMemory.dataLabelsSize),
+        static_cast<unsigned long long>(retainedStateMemory.selfModifiersBuckets),
+        static_cast<unsigned long long>(retainedStateMemory.selfModifiedSize),
+        static_cast<unsigned long long>(retainedStateMemory.selfModifiedBuckets),
+        static_cast<unsigned long long>(retainedStateMemory.observedCodeSize),
+        static_cast<unsigned long long>(retainedStateMemory.recordedOnlyCapacity),
+        static_cast<unsigned long long>(retainedStateMemory.branchOverlayBranches),
+        static_cast<unsigned long long>(retainedStateMemory.branchOverlayBuckets),
+        static_cast<unsigned long long>(compactStoreMemory.blockCount),
+        static_cast<unsigned long long>(compactStoreMemory.handleBucketCount));
   }
   bodyTiming.report();
 }

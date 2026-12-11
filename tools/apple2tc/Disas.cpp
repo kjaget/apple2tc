@@ -554,6 +554,14 @@ size_t CompactAsmBlockStore::KeyHash::operator()(const Key &key) const {
   return hash;
 }
 
+CompactAsmBlockStore::MemoryStats CompactAsmBlockStore::memoryStats() const {
+  return {
+      static_cast<uint64_t>(blocks_.size()),
+      static_cast<uint64_t>(blocks_.size()),
+      static_cast<uint64_t>(handles_.bucket_count()),
+  };
+}
+
 CompactAsmBlockStore::Handle CompactAsmBlockStore::intern(CompactAsmBlock block) {
   const Key key = keyFor(block);
   const auto existing = handles_.find(key);
@@ -628,6 +636,32 @@ void Disas::compactGenerationBlocks() {
   }
   compactBlocks_ = std::move(compactBlocks);
   std::map<uint16_t, AsmBlock>().swap(asmBlocks_);
+}
+
+Disas::GenerationMemoryStats Disas::generationMemoryStats() const {
+  GenerationMemoryStats stats;
+  stats.objectBytes = sizeof(*this);
+  stats.fixedMemoryBytes = sizeof(memory_);
+  stats.memRangesSize = memRanges_.size();
+  stats.memRangesCapacity = memRanges_.capacity();
+  stats.asmBlocksSize = asmBlocks_.size();
+  stats.compactHandlesSize = compactBlocks_.size();
+  stats.compactHandlesCapacity = compactBlocks_.capacity();
+  stats.workDequeSize = work_.size();
+  stats.workDequeCapacity = work_.size();
+  stats.dataLabelsSize = dataLabels_.size();
+  stats.selfModifiersBuckets = selfModifers_.bucket_count();
+  stats.selfModifiedSize = selfModified_.size();
+  stats.selfModifiedBuckets = selfModified_.bucket_count();
+  stats.observedCodeSize = observedCode_.size();
+  stats.recordedOnlyCapacity = recordedOnly_.capacity();
+  if (branchOverlay_) {
+    stats.branchOverlayBranches = branchOverlay_->allBranches.size();
+    stats.branchOverlayBuckets = branchOverlay_->allBranches.bucket_count();
+  } else if (runData_) {
+    stats.branchOverlayBranches = runData_->allBranches.size();
+  }
+  return stats;
 }
 
 const CompactAsmBlock *Disas::findCompactBlock(uint16_t addr) const {
