@@ -108,9 +108,33 @@ static void testMappingAndBytesArePartOfState() {
   check(canonicalizer.size() == 3, "all semantically distinct snapshots remain separate");
 }
 
+static void testUnmappedBytesCanonicalizeWhenObservedOrWritten() {
+  using generation_state::Canonicalizer;
+
+  const auto base = baseProjection();
+  auto firstObserved = base;
+  firstObserved.values[4] = 0x77;
+  auto laterWritten = base;
+  generation_state::applySegment(laterWritten, 0x0200, {0x77});
+  auto stillUnmapped = base;
+
+  Canonicalizer canonicalizer;
+  const auto unmapped = canonicalizer.intern(stillUnmapped);
+  const auto observed = canonicalizer.intern(firstObserved);
+  const auto written = canonicalizer.intern(laterWritten);
+  const auto repeatedUnmapped = canonicalizer.intern(base);
+  check(unmapped.inserted && observed.inserted && !written.inserted,
+        "first observation and later write of an unmapped byte share one mapped representative");
+  check(written.representative == observed.representative && repeatedUnmapped.inserted == false &&
+            repeatedUnmapped.representative == unmapped.representative,
+        "an address that stays unmapped keeps its own representative");
+  check(canonicalizer.size() == 2, "unmapped and mapped states remain distinct");
+}
+
 int main() {
   testCumulativePartialSegmentsCanonicalize();
   testRestoredStatesRetainGenerationAliases();
   testMappingAndBytesArePartOfState();
+  testUnmappedBytesCanonicalizeWhenObservedOrWritten();
   return 0;
 }

@@ -480,9 +480,7 @@ int main(int argc, char **argv) {
           state->setCompactAsmBlockStore(compactBlockStore);
           state->setGenerationMode(true);
           state->setGenerationIndex(representatives[i]);
-          state->materializeFromProjection(
-              projection, representativeMap.values.at(i),
-              representativeMap.byteProvenance.at(i));
+          state->materializeFromProjection(projection, representativeMap.values.at(i));
           state->run(false);
           if (action == Action::GenSimpleC)
             state->compactGenerationBlocks();

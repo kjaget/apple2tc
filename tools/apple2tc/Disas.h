@@ -551,8 +551,7 @@ public:
     generationIndex_ = index;
   }
   void materializeFromProjection(const generation_state::Projection &projection,
-                                 const std::vector<int16_t> &values,
-                                 const std::vector<uint8_t> &byteProvenance);
+                                 const std::vector<int16_t> &values);
   void setDisassemblyBodyCache(std::shared_ptr<DisassemblyBodyCache> cache) {
     disassemblyBodyCache_ = std::move(cache);
   }
@@ -768,8 +767,6 @@ private:
   bool generationMode_ = false;
   std::optional<unsigned> generationIndex_{};
   std::optional<Range> inputROMRange_{};
-  /// 0 is base memory, 1 is FirstInstructions, and 2 is a saved segment.
-  std::vector<uint8_t> generationByteProvenance_{};
 
   /// Optional runtime execution data.
   std::shared_ptr<const RuntimeData> runData_;

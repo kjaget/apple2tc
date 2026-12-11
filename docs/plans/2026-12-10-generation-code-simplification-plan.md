@@ -1339,7 +1339,7 @@ Only after S4.7 passes.
     Keyed Bolo output (1857754 bytes, md5 9c0d1dd3...) and variants output
     (85288 bytes) are byte-identical to baseline.
 
-  * [ ] **S5.4.4 Remove `generationByteProvenance_` by using mappedness
+  * [x] **S5.4.4 Remove `generationByteProvenance_` by using mappedness
     directly.** The projection already encodes the only required fact:
     `-1` means unknown and any `0..255` value is materialized. Provenance
     categories `1` (first instruction) and `2` (saved segment) have no
@@ -1376,6 +1376,18 @@ Only after S4.7 passes.
     Run the generation-state canonicalization test, multi test, behavior
     test, and compacted full/first8000 Bolo generation. Generated C must be
     byte-identical to the pre-S5.4.4 output for the same input.
+    Result: removed `generationByteProvenance_`, `RepresentativeMap::byteProvenance`
+    and the `byteProvenance` argument of `materializeFromProjection`.
+    `seedGenerationFirstInstructions` installs writable ranges for seeded
+    bytes, and projections use `memoryWritability`-style mappedness (`-1` when
+    unmapped). `materializeFromProjection` coalesces only touched addresses.
+    Added `testUnmappedBytesCanonicalizeWhenObservedOrWritten` to
+    `generation-state-canonicalization-test.cpp`.
+    Verification: canonicalization test, `generation-local-multi-test.sh`,
+    `generation-local-fallthrough-split-test.sh` and
+    `generation-local-behavior-test.py` pass. Full Bolo (2707009 bytes), first8000
+    Bolo (1857754 bytes) and variants (85288 bytes) output are byte-identical to
+    the pre-change baseline.
 
   * [ ] **S5.4.5 Deduplicate multi-source observations in `VariantPlan`, not
     in a second inventory.** The existing body interner already deduplicates

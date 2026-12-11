@@ -683,7 +683,6 @@ void Disas::seedGenerationFirstInstructions() {
     throw std::runtime_error(
         "generation output requires non-empty FirstInstructions run-data");
 
-  generationByteProvenance_.assign(0x10000, 0);
   std::vector<bool> seededUnmapped(0x10000, false);
   std::vector<uint16_t> firstPC(0x10000, 0);
 
@@ -724,7 +723,6 @@ void Disas::seedGenerationFirstInstructions() {
       // its unmapped tail unknown until a recorded generation supplies it.
       if (!seedUnmappedBytes)
         continue;
-      generationByteProvenance_[addr] = 1;
       if (seededUnmapped[addr] && memory_[addr] != byte)
         throw std::runtime_error(format(
             "conflicting first-observed bytes at $%04X (instruction PCs $%04X and $%04X)",
@@ -738,48 +736,52 @@ void Disas::seedGenerationFirstInstructions() {
       }
     }
   }
+
+  for (uint32_t addr = 0; addr < A2_IO_RANGE_START;) {
+    if (!seededUnmapped[addr]) {
+      ++addr;
+      continue;
+    }
+    uint32_t from = addr++;
+    while (addr < A2_IO_RANGE_START && seededUnmapped[addr])
+      ++addr;
+    addMemRange(MemRange((uint16_t)from, (uint16_t)(addr - 1), true));
+  }
 }
 
-void Disas::materializeFromProjection(
-    const generation_state::Projection &projection, const std::vector<int16_t> &values,
-    const std::vector<uint8_t> &byteProvenance) {
+void Disas::materializeFromProjection(const generation_state::Projection &projection,
+                                      const std::vector<int16_t> &values) {
   if (!generationMode_ || !generationIndex_)
     throw std::logic_error("generation projection requires an indexed generation state");
-  if (projection.touched.size() != values.size() ||
-      projection.touched.size() != byteProvenance.size())
+  if (projection.touched.size() != values.size())
     throw std::invalid_argument("generation projection has inconsistent vector sizes");
 
   if (disk2ROM_ && *disk2ROM_)
     loadDisk2ROM();
   seedGenerationFirstInstructions();
-  std::vector<uint8_t> materializedByteProvenance = generationByteProvenance_;
 
   for (size_t i = 0; i < projection.touched.size(); ++i) {
-    const uint16_t address = projection.touched[i];
     if (values[i] < -1 || values[i] > 0xFF)
       throw std::logic_error("generation projection contains an invalid byte value");
-    if (byteProvenance[i] > 2)
-      throw std::logic_error("generation projection contains invalid byte provenance");
-    if (values[i] < 0 && byteProvenance[i] != 0)
-      throw std::logic_error("unmapped generation projection byte has provenance");
-    generationByteProvenance_[address] = byteProvenance[i];
-    materializedByteProvenance[address] = byteProvenance[i];
     if (values[i] < 0)
       continue;
-    memory_[address] = static_cast<uint8_t>(values[i]);
+    memory_[projection.touched[i]] = static_cast<uint8_t>(values[i]);
   }
 
-  for (uint32_t addr = 0; addr < 0x10000;) {
-    if (!materializedByteProvenance[addr] ||
-        findMemRange((uint16_t)addr) != memRanges_.end()) {
-      ++addr;
+  // touched is sorted, so adjacent entries are adjacent addresses.
+  const size_t count = projection.touched.size();
+  for (size_t i = 0; i < count;) {
+    const uint16_t address = projection.touched[i];
+    if (values[i] < 0 || findMemRange(address) != memRanges_.end()) {
+      ++i;
       continue;
     }
-    uint32_t from = addr++;
-    while (addr < 0x10000 && materializedByteProvenance[addr] &&
-           findMemRange((uint16_t)addr) == memRanges_.end())
-      ++addr;
-    addMemRange(MemRange((uint16_t)from, (uint16_t)(addr - 1), true));
+    const size_t first = i++;
+    while (i < count && values[i] >= 0 &&
+           (uint32_t)projection.touched[i] == (uint32_t)projection.touched[i - 1] + 1 &&
+           findMemRange(projection.touched[i]) == memRanges_.end())
+      ++i;
+    addMemRange(MemRange(projection.touched[first], projection.touched[i - 1], true));
   }
 
   printf("// Materialized generation state %u from first observations and segment overrides\n",
@@ -820,12 +822,9 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
   generation_state::Projection projection;
   projection.touched = std::move(touched);
   projection.values.resize(projection.touched.size(), -1);
-  std::vector<uint8_t> byteProvenance(projection.touched.size(), 0);
   for (size_t index = 0; index < projection.touched.size(); ++index) {
     const uint16_t address = projection.touched[index];
-    byteProvenance[index] = materializer.generationByteProvenance_[address];
-    if (materializer.findMemRange(address) != materializer.memRanges_.end() ||
-        byteProvenance[index] != 0)
+    if (materializer.findMemRange(address) != materializer.memRanges_.end())
       projection.values[index] = materializer.memory_[address];
   }
 
@@ -833,21 +832,12 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
   generation_state::RepresentativeMap result;
   result.representatives.reserve(stateCount);
   result.stateToRepresentative.reserve(stateCount);
-  result.byteProvenance.reserve(stateCount);
   for (size_t index = 0; index < stateCount; ++index) {
-    for (const auto &segment : materializer.runData_->generations[index].code) {
+    for (const auto &segment : materializer.runData_->generations[index].code)
       generation_state::applySegment(projection, segment.addr, segment.bytes);
-      const auto first = std::lower_bound(
-          projection.touched.begin(), projection.touched.end(), segment.addr);
-      const size_t offset = first - projection.touched.begin();
-      for (size_t i = 0; i < segment.bytes.size(); ++i)
-        byteProvenance[offset + i] = 2;
-    }
 
     const auto interned = canonicalizer.intern(projection);
     result.record((unsigned)index, interned);
-    if (interned.inserted)
-      result.byteProvenance.push_back(byteProvenance);
   }
   result.touched = std::move(projection.touched);
   result.values = canonicalizer.releaseRepresentatives();

@@ -34,7 +34,6 @@ struct RepresentativeMap {
   std::vector<unsigned> stateToRepresentative;
   std::vector<uint16_t> touched;
   std::vector<std::vector<int16_t>> values;
-  std::vector<std::vector<uint8_t>> byteProvenance;
 
   void record(unsigned state, InternResult result) {
     if (result.inserted) {
