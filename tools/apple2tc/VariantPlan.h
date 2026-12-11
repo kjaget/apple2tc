@@ -314,8 +314,15 @@ inline void setSiteObservation(
     observations.bytes[offset + site] = readByte(siteAddresses[site]);
 }
 
+struct DynamicOperandStats {
+  uint64_t candidatePcs = 0;
+  uint64_t shapeRecords = 0;
+  uint64_t instructionVisits = 0;
+};
+
 std::set<uint16_t> computeDynamicOperands(
-    const std::vector<Disas *> &states, uint64_t *candidateObservationCount = nullptr);
+    const std::vector<Disas *> &states,
+    DynamicOperandStats *stats = nullptr);
 Planner collectVirtualBlocks(
     const std::vector<Disas *> &states, const std::set<uint16_t> &variableSites,
     const std::set<uint16_t> &dynamicOperands);

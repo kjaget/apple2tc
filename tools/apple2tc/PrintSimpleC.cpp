@@ -390,13 +390,11 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   }
   std::set<uint16_t> dynamicOperands;
   uint64_t stateCodeEntries = 0;
-  uint64_t sparseOperandObservations = 0;
+  variant_plan::DynamicOperandStats dynamicOperandStats;
   {
     a2tc_timing::Timer timing("dynamic operands");
-    uint64_t candidateObservationCount = 0;
-    dynamicOperands =
-        variant_plan::computeDynamicOperands(states_, &candidateObservationCount);
-    sparseOperandObservations = candidateObservationCount;
+    dynamicOperands = variant_plan::computeDynamicOperands(
+        states_, &dynamicOperandStats);
     timing.report();
   }
   const auto variableSites = variant_plan::variableSites(sharedEvidence);
@@ -842,7 +840,9 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
                  "A2TC_TIMING phase=planning counters states=%zu sources=%zu "
                  "representatives_by_source=%s "
                  "compact_blocks_visited=%llu unique_compact_blocks=%zu "
-                 "state_code_entries=%llu sparse_operand_observations=%llu "
+                 "state_code_entries=%llu candidate_operand_pcs=%llu "
+                 "operand_shape_records=%llu operand_instruction_visits=%llu "
+                 "sparse_operand_observations=%llu "
                  "decoded_source_blocks=%zu "
                  "decoded_instructions=%llu virtual_blocks=%llu "
                  "body_attempts=%llu unique_bodies=%zu "
@@ -854,7 +854,10 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
                  static_cast<unsigned long long>(compactBlocksVisited),
                  uniqueCompactBlocks,
                  static_cast<unsigned long long>(stateCodeEntries),
-                 static_cast<unsigned long long>(sparseOperandObservations),
+                 static_cast<unsigned long long>(dynamicOperandStats.candidatePcs),
+                 static_cast<unsigned long long>(dynamicOperandStats.shapeRecords),
+                 static_cast<unsigned long long>(dynamicOperandStats.instructionVisits),
+                 static_cast<unsigned long long>(dynamicOperandStats.candidatePcs),
                  planner.decodedSourceBlocks.size(),
                  static_cast<unsigned long long>(decodedInstructions),
                  static_cast<unsigned long long>(virtualBlocks),

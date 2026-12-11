@@ -1049,6 +1049,17 @@ Acceptance:
 * compact-full dynamic-operand time improves by at least 30% from 14.433 s;
 * peak RSS does not increase.
 
+R1.1 implementation status: completed. `computeDynamicOperands` now uses
+a 64 KiB PC index and compact source/shape records rather than one
+state-observation vector per PC. Release benchmarks:
+
+* first2048: 617 ms -> 150 ms;
+* four-source: 766 ms -> 137 ms in repeated cold/warm runs;
+* compact full: 14.433 s -> 1.877 s.
+
+First256, first2048, compact-full, and four-source generated-C digests remain
+unchanged. Multi-source and fallthrough replay tests pass.
+
 ### R1.2 Split borrowed source blocks without instruction copies
 
 `collectVirtualBlocks` still copies every decoded instruction into

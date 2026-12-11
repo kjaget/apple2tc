@@ -46,22 +46,53 @@ bool hasUnexecutedInvalidOpcode(
 } // namespace
 
 std::set<uint16_t> computeDynamicOperands(
-    const std::vector<Disas *> &states, uint64_t *candidateObservationCount) {
+    const std::vector<Disas *> &states, DynamicOperandStats *stats) {
   std::set<uint16_t> dynamicOperands;
-  struct OperandObservation {
-    size_t stateIndex;
-    CPUInst inst;
-  };
-  std::map<uint16_t, std::vector<OperandObservation>> observations;
-  bool foundCode = false;
+  if (stats)
+    *stats = {};
 
+  struct OperandShapeRecord {
+    size_t sourceId;
+    CPUInstKind kind;
+    CPUAddrMode addrMode;
+    uint8_t size;
+    uint8_t operandBytes[2]{};
+    bool differs = false;
+  };
+  struct OperandCandidate {
+    uint16_t pc;
+    std::vector<OperandShapeRecord> shapes;
+  };
+
+  constexpr uint32_t kEmptyCandidate = std::numeric_limits<uint32_t>::max();
+  std::array<uint32_t, 0x10000> pcIndex{};
+  pcIndex.fill(kEmptyCandidate);
+  std::vector<OperandCandidate> candidates;
+  candidates.reserve(1024);
+
+  std::array<uint32_t, 0x10000> stateStamp{};
+  stateStamp.fill(0);
+  std::array<CPUInst, 0x10000> stateInstruction{};
+
+  std::map<std::string, size_t> sourceIds;
+  std::vector<size_t> stateSourceIds(states.size());
+  for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
+    const std::string &sourcePath = states[stateIndex]->runDataPath();
+    const auto [source, inserted] = sourceIds.try_emplace(sourcePath, sourceIds.size());
+    stateSourceIds[stateIndex] = source->second;
+  }
+
+  bool foundCode = false;
+  uint64_t instructionVisits = 0;
   for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
     const Disas &state = *states[stateIndex];
+    const uint32_t stamp = static_cast<uint32_t>(stateIndex + 1);
     for (auto handle : state.compactBlocks()) {
       const auto &block = state.compactBlock(handle);
       if (!state.canDecodeCode(static_cast<uint16_t>(block.addr())))
         continue;
       for (const auto &[pc, inst] : block.instructions(&state)) {
+        ++instructionVisits;
         foundCode = true;
         const uint32_t instructionEnd = static_cast<uint32_t>(pc) + inst.size;
         if (pc < 0xC100 && instructionEnd > 0xC000)
@@ -71,29 +102,62 @@ std::set<uint16_t> computeDynamicOperands(
           throw std::runtime_error(format(
               "Local generation does not support an instruction crossing $FFFF at $%04X", pc));
 
+        if (stateStamp[pc] == stamp) {
+          const CPUInst &existing = stateInstruction[pc];
+          if (existing.kind != inst.kind || existing.addrMode != inst.addrMode ||
+              existing.size != inst.size)
+            throw std::runtime_error(format(
+                "Local generation found conflicting instruction decodes at $%04X", pc));
+        } else {
+          stateStamp[pc] = stamp;
+          stateInstruction[pc] = inst;
+        }
+
         if (pc < 0xC000 && state.recordedOperandChanged(pc))
           dynamicOperands.insert(pc);
-        if (inst.size > 1) {
+        if (inst.size <= 1)
+          continue;
+
+        for (unsigned byteIndex = 1; byteIndex < inst.size; ++byteIndex)
+          if (state.checkSelfModified(static_cast<uint16_t>(pc + byteIndex))) {
+            dynamicOperands.insert(pc);
+            break;
+          }
+
+        uint32_t candidateIndex = pcIndex[pc];
+        if (candidateIndex == kEmptyCandidate) {
+          candidateIndex = static_cast<uint32_t>(candidates.size());
+          candidates.push_back({pc, {}});
+          pcIndex[pc] = candidateIndex;
+        }
+        OperandCandidate &candidate = candidates[candidateIndex];
+        OperandShapeRecord *shape = nullptr;
+        for (auto &record : candidate.shapes)
+          if (record.sourceId == stateSourceIds[stateIndex] &&
+              record.kind == inst.kind && record.addrMode == inst.addrMode &&
+              record.size == inst.size) {
+            shape = &record;
+            break;
+          }
+        if (!shape) {
+          OperandShapeRecord record;
+          record.sourceId = stateSourceIds[stateIndex];
+          record.kind = inst.kind;
+          record.addrMode = inst.addrMode;
+          record.size = inst.size;
           for (unsigned byteIndex = 1; byteIndex < inst.size; ++byteIndex)
-            if (state.checkSelfModified(static_cast<uint16_t>(pc + byteIndex))) {
-              dynamicOperands.insert(pc);
-              break;
-            }
-          auto &stateObservations = observations[pc];
-          const auto existing = std::lower_bound(
-              stateObservations.begin(), stateObservations.end(), stateIndex,
-              [](const OperandObservation &observation, size_t index) {
-                return observation.stateIndex < index;
-              });
-          if (existing != stateObservations.end() &&
-              existing->stateIndex == stateIndex) {
-            if (existing->inst.kind != inst.kind ||
-                existing->inst.addrMode != inst.addrMode ||
-                existing->inst.size != inst.size)
-              throw std::runtime_error(format(
-                  "Local generation found conflicting instruction decodes at $%04X", pc));
-          } else {
-            stateObservations.push_back({stateIndex, inst});
+            record.operandBytes[byteIndex - 1] =
+                state.peek(static_cast<uint16_t>(pc + byteIndex));
+          candidate.shapes.push_back(record);
+          continue;
+        }
+        for (unsigned byteIndex = 1; byteIndex < inst.size; ++byteIndex) {
+          const uint8_t observed =
+              state.peek(static_cast<uint16_t>(pc + byteIndex));
+          if (shape->operandBytes[byteIndex - 1] != observed) {
+            shape->differs = true;
+            dynamicOperands.insert(pc);
+            break;
           }
         }
       }
@@ -101,68 +165,12 @@ std::set<uint16_t> computeDynamicOperands(
   }
   if (!foundCode)
     throw std::runtime_error("Local generation found no code to emit");
-  if (candidateObservationCount) {
-    *candidateObservationCount = 0;
-    for (const auto &[pc, stateObservations] : observations) {
-      (void)pc;
-      *candidateObservationCount += stateObservations.size();
-    }
-  }
 
-  std::map<std::string, std::vector<size_t>> statesBySource;
-  for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex)
-    statesBySource[states[stateIndex]->runDataPath()].push_back(stateIndex);
-
-  for (const auto &[sourcePath, sourceStates] : statesBySource) {
-    (void)sourcePath;
-    for (const auto &[pc, stateObservations] : observations) {
-      if (dynamicOperands.count(pc))
-        continue;
-
-      size_t referenceState = states.size();
-      CPUInst referenceInst{};
-      bool foundReference = false;
-      for (size_t stateIndex : sourceStates) {
-        const auto found = std::lower_bound(
-            stateObservations.begin(), stateObservations.end(), stateIndex,
-            [](const OperandObservation &observation, size_t index) {
-              return observation.stateIndex < index;
-            });
-        if (found == stateObservations.end() || found->stateIndex != stateIndex)
-          continue;
-        referenceState = stateIndex;
-        referenceInst = found->inst;
-        foundReference = true;
-        break;
-      }
-      if (!foundReference)
-        continue;
-
-      for (size_t stateIndex : sourceStates) {
-        if (stateIndex == referenceState)
-          continue;
-        const auto found = std::lower_bound(
-            stateObservations.begin(), stateObservations.end(), stateIndex,
-            [](const OperandObservation &observation, size_t index) {
-              return observation.stateIndex < index;
-            });
-        if (found == stateObservations.end() || found->stateIndex != stateIndex)
-          continue;
-        const CPUInst &otherInst = found->inst;
-        if (otherInst.size != referenceInst.size ||
-            otherInst.kind != referenceInst.kind ||
-            otherInst.addrMode != referenceInst.addrMode)
-          continue;
-        for (unsigned offset = 1; offset < referenceInst.size; ++offset)
-          if (states[referenceState]->peek(static_cast<uint16_t>(pc + offset)) !=
-              states[stateIndex]->peek(static_cast<uint16_t>(pc + offset))) {
-            dynamicOperands.insert(pc);
-            break;
-          }
-        if (dynamicOperands.count(pc))
-          break;
-      }
-    }
+  if (stats) {
+    stats->candidatePcs = candidates.size();
+    stats->instructionVisits = instructionVisits;
+    for (const auto &candidate : candidates)
+      stats->shapeRecords += candidate.shapes.size();
   }
   return dynamicOperands;
 }
