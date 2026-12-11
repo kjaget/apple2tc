@@ -1206,6 +1206,13 @@ Acceptance:
 * `findMemRange`/`memoryWritability` CPU time and total Release first2048 or
   first8000 time improve.
 
+R2.1 implementation status: completed. `PackedMemoryMapping` uses a
+2048-word 64 KiB address table at two bits per address (16 KiB per `Disas`)
+and is updated in `addMemRange`. `memoryWritability`, Disk II `canDecodeCode`,
+undefined-memory checks, and disassembly-body context use the packed lookup;
+`memRanges_` remains the range authority. Unit boundary tests and first256,
+four-source, and multi-source replay/digest checks pass.
+
 If the profiler no longer attributes meaningful time to mappedness lookup,
 skip this task.
 

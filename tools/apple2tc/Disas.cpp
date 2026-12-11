@@ -168,6 +168,10 @@ void Disas::addMemRange(MemRange range) {
   }
 
   memRanges_.insert(it, range);
+  memoryMapping_.setRange(
+      range.from, range.to,
+      range.writable ? generation_state::PackedMemoryMapping::State::Writable
+                     : generation_state::PackedMemoryMapping::State::ReadOnly);
 }
 
 std::vector<MemRange>::const_iterator Disas::findMemRange(uint16_t addr) const {
@@ -263,7 +267,7 @@ void Disas::identifyAsmBlocks() {
         }
         break;
       }
-      if (findMemRange(addr) == memRanges_.end()) {
+      if (!memoryWritability(static_cast<uint16_t>(addr))) {
         if (generationMode_)
           ++generationWarnings_.undefinedMemory[static_cast<uint16_t>(addr)];
         else
@@ -502,8 +506,8 @@ void Disas::cacheDisassemblyBodies() {
     };
     for (uint32_t address = block.addr(); address < block.endAddr(); ++address) {
       signature.memoryBytes.push_back(memory_[address]);
-      const auto range = findMemRange(static_cast<uint16_t>(address));
-      addContextByte(range == memRanges_.end() ? 0 : (range->writable ? 1 : 2));
+      const auto writability = memoryWritability(static_cast<uint16_t>(address));
+      addContextByte(!writability ? 0 : (*writability ? 1 : 2));
       addContextByte(canDecodeCode(static_cast<uint16_t>(address)) ? 1 : 0);
       addContextByte(recordedOnly_[address] ? 1 : 0);
     }

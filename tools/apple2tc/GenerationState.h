@@ -8,6 +8,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -26,6 +27,45 @@ inline constexpr size_t kAddressSpaceSize = 0x10000;
 struct Projection {
   std::vector<uint16_t> touched;
   std::vector<int16_t> values;
+};
+
+class PackedMemoryMapping {
+public:
+  PackedMemoryMapping() {
+    words_.fill(0);
+  }
+
+  enum class State : uint8_t {
+    Unmapped = 0,
+    Writable = 1,
+    ReadOnly = 2,
+  };
+
+  void setRange(uint16_t from, uint16_t to, State state) {
+    if (to < from)
+      throw std::invalid_argument("memory mapping range is reversed");
+    for (uint32_t address = from;; ++address) {
+      set(static_cast<uint16_t>(address), state);
+      if (address == to)
+        break;
+    }
+  }
+
+  State get(uint16_t address) const {
+    const size_t word = address >> 5;
+    const unsigned shift = (address & 31u) * 2u;
+    return static_cast<State>((words_[word] >> shift) & 3u);
+  }
+
+  void set(uint16_t address, State state) {
+    const size_t word = address >> 5;
+    const unsigned shift = (address & 31u) * 2u;
+    words_[word] &= ~(uint64_t{3} << shift);
+    words_[word] |= static_cast<uint64_t>(state) << shift;
+  }
+
+private:
+  std::array<uint64_t, 2048> words_{};
 };
 
 struct ByteObservation {

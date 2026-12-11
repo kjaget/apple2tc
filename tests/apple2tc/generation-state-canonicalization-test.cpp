@@ -160,6 +160,23 @@ static void testGenerationObservationSparseAccess() {
         "generation observation returns null for absent bytes");
 }
 
+static void testPackedMemoryMappingBoundaries() {
+  generation_state::PackedMemoryMapping mapping;
+  check(mapping.get(0x0000) == generation_state::PackedMemoryMapping::State::Unmapped &&
+            mapping.get(0xffff) == generation_state::PackedMemoryMapping::State::Unmapped,
+        "packed mapping starts unmapped");
+  mapping.setRange(0x0400, 0x04ff, generation_state::PackedMemoryMapping::State::Writable);
+  mapping.setRange(0xd000, 0xffff, generation_state::PackedMemoryMapping::State::ReadOnly);
+  check(mapping.get(0x0400) == generation_state::PackedMemoryMapping::State::Writable &&
+            mapping.get(0x04ff) == generation_state::PackedMemoryMapping::State::Writable &&
+            mapping.get(0x0500) == generation_state::PackedMemoryMapping::State::Unmapped,
+        "packed mapping handles low-RAM boundaries");
+  check(mapping.get(0xcfff) == generation_state::PackedMemoryMapping::State::Unmapped &&
+            mapping.get(0xd000) == generation_state::PackedMemoryMapping::State::ReadOnly &&
+            mapping.get(0xffff) == generation_state::PackedMemoryMapping::State::ReadOnly,
+        "packed mapping handles ROM boundaries");
+}
+
 static void testGenerationObservationInterningKeepsSourceAliases() {
   generation_state::GenerationObservation a;
   a.sourcePath = "a.json";
@@ -189,6 +206,7 @@ int main() {
   testMappingAndBytesArePartOfState();
   testUnmappedBytesCanonicalizeWhenObservedOrWritten();
   testGenerationObservationSparseAccess();
+  testPackedMemoryMappingBoundaries();
   testGenerationObservationInterningKeepsSourceAliases();
   return 0;
 }

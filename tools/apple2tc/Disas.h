@@ -662,10 +662,16 @@ public:
 
   /// Mapping of \p addr: std::nullopt if unmapped, otherwise whether it is writable.
   std::optional<bool> memoryWritability(uint16_t addr) const {
-    const auto range = findMemRange(addr);
-    if (range == memRanges_.cend())
+    using State = generation_state::PackedMemoryMapping::State;
+    switch (memoryMapping_.get(addr)) {
+    case State::Writable:
+      return true;
+    case State::ReadOnly:
+      return false;
+    case State::Unmapped:
       return std::nullopt;
-    return range->writable;
+    }
+    return std::nullopt;
   }
 
   bool canDecodeCode(uint16_t addr) const {
@@ -673,8 +679,7 @@ public:
       if (inputROMRange_ && addr >= inputROMRange_->from && addr <= inputROMRange_->to)
         return true;
       if (addr >= 0xC600 && addr <= 0xC6FF) {
-        const auto range = findMemRange(addr);
-        if (range != memRanges_.end() && !range->writable)
+        if (memoryWritability(addr) == false)
           return true;
       }
       return observedCode_.count(addr) != 0;
@@ -832,6 +837,7 @@ private:
   /// Whether to name labels by their address or their order of definition.
   bool labelsByAddr_ = true;
   std::vector<MemRange> memRanges_{};
+  generation_state::PackedMemoryMapping memoryMapping_{};
 
   struct LabelDesc {
     char name[8];
