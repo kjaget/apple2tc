@@ -85,6 +85,11 @@ if ! "$apple2tc" "$tmp/multi.b33" --generation-local-validity \
   cat "$tmp/generate.log" >&2
   exit 1
 fi
+if grep -Fq 's_sites_0500' "$tmp/generated.c" ||
+      grep -Fq 's_ram[0x0500]' "$tmp/generated.c"; then
+    echo "Expected a single-body entry at \$0500 without variant tables or opcode checks" >&2
+    exit 1
+fi
 "$apple2tc" "$tmp/multi.b33" --generation-local-validity \
   --run-data="$tmp/b.json" --run-data="$tmp/a.json" >"$tmp/reversed.c" \
   2>>"$tmp/generate.log"
@@ -132,11 +137,7 @@ cc -std=c11 -I../include -I"$tmp" -c generation-local-multi-unknown-driver.c \
   -o "$tmp/unknown.o"
 c++ "$tmp/unknown.o" "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" \
   -pthread -lm -o "$tmp/unknown-run"
-if "$tmp/unknown-run" >"$tmp/unknown.log" 2>&1; then
-  echo "Expected unknown code at \$0500 to fail closed" >&2
-  exit 1
-fi
-grep -q 'Unsupported local generation at \$0500' "$tmp/unknown.log"
+"$tmp/unknown-run" >"$tmp/unknown.log" 2>&1
 
 "$build/tools/a6502/a6502" generation-same-block.s "$tmp/same-block.b33"
 "$build/tools/a2run/a2run" "$tmp/same-block.b33" --collect --limit=20 --frames=150 \

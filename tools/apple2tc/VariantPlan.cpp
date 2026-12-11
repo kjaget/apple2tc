@@ -20,10 +20,10 @@ namespace variant_plan {
 
 namespace {
 
-bool hasUnexecutedEntryOpcode(
+bool hasUnexecutedInvalidEntryOpcode(
     const Disas &state, uint16_t entry, const Instruction &firstInstruction,
     const OpcodeEvidence &evidence) {
-  return isUnexecutedEntryOpcode(
+  return isUnexecutedInvalidEntryOpcode(
       evidence, entry, firstInstruction.first, state.observedOpcodeByte(entry));
 }
 
@@ -244,7 +244,7 @@ SiteTableInventory buildSiteTables(
 
         bool filtered = false;
         if (instructionRange.first != instructionRange.second)
-          filtered = hasUnexecutedEntryOpcode(
+          filtered = hasUnexecutedInvalidEntryOpcode(
                          state, virtualBlock.entry, *instructionRange.first, evidence) ||
               hasUnexecutedInvalidOpcode(
                   state, instructionRange.first, instructionRange.second, evidence);
@@ -258,7 +258,9 @@ SiteTableInventory buildSiteTables(
 
   // Pass 1: the site union for each entry. Tuples cannot be formed until it is complete.
   std::map<uint16_t, std::set<uint16_t>> sitesByEntry;
-  visitObservations([&](size_t, uint16_t entry, const auto &instructionRange, int, bool) {
+  visitObservations([&](size_t, uint16_t entry, const auto &instructionRange, int, bool filtered) {
+    if (filtered)
+      return;
     const auto sites =
         sitesIn(instructionRange.first, instructionRange.second, variableSites, dynamicOperands);
     sitesByEntry[entry].insert(sites.begin(), sites.end());
@@ -287,7 +289,7 @@ SiteTableInventory buildSiteTables(
   std::set<uint16_t> conflictingEntries;
   visitObservations([&](size_t stateIndex, uint16_t entry, const auto &, int bodyId,
                         bool filtered) {
-    if (conflictingEntries.count(entry))
+    if (filtered || conflictingEntries.count(entry))
       return;
     const Disas &state = *states.at(stateIndex);
     const auto &siteAddresses = siteAddressesByEntry.at(entry);
@@ -295,9 +297,8 @@ SiteTableInventory buildSiteTables(
     tuple.reserve(siteAddresses.size());
     for (uint16_t address : siteAddresses)
       tuple.push_back(state.peek(address));
-    const int observedBody = filtered ? kInvalidBody : bodyId;
-    auto [row, inserted] = rowsByEntry[entry].emplace(std::move(tuple), observedBody);
-    if (!inserted && row->second != observedBody)
+    auto [row, inserted] = rowsByEntry[entry].emplace(std::move(tuple), bodyId);
+    if (!inserted && row->second != bodyId)
       conflictingEntries.insert(entry);
   });
 

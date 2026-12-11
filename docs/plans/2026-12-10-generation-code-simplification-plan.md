@@ -867,8 +867,9 @@ Bolo-specific shape (section 0).
   tuple-to-body map stays a function (this is "the smallest key"; with D1's
   full-set variant skip the reduction). Result: `Table { addrs; rows of values
   -> body }`. If `|addrs| > 8` or rows > 255 mark unsupported.
-  Single body and no `INVALID` tuples -> plain entry, no lookup. Single body
-  with `INVALID` tuples -> table with one body. Implemented per-entry site
+  Drop `INVALID` observations before table construction. One remaining body
+  becomes a plain entry with no lookup; only multiple valid bodies require a
+  table. Implemented per-entry site
   collection, `executedOpcodes`-based unexecuted-entry/invalid filtering,
   conflict detection, ascending greedy key reduction, and the 8-address/255-row
   limits in `VariantPlan`. Verified focused planner tests, multi-recording and

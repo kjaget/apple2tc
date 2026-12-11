@@ -600,15 +600,6 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
       if (!table.plainBody)
         throw std::runtime_error("plain variant entry has no body");
       fprintf(f, "    case 0x%04x: {\n", entry);
-      if (const auto opcode = fixedEntryOpcodes.find(entry);
-          opcode != fixedEntryOpcodes.end())
-        fprintf(f, "      if (s_ram[0x%04x] != 0x%02x) {\n"
-                   "        fprintf(stderr, \"Unsupported local generation at $%%04X\\n\", "
-                   "s_pc);\n"
-                   "        error_handler(s_pc);\n"
-                   "        return;\n"
-                   "      }\n",
-                entry, opcode->second);
       emitBody(*table.plainBody);
       fprintf(f, "    }\n");
       continue;

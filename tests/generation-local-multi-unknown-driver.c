@@ -7,5 +7,5 @@ int main(void) {
   ram_poke(0x0500, 0x02);
   s_pc = 0x0500;
   run_emulated(100);
-  return 0;
+  return ram_peek(0x0200) == 0x22 ? 0 : 1;
 }

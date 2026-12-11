@@ -168,9 +168,11 @@ inline bool hasExecutedValidOpcode(const std::set<uint8_t> &executed) {
   });
 }
 
-inline bool isUnexecutedEntryOpcode(
+inline bool isUnexecutedInvalidEntryOpcode(
     const OpcodeEvidence &evidence, uint16_t entry, uint16_t instructionPC,
     uint8_t opcode) {
+  if (decodeOpcode(opcode).kind != CPUInstKind::INVALID)
+    return false;
   const auto observed = evidence.executedOpcodes.find(entry);
   if (instructionPC != entry || observed == evidence.executedOpcodes.end() ||
       observed->second.count(opcode))
@@ -303,6 +305,22 @@ inline EntrySiteTable buildEntrySiteTable(
     throw std::length_error("site observation storage is too large");
   if (observations.bytes.size() != observations.bodyIds.size() * siteAddresses.size())
     throw std::invalid_argument("site observation storage has mismatched dimensions");
+  if (std::find(observations.bodyIds.begin(), observations.bodyIds.end(), kInvalidBody) !=
+      observations.bodyIds.end()) {
+    SiteObservations validObservations;
+    for (size_t row = 0; row < observations.bodyIds.size(); ++row) {
+      if (observations.bodyIds[row] == kInvalidBody)
+        continue;
+      validObservations.bodyIds.push_back(observations.bodyIds[row]);
+      const size_t offset = row * siteAddresses.size();
+      validObservations.bytes.insert(
+          validObservations.bytes.end(),
+          observations.bytes.begin() + static_cast<std::ptrdiff_t>(offset),
+          observations.bytes.begin() +
+              static_cast<std::ptrdiff_t>(offset + siteAddresses.size()));
+    }
+    return buildEntrySiteTable(siteAddresses, validObservations);
+  }
   std::vector<size_t> reducedSites(siteAddresses.size());
   for (size_t site = 0; site < reducedSites.size(); ++site)
     reducedSites[site] = site;
@@ -396,15 +414,11 @@ inline EntrySiteTable buildEntrySiteTable(
   }
 
   std::set<int> validBodies;
-  bool hasInvalid = false;
   for (const auto &[tuple, bodyId] : result.rows) {
     (void)tuple;
-    if (bodyId == kInvalidBody)
-      hasInvalid = true;
-    else
-      validBodies.insert(bodyId);
+    validBodies.insert(bodyId);
   }
-  if (validBodies.size() == 1 && !hasInvalid) {
+  if (validBodies.size() == 1) {
     result.kind = SiteTableKind::Plain;
     result.plainBody = *validBodies.begin();
     result.rows.clear();

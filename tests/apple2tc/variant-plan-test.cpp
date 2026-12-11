@@ -57,11 +57,13 @@ int main() {
   variant_plan::OpcodeEvidence executedEvidence;
   executedEvidence.executedOpcodes[0x0400] = {0xEA};
   executedEvidence.executedOpcodes[0x0401] = {0xEA};
-  if (!variant_plan::isUnexecutedEntryOpcode(
+  if (variant_plan::isUnexecutedInvalidEntryOpcode(
           executedEvidence, 0x0400, 0x0400, 0x60) ||
-      variant_plan::isUnexecutedEntryOpcode(
+      !variant_plan::isUnexecutedInvalidEntryOpcode(
+          executedEvidence, 0x0400, 0x0400, 0x02) ||
+      variant_plan::isUnexecutedInvalidEntryOpcode(
           executedEvidence, 0x0400, 0x0401, 0x60) ||
-      variant_plan::isUnexecutedEntryOpcode(
+      variant_plan::isUnexecutedInvalidEntryOpcode(
           executedEvidence, 0x0400, 0x0400, 0xEA) ||
       !variant_plan::isUnexecutedInvalidOpcode(executedEvidence, 0x0401, 0x02) ||
       variant_plan::isUnexecutedInvalidOpcode(executedEvidence, 0x0401, 0xEA)) {
@@ -390,12 +392,11 @@ int main() {
   const auto filteredTable = buildTable(
       {0x0800},
       {observation({{0x0800, 0xEA}}, 7),
-       observation({{0x0800, 0x60}}, variant_plan::kInvalidBody)});
-  if (filteredTable.kind != variant_plan::SiteTableKind::Table ||
-      filteredTable.rows.size() != 2 ||
-      filteredTable.rows.at({0xEA}) != 7 ||
-      filteredTable.rows.at({0x60}) != variant_plan::kInvalidBody) {
-    std::cerr << "filtered opcode combinations must remain INVALID table rows\n";
+       observation({{0x0800, 0x02}}, variant_plan::kInvalidBody)});
+  if (filteredTable.kind != variant_plan::SiteTableKind::Plain ||
+      filteredTable.plainBody != 7 || !filteredTable.addrs.empty() ||
+      !filteredTable.rows.empty()) {
+    std::cerr << "invalid opcode combinations must not keep single-body entries keyed\n";
     return EXIT_FAILURE;
   }
 
