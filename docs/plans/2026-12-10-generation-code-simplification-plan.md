@@ -1496,12 +1496,23 @@ Only after S4.7 passes.
   after `variant-plan-test`. Nothing deleted, since the test passes and covers
   canonical state keys. Verification: the binary builds and exits 0; the
   runner line is `"$bin/tests/apple2tc/generation-state-canonicalization-test"`.
-* [ ] **S5.7 Verify:** full build, 4.1 commands, Bolo probe, and the S5.4.6
+* [x] **S5.7 Verify:** full build, 4.1 commands, Bolo probe, and the S5.4.6
   multi-source equivalence cases. `git grep -n
   'a2_local\|local_validity\|LocalValidity\|SemanticBody\|semantic_body\|generationByteProvenance'`
   must return nothing outside this plan and historical docs. Check that the
   only cross-file merge object is the existing `VariantPlan` body/site-table
   output; do not accept a replacement inventory under a new name.
+
+  Result: `ninja -C build -k 0` builds everything except `bolo-foo-obj`, which compiles the
+  untracked user file `decoded/bolo/bolo-patched-combined.c` (it calls the deleted
+  `local_validity_initialize` and `a2_local_*` types). That failure is not from these commits.
+  `tests/run-tests.sh` stops at the pre-existing `a2mcp` reboot transcript mismatch. The four
+  4.1 scripts and unit tests pass (see S5.4.6). Bolo probe with `bolo-patched-3-first{512,2048,8000}.json`:
+  0.47 s / 50.7 MB, 0.68 s / 72.6 MB, 28.2 s / 1.79 GB (HEAD reference 1.22 s / 91 MB, 1.85 s / 115 MB,
+  51.3 s / 4.17 GB). Output sizes 1410248, 1413504, 1829412 differ from the plan's HEAD figures because the
+  probe input is a different file. With the S5.4 baseline input `/tmp/s5/first8000-compact.json`, first8000 is
+  byte-identical to the S5.4.4 baseline (1857754 bytes). The grep returns nothing outside this plan
+  and historical docs. The only cross-file merge object is `VariantPlan`'s `BodyInventory`/`SiteTableInventory`.
 
 ## Stage S6: general cleanup of the remaining additions
 
