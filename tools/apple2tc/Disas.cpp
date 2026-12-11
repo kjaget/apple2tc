@@ -824,8 +824,6 @@ void Disas::materializeFromProjection(const generation_state::Projection &projec
     addMemRange(MemRange(projection.touched[first], projection.touched[i - 1], true));
   }
 
-  printf("// Materialized generation state %u from first observations and segment overrides\n",
-         *generationIndex_);
 }
 
 generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(

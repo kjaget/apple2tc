@@ -85,9 +85,17 @@ if ! "$apple2tc" "$tmp/multi.b33" --generation-local-validity \
   cat "$tmp/generate.log" >&2
   exit 1
 fi
+if ! grep -Fq '// Generation-aware summary:' "$tmp/generated.c"; then
+  echo "FAIL: missing generation-aware summary" >&2
+  exit 1
+fi
+if grep -Fq '// Materialized generation state ' "$tmp/generated.c"; then
+  echo "FAIL: retained per-state generated comments" >&2
+  exit 1
+fi
 digest=$(sha256sum "$tmp/generated.c" | awk '{print $1}')
 echo "P0.4 multi-source generated-C SHA-256: $digest"
-if [ "$digest" != "3bd6b883e9c8711331edb3766e8165d4757f1a3039865a0df2ded6df10dccacd" ]; then
+if [ "$digest" != "01fe18fed803ebc4374043bc9b610e4e01b5522ee5c3a8e8e6f1a80b8d10271a" ]; then
   echo "FAIL: unexpected multi-source generated-C SHA-256: $digest" >&2
   exit 1
 fi

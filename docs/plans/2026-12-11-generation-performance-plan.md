@@ -288,7 +288,7 @@ The reproducible fixture guard is in
 `tests/generation-local-multi-test.sh`: it assembles
 `generation-local-multi.s`, collects recordings A/B, generates C from A+B,
 and requires SHA-256
-`3bd6b883e9c8711331edb3766e8165d4757f1a3039865a0df2ded6df10dccacd`.
+`01fe18fed803ebc4374043bc9b610e4e01b5522ee5c3a8e8e6f1a80b8d10271a`.
 
 The canonical Bolo first256 probe is:
 
@@ -301,8 +301,8 @@ The canonical Bolo first256 probe is:
   sha256sum
 ```
 
-Its P0 baseline digest is
-`6f352887b1dc50132d14afe7f7acf80e96156be14bae029fe7d71d08e4b94daa`.
+Its P1.2 baseline digest is
+`13900ce641a1a12b31807562b433be4df6c6d7df2601f4d52bf6fb0f6aa71031`.
 
 ### P0.5 Preserve a reproducible perf recipe
 
@@ -388,6 +388,13 @@ Do not classify invalid/undefined observations as fatal merely because they
 are common. First determine from P0 counters whether every warning maps to an
 already-filtered invalid body. Add a test before suppressing any message not
 represented in final table/safety filtering.
+
+P1.3 result: warning severity is unchanged; undefined-memory and
+invalid-instruction classes are summarized rather than treated as fatal or
+removed. P0 structural counters showed that repeated warning counts are
+separate decoder observations, so suppressing a warning without a specific
+body/table safety rule would weaken diagnostics. The implementation retains
+all warning addresses behind the existing opt-in verbose detail path.
 
 ## Stage P2: eliminate planner copies [first major win]
 

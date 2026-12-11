@@ -559,6 +559,26 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
           static_cast<unsigned long long>(count));
   }
 
+  std::set<std::string> sourcePaths;
+  uint64_t generationCount = 0;
+  for (Disas *state : states_) {
+    if (sourcePaths.insert(state->runDataPath()).second && state->getRunData())
+      generationCount += state->getRunData()->generations.size();
+  }
+  uint64_t keyedEntries = 0;
+  for (const auto &[entry, table] : siteTables.entries) {
+    (void)entry;
+    if (table.kind == variant_plan::SiteTableKind::Table)
+      ++keyedEntries;
+  }
+  fprintf(
+      f,
+      "// Generation-aware summary: sources=%zu generations=%llu representatives=%zu "
+      "variable_sites=%zu bodies=%zu keyed_entries=%llu unsupported_entries=%zu\n",
+      sourcePaths.size(), static_cast<unsigned long long>(generationCount),
+      states_.size(), variableSites.size(), bodies.bodySource.size(),
+      static_cast<unsigned long long>(keyedEntries), unsupported.size());
+
   a2tc_timing::Timer prologueTiming("emit prologue and tables");
   base.printSimpleCPrologue(f, disk2ROM);
   for (const auto &[entry, table] : siteTables.entries) {
