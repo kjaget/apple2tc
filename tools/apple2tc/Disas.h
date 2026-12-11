@@ -613,6 +613,7 @@ public:
       const generation_state::Projection &projection,
       const std::vector<int16_t> &values,
       unsigned representativeIndex) const;
+  void releasePostCompactionState();
   const std::vector<CompactAsmBlockStore::Handle> &compactBlocks() const {
     return compactBlocks_;
   }

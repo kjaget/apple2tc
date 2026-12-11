@@ -488,6 +488,7 @@ int main(int argc, char **argv) {
           generationObservations.push_back(
               state->makeGenerationObservation(
                   projection, representativeMap.values.at(i), representatives[i]));
+          state->releasePostCompactionState();
           if (stateTiming.active()) {
             char detail[80];
             snprintf(detail, sizeof(detail), "state=%zu generation=%u", stateIndex,

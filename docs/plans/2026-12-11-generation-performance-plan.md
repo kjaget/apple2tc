@@ -675,9 +675,9 @@ P4 status: P4.1 and P4.3 foundations are implemented and unit-tested.
 `GenerationObservation` now captures sparse projection bytes, compact handles,
 and source identity, and `ObservationInterner` deduplicates exact observations
 while merging source aliases. P4.2's streaming capture is added at the
-materialization boundary, but the keyed emitter still consumes the compatibility
-`Disas` vector for instruction emission and safety. It must not be reported as
-a retained-state RSS reduction until that emitter migration is complete.
+materialization boundary. Transient disassembly structures are released after
+compaction while compact blocks, memory, mapping ranges, runtime evidence,
+self-modification evidence, and observed-code evidence remain available.
 
 ### P4.4 Optional delta overlays over the first observation
 

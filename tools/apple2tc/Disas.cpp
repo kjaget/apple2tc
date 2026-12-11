@@ -670,6 +670,13 @@ generation_state::GenerationObservation Disas::makeGenerationObservation(
   return observation;
 }
 
+void Disas::releasePostCompactionState() {
+  std::map<uint16_t, AsmBlock>().swap(asmBlocks_);
+  std::deque<AsmBlock *>().swap(work_);
+  std::map<uint16_t, LabelDesc>().swap(dataLabels_);
+  branchOverlay_.reset();
+}
+
 Disas::GenerationMemoryStats Disas::generationMemoryStats() const {
   GenerationMemoryStats stats;
   stats.objectBytes = sizeof(*this);
