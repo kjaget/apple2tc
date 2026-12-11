@@ -375,18 +375,42 @@ void Disas::printSimpleCGeneration(
 }
 
 void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
-  const auto sharedEvidence = variant_plan::collectOpcodeEvidence(
-      states_, initialAddress_, initialBytes_);
-  const auto dynamicOperands = [&] {
+  variant_plan::OpcodeEvidence sharedEvidence;
+  {
+    a2tc_timing::Timer timing("opcode evidence");
+    sharedEvidence =
+        variant_plan::collectOpcodeEvidence(states_, initialAddress_, initialBytes_);
+    timing.report();
+  }
+  std::set<uint16_t> dynamicOperands;
+  {
+    a2tc_timing::Timer timing("dynamic operands");
     const auto stateCode = variant_plan::collectStateCode(states_);
-    return variant_plan::computeDynamicOperands(states_, stateCode);
-  }();
+    dynamicOperands = variant_plan::computeDynamicOperands(states_, stateCode);
+    timing.report();
+  }
   const auto variableSites = variant_plan::variableSites(sharedEvidence);
-  const auto planner =
-      variant_plan::collectVirtualBlocks(states_, variableSites, dynamicOperands);
-  const auto bodies = variant_plan::internBodies(states_, planner, dynamicOperands);
-  const auto siteTables = variant_plan::buildSiteTables(
-      states_, planner, bodies, variableSites, dynamicOperands, sharedEvidence);
+  variant_plan::Planner planner;
+  {
+    a2tc_timing::Timer timing("virtual blocks");
+    planner =
+        variant_plan::collectVirtualBlocks(states_, variableSites, dynamicOperands);
+    timing.report();
+  }
+  variant_plan::BodyInventory bodies;
+  {
+    a2tc_timing::Timer timing("body intern");
+    bodies = variant_plan::internBodies(states_, planner, dynamicOperands);
+    timing.report();
+  }
+  variant_plan::SiteTableInventory siteTables;
+  {
+    a2tc_timing::Timer timing("site tables");
+    siteTables = variant_plan::buildSiteTables(
+        states_, planner, bodies, variableSites, dynamicOperands, sharedEvidence);
+    timing.report();
+  }
+  a2tc_timing::Timer safetyTiming("generation safety");
   const bool multipleSources = std::any_of(states_.begin(), states_.end(), [&](const Disas *state) {
     return state->runDataPath() != states_.front()->runDataPath();
   });
@@ -489,7 +513,9 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   if (verbose && verbose[0] == '1' && verbose[1] == '\0')
     for (const auto &[entry, reason] : unsupported)
       fprintf(stderr, "Unsupported local generation at $%04X: %s\n", entry, reason.c_str());
+  safetyTiming.report();
 
+  a2tc_timing::Timer prologueTiming("emit prologue and tables");
   base.printSimpleCPrologue(f, disk2ROM);
   for (const auto &[entry, table] : siteTables.entries) {
     if (table.kind != variant_plan::SiteTableKind::Table || unsupported.count(entry))
@@ -520,7 +546,9 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     }
     fprintf(f, "};\n");
   }
+  prologueTiming.report();
 
+  a2tc_timing::Timer bodyTiming("emit bodies and switch");
   SimpleCWriter writer(f);
   fprintf(f, "\nvoid run_emulated(unsigned run_cycles) {\n");
   fprintf(f, "  bool branchTarget = true;\n");
@@ -644,6 +672,7 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
              "  }\n"
              "}\n");
   base.printSimpleCEpilogue(f);
+  bodyTiming.report();
 }
 
 static bool validLocalBlock(const CompactAsmBlock &block, Disas &state, uint16_t entry) {
