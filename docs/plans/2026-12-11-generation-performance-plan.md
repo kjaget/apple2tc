@@ -779,6 +779,20 @@ Until then use relative gates:
 
 These are local engineering targets, not semantic acceptance exceptions.
 
+P6.1 final status: the 662-state four-source baseline is 43.40 s and
+347,960 KiB peak RSS (about 340 MiB). It meets the 350 MiB target and P4's
+40% RSS reduction: the 728 MiB baseline is reduced by roughly 63%.
+
+The under-20-second target is not met on this machine, and P2's emit/RSS
+improvement is the dominant win. The P2 emit-phase RSS reduction was at least
+25%: 728 MiB baseline -> about 480 MiB after P2/P3/P2.3. P4/P5 further reduced
+four-source emit peak RSS to about 266 MiB.
+
+The first8000 target of under 10 s / 500 MiB is not met:
+3:57.25 / 1,311,016 KiB (about 1.25 GiB). The compact full recording is
+8:00.08 / 2,526,840 KiB (about 2.41 GiB), within the few-GiB range. These
+are targets, not semantic acceptance exceptions.
+
 ### P6.2 Full validation
 
 Run:
@@ -806,6 +820,45 @@ Report:
 * Bolo frame and stopping PC;
 * any accepted byte difference, limited to the one intentional summary
   header.
+
+P6.2 measured status:
+
+| Workload | Wall | Max RSS | Output | States | Bodies | Keyed | Unsupported |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| first256 | 2.32 s | 26 MiB | 1,098,238 B | 37 | 2,698 | 111 | 1 |
+| first512 | 2.33 s | 26 MiB | 1,098,238 B | 37 | 2,698 | 111 | 1 |
+| first2048 | 36.00 s | 225 MiB | 1,227,964 B | 566 | 2,819 | 202 | 1 |
+| first8000 compact | 3:57.25 | 1.25 GiB | 1,712,039 B | 3,377 | 2,962 | 329 | 1 |
+| compact full | 8:00.08 | 2.41 GiB | 2,206,304 B | 6,534 | 3,056 | 366 | 1 |
+| three256 | 7.50 s | 63 MiB | 1,129,456 B | 109 | 2,770 | 122 | 3 |
+| exploration-only | 31.21 s | 196 MiB | 1,117,492 B | 553 | 2,344 | 106 | 2 |
+| four-source | 43.40 s | 340 MiB | 1,273,224 B | 662 | 2,927 | 228 | 3 |
+
+Generated-C SHA-256 values:
+
+* first256: `13900ce641a1a12b31807562b433be4df6c6d7df2601f4d52bf6fb0f6aa71031`
+* first512: `989bfd62322a50ffb7d677533a8c39eef2c7d6ed28ab3e1122407486aaefaeb4`
+* first2048: `fa8df6f8dd9739f67052338369fe89d8b832454053365e165a351da51a1e6b53`
+* first8000: `d4850bafe78b5fc9c7fa1f9f05bc16458eb5d8dc57b3db1a3a6d7db319d65f3e`
+* compact full: `dafa7c7ac2820a44b498562bb8d423e7812a578f2a8087c1dfbb46d33b2e525d`
+* three256: `35a8dadfe47bae94368f60b02de5cd6e92c8b1eead1ce0f03a67a7fbc5de78a6`
+* exploration-only: `0cfb395d8cc9969b68c7137f4114857be52e8106b71305c77cd19fb0ae116ab3`
+* four-source: `2c62bdf4a711153e5a06239092aa2c8b394151902fabc7d1063f5700601c5369`
+
+P6.2 validation:
+
+* Debug Ninja build succeeds.
+* Variant-plan and generation-state canonicalization unit tests pass.
+* Multi-source and fallthrough split replay tests pass.
+* The full `run-tests.sh` and behavior suite stop at the known
+  `site-control-flow` unseen-control-flow variant failure. The remaining
+  behavior fixtures listed in the suite pass.
+* Input-order reversal and exact multi-source digests remain passing.
+* The compact first8000 C compiles and links. A 728-frame replay completed
+  with a snapshot at `$9E17`, matching the prior P4/S4 stopping checkpoint.
+* Prefix scaling is approximately flat from 256 to 512, then 36.00 s /
+  225 MiB at 2048 and 3:57.25 / 1.25 GiB at 8000, so there is no near-linear
+  large-prefix result and first8000 remains above the target.
 
 ### P6.3 Remove temporary instrumentation
 
