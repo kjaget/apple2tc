@@ -1125,12 +1125,21 @@ Only after S4.7 passes.
   `#ifdef APPLE2TC_LOCAL_VALIDITY` regions (include, forward declarations,
   `reset_regs` call, `ram_poke_impl` old-value read and hook). Keep
   `#include <stdlib.h>` only if something still needs it.
-* [ ] **S5.2** Delete `tools/apple2tc/LocalValidityUnits.{h,cpp}`,
+* [x] **S5.2** Delete `tools/apple2tc/LocalValidityUnits.{h,cpp}`,
   `LocalValidityIndex.h`, `SemanticKey.h` (or keep ~50 lines of it as the
   site-reduction helper if S4.4 reuses it), and from
   `SemanticBody.{h,cpp}` everything except `SharedEvidence` and
   `collectSharedEvidence` (move those into `VariantPlan.cpp`; delete the
   header and the rest).
+  Result: deleted `LocalValidityUnits.{h,cpp}`, `LocalValidityIndex.h` and
+  `SemanticKey.h` (no remaining users), with their CMake entries and the
+  commented `SemanticKey.h` include. `SemanticBody.{h,cpp}` is kept whole
+  because `SemanticInventoryBuilder::build` still runs the keyed generator's
+  multi-source safety check (`PrintSimpleC.cpp`, `safetyInventory`), and it needs
+  `Inventory`, `Candidate` and `BodyDescriptor`. The move of
+  `collectSharedEvidence` is deferred until that check is removed. Verification:
+  build passes; multi, behavior, fallthrough and tracking tests pass; keyed Bolo
+  first8000 is byte-identical (1,857,754 bytes).
 * [x] **S5.3** In `PrintSimpleC.cpp` delete `SimpleCGenerationPlan`'s old
   methods, `emitLocalValidity`, `LocalContinuationInventory`,
   `LocalContinuationEvidence`, `LocalFallthroughFactor`, `buildLocalContinuations`,
