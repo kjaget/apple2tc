@@ -13,12 +13,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef APPLE2TC_LOCAL_VALIDITY
-#include "apple2tc/local-validity.h"
-static void local_validity_initialize(void);
-static void local_validity_write(uint16_t address, uint8_t old_value, uint8_t new_value);
-#endif
-
 static uint16_t s_pc = 0;
 static uint8_t s_a = 0;
 static uint8_t s_x = 0;
@@ -86,9 +80,6 @@ void reset_regs(void) {
   s_y = 0;
   s_status = STATUS_IGNORED;
   s_sp = 0xFF;
-#ifdef APPLE2TC_LOCAL_VALIDITY
-  local_validity_initialize();
-#endif
 }
 
 void set_regs(regs_t r) {
@@ -128,14 +119,7 @@ static inline void ram_poke_impl(uint16_t addr, uint8_t value) {
     io_poke(addr, value);
     return;
   }
-#ifdef APPLE2TC_LOCAL_VALIDITY
-  uint8_t old_value = s_ram[addr];
-#endif
   s_ram[addr] = value;
-#ifdef APPLE2TC_LOCAL_VALIDITY
-  if (addr < 0xC000)
-    local_validity_write(addr, old_value, value);
-#endif
 }
 void ram_poke(uint16_t addr, uint8_t value) {
   ram_poke_impl(addr, value);
