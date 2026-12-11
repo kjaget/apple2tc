@@ -644,6 +644,31 @@ void Disas::compactGenerationBlocks() {
   std::map<uint16_t, AsmBlock>().swap(asmBlocks_);
 }
 
+generation_state::GenerationObservation Disas::makeGenerationObservation(
+    const generation_state::Projection &projection,
+    const std::vector<int16_t> &values,
+    unsigned representativeIndex) const {
+  generation_state::GenerationObservation observation;
+  observation.sourcePath = runDataPath_;
+  observation.representativeIndex = representativeIndex;
+  observation.projection = projection;
+  observation.projection.values = values;
+  if (observation.projection.touched.size() !=
+      observation.projection.values.size())
+    throw std::invalid_argument(
+        "generation observation has mismatched projection vectors");
+  observation.compactBlockHandles.reserve(compactBlocks_.size());
+  for (auto handle : compactBlocks_)
+    observation.compactBlockHandles.push_back(handle);
+  for (const auto &[pc, bytes] : observedCode_) {
+    (void)bytes;
+    const auto writability = memoryWritability(pc);
+    if (writability)
+      observation.setExtraByte(pc, memory_[pc], writability);
+  }
+  return observation;
+}
+
 Disas::GenerationMemoryStats Disas::generationMemoryStats() const {
   GenerationMemoryStats stats;
   stats.objectBytes = sizeof(*this);

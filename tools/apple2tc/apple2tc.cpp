@@ -433,6 +433,7 @@ int main(int argc, char **argv) {
       dis->setStart(start);
     }
     std::vector<std::shared_ptr<Disas>> generationStates;
+    std::vector<generation_state::GenerationObservation> generationObservations;
     if (generationOutput) {
       auto disassemblyBodyCache = std::make_shared<DisassemblyBodyCache>();
       auto compactBlockStore = std::make_shared<CompactAsmBlockStore>();
@@ -484,6 +485,9 @@ int main(int argc, char **argv) {
           state->run(false);
           if (action == Action::GenSimpleC)
             state->compactGenerationBlocks();
+          generationObservations.push_back(
+              state->makeGenerationObservation(
+                  projection, representativeMap.values.at(i), representatives[i]));
           if (stateTiming.active()) {
             char detail[80];
             snprintf(detail, sizeof(detail), "state=%zu generation=%u", stateIndex,

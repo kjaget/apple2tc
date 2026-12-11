@@ -609,6 +609,10 @@ public:
     return makeIteratorRange(asmBlocks_.cbegin(), asmBlocks_.cend());
   }
   void compactGenerationBlocks();
+  generation_state::GenerationObservation makeGenerationObservation(
+      const generation_state::Projection &projection,
+      const std::vector<int16_t> &values,
+      unsigned representativeIndex) const;
   const std::vector<CompactAsmBlockStore::Handle> &compactBlocks() const {
     return compactBlocks_;
   }
