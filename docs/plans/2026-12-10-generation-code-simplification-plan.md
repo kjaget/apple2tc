@@ -1060,30 +1060,23 @@ Bolo-specific shape (section 0).
     1,997,860 KiB after; there was no measurable performance change, and keyed
     output is byte-identical to S4.8.3. The full test runner reaches the later
     a2mcp reboot transcript-baseline check and fails there.
-  * [ ] **S4.8.5 Audit and test keyed-path safety parity.**
-    1. Audit the S4.5 safety rules one by one for keyed generation: ROM/I-O
-       support, observed-code mismatch, base mismatch, introduced stable
-       blocks, ROM entries absent from the base state, and multi-recording
-       unmaterialized first observations. The current keyed path has direct
-       ROM and observed-byte checks, but does not invoke the legacy
-       `baseMismatch` / introduced-block / `missingROMEntries` /
-       `materializesFirstObservation` logic.
-    2. For each rule, either call the same named free helper with planner
-       inputs or document why the new body/table invariant is equivalent.
-       Equivalence is acceptable only if a test demonstrates the unsafe entry
-       becomes a keyed unsupported stub. Do not count `markUnsupported` as
-       coverage unless the keyed call path actually reaches it for the case.
-    3. In particular, port or replace the multi-recording "unmaterialized first
-       observation" check and add its missing keyed regression. The existing
-       test currently exercises only `--generation-local-validity`.
-    4. Add focused keyed integration cases for base mismatch, introduced stable
-       versus unstable block, a ROM entry absent from the first state, and an
-       unmaterialized first observation. For each expected failure, assert
-       `A2TC_VERBOSE=1` reports the intended reason and the generated entry is
-       a fail-closed stub.
-    5. Keep the legacy path behavior unchanged until S5. Verify both paths
-       using the same fixture where the old and new planners share a safety
-       rule.
+  * [x] **S4.8.5 Audit and test keyed-path safety parity.**
+
+    Keyed generation now applies the multi-recording first-observation check,
+    tracks ROM entries missing from the base state, and audits base-block and
+    introduced-block safety. Variant tables continue to handle materialized
+    block-size differences; stable introduced blocks are allowed, while
+    unstable plain introduced blocks are marked unsupported. Existing ROM/I-O
+    and observed-ROM-byte checks remain in place.
+
+    Added keyed regressions for a materialized base-size variant, stable and
+    unstable introduced blocks, a ROM entry absent from the first recording,
+    and an unmaterialized first observation. Unsafe cases assert the verbose
+    reason and fail-closed stub; the shared base-mismatch and first-observation
+    fixtures also exercise the legacy path. The full test runner passes through
+    generation tests and stops at the known a2mcp reboot transcript-baseline
+    mismatch. The first8000 Bolo output is byte-identical to S4.8.4
+    (1,857,754 bytes).
   * [ ] **S4.8.6 Restore useful acceptance assertions, not obsolete shapes.**
     1. Keep the sparse-unit greps removed: they assert the superseded legacy
        emitter's storage layout and conflict with S4.4/S4.6's behavioral

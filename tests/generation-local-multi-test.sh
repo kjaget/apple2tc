@@ -36,7 +36,15 @@ trap 'rm -f "$tmp/multi.b33" "$tmp/a.keys" "$tmp/b.keys" "$tmp/a.json" "$tmp/b.j
   "$tmp/variants.probe" "$tmp/variants-driver.o" "$tmp/variants-driver" \
   "$tmp/generation-switch-generated.c" \
   "$tmp/variants.c" "$tmp/variants-reversed.c" "$tmp/variants.o" "$tmp/variants-run" \
-  "$tmp/operand-b.json" "$tmp/operand.o" "$tmp/operand-run" "$tmp/operand.log" \
+  "$tmp/operand-b.json" "$tmp/operand-unmaterialized-b.json" \
+  "$tmp/operand.o" "$tmp/operand-run" "$tmp/operand.log" \
+  "$tmp/base-mismatch-b.json" "$tmp/base-mismatch-keyed.c" \
+  "$tmp/base-mismatch-keyed.log" "$tmp/base-mismatch-legacy.c" \
+  "$tmp/operand-keyed.c" "$tmp/operand-keyed.log" \
+  "$tmp/safety.b33" "$tmp/safety-a.json" "$tmp/safety-b.json" \
+  "$tmp/safety-a.log" "$tmp/safety-b.log" "$tmp/safety-stable.c" \
+  "$tmp/safety-stable.log" "$tmp/safety-unstable-b.json" \
+  "$tmp/safety-unstable.c" "$tmp/safety-unstable.log" \
   "$tmp/trimmed.json" \
   "$tmp/collect.log" "$tmp/generate.log" "$tmp/generated.log" \
   "$tmp/interpreter.log"; rmdir "$tmp"' EXIT
@@ -361,7 +369,15 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
          *(f"--run-data={record}" for record in reversed(rom_records))],
         capture_output=True)
     assert reversed_rom.returncode == 0 and reversed_rom.stdout == generated.stdout
+    keyed_rom = subprocess.run(
+        [apple2tc, str(rom_path), "--rom", "--generation-keyed",
+         *(f"--run-data={record}" for record in rom_records)],
+        capture_output=True)
+    assert keyed_rom.returncode == 0, keyed_rom.stderr
+    assert b"case 0xf030:" in keyed_rom.stdout
+    assert b"Unsupported local generation at $f030" not in keyed_rom.stderr
     (directory / "rom-generated.c").write_bytes(generated.stdout)
+    (directory / "rom-keyed.c").write_bytes(keyed_rom.stdout)
     obj, executable = directory / "rom.o", directory / "rom-run"
     subprocess.run(["cc", "-std=c11", "-I../include", "-c",
                     str(directory / "rom-generated.c"), "-o", str(obj)], check=True)
@@ -381,6 +397,8 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
         assert execution.returncode == 0, execution.stderr
         assert generated_ram.read_bytes()[0x200] == expected
         assert (directory / f"rom-{name}.ram").read_bytes()[0x200] == expected
+    subprocess.run(["cc", "-std=c11", "-I../include", "-c",
+                    str(directory / "rom-keyed.c"), "-o", str(obj)], check=True)
     conflicting = json.loads(rom_records[0].read_text())
     next(item for item in conflicting["FirstInstructions"] if item[0] == 0xf000)[1] ^= 1
     rom_records[1].write_text(json.dumps(conflicting))
@@ -515,6 +533,7 @@ instruction[2] = 0x66
 next(item for item in recording["FirstInstructions"] if item[0] == 0x602)[2] = 0x66
 (tmp / "operand-b.json").write_text(json.dumps(recording))
 PY
+cp "$tmp/operand-b.json" "$tmp/operand-unmaterialized-b.json"
 "$apple2tc" "$tmp/variants.b33" --generation-local-validity \
   --run-data="$tmp/variants-a.json" --run-data="$tmp/operand-b.json" \
   >"$tmp/generated.c" 2>"$tmp/generate.log"
@@ -570,4 +589,78 @@ for values in "55 66" "66 55" "77 77"; do
   fi
   grep -q 'Invalid local code at \$0600' "$tmp/operand.log"
 done
+
+python3 - "$tmp/variants-b.json" "$tmp/base-mismatch-b.json" <<'PY'
+import json
+import pathlib
+import sys
+
+source, destination = map(pathlib.Path, sys.argv[1:])
+recording = json.loads(source.read_text())
+block = next(block for generation in recording["generations"]
+             for block in generation["code"] if block["addr"] == 0x600)
+block["bytes"] = [0x4c, 0x55]
+instruction = next(item for item in recording["FirstInstructions"] if item[0] == 0x600)
+instruction[1:] = [0x4c, 0x55, 0xa0, False]
+recording["FirstInstructions"] = [
+    item for item in recording["FirstInstructions"] if item[0] != 0x602]
+destination.write_text(json.dumps(recording))
+PY
+A2TC_VERBOSE=1 "$apple2tc" "$tmp/variants.b33" --generation-keyed \
+  --run-data="$tmp/variants-a.json" --run-data="$tmp/base-mismatch-b.json" \
+  >"$tmp/base-mismatch-keyed.c" 2>"$tmp/base-mismatch-keyed.log"
+"$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+  --run-data="$tmp/variants-a.json" --run-data="$tmp/base-mismatch-b.json" \
+  >"$tmp/base-mismatch-legacy.c"
+if grep -Fq 'Unsupported local generation at $0600: base block mismatch' \
+    "$tmp/base-mismatch-keyed.log"; then
+  echo "Keyed generation rejected a materialized block-size variant" >&2
+  exit 1
+fi
+grep -Fq 'case 0x0600: {' "$tmp/base-mismatch-keyed.c"
+grep -Fq 'switch (select_variant(s_sites_0600' "$tmp/base-mismatch-keyed.c"
+grep -Fq 'case 0x0600: {' "$tmp/base-mismatch-legacy.c"
+
+A2TC_VERBOSE=1 "$apple2tc" "$tmp/variants.b33" --generation-keyed \
+  --run-data="$tmp/variants-a.json" --run-data="$tmp/operand-unmaterialized-b.json" \
+  >"$tmp/operand-keyed.c" 2>"$tmp/operand-keyed.log"
+grep -Fq 'Unsupported local generation at $0600: unmaterialized first observation' \
+  "$tmp/operand-keyed.log"
+grep -A3 -F 'case 0x0600:' "$tmp/operand-keyed.c" |
+  grep -Fq 'error_handler(s_pc);'
+
+"$build/tools/a6502/a6502" generation-keyed-safety.s "$tmp/safety.b33"
+for name in a b; do
+  "$build/tools/a2run/a2run" "$tmp/safety.b33" --collect --limit=20 --frames=150 \
+    --key-file="$tmp/$name.keys" --out="$tmp/safety-$name.json" \
+    >"$tmp/safety-$name.log" 2>&1
+done
+A2TC_VERBOSE=1 "$apple2tc" "$tmp/safety.b33" --generation-keyed \
+  --run-data="$tmp/safety-a.json" --run-data="$tmp/safety-b.json" \
+  >"$tmp/safety-stable.c" 2>"$tmp/safety-stable.log"
+if grep -Fq 'Unsupported local generation at $0710:' "$tmp/safety-stable.log"; then
+  echo "Keyed generation rejected a stable introduced block" >&2
+  exit 1
+fi
+grep -Fq 'case 0x0710:' "$tmp/safety-stable.c"
+python3 - "$tmp/safety-b.json" "$tmp/safety-unstable-b.json" <<'PY'
+import json
+import pathlib
+import sys
+
+source, destination = map(pathlib.Path, sys.argv[1:])
+recording = json.loads(source.read_text())
+recording["generations"][0]["code"].append({"addr": 0x710, "bytes": [0x60]})
+recording["FirstInstructions"] = [
+    item for item in recording["FirstInstructions"] if item[0] not in (0x710, 0x712, 0x715)]
+recording["FirstInstructions"].append([0x710, 0x60, 0, 0, False])
+destination.write_text(json.dumps(recording))
+PY
+A2TC_VERBOSE=1 "$apple2tc" "$tmp/safety.b33" --generation-keyed \
+  --run-data="$tmp/safety-a.json" --run-data="$tmp/safety-unstable-b.json" \
+  >"$tmp/safety-unstable.c" 2>"$tmp/safety-unstable.log"
+grep -Fq 'Unsupported local generation at $0710: introduced block is not stable across states' \
+  "$tmp/safety-unstable.log"
+grep -A3 -F 'case 0x0710:' "$tmp/safety-unstable.c" |
+  grep -Fq 'error_handler(s_pc);'
 echo "Local multi-recording paths match the interpreter"

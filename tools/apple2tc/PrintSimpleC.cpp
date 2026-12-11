@@ -131,6 +131,11 @@ static bool simpleCInstFallsThrough(CPUInst inst) {
 
 } // namespace
 
+static bool validLocalBlock(const CompactAsmBlock &block, Disas &state, uint16_t entry);
+static bool introducedBlockIsStable(
+    const Disas &base, const std::vector<Disas *> &states, const Disas &source,
+    const CompactAsmBlock &sourceBlock);
+
 void Disas::printSimpleCPrologue(FILE *f, std::optional<bool> disk2ROM, bool localValidity) {
   if (localValidity)
     fprintf(f, "#define APPLE2TC_LOCAL_VALIDITY 1\n");
@@ -384,6 +389,16 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   const auto bodies = variant_plan::internBodies(states_, planner, dynamicOperands);
   const auto siteTables = variant_plan::buildSiteTables(
       states_, planner, bodies, variableSites, dynamicOperands, sharedEvidence);
+  const bool multipleSources = std::any_of(states_.begin(), states_.end(), [&](const Disas *state) {
+    return state->runDataPath() != states_.front()->runDataPath();
+  });
+  std::optional<semantic_body::Inventory> safetyInventory;
+  if (multipleSources) {
+    std::vector<size_t> allStates(states_.size());
+    std::iota(allStates.begin(), allStates.end(), 0);
+    safetyInventory.emplace(
+        SemanticInventoryBuilder::build(states_, sharedEvidence, allStates, {}));
+  }
 
   std::map<uint16_t, std::string> unsupported;
   std::map<uint16_t, std::set<uint8_t>> entryOpcodes;
@@ -395,6 +410,70 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   const auto markUnsupported = [&](uint16_t entry, const std::string &reason) {
     unsupported.try_emplace(entry, reason);
   };
+  const auto checkFirstObservations = [&] {
+    if (!safetyInventory)
+      return;
+    using Observation = std::pair<std::string, uint16_t>;
+    std::map<Observation, std::set<uint16_t>> observationEntries;
+    std::set<Observation> materializedObservations;
+    const auto &semanticBodies = safetyInventory->bodies.values();
+    for (const auto &candidate : safetyInventory->candidates) {
+      const auto &recording = *states_.at(candidate.state)->getRunData();
+      if (!recording.firstInstructions)
+        continue;
+      for (const auto &entry : candidate.entries) {
+        const auto &body = semanticBodies.at(entry.body);
+        for (const auto &instruction : body.opcodes.instructions) {
+          const auto observed = recording.firstInstructions->find(instruction.pc);
+          if (observed == recording.firstInstructions->end())
+            continue;
+          Observation key{candidate.sourceFile, instruction.pc};
+          observationEntries[key].insert(body.entry.pc);
+          if (materializesFirstObservation(
+                  entry, instruction.pc, observed->second, dynamicOperands))
+            materializedObservations.insert(key);
+        }
+      }
+    }
+    for (const auto &[observation, affectedEntries] : observationEntries) {
+      if (materializedObservations.count(observation))
+        continue;
+      for (uint16_t entry : affectedEntries)
+        markUnsupported(entry, "unmaterialized first observation");
+    }
+  };
+
+  Disas &base = *states_.front();
+  std::map<uint16_t, Disas *> missingROMEntries;
+  std::map<uint16_t, Disas *> introducedBlockSources;
+  std::map<uint16_t, std::pair<Disas *, const CompactAsmBlock *>> introducedBlocks;
+  std::set<uint16_t> checkedIntroducedEntries;
+  std::set<uint16_t> baseMismatchEntries;
+  for (Disas *state : states_)
+    for (auto handle : state->compactBlocks()) {
+      const auto &block = state->compactBlock(handle);
+      const uint16_t entry = static_cast<uint16_t>(block.addr());
+      if (!state->canDecodeCode(entry))
+        continue;
+      const CompactAsmBlock *baseBlock = base.findCompactBlock(entry);
+      if (entry >= 0xC000 && !baseBlock) {
+        const auto [source, inserted] = missingROMEntries.emplace(entry, state);
+        if (!inserted &&
+            blockSizeMismatch(source->second->findCompactBlock(entry), block))
+          baseMismatchEntries.insert(entry);
+        continue;
+      }
+      if (!blockSizeMismatch(baseBlock, block))
+        continue;
+      baseMismatchEntries.insert(entry);
+      if (entry >= 0xC000 || baseBlock ||
+          !checkedIntroducedEntries.insert(entry).second)
+        continue;
+      if (!validLocalBlock(block, *state, entry))
+        continue;
+      introducedBlocks.emplace(entry, std::make_pair(state, &block));
+    }
+
   std::map<uint16_t, uint8_t> fixedEntryOpcodes;
   for (const auto &[entry, opcodes] : entryOpcodes) {
     if (entry >= 0xC000 || variableSites.count(entry))
@@ -427,6 +506,23 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
         }
       }
     }
+  checkFirstObservations();
+  for (const auto &[entry, source] : introducedBlocks) {
+    if (unsupported.count(entry))
+      continue;
+    const auto table = siteTables.entries.find(entry);
+    if (table != siteTables.entries.end() &&
+        table->second.kind == variant_plan::SiteTableKind::Table)
+      continue;
+    if (!introducedBlockIsStable(base, states_, *source.first, *source.second))
+      markUnsupported(entry, "introduced block is not stable across states");
+    else
+      introducedBlockSources.emplace(entry, source.first);
+  }
+  for (uint16_t entry : baseMismatchEntries)
+    if (entry < 0xC000 && !introducedBlockSources.count(entry) &&
+        !siteTables.entries.count(entry))
+      markUnsupported(entry, "base block mismatch");
   for (const auto &[entry, table] : siteTables.entries)
     if (table.kind == variant_plan::SiteTableKind::Unsupported)
       markUnsupported(entry, table.unsupportedReason);
@@ -436,7 +532,6 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     for (const auto &[entry, reason] : unsupported)
       fprintf(stderr, "Unsupported local generation at $%04X: %s\n", entry, reason.c_str());
 
-  Disas &base = *states_.front();
   base.printSimpleCPrologue(f, disk2ROM, false);
   for (const auto &[entry, table] : siteTables.entries) {
     if (table.kind != variant_plan::SiteTableKind::Table || unsupported.count(entry))
@@ -487,6 +582,17 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     const auto &instructions =
         planner.sourceInstructions(source.stateIndex, virtualBlock.sourceBlock);
     planner.instructionRange(source.stateIndex, virtualBlock);
+    const CompactAsmBlock *sourceBlock = state.findCompactBlock(virtualBlock.sourceBlock);
+    if (missingROMEntries.count(virtualBlock.sourceBlock) &&
+        (!sourceBlock ||
+         !missingROMEntries.at(virtualBlock.sourceBlock)
+              ->findCompactBlock(virtualBlock.sourceBlock)))
+      throw std::runtime_error("ROM variant body has no recorded source block");
+    if (introducedBlockSources.count(virtualBlock.sourceBlock) &&
+        (!sourceBlock ||
+         !introducedBlockSources.at(virtualBlock.sourceBlock)
+              ->findCompactBlock(virtualBlock.sourceBlock)))
+      throw std::runtime_error("stable introduced body has no recorded source block");
 
     unsigned cycles = 0;
     for (size_t i = virtualBlock.instructionBegin; i < virtualBlock.instructionEnd; ++i)
