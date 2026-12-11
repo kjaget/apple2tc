@@ -14,3 +14,7 @@ $877C $8DA8
 # defect. Execution reaches it via the self-modifying JSR at $875E in the $874D 
 # block, which reads its destination from $875F..$8760. 
 $875E $8B13
+
+# A GDB watchpoint confirmed the transfer from $7A03: that block writes $7A1A into $7A18..$7A19, then executes JMP ($7A18) at $7A17.
+# The full recording only lists $7BB7 as a target at $7A17; it has no execution evidence for the jump or recorded block at $7A1A.
+$7A17 $7A1A
