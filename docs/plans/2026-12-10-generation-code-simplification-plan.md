@@ -1175,7 +1175,7 @@ Only after S4.7 passes.
   behavior and fallthrough tests pass; keyed Bolo first8000 is byte-identical
   (1,857,754 bytes, md5 `9c0d1dd3…`); full runner fails only at the known
   a2mcp reboot mismatch.
-* [ ] **S5.4 Replace the multi-source safety inventory, then delete it and
+* [x] **S5.4 Replace the multi-source safety inventory, then delete it and
   byte provenance.** This is one stage with ordered substeps. Do not delete
   `SemanticBody` first. The old `safetyInventory` is currently the only
   consumer of `Candidate`, `Inventory`, `BodyDescriptor`, `ByteEvidence`,
@@ -1419,7 +1419,7 @@ Only after S4.7 passes.
     `generation-local-behavior-test.py` pass. Full Bolo (2707009 bytes), first8000 Bolo
     (1857754 bytes) and variants (85288 bytes) are byte-identical to the baseline.
 
-  * [ ] **S5.4.6 Add a minimal multi-recording equivalence fixture, then
+  * [x] **S5.4.6 Add a minimal multi-recording equivalence fixture, then
     verify the whole safety contract.** Extend
     `generation-local-multi-test.sh` (reuse
     `generation-local-multi-variants.s`; do not make a Bolo-specific test):
@@ -1446,6 +1446,20 @@ Only after S4.7 passes.
     variant sense, `SemanticBody`, `semantic_body`, or
     `generationByteProvenance_`. Generic unrelated `Candidate` types (for
     example `routines.cpp`) are not evidence of a missed deletion.
+
+    Result: `generation-local-multi-test.sh` now builds one synthetic recording from A and B
+    (A's first instructions, unioned branch data, `InstructionVariants` listing the pc whose first
+    opcode differs, and `generations = A + B[1:]`). `synthetic.json` and `synthetic-dup.json`
+    (the duplicate generation also repeated) both generate C that matches `{A,B}` ignoring `//`
+    header lines, and both compile and replay with the same RAM and registers for keys A and B.
+    The `{A,B}`/`{B,A}` byte equality, the unseen-tuple fail-closed case and the unmaterialized
+    operand case still pass. The `git grep` for `SemanticBody`, `semantic_body` and
+    `generationByteProvenance_` finds no production references. `BodyInventory` and
+    `SiteTableInventory` remain in `VariantPlan` as its own interned tables, not a
+    per-generation inventory. Verification: `generation-local-multi-test.sh`,
+    `generation-local-fallthrough-split-test.sh`, `generation-local-behavior-test.py`,
+    `generation-tracking-test`, `generation-state-canonicalization-test` and `variant-plan-test`
+    all pass.
 
   Completion criteria for S5.4: multi-source generation is the same
   VariantPlan operation as single-source generation with more state

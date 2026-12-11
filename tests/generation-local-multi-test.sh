@@ -59,7 +59,15 @@ trap 'rm -f "$tmp/multi.b33" "$tmp/a.keys" "$tmp/b.keys" "$tmp/a.json" "$tmp/b.j
   "$tmp/safety-unstable.c" "$tmp/safety-unstable.log" \
   "$tmp/trimmed.json" \
   "$tmp/collect.log" "$tmp/generate.log" "$tmp/generated.log" \
-  "$tmp/interpreter.log"; rm -rf "$tmp/reversed-keyed-source"; rmdir "$tmp"' EXIT
+  "$tmp/interpreter.log" \
+  "$tmp/synthetic.json" "$tmp/synthetic-dup.json" \
+  "$tmp/synthetic.c" "$tmp/synthetic-dup.c" \
+  "$tmp/synthetic.o" "$tmp/synthetic-dup.o" \
+  "$tmp/synthetic-run" "$tmp/synthetic-dup-run" \
+  "$tmp/synthetic-a.ram" "$tmp/synthetic-a.ram.regs" \
+  "$tmp/synthetic-b.ram" "$tmp/synthetic-b.ram.regs" \
+  "$tmp/synthetic-dup-a.ram" "$tmp/synthetic-dup-a.ram.regs" \
+  "$tmp/synthetic-dup-b.ram" "$tmp/synthetic-dup-b.ram.regs"; rm -rf "$tmp/reversed-keyed-source"; rmdir "$tmp"' EXIT
 
 "$build/tools/a6502/a6502" generation-local-multi.s "$tmp/multi.b33"
 printf '1000 65\n' >"$tmp/a.keys"
@@ -558,6 +566,62 @@ for name in a b; do
   cmp "$tmp/variants-$name.keyed.ram" "$tmp/variants-$name.keyed-reversed.ram"
   cmp "$tmp/variants-$name.keyed.ram.regs" \
     "$tmp/variants-$name.keyed-reversed.ram.regs"
+done
+# One recording holding both variants: A's first instructions, the union of
+# branch data, both generations, and every address whose first opcode differs
+# listed under InstructionVariants. The duplicate copy also repeats the shared
+# generation, which must not change the generated code.
+python3 - "$tmp" <<'PY'
+import json
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+a = json.loads((tmp / "variants-a.json").read_text())
+b = json.loads((tmp / "variants-b.json").read_text())
+first = {}
+opcodes = {}
+for recording in (a, b):
+    for item in recording["FirstInstructions"]:
+        first.setdefault(item[0], item)
+        opcodes.setdefault(item[0], set()).add(item[1])
+merged = json.loads(json.dumps(a))
+merged["FirstInstructions"] = [first[addr] for addr in sorted(first)]
+merged["BranchTargets"] = sorted(set(a["BranchTargets"]) | set(b["BranchTargets"]))
+origins = set(a["Branches"]) | set(b["Branches"])
+merged["Branches"] = {
+    origin: sorted(set(a["Branches"].get(origin, [])) | set(b["Branches"].get(origin, [])))
+    for origin in sorted(origins, key=int)}
+merged["InstructionVariants"] = [
+    {"pc": addr, "opcodes": sorted(ops)}
+    for addr, ops in sorted(opcodes.items()) if len(ops) > 1]
+merged["generations"] = a["generations"] + b["generations"][1:]
+(tmp / "synthetic.json").write_text(json.dumps(merged))
+duplicate = dict(merged)
+duplicate["generations"] = a["generations"] + b["generations"]
+(tmp / "synthetic-dup.json").write_text(json.dumps(duplicate))
+PY
+for file in synthetic synthetic-dup; do
+  "$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+    --run-data="$tmp/$file.json" >"$tmp/$file.c" 2>"$tmp/generate.log" || {
+      cat "$tmp/generate.log" >&2
+      exit 1
+    }
+  # The header comments name the source recordings; the code must match {A,B}.
+  diff <(grep -v '^//' "$tmp/variants.c") <(grep -v '^//' "$tmp/$file.c")
+  cc -std=c11 -I../include -c "$tmp/$file.c" -o "$tmp/$file.o"
+  c++ "$tmp/$file.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
+    "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
+    -o "$tmp/$file-run"
+  for name in a b; do
+    "$tmp/$file-run" --frames=150 --key-file="$tmp/$name.keys" --snapshot-at=0380 \
+      --snapshot-out="$tmp/$file-$name.ram" >"$tmp/generated.log" 2>&1 || {
+        cat "$tmp/generated.log" "$tmp/generate.log" >&2
+        exit 1
+      }
+    cmp "$tmp/variants-$name.generated.ram" "$tmp/$file-$name.ram"
+    cmp "$tmp/variants-$name.generated.ram.regs" "$tmp/$file-$name.ram.regs"
+  done
 done
 python3 - "$tmp" <<'PY'
 import pathlib
