@@ -346,19 +346,23 @@ void Disas::printSimpleC(FILE *f) {
 class SimpleCGenerationPlan {
 public:
   SimpleCGenerationPlan(const std::vector<Disas *> &states, uint16_t initialAddress,
-                        const std::vector<uint8_t> &initialBytes)
-      : states_(states), initialAddress_(initialAddress), initialBytes_(initialBytes) {}
+                        const std::vector<uint8_t> &initialBytes,
+                        const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence)
+      : states_(states), initialAddress_(initialAddress),
+        initialBytes_(initialBytes), streamedOpcodeEvidence_(streamedOpcodeEvidence) {}
   void emitKeyed(FILE *f, bool disk2ROM, bool inputROM);
 
 private:
   std::vector<Disas *> states_;
   uint16_t initialAddress_;
   const std::vector<uint8_t> &initialBytes_;
+  const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence_;
 };
 
 void Disas::printSimpleCGeneration(
     FILE *f, const std::vector<Disas *> &states, uint16_t initialAddress,
-    const std::vector<uint8_t> &initialBytes, bool disk2ROM, bool inputROM) {
+    const std::vector<uint8_t> &initialBytes, bool disk2ROM, bool inputROM,
+    const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence) {
   std::shared_ptr<CompactAsmBlockStore> blockStore;
   for (Disas *state : states)
     if (state->compactAsmBlockStore()) {
@@ -371,7 +375,8 @@ void Disas::printSimpleCGeneration(
     state->setCompactAsmBlockStore(blockStore);
   for (Disas *state : states)
     state->compactGenerationBlocks();
-  SimpleCGenerationPlan(states, initialAddress, initialBytes).emitKeyed(f, disk2ROM, inputROM);
+  SimpleCGenerationPlan(states, initialAddress, initialBytes, streamedOpcodeEvidence)
+      .emitKeyed(f, disk2ROM, inputROM);
 }
 
 void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
@@ -379,7 +384,8 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   {
     a2tc_timing::Timer timing("opcode evidence");
     sharedEvidence =
-        variant_plan::collectOpcodeEvidence(states_, initialAddress_, initialBytes_);
+        variant_plan::collectOpcodeEvidence(
+            states_, streamedOpcodeEvidence_, initialAddress_, initialBytes_);
     timing.report();
   }
   std::set<uint16_t> dynamicOperands;

@@ -8,6 +8,7 @@
 #pragma once
 
 #include "apple2tc/d6502.h"
+#include "GenerationState.h"
 
 #include <algorithm>
 #include <array>
@@ -257,6 +258,16 @@ struct OpcodeEvidence {
 
 OpcodeEvidence collectOpcodeEvidence(
     const std::vector<Disas *> &states, uint16_t initialAddress,
+    const std::vector<uint8_t> &initialBytes);
+OpcodeEvidence collectOpcodeEvidence(
+    const std::vector<Disas *> &states,
+    const std::vector<generation_state::GenerationObservation> &observations,
+    uint16_t initialAddress,
+    const std::vector<uint8_t> &initialBytes);
+OpcodeEvidence collectOpcodeEvidence(
+    const std::vector<Disas *> &states,
+    const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence,
+    uint16_t initialAddress,
     const std::vector<uint8_t> &initialBytes);
 
 inline bool hasExecutedValidOpcode(const std::set<uint8_t> &executed) {

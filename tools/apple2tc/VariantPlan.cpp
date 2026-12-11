@@ -420,4 +420,113 @@ OpcodeEvidence collectOpcodeEvidence(
   return evidence;
 }
 
+OpcodeEvidence collectOpcodeEvidence(
+    const std::vector<Disas *> &states,
+    const std::vector<generation_state::GenerationObservation> &observations,
+    uint16_t initialAddress,
+    const std::vector<uint8_t> &initialBytes) {
+  if (observations.empty())
+    return collectOpcodeEvidence(states, initialAddress, initialBytes);
+
+  std::map<std::string, const RuntimeData *> runDataBySource;
+  for (const Disas *state : states) {
+    if (runDataBySource.count(state->runDataPath()))
+      continue;
+    if (!state->getRunData())
+      throw std::runtime_error("Instruction evidence was not loaded for " + state->runDataPath());
+    runDataBySource.emplace(state->runDataPath(), state->getRunData());
+  }
+
+  OpcodeEvidence evidence;
+  std::map<uint16_t, std::set<uint8_t>> opcodeValues;
+  for (const auto &[sourcePath, runData] : runDataBySource)
+    for (const auto &[pc, values] : runData->instructionEvidence.opcodes) {
+      (void)sourcePath;
+      opcodeValues[pc].insert(values.begin(), values.end());
+      evidence.executedOpcodes[pc].insert(values.begin(), values.end());
+    }
+  for (const auto &[sourcePath, runData] : runDataBySource)
+    if (runData->firstInstructions)
+      for (const auto &[pc, instruction] : *runData->firstInstructions) {
+        (void)sourcePath;
+        opcodeValues[pc].insert(instruction.bytes.d[0]);
+        evidence.executedOpcodes[pc].insert(instruction.bytes.d[0]);
+      }
+  for (const auto &observation : observations)
+    for (const auto &[pc, values] : observation.opcodeEvidence)
+      opcodeValues[pc].insert(values.begin(), values.end());
+  for (auto &[pc, values] : opcodeValues) {
+    const size_t offset = static_cast<size_t>(pc) - initialAddress;
+    if (pc >= initialAddress && offset < initialBytes.size())
+      values.insert(initialBytes[offset]);
+  }
+  for (const auto &[sourcePath, runData] : runDataBySource)
+    for (const auto &generation : runData->generations)
+      for (const auto &segment : generation.code)
+        for (size_t offset = 0; offset < segment.bytes.size(); ++offset) {
+          (void)sourcePath;
+          const uint16_t address = static_cast<uint16_t>(segment.addr + offset);
+          auto it = opcodeValues.find(address);
+          if (it != opcodeValues.end())
+            it->second.insert(segment.bytes[offset]);
+        }
+  for (auto &[pc, values] : opcodeValues)
+    if (values.size() > 1)
+      evidence.changedOpcodes.emplace(pc, std::move(values));
+  return evidence;
+}
+
+OpcodeEvidence collectOpcodeEvidence(
+    const std::vector<Disas *> &states,
+    const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence,
+    uint16_t initialAddress,
+    const std::vector<uint8_t> &initialBytes) {
+  if (streamedOpcodeEvidence.empty())
+    return collectOpcodeEvidence(states, initialAddress, initialBytes);
+
+  std::map<std::string, const RuntimeData *> runDataBySource;
+  for (const Disas *state : states) {
+    if (runDataBySource.count(state->runDataPath()))
+      continue;
+    if (!state->getRunData())
+      throw std::runtime_error("Instruction evidence not loaded for " + state->runDataPath());
+    runDataBySource.emplace(state->runDataPath(), state->getRunData());
+  }
+
+  OpcodeEvidence evidence;
+  std::map<uint16_t, std::set<uint8_t>> opcodeValues = streamedOpcodeEvidence;
+  for (const auto &[sourcePath, runData] : runDataBySource) {
+    (void)sourcePath;
+    for (const auto &[pc, values] : runData->instructionEvidence.opcodes) {
+      opcodeValues[pc].insert(values.begin(), values.end());
+      evidence.executedOpcodes[pc].insert(values.begin(), values.end());
+    }
+    if (runData->firstInstructions)
+      for (const auto &[pc, instruction] : *runData->firstInstructions) {
+        opcodeValues[pc].insert(instruction.bytes.d[0]);
+        evidence.executedOpcodes[pc].insert(instruction.bytes.d[0]);
+      }
+  }
+  for (auto &[pc, values] : opcodeValues) {
+    const size_t offset = static_cast<size_t>(pc) - initialAddress;
+    if (pc >= initialAddress && offset < initialBytes.size())
+      values.insert(initialBytes[offset]);
+  }
+  for (const auto &[sourcePath, runData] : runDataBySource) {
+    (void)sourcePath;
+    for (const auto &generation : runData->generations)
+      for (const auto &segment : generation.code)
+        for (size_t offset = 0; offset < segment.bytes.size(); ++offset) {
+          const uint16_t address = static_cast<uint16_t>(segment.addr + offset);
+          auto it = opcodeValues.find(address);
+          if (it != opcodeValues.end())
+            it->second.insert(segment.bytes[offset]);
+        }
+  }
+  for (auto &[pc, values] : opcodeValues)
+    if (values.size() > 1)
+      evidence.changedOpcodes.emplace(pc, std::move(values));
+  return evidence;
+}
+
 } // namespace variant_plan

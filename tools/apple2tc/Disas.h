@@ -686,8 +686,11 @@ public:
   void printAsmListing();
   void printSimpleC(FILE *f);
   void printSimpleCGeneration(FILE *f, const std::vector<Disas *> &states,
-                              uint16_t initialAddress, const std::vector<uint8_t> &initialBytes,
-                              bool disk2ROM, bool inputROM);
+                              uint16_t initialAddress,
+                              const std::vector<uint8_t> &initialBytes,
+                              bool disk2ROM, bool inputROM,
+                              const std::map<uint16_t, std::set<uint8_t>>
+                                  &streamedOpcodeEvidence);
   void printMemoryDeclarations(FILE *f);
   void printMemoryInitialization(FILE *f);
   void printMemoryDefinitions(FILE *f);

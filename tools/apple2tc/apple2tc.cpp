@@ -433,7 +433,7 @@ int main(int argc, char **argv) {
       dis->setStart(start);
     }
     std::vector<std::shared_ptr<Disas>> generationStates;
-    std::vector<generation_state::GenerationObservation> generationObservations;
+    std::map<uint16_t, std::set<uint8_t>> streamedOpcodeEvidence;
     if (generationOutput) {
       auto disassemblyBodyCache = std::make_shared<DisassemblyBodyCache>();
       auto compactBlockStore = std::make_shared<CompactAsmBlockStore>();
@@ -485,9 +485,10 @@ int main(int argc, char **argv) {
           state->run(false);
           if (action == Action::GenSimpleC)
             state->compactGenerationBlocks();
-          generationObservations.push_back(
-              state->makeGenerationObservation(
-                  projection, representativeMap.values.at(i), representatives[i]));
+          const auto observation = state->makeGenerationObservation(
+              projection, representativeMap.values.at(i), representatives[i]);
+          for (const auto &[pc, values] : observation.opcodeEvidence)
+            streamedOpcodeEvidence[pc].insert(values.begin(), values.end());
           state->releasePostCompactionState();
           if (stateTiming.active()) {
             char detail[80];
@@ -523,7 +524,8 @@ int main(int argc, char **argv) {
           states.push_back(state.get());
         a2tc_timing::Timer emitTiming("emit");
         generationStates.front()->printSimpleCGeneration(
-            stdout, states, start, binary, *selectedDisk2ROM, rom);
+            stdout, states, start, binary, *selectedDisk2ROM, rom,
+            streamedOpcodeEvidence);
         emitTiming.report();
       } else {
         dis->printSimpleC(stdout);

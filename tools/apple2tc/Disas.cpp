@@ -667,6 +667,16 @@ generation_state::GenerationObservation Disas::makeGenerationObservation(
     if (writability)
       observation.setExtraByte(pc, memory_[pc], writability);
   }
+  for (auto handle : compactBlocks_) {
+    const auto &block = compactAsmBlockStore_->at(handle);
+    if (!canDecodeCode(static_cast<uint16_t>(block.addr())))
+      continue;
+    for (const auto &[pc, inst] : block.instructions(this)) {
+      (void)inst;
+      if (memoryWritability(pc).has_value())
+        observation.opcodeEvidence[pc].insert(peek(pc));
+    }
+  }
   return observation;
 }
 

@@ -733,6 +733,12 @@ Acceptance:
 * the final evidence phase is removed or reduced to assembly of existing
   aggregates.
 
+P5.1 status: implemented. Each compacted representative contributes only its
+opcode byte values to a shared `streamedOpcodeEvidence` map. The keyed emitter
+merges this small aggregate with source instruction evidence, first
+instructions, initial-image bytes, and recorded generation segments. Full
+`GenerationObservation` projections are not retained for this path.
+
 ### P5.2 Deduplicate before site reduction
 
 The current entry row map already drops exact duplicate observations. Verify
