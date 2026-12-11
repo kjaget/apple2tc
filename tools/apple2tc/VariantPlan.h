@@ -76,6 +76,15 @@ struct BlockInstructions {
   bool invalid;
 };
 
+struct BorrowedBlockInstructions {
+  uint16_t entry;
+  const std::vector<Instruction> &instructions;
+  std::array<uint32_t, 2> successors{};
+  uint8_t successorCount = 0;
+  bool misaligned;
+  bool invalid;
+};
+
 struct VirtualBlock {
   uint16_t entry;
   uint16_t sourceBlock;
@@ -365,6 +374,10 @@ inline void addBorrowedSourceBlock(
       stateBlocks.end(), std::make_move_iterator(virtualBlocks.begin()),
       std::make_move_iterator(virtualBlocks.end()));
 }
+inline void addBorrowedBlockView(
+    Planner &planner, size_t stateIndex, const BorrowedBlockInstructions &block,
+    const std::set<uint16_t> &variableSites, const std::set<uint16_t> &dynamicOperands,
+    const std::set<uint16_t> *sharedBlockEntries = nullptr);
 inline BodyKey makeBodyKey(
     const std::vector<Instruction> &instructions, const VirtualBlock &block,
     const std::set<uint16_t> &dynamicOperands) {
@@ -725,6 +738,92 @@ inline std::vector<VirtualBlock> splitVirtualBlock(
     rangeStart = i + 1;
   }
   return result;
+}
+
+inline std::vector<VirtualBlock> splitVirtualBlock(
+    const BorrowedBlockInstructions &block, const std::set<uint16_t> &variableSites,
+    const std::set<uint16_t> &dynamicOperands,
+    const std::set<uint16_t> *sharedBlockEntries = nullptr) {
+  const size_t instructionCount = block.instructions.size();
+  std::vector<bool> splitAfter(instructionCount, false);
+  std::vector<uint16_t> suffixSites;
+  for (size_t i = instructionCount; i-- > 0;) {
+    const auto &[pc, inst] = block.instructions[i];
+    if (i + 1 < instructionCount && sharedBlockEntries &&
+        sharedBlockEntries->count(block.instructions[i + 1].first))
+      splitAfter[i] = true;
+    if (i + 1 < instructionCount && !suffixSites.empty() &&
+        instructionWritesMemory(inst) &&
+        (dynamicOperands.count(pc) || memoryWriteMayHitSuffix(inst, suffixSites)))
+      splitAfter[i] = true;
+    for (unsigned offset = 0; offset < inst.size; ++offset) {
+      const uint32_t address = static_cast<uint32_t>(pc) + offset;
+      if (address > 0xffff)
+        break;
+      if (variableSites.count(static_cast<uint16_t>(address)) &&
+          (offset == 0 || !dynamicOperands.count(pc)))
+        addSuffixSite(suffixSites, static_cast<uint16_t>(address));
+    }
+  }
+
+  std::vector<VirtualBlock> result;
+  if (instructionCount == 0) {
+    result.push_back(
+        {block.entry, block.entry, 0, 0, block.successors, block.successorCount,
+         block.misaligned, block.invalid, std::nullopt});
+    return result;
+  }
+  size_t rangeStart = 0;
+  for (size_t i = 0; i < instructionCount; ++i) {
+    if (i + 1 < instructionCount && !splitAfter[i])
+      continue;
+    VirtualBlock virtualBlock{
+        block.instructions[rangeStart].first,
+        block.entry,
+        rangeStart,
+        i + 1,
+        {},
+        0,
+        rangeStart == 0 && block.misaligned,
+        i + 1 == instructionCount && block.invalid,
+        std::nullopt,
+    };
+    if (i + 1 < instructionCount) {
+      const uint16_t nextEntry = block.instructions[i + 1].first;
+      virtualBlock.successors[0] = nextEntry;
+      virtualBlock.successorCount = 1;
+      virtualBlock.fallthroughEntry = nextEntry;
+    } else {
+      virtualBlock.successors = block.successors;
+      virtualBlock.successorCount = block.successorCount;
+      if (block.successorCount && block.successors[0] < 0x10000)
+        virtualBlock.fallthroughEntry = static_cast<uint16_t>(block.successors[0]);
+    }
+    result.push_back(std::move(virtualBlock));
+    rangeStart = i + 1;
+  }
+  return result;
+}
+
+inline void addBorrowedBlockView(
+    Planner &planner, size_t stateIndex, const BorrowedBlockInstructions &block,
+    const std::set<uint16_t> &variableSites, const std::set<uint16_t> &dynamicOperands,
+    const std::set<uint16_t> *sharedBlockEntries) {
+  if (!planner.virtualBlocks.size())
+    throw std::invalid_argument("borrowed block planner has no states");
+  if (stateIndex >= planner.virtualBlocks.size())
+    throw std::invalid_argument("source block state index is invalid");
+  auto virtualBlocks =
+      splitVirtualBlock(block, variableSites, dynamicOperands, sharedBlockEntries);
+  const DecodedSourceBlockKey key{stateIndex, block.entry};
+  if (!planner.decodedSourceBlocks
+           .emplace(key, DecodedSourceBlock{&block.instructions, nullptr})
+           .second)
+    throw std::invalid_argument("source compact block was decoded more than once");
+  auto &stateBlocks = planner.virtualBlocks[stateIndex];
+  stateBlocks.insert(
+      stateBlocks.end(), std::make_move_iterator(virtualBlocks.begin()),
+      std::make_move_iterator(virtualBlocks.end()));
 }
 
 inline std::set<uint16_t> variableSites(const OpcodeEvidence &evidence) {

@@ -237,6 +237,24 @@ int main() {
     return EXIT_FAILURE;
   }
 
+  variant_plan::Planner viewPlanner;
+  viewPlanner.virtualBlocks.resize(1);
+  std::vector<variant_plan::Instruction> viewInstructions{
+      {0x0430, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},
+      {0x0431, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},
+      {0x0432, instruction(CPUInstKind::RTS, CPUAddrMode::Implied, 0, 1)},
+  };
+  variant_plan::BorrowedBlockInstructions view{
+      0x0430, viewInstructions, {0x0433, 0}, 1, false, false};
+  variant_plan::addBorrowedBlockView(viewPlanner, 0, view, {}, {});
+  if (viewPlanner.virtualBlocks[0].size() != 1 ||
+      &viewPlanner.sourceInstructions(0, 0x0430) != &viewInstructions ||
+      viewPlanner.virtualBlocks[0][0].instructionBegin != 0 ||
+      viewPlanner.virtualBlocks[0][0].instructionEnd != 3) {
+    std::cerr << "borrowed block view must retain the original instruction vector\n";
+    return EXIT_FAILURE;
+  }
+
   const auto sitesOnly = makeBlock({
       {0x0300, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},
       {0x0301, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},

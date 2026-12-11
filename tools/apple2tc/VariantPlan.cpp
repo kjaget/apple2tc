@@ -196,19 +196,19 @@ Planner collectVirtualBlocks(
       if (!state.canDecodeCode(static_cast<uint16_t>(block.addr())))
         continue;
 
-      BlockInstructions decodedBlock{
-          static_cast<uint16_t>(block.addr()), {}, {}, block.misaligned(), block.invalid()};
       const auto &borrowedInstructions = block.instructions(&state);
-      for (const auto &instruction : borrowedInstructions)
-        decodedBlock.instructions.emplace_back(instruction.first, instruction.second);
+      BorrowedBlockInstructions blockView{
+          static_cast<uint16_t>(block.addr()),
+          borrowedInstructions,
+          {},
+          block.successorCount_,
+          block.misaligned(),
+          block.invalid(),
+      };
       for (size_t successor = 0; successor < block.successorCount_; ++successor)
-        decodedBlock.successors.push_back(block.successors_[successor]);
-
-      const std::vector<Instruction> *borrowed =
-          &borrowedInstructions;
-      addBorrowedSourceBlock(
-          planner, stateIndex, std::move(decodedBlock),
-          borrowed, variableSites, dynamicOperands,
+        blockView.successors[successor] = block.successors_[successor];
+      addBorrowedBlockView(
+          planner, stateIndex, blockView, variableSites, dynamicOperands,
           &sharedBlockEntries);
     }
   }

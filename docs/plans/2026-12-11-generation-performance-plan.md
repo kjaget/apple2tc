@@ -1086,6 +1086,12 @@ Acceptance:
 * Release `virtual blocks` improves by at least 15% from 0.416 s on
   four-source and by at least 15% from 2.499 s on first8000.
 
+R1.2 implementation status: completed. Production `collectVirtualBlocks`
+now passes `BorrowedBlockInstructions` directly to the split planner and does
+not copy decoded instruction pairs. Release first256 virtual-block time was
+22 ms; Release four-source moved from 416 ms to 349 ms (about 16%). First256,
+four-source, and multi-source digests remain unchanged.
+
 ### R1.3 Replace `decodedSourceBlocks` map lookup with state-local slots
 
 Add `sourceSlot` to `VirtualBlock`. Store one ordered vector of borrowed source
