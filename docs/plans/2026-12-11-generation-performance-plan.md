@@ -472,11 +472,15 @@ Acceptance:
 * output is byte-identical on the multi-dynamic and multi-operand fixtures;
 * P0 reports show the state-code entry allocation disappears.
 
-P2.3 status: deferred after a streaming implementation benchmarked slower
-than the existing grouped `StateCode` implementation. The candidate-scan
-rewrote dynamic operand discovery into repeated compact-block searches and
-was reverted. P2.3 remains a valid follow-up, but it must use a sparse
-candidate index rather than a candidate-by-candidate block scan.
+P2.3 status: implemented with a flat sparse candidate index. One compact-block
+pass now records only multi-byte instruction observations by PC and state,
+with state-sorted vectors and binary-search lookups for source comparisons.
+No per-state `StateCode` map is retained. On the 662-state four-source
+benchmark, `state_code_entries` is zero and `sparse_operand_observations` is
+3,802,090. Dynamic-operand discovery took 6.313 s, emit took 24.283 s, and
+emit peak RSS fell from approximately 508 MiB after P2.4 to 480 MiB. First256
+dynamic-operand discovery fell from 305 ms to 263 ms. First256 and
+four-source generated-C digests remain byte-identical.
 
 ### P2.4 Flatten virtual-block metadata
 
@@ -492,7 +496,7 @@ virtual block. On the 662-state four-source benchmark, emit peak RSS fell
 from approximately 575 MiB after P2.2 to 508 MiB after P2.4, a roughly
 12% reduction. First256 and four-source generated-C digests remain
 13900ce641a1a12b31807562b433be4df6c6d7df2601f4d52bf6fb0f6aa71031 and
-2c62bdf4a711153e5a06239092aa2c8b394151902fabc1d1063f5700601c5369 respectively.
+2c62bdf4a711153e5a06239092aa2c8b394151902fabc7d1063f5700601c5369 respectively.
 
 ## Stage P3: immutable and source-shared disassembly
 

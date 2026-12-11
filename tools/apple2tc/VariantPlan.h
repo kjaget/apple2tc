@@ -30,7 +30,6 @@ class Disas;
 
 namespace variant_plan {
 
-using StateCode = std::vector<std::map<uint16_t, CPUInst>>;
 using Instruction = std::pair<uint16_t, CPUInst>;
 
 struct BlockInstructions {
@@ -269,10 +268,8 @@ inline void setSiteObservation(
     observations.bytes[offset + site] = readByte(siteAddresses[site]);
 }
 
-StateCode collectStateCode(const std::vector<Disas *> &states);
-std::set<uint16_t> computeDynamicOperands(const std::vector<Disas *> &states);
 std::set<uint16_t> computeDynamicOperands(
-    const std::vector<Disas *> &states, const StateCode &stateCode);
+    const std::vector<Disas *> &states, uint64_t *candidateObservationCount = nullptr);
 Planner collectVirtualBlocks(
     const std::vector<Disas *> &states, const std::set<uint16_t> &variableSites,
     const std::set<uint16_t> &dynamicOperands);

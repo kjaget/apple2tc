@@ -45,8 +45,16 @@ bool hasUnexecutedInvalidOpcode(
 
 } // namespace
 
-StateCode collectStateCode(const std::vector<Disas *> &states) {
-  StateCode stateCode(states.size());
+std::set<uint16_t> computeDynamicOperands(
+    const std::vector<Disas *> &states, uint64_t *candidateObservationCount) {
+  std::set<uint16_t> dynamicOperands;
+  struct OperandObservation {
+    size_t stateIndex;
+    CPUInst inst;
+  };
+  std::map<uint16_t, std::vector<OperandObservation>> observations;
+  bool foundCode = false;
+
   for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
     const Disas &state = *states[stateIndex];
     for (auto handle : state.compactBlocks()) {
@@ -54,6 +62,7 @@ StateCode collectStateCode(const std::vector<Disas *> &states) {
       if (!state.canDecodeCode(static_cast<uint16_t>(block.addr())))
         continue;
       for (const auto &[pc, inst] : block.instructions(&state)) {
+        foundCode = true;
         const uint32_t instructionEnd = static_cast<uint32_t>(pc) + inst.size;
         if (pc < 0xC100 && instructionEnd > 0xC000)
           throw std::runtime_error(format(
@@ -61,81 +70,88 @@ StateCode collectStateCode(const std::vector<Disas *> &states) {
         if (instructionEnd > 0x10000)
           throw std::runtime_error(format(
               "Local generation does not support an instruction crossing $FFFF at $%04X", pc));
-        auto [it, inserted] = stateCode[stateIndex].emplace(pc, inst);
-        if (!inserted &&
-            (it->second.kind != inst.kind || it->second.addrMode != inst.addrMode ||
-             it->second.size != inst.size))
-          throw std::runtime_error(format(
-              "Local generation found conflicting instruction decodes at $%04X", pc));
-      }
-    }
-  }
-  if (std::all_of(stateCode.begin(), stateCode.end(), [](const auto &code) {
-        return code.empty();
-      }))
-    throw std::runtime_error("Local generation found no code to emit");
-  return stateCode;
-}
 
-std::set<uint16_t> computeDynamicOperands(const std::vector<Disas *> &states) {
-  return computeDynamicOperands(states, collectStateCode(states));
-}
-
-std::set<uint16_t> computeDynamicOperands(
-    const std::vector<Disas *> &states, const StateCode &stateCode) {
-  if (states.size() != stateCode.size())
-    throw std::invalid_argument("dynamic operand input has mismatched state counts");
-
-  std::set<uint16_t> dynamicOperands;
-  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex)
-    for (const auto &[pc, inst] : stateCode[stateIndex]) {
-      (void)inst;
-      if (pc < 0xC000 && states[stateIndex]->recordedOperandChanged(pc))
-        dynamicOperands.insert(pc);
-    }
-
-  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex)
-    for (const auto &[pc, inst] : stateCode[stateIndex])
-      for (unsigned byteIndex = 1; byteIndex < inst.size; ++byteIndex)
-        if (states[stateIndex]->checkSelfModified(static_cast<uint16_t>(pc + byteIndex))) {
+        if (pc < 0xC000 && state.recordedOperandChanged(pc))
           dynamicOperands.insert(pc);
-          break;
+        if (inst.size > 1) {
+          for (unsigned byteIndex = 1; byteIndex < inst.size; ++byteIndex)
+            if (state.checkSelfModified(static_cast<uint16_t>(pc + byteIndex))) {
+              dynamicOperands.insert(pc);
+              break;
+            }
+          auto &stateObservations = observations[pc];
+          const auto existing = std::lower_bound(
+              stateObservations.begin(), stateObservations.end(), stateIndex,
+              [](const OperandObservation &observation, size_t index) {
+                return observation.stateIndex < index;
+              });
+          if (existing != stateObservations.end() &&
+              existing->stateIndex == stateIndex) {
+            if (existing->inst.kind != inst.kind ||
+                existing->inst.addrMode != inst.addrMode ||
+                existing->inst.size != inst.size)
+              throw std::runtime_error(format(
+                  "Local generation found conflicting instruction decodes at $%04X", pc));
+          } else {
+            stateObservations.push_back({stateIndex, inst});
+          }
         }
-
-  std::map<std::string, size_t> sourceGroupByPath;
-  std::vector<std::vector<size_t>> statesBySource;
-  for (size_t stateIndex = 0; stateIndex < stateCode.size(); ++stateIndex) {
-    const std::string &sourcePath = states[stateIndex]->runDataPath();
-    auto group = sourceGroupByPath.find(sourcePath);
-    size_t groupIndex;
-    if (group == sourceGroupByPath.end()) {
-      groupIndex = statesBySource.size();
-      sourceGroupByPath.emplace(sourcePath, groupIndex);
-      statesBySource.emplace_back();
-    } else {
-      groupIndex = group->second;
-    }
-    statesBySource[groupIndex].push_back(stateIndex);
-  }
-  for (const auto &sourceStates : statesBySource) {
-    std::map<uint16_t, size_t> referenceStates;
-    for (size_t stateIndex : sourceStates)
-      for (const auto &[pc, inst] : stateCode[stateIndex]) {
-      (void)inst;
-      referenceStates.try_emplace(pc, stateIndex);
       }
-    for (const auto &[pc, referenceState] : referenceStates) {
-      const CPUInst &referenceInst = stateCode[referenceState].at(pc);
-      if (referenceInst.size <= 1 || dynamicOperands.count(pc))
+    }
+  }
+  if (!foundCode)
+    throw std::runtime_error("Local generation found no code to emit");
+  if (candidateObservationCount) {
+    *candidateObservationCount = 0;
+    for (const auto &[pc, stateObservations] : observations) {
+      (void)pc;
+      *candidateObservationCount += stateObservations.size();
+    }
+  }
+
+  std::map<std::string, std::vector<size_t>> statesBySource;
+  for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex)
+    statesBySource[states[stateIndex]->runDataPath()].push_back(stateIndex);
+
+  for (const auto &[sourcePath, sourceStates] : statesBySource) {
+    (void)sourcePath;
+    for (const auto &[pc, stateObservations] : observations) {
+      if (dynamicOperands.count(pc))
         continue;
+
+      size_t referenceState = states.size();
+      CPUInst referenceInst{};
+      bool foundReference = false;
+      for (size_t stateIndex : sourceStates) {
+        const auto found = std::lower_bound(
+            stateObservations.begin(), stateObservations.end(), stateIndex,
+            [](const OperandObservation &observation, size_t index) {
+              return observation.stateIndex < index;
+            });
+        if (found == stateObservations.end() || found->stateIndex != stateIndex)
+          continue;
+        referenceState = stateIndex;
+        referenceInst = found->inst;
+        foundReference = true;
+        break;
+      }
+      if (!foundReference)
+        continue;
+
       for (size_t stateIndex : sourceStates) {
         if (stateIndex == referenceState)
           continue;
-        auto other = stateCode[stateIndex].find(pc);
-        if (other == stateCode[stateIndex].end() ||
-            other->second.size != referenceInst.size ||
-            other->second.kind != referenceInst.kind ||
-            other->second.addrMode != referenceInst.addrMode)
+        const auto found = std::lower_bound(
+            stateObservations.begin(), stateObservations.end(), stateIndex,
+            [](const OperandObservation &observation, size_t index) {
+              return observation.stateIndex < index;
+            });
+        if (found == stateObservations.end() || found->stateIndex != stateIndex)
+          continue;
+        const CPUInst &otherInst = found->inst;
+        if (otherInst.size != referenceInst.size ||
+            otherInst.kind != referenceInst.kind ||
+            otherInst.addrMode != referenceInst.addrMode)
           continue;
         for (unsigned offset = 1; offset < referenceInst.size; ++offset)
           if (states[referenceState]->peek(static_cast<uint16_t>(pc + offset)) !=
@@ -146,11 +162,8 @@ std::set<uint16_t> computeDynamicOperands(
         if (dynamicOperands.count(pc))
           break;
       }
-      if (dynamicOperands.count(pc))
-        break;
     }
   }
-
   return dynamicOperands;
 }
 
