@@ -1389,7 +1389,7 @@ Only after S4.7 passes.
     Bolo (1857754 bytes) and variants (85288 bytes) output are byte-identical to
     the pre-change baseline.
 
-  * [ ] **S5.4.5 Deduplicate multi-source observations in `VariantPlan`, not
+  * [x] **S5.4.5 Deduplicate multi-source observations in `VariantPlan`, not
     in a second inventory.** The existing body interner already deduplicates
     repeated bodies across files, but `buildSiteTables` currently builds one
     candidate observation for every state virtual block before creating the
@@ -1409,6 +1409,15 @@ Only after S4.7 passes.
     contributed by several JSON files must not increase table work, table
     size or repeated greedy-reduction work. Keep the greedy site reduction
     and its bound.
+
+    Result: `buildSiteTables` now runs two passes over the supported virtual blocks. Pass 1
+    computes the per-entry site union. Pass 2 inserts each observation into an entry-local
+    `tuple -> bodyId` ordered map, dropping exact duplicates and marking entries whose tuple
+    maps to a differing body as "site bytes do not distinguish bodies". No source list or
+    candidate-row vector remains. Verification: `variant-plan-test`, canonicalization,
+    `generation-local-multi-test.sh`, `generation-local-fallthrough-split-test.sh` and
+    `generation-local-behavior-test.py` pass. Full Bolo (2707009 bytes), first8000 Bolo
+    (1857754 bytes) and variants (85288 bytes) are byte-identical to the baseline.
 
   * [ ] **S5.4.6 Add a minimal multi-recording equivalence fixture, then
     verify the whole safety contract.** Extend

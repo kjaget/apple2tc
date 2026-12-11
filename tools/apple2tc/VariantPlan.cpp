@@ -223,45 +223,46 @@ SiteTableInventory buildSiteTables(
       states.size() != bodies.stateBodyIds.size())
     throw std::invalid_argument("site-table input has mismatched state counts");
 
-  struct Candidate {
-    size_t stateIndex;
-    int bodyId;
-    bool filtered;
-  };
-  std::map<uint16_t, std::vector<Candidate>> candidatesByEntry;
-  std::map<uint16_t, std::set<uint16_t>> sitesByEntry;
   SiteTableInventory inventory;
-  for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
-    if (bodies.stateBodyIds[stateIndex].size() !=
-        planner.virtualBlocks[stateIndex].size())
-      throw std::invalid_argument("site-table body IDs do not match virtual blocks");
-    const Disas &state = *states[stateIndex];
-    for (size_t virtualBlockIndex = 0;
-         virtualBlockIndex < planner.virtualBlocks[stateIndex].size(); ++virtualBlockIndex) {
-      const auto &virtualBlock = planner.virtualBlocks[stateIndex][virtualBlockIndex];
-      if (!state.canDecodeCode(virtualBlock.entry))
-        continue;
-      const auto instructionRange = planner.instructionRange(stateIndex, virtualBlock);
-      const auto sites =
-          sitesIn(instructionRange.first, instructionRange.second, variableSites, dynamicOperands);
-      const int bodyId = bodies.stateBodyIds[stateIndex][virtualBlockIndex];
-      if (bodyId < 0 || static_cast<size_t>(bodyId) >= bodies.bodySource.size())
-        throw std::invalid_argument("site-table references an unknown body ID");
+  // Visits each supported virtual block. Both passes use this so filtering and
+  // body IDs are classified identically.
+  const auto visitObservations = [&](auto &&visit) {
+    for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
+      if (bodies.stateBodyIds[stateIndex].size() !=
+          planner.virtualBlocks[stateIndex].size())
+        throw std::invalid_argument("site-table body IDs do not match virtual blocks");
+      const Disas &state = *states[stateIndex];
+      for (size_t virtualBlockIndex = 0;
+           virtualBlockIndex < planner.virtualBlocks[stateIndex].size(); ++virtualBlockIndex) {
+        const auto &virtualBlock = planner.virtualBlocks[stateIndex][virtualBlockIndex];
+        if (!state.canDecodeCode(virtualBlock.entry))
+          continue;
+        const auto instructionRange = planner.instructionRange(stateIndex, virtualBlock);
+        const int bodyId = bodies.stateBodyIds[stateIndex][virtualBlockIndex];
+        if (bodyId < 0 || static_cast<size_t>(bodyId) >= bodies.bodySource.size())
+          throw std::invalid_argument("site-table references an unknown body ID");
 
-      bool filtered = false;
-      if (instructionRange.first != instructionRange.second)
-        filtered =
-            hasUnexecutedEntryOpcode(state, virtualBlock.entry, *instructionRange.first, evidence) ||
-            hasUnexecutedInvalidOpcode(
-                state, instructionRange.first, instructionRange.second, evidence);
-      if (filtered)
-        inventory.filteredUnexecutedEntries.emplace(stateIndex, virtualBlock.entry);
+        bool filtered = false;
+        if (instructionRange.first != instructionRange.second)
+          filtered = hasUnexecutedEntryOpcode(
+                         state, virtualBlock.entry, *instructionRange.first, evidence) ||
+              hasUnexecutedInvalidOpcode(
+                  state, instructionRange.first, instructionRange.second, evidence);
+        if (filtered)
+          inventory.filteredUnexecutedEntries.emplace(stateIndex, virtualBlock.entry);
 
-      sitesByEntry[virtualBlock.entry].insert(sites.begin(), sites.end());
-      candidatesByEntry[virtualBlock.entry].push_back(
-          {stateIndex, bodyId, filtered});
+        visit(stateIndex, virtualBlock.entry, instructionRange, bodyId, filtered);
+      }
     }
-  }
+  };
+
+  // Pass 1: the site union for each entry. Tuples cannot be formed until it is complete.
+  std::map<uint16_t, std::set<uint16_t>> sitesByEntry;
+  visitObservations([&](size_t, uint16_t entry, const auto &instructionRange, int, bool) {
+    const auto sites =
+        sitesIn(instructionRange.first, instructionRange.second, variableSites, dynamicOperands);
+    sitesByEntry[entry].insert(sites.begin(), sites.end());
+  });
 
   std::set<uint16_t> filteredEntries;
   for (const auto &[stateIndex, entry] : inventory.filteredUnexecutedEntries) {
@@ -274,22 +275,49 @@ SiteTableInventory buildSiteTables(
             "instead\n",
             entry);
 
-  for (const auto &[entry, candidates] : candidatesByEntry) {
-    const auto &siteAddressSet = sitesByEntry.at(entry);
-    const std::vector<uint16_t> siteAddresses(siteAddressSet.begin(), siteAddressSet.end());
+  // Pass 2: insert each observation into its entry's ordered tuple map. Exact
+  // duplicates are discarded; a differing body for the same tuple makes the
+  // entry unsupported, exactly as the full-tuple conflict check in
+  // buildEntrySiteTable does.
+  std::map<uint16_t, std::vector<uint16_t>> siteAddressesByEntry;
+  for (const auto &[entry, siteAddressSet] : sitesByEntry)
+    siteAddressesByEntry.emplace(
+        entry, std::vector<uint16_t>(siteAddressSet.begin(), siteAddressSet.end()));
+  std::map<uint16_t, std::map<std::vector<uint8_t>, int>> rowsByEntry;
+  std::set<uint16_t> conflictingEntries;
+  visitObservations([&](size_t stateIndex, uint16_t entry, const auto &, int bodyId,
+                        bool filtered) {
+    if (conflictingEntries.count(entry))
+      return;
+    const Disas &state = *states.at(stateIndex);
+    const auto &siteAddresses = siteAddressesByEntry.at(entry);
+    std::vector<uint8_t> tuple;
+    tuple.reserve(siteAddresses.size());
+    for (uint16_t address : siteAddresses)
+      tuple.push_back(state.peek(address));
+    const int observedBody = filtered ? kInvalidBody : bodyId;
+    auto [row, inserted] = rowsByEntry[entry].emplace(std::move(tuple), observedBody);
+    if (!inserted && row->second != observedBody)
+      conflictingEntries.insert(entry);
+  });
+
+  for (const auto &[entry, siteAddresses] : siteAddressesByEntry) {
+    if (conflictingEntries.count(entry)) {
+      EntrySiteTable unsupported;
+      unsupported.unsupportedReason = "site bytes do not distinguish bodies";
+      inventory.entries.emplace(entry, std::move(unsupported));
+      continue;
+    }
+    const auto &rows = rowsByEntry.at(entry);
     if (siteAddresses.size() != 0 &&
-        candidates.size() > std::numeric_limits<size_t>::max() / siteAddresses.size())
+        rows.size() > std::numeric_limits<size_t>::max() / siteAddresses.size())
       throw std::length_error("site observations are too large");
     SiteObservations observations;
-    observations.bodyIds.resize(candidates.size());
-    observations.bytes.resize(candidates.size() * siteAddresses.size());
-    for (size_t row = 0; row < candidates.size(); ++row) {
-      const auto &candidate = candidates[row];
-      const Disas &state = *states.at(candidate.stateIndex);
-      setSiteObservation(
-          observations, row, siteAddresses,
-          candidate.filtered ? kInvalidBody : candidate.bodyId,
-          [&state](uint16_t address) { return state.peek(address); });
+    observations.bodyIds.reserve(rows.size());
+    observations.bytes.reserve(rows.size() * siteAddresses.size());
+    for (const auto &[tuple, bodyId] : rows) {
+      observations.bodyIds.push_back(bodyId);
+      observations.bytes.insert(observations.bytes.end(), tuple.begin(), tuple.end());
     }
     inventory.entries.emplace(entry, buildEntrySiteTable(siteAddresses, observations));
   }
