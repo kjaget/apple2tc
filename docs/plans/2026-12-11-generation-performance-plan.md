@@ -679,6 +679,12 @@ materialization boundary. Transient disassembly structures are released after
 compaction while compact blocks, memory, mapping ranges, runtime evidence,
 self-modification evidence, and observed-code evidence remain available.
 
+P4.2 benchmark: four-source emit peak RSS fell from approximately 480 MiB
+before transient-state release to 266 MiB after release. Generated-C digests
+remain byte-identical. P4.3 exact interning is unit-tested; it does not merge
+generation timelines or source-local first-observation evidence. P4.4 remains
+optional and is not required for correctness.
+
 ### P4.4 Optional delta overlays over the first observation
 
 P4.3 may make this task unnecessary. Only implement it if retained sparse
