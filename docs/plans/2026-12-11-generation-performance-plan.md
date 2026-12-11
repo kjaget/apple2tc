@@ -1289,6 +1289,15 @@ Acceptance:
 * four-source generation-safety time improves by at least 30% from 0.473 s
   Release.
 
+R2 status:
+
+* R2.1 completed: packed memory-mapping lookup and boundary unit coverage.
+* R2.2 completed: exact-hash disassembly-body cache with forced collisions.
+* R2.3 completed: opcode evidence merges during `compactGenerationBlocks`;
+  a redundant per-observation compact-block scan and map field are removed.
+* R2.4 skipped: Release generation-safety was 473 ms at baseline and is
+  341-363 ms after R2.1-R2.3, below the required 30% improvement target.
+
 ## Stage R3: parallel representative disassembly
 
 Do this after R1/R2 serial improvements, because it is the largest

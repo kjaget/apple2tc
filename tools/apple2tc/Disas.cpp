@@ -608,7 +608,8 @@ void Disas::setCompactAsmBlockStore(std::shared_ptr<CompactAsmBlockStore> store)
   compactAsmBlockStore_ = std::move(store);
 }
 
-void Disas::compactGenerationBlocks() {
+void Disas::compactGenerationBlocks(
+    std::map<uint16_t, std::set<uint8_t>> *streamedOpcodeEvidence) {
   if (!compactBlocks_.empty())
     return;
   if (!compactAsmBlockStore_)
@@ -642,6 +643,13 @@ void Disas::compactGenerationBlocks() {
       const AsmBlock *target = block.successor(successor);
       compact.successors_[successor] = target ? target->addr() : 0x10000;
     }
+    if (streamedOpcodeEvidence) {
+      for (const auto &[pc, inst] : *compact.decodedBody_) {
+        (void)inst;
+        if (memoryWritability(pc).has_value())
+          (*streamedOpcodeEvidence)[pc].insert(peek(pc));
+      }
+    }
     compactBlocks.push_back(compactAsmBlockStore_->intern(std::move(compact)));
   }
   compactBlocks_ = std::move(compactBlocks);
@@ -670,16 +678,6 @@ generation_state::GenerationObservation Disas::makeGenerationObservation(
     const auto writability = memoryWritability(pc);
     if (writability)
       observation.setExtraByte(pc, memory_[pc], writability);
-  }
-  for (auto handle : compactBlocks_) {
-    const auto &block = compactAsmBlockStore_->at(handle);
-    if (!canDecodeCode(static_cast<uint16_t>(block.addr())))
-      continue;
-    for (const auto &[pc, inst] : block.instructions(this)) {
-      (void)inst;
-      if (memoryWritability(pc).has_value())
-        observation.opcodeEvidence[pc].insert(peek(pc));
-    }
   }
   return observation;
 }

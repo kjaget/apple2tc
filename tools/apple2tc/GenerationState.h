@@ -85,7 +85,6 @@ struct GenerationObservation {
   std::vector<uint32_t> compactBlockHandles;
   std::map<uint16_t, ByteObservation> extraBytes;
   std::set<std::string> sourceAliases;
-  std::map<uint16_t, std::set<uint8_t>> opcodeEvidence;
 
   [[nodiscard]] bool hasKnownByte(uint16_t address) const {
     const auto index = projectionIndex(address);

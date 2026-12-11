@@ -283,11 +283,6 @@ OpcodeEvidence collectOpcodeEvidence(
     const std::vector<uint8_t> &initialBytes);
 OpcodeEvidence collectOpcodeEvidence(
     const std::vector<Disas *> &states,
-    const std::vector<generation_state::GenerationObservation> &observations,
-    uint16_t initialAddress,
-    const std::vector<uint8_t> &initialBytes);
-OpcodeEvidence collectOpcodeEvidence(
-    const std::vector<Disas *> &states,
     const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence,
     uint16_t initialAddress,
     const std::vector<uint8_t> &initialBytes);

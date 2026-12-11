@@ -608,7 +608,8 @@ public:
   auto asmBlocks() const {
     return makeIteratorRange(asmBlocks_.cbegin(), asmBlocks_.cend());
   }
-  void compactGenerationBlocks();
+  void compactGenerationBlocks(
+      std::map<uint16_t, std::set<uint8_t>> *streamedOpcodeEvidence = nullptr);
   generation_state::GenerationObservation makeGenerationObservation(
       const generation_state::Projection &projection,
       const std::vector<int16_t> &values,

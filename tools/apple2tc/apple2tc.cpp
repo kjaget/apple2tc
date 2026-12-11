@@ -501,15 +501,13 @@ int main(int argc, char **argv) {
           }
           if (action == Action::GenSimpleC) {
             a2tc_timing::Timer timer("state compact");
-            state->compactGenerationBlocks();
+            state->compactGenerationBlocks(&streamedOpcodeEvidence);
             compactElapsedMs += static_cast<uint64_t>(timer.elapsedMilliseconds());
           }
           {
             a2tc_timing::Timer timer("state observation");
             const auto observation = state->makeGenerationObservation(
                 projection, representativeMap.values.at(i), representatives[i]);
-            for (const auto &[pc, values] : observation.opcodeEvidence)
-              streamedOpcodeEvidence[pc].insert(values.begin(), values.end());
             observationElapsedMs += static_cast<uint64_t>(timer.elapsedMilliseconds());
           }
           {
