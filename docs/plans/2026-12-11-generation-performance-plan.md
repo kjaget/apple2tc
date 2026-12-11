@@ -472,6 +472,12 @@ Acceptance:
 * output is byte-identical on the multi-dynamic and multi-operand fixtures;
 * P0 reports show the state-code entry allocation disappears.
 
+P2.3 status: deferred after a streaming implementation benchmarked slower
+than the existing grouped `StateCode` implementation. The candidate-scan
+rewrote dynamic operand discovery into repeated compact-block searches and
+was reverted. P2.3 remains a valid follow-up, but it must use a sparse
+candidate index rather than a candidate-by-candidate block scan.
+
 ### P2.4 Flatten virtual-block metadata
 
 Profile after P2.1-P2.3. If `std::vector<VirtualBlock>` allocation is material,
@@ -479,6 +485,14 @@ store each state's virtual blocks in one slab with offsets, keeping the
 existing deterministic state/block order. Keep `successors` at fixed capacity
 (a compact block has at most two). Defer this task unless P0/P2 measurements
 show at least 5% peak RSS or runtime attributable to it.
+
+P2.4 status: implemented. `VirtualBlock::successors` is now a fixed
+two-entry array plus `successorCount`, removing one heap allocation per
+virtual block. On the 662-state four-source benchmark, emit peak RSS fell
+from approximately 575 MiB after P2.2 to 508 MiB after P2.4, a roughly
+12% reduction. First256 and four-source generated-C digests remain
+13900ce641a1a12b31807562b433be4df6c6d7df2601f4d52bf6fb0f6aa71031 and
+2c62bdf4a711153e5a06239092aa2c8b394151902fabc1d1063f5700601c5369 respectively.
 
 ## Stage P3: immutable and source-shared disassembly
 

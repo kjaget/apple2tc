@@ -88,10 +88,12 @@ int main() {
       directSplit[0].instructionBegin != 0 || directSplit[0].instructionEnd != 1 ||
       directSplit[1].instructionBegin != 1 || directSplit[1].instructionEnd != 3 ||
       directSplit[0].fallthroughEntry != 0x0303 ||
-      directSplit[0].successors != std::vector<uint32_t>{0x0303} ||
+      directSplit[0].successorCount != 1 ||
+      directSplit[0].successors[0] != 0x0303 ||
       !directSplit[0].misaligned || directSplit[0].invalid ||
       directSplit[1].misaligned || !directSplit[1].invalid ||
-      directSplit[1].successors != std::vector<uint32_t>{0x0500}) {
+      directSplit[1].successorCount != 1 ||
+      directSplit[1].successors[0] != 0x0500) {
     std::cerr << "direct write must split immediately before its later opcode site\n";
     return EXIT_FAILURE;
   }
@@ -287,7 +289,7 @@ int main() {
   }
 
   const variant_plan::VirtualBlock bodyBlock{
-      0x0400, 0x0400, 0, 2, {0x0500, 0x0600}, false, false, std::nullopt};
+      0x0400, 0x0400, 0, 2, {0x0500, 0x0600}, 2, false, false, std::nullopt};
   const std::vector<variant_plan::Instruction> bodyInstructions{
       {0x0400, instruction(CPUInstKind::LDA, CPUAddrMode::Imm, 0x11, 2)},
       {0x0402, instruction(CPUInstKind::STA, CPUAddrMode::Abs, 0x3000, 3)},
@@ -321,7 +323,8 @@ int main() {
   auto changedInstructionPC = bodyInstructions;
   changedInstructionPC[1].first = 0x0403;
   auto changedSuccessors = bodyBlock;
-  changedSuccessors.successors = {0x0500};
+  changedSuccessors.successors = {0x0500, 0};
+  changedSuccessors.successorCount = 1;
   auto changedMisalignment = bodyBlock;
   changedMisalignment.misaligned = true;
   auto changedInvalidity = bodyBlock;

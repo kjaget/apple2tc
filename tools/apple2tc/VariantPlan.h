@@ -10,6 +10,7 @@
 #include "apple2tc/d6502.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -45,7 +46,8 @@ struct VirtualBlock {
   uint16_t sourceBlock;
   size_t instructionBegin;
   size_t instructionEnd;
-  std::vector<uint32_t> successors;
+  std::array<uint32_t, 2> successors{};
+  uint8_t successorCount = 0;
   bool misaligned;
   bool invalid;
   std::optional<uint16_t> fallthroughEntry;
@@ -320,7 +322,11 @@ inline BodyKey makeBodyKey(
       block.instructionEnd > instructions.size())
     throw std::invalid_argument("virtual block instruction range is invalid");
 
-  BodyKey key{{}, block.successors, block.misaligned, block.invalid};
+  std::vector<uint32_t> successors;
+  successors.reserve(block.successorCount);
+  for (uint8_t i = 0; i < block.successorCount; ++i)
+    successors.push_back(block.successors[i]);
+  BodyKey key{{}, std::move(successors), block.misaligned, block.invalid};
   key.insts.reserve(block.instructionEnd - block.instructionBegin);
   for (size_t i = block.instructionBegin; i < block.instructionEnd; ++i) {
     const auto &[pc, inst] = instructions[i];
@@ -625,9 +631,14 @@ inline std::vector<VirtualBlock> splitVirtualBlock(
 
   std::vector<VirtualBlock> result;
   if (instructionCount == 0) {
+    std::array<uint32_t, 2> successors{};
+    const uint8_t successorCount =
+        static_cast<uint8_t>(std::min<size_t>(block.successors.size(), successors.size()));
+    for (uint8_t i = 0; i < successorCount; ++i)
+      successors[i] = block.successors[i];
     result.push_back(
-        {block.entry, block.entry, 0, 0, block.successors, block.misaligned, block.invalid,
-         std::nullopt});
+        {block.entry, block.entry, 0, 0, successors, successorCount,
+         block.misaligned, block.invalid, std::nullopt});
     return result;
   }
 
@@ -642,16 +653,21 @@ inline std::vector<VirtualBlock> splitVirtualBlock(
         rangeStart,
         i + 1,
         {},
+        0,
         rangeStart == 0 && block.misaligned,
         i + 1 == instructionCount && block.invalid,
         std::nullopt,
     };
     if (i + 1 < instructionCount) {
       const uint16_t nextEntry = block.instructions[i + 1].first;
-      virtualBlock.successors.push_back(nextEntry);
+      virtualBlock.successors[0] = nextEntry;
+      virtualBlock.successorCount = 1;
       virtualBlock.fallthroughEntry = nextEntry;
     } else {
-      virtualBlock.successors = block.successors;
+      virtualBlock.successorCount =
+          static_cast<uint8_t>(std::min<size_t>(block.successors.size(), 2));
+      for (uint8_t successor = 0; successor < virtualBlock.successorCount; ++successor)
+        virtualBlock.successors[successor] = block.successors[successor];
       if (!block.successors.empty() && block.successors.front() < 0x10000)
         virtualBlock.fallthroughEntry = static_cast<uint16_t>(block.successors.front());
     }
