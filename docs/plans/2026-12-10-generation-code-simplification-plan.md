@@ -1146,7 +1146,7 @@ Only after S4.7 passes.
   `ByteEvidence`, `OperandBinding`, `BodyDescriptor`, `Interner`, etc.
   declarations (they vanish with `SemanticBody.h`). Delete
   `Disas::generationByteProvenance_` and its writers.
-* [ ] **S5.5 Tests.** Delete `tests/apple2tc/{local-validity-test.c,
+* [x] **S5.5 Tests.** Delete `tests/apple2tc/{local-validity-test.c,
   local-code-view-test.cpp, local-validity-index-test.cpp,
   local-validity-benchmark.cpp, semantic-body-test.cpp}` and their
   `tests/apple2tc/CMakeLists.txt` entries. Eleven fixtures are currently
@@ -1160,6 +1160,15 @@ Only after S4.7 passes.
   `validity-rmw`, `site-composition`, `dynamic-jmp/jsr`): add those to the
   behavior test by class instead of deleting them. Delete the rest only after
   `grep -r` confirms no reference and no class needs them.
+  Result: deleted the five superseded test sources and their
+  `tests/apple2tc/CMakeLists.txt` entries. Deleted the five fixtures with no
+  reference (`generation-preloaded.s`, `generation-switch-ambiguous.s`,
+  `generation-switch-delayed.s`, `generation-switch-independent.s`,
+  `generation-switch-no-transition.s`). The other six listed fixtures were
+  already run by `generation-local-behavior-test.py` and are kept. The 4.1
+  checks pass; the full runner stops at the known a2mcp reboot mismatch. Keyed
+  Bolo first8000 output (`--generation-keyed`, compacted run-data) is
+  byte-identical to HEAD: 1,857,754 bytes.
 * [ ] **S5.6** Wire the remaining unit tests (`generation-state-canonicalization-test`,
   `generation-tracking-test` already runs) into `tests/run-tests.sh` so they
   execute; delete any that cannot be justified.
