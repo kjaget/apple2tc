@@ -1131,7 +1131,7 @@ Only after S4.7 passes.
   `SemanticBody.{h,cpp}` everything except `SharedEvidence` and
   `collectSharedEvidence` (move those into `VariantPlan.cpp`; delete the
   header and the rest).
-* [ ] **S5.3** In `PrintSimpleC.cpp` delete `SimpleCGenerationPlan`'s old
+* [x] **S5.3** In `PrintSimpleC.cpp` delete `SimpleCGenerationPlan`'s old
   methods, `emitLocalValidity`, `LocalContinuationInventory`,
   `LocalContinuationEvidence`, `LocalFallthroughFactor`, `buildLocalContinuations`,
   `factorLocalFallthroughOptions`, `inspectLocalContinuation`,
@@ -1142,6 +1142,22 @@ Only after S4.7 passes.
   `printSimpleCRange`, and the `--generation-keyed` temporary option.
   Remove `--semantic-inventory` from `apple2tc.cpp` and `printHelp`. Remove all
   `// fprintf(stderr, ...)` commented lines.
+  Result: the keyed generator still needs `SemanticInventoryBuilder::collectSharedEvidence`,
+  `SemanticInventoryBuilder::build`, `validLocalBlock`, `introducedBlockIsStable`
+  and `memoryKindAt`, so those stay (S5.2 and S5.4 keep their parts). Deleted
+  the local emitter and its planner helpers, the `localUnit`/`localBodyCase`
+  range overload, the `--generation-keyed` and `--semantic-inventory` flags.
+  `--generation-local-validity` is now the only generation flag and runs the
+  keyed generator; the rename is deferred to S6.7. Test changes: the
+  fallthrough test's `fall-through prefix` grep (a comment from the deleted
+  emitter) is removed; the multi test's `$0500` expectation is now
+  `Unsupported local generation at $0500`; the operand section asserts keyed
+  fail-closed diagnostics (`unmaterialized first observation` for single-byte
+  extensions, `site bytes do not distinguish bodies` for the extended
+  recording) instead of local success. Verification: build passes; multi,
+  behavior and fallthrough tests pass; keyed Bolo first8000 is byte-identical
+  (1,857,754 bytes, md5 `9c0d1dd3…`); full runner fails only at the known
+  a2mcp reboot mismatch.
 * [ ] **S5.4** Delete the `Candidate`, `MaterializedState`, `Inventory`,
   `ByteEvidence`, `OperandBinding`, `BodyDescriptor`, `Interner`, etc.
   declarations (they vanish with `SemanticBody.h`). Delete

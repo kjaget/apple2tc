@@ -640,10 +640,9 @@ public:
   void run(bool noGenerations);
   void printAsmListing();
   void printSimpleC(FILE *f);
-  void printSimpleCLocalValidity(FILE *f, const std::vector<Disas *> &states,
-                                 uint16_t initialAddress, const std::vector<uint8_t> &initialBytes,
-                                 bool disk2ROM, bool inputROM, FILE *semanticReport = nullptr,
-                                 bool keyed = false);
+  void printSimpleCGeneration(FILE *f, const std::vector<Disas *> &states,
+                              uint16_t initialAddress, const std::vector<uint8_t> &initialBytes,
+                              bool disk2ROM, bool inputROM);
   void printMemoryDeclarations(FILE *f);
   void printMemoryInitialization(FILE *f);
   void printMemoryDefinitions(FILE *f);
@@ -730,21 +729,9 @@ private:
   void printAsmCodeRange(const AsmBlock &block, std::optional<uint32_t> &lastAddr);
   void printAsmDataRange(Range r);
 
-  void printSimpleCPrologue(FILE *f, std::optional<bool> disk2ROM = std::nullopt,
-                            bool localValidity = false);
+  void printSimpleCPrologue(FILE *f, std::optional<bool> disk2ROM = std::nullopt);
   void printSimpleCEpilogue(FILE *f);
-  void printSimpleCRange(
-      SimpleCWriter *f,
-      const AsmBlock &block,
-      const std::set<uint16_t> *localDynamicOperands = nullptr,
-      std::optional<size_t> localUnit = std::nullopt,
-      std::optional<size_t> localBodyCase = std::nullopt);
-  void printSimpleCRange(
-      SimpleCWriter *f,
-      const CompactAsmBlock &block,
-      const std::set<uint16_t> *localDynamicOperands = nullptr,
-      std::optional<size_t> localUnit = std::nullopt,
-      std::optional<size_t> localBodyCase = std::nullopt);
+  void printSimpleCRange(SimpleCWriter *f, const AsmBlock &block);
   /// \return true if the generated instruction "falls through" to whatever
   ///     follows.
   bool printSimpleCInst(

@@ -92,7 +92,7 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
         fail(name, "collection", result)
         return
     result = subprocess.run(
-        [apple2tc, binary, "--generation-keyed", f"--run-data={recording}",
+        [apple2tc, binary, "--generation-local-validity", f"--run-data={recording}",
          *extra_args],
         capture_output=True)
     if result.returncode:

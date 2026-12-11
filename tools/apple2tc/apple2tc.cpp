@@ -142,8 +142,6 @@ static void printHelp() {
   fprintf(stderr, "  --simple-c          Generate simple C code\n");
   fprintf(stderr, "  --generation-local-validity  Generate Simple C with local validity checks\n");
   fprintf(stderr, "  --disk2-rom=present|absent  Disk II state for a legacy recording\n");
-  fprintf(stderr, "  --semantic-inventory=f  Write generation body or local continuation inventory "
-                  "to JSON\n");
   fprintf(stderr, "  --language-card     Enable language-card mapping (requires a new recording)\n");
   fprintf(stderr, "  --ir                Generate IR\n");
   fprintf(stderr, "  --irc1              Generate C1 representation of the IR\n");
@@ -174,7 +172,6 @@ int main(int argc, char **argv) {
   };
   bool noGenerations = false;
   bool generationOutput = false;
-  bool generationKeyed = false;
   bool languageCard = false;
   bool preserveRetAddr = false;
   bool altExits = false;
@@ -194,7 +191,6 @@ int main(int argc, char **argv) {
   std::string inlineStrPath;
   std::string coveragePath;
   std::string knownDataPath;
-  std::string semanticInventoryPath;
   std::optional<bool> disk2ROM;
   bool rom = false;
   for (int i = 1; i < argc; ++i) {
@@ -219,12 +215,6 @@ int main(int argc, char **argv) {
       generationOutput = true;
       continue;
     }
-    if (strcmp(argv[i], "--generation-keyed") == 0) {
-      action = Action::GenSimpleC;
-      generationOutput = true;
-      generationKeyed = true;
-      continue;
-    }
     constexpr char disk2ROMArg[] = "--disk2-rom=";
     if (strncmp(argv[i], disk2ROMArg, sizeof(disk2ROMArg) - 1) == 0) {
       const char *value = argv[i] + sizeof(disk2ROMArg) - 1;
@@ -233,15 +223,6 @@ int main(int argc, char **argv) {
         return 2;
       }
       disk2ROM = strcmp(value, "present") == 0;
-      continue;
-    }
-    constexpr char semanticInventoryArg[] = "--semantic-inventory=";
-    if (strncmp(argv[i], semanticInventoryArg, sizeof(semanticInventoryArg) - 1) == 0) {
-      semanticInventoryPath = argv[i] + sizeof(semanticInventoryArg) - 1;
-      if (semanticInventoryPath.empty()) {
-        fprintf(stderr, "--semantic-inventory requires an output path\n");
-        return 2;
-      }
       continue;
     }
     if (strcmp(argv[i], "--language-card") == 0) {
@@ -373,15 +354,6 @@ int main(int argc, char **argv) {
     fprintf(stderr, "--coverage is not supported with --language-card\n");
     return 2;
   }
-  if (!semanticInventoryPath.empty() && !generationOutput) {
-    fprintf(stderr, "--semantic-inventory requires generation output\n");
-    return 2;
-  }
-  if (generationKeyed && !semanticInventoryPath.empty()) {
-    fprintf(stderr, "--generation-keyed cannot be combined with --semantic-inventory\n");
-    return 2;
-  }
-
   // Load the input binary.
   auto [binary, start] = loadInputBinary(inputPath.c_str(), rom);
   if (generationOutput && rom && binary.size() > 0x3000) {
@@ -546,23 +518,10 @@ int main(int argc, char **argv) {
         states.reserve(generationStates.size());
         for (const auto &state : generationStates)
           states.push_back(state.get());
-        std::unique_ptr<FILE, FileCloser> report;
-        if (!semanticInventoryPath.empty()) {
-          report.reset(fopen(semanticInventoryPath.c_str(), "wt"));
-          if (!report) {
-            perror(semanticInventoryPath.c_str());
-            return 2;
-          }
-        }
         a2tc_timing::Timer emitTiming("emit");
-        generationStates.front()->printSimpleCLocalValidity(
-            stdout, states, start, binary, *selectedDisk2ROM, rom, report.get(),
-            generationKeyed);
+        generationStates.front()->printSimpleCGeneration(
+            stdout, states, start, binary, *selectedDisk2ROM, rom);
         emitTiming.report();
-        if (report && fclose(report.release()) != 0) {
-          perror(semanticInventoryPath.c_str());
-          return 2;
-        }
       } else {
         dis->printSimpleC(stdout);
       }

@@ -34,7 +34,6 @@ if ! "$build/tools/apple2tc/apple2tc" "$tmp/split.b33" --generation-local-validi
   exit 1
 fi
 grep -q 'case 0x0340' "$tmp/generated.c"
-grep -q 'fall-through prefix' "$tmp/generated.c"
 grep -q 'case 0x0343' "$tmp/generated.c"
 grep -q 'case 0x0350' "$tmp/generated.c"
 grep -q 'case 0x0353' "$tmp/generated.c"
@@ -43,7 +42,7 @@ cc -std=c11 -I../include -c "$tmp/generated.c" -o "$tmp/generated.o"
 c++ "$tmp/generated.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
   "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
   -o "$tmp/generated-run"
-"$build/tools/apple2tc/apple2tc" "$tmp/split.b33" --generation-keyed \
+"$build/tools/apple2tc/apple2tc" "$tmp/split.b33" --generation-local-validity \
   --run-data="$tmp/long.json" --run-data="$tmp/split.json" --run-data="$tmp/chain.json" \
   >"$tmp/keyed.c"
 cc -std=c11 -I../include -c "$tmp/keyed.c" -o "$tmp/keyed.o"
