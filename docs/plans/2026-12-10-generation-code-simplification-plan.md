@@ -1120,11 +1120,19 @@ Bolo-specific shape (section 0).
 
 Only after S4.7 passes.
 
-* [ ] **S5.1** Delete `include/apple2tc/local-validity.h`; in
+* [x] **S5.1** Delete `include/apple2tc/local-validity.h`; in
   [system-inc.h](../../include/apple2tc/system-inc.h) remove the four
   `#ifdef APPLE2TC_LOCAL_VALIDITY` regions (include, forward declarations,
   `reset_regs` call, `ram_poke_impl` old-value read and hook). Keep
   `#include <stdlib.h>` only if something still needs it.
+  Result: deleted `local-validity.h` and the four regions. `<stdlib.h>` is kept
+  because the `generation-local-multi-operand-driver.c` test calls `strtoul` and
+  gets it through this header. Verification: all committed targets build; the
+  untracked `decoded/bolo/bolo-patched-combined.c` target (`bolo-foo`, present
+  only in uncommitted working-tree edits to `decoded/bolo/CMakeLists.txt`) fails
+  because it defines `APPLE2TC_LOCAL_VALIDITY` itself and needs the deleted
+  header. Multi, fallthrough, behavior and tracking tests pass; keyed Bolo
+  first8000 is byte-identical (1,857,754 bytes, md5 `9c0d1dd3…`).
 * [x] **S5.2** Delete `tools/apple2tc/LocalValidityUnits.{h,cpp}`,
   `LocalValidityIndex.h`, `SemanticKey.h` (or keep ~50 lines of it as the
   site-reduction helper if S4.4 reuses it), and from
@@ -1194,9 +1202,13 @@ Only after S4.7 passes.
   checks pass; the full runner stops at the known a2mcp reboot mismatch. Keyed
   Bolo first8000 output (`--generation-keyed`, compacted run-data) is
   byte-identical to HEAD: 1,857,754 bytes.
-* [ ] **S5.6** Wire the remaining unit tests (`generation-state-canonicalization-test`,
+* [x] **S5.6** Wire the remaining unit tests (`generation-state-canonicalization-test`,
   `generation-tracking-test` already runs) into `tests/run-tests.sh` so they
   execute; delete any that cannot be justified.
+  Result: added `generation-state-canonicalization-test` to `tests/run-tests.sh`
+  after `variant-plan-test`. Nothing deleted, since the test passes and covers
+  canonical state keys. Verification: the binary builds and exits 0; the
+  runner line is `"$bin/tests/apple2tc/generation-state-canonicalization-test"`.
 * [ ] **S5.7 Verify:** full build, 4.1 commands, Bolo probe, `git grep -n
   'a2_local\|local_validity\|LocalValidity\|SemanticBody\|semantic_body'` returns
   nothing outside docs.
