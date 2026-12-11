@@ -1077,29 +1077,29 @@ Bolo-specific shape (section 0).
     generation tests and stops at the known a2mcp reboot transcript-baseline
     mismatch. The first8000 Bolo output is byte-identical to S4.8.4
     (1,857,754 bytes).
-  * [ ] **S4.8.6 Restore useful acceptance assertions, not obsolete shapes.**
-    1. Keep the sparse-unit greps removed: they assert the superseded legacy
-       emitter's storage layout and conflict with S4.4/S4.6's behavioral
-       acceptance. Record that decision in this item when it is closed.
-    2. Keep total-cycle and normalized event timing checks. The deleted exact
-       `CYCLES(PC, N)` strings are implementation-shaped assertions and are
-       not stronger than the replay checks; verify every behavior fixture
-       actually reaches the total-cycle comparison and restore it where
-       ambiguous `cost_samples` currently cause the timing comparison to be
-       skipped.
-    3. Replace the hard-coded `$D43C` warm-restart marker in behavior tests
-       with the recorded startup PC (read from the run-data for that fixture)
-       or a test-side helper that identifies the generated run's first common
-       event. The fixture contract must not depend on a ROM address unrelated
-       to the behavior being tested.
-    4. Restore `$030A`, `$0312`, and any other removed real probe sites in the
-       `overlay` fixture if they remain entry-reachable. Run the keyed test;
-       only remove a site after documenting that S4.2's permitted yield split
-       makes that exact probe impossible. Do not replace missing sites with a
-       special generated-output grep.
-    5. Add a short checklist to the passing test output or this plan listing
-       which proposed behavior fixture covers each of the nine classes in
-       section 7 and the dynamic jump/call cases.
+  * [x] **S4.8.6 Restore useful acceptance assertions, not obsolete shapes.**
+
+    The behavior harness now runs exact total-cycle and normalized event-timing
+    checks at both cycle budgets for every fixture. Ambiguous per-PC cycle
+    samples are handled as candidate body costs rather than silently skipping
+    timing validation. Trace alignment uses the first common generated and
+    interpreter event, not a hard-coded warm-restart ROM address. The overlay
+    test probes `$0312`; `$030A` is documented in the fixture table as an
+    internal instruction, not a keyed entry/yield boundary, so it cannot
+    dispatch a probe. No legacy sparse-unit/output-shape greps were restored.
+
+    Acceptance checklist from section 7, all passing in
+    `generation-local-behavior-test.py`: class 1—`generation-switch.s`;
+    classes 2–3—`generation-local-generic-layout.s`,
+    `generation-local-terminal-continuation.s`, `generation-local-multi-variants.s`;
+    class 4—`generation-variant-later-opcode.s`; class 5—`generation-two-sites.s`;
+    class 6—`generation-local-overlay.s`, `generation-shadow-writes.s`,
+    `generation-site-composition.s`; class 7—same-block, unrelated-store,
+    indirect-hit, indexed-store, timing, RMW, and stack-written-code fixtures;
+    class 8—`generation-local-multi-dynamic.s`; class 9—`generation-semantic-overlap.s`;
+    dynamic targets—`generation-dynamic-jmp.s` and `generation-dynamic-jsr.s`.
+    Full tests pass through these replay fixtures and stop at the known a2mcp
+    reboot transcript-baseline mismatch.
   * [ ] **S4.8.7 Verify keyed input-order determinism.**
     1. Generate keyed C for at least the `generation-local-multi` and
        `generation-local-multi-variants` recordings in both
