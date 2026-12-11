@@ -512,11 +512,52 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     if (table.kind == variant_plan::SiteTableKind::Unsupported)
       markUnsupported(entry, table.unsupportedReason);
 
+  safetyTiming.report();
+
+  Disas::GenerationWarnings warnings;
+  for (Disas *state : states_) {
+    for (const auto &[address, count] : state->generationWarnings().undefinedMemory)
+      warnings.undefinedMemory[address] += count;
+    for (const auto &[address, count] : state->generationWarnings().invalidInstruction)
+      warnings.invalidInstruction[address] += count;
+  }
+  if (!warnings.undefinedMemory.empty()) {
+    uint64_t occurrences = 0;
+    for (const auto &[address, count] : warnings.undefinedMemory) {
+      (void)address;
+      occurrences += count;
+    }
+    fprintf(
+        stderr,
+        "Generation warnings: %llu undefined memory warning occurrences at %zu addresses\n",
+        static_cast<unsigned long long>(occurrences), warnings.undefinedMemory.size());
+  }
+  if (!warnings.invalidInstruction.empty()) {
+    uint64_t occurrences = 0;
+    for (const auto &[address, count] : warnings.invalidInstruction) {
+      (void)address;
+      occurrences += count;
+    }
+    fprintf(
+        stderr,
+        "Generation warnings: %llu invalid instruction warning occurrences at %zu addresses\n",
+        static_cast<unsigned long long>(occurrences), warnings.invalidInstruction.size());
+  }
   const char *verbose = std::getenv("A2TC_VERBOSE");
-  if (verbose && verbose[0] == '1' && verbose[1] == '\0')
+  if (verbose && verbose[0] == '1' && verbose[1] == '\0') {
     for (const auto &[entry, reason] : unsupported)
       fprintf(stderr, "Unsupported local generation at $%04X: %s\n", entry, reason.c_str());
-  safetyTiming.report();
+    for (const auto &[address, count] : warnings.undefinedMemory)
+      fprintf(
+          stderr,
+          "  undefined memory at $%04X: %llu occurrences\n", address,
+          static_cast<unsigned long long>(count));
+    for (const auto &[address, count] : warnings.invalidInstruction)
+      fprintf(
+          stderr,
+          "  invalid instruction at $%04X: %llu occurrences\n", address,
+          static_cast<unsigned long long>(count));
+  }
 
   a2tc_timing::Timer prologueTiming("emit prologue and tables");
   base.printSimpleCPrologue(f, disk2ROM);

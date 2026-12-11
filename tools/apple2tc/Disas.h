@@ -489,6 +489,10 @@ std::vector<KnownDataRange> loadKnownData(const std::string &path);
 
 class Disas {
 public:
+  struct GenerationWarnings {
+    std::map<uint16_t, uint64_t> undefinedMemory;
+    std::map<uint16_t, uint64_t> invalidInstruction;
+  };
   struct GenerationMemoryStats {
     uint64_t objectBytes = 0;
     uint64_t fixedMemoryBytes = 0;
@@ -607,6 +611,9 @@ public:
   void compactGenerationBlocks();
   const std::vector<CompactAsmBlockStore::Handle> &compactBlocks() const {
     return compactBlocks_;
+  }
+  const GenerationWarnings &generationWarnings() const {
+    return generationWarnings_;
   }
   GenerationMemoryStats generationMemoryStats() const;
   const CompactAsmBlock &compactBlock(CompactAsmBlockStore::Handle handle) const {
@@ -757,6 +764,7 @@ private:
   void cacheDisassemblyBodies();
   std::map<uint16_t, ThreeBytes> observedCode_{};
   std::vector<bool> recordedOnly_ = std::vector<bool>(0x10000, false);
+  GenerationWarnings generationWarnings_{};
 
   void printAsmCodeRange(const AsmBlock &block, std::optional<uint32_t> &lastAddr);
   void printAsmDataRange(Range r);

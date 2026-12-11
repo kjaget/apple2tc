@@ -264,7 +264,10 @@ void Disas::identifyAsmBlocks() {
         break;
       }
       if (findMemRange(addr) == memRanges_.end()) {
-        fprintf(stderr, "warning: accessing undefined memory at $%04X\n", addr);
+        if (generationMode_)
+          ++generationWarnings_.undefinedMemory[static_cast<uint16_t>(addr)];
+        else
+          fprintf(stderr, "warning: accessing undefined memory at $%04X\n", addr);
       }
       // If we already started a basic block and encounter another one, we must
       // terminate the current one and "fall" into the found one.
@@ -284,7 +287,10 @@ void Disas::identifyAsmBlocks() {
       const bool recordedOnly = recordedOnly_[addr];
       addr += inst.size;
       if (inst.isInvalid()) {
-        fprintf(stderr, "warning: invalid instruction at $%04X\n", addr - 1);
+        if (generationMode_)
+          ++generationWarnings_.invalidInstruction[static_cast<uint16_t>(addr - 1)];
+        else
+          fprintf(stderr, "warning: invalid instruction at $%04X\n", addr - 1);
         block->setEndAddress(addr);
         block->finish(nullptr, nullptr, true);
         break;
