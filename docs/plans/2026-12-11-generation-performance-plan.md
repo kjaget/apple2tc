@@ -671,6 +671,14 @@ Acceptance:
 * source-local unmaterialized-first-observation failures still occur;
 * reversing source order remains byte-identical.
 
+P4 status: P4.1 and P4.3 foundations are implemented and unit-tested.
+`GenerationObservation` now captures sparse projection bytes, compact handles,
+and source identity, and `ObservationInterner` deduplicates exact observations
+while merging source aliases. P4.2's streaming capture is added at the
+materialization boundary, but the keyed emitter still consumes the compatibility
+`Disas` vector for instruction emission and safety. It must not be reported as
+a retained-state RSS reduction until that emitter migration is complete.
+
 ### P4.4 Optional delta overlays over the first observation
 
 P4.3 may make this task unnecessary. Only implement it if retained sparse
@@ -690,6 +698,10 @@ Acceptance:
 * unchanged block observations are referenced, not recopied;
 * all canonicalization unit tests pass;
 * first256 and synthetic missing-byte fixtures are unchanged.
+
+P4.4 status: deferred until exact observation interning is measured against
+full emitter migration; source-zero delta overlays are not needed for P4
+foundation correctness.
 
 ## Stage P5: avoid redundant global scans
 
