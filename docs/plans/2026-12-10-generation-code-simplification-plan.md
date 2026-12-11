@@ -163,7 +163,7 @@ if performance data shows the generated C code is too slow otherwise).
 | --- | --- | --- |
 | `include/apple2tc/local-validity.h` (constraints, signatures, views, options, sparse units, index, dirty state, 3 test counters) | 292 lines | Delete. Only `a2_local_sparse_*` and `a2_local_track_write` are used by generated code; the dense `a2_local_unit_t` / `a2_local_reference_match` / `a2_local_initialize` / `a2_local_resolve` path is used only by tests. Every unit is emitted with exactly one "view" (`runtimeUnits[i] = {&runtimeViews[i], 1}`), so the view layer is dead generality. Constraints cover *every byte of every tracked block*, not only the bytes that can vary. |
 | `LocalValidityUnits.{h,cpp}`, `LocalValidityIndex.h` | 530 lines | Delete. Builds the above tables. `localCodeOptions()` re-materializes constraint vectors inside an O(n^2) loop. |
-| `SemanticBody.{h,cpp}`, `SemanticKey.h` | 760 lines | Delete (keep ~40 lines: shared evidence). `ByteEvidence` (about 48 bytes) is created for every byte of every block of every representative state; fields `generation`, `mapping`, `mutability`, `sourcePathIndex`, `Candidate::generation`, `Candidate::sourceFiles`, `MaterializedState`, `Inventory::materializedStates`, `evidenceSourcePaths`, `Inventory::templates` are never read. `findCompactKey()` (the one piece that matches the desired model) has no production caller. |
+| `SemanticBody.{h,cpp}`, `SemanticKey.h` | 760 lines | Delete. Move only the two opcode-observation maps into `VariantPlan` as `OpcodeEvidence`; use the existing planner for first-observation coverage. `ByteEvidence` (about 48 bytes) is created for every byte of every block of every representative state; fields `generation`, `mapping`, `mutability`, `sourcePathIndex`, `Candidate::generation`, `Candidate::sourceFiles`, `MaterializedState`, `Inventory::materializedStates`, `evidenceSourcePaths`, `Inventory::templates` are never read. `findCompactKey()` (the one piece that matches the desired model) has no production caller. |
 | `PrintSimpleC.cpp` `SimpleCGenerationPlan`, `emitLocal()` (about 1,330 lines), `buildLocalContinuations`, `factorLocalFallthroughOptions`, `inspectLocalContinuation`, `reportLocalContinuations`, `emitLocalValidity` | about 1,800 lines | Replace with a data-driven planner plus a small emitter (about 400 lines). Real Bolo output uses 64 "fall-through prefix" factor bodies, 0 continuation bodies, and 0 `s_cycles -=` adjustments, so continuation code is unproved and factoring exists only because the constraint model could not tell bodies apart. |
 | Run-data JSON `ExecutedInstructionVariants` | 52.7 MB of a 70.1 MB Bolo recording | **Parsed, validated, stored in `RuntimeData`, and never consumed.** Delete everywhere. |
 | Run-data JSON `GenerationInstructionEvidence` | 22.8 MB | Consumers use only: PC, the alternate opcode bytes, and which operand offsets changed. That is 391 PCs / 368 (pc, opcode) pairs in Bolo. Per-generation records, executions, instruction index, cycles, registers, firstBytes (duplicate of `FirstInstructions`) and totals are never read. |
@@ -1175,10 +1175,243 @@ Only after S4.7 passes.
   behavior and fallthrough tests pass; keyed Bolo first8000 is byte-identical
   (1,857,754 bytes, md5 `9c0d1dd3…`); full runner fails only at the known
   a2mcp reboot mismatch.
-* [ ] **S5.4** Delete the `Candidate`, `MaterializedState`, `Inventory`,
-  `ByteEvidence`, `OperandBinding`, `BodyDescriptor`, `Interner`, etc.
-  declarations (they vanish with `SemanticBody.h`). Delete
-  `Disas::generationByteProvenance_` and its writers.
+* [ ] **S5.4 Replace the multi-source safety inventory, then delete it and
+  byte provenance.** This is one stage with ordered substeps. Do not delete
+  `SemanticBody` first. The old `safetyInventory` is currently the only
+  consumer of `Candidate`, `Inventory`, `BodyDescriptor`, `ByteEvidence`,
+  `OperandBinding`, `MaterializedState`, `Interner`, and
+  `generationByteProvenance_`; replacing its one actual query makes all of
+  those structures unnecessary.
+
+  **Invariant to preserve.** A run-data file is a source of additional
+  observations, not a separate program and not a separate runtime timeline.
+  Two files may have the same initial state and may have many identical
+  generation states. Merge their *observations*:
+
+  1. all materialized representative states continue to enter `VariantPlan`;
+  2. `BodyKey` interns equivalent decoded bodies across files;
+  3. one per-entry opcode-site table is built from the union of those bodies;
+  4. duplicate `(entry, site tuple, bodyId)` observations collapse at the
+     table-building step;
+  5. the first-observation check is source-local: every first observation
+     recorded by a source file must be materialized by a planned body from
+     that same source, but it need not come from the first representative
+     state.
+
+  This is deliberately not a merge of generation numbers or a replay of one
+  file's generation history into another. Generation indexes and chronology
+  are irrelevant after each file has been converted to representative states.
+  The existing sorted, duplicate-path-deleted `--run-data` list remains the
+  canonical source order.
+
+  * [x] **S5.4.1 Replace the first-observation inventory query with a
+    planner query.** In `PrintSimpleC.cpp`, delete
+    `safetyInventory`, the `SemanticInventoryBuilder::build(...)` call, and
+    the old `materializesFirstObservation(EntryEvidence, ...)`. Add a small
+    named function near the other keyed safety functions, for example:
+
+    ```cpp
+    void markUnmaterializedFirstObservations(
+        const std::vector<Disas *> &states,
+        const variant_plan::Planner &planner,
+        const std::set<uint16_t> &dynamicOperands,
+        MarkUnsupported);
+    ```
+
+    Implement it using only the data already in `VariantPlan`:
+
+    1. Group state indexes by `state->runDataPath()`. Keep the resulting
+       traversal deterministic by the already sorted input path order.
+    2. For each unique source, read that source's
+       `RuntimeData::firstInstructions` once. Do not use generation numbers.
+    3. For every observed instruction `(pc, observedBytes)`, walk that
+       source's virtual blocks and find ranges containing an instruction at
+       `pc`. Use `Planner::instructionRange`; do not decode the block again.
+    4. Add each containing virtual-block `entry` to an affected-entry set.
+    5. Decide whether one of those state/body pairs can emit the observation.
+       Compare exactly the bytes which the generated body fixes:
+       - the opcode byte at offset 0 must equal the observed opcode;
+       - every operand byte at offset >= 1 must equal the observed byte unless
+         that instruction PC is in `dynamicOperands`;
+       - every compared byte must be known/mapped in that state;
+       - the decoded `CPUInst` at `pc` must still have the same
+         kind/addressing mode/size as the planned body.
+       A dynamic operand is read from `s_ram` at run time, so its recorded
+       value is intentionally not compared. Opcode bytes are never skipped.
+    6. If none materializes the observation, mark every affected entry
+       unsupported with `unmaterialized first observation`. Preserve the
+       current useful behavior where an observation with no containing body
+       produces no new diagnostic (other filters already cover an
+       un-emitted PC), rather than introducing a broad new rejection.
+
+    Add a narrowly scoped `Disas` query if needed:
+    `std::optional<bool> memoryWritability(uint16_t)` (null means unmapped,
+    true means writable, false means read-only). This answers the only
+    mapping question needed by this check and by the introduced-block check;
+    do not add an evidence source enum or a provenance array.
+
+    Keep the emitted C unchanged. Before continuing, run
+    `generation-local-multi-test.sh`, especially its `operand-b` cases:
+    the unextended recording must still diagnose `unmaterialized first
+    observation` at `$0600`, the extended conflicting recording must still
+    diagnose `site bytes do not distinguish bodies`, and `A2TC_VERBOSE=0`
+    remains silent. Check that `generation-local-multi-variants` generated C
+    is byte-identical before/after and input-order reversal is still
+    byte-identical.
+    Result: replaced `safetyInventory` and `materializesFirstObservation` with
+    `markUnmaterializedFirstObservations`, which groups states by run-data path,
+    indexes planned instructions by PC from `Planner::instructionRange`, and
+    checks opcode, non-dynamic operands, mappedness, and decoded kind/mode/size.
+    Added `Disas::memoryWritability`. The emitted C is unchanged: the
+    `generation-local-multi-variants` output (85288 bytes, md5 0b1f80bb...) is
+    byte-identical before and after and under input-order reversal.
+    Verification: `generation-local-multi-test.sh`,
+    `generation-local-fallthrough-split-test.sh`, and
+    `generation-local-behavior-test.py` all pass.
+
+  * [ ] **S5.4.2 Replace the introduced-block compatibility check without
+    semantic types.** Keep the policy, but reduce its representation:
+
+    - Require `validLocalBlock` semantics inline or in a single
+      `isCompleteVirtualBlock` helper in `VariantPlan`: nonempty, starts at
+      its requested entry, not invalid/misaligned, and with a valid
+      fall-through successor if the final instruction falls through.
+    - Replace `memoryKindAt`/`semantic_body::MemoryKind` with direct
+      compatibility through `memoryWritability`:
+      two addresses match when both values are equal and both optional
+      writability values are equal (`null/null` is a match, but
+      `null/true` is not).
+    - Rewrite `introducedBlockIsStable` to use the byte range from the
+      planner/source block, not a `BodyDescriptor`.
+
+    The stable `$0710` and unstable modified `$0710` cases in
+    `generation-local-multi-test.sh` must retain their current result and
+    reason text. No separate I/O/ROM/writable/unmapped data structure is
+    needed.
+
+  * [ ] **S5.4.3 Reduce shared evidence to opcode observations and move it
+    into `VariantPlan`.** `collectSharedEvidence` currently produces exactly
+    two useful maps:
+
+    ```cpp
+    struct OpcodeEvidence {
+      std::map<uint16_t, std::set<uint8_t>> changedOpcodes;
+      std::map<uint16_t, std::set<uint8_t>> executedOpcodes;
+    };
+    ```
+
+    Put this struct and `collectOpcodeEvidence` in `VariantPlan.{h,cpp}`.
+    Preserve its value sources (source instruction evidence, first
+    instructions, planned state bytes, the initial image, and recorded
+    generation segments), but remove `SemanticInventoryBuilder::build` and
+    all descriptor/provenance production. Update `VariantPlan` signatures
+    and `PrintSimpleC.cpp` to use `variant_plan::OpcodeEvidence`; do not make
+    `OpcodeEvidence` a general "evidence graph." It is only the opcode
+    sets needed by variable-site discovery and unexecuted-alternative
+    filtering.
+
+    At this point `SemanticBody.h/.cpp` has no caller. Delete both files,
+    remove their CMake entries and the `SemanticBody.h` includes/friend
+    declaration, and delete the structures `Instruction`, `OpcodeTemplate`,
+    `EntryKind`, `EdgeKind`, `OperandKind`, `MemoryKind`, `Mutability`,
+    `EvidenceSource`, `MappedByte`, `DecodeContext`, `ByteEvidence`,
+    `EntryEvidence`, `Edge`, `OperandBinding`, `EntryContract`,
+    `BodyDescriptor`, `Interner`, `Candidate`, `MaterializedState`,
+    `Inventory`, and `SemanticInventoryBuilder`. Do not replace them
+    one-for-one.
+
+  * [ ] **S5.4.4 Remove `generationByteProvenance_` by using mappedness
+    directly.** The projection already encodes the only required fact:
+    `-1` means unknown and any `0..255` value is materialized. Provenance
+    categories `1` (first instruction) and `2` (saved segment) have no
+    generation-time consumer after S5.4.1-S5.4.3.
+
+    1. Change `Disas::seedGenerationFirstInstructions` so that, after seeding
+       unmapped observed bytes, it immediately installs writable `MemRange`s
+       for the contiguous seeded ranges. Reject overlaps and conflicting
+       bytes exactly as today. It must not retain a 64K per-state provenance
+       vector or return a per-address source tag.
+    2. In `findGenerationStateRepresentatives`, construct the initial
+       projection after seeding. For each touched address, use the value in
+       `memory_` if `findMemRange(address)` succeeds; otherwise use `-1`.
+       Apply generation segments exactly as now. Remove the
+       `byteProvenance` argument/vector and
+       `RepresentativeMap::byteProvenance`.
+    3. In `materializeFromProjection`, seed first-observation ranges, then
+       copy each projection value. For a touched value `>= 0` whose address
+       is still unmapped, coalesce adjacent such addresses into writable
+       `MemRange`s. A `-1` value requires no range and must not write memory.
+       This replaces the old full-64K provenance scan with a scan of
+       `projection.touched`.
+    4. Change every caller/test to stop passing/storing byte provenance.
+       Delete `generationByteProvenance_` from `Disas`, all writes to it, and
+       the validation that accepts values 0/1/2.
+
+    Add or retain focused canonicalization assertions for:
+    - an address initially unmapped and first-observed becomes mapped and
+      known;
+    - an address initially unmapped and only later written becomes mapped in
+      that representative;
+    - the two states remain distinct while repeated states still intern;
+    - an address that stays `-1` stays unmapped.
+    Run the generation-state canonicalization test, multi test, behavior
+    test, and compacted full/first8000 Bolo generation. Generated C must be
+    byte-identical to the pre-S5.4.4 output for the same input.
+
+  * [ ] **S5.4.5 Deduplicate multi-source observations in `VariantPlan`, not
+    in a second inventory.** The existing body interner already deduplicates
+    repeated bodies across files, but `buildSiteTables` currently builds one
+    candidate observation for every state virtual block before creating the
+    final row map. Rewrite it as two passes:
+
+    1. compute the per-entry union of relevant site addresses and count no
+       source-specific data;
+    2. insert each observation directly into an entry-local ordered map
+       `tuple -> bodyId`, retaining the existing `kInvalidBody` filtering.
+       If the tuple already exists with the same body, discard it
+       immediately. If the body differs, preserve the current "site bytes do
+       not distinguish bodies" failure.
+
+    Do not retain a list of source files, generation aliases, or all
+    candidate rows. The final row map is the complete union of supported
+    variants; it is the object emitted. Exact same body/site observations
+    contributed by several JSON files must not increase table work, table
+    size or repeated greedy-reduction work. Keep the greedy site reduction
+    and its bound.
+
+  * [ ] **S5.4.6 Add a minimal multi-recording equivalence fixture, then
+    verify the whole safety contract.** Extend
+    `generation-local-multi-test.sh` (reuse
+    `generation-local-multi-variants.s`; do not make a Bolo-specific test):
+
+    - make recording A and recording B share an identical base/first
+      generation;
+    - let B contain one additional opcode variant represented by a later
+      generation;
+    - generate from `{A,B}`, `{B,A}`, and a single synthetic file containing
+      both variants; compare the body/table semantics and replay all paths;
+      byte equality between A/B order is required, while source-file wording
+      is not;
+    - assert that the duplicate shared observation creates no duplicate rows
+      by checking semantic table behavior (the smallest body/key counts
+      already exposed by unit tests), not by hard-coding generated formatting;
+    - keep the existing fail-closed unseen-tuple test;
+    - keep the existing deliberately unmaterialized operand case, proving
+      that an extra JSON file cannot "invent" a body solely from
+      `FirstInstructions`;
+    - compile and run the generated C for every recorded path.
+
+    Also run `git grep` and require no production references to
+    `Candidate`/`Inventory`/`BodyDescriptor`/`ByteEvidence` in the semantic
+    variant sense, `SemanticBody`, `semantic_body`, or
+    `generationByteProvenance_`. Generic unrelated `Candidate` types (for
+    example `routines.cpp`) are not evidence of a missed deletion.
+
+  Completion criteria for S5.4: multi-source generation is the same
+  VariantPlan operation as single-source generation with more state
+  observations; the only source-sensitive operation is first-observation
+  coverage; no provenance, per-generation body inventory, or parallel
+  semantic representation remains.
 * [x] **S5.5 Tests.** Delete `tests/apple2tc/{local-validity-test.c,
   local-code-view-test.cpp, local-validity-index-test.cpp,
   local-validity-benchmark.cpp, semantic-body-test.cpp}` and their
@@ -1209,9 +1442,12 @@ Only after S4.7 passes.
   after `variant-plan-test`. Nothing deleted, since the test passes and covers
   canonical state keys. Verification: the binary builds and exits 0; the
   runner line is `"$bin/tests/apple2tc/generation-state-canonicalization-test"`.
-* [ ] **S5.7 Verify:** full build, 4.1 commands, Bolo probe, `git grep -n
-  'a2_local\|local_validity\|LocalValidity\|SemanticBody\|semantic_body'` returns
-  nothing outside docs.
+* [ ] **S5.7 Verify:** full build, 4.1 commands, Bolo probe, and the S5.4.6
+  multi-source equivalence cases. `git grep -n
+  'a2_local\|local_validity\|LocalValidity\|SemanticBody\|semantic_body\|generationByteProvenance'`
+  must return nothing outside this plan and historical docs. Check that the
+  only cross-file merge object is the existing `VariantPlan` body/site-table
+  output; do not accept a replacement inventory under a new name.
 
 ## Stage S6: general cleanup of the remaining additions
 
@@ -1320,7 +1556,7 @@ Only after S4.7 passes.
 | `AsmBlock::decodedBody_` | Disas.h | delete with S3.5 if cache goes |
 | `Disas::{generationState_,generationAliases_,generationByteProvenance_,generationObservedBytes_}` | Disas.h | alias/observed/provenance delete (S3.4/S5.4); `generationState_` keep |
 | `Disas::branchOverlay_` | Disas.h | keep |
-| `semantic_body::*` (everything) | SemanticBody.h | delete, keep `SharedEvidence` (S5.2) |
+| `semantic_body::*` (everything) | SemanticBody.h | delete; move only the two opcode maps to `variant_plan::OpcodeEvidence` (S5.4.3) |
 | `LocalCode*`, `LocalValidity*` | LocalValidity*.h/.cpp | delete (S5.2) |
 | `a2_local_*` runtime types and functions | local-validity.h | delete (S5.1) |
 | `SimpleCGenerationPlan`, `emitLocal` helpers | PrintSimpleC.cpp | replace (S4/S5.3) |

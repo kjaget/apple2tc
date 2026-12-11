@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cstdarg>
 #include <cstdlib>
+#include <functional>
 #include <numeric>
 
 #include "apple2tc/apple2iodefs.h"
@@ -76,18 +77,77 @@ static bool blockSizeMismatch(const CompactAsmBlock *baseBlock, const CompactAsm
   return !baseBlock || baseBlock->size() != block.size();
 }
 
-static bool materializesFirstObservation(
-    const semantic_body::EntryEvidence &entry, uint16_t instructionPC,
-    const ObservedInstruction &observed, const std::set<uint16_t> &dynamicOperands) {
-  for (const auto &byte : entry.bytes) {
-    if (byte.instructionPC != instructionPC ||
-        (byte.byteOffset && dynamicOperands.count(instructionPC)))
+/// Whether a body planned from \p state emits the observed instruction at \p pc.
+/// The opcode and non-dynamic operand bytes must be mapped and equal to the
+/// observation; dynamic operands are read from RAM at run time, so their values
+/// are not compared.
+static bool stateEmitsObservation(
+    const Disas &state, uint16_t pc, const CPUInst &planned, const ObservedInstruction &observed,
+    const std::set<uint16_t> &dynamicOperands) {
+  const CPUInst observedInst = decodeInst(pc, observed.bytes);
+  if (planned.kind != observedInst.kind || planned.addrMode != observedInst.addrMode ||
+      planned.size != observedInst.size)
+    return false;
+  for (unsigned offset = 0; offset < observedInst.size; ++offset) {
+    if (offset && dynamicOperands.count(pc))
       continue;
-    if (byte.source == semantic_body::EvidenceSource::Unknown ||
-        byte.value != observed.bytes.d[byte.byteOffset])
+    const uint32_t address = static_cast<uint32_t>(pc) + offset;
+    if (address > 0xFFFF)
+      return false;
+    const auto addr = static_cast<uint16_t>(address);
+    if (!state.memoryWritability(addr) || state.peek(addr) != observed.bytes.d[offset])
       return false;
   }
   return true;
+}
+
+/// Mark each entry whose planned bodies contain a first-observed instruction that
+/// no planned body of the same source file can emit. Source files are grouped by
+/// run-data path, so an observation is checked against that file's states only.
+static void markUnmaterializedFirstObservations(
+    const std::vector<Disas *> &states, const variant_plan::Planner &planner,
+    const std::set<uint16_t> &dynamicOperands,
+    const std::function<void(uint16_t, const std::string &)> &markUnsupported) {
+  struct Site {
+    size_t stateIndex;
+    uint16_t entry;
+    CPUInst inst;
+  };
+  std::map<std::string, std::vector<size_t>> sourceStates;
+  for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex)
+    sourceStates[states[stateIndex]->runDataPath()].push_back(stateIndex);
+
+  for (const auto &[path, indexes] : sourceStates) {
+    (void)path;
+    const RuntimeData *recording = states[indexes.front()]->getRunData();
+    if (!recording || !recording->firstInstructions)
+      continue;
+
+    std::map<uint16_t, std::vector<Site>> sitesByPC;
+    for (size_t stateIndex : indexes)
+      for (const auto &virtualBlock : planner.virtualBlocks[stateIndex]) {
+        const auto range = planner.instructionRange(stateIndex, virtualBlock);
+        for (auto it = range.first; it != range.second; ++it)
+          sitesByPC[it->first].push_back({stateIndex, virtualBlock.entry, it->second});
+      }
+
+    for (const auto &[pc, observed] : *recording->firstInstructions) {
+      const auto sites = sitesByPC.find(pc);
+      if (sites == sitesByPC.end())
+        continue;
+      bool materialized = false;
+      std::set<uint16_t> affectedEntries;
+      for (const Site &site : sites->second) {
+        affectedEntries.insert(site.entry);
+        materialized |= stateEmitsObservation(
+            *states[site.stateIndex], pc, site.inst, observed, dynamicOperands);
+      }
+      if (materialized)
+        continue;
+      for (uint16_t entry : affectedEntries)
+        markUnsupported(entry, "unmaterialized first observation");
+    }
+  }
 }
 
 static bool sameCode(const SimpleCCode &a, const SimpleCCode &b) {
@@ -331,14 +391,6 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   const bool multipleSources = std::any_of(states_.begin(), states_.end(), [&](const Disas *state) {
     return state->runDataPath() != states_.front()->runDataPath();
   });
-  std::optional<semantic_body::Inventory> safetyInventory;
-  if (multipleSources) {
-    std::vector<size_t> allStates(states_.size());
-    std::iota(allStates.begin(), allStates.end(), 0);
-    safetyInventory.emplace(
-        SemanticInventoryBuilder::build(states_, sharedEvidence, allStates, {}));
-  }
-
   std::map<uint16_t, std::string> unsupported;
   std::map<uint16_t, std::set<uint8_t>> entryOpcodes;
   for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex)
@@ -349,39 +401,6 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   const auto markUnsupported = [&](uint16_t entry, const std::string &reason) {
     unsupported.try_emplace(entry, reason);
   };
-  const auto checkFirstObservations = [&] {
-    if (!safetyInventory)
-      return;
-    using Observation = std::pair<std::string, uint16_t>;
-    std::map<Observation, std::set<uint16_t>> observationEntries;
-    std::set<Observation> materializedObservations;
-    const auto &semanticBodies = safetyInventory->bodies.values();
-    for (const auto &candidate : safetyInventory->candidates) {
-      const auto &recording = *states_.at(candidate.state)->getRunData();
-      if (!recording.firstInstructions)
-        continue;
-      for (const auto &entry : candidate.entries) {
-        const auto &body = semanticBodies.at(entry.body);
-        for (const auto &instruction : body.opcodes.instructions) {
-          const auto observed = recording.firstInstructions->find(instruction.pc);
-          if (observed == recording.firstInstructions->end())
-            continue;
-          Observation key{candidate.sourceFile, instruction.pc};
-          observationEntries[key].insert(body.entry.pc);
-          if (materializesFirstObservation(
-                  entry, instruction.pc, observed->second, dynamicOperands))
-            materializedObservations.insert(key);
-        }
-      }
-    }
-    for (const auto &[observation, affectedEntries] : observationEntries) {
-      if (materializedObservations.count(observation))
-        continue;
-      for (uint16_t entry : affectedEntries)
-        markUnsupported(entry, "unmaterialized first observation");
-    }
-  };
-
   Disas &base = *states_.front();
   std::map<uint16_t, Disas *> missingROMEntries;
   std::map<uint16_t, Disas *> introducedBlockSources;
@@ -445,7 +464,8 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
         }
       }
     }
-  checkFirstObservations();
+  if (multipleSources)
+    markUnmaterializedFirstObservations(states_, planner, dynamicOperands, markUnsupported);
   for (const auto &[entry, source] : introducedBlocks) {
     if (unsupported.count(entry))
       continue;

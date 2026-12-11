@@ -623,6 +623,14 @@ public:
     return it != runData_->firstInstructions->end() && it->second.operandChanged;
   }
 
+  /// Mapping of \p addr: std::nullopt if unmapped, otherwise whether it is writable.
+  std::optional<bool> memoryWritability(uint16_t addr) const {
+    const auto range = findMemRange(addr);
+    if (range == memRanges_.cend())
+      return std::nullopt;
+    return range->writable;
+  }
+
   bool canDecodeCode(uint16_t addr) const {
     if (generationMode_ && addr >= 0xC100) {
       if (inputROMRange_ && addr >= inputROMRange_->from && addr <= inputROMRange_->to)
