@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdlib>
 #include <iostream>
+#include <set>
 #include <vector>
 
 static void check(bool condition, const char *message) {
@@ -159,11 +160,35 @@ static void testGenerationObservationSparseAccess() {
         "generation observation returns null for absent bytes");
 }
 
+static void testGenerationObservationInterningKeepsSourceAliases() {
+  generation_state::GenerationObservation a;
+  a.sourcePath = "a.json";
+  a.representativeIndex = 3;
+  a.projection = {{0x0100}, {0xAA}};
+  a.compactBlockHandles = {42};
+  generation_state::GenerationObservation b = a;
+  b.sourcePath = "b.json";
+  b.representativeIndex = 7;
+
+  generation_state::ObservationInterner interner;
+  const auto first = interner.intern(a);
+  const auto duplicate = interner.intern(b);
+  check(first.inserted && !duplicate.inserted &&
+        first.observation == duplicate.observation,
+        "exact observations deduplicate across source files");
+  check(interner.size() == 1,
+        "source aliases do not create extra observations");
+  check(interner.observation(first.observation).sourceAliases ==
+        std::set<std::string>{"a.json", "b.json"},
+        "deduplicated observations retain both source aliases");
+}
+
 int main() {
   testCumulativePartialSegmentsCanonicalize();
   testRestoredStatesRetainGenerationAliases();
   testMappingAndBytesArePartOfState();
   testUnmappedBytesCanonicalizeWhenObservedOrWritten();
   testGenerationObservationSparseAccess();
+  testGenerationObservationInterningKeepsSourceAliases();
   return 0;
 }

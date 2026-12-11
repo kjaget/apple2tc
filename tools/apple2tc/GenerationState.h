@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -30,6 +31,11 @@ struct Projection {
 struct ByteObservation {
   int16_t value = -1;
   std::optional<bool> writability;
+  friend bool operator==(const ByteObservation &left,
+                         const ByteObservation &right) {
+    return left.value == right.value &&
+           left.writability == right.writability;
+  }
 };
 
 struct GenerationObservation {
@@ -38,6 +44,7 @@ struct GenerationObservation {
   Projection projection;
   std::vector<uint32_t> compactBlockHandles;
   std::map<uint16_t, ByteObservation> extraBytes;
+  std::set<std::string> sourceAliases;
 
   [[nodiscard]] bool hasKnownByte(uint16_t address) const {
     const auto index = projectionIndex(address);
@@ -90,6 +97,49 @@ private:
 struct InternResult {
   size_t representative;
   bool inserted;
+};
+
+struct ObservationInternResult {
+  size_t observation;
+  bool inserted;
+};
+
+class ObservationInterner {
+public:
+  ObservationInternResult intern(GenerationObservation observation) {
+    for (size_t index = 0; index < observations_.size(); ++index) {
+      if (sameObservation(observations_[index], observation)) {
+        if (!observation.sourcePath.empty())
+          observations_[index].sourceAliases.insert(observation.sourcePath);
+        return {index, false};
+      }
+    }
+    const size_t index = observations_.size();
+    if (!observation.sourcePath.empty())
+      observation.sourceAliases.insert(observation.sourcePath);
+    observations_.push_back(std::move(observation));
+    return {index, true};
+  }
+
+  size_t size() const {
+    return observations_.size();
+  }
+
+  const GenerationObservation &observation(size_t index) const {
+    return observations_.at(index);
+  }
+
+private:
+  static bool sameObservation(
+      const GenerationObservation &left,
+      const GenerationObservation &right) {
+    return left.projection.touched == right.projection.touched &&
+           left.projection.values == right.projection.values &&
+           left.compactBlockHandles == right.compactBlockHandles &&
+           left.extraBytes == right.extraBytes;
+  }
+
+  std::vector<GenerationObservation> observations_;
 };
 
 struct RepresentativeMap {

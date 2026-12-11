@@ -650,6 +650,7 @@ generation_state::GenerationObservation Disas::makeGenerationObservation(
     unsigned representativeIndex) const {
   generation_state::GenerationObservation observation;
   observation.sourcePath = runDataPath_;
+  observation.sourceAliases.insert(runDataPath_);
   observation.representativeIndex = representativeIndex;
   observation.projection = projection;
   observation.projection.values = values;
