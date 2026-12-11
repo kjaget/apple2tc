@@ -322,13 +322,29 @@ int main() {
   const int secondBody = bodies.intern(
       variant_plan::makeBodyKey(changedStaticOperand, bodyBlock, {0x0400}), {2, 3});
   if (firstBody != 0 || repeatedBody != firstBody || secondBody != 1 ||
-      bodies.bodyIds.size() != 2 || bodies.bodySource.size() != 2 ||
+      bodies.bodyKeys.size() != 2 || bodies.bodySource.size() != 2 ||
       bodies.internAttempts != 3 ||
       bodies.bodySource[0].stateIndex != 0 ||
       bodies.bodySource[0].virtualBlockIndex != 0 ||
       bodies.bodySource[1].stateIndex != 2 ||
       bodies.bodySource[1].virtualBlockIndex != 3) {
     std::cerr << "body interning must deduplicate keys and preserve the first source\n";
+    return EXIT_FAILURE;
+  }
+
+  variant_plan::BodyInventory collisions;
+  const int collisionFirst =
+      collisions.internWithHash(bodyKey, {3, 4}, 0x1234);
+  const int collisionSecond =
+      collisions.internWithHash(
+          variant_plan::makeBodyKey(changedStaticOperand, bodyBlock, {0x0400}),
+          {4, 5}, 0x1234);
+  const int collisionRepeated =
+      collisions.internWithHash(bodyKey, {5, 6}, 0x1234);
+  if (collisionFirst != 0 || collisionSecond != 1 || collisionRepeated != 0 ||
+      collisions.bodyKeys.size() != 2 || collisions.bodyBuckets.at(0x1234).size() != 2 ||
+      collisions.internAttempts != 3) {
+    std::cerr << "body interning must compare exact keys inside hash buckets\n";
     return EXIT_FAILURE;
   }
 

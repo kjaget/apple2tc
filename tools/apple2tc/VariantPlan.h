@@ -20,6 +20,7 @@
 #include <string>
 #include <stdexcept>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -89,6 +90,11 @@ struct InstKey {
   uint8_t size;
   uint16_t operand;
 
+  friend bool operator==(const InstKey &a, const InstKey &b) {
+    return a.pc == b.pc && a.kind == b.kind && a.addrMode == b.addrMode &&
+           a.size == b.size && a.operand == b.operand;
+  }
+
   friend bool operator<(const InstKey &a, const InstKey &b) {
     return std::tie(a.pc, a.kind, a.addrMode, a.size, a.operand) <
            std::tie(b.pc, b.kind, b.addrMode, b.size, b.operand);
@@ -101,11 +107,38 @@ struct BodyKey {
   bool misaligned;
   bool invalid;
 
+  friend bool operator==(const BodyKey &a, const BodyKey &b) {
+    return a.insts == b.insts && a.successors == b.successors &&
+           a.misaligned == b.misaligned && a.invalid == b.invalid;
+  }
+
   friend bool operator<(const BodyKey &a, const BodyKey &b) {
     return std::tie(a.insts, a.successors, a.misaligned, a.invalid) <
            std::tie(b.insts, b.successors, b.misaligned, b.invalid);
   }
 };
+
+inline uint64_t hashBodyKey(const BodyKey &key) {
+  uint64_t hash = 14695981039346656037ULL;
+  const auto mix = [&hash](uint64_t value) {
+    hash ^= value;
+    hash *= 1099511628211ULL;
+  };
+  mix(key.insts.size());
+  for (const InstKey &inst : key.insts) {
+    mix(inst.pc);
+    mix(static_cast<uint64_t>(inst.kind));
+    mix(static_cast<uint64_t>(inst.addrMode));
+    mix(inst.size);
+    mix(inst.operand);
+  }
+  mix(key.successors.size());
+  for (uint32_t successor : key.successors)
+    mix(successor);
+  mix(key.misaligned);
+  mix(key.invalid);
+  return hash;
+}
 
 struct BodySource {
   size_t stateIndex;
@@ -113,21 +146,29 @@ struct BodySource {
 };
 
 struct BodyInventory {
-  std::map<BodyKey, int> bodyIds;
+  std::vector<BodyKey> bodyKeys;
+  std::unordered_map<uint64_t, std::vector<int>> bodyBuckets;
   std::vector<BodySource> bodySource;
   std::vector<std::vector<int>> stateBodyIds;
   uint64_t internAttempts = 0;
 
   int intern(BodyKey key, BodySource source) {
+    const uint64_t hash = hashBodyKey(key);
+    return internWithHash(std::move(key), source, hash);
+  }
+
+  int internWithHash(BodyKey key, BodySource source, uint64_t hash) {
     ++internAttempts;
-    const auto found = bodyIds.find(key);
-    if (found != bodyIds.end())
-      return found->second;
+    auto &bucket = bodyBuckets[hash];
+    for (int bodyId : bucket)
+      if (bodyKeys[static_cast<size_t>(bodyId)] == key)
+        return bodyId;
     if (bodySource.size() >= static_cast<size_t>(std::numeric_limits<int>::max()))
       throw std::overflow_error("too many generated bodies");
 
     const int bodyId = static_cast<int>(bodySource.size());
-    bodyIds.emplace(std::move(key), bodyId);
+    bodyKeys.push_back(std::move(key));
+    bucket.push_back(bodyId);
     bodySource.push_back(source);
     return bodyId;
   }
