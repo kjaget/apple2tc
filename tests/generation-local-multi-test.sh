@@ -16,9 +16,12 @@ trap 'rm -f "$tmp/multi.b33" "$tmp/a.keys" "$tmp/b.keys" "$tmp/a.json" "$tmp/b.j
   "$tmp/generated.c" "$tmp/reversed.c" \
   "$tmp/generated.o" "$tmp/generated-run" \
   "$tmp/keyed.c" "$tmp/keyed.o" "$tmp/keyed-run" \
+  "$tmp/keyed-reversed.c" "$tmp/keyed-reversed.o" "$tmp/keyed-reversed-run" \
   "$tmp/keyed-unknown.o" "$tmp/keyed-unknown-run" "$tmp/keyed-unknown.log" \
   "$tmp/a.keyed.ram" "$tmp/a.keyed.ram.regs" \
   "$tmp/b.keyed.ram" "$tmp/b.keyed.ram.regs" \
+  "$tmp/a.keyed-reversed.ram" "$tmp/a.keyed-reversed.ram.regs" \
+  "$tmp/b.keyed-reversed.ram" "$tmp/b.keyed-reversed.ram.regs" \
   "$tmp/unknown.o" "$tmp/unknown-run" "$tmp/unknown.log" \
   "$tmp/same-block.b33" "$tmp/same-block.json" "$tmp/same-block.c" \
   "$tmp/same-block.o" "$tmp/same-block-run" "$tmp/same-block.log" \
@@ -32,9 +35,18 @@ trap 'rm -f "$tmp/multi.b33" "$tmp/a.keys" "$tmp/b.keys" "$tmp/a.json" "$tmp/b.j
   "$tmp/variants-b.generated.ram" "$tmp/variants-b.generated.ram.regs" \
   "$tmp/variants-a.keyed.ram" "$tmp/variants-a.keyed.ram.regs" \
   "$tmp/variants-b.keyed.ram" "$tmp/variants-b.keyed.ram.regs" \
+  "$tmp/variants-a.keyed-reversed.ram" "$tmp/variants-a.keyed-reversed.ram.regs" \
+  "$tmp/variants-b.keyed-reversed.ram" "$tmp/variants-b.keyed-reversed.ram.regs" \
   "$tmp/variants-a.keyed.probes" "$tmp/variants-b.keyed.probes" \
+  "$tmp/variants-a.keyed-reversed.probes" "$tmp/variants-b.keyed-reversed.probes" \
   "$tmp/variants.probe" "$tmp/variants-driver.o" "$tmp/variants-driver" \
   "$tmp/generation-switch-generated.c" \
+  "$tmp/variants-keyed-reversed.c" "$tmp/reversed-variants-driver.o" \
+  "$tmp/reversed-variants-driver" "$tmp/reversed-keyed-source/driver.c" \
+  "$tmp/reversed-keyed-source/generation-switch-generated.c" \
+  "$tmp/reversed-keyed-source/unknown-driver.c" "$tmp/reversed-keyed-source/keyed.c" \
+  "$tmp/reversed-keyed-unknown.o" "$tmp/reversed-keyed-unknown-run" \
+  "$tmp/reversed-keyed-unknown.log" \
   "$tmp/variants.c" "$tmp/variants-reversed.c" "$tmp/variants.o" "$tmp/variants-run" \
   "$tmp/operand-b.json" "$tmp/operand-unmaterialized-b.json" \
   "$tmp/operand.o" "$tmp/operand-run" "$tmp/operand.log" \
@@ -47,7 +59,7 @@ trap 'rm -f "$tmp/multi.b33" "$tmp/a.keys" "$tmp/b.keys" "$tmp/a.json" "$tmp/b.j
   "$tmp/safety-unstable.c" "$tmp/safety-unstable.log" \
   "$tmp/trimmed.json" \
   "$tmp/collect.log" "$tmp/generate.log" "$tmp/generated.log" \
-  "$tmp/interpreter.log"; rmdir "$tmp"' EXIT
+  "$tmp/interpreter.log"; rm -rf "$tmp/reversed-keyed-source"; rmdir "$tmp"' EXIT
 
 "$build/tools/a6502/a6502" generation-local-multi.s "$tmp/multi.b33"
 printf '1000 65\n' >"$tmp/a.keys"
@@ -75,10 +87,17 @@ c++ "$tmp/generated.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_
   -o "$tmp/generated-run"
 "$apple2tc" "$tmp/multi.b33" --generation-keyed \
   --run-data="$tmp/a.json" --run-data="$tmp/b.json" >"$tmp/keyed.c"
+"$apple2tc" "$tmp/multi.b33" --generation-keyed \
+  --run-data="$tmp/b.json" --run-data="$tmp/a.json" >"$tmp/keyed-reversed.c"
+cmp "$tmp/keyed.c" "$tmp/keyed-reversed.c"
 cc -std=c11 -I../include -c "$tmp/keyed.c" -o "$tmp/keyed.o"
 c++ "$tmp/keyed.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
   "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
   -o "$tmp/keyed-run"
+cc -std=c11 -I../include -c "$tmp/keyed-reversed.c" -o "$tmp/keyed-reversed.o"
+c++ "$tmp/keyed-reversed.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
+  "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
+  -o "$tmp/keyed-reversed-run"
 for name in a b; do
   if ! "$tmp/generated-run" --frames=150 --key-file="$tmp/$name.keys" --snapshot-at=0380 \
       --snapshot-out="$tmp/$name.generated.ram" >"$tmp/generated.log" 2>&1; then
@@ -92,6 +111,14 @@ for name in a b; do
     cat "$tmp/generate.log" >&2
     exit 1
   fi
+  if ! "$tmp/keyed-reversed-run" --frames=150 --key-file="$tmp/$name.keys" \
+      --snapshot-at=0380 --snapshot-out="$tmp/$name.keyed-reversed.ram" \
+      >"$tmp/generated.log" 2>&1; then
+    cat "$tmp/generated.log" "$tmp/generate.log" >&2
+    exit 1
+  fi
+  cmp "$tmp/$name.keyed.ram" "$tmp/$name.keyed-reversed.ram"
+  cmp "$tmp/$name.keyed.ram.regs" "$tmp/$name.keyed-reversed.ram.regs"
 done
 cc -std=c11 -I../include -I"$tmp" -c generation-local-multi-unknown-driver.c \
   -o "$tmp/unknown.o"
@@ -459,11 +486,23 @@ fi
 cmp "$tmp/variants.c" "$tmp/variants-reversed.c"
 "$apple2tc" "$tmp/variants.b33" --generation-keyed \
   --run-data="$tmp/variants-a.json" --run-data="$tmp/variants-b.json" >"$tmp/keyed.c"
+"$apple2tc" "$tmp/variants.b33" --generation-keyed \
+  --run-data="$tmp/variants-b.json" --run-data="$tmp/variants-a.json" \
+  >"$tmp/variants-keyed-reversed.c"
+cmp "$tmp/keyed.c" "$tmp/variants-keyed-reversed.c"
 cp "$tmp/keyed.c" "$tmp/generation-switch-generated.c"
 cc -std=c11 -I../include -I"$tmp" -c generation-switch-yield-driver.c \
   -o "$tmp/variants-driver.o"
 c++ "$tmp/variants-driver.o" "$build/lib/a2host/liba2host.a" \
   "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/variants-driver"
+mkdir "$tmp/reversed-keyed-source"
+cp "$tmp/variants-keyed-reversed.c" \
+  "$tmp/reversed-keyed-source/generation-switch-generated.c"
+cp generation-switch-yield-driver.c "$tmp/reversed-keyed-source/driver.c"
+cc -std=c11 -I../include -I"$tmp/reversed-keyed-source" -c \
+  "$tmp/reversed-keyed-source/driver.c" -o "$tmp/reversed-variants-driver.o"
+c++ "$tmp/reversed-variants-driver.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/reversed-variants-driver"
 cat >"$tmp/variants.probe" <<'PROBE'
 probe finish() { stop }
 install finish at $0380
@@ -477,6 +516,17 @@ if "$tmp/keyed-unknown-run" >"$tmp/keyed-unknown.log" 2>&1; then
   exit 1
 fi
 grep -q 'Invalid local code at \$0600' "$tmp/keyed-unknown.log"
+cp generation-local-keyed-unknown-driver.c "$tmp/reversed-keyed-source/unknown-driver.c"
+cp "$tmp/variants-keyed-reversed.c" "$tmp/reversed-keyed-source/keyed.c"
+cc -std=c11 -I../include -I"$tmp/reversed-keyed-source" -c \
+  "$tmp/reversed-keyed-source/unknown-driver.c" -o "$tmp/reversed-keyed-unknown.o"
+c++ "$tmp/reversed-keyed-unknown.o" "$build/lib/a2host/liba2host.a" \
+  "$build/lib/a2io/liba2io.a" -pthread -lm -o "$tmp/reversed-keyed-unknown-run"
+if "$tmp/reversed-keyed-unknown-run" >"$tmp/reversed-keyed-unknown.log" 2>&1; then
+  echo "Expected reversed keyed output to reject an unseen variant at \$0600" >&2
+  exit 1
+fi
+grep -q 'Invalid local code at \$0600' "$tmp/reversed-keyed-unknown.log"
 cc -std=c11 -I../include -c "$tmp/variants.c" -o "$tmp/variants.o"
 c++ "$tmp/variants.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
   "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
@@ -496,6 +546,18 @@ for name in a b; do
     cat "$tmp/generated.log" "$tmp/generate.log" >&2
     exit 1
   fi
+  if ! "$tmp/reversed-variants-driver" "$tmp/variants.probe" \
+      "$tmp/variants-$name.keyed-reversed.probes" \
+      "$tmp/variants-$name.keyed-reversed.ram" 1 \
+      "--key-file=$tmp/$name.keys" "--key-offset=$start_cycle" \
+      >"$tmp/generated.log" 2>&1; then
+    cat "$tmp/generated.log" "$tmp/generate.log" >&2
+    exit 1
+  fi
+  cmp "$tmp/variants-$name.keyed.probes" "$tmp/variants-$name.keyed-reversed.probes"
+  cmp "$tmp/variants-$name.keyed.ram" "$tmp/variants-$name.keyed-reversed.ram"
+  cmp "$tmp/variants-$name.keyed.ram.regs" \
+    "$tmp/variants-$name.keyed-reversed.ram.regs"
 done
 python3 - "$tmp" <<'PY'
 import pathlib

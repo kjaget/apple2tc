@@ -1100,19 +1100,21 @@ Bolo-specific shape (section 0).
     dynamic targets—`generation-dynamic-jmp.s` and `generation-dynamic-jsr.s`.
     Full tests pass through these replay fixtures and stop at the known a2mcp
     reboot transcript-baseline mismatch.
-  * [ ] **S4.8.7 Verify keyed input-order determinism.**
-    1. Generate keyed C for at least the `generation-local-multi` and
-       `generation-local-multi-variants` recordings in both
-       `a.json,b.json` and `b.json,a.json` order.
-    2. Require byte-identical output. If body IDs or body source selection are
-       state-order dependent, canonicalize body interning/source selection
-       without changing body identity, table rows, or runtime behavior.
-    3. Replay both generated executables and retain fail-closed checks for
-       unseen tuples.
-    4. The earlier statement that `emitBody` recomputes `dynamicOperands` is
-       false in the reviewed code: `emitKeyed` computes one set and captures
-       it. If S4.8.1 introduces a planner object, store the set there once;
-       do not add a separate memoization layer solely for this item.
+  * [x] **S4.8.7 Verify keyed input-order determinism.**
+
+    The keyed C outputs for `generation-local-multi` and
+    `generation-local-multi-variants` are byte-identical when run-data order is
+    reversed; no body interning or source-selection canonicalization was
+    needed. Both orderings replay the recorded paths with matching RAM,
+    registers, and probes; each variants-order executable also rejects an
+    unseen tuple through the fail-closed path. `emitKeyed` already captures one
+    `dynamicOperands` set for its body emitter, so no separate memoization was
+    added.
+
+    `generation-local-multi-test.sh` passes these determinism and replay checks.
+    The first8000 Bolo generated C remains byte-identical to S4.8.6; the full
+    test runner still stops at the known a2mcp reboot transcript-baseline
+    mismatch.
 
 ## Stage S5: delete the superseded machinery  [GATE] D2
 
