@@ -10,7 +10,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -22,6 +25,66 @@ inline constexpr size_t kAddressSpaceSize = 0x10000;
 struct Projection {
   std::vector<uint16_t> touched;
   std::vector<int16_t> values;
+};
+
+struct ByteObservation {
+  int16_t value = -1;
+  std::optional<bool> writability;
+};
+
+struct GenerationObservation {
+  std::string sourcePath;
+  unsigned representativeIndex = 0;
+  Projection projection;
+  std::vector<uint32_t> compactBlockHandles;
+  std::map<uint16_t, ByteObservation> extraBytes;
+
+  [[nodiscard]] bool hasKnownByte(uint16_t address) const {
+    const auto index = projectionIndex(address);
+    if (index)
+      return projection.values[*index] >= 0;
+    const auto extra = extraBytes.find(address);
+    return extra != extraBytes.end() && extra->second.value >= 0;
+  }
+
+  [[nodiscard]] std::optional<uint8_t> readByte(uint16_t address) const {
+    const auto index = projectionIndex(address);
+    if (index && projection.values[*index] >= 0)
+      return static_cast<uint8_t>(projection.values[*index]);
+    const auto extra = extraBytes.find(address);
+    if (extra != extraBytes.end() && extra->second.value >= 0)
+      return static_cast<uint8_t>(extra->second.value);
+    return std::nullopt;
+  }
+
+  [[nodiscard]] std::optional<bool> memoryWritability(uint16_t address) const {
+    const auto index = projectionIndex(address);
+    if (index && projection.values[*index] >= 0)
+      return std::optional<bool>{true};
+    const auto extra = extraBytes.find(address);
+    if (extra != extraBytes.end())
+      return extra->second.writability;
+    return std::nullopt;
+  }
+
+  void setExtraByte(uint16_t address, int16_t value,
+                    std::optional<bool> writability) {
+    if (value < -1 || value > 0xFF)
+      throw std::invalid_argument("generation observation contains an invalid byte");
+    extraBytes[address] = {value, writability};
+  }
+
+private:
+  [[nodiscard]] std::optional<size_t> projectionIndex(uint16_t address) const {
+    const auto found = std::lower_bound(
+        projection.touched.begin(), projection.touched.end(), address);
+    if (found == projection.touched.end() || *found != address)
+      return std::nullopt;
+    const size_t index = static_cast<size_t>(found - projection.touched.begin());
+    if (index >= projection.values.size())
+      throw std::logic_error("generation observation has mismatched projection vectors");
+    return index;
+  }
 };
 
 struct InternResult {

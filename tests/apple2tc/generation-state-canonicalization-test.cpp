@@ -131,10 +131,39 @@ static void testUnmappedBytesCanonicalizeWhenObservedOrWritten() {
   check(canonicalizer.size() == 2, "unmapped and mapped states remain distinct");
 }
 
+static void testGenerationObservationSparseAccess() {
+  generation_state::GenerationObservation observation;
+  observation.sourcePath = "recording.json";
+  observation.representativeIndex = 12;
+  observation.projection = {{0x0100, 0x0200}, {0xA9, -1}};
+  observation.compactBlockHandles = {7, 9};
+  observation.setExtraByte(0xD000, 0xEA, false);
+
+  check(observation.sourcePath == "recording.json" &&
+            observation.representativeIndex == 12,
+        "generation observation retains source and representative identity");
+  check(observation.compactBlockHandles == std::vector<uint32_t>{7, 9},
+        "generation observation retains compact block handles");
+  check(observation.readByte(0x0100) == 0xA9 &&
+            observation.memoryWritability(0x0100) == true,
+        "generation observation reads known projected bytes");
+  check(!observation.hasKnownByte(0x0200) &&
+            !observation.readByte(0x0200) &&
+            !observation.memoryWritability(0x0200),
+        "generation observation preserves unmapped projection bytes");
+  check(observation.readByte(0xD000) == 0xEA &&
+            observation.memoryWritability(0xD000) == false,
+        "generation observation preserves extra read-only bytes");
+  check(!observation.readByte(0x0400) &&
+            !observation.memoryWritability(0x0400),
+        "generation observation returns null for absent bytes");
+}
+
 int main() {
   testCumulativePartialSegmentsCanonicalize();
   testRestoredStatesRetainGenerationAliases();
   testMappingAndBytesArePartOfState();
   testUnmappedBytesCanonicalizeWhenObservedOrWritten();
+  testGenerationObservationSparseAccess();
   return 0;
 }
