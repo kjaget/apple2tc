@@ -333,6 +333,12 @@ Acceptance:
 * a function disappearing from the top report is not accepted by name alone:
   the replacement phase must be measured and the output digest must match.
 
+P0.5 baseline result: `/usr/local/bin/perf stat` successfully captured cycles,
+instructions, branches, branch misses, cache references, and cache misses.
+`/usr/local/bin/perf record -g` successfully captured a 195,000-sample
+call-graph profile. The profile was recorded outside the repository and the
+dominant cumulative costs are documented above.
+
 ## Stage P1: cheap diagnostics and output reduction
 
 This stage is deliberately independent of planner ownership.
