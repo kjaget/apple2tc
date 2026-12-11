@@ -83,3 +83,33 @@ run_case four-source \
   --run-data="$repo/decoded/bolo/bolo-patched-4-first256.json" \
   --run-data="$repo/decoded/bolo/bolo-patched-5-12-first256.json" \
   --run-data="$repo/decoded/bolo/exploration-20261211-072523-259895/run-000-digits-07-all-keys.json"
+
+four_forward=$output/four-source.c
+four_reversed=$output/four-source-reversed.c
+/usr/bin/time -v "$apple2tc" --simple-c --generation-local-validity \
+  --code-at="$code_at" \
+  --run-data="$repo/decoded/bolo/exploration-20261211-072523-259895/run-000-digits-07-all-keys.json" \
+  --run-data="$repo/decoded/bolo/bolo-patched-5-12-first256.json" \
+  --run-data="$repo/decoded/bolo/bolo-patched-4-first256.json" \
+  --run-data="$repo/decoded/bolo/bolo-patched-3-first256.json" \
+  "$b33" >"$four_reversed" 2>"$output/four-source-reversed.err"
+cmp "$four_forward" "$four_reversed"
+
+if [ "${RUNTIME_LONG:-0}" = "1" ]; then
+  first8000_json=$output/first8000-compact.json
+  full_json=$output/full-compact.json
+  python3 "$repo/tools/runtrim.py" --compact \
+    "$repo/decoded/bolo/bolo-patched-3-first8000.json" "$first8000_json"
+  python3 "$repo/tools/runtrim.py" --compact \
+    "$repo/decoded/bolo/bolo-patched-3.json" "$full_json"
+  run_case first8000-compact --run-data="$first8000_json"
+  run_case compact-full --run-data="$full_json"
+  case "$(sha256sum "$output/first8000-compact.c" | awk '{print $1}')" in
+    d4850bafe78b5fc9c7fa1f9f05bc16458eb5d8dc57b3db1a3a6d7db319d65f3e) ;;
+    *) echo "FAIL: unexpected first8000 compact digest" >&2; exit 1 ;;
+  esac
+  case "$(sha256sum "$output/compact-full.c" | awk '{print $1}')" in
+    dafa7c7ac2820a44b498562bb8d423e7812a578f2a8087c1dfbb46d33b2e525d) ;;
+    *) echo "FAIL: unexpected compact-full digest" >&2; exit 1 ;;
+  esac
+fi

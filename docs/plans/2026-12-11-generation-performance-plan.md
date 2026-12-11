@@ -989,6 +989,21 @@ Before R1:
 No R-stage may update an output digest without a documented semantic
 requirement.
 
+R0 status:
+
+* R0.1: implemented. `A2TC_TIMING=1` reports materialize/run/compact/observation/
+  release aggregates once per generation run, plus the existing per-state
+  disassembly total and cache/store aggregate.
+* R0.2: implemented as `tests/run-runtime-matrix.sh`. It reports wall/RSS/output/
+  SHA-256/summary for first256, three256, first2048, exploration-only, and
+  four-source. `RUNTIME_TIMING=1` enables timing output and `RUNTIME_LONG=1`
+  adds compact first8000/full.
+* R0.3: implemented in the runtime matrix and existing replay tests. The matrix
+  asserts first256, first2048, exploration, three256, and four-source digests;
+  four-source input reversal is byte-identical; existing multi-source tests
+  retain reversal, fail-closed, and replay assertions. Long-run digests are
+  asserted when `RUNTIME_LONG=1`.
+
 ## Stage R1: remove repeated planner indexing and observation copies
 
 This stage is the highest-confidence Release CPU work. It should be completed
