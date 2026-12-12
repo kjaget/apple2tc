@@ -1381,3 +1381,74 @@ each case to automate this process.
   natural small real-data region (`$0813-$1014`: the boot stub replaced by the
   program). It is useful as a low-threshold test once D7 and D8 allow generation
   to proceed.
+
+## 11. Implementation outcome and Gate 2 inputs (2026-12-12)
+
+Stages R0, R2, R1, R1a, R3-R9 are implemented, one commit each, in the
+execution order of Section 6. Regions are on by default for generation output.
+
+### 11.1 Conclusions
+
+* **Works:** unpatched Bolo generates with 1 unsupported entry instead of 420,
+  faster and smaller (Section 9.2). Fixtures (relocate, overlay A-B-A,
+  self-store) replay identically to the interpreter; the four fail-closed
+  paths and two-source order independence are tested.
+* **Not established:** frame-hash parity of generated unpatched Bolo with
+  `a2run`. The comparison itself is flawed (generated builds start at cycle 0
+  without a ROM boot; key files are stamped in absolute cycles), so even the
+  existing decompiled Bolo builds diverge from frame 1. Evidence available:
+  hashes equal the flag-off generated build for the 90 frames where it runs;
+  700 frames replay cleanly; 7000 frames stop at frame 703 at an unrecorded
+  address (`$0CFA`).
+* **Blocked, not regions:** EOS and pinball stop at the language-card write
+  (`$EF46`, `$E000`), a Phase 4 item (D7 option (a)). ROM-entry rejection
+  (D8) was not investigated.
+* **Defaults confirmed** (R1a): T=128, G=256. T=64 makes a false region from
+  the Bolo code generator.
+
+### 11.2 Findings that change how the design should be read
+
+* The collector starts a generation only when an instruction-start (opcode)
+  byte changes. Operand-only differences never produce an event.
+* A generation holds code executed in the period before the write that
+  triggered it. Instructions executed after that write are recorded in the
+  next generation. A routine that rewrites its own executed bytes therefore
+  leaves the earlier version's states without its later instructions; the
+  recheck switches versions at the next block start, but code after the store
+  in the same block is decoded from the earlier version. Not covered by
+  tests; a mid-routine re-dispatch fixture would expose it.
+* Epoch 0 content includes first-recorded bytes of epoch 0 (otherwise an
+  installed epoch-0 version, e.g. EOS, has nothing to build a signature from).
+  The pre-install FirstInstructions test compares against the last recorded
+  value of later bytes, since fold rule 3 deliberately keeps base-executed
+  bytes out of later versions.
+* Fold counts omit no-op folds (2858 for Bolo versus the plan's 2891).
+* Stage R3 alone lowers Bolo representatives only 1229 to 1017 and raises
+  unsupported entries 420 to 485; the gain comes from R5's per-region base.
+
+### 11.3 Deviations from the plan text
+
+* R7: no "B modifies its own operand" local variant; the self-store fixture
+  keeps the signature unchanged (recheck emitted and run, no re-dispatch).
+  Harness gained per-case `collect_limits`.
+* R8: no new key-driven recordings were collected; the parity check above
+  replaces item 1's identical-hash requirement.
+* Unit counts in the summary line include region units' bodies, keyed and
+  unsupported entries.
+
+### 11.4 Pre-existing failures (also fail without this work)
+
+* `generation-local-multi-test.sh`: expected SHA-256 is stale.
+* `generation-local-behavior-test.py` case `site-control-flow`.
+  `run-tests.sh` stops at the first failure, so later tests were run directly.
+
+### 11.5 Open items for Gate 2
+
+1. Accept the parity gap, or add a key-offset option to the front end (or
+   record from a preload start) to make a real comparison possible.
+2. Fixture for mid-routine re-dispatch (11.2) and a decision on whether the
+   limit needs a code fix or only documentation.
+3. Collect key-driven recordings (EOS mission load, pinball programs, other
+   disks) to test detection rules; decide D7/D8 once they exist.
+4. Phase 3 (IR-C consumes `UnitSpec`/`UnitPlan`) and Phase 4 (language-card
+   bank state as an extra selector input of a region over `$D000-$FFFF`).
