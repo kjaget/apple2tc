@@ -62,6 +62,8 @@ void a2_language_card_init(a2_language_card_t *lc) {
   lc->banked_memory_write_protect = false;
   lc->prewrite = false;
   lc->visible_memory_dirty = true;
+  lc->switch_accesses = 0;
+  lc->mapping_changes = 0;
 }
 
 a2_lc_mapping_t a2_language_card_mapping(const a2_language_card_t *lc) {
@@ -284,6 +286,10 @@ void a2_language_card_decode_peek(a2_language_card_t *lc, uint16_t addr, bool is
   lc->banked_memory_ram_select = after.bank;
   lc->banked_memory_write_protect = !after.write_enabled;
   lc->prewrite = after.prewrite;
+  lc->switch_accesses++;
+  if (before.read_rom != after.read_rom || before.bank != after.bank ||
+      before.write_enabled != after.write_enabled)
+    lc->mapping_changes++;
   if (before.read_rom != after.read_rom || before.bank != after.bank)
     lc->visible_memory_dirty = true;
 }

@@ -258,6 +258,11 @@ typedef struct a2_language_card {
   /// accesses change it (plan Section 5.2, LD2).
   bool prewrite;
   bool visible_memory_dirty;
+  /// Counters for plan Section 5.7 (always on, interpreter and generated code alike).
+  /// switch_accesses counts $C08x accesses; mapping_changes counts those that changed
+  /// the read source, the bank or the write enable.
+  uint64_t switch_accesses;
+  uint64_t mapping_changes;
 } a2_language_card_t;
 
 /// The physical memory that a CPU access of $D000-$FFFF reaches.

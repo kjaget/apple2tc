@@ -48,6 +48,15 @@ void io_set_disk2_rom_present(int present);
 /// Read the currently visible language-card byte without accessing a soft switch.
 uint8_t io_peek_upper(uint16_t addr);
 
+/// The language-card store that a CPU read of addr (plan 5.6) reaches under the
+/// current mapping, as an A2_LC_STORE_* value: 0 ROM, 1 BANK1, 2 BANK2, 3 HIGH,
+/// 4 none (addr below $D000). Generated store code checks it at each block.
+int io_upper_read_store(uint16_t addr);
+
+/// Language-card switch counters (plan 5.7): out[0] = $C08x accesses, out[1] =
+/// accesses that changed the read source, bank or write enable.
+void io_lc_counters(uint64_t out[2]);
+
 /// Restore the language-card storage and mapping captured at collection start.
 /// The buffer contains bank 1, bank 2, high RAM and ROM, in that order.
 /// prewrite is the switch latch: nonzero when the last $C08x access was odd.

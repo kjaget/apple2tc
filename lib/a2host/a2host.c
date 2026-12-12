@@ -414,6 +414,16 @@ uint8_t io_peek_upper(uint16_t addr) {
   return a2_language_card_peek(&io_.language_card, addr - 0xD000);
 }
 
+int io_upper_read_store(uint16_t addr) {
+  unsigned offset = 0;
+  return (int)a2_lc_read_store(a2_language_card_mapping(&io_.language_card), addr, &offset);
+}
+
+void io_lc_counters(uint64_t out[2]) {
+  out[0] = io_.language_card.switch_accesses;
+  out[1] = io_.language_card.mapping_changes;
+}
+
 void io_restore_language_card_latched(
     const uint8_t *state, int read_rom, int bank, int write_protected, int prewrite) {
   assert(bank == 1 || bank == 2);

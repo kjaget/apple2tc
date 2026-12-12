@@ -139,6 +139,36 @@ uint16_t ram_peek16al(uint16_t addr) {
   return *(uint16_t *)(s_ram + addr);
 }
 
+/* Language-card stores (plan 5.6). The values match A2_LC_STORE_* in a2io.h. */
+enum {
+  UPPER_STORE_ROM = 0,
+  UPPER_STORE_BANK1 = 1,
+  UPPER_STORE_BANK2 = 2,
+  UPPER_STORE_HIGH = 3,
+  UPPER_STORE_NONE = 4,
+};
+
+/* The store a CPU access of addr reaches now. Inside a store function the
+   mapping equals that store, so bytes read through ram_peek() are its bytes. */
+static inline int upper_read_store(uint16_t addr) {
+  return io_upper_read_store(addr);
+}
+
+/* select_variant() for store units: the sites are at or above $D000 or in main
+   RAM, and ram_peek() reads whichever is visible under the current mapping. */
+static inline int select_variant_upper(const uint16_t *sites, unsigned nsites,
+                                       const uint8_t *values, const int *bodies,
+                                       unsigned nrows) {
+  for (unsigned row = 0; row != nrows; ++row) {
+    unsigned site = 0;
+    while (site != nsites && ram_peek(sites[site]) == values[row * nsites + site])
+      ++site;
+    if (site == nsites)
+      return bodies[row];
+  }
+  return -1;
+}
+
 static inline uint8_t peek_zpg(uint8_t addr) {
   return s_ram[addr];
 }

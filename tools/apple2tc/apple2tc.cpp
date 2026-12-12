@@ -711,8 +711,7 @@ int main(int argc, char **argv) {
             // The ROM view exists only when the recording has ROM-store entries.
             const auto &cardStart = runDataCache.get(sourcePath)->languageCardStart;
             for (const auto &count : counts)
-              if (count.store == A2_LC_STORE_ROM && count.entries && cardStart &&
-                  !cardStart->powerOn)
+              if (count.store == A2_LC_STORE_ROM && count.entries && cardStart)
                 views.push_back(A2_LC_STORE_ROM);
             std::sort(views.begin(), views.end());
             views.erase(std::unique(views.begin(), views.end()), views.end());

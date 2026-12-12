@@ -915,6 +915,33 @@ std::vector<Disas::UpperStoreCount> Disas::upperStoreCounts() const {
     }
     counts.push_back(count);
   }
+  // ROM store (plan 5.5): entries whose bytes equal the card ROM that the ROM
+  // view holds. A power-on recording with its own ROM range has no image here,
+  // so its entries count but match nothing.
+  std::vector<uint8_t> romImage;
+  if (romKnown)
+    romImage = start->rom;
+  else if (start && start->powerOn &&
+           std::none_of(memRanges_.begin(), memRanges_.end(), [](const MemRange &mr) {
+             return !mr.writable && mr.from >= 0xD000 && mr.to == 0xFFFF;
+           }))
+    romImage.assign(apple2plus_rom, apple2plus_rom + 0x3000);
+  UpperStoreCount romCount{A2_LC_STORE_ROM, 0, 0, 0};
+  for (const auto &[key, observed] : runData_->upperFirstInstructions) {
+    if (key.first != A2_LC_STORE_ROM)
+      continue;
+    ++romCount.entries;
+    const CPUInst inst = decodeInst(key.second, observed.bytes);
+    bool match = !romImage.empty();
+    for (unsigned i = 0; i < inst.size && match; ++i) {
+      const uint32_t address = (uint32_t)key.second + i;
+      match = address >= 0xD000 && address <= 0xFFFF &&
+              romImage[address - 0xD000] == observed.bytes.d[i];
+    }
+    if (match)
+      ++romCount.matchView;
+  }
+  counts.push_back(romCount);
   return counts;
 }
 
@@ -923,9 +950,22 @@ void Disas::materializeStoreView(uint8_t store) {
     throw std::logic_error("store view requires a materialized generation state");
   const auto &start = runData_->languageCardStart;
   if (store == A2_LC_STORE_ROM) {
-    if (!start || start->powerOn || start->rom.size() != 0x3000)
-      throw std::runtime_error("ROM store view needs the recorded card ROM");
-    std::copy(start->rom.begin(), start->rom.end(), memory_ + 0xD000);
+    if (!start)
+      throw std::runtime_error("ROM store view needs the language-card start state");
+    if (start->powerOn) {
+      // The card ROM a power-on program loads is the one printMemoryDefinitions()
+      // emits: the recorded ROM range when the machine recorded one, else the
+      // built-in Apple II+ ROM. The view must hold the same bytes.
+      const bool recordedROM = std::any_of(memRanges_.begin(), memRanges_.end(), [](const MemRange &mr) {
+        return !mr.writable && mr.from >= 0xD000 && mr.to == 0xFFFF;
+      });
+      if (!recordedROM)
+        std::copy(apple2plus_rom, apple2plus_rom + 0x3000, memory_ + 0xD000);
+    } else {
+      if (start->rom.size() != 0x3000)
+        throw std::runtime_error("ROM store view needs the recorded card ROM");
+      std::copy(start->rom.begin(), start->rom.end(), memory_ + 0xD000);
+    }
   } else {
     if (store != A2_LC_STORE_BANK1 && store != A2_LC_STORE_BANK2 && store != A2_LC_STORE_HIGH)
       throw std::invalid_argument("unknown card store for a view");
@@ -948,10 +988,16 @@ void Disas::materializeStoreView(uint8_t store) {
     if (!inView)
       continue;
     const CPUInst inst = decodeInst(key.second, observed.bytes);
+    // A recorded operand variant changed after its first observation, so only
+    // the opcode is the view's evidence. The operand is read at run time.
+    const bool operandVariant = runData_->upperVariantKeys.count(key) != 0;
     bool matches = true;
-    for (unsigned i = 0; i < inst.size && matches; ++i)
+    for (unsigned i = 0; i < inst.size && matches; ++i) {
+      if (operandVariant && i != 0)
+        break;
       matches = (uint32_t)key.second + i <= 0xFFFF && key.second >= 0xD000 &&
                 viewUpper_[key.second + i - 0xD000] == observed.bytes.d[i];
+    }
     if (matches)
       observedCode_[key.second] = observed.bytes;
   }

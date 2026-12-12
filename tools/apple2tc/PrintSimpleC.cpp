@@ -17,6 +17,7 @@
 #include <functional>
 #include <numeric>
 
+#include "apple2tc/a2io.h"
 #include "apple2tc/apple2iodefs.h"
 #include "apple2tc/apple2plus_rom.h"
 #include "apple2tc/support.h"
@@ -362,7 +363,33 @@ struct EmitHooks {
   std::function<bool(uint16_t)> ownsEntry;
   /// Statement that leaves the emitted function after error_handler().
   std::string returnStatement = "return;";
+  /// Store units (plan 5.6): variant bytes are read with the mapping in force,
+  /// and an instruction that may change the mapping ends the block when the
+  /// mapping after it is another store. storeId is that store's UPPER_STORE_*.
+  bool storeUnit = false;
+  int storeId = -1;
 };
+
+/// Whether an instruction may access the $C080-$C08F soft switches (plan 5.5):
+/// an absolute operand in range, an indexed absolute base that can reach it
+/// (within 255 bytes below, or inside), any indirect mode, or a dynamic operand.
+static bool mayAccessLanguageCardSwitch(CPUInst inst, bool dynamicOperand) {
+  if (dynamicOperand)
+    return true;
+  switch (inst.addrMode) {
+  case CPUAddrMode::Abs:
+    return inst.operand >= 0xC080 && inst.operand <= 0xC08F;
+  case CPUAddrMode::Abs_X:
+  case CPUAddrMode::Abs_Y:
+    return inst.operand >= 0xBF81 && inst.operand <= 0xC08F;
+  case CPUAddrMode::Ind:
+  case CPUAddrMode::X_Ind:
+  case CPUAddrMode::Ind_Y:
+    return true;
+  default:
+    return false;
+  }
+}
 
 static UnitPlan planUnit(
     const std::vector<Disas *> &states, const UnitSpec &spec, const UnitContext &context) {
@@ -477,7 +504,10 @@ static UnitPlan planUnit(
           !supportedROMByte(context.disk2ROM, context.inputROM, context.initialAddress, entry))
         markUnsupported(entry, "unsupported ROM/I-O entry");
       for (const auto &[pc, instruction] : block.instructions(state)) {
-        if (entry >= 0xC000 && !state->observedCodeMatches(pc, instruction))
+        // Store units: an operand variant is read at run time, so its recorded
+        // operand bytes need not match this state (plan 5.5).
+        const bool operandVariant = spec.storeUnit && dynamicOperands.count(pc) != 0;
+        if (entry >= 0xC000 && !operandVariant && !state->observedCodeMatches(pc, instruction))
           markUnsupported(entry, "observed code byte mismatch");
         for (unsigned offset = 0; offset < instruction.size; ++offset) {
           const uint16_t address = static_cast<uint16_t>(pc + offset);
@@ -599,6 +629,28 @@ static void emitUnitCases(
           variant_plan::instructionWritesMemory(instruction) &&
           variant_plan::memoryWriteMayHitSuffix(instruction, *hooks.recheckSites))
         fprintf(f, "      recheck = true;\n");
+      // A store unit (plan 5.6): if this instruction may switch the mapping and
+      // the next instruction is no longer in this store, leave the store now.
+      // The cycles of the instructions not executed are given back.
+      const size_t next = i + 1;
+      if (hooks.storeUnit && fallsThrough && next < virtualBlock.instructionEnd &&
+          mayAccessLanguageCardSwitch(instruction, unit.dynamicOperands.count(pc) != 0)) {
+        unsigned remaining = 0;
+        for (size_t j = next; j < virtualBlock.instructionEnd; ++j)
+          if (instructions[j].second.kind != CPUInstKind::INVALID)
+            remaining += cpuInstCycles(instructions[j].second.kind,
+                                       instructions[j].second.addrMode);
+        const uint16_t nextPC = instructions[next].first;
+        fprintf(f, "      s_upper_rechecks++;\n"
+                   "      if (upper_read_store(0x%04x) != %d) {\n"
+                   "        s_upper_recheck_exits++;\n"
+                   "        s_cycles -= %u;\n"
+                   "        s_remaining_cycles += %u;\n"
+                   "        s_pc = 0x%04x;\n"
+                   "        break;\n"
+                   "      }\n",
+                nextPC, hooks.storeId, remaining, remaining, nextPC);
+      }
     }
     if (fallsThrough) {
       std::optional<uint16_t> next = virtualBlock.fallthroughEntry;
@@ -646,8 +698,9 @@ static void emitUnitCases(
                  "        %s\n"
                  "      }\n",
               entry, opcode->second, hooks.returnStatement.c_str());
-    fprintf(f, "      switch (select_variant(s_sites_%s, %zu, s_values_%s, "
+    fprintf(f, "      switch (%s(s_sites_%s, %zu, s_values_%s, "
                "s_bodies_%s, %zu)) {\n",
+            hooks.storeUnit ? "select_variant_upper" : "select_variant",
             suffix.c_str(), table.addrs.size(), suffix.c_str(), suffix.c_str(),
             table.rows.size());
     std::set<int> emittedBodies;
@@ -865,6 +918,95 @@ static void emitRegion(
              "}\n");
 }
 
+/// One language-card store unit (plan 5.5): the bodies planned from the store's
+/// views and the function that runs them while the mapping selects the store.
+struct StoreUnitPlan {
+  int storeId = 0;     // UPPER_STORE_* value the mapping reports
+  std::string name;    // "rom", "bank1", "bank2" or "high"
+  std::string prefix;  // prefix of the variant tables and cases
+  std::function<bool(uint16_t)> owns;
+  UnitPlan unit;
+};
+
+/// A store function runs while the mapping selects its store. It returns true to
+/// leave the store (the caller re-dispatches on s_pc) and false after an error.
+/// A pc that the store does not record fails closed; a pc that the mapping gives
+/// to another store is left to that store.
+static void emitStoreUnit(FILE *f, const StoreUnitPlan &store) {
+  emitUnitTables(f, store.unit, store.prefix);
+  fprintf(f, "\nstatic bool store_%s(void) {\n", store.name.c_str());
+  fprintf(f, "  bool branchTarget = true;\n");
+  fprintf(f, "  (void)branchTarget;\n");
+  fprintf(f, "  while (s_remaining_cycles > 0) {\n");
+  fprintf(f, "    uint16_t tmp16;\n");
+  fprintf(f, "    uint8_t tmp;\n");
+  fprintf(f, "    (void)tmp16;\n");
+  fprintf(f, "    (void)tmp;\n");
+  fprintf(f, "    s_upper_rechecks++;\n");
+  fprintf(f, "    if (upper_read_store(s_pc) != %d) {\n", store.storeId);
+  fprintf(f, "      s_upper_recheck_exits++;\n");
+  fprintf(f, "      return true; /* the mapping left this store: re-dispatch */\n");
+  fprintf(f, "    }\n");
+  fprintf(f, "    switch (s_pc) {\n");
+  EmitHooks hooks;
+  hooks.ownsEntry = store.owns;
+  hooks.returnStatement = "return false;";
+  hooks.storeUnit = true;
+  hooks.storeId = store.storeId;
+  emitUnitCases(f, store.unit, store.prefix, hooks);
+  fprintf(f, "    default:\n");
+  fprintf(f, "      if (upper_read_store(s_pc) == %d) {\n", store.storeId);
+  fprintf(f, "        fprintf(stderr, \"Unrecorded code in language-card store %s at $%%04X\\n\", "
+             "s_pc);\n",
+          store.name.c_str());
+  fprintf(f, "        error_handler(s_pc);\n"
+             "        return false;\n"
+             "      }\n"
+             "      return true; /* left the store */\n"
+             "    }\n"
+             "  }\n"
+             "  return true;\n"
+             "}\n");
+}
+
+/// The upper-memory dispatcher (plan 5.6): runs the store function for the
+/// mapping's store at s_pc. A store with no unit fails closed.
+static void emitUpperDispatch(FILE *f, const std::vector<StoreUnitPlan> &stores) {
+  fprintf(f, "\nstatic bool upper_dispatch(void) {\n");
+  fprintf(f, "  bool ok = false;\n");
+  fprintf(f, "  const int before = s_remaining_cycles;\n");
+  fprintf(f, "  s_upper_dispatches++;\n");
+  fprintf(f, "  switch (upper_read_store(s_pc)) {\n");
+  for (const StoreUnitPlan &store : stores)
+    fprintf(f, "  case %d:\n    ok = store_%s();\n    break;\n", store.storeId,
+            store.name.c_str());
+  fprintf(f, "  default:\n"
+             "    fprintf(stderr, \"Unrecorded language-card mapping at $%%04X\\n\", s_pc);\n"
+             "    error_handler(s_pc);\n"
+             "    return false;\n"
+             "  }\n"
+             "  if (before > s_remaining_cycles)\n"
+             "    s_upper_cycles += (uint64_t)(before - s_remaining_cycles);\n"
+             "  return ok;\n"
+             "}\n");
+}
+
+/// Counters for store units (plan 5.7, L5 item 5). Declared before the store
+/// functions that update them. lc_counters() reads them, with the a2io switch
+/// counters, into out[0..5]: upper_dispatches, upper_rechecks,
+/// upper_recheck_exits, upper_cycles, switch_accesses, mapping_changes.
+static void emitLanguageCardCounters(FILE *f) {
+  fprintf(f, "\nstatic uint64_t s_upper_dispatches, s_upper_rechecks;\n");
+  fprintf(f, "static uint64_t s_upper_recheck_exits, s_upper_cycles;\n");
+  fprintf(f, "void lc_counters(uint64_t out[6]) {\n"
+             "  out[0] = s_upper_dispatches;\n"
+             "  out[1] = s_upper_rechecks;\n"
+             "  out[2] = s_upper_recheck_exits;\n"
+             "  out[3] = s_upper_cycles;\n"
+             "  io_lc_counters(out + 4);\n"
+             "}\n");
+}
+
 class SimpleCGenerationPlan {
 public:
   SimpleCGenerationPlan(const std::vector<Disas *> &states, uint16_t initialAddress,
@@ -939,11 +1081,23 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
         return true;
     return false;
   };
+  // Store units (plan 5.5) exist when a RAM view does. Then the common unit owns
+  // main memory only, and upper entries belong to the store functions.
+  const auto hasViews = [&](uint8_t store) {
+    if (!storeViews_)
+      return false;
+    const auto found = storeViews_->find(store);
+    return found != storeViews_->end() && !found->second.empty();
+  };
+  const bool emitStores = hasViews(A2_LC_STORE_BANK1) || hasViews(A2_LC_STORE_BANK2);
   UnitSpec commonSpec;
-  if (!activeRegions.empty()) {
-    commonSpec.ownsEntry = [&](uint16_t entry) { return !inActiveRegion(entry); };
-    commonSpec.inReplacementRegion = inActiveRegion;
+  if (!activeRegions.empty() || emitStores) {
+    commonSpec.ownsEntry = [&](uint16_t entry) {
+      return (!emitStores || entry < 0xD000) && !inActiveRegion(entry);
+    };
   }
+  if (!activeRegions.empty())
+    commonSpec.inReplacementRegion = inActiveRegion;
   UnitPlan unit = planUnit(states_, commonSpec, context);
   for (RegionUnits &entry : regionUnits) {
     const auto &region = layout_->plan->regions[entry.regionIndex];
@@ -995,29 +1149,73 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
       entry.units.emplace(version, std::move(planned));
     }
   }
-  // Store units (language-card plan 5.5). In L4 they are planned and reported
-  // only; emission is Stage L5. Each store's views are its own states, so the
-  // evidence is store-local by construction.
-  if (storeViews_) {
-    static const char *const storeNames[] = {"rom", "bank1", "bank2", "high"};
-    for (const auto &[store, views] : *storeViews_) {
-      if (views.empty())
-        continue;
+  // Store units (plan 5.5). Each store's views are its own states, so the
+  // evidence is store-local by construction. BANK1 and BANK2 own $D000-$DFFF;
+  // HIGH owns $E000-$FFFF from both bank views, whose upper bytes are the same
+  // high RAM. ROM owns $D000-$FFFF from the ROM view.
+  std::vector<StoreUnitPlan> storeUnits;
+  if (emitStores) {
+    const auto viewsOf = [&](uint8_t store) {
+      std::vector<Disas *> result;
+      if (storeViews_ && storeViews_->count(store))
+        for (const auto &view : storeViews_->at(store))
+          result.push_back(view);
+      return result;
+    };
+    const auto inDataRange = [](uint16_t pc) { return pc >= 0xD000 && pc < 0xE000; };
+    const auto inHighRange = [](uint16_t pc) { return pc >= 0xE000; };
+    struct Candidate {
+      int storeId;
+      const char *name;
+      std::vector<Disas *> states;
+      std::function<bool(uint16_t)> owns;
+    };
+    std::vector<Candidate> candidates;
+    if (hasViews(A2_LC_STORE_ROM))
+      candidates.push_back({A2_LC_STORE_ROM, "rom", viewsOf(A2_LC_STORE_ROM),
+                            [](uint16_t pc) { return pc >= 0xD000; }});
+    if (hasViews(A2_LC_STORE_BANK1))
+      candidates.push_back({A2_LC_STORE_BANK1, "bank1", viewsOf(A2_LC_STORE_BANK1), inDataRange});
+    if (hasViews(A2_LC_STORE_BANK2))
+      candidates.push_back({A2_LC_STORE_BANK2, "bank2", viewsOf(A2_LC_STORE_BANK2), inDataRange});
+    if (hasViews(A2_LC_STORE_BANK1) || hasViews(A2_LC_STORE_BANK2)) {
+      std::vector<Disas *> high = viewsOf(A2_LC_STORE_BANK1);
+      for (Disas *view : viewsOf(A2_LC_STORE_BANK2))
+        high.push_back(view);
+      candidates.push_back({A2_LC_STORE_HIGH, "high", std::move(high), inHighRange});
+    }
+    for (Candidate &candidate : candidates) {
+      // Instructions whose operand changed after the first observation (recorded
+      // as UpperInstructionVariants of this store) read the operand at run time.
+      std::set<uint16_t> variantOperands;
+      for (Disas *state : candidate.states)
+        if (state->getRunData())
+          for (const auto &[store, pc] : state->getRunData()->upperVariantKeys)
+            if (store == candidate.storeId || (candidate.storeId == A2_LC_STORE_HIGH &&
+                                               pc >= 0xE000 && store != A2_LC_STORE_ROM))
+              variantOperands.insert(pc);
       UnitSpec spec;
-      spec.ownsEntry = [](uint16_t pc) { return pc >= 0xD000; };
+      spec.ownsEntry = candidate.owns;
       spec.storeUnit = true;
-      std::vector<Disas *> storeStates(views.begin(), views.end());
+      spec.extraDynamicOperands = &variantOperands;
       a2tc_timing::Timer timing("store unit planning");
-      UnitPlan planned = planUnit(storeStates, spec, context);
+      StoreUnitPlan store;
+      store.storeId = candidate.storeId;
+      store.name = candidate.name;
+      store.prefix = std::string(candidate.name) + "_";
+      store.owns = candidate.owns;
+      store.unit = planUnit(candidate.states, spec, context);
       timing.report();
-      const char *name = store < 4 ? storeNames[store] : "unknown";
+      const UnitPlan &planned = store.unit;
       if (verboseRegions || std::getenv("A2TC_VERBOSE"))
-        fprintf(stderr, "Store %s: states=%zu bodies=%zu unsupported_entries=%zu\n", name,
-                storeStates.size(), planned.bodies.bodySource.size(), planned.unsupported.size());
+        fprintf(stderr, "Store %s: states=%zu bodies=%zu unsupported_entries=%zu\n",
+                candidate.name, candidate.states.size(), planned.bodies.bodySource.size(),
+                planned.unsupported.size());
       if (std::getenv("A2TC_VERBOSE"))
         for (const auto &[unsupportedEntry, reason] : planned.unsupported)
-          fprintf(stderr, "Unsupported store %s entry at $%04X: %s\n", name, unsupportedEntry,
-                  reason.c_str());
+          fprintf(stderr, "Unsupported store %s entry at $%04X: %s\n", candidate.name,
+                  unsupportedEntry, reason.c_str());
+      storeUnits.push_back(std::move(store));
     }
   }
   const auto &sharedEvidence = unit.sharedEvidence;
@@ -1104,6 +1302,10 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
           ++keyedEntries;
       }
     }
+  for (const StoreUnitPlan &store : storeUnits) {
+    summaryBodies += store.unit.bodies.bodySource.size();
+    summaryUnsupported += store.unit.unsupported.size();
+  }
   fprintf(
       f,
       "// Generation-aware summary: sources=%zu generations=%llu representatives=%zu "
@@ -1113,13 +1315,29 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
       static_cast<unsigned long long>(keyedEntries), summaryUnsupported);
   if (!regionUnits.empty())
     fprintf(f, " replacement_regions=%zu region_versions=%zu", regionUnits.size(), regionVersions);
+  if (!storeUnits.empty())
+    fprintf(f, " lc_stores=%zu", storeUnits.size());
   fprintf(f, "\n");
 
   a2tc_timing::Timer prologueTiming("emit prologue and tables");
+  // Store units read the interrupt vector through the mapping (plan 5.6). Every
+  // state that emits code needs the flag, including the store views.
+  for (Disas *state : states_)
+    state->setStoreUnits(!storeUnits.empty());
+  for (const StoreUnitPlan &store : storeUnits)
+    for (Disas *state : store.unit.states)
+      state->setStoreUnits(true);
   base.printSimpleCPrologue(f, disk2ROM);
   emitUnitTables(f, unit, std::string());
   for (const RegionUnits &entry : regionUnits)
     emitRegion(f, entry, layout_->plan->regions[entry.regionIndex]);
+  // Store tables and functions (plan 5.6), then the dispatcher that selects one.
+  if (!storeUnits.empty())
+    emitLanguageCardCounters(f);
+  for (const StoreUnitPlan &store : storeUnits)
+    emitStoreUnit(f, store);
+  if (!storeUnits.empty())
+    emitUpperDispatch(f, storeUnits);
   prologueTiming.report();
 
   a2tc_timing::Timer bodyTiming("emit bodies and switch");
@@ -1147,6 +1365,12 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
                "      }\n",
             region.lo, region.hi - region.lo, region.lo);
   }
+  if (!storeUnits.empty())
+    fprintf(f, "      if (s_pc >= 0xd000) {\n"
+               "        if (!upper_dispatch())\n"
+               "          return;\n"
+               "        break;\n"
+               "      }\n");
   fprintf(f, "      fprintf(stderr, \"Unknown code address: $%%04X\\n\", s_pc);\n"
              "      error_handler(s_pc);\n"
              "      return;\n"
@@ -1538,7 +1762,7 @@ bool Disas::printSimpleCInst(
         pc);
     fprintf(f, "%21s push16(0x%04x);\n", "", (uint16_t)(pc + 2));
     fprintf(f, "%21s push8(s_status | STATUS_B);\n", "");
-    if (languageCard_)
+    if (languageCard_ || storeUnits_)
       fprintf(f, "%21s s_pc = peek16(0xfffe);\n", "");
     else
       fprintf(f, "%21s s_pc = 0x%04x;\n", "", peek16(A2_IRQ_VEC));

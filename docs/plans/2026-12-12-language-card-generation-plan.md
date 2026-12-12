@@ -1504,7 +1504,7 @@ are in the commit message and Section 10.1.
   * The items above are carried into L5, where the store functions exercise
     the split predicate and the ROM handling.
 
-### 11.7 Stage L5 (2026-12-12, in progress, not committed): emission
+### 11.7 Stage L5 (2026-12-12): emission
 
 * **Implemented.**
   * Runtime (`include/apple2tc/system-inc.h`, `a2host.h`, `lib/a2host/a2host.c`):
@@ -1552,18 +1552,35 @@ are in the commit message and Section 10.1.
     `$0205` match the interpreter snapshot (`a2run --snapshot-at=0399`).
     `$0204` and `$0206-$0208` differ because they are unrecorded start RAM, which
     the fixture never reads.
-* **Not done (L5 items 4 and 5, and the L6 fixtures).**
-  * `A2TC_TIMING` store counters (`upper_dispatches`, `upper_rechecks`,
-    `upper_recheck_exits`, `upper_cycles`) and the a2io `lc_switch_accesses` and
-    `lc_mapping_changes` fields.
-  * The L6 fixtures (`lc-two-banks`, `lc-rom-write-ram`, `lc-high-shared`,
-    `lc-protect`, `lc-trampoline`, `lc-selfmod`, `lc-vector`, `lc-latch`) and
-    fail-closed tests. The existing driver modes (`language-card-driver.c`) start
-    at `$0300` and need the store-tracked recording; several of them fail on the
-    recorded ROM-boot start.
-  * Store-local evidence unit tests (L4 item 2), the mapping split as a
-    `splitVirtualBlock()` predicate with per-mode tests (L4 item 3), and the
-    synthetic two-store test (L4 item 5).
+* **Counters (L5 items 4 and 5, done).**
+  * Generated code (`emitLanguageCardCounters`, only when a store unit exists):
+    `lc_counters(uint64_t out[6])` returns `upper_dispatches` (entries through
+    `upper_dispatch()`), `upper_rechecks` (mapping reads in a store function: one per
+    block start plus one per mapping split), `upper_recheck_exits` (reads that found
+    another store), `upper_cycles` (cycles spent inside store functions, from the
+    `s_remaining_cycles` difference), and the two a2io counters below.
+    Deviation: the decompiler's `A2TC_TIMING` lines are emitter-side only, so the
+    runtime counters are read through `lc_counters()` (the driver prints them), not
+    printed by the generated program.
+  * a2io (always on, `a2_language_card_t`): `switch_accesses` counts `$C08x`
+    accesses; `mapping_changes` counts accesses that changed the read source, bank or
+    write enable. Read through `io_lc_counters()`, so the interpreter and generated
+    code report the same fields.
+  * Measured (harness fixtures, from the generated driver): `lc-high-shared`
+    dispatches 2, rechecks 2, exits 0, upper cycles 16, switch accesses 4, mapping
+    changes 2. `lc-latch` dispatches 2, rechecks 5, exits 0, upper cycles 20, switch
+    accesses 7, mapping changes 5. These are the counts the plan's 5.7 steady-state
+    question needs, but they come from tiny fixtures. Real measurements are L7.
+* **Still open (L4 items 2, 3 and 5, deferred by 11.6).**
+  * Store-local evidence unit tests (L4 item 2) and the synthetic two-store test
+    (L4 item 5): not written.
+  * The mapping split as a `splitVirtualBlock()` predicate (L4 item 3): not done.
+    The emitter performs the split (above), which is the deviation recorded earlier.
+* **L6 fixtures (done in this stage).** `tests/language-card-behavior-test.py` runs
+  eight cases, each compared with the interpreter: `lc-two-banks`,
+  `lc-rom-write-ram`, `lc-high-shared`, `lc-protect`, `lc-trampoline`,
+  `lc-selfmod`, `lc-vector`, `lc-latch`. All pass. The harness is wired into
+  `tests/run-tests.sh`. Fail-closed cases are in Stage L6, not here.
 * **Open decisions.** `--language-card` is rejected with generation output, so
   the store path runs without it. The legacy `language-card.json` tests still
   use the old path. The repository pinball recordings are rejected under LD4, so

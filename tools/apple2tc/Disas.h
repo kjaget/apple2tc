@@ -584,6 +584,12 @@ public:
     languageCard_ = enabled;
   }
 
+  /// Set when the generated program has language-card store units (plan 5.6):
+  /// its interrupt vector is then read through the mapping.
+  void setStoreUnits(bool present) {
+    storeUnits_ = present;
+  }
+
   void setDisk2ROM(bool present) {
     disk2ROM_ = present;
   }
@@ -864,6 +870,7 @@ private:
   /// Optional path to a JSON file with runtime data.
   std::string runDataPath_;
   bool languageCard_ = false;
+  bool storeUnits_ = false;
   std::optional<bool> disk2ROM_{};
   bool useFirstObserved_ = false;
   bool generationMode_ = false;
