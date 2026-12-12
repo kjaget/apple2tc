@@ -1319,3 +1319,49 @@ were kept in the planning session's scratch directory.
 * `a2io-test` fails `and puts nothing on stderr` at HEAD as well (game-port
   sweep prints "Unsupported IO location" for `$C060`). Not caused by Stage L1.
 
+### 11.3 Stage L2 (2026-12-12): checkpoint numbers
+
+Collector: `DebugState6502` keys $D000-$FFFF by card physical index (Section
+5.3), using the mapping before each instruction. Recordings use the new
+collector with `--collect --from-rom --preload`; the pinball and EOS commands
+are in the commit message and Section 10.1.
+
+* **Pinball, not "the same recordings".** The `dsk/pinball_N.json` files are
+  not reproducible: their parameters are unknown. They were re-recorded with
+  `keysN.txt` (`1`, `2`, `3`), 6000 frames for 1 and 2, and 2000 to 6000 for 3.
+  Scratch copies only.
+* **Pinball 1**: 4 generations, no upper segment. Generator: 9 unsupported
+  entries, all in main RAM (`$0090, $0311, $080A, ...`). Generates.
+* **Pinball 2**: 4 generations, no upper segment. Generator: 7 unsupported
+  entries, all in main RAM. Generates.
+* **Pinball 3: checkpoint not met.** Two `bank2` segments at `$D800` (25 bytes)
+  and `$D819` (61 bytes), from frame 2000 on. The code is a real card-RAM
+  routine (`BIT $C083` twice, then a copy loop from `$D300` into `$0300`), not a
+  collector artifact. HEAD (`da5aed5`) records the same two segments in the same
+  recording. Generator: `FATAL: generation 2 does not support writes to
+  $C100-$FFFF (segment at $D800)`. This is L3-L5 work, and the plan's assumption
+  that pinball is data-only holds only for the older recordings. Decision
+  needed, see the final message.
+* **The `$E000` artifact is gone.** HEAD's pinball_3 recording had a 3-byte
+  `$E000` segment, equal to ROM. The new collector produces none, and the
+  pinball pattern fixture (`tests/language-card-store-rom.py`) produces no
+  segment. HEAD fails that fixture with `FATAL ... (segment at $E0F0)`.
+* **EOS** (`eos.json` recollected, 5000 frames, `decoded/eos/eos.keys`): 7
+  generations. Upper `UpperInstructions`: `high` 261, `rom` 166, `bank2` 21.
+  Upper segments: `high` 37, `bank2` 4. `$D6E5` executes from `bank2` (the
+  plan could not tell before). `$FCA8` has no generation segment (HEAD's
+  generation 3 had 12 bytes there). The generator still stops, as expected
+  until L3-L5: `FATAL: generation 3 does not support writes to $C100-$FFFF
+  (segment at $EF46)`.
+* **Digests** (both modes): identical to HEAD. **Frame hashes** (EOS, pinball 1
+  disk, Neptune, Bolo.dsk): identical to HEAD, the collector does not change
+  emulation.
+* **Tests**: `tests/language-card-store-test.sh` (added to `run-tests.sh`):
+  bank 1 and bank 2 at `$D000` are two `UpperInstructions` with different
+  stores, and there is no CPU-keyed `InstructionVariants` entry at `$D000`;
+  the pinball pattern gives no segment. The three known pre-existing failures
+  are unchanged.
+* `cpuemu` now links `a2io`. `Emu6502::languageCard()` returns the card (null
+  for the bare emulator, so card-less collection is unchanged).
+
+

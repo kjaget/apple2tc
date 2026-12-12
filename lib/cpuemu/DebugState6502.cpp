@@ -12,6 +12,130 @@
 #include <algorithm>
 #include <cstdlib>
 
+namespace {
+
+/// Physical index that a read of `addr` uses: `addr` itself below $D000, and
+/// the store that the card maps there otherwise (plan Section 5.3). Without a
+/// card, every address is its own index, as before the card was modelled.
+unsigned readIndex(const a2_language_card_t *card, uint16_t addr) {
+  if (!card || addr < 0xD000)
+    return addr;
+  unsigned offset = 0;
+  const a2_lc_store_t store = a2_lc_read_store(a2_language_card_mapping(card), addr, &offset);
+  return a2_lc_phys_index(store, offset);
+}
+
+/// Physical index that a write of `addr` reaches, or A2_LC_PHYS_NONE for a
+/// write that the card drops (write-protected).
+unsigned writeIndex(const a2_language_card_t *card, uint16_t addr) {
+  if (!card || addr < 0xD000)
+    return addr;
+  unsigned offset = 0;
+  const a2_lc_store_t store = a2_lc_write_store(a2_language_card_mapping(card), addr, &offset);
+  return store == A2_LC_STORE_NONE ? A2_LC_PHYS_NONE : a2_lc_phys_index(store, offset);
+}
+
+/// The card store that holds physical index `phys` (a card index, not below $D000).
+a2_lc_store_t storeOfPhys(unsigned phys) {
+  if (phys >= A2_LC_PHYS_HIGH)
+    return A2_LC_STORE_HIGH;
+  if (phys >= A2_LC_PHYS_BANK2)
+    return A2_LC_STORE_BANK2;
+  if (phys >= A2_LC_PHYS_BANK1)
+    return A2_LC_STORE_BANK1;
+  return A2_LC_STORE_ROM;
+}
+
+/// The CPU address that a card index is seen at under the mapping that selects it.
+uint16_t cpuOfPhys(unsigned phys) {
+  if (phys < A2_LC_PHYS_ROM)
+    return static_cast<uint16_t>(phys);
+  switch (storeOfPhys(phys)) {
+  case A2_LC_STORE_HIGH:
+    return static_cast<uint16_t>(0xE000 + (phys - A2_LC_PHYS_HIGH));
+  case A2_LC_STORE_BANK2:
+    return static_cast<uint16_t>(0xD000 + (phys - A2_LC_PHYS_BANK2));
+  case A2_LC_STORE_BANK1:
+    return static_cast<uint16_t>(0xD000 + (phys - A2_LC_PHYS_BANK1));
+  default:
+    return static_cast<uint16_t>(0xD000 + (phys - A2_LC_PHYS_ROM));
+  }
+}
+
+/// First physical index of a card store.
+unsigned physBaseOf(a2_lc_store_t store) {
+  switch (store) {
+  case A2_LC_STORE_BANK1:
+    return A2_LC_PHYS_BANK1;
+  case A2_LC_STORE_BANK2:
+    return A2_LC_PHYS_BANK2;
+  case A2_LC_STORE_HIGH:
+    return A2_LC_PHYS_HIGH;
+  default:
+    return A2_LC_PHYS_ROM;
+  }
+}
+
+/// Byte of a card store, read from the store and not from the visible view.
+uint8_t cardByte(const a2_language_card_t *card, unsigned phys) {
+  const a2_lc_store_t store = storeOfPhys(phys);
+  unsigned size = 0;
+  const uint8_t *base = a2_language_card_store(card, store, &size);
+  return base[phys - physBaseOf(store)];
+}
+
+/// Record one executed instruction under `key`: its first-observed bytes, and
+/// any later difference in opcode or operands (plan 2.3). `pc` is the CPU
+/// address the bytes were fetched from, and `inst` decodes `b` at that address.
+/// With `recordVariants` false only the first-observed bytes are kept. A CPU
+/// address in $D000-$FFFF with a card has one variant per store, so its
+/// evidence is kept per store (UpperInstructionVariants) and not per address.
+template <typename Key, typename FirstMap, typename VariantMap>
+void observeInstruction(FirstMap &firsts, VariantMap &variants, const Key &key, uint16_t pc,
+                        const ThreeBytes &b, const CPUInst &inst, bool recordVariants) {
+  auto [first, inserted] = firsts.try_emplace(key, ObservedInstruction{b});
+  if (inserted)
+    return;
+  const bool differentOpcode = b.d[0] != first->second.bytes.d[0];
+  const CPUInst initial = differentOpcode ? decodeInst(pc, first->second.bytes) : inst;
+  bool differentOperands = false;
+  for (unsigned i = 1; i < initial.size; ++i) {
+    if (b.d[i] != first->second.bytes.d[i]) {
+      differentOperands = true;
+      break;
+    }
+  }
+  if (differentOperands)
+    first->second.operandChanged = true;
+  if (recordVariants && (differentOpcode || differentOperands)) {
+    auto &evidence = variants[key];
+    if (differentOpcode)
+      evidence.opcodes.insert(b.d[0]);
+    else
+      for (unsigned i = 1; i < initial.size; ++i)
+        if (b.d[i] != first->second.bytes.d[i])
+          evidence.operandMask |= static_cast<uint8_t>(1U << i);
+  }
+}
+
+} // namespace
+
+const char *DebugState6502::storeName(uint8_t store) {
+  switch (static_cast<a2_lc_store_t>(store)) {
+  case A2_LC_STORE_ROM:
+    return "rom";
+  case A2_LC_STORE_BANK1:
+    return "bank1";
+  case A2_LC_STORE_BANK2:
+    return "bank2";
+  case A2_LC_STORE_HIGH:
+    return "high";
+  case A2_LC_STORE_NONE:
+  default:
+    return "main";
+  }
+}
+
 void DebugState6502::setModeNone() {
   mode_ = Mode::None;
   clearWriteObserver();
@@ -33,6 +157,9 @@ void DebugState6502::setModeCollect(Emu6502 *emu, unsigned int limit) {
   savedValid_.clear();
   firstInstructions_.clear();
   instructionVariants_.clear();
+  upperFirstInstructions_.clear();
+  upperVariants_.clear();
+  card_ = emu->languageCard();
   languageCardStart_.reset();
   disk2Mounted_.reset();
   generations_.clear();
@@ -77,6 +204,8 @@ void DebugState6502::clearCollectedData() {
   allBranches_.clear();
   firstInstructions_.clear();
   instructionVariants_.clear();
+  upperFirstInstructions_.clear();
+  upperVariants_.clear();
   std::fill(lastSaved_.begin(), lastSaved_.end(), 0);
   savedValid_.clear();
   languageCardStart_.reset();
@@ -317,31 +446,11 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
   auto &memory = memoryTracking_;
   ThreeBytes b = ram_peek3(emu, pc);
   CPUInst inst = decodeInst(pc, b);
-  auto [first, inserted] = firstInstructions_.try_emplace(pc, ObservedInstruction{b});
-  bool changedFromFirst = false;
-  if (!inserted) {
-    const bool differentOpcode = b.d[0] != first->second.bytes.d[0];
-    const CPUInst initial = differentOpcode ? decodeInst(pc, first->second.bytes) : inst;
-    bool differentOperands = false;
-    for (unsigned i = 1; i < initial.size; ++i) {
-      if (b.d[i] != first->second.bytes.d[i]) {
-        differentOperands = true;
-        break;
-      }
-    }
-    changedFromFirst = differentOpcode || differentOperands;
-    if (differentOperands)
-      first->second.operandChanged = true;
-
-    if (changedFromFirst) {
-      auto &evidence = instructionVariants_[pc];
-      if (differentOpcode)
-        evidence.opcodes.insert(b.d[0]);
-      else
-        for (unsigned i = 1; i < initial.size; ++i)
-          if (b.d[i] != first->second.bytes.d[i])
-            evidence.operandMask |= static_cast<uint8_t>(1U << i);
-    }
+  const bool upperWithCard = card_ && pc >= 0xD000;
+  observeInstruction(firstInstructions_, instructionVariants_, pc, pc, b, inst, !upperWithCard);
+  if (upperWithCard) {
+    const UpperKey key{static_cast<uint8_t>(storeOfPhys(readIndex(card_, pc))), pc};
+    observeInstruction(upperFirstInstructions_, upperVariants_, key, pc, b, inst, true);
   }
   Emu6502::Regs regs = emu->getRegs();
   // Effective address.
@@ -390,11 +499,15 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
     }
   }
 
-  if (memory.written.get(pc)) {
+  // Keyed by the physical index of each byte under the mapping that is current
+  // before the instruction runs (plan Section 5.3).
+  const unsigned fetch = readIndex(card_, pc);
+  if (memory.written.get(fetch)) {
     // We are executing an instruction that we previously modified. Mark it as a
     // generated instruction.
-    memory.execStart.set(pc, true);
-    memory.execFull.setMulti(pc, pc + inst.size, true);
+    memory.execStart.set(fetch, true);
+    for (unsigned i = 0; i < inst.size; ++i)
+      memory.execFull.set(readIndex(card_, static_cast<uint16_t>(pc + i)), true);
   }
 
   if (instIsBranch(inst.kind, inst.addrMode) || inst.kind == CPUInstKind::RTS) {
@@ -408,11 +521,15 @@ Emu6502::StopReason DebugState6502::collectData(Emu6502 *emu, uint16_t pc) {
         inst.kind == CPUInstKind::STX || inst.kind == CPUInstKind::STY;
     const bool deferToWriteObserver =
         explicitStore && emu->isOrdinaryWritableRAM(ea);
-    if (memory.execStart.get(ea) && !deferToWriteObserver) {
-      // We are modifying something that we executed. Save all previously generated instructions.
-      saveGeneration(emu, regs);
+    // A write that the card drops (write-protected) changes nothing.
+    const unsigned target = writeIndex(card_, ea);
+    if (target != A2_LC_PHYS_NONE) {
+      if (memory.execStart.get(target) && !deferToWriteObserver) {
+        // We are modifying something that we executed. Save all previously generated instructions.
+        saveGeneration(emu, regs);
+      }
+      memory.written.set(target, true);
     }
-    memory.written.set(ea, true);
   }
   return Emu6502::StopReason::None;
 }
@@ -421,28 +538,40 @@ void DebugState6502::saveGeneration(
     const Emu6502 *emu, Emu6502::Regs regs, const Emu6502::MemoryWrite *pendingWrite) {
   auto &memory = memoryTracking_;
   Generation gen(regs);
+  if (card_)
+    gen.card = a2_language_card_mapping(card_);
 
   unsigned from = 0;
   const auto &ram = emu->getMainRAM();
   while ((from = memory.execFull.findSetBit(from)) != memory.execFull.size()) {
     unsigned to = memory.execFull.findClearBit(from + 1);
-    branchTargets_.insert(from);
+    branchTargets_.insert(cpuOfPhys(from));
     unsigned runStart = 0;
+    uint8_t runStore = kMainStore;
     std::vector<uint8_t> runBytes;
     auto finishRun = [&]() {
       if (runBytes.empty())
         return;
-      gen.addRange(static_cast<uint16_t>(runStart),
-                   static_cast<uint16_t>(runBytes.size()), runBytes.data());
+      gen.addRange(cpuOfPhys(runStart), static_cast<uint16_t>(runBytes.size()), runStore,
+                   runBytes.data());
       runBytes.clear();
     };
     for (unsigned address = from; address < to; ++address) {
-      uint8_t value = ram[address];
+      // A run stays within one store, so its bytes are contiguous in the store.
+      const uint8_t store = (card_ && address >= A2_LC_PHYS_ROM)
+          ? static_cast<uint8_t>(storeOfPhys(address))
+          : kMainStore;
+      if (!runBytes.empty() && store != runStore)
+        finishRun();
+      uint8_t value = (card_ && address >= A2_LC_PHYS_ROM) ? cardByte(card_, address)
+                                                          : ram[address];
       if (pendingWrite && pendingWrite->address == address)
         value = pendingWrite->oldValue;
       if (!savedValid_.get(address) || lastSaved_[address] != value) {
-        if (runBytes.empty())
+        if (runBytes.empty()) {
           runStart = address;
+          runStore = store;
+        }
         runBytes.push_back(value);
         lastSaved_[address] = value;
         savedValid_.set(address, true);

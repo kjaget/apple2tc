@@ -24,13 +24,15 @@
 #include <unordered_set>
 #include <vector>
 
+/// Keys for memory in a generation: physical indices (a2io's A2_LC_PHYS_*
+/// layout) for $D000-$FFFF when a language card is present, CPU addresses below.
 struct GenerationMemoryBits {
   /// Addresses written since they were last included in a saved segment.
-  BitSet written{0x10000};
+  BitSet written{A2_LC_PHYS_END};
   /// Instruction starts written and then executed since the last save.
-  BitSet execStart{0x10000};
+  BitSet execStart{A2_LC_PHYS_END};
   /// Bytes of those executed instructions.
-  BitSet execFull{0x10000};
+  BitSet execFull{A2_LC_PHYS_END};
 
   void reset() {
     written.clear();
@@ -68,6 +70,8 @@ public:
 
   void setModeNone();
   void setModeCollect(Emu6502 *emu, unsigned limit);
+  /// Store tag of a generation segment that is in main RAM (no "store" key).
+  static constexpr uint8_t kMainStore = 0xFF;
   void setLanguageCardStart(
       const a2_language_card_t &card, uint16_t prevIOAddr, const uint8_t *mainRAM) {
     languageCardStart_ =
@@ -147,6 +151,8 @@ private:
   void clearWriteObserver();
   void saveGeneration(const Emu6502 *emu, Emu6502::Regs regs,
                       const Emu6502::MemoryWrite *pendingWrite = nullptr);
+  /// Name of a card store in run-data JSON ("main" for main RAM).
+  static const char *storeName(uint8_t store);
 
 private:
   /// Debugging mode.
@@ -246,6 +252,13 @@ private:
     uint8_t operandMask = 0;
   };
   std::map<uint16_t, InstructionVariantEvidence> instructionVariants_{};
+  /// First bytes and variants of instructions in $D000-$FFFF, keyed by
+  /// (a2_lc_store_t, CPU address). Only collected with a language card.
+  using UpperKey = std::pair<uint8_t, uint16_t>;
+  std::map<UpperKey, ObservedInstruction> upperFirstInstructions_{};
+  std::map<UpperKey, InstructionVariantEvidence> upperVariants_{};
+  /// Language-card access at collection start, from the emulator.
+  const a2_language_card_t *card_ = nullptr;
   struct LanguageCardStart {
     a2_language_card_t card;
     uint16_t prevIOAddr;
@@ -255,13 +268,16 @@ private:
   std::optional<bool> disk2Mounted_{};
 
   GenerationMemoryBits memoryTracking_{};
-  std::vector<uint8_t> lastSaved_ = std::vector<uint8_t>(0x10000);
-  BitSet savedValid_{0x10000};
+  std::vector<uint8_t> lastSaved_ = std::vector<uint8_t>(A2_LC_PHYS_END);
+  BitSet savedValid_{A2_LC_PHYS_END};
 
   /// A descriptor of a range of memory.
   struct MemDesc {
+    /// CPU address of the first byte.
     uint16_t addr;
     uint16_t len;
+    /// a2_lc_store_t of the range, or kMainStore.
+    uint8_t store;
   };
 
   struct Generation {
@@ -269,10 +285,12 @@ private:
     /// Descriptors of memory stored in data.
     std::vector<MemDesc> descs{};
     std::vector<uint8_t> data{};
+    /// Language-card mapping at save time, when a card is present.
+    std::optional<a2_lc_mapping_t> card{};
     explicit Generation(Emu6502::Regs regs) : regs(regs) {}
 
-    void addRange(uint16_t addr, uint16_t len, const uint8_t *d) {
-      this->descs.push_back(MemDesc{.addr = addr, .len = len});
+    void addRange(uint16_t addr, uint16_t len, uint8_t store, const uint8_t *d) {
+      this->descs.push_back(MemDesc{.addr = addr, .len = len, .store = store});
       this->data.insert(this->data.end(), d, d + len);
     }
   };

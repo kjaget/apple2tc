@@ -89,6 +89,9 @@ protected:
   void ioLoadROM(const uint8_t *rom, uint16_t size) override {
     io_load_rom(rom, size);
   }
+  const a2_language_card *languageCard() const override {
+    return &a2host_io()->language_card;
+  }
   void refreshMainRAMView() override { 
     io_refresh_main_ram_view(ram_);
   }

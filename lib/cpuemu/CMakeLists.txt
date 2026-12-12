@@ -11,5 +11,5 @@ add_library(cpuemu
   apple2.cpp applesoft.cpp ${A2TC_INC}/apple2.h ${A2TC_INC}/apple2iodefs.h
   )
 
-target_link_libraries(cpuemu d6502)
+target_link_libraries(cpuemu d6502 a2io)
 

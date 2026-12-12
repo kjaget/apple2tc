@@ -273,6 +273,10 @@ rm -f generation-rom-boot.b33 generation-rom-boot.json generation-rom-boot.c \
 # --rom replacement region (LD8): inference stays on for --rom input.
 bash generation-rom-region-test.sh "$bin"
 
+# Mapping-aware collection (language-card plan, Stage L2): store tags for
+# $D000-$FFFF and the pinball pattern, which must leave no generation segment.
+bash language-card-store-test.sh "$bin"
+
 # Exercise operand changes that static address analysis cannot infer.
 $a6502 operand-observed.s operand-observed.b33
 $a2run operand-observed.b33 --preload --collect --from-rom --frames=150 \

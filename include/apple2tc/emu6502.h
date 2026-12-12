@@ -130,6 +130,12 @@ public:
 
   virtual void refreshMainRAMView() {}
 
+  /// The language card behind $D000-$FFFF, or nullptr when the emulator has none.
+  /// The collector uses it to key $D000-$FFFF by physical store (plan Section 5.3).
+  [[nodiscard]] virtual const struct a2_language_card *languageCard() const {
+    return nullptr;
+  }
+
   /// Return a read-only pointer to a 64KB buffer of RAM. Not all of that RAM is
   /// actually usable. For the Apple II text/hires page buffers in low memory,
   /// prefer EmuApple2::getTextPage() / getHiresPage(), which are outside the
