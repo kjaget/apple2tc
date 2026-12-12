@@ -715,6 +715,13 @@ Summary line: `lc_stores=%zu` **only** when a RAM store unit is emitted.
 No write hooks, no dirty flags and no caching of the mapping, matching the
 regions plan's policy. Stage L7 measures EOS; optimise only with measurements.
 
+The expected steady state is very few mapping changes relative to the number
+of instructions executed from upper memory. That is an educated guess, not a
+measurement. The `upper_*` and `lc_*` counters (Stage L5, item 5) test it.
+Until they do, the per-entry and per-split checks stay as they are. Optimising
+them now would be premature. Section 5.11 records the candidate optimisation
+if the counters show it is needed.
+
 ### 5.8 Fail-closed behaviour and accepted limits
 
 Fails closed:
@@ -757,6 +764,100 @@ Accepted limits (CLI help and EOS README):
 | Section 4.3 "ROM and the language card are excluded" | ROM is immutable and never gets regions. Card RAM stores get regions only on evidence (Stage L10, gated) |
 | Section 4.12 / 12.1 / 12.3 item 5 (`--rom` input and regions) | Decision LD8. Recommended: keep inference on for `--rom` (it only ever considers `$0200-$BFFF`, and a ROM program may load overlays into RAM). Add a `--rom` fixture in Stage L0 and update the regions plan text |
 | 11.5 item 4 ("bank state as an extra selector input of a region over `$D000-$FFFF`") | Realised as store units: the mapping is an outer selector in front of the byte-based selectors, not an extra column in a region signature (Section 5.1, LD3) |
+
+### 5.11 Alternative considered: a switch as a large version change
+
+Recorded so it can be revisited after L7 measures real software. Decided in
+favour of option A (LD3).
+
+**Option A (this plan):** per-store functions. At an upper PC,
+`upper_read_store()` picks the physical store from the live a2io mapping;
+inside the store, `select_variant_upper()` picks the variant from that store's
+bytes. The mapping is re-read on entry and after any instruction that may
+access `$C08x`.
+
+**Option B:** treat a `$C08x` access that changes the read mapping like code
+that replaces a large block of memory (an overlay load). Each combination of
+visible `$D000-$FFFF` content becomes a replacement-region version, using the
+regions plan's version functions and dispatchers.
+
+Option A, pros:
+
+* Matches the hardware's two independent selectors: the mapping picks the
+  physical store, the bytes pick the variant. Neither has to encode the other.
+* No combinatorial versions. `HIGH` is one store function used under both
+  `$D000` banks. ROM code is emitted once, whatever card RAM holds.
+* One source of truth. The mapping is always read from the a2io card state
+  that the interpreter also uses. Generated code keeps no copy that could
+  drift.
+* Read and write mappings are independent at no extra cost. Under read-ROM /
+  write-RAM, writes change an invisible store; its bytes are checked when that
+  store is mapped in (the DOS/ProDOS loading pattern and the pinball case).
+* Switches are found wherever they happen: main RAM, `HIGH`, indexed or
+  indirect, an interrupt handler. Nothing has to identify the switching
+  instruction statically.
+* Precise fail-closed errors: an unrecorded mapping and unrecorded bytes are
+  separate errors.
+* Main-RAM output and ROM-only programs are unchanged.
+* Composes with regions: store units reuse `UnitSpec`/`planUnit()`, and
+  overlays in card RAM (L10) are ordinary regions inside a store.
+
+Option A, cons:
+
+* A second selection mechanism: `upper_read_store()`,
+  `select_variant_upper()`, `io_language_card()`, more planner and emitter
+  paths, and more work for the IR-C port (L8).
+* Each entry to upper memory costs one mapping read and one function call,
+  including hot ROM calls (`COUT` and similar) from main RAM, when the program
+  has RAM views.
+* The mapping split is conservative. Any instruction that *may* access
+  `$C08x` (indexed, indirect, dynamic operand) ends its block and re-checks,
+  so upper code re-dispatches more often than the program actually switches.
+* Depends on regions gate G2 (mid-routine re-dispatch).
+
+Option B, pros:
+
+* One concept for "code swapped out in bulk". Version functions, dispatchers,
+  evidence, counters, fixtures and IR-C support come from the regions plan.
+* Potentially cheaper in steady state. Nearly all real switches use a fixed
+  address (`LDA $C08x`: DOS 3.3, EOS), so the code after the switch knows the
+  new mapping. Selection could happen once per switch, with no check on later
+  entries.
+
+Option B, cons:
+
+* **The key is not in memory (deciding).** Region versions are chosen by
+  signature bytes. ROM and card RAM can hold identical bytes (pinball's
+  `$E000`, Section 3.2). B needs either a non-memory signature column, or a
+  mapping variable kept by the generated program. The variable duplicates
+  a2io's state: it must be restored from `LanguageCardStart`, stay correct
+  across interrupts and interpreter fallback, and handle switches that are not
+  visible statically. Reading the mapping from a2io instead is option A.
+* **Split read/write backing stores (deciding).** A region version describes
+  what is visible, but under read-ROM / write-RAM the writes go to a store that
+  is not visible. When that store is mapped in, its code still has to be
+  identified by its bytes, which is store-level byte selection again. B ends up
+  needing A's mechanism as well as its own.
+* Combinatorial versions. A version of the whole `$D000-$FFFF` window is
+  (`$D000` content) × (`HIGH` content) × (ROM or RAM read). Shared `HIGH` code
+  is duplicated per bank, unless the window is split in two, which brings back
+  the shared-store logic.
+* Wrong trigger. Region inference is driven by large writes. A switch is a
+  single read of `$C08x` with no write. B would need a new trigger kind, plus
+  the same conservative handling of indexed and indirect switches.
+* Eager selection at the switch site would be new machinery anyway; the
+  regions plan selects lazily, on entry. The core language-card feature would
+  depend on speculative region machinery, and regions are only versioned where
+  evidence calls for them.
+* Coarser fail-closed errors: "unrecorded window combination" instead of two
+  precise errors. New combinations appear even when every part was recorded.
+
+**What would reopen this.** B's only real advantage is fixing the mapping at
+a known switch site instead of re-reading it on each entry. If L7 shows the
+upper checks are costly, that can be added on top of A without adopting B:
+after an instruction known to be an absolute `$C08x` access, jump straight to
+the store it selects; everywhere else keep the run-time read. Criteria and
+the counters that decide it are in Stage L7 item 4 and LD7.
 
 ## 6. Rules for the implementer
 
@@ -947,6 +1048,21 @@ Files: `tools/apple2tc/PrintSimpleC.cpp`, `include/apple2tc/system-inc.h`,
 3. Initialisation from `LanguageCardStart` (Section 5.6); BRK/IRQ vector
    through the mapping.
 4. Summary counter and `A2TC_TIMING` counters for store units.
+5. Language-card overhead counters, to test the steady-state assumption in
+   Section 5.7. Report them with the other `A2TC_TIMING` counters
+   (regions G5). Emit them only when a RAM store unit exists.
+   * `lc_switch_accesses`: `$C08x` accesses. `lc_mapping_changes`: accesses
+     that changed the read store or the write target. Count both in a2io (two
+     integer fields in `a2_language_card_t`, always on), so the interpreter
+     gets the same numbers.
+   * `upper_dispatches`: calls to `upper_dispatch()` (entries to upper memory).
+   * `upper_rechecks`: mapping re-reads inside store functions (mapping splits
+     and site writes). `upper_recheck_exits`: re-reads that found a different
+     store.
+   * `upper_cycles`: cycles executed inside store functions, measured as the
+     `s_remaining_cycles` difference on entry and exit. This is a cheap proxy
+     for instructions executed from upper memory; there is no per-instruction
+     counter.
 
 Done when the L6 fixtures compile, and digests are unchanged for inputs without
 RAM views.
@@ -995,8 +1111,15 @@ Use `cmake-build-release`, scratch directory, recordings from L2.
 4. **Measurements** for EOS with and without store units (the latter is the L3
    state): representatives, views, units, bodies, unsupported entries,
    generation time, peak RSS, source size, compile time, replay time for N
-   frames. Count `upper_read_store()` calls per frame. If the upper dispatch
-   costs more than 5% of replay time, evaluate LD7.
+   frames. Report the L5 item 5 counters per frame and the ratios
+   `upper_cycles / lc_mapping_changes`, `upper_dispatches /
+   lc_mapping_changes` and `upper_recheck_exits / upper_rechecks`. Collect
+   them for EOS, the pinball runs and at least one DOS 3.3 program that runs
+   card-RAM code. If the upper dispatch costs more than 5% of replay time,
+   evaluate LD7 and the switch-site specialisation in Section 5.11. A high
+   cycles-per-change ratio with a low recheck-exit ratio confirms the
+   "rare switching" assumption and marks the conservative rechecks as the
+   overhead to remove first. Otherwise record the numbers and change nothing.
 5. Update `decoded/eos/README.md` with the new workflow (generation output,
    no `--language-card`), keeping the legacy instructions until L9.
 
@@ -1056,8 +1179,12 @@ work starts.
   and an odd write counts the same as an odd read. Model in Section 5.2.
 * **LD3, mapping as an outer selector (store units) rather than a column in a
   region signature.** Signatures select by bytes; the mapping is not in memory
-  and changes far more often than code. Store units keep each mechanism doing
+  and has separate read and write targets. Store units keep each mechanism doing
   one thing and leave main-RAM output untouched. Recommended: store units.
+  **Decided (2026-12-12).** The alternative of treating a switch as a large
+  version change, like an overlay swap, is weighed in Section 5.11. The
+  deciding factors were that the mapping is not in memory and that card
+  memory has separate read and write targets.
 * **LD4, old recordings.** Reject upper-memory segments without
   `LanguageCardTracking` and ask for a new recording, rather than guessing
   (for example dropping ROM-equal segments, as the Section 3.2 experiment did).
@@ -1077,7 +1204,9 @@ work starts.
 * **LD7, selector implementation.** `upper_read_store()` through an
   `a2host` accessor and the a2io function (one shared definition), or a direct
   field read inlined in `system-inc.h`. Recommended: the shared function, and
-  inline only if L7 measures a hot spot.
+  inline only if L7 measures a hot spot. If inlining is not enough, the next
+  step is the switch-site specialisation in Section 5.11, again only on L7
+  numbers.
 * **LD8, `--rom` and replacement regions** (regions plan 12.3 item 5). Keep
   inference on for `--rom` input and add a fixture (L0), or disable it as that
   plan's Section 4.12 says. Recommended: keep it on and correct the regions
