@@ -1624,3 +1624,126 @@ are in the commit message and Section 10.1.
   with per-mode tests) is still not done; the emitter's split is the recorded
   deviation. Source-order determinism is tested for one fixture pair only. Stage L7
   measurements come next.
+
+### 11.9 Stage L7 (2026-12-12): real workloads and measurements
+
+Measured with `cmake-build-release` (release build of the working tree at 5dc65a6 plus
+L6 tests). Scratch files are under the session scratch directory and are not committed.
+The EOS and pinball recordings are fresh mapping-aware collections (not committed).
+
+**Item 1: EOS.** Recording: `a2run --collect --from-rom --preload --frames=5000` with the
+README disks and `decoded/eos/eos.keys` (7 generations, 224 code segments, 41 with a
+card store). Generation summary: `sources=1 generations=7 representatives=6
+variable_sites=279 bodies=1467 keyed_entries=37 unsupported_entries=61
+replacement_regions=1 region_versions=2 lc_stores=3`.
+
+* Unsupported entries: 61, none in upper memory. 53 are in region version 0 and 8 in the
+  common unit. By reason: 24 "introduced block is not stable across states", 20
+  "unrecorded entry opcode variation", 17 "site bytes do not distinguish bodies".
+* By store: `rom` states=6 bodies=64 unsupported=0; `bank2` states=6 bodies=6
+  unsupported=0; `high` states=6 bodies=99 unsupported=0. No `bank1` store (no bank 1
+  code was executed).
+* Replay (headless generated binary, 5000 frames requested): stops after 167 completed
+  frames at PC `$09C8`, "Unsupported local generation at $09C8" (region version 0).
+* Frame hashes: the first hash differs at frame 0 (`0 0 41c0...` interpreter,
+  `0 0 2f61...` generated). Parity fails from the first frame; full frame-hash parity
+  needs G3.
+* State at the stop (interpreter stopped at its first hit of `$09C8`, frame index 167,
+  verified by bisection on `--frames`): registers equal (`pc a x y sp status`). Card-visible
+  memory `$D000-$FFFF`: no differing bytes. Main RAM: 4490 bytes differ (3479 in
+  `$6000-$CFFF`, 947 in HGR page 2 `$4000-$5FFF`, 62 in `$0C00-$1FFF`, 2 in text page 1).
+  The generated program has code bytes in `$94A2-$9651` and others that the interpreter
+  still holds as `$FF` at that frame. The recording writes those bytes first in
+  generation 5, so the generated program's start RAM is seeded with bytes the
+  interpreter has not loaded yet. Not diagnosed further; it is not a card-store
+  difference.
+* Generation cost: 0.05 s, peak RSS 21.8 MB, source 552,807 bytes, `cc -O2` 7.2 s.
+
+**Item 2: pinball 1-3.** Recordings `decoded/pinball/pinball_N.json` (committed in
+75f70c0), keys as committed, disk `dsk/RasterBlasterNightMissionDavidsMidnightMagic.dsk`,
+3000 frames. All three stop early, with registers equal to the interpreter at the stop
+and no differing bytes in `$D000-$FFFF`.
+
+| run | unsupported | store units | stop frame | stop | differing RAM bytes |
+| --- | --- | --- | --- | --- | --- |
+| pinball 1 | 8 | none | 114 | `$080A` unsupported (main) | 5814 |
+| pinball 2 | 7 | none | 114 | `$081C` unsupported (main) | 5150 |
+| pinball 3 | 194 | rom, bank2, high | 139 | `$B700` "Unknown replacement region contents" | 4825 |
+
+Generation: pinball 1 0.05 s, 16.9 MB RSS; pinball 3 0.07 s, 24.8 MB RSS, `cc -O2` about
+12 s. The DOS 3.3 card-RAM program for item 4 is taken to be pinball 3, which has bank 2
+and HIGH store units from executed card code. Neptune and Bolo disk recordings execute
+upper ROM code but no card-RAM store segments, so they do not meet that requirement.
+
+**Item 3: no-change set.** Built the pre-L5 commit `75f70c0` from `git archive` in
+scratch and compared generation output (sha256 of stdout) with the working tree:
+* `tests/generation-output-digest.sh` default and `--no-replacement-regions`: identical
+  for both builds, all fixtures and the Robotron and Bolo inputs.
+* Neptune (`dsk/Neptune.dsk`, 6000-frame disk-boot collection with the plan's stub) and
+  Bolo (`dsk/Bolo.dsk`, same procedure): identical output for both builds.
+
+**Item 4: measurements.**
+
+*Generation and compile (EOS, with and without store units).* Without store units the
+state is the L4 commit `75f70c0`. It has the same main-RAM planning and no emission, so
+it cannot run the upper code. Generation cost is the same in both builds (about 0.05 s,
+about 22 MB RSS); the store path adds one emitted function per store (`rom`, `bank2`,
+`high`) and the counters. The generated EOS source is 552,807 bytes with store units.
+Compile time with `cc -O2` is 7.2 s.
+
+*Counters per frame (store-unit programs).* From the dump build (`lc_counters()` at exit):
+
+| run | frames | upper_dispatches | upper_rechecks | upper_recheck_exits | upper_cycles | switch_accesses | mapping_changes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| EOS | 167 | 183 | 341,991 | 83 | 1,724,715 | 0 | 0 |
+| pinball 3 | 139 | 186 | 342,008 | 86 | 1,724,894 | 0 | 0 |
+
+Ratios: `upper_cycles / mapping_changes` and `upper_dispatches / mapping_changes` are
+undefined because no card switch ran in either window. `upper_recheck_exits /
+upper_rechecks` is 0.024% (EOS) and 0.025% (pinball 3). The recheck counts are about
+2,050 per frame, and the cycle counts are nearly identical in both runs. That suggests a
+common tight loop in upper memory, most likely a ROM wait loop. This is a hypothesis; the
+counters are not split by store.
+
+*Upper dispatch cost against replay time.* Dispatches are 183 and cost nothing
+measurable. The rechecks are the cost. A microbenchmark of `io_upper_read_store()` on
+the generated EOS object gives 6.0 ns per call (342,008 calls: 2.05 ms). EOS replay to
+the stop: median 5.29 ms over 20 runs (process start included). The per-call estimate
+is therefore about 39% of the replay, well above the 5% threshold in item 4. This is an
+upper bound: the benchmark loop overhead and the function-call cost are included.
+
+*LD7 and Section 5.11 evaluation.*
+* The counters show the assumption in Section 5.7 holds for these windows: switches are
+  rare (zero mapping changes) and the recheck exits are a tiny fraction of rechecks. So
+  the conservative rechecks are the overhead to remove first. Switch-site
+  specialisation (5.11) would not help here: the time is spent at block starts where
+  no switch happened.
+* LD7 (inline `upper_read_store()` as a field read) reduces the per-call cost, which is
+  currently a non-inlined host call plus a mapping copy plus the a2io function. It is
+  cheap and changes no output. Its gain is not measured yet.
+* The better cut is in the generator: the store loop re-reads the mapping at each block
+  start. That is needed only when the block before it could have switched, that is when
+  its last instruction may access `$C08x`. The split check already covers switches inside
+  a block. Skipping the block-start read after a block that cannot switch is sound
+  (LD2: only `$C08x` accesses change the mapping). It removes most of the 342,008 reads
+  here, and it does not change the output for inputs with no store units (digests
+  unchanged). This is a design change, so it is for the Gate 4 decision, not done in L7.
+
+**Item 5: README.** Not done. `decoded/eos/README.md` has uncommitted changes from the
+user (the generate and run sections are being rewritten), so an edit here would be mixed
+into their work. Proposed text for the user to apply: generate EOS with
+`apple2tc --simple-c --generation-local-validity --code-at=eos_code_at.txt
+--run-data=eos.json <b33>`, with `eos.json` recorded by the `a2run --collect --from-rom
+--preload --frames=5000 --key-file=eos.keys` command already in the README. Keep the
+`--language-card` instructions until L9.
+
+**Gate 4 review items.**
+1. Fidelity: the card-visible `$D000-$FFFF` state matches at the first stop for EOS and
+   pinball 3. Main RAM does not match, because the generated program seeds bytes that
+   the interpreter has not yet loaded at that frame (EOS) and frame 0 hashes differ.
+   Full parity needs G3.
+2. Costs: recheck overhead is about 39% of the short EOS replay, from the loop-start
+   rechecks. Decide between LD7 first and removing unnecessary block-start rechecks.
+3. Accepted limits: upper code after the stop is unmeasured, because every replay stops
+   early (unsupported entries and an unknown replacement region).
+4. LD decisions: LD7 needs the decision above. L8 and L9 are unchanged.
