@@ -1443,3 +1443,48 @@ are in the commit message and Section 10.1.
   workloads and measurements) follows L6, and Gate 4 review follows L7. L8 waits
   for follow-up Phase 3 (G6), and L9 waits for L7 and L8. L10 needs evidence
   (G4). So nothing past L3 can start until G2 is waived.
+
+### 11.6 Stage L4 (2026-12-12): store-unit planning
+
+* **Done in L4**: store views. `apple2tc.cpp` builds one `Disas` per store
+  view (`BANK1`, `BANK2` including `HIGH`, and `ROM` only when the recording
+  has ROM-store entries and the start ROM is not power-on). Each view has its
+  own caches and is materialised with `Disas::materializeStoreView()`, which
+  copies the store image into `$D000-$FFFF` and seeds observed code from the
+  matching bytes only. Views print no diagnostics (`setQuietDiagnostics`) and
+  do not apply code-at edges. `PrintSimpleC.cpp` gains `UnitSpec::storeUnit`
+  (the legacy "variant byte at or above $C000" check applies only below
+  `$D000` for store units) and plans store units for every `$D000+` entry with
+  `planUnit()` over the views. Report line per store: `Store <name>: states=…
+  bodies=… unsupported_entries=…`.
+* **Results (EOS, `eos.json` with code-at, generation mode)**: `rom`
+  states=6 bodies=64 unsupported=0; `bank2` states=6 bodies=105 unsupported=0.
+  No `BANK1` view (EOS has no bank-1 entries). `HIGH` is part of the `BANK2`
+  view, not a separate unit. EOS C output is byte-identical to the L3 build.
+* **Digests**: `tests/generation-output-digest.sh` default and
+  `--no-replacement-regions` match the HEAD baseline exactly.
+* **Tests**: `tests/run-tests.sh` shows only the known pre-existing failures:
+  multi-source SHA-256 (stale), site-control-flow `patched` case, a2mcp
+  transcript reboot, and seed-conflict (fails at the baseline fixture too; not
+  fixed).
+* **Pinball**: not re-run. The HEAD pinball command is not recorded, and no
+  candidate invocation reproduced the HEAD stderr
+  (`FATAL: generation 1 does not support writes to $C100-$FFFF`). L4 changes
+  only the store-view path, which the digests exercise. Re-check with the L7
+  pinball replays.
+* **Deviations from the L4 item list**:
+  * Item 1: done.
+  * Item 2 (store-local evidence function with unit tests): not done. Views
+    make the evidence store-local by construction, but there is no dedicated
+    function or unit test yet.
+  * Item 3 (mapping split predicate in `splitVirtualBlock()` with per-mode unit
+    tests): not done. The current split is unchanged.
+  * Item 4 (move `$D000+` handling into the `ROM` unit): not done. The ROM
+    store is planned, but the legacy upper handling still runs.
+  * Item 5 (synthetic two-store unit test): not done.
+  * Store planning is report-only. The emitted C is unchanged, because emission
+    is L5.
+  * "Done when" is met: planning runs for EOS and per-store unsupported counts
+    are reported.
+  * The items above are carried into L5, where the store functions exercise
+    the split predicate and the ROM handling.

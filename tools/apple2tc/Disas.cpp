@@ -918,6 +918,45 @@ std::vector<Disas::UpperStoreCount> Disas::upperStoreCounts() const {
   return counts;
 }
 
+void Disas::materializeStoreView(uint8_t store) {
+  if (!generationMode_ || languageCardImage_.empty() || !runData_)
+    throw std::logic_error("store view requires a materialized generation state");
+  const auto &start = runData_->languageCardStart;
+  if (store == A2_LC_STORE_ROM) {
+    if (!start || start->powerOn || start->rom.size() != 0x3000)
+      throw std::runtime_error("ROM store view needs the recorded card ROM");
+    std::copy(start->rom.begin(), start->rom.end(), memory_ + 0xD000);
+  } else {
+    if (store != A2_LC_STORE_BANK1 && store != A2_LC_STORE_BANK2 && store != A2_LC_STORE_HIGH)
+      throw std::invalid_argument("unknown card store for a view");
+    const size_t bankBase = store == A2_LC_STORE_BANK1 ? generation_state::kCardBank1Base
+                                                       : generation_state::kCardBank2Base;
+    if (store != A2_LC_STORE_HIGH)
+      std::copy_n(languageCardImage_.begin() + bankBase, 0x1000, memory_ + 0xD000);
+    std::copy_n(languageCardImage_.begin() + generation_state::kCardHighBase, 0x2000,
+                memory_ + 0xE000);
+  }
+  viewUpper_.assign(memory_ + 0xD000, memory_ + 0x10000);
+  observedCode_.erase(observedCode_.lower_bound(0xD000), observedCode_.end());
+  // An observation is a first record over the whole run. It describes this
+  // view only if this state's own bytes at that PC still match it; otherwise
+  // the code was not there yet (or was replaced) in this state, so it stays
+  // undecodable here rather than being planned against the wrong bytes.
+  for (const auto &[key, observed] : runData_->upperFirstInstructions) {
+    const bool inView = key.first == store ||
+                        (store != A2_LC_STORE_ROM && key.first == A2_LC_STORE_HIGH);
+    if (!inView)
+      continue;
+    const CPUInst inst = decodeInst(key.second, observed.bytes);
+    bool matches = true;
+    for (unsigned i = 0; i < inst.size && matches; ++i)
+      matches = (uint32_t)key.second + i <= 0xFFFF && key.second >= 0xD000 &&
+                viewUpper_[key.second + i - 0xD000] == observed.bytes.d[i];
+    if (matches)
+      observedCode_[key.second] = observed.bytes;
+  }
+}
+
 void Disas::materializeFromProjection(const generation_state::Projection &projection,
                                       const std::vector<int16_t> &values,
                                       const std::vector<int16_t> &cardValues) {
@@ -1250,7 +1289,7 @@ void Disas::run(bool noGenerations) {
         }
       }
     }
-    if (newBlocks)
+    if (newBlocks && !quietDiagnostics_)
       printf("// %u new runtime blocks added\n", newBlocks);
     // Identify additional asm blocks.
     identifyAsmBlocks();
@@ -1336,8 +1375,10 @@ void Disas::run(bool noGenerations) {
   }
 
   fflush(stderr);
-  printf("// code labels: %zu\n", asmBlocks_.size());
-  printf("// data labels: %zu\n", dataLabels_.size());
+  if (!quietDiagnostics_) {
+    printf("// code labels: %zu\n", asmBlocks_.size());
+    printf("// data labels: %zu\n", dataLabels_.size());
+  }
 }
 
 std::vector<bool> Disas::codeCoverage() const {

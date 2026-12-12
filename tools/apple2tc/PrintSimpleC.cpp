@@ -324,6 +324,9 @@ struct UnitSpec {
   std::function<bool(uint16_t, const ObservedInstruction &)> considerObservation;
   /// Common unit only: whether an address is inside a replacement region.
   std::function<bool(uint16_t)> inReplacementRegion;
+  /// Language-card store unit (plan 5.5): upper variant bytes are planned per
+  /// store, so the legacy "at or above $C000" reason applies to $C000-$CFFF only.
+  bool storeUnit = false;
 };
 
 struct UnitContext {
@@ -483,7 +486,8 @@ static UnitPlan planUnit(
           if (entry >= 0xC000 &&
               !supportedROMByte(context.disk2ROM, context.inputROM, context.initialAddress, address))
             markUnsupported(entry, "unsupported ROM/I-O instruction byte");
-          if (address >= 0xC000 && sharedEvidence.changedOpcodes.count(address) &&
+          const bool legacyUpper = spec.storeUnit ? address < 0xD000 : address >= 0xC000;
+          if (address >= 0xC000 && legacyUpper && sharedEvidence.changedOpcodes.count(address) &&
               (offset == 0 || !dynamicOperands.count(pc)))
             markUnsupported(entry, "variant byte at or above $C000");
         }
@@ -866,10 +870,11 @@ public:
   SimpleCGenerationPlan(const std::vector<Disas *> &states, uint16_t initialAddress,
                         const std::vector<uint8_t> &initialBytes,
                         const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence,
-                        const RegionLayout *layout)
+                        const RegionLayout *layout,
+                        const std::map<uint8_t, std::vector<Disas *>> *storeViews)
       : states_(states), initialAddress_(initialAddress),
         initialBytes_(initialBytes), streamedOpcodeEvidence_(streamedOpcodeEvidence),
-        layout_(layout) {}
+        layout_(layout), storeViews_(storeViews) {}
   void emitKeyed(FILE *f, bool disk2ROM, bool inputROM);
 
 private:
@@ -878,13 +883,14 @@ private:
   const std::vector<uint8_t> &initialBytes_;
   const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence_;
   const RegionLayout *layout_;
+  const std::map<uint8_t, std::vector<Disas *>> *storeViews_;
 };
 
 void Disas::printSimpleCGeneration(
     FILE *f, const std::vector<Disas *> &states, uint16_t initialAddress,
     const std::vector<uint8_t> &initialBytes, bool disk2ROM, bool inputROM,
     const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence,
-    const RegionLayout *layout) {
+    const RegionLayout *layout, const std::map<uint8_t, std::vector<Disas *>> *storeViews) {
   std::shared_ptr<CompactAsmBlockStore> blockStore;
   for (Disas *state : states)
     if (state->compactAsmBlockStore()) {
@@ -897,7 +903,8 @@ void Disas::printSimpleCGeneration(
     state->setCompactAsmBlockStore(blockStore);
   for (Disas *state : states)
     state->compactGenerationBlocks();
-  SimpleCGenerationPlan(states, initialAddress, initialBytes, streamedOpcodeEvidence, layout)
+  SimpleCGenerationPlan(states, initialAddress, initialBytes, streamedOpcodeEvidence, layout,
+                        storeViews)
       .emitKeyed(f, disk2ROM, inputROM);
 }
 
@@ -986,6 +993,31 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
           fprintf(stderr, "Unsupported local generation at $%04X: %s (region version %u)\n",
                   unsupportedEntry, reason.c_str(), version);
       entry.units.emplace(version, std::move(planned));
+    }
+  }
+  // Store units (language-card plan 5.5). In L4 they are planned and reported
+  // only; emission is Stage L5. Each store's views are its own states, so the
+  // evidence is store-local by construction.
+  if (storeViews_) {
+    static const char *const storeNames[] = {"rom", "bank1", "bank2", "high"};
+    for (const auto &[store, views] : *storeViews_) {
+      if (views.empty())
+        continue;
+      UnitSpec spec;
+      spec.ownsEntry = [](uint16_t pc) { return pc >= 0xD000; };
+      spec.storeUnit = true;
+      std::vector<Disas *> storeStates(views.begin(), views.end());
+      a2tc_timing::Timer timing("store unit planning");
+      UnitPlan planned = planUnit(storeStates, spec, context);
+      timing.report();
+      const char *name = store < 4 ? storeNames[store] : "unknown";
+      if (verboseRegions || std::getenv("A2TC_VERBOSE"))
+        fprintf(stderr, "Store %s: states=%zu bodies=%zu unsupported_entries=%zu\n", name,
+                storeStates.size(), planned.bodies.bodySource.size(), planned.unsupported.size());
+      if (std::getenv("A2TC_VERBOSE"))
+        for (const auto &[unsupportedEntry, reason] : planned.unsupported)
+          fprintf(stderr, "Unsupported store %s entry at $%04X: %s\n", name, unsupportedEntry,
+                  reason.c_str());
     }
   }
   const auto &sharedEvidence = unit.sharedEvidence;

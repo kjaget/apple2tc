@@ -621,6 +621,13 @@ public:
     unsigned romMismatch;
   };
   std::vector<UpperStoreCount> upperStoreCounts() const;
+  /// Makes $D000-$FFFF of a generation state show one card store (plan 5.4):
+  /// ROM view = the start ROM; RAM views = that bank plus HIGH. Observed code
+  /// there comes from that store's entries (and HIGH's for RAM views).
+  /// Call after materializeFromProjection() and before run().
+  void materializeStoreView(uint8_t store);
+  /// Store views are planning inputs, not output: no stdout diagnostics.
+  void setQuietDiagnostics(bool quiet) { quietDiagnostics_ = quiet; }
   void setDisassemblyBodyCache(std::shared_ptr<DisassemblyBodyCache> cache) {
     disassemblyBodyCache_ = std::move(cache);
   }
@@ -735,7 +742,8 @@ public:
                               bool disk2ROM, bool inputROM,
                               const std::map<uint16_t, std::set<uint8_t>>
                                   &streamedOpcodeEvidence,
-                              const RegionLayout *layout = nullptr);
+                              const RegionLayout *layout = nullptr,
+                              const std::map<uint8_t, std::vector<Disas *>> *storeViews = nullptr);
   void printMemoryDeclarations(FILE *f);
   void printMemoryInitialization(FILE *f);
   void printMemoryDefinitions(FILE *f);
@@ -760,9 +768,16 @@ public:
     const auto observed = observedCode_.find(pc);
     if (observed == observedCode_.end())
       return true;
-    for (unsigned offset = 0; offset < inst.size; ++offset)
-      if (observed->second.d[offset] != peek(static_cast<uint16_t>(pc + offset)))
+    // A store view compares against the image it was built from: running the
+    // state can write to its own memory, and that must not count as a change.
+    for (unsigned offset = 0; offset < inst.size; ++offset) {
+      const uint16_t address = static_cast<uint16_t>(pc + offset);
+      const uint8_t actual = !viewUpper_.empty() && address >= 0xD000
+                                 ? viewUpper_[address - 0xD000]
+                                 : peek(address);
+      if (observed->second.d[offset] != actual)
         return false;
+    }
     return true;
   }
   uint16_t peek16(uint16_t addr) const {
@@ -909,5 +924,8 @@ private:
   std::unordered_map<uint16_t, SelfModifiedKind> selfModified_{};
 
   uint8_t memory_[0x10000];
+  /// $D000-$FFFF as the store view was built (empty outside store views).
+  std::vector<uint8_t> viewUpper_;
+  bool quietDiagnostics_ = false;
   std::vector<uint8_t> languageCardImage_;
 };

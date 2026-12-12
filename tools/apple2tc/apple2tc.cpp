@@ -546,6 +546,9 @@ int main(int argc, char **argv) {
       dis->setStart(start);
     }
     std::vector<std::shared_ptr<Disas>> generationStates;
+    // Store views (language-card plan 5.4): per card store, one state for each
+    // representative, showing that store in $D000-$FFFF.
+    std::map<uint8_t, std::vector<std::shared_ptr<Disas>>> storeViews;
     std::map<uint16_t, std::set<uint8_t>> streamedOpcodeEvidence;
     RegionLayout regionLayout;
     auto &stateVersions = regionLayout.stateVersions;
@@ -688,6 +691,60 @@ int main(int argc, char **argv) {
                      representatives[i]);
             stateTiming.report(detail);
           }
+          // Store views exist only when the recording has upper entries (no flag needed).
+          if (action == Action::GenSimpleC) {
+            const auto counts = state->upperStoreCounts();
+            std::vector<uint8_t> views;
+            for (const auto &count : counts) {
+              if (!count.entries)
+                continue;
+              if (count.store == A2_LC_STORE_BANK1) {
+                views.push_back(A2_LC_STORE_BANK1);
+              } else if (count.store == A2_LC_STORE_BANK2) {
+                views.push_back(A2_LC_STORE_BANK2);
+              } else if (count.store == A2_LC_STORE_HIGH &&
+                         std::none_of(counts.begin(), counts.end(), [](const auto &c) {
+                           return c.store == A2_LC_STORE_BANK2 && c.entries; })) {
+                views.push_back(A2_LC_STORE_BANK2); // HIGH alone: RAM2 view (plan 5.4)
+              }
+            }
+            // The ROM view exists only when the recording has ROM-store entries.
+            const auto &cardStart = runDataCache.get(sourcePath)->languageCardStart;
+            for (const auto &count : counts)
+              if (count.store == A2_LC_STORE_ROM && count.entries && cardStart &&
+                  !cardStart->powerOn)
+                views.push_back(A2_LC_STORE_ROM);
+            std::sort(views.begin(), views.end());
+            views.erase(std::unique(views.begin(), views.end()), views.end());
+            for (uint8_t store : views) {
+              auto view = std::make_shared<Disas>(sourcePath);
+              view->setRunData(runDataCache.get(sourcePath));
+              view->setUseFirstObserved(true);
+              if (selectedDisk2ROM)
+                view->setDisk2ROM(*selectedDisk2ROM);
+              if (rom) {
+                view->loadROM(binary.data(), binary.size(), true);
+                view->setStart(view->peek16(0xFFFC));
+              } else {
+                view->loadBinary(start, binary.data(), binary.size(), false);
+                view->setStart(start);
+              }
+              // Code-at edges describe the main image; they do not apply to a
+              // card view (the same address can be ROM in one view, RAM in another).
+              // Views use their own caches so they cannot change the main output.
+              view->setDisassemblyBodyCache(std::make_shared<DisassemblyBodyCache>());
+              view->setCompactAsmBlockStore(std::make_shared<CompactAsmBlockStore>());
+              view->setQuietDiagnostics(true);
+              view->setGenerationMode(true);
+              view->setGenerationIndex(representatives[i]);
+              view->materializeFromProjection(projection, representativeMap.values.at(i),
+                                              representativeMap.cardValues.at(i));
+              view->materializeStoreView(store);
+              view->run(false);
+              view->compactGenerationBlocks(&streamedOpcodeEvidence);
+              storeViews[store].push_back(std::move(view));
+            }
+          }
           generationStates.push_back(std::move(state));
         }
       }
@@ -730,10 +787,15 @@ int main(int argc, char **argv) {
         for (const auto &state : generationStates)
           states.push_back(state.get());
         a2tc_timing::Timer emitTiming("emit");
+        std::map<uint8_t, std::vector<Disas *>> viewStates;
+        for (const auto &[store, views] : storeViews)
+          for (const auto &view : views)
+            viewStates[store].push_back(view.get());
         generationStates.front()->printSimpleCGeneration(
             stdout, states, start, binary, *selectedDisk2ROM, rom,
             streamedOpcodeEvidence,
-            regionPlan && !regionPlan->regions.empty() ? &regionLayout : nullptr);
+            regionPlan && !regionPlan->regions.empty() ? &regionLayout : nullptr,
+            &viewStates);
         emitTiming.report();
       } else {
         dis->printSimpleC(stdout);
