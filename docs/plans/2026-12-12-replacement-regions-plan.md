@@ -1452,3 +1452,64 @@ execution order of Section 6. Regions are on by default for generation output.
    disks) to test detection rules; decide D7/D8 once they exist.
 4. Phase 3 (IR-C consumes `UnitSpec`/`UnitPlan`) and Phase 4 (language-card
    bank state as an extra selector input of a region over `$D000-$FFFF`).
+
+## 12. Code review of R0-R9 (2026-12-12)
+
+Review of commits `006c6cc..5ae8058` against Sections 4-6.
+
+### 12.1 Divergences from the plan, assessed
+
+| Divergence | Verdict |
+| --- | --- |
+| Epoch-0 content includes epoch-0 first records; pre-install test uses the last recorded value (11.2) | Acceptable. Needed for EOS's installed epoch-0 signature. Side effect: entering the region after only part of epoch 0's code was loaded fails closed ("Unknown replacement region contents"), which is the safe direction |
+| No-op folds omitted (2858 vs 2891) | Acceptable, no behavioural effect |
+| Summary `bodies`/`keyed_entries`/`unsupported_entries` include region units (11.3) | Acceptable. Anything that parses the summary now sees totals over all units |
+| R7: no "B modifies its own operand" fixture; self-store does not re-dispatch (11.3) | **Gap.** Goal 3 (local variants planned from one version's own evidence) has unit tests (`deriveRegionEvidence`) but no end-to-end parity fixture. See 12.3 item 1 |
+| R8: no frame-hash parity (11.1) | Open; Gate 2 item 11.5.1 |
+| Section 4.12 "`--rom` produces no regions" | Not implemented: inference also runs for `--rom` input (empty base image). `--no-gen` and `--language-card` are already rejected with generation output, so 4.12 only matters for `--rom`. The behaviour is reasonable (only overwrites of executed code count), but it is untested. Either add a ROM fixture or disable regions for `--rom` as the plan says |
+| Rule 7: counters in the `A2TC_TIMING` lines | Partly done. The phase timers exist, but `phase=planning counters` still covers only the common unit |
+
+### 12.2 Fixes made during the review
+
+1. `ReplacementRegions.cpp` `flatten()`: the per-generation index stamp was
+   `int16_t`. A generation with more than 32767 in-range bytes that rewrites an
+   address past that index wrote out of bounds, silently. It is now `uint32_t`.
+   Test: `testLargeGenerationLastWriteWins`.
+2. `PrintSimpleC.cpp`: the common unit's `case` emission now applies the
+   same ownership predicate as its planning (Section 4.7, "again on the
+   virtual-block entry at emission"). A common source block that crosses into
+   a region is marked unsupported only at its own entry. Its virtual blocks
+   can still split (after a store that may hit a suffix site) at a PC inside
+   the region. Such a `case` would have run region code without the dispatcher.
+3. `apple2tc.cpp`: regions whose versions have no signature are dropped right
+   after inference (`dropRegionsWithoutSignature`), before their folds reach
+   the generation states. Previously they were dropped only in the emitter,
+   after folding, so the range was not planned "as with the flag off" (R5
+   step 6). The emitter's own check remains as a backstop.
+4. `generation-local-behavior-test.py`: the sub-threshold check compared
+   "no flag" with `--replacement-regions`. Since R9 both mean the same thing,
+   so the check could never fail. It now compares against
+   `--no-replacement-regions`.
+
+R0 digests (release) are byte-identical before and after these fixes.
+
+### 12.3 Follow-up work (not done in the review)
+
+1. **Local variant inside a region version, end to end.** Extend
+   `generation-region-overlay.s` so that overlay B patches one of its own
+   opcodes between two calls (the collector needs an opcode change, 11.2).
+   Expect a `s_sites_r6000v<B>_*` table, no table for A's entries, and
+   interpreter parity.
+2. **Mid-routine re-dispatch (11.2, Gate 2 item 2).** Proposed code fix: in
+   region units, give the virtual-block splitter the signature sites as
+   extra suffix sites. A store that may hit a signature byte then ends its
+   virtual block (`s_pc = next; break;`), so the `recheck` runs before any
+   further instruction decoded from the old version. This reuses the existing
+   split rule in `splitVirtualBlock()`. Write the fixture first and check
+   that it fails without the change.
+3. **Fail-closed test for a region without a signature.** Fix 3 has no
+   fixture. A synthetic plan in which only one installed version stays after
+   the uninstalled-row retry exercises it.
+4. **Region-unit counters** in `A2TC_TIMING phase=planning counters` (rule 7),
+   plus the number of dynamic operands inside regions that R8 item 4 asked for.
+5. **Decide `--rom`** (12.1): disable regions or add a fixture.

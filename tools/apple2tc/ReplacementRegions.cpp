@@ -59,7 +59,9 @@ SourceData flatten(const SourceRef &source) {
   SourceData data;
   data.ref = &source;
   data.generations.resize(source.generations.size());
-  std::vector<int16_t> stamp(kSpace, -1);
+  // Index of an address in the current generation's list; a generation can
+  // record up to $BE00 in-range bytes, more than int16_t holds.
+  std::vector<uint32_t> stamp(kSpace, 0);
   std::vector<uint32_t> stampGeneration(kSpace, UINT32_MAX);
   for (size_t g = 0; g < source.generations.size(); ++g) {
     ByteList &list = data.generations[g];
@@ -71,9 +73,9 @@ SourceData flatten(const SourceRef &source) {
         if (stampGeneration[address] != g) {
           stampGeneration[address] = (uint32_t)g;
           list.emplace_back((uint16_t)address, segment.bytes[i]);
-          stamp[address] = (int16_t)(list.size() - 1);
+          stamp[address] = (uint32_t)(list.size() - 1);
         } else {
-          list[(size_t)stamp[address]].second = segment.bytes[i];
+          list[stamp[address]].second = segment.bytes[i];
         }
       }
     }

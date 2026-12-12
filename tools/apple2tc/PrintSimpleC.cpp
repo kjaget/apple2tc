@@ -1098,7 +1098,12 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   fprintf(f, "    uint8_t tmp;\n");
   fprintf(f, "    switch (s_pc) {\n");
 
-  emitUnitCases(f, unit, std::string(), EmitHooks());
+  // A common source block that crosses into a region can still split into a
+  // virtual block whose entry is inside it; that entry must reach the region
+  // dispatcher, not a case here (plan section 4.7).
+  EmitHooks commonHooks;
+  commonHooks.ownsEntry = commonSpec.ownsEntry;
+  emitUnitCases(f, unit, std::string(), commonHooks);
   fprintf(f, "    default:\n");
   for (const RegionUnits &entry : regionUnits) {
     const auto &region = layout_->plan->regions[entry.regionIndex];

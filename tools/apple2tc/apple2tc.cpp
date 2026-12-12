@@ -9,6 +9,7 @@
 #include "PubIR.h"
 #include "ReplacementRegions.h"
 #include "Timing.h"
+#include "VariantPlan.h"
 
 #include "apple2tc/support.h"
 
@@ -140,6 +141,41 @@ static std::vector<std::string> sortedRunDataPaths(std::vector<std::string> path
   std::sort(paths.begin(), paths.end());
   paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
   return paths;
+}
+
+// A region whose versions cannot be told apart at run time is dropped before
+// its folds reach the generation states, so that its range is planned exactly
+// as with --no-replacement-regions (plan section 6, Stage R5 step 6).
+static void dropRegionsWithoutSignature(
+    replacement_regions::Plan &plan, const replacement_regions::Options &options) {
+  std::vector<replacement_regions::Region> kept;
+  std::vector<std::pair<uint16_t, uint16_t>> dropped;
+  for (auto &region : plan.regions) {
+    const auto signature = variant_plan::buildRegionSignature(region, options);
+    if (signature.ok) {
+      kept.push_back(std::move(region));
+      continue;
+    }
+    plan.diagnostics.insert(
+        plan.diagnostics.end(), signature.diagnostics.begin(), signature.diagnostics.end());
+    dropped.emplace_back(region.lo, region.hi);
+  }
+  plan.regions = std::move(kept);
+  if (dropped.empty())
+    return;
+  for (auto it = plan.foldsBySource.begin(); it != plan.foldsBySource.end();) {
+    auto &folds = it->second;
+    folds.erase(
+        std::remove_if(
+            folds.begin(), folds.end(),
+            [&](const replacement_regions::Fold &fold) {
+              return std::any_of(dropped.begin(), dropped.end(), [&](const auto &range) {
+                return fold.address >= range.first && fold.address <= range.second;
+              });
+            }),
+        folds.end());
+    it = folds.empty() ? plan.foldsBySource.erase(it) : std::next(it);
+  }
 }
 
 static void printHelp() {
@@ -467,6 +503,7 @@ int main(int argc, char **argv) {
           baseImage[start + i] = binary[i];
       }
       regionPlan = replacement_regions::infer(sourceRefs, baseImage, regionOptions);
+      dropRegionsWithoutSignature(*regionPlan, regionOptions);
       if (getenv("A2TC_VERBOSE") || replacementReportOnly)
         fputs(replacement_regions::describe(*regionPlan).c_str(), stderr);
       timing.report();

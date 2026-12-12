@@ -135,13 +135,13 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
             return
         if name == "region-overlay":
             # Below the threshold the same recording produces no region and the
-            # same output as without the flag.
+            # same output as with regions turned off (they are on by default).
             plain = subprocess.run(
+                [apple2tc, binary, "--generation-local-validity", f"--run-data={recording}",
+                 "--no-replacement-regions"], capture_output=True)
+            default = subprocess.run(
                 [apple2tc, binary, "--generation-local-validity", f"--run-data={recording}"],
                 capture_output=True)
-            default = subprocess.run(
-                [apple2tc, binary, "--generation-local-validity", f"--run-data={recording}",
-                 "--replacement-regions"], capture_output=True)
             if plain.returncode or default.returncode or plain.stdout != default.stdout \
                     or b"region_" in default.stdout:
                 failures.append(f"{name}: sub-threshold run differs from the flag-off output")

@@ -267,6 +267,22 @@ void testIgnoredAddresses() {
   CHECK(infer({source.ref}, base, smallOptions()).regions.empty());
 }
 
+void testLargeGenerationLastWriteWins() {
+  // More than 32767 recorded bytes in one generation, with a later segment
+  // rewriting an address whose per-generation list index is past 32767.
+  BaseImage base = emptyBase();
+  mapBase(base, 0x0800, 0x9000, 0x11);
+  Source source("s");
+  source.gen(0x1000, {{0x0800, 0x9000, 0x22}, {0x8800, 1, 0x33}});
+  Plan plan = infer({source.ref}, base, Options());
+  CHECK(plan.regions.size() == 1);
+  if (plan.regions.size() == 1 && plan.regions[0].versions.size() == 2) {
+    const auto &content = plan.regions[0].versions[1].content;
+    CHECK(content.at(0x8800 - plan.regions[0].lo) == 0x33);
+    CHECK(content.at(0x8801 - plan.regions[0].lo) == 0x22);
+  }
+}
+
 void testOrderIndependence() {
   BaseImage base = emptyBase();
   mapBase(base, 0x6000, 0x400, 0x11);
@@ -295,5 +311,6 @@ int main() {
   testBudgets();
   testIgnoredAddresses();
   testOrderIndependence();
+  testLargeGenerationLastWriteWins();
   return s_failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }
