@@ -1129,9 +1129,66 @@ unchanged; D7 option (a) (leave language-card writes to Phase 4); no D8 work
 before R3; no new recordings before R3. Recordings collected later are checked
 in R8.
 
-### 9.2 Stage R8 results
+### 9.2 Stage R8 results (2026-12-12, release build)
 
-To be filled in by Stage R8.
+**Unpatched Bolo** (`bolo.b33` + `bolo_base.json`):
+
+| | flag off | `--replacement-regions` |
+| --- | --- | --- |
+| representatives | 1229 | 1017 |
+| regions / region versions emitted | – | 1 (`$6097-$80F6`) / 1 installed (+ 1 uninstalled) |
+| bodies (all units) | 3019 | 2238 |
+| keyed entries | 515 | 212 |
+| unsupported entries | 420 | 1 (common unit, "site bytes do not distinguish bodies"); 0 in the region unit |
+| crossing-block unsupported entries | – | 0 |
+| generation time | 4.39 s | 3.25 s |
+| peak RSS | 527 MB | 441 MB |
+| generated source | 1,295,283 B | 1,066,290 B |
+| compile time (`cc -O2`) | 19.9 s | 11.6 s |
+| object size | 2,254,248 B | 1,902,768 B |
+| replay (`--key-file=decoded/bolo/keys.txt`, console build) | stops at frame 90: `Unsupported local generation at $6BB4` | 700 frames in 0.015 s; with 7000 frames it stops at frame 703: `Unknown code address: $0CFA` |
+
+The plan's figure of 510 unsupported entries was not reproduced; 420 is what
+this checkout gives with the flag off.
+
+Frame-hash parity: **not established against the interpreter.** The frame
+hashes of the generated build are identical to the flag-off generated build for
+the 90 frames where both run (hash column only; the cycle column differs).
+Against `a2run decoded/bolo/bolo.b33 --preload` with the same key file, the
+hashes differ from frame 7. The existing decompiled builds (`bolo-run` from
+`bolo.c`, and `bolo-generations-run`) differ from the same reference from frame
+1, so this is a property of the comparison, not of the regions: a generated
+build starts the program at cycle 0 with no ROM boot, while `a2run` boots the
+ROM first and the key file is stamped in absolute cycles. `--key-offset` exists
+only in the test driver, not in the front end. The stop at frame 703 is
+recorded-coverage, not a region failure; the old decompiled build stops at 725.
+
+**EOS** (`eos.json`, no `--language-card`): inference reports `$0912-$0BF8`
+with 2 installed versions (Section 2.3). Generation stops with the Phase 4
+limitation `generation 3 does not support writes to $C100-$FFFF (segment at
+$EF46)`, after the R2 seed-conflict fix. No replay was possible.
+
+**No-change set**: with and without `--replacement-regions` the digests of all
+behaviour fixtures, `robotron-1` and `bolo-patched-3-first1024` are identical;
+only `bolo_base` differs. `pinball_1/2/3`, alone and in the orders `1 2 3`,
+`3 2 1`, `2 3 1`, report no region at the default threshold (identical
+reports); at T=32 the three together give the same `$0813-$1014` report in
+both orders. Generation of pinball stops at the `$E000` write (D7 option (a)).
+
+**Thresholds**: see 9.1; no new recordings, defaults unchanged.
+
+**Replay speed**: 700 frames take 15 ms with the flag on. No region boundary
+hot spot was measured and no optimisation was attempted (Section 4.10).
+
+Known limits found while testing:
+
+* The collector only starts a generation when an instruction-start byte
+  changes, so overlays that differ only in operands never produce an event.
+* A routine that rewrites its own executed bytes records its later
+  instructions in the next generation, so the earlier version's states lack
+  them. The recheck handles a signature change at the next block start, but
+  code after the store inside the same block is decoded from the earlier
+  version. The R7 fixtures avoid this; it is not covered.
 
 ## 10. Reference notes from the planning session (2026-12-12)
 
