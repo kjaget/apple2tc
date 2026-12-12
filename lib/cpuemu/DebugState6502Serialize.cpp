@@ -121,6 +121,7 @@ void DebugState6502::finishCollection(const Emu6502 *emu, std::ostream &os) {
         {"bank", card.banked_memory_ram_select == A2_LC_RAM1 ? 1 : 2},
         {"writeProtected", card.banked_memory_write_protect},
         {"prevIOAddr", languageCardStart_->prevIOAddr},
+        {"prewrite", card.prewrite},
         {"mainRAM", languageCardStart_->mainRAM},
     };
   }

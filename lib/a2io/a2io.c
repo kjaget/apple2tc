@@ -496,14 +496,15 @@ void a2_io_tick(a2_iostate_t *io, unsigned cycles) {
   advance_clock(io, cycles);
 }
 
-static uint8_t io_peek_impl(a2_iostate_t *io, uint16_t addr, unsigned cycles, bool inspect) {
+static uint8_t io_peek_impl(a2_iostate_t *io, uint16_t addr, unsigned cycles, bool inspect,
+                            bool is_write) {
   // if (!inspect && addr >= 0xC0E0 && addr <= 0xC0EF)
   //   printf("[%u] DISK PEEK $%04X\n", cycles, addr);
   advance_clock(io, cycles);
 
   // Update this here rather than at the end of the function because
-  // there's several early return paths
-  const uint16_t prev_io_addr = io->prev_io_addr;
+  // there's several early return paths. The language-card latch does not
+  // use this: only $C08x accesses change it (see language_card.c).
   io->prev_io_addr = addr;
 
   // Disk II boot ROM: $C600-$C6FF.
@@ -652,7 +653,7 @@ static uint8_t io_peek_impl(a2_iostate_t *io, uint16_t addr, unsigned cycles, bo
 
   // Language card : slot 0 $C080-$C08F is used to configure read and write banks
   case A2_LC:
-    a2_language_card_decode_peek(&io->language_card, addr, prev_io_addr);
+    a2_language_card_decode_peek(&io->language_card, addr, is_write);
     return 0;
 
   // Disk II soft switches: $C0E0-$C0EF.
@@ -671,7 +672,7 @@ static uint8_t io_peek_impl(a2_iostate_t *io, uint16_t addr, unsigned cycles, bo
 }
 
 uint8_t a2_io_peek(a2_iostate_t *io, uint16_t addr, unsigned cycles) {
-  return io_peek_impl(io, addr, cycles, false);
+  return io_peek_impl(io, addr, cycles, false, false);
 }
 
 uint8_t a2_io_inspect(const a2_iostate_t *io, uint16_t addr, unsigned cycles) {
@@ -682,7 +683,7 @@ uint8_t a2_io_inspect(const a2_iostate_t *io, uint16_t addr, unsigned cycles) {
   a2_iostate_t copy = *io;
   copy.spkr_cb = NULL;
   copy.debug = 0;
-  return io_peek_impl(&copy, addr, cycles, true);
+  return io_peek_impl(&copy, addr, cycles, true, false);
 }
 
 void a2_io_poke(a2_iostate_t *io, uint16_t addr, uint8_t value, unsigned cycles) {
@@ -711,7 +712,10 @@ void a2_io_poke(a2_iostate_t *io, uint16_t addr, uint8_t value, unsigned cycles)
   // banked RAM that shadows ROM at these locations regardless of
   // the read source soft switch settings
   if (addr >= 0xD000 && addr <= 0xFFFF) {
-    a2_language_card_poke(&io->language_card, addr - 0xD000, value);
+    if (!a2_language_card_poke(&io->language_card, addr - 0xD000, value) &&
+        (io->debug & A2_DEBUG_IO1))
+      fprintf(stderr, "a2_language_card_poke: write to protected banked memory at offset 0x%04X, value = 0x%02X\n",
+              addr - 0xD000, value);
     return;
   }
 
@@ -725,7 +729,7 @@ void a2_io_poke(a2_iostate_t *io, uint16_t addr, uint8_t value, unsigned cycles)
   // Modelling the dummy read of those modes belongs in the CPU emulator, which
   // is the only place that knows which cycle it lands on. Here both accesses
   // carry the same stamp, and a zero-width pulse is worse than none.
-  a2_io_peek(io, addr, cycles);
+  io_peek_impl(io, addr, cycles, false, true);
 }
 
 /// Return the starting offset of the active Hires page.

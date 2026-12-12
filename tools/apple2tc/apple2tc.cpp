@@ -88,7 +88,7 @@ static bool sameMachineMapping(const RuntimeData &a, const RuntimeData &b) {
       left.bank2 == right.bank2 && left.high == right.high && left.rom == right.rom &&
       left.mainRAM == right.mainRAM && left.readRom == right.readRom &&
       left.bank == right.bank && left.writeProtected == right.writeProtected &&
-      left.prevIOAddr == right.prevIOAddr;
+      left.prevIOAddr == right.prevIOAddr && left.prewrite == right.prewrite;
 }
 
 class RunDataCache {

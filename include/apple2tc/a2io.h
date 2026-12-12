@@ -254,8 +254,38 @@ typedef struct a2_language_card {
   bool banked_memory_read_rom;
   a2_banked_memory_ram_select_t banked_memory_ram_select;
   bool banked_memory_write_protect;
+  /// Switch latch: the previous $C08x access was an odd address. Only $C08x
+  /// accesses change it (plan Section 5.2, LD2).
+  bool prewrite;
   bool visible_memory_dirty;
 } a2_language_card_t;
+
+/// The physical memory that a CPU access of $D000-$FFFF reaches.
+typedef enum {
+  A2_LC_STORE_ROM,
+  A2_LC_STORE_BANK1,
+  A2_LC_STORE_BANK2,
+  A2_LC_STORE_HIGH,
+  A2_LC_STORE_NONE,
+} a2_lc_store_t;
+
+/// The language-card state that selects a store. Separate read and write
+/// targets: a read uses read_rom, a write uses write_enabled.
+typedef struct {
+  bool read_rom;
+  a2_banked_memory_ram_select_t bank;
+  bool write_enabled;
+  bool prewrite;
+} a2_lc_mapping_t;
+
+/// Physical indices of the stores behind $D000-$FFFF, for the collector and
+/// apple2tc. CPU addresses below $D000 keep their own index.
+#define A2_LC_PHYS_ROM   0x10000u  /* $D000-$FFFF, 0x3000 bytes */
+#define A2_LC_PHYS_BANK1 0x13000u  /* $D000-$DFFF, 0x1000 bytes */
+#define A2_LC_PHYS_BANK2 0x14000u  /* $D000-$DFFF, 0x1000 bytes */
+#define A2_LC_PHYS_HIGH  0x15000u  /* $E000-$FFFF, 0x2000 bytes */
+#define A2_LC_PHYS_END   0x17000u
+#define A2_LC_PHYS_NONE  0xFFFFFFFFu
 
 typedef struct {
   /// The keyboard latch: bits 0-6 of what $C000 reads. The Apple II keyboard
@@ -432,13 +462,30 @@ uint16_t a2_io_get_text_page_offset(const a2_iostate_t *io);
 
 void a2_language_card_init(a2_language_card_t *lc);
 void a2_language_card_load_rom(a2_language_card_t *lc, const uint8_t *rom, uint16_t rom_size);
+
+/// Mapping decisions (plan Section 5.2). Every layer uses these functions; no
+/// other code decodes the $C08x switches or the latch.
+a2_lc_mapping_t a2_language_card_mapping(const a2_language_card_t *lc);
+/// Store and offset that a read of CPU address addr ($D000-$FFFF) reaches.
+a2_lc_store_t a2_lc_read_store(a2_lc_mapping_t m, uint16_t addr, unsigned *offset);
+/// Store and offset that a write reaches. Returns A2_LC_STORE_NONE while write-protected.
+a2_lc_store_t a2_lc_write_store(a2_lc_mapping_t m, uint16_t addr, unsigned *offset);
+/// Apply one access to $C080-$C08F (a read or a write cycle) to a mapping.
+a2_lc_mapping_t a2_lc_switch(a2_lc_mapping_t m, uint16_t addr, bool is_write);
+/// Base pointer and size of one store. NULL and size 0 for A2_LC_STORE_NONE.
+const uint8_t *a2_language_card_store(const a2_language_card_t *lc, a2_lc_store_t s, unsigned *size);
+/// Physical index of one byte of a store (A2_LC_PHYS_NONE for A2_LC_STORE_NONE).
+uint32_t a2_lc_phys_index(a2_lc_store_t s, unsigned offset);
+
 uint8_t a2_language_card_peek(const a2_language_card_t *lc, unsigned offset);
-void a2_language_card_poke(a2_language_card_t *lc, unsigned offset, uint8_t value);
+/// Returns false, and changes nothing, when the write is blocked by write protection.
+bool a2_language_card_poke(a2_language_card_t *lc, unsigned offset, uint8_t value);
 /// Write bytes to whichever language-card storage is currently visible to reads. Used for
 /// setting initial state of memory from .b33 file or similar source
 void a2_language_card_write_visible(a2_language_card_t *lc, unsigned offset, const uint8_t *data, size_t size);
 void a2_language_card_sync_ram(a2_language_card_t *lc, uint8_t *ram);
-void a2_language_card_decode_peek(a2_language_card_t *lc, uint16_t addr, uint16_t prev_addr);
+/// Apply one access to $C080-$C08F to the card. Other addresses are not switches.
+void a2_language_card_decode_peek(a2_language_card_t *lc, uint16_t addr, bool is_write);
 
 #ifdef __cplusplus
 }

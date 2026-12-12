@@ -414,8 +414,8 @@ uint8_t io_peek_upper(uint16_t addr) {
   return a2_language_card_peek(&io_.language_card, addr - 0xD000);
 }
 
-void io_restore_language_card(
-    const uint8_t *state, int read_rom, int bank, int write_protected, uint16_t prev_io_addr) {
+void io_restore_language_card_latched(
+    const uint8_t *state, int read_rom, int bank, int write_protected, int prewrite) {
   assert(bank == 1 || bank == 2);
   a2_language_card_t *lc = &io_.language_card;
   memcpy(lc->bank1_ram, state, sizeof(lc->bank1_ram));
@@ -428,7 +428,18 @@ void io_restore_language_card(
   lc->banked_memory_read_rom = read_rom != 0;
   lc->banked_memory_ram_select = bank == 1 ? A2_LC_RAM1 : A2_LC_RAM2;
   lc->banked_memory_write_protect = write_protected != 0;
+  lc->prewrite = prewrite != 0;
   lc->visible_memory_dirty = true;
+}
+
+// Recordings made before the latch was stored carry only prevIOAddr. The
+// latch was set when that last I/O access was an odd $C08x switch. Other I/O
+// accesses cleared it in the old model too, so this is the best recoverable
+// value; new recordings store "prewrite" directly.
+void io_restore_language_card(
+    const uint8_t *state, int read_rom, int bank, int write_protected, uint16_t prev_io_addr) {
+  const int prewrite = (prev_io_addr & 0xFFF0) == 0xC080 && (prev_io_addr & 1);
+  io_restore_language_card_latched(state, read_rom, bank, write_protected, prewrite);
   io_.prev_io_addr = prev_io_addr;
 }
 

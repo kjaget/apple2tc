@@ -50,6 +50,13 @@ uint8_t io_peek_upper(uint16_t addr);
 
 /// Restore the language-card storage and mapping captured at collection start.
 /// The buffer contains bank 1, bank 2, high RAM and ROM, in that order.
+/// prewrite is the switch latch: nonzero when the last $C08x access was odd.
+void io_restore_language_card_latched(
+    const uint8_t *state, int read_rom, int bank, int write_protected, int prewrite);
+
+/// Compatibility entry point for recordings without a stored latch: the latch
+/// is derived from prev_io_addr (plan Section 5.2). Removed with the legacy
+/// path in Stage L9.
 void io_restore_language_card(
     const uint8_t *state, int read_rom, int bank, int write_protected, uint16_t prev_io_addr);
 

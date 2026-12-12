@@ -206,8 +206,9 @@ void Disas::printMemoryInitialization(FILE *f) {
     if (start.powerOn)
       fprintf(f, "  io_load_rom(s_language_card_rom, 0x3000);\n");
     else
-      fprintf(f, "  io_restore_language_card(s_language_card_state, %u, %u, %u, 0x%04x);\n",
-              (unsigned)start.readRom, start.bank, (unsigned)start.writeProtected, start.prevIOAddr);
+      fprintf(f, "  io_restore_language_card_latched(s_language_card_state, %u, %u, %u, %u);\n",
+              (unsigned)start.readRom, start.bank, (unsigned)start.writeProtected,
+              (unsigned)start.prewrite);
     if (!start.powerOn)
       fprintf(f, "  memcpy(s_ram, s_initial_ram, 0xc000);\n");
   }

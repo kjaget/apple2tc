@@ -1294,3 +1294,28 @@ were kept in the planning session's scratch directory.
   (stale SHA-256), `site-control-flow` in the behavior test, and the a2mcp
   transcript reboot comparison. `run-tests.sh` stops at the first of these; the
   suite was also run with a scratch copy that continues past failures.
+
+### 11.2 Stage L1 (2026-12-12)
+
+* Replays before and after (`a2run --hash-frames`, identical frame hashes, LD5
+  check): EOS 5000 frames with `decoded/eos/eos.keys`; RasterBlaster
+  (`dsk/RasterBlasterNightMissionDavidsMidnightMagic.dsk`) 3000 frames; Neptune
+  6000; Bolo.dsk 6000. All four are identical to HEAD, so no interpreter
+  behaviour change was observed in these runs. The pinball set is one disk,
+  not the three recordings; the other inputs are not replayed.
+* Digests (`generation-output-digest.sh`, both modes): identical to HEAD.
+* Unit tests (`language-card-generated-test`): switch rows and echoes, power-on
+  write-enabled, write before any switch reaches bank 2 and high RAM, protected
+  writes, two odd addresses, three reads, even between odd, HIGH shared,
+  odd write then odd read, unrelated I/O and upper-memory accesses between odd
+  accesses.
+* Deviations from the plan text: the latched entry point is
+  `io_restore_language_card_latched()`; the old `io_restore_language_card()`
+  keeps its signature as a wrapper, because `decoded/eos/*.c` call it. The
+  `a2host_api.h` named in the plan is `include/apple2tc/a2host.h`.
+* The generated `io_restore_language_card_latched(..., prewrite)` call replaces
+  the `prevIOAddr` argument; `RuntimeData` derives the latch from `prevIOAddr`
+  for recordings without `prewrite`.
+* `a2io-test` fails `and puts nothing on stderr` at HEAD as well (game-port
+  sweep prints "Unsupported IO location" for `$C060`). Not caused by Stage L1.
+

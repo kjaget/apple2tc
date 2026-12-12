@@ -400,6 +400,8 @@ struct RuntimeData {
     unsigned bank = 2;
     bool writeProtected = true;
     uint16_t prevIOAddr = 0;
+    /// The switch latch (a2_language_card_t::prewrite) at collection start.
+    bool prewrite = false;
   };
 
   /// Statistics.

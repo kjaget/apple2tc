@@ -186,6 +186,12 @@ std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path) {
       if ((start.bank != 1 && start.bank != 2) || prev > 0xFFFF)
         throw std::runtime_error("Invalid LanguageCardStart in " + path);
       start.prevIOAddr = (uint16_t)prev;
+      // Recordings from before the latch was stored derive it from prevIOAddr.
+      const auto pw = it->find("prewrite");
+      if (pw != it->end())
+        start.prewrite = pw->get<bool>();
+      else
+        start.prewrite = (prev & 0xFFF0) == 0xC080 && (prev & 1);
     }
   }
 
