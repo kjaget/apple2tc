@@ -8,6 +8,7 @@
 #pragma once
 
 #include "ir/ValueList.h"
+#include "ReplacementRegions.h"
 
 #include "DisassemblyReuse.h"
 #include "GenerationState.h"
@@ -589,7 +590,8 @@ public:
   static generation_state::RepresentativeMap findGenerationStateRepresentatives(
       const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len,
       std::optional<bool> disk2ROM = std::nullopt, bool inputROM = false,
-      std::shared_ptr<const RuntimeData> runData = nullptr);
+      std::shared_ptr<const RuntimeData> runData = nullptr,
+      const std::vector<replacement_regions::Fold> *folds = nullptr);
 
   /// Record the inline-string routines declared with `--inline-str`.
   void setInlineStr(std::vector<uint16_t> addrs) {

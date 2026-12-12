@@ -61,6 +61,39 @@ static void testCumulativePartialSegmentsCanonicalize() {
   check(canonicalizer.size() == 2, "only distinct states are retained");
 }
 
+// A relocation whose later parts arrive gradually: generation 1 installs the
+// first half, generation 2 records the second half. With the second half
+// folded into generation 1 (replacement-region plan, section 4.4) the two
+// generations are one state.
+static void testFoldedGradualArrivalCanonicalizes() {
+  using generation_state::Canonicalizer;
+  const generation_state::Projection initial{{0x6000, 0x6001, 0x6002, 0x6003}, {0x11, 0x11, 0x11, 0x11}};
+  auto run = [&](bool fold) {
+    Canonicalizer canonicalizer;
+    auto state = initial;
+    canonicalizer.intern(state);
+    generation_state::applySegment(state, 0x6000, {0x22, 0x22});
+    if (fold) {
+      generation_state::setProjectionByte(state, 0x6002, 0x22);
+      generation_state::setProjectionByte(state, 0x6003, 0x22);
+    }
+    canonicalizer.intern(state);
+    generation_state::applySegment(state, 0x6002, {0x22, 0x22});
+    canonicalizer.intern(state);
+    return canonicalizer.size();
+  };
+  check(run(false) == 3, "without folds each arrival is a distinct state");
+  check(run(true) == 2, "with folds the gradual arrival is one state");
+  bool threw = false;
+  try {
+    auto state = initial;
+    generation_state::setProjectionByte(state, 0x7000, 1);
+  } catch (const std::logic_error &) {
+    threw = true;
+  }
+  check(threw, "setProjectionByte rejects untouched addresses");
+}
+
 static void testRestoredStatesRetainGenerationAliases() {
   using generation_state::Canonicalizer;
   using generation_state::RepresentativeMap;
@@ -202,6 +235,7 @@ static void testGenerationObservationInterningKeepsSourceAliases() {
 
 int main() {
   testCumulativePartialSegmentsCanonicalize();
+  testFoldedGradualArrivalCanonicalizes();
   testRestoredStatesRetainGenerationAliases();
   testMappingAndBytesArePartOfState();
   testUnmappedBytesCanonicalizeWhenObservedOrWritten();

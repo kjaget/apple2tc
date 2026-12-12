@@ -22,6 +22,7 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 static std::tuple<std::vector<uint8_t>, uint16_t> loadInputBinary(const char *inputPath, bool rom) {
@@ -506,13 +507,42 @@ int main(int argc, char **argv) {
       if (sourcePaths.empty())
         sourcePaths = sortedRunDataPaths({runDataPath});
       bool firstState = true;
+      std::vector<std::vector<std::set<uint32_t>>> stateVersions;
+      (void)stateVersions;
+      const bool haveRegions = regionPlan && !regionPlan->regions.empty();
       for (const auto &sourcePath : sourcePaths) {
         a2tc_timing::Timer timing("find representatives");
+        const std::vector<replacement_regions::Fold> *folds = nullptr;
+        if (haveRegions) {
+          const auto found = regionPlan->foldsBySource.find(sourcePath);
+          if (found != regionPlan->foldsBySource.end())
+            folds = &found->second;
+        }
         const auto representativeMap = Disas::findGenerationStateRepresentatives(
             sourcePath, start, binary.data(), binary.size(), selectedDisk2ROM, rom,
-            runDataCache.get(sourcePath));
+            runDataCache.get(sourcePath), folds);
         timing.report(sourcePath.c_str());
         const auto &representatives = representativeMap.representatives;
+        if (getenv("A2TC_VERBOSE"))
+          fprintf(stderr, "Representatives for %s: %zu of %zu generations%s\n", sourcePath.c_str(),
+                  representatives.size(), representativeMap.stateToRepresentative.size(),
+                  folds ? " (folds applied)" : "");
+        if (haveRegions) {
+          // State -> region -> versions (plan section 4.6).
+          const size_t firstStateOfSource = generationStates.size();
+          stateVersions.resize(
+              firstStateOfSource + representatives.size(),
+              std::vector<std::set<uint32_t>>(regionPlan->regions.size()));
+          std::unordered_map<unsigned, size_t> stateOfRepresentative;
+          for (size_t i = 0; i < representatives.size(); ++i)
+            stateOfRepresentative[representatives[i]] = firstStateOfSource + i;
+          for (size_t g = 0; g < representativeMap.stateToRepresentative.size(); ++g) {
+            const size_t state = stateOfRepresentative.at(representativeMap.stateToRepresentative[g]);
+            for (size_t r = 0; r < regionPlan->regions.size(); ++r)
+              stateVersions[state][r].insert(
+                  regionPlan->versionOf(r, sourcePath, (uint32_t)g));
+          }
+        }
         generation_state::Projection projection;
         projection.touched = representativeMap.touched;
         for (size_t i = 0; i < representatives.size(); ++i) {

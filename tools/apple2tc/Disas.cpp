@@ -905,7 +905,8 @@ void Disas::materializeFromProjection(const generation_state::Projection &projec
 
 generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
     const std::string &runDataPath, uint16_t binaryStart, const uint8_t *binary, size_t len,
-    std::optional<bool> disk2ROM, bool inputROM, std::shared_ptr<const RuntimeData> runData) {
+    std::optional<bool> disk2ROM, bool inputROM, std::shared_ptr<const RuntimeData> runData,
+    const std::vector<replacement_regions::Fold> *folds) {
   Disas materializer(runDataPath);
   if (inputROM)
     materializer.loadROM(binary, len, true);
@@ -947,9 +948,19 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
   generation_state::RepresentativeMap result;
   result.representatives.reserve(stateCount);
   result.stateToRepresentative.reserve(stateCount);
+  size_t nextFold = 0;
   for (size_t index = 0; index < stateCount; ++index) {
     for (const auto &segment : materializer.runData_->generations[index].code)
       generation_state::applySegment(projection, segment.addr, segment.bytes);
+    // Bytes first recorded later in a replacement epoch hold their value from
+    // the start of the epoch (plan section 4.4). `folds` is sorted by generation.
+    if (folds) {
+      while (nextFold < folds->size() && (*folds)[nextFold].generation < index)
+        ++nextFold;
+      for (; nextFold < folds->size() && (*folds)[nextFold].generation == index; ++nextFold)
+        generation_state::setProjectionByte(
+            projection, (*folds)[nextFold].address, (*folds)[nextFold].value);
+    }
 
     const auto interned = canonicalizer.intern(projection);
     result.record((unsigned)index, interned);

@@ -225,6 +225,17 @@ inline void applySegment(
   }
 }
 
+/// Set one byte of a projection. The address must be touched by the projection.
+inline void setProjectionByte(Projection &projection, uint16_t address, uint8_t value) {
+  if (projection.values.size() != projection.touched.size())
+    throw std::logic_error("generation projection has mismatched touched and value counts");
+  const auto found =
+      std::lower_bound(projection.touched.begin(), projection.touched.end(), address);
+  if (found == projection.touched.end() || *found != address)
+    throw std::logic_error("projection byte address is not touched");
+  projection.values[found - projection.touched.begin()] = value;
+}
+
 inline uint64_t hashSnapshot(const Projection &projection) {
   uint64_t hash = 14695981039346656037ull;
   auto addByte = [&hash](uint8_t byte) {
