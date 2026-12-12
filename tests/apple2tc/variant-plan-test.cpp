@@ -589,5 +589,73 @@ int main() {
     std::cerr << "site union rows must read every byte at its aligned address without fallback\n";
     return EXIT_FAILURE;
   }
+
+  {
+    // Region signatures (replacement-regions plan, section 4.8).
+    replacement_regions::Region region;
+    region.lo = 0x6000;
+    region.hi = 0x600F;
+    const auto makeVersion = [](bool installed, std::vector<int16_t> content) {
+      replacement_regions::Version version;
+      version.installed = installed;
+      version.content = std::move(content);
+      return version;
+    };
+    std::vector<int16_t> a(16, 0x11), b(16, 0x11);
+    b[2] = 0x22;
+    b[5] = 0x22;
+    b[9] = 0x22;
+    region.versions = {makeVersion(true, a), makeVersion(true, b)};
+    const auto signature =
+        variant_plan::buildRegionSignature(region, replacement_regions::Options());
+    if (!signature.ok || signature.rowVersions != std::vector<int>{0, 1} ||
+        signature.values.size() != signature.sites.size() * 2 ||
+        !std::binary_search(signature.sites.begin(), signature.sites.end(), uint16_t{0x6002}) ||
+        !std::binary_search(signature.sites.begin(), signature.sites.end(), uint16_t{0x6009}) ||
+        signature.sites.size() > 3) {
+      std::cerr << "region signature must keep a distinguishing site and both fences\n";
+      return EXIT_FAILURE;
+    }
+
+    // An uninstalled version with unknown bytes cannot be compared: retried
+    // without it, with a diagnostic.
+    std::vector<int16_t> unknown(16, -1);
+    region.versions = {makeVersion(false, unknown), makeVersion(true, a), makeVersion(true, b)};
+    const auto retried =
+        variant_plan::buildRegionSignature(region, replacement_regions::Options());
+    if (!retried.ok || retried.rowVersions != std::vector<int>{1, 2} ||
+        retried.diagnostics.size() != 1 ||
+        retried.diagnostics[0].find("pre-installation") == std::string::npos) {
+      std::cerr << "uninstalled row with unknown bytes must trigger the retry\n";
+      return EXIT_FAILURE;
+    }
+
+    // Identical known bytes cannot be told apart: the region is dropped.
+    region.versions = {makeVersion(true, a), makeVersion(true, a)};
+    if (variant_plan::buildRegionSignature(region, replacement_regions::Options()).ok) {
+      std::cerr << "identical versions must not get a signature\n";
+      return EXIT_FAILURE;
+    }
+  }
+
+  {
+    // Region-local opcode evidence (plan section 4.7).
+    variant_plan::OpcodeEvidence global;
+    global.changedOpcodes[0x6000] = {0xA9, 0xA2}; // explained by the versions
+    global.changedOpcodes[0x6001] = {0xA9, 0xA2, 0xEA}; // 0xEA is unexplained
+    global.changedOpcodes[0x7000] = {0x01, 0x02};       // outside the region
+    global.executedOpcodes[0x6000] = {0xA9};
+    const std::vector<std::vector<int16_t>> contents{{0xA9, 0xA9}, {0xA2, 0xA2}};
+    const auto evidence = variant_plan::deriveRegionEvidence(
+        global, 0x6000, 0x6001, {{0x6000, {0xA9}}, {0x6001, {0xA9}}},
+        {{0x6000, {0xA9, 0xA2}}, {0x6001, {0xA9, 0xA2, 0xEA}}}, contents, 0);
+    if (evidence.changedOpcodes.count(0x6000) ||
+        !evidence.changedOpcodes.count(0x6001) ||
+        evidence.changedOpcodes.at(0x6001) != std::set<uint8_t>{0xA9, 0xEA} ||
+        !evidence.changedOpcodes.count(0x7000) || !evidence.executedOpcodes.count(0x6000)) {
+      std::cerr << "region evidence must drop explained variation and keep unexplained\n";
+      return EXIT_FAILURE;
+    }
+  }
   return EXIT_SUCCESS;
 }

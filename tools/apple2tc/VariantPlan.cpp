@@ -177,7 +177,8 @@ std::set<uint16_t> computeDynamicOperands(
 
 Planner collectVirtualBlocks(
     const std::vector<Disas *> &states, const std::set<uint16_t> &variableSites,
-    const std::set<uint16_t> &dynamicOperands) {
+    const std::set<uint16_t> &dynamicOperands,
+    const std::function<bool(uint16_t)> &ownsSourceBlock) {
   Planner planner;
   planner.virtualBlocks.resize(states.size());
   planner.stateSourceSlots.resize(states.size());
@@ -186,6 +187,8 @@ Planner collectVirtualBlocks(
     for (auto handle : state->compactBlocks()) {
       const auto &block = state->compactBlock(handle);
       const uint16_t entry = static_cast<uint16_t>(block.addr());
+      if (ownsSourceBlock && !ownsSourceBlock(entry))
+        continue;
       if (state->canDecodeCode(entry))
         sharedBlockEntries.insert(entry);
     }
@@ -195,6 +198,8 @@ Planner collectVirtualBlocks(
     for (auto handle : state.compactBlocks()) {
       const auto &block = state.compactBlock(handle);
       if (!state.canDecodeCode(static_cast<uint16_t>(block.addr())))
+        continue;
+      if (ownsSourceBlock && !ownsSourceBlock(static_cast<uint16_t>(block.addr())))
         continue;
 
       const auto &borrowedInstructions = block.instructions(&state);

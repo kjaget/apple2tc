@@ -486,6 +486,14 @@ struct KnownDataRange {
 /// addresses hexadecimal with an optional '$' prefix; '#' starts a comment.
 std::vector<KnownDataRange> loadKnownData(const std::string &path);
 
+/// The replacement regions of a generation run and which versions of each
+/// region every representative state holds (plan section 4.6).
+struct RegionLayout {
+  const replacement_regions::Plan *plan = nullptr;
+  /// state -> region -> versions
+  std::vector<std::vector<std::set<uint32_t>>> stateVersions;
+};
+
 class Disas {
 public:
   struct GenerationWarnings {
@@ -692,7 +700,8 @@ public:
                               const std::vector<uint8_t> &initialBytes,
                               bool disk2ROM, bool inputROM,
                               const std::map<uint16_t, std::set<uint8_t>>
-                                  &streamedOpcodeEvidence);
+                                  &streamedOpcodeEvidence,
+                              const RegionLayout *layout = nullptr);
   void printMemoryDeclarations(FILE *f);
   void printMemoryInitialization(FILE *f);
   void printMemoryDefinitions(FILE *f);

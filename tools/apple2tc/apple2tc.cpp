@@ -493,6 +493,8 @@ int main(int argc, char **argv) {
     }
     std::vector<std::shared_ptr<Disas>> generationStates;
     std::map<uint16_t, std::set<uint8_t>> streamedOpcodeEvidence;
+    RegionLayout regionLayout;
+    auto &stateVersions = regionLayout.stateVersions;
     uint64_t materializeElapsedMs = 0;
     uint64_t runElapsedMs = 0;
     uint64_t compactElapsedMs = 0;
@@ -507,8 +509,6 @@ int main(int argc, char **argv) {
       if (sourcePaths.empty())
         sourcePaths = sortedRunDataPaths({runDataPath});
       bool firstState = true;
-      std::vector<std::vector<std::set<uint32_t>>> stateVersions;
-      (void)stateVersions;
       const bool haveRegions = regionPlan && !regionPlan->regions.empty();
       for (const auto &sourcePath : sourcePaths) {
         a2tc_timing::Timer timing("find representatives");
@@ -528,6 +528,7 @@ int main(int argc, char **argv) {
                   representatives.size(), representativeMap.stateToRepresentative.size(),
                   folds ? " (folds applied)" : "");
         if (haveRegions) {
+          regionLayout.plan = &*regionPlan;
           // State -> region -> versions (plan section 4.6).
           const size_t firstStateOfSource = generationStates.size();
           stateVersions.resize(
@@ -651,7 +652,8 @@ int main(int argc, char **argv) {
         a2tc_timing::Timer emitTiming("emit");
         generationStates.front()->printSimpleCGeneration(
             stdout, states, start, binary, *selectedDisk2ROM, rom,
-            streamedOpcodeEvidence);
+            streamedOpcodeEvidence,
+            regionPlan && !regionPlan->regions.empty() ? &regionLayout : nullptr);
         emitTiming.report();
       } else {
         dis->printSimpleC(stdout);

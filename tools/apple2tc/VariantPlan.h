@@ -9,11 +9,14 @@
 
 #include "apple2tc/d6502.h"
 #include "GenerationState.h"
+#include "ReplacementRegions.h"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -340,9 +343,12 @@ struct DynamicOperandStats {
 std::set<uint16_t> computeDynamicOperands(
     const std::vector<Disas *> &states,
     DynamicOperandStats *stats = nullptr);
+/// \p ownsSourceBlock, when set, skips the source blocks whose entry it rejects
+/// (replacement-region units plan only the entries inside their region).
 Planner collectVirtualBlocks(
     const std::vector<Disas *> &states, const std::set<uint16_t> &variableSites,
-    const std::set<uint16_t> &dynamicOperands);
+    const std::set<uint16_t> &dynamicOperands,
+    const std::function<bool(uint16_t)> &ownsSourceBlock = {});
 inline void addSourceBlock(
     Planner &planner, size_t stateIndex, BlockInstructions block,
     const std::set<uint16_t> &variableSites, const std::set<uint16_t> &dynamicOperands,
@@ -848,6 +854,131 @@ inline void addBorrowedBlockView(
   stateBlocks.insert(
       stateBlocks.end(), std::make_move_iterator(virtualBlocks.begin()),
       std::make_move_iterator(virtualBlocks.end()));
+}
+
+/// Opcode evidence for one version of a replacement region (plan section 4.7).
+/// \p global is the evidence over every state; its entries outside [lo, hi] are
+/// kept. For each pc in the region that is variable globally, the unit-local
+/// values are: \p localOpcodes (opcodes seen in the unit's states and in the
+/// generations of the version's epochs, and the input image byte for an
+/// epoch-0 version), the version's own content byte, and the recording-wide
+/// values in \p recordingOpcodes that no version's content explains. The pc stays
+/// variable only if more than one value remains.
+inline OpcodeEvidence deriveRegionEvidence(
+    const OpcodeEvidence &global, uint16_t lo, uint16_t hi,
+    const std::map<uint16_t, std::set<uint8_t>> &localOpcodes,
+    const std::map<uint16_t, std::set<uint8_t>> &recordingOpcodes,
+    const std::vector<std::vector<int16_t>> &versionContents, size_t version) {
+  OpcodeEvidence evidence;
+  evidence.executedOpcodes = global.executedOpcodes;
+  for (const auto &[pc, values] : global.changedOpcodes) {
+    if (pc < lo || pc > hi) {
+      evidence.changedOpcodes.emplace(pc, values);
+      continue;
+    }
+    std::set<uint8_t> local;
+    if (const auto found = localOpcodes.find(pc); found != localOpcodes.end())
+      local.insert(found->second.begin(), found->second.end());
+    const size_t index = pc - lo;
+    if (version < versionContents.size() && versionContents[version][index] >= 0)
+      local.insert(static_cast<uint8_t>(versionContents[version][index]));
+    if (const auto found = recordingOpcodes.find(pc); found != recordingOpcodes.end()) {
+      for (uint8_t opcode : found->second) {
+        bool explained = false;
+        for (const auto &content : versionContents)
+          explained |= content[index] == opcode;
+        if (!explained)
+          local.insert(opcode);
+      }
+    }
+    if (local.size() > 1)
+      evidence.changedOpcodes.emplace(pc, std::move(local));
+  }
+  return evidence;
+}
+
+/// Run-time selector for one replacement region (plan section 4.8).
+struct RegionSignature {
+  bool ok = false;
+  std::vector<uint16_t> sites;
+  /// Row-major: one row of sites.size() bytes per entry of rowVersions.
+  std::vector<uint8_t> values;
+  std::vector<int> rowVersions;
+  std::vector<std::string> diagnostics;
+};
+
+inline RegionSignature buildRegionSignature(
+    const replacement_regions::Region &region, const replacement_regions::Options &options) {
+  RegionSignature result;
+  const auto attempt = [&](bool includeUninstalled) -> bool {
+    std::vector<size_t> rows;
+    for (size_t v = 0; v < region.versions.size(); ++v)
+      if (includeUninstalled || region.versions[v].installed)
+        rows.push_back(v);
+    if (rows.size() < 2)
+      return false;
+    std::vector<uint16_t> candidates;
+    for (uint32_t address = region.lo;
+         address <= region.hi && candidates.size() < options.maxSignatureCandidates; ++address) {
+      const size_t index = address - region.lo;
+      bool known = true, differs = false;
+      for (size_t row : rows) {
+        const int16_t byte = region.versions[row].content[index];
+        known &= byte >= 0;
+        differs |= byte != region.versions[rows.front()].content[index];
+      }
+      if (known && differs)
+        candidates.push_back(static_cast<uint16_t>(address));
+    }
+    if (candidates.empty())
+      return false;
+    SiteObservations observations;
+    observations.bodyIds.resize(rows.size());
+    observations.bytes.resize(rows.size() * candidates.size());
+    for (size_t i = 0; i < rows.size(); ++i)
+      setSiteObservation(
+          observations, i, candidates, static_cast<int>(rows[i]), [&](uint16_t address) {
+            return static_cast<uint8_t>(region.versions[rows[i]].content[address - region.lo]);
+          });
+    EntrySiteTable table = buildEntrySiteTable(candidates, observations);
+    if (table.kind != SiteTableKind::Table)
+      return false;
+    std::vector<uint16_t> sites = table.addrs;
+    // Fences: the outermost candidates make a partly copied version unlikely to match.
+    for (uint16_t fence : {candidates.front(), candidates.back()})
+      if (sites.size() < 8 && !std::binary_search(sites.begin(), sites.end(), fence)) {
+        sites.insert(std::lower_bound(sites.begin(), sites.end(), fence), fence);
+      }
+    result.sites = sites;
+    result.values.clear();
+    result.rowVersions.clear();
+    for (size_t row : rows) {
+      result.rowVersions.push_back(static_cast<int>(row));
+      for (uint16_t site : sites)
+        result.values.push_back(static_cast<uint8_t>(region.versions[row].content[site - region.lo]));
+    }
+    return true;
+  };
+
+  char text[128];
+  if (attempt(true)) {
+    result.ok = true;
+    return result;
+  }
+  const bool hasUninstalled = std::any_of(
+      region.versions.begin(), region.versions.end(),
+      [](const replacement_regions::Version &version) { return !version.installed; });
+  if (hasUninstalled && attempt(false)) {
+    snprintf(text, sizeof(text), "pre-installation entry is not detectable for region $%04X",
+             region.lo);
+    result.diagnostics.push_back(text);
+    result.ok = true;
+    return result;
+  }
+  snprintf(text, sizeof(text), "region $%04X-$%04X dropped: its versions have no signature",
+           region.lo, region.hi);
+  result.diagnostics.push_back(text);
+  return result;
 }
 
 inline std::set<uint16_t> variableSites(const OpcodeEvidence &evidence) {

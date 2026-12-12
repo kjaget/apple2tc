@@ -69,7 +69,8 @@ static bool stateEmitsObservation(
 static void markUnmaterializedFirstObservations(
     const std::vector<Disas *> &states, const variant_plan::Planner &planner,
     const std::set<uint16_t> &dynamicOperands,
-    const std::function<void(uint16_t, const std::string &)> &markUnsupported) {
+    const std::function<void(uint16_t, const std::string &)> &markUnsupported,
+    const std::function<bool(uint16_t, const ObservedInstruction &)> &considerObservation = {}) {
   struct Site {
     size_t stateIndex;
     uint16_t entry;
@@ -94,6 +95,8 @@ static void markUnmaterializedFirstObservations(
       }
 
     for (const auto &[pc, observed] : *recording->firstInstructions) {
+      if (considerObservation && !considerObservation(pc, observed))
+        continue;
       const auto sites = sitesByPC.find(pc);
       if (sites == sitesByPC.end())
         continue;
@@ -311,6 +314,15 @@ struct UnitSpec {
   std::optional<size_t> region;     // empty for the common unit
   uint32_t version = 0;
   std::function<bool(uint16_t)> ownsEntry; // entry PC ownership; empty owns everything
+  /// Evidence to plan with instead of collecting it from the unit's states
+  /// (region units derive theirs from the common unit's, section 4.7).
+  std::optional<variant_plan::OpcodeEvidence> evidence;
+  /// Dynamic operands of the common unit that apply to this unit as well.
+  const std::set<uint16_t> *extraDynamicOperands = nullptr;
+  /// Which first-observed instructions count for this unit; empty means all.
+  std::function<bool(uint16_t, const ObservedInstruction &)> considerObservation;
+  /// Common unit only: whether an address is inside a replacement region.
+  std::function<bool(uint16_t)> inReplacementRegion;
 };
 
 struct UnitContext {
@@ -348,11 +360,13 @@ struct EmitHooks {
 
 static UnitPlan planUnit(
     const std::vector<Disas *> &states, const UnitSpec &spec, const UnitContext &context) {
-  (void)spec;
+  const auto owns = [&](uint16_t entry) { return !spec.ownsEntry || spec.ownsEntry(entry); };
   UnitPlan unit;
   unit.states = states;
   variant_plan::OpcodeEvidence &sharedEvidence = unit.sharedEvidence;
-  {
+  if (spec.evidence) {
+    sharedEvidence = *spec.evidence;
+  } else {
     a2tc_timing::Timer timing("opcode evidence");
     sharedEvidence =
         variant_plan::collectOpcodeEvidence(
@@ -366,6 +380,8 @@ static UnitPlan planUnit(
     a2tc_timing::Timer timing("dynamic operands");
     dynamicOperands = variant_plan::computeDynamicOperands(
         states, &dynamicOperandStats);
+    if (spec.extraDynamicOperands)
+      dynamicOperands.insert(spec.extraDynamicOperands->begin(), spec.extraDynamicOperands->end());
     timing.report();
   }
   unit.variableSites = variant_plan::variableSites(sharedEvidence);
@@ -374,7 +390,7 @@ static UnitPlan planUnit(
   {
     a2tc_timing::Timer timing("virtual blocks");
     planner =
-        variant_plan::collectVirtualBlocks(states, variableSites, dynamicOperands);
+        variant_plan::collectVirtualBlocks(states, variableSites, dynamicOperands, spec.ownsEntry);
     timing.report();
   }
   variant_plan::BodyInventory &bodies = unit.bodies;
@@ -415,7 +431,7 @@ static UnitPlan planUnit(
     for (auto handle : state->compactBlocks()) {
       const auto &block = state->compactBlock(handle);
       const uint16_t entry = static_cast<uint16_t>(block.addr());
-      if (!state->canDecodeCode(entry))
+      if (!state->canDecodeCode(entry) || !owns(entry))
         continue;
       const CompactAsmBlock *baseBlock = base.findCompactBlock(entry);
       if (entry >= 0xC000 && !baseBlock) {
@@ -449,7 +465,7 @@ static UnitPlan planUnit(
     for (auto handle : state->compactBlocks()) {
       const auto &block = state->compactBlock(handle);
       const uint16_t entry = static_cast<uint16_t>(block.addr());
-      if (!state->canDecodeCode(entry))
+      if (!state->canDecodeCode(entry) || !owns(entry))
         continue;
       if (entry >= 0xC000 &&
           !supportedROMByte(context.disk2ROM, context.inputROM, context.initialAddress, entry))
@@ -459,6 +475,8 @@ static UnitPlan planUnit(
           markUnsupported(entry, "observed code byte mismatch");
         for (unsigned offset = 0; offset < instruction.size; ++offset) {
           const uint16_t address = static_cast<uint16_t>(pc + offset);
+          if (spec.inReplacementRegion && spec.inReplacementRegion(address))
+            markUnsupported(entry, "block crosses replacement region boundary");
           if (entry >= 0xC000 &&
               !supportedROMByte(context.disk2ROM, context.inputROM, context.initialAddress, address))
             markUnsupported(entry, "unsupported ROM/I-O instruction byte");
@@ -469,7 +487,8 @@ static UnitPlan planUnit(
       }
     }
   if (multipleSources)
-    markUnmaterializedFirstObservations(states, planner, dynamicOperands, markUnsupported);
+    markUnmaterializedFirstObservations(
+        states, planner, dynamicOperands, markUnsupported, spec.considerObservation);
   for (const auto &[entry, source] : introducedBlocks) {
     if (unsupported.count(entry))
       continue;
@@ -635,13 +654,92 @@ static void emitUnitCases(
   }
 }
 
+/// Opcode evidence for version \p version of region \p regionIndex (plan 4.7):
+/// the common unit's evidence with the region's variation reduced to what the
+/// version's own states, generations and image bytes show.
+static variant_plan::OpcodeEvidence regionUnitEvidence(
+    const std::vector<Disas *> &unitStates, const replacement_regions::Plan &plan,
+    size_t regionIndex, uint32_t version, const UnitPlan &common, const UnitContext &context) {
+  const replacement_regions::Region &region = plan.regions.at(regionIndex);
+  const auto inCandidates = [&](uint16_t pc) {
+    return pc >= region.lo && pc <= region.hi && common.sharedEvidence.changedOpcodes.count(pc);
+  };
+  std::map<uint16_t, std::set<uint8_t>> local, recording;
+  // 1. opcodes in the unit's own decoded blocks
+  for (const Disas *state : unitStates)
+    for (auto handle : state->compactBlocks()) {
+      const auto &block = state->compactBlock(handle);
+      if (!state->canDecodeCode(static_cast<uint16_t>(block.addr())))
+        continue;
+      for (const auto &[pc, inst] : block.instructions(state)) {
+        (void)inst;
+        if (inCandidates(pc) && state->memoryWritability(pc).has_value())
+          local[pc].insert(state->peek(pc));
+      }
+    }
+  std::map<std::string, const RuntimeData *> runDataBySource;
+  for (const Disas *state : unitStates)
+    if (state->getRunData())
+      runDataBySource.emplace(state->runDataPath(), state->getRunData());
+  for (const auto &[path, runData] : runDataBySource) {
+    // 2. bytes written by generations of this version's epochs
+    for (size_t g = 0; g < runData->generations.size(); ++g) {
+      if (plan.versionOf(regionIndex, path, static_cast<uint32_t>(g)) != version)
+        continue;
+      for (const auto &segment : runData->generations[g].code)
+        for (size_t offset = 0; offset < segment.bytes.size(); ++offset) {
+          const uint16_t address = static_cast<uint16_t>(segment.addr + offset);
+          if (inCandidates(address))
+            local[address].insert(segment.bytes[offset]);
+        }
+    }
+    // 3. recording-wide opcodes (kept only where no version explains them)
+    for (const auto &[pc, values] : runData->instructionEvidence.opcodes)
+      if (inCandidates(pc))
+        recording[pc].insert(values.begin(), values.end());
+    if (runData->firstInstructions)
+      for (const auto &[pc, instruction] : *runData->firstInstructions)
+        if (inCandidates(pc))
+          recording[pc].insert(instruction.bytes.d[0]);
+  }
+  for (const auto &[pc, values] : context.streamedOpcodeEvidence)
+    if (inCandidates(pc))
+      recording[pc].insert(values.begin(), values.end());
+  // 4. the input image byte, for a version that was present from the start
+  const auto &provenance = region.versions.at(version).provenance;
+  const bool fromStart = std::any_of(provenance.begin(), provenance.end(), [](const auto &entry) {
+    return std::get<1>(entry) == 0;
+  });
+  if (fromStart)
+    for (const auto &[pc, values] : common.sharedEvidence.changedOpcodes) {
+      (void)values;
+      const size_t offset = static_cast<size_t>(pc) - context.initialAddress;
+      if (inCandidates(pc) && pc >= context.initialAddress && offset < context.initialBytes.size())
+        local[pc].insert(context.initialBytes[offset]);
+    }
+  std::vector<std::vector<int16_t>> contents;
+  for (const auto &candidate : region.versions)
+    contents.push_back(candidate.content);
+  return variant_plan::deriveRegionEvidence(
+      common.sharedEvidence, region.lo, region.hi, local, recording, contents, version);
+}
+
+struct RegionUnits {
+  size_t regionIndex;
+  variant_plan::RegionSignature signature;
+  /// Planned units by version id; absent for versions without states.
+  std::map<uint32_t, UnitPlan> units;
+};
+
 class SimpleCGenerationPlan {
 public:
   SimpleCGenerationPlan(const std::vector<Disas *> &states, uint16_t initialAddress,
                         const std::vector<uint8_t> &initialBytes,
-                        const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence)
+                        const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence,
+                        const RegionLayout *layout)
       : states_(states), initialAddress_(initialAddress),
-        initialBytes_(initialBytes), streamedOpcodeEvidence_(streamedOpcodeEvidence) {}
+        initialBytes_(initialBytes), streamedOpcodeEvidence_(streamedOpcodeEvidence),
+        layout_(layout) {}
   void emitKeyed(FILE *f, bool disk2ROM, bool inputROM);
 
 private:
@@ -649,12 +747,14 @@ private:
   uint16_t initialAddress_;
   const std::vector<uint8_t> &initialBytes_;
   const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence_;
+  const RegionLayout *layout_;
 };
 
 void Disas::printSimpleCGeneration(
     FILE *f, const std::vector<Disas *> &states, uint16_t initialAddress,
     const std::vector<uint8_t> &initialBytes, bool disk2ROM, bool inputROM,
-    const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence) {
+    const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence,
+    const RegionLayout *layout) {
   std::shared_ptr<CompactAsmBlockStore> blockStore;
   for (Disas *state : states)
     if (state->compactAsmBlockStore()) {
@@ -667,15 +767,97 @@ void Disas::printSimpleCGeneration(
     state->setCompactAsmBlockStore(blockStore);
   for (Disas *state : states)
     state->compactGenerationBlocks();
-  SimpleCGenerationPlan(states, initialAddress, initialBytes, streamedOpcodeEvidence)
+  SimpleCGenerationPlan(states, initialAddress, initialBytes, streamedOpcodeEvidence, layout)
       .emitKeyed(f, disk2ROM, inputROM);
 }
 
 void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   const UnitContext context{initialAddress_, initialBytes_, streamedOpcodeEvidence_, disk2ROM,
                             inputROM};
+  // Replacement regions: a region whose versions have no signature is dropped
+  // and stays with the common unit.
+  std::vector<RegionUnits> regionUnits;
+  std::vector<std::pair<uint16_t, uint16_t>> activeRegions;
+  const bool verboseRegions = [] {
+    const char *verbose = std::getenv("A2TC_VERBOSE");
+    return verbose && verbose[0] == '1' && verbose[1] == '\0';
+  }();
+  if (layout_ && layout_->plan) {
+    const replacement_regions::Options regionOptions;
+    for (size_t r = 0; r < layout_->plan->regions.size(); ++r) {
+      const auto &region = layout_->plan->regions[r];
+      auto signature = variant_plan::buildRegionSignature(region, regionOptions);
+      if (verboseRegions)
+        for (const auto &diagnostic : signature.diagnostics)
+          fprintf(stderr, "Replacement region: %s\n", diagnostic.c_str());
+      if (!signature.ok)
+        continue;
+      regionUnits.push_back({r, std::move(signature), {}});
+      activeRegions.emplace_back(region.lo, region.hi);
+    }
+  }
+  const auto inActiveRegion = [&](uint16_t address) {
+    for (const auto &[lo, hi] : activeRegions)
+      if (address >= lo && address <= hi)
+        return true;
+    return false;
+  };
   UnitSpec commonSpec;
+  if (!activeRegions.empty()) {
+    commonSpec.ownsEntry = [&](uint16_t entry) { return !inActiveRegion(entry); };
+    commonSpec.inReplacementRegion = inActiveRegion;
+  }
   UnitPlan unit = planUnit(states_, commonSpec, context);
+  for (RegionUnits &entry : regionUnits) {
+    const auto &region = layout_->plan->regions[entry.regionIndex];
+    std::set<uint16_t> outsideDynamicOperands;
+    for (uint16_t pc : unit.dynamicOperands)
+      if (pc < region.lo || pc > region.hi)
+        outsideDynamicOperands.insert(pc);
+    for (uint32_t version : entry.signature.rowVersions) {
+      if (!region.versions[version].installed)
+        continue;
+      std::vector<Disas *> unitStates;
+      for (size_t i = 0; i < states_.size(); ++i)
+        if (layout_->stateVersions.at(i).at(entry.regionIndex).count(version))
+          unitStates.push_back(states_[i]);
+      if (unitStates.empty())
+        continue;
+      a2tc_timing::Timer timing("region unit planning");
+      UnitSpec spec;
+      spec.region = entry.regionIndex;
+      spec.version = version;
+      spec.ownsEntry = [lo = region.lo, hi = region.hi](uint16_t pc) { return pc >= lo && pc <= hi; };
+      spec.evidence = regionUnitEvidence(
+          unitStates, *layout_->plan, entry.regionIndex, version, unit, context);
+      spec.extraDynamicOperands = &outsideDynamicOperands;
+      spec.considerObservation = [&region, version](uint16_t pc, const ObservedInstruction &seen) {
+        const auto &content = region.versions[version].content;
+        const CPUInst inst = decodeInst(pc, seen.bytes);
+        for (unsigned offset = 0; offset < inst.size; ++offset) {
+          const uint32_t address = static_cast<uint32_t>(pc) + offset;
+          if (address < region.lo || address > region.hi)
+            continue;
+          const int16_t known = content[address - region.lo];
+          if (known >= 0 && known != seen.bytes.d[offset])
+            return false;
+        }
+        return true;
+      };
+      UnitPlan planned = planUnit(unitStates, spec, context);
+      timing.report();
+      if (verboseRegions)
+        fprintf(stderr,
+                "Region $%04X-$%04X version %u: states=%zu bodies=%zu unsupported_entries=%zu\n",
+                region.lo, region.hi, version, unitStates.size(), planned.bodies.bodySource.size(),
+                planned.unsupported.size());
+      if (verboseRegions)
+        for (const auto &[unsupportedEntry, reason] : planned.unsupported)
+          fprintf(stderr, "Unsupported local generation at $%04X: %s (region version %u)\n",
+                  unsupportedEntry, reason.c_str(), version);
+      entry.units.emplace(version, std::move(planned));
+    }
+  }
   const auto &sharedEvidence = unit.sharedEvidence;
   (void)sharedEvidence;
   const auto &dynamicOperands = unit.dynamicOperands;
