@@ -1492,6 +1492,43 @@ can continue. Attempt so far, not yet complete:
   local-generation problem and must be investigated before this fixture can
   isolate G2. Not fixed.
 
+**Update (2026-12-12, final): G2 waived; fix documented, not implemented.**
+The user chose option (b). Later attempts, all with the current generator:
+- *Loop fixture* (`tests/generation-region-mid-routine.s`, untracked): pass 2
+  rewrites `$6006` from LDA to LDX inside a loop block. Region forms at
+  `$6000-$6019`. Outputs match the interpreter in both modes. The earlier
+  "divergence" was a harness artifact: `$6006` has a block-entry marker from
+  version A's path, but in version B's copy it is interior, so the PC-sequence
+  check fails even though RAM and registers match.
+- *Single-run fixture*: the store writes LDX over a later LDA in one block. No
+  region forms. Both modes match.
+- *Two-version fixture (`v4`)*: region forms at `$6008-$601C`. Signature sites
+  are `$6000` and `$601C` (fences plus the distinguishing byte). The store at
+  `$6003` writes `$6008`, which is not a site, so no `recheck` is emitted.
+  Outputs match in both modes.
+
+Why the bug is not reproduced: the local variant tables already cover
+mid-block rewrites whose new opcode was executed in the same run. The 12.3
+item 2 path needs a store that hits a signature site, with the new bytes
+being a different version's content. Doing that requires rewriting every
+signature-differing byte in the same block. A partial rewrite falls under the
+accepted limit in 4.11, so it tests that limit rather than G2.
+
+**Expected fix (not implemented):** in `PrintSimpleC.cpp` `emitUnitCases()`
+(or `VariantPlan.h` `splitVirtualBlock()`), a region unit's virtual-block
+splitter also treats the region's signature sites as suffix sites. A store that
+may hit a signature byte then ends its virtual block (`s_pc = next; break;`),
+so the `recheck` at the top of the version loop runs before any further
+instruction is decoded from the old version. Acceptance fixture: a version whose
+block rewrites its own signature byte to another version's content, followed
+by an instruction whose old and new opcodes give different RAM. It must fail
+without the fix and pass with it.
+
+**Status:** G2 is waived by the user for the language-card work (L4 onward).
+Until the fix is implemented, a region's version can execute stale code after a
+mid-block store to its signature. The language-card plan's store units
+(Section 5.5) use the same splitter, so this limit applies to them as well.
+
 ## 12. Code review of R0-R9 (2026-12-12)
 
 Review of commits `006c6cc..5ae8058` against Sections 4-6.

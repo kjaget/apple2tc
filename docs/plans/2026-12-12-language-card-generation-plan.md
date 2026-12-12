@@ -1156,7 +1156,7 @@ work starts.
 | Gate | Regions-plan item | Needed by | Why |
 | --- | --- | --- | --- |
 | G1 | Gate 2 review (Stage R9): `UnitSpec`/`UnitPlan` accepted as the unit abstraction | L4 | **Closed 2026-12-12** (regions plan 11.6) |
-| G2 | 12.3 item 2: mid-routine re-dispatch (signature sites as extra suffix sites in `splitVirtualBlock()`) | L4 | **Open: deferred 2026-12-12.** Fix documented, not implemented; wait for real code that shows the pattern. This plan says L4 needs G2 first, so L4 needs an explicit waiver. The mapping split uses the same splitter |
+| G2 | 12.3 item 2: mid-routine re-dispatch (signature sites as extra suffix sites in `splitVirtualBlock()`) | L4 | **Waived by the user 2026-12-12.** Fix documented (regions plan 11.6), not implemented. Attempts and why the bug did not reproduce are recorded there. Store units use the same splitter, so the limit applies to L4 |
 | G3 | 11.5 item 1: parity harness (start state, key offset) | L7 full frame-hash parity | Generated disk-boot builds differ from `a2run` from frame 0 for reasons unrelated to the card (Section 3.2) |
 | G4 | 11.5 item 3: key-driven recordings (EOS mission load, pinball play) | L7 depth, L10 | Evidence of further card-RAM loads and overlays |
 | G5 | 12.3 item 4: region-unit counters in `A2TC_TIMING` | L5 counters | Store units report through the same counters |
@@ -1429,9 +1429,8 @@ are in the commit message and Section 10.1.
 
 ### 11.5 Decisions and status (2026-12-12)
 
-* **Gates.** G1 closed (regions plan 11.6). G2 deferred: the fix is documented
-  but not implemented. This plan says L4 needs G2 first, so L4 is blocked until
-  you waive G2 or real code forces the fix.
+* **Gates.** G1 closed (regions plan 11.6). G2 waived (regions plan 11.6): the
+  fix is documented, not implemented, and L4 proceeds.
 * **Pinball_3.** Option (a), accepted as partly met. Re-check when L4 starts.
 * **Decided.** LD1 (II+ model), LD2, LD3, LD4 (reject old recordings), LD5
   (accept the L1 behaviour change), LD8 (`--rom` inference stays on), and D7
