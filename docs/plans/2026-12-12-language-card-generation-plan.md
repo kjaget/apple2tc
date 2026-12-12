@@ -1,0 +1,1143 @@
+# Language-card generation: Phase 4 implementation plan
+
+Status: plan only (2026-12-12). Nothing in this document is implemented yet.
+This plan implements Phase 4 ("language-card generation") of the
+[generation follow-up plan](2026-12-11-generation-follow-up-plan.md#phase-4-language-card-generation).
+It builds on the unit machinery of the
+[replacement-regions plan](2026-12-12-replacement-regions-plan.md) (Phase 2) and
+resolves the ROM questions that plan left open (Section 5.10). Section 7 lists
+the stages and the work in them that is gated by the replacement-regions plan.
+Section 9 lists the decisions that need user approval. Write it so that it can
+be followed stage by stage by an implementer who has not seen the planning
+session.
+
+## 1. Goal
+
+Generation-aware Simple C rejects any recording in which a program writes to
+`$D000-$FFFF` and then executes the written bytes:
+
+```text
+*** FATAL: generation 1 does not support writes to $C100-$FFFF (segment at $E000)
+```
+
+On an Apple II with a language card (a II+ with the 16K card, or any IIe),
+`$D000-$FFFF` is not ROM. It is a window onto one of several physical memories,
+chosen by soft switches at `$C080-$C08F`. Programs load code into that RAM and
+run it: DOS 3.3 on every 64K boot, EOS for much of its runtime code.
+
+The goal is that generation output:
+
+1. runs programs that write to, and execute from, language-card RAM, with the
+   same memory, register and cycle behaviour as the interpreter;
+2. selects the right code at an upper-memory PC from the **current mapping**
+   (ROM, RAM bank 1 or RAM bank 2 at `$D000-$DFFF`, ROM or RAM at
+   `$E000-$FFFF`), and inside one physical memory from its bytes, using the
+   machinery that already exists for main RAM;
+3. reuses the a2io language-card implementation for every mapping decision,
+   at collection time, at generation time and in the generated program, rather
+   than reimplementing it in `apple2tc`;
+4. fails closed whenever the program executes upper-memory code under a mapping,
+   or with bytes, that the recording does not cover;
+5. leaves output byte-identical for programs that never read code from
+   language-card RAM, unless a decision in Section 9 says otherwise.
+
+## 2. Background
+
+### 2.1 The hardware
+
+Source: *Apple IIe Technical Reference Manual*, Chapter 4, "Bank-Switched
+Memory", pp. 79-83 (PDF pages 9-13 of
+<http://www.applelogic.org/files/AIIETECHREF2.pdf>). The scan is image-only;
+the facts below were read from the page images.
+
+Second source, for the II+ card that a2io models (LD1): *Apple Language Card
+Installation and Operation Manual* (030-0217-B), Appendix D, "Language Card
+Control Codes", pp. 26-27, and Appendix E, "Functional Block Diagram", p. 28
+(PDF pages 31-33 of
+<https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Language%20Cards/Apple%20Language%20Card/Manuals/Apple%20Language%20Card%20Installation%20and%20Operation%20Manual.pdf>,
+also image-only). Where it adds to or settles a point, the bullet says "(LC
+manual)".
+
+Third source: *Circuit Schematic, Language Card*, 050-0019-01 rev 01 (1979),
+<https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/hardware/storage/memory/Apple%20Language%20Card%20-%20Schematics%20050-0019-01.pdf>,
+page 2 (one 1-bit scan, 7997x12270). Read by cropping and zooming the
+image; nets were traced by eye, so they are marked "(schematic)" only where
+the trace was unambiguous. Findings:
+
+* The switch state is held in a **74LS175 quad D flip-flop (D4)**. All four
+  flip-flops share one clock (pin 9) and one clear (pin 1). The clock net
+  traces directly to bus pin 41, **DEVICE SELECT** (low only for
+  `$C080-$C08F`, slot 0). The clear net is `POC`, the card's power-on clear.
+  So the card's state changes **only** on a `$C08x` access, and only power-on
+  resets it. Opcode fetches, `$D000-$FFFF` accesses and other I/O cannot
+  affect the sequence. This settles the point the manuals only implied.
+* Bus pin 18, **R/W**, goes through 74LS08 AND gates (D5) into the
+  flip-flops' D inputs, together with address-derived signals. The card
+  therefore distinguishes reads from writes when it updates its state; a
+  write is not treated as a read.
+* No gate compares an access's address with the previous one. The only state
+  between accesses is the flip-flops. This is consistent with the
+  "pre-write" model (an odd read arms the card; a second odd read while
+  armed write-enables), in which `$C081` followed by `$C083` write-enables.
+  The exact gate equations were not traced, so the plan does not depend on
+  them (see the permissive rule below and LD2).
+
+* `$D000-$FFFF` maps 12K of ROM or 16K of RAM. The RAM is a 4K block at
+  `$D000-$DFFF` in two banks, plus 8K at `$E000-$FFFF` shared by both banks
+  (Figure 4-3).
+* Table 4-6, "Bank Select Switches" (R = read once, RR = read twice in
+  succession):
+
+  | Address | Action | Function |
+  | --- | --- | --- |
+  | `$C080` | R | Read RAM; no write; use `$D000` bank 2 |
+  | `$C081` | RR | Read ROM; write RAM; use `$D000` bank 2 |
+  | `$C082` | R | Read ROM; no write; use `$D000` bank 2 |
+  | `$C083` | RR | Read and write RAM; use `$D000` bank 2 |
+  | `$C088` | R | Read RAM; no write; use `$D000` bank 1 |
+  | `$C089` | RR | Read ROM; write RAM; use `$D000` bank 1 |
+  | `$C08A` | R | Read ROM; no write; use `$D000` bank 1 |
+  | `$C08B` | RR | Read and write RAM; use `$D000` bank 1 |
+  | `$C011` | R7 | (IIe) read whether `$D000` bank 2 (1) or bank 1 (0) |
+  | `$C012` | R7 | (IIe) reading RAM (1) or ROM (0) |
+
+  `$C084-$C087` and `$C08C-$C08F` echo the rows above (the function depends on
+  address bits 0, 1 and 3). The prose on p. 81 says "if bit 3 is 0, the first
+  bank of RAM is used". That contradicts the table. a2io follows the table,
+  which is also what software expects. **Settled (LC manual):** the original
+  manual has the same table (columns "Second 4K Bank" `$C080-$C083`, "First
+  4K Bank" `$C088-$C08B`) and the same contradictory sentence on p. 26. Its
+  own program example on p. 27 agrees with the table (`LDA $C083` twice is
+  commented "SELECT 2ND 4K BANK & READ/WRITE", `LDA $C08B` "SELECT 1ST 4K
+  BANK"). The sentence is an error carried from one manual to the next. The
+  block diagram's sequence and control logic takes only `AD0`, `AD1` and
+  `AD3` from the low address bits, which confirms that bit 2 is ignored.
+* "Even when RAM is not enabled for reading, it can still be written to if it
+  is write-enabled" (p. 81). The read and write sources are independent.
+* "You can't read one RAM bank and write to the other; if you select either RAM
+  bank for reading, you get that one for writing as well" (p. 82).
+* Power-on and reset on a **IIe** set "reading the ROM and writing the RAM,
+  using the second bank of RAM". The manual adds: "this is different from the
+  reset on the Apple II Plus, which didn't affect the bank-switched memory (the
+  language card)" (p. 81).
+* **II+ power-on and reset (LC manual).** "Power-on RESET initializes ROM to
+  read mode and RAM to write mode, and selects the second 4K bank" (p. 27).
+  The block diagram shows a power-on clear (POC) circuit on the card and no
+  RESET input. So on the II+ the card state is set once at power-on, to the
+  same state as `$C081` read twice (read ROM, **write-enabled**, bank 2), and
+  pressing RESET leaves it alone. a2io gets the reset half right but powers up
+  write-protected (deviation 6 in Section 2.2).
+* **ROM placement (LC manual).** With RAM deselected, the top 2K
+  (`$F800-$FFFF`) is read from a 2K ROM **on the card**; `$D000-$F7FF` comes
+  from the motherboard ROMs (p. 27). Typically the card ROM is the Autostart
+  monitor. a2io has one 12K ROM image, which matches as long as the loaded
+  image is the one the card would provide. Nothing in this plan depends on the
+  split.
+* The write-enable sequence is "two consecutive reads" (example on p. 83:
+  `LDA $C083` / `LDA $C083`). The LC manual says "two or more successive reads
+  to this address write-enables RAM" for `$C081`, `$C083`, `$C089` and
+  `$C08B`, and its p. 27 example also reads the same address twice. That
+  and the schematic settle three points and leave two open:
+  * *Settled:* "successive" means successive *switch* accesses, not adjacent
+    bus cycles. In the documented example the CPU fetches three opcode and
+    operand bytes between the two `LDA $C083` data reads.
+  * *Settled (schematic):* fetches from `$D000-$FFFF`, and every other
+    access outside `$C08x`, do not break the sequence. The manuals only
+    implied this, because their example runs from main RAM. The schematic
+    clocks the switch flip-flops with DEVICE SELECT alone. DOS 3.3 and EOS
+    switch from main RAM, so a2io deviation 1 only matters for code that
+    switches while running from the card.
+  * *Settled:* "or more" means a third and later read keeps RAM
+    write-enabled.
+  * *Open, resolved by the permissive rule:* whether two *different* odd
+    addresses (`$C081` then `$C083`) enable writes. "This address" covers
+    only the same address. The schematic has no address comparison, which
+    points to "yes". **Decision: yes.**
+  * *Open, resolved by the permissive rule:* whether a write cycle to an odd
+    switch counts as one of the reads. Neither manual mentions writes. The
+    schematic gates R/W into the state, so on hardware a write probably does
+    not count. But a2io does not model the 6502's dummy read cycles (for
+    example, `STA $C080,X` reads `$C08x` before writing it). Software known to
+    work cannot depend on writes *failing* to enable RAM unless it later
+    writes to card RAM expecting the write to be dropped, which no known
+    program does. **Decision: an odd write counts the same as an odd read.**
+    This is also what a2io does today (deviation 3).
+
+  The open points are only undocumented sequences. The schematic answers the
+  first one (no address comparison) and the second only partly (R/W reaches
+  the D inputs). They are resolved by the permissive rule below, not by
+  further research.
+
+* The IIe's `ALTZP` (`$C008/$C009`) also switches the bank-switched area to
+  auxiliary memory. a2io models a II+ with a language card, not a IIe, so
+  `ALTZP`, `$C011` and `$C012` are out of scope (decision LD1).
+* **Practice (8bitworkshop).** The 8bitworkshop Apple ][+ platform notes,
+  <https://8bitworkshop.com/docs/platforms/apple2/>, "Language Card Bank
+  Switching ($C080-$C08F)", are a fourth data point, written from software
+  experience rather than from Apple's documentation. Its table matches Table
+  4-6 and a2io, including the echoes and the shared `$E000-$FFFF` RAM. It says
+  the switches "are accessed by reading (not writing)" and that "writing is
+  enabled only after the switch has been read twice in a row". It gives no
+  code and says nothing about reset or power-on. Its "Typical usage" list
+  describes how DOS 3.3 and ProDOS move themselves into card RAM:
+  1. read `$C081` (or `$C089`) twice: read ROM, write RAM;
+  2. copy code or data into `$D000-$FFFF`;
+  3. read `$C080` (or `$C088`) once: read RAM, write-protected, then run it.
+
+  This agrees with the Section 5.2 model and with a2io today. Software that
+  follows it only reads the switches, so the permissive choices in LD2 do not
+  change what it sees. It is also exactly the pattern behind the pinball
+  artifact (Section 3.2): code in ROM and code in RAM at the same CPU
+  address, the second written while the first is visible. Fixture
+  `lc-rom-write-ram` (Stage L6) follows these three steps.
+
+**Permissive rule for hardware ambiguity.** apple2tc emulates existing
+software that is already known to work on real hardware. It is not a
+hardware regression tool and not a target for new code. So where the sources
+leave a behaviour open, or an accurate model would need detail a2io does not
+model (cycle-level bus accesses such as the 6502's dummy reads), choose the
+reading that lets the most software work: enable rather than protect, accept
+rather than reject. Behaviour that the sources settle is modelled as
+documented, including write protection after an even access. This rule is
+about emulated hardware behaviour. It does not relax the fail-closed rules for
+*recording coverage* (Section 5.8), which guard against generating wrong code
+rather than modelling a device.
+
+### 2.2 What a2io models today
+
+[language_card.c](../../lib/a2io/language_card.c) and `a2_language_card_t` in
+[a2io.h](../../include/apple2tc/a2io.h):
+
+* separate stores: `bank1_ram[0x1000]`, `bank2_ram[0x1000]`,
+  `high_ram[0x2000]`, `rom[0x3000]`, plus `banked_memory_read_rom`,
+  `banked_memory_ram_select` and `banked_memory_write_protect`;
+* `a2_language_card_peek/poke` route a CPU access to a store;
+  `a2_language_card_decode_peek(lc, addr, prev_addr)` handles a switch access;
+  `a2_language_card_sync_ram` copies the visible view into a flat 64K buffer
+  (for `get_ram()` and the collector); `a2_language_card_write_visible` loads a
+  `.b33` into upper memory;
+* `a2_io_peek` and `a2_io_poke` send every `$D000-$FFFF` access and every
+  `$C08x` access through the functions above;
+* the a2host owns the one `a2_iostate_t` used by the interpreter (`a2run`,
+  `a2emu`, `a2mcp`) **and** by generated programs. Generated code already
+  reads and writes upper memory through it (`peek`/`poke`/`ram_peek` in
+  [system-inc.h](../../include/apple2tc/system-inc.h) call `io_peek`,
+  `io_poke` and `io_peek_upper`). Data accesses to the language card are
+  therefore already shared and correct in generated code. Only **code
+  selection** is missing.
+
+Deviations from the hardware found while reading the code (fixed in Stage L1,
+except item 3, which the permissive rule keeps):
+
+1. **Write enable depends on the previous I/O access, not on the previous
+   switch access.** `io_peek_impl()` stores every I/O-range address in
+   `prev_io_addr`, *including* reads of `$D000-$FFFF`, before it handles the
+   language card. The interpreter's I/O range is `$C000-$FFFF`
+   (`HostedEmu() : Emu6502(0xC000, 0xFFFF)`), and opcode and operand fetches go
+   through `peek()`. So `LDA $C083` / `LDA $C083` **executed from ROM or
+   language-card RAM never write-enables**, because the fetches of the second
+   instruction overwrite `prev_io_addr`. The same sequence in main RAM works.
+   Generated code does not fetch instructions, so the interpreter and the
+   generated program disagree for such code.
+2. Write enable requires the **same** odd address twice (`addr == prev_addr`).
+   That is exactly what the LC manual documents ("successive reads to this
+   address"), but `$C081` followed by `$C083` should also enable writes
+   (schematic, permissive rule; LD2). Fixed in L1.
+3. `a2_io_poke` passes `$C08x` writes to `a2_io_peek`, so `STA $C081` twice
+   write-enables. Hardware probably does not, but under the permissive rule
+   this is the chosen behaviour (LD2). **Not a defect; kept.**
+4. `a2_language_card_poke` prints a line to stderr for every write while
+   write-protected. Programs do this legitimately (for example to probe for a
+   card). It must be silent unless a debug flag is set.
+5. `a2_language_card_peek` has no return value on its invalid-bank path, and
+   the truth-table comment in `language_card.c` has a wrong row (`1x11` reads
+   RAM, not ROM). Cosmetic.
+6. **Power-on state is write-protected.** `a2_language_card_init()` sets
+   `banked_memory_write_protect = true`. The LC manual's power-on state is
+   ROM read, RAM **write-enabled**, bank 2. `a2_io_init()` is the only caller
+   and there is no reset path, which matches the II+ (reset leaves the card
+   alone). The visible difference: a write to `$D000-$FFFF` before the first
+   switch access lands in card RAM on hardware and is dropped by a2io. It only
+   affects the interpreter's initial state. Generated programs start from
+   `LanguageCardStart`, not from power-on.
+
+### 2.3 How collection records upper memory today
+
+[DebugState6502.cpp](../../lib/cpuemu/DebugState6502.cpp):
+
+* `collectData()` reads the instruction with `emu->inspect()`, which returns the
+  byte from the **currently mapped** store. `FirstInstructions` and
+  `InstructionVariants` are keyed by CPU address only.
+* `memory.written`, `execStart`, `execFull`, `lastSaved_` and `savedValid_` are
+  indexed by **CPU address**. A write to `$E000` in language-card RAM and an
+  execution of `$E000` from ROM therefore look like "written, then executed".
+* Writes to `$D000-$FFFF` are not seen by the write observer
+  (`Emu6502::store()` calls it only for `isOrdinaryWritableRAM`). They are
+  handled by the non-deferred path in `collectData()`, which marks
+  `written[ea]` even when the card is write-protected and the write is dropped.
+* `saveGeneration()` reads segment bytes from `emu->getMainRAM()`, the
+  **visible** view at save time, not from the store the code executed from.
+* `LanguageCardStart` (all four stores, the mapping and `prevIOAddr`, plus main
+  RAM) is recorded at collection start and serialised. apple2tc parses it
+  (`RuntimeData.cpp`) and requires it to match across sources
+  (`sameMachineMapping()` in `apple2tc.cpp`). Generation output otherwise
+  ignores it.
+
+## 3. Evidence (measured 2026-12-12, `cmake-build-release` at `37fd042`)
+
+### 3.1 Current behaviour
+
+| Recording | Upper-memory content | Generation today |
+| --- | --- | --- |
+| `dsk/pinball_{1,2,3}.json` (DOS 3.3 boot) | ~2230 upper `FirstInstructions`, **all equal to ROM**. One generation segment: `$E000 = 4C 28 F1`, equal to ROM, saved at PC `$F187` (ROM) | Fatal at the `$E000` segment |
+| `decoded/eos/eos.json` | 693 upper `FirstInstructions`, **522 not equal to ROM** (code in pages `$D6-$D7`, `$E1-$ED`, `$EF`). 89 upper segments in generations 3, 5, 6, 7. 19 upper `InstructionVariants` | Fatal at `$EF46` (generation 3) |
+| Neptune.dsk, Bolo.dsk (new recordings, `--from-rom --preload`, 6000 frames) | 166 upper `FirstInstructions`, all ROM, no upper segments | Works, **0 unsupported entries** |
+
+### 3.2 Pinball: the blocker is a collection artifact
+
+DOS 3.3 writes to `$E000` while the card reads ROM and writes RAM. Later the
+ROM's own Applesoft entry at `$E000` executes. The collector's CPU-address
+bookkeeping turns this into "executed code was written": it records the visible
+(ROM) bytes as a generation segment.
+
+Experiment: a copy of each pinball recording with the ROM-equal upper segment
+removed (script in Section 10.2). Results:
+
+| Recording | Generation | Unsupported entries (all in main RAM) |
+| --- | --- | --- |
+| `pinball_1` | completes | 8 (5 "introduced block is not stable", 3 "site bytes do not distinguish bodies") |
+| `pinball_2` | completes | 7 |
+| `pinball_3` | completes | 2 |
+
+The generated `pinball_3` compiles and runs 222 frames under `a2host` with the
+disk mounted, then stops at `Unsupported local generation at $B747` (DOS, main
+RAM). Its frame hashes differ from `a2run` from frame 0. This is the known
+start-state comparison problem (regions plan, Section 11.5 item 1), not the
+language card.
+
+Conclusion: **mapping-aware collection alone unblocks every DOS 3.3 boot that
+only uses language-card RAM as data.** It is cheap and comes first (Stage L2).
+
+### 3.3 EOS: real language-card code
+
+* Switch accesses in `FirstInstructions` (all from main RAM): `$4000/$4003`
+  and `$93DB/$93DE` `LDA $C083` twice (bank 2, read/write);
+  `$40C9/$40CC` and `$93D2/$93D5` `LDA $C08B` twice (bank 1, read/write);
+  `$40BB` `LDA $C08A` (ROM, bank 1). EOS uses both banks.
+* Upper code first observed with bytes different from ROM: `$D6E5-$D75A`
+  (bank 1 or 2, unknown from the recording), `$E100-$EFEA` (high RAM).
+* Generation 3 records 12 bytes at `$FCA8` that are **data**
+  (`04 04 07 07 03 ...`). The ROM's `WAIT` routine at `$FCA8` had executed, and
+  then EOS stored data in high RAM at the same address. This is the same
+  artifact as in pinball.
+* Genuine self-modification **inside** high RAM: `$EF46-$EF82` (opcode
+  variants, overlay of 58 bytes in generation 7) and `$E600-$E652`. These are
+  ordinary local variants within one store.
+* The recording cannot say which `$D000` bank the `$D6E5` code ran from, or
+  whether `$EF46` ran from ROM or RAM in a given generation. A new recording is
+  needed (Stage L2).
+
+### 3.4 ROM boot entries (regions plan D8) no longer reproduce
+
+The regions plan (Section 2.2b) reported 64 `unsupported ROM/I-O entry`
+entries at `$FA00-$FFFF` for `--from-rom` recordings. New recordings of
+Neptune.dsk and Bolo.dsk, made with both `cmake-build-release` and the older
+`build/` `a2run`, generate with 0 unsupported entries at HEAD. The likely cause
+is the Stage R4-R6 refactor of `emitKeyed()`, but this was not bisected. D8 is
+closed by a regression test in Stage L0, not by code.
+
+### 3.5 The experimental `--language-card` path
+
+`apple2tc --simple-c|--irc1 --language-card` is a separate, older mode
+(rejected with generation output). It marks `$D000-$FFFF` "recorded only",
+hard-codes the **first observed opcode** at each upper PC and reads every
+operand at run time. It restores `LanguageCardStart` with
+`io_restore_language_card()`.
+
+It is not fail-closed. In `tests/language-card.s`, bank 2 holds
+`LDA #$11 / STA $0200 / RTS` at `$D000` and bank 1 holds
+`LDX #$22 / STX $0201 / RTS`. The generated `case 0xd000` executes `LDA` /
+`STA` for both. The test passes only because it checks the stored byte, not
+`X`. `decoded/eos/README.md` documents the limitation ("the first recorded
+opcode at each address is hard-coded"). This path is replaced by the work in
+this plan and removed in Stage L9.
+
+### 3.6 Inventory of consumers (follow-up plan 4.1)
+
+| Consumer | Location | Today |
+| --- | --- | --- |
+| Interpreter reads/writes | `io_peek_impl`, `a2_io_poke` (`lib/a2io/a2io.c`) | Mapped through `a2_language_card_*`; deviations in Section 2.2 |
+| Debug/visible view | `a2_language_card_sync_ram`, `io_refresh_main_ram_view` | Visible view copied on demand |
+| `.b33` load into upper memory | `HostedEmu::loadVisibleMemory`, `io_write_upper_visible` | Writes the visible store |
+| Collector | `DebugState6502::collectData`, `saveGeneration`, `setLanguageCardStart` | CPU-address keyed (Section 2.3) |
+| Run-data model | `RuntimeData.cpp`, `Disas::LanguageCardStart` | Parses `LanguageCardStart`; segments have no store |
+| Disassembly | `Disas::canDecodeCode`, `seedGenerationFirstInstructions`, `validateGenerationSegment`, `loadROM` | One 64K image per state; ROM at `$D000-$FFFF`; upper code only where observed |
+| Simple C init | `printMemoryInitialization` | `io_load_rom(s_ram + 0xd000, 0x3000)`; card RAM at power-on value |
+| Simple C planning | `supportedROMByte`, `missingROMEntries`, "variant byte at or above `$C000`" | Upper entries planned from the ROM image |
+| Generated runtime | `system-inc.h` | Data accesses through a2io; `select_variant()` reads `s_ram` only |
+| Legacy LC path | `Disas` `languageCard_`, `PrintSimpleC.cpp`, IR-C1 | Section 3.5 |
+| IR / IR-C | `GenIR.cpp`, `IRC1.cpp` | Legacy LC path only; generation support is Phase 3 |
+
+## 4. Terminology
+
+* **Store**: one physical memory behind `$D000-$FFFF`: `ROM` (`$D000-$FFFF`,
+  12K), `BANK1` and `BANK2` (`$D000-$DFFF`, 4K each), `HIGH` (`$E000-$FFFF`,
+  8K). Main RAM (`$0000-$BFFF`) is a store as well, `MAIN`, but it is never
+  switched.
+* **Mapping**: the card's state: read source (ROM or RAM), selected bank (1 or
+  2), write enable and the pre-write latch (Section 5.2). The mapping is
+  run-time state, not memory content.
+* **Read store of a PC**: the store an instruction fetch at that PC reads under
+  the current mapping: `ROM` if reading ROM; else `BANK1`/`BANK2` below
+  `$E000`, `HIGH` from `$E000`.
+* **Physical index**: a `uint32_t` naming one byte of one store (layout in
+  Section 5.2). Used by the collector and the run-data model. CPU addresses stay
+  `uint16_t` everywhere else.
+* **View**: the CPU-visible `$D000-$FFFF` image under one read mapping: `ROM`,
+  `RAM1` (`BANK1` + `HIGH`) or `RAM2` (`BANK2` + `HIGH`). Views exist only for
+  disassembly; they are how existing `uint16_t` code reads a store.
+* **Store unit**: a planning unit (the regions plan's `UnitSpec`) that owns the
+  entry PCs of one store's CPU range and is selected at run time by the
+  mapping, not by bytes.
+* **Mapping-aware recording**: a recording made by a collector with Stage L2,
+  marked by the top-level key `"LanguageCardTracking": 1`.
+
+## 5. Design
+
+### 5.1 Overview
+
+Two independent selectors decide which code runs at an upper-memory PC:
+
+1. **the mapping** chooses the store (outer selector; read from a2io at run
+   time);
+2. **the store's bytes** choose among versions of the code in that store
+   (inner selector; the existing local-variant tables, and later regions).
+
+Main RAM needs only the second, which is exactly what generation output does
+today. The plan therefore adds the first as one more level of dispatch in
+front of upper-memory PCs, and makes everything below it store-aware:
+
+```text
+a2io           mapping API (pure functions) + fidelity fixes          (L1)
+collector      physical-index bookkeeping, store-tagged evidence      (L2)
+run-data       stores in states, store-tagged segments                (L3)
+Disas          one view per (state, view with evidence)               (L3)
+planner        store units = UnitSpec owning a store's CPU range      (L4)
+emitter        upper dispatcher → store functions → shared emitter    (L5)
+runtime        store selector + select_variant_upper()                (L5)
+```
+
+When a recording never executes from card RAM, there is one store (`ROM`) and
+no dispatcher, and the output is the same as today (rule 1 in Section 6).
+
+### 5.2 a2io: semantics and a shared mapping API
+
+All mapping decisions live in `lib/a2io/language_card.c`, and every other layer
+calls them.
+
+**Pure mapping API** (new, in `a2io.h`):
+
+```c
+typedef enum { A2_LC_STORE_ROM, A2_LC_STORE_BANK1, A2_LC_STORE_BANK2,
+               A2_LC_STORE_HIGH, A2_LC_STORE_NONE } a2_lc_store_t;
+
+typedef struct {
+  bool read_rom;
+  a2_banked_memory_ram_select_t bank;
+  bool write_enabled;
+  bool prewrite;          /* replaces the prev_io_addr dependency (LD2) */
+} a2_lc_mapping_t;
+
+a2_lc_mapping_t a2_language_card_mapping(const a2_language_card_t *lc);
+/* Store and offset that a read / a write of CPU address addr ($D000-$FFFF)
+   reaches under mapping m. A write while write-protected returns NONE. */
+a2_lc_store_t a2_lc_read_store(a2_lc_mapping_t m, uint16_t addr, unsigned *offset);
+a2_lc_store_t a2_lc_write_store(a2_lc_mapping_t m, uint16_t addr, unsigned *offset);
+/* Apply one access to $C080-$C08F to a mapping (read or write cycle). */
+a2_lc_mapping_t a2_lc_switch(a2_lc_mapping_t m, uint16_t addr, bool is_write);
+/* Base pointer and size of one store. */
+const uint8_t *a2_language_card_store(const a2_language_card_t *lc, a2_lc_store_t s,
+                                      unsigned *size);
+```
+
+`a2_language_card_peek/poke/decode_peek` are rewritten on top of these, so the
+interpreter, the collector, `apple2tc` (which links `a2io` already) and
+generated programs share one definition.
+
+**Physical index layout** (constants in `a2io.h`, used by the collector and
+`apple2tc`):
+
+| Store | Physical index | CPU addresses |
+| --- | --- | --- |
+| `MAIN` | `0x00000-0x0CFFF` | same |
+| `ROM` | `0x10000-0x12FFF` | `$D000-$FFFF` |
+| `BANK1` | `0x13000-0x13FFF` | `$D000-$DFFF` |
+| `BANK2` | `0x14000-0x14FFF` | `$D000-$DFFF` |
+| `HIGH` | `0x15000-0x16FFF` | `$E000-$FFFF` |
+
+**Switch semantics (LD2).** Replace the `prev_io_addr` comparison with a
+pre-write latch that only `$C080-$C08F` accesses change. The model, with the
+source of each rule (Section 2.1):
+
+* every access to `$C08x`, read or write, sets the read source and bank from
+  address bits 0, 1 and 3 (both manuals' tables; bit 2 ignored per the LC
+  block diagram and the schematic);
+* an even address clears the latch and write-protects (both tables);
+* an odd access write-enables if the latch is set, then sets the latch.
+  "Odd access" means a read or a write, at the same or a different odd
+  address (manuals for repeated reads of one address; permissive rule for
+  the rest, LD2). So the latch is simply "the previous `$C08x` access was
+  odd";
+* no other access affects the latch: not instruction fetches from
+  `$D000-$FFFF`, not other I/O (schematic: DEVICE SELECT is the only clock);
+* power-on state: ROM read, RAM write-enabled, bank 2, latch clear (LC manual
+  p. 27; schematic `POC`; fixes deviation 6). No reset hook (LD1).
+
+Record this model, with the citations, in the `language_card.c` header
+comment.
+
+**Other a2io changes**: silence the write-protect message unless
+`io->debug & A2_DEBUG_IO1`; fix the missing return and the truth-table comment.
+`LanguageCardStart` gains `"prewrite"`. Loading an old recording derives it
+from `prevIOAddr` (latch set if `prevIOAddr` is an odd `$C08x`).
+`io_restore_language_card()` takes the latch instead of `prev_io_addr`; keep the
+old entry point as a wrapper until Stage L9.
+
+**Interpreter behaviour change.** Only programs that switch from upper memory,
+interleave other I/O accesses between the two odd accesses, use two different
+odd addresses, or write to upper memory before their first switch access
+behave differently. In each case writes that a2io dropped now land; nothing
+that worked before is newly protected. Stage L1 checks that the frame hashes
+of the EOS, pinball, Neptune and Bolo replays do not change (LD5).
+
+### 5.3 Collector: physical bookkeeping and store-tagged evidence
+
+`DebugState6502` changes, all keyed by physical index rather than CPU address
+for `$D000-$FFFF`:
+
+* `GenerationMemoryBits` (`written`, `execStart`, `execFull`) and `lastSaved_` /
+  `savedValid_` grow to `0x17000` entries.
+* `collectData()` computes the mapping **before** the instruction executes
+  (instruction fetch and the instruction's own data access use the pre-switch
+  mapping; an instruction that accesses `$C08x` changes only the mapping of
+  later instructions). The PC's physical index comes from `a2_lc_read_store`;
+  the write target's from `a2_lc_write_store`. A write while write-protected
+  marks nothing.
+* `saveGeneration()` reads each executed range from its store
+  (`a2_language_card_store`), never from the visible view. A segment never
+  crosses a store boundary.
+* Upper-memory first instructions and variants are keyed by `(store, pc)`.
+
+**Run-data format** (additive; old keys keep their meaning so the legacy path
+and old tools still load new files):
+
+```json
+"LanguageCardTracking": 1,
+"UpperInstructions": [["high", 58880, 177, 224, 240, false], ...],
+"UpperInstructionVariants": [{"store": "high", "pc": 61254, "opcodes": [160]}],
+"generations": [{"regs": {...},
+                 "languageCard": {"readRom": false, "bank": 2,
+                                  "writeEnabled": true, "prewrite": true},
+                 "code": [{"addr": 61254, "store": "high", "bytes": [...]}, ...]}],
+"LanguageCardStart": {..., "prewrite": false}
+```
+
+* `UpperInstructions`: one entry per `(store, pc)` executed in `$D000-$FFFF`
+  (`[store, pc, b0, b1, b2, operandChanged]`), same semantics as
+  `FirstInstructions`. `FirstInstructions` itself is unchanged.
+* `store` on a segment is required at and above `$D000` when the tracking
+  marker is present, and forbidden below `$D000`.
+* `languageCard` on a generation records the mapping at save time, for
+  diagnostics and for tests.
+* `BranchTargets` and `Branches` stay CPU-addressed. Store units use only
+  targets that are also executed PCs of their store.
+
+### 5.4 apple2tc: stores in states, views for disassembly
+
+* `RuntimeData` parses the new keys into a `StoreEvidence` (per store: first
+  instructions, variants) and store-tagged segments.
+  `validateGenerationSegment()` accepts upper segments only with a store tag;
+  `$C000-$CFFF` stays rejected.
+* **State content.** A generation state's identity must include the card RAM
+  stores, or two generations that differ only in `HIGH` would share a
+  representative. Extend the state projection with the three RAM stores
+  (`0x4000` bytes, physical indexes `0x13000-0x16FFF`); `ROM` is constant per
+  run. Initial content comes from `LanguageCardStart`, not from power-on
+  defaults.
+* **Views.** For each representative state and each view with execution
+  evidence (`ROM` always; `RAM1` if any `BANK1` PC was executed; `RAM2` if any
+  `BANK2` PC was executed; if `HIGH` code was executed and neither bank's code
+  was, `RAM2` alone, since `HIGH` bytes are the same in both), materialise one
+  `Disas` whose
+  `$0000-$CFFF` is the state's main image and `$D000-$FFFF` is the view image.
+  All existing `uint16_t` code (decoding, tracing, compact blocks, site tables)
+  then works unchanged inside a view. `observedCode_` for `$D000-$FFFF` in a
+  view comes from that view's stores' `UpperInstructions`, so `canDecodeCode()`
+  stays fail-closed per store.
+* `HIGH` code is the same bytes in `RAM1` and `RAM2`. It is traced in both
+  views but planned once (Section 5.5).
+* Recordings with upper-memory segments or non-ROM upper execution but without
+  `LanguageCardTracking` are rejected with "re-record with a mapping-aware
+  a2run" (LD4). Recordings without the marker whose upper memory only ever ran
+  ROM continue to work as today.
+
+### 5.5 Planning: store units
+
+The regions plan's `UnitSpec`/`planUnit()` (Section 4.7 there) is reused.
+Units for a run with at least one RAM view:
+
+| Unit | States / views | Owns entries |
+| --- | --- | --- |
+| common | all states, any view (main RAM is identical in every view) | `$0000-$CFFF`, minus replacement regions |
+| region (r, v) | as in the regions plan | inside region r |
+| `ROM` store | all states, `ROM` view | `$D000-$FFFF` |
+| `BANK1` store | states with `RAM1` view | `$D000-$DFFF` |
+| `BANK2` store | states with `RAM2` view | `$D000-$DFFF` |
+| `HIGH` store | states with `RAM1` or `RAM2` view, deduplicated by `HIGH` content | `$E000-$FFFF` |
+
+Rules:
+
+* **Unit-local evidence.** Opcode evidence for a store unit comes from that
+  store's `UpperInstructions`, `UpperInstructionVariants` and store-tagged
+  segments only. Variation in another store is not variation here. This is the
+  store analogue of `collectRegionOpcodeEvidence()`.
+* **Base.** A store unit's base for the introduced and base-mismatch checks is
+  its first state in that view (as for region units).
+* **Mapping split.** Inside a store unit, an instruction that may access
+  `$C080-$C08F` ends its virtual block, so the next instruction is
+  re-dispatched under the new mapping. "May access" means: absolute or
+  zero-page operand in `$C080-$C08F`; indexed absolute whose base is within 255
+  bytes below or inside `$C08F`; any indirect mode; any instruction with a
+  dynamic operand. Implement it as an extra predicate in `splitVirtualBlock()`
+  next to the suffix-site rule. It is the same mechanism as the regions plan's
+  mid-routine re-dispatch fix (regions 12.3 item 2, gate G2).
+* **Main-RAM code** needs no split: a switch never changes the bytes a main-RAM
+  fetch sees. Upper-memory *entries* from main RAM always go through the
+  dispatcher.
+* **Crossing.** A bank-unit block that runs past `$DFFF` into `$E000` is allowed
+  (same mapping, deterministic `HIGH` bytes). A block crossing `$CFFF/$D000`
+  cannot exist (`$C000-$CFFF` is I/O). A `HIGH` block wrapping past `$FFFF` to
+  `$0000` keeps today's behaviour.
+* **Interrupt vectors.** BRK and IRQ read `$FFFE/$FFFF` through the mapping
+  (`ram_peek16(0xfffe)`), whenever a RAM view exists, because the vector can be
+  in card RAM (tested by `tests/language-card.s`).
+* The legacy "variant byte at or above `$C000`" reason stays for `$C000-$CFFF`
+  only. Upper variants are now planned per store.
+
+### 5.6 Generated C shape
+
+```c
+/* Language-card stores: ROM, BANK2, HIGH (views: ROM, RAM2) */
+static bool store_high(void) {
+  bool branchTarget = true;
+  bool recheck = false;
+  while (s_remaining_cycles > 0) {
+    if (recheck) {
+      recheck = false;
+      if (upper_read_store(s_pc) != A2_LC_STORE_HIGH)
+        return true;                      /* mapping changed: re-dispatch */
+    }
+    switch (s_pc) {
+    case 0xef46: {                        /* local variants: bytes of HIGH */
+      switch (select_variant_upper(s_sites_sHIGH_ef46, 2, s_values_sHIGH_ef46,
+                                   s_bodies_sHIGH_ef46, 2)) { /* ... */ }
+    }
+    case 0xe600: /* shared emitter; mapping-split blocks end with
+                    s_pc = next; recheck = true; break; */
+    default:
+      if (s_pc >= 0xe000) {
+        fprintf(stderr, "Unrecorded code in language-card store HIGH at $%04X\n", s_pc);
+        error_handler(s_pc);
+        return false;
+      }
+      return true;                        /* left the store */
+    }
+  }
+  return true;
+}
+
+static bool upper_dispatch(void) {
+  switch (upper_read_store(s_pc)) {
+  case A2_LC_STORE_ROM:   return store_rom();
+  case A2_LC_STORE_BANK2: return store_bank2();
+  case A2_LC_STORE_HIGH:  return store_high();
+  default:
+    fprintf(stderr, "Unrecorded language-card mapping at $%04X\n", s_pc);
+    error_handler(s_pc);
+    return false;
+  }
+}
+
+void run_emulated(unsigned run_cycles) {
+  /* ... */
+    switch (s_pc) {
+    /* common-unit cases, unchanged; no case at or above $D000 */
+    default:
+      if (s_pc >= 0xd000) {
+        if (!upper_dispatch())
+          return;
+        break;
+      }
+      /* regions, then "Unknown code address" as today */
+    }
+}
+```
+
+Runtime additions in `system-inc.h`, additive only:
+
+* `upper_read_store(pc)`: inline. It reads the mapping from the a2host-owned
+  card (new accessor `io_language_card()` in `a2host_api.h`) and calls the
+  a2io mapping function. LD7 covers making it a field read if measurement
+  requires.
+* `select_variant_upper()`: as `select_variant()`, but sites at or above
+  `$D000` are read with `io_peek_upper()`. Inside a store function the mapping
+  equals that store, so this reads the store's bytes.
+* Store functions set `recheck` after any instruction that may write a site of
+  the unit (the regions rule) and at every mapping split.
+
+Initialisation: if `LanguageCardStart` differs from a2io's init state (any RAM
+byte not `0xFF`, mapping, or latch), emit
+`io_restore_language_card(s_language_card_state, ...)` from the recorded
+stores. Otherwise keep `io_load_rom(s_ram + 0xd000, 0x3000)`.
+
+Summary line: `lc_stores=%zu` **only** when a RAM store unit is emitted.
+
+### 5.7 Run-time cost
+
+| Path | Cost |
+| --- | --- |
+| Main-RAM block | none |
+| Upper entry from main RAM, or after leaving a store | one `upper_read_store()` + one function call |
+| Block inside a store function | one `bool` test + `switch` (as region versions) |
+| Mapping-split instruction in upper code | sets `recheck`; next block re-reads the mapping |
+| ROM-only program (no RAM view) | none; output unchanged (LD6 for the optional ROM guard) |
+
+No write hooks, no dirty flags and no caching of the mapping, matching the
+regions plan's policy. Stage L7 measures EOS; optimise only with measurements.
+
+### 5.8 Fail-closed behaviour and accepted limits
+
+Fails closed:
+
+* an upper PC entered under a mapping whose store has no recorded code there;
+* a mapping that selects a store with no unit ("Unrecorded language-card
+  mapping");
+* store bytes matching no local-variant row, as in main RAM;
+* an upper-memory segment or non-ROM upper execution in a recording without
+  `LanguageCardTracking`;
+* a block that the existing planner rejects inside a unit.
+
+Accepted limits (CLI help and EOS README):
+
+* The recording-coverage assumption applies per store: a mapping change that
+  was never recorded at a PC fails closed; a byte change inside a store that the
+  recording never saw is not detected, exactly as in main RAM.
+* IIe-only switches (`ALTZP`, `$C011`, `$C012`, `RAMRD/RAMWRT`) are not modelled
+  (LD1).
+* The extra bus cycles of read-modify-write and indexed instructions on
+  `$C08x` (for example `INC $C083`) are not modelled, in the interpreter or in
+  generated code.
+
+### 5.9 Determinism, multiple sources and old options
+
+* Store evidence is pooled across sources in sorted source-path order, as for
+  regions. `LanguageCardStart` must be identical across sources (existing
+  `sameMachineMapping()`, extended with `prewrite`).
+* No mapping transition is inferred between sources; mappings are never
+  inferred at all, only read at run time.
+* `--no-gen` is unaffected. `--language-card` remains the legacy path until
+  Stage L9 and stays rejected with generation output.
+
+### 5.10 ROM questions carried over from the replacement-regions plan
+
+| Regions-plan item | Resolution here |
+| --- | --- |
+| D7 (language-card writes block disk-boot recordings) | Pinball and every DOS 3.3 boot that uses card RAM only as data: resolved by Stage L2 (collector artifact, Section 3.2). EOS and other programs that run card-RAM code: Stages L3-L6 |
+| D8 (`unsupported ROM/I-O entry` on the autostart path) | Not reproducible at HEAD (Section 3.4). Closed by a regression test (Stage L0). The regions plan should record this |
+| Section 4.3 "ROM and the language card are excluded" | ROM is immutable and never gets regions. Card RAM stores get regions only on evidence (Stage L10, gated) |
+| Section 4.12 / 12.1 / 12.3 item 5 (`--rom` input and regions) | Decision LD8. Recommended: keep inference on for `--rom` (it only ever considers `$0200-$BFFF`, and a ROM program may load overlays into RAM). Add a `--rom` fixture in Stage L0 and update the regions plan text |
+| 11.5 item 4 ("bank state as an extra selector input of a region over `$D000-$FFFF`") | Realised as store units: the mapping is an outer selector in front of the byte-based selectors, not an extra column in a region signature (Section 5.1, LD3) |
+
+## 6. Rules for the implementer
+
+1. Output stays byte-identical for every input with no RAM view, unless a
+   decision says otherwise. Check with `tests/generation-output-digest.sh`
+   after every stage. Add `pinball_{1,2,3}` (recollected), Neptune and
+   Bolo.dsk recordings to the digest set when they become generatable.
+   Recordings stay out of the repository (`dsk/` and the scratch directory).
+2. All mapping logic is in a2io. `apple2tc` and the collector call the
+   Section 5.2 API. No `0xC08x` decoding anywhere else.
+3. The regions rules still hold: one body emitter, no write hooks, no dirty
+   flags, bounded loops with diagnostics under `A2TC_VERBOSE=1`, timers and
+   counters in `A2TC_TIMING`.
+4. Changes to `system-inc.h` are additive. `select_variant()` and the main-RAM
+   fast paths are not modified.
+5. Every interpreter-visible change (Stage L1) is checked with frame-hash
+   replays before and after, and reported in the commit message.
+6. Where hardware behaviour is undocumented, or depends on detail a2io does
+   not model, follow the permissive rule in Section 2.1: choose the reading
+   that lets known-working software run. Record each such choice in the
+   `language_card.c` header comment and in the commit message. The rule does
+   not apply to the fail-closed rules for recording coverage.
+7. Build with `ninja -C cmake-build-debug`. Run
+   `cd tests && ./run-tests.sh ../cmake-build-debug` before every commit. Note
+   that it stops at the first failure and has two known pre-existing failures
+   (regions plan, Section 11.4). One stage per commit.
+
+## 7. Stages
+
+### 7.1 Execution order and gates
+
+Stage numbers are identifiers. Work in this order:
+
+1. **L0** baseline, D8 regression test, `--rom` fixture.
+2. **L1** a2io semantics and mapping API.
+3. **L2** mapping-aware collection. **Checkpoint**: pinball generates.
+4. **L3** run-data and views (no output change without RAM views).
+5. **Gate G1/G2** (from the regions plan, Section 8 below) must be closed.
+6. **L4** store-unit planning, **L5** emission, **L6** fixtures.
+7. **L7** real workloads (EOS) and measurements. Full frame-hash parity needs
+   G3.
+8. **Gate 4 review** with the user.
+9. **L8** IR-C support (gated by follow-up Phase 3, G6).
+10. **L9** retire the legacy `--language-card` path (after L7 and L8).
+11. **L10** regions inside card RAM stores (only on evidence, G4).
+
+L0-L3 do not depend on the regions plan and can start now.
+
+### Stage L0: baseline and regressions (no generator change)
+
+Files: `tests/run-tests.sh`, `tests/generation-output-digest.sh`, a new small
+fixture under `tests/`.
+
+1. Save digest output at HEAD in the scratch directory (`--no-replacement-regions`
+   and default).
+2. **D8 regression.** Fixture `generation-rom-boot.s`: a few instructions at
+   `$0300` reached by `CALL 768` from a `--from-rom` collection (the method of
+   `language-card-first.json` in `run-tests.sh`), with no upper-memory writes.
+   Assert `unsupported_entries=0` and no `unsupported ROM/I-O entry` in
+   `A2TC_VERBOSE=1` output.
+3. **`--rom` regions fixture** (LD8): a ROM image that copies a routine into
+   `$0300`, runs it, overwrites it with a second routine (≥ T bytes, or use
+   `--replacement-min-bytes`) and runs that. Assert the region report and
+   interpreter parity.
+4. Record the current fatal messages for `pinball_{1,2,3}` and `eos.json`, and
+   the legacy-path LDA/LDX defect, in the commit message.
+
+Done when both tests pass and digests are saved.
+
+### Stage L1: a2io semantics and mapping API
+
+Files: `lib/a2io/language_card.c`, `include/apple2tc/a2io.h`, `lib/a2io/a2io.c`,
+`lib/a2host/a2host.c`, `include/apple2tc/a2host_api.h`,
+`lib/cpuemu/DebugState6502*.cpp`, `tools/apple2tc/RuntimeData.cpp`,
+`tests/a2io/language_card_generated_test.c`.
+
+1. Write the Section 5.2 model in the `language_card.c` header comment,
+   citing the manual pages, the schematic and the permissive rule, and
+   replace the incorrect truth table. No further hardware research is needed
+   (LD2 is decided).
+2. Add the Section 5.2 API and physical-index constants. Rewrite `peek`, `poke`
+   and `decode_peek` on top of it. Replace `prev_io_addr` use for the card with
+   the latch; `a2_io_peek` passes `is_write=false`, `a2_io_poke` `true`.
+3. Silence write-protect messages behind `A2_DEBUG_IO1`; fix the missing return.
+   Change the power-on state in `a2_language_card_init()` to write-enabled
+   (deviation 6).
+4. `LanguageCardStart.prewrite`: serialise; derive from `prevIOAddr` when
+   absent; extend `sameMachineMapping()`; new `io_restore_language_card()`
+   signature with a compatibility wrapper.
+5. Unit tests in `language_card_generated_test.c`: every row of Table 4-6
+   including echoes; RR with the same and with different odd addresses; R then
+   an unrelated I/O read then R; R, `$D000` read, R; an even access between two
+   odd reads; an even *write* write-protects; two odd writes, and an odd write
+   then an odd read, write-enable; ROM read with RAM write; write-protected
+   write leaves all stores unchanged; `HIGH` shared by both banks; three
+   successive reads stay write-enabled; power-on state is ROM read,
+   write-enabled, bank 2, so a write before any switch reaches `BANK2` or
+   `HIGH`.
+6. Interpreter check: `a2run --hash-frames` for EOS (5000 frames with
+   `eos.keys`), the three pinball runs, Neptune and Bolo.dsk before and after.
+   Hashes must be identical, or each difference is explained and approved (LD5).
+   Re-record `tests/language-card.json` fixtures only if a test depends on the
+   old latch.
+
+Done when tests pass and the replay comparison is in the commit message.
+
+### Stage L2: mapping-aware collection
+
+Files: `lib/cpuemu/DebugState6502.cpp`, `include/apple2tc/DebugState6502.h`,
+`lib/cpuemu/DebugState6502Serialize.cpp`, `lib/engine6502/engine6502.cpp`
+(access to the card from the collector), `tests/run-tests.sh`.
+
+1. Give `DebugState6502` read access to the card (`a2host_io()->language_card`,
+   passed in at `setModeCollect` like the emulator pointer).
+2. Physical-index bookkeeping (Section 5.3), sized `0x17000`. Keep the CPU
+   address as the key for everything below `$D000` so output for main RAM is
+   unchanged.
+3. Mapping before execution; no mark for write-protected writes; segments read
+   from stores and split at store boundaries.
+4. Emit `LanguageCardTracking`, `UpperInstructions`,
+   `UpperInstructionVariants`, segment `store`, generation `languageCard`.
+5. Tests (extend the Python checks after `language-card-first.json` in
+   `run-tests.sh`): bank 1 and bank 2 code at `$D000` produce two
+   `UpperInstructions` with different stores and no `InstructionVariants` at
+   `$D000`; the IRQ vector store; a new fixture with the pinball pattern (read
+   ROM / write RAM, `STA $E000`, then `JMP $E000` into ROM) produces **no**
+   generation segment; a write-protected store produces nothing.
+6. **Checkpoint.** Re-record `pinball_{1,2,3}` with the commands in Section
+   10.1. Required: no upper segment, and generation completes with unsupported
+   entries only in main RAM (compare Section 3.2). Re-record EOS (5000 frames,
+   `eos.keys`) and report: upper segments per store, which store `$D6E5`
+   executed from, and whether `$FCA8` still appears (it must not). Add the
+   numbers to Section 11 of this plan.
+
+Done when the checkpoint numbers are recorded. Pinball replay beyond its
+main-RAM unsupported entries is not part of this plan.
+
+### Stage L3: run-data and views
+
+Files: `tools/apple2tc/RuntimeData.cpp`, `tools/apple2tc/Disas.cpp/.h`,
+`tools/apple2tc/GenerationState.h`, `tools/apple2tc/apple2tc.cpp`.
+
+1. Parse the new keys. Reject old recordings per LD4 with the message in
+   Section 5.4.
+2. Extend the generation projection with the card RAM stores; apply
+   store-tagged segments to them; initialise from `LanguageCardStart`.
+   Representatives must now distinguish states that differ only in card RAM;
+   add a unit test.
+3. Materialise views for states with evidence; seed `observedCode_` per view.
+4. Report (`A2TC_VERBOSE=1`): views per state, upper first instructions per
+   store, and how many upper entries are planned per view.
+5. With no RAM view, the output is unchanged (digest). With RAM views, the
+   generator still emits only the `ROM` behaviour (L4 is not done), so
+   upper-RAM entries become `observed code byte mismatch`. Count them; that is
+   the L4 target.
+
+Done when digests are unchanged and EOS gets through disassembly with the count
+reported.
+
+### Stage L4: store-unit planning (after G1, G2)
+
+Files: `tools/apple2tc/PrintSimpleC.cpp` (`UnitSpec`, `planUnit`),
+`tools/apple2tc/VariantPlan.cpp/.h`.
+
+1. `UnitSpec` gains `std::optional<a2_lc_store_t> store` and the view index per
+   state. Build store units as in Section 5.5 only when a RAM view exists.
+2. Store-local evidence function (store analogue of
+   `collectRegionOpcodeEvidence()`), with unit tests.
+3. Mapping split predicate in `splitVirtualBlock()`, with unit tests for each
+   addressing mode in Section 5.5.
+4. Move upper-memory handling (`missingROMEntries`, `supportedROMByte` for
+   `$D000+`) into the `ROM` store unit when store units exist.
+5. Unit test: a synthetic two-store plan in which the same PC holds different
+   opcodes in `BANK1` and `BANK2` plans two bodies, each with no site table.
+
+Done when planning succeeds for EOS (no emission yet) and the per-store
+unsupported counts are reported.
+
+### Stage L5: emission
+
+Files: `tools/apple2tc/PrintSimpleC.cpp`, `include/apple2tc/system-inc.h`,
+`lib/a2host/a2host.c`, `include/apple2tc/a2host_api.h`.
+
+1. `upper_read_store()`, `io_language_card()`, `select_variant_upper()`.
+2. Store functions, `upper_dispatch()` and the `run_emulated()` default branch
+   (Section 5.6). Emission order: prologue → common tables → regions → store
+   tables and functions (`ROM`, `BANK1`, `BANK2`, `HIGH`) → `run_emulated()`.
+3. Initialisation from `LanguageCardStart` (Section 5.6); BRK/IRQ vector
+   through the mapping.
+4. Summary counter and `A2TC_TIMING` counters for store units.
+
+Done when the L6 fixtures compile, and digests are unchanged for inputs without
+RAM views.
+
+### Stage L6: fixtures and fail-closed tests
+
+Extend `tests/generation-local-behavior-test.py` (each case: source, RAM
+ranges, probe sites, extra arguments) so that a case can also compare the card
+stores and the mapping at the stop PC (dump through `a2host_io()`). Cases,
+each compared with the interpreter:
+
+1. `lc-two-banks`: `tests/language-card.s` as a generation fixture. Check `X`
+   as well as memory: the legacy defect (Section 3.5) must not exist here.
+2. `lc-rom-write-ram`: write under read-ROM/write-RAM, execute ROM at the same
+   address, switch to RAM, execute RAM (pinball pattern, both sides). Use
+   the DOS 3.3 / ProDOS sequence in Section 2.1: `$C081` twice, copy, `$C080`
+   once.
+3. `lc-high-shared`: `HIGH` code called with bank 1 and with bank 2 selected.
+4. `lc-protect`: writes while write-protected leave code unchanged.
+5. `lc-trampoline`: code in `HIGH` switches to ROM (`LDA $C082`) and continues
+   at the next PC in ROM (mapping split); and the reverse.
+6. `lc-selfmod`: local variant inside `HIGH` (EOS `$EF46` analogue).
+7. `lc-vector`: BRK through a vector in card RAM.
+8. `lc-latch`: RR with different odd addresses; RR from upper-memory code
+   (the L1 deviation; parity only holds after L1).
+
+Fail-closed tests (`generation-region-fail-test.sh` style): upper PC under an
+unrecorded mapping; unknown PC in a store; old recording with an upper segment
+and no marker; two sources with different `LanguageCardStart`. Determinism: two
+sources in both argument orders produce identical output.
+
+Done when all cases pass in `run-tests.sh`.
+
+### Stage L7: real workloads and measurements
+
+Use `cmake-build-release`, scratch directory, recordings from L2.
+
+1. **EOS** (`eos.json` recollected): generation completes; record unsupported
+   entries by reason and by store; replay with the disks mounted until the
+   first stop; record frame, PC and reason. Compare RAM, card stores and
+   registers at that stop with an interpreter run stopped at the same frame
+   (`--snapshot-at`). Full frame-hash parity requires G3.
+2. **Pinball 1-3**: replay frames and first stop, as for EOS.
+3. **No-change set**: digests for all existing inputs plus Neptune and
+   Bolo.dsk.
+4. **Measurements** for EOS with and without store units (the latter is the L3
+   state): representatives, views, units, bodies, unsupported entries,
+   generation time, peak RSS, source size, compile time, replay time for N
+   frames. Count `upper_read_store()` calls per frame. If the upper dispatch
+   costs more than 5% of replay time, evaluate LD7.
+5. Update `decoded/eos/README.md` with the new workflow (generation output,
+   no `--language-card`), keeping the legacy instructions until L9.
+
+**Gate 4 review**: mapped-memory fidelity (L6 cases and the L7 snapshot
+comparisons), measured costs, accepted limits, LD decisions, and readiness for
+L8-L10.
+
+### Stage L8: IR-C (gated by follow-up Phase 3, G6)
+
+When IR-C consumes `UnitSpec`/`UnitPlan`, store units come with it. Specific
+work: `GenIR` lowering of `upper_dispatch` and store functions, and of
+`select_variant_upper`; IR-C fixtures for L6 cases 1, 5 and 6; EOS IR-C replay
+compared with Simple C.
+
+### Stage L9: retire the legacy `--language-card` path
+
+After L7 (Simple C) and L8 (IR-C): remove `languageCard_`, `recordedOnly_`, the
+first-opcode hard-coding and the `--language-card` option (accept it with a
+deprecation note for one release, or remove it; LD6). Migrate the
+`run-tests.sh` legacy checks to the L6 fixtures. Update both READMEs and CLI
+help.
+
+### Stage L10: regions inside card RAM (gated by evidence, G4)
+
+Only if a recording shows a replacement of ≥ T executed bytes inside one card
+RAM store (none known; EOS's largest is 58 bytes at `$EF46`). Then run region
+inference per store with the store's physical index range in place of
+`$0200-$BFFF`, signatures read with `select_variant_upper`, and region
+dispatchers called from the store function's `default`. Design review before
+work starts.
+
+## 8. Work gated by the replacement-regions plan
+
+| Gate | Regions-plan item | Needed by | Why |
+| --- | --- | --- | --- |
+| G1 | Gate 2 review (Stage R9): `UnitSpec`/`UnitPlan` accepted as the unit abstraction | L4 | Store units are `UnitSpec` instances |
+| G2 | 12.3 item 2: mid-routine re-dispatch (signature sites as extra suffix sites in `splitVirtualBlock()`) | L4 | The mapping split is the same mechanism; land the fixture and the fix first, then add the mapping predicate beside it |
+| G3 | 11.5 item 1: parity harness (start state, key offset) | L7 full frame-hash parity | Generated disk-boot builds differ from `a2run` from frame 0 for reasons unrelated to the card (Section 3.2) |
+| G4 | 11.5 item 3: key-driven recordings (EOS mission load, pinball play) | L7 depth, L10 | Evidence of further card-RAM loads and overlays |
+| G5 | 12.3 item 4: region-unit counters in `A2TC_TIMING` | L5 counters | Store units report through the same counters |
+| G6 | Follow-up Phase 3 (IR-C consumes `UnitSpec`/`UnitPlan`) | L8, L9 | IR-C support and removal of the legacy IR-C path |
+| — | D8 and `--rom` (12.1, 12.3 item 5) | resolved here | Section 5.10, Stage L0 |
+
+## 9. Decisions for review
+
+* **LD1, model a II+ with a language card, not a IIe.** a2io and the built-in
+  ROM are II+. `ALTZP`, `$C011`, `$C012` and IIe reset behaviour are out of
+  scope; the current "Unsupported IO location read" warning stays. The LC
+  manual confirms the II+ card behaviour this implies: state set only by a
+  power-on clear on the card, with no RESET input (Section 2.1).
+  Recommended: yes.
+* **LD2, switch latch semantics. Decided (2026-12-12).** The manuals and the
+  schematic settle most of the model (Section 2.1): table decode with bit 2
+  ignored; "two or more successive reads"; only `$C08x` accesses change the
+  state; power-on write-enabled. The two undocumented points are decided by
+  the permissive rule (Section 2.1): different odd addresses write-enable,
+  and an odd write counts the same as an odd read. Model in Section 5.2.
+* **LD3, mapping as an outer selector (store units) rather than a column in a
+  region signature.** Signatures select by bytes; the mapping is not in memory
+  and changes far more often than code. Store units keep each mechanism doing
+  one thing and leave main-RAM output untouched. Recommended: store units.
+* **LD4, old recordings.** Reject upper-memory segments without
+  `LanguageCardTracking` and ask for a new recording, rather than guessing
+  (for example dropping ROM-equal segments, as the Section 3.2 experiment did).
+  Recommended: reject; the experiment script is a diagnostic only.
+* **LD5, interpreter behaviour change in L1.** Accept differences limited to
+  programs that switch from upper memory or with writes. Recommended: accept,
+  with the replay comparison in the commit.
+* **LD6, fail-open ROM entries and the legacy option.** Today, generated code
+  runs ROM bodies at upper PCs even if the program has mapped card RAM there.
+  Options: (a) keep that for ROM-only recordings (byte-identical output); (b)
+  always route upper PCs through `upper_dispatch()` with a ROM-only store, so an
+  unrecorded RAM mapping fails closed (all outputs with upper code change, one
+  mapping read per upper entry). Recommended: (b), if L7 measures the cost as
+  negligible; otherwise (a) with the limit documented. Separately: remove
+  `--language-card` outright in L9 or keep it as a deprecated no-op for one
+  release. Recommended: remove, since its output is unsound (Section 3.5).
+* **LD7, selector implementation.** `upper_read_store()` through an
+  `a2host` accessor and the a2io function (one shared definition), or a direct
+  field read inlined in `system-inc.h`. Recommended: the shared function, and
+  inline only if L7 measures a hot spot.
+* **LD8, `--rom` and replacement regions** (regions plan 12.3 item 5). Keep
+  inference on for `--rom` input and add a fixture (L0), or disable it as that
+  plan's Section 4.12 says. Recommended: keep it on and correct the regions
+  plan text.
+
+## 10. Reference
+
+### 10.1 Commands used for the measurements
+
+```shell
+S=<scratch dir>; B=cmake-build-release
+printf '\x00\x03\x02\x00\x60\x60' > $S/stub2.b33          # 2-byte stub at $0300
+
+# Disk-boot recordings (a2run accepts the same command without the stub).
+$B/tools/a2run/a2run --collect --from-rom --preload --frames=6000 \
+  --disk1=dsk/Neptune.dsk --out=$S/neptune2.json $S/stub2.b33
+
+# Generation summary and unsupported entries by reason.
+A2TC_VERBOSE=1 $B/tools/apple2tc/apple2tc --simple-c --generation-local-validity \
+  --run-data=R.json $S/stub2.b33 > $S/out.c 2> $S/out.err
+grep "Generation-aware summary" $S/out.c
+grep "Unsupported local generation at" $S/out.err | sed 's/.*: //' | sort | uniq -c
+
+# Console build of a generated file (what add_a2_program's NAME-run links).
+cc -O1 -std=gnu11 -Iinclude -c $S/pb3.c -o $S/pb3.o
+c++ $S/pb3.o $B/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o \
+  $B/lib/a2host/liba2host.a $B/lib/a2io/liba2io.a -lpthread -lm -o $S/pb3-run
+$S/pb3-run --frames=3000 --hash-frames=$S/pb3.hash \
+  --disk1=dsk/RasterBlasterNightMissionDavidsMidnightMagic.dsk
+
+# EOS: see decoded/eos/README.md for the recording command and disk paths.
+```
+
+### 10.2 Diagnostic scripts (not for the repository)
+
+Upper-memory summary of a recording: `FirstInstructions` at `$D000+` by 4K
+page, how many differ from `LanguageCardStart.rom`, upper segments per
+generation, upper `InstructionVariants`. Experiment script for Section 3.2:
+delete every upper segment whose bytes equal `LanguageCardStart.rom`, then run
+generation. Both are about 30 lines of Python reading the run-data JSON; they
+were kept in the planning session's scratch directory.
+
+### 10.3 Facts from reading the code that the plan relies on
+
+* `HostedEmu` uses I/O range `$C000-$FFFF`. `Emu6502::peek` sends every access
+  there, including opcode fetches (`emu6502.cpp`, `peek(pc_)`), to `io_peek`.
+* `io_peek_impl` assigns `prev_io_addr` before its `$D000-$FFFF` early return.
+  `a2_io_inspect` works on a copy and does not change it.
+* `a2_io_poke` handles `$D000-$FFFF` with `a2_language_card_poke` and passes
+  `$C08x` writes to `a2_io_peek`.
+* Generated `peek()` sends `$C000+` to `io_peek`; `ram_peek()` sends `$D000+`
+  to `io_peek_upper()` (no latch side effect); `ram_poke_impl()` sends `$D000+`
+  to `io_poke`. `select_variant()` reads `s_ram` only.
+* `seedGenerationFirstInstructions()` puts PCs at or above `$C100` into
+  `observedCode_` only; `canDecodeCode()` in generation mode accepts them only
+  if observed. Upper code that differs from the ROM image therefore becomes
+  `observed code byte mismatch` rather than wrong code.
+* `splitVirtualBlock()` (`VariantPlan.h`) is where suffix-site splits happen;
+  `UnitSpec` is in `PrintSimpleC.cpp`.
+
+## 11. Results
+
+Empty until Stage L0.
