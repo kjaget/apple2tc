@@ -1751,7 +1751,28 @@ into their work. Proposed text for the user to apply: generate EOS with
    the interpreter has not yet loaded at that frame (EOS) and frame 0 hashes differ.
    Full parity needs G3.
 2. Costs: recheck overhead is about 39% of the short EOS replay, from the loop-start
-   rechecks. Decide between LD7 first and removing unnecessary block-start rechecks.
+   rechecks. Options (not implemented; decide at the review of the commits so far):
+   * **Option 1, LD7: inline the selector.** Make `upper_read_store()` a field read
+     of the card state (inline in `system-inc.h`, via an `io_language_card()`
+     accessor) instead of a call into a2host plus a mapping copy plus the a2io
+     function. Changes no output, so the digests stay the same. Cost: a second
+     copy of the selector logic to keep in step with `a2_lc_read_store()`, unless
+     the field read is generated from the same a2io function. Gain not measured;
+     the 6 ns per call measured here is the upper bound for this path.
+   * **Option 2: skip block-start rechecks that cannot be needed.** The store loop
+     re-reads the mapping at every block start. A block start needs the read only
+     when the block before it, in the same store loop, could have changed the
+     mapping: its last instruction may access `$C08x` (indexed, indirect, or a
+     dynamic operand), or it calls or returns. Blocks that end without such an
+     instruction (for example a ROM wait loop) skip the read. Entries from main
+     RAM and from other stores keep the read in `run_emulated()`'s dispatch. This
+     is sound because only `$C08x` accesses change the mapping (LD2), and the split
+     check covers switches inside a block. It removes most of the 342,008 reads
+     here and changes the generated code for inputs with store units, but not the
+     digests for inputs without them. Cost: a generator change, plus a fixture that
+     switches as the last instruction of a block, to test the boundary.
+   The counters favour option 2: switches are rare here, so the reads are the cost.
+   The user leans towards option 2.
 3. Accepted limits: upper code after the stop is unmeasured, because every replay stops
    early (unsupported entries and an unknown replacement region).
 4. LD decisions: LD7 needs the decision above. L8 and L9 are unchanged.
