@@ -297,7 +297,11 @@ assert first[0x0300][3] is False
 variants = {entry["pc"]: entry for entry in recording["InstructionVariants"]}
 assert variants[0x0380] == {"pc": 0x0380, "operands": [1]}
 assert variants[0x03C0] == {"pc": 0x03C0, "operands": [2]}
-assert variants[0xD000] == {"pc": 0xD000, "operands": [1]}
+# Card-banked upper code is keyed by store (Stage L2), not as a CPU variant.
+assert 0xD000 not in variants
+upper = {(u[0], u[1]): u[2:5] for u in recording["UpperInstructions"]}
+assert upper[("bank1", 0xD000)] == [0xA9, 0x22, 0x60]
+assert upper[("bank2", 0xD000)] == [0xA9, 0x11, 0x60]
 for addr in (0x0380, 0x03C0):
     assert not any(segment["addr"] <= addr < segment["addr"] + len(segment["bytes"])
                    for generation in recording["generations"] for segment in generation["code"]), \
@@ -334,7 +338,7 @@ assert [len(state[k]) for k in ("bank1", "bank2", "high", "rom", "mainRAM")] == 
 state["bank1"][0x123], state["bank2"][0x123], state["high"][0x1123] = 0x71, 0x72, 0x73
 state["mainRAM"][0x207] = 0x74
 state["rom"][0x1234] = 0x75
-state.update(readRom=False, bank=1, writeProtected=True, prevIOAddr=0xC081)
+state.update(readRom=False, bank=1, writeProtected=True, prevIOAddr=0xC081, prewrite=True)
 with open("language-card.json") as f:
     fixture = json.load(f)
 base_instructions = fixture["FirstInstructions"][:]

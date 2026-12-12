@@ -1365,3 +1365,61 @@ are in the commit message and Section 10.1.
   for the bare emulator, so card-less collection is unchanged).
 
 
+
+### 11.4 Stage L3 (2026-12-12): run-data and views
+
+* **Done in L3**: parsing of `LanguageCardTracking`, `UpperInstructions`,
+  `UpperInstructionVariants` and store-tagged segments with the LD4 rejection
+  (`tools/apple2tc/RuntimeData.cpp`); the card projection (bank 1, bank 2,
+  high: `0x4000` bytes, initial content from `LanguageCardStart`, `0xFF` at
+  power-on) in `GenerationState.h`; representatives keyed on main and card
+  bytes together, so card-only differences are distinct states; per-state card
+  image (`Disas::languageCardImage()`); card segments skipped by the main-RAM
+  validation and seeding.
+* **Deviation (step 3)**: views are not yet separate `Disas` objects. The
+  generator emits only ROM behaviour until L4, so a per-view decode would have
+  no consumer. L3 materialises each state's card image and counts upper
+  entries against it (`Disas::upperStoreCounts()`). Per-view `observedCode_`
+  seeding moves to L4 with the store units that use it.
+* **Report (step 4)**: `A2TC_VERBOSE=1 apple2tc --simple-c --generation-local-validity`
+  prints per state the views (`ROM`, `+RAM1`, `+RAM2`, `+RAM2(high)`) and per
+  store `entries`, `planned` (bytes equal the state's card image) and
+  `romMismatch` (bytes differ from `LanguageCardStart.rom`).
+* **EOS** (the L2 recollection, 5000 frames): generation now
+  completes (rc 0). It stopped at `$EF46` before L3. 7 generations fold to 6
+  representatives. Every state has views `ROM+RAM2`; there is no `RAM1` view.
+  The upper-entry counts per state:
+
+  | state (generation) | bank2 entries / planned | high entries / planned |
+  | --- | --- | --- |
+  | 0 (0) | 21 / 0 | 261 / 0 |
+  | 1 (1) | 21 / 0 | 261 / 0 |
+  | 2 (2) | 21 / 0 | 261 / 0 |
+  | 3 (3) | 21 / 0 | 261 / 32 |
+  | 4 (5) | 21 / 0 | 261 / 161 |
+  | 5 (6) | 21 / 21 | 261 / 261 |
+
+  `romMismatch` equals the entry count for `bank2` and `high` in every state.
+  The ROM-only generator reports 166 `Unsupported local generation` entries;
+  that count is the L4 target. In states 0-2 no bank 2 or
+  high entry matches the state's card image. I have not yet confirmed the
+  cause; L4 must check it before planning store units.
+* **Digests** (both modes): identical to HEAD. Generation-state
+  canonicalization unit test: new card-only case added and passing.
+* **Test-suite fixes in L3** (both broke at L1/L2 and were not caught at
+  the time, so this corrects the L2 note above):
+  * `operand-observed` asserted an operand variant at `$D000`. Card-banked
+    upper code is keyed by store now, so the test checks the two
+    `UpperInstructions` entries instead.
+  * `language-card-driver.c` / `language-card-ir-driver.c` checked
+    `prev_io_addr` after the latched restore. The latch is now `prewrite`,
+    checked directly. The fixture sets `prewrite=True` with `prevIOAddr=0xC081`.
+* **Pre-existing failures** (unchanged by L3; checked against `da5aed5`):
+  - multi-source generated-C SHA-256 (`generation-local-multi-test.sh`),
+  - site-control-flow behaviour case,
+  - a2mcp transcript reboot,
+  - `seed-conflict` (`run-tests.sh` ~line 430-470): the fixture has no
+    `Disk2Mounted`, and the uncovered case then dies with `generation output
+    requires at least one recorded state` before the conflict is checked. The
+    covered case also expects "Unseeded 2" where the code reports 1. Not fixed
+    here.

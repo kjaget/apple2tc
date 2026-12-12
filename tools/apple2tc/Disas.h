@@ -380,9 +380,15 @@ struct RuntimeData {
     /// Did the stack ever underflow?
     bool stackUnderflow = false;
   };
+  /// Store of a generation segment: main RAM, or a language-card store
+  /// (a2_lc_store_t values 0-3, named "rom", "bank1", "bank2", "high" in JSON).
+  static constexpr uint8_t kMainStore = 0xFF;
   struct Segment {
+    /// CPU address of the first byte.
     uint16_t addr;
     std::vector<uint8_t> bytes;
+    /// kMainStore, or the card store that the bytes belong to (at $D000-$FFFF).
+    uint8_t store = kMainStore;
   };
   struct Generation {
     Regs regs{};
@@ -413,6 +419,14 @@ struct RuntimeData {
   /// First-observed instruction bytes and operand changes, indexed by CPU address.
   std::optional<std::map<uint16_t, ObservedInstruction>> firstInstructions{};
   std::optional<LanguageCardStart> languageCardStart{};
+  /// Set when the recording has LanguageCardTracking: upper-memory evidence and
+  /// segments carry their card store (plan Section 5.3).
+  bool languageCardTracking = false;
+  /// First-observed bytes of instructions in $D000-$FFFF, per (store, CPU address).
+  std::map<std::pair<uint8_t, uint16_t>, ObservedInstruction> upperFirstInstructions{};
+  /// Keys of UpperInstructionVariants entries (their opcode and operand evidence is
+  /// not used by Stage L3).
+  std::set<std::pair<uint8_t, uint16_t>> upperVariantKeys{};
   std::optional<bool> disk2Mounted{};
   /// All executable generations.
   std::vector<Generation> generations;
@@ -589,7 +603,24 @@ public:
     generationIndex_ = index;
   }
   void materializeFromProjection(const generation_state::Projection &projection,
-                                 const std::vector<int16_t> &values);
+                                 const std::vector<int16_t> &values,
+                                 const std::vector<int16_t> &cardValues);
+  /// Card RAM of the materialized state: bank 1, bank 2, then high RAM, as in
+  /// generation_state::kCardBank1Base. Empty until materializeFromProjection().
+  const std::vector<uint8_t> &languageCardImage() const {
+    return languageCardImage_;
+  }
+  /// Per card store, how many upper first-observed instructions it has, how many
+  /// match this state's card image (planned by a RAM view), and how many differ
+  /// from the card ROM (what the ROM-only generator reports as a byte mismatch).
+  /// romMismatch is 0 when the start state has no ROM image (power-on).
+  struct UpperStoreCount {
+    uint8_t store;
+    unsigned entries;
+    unsigned matchView;
+    unsigned romMismatch;
+  };
+  std::vector<UpperStoreCount> upperStoreCounts() const;
   void setDisassemblyBodyCache(std::shared_ptr<DisassemblyBodyCache> cache) {
     disassemblyBodyCache_ = std::move(cache);
   }
@@ -623,6 +654,7 @@ public:
   generation_state::GenerationObservation makeGenerationObservation(
       const generation_state::Projection &projection,
       const std::vector<int16_t> &values,
+      const std::vector<int16_t> &cardValues,
       unsigned representativeIndex) const;
   void releasePostCompactionState();
   const std::vector<CompactAsmBlockStore::Handle> &compactBlocks() const {
@@ -877,4 +909,5 @@ private:
   std::unordered_map<uint16_t, SelfModifiedKind> selfModified_{};
 
   uint8_t memory_[0x10000];
+  std::vector<uint8_t> languageCardImage_;
 };

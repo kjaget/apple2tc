@@ -7,6 +7,7 @@
 
 #include "Disas.h"
 
+#include "apple2tc/a2io.h"
 #include "apple2tc/support.h"
 
 #include "nlohmann/json.hpp"
@@ -35,6 +36,28 @@ static std::vector<uint8_t> loadLanguageCardBytes(
     bytes.push_back(entry.get<uint8_t>());
   }
   return bytes;
+}
+
+/// The card store named by a run-data "store" value. Main RAM has no name.
+static uint8_t loadCardStore(const json &value, const std::string &path) {
+  if (value.is_string()) {
+    const std::string name = value.get<std::string>();
+    if (name == "rom")
+      return static_cast<uint8_t>(A2_LC_STORE_ROM);
+    if (name == "bank1")
+      return static_cast<uint8_t>(A2_LC_STORE_BANK1);
+    if (name == "bank2")
+      return static_cast<uint8_t>(A2_LC_STORE_BANK2);
+    if (name == "high")
+      return static_cast<uint8_t>(A2_LC_STORE_HIGH);
+  }
+  throw std::runtime_error("Invalid language-card store in " + path);
+}
+
+static uint16_t loadUpperAddress(const json &value, const std::string &path) {
+  if (!value.is_number_integer() || value < 0xD000 || value > 0xFFFF)
+    throw std::runtime_error("Invalid upper-memory address in " + path);
+  return value.get<uint16_t>();
 }
 
 const Regs *RuntimeData::getStartRegs() const {
@@ -236,6 +259,53 @@ std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path) {
               path.c_str());
   }
 
+  // Mapping-aware recordings (plan Section 5.3). Upper-memory evidence and
+  // segments exist only with the marker; without it, the recording is from
+  // before the card was modelled.
+  it = root.find("LanguageCardTracking");
+  if (it != root.end()) {
+    if (!it->is_number_integer() || it->get<int>() != 1)
+      throw std::runtime_error("Invalid LanguageCardTracking in " + path);
+    res->languageCardTracking = true;
+  }
+
+  it = root.find("UpperInstructions");
+  if (it != root.end()) {
+    if (!res->languageCardTracking || !it->is_array())
+      throw std::runtime_error("Invalid UpperInstructions in " + path);
+    for (const auto &entry : *it) {
+      if (!entry.is_array() || entry.size() != 6 || !entry[1].is_number_integer() ||
+          !entry[2].is_number_integer() || !entry[3].is_number_integer() ||
+          !entry[4].is_number_integer() || !entry[5].is_boolean())
+        throw std::runtime_error("Invalid UpperInstructions entry in " + path);
+      const uint8_t store = loadCardStore(entry[0], path);
+      const uint16_t pc = loadUpperAddress(entry[1], path);
+      for (size_t i = 2; i < 5; ++i)
+        if (entry[i] < 0 || entry[i] > 0xFF)
+          throw std::runtime_error("Invalid UpperInstructions value in " + path);
+      if (!res->upperFirstInstructions
+               .emplace(std::make_pair(store, pc),
+                        ObservedInstruction{ThreeBytes{{(uint8_t)entry[2].get<unsigned>(),
+                                                        (uint8_t)entry[3].get<unsigned>(),
+                                                        (uint8_t)entry[4].get<unsigned>()}},
+                                            entry[5].get<bool>()})
+               .second)
+        throw std::runtime_error("Duplicate UpperInstructions entry in " + path);
+    }
+  }
+
+  it = root.find("UpperInstructionVariants");
+  if (it != root.end()) {
+    if (!res->languageCardTracking || !it->is_array())
+      throw std::runtime_error("Invalid UpperInstructionVariants in " + path);
+    for (const auto &entry : *it) {
+      if (!entry.is_object() || !entry.contains("store") || !entry.contains("pc"))
+        throw std::runtime_error("Invalid UpperInstructionVariants entry in " + path);
+      res->upperVariantKeys.emplace(loadCardStore(entry["store"], path),
+                                    loadUpperAddress(entry["pc"], path));
+    }
+  }
+
   it = root.find("Branches");
   if (it != root.end()) {
     for (auto &[originStr, jsonTargets] : it->items()) {
@@ -258,20 +328,52 @@ std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path) {
 
     res->generations.back().regs = loadRegs(jgen["regs"]);
 
+    // Ranges are keyed by store, so card segments in different stores may
+    // share CPU addresses.
     std::map<uint32_t, uint32_t> ranges;
     for (const json &jseg : jgen["code"]) {
       if (!jseg.is_object() || !jseg.contains("addr") || !jseg.contains("bytes"))
         throw std::runtime_error("Invalid generation code segment in " + path);
       uint16_t addr = loadSegmentAddress(jseg["addr"], path);
       std::vector<uint8_t> bytes = loadSegmentBytes(jseg["bytes"], addr, path);
-      uint32_t end = addr + bytes.size();
-      auto next = ranges.lower_bound(addr);
+      const uint32_t segmentEnd = addr + bytes.size();
+      uint8_t store = kMainStore;
+      if (jseg.contains("store"))
+        store = loadCardStore(jseg["store"], path);
+      if (store == kMainStore) {
+        if (segmentEnd > 0xD000) {
+          if (!res->languageCardTracking)
+            throw std::runtime_error(format(
+                "generation segment at $%04X is in upper memory and the recording has no "
+                "LanguageCardTracking: re-record with a mapping-aware a2run (%s)",
+                addr, path.c_str()));
+          throw std::runtime_error(format(
+              "generation segment at $%04X is in upper memory without a store in %s",
+              addr, path.c_str()));
+        }
+      } else {
+        if (!res->languageCardTracking)
+          throw std::runtime_error("store-tagged generation segment without LanguageCardTracking in " +
+                                   path);
+        if (store == A2_LC_STORE_ROM)
+          throw std::runtime_error("generation segment written to the ROM store in " + path);
+        if (addr < 0xD000)
+          throw std::runtime_error(format(
+              "store-tagged generation segment below $D000 at $%04X in %s", addr, path.c_str()));
+        if (store == A2_LC_STORE_HIGH ? addr < 0xE000 : segmentEnd > 0xE000)
+          throw std::runtime_error(format(
+              "generation segment at $%04X crosses its card store in %s", addr, path.c_str()));
+      }
+      const uint32_t keyBase = store == kMainStore ? 0 : (uint32_t)(store + 1) << 16;
+      const uint32_t begin = keyBase + addr;
+      const uint32_t end = keyBase + segmentEnd;
+      auto next = ranges.lower_bound(begin);
       if ((next != ranges.end() && next->first < end) ||
-          (next != ranges.begin() && std::prev(next)->second > addr))
+          (next != ranges.begin() && std::prev(next)->second > begin))
         throw std::runtime_error("Overlapping generation code segments in " + path);
-      ranges.emplace(addr, end);
+      ranges.emplace(begin, end);
       res->generations.back().code.push_back(
-          Segment{.addr = addr, .bytes = std::move(bytes)});
+          Segment{.addr = addr, .bytes = std::move(bytes), .store = store});
     }
   }
 

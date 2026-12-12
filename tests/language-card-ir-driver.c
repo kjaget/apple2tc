@@ -16,7 +16,7 @@ int main(int argc, char **argv) {
   check(io->language_card.banked_memory_read_rom, 0, "restored RAM read mapping");
   check(io->language_card.banked_memory_ram_select, A2_LC_RAM1, "restored bank selection");
   check(io->language_card.banked_memory_write_protect, 1, "restored write protection");
-  check(io->prev_io_addr, 0xC081, "restored switch latch");
+  check(io->language_card.prewrite, 1, "restored switch latch");
   check(io_peek_upper(0xD123), 0x71, "restored bank 1");
   check(io->language_card.bank2_ram[0x123], 0x72, "restored bank 2");
   check(io_peek_upper(0xF123), 0x73, "restored shared RAM");

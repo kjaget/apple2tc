@@ -6,6 +6,7 @@
  */
 
 #include "Disas.h"
+#include "apple2tc/a2io.h"
 #include "PubIR.h"
 #include "ReplacementRegions.h"
 #include "Timing.h"
@@ -599,6 +600,7 @@ int main(int argc, char **argv) {
         }
         generation_state::Projection projection;
         projection.touched = representativeMap.touched;
+        projection.cardTouched = representativeMap.cardTouched;
         for (size_t i = 0; i < representatives.size(); ++i) {
           const size_t stateIndex = generationStates.size();
           a2tc_timing::Timer stateTiming("per-state disassembly");
@@ -631,7 +633,8 @@ int main(int argc, char **argv) {
                    stateIndex, representatives[i]);
           {
             a2tc_timing::Timer timer("state materialize");
-            state->materializeFromProjection(projection, representativeMap.values.at(i));
+            state->materializeFromProjection(projection, representativeMap.values.at(i),
+                                             representativeMap.cardValues.at(i));
             materializeElapsedMs += static_cast<uint64_t>(timer.elapsedMilliseconds());
           }
           {
@@ -644,10 +647,34 @@ int main(int argc, char **argv) {
             state->compactGenerationBlocks(&streamedOpcodeEvidence);
             compactElapsedMs += static_cast<uint64_t>(timer.elapsedMilliseconds());
           }
+          if (getenv("A2TC_VERBOSE")) {
+            // Views (plan Section 5.4) and upper entries per store, for this state.
+            std::string views = "ROM";
+            const auto counts = state->upperStoreCounts();
+            for (const auto &count : counts) {
+              if (!count.entries)
+                continue;
+              if (count.store == A2_LC_STORE_BANK1)
+                views += "+RAM1";
+              else if (count.store == A2_LC_STORE_BANK2)
+                views += "+RAM2";
+              else if (views.find("RAM") == std::string::npos)
+                views += "+RAM2(high)";
+            }
+            fprintf(stderr, "state=%zu generation=%u views=%s\n", stateIndex, representatives[i],
+                    views.c_str());
+            for (const auto &count : counts)
+              fprintf(stderr, "  upper %s entries=%u planned=%u romMismatch=%u\n",
+                      count.store == A2_LC_STORE_BANK1   ? "bank1"
+                      : count.store == A2_LC_STORE_BANK2 ? "bank2"
+                                                         : "high",
+                      count.entries, count.matchView, count.romMismatch);
+          }
           {
             a2tc_timing::Timer timer("state observation");
             const auto observation = state->makeGenerationObservation(
-                projection, representativeMap.values.at(i), representatives[i]);
+                projection, representativeMap.values.at(i), representativeMap.cardValues.at(i),
+                representatives[i]);
             observationElapsedMs += static_cast<uint64_t>(timer.elapsedMilliseconds());
           }
           {

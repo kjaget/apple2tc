@@ -233,8 +233,39 @@ static void testGenerationObservationInterningKeepsSourceAliases() {
         "deduplicated observations retain both source aliases");
 }
 
+// States that differ only in card RAM are distinct representatives (plan
+// Section 5.4): the HIGH store and bank 2 carry code that main RAM does not show.
+static void testCardOnlyDifferencesAreDistinctStates() {
+  using generation_state::Canonicalizer;
+  auto base = baseProjection();
+  base.cardTouched = {generation_state::kCardBank2Base + 0x123,
+                      generation_state::kCardHighBase + 0x10};
+  base.cardValues = {0x72, 0x73};
+
+  auto highOnly = base;
+  generation_state::applyCardSegment(highOnly, generation_state::kCardHighBase + 0x10, {0x99});
+  auto bank2Only = base;
+  generation_state::applyCardSegment(bank2Only, generation_state::kCardBank2Base + 0x123, {0x98});
+  auto sameAsBase = base;
+  generation_state::applyCardSegment(sameAsBase, generation_state::kCardHighBase + 0x10, {0x73});
+
+  Canonicalizer canonicalizer;
+  const auto first = canonicalizer.intern(base);
+  const auto high = canonicalizer.intern(highOnly);
+  const auto bank2 = canonicalizer.intern(bank2Only);
+  const auto same = canonicalizer.intern(sameAsBase);
+  check(first.inserted && high.inserted && bank2.inserted,
+        "card-only byte changes create distinct representatives");
+  check(high.representative != bank2.representative && high.representative != first.representative,
+        "HIGH and bank 2 card bytes are distinguished");
+  check(!same.inserted && same.representative == first.representative,
+        "rewriting a card byte with its current value reuses the representative");
+  check(canonicalizer.size() == 3, "card-only states are retained separately");
+}
+
 int main() {
   testCumulativePartialSegmentsCanonicalize();
+  testCardOnlyDifferencesAreDistinctStates();
   testFoldedGradualArrivalCanonicalizes();
   testRestoredStatesRetainGenerationAliases();
   testMappingAndBytesArePartOfState();

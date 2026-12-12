@@ -24,9 +24,20 @@ namespace generation_state {
 
 inline constexpr size_t kAddressSpaceSize = 0x10000;
 
+/// Card RAM is projected separately (plan Section 5.4). Its addresses are
+/// offsets into the three card RAM stores, laid out one after another:
+/// bank 1 at 0x0000-0x0FFF, bank 2 at 0x1000-0x1FFF, high RAM at 0x2000-0x3FFF.
+inline constexpr uint16_t kCardBank1Base = 0x0000;
+inline constexpr uint16_t kCardBank2Base = 0x1000;
+inline constexpr uint16_t kCardHighBase = 0x2000;
+inline constexpr size_t kCardRAMSize = 0x4000;
+
 struct Projection {
   std::vector<uint16_t> touched;
   std::vector<int16_t> values;
+  /// Card RAM offsets (see kCardBank1Base) that generation segments touch, sorted.
+  std::vector<uint16_t> cardTouched;
+  std::vector<int16_t> cardValues;
 };
 
 class PackedMemoryMapping {
@@ -187,6 +198,9 @@ struct RepresentativeMap {
   std::vector<unsigned> stateToRepresentative;
   std::vector<uint16_t> touched;
   std::vector<std::vector<int16_t>> values;
+  /// Card RAM offsets and, per representative, their values.
+  std::vector<uint16_t> cardTouched;
+  std::vector<std::vector<int16_t>> cardValues;
 
   void record(unsigned state, InternResult result) {
     if (result.inserted) {
@@ -236,6 +250,25 @@ inline void setProjectionByte(Projection &projection, uint16_t address, uint8_t 
   projection.values[found - projection.touched.begin()] = value;
 }
 
+/// Apply one card segment: `offset` is a card RAM offset (see kCardBank1Base).
+inline void applyCardSegment(
+    Projection &projection, uint16_t offset, const std::vector<uint8_t> &bytes) {
+  if (bytes.size() > kCardRAMSize - offset)
+    throw std::out_of_range("card segment exceeds its store");
+  if (projection.cardValues.size() != projection.cardTouched.size())
+    throw std::logic_error("generation projection has mismatched card touched and value counts");
+  const auto first = std::lower_bound(
+      projection.cardTouched.begin(), projection.cardTouched.end(), offset);
+  const size_t start = first - projection.cardTouched.begin();
+  for (size_t i = 0; i < bytes.size(); ++i) {
+    const size_t at = start + i;
+    if (at >= projection.cardTouched.size() ||
+        projection.cardTouched[at] != static_cast<uint16_t>(offset + i))
+      throw std::logic_error("card segment offset is missing from projection");
+    projection.cardValues[at] = bytes[i];
+  }
+}
+
 inline uint64_t hashSnapshot(const Projection &projection) {
   uint64_t hash = 14695981039346656037ull;
   auto addByte = [&hash](uint8_t byte) {
@@ -244,6 +277,11 @@ inline uint64_t hashSnapshot(const Projection &projection) {
   };
 
   for (int16_t value : projection.values) {
+    const uint16_t encoded = static_cast<uint16_t>(value);
+    addByte(static_cast<uint8_t>(encoded));
+    addByte(static_cast<uint8_t>(encoded >> 8));
+  }
+  for (int16_t value : projection.cardValues) {
     const uint16_t encoded = static_cast<uint16_t>(value);
     addByte(static_cast<uint8_t>(encoded));
     addByte(static_cast<uint8_t>(encoded >> 8));
@@ -258,17 +296,22 @@ public:
   explicit Canonicalizer(HashFunction hashFunction = hashSnapshot)
       : hashFunction_(hashFunction) {}
 
+  /// A representative is the main values followed by the card values, so two
+  /// states that differ only in card RAM are different representatives.
   InternResult intern(const Projection &projection) {
-    if (projection.values.size() != projection.touched.size())
+    if (projection.values.size() != projection.touched.size() ||
+        projection.cardValues.size() != projection.cardTouched.size())
       throw std::logic_error("generation projection has mismatched touched and value counts");
     const uint64_t hash = hashFunction_(projection);
+    std::vector<int16_t> key = projection.values;
+    key.insert(key.end(), projection.cardValues.begin(), projection.cardValues.end());
     auto &bucket = buckets_[hash];
     for (size_t candidate : bucket)
-      if (representatives_[candidate] == projection.values)
+      if (representatives_[candidate] == key)
         return {candidate, false};
 
     const size_t index = representatives_.size();
-    representatives_.push_back(projection.values);
+    representatives_.push_back(std::move(key));
     bucket.push_back(index);
     return {index, true};
   }

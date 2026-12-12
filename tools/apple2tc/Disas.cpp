@@ -659,6 +659,7 @@ void Disas::compactGenerationBlocks(
 generation_state::GenerationObservation Disas::makeGenerationObservation(
     const generation_state::Projection &projection,
     const std::vector<int16_t> &values,
+    const std::vector<int16_t> &cardValues,
     unsigned representativeIndex) const {
   generation_state::GenerationObservation observation;
   observation.sourcePath = runDataPath_;
@@ -666,8 +667,11 @@ generation_state::GenerationObservation Disas::makeGenerationObservation(
   observation.representativeIndex = representativeIndex;
   observation.projection = projection;
   observation.projection.values = values;
+  observation.projection.cardValues = cardValues;
   if (observation.projection.touched.size() !=
-      observation.projection.values.size())
+          observation.projection.values.size() ||
+      observation.projection.cardTouched.size() !=
+          observation.projection.cardValues.size())
     throw std::invalid_argument(
         "generation observation has mismatched projection vectors");
   observation.compactBlockHandles.reserve(compactBlocks_.size());
@@ -745,6 +749,9 @@ unsigned CompactAsmBlock::baseCycles(const Disas *disas) const {
 }
 
 static void validateGenerationSegment(unsigned index, const RuntimeData::Segment &segment) {
+  // Card segments are checked by the parser and projected separately.
+  if (segment.store != RuntimeData::kMainStore)
+    return;
   const uint32_t segmentEnd = (uint32_t)segment.addr + segment.bytes.size();
   if (segmentEnd > 0x10000)
     throw std::runtime_error(format(
@@ -776,9 +783,12 @@ void Disas::seedGenerationFirstInstructions() {
   // address is left unseeded rather than rejecting the recording.
   std::vector<bool> coveredBySegment(0x10000, false);
   for (const auto &generation : runData_->generations)
-    for (const auto &segment : generation.code)
+    for (const auto &segment : generation.code) {
+      if (segment.store != RuntimeData::kMainStore)
+        continue;
       for (size_t i = 0; i < segment.bytes.size() && (size_t)segment.addr + i < 0x10000; ++i)
         coveredBySegment[segment.addr + i] = true;
+    }
   std::vector<bool> conflicting(0x10000, false);
   unsigned conflictCount = 0;
 
@@ -866,12 +876,74 @@ void Disas::seedGenerationFirstInstructions() {
   }
 }
 
+std::vector<Disas::UpperStoreCount> Disas::upperStoreCounts() const {
+  std::vector<UpperStoreCount> counts;
+  if (!generationMode_ || !runData_ || languageCardImage_.empty())
+    return counts;
+  const auto &start = runData_->languageCardStart;
+  const bool romKnown = start && !start->powerOn && start->rom.size() == 0x3000;
+  for (uint8_t store : {A2_LC_STORE_BANK1, A2_LC_STORE_BANK2, A2_LC_STORE_HIGH}) {
+    UpperStoreCount count{store, 0, 0, 0};
+    for (const auto &[key, observed] : runData_->upperFirstInstructions) {
+      if (key.first != store)
+        continue;
+      const uint16_t pc = key.second;
+      ++count.entries;
+      const CPUInst inst = decodeInst(pc, observed.bytes);
+      // Offset of pc in languageCardImage_ (bank1, bank2, then high RAM).
+      size_t imageBase = store == A2_LC_STORE_BANK1   ? generation_state::kCardBank1Base
+          : store == A2_LC_STORE_BANK2                ? generation_state::kCardBank2Base
+                                                      : generation_state::kCardHighBase;
+      const uint32_t storeStart = store == A2_LC_STORE_HIGH ? 0xE000 : 0xD000;
+      const uint32_t storeEnd = store == A2_LC_STORE_HIGH ? 0x10000 : 0xE000;
+      bool match = true;
+      bool romMatch = true;
+      for (unsigned i = 0; i < inst.size; ++i) {
+        const uint32_t address = (uint32_t)pc + i;
+        // An instruction that runs past its store's end cannot match that view.
+        if (address < storeStart || address >= storeEnd)
+          match = false;
+        else if (languageCardImage_[imageBase + address - storeStart] != observed.bytes.d[i])
+          match = false;
+        if (romKnown && (address > 0xFFFF || start->rom[address - 0xD000] != observed.bytes.d[i]))
+          romMatch = false;
+      }
+      if (match)
+        ++count.matchView;
+      if (romKnown && !romMatch)
+        ++count.romMismatch;
+    }
+    counts.push_back(count);
+  }
+  return counts;
+}
+
 void Disas::materializeFromProjection(const generation_state::Projection &projection,
-                                      const std::vector<int16_t> &values) {
+                                      const std::vector<int16_t> &values,
+                                      const std::vector<int16_t> &cardValues) {
   if (!generationMode_ || !generationIndex_)
     throw std::logic_error("generation projection requires an indexed generation state");
-  if (projection.touched.size() != values.size())
+  if (projection.touched.size() != values.size() ||
+      projection.cardTouched.size() != cardValues.size())
     throw std::invalid_argument("generation projection has inconsistent vector sizes");
+
+  // Card RAM: the recorded start contents, then the bytes this state has written.
+  languageCardImage_.assign(generation_state::kCardRAMSize, 0xFF);
+  if (runData_ && runData_->languageCardStart && !runData_->languageCardStart->powerOn) {
+    const auto &start = *runData_->languageCardStart;
+    std::copy(start.bank1.begin(), start.bank1.end(),
+              languageCardImage_.begin() + generation_state::kCardBank1Base);
+    std::copy(start.bank2.begin(), start.bank2.end(),
+              languageCardImage_.begin() + generation_state::kCardBank2Base);
+    std::copy(start.high.begin(), start.high.end(),
+              languageCardImage_.begin() + generation_state::kCardHighBase);
+  }
+  for (size_t i = 0; i < projection.cardTouched.size(); ++i) {
+    if (cardValues[i] < -1 || cardValues[i] > 0xFF)
+      throw std::logic_error("generation projection contains an invalid card byte value");
+    if (cardValues[i] >= 0)
+      languageCardImage_[projection.cardTouched[i]] = static_cast<uint8_t>(cardValues[i]);
+  }
 
   if (disk2ROM_ && *disk2ROM_)
     loadDisk2ROM();
@@ -924,16 +996,30 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
   materializer.seedGenerationFirstInstructions();
 
   std::vector<uint16_t> touched;
+  std::vector<uint16_t> cardTouched;
   for (size_t index = 0; index < stateCount; ++index) {
     const auto &generation = materializer.runData_->generations[index];
     for (const auto &segment : generation.code) {
       validateGenerationSegment(static_cast<unsigned>(index), segment);
+      if (segment.store == RuntimeData::kMainStore) {
+        for (size_t offset = 0; offset < segment.bytes.size(); ++offset)
+          touched.push_back(static_cast<uint16_t>(segment.addr + offset));
+        continue;
+      }
+      const uint16_t base = segment.store == A2_LC_STORE_BANK1   ? generation_state::kCardBank1Base
+          : segment.store == A2_LC_STORE_BANK2                  ? generation_state::kCardBank2Base
+                                                                : generation_state::kCardHighBase;
+      const uint16_t storeStart = segment.store == A2_LC_STORE_HIGH ? 0xE000 : 0xD000;
       for (size_t offset = 0; offset < segment.bytes.size(); ++offset)
-        touched.push_back(static_cast<uint16_t>(segment.addr + offset));
+        cardTouched.push_back(static_cast<uint16_t>(base + segment.addr - storeStart + offset));
     }
   }
   std::sort(touched.begin(), touched.end());
   touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
+  std::sort(cardTouched.begin(), cardTouched.end());
+  cardTouched.erase(std::unique(cardTouched.begin(), cardTouched.end()), cardTouched.end());
+  if (!cardTouched.empty() && !materializer.runData_->languageCardStart)
+    throw std::runtime_error("card RAM segments require LanguageCardStart run-data");
 
   generation_state::Projection projection;
   projection.touched = std::move(touched);
@@ -943,6 +1029,22 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
     if (materializer.findMemRange(address) != materializer.memRanges_.end())
       projection.values[index] = materializer.memory_[address];
   }
+  // Initial card contents are the recorded start state, which is known for
+  // every byte; power-on contents are the card's 0xFF fill.
+  projection.cardTouched = std::move(cardTouched);
+  projection.cardValues.resize(projection.cardTouched.size(), 0xFF);
+  if (materializer.runData_->languageCardStart && !materializer.runData_->languageCardStart->powerOn) {
+    const auto &start = *materializer.runData_->languageCardStart;
+    for (size_t index = 0; index < projection.cardTouched.size(); ++index) {
+      const uint16_t offset = projection.cardTouched[index];
+      if (offset < generation_state::kCardBank2Base)
+        projection.cardValues[index] = start.bank1[offset];
+      else if (offset < generation_state::kCardHighBase)
+        projection.cardValues[index] = start.bank2[offset - generation_state::kCardBank2Base];
+      else
+        projection.cardValues[index] = start.high[offset - generation_state::kCardHighBase];
+    }
+  }
 
   generation_state::Canonicalizer canonicalizer;
   generation_state::RepresentativeMap result;
@@ -950,8 +1052,18 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
   result.stateToRepresentative.reserve(stateCount);
   size_t nextFold = 0;
   for (size_t index = 0; index < stateCount; ++index) {
-    for (const auto &segment : materializer.runData_->generations[index].code)
-      generation_state::applySegment(projection, segment.addr, segment.bytes);
+    for (const auto &segment : materializer.runData_->generations[index].code) {
+      if (segment.store == RuntimeData::kMainStore) {
+        generation_state::applySegment(projection, segment.addr, segment.bytes);
+        continue;
+      }
+      const uint16_t base = segment.store == A2_LC_STORE_BANK1   ? generation_state::kCardBank1Base
+          : segment.store == A2_LC_STORE_BANK2                  ? generation_state::kCardBank2Base
+                                                                : generation_state::kCardHighBase;
+      const uint16_t storeStart = segment.store == A2_LC_STORE_HIGH ? 0xE000 : 0xD000;
+      generation_state::applyCardSegment(
+          projection, static_cast<uint16_t>(base + segment.addr - storeStart), segment.bytes);
+    }
     // Bytes first recorded later in a replacement epoch hold their value from
     // the start of the epoch (plan section 4.4). `folds` is sorted by generation.
     if (folds) {
@@ -966,7 +1078,14 @@ generation_state::RepresentativeMap Disas::findGenerationStateRepresentatives(
     result.record((unsigned)index, interned);
   }
   result.touched = std::move(projection.touched);
-  result.values = canonicalizer.releaseRepresentatives();
+  result.cardTouched = std::move(projection.cardTouched);
+  // Representatives hold main values then card values (see Canonicalizer).
+  for (auto &representative : canonicalizer.releaseRepresentatives()) {
+    const size_t mainCount = result.touched.size();
+    result.cardValues.emplace_back(representative.begin() + mainCount, representative.end());
+    representative.resize(mainCount);
+    result.values.push_back(std::move(representative));
+  }
   return result;
 }
 
