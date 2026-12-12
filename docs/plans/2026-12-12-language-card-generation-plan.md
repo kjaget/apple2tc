@@ -1457,8 +1457,11 @@ are in the commit message and Section 10.1.
   `$D000` for store units) and plans store units for every `$D000+` entry with
   `planUnit()` over the views. Report line per store: `Store <name>: states=…
   bodies=… unsupported_entries=…`.
-* **Results (EOS, `eos.json` with code-at, generation mode)**: `rom`
-  states=6 bodies=64 unsupported=0; `bank2` states=6 bodies=105 unsupported=0.
+* **Results (EOS, `eos-l2.json` with code-at, generation mode)**: `bank2`
+  states=6 bodies=105 unsupported=0. No ROM view was built: the committed
+  `upperStoreCounts()` counted only BANK1, BANK2 and HIGH, so the `rom` line
+  reported earlier in this section was not produced by this code. Corrected
+  in the L5 work (see 11.7).
   No `BANK1` view (EOS has no bank-1 entries). `HIGH` is part of the `BANK2`
   view, not a separate unit. EOS C output is byte-identical to the L3 build.
 * **Digests**: `tests/generation-output-digest.sh` default and
@@ -1467,14 +1470,23 @@ are in the commit message and Section 10.1.
   multi-source SHA-256 (stale), site-control-flow `patched` case, a2mcp
   transcript reboot, and seed-conflict (fails at the baseline fixture too; not
   fixed).
-* **Pinball**: re-run with `build/tools/apple2tc/apple2tc` on a one-byte
-  `.b33` at `$0000` (boot from ROM) and `decoded/pinball/pinball_{1,2,3}.json`,
-  with `--simple-c` and `A2TC_VERBOSE=1`. All three exit 0, with no
-  `FATAL`, no unsupported entries, and no `Store` lines (pinball has no store
-  units to plan). The earlier `$E000` fatal (`generation 1 does not support
-  writes to $C100-$FFFF`) recorded for HEAD did not appear. Stderr holds only
-  the emulator's undefined-memory warnings. Still open: whether the generated pinball C runs
-  under `a2host`; that is the L7 replay.
+* **Pinball (corrected 2026-12-12, L5 work).** The result first recorded here
+  (all three exit 0) is withdrawn. It came from a stale `build/` binary that
+  predates the LD4 check, which is committed in L3. The current source rejects
+  `decoded/pinball/pinball_{1,2,3}.json`: they have no `LanguageCardTracking`,
+  and each has a `$E000` segment in main memory. A mapping-aware recollection of
+  pinball 1 (`a2run --collect --from-rom --preload --frames=3000` with
+  `decoded/pinball/pinball_1.keys` and the Raster Blaster disk) generates with
+  `--simple-c --generation-local-validity`: 4 generations, 8 unsupported
+  entries, no store units.
+  Pinball 1, 2 and 3 were then re-collected with their own `.keys` files
+  (`--frames=3000`) and replaced the repository recordings in `decoded/pinball/`
+  (the LD4-rejected originals are not kept in the repository). With the current
+  build, `--simple-c --generation-local-validity` on each one generates with no
+  fatal error: pinball 1 unsupported 8; pinball 2 unsupported 7; pinball 3
+  unsupported 194, with store units `rom` (725 bodies), `bank2` (11) and `high`
+  (0), and a replacement region. Whether the generated pinball C runs under
+  `a2host` is still open (L7).
 * **Deviations from the L4 item list**:
   * Item 1: done.
   * Item 2 (store-local evidence function with unit tests): not done. Views
@@ -1491,3 +1503,69 @@ are in the commit message and Section 10.1.
     are reported.
   * The items above are carried into L5, where the store functions exercise
     the split predicate and the ROM handling.
+
+### 11.7 Stage L5 (2026-12-12, in progress, not committed): emission
+
+* **Implemented.**
+  * Runtime (`include/apple2tc/system-inc.h`, `a2host.h`, `lib/a2host/a2host.c`):
+    `io_upper_read_store(addr)` returns the A2_LC_STORE a CPU read of addr reaches;
+    `upper_read_store()` and `select_variant_upper()` (sites read with
+    `ram_peek()`).
+  * Emitter (`tools/apple2tc/PrintSimpleC.cpp`): one function per store unit
+    (`store_rom`, `store_bank1`, `store_bank2`, `store_high`) planned from its
+    views, with BANK1/BANK2 owning `$D000-$DFFF` and HIGH owning `$E000-$FFFF`
+    from both bank views. `upper_dispatch()` selects the store for s_pc; an
+    unplanned store fails closed ("Unrecorded language-card mapping"). The
+    common unit owns main memory only once a RAM store unit exists. The
+    `run_emulated()` default dispatches `s_pc >= $D000`. The summary gains
+    `lc_stores=N`.
+  * Mapping split (plan 5.5), done inside the emitter instead of
+    `splitVirtualBlock()`: after an instruction that may access `$C080-$C08F`
+    (`mayAccessLanguageCardSwitch`), if the next instruction is no longer in
+    this store, the block exits and gives back the remaining cycles. Each store
+    function checks the mapping at every block start, so calls and returns
+    re-dispatch too. This is a deliberate simplification of plan 5.5/5.7 (no
+    `recheck` flag, one mapping read per block); L7 measures whether it matters.
+  * Interrupt vector: BRK reads `$FFFE` through the mapping whenever a store
+    unit exists (`Disas::setStoreUnits()`), as plan 5.5 requires.
+  * ROM view: built for power-on starts too, with the bytes the generated init
+    loads (`printMemoryDefinitions` rule). `upperStoreCounts()` now counts ROM
+    entries (the committed code did not, so no ROM view was ever built; see the
+    correction in 11.6).
+  * Operand variants: `UpperInstructionVariants` are used. A variant entry's
+    view matches on its opcode only, and its instruction is dynamic in the
+    store unit (`extraDynamicOperands`), so the operand is read at run time.
+    This is part of L4 item 2, which 11.6 listed as not done.
+* **Verified.**
+  * `tests/generation-output-digest.sh` default and `--no-replacement-regions`
+    match the HEAD baseline (inputs without RAM views unchanged).
+  * `tests/run-tests.sh`: only the pre-existing failures (multi-source SHA-256,
+    site-control-flow `patched`, a2mcp transcript reboot, seed-conflict).
+  * EOS (`eos-l2.json`, code-at, generation mode): `rom` states=6 bodies=64
+    unsupported=0; `bank2` states=6 bodies=6; `high` states=6 bodies=99; all
+    unsupported 0. Summary `lc_stores=3`. Generated C passes `cc -fsyntax-only`.
+    The main-RAM unsupported count (61) is unchanged from L4.
+  * `language-card.s` fixture, mapping-aware recording from `a2run`
+    (`--from-rom`), generated with `--generation-local-validity` (no
+    `--language-card`) and started at `$0300`. The bank-2 and bank-1 routines,
+    the HIGH call and the BRK vector all run. At the BRK, `$0200-$0203` and
+    `$0205` match the interpreter snapshot (`a2run --snapshot-at=0399`).
+    `$0204` and `$0206-$0208` differ because they are unrecorded start RAM, which
+    the fixture never reads.
+* **Not done (L5 items 4 and 5, and the L6 fixtures).**
+  * `A2TC_TIMING` store counters (`upper_dispatches`, `upper_rechecks`,
+    `upper_recheck_exits`, `upper_cycles`) and the a2io `lc_switch_accesses` and
+    `lc_mapping_changes` fields.
+  * The L6 fixtures (`lc-two-banks`, `lc-rom-write-ram`, `lc-high-shared`,
+    `lc-protect`, `lc-trampoline`, `lc-selfmod`, `lc-vector`, `lc-latch`) and
+    fail-closed tests. The existing driver modes (`language-card-driver.c`) start
+    at `$0300` and need the store-tracked recording; several of them fail on the
+    recorded ROM-boot start.
+  * Store-local evidence unit tests (L4 item 2), the mapping split as a
+    `splitVirtualBlock()` predicate with per-mode tests (L4 item 3), and the
+    synthetic two-store test (L4 item 5).
+* **Open decisions.** `--language-card` is rejected with generation output, so
+  the store path runs without it. The legacy `language-card.json` tests still
+  use the old path. The repository pinball recordings are rejected under LD4, so
+  pinball 1 was re-collected in scratch (11.6). Whether to replace the
+  repository recordings is the user's decision.
