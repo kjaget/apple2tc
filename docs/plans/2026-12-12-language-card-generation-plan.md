@@ -1155,8 +1155,8 @@ work starts.
 
 | Gate | Regions-plan item | Needed by | Why |
 | --- | --- | --- | --- |
-| G1 | Gate 2 review (Stage R9): `UnitSpec`/`UnitPlan` accepted as the unit abstraction | L4 | Store units are `UnitSpec` instances |
-| G2 | 12.3 item 2: mid-routine re-dispatch (signature sites as extra suffix sites in `splitVirtualBlock()`) | L4 | The mapping split is the same mechanism; land the fixture and the fix first, then add the mapping predicate beside it |
+| G1 | Gate 2 review (Stage R9): `UnitSpec`/`UnitPlan` accepted as the unit abstraction | L4 | **Closed 2026-12-12** (regions plan 11.6) |
+| G2 | 12.3 item 2: mid-routine re-dispatch (signature sites as extra suffix sites in `splitVirtualBlock()`) | L4 | **Open: deferred 2026-12-12.** Fix documented, not implemented; wait for real code that shows the pattern. This plan says L4 needs G2 first, so L4 needs an explicit waiver. The mapping split uses the same splitter |
 | G3 | 11.5 item 1: parity harness (start state, key offset) | L7 full frame-hash parity | Generated disk-boot builds differ from `a2run` from frame 0 for reasons unrelated to the card (Section 3.2) |
 | G4 | 11.5 item 3: key-driven recordings (EOS mission load, pinball play) | L7 depth, L10 | Evidence of further card-RAM loads and overlays |
 | G5 | 12.3 item 4: region-unit counters in `A2TC_TIMING` | L5 counters | Store units report through the same counters |
@@ -1165,12 +1165,12 @@ work starts.
 
 ## 9. Decisions for review
 
-* **LD1, model a II+ with a language card, not a IIe.** a2io and the built-in
+* **LD1, model a II+ with a language card, not a IIe.** **Decided (2026-12-12).** a2io and the built-in
   ROM are II+. `ALTZP`, `$C011`, `$C012` and IIe reset behaviour are out of
   scope; the current "Unsupported IO location read" warning stays. The LC
   manual confirms the II+ card behaviour this implies: state set only by a
   power-on clear on the card, with no RESET input (Section 2.1).
-  Recommended: yes.
+  Recommended: yes. **Decided (2026-12-12): yes.**
 * **LD2, switch latch semantics. Decided (2026-12-12).** The manuals and the
   schematic settle most of the model (Section 2.1): table decode with bit 2
   ignored; "two or more successive reads"; only `$C08x` accesses change the
@@ -1188,29 +1188,31 @@ work starts.
 * **LD4, old recordings.** Reject upper-memory segments without
   `LanguageCardTracking` and ask for a new recording, rather than guessing
   (for example dropping ROM-equal segments, as the Section 3.2 experiment did).
-  Recommended: reject; the experiment script is a diagnostic only.
+  Recommended: reject; the experiment script is a diagnostic only. **Decided (2026-12-12): reject.**
 * **LD5, interpreter behaviour change in L1.** Accept differences limited to
   programs that switch from upper memory or with writes. Recommended: accept,
-  with the replay comparison in the commit.
+  with the replay comparison in the commit. **Decided (2026-12-12): accept.**
 * **LD6, fail-open ROM entries and the legacy option.** Today, generated code
   runs ROM bodies at upper PCs even if the program has mapped card RAM there.
   Options: (a) keep that for ROM-only recordings (byte-identical output); (b)
   always route upper PCs through `upper_dispatch()` with a ROM-only store, so an
   unrecorded RAM mapping fails closed (all outputs with upper code change, one
   mapping read per upper entry). Recommended: (b), if L7 measures the cost as
-  negligible; otherwise (a) with the limit documented. Separately: remove
+  negligible; otherwise (a) with the limit documented. **Deferred to L7
+  measurements (2026-12-12).** Separately: remove
   `--language-card` outright in L9 or keep it as a deprecated no-op for one
-  release. Recommended: remove, since its output is unsound (Section 3.5).
+  release. Recommended: remove, since its output is unsound (Section 3.5). **Not covered by the 2026-12-12 decisions: still open.**
 * **LD7, selector implementation.** `upper_read_store()` through an
   `a2host` accessor and the a2io function (one shared definition), or a direct
   field read inlined in `system-inc.h`. Recommended: the shared function, and
-  inline only if L7 measures a hot spot. If inlining is not enough, the next
+  inline only if L7 measures a hot spot. **Deferred to L7 measurements
+  (2026-12-12).** If inlining is not enough, the next
   step is the switch-site specialisation in Section 5.11, again only on L7
   numbers.
 * **LD8, `--rom` and replacement regions** (regions plan 12.3 item 5). Keep
   inference on for `--rom` input and add a fixture (L0), or disable it as that
   plan's Section 4.12 says. Recommended: keep it on and correct the regions
-  plan text.
+  plan text. **Decided (2026-12-12): as recommended.**
 
 ## 10. Reference
 
@@ -1340,8 +1342,9 @@ are in the commit message and Section 10.1.
   collector artifact. HEAD (`da5aed5`) records the same two segments in the same
   recording. Generator: `FATAL: generation 2 does not support writes to
   $C100-$FFFF (segment at $D800)`. This is L3-L5 work, and the plan's assumption
-  that pinball is data-only holds only for the older recordings. Decision
-  needed, see the final message.
+  that pinball is data-only holds only for the older recordings.
+  **Decision (2026-12-12): option (a), accept the checkpoint as partly met.**
+  Not re-checked after L3; re-run pinball_3 when L4 starts.
 * **The `$E000` artifact is gone.** HEAD's pinball_3 recording had a 3-byte
   `$E000` segment, equal to ROM. The new collector produces none, and the
   pinball pattern fixture (`tests/language-card-store-rom.py`) produces no
@@ -1423,3 +1426,21 @@ are in the commit message and Section 10.1.
     requires at least one recorded state` before the conflict is checked. The
     covered case also expects "Unseeded 2" where the code reports 1. Not fixed
     here.
+
+### 11.5 Decisions and status (2026-12-12)
+
+* **Gates.** G1 closed (regions plan 11.6). G2 deferred: the fix is documented
+  but not implemented. This plan says L4 needs G2 first, so L4 is blocked until
+  you waive G2 or real code forces the fix.
+* **Pinball_3.** Option (a), accepted as partly met. Re-check when L4 starts.
+* **Decided.** LD1 (II+ model), LD2, LD3, LD4 (reject old recordings), LD5
+  (accept the L1 behaviour change), LD8 (`--rom` inference stays on), and D7
+  option (c) in the regions plan.
+* **Deferred to L7 measurements.** LD6 (upper dispatch fail-open or
+  fail-closed), LD7 (selector implementation).
+* **Still open.** The LD6 sub-question to remove `--language-card` in L9. Regions
+  plan 4.11 (fail-closed and accepted limits) and Phase 3/4 readiness.
+* **Next.** Per plan Section 7.1, L4, L5 and L6 come after G1/G2. L7 (real
+  workloads and measurements) follows L6, and Gate 4 review follows L7. L8 waits
+  for follow-up Phase 3 (G6), and L9 waits for L7 and L8. L10 needs evidence
+  (G4). So nothing past L3 can start until G2 is waived.

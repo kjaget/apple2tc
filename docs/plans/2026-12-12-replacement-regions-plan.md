@@ -1453,6 +1453,30 @@ execution order of Section 6. Regions are on by default for generation output.
 4. Phase 3 (IR-C consumes `UnitSpec`/`UnitPlan`) and Phase 4 (language-card
    bank state as an extra selector input of a region over `$D000-$FFFF`).
 
+### 11.6 Gate 2 decisions (2026-12-12)
+
+Recorded after the user's review. Items marked "open" are not decided.
+
+1. **Parity gap (11.5 item 1): accepted for now.** Kept as a TODO to
+   investigate later. Options remain a key-offset or start option in the front
+   end.
+2. **Mid-routine re-dispatch (11.5 item 2, 12.3 item 2): documented, not
+   implemented.** The proposed fix stays in this plan. The fixture is not
+   written. Implement it when real software shows the pattern.
+3. **Fixture gaps (12.3 items 1 and 3): accepted.** The "B modifies its own
+   operand" end-to-end fixture and the no-signature fail-closed fixture wait
+   until real code is blocked by them.
+4. **D1-D6 (Section 8): approved at the recommended values.**
+5. **D7: option (c), kept narrow.** Language-card support is built in the
+   language-card plan. Region and card planning iterate there until they
+   converge. **D8: closed** by the language-card regression test (Stage L0);
+   it did not reproduce at HEAD.
+6. **`--rom` (12.1, 12.3 item 5): inference stays on for `--rom` input.** The
+   fixture is in language-card Stage L0 (`tests/generation-rom-region-test.sh`).
+7. **Open:** Section 4.11 (fail-closed behaviour and accepted limits) and
+   readiness for Phase 3 (IR-C) and Phase 4 (language card). Not decided. Need
+   more detail before a decision.
+
 ## 12. Code review of R0-R9 (2026-12-12)
 
 Review of commits `006c6cc..5ae8058` against Sections 4-6.
