@@ -73,6 +73,10 @@ static bool haveFirstTick_ = false;
 /// This is used on same platforms where some keys like ENTER arrive both as
 /// characters and as keydown events.
 static int ignoreNextCh_ = -1;
+/// Sentinel for ignoreNextCh_: drop the next CHAR event whatever it is. Set
+/// after a Ctrl+key KEY_DOWN was handled, since platforms disagree on whether
+/// (and with what value) they also deliver a CHAR for it.
+#define IGNORE_ANY_CH (-2)
 
 /// Whether the arrow keys drive the virtual joystick rather than sending the
 /// Apple II's own arrow characters. Off unless --joystick asked otherwise, so
@@ -615,6 +619,13 @@ static void event_cb(const sapp_event *ev) {
   a2host_drain_kbd_file();
 
   if (ev->type == SAPP_EVENTTYPE_CHAR && ev->char_code < 128) {
+    if (toIgnore == IGNORE_ANY_CH)
+      return;
+    // A Ctrl chord is translated from its KEY_DOWN below; a CHAR that still
+    // arrives for it (possibly after the ignore flag was consumed) must not
+    // type the bare letter.
+    if ((ev->modifiers & SAPP_MODIFIER_CTRL) && !(ev->modifiers & SAPP_MODIFIER_ALT))
+      return;
     int k = (int)ev->char_code;
     if (k == 127) // Del
       k = 8;
@@ -623,6 +634,16 @@ static void event_cb(const sapp_event *ev) {
     if (k != toIgnore)
       a2host_press_key(k);
   } else if (ev->type == SAPP_EVENTTYPE_KEY_DOWN) {
+    int ctrl = a2host_ctrl_ascii(
+        (int)ev->key_code,
+        (ev->modifiers & SAPP_MODIFIER_CTRL) != 0,
+        (ev->modifiers & SAPP_MODIFIER_ALT) != 0,
+        (ev->modifiers & SAPP_MODIFIER_SUPER) != 0);
+    if (ctrl >= 0) {
+      a2host_press_key(ctrl);
+      ignoreNextCh_ = IGNORE_ANY_CH;
+      return;
+    }
     switch (ev->key_code) {
     case SAPP_KEYCODE_DELETE:
     case SAPP_KEYCODE_BACKSPACE:

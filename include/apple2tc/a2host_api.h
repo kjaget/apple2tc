@@ -289,6 +289,26 @@ void a2host_drain_kbd_file(void);
 /// does.
 void a2host_press_key(uint8_t ch);
 
+/// The ASCII control code a front end should send via a2host_press_key() for
+/// a key-down of \p key_code with the given modifiers, or -1 if the chord is
+/// not a Ctrl character. \p key_code is the ASCII value of the unshifted key
+/// (as sokol's keycodes are for letters and Space).
+///
+/// Supported: Ctrl+A..Ctrl+Z -> 0x01..0x1A and Ctrl+Space -> 0x00, which is what
+/// the Apple II keyboard encoder produces. Ctrl+digit and Ctrl+punctuation have
+/// no distinct Apple II encoding and yield -1 rather than a guessed byte.
+/// Ctrl with Alt or Super is never a Ctrl character (Ctrl+Alt is AltGr on some
+/// platforms); Shift is ignored, as on the hardware.
+static inline int a2host_ctrl_ascii(int key_code, bool ctrl, bool alt, bool super_) {
+  if (!ctrl || alt || super_)
+    return -1;
+  if (key_code >= 'A' && key_code <= 'Z')
+    return key_code - 'A' + 1;
+  if (key_code == ' ')
+    return 0;
+  return -1;
+}
+
 /// The `--hgr-mode=` a front end with a display should start in. Parsed here
 /// (so `a2run` accepts and ignores the flag rather than rejecting it) but only
 /// meaningful to a front end that renders, i.e. `a2host_gui`.

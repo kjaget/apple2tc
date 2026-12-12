@@ -1595,6 +1595,14 @@ if ! "$bin/tests/a2host/joystick-test" > joystick-out.txt; then
 fi
 rm joystick-out.txt
 
+# Ctrl+key translation for the windowed front end. See tests/a2host/ctrlkey_test.c.
+if ! "$bin/tests/a2host/ctrlkey-test" > ctrlkey-out.txt; then
+  echo "FAIL: ctrl key translation" >&2
+  cat ctrlkey-out.txt >&2
+  exit 1
+fi
+rm ctrlkey-out.txt
+
 # The game port's timing, against the real ROM's PREAD rather than against
 # the arithmetic that produced the constant. See tests/gameport/.
 if ! ./gameport/pread-acceptance.sh "$bin"; then
