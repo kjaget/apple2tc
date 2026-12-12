@@ -356,6 +356,8 @@ struct EmitHooks {
   const std::vector<uint16_t> *recheckSites = nullptr;
   /// Entries emitted by this unit; empty means all.
   std::function<bool(uint16_t)> ownsEntry;
+  /// Statement that leaves the emitted function after error_handler().
+  std::string returnStatement = "return;";
 };
 
 static UnitPlan planUnit(
@@ -585,6 +587,13 @@ static void emitUnitCases(
       const auto &[pc, instruction] = instructions[i];
       fallsThrough =
           state.printSimpleCInst(f, pc, instruction, &unit.dynamicOperands);
+      // A store inside a region that may change the region's signature: the
+      // next block re-checks that this version is still the one running.
+      if (hooks.recheckSites && instruction.kind != CPUInstKind::JSR &&
+          instruction.kind != CPUInstKind::BRK &&
+          variant_plan::instructionWritesMemory(instruction) &&
+          variant_plan::memoryWriteMayHitSuffix(instruction, *hooks.recheckSites))
+        fprintf(f, "      recheck = true;\n");
     }
     if (fallsThrough) {
       std::optional<uint16_t> next = virtualBlock.fallthroughEntry;
@@ -608,8 +617,8 @@ static void emitUnitCases(
       fprintf(f, "    case 0x%04x:\n"
                  "      fprintf(stderr, \"Unsupported local generation at $%%04X\\n\", s_pc);\n"
                  "      error_handler(s_pc);\n"
-                 "      return;\n",
-              entry);
+                 "      %s\n",
+              entry, hooks.returnStatement.c_str());
       continue;
     }
     if (table.kind == variant_plan::SiteTableKind::Plain) {
@@ -629,9 +638,9 @@ static void emitUnitCases(
                  "        fprintf(stderr, \"Unsupported local generation at $%%04X\\n\", "
                  "s_pc);\n"
                  "        error_handler(s_pc);\n"
-                 "        return;\n"
+                 "        %s\n"
                  "      }\n",
-              entry, opcode->second);
+              entry, opcode->second, hooks.returnStatement.c_str());
     fprintf(f, "      switch (select_variant(s_sites_%s, %zu, s_values_%s, "
                "s_bodies_%s, %zu)) {\n",
             suffix.c_str(), table.addrs.size(), suffix.c_str(), suffix.c_str(),
@@ -647,10 +656,11 @@ static void emitUnitCases(
     fprintf(f, "      default:\n"
                "        fprintf(stderr, \"Invalid local code at $%%04X\\n\", s_pc);\n"
                "        error_handler(s_pc);\n"
-               "        return;\n"
+               "        %s\n"
                "      }\n"
                "      break;\n"
-               "    }\n");
+               "    }\n",
+            hooks.returnStatement.c_str());
   }
 }
 
@@ -730,6 +740,125 @@ struct RegionUnits {
   /// Planned units by version id; absent for versions without states.
   std::map<uint32_t, UnitPlan> units;
 };
+
+static std::string baseName(const std::string &path) {
+  const size_t slash = path.find_last_of("/\\");
+  return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+/// Emits signature tables, version functions and the dispatcher of one region
+/// (plan section 4.9).
+static void emitRegion(
+    FILE *f, const RegionUnits &entry, const replacement_regions::Region &region) {
+  const auto &signature = entry.signature;
+  const std::string name = format("%04x", region.lo);
+  const std::string sites = "s_region_" + name + "_sites";
+  const std::string values = "s_region_" + name + "_values";
+  const std::string versions = "s_region_" + name + "_versions";
+  const std::string select = format(
+      "select_variant(%s, %zu, %s, %s, %zu)", sites.c_str(), signature.sites.size(),
+      values.c_str(), versions.c_str(), signature.rowVersions.size());
+
+  fprintf(f, "\n/* Replacement region $%04X-$%04X (%zu versions)\n", region.lo, region.hi,
+          region.versions.size());
+  for (size_t v = 0; v < region.versions.size(); ++v) {
+    const auto &version = region.versions[v];
+    fprintf(f, " *   version %zu: %s\n", v,
+            version.installed ? "installed" : "not installed: no code executed here");
+    for (const auto &[path, generation, writerPC] : version.provenance) {
+      const auto epochs = region.epochsBySource.find(path);
+      uint32_t eventBytes = 0, folds = 0;
+      if (epochs != region.epochsBySource.end())
+        for (const auto &epoch : epochs->second)
+          if (epoch.startGeneration == generation && epoch.version == v) {
+            eventBytes = epoch.eventBytes;
+            folds = epoch.foldCount;
+          }
+      if (generation == 0)
+        fprintf(f, " *     from the start of %s\n", baseName(path).c_str());
+      else
+        fprintf(f, " *     generation %u of %s, writer PC $%04X, %u changed bytes, %u folded\n",
+                generation, baseName(path).c_str(), writerPC, eventBytes, folds);
+    }
+  }
+  fprintf(f, " */\n");
+  fprintf(f, "static const uint16_t %s[] = {", sites.c_str());
+  for (uint16_t site : signature.sites)
+    fprintf(f, "0x%04x,", site);
+  fprintf(f, "};\nstatic const uint8_t %s[] = {", values.c_str());
+  for (size_t row = 0; row < signature.rowVersions.size(); ++row) {
+    for (size_t site = 0; site < signature.sites.size(); ++site)
+      fprintf(f, "0x%02x,", signature.values[row * signature.sites.size() + site]);
+    if (row + 1 != signature.rowVersions.size())
+      fprintf(f, "\n");
+  }
+  fprintf(f, "};\nstatic const int %s[] = {", versions.c_str());
+  for (int version : signature.rowVersions)
+    fprintf(f, "%d,", version);
+  fprintf(f, "};\n");
+
+  const unsigned span = region.hi - region.lo;
+  for (const auto &[version, unit] : entry.units) {
+    const std::string prefix = format("r%04xv%u_", region.lo, version);
+    emitUnitTables(f, unit, prefix);
+    fprintf(f, "\nstatic bool region_%s_v%u(void) {\n", name.c_str(), version);
+    fprintf(f, "  bool branchTarget = true;\n");
+    fprintf(f, "  bool recheck = false;\n");
+    fprintf(f, "  (void)branchTarget;\n");
+    fprintf(f, "  while (s_remaining_cycles > 0) {\n");
+    fprintf(f, "    uint16_t tmp16;\n");
+    fprintf(f, "    uint8_t tmp;\n");
+    fprintf(f, "    (void)tmp16;\n");
+    fprintf(f, "    (void)tmp;\n");
+    fprintf(f, "    if (recheck) {\n");
+    fprintf(f, "      recheck = false;\n");
+    fprintf(f, "      if (%s != %u)\n", select.c_str(), version);
+    fprintf(f, "        return true; /* contents changed: re-dispatch */\n");
+    fprintf(f, "    }\n");
+    fprintf(f, "    switch (s_pc) {\n");
+    EmitHooks hooks;
+    hooks.recheckSites = &signature.sites;
+    hooks.returnStatement = "return false;";
+    hooks.ownsEntry = [lo = region.lo, hi = region.hi](uint16_t pc) { return pc >= lo && pc <= hi; };
+    emitUnitCases(f, unit, prefix, hooks);
+    fprintf(f, "    default:\n");
+    fprintf(f, "      if ((uint16_t)(s_pc - 0x%04x) <= 0x%04x) {\n", region.lo, span);
+    fprintf(f, "        fprintf(stderr, \"Unknown code address in region $%04X version %u: $%%04X\\n\", s_pc);\n",
+            region.lo, version);
+    fprintf(f, "        error_handler(s_pc);\n");
+    fprintf(f, "        return false;\n");
+    fprintf(f, "      }\n");
+    fprintf(f, "      return true; /* left the region */\n");
+    fprintf(f, "    }\n");
+    fprintf(f, "  }\n");
+    fprintf(f, "  return true;\n");
+    fprintf(f, "}\n");
+  }
+
+  fprintf(f, "\nstatic bool region_%s(void) {\n", name.c_str());
+  fprintf(f, "  switch (%s) {\n", select.c_str());
+  for (const auto &[version, unit] : entry.units) {
+    (void)unit;
+    fprintf(f, "  case %u:\n    return region_%s_v%u();\n", version, name.c_str(), version);
+  }
+  for (int version : signature.rowVersions) {
+    if (entry.units.count(static_cast<uint32_t>(version)))
+      continue;
+    if (!region.versions[version].installed)
+      fprintf(f, "  case %d:\n"
+                 "    fprintf(stderr, \"Replacement region $%04X-$%04X entered before installation "
+                 "at $%%04X\\n\", s_pc);\n"
+                 "    error_handler(s_pc);\n"
+                 "    return false;\n",
+              version, region.lo, region.hi);
+  }
+  fprintf(f, "  default:\n"
+             "    fprintf(stderr, \"Unknown replacement region contents at $%%04X\\n\", s_pc);\n"
+             "    error_handler(s_pc);\n"
+             "    return false;\n"
+             "  }\n"
+             "}\n");
+}
 
 class SimpleCGenerationPlan {
 public:
@@ -927,17 +1056,37 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     if (table.kind == variant_plan::SiteTableKind::Table)
       ++keyedEntries;
   }
+  size_t summaryBodies = bodies.bodySource.size();
+  size_t summaryUnsupported = unsupported.size();
+  size_t regionVersions = 0;
+  for (const RegionUnits &entry : regionUnits)
+    for (const auto &[version, regionUnit] : entry.units) {
+      (void)version;
+      ++regionVersions;
+      summaryBodies += regionUnit.bodies.bodySource.size();
+      summaryUnsupported += regionUnit.unsupported.size();
+      for (const auto &[regionEntry, table] : regionUnit.siteTables.entries) {
+        (void)regionEntry;
+        if (table.kind == variant_plan::SiteTableKind::Table)
+          ++keyedEntries;
+      }
+    }
   fprintf(
       f,
       "// Generation-aware summary: sources=%zu generations=%llu representatives=%zu "
-      "variable_sites=%zu bodies=%zu keyed_entries=%llu unsupported_entries=%zu\n",
+      "variable_sites=%zu bodies=%zu keyed_entries=%llu unsupported_entries=%zu",
       sourcePaths.size(), static_cast<unsigned long long>(generationCount),
-      states_.size(), variableSites.size(), bodies.bodySource.size(),
-      static_cast<unsigned long long>(keyedEntries), unsupported.size());
+      states_.size(), variableSites.size(), summaryBodies,
+      static_cast<unsigned long long>(keyedEntries), summaryUnsupported);
+  if (!regionUnits.empty())
+    fprintf(f, " replacement_regions=%zu region_versions=%zu", regionUnits.size(), regionVersions);
+  fprintf(f, "\n");
 
   a2tc_timing::Timer prologueTiming("emit prologue and tables");
   base.printSimpleCPrologue(f, disk2ROM);
   emitUnitTables(f, unit, std::string());
+  for (const RegionUnits &entry : regionUnits)
+    emitRegion(f, entry, layout_->plan->regions[entry.regionIndex]);
   prologueTiming.report();
 
   a2tc_timing::Timer bodyTiming("emit bodies and switch");
@@ -950,8 +1099,17 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   fprintf(f, "    switch (s_pc) {\n");
 
   emitUnitCases(f, unit, std::string(), EmitHooks());
-  fprintf(f, "    default:\n"
-             "      fprintf(stderr, \"Unknown code address: $%%04X\\n\", s_pc);\n"
+  fprintf(f, "    default:\n");
+  for (const RegionUnits &entry : regionUnits) {
+    const auto &region = layout_->plan->regions[entry.regionIndex];
+    fprintf(f, "      if ((uint16_t)(s_pc - 0x%04x) <= 0x%04x) {\n"
+               "        if (!region_%04x())\n"
+               "          return;\n"
+               "        break;\n"
+               "      }\n",
+            region.lo, region.hi - region.lo, region.lo);
+  }
+  fprintf(f, "      fprintf(stderr, \"Unknown code address: $%%04X\\n\", s_pc);\n"
              "      error_handler(s_pc);\n"
              "      return;\n"
              "    }\n"
