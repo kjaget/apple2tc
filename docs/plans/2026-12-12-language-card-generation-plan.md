@@ -1467,11 +1467,14 @@ are in the commit message and Section 10.1.
   multi-source SHA-256 (stale), site-control-flow `patched` case, a2mcp
   transcript reboot, and seed-conflict (fails at the baseline fixture too; not
   fixed).
-* **Pinball**: not re-run. The HEAD pinball command is not recorded, and no
-  candidate invocation reproduced the HEAD stderr
-  (`FATAL: generation 1 does not support writes to $C100-$FFFF`). L4 changes
-  only the store-view path, which the digests exercise. Re-check with the L7
-  pinball replays.
+* **Pinball**: re-run with `build/tools/apple2tc/apple2tc` on a one-byte
+  `.b33` at `$0000` (boot from ROM) and `decoded/pinball/pinball_{1,2,3}.json`,
+  with `--simple-c` and `A2TC_VERBOSE=1`. All three exit 0, with no
+  `FATAL`, no unsupported entries, and no `Store` lines (pinball has no store
+  units to plan). The earlier `$E000` fatal (`generation 1 does not support
+  writes to $C100-$FFFF`) recorded for HEAD did not appear. Stderr holds only
+  the emulator's undefined-memory warnings. Still open: whether the generated pinball C runs
+  under `a2host`; that is the L7 replay.
 * **Deviations from the L4 item list**:
   * Item 1: done.
   * Item 2 (store-local evidence function with unit tests): not done. Views
