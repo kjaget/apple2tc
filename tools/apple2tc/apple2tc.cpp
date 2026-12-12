@@ -7,6 +7,7 @@
 
 #include "Disas.h"
 #include "PubIR.h"
+#include "ReplacementRegions.h"
 #include "Timing.h"
 
 #include "apple2tc/support.h"
@@ -147,6 +148,10 @@ static void printHelp() {
   fprintf(stderr, "  --asm               Generate asm listing (default)\n");
   fprintf(stderr, "  --simple-c          Generate simple C code\n");
   fprintf(stderr, "  --generation-local-validity  Generate Simple C with local validity checks\n");
+  fprintf(stderr, "  --replacement-regions        Infer large replaced-code regions (report only)\n");
+  fprintf(stderr, "  --replacement-min-bytes=N   Event threshold in bytes (default 128)\n");
+  fprintf(stderr, "  --replacement-gap=N         Cluster gap in bytes (default 256)\n");
+  fprintf(stderr, "  --replacement-report-only   Print the inferred regions and exit\n");
   fprintf(stderr, "  --language-card     Enable language-card mapping (requires a new recording)\n");
   fprintf(stderr, "  --ir                Generate IR\n");
   fprintf(stderr, "  --irc1              Generate C1 representation of the IR\n");
@@ -178,6 +183,10 @@ int main(int argc, char **argv) {
   bool noGenerations = false;
   bool generationOutput = false;
   bool languageCard = false;
+  bool replacementRegions = false;
+  bool replacementReportOnly = false;
+  bool replacementOptionGiven = false;
+  replacement_regions::Options regionOptions;
   bool preserveRetAddr = false;
   bool altExits = false;
   bool pruneReturns = false;
@@ -221,6 +230,29 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[i], "--language-card") == 0) {
       languageCard = true;
+      continue;
+    }
+    if (strcmp(argv[i], "--replacement-regions") == 0) {
+      replacementRegions = true;
+      continue;
+    }
+    if (strcmp(argv[i], "--replacement-report-only") == 0) {
+      replacementRegions = true;
+      replacementReportOnly = true;
+      continue;
+    }
+    if (strncmp(argv[i], "--replacement-min-bytes=", 24) == 0 ||
+        strncmp(argv[i], "--replacement-gap=", 18) == 0) {
+      const bool isMin = argv[i][14] == 'm';
+      const char *text = argv[i] + (isMin ? 24 : 18);
+      char *end = nullptr;
+      unsigned long value = strtoul(text, &end, 10);
+      if (!*text || *end || value == 0 || value > 0xFFFF || !isdigit((unsigned char)*text)) {
+        fprintf(stderr, "%s requires a positive integer\n", isMin ? "--replacement-min-bytes" : "--replacement-gap");
+        return 2;
+      }
+      (isMin ? regionOptions.minBytes : regionOptions.gap) = (uint32_t)value;
+      replacementOptionGiven = true;
       continue;
     }
     if (strcmp(argv[i], "--ir") == 0) {
@@ -332,6 +364,10 @@ int main(int argc, char **argv) {
       return 2;
     }
   }
+  if ((replacementRegions || replacementOptionGiven) && !generationOutput) {
+    fprintf(stderr, "--replacement-* options require --generation-local-validity\n");
+    return 2;
+  }
   if (languageCard && action != Action::GenSimpleC && action != Action::GenIRC1) {
     fprintf(stderr, "--language-card requires --simple-c or --irc1\n");
     return 2;
@@ -381,6 +417,44 @@ int main(int argc, char **argv) {
           }
         }
       }
+    }
+    std::optional<replacement_regions::Plan> regionPlan;
+    if (generationOutput && replacementRegions) {
+      a2tc_timing::Timer timing("replacement regions");
+      std::vector<replacement_regions::SourceRef> sourceRefs;
+      for (const auto &path : runDataPaths) {
+        const auto recording = runDataCache.get(path);
+        replacement_regions::SourceRef ref;
+        ref.path = path;
+        for (const auto &generation : recording->generations) {
+          replacement_regions::GenerationRef generationRef;
+          generationRef.writerPC = generation.regs.pc;
+          for (const auto &segment : generation.code)
+            generationRef.segments.push_back(
+                {segment.addr, segment.bytes.data(), segment.bytes.size()});
+          ref.generations.push_back(std::move(generationRef));
+        }
+        if (recording->firstInstructions) {
+          for (const auto &[pc, instruction] : *recording->firstInstructions) {
+            const auto inst = decodeInst(pc, instruction.bytes);
+            ref.firstInstructions.push_back(
+                {pc, (uint8_t)inst.size,
+                 {instruction.bytes.d[0], instruction.bytes.d[1], instruction.bytes.d[2]}});
+          }
+        }
+        sourceRefs.push_back(std::move(ref));
+      }
+      replacement_regions::BaseImage baseImage(0x10000, -1);
+      if (!rom) {
+        for (size_t i = 0; i < binary.size() && (size_t)start + i < 0x10000; ++i)
+          baseImage[start + i] = binary[i];
+      }
+      regionPlan = replacement_regions::infer(sourceRefs, baseImage, regionOptions);
+      if (getenv("A2TC_VERBOSE") || replacementReportOnly)
+        fputs(replacement_regions::describe(*regionPlan).c_str(), stderr);
+      timing.report();
+      if (replacementReportOnly)
+        return 0;
     }
     auto dis = std::make_shared<Disas>(runDataPath);
     if (!runDataPath.empty())

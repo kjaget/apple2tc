@@ -20,3 +20,9 @@ target_link_libraries(variant-plan-test d6502)
 add_executable(site-table-benchmark site-table-benchmark.cpp)
 target_include_directories(site-table-benchmark PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
 target_link_libraries(site-table-benchmark d6502)
+
+add_executable(replacement-regions-test
+  replacement-regions-test.cpp
+  ${APPLE2TC_ROOT_DIR}/tools/apple2tc/ReplacementRegions.cpp
+)
+target_include_directories(replacement-regions-test PRIVATE ${APPLE2TC_ROOT_DIR}/tools/apple2tc)
