@@ -1586,3 +1586,41 @@ are in the commit message and Section 10.1.
   use the old path. The repository pinball recordings are rejected under LD4, so
   pinball 1 was re-collected in scratch (11.6). Whether to replace the
   repository recordings is the user's decision.
+
+### 11.8 Stage L6 (2026-12-12): fixtures and fail-closed tests
+
+* **Fixtures.** `tests/language-card-behavior-test.py` (with
+  `tests/language-card-behavior-driver.c`) runs eight cases, each compared with the
+  interpreter at a stop PC: `lc-two-banks` (the legacy defect, Section 3.5, is absent:
+  X and memory match), `lc-rom-write-ram`, `lc-high-shared`, `lc-protect`,
+  `lc-trampoline` (RAM code switches to ROM, then the next PC is read from ROM; and a
+  bank 1 routine switches to bank 2 and continues there), `lc-selfmod`, `lc-vector`
+  (BRK through a card-RAM vector), `lc-latch`. All pass. Each case that expects store
+  units also checks that the counters count (`upper_dispatches` and `switch_accesses`
+  are nonzero).
+  The reverse trampoline that Section 7 L6 item 5 names cannot come from ROM code,
+  because ROM never touches `$C08x`; the bank-1-to-bank-2 switch is its substitute.
+* **Fail-closed tests.** `tests/language-card-fail-test.sh`, with
+  `tests/language-card-fail-driver.c` and `tests/lc-bank2-only.s`:
+  * An old recording (no `LanguageCardTracking`, no `LanguageCardStart`, no upper
+    instruction data, no store tags) with an upper generation segment is refused:
+    "no LanguageCardTracking: re-record".
+  * Two sources whose `LanguageCardStart` differ in one byte are refused: "Incompatible
+    run-data machine mapping" (the existing check in `validateRunDataStartup`).
+  * Runtime, through the generated program: switching to bank 1 and running `$D000`,
+    where no BANK1 store was recorded, stops with "Unrecorded language-card mapping at
+    $D000". Running `$D7F0` under bank 2, which no recording reached, stops with
+    "Unrecorded code in language-card store bank2 at $D7F0". Both exit with status 1.
+  * Determinism: the same two sources in both argument orders give identical output.
+    The fixture generation with two sources uses the full and a 40-cycle-limited
+    recording of `language-card.s`.
+* **Wired in.** Both harnesses run from `tests/run-tests.sh`, after the generation-local
+  behaviour test.
+* **Full suite.** Only the pre-existing failures remain: multi-source generated-C
+  SHA-256, `site-control-flow` (`patched`), a2mcp transcript reboot, and the seed-conflict
+  checks that use `--language-card`.
+* **Not done.** L4 items 2 and 5 (store-local evidence unit tests and the synthetic
+  two-store test) are still not written. Item 3 (a `splitVirtualBlock()` predicate
+  with per-mode tests) is still not done; the emitter's split is the recorded
+  deviation. Source-order determinism is tested for one fixture pair only. Stage L7
+  measurements come next.

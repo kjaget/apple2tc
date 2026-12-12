@@ -161,6 +161,8 @@ rm selfmod-overlap-test.c selfmod-overlap-test.ir selfmod-overlap.b33
 bash generation-local-multi-test.sh "$bin"
 bash generation-local-fallthrough-split-test.sh "$bin"
 python3 generation-local-behavior-test.py "$bin"
+python3 language-card-behavior-test.py "$bin"
+bash language-card-fail-test.sh "$bin"
 bash generation-region-fail-test.sh "$bin"
 
 # Common IR behavior without language-card mode: recorded operand changes,

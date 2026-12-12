@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Language-card behaviour fixtures (plan Stage L6).
+
+Each case is assembled, collected with a2run (mapping-aware), generated with
+apple2tc (store units, no --language-card), compiled with the stop-address driver,
+and compared with the interpreter snapshot at the same PC: registers and the
+memory ranges the case names. A case's ranges include $D000-$FFFF when the card
+contents visible at the stop matter.
+
+Usage: language-card-behavior-test.py <build-dir>
+"""
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+
+build = pathlib.Path(sys.argv[1]).resolve()
+tests = pathlib.Path(__file__).resolve().parent
+assembler = build / "tools/a6502/a6502"
+runner = build / "tools/a2run/a2run"
+apple2tc = build / "tools/apple2tc/apple2tc"
+a2host = build / "lib/a2host/liba2host.a"
+a2io = build / "lib/a2io/liba2io.a"
+
+# (name, source, stop PC, [(start, end)) ranges, minimum store units or None)
+cases = (
+    # 1. Two banks at $D000; the BRK vector in HIGH RAM (legacy defect, Sec 3.5).
+    ("lc-two-banks", "language-card.s", 0x039B,
+     ((0x0200, 0x0210), (0xD000, 0xE010), (0xE000, 0xE010)), None),
+    # 2. Write RAM under read ROM, execute ROM, switch to RAM and execute RAM.
+    ("lc-rom-write-ram", "lc-rom-write-ram.s", 0x0380,
+     ((0x0200, 0x0202), (0xFF58, 0xFF5B), (0xE000, 0x10000)), True),
+    # 3. HIGH code called with bank 1 and bank 2 selected.
+    ("lc-high-shared", "lc-high-shared.s", 0x0380,
+     ((0x0200, 0x0202), (0xE100, 0xE102), (0xE000, 0x10000)), True),
+    # 4. Writes while write-protected leave the bank code unchanged.
+    ("lc-protect", "lc-protect.s", 0x0380,
+     ((0x0200, 0x0201), (0xD000, 0xD003), (0xD000, 0xE000)), True),
+    # 5. Switch to ROM from RAM code, and bank 1 to bank 2 from bank 1 code.
+    ("lc-trampoline", "lc-trampoline.s", 0x0380,
+     ((0x0200, 0x0202), (0x0201, 0x0202), (0xD100, 0xD106), (0xFF55, 0xFF5B)), True),
+    # 6. Self-modifying operand in HIGH (local variant).
+    ("lc-selfmod", "lc-selfmod.s", 0x0380,
+     ((0x0200, 0x0202), (0xE300, 0xE303), (0xE000, 0x10000)), True),
+    # 7. BRK through a vector in card RAM.
+    ("lc-vector", "lc-vector.s", 0x0380,
+     ((0x0200, 0x0204), (0x0300, 0x0310), (0xE400, 0xE406), (0xFFFE, 0x10000)), True),
+    # 8. Latch: odd switches at different addresses enable writes; a routine in
+    #    HIGH RAM changes the latch.
+    ("lc-latch", "lc-latch.s", 0x0380,
+     ((0x0200, 0x0202), (0xD000, 0xD003), (0xE500, 0xE506)), True),
+)
+
+failures = []
+
+
+def fail(name, stage, detail):
+    failures.append(f"{name}: {stage}: {detail.strip()[-800:]}")
+
+
+def parse_regs(text):
+    return dict(line.split(maxsplit=1) for line in text.splitlines() if line.strip())
+
+
+def run_case(name, source, stop, ranges, expect_stores, tmp):
+    binary = tmp / f"{name}.b33"
+    recording = tmp / f"{name}.json"
+    generated = tmp / "lc-behavior-generated.c"
+    interpreter_ram = tmp / f"{name}-interpreter.ram"
+    result = subprocess.run([assembler, tests / source, binary], capture_output=True, text=True)
+    if result.returncode:
+        return fail(name, "assembly", result.stderr)
+    result = subprocess.run(
+        [runner, binary, "--collect", "--limit=200", "--frames=150", f"--out={recording}"],
+        capture_output=True, text=True)
+    if result.returncode:
+        return fail(name, "collection", result.stderr)
+    result = subprocess.run(
+        [apple2tc, binary, "--simple-c", "--generation-local-validity",
+         f"--run-data={recording}"], capture_output=True)
+    if result.returncode:
+        return fail(name, "generation", result.stderr.decode(errors="replace"))
+    generated.write_bytes(result.stdout)
+    summary = [line for line in result.stdout.decode(errors="replace").splitlines()
+               if line.startswith("// Generation-aware summary")]
+    if expect_stores is not None:
+        stores = summary and "lc_stores=" in summary[0]
+        if expect_stores and not stores:
+            return fail(name, "store units", "no lc_stores in the summary")
+    driver_object = tmp / f"{name}-driver.o"
+    driver = tmp / f"{name}-driver"
+    result = subprocess.run(
+        ["cc", "-std=c11", "-Wall", "-Wno-unused-function", "-Wno-unused-variable",
+         f"-I{tests.parent / 'include'}", f"-I{tmp}",
+         *(["-DA2TC_LC_COUNTERS"] if expect_stores else []), "-c",
+         tests / "language-card-behavior-driver.c", "-o", driver_object],
+        capture_output=True, text=True)
+    if result.returncode:
+        return fail(name, "driver compilation", result.stderr)
+    result = subprocess.run(["c++", driver_object, a2host, a2io, "-pthread", "-lm", "-o", driver],
+                            capture_output=True, text=True)
+    if result.returncode:
+        return fail(name, "link", result.stderr)
+    generated_ram = tmp / f"{name}-generated.ram"
+    generated_regs = tmp / f"{name}-generated.regs"
+    result = subprocess.run([driver, f"{stop:04x}", generated_ram, generated_regs],
+                            capture_output=True, text=True)
+    if result.returncode:
+        return fail(name, "generated replay", result.stderr)
+
+    result = subprocess.run(
+        [runner, binary, "--frames=150", f"--snapshot-at={stop:04x}",
+         f"--snapshot-out={interpreter_ram}"], capture_output=True, text=True)
+    if result.returncode:
+        return fail(name, "interpreter replay", result.stderr)
+    interpreter = interpreter_ram.read_bytes()
+    generated_bytes = generated_ram.read_bytes()
+    for start, end in ranges:
+        if interpreter[start:end] != generated_bytes[start:end]:
+            failures.append(
+                f"{name}: memory [{start:#06x}, {end:#06x}) differs: "
+                f"interpreter={interpreter[start:end].hex()} "
+                f"generated={generated_bytes[start:end].hex()}")
+    expected = parse_regs(pathlib.Path(str(interpreter_ram) + ".regs").read_text())
+    actual = parse_regs(generated_regs.read_text())
+    for key in ("pc", "a", "x", "y", "sp", "status"):
+        if int(actual[key], 16) != int(expected[key], 16):
+            failures.append(
+                f"{name}: {key} differs: interpreter={expected[key]} generated={actual[key]}")
+    if expect_stores:
+        counters = dict(line.split() for line in generated_regs.read_text().splitlines()
+                        if line.split()[0].startswith(("upper_", "switch_", "mapping_")))
+        counters = {key: int(value) for key, value in counters.items()}
+        if counters["upper_dispatches"] == 0 or counters["switch_accesses"] == 0:
+            failures.append(f"{name}: counters not counted: {counters}")
+    if not any(f.startswith(f"{name}:") for f in failures):
+        print(f"PASS: {name}")
+
+
+with tempfile.TemporaryDirectory(prefix="apple2tc-lc-behavior-") as directory:
+    temp = pathlib.Path(directory)
+    for case in cases:
+        run_case(*case, temp)
+
+if failures:
+    for failure in failures:
+        print(f"FAIL: {failure}", file=sys.stderr)
+    sys.exit(1)
