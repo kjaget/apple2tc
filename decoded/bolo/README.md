@@ -21,5 +21,13 @@ registers to look as if the relocation just occurred. That last part may not be
 necessary but we are playing it safe. It has to be assembled with `a6502` into
 `preamble.b33`, which can be loaded just before the original image.
 
+Generating C from the original `bolo.b33` (with `bolo_base.json`) no longer needs
+this patched image: `apple2tc` infers that `$6097-$80F6` was installed by the
+copy, and emits it as a replacement region with one version function and a run-time
+check of a few bytes (see
+[the replacement regions plan](../../docs/plans/2026-12-12-replacement-regions-plan.md)).
+Unsupported entries fall from 420 to 1 for that recording. `--no-replacement-regions`
+gives the previous output.
+
 `bolo-patched.b33` is concatenation of `preamble.b33` and `bolo-relocated.b33`
 performed using `id`. This image can be executed and seems to work fine in `a2emu`.

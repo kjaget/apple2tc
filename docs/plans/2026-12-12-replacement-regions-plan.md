@@ -1,6 +1,7 @@
 # Replacement regions: Phase 2 implementation plan
 
-Status: proposed, awaiting review. This plan implements Phase 2 ("large
+Status: implemented through Stage R9 (2026-12-12), awaiting Gate 2 review;
+results in Section 9. This plan implements Phase 2 ("large
 replacement views") of the
 [generation follow-up plan](2026-12-11-generation-follow-up-plan.md#phase-2-large-replacement-views).
 It is written to be followed stage by stage by an implementer who has not seen

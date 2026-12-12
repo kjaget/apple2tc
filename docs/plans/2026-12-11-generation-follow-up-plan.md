@@ -199,6 +199,16 @@ passes.
 
 ## Phase 2: large replacement views
 
+**Status (2026-12-12): implemented** as per-region version dispatch, not
+whole-program views; see the
+[replacement regions plan](2026-12-12-replacement-regions-plan.md) (design,
+Section 9 results, and the Gate 2 items). Inference, per-region units and
+signatures, and emission are in `apple2tc` and on by default for generation
+output (`--no-replacement-regions` disables them). Unpatched Bolo generates with
+1 unsupported entry instead of 420. Open items: frame-hash parity with the
+interpreter for unpatched Bolo is not established, and EOS/pinball generation
+still stops at the language-card write (Phase 4).
+
 ### 2.1 Establish replacement-view evidence
 
 Collect bounded examples of Bolo relocation and EOS disk-loaded code or small

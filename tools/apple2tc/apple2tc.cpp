@@ -149,8 +149,14 @@ static void printHelp() {
   fprintf(stderr, "  --asm               Generate asm listing (default)\n");
   fprintf(stderr, "  --simple-c          Generate simple C code\n");
   fprintf(stderr, "  --generation-local-validity  Generate Simple C with local validity checks\n");
-  fprintf(stderr, "  --replacement-regions        Infer large replaced-code regions (report only)\n");
-  fprintf(stderr, "  --replacement-min-bytes=N   Event threshold in bytes (default 128)\n");
+  fprintf(stderr, "  --no-replacement-regions    Do not emit replacement regions (generation output;\n");
+  fprintf(stderr, "                              they are on by default: code that is replaced in bulk,\n");
+  fprintf(stderr, "                              e.g. relocated or overlaid, gets one version function\n");
+  fprintf(stderr, "                              per version, chosen at run time by a few bytes.\n");
+  fprintf(stderr, "                              A partial copy that matches a full version's checked\n");
+  fprintf(stderr, "                              bytes is not detected)\n");
+  fprintf(stderr, "  --replacement-regions       Accepted; the default\n");
+  fprintf(stderr, "  --replacement-min-bytes=N   Replaced bytes that make a region (default 128)\n");
   fprintf(stderr, "  --replacement-gap=N         Cluster gap in bytes (default 256)\n");
   fprintf(stderr, "  --replacement-report-only   Print the inferred regions and exit\n");
   fprintf(stderr, "  --language-card     Enable language-card mapping (requires a new recording)\n");
@@ -184,7 +190,9 @@ int main(int argc, char **argv) {
   bool noGenerations = false;
   bool generationOutput = false;
   bool languageCard = false;
-  bool replacementRegions = false;
+  // On for generation output unless --no-replacement-regions is given.
+  bool replacementRegions = true;
+  bool replacementFlagGiven = false;
   bool replacementReportOnly = false;
   bool replacementOptionGiven = false;
   replacement_regions::Options regionOptions;
@@ -234,12 +242,20 @@ int main(int argc, char **argv) {
       continue;
     }
     if (strcmp(argv[i], "--replacement-regions") == 0) {
+      // The default for generation output; accepted for compatibility.
       replacementRegions = true;
+      replacementFlagGiven = true;
+      continue;
+    }
+    if (strcmp(argv[i], "--no-replacement-regions") == 0) {
+      replacementRegions = false;
+      replacementFlagGiven = true;
       continue;
     }
     if (strcmp(argv[i], "--replacement-report-only") == 0) {
       replacementRegions = true;
       replacementReportOnly = true;
+      replacementFlagGiven = true;
       continue;
     }
     if (strncmp(argv[i], "--replacement-min-bytes=", 24) == 0 ||
@@ -365,7 +381,7 @@ int main(int argc, char **argv) {
       return 2;
     }
   }
-  if ((replacementRegions || replacementOptionGiven) && !generationOutput) {
+  if ((replacementFlagGiven || replacementOptionGiven) && !generationOutput) {
     fprintf(stderr, "--replacement-* options require --generation-local-validity\n");
     return 2;
   }
