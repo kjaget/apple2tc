@@ -1657,7 +1657,8 @@ replacement_regions=1 region_versions=2 lc_stores=3`.
   generation 5, so the generated program's start RAM is seeded with bytes the
   interpreter has not loaded yet. Not diagnosed further; it is not a card-store
   difference.
-* Generation cost: 0.05 s, peak RSS 21.8 MB, source 552,807 bytes, `cc -O2` 7.2 s.
+* Generation cost: 0.06 s, peak RSS 21.7 MB, source 552,807 bytes, `cc -O2` 7.2 s (see
+  item 4 for the comparison with the pre-L5 build).
 
 **Item 2: pinball 1-3.** Recordings `decoded/pinball/pinball_N.json` (committed in
 75f70c0), keys as committed, disk `dsk/RasterBlasterNightMissionDavidsMidnightMagic.dsk`,
@@ -1684,12 +1685,19 @@ scratch and compared generation output (sha256 of stdout) with the working tree:
 
 **Item 4: measurements.**
 
-*Generation and compile (EOS, with and without store units).* Without store units the
-state is the L4 commit `75f70c0`. It has the same main-RAM planning and no emission, so
-it cannot run the upper code. Generation cost is the same in both builds (about 0.05 s,
-about 22 MB RSS); the store path adds one emitted function per store (`rom`, `bank2`,
-`high`) and the counters. The generated EOS source is 552,807 bytes with store units.
-Compile time with `cc -O2` is 7.2 s.
+*Generation and compile (EOS, with and without store units).* The "without" build is
+the pre-L5 commit `75f70c0` (store planning, no emission). Measured on the same
+recording and inputs:
+
+| build | time | peak RSS | source bytes | unsupported entries | store units |
+| --- | --- | --- | --- | --- | --- |
+| without (75f70c0) | 0.04 s | 16.8 MB | 530,959 | 166 | none |
+| with (current) | 0.06 s | 21.7 MB | 552,807 | 61 | rom, bank2, high |
+
+Store units add about 22 KB of source, about 5 MB of generator RSS, and 0.02 s. They
+make 105 upper-memory entries supported (166 down to 61, all remaining 61 in main
+memory). The generated EOS compiles with `cc -O2` in 7.2 s. Without store units
+the upper code cannot run, so no replay comparison is possible for that build.
 
 *Counters per frame (store-unit programs).* From the dump build (`lc_counters()` at exit):
 
