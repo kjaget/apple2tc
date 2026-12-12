@@ -647,7 +647,7 @@ static void emitUnitCases(
                    "        s_cycles -= %u;\n"
                    "        s_remaining_cycles += %u;\n"
                    "        s_pc = 0x%04x;\n"
-                   "        break;\n"
+                   "        return true;\n"
                    "      }\n",
                 nextPC, hooks.storeId, remaining, remaining, nextPC);
       }
@@ -930,23 +930,23 @@ struct StoreUnitPlan {
 
 /// A store function runs while the mapping selects its store. It returns true to
 /// leave the store (the caller re-dispatches on s_pc) and false after an error.
-/// A pc that the store does not record fails closed; a pc that the mapping gives
-/// to another store is left to that store.
+///
+/// Invariant at the top of the loop: the mapping selects this store for s_pc.
+/// upper_dispatch() establishes it on entry, and the check after each block
+/// keeps it, so the mapping is read once per block and not again on entry or
+/// in `default` (plan Gate 4). A pc the store does not record therefore fails
+/// closed; a pc that the mapping gives to another store (or main RAM) leaves.
 static void emitStoreUnit(FILE *f, const StoreUnitPlan &store) {
   emitUnitTables(f, store.unit, store.prefix);
   fprintf(f, "\nstatic bool store_%s(void) {\n", store.name.c_str());
   fprintf(f, "  bool branchTarget = true;\n");
   fprintf(f, "  (void)branchTarget;\n");
+  fprintf(f, "  /* upper_dispatch() selected this store for s_pc. */\n");
   fprintf(f, "  while (s_remaining_cycles > 0) {\n");
   fprintf(f, "    uint16_t tmp16;\n");
   fprintf(f, "    uint8_t tmp;\n");
   fprintf(f, "    (void)tmp16;\n");
   fprintf(f, "    (void)tmp;\n");
-  fprintf(f, "    s_upper_rechecks++;\n");
-  fprintf(f, "    if (upper_read_store(s_pc) != %d) {\n", store.storeId);
-  fprintf(f, "      s_upper_recheck_exits++;\n");
-  fprintf(f, "      return true; /* the mapping left this store: re-dispatch */\n");
-  fprintf(f, "    }\n");
   fprintf(f, "    switch (s_pc) {\n");
   EmitHooks hooks;
   hooks.ownsEntry = store.owns;
@@ -955,16 +955,18 @@ static void emitStoreUnit(FILE *f, const StoreUnitPlan &store) {
   hooks.storeId = store.storeId;
   emitUnitCases(f, store.unit, store.prefix, hooks);
   fprintf(f, "    default:\n");
-  fprintf(f, "      if (upper_read_store(s_pc) == %d) {\n", store.storeId);
-  fprintf(f, "        fprintf(stderr, \"Unrecorded code in language-card store %s at $%%04X\\n\", "
+  fprintf(f, "      fprintf(stderr, \"Unrecorded code in language-card store %s at $%%04X\\n\", "
              "s_pc);\n",
           store.name.c_str());
-  fprintf(f, "        error_handler(s_pc);\n"
-             "        return false;\n"
-             "      }\n"
-             "      return true; /* left the store */\n"
-             "    }\n"
-             "  }\n"
+  fprintf(f, "      error_handler(s_pc);\n"
+             "      return false;\n"
+             "    }\n");
+  fprintf(f, "    s_upper_rechecks++;\n");
+  fprintf(f, "    if (upper_read_store(s_pc) != %d) {\n", store.storeId);
+  fprintf(f, "      s_upper_recheck_exits++;\n");
+  fprintf(f, "      return true; /* the next pc is in another store or main RAM */\n");
+  fprintf(f, "    }\n");
+  fprintf(f, "  }\n"
              "  return true;\n"
              "}\n");
 }

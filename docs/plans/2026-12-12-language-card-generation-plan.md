@@ -1,6 +1,7 @@
 # Language-card generation: Phase 4 implementation plan
 
-Status: plan only (2026-12-12). Nothing in this document is implemented yet.
+Status (2026-12-12): Stages L0-L7 and the Gate 4 recheck change are implemented
+(Section 11). Outstanding work is listed as tasks in Section 12.
 This plan implements Phase 4 ("language-card generation") of the
 [generation follow-up plan](2026-12-11-generation-follow-up-plan.md#phase-4-language-card-generation).
 It builds on the unit machinery of the
@@ -1442,7 +1443,8 @@ are in the commit message and Section 10.1.
 * **Next.** Per plan Section 7.1, L4, L5 and L6 come after G1/G2. L7 (real
   workloads and measurements) follows L6, and Gate 4 review follows L7. L8 waits
   for follow-up Phase 3 (G6), and L9 waits for L7 and L8. L10 needs evidence
-  (G4). So nothing past L3 can start until G2 is waived.
+  (G4). So nothing past L3 can start until G2 is waived. (Superseded: G2 was
+  waived the same day and L4-L7 are done.)
 
 ### 11.6 Stage L4 (2026-12-12): store-unit planning
 
@@ -1737,7 +1739,7 @@ upper bound: the benchmark loop overhead and the function-call cost are included
   here, and it does not change the output for inputs with no store units (digests
   unchanged). This is a design change, so it is for the Gate 4 decision, not done in L7.
 
-**Item 5: README.** Not done. `decoded/eos/README.md` has uncommitted changes from the
+**Item 5: README.** Done later in `111ece1`. The text below is the original note. Not done. `decoded/eos/README.md` has uncommitted changes from the
 user (the generate and run sections are being rewritten), so an edit here would be mixed
 into their work. Proposed text for the user to apply: generate EOS with
 `apple2tc --simple-c --generation-local-validity --code-at=eos_code_at.txt
@@ -1776,3 +1778,235 @@ into their work. Proposed text for the user to apply: generate EOS with
 3. Accepted limits: upper code after the stop is unmeasured, because every replay stops
    early (unsupported entries and an unknown replacement region).
 4. LD decisions: LD7 needs the decision above. L8 and L9 are unchanged.
+
+### 11.10 Code review of L0-L7 and Gate 4 (2026-12-12)
+
+A review of `da5aed5^..f3a4a94` against this plan measured the Gate 4 options
+directly instead of from the L7 microbenchmark. Release build, EOS replay with
+`decoded/eos/eos.keys` and the README disks, which stops at frame 167 (`$09C8`),
+median of 40 runs, process start included:
+
+| generated program | replay | frame hashes |
+| --- | --- | --- |
+| `f3a4a94` (call into a2host per block start) | 5.46 ms | reference |
+| block-start read removed (timing experiment only) | 4.04 ms | identical |
+| inline field read only (option 1) | 4.04 ms | identical |
+| **Gate 4 change below** (option 1 + one read per block) | **4.06 ms** | identical |
+
+So the recheck cost about 26% of replay time, not the 39% upper bound in 11.9.
+Option 1 alone removes all of it in this window, and option 2 gains nothing
+measurable on top. The interpreter is unchanged by L1: `a2run` EOS 5000 frames
+takes 0.19 s at `5a497a0` and at `f3a4a94`, with identical hashes.
+
+**Gate 4 decision: option 1, implemented.**
+
+* `a2_language_card_mapping()`, `a2_lc_read_store()` and `a2_lc_write_store()`
+  are `static inline` in `a2io.h`. They are still the one definition shared by
+  the interpreter, the collector, `apple2tc` and generated programs (rule 2),
+  so there is no second copy of the selector to keep in step.
+* `io_upper_read_store()` is replaced by the accessor the plan named,
+  `io_language_card()` (`a2host.h`). `system-inc.h` fetches the card pointer
+  once and `upper_read_store()` calls the inline a2io selector.
+* Store functions read the mapping once per block, **after** the block, instead
+  of before it. Invariant at the top of the loop: the mapping selects this store
+  for `s_pc`. `upper_dispatch()` establishes it on entry and the end-of-block
+  read keeps it. So entry no longer reads the mapping twice, and `default`
+  no longer reads it a third time: it fails closed directly ("Unrecorded code
+  in language-card store ..."). A mapping-split exit now returns from the store
+  function directly. `upper_rechecks` counts the end-of-block and split reads.
+* Option 2 (skip reads after blocks that cannot switch) is not done. Re-evaluate
+  it with longer replays (task T9).
+
+Verified: the L6 behaviour cases (8), the fail-closed and determinism tests (5),
+`language-card-store-test.sh` and `language-card-generated-test` pass.
+`generation-output-digest.sh` in both modes is identical to the L0 baseline
+digests. EOS generates the same summary line, and its generated program stops at
+the same frame and PC with identical frame hashes. `run-tests.sh` stops at the
+known multi-source SHA-256 failure. A scratch copy that continues past failures
+shows the other known failures: `site-control-flow` (`patched`), and the a2mcp
+transcripts. All the transcript diffs are "Unsupported IO location read" lines
+on stderr; normally the suite stops at the first, `reboot`. No language-card,
+region or generation test fails.
+
+Other review findings are tasks in Section 12.
+
+## 12. Outstanding tasks (from the 2026-12-12 review)
+
+Each task names the plan item it closes, the change, and how to check it. Rules
+in Section 6 apply. In particular, digests must stay identical for inputs
+without RAM views.
+
+### T1. Generation cost: views that are built and not used (performance point 4)
+
+*Problem.*
+* `apple2tc.cpp` builds store views inside the per-representative loop. A ROM
+  view is built whenever the recording has ROM-store entries and a
+  `LanguageCardStart`. Store units are emitted only when a BANK1 or BANK2 view
+  exists (`emitStores` in `SimpleCGenerationPlan::emitKeyed`). So every
+  ROM-only disk boot (Neptune, Bolo.dsk, pinball 1 and 2) builds a ROM view per
+  representative and discards it. Each view runs `Disas::run()` over the whole
+  image, not just upper memory, plus `compactGenerationBlocks()`.
+* Those discarded views also add their blocks to the shared
+  `streamedOpcodeEvidence`. That is evidence the common unit reads (see T2).
+* The HIGH unit's states are the BANK1 views followed by the BANK2 views. When
+  both banks have views, every representative appears twice with identical
+  `$E000-$FFFF` and main RAM. Plan 5.5 says to deduplicate HIGH by content.
+
+*Proposed fix.*
+1. Decide the view set once, before the representative loop, from the run-data
+   of all sources: `needRamViews` = any source has `UpperInstructions` in
+   `bank1`, `bank2` or `high`. This is exactly the condition under which
+   `emitStores` becomes true. Use `RuntimeData::upperFirstInstructions`
+   directly; it does not need a materialized state, so `upperStoreCounts()`
+   stays a verbose-only report.
+2. If `needRamViews` is false, build no views at all, including ROM. If it is
+   true, build the views as today: RAM views per the 5.4 rule, plus ROM when
+   ROM-store entries exist.
+3. HIGH unit states: one view per representative. Take the BANK2 view if there
+   is one, else the BANK1 view. Two views of the same representative have equal
+   main RAM and equal `HIGH`, so dropping one cannot change what is planned for
+   `$E000-$FFFF`. Deduplicating across representatives by `HIGH` content alone
+   is not proposed: the introduced-block and base checks are per state, so it
+   needs its own analysis. Do it only if measurements call for it.
+4. Optional, only if measured to matter after 1-3: trace a view from upper-memory
+   roots only. Today `run()` also re-disassembles main RAM in every view.
+
+*Check.*
+* Digests in both modes are identical to the L0 baseline.
+* Generated output (sha256 of stdout) for Neptune, Bolo.dsk and pinball 1-3 is
+  identical before and after. This includes the `streamedOpcodeEvidence` effect
+  in item 1. If it differs, the difference is the T2 contamination; record it
+  and fix it with T2.
+* Report generation time and peak RSS before and after for pinball 1 (ROM-only)
+  and EOS (BANK2 only, so expect no change).
+* Add a fixture with code executed from both BANK1 and BANK2 and from HIGH. Check
+  that the HIGH unit reports `states=` equal to the representative count, not
+  twice it.
+
+### T2. Store-local opcode evidence (plan 5.5 "unit-local evidence"; L4 item 2)
+
+*Problem.* 11.6 says the evidence is store-local "by construction". It is not.
+`planUnit()` calls `variant_plan::collectOpcodeEvidence()` with
+`context.streamedOpcodeEvidence`. That map is keyed by CPU address and is
+filled by the main states and by every store view (`apple2tc.cpp`,
+`compactGenerationBlocks(&streamedOpcodeEvidence)`). The function also merges
+`RuntimeData::firstInstructions` (CPU-keyed, includes upper PCs from whichever
+store ran first) and the bytes of every generation segment, whatever its
+store. A PC where ROM and HIGH hold different opcodes is therefore "changed"
+in both units. That can create spurious site tables, or "site bytes do not
+distinguish bodies", in store units. No current recording or fixture triggers
+it, because EOS has no `UpperInstructionVariants`.
+
+*Fix.*
+1. Give each store view its own evidence map, keyed by store, and stop views
+   writing into the shared `streamedOpcodeEvidence`.
+2. Add a store evidence function, the analogue of
+   `collectRegionOpcodeEvidence()`. Its inputs are the views' own blocks, the
+   store's `UpperInstructions` and `UpperInstructionVariants`, and the
+   segments tagged with that store (HIGH for the HIGH unit). Pass the result as
+   `UnitSpec::evidence` for store units.
+3. Exclude upper PCs (`>= $D000`) from the common unit's evidence when a
+   `LanguageCardTracking` recording is planned with store units.
+
+*Check.* A unit test (L4 item 5) builds a synthetic two-store plan: one PC with
+different opcodes in BANK1 and BANK2, and one PC with different opcodes in ROM
+and HIGH. Each unit plans one body per PC and no site table. Digests are
+unchanged.
+
+### T3. Fixture for `select_variant_upper()` (L6 case 6 as intended)
+
+*Problem.* `lc-selfmod` changes only an operand, which becomes a dynamic operand
+read. So no fixture or real recording emits `select_variant_upper()` or a
+store-unit site table. EOS `$EF46`, the case it stands in for, changes opcodes.
+
+*Fix.* Add `lc-selfmod-opcode`: a HIGH routine whose opcode changes between
+two calls, for example `LDA #$11 / RTS` then `LDX #$22 / RTS` at the same PC,
+written while RAM is write-enabled. Add it to
+`language-card-behavior-test.py` with a check that the generated C contains
+`select_variant_upper(`, and compare with the interpreter (A, X, memory).
+
+### T4. Fixed-entry opcode check in store units reads `s_ram`
+
+*Problem.* `emitUnitCases()` emits `if (s_ram[0x%04x] != 0x%02x)` for
+`fixedEntryOpcodes` in front of a variant switch. In a store unit the entry is
+at or above `$D000`. Card bytes are not in `s_ram`: writes to `$D000+` go to
+a2io through `io_poke`. So the check compares against stale bytes. It is
+latent until T3 produces a store-unit site table with a fixed entry opcode.
+
+*Fix.* When `hooks.storeUnit`, emit `ram_peek(0x%04x)`, which reads the mapped
+store. Cover it with the T3 fixture, or with a variant of it whose entry opcode
+is fixed and whose later bytes change.
+
+### T5. Precise mapping-split predicate (L4 item 3)
+
+*Problem.* `mayAccessLanguageCardSwitch()` returns true for any instruction
+with a dynamic operand, whatever its addressing mode. Immediate, implied,
+accumulator and relative modes never access memory. JSR and JMP absolute
+transfer control without a data access. In `lc-rom-write-ram`, `LDX #imm` at
+`$FF58` in `store_high` gets a split check it cannot need. Each one costs a
+mapping read and a branch. If option 2 (T9) is adopted, this predicate decides
+when reads are skipped, so precision matters more.
+
+*Fix.*
+1. Apply the dynamic-operand rule only to modes that address memory: `Abs`,
+   `Abs_X`, `Abs_Y`, `Ind`, `X_Ind`, `Ind_Y`. Zero-page modes cannot reach
+   `$C08x`.
+2. Move the predicate next to the suffix-site rule in `splitVirtualBlock()`, as
+   L4 item 3 asked, or record why it stays in the emitter.
+3. Add unit tests for each mode in plan 5.5: absolute in range and out of
+   range; indexed base 255 bytes below `$C08F` and one byte further down;
+   indirect; dynamic operand in immediate (no split) and in absolute (split).
+
+### T6. LD4 for old recordings with non-ROM upper execution and no segment
+
+*Problem.* `RuntimeData::load()` refuses a recording without
+`LanguageCardTracking` only when it has upper segments. A recording whose card
+RAM code was loaded before collection started has no segment. Its upper
+`FirstInstructions` differ from `LanguageCardStart.rom`, and it is not refused
+with the LD4 message. It still fails closed, as `observed code byte mismatch`
+entries, so this is about the message only.
+
+*Fix.* Without the marker, if any `FirstInstructions` entry at `$D000+`
+differs from `LanguageCardStart.rom` (when not power-on), refuse with the LD4
+"re-record with a mapping-aware a2run" message. Add the case to
+`language-card-fail-test.sh`.
+
+### T7. Missing tests from L0 and L2
+
+* L0 item 3: `generation-rom-region-test.sh` does not check interpreter parity
+  for `--rom` input (11.1). Add a stop-PC comparison of registers and the region
+  bytes against `a2run --snapshot-at`, in the style of
+  `language-card-behavior-test.py`.
+* L2 item 5: `language-card-store-test.sh` has no IRQ/BRK vector store case and
+  no write-protected case. Add both: a BRK whose vector is in HIGH must record
+  the handler under `high`; writes to `$D000` after `$C080` (protected) must
+  produce no segment and no `UpperInstructions` change.
+
+### T8. L7 item 3 against the L0 baseline
+
+11.9 compared Neptune and Bolo.dsk output with `75f70c0` (after L4), not with
+the L0 baseline, so changes from L1-L4 on those inputs are not covered. Rebuild
+`da5aed5^` in scratch and compare the sha256 of the generated output for the
+Neptune and Bolo.dsk recordings. Those recordings have no card segments, so
+the old build accepts them. Record the result here.
+
+### T9. Re-evaluate option 2 and LD6 with longer replays
+
+The 167-frame EOS window is almost all one loop. Once G3 or G4 give longer
+replays (EOS past `$09C8`, pinball play):
+* Measure the L5 counters and replay time again. Adopt option 2 only if the
+  inlined read is measurable. Option 2 also needs T5 and a fixture that
+  switches as the last instruction of a block.
+* LD6 (route ROM-only programs through `upper_dispatch()` so an unrecorded RAM
+  mapping fails closed) was deferred to these measurements. With the inline
+  selector, a dispatch costs a few field loads plus a call. Measure a ROM-only
+  program (Neptune) with LD6 option (b) and decide.
+
+### T10. Plan bookkeeping
+
+* The L5 counters are read through `lc_counters()`, not printed with
+  `A2TC_TIMING` (11.7 deviation). Decide whether that is final, and say so in
+  5.7 and L5 item 5.
+* When T1-T5 are done, update 5.6 and 5.7: the shape there still shows a
+  `recheck` flag, but the implementation reads the mapping at the end of
+  every block (11.10).

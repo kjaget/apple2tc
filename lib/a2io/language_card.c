@@ -66,14 +66,8 @@ void a2_language_card_init(a2_language_card_t *lc) {
   lc->mapping_changes = 0;
 }
 
-a2_lc_mapping_t a2_language_card_mapping(const a2_language_card_t *lc) {
-  a2_lc_mapping_t m;
-  m.read_rom = lc->banked_memory_read_rom;
-  m.bank = lc->banked_memory_ram_select;
-  m.write_enabled = !lc->banked_memory_write_protect;
-  m.prewrite = lc->prewrite;
-  return m;
-}
+// a2_language_card_mapping(), a2_lc_read_store() and a2_lc_write_store() are
+// inline in a2io.h, because generated code calls them on its hot path.
 
 a2_lc_mapping_t a2_lc_switch(a2_lc_mapping_t m, uint16_t addr, bool is_write) {
   // LD2: a write to a switch sets the mapping and latch like a read does.
@@ -90,41 +84,6 @@ a2_lc_mapping_t a2_lc_switch(a2_lc_mapping_t m, uint16_t addr, bool is_write) {
     m.prewrite = true;
   }
   return m;
-}
-
-// Store selected by a RAM access (write, or read under RAM mapping). The
-// store does not depend on the read source except in a2_lc_read_store.
-static a2_lc_store_t ram_store(a2_lc_mapping_t m, uint16_t addr, unsigned *offset) {
-  if (addr >= 0xE000) {
-    *offset = addr - 0xE000;
-    return A2_LC_STORE_HIGH;
-  }
-  *offset = addr - 0xD000;
-  return m.bank == A2_LC_RAM1 ? A2_LC_STORE_BANK1 : A2_LC_STORE_BANK2;
-}
-
-a2_lc_store_t a2_lc_read_store(a2_lc_mapping_t m, uint16_t addr, unsigned *offset) {
-  if (addr < 0xD000) {
-    *offset = 0;
-    return A2_LC_STORE_NONE;
-  }
-  if (m.read_rom) {
-    *offset = addr - 0xD000;
-    return A2_LC_STORE_ROM;
-  }
-  return ram_store(m, addr, offset);
-}
-
-a2_lc_store_t a2_lc_write_store(a2_lc_mapping_t m, uint16_t addr, unsigned *offset) {
-  if (addr < 0xD000) {
-    *offset = 0;
-    return A2_LC_STORE_NONE;
-  }
-  if (!m.write_enabled) {
-    *offset = 0;
-    return A2_LC_STORE_NONE;
-  }
-  return ram_store(m, addr, offset);
 }
 
 // Storage of one store. Non-const, so poke and the visible-copy helpers share it.

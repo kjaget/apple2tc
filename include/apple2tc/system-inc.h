@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#include "apple2tc/a2io.h"
 #include "apple2tc/probe.h"
 #include "apple2tc/system.h"
 
@@ -148,10 +149,18 @@ enum {
   UPPER_STORE_NONE = 4,
 };
 
-/* The store a CPU access of addr reaches now. Inside a store function the
-   mapping equals that store, so bytes read through ram_peek() are its bytes. */
+/* The card the host owns, fetched on first use (its address never changes). */
+static const a2_language_card_t *s_language_card;
+
+/* The store a CPU access of addr reaches now, UPPER_STORE_NONE below $D000.
+   Inside a store function the mapping equals that store, so bytes read through
+   ram_peek() are its bytes. Inline field reads through a2io's own selector
+   (plan Gate 4, option 1): no call per block. */
 static inline int upper_read_store(uint16_t addr) {
-  return io_upper_read_store(addr);
+  unsigned offset;
+  if (!s_language_card)
+    s_language_card = io_language_card();
+  return (int)a2_lc_read_store(a2_language_card_mapping(s_language_card), addr, &offset);
 }
 
 /* select_variant() for store units: the sites are at or above $D000 or in main

@@ -414,9 +414,8 @@ uint8_t io_peek_upper(uint16_t addr) {
   return a2_language_card_peek(&io_.language_card, addr - 0xD000);
 }
 
-int io_upper_read_store(uint16_t addr) {
-  unsigned offset = 0;
-  return (int)a2_lc_read_store(a2_language_card_mapping(&io_.language_card), addr, &offset);
+const struct a2_language_card *io_language_card(void) {
+  return &io_.language_card;
 }
 
 void io_lc_counters(uint64_t out[2]) {

@@ -470,11 +470,55 @@ void a2_language_card_load_rom(a2_language_card_t *lc, const uint8_t *rom, uint1
 
 /// Mapping decisions (plan Section 5.2). Every layer uses these functions; no
 /// other code decodes the $C08x switches or the latch.
-a2_lc_mapping_t a2_language_card_mapping(const a2_language_card_t *lc);
+///
+/// The selectors below are inline because generated programs call them at
+/// every upper-memory block (plan Gate 4, option 1). They stay the one
+/// definition that the interpreter, the collector, apple2tc and generated code
+/// share.
+static inline a2_lc_mapping_t a2_language_card_mapping(const a2_language_card_t *lc) {
+  a2_lc_mapping_t m;
+  m.read_rom = lc->banked_memory_read_rom;
+  m.bank = lc->banked_memory_ram_select;
+  m.write_enabled = !lc->banked_memory_write_protect;
+  m.prewrite = lc->prewrite;
+  return m;
+}
+
+/// Store selected by a RAM access (a write, or a read under a RAM mapping) of
+/// addr in $D000-$FFFF.
+static inline a2_lc_store_t a2_lc_ram_store(a2_lc_mapping_t m, uint16_t addr, unsigned *offset) {
+  if (addr >= 0xE000) {
+    *offset = addr - 0xE000u;
+    return A2_LC_STORE_HIGH;
+  }
+  *offset = addr - 0xD000u;
+  return m.bank == A2_LC_RAM1 ? A2_LC_STORE_BANK1 : A2_LC_STORE_BANK2;
+}
+
 /// Store and offset that a read of CPU address addr ($D000-$FFFF) reaches.
-a2_lc_store_t a2_lc_read_store(a2_lc_mapping_t m, uint16_t addr, unsigned *offset);
+/// A2_LC_STORE_NONE below $D000.
+static inline a2_lc_store_t a2_lc_read_store(a2_lc_mapping_t m, uint16_t addr,
+                                             unsigned *offset) {
+  if (addr < 0xD000) {
+    *offset = 0;
+    return A2_LC_STORE_NONE;
+  }
+  if (m.read_rom) {
+    *offset = addr - 0xD000u;
+    return A2_LC_STORE_ROM;
+  }
+  return a2_lc_ram_store(m, addr, offset);
+}
+
 /// Store and offset that a write reaches. Returns A2_LC_STORE_NONE while write-protected.
-a2_lc_store_t a2_lc_write_store(a2_lc_mapping_t m, uint16_t addr, unsigned *offset);
+static inline a2_lc_store_t a2_lc_write_store(a2_lc_mapping_t m, uint16_t addr,
+                                              unsigned *offset) {
+  if (addr < 0xD000 || !m.write_enabled) {
+    *offset = 0;
+    return A2_LC_STORE_NONE;
+  }
+  return a2_lc_ram_store(m, addr, offset);
+}
 /// Apply one access to $C080-$C08F (a read or a write cycle) to a mapping.
 a2_lc_mapping_t a2_lc_switch(a2_lc_mapping_t m, uint16_t addr, bool is_write);
 /// Base pointer and size of one store. NULL and size 0 for A2_LC_STORE_NONE.
