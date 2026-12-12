@@ -1269,4 +1269,28 @@ were kept in the planning session's scratch directory.
 
 ## 11. Results
 
-Empty until Stage L0.
+### 11.1 Stage L0 (2026-12-12, `cmake-build-debug` at `5a497a0`)
+
+* Digests at HEAD (`tests/generation-output-digest.sh`), default and
+  `--no-replacement-regions`: identical except `bolo_base`, which differs
+  between the two modes as the regions design intends. Saved outside the
+  repository; the digest set in Stage L2 adds pinball, Neptune and Bolo.dsk.
+* D8 regression: `tests/generation-rom-boot.s` (ROM calls from a RAM routine
+  reached by `CALL 768`, `--from-rom --preload`): `unsupported_entries=0`, no
+  "unsupported ROM/I-O" message. Added to `run-tests.sh`.
+* `--rom` region (LD8): `tests/generation-rom-region-test.sh`. Inference is on
+  for `--rom`: one region `$030A-$0325` with 2 versions. It reports one
+  unsupported entry, `$0300: block crosses replacement region boundary`,
+  which is the mid-routine limit (regions plan 11.2, Gate 2 item 2). Interpreter
+  parity for `--rom` input is not yet checked by this test.
+* Fatal messages at HEAD: `pinball_{1,2,3}`: "generation 1 does not support
+  writes to $C100-$FFFF (segment at $E000)"; `eos.json`: "generation 3 does not
+  support writes to $C100-$FFFF (segment at $EF46)".
+* Legacy `--language-card` defect reproduced with `tests/language-card.s` and
+  its `CALL 768` recording: `case 0xd000` executes `LDA` (`/* $D000 LDA */
+  s_a = update_nz(peek(0xd001))`) for both banks; bank 1's `LDX` is not
+  generated.
+* Pre-existing failures (unchanged by L0): `generation-local-multi-test.sh`
+  (stale SHA-256), `site-control-flow` in the behavior test, and the a2mcp
+  transcript reboot comparison. `run-tests.sh` stops at the first of these; the
+  suite was also run with a scratch copy that continues past failures.

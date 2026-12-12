@@ -252,6 +252,27 @@ assert 0x39B in recording["Branches"][str(0xE005)]
 assert 0xE000 in recording["Branches"][str(0x399)]
 PY
 
+# Regions plan D8 regression (language-card plan, Stage L0): a --from-rom boot
+# whose RAM routine calls ROM routines must generate with no unsupported ROM
+# entries. Reported as "unsupported ROM/I-O entry" before the R4-R6 refactor.
+$a6502 generation-rom-boot.s generation-rom-boot.b33
+printf 'CALL 768\n' > generation-rom-boot-keys.txt
+$a2run generation-rom-boot.b33 --preload --collect --from-rom --frames=150 \
+  --kbd-file=generation-rom-boot-keys.txt --out=generation-rom-boot.json \
+  >generation-rom-boot.collect 2>&1
+A2TC_VERBOSE=1 $apple2tc generation-rom-boot.b33 --simple-c --generation-local-validity \
+  --run-data=generation-rom-boot.json >generation-rom-boot.c 2>generation-rom-boot.err
+grep -q 'unsupported_entries=0' generation-rom-boot.c
+if grep -q 'unsupported ROM/I-O' generation-rom-boot.err generation-rom-boot.c; then
+  echo "FAIL: ROM boot entries are unsupported (regions plan D8)" >&2
+  exit 1
+fi
+rm -f generation-rom-boot.b33 generation-rom-boot.json generation-rom-boot.c \
+  generation-rom-boot.err generation-rom-boot.collect generation-rom-boot-keys.txt
+
+# --rom replacement region (LD8): inference stays on for --rom input.
+bash generation-rom-region-test.sh "$bin"
+
 # Exercise operand changes that static address analysis cannot infer.
 $a6502 operand-observed.s operand-observed.b33
 $a2run operand-observed.b33 --preload --collect --from-rom --frames=150 \
