@@ -304,6 +304,337 @@ void Disas::printSimpleC(FILE *f) {
   printSimpleCEpilogue(f);
 }
 
+// Planning inputs and results for one unit of generated code (plan section 4.7).
+// The structs hold no FILE * or C text so that another backend can consume them.
+struct UnitSpec {
+  std::vector<size_t> stateIndexes; // ascending global state order
+  std::optional<size_t> region;     // empty for the common unit
+  uint32_t version = 0;
+  std::function<bool(uint16_t)> ownsEntry; // entry PC ownership; empty owns everything
+};
+
+struct UnitContext {
+  uint16_t initialAddress;
+  const std::vector<uint8_t> &initialBytes;
+  const std::map<uint16_t, std::set<uint8_t>> &streamedOpcodeEvidence;
+  bool disk2ROM;
+  bool inputROM;
+};
+
+struct UnitPlan {
+  std::vector<Disas *> states;
+  variant_plan::OpcodeEvidence sharedEvidence;
+  std::set<uint16_t> dynamicOperands;
+  uint64_t stateCodeEntries = 0;
+  variant_plan::DynamicOperandStats dynamicOperandStats;
+  decltype(variant_plan::variableSites(std::declval<const variant_plan::OpcodeEvidence &>()))
+      variableSites;
+  variant_plan::Planner planner;
+  variant_plan::BodyInventory bodies;
+  variant_plan::SiteTableInventory siteTables;
+  std::map<uint16_t, std::string> unsupported;
+  std::map<uint16_t, uint8_t> fixedEntryOpcodes;
+  std::map<uint16_t, Disas *> missingROMEntries;
+  std::map<uint16_t, Disas *> introducedBlockSources;
+  Disas *base = nullptr; // the unit's first state
+};
+
+struct EmitHooks {
+  /// Addresses whose stores force a signature recheck (region units only).
+  const std::vector<uint16_t> *recheckSites = nullptr;
+  /// Entries emitted by this unit; empty means all.
+  std::function<bool(uint16_t)> ownsEntry;
+};
+
+static UnitPlan planUnit(
+    const std::vector<Disas *> &states, const UnitSpec &spec, const UnitContext &context) {
+  (void)spec;
+  UnitPlan unit;
+  unit.states = states;
+  variant_plan::OpcodeEvidence &sharedEvidence = unit.sharedEvidence;
+  {
+    a2tc_timing::Timer timing("opcode evidence");
+    sharedEvidence =
+        variant_plan::collectOpcodeEvidence(
+            states, context.streamedOpcodeEvidence, context.initialAddress, context.initialBytes);
+    timing.report();
+  }
+  std::set<uint16_t> &dynamicOperands = unit.dynamicOperands;
+  uint64_t &stateCodeEntries = unit.stateCodeEntries;
+  variant_plan::DynamicOperandStats &dynamicOperandStats = unit.dynamicOperandStats;
+  {
+    a2tc_timing::Timer timing("dynamic operands");
+    dynamicOperands = variant_plan::computeDynamicOperands(
+        states, &dynamicOperandStats);
+    timing.report();
+  }
+  unit.variableSites = variant_plan::variableSites(sharedEvidence);
+  const auto &variableSites = unit.variableSites;
+  variant_plan::Planner &planner = unit.planner;
+  {
+    a2tc_timing::Timer timing("virtual blocks");
+    planner =
+        variant_plan::collectVirtualBlocks(states, variableSites, dynamicOperands);
+    timing.report();
+  }
+  variant_plan::BodyInventory &bodies = unit.bodies;
+  {
+    a2tc_timing::Timer timing("body intern");
+    bodies = variant_plan::internBodies(states, planner, dynamicOperands);
+    timing.report();
+  }
+  variant_plan::SiteTableInventory &siteTables = unit.siteTables;
+  {
+    a2tc_timing::Timer timing("site tables");
+    siteTables = variant_plan::buildSiteTables(
+        states, planner, bodies, variableSites, dynamicOperands, sharedEvidence);
+    timing.report();
+  }
+  a2tc_timing::Timer safetyTiming("generation safety");
+  const bool multipleSources = std::any_of(states.begin(), states.end(), [&](const Disas *state) {
+    return state->runDataPath() != states.front()->runDataPath();
+  });
+  std::map<uint16_t, std::string> &unsupported = unit.unsupported;
+  std::map<uint16_t, std::set<uint8_t>> entryOpcodes;
+  for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex)
+    for (const auto &virtualBlock : planner.virtualBlocks[stateIndex])
+      if (states[stateIndex]->canDecodeCode(virtualBlock.entry))
+        entryOpcodes[virtualBlock.entry].insert(states[stateIndex]->peek(virtualBlock.entry));
+
+  const auto markUnsupported = [&](uint16_t entry, const std::string &reason) {
+    unsupported.try_emplace(entry, reason);
+  };
+  Disas &base = *states.front();
+  unit.base = &base;
+  std::map<uint16_t, Disas *> &missingROMEntries = unit.missingROMEntries;
+  std::map<uint16_t, Disas *> &introducedBlockSources = unit.introducedBlockSources;
+  std::map<uint16_t, std::pair<Disas *, const CompactAsmBlock *>> introducedBlocks;
+  std::set<uint16_t> checkedIntroducedEntries;
+  std::set<uint16_t> baseMismatchEntries;
+  for (Disas *state : states)
+    for (auto handle : state->compactBlocks()) {
+      const auto &block = state->compactBlock(handle);
+      const uint16_t entry = static_cast<uint16_t>(block.addr());
+      if (!state->canDecodeCode(entry))
+        continue;
+      const CompactAsmBlock *baseBlock = base.findCompactBlock(entry);
+      if (entry >= 0xC000 && !baseBlock) {
+        const auto [source, inserted] = missingROMEntries.emplace(entry, state);
+        if (!inserted &&
+            blockSizeMismatch(source->second->findCompactBlock(entry), block))
+          baseMismatchEntries.insert(entry);
+        continue;
+      }
+      if (!blockSizeMismatch(baseBlock, block))
+        continue;
+      baseMismatchEntries.insert(entry);
+      if (entry >= 0xC000 || baseBlock ||
+          !checkedIntroducedEntries.insert(entry).second)
+        continue;
+      if (!validLocalBlock(block, *state, entry))
+        continue;
+      introducedBlocks.emplace(entry, std::make_pair(state, &block));
+    }
+
+  std::map<uint16_t, uint8_t> &fixedEntryOpcodes = unit.fixedEntryOpcodes;
+  for (const auto &[entry, opcodes] : entryOpcodes) {
+    if (entry >= 0xC000 || variableSites.count(entry))
+      continue;
+    if (opcodes.size() != 1)
+      markUnsupported(entry, "unrecorded entry opcode variation");
+    else
+      fixedEntryOpcodes.emplace(entry, *opcodes.begin());
+  }
+  for (Disas *state : states)
+    for (auto handle : state->compactBlocks()) {
+      const auto &block = state->compactBlock(handle);
+      const uint16_t entry = static_cast<uint16_t>(block.addr());
+      if (!state->canDecodeCode(entry))
+        continue;
+      if (entry >= 0xC000 &&
+          !supportedROMByte(context.disk2ROM, context.inputROM, context.initialAddress, entry))
+        markUnsupported(entry, "unsupported ROM/I-O entry");
+      for (const auto &[pc, instruction] : block.instructions(state)) {
+        if (entry >= 0xC000 && !state->observedCodeMatches(pc, instruction))
+          markUnsupported(entry, "observed code byte mismatch");
+        for (unsigned offset = 0; offset < instruction.size; ++offset) {
+          const uint16_t address = static_cast<uint16_t>(pc + offset);
+          if (entry >= 0xC000 &&
+              !supportedROMByte(context.disk2ROM, context.inputROM, context.initialAddress, address))
+            markUnsupported(entry, "unsupported ROM/I-O instruction byte");
+          if (address >= 0xC000 && sharedEvidence.changedOpcodes.count(address) &&
+              (offset == 0 || !dynamicOperands.count(pc)))
+            markUnsupported(entry, "variant byte at or above $C000");
+        }
+      }
+    }
+  if (multipleSources)
+    markUnmaterializedFirstObservations(states, planner, dynamicOperands, markUnsupported);
+  for (const auto &[entry, source] : introducedBlocks) {
+    if (unsupported.count(entry))
+      continue;
+    const auto table = siteTables.entries.find(entry);
+    if (table != siteTables.entries.end() &&
+        table->second.kind == variant_plan::SiteTableKind::Table)
+      continue;
+    if (!introducedBlockIsStable(base, states, *source.first, *source.second))
+      markUnsupported(entry, "introduced block is not stable across states");
+    else
+      introducedBlockSources.emplace(entry, source.first);
+  }
+  for (uint16_t entry : baseMismatchEntries)
+    if (entry < 0xC000 && !introducedBlockSources.count(entry) &&
+        !siteTables.entries.count(entry))
+      markUnsupported(entry, "base block mismatch");
+  for (const auto &[entry, table] : siteTables.entries)
+    if (table.kind == variant_plan::SiteTableKind::Unsupported)
+      markUnsupported(entry, table.unsupportedReason);
+
+  safetyTiming.report();
+  return unit;
+}
+
+static void emitUnitTables(FILE *f, const UnitPlan &unit, const std::string &prefix) {
+  for (const auto &[entry, table] : unit.siteTables.entries) {
+    if (table.kind != variant_plan::SiteTableKind::Table || unit.unsupported.count(entry))
+      continue;
+
+    const std::string suffix = prefix + format("%04x", entry);
+    fprintf(f, "static const uint16_t s_sites_%s[] = {", suffix.c_str());
+    if (table.addrs.empty())
+      fprintf(f, "0");
+    else
+      for (uint16_t address : table.addrs)
+        fprintf(f, "0x%04x,", address);
+    fprintf(f, "};\nstatic const uint8_t s_values_%s[] = {", suffix.c_str());
+    bool hasValue = false;
+    for (const auto &[tuple, bodyId] : table.rows) {
+      (void)bodyId;
+      for (uint8_t value : tuple) {
+        fprintf(f, "0x%02x,", value);
+        hasValue = true;
+      }
+    }
+    if (!hasValue)
+      fprintf(f, "0");
+    fprintf(f, "};\nstatic const int s_bodies_%s[] = {", suffix.c_str());
+    for (const auto &[tuple, bodyId] : table.rows) {
+      (void)tuple;
+      fprintf(f, "%d,", bodyId);
+    }
+    fprintf(f, "};\n");
+  }
+}
+
+static void emitUnitCases(
+    FILE *f, const UnitPlan &unit, const std::string &prefix, const EmitHooks &hooks) {
+  const auto emitBody = [&](int bodyId) {
+    if (bodyId < 0 || static_cast<size_t>(bodyId) >= unit.bodies.bodySource.size())
+      throw std::runtime_error("variant table references an unknown body");
+    const auto &source = unit.bodies.bodySource[static_cast<size_t>(bodyId)];
+    Disas &state = *unit.states.at(source.stateIndex);
+    const auto &virtualBlock =
+        unit.planner.virtualBlocks.at(source.stateIndex).at(source.virtualBlockIndex);
+    const auto &instructions =
+        unit.planner.sourceInstructions(source.stateIndex, virtualBlock.sourceSlot);
+    unit.planner.instructionRange(source.stateIndex, virtualBlock);
+    const CompactAsmBlock *sourceBlock = state.findCompactBlock(virtualBlock.sourceBlock);
+    if (unit.missingROMEntries.count(virtualBlock.sourceBlock) &&
+        (!sourceBlock ||
+         !unit.missingROMEntries.at(virtualBlock.sourceBlock)
+              ->findCompactBlock(virtualBlock.sourceBlock)))
+      throw std::runtime_error("ROM variant body has no recorded source block");
+    if (unit.introducedBlockSources.count(virtualBlock.sourceBlock) &&
+        (!sourceBlock ||
+         !unit.introducedBlockSources.at(virtualBlock.sourceBlock)
+              ->findCompactBlock(virtualBlock.sourceBlock)))
+      throw std::runtime_error("stable introduced body has no recorded source block");
+
+    unsigned cycles = 0;
+    for (size_t i = virtualBlock.instructionBegin; i < virtualBlock.instructionEnd; ++i)
+      if (instructions[i].second.kind != CPUInstKind::INVALID)
+        cycles += cpuInstCycles(instructions[i].second.kind, instructions[i].second.addrMode);
+    fprintf(f, "      CYCLES(0x%04x, %u);\n", virtualBlock.entry, cycles);
+
+    if (virtualBlock.instructionBegin == virtualBlock.instructionEnd) {
+      fprintf(f, "      break;\n");
+      return;
+    }
+
+    bool fallsThrough = true;
+    for (size_t i = virtualBlock.instructionBegin; i < virtualBlock.instructionEnd; ++i) {
+      const auto &[pc, instruction] = instructions[i];
+      fallsThrough =
+          state.printSimpleCInst(f, pc, instruction, &unit.dynamicOperands);
+    }
+    if (fallsThrough) {
+      std::optional<uint16_t> next = virtualBlock.fallthroughEntry;
+      if (!next) {
+        const CompactAsmBlock *fallBlock =
+            state.findCompactBlock(virtualBlock.sourceBlock)->getFallBlock(&state);
+        if (fallBlock)
+          next = static_cast<uint16_t>(fallBlock->addr());
+      }
+      if (!next)
+        throw std::runtime_error(format(
+            "variant body at $%04X falls through without a successor", virtualBlock.entry));
+      fprintf(f, "      s_pc = 0x%04x;\n      break;\n", *next);
+    }
+  };
+
+  for (const auto &[entry, table] : unit.siteTables.entries) {
+    if (hooks.ownsEntry && !hooks.ownsEntry(entry))
+      continue;
+    if (unit.unsupported.count(entry) || table.kind == variant_plan::SiteTableKind::Unsupported) {
+      fprintf(f, "    case 0x%04x:\n"
+                 "      fprintf(stderr, \"Unsupported local generation at $%%04X\\n\", s_pc);\n"
+                 "      error_handler(s_pc);\n"
+                 "      return;\n",
+              entry);
+      continue;
+    }
+    if (table.kind == variant_plan::SiteTableKind::Plain) {
+      if (!table.plainBody)
+        throw std::runtime_error("plain variant entry has no body");
+      fprintf(f, "    case 0x%04x: {\n", entry);
+      emitBody(*table.plainBody);
+      fprintf(f, "    }\n");
+      continue;
+    }
+
+    const std::string suffix = prefix + format("%04x", entry);
+    fprintf(f, "    case 0x%04x: {\n", entry);
+    if (const auto opcode = unit.fixedEntryOpcodes.find(entry);
+        opcode != unit.fixedEntryOpcodes.end())
+      fprintf(f, "      if (s_ram[0x%04x] != 0x%02x) {\n"
+                 "        fprintf(stderr, \"Unsupported local generation at $%%04X\\n\", "
+                 "s_pc);\n"
+                 "        error_handler(s_pc);\n"
+                 "        return;\n"
+                 "      }\n",
+              entry, opcode->second);
+    fprintf(f, "      switch (select_variant(s_sites_%s, %zu, s_values_%s, "
+               "s_bodies_%s, %zu)) {\n",
+            suffix.c_str(), table.addrs.size(), suffix.c_str(), suffix.c_str(),
+            table.rows.size());
+    std::set<int> emittedBodies;
+    for (const auto &[tuple, bodyId] : table.rows) {
+      (void)tuple;
+      if (bodyId == variant_plan::kInvalidBody || !emittedBodies.insert(bodyId).second)
+        continue;
+      fprintf(f, "      case %d:\n", bodyId);
+      emitBody(bodyId);
+    }
+    fprintf(f, "      default:\n"
+               "        fprintf(stderr, \"Invalid local code at $%%04X\\n\", s_pc);\n"
+               "        error_handler(s_pc);\n"
+               "        return;\n"
+               "      }\n"
+               "      break;\n"
+               "    }\n");
+  }
+}
+
 class SimpleCGenerationPlan {
 public:
   SimpleCGenerationPlan(const std::vector<Disas *> &states, uint16_t initialAddress,
@@ -341,144 +672,21 @@ void Disas::printSimpleCGeneration(
 }
 
 void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
-  variant_plan::OpcodeEvidence sharedEvidence;
-  {
-    a2tc_timing::Timer timing("opcode evidence");
-    sharedEvidence =
-        variant_plan::collectOpcodeEvidence(
-            states_, streamedOpcodeEvidence_, initialAddress_, initialBytes_);
-    timing.report();
-  }
-  std::set<uint16_t> dynamicOperands;
-  uint64_t stateCodeEntries = 0;
-  variant_plan::DynamicOperandStats dynamicOperandStats;
-  {
-    a2tc_timing::Timer timing("dynamic operands");
-    dynamicOperands = variant_plan::computeDynamicOperands(
-        states_, &dynamicOperandStats);
-    timing.report();
-  }
-  const auto variableSites = variant_plan::variableSites(sharedEvidence);
-  variant_plan::Planner planner;
-  {
-    a2tc_timing::Timer timing("virtual blocks");
-    planner =
-        variant_plan::collectVirtualBlocks(states_, variableSites, dynamicOperands);
-    timing.report();
-  }
-  variant_plan::BodyInventory bodies;
-  {
-    a2tc_timing::Timer timing("body intern");
-    bodies = variant_plan::internBodies(states_, planner, dynamicOperands);
-    timing.report();
-  }
-  variant_plan::SiteTableInventory siteTables;
-  {
-    a2tc_timing::Timer timing("site tables");
-    siteTables = variant_plan::buildSiteTables(
-        states_, planner, bodies, variableSites, dynamicOperands, sharedEvidence);
-    timing.report();
-  }
-  a2tc_timing::Timer safetyTiming("generation safety");
-  const bool multipleSources = std::any_of(states_.begin(), states_.end(), [&](const Disas *state) {
-    return state->runDataPath() != states_.front()->runDataPath();
-  });
-  std::map<uint16_t, std::string> unsupported;
-  std::map<uint16_t, std::set<uint8_t>> entryOpcodes;
-  for (size_t stateIndex = 0; stateIndex < states_.size(); ++stateIndex)
-    for (const auto &virtualBlock : planner.virtualBlocks[stateIndex])
-      if (states_[stateIndex]->canDecodeCode(virtualBlock.entry))
-        entryOpcodes[virtualBlock.entry].insert(states_[stateIndex]->peek(virtualBlock.entry));
-
-  const auto markUnsupported = [&](uint16_t entry, const std::string &reason) {
-    unsupported.try_emplace(entry, reason);
-  };
-  Disas &base = *states_.front();
-  std::map<uint16_t, Disas *> missingROMEntries;
-  std::map<uint16_t, Disas *> introducedBlockSources;
-  std::map<uint16_t, std::pair<Disas *, const CompactAsmBlock *>> introducedBlocks;
-  std::set<uint16_t> checkedIntroducedEntries;
-  std::set<uint16_t> baseMismatchEntries;
-  for (Disas *state : states_)
-    for (auto handle : state->compactBlocks()) {
-      const auto &block = state->compactBlock(handle);
-      const uint16_t entry = static_cast<uint16_t>(block.addr());
-      if (!state->canDecodeCode(entry))
-        continue;
-      const CompactAsmBlock *baseBlock = base.findCompactBlock(entry);
-      if (entry >= 0xC000 && !baseBlock) {
-        const auto [source, inserted] = missingROMEntries.emplace(entry, state);
-        if (!inserted &&
-            blockSizeMismatch(source->second->findCompactBlock(entry), block))
-          baseMismatchEntries.insert(entry);
-        continue;
-      }
-      if (!blockSizeMismatch(baseBlock, block))
-        continue;
-      baseMismatchEntries.insert(entry);
-      if (entry >= 0xC000 || baseBlock ||
-          !checkedIntroducedEntries.insert(entry).second)
-        continue;
-      if (!validLocalBlock(block, *state, entry))
-        continue;
-      introducedBlocks.emplace(entry, std::make_pair(state, &block));
-    }
-
-  std::map<uint16_t, uint8_t> fixedEntryOpcodes;
-  for (const auto &[entry, opcodes] : entryOpcodes) {
-    if (entry >= 0xC000 || variableSites.count(entry))
-      continue;
-    if (opcodes.size() != 1)
-      markUnsupported(entry, "unrecorded entry opcode variation");
-    else
-      fixedEntryOpcodes.emplace(entry, *opcodes.begin());
-  }
-  for (Disas *state : states_)
-    for (auto handle : state->compactBlocks()) {
-      const auto &block = state->compactBlock(handle);
-      const uint16_t entry = static_cast<uint16_t>(block.addr());
-      if (!state->canDecodeCode(entry))
-        continue;
-      if (entry >= 0xC000 &&
-          !supportedROMByte(disk2ROM, inputROM, initialAddress_, entry))
-        markUnsupported(entry, "unsupported ROM/I-O entry");
-      for (const auto &[pc, instruction] : block.instructions(state)) {
-        if (entry >= 0xC000 && !state->observedCodeMatches(pc, instruction))
-          markUnsupported(entry, "observed code byte mismatch");
-        for (unsigned offset = 0; offset < instruction.size; ++offset) {
-          const uint16_t address = static_cast<uint16_t>(pc + offset);
-          if (entry >= 0xC000 &&
-              !supportedROMByte(disk2ROM, inputROM, initialAddress_, address))
-            markUnsupported(entry, "unsupported ROM/I-O instruction byte");
-          if (address >= 0xC000 && sharedEvidence.changedOpcodes.count(address) &&
-              (offset == 0 || !dynamicOperands.count(pc)))
-            markUnsupported(entry, "variant byte at or above $C000");
-        }
-      }
-    }
-  if (multipleSources)
-    markUnmaterializedFirstObservations(states_, planner, dynamicOperands, markUnsupported);
-  for (const auto &[entry, source] : introducedBlocks) {
-    if (unsupported.count(entry))
-      continue;
-    const auto table = siteTables.entries.find(entry);
-    if (table != siteTables.entries.end() &&
-        table->second.kind == variant_plan::SiteTableKind::Table)
-      continue;
-    if (!introducedBlockIsStable(base, states_, *source.first, *source.second))
-      markUnsupported(entry, "introduced block is not stable across states");
-    else
-      introducedBlockSources.emplace(entry, source.first);
-  }
-  for (uint16_t entry : baseMismatchEntries)
-    if (entry < 0xC000 && !introducedBlockSources.count(entry) &&
-        !siteTables.entries.count(entry))
-      markUnsupported(entry, "base block mismatch");
-  for (const auto &[entry, table] : siteTables.entries)
-    if (table.kind == variant_plan::SiteTableKind::Unsupported)
-      markUnsupported(entry, table.unsupportedReason);
-
-  safetyTiming.report();
+  const UnitContext context{initialAddress_, initialBytes_, streamedOpcodeEvidence_, disk2ROM,
+                            inputROM};
+  UnitSpec commonSpec;
+  UnitPlan unit = planUnit(states_, commonSpec, context);
+  const auto &sharedEvidence = unit.sharedEvidence;
+  (void)sharedEvidence;
+  const auto &dynamicOperands = unit.dynamicOperands;
+  const uint64_t stateCodeEntries = unit.stateCodeEntries;
+  const auto &dynamicOperandStats = unit.dynamicOperandStats;
+  const auto &variableSites = unit.variableSites;
+  const auto &planner = unit.planner;
+  const auto &bodies = unit.bodies;
+  const auto &siteTables = unit.siteTables;
+  const auto &unsupported = unit.unsupported;
+  Disas &base = *unit.base;
 
   Disas::GenerationWarnings warnings;
   for (Disas *state : states_) {
@@ -547,35 +755,7 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
 
   a2tc_timing::Timer prologueTiming("emit prologue and tables");
   base.printSimpleCPrologue(f, disk2ROM);
-  for (const auto &[entry, table] : siteTables.entries) {
-    if (table.kind != variant_plan::SiteTableKind::Table || unsupported.count(entry))
-      continue;
-
-    const std::string suffix = format("%04x", entry);
-    fprintf(f, "static const uint16_t s_sites_%s[] = {", suffix.c_str());
-    if (table.addrs.empty())
-      fprintf(f, "0");
-    else
-      for (uint16_t address : table.addrs)
-        fprintf(f, "0x%04x,", address);
-    fprintf(f, "};\nstatic const uint8_t s_values_%s[] = {", suffix.c_str());
-    bool hasValue = false;
-    for (const auto &[tuple, bodyId] : table.rows) {
-      (void)bodyId;
-      for (uint8_t value : tuple) {
-        fprintf(f, "0x%02x,", value);
-        hasValue = true;
-      }
-    }
-    if (!hasValue)
-      fprintf(f, "0");
-    fprintf(f, "};\nstatic const int s_bodies_%s[] = {", suffix.c_str());
-    for (const auto &[tuple, bodyId] : table.rows) {
-      (void)tuple;
-      fprintf(f, "%d,", bodyId);
-    }
-    fprintf(f, "};\n");
-  }
+  emitUnitTables(f, unit, std::string());
   prologueTiming.report();
 
   a2tc_timing::Timer bodyTiming("emit bodies and switch");
@@ -587,109 +767,7 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
   fprintf(f, "    uint8_t tmp;\n");
   fprintf(f, "    switch (s_pc) {\n");
 
-  const auto emitBody = [&](int bodyId) {
-    if (bodyId < 0 || static_cast<size_t>(bodyId) >= bodies.bodySource.size())
-      throw std::runtime_error("variant table references an unknown body");
-    const auto &source = bodies.bodySource[static_cast<size_t>(bodyId)];
-    Disas &state = *states_.at(source.stateIndex);
-    const auto &virtualBlock =
-        planner.virtualBlocks.at(source.stateIndex).at(source.virtualBlockIndex);
-    const auto &instructions =
-        planner.sourceInstructions(source.stateIndex, virtualBlock.sourceSlot);
-    planner.instructionRange(source.stateIndex, virtualBlock);
-    const CompactAsmBlock *sourceBlock = state.findCompactBlock(virtualBlock.sourceBlock);
-    if (missingROMEntries.count(virtualBlock.sourceBlock) &&
-        (!sourceBlock ||
-         !missingROMEntries.at(virtualBlock.sourceBlock)
-              ->findCompactBlock(virtualBlock.sourceBlock)))
-      throw std::runtime_error("ROM variant body has no recorded source block");
-    if (introducedBlockSources.count(virtualBlock.sourceBlock) &&
-        (!sourceBlock ||
-         !introducedBlockSources.at(virtualBlock.sourceBlock)
-              ->findCompactBlock(virtualBlock.sourceBlock)))
-      throw std::runtime_error("stable introduced body has no recorded source block");
-
-    unsigned cycles = 0;
-    for (size_t i = virtualBlock.instructionBegin; i < virtualBlock.instructionEnd; ++i)
-      if (instructions[i].second.kind != CPUInstKind::INVALID)
-        cycles += cpuInstCycles(instructions[i].second.kind, instructions[i].second.addrMode);
-    fprintf(f, "      CYCLES(0x%04x, %u);\n", virtualBlock.entry, cycles);
-
-    if (virtualBlock.instructionBegin == virtualBlock.instructionEnd) {
-      fprintf(f, "      break;\n");
-      return;
-    }
-
-    bool fallsThrough = true;
-    for (size_t i = virtualBlock.instructionBegin; i < virtualBlock.instructionEnd; ++i) {
-      const auto &[pc, instruction] = instructions[i];
-      fallsThrough =
-          state.printSimpleCInst(f, pc, instruction, &dynamicOperands);
-    }
-    if (fallsThrough) {
-      std::optional<uint16_t> next = virtualBlock.fallthroughEntry;
-      if (!next) {
-        const CompactAsmBlock *fallBlock =
-            state.findCompactBlock(virtualBlock.sourceBlock)->getFallBlock(&state);
-        if (fallBlock)
-          next = static_cast<uint16_t>(fallBlock->addr());
-      }
-      if (!next)
-        throw std::runtime_error(format(
-            "variant body at $%04X falls through without a successor", virtualBlock.entry));
-      fprintf(f, "      s_pc = 0x%04x;\n      break;\n", *next);
-    }
-  };
-
-  for (const auto &[entry, table] : siteTables.entries) {
-    if (unsupported.count(entry) || table.kind == variant_plan::SiteTableKind::Unsupported) {
-      fprintf(f, "    case 0x%04x:\n"
-                 "      fprintf(stderr, \"Unsupported local generation at $%%04X\\n\", s_pc);\n"
-                 "      error_handler(s_pc);\n"
-                 "      return;\n",
-              entry);
-      continue;
-    }
-    if (table.kind == variant_plan::SiteTableKind::Plain) {
-      if (!table.plainBody)
-        throw std::runtime_error("plain variant entry has no body");
-      fprintf(f, "    case 0x%04x: {\n", entry);
-      emitBody(*table.plainBody);
-      fprintf(f, "    }\n");
-      continue;
-    }
-
-    const std::string suffix = format("%04x", entry);
-    fprintf(f, "    case 0x%04x: {\n", entry);
-    if (const auto opcode = fixedEntryOpcodes.find(entry);
-        opcode != fixedEntryOpcodes.end())
-      fprintf(f, "      if (s_ram[0x%04x] != 0x%02x) {\n"
-                 "        fprintf(stderr, \"Unsupported local generation at $%%04X\\n\", "
-                 "s_pc);\n"
-                 "        error_handler(s_pc);\n"
-                 "        return;\n"
-                 "      }\n",
-              entry, opcode->second);
-    fprintf(f, "      switch (select_variant(s_sites_%s, %zu, s_values_%s, "
-               "s_bodies_%s, %zu)) {\n",
-            suffix.c_str(), table.addrs.size(), suffix.c_str(), suffix.c_str(),
-            table.rows.size());
-    std::set<int> emittedBodies;
-    for (const auto &[tuple, bodyId] : table.rows) {
-      (void)tuple;
-      if (bodyId == variant_plan::kInvalidBody || !emittedBodies.insert(bodyId).second)
-        continue;
-      fprintf(f, "      case %d:\n", bodyId);
-      emitBody(bodyId);
-    }
-    fprintf(f, "      default:\n"
-               "        fprintf(stderr, \"Invalid local code at $%%04X\\n\", s_pc);\n"
-               "        error_handler(s_pc);\n"
-               "        return;\n"
-               "      }\n"
-               "      break;\n"
-               "    }\n");
-  }
+  emitUnitCases(f, unit, std::string(), EmitHooks());
   fprintf(f, "    default:\n"
              "      fprintf(stderr, \"Unknown code address: $%%04X\\n\", s_pc);\n"
              "      error_handler(s_pc);\n"
