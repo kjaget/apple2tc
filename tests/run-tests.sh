@@ -409,7 +409,33 @@ fixture["BranchTargets"] = [0xcffe]
 fixture["generations"] = [dict(regs=regs, code=[dict(addr=0xcffe, bytes=[0xad, 0x00])])]
 with open("language-card-boundary.json", "w") as f:
     json.dump(fixture, f)
+# Two first-observed instructions disagree about the unmapped bytes at $5001:
+# accepted when a generation segment covers them, rejected otherwise.
+fixture["LanguageCardStart"] = "power-on"
+fixture["FirstInstructions"] = base_instructions[:] + [
+    [0x5000, 0xA9, 0x01, 0x60, False],
+    [0x5001, 0xA9, 0x02, 0x60, False],
+]
+fixture["BranchTargets"] = []
+fixture["generations"] = []
+with open("seed-conflict-uncovered.json", "w") as f:
+    json.dump(fixture, f)
+fixture["generations"] = [dict(
+    regs=dict(pc=0x300, a=0, x=0, y=0, sp=0xff, status=0x20),
+    code=[dict(addr=0x5000, bytes=[0xA9, 0xA9, 0x02, 0x60])],
+)]
+with open("seed-conflict-covered.json", "w") as f:
+    json.dump(fixture, f)
 PY
+if $apple2tc language-card.b33 --simple-c --generation-local-validity \
+    --run-data=seed-conflict-uncovered.json >/dev/null 2>seed-conflict.err; then
+  echo "FAIL: accepted conflicting first-observed bytes without a covering generation" >&2
+  exit 1
+fi
+grep -q 'conflicting first-observed bytes at \$5001' seed-conflict.err
+A2TC_VERBOSE=1 $apple2tc language-card.b33 --simple-c --generation-local-validity \
+  --run-data=seed-conflict-covered.json >/dev/null 2>seed-conflict.err
+grep -q 'Unseeded 2 conflicting' seed-conflict.err
 $apple2tc language-card.b33 --simple-c --language-card \
   --run-data=language-card-collected.json > language-card-generated.c
 cc -std=c11 -I../include -I. -c language-card-driver.c -o language-card-driver.o

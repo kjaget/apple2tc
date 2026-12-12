@@ -770,6 +770,17 @@ void Disas::seedGenerationFirstInstructions() {
 
   std::vector<bool> seededUnmapped(0x10000, false);
   std::vector<uint16_t> firstPC(0x10000, 0);
+  // Addresses written by a recorded generation segment. Two first-observed
+  // instructions that disagree about such an address come from different
+  // versions of replaced code; the generation segments describe it, so the
+  // address is left unseeded rather than rejecting the recording.
+  std::vector<bool> coveredBySegment(0x10000, false);
+  for (const auto &generation : runData_->generations)
+    for (const auto &segment : generation.code)
+      for (size_t i = 0; i < segment.bytes.size() && (size_t)segment.addr + i < 0x10000; ++i)
+        coveredBySegment[segment.addr + i] = true;
+  std::vector<bool> conflicting(0x10000, false);
+  unsigned conflictCount = 0;
 
   for (const auto &[pc, instruction] : *runData_->firstInstructions) {
     if (pc >= 0xC000 && pc < 0xC100)
@@ -808,18 +819,39 @@ void Disas::seedGenerationFirstInstructions() {
       // its unmapped tail unknown until a recorded generation supplies it.
       if (!seedUnmappedBytes)
         continue;
-      if (seededUnmapped[addr] && memory_[addr] != byte)
+      if (conflicting[addr])
+        continue;
+      if (seededUnmapped[addr] && memory_[addr] != byte) {
+        if (coveredBySegment[addr]) {
+          conflicting[addr] = true;
+          ++conflictCount;
+          continue;
+        }
         throw std::runtime_error(format(
             "conflicting first-observed bytes at $%04X (instruction PCs $%04X and $%04X)",
             addr,
             firstPC[addr],
             pc));
+      }
       if (!seededUnmapped[addr]) {
         memory_[addr] = byte;
         seededUnmapped[addr] = true;
         firstPC[addr] = pc;
       }
     }
+  }
+
+  if (conflictCount) {
+    for (uint32_t addr = 0; addr < A2_IO_RANGE_START; ++addr) {
+      if (!conflicting[addr])
+        continue;
+      seededUnmapped[addr] = false;
+      memory_[addr] = 0;
+    }
+    if (getenv("A2TC_VERBOSE"))
+      fprintf(stderr,
+              "Unseeded %u conflicting first-observed addresses covered by generations\n",
+              conflictCount);
   }
 
   for (uint32_t addr = 0; addr < A2_IO_RANGE_START;) {
