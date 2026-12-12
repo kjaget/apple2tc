@@ -8,7 +8,7 @@ From the repository root, configure a Ninja build directory (once) and build
 the windowed executable:
 
 ```shell
-cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Debug
+cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
 ninja -C build eos
 ```
 
@@ -16,57 +16,53 @@ Re-run the `ninja` command after changing `eos.c`. The build needs CMake, Ninja,
 a C11/C++17 compiler and the platform dependencies listed in the
 [project README](../../README.md#building).
 
-## Generate the C output
+### Language-card support - required to get to intro animation
 
-Build the decompiler with `ninja -C build apple2tc`, then run this from the
-`build` directory:
+EOS runs code from the language-card banks, so generation needs a recording made
+with the mapping-aware `a2run`. Without a recording, the generator assumes
+power-on state and cannot discover code loaded into card RAM later.
 
-```shell
-tools/apple2tc/apple2tc --simple-c \
-  --code-at=eos_code_at.txt --run-data=eos.json \
-  --language-card \
-  /home/ubuntu/eos/trace_3_no_boring_gen2_gen01_block01_0000_0001.b33 > eos.c
-```
-
-and 
+Record from `build`:
 
 ```shell
-tools/apple2tc/apple2tc --irc1 -O1 \
-  --code-at=eos_code_at.txt --run-data=eos.json \
-  --language-card \
-  /home/ubuntu/eos/trace_3_no_boring_gen2_gen01_block01_0000_0001.b33 > eos.c
-```
-
-This uses `eos_code_at.txt` and `eos.json` in `build` and an external `.b33`
-input; adjust the paths as needed. It writes `build/eos.c`, not the source in
-this directory. Review the output before replacing `decoded/eos/eos.c`, which
-may contain manual changes.
-
-## Run
-
-From the `build` directory:
-
-```shell
-decoded/eos/eos \
+tools/a2run/a2run --collect --from-rom --preload --frames=5000 --out=eos.json \
+  --key-file=eos.keys \
   --disk1=/home/ubuntu/eos/EOS_Crack/d1_boot.dsk \
   --disk2=/home/ubuntu/eos/EOS_Crack/d2_archive.dsk \
-  --disk2-alt=/home/ubuntu/eos/EOS_Crack/d3_mission.dsk
+  --disk2-alt=/home/ubuntu/eos/EOS_Crack/d3_mission.dsk \
+  /home/ubuntu/eos/trace_3_no_boring_gen2_gen01_block01_0000_0001.b33
 ```
 
-Replace the paths with the locations of your disk images. The program opens a
-window; drive 1 starts with the boot disk and drive 2 with the archive disk.
-Press F9 to swap drive 2 between the archive and mission disks.
+Generate Simple C without `--language-card`. The generator emits per-store
+functions for the card ROM, bank 2 and high RAM stores that the recording covers:
 
+```shell
+tools/apple2tc/apple2tc --simple-c --generation-local-validity \
+  --code-at=eos_code_at.txt --run-data=eos.json \
+  /home/ubuntu/eos/trace_3_no_boring_gen2_gen01_block01_0000_0001.b33 > eos.c
+```
 
-### Experimental language-card support
+`eos.json` must be the new recording. Recordings made before the mapping-aware
+collection are refused ("re-record with a mapping-aware a2run"). Check the
+summary with `A2TC_VERBOSE=1`: the `Generation-aware summary` line should show
+`lc_stores=3` for EOS, with 61 unsupported entries, all in main memory.
 
-Both C backends use language-card ROM/RAM mapping. Without `--language-card`,
-the initial upper-memory image becomes ROM and card RAM starts at its power-on
-value; disassembly does not account for different code in the card banks.
-Older generated C that copies ROM into `s_ram` must be regenerated or call
-`io_load_rom(s_ram + 0xd000, 0x3000)` after initialization.
-To generate code using recorded card state and upper-memory instructions, first
-make a new recording with the rebuilt `a2run`. From `build`:
+Measured with this recording (plan section 11.9): the generated program runs
+167 frames, then stops at `$09C8` ("Unsupported local generation at $09C8"),
+an entry in a replacement region. Registers and card-visible memory
+(`$D000-$FFFF`) match the interpreter at that frame. Main-RAM bytes differ.
+Frame hashes differ from frame 0, so full frame-hash parity needs the
+replacement-regions gate G3. Generation takes about 0.06 s; replay to the stop
+takes about 5 ms.
+
+IR-based C does not yet support store units (plan stage L8). For it, keep using
+the legacy `--language-card` command below.
+
+### Legacy language-card path (`--language-card`, to be removed in stage L9)
+
+This path is unsound for card code (plan section 3.5), and it cannot be combined with
+`--generation-local-validity`. Simple C should use the workflow above. The IR-C commands
+still need it until L8, and the whole path is removed in L9.
 
 ```shell
 tools/a2run/a2run --collect --from-rom --preload --frames=5000 --out=eos.json \
@@ -85,7 +81,7 @@ tools/apple2tc/apple2tc --irc1 -O1 --language-card \
   /home/ubuntu/eos/trace_3_no_boring_gen2_gen01_block01_0000_0001.b33 > eos-irc1.c
 ```
 
-For optimized IR-based C instead, use:
+For optimized IR-based C instead (legacy path, until L8):
 
 ```shell
 tools/apple2tc/apple2tc --irc1 -O3 --ret-addr --language-card \
@@ -124,3 +120,19 @@ the opcode at `$A806` changes during execution. This is not yet supported,
 and the first 1,500 frames also have some video-hash differences from the
 interpreter (78 with Simple C and 72 with IR-C1 in one no-input comparison).
 Passing the earlier `$FA59` failure is not a full verification.
+
+## Run
+
+From the `build` directory:
+
+```shell
+decoded/eos/eos \
+  --disk1=/home/ubuntu/eos/EOS_Crack/d1_boot.dsk \
+  --disk2=/home/ubuntu/eos/EOS_Crack/d2_archive.dsk \
+  --disk2-alt=/home/ubuntu/eos/EOS_Crack/d3_mission.dsk
+```
+
+Replace the paths with the locations of your disk images. The program opens a
+window; drive 1 starts with the boot disk and drive 2 with the archive disk.
+Press F9 to swap drive 2 between the archive and mission disks.
+
