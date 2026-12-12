@@ -1477,6 +1477,21 @@ Recorded after the user's review. Items marked "open" are not decided.
    readiness for Phase 3 (IR-C) and Phase 4 (language card). Not decided. Need
    more detail before a decision.
 
+**Update (2026-12-12, later): 4.11 accepted as written; items 2 and 3 reversed.**
+The user approved implementing 12.3 item 2 (G2) now, so the language-card plan
+can continue. Attempt so far, not yet complete:
+- Fixture `tests/generation-region-mid-routine.s` (untracked, not in the
+  harness yet). Version A sits in the image at `$6000` so its bytes count as
+  base-mapped. Pass 2 rewrites the opcode at `$6006` mid-block. Version B
+  copies over A and executes all 27 bytes, so the region covers `$6000-$6019`.
+- With regions on, the region forms, but the store at `$6003` writes `$6006`,
+  which is not a signature site (sites are `$6000` and `$6019`). So no recheck
+  is emitted and the 12.3 item 2 mechanism is not what this fixture exercises.
+- The same fixture also fails with `--no-replacement-regions`: the generated
+  replay diverges from the interpreter in pass 2 at `$6006`. That is a separate
+  local-generation problem and must be investigated before this fixture can
+  isolate G2. Not fixed.
+
 ## 12. Code review of R0-R9 (2026-12-12)
 
 Review of commits `006c6cc..5ae8058` against Sections 4-6.
