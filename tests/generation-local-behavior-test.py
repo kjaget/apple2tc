@@ -13,6 +13,7 @@ runner = build / "tools/a2run/a2run"
 apple2tc = build / "tools/apple2tc/apple2tc"
 a2host = build / "lib/a2host/liba2host.a"
 a2io = build / "lib/a2io/liba2io.a"
+REGION_ARGS = ("--replacement-regions", "--replacement-min-bytes=16")
 cases = (
     ("same-length-swap", "generation-switch.s",
      ((0x200, 0x203), (0x300, 0x383), (0x900, 0x903)), (0x300, 0x900), ()),
@@ -61,7 +62,23 @@ cases = (
      ((0x200, 0x202), (0x300, 0x316), (0x330, 0x334),
       (0x400, 0x401), (0x500, 0x504)),
      (0x300, 0x330, 0x500), ()),
+    # Replacement regions: small thresholds keep the fixtures small.
+    ("region-relocate", "generation-region-relocate.s",
+     ((0x200, 0x207), (0x500, 0x501), (0x6000, 0x6040)),
+     (0x300, 0x6000, 0x6020, 0x6030), REGION_ARGS),
+    ("region-overlay", "generation-region-overlay.s",
+     ((0x200, 0x202), (0x6000, 0x6040)), (0x300, 0x6000), REGION_ARGS),
+    ("region-self-store", "generation-region-self-store.s",
+     ((0x200, 0x203), (0x6000, 0x6018)), (0x300, 0x6000), REGION_ARGS),
 )
+# Fixtures with more than the default 20 basic blocks (for example copy loops).
+collect_limits = {"region-relocate": 200, "region-overlay": 400, "region-self-store": 200}
+# Region fixtures: expected number of version functions and summary text.
+region_expectations = {
+    "region-relocate": (1, "replacement_regions=1 region_versions=1"),
+    "region-overlay": (2, "replacement_regions=1 region_versions=2"),
+    "region-self-store": (1, "replacement_regions=1 region_versions=1"),
+}
 failures = []
 
 
@@ -86,7 +103,8 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
         fail(name, "assembly", result)
         return
     result = subprocess.run(
-        [runner, binary, "--collect", "--limit=20", "--frames=150",
+        [runner, binary, "--collect", f"--limit={collect_limits.get(name, 20)}",
+         "--frames=150",
          f"--out={recording}"], capture_output=True, text=True)
     if result.returncode:
         fail(name, "collection", result)
@@ -99,6 +117,35 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
         fail(name, "local generation", result)
         return
     generated_source.write_bytes(result.stdout)
+    if name in region_expectations:
+        versions, summary = region_expectations[name]
+        text = result.stdout.decode()
+        if text.count("static bool region_6000_v") != versions or summary not in text:
+            failures.append(f"{name}: unexpected region emission")
+            return
+        if name == "region-self-store" and "recheck = true;" not in text:
+            failures.append(f"{name}: signature store did not request a recheck")
+            return
+        compiled = subprocess.run(
+            ["cc", "-std=c11", "-Wall", "-Werror", "-Wno-unused-function", "-Wno-unused-variable",
+             f"-I{tests.parent / 'include'}", "-fsyntax-only", "-x", "c", "-"],
+            input=text, capture_output=True, text=True)
+        if compiled.returncode:
+            fail(name, "region compile check", compiled)
+            return
+        if name == "region-overlay":
+            # Below the threshold the same recording produces no region and the
+            # same output as without the flag.
+            plain = subprocess.run(
+                [apple2tc, binary, "--generation-local-validity", f"--run-data={recording}"],
+                capture_output=True)
+            default = subprocess.run(
+                [apple2tc, binary, "--generation-local-validity", f"--run-data={recording}",
+                 "--replacement-regions"], capture_output=True)
+            if plain.returncode or default.returncode or plain.stdout != default.stdout \
+                    or b"region_" in default.stdout:
+                failures.append(f"{name}: sub-threshold run differs from the flag-off output")
+                return
     probe = tmp / f"{name}.probe"
     sites = ", ".join(f"${pc:04X}" for pc in probe_sites if pc != 0x0300)
     probe.write_text(
