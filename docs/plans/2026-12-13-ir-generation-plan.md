@@ -1329,8 +1329,7 @@ All numbers: release build, `--generation-local-validity`, console programs
 built with `cc -O1`, 600 to 6000 frames as stated. "Frames" is how far each run
 got; a stop is the same program state in all three builds unless noted. Hashes
 are the per-frame screen hashes of `--hash-frames`, compared without the cycle
-column (see the note on cycles below). Pinball 1-3 are not available here (the
-recordings are old-format and the disk images are not in `dsk/`).
+column (see the note on cycles below). Pinball 1-3 are in the addendum below.
 
 | Program | Back end | Generation | Source | cc | Run | Frames, stop |
 |---------|----------|-----------:|-------:|---:|----:|--------------|
@@ -1413,5 +1412,30 @@ There is no other difference in instruction translation: the same
 * Known open items: baseline failures of Section 10 (Stage I0) are not fixed;
   `site-control-flow` "patched" fails in all back ends; the recheck counters of
   store units are approximate in IR-C (Stage I8).
+
+**Addendum: pinball 1-3** (`dsk/RasterBlasterNightMissionDavidsMidnightMagic.dsk`,
+keys from `decoded/pinball/pinball_N.keys`, recollected with the current
+`a2run --collect --from-rom --preload --frames=3000`, console programs run with
+the same keys and disk, 3000 frames):
+
+| Program | Back end | Generation | Source | cc | Run | Frames, stop |
+|---------|----------|-----------:|-------:|---:|----:|--------------|
+| Pinball 1 | Simple C | 0.05 s, 17 MB | 0.61 MB | 3.5 s | 0.09 s | 3000 |
+| | IR-C -O1 | 0.07 s, 23 MB | 1.29 MB | 5.6 s | 0.16 s | 3000 |
+| | IR-C -O3 `--ret-addr` | 0.08 s, 23 MB | 1.46 MB | 6.5 s | 0.19 s | 3000 |
+| Pinball 2 | Simple C | 0.05 s, 16 MB | 0.59 MB | 3.4 s | 0.08 s | 3000 |
+| | IR-C -O1 | 0.07 s, 22 MB | 1.27 MB | 5.2 s | 0.15 s | 3000 |
+| | IR-C -O3 `--ret-addr` | 0.08 s, 23 MB | 1.44 MB | 6.4 s | 0.19 s | 3000 |
+| Pinball 3 | Simple C | 0.06 s, 21 MB | 0.75 MB | 4.1 s | 0.01 s | 139, `Unknown replacement region contents at $B700` |
+| | IR-C -O1 | 0.09 s, 30 MB | 2.00 MB | 9.8 s | 0.01 s | same |
+| | IR-C -O3 `--ret-addr` | 0.11 s, 30 MB | 2.25 MB | 11.2 s | 0.07 s | same |
+
+Frame hashes identical to Simple C in every row (3000, 3000 and 139 frames).
+Pinball 3 uses the store units and a replacement region, and fails closed the
+same way in both back ends. Without `--ret-addr`, IR-C -O2/-O3 diverges from
+frame 113 on pinball 1 and 2 and runs 60 times slower (6.3 s): DOS reads
+return addresses off the stack, which routine extraction without `--ret-addr`
+replaces by a sentinel. This is the documented limit of `--ret-addr` (see
+`decoded/robotron/decompile.sh`), not a generation issue; -O1 is unaffected.
 
 Stage I10 (generation output by default) starts only after this review.
