@@ -1,7 +1,8 @@
 # Language-card generation: Phase 4 implementation plan
 
-Status (2026-12-12): Stages L0-L7 and the Gate 4 recheck change are implemented
-(Section 11). Outstanding work is listed as tasks in Section 12.
+Status (2026-12-12): Stages L0-L7, the Gate 4 change and review tasks T1-T8
+and T10 are implemented (Section 11). T9 and stages L8-L10 are blocked on
+follow-up Phase 3, G3 and G4 (Section 12 and 11.15).
 This plan implements Phase 4 ("language-card generation") of the
 [generation follow-up plan](2026-12-11-generation-follow-up-plan.md#phase-4-language-card-generation).
 It builds on the unit machinery of the
@@ -628,41 +629,40 @@ Rules:
 ### 5.6 Generated C shape
 
 ```c
-/* Language-card stores: ROM, BANK2, HIGH (views: ROM, RAM2) */
+/* Implemented shape (Gate 4, 11.10): the mapping is read once per block, after
+   the block. Invariant at the top of the loop: the mapping selects this store
+   for s_pc. upper_dispatch() establishes it on entry. */
 static bool store_high(void) {
-  bool branchTarget = true;
-  bool recheck = false;
   while (s_remaining_cycles > 0) {
-    if (recheck) {
-      recheck = false;
-      if (upper_read_store(s_pc) != A2_LC_STORE_HIGH)
-        return true;                      /* mapping changed: re-dispatch */
-    }
     switch (s_pc) {
     case 0xef46: {                        /* local variants: bytes of HIGH */
-      switch (select_variant_upper(s_sites_sHIGH_ef46, 2, s_values_sHIGH_ef46,
-                                   s_bodies_sHIGH_ef46, 2)) { /* ... */ }
+      switch (select_variant_upper(s_sites_high_ef46, 2, s_values_high_ef46,
+                                   s_bodies_high_ef46, 2)) { /* ... */ }
     }
-    case 0xe600: /* shared emitter; mapping-split blocks end with
-                    s_pc = next; recheck = true; break; */
-    default:
-      if (s_pc >= 0xe000) {
-        fprintf(stderr, "Unrecorded code in language-card store HIGH at $%04X\n", s_pc);
-        error_handler(s_pc);
-        return false;
-      }
-      return true;                        /* left the store */
+    case 0xe600: /* shared emitter. A block whose instruction may access $C08x
+                    ends early when the next PC is in another store: it gives
+                    back the remaining cycles, sets s_pc and returns true. */
+    default:                              /* unrecorded PC in this store */
+      fprintf(stderr, "Unrecorded code in language-card store high at $%04X\n", s_pc);
+      error_handler(s_pc);
+      return false;
+    }
+    s_upper_rechecks++;
+    if (upper_read_store(s_pc) != A2_LC_STORE_HIGH) {
+      s_upper_recheck_exits++;
+      return true;                        /* another store, or main RAM */
     }
   }
   return true;
 }
 
 static bool upper_dispatch(void) {
+  s_upper_dispatches++;
   switch (upper_read_store(s_pc)) {
   case A2_LC_STORE_ROM:   return store_rom();
   case A2_LC_STORE_BANK2: return store_bank2();
   case A2_LC_STORE_HIGH:  return store_high();
-  default:
+  default:                                /* a store with no unit */
     fprintf(stderr, "Unrecorded language-card mapping at $%04X\n", s_pc);
     error_handler(s_pc);
     return false;
@@ -693,8 +693,9 @@ Runtime additions in `system-inc.h`, additive only:
 * `select_variant_upper()`: as `select_variant()`, but sites at or above
   `$D000` are read with `io_peek_upper()`. Inside a store function the mapping
   equals that store, so this reads the store's bytes.
-* Store functions set `recheck` after any instruction that may write a site of
-  the unit (the regions rule) and at every mapping split.
+* Store functions read the mapping at the end of every block and at every mapping
+  split (11.10). There is no `recheck` flag. A write to a site of the unit needs
+  no extra read: the next block's `select_variant_upper()` reads the bytes.
 
 Initialisation: if `LanguageCardStart` differs from a2io's init state (any RAM
 byte not `0xFF`, mapping, or latch), emit
@@ -710,18 +711,26 @@ Summary line: `lc_stores=%zu` **only** when a RAM store unit is emitted.
 | Main-RAM block | none |
 | Upper entry from main RAM, or after leaving a store | one `upper_read_store()` + one function call |
 | Block inside a store function | one `bool` test + `switch` (as region versions) |
-| Mapping-split instruction in upper code | sets `recheck`; next block re-reads the mapping |
+| Mapping-split instruction in upper code | block exits early if the next PC left the store (one inline mapping read) |
+| End of every block in a store function | one inline mapping read (`upper_read_store()`, Gate 4 option 1) |
 | ROM-only program (no RAM view) | none; output unchanged (LD6 for the optional ROM guard) |
 
 No write hooks, no dirty flags and no caching of the mapping, matching the
 regions plan's policy. Stage L7 measures EOS; optimise only with measurements.
 
 The expected steady state is very few mapping changes relative to the number
-of instructions executed from upper memory. That is an educated guess, not a
-measurement. The `upper_*` and `lc_*` counters (Stage L5, item 5) test it.
-Until they do, the per-entry and per-split checks stay as they are. Optimising
-them now would be premature. Section 5.11 records the candidate optimisation
-if the counters show it is needed.
+of instructions executed from upper memory. The L7 counters (11.9) agree for
+the 167-frame EOS and pinball windows: no switch ran, and 0.02% of the mapping
+reads found another store. Those windows are one loop, so the question stays
+open for longer replays (T9). Section 5.11 records the candidate optimisations.
+The per-block read is inline (11.10), and the replay cost it left is
+below measurement.
+
+**Counters are read by the program, not printed (T10, final).** The generated
+program exposes `lc_counters()` and the a2io fields through `io_lc_counters()`.
+`A2TC_TIMING` stays a generator-side facility: it times the planner and
+emitter, and a generated program has no stderr reporting of its own. A driver
+or test prints the counters.
 
 ### 5.8 Fail-closed behaviour and accepted limits
 
@@ -1050,15 +1059,15 @@ Files: `tools/apple2tc/PrintSimpleC.cpp`, `include/apple2tc/system-inc.h`,
    through the mapping.
 4. Summary counter and `A2TC_TIMING` counters for store units.
 5. Language-card overhead counters, to test the steady-state assumption in
-   Section 5.7. Report them with the other `A2TC_TIMING` counters
-   (regions G5). Emit them only when a RAM store unit exists.
+   Section 5.7. Read them through `lc_counters()` (T10: final, not printed with
+   `A2TC_TIMING`). Emit them only when a RAM store unit exists.
    * `lc_switch_accesses`: `$C08x` accesses. `lc_mapping_changes`: accesses
      that changed the read store or the write target. Count both in a2io (two
      integer fields in `a2_language_card_t`, always on), so the interpreter
      gets the same numbers.
    * `upper_dispatches`: calls to `upper_dispatch()` (entries to upper memory).
-   * `upper_rechecks`: mapping re-reads inside store functions (mapping splits
-     and site writes). `upper_recheck_exits`: re-reads that found a different
+   * `upper_rechecks`: mapping re-reads inside store functions (the end of
+     every block and every mapping split). `upper_recheck_exits`: re-reads that found a different
      store.
    * `upper_cycles`: cycles executed inside store functions, measured as the
      `s_remaining_cycles` difference on entry and exit. This is a cheap proxy
@@ -1160,7 +1169,7 @@ work starts.
 | G2 | 12.3 item 2: mid-routine re-dispatch (signature sites as extra suffix sites in `splitVirtualBlock()`) | L4 | **Waived by the user 2026-12-12.** Fix documented (regions plan 11.6), not implemented. Attempts and why the bug did not reproduce are recorded there. Store units use the same splitter, so the limit applies to L4 |
 | G3 | 11.5 item 1: parity harness (start state, key offset) | L7 full frame-hash parity | Generated disk-boot builds differ from `a2run` from frame 0 for reasons unrelated to the card (Section 3.2) |
 | G4 | 11.5 item 3: key-driven recordings (EOS mission load, pinball play) | L7 depth, L10 | Evidence of further card-RAM loads and overlays |
-| G5 | 12.3 item 4: region-unit counters in `A2TC_TIMING` | L5 counters | Store units report through the same counters |
+| G5 | 12.3 item 4: region-unit counters in `A2TC_TIMING` | L5 counters | Not needed: store-unit counters are runtime counters (T10) |
 | G6 | Follow-up Phase 3 (IR-C consumes `UnitSpec`/`UnitPlan`) | L8, L9 | IR-C support and removal of the legacy IR-C path |
 | — | D8 and `--rom` (12.1, 12.3 item 5) | resolved here | Section 5.10, Stage L0 |
 
@@ -1926,6 +1935,23 @@ Other review findings are tasks in Section 12.
   `ca567342...`, Bolo `ad9a1819...`), so L1-L4 and the review tasks change
   nothing for ROM-only disk boots.
 
+### 11.15 Review task T10 and what is blocked (2026-12-12)
+
+* **T10 done.** 5.6 shows the generated shape as implemented (mapping read at the
+  end of each block, no `recheck` flag). 5.7 and L5 item 5 say the counters are
+  read through `lc_counters()` and that this is final. G5 is closed on that basis.
+* **T9 not started: it needs longer replays than exist.** The measurement is
+  meaningful only past the EOS `$09C8` stop and for pinball play, which need the
+  G3 parity harness or G4 key-driven recordings (11.9, Gate 4 item 3). Without them
+  the counters would measure the same one-loop window again. LD6 (route ROM-only
+  programs through `upper_dispatch()`) is decided by the same measurement: it
+  changes every output with upper code, so it is not taken without numbers.
+* **L8, L9** wait for follow-up Phase 3 (G6: IR-C consuming `UnitSpec`/`UnitPlan`).
+  **L10** waits for a recording with a replacement of 58 or more executed bytes
+  in one card store (none known; G4).
+* **LD6, second question** (remove `--language-card` in L9, or keep a
+  deprecated option) is still the user's: nothing in L9 can start before L8.
+
 ## 12. Outstanding tasks (from the 2026-12-12 review)
 
 Each task names the plan item it closes, the change, and how to check it. Rules
@@ -2098,7 +2124,7 @@ replays (EOS past `$09C8`, pinball play):
   selector, a dispatch costs a few field loads plus a call. Measure a ROM-only
   program (Neptune) with LD6 option (b) and decide.
 
-### T10. Plan bookkeeping
+### T10. (done, 11.15) Plan bookkeeping
 
 * The L5 counters are read through `lc_counters()`, not printed with
   `A2TC_TIMING` (11.7 deviation). Decide whether that is final, and say so in
