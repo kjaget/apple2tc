@@ -23,7 +23,7 @@ trap 'rm -rf "$tmp"' EXIT
 a6502=$build/tools/a6502/a6502
 a2run=$build/tools/a2run/a2run
 apple2tc=$build/tools/apple2tc/apple2tc
-args=("${emit[@]}" --generation-local-validity)
+args=("${emit[@]}")
 
 expect_generator_refusal() { # message json...
   local message=$1

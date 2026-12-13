@@ -24,7 +24,7 @@ trap 'rm -rf "$tmp"' EXIT
 a6502=$build/tools/a6502/a6502
 a2run=$build/tools/a2run/a2run
 apple2tc=$build/tools/apple2tc/apple2tc
-args=(--generation-local-validity --replacement-regions --replacement-min-bytes=16)
+args=( --replacement-regions --replacement-min-bytes=16)
 
 $a6502 generation-region-overlay.s "$tmp/overlay.b33" >/dev/null
 $a2run "$tmp/overlay.b33" --collect --limit=400 --frames=150 --out="$tmp/full.json" >/dev/null 2>&1

@@ -27,7 +27,7 @@ for name in long split chain; do
   fi
 done
 
-if ! "$build/tools/apple2tc/apple2tc" "$tmp/split.b33" --generation-local-validity \
+if ! "$build/tools/apple2tc/apple2tc" "$tmp/split.b33" --simple-c \
     --run-data="$tmp/long.json" --run-data="$tmp/split.json" --run-data="$tmp/chain.json" \
     >"$tmp/generated.c" 2>"$tmp/generate.log"; then
   cat "$tmp/generate.log" >&2
@@ -42,7 +42,7 @@ cc -std=c11 -I../include -c "$tmp/generated.c" -o "$tmp/generated.o"
 c++ "$tmp/generated.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
   "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
   -o "$tmp/generated-run"
-"$build/tools/apple2tc/apple2tc" "$tmp/split.b33" --generation-local-validity \
+"$build/tools/apple2tc/apple2tc" "$tmp/split.b33" --simple-c \
   --run-data="$tmp/long.json" --run-data="$tmp/split.json" --run-data="$tmp/chain.json" \
   >"$tmp/keyed.c"
 cc -std=c11 -I../include -c "$tmp/keyed.c" -o "$tmp/keyed.o"

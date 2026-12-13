@@ -19,7 +19,7 @@ for option in sys.argv[2:]:
         sys.exit(f"unknown option {option}")
 if backend not in ("simple-c", "irc1"):
     sys.exit(f"unknown backend {backend}")
-BACKEND_ARGS = ("--irc1", *ir_opt.split()) if backend == "irc1" else ()
+BACKEND_ARGS = ("--irc1", *ir_opt.split()) if backend == "irc1" else ("--simple-c",)
 C_STD = "-std=gnu11" if backend == "irc1" else "-std=c11"
 tests = pathlib.Path(__file__).resolve().parent
 assembler = build / "tools/a6502/a6502"
@@ -126,7 +126,7 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
         fail(name, "collection", result)
         return
     result = subprocess.run(
-        [apple2tc, binary, *BACKEND_ARGS, "--generation-local-validity",
+        [apple2tc, binary, *BACKEND_ARGS,
          f"--run-data={recording}", *extra_args],
         capture_output=True)
     if result.returncode:
@@ -167,10 +167,10 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
             # Below the threshold the same recording produces no region and the
             # same output as with regions turned off (they are on by default).
             plain = subprocess.run(
-                [apple2tc, binary, "--generation-local-validity", f"--run-data={recording}",
+                [apple2tc, binary, "--simple-c", f"--run-data={recording}",
                  "--no-replacement-regions"], capture_output=True)
             default = subprocess.run(
-                [apple2tc, binary, "--generation-local-validity", f"--run-data={recording}"],
+                [apple2tc, binary, "--simple-c", f"--run-data={recording}"],
                 capture_output=True)
             if plain.returncode or default.returncode or plain.stdout != default.stdout \
                     or b"region_" in default.stdout:

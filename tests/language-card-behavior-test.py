@@ -117,7 +117,7 @@ def run_case(name, source, stop, ranges, expect_stores, tmp):
     if result.returncode:
         return fail(name, "collection", result.stderr)
     result = subprocess.run(
-        [apple2tc, binary, *BACKEND_ARGS, "--generation-local-validity",
+        [apple2tc, binary, *BACKEND_ARGS,
          f"--run-data={recording}"], capture_output=True,
         env={**os.environ, "A2TC_VERBOSE": "1"})
     if result.returncode:

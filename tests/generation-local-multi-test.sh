@@ -79,7 +79,7 @@ for name in a b; do
 done
 
 apple2tc="$build/tools/apple2tc/apple2tc"
-if ! "$apple2tc" "$tmp/multi.b33" --generation-local-validity \
+if ! "$apple2tc" "$tmp/multi.b33" --simple-c \
     --run-data="$tmp/a.json" --run-data="$tmp/b.json" >"$tmp/generated.c" \
     2>"$tmp/generate.log"; then
   cat "$tmp/generate.log" >&2
@@ -104,7 +104,7 @@ if grep -Fq 's_sites_0500' "$tmp/generated.c" ||
     echo "Expected a single-body entry at \$0500 without variant tables or opcode checks" >&2
     exit 1
 fi
-"$apple2tc" "$tmp/multi.b33" --generation-local-validity \
+"$apple2tc" "$tmp/multi.b33" --simple-c \
   --run-data="$tmp/b.json" --run-data="$tmp/a.json" >"$tmp/reversed.c" \
   2>>"$tmp/generate.log"
 cmp "$tmp/generated.c" "$tmp/reversed.c"
@@ -112,9 +112,9 @@ cc -std=c11 -I../include -c "$tmp/generated.c" -o "$tmp/generated.o"
 c++ "$tmp/generated.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
   "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" -pthread -lm \
   -o "$tmp/generated-run"
-"$apple2tc" "$tmp/multi.b33" --generation-local-validity \
+"$apple2tc" "$tmp/multi.b33" --simple-c \
   --run-data="$tmp/a.json" --run-data="$tmp/b.json" >"$tmp/keyed.c"
-"$apple2tc" "$tmp/multi.b33" --generation-local-validity \
+"$apple2tc" "$tmp/multi.b33" --simple-c \
   --run-data="$tmp/b.json" --run-data="$tmp/a.json" >"$tmp/keyed-reversed.c"
 cmp "$tmp/keyed.c" "$tmp/keyed-reversed.c"
 cc -std=c11 -I../include -c "$tmp/keyed.c" -o "$tmp/keyed.o"
@@ -156,7 +156,7 @@ c++ "$tmp/unknown.o" "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a"
 "$build/tools/a6502/a6502" generation-same-block.s "$tmp/same-block.b33"
 "$build/tools/a2run/a2run" "$tmp/same-block.b33" --collect --limit=20 --frames=150 \
   --out="$tmp/same-block.json" >"$tmp/collect.log" 2>&1
-"$apple2tc" "$tmp/same-block.b33" --generation-local-validity \
+"$apple2tc" "$tmp/same-block.b33" --simple-c \
   --run-data="$tmp/same-block.json" >"$tmp/same-block.c" 2>"$tmp/generate.log"
 cc -std=c11 -I../include -c "$tmp/same-block.c" -o "$tmp/same-block.o"
 c++ "$tmp/same-block.o" "$build/lib/a2host/CMakeFiles/a2host_console.dir/console_main.c.o" \
@@ -215,7 +215,7 @@ import tempfile
 
 tmp, apple2tc = pathlib.Path(sys.argv[1]), sys.argv[2]
 recording = json.loads((tmp / "a.json").read_text())
-base = [apple2tc, str(tmp / "multi.b33"), "--generation-local-validity"]
+base = [apple2tc, str(tmp / "multi.b33"), "--simple-c"]
 
 def run(*args):
     return subprocess.run(base + list(args), capture_output=True)
@@ -277,7 +277,7 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
     code_at = directory / "edges.txt"
     code_at.write_text("$0400 $0500\n")
     generated = subprocess.run(
-        [apple2tc, str(image), "--generation-local-validity", f"--run-data={first}",
+        [apple2tc, str(image), "--simple-c", f"--run-data={first}",
          f"--run-data={second}", f"--code-at={code_at}"], capture_output=True)
     assert generated.returncode == 0, generated.stderr
     assert b"case 0x0500:" in generated.stdout
@@ -405,18 +405,18 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
         for record in rom_records
     ]
     assert 0xf030 not in observed_rom_entries[0] and 0xf030 in observed_rom_entries[1]
-    rom_command = [apple2tc, str(rom_path), "--rom", "--generation-local-validity",
+    rom_command = [apple2tc, str(rom_path), "--rom", "--simple-c",
                    *(f"--run-data={record}" for record in rom_records)]
     generated = subprocess.run(rom_command, capture_output=True)
     assert generated.returncode == 0, generated.stderr
     assert b"case 0xf000:" in generated.stdout and b"case 0xf030:" in generated.stdout
     reversed_rom = subprocess.run(
-        [apple2tc, str(rom_path), "--rom", "--generation-local-validity",
+        [apple2tc, str(rom_path), "--rom", "--simple-c",
          *(f"--run-data={record}" for record in reversed(rom_records))],
         capture_output=True)
     assert reversed_rom.returncode == 0 and reversed_rom.stdout == generated.stdout
     keyed_rom = subprocess.run(
-        [apple2tc, str(rom_path), "--rom", "--generation-local-validity",
+        [apple2tc, str(rom_path), "--rom", "--simple-c",
          *(f"--run-data={record}" for record in rom_records)],
         capture_output=True)
     assert keyed_rom.returncode == 0, keyed_rom.stderr
@@ -469,7 +469,7 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
         assert next(item for item in instructions if item[0] == 0x600)[4] is True
         inputs.append(f"--run-data={recording}")
     generated = subprocess.run(
-        [apple2tc, str(dynamic_image), "--generation-local-validity", *inputs],
+        [apple2tc, str(dynamic_image), "--simple-c", *inputs],
         capture_output=True)
     assert generated.returncode == 0, generated.stderr
     source = directory / "dynamic.c"
@@ -493,19 +493,19 @@ for name in a b; do
     --snapshot-out="$tmp/variants-$name.ram" --out="$tmp/variants-$name.json" \
     >"$tmp/variants-$name.collect.log" 2>&1
 done
-if ! "$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+if ! "$apple2tc" "$tmp/variants.b33" --simple-c \
     --run-data="$tmp/variants-a.json" --run-data="$tmp/variants-b.json" \
     >"$tmp/variants.c" 2>"$tmp/generate.log"; then
   cat "$tmp/generate.log" >&2
   exit 1
 fi
-"$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+"$apple2tc" "$tmp/variants.b33" --simple-c \
   --run-data="$tmp/variants-b.json" --run-data="$tmp/variants-a.json" \
   >"$tmp/variants-reversed.c" 2>>"$tmp/generate.log"
 cmp "$tmp/variants.c" "$tmp/variants-reversed.c"
-"$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+"$apple2tc" "$tmp/variants.b33" --simple-c \
   --run-data="$tmp/variants-a.json" --run-data="$tmp/variants-b.json" >"$tmp/keyed.c"
-"$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+"$apple2tc" "$tmp/variants.b33" --simple-c \
   --run-data="$tmp/variants-b.json" --run-data="$tmp/variants-a.json" \
   >"$tmp/variants-keyed-reversed.c"
 cmp "$tmp/keyed.c" "$tmp/variants-keyed-reversed.c"
@@ -613,7 +613,7 @@ duplicate["generations"] = a["generations"] + b["generations"]
 (tmp / "synthetic-dup.json").write_text(json.dumps(duplicate))
 PY
 for file in synthetic synthetic-dup; do
-  "$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+  "$apple2tc" "$tmp/variants.b33" --simple-c \
     --run-data="$tmp/$file.json" >"$tmp/$file.c" 2>"$tmp/generate.log" || {
       cat "$tmp/generate.log" >&2
       exit 1
@@ -671,14 +671,14 @@ next(item for item in recording["FirstInstructions"] if item[0] == 0x602)[2] = 0
 (tmp / "operand-b.json").write_text(json.dumps(recording))
 PY
 cp "$tmp/operand-b.json" "$tmp/operand-unmaterialized-b.json"
-"$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+"$apple2tc" "$tmp/variants.b33" --simple-c \
   --run-data="$tmp/variants-a.json" --run-data="$tmp/operand-b.json" \
   >"$tmp/generated.c" 2>"$tmp/generate.log"
 if grep -q 'Unsupported local generation at .*: ' "$tmp/generate.log"; then
   echo "Reason diagnostics should be silent without A2TC_VERBOSE=1" >&2
   exit 1
 fi
-A2TC_VERBOSE=1 "$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+A2TC_VERBOSE=1 "$apple2tc" "$tmp/variants.b33" --simple-c \
   --run-data="$tmp/variants-a.json" --run-data="$tmp/operand-b.json" \
   >/dev/null 2>"$tmp/generate.log"
 grep -q 'Unsupported local generation at \$0600: unmaterialized first observation' \
@@ -707,7 +707,7 @@ recording["generations"][0]["code"].extend([
 ])
 path.write_text(json.dumps(recording))
 PY
-A2TC_VERBOSE=1 "$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+A2TC_VERBOSE=1 "$apple2tc" "$tmp/variants.b33" --simple-c \
   --run-data="$tmp/variants-a.json" --run-data="$tmp/operand-b.json" \
   >"$tmp/generated.c" 2>"$tmp/generate.log"
 grep -Fq 'Unsupported local generation at $0600: site bytes do not distinguish bodies' \
@@ -741,10 +741,10 @@ recording["FirstInstructions"] = [
     item for item in recording["FirstInstructions"] if item[0] != 0x602]
 destination.write_text(json.dumps(recording))
 PY
-A2TC_VERBOSE=1 "$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+A2TC_VERBOSE=1 "$apple2tc" "$tmp/variants.b33" --simple-c \
   --run-data="$tmp/variants-a.json" --run-data="$tmp/base-mismatch-b.json" \
   >"$tmp/base-mismatch-keyed.c" 2>"$tmp/base-mismatch-keyed.log"
-"$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+"$apple2tc" "$tmp/variants.b33" --simple-c \
   --run-data="$tmp/variants-a.json" --run-data="$tmp/base-mismatch-b.json" \
   >"$tmp/base-mismatch-legacy.c"
 if grep -Fq 'Unsupported local generation at $0600: base block mismatch' \
@@ -756,7 +756,7 @@ grep -Fq 'case 0x0600: {' "$tmp/base-mismatch-keyed.c"
 grep -Fq 'switch (select_variant(s_sites_0600' "$tmp/base-mismatch-keyed.c"
 grep -Fq 'case 0x0600: {' "$tmp/base-mismatch-legacy.c"
 
-A2TC_VERBOSE=1 "$apple2tc" "$tmp/variants.b33" --generation-local-validity \
+A2TC_VERBOSE=1 "$apple2tc" "$tmp/variants.b33" --simple-c \
   --run-data="$tmp/variants-a.json" --run-data="$tmp/operand-unmaterialized-b.json" \
   >"$tmp/operand-keyed.c" 2>"$tmp/operand-keyed.log"
 grep -Fq 'Unsupported local generation at $0600: unmaterialized first observation' \
@@ -770,7 +770,7 @@ for name in a b; do
     --key-file="$tmp/$name.keys" --out="$tmp/safety-$name.json" \
     >"$tmp/safety-$name.log" 2>&1
 done
-A2TC_VERBOSE=1 "$apple2tc" "$tmp/safety.b33" --generation-local-validity \
+A2TC_VERBOSE=1 "$apple2tc" "$tmp/safety.b33" --simple-c \
   --run-data="$tmp/safety-a.json" --run-data="$tmp/safety-b.json" \
   >"$tmp/safety-stable.c" 2>"$tmp/safety-stable.log"
 if grep -Fq 'Unsupported local generation at $0710:' "$tmp/safety-stable.log"; then
@@ -791,7 +791,7 @@ recording["FirstInstructions"] = [
 recording["FirstInstructions"].append([0x710, 0x60, 0, 0, False])
 destination.write_text(json.dumps(recording))
 PY
-A2TC_VERBOSE=1 "$apple2tc" "$tmp/safety.b33" --generation-local-validity \
+A2TC_VERBOSE=1 "$apple2tc" "$tmp/safety.b33" --simple-c \
   --run-data="$tmp/safety-a.json" --run-data="$tmp/safety-unstable-b.json" \
   >"$tmp/safety-unstable.c" 2>"$tmp/safety-unstable.log"
 grep -Fq 'Unsupported local generation at $0710: introduced block is not stable across states' \

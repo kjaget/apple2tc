@@ -15,7 +15,7 @@ python3 "$here/generation-rom-region.py" "$tmp/region.rom"
 "$a2run" --rom="$tmp/region.rom" --from-rom --collect --frames=150 --limit=200 \
   --out="$tmp/region.json" >"$tmp/collect.out" 2>&1
 
-A2TC_VERBOSE=1 "$apple2tc" "$tmp/region.rom" --rom --generation-local-validity \
+A2TC_VERBOSE=1 "$apple2tc" "$tmp/region.rom" --rom --simple-c \
   --replacement-min-bytes=16 --run-data="$tmp/region.json" \
   >"$tmp/region.c" 2>"$tmp/region.err"
 grep -q 'replacement_regions=1 region_versions=2' "$tmp/region.c" || {
@@ -28,7 +28,7 @@ grep -q 'Unsupported local generation at \$0300: block crosses replacement regio
 cc -std=c11 -Wall -Wno-unused-function -Wno-unused-variable -I"$here/../include" -fsyntax-only -x c "$tmp/region.c"
 
 # Default threshold (128 bytes): the same recording has no region.
-"$apple2tc" "$tmp/region.rom" --rom --generation-local-validity \
+"$apple2tc" "$tmp/region.rom" --rom --simple-c \
   --run-data="$tmp/region.json" >"$tmp/plain.c" 2>/dev/null
 if grep -q 'region_' "$tmp/plain.c"; then
   echo "FAIL: region emitted below the default threshold" >&2; exit 1

@@ -33,14 +33,14 @@ for src in $(grep -o '"generation-[A-Za-z0-9-]*\.s"' "$here/generation-local-beh
   "$a6502" "$here/$src" "$tmp/$name.b33" >/dev/null 2>&1 &&
     "$a2run" "$tmp/$name.b33" --collect --limit=20 --frames=150 --out="$tmp/$name.json" >/dev/null 2>&1 ||
     { echo "SKIP $name"; continue; }
-  digest "$name" "$tmp/$name.b33" --generation-local-validity --run-data="$tmp/$name.json" "$@"
+  digest "$name" "$tmp/$name.b33" --simple-c --run-data="$tmp/$name.json" "$@"
 done
 
 run_real() { # name, binary, run-data, extra...
   local name=$1 binary=$2 data=$3
   shift 3
   if [ -f "$binary" ] && [ -f "$data" ]; then
-    digest "$name" "$binary" --simple-c --generation-local-validity --run-data="$data" "$@"
+    digest "$name" "$binary" --simple-c --run-data="$data" "$@"
   else
     echo "SKIP $name"
   fi

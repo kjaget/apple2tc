@@ -38,7 +38,7 @@ Generate Simple C. The generator emits per-store functions for the card ROM,
 bank 1, bank 2 and high RAM stores that the recording covers:
 
 ```shell
-build/tools/apple2tc/apple2tc --simple-c --generation-local-validity \
+build/tools/apple2tc/apple2tc --simple-c \
   --code-at=decoded/eos/eos_code_at.txt --run-data=decoded/eos/eos.json \
   /home/ubuntu/eos/trace_3_no_boring_gen2_gen01_block01_0000_0001.b33 > decoded/eos/eos.c
 ```
@@ -57,9 +57,10 @@ reads, because generated code charges a block's cycles before its I/O accesses
 ### IR-based C (legacy path)
 
 IR-based C (`--irc1`) does not use store units yet (plan stage L8). It, and
-Simple C without `--generation-local-validity`, use the older language-card
+Output from a recording that is not generation-capable (`--no-gen`, or an old
+recording) uses the older language-card
 mapping. That path is unsound for card code (plan section 3.5) and cannot be
-combined with `--generation-local-validity`. It is used automatically when the
+combined with generation output. It is used automatically when the
 run-data has the card state; with no recording, or a recording without it, the
 output has no language-card support. It needs a recording of the same input
 binary preloaded:

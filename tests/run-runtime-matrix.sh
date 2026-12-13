@@ -32,7 +32,7 @@ run_case() {
   else
     unset A2TC_TIMING
   fi
-  /usr/bin/time -v "$apple2tc" --simple-c --generation-local-validity \
+  /usr/bin/time -v "$apple2tc" --simple-c \
     --code-at="$code_at" "$@" "$b33" >"$c" 2>"$err"
   local digest
   digest=$(sha256sum "$c" | awk '{print $1}')
@@ -86,7 +86,7 @@ run_case four-source \
 
 four_forward=$output/four-source.c
 four_reversed=$output/four-source-reversed.c
-/usr/bin/time -v "$apple2tc" --simple-c --generation-local-validity \
+/usr/bin/time -v "$apple2tc" --simple-c \
   --code-at="$code_at" \
   --run-data="$repo/decoded/bolo/exploration-20261211-072523-259895/run-000-digits-07-all-keys.json" \
   --run-data="$repo/decoded/bolo/bolo-patched-5-12-first256.json" \

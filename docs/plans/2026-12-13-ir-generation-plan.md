@@ -1439,3 +1439,39 @@ replaces by a sentinel. This is the documented limit of `--ret-addr` (see
 `decoded/robotron/decompile.sh`), not a generation issue; -O1 is unaffected.
 
 Stage I10 (generation output by default) starts only after this review.
+
+### Stage I10 (2026-12-13)
+
+Gate 3 was approved. Generation output is now the default.
+
+* `apple2tc.cpp` chooses the path once: generation output when the action is
+  `--simple-c`, `--ir`, `--irc1` or `--dump-reg-liveness`, `--run-data` is
+  given, and none of `--no-gen`, `--inline-str`, `--coverage` is given and
+  every recording has `FirstInstructions` and `Disk2Mounted`. `--rom` larger
+  than $D000-$FFFF also falls back. Otherwise it prints
+  `note: <reason>; using single-state output` and runs the single-state
+  pipeline. `--asm` is never generation output and prints no note.
+* `--generation-local-validity` is an error that names the option and says what
+  to use instead (D4). `--replacement-*` options are accepted on the generation
+  path and give a note and are ignored on the single-state path. Several
+  `--run-data` files work with every generation back end; on the single-state
+  path they are refused ("Multiple --run-data files require generation
+  output", or the startup mismatch message when the recordings disagree).
+* The flag was removed from every script, harness and `decoded/eos/README.md`;
+  commands that relied on it to select Simple C now pass `--simple-c`. The
+  seed-conflict fixtures in `run-tests.sh` now carry `Disk2Mounted`, because
+  an old-format fixture takes the single-state path without an error and the
+  check wanted the generation refusal.
+* `tests/apple2tc-workflow-matrix.sh` (41 checks, in `run-tests.sh`): for each
+  of simple-c, ir and irc1: no run-data, generation recording, two recordings,
+  old recording, old plus new, `--no-gen`, `--inline-str`, `--code-at`,
+  `--no-replacement-regions`, `--replacement-min-bytes` (generation and
+  single-state), a card recording and `--rom`, checking exit code, path (the
+  note or the summary line) and that C output compiles; plus the removed-option
+  message and `--asm`.
+* Digests: Simple C digests (regions on and off) and the 24 single-state IR
+  digests equal I0 without the flag. No digest entry runs IR on a
+  generation-capable input, so there are no new IR values to record. The
+  recordings used by those entries that are old-format keep the single-state
+  path.
+* `run-tests.sh` fails at the same checks as before this stage.

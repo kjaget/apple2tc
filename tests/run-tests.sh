@@ -173,6 +173,7 @@ bash language-card-fail-test.sh "$bin"
 for opt in -O0 -O3; do
   bash language-card-fail-test.sh "$bin" irc1 $opt
 done
+bash apple2tc-workflow-matrix.sh "$bin"
 bash generation-region-fail-test.sh "$bin"
 for opt in -O0 -O1 -O3; do
   bash generation-region-fail-test.sh "$bin" irc1 $opt
@@ -285,7 +286,7 @@ printf 'CALL 768\n' > generation-rom-boot-keys.txt
 $a2run generation-rom-boot.b33 --preload --collect --from-rom --frames=150 \
   --kbd-file=generation-rom-boot-keys.txt --out=generation-rom-boot.json \
   >generation-rom-boot.collect 2>&1
-A2TC_VERBOSE=1 $apple2tc generation-rom-boot.b33 --simple-c --generation-local-validity \
+A2TC_VERBOSE=1 $apple2tc generation-rom-boot.b33 --simple-c \
   --run-data=generation-rom-boot.json >generation-rom-boot.c 2>generation-rom-boot.err
 grep -q 'unsupported_entries=0' generation-rom-boot.c
 if grep -q 'unsupported ROM/I-O' generation-rom-boot.err generation-rom-boot.c; then
@@ -468,6 +469,7 @@ with open("language-card-boundary.json", "w") as f:
 # Two first-observed instructions disagree about the unmapped bytes at $5001:
 # accepted when a generation segment covers them, rejected otherwise.
 fixture["LanguageCardStart"] = "power-on"
+fixture["Disk2Mounted"] = False  # generation output needs it
 fixture["FirstInstructions"] = base_instructions[:] + [
     [0x5000, 0xA9, 0x01, 0x60, False],
     [0x5001, 0xA9, 0x02, 0x60, False],
@@ -482,14 +484,15 @@ fixture["generations"] = [dict(
 )]
 with open("seed-conflict-covered.json", "w") as f:
     json.dump(fixture, f)
+del fixture["Disk2Mounted"]
 PY
-if $apple2tc language-card.b33 --simple-c --generation-local-validity \
+if $apple2tc language-card.b33 --simple-c \
     --run-data=seed-conflict-uncovered.json >/dev/null 2>seed-conflict.err; then
   echo "FAIL: accepted conflicting first-observed bytes without a covering generation" >&2
   exit 1
 fi
 grep -q 'conflicting first-observed bytes at \$5001' seed-conflict.err
-A2TC_VERBOSE=1 $apple2tc language-card.b33 --simple-c --generation-local-validity \
+A2TC_VERBOSE=1 $apple2tc language-card.b33 --simple-c \
   --run-data=seed-conflict-covered.json >/dev/null 2>seed-conflict.err
 grep -q 'Unseeded 2 conflicting' seed-conflict.err
 $apple2tc language-card.b33 --simple-c \

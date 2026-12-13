@@ -51,7 +51,7 @@ assert not segments, f"pinball pattern produced upper segments: {segments}"
 stores = {entry[0] for entry in recording["UpperInstructions"] if entry[1] == 0xE0F0}
 assert stores == {"rom"}, f"$E0F0 executed from {stores}, expected rom"
 PY
-"$apple2tc" "$tmp/store.rom" --rom --generation-local-validity \
+"$apple2tc" "$tmp/store.rom" --rom --simple-c \
   --run-data="$tmp/store.json" >"$tmp/store.c" 2>"$tmp/store.err"
 echo "PASS: language-card store tags and pinball pattern"
 

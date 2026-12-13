@@ -132,7 +132,6 @@ static void printHelp() {
   fprintf(stderr, "  --rom               Input file is a ROM\n");
   fprintf(stderr, "  --asm               Generate asm listing (default)\n");
   fprintf(stderr, "  --simple-c          Generate simple C code\n");
-  fprintf(stderr, "  --generation-local-validity  Generation output with local validity checks (Simple C, or --ir/--irc1)\n");
   fprintf(stderr, "  --no-replacement-regions    Do not emit replacement regions (generation output;\n");
   fprintf(stderr, "                              they are on by default: code that is replaced in bulk,\n");
   fprintf(stderr, "                              e.g. relocated or overlaid, gets one version function\n");
@@ -159,7 +158,7 @@ static void printHelp() {
   fprintf(stderr, "  --inline-str=f      Routines taking a NUL-terminated string after the JSR\n");
   fprintf(stderr, "  --coverage=f        Write a code/data coverage report to file\n");
   fprintf(stderr, "  --known-data=f      Declare 'from to name' data ranges for --coverage\n");
-  fprintf(stderr, "  --no-gen            Ignore runtime generations\n");
+  fprintf(stderr, "  --no-gen            Single-state output: ignore recorded generations (generation output is\n                      the default with a current --run-data recording)\n");
 }
 
 int main(int argc, char **argv) {
@@ -216,11 +215,10 @@ int main(int argc, char **argv) {
       continue;
     }
     if (strcmp(argv[i], "--generation-local-validity") == 0) {
-      // Without --ir/--irc1 it selects Simple C, as it always did.
-      if (action == Action::GenAsm)
-        action = Action::GenSimpleC;
-      generationOutput = true;
-      continue;
+      fprintf(stderr,
+              "--generation-local-validity was removed: generation output is the default when\n"
+              "--run-data has a current recording (use --no-gen for the single-state output)\n");
+      return 2;
     }
     if (strcmp(argv[i], "--replacement-regions") == 0) {
       // The default for generation output; accepted for compatibility.
@@ -333,11 +331,6 @@ int main(int argc, char **argv) {
   }
 
   runDataPaths = sortedRunDataPaths(std::move(runDataPaths));
-  if (runDataPaths.size() > 1 && !generationOutput) {
-    fprintf(stderr,
-            "Multiple --run-data files require local-validity Simple C output\n");
-    return 2;
-  }
   runDataPath = runDataPaths.empty() ? std::string() : runDataPaths.front();
 
   if (inputPath.empty()) {
@@ -346,30 +339,19 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  if (generationOutput) {
-    if (noGenerations || !inlineStrPath.empty()) {
-      fprintf(stderr,
-              "generation output cannot be combined with --no-gen or --inline-str\n");
-      return 2;
-    }
-    if (action == Action::GenAsm) {
-      fprintf(stderr, "generation output requires --simple-c, --ir or --irc1 output\n");
-      return 2;
-    }
-    if (runDataPath.empty()) {
-      fprintf(stderr, "generation output requires --run-data\n");
-      return 2;
-    }
-  }
-  if ((replacementFlagGiven || replacementOptionGiven) && !generationOutput) {
-    fprintf(stderr, "--replacement-* options require --generation-local-validity\n");
-    return 2;
-  }
+  // Generation output is the default for the code generators when the run data
+  // allows it (plan Section 4.9 and 4.10). The recording check follows below.
+  const bool codeGenerator = action != Action::GenAsm;
+  generationOutput = codeGenerator && !runDataPaths.empty() && !noGenerations &&
+                     inlineStrPath.empty() && coveragePath.empty();
+  if (codeGenerator && !runDataPaths.empty() && !generationOutput)
+    fprintf(stderr, "note: %s given; using single-state output\n",
+            noGenerations ? "--no-gen" : !inlineStrPath.empty() ? "--inline-str" : "--coverage");
   // Load the input binary.
   auto [binary, start] = loadInputBinary(inputPath.c_str(), rom);
   if (generationOutput && rom && binary.size() > 0x3000) {
-    fprintf(stderr, "--generation-local-validity requires a ROM within $D000-$FFFF\n");
-    return 2;
+    fprintf(stderr, "note: --rom larger than $D000-$FFFF; using single-state output\n");
+    generationOutput = false;
   }
 
   try {
@@ -377,13 +359,29 @@ int main(int argc, char **argv) {
     validateRunDataStartup(runDataPaths, runDataCache);
     std::optional<bool> selectedDisk2ROM;
     if (generationOutput) {
-      const auto runData = runDataCache.get(runDataPath);
-      if (!runData->disk2Mounted) {
-        fprintf(stderr,
-                "Recording lacks Disk2Mounted; compact it with "
-                "runtrim.py --compact --disk2-mounted=true|false\n");
-        return 2;
+      // Every recording must be generation-capable (plan Section 4.10).
+      for (const auto &path : runDataPaths) {
+        const auto recording = runDataCache.get(path);
+        const char *missing = !recording->firstInstructions ? "FirstInstructions"
+                              : !recording->disk2Mounted     ? "Disk2Mounted"
+                                                             : nullptr;
+        if (missing) {
+          fprintf(stderr, "note: recording %s lacks %s; using single-state output\n",
+                  path.c_str(), missing);
+          generationOutput = false;
+          break;
+        }
       }
+    }
+    if (!generationOutput && runDataPaths.size() > 1) {
+      fprintf(stderr, "Multiple --run-data files require generation output\n");
+      return 2;
+    }
+    if (!generationOutput && (replacementFlagGiven || replacementOptionGiven) && codeGenerator &&
+        !runDataPaths.empty())
+      fprintf(stderr, "note: --replacement-* options ignored without generation output\n");
+    if (generationOutput) {
+      const auto runData = runDataCache.get(runDataPath);
       selectedDisk2ROM = runData->disk2Mounted;
       if (rom) {
         for (const auto &path : runDataPaths) {
