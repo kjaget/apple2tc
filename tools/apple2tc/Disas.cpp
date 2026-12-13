@@ -108,7 +108,7 @@ void Disas::loadBinary(uint16_t addr, const uint8_t *data, size_t len, bool anno
   if (addr + len > 0x10000)
     throw std::range_error("binary is too large");
   if (languageCard_ && addr + len > 0xC000)
-    throw std::runtime_error("--language-card requires the input binary to be in main RAM");
+    throw std::runtime_error("the language-card mapping requires the input binary to be in main RAM");
   addMemRange(MemRange(addr, (uint16_t)(addr + len - 1), true));
   memcpy(memory_ + addr, data, len);
 
@@ -287,7 +287,7 @@ void Disas::identifyAsmBlocks() {
       if (addr + inst.size <= 0x10000 &&
           recordedOnly_[addr] != recordedOnly_[addr + inst.size - 1])
         throw std::runtime_error(format(
-            "--language-card does not support an instruction crossing $D000 at $%04X", addr));
+            "the language-card mapping does not support an instruction crossing $D000 at $%04X", addr));
       const bool recordedOnly = recordedOnly_[addr];
       addr += inst.size;
       if (inst.isInvalid()) {
@@ -1199,7 +1199,7 @@ void Disas::run(bool noGenerations) {
   if (generationMode_ && noGenerations)
     throw std::runtime_error("generation output cannot be combined with --no-gen");
   if (generationMode_ && languageCard_)
-    throw std::runtime_error("generation output does not support --language-card");
+    throw std::runtime_error("generation output does not use the legacy language-card mapping");
   if (generationMode_ && !inlineStr_.empty())
     throw std::runtime_error("generation output does not support --inline-str");
 
@@ -1213,7 +1213,7 @@ void Disas::run(bool noGenerations) {
   if (languageCard_ &&
       (!runData_->languageCardStart || (hasRecording && !runData_->firstInstructions)))
     throw std::runtime_error(
-        "--language-card requires FirstInstructions and LanguageCardStart");
+        "the language-card mapping requires FirstInstructions and LanguageCardStart; re-record with a mapping-aware a2run");
   if (languageCard_) {
     if (hasRecording)
       std::fill(recordedOnly_.begin() + 0xD000, recordedOnly_.end(), true);
@@ -1228,7 +1228,7 @@ void Disas::run(bool noGenerations) {
           !std::equal(memory_ + range.from, memory_ + range.to + 1,
                       initialRAM.begin() + range.from))
         throw std::runtime_error(
-            "--language-card input binary differs from recorded starting RAM; "
+            "the input binary differs from recorded starting RAM; "
             "record with the same binary preloaded");
   }
   if (languageCard_) {
@@ -1241,7 +1241,7 @@ void Disas::run(bool noGenerations) {
     } else if (!start.powerOn &&
                (memRanges_.back().from != 0xD000 ||
                 !std::equal(memory_ + 0xD000, memory_ + 0x10000, start.rom.begin()))) {
-      throw std::runtime_error("--language-card ROM differs from the recorded starting ROM");
+      throw std::runtime_error("the ROM differs from the recorded starting ROM");
     }
   }
 

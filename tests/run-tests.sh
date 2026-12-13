@@ -195,15 +195,14 @@ rm ir-observed.b33 ir-interrupt-static.b33 ir-wrap.b33 ir-general-generated.c \
 
 # Generate and execute language-card code with differing opcodes at the same PC.
 $a6502 language-card.s language-card.b33
-$apple2tc language-card.b33 --simple-c --language-card > language-card-no-recording.c
-grep -q 'case 0xd000:' language-card-no-recording.c
-cc -std=c11 -I../include -c language-card-no-recording.c -o language-card-no-recording.o
-if $apple2tc language-card.b33 --ir --language-card >language-card-error.out 2>&1; then
-  echo "FAIL: accepted --language-card without --simple-c" >&2
+# Without a recording the mapping is off and the output is the plain one.
+$apple2tc language-card.b33 --simple-c > language-card-no-recording.c
+if grep -q 's_language_card_rom' language-card-no-recording.c; then
+  echo "FAIL: language-card mapping used without a recording" >&2
   exit 1
 fi
-grep -q -- '--language-card requires --simple-c or --irc1' language-card-error.out
-$apple2tc language-card.b33 --simple-c --language-card --run-data=language-card.json \
+rm language-card-no-recording.c
+$apple2tc language-card.b33 --simple-c --run-data=language-card.json \
   > language-card-generated.c
 python3 - <<'PY'
 import re
@@ -220,7 +219,7 @@ c++ language-card-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2io.
 ./language-card-test
 ./language-card-test changed-main-opcode
 printf '$D005 $D002\n' > language-card-code-at.txt
-$apple2tc language-card.b33 --simple-c --language-card --run-data=language-card.json \
+$apple2tc language-card.b33 --simple-c --run-data=language-card.json \
   --code-at=language-card-code-at.txt > language-card-code-at.c
 grep -q 'case 0xd002:' language-card-code-at.c
 if ./language-card-test unknown-address >language-card-error.out 2>&1; then
@@ -309,7 +308,7 @@ for addr in (0x0380, 0x03C0):
                    for generation in recording["generations"] for segment in generation["code"]), \
         f"operand-only changes at ${addr:04X} must not create opcode snapshots"
 PY
-$apple2tc operand-observed.b33 --simple-c --language-card \
+$apple2tc operand-observed.b33 --simple-c \
   --run-data=operand-observed.json > language-card-generated.c
 grep -q '/\* \$0380 LDA \*/ s_a = update_nz(peek(0x0381));' language-card-generated.c
 grep -q '/\* \$03C0 LDA \*/ s_a = update_nz(peek(peek16(0x03c1)));' language-card-generated.c
@@ -469,38 +468,40 @@ grep -q 'conflicting first-observed bytes at \$5001' seed-conflict.err
 A2TC_VERBOSE=1 $apple2tc language-card.b33 --simple-c --generation-local-validity \
   --run-data=seed-conflict-covered.json >/dev/null 2>seed-conflict.err
 grep -q 'Unseeded 2 conflicting' seed-conflict.err
-$apple2tc language-card.b33 --simple-c --language-card \
+$apple2tc language-card.b33 --simple-c \
   --run-data=language-card-collected.json > language-card-generated.c
 cc -std=c11 -I../include -I. -c language-card-driver.c -o language-card-driver.o
-if $apple2tc language-card.b33 --simple-c --language-card --run-data=language-card-old.json \
-    >language-card-error.out 2>&1; then
-  echo "FAIL: accepted a recording without language-card startup state" >&2
+# A recording without startup state (an old one) gives the plain output.
+$apple2tc language-card.b33 --simple-c --run-data=language-card-old.json \
+  >language-card-old.c
+if grep -q 's_language_card_rom' language-card-old.c; then
+  echo "FAIL: language-card mapping used for a recording without startup state" >&2
   exit 1
 fi
-grep -q 'LanguageCardStart' language-card-error.out
-if $apple2tc language-card.b33 --simple-c --language-card --run-data=language-card-legacy.json \
+rm language-card-old.c
+if $apple2tc language-card.b33 --simple-c --run-data=language-card-legacy.json \
     >language-card-error.out 2>&1; then
   echo "FAIL: accepted a recording without first-observed instructions" >&2
   exit 1
 fi
 grep -q 'FirstInstructions' language-card-error.out
 for what in mismatch malformed duplicate overflow invalid-flag; do
-  if $apple2tc language-card.b33 --simple-c --language-card \
+  if $apple2tc language-card.b33 --simple-c \
       --run-data="language-card-$what.json" >language-card-error.out 2>&1; then
     echo "FAIL: accepted $what starting state" >&2
     exit 1
   fi
 done
-$apple2tc language-card.b33 --simple-c --language-card \
+$apple2tc language-card.b33 --simple-c \
   --run-data=language-card-old-instructions.json > /dev/null 2>language-card-error.out
 grep -q 'lacks operand-change data' language-card-error.out
-$apple2tc language-card.b33 --simple-c --language-card \
+$apple2tc language-card.b33 --simple-c \
   --run-data=language-card-cross-region.json > language-card-generated.c
 cc -std=c11 -I../include -I. -c language-card-driver.c -o language-card-driver.o
 c++ language-card-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2io.a" \
   -o language-card-test
 ./language-card-test cross-region-operand
-$apple2tc language-card.b33 --simple-c --language-card \
+$apple2tc language-card.b33 --simple-c \
   --run-data=language-card-first-main.json > language-card-generated.c
 grep -q '/\* \$0300 LDX \*/ s_x = update_nz(0x41);' language-card-generated.c
 cc -std=c11 -I../include -I. -c language-card-driver.c -o language-card-driver.o
@@ -510,41 +511,41 @@ c++ language-card-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2io.
 $apple2tc language-card.b33 --simple-c --run-data=language-card-first-main.json \
   > language-card-no-card.c
 grep -q '/\* \$0300 LDX \*/ s_x = update_nz(0x41);' language-card-no-card.c
-if $apple2tc language-card.b33 --simple-c --language-card \
+if $apple2tc language-card.b33 --simple-c \
     --run-data=language-card-boundary.json >language-card-error.out 2>&1; then
   echo "FAIL: accepted an instruction crossing the language-card boundary" >&2
   exit 1
 fi
 grep -q 'instruction crossing' language-card-error.out
-$apple2tc language-card.b33 --simple-c --language-card --run-data=language-card-overlap.json \
+$apple2tc language-card.b33 --simple-c --run-data=language-card-overlap.json \
   > language-card-overlap.c
 grep -q 'case 0x3fff:' language-card-overlap.c
 grep -q '/\* \$3FFF RTS \*/' language-card-overlap.c
-$apple2tc language-card.b33 --simple-c --language-card --run-data=language-card-entry.json \
+$apple2tc language-card.b33 --simple-c --run-data=language-card-entry.json \
   > language-card-generated.c
 grep -q 'case 0xd002:' language-card-generated.c
 cc -std=c11 -I../include -I. -c language-card-driver.c -o language-card-driver.o
 c++ language-card-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2io.a" \
   -o language-card-test
 ./language-card-test branch-entry
-$apple2tc language-card.b33 --simple-c --language-card --run-data=language-card-branch.json \
+$apple2tc language-card.b33 --simple-c --run-data=language-card-branch.json \
   > language-card-generated.c
 grep -q '/\* \$D100 BNE \*/.*0xd104' language-card-generated.c
 cc -std=c11 -I../include -I. -c language-card-driver.c -o language-card-driver.o
 c++ language-card-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2io.a" \
   -o language-card-test
 ./language-card-test conditional-branch
-$apple2tc language-card.b33 --simple-c --language-card \
+$apple2tc language-card.b33 --simple-c \
   --run-data=language-card-changed-branch.json > language-card-generated.c
 grep -q '/\* \$D100 BNE \*/.*peek(0xd101)' language-card-generated.c
 cc -std=c11 -I../include -I. -c language-card-driver.c -o language-card-driver.o
 c++ language-card-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2io.a" \
   -o language-card-test
 ./language-card-test changed-branch
-$apple2tc language-card.b33 --simple-c --language-card --run-data=language-card-join.json \
+$apple2tc language-card.b33 --simple-c --run-data=language-card-join.json \
   > language-card-generated.c
 grep -q 'case 0xd202:' language-card-generated.c
-$apple2tc language-card.b33 --simple-c --language-card --run-data=language-card-wrap.json \
+$apple2tc language-card.b33 --simple-c --run-data=language-card-wrap.json \
   > language-card-generated.c
 if grep -q 'case 0xd100:' language-card-generated.c; then
   echo "FAIL: emitted unrecorded upper-memory target" >&2
@@ -554,7 +555,7 @@ cc -std=c11 -I../include -I. -c language-card-driver.c -o language-card-driver.o
 c++ language-card-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2io.a" \
   -o language-card-test
 ./language-card-test wrap
-$apple2tc language-card.b33 --simple-c --language-card --run-data=language-card-snapshot.json \
+$apple2tc language-card.b33 --simple-c --run-data=language-card-snapshot.json \
   > language-card-generated.c
 cc -std=c11 -DTEST_LC_RESTORE -I../include -I. -c language-card-driver.c -o language-card-driver.o
 c++ language-card-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2io.a" \
@@ -567,7 +568,7 @@ c++ language-card-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2io.
 compile_lc_ir() {
   local input=$1 macro=$2
   shift 2
-  $apple2tc "$input" --irc1 -O3 --language-card "$@" > language-card-ir-generated.c
+  $apple2tc "$input" --irc1 -O3 "$@" > language-card-ir-generated.c
   cc -std=gnu11 -pthread -D"$macro" -I../include -I. \
     -c language-card-ir-driver.c -o language-card-ir-driver.o
   c++ language-card-ir-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2io.a" \
@@ -575,12 +576,16 @@ compile_lc_ir() {
 }
 
 $a6502 language-card-ir.s language-card-ir.b33
-$apple2tc language-card-ir.b33 --simple-c > language-card-generated.c
+# The mapping is used when the recording carries the card state; a power-on
+# state with no recorded instructions needs no collection.
+echo '{"LanguageCardStart": "power-on", "FirstInstructions": [], "BranchTargets": [], "generations": []}' \
+  > language-card-ir.json
+$apple2tc language-card-ir.b33 --simple-c --run-data=language-card-ir.json > language-card-generated.c
 cc -std=c11 -I../include -I. -c language-card-driver.c -o language-card-driver.o
 c++ language-card-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2io.a" \
   -o language-card-test
 ./language-card-test legacy-mapping
-$apple2tc language-card-ir.b33 --irc1 -O3 > language-card-ir-generated.c
+$apple2tc language-card-ir.b33 --irc1 -O3 --run-data=language-card-ir.json > language-card-ir-generated.c
 cc -std=gnu11 -pthread -DTEST_ORDER -I../include -I. \
   -c language-card-ir-driver.c -o language-card-ir-driver.o
 c++ language-card-ir-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2io.a" \
@@ -589,9 +594,9 @@ c++ language-card-ir-driver.o "$bin/lib/a2host/liba2host.a" "$bin/lib/a2io/liba2
 $a2run language-card-ir.b33 --preload --from-rom --frames=150 \
   --kbd-file=language-card-keys.txt --snapshot-at=03f0 --snapshot-out=language-card-ir-snapshot \
   >language-card-ir-reference.out 2>&1
-compile_lc_ir language-card-ir.b33 TEST_ORDER
+compile_lc_ir language-card-ir.b33 TEST_ORDER --run-data=language-card-ir.json
 ./language-card-ir-test language-card-ir-snapshot
-compile_lc_ir language-card-ir.b33 TEST_ORDER --no-ir-trees
+compile_lc_ir language-card-ir.b33 TEST_ORDER --run-data=language-card-ir.json --no-ir-trees
 ./language-card-ir-test language-card-ir-snapshot
 
 python3 - <<'PY'
@@ -640,7 +645,8 @@ grep -q 'target=\$D000' language-card-ir-error.out
 # reports an unknown target, rather than a missing block-map declaration.
 printf '        org $300\n        rti\n' > language-card-ir-no-target.s
 $a6502 language-card-ir-no-target.s language-card-ir-no-target.b33
-compile_lc_ir language-card-ir-no-target.b33 TEST_INTERRUPT
+cp language-card-ir.json language-card-ir-no-target.json
+compile_lc_ir language-card-ir-no-target.b33 TEST_INTERRUPT --run-data=language-card-ir-no-target.json
 rm language-card-ir.b33 language-card-ir-generated.c language-card-ir-driver.o language-card-ir-test \
   language-card-ir-reference.out language-card-ir-snapshot language-card-ir-snapshot.regs \
   language-card-ir-observed.json language-card-ir-interrupt.json language-card-ir-unknown.json \
@@ -652,7 +658,7 @@ rm language-card.b33 language-card-generated.c language-card-driver.o language-c
   language-card-malformed.json language-card-overlap.json language-card-overlap.c \
   language-card-boundary.json language-card-keys.txt language-card-first.json \
   language-card-cross-region.json language-card-first-main.json language-card-duplicate.json \
-  language-card-overflow.json language-card-no-recording.c language-card-no-recording.o \
+  language-card-overflow.json \
   language-card-no-card.c language-card-invalid-flag.json language-card-old-instructions.json \
   operand-observed.b33 operand-observed.json \
   language-card-entry.json language-card-branch.json language-card-changed-branch.json language-card-join.json \

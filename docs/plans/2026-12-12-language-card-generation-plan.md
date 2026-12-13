@@ -714,7 +714,7 @@ Summary line: `lc_stores=%zu` **only** when a RAM store unit is emitted.
 | Block inside a store function | one `bool` test + `switch` (as region versions) |
 | Mapping-split instruction in upper code | block exits early if the next PC left the store (one inline mapping read) |
 | End of every block in a store function | one inline mapping read (`upper_read_store()`, Gate 4 option 1) |
-| ROM-only program (no RAM view) | none; output unchanged (LD6 for the optional ROM guard) |
+| ROM-only recording that has `LanguageCardStart` | a ROM-only store unit and `upper_dispatch()` (LD6 option (b), 11.24); recordings without `LanguageCardStart` are unchanged |
 
 No write hooks, no dirty flags and no caching of the mapping, matching the
 regions plan's policy. Stage L7 measures EOS; optimise only with measurements.
@@ -1210,7 +1210,7 @@ work starts.
   unrecorded RAM mapping fails closed (all outputs with upper code change, one
   mapping read per upper entry). Recommended: (b), if L7 measures the cost as
   negligible; otherwise (a) with the limit documented. **Deferred to L7
-  measurements (2026-12-12).** Separately: remove
+  measurements (2026-12-12); decided (b) on 2026-12-13, see 11.24.** Separately: remove
   `--language-card` outright in L9 or keep it as a deprecated no-op for one
   release. Recommended: remove, since its output is unsound (Section 3.5). **Not covered by the 2026-12-12 decisions: still open.**
 * **LD7, selector implementation.** `upper_read_store()` through an
@@ -2402,3 +2402,94 @@ every output with upper code. Decide it only with a Neptune measurement.
 replay diverges from the interpreter at disk reads because the generated code
 charges a block's cycles up front (11.22); that is accepted. A faithful
 cycle-exact replay is not needed for T9, which measures cost, not equivalence.
+
+### 11.24 LD6 measured on Neptune; option (b) implemented (2026-12-13)
+
+**Measurement.** `dsk/Neptune.dsk`, 6000-frame `--from-rom --preload` collection with
+the stub of 10.1, `cmake-build-release`, generated program built with `cc -O1`. "Current" is
+the output before this change (no store unit, upper ROM code runs without a
+mapping check). "(b)" routes every upper entry through `upper_dispatch()` with a
+ROM-only store.
+
+| | current | (b) |
+| --- | --- | --- |
+| Unsupported entries | 0 | 0 |
+| Generated source | 252,996 bytes | 254,870 bytes (+0.7%) |
+| Run time, 6000 frames, 40 runs | 0.0620 s min, 0.0632 s median | 0.0619 s min, 0.0630 s median |
+| Frame hashes | | identical to current |
+
+Counters for (b): upper_dispatches=2313, upper_rechecks=3,886,652,
+upper_recheck_exits=1165, upper_cycles=19.5M (about a fifth of the run),
+switch_accesses=0, mapping_changes=0. About 3.9M end-of-block mapping reads make
+no measurable difference to the run time, which is the plan's condition for (b).
+The frame hashes of the generated program differ from the interpreter's from
+frame 1 both before and after the change (block-granular I/O timing, 11.22); this
+measurement is of cost, not equivalence.
+
+**Decision (user, 2026-12-13): (b).** An upper PC that a ROM-only recording meets
+under an unrecorded RAM mapping now fails closed ("Unrecorded language-card
+mapping").
+
+**Change.**
+* `apple2tc.cpp`: `needRamViews` is also true when a source has ROM-store upper
+  entries and a `LanguageCardStart`. Recordings without `LanguageCardStart`
+  build no views and keep the old output.
+* `PrintSimpleC.cpp`: `emitStores` is also true when a ROM view exists. There is
+  no BANK1/BANK2 view then, so no HIGH unit is built; the program has one store
+  unit, `rom`.
+
+**Digests.** `tests/generation-output-digest.sh`, with and without
+`--no-replacement-regions`: all 22 fixtures change (they boot through the ROM),
+`robotron-1`, `bolo-patched-3-first1024` and `bolo_base` are identical (no
+`LanguageCardStart` in those recordings). Neptune's output is the one measured
+above. The digest script has no stored baseline file, so there is nothing to
+rewrite; the new values are the ones the script prints.
+
+**Tests.** The reachable unit tests pass. `tests/run-tests.sh` stops earlier than
+this change, with the same result on the unchanged tree: `generation-local-multi-test.sh`
+(its pinned SHA-256 `01fe18...` is stale, and its `$0710` unstable-block check
+does not hold), `generation-local-behavior-test.py` (case `site-control-flow`
+fails) and the `seed-conflict-uncovered` check in `language-card` tests. They were
+not touched here and need their own task; tests after the first failure are not
+run by the script.
+
+**Still open.** Whether to remove `--language-card` in L9 (the LD6 sub-question).
+
+### 11.25 `--language-card` removed; the mapping is on when the recording has the card state (2026-12-13)
+
+**Decision (user, 2026-12-13).** The option is removed. It only ever applied to the
+legacy (non-generation) `--simple-c` and `--irc1` path; generation output already
+rejected it and always uses store units.
+
+**Why not unconditional.** Turning the legacy mapping on for every run was tried
+first. It is not free for programs that never touch upper memory: every output
+gains the 12 KB card-ROM table (about 770 lines), self-modified operand loads
+change from `ram_peek16` to `peek16`, and old recordings without
+`LanguageCardStart` are refused. So the legacy path uses the mapping when the
+run-data has `LanguageCardStart`, and otherwise keeps the plain output (no
+recording, or an old one). `--ir`, `--asm` and `--coverage` do not model the card
+and never use it.
+
+**Changes.**
+* `apple2tc.cpp`: the option and its three checks are gone; the mapping is set
+  from the run-data. Error texts in `Disas.cpp` no longer name the option.
+* `tests/run-tests.sh`: the flag is removed from all commands. The
+  "accepted without recording" and "refused an old recording" checks now assert
+  the plain output instead. The legacy-mapping and IR-C1 tests that ran with no
+  recording use a power-on recording written by the script.
+* `tests/language-card-driver.c`: the legacy-mapping test expects `$D4` (the real
+  ROM byte at `$D100`) where it used to expect `$FF`; the old no-recording mode
+  had no ROM image for data reads.
+* `decoded/eos/README.md`: command lines rewritten for the current options, with
+  the 500,000-frame recording, `lc_stores=4`, and the 11.21 replay result.
+
+**Checks.** With the three tests that already fail at baseline left out
+(11.24), `run-tests.sh` passes through all apple2tc and language-card tests and
+stops at `a2mcp transcript reboot differs from its baseline`, which this change
+does not touch. The `language-card-snapshot` generation steps cannot run either
+(that fixture lacks `LanguageCardTracking`, baseline failure), so the
+`TEST_LC_RESTORE` cases were skipped. Digests of the generation fixtures are the
+same as after 11.24.
+
+**Still open.** Removing the legacy path itself (L9) waits for L8.
+

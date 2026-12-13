@@ -196,7 +196,6 @@ static void printHelp() {
   fprintf(stderr, "  --replacement-min-bytes=N   Replaced bytes that make a region (default 128)\n");
   fprintf(stderr, "  --replacement-gap=N         Cluster gap in bytes (default 256)\n");
   fprintf(stderr, "  --replacement-report-only   Print the inferred regions and exit\n");
-  fprintf(stderr, "  --language-card     Enable language-card mapping (requires a new recording)\n");
   fprintf(stderr, "  --ir                Generate IR\n");
   fprintf(stderr, "  --irc1              Generate C1 representation of the IR\n");
   fprintf(stderr, "  --dump-reg-liveness Dump per-function CPU register liveness\n");
@@ -272,10 +271,6 @@ int main(int argc, char **argv) {
     if (strcmp(argv[i], "--generation-local-validity") == 0) {
       action = Action::GenSimpleC;
       generationOutput = true;
-      continue;
-    }
-    if (strcmp(argv[i], "--language-card") == 0) {
-      languageCard = true;
       continue;
     }
     if (strcmp(argv[i], "--replacement-regions") == 0) {
@@ -403,10 +398,9 @@ int main(int argc, char **argv) {
   }
 
   if (generationOutput) {
-    if (noGenerations || languageCard || !inlineStrPath.empty()) {
+    if (noGenerations || !inlineStrPath.empty()) {
       fprintf(stderr,
-              "generation output cannot be combined with --no-gen, --language-card, "
-              "or --inline-str\n");
+              "generation output cannot be combined with --no-gen or --inline-str\n");
       return 2;
     }
     if (action != Action::GenSimpleC) {
@@ -420,14 +414,6 @@ int main(int argc, char **argv) {
   }
   if ((replacementFlagGiven || replacementOptionGiven) && !generationOutput) {
     fprintf(stderr, "--replacement-* options require --generation-local-validity\n");
-    return 2;
-  }
-  if (languageCard && action != Action::GenSimpleC && action != Action::GenIRC1) {
-    fprintf(stderr, "--language-card requires --simple-c or --irc1\n");
-    return 2;
-  }
-  if (languageCard && !coveragePath.empty()) {
-    fprintf(stderr, "--coverage is not supported with --language-card\n");
     return 2;
   }
   // Load the input binary.
@@ -514,6 +500,14 @@ int main(int argc, char **argv) {
     auto dis = std::make_shared<Disas>(runDataPath);
     if (!runDataPath.empty())
       dis->setRunData(runDataCache.get(runDataPath));
+    // The language-card mapping needs the card state that a mapping-aware
+    // recording carries, so it is on whenever the run-data has it. IR and assembly
+    // listings and the coverage report do not model the card; generation output
+    // has its own store units.
+    const auto runData = runDataPath.empty() ? nullptr : runDataCache.get(runDataPath);
+    languageCard = !generationOutput && coveragePath.empty() &&
+                   (action == Action::GenSimpleC || action == Action::GenIRC1) && runData &&
+                   runData->languageCardStart;
     dis->setLanguageCard(languageCard);
     if (selectedDisk2ROM)
       dis->setDisk2ROM(*selectedDisk2ROM);
@@ -570,15 +564,20 @@ int main(int argc, char **argv) {
       if (sourcePaths.empty())
         sourcePaths = sortedRunDataPaths({runDataPath});
       bool firstState = true;
-      // Store views are planned only when some source executed code from card RAM;
-      // otherwise no store unit is emitted and the views would be discarded.
+      // Store views are planned when some source executed code from upper memory:
+      // from card RAM, or from ROM in a recording that knows the card state
+      // (plan 11.24, LD6 option (b): upper entries are then routed through
+      // upper_dispatch(), so an unrecorded RAM mapping fails closed).
       bool needRamViews = false;
       if (action == Action::GenSimpleC)
-        for (const auto &sourcePath : sourcePaths)
-          for (const auto &[key, observed] : runDataCache.get(sourcePath)->upperFirstInstructions)
+        for (const auto &sourcePath : sourcePaths) {
+          const auto data = runDataCache.get(sourcePath);
+          for (const auto &[key, observed] : data->upperFirstInstructions)
             if (key.first == A2_LC_STORE_BANK1 || key.first == A2_LC_STORE_BANK2 ||
-                key.first == A2_LC_STORE_HIGH)
+                key.first == A2_LC_STORE_HIGH ||
+                (key.first == A2_LC_STORE_ROM && data->languageCardStart))
               needRamViews = true;
+        }
       const bool haveRegions = regionPlan && !regionPlan->regions.empty();
       for (const auto &sourcePath : sourcePaths) {
         a2tc_timing::Timer timing("find representatives");

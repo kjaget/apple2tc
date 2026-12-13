@@ -27,7 +27,7 @@ int main(int argc, char **argv) {
 #endif
   if (argc > 1) {
     if (strcmp(argv[1], "legacy-mapping") == 0) {
-      const uint8_t expected[] = {0x22, 0x11, 0x22, 0xFF, 0x33, 0x33, 0x51, 0x52, 0x53};
+      const uint8_t expected[] = {0x22, 0x11, 0x22, 0xD4, 0x33, 0x33, 0x51, 0x52, 0x53};
       run_emulated(3000);
       for (unsigned i = 0; i < sizeof(expected); ++i)
         check(ram_peek(0x0200 + i), expected[i], "legacy mapping");

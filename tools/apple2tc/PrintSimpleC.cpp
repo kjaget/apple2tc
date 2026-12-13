@@ -1195,7 +1195,8 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     const auto found = storeViews_->find(store);
     return found != storeViews_->end() && !found->second.empty();
   };
-  const bool emitStores = hasViews(A2_LC_STORE_BANK1) || hasViews(A2_LC_STORE_BANK2);
+  const bool emitStores = hasViews(A2_LC_STORE_BANK1) || hasViews(A2_LC_STORE_BANK2) ||
+                          hasViews(A2_LC_STORE_ROM);
   UnitSpec commonSpec;
   if (!activeRegions.empty() || emitStores) {
     commonSpec.ownsEntry = [&](uint16_t entry) {

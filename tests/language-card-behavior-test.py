@@ -2,7 +2,7 @@
 """Language-card behaviour fixtures (plan Stage L6).
 
 Each case is assembled, collected with a2run (mapping-aware), generated with
-apple2tc (store units, no --language-card), compiled with the stop-address driver,
+apple2tc (store units), compiled with the stop-address driver,
 and compared with the interpreter snapshot at the same PC: registers and the
 memory ranges the case names. A case's ranges include $D000-$FFFF when the card
 contents visible at the stop matter.
