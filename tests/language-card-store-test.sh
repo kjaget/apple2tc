@@ -54,3 +54,41 @@ PY
 "$apple2tc" "$tmp/store.rom" --rom --generation-local-validity \
   --run-data="$tmp/store.json" >"$tmp/store.c" 2>"$tmp/store.err"
 echo "PASS: language-card store tags and pinball pattern"
+
+# 3. BRK through a vector in HIGH RAM (T7): the handler is recorded under high.
+"$a6502" "$here/lc-vector.s" "$tmp/vector.b33" >/dev/null
+"$a2run" "$tmp/vector.b33" --collect --limit=200 --frames=150 --out="$tmp/vector.json" \
+  >"$tmp/vector.out" 2>&1
+python3 - "$tmp/vector.json" <<'PY'
+import json, sys
+
+with open(sys.argv[1]) as f:
+    recording = json.load(f)
+handler = [e for e in recording["UpperInstructions"] if e[1] == 0xE400]
+assert [e[0] for e in handler] == ["high"], f"BRK handler at $E400 recorded as {handler}"
+assert handler[0][2] == 0xA9, handler
+segments = [(seg["store"], seg["addr"]) for gen in recording["generations"]
+            for seg in gen["code"] if seg["addr"] >= 0xD000]
+assert segments and all(store == "high" for store, addr in segments), segments
+PY
+
+# 4. Writes while write-protected (T7): the dropped writes mark nothing. The
+# routine at $D000 keeps its first bytes, there is no segment holding the
+# dropped bytes, and the only $D000 evidence is the bank 2 code that ran.
+"$a6502" "$here/lc-protect.s" "$tmp/protect.b33" >/dev/null
+"$a2run" "$tmp/protect.b33" --collect --limit=200 --frames=150 --out="$tmp/protect.json" \
+  >"$tmp/protect.out" 2>&1
+python3 - "$tmp/protect.json" <<'PY'
+import json, sys
+
+with open(sys.argv[1]) as f:
+    recording = json.load(f)
+entries = [e for e in recording["UpperInstructions"] if e[1] == 0xD000]
+assert [(e[0], e[2], e[3]) for e in entries] == [("bank2", 0xA9, 0x11)], entries
+assert not recording.get("UpperInstructionVariants"), recording["UpperInstructionVariants"]
+for gen in recording["generations"]:
+    for seg in gen["code"]:
+        assert seg["addr"] < 0xD000 or 0xEA not in seg["bytes"], f"dropped write recorded: {seg}"
+        assert seg["addr"] < 0xD000 or seg["bytes"][:2] == [0xA9, 0x11], seg
+PY
+echo "PASS: language-card BRK vector store and write-protected writes"

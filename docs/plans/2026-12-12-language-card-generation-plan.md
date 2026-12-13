@@ -1907,6 +1907,25 @@ Other review findings are tasks in Section 12.
   and the Neptune, Bolo.dsk, pinball and EOS outputs are unchanged, so no
   existing recording trips the check.
 
+### 11.14 Review tasks T7 and T8 (2026-12-12)
+
+* **T7 done.**
+  * `generation-rom-region-test.sh` now compares `--rom` output with the
+    interpreter. The generated program cannot pass its known unsupported entry
+    at `$0300`, so it is compared where it stops: the first time PC reaches
+    `$0300`. Registers and `$0200-$03FF` (the copied routine A) are equal to
+    `a2run --snapshot-at=0300`. The test reuses `language-card-behavior-driver.c`.
+  * `language-card-store-test.sh`: a BRK whose vector is in HIGH records the
+    handler at `$E400` under `high` (and its segments are `high`-tagged); writes
+    to `$D000` after `$C080` (protected) leave one bank 2 `UpperInstructions`
+    entry with the original bytes, no variant and no segment with the dropped
+    bytes.
+* **T8 done.** Built `da5aed5^` (the L0 baseline) in scratch and generated the
+  Neptune.dsk and Bolo.dsk recordings (6000 frames, the plan's stub) with it and
+  with the current tree. The output sha256 is identical for both (Neptune
+  `ca567342...`, Bolo `ad9a1819...`), so L1-L4 and the review tasks change
+  nothing for ROM-only disk boots.
+
 ## 12. Outstanding tasks (from the 2026-12-12 review)
 
 Each task names the plan item it closes, the change, and how to check it. Rules
@@ -2048,7 +2067,7 @@ differs from `LanguageCardStart.rom` (when not power-on), refuse with the LD4
 "re-record with a mapping-aware a2run" message. Add the case to
 `language-card-fail-test.sh`.
 
-### T7. Missing tests from L0 and L2
+### T7. (done, 11.14) Missing tests from L0 and L2
 
 * L0 item 3: `generation-rom-region-test.sh` does not check interpreter parity
   for `--rom` input (11.1). Add a stop-PC comparison of registers and the region
@@ -2059,7 +2078,7 @@ differs from `LanguageCardStart.rom` (when not power-on), refuse with the LD4
   the handler under `high`; writes to `$D000` after `$C080` (protected) must
   produce no segment and no `UpperInstructions` change.
 
-### T8. L7 item 3 against the L0 baseline
+### T8. (done, 11.14) L7 item 3 against the L0 baseline
 
 11.9 compared Neptune and Bolo.dsk output with `75f70c0` (after L4), not with
 the L0 baseline, so changes from L1-L4 on those inputs are not covered. Rebuild
