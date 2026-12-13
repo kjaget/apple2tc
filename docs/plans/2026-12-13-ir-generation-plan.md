@@ -1207,3 +1207,49 @@ dispatch entries are not routine entries.
 Harness at -O2 and -O3 with `--ret-addr`, `--alt-exit`, `--prune-returns`
 (separately and together): only the baseline `site-control-flow` "patched"
 failure. Digests identical to I0.
+
+### Stage I7 (2026-12-13)
+
+Region units in IR (`GenIRPlan.cpp`). `runPlan()` no longer stops on regions.
+
+* `regionDispatch()` makes one block per (region, pc): `SelectBody` over the
+  region's signature table (`s_sites_region_<lo>`, `s_values_`, `s_bodies_`;
+  its "bodies" are version ids), real address. Targets: the version's entry
+  block for the pc, `Abort` "Unknown code address in region $lo version v" if
+  the version does not own it, and "Replacement region $lo-$hi entered before
+  installation" for uninstalled versions without a unit. Installed versions
+  without a unit are left out of the targets, so they reach the fail abort
+  ("Unknown replacement region contents"), as in Simple C. The messages are the
+  Simple C texts.
+* Version tables are named `r<lo>v<n>_<pc>`, as in Simple C.
+* `resolvePlan()`: inside a region version an edge that stays in the region
+  goes straight to the version's own entry; if the body has a store that may
+  change the signature (`instructionWritesMemory` and
+  `memoryWriteMayHitSuffix`, not JSR/BRK), every edge out of it goes through
+  `dispatchPlan()` so the version is selected again (Simple C's `recheck`).
+  `dispatchPlan()` checks the common unit first, then the regions, then the
+  upper dispatch, like the order of Simple C's `default:` case.
+
+Tests: the three region cases of `generation-local-behavior-test.py` run in
+IR-C at -O0, -O1, -O3 and with `--ret-addr --alt-exit --prune-returns` (the
+region text check looks for the signature table and the summary; the syntax
+check of the generated C no longer uses `-Wall -Werror` for IR-C, whose output
+has unused labels). `generation-region-fail-test.sh` takes a back end and an
+optimization level. IR-C cannot be started at a chosen PC, so:
+`unknown-contents` and `partial-copy` corrupt the overlay's source image so the
+program installs contents that no version has, and both abort with "Unknown
+replacement region contents"; `before-install` is checked as a message in the
+generated text; `unknown-pc` does not apply (IR has no edge to a PC in the
+middle of an instruction; the abort exists for a recorded edge into a PC that
+a version does not own), and the test says so. The run-data order check passes.
+
+Bolo (`bolo.b33`, `bolo_base.json`, `--generation-local-validity`, release
+build): Simple C 3.65 s / 509 MB, 1.04 MB source; IR-C -O3 3.69 s / 509 MB,
+1.25 MB source. Both build with `cc -O1` as console programs and both stop at
+the existing "Unknown code address $0D4B" after 585 frames. The 585 frame
+hashes are identical. The cycle counts differ by 1 per frame (17052 versus
+17053 at frame 1); single-state Simple C and IR-C builds of the same program
+differ in the same way, so this is existing, not from generation.
+
+Digests unchanged; `run-tests.sh` fails at the baseline checks only
+(`site-control-flow` "patched" now also in the three IR-C runs).

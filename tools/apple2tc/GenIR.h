@@ -21,6 +21,7 @@ using namespace ir;
 struct GenerationPlan;
 struct UnitPlan;
 struct StoreUnitPlan;
+struct RegionUnits;
 
 class GenIR {
   std::shared_ptr<Disas> dis_;
@@ -53,6 +54,15 @@ class GenIR {
   std::map<std::pair<const UnitPlan *, int>, BasicBlock *> bodyBlocks_{};
   std::map<std::pair<uint16_t, uint8_t>, BasicBlock *> planAborts_{};
   std::map<std::pair<uint16_t, uint8_t>, BasicBlock *> upperDispatches_{};
+  /// Region dispatch blocks by (region index, pc) and the signature table index
+  /// of each region (created on first use).
+  std::map<std::pair<size_t, uint16_t>, BasicBlock *> regionDispatches_{};
+  std::map<size_t, uint32_t> regionTables_{};
+  /// The region version unit being generated, and whether the body being
+  /// generated has a store that may change the region's signature.
+  const RegionUnits *curRegion_ = nullptr;
+  uint32_t curVersion_ = 0;
+  bool bodyRecheck_ = false;
   /// Branch targets of each dynamic instruction: the union over every state.
   std::map<uint16_t, std::vector<uint16_t>> planBranches_{};
   /// Blocks whose contents are still to be generated.
@@ -89,6 +99,12 @@ private:
   /// A SelectStore block for \p pc. kind: see SelectStore in ir/Values.def.
   BasicBlock *upperDispatch(uint16_t pc, uint8_t kind);
   const StoreUnitPlan *storeOf(const UnitPlan &unit) const;
+  /// The region (and version) whose unit this is, or null.
+  const RegionUnits *regionOf(const UnitPlan &unit, uint32_t *version) const;
+  /// The region that covers \p pc, or null.
+  const RegionUnits *regionCovering(uint16_t pc) const;
+  /// The dispatch block for \p pc inside \p region: selects the version.
+  BasicBlock *regionDispatch(const RegionUnits &region, uint16_t pc);
   bool inStoreUnit() const;
   BasicBlock *planAbort(uint16_t pc, const char *text, uint16_t target);
   BasicBlock *planEntryBlock(const UnitPlan &unit, uint16_t pc);

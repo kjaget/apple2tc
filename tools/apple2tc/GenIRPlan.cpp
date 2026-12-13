@@ -39,6 +39,26 @@ BasicBlock *GenIR::planAbort(uint16_t pc, const char *text, uint16_t target) {
   return slot;
 }
 
+const RegionUnits *GenIR::regionOf(const UnitPlan &unit, uint32_t *version) const {
+  for (const RegionUnits &region : plan_->regions)
+    for (const auto &[v, regionUnit] : region.units)
+      if (&regionUnit == &unit) {
+        if (version)
+          *version = v;
+        return &region;
+      }
+  return nullptr;
+}
+
+const RegionUnits *GenIR::regionCovering(uint16_t pc) const {
+  for (const RegionUnits &region : plan_->regions) {
+    const auto &r = plan_->layout->plan->regions[region.regionIndex];
+    if (pc >= r.lo && pc <= r.hi)
+      return &region;
+  }
+  return nullptr;
+}
+
 const StoreUnitPlan *GenIR::storeOf(const UnitPlan &unit) const {
   for (const StoreUnitPlan &store : plan_->stores)
     if (&store.unit == &unit)
@@ -55,6 +75,8 @@ BasicBlock *GenIR::dispatchPlan(uint16_t pc) {
   const auto &spec = plan_->commonSpec;
   if ((!spec.ownsEntry || spec.ownsEntry(pc)) && unit.siteTables.entries.count(pc))
     return planEntryBlock(unit, pc);
+  if (const RegionUnits *region = regionCovering(pc))
+    return regionDispatch(*region, pc);
   if (!plan_->stores.empty() && pc >= 0xD000)
     return upperDispatch(pc, 0);
   return planAbort(pc_, kUnknownPCText, pc);
@@ -68,7 +90,86 @@ BasicBlock *GenIR::resolvePlan(uint16_t pc) {
       return upperDispatch(pc, static_cast<uint8_t>(1 + store->storeId));
     return dispatchPlan(pc);
   }
+  // Inside a region version, an edge that stays in the region goes straight to
+  // the version's own entry, unless the body has a store that may change the
+  // region's signature: then it re-selects (Simple C's `recheck`).
+  if (curRegion_ && !bodyRecheck_) {
+    const auto &r = plan_->layout->plan->regions[curRegion_->regionIndex];
+    if (pc >= r.lo && pc <= r.hi) {
+      const UnitPlan &unit = curRegion_->units.at(curVersion_);
+      if (unit.siteTables.entries.count(pc))
+        return planEntryBlock(unit, pc);
+      return planAbort(
+          pc,
+          format("Unknown code address in region $%04X version %u: $%%04X", r.lo, curVersion_)
+              .c_str(),
+          pc);
+    }
+  }
   return dispatchPlan(pc);
+}
+
+BasicBlock *GenIR::regionDispatch(const RegionUnits &region, uint16_t pc) {
+  auto &slot = regionDispatches_[{region.regionIndex, pc}];
+  if (slot)
+    return slot;
+  const auto &r = plan_->layout->plan->regions[region.regionIndex];
+  const auto &signature = region.signature;
+  auto save = builder_.saveState();
+  slot = createBB(pc, true);
+  BasicBlock *block = slot;
+
+  // The signature table: its "bodies" are version ids. Versions without a unit
+  // that were installed select nothing, so they reach the fail abort.
+  auto [tableSlot, created] = regionTables_.try_emplace(region.regionIndex, 0);
+  if (created) {
+    VariantTable variants;
+    variants.name = format("region_%04x", r.lo);
+    variants.sites = signature.sites;
+    variants.entry = r.lo;
+    const size_t width = signature.sites.size();
+    for (size_t row = 0; row < signature.rowVersions.size(); ++row) {
+      variants.rows.emplace_back(
+          signature.values.begin() + row * width, signature.values.begin() + (row + 1) * width);
+      const int version = signature.rowVersions[row];
+      variants.rowBody.push_back(version);
+      const bool hasUnit = region.units.count(static_cast<uint32_t>(version)) != 0;
+      if ((hasUnit || !r.versions[version].installed) &&
+          std::find(variants.targetBodies.begin(), variants.targetBodies.end(), version) ==
+              variants.targetBodies.end())
+        variants.targetBodies.push_back(version);
+    }
+    tableSlot->second = static_cast<uint32_t>(module_->variantTables().size());
+    module_->variantTables().push_back(std::move(variants));
+  }
+  const VariantTable &table = module_->variantTables()[tableSlot->second];
+  const std::vector<int> targets = table.targetBodies;
+  const uint32_t tableIndex = tableSlot->second;
+
+  builder_.setInsertionBlock(block);
+  builder_.setAddress(pc);
+  auto *select = builder_.createSelectBody(
+      builder_.getLiteralU32(tableIndex),
+      planAbort(pc, "Unknown replacement region contents at $%04X", pc));
+  for (int version : targets) {
+    const auto unit = region.units.find(static_cast<uint32_t>(version));
+    if (unit == region.units.end()) {
+      select->pushOperand(planAbort(
+          pc,
+          format(
+              "Replacement region $%04X-$%04X entered before installation at $%%04X", r.lo, r.hi)
+              .c_str(),
+          pc));
+    } else if (unit->second.siteTables.entries.count(pc)) {
+      select->pushOperand(planEntryBlock(unit->second, pc));
+    } else {
+      select->pushOperand(planAbort(
+          pc,
+          format("Unknown code address in region $%04X version %u: $%%04X", r.lo, version).c_str(),
+          pc));
+    }
+  }
+  return block;
 }
 
 BasicBlock *GenIR::upperDispatch(uint16_t pc, uint8_t kind) {
@@ -153,8 +254,13 @@ void GenIR::genPlanEntry(const UnitPlan &unit, uint16_t pc, BasicBlock *entry) {
   }
 
   const StoreUnitPlan *store = storeOf(unit);
+  uint32_t version = 0;
+  const RegionUnits *region = regionOf(unit, &version);
+  std::string prefix = store ? store->prefix : std::string();
+  if (region)
+    prefix = format("r%04xv%u_", plan_->layout->plan->regions[region->regionIndex].lo, version);
   VariantTable variants;
-  variants.name = (store ? store->prefix : std::string()) + format("%04x", pc);
+  variants.name = prefix + format("%04x", pc);
   variants.upper = store != nullptr;
   variants.sites = table.addrs;
   variants.entry = pc;
@@ -178,6 +284,19 @@ void GenIR::genPlanEntry(const UnitPlan &unit, uint16_t pc, BasicBlock *entry) {
 void GenIR::genPlanBody(const UnitPlan &unit, int bodyId, BasicBlock *block) {
   const BodyView view = describeBody(unit, bodyId);
   curUnit_ = &unit;
+  curRegion_ = regionOf(unit, &curVersion_);
+  bodyRecheck_ = false;
+  if (curRegion_ && view.begin != view.end) {
+    // A store that may change the region's signature: every edge out of this
+    // body re-selects the version (Simple C sets `recheck`).
+    for (size_t i = view.begin; i < view.end; ++i) {
+      const CPUInst &inst = (*view.instructions)[i].second;
+      if (inst.kind != CPUInstKind::JSR && inst.kind != CPUInstKind::BRK &&
+          variant_plan::instructionWritesMemory(inst) &&
+          variant_plan::memoryWriteMayHitSuffix(inst, curRegion_->signature.sites))
+        bodyRecheck_ = true;
+    }
+  }
   bodyState_ = view.state;
   dynamicOperands_ = &unit.dynamicOperands;
   const uint16_t entry = view.block->entry;
@@ -229,8 +348,6 @@ void GenIR::genPlanBody(const UnitPlan &unit, int bodyId, BasicBlock *block) {
 
 Module *GenIR::runPlan(const GenerationPlan &plan, std::optional<bool> disk2ROM) {
   plan_ = &plan;
-  if (!plan.regions.empty())
-    throw std::runtime_error("IR generation does not support replacement regions yet");
 
   // Decimal mode code is needed unless every recording says it was never set.
   decimalPossible_ = false;

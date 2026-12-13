@@ -171,6 +171,9 @@ for opt in -O0 -O1 -O3; do
 done
 bash language-card-fail-test.sh "$bin"
 bash generation-region-fail-test.sh "$bin"
+for opt in -O0 -O1 -O3; do
+  bash generation-region-fail-test.sh "$bin" irc1 $opt
+done
 
 # Common IR behavior without language-card mode: recorded operand changes,
 # BRK/RTI with a ROM vector, and fall-through across $FFFF.

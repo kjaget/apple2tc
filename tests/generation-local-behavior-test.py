@@ -145,14 +145,19 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
     if name in region_expectations:
         versions, summary = region_expectations[name]
         text = result.stdout.decode()
-        if text.count("static bool region_6000_v") != versions or summary not in text:
+        if backend == "irc1":
+            if "s_sites_region_6000" not in text or summary not in text:
+                failures.append(f"{name}: unexpected region emission")
+                return
+        elif text.count("static bool region_6000_v") != versions or summary not in text:
             failures.append(f"{name}: unexpected region emission")
             return
-        if name == "region-self-store" and "recheck = true;" not in text:
+        if backend == "simple-c" and name == "region-self-store" and \
+                "recheck = true;" not in text:
             failures.append(f"{name}: signature store did not request a recheck")
             return
         compiled = subprocess.run(
-            ["cc", "-std=c11", "-Wall", "-Werror", "-Wno-unused-function", "-Wno-unused-variable",
+            ["cc", C_STD, "-pthread", *(() if backend == "irc1" else ("-Wall", "-Werror")), "-Wno-unused-function", "-Wno-unused-variable",
              f"-I{tests.parent / 'include'}", "-fsyntax-only", "-x", "c", "-"],
             input=text, capture_output=True, text=True)
         if compiled.returncode:
@@ -392,10 +397,6 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
 with tempfile.TemporaryDirectory(prefix="apple2tc-local-behavior-") as directory:
     temp = pathlib.Path(directory)
     for case in cases:
-        # TODO(I7): replacement regions are not generated as IR yet.
-        if backend == "irc1" and case[0] in region_expectations:
-            print(f"SKIP: {case[0]} (replacement regions in IR arrive in Stage I7)")
-            continue
         run_case(*case, temp)
 
 if failures:
