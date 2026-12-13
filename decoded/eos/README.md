@@ -25,12 +25,11 @@ power-on state and cannot discover code loaded into card RAM later.
 Record from `build`:
 
 ```shell
-tools/a2run/a2run --collect --from-rom --preload --frames=5000 --out=eos.json \
+../../build/tools/a2run/a2run --collect --from-rom --frames=500000 --out=eos.json \
   --key-file=eos.keys \
   --disk1=/home/ubuntu/eos/EOS_Crack/d1_boot.dsk \
   --disk2=/home/ubuntu/eos/EOS_Crack/d2_archive.dsk \
-  --disk2-alt=/home/ubuntu/eos/EOS_Crack/d3_mission.dsk \
-  /home/ubuntu/eos/trace_3_no_boring_gen2_gen01_block01_0000_0001.b33
+  --disk2-alt=/home/ubuntu/eos/EOS_Crack/d3_mission.dsk
 ```
 
 Generate Simple C without `--language-card`. The generator emits per-store

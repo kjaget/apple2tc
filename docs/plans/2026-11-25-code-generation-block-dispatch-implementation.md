@@ -1,3 +1,9 @@
+Note - this doc is mostly obsolete at this point. Any information
+which is contradicted by newer docs is liekly wrong. It is kept mainly
+as an historical doc showing the motivation for the current implementation
+rather than the details of the existing code. 2026-11-26-code-generation-local-validity-implementation.md
+is a summary of the actual current code.
+
 # Generation-aware Simple C: block-oriented dispatch implementation plan
 
 Status: **Iterations through the shared dispatcher in Iteration 7 have been

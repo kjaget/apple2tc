@@ -108,8 +108,13 @@ Define one clear count contract:
 * omitted means consume all;
 * N above the available count is either rejected or diagnosed and capped, but
   never silently renamed as an exact prefix;
-* multiple files receive independent limits unless a reviewed syntax adds
-  per-file limits;
+* multiple files receive the same limit if only N is provided
+* --run-data-generations=N,M,O,P can be used to specify different limits
+  for different --run-data input files (N, M, O, P, ... map to data files
+  in the order --run-data files are provided on the command line)
+   * does this motivate a change to multiple --run-data file syntax - e.g.
+     move to --run-data=1.json,2.json,3.json so the mapping is more obvious
+     (and there's less typing for the end user)
 * generation-indexed evidence and aliases remain aligned;
 * global `FirstInstructions`, `Branches` and `BranchTargets` retain the
   recording-wide semantics of `runtrim.py`;
@@ -144,7 +149,7 @@ or `--generations` only as a clearly labeled fallback. Verify two independent
 runs, record the strongest reproducibility actually achieved, and document
 missing EOS/external inputs without copying private data into the repository.
 
-### 1.5 Handle Ctrl characters in windowed keyboard input
+### 1.5 Handle Ctrl characters in windowed keyboard input - done
 
 Trace `a2emu` keyboard events through the shared host input path. Translate
 Ctrl+A through Ctrl+Z to ASCII `0x01` through `0x1A`, with special attention to
@@ -365,7 +370,8 @@ Specify how:
 Replace generation-specific `$D000-$FFFF` special cases with a narrow
 memory-mapping abstraction shared by planner and runtime access. Do not expose
 the language-card implementation as repeated ad-hoc conditionals in
-`PrintSimpleC.cpp`.
+`PrintSimpleC.cpp`. As much as possible, reuse the existing a2io language_card
+code rather than reimplmeneting that support for apple2tc use.
 
 Route generated peeks, pokes and instruction-body selection through the same
 state transition semantics as `a2io`:
