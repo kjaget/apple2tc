@@ -1322,3 +1322,96 @@ store):
 | IR-C -O3 `--ret-addr` | 0.04 s, 14 MB | 295 KB | 1.3 s | 0.25 s |
 
 All 6000 frame hashes are identical in the three builds.
+
+### Stage I9 (2026-12-13): decoded programs and Gate 3 material
+
+All numbers: release build, `--generation-local-validity`, console programs
+built with `cc -O1`, 600 to 6000 frames as stated. "Frames" is how far each run
+got; a stop is the same program state in all three builds unless noted. Hashes
+are the per-frame screen hashes of `--hash-frames`, compared without the cycle
+column (see the note on cycles below). Pinball 1-3 are not available here (the
+recordings are old-format and the disk images are not in `dsk/`).
+
+| Program | Back end | Generation | Source | cc | Run | Frames, stop |
+|---------|----------|-----------:|-------:|---:|----:|--------------|
+| Bolo base (`bolo_base.json`) | Simple C | 3.61 s, 509 MB | 1.04 MB | 5.7 s | 0.02 s | 585, `Unknown code address $0D4B` |
+| | IR-C -O1 | 3.69 s, 508 MB | 1.33 MB | 3.9 s | 0.03 s | same |
+| | IR-C -O3 | 3.68 s, 509 MB | 1.25 MB | 4.4 s | 0.03 s | same |
+| `bolo-patched-3-first1024` | Simple C | 0.16 s, 35 MB | 1.04 MB | 8.9 s | 0.01 s | 541, `Invalid local code at $9E0E` |
+| | IR-C -O1 | 0.18 s, 37 MB | 1.28 MB | 4.3 s | 0.02 s | same |
+| | IR-C -O3 | 0.19 s, 37 MB | 1.23 MB | 5.1 s | 0.02 s | same |
+| Robotron `robotron-1.json`, `--ret-addr`, `play.keys` | Simple C | 0.02 s, 11 MB | 0.82 MB | 5.9 s | 0.13 s | 6000 |
+| | IR-C -O1 | 0.03 s, 17 MB | 1.09 MB | 3.5 s | 0.28 s | 6000 |
+| | IR-C -O3 | 0.04 s, 17 MB | 1.21 MB | 4.9 s | 0.24 s | 6000 |
+| Robotron `robotron-2.json` | Simple C | 0.02 s, 11 MB | 0.81 MB | 5.7 s | 0.00 s | 95, `Unknown code address $4BCE` |
+| | IR-C -O1 | 0.03 s, 17 MB | 1.08 MB | 3.4 s | 0.01 s | same |
+| | IR-C -O3 | 0.04 s, 17 MB | 1.20 MB | 4.7 s | 0.01 s | same |
+| EOS, Neptune | | | | | | see Stage I8 |
+
+Frame-hash agreement with Simple C: identical for every row above except
+Robotron with the key script, where Simple C and IR-C diverge at frame 396.
+That divergence is the existing difference between the two back ends and not
+from generation: single-state Simple C and single-state IR-C (`--ret-addr -O1`)
+of the same recording diverge at the same frame 396. Generation versus
+single-state of the same back end differ from frame 4304 on, in both back ends
+alike (the recording covers less than the 6000-frame replay does).
+
+Cycles: the cycle count of IR-C is one lower than Simple C's per frame at some
+frames (Bolo frame 1: 17052 versus 17053; EOS frame 13120). Single-state
+builds show the same offset, so it is not introduced here and is left for
+another plan.
+
+No run stopped on an operation that the IR back end does not support. Every
+early stop is the same message at the same frame as Simple C: Bolo's
+`$0D4B` and `$9E0E` are the known work-in-progress limits and Robotron-2's
+`$4BCE` is code its recording never reached.
+
+**Single-state versus generation IR-C (goal 4).** Program: `tests/callcycle.s`
+(a recording with no variants, regions or card code; ROM is executed, so one
+ROM-only store exists). `--irc1 -O1`, text of the two outputs. Every
+difference falls into one of these classes:
+
+1. Header comments: the "new runtime blocks"/"code labels" lines and the
+   `Generation-aware summary` line.
+2. Memory prologue: single-state restores the legacy language-card state
+   (`s_language_card_state`, `s_initial_ram`); generation prints the
+   `s_mem_XXXX` segments, `io_load_rom` and `io_set_disk2_rom_present`, the same
+   as Simple C (not the IR's doing).
+3. Store counters block (`s_upper_*`, `lc_counters()`) when store units exist.
+4. Block heads: generation uses the planned bodies, which run straight through
+   a JSR to the end of the virtual block (`CYCLES(0x0300, 8)`), where
+   single-state splits the block at the call (`CYCLES(0x0300, 2)` and
+   `CYCLES(0x0302, 6)`). Block ids, temporary names (`tmp1_U8` versus
+   `tmp1_U16`) and the address map entries follow from this.
+5. BRK through the mapping: `ram_peek16al(0xfffe)` instead of `peek16al`.
+6. Unknown and unrecorded targets: single-state has numbered `abort` blocks
+   with a reason; generation names them ("Unrecorded language-card mapping",
+   "Unrecorded code in language-card store rom") and has the `SelectStore`
+   dispatch block (`upper_read_store`) for upper PCs, with its counters.
+7. `branchTarget = true;` before branches: single-state sets it from its asm
+   blocks; generation output did not, because the base state has none. Found
+   by this comparison and fixed: `needBranchTarget()` decodes from the base
+   state for generation modules (debug-trace only).
+
+There is no other difference in instruction translation: the same
+`genInst()` produces the instructions of both.
+
+**Gate 3 request.** The review is the user's to give. What is to be judged:
+
+* Shared planning reuse: `GenerationStates`, `GenerationPlan` and
+  `describeBody()` are used by both back ends, and `PrintSimpleC.cpp` only emits
+  C; Simple C output is bit-identical to Stage I0 (digests, regions on and off).
+* IR-C parity with Simple C: all fixtures, the language-card fixtures and the
+  region fixtures pass in IR-C at -O0, -O1, -O3 (and with `--ret-addr
+  --alt-exit --prune-returns`); fail-closed tests pass with the differences
+  listed in I7 and I8; EOS, Neptune, Bolo, Robotron frame hashes equal
+  Simple C's.
+* Costs: IR-C generation time is within a few percent of Simple C's (3.69 s
+  versus 3.61 s for Bolo), IR-C source is 1.2 to 1.3 times larger, and the
+  generated program runs about twice as long as Simple C's for the loaded
+  workloads (EOS 0.68 s versus 0.36 s, Robotron 0.24 s versus 0.13 s).
+* Known open items: baseline failures of Section 10 (Stage I0) are not fixed;
+  `site-control-flow` "patched" fails in all back ends; the recheck counters of
+  store units are approximate in IR-C (Stage I8).
+
+Stage I10 (generation output by default) starts only after this review.

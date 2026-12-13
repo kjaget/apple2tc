@@ -666,7 +666,10 @@ bool IRC1::needBranchTarget(Instruction *inst) {
   if (*inst->getAddress() > 0xFFFF)
     return false;
   uint16_t addr = *inst->getAddress();
-  if (!mod_->getDisas()->cfindAsmBlockContaining(addr))
+  // Generation output has no asm blocks to find; it decodes from the base
+  // state, which is exact for every non-variable instruction and only drives a
+  // debug trace flag for the others.
+  if (mod_->headerComment().empty() && !mod_->getDisas()->cfindAsmBlockContaining(addr))
     return false;
   CPUInst opc = mod_->getDisas()->decodeCode(addr);
   if (!instIsBranch(opc.kind, opc.addrMode))
