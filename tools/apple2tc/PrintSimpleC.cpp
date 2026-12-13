@@ -157,7 +157,8 @@ static bool simpleCInstFallsThrough(CPUInst inst) {
 static bool validLocalBlock(const CompactAsmBlock &block, Disas &state, uint16_t entry);
 static bool introducedBlockIsStable(
     const Disas &base, const std::vector<Disas *> &states, const Disas &source,
-    const CompactAsmBlock &sourceBlock);
+    const CompactAsmBlock &sourceBlock, const variant_plan::OpcodeEvidence &evidence,
+    const std::set<uint16_t> &dynamicOperands);
 
 void Disas::printSimpleCPrologue(FILE *f, std::optional<bool> disk2ROM) {
   fprintf(f, "\n#include \"apple2tc/system-inc.h\"\n\n");
@@ -184,6 +185,53 @@ void Disas::printSimpleCPrologue(FILE *f, std::optional<bool> disk2ROM) {
   fprintf(f, "}\n");
 }
 
+/// Generation output starts from the recorded starting RAM, not from the planning
+/// image. The planning image also holds bytes seeded from first-observed
+/// instructions that the program has not loaded yet, and a program may read
+/// those addresses before it loads them. The host fills RAM with $FF before
+/// init_emulated() runs, so only runs of other bytes are emitted.
+static std::vector<std::pair<uint16_t, uint16_t>> recordedStartRuns(
+    const std::vector<uint8_t> &mainRAM) {
+  std::vector<std::pair<uint16_t, uint16_t>> runs;
+  const unsigned size = static_cast<unsigned>(mainRAM.size());
+  for (unsigned addr = 0; addr < size;) {
+    if (mainRAM[addr] == 0xFF) {
+      ++addr;
+      continue;
+    }
+    const unsigned from = addr;
+    unsigned end = addr + 1;
+    // Absorb short runs of $FF; separate memcpy ranges cost more than the bytes.
+    for (unsigned scan = end; scan < size && scan - end < 8; ++scan)
+      if (mainRAM[scan] != 0xFF)
+        end = scan + 1;
+    addr = end;
+    runs.emplace_back(static_cast<uint16_t>(from), static_cast<uint16_t>(end - from));
+  }
+  return runs;
+}
+
+std::vector<Disas::StartRange> Disas::startImage() const {
+  std::vector<StartRange> image;
+  if (!useRecordedStartRAM()) {
+    for (const auto &mr : memRanges_)
+      image.push_back({mr.from, static_cast<unsigned>(mr.to - mr.from + 1), nullptr});
+    return image;
+  }
+  const auto &mainRAM = runData_->languageCardStart->mainRAM;
+  for (const auto &[from, len] : recordedStartRuns(mainRAM))
+    image.push_back({from, len, mainRAM.data() + from});
+  for (const auto &mr : memRanges_)
+    if (mr.from >= 0xC000)
+      image.push_back({mr.from, static_cast<unsigned>(mr.to - mr.from + 1), nullptr});
+  return image;
+}
+
+bool Disas::useRecordedStartRAM() const {
+  return generationMode_ && !languageCard_ && runData_ && runData_->languageCardStart &&
+      !runData_->languageCardStart->powerOn && runData_->languageCardStart->mainRAM.size() == 0xC000;
+}
+
 void Disas::printMemoryDeclarations(FILE *f) {
   if (languageCard_) {
     if (runData_->languageCardStart->powerOn)
@@ -193,11 +241,10 @@ void Disas::printMemoryDeclarations(FILE *f) {
       fprintf(f, "static const uint8_t s_initial_ram[0xc000];\n");
     }
   }
-  for (auto const &mr : memRanges_) {
+  for (const auto &mr : startImage()) {
     if (languageCard_ && !runData_->languageCardStart->powerOn)
       continue;
-    unsigned len = mr.to - mr.from + 1;
-    fprintf(f, "static const uint8_t s_mem_%04x[0x%04x];\n", mr.from, len);
+    fprintf(f, "static const uint8_t s_mem_%04x[0x%04x];\n", mr.from, mr.len);
   }
 }
 
@@ -213,12 +260,11 @@ void Disas::printMemoryInitialization(FILE *f) {
     if (!start.powerOn)
       fprintf(f, "  memcpy(s_ram, s_initial_ram, 0xc000);\n");
   }
-  for (auto const &mr : memRanges_) {
-    unsigned len = mr.to - mr.from + 1;
+  for (const auto &mr : startImage()) {
     if (languageCard_ &&
         (!runData_->languageCardStart->powerOn || mr.from >= 0xD000))
       continue;
-    fprintf(f, "  memcpy(s_ram + 0x%04x, s_mem_%04x, 0x%04x);\n", mr.from, mr.from, len);
+    fprintf(f, "  memcpy(s_ram + 0x%04x, s_mem_%04x, 0x%04x);\n", mr.from, mr.from, mr.len);
   }
   if (!languageCard_)
     fprintf(f, "  io_load_rom(s_ram + 0xd000, 0x3000);\n");
@@ -261,17 +307,17 @@ void Disas::printMemoryDefinitions(FILE *f) {
     }
     fprintf(f, "\n};\n");
   }
-  for (auto const &mr : memRanges_) {
+  for (const auto &mr : startImage()) {
     if (languageCard_ && !runData_->languageCardStart->powerOn)
       continue;
-    unsigned len = mr.to - mr.from + 1;
+    const unsigned len = mr.len;
     fprintf(f, "static const uint8_t s_mem_%04x[0x%04x] = {", mr.from, len);
-    for (uint16_t i = 0; i != len; ++i) {
+    for (unsigned i = 0; i != len; ++i) {
       if (i % 16 == 0)
         fprintf(f, "\n  ");
       else
         fputc(' ', f);
-      fprintf(f, "0x%02X", peek(mr.from + i));
+      fprintf(f, "0x%02X", mr.recorded ? mr.recorded[i] : peek(static_cast<uint16_t>(mr.from + i)));
       if (i != len - 1)
         fputc(',', f);
     }
@@ -438,8 +484,14 @@ static UnitPlan planUnit(
   std::map<uint16_t, std::set<uint8_t>> entryOpcodes;
   for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex)
     for (const auto &virtualBlock : planner.virtualBlocks[stateIndex])
-      if (states[stateIndex]->canDecodeCode(virtualBlock.entry))
-        entryOpcodes[virtualBlock.entry].insert(states[stateIndex]->peek(virtualBlock.entry));
+      if (states[stateIndex]->canDecodeCode(virtualBlock.entry)) {
+        const uint8_t opcode = states[stateIndex]->peek(virtualBlock.entry);
+        if (variant_plan::isUnexecutedUnmappedEntryOpcode(
+                sharedEvidence, virtualBlock.entry,
+                states[stateIndex]->memoryWritability(virtualBlock.entry).has_value(), opcode))
+          continue;
+        entryOpcodes[virtualBlock.entry].insert(opcode);
+      }
 
   const auto markUnsupported = [&](uint16_t entry, const std::string &reason) {
     unsupported.try_emplace(entry, reason);
@@ -526,7 +578,8 @@ static UnitPlan planUnit(
     if (table != siteTables.entries.end() &&
         table->second.kind == variant_plan::SiteTableKind::Table)
       continue;
-    if (!introducedBlockIsStable(base, states, *source.first, *source.second))
+    if (!introducedBlockIsStable(base, states, *source.first, *source.second, sharedEvidence,
+                                  dynamicOperands))
       markUnsupported(entry, "introduced block is not stable across states");
     else
       introducedBlockSources.emplace(entry, source.first);
@@ -1606,18 +1659,41 @@ static bool validLocalBlock(const CompactAsmBlock &block, Disas &state, uint16_t
 
 static bool introducedBlockIsStable(
     const Disas &base, const std::vector<Disas *> &states, const Disas &source,
-    const CompactAsmBlock &sourceBlock) {
+    const CompactAsmBlock &sourceBlock, const variant_plan::OpcodeEvidence &evidence,
+    const std::set<uint16_t> &dynamicOperands) {
+  // A state whose byte at the entry is one the recording never executed there
+  // has not loaded this code yet (an empty overlay region). It cannot run the
+  // block, and entering it anyway fails the fixed-entry opcode check.
+  const uint16_t entry = static_cast<uint16_t>(sourceBlock.addr());
+  const auto holdsBlock = [&](const Disas &state) {
+    // A state holding an opcode here that the recording never executed (while
+    // it executed another) is another program's bytes or data. The site tables
+    // ignore such states as well: they have no virtual block at the entry.
+    const auto executed = evidence.executedOpcodes.find(entry);
+    return executed == evidence.executedOpcodes.end() ||
+        !variant_plan::hasExecutedValidOpcode(executed->second) ||
+        executed->second.count(state.peek(entry)) != 0;
+  };
   for (const auto &[pc, instruction] : sourceBlock.instructions(&source))
     for (unsigned offset = 0; offset < instruction.size; ++offset) {
+      // A dynamic operand is read at run time, so its value does not change the body.
+      if (offset > 0 && dynamicOperands.count(pc))
+        continue;
       const uint16_t address = static_cast<uint16_t>(pc + offset);
       const uint8_t expected = source.peek(address);
       const auto expectedWritability = source.memoryWritability(address);
-      if (base.peek(address) != expected ||
-          base.memoryWritability(address) != expectedWritability)
+      // A byte the state does not know (unmapped: never recorded, not seeded)
+      // does not contradict the source; only a known, different byte does.
+      const auto conflicts = [&](const Disas &state) {
+        const auto writability = state.memoryWritability(address);
+        if (!writability.has_value() && expectedWritability.has_value())
+          return false;
+        return state.peek(address) != expected || writability != expectedWritability;
+      };
+      if (holdsBlock(base) && conflicts(base))
         return false;
       for (const Disas *state : states)
-        if (state->peek(address) != expected ||
-            state->memoryWritability(address) != expectedWritability)
+        if (holdsBlock(*state) && conflicts(*state))
           return false;
     }
   return true;

@@ -428,10 +428,35 @@ int main() {
       !requireDistinctBody(changedInstructionPC, bodyBlock, {0x0400}) ||
       !requireDistinctBody(bodyInstructions, changedSuccessors, {0x0400}) ||
       !requireDistinctBody(bodyInstructions, changedMisalignment, {0x0400}) ||
-      !requireDistinctBody(bodyInstructions, changedInvalidity, {0x0400}) ||
       !requireDistinctBody(bodyInstructions, changedLength, {0x0400})) {
     std::cerr << "body identity omitted a static instruction or control-flow property\n";
     return EXIT_FAILURE;
+  }
+  // Invalidity says that the block falls into an invalid successor. The emitted
+  // body is the same instructions, so it is not part of the identity.
+  if (requireDistinctBody(bodyInstructions, changedInvalidity, {0x0400})) {
+    std::cerr << "invalidity of the successor must not distinguish bodies\n";
+    return EXIT_FAILURE;
+  }
+  // A dynamic operand's recorded target is read at run time (JMP, JSR, branch).
+  {
+    auto jmpBlock = bodyBlock;
+    jmpBlock.instructionEnd = 1;
+    jmpBlock.successorCount = 1;
+    const std::vector<variant_plan::Instruction> jmp{
+        {0x0400, instruction(CPUInstKind::JMP, CPUAddrMode::Abs, 0x1234, 3)}};
+    auto other = jmp;
+    other[0].second.operand = 0x5678;
+    auto otherBlock = jmpBlock;
+    otherBlock.successors = {0x5678, 0};
+    jmpBlock.successors = {0x1234, 0};
+    if (!sameBodyKey(variant_plan::makeBodyKey(jmp, jmpBlock, {0x0400}),
+                     variant_plan::makeBodyKey(other, otherBlock, {0x0400})) ||
+        sameBodyKey(variant_plan::makeBodyKey(jmp, jmpBlock, {}),
+                    variant_plan::makeBodyKey(other, otherBlock, {}))) {
+      std::cerr << "a dynamic JMP target must not distinguish bodies, a static one must\n";
+      return EXIT_FAILURE;
+    }
   }
 
   variant_plan::BodyInventory bodies;
@@ -600,9 +625,9 @@ int main() {
   const auto greedyTable = buildTable(
       {0x0C00, 0x0C01, 0x0C02, 0x0C03}, greedyObservations);
   if (greedyTable.kind != variant_plan::SiteTableKind::Table ||
-      greedyTable.addrs != std::vector<uint16_t>{0x0C01, 0x0C03} ||
+      greedyTable.addrs != std::vector<uint16_t>{0x0C00, 0x0C02} ||
       greedyTable.rows.size() != 4) {
-    std::cerr << "greedy site reduction must retain the same ascending-address key\n";
+    std::cerr << "greedy site reduction must retain the lowest-address key\n";
     return EXIT_FAILURE;
   }
 
@@ -630,9 +655,9 @@ int main() {
   if (unionSites != std::vector<uint16_t>{0x0D00, 0x0D01, 0x0D02} ||
       alignedObservations.bytes != std::vector<uint8_t>{0x10, 0x11, 0x12, 0x20, 0x21, 0x22} ||
       unionTable.kind != variant_plan::SiteTableKind::Table ||
-      unionTable.addrs != std::vector<uint16_t>{0x0D02} ||
-      unionTable.rows.size() != 2 || unionTable.rows.at({0x12}) != 10 ||
-      unionTable.rows.at({0x22}) != 11) {
+      unionTable.addrs != std::vector<uint16_t>{0x0D00} ||
+      unionTable.rows.size() != 2 || unionTable.rows.at({0x10}) != 10 ||
+      unionTable.rows.at({0x20}) != 11) {
     std::cerr << "site union rows must read every byte at its aligned address without fallback\n";
     return EXIT_FAILURE;
   }

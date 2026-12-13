@@ -338,6 +338,21 @@ inline bool isUnexecutedInvalidEntryOpcode(
   return hasExecutedValidOpcode(observed->second);
 }
 
+/// True when a state has no recorded content at `entry` (unmapped: never seen
+/// and not seeded, so it reads as the initial fill) and the recording executed a
+/// valid opcode there. A state that has not loaded the code yet (an empty overlay
+/// region) is like this; it cannot run the entry. If it does at run time, the
+/// fixed-entry check fails closed. A byte that is known (the recording wrote it)
+/// is never discarded here, since that is a real variant.
+inline bool isUnexecutedUnmappedEntryOpcode(
+    const OpcodeEvidence &evidence, uint16_t entry, bool entryKnown, uint8_t opcode) {
+  if (entryKnown)
+    return false;
+  const auto observed = evidence.executedOpcodes.find(entry);
+  return observed != evidence.executedOpcodes.end() && !observed->second.count(opcode) &&
+      hasExecutedValidOpcode(observed->second);
+}
+
 inline bool isUnexecutedInvalidOpcode(
     const OpcodeEvidence &evidence, uint16_t pc, uint8_t opcode) {
   if (decodeOpcode(opcode).kind != CPUInstKind::INVALID)
@@ -441,7 +456,25 @@ inline BodyKey makeBodyKey(
   successors.reserve(block.successorCount);
   for (uint8_t i = 0; i < block.successorCount; ++i)
     successors.push_back(block.successors[i]);
-  BodyKey key{{}, std::move(successors), block.misaligned, block.invalid};
+  // A block ending in an absolute JMP or JSR whose operand is dynamic reads its target
+  // at run time; the target recorded for one state is not part of the body.
+  if (block.instructionBegin < block.instructionEnd) {
+    const auto &[lastPC, last] = instructions[block.instructionEnd - 1];
+    if ((last.kind == CPUInstKind::JMP || last.kind == CPUInstKind::JSR) &&
+        last.addrMode == CPUAddrMode::Abs &&
+        dynamicOperands.count(lastPC))
+      successors.clear();
+  }
+  // Likewise a conditional branch with a dynamic operand: its taken target.
+  if (block.instructionBegin < block.instructionEnd && successors.size() == 2) {
+    const auto &[lastPC, last] = instructions[block.instructionEnd - 1];
+    if (last.addrMode == CPUAddrMode::Rel && dynamicOperands.count(lastPC))
+      successors[1] = 0;
+  }
+  // `invalid` says that the block falls into an invalid successor. The body is
+  // the same instructions either way (the successor is dispatched by its own
+  // entry), so it must not make two otherwise equal bodies differ.
+  BodyKey key{{}, std::move(successors), block.misaligned, false};
   key.insts.reserve(block.instructionEnd - block.instructionBegin);
   for (size_t i = block.instructionBegin; i < block.instructionEnd; ++i) {
     const auto &[pc, inst] = instructions[i];
@@ -586,7 +619,12 @@ inline EntrySiteTable buildEntrySiteTable(
     result.unsupportedReason = "site bytes do not distinguish bodies";
     return result;
   }
-  for (size_t site = 0; site < siteAddresses.size(); ++site) {
+  // Try to drop the highest addresses first, so the sites that stay are the
+  // lowest ones: the entry opcode is inside every body of the entry, while a
+  // later site may lie beyond the end of one body, where its byte in a state is
+  // arbitrary and a run-time row match would depend on it.
+  for (size_t reverse = siteAddresses.size(); reverse-- > 0;) {
+    const size_t site = reverse;
     const auto selected =
         std::lower_bound(reducedSites.begin(), reducedSites.end(), site);
     if (selected == reducedSites.end() || *selected != site)

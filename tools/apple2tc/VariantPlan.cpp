@@ -24,7 +24,23 @@ bool hasUnexecutedInvalidEntryOpcode(
     const Disas &state, uint16_t entry, const Instruction &firstInstruction,
     const OpcodeEvidence &evidence) {
   return isUnexecutedInvalidEntryOpcode(
-      evidence, entry, firstInstruction.first, state.observedOpcodeByte(entry));
+             evidence, entry, firstInstruction.first, state.observedOpcodeByte(entry)) ||
+      (firstInstruction.first == entry &&
+       isUnexecutedUnmappedEntryOpcode(
+           evidence, entry, state.memoryWritability(entry).has_value(),
+           state.observedOpcodeByte(entry)));
+}
+
+/// True if some byte of the block is unmapped in the state: never recorded and
+/// not seeded. The state holds only a fragment of the code (an overlay region
+/// that is still empty), so its body is truncated by unknown bytes.
+template <typename Iterator>
+bool hasUnmappedByte(const Disas &state, Iterator begin, Iterator end) {
+  for (auto instruction = begin; instruction != end; ++instruction)
+    for (unsigned offset = 0; offset < instruction->second.size; ++offset)
+      if (!state.memoryWritability(static_cast<uint16_t>(instruction->first + offset)).has_value())
+        return true;
+  return false;
 }
 
 template <typename Iterator>
@@ -257,6 +273,28 @@ SiteTableInventory buildSiteTables(
   SiteTableInventory inventory;
   // Visits each supported virtual block. Both passes use this so filtering and
   // body IDs are classified identically.
+  // Entries that some state holds completely. Observations from a state that
+  // knows only part of such a block are dropped (see hasUnmappedByte).
+  std::set<uint16_t> fullyMappedEntries;
+  for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex)
+    for (const auto &virtualBlock : planner.virtualBlocks[stateIndex]) {
+      if (!states[stateIndex]->canDecodeCode(virtualBlock.entry))
+        continue;
+      const auto range = planner.instructionRange(stateIndex, virtualBlock);
+      if (!hasUnmappedByte(*states[stateIndex], range.first, range.second))
+        fullyMappedEntries.insert(virtualBlock.entry);
+    }
+  // A source block decoded from a misaligned start (AAB9 inside AAB8's code)
+  // or from unloaded bytes can contain an entry that another block decodes
+  // validly. Its invalid body must not compete with the valid one.
+  std::set<uint16_t> validEntries;
+  std::set<std::pair<size_t, uint16_t>> validStateEntries;
+  for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex)
+    for (const auto &virtualBlock : planner.virtualBlocks[stateIndex])
+      if (!virtualBlock.invalid) {
+        validEntries.insert(virtualBlock.entry);
+        validStateEntries.emplace(stateIndex, virtualBlock.entry);
+      }
   const auto visitObservations = [&](auto &&visit) {
     for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
       if (bodies.stateBodyIds[stateIndex].size() !=
@@ -279,6 +317,26 @@ SiteTableInventory buildSiteTables(
                          state, virtualBlock.entry, *instructionRange.first, evidence) ||
               hasUnexecutedInvalidOpcode(
                   state, instructionRange.first, instructionRange.second, evidence);
+        if (!filtered && virtualBlock.invalid && validEntries.count(virtualBlock.entry)) {
+          // A lone BRK reads as an invalid block but is a real opcode (it can be
+          // the other version of a patched stub); only drop a block that decodes
+          // an invalid instruction, or one the same state also decodes validly.
+          const bool decodesInvalid = std::any_of(
+              instructionRange.first, instructionRange.second,
+              [](const auto &entry) { return entry.second.kind == CPUInstKind::INVALID; });
+          if (decodesInvalid || validStateEntries.count({stateIndex, virtualBlock.entry}))
+            filtered = true;
+        }
+        if (!filtered && fullyMappedEntries.count(virtualBlock.entry) &&
+            hasUnmappedByte(state, instructionRange.first, instructionRange.second)) {
+          // Only a fragment seeded from executed instructions: its entry opcode
+          // was executed. An opcode the recording never executed here is a
+          // different version of the code, not a fragment.
+          const auto executed = evidence.executedOpcodes.find(virtualBlock.entry);
+          if (executed != evidence.executedOpcodes.end() &&
+              executed->second.count(state.peek(virtualBlock.entry)))
+            filtered = true;
+        }
         if (filtered)
           inventory.filteredUnexecutedEntries.emplace(stateIndex, virtualBlock.entry);
 

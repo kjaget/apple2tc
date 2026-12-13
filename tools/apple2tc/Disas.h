@@ -759,6 +759,14 @@ public:
                                   &streamedOpcodeEvidence,
                               const RegionLayout *layout = nullptr,
                               const std::map<uint8_t, std::vector<Disas *>> *storeViews = nullptr);
+  /// One range of the starting memory image that generation output emits.
+  struct StartRange {
+    uint16_t from;
+    unsigned len;
+    const uint8_t *recorded; ///< recorded bytes, or null to read the planning image
+  };
+  std::vector<StartRange> startImage() const;
+  bool useRecordedStartRAM() const;
   void printMemoryDeclarations(FILE *f);
   void printMemoryInitialization(FILE *f);
   void printMemoryDefinitions(FILE *f);

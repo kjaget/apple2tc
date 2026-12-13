@@ -1,8 +1,9 @@
 # Language-card generation: Phase 4 implementation plan
 
-Status (2026-12-12): Stages L0-L7, the Gate 4 change and review tasks T1-T8
-and T10 are implemented (Section 11). T9 and stages L8-L10 are blocked on
-follow-up Phase 3, G3 and G4 (Section 12 and 11.15).
+Status (2026-12-13): Stages L0-L7, the Gate 4 change and review tasks T1-T8
+and T10 are implemented (Section 11). T9 is closed: option 2 is not adopted
+(11.23). Stages L8-L10 are blocked on follow-up Phase 3 and G4 (Section 12 and
+11.15).
 This plan implements Phase 4 ("language-card generation") of the
 [generation follow-up plan](2026-12-11-generation-follow-up-plan.md#phase-4-language-card-generation).
 It builds on the unit machinery of the
@@ -2112,7 +2113,7 @@ the L0 baseline, so changes from L1-L4 on those inputs are not covered. Rebuild
 Neptune and Bolo.dsk recordings. Those recordings have no card segments, so
 the old build accepts them. Record the result here.
 
-### T9. Re-evaluate option 2 and LD6 with longer replays
+### T9. (closed, 11.23) Re-evaluate option 2 and LD6 with longer replays
 
 The 167-frame EOS window is almost all one loop. Once G3 or G4 give longer
 replays (EOS past `$09C8`, pinball play):
@@ -2132,3 +2133,272 @@ replays (EOS past `$09C8`, pinball play):
 * When T1-T5 are done, update 5.6 and 5.7: the shape there still shows a
   `recheck` flag, but the implementation reads the mapping at the end of
   every block (11.10).
+
+### 11.16 T9 attempted with the longer `decoded/eos/eos.json` (2026-12-13)
+
+The new recording has 13 generations and `LanguageCardTracking`. Generation
+works: `sources=1 generations=13 representatives=12 unsupported_entries=84
+lc_stores=4` (rom, bank1, bank2, high; bank1 is new), 0.18 s, 52 MB RSS. Store
+unsupported entries: rom 0, bank1 0, bank2 0, high 13. Region version 0 has 53.
+
+**T9 is still blocked.** The generated program stops at the same place as
+with the short recording: `Unsupported local generation at $09C8` after 167
+frames (region version 0, G3). Registers equal the interpreter's at the stop and
+`$D000-$FFFF` has no differing bytes; main RAM differs in 6165 bytes. The
+counters are the same one-loop window as 11.9 (`upper_dispatches=183
+upper_rechecks=341908 upper_recheck_exits=83 switch_accesses=0
+mapping_changes=0`), so they cannot decide option 2 or LD6. A longer recording
+does not help because the replay never gets past `$09C8`. T9 needs G3, which is
+outside this plan. Nothing was changed in the code.
+
+**L10 evidence check.** The recording has card-store segments larger than 58
+bytes (bank2 101 bytes at `$D374` in generation 8, bank1 80 bytes at `$D29C` in
+generation 9), but these are first loads, not replacements of code that already
+ran. L10 still needs a design review before work starts. L8 and L9 wait for G6.
+
+### 11.17 Why `$09C8` was unsupported, and what the EOS replay does now (2026-12-13)
+
+`$09C8` is in replacement region `$0912-$0BF8`, version 0 (generations 0-4). The
+region's first state (generation 0) is **before the overlay is loaded**. It holds
+only fragments seeded from the recording's first-observed instructions, and
+`$00` everywhere else. The planner treated that state as a state that runs the
+code, which caused every one of the region's 53 unsupported entries:
+
+* `unrecorded entry opcode variation`: the state reads `$00` (a valid BRK) at
+  the entry, the loaded states read `$0A`.
+* `introduced block is not stable across states`: the seeded state holds some
+  bytes of the block as different values (an operand byte that changed after
+  its first execution), or does not know them (unmapped).
+* `site bytes do not distinguish bodies`: the seeded state's body is cut short at
+  the first unmapped byte, so it differs from the full body with the same
+  (empty) site tuple. Also a JMP whose operand is dynamic: the successor recorded
+  for each state was part of the body key.
+
+Changes (all in `apple2tc`, output unchanged for every digest fixture and Bolo):
+
+1. `isUnexecutedUnmappedEntryOpcode()`: a state with no recorded content at the
+   entry (unmapped) and an opcode the recording never executed there is skipped
+   when collecting entry opcodes, site-table observations and introduced-block
+   stability. A *known* byte is never skipped (a first version of this change
+   dropped a real opcode variant in `generation-local-unrelated-store`; the
+   digests caught it).
+2. Site-table observations from a state whose block contains an unmapped byte
+   are dropped when another state holds the same entry fully, and the state's
+   entry opcode was executed (a seeded fragment, not a different version).
+   Bolo showed the executed-opcode condition is needed.
+3. `introducedBlockIsStable()` ignores dynamic operand bytes (read at run time)
+   and bytes a state does not know.
+4. `makeBodyKey()` leaves out the recorded successor of a block ending in an
+   absolute JMP with a dynamic operand.
+
+Result with the 500000-frame `eos.json`: region version 0 has 3 unsupported
+entries (was 53). The generated program now runs 218 frames (was 167) and stops
+at `$AAAE` (common unit, `site bytes do not distinguish bodies`). The same
+cause, a seeded early state, probably explains the other `$A8xx-$ABxx`
+entries (13 left in the common unit). Registers equal the interpreter's at the
+stop and `$D000-$FFFF` has no differing bytes. T9 is still blocked on that
+chain.
+
+`tests/run-tests.sh` stops at `P0.4 multi-source generated-C SHA-256` with the
+same hash with and without these changes, so that failure was there before
+this work. `variant-plan-test`, the generation-local and language-card behaviour
+tests pass and `generation-output-digest.sh` is identical to HEAD.
+
+### 11.18 The `$A8xx-$ABxx` entries (2026-12-13)
+
+Same cause as 11.17 (an early state that holds only seeded fragments or another
+program's bytes), plus three planner details. All in `apple2tc`:
+
+1. `introducedBlockIsStable()` skips a state whose entry byte is an opcode the
+   recording never executed there (`$3A`, `$AC`, `$45` where `$E6`, `$95`, `$F0`
+   ran). The generated code does not run such a state's bytes as this block.
+2. Site tables ignore an `invalid` source block when another block decodes the
+   same entry validly (AAB9 decoded inside AAB8's code, or unloaded bytes).
+3. `makeBodyKey()` leaves out the recorded successor of a block ending in an
+   absolute JMP/JSR or a relative branch with a dynamic operand. The emitter
+   reads that operand at run time, so bodies that differ only in the target are
+   one body.
+
+Result: common-unit unsupported entries 13 to 0; region version 0 has 2 left
+(`$092A`, `$0986`, "base block mismatch"). EOS now runs 2479 frames (was 218,
+originally 167) and stops with `Unknown code address: $000F`. The interpreter
+never reaches `$000F`, so the generated program went wrong earlier. The
+frame-hash sequences first disagree at frame 203 (the hashes differ in value
+from frame 0, so the comparison is by equivalence classes), and cycle counts
+differ by a few from frame 1. This is the G3 start-state/parity problem, not
+yet attributed to a cause. Dropping item 3 stops the replay at `$07DF` again, so
+it is needed.
+
+Digest set: identical to HEAD except the two Bolo inputs, which get simpler
+(`bolo_base` 1 unsupported entry to 0; `bolo-patched-3-first1024` 111 keyed
+entries to 73) because bodies that differed only in a dynamic JMP/JSR/branch
+target are merged. Not verified by replay. `generation-local-behavior-test.py`
+reports one failure, `site-control-flow`, which fails identically at HEAD.
+
+### 11.19 The frame-203 divergence (2026-12-13)
+
+Method: a temporary hook in `a2host_record_frame()` dumped RAM and video mode at
+frame N from both the interpreter and the generated program (removed again), plus
+`--trace`, `--trace-mem` and probes.
+
+* **Frames 0-202 and 203: the start-state seeding, not behaviour.** The generated
+  program's initial RAM holds 7345 bytes in `$0000-$BFFF` that the interpreter
+  has as `$FF` at frame 0 (code seeded from first-observed instructions: HGR page 2
+  `$45D6-$4843`, `$93xx-$9Fxx`, `$0F80-$0FBF`, text bytes `$05FE`, `$0778`). All 7345 are
+  generated non-`$FF` against interpreter `$FF`. The frame hash covers both text and
+  both hires pages, so it differs from frame 0, and changes class at 203 when the
+  interpreter's first write into that area happens. Starting the generated program
+  from the interpreter's frame-0 RAM makes the frame hashes equal from frame 0 to
+  112, and 2379 of 2479 frames equal in all.
+* **The remaining 100 hash differences are one-frame timing skew** (first at 113:
+  the generated frame ends 14 cycles later, after the disk boot ROM wrote `$0892`,
+  which the interpreter writes in the next frame). None persists.
+* **Whether the seeded bytes matter beyond the hash is open.** The program can
+  read them before the program loads them. This run gave the same result, but the
+  fix belongs in the emitted initial image (G3).
+* **The first real execution divergence is at hit 432 of `$9349`** (the task
+  switch, frame about 2146): zero-page `$9A` is `$46` in the generated program and `$45` in
+  the interpreter. `$9A` is popped from `$01F8` by the `$9300` switch, and the value
+  is a counter `$958F` increments (`$0049`: `$45` then `$46`). Control flow is the
+  same, the generated program is 22 cycles ahead, so this looks like a timing
+  dependent counter. It was not shown to be the cause of the later
+  `Unknown code address: $000F` at frame 2479, where the `$EA20` stub's
+  `JSR` operand holds `$000F` (the interpreter has `$9300`).
+
+### 11.20 True initial RAM and the `$000F` stub (2026-12-13)
+
+**Initial RAM.** Generation output now emits the recording's starting RAM
+(`LanguageCardStart.mainRAM`) as the initial image for `$0000-$BFFF`: only the runs
+that are not `$FF`, since the host fills RAM with `$FF` before `init_emulated()`.
+The planning image (first-observed bytes seeded into states) is still used for
+decoding but no longer for the start state. Recordings without `LanguageCardStart`
+(or with power-on state) keep the old emission. Every digest in
+`generation-output-digest.sh` changes, since all fixtures carry a
+`LanguageCardStart`. The behaviour tests that compare against the interpreter
+pass as before (`site-control-flow` and `run-tests.sh` P0.4 still fail as at HEAD).
+
+**The `$000F` stop was caused by one of my 11.18 changes**, not by timing. The
+`$EA1B` stub is `LDA #imm / STA $EA22 / BRK` in the interpreter's run and
+`JSR` in another. A lone BRK block reads as `invalid` (it falls into an invalid
+successor), and the rule that dropped invalid blocks when another state decodes
+the entry validly removed the BRK version, leaving only the JSR body with no
+check. Fixes: the rule drops an invalid block only if it decodes an
+`INVALID` instruction or the same state also decodes it validly; and `invalid`
+is no longer part of the body key, because it describes the successor, and
+bodies with the same instructions fall into it identically (this cleared the 13
+high-store unsupported entries).
+
+**Result for `eos.json` (500000-frame recording):** unsupported entries 84 to 2
+(both region `$092A`/`$0986`, "base block mismatch"). The generated program runs
+5044 frames (was 167). Frame hashes equal the interpreter's in 4740 of 5044 frames;
+the others are one to three frame timing skews (generated frames end up to 14
+cycles later). It then stops at `Invalid local code at $EB87`. Registers, the full
+64K and the mapping equal the interpreter's at that point. The interpreter runs
+`LDA #0 / STA $4031 ...` at `$EB87` (recorded as the first instruction there), but
+the HIGH view has only the `LDX abs` version (site table on `$EB95`, rows `$0C`
+and `$FF`): code that was written and executed between two saved generations has
+no representative state, so no body exists for it. This is the recording-coverage
+limit of 5.8, here exposed by an `UpperInstructionVariants` entry for `$EB87`
+(`$AE`) with the first observed opcode `$A9`, and is the next thing to decide.
+
+### 11.21 `$EB87`: the code was there, the site table chose a bad site (2026-12-13)
+
+The two options from 11.20 (bodies from `UpperInstructions`, or a collector
+change) turned out not to be needed. Generation 6 already holds the `LDA #0`
+version of `$EB87` (state 5 of the high unit), and state 11 holds the `LDX abs`
+version. Both bodies existed. The site table that told them apart used the byte
+at `$EB95` only: `$0C` selects the `LDX` body, `$FF` the `LDA` body. `$EB95` lies
+beyond the end of the `LDA` body, so `$FF` was whatever that state held there
+(unmapped). At run time it was `$92` and no row matched.
+
+`buildEntrySiteTable()` removed sites in ascending address order, so it kept the
+highest address. It now tries to remove the highest first and keeps the lowest,
+which is the entry opcode and is inside every body of the entry. The row
+selection for `$EB87` is now on `$EB87`. Three digests of the fixture set and the
+two Bolo inputs change; the unit tests `greedy site reduction` and `site union
+rows` change their expected key to match, and the body-identity test now states
+that the successor's invalidity and a dynamic JMP target do not distinguish
+bodies (11.20, 11.18).
+
+**Result.** The generated program runs 13121 frames of the 500000-frame
+recording's key script and stops at `Unrecorded code in language-card store high
+at $E66A`. The interpreter never runs `$E66A`.
+
+**Why the replay now differs.** The first persistent difference is a data value
+that depends on the schedule: at the 432nd task switch (`$9349`) the zero-page
+byte `$9A` is `$46` and `$45`, a count produced by the scan at `$954B-$9595`
+(`$49` incremented until it meets `$4A`). Control flow and registers agree for
+17725 task switches; at the 17726th the generated program picks another task.
+The generated program is a constant 22-24 cycles later than the interpreter at
+every `$9349` from the first hit (10794342 against 10794366), so something in
+the first frames shifts the whole schedule, which the program then amplifies. I
+did not find what. Candidates: frame-end granularity at the start (cycle diffs
+of 3, 8, 9 in frames 1-8), the disk controller's use of the cycle counter, and
+key delivery time. The run is then valid but different, and it leaves the
+recorded code, where it fails closed as designed.
+
+**Next.** Find the source of the initial 22-24 cycle offset. A fixture with
+disk reads at a known cycle count, compared between `a2run` and the generated
+build, would show if the disk model reads the cycle counter at block granularity.
+
+
+### 11.22 The schedule difference is the disk model seeing block-end cycles (2026-12-13)
+
+Corrects 11.21: the "constant 22-24 cycle offset" is a trace artifact (`--trace`
+stamps a generated block at its end and an interpreter instruction at its
+start). The real cause is a different one, found by comparing `--trace` path
+sequences (interpreter lines filtered to the generated program's block heads).
+
+**Cause.** The interpreter charges an instruction's cycles and then performs its
+access, so an I/O access sees the cycle count at the end of *that instruction*.
+Generated code charges the whole block first (`CYCLES(pc, n)`), so every I/O
+access in the block sees the cycle count at the end of the *block*. For a poll
+`LDA $C0EC / BPL` the disk model is read 2 cycles late in the generated program
+(6 against 4). `lib/a2io/disk2.c` derives nibble readiness from that value
+(`elapsed >= 32`), so a poll loop runs one iteration more or less, and the
+difference stays: the first path difference is in the self-modified read loop
+at `$0A19-$0A25`, at cycle 2.88M, long before the first key (35.4M). It then
+shows up as a different scan count at `$954B` (`$9A`) and, much later, as the
+other task being chosen. Key delivery is not the cause.
+
+**Check.** Hand-patching the generated EOS C so the 35 six-cycle `$C0EC` poll
+blocks and the `$0A20` block read at `s_cycles - 2` moves the end of the run by
+5 cycles but does not remove the divergence at the 432nd `$9349`, so other
+accesses (`$C0E9+Y`, `$C08C+X`, pokes to the controller) need the same
+correction. Not fixed.
+
+**Not done, needs a decision.** The principled fix gives each memory access that
+can reach `$C000-$CFFF` the cycle count after its own instruction: the IR
+`Peek`/`Poke` would carry the cycles still owed by the rest of the block, and the
+generated runtime would call `io_peek`/`io_poke` with `s_cycles - owed`. That
+changes the generated C of every input with absolute, indexed or indirect
+accesses (rule 1 does not hold), and `probe-acceptance.sh` and the digests need
+a new baseline. Option B is to accept block-granular I/O timing and say so;
+EOS's disk loops then cannot be replayed exactly.
+
+### 11.23 T9 closed: option 2 is not adopted (2026-12-13)
+
+**Measurement.** The generated EOS program (11.21) runs 13121 frames, 223.7M
+cycles, in 0.19 s of wall time before it stops at `$E66A`. Counters:
+upper_dispatches=22331, upper_rechecks=2613996 (21717 exits),
+switch_accesses=518, mapping_changes=23, upper_cycles=10.68M (4.8% of all
+cycles). The inlined mapping check from L5 already costs close to nothing, so
+there is no overhead left for option 2 to remove in this workload.
+
+**Decision (user, 2026-12-13).** Keep the current implementation: the mapping is
+read at the end of every block (11.10). Option 2 is not implemented.
+
+**When to revisit.** Move to option 2 if a program shows a measurable cost from
+the end-of-block read: a gameplay run with a much higher share of cycles in card
+RAM, or a much higher recheck rate than above. Measure it with `lc_counters()`
+and repeated headless runs (cycles and counters are deterministic, only wall time
+is noisy). Option 2 still needs T5 and a fixture that switches the mapping as the
+last instruction of a block (T9 text above).
+
+**LD6.** Not measured. Neptune was not run; it stays deferred because it changes
+every output with upper code. Decide it only with a Neptune measurement.
+
+**Limits of the measurement.** The window is mostly boot and disk loading. The
+replay diverges from the interpreter at disk reads because the generated code
+charges a block's cycles up front (11.22); that is accepted. A faithful
+cycle-exact replay is not needed for T9, which measures cost, not equivalence.
