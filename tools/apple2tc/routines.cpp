@@ -453,6 +453,19 @@ void IdentifySimpleRoutines::scanCandidate(BasicBlock *entry) {
         continue;
       }
       break;
+    case ValueKind::SelectBody:
+    case ValueKind::SelectStore:
+    case ValueKind::StoreGuard:
+      // Generation selectors choose among bodies by reading memory when they
+      // run, so the edge into this block is not a plain jump. Rejected on
+      // purpose, and named, rather than left to the catch-all below.
+      reject(
+          entry,
+          format(
+              "generation selector %s at $%04x",
+              getValueKindName(inst->getKind()),
+              inst->getAddress().value_or(0x10000)));
+      return;
     default:;
     }
     // We found a predecessor that is neither of these.

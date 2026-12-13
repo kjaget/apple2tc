@@ -19,7 +19,7 @@ for option in sys.argv[2:]:
         sys.exit(f"unknown option {option}")
 if backend not in ("simple-c", "irc1"):
     sys.exit(f"unknown backend {backend}")
-BACKEND_ARGS = ("--irc1", ir_opt) if backend == "irc1" else ()
+BACKEND_ARGS = ("--irc1", *ir_opt.split()) if backend == "irc1" else ()
 C_STD = "-std=gnu11" if backend == "irc1" else "-std=c11"
 tests = pathlib.Path(__file__).resolve().parent
 assembler = build / "tools/a6502/a6502"
@@ -76,6 +76,8 @@ cases = (
      ((0x200, 0x202), (0x300, 0x316), (0x330, 0x334),
       (0x400, 0x401), (0x500, 0x504)),
      (0x300, 0x330, 0x500), ()),
+    # A block stores a new opcode at the next entry and falls into it.
+    ("ir-order", "generation-ir-order.s", ((0x200, 0x202),), (0x300,), ()),
     # Replacement regions: small thresholds keep the fixtures small.
     ("region-relocate", "generation-region-relocate.s",
      ((0x200, 0x207), (0x500, 0x501), (0x6000, 0x6040)),
@@ -131,6 +133,15 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
         fail(name, "local generation", result)
         return
     generated_source.write_bytes(result.stdout)
+    # Text order is only meaningful for IR-C at -O3, where the routines are
+    # emitted in call order; the replay below checks the behaviour everywhere.
+    if name == "ir-order" and backend == "irc1" and "-O3" in ir_opt:
+        text = result.stdout.decode()
+        store = text.find("0x0325, 0xa0")
+        select = text.find("select_variant(s_sites_0325")
+        if store < 0 or select < 0 or store > select:
+            failures.append(f"{name}: the opcode store is not before the body selection")
+            return
     if name in region_expectations:
         versions, summary = region_expectations[name]
         text = result.stdout.decode()
@@ -243,7 +254,7 @@ def run_case(name, source, ranges, probe_sites, extra_args, tmp):
                     f"generated={generated[start:end].hex()}")
         actual = parse_regs(pathlib.Path(str(generated_ram) + ".regs").read_text())
         for key in ("pc", "a", "x", "y", "sp", "status"):
-            if backend == "irc1" and ir_opt != "-O0" and key != "pc":
+            if backend == "irc1" and ir_opt.split()[0] != "-O0" and key != "pc":
                 # Above -O0 register liveness has no consumer at the snapshot
                 # probe, so dead register values are legitimately dropped.
                 continue

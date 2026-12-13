@@ -629,7 +629,9 @@ static bool simplifyCFG(Function *func) {
     for (;;) {
       Instruction *terminator = bb->getTerminator();
       // Look for blocks ending with an unconditional Jmp, where the successor has a single
-      // predecessor.
+      // predecessor. Only Jmp is merged: a block ending in SelectBody, SelectStore or
+      // StoreGuard keeps its successors separate, so no instruction of a body or of the
+      // rest of a guarded block moves in front of the selection or the guard.
       if (!(terminator->getKind() == ValueKind::Jmp && terminator->getOperand(0)->getOnlyUser()))
         break;
 

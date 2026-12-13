@@ -272,6 +272,10 @@ inline auto CPURegLiveness::instGenKill(Instruction *inst) const -> std::pair<Se
 /// operand -- a "does it have successors" test would silently always say yes,
 /// which is the opposite of careful. It is also rare: three occurrences in
 /// Bolo and none in the other three corpora, so nothing is bought by it.
+///
+/// SelectBody, SelectStore and StoreGuard (generation output) are not indirect
+/// branches: every target is a listed operand, so they take the generic
+/// successor handling and never reach this function.
 static bool hasUnknownTargets(Instruction *term) {
   unsigned first;
   switch (term->getKind()) {

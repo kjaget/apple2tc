@@ -30,7 +30,7 @@ for option in sys.argv[2:]:
         sys.exit(f"unknown option {option}")
 if backend not in ("simple-c", "irc1"):
     sys.exit(f"unknown backend {backend}")
-BACKEND_ARGS = ("--irc1", ir_opt) if backend == "irc1" else ("--simple-c",)
+BACKEND_ARGS = ("--irc1", *ir_opt.split()) if backend == "irc1" else ("--simple-c",)
 C_STD = "-std=gnu11" if backend == "irc1" else "-std=c11"
 tests = pathlib.Path(__file__).resolve().parent
 assembler = build / "tools/a6502/a6502"
@@ -180,7 +180,7 @@ def run_case(name, source, stop, ranges, expect_stores, tmp):
     expected = parse_regs(pathlib.Path(str(interpreter_ram) + ".regs").read_text())
     actual = parse_regs(generated_regs.read_text())
     for key in ("pc", "a", "x", "y", "sp", "status"):
-        if backend == "irc1" and ir_opt != "-O0" and key != "pc":
+        if backend == "irc1" and ir_opt.split()[0] != "-O0" and key != "pc":
             continue  # dead register values are dropped above -O0
         mask = 0xDF if backend == "irc1" and key == "status" else 0xFF
         if int(actual[key], 16) & mask != int(expected[key], 16) & mask:

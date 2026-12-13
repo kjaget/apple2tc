@@ -1173,3 +1173,37 @@ fixed-entry-opcode check); no other new failures.
 
 Known gaps carried forward: `s_upper_cycles` is not counted in IR-C (I8);
 counters for a recheck from a store to pc < $D000 are skipped (I8).
+
+### Stage I6 (2026-12-13)
+
+Audit of the optimizer for the new terminators (`SelectBody`, `SelectStore`,
+`StoreGuard`; none is an `IndirectBranch`, all targets are listed operands):
+
+| Place | Finding | Change |
+|-------|---------|--------|
+| `simplify.cpp` `simplifyCFG` | Merges only a `Jmp` into a single-user successor, so a block ending in a selector or guard never absorbs its successors; no body or `rest` block moves in front of a selection. | Comment documenting the rule. |
+| `simplify.cpp` `simplifyInst` | No cross-block store/load forwarding or sinking; `Poke8` is only simplified in place. `JmpInd(CPUAddr2BB const)` uses `findBasicBlock()`. | None. `GenIRPlan` gives a real address only to the common unit's entries and to kind-0 `SelectStore` blocks, so `findBasicBlock()` finds the dispatching block, never a body. |
+| `dce.cpp`, `SSA.cpp` | No terminator-kind switches; the new terminators are `Void` and kept. | None. |
+| `CPURegLiveness.cpp` `hasUnknownTargets` | Only reached for `isIndirectBranch()`; the new kinds take the generic successor handling. | Comment. |
+| `routines.cpp` predecessor switch | The new kinds fell into the catch-all "invalid predecessor inst". | Explicit rejection naming the selector. |
+| `routines.cpp` body scan | Only indirect branches other than RTS are rejected; a selector inside a routine is followed as an ordinary multi-way successor. | None; the I5 harness passes with routine extraction on. |
+| `ExternRoutines.cpp` | Switch on predecessor kind only knows JmpInd/JSRInd/RTS; others take its existing default. | None. |
+
+Regression `tests/generation-ir-order.s` (case `ir-order` in the behavior
+test): a block stores `LDY #` over the next entry's `LDX #` and falls into it;
+the entry has two recorded bodies. Passes in Simple C and in IR-C at -O0, -O1,
+-O2 and -O3 (also with `--ret-addr --alt-exit --prune-returns`); at -O3 the
+test also checks that the opcode store precedes `select_variant(` in the C
+text. Deviation: the plan asks to remove the merge rule locally and see the
+test fail. There is no such rule to remove, because `simplifyCFG` merges only
+`Jmp` terminators, so the test guards the property but a mutation check was not
+possible without inventing a rule.
+
+Routine counts (`-O3 -v1`, identified simple routines, first pass):
+generation-dynamic-jsr 1 without generation, 0 with; generation-two-sites 2
+without, 1 with. Fewer routines is expected: selector-reached bodies and
+dispatch entries are not routine entries.
+
+Harness at -O2 and -O3 with `--ret-addr`, `--alt-exit`, `--prune-returns`
+(separately and together): only the baseline `site-control-flow` "patched"
+failure. Digests identical to I0.
