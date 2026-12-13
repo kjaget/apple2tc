@@ -156,6 +156,7 @@ rm selfmod-overlap-test.c selfmod-overlap-test.ir selfmod-overlap.b33
 # Reproduce recorded opcode generations and initial preloaded code.
 "$bin/tests/cpuemu/generation-tracking-test"
 "$bin/tests/apple2tc/variant-plan-test"
+"$bin/tests/apple2tc/ir-select-test"
 "$bin/tests/apple2tc/generation-state-canonicalization-test"
 "$bin/tests/apple2tc/replacement-regions-test"
 bash generation-local-multi-test.sh "$bin"

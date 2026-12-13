@@ -140,6 +140,9 @@ bool Instruction::readsMemory() const {
   case ValueKind::RamPeek16un:
   case ValueKind::Pop8:
   case ValueKind::RTS:
+  case ValueKind::SelectBody:
+  case ValueKind::SelectStore:
+  case ValueKind::StoreGuard:
     return true;
   default:
     return false;

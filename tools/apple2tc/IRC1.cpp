@@ -17,6 +17,8 @@
 static inline constexpr bool BLOCKMAP_BSEARCH = true;
 
 void IRC1Mod::printPrologue() {
+  if (!mod_->headerComment().empty())
+    fprintf(os_, "%s\n", mod_->headerComment().c_str());
   fprintf(os_, "\n#include \"apple2tc/system2-inc.h\"\n\n");
 
   mod_->getDisas()->printMemoryDeclarations(os_);
@@ -64,6 +66,44 @@ void IRC1Mod::printEpilogue() {
   mod_->getDisas()->printMemoryDefinitions(os_);
 }
 
+void IRC1Mod::printVariantTables() {
+  for (const VariantTable &table : mod_->variantTables()) {
+    const char *name = table.name.c_str();
+    fprintf(os_, "static const uint16_t s_sites_%s[] = {", name);
+    if (table.sites.empty())
+      fprintf(os_, "0");
+    else
+      for (uint16_t address : table.sites)
+        fprintf(os_, "0x%04x,", address);
+    fprintf(os_, "};\nstatic const uint8_t s_values_%s[] = {", name);
+    bool hasValue = false;
+    for (const auto &tuple : table.rows)
+      for (uint8_t value : tuple) {
+        fprintf(os_, "0x%02x,", value);
+        hasValue = true;
+      }
+    if (!hasValue)
+      fprintf(os_, "0");
+    fprintf(os_, "};\nstatic const int s_bodies_%s[] = {", name);
+    for (int body : table.rowBody)
+      fprintf(os_, "%d,", body);
+    fprintf(os_, "};\n");
+  }
+  if (mod_->hasStoreUnits()) {
+    // The counters of language-card store units; lc_counters() reads them with
+    // the a2io switch counters (language-card plan 5.7).
+    fprintf(os_, "\nstatic uint64_t s_upper_dispatches, s_upper_rechecks;\n");
+    fprintf(os_, "static uint64_t s_upper_recheck_exits, s_upper_cycles;\n");
+    fprintf(os_, "void lc_counters(uint64_t out[6]) {\n"
+                 "  out[0] = s_upper_dispatches;\n"
+                 "  out[1] = s_upper_rechecks;\n"
+                 "  out[2] = s_upper_recheck_exits;\n"
+                 "  out[3] = s_upper_cycles;\n"
+                 "  io_lc_counters(out + 4);\n"
+                 "}\n");
+  }
+}
+
 void IRC1Mod::run() {
   unsigned numFunctions = 0;
 
@@ -85,6 +125,7 @@ void IRC1Mod::run() {
   }
 
   printPrologue();
+  printVariantTables();
 
   fprintf(os_, "\n");
   for (auto &func : mod_->functions())
@@ -490,8 +531,9 @@ void IRC1::printBB(BasicBlock *bb) {
     // A little hack. Let the instruction print its own line, but only in
     // a couple of places.
     bool printOwnLine = false;
-    if (inst->getKind() == ValueKind::CallAlt) {
-      // A multi-way branch on the callee's result, in either mode.
+    if (inst->getKind() == ValueKind::CallAlt || inst->getKind() == ValueKind::SelectBody ||
+        inst->getKind() == ValueKind::SelectStore || inst->getKind() == ValueKind::StoreGuard) {
+      // A multi-way branch, in either mode.
       printOwnLine = true;
     } else if (!needDynamicBlocks()) {
       switch (inst->getKind()) {
@@ -1055,18 +1097,93 @@ void IRC1::printCallAlt(Instruction *inst) {
       c1mod_->getName(cast<Function>(inst->getOperand(0))),
       formatOperand(inst->getOperand(1)).c_str());
 
-  auto printTarget = [this, indent](const char *label, Value *target) {
-    if (needDynamicBlocks()) {
-      bprintf(obuf_, "%s%s block_id = %s; break;\n", indent, label, formatOperand(target).c_str());
-    } else {
-      bprintf(obuf_, "%s%s goto bb_%s;\n", indent, label, formatOperand(target).c_str());
-    }
+  auto printTarget = [this](const char *label, Value *target) {
+    printMultiTarget(label, target);
   };
   for (unsigned i = 3, count = inst->getNumOperands(); i != count; ++i)
     printTarget(format("case %u:", i - 2).c_str(), inst->getOperand(i));
   // Exit 0 is the ordinary return. Spelled `default` so the switch is total.
   printTarget("default:", inst->getOperand(2));
   bprintf(obuf_, "%s}\n", indent);
+}
+void IRC1::printMultiTarget(const char *label, Value *target) {
+  const char *indent = needDynamicBlocks() ? "      " : "  ";
+  if (needDynamicBlocks()) {
+    bprintf(obuf_, "%s%s block_id = %s; break;\n", indent, label, formatOperand(target).c_str());
+  } else {
+    bprintf(obuf_, "%s%s goto bb_%s;\n", indent, label, formatOperand(target).c_str());
+  }
+}
+void IRC1::printSelectBody(Instruction *inst) {
+  const auto &tables = mod_->variantTables();
+  const unsigned index = cast<LiteralU32>(inst->getOperand(0))->getValue();
+  PANIC_ASSERT_MSG(index < tables.size(), "SelectBody names an unknown table");
+  const VariantTable &table = tables[index];
+  const char *indent = needDynamicBlocks() ? "      " : "  ";
+  bprintf(obuf_, "%s", indent);
+  if (inst->getAddress() && *inst->getAddress() <= 0xFFFF)
+    bprintf(obuf_, "/*$%04X*/ ", *inst->getAddress());
+  bprintf(
+      obuf_,
+      "switch (%s(s_sites_%s, %zu, s_values_%s, s_bodies_%s, %zu)) {\n",
+      table.upper ? "select_variant_upper" : "select_variant",
+      table.name.c_str(),
+      table.sites.size(),
+      table.name.c_str(),
+      table.name.c_str(),
+      table.rows.size());
+  PANIC_ASSERT_MSG(
+      inst->getNumOperands() == 2 + table.targetBodies.size(),
+      "SelectBody target count does not match its table");
+  for (size_t i = 0; i != table.targetBodies.size(); ++i)
+    printMultiTarget(format("case %d:", table.targetBodies[i]).c_str(), inst->getOperand(2 + i));
+  printMultiTarget("default:", inst->getOperand(1));
+  bprintf(obuf_, "%s}\n", indent);
+}
+void IRC1::printSelectStore(Instruction *inst) {
+  const auto &ids = mod_->storeIds();
+  const char *indent = needDynamicBlocks() ? "      " : "  ";
+  const unsigned kind = cast<LiteralU8>(inst->getOperand(1))->getValue();
+  const std::string pc = formatOperand(inst->getOperand(0));
+  bprintf(obuf_, "%s", indent);
+  if (inst->getAddress() && *inst->getAddress() <= 0xFFFF)
+    bprintf(obuf_, "/*$%04X*/ ", *inst->getAddress());
+  bprintf(obuf_, "%s\n", kind == 0 ? "s_upper_dispatches++;" : "s_upper_rechecks++;");
+  PANIC_ASSERT_MSG(
+      inst->getNumOperands() == 3 + ids.size(), "SelectStore target count does not match");
+  bprintf(obuf_, "%sswitch (upper_read_store(%s)) {\n", indent, pc.c_str());
+  for (size_t i = 0; i != ids.size(); ++i) {
+    const std::string label = format("case %u:", ids[i]);
+    if (kind != 0 && ids[i] != kind - 1) {
+      // Leaving the store whose body just ran.
+      bprintf(obuf_, "%s%s s_upper_recheck_exits++;\n", indent, label.c_str());
+      printMultiTarget("      ", inst->getOperand(3 + i));
+    } else {
+      printMultiTarget(label.c_str(), inst->getOperand(3 + i));
+    }
+  }
+  printMultiTarget("default:", inst->getOperand(2));
+  bprintf(obuf_, "%s}\n", indent);
+}
+void IRC1::printStoreGuard(Instruction *inst) {
+  const char *indent = needDynamicBlocks() ? "      " : "  ";
+  const std::string refund = formatOperand(inst->getOperand(2));
+  bprintf(obuf_, "%s", indent);
+  if (inst->getAddress() && *inst->getAddress() <= 0xFFFF)
+    bprintf(obuf_, "/*$%04X*/ ", *inst->getAddress());
+  bprintf(
+      obuf_,
+      "s_upper_rechecks++;\n%sif (upper_read_store(%s) != %u) {\n",
+      indent,
+      formatOperand(inst->getOperand(0)).c_str(),
+      cast<LiteralU8>(inst->getOperand(1))->getValue());
+  bprintf(
+      obuf_,
+      "%s  s_upper_recheck_exits++;\n%s  s_cycles -= %s;\n%s  s_remaining_cycles += %s;\n",
+      indent, indent, refund.c_str(), indent, refund.c_str());
+  printMultiTarget("  ", inst->getOperand(4));
+  bprintf(obuf_, "%s}\n", indent);
+  printMultiTarget("", inst->getOperand(3));
 }
 void IRC1::printExit(Instruction *inst) {}
 void IRC1::printJmp(Instruction *inst) {
@@ -1189,6 +1306,26 @@ void IRC1::printRTS(Instruction *inst) {
       inst->getAddress().value_or(0xFFFF));
 }
 void IRC1::printAbort(Instruction *inst) {
+  if (auto *reason = dyn_cast<LiteralU8>(inst->getOperand(2));
+      reason && reason->getValue() >= kFirstAbortMessage) {
+    // A fail-closed message of generation output, spelled as Simple C spells it.
+    const auto &messages = mod_->abortMessages();
+    const size_t index = reason->getValue() - kFirstAbortMessage;
+    PANIC_ASSERT_MSG(index < messages.size(), "Abort names an unknown message");
+    std::string text;
+    for (char ch : messages[index]) {
+      if (ch == '\\' || ch == '"')
+        text += '\\';
+      text += ch;
+    }
+    bprintf(
+        obuf_,
+        "fprintf(stderr, \"%s\\n\", %s); error_handler(%s)",
+        text.c_str(),
+        formatOperand(inst->getOperand(1)).c_str(),
+        formatOperand(inst->getOperand(0)).c_str());
+    return;
+  }
   bprintf(
       obuf_,
       "fprintf(stderr, \"abort: pc=$%%04X, target=$%%04X, reason=%%u\", %s, %s, %s); error_handler(%s)",

@@ -53,6 +53,27 @@ const std::string &IRDumper::name(Value *v) {
 }
 
 void IRDumper::dump(Module *mod) {
+  // Generation output: the summary and the tables its SelectBody terminators read.
+  if (!mod->headerComment().empty())
+    fprintf(os_, "%s\n", mod->headerComment().c_str());
+  for (size_t i = 0; i < mod->variantTables().size(); ++i) {
+    const VariantTable &table = mod->variantTables()[i];
+    fprintf(os_, "table %zu %s%s entry=$%04X sites=[", i, table.name.c_str(),
+            table.upper ? " upper" : "", table.entry);
+    for (size_t j = 0; j < table.sites.size(); ++j)
+      fprintf(os_, "%s$%04X", j ? "," : "", table.sites[j]);
+    fprintf(os_, "] rows=[");
+    for (size_t j = 0; j < table.rows.size(); ++j) {
+      fprintf(os_, "%s(", j ? " " : "");
+      for (size_t k = 0; k < table.rows[j].size(); ++k)
+        fprintf(os_, "%s%02x", k ? "," : "", table.rows[j][k]);
+      fprintf(os_, ")->%d", table.rowBody[j]);
+    }
+    fprintf(os_, "]\n");
+  }
+  for (size_t i = 0; i < mod->abortMessages().size(); ++i)
+    fprintf(os_, "abort-reason %zu \"%s\"\n", kFirstAbortMessage + i,
+            mod->abortMessages()[i].c_str());
   // First visit all functions to ensure the names are properly ordered.
   for (auto &func : mod->functions())
     name(&func);

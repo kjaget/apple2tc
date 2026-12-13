@@ -1106,3 +1106,27 @@ planner, and the existing planner unit tests do not link `Disas.cpp`. The
 byte-identical digests cover it. Digests identical to I0; `A2TC_VERBOSE` stderr
 identical for `bolo_base.json` (the EOS binary is not in this checkout);
 `run-tests.sh` fails at the same checks as I0.
+
+### Stage I3 (2026-12-13)
+
+`SelectBody`, `SelectStore` and `StoreGuard` in `ir/Values.def` (terminator
+range, after `CallAlt`), `VariantTable`, `Module::variantTables()/storeIds()/
+abortReason()/headerComment()`, printing in IR-C (goto and dynamic-block mode)
+and the IR dump, `readsMemory()`. Unit test `tests/apple2tc/ir-select-test.cpp`
+(built from the decompiler's sources, which are not in a library), in
+`run-tests.sh`. Deviations from the plan text:
+
+* `VariantTable` has no `fixedEntryOpcode`. GenIR will emit the entry-opcode
+  check as ordinary IR (`RamPeek8`/compare/`JTrue` to an abort block), so the
+  optimizer and IRC1 need no special case.
+* Abort reasons: the fixed reasons 1-3 keep their text; every generation
+  message is `Module::abortReason("<printf text with one %04X>")`, which
+  returns a reason >= 16 that `IRC1::printAbort()` resolves, so region and
+  store texts that name bounds, versions and stores need no extra operands.
+* `SelectStore`'s `kind` operand: 0 is a dispatch; k > 0 is a recheck from
+  store k-1, so that targets other than that store count a recheck exit as
+  Simple C does. `StoreGuard` bumps the recheck counters likewise.
+* Store counters (`s_upper_*`, `lc_counters()`) are printed whenever the module
+  has store ids.
+
+Simple C and IR digests identical to I0; `ir-select-test` passes.

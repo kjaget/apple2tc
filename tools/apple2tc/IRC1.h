@@ -101,6 +101,8 @@ private:
 
   void printAddr2BlockMap();
   void printBB(BasicBlock *bb);
+  /// One branch of a multi-way terminator, in either block mode.
+  void printMultiTarget(const char *label, Value *target);
   std::string formatInst(Instruction *inst);
   void printInst(Instruction *inst);
   std::string formatOperand(Value *operand);
@@ -137,4 +139,5 @@ public:
 private:
   void printPrologue();
   void printEpilogue();
+  void printVariantTables();
 };

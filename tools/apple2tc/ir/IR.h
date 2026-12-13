@@ -702,6 +702,29 @@ private:
   std::optional<uint32_t> externAddress_{};
 };
 
+/// Site-byte table of generation output (SelectBody). Region signatures are
+/// tables whose "bodies" are version ids.
+struct VariantTable {
+  /// C name suffix: the arrays are s_sites_<name>, s_values_<name>, s_bodies_<name>.
+  std::string name;
+  std::vector<uint16_t> sites;
+  /// One tuple of site bytes per row.
+  std::vector<std::vector<uint8_t>> rows;
+  /// Body (or version) id of each row; negative rows never match a target.
+  std::vector<int> rowBody;
+  /// Distinct valid body ids, in SelectBody target operand order.
+  std::vector<int> targetBodies;
+  /// Read with select_variant_upper (store units).
+  bool upper = false;
+  /// Entry pc, for diagnostics.
+  uint16_t entry = 0;
+};
+
+/// First abort reason that indexes Module::abortMessages(); smaller reasons are
+/// the fixed ones of GenIR (1 unknown target, 2 fall-through without successor,
+/// 3 invalid instruction).
+constexpr uint8_t kFirstAbortMessage = 16;
+
 class Module : public Value {
   friend class IRContext;
   explicit Module(IRContext *ctx, const std::shared_ptr<Disas> &disas)
@@ -734,7 +757,55 @@ public:
     return &functionList_.front();
   }
 
+  /// Tables read by SelectBody, in creation order.
+  std::vector<VariantTable> &variantTables() {
+    return variantTables_;
+  }
+  const std::vector<VariantTable> &variantTables() const {
+    return variantTables_;
+  }
+  /// Store ids of SelectStore's targets, in operand order.
+  std::vector<uint8_t> &storeIds() {
+    return storeIds_;
+  }
+  const std::vector<uint8_t> &storeIds() const {
+    return storeIds_;
+  }
+  /// Names of the stores, indexed like storeIds().
+  std::vector<std::string> &storeNames() {
+    return storeNames_;
+  }
+  /// Texts of the fail-closed aborts. The text is a printf format with at most
+  /// one %04X, filled with the Abort's target pc. Returns the Abort reason.
+  uint8_t abortReason(const std::string &format) {
+    for (size_t i = 0; i < abortMessages_.size(); ++i)
+      if (abortMessages_[i] == format)
+        return static_cast<uint8_t>(kFirstAbortMessage + i);
+    assert(abortMessages_.size() + kFirstAbortMessage < 256 && "too many abort messages");
+    abortMessages_.push_back(format);
+    return static_cast<uint8_t>(kFirstAbortMessage + abortMessages_.size() - 1);
+  }
+  const std::vector<std::string> &abortMessages() const {
+    return abortMessages_;
+  }
+  /// Counters of store units are emitted (the module has SelectStore/StoreGuard).
+  bool hasStoreUnits() const {
+    return !storeIds_.empty();
+  }
+  /// Printed as the first comment of the output (generation summary).
+  std::string &headerComment() {
+    return headerComment_;
+  }
+  const std::string &headerComment() const {
+    return headerComment_;
+  }
+
 private:
+  std::vector<VariantTable> variantTables_{};
+  std::vector<uint8_t> storeIds_{};
+  std::vector<std::string> storeNames_{};
+  std::vector<std::string> abortMessages_{};
+  std::string headerComment_{};
   IRContext *context_ = nullptr;
   std::shared_ptr<Disas> disas_;
   /// ID of next created function. The only purpose is to create a reproducible

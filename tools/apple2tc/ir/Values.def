@@ -231,6 +231,33 @@ IR_INST2(JSR, Void, BasicBlock, BasicBlock)
 /// declared arity is only the minimum.
 IR_INST3(CallAlt, U8, Function, U16, BasicBlock)
 
+/// SelectBody(U32 table, BasicBlock fail, BasicBlock target...)
+///
+/// Generation output (docs/plans/2026-12-13-ir-generation-plan.md, Section 4.3).
+/// Reads the site bytes of Module::variantTables()[table] and branches to the
+/// target of the first row that matches, or to `fail`. Operand 0 is a literal
+/// index. Target i is the one for VariantTable::targetBodies[i].
+///
+/// A terminator that reads memory. Like CallAlt and RTS the targets are pushed
+/// on after construction, so the declared arity is only the minimum.
+IR_INST2(SelectBody, Void, U32, BasicBlock)
+/// SelectStore(U16 pc, U8 kind, BasicBlock fail, BasicBlock target...)
+///
+/// Reads the language-card mapping for `pc` (upper_read_store) and branches to
+/// target i if the mapping gives `pc` to store Module::storeIds()[i], or to
+/// `fail`. `kind` selects the counter to bump: 0 = dispatch from outside a
+/// store, k > 0 = end-of-block recheck of the body of store k-1 (so that a
+/// target other than that store counts as a recheck exit). Targets are pushed
+/// after construction.
+IR_INST3(SelectStore, Void, U16, U8, BasicBlock)
+/// StoreGuard(U16 nextPC, U8 store, U32 refund, BasicBlock same, BasicBlock other)
+///
+/// After an instruction that may access $C080-$C08F inside a store body: if
+/// the mapping still gives `nextPC` to `store`, continue at `same` (the rest of
+/// the same body, which charges no cycles); otherwise give back `refund` cycles
+/// and continue at `other`. `same` and `other` are pushed after construction.
+IR_INST3(StoreGuard, Void, U16, U8, U32)
+
 IR_INST1(JmpInd, Void, IndBasicBlock)
 IR_INST2(JSRInd, Void, IndBasicBlock, BasicBlock)
 // Note: we need to add an unused operand to RTS because otherwise it has
