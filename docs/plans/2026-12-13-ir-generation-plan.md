@@ -1079,3 +1079,30 @@ measurements, deviations from the plan text.
   not fixed in I0, because each needs a planner or fixture decision. Until
   they are, use the ERR-trap copy of `run-tests.sh` and compare against this
   list.
+
+### Stage I1 (2026-12-13)
+
+`GenerationStates.h/.cpp` (`inferReplacementRegions`, `buildGenerationStates`,
+`GenerationStateSet`; `RunDataCache` and `sortedRunDataPaths` moved with them).
+Deviation: region inference is its own function and not part of
+`buildGenerationStates`, because `main()` builds the base `Disas` between the
+two; the plan is held in a `shared_ptr` so `RegionLayout::plan` survives moving
+the set. Simple C digests (regions on/off) and IR digests identical to I0;
+`run-tests.sh` fails at the same checks as I0.
+
+### Stage I2 (2026-12-13)
+
+`GenerationPlan.h/.cpp`: `UnitSpec`, `UnitContext`, `UnitPlan`, `RegionUnits`,
+`StoreUnitPlan`, `GenerationPlan`, `GenerationSummary`, `planGeneration()`,
+`BodyView`/`describeBody()`, with `planUnit()` and its evidence helpers.
+`PrintSimpleC.cpp` keeps `EmitHooks`, the emit functions and
+`emitGeneration()`; `Disas::printSimpleCGeneration()` is now
+`planGeneration()` + `emitGeneration()`. `planGeneration()` also prepares the
+states (shared compact block store, `compactGenerationBlocks()`), prints the
+planning diagnostics and calls `setStoreUnits()`. `BodyView` holds the source
+instruction vector with the body's `[begin, end)` range rather than a copy.
+Deviation: no unit test for `describeBody()`: it needs a `Disas` and the
+planner, and the existing planner unit tests do not link `Disas.cpp`. The
+byte-identical digests cover it. Digests identical to I0; `A2TC_VERBOSE` stderr
+identical for `bolo_base.json` (the EOS binary is not in this checkout);
+`run-tests.sh` fails at the same checks as I0.
