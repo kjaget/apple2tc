@@ -389,6 +389,26 @@ std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path) {
 
   res->instructionEvidence = parseInstructionEvidence(root, path);
 
+  // LD4 (plan 9, T6): without the tracking marker, upper-memory code must be the
+  // card ROM. Code that ran from card RAM that was loaded before collection
+  // started has no segment, only first instructions that differ from the ROM,
+  // and CPU-keyed first instructions cannot say which store they came from.
+  if (!res->languageCardTracking && res->firstInstructions && res->languageCardStart &&
+      !res->languageCardStart->powerOn && res->languageCardStart->rom.size() == 0x3000) {
+    const auto &rom = res->languageCardStart->rom;
+    for (const auto &[pc, observed] : *res->firstInstructions) {
+      if (pc < 0xD000)
+        continue;
+      const CPUInst inst = decodeInst(pc, observed.bytes);
+      for (unsigned i = 0; i < inst.size && (uint32_t)pc + i <= 0xFFFF; ++i)
+        if (rom[pc + i - 0xD000] != observed.bytes.d[i])
+          throw std::runtime_error(format(
+              "code executed at $%04X differs from the language-card ROM and the recording has "
+              "no LanguageCardTracking: re-record with a mapping-aware a2run (%s)",
+              pc, path.c_str()));
+    }
+  }
+
   return res;
 }
 

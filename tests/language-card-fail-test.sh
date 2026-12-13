@@ -51,6 +51,20 @@ for generation in old["generations"]:
         segment.pop("store", None)
 json.dump(old, open(f"{tmp}/old.json", "w"))
 
+# An old recording whose card RAM code was loaded before collection started: no
+# upper segment, but first instructions in upper memory that differ from the ROM.
+loaded = json.load(open(f"{tmp}/full.json"))
+for key in ("LanguageCardTracking", "UpperInstructions", "UpperInstructionVariants"):
+    loaded.pop(key, None)
+for generation in loaded["generations"]:
+    generation["code"] = [segment for segment in generation.get("code", [])
+                          if "store" not in segment]
+rom = loaded["LanguageCardStart"]["rom"]
+upper = [entry for entry in loaded["FirstInstructions"] if entry[0] >= 0xD000]
+assert upper, "fixture has no upper first instruction"
+upper[0][1] = rom[upper[0][0] - 0xD000] ^ 0xFF
+json.dump(loaded, open(f"{tmp}/old-preloaded.json", "w"))
+
 # The same recording with bank 1 changed in one byte of the start state.
 changed = json.load(open(f"{tmp}/full.json"))
 changed["LanguageCardStart"]["bank2"][0] ^= 0x55
@@ -58,6 +72,9 @@ json.dump(changed, open(f"{tmp}/changed-start.json", "w"))
 PY
 expect_generator_refusal "no LanguageCardTracking: re-record" "--run-data=$tmp/old.json"
 echo "PASS: old recording with an upper segment is refused (re-record)"
+expect_generator_refusal "differs from the language-card ROM and the recording has no" \
+  "--run-data=$tmp/old-preloaded.json"
+echo "PASS: old recording with preloaded card RAM code is refused (re-record)"
 expect_generator_refusal "Incompatible run-data machine mapping" \
   "--run-data=$tmp/full.json" "--run-data=$tmp/changed-start.json"
 echo "PASS: two sources with different LanguageCardStart are refused"

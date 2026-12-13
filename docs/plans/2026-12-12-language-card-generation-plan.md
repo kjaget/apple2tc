@@ -1896,6 +1896,17 @@ Other review findings are tasks in Section 12.
   change body identity for no gain. Only the predicate moved out of the emitter.
 * Digests, EOS, pinball and Neptune output are unchanged.
 
+### 11.13 Review task T6 (2026-12-12)
+
+* **T6 done.** `RuntimeData::load()` refuses a recording without
+  `LanguageCardTracking` when a first instruction at `$D000+` differs from
+  `LanguageCardStart.rom` (checked when the start state is not power-on): the
+  LD4 message "re-record with a mapping-aware a2run". Case added to
+  `language-card-fail-test.sh` (a copy of a tracked recording with the marker
+  and upper evidence removed, and one upper first instruction altered). Digests
+  and the Neptune, Bolo.dsk, pinball and EOS outputs are unchanged, so no
+  existing recording trips the check.
+
 ## 12. Outstanding tasks (from the 2026-12-12 review)
 
 Each task names the plan item it closes, the change, and how to check it. Rules
@@ -2023,7 +2034,7 @@ when reads are skipped, so precision matters more.
    range; indexed base 255 bytes below `$C08F` and one byte further down;
    indirect; dynamic operand in immediate (no split) and in absolute (split).
 
-### T6. LD4 for old recordings with non-ROM upper execution and no segment
+### T6. (done, 11.13) LD4 for old recordings with non-ROM upper execution and no segment
 
 *Problem.* `RuntimeData::load()` refuses a recording without
 `LanguageCardTracking` only when it has upper segments. A recording whose card
