@@ -436,6 +436,21 @@ static variant_plan::OpcodeEvidence storeUnitEvidence(
   return evidence;
 }
 
+std::string generationSummaryLine(const GenerationSummary &summary) {
+  std::string line = format(
+      "// Generation-aware summary: sources=%zu generations=%llu representatives=%zu "
+      "variable_sites=%zu bodies=%zu keyed_entries=%llu unsupported_entries=%zu",
+      summary.sources, static_cast<unsigned long long>(summary.generations),
+      summary.representatives, summary.variableSites, summary.bodies,
+      static_cast<unsigned long long>(summary.keyedEntries), summary.unsupportedEntries);
+  if (summary.regions)
+    line += format(" replacement_regions=%zu region_versions=%zu", summary.regions,
+                   summary.regionVersions);
+  if (summary.stores)
+    line += format(" lc_stores=%zu", summary.stores);
+  return line;
+}
+
 GenerationPlan planGeneration(
     const std::vector<Disas *> &states, const UnitContext &context, const RegionLayout *layout,
     const std::map<uint8_t, std::vector<Disas *>> *storeViews) {

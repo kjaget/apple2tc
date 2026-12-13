@@ -25,6 +25,8 @@ void IRC1Mod::printPrologue() {
 
   fprintf(os_, "\nvoid init_emulated(void) {\n");
   mod_->getDisas()->printMemoryInitialization(os_);
+  if (mod_->disk2ROM())
+    fprintf(os_, "  io_set_disk2_rom_present(%d);\n", *mod_->disk2ROM() ? 1 : 0);
 
   fprintf(os_, "}\n");
 
@@ -1156,13 +1158,15 @@ void IRC1::printSelectStore(Instruction *inst) {
     const std::string label = format("case %u:", ids[i]);
     if (kind != 0 && ids[i] != kind - 1) {
       // Leaving the store whose body just ran.
-      bprintf(obuf_, "%s%s s_upper_recheck_exits++;\n", indent, label.c_str());
+      bprintf(obuf_, "%s%s s_upper_recheck_exits++; s_upper_dispatches++;\n", indent, label.c_str());
       printMultiTarget("      ", inst->getOperand(3 + i));
     } else {
       printMultiTarget(label.c_str(), inst->getOperand(3 + i));
     }
   }
-  printMultiTarget("default:", inst->getOperand(2));
+  if (kind != 0)
+    bprintf(obuf_, "%sdefault: s_upper_recheck_exits++;\n", indent);
+  printMultiTarget(kind != 0 ? "     " : "default:", inst->getOperand(2));
   bprintf(obuf_, "%s}\n", indent);
 }
 void IRC1::printStoreGuard(Instruction *inst) {

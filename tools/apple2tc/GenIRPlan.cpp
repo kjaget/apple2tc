@@ -1,0 +1,298 @@
+/*
+ * Copyright (c) Tzvetan Mikov.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+/// IR from the generation plan (docs/plans/2026-12-13-ir-generation-plan.md,
+/// Section 4.4). The plan decides the units, bodies, site tables and ownership;
+/// this file turns them into blocks and reuses GenIR::genInst() for the
+/// instructions themselves.
+
+#include "GenIR.h"
+
+#include "GenerationPlan.h"
+#include "Timing.h"
+
+#include "apple2tc/support.h"
+
+#include <algorithm>
+
+namespace {
+constexpr const char *kUnsupportedEntryText = "Unsupported local generation at $%04X";
+constexpr const char *kNoRowText = "Invalid local code at $%04X";
+constexpr const char *kUnknownPCText = "Unknown code address: $%04X";
+} // namespace
+
+BasicBlock *GenIR::planAbort(uint16_t pc, const char *text, uint16_t target) {
+  const uint8_t reason = module_->abortReason(text);
+  auto &slot = planAborts_[{target, reason}];
+  if (slot)
+    return slot;
+  auto save = builder_.saveState();
+  slot = createBB(target, false);
+  builder_.setInsertionBlock(slot);
+  builder_.setAddress(target);
+  builder_.createAbort(
+      builder_.getLiteralU16(pc), builder_.getLiteralU16(target), builder_.getLiteralU8(reason));
+  return slot;
+}
+
+const StoreUnitPlan *GenIR::storeOf(const UnitPlan &unit) const {
+  for (const StoreUnitPlan &store : plan_->stores)
+    if (&store.unit == &unit)
+      return &store;
+  return nullptr;
+}
+
+bool GenIR::inStoreUnit() const {
+  return curUnit_ && storeOf(*curUnit_);
+}
+
+BasicBlock *GenIR::dispatchPlan(uint16_t pc) {
+  const UnitPlan &unit = plan_->common;
+  const auto &spec = plan_->commonSpec;
+  if ((!spec.ownsEntry || spec.ownsEntry(pc)) && unit.siteTables.entries.count(pc))
+    return planEntryBlock(unit, pc);
+  if (!plan_->stores.empty() && pc >= 0xD000)
+    return upperDispatch(pc, 0);
+  return planAbort(pc_, kUnknownPCText, pc);
+}
+
+BasicBlock *GenIR::resolvePlan(uint16_t pc) {
+  // Inside a store, Simple C reads the mapping again at the end of every block.
+  // An address below $D000 is never a store's: it needs no read.
+  if (const StoreUnitPlan *store = curUnit_ ? storeOf(*curUnit_) : nullptr) {
+    if (pc >= 0xD000)
+      return upperDispatch(pc, static_cast<uint8_t>(1 + store->storeId));
+    return dispatchPlan(pc);
+  }
+  return dispatchPlan(pc);
+}
+
+BasicBlock *GenIR::upperDispatch(uint16_t pc, uint8_t kind) {
+  auto &slot = upperDispatches_[{pc, kind}];
+  if (slot)
+    return slot;
+  auto save = builder_.saveState();
+  // Only the kind-0 selector is the block that control arriving at pc reaches,
+  // and so the one that carries the real address.
+  slot = createBB(pc, kind == 0);
+  BasicBlock *block = slot;
+  builder_.setInsertionBlock(block);
+  builder_.setAddress(pc);
+  auto *select = builder_.createSelectStore(
+      builder_.getLiteralU16(pc), builder_.getLiteralU8(kind),
+      planAbort(pc, "Unrecorded language-card mapping at $%04X", pc));
+  for (const StoreUnitPlan &store : plan_->stores) {
+    if (store.owns(pc) && store.unit.siteTables.entries.count(pc))
+      select->pushOperand(planEntryBlock(store.unit, pc));
+    else
+      select->pushOperand(planAbort(
+          pc, ("Unrecorded code in language-card store " + store.name + " at $%04X").c_str(), pc));
+  }
+  return block;
+}
+
+BasicBlock *GenIR::planEntryBlock(const UnitPlan &unit, uint16_t pc) {
+  auto &slot = entryBlocks_[{&unit, pc}];
+  if (slot)
+    return slot;
+  slot = createBB(pc, &unit == &plan_->common);
+  BasicBlock *block = slot;
+  work_.push_back([this, &unit, pc, block] { genPlanEntry(unit, pc, block); });
+  return block;
+}
+
+BasicBlock *GenIR::planBodyBlock(const UnitPlan &unit, int bodyId) {
+  auto &slot = bodyBlocks_[{&unit, bodyId}];
+  if (slot)
+    return slot;
+  const BodyView view = describeBody(unit, bodyId);
+  slot = createBB(view.block->entry, false);
+  BasicBlock *block = slot;
+  work_.push_back([this, &unit, bodyId, block] { genPlanBody(unit, bodyId, block); });
+  return block;
+}
+
+void GenIR::genPlanEntry(const UnitPlan &unit, uint16_t pc, BasicBlock *entry) {
+  const auto &table = unit.siteTables.entries.at(pc);
+  builder_.setInsertionBlock(entry);
+  builder_.setAddress(pc);
+  if (unit.unsupported.count(pc) || table.kind == variant_plan::SiteTableKind::Unsupported) {
+    builder_.createAbort(
+        builder_.getLiteralU16(pc), builder_.getLiteralU16(pc),
+        builder_.getLiteralU8(module_->abortReason(kUnsupportedEntryText)));
+    return;
+  }
+  if (table.kind == variant_plan::SiteTableKind::Plain) {
+    if (!table.plainBody)
+      throw std::runtime_error("plain variant entry has no body");
+    // The entry block is the body block, unless the body is also reached
+    // another way.
+    auto &slot = bodyBlocks_[{&unit, *table.plainBody}];
+    if (slot) {
+      builder_.createJmp(slot);
+    } else {
+      slot = entry;
+      genPlanBody(unit, *table.plainBody, entry);
+    }
+    return;
+  }
+
+  // Entry opcode check, then the selection on the site bytes.
+  BasicBlock *selector = entry;
+  if (const auto opcode = unit.fixedEntryOpcodes.find(pc); opcode != unit.fixedEntryOpcodes.end()) {
+    selector = createBB(pc, false);
+    auto *differs = builder_.createCmp8ne(
+        builder_.createRamPeek8(builder_.getLiteralU16(pc)), builder_.getLiteralU8(opcode->second));
+    builder_.createJTrue(differs, planAbort(pc, kUnsupportedEntryText, pc), selector);
+    builder_.setInsertionBlock(selector);
+    builder_.setAddress(pc);
+  }
+
+  const StoreUnitPlan *store = storeOf(unit);
+  VariantTable variants;
+  variants.name = (store ? store->prefix : std::string()) + format("%04x", pc);
+  variants.upper = store != nullptr;
+  variants.sites = table.addrs;
+  variants.entry = pc;
+  std::vector<int> targets;
+  for (const auto &[tuple, bodyId] : table.rows) {
+    variants.rows.push_back(tuple);
+    variants.rowBody.push_back(bodyId);
+    if (bodyId != variant_plan::kInvalidBody &&
+        std::find(targets.begin(), targets.end(), bodyId) == targets.end())
+      targets.push_back(bodyId);
+  }
+  variants.targetBodies = targets;
+  const uint32_t tableIndex = static_cast<uint32_t>(module_->variantTables().size());
+  module_->variantTables().push_back(std::move(variants));
+  auto *select = builder_.createSelectBody(
+      builder_.getLiteralU32(tableIndex), planAbort(pc, kNoRowText, pc));
+  for (int bodyId : targets)
+    select->pushOperand(planBodyBlock(unit, bodyId));
+}
+
+void GenIR::genPlanBody(const UnitPlan &unit, int bodyId, BasicBlock *block) {
+  const BodyView view = describeBody(unit, bodyId);
+  curUnit_ = &unit;
+  bodyState_ = view.state;
+  dynamicOperands_ = &unit.dynamicOperands;
+  const uint16_t entry = view.block->entry;
+  builder_.setInsertionBlock(block);
+  builder_.setAddress(entry);
+  pc_ = entry;
+  builder_.createAddCycles(builder_.getLiteralU32(view.cycles));
+
+  if (view.begin == view.end) {
+    // An empty body cannot make progress; Simple C spins on it.
+    builder_.createAbort(
+        builder_.getLiteralU16(entry), builder_.getLiteralU16(entry),
+        builder_.getLiteralU8(module_->abortReason(kUnsupportedEntryText)));
+    return;
+  }
+  const auto &instructions = *view.instructions;
+  const StoreUnitPlan *store = storeOf(unit);
+  for (size_t i = view.begin; i < view.end; ++i) {
+    const auto &[pc, instruction] = instructions[i];
+    builder_.setAddress(pc);
+    genInst(pc, instruction, nullptr);
+    // A store unit (plan 5.6): if this instruction may switch the mapping and the
+    // next instruction is no longer in this store, leave the store now and give
+    // back the cycles of the instructions not executed.
+    const size_t next = i + 1;
+    if (store && next < view.end && !builder_.getCurBasicBlock()->getTerminator() &&
+        variant_plan::mayAccessLanguageCardSwitch(instruction, unit.dynamicOperands.count(pc) != 0)) {
+      unsigned remaining = 0;
+      for (size_t j = next; j < view.end; ++j)
+        if (instructions[j].second.kind != CPUInstKind::INVALID)
+          remaining += cpuInstCycles(instructions[j].second.kind, instructions[j].second.addrMode);
+      const uint16_t nextPC = instructions[next].first;
+      BasicBlock *rest = createBB(nextPC, false);
+      auto *guard = builder_.createStoreGuard(
+          builder_.getLiteralU16(nextPC), builder_.getLiteralU8(static_cast<uint8_t>(store->storeId)),
+          builder_.getLiteralU32(remaining));
+      guard->pushOperand(rest);
+      guard->pushOperand(upperDispatch(nextPC, 0));
+      builder_.setInsertionBlock(rest);
+    }
+  }
+  if (!builder_.getCurBasicBlock()->getTerminator()) {
+    if (!view.fallthrough)
+      throw std::runtime_error(
+          format("variant body at $%04X falls through without a successor", entry));
+    builder_.createJmp(resolvePlan(*view.fallthrough));
+  }
+}
+
+Module *GenIR::runPlan(const GenerationPlan &plan, std::optional<bool> disk2ROM) {
+  plan_ = &plan;
+  if (!plan.regions.empty())
+    throw std::runtime_error("IR generation does not support replacement regions yet");
+
+  // Decimal mode code is needed unless every recording says it was never set.
+  decimalPossible_ = false;
+  for (const Disas *state : plan.states) {
+    const RuntimeData *recording = state->getRunData();
+    if (!recording || !recording->baseStats || recording->baseStats->decimalSet)
+      decimalPossible_ = true;
+  }
+  // Branch targets are those of every state: a dynamic jump does not know which
+  // state it runs in.
+  for (const Disas *state : plan.states) {
+    if (!state->getRunData())
+      continue;
+    for (const auto &[origin, targets] : state->allBranches()) {
+      auto &merged = planBranches_[origin];
+      merged.insert(merged.end(), targets.begin(), targets.end());
+    }
+  }
+  for (auto &[origin, targets] : planBranches_) {
+    (void)origin;
+    std::sort(targets.begin(), targets.end());
+    targets.erase(std::unique(targets.begin(), targets.end()), targets.end());
+  }
+
+  a2tc_timing::Timer timing("ir from plan");
+  module_ = ctx_->createModule(dis_);
+  module_->headerComment() = generationSummaryLine(plan.summary);
+  module_->disk2ROM() = disk2ROM;
+  for (const StoreUnitPlan &store : plan.stores) {
+    module_->storeIds().push_back(static_cast<uint8_t>(store.storeId));
+    module_->storeNames().push_back(store.name);
+  }
+  Function *func = module_->createFunction();
+  builder_.setInsertionBlock(func->createBasicBlock());
+
+  uint16_t startAddr;
+  const Regs *startRegs = dis_->getRunData() ? dis_->getRunData()->getStartRegs() : nullptr;
+  if (startRegs) {
+    emitInitRegs(*startRegs);
+    startAddr = startRegs->pc;
+  } else {
+    emitInitRegs((Regs){.sp = 0xff});
+    startAddr = dis_->getStart().value();
+  }
+  BasicBlock *startBlock = builder_.getCurBasicBlock();
+  pc_ = startAddr;
+  builder_.createJmp(resolvePlan(startAddr));
+
+  while (!work_.empty()) {
+    auto task = std::move(work_.back());
+    work_.pop_back();
+    task();
+  }
+  (void)startBlock;
+  func->createExitBlock();
+  timing.report();
+  return module_;
+}
+
+Module *genIRFromPlan(
+    const std::shared_ptr<Disas> &base, const GenerationPlan &plan, std::optional<bool> disk2ROM,
+    ir::IRContext &ctx) {
+  GenIR genIR(base, &ctx);
+  return genIR.runPlan(plan, disk2ROM);
+}

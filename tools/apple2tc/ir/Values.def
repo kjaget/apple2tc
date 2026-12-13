@@ -247,8 +247,8 @@ IR_INST2(SelectBody, Void, U32, BasicBlock)
 /// target i if the mapping gives `pc` to store Module::storeIds()[i], or to
 /// `fail`. `kind` selects the counter to bump: 0 = dispatch from outside a
 /// store, k > 0 = end-of-block recheck of the body of store k-1 (so that a
-/// target other than that store counts as a recheck exit). Targets are pushed
-/// after construction.
+/// target other than that store counts as a recheck exit, and `fail` counts
+/// one too). Targets are pushed after construction.
 IR_INST3(SelectStore, Void, U16, U8, BasicBlock)
 /// StoreGuard(U16 nextPC, U8 store, U32 refund, BasicBlock same, BasicBlock other)
 ///

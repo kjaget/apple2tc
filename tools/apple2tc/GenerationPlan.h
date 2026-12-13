@@ -102,6 +102,9 @@ struct GenerationSummary {
   size_t stores = 0;
 };
 
+/// The first line of generation output ("// Generation-aware summary: ...").
+std::string generationSummaryLine(const GenerationSummary &summary);
+
 /// The planning result for one program: the common unit, the region units with
 /// their signatures, and the store units.
 struct GenerationPlan {

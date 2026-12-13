@@ -792,6 +792,13 @@ public:
   bool hasStoreUnits() const {
     return !storeIds_.empty();
   }
+  /// Generation output: whether the recording had the disk II ROM mounted.
+  std::optional<bool> &disk2ROM() {
+    return disk2ROM_;
+  }
+  const std::optional<bool> &disk2ROM() const {
+    return disk2ROM_;
+  }
   /// Printed as the first comment of the output (generation summary).
   std::string &headerComment() {
     return headerComment_;
@@ -806,6 +813,7 @@ private:
   std::vector<std::string> storeNames_{};
   std::vector<std::string> abortMessages_{};
   std::string headerComment_{};
+  std::optional<bool> disk2ROM_{};
   IRContext *context_ = nullptr;
   std::shared_ptr<Disas> disas_;
   /// ID of next created function. The only purpose is to create a reproducible

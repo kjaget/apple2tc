@@ -6,6 +6,7 @@
  */
 
 #include "Disas.h"
+#include "GenerationPlan.h"
 #include "GenerationStates.h"
 #include "apple2tc/a2io.h"
 #include "PubIR.h"
@@ -131,7 +132,7 @@ static void printHelp() {
   fprintf(stderr, "  --rom               Input file is a ROM\n");
   fprintf(stderr, "  --asm               Generate asm listing (default)\n");
   fprintf(stderr, "  --simple-c          Generate simple C code\n");
-  fprintf(stderr, "  --generation-local-validity  Generate Simple C with local validity checks\n");
+  fprintf(stderr, "  --generation-local-validity  Generation output with local validity checks (Simple C, or --ir/--irc1)\n");
   fprintf(stderr, "  --no-replacement-regions    Do not emit replacement regions (generation output;\n");
   fprintf(stderr, "                              they are on by default: code that is replaced in bulk,\n");
   fprintf(stderr, "                              e.g. relocated or overlaid, gets one version function\n");
@@ -215,7 +216,9 @@ int main(int argc, char **argv) {
       continue;
     }
     if (strcmp(argv[i], "--generation-local-validity") == 0) {
-      action = Action::GenSimpleC;
+      // Without --ir/--irc1 it selects Simple C, as it always did.
+      if (action == Action::GenAsm)
+        action = Action::GenSimpleC;
       generationOutput = true;
       continue;
     }
@@ -349,8 +352,8 @@ int main(int argc, char **argv) {
               "generation output cannot be combined with --no-gen or --inline-str\n");
       return 2;
     }
-    if (action != Action::GenSimpleC) {
-      fprintf(stderr, "generation output requires --simple-c output\n");
+    if (action == Action::GenAsm) {
+      fprintf(stderr, "generation output requires --simple-c, --ir or --irc1 output\n");
       return 2;
     }
     if (runDataPath.empty()) {
@@ -474,6 +477,15 @@ int main(int argc, char **argv) {
     auto &highViews = stateSet.highViews;
     auto &streamedOpcodeEvidence = stateSet.streamedOpcodeEvidence;
     auto &regionLayout = stateSet.regionLayout;
+    const auto makeViewStates = [&] {
+      std::map<uint8_t, std::vector<Disas *>> viewStates;
+      for (const auto &[store, views] : storeViews)
+        for (const auto &view : views)
+          viewStates[store].push_back(view.get());
+      if (!highViews.empty())
+        viewStates[A2_LC_STORE_HIGH] = highViews;
+      return viewStates;
+    };
     if (!coveragePath.empty()) {
       FILE *cf = fopen(coveragePath.c_str(), "wt");
       if (!cf) {
@@ -495,12 +507,7 @@ int main(int argc, char **argv) {
         for (const auto &state : generationStates)
           states.push_back(state.get());
         a2tc_timing::Timer emitTiming("emit");
-        std::map<uint8_t, std::vector<Disas *>> viewStates;
-        for (const auto &[store, views] : storeViews)
-          for (const auto &view : views)
-            viewStates[store].push_back(view.get());
-        if (!highViews.empty())
-          viewStates[A2_LC_STORE_HIGH] = highViews;
+        std::map<uint8_t, std::vector<Disas *>> viewStates = makeViewStates();
         generationStates.front()->printSimpleCGeneration(
             stdout, states, start, binary, *selectedDisk2ROM, rom,
             streamedOpcodeEvidence,
@@ -515,7 +522,22 @@ int main(int argc, char **argv) {
     case Action::GenIRC1:
     case Action::DumpRegLiveness: {
       auto irCtx = newIRContext(verbosity, preserveRetAddr, altExits, pruneReturns);
-      auto *mod = genIR(dis, *irCtx);
+      ir::Module *mod;
+      std::optional<GenerationPlan> generationPlan;
+      std::map<uint8_t, std::vector<Disas *>> irViewStates;
+      if (generationOutput) {
+        std::vector<Disas *> states;
+        for (const auto &state : generationStates)
+          states.push_back(state.get());
+        irViewStates = makeViewStates();
+        const UnitContext context{start, binary, streamedOpcodeEvidence, *selectedDisk2ROM, rom};
+        generationPlan.emplace(planGeneration(
+            states, context, regionPlan && !regionPlan->regions.empty() ? &regionLayout : nullptr,
+            &irViewStates));
+        mod = genIRFromPlan(generationStates.front(), *generationPlan, selectedDisk2ROM, *irCtx);
+      } else {
+        mod = genIR(dis, *irCtx);
+      }
       if (optLevel > 0)
         localCPURegSSA(mod);
       if (optLevel > 1)

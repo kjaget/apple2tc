@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,11 +21,16 @@ class Module;
 } // namespace ir
 
 class Disas;
+struct GenerationPlan;
 class CPURegLiveness;
 
 std::shared_ptr<ir::IRContext>
 newIRContext(unsigned verbosity, bool preserveRetAddr, bool altExits, bool pruneReturns);
 ir::Module *genIR(const std::shared_ptr<Disas> &disas, ir::IRContext &ctx);
+/// IR from the generation plan; \p base is the plan's first state.
+ir::Module *genIRFromPlan(
+    const std::shared_ptr<Disas> &base, const GenerationPlan &plan, std::optional<bool> disk2ROM,
+    ir::IRContext &ctx);
 void dumpModule(ir::Module *mod, bool irTrees, CPURegLiveness *liveness);
 
 /// SSA conversion of LoadR8/StoreR8 within individual basic blocks.

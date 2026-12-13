@@ -16,7 +16,7 @@ add_executable(apple2tc
   routines.cpp ExternRoutines.cpp
   Dominators.cpp Dominators.h
   IRC1.cpp IRC1.h
-  PrintSimpleC.cpp GenerationPlan.cpp GenerationPlan.h GenerationStates.cpp GenerationStates.h
+  PrintSimpleC.cpp GenIRPlan.cpp GenerationPlan.cpp GenerationPlan.h GenerationStates.cpp GenerationStates.h
   VariantPlan.cpp VariantPlan.h
   ReplacementRegions.cpp ReplacementRegions.h
   ir/IR.cpp ir/ValueList.h ir/IR.h ir/IRUtil.cpp ir/IRUtil.h

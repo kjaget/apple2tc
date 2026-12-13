@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 #include "GenIR.h"
+#include "GenerationPlan.h"
 
 #include "PubIR.h"
 #include "ir/IRDump.h"
@@ -20,7 +21,10 @@ GenIR::GenIR(const std::shared_ptr<Disas> &disas, IRContext *ctx)
       runData_(disas->getRunData()),
       baseStats_(runData_ ? runData_->baseStats.get() : nullptr),
       ctx_(ctx),
-      builder_(ctx) {}
+      builder_(ctx) {
+  bodyState_ = dis_.get();
+  decimalPossible_ = !(baseStats_ && !baseStats_->decimalSet);
+}
 
 GenIR::~GenIR() = default;
 
@@ -30,32 +34,14 @@ Module *GenIR::run() {
 
   builder_.setInsertionBlock(func->createBasicBlock());
 
-  auto initRegs = [this](const Regs &regs) {
-    emitStoreReg8(CPURegKind::A, builder_.getLiteralU8(regs.a));
-    emitStoreReg8(CPURegKind::X, builder_.getLiteralU8(regs.x));
-    emitStoreReg8(CPURegKind::Y, builder_.getLiteralU8(regs.y));
-    builder_.createStoreSP(builder_.getLiteralU8(regs.sp));
-
-    emitStoreReg8(
-        CPURegKind::STATUS_N, builder_.getLiteralU8((regs.status & Regs::STATUS_N) ? 0x80 : 0));
-    emitStoreReg8(
-        CPURegKind::STATUS_V, builder_.getLiteralU8((regs.status & Regs::STATUS_V) ? 0x80 : 0));
-    emitStoreReg8(CPURegKind::STATUS_B, builder_.getLiteralU8((regs.status & Regs::STATUS_B) != 0));
-    emitStoreReg8(CPURegKind::STATUS_D, builder_.getLiteralU8((regs.status & Regs::STATUS_D) != 0));
-    emitStoreReg8(CPURegKind::STATUS_I, builder_.getLiteralU8((regs.status & Regs::STATUS_I) != 0));
-    emitStoreReg8(
-        CPURegKind::STATUS_NotZ, builder_.getLiteralU8((regs.status & Regs::STATUS_Z) == 0));
-    emitStoreReg8(CPURegKind::STATUS_C, builder_.getLiteralU8((regs.status & Regs::STATUS_C) != 0));
-  };
-
   // FIXME: use startup regs.
   uint16_t startAddr;
   const Regs *startRegs = runData_ ? runData_->getStartRegs() : nullptr;
   if (startRegs) {
-    initRegs(*startRegs);
+    emitInitRegs(*startRegs);
     startAddr = startRegs->pc;
   } else {
-    initRegs((Regs){.sp = 0xff});
+    emitInitRegs((Regs){.sp = 0xff});
     startAddr = dis_->getStart().value();
   }
 
@@ -67,6 +53,24 @@ Module *GenIR::run() {
   func->createExitBlock();
 
   return mod;
+}
+
+void GenIR::emitInitRegs(const Regs &regs) {
+    emitStoreReg8(CPURegKind::A, builder_.getLiteralU8(regs.a));
+  emitStoreReg8(CPURegKind::X, builder_.getLiteralU8(regs.x));
+  emitStoreReg8(CPURegKind::Y, builder_.getLiteralU8(regs.y));
+  builder_.createStoreSP(builder_.getLiteralU8(regs.sp));
+
+  emitStoreReg8(
+      CPURegKind::STATUS_N, builder_.getLiteralU8((regs.status & Regs::STATUS_N) ? 0x80 : 0));
+  emitStoreReg8(
+      CPURegKind::STATUS_V, builder_.getLiteralU8((regs.status & Regs::STATUS_V) ? 0x80 : 0));
+  emitStoreReg8(CPURegKind::STATUS_B, builder_.getLiteralU8((regs.status & Regs::STATUS_B) != 0));
+  emitStoreReg8(CPURegKind::STATUS_D, builder_.getLiteralU8((regs.status & Regs::STATUS_D) != 0));
+  emitStoreReg8(CPURegKind::STATUS_I, builder_.getLiteralU8((regs.status & Regs::STATUS_I) != 0));
+  emitStoreReg8(
+      CPURegKind::STATUS_NotZ, builder_.getLiteralU8((regs.status & Regs::STATUS_Z) == 0));
+  emitStoreReg8(CPURegKind::STATUS_C, builder_.getLiteralU8((regs.status & Regs::STATUS_C) != 0));
 }
 
 void GenIR::genAsmBlock(const AsmBlock &asmBlock) {
@@ -82,19 +86,23 @@ void GenIR::genAsmBlock(const AsmBlock &asmBlock) {
 
   for (auto [addr, inst] : asmBlock.instructions(dis_.get())) {
     builder_.setAddress(addr);
-    genInst(addr, inst, asmBlock);
+    genInst(addr, inst, &asmBlock);
   }
 
   if (!builder_.getCurBasicBlock()->getTerminator())
     builder_.createJmp(resolveFallBranch(asmBlock));
 }
 
-void GenIR::genInst(uint16_t pc, const CPUInst &inst, const AsmBlock &asmBlock) {
-  selfModOperand_ = dis_->operandChanged(pc, true);
+void GenIR::genInst(uint16_t pc, const CPUInst &inst, const AsmBlock *asmBlock) {
+  // The three conditions Disas::printSimpleCInst() uses: an operand the plan
+  // reads at run time, an operand that changed in the recording, and an operand
+  // byte that some store writes.
+  selfModOperand_ = bodyState_->operandChanged(pc, true) ||
+      (dynamicOperands_ && dynamicOperands_->count(pc) != 0);
   pc_ = pc;
 
   for (unsigned i = 1, e = inst.size; i != e; ++i) {
-    if (dis_->checkSelfModified((uint16_t)(pc + i))) {
+    if (bodyState_->checkSelfModified((uint16_t)(pc + i))) {
       selfModOperand_ = true;
       break;
     }
@@ -229,7 +237,7 @@ void GenIR::genInst(uint16_t pc, const CPUInst &inst, const AsmBlock &asmBlock) 
     break;
   case CPUInstKind::JSR:
     tmp1 = genAddr(inst);
-    tmp2 = resolveFallBranch(asmBlock);
+    tmp2 = resolveFall(asmBlock, pc, inst);
     targets = branchTargetsFrom(pc);
     if (auto *u16 = dyn_cast<LiteralU16>(tmp1)) {
       if (targets && targets->size() != 1)
@@ -246,12 +254,15 @@ void GenIR::genInst(uint16_t pc, const CPUInst &inst, const AsmBlock &asmBlock) 
     builder_.createPush8(builder_.getLiteralU8(returnAddr & 0xFF));
     builder_.createPush8(
         builder_.createOr8(emitEncodeFlags(), builder_.getLiteralU8(Regs::STATUS_IGNORED)));
-    auto *jmp = builder_.createJmpInd(builder_.createCPUAddr2BB(emitAutoPeek16(A2_IRQ_VEC)));
+    // With store units the vector is read through the mapping, as Simple C does.
+    auto *jmp = builder_.createJmpInd(builder_.createCPUAddr2BB(
+        plan_ && !plan_->stores.empty() ? emitRamPeek16(A2_IRQ_VEC) : emitAutoPeek16(A2_IRQ_VEC)));
     const auto *brkTargets = branchTargetsFrom(pc);
     if (brkTargets)
       addBranchTargets(jmp, brkTargets);
     else
-      jmp->pushOperand(resolveBranch(dis_->peek16(A2_IRQ_VEC)));
+      jmp->pushOperand(plan_ ? dispatchPlan(bodyState_->peek16(A2_IRQ_VEC))
+                             : resolveBranch(bodyState_->peek16(A2_IRQ_VEC)));
     break;
   }
 
@@ -418,7 +429,7 @@ void GenIR::addBranchTargets(Instruction *inst, const std::vector<uint16_t> *tar
   if (!targets)
     return;
   for (auto target : *targets)
-    inst->pushOperand(resolveBranch(target));
+    inst->pushOperand(plan_ ? dispatchPlan(target) : resolveBranch(target));
 }
 
 BasicBlock *GenIR::createBB(uint32_t addr, bool real) {
@@ -455,10 +466,22 @@ BasicBlock *GenIR::basicBlockFor(const AsmBlock *asmBlock) {
 }
 
 BasicBlock *GenIR::resolveBranch(uint16_t addr) {
+  if (plan_)
+    return resolvePlan(addr);
   if (auto *asmBlock = dis_->cfindAsmBlockAt(addr))
     return basicBlockFor(asmBlock);
   else
     return createAbortBlock(addr, 1);
+}
+
+BasicBlock *GenIR::resolveFall(const AsmBlock *asmBlock, uint16_t pc, const CPUInst &inst) {
+  if (plan_) {
+    const uint16_t next = static_cast<uint16_t>(pc + inst.size);
+    // A call's return point is entered from a return address, so it is the
+    // dispatch block; the fall-through of a branch is a plain edge.
+    return inst.kind == CPUInstKind::JSR ? dispatchPlan(next) : resolvePlan(next);
+  }
+  return resolveFallBranch(*asmBlock);
 }
 
 BasicBlock *GenIR::resolveFallBranch(const AsmBlock &curAsmBlock) {
@@ -506,7 +529,7 @@ void GenIR::emitDecodeFlags(Value *value8) {
 }
 
 void GenIR::emitADC(const CPUInst &inst) {
-  const bool simpleADC = baseStats_ && !baseStats_->decimalSet;
+  const bool simpleADC = !decimalPossible_;
 
   BasicBlock *normalBB = nullptr;
   BasicBlock *decimalBB = nullptr;
@@ -556,7 +579,7 @@ void GenIR::emitADC(const CPUInst &inst) {
 }
 
 void GenIR::emitSBC(const CPUInst &inst) {
-  const bool simpleSBC = baseStats_ && !baseStats_->decimalSet;
+  const bool simpleSBC = !decimalPossible_;
 
   BasicBlock *normalBB = nullptr;
   BasicBlock *decimalBB = nullptr;
@@ -630,13 +653,13 @@ void GenIR::emitCmpCPUReg(const CPUInst &inst, CPURegKind cpuReg) {
       builder_.createAnd8(builder_.createSub8(regValue, data), builder_.getLiteralU8(0x80)));
 }
 
-void GenIR::emitJCond(bool jTrue, const CPUInst &inst, Value *cond, const AsmBlock &asmBlock) {
+void GenIR::emitJCond(bool jTrue, const CPUInst &inst, Value *cond, const AsmBlock *asmBlock) {
   auto *targets = branchTargetsFrom(pc_);
   if (!selfModOperand_) {
     if (targets && targets->size() > 2)
       fprintf(stderr, "Warning: $%04x JCond has %zu branch targets\n", pc_, targets->size());
     auto *target = resolveBranch(inst.operand);
-    auto *fall = resolveFallBranch(asmBlock);
+    auto *fall = resolveFall(asmBlock, pc_, inst);
     // `target`'s own AddCycles (from genAsmBlock) charges cpuInstCycles()'s
     // base, not-taken cost -- the same total whichever edge reaches it. But
     // `target` is frequently shared: a loop header, say, reached both by this
@@ -674,9 +697,9 @@ void GenIR::emitJCond(bool jTrue, const CPUInst &inst, Value *cond, const AsmBlo
 
   // Jmp over the indirect branch to the fall block if the condition is false.
   if (jTrue)
-    builder_.createJFalse(cond, resolveFallBranch(asmBlock), indBranchBlock);
+    builder_.createJFalse(cond, resolveFall(asmBlock, pc_, inst), indBranchBlock);
   else
-    builder_.createJTrue(cond, resolveFallBranch(asmBlock), indBranchBlock);
+    builder_.createJTrue(cond, resolveFall(asmBlock, pc_, inst), indBranchBlock);
 
   builder_.setInsertionBlock(indBranchBlock);
   // indBranchBlock is only ever reached on the taken path (its sole

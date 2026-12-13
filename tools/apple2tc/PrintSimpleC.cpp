@@ -621,19 +621,7 @@ static void emitGeneration(FILE *f, const GenerationPlan &plan, bool disk2ROM, b
   const auto &unsupported = unit.unsupported;
   Disas &base = *unit.base;
 
-  fprintf(
-      f,
-      "// Generation-aware summary: sources=%zu generations=%llu representatives=%zu "
-      "variable_sites=%zu bodies=%zu keyed_entries=%llu unsupported_entries=%zu",
-      summary.sources, static_cast<unsigned long long>(summary.generations),
-      summary.representatives, summary.variableSites, summary.bodies,
-      static_cast<unsigned long long>(summary.keyedEntries), summary.unsupportedEntries);
-  if (!regionUnits.empty())
-    fprintf(f, " replacement_regions=%zu region_versions=%zu", summary.regions,
-            summary.regionVersions);
-  if (!storeUnits.empty())
-    fprintf(f, " lc_stores=%zu", summary.stores);
-  fprintf(f, "\n");
+  fprintf(f, "%s\n", generationSummaryLine(summary).c_str());
 
   a2tc_timing::Timer prologueTiming("emit prologue and tables");
   // Store units read the interrupt vector through the mapping (plan 5.6). Every

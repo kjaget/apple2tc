@@ -18,6 +18,20 @@ import tempfile
 
 
 build = pathlib.Path(sys.argv[1]).resolve()
+# Optional "--backend=simple-c|irc1" and "--opt=-O0|-O1|..." (IR-C only).
+backend = "simple-c"
+ir_opt = "-O0"
+for option in sys.argv[2:]:
+    if option.startswith("--backend="):
+        backend = option.split("=", 1)[1]
+    elif option.startswith("--opt="):
+        ir_opt = option.split("=", 1)[1]
+    else:
+        sys.exit(f"unknown option {option}")
+if backend not in ("simple-c", "irc1"):
+    sys.exit(f"unknown backend {backend}")
+BACKEND_ARGS = ("--irc1", ir_opt) if backend == "irc1" else ("--simple-c",)
+C_STD = "-std=gnu11" if backend == "irc1" else "-std=c11"
 tests = pathlib.Path(__file__).resolve().parent
 assembler = build / "tools/a6502/a6502"
 runner = build / "tools/a2run/a2run"
@@ -103,17 +117,18 @@ def run_case(name, source, stop, ranges, expect_stores, tmp):
     if result.returncode:
         return fail(name, "collection", result.stderr)
     result = subprocess.run(
-        [apple2tc, binary, "--simple-c", "--generation-local-validity",
+        [apple2tc, binary, *BACKEND_ARGS, "--generation-local-validity",
          f"--run-data={recording}"], capture_output=True,
         env={**os.environ, "A2TC_VERBOSE": "1"})
     if result.returncode:
         return fail(name, "generation", result.stderr.decode(errors="replace"))
     generated.write_bytes(result.stdout)
     text = result.stdout.decode(errors="replace")
-    for needle in must_contain.get(name, []):
+    # The textual checks look for Simple C constructs.
+    for needle in (must_contain.get(name, []) if backend == "simple-c" else []):
         if needle not in text:
             return fail(name, "generated code", f"missing {needle!r}")
-    for needle in must_not_contain.get(name, []):
+    for needle in (must_not_contain.get(name, []) if backend == "simple-c" else []):
         if needle in text:
             return fail(name, "generated code", f"unexpected {needle!r}")
     # The HIGH unit plans one view per representative (plan T1).
@@ -131,7 +146,7 @@ def run_case(name, source, stop, ranges, expect_stores, tmp):
     driver_object = tmp / f"{name}-driver.o"
     driver = tmp / f"{name}-driver"
     result = subprocess.run(
-        ["cc", "-std=c11", "-Wall", "-Wno-unused-function", "-Wno-unused-variable",
+        ["cc", C_STD, "-pthread", "-Wall", "-Wno-unused-function", "-Wno-unused-variable",
          f"-I{tests.parent / 'include'}", f"-I{tmp}",
          *(["-DA2TC_LC_COUNTERS"] if expect_stores else []), "-c",
          tests / "language-card-behavior-driver.c", "-o", driver_object],
@@ -165,7 +180,10 @@ def run_case(name, source, stop, ranges, expect_stores, tmp):
     expected = parse_regs(pathlib.Path(str(interpreter_ram) + ".regs").read_text())
     actual = parse_regs(generated_regs.read_text())
     for key in ("pc", "a", "x", "y", "sp", "status"):
-        if int(actual[key], 16) != int(expected[key], 16):
+        if backend == "irc1" and ir_opt != "-O0" and key != "pc":
+            continue  # dead register values are dropped above -O0
+        mask = 0xDF if backend == "irc1" and key == "status" else 0xFF
+        if int(actual[key], 16) & mask != int(expected[key], 16) & mask:
             failures.append(
                 f"{name}: {key} differs: interpreter={expected[key]} generated={actual[key]}")
     if expect_stores:

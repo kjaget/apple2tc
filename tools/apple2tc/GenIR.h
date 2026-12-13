@@ -10,9 +10,17 @@
 #include "Disas.h"
 #include "ir/IR.h"
 
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
 #include <unordered_map>
 
 using namespace ir;
+
+struct GenerationPlan;
+struct UnitPlan;
+struct StoreUnitPlan;
 
 class GenIR {
   std::shared_ptr<Disas> dis_;
@@ -29,19 +37,67 @@ class GenIR {
   /// Map from an AsmBlock to an IR BasicBlock.
   std::unordered_map<const AsmBlock *, BasicBlock *> asmBlockMap_{};
 
+  /// The state the instruction being generated was taken from. `dis_` for the
+  /// single-state path; the body's own state when generating from a plan.
+  const Disas *bodyState_ = nullptr;
+  /// Operands the plan reads at run time (plan mode only).
+  const std::set<uint16_t> *dynamicOperands_ = nullptr;
+  /// Whether decimal-mode ADC/SBC code must be generated.
+  bool decimalPossible_ = true;
+
+  // --- Generation from a plan (docs/plans/2026-12-13-ir-generation-plan.md) ---
+  const GenerationPlan *plan_ = nullptr;
+  /// The unit whose body is being generated.
+  const UnitPlan *curUnit_ = nullptr;
+  std::map<std::pair<const UnitPlan *, uint16_t>, BasicBlock *> entryBlocks_{};
+  std::map<std::pair<const UnitPlan *, int>, BasicBlock *> bodyBlocks_{};
+  std::map<std::pair<uint16_t, uint8_t>, BasicBlock *> planAborts_{};
+  std::map<std::pair<uint16_t, uint8_t>, BasicBlock *> upperDispatches_{};
+  /// Branch targets of each dynamic instruction: the union over every state.
+  std::map<uint16_t, std::vector<uint16_t>> planBranches_{};
+  /// Blocks whose contents are still to be generated.
+  std::vector<std::function<void()>> work_{};
+  Module *module_ = nullptr;
+
 public:
   GenIR(const std::shared_ptr<Disas> &disas, IRContext *ctx);
   ~GenIR();
 
   Module *run();
+  /// Generate from the generation plan; `dis` (the constructor's) is its base state.
+  Module *runPlan(const GenerationPlan &plan, std::optional<bool> disk2ROM);
 
 private:
   const std::vector<uint16_t> *branchTargetsFrom(uint16_t addr) const {
+    if (plan_) {
+      const auto it = planBranches_.find(addr);
+      return it != planBranches_.end() ? &it->second : nullptr;
+    }
     return dis_->branchTargetsFrom(addr);
   }
 
+  void emitInitRegs(const Regs &regs);
   void genAsmBlock(const AsmBlock &asmBlock);
-  void genInst(uint16_t pc, const CPUInst &inst, const AsmBlock &asmBlock);
+  void genInst(uint16_t pc, const CPUInst &inst, const AsmBlock *asmBlock);
+
+  // Plan mode.
+  /// The block an edge from the body being generated to \p pc must target.
+  BasicBlock *resolvePlan(uint16_t pc);
+  /// The block that handles control arriving at \p pc from anywhere (dynamic
+  /// targets, return addresses): the common entry, or an upper-memory selector.
+  BasicBlock *dispatchPlan(uint16_t pc);
+  /// A SelectStore block for \p pc. kind: see SelectStore in ir/Values.def.
+  BasicBlock *upperDispatch(uint16_t pc, uint8_t kind);
+  const StoreUnitPlan *storeOf(const UnitPlan &unit) const;
+  bool inStoreUnit() const;
+  BasicBlock *planAbort(uint16_t pc, const char *text, uint16_t target);
+  BasicBlock *planEntryBlock(const UnitPlan &unit, uint16_t pc);
+  BasicBlock *planBodyBlock(const UnitPlan &unit, int bodyId);
+  void genPlanEntry(const UnitPlan &unit, uint16_t pc, BasicBlock *entry);
+  void genPlanBody(const UnitPlan &unit, int bodyId, BasicBlock *block);
+  /// The block after the instruction at \p pc: the next asm block, or in plan mode
+  /// the plan's block for the address that follows it.
+  BasicBlock *resolveFall(const AsmBlock *asmBlock, uint16_t pc, const CPUInst &inst);
 
   void addBranchTargets(Instruction * inst, const std::vector<uint16_t> *targets);
   BasicBlock *createBB(uint32_t addr, bool real);
@@ -60,7 +116,7 @@ private:
   Value *emitLoadReg8(CPURegKind cpuReg);
   void emitStoreReg8(CPURegKind cpuReg, Value *value);
   void emitCmpCPUReg(const CPUInst &inst, CPURegKind cpuReg);
-  void emitJCond(bool jTrue, const CPUInst &inst, Value *cond, const AsmBlock &asmBlock);
+  void emitJCond(bool jTrue, const CPUInst &inst, Value *cond, const AsmBlock *asmBlock);
   void emitWrite(const CPUInst &inst, Value *addr, Value *value);
   Value *genRead(const CPUInst &inst);
   Value *genAddr(const CPUInst &inst);

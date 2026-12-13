@@ -1140,3 +1140,36 @@ Simple C and IR digests identical to I0; `ir-select-test` passes.
 declaration. The `UPPER_STORE_*` enum stays in `system-inc.h`; IR-C output uses
 the numeric store ids. All targets build (including `decoded/`); digests
 identical to I0; `run-tests.sh` fails at the same checks as I0.
+
+### Stage I5 (2026-12-13)
+
+`GenIRPlan.cpp` builds IR from a `GenerationPlan` (`genIRFromPlan`): the common
+unit and the language-card store units (ROM, bank 1, bank 2, high). Entry
+blocks hold the unsupported abort, the fixed-opcode check, `SelectBody` with a
+`VariantTable` (store prefix, `upper` flag) and the fail abort; body blocks
+hold `AddCycles`, the instructions and `StoreGuard` splits. Store-unit dispatch
+uses `SelectStore`; the BRK vector is read with `RamPeek16al` when store units
+exist. `GenIR` takes the per-state `AsmBlock` view for operand-change and
+self-modification checks, and the decimal-mode flag is merged across states.
+`apple2tc` routes `--ir`, `--irc1` and `--dump-reg-liveness` with
+`--generation-local-validity` through `planGeneration` + `genIRFromPlan`;
+`--irc1` now also prints `io_set_disk2_rom_present(N)` when the module has it.
+Replacement regions in IR still stop with "IR generation does not support
+replacement regions yet" (Stage I7).
+
+Test harness: `generation-local-behavior-test.py` and
+`language-card-behavior-test.py` accept `--backend=simple-c|irc1` and
+`--opt=-On`; `run-tests.sh` runs the IR-C backend at -O0, -O1 and -O3. For
+IR-C, the always-set status bit 5 is masked (the IR-C runtime rebuilds status
+from its flag variables), and above -O0 the register values are not compared
+(no consumer at the snapshot probe); RAM, PC sequence, cycles and timing
+are. Region cases are skipped for IR-C until I7.
+
+Results: all non-region generation cases and all language-card cases pass in
+IR-C at -O0, -O1 and -O3. The Simple C digests (regions on and off) and the 24
+IR digests are identical to I0. `site-control-flow` "patched" fails in IR-C for
+the same reason as in Simple C (baseline failure: a Plain entry has no
+fixed-entry-opcode check); no other new failures.
+
+Known gaps carried forward: `s_upper_cycles` is not counted in IR-C (I8);
+counters for a recheck from a store to pc < $D000 are skipped (I8).
