@@ -328,6 +328,10 @@ struct UnitSpec {
   /// Language-card store unit (plan 5.5): upper variant bytes are planned per
   /// store, so the legacy "at or above $C000" reason applies to $C000-$CFFF only.
   bool storeUnit = false;
+  /// Store unit whose bytes cannot change (the card ROM): no entry-opcode check.
+  bool immutableStore = false;
+  /// Common unit when store units exist: upper-memory evidence belongs to them.
+  bool dropUpperEvidence = false;
 };
 
 struct UnitContext {
@@ -406,6 +410,14 @@ static UnitPlan planUnit(
             states, context.streamedOpcodeEvidence, context.initialAddress, context.initialBytes);
     timing.report();
   }
+  if (spec.dropUpperEvidence) {
+    // Upper PCs are CPU-keyed here and mix ROM and card RAM; each store unit
+    // collects its own (plan T2).
+    sharedEvidence.changedOpcodes.erase(sharedEvidence.changedOpcodes.lower_bound(0xD000),
+                                        sharedEvidence.changedOpcodes.end());
+    sharedEvidence.executedOpcodes.erase(sharedEvidence.executedOpcodes.lower_bound(0xD000),
+                                         sharedEvidence.executedOpcodes.end());
+  }
   std::set<uint16_t> &dynamicOperands = unit.dynamicOperands;
   uint64_t &stateCodeEntries = unit.stateCodeEntries;
   variant_plan::DynamicOperandStats &dynamicOperandStats = unit.dynamicOperandStats;
@@ -417,7 +429,7 @@ static UnitPlan planUnit(
       dynamicOperands.insert(spec.extraDynamicOperands->begin(), spec.extraDynamicOperands->end());
     timing.report();
   }
-  unit.variableSites = variant_plan::variableSites(sharedEvidence);
+  unit.variableSites = variant_plan::variableSites(sharedEvidence, spec.storeUnit);
   const auto &variableSites = unit.variableSites;
   variant_plan::Planner &planner = unit.planner;
   {
@@ -487,7 +499,9 @@ static UnitPlan planUnit(
 
   std::map<uint16_t, uint8_t> &fixedEntryOpcodes = unit.fixedEntryOpcodes;
   for (const auto &[entry, opcodes] : entryOpcodes) {
-    if (entry >= 0xC000 || variableSites.count(entry))
+    if (spec.immutableStore || variableSites.count(entry))
+      continue;
+    if (entry >= 0xC000 && !spec.storeUnit)
       continue;
     if (opcodes.size() != 1)
       markUnsupported(entry, "unrecorded entry opcode variation");
@@ -691,13 +705,14 @@ static void emitUnitCases(
     fprintf(f, "    case 0x%04x: {\n", entry);
     if (const auto opcode = unit.fixedEntryOpcodes.find(entry);
         opcode != unit.fixedEntryOpcodes.end())
-      fprintf(f, "      if (s_ram[0x%04x] != 0x%02x) {\n"
+      fprintf(f, "      if (%s != 0x%02x) {\n"
                  "        fprintf(stderr, \"Unsupported local generation at $%%04X\\n\", "
                  "s_pc);\n"
                  "        error_handler(s_pc);\n"
                  "        %s\n"
                  "      }\n",
-              entry, opcode->second, hooks.returnStatement.c_str());
+              format(hooks.storeUnit ? "ram_peek(0x%04x)" : "s_ram[0x%04x]", entry).c_str(),
+              opcode->second, hooks.returnStatement.c_str());
     fprintf(f, "      switch (%s(s_sites_%s, %zu, s_values_%s, "
                "s_bodies_%s, %zu)) {\n",
             hooks.storeUnit ? "select_variant_upper" : "select_variant",
@@ -790,6 +805,63 @@ static variant_plan::OpcodeEvidence regionUnitEvidence(
     contents.push_back(candidate.content);
   return variant_plan::deriveRegionEvidence(
       common.sharedEvidence, region.lo, region.hi, local, recording, contents, version);
+}
+
+/// Opcode evidence for one card store (plan 5.5, T2): only what that store's
+/// own recorded executions, tagged segments and views show. A PC where ROM and
+/// card RAM hold different opcodes is not variable inside either store.
+static variant_plan::OpcodeEvidence storeUnitEvidence(
+    const std::vector<Disas *> &unitStates, int storeId) {
+  variant_plan::OpcodeEvidence evidence;
+  std::map<uint16_t, std::set<uint8_t>> values;
+  const auto addExecuted = [&](uint16_t pc, uint8_t opcode) {
+    values[pc].insert(opcode);
+    evidence.executedOpcodes[pc].insert(opcode);
+  };
+  std::map<std::string, const RuntimeData *> runDataBySource;
+  for (const Disas *state : unitStates)
+    if (state->getRunData())
+      runDataBySource.emplace(state->runDataPath(), state->getRunData());
+  for (const auto &[path, runData] : runDataBySource) {
+    (void)path;
+    for (const auto &[key, observed] : runData->upperFirstInstructions)
+      if (key.first == storeId)
+        addExecuted(key.second, observed.bytes.d[0]);
+    for (const auto &[key, opcodes] : runData->upperVariantOpcodes)
+      if (key.first == storeId)
+        for (uint8_t opcode : opcodes)
+          addExecuted(key.second, opcode);
+  }
+  if (storeId != A2_LC_STORE_ROM) {
+    for (const Disas *state : unitStates)
+      for (auto handle : state->compactBlocks()) {
+        const auto &block = state->compactBlock(handle);
+        if (!state->canDecodeCode(static_cast<uint16_t>(block.addr())))
+          continue;
+        for (const auto &[pc, inst] : block.instructions(state)) {
+          (void)inst;
+          if (pc >= 0xD000 && values.count(pc))
+            values[pc].insert(state->peek(pc));
+        }
+      }
+    for (const auto &[path, runData] : runDataBySource) {
+      (void)path;
+      for (const auto &generation : runData->generations)
+        for (const auto &segment : generation.code) {
+          if (segment.store != storeId)
+            continue;
+          for (size_t offset = 0; offset < segment.bytes.size(); ++offset) {
+            const auto found = values.find(static_cast<uint16_t>(segment.addr + offset));
+            if (found != values.end())
+              found->second.insert(segment.bytes[offset]);
+          }
+        }
+    }
+  }
+  for (auto &[pc, opcodes] : values)
+    if (opcodes.size() > 1)
+      evidence.changedOpcodes.emplace(pc, std::move(opcodes));
+  return evidence;
 }
 
 struct RegionUnits {
@@ -1098,6 +1170,7 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
       return (!emitStores || entry < 0xD000) && !inActiveRegion(entry);
     };
   }
+  commonSpec.dropUpperEvidence = emitStores;
   if (!activeRegions.empty())
     commonSpec.inReplacementRegion = inActiveRegion;
   UnitPlan unit = planUnit(states_, commonSpec, context);
@@ -1181,9 +1254,8 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
     if (hasViews(A2_LC_STORE_BANK2))
       candidates.push_back({A2_LC_STORE_BANK2, "bank2", viewsOf(A2_LC_STORE_BANK2), inDataRange});
     if (hasViews(A2_LC_STORE_BANK1) || hasViews(A2_LC_STORE_BANK2)) {
-      std::vector<Disas *> high = viewsOf(A2_LC_STORE_BANK1);
-      for (Disas *view : viewsOf(A2_LC_STORE_BANK2))
-        high.push_back(view);
+      // One view per representative, chosen by the caller (plan T1).
+      std::vector<Disas *> high = viewsOf(A2_LC_STORE_HIGH);
       candidates.push_back({A2_LC_STORE_HIGH, "high", std::move(high), inHighRange});
     }
     for (Candidate &candidate : candidates) {
@@ -1199,6 +1271,8 @@ void SimpleCGenerationPlan::emitKeyed(FILE *f, bool disk2ROM, bool inputROM) {
       UnitSpec spec;
       spec.ownsEntry = candidate.owns;
       spec.storeUnit = true;
+      spec.immutableStore = candidate.storeId == A2_LC_STORE_ROM;
+      spec.evidence = storeUnitEvidence(candidate.states, candidate.storeId);
       spec.extraDynamicOperands = &variantOperands;
       a2tc_timing::Timer timing("store unit planning");
       StoreUnitPlan store;

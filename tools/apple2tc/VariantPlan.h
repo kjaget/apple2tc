@@ -981,10 +981,12 @@ inline RegionSignature buildRegionSignature(
   return result;
 }
 
-inline std::set<uint16_t> variableSites(const OpcodeEvidence &evidence) {
+/// Addresses whose opcode varies. A store unit (language-card plan 5.5) also
+/// plans variable sites in $D000-$FFFF, read through the mapped store.
+inline std::set<uint16_t> variableSites(const OpcodeEvidence &evidence, bool storeUnit = false) {
   std::set<uint16_t> sites;
   for (const auto &[address, opcodes] : evidence.changedOpcodes)
-    if (address < 0xC000)
+    if (address < 0xC000 || (storeUnit && address >= 0xD000))
       sites.insert(address);
   return sites;
 }

@@ -1830,13 +1830,61 @@ region or generation test fails.
 
 Other review findings are tasks in Section 12.
 
+### 11.11 Review tasks T1-T4 (2026-12-12)
+
+* **T1 done.** `apple2tc.cpp` decides `needRamViews` once, from the sources'
+  `UpperInstructions` (bank1, bank2 or high), and builds no store views at all
+  otherwise, ROM view included. The HIGH unit gets one view per representative
+  (the BANK2 view if any, else BANK1), passed through the view map under the
+  `HIGH` key. Output (sha256) is identical to the pre-change build for the
+  digest set, Neptune, Bolo.dsk, pinball 1-3 and EOS. Generation, peak RSS
+  (release): Neptune 0.02 s / 12.3 MB to 0.01 s / 8.8 MB; pinball 1 0.04 s /
+  16.7 MB to 0.03 s / 11.9 MB; pinball 2 16.4 MB to 12.1 MB; EOS 21.7 MB to
+  19.4 MB (one HIGH view per representative); pinball 3 unchanged (it needs its
+  views). Fixture `lc-all-stores`
+  (code from bank 1, bank 2 and HIGH) checks that the HIGH unit's `states=`
+  equals the representative count (the harness now runs with `A2TC_VERBOSE=1`
+  and checks this for every case).
+* **T2 done.** `storeUnitEvidence()`: each store unit plans from its own
+  evidence (that store's `UpperInstructions`, `UpperInstructionVariants`
+  opcodes, store-tagged segments and the opcodes of its own views). Views no
+  longer write into `streamedOpcodeEvidence`. The common unit drops upper PCs
+  from its evidence when store units exist. `RuntimeData` now keeps the variant
+  opcode sets (`upperVariantOpcodes`). Checks in `language-card-behavior-test.py`:
+  `lc-two-banks`, `lc-rom-write-ram`, `lc-trampoline` and `lc-all-stores` (the
+  same PC with different opcodes in two stores) must not emit
+  `select_variant_upper(`.
+* **T3 done, and it found two defects that made generated code silently wrong.**
+  The `lc-selfmod-opcode` fixture (HIGH `LDA #$11 / RTS`, then `LDX #$22 / RTS`
+  at the same PC) generated `LDA` unconditionally and never ran the `LDX`:
+  1. A store view accepted code only where the first observation's bytes matched,
+     so the state holding the other opcode could not decode it, and the planner saw
+     one body. `materializeStoreView()` now decodes whichever recorded opcode
+     (first or `UpperInstructionVariants`) the view holds, from the view's bytes.
+  2. `variableSites()` ignored every address at or above `$C000`, so a store unit
+     had no site for an opcode that changes. It now includes `$D000-$FFFF` for store
+     units.
+  3. Found on the way: `Disas::run()` auto-loads the built-in ROM over a view's
+     `memory_` at `$D000+`, so `peek()` on a view returned ROM bytes in the site
+     tables. `restoreStoreViewImage()` puts the view image back after `run()`.
+  Fixture result: `select_variant_upper()` is emitted and the replay matches the
+  interpreter (A, X, memory).
+* **T4 done.** Store units now get the fixed-entry-opcode check (previously
+  excluded by `entry >= 0xC000`), except the ROM unit, which is immutable. It
+  reads `ram_peek()`. Fixture `lc-selfmod-tail` (entry opcode fixed, a later
+  opcode changes) checks the generated C for `ram_peek(0xe310)` and the replay
+  against the interpreter.
+* Digests (both modes) and the Neptune, Bolo.dsk, pinball 1-3 and EOS outputs
+  are identical to the build before T1. `run-tests.sh` shows only the known
+  failures (multi-source SHA-256, site-control-flow, a2mcp reboot).
+
 ## 12. Outstanding tasks (from the 2026-12-12 review)
 
 Each task names the plan item it closes, the change, and how to check it. Rules
 in Section 6 apply. In particular, digests must stay identical for inputs
 without RAM views.
 
-### T1. Generation cost: views that are built and not used (performance point 4)
+### T1. (done, 11.11) Generation cost: views that are built and not used (performance point 4)
 
 *Problem.*
 * `apple2tc.cpp` builds store views inside the per-representative loop. A ROM
@@ -1883,7 +1931,7 @@ without RAM views.
   that the HIGH unit reports `states=` equal to the representative count, not
   twice it.
 
-### T2. Store-local opcode evidence (plan 5.5 "unit-local evidence"; L4 item 2)
+### T2. (done, 11.11) Store-local opcode evidence (plan 5.5 "unit-local evidence"; L4 item 2)
 
 *Problem.* 11.6 says the evidence is store-local "by construction". It is not.
 `planUnit()` calls `variant_plan::collectOpcodeEvidence()` with
@@ -1913,7 +1961,7 @@ different opcodes in BANK1 and BANK2, and one PC with different opcodes in ROM
 and HIGH. Each unit plans one body per PC and no site table. Digests are
 unchanged.
 
-### T3. Fixture for `select_variant_upper()` (L6 case 6 as intended)
+### T3. (done, 11.11) Fixture for `select_variant_upper()` (L6 case 6 as intended)
 
 *Problem.* `lc-selfmod` changes only an operand, which becomes a dynamic operand
 read. So no fixture or real recording emits `select_variant_upper()` or a
@@ -1925,7 +1973,7 @@ written while RAM is write-enabled. Add it to
 `language-card-behavior-test.py` with a check that the generated C contains
 `select_variant_upper(`, and compare with the interpreter (A, X, memory).
 
-### T4. Fixed-entry opcode check in store units reads `s_ram`
+### T4. (done, 11.11) Fixed-entry opcode check in store units reads `s_ram`
 
 *Problem.* `emitUnitCases()` emits `if (s_ram[0x%04x] != 0x%02x)` for
 `fixedEntryOpcodes` in front of a variant switch. In a store unit the entry is

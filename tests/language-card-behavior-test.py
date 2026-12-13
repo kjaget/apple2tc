@@ -9,7 +9,9 @@ contents visible at the stop matter.
 
 Usage: language-card-behavior-test.py <build-dir>
 """
+import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -43,6 +45,15 @@ cases = (
     # 6. Self-modifying operand in HIGH (local variant).
     ("lc-selfmod", "lc-selfmod.s", 0x0380,
      ((0x0200, 0x0202), (0xE300, 0xE303), (0xE000, 0x10000)), True),
+    # T3. Opcode changes at one PC inside HIGH: a store-unit site table.
+    ("lc-selfmod-opcode", "lc-selfmod-opcode.s", 0x0380,
+     ((0x0200, 0x0203), (0xE300, 0xE303), (0xE000, 0x10000)), True),
+    # T4. Fixed entry opcode, later opcode changes inside HIGH.
+    ("lc-selfmod-tail", "lc-selfmod-tail.s", 0x0380,
+     ((0x0200, 0x0203), (0xE310, 0xE314), (0xE000, 0x10000)), True),
+    # T1. Code from bank 1, bank 2 and HIGH in one recording.
+    ("lc-all-stores", "lc-all-stores.s", 0x0380,
+     ((0x0200, 0x0204), (0xD000, 0xD003), (0xE000, 0x10000)), True),
     # 7. BRK through a vector in card RAM.
     ("lc-vector", "lc-vector.s", 0x0380,
      ((0x0200, 0x0204), (0x0300, 0x0310), (0xE400, 0xE406), (0xFFFE, 0x10000)), True),
@@ -51,6 +62,21 @@ cases = (
     ("lc-latch", "lc-latch.s", 0x0380,
      ((0x0200, 0x0202), (0xD000, 0xD003), (0xE500, 0xE506)), True),
 )
+
+# Text that a case's generated C must contain (the mechanism under test).
+must_contain = {
+    "lc-selfmod-opcode": ["select_variant_upper("],
+    "lc-selfmod-tail": ["ram_peek(0xe310)"],
+}
+
+# Plan T2: the same PC holds different opcodes in different stores (BANK1 and
+# BANK2; ROM and HIGH). Each store plans its own body and no site table.
+must_not_contain = {
+    "lc-two-banks": ["select_variant_upper("],
+    "lc-rom-write-ram": ["select_variant_upper("],
+    "lc-trampoline": ["select_variant_upper("],
+    "lc-all-stores": ["select_variant_upper("],
+}
 
 failures = []
 
@@ -78,10 +104,24 @@ def run_case(name, source, stop, ranges, expect_stores, tmp):
         return fail(name, "collection", result.stderr)
     result = subprocess.run(
         [apple2tc, binary, "--simple-c", "--generation-local-validity",
-         f"--run-data={recording}"], capture_output=True)
+         f"--run-data={recording}"], capture_output=True,
+        env={**os.environ, "A2TC_VERBOSE": "1"})
     if result.returncode:
         return fail(name, "generation", result.stderr.decode(errors="replace"))
     generated.write_bytes(result.stdout)
+    text = result.stdout.decode(errors="replace")
+    for needle in must_contain.get(name, []):
+        if needle not in text:
+            return fail(name, "generated code", f"missing {needle!r}")
+    for needle in must_not_contain.get(name, []):
+        if needle in text:
+            return fail(name, "generated code", f"unexpected {needle!r}")
+    # The HIGH unit plans one view per representative (plan T1).
+    verbose = result.stderr.decode(errors="replace")
+    reps = re.search(r"Representatives for .*: (\d+) of", verbose)
+    high = re.search(r"Store high: states=(\d+)", verbose)
+    if reps and high and reps.group(1) != high.group(1):
+        return fail(name, "high unit", f"representatives={reps.group(1)} high states={high.group(1)}")
     summary = [line for line in result.stdout.decode(errors="replace").splitlines()
                if line.startswith("// Generation-aware summary")]
     if expect_stores is not None:

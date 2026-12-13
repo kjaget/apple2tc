@@ -301,8 +301,18 @@ std::unique_ptr<RuntimeData> RuntimeData::load(const std::string &path) {
     for (const auto &entry : *it) {
       if (!entry.is_object() || !entry.contains("store") || !entry.contains("pc"))
         throw std::runtime_error("Invalid UpperInstructionVariants entry in " + path);
-      res->upperVariantKeys.emplace(loadCardStore(entry["store"], path),
-                                    loadUpperAddress(entry["pc"], path));
+      const auto key = std::make_pair(loadCardStore(entry["store"], path),
+                                      loadUpperAddress(entry["pc"], path));
+      res->upperVariantKeys.insert(key);
+      if (entry.contains("opcodes")) {
+        if (!entry["opcodes"].is_array())
+          throw std::runtime_error("Invalid UpperInstructionVariants opcodes in " + path);
+        for (const auto &value : entry["opcodes"]) {
+          if (!value.is_number_integer() || value < 0 || value > 0xFF)
+            throw std::runtime_error("Invalid UpperInstructionVariants opcodes in " + path);
+          res->upperVariantOpcodes[key].insert(value.get<uint8_t>());
+        }
+      }
     }
   }
 

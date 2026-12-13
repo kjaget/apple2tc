@@ -427,6 +427,8 @@ struct RuntimeData {
   /// Keys of UpperInstructionVariants entries (their opcode and operand evidence is
   /// not used by Stage L3).
   std::set<std::pair<uint8_t, uint16_t>> upperVariantKeys{};
+  /// Opcodes executed at a (store, pc) other than the first observed one.
+  std::map<std::pair<uint8_t, uint16_t>, std::set<uint8_t>> upperVariantOpcodes{};
   std::optional<bool> disk2Mounted{};
   /// All executable generations.
   std::vector<Generation> generations;
@@ -632,6 +634,13 @@ public:
   /// there comes from that store's entries (and HIGH's for RAM views).
   /// Call after materializeFromProjection() and before run().
   void materializeStoreView(uint8_t store);
+  /// Put the view's $D000-$FFFF image back into memory. run() auto-loads the
+  /// built-in ROM over it when it meets a ROM call, and later planning reads
+  /// the view's bytes with peek() (site tables, store evidence).
+  void restoreStoreViewImage() {
+    if (!viewUpper_.empty())
+      std::copy(viewUpper_.begin(), viewUpper_.end(), memory_ + 0xD000);
+  }
   /// Store views are planning inputs, not output: no stdout diagnostics.
   void setQuietDiagnostics(bool quiet) { quietDiagnostics_ = quiet; }
   void setDisassemblyBodyCache(std::shared_ptr<DisassemblyBodyCache> cache) {

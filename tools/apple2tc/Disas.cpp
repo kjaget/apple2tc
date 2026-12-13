@@ -987,6 +987,20 @@ void Disas::materializeStoreView(uint8_t store) {
                         (store != A2_LC_STORE_ROM && key.first == A2_LC_STORE_HIGH);
     if (!inView)
       continue;
+    // A recorded opcode variant: this view decodes whichever recorded opcode its
+    // own bytes hold at the PC (the bytes are the view's, not the first
+    // observation's). An opcode no execution showed stays undecodable.
+    if (const auto variants = runData_->upperVariantOpcodes.find(key);
+        variants != runData_->upperVariantOpcodes.end()) {
+      const uint8_t opcode = viewUpper_[key.second - 0xD000];
+      if (opcode == observed.bytes.d[0] || variants->second.count(opcode)) {
+        ThreeBytes bytes{};
+        for (unsigned i = 0; i < 3 && (uint32_t)key.second + i <= 0xFFFF; ++i)
+          bytes.d[i] = viewUpper_[key.second + i - 0xD000];
+        observedCode_[key.second] = bytes;
+        continue;
+      }
+    }
     const CPUInst inst = decodeInst(key.second, observed.bytes);
     // A recorded operand variant changed after its first observation, so only
     // the opcode is the view's evidence. The operand is read at run time.

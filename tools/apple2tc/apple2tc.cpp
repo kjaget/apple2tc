@@ -549,6 +549,10 @@ int main(int argc, char **argv) {
     // Store views (language-card plan 5.4): per card store, one state for each
     // representative, showing that store in $D000-$FFFF.
     std::map<uint8_t, std::vector<std::shared_ptr<Disas>>> storeViews;
+    // HIGH unit states: one view per representative (the BANK2 view if any, else
+    // the BANK1 view). Both show the same main RAM and $E000-$FFFF, so planning
+    // both would only double the work (language-card plan T1).
+    std::vector<Disas *> highViews;
     std::map<uint16_t, std::set<uint8_t>> streamedOpcodeEvidence;
     RegionLayout regionLayout;
     auto &stateVersions = regionLayout.stateVersions;
@@ -566,6 +570,15 @@ int main(int argc, char **argv) {
       if (sourcePaths.empty())
         sourcePaths = sortedRunDataPaths({runDataPath});
       bool firstState = true;
+      // Store views are planned only when some source executed code from card RAM;
+      // otherwise no store unit is emitted and the views would be discarded.
+      bool needRamViews = false;
+      if (action == Action::GenSimpleC)
+        for (const auto &sourcePath : sourcePaths)
+          for (const auto &[key, observed] : runDataCache.get(sourcePath)->upperFirstInstructions)
+            if (key.first == A2_LC_STORE_BANK1 || key.first == A2_LC_STORE_BANK2 ||
+                key.first == A2_LC_STORE_HIGH)
+              needRamViews = true;
       const bool haveRegions = regionPlan && !regionPlan->regions.empty();
       for (const auto &sourcePath : sourcePaths) {
         a2tc_timing::Timer timing("find representatives");
@@ -692,7 +705,7 @@ int main(int argc, char **argv) {
             stateTiming.report(detail);
           }
           // Store views exist only when the recording has upper entries (no flag needed).
-          if (action == Action::GenSimpleC) {
+          if (action == Action::GenSimpleC && needRamViews) {
             const auto counts = state->upperStoreCounts();
             std::vector<uint8_t> views;
             for (const auto &count : counts) {
@@ -740,9 +753,16 @@ int main(int argc, char **argv) {
                                               representativeMap.cardValues.at(i));
               view->materializeStoreView(store);
               view->run(false);
-              view->compactGenerationBlocks(&streamedOpcodeEvidence);
+              view->restoreStoreViewImage();
+              view->compactGenerationBlocks(nullptr); // store evidence is per store (plan T2)
               storeViews[store].push_back(std::move(view));
             }
+            // Pick this representative's HIGH view (BANK2 preferred).
+            for (uint8_t store : {A2_LC_STORE_BANK2, A2_LC_STORE_BANK1})
+              if (std::find(views.begin(), views.end(), store) != views.end()) {
+                highViews.push_back(storeViews[store].back().get());
+                break;
+              }
           }
           generationStates.push_back(std::move(state));
         }
@@ -790,6 +810,8 @@ int main(int argc, char **argv) {
         for (const auto &[store, views] : storeViews)
           for (const auto &view : views)
             viewStates[store].push_back(view.get());
+        if (!highViews.empty())
+          viewStates[A2_LC_STORE_HIGH] = highViews;
         generationStates.front()->printSimpleCGeneration(
             stdout, states, start, binary, *selectedDisk2ROM, rom,
             streamedOpcodeEvidence,
