@@ -169,6 +169,14 @@ IR_INST1(AddCycles, Void, U32)
 /// back ends must not emit a tracer or probe dispatch for it, or the branch
 /// gets reported twice on one execution.
 IR_INST1(AddEdgeCycles, Void, U32)
+/// UpperCount(U8 what, U32 n)
+///
+/// Language-card store counters (docs/plans/2026-12-13-ir-generation-plan.md,
+/// Section 4.7), the ones Simple C keeps in upper_dispatch() and the store
+/// functions. what 0: s_upper_cycles += n (cycles run inside a store). what 1:
+/// leaving a store for code below $D000 (one recheck, one recheck exit; n is 0).
+/// It has no effect on the machine.
+IR_INST2(UpperCount, Void, U8, U32)
 IR_INST0(Cycles, U32)
 
 IR_INST1(Push8, Void, U8)

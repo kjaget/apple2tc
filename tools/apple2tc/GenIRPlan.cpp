@@ -88,7 +88,17 @@ BasicBlock *GenIR::resolvePlan(uint16_t pc) {
   if (const StoreUnitPlan *store = curUnit_ ? storeOf(*curUnit_) : nullptr) {
     if (pc >= 0xD000)
       return upperDispatch(pc, static_cast<uint8_t>(1 + store->storeId));
-    return dispatchPlan(pc);
+    // Leaving the store for main RAM: Simple C counts the recheck and the exit.
+    auto &slot = storeLeaves_[pc];
+    if (!slot) {
+      auto save = builder_.saveState();
+      slot = createBB(pc, false);
+      builder_.setInsertionBlock(slot);
+      builder_.setAddress(pc);
+      builder_.createUpperCount(builder_.getLiteralU8(1), builder_.getLiteralU32(0));
+      builder_.createJmp(dispatchPlan(pc));
+    }
+    return slot;
   }
   // Inside a region version, an edge that stays in the region goes straight to
   // the version's own entry, unless the body has a store that may change the
@@ -304,6 +314,8 @@ void GenIR::genPlanBody(const UnitPlan &unit, int bodyId, BasicBlock *block) {
   builder_.setAddress(entry);
   pc_ = entry;
   builder_.createAddCycles(builder_.getLiteralU32(view.cycles));
+  if (storeOf(unit))
+    builder_.createUpperCount(builder_.getLiteralU8(0), builder_.getLiteralU32(view.cycles));
 
   if (view.begin == view.end) {
     // An empty body cannot make progress; Simple C spins on it.

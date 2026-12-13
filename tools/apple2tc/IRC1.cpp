@@ -1022,6 +1022,12 @@ void IRC1::printAddEdgeCycles(Instruction *inst) {
       inst->getAddress().value_or(0xFFFF),
       formatOperand(inst->getOperand(0)).c_str());
 }
+void IRC1::printUpperCount(Instruction *inst) {
+  if (cast<LiteralU8>(inst->getOperand(0))->getValue() == 0)
+    bprintf(obuf_, "s_upper_cycles += %s", formatOperand(inst->getOperand(1)).c_str());
+  else
+    bprintf(obuf_, "s_upper_rechecks++, s_upper_recheck_exits++");
+}
 void IRC1::printCycles(Instruction *inst) {
   bprintf(obuf_, "s_cycles");
 }
@@ -1183,8 +1189,9 @@ void IRC1::printStoreGuard(Instruction *inst) {
       cast<LiteralU8>(inst->getOperand(1))->getValue());
   bprintf(
       obuf_,
-      "%s  s_upper_recheck_exits++;\n%s  s_cycles -= %s;\n%s  s_remaining_cycles += %s;\n",
-      indent, indent, refund.c_str(), indent, refund.c_str());
+      "%s  s_upper_recheck_exits++;\n%s  s_cycles -= %s;\n%s  s_remaining_cycles += %s;\n"
+      "%s  s_upper_cycles -= %s;\n",
+      indent, indent, refund.c_str(), indent, refund.c_str(), indent, refund.c_str());
   printMultiTarget("  ", inst->getOperand(4));
   bprintf(obuf_, "%s}\n", indent);
   printMultiTarget("", inst->getOperand(3));

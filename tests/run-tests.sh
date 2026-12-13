@@ -170,6 +170,9 @@ for opt in -O0 -O1 -O3; do
   python3 language-card-behavior-test.py "$bin" --backend=irc1 --opt=$opt
 done
 bash language-card-fail-test.sh "$bin"
+for opt in -O0 -O3; do
+  bash language-card-fail-test.sh "$bin" irc1 $opt
+done
 bash generation-region-fail-test.sh "$bin"
 for opt in -O0 -O1 -O3; do
   bash generation-region-fail-test.sh "$bin" irc1 $opt
@@ -202,6 +205,17 @@ compile_general_ir wrap
 ./ir-general-test 5a
 rm ir-observed.b33 ir-interrupt-static.b33 ir-wrap.b33 ir-general-generated.c \
   ir-general-driver.o ir-general-test
+
+# A JSR that falls into its own target must survive routine extraction.
+$a6502 ir-fall-into-entry.s ir-fall-into-entry.b33
+$a2run ir-fall-into-entry.b33 --collect --limit=20 --frames=50 --out=ir-fall-into-entry.json \
+  >/dev/null 2>&1
+for flags in "-O3" "-O3 --ret-addr"; do
+  $apple2tc ir-fall-into-entry.b33 --irc1 $flags --run-data=ir-fall-into-entry.json \
+    > ir-fall-into-entry.c
+  cc -std=gnu11 -pthread -I../include -fsyntax-only ir-fall-into-entry.c
+done
+rm -f ir-fall-into-entry.b33 ir-fall-into-entry.json ir-fall-into-entry.c
 
 # Generate and execute language-card code with differing opcodes at the same PC.
 $a6502 language-card.s language-card.b33

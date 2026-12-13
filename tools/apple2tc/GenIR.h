@@ -54,6 +54,8 @@ class GenIR {
   std::map<std::pair<const UnitPlan *, int>, BasicBlock *> bodyBlocks_{};
   std::map<std::pair<uint16_t, uint8_t>, BasicBlock *> planAborts_{};
   std::map<std::pair<uint16_t, uint8_t>, BasicBlock *> upperDispatches_{};
+  /// Blocks that count the exit from a store to main RAM, by target pc.
+  std::map<uint16_t, BasicBlock *> storeLeaves_{};
   /// Region dispatch blocks by (region index, pc) and the signature table index
   /// of each region (created on first use).
   std::map<std::pair<size_t, uint16_t>, BasicBlock *> regionDispatches_{};

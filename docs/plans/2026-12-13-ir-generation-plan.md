@@ -1253,3 +1253,72 @@ differ in the same way, so this is existing, not from generation.
 
 Digests unchanged; `run-tests.sh` fails at the baseline checks only
 (`site-control-flow` "patched" now also in the three IR-C runs).
+
+### Stage I8 (2026-12-13)
+
+The store units themselves were generated in I5 (the plan's item 1 moved
+there, because every fixture executes ROM code). I8 finishes them.
+
+* New IR instruction `UpperCount(U8 what, U32 n)`. what 0 adds `n` to
+  `s_upper_cycles`; what 1 counts leaving a store for code below $D000 (one
+  recheck, one recheck exit). Store bodies add their cycles after `AddCycles`,
+  the taken-branch edge blocks add their cycle, and `StoreGuard` takes the
+  refund off again. An edge from a store to a pc below $D000 goes through a
+  small block that does the leave count and then dispatches.
+* `tests/language-card-fail-test.sh` takes a back end. IR-C cannot be started
+  at a chosen PC, so for IR-C it uses `tests/lc-fail-indexed.s`, whose mapping
+  switch is chosen by a data byte at $0390 that the driver changes before the
+  run. Mapping bank 1 (never recorded) stops with "Unrecorded language-card
+  mapping at $D000". Mapping ROM (nothing recorded at $D000 there) stops with
+  "Unrecorded code in language-card store rom at $D000"; this replaces
+  Simple C's "store bank2 at $D7F0", since the program cannot be steered to
+  $D7F0. The other checks of the script (refusals, run-data order) run for both.
+  The behaviour fixtures (`language-card-behavior-test.py`, all 11 cases
+  including `lc-selfmod-opcode`) pass in IR-C at -O0, -O1 and -O3.
+* Pre-existing bug found while measuring Neptune: IR-C -O3 (also with
+  `--ret-addr`) stopped with "Duplicated BB address" for a JSR whose
+  fall-through is its own target. It reproduces at the I0 commit without
+  generation (`tests/ir-fall-into-entry.s`). `makeCallBlock()` copied the list
+  of return blocks, which contains the entry that the call block stands in
+  for, onto its own RTS; that kept the entry alive in the caller as a second
+  real block at the same address. It now lists the call block instead. The
+  single-state IR digests are unchanged. Regression added to `run-tests.sh`.
+
+EOS (`decoded/eos/eos.json`, `--code-at`, input binary is a 6-byte stub here),
+release build, console programs built with `cc -O1`, key script and the three
+disks of `decoded/eos/README.md`:
+
+| Back end | Generation | Source | Compile | Frames | Stop |
+|----------|-----------:|-------:|--------:|-------:|------|
+| Simple C | 0.19 s, 52 MB | 0.83 MB | 5.9 s | 13121 in 0.36 s | `$E66A`, store high |
+| IR-C -O1 | 0.22 s, 62 MB | 2.16 MB | 10.8 s | 13121 in 0.68 s | same message |
+| IR-C -O3 `--ret-addr` | 0.23 s, 62 MB | 2.09 MB | 11.2 s | 13121 in 0.66 s | same message |
+
+All 13121 frame hashes are identical across the three. Cycle counts differ by
+at most one at some frames, the existing offset between Simple C and IR-C seen
+in I7. `lc_counters()` at the stop (dispatches, rechecks, recheck exits,
+upper cycles, switch accesses, mapping changes):
+
+| Back end | Counters |
+|----------|----------|
+| Simple C | 22331 2613996 21717 10684474 518 23 |
+| IR-C -O1 | 23899 2590106 8 10684478 518 23 |
+
+The switch counters and the frame hashes agree and the upper cycles are within
+4. The three recheck counters differ because dynamic branches (RTS, JMP
+indirect, BRK) go through the address map to the kind 0 dispatch block, so a
+return from a store to a pc in the same store counts as a dispatch where Simple
+C counts a recheck, and a return to code below $D000 counts nothing where
+Simple C counts a recheck and an exit. They are diagnostics only and nothing
+reads them.
+
+Neptune (`dsk/Neptune.dsk`, `--from-rom --preload`, 6000 frames, ROM-only
+store):
+
+| Back end | Generation | Source | Compile | Run (6000 frames) |
+|----------|-----------:|-------:|--------:|------------------:|
+| Simple C | 0.02 s, 12 MB | 255 KB | 1.1 s | 0.14 s |
+| IR-C -O1 | 0.03 s, 14 MB | 353 KB | 0.9 s | 0.28 s |
+| IR-C -O3 `--ret-addr` | 0.04 s, 14 MB | 295 KB | 1.3 s | 0.25 s |
+
+All 6000 frame hashes are identical in the three builds.

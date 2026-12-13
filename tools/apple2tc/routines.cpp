@@ -783,8 +783,11 @@ BasicBlock *IdentifySimpleRoutines::makeCallBlock(
   builder.setAddress(ctxInst->getAddress());
   builder.createCall(cand.func, builder.getLiteralU16(0));
   auto *rts = builder.createRTS(builder.getLiteralU8(0));
+  // A return to the entry it stands in for is a return to this block: the entry
+  // itself leaves the function, so it must not stay behind as a target (it
+  // would be a second block at the same address).
   for (auto *bb : dynamicReturnBlocks)
-    rts->pushOperand(bb);
+    rts->pushOperand(standsInFor && bb == standsInFor ? callBlock : bb);
   return callBlock;
 }
 

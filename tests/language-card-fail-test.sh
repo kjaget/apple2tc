@@ -3,10 +3,17 @@
 # output must not depend on the order of the --run-data files (plan 5.8, 5.9).
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-  echo "Usage: $0 <build-dir>" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 3 ]; then
+  echo "Usage: $0 <build-dir> [simple-c|irc1 [opt]]" >&2
   exit 2
 fi
+backend=${2:-simple-c}
+opt=${3:--O1}
+case "$backend" in
+  simple-c) emit=(--simple-c); cstd=-std=c11; fixture=lc-bank2-only.s ;;
+  irc1) emit=(--irc1 "$opt"); cstd=-std=gnu11; fixture=lc-fail-indexed.s ;;
+  *) echo "Unknown backend $backend" >&2; exit 2 ;;
+esac
 
 build=$(cd "$1" && pwd)
 cd "$(dirname "$0")"
@@ -16,7 +23,7 @@ trap 'rm -rf "$tmp"' EXIT
 a6502=$build/tools/a6502/a6502
 a2run=$build/tools/a2run/a2run
 apple2tc=$build/tools/apple2tc/apple2tc
-args=(--simple-c --generation-local-validity)
+args=("${emit[@]}" --generation-local-validity)
 
 expect_generator_refusal() { # message json...
   local message=$1
@@ -89,10 +96,10 @@ echo "PASS: language-card output is independent of the --run-data order"
 
 # Runtime refusals: generated code stops with a reason when it reaches a
 # mapping or a PC that no recording covers.
-$a6502 lc-bank2-only.s "$tmp/b2.b33" >/dev/null
+$a6502 $fixture "$tmp/b2.b33" >/dev/null
 $a2run "$tmp/b2.b33" --collect --limit=200 --frames=150 --out="$tmp/b2.json" >/dev/null 2>&1
 "$apple2tc" "$tmp/b2.b33" "${args[@]}" --run-data="$tmp/b2.json" >"$tmp/lc-fail-generated.c" 2>/dev/null
-cc -std=c11 -I../include -I"$tmp" -c language-card-fail-driver.c -o "$tmp/driver.o"
+cc $cstd -pthread $([ "$backend" = irc1 ] && echo -DA2TC_IRC1) -I../include -I"$tmp" -c language-card-fail-driver.c -o "$tmp/driver.o"
 c++ "$tmp/driver.o" "$build/lib/a2host/liba2host.a" "$build/lib/a2io/liba2io.a" \
   -pthread -lm -o "$tmp/driver"
 
@@ -106,7 +113,13 @@ expect_runtime_refusal() { # mode message
     cat "$tmp/err.txt" >&2
     exit 1
   fi
-  echo "PASS: language-card $1 fails closed"
+  echo "PASS: language-card $1 fails closed ($backend)"
 }
 expect_runtime_refusal unrecorded-mapping "Unrecorded language-card mapping at \$D000"
-expect_runtime_refusal unknown-store-pc "Unrecorded code in language-card store bank2 at \$D7F0"
+if [ "$backend" = simple-c ]; then
+  expect_runtime_refusal unknown-store-pc "Unrecorded code in language-card store bank2 at \$D7F0"
+else
+  # IR-C runs from the start address: the unrecorded PC is $D000 with the ROM
+  # selected, which the ROM store did not record.
+  expect_runtime_refusal unknown-store-pc "Unrecorded code in language-card store rom at \$D000"
+fi

@@ -429,6 +429,8 @@ void GenIR::addBranchTargets(Instruction *inst, const std::vector<uint16_t> *tar
   if (!targets)
     return;
   for (auto target : *targets)
+    // Dynamic targets always go through the dispatch block (also the entry of the
+    // address map), whatever the unit: a store cannot name the kind here.
     inst->pushOperand(plan_ ? dispatchPlan(target) : resolveBranch(target));
 }
 
@@ -683,6 +685,8 @@ void GenIR::emitJCond(bool jTrue, const CPUInst &inst, Value *cond, const AsmBlo
     BasicBlock *takenEdge = createBB(pc_, false);
     builder_.setInsertionBlock(takenEdge);
     builder_.createAddEdgeCycles(builder_.getLiteralU32(1));
+    if (inStoreUnit())
+      builder_.createUpperCount(builder_.getLiteralU8(0), builder_.getLiteralU32(1));
     builder_.createJmp(target);
     builder_.setInsertionBlock(curBlock);
     if (jTrue)
@@ -709,6 +713,8 @@ void GenIR::emitJCond(bool jTrue, const CPUInst &inst, Value *cond, const AsmBlo
   // self-modified target, and the branch it belongs to was accounted for by
   // the block that ends with it.
   builder_.createAddEdgeCycles(builder_.getLiteralU32(1));
+  if (inStoreUnit())
+    builder_.createUpperCount(builder_.getLiteralU8(0), builder_.getLiteralU32(1));
   // Instruction byte 1, sign extended to 16-bit.
   auto *brOffset =
       builder_.createSExt8t16(builder_.createRamPeek8(builder_.getLiteralU16(pc_ + 1)));
