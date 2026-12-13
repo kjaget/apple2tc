@@ -33,9 +33,10 @@ function func1
                  Abort         0x0307, 0x0307, 0x03
 %bb_0320:  // [$0320] Pred(%bb1) Succ(%bb2, %bb_0325)
 /*$0320*/        AddCycles     6
-          %32  = RamPeek8      0x1001
-                 StoreR8       A, %32
-/*$0323*/        JFalse        %32, %bb2, %bb_0325
+                 SetIoOwed     2
+          %33  = RamPeek8      0x1001
+                 StoreR8       A, %33
+/*$0323*/        JFalse        %33, %bb2, %bb_0325
 %bb2:  // [$0323] Pred(%bb_0320) Succ(%bb_0326)
                  AddEdgeCycles    1
                  Jmp           %bb_0326
@@ -45,44 +46,45 @@ function func1
                  Jmp           %bb_0326
 %bb_0326:  // [$0326] Pred(%bb2, %bb_0325) Succ()
 /*$0326*/        AddCycles     10
-          %42  = RamPeek8      0x1002
-                 StoreR8       STATUS_NotZ, %42
-                 StoreR8       STATUS_N, (And8 %42 0x80)
-                 StoreR8       A, %42
+                 SetIoOwed     6
+          %44  = RamPeek8      0x1002
+                 StoreR8       STATUS_NotZ, %44
+                 StoreR8       STATUS_N, (And8 %44 0x80)
+                 StoreR8       A, %44
 /*$0329*/        RTS           0x00
 %BB_IRQ:  // [$FA40] Pred(%bb_0305) Succ(%bb3, %bb_fa49)
 /*$FA40*/        AddCycles     18
                  RamPoke8      0x0045, (LoadR8 A)
-/*$FA42*/ %51  = Pop8
-/*$FA43*/        Push8         %51
-/*$FA46*/ %54  = Shl16         (ZExt8t16 %51), 0x03
-          %55  = Trunc16t8     %54
-                 StoreR8       STATUS_C, (High8 (And16 %54 0x01ff))
-                 StoreR8       STATUS_NotZ, %55
-          %60  = And8          %55, 0x80
-                 StoreR8       STATUS_N, %60
-                 StoreR8       A, %55
-/*$FA47*/        JTrue         %60, %bb3, %bb_fa49
+/*$FA42*/ %53  = Pop8
+/*$FA43*/        Push8         %53
+/*$FA46*/ %56  = Shl16         (ZExt8t16 %53), 0x03
+          %57  = Trunc16t8     %56
+                 StoreR8       STATUS_C, (High8 (And16 %56 0x01ff))
+                 StoreR8       STATUS_NotZ, %57
+          %62  = And8          %57, 0x80
+                 StoreR8       STATUS_N, %62
+                 StoreR8       A, %57
+/*$FA47*/        JTrue         %62, %bb3, %bb_fa49
 %bb3:  // [$FA47] Pred(%BB_IRQ) Succ()
                  AddEdgeCycles    1
 /*$FA4C*/        AddCycles     10
-          %66  = Pop8
-                 StoreR8       STATUS_C, (DecodeFlag %66 0x00)
-                 StoreR8       STATUS_NotZ, (DecodeFlag %66 0x01)
-                 StoreR8       STATUS_I, (DecodeFlag %66 0x02)
-                 StoreR8       STATUS_D, (DecodeFlag %66 0x03)
+          %68  = Pop8
+                 StoreR8       STATUS_C, (DecodeFlag %68 0x00)
+                 StoreR8       STATUS_NotZ, (DecodeFlag %68 0x01)
+                 StoreR8       STATUS_I, (DecodeFlag %68 0x02)
+                 StoreR8       STATUS_D, (DecodeFlag %68 0x03)
                  StoreR8       STATUS_B, 0x00
-                 StoreR8       STATUS_V, (DecodeFlag %66 0x06)
-                 StoreR8       STATUS_N, (DecodeFlag %66 0x07)
+                 StoreR8       STATUS_V, (DecodeFlag %68 0x06)
+                 StoreR8       STATUS_N, (DecodeFlag %68 0x07)
 /*$FA4D*/        Call          FUNC_SAV1, 0xfffe
 /*$FA50*/        AddCycles     19
-          %82  = Pop8
-/*$FA51*/        RamPoke8      0x003a, %82
-/*$FA53*/ %84  = Pop8
-                 StoreR8       STATUS_NotZ, %84
-                 StoreR8       STATUS_N, (And8 %84 0x80)
-                 StoreR8       A, %84
-/*$FA54*/        RamPoke8      0x003b, %84
+          %84  = Pop8
+/*$FA51*/        RamPoke8      0x003a, %84
+/*$FA53*/ %86  = Pop8
+                 StoreR8       STATUS_NotZ, %86
+                 StoreR8       STATUS_N, (And8 %86 0x80)
+                 StoreR8       A, %86
+/*$FA54*/        RamPoke8      0x003b, %86
 /*$FA56*/        JmpInd        (CPUAddr2BB (RamPeek16al 0x03f0))
 %bb_fa49:  // [$FA49] Pred(%BB_IRQ) Succ()
 /*$FA49*/        AddCycles     5
@@ -92,14 +94,14 @@ function func1
                  RamPoke8      0x0046, (LoadR8 X)
 /*$FF4E*/        RamPoke8      0x0047, (LoadR8 Y)
 /*$FF50*/        Push8         (EncodeFlags (LoadR8 STATUS_C) (LoadR8 STATUS_NotZ) (LoadR8 STATUS_I) (LoadR8 STATUS_D) (LoadR8 STATUS_V) (LoadR8 STATUS_N))
-/*$FF51*/ %110 = Pop8
-                 StoreR8       A, %110
-/*$FF52*/        RamPoke8      0x0048, %110
-/*$FF54*/ %113 = LoadSP
-                 StoreR8       STATUS_NotZ, %113
-                 StoreR8       STATUS_N, (And8 %113 0x80)
-                 StoreR8       X, %113
-/*$FF55*/        RamPoke8      0x0049, %113
+/*$FF51*/ %112 = Pop8
+                 StoreR8       A, %112
+/*$FF52*/        RamPoke8      0x0048, %112
+/*$FF54*/ %115 = LoadSP
+                 StoreR8       STATUS_NotZ, %115
+                 StoreR8       STATUS_N, (And8 %115 0x80)
+                 StoreR8       X, %115
+/*$FF55*/        RamPoke8      0x0049, %115
 /*$FF57*/        StoreR8       STATUS_D, 0x00
 /*$FF58*/        RTS           0x00
 %bb4:  // Pred() Succ()
@@ -117,11 +119,11 @@ function FUNC_SAV1
                  RamPoke8      0x0046, (LoadR8 X)
 /*$FF4E*/        RamPoke8      0x0047, (LoadR8 Y)
 /*$FF50*/        Push8         (EncodeFlags (LoadR8 STATUS_C) (LoadR8 STATUS_NotZ) (LoadR8 STATUS_I) (LoadR8 STATUS_D) (LoadR8 STATUS_V) (LoadR8 STATUS_N))
-/*$FF51*/ %135 = Pop8
-/*$FF52*/        RamPoke8      0x0048, %135
-/*$FF54*/ %137 = LoadSP
-                 StoreR8       X, %137
-/*$FF55*/        RamPoke8      0x0049, %137
+/*$FF51*/ %137 = Pop8
+/*$FF52*/        RamPoke8      0x0048, %137
+/*$FF54*/ %139 = LoadSP
+                 StoreR8       X, %139
+/*$FF55*/        RamPoke8      0x0049, %139
 /*$FF57*/        StoreR8       STATUS_D, 0x00
 /*$FF58*/        Return        %bb5
 %bb5:  // Pred(%bb_ff4c) Succ()

@@ -326,9 +326,15 @@ void GenIR::genPlanBody(const UnitPlan &unit, int bodyId, BasicBlock *block) {
   }
   const auto &instructions = *view.instructions;
   const StoreUnitPlan *store = storeOf(unit);
+  // The block was charged view.cycles up front; an access in instruction i is
+  // timed at the cycles through i, so the rest of the block is owed to it.
+  unsigned charged = 0;
   for (size_t i = view.begin; i < view.end; ++i) {
     const auto &[pc, instruction] = instructions[i];
     builder_.setAddress(pc);
+    if (instruction.kind != CPUInstKind::INVALID)
+      charged += cpuInstCycles(instruction.kind, instruction.addrMode);
+    ioOwed_ = view.cycles - charged;
     genInst(pc, instruction, nullptr);
     // A store unit (plan 5.6): if this instruction may switch the mapping and the
     // next instruction is no longer in this store, leave the store now and give

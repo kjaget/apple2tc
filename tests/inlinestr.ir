@@ -18,7 +18,8 @@ function func1
 /*$0300*/       AddCycles     6
                 Call          print_str, 0x0302
 /*$0306*/       AddCycles     12
-/*$0308*/       RamPoke8      0x1000, 0x01
+/*$0308*/       SetIoOwed     6
+                RamPoke8      0x1000, 0x01
 /*$030B*/       Call          print_str, 0x030d
                 Jmp           %bb_0310
 %bb_0310:  // [$0310] Pred(%bb_0310, %bb1) Succ(%bb_0310)

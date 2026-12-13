@@ -22,11 +22,13 @@ function func1
 /*$0303*/       AddCycles     16
 /*$0304*/       StoreR8       STATUS_C, (Cmp8ae (LoadR8 A) 0x00)
 /*$0306*/       StoreR8       A, 0x01
-/*$0308*/       RamPoke8      0x1000, 0x01
+/*$0308*/       SetIoOwed     6
+                RamPoke8      0x1000, 0x01
 /*$030B*/       Call          print_str, 0x030d
 /*$030E*/       AddCycles     6
-          %20 = LoadR8        X
-          %_  = Peek8         (Make16 (RamPeek8 (ZExt8t16 %20)) (RamPeek8 (ZExt8t16 (Add8 0x01 %20))))
+                SetIoOwed     0
+          %22 = LoadR8        X
+          %_  = Peek8         (Make16 (RamPeek8 (ZExt8t16 %22)) (RamPeek8 (ZExt8t16 (Add8 0x01 %22))))
                 Jmp           %bb_0310
 %bb_0310:  // [$0310] Pred(%bb1, %bb_0310) Succ(%bb_0310)
 /*$0310*/       AddCycles     3

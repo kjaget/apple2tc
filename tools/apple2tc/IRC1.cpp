@@ -773,23 +773,16 @@ void IRC1::printNop8(Instruction *inst) {
   bprintf(obuf_, "0");
 }
 
+// peek()/poke() rather than io_peek()/io_poke() even for a literal I/O address:
+// peek()/poke() are the calls that back s_io_owed off the cycle charge (SetIoOwed).
+// They test the address at run time, so a literal address is handled the same way.
 void IRC1::printPeek8(Instruction *inst) {
-  const char *func = "peek";
-  if (auto *u16 = dyn_cast<LiteralU16>(inst->getOperand(0)))
-    if (u16->getValue() >= A2_IO_RANGE_START && u16->getValue() <= A2_IO_RANGE_END)
-      func = "io_peek";
-  bprintf(obuf_, "%s(%s)", func, formatOperand(inst->getOperand(0)).c_str());
+  bprintf(obuf_, "peek(%s)", formatOperand(inst->getOperand(0)).c_str());
 }
 void IRC1::printPoke8(Instruction *inst) {
-  const char *func = "poke";
-  if (auto *u16 = dyn_cast<LiteralU16>(inst->getOperand(0)))
-    if (u16->getValue() >= A2_IO_RANGE_START && u16->getValue() <= A2_IO_RANGE_END)
-      func = "io_poke";
-
   bprintf(
       obuf_,
-      "%s(%s, %s)",
-      func,
+      "poke(%s, %s)",
       formatOperand(inst->getOperand(0)).c_str(),
       formatOperand(inst->getOperand(1)).c_str());
 }
@@ -1006,6 +999,9 @@ void IRC1::printCmp8bt(Instruction *inst) {
 }
 void IRC1::printNot16(Instruction *inst) {
   bprintf(obuf_, "~%s", formatOperand(inst->getOperand(0)).c_str());
+}
+void IRC1::printSetIoOwed(Instruction *inst) {
+  bprintf(obuf_, "s_io_owed = %s", formatOperand(inst->getOperand(0)).c_str());
 }
 void IRC1::printAddCycles(Instruction *inst) {
   bprintf(

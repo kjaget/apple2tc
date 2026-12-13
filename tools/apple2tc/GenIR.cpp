@@ -82,10 +82,15 @@ void GenIR::genAsmBlock(const AsmBlock &asmBlock) {
         builder_.getLiteralU8(1));
     return;
   }
-  builder_.createAddCycles(builder_.getLiteralU32(asmBlock.baseCycles(dis_.get())));
+  const unsigned total = asmBlock.baseCycles(dis_.get());
+  builder_.createAddCycles(builder_.getLiteralU32(total));
 
+  unsigned charged = 0;
   for (auto [addr, inst] : asmBlock.instructions(dis_.get())) {
     builder_.setAddress(addr);
+    if (inst.kind != CPUInstKind::INVALID)
+      charged += cpuInstCycles(inst.kind, inst.addrMode);
+    ioOwed_ = total - charged;
     genInst(addr, inst, &asmBlock);
   }
 
@@ -100,6 +105,11 @@ void GenIR::genInst(uint16_t pc, const CPUInst &inst, const AsmBlock *asmBlock) 
   selfModOperand_ = bodyState_->operandChanged(pc, true) ||
       (dynamicOperands_ && dynamicOperands_->count(pc) != 0);
   pc_ = pc;
+
+  // The block was charged up front (AddCycles); an access that can reach the
+  // I/O space is timed at the cycles through this instruction (plan 11.26).
+  if (mayAccessIoSpace(inst))
+    builder_.createSetIoOwed(builder_.getLiteralU32(ioOwed_));
 
   for (unsigned i = 1, e = inst.size; i != e; ++i) {
     if (bodyState_->checkSelfModified((uint16_t)(pc + i))) {

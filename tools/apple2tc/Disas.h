@@ -29,6 +29,30 @@
 // Forward declarations.
 class Disas;
 class SimpleCGenerationPlan;
+
+/// Whether an instruction can make a data access that the I/O space (plan
+/// 11.26) could answer, so it is timed at the cycles through itself
+/// (SetIoOwed / s_io_owed). Absolute, indexed and indirect data accesses only.
+/// JMP and JSR are left out: JSR only pushes, and JMP reads no data (JMP (ind)
+/// reads its pointer, which is not an I/O location in practice). Leaving JMP
+/// out also keeps the Pop8, Pop8, Jmp sequence that matchAltExit() requires
+/// adjacent.
+inline bool mayAccessIoSpace(CPUInst inst) {
+  if (inst.kind == CPUInstKind::JMP || inst.kind == CPUInstKind::JSR)
+    return false;
+  switch (inst.addrMode) {
+  case CPUAddrMode::Abs:
+  case CPUAddrMode::Abs_X:
+  case CPUAddrMode::Abs_Y:
+  case CPUAddrMode::Ind:
+  case CPUAddrMode::X_Ind:
+  case CPUAddrMode::Ind_Y:
+    return true;
+  default:
+    return false;
+  }
+}
+
 struct Range {
   uint16_t from;
   /// Inclusive end of range.
@@ -856,11 +880,15 @@ public:
   void printSimpleCRange(FILE *f, const AsmBlock &block);
   /// \return true if the generated instruction "falls through" to whatever
   ///     follows.
+  /// \param ioOwed cycles the rest of the enclosing block still owes after this
+  ///     instruction. Memory accesses that can reach $C000-$CFFF are stamped
+  ///     with the cycles through this instruction, not the block end.
   bool printSimpleCInst(
       FILE *f,
       uint16_t pc,
       CPUInst inst,
-      const std::set<uint16_t> *dynamicOperands = nullptr);
+      const std::set<uint16_t> *dynamicOperands = nullptr,
+      unsigned ioOwed = 0);
   std::string simpleCRead(CPUInst inst) const;
   static const char *simpleCReadOp(CPUInst inst);
   static const char *simpleCWriteOp(CPUInst inst);

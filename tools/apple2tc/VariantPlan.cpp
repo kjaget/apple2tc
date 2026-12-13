@@ -194,7 +194,8 @@ std::set<uint16_t> computeDynamicOperands(
 Planner collectVirtualBlocks(
     const std::vector<Disas *> &states, const std::set<uint16_t> &variableSites,
     const std::set<uint16_t> &dynamicOperands,
-    const std::function<bool(uint16_t)> &ownsSourceBlock) {
+    const std::function<bool(uint16_t)> &ownsSourceBlock,
+    const std::function<bool(uint16_t)> &isSplitEntry) {
   Planner planner;
   planner.virtualBlocks.resize(states.size());
   planner.stateSourceSlots.resize(states.size());
@@ -203,7 +204,8 @@ Planner collectVirtualBlocks(
     for (auto handle : state->compactBlocks()) {
       const auto &block = state->compactBlock(handle);
       const uint16_t entry = static_cast<uint16_t>(block.addr());
-      if (ownsSourceBlock && !ownsSourceBlock(entry))
+      const bool owned = !ownsSourceBlock || ownsSourceBlock(entry);
+      if (!owned && !(isSplitEntry && isSplitEntry(entry)))
         continue;
       if (state->canDecodeCode(entry))
         sharedBlockEntries.insert(entry);

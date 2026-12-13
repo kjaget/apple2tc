@@ -47,12 +47,18 @@ Check the summary with `A2TC_VERBOSE=1`: the `Generation-aware summary` line
 shows `lc_stores=4` (rom, bank1, bank2, high) for the 500,000-frame recording, and
 the unsupported entries are listed on stderr.
 
-Measured with that recording (plan sections 11.16 and 11.21): generation takes
-about 0.2 s. The generated program runs 13,121 frames of the key script and then
-stops at `Unrecorded code in language-card store high at $E66A`, code the
-interpreter never reaches. The replay diverges from the interpreter at disk
-reads, because generated code charges a block's cycles before its I/O accesses
-(plan 11.22), so frame hashes do not match exactly.
+Measured with that recording (plan sections 11.16, 11.21 and 11.26): generation
+takes about 0.2 s. Every I/O access is timed at the cycles through its own
+instruction (plan 11.26), which is what makes the menu music play. The disk-switch
+reads (`$C0E0-$C0EF`) of the generated program carry the same cycle stamps as the
+interpreter's: all 23,794 of them, up to frame 114. Against `a2run` on `eos.keys`
+for 13,000 frames, per-frame video hashes differ on 228 frames, down from 1,660
+before 11.26. Each of those frames ends at a different cycle count (the generated
+program ends a frame on a block boundary), so the difference is where the frame is
+sampled, not what the disk returns. The `Warning: BRK at $E241` lines are real
+`BRK`s that the program executes (10,603 in both runs); the generator prints a
+warning for each one. The earlier stop at `Unrecorded code ... $E66A` no longer
+reproduces.
 
 ### IR-based C
 
@@ -67,7 +73,7 @@ build/tools/apple2tc/apple2tc --irc1 -O1 \
 ```
 
 Both back ends stop at the same place (13121 frames, `Unrecorded code in
-language-card store high at $E66A`) with identical frame hashes
+language-card store high at $E66A`) with identical frame hashes (measured before plan 11.26; not re-measured)
 (ir-generation plan, Stage I8). An old-format recording that carries card state
 (no `FirstInstructions`/`Disk2Mounted`) is refused: re-record it with a current
 `a2run`. The legacy language-card mapping no longer exists.
@@ -106,3 +112,24 @@ Replace the paths with the locations of your disk images. The program opens a
 window; drive 1 starts with the boot disk and drive 2 with the archive disk.
 Press F9 to swap drive 2 between the archive and mission disks.
 
+### Full Set of Earth Orbit Station Games
+
+There are a number of different game modes, with each potentially following a different
+code path.  The eos_menu_X.key files start different game modes (each simply has one
+more M key moving through the initial game selection menu) then random keypresses once
+the game is loaded to do various actions and move to the next turn. This is a work in
+progress to generate various paths through the code, hopefully hitting many of them.
+The initial keypresses are 'C' for color mode, enter for new game, then 0-6 m characters
+to move down the mission list, followed by enter. After a long wait, start pressing keys
+to move around the game itself.
+
+Use a2run to generate run-data .json files for each, then supply all json files when
+running apple2tc to generate C or IR-C code.
+
+In the decoded/eos directory:
+
+  for i in 0 1 2 3 4 5 6 ; do ../../build/tools/a2run/a2run --collect --from-rom --frames=500000 --out=eos_menu_$i.json   --key-file=eos_menu_$i.keys   --disk1=/home/ubuntu/eos/EOS_Crack/d1_boot.dsk   --disk2=/home/ubuntu/eos/EOS_Crack/d2_archive.dsk   --disk2-alt=/home/ubuntu/eos/EOS_Crack/d3_mission.dsk; done
+
+Then 
+
+  ../../build/tools/apple2tc/apple2tc --simple-c --code-at=eos_code_at.txt --run-data=eos.json --run-data=eos_menu_1.json --run-data=eos_menu_2.json --run-data=eos_menu_3.json --run-data=eos_menu_4.json --run-data=eos_menu_5.json --run-data=eos_menu_6.json --run-data=eos_no_color_bw_select.json  /home/ubuntu/eos/trace_3_no_boring_gen2_gen01_block01_0000_0001.b33 | tee eos_full.c

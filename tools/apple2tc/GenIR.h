@@ -34,6 +34,9 @@ class GenIR {
   uint16_t pc_ = 0;
   /// Whether the current operand supports self modification.
   bool selfModOperand_ = false;
+  /// Cycles the rest of the enclosing block still owes after the instruction
+  /// being generated; genInst() emits it as SetIoOwed for I/O-capable accesses.
+  unsigned ioOwed_ = 0;
 
   /// Map from an AsmBlock to an IR BasicBlock.
   std::unordered_map<const AsmBlock *, BasicBlock *> asmBlockMap_{};

@@ -197,6 +197,12 @@ struct EmitHooks {
   int storeId = -1;
 };
 
+/// Cycles one instruction contributes to its block's CYCLES() charge. INVALID
+/// contributes nothing, as in AsmBlock::baseCycles().
+static unsigned chargedCycles(CPUInst inst) {
+  return inst.kind == CPUInstKind::INVALID ? 0 : cpuInstCycles(inst.kind, inst.addrMode);
+}
+
 static void emitUnitTables(FILE *f, const UnitPlan &unit, const std::string &prefix) {
   for (const auto &[entry, table] : unit.siteTables.entries) {
     if (table.kind != variant_plan::SiteTableKind::Table || unit.unsupported.count(entry))
@@ -244,10 +250,14 @@ static void emitUnitCases(
     }
 
     bool fallsThrough = true;
+    // The block is charged view.cycles up front. An access in instruction i
+    // must see the cycles through i, so the rest of the block is owed to it.
+    unsigned charged = 0;
     for (size_t i = view.begin; i < view.end; ++i) {
       const auto &[pc, instruction] = instructions[i];
-      fallsThrough =
-          state.printSimpleCInst(f, pc, instruction, &unit.dynamicOperands);
+      charged += chargedCycles(instruction);
+      fallsThrough = state.printSimpleCInst(f, pc, instruction, &unit.dynamicOperands,
+                                            view.cycles - charged);
       // A store inside a region that may change the region's signature: the
       // next block re-checks that this version is still the one running.
       if (hooks.recheckSites && instruction.kind != CPUInstKind::JSR &&
@@ -800,11 +810,17 @@ void printSimpleCBlock(FILE *f, Disas *disas, const Block &block) {
     fprintf(f, "    // WARNING: misaligned block\n");
   fprintf(f, "    case 0x%04x: // [$%04X..$%04X] %4u bytes\n",
           block.addr(), block.addr(), block.endAddr() - 1, block.size());
-  fprintf(f, "      CYCLES(0x%04x, %u);\n", block.addr(), block.baseCycles(disas));
+  const unsigned total = block.baseCycles(disas);
+  fprintf(f, "      CYCLES(0x%04x, %u);\n", block.addr(), total);
 
+  // Each access sees the cycles through its own instruction, so the rest of
+  // the block is owed to it (see printSimpleCInst).
   bool fall = true;
-  for (const auto &[pc, inst] : block.instructions(disas))
-    fall = disas->printSimpleCInst(f, pc, inst);
+  unsigned charged = 0;
+  for (const auto &[pc, inst] : block.instructions(disas)) {
+    charged += chargedCycles(inst);
+    fall = disas->printSimpleCInst(f, pc, inst, nullptr, total - charged);
+  }
   if (fall) {
     const Block *fallBlock = block.getFallBlock(disas);
     assert(fallBlock && "we fell, so there must be a fall block");
@@ -821,7 +837,8 @@ bool Disas::printSimpleCInst(
     FILE *f,
     uint16_t pc,
     CPUInst inst,
-    const std::set<uint16_t> *dynamicOperands) {
+    const std::set<uint16_t> *dynamicOperands,
+    unsigned ioOwed) {
   bool fall = true;
   scSelfModOperand_ = false;
   const bool dynamicOperand =
@@ -855,7 +872,16 @@ bool Disas::printSimpleCInst(
     }
   }
 
-  fprintf(f, "      /* $%04X %s */ ", pc, cpuInstName(inst.kind));
+  // The block charged its whole cost before this instruction ran, so an access
+  // that can reach the I/O space must time itself at the cycles through this
+  // instruction: the runtime's peek()/poke() back off s_io_owed around the
+  // access. The interpreter does the same by charging an instruction, then
+  // accessing. Without this, a speaker toggle or a disk read lands at the end
+  // of its block (plan 11.22; plan 11.26 for the speaker).
+  fprintf(f, "      ");
+  if (mayAccessIoSpace(inst))
+    fprintf(f, "s_io_owed = %u; ", ioOwed);
+  fprintf(f, "/* $%04X %s */ ", pc, cpuInstName(inst.kind));
   switch (inst.kind) {
   case CPUInstKind::ADC:
     fprintf(

@@ -10,26 +10,37 @@ function func1
 %bb1:  // Pred() Succ(%bb2, %bb_0313)
                 StoreSP       0xff
 /*$0300*/       AddCycles     28
-/*$0304*/       RamPoke8      0x1001, (RamPeek8 0x1000)
-/*$0307*/ %5  = RamPeek8      0x1002
-/*$030A*/       RamPoke8      0x1002, (Add8 (RamPeek8 0x1002) 0x01)
-/*$030E*/       RamPoke8      0x1003, %5
-/*$0311*/       JFalse        %5, %bb2, %bb_0313
+                SetIoOwed     24
+/*$0304*/       SetIoOwed     18
+                RamPoke8      0x1001, (RamPeek8 0x1000)
+/*$0307*/       SetIoOwed     14
+          %8  = RamPeek8      0x1002
+/*$030A*/       SetIoOwed     8
+                RamPoke8      0x1002, (Add8 (RamPeek8 0x1002) 0x01)
+/*$030E*/       SetIoOwed     2
+                RamPoke8      0x1003, %8
+/*$0311*/       JFalse        %8, %bb2, %bb_0313
 %bb2:  // [$0311] Pred(%bb1) Succ(%bb_032f)
                 AddEdgeCycles    1
                 Jmp           %bb_032f
 %bb_0313:  // [$0313] Pred(%bb1) Succ(%bb3, %bb_0321)
 /*$0313*/       AddCycles     20
-/*$0319*/       RamPoke8      0x2005, (Add8 (RamPeek8 0x2000) 0x01)
+                SetIoOwed     16
+/*$0319*/       SetIoOwed     6
+                RamPoke8      0x2005, (Add8 (RamPeek8 0x2000) 0x01)
+/*$031C*/       SetIoOwed     2
 /*$031F*/       JFalse        (RamPeek8 0x2006), %bb3, %bb_0321
 %bb3:  // [$031F] Pred(%bb_0313) Succ(%bb_032f)
                 AddEdgeCycles    1
                 Jmp           %bb_032f
 %bb_0321:  // [$0321] Pred(%bb_0313) Succ(%bb_032f)
 /*$0321*/       AddCycles     20
-          %22 = RamPeek8      0x3000
-/*$0328*/       RamPoke8      0x3000, 0x01
-/*$032C*/       RamPoke8      0x3005, (Add8 %22 0x01)
+                SetIoOwed     16
+          %31 = RamPeek8      0x3000
+/*$0328*/       SetIoOwed     6
+                RamPoke8      0x3000, 0x01
+/*$032C*/       SetIoOwed     0
+                RamPoke8      0x3005, (Add8 %31 0x01)
                 Jmp           %bb_032f
 %bb_032f:  // [$032F] Pred(%bb2, %bb3, %bb_0321) Succ()
 /*$032F*/       AddCycles     0

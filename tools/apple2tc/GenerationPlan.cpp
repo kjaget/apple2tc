@@ -173,8 +173,8 @@ static UnitPlan planUnit(
   variant_plan::Planner &planner = unit.planner;
   {
     a2tc_timing::Timer timing("virtual blocks");
-    planner =
-        variant_plan::collectVirtualBlocks(states, variableSites, dynamicOperands, spec.ownsEntry);
+    planner = variant_plan::collectVirtualBlocks(
+        states, variableSites, dynamicOperands, spec.ownsEntry, spec.inReplacementRegion);
     timing.report();
   }
   variant_plan::BodyInventory &bodies = unit.bodies;
@@ -253,6 +253,17 @@ static UnitPlan planUnit(
     else
       fixedEntryOpcodes.emplace(entry, *opcodes.begin());
   }
+  // Entries outside this unit's region where a block's fall-through run ends.
+  // The virtual blocks are split before them (collectVirtualBlocks), so a
+  // fall-through into one is an exit of this unit, not part of its body.
+  std::set<uint16_t> regionSplitEntries;
+  if (spec.inReplacementRegion)
+    for (Disas *state : states)
+      for (auto handle : state->compactBlocks()) {
+        const uint16_t entry = static_cast<uint16_t>(state->compactBlock(handle).addr());
+        if (state->canDecodeCode(entry) && spec.inReplacementRegion(entry))
+          regionSplitEntries.insert(entry);
+      }
   for (Disas *state : states)
     for (auto handle : state->compactBlocks()) {
       const auto &block = state->compactBlock(handle);
@@ -263,6 +274,8 @@ static UnitPlan planUnit(
           !supportedROMByte(context.disk2ROM, context.inputROM, context.initialAddress, entry))
         markUnsupported(entry, "unsupported ROM/I-O entry");
       for (const auto &[pc, instruction] : block.instructions(state)) {
+        if (pc != entry && regionSplitEntries.count(pc))
+          break;
         // Store units: an operand variant is read at run time, so its recorded
         // operand bytes need not match this state (plan 5.5).
         const bool operandVariant = spec.storeUnit && dynamicOperands.count(pc) != 0;

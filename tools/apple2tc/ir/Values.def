@@ -161,6 +161,12 @@ IR_INST1(Not16, U16, U16)
 /// The cycle cost of a program location: the block this heads, charged once
 /// per entry however the block was reached.
 IR_INST1(AddCycles, Void, U32)
+/// The cycles the rest of the enclosing block still owes after the instruction
+/// making the next I/O-capable access (absolute, indexed, indirect modes). The
+/// block charged its whole cost in AddCycles, so the access is timed at the
+/// cycles through its own instruction (plan 11.26). Emitted before that
+/// instruction's body; the runtime backs the charge off around the access.
+IR_INST1(SetIoOwed, Void, U32)
 /// The cycle cost of a CFG *edge* rather than of a program location -- the
 /// taken-branch penalty, which only the taken edge owes (see
 /// GenIR::emitJCond). It carries the address of the branch instruction, but

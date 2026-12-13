@@ -29,6 +29,7 @@ function func1
                 Jmp           %bb_0306
 %bb_0325:  // [$0325] Pred(%bb_0350) Succ()
 /*$0325*/       AddCycles     10
+                SetIoOwed     6
                 RamPoke8      0x1000, (LoadR8 A)
 /*$0328*/       RTS           0x00
 %bb_0350:  // [$0350] Pred() Succ(%bb_0325)

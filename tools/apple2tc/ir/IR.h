@@ -11,6 +11,7 @@
 
 #include "apple2tc/ArrayRef.h"
 #include "apple2tc/IteratorRange.h"
+#include "apple2tc/support.h"
 
 #include <cstdint>
 #include <optional>
@@ -781,7 +782,10 @@ public:
     for (size_t i = 0; i < abortMessages_.size(); ++i)
       if (abortMessages_[i] == format)
         return static_cast<uint8_t>(kFirstAbortMessage + i);
-    assert(abortMessages_.size() + kFirstAbortMessage < 256 && "too many abort messages");
+    // An abort reason is a U8 literal; checked in release builds too, since a
+    // wrapped index would print another fail-closed message.
+    PANIC_ASSERT_MSG(
+        abortMessages_.size() + kFirstAbortMessage < 256, "too many abort messages");
     abortMessages_.push_back(format);
     return static_cast<uint8_t>(kFirstAbortMessage + abortMessages_.size() - 1);
   }

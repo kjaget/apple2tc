@@ -8,13 +8,16 @@
 // LiveOut:
 function func1
 %bb1:  // Pred() Succ()
-               StoreSP       0xff
-/*$0300*/      AddCycles     12
-          %5 = RamPeek8      (Add16 0x1000 (ZExt8t16 0x00))
-/*$0303*/      RamPoke8      0x1001, 0x00
-/*$0306*/      RamPoke8      0x2000, %5
-/*$0309*/      Abort         0x0309, 0x0309, 0x03
+                StoreSP       0xff
+/*$0300*/       AddCycles     12
+                SetIoOwed     8
+          %6  = RamPeek8      (Add16 0x1000 (ZExt8t16 0x00))
+/*$0303*/       SetIoOwed     4
+                RamPoke8      0x1001, 0x00
+/*$0306*/       SetIoOwed     0
+                RamPoke8      0x2000, %6
+/*$0309*/       Abort         0x0309, 0x0309, 0x03
 %bb2:  // Pred() Succ()
-               Exit
+                Exit
 end func1
 

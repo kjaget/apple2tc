@@ -2371,7 +2371,8 @@ blocks and the `$0A20` block read at `s_cycles - 2` moves the end of the run by
 accesses (`$C0E9+Y`, `$C08C+X`, pokes to the controller) need the same
 correction. Not fixed.
 
-**Not done, needs a decision.** The principled fix gives each memory access that
+**Resolved in 11.26 (the principled fix below was done, and option B was not taken).**
+The principled fix gives each memory access that
 can reach `$C000-$CFFF` the cycle count after its own instruction: the IR
 `Peek`/`Poke` would carry the cycles still owed by the rest of the block, and the
 generated runtime would call `io_peek`/`io_poke` with `s_cycles - owed`. That
@@ -2497,3 +2498,92 @@ same as after 11.24.
 
 **Still open.** Removing the legacy path itself (L9) waits for L8.
 
+
+### 11.26 I/O accesses are timed at their own instruction (2026-12-13)
+
+**Cause.** The same one as 11.22, seen in a second place. Generated code charges a
+block's cycles at its start (`CYCLES(pc, n)`), so an I/O access in the block sees
+the block-end count. The interpreter charges an instruction and then accesses, so
+it sees the count through that instruction. The speaker is the audible case: the
+menu-music loop at `$46FE`/`$470F` does `LDA $C030` and then `STA $C030`, 14
+cycles apart. In the generated code both stamps were the block end, so each
+square-wave pulse had zero width and the loop came out as clicks. The reset beep
+was one toggle per long delay, so it did not show the error.
+
+**Check.** A hand-patch of `eos_full.c` that stamped the two loop accesses at their
+own instruction made the menu music play (user, listening). The hand-patch used
+2 cycles before the `STA`; the correct value is 4, because the `LDA` at `$4701`
+is self-modified into a 2-cycle immediate load. The generator computes it from the
+instruction table, so it is not hand-tuned. The `$46FE` loop has the same cycle
+gaps in the emulator and the generated code before and after the change.
+
+**Change.**
+* `tools/apple2tc/Disas.h`: `mayAccessIoSpace()`: absolute, indexed and indirect
+  modes, excluding JMP and JSR. JMP is excluded because `matchAltExit()` needs
+  the two PLAs and the JMP adjacent (a JMP with an owed count broke the
+  alternate-exit test). JMP (ind) is not timed; its pointer is not an I/O
+  location in practice.
+* `tools/apple2tc/PrintSimpleC.cpp`: each such instruction is prefixed with
+  `s_io_owed = N;`, where N is the block's charged cycles minus the cycles through
+  this instruction. Both block printers (`printSimpleCBlock`, `emitUnitCases`)
+  pass N.
+* `tools/apple2tc/ir/Values.def`, `GenIR.cpp`, `GenIRPlan.cpp`: new IR op
+  `SetIoOwed` (Void, so it is kept by DCE and not reordered), emitted by
+  `genInst()` before the instruction body. `IRC1.cpp` prints it as `s_io_owed = N`,
+  and `Peek8`/`Poke8` now print `peek()`/`poke()` for every address, so the back-off
+  applies to literal I/O addresses too.
+* `include/apple2tc/system-inc.h`, `system2.h`: `s_io_owed`. `peek()`/`poke()` for
+  addresses at or above `$C000` back `s_cycles` off by `s_io_owed` around the
+  `io_` call and restore it afterwards. Nothing else changes: the block still
+  charges its full cost, and the cycle total is the same.
+
+**Checks.**
+* `run-tests.sh`: the 15 IR baselines changed. After dropping the `SetIoOwed`
+  lines, normalising value numbers and moving the address comments, each one
+  matches its old baseline exactly. They are updated.
+* `generation-local-multi-test.sh`: the generated-C digest changed and is updated
+  (`fccf0eae...`). The change is the added `s_io_owed` statements.
+* `altexit` (`--alt-exit`): with `SetIoOwed` before the `JMP`, the alternate exit
+  was no longer recognized. Fixed by the `JMP` exclusion above; the baseline
+  now matches.
+* Still failing, both also at HEAD: `site-control-flow` (`generation-site-control-flow`
+  generates no site table for `$0400` with this recording, so the patched routine
+  runs as before; identical result for the HEAD build), and
+  `a2mcp transcript reboot differs from its baseline`, which does not use the
+  generated runtime.
+* EOS: `decoded/eos/eos_full.c` regenerated with the command in `decoded/eos/README.md`
+  (the same run-data list). It builds, and the menu music plays (checked by
+  listening). The headless menu-0 run still hits `BRK` placeholders at `$AA22`,
+  `$AA02`, `$93F7` and others; those menu-0 paths are not in the recordings and
+  have not been examined.
+
+**Measured after the change (`eos.keys`, 13,000 frames, against `a2run`).**
+* Per-frame video hashes differ on 228 frames, down from 1,660 without the change.
+  Every one of the 228 frames ends at a different cycle count from the reference
+  (the generated program ends a frame on a block boundary); the other frames
+  mostly end at the same count. The difference is where the frame is sampled, not
+  what the disk returns.
+* The disk-switch reads (`$C0E0-$C0EF`) match the interpreter exactly: all 23,794
+  reads up to frame 114 have the same address and cycle stamp in both runs. Disk
+  writes to these switches do not occur in this window. With identical inputs the
+  disk model gives identical results, so the disk path is exact at the I/O level.
+* The first frame's cycle offset of 3 is the same boundary effect. The block at
+  `$FB2F` charges 21 cycles and its taken `BEQ` adds the 22nd on the edge, the same
+  as the interpreter.
+* An earlier reading (that the run enters unrecorded code at `$E241`) was wrong.
+  `$E241` is a real `BRK`, which the program jumps to after writing its own code
+  into card RAM at `$E244`. The reference executes it 10,603 times, and the
+  generated run does too. The generator prints `Warning: BRK at $E241` on each
+  one, so the warning is noise, not a coverage gap.
+
+**Done in this pass.**
+* `decoded/eos/eos_full.c` is regenerated with the fix. Its menu music plays (user).
+  The untracked file was overwritten; the earlier version is in the scratch
+  directory (`original/eos_full_pre-11.26.c`).
+* `decoded/eos/eos.c` is regenerated with the fix. Its previous contents are saved
+  as `original/eos_pre-11.26.c` in the scratch directory. It builds and runs. Its
+  unrecorded-code `BRK`s are the same as before the change.
+* `decoded/eos/README.md` measurement paragraph is updated to these numbers.
+* The eos.json recording was re-collected with the documented command (500,000
+  frames) into scratch. It is the same size as the one in the repo, so the repo
+  recording was already complete; it was not replaced.

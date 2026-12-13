@@ -20,23 +20,25 @@ function func1
 /*$0302*/       Call          func_0320, 0xfffe
 /*$0305*/       AddCycles     17
 /*$0307*/       Push8         0xff
-/*$0308*/ %15 = RamPeek8      (Add16 0xffe3 (ZExt8t16 0x00))
-                StoreR8       A, %15
+/*$0308*/       SetIoOwed     8
+          %16 = RamPeek8      (Add16 0xffe3 (ZExt8t16 0x00))
+                StoreR8       A, %16
 /*$030B*/       Push8         0xfe
 /*$030C*/       StoreR8       X, 0x05
 /*$030E*/       Call          func_0320, 0x0000
           %_  = Pop8
           %_  = Pop8
-                JmpInd        (CPUAddr2BB (Add16 (Make16 %15 0x03) 0x0001))
+                JmpInd        (CPUAddr2BB (Add16 (Make16 %16 0x03) 0x0001))
 %bb2:  // [$0324] Pred(%bb2) Succ(%bb2, %bb_0326)
 /*$0324*/       AddEdgeCycles    1
 /*$0320*/       AddCycles     10
+                SetIoOwed     4
                 RamPoke8      0x1001, (Add8 (RamPeek8 0x1001) 0x01)
-/*$0323*/ %32 = Sub8          (LoadR8 X), 0x01
-                StoreR8       STATUS_NotZ, %32
-                StoreR8       STATUS_N, (And8 %32 0x80)
-                StoreR8       X, %32
-/*$0324*/       JTrue         %32, %bb2, %bb_0326
+/*$0323*/ %34 = Sub8          (LoadR8 X), 0x01
+                StoreR8       STATUS_NotZ, %34
+                StoreR8       STATUS_N, (And8 %34 0x80)
+                StoreR8       X, %34
+/*$0324*/       JTrue         %34, %bb2, %bb_0326
 %bb_0326:  // [$0326] Pred(%bb2) Succ()
 /*$0326*/       AddCycles     6
                 RTS           0x00
@@ -52,12 +54,13 @@ end func1
 function func_0320
 %bb_0320:  // [$0320] Pred(%bb4) Succ(%bb4, %bb_0326_1)
 /*$0320*/       AddCycles     10
+                SetIoOwed     4
                 RamPoke8      0x1001, (Add8 (RamPeek8 0x1001) 0x01)
-/*$0323*/ %46 = Sub8          (LoadR8 X), 0x01
-                StoreR8       STATUS_NotZ, %46
-                StoreR8       STATUS_N, (And8 %46 0x80)
-                StoreR8       X, %46
-/*$0324*/       JTrue         %46, %bb4, %bb_0326_1
+/*$0323*/ %49 = Sub8          (LoadR8 X), 0x01
+                StoreR8       STATUS_NotZ, %49
+                StoreR8       STATUS_N, (And8 %49 0x80)
+                StoreR8       X, %49
+/*$0324*/       JTrue         %49, %bb4, %bb_0326_1
 %bb4:  // [$0324] Pred(%bb_0320) Succ(%bb_0320)
                 AddEdgeCycles    1
                 Jmp           %bb_0320

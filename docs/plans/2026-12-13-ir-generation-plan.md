@@ -537,9 +537,11 @@ language-card plan 5.8. In particular:
 
 * mid-routine re-dispatch (regions gate G2) is waived and stays a documented
   limit in IR-C as well;
-* block-granular I/O timing (language-card plan 11.22) applies to IR-C too.
-  Compare IR-C with generated Simple C first, then with the interpreter where
-  the workload has no cycle-sensitive I/O.
+* I/O timing: each access is timed at the cycles through its own instruction
+  (language-card plan 11.26; `SetIoOwed` in IR-C, `s_io_owed` in Simple C). The
+  IR-C output is checked against the Simple C output and the regression baselines;
+  a cycle comparison with the interpreter is still the last step for any new
+  cycle-sensitive workload.
 
 ## 5. Rules for the implementer
 
@@ -944,8 +946,8 @@ sections (`grep -rn`).
 | I11 | 5.3 (part) | L9, LD6 second question (already removed) | |
 
 Not in this plan: language-card L10 (regions inside card RAM, gated by
-evidence), regions G2 (waived), the I/O timing question of language-card
-11.22, follow-up items 1.1-1.6.
+evidence), regions G2 (waived), follow-up items 1.1-1.6. The I/O timing question
+of language-card 11.22 was resolved in 11.26.
 
 ## 8. Decisions for review
 

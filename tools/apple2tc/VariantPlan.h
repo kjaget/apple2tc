@@ -390,10 +390,14 @@ std::set<uint16_t> computeDynamicOperands(
     DynamicOperandStats *stats = nullptr);
 /// \p ownsSourceBlock, when set, skips the source blocks whose entry it rejects
 /// (replacement-region units plan only the entries inside their region).
+/// \p isSplitEntry, when set, names entries this unit does not own but where a
+/// fall-through run must still end: a unit's block that falls into a neighbouring
+/// unit's entry (e.g. a replacement region) is split before that entry.
 Planner collectVirtualBlocks(
     const std::vector<Disas *> &states, const std::set<uint16_t> &variableSites,
     const std::set<uint16_t> &dynamicOperands,
-    const std::function<bool(uint16_t)> &ownsSourceBlock = {});
+    const std::function<bool(uint16_t)> &ownsSourceBlock = {},
+    const std::function<bool(uint16_t)> &isSplitEntry = {});
 inline void addSourceBlock(
     Planner &planner, size_t stateIndex, BlockInstructions block,
     const std::set<uint16_t> &variableSites, const std::set<uint16_t> &dynamicOperands,

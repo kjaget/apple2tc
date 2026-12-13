@@ -17,14 +17,16 @@ function func1
 /*$0306*/       RTS           0x00, %bb_0320
 %bb_0320:  // [$0320] Pred(%bb1) Succ(%bb_0330)
 /*$0320*/       AddCycles     9
-/*$0322*/       RamPoke8      0x1000, 0x11
+/*$0322*/       SetIoOwed     3
+                RamPoke8      0x1000, 0x11
 /*$0310*/       AddCycles     15
 /*$0312*/       RamPoke8      0x0010, 0x30
 /*$0316*/       RamPoke8      0x0011, 0x03
 /*$0318*/       JmpInd        (CPUAddr2BB (RamPeek16al 0x0010)), %bb_0330
 %bb_0330:  // [$0330] Pred(%bb_0320) Succ(%bb_0335)
 /*$0330*/       AddCycles     6
-/*$0332*/       RamPoke8      0x1001, 0x22
+/*$0332*/       SetIoOwed     0
+                RamPoke8      0x1001, 0x22
                 Jmp           %bb_0335
 %bb_0335:  // [$0335] Pred(%bb_0330, %bb_0335) Succ(%bb_0335)
 /*$0335*/       AddCycles     3

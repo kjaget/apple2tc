@@ -148,16 +148,28 @@ static uint16_t peek16_zpg(uint8_t addr) {
   return peek_zpg(addr) + (peek_zpg(addr + 1) << 8);
 }
 
+/* Cycles the rest of the current block still owes after the instruction that
+   is making an access (see printSimpleCInst in tools/apple2tc). The block has
+   charged its whole cost in CYCLES(); an I/O access must be timed at the
+   cycles through its own instruction, so the charge is backed off around it. */
+static unsigned s_io_owed = 0;
+
 static uint8_t peek(uint16_t addr) {
-  if (addr >= 0xC000)
-    return io_peek(addr);
+  if (addr >= 0xC000) {
+    s_cycles -= (int)s_io_owed;
+    uint8_t v = io_peek(addr);
+    s_cycles += (int)s_io_owed;
+    return v;
+  }
   return s_ram[addr];
 }
 static inline void poke(uint16_t addr, uint8_t value) {
   if (addr < 0xC000) {
     ram_poke_impl(addr, value);
   } else {
+    s_cycles -= (int)s_io_owed;
     io_poke(addr, value);
+    s_cycles += (int)s_io_owed;
   }
 }
 static uint16_t peek16(uint16_t addr) {

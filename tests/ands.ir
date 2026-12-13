@@ -10,11 +10,20 @@ function func1
 %bb1:  // Pred() Succ()
                 StoreSP       0xff
 /*$0300*/       AddCycles     56
-/*$0305*/       RamPoke8      0x1000, 0x55
-/*$030D*/       RamPoke8      0x1001, 0x00
-/*$0315*/       RamPoke8      0x1003, (RamPeek8 0x1002)
-/*$031F*/       RamPoke8      0x1004, (And8 (RamPeek8 0x1004) 0x05)
-/*$0328*/       RamPoke8      0x1005, (Trunc16t8 (Shl16 (ZExt8t16 (RamPeek8 0x1005)) 0x03))
+/*$0305*/       SetIoOwed     46
+                RamPoke8      0x1000, 0x55
+/*$0308*/       SetIoOwed     42
+/*$030D*/       SetIoOwed     36
+                RamPoke8      0x1001, 0x00
+/*$0310*/       SetIoOwed     32
+/*$0315*/       SetIoOwed     26
+                RamPoke8      0x1003, (RamPeek8 0x1002)
+/*$0318*/       SetIoOwed     22
+/*$031F*/       SetIoOwed     14
+                RamPoke8      0x1004, (And8 (RamPeek8 0x1004) 0x05)
+/*$0322*/       SetIoOwed     10
+/*$0328*/       SetIoOwed     0
+                RamPoke8      0x1005, (Trunc16t8 (Shl16 (ZExt8t16 (RamPeek8 0x1005)) 0x03))
 /*$032B*/       Abort         0x032b, 0x032b, 0x03
 %bb2:  // Pred() Succ()
                 Exit
