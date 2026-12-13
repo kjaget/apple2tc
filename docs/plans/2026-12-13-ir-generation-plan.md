@@ -1,6 +1,6 @@
 # IR and IR-C generation: Phase 3 implementation plan
 
-Status (2026-12-13): planned, not started. Decisions D1-D6 (Section 8) are
+Status (2026-12-13): in progress (Stage I0 done; see Section 10). Decisions D1-D6 (Section 8) are
 decided as recommended.
 
 This plan implements Phase 3 ("IR and IR-C") of the
@@ -1046,3 +1046,36 @@ relying on it; IR-C programs need the `system2` runtime, which those show.
 
 Fill in per stage: date, commit, digests compared, tests run and their result,
 measurements, deviations from the plan text.
+
+### Stage I0 (2026-12-13)
+
+* Baselines, starting commit `55f8f7d`: `tests/generation-output-digest.sh`
+  (25 entries, with and without `--no-replacement-regions`) and the new
+  `tests/ir-output-digest.sh` (24 entries; release and debug builds agree).
+  Scratch copies are outside the repository; the digests are re-recorded by
+  rerunning the scripts at this commit.
+* Failures at the starting commit (`run-tests.sh` runs with `set -e`; to see
+  all of them, run a copy with `set -e` replaced by an `ERR` trap):
+  1. `generation-local-multi-test.sh`: stale SHA-256. Re-baselined to
+     `630fce99...` (the change is the language-card work; **needs your
+     approval**). With that fixed the script fails at a second check, not in
+     the plan's list: the `$0710` "introduced block is not stable across
+     states" rejection. It is a regression from `298540c`: `introducedBlockIsStable`
+     now skips a state whose byte at the entry is not an executed opcode
+     (`holdsBlock`), so the fixture's conflicting RTS/LDA introduced blocks
+     are accepted and the output holds only the RTS body. Verified by building
+     `89f73b4`, which rejects it. Not fixed here (a planner change that alters
+     Simple C output).
+  2. `generation-local-behavior-test.py` case `site-control-flow` (`patched`):
+     a plain (single-body) entry has no fixed-entry-opcode check, so an unseen
+     patched opcode at `$0400` runs as the recorded body. Not fixed: adding the
+     check changes every Simple C digest.
+  3. `run-tests.sh` `seed-conflict` checks (three): the uncovered case is
+     accepted, the covered case reports a different count. Not fixed.
+  4. `language-card-snapshot.json` (~line 558): refused by the T6 re-record
+     message. The legacy-mapping checks of this kind are migrated in Stage I11.
+  5. `a2mcp transcript reboot differs from its baseline`.
+  Everything else in `run-tests.sh` passes. Deviation from D5: items 1b-5 are
+  not fixed in I0, because each needs a planner or fixture decision. Until
+  they are, use the ERR-trap copy of `run-tests.sh` and compare against this
+  list.

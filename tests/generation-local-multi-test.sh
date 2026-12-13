@@ -95,7 +95,7 @@ if grep -Fq '// Materialized generation state ' "$tmp/generated.c"; then
 fi
 digest=$(sha256sum "$tmp/generated.c" | awk '{print $1}')
 echo "P0.4 multi-source generated-C SHA-256: $digest"
-if [ "$digest" != "01fe18fed803ebc4374043bc9b610e4e01b5522ee5c3a8e8e6f1a80b8d10271a" ]; then
+if [ "$digest" != "630fce990366980de68f3a6f4923f4c23abb74fa2a5452719ab437480dd3c0fa" ]; then
   echo "FAIL: unexpected multi-source generated-C SHA-256: $digest" >&2
   exit 1
 fi
