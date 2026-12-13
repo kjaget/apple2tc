@@ -1878,6 +1878,24 @@ Other review findings are tasks in Section 12.
   are identical to the build before T1. `run-tests.sh` shows only the known
   failures (multi-source SHA-256, site-control-flow, a2mcp reboot).
 
+### 11.12 Review task T5 (2026-12-12)
+
+* **T5 done.** The predicate is `variant_plan::mayAccessLanguageCardSwitch()` in
+  `VariantPlan.h` (pure, unit-tested in `variant-plan-test.cpp`). A dynamic
+  operand now counts only for modes that address memory through an operand
+  (absolute, indexed absolute, `JMP (ptr)`). Immediate, implied, accumulator,
+  relative and zero-page modes never split. `JMP` and `JSR` absolute transfer
+  control without reading their operand, so they do not split. `JMP (ptr)` splits
+  only when its pointer bytes are in `$C080-$C08F`; `(zp,X)` and `(zp),Y` always
+  split. The tests cover each mode, the boundary 255 bytes below `$C080` (split)
+  and 256 below (no split), and the last switch `$C08F`.
+* **Where it lives.** The split itself stays in the emitter (a block exit that
+  gives back the remaining cycles), not in `splitVirtualBlock()`. A virtual block
+  is planned and shared across states; the split depends on the mapping at run
+  time, not on the bytes, so it is not part of the body key. Moving it would
+  change body identity for no gain. Only the predicate moved out of the emitter.
+* Digests, EOS, pinball and Neptune output are unchanged.
+
 ## 12. Outstanding tasks (from the 2026-12-12 review)
 
 Each task names the plan item it closes, the change, and how to check it. Rules
@@ -1985,7 +2003,7 @@ latent until T3 produces a store-unit site table with a fixed entry opcode.
 store. Cover it with the T3 fixture, or with a variant of it whose entry opcode
 is fixed and whose later bytes change.
 
-### T5. Precise mapping-split predicate (L4 item 3)
+### T5. (done, 11.12) Precise mapping-split predicate (L4 item 3)
 
 *Problem.* `mayAccessLanguageCardSwitch()` returns true for any instruction
 with a dynamic operand, whatever its addressing mode. Immediate, implied,

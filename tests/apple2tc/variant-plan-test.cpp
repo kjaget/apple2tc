@@ -39,9 +39,56 @@ bool sameBodyKey(const variant_plan::BodyKey &a, const variant_plan::BodyKey &b)
   return !(a < b) && !(b < a);
 }
 
+bool mayAccess(CPUInstKind kind, CPUAddrMode mode, uint16_t operand, bool dynamic = false) {
+  return variant_plan::mayAccessLanguageCardSwitch(instruction(kind, mode, operand, 3), dynamic);
+}
+
+void checkMappingSplitPredicate() {
+  using K = CPUInstKind;
+  using M = CPUAddrMode;
+  const auto expect = [](bool condition, const char *message) {
+    if (!condition) {
+      std::cerr << "FAIL: mapping split predicate: " << message << '\n';
+      std::exit(1);
+    }
+  };
+  // absolute
+  expect(mayAccess(K::LDA, M::Abs, 0xC083), "absolute inside the switches splits");
+  expect(mayAccess(K::STA, M::Abs, 0xC080), "absolute at the first switch splits");
+  expect(mayAccess(K::BIT, M::Abs, 0xC08F), "absolute at the last switch splits");
+  expect(!mayAccess(K::LDA, M::Abs, 0xC07F), "absolute below the switches does not split");
+  expect(!mayAccess(K::LDA, M::Abs, 0xC090), "absolute above the switches does not split");
+  expect(!mayAccess(K::LDA, M::Abs, 0x0200), "absolute in main RAM does not split");
+  // indexed absolute: base 255 bytes below $C080 can reach it, one further cannot
+  expect(mayAccess(K::LDA, M::Abs_X, 0xBF81), "indexed base 255 below the first switch splits");
+  expect(!mayAccess(K::LDA, M::Abs_X, 0xBF80), "indexed base 256 below does not split");
+  expect(mayAccess(K::STA, M::Abs_Y, 0xC08F), "indexed base at the last switch splits");
+  expect(!mayAccess(K::STA, M::Abs_Y, 0xC090), "indexed base above the switches does not split");
+  // indirect modes
+  expect(mayAccess(K::LDA, M::Ind_Y, 0x80), "(zp),Y splits");
+  expect(mayAccess(K::LDA, M::X_Ind, 0x80), "(zp,X) splits");
+  expect(mayAccess(K::JMP, M::Ind, 0xC083), "JMP (switch) splits");
+  expect(mayAccess(K::JMP, M::Ind, 0xC07F), "JMP (ptr) whose high byte is a switch splits");
+  expect(!mayAccess(K::JMP, M::Ind, 0x0300), "JMP (ptr) in main RAM does not split");
+  // dynamic operand: splits only where an operand addresses memory
+  expect(mayAccess(K::LDA, M::Abs, 0x0200, true), "dynamic absolute splits");
+  expect(mayAccess(K::LDA, M::Abs_X, 0x0200, true), "dynamic indexed splits");
+  expect(!mayAccess(K::LDA, M::Imm, 0x11, true), "dynamic immediate does not split");
+  expect(!mayAccess(K::LDA, M::Zpg, 0x11, true), "dynamic zero page does not split");
+  expect(!mayAccess(K::LDA, M::Zpg_X, 0x11, true), "dynamic zero page indexed does not split");
+  expect(!mayAccess(K::BNE, M::Rel, 0x0300, true), "dynamic relative does not split");
+  // control transfer and operand-free modes
+  expect(!mayAccess(K::JSR, M::Abs, 0xC083), "JSR absolute does not read its operand");
+  expect(!mayAccess(K::JMP, M::Abs, 0xC083, true), "JMP absolute does not read its operand");
+  expect(!mayAccess(K::INX, M::Implied, 0), "implied does not split");
+  expect(!mayAccess(K::ASL, M::A, 0), "accumulator does not split");
+  expect(!mayAccess(K::LDA, M::Imm, 0xC0), "immediate does not split");
+}
+
 } // namespace
 
 int main() {
+  checkMappingSplitPredicate();
   const auto immutableRange = variant_plan::classifyBlockMemory(
       0xD000, 0xD003,
       [](uint16_t) { return std::optional<bool>{false}; });

@@ -374,27 +374,6 @@ struct EmitHooks {
   int storeId = -1;
 };
 
-/// Whether an instruction may access the $C080-$C08F soft switches (plan 5.5):
-/// an absolute operand in range, an indexed absolute base that can reach it
-/// (within 255 bytes below, or inside), any indirect mode, or a dynamic operand.
-static bool mayAccessLanguageCardSwitch(CPUInst inst, bool dynamicOperand) {
-  if (dynamicOperand)
-    return true;
-  switch (inst.addrMode) {
-  case CPUAddrMode::Abs:
-    return inst.operand >= 0xC080 && inst.operand <= 0xC08F;
-  case CPUAddrMode::Abs_X:
-  case CPUAddrMode::Abs_Y:
-    return inst.operand >= 0xBF81 && inst.operand <= 0xC08F;
-  case CPUAddrMode::Ind:
-  case CPUAddrMode::X_Ind:
-  case CPUAddrMode::Ind_Y:
-    return true;
-  default:
-    return false;
-  }
-}
-
 static UnitPlan planUnit(
     const std::vector<Disas *> &states, const UnitSpec &spec, const UnitContext &context) {
   const auto owns = [&](uint16_t entry) { return !spec.ownsEntry || spec.ownsEntry(entry); };
@@ -648,7 +627,7 @@ static void emitUnitCases(
       // The cycles of the instructions not executed are given back.
       const size_t next = i + 1;
       if (hooks.storeUnit && fallsThrough && next < virtualBlock.instructionEnd &&
-          mayAccessLanguageCardSwitch(instruction, unit.dynamicOperands.count(pc) != 0)) {
+          variant_plan::mayAccessLanguageCardSwitch(instruction, unit.dynamicOperands.count(pc) != 0)) {
         unsigned remaining = 0;
         for (size_t j = next; j < virtualBlock.instructionEnd; ++j)
           if (instructions[j].second.kind != CPUInstKind::INVALID)

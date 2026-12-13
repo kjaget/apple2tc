@@ -290,6 +290,36 @@ OpcodeEvidence collectOpcodeEvidence(
     uint16_t initialAddress,
     const std::vector<uint8_t> &initialBytes);
 
+/// Whether an instruction may access the $C080-$C08F language-card switches
+/// (plan 5.5, T5), so that the instruction after it must be re-dispatched under
+/// the new mapping. Only instructions that address memory can: immediate,
+/// implied, accumulator, relative and zero-page modes cannot reach $C08x, and
+/// JMP/JSR absolute transfer control without reading their operand. A dynamic
+/// operand (read at run time) may hold any address, so it counts for the modes
+/// that address memory through an operand.
+inline bool mayAccessLanguageCardSwitch(CPUInst inst, bool dynamicOperand) {
+  const auto inSwitches = [](uint32_t address) { return address >= 0xC080 && address <= 0xC08F; };
+  switch (inst.addrMode) {
+  case CPUAddrMode::Abs:
+    if (inst.kind == CPUInstKind::JMP || inst.kind == CPUInstKind::JSR)
+      return false;
+    return dynamicOperand || inSwitches(inst.operand);
+  case CPUAddrMode::Abs_X:
+  case CPUAddrMode::Abs_Y:
+    // base + index (0..255) can reach the range from 255 bytes below it
+    return dynamicOperand || (inst.operand >= 0xC080 - 255 && inst.operand <= 0xC08F);
+  case CPUAddrMode::Ind:
+    // JMP (ptr) reads its pointer at ptr and ptr + 1, and nothing else
+    return dynamicOperand || inSwitches(inst.operand) || inSwitches(inst.operand + 1u);
+  case CPUAddrMode::X_Ind:
+  case CPUAddrMode::Ind_Y:
+    // the effective address comes from zero-page contents
+    return true;
+  default:
+    return false;
+  }
+}
+
 inline bool hasExecutedValidOpcode(const std::set<uint8_t> &executed) {
   return std::any_of(executed.begin(), executed.end(), [](uint8_t opcode) {
     return decodeOpcode(opcode).kind != CPUInstKind::INVALID;
