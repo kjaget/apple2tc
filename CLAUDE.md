@@ -46,12 +46,15 @@ cd tests
 The core decompiler uses a multi-stage IR pipeline:
 
 1. **Disassembly** (`Disas.h/cpp`) — Jump-tracing 6502 disassembler producing `AsmBlock` basic blocks, augmented with runtime code coverage data from the emulator
-2. **IR Generation** (`GenIR.h/cpp`) — Translates `AsmBlock`s into an intermediate representation, mapping 6502 registers/memory to IR operations
+1a. **Generation planning** (`GenerationStates.h/cpp`, `GenerationPlan.h/cpp`) — with a generation-capable `--run-data` recording (the default), one `Disas` per representative state is built and planned once into units (common, replacement regions, language-card stores) with site tables; both `--simple-c` and `--ir`/`--irc1` consume the same `GenerationPlan`
+2. **IR Generation** (`GenIR.h/cpp`, `GenIRPlan.cpp`) — Translates `AsmBlock`s (single-state path) or the `GenerationPlan` (generation path: `SelectBody`/`SelectStore`/`StoreGuard` terminators) into an intermediate representation, mapping 6502 registers/memory to IR operations
 3. **IR** (`ir/IR.h`) — Module/Function/BasicBlock/Instruction hierarchy with type system (U8, U16, U32, CPUReg, Void)
 4. **Optimization** — SSA conversion (`SSA.cpp`), dead code elimination (`dce.cpp`), simplification (`simplify.cpp`), register liveness (`CPURegLiveness.cpp`)
 5. **Code Generation** — `PrintSimpleC.cpp` emits switch-based C code; assembly listing also available
 
 Output format flags: `--simple-c`, `--ir`, `--irc1`, `--asm` (default)
+
+Path: the code generators use generation output when `--run-data` recordings have `FirstInstructions` and `Disk2Mounted`; otherwise (and with `--no-gen`, `--inline-str`, `--coverage`, or no `--run-data`) they use the single-state pipeline and print a note. `tests/apple2tc-workflow-matrix.sh` checks the matrix. `--ret-addr` is needed with `-O2`/`-O3` for programs that read return addresses off the stack (DOS, EOS).
 
 ### Libraries (lib/)
 

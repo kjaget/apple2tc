@@ -1473,7 +1473,7 @@ Recorded after the user's review. Items marked "open" are not decided.
    it did not reproduce at HEAD.
 6. **`--rom` (12.1, 12.3 item 5): inference stays on for `--rom` input.** The
    fixture is in language-card Stage L0 (`tests/generation-rom-region-test.sh`).
-7. **Open:** Section 4.11 (fail-closed behaviour and accepted limits) and
+7. **Done (2026-12-13):** readiness for Phase 3 is shown by the [IR and IR-C generation plan](2026-12-13-ir-generation-plan.md) (Stage I7: regions in IR). 11.5 item 4 is done there too. **Was open:** Section 4.11 (fail-closed behaviour and accepted limits) and
    readiness for Phase 3 (IR-C) and Phase 4 (language card). Not decided. Need
    more detail before a decision.
 

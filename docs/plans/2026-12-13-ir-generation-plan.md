@@ -1499,3 +1499,15 @@ used). Changes:
 
 `run-tests.sh` fails at the same checks as before; Simple C and single-state
 IR digests equal I0.
+
+### Stage I12 (2026-12-13): documentation
+
+* Follow-up plan: Phase 3 and Section 1.7 marked done with links here.
+* Language-card plan: L8 done, L9 partial (D1), with links.
+* Regions plan: readiness for Phase 3 (11.6 item 7) and 11.5 item 4 marked done.
+* `CLAUDE.md`: pipeline list (generation planning, `GenIRPlan.cpp`), the path
+  rule and the `--ret-addr` note.
+* `decoded/eos/README.md` was updated in I10/I11; no other README or
+  `docs/decompiling` page names `--generation-local-validity`. The only
+  remaining occurrences are the historical plans and the matrix test that
+  checks the removal message (`grep -rn`).

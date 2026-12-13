@@ -181,6 +181,9 @@ must remain unchanged when this mode is absent.
 
 ### 1.7 Make generation-aware Simple C the default
 
+**Done (2026-12-13)** for all three back ends in Stage I10 of the [IR and IR-C generation plan](2026-12-13-ir-generation-plan.md);
+the workflow matrix is `tests/apple2tc-workflow-matrix.sh`.
+
 Build and preserve a CLI workflow matrix for:
 
 * no run-data and empty or old recordings;
@@ -284,6 +287,12 @@ Gate 2 requires proven transition semantics and representative parity. A
 program compiling successfully is not sufficient.
 
 ## Phase 3: IR and IR-C
+
+**Implemented (2026-12-13):** see the [IR and IR-C generation plan](2026-12-13-ir-generation-plan.md) (Stages I0-I12, results in its
+Section 10). Section 1.7 is done there (Stage I10), and Phase 5.3 can now delete
+the `--generation-local-validity` remnants in old plans only; the single-state
+path and the legacy language-card mapping remain for old-format recordings
+(decision D1).
 
 ### 3.1 Map the variant contract into IR
 
