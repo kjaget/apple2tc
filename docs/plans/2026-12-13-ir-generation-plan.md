@@ -1475,3 +1475,27 @@ Gate 3 was approved. Generation output is now the default.
   recordings used by those entries that are old-format keep the single-state
   path.
 * `run-tests.sh` fails at the same checks as before this stage.
+
+### Stage I11 (2026-12-13): legacy language-card mapping, partial (L9)
+
+With D1 (c) the legacy mapping stays, now only for a single-state run of an
+old-format recording that carries card state; since I10 no generation-capable
+recording reaches it (`languageCard` is off whenever generation output is
+used). Changes:
+
+* `apple2tc` prints a warning when it uses the legacy mapping: it is unsound
+  for card code, re-record for generation output.
+* `languageCard_` and its branches in `Disas::run()` stay. L9 is partial; the
+  removal waits for D1's later cleanup (refusing old-format recordings).
+* `run-tests.sh` keeps the legacy language-card checks, with a comment that
+  they test the retained path. They are not deleted because they are the only
+  coverage of that path; the generation equivalents are the `lc-*` cases of
+  `language-card-behavior-test.py` (run for both back ends) and the
+  `language-card-fail-test.sh` refusals. No check was migrated or removed, which
+  differs from item 2 of the stage: migrating them would leave the retained
+  path untested while it still ships.
+* `decoded/eos/README.md`: the "IR-based C (legacy path)" section is now the I8
+  command and result; the stale legacy recording references are gone.
+
+`run-tests.sh` fails at the same checks as before; Simple C and single-state
+IR digests equal I0.

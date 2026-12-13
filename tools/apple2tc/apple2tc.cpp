@@ -432,6 +432,10 @@ int main(int argc, char **argv) {
                    (action == Action::GenSimpleC || action == Action::GenIRC1) && runData &&
                    runData->languageCardStart;
     dis->setLanguageCard(languageCard);
+    if (languageCard)
+      fprintf(stderr,
+              "warning: using the legacy language-card mapping for an old-format recording; it is\n"
+              "unsound for card code. Re-record with a current a2run for generation output.\n");
     if (selectedDisk2ROM)
       dis->setDisk2ROM(*selectedDisk2ROM);
     dis->setUseFirstObserved(action != Action::GenAsm);

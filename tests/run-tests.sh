@@ -218,6 +218,11 @@ for flags in "-O3" "-O3 --ret-addr"; do
 done
 rm -f ir-fall-into-entry.b33 ir-fall-into-entry.json ir-fall-into-entry.c
 
+# The legacy language-card mapping (Stage I11, decision D1 (c)): it is reached
+# only by a single-state run of an old-format recording that carries card state
+# (no Disk2Mounted). The generation equivalents of these checks are the lc-*
+# cases of language-card-behavior-test.py; the checks below keep the retained
+# path honest until old-format recordings are refused.
 # Generate and execute language-card code with differing opcodes at the same PC.
 $a6502 language-card.s language-card.b33
 # Without a recording the mapping is off and the output is the plain one.

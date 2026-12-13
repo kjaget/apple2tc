@@ -54,35 +54,29 @@ interpreter never reaches. The replay diverges from the interpreter at disk
 reads, because generated code charges a block's cycles before its I/O accesses
 (plan 11.22), so frame hashes do not match exactly.
 
-### IR-based C (legacy path)
+### IR-based C
 
-IR-based C (`--irc1`) does not use store units yet (plan stage L8). It, and
-Output from a recording that is not generation-capable (`--no-gen`, or an old
-recording) uses the older language-card
-mapping. That path is unsound for card code (plan section 3.5) and cannot be
-combined with generation output. It is used automatically when the
-run-data has the card state; with no recording, or a recording without it, the
-output has no language-card support. It needs a recording of the same input
-binary preloaded:
+`--irc1` uses the same generation output as Simple C, store units included, so
+the recording of the previous section is the input. The measured commands
+(`-O1`, and `-O3 --ret-addr`) are:
 
 ```shell
-build/tools/a2run/a2run --collect --from-rom --preload --frames=5000 \
-  --out=decoded/eos/eos-legacy.json --key-file=decoded/eos/eos.keys \
-  --disk1=/home/ubuntu/eos/EOS_Crack/d1_boot.dsk \
-  --disk2=/home/ubuntu/eos/EOS_Crack/d2_archive.dsk \
-  --disk2-alt=/home/ubuntu/eos/EOS_Crack/d3_mission.dsk \
-  /home/ubuntu/eos/trace_3_no_boring_gen2_gen01_block01_0000_0001.b33
-
 build/tools/apple2tc/apple2tc --irc1 -O1 \
-  --code-at=decoded/eos/eos_code_at.txt --run-data=decoded/eos/eos-legacy.json \
+  --code-at=decoded/eos/eos_code_at.txt --run-data=decoded/eos/eos.json \
   /home/ubuntu/eos/trace_3_no_boring_gen2_gen01_block01_0000_0001.b33 > decoded/eos/eos-irc1.c
 ```
+
+Both back ends stop at the same place (13121 frames, `Unrecorded code in
+language-card store high at $E66A`) with identical frame hashes
+(ir-generation plan, Stage I8). An old-format recording that carries card state
+(`--no-gen`, or no `FirstInstructions`/`Disk2Mounted`) still gets the legacy
+language-card mapping with a warning; it is unsound for card code.
 
 For optimized IR-based C:
 
 ```shell
 build/tools/apple2tc/apple2tc --irc1 -O3 --ret-addr \
-  --code-at=decoded/eos/eos_code_at.txt --run-data=decoded/eos/eos-legacy.json \
+  --code-at=decoded/eos/eos_code_at.txt --run-data=decoded/eos/eos.json \
   /home/ubuntu/eos/trace_3_no_boring_gen2_gen01_block01_0000_0001.b33 > decoded/eos/eos-irc1-lc.c
 ```
 
@@ -92,15 +86,10 @@ routines may use a dummy return address and boot from the wrong slot. Review the
 generated file before replacing the source used by the `eos` target.
 
 Use the same input binary and any keyboard replay for recording and execution.
-A recording must cover each upper-memory instruction address that will execute.
-The first recorded opcode at each address is hard-coded; later opcode changes
-are not supported or detected. Other device state is not restored from the
-recording, so collect from startup.
-
-EOS remains a work in progress: in the 5,000-frame no-input legacy recording,
-the opcode at `$A806` changes during execution. This is not yet supported, and
-the first 1,500 frames also have some video-hash differences from the
-interpreter (78 with Simple C and 72 with IR-C1 in one no-input comparison).
+A recording must cover each upper-memory instruction address that will execute;
+code the recording never reached stops the program with an "Unrecorded code"
+message. Other device state is not restored from the recording, so collect from
+startup.
 
 ## Run
 
