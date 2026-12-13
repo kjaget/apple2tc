@@ -1511,3 +1511,36 @@ IR digests equal I0.
   `docs/decompiling` page names `--generation-local-validity`. The only
   remaining occurrences are the historical plans and the matrix test that
   checks the removal message (`grep -rn`).
+
+### Stage I11, revised (2026-12-13): legacy language-card mapping removed (L9 done)
+
+The user judged that old-format recordings with card state are artifacts of
+earlier experiments, not a supported mode, so D1 (c) is revised: the legacy
+mapping is removed instead of retained.
+
+* Removed `Disas::languageCard_`, `setLanguageCard`, `recordedOnly_` (and its
+  `$D000` block splitting and crossing check), the legacy block of
+  `Disas::run()`, and the legacy `s_language_card_rom`/`s_language_card_state`
+  emission in `PrintSimpleC.cpp`. `canDecodeCode` is now unconditional outside
+  generation mode. The `recorded_only_capacity` retained-memory statistic is gone.
+* `apple2tc` refuses an old-format recording that carries `LanguageCardStart`
+  (no `FirstInstructions` or `Disk2Mounted`) for Simple C and IR-C: "re-record
+  with a current a2run". A current recording forced onto the single-state path
+  by `--no-gen` or `--inline-str` still works, with a warning that card
+  accesses are not reproduced.
+* `run-tests.sh`: removed the checks built on `tests/language-card.json` (the
+  differing-opcode, code-at, unknown-address, `operand-observed`-independent
+  fixture family, snapshot/mismatch/malformed/old/legacy/boundary/overlap/
+  cross-region/first-main/seed-conflict fixtures) and the `language-card-ir`
+  legacy and IR-C checks. Removed `tests/language-card.json`,
+  `language-card-ir.s`, `language-card-ir-driver.c` and the `language-card-ir`
+  entries of `ir-output-digest.sh`; `language-card-driver.c` keeps only
+  `observed-operands`. The two seed-conflict checks (failing since I0) were part
+  of that fixture family and went with it; they are worth rebuilding from a
+  generation-capable recording.
+* Generation coverage is unchanged: `language-card-behavior-test.py`,
+  `language-card-fail-test.sh`, `language-card-store-test.sh`, the matrix.
+* No snake-byte recording carries card state; the Simple C digests (regions on
+  and off) and the single-state IR digests (including snake-byte) are identical to
+  the I0 baselines. `run-tests.sh` fails only at the I0 baseline checks
+  `generation-local-multi` and the `site-control-flow` patched case.

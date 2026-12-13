@@ -1,8 +1,9 @@
 # Language-card generation: Phase 4 implementation plan
 
 Status (2026-12-13): Stage L8 is done (IR-C store units, in Stage I5 and I8 of the
-[IR and IR-C generation plan](2026-12-13-ir-generation-plan.md)) and L9 is partial
-(Stage I11: the legacy mapping stays for old-format recordings, decision D1).
+[IR and IR-C generation plan](2026-12-13-ir-generation-plan.md)) and L9 is done
+(Stage I11, revised: the legacy mapping is removed and an old-format recording that
+carries card state is refused).
 Stages L0-L7, the Gate 4 change and review tasks T1-T8
 and T10 are implemented (Section 11). T9 is closed: option 2 is not adopted
 (11.23). Stages L8-L10 are blocked on follow-up Phase 3 and G4 (Section 12 and

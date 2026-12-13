@@ -115,46 +115,21 @@ std::vector<Disas::StartRange> Disas::startImage() const {
 }
 
 bool Disas::useRecordedStartRAM() const {
-  return generationMode_ && !languageCard_ && runData_ && runData_->languageCardStart &&
+  return generationMode_ && runData_ && runData_->languageCardStart &&
       !runData_->languageCardStart->powerOn && runData_->languageCardStart->mainRAM.size() == 0xC000;
 }
 
 void Disas::printMemoryDeclarations(FILE *f) {
-  if (languageCard_) {
-    if (runData_->languageCardStart->powerOn)
-      fprintf(f, "static const uint8_t s_language_card_rom[0x3000];\n");
-    else {
-      fprintf(f, "static const uint8_t s_language_card_state[0x7000];\n");
-      fprintf(f, "static const uint8_t s_initial_ram[0xc000];\n");
-    }
-  }
   for (const auto &mr : startImage()) {
-    if (languageCard_ && !runData_->languageCardStart->powerOn)
-      continue;
     fprintf(f, "static const uint8_t s_mem_%04x[0x%04x];\n", mr.from, mr.len);
   }
 }
 
 void Disas::printMemoryInitialization(FILE *f) {
-  if (languageCard_) {
-    const auto &start = *runData_->languageCardStart;
-    if (start.powerOn)
-      fprintf(f, "  io_load_rom(s_language_card_rom, 0x3000);\n");
-    else
-      fprintf(f, "  io_restore_language_card_latched(s_language_card_state, %u, %u, %u, %u);\n",
-              (unsigned)start.readRom, start.bank, (unsigned)start.writeProtected,
-              (unsigned)start.prewrite);
-    if (!start.powerOn)
-      fprintf(f, "  memcpy(s_ram, s_initial_ram, 0xc000);\n");
-  }
   for (const auto &mr : startImage()) {
-    if (languageCard_ &&
-        (!runData_->languageCardStart->powerOn || mr.from >= 0xD000))
-      continue;
     fprintf(f, "  memcpy(s_ram + 0x%04x, s_mem_%04x, 0x%04x);\n", mr.from, mr.from, mr.len);
   }
-  if (!languageCard_)
-    fprintf(f, "  io_load_rom(s_ram + 0xd000, 0x3000);\n");
+  fprintf(f, "  io_load_rom(s_ram + 0xd000, 0x3000);\n");
 }
 
 void Disas::printSimpleCEpilogue(FILE *f) {
@@ -162,41 +137,7 @@ void Disas::printSimpleCEpilogue(FILE *f) {
 }
 
 void Disas::printMemoryDefinitions(FILE *f) {
-  if (languageCard_ && runData_->languageCardStart->powerOn) {
-    fprintf(f, "static const uint8_t s_language_card_rom[0x3000] = {");
-    const uint8_t *rom = apple2plus_rom;
-    for (const auto &mr : memRanges_)
-      if (!mr.writable && mr.from >= 0xD000 && mr.to == 0xFFFF)
-        rom = memory_ + 0xD000;
-    for (unsigned i = 0; i != 0x3000; ++i) {
-      if (i % 16 == 0)
-        fprintf(f, "\n  ");
-      fprintf(f, "0x%02X%s", rom[i], i == 0x2FFF ? "" : ", ");
-    }
-    fprintf(f, "\n};\n");
-  } else if (languageCard_) {
-    const auto &start = *runData_->languageCardStart;
-    fprintf(f, "static const uint8_t s_language_card_state[0x7000] = {");
-    unsigned i = 0;
-    for (const auto *bytes : {&start.bank1, &start.bank2, &start.high, &start.rom}) {
-      for (uint8_t byte : *bytes) {
-        if (i % 16 == 0)
-          fprintf(f, "\n  ");
-        fprintf(f, "0x%02X%s", byte, ++i == 0x7000 ? "" : ", ");
-      }
-    }
-    fprintf(f, "\n};\n");
-    fprintf(f, "static const uint8_t s_initial_ram[0xc000] = {");
-    for (unsigned j = 0; j != start.mainRAM.size(); ++j) {
-      if (j % 16 == 0)
-        fprintf(f, "\n  ");
-      fprintf(f, "0x%02X%s", start.mainRAM[j], j + 1 == start.mainRAM.size() ? "" : ", ");
-    }
-    fprintf(f, "\n};\n");
-  }
   for (const auto &mr : startImage()) {
-    if (languageCard_ && !runData_->languageCardStart->powerOn)
-      continue;
     const unsigned len = mr.len;
     fprintf(f, "static const uint8_t s_mem_%04x[0x%04x] = {", mr.from, len);
     for (unsigned i = 0; i != len; ++i) {
@@ -770,7 +711,6 @@ static void emitGeneration(FILE *f, const GenerationPlan &plan, bool disk2ROM, b
       retainedStateMemory.selfModifiedSize += stats.selfModifiedSize;
       retainedStateMemory.selfModifiedBuckets += stats.selfModifiedBuckets;
       retainedStateMemory.observedCodeSize += stats.observedCodeSize;
-      retainedStateMemory.recordedOnlyCapacity += stats.recordedOnlyCapacity;
       retainedStateMemory.branchOverlayBranches += stats.branchOverlayBranches;
       retainedStateMemory.branchOverlayBuckets += stats.branchOverlayBuckets;
     }
@@ -816,7 +756,7 @@ static void emitGeneration(FILE *f, const GenerationPlan &plan, bool disk2ROM, b
         "compact_handles_size=%llu compact_handles_capacity=%llu work_deque_size=%llu "
         "work_deque_capacity=%llu data_labels_size=%llu self_modifier_buckets=%llu "
         "self_modified_size=%llu self_modified_buckets=%llu observed_code_size=%llu "
-        "recorded_only_capacity=%llu branch_overlay_branches=%llu "
+        "branch_overlay_branches=%llu "
         "branch_overlay_buckets=%llu compact_store_blocks=%llu "
         "compact_store_handle_buckets=%llu\n",
         static_cast<unsigned long long>(retainedStateMemory.objectBytes),
@@ -833,7 +773,6 @@ static void emitGeneration(FILE *f, const GenerationPlan &plan, bool disk2ROM, b
         static_cast<unsigned long long>(retainedStateMemory.selfModifiedSize),
         static_cast<unsigned long long>(retainedStateMemory.selfModifiedBuckets),
         static_cast<unsigned long long>(retainedStateMemory.observedCodeSize),
-        static_cast<unsigned long long>(retainedStateMemory.recordedOnlyCapacity),
         static_cast<unsigned long long>(retainedStateMemory.branchOverlayBranches),
         static_cast<unsigned long long>(retainedStateMemory.branchOverlayBuckets),
         static_cast<unsigned long long>(compactStoreMemory.blockCount),
@@ -886,7 +825,7 @@ bool Disas::printSimpleCInst(
   bool fall = true;
   scSelfModOperand_ = false;
   const bool dynamicOperand =
-      (dynamicOperands && dynamicOperands->count(pc)) || languageCard_ ||
+      (dynamicOperands && dynamicOperands->count(pc)) ||
       (runData_ && runData_->firstInstructions);
   scDynamicOperand_ = dynamicOperand;
   scPC_ = pc;
@@ -1047,7 +986,7 @@ bool Disas::printSimpleCInst(
         pc);
     fprintf(f, "%21s push16(0x%04x);\n", "", (uint16_t)(pc + 2));
     fprintf(f, "%21s push8(s_status | STATUS_B);\n", "");
-    if (languageCard_ || storeUnits_)
+    if (storeUnits_)
       fprintf(f, "%21s s_pc = peek16(0xfffe);\n", "");
     else
       fprintf(f, "%21s s_pc = 0x%04x;\n", "", peek16(A2_IRQ_VEC));

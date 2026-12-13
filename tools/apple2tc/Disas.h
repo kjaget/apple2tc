@@ -533,7 +533,6 @@ public:
     uint64_t selfModifiedSize = 0;
     uint64_t selfModifiedBuckets = 0;
     uint64_t observedCodeSize = 0;
-    uint64_t recordedOnlyCapacity = 0;
     uint64_t branchOverlayBranches = 0;
     uint64_t branchOverlayBuckets = 0;
   };
@@ -582,10 +581,6 @@ public:
     codeAt_ = std::move(edges);
   }
 
-  void setLanguageCard(bool enabled) {
-    languageCard_ = enabled;
-  }
-
   /// Set when the generated program has language-card store units (plan 5.6):
   /// its interrupt vector is then read through the mapping.
   void setStoreUnits(bool present) {
@@ -594,10 +589,6 @@ public:
 
   void setDisk2ROM(bool present) {
     disk2ROM_ = present;
-  }
-
-  bool languageCard() const {
-    return languageCard_;
   }
 
   void setUseFirstObserved(bool enabled) {
@@ -745,7 +736,7 @@ public:
       }
       return observedCode_.count(addr) != 0;
     }
-    return !recordedOnly_[addr] || observedCode_.count(addr);
+    return true;
   }
 
   void run(bool noGenerations);
@@ -854,7 +845,6 @@ private:
   void identifyAsmBlocks();
   void cacheDisassemblyBodies();
   std::map<uint16_t, ThreeBytes> observedCode_{};
-  std::vector<bool> recordedOnly_ = std::vector<bool>(0x10000, false);
   GenerationWarnings generationWarnings_{};
 
   void printAsmCodeRange(const AsmBlock &block, std::optional<uint32_t> &lastAddr);
@@ -886,7 +876,6 @@ private:
 private:
   /// Optional path to a JSON file with runtime data.
   std::string runDataPath_;
-  bool languageCard_ = false;
   bool storeUnits_ = false;
   std::optional<bool> disk2ROM_{};
   bool useFirstObserved_ = false;

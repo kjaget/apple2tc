@@ -69,8 +69,8 @@ build/tools/apple2tc/apple2tc --irc1 -O1 \
 Both back ends stop at the same place (13121 frames, `Unrecorded code in
 language-card store high at $E66A`) with identical frame hashes
 (ir-generation plan, Stage I8). An old-format recording that carries card state
-(`--no-gen`, or no `FirstInstructions`/`Disk2Mounted`) still gets the legacy
-language-card mapping with a warning; it is unsound for card code.
+(no `FirstInstructions`/`Disk2Mounted`) is refused: re-record it with a current
+`a2run`. The legacy language-card mapping no longer exists.
 
 For optimized IR-based C:
 

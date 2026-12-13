@@ -58,17 +58,6 @@ fixture pruneret --run-data="$here/pruneret.json" -O3 --ir \
 fixture ir-observed --irc1 -O3 --run-data="$here/ir-observed.json"
 fixture ir-wrap --irc1 -O3 --run-data="$here/ir-wrap.json"
 fixture ir-interrupt-static --irc1 -O3 --code-at="$here/ir-interrupt-static.txt"
-if assemble language-card-ir.s "$tmp/language-card-ir.b33"; then
-  echo '{"LanguageCardStart": "power-on", "FirstInstructions": [], "BranchTargets": [], "generations": []}' \
-    >"$tmp/language-card-ir.json"
-  digest language-card-ir "$tmp/language-card-ir.b33" --irc1 -O3 \
-    --run-data="$tmp/language-card-ir.json" "$@"
-  digest language-card-ir-notrees "$tmp/language-card-ir.b33" --irc1 -O3 \
-    --run-data="$tmp/language-card-ir.json" --no-ir-trees "$@"
-else
-  echo "SKIP language-card-ir"
-fi
-
 # Decoded examples (commands of their decompile.sh scripts).
 run_real() { # name, dir, args... (paths relative to the example directory)
   local name=$1 dir=$2

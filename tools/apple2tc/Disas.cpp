@@ -107,8 +107,6 @@ void Disas::loadBinary(uint16_t addr, const uint8_t *data, size_t len, bool anno
     return;
   if (addr + len > 0x10000)
     throw std::range_error("binary is too large");
-  if (languageCard_ && addr + len > 0xC000)
-    throw std::runtime_error("the language-card mapping requires the input binary to be in main RAM");
   addMemRange(MemRange(addr, (uint16_t)(addr + len - 1), true));
   memcpy(memory_ + addr, data, len);
 
@@ -249,12 +247,6 @@ void Disas::identifyAsmBlocks() {
 
     uint32_t addr = block->addr();
     for (;;) {
-      if (addr < 0x10000 && recordedOnly_[block->addr()] != recordedOnly_[addr]) {
-        block->setEndAddress(addr);
-        AsmBlock *next = addWork((uint16_t)addr, nullptr);
-        block->finish(next, nullptr);
-        break;
-      }
       if (addr < 0x10000 && !canDecodeCode((uint16_t)addr)) {
         // Keep a fall-through target for the CFG, but do not generate code for
         // an upper-memory address absent from the recording.
@@ -284,11 +276,6 @@ void Disas::identifyAsmBlocks() {
       }
 
       CPUInst inst = decodeCode((uint16_t)addr);
-      if (addr + inst.size <= 0x10000 &&
-          recordedOnly_[addr] != recordedOnly_[addr + inst.size - 1])
-        throw std::runtime_error(format(
-            "the language-card mapping does not support an instruction crossing $D000 at $%04X", addr));
-      const bool recordedOnly = recordedOnly_[addr];
       addr += inst.size;
       if (inst.isInvalid()) {
         if (generationMode_)
@@ -331,7 +318,7 @@ void Disas::identifyAsmBlocks() {
           loadROM(apple2plus_rom, apple2plus_rom_len);
           fprintf(stderr, "Auto-loaded Apple II ROM\n");
         }
-        AsmBlock *branch = recordedOnly ? nullptr : addWork(peek16(A2_IRQ_VEC), &block);
+        AsmBlock *branch = addWork(peek16(A2_IRQ_VEC), &block);
         block->finish(nullptr, branch, true);
         break;
       } else if (inst.kind == CPUInstKind::RTS || inst.kind == CPUInstKind::RTI) {
@@ -416,31 +403,14 @@ void Disas::validateCodeAt() const {
     // means "ends in an invalid instruction". Blocks legitimately end that way
     // when real code runs into undecodable bytes -- past a BRK, or at the end
     // of the binary -- and a warning that fires on good input gets ignored.
-    if (recordedOnly_[edge.target]) {
-      if (!canDecodeCode(edge.target))
-        throw std::runtime_error(format(
-            "--code-at: target $%04X was not recorded", (unsigned)edge.target));
-    } else {
-      for (auto [addr, inst] : targetBlock->instructions(this)) {
-        if (inst.kind == CPUInstKind::INVALID)
-          fprintf(
-              stderr,
-              "warning: --code-at: target $%04X does not decode to a valid instruction, "
-              "so it is probably not code\n",
-              (unsigned)edge.target);
-        break; // Only the first instruction is of interest.
-      }
-    }
-
-    if (recordedOnly_[edge.origin]) {
-      auto it = observedCode_.find(edge.origin);
-      if (it != observedCode_.end()) {
-        CPUOpcode inst = decodeOpcode(it->second.d[0]);
-        if (instIsBranch(inst.kind, inst.addrMode) && inst.kind != CPUInstKind::BRK)
-          continue;
-      }
-      throw std::runtime_error(format(
-          "--code-at: origin $%04X has no recorded branch opcode", (unsigned)edge.origin));
+    for (auto [addr, inst] : targetBlock->instructions(this)) {
+      if (inst.kind == CPUInstKind::INVALID)
+        fprintf(
+            stderr,
+            "warning: --code-at: target $%04X does not decode to a valid instruction, "
+            "so it is probably not code\n",
+            (unsigned)edge.target);
+      break; // Only the first instruction is of interest.
     }
 
     std::optional<CPUInst> originInst{};
@@ -509,7 +479,6 @@ void Disas::cacheDisassemblyBodies() {
       const auto writability = memoryWritability(static_cast<uint16_t>(address));
       addContextByte(!writability ? 0 : (*writability ? 1 : 2));
       addContextByte(canDecodeCode(static_cast<uint16_t>(address)) ? 1 : 0);
-      addContextByte(recordedOnly_[address] ? 1 : 0);
     }
 
     addContextByte(0xFF);
@@ -709,7 +678,6 @@ Disas::GenerationMemoryStats Disas::generationMemoryStats() const {
   stats.selfModifiedSize = selfModified_.size();
   stats.selfModifiedBuckets = selfModified_.bucket_count();
   stats.observedCodeSize = observedCode_.size();
-  stats.recordedOnlyCapacity = recordedOnly_.capacity();
   if (branchOverlay_) {
     stats.branchOverlayBranches = branchOverlay_->allBranches.size();
     stats.branchOverlayBuckets = branchOverlay_->allBranches.bucket_count();
@@ -1198,53 +1166,12 @@ void Disas::run(bool noGenerations) {
 
   if (generationMode_ && noGenerations)
     throw std::runtime_error("generation output cannot be combined with --no-gen");
-  if (generationMode_ && languageCard_)
-    throw std::runtime_error("generation output does not use the legacy language-card mapping");
   if (generationMode_ && !inlineStr_.empty())
     throw std::runtime_error("generation output does not support --inline-str");
 
-  const bool hasRecording = runData_ != nullptr;
-  if (languageCard_ && !runData_) {
-    auto synthetic = std::make_unique<RuntimeData>();
-    synthetic->languageCardStart.emplace();
-    synthetic->languageCardStart->powerOn = true;
-    runData_ = std::move(synthetic);
-  }
-  if (languageCard_ &&
-      (!runData_->languageCardStart || (hasRecording && !runData_->firstInstructions)))
-    throw std::runtime_error(
-        "the language-card mapping requires FirstInstructions and LanguageCardStart; re-record with a mapping-aware a2run");
-  if (languageCard_) {
-    if (hasRecording)
-      std::fill(recordedOnly_.begin() + 0xD000, recordedOnly_.end(), true);
-  }
   if (!generationMode_ && useFirstObserved_ && runData_ && runData_->firstInstructions)
     for (const auto &[addr, instruction] : *runData_->firstInstructions)
       observedCode_.emplace(addr, instruction.bytes);
-  if (languageCard_ && !runData_->languageCardStart->powerOn) {
-    const auto &initialRAM = runData_->languageCardStart->mainRAM;
-    for (const auto &range : memRanges_)
-      if (range.writable &&
-          !std::equal(memory_ + range.from, memory_ + range.to + 1,
-                      initialRAM.begin() + range.from))
-        throw std::runtime_error(
-            "the input binary differs from recorded starting RAM; "
-            "record with the same binary preloaded");
-  }
-  if (languageCard_) {
-    const auto &start = *runData_->languageCardStart;
-    if (memRanges_.empty() || memRanges_.back().writable || memRanges_.back().to != 0xFFFF) {
-      if (start.powerOn)
-        loadROM(apple2plus_rom, apple2plus_rom_len);
-      else
-        loadROM(start.rom.data(), start.rom.size());
-    } else if (!start.powerOn &&
-               (memRanges_.back().from != 0xD000 ||
-                !std::equal(memory_ + 0xD000, memory_ + 0x10000, start.rom.begin()))) {
-      throw std::runtime_error("the ROM differs from the recorded starting ROM");
-    }
-  }
-
   // Must happen before the branch targets below are turned into work. It may
   // synthesize an empty RuntimeData, which supplies no start regs, so the block
   // just below is unaffected.
@@ -1265,28 +1192,6 @@ void Disas::run(bool noGenerations) {
     for (const auto &gen : runData_->generations) {
       // printf("// Generation %u\n", genIndex++);
       for (const auto &seg : gen.code) {
-        if (languageCard_) {
-          if (seg.bytes.size() > 0x10000u - seg.addr)
-            throw std::runtime_error("Recorded code segment exceeds address space");
-          size_t i = 0;
-          while (i < seg.bytes.size()) {
-            uint16_t addr = (uint16_t)(seg.addr + i);
-            if (findMemRange(addr) != memRanges_.end()) {
-              ++i;
-              continue;
-            }
-            size_t begin = i++;
-            while (i < seg.bytes.size() &&
-                   findMemRange((uint16_t)(seg.addr + i)) == memRanges_.end())
-              ++i;
-            uint16_t from = (uint16_t)(seg.addr + begin);
-            uint16_t to = (uint16_t)(seg.addr + i - 1);
-            addMemRange(MemRange(from, to, true));
-            memcpy(memory_ + from, seg.bytes.data() + begin, i - begin);
-            printf("// Loaded segment [$%04X..$%04X]\n", from, to);
-          }
-          continue;
-        }
         uint16_t from = seg.addr;
         uint16_t to = seg.addr + seg.bytes.size() - 1;
         try {
@@ -1358,7 +1263,7 @@ void Disas::run(bool noGenerations) {
   if (!observedCode_.empty()) {
     for (const auto &branch : allBranches())
       for (uint16_t target : branch.second)
-        if (recordedOnly_[target] || observedCode_.count(target))
+        if (observedCode_.count(target))
           addWork(target, nullptr);
 
     // Overlapping instruction streams can have multiple fall-through edges

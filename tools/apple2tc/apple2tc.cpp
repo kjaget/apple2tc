@@ -171,7 +171,6 @@ int main(int argc, char **argv) {
   };
   bool noGenerations = false;
   bool generationOutput = false;
-  bool languageCard = false;
   // On for generation output unless --no-replacement-regions is given.
   bool replacementRegions = true;
   bool replacementFlagGiven = false;
@@ -423,19 +422,24 @@ int main(int argc, char **argv) {
     auto dis = std::make_shared<Disas>(runDataPath);
     if (!runDataPath.empty())
       dis->setRunData(runDataCache.get(runDataPath));
-    // The language-card mapping needs the card state that a mapping-aware
-    // recording carries, so it is on whenever the run-data has it. IR and assembly
-    // listings and the coverage report do not model the card; generation output
-    // has its own store units.
+    // Language-card state is only modelled by generation output (store units).
+    // An old-format recording that carries it cannot be handled at all, so it is
+    // refused. A current recording that was sent down the single-state path by
+    // --no-gen or --inline-str is accepted with a warning.
     const auto runData = runDataPath.empty() ? nullptr : runDataCache.get(runDataPath);
-    languageCard = !generationOutput && coveragePath.empty() &&
-                   (action == Action::GenSimpleC || action == Action::GenIRC1) && runData &&
-                   runData->languageCardStart;
-    dis->setLanguageCard(languageCard);
-    if (languageCard)
+    if (!generationOutput && coveragePath.empty() &&
+        (action == Action::GenSimpleC || action == Action::GenIRC1) && runData &&
+        runData->languageCardStart) {
+      if (!runData->firstInstructions || !runData->disk2Mounted) {
+        fprintf(stderr,
+                "error: the run-data is an old-format recording that carries language-card state, "
+                "which is no longer supported. Re-record with a current a2run.\n");
+        return 2;
+      }
       fprintf(stderr,
-              "warning: using the legacy language-card mapping for an old-format recording; it is\n"
-              "unsound for card code. Re-record with a current a2run for generation output.\n");
+              "warning: the single-state output does not model the language card; its card "
+              "accesses are not reproduced\n");
+    }
     if (selectedDisk2ROM)
       dis->setDisk2ROM(*selectedDisk2ROM);
     dis->setUseFirstObserved(action != Action::GenAsm);
