@@ -1130,3 +1130,13 @@ and the IR dump, `readsMemory()`. Unit test `tests/apple2tc/ir-select-test.cpp`
   has store ids.
 
 Simple C and IR digests identical to I0; `ir-select-test` passes.
+
+### Stage I4 (2026-12-13)
+
+`include/apple2tc/generation-runtime.h` holds `select_variant()`,
+`select_variant_upper()`, `upper_read_store()` and `s_language_card`
+(bodies unchanged). `system-inc.h` includes it where `upper_read_store()` was
+(after `ram_peek()`); `system2.h` includes it after the `ram_peek()`
+declaration. The `UPPER_STORE_*` enum stays in `system-inc.h`; IR-C output uses
+the numeric store ids. All targets build (including `decoded/`); digests
+identical to I0; `run-tests.sh` fails at the same checks as I0.

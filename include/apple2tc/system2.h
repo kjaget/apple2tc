@@ -134,6 +134,8 @@ void ram_poke(uint16_t addr, uint8_t value);
 uint8_t ram_peek(uint16_t addr);
 uint16_t ram_peek16(uint16_t addr);
 uint16_t ram_peek16al(uint16_t addr);
+
+#include "apple2tc/generation-runtime.h"
 struct ResAndStatus adc_decimal(uint8_t a, uint8_t b, uint8_t cf);
 struct ResAndStatus sbc_decimal(uint8_t a, uint8_t b, uint8_t cf);
 void cycles_expired(void);

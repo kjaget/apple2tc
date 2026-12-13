@@ -26,19 +26,6 @@ static int s_remaining_cycles = 0;
 
 static uint8_t s_ram[0x10000];
 
-static inline int select_variant(const uint16_t *sites, unsigned nsites,
-                                 const uint8_t *values, const int *bodies,
-                                 unsigned nrows) {
-  for (unsigned row = 0; row != nrows; ++row) {
-    unsigned site = 0;
-    while (site != nsites && s_ram[sites[site]] == values[row * nsites + site])
-      ++site;
-    if (site == nsites)
-      return bodies[row];
-  }
-  return -1;
-}
-
 uint8_t g_debug = 0;
 
 #define CYCLES(pc, cycles)                                                 \
@@ -149,34 +136,7 @@ enum {
   UPPER_STORE_NONE = 4,
 };
 
-/* The card the host owns, fetched on first use (its address never changes). */
-static const a2_language_card_t *s_language_card;
-
-/* The store a CPU access of addr reaches now, UPPER_STORE_NONE below $D000.
-   Inside a store function the mapping equals that store, so bytes read through
-   ram_peek() are its bytes. Inline field reads through a2io's own selector
-   (plan Gate 4, option 1): no call per block. */
-static inline int upper_read_store(uint16_t addr) {
-  unsigned offset;
-  if (!s_language_card)
-    s_language_card = io_language_card();
-  return (int)a2_lc_read_store(a2_language_card_mapping(s_language_card), addr, &offset);
-}
-
-/* select_variant() for store units: the sites are at or above $D000 or in main
-   RAM, and ram_peek() reads whichever is visible under the current mapping. */
-static inline int select_variant_upper(const uint16_t *sites, unsigned nsites,
-                                       const uint8_t *values, const int *bodies,
-                                       unsigned nrows) {
-  for (unsigned row = 0; row != nrows; ++row) {
-    unsigned site = 0;
-    while (site != nsites && ram_peek(sites[site]) == values[row * nsites + site])
-      ++site;
-    if (site == nsites)
-      return bodies[row];
-  }
-  return -1;
-}
+#include "apple2tc/generation-runtime.h"
 
 static inline uint8_t peek_zpg(uint8_t addr) {
   return s_ram[addr];
