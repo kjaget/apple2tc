@@ -1017,9 +1017,12 @@ bool Disas::printSimpleCInst(
         simpleCRead(inst).c_str());
     break;
   case CPUInstKind::BRK:
+    // Once per BRK site: a loop that executes the same BRK warns once (remaining-
+    // work plan B2). The static is per site because each site is its own block.
     fprintf(
         f,
-        R"(fprintf(stderr, "Warning: BRK at $%%04X\n", 0x%04x);)"
+        R"({ static int brkWarned; if (!brkWarned) { brkWarned = 1; )"
+        R"(fprintf(stderr, "Warning: BRK at $%%04X\n", 0x%04x); } })"
         "\n",
         pc);
     fprintf(f, "%21s push16(0x%04x);\n", "", (uint16_t)(pc + 2));
