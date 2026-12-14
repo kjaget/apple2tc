@@ -82,13 +82,18 @@ cases = (
     ("region-relocate", "generation-region-relocate.s",
      ((0x200, 0x207), (0x500, 0x501), (0x6000, 0x6040)),
      (0x300, 0x6000, 0x6020, 0x6030), REGION_ARGS),
+    # The common block at $5FF8 falls into the region entry at $6000 (plan A6).
+    ("region-fallin", "generation-region-fallin.s",
+     ((0x200, 0x202), (0x5ff8, 0x6000), (0x6000, 0x6040)),
+     (0x300, 0x5ff8, 0x6000, 0x6030), REGION_ARGS),
     ("region-overlay", "generation-region-overlay.s",
      ((0x200, 0x202), (0x6000, 0x6040)), (0x300, 0x6000), REGION_ARGS),
     ("region-self-store", "generation-region-self-store.s",
      ((0x200, 0x203), (0x6000, 0x6018)), (0x300, 0x6000), REGION_ARGS),
 )
 # Fixtures with more than the default 20 basic blocks (for example copy loops).
-collect_limits = {"region-relocate": 200, "region-overlay": 400, "region-self-store": 200}
+collect_limits = {"region-relocate": 200, "region-fallin": 200, "region-overlay": 400,
+                   "region-self-store": 200}
 # Region fixtures: expected number of version functions and summary text.
 region_expectations = {
     "region-relocate": (1, "replacement_regions=1 region_versions=1"),
