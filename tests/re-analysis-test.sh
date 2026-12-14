@@ -805,4 +805,105 @@ if out != '0400\t8D\n':
 print('dispatch: 13 cases', file=sys.stderr)
 T8
 
+# ---- T9: gaps.py -----------------------------------------------------------------
+# A routine in bank 2 at $D900 (lc index $1900). Reach does not follow a call from
+# main RAM into $D000+ unless the target is fetched, so the routine stays unclaimed
+# and only the JSR in claimed code at $0300 refers to it.
+PYTHONPATH="$re" python3 - "$re" "$tmp" <<'T9' || fail "gaps checks"
+import os
+import subprocess
+import sys
+
+re_dir, tmp = sys.argv[1], sys.argv[2]
+REACH = os.path.join(re_dir, 'reach.py')
+GAPS = os.path.join(re_dir, 'gaps.py')
+ROUTINE = [0xA9, 0x01, 0x8D, 0x00, 0x03, 0x60]  # LDA #1; STA $0300; RTS
+
+
+def fail(what, detail=''):
+    raise SystemExit(f'FAIL {what} {detail}')
+
+
+def build(name, main=(), lc2=(), x=()):
+    """main: (addr, bytes) below $C000; lc2: (addr in $D000-$DFFF, bytes) for bank 2; x: seed addrs."""
+    mem = bytearray(65536)
+    lc = bytearray(16384)
+    acc = bytearray(65536)
+    for addr, data in main:
+        mem[addr:addr + len(data)] = bytes(data)
+    for addr, data in lc2:
+        index = addr - 0xD000 + 0x1000
+        lc[index:index + len(data)] = bytes(data)
+    for addr in x:
+        acc[addr] |= 1
+    prefix = os.path.join(tmp, name)
+    for suffix, data in (('.ram', mem), ('.lc', lc), ('.acc', acc)):
+        with open(prefix + suffix, 'wb') as f:
+            f.write(data)
+    return prefix
+
+
+def reach(prefix, out_name):
+    out = os.path.join(tmp, out_name)
+    result = subprocess.run([sys.executable, REACH, '--image', prefix, '--out', out],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        fail('reach exit', result.stderr)
+    return out
+
+
+def gaps(prefix, reach_file, tables=None):
+    cmd = [sys.executable, GAPS, '--image', prefix, '--reach', reach_file]
+    if tables:
+        cmd += ['--tables', tables]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        fail('gaps exit', result.stderr)
+    lines = result.stdout.splitlines()
+    if lines[0] != 'start\tend\tscore\trefs\tclaimed':
+        fail('header', lines[0])
+    rows = {}
+    for line in lines[1:]:
+        start, end, score, refs, mark = line.split('\t')
+        rows[int(start, 16)] = (int(end, 16), int(score), int(refs), mark)
+    return rows
+
+
+# (a) The JSR at $0300 refers to $D900: claimed, with one reference, score 3.
+p = build('ga', main=[(0x0300, [0x20, 0x00, 0xD9, 0x60])], x=[0x0300],
+          lc2=[(0xD900, ROUTINE)])
+r = reach(p, 'ga.tsv')
+rows = gaps(p, r)
+if rows.get(0xD900) != (0xD905, 3, 1, 'yes'):
+    fail('(a) routine with a reference', rows.get(0xD900))
+# Starting one byte later, $D902 (STA $0300; RTS), has no reference and is not claimed.
+if rows.get(0xD902, (0, 0, 0, 'no'))[3] != 'no':
+    fail('(a) $D902 claimed', rows.get(0xD902))
+
+# (b) The same routine with no reference: listed, not claimed.
+p = build('gb', main=[(0x0300, [0x60])], x=[0x0300], lc2=[(0xD900, ROUTINE)])
+r = reach(p, 'gb.tsv')
+rows = gaps(p, r)
+if rows.get(0xD900) != (0xD905, 0, 0, 'no'):
+    fail('(b) routine without a reference', rows.get(0xD900))
+
+# (c) Sixteen bytes of ASCII text at $DA00: candidates exist (a JMP ends some), but
+#     none has a reference, so none is claimed.
+text = b'HELLO, WORLD!!!.'
+p = build('gc', main=[(0x0300, [0x60])], x=[0x0300], lc2=[(0xDA00, text)])
+r = reach(p, 'gc.tsv')
+rows = gaps(p, r)
+if any(mark == 'yes' for start, (end, s, refs, mark) in rows.items() if 0xDA00 <= start <= 0xDA0F):
+    fail('(c) text claimed', rows)
+
+# (d) A run of zero bytes at $DB00: every candidate reaches a BRK; none is valid.
+p = build('gd', main=[(0x0300, [0x60])], x=[0x0300], lc2=[(0xDB00, bytes(16)), (0xDB10, [0x60])])
+r = reach(p, 'gd.tsv')
+rows = gaps(p, r)
+if any(0xDB00 <= start <= 0xDB0F for start in rows):
+    fail('(d) zero run gave a candidate', rows)
+
+print('gaps: 4 cases', file=sys.stderr)
+T9
+
 echo "re-analysis-test: ok"
