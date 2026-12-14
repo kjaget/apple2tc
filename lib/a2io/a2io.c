@@ -611,9 +611,10 @@ static uint8_t io_peek_impl(a2_iostate_t *io, uint16_t addr, unsigned cycles, bo
       io->vid_control |= A2_VC_HIRES;
       return 0;
     default:
+      // $C058-$C05F: the annunciator switches. Not emulated; reads return 0.
       if (io->debug & A2_DEBUG_IO1)
         fprintf(stderr, "[%u] ANNUNCIATORS $%04X\n", cycles, addr);
-      break;
+      return 0;
     }
     break;
 
@@ -628,8 +629,9 @@ static uint8_t io_peek_impl(a2_iostate_t *io, uint16_t addr, unsigned cycles, bo
   case A2_TAPEIN:
     switch (addr & 7) {
     case 0:
-      // Cassette input, which shares the page and is not emulated.
-      break;
+      // Cassette input, which shares the page and is not emulated. Reads 0,
+      // the same permissive reading as the open low bits above.
+      return 0;
     case 1:
     case 2:
     case 3:
@@ -639,17 +641,15 @@ static uint8_t io_peek_impl(a2_iostate_t *io, uint16_t addr, unsigned cycles, bo
     }
     break;
 
-  // PTRIG: any access in $C070-$C07F fires all four one-shots. a2_io_poke()
-  // tail-calls this function, so a write triggers too -- which is correct,
-  // the hardware triggers on any access.
+  // PTRIG: any access in $C070-$C07F fires all four one-shots. The whole
+  // range is one switch arm, so the mirrors $C071-$C07F trigger like $C070.
+  // a2_io_poke() tail-calls this function, so a write triggers too -- which is
+  // correct, the hardware triggers on any access.
   case A2_PTRIG:
-    if (addr == A2_PTRIG) {
-      for (unsigned n = 0; n < 4; ++n)
-        io->gameport.expiry[n] = io->clock +
-            (uint64_t)A2_PADDLE_CYCLES_PER_COUNT * io->gameport.paddle[n] + A2_PADDLE_OFFSET;
-      return 0;
-    }
-    break;
+    for (unsigned n = 0; n < 4; ++n)
+      io->gameport.expiry[n] = io->clock +
+          (uint64_t)A2_PADDLE_CYCLES_PER_COUNT * io->gameport.paddle[n] + A2_PADDLE_OFFSET;
+    return 0;
 
   // Language card : slot 0 $C080-$C08F is used to configure read and write banks
   case A2_LC:
@@ -663,10 +663,9 @@ static uint8_t io_peek_impl(a2_iostate_t *io, uint16_t addr, unsigned cycles, bo
   default:
     break;
   }
-  if (!inspect) {
+  // stderr only: stdout carries the a2mcp JSON-RPC stream and probe output.
+  if (!inspect)
     fprintf(stderr, "[%u] Unsupported IO location read $%04X\n", cycles, addr);
-    fprintf(stdout, "[%u] Unsupported IO location read $%04X\n", cycles, addr);
-  }
 
   return 0;
 }
