@@ -153,9 +153,103 @@ def cmd_init(args):
     return 0
 
 
+def read_file_or_none(path):
+    try:
+        with open(path, 'rb') as f:
+            return f.read()
+    except OSError:
+        return None
+
+
 def cmd_check(args):
-    print('not implemented')
-    return 2
+    """Verify the images named on the command line against the knowledge base.
+
+    Only the columns that come from the images are compared (disks.tsv
+    file, bytes and sha256; sectors.tsv phys, offset, hash and fill). The
+    class, overlay, confidence and evidence columns are left alone: later
+    phases change them. Writes nothing.
+    """
+    disks_path = os.path.join(args.kb, 'disks.tsv')
+    sectors_path = os.path.join(args.kb, 'sectors.tsv')
+    for path in (disks_path, sectors_path):
+        if not os.path.exists(path):
+            die(f'error: {path}: missing', 2)
+    disk_header, disk_rows = read_tsv(disks_path)
+    sector_header, sector_rows_known = read_tsv(sectors_path)
+    if disk_header != DISKS_HEADER:
+        die(f'error: {disks_path}: header is not the one in section 3.1', 2)
+    if sector_header != SECTORS_HEADER:
+        die(f'error: {sectors_path}: header is not the one in section 3.2', 2)
+    for row in disk_rows:
+        if len(row) != len(DISKS_HEADER):
+            die(f'error: {disks_path}: malformed row {row!r}', 2)
+    for row in sector_rows_known:
+        if len(row) != len(SECTORS_HEADER):
+            die(f'error: {sectors_path}: malformed row {row!r}', 2)
+
+    given = dict(parse_disk_args(args.disks))
+    known_ids = [row[0] for row in disk_rows]
+    missing = [disk_id for disk_id in known_ids if disk_id not in given]
+    unknown = [disk_id for disk_id in given if disk_id not in known_ids]
+    if missing:
+        die(f'error: no ID=PATH given for: {" ".join(missing)}', 2)
+    if unknown:
+        die(f'error: ID not in {disks_path}: {" ".join(unknown)}', 2)
+
+    col = {name: SECTORS_HEADER.index(name) for name in ('phys', 'offset', 'hash', 'fill')}
+    failures = 0
+    for disk_id, file_name, nbytes, sha, _fmt in disk_rows:
+        path = given[disk_id]
+        before = failures
+        data = read_file_or_none(path)
+        if data is None:
+            print(f'MISMATCH {disk_id} {path}: file not found')
+            failures += 1
+            continue
+        diffs = []
+        if str(len(data)) != nbytes:
+            diffs.append(f'size {len(data)}, expected {nbytes}')
+        if hashlib.sha256(data).hexdigest() != sha:
+            diffs.append('sha256 differs')
+        if diffs:
+            print(f'MISMATCH {disk_id} {path}: ' + '; '.join(diffs))
+            failures += 1
+            continue
+
+        expected = {(row[1], row[2]): row for row in sector_rows(disk_id, data)}
+        actual = [row for row in sector_rows_known if row[0] == disk_id]
+        if len(actual) != TRACKS * SECTORS_PER_TRACK:
+            print(f'MISMATCH {disk_id}: {len(actual)} rows, expected '
+                  f'{TRACKS * SECTORS_PER_TRACK}')
+            failures += 1
+
+        seen = set()
+        for row in actual:
+            key = (row[1], row[2])
+            tag = f'{disk_id} T{row[1]} S{row[2]}'
+            if key in seen:
+                print(f'MISMATCH {tag}: duplicate row')
+                failures += 1
+                continue
+            seen.add(key)
+            exp = expected.get(key)
+            if exp is None:
+                print(f'MISMATCH {tag}: no such sector')
+                failures += 1
+                continue
+            for name, index in col.items():
+                if row[index] != exp[index]:
+                    print(f'MISMATCH {tag}: {name}')
+                    failures += 1
+        for key in expected:
+            if key not in seen:
+                print(f'MISMATCH {disk_id} T{key[0]} S{key[1]}: row missing')
+                failures += 1
+
+        if failures == before:
+            print(f'OK {disk_id} {file_name}')
+
+    return 0 if failures == 0 else 1
 
 
 def build_parser():

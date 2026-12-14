@@ -82,4 +82,31 @@ set +e; "$kb" init --kb "$tmp/fresh" x="$short" >"$tmp/out" 2>&1; rc=$?; set -e
 set +e; "$kb" init --kb "$tmp/dup" x="$tmp/a.dsk" x="$tmp/b.dsk" >"$tmp/out" 2>&1; rc=$?; set -e
 [ "$rc" -eq 2 ] || fail "duplicate id exited $rc, expected 2"
 
+# T2 checks 14-18: check.
+kbdir="$tmp/kb"
+set +e; "$kb" check --kb "$kbdir" x="$tmp/a.dsk" y="$tmp/b.dsk" >"$tmp/out" 2>&1; rc=$?; set -e
+[ "$rc" -eq 0 ] || fail "check exited $rc, expected 0: $(cat "$tmp/out")"
+[ "$(grep -c '^OK ' "$tmp/out")" -eq 2 ] || fail "check did not print two OK lines: $(cat "$tmp/out")"
+
+cp "$tmp/a.dsk" "$tmp/a2.dsk"
+printf '\x01' | dd of="$tmp/a2.dsk" bs=1 seek=5000 conv=notrunc status=none
+set +e; "$kb" check --kb "$kbdir" x="$tmp/a2.dsk" y="$tmp/b.dsk" >"$tmp/out" 2>&1; rc=$?; set -e
+[ "$rc" -eq 1 ] || fail "check on a changed image exited $rc, expected 1"
+grep -q '^MISMATCH x' "$tmp/out" || fail "check on a changed image did not print MISMATCH x"
+
+set +e; "$kb" check --kb "$kbdir" x="$tmp/a.dsk" >"$tmp/out" 2>&1; rc=$?; set -e
+[ "$rc" -eq 2 ] || fail "check with a disk missing exited $rc, expected 2"
+
+cp -r "$kbdir" "$tmp/kb-class"
+sed -i '2s/unread/code/' "$tmp/kb-class/sectors.tsv"
+set +e; "$kb" check --kb "$tmp/kb-class" x="$tmp/a.dsk" y="$tmp/b.dsk" >"$tmp/out" 2>&1; rc=$?; set -e
+[ "$rc" -eq 0 ] || fail "check after a class change exited $rc, expected 0"
+
+cp -r "$kbdir" "$tmp/kb-hash"
+sed -i '2s/\t[0-9a-f]\{16\}\t/\t0000000000000000\t/' "$tmp/kb-hash/sectors.tsv"
+cmp -s "$kbdir/sectors.tsv" "$tmp/kb-hash/sectors.tsv" && fail "test could not change the hash of row 2"
+set +e; "$kb" check --kb "$tmp/kb-hash" x="$tmp/a.dsk" y="$tmp/b.dsk" >"$tmp/out" 2>&1; rc=$?; set -e
+[ "$rc" -eq 1 ] || fail "check after a hash change exited $rc, expected 1"
+grep -q '^MISMATCH x T' "$tmp/out" || fail "check after a hash change did not print MISMATCH x T"
+
 echo "re-kb-test: ok"
