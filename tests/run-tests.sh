@@ -2035,4 +2035,5 @@ fi
 rm -rf mcp-tmp
 
 bash re-kb-test.sh
+bash re-loadmap-test.sh
 echo "Success!"
