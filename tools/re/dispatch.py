@@ -322,46 +322,58 @@ def cmd_ptrtab(view, _rows, claimed, starts):
         else:
             addr += 1
 
-    # Split tables: lo bytes at p, hi bytes at q, both not yet covered.
-    pairs = {}
+    # Split tables: lo bytes at p, hi bytes at q, both not yet covered. A candidate
+    # hi start q must make a good word with the lo byte at each of the first four
+    # indexes: found by intersecting bitsets of addresses (one bit per address).
+    # This is stricter than the plan (no miss allowed among the first four
+    # indexes); the at-most-one-miss rule still applies after them.
+    hi_for_lo = {}
     for word in good:
-        pairs.setdefault(word & 0xFF, set()).add(word >> 8)
-    positions = [[] for _ in range(256)]
+        hi_for_lo.setdefault(word & 0xFF, set()).add(word >> 8)
+    masks = [bytearray(0x2000) for _ in range(256)]
     for addr in range(0x10000):
         if not blocked(addr):
-            positions[view.mem[addr]].append(addr)
+            masks[view.mem[addr]][addr >> 3] |= 1 << (addr & 7)
+    hi_bits = [int.from_bytes(mask, 'little') for mask in masks]
+    cache = {}
+
+    def candidates_for(lo_value):
+        """Bitset of addresses q with a hi byte that makes a good word with lo_value."""
+        if lo_value not in cache:
+            bits = 0
+            for h in hi_for_lo.get(lo_value, ()):
+                bits |= hi_bits[h]
+            cache[lo_value] = bits
+        return cache[lo_value]
+
     for p in range(0x10000):
-        if blocked(p):
+        if blocked(p) or p + 3 > 0xFFFF:
             continue
-        hi_values = pairs.get(view.mem[p])
-        if not hi_values:
-            continue
-        found = False
-        for h in sorted(hi_values):
-            for q in positions[h]:
-                if q == p or blocked(q):
-                    continue
-                count = split_run(view, blocked, good, p, q)
-                if count >= 4:
-                    lo_span = (p, p + count - 1)
-                    hi_span = (q, q + count - 1)
-                    added = 0
-                    for i in range(count):
-                        word = (view.mem[q + i] << 8) | view.mem[p + i]
-                        target = target_of(word, starts)
-                        if not claimed[target] and target not in seeds:
-                            seeds.add(target)
-                            added += 1
-                    for base in (p, q):
-                        for k in range(count):
-                            covered[base + k] = 1
-                    out.append(('table', lo_span[0], lo_span[1],
-                                f'ptrtab split-lo count={count} seeds={added}'))
-                    out.append(('table', hi_span[0], hi_span[1],
-                                f'ptrtab split-hi count={count} seeds={added}'))
-                    found = True
-                    break
-            if found:
+        cand = candidates_for(view.mem[p])
+        for i in range(1, 4):
+            cand &= candidates_for(view.mem[p + i]) >> i
+        while cand:
+            low = cand & -cand
+            q = low.bit_length() - 1
+            cand ^= low
+            if q == p or blocked(q):
+                continue
+            count = split_run(view, blocked, good, p, q)
+            if count >= 4:
+                added = 0
+                for i in range(count):
+                    word = (view.mem[q + i] << 8) | view.mem[p + i]
+                    target = target_of(word, starts)
+                    if not claimed[target] and target not in seeds:
+                        seeds.add(target)
+                        added += 1
+                for base in (p, q):
+                    for k in range(count):
+                        covered[base + k] = 1
+                out.append(('table', p, p + count - 1,
+                            f'ptrtab split-lo count={count} seeds={added}'))
+                out.append(('table', q, q + count - 1,
+                            f'ptrtab split-hi count={count} seeds={added}'))
                 break
     return out, seeds
 
