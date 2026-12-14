@@ -46,5 +46,14 @@ run_real() { # name, binary, run-data, extra...
   fi
 }
 run_real robotron-1 "$root/decoded/robotron/robotron2084.b33" "$root/decoded/robotron/robotron-1.json" "$@"
-run_real bolo-patched-3-first1024 "$root/decoded/bolo/bolo-patched.b33" "$root/decoded/bolo/bolo-patched-3-first1024.json" "$@"
+# The first 1024 generations of bolo-patched-3, regenerated into the scratch
+# directory (the trimmed file itself is not kept in decoded/bolo/).
+bolo_first=$tmp/bolo-patched-3-first1024.json
+if [ -f "$root/decoded/bolo/bolo-patched-3.json" ] &&
+   python3 "$root/tools/runtrim.py" -n 1024 --compact \
+     "$root/decoded/bolo/bolo-patched-3.json" "$bolo_first" >/dev/null 2>&1; then
+  digest bolo-patched-3-first1024 "$root/decoded/bolo/bolo-patched.b33" --simple-c --run-data="$bolo_first" "$@"
+else
+  echo "SKIP bolo-patched-3-first1024"
+fi
 run_real bolo_base "$root/decoded/bolo/bolo.b33" "$root/decoded/bolo/bolo_base.json" "$@"
