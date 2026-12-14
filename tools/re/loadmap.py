@@ -142,7 +142,7 @@ def read_images(kb_dir, disk_rows, pairs):
 
 
 class Snapshots:
-    """The RAM snapshots in one directory, read on demand (one kept in memory)."""
+    """The RAM snapshots in one directory, read on demand (the last two kept in memory)."""
 
     def __init__(self, snap_dir):
         if not os.path.isdir(snap_dir):
@@ -158,31 +158,39 @@ class Snapshots:
                 kb.die(f'error: {os.path.join(snap_dir, name)} has no .lc file', 2)
             self.frames.append(int(match.group(1)))
         self.frames.sort()
-        self._loaded = None
+        self._loaded = collections.OrderedDict()
 
     def at_or_after(self, frame):
         """The smallest snapshot frame >= frame, or None."""
         index = bisect.bisect_left(self.frames, frame)
         return self.frames[index] if index < len(self.frames) else None
 
+    def frames_between(self, lo, hi):
+        """The snapshot frames f with lo <= f <= hi, ascending."""
+        return self.frames[bisect.bisect_left(self.frames, lo):bisect.bisect_right(self.frames, hi)]
+
     def regions(self, frame):
         """Return [(bank, base address, bytes)] for the searchable RAM of one snapshot."""
-        if self._loaded is None or self._loaded[0] != frame:
-            base = os.path.join(self.dir, f'{frame:08d}')
-            ram = kb.read_file_or_none(base + '.ram')
-            lc = kb.read_file_or_none(base + '.lc')
-            if ram is None or len(ram) != SNAP_RAM_SIZE:
-                kb.die(f'error: {base}.ram is not a {SNAP_RAM_SIZE}-byte snapshot', 2)
-            if lc is None or len(lc) != SNAP_LC_SIZE:
-                kb.die(f'error: {base}.lc is not a {SNAP_LC_SIZE}-byte snapshot', 2)
-            regions = [
-                ('main', 0x0000, ram[0x0000:0xC000]),
-                ('lc1', 0xD000, lc[0x0000:0x1000]),
-                ('lc2', 0xD000, lc[0x1000:0x2000]),
-                ('hi', 0xE000, lc[0x2000:0x4000]),
-            ]
-            self._loaded = (frame, regions)
-        return self._loaded[1]
+        if frame in self._loaded:
+            self._loaded.move_to_end(frame)
+            return self._loaded[frame]
+        base = os.path.join(self.dir, f'{frame:08d}')
+        ram = kb.read_file_or_none(base + '.ram')
+        lc = kb.read_file_or_none(base + '.lc')
+        if ram is None or len(ram) != SNAP_RAM_SIZE:
+            kb.die(f'error: {base}.ram is not a {SNAP_RAM_SIZE}-byte snapshot', 2)
+        if lc is None or len(lc) != SNAP_LC_SIZE:
+            kb.die(f'error: {base}.lc is not a {SNAP_LC_SIZE}-byte snapshot', 2)
+        regions = [
+            ('main', 0x0000, ram[0x0000:0xC000]),
+            ('lc1', 0xD000, lc[0x0000:0x1000]),
+            ('lc2', 0xD000, lc[0x1000:0x2000]),
+            ('hi', 0xE000, lc[0x2000:0x4000]),
+        ]
+        self._loaded[frame] = regions
+        while len(self._loaded) > 2:
+            self._loaded.popitem(last=False)
+        return regions
 
 
 def find_sector(content, regions):
@@ -197,6 +205,35 @@ def find_sector(content, regions):
             hits.append((bank, base + pos))
             start = pos + 1
     return hits
+
+
+def locate_sector(snaps, event_frame, content, window):
+    """Return (bank, address, evidence) for one read sector (P1 T1 rules).
+
+    With window 0 the one candidate is the first snapshot at or after the event,
+    as before. With window W the candidates are every snapshot from the event's
+    frame to the frame plus W, ascending: the first one with exactly one hit
+    gives the location; if none has exactly one, the evidence is ambiguous:N
+    from the first that had several, else absent.
+    """
+    first = snaps.at_or_after(event_frame)
+    if first is None:
+        return None, None, 'no-snapshot'
+    if window == 0:
+        frames = [first]
+    else:
+        frames = snaps.frames_between(event_frame, event_frame + window)
+    ambiguous = None
+    for frame in frames:
+        hits = find_sector(content, snaps.regions(frame))
+        if len(hits) == 1:
+            bank, address = hits[0]
+            return bank, address, f'snap:{frame}'
+        if len(hits) > 1 and ambiguous is None:
+            ambiguous = len(hits)
+    if ambiguous is not None:
+        return None, None, f'ambiguous:{ambiguous}'
+    return None, None, 'absent'
 
 
 def cmd_locate(args):
@@ -226,20 +263,11 @@ def cmd_locate(args):
         if content == bytes([content[0]]) * SECTOR_SIZE:
             evidence = 'uniform'
         else:
-            frame = snaps.at_or_after(event.frame)
-            if frame is None:
-                evidence = 'no-snapshot'
-            else:
-                hits = find_sector(content, snaps.regions(frame))
-                if not hits:
-                    evidence = 'absent'
-                elif len(hits) > 1:
-                    evidence = f'ambiguous:{len(hits)}'
-                else:
-                    bank, address = hits[0]
-                    ram_lo = f'{address:04X}'
-                    ram_hi = f'{address + SECTOR_SIZE - 1:04X}'
-                    evidence = f'snap:{frame}'
+            found, address, evidence = locate_sector(snaps, event.frame, content, args.window)
+            if address is not None:
+                bank = found
+                ram_lo = f'{address:04X}'
+                ram_hi = f'{address + SECTOR_SIZE - 1:04X}'
         counts[evidence.split(':')[0]] += 1
         rows.append([args.recording, str(event.frame), str(event.cycle), f'b{group}', disk_id,
                      f'{event.track:02X}', f'{event.sector:02X}', ram_lo, ram_hi, bank, evidence])
@@ -331,12 +359,17 @@ def cmd_apply(args):
     overlays = read_table(overlays_path, OVERLAY_HEADER)
     sectors = read_table(sectors_path, kb.SECTORS_HEADER)
 
-    load_keys = {(r[0], r[1], r[4], r[5], r[6], r[7]) for r in loads}
+    # One loads row per read: keyed without the RAM address, so a later
+    # location of the same read can replace an unlocated row (P1 T1).
+    load_index = {}
+    for index, r in enumerate(loads):
+        load_index.setdefault((r[0], r[1], r[4], r[5], r[6]), index)
     overlay_by_source = {row[5]: row for row in overlays}
     next_number = max([int(row[0][1:]) for row in overlays] or [0]) + 1
     sector_index = {(r[0], r[1], r[2]): i for i, r in enumerate(sectors)}
 
     added = 0
+    upgraded = 0
     new_overlays = 0
     for path in args.loads:
         rows = read_table(path, LOADS_HEADER)
@@ -368,12 +401,24 @@ def cmd_apply(args):
                     overlay[2], overlay[3], overlay[4] = rng[1], rng[2], rng[0]
 
             for row in burst_rows:
-                key = (row[0], row[1], row[4], row[5], row[6], row[7])
-                if key in load_keys:
+                new_row = row[:3] + [overlay[0]] + row[4:]
+                key = (row[0], row[1], row[4], row[5], row[6])
+                if key not in load_index:
+                    load_index[key] = len(loads)
+                    loads.append(new_row)
+                    added += 1
                     continue
-                load_keys.add(key)
-                loads.append(row[:3] + [overlay[0]] + row[4:])
-                added += 1
+                index = load_index[key]
+                old = loads[index]
+                if old[7] == '-' and new_row[7] != '-':
+                    # Learning where an unlocated read went: replace the row.
+                    loads[index] = new_row
+                    upgraded += 1
+                elif new_row[7] != '-' and old[7] != '-' and old[7:10] != new_row[7:10]:
+                    print(f'CONFLICT loads {key[0]} frame {key[1]} {key[2]} '
+                          f'T{key[3]} S{key[4]}: {range_text((old[9], old[7], old[8]))} '
+                          f'differs from {range_text((new_row[9], new_row[7], new_row[8]))}',
+                          file=sys.stderr)
 
     changed = set()
     for row in loads:
@@ -391,8 +436,8 @@ def cmd_apply(args):
     kb.write_tsv(overlays_path, OVERLAY_HEADER, overlays)
     kb.write_tsv(loads_path, LOADS_HEADER, loads)
     kb.write_tsv(sectors_path, kb.SECTORS_HEADER, sectors)
-    print(f'apply: {added} loads rows added, {new_overlays} overlays added, '
-          f'{len(changed)} sectors changed')
+    print(f'apply: {added} loads rows added, {upgraded} loads rows upgraded, '
+          f'{new_overlays} overlays added, {len(changed)} sectors changed')
     return 0
 
 
@@ -462,6 +507,9 @@ def build_parser():
     p_locate.add_argument('--snap', required=True, metavar='SNAPDIR',
                           help='directory of the recording\'s RAM snapshots')
     p_locate.add_argument('--out', required=True, metavar='FILE', help='loads.tsv-format output')
+    p_locate.add_argument('--window', type=int, default=0, metavar='W',
+                          help='also try the snapshots up to W frames after each read '
+                               '(default 0: only the first snapshot at or after the read)')
     p_locate.add_argument('disks', nargs='+', metavar='ID=IMAGE', help='disk id and image path')
     p_locate.set_defaults(func=cmd_locate)
 
@@ -483,6 +531,8 @@ def main():
     args = build_parser().parse_args()
     if args.command == 'snapframes' and args.every < 1:
         kb.die('error: --every must be at least 1', 2)
+    if args.command == 'locate' and args.window < 0:
+        kb.die('error: --window must not be negative', 2)
     return args.func(args)
 
 

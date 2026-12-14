@@ -190,7 +190,7 @@ kb6="$tmp/kb6"
 cp -r "$kbt" "$kb6"
 
 out=$("$lm" apply --kb "$kb6" "$tmp/loads5.tsv")
-[ "$out" = "apply: 9 loads rows added, 1 overlays added, 9 sectors changed" ] ||
+[ "$out" = "apply: 9 loads rows added, 0 loads rows upgraded, 1 overlays added, 9 sectors changed" ] ||
   fail "apply first run: $out"
 [ "$(wc -l < "$kb6/loads.tsv")" -eq 10 ] || fail "loads.tsv has $(wc -l < "$kb6/loads.tsv") lines, expected 10"
 
@@ -225,14 +225,14 @@ want_list=$'x\t01\t04\tambiguous:2\nx\t01\t05\tabsent\nx\t02\t00\tno-snapshot'
 # Applying the same files again changes nothing.
 cp "$kb6/loads.tsv" "$tmp/b.loads"; cp "$kb6/overlays.tsv" "$tmp/b.ov"; cp "$kb6/sectors.tsv" "$tmp/b.sec"
 out=$("$lm" apply --kb "$kb6" "$tmp/loads5.tsv")
-[ "$out" = "apply: 0 loads rows added, 0 overlays added, 0 sectors changed" ] || fail "apply again: $out"
+[ "$out" = "apply: 0 loads rows added, 0 loads rows upgraded, 0 overlays added, 0 sectors changed" ] || fail "apply again: $out"
 cmp -s "$tmp/b.loads" "$kb6/loads.tsv" && cmp -s "$tmp/b.ov" "$kb6/overlays.tsv" &&
   cmp -s "$tmp/b.sec" "$kb6/sectors.tsv" || fail "apply again changed a file"
 
 # A second recording with the same sector set reuses L01 and adds its name.
 sed 's/^syn\t/syn2\t/' "$tmp/loads5.tsv" >"$tmp/loads-syn2.tsv"
 out=$("$lm" apply --kb "$kb6" "$tmp/loads-syn2.tsv")
-[ "$out" = "apply: 9 loads rows added, 0 overlays added, 0 sectors changed" ] || fail "apply syn2: $out"
+[ "$out" = "apply: 9 loads rows added, 0 loads rows upgraded, 0 overlays added, 0 sectors changed" ] || fail "apply syn2: $out"
 [ "$(tail -n 1 "$kb6/overlays.tsv")" = $'L01\t-\t0400\t1333\tmain\tx:00:00,x:01:02-07,x:02:00,y:00:05\tP1:syn,syn2' ] ||
   fail "overlay evidence after syn2: $(tail -n 1 "$kb6/overlays.tsv")"
 
@@ -259,7 +259,7 @@ set -e
 [ "$rc" -eq 0 ] || fail "apply with a conflict exited $rc"
 [ "$(cat "$tmp/err6c")" = "CONFLICT overlay L01: range main:0400-1333 differs from main:0500-1333" ] ||
   fail "conflict message: $(cat "$tmp/err6c")"
-[ "$out" = "apply: 9 loads rows added, 0 overlays added, 0 sectors changed" ] || fail "apply syn3: $out"
+[ "$out" = "apply: 9 loads rows added, 0 loads rows upgraded, 0 overlays added, 0 sectors changed" ] || fail "apply syn3: $out"
 [ "$(tail -n 1 "$kb6/overlays.tsv")" = $'L01\t-\t0400\t1333\tmain\tx:00:00,x:01:02-07,x:02:00,y:00:05\tP1:syn,syn2' ] ||
   fail "conflict changed the overlay row"
 
@@ -276,5 +276,107 @@ set -e
 [ "$rc" -eq 1 ] || fail "apply with a # line exited $rc, expected 1"
 cmp -s "$tmp/c.loads" "$kb8/loads.tsv" && cmp -s "$tmp/c.ov" "$kb8/overlays.tsv" &&
   cmp -s "$tmp/c.sec" "$kb8/sectors.tsv" || fail "apply with a # line changed a file"
+
+# ---- T1: locate --window, and apply upgrades ----------------------------
+# A knowledge base with one disk, w, and snapshots at frames 20, 25, 51 and 54.
+#   Read P (w T01 S03) at frame 20. It is in the snapshot at 25 only, once.
+#   Read Q (w T01 S04) at frame 50. In the snapshot at 51 it is twice; at 54 once.
+# So for P: window 0 and 3 are absent (the first candidate is frame 20, which
+# has nothing), window 10 locates it at frame 25. For Q: window 0 is ambiguous
+# (the first snapshot at or after 50 is 51), window 10 locates it at 54.
+python3 - "$tmp" <<'WIN'
+import hashlib
+import pathlib
+import sys
+
+out = pathlib.Path(sys.argv[1])
+
+
+def sector(tag):
+    return b"".join(hashlib.sha256(f"{tag}:{i}".encode()).digest() for i in range(8))
+
+
+image = b"".join(sector(f"w{t}.{s}") for t in range(35) for s in range(16))
+(out / "w.dsk").write_bytes(image)
+P = image[(1 * 16 + 3) * 256:(1 * 16 + 4) * 256]
+Q = image[(1 * 16 + 4) * 256:(1 * 16 + 5) * 256]
+
+(out / "wsnap").mkdir()
+for frame in (20, 25, 51, 54):
+    ram = bytearray(65536)
+    lc = bytearray(16384)
+    if frame == 25:
+        ram[0x0900:0x0A00] = P
+    if frame == 51:
+        ram[0x0500:0x0600] = Q
+        ram[0x0700:0x0800] = Q
+    if frame == 54:
+        ram[0x0B00:0x0C00] = Q
+    (out / "wsnap" / f"{frame:08d}.ram").write_bytes(bytes(ram))
+    (out / "wsnap" / f"{frame:08d}.lc").write_bytes(bytes(lc))
+
+with open(out / "wlog", "w", encoding="ascii", newline="\n") as f:
+    f.write("# a2host disk log v1\n")
+    f.write("frame\tcycle\tdrive\timage\ttrack\tsector\tphys\n")
+    f.write("20\t20000\t1\tw.dsk\t01\t03\t0B\n")
+    f.write("50\t50000\t1\tw.dsk\t01\t04\t0D\n")
+WIN
+
+kbw="$tmp/kbw"
+"$kb" init --kb "$kbw" w="$tmp/w.dsk" >/dev/null
+"$lm" locate --kb "$kbw" --recording w --log "$tmp/wlog" --snap "$tmp/wsnap" \
+  --out "$tmp/w0.tsv" w="$tmp/w.dsk" 2>/dev/null || fail "locate window 0 exited $?"
+"$lm" locate --kb "$kbw" --recording w --log "$tmp/wlog" --snap "$tmp/wsnap" --window 0 \
+  --out "$tmp/w00.tsv" w="$tmp/w.dsk" 2>/dev/null || fail "locate --window 0 exited $?"
+cmp -s "$tmp/w0.tsv" "$tmp/w00.tsv" || fail "--window 0 is not the default"
+"$lm" locate --kb "$kbw" --recording w --log "$tmp/wlog" --snap "$tmp/wsnap" --window 3 \
+  --out "$tmp/w3.tsv" w="$tmp/w.dsk" 2>/dev/null || fail "locate window 3 exited $?"
+"$lm" locate --kb "$kbw" --recording w --log "$tmp/wlog" --snap "$tmp/wsnap" --window 10 \
+  --out "$tmp/w10.tsv" w="$tmp/w.dsk" 2>"$tmp/errw10" || fail "locate window 10 exited $?"
+
+# The rows, exactly, for each window.
+data_rows() { tail -n +2 "$1"; }
+[ "$(data_rows "$tmp/w0.tsv")" = $'w\t20\t20000\tb1\tw\t01\t03\t-\t-\t-\tabsent\nw\t50\t50000\tb1\tw\t01\t04\t-\t-\t-\tambiguous:2' ] ||
+  fail "window 0 rows: $(data_rows "$tmp/w0.tsv")"
+[ "$(data_rows "$tmp/w3.tsv")" = $'w\t20\t20000\tb1\tw\t01\t03\t-\t-\t-\tabsent\nw\t50\t50000\tb1\tw\t01\t04\t-\t-\t-\tambiguous:2' ] ||
+  fail "window 3 rows: $(data_rows "$tmp/w3.tsv")"
+[ "$(data_rows "$tmp/w10.tsv")" = $'w\t20\t20000\tb1\tw\t01\t03\t0900\t09FF\tmain\tsnap:25\nw\t50\t50000\tb1\tw\t01\t04\t0B00\t0BFF\tmain\tsnap:54' ] ||
+  fail "window 10 rows: $(data_rows "$tmp/w10.tsv")"
+[ "$(cat "$tmp/errw10")" = "locate: 2 events, 2 located, 0 uniform, 0 absent, 0 ambiguous, 0 no-snapshot" ] ||
+  fail "window 10 summary: $(cat "$tmp/errw10")"
+
+# Apply the window-0 result, then the window-10 result over it, for the read P
+# only: its row goes from absent to located, which is one upgrade.
+head -n 1 "$tmp/w10.tsv" >"$tmp/p10.tsv"
+awk -F'\t' 'NR>1 && $2=="20"' "$tmp/w10.tsv" >>"$tmp/p10.tsv"
+head -n 1 "$tmp/w0.tsv" >"$tmp/p0.tsv"
+awk -F'\t' 'NR>1 && $2=="20"' "$tmp/w0.tsv" >>"$tmp/p0.tsv"
+
+kbu="$tmp/kbu"
+cp -r "$kbw" "$kbu"
+out=$("$lm" apply --kb "$kbu" "$tmp/p0.tsv")
+[ "$out" = "apply: 1 loads rows added, 0 loads rows upgraded, 1 overlays added, 1 sectors changed" ] ||
+  fail "apply window-0 P: $out"
+out=$("$lm" apply --kb "$kbu" "$tmp/p10.tsv")
+[ "$out" = "apply: 0 loads rows added, 1 loads rows upgraded, 0 overlays added, 0 sectors changed" ] ||
+  fail "apply window-10 P over window-0 P: $out"
+[ "$(data_rows "$kbu/loads.tsv" | grep -c '	0900	09FF	main	')" -eq 1 ] ||
+  fail "upgraded loads row is not at 0900: $(cat "$kbu/loads.tsv")"
+
+# Applying the same window-10 file again changes nothing.
+cp "$kbu/loads.tsv" "$tmp/u.loads"
+out=$("$lm" apply --kb "$kbu" "$tmp/p10.tsv")
+[ "$out" = "apply: 0 loads rows added, 0 loads rows upgraded, 0 overlays added, 0 sectors changed" ] ||
+  fail "apply window-10 P again: $out"
+cmp -s "$tmp/u.loads" "$kbu/loads.tsv" || fail "second apply changed loads.tsv"
+
+# Two located rows for the same read that differ: a conflict; the existing row is kept.
+sed 's/\t0900\t09FF\tmain\tsnap:25/\t0A00\t0AFF\tmain\tsnap:25/' "$tmp/p10.tsv" >"$tmp/p10x.tsv"
+out=$("$lm" apply --kb "$kbu" "$tmp/p10x.tsv" 2>"$tmp/errwc")
+[ "$out" = "apply: 0 loads rows added, 0 loads rows upgraded, 0 overlays added, 0 sectors changed" ] ||
+  fail "apply conflicting P: $out"
+grep -q '^CONFLICT loads w frame 20 w T01 S03: main:0900-09FF differs from main:0A00-0AFF$' "$tmp/errwc" ||
+  fail "no CONFLICT line: $(cat "$tmp/errwc")"
+cmp -s "$tmp/u.loads" "$kbu/loads.tsv" || fail "conflict changed loads.tsv"
 
 echo "re-loadmap-test: ok"
