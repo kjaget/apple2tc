@@ -22,7 +22,8 @@ R offset within 256 bytes of b, stopping at the first claimed code byte (kind
 
 Code claims come from --reach (reach.py output, CPU addresses). A claim at
 $D000-$DFFF applies to the language-card bank given by --bank only, so one call
-covers main, that bank and high RAM; run it once per bank.
+covers main, that bank and high RAM (the other bank is not scanned); run it once
+per bank.
 
 Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
 (T10). Standard library only.
@@ -111,10 +112,16 @@ def claimed_map(rows, region_for_claims):
     return claimed
 
 
+def scanned_regions(bank):
+    """Main RAM, the language-card bank this call is for, and high RAM (not the other bank)."""
+    own = regions.LC1 if bank == 1 else regions.LC2
+    return [regions.MAIN, own, regions.HI]
+
+
 def cmd_strings(args, regions_data, acc, claimed):
     min_run = args.min
     rows = []
-    for name in regions.REGION_ORDER:
+    for name in scanned_regions(args.bank):
         data = regions_data[name]
         flags = regions.flags_of(acc, name)
         for start, end in text_runs(data, lambda i, c=claimed[name]: c[i]):
@@ -165,7 +172,7 @@ def table_ranges(flags, claimed):
 
 def cmd_tables(args, regions_data, acc, claimed):
     out = []
-    for name in regions.REGION_ORDER:
+    for name in scanned_regions(args.bank):
         ranges, tables = table_ranges(regions.flags_of(acc, name), claimed[name])
         for start, end in ranges:
             out.append(('data-obs', name, start, end, 'read'))

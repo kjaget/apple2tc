@@ -308,8 +308,10 @@ def cmd_build(args):
             rows.append(row)
             new_images += 1
 
-        if add_seen(args.out, image_id, f'{args.recording}:{frame}'):
-            row[6] = merge_seen(row[6], f'{args.recording}:{frame}')
+        entry = f'{args.recording}:{frame}'
+        added = add_seen(args.out, image_id, entry)
+        if added and entry not in row[6].split(','):
+            row[6] = merge_seen(row[6], entry)
 
         if not os.path.exists(base_id + '.ram'):
             with open(base_id + '.ram', 'wb') as f:
