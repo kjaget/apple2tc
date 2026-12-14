@@ -14,3 +14,6 @@ keys*.txt~
 embuild/
 *.swp
 .cache
+
+# Build product of tests/codeat.s (run-tests.sh).
+tests/codeat.b33
