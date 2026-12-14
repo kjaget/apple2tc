@@ -1,0 +1,4 @@
+disk	file	bytes	sha256	format
+d1	d1_boot.dsk	143360	df9b58ea21adb2c4c20ec5445bed92b0a1ce3e16cc7c968ce03bbbf7f0a83a4b	dsk-dos33
+d2	d2_archive.dsk	143360	e8715dbcc0d687a49fe29600be19d82f1d310511d9d2bfe7cb5f3d7ec76b6134	dsk-dos33
+d3	d3_mission.dsk	143360	2a5941b1e051aed1490ae2602a294d0e4a2510d24e64c1e02c953ec1c1de0696	dsk-dos33
