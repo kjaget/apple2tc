@@ -516,3 +516,29 @@ whose consumers are gone. Mark the follow-up plan done.
 | IR plan L8, L9, I10 | IR plan | done |
 | IR-C store recheck counters approximate | IR plan I8 | accepted, diagnostic only |
 | `--ret-addr` needed for DOS programs at IR-C -O2/-O3 | IR plan I9 | documented limit |
+
+## 12. Fixes made outside the task list
+
+**Probe `io` line, decision 2 (2026-12-14): closed.** `probe/mem.expected`
+expects `io FF FF`, which was right all along. The host `ram_peek` routed
+`$C0xx` through `peek()`, so a probe read ran the soft-switch side effects.
+Fixed by the `ram_peek` change below. The expectation is unchanged.
+
+**`ram_peek` (commit `a9c5032`, 2026-12-14).** Master's `ram_peek` was a raw
+buffer read with no I/O decoding. The language-card branch (`7a0069e`) routed it
+through `peek()`, so host reads of `$C0xx` could trip soft switches. Now: below
+`$D000` it reads the buffer (matching the generated runtime's `s_ram[addr]`);
+from `$D000` up it uses `inspect()`, the CPU's language-card view with no side
+effects (matching `io_peek_upper`). Checks: full suite passes, generation digests
+unchanged.
+
+**`ram_poke` (commit `a3afc46`, 2026-12-14).** Below `$D000` it writes the buffer
+directly, so `$C0xx` writes do not trip soft switches. From `$D000` up it goes
+through `poke()` to the language card, which stores the byte in the bank the CPU
+would write, or drops it when that bank is write-protected. The boot fill in
+`a2host.c` writes `$0000`-`$FFFF` through `ram_poke`, so it no longer triggers
+`$C0xx` switches. Checks: full suite passes; an EOS replay from ROM (20,000
+frames, `eos_menu_1` keys) gives identical per-frame hashes before and after.
+
+**Probe comment (same commit).** `lib/a2host/probe_vm.c` `OP_PEEK8` now describes
+the `ram_peek` split above.
