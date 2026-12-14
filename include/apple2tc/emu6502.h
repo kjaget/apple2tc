@@ -151,13 +151,17 @@ public:
     return ram_;
   }
 
-  /// Read a byte from the RAM buffer. The RAM buffer is not necessarily what
-  /// the CPU sees, as it may be overlapped by IO, etc.
+  /// Read a byte without performing an I/O access. Below $D000 this is the RAM
+  /// buffer itself, so the $C000-$CFFF soft-switch range reads the stored byte
+  /// and never triggers a switch. From $D000 up the CPU's view is banked by the
+  /// language card, so that range is observed through inspect() (no side
+  /// effects) to get the bank the CPU would see.
   [[nodiscard]] uint8_t ram_peek(uint16_t addr) {
-    return peek(addr);
+    if (addr >= 0xD000)
+      return inspect(addr);
+    return ram_[addr];
   }
-  /// Read a 16-bit word from the RAM buffer. The RAM buffer is not necessarily
-  /// what the CPU sees, as it may be overlapped by IO, etc.
+  /// Read a 16-bit word with the same rules as ram_peek().
   [[nodiscard]] uint16_t ram_peek16(uint16_t addr) {
     uint8_t lo = ram_peek(addr);
     uint8_t hi = ram_peek(addr + 1);
