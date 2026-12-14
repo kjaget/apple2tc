@@ -78,20 +78,45 @@ static bool sameStartRegs(const Regs &a, const Regs &b) {
       a.status == b.status && a.sp == b.sp;
 }
 
-static bool sameMachineMapping(const RuntimeData &a, const RuntimeData &b) {
-  if (a.disk2Mounted != b.disk2Mounted ||
-      a.languageCardStart.has_value() != b.languageCardStart.has_value())
-    return false;
+/// The first machine-mapping field on which two recordings differ, or an empty
+/// string when they agree (remaining-work plan B3). The name is printed so a
+/// mismatch can be traced to its field.
+static std::string firstMachineMappingDifference(const RuntimeData &a, const RuntimeData &b) {
+  if (a.disk2Mounted != b.disk2Mounted)
+    return "Disk2Mounted";
+  if (a.languageCardStart.has_value() != b.languageCardStart.has_value())
+    return "LanguageCardStart";
   if (!a.languageCardStart)
-    return true;
+    return "";
 
   const auto &left = *a.languageCardStart;
   const auto &right = *b.languageCardStart;
-  return left.powerOn == right.powerOn && left.bank1 == right.bank1 &&
-      left.bank2 == right.bank2 && left.high == right.high && left.rom == right.rom &&
-      left.mainRAM == right.mainRAM && left.readRom == right.readRom &&
-      left.bank == right.bank && left.writeProtected == right.writeProtected &&
-      left.prevIOAddr == right.prevIOAddr && left.prewrite == right.prewrite;
+  if (left.powerOn != right.powerOn)
+    return "LanguageCardStart.powerOn";
+  if (left.bank1 != right.bank1)
+    return "LanguageCardStart.bank1";
+  if (left.bank2 != right.bank2)
+    return "LanguageCardStart.bank2";
+  if (left.high != right.high)
+    return "LanguageCardStart.high";
+  if (left.rom != right.rom)
+    return "LanguageCardStart.rom";
+  if (left.mainRAM != right.mainRAM)
+    return "LanguageCardStart.mainRAM";
+  if (left.readRom != right.readRom)
+    return "LanguageCardStart.readRom";
+  if (left.bank != right.bank)
+    return "LanguageCardStart.bank";
+  if (left.writeProtected != right.writeProtected)
+    return "LanguageCardStart.writeProtected";
+  if (left.prevIOAddr != right.prevIOAddr)
+    return "LanguageCardStart.prevIOAddr";
+  if (left.prewrite != right.prewrite)
+    return "LanguageCardStart.prewrite";
+  // LanguageCardTracking is not compared: it is a statistic of the recording,
+  // not part of the startup mapping (remaining-work plan B3).
+  // BaseStats.decimalSet is derived from any source and is not compared either.
+  return "";
 }
 
 
@@ -114,9 +139,11 @@ static void validateRunDataStartup(const std::vector<std::string> &paths, RunDat
     if (!sameStartRegs(*expectedRegs, *regs))
       throw std::runtime_error(
           "Incompatible run-data startup registers between " + paths[0] + " and " + paths[i]);
-    if (!sameMachineMapping(*recordings[0], *recordings[i]))
+    if (const std::string field = firstMachineMappingDifference(*recordings[0], *recordings[i]);
+        !field.empty())
       throw std::runtime_error(
-          "Incompatible run-data machine mapping between " + paths[0] + " and " + paths[i]);
+          "Incompatible run-data machine mapping (" + field + ") between " + paths[0] +
+          " and " + paths[i]);
   }
 
   fprintf(stderr,

@@ -393,7 +393,9 @@ struct RuntimeData {
     unsigned limit;
     /// Registers when start of collecting.
     Regs startRegs = {};
-    /// Was any instruction executed with the D flag set.
+    /// Was any instruction executed with the D flag set. Derived from any source
+    /// of the recording: only IR reads it (GenIR, GenIRPlan), and Simple C always
+    /// emits decimal code. Not part of the machine mapping (remaining-work plan B3).
     bool decimalSet = false;
     /// Was ADC ever executed with D flag set.
     bool decimalADC = false;

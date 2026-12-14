@@ -238,10 +238,24 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
     check(changed, b"Incompatible run-data startup registers")
     changed = copy.deepcopy(recording)
     changed["Disk2Mounted"] = not changed["Disk2Mounted"]
-    check(changed, b"Incompatible run-data machine mapping")
+    check(changed, b"Incompatible run-data machine mapping (Disk2Mounted)")
     changed = copy.deepcopy(recording)
     del changed["Disk2Mounted"]
     check(changed, b"Incompatible run-data machine mapping")
+    # One negative test per startup-mapping field (plan B3): the refusal names it.
+    for key, value in recording.get("LanguageCardStart", {}).items():
+        if isinstance(value, list) and not value:
+            continue
+        changed = copy.deepcopy(recording)
+        if isinstance(value, bool):
+            changed["LanguageCardStart"][key] = not value
+        elif key == "bank":
+            changed["LanguageCardStart"][key] = 3 - value  # 1 and 2 are the only banks
+        elif isinstance(value, int):
+            changed["LanguageCardStart"][key] = value ^ 1
+        else:
+            changed["LanguageCardStart"][key] = [value[0] ^ 1] + value[1:]
+        check(changed, f"Incompatible run-data machine mapping (LanguageCardStart.{key})".encode())
     for invalid_variants in (
         [{"pc": 0x10000, "opcodes": [0xea]}],
         [{"pc": 0x0300, "opcodes": [0x100]}],
