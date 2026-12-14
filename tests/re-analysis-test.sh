@@ -242,4 +242,103 @@ cp -r "$work" "$tmp/work-before"
 cmp -s "$tmp/before.tsv" "$kbi/images.tsv" || fail "second build changed images.tsv"
 diff -r "$tmp/work-before" "$work" >/dev/null || fail "second build changed the work directory"
 
+# ---- T5: provenance.py -----------------------------------------------------
+prov="$re/provenance.py"
+kb="$re/kb.py"
+PYTHONPATH="$re" python3 - "$tmp" <<'T5' || fail "provenance checks"
+import hashlib
+import sys
+
+import provenance
+
+def sector(tag):
+    return b"".join(hashlib.sha256(f"{tag}:{i}".encode()).digest() for i in range(8))
+
+A, B, C, D, F, G = (sector(t) for t in "ABCDFG")
+image = {
+    'main': bytearray(0xC000),
+    'lc1': bytearray(0x1000),
+    'lc2': bytearray(0x1000),
+    'hi': bytearray(0x2000),
+}
+image['main'][0x0800:0x0900] = A                       # A: once, in main
+image['hi'][0x0100:0x0200] = B                         # B: once, in hi (offset 0x100)
+image['main'][0x1000:0x1100] = C                       # C: twice in main
+image['main'][0x2000:0x2100] = C
+image['main'][0x3000:0x3100] = D                       # D and E: the same bytes, once
+image['main'][0x4100:0x4200] = F[:128] + bytes([0xEE]) * 128   # F: quarters 2 and 3 gone
+# G is absent.
+image = {k: bytes(v) for k, v in image.items()}
+
+E = D
+sectors = [("d", 0, 1, A), ("d", 0, 2, B), ("d", 0, 3, C), ("d", 0, 4, D),
+           ("d", 0, 5, E), ("d", 0, 6, F), ("d", 0, 7, G)]
+hits = provenance.find_sectors(image, sectors)
+
+def key(h):
+    return (h.region, h.offset, h.sector, h.kind, h.q, h.dups)
+
+got = sorted(key(h) for h in hits)
+want = sorted([
+    ('main', 0x0800, 1, 'full', None, 1),                # A
+    ('hi', 0x0100, 2, 'full', None, 1),                  # B
+    ('main', 0x1000, 3, 'full', None, 1),                # C, twice
+    ('main', 0x2000, 3, 'full', None, 1),
+    ('main', 0x3000, 4, 'full', None, 2),                # D and E share the place
+    ('main', 0x3000, 5, 'full', None, 2),
+    ('main', 0x4100, 6, 'quarter', 0, 1),                # F: quarters 0 and 1
+    ('main', 0x4100, 6, 'quarter', 1, 1),
+])
+assert got == want, got
+
+# A sector with 17 places gets 16 hits.
+many = bytearray(0xC000)
+for i in range(17):
+    many[i * 0x100:(i + 1) * 0x100] = A
+capped = provenance.find_sectors({'main': bytes(many), 'lc1': b'', 'lc2': b'', 'hi': b''},
+                                 [("d", 0, 1, A)])
+assert len(capped) == 16, len(capped)
+
+# Quarter hits whose sector would start before the region, or run past its end,
+# are skipped. Quarter 2 of F at the very end of lc1 would start at $0F40 and run
+# to $1040; quarter 1 at offset $10 of hi would start at -$30. Quarter 0 at main
+# $0100 is a valid start.
+lc1 = bytearray(0x1000)
+lc1[0x0FC0:0x1000] = F[128:192]
+hi = bytearray(0x2000)
+hi[0x0010:0x0050] = F[64:128]
+main = bytearray(0xC000)
+main[0x0100:0x0140] = F[0:64]
+hits_edge = provenance.find_sectors(
+    {'main': bytes(main), 'lc1': bytes(lc1), 'lc2': b'', 'hi': bytes(hi)},
+    [("d", 0, 8, F)])
+assert [(h.region, h.offset, h.q) for h in hits_edge] == [('main', 0x0100, 0)], hits_edge
+T5
+
+# The command on a disk: the sector (1,2) copied to main RAM, and nothing else.
+python3 - "$tmp" <<'DSK'
+import hashlib
+import pathlib
+import sys
+
+out = pathlib.Path(sys.argv[1])
+image = bytearray()
+for t in range(35):
+    for s in range(16):
+        image += b"".join(hashlib.sha256(f"p{t}.{s}.{i}".encode()).digest() for i in range(8))
+(out / "p.dsk").write_bytes(bytes(image))
+ram = bytearray(65536)
+offset = (1 * 16 + 2) * 256
+ram[0x0800:0x0900] = image[offset:offset + 256]
+(out / "pwork").mkdir()
+(out / "pwork" / "I00000000.ram").write_bytes(bytes(ram))
+(out / "pwork" / "I00000000.lc").write_bytes(bytes(16384))
+DSK
+kbp="$tmp/kbp"
+"$kb" init --kb "$kbp" p="$tmp/p.dsk" >/dev/null
+"$prov" --kb "$kbp" --image "$tmp/pwork/I00000000" p="$tmp/p.dsk" >"$tmp/prov.tsv" ||
+  fail "provenance command exited $?"
+[ "$(cat "$tmp/prov.tsv")" = $'region\toffset\tdisk\ttrack\tsector\tkind\tq\tdups\nmain\t0800\tp\t01\t02\tfull\t-\t1' ] ||
+  fail "provenance output: $(cat "$tmp/prov.tsv")"
+
 echo "re-analysis-test: ok"
