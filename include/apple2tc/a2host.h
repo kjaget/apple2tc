@@ -52,6 +52,14 @@ uint8_t io_peek_upper(uint16_t addr);
 /// never changes, so generated code fetches it once and reads the mapping from
 /// it with the inline a2io selectors (plan Gate 4, option 1).
 const struct a2_language_card *io_language_card(void);
+/// The access map kept for --access-map, or NULL when the option is off. 65536
+/// bytes laid out like a frame snapshot's .ram and .lc files: main RAM at
+/// $0000-$BFFF, then the language card's bank 1, bank 2 and high RAM in the
+/// order of the .lc file. Bits: 1 X (opcode fetched), 2 R (read as data),
+/// 4 W (written), 8 B (base of an indexed access). The engine sets bits before
+/// each instruction runs; the host writes the map out with each snapshot and
+/// clears it. Owned by the host.
+uint8_t *io_access_map(void);
 
 /// Language-card switch counters (plan 5.7): out[0] = $C08x accesses, out[1] =
 /// accesses that changed the read source, bank or write enable.

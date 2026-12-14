@@ -63,6 +63,9 @@ static const char *snapshot_out_ = NULL;
 /// From --snapshot-frames= and --snapshot-dir=: the frames to dump, and where.
 static const char *snapshot_frames_path_ = NULL;
 static const char *snapshot_dir_ = NULL;
+/// From --access-map: keep the access map that each snapshot writes as .acc.
+static bool access_map_opt_ = false;
+static uint8_t *access_map_ = NULL;
 /// Assumed clock frequency. Can be used for "overclocking".
 static unsigned clock_freq_ = A2_CLOCK_FREQ;
 /// If true, dump key presses with cycle stamps.
@@ -1035,8 +1038,15 @@ static void drain_scheduled_keys(void) {
 
 /// Everything needed to start the emulated program, with no graphics or audio.
 /// Shared by the windowed and headless front ends.
+uint8_t *io_access_map(void) {
+  return access_map_;
+}
+
 void a2host_init_emulation(void) {
   a2_io_init(&io_);
+  // The access map covers the run from power-on, so a reboot starts it afresh.
+  if (access_map_)
+    memset(access_map_, 0, 0x10000);
   io_.debug = 0;
   // a2_io_init() clears the disk controller, callback included, so install it
   // again here. Also covers a2host_reboot(), which comes through here.
@@ -1413,6 +1423,8 @@ static void print_help(void) {
   printf(" --snapshot-out=p Where the snapshot goes; p and p.regs\n");
   printf(" --snapshot-frames=f  Dump machine state after each frame listed in file f\n");
   printf(" --snapshot-dir=d     Where those dumps go (d/NNNNNNNN.ram, .lc, .regs)\n");
+  printf(" --access-map         With --snapshot-frames, also write d/NNNNNNNN.acc: which memory\n");
+  printf("                      was executed, read or written since the previous snapshot\n");
   printf(" --probe-dump     Print the compiled probe script and exit\n");
   printf(
       " --hgr-mode=m     Windowed only: initial hi-res render mode -- color "
@@ -1589,6 +1601,10 @@ void a2host_parse_args(int argc, char *argv[]) {
       snapshot_dir_ = arg + 15;
       continue;
     }
+    if (strcmp(arg, "--access-map") == 0) {
+      access_map_opt_ = true;
+      continue;
+    }
     if (strcmp(arg, "--probe-dump") == 0) {
       probe_dump_ = true;
       continue;
@@ -1708,6 +1724,13 @@ void a2host_parse_args(int argc, char *argv[]) {
     probe_fatal("--snapshot-at and --snapshot-out must be given together");
   if ((snapshot_frames_path_ != NULL) != (snapshot_dir_ != NULL))
     probe_fatal("--snapshot-frames and --snapshot-dir must be given together");
+  if (access_map_opt_ && !snapshot_frames_path_)
+    probe_fatal("--access-map requires --snapshot-frames");
+  if (access_map_opt_) {
+    access_map_ = (uint8_t *)calloc(0x10000, 1);
+    if (!access_map_)
+      probe_fatal("cannot allocate the --access-map flags");
+  }
   if (snapshot_frames_path_)
     probe_frame_snapshots_init(snapshot_frames_path_, snapshot_dir_);
 

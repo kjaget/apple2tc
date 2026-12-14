@@ -31,6 +31,7 @@
 
 #include "apple2tc/DebugState6502.h"
 #include "apple2tc/a2io.h"
+#include "apple2tc/d6502.h"
 #include "apple2tc/apple2iodefs.h"
 #include "apple2tc/apple2plus_rom.h"
 #include "apple2tc/emu6502.h"
@@ -210,9 +211,166 @@ void finishCollecting() {
   // that keeps driving frames past a collection limit -- which is exactly
   // what a fixed-size --limit is for, unlike --frames -- must not have its
   // probes go silently dead because collection happened to finish first.
-  if (!probe_installed())
+  if (!probe_installed() && !io_access_map())
     s_emu.setDebugFlags(s_emu.getDebugFlags() & ~Emu6502::DebugASM);
   s_dbg.setModeNone();
+}
+
+/// Bits of the access map (io_access_map() in a2host.h).
+enum : uint8_t {
+  AccX = 1, ///< An opcode was fetched here.
+  AccR = 2, ///< Read as data.
+  AccW = 4, ///< Written.
+  AccB = 8, ///< Base address of an indexed access (abs,X or abs,Y).
+};
+
+/// Index into the access map of the byte that CPU address `addr` reaches: under
+/// the read mapping, or under the write mapping when `write`. -1 where nothing
+/// is recorded: I/O at $C000-$CFFF, ROM, and a write the card drops.
+long accessIndex(uint16_t addr, bool write) {
+  if (addr < 0xC000)
+    return addr;
+  if (addr < 0xD000)
+    return -1;
+  const a2_lc_mapping_t m = a2_language_card_mapping(&a2host_io()->language_card);
+  unsigned offset = 0;
+  // The same layout as the .lc file: bank 1, bank 2, then high RAM.
+  switch (write ? a2_lc_write_store(m, addr, &offset) : a2_lc_read_store(m, addr, &offset)) {
+  case A2_LC_STORE_BANK1:
+    return 0xC000 + offset;
+  case A2_LC_STORE_BANK2:
+    return 0xC000 + 0x1000 + offset;
+  case A2_LC_STORE_HIGH:
+    return 0xC000 + 0x2000 + offset;
+  default:
+    return -1;
+  }
+}
+
+void markAccess(uint8_t *map, uint16_t addr, bool write, uint8_t bits) {
+  const long i = accessIndex(addr, write);
+  if (i >= 0)
+    map[i] |= bits;
+}
+
+/// Record what the instruction at pc is about to touch. Runs before the
+/// instruction executes, so the registers are the ones it will use. Operands
+/// come through inspect(), which has no side effects, so the program is not
+/// changed by being observed. The pointer forms follow the emulator, which
+/// reads both pointer bytes without a page wrap for JMP (abs).
+void recordAccess(uint8_t *map, Emu6502 &e, uint16_t pc) {
+  const ThreeBytes b{{e.inspect(pc), e.inspect((uint16_t)(pc + 1)),
+                      e.inspect((uint16_t)(pc + 2))}};
+  const CPUInst inst = decodeInst(pc, b);
+  if (inst.isInvalid())
+    return;
+  markAccess(map, pc, false, AccX);
+
+  const CPUInstKind kind = inst.kind;
+  const CPUAddrMode am = inst.addrMode;
+  const uint16_t operand = inst.operand;
+
+  if (kind == CPUInstKind::JMP) {
+    if (am == CPUAddrMode::Ind) {
+      markAccess(map, operand, false, AccR);
+      markAccess(map, (uint16_t)(operand + 1), false, AccR);
+    }
+    return;
+  }
+
+  bool rd = false;
+  bool wr = false;
+  switch (kind) {
+  case CPUInstKind::ADC:
+  case CPUInstKind::AND:
+  case CPUInstKind::BIT:
+  case CPUInstKind::CMP:
+  case CPUInstKind::CPX:
+  case CPUInstKind::CPY:
+  case CPUInstKind::EOR:
+  case CPUInstKind::LDA:
+  case CPUInstKind::LDX:
+  case CPUInstKind::LDY:
+  case CPUInstKind::ORA:
+  case CPUInstKind::SBC:
+    rd = true;
+    break;
+  case CPUInstKind::STA:
+  case CPUInstKind::STX:
+  case CPUInstKind::STY:
+    wr = true;
+    break;
+  case CPUInstKind::ASL:
+  case CPUInstKind::LSR:
+  case CPUInstKind::ROL:
+  case CPUInstKind::ROR:
+    if (am == CPUAddrMode::A)
+      return;
+    rd = wr = true;
+    break;
+  case CPUInstKind::DEC:
+  case CPUInstKind::INC:
+    rd = wr = true;
+    break;
+  default:
+    return; // Branches, JSR, RTS, RTI, BRK, the stack pushes and pulls, NOP.
+  }
+
+  const Emu6502::Regs r = e.getRegs();
+  uint16_t ea = 0;
+  switch (am) {
+  case CPUAddrMode::Abs:
+    ea = operand;
+    break;
+  case CPUAddrMode::Abs_X:
+    markAccess(map, operand, false, AccB);
+    ea = (uint16_t)(operand + r.x);
+    break;
+  case CPUAddrMode::Abs_Y:
+    markAccess(map, operand, false, AccB);
+    ea = (uint16_t)(operand + r.y);
+    break;
+  case CPUAddrMode::Zpg:
+    ea = (uint8_t)operand;
+    break;
+  case CPUAddrMode::Zpg_X:
+    ea = (uint8_t)(operand + r.x);
+    break;
+  case CPUAddrMode::Zpg_Y:
+    ea = (uint8_t)(operand + r.y);
+    break;
+  case CPUAddrMode::X_Ind: {
+    // The pointer sits in zero page, and both of its bytes wrap there.
+    const uint8_t p = (uint8_t)(operand + r.x);
+    const uint8_t p1 = (uint8_t)(p + 1);
+    markAccess(map, p, false, AccR);
+    markAccess(map, p1, false, AccR);
+    ea = (uint16_t)(e.inspect(p) + (e.inspect(p1) << 8));
+    break;
+  }
+  case CPUAddrMode::Ind_Y: {
+    const uint8_t z = (uint8_t)operand;
+    const uint8_t z1 = (uint8_t)(z + 1);
+    markAccess(map, z, false, AccR);
+    markAccess(map, z1, false, AccR);
+    ea = (uint16_t)(e.inspect(z) + (e.inspect(z1) << 8) + r.y);
+    break;
+  }
+  default:
+    return;
+  }
+  if (rd)
+    markAccess(map, ea, false, AccR);
+  if (wr)
+    markAccess(map, ea, true, AccW);
+}
+
+/// Record the instruction at a new entry point. The per-instruction callback
+/// does not run for it: a breakpoint callback that sets the PC runs inside the
+/// callback for the old PC, and the loop executes the new one straight after.
+void recordEntry(uint16_t pc) {
+  if (uint8_t *map = io_access_map())
+    recordAccess(map, s_emu, pc);
 }
 
 /// The program is loaded once the ROM has finished booting, at the warm-restart
@@ -233,6 +391,7 @@ void onWarmRestart() {
     r.pc = *addr;
     r.status = Emu6502::STATUS_IGNORED;
     s_emu.setRegs(r);
+    recordEntry(*addr);
     fprintf(stderr, "Executing at $%04X\n", *addr);
   }
 
@@ -241,12 +400,15 @@ void onWarmRestart() {
 }
 
 /// Called at every instruction once Emu6502::DebugASM is on. Fans out to the
-/// host's tracer and to the collector, either of which may be inactive.
+/// host's tracer, the probes, the access map and the collector, any of which
+/// may be inactive.
 Emu6502::StopReason debugCB(void *ctx, Emu6502 *emu, uint16_t pc) {
   if (g_debug & DebugASM)
     debug_asm(pc);
   if (g_probe_sites)
     probe_dispatch(pc);
+  if (uint8_t *map = io_access_map())
+    recordAccess(map, *emu, pc);
   return DebugState6502::debugStateCB(ctx, emu, pc);
 }
 
@@ -314,7 +476,7 @@ void init_emulated(void) {
   s_dbg.setResolveApple2Symbols(false);
 
   // Probes need the per-instruction callback even when tracing is off.
-  if ((g_debug & DebugASM) || probe_installed())
+  if ((g_debug & DebugASM) || probe_installed() || io_access_map())
     s_emu.addDebugFlags(Emu6502::DebugASM);
 
   if (s_collect && s_fromRom)
@@ -442,6 +604,7 @@ void engine6502_run_b33(const uint8_t *data, size_t len) {
     r.pc = *addr;
     r.status = Emu6502::STATUS_IGNORED;
     s_emu.setRegs(r);
+    recordEntry(*addr);
     fprintf(stderr, "Executing at $%04X\n", *addr);
   }
 }

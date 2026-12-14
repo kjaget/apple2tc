@@ -6,6 +6,7 @@
  */
 
 #include "apple2tc/a2engine.h"
+#include "apple2tc/a2host.h"
 #include "apple2tc/a2host_api.h"
 #include "apple2tc/a2io.h"
 #include "apple2tc/probe.h"
@@ -288,6 +289,17 @@ void probe_frame_snapshot(unsigned frame) {
   fprintf(f, "frame %u\nlc_read_rom %d\nlc_bank %d\nlc_write %d\n", frame, (int)m.read_rom,
           (int)m.bank + 1, (int)m.write_enabled);
   fclose(f);
+
+  // The access flags cover the interval since the previous snapshot, so the
+  // map starts empty again once it is written. Written last, after the others.
+  uint8_t *acc = io_access_map();
+  if (acc) {
+    f = open_frame_file(frame, "acc", "wb");
+    if (fwrite(acc, 1, 0x10000, f) != 0x10000)
+      probe_fatal_open("short write to frame snapshot output", "acc");
+    fclose(f);
+    memset(acc, 0, 0x10000);
+  }
 }
 
 /// Report listed frames the run never reached, to stderr.
