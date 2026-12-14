@@ -364,10 +364,11 @@ void probe_vm_run(const script_t *sc, uint32_t ip) {
       // ram_peek, never peek (a2engine.h's other read): inspecting a machine
       // must not alter it. peek() decodes the IO range and calls ioPeek(),
       // which trips the soft switches at $C0xx -- a probe reading through it
-      // would change the very machine it is trying to observe. ram_peek() is
-      // a plain array index (see Emu6502::ram_peek / the generated engines'
-      // ram_peek in system-inc.h and system2-inc.h) with no such branch, so
-      // this is safe by construction for every address, IO range included.
+      // would change the very machine it is trying to observe. ram_peek() does
+      // not do that for any address: below $D000 it reads the RAM buffer, and
+      // from $D000 up it reads the language-card bank through inspect(), which
+      // has no side effects. So this is safe for every address, IO range
+      // included.
       vm_push(ram_peek((uint16_t)vm_pop()));
       break;
     case OP_PEEK16:

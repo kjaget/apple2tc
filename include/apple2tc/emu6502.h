@@ -167,10 +167,16 @@ public:
     uint8_t hi = ram_peek(addr + 1);
     return lo + (hi << 8);
   }
-  /// Write a byte into the RAM buffer. This is not the same as writing it into
-  /// the address space: no IO decoding is performed, etc.
+  /// Write a byte without performing an I/O access. Below $D000 this writes the
+  /// RAM buffer directly, so the $C000-$CFFF soft-switch range is never tripped.
+  /// From $D000 up the write goes to the language card (through poke()), which
+  /// stores it in the bank the CPU would write, or drops it if that bank is
+  /// write-protected.
   void ram_poke(uint16_t addr, uint8_t value) {
-    poke(addr, value);
+    if (addr >= 0xD000)
+      poke(addr, value);
+    else
+      ram_[addr] = value;
   }
 
   /// Read a byte from memory, iospace, soft switches, etc. Note that there
