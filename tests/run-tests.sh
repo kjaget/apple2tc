@@ -2039,4 +2039,5 @@ bash re-kb-test.sh
 bash re-loadmap-test.sh
 bash re-pipeline-test.sh "$bin"
 bash re-analysis-test.sh "$bin"
+bash re-analysis-pipeline-test.sh "$bin"
 echo "Success!"
