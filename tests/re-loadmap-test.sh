@@ -1,6 +1,6 @@
 #!/bin/bash
-# Test of tools/re/loadmap.py on a synthetic disk log. Needs no EOS files, no
-# emulator and no build; runs from any directory.
+# Test of tools/re/loadmap.py on a synthetic disk log. Needs no disk images from
+# outside the repository, no emulator and no build; runs from any directory.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)

@@ -2,8 +2,8 @@
 """Re-run a recording listed in a knowledge base's recordings.tsv.
 
 This script is general: any knowledge base made by kb.py can list its
-recordings in recordings.tsv (section 3.3 of the EOS load-map plan,
-docs/plans/2026-12-14-eos-p1-load-map-plan.md, which defines the format).
+recordings in recordings.tsv (format: section 3.3 of the load-map plan, see
+docs/decompiling/reverse-engineering.md).
 
   rerun.py --kb DIR --a2run PATH [--dry-run] ID=IMAGE [ID=IMAGE ...] RECORDING [-- EXTRA ...]
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # The load-map pipeline end to end on the tracked dsk/dos33.dsk (P1 T7):
 # recordings.tsv -> rerun -> disk log -> snapframes -> snapshots -> locate ->
-# apply -> report. Nothing here is EOS; it checks that the pipeline is general.
+# apply -> report, on a tracked image, to check that the pipeline is general.
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then

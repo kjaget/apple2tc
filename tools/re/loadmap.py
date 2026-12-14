@@ -3,7 +3,7 @@
 
 This script is general: it works on the disk logs of any program (written by
 `a2run --disk-log=`), and on any knowledge base made by kb.py. The format
-is section 3 of docs/plans/2026-12-14-eos-p1-load-map-plan.md.
+is the one in the load-map plan's section 3 (see docs/decompiling/reverse-engineering.md).
 
 Subcommands:
   bursts     group the events of a disk log into bursts
