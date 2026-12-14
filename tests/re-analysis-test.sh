@@ -341,4 +341,49 @@ kbp="$tmp/kbp"
 [ "$(cat "$tmp/prov.tsv")" = $'region\toffset\tdisk\ttrack\tsector\tkind\tq\tdups\nmain\t0800\tp\t01\t02\tfull\t-\t1' ] ||
   fail "provenance output: $(cat "$tmp/prov.tsv")"
 
+# ---- T6: flagtrack.py ---------------------------------------------------------
+PYTHONPATH="$re" python3 - <<'T6' || fail "flagtrack checks"
+import flagtrack
+import op6502
+
+def branch_result(code):
+    """Run the instructions in code, then decode the branch that ends it."""
+    mem = bytearray(65536)
+    mem[0x0300:0x0300 + len(code)] = bytes(code)
+    state = flagtrack.State()
+    pc = 0x0300
+    while True:
+        inst = op6502.decode(mem, pc)
+        if inst.flow == 'branch':
+            return state.branch(inst)
+        state.step(inst)
+        pc += inst.size
+
+cases = [
+    ([0x18, 0x90, 0x02], True),                   # CLC; BCC
+    ([0x38, 0x90, 0x02], False),                  # SEC; BCC
+    ([0xA9, 0x00, 0xF0, 0x02], True),             # LDA #0; BEQ
+    ([0xA9, 0x01, 0xF0, 0x02], False),            # LDA #1; BEQ
+    ([0xA9, 0x80, 0x30, 0x02], True),             # LDA #$80; BMI
+    ([0xA2, 0x01, 0xCA, 0xF0, 0x02], True),       # LDX #1; DEX; BEQ
+    ([0xA9, 0x05, 0xC9, 0x05, 0xF0, 0x02], True),  # LDA #5; CMP #5; BEQ
+    ([0xA9, 0x05, 0xC9, 0x05, 0xB0, 0x02], True),  # LDA #5; CMP #5; BCS
+    ([0xA9, 0x05, 0xC9, 0x06, 0x90, 0x02], True),  # LDA #5; CMP #6; BCC
+    ([0xA9, 0x05, 0xC9, 0x06, 0x30, 0x02], True),  # LDA #5; CMP #6; BMI
+    ([0xAD, 0x00, 0x20, 0xF0, 0x02], None),       # LDA $2000; BEQ
+    ([0xB8, 0x50, 0x02], True),                   # CLV; BVC
+    ([0x29, 0x00, 0xF0, 0x02], True),             # AND #0 on an unknown A; BEQ
+    ([0x09, 0xFF, 0x30, 0x02], True),             # ORA #$FF on an unknown A; BMI
+    ([0xA9, 0x03, 0xAA, 0xCA, 0xCA, 0xCA, 0xF0, 0x02], True),  # LDA #3; TAX; DEX x3; BEQ
+    ([0xA9, 0x00, 0x69, 0x01, 0xF0, 0x02], None),  # LDA #0; ADC #1; BEQ
+    ([0xA9, 0x00, 0x20, 0x00, 0x03, 0xF0, 0x02], None),  # LDA #0; JSR; BEQ
+    ([0xA9, 0x00, 0xEA, 0xF0, 0x02], True),       # LDA #0; NOP; BEQ
+    ([0xA9, 0x00, 0x85, 0x10, 0xF0, 0x02], True),  # LDA #0; STA $10; BEQ
+]
+for number, (code, want) in enumerate(cases, start=1):
+    got = branch_result(code)
+    assert got is want, (number, [hex(b) for b in code], got, want)
+print(f'flagtrack: {len(cases)} cases', file=__import__("sys").stderr)
+T6
+
 echo "re-analysis-test: ok"
