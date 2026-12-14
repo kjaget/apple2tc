@@ -4,9 +4,8 @@
 This script is general: it works for any game or program on a 16-sector
 DOS 3.3 disk image (143360 bytes). It records facts about the images in
 tab-separated files under a knowledge-base directory (see the layout in
-docs/decompiling/reverse-engineering.md). The first user is EOS; see
-docs/plans/2026-12-14-eos-understanding-plan.md (P0) and
-docs/plans/2026-12-14-eos-p0-knowledge-base-plan.md.
+docs/decompiling/reverse-engineering.md). Parent plan:
+docs/plans/2026-12-14-eos-understanding-plan.md (P0).
 
 Subcommands:
   init   create a knowledge base from .dsk images
