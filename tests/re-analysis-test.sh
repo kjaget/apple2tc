@@ -582,4 +582,227 @@ expect_eq('11 deterministic', filecmp.cmp(out1, out2, shallow=False), True)
 print('reach: 11 cases', file=sys.stderr)
 T7
 
+# ---- T8: dispatch.py -----------------------------------------------------------
+# Each case builds a synthetic image, runs reach.py, then dispatch.py. Seeds and
+# the stdout rows are checked exactly. Flags: X = 1, W = 4 in the .acc.
+PYTHONPATH="$re" python3 - "$re" "$tmp" <<'T8' || fail "dispatch checks"
+import os
+import subprocess
+import sys
+
+re_dir, tmp = sys.argv[1], sys.argv[2]
+REACH = os.path.join(re_dir, 'reach.py')
+DISPATCH = os.path.join(re_dir, 'dispatch.py')
+
+
+def fail(what, detail=''):
+    raise SystemExit(f'FAIL {what} {detail}')
+
+
+def build(name, ram=(), x=(), w=()):
+    mem = bytearray(65536)
+    acc = bytearray(65536)
+    for addr, data in ram:
+        mem[addr:addr + len(data)] = bytes(data)
+    for addr in x:
+        acc[addr] |= 1
+    for addr in w:
+        acc[addr] |= 4
+    prefix = os.path.join(tmp, name)
+    with open(prefix + '.ram', 'wb') as f:
+        f.write(mem)
+    with open(prefix + '.lc', 'wb') as f:
+        f.write(bytes(16384))
+    with open(prefix + '.acc', 'wb') as f:
+        f.write(acc)
+    return prefix
+
+
+def write_list(name, text):
+    path = os.path.join(tmp, name)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+    return path
+
+
+def reach(prefix, out_name, *args):
+    out = os.path.join(tmp, out_name)
+    result = subprocess.run([sys.executable, REACH, '--image', prefix, *args, '--out', out],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        fail('reach exit', result.stderr)
+    return out
+
+
+def dispatch(sub, prefix, reach_file, seeds_name=None):
+    cmd = [sys.executable, DISPATCH, sub, '--image', prefix, '--reach', reach_file]
+    seeds = None
+    if seeds_name:
+        seeds = os.path.join(tmp, seeds_name)
+        cmd += ['--seeds-out', seeds]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        fail(f'dispatch {sub} exit', result.stderr)
+    if not result.stderr.startswith('dispatch '):
+        fail('summary line', result.stderr)
+    return result.stdout, seeds, result.stderr
+
+
+def tsv_rows(text):
+    lines = text.splitlines()
+    if not lines or lines[0] != 'kind\tstart\tend\tnote':
+        fail('header', lines[:1])
+    rows = []
+    for line in lines[1:]:
+        kind, start, end, note = line.split('\t')
+        rows.append((kind, int(start, 16), int(end, 16), note))
+    return rows
+
+
+def seed_list(path):
+    with open(path, encoding='utf-8') as f:
+        return [int(line, 16) for line in f.read().split()]
+
+
+def claimed(reach_file):
+    got = set()
+    with open(reach_file, encoding='utf-8') as f:
+        next(f)
+        for line in f:
+            kind, start, end, _ = line.rstrip('\n').split('\t')
+            if kind in ('obs', 'static'):
+                got.update(range(int(start, 16), int(end, 16) + 1))
+    return got
+
+
+# 1. Indirect: $0300 6C 00 05 (JMP ($0500)), $0500: 00 04, $0400: 60. Seed $0300.
+p = build('i1', ram=[(0x0300, [0x6C, 0x00, 0x05]), (0x0500, [0x00, 0x04]), (0x0400, [0x60])],
+          x=[0x0300])
+r = reach(p, 'i1.tsv')
+out, seeds, _ = dispatch('indirect', p, r, 'i1.seeds')
+rows = tsv_rows(out)
+if [row for row in rows if row[0] == 'target'] != [('target', 0x400, 0x400, 'indirect via ptr=0500')]:
+    fail('1 indirect rows', rows)
+if seed_list(seeds) != [0x400]:
+    fail('1 indirect seeds', seed_list(seeds))
+
+# 1b. The same with a W flag on $0500: rejected, no seed.
+p = build('i1b', ram=[(0x0300, [0x6C, 0x00, 0x05]), (0x0500, [0x00, 0x04]), (0x0400, [0x60])],
+          x=[0x0300], w=[0x0500])
+r = reach(p, 'i1b.tsv')
+out, seeds, _ = dispatch('indirect', p, r, 'i1b.seeds')
+rows = tsv_rows(out)
+if [row[0] for row in rows] != ['rejected'] or 'written' not in rows[0][3]:
+    fail('1b rejected', rows)
+if seed_list(seeds) != []:
+    fail('1b seeds', seed_list(seeds))
+
+# 2. RTS dispatch: $0300 BD 20 03 48 BD 30 03 48 60; high table 03 04 04 at $0320,
+#    low table FF 0F 1F at $0330. Targets $0400, $0410, $0420 (word + 1).
+ram = [(0x0300, [0xBD, 0x20, 0x03, 0x48, 0xBD, 0x30, 0x03, 0x48, 0x60]),
+       (0x0320, [0x03, 0x04, 0x04]), (0x0330, [0xFF, 0x0F, 0x1F]),
+       (0x0400, [0x60]), (0x0410, [0x60]), (0x0420, [0x60])]
+p = build('r2', ram=ram, x=[0x0300])
+r = reach(p, 'r2.tsv')
+out, seeds, _ = dispatch('rts', p, r, 'r2.seeds')
+rows = tsv_rows(out)
+got = seed_list(seeds)
+if got != [0x400, 0x410, 0x420]:
+    fail('2 rts seeds', [hex(a) for a in got])
+tables = sorted((s, e) for k, s, e, n in rows if k == 'table')
+if tables != [(0x320, 0x322), (0x330, 0x332)]:
+    fail('2 rts tables', tables)
+
+# 2b. Swap the two LDA operands: the same seeds and tables.
+ram = [(0x0300, [0xBD, 0x30, 0x03, 0x48, 0xBD, 0x20, 0x03, 0x48, 0x60]),
+       (0x0320, [0x03, 0x04, 0x04]), (0x0330, [0xFF, 0x0F, 0x1F]),
+       (0x0400, [0x60]), (0x0410, [0x60]), (0x0420, [0x60])]
+p = build('r2b', ram=ram, x=[0x0300])
+r = reach(p, 'r2b.tsv')
+out, seeds, _ = dispatch('rts', p, r, 'r2b.seeds')
+if seed_list(seeds) != [0x400, 0x410, 0x420]:
+    fail('2b swapped seeds', seed_list(seeds))
+rows = tsv_rows(out)
+if sorted((s, e) for k, s, e, n in rows if k == 'table') != [(0x320, 0x322), (0x330, 0x332)]:
+    fail('2b swapped tables', rows)
+
+# 2c. The seeds, given to reach, claim the three routines.
+r2 = reach(p, 'r2c.tsv', '--seeds', write_list('r2c.seeds', '0400\n0410\n0420\n'))
+for a in (0x400, 0x410, 0x420):
+    if a not in claimed(r2):
+        fail('2c routine not claimed', hex(a))
+
+# 3. Pointer table: $0600 holds the words $0300 $0400 $0410 $0420 $0300. The four
+#    targets are claimed code (X flags), so they are starts and not new seeds.
+ram = [(0x0600, [0x00, 0x03, 0x00, 0x04, 0x10, 0x04, 0x20, 0x04, 0x00, 0x03])]
+code = [(0x0300, [0x60]), (0x0400, [0x60]), (0x0410, [0x60]), (0x0420, [0x60])]
+p = build('p3', ram=ram + code, x=[0x0300, 0x0400, 0x0410, 0x0420])
+r = reach(p, 'p3.tsv')
+out, seeds, _ = dispatch('ptrtab', p, r, 'p3.seeds')
+rows = tsv_rows(out)
+tables = [(s, e, n) for k, s, e, n in rows if k == 'table']
+if not tables or tables[0][:2] != (0x600, 0x609) or 'count=5' not in [
+        n for k, s, e, n in rows if k == 'table' and s == 0x600][0]:
+    fail('3 ptrtab run of 5', tables)
+if seed_list(seeds) != []:
+    fail('3 ptrtab seeds', seed_list(seeds))
+
+# 3b. A run of 3 is not a table.
+ram = [(0x0600, [0x00, 0x03, 0x00, 0x04, 0x10, 0x04])]
+p = build('p3b', ram=ram + code, x=[0x0300, 0x0400, 0x0410, 0x0420])
+r = reach(p, 'p3b.tsv')
+out, _, _ = dispatch('ptrtab', p, r, 'p3b.seeds')
+if [row for row in tsv_rows(out) if row[0] == 'table' and row[1] == 0x600]:
+    fail('3b run of 3 found')
+
+# 3c. A run of 6 with one miss ($FFFF) in the middle is found.
+ram = [(0x0600, [0x00, 0x03, 0x00, 0x04, 0x10, 0x04, 0xFF, 0xFF, 0x20, 0x04, 0x00, 0x03])]
+p = build('p3c', ram=ram + code, x=[0x0300, 0x0400, 0x0410, 0x0420])
+r = reach(p, 'p3c.tsv')
+out, _, _ = dispatch('ptrtab', p, r, 'p3c.seeds')
+if [row for row in tsv_rows(out) if row[0] == 'table' and row[1] == 0x600 and 'count=6' in row[3]] == []:
+    fail('3c run of 6 with a miss', out)
+
+# 3d. A miss at the start is not found: $FFFF then four good words.
+ram = [(0x0600, [0xFF, 0xFF, 0x00, 0x03, 0x00, 0x04, 0x10, 0x04])]
+p = build('p3d', ram=ram + code, x=[0x0300, 0x0400, 0x0410, 0x0420])
+r = reach(p, 'p3d.tsv')
+out, _, _ = dispatch('ptrtab', p, r, 'p3d.seeds')
+if [row for row in tsv_rows(out) if row[0] == 'table' and row[1] == 0x600]:
+    fail('3d miss at start found')
+
+# 3e. Split table: lo bytes 10 20 30 40 at $0700, hi bytes 05 05 05 05 at $0710; the
+#     words are $0510 $0520 $0530 $0540, so those are code too. (Hi bytes 03/04 would
+#     also pair with the zero bytes at $0000, which the scan meets first.)
+ram = [(0x0700, [0x10, 0x20, 0x30, 0x40]), (0x0710, [0x05, 0x05, 0x05, 0x05])]
+code3e = code + [(0x0510, [0x60]), (0x0520, [0x60]), (0x0530, [0x60]), (0x0540, [0x60])]
+p = build('p3e', ram=ram + code3e, x=[0x0300, 0x0400, 0x0410, 0x0420, 0x0510, 0x0520, 0x0530, 0x0540])
+r = reach(p, 'p3e.tsv')
+out, _, _ = dispatch('ptrtab', p, r, 'p3e.seeds')
+rows = tsv_rows(out)
+if not [row for row in rows if row[0] == 'table' and row[1] == 0x700 and 'count=4' in row[3]]:
+    fail('3e split lo at $0700', rows)
+if not [row for row in rows if row[0] == 'table' and row[1] == 0x710 and 'count=4' in row[3]]:
+    fail('3e split hi at $0710', rows)
+
+# 4. Keys: $0300 AD 00 C0 C9 C1 F0 04 C9 D0 D0 F6 60: the read at $0300 compares with C1, D0.
+p = build('k4', ram=[(0x0300, [0xAD, 0x00, 0xC0, 0xC9, 0xC1, 0xF0, 0x04, 0xC9, 0xD0,
+                                0xD0, 0xF6, 0x60])], x=[0x0300])
+r = reach(p, 'k4.tsv')
+out, _, _ = dispatch('keys', p, r)
+if out != '0300\tC1,D0\n':
+    fail('4 keys C1,D0', repr(out))
+
+# 4b. A routine with no compare: $0300 20 00 04 C9 8D 60, $0400 AD 00 C0 60. The read at
+#     $0400 has no compare; its caller at $0300 compares with 8D after the call.
+p = build('k4b', ram=[(0x0300, [0x20, 0x00, 0x04, 0xC9, 0x8D, 0x60]),
+                      (0x0400, [0xAD, 0x00, 0xC0, 0x60])], x=[0x0300, 0x0400])
+r = reach(p, 'k4b.tsv')
+out, _, _ = dispatch('keys', p, r)
+if out != '0400\t8D\n':
+    fail('4b keys through a caller', repr(out))
+
+print('dispatch: 13 cases', file=sys.stderr)
+T8
+
 echo "re-analysis-test: ok"
