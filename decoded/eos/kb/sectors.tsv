@@ -1,5 +1,5 @@
 disk	track	sector	phys	offset	hash	fill	class	overlay	confidence	evidence
-d1	00	00	00	00000	836063a316a6afea	-	loaded	L02	observed	loads.tsv
+d1	00	00	00	00000	836063a316a6afea	-	boot	L02	inferred	loads.tsv eos frame 113: first read of T00 S00, assumed boot sector; see notes/boot.md
 d1	00	01	0D	00100	5341e6b2646979a7	00	loaded	L02	observed	loads.tsv
 d1	00	02	0B	00200	5341e6b2646979a7	00	loaded	L02	observed	loads.tsv
 d1	00	03	09	00300	5341e6b2646979a7	00	loaded	L02	observed	loads.tsv
