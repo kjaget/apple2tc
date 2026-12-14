@@ -201,7 +201,17 @@ typedef struct {
   bool mounted;
   bool skip;              ///< Timing toggle for read.
   int current_track;      ///< 0-34.
+  /// Physical sector whose data field the last nibble delivered on this
+  /// drive lay in, or -1 for none. Only used to report sector entries.
+  int field;
 } a2_disk2_drive_t;
+
+/// Called when a drive delivers a nibble from a sector's data field that the
+/// previous delivered nibble was not in. drive is 1 or 2, track 0-34, phys the
+/// physical sector from the address field, logical the DOS 3.3 logical sector
+/// for the same data, cycles the CPU cycle count at the read.
+typedef void (*a2_disk2_sector_cb_t)(
+    void *ctx, int drive, int track, int phys, int logical, unsigned cycles);
 
 /// Disk II controller state.
 typedef struct {
@@ -214,6 +224,9 @@ typedef struct {
   uint8_t phases;             ///< Bitmask of active phase magnets.
   int phase_position;         ///< Half-track 0-69.
   a2_disk2_drive_t drive[2];
+  /// Optional sector-entry callback; NULL by default. See a2_disk2_sector_cb_t.
+  a2_disk2_sector_cb_t sector_cb;
+  void *sector_ctx;           ///< Passed to sector_cb.
 } a2_disk2_t;
 
 /// The game port: three pushbuttons and four paddle one-shots.

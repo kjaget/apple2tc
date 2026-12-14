@@ -73,6 +73,10 @@ static bool echo_keys_ = false;
 static char *disk_primary_path_[2] = {NULL, NULL};
 static char *disk_alternate_path_[2] = {NULL, NULL};
 static bool disk_active_alternate_[2] = {false, false};
+/// Path of the image each drive last mounted successfully, for --disk-log.
+static char *disk_mounted_path_[2] = {NULL, NULL};
+/// If set, --disk-log= writes one line per sector data field entered here.
+static FILE *disk_log_ = NULL;
 /// If set, path from --probe=, the script whose coordinate --record-keys
 /// stamps recorded keys with. Recorded separately from probe_loaded_ because
 /// the header comment below needs the path itself, not just whether one was
@@ -266,7 +270,32 @@ static bool mount_disk_file(int drive, const char *path) {
   }
 
   free(data);
+  free(disk_mounted_path_[drive]);
+  disk_mounted_path_[drive] = dup_string(path);
   return true;
+}
+
+/// File name without its directory, for the disk log.
+static const char *path_basename(const char *path) {
+  const char *base = path;
+  for (const char *p = path; *p; ++p) {
+    if (*p == '/' || *p == '\\')
+      base = p + 1;
+  }
+  return base;
+}
+
+/// a2_disk2_sector_cb_t for --disk-log: one row per sector data field entered.
+static void disk_log_sector(
+    void *ctx, int drive, int track, int phys, int logical, unsigned cycles) {
+  (void)ctx;
+  (void)cycles;
+  if (!disk_log_)
+    return;
+  const char *image = disk_mounted_path_[drive - 1] ? path_basename(disk_mounted_path_[drive - 1])
+                                                    : "-";
+  fprintf(disk_log_, "%u\t%u\t%d\t%s\t%02X\t%02X\t%02X\n", frame_no_, get_cycles(), drive, image,
+          track, logical, phys);
 }
 
 bool a2host_toggle_disk_image(int drive) {
@@ -1006,6 +1035,12 @@ static void drain_scheduled_keys(void) {
 void a2host_init_emulation(void) {
   a2_io_init(&io_);
   io_.debug = 0;
+  // a2_io_init() clears the disk controller, callback included, so install it
+  // again here. Also covers a2host_reboot(), which comes through here.
+  if (disk_log_) {
+    io_.disk2.sector_cb = disk_log_sector;
+    io_.disk2.sector_ctx = NULL;
+  }
 
   add_default_nondebug();
   reset_regs();
@@ -1290,6 +1325,12 @@ void a2host_shutdown(void) {
     disk_primary_path_[drive] = NULL;
     free(disk_alternate_path_[drive]);
     disk_alternate_path_[drive] = NULL;
+    free(disk_mounted_path_[drive]);
+    disk_mounted_path_[drive] = NULL;
+  }
+  if (disk_log_) {
+    fclose(disk_log_);
+    disk_log_ = NULL;
   }
   if (hash_file_) {
     fclose(hash_file_);
@@ -1354,6 +1395,7 @@ static void print_help(void) {
   printf("                  Host actions: 256=F8 (swap drive 1), 257=F9 (swap drive 2)\n");
   printf(" --echo-keys      Print each delivered key to stderr, for watching a replay\n");
   printf(" --record-keys=p  Record keys pressed, stamped at a probe's `record`\n");
+  printf(" --disk-log=p     Write one line per sector data field the program starts reading\n");
   printf(" --hash-frames=p  Write per-frame video state hashes to the given file\n");
   printf(" --frames=n       Quit after simulating n frames\n");
   printf(" --headless       Run with no window. Requires --frames\n");
@@ -1481,6 +1523,16 @@ void a2host_parse_args(int argc, char *argv[]) {
         perror(path);
         exit(2);
       }
+      continue;
+    }
+    if (strncmp(arg, "--disk-log=", 11) == 0) {
+      const char *path = arg + 11;
+      if ((disk_log_ = fopen(path, "wt")) == NULL) {
+        fprintf(stderr, "--disk-log: cannot open \"%s\"\n", path);
+        exit(2);
+      }
+      fprintf(disk_log_, "# a2host disk log v1\n");
+      fprintf(disk_log_, "frame\tcycle\tdrive\timage\ttrack\tsector\tphys\n");
       continue;
     }
     if (strncmp(arg, "--frames=", 9) == 0) {

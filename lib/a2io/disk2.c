@@ -13,6 +13,8 @@
 
 void a2_disk2_init(a2_disk2_t *disk) {
   memset(disk, 0, sizeof(*disk));
+  disk->drive[0].field = -1;
+  disk->drive[1].field = -1;
 }
 
 void a2_disk2_done(a2_disk2_t *disk) {
@@ -92,6 +94,38 @@ static void write_data_field(uint8_t *buf, int *pos, const uint8_t *sector) {
   buf[(*pos)++] = DISK2_EPILOGUE_3; // EB
 }
 
+/// Layout of one track as nibblize_track() writes it, in nibbles from the
+/// start of the track: GAP1, then for each physical sector in order an address
+/// field, GAP2, a data field and GAP3. nibblize_track() and data_field_at()
+/// both use these, so they cannot disagree.
+#define DISK2_GAP1_LEN         48   /* sync bytes before the first sector */
+#define DISK2_ADDR_LEN         14   /* address field: 3 prologue + 8 + 3 epilogue */
+#define DISK2_GAP2_LEN         6    /* sync between address and data field */
+#define DISK2_DATA_LEN         349  /* data field: 3 prologue + 342 + 1 checksum + 3 */
+#define DISK2_GAP3_LEN         27   /* sync between sectors */
+#define DISK2_SECTOR_NIB_LEN   (DISK2_ADDR_LEN + DISK2_GAP2_LEN + DISK2_DATA_LEN + DISK2_GAP3_LEN)
+
+_Static_assert(DISK2_GAP1_LEN + DISK2_SECTORS_PER_TRACK * DISK2_SECTOR_NIB_LEN <=
+                   DISK2_NIB_TRACK_SIZE,
+               "a nibblized track must fit in DISK2_NIB_TRACK_SIZE");
+
+/// Physical sector whose data field covers nibble position pos of a track, or
+/// -1 when pos is in GAP1, an address field, a gap, or the padding after the
+/// last sector.
+static int data_field_at(unsigned pos) {
+  if (pos < DISK2_GAP1_LEN)
+    return -1;
+  unsigned rel = pos - DISK2_GAP1_LEN;
+  unsigned phys = rel / DISK2_SECTOR_NIB_LEN;
+  if (phys >= DISK2_SECTORS_PER_TRACK)
+    return -1;
+  unsigned off = rel % DISK2_SECTOR_NIB_LEN;
+  unsigned start = DISK2_ADDR_LEN + DISK2_GAP2_LEN;
+  if (off < start || off >= start + DISK2_DATA_LEN)
+    return -1;
+  return (int)phys;
+}
+
 /// Nibblize a single track from DSK format into the nibble stream.
 /// Writes address fields, data fields, gaps, and sync bytes for all 16 sectors.
 static void nibblize_track(
@@ -100,7 +134,7 @@ static void nibblize_track(
   uint8_t volume = 254;
 
   // Gap 1: initial sync bytes.
-  for (int i = 0; i < 48; i++)
+  for (int i = 0; i < DISK2_GAP1_LEN; i++)
     nib_out[pos++] = 0xFF;
 
   for (int phys_sector = 0; phys_sector < DISK2_SECTORS_PER_TRACK; phys_sector++) {
@@ -111,13 +145,13 @@ static void nibblize_track(
     write_address_field(nib_out, &pos, volume, (uint8_t)track, (uint8_t)phys_sector);
 
     // Gap 2: sync between address and data fields.
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < DISK2_GAP2_LEN; i++)
       nib_out[pos++] = 0xFF;
 
     write_data_field(nib_out, &pos, sector_data);
 
     // Gap 3: sync between sectors.
-    for (int i = 0; i < 27; i++)
+    for (int i = 0; i < DISK2_GAP3_LEN; i++)
       nib_out[pos++] = 0xFF;
   }
 
@@ -151,6 +185,7 @@ bool a2_disk2_mount(a2_disk2_t *disk, int drive_num, const uint8_t *dsk_data, si
   drv->write_protected = false;
   drv->mounted = true;
   drv->skip = false;
+  drv->field = -1;
 
   return true;
 }
@@ -162,6 +197,7 @@ void a2_disk2_unmount(a2_disk2_t *disk, int drive_num) {
   free(drv->nib_data);
   drv->nib_data = NULL;
   drv->mounted = false;
+  drv->field = -1;
 }
 
 /// Handle stepper motor phase changes (offsets 0x0-0x7).
@@ -203,6 +239,7 @@ static void handle_stepper(a2_disk2_t *disk, unsigned offset) {
     if (drv->mounted && new_track != drv->current_track) {
       // printf("New track: %d\n", new_track);
       drv->current_track = new_track;
+      drv->field = -1;
       // drv->position = 0;
     }
   }
@@ -240,6 +277,18 @@ static uint8_t read_nibble(a2_disk2_t *disk, unsigned cycles) {
 
     uint8_t *track_base = drv->nib_data + drv->current_track * DISK2_NIB_TRACK_SIZE;
     disk->data_register = track_base[drv->position];
+
+    // Report entry into a sector's data field: the field this nibble lies in
+    // differs from the one the previous delivered nibble lay in.
+    int phys = data_field_at(drv->position);
+    if (phys != drv->field) {
+      drv->field = phys;
+      if (phys >= 0 && disk->sector_cb) {
+        int logical = dos33_phys_to_logical[phys];
+        disk->sector_cb(disk->sector_ctx, disk->selected_drive + 1, drv->current_track, phys,
+                        logical, cycles);
+      }
+    }
 
     // printf("read_nibble : track %d, pos %d, byte 0x%02X\n", drv->current_track, drv->position, disk->data_register);
     return disk->data_register;
@@ -282,16 +331,26 @@ static uint8_t access_switch(
   case 0x8:
     disk->motor_on = false;
     disk->motor_off_cycle = cycles;
+    disk->drive[0].field = -1;
+    disk->drive[1].field = -1;
     break;
   case 0x9:
     disk->motor_on = true;
     disk->last_nibble_cycle = cycles;
     break;
   case 0xA:
-    disk->selected_drive = 0;
+    if (disk->selected_drive != 0) {
+      disk->selected_drive = 0;
+      disk->drive[0].field = -1;
+      disk->drive[1].field = -1;
+    }
     break;
   case 0xB:
-    disk->selected_drive = 1;
+    if (disk->selected_drive != 1) {
+      disk->selected_drive = 1;
+      disk->drive[0].field = -1;
+      disk->drive[1].field = -1;
+    }
     break;
   case 0xC: // Q6L
     disk->q6 = false;
