@@ -386,4 +386,200 @@ for number, (code, want) in enumerate(cases, start=1):
 print(f'flagtrack: {len(cases)} cases', file=__import__("sys").stderr)
 T6
 
+# ---- T7: reach.py --------------------------------------------------------------
+# Each case builds a synthetic image (.ram, .lc, .acc) and runs reach.py. The
+# claimed bytes are checked exactly. Addresses are in the 64K view; the physical
+# index of a language-card byte is its offset in .lc (bank 1 at 0, bank 2 at
+# $1000, high at $2000), and the .acc index of $D000+ is $C000+ for bank 1.
+PYTHONPATH="$re" python3 - "$re" "$tmp" <<'T7' || fail "reach checks"
+import filecmp
+import os
+import subprocess
+import sys
+
+re_dir, tmp = sys.argv[1], sys.argv[2]
+REACH = os.path.join(re_dir, 'reach.py')
+
+
+def fail(what, detail=''):
+    raise SystemExit(f'FAIL {what} {detail}')
+
+
+def build(name, ram=(), lc=(), x=()):
+    """ram: (addr, bytes) in main RAM; lc: (lc index, bytes); x: .acc indexes with X."""
+    mem = bytearray(65536)
+    lc_mem = bytearray(16384)
+    acc = bytearray(65536)
+    for addr, data in ram:
+        mem[addr:addr + len(data)] = bytes(data)
+    for index, data in lc:
+        lc_mem[index:index + len(data)] = bytes(data)
+    for index in x:
+        acc[index] = 1
+    prefix = os.path.join(tmp, name)
+    for suffix, data in (('.ram', mem), ('.lc', lc_mem), ('.acc', acc)):
+        with open(prefix + suffix, 'wb') as f:
+            f.write(data)
+    return prefix
+
+
+def write_list(name, text):
+    path = os.path.join(tmp, name)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+    return path
+
+
+def reach(prefix, out_name, *args):
+    out = os.path.join(tmp, out_name)
+    result = subprocess.run([sys.executable, REACH, '--image', prefix, *args, '--out', out],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        fail('reach exit', result.stderr)
+    with open(out, encoding='utf-8') as f:
+        lines = f.read().splitlines()
+    if lines[0] != 'kind\tstart\tend\tnote':
+        fail('header', lines[0])
+    rows = []
+    for line in lines[1:]:
+        kind, start, end, note = line.split('\t')
+        rows.append((kind, int(start, 16), int(end, 16), note))
+    if not result.stderr.startswith('reach: '):
+        fail('summary line', result.stderr)
+    return rows, out
+
+
+def claimed(rows):
+    got = set()
+    for kind, start, end, _ in rows:
+        if kind in ('obs', 'static'):
+            got.update(range(start, end + 1))
+    return got
+
+
+def pairs(rows, kind):
+    return [(s, e) for k, s, e, _ in rows if k == kind]
+
+
+def notes(rows, kind):
+    return [note for k, _s, _e, note in rows if k == kind]
+
+
+def kind_at(rows, addr):
+    for kind, start, end, _ in rows:
+        if kind in ('obs', 'static') and start <= addr <= end:
+            return kind
+    return None
+
+
+def span(start, end):
+    return set(range(start, end + 1))
+
+
+def expect(what, got, want):
+    if got != want:
+        fail(what, f'got {sorted(hex(a) for a in got)} want {sorted(hex(a) for a in want)}')
+
+
+def expect_eq(what, got, want):
+    if got != want:
+        fail(what, f'got {got!r} want {want!r}')
+
+
+# 1. CLC/BCC: $0300 18 90 03 EA EA EA 60; seed $0300.
+code = [0x18, 0x90, 0x03, 0xEA, 0xEA, 0xEA, 0x60]
+p = build('c1', ram=[(0x0300, code)], x=[0x0300])
+rows, _ = reach(p, 'c1.tsv', '--seeds', write_list('none.txt', ''))
+expect('1 flags claims', claimed(rows), {0x300, 0x301, 0x302, 0x306})
+expect_eq('1 skipped', pairs(rows, 'skipped'), [(0x303, 0x303)])
+expect_eq('1 seed kind', kind_at(rows, 0x300), 'obs')
+expect_eq('1 static kind', kind_at(rows, 0x301), 'static')
+expect_eq('1 note', 'BCC' in notes(rows, 'skipped')[0] and 'C=0' in notes(rows, 'skipped')[0], True)
+rows, _ = reach(p, 'c1n.tsv', '--no-flags')
+expect('1 no-flags claims', claimed(rows), span(0x300, 0x306))
+expect_eq('1 no-flags skipped', pairs(rows, 'skipped'), [])
+
+# 2. LDA #0/BEQ: $0310 A9 00 F0 02 A9 05 60; seed $0310.
+p = build('c2', ram=[(0x0310, [0xA9, 0x00, 0xF0, 0x02, 0xA9, 0x05, 0x60])], x=[0x0310])
+rows, _ = reach(p, 'c2.tsv')
+expect('2 claims', claimed(rows), {0x310, 0x311, 0x312, 0x313, 0x316})
+expect_eq('2 skipped', pairs(rows, 'skipped'), [(0x314, 0x314)])
+
+# 3. Unknown flag: $0320 AD 00 20 F0 02 EA EA 60; both arms claimed.
+p = build('c3', ram=[(0x0320, [0xAD, 0x00, 0x20, 0xF0, 0x02, 0xEA, 0xEA, 0x60])], x=[0x0320])
+rows, _ = reach(p, 'c3.tsv')
+expect('3 claims', claimed(rows), span(0x320, 0x327))
+expect_eq('3 skipped', pairs(rows, 'skipped'), [])
+
+# 4. Label in the middle: $0330 A9 00 EA F0 02 EA EA 60. Seed $0330 only, then
+#    with an extra seed at $0332.
+code = [0xA9, 0x00, 0xEA, 0xF0, 0x02, 0xEA, 0xEA, 0x60]
+p = build('c4', ram=[(0x0330, code)], x=[0x0330])
+rows, _ = reach(p, 'c4a.tsv')
+expect('4a claims', claimed(rows), {0x330, 0x331, 0x332, 0x333, 0x334, 0x337})
+expect_eq('4a skipped', pairs(rows, 'skipped'), [(0x335, 0x335)])
+rows, _ = reach(p, 'c4b.tsv', '--seeds', write_list('s4.txt', '0332  # the label\n'))
+expect('4b claims', claimed(rows), span(0x330, 0x337))
+expect_eq('4b skipped', pairs(rows, 'skipped'), [])
+
+# 5. Illegal opcode: $0340 EA FF 60; claims $0340 only.
+p = build('c5', ram=[(0x0340, [0xEA, 0xFF, 0x60])], x=[0x0340])
+rows, _ = reach(p, 'c5.tsv')
+expect('5 claims', claimed(rows), {0x340})
+expect_eq('5 bad-op', pairs(rows, 'bad-op'), [(0x341, 0x341)])
+
+# 6. Call and return: $0350 20 60 03 EA 60; $0360 60. With --noreturn $0360 the
+#    NOP and RTS at $0353-$0354 are not claimed.
+p = build('c6', ram=[(0x0350, [0x20, 0x60, 0x03, 0xEA, 0x60]), (0x0360, [0x60])], x=[0x0350])
+rows, _ = reach(p, 'c6.tsv')
+expect('6 claims', claimed(rows), span(0x350, 0x354) | {0x360})
+rows, _ = reach(p, 'c6n.tsv', '--noreturn', write_list('nr6.txt', '0360\n'))
+expect('6 noreturn claims', claimed(rows), {0x350, 0x351, 0x352, 0x360})
+
+# 7. Inline call: $0370 20 00 04 11 22 EA 60; $0400 60; --inline-call "0400 2".
+p = build('c7', ram=[(0x0370, [0x20, 0x00, 0x04, 0x11, 0x22, 0xEA, 0x60]), (0x0400, [0x60])],
+          x=[0x0370])
+rows, _ = reach(p, 'c7.tsv', '--inline-call', write_list('ic7.txt', '0400 2\n'))
+expect('7 claims', claimed(rows), {0x370, 0x371, 0x372, 0x375, 0x376, 0x400})
+expect_eq('7 inline', pairs(rows, 'inline'), [(0x373, 0x374)])
+
+# 8. BRK: $0380 00 77 EA 60; only $0380 claimed.
+p = build('c8', ram=[(0x0380, [0x00, 0x77, 0xEA, 0x60])], x=[0x0380])
+rows, _ = reach(p, 'c8.tsv')
+expect('8 claims', claimed(rows), {0x380})
+expect_eq('8 inline', pairs(rows, 'inline'), [(0x381, 0x381)])
+expect_eq('8 brk-return', pairs(rows, 'brk-return'), [(0x382, 0x382)])
+
+# 9. Indirect jump: $0390 6C 00 05.
+p = build('c9', ram=[(0x0390, [0x6C, 0x00, 0x05])], x=[0x0390])
+rows, _ = reach(p, 'c9.tsv')
+expect('9 claims', claimed(rows), {0x390, 0x391, 0x392})
+expect_eq('9 indirect', pairs(rows, 'indirect'), [(0x390, 0x390)])
+expect_eq('9 pointer note', '0500' in notes(rows, 'indirect')[0], True)
+
+# 10. ROM call: $03A0 20 ED FD 60; $FDED holds EA EA 60 in the high bank (no X
+#     flag there). $FDED is not followed; $03A3 is claimed.
+p = build('c10', ram=[(0x03A0, [0x20, 0xED, 0xFD, 0x60])],
+          lc=[(0x2000 + 0x1DED, [0xEA, 0xEA, 0x60])], x=[0x03A0])
+rows, _ = reach(p, 'c10.tsv')
+got = claimed(rows)
+expect('10 claims', got, span(0x3A0, 0x3A3))
+expect_eq('10 rom not followed', 0xFDED in got, False)
+rows, _ = reach(p, 'c10n.tsv', '--no-flags')
+expect('10 no-flags claims', claimed(rows), span(0x3A0, 0x3A3))
+
+# 11. Determinism and bank: a bank-1 seed at $D100 (RTS, bank 1 index $C100) runs
+#     under --bank 1 and is ignored under --bank 2 (bank 2 has no flag there).
+p = build('c11', lc=[(0x0100, [0x60]), (0x1100, [0x60])], x=[0xC100])
+rows1, out1 = reach(p, 'c11a.tsv', '--bank', '1')
+expect_eq('11 bank 1 claims', claimed(rows1), {0xD100})
+expect_eq('11 bank 1 kind', kind_at(rows1, 0xD100), 'obs')
+rows2, _ = reach(p, 'c11b.tsv', '--bank', '2')
+expect('11 bank 2 claims', claimed(rows2), set())
+_, out2 = reach(p, 'c11c.tsv', '--bank', '1')
+expect_eq('11 deterministic', filecmp.cmp(out1, out2, shallow=False), True)
+
+print('reach: 11 cases', file=sys.stderr)
+T7
+
 echo "re-analysis-test: ok"
