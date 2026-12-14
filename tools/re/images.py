@@ -50,10 +50,16 @@ def parse_int_list(text):
 
 
 def frame_kinds(events, total, gap, settle, steady, periodic):
-    """Return {frame: kind} for the frames 1..total (section 3.1 of the P2 plan, T3)."""
+    """Return {frame: kind} for the frames 1..total-1 (section 3.1 of the P2 plan, T3).
+
+    The emulator numbers frames from 0 and takes the snapshot for frame k at the
+    end of its (k+1)-th frame, so a run of `total` frames reaches snapshot frames
+    up to total-1 only; frame `total` is never reached (the final frame is total-1).
+    """
+    limit = total - 1
     bursts = loadmap.split_bursts(events, gap)
     candidates = []
-    if total >= 1:
+    if limit >= 1:
         candidates.append((1, 'start'))
     for number, burst in enumerate(bursts):
         first, last = burst[0].frame, burst[-1].frame
@@ -66,13 +72,13 @@ def frame_kinds(events, total, gap, settle, steady, periodic):
     if bursts:
         candidates.append((bursts[-1][-1].frame + steady, 'steady'))
     if periodic > 0:
-        for frame in range(periodic, total + 1, periodic):
+        for frame in range(periodic, limit + 1, periodic):
             candidates.append((frame, 'periodic'))
-    candidates.append((total, 'final'))
+    candidates.append((limit, 'final'))
 
     chosen = {}
     for frame, kind in candidates:
-        if not 1 <= frame <= total:
+        if not 1 <= frame <= limit:
             continue
         if frame not in chosen or KIND_ORDER.index(kind) < KIND_ORDER.index(chosen[frame]):
             chosen[frame] = kind

@@ -101,7 +101,8 @@ img="$re/images.py"
 #     139+600=739 is not < 300, dropped
 #   burst 2 (300..305): pre 299; settle 305+30=335, 305+150=455, 305+600=905
 #     (no next burst, so all kept); steady 305+2000=2305 is beyond 1000
-#   final: 1000
+#   final: 999 (a run of 1000 frames is numbered 0..999; snapshot frame 1000 is never
+#     reached, so the last snapshot frame is total-1)
 python3 - "$tmp" <<'LOG'
 import sys
 out = sys.argv[1]
@@ -114,16 +115,16 @@ with open(out + "/frames.log", "w", encoding="ascii", newline="\n") as f:
 with open(out + "/empty.log", "w", encoding="ascii", newline="\n") as f:
     f.write("# a2host disk log v1\nframe\tcycle\tdrive\timage\ttrack\tsector\tphys\n")
 LOG
-want=$'1\tstart\n99\tpre\n169\tsettle\n289\tsettle\n299\tpre\n335\tsettle\n455\tsettle\n905\tsettle\n1000\tfinal'
+want=$'1\tstart\n99\tpre\n169\tsettle\n289\tsettle\n299\tpre\n335\tsettle\n455\tsettle\n905\tsettle\n999\tfinal'
 [ "$("$img" frames "$tmp/frames.log" --frames 1000 --kinds)" = "$want" ] || fail "frames --kinds: $("$img" frames "$tmp/frames.log" --frames 1000 --kinds)"
-[ "$("$img" frames "$tmp/frames.log" --frames 1000 | tr '\n' ' ')" = "1 99 169 289 299 335 455 905 1000 " ] ||
+[ "$("$img" frames "$tmp/frames.log" --frames 1000 | tr '\n' ' ')" = "1 99 169 289 299 335 455 905 999 " ] ||
   fail "frames plain"
 
-# A log with no events: frames 1 and N only.
-[ "$("$img" frames "$tmp/empty.log" --frames 500 | tr '\n' ' ')" = "1 500 " ] || fail "frames on an empty log"
+# A log with no events: frames 1 and N-1 only.
+[ "$("$img" frames "$tmp/empty.log" --frames 500 | tr '\n' ' ')" = "1 499 " ] || fail "frames on an empty log"
 
-# --periodic 250 adds 250 and 500 (kind periodic); 0 turns it off.
-[ "$("$img" frames "$tmp/empty.log" --frames 600 --periodic 250 --kinds)" = $'1\tstart\n250\tperiodic\n500\tperiodic\n600\tfinal' ] ||
+# --periodic 250 adds 250 and 500 (kind periodic); 0 turns it off. Final is 599.
+[ "$("$img" frames "$tmp/empty.log" --frames 600 --periodic 250 --kinds)" = $'1\tstart\n250\tperiodic\n500\tperiodic\n599\tfinal' ] ||
   fail "frames --periodic 250"
 
 # Over --max: nothing on stdout, a message on stderr, status 1.
