@@ -2036,4 +2036,5 @@ rm -rf mcp-tmp
 
 bash re-kb-test.sh
 bash re-loadmap-test.sh
+bash re-pipeline-test.sh "$bin"
 echo "Success!"
