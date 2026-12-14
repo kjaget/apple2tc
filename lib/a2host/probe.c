@@ -14,10 +14,12 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <string.h>
 
 /// Where `probe_dispatch`'s eventual `printf` output goes. NULL means
@@ -104,20 +106,10 @@ bool probe_snapshot_missed(void) {
   return s_snap_armed && !s_snap_fired;
 }
 
-static void probe_take_snapshot(uint16_t pc) {
-  s_snap_fired = true;
-
-  FILE *f = fopen(s_snap_ram_path, "wb");
-  if (!f)
-    probe_fatal_open("cannot open snapshot output", s_snap_ram_path);
-  if (fwrite(get_ram(), 1, 0x10000, f) != 0x10000)
-    probe_fatal_open("short write to snapshot output", s_snap_ram_path);
-  fclose(f);
-
+/// The .regs lines of a snapshot, written to g: registers, the soft switches
+/// and the keyboard latch. pc is the address that was matched.
+static void write_regs(FILE *g, uint16_t pc) {
   regs_t r = get_regs();
-  FILE *g = fopen(s_snap_regs_path, "wt");
-  if (!g)
-    probe_fatal_open("cannot open snapshot registers output", s_snap_regs_path);
   // pc comes from the dispatch argument, not from get_regs(): the generated
   // engine sets s_pc at the top of CYCLES, so both agree here, but the
   // argument is the address that was actually matched and cannot drift.
@@ -150,7 +142,161 @@ static void probe_take_snapshot(uint16_t pc) {
   // well as any type-ahead staged behind it -- it is what the machine has yet
   // to acknowledge, which is the number a rebased entry point has to recreate.
   fprintf(g, "kbd_last_key %02X\nkbd_queued %u\n", io->latch, a2_io_keys_count(io));
+}
+
+static void probe_take_snapshot(uint16_t pc) {
+  s_snap_fired = true;
+
+  FILE *f = fopen(s_snap_ram_path, "wb");
+  if (!f)
+    probe_fatal_open("cannot open snapshot output", s_snap_ram_path);
+  if (fwrite(get_ram(), 1, 0x10000, f) != 0x10000)
+    probe_fatal_open("short write to snapshot output", s_snap_ram_path);
+  fclose(f);
+
+  FILE *g = fopen(s_snap_regs_path, "wt");
+  if (!g)
+    probe_fatal_open("cannot open snapshot registers output", s_snap_regs_path);
+  write_regs(g, pc);
   fclose(g);
+}
+
+/* --- Frame snapshots (--snapshot-frames / --snapshot-dir) ----------------- */
+
+/// One frame listed in --snapshot-frames=.
+typedef struct {
+  unsigned frame;
+  bool reached;  ///< The run got to this frame, so a snapshot was written.
+} frame_snap_t;
+
+static frame_snap_t *s_fsnap = NULL;
+static unsigned s_fsnap_count = 0;
+static const char *s_fsnap_dir = NULL;
+
+static int frame_snap_cmp(const void *a, const void *b) {
+  unsigned x = ((const frame_snap_t *)a)->frame;
+  unsigned y = ((const frame_snap_t *)b)->frame;
+  return (x > y) - (x < y);
+}
+
+void probe_frame_snapshots_init(const char *list_path, const char *dir) {
+  struct stat st;
+  if (stat(dir, &st) != 0 || (st.st_mode & S_IFMT) != S_IFDIR)
+    probe_fatal("--snapshot-dir: \"%s\" is not a directory", dir);
+
+  FILE *f = fopen(list_path, "rt");
+  if (!f)
+    probe_fatal_open("cannot open --snapshot-frames file", list_path);
+
+  unsigned cap = 0;
+  unsigned lineno = 0;
+  char line[256];
+  while (fgets(line, sizeof line, f)) {
+    ++lineno;
+    if (!strchr(line, '\n') && !feof(f))
+      probe_fatal("--snapshot-frames: %s:%u: line too long", list_path, lineno);
+    const char *p = line;
+    while (isspace((unsigned char)*p))
+      ++p;
+    if (*p == 0 || *p == '#')
+      continue;
+    if (!isdigit((unsigned char)*p))
+      probe_fatal("--snapshot-frames: %s:%u: expected a decimal frame number", list_path, lineno);
+    char *end;
+    unsigned long v = strtoul(p, &end, 10);
+    while (isspace((unsigned char)*end))
+      ++end;
+    if (*end != 0 || v > UINT_MAX)
+      probe_fatal("--snapshot-frames: %s:%u: expected a decimal frame number", list_path, lineno);
+    if (s_fsnap_count == cap) {
+      cap = cap ? cap * 2 : 16;
+      frame_snap_t *grown = (frame_snap_t *)realloc(s_fsnap, cap * sizeof *grown);
+      if (!grown)
+        probe_fatal("cannot allocate the --snapshot-frames list");
+      s_fsnap = grown;
+    }
+    s_fsnap[s_fsnap_count].frame = (unsigned)v;
+    s_fsnap[s_fsnap_count].reached = false;
+    ++s_fsnap_count;
+  }
+  fclose(f);
+
+  // Sorted and de-duplicated, so probe_frame_snapshot() can binary-search it.
+  qsort(s_fsnap, s_fsnap_count, sizeof *s_fsnap, frame_snap_cmp);
+  unsigned out = 0;
+  for (unsigned i = 0; i < s_fsnap_count; ++i) {
+    if (out > 0 && s_fsnap[out - 1].frame == s_fsnap[i].frame)
+      continue;
+    s_fsnap[out++] = s_fsnap[i];
+  }
+  s_fsnap_count = out;
+  s_fsnap_dir = dir;
+}
+
+/// Open DIR/NNNNNNNN.ext for the frame, or exit if that fails.
+static FILE *open_frame_file(unsigned frame, const char *ext, const char *mode) {
+  char path[1024];
+  if ((size_t)snprintf(path, sizeof path, "%s/%08u.%s", s_fsnap_dir, frame, ext) >= sizeof path)
+    probe_fatal("--snapshot-dir path is too long");
+  FILE *f = fopen(path, mode);
+  if (!f)
+    probe_fatal_open("cannot open frame snapshot output", path);
+  return f;
+}
+
+/// Write the three snapshot files for frame, if the frame is listed. Called
+/// once per completed frame, with the number --hash-frames prints for it.
+void probe_frame_snapshot(unsigned frame) {
+  if (!s_fsnap_count)
+    return;
+  frame_snap_t key = {frame, false};
+  frame_snap_t *hit = bsearch(&key, s_fsnap, s_fsnap_count, sizeof *s_fsnap, frame_snap_cmp);
+  if (!hit)
+    return;
+  hit->reached = true;
+
+  FILE *f = open_frame_file(frame, "ram", "wb");
+  if (fwrite(get_ram(), 1, 0x10000, f) != 0x10000)
+    probe_fatal_open("short write to frame snapshot output", "ram");
+  fclose(f);
+
+  // Language-card RAM: bank 1, bank 2, then the high half.
+  const a2_iostate_t *io = a2host_io();
+  f = open_frame_file(frame, "lc", "wb");
+  static const struct {
+    a2_lc_store_t store;
+    unsigned size;
+  } lc_parts[] = {
+      {A2_LC_STORE_BANK1, 0x1000},
+      {A2_LC_STORE_BANK2, 0x1000},
+      {A2_LC_STORE_HIGH, 0x2000},
+  };
+  for (unsigned i = 0; i < 3; ++i) {
+    unsigned size = 0;
+    const uint8_t *data = a2_language_card_store(&io->language_card, lc_parts[i].store, &size);
+    if (!data || size != lc_parts[i].size)
+      probe_fatal("language-card store %u has an unexpected size", i);
+    if (fwrite(data, 1, size, f) != size)
+      probe_fatal_open("short write to frame snapshot output", "lc");
+  }
+  fclose(f);
+
+  f = open_frame_file(frame, "regs", "wt");
+  regs_t r = get_regs();
+  write_regs(f, r.pc);
+  a2_lc_mapping_t m = a2_language_card_mapping(&io->language_card);
+  fprintf(f, "frame %u\nlc_read_rom %d\nlc_bank %d\nlc_write %d\n", frame, (int)m.read_rom,
+          (int)m.bank + 1, (int)m.write_enabled);
+  fclose(f);
+}
+
+/// Report listed frames the run never reached, to stderr.
+void probe_frame_snapshots_report(void) {
+  for (unsigned i = 0; i < s_fsnap_count; ++i) {
+    if (!s_fsnap[i].reached)
+      fprintf(stderr, "snapshot: frame %u was never reached; no snapshot written\n",
+              s_fsnap[i].frame);
+  }
 }
 
 static char *read_file(const char *path) {

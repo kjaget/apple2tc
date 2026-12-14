@@ -89,6 +89,16 @@ void probe_snapshot_at(uint16_t addr, const char *ram_path, const char *regs_pat
 /// would otherwise look like a successful run that wrote no file.
 bool probe_snapshot_missed(void);
 
+/// Read the frame list in list_path (--snapshot-frames) and remember dir
+/// (--snapshot-dir) as the place for the frame snapshots. Exits on a bad list
+/// or a dir that is not a directory.
+void probe_frame_snapshots_init(const char *list_path, const char *dir);
+/// Write the frame snapshot files for frame, if it is listed. frame is the
+/// number --hash-frames prints for that frame.
+void probe_frame_snapshot(unsigned frame);
+/// Report, to stderr, each listed frame that the run never reached.
+void probe_frame_snapshots_report(void);
+
 /// Report probes that never fired, to stderr, one line per probe -- never to
 /// the report file, so a diff of two reports cannot be perturbed by this
 /// diagnostic. Prints nothing at all when every probe fired at least once

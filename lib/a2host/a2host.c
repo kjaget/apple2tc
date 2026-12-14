@@ -60,6 +60,9 @@ static uint16_t snapshot_at_ = 0;
 /// Path from --snapshot-out=. The RAM image goes here and the registers to
 /// the same name with ".regs" appended.
 static const char *snapshot_out_ = NULL;
+/// From --snapshot-frames= and --snapshot-dir=: the frames to dump, and where.
+static const char *snapshot_frames_path_ = NULL;
+static const char *snapshot_dir_ = NULL;
 /// Assumed clock frequency. Can be used for "overclocking".
 static unsigned clock_freq_ = A2_CLOCK_FREQ;
 /// If true, dump key presses with cycle stamps.
@@ -1303,6 +1306,9 @@ bool a2host_record_frame(void) {
     fprintf(hash_file_, "%u %u %016llx\n", frame_no_, get_cycles(),
             (unsigned long long)hash_video_state());
   }
+  // Not tied to --hash-frames: a snapshot run and a hash run must see the same
+  // machine, and this call only reads it.
+  probe_frame_snapshot(frame_no_);
   ++frame_no_;
   if (frame_limit_ && frame_no_ >= frame_limit_) {
     if (hash_file_) {
@@ -1344,6 +1350,7 @@ void a2host_shutdown(void) {
   // are the only record left of what ran, and stderr (never the report file
   // itself -- see probe_report_unfired's comment) is where they belong.
   probe_report_unfired();
+  probe_frame_snapshots_report();
   // A snapshot that never fired wrote no file, which is indistinguishable from
   // a run that wrote one and then had it deleted. Say so, and fail: the
   // address was wrong, or the run was too short to reach it.
@@ -1404,6 +1411,8 @@ static void print_help(void) {
   printf(" --probe-out=p    Write probe output to the given file\n");
   printf(" --snapshot-at=a  Dump machine state the first time PC reaches a (hex)\n");
   printf(" --snapshot-out=p Where the snapshot goes; p and p.regs\n");
+  printf(" --snapshot-frames=f  Dump machine state after each frame listed in file f\n");
+  printf(" --snapshot-dir=d     Where those dumps go (d/NNNNNNNN.ram, .lc, .regs)\n");
   printf(" --probe-dump     Print the compiled probe script and exit\n");
   printf(
       " --hgr-mode=m     Windowed only: initial hi-res render mode -- color "
@@ -1572,6 +1581,14 @@ void a2host_parse_args(int argc, char *argv[]) {
       snapshot_out_ = arg + 15;
       continue;
     }
+    if (strncmp(arg, "--snapshot-frames=", 18) == 0) {
+      snapshot_frames_path_ = arg + 18;
+      continue;
+    }
+    if (strncmp(arg, "--snapshot-dir=", 15) == 0) {
+      snapshot_dir_ = arg + 15;
+      continue;
+    }
     if (strcmp(arg, "--probe-dump") == 0) {
       probe_dump_ = true;
       continue;
@@ -1689,6 +1706,11 @@ void a2host_parse_args(int argc, char *argv[]) {
   // whole program and silently produce nothing.
   if (snapshot_armed_ != (snapshot_out_ != NULL))
     probe_fatal("--snapshot-at and --snapshot-out must be given together");
+  if ((snapshot_frames_path_ != NULL) != (snapshot_dir_ != NULL))
+    probe_fatal("--snapshot-frames and --snapshot-dir must be given together");
+  if (snapshot_frames_path_)
+    probe_frame_snapshots_init(snapshot_frames_path_, snapshot_dir_);
+
   if (snapshot_armed_) {
     static char regs_path[1024];
     if ((size_t)snprintf(regs_path, sizeof(regs_path), "%s.regs", snapshot_out_) >=

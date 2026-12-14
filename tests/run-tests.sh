@@ -162,6 +162,7 @@ rm selfmod-overlap-test.c selfmod-overlap-test.ir selfmod-overlap.b33
 bash generation-local-multi-test.sh "$bin"
 bash seed-conflict-test.sh "$bin"
 bash disk-log-test.sh "$bin"
+bash snapshot-frames-test.sh "$bin"
 bash generation-region-fallin-test.sh "$bin"
 bash generation-unit-counters-test.sh "$bin"
 bash generation-local-fallthrough-split-test.sh "$bin"
