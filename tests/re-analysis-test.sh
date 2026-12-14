@@ -906,4 +906,175 @@ if any(0xDB00 <= start <= 0xDB0F for start in rows):
 print('gaps: 4 cases', file=sys.stderr)
 T9
 
+# ---- T10: datafind.py and view.py ------------------------------------------------
+PYTHONPATH="$re" python3 - "$re" "$tmp" <<'T10' || fail "datafind and view checks"
+import os
+import struct
+import subprocess
+import sys
+import zlib
+
+re_dir, tmp = sys.argv[1], sys.argv[2]
+DATAFIND = os.path.join(re_dir, 'datafind.py')
+VIEW = os.path.join(re_dir, 'view.py')
+
+
+def fail(what, detail=''):
+    raise SystemExit(f'FAIL {what} {detail}')
+
+
+def build(name, main=(), acc=()):
+    """main: (addr, bytes) in main RAM; acc: (addr, flags) for the main region."""
+    ram = bytearray(65536)
+    flags = bytearray(65536)
+    for addr, data in main:
+        ram[addr:addr + len(data)] = bytes(data)
+    for addr, value in acc:
+        flags[addr] = value
+    prefix = os.path.join(tmp, name)
+    with open(prefix + '.ram', 'wb') as f:
+        f.write(ram)
+    with open(prefix + '.lc', 'wb') as f:
+        f.write(bytes(16384))
+    with open(prefix + '.acc', 'wb') as f:
+        f.write(flags)
+    return prefix
+
+
+def reach_file(name, rows):
+    path = os.path.join(tmp, name)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write('kind\tstart\tend\tnote\n')
+        for kind, start, end in rows:
+            f.write(f'{kind}\t{start:04X}\t{end:04X}\t-\n')
+    return path
+
+
+def run(cmd):
+    result = subprocess.run([sys.executable, *cmd], capture_output=True, text=True)
+    if result.returncode != 0:
+        fail('exit', result.stderr)
+    return result.stdout
+
+
+def table(text):
+    lines = text.splitlines()
+    return lines[0].split('\t'), [line.split('\t') for line in lines[1:]]
+
+
+# strings: $0300 high "HELLO" + CR (the terminator $00 at $0306 is in the range);
+#          $0320 low "hello" + CR + terminator; $0340 "AB12" + CR has 2 letters (no);
+#          $0380 "HELLO" with an obs claim over it (excluded).
+p = build('s1', main=[(0x0300, [0xC8, 0xC5, 0xCC, 0xCC, 0xCF, 0x8D, 0x00]),
+                      (0x0320, [0x68, 0x65, 0x6C, 0x6C, 0x6F, 0x0D, 0x00]),
+                      (0x0340, [0xC1, 0xC2, 0xB1, 0xB2, 0x8D, 0x00]),
+                      (0x0380, [0xC8, 0xC5, 0xCC, 0xCC, 0xCF, 0x8D])])
+out = run([DATAFIND, 'strings', '--image', p])
+head, rows = table(out)
+if head != ['region', 'start', 'end', 'style', 'text', 'read']:
+    fail('strings header', head)
+got = [(r[0], r[1], r[2], r[3], r[4]) for r in rows]
+want = [('main', '0300', '0306', 'high', 'HELLO.'),
+        ('main', '0320', '0326', 'low', 'hello.'),
+        ('main', '0380', '0386', 'high', 'HELLO.')]
+if got != want:
+    fail('strings rows', got)
+if any(r[5] != '-' for r in rows):
+    fail('read column without R flags', rows)
+
+reach_rows = reach_file('s1.reach', [('obs', 0x0380, 0x0385)])
+out = run([DATAFIND, 'strings', '--image', p, '--reach', reach_rows])
+_, rows = table(out)
+if [r[1] for r in rows] != ['0300', '0320']:
+    fail('strings with code claim', rows)
+
+# strings: R flags make the read column yes.
+p = build('s2', main=[(0x0300, [0xC8, 0xC5, 0xCC, 0xCC, 0xCF, 0x8D])],
+          acc=[(0x0302, 0x02)])
+_, rows = table(run([DATAFIND, 'strings', '--image', p]))
+if [r[5] for r in rows] != ['read=yes']:
+    fail('strings read flag', rows)
+
+# tables: R at $0400-$0403; B at $0410 with R at $0410, $0412, $0415.
+p = build('t1', acc=[(0x0400 + i, 0x02) for i in range(4)] +
+          [(0x0410, 0x08 | 0x02), (0x0412, 0x02), (0x0415, 0x02)])
+reach_rows = reach_file('t1.reach', [])
+head, rows = table(run([DATAFIND, 'tables', '--image', p, '--reach', reach_rows]))
+if head != ['kind', 'region', 'start', 'end', 'note']:
+    fail('tables header', head)
+got = sorted((r[0], r[1], r[2], r[3], r[4]) for r in rows)
+want = sorted([('data-obs', 'main', '0400', '0403', 'read'),
+               ('data-obs', 'main', '0410', '0415', 'read'),
+               ('data-obs', 'main', '0410', '0415', 'table base=0410')])
+if got != want:
+    fail('tables rows', got)
+
+# tables: code claimed over $0412 splits the read range and stops the table.
+reach_rows = reach_file('t1b.reach', [('obs', 0x0412, 0x0413)])
+_, rows = table(run([DATAFIND, 'tables', '--image', p, '--reach', reach_rows]))
+got = sorted((r[2], r[3], r[4]) for r in rows if r[1] == 'main' and r[2] == '0410')
+if got != [('0410', '0410', 'read'), ('0410', '0410', 'table base=0410')]:
+    fail('tables with a code claim', got)
+
+# view hex: $0300-$0310 holds "HELLO, WORLD 1234" (17 bytes).
+p = build('v1', main=[(0x0300, b'HELLO, WORLD 1234')])
+out = run([VIEW, 'hex', '--image', p, '--range', '0300-0310'])
+want = ('0300  48 45 4C 4C 4F 2C 20 57 4F 52 4C 44 20 31 32 33  |HELLO, WORLD 123|\n'
+        '0310  34' + ' ' * 45 + '  |4|\n')
+if out != want:
+    fail('view hex', out)
+if run([VIEW, 'text', '--image', p, '--range', '0300-0310']) != 'HELLO, WORLD 1234\n':
+    fail('view text')
+
+
+# view png: $0500-$0503 = 01 00 03 00, two bytes a row: 14 pixels wide, two rows.
+def read_png(path):
+    with open(path, 'rb') as f:
+        data = f.read()
+    if data[:8] != b'\x89PNG\r\n\x1a\n':
+        fail('png signature')
+    pos = 8
+    idat = b''
+    width = height = None
+    while pos < len(data):
+        length, = struct.unpack('>I', data[pos:pos + 4])
+        tag = data[pos + 4:pos + 8]
+        body = data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if tag == b'IHDR':
+            width, height = struct.unpack('>II', body[:8])
+        elif tag == b'IDAT':
+            idat += body
+    raw = zlib.decompress(idat)
+    stride = 1 + width
+    rows = []
+    for y in range(height):
+        line = raw[y * stride:(y + 1) * stride]
+        if line[0] != 0:
+            fail('png filter byte')
+        rows.append(list(line[1:]))
+    return width, height, rows
+
+
+p = build('v2', main=[(0x0500, [0x01, 0x00, 0x03, 0x00])])
+png = os.path.join(tmp, 'v2.png')
+run([VIEW, 'png', '--image', p, '--range', '0500-0503', '--bytes-per-row', '2',
+     '--out', png, '--scale', '1'])
+width, height, rows = read_png(png)
+if (width, height) != (14, 2):
+    fail('png size', (width, height))
+if rows[0] != [255] + [0] * 13:
+    fail('png row 0', rows[0])
+if rows[1] != [255, 255] + [0] * 12:
+    fail('png row 1', rows[1])
+run([VIEW, 'png', '--image', p, '--range', '0500-0503', '--bytes-per-row', '2', '--out', png])
+width, height, rows = read_png(png)
+if (width, height) != (28, 4):
+    fail('png default scale size', (width, height))
+if rows[0][:4] != [255, 255, 0, 0] or rows[2][:4] != [255, 255, 255, 255]:
+    fail('png scaled pixels', (rows[0][:4], rows[2][:4]))
+
+print('datafind and view: 8 cases', file=sys.stderr)
+T10
+
 echo "re-analysis-test: ok"
