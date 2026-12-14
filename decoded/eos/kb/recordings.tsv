@@ -1,1 +1,10 @@
 recording	keys	frames	disk1	disk1_alt	disk2	disk2_alt	extra_args	notes
+eos	../eos.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
+eos_menu_0	../eos_menu_0.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
+eos_menu_1	../eos_menu_1.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
+eos_menu_2	../eos_menu_2.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
+eos_menu_3	../eos_menu_3.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
+eos_menu_4	../eos_menu_4.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
+eos_menu_5	../eos_menu_5.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
+eos_menu_6	../eos_menu_6.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
+eos_no_color_bw_select	-	60000	d1	-	d2	d3	--from-rom	frames chosen for P1; the length of the original recording is unknown
