@@ -1,5 +1,15 @@
 # Generation-aware code: simplification and cleanup plan
 
+> **Closed (2026-12-13).** Kept as a historical record of the design, evidence
+> and motivation; it is not an active plan and has no outstanding work. The
+> generation-aware output it describes (`--generation-local-validity`) evolved
+> into the default `--simple-c`, `--ir` and `--irc1` output; the option itself was
+> removed. Details that newer plans contradict are out of date. For the current
+> design see the [replacement-regions](2026-12-12-replacement-regions-plan.md),
+> [language-card](2026-12-12-language-card-generation-plan.md) and
+> [IR and IR-C](2026-12-13-ir-generation-plan.md) plans; open work is in the
+> [generation remaining-work plan](2026-12-13-generation-remaining-work-plan.md).
+
 Status: review result and executable task list. Scope is everything added since
 `0a0040adf40c8b149d0e766f4a770d7f704e43f0` (`git diff 0a0040a..HEAD`, 94 files,
 +18,976 lines). Background: [switching design](2026-11-17-code-generation-switching.md),

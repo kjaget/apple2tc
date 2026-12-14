@@ -1,10 +1,14 @@
-Note - this doc is mostly obsolete at this point. Any information
-which is contradicted by newer docs is liekly wrong. It is kept mainly
-as an historical doc showing the motivation for the current implementation
-rather than the details of the existing code. 2026-11-26-code-generation-local-validity-implementation.md
-is a summary of the actual current code.
-
 # Generation-aware Simple C: block-oriented dispatch implementation plan
+
+> **Closed (2026-12-13).** Kept as a historical record of the design, evidence
+> and motivation; it is not an active plan and has no outstanding work. The
+> generation-aware output it describes (`--generation-local-validity`) evolved
+> into the default `--simple-c`, `--ir` and `--irc1` output; the option itself was
+> removed. Details that newer plans contradict are out of date. For the current
+> design see the [replacement-regions](2026-12-12-replacement-regions-plan.md),
+> [language-card](2026-12-12-language-card-generation-plan.md) and
+> [IR and IR-C](2026-12-13-ir-generation-plan.md) plans; open work is in the
+> [generation remaining-work plan](2026-12-13-generation-remaining-work-plan.md).
 
 Status: **Iterations through the shared dispatcher in Iteration 7 have been
 implemented and focused-test validated; Review Gate 7 is pending.** Bolo

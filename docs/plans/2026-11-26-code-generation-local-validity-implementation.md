@@ -1,5 +1,15 @@
 # Generation-aware Simple C: implementation history
 
+> **Closed (2026-12-13).** Kept as a historical record of the design, evidence
+> and motivation; it is not an active plan and has no outstanding work. The
+> generation-aware output it describes (`--generation-local-validity`) evolved
+> into the default `--simple-c`, `--ir` and `--irc1` output; the option itself was
+> removed. Details that newer plans contradict are out of date. For the current
+> design see the [replacement-regions](2026-12-12-replacement-regions-plan.md),
+> [language-card](2026-12-12-language-card-generation-plan.md) and
+> [IR and IR-C](2026-12-13-ir-generation-plan.md) plans; open work is in the
+> [generation remaining-work plan](2026-12-13-generation-remaining-work-plan.md).
+
 ## Status
 
 This document began as the implementation plan for replacing the original

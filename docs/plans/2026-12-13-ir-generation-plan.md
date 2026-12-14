@@ -1,7 +1,12 @@
 # IR and IR-C generation: Phase 3 implementation plan
 
-Status (2026-12-13): in progress (Stage I0 done; see Section 10). Decisions D1-D6 (Section 8) are
-decided as recommended.
+> **Closed (2026-12-13).** Kept as a historical record of the design, evidence
+> and decisions; it is not an active plan. Open work from it is tracked in the
+> [generation remaining-work plan](2026-12-13-generation-remaining-work-plan.md).
+
+Status (2026-12-13): Stages I0-I12 done (Section 10); D1 was revised in Stage I11.
+Decisions D1-D6 (Section 8) are decided. Remaining work is tracked in the
+[generation remaining-work plan](2026-12-13-generation-remaining-work-plan.md).
 
 This plan implements Phase 3 ("IR and IR-C") of the
 [generation follow-up plan](2026-12-11-generation-follow-up-plan.md#phase-3-ir-and-ir-c).

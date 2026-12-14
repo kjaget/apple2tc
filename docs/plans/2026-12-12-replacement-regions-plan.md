@@ -1,7 +1,12 @@
 # Replacement regions: Phase 2 implementation plan
 
-Status: implemented through Stage R9 (2026-12-12), awaiting Gate 2 review;
-results in Section 9. This plan implements Phase 2 ("large
+> **Closed (2026-12-13).** Kept as a historical record of the design, evidence
+> and decisions; it is not an active plan. Open work from it is tracked in the
+> [generation remaining-work plan](2026-12-13-generation-remaining-work-plan.md).
+
+Status: implemented through Stage R9 (2026-12-12); Gate 2 decided (Section
+11.6); results in Section 9. Remaining work is tracked in the
+[generation remaining-work plan](2026-12-13-generation-remaining-work-plan.md). This plan implements Phase 2 ("large
 replacement views") of the
 [generation follow-up plan](2026-12-11-generation-follow-up-plan.md#phase-2-large-replacement-views).
 It is written to be followed stage by stage by an implementer who has not seen

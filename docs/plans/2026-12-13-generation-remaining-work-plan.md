@@ -136,14 +136,18 @@ do, they were recorded with the bug: ask before re-baselining.
 
 Output change: none in apple2tc digests (runtime library only).
 
+**Result (2026-12-13):** done, commit `69eb7e6`. Annunciators `$C058-$C05F` and cassette input `$C060/$C068` read 0; PTRIG mirrors `$C071-$C07F` fire the one-shots; the stdout copy of the warning is gone (stderr only). `tests/run-tests.sh` passes the a2mcp transcripts, the `mem` probe, `kbd-latch` and the a2io stderr check. No apple2tc digest changes.
+
 ### A3. `run-tests.sh` must not delete a tracked file (F5) — S
 
 Either drop `codeat.b33` from the `rm -f` on `tests/run-tests.sh:533`, or
 `git rm --cached tests/codeat.b33` and add it to `.gitignore`. It is rebuilt
-from `codeat.s` on line 109. Prefer the second (it is a build product). Ask if
-unsure.
+from `codeat.s` on line 109. Prefer the second (it is a build product). User
+confirms to do the second.
 
 Done when: `git status` is unchanged after a full `run-tests.sh` run.
+
+**Result (2026-12-13):** done, commit `02fda4d`. `tests/codeat.b33` is untracked and ignored. A full run leaves `git status` clean for it.
 
 ### A4. Plain-entry guard policy (F2, F3) — M, **[user decision]**
 
@@ -152,6 +156,7 @@ Question for the user: when the planner *drops* a state's evidence for an entry
 entry check its bytes at run time?
 
 * **Option 1 (recommended): guard only entries whose evidence was dropped.**
+  Selected by the user, do this one.
   Record such entries in a new `UnitPlan::guardedPlainEntries` set
   (`GenerationPlan.cpp`: in `introducedBlockIsStable()` when `holdsBlock()`
   returns false for a state whose byte differs; `VariantPlan.cpp`
@@ -184,6 +189,16 @@ Tests:
   (`decoded/eos/README.md` commands): it must still reach 13,000 frames.
   Report any new stop as a finding, not a failure to hide.
 
+**Result (2026-12-13):** done, commit `69e1036`, option 1 as selected. A dropped state that conflicts with a plain entry's body adds the bytes where it differs from the kept body to a guard (`SiteTableInventory::guardedPlainEntries`); Simple C and IR-C check them before the body. `tests/generation-local-multi-test.sh` passes (the `$0710` case now expects the guard), and the new `plainEntryAddresses`/`addDroppedDifferences` unit test passes. Digests changed: `bolo-patched-3-first1024` (both forms) and `bolo_base` (`--no-replacement-regions`), only by added guard blocks (with the guard blocks stripped the output is identical). IR digests unchanged. EOS: the "Unsupported local generation" checks go from 10 to 170 (the new ones are guards), replay of `eos.keys` to 13,000 frames has identical per-frame hashes to the parent build and no guard fires. **Open:** `site-control-flow` `patched` still fails (F3). Its expectation change needs your agreement (see the decisions below).
+
+**Decision (2026-12-14, user): keep the current guard set.** The size cost
+(about 3,400 new guard blocks in `bolo_base`) appears only in the
+`--no-replacement-regions` output. That flag is likely to be removed, because
+its output is not byte-compatible with old generated code anyway. So the
+guards stay as they are, with no single-`if` re-encoding. **Closed.** The
+greedy hitting-set guard (c6127e4) is good enough for now. Reopen this only if
+a later issue shows the cost matters, for example if the flag is kept after G3.
+
 ### A5. Rebuild the seed-conflict checks — S
 
 I11 removed two seed-conflict checks with the legacy language-card fixture
@@ -194,6 +209,8 @@ check both the "covered" (accepted, `tests/seed-conflict-covered.json`) and the
 "uncovered" (refused) cases.
 
 Done when: both checks run in `run-tests.sh` and pass.
+
+**Result (2026-12-13):** done, commit `d184b04`. `tests/seed-conflict-test.sh` (run from `run-tests.sh`) rebuilds both checks on an `a2run --collect` recording: uncovered is refused with `conflicting first-observed bytes at $5001 (instruction PCs $5000 and $5001)`; covered is accepted and reports `Unseeded 1 conflicting`. Both for `--simple-c` and `--irc1 -O1`. The tracked `tests/seed-conflict-covered.json` from the I11 era had no references left and was removed (decision 10).
 
 ### A6. Test and document the region split-entry rule (F1, F8) — S
 
@@ -215,6 +232,8 @@ Steps:
    closed.
 4. Add a paragraph to the regions plan Section 12 (or 4.7) describing the rule.
 
+**Result (2026-12-13):** done, commit `7b4378c`. The split rule needed no change. The new `tests/generation-region-fallin.s` has the common block at `$5FF8` falling into the region entry `$6000`. `$6000` also needs a JSR: without it, `$6000` is never a block start, and the generator refuses `$5FF8` with `block crosses replacement region boundary` (the fail-closed case). `tests/generation-region-fallin-test.sh` checks both. The behaviour table has `region-fallin`, which passes in Simple C and IR-C at -O0, -O1 and -O3. **Open:** the paragraph in the regions plan section 12 is not written (that file has your uncommitted edits).
+
 ## 5. Track B: small correctness and cleanup (after Track A)
 
 ### B1. `s_io_owed` hygiene (F6) — S
@@ -232,12 +251,33 @@ Steps:
 
 Output change: one statement per block. Explain the digest changes.
 
+**Result (2026-12-14, partly done, uncommitted):** item 1 and the layout change.
+`CYCLES()` in `system-inc.h` and `system2.h` now sets `s_io_owed = 0`, so the
+block no longer needs a zero statement after it. `printSimpleCInst` tracks the
+value the generated code holds (`Disas::beginSimpleCBlock()`, `scIoOwed_`) and
+emits `s_io_owed = N;` only when an I/O-capable access needs a different value,
+placed after the `/* $XXXX OP */` comment so the comments stay in one column.
+Simple C only. Checked by normalising the output of 26 generation fixtures and
+`robotron`/`bolo` (HEAD build against the working build): 25 outputs changed,
+and with the `s_io_owed` statements removed none differ. Zero statements right
+after `CYCLES` went from 366 to 0. The remaining 145 zeros are in-block resets
+after a non-zero value. IR-C (`GenIR`, `IRC1`) still emits `SetIoOwed` as
+before, so its output is unchanged. Test expectations moved to the new layout
+(`run-tests.sh` selfmod-overlap and language-card checks), and the multi-source
+digest was re-pinned after checking that the only difference is the moved
+statement. **Not done:** item 2 (the `LDA`/`STA $C030` timing fixture) and
+item 3 (the note in plan 11.26).
+
 ### B2. Warn once per `BRK` address (F7) — S
 
 `PrintSimpleC.cpp` (BRK case around line 1007) and the IR-C equivalent: wrap
 the `fprintf` in a per-site `static bool warned` check, so each `BRK` address
 warns once. Test: a fixture that executes one `BRK` twice prints the warning
 once.
+
+**Result (2026-12-13):** done, commit `f57242a`. Simple C wraps each BRK site in a per-site static flag, so it warns once. IR-C prints no BRK warning, so nothing changed there. Digests: `bolo-patched-3-first1024` and `bolo_base` change, only by the wrappers (618 sites in `bolo_base`). **Test gap:** a fixture that runs one BRK twice cannot reach the second BRK here. The BRK goes through the ROM vector, which the recording does not cover, so the generated program stops at `Unrecorded code`. The guard is checked in the generated source, not by a run.
+
+**Decision (user, 2026-12-14): closed.** The test gap stays as it is.
 
 ### B3. Per-field startup diagnostics (follow-up 1.1) — S
 
@@ -251,12 +291,16 @@ whether `LanguageCardTracking` must be equal across sources. Add one negative te
 Python block of `generation-local-multi-test.sh` (the `check()` helper is
 there). Then mark follow-up 1.1 done.
 
+**Result (2026-12-13):** done, commit `3f6b1da`. `firstMachineMappingDifference()` names the first differing field, and the refusal prints it. Decisions in the code: `LanguageCardTracking` is not compared (a statistic, not the mapping); `BaseStats.decimalSet` is documented as derived from any source. `tests/generation-local-multi-test.sh` has one negative test per startup-mapping field in the recording.
+
 ### B4. Region-unit counters (regions plan 12.3 item 4) — S
 
 `A2TC_TIMING phase=planning counters` covers only the common unit. Add totals
 for region units and store units (bodies, keyed entries, unsupported entries,
 dynamic operands inside regions). No output change. Test: run with
 `A2TC_TIMING=1` on `generation-region-overlay.s` and check the new fields.
+
+**Result (2026-12-13):** done, commit `8dd2ceb`. A second `A2TC_TIMING phase=planning units` line totals the region units and the store units (units, bodies, keyed entries, unsupported entries, dynamic operands). `tests/generation-unit-counters-test.sh` runs the overlay fixture and checks two region units and non-zero bodies. No digest change.
 
 ### B5. Fail-closed fixture for a region without a signature (regions 12.3 item 3) — S
 
@@ -279,8 +323,9 @@ parity in both back ends.
 
 Add `--run-data-generations=N[,M,...]` to `apple2tc`. Contract:
 * N > 0 counts generation 0; omitted means all.
-* N larger than the recording's count is an error naming the file and its
-  count (not a silent cap).
+* N larger than the recording's count is allowed - this way multiple
+  run-data files can be limited by one number and multiple numbers
+  don't require knowing the exact generation count per run-data file
 * One value applies to every `--run-data`; a list maps to the files in
   command-line order and must have one value per file.
 * Generation-indexed data (`generations[]`, `InstructionVariants` with a
@@ -296,7 +341,9 @@ tests (0, too large, wrong list length). Document the difference between a
 prefix of a long recording and a recording collected with a limit.
 
 The follow-up plan asks whether `--run-data=a.json,b.json` should replace
-repeated options. **[user]** decides; default: keep repeated `--run-data`.
+repeated options. **[user]** decided : support both options, including
+combinations of the two syntax options.  run-data files are added in order
+and paired with the corresponding `--run-data-generations=N[,M,...]` options.
 
 ### C2. Decoded-example workflow script (follow-up 1.4) — M
 
@@ -420,6 +467,11 @@ one card store. Design review first (card plan Stage L10).
 Only if a workload shows a measurable cost (card plan 11.23 gives the trigger
 and the method).
 
+**Status (2026-12-14): closed, no change.** Card plan 11.23 measured the inlined
+mapping check on EOS (mapping-related cycles 4.8% of the total) and decided to
+keep the end-of-block read. This is not the same question as the
+`site-control-flow` "patched" expectation, which is still open (decision 1).
+
 ### F4. IR-C run time — M
 
 IR-C programs run about twice as long as Simple C (IR plan I9: EOS 0.68 s vs
@@ -449,6 +501,7 @@ whose consumers are gone. Mark the follow-up plan done.
 
 | Item | Where | Why closed |
 | --- | --- | --- |
+| Everything in the 2026-11-17 to 2026-12-11 generation plans (switching, block dispatch, local validity, simplification, performance) | those plans | superseded: `--generation-local-validity` became the default generation output; the plans are closed historical records |
 | Follow-up 1.5, 1.7, Phases 2-4 | follow-up plan | done |
 | Regions 12.3 item 5 (`--rom`) | regions plan | decided in card plan LD8, fixture in L0 |
 | Regions D8 | regions plan | closed by card plan L0 |
