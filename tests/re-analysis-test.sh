@@ -91,4 +91,155 @@ assert checked == 151
 print(f'op6502: {checked} opcodes cross-checked with a6502', file=sys.stderr)
 T4
 
+# ---- T3: images.py -----------------------------------------------------------
+img="$re/images.py"
+
+# frames: bursts at 100-139 and 300-305, --frames 1000. By hand (defaults: gap
+# 60, settle 30,150,600, steady 2000, periodic 50000):
+#   start: 1
+#   burst 1 (100..139): pre 99; settle 139+30=169 and 139+150=289 (both < 300);
+#     139+600=739 is not < 300, dropped
+#   burst 2 (300..305): pre 299; settle 305+30=335, 305+150=455, 305+600=905
+#     (no next burst, so all kept); steady 305+2000=2305 is beyond 1000
+#   final: 1000
+python3 - "$tmp" <<'LOG'
+import sys
+out = sys.argv[1]
+frames = list(range(100, 140)) + [300, 301, 302, 303, 304, 305]
+with open(out + "/frames.log", "w", encoding="ascii", newline="\n") as f:
+    f.write("# a2host disk log v1\n")
+    f.write("frame\tcycle\tdrive\timage\ttrack\tsector\tphys\n")
+    for i, frame in enumerate(frames):
+        f.write(f"{frame}\t{frame * 100}\t1\tx.dsk\t00\t{i % 16:02X}\t{i % 16:02X}\n")
+with open(out + "/empty.log", "w", encoding="ascii", newline="\n") as f:
+    f.write("# a2host disk log v1\nframe\tcycle\tdrive\timage\ttrack\tsector\tphys\n")
+LOG
+want=$'1\tstart\n99\tpre\n169\tsettle\n289\tsettle\n299\tpre\n335\tsettle\n455\tsettle\n905\tsettle\n1000\tfinal'
+[ "$("$img" frames "$tmp/frames.log" --frames 1000 --kinds)" = "$want" ] || fail "frames --kinds: $("$img" frames "$tmp/frames.log" --frames 1000 --kinds)"
+[ "$("$img" frames "$tmp/frames.log" --frames 1000 | tr '\n' ' ')" = "1 99 169 289 299 335 455 905 1000 " ] ||
+  fail "frames plain"
+
+# A log with no events: frames 1 and N only.
+[ "$("$img" frames "$tmp/empty.log" --frames 500 | tr '\n' ' ')" = "1 500 " ] || fail "frames on an empty log"
+
+# --periodic 250 adds 250 and 500 (kind periodic); 0 turns it off.
+[ "$("$img" frames "$tmp/empty.log" --frames 600 --periodic 250 --kinds)" = $'1\tstart\n250\tperiodic\n500\tperiodic\n600\tfinal' ] ||
+  fail "frames --periodic 250"
+
+# Over --max: nothing on stdout, a message on stderr, status 1.
+set +e
+out=$("$img" frames "$tmp/frames.log" --frames 1000 --max 3 2>"$tmp/err-max")
+rc=$?
+set -e
+[ "$rc" -eq 1 ] && [ -z "$out" ] && grep -q 'raise --max to allow' "$tmp/err-max" ||
+  fail "frames --max 3: rc=$rc"
+
+# build: one run (Z, A, B, C) and a second (E, D), with the rules of T3.
+#   Z is first in run r1: its flags are discarded.
+#   A (after Z): R at $0400 is kept (the byte is the same in Z and A); W at $0500
+#     is dropped (the byte changed from $00 to $22).
+#   B (after A): W at $0500 is dropped (changed $22 to $33); R at $0400 is kept;
+#     X at $0300 is dropped and counted as smc (its operand $0301 changed from
+#     $01 to $02).
+#   C (after B, C equal to B): W at $0500 is kept now (the byte is the same as in B).
+#   E is first in run r2: its flags are discarded.
+#   D (after E, D equal to A): R at $0400 is kept again, and W at $0700 is kept;
+#     the byte at $0600 changed (E has $77), so a flag there would be dropped.
+# So the image of A (= D) has R at $0400 from both runs, and W at $0700 from r2.
+python3 - "$tmp" <<'SNAPS'
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+
+def snap(run, frame, ram_edits, acc_flags=None):
+    d = root / run
+    d.mkdir(exist_ok=True)
+    ram = bytearray(65536)
+    for addr, data in ram_edits:
+        ram[addr:addr + len(data)] = data
+    lc = bytes(16384)
+    base = d / f"{frame:08d}"
+    base.with_suffix(".ram").write_bytes(bytes(ram))
+    base.with_suffix(".lc").write_bytes(lc)
+    base.with_suffix(".regs").write_text(f"frame {frame}\n")
+    if acc_flags is not None:
+        acc = bytearray(65536)
+        for addr, bits in acc_flags:
+            acc[addr] = bits
+        base.with_suffix(".acc").write_bytes(bytes(acc))
+
+Z_EDITS = [(0x0400, b"\x11")]
+A_EDITS = [(0x0300, b"\xa9\x01\x60"), (0x0400, b"\x11"), (0x0500, b"\x22")]
+B_EDITS = [(0x0300, b"\xa9\x02\x60"), (0x0400, b"\x11"), (0x0500, b"\x33")]
+E_EDITS = A_EDITS + [(0x0600, b"\x77")]
+X, R, W = 1, 2, 4
+snap("r1", 2, Z_EDITS, [(0x0400, R), (0x0500, W)])        # flags discarded (first)
+snap("r1", 10, A_EDITS, [(0x0400, R), (0x0500, W)])
+snap("r1", 20, B_EDITS, [(0x0300, X), (0x0400, R), (0x0500, W)])
+snap("r1", 30, B_EDITS, [(0x0400, R), (0x0500, W)])
+snap("r2", 4, E_EDITS, [(0x0300, X), (0x0700, W)])        # flags discarded (first)
+snap("r2", 8, A_EDITS, [(0x0400, R), (0x0600, R), (0x0700, W)])
+SNAPS
+
+printf '10\tsettle\n' >"$tmp/kinds.tsv"
+kbi="$tmp/kbi"
+mkdir "$kbi"
+work="$tmp/work"
+out1=$("$img" build --kb "$kbi" --recording r1 --snap "$tmp/r1" --kinds "$tmp/kinds.tsv" --out "$work")
+[ "$out1" = "build: 4 snapshots, 3 new images, 4 flag bytes kept, 1 smc_dropped" ] || fail "build r1: $out1"
+out2=$("$img" build --kb "$kbi" --recording r2 --snap "$tmp/r2" --kinds "$tmp/kinds.tsv" --out "$work")
+[ "$out2" = "build: 2 snapshots, 1 new images, 2 flag bytes kept, 0 smc_dropped" ] || fail "build r2: $out2"
+
+# images.tsv: one row per image, in first-seen order, with the seen lists.
+python3 - "$kbi/images.tsv" <<'ROWS' || fail "images.tsv content"
+import sys
+rows = [line.split("\t") for line in open(sys.argv[1], encoding="utf-8").read().split("\n") if line]
+assert rows[0] == ["image", "main_hash", "lc_hash", "kind", "first_recording", "first_frame", "seen"], rows[0]
+body = rows[1:]
+assert len(body) == 4, body
+by_frame = {(r[4], r[5]): r for r in body}
+zr, ar, br, er = by_frame[("r1", "2")], by_frame[("r1", "10")], by_frame[("r1", "20")], by_frame[("r2", "4")]
+assert zr[6] == "r1:2", zr
+assert ar[6] == "r1:10,r2:8" and ar[3] == "settle", ar      # kind from --kinds; both runs
+assert br[6] == "r1:20,r1:30" and br[3] == "-", br          # C is the same image as B
+assert er[6] == "r2:4", er
+ROWS
+
+# Per image: the flags. The image of A is looked up from images.tsv.
+python3 - "$kbi/images.tsv" "$work" <<'FLAGS' || fail "flags per image"
+import pathlib
+import sys
+
+rows = [line.split("\t") for line in open(sys.argv[1], encoding="utf-8").read().split("\n")[1:] if line]
+work = pathlib.Path(sys.argv[2])
+by_frame = {r[6].split(",")[0]: r[0] for r in rows}
+X, R, W = 1, 2, 4
+
+def acc(image_id):
+    path = work / (image_id + ".acc")
+    if not path.exists():
+        return {}
+    data = path.read_bytes()
+    assert len(data) == 65536, len(data)
+    return {i: v for i, v in enumerate(data) if v}
+
+z = by_frame["r1:2"]
+assert not (work / (z + ".acc")).exists(), "first snapshot's flags were not discarded"
+a = by_frame["r1:10"]
+assert acc(a) == {0x0400: R, 0x0700: W}, acc(a)
+b = by_frame["r1:20"]
+assert acc(b) == {0x0400: R, 0x0500: W}, acc(b)
+e = by_frame["r2:4"]
+assert not (work / (e + ".acc")).exists(), "E's flags were not discarded"
+FLAGS
+
+# A second identical build changes nothing: same output, same files.
+cp "$kbi/images.tsv" "$tmp/before.tsv"
+cp -r "$work" "$tmp/work-before"
+[ "$("$img" build --kb "$kbi" --recording r1 --snap "$tmp/r1" --kinds "$tmp/kinds.tsv" --out "$work")" = "build: 4 snapshots, 0 new images, 4 flag bytes kept, 1 smc_dropped" ] ||
+  fail "build r1 again"
+cmp -s "$tmp/before.tsv" "$kbi/images.tsv" || fail "second build changed images.tsv"
+diff -r "$tmp/work-before" "$work" >/dev/null || fail "second build changed the work directory"
+
 echo "re-analysis-test: ok"

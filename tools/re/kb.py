@@ -44,6 +44,14 @@ HEADER_ONLY_FILES = {
     'vars.tsv': ['addr', 'width', 'name', 'meaning', 'confidence', 'evidence'],
 }
 
+# P2 files (section 3 of the P2 plan). init does not create them; the tools that
+# write them create them on first use.
+IMAGES_HEADER = ['image', 'main_hash', 'lc_hash', 'kind', 'first_recording', 'first_frame',
+                 'seen']
+ACCESS_HEADER = ['disk', 'track', 'sector', 'start', 'end', 'flags', 'evidence']
+CLAIMS_HEADER = ['disk', 'track', 'sector', 'start', 'end', 'kind', 'evidence']
+KEYS_HEADER = ['disk', 'track', 'sector', 'offset', 'keys', 'evidence']
+
 ID_RE = re.compile(r'[A-Za-z0-9_-]+')
 
 
@@ -152,6 +160,27 @@ def cmd_init(args):
 
     print(f'kb init: {len(images)} disks, {len(sector_all)} sectors -> {args.kb}')
     return 0
+
+
+def read_table_or_empty(path, header):
+    """Return the data rows of a P2 TSV, or [] if it does not exist.
+
+    Exit 2 if the header is not `header`; exit 1 if the file has a # line,
+    because rewriting it would drop that line.
+    """
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding='utf-8') as f:
+        for line in f:
+            if line.startswith('#'):
+                die(f'error: {path}: has a line that starts with #; refusing to rewrite it', 1)
+    head, rows = read_tsv(path)
+    if head != header:
+        die(f'error: {path}: header is not the one in section 3 of the P2 plan', 2)
+    for row in rows:
+        if len(row) != len(header):
+            die(f'error: {path}: malformed row {row!r}', 2)
+    return rows
 
 
 def read_file_or_none(path):
