@@ -1,5 +1,16 @@
 # Generation follow-up implementation plan
 
+> **Closed (2026-12-13).** Kept as a historical record of the design, evidence
+> and decisions; it is not an active plan. Open work from it is tracked in the
+> [generation remaining-work plan](2026-12-13-generation-remaining-work-plan.md).
+
+## Status (2026-12-13)
+
+Phases 2, 3 and 4 and items 1.5 and 1.7 are done (see each section). Items
+1.1-1.4 and 1.6, Phase 5 and the open items of the phase plans are collected,
+with their dependencies, in the
+[generation remaining-work plan](2026-12-13-generation-remaining-work-plan.md).
+
 ## Purpose
 
 This plan starts after the generation-code simplification and
@@ -341,6 +352,10 @@ cost. Gate 3 is shared-analysis reuse plus interpreter parity, not merely an
 IR dump.
 
 ## Phase 4: language-card generation
+
+**Implemented (2026-12-13)** as language-card store units; see the
+[language-card plan](2026-12-12-language-card-generation-plan.md) (Stages L0-L9;
+L10, regions inside card RAM, waits for evidence).
 
 Language-card generation is currently a separate experimental Simple C path.
 It overlaps the `$D000-$FFFF` ROM/input region, and Phase 2's replacement views

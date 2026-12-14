@@ -891,6 +891,9 @@ public:
       CPUInst inst,
       const std::set<uint16_t> *dynamicOperands = nullptr,
       unsigned ioOwed = 0);
+  /// Starts a Simple C block: the CYCLES() the block prints resets the
+  /// generated s_io_owed to 0, so the next access needs no statement for 0.
+  void beginSimpleCBlock() { scIoOwed_ = 0; }
   std::string simpleCRead(CPUInst inst) const;
   static const char *simpleCReadOp(CPUInst inst);
   static const char *simpleCWriteOp(CPUInst inst);
@@ -902,6 +905,8 @@ private:
   /// Whether the current operand supports self modification.
   bool scSelfModOperand_ = false;
   bool scDynamicOperand_ = false;
+  /// The s_io_owed value the generated code holds at this point in the block.
+  unsigned scIoOwed_ = 0;
 
 private:
   /// Optional path to a JSON file with runtime data.

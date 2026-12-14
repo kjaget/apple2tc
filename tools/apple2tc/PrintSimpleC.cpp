@@ -243,6 +243,7 @@ static void emitUnitCases(
     const auto &virtualBlock = *view.block;
     const auto &instructions = *view.instructions;
     fprintf(f, "      CYCLES(0x%04x, %u);\n", virtualBlock.entry, view.cycles);
+    state.beginSimpleCBlock();
 
     if (view.begin == view.end) {
       fprintf(f, "      break;\n");
@@ -861,6 +862,7 @@ void printSimpleCBlock(FILE *f, Disas *disas, const Block &block) {
           block.addr(), block.addr(), block.endAddr() - 1, block.size());
   const unsigned total = block.baseCycles(disas);
   fprintf(f, "      CYCLES(0x%04x, %u);\n", block.addr(), total);
+  disas->beginSimpleCBlock();
 
   // Each access sees the cycles through its own instruction, so the rest of
   // the block is owed to it (see printSimpleCInst).
@@ -927,10 +929,11 @@ bool Disas::printSimpleCInst(
   // access. The interpreter does the same by charging an instruction, then
   // accessing. Without this, a speaker toggle or a disk read lands at the end
   // of its block (plan 11.22; plan 11.26 for the speaker).
-  fprintf(f, "      ");
-  if (mayAccessIoSpace(inst))
+  fprintf(f, "      /* $%04X %s */ ", pc, cpuInstName(inst.kind));
+  if (mayAccessIoSpace(inst) && ioOwed != scIoOwed_) {
     fprintf(f, "s_io_owed = %u; ", ioOwed);
-  fprintf(f, "/* $%04X %s */ ", pc, cpuInstName(inst.kind));
+    scIoOwed_ = ioOwed;
+  }
   switch (inst.kind) {
   case CPUInstKind::ADC:
     fprintf(

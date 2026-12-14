@@ -32,6 +32,7 @@ uint8_t g_debug = 0;
   do {                                                                     \
     s_cycles += (cycles);                                                  \
     s_remaining_cycles -= (cycles);                                        \
+    s_io_owed = 0;                                                         \
     if ((g_debug & DebugASM) && (!(g_debug & DebugEmu) || branchTarget)) { \
       branchTarget = false;                                                \
       debug_asm(pc);                                                       \

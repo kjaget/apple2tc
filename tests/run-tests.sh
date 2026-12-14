@@ -135,10 +135,10 @@ rm codeat-test.ir codeat-noedges-test.ir
 $a6502 selfmod-overlap.s selfmod-overlap.b33
 $apple2tc selfmod-overlap.b33 --simple-c -O3 > selfmod-overlap-test.c
 for inst in \
-  '/* $0342 STA */ poke(ram_peek16(0x0343) + s_y, s_a);' \
-  '/* $0352 STA */ poke(ram_peek16(0x0353) + s_y, s_a);' \
-  '/* $0360 STA */ poke(ram_peek16(0x0361) + s_y, s_a);' \
-  '/* $0363 STA */ poke(0x5678 + s_y, s_a);'; do
+  '/* $0342 STA */ s_io_owed = 3; poke(ram_peek16(0x0343) + s_y, s_a);' \
+  '/* $0352 STA */ s_io_owed = 3; poke(ram_peek16(0x0353) + s_y, s_a);' \
+  '/* $0360 STA */ s_io_owed = 11; poke(ram_peek16(0x0361) + s_y, s_a);' \
+  '/* $0363 STA */ s_io_owed = 6; poke(0x5678 + s_y, s_a);'; do
   if ! grep -Fq "$inst" selfmod-overlap-test.c; then
     echo "FAIL: missing expected self-modifying code output: $inst" >&2
     exit 1
@@ -301,7 +301,7 @@ PY
 $apple2tc operand-observed.b33 --simple-c \
   --run-data=operand-observed.json > language-card-generated.c
 grep -q '/\* \$0380 LDA \*/ s_a = update_nz(peek(0x0381));' language-card-generated.c
-grep -q '/\* \$03C0 LDA \*/ s_a = update_nz(peek(peek16(0x03c1)));' language-card-generated.c
+grep -q '/\* \$03C0 LDA \*/ s_io_owed = 6; s_a = update_nz(peek(peek16(0x03c1)));' language-card-generated.c
 grep -q '/\* \$D000 LDA \*/ s_a = update_nz(peek(0xd001));' language-card-generated.c
 grep -q '/\* \$0300 LDA \*/ s_a = update_nz(0x80);' language-card-generated.c
 cc -std=c11 -I../include -I. -c language-card-driver.c -o language-card-driver.o
