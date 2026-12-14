@@ -268,8 +268,8 @@ comment for exactly that reason.
 | `<param>` | a probe parameter, resolved by name |
 | `<counter>` | a script-level counter, resolved by name |
 | `a` `x` `y` `sp` `sr` `pc` | a CPU register, unless shadowed (see [name resolution](#name-resolution)) |
-| `peek8(<expr>)` | one byte read from RAM at the given address, through `ram_peek` |
-| `peek16(<expr>)` | two bytes, little-endian, through `ram_peek` |
+| `peek8(<expr>)` | one byte read from RAM at the given address, through `ram_peek`: the RAM buffer below `$D000`, the language-card bank the CPU would see from `$D000` up. No I/O is performed at any address, so `$C0xx` soft switches are not tripped |
+| `peek16(<expr>)` | two bytes, little-endian, through `ram_peek` (same rules as `peek8`) |
 | `hash(<lo>, <hi>)` | a hash of RAM `[lo, hi]`; the specific algorithm is part of the not-yet-built VM |
 | `(<expr>)` | grouping |
 | `-<expr>` `~<expr>` `!<expr>` | unary negate, bitwise NOT, logical NOT; bind tighter than any binary operator |
