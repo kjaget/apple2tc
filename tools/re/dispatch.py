@@ -43,6 +43,8 @@ KEY_READ = 0xC000
 KEY_MNEMONICS = {'LDA', 'LDX', 'LDY', 'BIT', 'CMP'}
 COMPARE_MNEMONICS = {'CMP', 'CPX', 'CPY'}
 KEYS_BUDGET = 48
+# Split tables: hi candidates tried per lo start (see cmd_ptrtab).
+SPLIT_CANDIDATES = 16
 JSR_REACH = 32
 OPS = op6502.OPS
 
@@ -331,33 +333,47 @@ def cmd_ptrtab(view, _rows, claimed, starts):
     for word in good:
         hi_for_lo.setdefault(word & 0xFF, set()).add(word >> 8)
     masks = [bytearray(0x2000) for _ in range(256)]
+    free = bytearray(0x2000)
     for addr in range(0x10000):
         if not blocked(addr):
             masks[view.mem[addr]][addr >> 3] |= 1 << (addr & 7)
+            free[addr >> 3] |= 1 << (addr & 7)
     hi_bits = [int.from_bytes(mask, 'little') for mask in masks]
+    free_bits = int.from_bytes(free, 'little')
+    capped_starts = 0
     cache = {}
 
-    def candidates_for(lo_value):
-        """Bitset of addresses q with a hi byte that makes a good word with lo_value."""
-        if lo_value not in cache:
-            bits = 0
-            for h in hi_for_lo.get(lo_value, ()):
-                bits |= hi_bits[h]
-            cache[lo_value] = bits
-        return cache[lo_value]
+    def candidates_for(lo_value, index):
+        """Bitset of q such that q + index has a hi byte making a good word with lo_value."""
+        key = (lo_value, index)
+        if key not in cache:
+            if index == 0:
+                bits = 0
+                for h in hi_for_lo.get(lo_value, ()):
+                    bits |= hi_bits[h]
+            else:
+                bits = candidates_for(lo_value, 0) >> index
+            cache[key] = bits
+        return cache[key]
 
     for p in range(0x10000):
         if blocked(p) or p + 3 > 0xFFFF:
             continue
-        cand = candidates_for(view.mem[p])
+        cand = candidates_for(view.mem[p], 0)
         for i in range(1, 4):
-            cand &= candidates_for(view.mem[p + i]) >> i
+            cand &= candidates_for(view.mem[p + i], i)
+        cand &= free_bits
+        tried = 0
         while cand:
+            if tried == SPLIT_CANDIDATES:
+                capped_starts += 1
+                break
             low = cand & -cand
             q = low.bit_length() - 1
             cand ^= low
-            if q == p or blocked(q):
+            if q == p:
                 continue
+            tried += 1
             count = split_run(view, blocked, good, p, q)
             if count >= 4:
                 added = 0
@@ -375,6 +391,9 @@ def cmd_ptrtab(view, _rows, claimed, starts):
                 out.append(('table', q, q + count - 1,
                             f'ptrtab split-hi count={count} seeds={added}'))
                 break
+    if capped_starts:
+        print(f'dispatch ptrtab: {capped_starts} lo starts had more than {SPLIT_CANDIDATES} '
+              f'hi candidates; the rest were not tried', file=sys.stderr)
     return out, seeds
 
 
