@@ -5,6 +5,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 lm="$here/../tools/re/loadmap.py"
+kb="$here/../tools/re/kb.py"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -69,5 +70,211 @@ set -e
 head -n 2 "$tmp/log" >"$tmp/empty"
 out=$("$lm" snapframes "$tmp/empty")
 [ -z "$out" ] || fail "snapframes on an empty log printed: $out"
+
+# ---- T5: locate ----------------------------------------------------------
+# Two synthetic images, a knowledge base made by kb.py, a log, and snapshots
+# made by hand. Each event tests one case; the comments say which.
+python3 - "$tmp" <<'GEN'
+import hashlib
+import pathlib
+import sys
+
+out = pathlib.Path(sys.argv[1])
+
+def sector(tag):
+    return b"".join(hashlib.sha256(f"{tag}:{i}".encode()).digest() for i in range(8))
+
+def image(name):
+    data = bytearray()
+    for t in range(35):
+        for s in range(16):
+            if name == "x" and (t, s) == (0, 0):
+                data += bytes(256)               # uniform: all zeros
+            else:
+                data += sector(f"{name}{t}.{s}")
+    return bytes(data)
+
+X = image("x")
+Y = image("y")
+(out / "x.dsk").write_bytes(X)
+(out / "y.dsk").write_bytes(Y)
+
+def xs(t, s):
+    return X[(t * 16 + s) * 256:(t * 16 + s + 1) * 256]
+
+def ys(t, s):
+    return Y[(t * 16 + s) * 256:(t * 16 + s + 1) * 256]
+
+(out / "snap").mkdir()
+# Frame 3 has T01 S02 at $0A00. Frame 8 has it at $0800. An event at frame 5
+# must use frame 8, so it must come out at $0800.
+ram3 = bytearray(65536)
+ram3[0x0A00:0x0B00] = xs(1, 2)
+(out / "snap" / "00000003.ram").write_bytes(bytes(ram3))
+(out / "snap" / "00000003.lc").write_bytes(bytes(16384))
+
+ram8 = bytearray(65536)
+ram8[0x0800:0x0900] = xs(1, 2)     # located, ordinary address
+ram8[0x1234:0x1334] = xs(1, 3)     # located, odd address
+ram8[0x2000:0x2100] = xs(1, 4)     # ambiguous: two copies
+ram8[0x3000:0x3100] = xs(1, 4)
+ram8[0x0400:0x0500] = ys(0, 5)     # located on the other disk
+# T01 S05 is deliberately not put anywhere: absent.
+lc8 = bytearray(16384)
+lc8[0x1000:0x1100] = xs(1, 6)      # bank 2 at $D000 (offset 4096)
+lc8[0x2100:0x2200] = xs(1, 7)      # high half at $E100 (offset 8192 + 256)
+(out / "snap" / "00000008.ram").write_bytes(bytes(ram8))
+(out / "snap" / "00000008.lc").write_bytes(bytes(lc8))
+
+# Log: (frame, image, track, logical sector). Cycles are frame * 1000.
+phys = [0x0, 0xD, 0xB, 0x9, 0x7, 0x5, 0x3, 0x1, 0xE, 0xC, 0xA, 0x8, 0x6, 0x4, 0x2, 0xF]
+events = [
+    (5, "x.dsk", 1, 2), (5, "x.dsk", 1, 3), (6, "x.dsk", 1, 4), (6, "x.dsk", 1, 5),
+    (7, "x.dsk", 1, 6), (7, "x.dsk", 1, 7), (8, "y.dsk", 0, 5),
+    (9, "x.dsk", 0, 0),                # uniform
+    (20, "x.dsk", 2, 0),               # after the last snapshot
+]
+with open(out / "log", "w", encoding="ascii", newline="\n") as f:
+    f.write("# a2host disk log v1\n")
+    f.write("frame\tcycle\tdrive\timage\ttrack\tsector\tphys\n")
+    for frame, image_name, track, sec in events:
+        f.write(f"{frame}\t{frame * 1000}\t1\t{image_name}\t{track:02X}\t{sec:02X}\t{phys[sec]:02X}\n")
+GEN
+
+kbt="$tmp/kb5"
+"$kb" init --kb "$kbt" x="$tmp/x.dsk" y="$tmp/y.dsk" >/dev/null
+"$lm" locate --kb "$kbt" --recording syn --log "$tmp/log" --snap "$tmp/snap" \
+  --out "$tmp/loads5.tsv" x="$tmp/x.dsk" y="$tmp/y.dsk" 2>"$tmp/err5b" ||
+  fail "locate exited $?"
+
+# The stderr summary.
+[ "$(cat "$tmp/err5b")" = "locate: 9 events, 5 located, 1 uniform, 1 absent, 1 ambiguous, 1 no-snapshot" ] ||
+  fail "locate summary: $(cat "$tmp/err5b")"
+
+# The rows, exactly.
+want=$'recording\tframe\tcycle\tgroup\tdisk\ttrack\tsector\tram_lo\tram_hi\tbank\tevidence
+syn\t5\t5000\tb1\tx\t01\t02\t0800\t08FF\tmain\tsnap:8
+syn\t5\t5000\tb1\tx\t01\t03\t1234\t1333\tmain\tsnap:8
+syn\t6\t6000\tb1\tx\t01\t04\t-\t-\t-\tambiguous:2
+syn\t6\t6000\tb1\tx\t01\t05\t-\t-\t-\tabsent
+syn\t7\t7000\tb1\tx\t01\t06\tD000\tD0FF\tlc2\tsnap:8
+syn\t7\t7000\tb1\tx\t01\t07\tE100\tE1FF\thi\tsnap:8
+syn\t8\t8000\tb1\ty\t00\t05\t0400\t04FF\tmain\tsnap:8
+syn\t9\t9000\tb1\tx\t00\t00\t-\t-\t-\tuniform
+syn\t20\t20000\tb1\tx\t02\t00\t-\t-\t-\tno-snapshot'
+[ "$(cat "$tmp/loads5.tsv")" = "$want" ] || fail "loads.tsv from locate: $(cat "$tmp/loads5.tsv")"
+
+# A missing .lc is refused.
+mkdir "$tmp/snapbad"
+cp "$tmp/snap/00000008.ram" "$tmp/snapbad/"
+set +e
+"$lm" locate --kb "$kbt" --recording syn --log "$tmp/log" --snap "$tmp/snapbad" \
+  --out "$tmp/x.tsv" x="$tmp/x.dsk" y="$tmp/y.dsk" >/dev/null 2>&1
+rc=$?
+set -e
+[ "$rc" -eq 2 ] || fail "locate with a missing .lc exited $rc, expected 2"
+
+# An image that is not the one the knowledge base describes is refused.
+cp "$tmp/x.dsk" "$tmp/x-changed.dsk"
+printf '\x01' | dd of="$tmp/x-changed.dsk" bs=1 seek=5000 conv=notrunc status=none
+set +e
+"$lm" locate --kb "$kbt" --recording syn --log "$tmp/log" --snap "$tmp/snap" \
+  --out "$tmp/x.tsv" x="$tmp/x-changed.dsk" y="$tmp/y.dsk" >/dev/null 2>&1
+rc=$?
+set -e
+[ "$rc" -eq 2 ] || fail "locate with a changed image exited $rc, expected 2"
+
+# ---- T6: apply and report ------------------------------------------------
+# Uses the T5 knowledge base (copied) and the T5 locate output.
+kb6="$tmp/kb6"
+cp -r "$kbt" "$kb6"
+
+out=$("$lm" apply --kb "$kb6" "$tmp/loads5.tsv")
+[ "$out" = "apply: 9 loads rows added, 1 overlays added, 9 sectors changed" ] ||
+  fail "apply first run: $out"
+[ "$(wc -l < "$kb6/loads.tsv")" -eq 10 ] || fail "loads.tsv has $(wc -l < "$kb6/loads.tsv") lines, expected 10"
+
+# The overlay: distinct sectors sorted by disk, track, sector, runs as ranges.
+want_ov=$'overlay\tcontent_hash\tram_lo\tram_hi\tbank\tsource_sectors\tevidence
+L01\t-\t0400\t1333\tmain\tx:00:00,x:01:02-07,x:02:00,y:00:05\tP1:syn'
+[ "$(cat "$kb6/overlays.tsv")" = "$want_ov" ] || fail "overlays.tsv: $(cat "$kb6/overlays.tsv")"
+
+# Sectors: the nine read ones are loaded and point at L01; the rest are unread.
+python3 - "$kb6/sectors.tsv" <<'CHK' || fail "sectors.tsv after apply"
+import sys
+read = {("x", "00", "00"), ("x", "01", "02"), ("x", "01", "03"), ("x", "01", "04"),
+        ("x", "01", "05"), ("x", "01", "06"), ("x", "01", "07"), ("x", "02", "00"),
+        ("y", "00", "05")}
+rows = [line.split("\t") for line in open(sys.argv[1], encoding="utf-8").read().split("\n")[1:] if line]
+for r in rows:
+    key = (r[0], r[1], r[2])
+    if key in read:
+        assert r[7] == "loaded" and r[8] == "L01" and r[9] == "observed" and r[10] == "loads.tsv", r
+    else:
+        assert r[7] == "unread" and r[8] == "-" and r[9] == "-" and r[10] == "-", r
+assert sum(1 for r in rows if (r[0], r[1], r[2]) in read) == 9
+CHK
+
+# The report, before any second recording.
+report_want=$'x: sectors=560 uniform=1 read=8 read_located=4 read_unlocated_nonuniform=3 unread_nonuniform=552
+y: sectors=560 uniform=0 read=1 read_located=1 read_unlocated_nonuniform=0 unread_nonuniform=559'
+[ "$("$lm" report --kb "$kb6")" = "$report_want" ] || fail "report: $("$lm" report --kb "$kb6")"
+want_list=$'x\t01\t04\tambiguous:2\nx\t01\t05\tabsent\nx\t02\t00\tno-snapshot'
+[ "$("$lm" report --kb "$kb6" --list-unlocated | tail -n 3)" = "$want_list" ] || fail "report --list-unlocated"
+
+# Applying the same files again changes nothing.
+cp "$kb6/loads.tsv" "$tmp/b.loads"; cp "$kb6/overlays.tsv" "$tmp/b.ov"; cp "$kb6/sectors.tsv" "$tmp/b.sec"
+out=$("$lm" apply --kb "$kb6" "$tmp/loads5.tsv")
+[ "$out" = "apply: 0 loads rows added, 0 overlays added, 0 sectors changed" ] || fail "apply again: $out"
+cmp -s "$tmp/b.loads" "$kb6/loads.tsv" && cmp -s "$tmp/b.ov" "$kb6/overlays.tsv" &&
+  cmp -s "$tmp/b.sec" "$kb6/sectors.tsv" || fail "apply again changed a file"
+
+# A second recording with the same sector set reuses L01 and adds its name.
+sed 's/^syn\t/syn2\t/' "$tmp/loads5.tsv" >"$tmp/loads-syn2.tsv"
+out=$("$lm" apply --kb "$kb6" "$tmp/loads-syn2.tsv")
+[ "$out" = "apply: 9 loads rows added, 0 overlays added, 0 sectors changed" ] || fail "apply syn2: $out"
+[ "$(tail -n 1 "$kb6/overlays.tsv")" = $'L01\t-\t0400\t1333\tmain\tx:00:00,x:01:02-07,x:02:00,y:00:05\tP1:syn,syn2' ] ||
+  fail "overlay evidence after syn2: $(tail -n 1 "$kb6/overlays.tsv")"
+
+# A third recording whose located range differs: a conflict, and the overlay is left alone.
+python3 - "$tmp/loads5.tsv" "$tmp/loads-syn3.tsv" <<'SYN3'
+import sys
+src, dst = sys.argv[1], sys.argv[2]
+lines = open(src, encoding="utf-8").read().split("\n")
+out = []
+for line in lines:
+    if line.startswith("syn\t"):
+        f = line.split("\t")
+        f[0] = "syn3"
+        if f[4] == "y":
+            f[7], f[8] = "0500", "05FF"
+        line = "\t".join(f)
+    out.append(line)
+open(dst, "w", encoding="utf-8", newline="\n").write("\n".join(out))
+SYN3
+set +e
+out=$("$lm" apply --kb "$kb6" "$tmp/loads-syn3.tsv" 2>"$tmp/err6c")
+rc=$?
+set -e
+[ "$rc" -eq 0 ] || fail "apply with a conflict exited $rc"
+[ "$(cat "$tmp/err6c")" = "CONFLICT overlay L01: range main:0400-1333 differs from main:0500-1333" ] ||
+  fail "conflict message: $(cat "$tmp/err6c")"
+[ "$out" = "apply: 9 loads rows added, 0 overlays added, 0 sectors changed" ] || fail "apply syn3: $out"
+[ "$(tail -n 1 "$kb6/overlays.tsv")" = $'L01\t-\t0400\t1333\tmain\tx:00:00,x:01:02-07,x:02:00,y:00:05\tP1:syn,syn2' ] ||
+  fail "conflict changed the overlay row"
+
+# A # line in any of the three files: refused with status 1, nothing changed.
+kb8="$tmp/kb8"
+cp -r "$kbt" "$kb8"
+"$lm" apply --kb "$kb8" "$tmp/loads5.tsv" >/dev/null
+printf '# a note\n' >>"$kb8/sectors.tsv"
+cp "$kb8/loads.tsv" "$tmp/c.loads"; cp "$kb8/overlays.tsv" "$tmp/c.ov"; cp "$kb8/sectors.tsv" "$tmp/c.sec"
+set +e
+"$lm" apply --kb "$kb8" "$tmp/loads-syn2.tsv" >/dev/null 2>&1
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "apply with a # line exited $rc, expected 1"
+cmp -s "$tmp/c.loads" "$kb8/loads.tsv" && cmp -s "$tmp/c.ov" "$kb8/overlays.tsv" &&
+  cmp -s "$tmp/c.sec" "$kb8/sectors.tsv" || fail "apply with a # line changed a file"
 
 echo "re-loadmap-test: ok"

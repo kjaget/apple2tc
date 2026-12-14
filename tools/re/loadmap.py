@@ -8,10 +8,17 @@ is section 3 of docs/plans/2026-12-14-eos-p1-load-map-plan.md.
 Subcommands:
   bursts     group the events of a disk log into bursts
   snapframes list the frames to take RAM snapshots at
+  locate     find where each read sector is in the RAM snapshots
+  apply      merge locate output into the knowledge base
+  report     how much of each disk the recordings read
 """
 
 import argparse
+import bisect
 import collections
+import hashlib
+import os
+import re
 import sys
 
 import kb
@@ -90,6 +97,341 @@ def cmd_snapframes(args):
     return 0
 
 
+# Bursts are split with this gap when locate gives them their group numbers.
+LOCATE_GAP = 60
+# A RAM snapshot is 64 KiB; the language-card file is 16 KiB (section 3.2).
+SNAP_RAM_SIZE = 0x10000
+SNAP_LC_SIZE = 0x4000
+# locate stops counting matches of one sector at this many.
+MAX_HITS = 16
+SECTOR_SIZE = kb.SECTOR_SIZE
+
+
+def read_disks(kb_dir):
+    """Return the rows of DIR/disks.tsv; exit 2 if it is missing or malformed."""
+    path = os.path.join(kb_dir, 'disks.tsv')
+    if not os.path.exists(path):
+        kb.die(f'error: {path}: missing', 2)
+    header, rows = kb.read_tsv(path)
+    if header != kb.DISKS_HEADER:
+        kb.die(f'error: {path}: header is not the one in section 3.1', 2)
+    return rows
+
+
+def read_images(kb_dir, disk_rows, pairs):
+    """Return {disk id: image bytes} for the ID=PATH arguments; exit 2 on any mismatch."""
+    given = dict(kb.parse_disk_args(pairs))
+    known = [row[0] for row in disk_rows]
+    missing = [disk_id for disk_id in known if disk_id not in given]
+    unknown = [disk_id for disk_id in given if disk_id not in known]
+    if missing:
+        kb.die(f'error: no ID=PATH given for: {" ".join(missing)}', 2)
+    if unknown:
+        kb.die(f'error: ID not in {os.path.join(kb_dir, "disks.tsv")}: {" ".join(unknown)}', 2)
+    images = {}
+    for disk_id, file_name, nbytes, sha, _fmt in disk_rows:
+        path = given[disk_id]
+        data = kb.read_file_or_none(path)
+        if data is None:
+            kb.die(f'error: {path}: cannot read', 2)
+        if str(len(data)) != nbytes or hashlib.sha256(data).hexdigest() != sha:
+            kb.die(f'error: {path}: is not the image {disk_id} ({file_name}) that '
+                   f'{kb_dir} describes', 2)
+        images[disk_id] = data
+    return images
+
+
+class Snapshots:
+    """The RAM snapshots in one directory, read on demand (one kept in memory)."""
+
+    def __init__(self, snap_dir):
+        if not os.path.isdir(snap_dir):
+            kb.die(f'error: {snap_dir}: not a directory', 2)
+        self.dir = snap_dir
+        self.frames = []
+        for name in sorted(os.listdir(snap_dir)):
+            match = re.fullmatch(r'(\d{8})\.ram', name)
+            if not match:
+                continue
+            lc = os.path.join(snap_dir, match.group(1) + '.lc')
+            if not os.path.exists(lc):
+                kb.die(f'error: {os.path.join(snap_dir, name)} has no .lc file', 2)
+            self.frames.append(int(match.group(1)))
+        self.frames.sort()
+        self._loaded = None
+
+    def at_or_after(self, frame):
+        """The smallest snapshot frame >= frame, or None."""
+        index = bisect.bisect_left(self.frames, frame)
+        return self.frames[index] if index < len(self.frames) else None
+
+    def regions(self, frame):
+        """Return [(bank, base address, bytes)] for the searchable RAM of one snapshot."""
+        if self._loaded is None or self._loaded[0] != frame:
+            base = os.path.join(self.dir, f'{frame:08d}')
+            ram = kb.read_file_or_none(base + '.ram')
+            lc = kb.read_file_or_none(base + '.lc')
+            if ram is None or len(ram) != SNAP_RAM_SIZE:
+                kb.die(f'error: {base}.ram is not a {SNAP_RAM_SIZE}-byte snapshot', 2)
+            if lc is None or len(lc) != SNAP_LC_SIZE:
+                kb.die(f'error: {base}.lc is not a {SNAP_LC_SIZE}-byte snapshot', 2)
+            regions = [
+                ('main', 0x0000, ram[0x0000:0xC000]),
+                ('lc1', 0xD000, lc[0x0000:0x1000]),
+                ('lc2', 0xD000, lc[0x1000:0x2000]),
+                ('hi', 0xE000, lc[0x2000:0x4000]),
+            ]
+            self._loaded = (frame, regions)
+        return self._loaded[1]
+
+
+def find_sector(content, regions):
+    """Return [(bank, address)] for each place content occurs, up to MAX_HITS."""
+    hits = []
+    for bank, base, data in regions:
+        start = 0
+        while len(hits) < MAX_HITS:
+            pos = data.find(content, start)
+            if pos < 0:
+                break
+            hits.append((bank, base + pos))
+            start = pos + 1
+    return hits
+
+
+def cmd_locate(args):
+    disk_rows = read_disks(args.kb)
+    images = read_images(args.kb, disk_rows, args.disks)
+    file_to_disk = {row[1]: row[0] for row in disk_rows}
+    events = read_disk_log(args.log)
+    snaps = Snapshots(args.snap)
+
+    groups = []
+    for number, burst in enumerate(split_bursts(events, LOCATE_GAP), start=1):
+        groups.extend([number] * len(burst))
+
+    rows = []
+    counts = collections.Counter()
+    for event, group in zip(events, groups):
+        if event.image not in file_to_disk:
+            kb.die(f'error: log image {event.image!r} is not a file in disks.tsv', 2)
+        disk_id = file_to_disk[event.image]
+        if not (0 <= event.track < kb.TRACKS and 0 <= event.sector < kb.SECTORS_PER_TRACK):
+            kb.die(f'error: log event at frame {event.frame} has a track or sector out of range',
+                   2)
+        offset = (event.track * kb.SECTORS_PER_TRACK + event.sector) * SECTOR_SIZE
+        content = images[disk_id][offset:offset + SECTOR_SIZE]
+
+        ram_lo = ram_hi = bank = '-'
+        if content == bytes([content[0]]) * SECTOR_SIZE:
+            evidence = 'uniform'
+        else:
+            frame = snaps.at_or_after(event.frame)
+            if frame is None:
+                evidence = 'no-snapshot'
+            else:
+                hits = find_sector(content, snaps.regions(frame))
+                if not hits:
+                    evidence = 'absent'
+                elif len(hits) > 1:
+                    evidence = f'ambiguous:{len(hits)}'
+                else:
+                    bank, address = hits[0]
+                    ram_lo = f'{address:04X}'
+                    ram_hi = f'{address + SECTOR_SIZE - 1:04X}'
+                    evidence = f'snap:{frame}'
+        counts[evidence.split(':')[0]] += 1
+        rows.append([args.recording, str(event.frame), str(event.cycle), f'b{group}', disk_id,
+                     f'{event.track:02X}', f'{event.sector:02X}', ram_lo, ram_hi, bank, evidence])
+
+    kb.write_tsv(args.out, kb.HEADER_ONLY_FILES['loads.tsv'], rows)
+    located = sum(1 for row in rows if row[7] != '-')
+    print(f'locate: {len(events)} events, {located} located, {counts["uniform"]} uniform, '
+          f'{counts["absent"]} absent, {counts["ambiguous"]} ambiguous, '
+          f'{counts["no-snapshot"]} no-snapshot', file=sys.stderr)
+    return 0
+
+
+OVERLAY_HEADER = kb.HEADER_ONLY_FILES['overlays.tsv']
+LOADS_HEADER = kb.HEADER_ONLY_FILES['loads.tsv']
+
+
+def refuse_comment_lines(path):
+    """Exit 1 if a knowledge-base file has a # line: rewriting it would drop that line."""
+    with open(path, encoding='utf-8') as f:
+        for line in f:
+            if line.startswith('#'):
+                kb.die(f'error: {path}: has a line that starts with #; apply would drop it. '
+                       'Remove that line first', 1)
+
+
+def read_table(path, header):
+    """Return the data rows of a knowledge-base TSV whose header must be `header`."""
+    if not os.path.exists(path):
+        kb.die(f'error: {path}: missing', 2)
+    head, rows = kb.read_tsv(path)
+    if head != header:
+        kb.die(f'error: {path}: header is not the one in the knowledge base', 2)
+    for row in rows:
+        if len(row) != len(header):
+            kb.die(f'error: {path}: malformed row {row!r}', 2)
+    return rows
+
+
+def source_sectors(burst_rows, disk_order):
+    """The section 3.4 text for the distinct sectors of a burst, e.g. d1:01:00-0F,d1:02:09."""
+    keys = sorted({(r[4], r[5], r[6]) for r in burst_rows},
+                  key=lambda k: (disk_order.get(k[0], len(disk_order)), k[1], k[2]))
+    for disk_id, _track, _sector in keys:
+        if disk_id not in disk_order:
+            kb.die(f'error: loads row names disk {disk_id!r}, which is not in disks.tsv', 2)
+    parts = []
+    i = 0
+    while i < len(keys):
+        disk_id, track, first = keys[i]
+        j = i
+        while (j + 1 < len(keys) and keys[j + 1][0] == disk_id and keys[j + 1][1] == track
+               and int(keys[j + 1][2], 16) == int(keys[j][2], 16) + 1):
+            j += 1
+        last = keys[j][2]
+        parts.append(f'{disk_id}:{track}:{first}' if j == i else f'{disk_id}:{track}:{first}-{last}')
+        i = j + 1
+    return ','.join(parts)
+
+
+def bounding_range(located):
+    """(bank, ram_lo, ram_hi) of the located rows in the bank holding most of them, or None.
+
+    Ties go to the bank that appears first in the rows.
+    """
+    if not located:
+        return None
+    counts = collections.Counter(row[9] for row in located)
+    banks = list(dict.fromkeys(row[9] for row in located))
+    best = max(banks, key=lambda bank: counts[bank])
+    in_bank = [row for row in located if row[9] == best]
+    return best, min(row[7] for row in in_bank), max(row[8] for row in in_bank)
+
+
+def range_text(rng):
+    bank, lo, hi = rng
+    return f'{bank}:{lo}-{hi}'
+
+
+def cmd_apply(args):
+    kb_dir = args.kb
+    disk_order = {row[0]: i for i, row in enumerate(read_disks(kb_dir))}
+    loads_path = os.path.join(kb_dir, 'loads.tsv')
+    overlays_path = os.path.join(kb_dir, 'overlays.tsv')
+    sectors_path = os.path.join(kb_dir, 'sectors.tsv')
+    for path in (loads_path, overlays_path, sectors_path):
+        refuse_comment_lines(path)
+
+    loads = read_table(loads_path, LOADS_HEADER)
+    overlays = read_table(overlays_path, OVERLAY_HEADER)
+    sectors = read_table(sectors_path, kb.SECTORS_HEADER)
+
+    load_keys = {(r[0], r[1], r[4], r[5], r[6], r[7]) for r in loads}
+    overlay_by_source = {row[5]: row for row in overlays}
+    next_number = max([int(row[0][1:]) for row in overlays] or [0]) + 1
+    sector_index = {(r[0], r[1], r[2]): i for i, r in enumerate(sectors)}
+
+    added = 0
+    new_overlays = 0
+    for path in args.loads:
+        rows = read_table(path, LOADS_HEADER)
+        bursts = collections.OrderedDict()
+        for row in rows:
+            bursts.setdefault((row[0], row[3]), []).append(row)
+
+        for (recording, _group), burst_rows in bursts.items():
+            source = source_sectors(burst_rows, disk_order)
+            rng = bounding_range([row for row in burst_rows if row[7] != '-'])
+            overlay = overlay_by_source.get(source)
+            if overlay is None:
+                overlay_id = f'L{next_number:02d}'
+                next_number += 1
+                overlay = [overlay_id, '-', '-', '-', '-', source, f'P1:{recording}']
+                if rng:
+                    overlay[2], overlay[3], overlay[4] = rng[1], rng[2], rng[0]
+                overlays.append(overlay)
+                overlay_by_source[source] = overlay
+                new_overlays += 1
+            elif rng and overlay[2] != '-' and (overlay[4], overlay[2], overlay[3]) != rng:
+                # A different range is a conflict: report it, and leave the row alone.
+                print(f'CONFLICT overlay {overlay[0]}: range {range_text((overlay[4], overlay[2], overlay[3]))}'
+                      f' differs from {range_text(rng)}', file=sys.stderr)
+            else:
+                if recording not in overlay[6].split(':', 1)[-1].split(','):
+                    overlay[6] += ',' + recording
+                if rng and overlay[2] == '-':
+                    overlay[2], overlay[3], overlay[4] = rng[1], rng[2], rng[0]
+
+            for row in burst_rows:
+                key = (row[0], row[1], row[4], row[5], row[6], row[7])
+                if key in load_keys:
+                    continue
+                load_keys.add(key)
+                loads.append(row[:3] + [overlay[0]] + row[4:])
+                added += 1
+
+    changed = set()
+    for row in loads:
+        index = sector_index.get((row[4], row[5], row[6]))
+        if index is None:
+            kb.die(f'error: loads row for disk {row[4]} T{row[5]} S{row[6]} has no sectors.tsv row', 2)
+        sector = sectors[index]
+        if sector[7] == 'unread':
+            sector[7], sector[9], sector[10] = 'loaded', 'observed', 'loads.tsv'
+            changed.add(index)
+        if sector[8] == '-':
+            sector[8] = row[3]
+            changed.add(index)
+
+    kb.write_tsv(overlays_path, OVERLAY_HEADER, overlays)
+    kb.write_tsv(loads_path, LOADS_HEADER, loads)
+    kb.write_tsv(sectors_path, kb.SECTORS_HEADER, sectors)
+    print(f'apply: {added} loads rows added, {new_overlays} overlays added, '
+          f'{len(changed)} sectors changed')
+    return 0
+
+
+def cmd_report(args):
+    disks = read_disks(args.kb)
+    sectors = read_table(os.path.join(args.kb, 'sectors.tsv'), kb.SECTORS_HEADER)
+    loads = read_table(os.path.join(args.kb, 'loads.tsv'), LOADS_HEADER)
+
+    evidence = collections.defaultdict(list)
+    located = set()
+    for row in loads:
+        key = (row[4], row[5], row[6])
+        evidence[key].append(row[10])
+        if row[7] != '-':
+            located.add(key)
+
+    unlocated_lines = []
+    for disk_row in disks:
+        disk_id = disk_row[0]
+        rows = [s for s in sectors if s[0] == disk_id]
+        read_rows = [s for s in rows if (s[0], s[1], s[2]) in evidence]
+        uniform = sum(1 for s in rows if s[6] != '-')
+        read_located = sum(1 for s in read_rows if (s[0], s[1], s[2]) in located)
+        unlocated = [s for s in read_rows if s[6] == '-' and (s[0], s[1], s[2]) not in located]
+        unread_nonuniform = sum(1 for s in rows
+                                if (s[0], s[1], s[2]) not in evidence and s[6] == '-')
+        print(f'{disk_id}: sectors={len(rows)} uniform={uniform} read={len(read_rows)} '
+              f'read_located={read_located} read_unlocated_nonuniform={len(unlocated)} '
+              f'unread_nonuniform={unread_nonuniform}')
+        for s in unlocated:
+            unlocated_lines.append(f'{s[0]}\t{s[1]}\t{s[2]}\t'
+                                   + '/'.join(evidence[(s[0], s[1], s[2])]))
+
+    if args.list_unlocated:
+        for line in unlocated_lines:
+            print(line)
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         description='Load map: bursts of disk reads, snapshot frames, and where sectors landed.')
@@ -112,6 +454,28 @@ def build_parser():
     p_snap.add_argument('--max', type=int, default=2000, metavar='N',
                         help='refuse to print more than N frames (default 2000)')
     p_snap.set_defaults(func=cmd_snapframes)
+
+    p_locate = sub.add_parser('locate', help='find where each read sector is in RAM')
+    p_locate.add_argument('--kb', required=True, metavar='DIR', help='knowledge-base directory')
+    p_locate.add_argument('--recording', required=True, metavar='ID', help='recording id')
+    p_locate.add_argument('--log', required=True, metavar='LOG', help='disk log of the recording')
+    p_locate.add_argument('--snap', required=True, metavar='SNAPDIR',
+                          help='directory of the recording\'s RAM snapshots')
+    p_locate.add_argument('--out', required=True, metavar='FILE', help='loads.tsv-format output')
+    p_locate.add_argument('disks', nargs='+', metavar='ID=IMAGE', help='disk id and image path')
+    p_locate.set_defaults(func=cmd_locate)
+
+    p_apply = sub.add_parser('apply', help='merge locate output into the knowledge base')
+    p_apply.add_argument('--kb', required=True, metavar='DIR', help='knowledge-base directory')
+    p_apply.add_argument('loads', nargs='+', metavar='LOADS_FILE',
+                         help='locate output, applied in the order given')
+    p_apply.set_defaults(func=cmd_apply)
+
+    p_report = sub.add_parser('report', help='how much of each disk the recordings read')
+    p_report.add_argument('--kb', required=True, metavar='DIR', help='knowledge-base directory')
+    p_report.add_argument('--list-unlocated', action='store_true',
+                          help='also list the read, non-uniform sectors that have no location')
+    p_report.set_defaults(func=cmd_report)
     return parser
 
 
