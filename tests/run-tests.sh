@@ -2032,4 +2032,5 @@ fi
 
 rm -rf mcp-tmp
 
+bash re-kb-test.sh
 echo "Success!"

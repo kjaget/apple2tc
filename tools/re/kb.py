@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Knowledge-base tool for reverse engineering Apple II programs.
+
+This script is general: it works for any game or program on a 16-sector
+DOS 3.3 disk image (143360 bytes). It records facts about the images in
+tab-separated files under a knowledge-base directory (see the layout in
+docs/decompiling/reverse-engineering.md). The first user is EOS; see
+docs/plans/2026-12-14-eos-understanding-plan.md (P0) and
+docs/plans/2026-12-14-eos-p0-knowledge-base-plan.md.
+
+Subcommands:
+  init   create a knowledge base from .dsk images
+  check  verify the images against an existing knowledge base
+"""
+
+import argparse
+import hashlib
+import os
+import re
+import sys
+
+DSK_SIZE = 143360
+TRACKS = 35
+SECTORS_PER_TRACK = 16
+SECTOR_SIZE = 256
+DISK_FORMAT = 'dsk-dos33'
+
+# DOS 3.3 logical sector -> physical sector (same table as
+# dos33_logical_to_phys in lib/a2io/disk2_tables.h).
+DOS33_LOGICAL_TO_PHYS = [0x0, 0xD, 0xB, 0x9, 0x7, 0x5, 0x3, 0x1,
+                         0xE, 0xC, 0xA, 0x8, 0x6, 0x4, 0x2, 0xF]
+
+DISKS_HEADER = ['disk', 'file', 'bytes', 'sha256', 'format']
+SECTORS_HEADER = ['disk', 'track', 'sector', 'phys', 'offset', 'hash', 'fill',
+                  'class', 'overlay', 'confidence', 'evidence']
+# Files that init creates with only their header line (section 3.3).
+HEADER_ONLY_FILES = {
+    'loads.tsv': ['recording', 'cycle', 'disk', 'track', 'sector', 'ram_lo',
+                  'ram_hi', 'bank', 'evidence'],
+    'overlays.tsv': ['overlay', 'content_hash', 'ram_lo', 'ram_hi', 'bank',
+                     'source_sectors', 'evidence'],
+    'labels.tsv': ['key', 'kind', 'name', 'confidence', 'evidence', 'comment'],
+    'vars.tsv': ['addr', 'width', 'name', 'meaning', 'confidence', 'evidence'],
+}
+
+ID_RE = re.compile(r'[A-Za-z0-9_-]+')
+
+
+def die(message, status):
+    print(message, file=sys.stderr)
+    sys.exit(status)
+
+
+def parse_disk_args(args):
+    """Return [(id, path)] for ID=PATH arguments; exit 2 on bad input."""
+    disks = []
+    seen = set()
+    for arg in args:
+        if '=' not in arg:
+            die(f'error: expected ID=PATH, got {arg!r}', 2)
+        disk_id, path = arg.split('=', 1)
+        if not ID_RE.fullmatch(disk_id):
+            die(f'error: bad disk id {disk_id!r} (use letters, digits, _ and -)', 2)
+        if disk_id in seen:
+            die(f'error: disk id {disk_id!r} given more than once', 2)
+        seen.add(disk_id)
+        disks.append((disk_id, path))
+    return disks
+
+
+def read_dsk(path):
+    """Return the bytes of a .dsk image; exit 1 if it is not one."""
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        size = None
+    if size != DSK_SIZE:
+        die(f'error: {path}: not a {DSK_SIZE}-byte .dsk image', 1)
+    with open(path, 'rb') as f:
+        return f.read()
+
+
+def sector_rows(disk_id, data):
+    """Return the sectors.tsv rows (section 3.2) for one disk image."""
+    rows = []
+    for track in range(TRACKS):
+        for sector in range(SECTORS_PER_TRACK):
+            offset = (track * SECTORS_PER_TRACK + sector) * SECTOR_SIZE
+            chunk = data[offset:offset + SECTOR_SIZE]
+            phys = DOS33_LOGICAL_TO_PHYS[sector]
+            digest = hashlib.sha256(chunk).hexdigest()[:16]
+            if chunk == bytes([chunk[0]]) * SECTOR_SIZE:
+                fill = f'{chunk[0]:02X}'
+            else:
+                fill = '-'
+            rows.append([disk_id, f'{track:02X}', f'{sector:02X}', f'{phys:02X}',
+                         f'{offset:05X}', digest, fill, 'unread', '-', '-', '-'])
+    return rows
+
+
+def write_tsv(path, header, rows):
+    """Write header and rows as TSV, through NAME.tmp and os.replace."""
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+        for row in [header] + rows:
+            for value in row:
+                if '\t' in value or '\n' in value:
+                    raise ValueError(f'tab or newline in TSV value: {value!r}')
+            f.write('\t'.join(row) + '\n')
+    os.replace(tmp, path)
+
+
+def read_tsv(path):
+    """Return (header, rows) for a TSV file. Lines starting with # are skipped."""
+    with open(path, encoding='utf-8') as f:
+        text = f.read()
+    lines = text.split('\n')
+    if lines and lines[-1] == '':
+        lines.pop()
+    if not lines:
+        return [], []
+    header = lines[0].split('\t')
+    rows = [line.split('\t') for line in lines[1:] if line and not line.startswith('#')]
+    return header, rows
+
+
+def cmd_init(args):
+    disks = parse_disk_args(args.disks)
+    images = [(disk_id, path, read_dsk(path)) for disk_id, path in disks]
+
+    for name in ('disks.tsv', 'sectors.tsv'):
+        existing = os.path.join(args.kb, name)
+        if os.path.exists(existing):
+            die(f'error: {existing} exists; refusing to overwrite', 1)
+
+    os.makedirs(args.kb, exist_ok=True)
+
+    disk_rows = []
+    sector_all = []
+    for disk_id, path, data in images:
+        disk_rows.append([disk_id, os.path.basename(path), str(len(data)),
+                          hashlib.sha256(data).hexdigest(), DISK_FORMAT])
+        sector_all.extend(sector_rows(disk_id, data))
+
+    write_tsv(os.path.join(args.kb, 'disks.tsv'), DISKS_HEADER, disk_rows)
+    write_tsv(os.path.join(args.kb, 'sectors.tsv'), SECTORS_HEADER, sector_all)
+    for name, header in HEADER_ONLY_FILES.items():
+        path = os.path.join(args.kb, name)
+        if not os.path.exists(path):
+            write_tsv(path, header, [])
+
+    print(f'kb init: {len(images)} disks, {len(sector_all)} sectors -> {args.kb}')
+    return 0
+
+
+def cmd_check(args):
+    print('not implemented')
+    return 2
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        description='Create and verify a knowledge base for an Apple II disk image set.')
+    sub = parser.add_subparsers(dest='command', required=True)
+
+    p_init = sub.add_parser('init', help='create a knowledge base from .dsk images')
+    p_init.add_argument('--kb', required=True, metavar='DIR', help='knowledge-base directory')
+    p_init.add_argument('disks', nargs='+', metavar='ID=PATH', help='disk id and image path')
+    p_init.set_defaults(func=cmd_init)
+
+    p_check = sub.add_parser('check', help='verify .dsk images against a knowledge base')
+    p_check.add_argument('--kb', required=True, metavar='DIR', help='knowledge-base directory')
+    p_check.add_argument('disks', nargs='+', metavar='ID=PATH', help='disk id and image path')
+    p_check.set_defaults(func=cmd_check)
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
+    return args.func(args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())
