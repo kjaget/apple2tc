@@ -52,6 +52,87 @@ file formats and the full rules. In short:
 * The disk images are read-only. If a game writes to a disk, it writes to a
   copy, and each write is recorded as an observation.
 
+## Instrumentation options and tools
+
+Some facts are easier to ask the emulator for than to work out from the code.
+These options are in `a2run`, and `a2emu` and `a2mcp` share their parser. Each
+is optional: without it the output is unchanged.
+
+* **`--disk-log=PATH`** writes one line each time the program starts reading a
+  sector's data field. The first line is `# a2host disk log v1`, the second is
+  the header `frame cycle drive image track sector phys` (tab-separated). `frame`
+  is the frame number (the same one `--hash-frames` prints), `cycle` is for
+  reference, `sector` is the DOS 3.3 logical sector and `phys` the physical one,
+  and `image` is the file name of the image mounted in that drive at that moment
+  (it changes with a swap key such as F8 or F9). An entry is counted when the
+  head moves from outside a data field into it. Reading the same sector on the
+  next revolution is a new entry. An address field read alone is not. Changing
+  track, drive or image, or turning the motor off, forgets the previous
+  position, so the same sector read after such a change counts again.
+* **`--snapshot-frames=FILE --snapshot-dir=DIR`** writes machine state after
+  each frame listed in `FILE` (one decimal frame per line). For frame `N` it
+  writes `DIR/NNNNNNNN.ram` (64 KiB of RAM), `NNNNNNNN.lc` (language-card RAM:
+  bank 1, bank 2, then the high half) and `NNNNNNNN.regs` (the registers, the
+  soft switches, and the language-card state). It writes these whether or not
+  `--hash-frames` is given. A listed frame that the run never reaches is
+  reported on stderr.
+* **`tools/re/rerun.py`** replays a recording from the knowledge base's
+  `recordings.tsv`, with the disk images given on the command line and any
+  extra `a2run` options after `--`. `--dry-run` prints the command.
+* **`tools/re/loadmap.py`** works on disk logs and snapshots. Its subcommands
+  are `bursts`, `snapframes`, `locate`, `apply` and `report`.
+
+The pipeline, in order:
+
+1. `loadmap.py bursts LOG` shows how the reads group into bursts (gaps of more
+   than 60 frames).
+2. `loadmap.py snapframes LOG > FRAMES` lists the frames to snapshot: two
+   frames after each burst's last event, and after every 16th event of a burst.
+   It refuses to print more than 2,000 frames unless `--max` is raised.
+3. Run the recording twice: once with `--disk-log`, once with
+   `--snapshot-frames`. Compare their `--hash-frames` outputs. They must match,
+   which shows the options do not change the run.
+4. `loadmap.py locate --kb DIR --recording ID --log LOG --snap SNAPDIR --out FILE
+   DISK=IMAGE ...` finds, for each event, the sector's 256 bytes in the first
+   snapshot at or after the event's frame: in main RAM, in language-card bank
+   1 or 2, or in the high half. The output is `loads.tsv`-format rows. A
+   sector found once has a location. Otherwise the row says why not (below).
+5. `loadmap.py apply --kb DIR FILE ...` merges the rows into the knowledge
+   base. Overlays are keyed by the set of source sectors. A conflict between two
+   recordings is printed and the row is left alone. Running `apply` again with
+   the same files changes nothing.
+6. `loadmap.py report --kb DIR [--list-unlocated]` says, for each disk, how many
+   read sectors have a location and which do not.
+
+Lessons, in general form:
+
+* **Ask the emulator which sector is being read; do not start by finding the
+  loader's code.** The emulator builds the nibble stream from the image, so it
+  knows which sector is under the head. That needs no decoding of the 6-and-2
+  encoding and no knowledge of the loader. The loader's code is still wanted,
+  to explain the log and the sectors it cannot locate.
+* **Search RAM only for sectors that were actually read.** Many sectors repeat:
+  a page of one byte value is everywhere, and disks often carry copies of the
+  same data. A content search over every sector finds more than one place for
+  many of them. `locate` records those as `ambiguous` instead of picking one.
+* **Cycle counters wrap; use frames.** The 32-bit cycle count wraps after about
+  4.3 billion cycles, roughly 250,000 frames. A long recording needs frames for
+  its time stamps.
+* **The data can land after the read.** A loader may copy a sector to its
+  final place some frames after the disk read, or unpack it. A snapshot taken
+  at the read frame can then miss the sector, and a snapshot taken much later
+  can have overwritten it. Measured on one game: most sectors that were missing
+  at the read frame appeared in a later snapshot, some hundreds of frames later.
+  Search a window of snapshots after each read, and record the first frame
+  where the bytes are found.
+
+A sector can have no location for these reasons, and each gets its own
+`evidence` value in `loads.tsv`: `uniform` (all bytes equal, so content cannot
+say where it went), `absent` (not in the snapshot), `ambiguous:N` (the bytes
+are in `N` places), and `no-snapshot` (no snapshot follows the read). The
+knowledge base's notes say which of these each game's sectors fall into, and
+why, as far as it is known.
+
 ## Static tracing pitfalls
 
 The 6502 has no branch-always instruction (the 65C02 added `BRA`), and `JMP`

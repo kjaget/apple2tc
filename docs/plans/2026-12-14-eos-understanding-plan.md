@@ -178,38 +178,17 @@ the decoded 256-byte sectors. So the load map does **not** depend on
 understanding EA's RWTS or its nibble decoding. The approach is to watch what
 the loader does from outside it.
 
-* P1.0 **Match RAM against the disks (no tracing).** Take RAM snapshots after
-  the loads finish (P2.1), cut them into 256-byte pages, and look each page up
-  among the 1,680 sectors by content hash. Allow both sector orders
-  (DOS-order logical and physical) and a byte offset within the page. This
-  finds most of the map directly. It misses only data the loader changes
-  after reading it (an `EOR` mask, a partial sector, unpacking), and those
-  pages are left for P1.1.
-* P1.1 **Find the loader by its access pattern.** A sector read looks the same
-  in any Apple II program: a loop polling `$C08C,X` (X = slot × 16, so `$C0EC`
-  for slot 6) until bit 7 is set, address-field markers (`D5 AA 96`), then
-  data-field markers (`D5 AA AD`), then a denibble-table lookup and a store
-  into a buffer. The track is moved through `$C080-$C087,X`. Write one general
-  probe script that finds these in any program. It reports the seek routine,
-  the read routine, the address of the buffer store, and the variables that
-  hold the requested track and sector, and it makes no assumption about the
-  slot or about EOS addresses.
-* P1.2 **Then follow the bytes to their final place.** Log
-  `(track, sector, buffer address, cycle)` at the buffer store. Then log every
-  later move out of the buffer (the first store whose source is a buffer byte)
-  until each byte reaches its final address. The *final* memory writes are the
-  result. `compare_loaded_memory.py` and the sector attribution in
-  `find_store_range.py` already prototype this on CSV traces (section 11); the
-  general version reads probe output.
-* P1.3 Run P1.0 to P1.2 over every existing recording (`eos.keys`,
-  `eos_menu_*.keys`, `eos_no_color_bw_select`) and write `loads.tsv`. Use
-  P1.0 and P1.2 to check each other: a page found both ways must agree.
-* P1.4 Fill `sectors.tsv` from the load map. Name each load sequence as an
-  overlay (the RAM range it fills, and when). Sectors that no recording reads
-  stay `unread`.
-* P1.5 Write `notes/boot.md`: the boot stages, which sectors each stage loads,
-  where they go, and which disk swaps happen when. This is everything the C++
-  needs about loading, which is to say almost nothing.
+* **What was done instead.** The disk log (`a2run --disk-log`) records each
+  sector's entry into its data field by frame, so the loader's code did not
+  have to be found first. RAM snapshots at chosen frames (`--snapshot-frames`)
+  are searched for the bytes of each sector read (`tools/re/loadmap.py locate`).
+  The result is `loads.tsv`, `overlays.tsv` and `sectors.tsv` for all nine
+  recordings, and `notes/boot.md` says which stages load what, and why some
+  sectors could not be located. Coverage did not need the loader's code, and
+  the search per read sector replaced the page-by-page match. The notes say
+  what is still open.
+
+Done (2026-12-14): see 2026-12-14-eos-p1-load-map-plan.md
 
 Decoding nibbles (`decodeSector.py`, `decode_lookup_table.py`) is only for
 the boot stages that run before any `.dsk` content is in RAM, and for checking
