@@ -771,6 +771,43 @@ static void emitGeneration(FILE *f, const GenerationPlan &plan, bool disk2ROM, b
                  static_cast<unsigned long long>(siteTables.finalRows),
                  variableSites.size(), dynamicOperands.size(),
                  static_cast<unsigned long long>(keyedEntries), unsupported.size());
+    // Region and store units (remaining-work plan B4): the same four totals per
+    // kind, so the planning cost of a generation is visible outside the common unit.
+    struct UnitTotals {
+      size_t units = 0;
+      unsigned long long bodies = 0, keyedEntries = 0, unsupportedEntries = 0,
+                         dynamicOperands = 0;
+      void add(const UnitPlan &u) {
+        ++units;
+        bodies += u.bodies.bodySource.size();
+        for (const auto &[entry, table] : u.siteTables.entries) {
+          (void)entry;
+          if (table.kind == variant_plan::SiteTableKind::Table)
+            ++keyedEntries;
+        }
+        unsupportedEntries += u.unsupported.size();
+        dynamicOperands += u.dynamicOperands.size();
+      }
+    };
+    UnitTotals regionTotals, storeTotals;
+    for (const RegionUnits &region : regionUnits)
+      for (const auto &[version, unitPlan] : region.units) {
+        (void)version;
+        regionTotals.add(unitPlan);
+      }
+    for (const StoreUnitPlan &store : storeUnits)
+      storeTotals.add(store.unit);
+    std::fprintf(
+        stderr,
+        "A2TC_TIMING phase=planning units region_units=%zu region_bodies=%llu "
+        "region_keyed_entries=%llu region_unsupported_entries=%llu "
+        "region_dynamic_operands=%llu store_units=%zu store_bodies=%llu "
+        "store_keyed_entries=%llu store_unsupported_entries=%llu "
+        "store_dynamic_operands=%llu\n",
+        regionTotals.units, regionTotals.bodies, regionTotals.keyedEntries,
+        regionTotals.unsupportedEntries, regionTotals.dynamicOperands, storeTotals.units,
+        storeTotals.bodies, storeTotals.keyedEntries, storeTotals.unsupportedEntries,
+        storeTotals.dynamicOperands);
     std::fprintf(
         stderr,
         "A2TC_TIMING phase=retained-state memory object_bytes=%llu fixed_memory_bytes=%llu "
