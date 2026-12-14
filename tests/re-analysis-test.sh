@@ -1077,4 +1077,184 @@ if rows[0][:4] != [255, 255, 0, 0] or rows[2][:4] != [255, 255, 255, 255]:
 print('datafind and view: 8 cases', file=sys.stderr)
 T10
 
+# ---- T11: coverage.py --------------------------------------------------------------
+# A synthetic disk (one disk, d1) and one image. Sectors on track 0:
+#   s00 boot (uniform, read, protected)      s01 code A       s02 table B (class unread)
+#   s03 text C                               s04 mixed D      s05 10 code bytes E
+#   s06 uniform, read (F)                    s07 A again (identical bytes to s01)
+# The image has A at main $0800, B at $1000, C at $1100, D at $1200, E at $1300.
+PYTHONPATH="$re" python3 - "$re" "$tmp" <<'T11' || fail "coverage checks"
+import hashlib
+import os
+import subprocess
+import sys
+
+re_dir, tmp = sys.argv[1], sys.argv[2]
+COVERAGE = os.path.join(re_dir, 'coverage.py')
+kbdir = os.path.join(tmp, 'kb11')
+work = os.path.join(tmp, 'work11')
+os.makedirs(kbdir, exist_ok=True)
+os.makedirs(work, exist_ok=True)
+
+
+def fail(what, detail=''):
+    raise SystemExit(f'FAIL {what} {detail}')
+
+
+def write(path, text):
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+
+
+def tsv(header, rows):
+    return '\n'.join(['\t'.join(header)] + ['\t'.join(r) for r in rows]) + '\n'
+
+
+A = b'\xA9\x01' * 128
+B = bytes(range(256))
+C = (b'HELLO' * 52)[:256]
+D = bytes((i * 37) & 0xFF for i in range(256))
+E = b'\xEA' * 255 + b'\x00'
+sectors_content = {(0, 0): bytes(256), (0, 1): A, (0, 2): B, (0, 3): C, (0, 4): D,
+                   (0, 5): E, (0, 6): bytes(256), (0, 7): A}
+disk = bytearray(143360)
+for (t, s), data in sectors_content.items():
+    off = (t * 16 + s) * 256
+    disk[off:off + 256] = data
+disk_path = os.path.join(tmp, 'd1.dsk')
+with open(disk_path, 'wb') as f:
+    f.write(disk)
+sha = hashlib.sha256(bytes(disk)).hexdigest()
+
+write(os.path.join(kbdir, 'disks.tsv'), tsv(
+    ['disk', 'file', 'bytes', 'sha256', 'format'],
+    [['d1', 'd1.dsk', '143360', sha, 'dsk-dos33']]))
+write(os.path.join(kbdir, 'images.tsv'), tsv(
+    ['image', 'main_hash', 'lc_hash', 'kind', 'first_recording', 'first_frame', 'seen'],
+    [['Itest', '0' * 16, '0' * 16, '-', 'eos', '1', '-']]))
+sector_header = ['disk', 'track', 'sector', 'phys', 'offset', 'hash', 'fill', 'class',
+                 'overlay', 'confidence', 'evidence']
+write(os.path.join(kbdir, 'sectors.tsv'), tsv(sector_header, [
+    ['d1', '00', '00', '00', '-', '-', '00', 'boot', '-', 'inferred', 'loads.tsv boot sector'],
+    ['d1', '00', '01', '01', '-', '-', '-', 'loaded', '-', 'observed', 'loads.tsv frame 5'],
+    ['d1', '00', '02', '02', '-', '-', '-', 'unread', '-', 'inferred', 'claims.tsv'],
+    ['d1', '00', '03', '03', '-', '-', '-', 'loaded', '-', 'observed', 'loads.tsv frame 5'],
+    ['d1', '00', '04', '04', '-', '-', '-', 'loaded', '-', 'observed', 'loads.tsv frame 5'],
+    ['d1', '00', '05', '05', '-', '-', '-', 'loaded', '-', 'observed', 'loads.tsv frame 5'],
+    ['d1', '00', '06', '06', '-', '-', '00', 'loaded', '-', 'observed', 'loads.tsv frame 5'],
+    ['d1', '00', '07', '07', '-', '-', '-', 'loaded', '-', 'observed', 'loads.tsv frame 5'],
+]))
+write(os.path.join(kbdir, 'loads.tsv'), tsv(
+    ['recording', 'frame', 'cycle', 'group', 'disk', 'track', 'sector', 'ram_lo', 'ram_hi',
+     'bank', 'evidence'],
+    [['eos', '5', '100', 'L01', 'd1', '00', f'{s:02X}', '-', '-', '-', 'loads.tsv'] for s in range(8)]))
+
+ram = bytearray(0x10000)
+for addr, data in ((0x0800, A), (0x1000, B), (0x1100, C), (0x1200, D), (0x1300, E)):
+    ram[addr:addr + 256] = data
+acc = bytearray(0x10000)
+acc[0x0800] = 0x01  # X: the opcode at $0800 ran; $0801 is its operand (x)
+prefix = os.path.join(work, 'Itest')
+with open(prefix + '.ram', 'wb') as f:
+    f.write(ram)
+with open(prefix + '.lc', 'wb') as f:
+    f.write(bytes(16384))
+with open(prefix + '.acc', 'wb') as f:
+    f.write(acc)
+write(prefix + '.reach.tsv', tsv(['kind', 'start', 'end', 'note'], [
+    ['obs', '0800', '0801', '-'], ['static', '0802', '083F', '-'],
+    ['static', '1200', '127F', '-'], ['static', '1300', '1309', '-']]))
+write(prefix + '.tables.tsv', tsv(['kind', 'start', 'end', 'note'], [
+    ['table', '1000', '10FF', 'ptrtab words count=128 seeds=0']]))
+write(prefix + '.strings.tsv', tsv(['region', 'start', 'end', 'style', 'text', 'read'], [
+    ['main', '1100', '11FF', 'high', 'HELLO', '-']]))
+write(prefix + '.data.tsv', tsv(['kind', 'region', 'start', 'end', 'note'], [
+    ['data-obs', 'main', '1280', '12FF', 'read']]))
+
+
+def run(*args):
+    result = subprocess.run([sys.executable, COVERAGE, *args], capture_output=True, text=True)
+    if result.returncode != 0:
+        fail('coverage exit', result.stderr)
+    return result.stdout
+
+
+def read(name):
+    with open(os.path.join(kbdir, name), encoding='utf-8') as f:
+        return f.read()
+
+
+def snapshot():
+    return {n: read(n) for n in ('access.tsv', 'claims.tsv', 'sectors.tsv')}
+
+
+out = run('collect', '--kb', kbdir, '--work', work, 'd1=' + disk_path)
+if out.strip() != 'collect: 1 images, 842 projected bytes, 0 unprojected claimed bytes':
+    fail('collect summary', out)
+want_access = tsv(['disk', 'track', 'sector', 'start', 'end', 'flags', 'evidence'], [
+    ['d1', '00', '01', '00', '00', 'X', 'P2:1'],
+    ['d1', '00', '01', '01', '01', 'x', 'P2:1'],
+    ['d1', '00', '07', '00', '00', 'X', 'P2:1'],
+    ['d1', '00', '07', '01', '01', 'x', 'P2:1']])
+if read('access.tsv') != want_access:
+    fail('access.tsv', read('access.tsv'))
+want_claims = tsv(['disk', 'track', 'sector', 'start', 'end', 'kind', 'evidence'], [
+    ['d1', '00', '01', '00', '01', 'code-obs', 'access:1'],
+    ['d1', '00', '01', '02', '3F', 'code-static', 'reach:1'],
+    ['d1', '00', '02', '00', 'FF', 'table', 'dispatch:1 ptrtab'],
+    ['d1', '00', '03', '00', 'FF', 'text', 'datafind:1'],
+    ['d1', '00', '04', '00', '7F', 'code-static', 'reach:1'],
+    ['d1', '00', '04', '80', 'FF', 'data-obs', 'datafind:1'],
+    ['d1', '00', '05', '00', '09', 'code-static', 'reach:1'],
+    ['d1', '00', '07', '00', '01', 'code-obs', 'access:1'],
+    ['d1', '00', '07', '02', '3F', 'code-static', 'reach:1']])
+if read('claims.tsv') != want_claims:
+    fail('claims.tsv', read('claims.tsv'))
+
+# classify: 6 sectors change; s00 (boot) and s05 (10 bytes) do not.
+out = run('classify', '--kb', kbdir)
+if out.strip() != 'classify: 6 sectors changed':
+    fail('classify summary', out)
+rows = {line.split('\t')[2]: line.split('\t') for line in read('sectors.tsv').splitlines()[1:]}
+expect = {
+    '00': ('boot', 'inferred'),
+    '01': ('code', 'inferred'),
+    '02': ('data', 'inferred'),
+    '03': ('text', 'inferred'),
+    '04': ('mixed', 'inferred'),
+    '05': ('loaded', 'observed'),
+    '06': ('empty', 'observed'),
+    '07': ('code', 'inferred'),
+}
+for sector, (klass, conf) in expect.items():
+    got = (rows[sector][7], rows[sector][9])
+    if sector in ('00', '05'):
+        if got != (klass, 'observed' if sector == '05' else 'inferred'):
+            fail(f'classify s{sector} unchanged', got)
+    elif got != (klass, conf):
+        fail(f'classify s{sector}', got)
+if rows['06'][10] != 'fill=00':
+    fail('empty evidence', rows['06'])
+
+# report: the counts over the six read, non-uniform sectors.
+out = run('report', '--kb', kbdir, '--list-unclaimed', '--top', '40')
+lines = out.splitlines()
+if lines[0] != 'd1: read_nonuniform=1536 claimed=906 code=266 data=384 text=256 unclaimed=630':
+    fail('report line', lines[0])
+want_unclaimed = ['disk\ttrack\tsector\tstart\tend', 'd1\t00\t05\t0A\tFF',
+                  'd1\t00\t01\t40\tFF', 'd1\t00\t07\t40\tFF']
+if lines[1:] != want_unclaimed:
+    fail('unclaimed ranges', lines[1:])
+
+# A second collect and classify change nothing.
+before = snapshot()
+run('collect', '--kb', kbdir, '--work', work, 'd1=' + disk_path)
+if run('classify', '--kb', kbdir).strip() != 'classify: 0 sectors changed':
+    fail('classify is not idempotent')
+if snapshot() != before:
+    fail('collect or classify is not idempotent')
+
+print('coverage: 6 checks', file=sys.stderr)
+T11
+
 echo "re-analysis-test: ok"
