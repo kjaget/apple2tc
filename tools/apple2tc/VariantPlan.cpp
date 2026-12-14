@@ -387,15 +387,18 @@ SiteTableInventory buildSiteTables(
     const auto kept = keptByEntry.find(entry);
     if (kept == keptByEntry.end())
       continue;
-    PlainEntryGuard guard;
+    auto &variants = inventory.droppedVariants[entry];
     for (const Observed &observation : dropped) {
       auto addresses = kept->second.addresses;
       addresses.insert(observation.addresses.begin(), observation.addresses.end());
-      addDroppedDifferences(guard, *states.at(kept->second.stateIndex),
+      PlainEntryGuard variant;
+      addDroppedDifferences(variant, *states.at(kept->second.stateIndex),
                             *states.at(observation.stateIndex), addresses);
+      variants.push_back(std::move(variant));
     }
+    PlainEntryGuard guard = hittingSetGuard(variants);
     if (!guard.empty())
-      inventory.guardedPlainEntries.emplace(entry, std::move(guard));
+      inventory.guardedPlainEntries[entry] = std::move(guard);
   }
 
   // Pass 2: insert each observation into its entry's ordered tuple map. Exact

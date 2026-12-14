@@ -594,6 +594,27 @@ int main() {
     return EXIT_FAILURE;
   }
 
+  // Plan A4: one check per dropped variant at most, one check when an address
+  // is shared, and an identical variant needs none.
+  const variant_plan::PlainEntryGuard shared = variant_plan::hittingSetGuard(
+      {{{0x0800, 1}, {0x0801, 2}}, {{0x0800, 1}, {0x0802, 3}}});
+  if (shared != variant_plan::PlainEntryGuard{{0x0800, 1}}) {
+    std::cerr << "variants sharing an address must need one check\n";
+    return EXIT_FAILURE;
+  }
+  const variant_plan::PlainEntryGuard disjoint = variant_plan::hittingSetGuard(
+      {{{0x0800, 1}}, {{0x0801, 2}}, {{0x0802, 3}}});
+  if (disjoint.size() != 3) {
+    std::cerr << "disjoint variants must need one check each\n";
+    return EXIT_FAILURE;
+  }
+  const variant_plan::PlainEntryGuard withEmpty = variant_plan::hittingSetGuard(
+      {{{0x0800, 1}}, {}});
+  if (withEmpty != variant_plan::PlainEntryGuard{{0x0800, 1}}) {
+    std::cerr << "an identical variant must not add a check\n";
+    return EXIT_FAILURE;
+  }
+
   const auto conflictTable = buildTable(
       {0x0800},
       {observation({{0x0800, 0xEA}}, 1), observation({{0x0800, 0xEA}}, 2)});

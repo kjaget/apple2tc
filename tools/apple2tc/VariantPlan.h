@@ -292,6 +292,48 @@ inline std::set<uint16_t> plainEntryAddresses(Iterator begin, Iterator end,
   return addresses;
 }
 
+/// A small set of checks such that every dropped variant has at least one checked
+/// address where it differs from the kept body. Greedy: repeatedly check the address
+/// that the most unhit variants differ at (lowest address on a tie). The result has
+/// at most one check per variant, and one check when a single address is shared.
+inline PlainEntryGuard hittingSetGuard(const std::vector<PlainEntryGuard> &variants) {
+  PlainEntryGuard guard;
+  std::vector<bool> hit(variants.size(), false);
+  size_t remaining = 0;
+  for (size_t i = 0; i < variants.size(); ++i) {
+    if (variants[i].empty())
+      hit[i] = true;
+    else
+      ++remaining;
+  }
+  while (remaining > 0) {
+    std::map<uint16_t, size_t> counts;
+    for (size_t i = 0; i < variants.size(); ++i)
+      if (!hit[i])
+        for (const auto &[address, value] : variants[i])
+          ++counts[address];
+    uint16_t best = 0;
+    size_t bestCount = 0;
+    for (const auto &[address, count] : counts)
+      if (count > bestCount) {
+        best = address;
+        bestCount = count;
+      }
+    for (size_t i = 0; i < variants.size(); ++i)
+      if (!hit[i] && variants[i].count(best)) {
+        hit[i] = true;
+        --remaining;
+      }
+    // Every variant that differs at `best` holds the kept body's byte there.
+    for (const auto &variant : variants)
+      if (variant.count(best)) {
+        guard[best] = variant.at(best);
+        break;
+      }
+  }
+  return guard;
+}
+
 /// Adds to \p guard the kept state's byte at each address where \p dropped differs.
 template <typename Kept, typename Dropped>
 inline void addDroppedDifferences(PlainEntryGuard &guard, const Kept &kept,
@@ -305,7 +347,11 @@ inline void addDroppedDifferences(PlainEntryGuard &guard, const Kept &kept,
 struct SiteTableInventory {
   std::map<uint16_t, EntrySiteTable> entries;
   std::set<std::pair<size_t, uint16_t>> filteredUnexecutedEntries;
-  /// Plain entries with a dropped observation: the bytes the kept body checks (plan A4).
+  /// Per plain entry: one difference map (address to the kept byte) for each
+  /// dropped variant that differs from the kept body (plan A4).
+  std::map<uint16_t, std::vector<PlainEntryGuard>> droppedVariants;
+  /// Plain entries with a dropped variant: the checks the kept body makes, from
+  /// hittingSetGuard() over droppedVariants (plan A4).
   std::map<uint16_t, PlainEntryGuard> guardedPlainEntries;
   uint64_t candidateObservations = 0;
   uint64_t duplicateObservations = 0;
