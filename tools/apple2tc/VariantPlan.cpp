@@ -348,13 +348,26 @@ SiteTableInventory buildSiteTables(
   };
 
   // Pass 1: the site union for each entry. Tuples cannot be formed until it is complete.
+  // Guards (plan A4) need the first kept observation of each entry and every dropped one.
+  struct Observed {
+    size_t stateIndex;
+    std::set<uint16_t> addresses;
+  };
   std::map<uint16_t, std::set<uint16_t>> sitesByEntry;
-  visitObservations([&](size_t, uint16_t entry, const auto &instructionRange, int, bool filtered) {
-    if (filtered)
+  std::map<uint16_t, Observed> keptByEntry;
+  std::map<uint16_t, std::vector<Observed>> droppedByEntry;
+  visitObservations([&](size_t stateIndex, uint16_t entry, const auto &instructionRange, int,
+                        bool filtered) {
+    auto addresses = plainEntryAddresses(instructionRange.first, instructionRange.second,
+                                         dynamicOperands);
+    if (filtered) {
+      droppedByEntry[entry].push_back({stateIndex, std::move(addresses)});
       return;
+    }
     const auto sites =
         sitesIn(instructionRange.first, instructionRange.second, variableSites, dynamicOperands);
     sitesByEntry[entry].insert(sites.begin(), sites.end());
+    keptByEntry.emplace(entry, Observed{stateIndex, std::move(addresses)});
   });
 
   std::set<uint16_t> filteredEntries;
@@ -367,6 +380,23 @@ SiteTableInventory buildSiteTables(
             "Filtered unexecuted body at $%04X because a supported entry opcode was observed "
             "instead\n",
             entry);
+  // A filtered observation is a state the planner dropped. If its entry becomes a
+  // plain body, the entry must check the bytes where the dropped state differs
+  // from the kept one at run time (plan A4).
+  for (const auto &[entry, dropped] : droppedByEntry) {
+    const auto kept = keptByEntry.find(entry);
+    if (kept == keptByEntry.end())
+      continue;
+    PlainEntryGuard guard;
+    for (const Observed &observation : dropped) {
+      auto addresses = kept->second.addresses;
+      addresses.insert(observation.addresses.begin(), observation.addresses.end());
+      addDroppedDifferences(guard, *states.at(kept->second.stateIndex),
+                            *states.at(observation.stateIndex), addresses);
+    }
+    if (!guard.empty())
+      inventory.guardedPlainEntries.emplace(entry, std::move(guard));
+  }
 
   // Pass 2: insert each observation into its entry's ordered tuple map. Exact
   // duplicates are discarded; a differing body for the same tuple makes the

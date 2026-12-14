@@ -261,8 +261,12 @@ with tempfile.TemporaryDirectory(dir=tmp) as directory:
     first.write_text(json.dumps(legacy))
     second.write_text(json.dumps(legacy))
     inputs = [f"--run-data={first}", f"--run-data={second}"]
+    # Since IR plan I10 an old-format recording takes the single-state path,
+    # which refuses several --run-data files.
     missing = run(*inputs)
-    assert missing.returncode != 0 and b"Recording lacks Disk2Mounted" in missing.stderr
+    assert missing.returncode != 0 and b"lacks Disk2Mounted" in missing.stderr, missing.stderr
+    assert b"Multiple --run-data files require generation output" in missing.stderr, \
+        missing.stderr
 
     image = directory / "code-at.b33"
     assembled = subprocess.run([str(pathlib.Path(apple2tc).parents[1] / "a6502" / "a6502"),
@@ -794,8 +798,10 @@ PY
 A2TC_VERBOSE=1 "$apple2tc" "$tmp/safety.b33" --simple-c \
   --run-data="$tmp/safety-a.json" --run-data="$tmp/safety-unstable-b.json" \
   >"$tmp/safety-unstable.c" 2>"$tmp/safety-unstable.log"
-grep -Fq 'Unsupported local generation at $0710: introduced block is not stable across states' \
-  "$tmp/safety-unstable.log"
-grep -A3 -F 'case 0x0710:' "$tmp/safety-unstable.c" |
+# The dropped state (LDA at $0710, never executed) is not a contradiction, so the
+# entry stays plain; it must check the kept RTS byte before running (plan A4).
+grep -Fq 'introduced block is not stable' "$tmp/safety-unstable.log" && exit 1
+grep -Fq 'if (s_ram[0x0710] != 0x60) {' "$tmp/safety-unstable.c"
+grep -A4 -F 'case 0x0710:' "$tmp/safety-unstable.c" |
   grep -Fq 'error_handler(s_pc);'
 echo "Local multi-recording paths match the interpreter"

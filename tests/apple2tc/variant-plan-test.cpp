@@ -561,6 +561,39 @@ int main() {
     return EXIT_FAILURE;
   }
 
+  // Plan A4: a plain entry's guard holds the kept state's byte at each address
+  // where a dropped state differs. Addresses skip dynamic operands and anything at
+  // or above $C000.
+  const std::vector<std::pair<uint16_t, CPUInst>> guardBody = {
+      {0x0800, instruction(CPUInstKind::LDA, CPUAddrMode::Abs, 0x0900, 3)},
+      {0x0803, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},
+      {0xBFFF, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},
+      {0xC000, instruction(CPUInstKind::NOP, CPUAddrMode::Implied, 0, 1)},
+  };
+  const auto addresses = variant_plan::plainEntryAddresses(
+      guardBody.begin(), guardBody.end(), std::set<uint16_t>{0x0800});
+  if (addresses != std::set<uint16_t>{0x0800, 0x0803, 0xBFFF}) {
+    std::cerr << "a body's guard addresses must be below $C000 and skip dynamic operands\n";
+    return EXIT_FAILURE;
+  }
+  struct FixedState {
+    uint8_t value;
+    uint8_t peek(uint16_t address) const {
+      return address == 0x0803 ? value : static_cast<uint8_t>(address);
+    }
+  };
+  variant_plan::PlainEntryGuard guard;
+  variant_plan::addDroppedDifferences(guard, FixedState{0x03}, FixedState{0x04}, addresses);
+  if (guard != variant_plan::PlainEntryGuard{{0x0803, 0x03}}) {
+    std::cerr << "a dropped state's differing byte must give the kept state's byte\n";
+    return EXIT_FAILURE;
+  }
+  variant_plan::addDroppedDifferences(guard, FixedState{0x03}, FixedState{0x03}, addresses);
+  if (guard.size() != 1) {
+    std::cerr << "a state identical to the kept one must add no guard bytes\n";
+    return EXIT_FAILURE;
+  }
+
   const auto conflictTable = buildTable(
       {0x0800},
       {observation({{0x0800, 0xEA}}, 1), observation({{0x0800, 0xEA}}, 2)});

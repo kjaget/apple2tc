@@ -268,9 +268,45 @@ struct EntrySiteTable {
   std::string unsupportedReason;
 };
 
+/// Address to byte pairs that a plain entry checks before its body runs (plan A4).
+/// Each byte is the kept body's byte at that address; a state the planner dropped
+/// differs from it at one of these addresses.
+using PlainEntryGuard = std::map<uint16_t, uint8_t>;
+
+/// The addresses a body reads from memory below $C000, skipping dynamic operands.
+template <typename Iterator>
+inline std::set<uint16_t> plainEntryAddresses(Iterator begin, Iterator end,
+                                              const std::set<uint16_t> &dynamicOperands) {
+  std::set<uint16_t> addresses;
+  for (auto it = begin; it != end; ++it) {
+    const auto &[pc, inst] = *it;
+    for (unsigned offset = 0; offset < inst.size; ++offset) {
+      if (offset > 0 && dynamicOperands.count(pc))
+        continue;
+      const uint32_t address = static_cast<uint32_t>(pc) + offset;
+      if (address >= 0xC000)
+        break;
+      addresses.insert(static_cast<uint16_t>(address));
+    }
+  }
+  return addresses;
+}
+
+/// Adds to \p guard the kept state's byte at each address where \p dropped differs.
+template <typename Kept, typename Dropped>
+inline void addDroppedDifferences(PlainEntryGuard &guard, const Kept &kept,
+                                  const Dropped &dropped,
+                                  const std::set<uint16_t> &addresses) {
+  for (uint16_t address : addresses)
+    if (dropped.peek(address) != kept.peek(address))
+      guard.emplace(address, kept.peek(address));
+}
+
 struct SiteTableInventory {
   std::map<uint16_t, EntrySiteTable> entries;
   std::set<std::pair<size_t, uint16_t>> filteredUnexecutedEntries;
+  /// Plain entries with a dropped observation: the bytes the kept body checks (plan A4).
+  std::map<uint16_t, PlainEntryGuard> guardedPlainEntries;
   uint64_t candidateObservations = 0;
   uint64_t duplicateObservations = 0;
   uint64_t finalRows = 0;

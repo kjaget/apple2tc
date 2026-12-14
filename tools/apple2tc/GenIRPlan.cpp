@@ -240,14 +240,29 @@ void GenIR::genPlanEntry(const UnitPlan &unit, uint16_t pc, BasicBlock *entry) {
   if (table.kind == variant_plan::SiteTableKind::Plain) {
     if (!table.plainBody)
       throw std::runtime_error("plain variant entry has no body");
-    // The entry block is the body block, unless the body is also reached
-    // another way.
+    // A dropped state conflicted with this body: each kept byte is checked first
+    // (plan A4). The body starts after the last check.
+    BasicBlock *start = entry;
+    if (const auto guard = unit.siteTables.guardedPlainEntries.find(pc);
+        guard != unit.siteTables.guardedPlainEntries.end()) {
+      for (const auto &[address, value] : guard->second) {
+        BasicBlock *next = createBB(pc, false);
+        auto *differs = builder_.createCmp8ne(
+            builder_.createRamPeek8(builder_.getLiteralU16(address)), builder_.getLiteralU8(value));
+        builder_.createJTrue(differs, planAbort(pc, kUnsupportedEntryText, pc), next);
+        builder_.setInsertionBlock(next);
+        builder_.setAddress(pc);
+        start = next;
+      }
+    }
+    // The body's first block is the one the entry reaches, unless the body is
+    // also reached another way.
     auto &slot = bodyBlocks_[{&unit, *table.plainBody}];
     if (slot) {
       builder_.createJmp(slot);
     } else {
-      slot = entry;
-      genPlanBody(unit, *table.plainBody, entry);
+      slot = start;
+      genPlanBody(unit, *table.plainBody, start);
     }
     return;
   }

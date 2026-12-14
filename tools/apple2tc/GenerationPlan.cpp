@@ -132,7 +132,7 @@ static bool validLocalBlock(const CompactAsmBlock &block, Disas &state, uint16_t
 static bool introducedBlockIsStable(
     const Disas &base, const std::vector<Disas *> &states, const Disas &source,
     const CompactAsmBlock &sourceBlock, const variant_plan::OpcodeEvidence &evidence,
-    const std::set<uint16_t> &dynamicOperands);
+    const std::set<uint16_t> &dynamicOperands, variant_plan::PlainEntryGuard &droppedGuard);
 
 static UnitPlan planUnit(
     const std::vector<Disas *> &states, const UnitSpec &spec, const UnitContext &context) {
@@ -305,11 +305,17 @@ static UnitPlan planUnit(
     if (table != siteTables.entries.end() &&
         table->second.kind == variant_plan::SiteTableKind::Table)
       continue;
+    variant_plan::PlainEntryGuard droppedGuard;
     if (!introducedBlockIsStable(base, states, *source.first, *source.second, sharedEvidence,
-                                  dynamicOperands))
+                                  dynamicOperands, droppedGuard))
       markUnsupported(entry, "introduced block is not stable across states");
-    else
+    else {
       introducedBlockSources.emplace(entry, source.first);
+      // A state that conflicts with this block was dropped (its entry byte was
+      // never executed). If the entry ends up plain, it checks these bytes (plan A4).
+      if (!droppedGuard.empty())
+        siteTables.guardedPlainEntries[entry].insert(droppedGuard.begin(), droppedGuard.end());
+    }
   }
   for (uint16_t entry : baseMismatchEntries)
     if (entry < 0xC000 && !introducedBlockSources.count(entry) &&
@@ -815,7 +821,7 @@ static bool validLocalBlock(const CompactAsmBlock &block, Disas &state, uint16_t
 static bool introducedBlockIsStable(
     const Disas &base, const std::vector<Disas *> &states, const Disas &source,
     const CompactAsmBlock &sourceBlock, const variant_plan::OpcodeEvidence &evidence,
-    const std::set<uint16_t> &dynamicOperands) {
+    const std::set<uint16_t> &dynamicOperands, variant_plan::PlainEntryGuard &droppedGuard) {
   // A state whose byte at the entry is one the recording never executed there
   // has not loaded this code yet (an empty overlay region). It cannot run the
   // block, and entering it anyway fails the fixed-entry opcode check.
@@ -845,10 +851,21 @@ static bool introducedBlockIsStable(
           return false;
         return state.peek(address) != expected || writability != expectedWritability;
       };
-      if (holdsBlock(base) && conflicts(base))
+      // A conflicting state that does not hold the block is dropped, not a
+      // contradiction. Its differing byte goes into the guard (plan A4).
+      const auto judge = [&](const Disas &state) {
+        if (!conflicts(state))
+          return true;
+        if (holdsBlock(state))
+          return false;
+        if (state.peek(address) != expected)
+          droppedGuard.emplace(address, expected);
+        return true;
+      };
+      if (!judge(base))
         return false;
       for (const Disas *state : states)
-        if (holdsBlock(*state) && conflicts(*state))
+        if (!judge(*state))
           return false;
     }
   return true;

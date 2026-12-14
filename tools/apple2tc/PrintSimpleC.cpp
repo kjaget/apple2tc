@@ -311,6 +311,18 @@ static void emitUnitCases(
       if (!table.plainBody)
         throw std::runtime_error("plain variant entry has no body");
       fprintf(f, "    case 0x%04x: {\n", entry);
+      // A dropped state conflicted with this body: check the kept bytes (plan A4).
+      if (const auto guard = unit.siteTables.guardedPlainEntries.find(entry);
+          guard != unit.siteTables.guardedPlainEntries.end())
+        for (const auto &[address, value] : guard->second)
+          fprintf(f, "      if (%s != 0x%02x) {\n"
+                     "        fprintf(stderr, \"Unsupported local generation at $%%04X\\n\", "
+                     "s_pc);\n"
+                     "        error_handler(s_pc);\n"
+                     "        %s\n"
+                     "      }\n",
+                  format(hooks.storeUnit ? "ram_peek(0x%04x)" : "s_ram[0x%04x]", address).c_str(),
+                  value, hooks.returnStatement.c_str());
       emitBody(*table.plainBody);
       fprintf(f, "    }\n");
       continue;
