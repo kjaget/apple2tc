@@ -235,6 +235,12 @@ Steps:
 **Result (2026-12-13):** done, commit `7b4378c`. The split rule needed no change. The new `tests/generation-region-fallin.s` has the common block at `$5FF8` falling into the region entry `$6000`. `$6000` also needs a JSR: without it, `$6000` is never a block start, and the generator refuses `$5FF8` with `block crosses replacement region boundary` (the fail-closed case). `tests/generation-region-fallin-test.sh` checks both. The behaviour table has `region-fallin`, which passes in Simple C and IR-C at -O0, -O1 and -O3. **Open:** the paragraph in the regions plan section 12 is not written (that file has your uncommitted edits).
 
 ## 5. Track B: small correctness and cleanup (after Track A)
+**Decision (user, 2026-12-14): change the F3 expectation.** Done in the
+`site-control-flow` driver and behaviour test: the "patched" run must now run the
+recorded body (stores `0x44`/`0x11`), not fail closed. The Python check no longer
+requires the "Unsupported local generation at $0400" abort. Suite: all pass
+except the pre-existing `probe/mem.expected` line (see decision 2).
+
 
 ### B1. `s_io_owed` hygiene (F6) — S
 
