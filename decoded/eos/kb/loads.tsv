@@ -1,1 +1,1 @@
-recording	cycle	disk	track	sector	ram_lo	ram_hi	bank	evidence
+recording	frame	cycle	group	disk	track	sector	ram_lo	ram_hi	bank	evidence

@@ -101,10 +101,10 @@ ordered by disk (in the order of the `init` arguments), then track, then
 | `offset` | Byte offset of the sector in the `.dsk` file: `(track*16 + sector) * 256` | 5 hex digits | `01600` |
 | `hash` | First 16 hex digits (lower case) of the SHA-256 of the sector's 256 bytes | 16 hex digits | `3f2a…` |
 | `fill` | If all 256 bytes are equal, that byte value; otherwise `-` | 2 hex digits or `-` | `00` |
-| `class` | `unread` for every row in P0 | text | `unread` |
-| `overlay` | `-` in P0 | | `-` |
-| `confidence` | `-` in P0 | | `-` |
-| `evidence` | `-` in P0 | | `-` |
+| `class` | `unread` (never read in any recording), or `loaded` (read by a recording, role not yet known; P1). Later phases give real classes | text | `unread` |
+| `overlay` | The load group (`L01`, ...) that first read the sector, or `-` | | `-` |
+| `confidence` | `observed` once a recording read the sector (P1), else `-` | | `-` |
+| `evidence` | `loads.tsv` once a recording read the sector (P1), else `-` | | `-` |
 
 `fill` is a plain fact about the bytes, not a classification. A sector of
 zeros can still be loaded and used as a buffer, so P0 does not call it
@@ -121,6 +121,32 @@ DOS33_LOGICAL_TO_PHYS = [0x0, 0xD, 0xB, 0x9, 0x7, 0x5, 0x3, 0x1,
 
 Example: logical sector `01` is physical sector `0D`.
 
+### loads.tsv
+
+Header:
+
+```
+recording	frame	cycle	group	disk	track	sector	ram_lo	ram_hi	bank	evidence
+```
+
+One row per disk-log event (P1): each time a recording's program started
+reading a sector's data field. `frame` is the frame number the event happened
+in (the same numbering as `--hash-frames`). `cycle` is for reference only; it
+wraps. `group` is an overlay id from `overlays.tsv`. `disk` is a disk id.
+
+`ram_lo` and `ram_hi` (4 hex digits; `ram_hi` = `ram_lo` + 255) give where the
+sector ended up in RAM. `bank` is one of:
+
+* `main`: `$0000-$BFFF`;
+* `lc1`, `lc2`: `$D000-$DFFF` in language-card bank 1 or 2;
+* `hi`: `$E000-$FFFF` (the high half of the language card).
+
+If the location is unknown, `ram_lo`, `ram_hi` and `bank` are all `-` and
+`evidence` says why: `uniform` (all 256 bytes equal, so a search cannot tell
+the copies apart), `absent` (not found in the snapshot), `ambiguous:N` (found
+in N places), or `no-snapshot`. Otherwise `evidence` is `snap:<frame>`, the
+snapshot the location was found in.
+
 ### Files that start with only a header
 
 `init` creates these with just their header line. Later phases fill them in.
@@ -129,12 +155,36 @@ again.
 
 | File | Header |
 | --- | --- |
-| `loads.tsv` | `recording	cycle	disk	track	sector	ram_lo	ram_hi	bank	evidence` |
+| `recordings.tsv` | `recording	keys	frames	disk1	disk1_alt	disk2	disk2_alt	extra_args	notes` |
+| `loads.tsv` | `recording	frame	cycle	group	disk	track	sector	ram_lo	ram_hi	bank	evidence` |
 | `overlays.tsv` | `overlay	content_hash	ram_lo	ram_hi	bank	source_sectors	evidence` |
 | `labels.tsv` | `key	kind	name	confidence	evidence	comment` |
 | `vars.tsv` | `addr	width	name	meaning	confidence	evidence` |
 
 (The separators shown above are tab characters.)
+
+### recordings.tsv
+
+Header:
+
+```
+recording	keys	frames	disk1	disk1_alt	disk2	disk2_alt	extra_args	notes
+```
+
+The recordings that can be replayed (P1). One row per recording:
+
+| Column | Meaning |
+| --- | --- |
+| `recording` | Id: letters, digits, `_`, `-` |
+| `keys` | Key file, relative to this directory, or `-` |
+| `frames` | Number of frames to run |
+| `disk1`, `disk1_alt`, `disk2`, `disk2_alt` | Disk ids from `disks.tsv`, or `-` |
+| `extra_args` | Further `a2run` options, separated by spaces, or `-` |
+| `notes` | Free text, or `-` |
+
+Replay a row with `tools/re/rerun.py --kb . --a2run PATH ID=IMAGE ... RECORDING`,
+which takes the disk images on the command line (they are not in the
+repository).
 
 ## How files change
 

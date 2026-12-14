@@ -34,8 +34,10 @@ SECTORS_HEADER = ['disk', 'track', 'sector', 'phys', 'offset', 'hash', 'fill',
                   'class', 'overlay', 'confidence', 'evidence']
 # Files that init creates with only their header line (section 3.3).
 HEADER_ONLY_FILES = {
-    'loads.tsv': ['recording', 'cycle', 'disk', 'track', 'sector', 'ram_lo',
-                  'ram_hi', 'bank', 'evidence'],
+    'recordings.tsv': ['recording', 'keys', 'frames', 'disk1', 'disk1_alt', 'disk2',
+                       'disk2_alt', 'extra_args', 'notes'],
+    'loads.tsv': ['recording', 'frame', 'cycle', 'group', 'disk', 'track', 'sector',
+                  'ram_lo', 'ram_hi', 'bank', 'evidence'],
     'overlays.tsv': ['overlay', 'content_hash', 'ram_lo', 'ram_hi', 'bank',
                      'source_sectors', 'evidence'],
     'labels.tsv': ['key', 'kind', 'name', 'confidence', 'evidence', 'comment'],

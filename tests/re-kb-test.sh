@@ -55,10 +55,12 @@ want_sha=$(sha256sum "$tmp/a.dsk" | cut -c1-64)
 awk -F'\t' -v s="$want_sha" '$1=="x" && $4==s {found=1} END {exit !found}' "$disks" \
   || fail "disks.tsv does not hold the sha256 of a.dsk for x"
 
-for f in loads.tsv overlays.tsv labels.tsv vars.tsv; do
+for f in recordings.tsv loads.tsv overlays.tsv labels.tsv vars.tsv; do
   [ "$(wc -l < "$tmp/kb/$f")" -eq 1 ] || fail "$f does not have exactly one line"
 done
-[ "$(head -n 1 "$tmp/kb/loads.tsv")" = $'recording\tcycle\tdisk\ttrack\tsector\tram_lo\tram_hi\tbank\tevidence' ] \
+[ "$(head -n 1 "$tmp/kb/recordings.tsv")" = $'recording\tkeys\tframes\tdisk1\tdisk1_alt\tdisk2\tdisk2_alt\textra_args\tnotes' ] \
+  || fail "recordings.tsv header is wrong"
+[ "$(head -n 1 "$tmp/kb/loads.tsv")" = $'recording\tframe\tcycle\tgroup\tdisk\ttrack\tsector\tram_lo\tram_hi\tbank\tevidence' ] \
   || fail "loads.tsv header is wrong"
 [ "$(head -n 1 "$tmp/kb/overlays.tsv")" = $'overlay\tcontent_hash\tram_lo\tram_hi\tbank\tsource_sectors\tevidence' ] \
   || fail "overlays.tsv header is wrong"
@@ -108,5 +110,49 @@ cmp -s "$kbdir/sectors.tsv" "$tmp/kb-hash/sectors.tsv" && fail "test could not c
 set +e; "$kb" check --kb "$tmp/kb-hash" x="$tmp/a.dsk" y="$tmp/b.dsk" >"$tmp/out" 2>&1; rc=$?; set -e
 [ "$rc" -eq 1 ] || fail "check after a hash change exited $rc, expected 1"
 grep -q '^MISMATCH x T' "$tmp/out" || fail "check after a hash change did not print MISMATCH x T"
+
+# T3 checks: rerun.py on a recordings.tsv (section 3.3 of the P1 plan).
+rr="$here/../tools/re/rerun.py"
+rdir="$tmp/kb-rerun"
+mkdir "$rdir"
+printf 'recording\tkeys\tframes\tdisk1\tdisk1_alt\tdisk2\tdisk2_alt\textra_args\tnotes\n' >"$rdir/recordings.tsv"
+printf 'eos\t../eos.keys\t500000\tx\t-\ty\t-\t--from-rom\ttest row\n' >>"$rdir/recordings.tsv"
+printf 'plain\t-\t60\tx\t-\t-\t-\t-\t-\n' >>"$rdir/recordings.tsv"
+printf '#comment\n' >>"$rdir/recordings.tsv"
+fake="$tmp/fake-a2run"
+printf '#!/bin/sh\necho "args: $*"\nexit 3\n' >"$fake"
+chmod +x "$fake"
+
+# Keys are relative to the directory, and the disks come from the command line.
+want="$fake --from-rom --frames=500000 --key-file=$tmp/eos.keys --disk1=$tmp/a.dsk --disk2=$tmp/b.dsk"
+got=$("$rr" --dry-run --kb "$rdir" --a2run "$fake" x="$tmp/a.dsk" y="$tmp/b.dsk" eos)
+[ "$got" = "$want" ] || fail "rerun dry-run for eos: got [$got], want [$want]"
+
+# Everything after -- comes last, so it overrides the row.
+got=$("$rr" --dry-run --kb "$rdir" --a2run "$fake" x="$tmp/a.dsk" y="$tmp/b.dsk" eos -- --frames=13000 --hash-frames=h)
+[ "$got" = "$want --frames=13000 --hash-frames=h" ] || fail "rerun extra args: got [$got]"
+
+# A row with - everywhere it can be has only the frames and one disk.
+want="$fake --frames=60 --disk1=$tmp/a.dsk"
+got=$("$rr" --dry-run --kb "$rdir" --a2run "$fake" x="$tmp/a.dsk" plain)
+[ "$got" = "$want" ] || fail "rerun dry-run for plain: got [$got], want [$want]"
+
+# A real run passes the command's status through.
+set +e
+"$rr" --kb "$rdir" --a2run "$fake" x="$tmp/a.dsk" y="$tmp/b.dsk" eos >"$tmp/rr-out" 2>&1
+rc=$?
+set -e
+[ "$rc" -eq 3 ] || fail "rerun exited $rc, expected the command's status 3"
+grep -q '^args: --from-rom' "$tmp/rr-out" || fail "rerun did not run the command"
+
+# Missing ids and rows exit with status 2.
+set +e
+"$rr" --dry-run --kb "$rdir" --a2run "$fake" x="$tmp/a.dsk" eos >/dev/null 2>&1; rc1=$?
+"$rr" --dry-run --kb "$rdir" --a2run "$fake" x="$tmp/a.dsk" y="$tmp/b.dsk" nosuch >/dev/null 2>&1; rc2=$?
+"$rr" --dry-run --kb "$tmp/no-such-kb" --a2run "$fake" nosuch >/dev/null 2>&1; rc3=$?
+set -e
+[ "$rc1" -eq 2 ] || fail "rerun with a disk id not given exited $rc1, expected 2"
+[ "$rc2" -eq 2 ] || fail "rerun with an unknown recording exited $rc2, expected 2"
+[ "$rc3" -eq 2 ] || fail "rerun with no recordings.tsv exited $rc3, expected 2"
 
 echo "re-kb-test: ok"
