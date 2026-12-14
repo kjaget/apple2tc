@@ -160,6 +160,8 @@ Each phase has an exit criterion. Phases P2-P4 can overlap once P1 is done.
 
 ### P0. Knowledge-base skeleton
 
+Done (2026-12-14): see 2026-12-14-eos-p0-knowledge-base-plan.md
+
 * P0.1 Create `decoded/eos/kb/` with `disks.tsv`, and with `sectors.tsv` listing
   all 1,680 sectors as `unread`. The generator script is general: it takes any
   `.dsk` image.

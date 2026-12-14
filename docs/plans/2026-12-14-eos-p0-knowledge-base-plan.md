@@ -1,6 +1,6 @@
 # P0: knowledge-base skeleton (detailed steps)
 
-Status (2026-12-14): not started.
+Status (2026-12-14): done.
 
 This expands phase P0 of the
 [EOS understanding plan](2026-12-14-eos-understanding-plan.md). Read sections 2
@@ -418,3 +418,20 @@ Do not add anything that is not in the parent plan or in this document.
   `grep -niE 'eos|d1_boot|archive|mission' tools/re/kb.py` prints nothing
   (apart from the parent plan's file name in the docstring, which is allowed).
 * Both documents of T5 exist and are committed.
+
+## Results
+
+Commits:
+
+* `952e064` T1: `kb.py init`, `tests/re-kb-test.sh`, the `run-tests.sh` line
+* `601b170` T2: `kb.py check` and its tests
+* `661769f` T4: the EOS knowledge base (`disks.tsv`, `sectors.tsv`, header-only files, `check-disks.sh`)
+* `60cdf3a` T5: `decoded/eos/kb/README.md` and `docs/decompiling/reverse-engineering.md`
+* `f04fc16` Fix: the `kb.py` docstring named EOS, which section 2 forbids; now it names only the parent plan
+
+Other results:
+
+* T3, second disk: `dsk/dos33.dsk`, init and check both succeed, `sectors.tsv` has 561 lines (nothing committed).
+* T4, `fill` counts (sectors where all 256 bytes are equal): d1 253 (all `00`); d2 87 (69 `00`, 18 `FF`); d3 21 (13 `00`, 8 `FF`).
+* T4: `check-disks.sh` prints three `OK` lines, exit 0. The `disks.tsv` hashes equal the table in section 3 of the parent plan.
+* T6: `cd tests && ./run-tests.sh ../cmake-build-debug` exits 0 and prints `Success!`.
