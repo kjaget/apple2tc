@@ -38,6 +38,112 @@ fail() {
 # --- T5 (end) ---
 
 # --- T6: sigscan (begin) ---
+sig6="$re/sigscan.py"
+s6="$tmp/t6"
+mkdir -p "$s6"
+python3 - "$s6" <<'PY'
+import random
+import sys
+
+out = sys.argv[1]
+size = 143360
+
+
+def hr(y, base):
+    return base + (y & 7) * 0x400 + ((y >> 3) & 7) * 0x80 + (y >> 6) * 0x28
+
+
+def tr(r):
+    return 0x400 + (r & 7) * 0x80 + (r >> 3) * 0x28
+
+
+write = bytes.fromhex(
+    '96 97 9A 9B 9D 9E 9F A6 A7 AB AC AD AE AF B2 B3 B4 B5 B6 B7 B9 BA BB BC BD BE BF '
+    'CB CD CE CF D3 D6 D7 D9 DA DB DC DD DE DF E5 E6 E7 E9 EA EB EC ED EE EF F2 F3 F4 '
+    'F5 F6 F7 F9 FA FB FC FD FE FF')
+rng = random.Random(6)
+window = bytearray(rng.randrange(256) for _ in range(106))
+for i, v in enumerate(write):
+    window[v - 0x96] = i
+pow10_be = b''.join(w.to_bytes(2, 'big') for w in (10000, 1000, 100, 10, 1))
+
+# (file offset, bytes, sig, length, detail); sig None means nothing is expected.
+items = [
+    (0x0100, bytes(hr(y, 0x2000) >> 8 for y in range(128)), 'hgr-hi-p1', 128, 'y=00-7F'),
+    (0x0400, bytes(hr(y, 0x2000) & 0xFF for y in range(192)), 'hgr-lo', 192, 'y=00-BF'),
+    (0x0600, bytes(tr(r) & 0xFF for r in range(24)), 'text-lo', 24, 'r=00-17'),
+    (0x0800, bytes((2 * x) // 7 for x in range(101)), 'div7x2', 101, 'x=00-64'),
+    (0x0A00, bytes([0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40]), 'mask7', 7, '-'),
+    (0x0C00, write, 'nib62-write', 64, '-'),
+    (0x1000, bytes(window), 'nib62-read', 106, '-'),
+    (0x1200, pow10_be, 'pow10-be', 10, 'desc'),
+    (0x1400, bytes(hr(y, 0x2000) >> 8 for y in range(31)), None, 0, None),
+]
+
+disk = bytearray(b'\xff' * size)
+for at, data, _sig, _length, _detail in items:
+    disk[at:at + len(data)] = data
+with open(out + '/disk.dsk', 'wb') as f:
+    f.write(bytes(disk))
+
+rows = []
+for at, _data, sig, length, detail in items:
+    if sig is None:
+        continue
+    track, rest = divmod(at, 4096)
+    sector, offset = divmod(rest, 256)
+    rows.append((at, f'{sig}\td1\t{track:02X}\t{sector:02X}\t{offset:02X}\t{length}\t{detail}'))
+rows.sort()
+with open(out + '/expected.tsv', 'w') as f:
+    f.write('sig\tdisk\ttrack\tsector\toffset\tlength\tdetail\n')
+    for _at, line in rows:
+        f.write(line + '\n')
+
+noise = random.Random(7)
+with open(out + '/random.dsk', 'wb') as f:
+    f.write(bytes(noise.randrange(256) for _ in range(size)))
+
+ram = bytearray(b'\xff' * 0x10000)
+ram[0x0400:0x0400 + 24] = bytes(tr(r) & 0xFF for r in range(24))
+lc = bytearray(b'\xff' * 0x4000)
+lc[0x1100:0x1100 + 64] = write
+lc[0x2100:0x2100 + 106] = window
+with open(out + '/img.ram', 'wb') as f:
+    f.write(bytes(ram))
+with open(out + '/img.lc', 'wb') as f:
+    f.write(bytes(lc))
+with open(out + '/expected-image.tsv', 'w') as f:
+    f.write('sig\tregion\taddr\tlength\tdetail\n')
+    f.write('text-lo\tmain\t0400\t24\tr=00-17\n')
+    f.write('nib62-write\tlc2\tD100\t64\t-\n')
+    f.write('nib62-read\thi\tE100\t106\t-\n')
+PY
+
+kb6="$s6/kb"
+python3 "$re/kb.py" init --kb "$kb6" d1="$s6/disk.dsk" >/dev/null
+"$sig6" disks --kb "$kb6" d1="$s6/disk.dsk" > "$s6/got.tsv" \
+  || fail "sigscan disks on the synthetic disk exited with an error"
+diff "$s6/expected.tsv" "$s6/got.tsv" >"$s6/diff.txt" \
+  || fail "synthetic disk rows differ: $(cat "$s6/diff.txt")"
+
+kbr="$s6/kbr"
+python3 "$re/kb.py" init --kb "$kbr" d1="$s6/random.dsk" >/dev/null
+"$sig6" disks --kb "$kbr" d1="$s6/random.dsk" > "$s6/random.tsv"
+[ "$(wc -l < "$s6/random.tsv")" -eq 1 ] || fail "random bytes gave signature rows: $(cat "$s6/random.tsv")"
+
+"$sig6" image --image "$s6/img" > "$s6/image.tsv" || fail "sigscan image exited with an error"
+diff "$s6/expected-image.tsv" "$s6/image.tsv" >"$s6/diff.txt" \
+  || fail "image rows differ: $(cat "$s6/diff.txt")"
+
+kbd="$s6/kbdos"
+python3 "$re/kb.py" init --kb "$kbd" dos="$dsk/dos33.dsk" >/dev/null
+"$sig6" disks --kb "$kbd" dos="$dsk/dos33.dsk" > "$s6/dos.tsv"
+awk -F'\t' '$1=="nib62-write" && $2=="dos" && $3=="00" && $4=="04" && $5=="29" && $6=="64"' \
+  "$s6/dos.tsv" | grep -q . || fail "dos33.dsk: no nib62-write at T00 S04 offset 29"
+awk -F'\t' '$1=="nib62-read" && $2=="dos" && $3=="00" && $4=="04" && $5=="96" && $6=="106"' \
+  "$s6/dos.tsv" | grep -q . || fail "dos33.dsk: no nib62-read at T00 S04 offset 96"
+"$sig6" disks --kb "$kbd" dos="$dsk/dos33.dsk" --out "$s6/dos-out.tsv"
+cmp -s "$s6/dos.tsv" "$s6/dos-out.tsv" || fail "--out gives different rows than stdout"
 # --- T6 (end) ---
 
 # --- T7: valsearch (begin) ---
