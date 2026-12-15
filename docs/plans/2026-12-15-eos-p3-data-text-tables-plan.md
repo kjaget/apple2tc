@@ -46,6 +46,7 @@ in enough detail that the model only has to implement it and pass the tests.
 | T18 | Text, tables and references on EOS | moderate (sonnet) | T16, T17 |
 | T19 | The unexplained sectors | moderate (sonnet) | T16 |
 | T20 | The interpreter: first reading | complex (opus) | T16 |
+| T17b | Manual differences, the d3 save, the coded block, HGR page 2 | moderate (sonnet) | T17, T19 |
 | T21 | Close P3 | simple (haiku) | all |
 
 T2 to T11 do not depend on each other and can run in any order or in parallel
@@ -1076,6 +1077,10 @@ text; the OCR has errors such as `21 .O` for `21.0`), `records.py`, `valsearch.p
 5. Any table you can identify with confidence goes into `tables.tsv` and
    `labels.tsv` (with evidence that says how to see it again).
 6. Write section 2 of `notes/data.md`, "Text and references".
+7. (Added after T20.) The `strings.tsv` row at `d1:0F:07:1A` (`pascal`) is the
+   byte before list 0 of the `*`-lists (`notes/bytecode.md`: it starts at
+   `d1:0F:07:1B`, 91 items, RAM `$B81B`). Mark the row `refuted` and add the
+   correct `list` row by hand if `textfind.py` did not find it.
 
 **Commit:** `strings.tsv`, `tables.tsv`, `labels.tsv`, `refs.tsv`,
 `notes/data.md`.
@@ -1137,6 +1142,61 @@ every op.
 
 **Commit:** `ops.tsv`, `vars.tsv`, `notes/bytecode.md`.
 
+### T17b. Manual differences, the d3 save, the coded block, HGR page 2 — moderate (sonnet)
+
+Added 2026-12-15 after T17, T19 and T20 (user review). Runs in parallel with
+T18; it does not touch T18's files (`strings.tsv`, `refs.tsv`, `labels.tsv`,
+section 2 of `notes/data.md`).
+
+1. **The game files are the authority, not the manual.** Write
+   `decoded/eos/kb/notes/manual-differences.md`: every place where the disks
+   disagree with `eos.pdf` (the five module values of `notes/data.md` section 1,
+   and any other difference T17 or T20 found, such as the T17 step 3 note that
+   the `$2C` byte is in the technology records), each with the disk coordinate,
+   the disk value, the manual value, the manual page, and how to see it again.
+   State at the top that the disk value is what the game uses. Link it from the
+   top of `decoded/eos/kb/README.md` (a short paragraph after the opening one,
+   not buried in the format sections) and from `notes/data.md` section 1, which
+   keeps its table but points to the new note. Later phases add to this note.
+2. **Is d3 a saved game?** d3 is the "mission disk" that the game can write
+   from its main menu, so its state record (d3 T00-T03) may be a saved game,
+   not a clean new mission. Compare d3 T00-T03 byte by byte with the Research
+   record of d2 (T00-T03) and list every difference with its field
+   (`structs.tsv`, `tables.tsv`): quarter or turn counters, cash, player names,
+   module or technology state, the `$2C` technology bytes, the tail at
+   `3C00-3FFF`. Do the same for the other d3 tracks that hold data (T04-T0E, the
+   `$00`/`$64` grid; T14 text): are they the same as d2 or d1 sectors, or only
+   on d3? Say whether d3 looks freshly created or played (measured differences,
+   inferred verdict). Then look for how a game is saved: the RWTS write routine
+   (`nib62-write`, `sigs.tsv`), which code calls it and with what track and
+   sector list and which RAM range (read the code in the images; a probe if
+   needed), and whether any recording in `recordings.tsv` writes to a disk.
+   Do not record new key files in this task; if a save recording is needed,
+   describe it (menu path, expected sectors) for P4. Write the result as section
+   4 of `notes/data.md`, "The mission disk and saving".
+3. **The coded block.** T19 found the counter-XOR block covers 40 sectors,
+   `$4000-$67FF` (d1 T07 S0F..S00, T08 S0F..S00, T09 S0F..S08), start state
+   `k=1, L=3` at `$4000`; `transforms.tsv` has only `t9600`. Check the existing
+   row against this (its `ram_lo` and sources), then add the rows needed so the
+   whole block is described, with `params` checked by decoding (the decoded bytes
+   must equal image `Id195c12b` where T19 found they do). Then `coverage.py
+   collect --kb $KB --work $WORK/work $IMG` (without `--rebuild`) and `classify`,
+   and report the `report` line before and after.
+4. **HGR page 2.** `$4000-$5FFF` is the second hi-res page. The coded block and
+   the state record (T17: `$4000` + offset) both live there, so the game
+   probably never shows page 2, but check it: does any executed code touch
+   `$C055` (or `$C054`), and does the display ever show page 2 while hi-res is
+   on (a probe on the soft switches, or the `X` flags and the disassembly of the
+   images)? Write the answer, measured, in `notes/code-map.md` section 8 ("What
+   is not known") or a new short section, and a short note in
+   `notes/data.md` section 4. If page 2 is shown, stop and report: the `$4000`
+   regions above would then be screen memory at some times.
+
+**Commit:** `notes/manual-differences.md`, `README.md`, `notes/data.md`,
+`notes/code-map.md`, `transforms.tsv`, `claims.tsv`, `sectors.tsv`,
+`access.tsv` (if changed), and any probe under `analysis/` that a measured
+claim rests on.
+
 ### T21. Close P3 — simple (haiku)
 
 1. Add a section "Finding data" to `docs/decompiling/reverse-engineering.md`, in
@@ -1155,9 +1215,25 @@ every op.
 4. In this document, change the status line and add a *Results* section: commits,
    the numbers of T14 and T16, the hand-check tables of T18, and anything that
    differed from this plan.
-5. Run the whole suite; it prints `Success!`.
+5. (Added after T20.) Correct the key-compare statement: `notes/code-map.md`
+   section 7 and the `keys.tsv` paragraph of `decoded/eos/kb/README.md` say that
+   no 6502 code compares `$03` with constants. `notes/bytecode.md` (T20) found
+   the compare: op 08 runs `CMP $9766,X` at `$97C7` over a 12-byte key table.
+   Fix both places to say so and point to `notes/bytecode.md`; keep the rest.
+6. (Added after T18.) Rebuild the derived files once more, so the rows T18 set
+   to `refuted` and the T17b transforms are reflected exactly:
+   `coverage.py collect --kb $KB --work $WORK/work --rebuild $IMG`,
+   `classify --kb $KB --rebuild`, then the same two without `--rebuild` (no
+   change). Put the `report` lines in the *Results* section, and commit
+   `claims.tsv`, `access.tsv`, `sectors.tsv` with the docs.
+7. In the *Results* section, list the tool limits found in P3 for a later
+   phase: `records.py` rejects strides above 256; `structs.tsv` has no 32-bit
+   type; `view.py hgr --kb --at` reads sectors in ascending order, wrong for
+   disks that load downward; `dispatch.py keys` does not see table compares;
+   T16's per-bank reach files (`<id>.bN.reach.tsv`) instead of one combined file.
+8. Run the whole suite; it prints `Success!`.
 
-**Commit:** the docs and plan files named above.
+**Commit:** the docs and plan files named above, and the files of step 6.
 
 ## 6. Exit criteria
 
