@@ -437,6 +437,156 @@ set +e; python3 "$view" hgr --kb "$fp_kb" --at h:22:0F f="$tmp/fp-f.dsk" h="$tmp
 # --- T10 (end) ---
 
 # --- T11: interp (begin) ---
+interp="$re/interp.py"
+it="$tmp/interp"
+mkdir -p "$it"
+
+# Depth 1: 01 (3 bytes), then a nested list at depth 2 (04, 04, 06) run by 02,
+# which is 2 or 4 bytes; 03 is a jump (the next depth-1 op is at 1020, not 100C).
+cat > "$it/t1.trace" <<'TRACE'
+# interp trace v1
+1000 01 3 1 0112130000000000
+2000 04 2 2 0445060000000000
+2002 04 2 2 0445070000000000
+# a comment line, ignored
+2004 06 1 2 0600000000000000
+1003 02 4 1 0278000000000000
+1007 02 2 1 0200000000000000
+1009 03 3 1 0301000000000000
+1020 01 3 1 0100000000000000
+1023 02 2 1 0200000000000000
+TRACE
+# Same op and bytes as the 1003 line above, in a second trace (counted twice).
+cat > "$it/t2.trace" <<'TRACE'
+# interp trace v1
+1003 02 4 1 0278000000000000
+TRACE
+# Nine distinct lengths: the lens column shows eight and then +.
+{
+  echo '# interp trace v1'
+  for u in 1 2 3 4 5 6 7 8 9; do
+    printf '%04X 07 %d 1 0700000000000000\n' $((0x3000 + u)) "$u"
+  done
+} > "$it/t3.trace"
+printf '# interp trace v2\n1000 01 3 1 0112130000000000\n' > "$it/bad2.trace"
+printf 'op\tcount\n' > "$it/bad.trace"
+
+# Expected rows (section 3.6), no routines and no hand columns.
+tr ' ' '\t' > "$it/plain.want" <<'EOT'
+op count len_min len_max lens flow routine name confidence evidence comment
+01 2 3 3 3 next - - - interp:t1.trace -
+02 3 2 4 2,4 next - - - interp:t1.trace -
+03 1 3 3 3 flow - - - interp:t1.trace -
+04 2 2 2 2 next - - - interp:t1.trace -
+06 1 1 1 1 - - - - interp:t1.trace -
+EOT
+
+"$interp" summary "$it/t1.trace" > "$it/plain.out"
+cmp "$it/plain.out" "$it/plain.want" || fail "T11: summary rows differ from the expected ops.tsv rows"
+
+# Routines: op 1 and 01 are the same op; addresses are merged and sorted.
+{
+  echo '#test-routines'
+  tr ' ' '\t' <<'EOT'
+image bank op addr where
+X 1 1 1000 main
+X 2 01 1200 main
+X 1 3 1100 main
+X 1 03 1100 main
+EOT
+} > "$it/routines.tsv"
+"$interp" summary "$it/t1.trace" --routines "$it/routines.tsv" > "$it/routines.out"
+tr ' ' '\t' > "$it/routines.want" <<'EOT'
+op count len_min len_max lens flow routine name confidence evidence comment
+01 2 3 3 3 next 1000,1200 - - interp:t1.trace -
+02 3 2 4 2,4 next - - - interp:t1.trace -
+03 1 3 3 3 flow 1100 - - interp:t1.trace -
+04 2 2 2 2 next - - - interp:t1.trace -
+06 1 1 1 1 - - - - interp:t1.trace -
+EOT
+cmp "$it/routines.out" "$it/routines.want" || fail "T11: routine column differs"
+
+# Lengths: nine distinct values show eight and a +.
+got=$("$interp" summary "$it/t3.trace" | awk -F'\t' '$1 == "07" { print $2, $3, $4, $5 }')
+[ "$got" = "9 1 9 1,2,3,4,5,6,7,8+" ] || fail "T11: lens for nine lengths: $got"
+
+# Instances: distinct (IP, OP, USED, BYTES) with counts, over two traces.
+"$interp" summary "$it/t1.trace" "$it/t2.trace" --instances "$it/inst.tsv" > /dev/null
+tr ' ' '\t' > "$it/inst.want" <<'EOT'
+ip op used bytes count
+1000 01 3 0112130000000000 1
+1003 02 4 0278000000000000 2
+1007 02 2 0200000000000000 1
+1009 03 3 0301000000000000 1
+1020 01 3 0100000000000000 1
+1023 02 2 0200000000000000 1
+2000 04 2 0445060000000000 1
+2002 04 2 0445070000000000 1
+2004 06 1 0600000000000000 1
+EOT
+cmp "$it/inst.tsv" "$it/inst.want" || fail "T11: --instances differs"
+
+# Deterministic output.
+"$interp" summary "$it/t1.trace" > "$it/again.out"
+cmp "$it/plain.out" "$it/again.out" || fail "T11: output differs between runs"
+
+# --kb with no ops.tsv yet: the file is created with the computed rows.
+mkdir -p "$it/kb1"
+"$interp" summary "$it/t1.trace" --kb "$it/kb1" > /dev/null
+cmp "$it/kb1/ops.tsv" "$it/plain.want" || fail "T11: --kb created ops.tsv differs"
+
+# --kb merging: hand columns of a row for the same op are kept; counts are
+# recomputed from the traces named, not added to the old ones.
+mkdir -p "$it/kb2"
+tr ' ' '\t' > "$it/kb2/ops.tsv" <<'EOT'
+op count len_min len_max lens flow routine name confidence evidence comment
+03 99 1 1 1 - - JumpOp observed interp:old.trace jump-op
+EOT
+"$interp" summary "$it/t1.trace" --kb "$it/kb2" > /dev/null
+tr ' ' '\t' > "$it/kb2.want" <<'EOT'
+op count len_min len_max lens flow routine name confidence evidence comment
+01 2 3 3 3 next - - - interp:t1.trace -
+02 3 2 4 2,4 next - - - interp:t1.trace -
+03 1 3 3 3 flow - JumpOp observed interp:t1.trace jump-op
+04 2 2 2 2 next - - - interp:t1.trace -
+06 1 1 1 1 - - - - interp:t1.trace -
+EOT
+cmp "$it/kb2/ops.tsv" "$it/kb2.want" || fail "T11: --kb merge differs"
+cp "$it/kb2/ops.tsv" "$it/kb2-first.tsv"
+"$interp" summary "$it/t1.trace" --kb "$it/kb2" > /dev/null
+cmp "$it/kb2/ops.tsv" "$it/kb2-first.tsv" || fail "T11: running --kb twice changed ops.tsv"
+
+# --kb hand rows for ops not in these traces: a row with hand content is kept
+# (derived columns emptied), a row without is dropped; both are noted on stderr.
+mkdir -p "$it/kb3"
+tr ' ' '\t' > "$it/kb3/ops.tsv" <<'EOT'
+op count len_min len_max lens flow routine name confidence evidence comment
+03 99 1 1 1 - - JumpOp observed interp:old.trace jump-op
+0E 5 1 1 1 - - - - interp:old.trace -
+0F 7 1 1 1 - - Hand observed interp:old.trace note
+EOT
+"$interp" summary "$it/t1.trace" --kb "$it/kb3" > /dev/null 2> "$it/kb3.err"
+tr ' ' '\t' > "$it/kb3.want" <<'EOT'
+op count len_min len_max lens flow routine name confidence evidence comment
+01 2 3 3 3 next - - - interp:t1.trace -
+02 3 2 4 2,4 next - - - interp:t1.trace -
+03 1 3 3 3 flow - JumpOp observed interp:t1.trace jump-op
+04 2 2 2 2 next - - - interp:t1.trace -
+06 1 1 1 1 - - - - interp:t1.trace -
+0F 0 - - - - - Hand observed - note
+EOT
+cmp "$it/kb3/ops.tsv" "$it/kb3.want" || fail "T11: kept and dropped hand rows differ"
+grep -q 'kept hand rows.*0F' "$it/kb3.err" || fail "T11: no stderr note for the kept row"
+grep -q 'dropped rows.*0E' "$it/kb3.err" || fail "T11: no stderr note for the dropped row"
+grep -q '0E' "$it/kb3/ops.tsv" && fail "T11: row without hand content was kept"
+
+# A trace without the magic first line exits with status 2.
+status=0
+"$interp" summary "$it/bad.trace" > /dev/null 2>&1 || status=$?
+[ "$status" -eq 2 ] || fail "T11: bad first line: exit status $status, expected 2"
+status=0
+"$interp" summary "$it/bad2.trace" > /dev/null 2>&1 || status=$?
+[ "$status" -eq 2 ] || fail "T11: wrong version line: exit status $status, expected 2"
 # --- T11 (end) ---
 
 # --- T12: provenance ram, tabfind (begin) ---
