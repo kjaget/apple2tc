@@ -10,6 +10,13 @@ labels and variables that the evidence supports. The files are tab-separated
 text so that `git diff` shows each change. The tool that creates and checks
 them is [`tools/re/kb.py`](../../../tools/re/kb.py), which is general.
 
+**The game files are the authority, not the manual.** Where the disks and the
+manual (`eos.pdf`) disagree, the disk value is what the game uses, and it is the
+one to use in any decompiled code. The disagreements found so far (module costs,
+a power sign, a mission date, a module the manual does not list, and corrections
+to our own earlier notes) are in
+[`notes/manual-differences.md`](notes/manual-differences.md); later phases add to it.
+
 ## The disks
 
 The three images are:

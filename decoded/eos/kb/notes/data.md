@@ -1,7 +1,8 @@
 # EOS: data, text and tables
 
-Status: P3 (T17, T18, T19), 2026-12-15. Section 1 is T17, section 2 is T18,
-section 3 is T19.
+Status: P3 (T17, T17b, T18, T19), 2026-12-15. Section 1 is T17, section 2 is
+T18, section 3 is T19, section 4 is T17b. Where the game files and the manual
+disagree the disk wins; see [`manual-differences.md`](manual-differences.md).
 
 Each claim is marked **measured** (read from the disk images or the memory
 images, with a command that shows it again), **inferred** (my reading of
@@ -90,7 +91,9 @@ modules; all of them were checked on 38 or 39 modules, and the module bytes are
 the same in d3 and in the d2 records 0-4 (and in 5-6 except module 27, 1.4).
 
 **Differences from the manual** (measured, on the page images; the manual's
-footnote says costs change during the game):
+footnote says costs change during the game). The disk value is what the game
+uses. The permanent list, with disk coordinates and manual pages, is
+[`manual-differences.md`](manual-differences.md); this table is kept as T17 wrote it:
 
 | Module | Field | Record | Manual |
 | --- | --- | --- | --- |
@@ -684,3 +687,186 @@ No decoder was written for this task.
   22-byte rows are not understood.
 * Group F, E (T02 part), J (data), L, M, O, Q, R: purpose not known.
 * d3 T04-T0D: meaning of the 0/100 grid not known.
+
+## 4. The mission disk and saving
+
+Status: P3 (T17b), 2026-12-15. Each claim is marked **measured**, **inferred**
+or **hypothesis** as above. Disk is `d3_mission.dsk`; `WORK` is `/home/kjaget/eos/p3-work`
+(`$WORK/t17b` holds the probe output and scratch scripts). Sectors are
+`disk:track:sector`, hex. The question this section answers: is d3 a clean new
+mission or a saved game, and how does the game write it?
+
+### 4.1 d3 against d2 (measured)
+
+d3 T00-T03 (16,384 bytes) against the Research record of d2 (T00-T03): **1,058
+bytes differ**, in four places and nowhere else. Every other byte of the
+mission header, the nine planets, the 40 modules, the 16 technologies, the
+shuttles and the four players (`New Player`, cash 200.0) is identical.
+
+| Offsets | Count | d2 (Research) | d3 | Field | Why (4.3) |
+| --- | --- | --- | --- | --- | --- |
+| `0031` | 1 | `00` | `01` | mission header `flag_31` | the mission-disk routine stores 1 there just before it writes (`LDA #$01 / STA $4031` at `$6B56`) |
+| `0043` | 1 | `37` (`7`) | `4D` (`M`) | fourth letter of the tag at `0040`: `EOS7` in d2, `EOSM` in d3 | the same routine stores `M` at `$4043` (`LDA #$4D / STA $4043` at `$6B46`) |
+| `1A-1B` of each technology record (`221A`, `225A`, ..., `25DA`) | 32 | `0000` | `2604` to `283D` (9,732 to 10,301) | technology number near 10,000 | a random draw: another run of the same routine has other values (4.3) |
+| `3C00-3FFF` | 1,024 | the mission text, `*`-delimited, then `FF` | all `00` | the tail of the record | the routine first fills `$7C00-$8FFF` with zero (`$6B09-$6B1D`), then writes; the text is not copied |
+
+Technology `$2C` bytes are the same in d3 and in d2 record 0 (`14` in all 16),
+and not the table `2,10,5,...` that the program has in RAM; the other fields
+that a running game would change (cash, the four player names, module state,
+`quarters` at `39`) are the same as in d2.
+
+The other d3 tracks (measured, sector by sector against all three disks):
+
+| d3 sectors | What | Same as |
+| --- | --- | --- |
+| T04 S00-S05 | uniform zero (`$8000-$85FF`) | part of the 70-sector write (4.3) |
+| T04 S06 - T0E S05 | the 0 / 100 grid: 128 rows of 320 bytes (`144 x $64`, then `176 x $00`); 124 of the 128 rows are exactly that row; the others start at disk offsets `4620`, `4760` (T04 S06, S07) and `6E20` (T06 S0E) and hold other small values, and one is in the zero area before the grid | only on d3 (no sector of d1 or d2 equals them, except d3's own repeats) |
+| T0E S06-S0E | `New` string, then the sprite sheet of 3.4 (group P) | only on d3; **not written by the game** (4.3), so it is what was on the disk before the game wrote it (inferred) |
+| T14 | a byte-for-byte copy of RAM `$E000-$EFFF` taken when the mission is made (measured: 0 bytes differ in the snapshot of 4.2), including the mission text read to `$E400` | S04 equals d2 T03 S0C (the mission text sector) and S05 equals d2 T03 S0D-S0F; S08, S09 and S0B-S0F equal d1 T09 S07, S06 and S04-S00 (the plain code of `$6800-$6FFF` as moved to `$E800-$EFFF`); S00-S03, S06, S07, S0A only on d3 (S0A is the part of the routine that the program patches at run time) |
+| T0F-T13, T15-T22 | the overlay parts and bitmaps (T0F-T15 read at load, 3.1 groups Q-T) | not written by the routine (4.3); original disk content |
+
+### 4.2 Fresh or played (inferred from the measured differences)
+
+**d3 looks freshly created, not played.** The reasons, strongest first:
+
+1. **The state at the moment of writing equals d3.** In `eos` (and the other
+   recordings) the game makes the mission disk itself, once, at frame 4072 on
+   (4.4). A snapshot at the first `JSR $0B04` of that routine (`--snapshot-at=EB71`)
+   holds RAM `$4000-$85FF` and `$E000-$EFFF`. Compared with d3 T00-T04 S05 and
+   T14: **26 bytes differ in 17,920** (exactly the sixteen technology numbers at
+   `1A-1B`, which are drawn at random; Section 4.1) and **0 bytes differ in the
+   4,096 of T14**. So d3 *is* what this routine writes, with a different random
+   draw. (measured)
+2. **The only changes from the template are the ones the routine makes**:
+   tag letter `M`, flag byte 1, the technology draw and the zero fill of the
+   tail (4.1). No player has played: names `New Player`, cash 200.0 (`07D0`),
+   the price tables and the 20 commerce flags equal d2. (measured)
+3. **No byte that a save writes is in a saved state.** Saving (4.3) packs the
+   Goodies toggles into mission-header bytes `1A-1B` (`$401B` is replaced by
+   a value made of the bits 0, 1 and `$10`; `$401A` by 0 or 2). In d3 byte `1B` is `CC`, the template value
+   (d2 records 0-6: `CC EF DF EF EF EF EF`), which no save could leave. (inferred from the code at `$EC27`, `$EC06`)
+4. The paged store T04 S06-T0E S05 is the template written by the routine
+   (4.1). A game being played writes blocks back (4.4) and the rows would
+   differ from the template; 124 of 128 rows are the template. (inferred)
+
+Not shown: whether a saved game looks different in the places a played game
+changes. Nothing is on d3 that proves what a played game looks like.
+The date of the file is unknown; it may well have been made by the same
+routine at the cracker's or the publisher's machine. The tag `EOSM` and the byte at
+`$4043` agree with the code, so d3 is a mission disk made by the game. The
+manual (PDF p.2: boot the game and "create a mission disk" with the Command
+Summary Card; PDF p.6-7, Goodies: "Save Game: Saves mission data on your mission
+disk. Each mission disk can only hold data for the current mission") and the menu agree.
+
+### 4.3 How the game writes a disk (measured, code read in the images)
+
+All disk I/O is the RWTS of d1 T0D, loaded at `$0800-$17FF`: parameter block
+`$0B00` drive, `$0B01` track, `$0B02` sector, `$0B03` command (1 read, 2 write),
+buffer `$50/$51`, entry **`$0B04`**. For command 2 it prenibbles with `$08ED` and
+writes the data field with **`$0856`** (`D5 AA AD`, 342 six-and-two nibbles,
+`DE AA EB`); `nib62-write` (`sigs.tsv`) is its translate table at `$0A28`. The address
+field writer for formatting, `$6400` (label `rwts_write_address_field`), is **not**
+called in any recording. Bytecode reaches the RWTS through op `0F` (`0F track
+sector command n page`: n sectors, stepping the sector, buffer page + 1 each
+time; routine `$9BCA`, call at `$9BE2`) and op `27` (`27 block command`: ten sectors
+at `$8600`, block 0 at `d3:04:06`, i.e. sector number 70 + 10 x block).
+
+There are three writers (the rows give disk coordinates of the code, which is the
+same plain code on d1 T09 and in d3 T14; the RAM address is `$6x00` before it is moved to `$Ex00`):
+
+| Writer | Code | What it writes | In the recordings |
+| --- | --- | --- | --- |
+| **Make the mission disk** | `$EA9E-$EBA5` (d1 T09 S05 +9E to S04 +A5; d3 T14 S0A-S0B). Entered once, with the op pointer `$E0 = $98F4`, whose op byte is `5C` (the mission list, `Missions..`) | clears `$7C00-$8FFF`, writes the 144-byte `$64` row, stores the records, sets `$4043 = M` and `$4031 = 1`, then: one sector `T00 S00` from `$4000` (direct `JSR $0B04` at `$EB71`); op `0F 00 00 02 46 40`: **70 sectors `T00 S00 - T04 S05` from `$4000` to `$85FF`**; op `0F 14 00 02 10 E0`: **16 sectors `T14 S00-S0F` from `$E000`**; then op `27 n 02` for `n` = 15 down to 0: **16 blocks of 10 sectors `T04 S06 - T0E S05`, from `$8600`** | yes: 247 sector writes per run (1 + 70 + 16 + 160) |
+| **Save Game** (op `5D`) | `$EBA6-$EC05` (d1 T09 S04 +A6 to T09 S03 +05; d3 T14 S0B-S0C); reached by `BRK 5D 00 FF` at `$AD35`, the handler of menu item 8 of the Goodies screen | sets `$4031-$4035` from `$04` and `$920C-$920F`, calls `$EC27` (packs the toggles into `$401A-$401B`), stores the work records (`12 01`, `12 03`, `12 06`, `12 07`, `12 08`), then op `0F 00 00 02 46 40`: **the same 70 sectors, `T00 S00 - T04 S05` from `$4000`**, and `27 $3C 02`: the resident paged block (number `$3C`, ten sectors at `$8600`); it does **not** write T14 and does not rewrite all 16 blocks | **never**: op `5D` does not occur in any of the seven traces |
+| **Paged store** (ops `3F` and `27`) | `$9C03` (op `3F n`; seen in the traces): when the block of record `n` is not the resident block `$3C`, runs `27 $3C 02` (write the old block back, unconditionally) then `27 new 01` (read the new one) | one block of ten sectors, `T04 S06 - T0E S05`, from `$8600` | yes, in `eos_menu_0, 4, 5, 6` from about frame 32,000: four blocks, 40 sectors, starting at `T04 S06`, `T06 S0E`, `T09 S06` and `T0B S0E` |
+| **Archive / disk copy** | `$6D77-$6DD5` (d1 T09 S02 +77): sets `EOS` and `N` at `$F540-$F543`, writes that sector to `T00 S00` of drive 1, then loops over a table of track numbers (`00 1F 1B 17 13 0F 0B 07 03` at `$6D16`) with op `0F` read (command 1) and write (command 2) of 64 sectors at `$5000-$8FFF` | tracks of a disk copy | never (inferred: the menu items `Archive Disk`, `I Need A New Disk`) |
+
+The disk type tag is checked by `$6CEF`: it reads `T00 S00` into `$F500` and
+compares `$F540-$F542` with `EOS` and `$F543` with `table[$E020]`, where the
+table at `$6C3A` is `4E 2A 4D 37` = `N * M 7` (`New`?, `*`?, `Mission`,
+`archive 7`?). So `EOSM` is a mission disk and `EOS7` the archive (inferred
+from the table and the two disks; the meaning of `N` and `*` is a guess).
+
+### 4.4 What the recordings do (measured)
+
+`tools/re/rerun.py ... eos -- --probe=decoded/eos/kb/analysis/disk-write.probe
+--probe-out=OUT` prints one line per sector write. All seven recordings that
+were probed (`eos`, `eos_menu_0, 2, 3, 4, 5, 6`; `eos_menu_1` has the same
+keys as 0 and was not run; `eos_no_color_bw_select` has no key file and stops at
+the colour question) **write to d3** (drive 2, after the
+`F9` swap), in the emulator's copy of the disk; the image file is never changed
+(`check-disks.sh` still gives three `OK`). The first write is at frame 4072 and
+the last of the 247 by frame 6724, so it is part of the start-up the key file
+performs: after `F9` (frame ~3,645) it presses RETURN in the mission list,
+which (inferred) selects the mission, and `$EA9E` is entered with the op pointer
+at the `5C` list. `eos_menu_0, 4, 5, 6` add 40 sector writes after
+frame 32,000 (paged-store write-backs, in the menus; the same blocks).
+The probe does not change the run: `--hash-frames` of 20,000 frames of `eos`
+with and without it are identical (`cmp`).
+
+| Writes | Sectors | RAM | Caller |
+| --- | --- | --- | --- |
+| 1 | `T00 S00` | `$4000` | `$EB74` (`JSR $0B04` at `$EB71`) |
+| 70 | `T00 S00 - T04 S05` | `$4000-$85FF` | op `0F`, `$9BE5` |
+| 16 | `T14 S00 - S0F` | `$E000-$EFFF` | op `0F` |
+| 160 | 16 blocks of `T04 S06 - T0E S05` | `$8600-$8FFF` each | op `27` via op `0F` |
+| (40) | four blocks, `eos_menu_0, 4, 5, 6` only | `$8600-$8FFF` each | op `27` |
+
+**Consequence for earlier results.** In a session the `d3` that is read after frame
+4072 is the one the game has just written. T04-T0E and T14 read at B7-B13
+(`notes/boot.md`) are partly the game's own writes; the writes are the same bytes as
+the file except for the technology draw, so the loads and the claims do not change.
+
+### 4.5 A save recording for P4 (not made here)
+
+No save is in any recording (op `5D` is never run). To see a real save
+(for P4; `a2emu` windowed, a person records the keys): boot as `eos.keys` does
+until the mission list, choose Research, play one or two turns (so the cash and the
+quarter change), open **Goodies** (the menu with `EOS Bank`, `Trade Mods`,
+`Trade Tech`, `Trade Cash`, `Shuttles`, `Sponsors`, `Ads`, `Sound`) and choose the
+ninth item, `Save Game` (the list text ends `Sound*Sa*`; the code takes item 8 as op
+`5D`; inferred), then leave. Replay it with
+`disk-write.probe`: the expected lines are 70 writes `T00 S00 - T04 S05` from
+pages `40-85` (caller `$9BE5`) and ten writes from page `86` for block `$3C`, and
+no `T14` write. To get the saved bytes, a snapshot at the first `$9BE2` after the
+op `5D` list (or a probe that prints `hash($4000,$85FF)` when `$0B03 == 2`) and
+a comparison with d3 T00-T04 S05 gives every field a played turn changes (quarter,
+cash, the toggles in `1A-1B`, the bytes `31-35`). The files are not touched by the
+emulator, so the snapshot is the only way to see the data.
+
+### 4.6 HGR page 2 (measured)
+
+`$4000-$5FFF` is the second hi-res page, but **the game never shows it**:
+
+* Instructions: in all three disks and in the decoded block of 3.2, the only
+  instructions that touch the video switches `$C050-$C057` are at `$407A-$4083`
+  (`LDA $C050`, `$C052`, `$C054`, `$C057`), `$4259` (`LDA $C050`) and `$42C7` (`LDA
+  $C051`): graphics, full screen, **page 1 (`$C054`)**, hi-res, and text. Nothing
+  reads or writes `$C055`, and nothing calls the Monitor HGR2 routine
+  (`$F3D8`) or any `$F3D4-$F3F6` address. No indexed access to `$C054/$C055` exists in the 377 RAM images
+  (`.ram` and the language-card `.lc` files); the one `$C055` hit in
+  `I1ab8870c` (`eos` frame 472) is the raw, still coded bytes of d1 T07 S0D
+  (`AD 55 C0` at file offset `+59`; the same place decodes to `AD 50 C0`), never executed (no `X` flag).
+* Run time: `--snapshot-frames` at 3,819 frames of each recording (every 7th
+  frame to 20,000, then every 499th to 500,000) records `vid_control` (a2io bit
+  `A2_VC_PAGE2` = 4). Over `eos` and `eos_menu_0, 2, 3, 4, 5, 6` (3,819 snapshots
+  each) and `eos_no_color_bw_select` (2,938; it has no key file): **the bit is set in none of the 29,671
+  snapshots**. Values seen: `01` text (frames 7-217), `00` lo-res graphics
+  (392-630), `09` text on (1,904-2,030), `08` hi-res page 1 (everything from frame 224).
+* Limits: a sample cannot show a page flip that lasts less than the gap (7 frames);
+  with the static result, the code has no instruction that could cause one.
+
+So the state record at `$4000` and the coded block are not on screen at any
+sampled time. (Same text in `notes/code-map.md` section 8.)
+
+### 4.7 What is not known
+
+* How a played game differs: no save was ever made (4.5).
+* What `$04` (stored into `$4031` by a save), `$920C-$920F` (into `$4032-$4035`) and
+  the header's `N` and `*` disk tags are. (hypothesis: the bytes `$920C-$920F` are the part numbers of the ops
+  `0C-0F`, i.e. which overlay was in memory)
+* Who exactly calls `$EA9E` (no `JSR` or `JMP` to it exists in any image;
+  the probe shows it is entered while op `5C` runs) and what op `69` of the op
+  table (`$EA9E` in `analysis/brk-ops.txt`) is.
+* Whether T0E S06-S0E and the other tracks that nothing writes were put on the disk by
+  the publisher or are leftovers of the mastering (they hold a sprite sheet).

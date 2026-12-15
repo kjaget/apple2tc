@@ -1,0 +1,48 @@
+# EOS disk writes (P3 T17b): which code asks the RWTS to write, and what.
+#
+# Run:  tools/re/rerun.py --kb decoded/eos/kb --a2run $A2 d1=.. d2=.. d3=.. RECORDING \
+#         -- --probe=decoded/eos/kb/analysis/disk-write.probe --probe-out=OUT
+#
+# The RWTS (d1 T0D, loaded at $0800-$17FF) is entered at $0B04 with the parameter
+# block $0B00 drive, $0B01 track, $0B02 sector, $0B03 command (1 read, 2 write)
+# and the buffer page in $51 ($50 = 0). The data-field writer is $0856. At the
+# entry the return address is on the stack, so the caller is peek16($101+sp)+1.
+# Guard: $0B04 must hold LDY #$04 (A0 04), so nothing is printed before the RWTS
+# is loaded. Reads are only counted; every write prints one line:
+#   W drive track sector page caller
+# The data-field writer prints "D n writes w reads r" on its first call and then
+# every 64th (only a count; the W lines are the data). "E ip" marks the entry of the mission-disk routine at $EA9E (guard:
+# bytes A9 FF 85 there); ip is the op pointer $E0/$E1 (the op byte it was called
+# for). The probe only reads memory, so it must not change the run (checked with
+# --hash-frames, T17b).
+
+counter reads
+counter writes
+counter fields
+
+probe rwts(drive = peek8($0B00), trk = peek8($0B01), sec = peek8($0B02),
+           cmd = peek8($0B03), pg = peek8($51), ret = peek16($101 + sp) + 1,
+           ok = peek8($0B04) == $A0 && peek8($0B05) == $04) {
+  if (ok) {
+    if (cmd == 2) {
+      inc writes
+      printf("W %u %02X %02X %02X %04X\n", drive, trk, sec, pg, ret)
+    }
+    if (cmd == 1) inc reads
+  }
+}
+
+probe field(ok = peek8($0856) == $38 && peek8($0857) == $A2) {
+  if (ok) {
+    inc fields
+    if (fields == 1 || fields % 64 == 0) printf("D %u writes %u reads %u\n", fields, writes, reads)
+  }
+}
+
+probe make(ip = peek16($E0), ok = peek8($EA9E) == $A9 && peek8($EA9F) == $FF && peek8($EAA0) == $85) {
+  if (ok) printf("E %04X op %02X\n", ip, peek8(ip))
+}
+
+install make at $EA9E
+install rwts at $0B04
+install field at $0856

@@ -324,8 +324,18 @@ the list only because some of their bytes have false `text` claims.
 * d1 T14 (`$6000-$6FFF`), d1 T08-T0B, T18, T1F-T21 beyond their load
   addresses; d3 T04-T0D (the `$64`/`$00` data).
 * Why d3 T02 S03-S05 and T0E S07-S0E are never found in an image.
-* The meaning of the byte at offset `$2C` of each 64-byte d2 record.
+* ~~The meaning of the byte at offset `$2C` of each 64-byte d2 record.~~ It is the
+  per-technology share (`notes/data.md` 1.3; `notes/manual-differences.md` section 4).
 * Which screens the code belongs to.
+
+**HGR page 2 is never shown (measured, P3 T17b).** `$4000-$5FFF` is the second
+hi-res page, and the state record and the decoded block live there, so this was
+checked. No instruction in the three disks, the decoded block of section 4 or the 377
+memory images touches `$C055`, and none calls the Monitor HGR2 routine `$F3D8`;
+the display set-up at `$407A` uses `$C054` (page 1). In 29,671 snapshots (every
+7th frame to 20,000, then every 499th, of eight recordings) the page-2 bit of
+`vid_control` is never set (hi-res page 1 from frame 224). Details and the commands
+in `notes/data.md` section 4.6. So `$4000-$5FFF` is memory, not screen.
 
 ## 9. For the next phase
 
