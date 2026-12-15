@@ -532,7 +532,15 @@ length byte; for `list` the items only) passes the **word test**:
 * no character repeated more than 4 times in a row, except space, `.`, `-`, `=`;
 * if it has at least 8 letters: vowels (`AEIOUYaeiouy`) are between 15% and 70%
   of the letters;
-* at least 50% of its characters are letters or spaces.
+* at least 50% of its characters are letters or spaces;
+* none of the characters `` { } | \ ^ ~ ` @ [ ] _ < > `` (a list's own
+  delimiter is removed first);
+* at least one *word*: a maximal run of 3 or more letters containing a vowel;
+* if it has fewer than 8 characters, letters and spaces are at least 75% of it.
+
+(The last three were added on 2026-12-15, after the first version kept short
+fragments of code bytes such as `{I*Pr `, `jjNl` and `Px)U`: 892 "strings" on
+`dos33.dsk`.)
 
 A `pascal` string that fails the test is not kept, and its bytes are free for the
 other formats. `lo` is tried last so that a `pascal` or `list` string is not
