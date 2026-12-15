@@ -167,10 +167,19 @@ def image_flags(regions_data, acc):
     return flags
 
 
-def offset_map(hits):
-    """{(region, offset): [(disk, track, sector, sector offset), ...]} for every hit."""
+def offset_map(hits, sources=None):
+    """{(region, offset): [(disk, track, sector, sector offset), ...]} for every hit.
+
+    sources maps the (disk, track, sector) of a derived chunk (disk '@name') to the
+    real source sector; a hit on such a chunk is a transformed hit.
+    """
     mapping = collections.defaultdict(list)
     for hit in hits:
+        if sources and (hit.disk, hit.track, hit.sector) in sources:
+            hit = hit._replace(
+                disk=sources[(hit.disk, hit.track, hit.sector)][0],
+                track=sources[(hit.disk, hit.track, hit.sector)][1],
+                sector=sources[(hit.disk, hit.track, hit.sector)][2])
         if hit.kind == 'full':
             span = range(SECTOR)
         else:
@@ -309,7 +318,17 @@ def cmd_collect(args):
     disk_order = [row[0] for row in disk_rows]
     image_rows = kb.read_table_or_empty(os.path.join(args.kb, 'images.tsv'), kb.IMAGES_HEADER)
     sectors = provenance.disk_sectors(args.kb, args.disks)
+    images_by_disk = loadmap.read_images(args.kb, disk_rows, args.disks)
+    derived = provenance.derived_sectors(args.kb, images_by_disk)
+    derived_source = {}
+    for chunk in derived:
+        if chunk.data == bytes([chunk.data[0]]) * SECTOR:
+            continue
+        key = ('@' + chunk.name, chunk.index, 0)
+        derived_source[key] = chunk.source
+        sectors.append(key + (chunk.data,))
 
+    transformed = 0
     proj_flags = {}
     proj_claims = collections.defaultdict(lambda: collections.defaultdict(set))
     images_used = projected = unprojected = 0
@@ -322,12 +341,20 @@ def cmd_collect(args):
         regions_data, acc = regions.read_image(prefix)
         flags = image_flags(regions_data, acc)
         claims = image_claims(sources)
-        mapping = offset_map(provenance.find_sectors(regions_data, sectors))
+        hits = provenance.find_sectors(regions_data, sectors)
+        mapping = offset_map(hits, derived_source)
+        transformed_places = set()
+        for hit in hits:
+            if (hit.disk, hit.track, hit.sector) in derived_source:
+                span = (range(SECTOR) if hit.kind == 'full'
+                        else range(64 * hit.q, 64 * hit.q + 64))
+                transformed_places.update((hit.region, hit.offset + o) for o in span)
         images_used += 1
         for name in regions.REGION_ORDER:
             for offset, bits in enumerate(flags[name]):
                 if not bits:
                     continue
+                transformed += (name, offset) in transformed_places
                 for key in mapping.get((name, offset), ()):
                     entry = proj_flags.setdefault(key, [0, set()])
                     entry[0] |= bits
@@ -338,6 +365,7 @@ def cmd_collect(args):
                 unprojected += 1
                 continue
             projected += 1
+            transformed += place in transformed_places
             for key in targets:
                 for label in labels:
                     proj_claims[key][label].add(image_id)
@@ -360,7 +388,7 @@ def cmd_collect(args):
     kb.write_tsv(claims_path, kb.CLAIMS_HEADER, claims_rows(claim_state, disk_order))
 
     print(f'collect: {images_used} images, {projected} projected bytes, '
-          f'{unprojected} unprojected claimed bytes')
+          f'{unprojected} unprojected claimed bytes, {transformed} transformed bytes')
     return 0
 
 

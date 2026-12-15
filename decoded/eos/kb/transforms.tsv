@@ -1,0 +1,2 @@
+transform	kind	sources	ram_lo	params	evidence
+t9600	xor-even-counter	d1:07:09,d1:07:08,d1:07:07,d1:07:06,d1:07:05,d1:07:04,d1:07:03,d1:07:02,d1:07:01,d1:07:00	9600	k=1F,L=27	notes/code-map.md section 4

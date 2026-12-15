@@ -347,7 +347,8 @@ def collect(*extra):
 # The old claims.tsv has the stale row; without --rebuild it stays.
 write(os.path.join(kbdir, 'claims.tsv'), tsv(CLAIMS_HEADER, [STALE]))
 out = collect()
-if out.strip() != 'collect: 1 images, 256 projected bytes, 0 unprojected claimed bytes':
+if out.strip() != ('collect: 1 images, 256 projected bytes, 0 unprojected claimed bytes, '
+                '0 transformed bytes'):
     fail('collect summary', out)
 if STALE not in claims_rows():
     fail('stale row dropped without --rebuild', claims_rows())
@@ -429,6 +430,136 @@ T3
 # --- T3 (end) ---
 
 # --- T4: transforms (begin) ---
+# A stream of 512 bytes stored on a synthetic disk d1 with the even bytes XORed with a
+# counter (kind xor-even-counter, k=03,L=04). The encoder below is written
+# independently of provenance.py: it builds the counter list by nested loops.
+# The first 12 values of k, worked out by hand (k=3 and L=4 start; after k=4 the
+# next k would be 5 > L, so k restarts at 1 and L becomes 5; after k=5, k=1 and
+# L=6): 3, 4, 1, 2, 3, 4, 5, 1, 2, 3, 4, 5. Even stream offsets 0, 2, 4, ... get
+# them in that order; odd offsets are copied.
+# The source sectors are given in stream order d1:00:05 then d1:00:04, so stream
+# offset $101 (second chunk, offset 01) is byte 01 of source sector 04. An image
+# holds the plain stream at $2000 and an X flag at $2101: access.tsv must get a row
+# on sector 04, offset 01 (the second source sector), and no other row.
+PYTHONPATH="$re" python3 - "$re" "$tmp" <<'T4' || fail "transform checks"
+import hashlib
+import os
+import subprocess
+import sys
+
+re_dir, tmp = sys.argv[1], sys.argv[2]
+sys.path.insert(0, re_dir)
+import provenance
+
+COVERAGE = os.path.join(re_dir, 'coverage.py')
+kbdir = os.path.join(tmp, 'kb4')
+work = os.path.join(tmp, 'work4')
+os.makedirs(kbdir, exist_ok=True)
+os.makedirs(work, exist_ok=True)
+
+
+def fail(what, detail=''):
+    raise SystemExit(f'FAIL {what} {detail}')
+
+
+def write(path, text):
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+
+
+def tsv(header, rows):
+    return '\n'.join(['\t'.join(header)] + ['\t'.join(r) for r in rows]) + '\n'
+
+
+def counters(k, limit, count):
+    out = []
+    while len(out) < count:
+        while k <= limit and len(out) < count:
+            out.append(k)
+            k += 1
+        k = 1
+        limit += 1
+    return out
+
+
+def encode(plain, k, limit):
+    values = counters(k, limit, (len(plain) + 1) // 2)
+    out = bytearray(plain)
+    for n, value in enumerate(values):
+        out[2 * n] ^= value
+    return bytes(out)
+
+
+if counters(3, 4, 12) != [3, 4, 1, 2, 3, 4, 5, 1, 2, 3, 4, 5]:
+    fail('hand-written counter list', counters(3, 4, 12))
+
+plain = bytes((i * 29 + (i >> 3) * 7 + 5) & 0xFF for i in range(512))
+coded = encode(plain, 3, 4)
+if coded[0] != plain[0] ^ 3 or coded[1] != plain[1] or coded[2] != plain[2] ^ 4 or \
+        coded[4] != plain[4] ^ 1:
+    fail('independent encoder')
+
+disk = bytearray(143360)
+disk[5 * 256:5 * 256 + 256] = coded[:256]
+disk[4 * 256:4 * 256 + 256] = coded[256:]
+disk_path = os.path.join(tmp, 'd4.dsk')
+with open(disk_path, 'wb') as f:
+    f.write(disk)
+sha = hashlib.sha256(bytes(disk)).hexdigest()
+
+write(os.path.join(kbdir, 'disks.tsv'), tsv(
+    ['disk', 'file', 'bytes', 'sha256', 'format'],
+    [['d1', 'd4.dsk', '143360', sha, 'dsk-dos33']]))
+write(os.path.join(kbdir, 'images.tsv'), tsv(
+    ['image', 'main_hash', 'lc_hash', 'kind', 'first_recording', 'first_frame', 'seen'],
+    [['Itest', '0' * 16, '0' * 16, '-', 'eos', '1', '-']]))
+TRANSFORMS = ['transform', 'kind', 'sources', 'ram_lo', 'params', 'evidence']
+write(os.path.join(kbdir, 'transforms.tsv'), tsv(TRANSFORMS, [
+    ['t2000', 'xor-even-counter', 'd1:00:05,d1:00:04', '2000', 'k=03,L=04', 'test']]))
+
+chunks = provenance.derived_sectors(kbdir, {'d1': bytes(disk)})
+if [c.data for c in chunks] != [plain[:256], plain[256:]]:
+    fail('derived_sectors does not return the plain bytes')
+if [c.source for c in chunks] != [('d1', 0, 5), ('d1', 0, 4)]:
+    fail('derived_sectors sources', [c.source for c in chunks])
+
+ram = bytearray(0x10000)
+ram[0x2000:0x2200] = plain
+acc = bytearray(0x10000)
+acc[0x2101] = 1
+prefix = os.path.join(work, 'Itest')
+with open(prefix + '.ram', 'wb') as f:
+    f.write(ram)
+with open(prefix + '.lc', 'wb') as f:
+    f.write(bytes(16384))
+with open(prefix + '.acc', 'wb') as f:
+    f.write(acc)
+
+
+def collect():
+    return subprocess.run([sys.executable, COVERAGE, 'collect', '--kb', kbdir, '--work', work,
+                           '--rebuild', 'd1=' + disk_path], capture_output=True, text=True)
+
+
+result = collect()
+if result.returncode != 0:
+    fail('collect exit', result.stderr)
+if result.stdout.strip() != ('collect: 1 images, 0 projected bytes, 0 unprojected claimed '
+                             'bytes, 1 transformed bytes'):
+    fail('collect summary', result.stdout)
+with open(os.path.join(kbdir, 'access.tsv'), encoding='utf-8') as f:
+    lines = f.read().splitlines()
+if lines[1:] != ['d1\t00\t04\t01\t01\tX\tP2:1']:
+    fail('access.tsv rows', lines)
+
+write(os.path.join(kbdir, 'transforms.tsv'), tsv(TRANSFORMS, [
+    ['t2000', 'rot13', 'd1:00:05,d1:00:04', '2000', 'k=03,L=04', 'test']]))
+result = collect()
+if result.returncode != 2 or 'rot13' not in result.stderr:
+    fail('unknown kind', (result.returncode, result.stderr))
+
+print('transforms: 5 checks', file=sys.stderr)
+T4
 # --- T4 (end) ---
 
 # --- T5: textfind (begin) ---

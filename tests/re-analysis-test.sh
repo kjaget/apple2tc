@@ -1190,7 +1190,8 @@ def snapshot():
 
 
 out = run('collect', '--kb', kbdir, '--work', work, '--image-strings', 'd1=' + disk_path)
-if out.strip() != 'collect: 1 images, 842 projected bytes, 0 unprojected claimed bytes':
+if out.strip() != ('collect: 1 images, 842 projected bytes, 0 unprojected claimed bytes, '
+                '0 transformed bytes'):
     fail('collect summary', out)
 want_access = tsv(['disk', 'track', 'sector', 'start', 'end', 'flags', 'evidence'], [
     ['d1', '00', '01', '00', '00', 'X', 'P2:1'],

@@ -127,6 +127,72 @@ def disk_sectors(kb_dir, pairs):
     return sectors
 
 
+def parse_params(text):
+    """{name: int} from params such as k=1F,L=27 (hex values)."""
+    out = {}
+    for part in text.split(','):
+        name, _, value = part.partition('=')
+        out[name] = int(value, 16)
+    return out
+
+
+def xor_even_counter(stream, params):
+    """Decode a stream: even offsets XORed with a counter, odd offsets copied.
+
+    The counter k starts at params k, with limit params L. After each even byte k
+    grows by one; when k passes L it restarts at 1 and L grows by one.
+    """
+    k, limit = params['k'], params['L']
+    out = bytearray(stream)
+    for i in range(0, len(out), 2):
+        out[i] ^= k & 0xFF
+        k += 1
+        if k > limit:
+            k = 1
+            limit += 1
+    return bytes(out)
+
+
+TRANSFORMS = {'xor-even-counter': xor_even_counter}
+TRANSFORM_HEADER = ['transform', 'kind', 'sources', 'ram_lo', 'params', 'evidence']
+
+DerivedChunk = collections.namedtuple('DerivedChunk', 'name index data source')
+
+
+def derived_sectors(kb_dir, dsk_bytes_by_disk):
+    """The decoded streams of DIR/transforms.tsv, cut into 256-byte chunks.
+
+    Returns a list of DerivedChunk(name, index, data, source), in file order. Chunk
+    index i comes from the i-th source sector, source = (disk, track, sector), and
+    byte o of the chunk is byte o of that sector (the map is the identity within a
+    chunk). A kind that is not known exits with status 2. No transforms.tsv: [].
+    """
+    path = os.path.join(kb_dir, 'transforms.tsv')
+    if not os.path.exists(path):
+        return []
+    header, rows = kb.read_tsv(path)
+    if header != TRANSFORM_HEADER:
+        kb.die(f'error: {path}: header is not the one in section 3.7', 2)
+    chunks = []
+    for row in rows:
+        name, kind, sources, _ram_lo, params, _evidence = row
+        if kind not in TRANSFORMS:
+            kb.die(f'error: {path}: unknown transform kind {kind!r}', 2)
+        coords = []
+        stream = bytearray()
+        for item in sources.split(','):
+            disk, track, sector = item.split(':')
+            track, sector = int(track, 16), int(sector, 16)
+            data = dsk_bytes_by_disk[disk]
+            offset = (track * kb.SECTORS_PER_TRACK + sector) * SECTOR
+            stream += data[offset:offset + SECTOR]
+            coords.append((disk, track, sector))
+        decoded = TRANSFORMS[kind](bytes(stream), parse_params(params))
+        for i, source in enumerate(coords):
+            chunks.append(DerivedChunk(name, i, decoded[i * SECTOR:(i + 1) * SECTOR], source))
+    return chunks
+
+
 def cmd_provenance(args):
     regions = read_regions(args.image)
     sectors = disk_sectors(args.kb, args.disks)
