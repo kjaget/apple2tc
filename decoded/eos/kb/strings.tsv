@@ -19,10 +19,10 @@ d1	01	04	3F	4	hiend	HLE*	inferred	textfind:hiend
 d1	01	04	6A	4	hiend	HLE*	inferred	textfind:hiend
 d1	01	04	88	4	hiend	HLE*	inferred	textfind:hiend
 d1	01	04	97	4	hiend	HLE*	inferred	textfind:hiend
-d1	01	04	A6	4	hiend	HLE*	inferred	textfind:hiend
+d1	01	04	A6	4	hiend	HLE*	refuted	textfind:hiend
 d1	01	04	BB	4	hiend	OLE*	inferred	textfind:hiend
-d1	01	05	D9	4	hiend	HLE*	inferred	textfind:hiend
-d1	01	05	E5	4	hiend	HLE*	inferred	textfind:hiend
+d1	01	05	D9	4	hiend	HLE*	refuted	textfind:hiend
+d1	01	05	E5	4	hiend	HLE*	refuted	textfind:hiend
 d1	01	09	F2	14	hi	DON'T BREAK TH	inferred	textfind:hi
 d1	01	0B	F2	14	hi	DON'T BREAK TH	inferred	textfind:hi
 d1	01	0E	F2	14	hi	DON'T BREAK TH	inferred	textfind:hi
@@ -94,27 +94,28 @@ d1	0D	07	D6	4	lo	tuvw	inferred	textfind:lo
 d1	0D	0D	F6	11	cstr	; ADD TO L	inferred	textfind:cstr+cross
 d1	0E	06	20	7	lo	tutuh$p	inferred	textfind:lo
 d1	0E	0F	C4	16	lo	defghijklmnopqrs	inferred	textfind:lo
-d1	0E	0F	D6	4	lo	tuvw	inferred	textfind:lo
+d1	0E	0F	D6	4	lo	tuvw	refuted	textfind:lo
 d1	0F	00	00	43	pascal	in station*Connect to*the modules*in stati	inferred	textfind:pascal
 d1	0F	02	B6	10	pascal	Crew*Life	inferred	textfind:pascal
-d1	0F	07	1A	97	pascal	Select A New *Start A..*Catalog*Other Drive*Make M-Disk*I Need A*New Disk*I Need The*Mission Dis	inferred	textfind:pascal
+d1	0F	07	1A	97	pascal	Select A New *Start A..*Catalog*Other Drive*Make M-Disk*I Need A*New Disk*I Need The*Mission Dis	refuted	textfind:pascal
+d1	0F	07	1B	229	list	Select A New *Start A..*Catalog*Other Drive*Make M-Disk*I Need A*New Disk*I Need The*Mission Disk*Archive Disk*New Game*Old Game*Missions..*Loading *Goodies*EOS Bank*Trade Mods*Trade Tech*Trade Cash*Shuttles*Sponsors*Ads*Sound*Sa	observed	hand:T18-step7,items=23; list 0 of the *-lists (91 items, 801 bytes, RAM B81B, notes/bytecode.md); this row is the part in this sector, the list goes on in d1:0F:06, 0F:05 and 0F:04 offset 00-3B (d1 T0F loads downward, so RAM order is S07 S06 S05 S04)
 d1	0F	07	7B	135	cstr	k*Archive Disk*New Game*Old Game*Missions..*Loading *Goodies*EOS Bank*Trade Mods*Trade Tech*Trade Cash*Shuttles*Sponsors*Ads*Sound*Sa*	inferred	textfind:cstr+cross
 d1	0F	09	ED	9	pascal	Player X	inferred	textfind:pascal
 d1	0F	09	F7	9	pascal	Apple X 	inferred	textfind:pascal
 d1	10	07	A6	5	hi	w%vez	inferred	textfind:hi
-d1	10	07	AC	5	hi	v%uey	inferred	textfind:hi
-d1	10	07	B2	5	hi	u%tex	inferred	textfind:hi
+d1	10	07	AC	5	hi	v%uey	refuted	textfind:hi
+d1	10	07	B2	5	hi	u%tex	refuted	textfind:hi
 d1	10	0F	77	5	hi	Ptpo 	inferred	textfind:hi
 d1	14	09	6C	6	hi	NcYmNs	inferred	textfind:hi
 d1	14	0D	1A	4	hi	ofqx	inferred	textfind:hi
-d1	18	03	00	22	lo	VIVVPVVIVVLUUIUULUUIUU	inferred	textfind:lo
+d1	18	03	00	22	lo	VIVVPVVIVVLUUIUULUUIUU	refuted	textfind:lo
 d1	18	03	D3	24	lo	NUUNUUOTTKTTOTTKTTNUUNUU	inferred	textfind:lo
 d1	18	04	05	21	lo	LUULUULSPLSUMVVMVVMRP	inferred	textfind:lo
 d1	18	04	1B	24	lo	MRRIVVIVVIRPIRRLUULUULSP	inferred	textfind:lo
 d1	18	04	51	12	lo	MVVIVVLUUNSS	inferred	textfind:lo
 d1	18	04	9D	18	lo	FSSIRRIRRIRRISRFSS	inferred	textfind:lo
 d1	18	04	CD	22	lo	MVVIVVPVVIVVLUUIUULUUI	inferred	textfind:lo
-d1	18	04	E4	23	lo	UUMVVIVVPVVIVVSRRsTISPS	inferred	textfind:lo
+d1	18	04	E4	23	lo	UUMVVIVVPVVIVVSRRsTISPS	refuted	textfind:lo
 d1	18	05	1A	6	lo	UVUTSR	inferred	textfind:lo
 d1	18	05	30	6	lo	UVUTSR	inferred	textfind:lo
 d1	18	05	EC	12	lo	&)+-RRQPOP1?	inferred	textfind:lo
@@ -639,7 +640,7 @@ d2	10	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
 d2	10	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
 d2	10	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
 d2	10	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
-d2	10	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	10	08	F4	4	hi	HIJK	refuted	textfind:hi
 d2	10	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
 d2	10	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
 d2	10	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
@@ -773,7 +774,7 @@ d2	15	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
 d2	15	06	00	15	pascal	Long Connector	inferred	textfind:pascal
 d2	15	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
 d2	15	06	70	4	lo	HIJK	inferred	textfind:lo
-d2	15	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	15	06	74	4	hi	DEFG	refuted	textfind:hi
 d2	15	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
 d2	15	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
 d2	15	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
@@ -1289,7 +1290,7 @@ d3	03	04	80	11	pascal	New Player	inferred	textfind:pascal
 d3	03	07	00	11	pascal	New Player	inferred	textfind:pascal
 d3	03	09	80	11	pascal	New Player	inferred	textfind:pascal
 d3	0F	01	00	140	list	Trade..*Trade With..*Up*Down*Trade Now*Leave Trading*Trade Module*New Module*Trade Tech*Tech Level..*New Tech*Trade Cash*Cash/O/Hand..*Tons*	inferred	textfind:list,items=14
-d3	0F	02	B6	4	hi	=Ipi	inferred	textfind:hi
+d3	0F	02	B6	4	hi	=Ipi	refuted	textfind:hi
 d3	0F	02	BC	6	hi	Ip=Hpi	inferred	textfind:hi
 d3	11	01	00	81	pascal	robe*Dir*Planet*Orbit*ETA*# *Orb* Q*To launch*a probe, you*need 40.0*List Forwar	inferred	textfind:pascal
 d3	11	01	51	75	lo	d*List Backward*Launch Probe*Probe is launched.  Select World to Explore..*	inferred	textfind:lo
@@ -1383,7 +1384,7 @@ d3	1C	0E	62	246	lo	delays in several construction projects*moderate space constr
 d3	1D	00	00	79	pascal	ull*Carbon can be found on *Volcanoes spew hot sulfur into the atmosphere of *	inferred	textfind:pascal
 d3	1D	00	4F	247	lo	An ocean of liquid Hydrogen & Helium has been discovered on *A thick atmosphere of Nitrogen has been discovered on *Tidal forces affect the orbit of *Intense weather systems circle the world of *A strong magnetic field has been discovered around *	inferred	textfind:lo+cross
 d3	1D	02	00	84	pascal	trong gravitational fields exist around *Liquid water has been erupted to the surfa	inferred	textfind:pascal
-d3	1D	02	59	10	pascal	*Methane 	inferred	textfind:pascal
+d3	1D	02	59	10	pascal	*Methane 	refuted	textfind:pascal
 d3	1D	02	63	257	lo	gases sublimed from frozen methane were discovered on *Methane volcanoes have been discovered on *'Plasma Torus' rings made from ionized sulfur dioxide circle *Dust debris from a nearby moon coats the surface of *Important science discoveries were made on *	inferred	textfind:lo+cross
 d3	1D	04	00	79	pascal	o life has been discovered on the surface of *From scan data, life is not expe	inferred	textfind:pascal
 d3	1D	04	4F	281	lo	cted to be discovered on *Latest data was insufficient to discover life on *Very Old fossils have been found on *Organic compounds have been found on *Chlorophyll has been discovered on the surface of *Fungus has been discovered in rocks on *Multicell life is living in the soil of	inferred	textfind:lo+cross

@@ -1,7 +1,7 @@
 # EOS: data, text and tables
 
-Status: P3 (T17), 2026-12-15. Section 1 is T17, section 3 is T19; section 2 is
-filled in by T18.
+Status: P3 (T17, T18, T19), 2026-12-15. Section 1 is T17, section 2 is T18,
+section 3 is T19.
 
 Each claim is marked **measured** (read from the disk images or the memory
 images, with a command that shows it again), **inferred** (my reading of
@@ -187,7 +187,309 @@ mission in quarters (inferred from three missions). `18` differs per mission
 
 ## 2. Text and references
 
-(T18)
+Status: P3 (T18), 2026-12-15. Inputs: `strings.tsv` (T16, 1,423 rows), the
+steady and final images (below), `tables.tsv`, `notes/bytecode.md`. Claims are
+marked **measured**, **inferred** or **hypothesis** as in section 1. `WORK` is
+`/home/kjaget/eos/p3-work` (images in `WORK/work`, T18 output in `WORK/t18`).
+
+### 2.1 How good is `strings.tsv` (measured, hand check)
+
+Thirty rows were drawn with `random.Random(18)`: for each format
+(`cstr hi hiend list lo pascal`, the six with at least 5 rows) in that order,
+`rng.sample(rows_of_that_format_in_file_order, 5)`. The script is
+`WORK/t18/draw.py`; its output (`draw.txt`) is the table below. Each row was
+read with `xxd` on the `.dsk` file (24 bytes before, the row, 16 after).
+
+| Row (disk track sector offset) | Format | What it is | Verdict |
+| --- | --- | --- | --- |
+| d1 0B 0D 7A | cstr | bank and loan menu items (`Loan Limit..*Deposit*...*Technolog`) | game text |
+| d1 0A 0B C0 | cstr | `Infinite Device*` between `$FF` fill | text (use not known) |
+| d1 0F 07 7B | cstr | middle of list 0 (`k*Archive Disk*New Game*...`) | game text, starts mid-item |
+| d3 14 01 55 | cstr | `Error!*VICTORY!*...MESSAGE FROM EOS CENTRAL..*` | game text |
+| d2 21 0D F8 | cstr | ` Plant*F` then data | text fragment (cut off by the next record) |
+| d1 10 07 B2 | hi | `F5 A5 F4 E5 F8` = `STA $F4 / LDA / SBC` | **wrong**: code |
+| d2 15 06 74 | hi | `C4 C5 C6 C7` after `48 49 4A 4B`: module tile numbers | **wrong**: data |
+| d3 0F 02 B6 | hi | `BD C9 F0 E9` = `LDA $F0C9,X / SBC` | **wrong**: code |
+| d1 10 07 AC | hi | `F6 A5 F5 E5 F9`: code | **wrong**: code |
+| d2 10 08 F4 | hi | `C8 C9 CA CB`: tile numbers | **wrong**: data |
+| d1 01 05 E5 | hiend | `48 4C 45 AA` = `PHA / JMP $AA45` | **wrong**: code |
+| d1 02 05 88 | hiend | `OFFSET  Y` in an assembler listing (`ISORG-ISOBJ`) | leftover (authors' source) |
+| d3 18 01 4E | hiend | the library text on the planets and moons, 2,910 bytes | game text (starts 3 characters late, ends on a stray byte) |
+| d1 01 05 D9 | hiend | `HLE*` again (`48 4C 45 AA`) | **wrong**: code |
+| d1 01 04 A6 | hiend | `HLE*` again | **wrong**: code |
+| d3 11 01 9C | list | `Shuttle Mission*Launch*Own*Ton*...Orbital*` | game text |
+| d1 0A 0F 86 | list | `/Built * Sup Crew* Mis Crew*/Orbiting:*...` | game text |
+| d3 13 01 00 | list | `is building his station..*is changing status on modules..*` | game text |
+| d3 1E 04 00 | list | the 16 company names (`Valley Energy*Middle Fork Chemical*...`) | game text |
+| d3 17 08 71 | list | ` * * *Mines ores used to refuel Cargoliners*` | game text |
+| d1 18 03 00 | lo | `VIVVPVVIVVLUUIUULUUIUU` (sound data, group J of section 3) | **wrong**: data |
+| d2 08 0C 2B | lo | `it wins!  *Focus research efforts in Construction ...` | game text, starts mid-sentence |
+| d1 0E 0F D6 | lo | `tuvw`, the end of an alphabet table `abc..defg...` | **wrong**: data |
+| d1 18 04 E4 | lo | `UUMVVIVVPVVIVVSRRsTISPS` (sound data) | **wrong**: data |
+| d3 1A 02 64 | lo | ` protein crystal production in space*large quantities of pure hormones...` | game text |
+| d3 1D 02 59 | pascal | `09 *Methane ` inside `...surface on` / `gases sublimed` | **wrong**: a piece of a longer text, `09` is not a length |
+| d3 00 0E 00 | pascal | `Uranus` (planet record) | game data |
+| d2 0C 06 30 | pascal | `Discovery` (shuttle record) | game data |
+| d3 00 08 4A | pascal | `Phobos` (moon slot of a planet record) | game data |
+| d2 0F 04 00 | pascal | `Venus` (planet record) | game data |
+
+**12 of 30 are wrong** (hi 5, hiend 3, lo 3, pascal 1) and two more are
+leftovers or fragments (one authors' listing; ` Plant*F`); 16 are game text or
+game data. The 12 rows are `refuted` in `strings.tsv`, plus
+`d1:0F:07:1A` (step 7, 2.6). The limit was 3.
+
+**The rule that let them through** (measured: `word_test` of `textfind.py`,
+applied to the text of the rows). A `hi`, `hiend` or `lo` string of 4 or 5
+characters passes with one run of 3 letters that has a vowel (`u%tex` has
+`tex`; `DEFG` and `HIJK` are runs of letters with a vowel; `HLE*` has `HLE`),
+at least 75% letters, and no character repeated. Nothing asks for a space, a
+second word, a neighbouring text, or that the bytes are not an ascending run.
+The sound data `VIVVPVV...` and `UUMVV...` (22-25 characters) pass because
+vowels (`I`, `U`) are between 15% and 70% of the letters, no character repeats
+more than twice, and they are one 22-character "word" of capitals. A rule that
+would have stopped 11 of the 12: for `hi`, `hiend` and `lo`, require at least
+8 characters and a space or two words (none of the 11 has either). The 12th, `*Methane `, is a `pascal` row
+whose length byte (`09`) follows printable text (`...surface on`): the tool
+excludes a length byte only if it is itself printable (`$20-$7E`) and
+`$09` is not. **The tool was not changed.** Among the live rows 33 of 43 `hi`,
+10 of 26 `hiend` and 18 of 131 `lo` rows are 6 characters or fewer; they are
+probably wrong in the same way, but only the drawn rows were checked, so only
+those are refuted.
+
+**What `strings.tsv` misses** (measured, a scan of every run of 12 or more
+printable characters with 2 words that no live row covers: 28 runs). The
+largest are real game text:
+
+* d1 T0F S02-S06, 1,097 bytes, and S00, 693 bytes: the `*` lists 0, 1, 2 and the
+  text before them. The first is rejected by the word test: it glues the items
+  without a separator, so `rComputerClassOrbit...` (the first item is the end
+  of a word cut by a sector, `Computer` follows it) and `LibEOS` are two
+  "runs that are not Capitalized or CamelCase", and a string may have only one.
+  The same happens to every long list of lower-case fragments.
+* d1 T0A S0E+85 (379 bytes: `Crew*Life*GGym*Pwr*Buy*COH*Deliver by*...`), d3 T1E
+  S0E (425 bytes of company news).
+* d1 T0F loads downward: S07 is at `$B800`, S06 at `$B900`. `textfind.py` reads
+  a track in ascending sector order, so text that continues into the sector
+  loaded *above* (list 0, `Sa|ve Game`) is cut at the wrong end, and the `+cross`
+  flag on d1 rows such as `d1:0F:07:7B` means the byte after in disk order, not
+  in RAM order. Check the load direction (`loads.tsv`) before trusting `+cross`
+  on d1.
+
+### 2.2 Where the text is (measured, rows that are not refuted)
+
+Formats of the 1,411 live rows: 1,194 pascal, 131 lo, 43 hi, 26 hiend, 11 list,
+6 cstr. Most `hi`, `hiend` and many short `lo` rows are code or data (2.1); the
+real text is in `pascal`, `list`, `cstr` and the long `lo` and `hiend` rows.
+"RAM" is from `loads.tsv` (first load) and, for `$B800` and `$E100`, the images.
+
+| Where | What | Kind | RAM |
+| --- | --- | --- | --- |
+| d1 T00-T01 | `NO LANGUAGE CARD INSTALLED`, `BLOAD ASM.CODE.1,A$D000`, `MONO,I,C` (boot messages, high bit set); `The authors all receive a program called LOADER.O ...` | boot messages; leftover | several loads (`loads.tsv`) |
+| d1 T01-T02 (also T00) | the authors' assembler source and notes (`; FOR C05.O, BELOW "EQU $0500"`, `ISORG-ISOBJ`, `OFFSET  Y`) | leftover | `$A100-$BB00` (loaded, overwritten) |
+| d1 T07-T09 | rows are junk: the text is in the counter-XOR block (`labels.tsv`: `$4280` television question, `$6100` menus and the message from EOS Central) | not found by `textfind` | `$4000-$67FF` |
+| d1 T0A | menu words: `Inactive*Support*Research*Commerce*Deliver*...`, `/Built * Sup Crew*...`, `You need more*Life modules*...` | menus, messages | `$7000-$7400` |
+| d1 T0B | bank, income summary, research: `Loan Limit..*Deposit*...`, `Tech Points*Chrg Up*...`, `INCOME S...` | menus (language-card overlay at `$D200`, bank 2) | `$8200-$8400`, `$D200-$D400` |
+| d1 T0F | lists 0, 1, 2 (91, 23 and 37+ items): `Select A New *Start A..*...`, `Free Form*Class 2*...`, `What Space Station?*...`; `in station*Connect to*the modules*...` | the words of the interface (`$9F18` table) | `$B800-$BCxx` (first loaded at `$2000-$2F00`) |
+| d1 T18, T0E, T10, T14, T1F | rows are sound or tile data, code, a character table | not text | - |
+| d2 T00-T21, 7 mission records (5 tracks each) | per record: 40 module names, planets and locations, technologies (`Resource Platform`, `Communications`), shuttles; `New Player`; the mission text as one `B4`-prefixed string and again as a `*` text in the last 1,024 bytes | names, briefing | `$4000-$7FFF` (the state, section 1) |
+| d3 T00-T03 | the same, for the Research mission | names, briefing | `$4000-$7FFF` |
+| d3 T0F S01 | `Trade..*Trade With..*Up*Down*Trade Now*Leave Trading*Trade Module*New Module*...` | the trade menu | `$E100` (list 6) |
+| d3 T11 S01 | `Shuttle Mission*Launch*Own*...*Type of Ad?*Pamphlet*NwsPapr*Magazine*Radio*Televsn*Holovsn*`; probe text `To launch a probe, you need 40.0`, `Probe is launched.  Select World to Explore..` | shuttle, advertising and probe menus | `$E100` |
+| d3 T12-T13 | `is building his station..*is changing status on modules..*Module Summary for *`; `Space Station *1` | summaries | `$E100` |
+| d3 T14 S01-S04 | `Write Error!`, `VICTORY!`, the message from EOS Central, `MISSION PROFILE` (a plain copy of d1 `$6100`) | messages | `$E100-$E400` |
+| d3 T15 | the news screen: `From: *EOS Central*EarthPort*Wall Street*Space Center*Topic : *Shuttles*Technology*...` (2,384 bytes) | news menus and sentences | `$E100`, `$EA00` |
+| d3 T16-T18 | EOS library: module, class and planet descriptions (3,000 to 3,300 bytes a track; `Engineering centers including power distribution, life support, and medical units`, `Venus is enveloped in a cloud of carbon dioxide and sulfuric acid 'rain'`, one sentence for each moon) | help, library | not seen in any image |
+| d3 T19-T1C | quarterly company news, 16 company names, about 16 headlines a track in `*` text (`er output of solar collectors*highly efficient solar collectors are built using advanced superconductors*Valley ...`) | news | T1B-T1C read to `$F500` (list 4 is the buffer there), the others not seen |
+| d3 T1D | planet and moon event sentences with a missing name at the end (`scover life on *Furthur study may discover life in the icy seas of *`); 28 rows | news templates | not seen |
+| d3 T1E | company names (list of 16) and shuttle and station news (`made a perfect landing at Edwards AFB`) | news | not seen |
+
+(Counts per track, from `strings.tsv`: d2 T00 49 rows, T01 50, T02 40, T03 6;
+the same five rows five tracks later; d3 T16-T18 about 2-5 rows of
+2,000-3,300 bytes each.) The text of one source differs by disk only where
+section 1 says so: the briefing at `d3 T00 S02+F8` differs from mission to
+mission in d2 (`First to build a Lunar Mining Settlement wins!`, `Search for
+life in the Solar System.`).
+
+### 2.3 Ten phrases from the manual (measured)
+
+The manual's wording searched in the three images (7-bit, case-folded, in disk
+order and in descending sector order per track):
+
+| Phrase (manual line) | Found | Row in `strings.tsv` |
+| --- | --- | --- |
+| `Place Mod` (manual text, line 140 of `pdftotext -layout`) | d1 T0F S05+8D | none (lost: 2.1) |
+| `Rotate It` (148) | d1 T0A S0E+D2 and d1 T0F S01+04 | none |
+| `New Module` (77) | d3 T0F S01+42 | list `d3 0F 01 00` |
+| `Tools Menu` (85) | d1 T0F S05+9C | none |
+| `Launch Probe` (205) | d2 T1E S03+1F, d2 T21 S0C+27, d3 T11 S01+61 | pascal and lo rows |
+| `Trade Now` (245) | d3 T0F S01+1D | list |
+| `Next Quarter` (94) | d1 T0F S05+EC, d3 T1E S0F+49 | none |
+| `Income Summary` (280) | d1 T0B S0C+65 (the title is upper case, `INCOME S...`; case-folded match) | list `d1 0B 0B FF` |
+| `EOS News` (272) | d1 T0F S06+82, d3 T15 S01+03 | pascal on d3 |
+| `Trade Modules` (245) | **not found**; `Trade Mods` is at d1 T0F S07+C1 | abbreviation |
+
+Nine of ten are on disk as plain text; the tenth is an abbreviation (the menu
+is `Trade Mods`). Two more checks: `Cash On Hand` is `Cash/On/Hand` (d1 T0B
+S0D+BE), and `Newspaper` is `NwsPapr` (d3 T11 S02+62), as the 8-character
+slots of the advertising menu need. Nothing the manual names was missing as
+packed text. So the menu text is not packed. But 4 of the 9 phrases (`Place Mod`, `Rotate
+It`, `Tools Menu`, `Next Quarter`) are found only where `strings.tsv` has no row
+(d1 T0F, 2.1), so looking in `strings.tsv` alone would have said they are
+missing.
+
+### 2.4 Targets, tables and references
+
+**Images** (all 14 `steady` and `final`, `images.tsv`): steady `If066d3f8`
+(`eos`, frame 16744), `I1a93baf4` (`eos_menu_0`), `Icf9ed653` (`eos_menu_2`),
+`I8fde9f5b` (`eos_menu_3`), `I963fdde0` (`eos_menu_4`), `I2514145a`
+(`eos_menu_5`), `Ic50874c1` (`eos_menu_6`) and the seven `final` images at frame
+499999 (`I49d17e99`, `If4d86e4a`, `Iec428127`, `Ie863fc0f`, `Ib3f17a91`,
+`I5448db43`, `Ida62e5aa`). I took both kinds because the steady images are where
+the code has reached a screen, and the final ones hold the overlays that were
+loaded last; `reach` output exists for bank 1 of all 14 and for bank 2 only of
+`Icf9ed653`.
+
+**Targets** (`WORK/t18/targets.<id>.b1.tsv`): every `strings.tsv` row that is
+not `refuted`, put into the image with `provenance.py ram` (`ok` in 514 rows of
+`Icf9ed653`, `quarter` in 501, `none` in 391, `ambiguous` in 5); 102 record
+starts (`tables.tsv`, d3 rows) and the `obs` code starts of the reach file.
+Three things were wrong at first and cost a rerun:
+
+1. A `lc2` target belongs to bank 2, not to bank 1: in the first run 17 `abs`
+   references from `$D33C-$DA02` to the bank list at `$D27A` were found by the
+   bank-1 run (reach file `b1`) over text that is in `lc2`; they disappeared
+   when a target whose region is `lc1`/`lc2` was kept only for the matching
+   `--bank` (inferred: bank-1 code at those addresses cannot be reading
+   bank-2 text).
+2. Record targets of 512 and 640 bytes, and text targets inside `$4000-$7FFF`
+   (the state records), make any word in the data a "reference"
+   (`$6400` and `$0064` are the `00/64` cell grid of the planets):
+   `tabfind.py` printed 470-490 "tables" per image, all noise. With record
+   *starts* (length 1) and the state area removed from the text targets the
+   count is the same, because the grid words still hit `$6400`, the start of
+   technology 8.
+3. A `cstr` row counts its `$00` terminator in its length, so an operand
+   `$0B00` falls inside `d1:0D:0D:F6` (`; ADD TO L`, 11 bytes at `$0AF6`):
+   `LDY $0B00` at `$0AEA`, `$0B0C`, ... are 7 false `abs` references
+   (98 reference-images, the most of any string).
+
+**Tables found by `tabfind.py`** (measured): 320 to 490 word and split tables
+per image with the first target files, and 323 to 490 with the filtered ones
+(`WORK/t18/tabfind.*.tsv`, `WORK/t18/v3/tabfind.*.tsv`); all of them are
+spurious: the `00/64` grid (words `$6400`, `$0064`: one `split-adj` of 136
+entries at `$8598/$8620` and 140 `word` tables at `$42CE-$53F6`), 4-entry runs
+of record names, and one `word-le` at `$9ECB` that hits four player records.
+The real pointer table, `$9F18`, is not reported: `tabfind` needs 4 hits in a
+row, and only 3 of its 8 words (list 0, list 4's buffer, list 6) are text
+targets in an image, none of them next to each other. **`tabfind.py` found no
+pointer table to text.** The one table I can show is in 2.5, found by
+reading `notes/bytecode.md` and then confirmed with `xref.py`.
+
+**References from `xref.py`** (14 images; `xref.py image` per image,
+`collect`). Control: shifting the text targets by `$1234`, `$2345` or `-$0ABC`
+gave 4 to 40 `abs` and 5 to 22 `word` references for the 15 targets of
+`Icf9ed653`, the same as the real targets (27 `abs`, 18 `word`). So the references found by address
+are at the noise level, except those that stay in the same place in all
+images. After removing the three artefacts above, what stays:
+
+| String | Who refers | Images | Verdict |
+| --- | --- | --- | --- |
+| list 0 (`d1:0F:07:1B`, `$B81B`) | word 0 of the table at `$9F18` | 4 | real |
+| list 6 (`d3:15:01:00`, `d3:0F:01:00`, `d3:11:01:00`, `$E100`) | word 6 of the same table (`$9F24`) | 10, 2, 2 | real; which text it is depends on the part loaded |
+| `d3:00:00:00` (`$F500`) | word 4 of the table (`$9F20`), the buffer of list 4 | 4 | the table is right; the string behind it is whatever the buffer holds |
+| `d1:0F:07:7B` (`$B87B`, inside list 0) | word at `$F92C` | 4 | not a pointer (a buffer word that happens to equal it) |
+| `d1:0F:00:00` (`$BF00`) | `$0F2D`, `$0F7D`, `$D27E` | 14 | not: `BF 00` ends the table of pixel masks `FE FD FB F7 EF DF BF` |
+| `d1:0E:06:20` (`$1920`) | `$D0F3` | 14 | not: a junk `lo` row (`tutuh$p`) |
+| `d1:0D:0D:F6` (`$0AF6`) | 7 `LDY $0B00` | 15 | not: variable `$0B00` is the `$00` terminator |
+| `d3:1C:0A:00`, `d3:1C:0C:00` | words in the state area | 2 | not: coincidences in the records |
+
+Only `refs.tsv` rows for the first two are kept (below). The filter was applied
+to the *input* of `xref.py collect` (`WORK/t18/work/<id>.xref.tsv`, only
+`word-le` words at `$9F18-$9F27` whose target is list 0 or list 6); `collect`
+itself was not changed. I did not keep any `abs`, `imm-pair` or other `word`
+reference, because every one of them was an artefact or at the noise level.
+The ten most referenced strings, unfiltered (`WORK/t18/v3/xref.*.tsv`, sum
+over the 14 images of distinct references) and what refers to them: (1) `d1:0D:0D:F6` 98, seven `LDY $0B00`-type operands (artefact);
+(2) `d1:0F:00:00` 46, `BF 00` in the mask table and in code data (artefact);
+(3) `d3:15:01:00` 20, `$9F24` word 6 of the list table (real) and four
+state-area words (artefact); (4) `d1:0E:06:20` 18, words `$D0F3`, `$431D`,
+`$52CB` (artefact, junk row); (5) `d3:1C:0A:00` 16, eight words in the state
+area (artefact); (6) `d3:00:00:00` 8, `$9F20` word 4 of the table (the buffer
+`$F500`; the target name is accidental); (7) `d3:1C:0C:00` 8, the same word
+and `$585E` (artefact); (8-10) `d3:1C:00:00`, `d3:1B:04:00`, `d3:1B:0C:00`, 4 each,
+only the buffer word `$9F20`; tied at 4 are `d1:0F:07:1B` (`$9F18`, real) and
+`d1:0F:07:7B` (`$F92C`, artefact). Count: one string of ten is referenced by
+a real pointer from code or data and it is the same table (`$9F18`) that
+refers to all the others that are real.
+
+### 2.5 Address or number? (measured and inferred)
+
+Text is reached by **number** whenever it is a fixed menu word, and by
+**address** only when the string is in a work buffer:
+
+* **Number** (op 14, 15, 1F): `14 list item` reads the table at `$9F18`
+  (8 words, in `tables.tsv` as `star_list_table`, in `labels.tsv`) and counts
+  `*` to the item. In the 6,312 distinct op instances of T20
+  (`WORK/interp-instances.tsv`), op 14 runs with list 0 4,709 times, list 2
+  2,096, list 6 667, list 5 599, list 1 91 and list 7 28; op 1F with list 6
+  and 4. The lists have no pointers inside: list 0 has 91 items of 801 bytes,
+  list 1 has 23 of 203 bytes, and the only addresses in the data are the 8
+  table words.
+* **Address** (op 18, 19, 1C, 3C): 39 distinct instances in the trace. By
+  executions, 2,147 go to the record buffers `$F000-$F5FF` (`$F3C0`,
+  `$F460`, ...), 2,051 (op 18) and 1,676 (op 19) to the number buffer `$A129`,
+  and 71 to fixed text: `$D004`, `$D008` (3-character strings `~  ` in the
+  language card), `$E2CD`, `$E2D0` (the 2-character grades `A-`, `B-` in an
+  overlay: `02 41 2D`), `$0400` (a pascal name, `Earth`) and `$4000` (the
+  mission name). A scan of the 14 images for `18/19/1C/3C lo hi` with `hi:lo`
+  equal to the start of a `strings.tsv` row outside `$4000-$7FFF` finds none;
+  inside the state area it finds `18 00 44` at `$DAAC` (the planet name
+  `Venus`, `$4400`). So no op 18 argument in the images is the address of a
+  string of `strings.tsv` except names in the state records.
+* **No pointer in 6502 code** reaches text: the `abs` and `imm-pair` kinds
+  find no stable reference to a string, as in 2.4. The 6502 code that draws
+  text gets its address from the op list (`18 lo hi`, a bytecode argument) or
+  from the list number.
+
+So the plan's expectation holds: the `*` lists and the length-prefixed
+records are indexed by number (op 14/1F `list item`, op 11 `kind index`); the
+only text addressed directly is a **copy in a work buffer**. P4 needs the
+numbers, not addresses: a table of `(list, item)` to text, which is what list
+0 and list 1 give.
+
+### 2.6 What was changed in the knowledge base
+
+* `strings.tsv`: 13 rows `refuted` (the 12 above and `d1:0F:07:1A`, the length
+  byte before list 0); and one row added by hand, `d1:0F:07:1B`, `list`, 229
+  bytes (the part of list 0 in this sector; the rest is in S06, S05 and S04
+  00-3B, because d1 T0F loads downward), `observed`: the 91-item count is from
+  image `Icf9ed653` (`$B81B-$BB3B` holds 91 `*`), item `$40` is drawn as
+  `Tools Menu` (`notes/bytecode.md`). The old overlapping row `d1:0F:07:7B`
+  is kept (it is correct text, cut mid-item).
+* `tables.tsv`: `star_list_table` (`d1:07:00:18`, 8 words, `$9F18`). The word
+  values were decoded from the disk with the `t9600` transform and equal the
+  image.
+* `labels.tsv`: `list0_interface_words` (`d1:0F:07:1B`), `list1_station_class_names`
+  (`d1:0F:04:3C`, `$BB3C`), `list2_messages` (`d1:0F:03:07`, `$BC07`) and
+  `star_list_table`; lists 5 and 6 are not labelled (list 7 is
+  `menu_television_4280`; list 6 changes with the part).
+* `refs.tsv` (new): 4 rows, from `d1:07:00:18` to list 0 and from
+  `d1:07:00:24` to the three texts that `$E100` holds.
+
+### 2.7 Open
+
+* The `*` text of d1 T0F S02-S06 (and S00), d1 T0A S0E and d3 T1E S0E is not in
+  `strings.tsv` (the word-test glue rule, 2.1). With it the pointer-free design
+  of the lists could be checked row by row.
+* Lists 5 (`$D100`) and 7 (`$4280`) and the content of list 2 beyond 431 bytes
+  were not read item by item; a table of (list, item) to text for P4 is
+  not made.
+* The text of d3 T16-T1E has never been seen in an image, so which screens use
+  it and how it is chosen (by number from a list, or from a record buffer at
+  `$F500`) is not known; T1B and T1C are the two tracks read into `$F500`.
+* Whether the bank-1 or bank-2 code touches text by address was tested only on
+  `Icf9ed653` (bank 2): `abs` `D488` and `DF09` to `$D27A` were not checked
+  by hand and are not in `refs.tsv`.
 
 ## 3. Sectors that are not yet explained
 
