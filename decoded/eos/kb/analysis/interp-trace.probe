@@ -1,0 +1,55 @@
+# EOS BRK interpreter trace: one line per op, format of plan P3 section 3.5
+# ("# interp trace v1", then "IP OP USED DEPTH BYTES"), read by tools/re/interp.py.
+#
+# Run (T16):  tools/re/rerun.py --kb decoded/eos/kb --a2run $A2 d1=.. d2=.. d3=.. eos \
+#               -- --probe=decoded/eos/kb/analysis/interp-trace.probe --probe-out=OUT
+#
+# Addresses (disassembly of $9300-$93FF of image Icf9ed653 with apple2tc --asm
+# on a .b33 cut from Icf9ed653.ram; code-map.md section 3):
+#   $932F  LDY #$00            Y = 0 before every op is read
+#   $9331  LDA ($E0),Y         the op byte is at ($E0), so IP = $E0/$E1
+#   $9333  CMP #$FF / BEQ $9349  $FF ends the list (no op, no line)
+#   $9337  JSR $937A           runs the op; the op routine returns USED in Y
+#   $933A  TYA                 <- return site: the probe is installed here
+#   $933C  ADC $E0 ...         only after this is Y added to $E0/$E1
+# At $933A, $E0/$E1 still point at the op just run (checked, see below) and Y is
+# the number of bytes the op used (op byte plus arguments). DEPTH is $36, which
+# $9300 increments on entry, so the outermost list is depth 1.
+#
+# Checked, not just read: a scratch probe saved $E0/$E1 per depth at $9337 and
+# compared it at $933A over 20000 frames of `eos`: no op changed $E0/$E1 (no
+# difference at any depth, depths 4 to 6 occur). No adaptation of the plan was
+# needed; ops that never return to $933A (a jump out of the list) print no line.
+#
+# Guard: before the handler is loaded other code sits at $93xx, so a line is
+# printed only if 3 bytes at $932F, $9337 and $933A equal the handler's
+# (A0 00 B1 / 20 7A 93 / 98 18 65). The header is printed on the first line that
+# passes, so the file always starts with it.
+#
+# Size (measured, release a2run, recording `eos`): 20000 frames = 115171 op lines,
+# 3,340,020 bytes (0.9 s); the full 500000 frames = 4,818,179 op lines, 139,727,252
+# bytes (about 140 MB, 21 s). Far below 2 GB, so T16 needs no named pipe.
+# The key-read list `2F 00 00 00 10 FF` appears at IP $93F8 (the BRK is at $93F7,
+# the list follows it), 8223 times in the first 20000 frames, with USED 5, depth 1.
+
+counter started
+
+probe op(ip = peek16($E0),
+         used = y,
+         depth = peek8($36),
+         ok = peek8($932F) == $A0 && peek8($9330) == $00 && peek8($9331) == $B1
+           && peek8($9337) == $20 && peek8($9338) == $7A && peek8($9339) == $93
+           && peek8($933A) == $98 && peek8($933B) == $18 && peek8($933C) == $65) {
+  if (ok) {
+    if (started == 0) {
+      started = 1
+      printf("# interp trace v1\n")
+    }
+    printf("%04X %02X %u %u %02X%02X%02X%02X%02X%02X%02X%02X\n",
+           ip, peek8(ip), used, depth,
+           peek8(ip), peek8(ip + 1), peek8(ip + 2), peek8(ip + 3),
+           peek8(ip + 4), peek8(ip + 5), peek8(ip + 6), peek8(ip + 7))
+  }
+}
+
+install op at $933A
