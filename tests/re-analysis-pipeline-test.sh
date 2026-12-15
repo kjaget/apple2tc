@@ -1,8 +1,9 @@
 #!/bin/bash
 # The whole P2 pipeline on the tracked dsk/dos33.dsk (P2 T12): frames, two runs
 # (disk log, then snapshots with access flags), images, reach for both language-card
-# banks, up to three rounds of dispatch with reach, gaps, datafind, and coverage.
-# Nothing in it is EOS: it checks that the pipeline is general.
+# banks, up to three rounds of dispatch with reach, gaps, datafind, and coverage;
+# then the P3 steps: text, signatures, coverage --rebuild, zero-page use and
+# fingerprint (P3 T14). Nothing in it is EOS: it checks that the pipeline is general.
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -277,6 +278,44 @@ def compare_runs(first, second):
             fail('two runs differ', name)
 
 
+def derived(d, kb, work):
+    """P3 T14 step 2: text, signatures, coverage rebuild, zero-page use and fingerprint.
+
+    Returns the coverage report line before and after --rebuild."""
+    tool('textfind.py', 'write', '--kb', kb, *DISKS)
+    tool('sigscan.py', 'disks', '--kb', kb, '--out', os.path.join(kb, 'sigs.tsv'), *DISKS)
+    before = run([PY, os.path.join(re_dir, 'coverage.py'), 'report', '--kb', kb]).stdout
+    tool('coverage.py', 'collect', '--kb', kb, '--work', work, '--rebuild', *DISKS)
+    tool('coverage.py', 'classify', '--kb', kb, '--rebuild')
+    after = run([PY, os.path.join(re_dir, 'coverage.py'), 'report', '--kb', kb]).stdout
+    tool('zpuse.py', '--work', work, stdout_path=os.path.join(d, 'zpuse.tsv'))
+    tool('fingerprint.py', '--kb', kb, '--only-unexplained', *DISKS,
+         stdout_path=os.path.join(d, 'fingerprint.tsv'))
+    return before.splitlines()[0], after.splitlines()[0]
+
+
+def p3_checks(d, kb):
+    """P3 T14 step 3: signature rows, hi strings, zero-page sites and the fingerprint header."""
+    _, sigs = read_tsv(os.path.join(kb, 'sigs.tsv'))
+    for sig, offset in (('nib62-write', '29'), ('nib62-read', '96')):
+        if not any(r[0] == sig and r[1] == 'dos' and r[2] == '00' and r[3] == '04'
+                   and r[4] == offset for r in sigs):
+            fail('sigs.tsv has no row', (sig, 'dos', '00', '04', offset))
+    _, strings = read_tsv(os.path.join(kb, 'strings.tsv'))
+    hi = sum(1 for r in strings if r[5] == 'hi')
+    print(f'strings.tsv: {len(strings)} rows, {hi} of them hi')
+    # Floor: half of the measured hi count on dos33.dsk (185).
+    if hi < 92:
+        fail('hi strings below the floor of 92 (half of the measured 185)', hi)
+    header, zp = read_tsv(os.path.join(d, 'zpuse.tsv'))
+    if header[:2] != ['zz', 'izy'] or not any(int(r[1]) > 0 for r in zp):
+        fail('zpuse.py lists no izy zero-page address', header)
+    with open(os.path.join(d, 'fingerprint.tsv'), encoding='utf-8') as f:
+        first = f.readline().rstrip('\n')
+    if not first.startswith('disk\ttrack\tsector\tclass\t'):
+        fail('fingerprint.py prints no header', first)
+
+
 d1 = os.path.join(tmp, 'run1')
 d2 = os.path.join(tmp, 'run2')
 os.makedirs(d1)
@@ -300,6 +339,24 @@ if int(fields['read_nonuniform']) == 0 or int(fields['claimed']) == 0:
 kb2, work2, ids2 = pipeline(d2)
 compare_runs(d1, d2)
 print('second run: access.tsv, claims.tsv, images.tsv and sectors.tsv identical')
+
+# P3 T14: the P3 data tools on the same disk, in both runs.
+before1, after1 = derived(d1, os.path.join(d1, 'kb'), work1)
+p3_checks(d1, os.path.join(d1, 'kb'))
+before2, after2 = derived(d2, os.path.join(d2, 'kb'), work2)
+p3_checks(d2, os.path.join(d2, 'kb'))
+print('coverage before --rebuild:', before1)
+print('coverage after --rebuild:', after1)
+if (before1, after1) != (before2, after2):
+    fail('the two runs report different coverage', (before1, after1, before2, after2))
+# The P3 outputs must repeat too: the rebuilt claims, the strings, the signatures and the sectors.
+for name in ('access.tsv', 'claims.tsv', 'images.tsv', 'sectors.tsv', 'strings.tsv', 'sigs.tsv'):
+    if not filecmp.cmp(os.path.join(d1, 'kb', name), os.path.join(d2, 'kb', name), shallow=False):
+        fail('two runs differ after the P3 steps', name)
+for name in ('zpuse.tsv', 'fingerprint.tsv'):
+    if not filecmp.cmp(os.path.join(d1, name), os.path.join(d2, name), shallow=False):
+        fail('two runs differ after the P3 steps', name)
+print('P3 steps: strings.tsv, sigs.tsv, zpuse, fingerprint and the rebuilt coverage identical')
 PY
 
 echo "re-analysis-pipeline-test: ok"
