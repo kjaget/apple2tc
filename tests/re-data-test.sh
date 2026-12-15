@@ -28,7 +28,7 @@ fail() {
 # --- T2: reach bad paths, gaps --min-insns (begin) ---
 # Synthetic images (.ram, .lc, .acc) as in re-analysis-test.sh. A run that ends in
 # an illegal opcode claims only its X-flagged instructions, and its unclaimed
-# instructions become bad-path rows. Plan: docs/plans/2026-12-15-eos-p3-data-text-tables-plan.md (T2).
+# instructions become bad-path rows. See the P3 plan, T2.
 PYTHONPATH="$re" python3 - "$re" "$tmp" <<'T2' || fail "reach bad-path and gaps --min-insns checks"
 import os
 import subprocess
