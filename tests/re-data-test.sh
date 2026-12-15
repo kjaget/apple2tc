@@ -35,6 +35,103 @@ fail() {
 # --- T4 (end) ---
 
 # --- T5: textfind (begin) ---
+tf="$re/textfind.py"
+kbt="$re/kb.py"
+tfdir="$tmp/t5"
+mkdir "$tfdir"
+
+# Synthetic track 0 of disk x, filled with $00; each string placed by hand.
+python3 - "$tfdir" <<'PYEOF'
+import sys
+out = sys.argv[1]
+size = 143360
+d = bytearray(size)
+
+def put(off, data):
+    d[off:off + len(data)] = bytes(data)
+
+def hi(s):
+    return bytes(ord(c) | 0x80 for c in s)
+
+put(0x100, b'Ab..*Cd..*Ef*Gh*')                 # list, 4 items
+put(0x120, bytes([12]) + b'Hello, World')        # pascal (length byte 12)
+put(0x140, bytes([3]) + b'Hel' + b'lo world' + b'\xff')  # pascal fails (3 chars); lo finds the text
+put(0x160, hi('NO LANGUAGE CARD'))               # hi
+put(0x180, b'PRINTIN' + bytes([0xC7]))           # hiend (last character has bit 7)
+put(0x1A0, b'Logistics' + bytes([0]))            # cstr
+put(0x1C0, b'Press any key to start' + b'\xff')  # lo ($FF ends it: $00 would make cstr)
+put(0x1E0, b'dddddd')                            # fails the repeat rule
+put(0x1F0, b'd\x00d\x00d\x00')                   # $64 $00 pairs
+put(0x200, bytes([0xA9, 0x80, 0x8D, 0x80, 0xC0, 0xE0]))  # 6502 bytes, bit 7 set
+put(0x210, b' ' * 8)                             # run of spaces
+put(0x220, bytes([4]) + b'Moon')                 # pascal, kept
+put(0x230, bytes([4]) + b'Tons')                 # pascal, kept
+put(0x240, bytes([11]) + b'ShuttlePort')         # pascal, kept
+put(0x260, hi('jjNl'))                          # hi: no vowel in a 3-letter run
+put(0x270, hi('Px)U'))                          # hi: no 3-letter word
+put(0x280, hi('ptIIp'))                         # hi: run ptIIp is not a case pattern
+put(0x290, hi('gIFP'))                          # hi: run gIFP is not a case pattern
+put(0x2A0, hi('UPtj='))                         # hi: run UPtj is not a case pattern
+put(0x2B0, hi('DJeK0c%Z'))                      # hi: run DJeK is not a case pattern
+put(0x2C0, bytes([8]) + b'The Moon')            # pascal, kept (Capitalized runs)
+put(0x2E0, bytes([18]) + b'RESET SLOT & DRIVE') # pascal, kept (all-caps runs)
+SENT = b'Some men met McDONALD at the old barn by'
+assert len(SENT) == 40
+put(0x320, bytes([40]) + SENT)                  # pascal, kept: one odd run in 40 chars
+put(0x500, bytes([0xFB, 0xC9, 0xAA, 0xD0, 0xF2, 0xA0]))  # {I*Pr  (high bit): has {
+put(0x3F8, bytes([9]) + b'Trade Now')            # pascal crossing sector 3 into sector 4
+open(out + '/x.dsk', 'wb').write(bytes(d))
+open(out + '/y.dsk', 'wb').write(bytes(size))
+PYEOF
+
+"$kbt" init --kb "$tfdir/kb" x="$tfdir/x.dsk" y="$tfdir/y.dsk" >/dev/null
+
+# scan writes nothing and prints the rows; y (all $00) gives none.
+"$tf" scan --kb "$tfdir/kb" x="$tfdir/x.dsk" y="$tfdir/y.dsk" >"$tfdir/scan.out" \
+  || fail "scan exited $?"
+[ ! -e "$tfdir/kb/strings.tsv" ] || fail "scan wrote strings.tsv"
+
+want_rows=$'x\t00\t01\t00\t16\tlist\tAb..*Cd..*Ef*Gh*\tinferred\ttextfind:list,items=4\n'\
+$'x\t00\t01\t20\t13\tpascal\tHello, World\tinferred\ttextfind:pascal\n'\
+$'x\t00\t01\t41\t11\tlo\tHello world\tinferred\ttextfind:lo\n'\
+$'x\t00\t01\t60\t16\thi\tNO LANGUAGE CARD\tinferred\ttextfind:hi\n'\
+$'x\t00\t01\t80\t8\thiend\tPRINTING\tinferred\ttextfind:hiend\n'\
+$'x\t00\t01\tA0\t10\tcstr\tLogistics\tinferred\ttextfind:cstr\n'\
+$'x\t00\t01\tC0\t22\tlo\tPress any key to start\tinferred\ttextfind:lo\n'\
+$'x\t00\t02\t20\t5\tpascal\tMoon\tinferred\ttextfind:pascal\n'\
+$'x\t00\t02\t30\t5\tpascal\tTons\tinferred\ttextfind:pascal\n'\
+$'x\t00\t02\t40\t12\tpascal\tShuttlePort\tinferred\ttextfind:pascal\n'\
+$'x\t00\t02\tC0\t9\tpascal\tThe Moon\tinferred\ttextfind:pascal\n'\
+$'x\t00\t02\tE0\t19\tpascal\tRESET SLOT & DRIVE\tinferred\ttextfind:pascal\n'\
+$'x\t00\t03\t20\t41\tpascal\tSome men met McDONALD at the old barn by\tinferred\ttextfind:pascal\n'\
+$'x\t00\t03\tF8\t10\tpascal\tTrade Now\tinferred\ttextfind:pascal+cross'
+got_rows=$(cat "$tfdir/scan.out")
+[ "$got_rows" = "$want_rows" ] || fail "textfind scan rows differ: got [$got_rows]"
+
+# write twice: the second write adds nothing and the file is unchanged.
+"$tf" write --kb "$tfdir/kb" x="$tfdir/x.dsk" y="$tfdir/y.dsk" >"$tfdir/w1.out" \
+  || fail "write exited $?"
+grep -q '^textfind: 14 strings found, 14 added, 0 kept$' "$tfdir/w1.out" \
+  || fail "first write said: $(cat "$tfdir/w1.out")"
+cp "$tfdir/kb/strings.tsv" "$tfdir/strings1.tsv"
+"$tf" write --kb "$tfdir/kb" x="$tfdir/x.dsk" y="$tfdir/y.dsk" >"$tfdir/w2.out" \
+  || fail "second write exited $?"
+grep -q '^textfind: 14 strings found, 0 added, 14 kept$' "$tfdir/w2.out" \
+  || fail "second write said: $(cat "$tfdir/w2.out")"
+cmp -s "$tfdir/strings1.tsv" "$tfdir/kb/strings.tsv" || fail "second write changed strings.tsv"
+[ "$(head -n 1 "$tfdir/kb/strings.tsv")" = $'disk\ttrack\tsector\toffset\tlength\tformat\ttext\tconfidence\tevidence' ] \
+  || fail "strings.tsv header is wrong"
+
+# A confidence changed by hand to refuted stays refuted through a write.
+sed -i 's/\tpascal\tTrade Now\tinferred\t/\tpascal\tTrade Now\trefuted\t/' "$tfdir/kb/strings.tsv"
+grep -q $'\trefuted\t' "$tfdir/kb/strings.tsv" || fail "test could not set refuted"
+"$tf" write --kb "$tfdir/kb" x="$tfdir/x.dsk" y="$tfdir/y.dsk" >/dev/null || fail "write after refuted exited $?"
+grep -q $'^x\t00\t03\tF8\t10\tpascal\tTrade Now\trefuted\t' "$tfdir/kb/strings.tsv" \
+  || fail "refuted row did not stay refuted"
+
+# An image that is not the one disks.tsv describes is refused (exit 2).
+set +e; "$tf" scan --kb "$tfdir/kb" x="$tfdir/y.dsk" y="$tfdir/y.dsk" >/dev/null 2>&1; rc=$?; set -e
+[ "$rc" -eq 2 ] || fail "scan with the wrong image exited $rc, expected 2"
 # --- T5 (end) ---
 
 # --- T6: sigscan (begin) ---
