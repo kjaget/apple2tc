@@ -229,8 +229,8 @@ The unclaimed remainder is listed for P4 or for a person to look at.
 
 ### P3. Data, text and tables
 
-Added on 2026-12-15, before the timing work, because P2 showed that the game
-logic is bytecode (section 5, P2) and planning probes showed that the data is
+Added on 2026-12-15, before the timing work, because P2 suggested that the game
+logic is bytecode (section 5, P2; P3 T20 then found that it is not, see P4) and planning probes showed that the data is
 easy to see on the disks once its formats are known: the text is plain low
 ASCII, mostly length-prefixed or in `*`-terminated menu lists; the game-state
 record (d3 T00-T03, and seven copies on d2) is an array of 64-byte records
@@ -278,21 +278,46 @@ a reason.
   `coverage.py collect --rebuild` and `classify --rebuild`, `interp.py
   summary`), and note which earlier findings change. Any later phase that
   re-records or re-runs the key files (P5.2, P6) includes `eos_menu_0`.
-* P4.1 **Op catalogue.** For each op: its routine, how its length is decided,
-  what it reads and writes, a name. Names are `hypothesis` until a probe
-  confirms them.
-* P4.2 **Bytecode disassembler**, table-driven from `ops.tsv` (general: any
-  interpreter whose op lengths can be described), tracing op lists statically
-  from the executed ones through the bytecode's own jumps and calls. Claims
-  `bytecode-obs` and `bytecode-static`.
-* P4.3 **Key alphabets**: the ops that read and compare keys, and each screen's
-  alphabet in `keys.tsv` (P2.3 could not find them in 6502 code).
-* P4.4 **References in arguments**: which strings, records and tables each op
-  list uses; name op lists by the strings they print (this is most of what was
-  P7.3).
+Revised 2026-12-15 after P3 T20 (`decoded/eos/kb/notes/bytecode.md`). The
+`BRK` ops are **not a virtual machine that holds the game logic**. They are a
+library of service calls: an op list (`BRK op args ... FF`) is a straight run of
+calls with fixed-length arguments; no op changes the bytecode pointer (0 of
+36.6 M ops), and no op can steer the 6502 code that follows. Every decision,
+loop and rule is 6502 code between `BRK`s, reading what the ops leave in
+memory. The ops draw (rectangles, text by address, list items by number,
+numbers), set up menus and their selectable areas (op 09, op 08 the main loop),
+read keys, and do disk and paged-store I/O. (They may have been a portability
+layer across 6502 machines; that does not matter here, because P9 replaces
+them.) So P4 is about **reading the op lists as inline data inside 6502 code**,
+and about using the ops as names for the code around them.
 
-Exit: every executed op list disassembles with no unknown op, the main screens
-have key alphabets, and the bytecode coverage report exists.
+* P4.1 **Op catalogue.** For each op: its routine, its length (all 84 traced
+  ops are fixed; `ops.tsv`), what it reads and writes, a name, and its
+  **class**: draw, text, number, menu/input, disk/store, other. Names are
+  `hypothesis` until a probe confirms them. Include the ops never traced (the
+  overlay ops `$40-$7F` whose routines are not in the analysed images).
+* P4.2 **Op lists as inline data in the 6502 code.** A general description of
+  "`BRK` (or a `JSR`) followed by a list of fixed-length records ended by a
+  terminator", table-driven from `ops.tsv`, that `reach.py` and `apple2tc`
+  use to step over the list and continue at the byte after the terminator
+  (`code-map.md` section 3: `--inline-call` cannot describe this today). An
+  option, general (section 2). Claims `oplist-obs` and `oplist-static`, and a
+  listing of every op list with its ops decoded. Mark the arguments that 6502
+  code patches before the list runs (`bytecode.md` section 9: `$98F4`,
+  `$93A1`, ...), since those are variables, not constants.
+* P4.3 **Key alphabets**: the key table at `$9766` that op 08 compares with
+  (`CMP $9766,X` at `$97C7`), the selectable areas each screen sets with op 09,
+  the handlers that read `$03` themselves, and the `C`/`B` television key.
+  Write `keys.tsv`: per screen, the keys and the handler each selects.
+* P4.4 **References in arguments**: which strings, records and tables each op
+  list uses (op 18 by address, ops 14/15/1F by list and item through the table
+  at `$9F18`). Name each op list, and the 6502 routine that runs it, by the
+  strings it prints and the class of its ops. This starts P7.1 and P7.3.
+
+Exit: every executed op list decodes with no unknown op and is claimed as
+inline data; `reach.py` continues past op lists; the main screens have key
+alphabets in `keys.tsv`; each 6502 routine that runs an op list has the list's
+class and strings recorded.
 
 ### P5. Timing: baseline and factoring out (section 4)
 
@@ -348,8 +373,11 @@ Exit: coverage of the main game overlays and op lists reaches a stated target
   addresses it reads and writes, and propagate the tags up the call graph:
   `$C0Ex` disk, `$C030` sound, `$C000`/`$C010` input, writes to $2000-$5FFF
   graphics, `$C050-$C057` display mode, reads of the signature tables (P3.3).
-  The routines with no I/O tag are the game-logic candidates. For bytecode,
-  do the same per op list, through the ops it calls.
+  The routines with no I/O tag are the game-logic candidates. The `BRK` ops are
+  tags too: a routine that runs draw, text or menu ops is presentation, one that
+  runs disk or store ops is save/load (P4.1 classes, P4.4). Because the game
+  logic is 6502 code (P4), these tags propagate through the 6502 call graph
+  like the I/O tags.
 * P7.2 **Find variables by diffing RAM.** Compare checkpoint RAM before and
   after single actions (buy a module, launch, end turn). Match changing bytes
   to values on screen, which the font from P2.5 lets us read exactly, and to
@@ -357,7 +385,10 @@ Exit: coverage of the main game overlays and op lists reaches a stated target
   Then refine the checkpoint exclusions from P5.1.
 * P7.3 **Find routines through strings.** Each message string names the
   routine or op list that prints it, and usually the check before it (for
-  example, "insufficient funds" leads to the purchase check). Started in P4.4.
+  example, "insufficient funds" leads to the purchase check). Started in P4.4:
+  the op arguments give the string, by address or by list and item, so the link
+  from text to the 6502 routine around the `BRK` needs no pointer search
+  (P3 found no pointer tables to text).
 * P7.4 **Use the manual** (`earth-orbit-stations/eos.pdf`). The rules,
   prices and events it describes are hypotheses to confirm against the code.
   Note any differences. (Appendix A was already used in P3.4.)
@@ -379,7 +410,14 @@ the game-logic ones have names that are at least `inferred`.
   string, print number, clear or fill area) and put a probe on each that logs
   the call with its arguments, plus the cycle stamp for animation. This log is
   the scene description, and the presentation layer of the C++ version is
-  built from it. The text and drawing ops of P4 are the first candidates.
+  built from it. Largely answered by P3/P4: the `BRK` ops are the game's
+  drawing, text and number entry points, and `analysis/interp-read.probe`
+  already logs text draws with their arguments. What remains: (a) extend that
+  probe to log every draw-class op (P4.1) with its arguments and the cycle
+  stamp; (b) find the drawing that does **not** go through `BRK` (the hi-res
+  title picture, the sprite sheets and bitmaps of `notes/data.md` section 3,
+  and any 6502 routine that writes `$2000-$3FFF` directly; P7.1's graphics tag
+  finds them) and hook those entry points the same way.
 * P8.2 Do the same for sound: log the routine and its arguments, not speaker
   toggles.
 * P8.3 Catalogue each screen: what it draws, which keys it accepts (P4.3),
@@ -399,7 +437,9 @@ looking at pixels.
   Swap routines for C++ with `--extern-routines`, so the game keeps running in
   its original shell while the logic moves out. Start with the economy, which
   is pure computation and easy to test with P9.1 vectors, then events, then
-  the opponents. Logic written in bytecode is translated from the P4 listing.
+  the opponents. There is essentially no logic in the bytecode (P4): an op list
+  inside a routine becomes a sequence of calls to the platform interface of
+  P9.3 (draw, text, menu, disk), not translated code.
 * P9.3 **Target structure:**
   * a `GameState` struct with fields from `vars.tsv` and `structs.tsv` (no raw
     addresses);
@@ -428,8 +468,9 @@ P0 -> P1 -> P2 -> P3 -> P4 ---------+----> P7 -> P8 -> P9
 
 P1 comes first because it is cheap, it removes the boot sequence from scope,
 and every later step works in overlays. P3 and P4 come before exploration
-because the explorer needs each screen's key alphabet, which is in the
-bytecode (P4.3), and P4 needs the op lengths, strings and records of P3. P5
+because the explorer needs each screen's key alphabet (P4.3: a key table
+compared by the menu op, plus each screen's selectable areas), and P4 needs the
+op lengths, strings and records of P3. P5
 (timing) depends on nothing after P2 and can run in parallel with P3 and P4.
 P6.1 (save and restore) is the largest piece of new tooling and can also start
 in parallel, because it does not depend on any EOS findings.
