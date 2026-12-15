@@ -1,7 +1,7 @@
 # EOS: data, text and tables
 
-Status: P3 (T17), 2026-12-15. Section 1 is T17; sections 2 and 3 are filled in by
-T18 and T19.
+Status: P3 (T17), 2026-12-15. Section 1 is T17, section 3 is T19; section 2 is
+filled in by T18.
 
 Each claim is marked **measured** (read from the disk images or the memory
 images, with a command that shows it again), **inferred** (my reading of
@@ -191,4 +191,194 @@ mission in quarters (inferred from three missions). `18` differs per mission
 
 ## 3. Sectors that are not yet explained
 
-(T19)
+Status: P3 (T19), 2026-12-15. Input: `unexplained.tsv` (T16): the 264 loaded,
+non-uniform sectors with fewer than 64 claimed bytes (d1 128, d2 34, d3 102).
+Each claim is marked **measured** (from the disk bytes, a RAM image, or a
+tool's output; the command is in the `labels.tsv` row), **inferred** (my
+reading of measured data) or **hypothesis** (a guess with a reason).
+Sectors are written `Tnn Sxx` (track, logical sector, hex). `WORK` is the work
+directory of the P3 tasks (`.../p3-work/work`, images `I<hash>`); image ids are in
+`images.tsv`.
+
+Method: the sectors were sorted by their fingerprint (`unexplained.tsv`:
+entropy, top byte, even/odd entropy, legal-opcode share, longest run), then
+looked at with `view.py png` (2, 20, 22, 40, 320 bytes a row), `view.py hgr`,
+`view.py hex` and `xxd`. Tracks load downward on d1 (S0F is the lowest address
+of its track, S00 the highest); on d3 they load upward (S00 lowest). The
+first view of a screen must use that order: `view.py hgr --kb --at` reads
+ascending sectors and so shows noise for d1 T20-T21.
+
+### 3.1 The groups
+
+All 264 sectors are in exactly one group. "Where" is every sector.
+
+| Group | Sectors | Where | What | Class of the claim |
+| --- | --- | --- | --- | --- |
+| A | 30 | d1 T07 S0A-S0F; d1 T08 all 16; d1 T09 S08-S0F | Counter-XOR coded block, `$4000-$67FF` (code, BRK op lists, text) | measured |
+| B | 32 | d1 T20 all 16; d1 T21 all 16 | Hi-res title picture, `$2000-$3FFF` | measured |
+| C | 26 | d1 T14 S06-S0F; d1 T1F all 16 | Bitmap 22 bytes wide: the EOS logo and its surroundings, `$6000-$7FFF` | measured (logo), unresolved (rest) |
+| D | 3 | d1 T00 S04-S05,S07 | Disk code of track 0 (RWTS), not in any snapshot | static |
+| E | 11 | d1 T01 S00-S02; d1 T02 S08-S0F | Padding and pattern pages in the `$A000-$BFFF` load image | inferred |
+| F | 16 | d1 T05 all 16 | Track 5: sixteen identical sectors | measured |
+| G | 3 | d1 T0E S03-S05 | Icon table, 14 x 16 pixels, 32 bytes each | inferred |
+| H | 1 | d1 T0C S05 | BRK op table, disk copy | measured |
+| I | 1 | d1 T0F S0B | BRK op lists and routines, one page at `$B400` | measured |
+| J | 5 | d1 T18 S02-S03,S05-S06,S08 | Speaker routine and its (probable) data, `$5600-$5DFF` | static (code), hypothesis (data) |
+| K | 31 | d2 T02 S02-S05; d2 T07 S02-S05; d2 T0C S02-S05; d2 T11 S02-S05; d2 T16 S02-S05; d2 T1B S02-S05; d2 T20 S02,S04-S05; d3 T02 S02-S05 | Technology records, 16 x 64 bytes (names Energy ... Construction) | measured |
+| L | 4 | d2 T1C S0E-S0F; d2 T21 S0E-S0F | Array of 20-byte records holding the name "New" | hypothesis |
+| M | 1 | d2 T1E S0B | 24-byte numeric records after the body table of d2 T1E S0A | hypothesis |
+| N | 6 | d2 T12 S0D; d3 T1B S01,S05,S09,S0D,S0F | Ends of `*`-terminated messages, then `$FF` fill | inferred |
+| O | 1 | d2 T21 S0D | A hi-res-like fragment (bit 7 set bytes) followed by the text "Summer *" | unresolved |
+| P | 8 | d3 T0E S07-S0E | Sprite sheet, 40 bytes a row, picture and filled twin | inferred |
+| Q | 11 | d3 T0F S02,S05,S0D; d3 T10 S01-S02,S06; d3 T11 S06,S0A,S0D-S0E; d3 T15 S0D | Overlay code and BRK op lists, parts of `$E000-$EFFF` | inferred |
+| R | 5 | d3 T0F S00; d3 T11 S00; d3 T13 S03-S05 | Overlay data tables | inferred |
+| S | 5 | d3 T12 S0E-S0F; d3 T13 S0E-S0F; d3 T15 S0F | Icon sets, 16 x 32 bytes, at `$EE00-$EFFF` of overlay parts | inferred |
+| T | 64 | d3 T1F all 16; d3 T20 all 16; d3 T21 all 16; d3 T22 all 16 | Bitmaps 22 bytes wide, `$E100-$EBFF` pass-2a images | inferred |
+
+Reasons, group by group:
+
+* **A** (30 sectors, measured): Decoded with the rule of 3.2; the result equals RAM images and a plain copy on d3. Labels `encoded_block_4000_67FF`, `init_vectors`, `set_hires_graphics`, `menu_television_4280`, `menus_messages_6100`, `rwts_write_address_field`. They looked like unexplained high-entropy data because the raw bytes do not match RAM.
+* **B** (32 sectors, measured): Space shuttle on its pad, caption "a game by karl buiter". Label `title_screen_hgr`.
+* **C** (26 sectors, measured (logo), unresolved (rest)): Label `eos_logo_22wide`. Only the rows from `$6756` are legible; see 3.4.
+* **D** (3 sectors, static): S04 `nibble_buffer_6bit` and S05 `rwts_read` are labelled by P2; S07 (`$0900`) is the read-data routine, label `rwts_read_data`.
+* **E** (11 sectors, inferred): T01: `$FF` pages with a few bytes (`ff_padding_a000`); T02 S08-S0F: `$FF` with `D5 AA` runs (`pattern_fill_b000`, hypothesis); all overwritten later by code of T0F/T10.
+* **F** (16 sectors, measured): Label `track05_filler` (P2, hypothesis): `$36 $00` and `$37 $00` pairs; read in burst B4, never found in RAM.
+* **G** (3 sectors, inferred): S04, S03 are labelled `icons_14x16` (P2); S05 is the part below `$1B00` (`icons_14x16_more`).
+* **H** (1 sector, measured): Label `brk_op_table_main` (P2): the disk copy is an earlier form of the table at `$9000`; why it has no claim was not checked.
+* **I** (1 sector, measured): Label `bytecode_oplists_b400`: equal to page `$B400` of image I008c9dc7.
+* **J** (5 sectors, static (code), hypothesis (data)): S08 `sound_routine_5700` toggles `$C030`; S03, S05, S06 `sound_data_5c00` (`$FF`-ended groups of bytes `$26-$5F`); S02 is `$FF` fill.
+* **K** (31 sectors, measured): Label `technology_records`; seven copies on d2, one on d3 T02; T17 gives the fields.
+* **L** (4 sectors, hypothesis): Label `new_name_records`.
+* **M** (1 sector, hypothesis): Label `numeric_records_24`.
+* **N** (6 sectors, inferred): Labels `text_tail_ff_pad`, `text_tails_ff_pad`. The messages begin in the sector before.
+* **O** (1 sector, unresolved): d2 T21 S0D: `E5 81 80 80 ...` (bytes with bit 7 set, then `$FF` from offset `$6D`) up to offset `$76`, then `$A9` and the text "Summer *". Not understood; not labelled.
+* **P** (8 sectors, inferred): Label `sprite_sheet_40wide`; never found in an image (loads.tsv: absent).
+* **Q** (11 sectors, inferred): High share of `$00` (BRK) and op bytes `$11-$1F`, JSR chains, `$FF` list ends (d3 T10 S01 `20 33 E1 20 B0 E1 ...`); some bytes executed (X flags in T0F S05, S0D, T10 S02, T11 S0A, S0D); too few claimed bytes (under 64) because most of each sector never ran in the recordings.
+* **R** (5 sectors, inferred): T0F S00 is `$00` except a few bytes; T11 S00 `steps_u16be`; T13 S03-S05 `pair_lists` and `list_pointers_8`.
+* **S** (5 sectors, inferred): Label `icon_set_14x16`; T13 S0E-S0F equal T12 S0E-S0F, T15 S0F equals T13 S0F.
+* **T** (64 sectors, inferred): Label `bitmaps_22wide`; located by pass 2a only (code-map section 2), no image of pass 2b holds them.
+
+Sum: A 30, B 32, C 26, D 3, E 11, F 16, G 3, H 1, I 1, J 5 = 128 (d1);
+K 27 on d2 plus L 4, M 1, N 1, O 1 = 34 (d2); K 4 on d3 plus N 5, P 8, Q 11,
+R 5, S 5, T 64 = 102 (d3); 264 together.
+
+### 3.2 The coded block `$4000-$67FF` (the main finding)
+
+`notes/code-map.md` section 4 says that ten sectors of d1 T07 (S09-S00) are
+stored with every even byte XORed with a counter and land at `$9600-$9FFF`.
+The same coding covers **forty** sectors (measured):
+
+* The rule: bytes at even addresses are XORed with `k`; odd bytes are copied.
+  `k` takes the values 1, 2, ..., L, then starts again at 1 with L one larger.
+  `k` advances once per even byte.
+* The start: at `$4000` (d1 T07 S0F, the lowest address) `k = 1` and `L = 3`.
+  This is found by running the rule backwards from `k = $1F`, `L = $27` at
+  `$4600` (the state code-map section 4 gives for T07 S09): 768 steps back
+  land exactly on a restart, which is a check on its own.
+* The stream is continuous over T07 S0F..S00 (`$4000-$4FFF`), T08 S0F..S00
+  (`$5000-$5FFF`), and T09 S0F..S08 (`$6000-$67FF`). Running the rule forward
+  1280 even bytes from `$4600` gives `k = $24`, `L = $40` at `$5000`; the raw even
+  bytes of T08 S0F are `24 25 26 ...` (the data there is zero, so the counter
+  shows): `xxd -s 0x8F00 -l 16 d1_boot.dsk` prints `24 00 25 00 26 20 67 60 ...`.
+* The end: from `$6800` (T09 S07) the even bytes are not coded. The even-byte
+  entropy of a page is 4.5-5.6 raw and 6.1-6.6 decoded from `$6800`, but 6.1-6.7
+  raw and 2.8-6.2 decoded up to `$67FF`; the decoded code runs on into the raw bytes
+  (`A9 2A 8D 1E E8 | A9 4A 8D 21 E8 ...`, `$67F8-$6804`).
+* First bytes after decoding, `$4000`: `AD 83 C0 AD 83 C0 20 D6 45 A9 00 8D FE FF
+  A9 93` (raw on disk, `xxd -s 0x7F00 -l 16 d1_boot.dsk`: `AC 83 C2 AD 80 C0 21
+  D6 47 A9 03 8D FA FF A8 93`).
+* Checks (measured): the decoded `$4000-$4BFF` and `$5000-$67FF` equal image
+  Id195c12b (`eos` frame 592) in 9,222 of 10,240 bytes; every page matches
+  except `$4C-$4F`, where that image holds other text. `$4600-$4FFF` matches
+  Ie77921dd `$9600-$9FFF` in 2,470 of 2,560 bytes, as in code-map section 4.
+  The text decoded at `$6100` equals d3 T14 S01 byte for byte (a plain copy, in
+  `strings.tsv`), which is a check that does not use RAM.
+* What is in it: `$4000-$48FF` code that runs (X flags in `$407A`, `$40B2`, ...,
+  `$4600-$48FF`; the start-up code sets the BRK vector `$9300` and the
+  warm-start vector `$42FA`); BRK op lists (`00 op args FF`, for example
+  `$6620`: `A9 03 8D 10 E0 00 00 55 16 1C 00 15 1F 06 10 ... FF`);
+  op routines that read arguments through `($E0),Y`; a write-address-field routine
+  at `$6400` (`D5 AA 96`); text: `$4280` (the television question) and
+  `$6100-$6387` (menus and the message from EOS Central, signed "Robert Kann,
+  Director of the Federation"); small tables at `$5000`.
+* What it changes: `transforms.tsv` row `t9600` covers only `$4600-$4FFF`.
+  The same transform with start state `k=1 L=3` at `$4000` covers `$4000-$67FF`
+  (rows to add; T19 does not edit that file). Text and claims in these sectors
+  were invisible to `textfind`, `sigscan` and the code claims because they read the
+  raw bytes. The decoded text blocks are listed in the labels (`$4280`, `$6100`).
+  The coded sectors that remain `unexplained` are exactly the 30 of group A.
+
+### 3.3 Packed data: what was looked for
+
+(Measured, over all three disks.) Entropy of every non-uniform sector: the
+highest is 7.28 (d1 T0D S0D, code), then 7.17 (d1 T00 S0C, the RWTS tables),
+7.13 (d1 T07 S0A, coded by 3.2), 7.12 (d3 T0F S06), 7.01 (d3 T14 S0F), 7.01 (d1 T09
+S00); the last two sectors and d3 T0F S06 are explained already (not in `unexplained.tsv`). **No sector reaches 7.5**, which is where a compressed
+stream would be; for 256 random bytes the expected entropy is about 7.2.
+
+* Run-length scheme (escape, count, value): not found in the unexplained
+  sectors that have high entropy: the longest identical run in group A is 3
+  bytes in the raw sectors (`unexplained.tsv`, `longest_run`). One weak sign
+  in the bitmaps: `$6000-$6755` (T14 S0F..S08, group C) has 21 `$80 n v` triples
+  with `n` in 3, 4, 7, 8, 11 and `v` 00 or E1, against 7 expected by chance;
+  expanding them gave no picture at 22, 40 or 44 bytes a row. Inconclusive.
+* Token dictionary (bytes `$80-$FF` standing for words): not found. The text in
+  d1, d2, d3 is plain 7-bit ASCII (`strings.tsv`); the unexplained text sectors
+  (group N and the decoded text of 3.2) have text bytes only below `$80`; the `$FF` bytes in group N are the fill.
+* Bit-packed character set: not found. The only table that looks like a
+  character set is the character to glyph index map at d1 `$7C00` (T0A S03,
+  `char_to_glyph_index`) and the width table after it; both are plain bytes.
+* The only coding found is the counter XOR of 3.2. The 22-byte bitmaps of
+  groups C and T are plain bitmaps; the bands between the legible pictures are
+  not understood (a second row width, or a coding, are both possible).
+
+No decoder was written for this task.
+
+### 3.4 The areas the plan names
+
+* **d1 T14 (`$6000-$6FFF`).** A bitmap, 22 bytes (154 pixels) a row, read as
+  data (T14 S00-S05 have read flags and `data-obs` claims). From `$6756` it
+  shows the logo "EOS" with "earth orbit station" under it (view.py png of
+  image I17ea75be, label `eos_logo_22wide`). The rows above it and
+  below it, and `$7000-$7FFF` (T1F, dither fill at the end), are not legible
+  at 22 or any other width tried. Verdict: the logo, loaded with T1F as one
+  8 KB block at `$6000-$7FFF` (18 images hold exactly these 8192 bytes).
+* **d1 T08-T0B.** T08 (all), T07 S0A-S0F and T09 S08-S0F are the coded block
+  (3.2): code and BRK op lists, tables at `$5000`, text. T09 S07-S00 (`$6800-$6FFF`)
+  is plain code, T0A and T0B are plain: UI text (`$7000`: "What Space Station?*A
+  new station license costs 250$*...", labels such as "Crew*Life*...Deliver by",
+  `$8100` "Use L Qtr*in Commerce*To Operate*...", all in `strings.tsv`), the
+  character to glyph map and widths at `$7C00-$7CFF`, and code. Verdict: not
+  data of one kind: the first 2.5 tracks are coded; the rest are the plain
+  continuation.
+* **d1 T18 (`$5600-$5DFF`).** S08 is code that toggles the speaker (`STA $C030`
+  at offsets `$07` and `$17`, adds table bytes `$4E00,X`, `$4F00,X`): a
+  sound routine (static). S03, S05, S06 are `$FF`-ended groups of bytes
+  `$26-$5F` (a few `$80-$9F`): probably tune data for it (hypothesis). S02 is
+  `$FF` fill after 6 bytes. Verdict: sound code and data.
+* **d1 T1F-T21.** T20 and T21 (`$2000-$3FFF`) are the hi-res title picture (a
+  shuttle on the pad, caption "a game by karl buiter"; `view.py hgr --image
+  WORK/I588159a2 --addr 2000`). T1F is the lower half of the logo block
+  (`$7000-$7FFF`), see T14.
+* **d3 T04-T0D.** T04 S00-S05 are uniform. T05 and T07-T0D contain only the
+  byte values `$00` and `$64` (100); T04 S06-S08 and T06 S0E-S0F have a few other
+  small values. Runs are 144 x `$64`, then 176 x `$00`, so a row is 320 bytes
+  (autocorrelation peak). That is a grid of 320-byte rows with the values 0
+  and 100 (label `raster_0_100_320`). T13 classed it `data`, so it is not in
+  `unexplained.tsv`. What it is (a map, a mask, a table of percentages) is not
+  known: no byte in it can be tied to anything yet.
+* **d3 T0E.** S00-S05 continue that grid, S06 ends it (it begins with
+  `03 4E 65 77`, the same "New" pascal string as group L). S07-S0E hold two
+  pictures of a round module with an antenna dish, side by side in 40-byte
+  rows: the outlined one and a filled one, probably its mask (label
+  `sprite_sheet_40wide`). Read, but never found in any image
+  (`loads.tsv`: absent).
+
+### 3.5 What is still open
+
+* Group A: the coded block is not yet in `transforms.tsv`; its code and op
+  lists, and the text at `$4280`, are not yet in `strings.tsv` or `claims.tsv`.
+* Groups C and T: the pictures are only partly legible; the bands between the
+  22-byte rows are not understood.
+* Group F, E (T02 part), J (data), L, M, O, Q, R: purpose not known.
+* d3 T04-T0D: meaning of the 0/100 grid not known.
