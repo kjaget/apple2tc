@@ -41,6 +41,110 @@ fail() {
 # --- T6 (end) ---
 
 # --- T7: valsearch (begin) ---
+vs="$re/valsearch.py"
+
+# Synthetic images: d1 has records, fields and tables on noise; r is pure noise;
+# snap holds one record set in main memory.
+python3 - "$tmp" <<'PY'
+import random
+import sys
+
+out = sys.argv[1]
+size = 143360
+
+
+def put(buf, offset, data):
+    buf[offset:offset + len(data)] = data
+
+
+def be16(value):
+    return (value & 0xFFFF).to_bytes(2, 'big')
+
+
+rng = random.Random(20261215)
+d1 = bytearray(rng.randbytes(size))
+for i, value in enumerate([600, 300, 260]):       # 64-byte records, be16 at $1E
+    put(d1, 0x1000 + 64 * i + 0x1E, be16(value))
+for i, value in enumerate([600, 300, 261]):       # third value differs
+    put(d1, 0x5000 + 64 * i + 0x1E, be16(value))
+put(d1, 0x2010, bytes([0x64, 0xEC, 0xF6]))        # s8: 100, -20, -10
+put(d1, 0x3020, bytes([0x58, 0x2C, 0x04]))        # split: low bytes of 600, 300, 260
+put(d1, 0x3100, bytes([0x02, 0x01, 0x01]))        # split: high bytes
+put(d1, 0x4010, bytes([0x12, 0x34]))              # bcd 1234
+put(d1, 0x4020, bytes([0x45]))                    # bcd 45
+open(out + '/d1.dsk', 'wb').write(bytes(d1))
+open(out + '/rand.dsk', 'wb').write(random.Random(7).randbytes(size))
+
+snap_ram = bytearray(random.Random(8).randbytes(0x10000))
+for i, value in enumerate([600, 300, 260]):
+    put(snap_ram, 0x1000 + 64 * i + 0x1E, be16(value))
+open(out + '/snap.ram', 'wb').write(bytes(snap_ram))
+open(out + '/snap.lc', 'wb').write(random.Random(9).randbytes(0x4000))
+PY
+
+"$re/kb.py" init --kb "$tmp/kb" d1="$tmp/d1.dsk" >/dev/null
+"$re/kb.py" init --kb "$tmp/kbr" r="$tmp/rand.dsk" >/dev/null
+
+has_row() {
+  grep -Fxq -- "$(printf '%s\t%s\t%s\t%s\t%s' "$@")" "$tmp/out"
+}
+
+# be16 at $1E of 64-byte records: 600, 300, 260 at stride 64; scale 10 finds 60, 30, 26.
+"$vs" --kb "$tmp/kb" d1="$tmp/d1.dsk" --values 600,300,260 --enc be16 --scale 1 \
+  >"$tmp/out" 2>"$tmp/err" || fail "be16 search exited $?: $(cat "$tmp/err")"
+has_row be16 1 d1:01:00:1E 64 3 || fail "be16 600,300,260 not at d1:01:00:1E stride 64: $(cat "$tmp/out")"
+
+"$vs" --kb "$tmp/kb" d1="$tmp/d1.dsk" --values 60,30,26 --enc be16 --scale 10 \
+  >"$tmp/out" 2>"$tmp/err" || fail "be16 scale 10 search exited $?"
+has_row be16 10 d1:01:00:1E 64 3 || fail "be16 60,30,26 scale 10 not at d1:01:00:1E: $(cat "$tmp/out")"
+
+# Signed bytes 64 EC F6 are 100, -20, -10 at stride 1.
+"$vs" --kb "$tmp/kb" d1="$tmp/d1.dsk" --values 100,-20,-10 --enc s8 \
+  >"$tmp/out" 2>"$tmp/err" || fail "s8 search exited $?"
+has_row s8 1 d1:02:00:10 1 3 || fail "s8 100,-20,-10 not at d1:02:00:10: $(cat "$tmp/out")"
+
+# Split table: low bytes at p, high bytes at q = p + 224.
+"$vs" --kb "$tmp/kb" d1="$tmp/d1.dsk" --values 600,300,260 --enc split \
+  >"$tmp/out" 2>"$tmp/err" || fail "split search exited $?"
+has_row split 1 d1:03:00:20 224 3 || fail "split 600,300,260 not at d1:03:00:20 stride 224: $(cat "$tmp/out")"
+
+# BCD: 1234 is 12 34, and 45 is 45, 16 bytes on.
+"$vs" --kb "$tmp/kb" d1="$tmp/d1.dsk" --values 1234,45 --enc bcd --scale 1 \
+  >"$tmp/out" 2>"$tmp/err" || fail "bcd search exited $?"
+has_row bcd 1 d1:04:00:10 16 2 || fail "bcd 1234,45 not at d1:04:00:10: $(cat "$tmp/out")"
+
+# The third value of the record at $5000 is 261: found with --min-match 2 only.
+"$vs" --kb "$tmp/kb" d1="$tmp/d1.dsk" --values 600,300,260 --enc be16 --scale 1 --min-match 2 \
+  >"$tmp/out" 2>"$tmp/err" || fail "min-match search exited $?"
+has_row be16 1 d1:05:00:1E 64 2 || fail "min-match 2 did not find d1:05:00:1E: $(cat "$tmp/out")"
+"$vs" --kb "$tmp/kb" d1="$tmp/d1.dsk" --values 600,300,260 --enc be16 --scale 1 \
+  >"$tmp/out" 2>"$tmp/err" || fail "all-match search exited $?"
+has_row be16 1 d1:05:00:1E 64 2 && fail "default matching found a record with a wrong third value"
+
+# Random bytes with three values: no match in any encoding or scale (default search).
+"$vs" --kb "$tmp/kbr" r="$tmp/rand.dsk" --values 600,300,260 >"$tmp/out" 2>"$tmp/err" \
+  || fail "random search exited $?"
+[ "$(wc -l < "$tmp/out")" -eq 1 ] || fail "random bytes gave matches: $(cat "$tmp/out")"
+
+# More than 200 rows: 200 rows on stdout, the rest counted on stderr.
+"$vs" --kb "$tmp/kbr" r="$tmp/rand.dsk" --values 1,1 --enc u8 --scale 1 \
+  >"$tmp/out" 2>"$tmp/err" || fail "row cap search exited $?"
+[ "$(wc -l < "$tmp/out")" -eq 201 ] || fail "row cap: $(wc -l < "$tmp/out") lines, expected 201"
+grep -Eq '^\.\.\. [0-9]+ more$' "$tmp/err" || fail "row cap: no '... N more' on stderr: $(cat "$tmp/err")"
+
+# --image mode reads the snapshot's main region.
+"$vs" --image "$tmp/snap" --values 600,300,260 --enc be16 --scale 1 \
+  >"$tmp/out" 2>"$tmp/err" || fail "image search exited $?"
+has_row be16 1 main:101E 64 3 || fail "image mode did not find main:101E: $(cat "$tmp/out")"
+
+# Bad arguments exit 2: one value; both --kb and --image; --kb without images.
+set +e
+"$vs" --kb "$tmp/kb" d1="$tmp/d1.dsk" --values 5 >/dev/null 2>&1; rc1=$?
+"$vs" --kb "$tmp/kb" --image "$tmp/snap" d1="$tmp/d1.dsk" --values 1,2 >/dev/null 2>&1; rc2=$?
+"$vs" --kb "$tmp/kb" --values 1,2 >/dev/null 2>&1; rc3=$?
+set -e
+[ "$rc1" -eq 2 ] && [ "$rc2" -eq 2 ] && [ "$rc3" -eq 2 ] \
+  || fail "bad arguments exited $rc1 $rc2 $rc3, expected 2 2 2"
 # --- T7 (end) ---
 
 # --- T8: records (begin) ---
