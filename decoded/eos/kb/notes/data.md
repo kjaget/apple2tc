@@ -163,7 +163,7 @@ the module field `28`) (inferred meaning: a per-player table of prices).
 16 in Shuttle! (Spring 1996 to Spring 2000), 14 in Mars Rescue (Fall 1999), 40 in
 Search Life and 0 in the other three, so it is probably the length of the
 mission in quarters (inferred from three missions). `18` differs per mission
-(204, 495, 223, 495, 495, 495, 3055; hypothesis: a target score). The byte at
+(204, 495, 223, 495, 495, 495, 3055; first read as a target score; refuted by T17b: the save code packs Goodies toggles into `1A-1B`, see section 4 and `manual-differences.md`). The byte at
 `31` is `01` on disk and `00` in memory (hypothesis).
 
 ### 1.4 What differs between disk and memory, and between missions (measured)

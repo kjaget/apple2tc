@@ -50,7 +50,7 @@ mission	const_07d0	12	2	u16be	-	07D0 in all 8	hypothesis	07D0 in 8 of 8 records
 mission	const_15_hi	14	2	bytes	-	High half of the 32-bit big-endian value; 00 00 in every record read (the structs.tsv types have no u32)	hypothesis	0000000F in 8 of 8 records
 mission	const_15	16	2	u16be	-	15 (0F) in all 8 (low 16 bits of a 32-bit value)	hypothesis	0000000F in 8 of 8 records
 mission	target_hi	18	2	bytes	-	High half of the 32-bit big-endian value; 00 00 in every record read (the structs.tsv types have no u32)	hypothesis	values read from 7 d2 records
-mission	target	1A	2	u16be	-	Differs per mission: 204 (CC) Research, 495 Dry Dock, Lunar Base, Mars Rescue, Space Colony, 223 Shuttle!, 3055 Search Life. Probably the points needed; unknown (low 16 bits of a 32-bit value)	hypothesis	values read from 7 d2 records
+mission	flags_1a	1A	2	u16be	-	Differs per mission: 204 (CC) Research, 495 Dry Dock, Lunar Base, Mars Rescue, Space Colony, 223 Shuttle!, 3055 Search Life. Not a plain number: the save code packs Goodies toggles into it (bits 0, 1, 4 of 1B; bit 1 of 1A; $EC27 packs, $EC06 unpacks), so the earlier 'target score' reading is refuted; the other bits are unknown	hypothesis	values read from 7 d2 records; notes/manual-differences.md row c
 mission	pad_1c	1C	4	bytes	-	00	hypothesis	00 in 8 of 8 records (read from d3 and 7 d2 records)
 mission	value_20	20	16	bytes	-	Four u32be: 2000 each in Research and Search Life, 0 in the others	hypothesis	values read from 7 d2 records
 mission	pad_30	30	1	bytes	-	00	hypothesis	00 in d3
