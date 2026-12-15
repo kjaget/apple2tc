@@ -211,6 +211,221 @@ T2
 # --- T2 (end) ---
 
 # --- T3: coverage --rebuild, new claim sources (begin) ---
+# A synthetic disk d1 and one image. Track 0 only:
+#   s00 boot (protected)        s01 text S1 (16 of 32 bytes)   s02 text S1 (rest, crosses)
+#   s03-s05 record (200 x 2)    s06 refuted string             s07 sig, 8 bytes
+#   s08 ptrtab table (image)    s09 rts-table (image)          s0A text, no claims
+#   s0B text, no claims, no loads row (not read)
+# Stale claim: an old claims.tsv row on s0B that no input has any more.
+PYTHONPATH="$re" python3 - "$re" "$tmp" <<'T3' || fail "coverage --rebuild checks"
+import hashlib
+import os
+import subprocess
+import sys
+
+re_dir, tmp = sys.argv[1], sys.argv[2]
+COVERAGE = os.path.join(re_dir, 'coverage.py')
+kbdir = os.path.join(tmp, 'kb3')
+work = os.path.join(tmp, 'work3')
+os.makedirs(kbdir, exist_ok=True)
+os.makedirs(work, exist_ok=True)
+
+
+def fail(what, detail=''):
+    raise SystemExit(f'FAIL {what} {detail}')
+
+
+def write(path, text):
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+
+
+def tsv(header, rows):
+    return '\n'.join(['\t'.join(header)] + ['\t'.join(r) for r in rows]) + '\n'
+
+
+P = bytes(range(256))
+Q = bytes((i * 37 + 11) & 0xFF for i in range(256))
+disk = bytearray(143360)
+for sector, data in ((8, P), (9, Q)):
+    disk[sector * 256:sector * 256 + 256] = data
+disk_path = os.path.join(tmp, 'd3.dsk')
+with open(disk_path, 'wb') as f:
+    f.write(disk)
+sha = hashlib.sha256(bytes(disk)).hexdigest()
+
+write(os.path.join(kbdir, 'disks.tsv'), tsv(
+    ['disk', 'file', 'bytes', 'sha256', 'format'],
+    [['d1', 'd3.dsk', '143360', sha, 'dsk-dos33']]))
+write(os.path.join(kbdir, 'images.tsv'), tsv(
+    ['image', 'main_hash', 'lc_hash', 'kind', 'first_recording', 'first_frame', 'seen'],
+    [['Itest', '0' * 16, '0' * 16, '-', 'eos', '1', '-']]))
+
+loaded_sectors = ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09', '0A']
+write(os.path.join(kbdir, 'loads.tsv'), tsv(
+    ['recording', 'frame', 'cycle', 'group', 'disk', 'track', 'sector', 'ram_lo', 'ram_hi',
+     'bank', 'evidence'],
+    [['eos', '5', '100', 'L01', 'd1', '00', s, '-', '-', '-', 'loads.tsv']
+     for s in loaded_sectors]))
+sector_rows = [
+    ['d1', '00', '00', '00', '-', '-', '-', 'boot', '-', 'inferred', 'loads.tsv boot sector'],
+]
+for s in range(1, 10):
+    sector_rows.append(['d1', '00', f'{s:02X}', f'{s:02X}', '-', '-', '-', 'unread', '-', '-', '-'])
+sector_rows.append(['d1', '00', '0A', '0A', '-', '-', '-', 'text', '-', 'inferred', 'claims.tsv'])
+sector_rows.append(['d1', '00', '0B', '0B', '-', '-', '-', 'text', '-', 'inferred', 'claims.tsv'])
+write(os.path.join(kbdir, 'sectors.tsv'), tsv(
+    ['disk', 'track', 'sector', 'phys', 'offset', 'hash', 'fill', 'class', 'overlay',
+     'confidence', 'evidence'], sector_rows))
+
+write(os.path.join(kbdir, 'strings.tsv'), tsv(
+    ['disk', 'track', 'sector', 'offset', 'length', 'format', 'text', 'confidence', 'evidence'], [
+        ['d1', '00', '01', 'F0', '32', 'pascal', 'HELLO WORLD', 'inferred', 'textfind:pascal +cross'],
+        ['d1', '00', '06', '00', '10', 'cstr', 'NOT TEXT', 'refuted', 'textfind:cstr']]))
+write(os.path.join(kbdir, 'tables.tsv'), tsv(
+    ['table', 'struct', 'disk', 'track', 'sector', 'offset', 'stride', 'count', 'ram',
+     'confidence', 'evidence'], [
+        ['modules', '-', 'd1', '00', '03', '80', '200', '2', '-', 'inferred', 'by hand']]))
+write(os.path.join(kbdir, 'sigs.tsv'), tsv(
+    ['sig', 'disk', 'track', 'sector', 'offset', 'length', 'detail'], [
+        ['hgr-row', 'd1', '00', '07', '10', '8', 'y=00-07']]))
+
+ram = bytearray(0x10000)
+ram[0x1000:0x1100] = P
+ram[0x1100:0x1200] = Q
+ram[0x1400:0x1420] = bytes(range(0x41, 0x41 + 32))
+acc = bytearray(0x10000)
+prefix = os.path.join(work, 'Itest')
+with open(prefix + '.ram', 'wb') as f:
+    f.write(ram)
+with open(prefix + '.lc', 'wb') as f:
+    f.write(bytes(16384))
+with open(prefix + '.acc', 'wb') as f:
+    f.write(acc)
+write(prefix + '.tables.tsv', tsv(['kind', 'start', 'end', 'note'], [
+    ['table', '1000', '10FF', 'ptrtab words count=128 seeds=0'],
+    ['table', '1100', '11FF', 'rts-table count=128']]))
+write(prefix + '.strings.tsv', tsv(['region', 'start', 'end', 'style', 'text', 'read'], [
+    ['main', '1400', '141F', 'high', 'NOT USED', '-']]))
+
+CLAIMS_HEADER = ['disk', 'track', 'sector', 'start', 'end', 'kind', 'evidence']
+STALE = ['d1', '00', '0B', '00', '0F', 'code-static', 'reach:1']
+WANT_REBUILT = [
+    ['d1', '00', '01', 'F0', 'FF', 'text', 'textfind:pascal'],
+    ['d1', '00', '02', '00', '0F', 'text', 'textfind:pascal'],
+    ['d1', '00', '03', '80', 'FF', 'record', 'tables:modules'],
+    ['d1', '00', '04', '00', 'FF', 'record', 'tables:modules'],
+    ['d1', '00', '05', '00', '0F', 'record', 'tables:modules'],
+    ['d1', '00', '07', '10', '17', 'sig', 'sigscan:hgr-row'],
+    ['d1', '00', '09', '00', 'FF', 'table', 'dispatch:1 rts-table'],
+]
+
+
+def run(*args):
+    result = subprocess.run([sys.executable, COVERAGE, *args], capture_output=True, text=True)
+    if result.returncode != 0:
+        fail('coverage exit', result.stderr)
+    return result.stdout
+
+
+def read(name):
+    with open(os.path.join(kbdir, name), encoding='utf-8') as f:
+        return f.read()
+
+
+def claims_rows():
+    lines = read('claims.tsv').splitlines()
+    if lines[0] != '\t'.join(CLAIMS_HEADER):
+        fail('claims.tsv header', lines[0])
+    return [line.split('\t') for line in lines[1:]]
+
+
+def collect(*extra):
+    return run('collect', '--kb', kbdir, '--work', work, *extra, 'd1=' + disk_path)
+
+
+# The old claims.tsv has the stale row; without --rebuild it stays.
+write(os.path.join(kbdir, 'claims.tsv'), tsv(CLAIMS_HEADER, [STALE]))
+out = collect()
+if out.strip() != 'collect: 1 images, 256 projected bytes, 0 unprojected claimed bytes':
+    fail('collect summary', out)
+if STALE not in claims_rows():
+    fail('stale row dropped without --rebuild', claims_rows())
+if ['d1', '00', '09', '00', 'FF', 'table', 'dispatch:1 rts-table'] not in claims_rows():
+    fail('rts-table claim missing', claims_rows())
+if any('datafind' in row[6] or 'ptrtab' in row[6] for row in claims_rows()):
+    fail('image strings or ptrtab row claimed', claims_rows())
+if any(row[1:5] == ['00', '08', '00', 'FF'] for row in claims_rows()):
+    fail('ptrtab sector s08 claimed', claims_rows())
+
+# --rebuild writes the claims from this run's inputs only.
+out = collect('--rebuild')
+if claims_rows() != WANT_REBUILT:
+    fail('claims.tsv after --rebuild', read('claims.tsv'))
+first_claims = read('claims.tsv')
+first_access = read('access.tsv')
+collect('--rebuild')
+if read('claims.tsv') != first_claims or read('access.tsv') != first_access:
+    fail('collect --rebuild is not idempotent')
+collect()
+if read('claims.tsv') != first_claims:
+    fail('collect without --rebuild changes the rebuilt claims')
+
+# classify: without --rebuild, only the sectors with 64 or more claimed bytes change.
+sectors_before = read('sectors.tsv')
+out = run('classify', '--kb', kbdir)
+if out.strip() != 'classify: 3 sectors changed':
+    fail('classify summary', out)
+
+
+def sector_rows():
+    return {line.split('\t')[2]: line.split('\t') for line in read('sectors.tsv').splitlines()[1:]}
+
+
+rows = sector_rows()
+for sector, want in (('03', ('data', 'inferred')), ('04', ('data', 'inferred')),
+                     ('09', ('data', 'inferred')), ('0A', ('text', 'inferred')),
+                     ('01', ('unread', '-'))):
+    if (rows[sector][7], rows[sector][9]) != want:
+        fail(f'classify s{sector} without --rebuild', (rows[sector][7], rows[sector][9]))
+
+# classify --rebuild: a tool-owned sector with fewer than 64 claimed bytes and a loads row
+# goes back to loaded; the boot sector and a sector without a loads row do not change.
+out = run('classify', '--kb', kbdir, '--rebuild')
+if out.strip() != 'classify: 7 sectors changed':
+    fail('classify --rebuild summary', out)
+rows = sector_rows()
+want_classes = {
+    '00': ('boot', 'inferred', 'loads.tsv boot sector'),
+    '01': ('loaded', 'observed', 'loads.tsv'),
+    '02': ('loaded', 'observed', 'loads.tsv'),
+    '03': ('data', 'inferred', 'claims.tsv'),
+    '04': ('data', 'inferred', 'claims.tsv'),
+    '05': ('loaded', 'observed', 'loads.tsv'),
+    '06': ('loaded', 'observed', 'loads.tsv'),
+    '07': ('loaded', 'observed', 'loads.tsv'),
+    '08': ('loaded', 'observed', 'loads.tsv'),
+    '09': ('data', 'inferred', 'claims.tsv'),
+    '0A': ('loaded', 'observed', 'loads.tsv'),
+    '0B': ('text', 'inferred', 'claims.tsv'),
+}
+for sector, want in want_classes.items():
+    got = (rows[sector][7], rows[sector][9], rows[sector][10])
+    if got != want:
+        fail(f'classify --rebuild s{sector}', got)
+if run('classify', '--kb', kbdir, '--rebuild').strip() != 'classify: 0 sectors changed':
+    fail('classify --rebuild is not idempotent')
+
+# report: the read non-uniform sectors are the eleven loads rows (s00-s0A).
+# text 32 (s01, s02); record 400 (s03-s05); sig 8 (s07); table 256 (s09): data 664.
+out = run('report', '--kb', kbdir)
+want = 'd1: read_nonuniform=2816 claimed=696 code=0 data=664 text=32 record=400 sig=8 unclaimed=2120'
+if out.strip() != want:
+    fail('report line', out)
+
+print('coverage --rebuild: 7 checks', file=sys.stderr)
+T3
+
 # --- T3 (end) ---
 
 # --- T4: transforms (begin) ---

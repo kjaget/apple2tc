@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Coverage: what is known about the disk bytes of a program, from its memory images.
 
-    coverage.py collect  --kb DIR --work WORK DISKID=IMAGE ...
-    coverage.py classify --kb DIR
+    coverage.py collect  --kb DIR --work WORK [--rebuild] [--image-strings] DISKID=IMAGE ...
+    coverage.py classify --kb DIR [--rebuild]
     coverage.py report   --kb DIR [--list-unclaimed] [--top N]
 
 collect: for each image in images.tsv that has WORK/<id>.acc or a reach file,
@@ -13,15 +13,26 @@ inputs of an image, all optional, are in WORK:
     <id>[.bN].reach.tsv         reach.py output: obs -> code-obs, static -> code-static
     <id>[.bN].tables.tsv        dispatch.py output: table rows -> table
     <id>[.bN].gaps.tsv          gaps.py output: claimed yes -> code-inferred
-    <id>.strings.tsv            datafind.py strings: text
+    <id>.strings.tsv            datafind.py strings: text (only with --image-strings)
     <id>.data.tsv               datafind.py tables: data-obs
 A file with .bN is for the language-card bank N: its CPU addresses at
 $D000-$DFFF are that bank's bytes. A file without it has none there.
-Access flags also make operand bytes (x) from the opcode size.
+Access flags also make operand bytes (x) from the opcode size. Rows of
+<id>.tables.tsv whose note is ptrtab are not claimed (dispatch.py ptrtab is not
+trusted; see notes/code-map.md).
+
+The knowledge base adds claims on disk coordinates, not projected (absent file:
+none): strings.tsv rows not refuted give text (tool textfind:<format>), tables.tsv
+rows give record over stride*count bytes (tables:<table>), sigs.tsv rows give
+sig over length bytes (sigscan:<sig>).
+
+--rebuild: access.tsv and claims.tsv are written from this run's inputs only,
+not merged with their old contents.
 
 classify: sets class, confidence and evidence of sectors.tsv rows (see
-classify_sector for the rule). report: the counts per disk, optionally the
-largest unclaimed ranges.
+classify_sector for the rule). --rebuild also sends a tool-owned row with fewer
+than 64 claimed bytes back to loaded, if it has a loads.tsv row. report: the
+counts per disk, optionally the largest unclaimed ranges.
 
 Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
 (T11). Standard library only.
@@ -47,7 +58,7 @@ FLAG_x = 16
 LETTER_BITS = {'X': FLAG_X, 'x': FLAG_x, 'R': FLAG_R, 'B': FLAG_B, 'W': FLAG_W}
 BIT_ORDER = (('X', FLAG_X), ('x', FLAG_x), ('R', FLAG_R), ('B', FLAG_B), ('W', FLAG_W))
 CODE_KINDS = ('code-obs', 'code-static', 'code-inferred')
-DATA_KINDS = ('data-obs', 'table')
+DATA_KINDS = ('data-obs', 'table', 'record', 'sig')
 OBS_KINDS = ('code-obs', 'data-obs')
 PROTECTED_CLASSES = ('boot', 'loader', 'rwts')
 TOOL_EVIDENCE = ('loads.tsv', 'claims.tsv', 'fill=')
@@ -57,6 +68,7 @@ MIN_UNCLAIMED = 16
 SECTOR = kb.SECTOR_SIZE
 OPS = op6502.OPS
 NOTE_KEYWORDS = ('rts-table', 'ptrtab')
+KB_SOURCES = ('strings.tsv', 'tables.tsv', 'sigs.tsv')
 
 
 def letters_of(bits):
@@ -87,10 +99,11 @@ def rows_as_dicts(path):
     return [dict(zip(header, row)) for row in rows if len(row) == len(header)]
 
 
-def image_sources(work, image_id):
+def image_sources(work, image_id, image_strings):
     """(path, name, bank) for each TSV of an image; bank is None for untagged files."""
     found = []
-    for name in ('reach', 'tables', 'gaps', 'strings', 'data'):
+    names = ('reach', 'tables', 'gaps', 'data') + (('strings',) if image_strings else ())
+    for name in names:
         for bank in (None, 1, 2):
             tag = f'b{bank}.' if bank else ''
             path = os.path.join(work, f'{image_id}.{tag}{name}.tsv')
@@ -122,6 +135,8 @@ def image_claims(sources):
                 tool = 'access' if row['kind'] == 'obs' else 'reach'
                 add_cpu(int(row['start'], 16), int(row['end'], 16), bank, (kind, tool, ''))
             elif name == 'tables' and row['kind'] == 'table':
+                if note_keyword(row['note']) == 'ptrtab':
+                    continue
                 add_cpu(int(row['start'], 16), int(row['end'], 16), bank,
                         ('table', 'dispatch', note_keyword(row['note'])))
             elif name == 'gaps' and row['claimed'] == 'yes':
@@ -177,15 +192,28 @@ def read_access_state(path):
     return state
 
 
+def split_evidence(evidence):
+    """(tool, note, n) of a claims.tsv evidence. n is None for an evidence without a count.
+
+    P2 evidence is tool:n, optionally followed by a space and a note. Knowledge-base
+    claims have no count: their evidence is the whole string (textfind:hi), kept as
+    the tool.
+    """
+    head, _, note = evidence.partition(' ')
+    tool, _, n = head.rpartition(':')
+    if n.isdigit():
+        return tool, note, int(n)
+    return evidence, '', None
+
+
 def read_claims_state(path):
     """{(disk, track, sector, offset, kind, tool, note): n} from an existing claims.tsv."""
     state = {}
     for row in kb.read_table_or_empty(path, kb.CLAIMS_HEADER):
         disk, track, sector, start, end, kind, evidence = row
-        head, _, note = evidence.partition(' ')
-        tool, _, n = head.rpartition(':')
+        tool, note, n = split_evidence(evidence)
         for o in range(int(start, 16), int(end, 16) + 1):
-            state[(disk, int(track, 16), int(sector, 16), o, kind, tool, note)] = int(n)
+            state[(disk, int(track, 16), int(sector, 16), o, kind, tool, note)] = n
     return state
 
 
@@ -238,10 +266,42 @@ def claims_rows(state, disk_order):
     runs.sort(key=lambda r: (r[0], r[2], r[3], r[4], r[6]))
     out = []
     for _i, disk, track, sector, start, end, kind, tool, note, n in runs:
-        evidence = f'{tool}:{n}' + (f' {note}' if note else '')
+        evidence = (tool if n is None else f'{tool}:{n}') + (f' {note}' if note else '')
         out.append([disk, f'{track:02X}', f'{sector:02X}', f'{start:02X}', f'{end:02X}',
                     kind, evidence])
     return out
+
+
+def kb_claim_keys(kb_dir):
+    """{(disk, track, sector, offset, kind, tool, note): None} from strings, tables and sigs.
+
+    Positions are linear over a disk (track, then sector, then offset). A string stops
+    at the end of its track; a record or sig claim runs on to the end of the disk.
+    """
+    track_bytes = kb.SECTORS_PER_TRACK * SECTOR
+    disk_bytes = kb.TRACKS * track_bytes
+    keys = {}
+
+    def add(disk, track, sector, offset, length, limit, kind, tool):
+        start = (int(track, 16) * kb.SECTORS_PER_TRACK + int(sector, 16)) * SECTOR + int(offset, 16)
+        for index in range(start, min(start + length, limit)):
+            t, rest = divmod(index, track_bytes)
+            s_, o = divmod(rest, SECTOR)
+            keys[(disk, t, s_, o, kind, tool, '')] = None
+
+    for row in rows_as_dicts(os.path.join(kb_dir, 'strings.tsv')):
+        if row['confidence'] == 'refuted':
+            continue
+        track_end = (int(row['track'], 16) + 1) * track_bytes
+        add(row['disk'], row['track'], row['sector'], row['offset'], int(row['length']),
+            track_end, 'text', f"textfind:{row['format']}")
+    for row in rows_as_dicts(os.path.join(kb_dir, 'tables.tsv')):
+        add(row['disk'], row['track'], row['sector'], row['offset'],
+            int(row['stride']) * int(row['count']), disk_bytes, 'record', f"tables:{row['table']}")
+    for row in rows_as_dicts(os.path.join(kb_dir, 'sigs.tsv')):
+        add(row['disk'], row['track'], row['sector'], row['offset'], int(row['length']),
+            disk_bytes, 'sig', f"sigscan:{row['sig']}")
+    return keys
 
 
 def cmd_collect(args):
@@ -256,7 +316,7 @@ def cmd_collect(args):
     for row in image_rows:
         image_id = row[0]
         prefix = os.path.join(args.work, image_id)
-        sources = image_sources(args.work, image_id)
+        sources = image_sources(args.work, image_id, args.image_strings)
         if not os.path.exists(prefix + '.acc') and not sources:
             continue
         regions_data, acc = regions.read_image(prefix)
@@ -283,18 +343,20 @@ def cmd_collect(args):
                     proj_claims[key][label].add(image_id)
 
     access_path = os.path.join(args.kb, 'access.tsv')
-    state = read_access_state(access_path)
+    state = {} if args.rebuild else read_access_state(access_path)
     for key, (bits, images) in proj_flags.items():
         old_bits, old_n = state.get(key, [0, 0])
         state[key] = [old_bits | bits, max(old_n, len(images))]
     kb.write_tsv(access_path, kb.ACCESS_HEADER, access_rows(state, disk_order))
 
     claims_path = os.path.join(args.kb, 'claims.tsv')
-    claim_state = read_claims_state(claims_path)
+    claim_state = {} if args.rebuild else read_claims_state(claims_path)
     for (disk, track, sector, offset), labels in proj_claims.items():
         for (kind, tool, note), images in labels.items():
             key = (disk, track, sector, offset, kind, tool, note)
-            claim_state[key] = max(claim_state.get(key, 0), len(images))
+            old = claim_state.get(key)
+            claim_state[key] = len(images) if old is None else max(old, len(images))
+    claim_state.update(kb_claim_keys(args.kb))
     kb.write_tsv(claims_path, kb.CLAIMS_HEADER, claims_rows(claim_state, disk_order))
 
     print(f'collect: {images_used} images, {projected} projected bytes, '
@@ -394,8 +456,11 @@ def cmd_classify(args):
         else:
             result = classify_sector(kinds.get((disk, track, sector), {}))
             if result is None:
-                continue
-            new = result
+                if not (args.rebuild and (disk, track, sector) in loaded):
+                    continue
+                new = ('loaded', 'observed', 'loads.tsv')
+            else:
+                new = result
         if (klass, row[9], evidence) != new:
             row[7], row[9], row[10] = new
             changed += 1
@@ -430,10 +495,14 @@ def cmd_report(args):
                 klass = byte_class(kinds_here)
                 if klass:
                     counts[klass] += 1
+                if klass == 'data':
+                    counts['record'] += 'record' in kinds_here
+                    counts['sig'] += 'sig' in kinds_here
         claimed = counts['code'] + counts['data'] + counts['text']
         total = SECTOR * len(sectors)
         print(f'{disk}: read_nonuniform={total} claimed={claimed} code={counts["code"]} '
-              f'data={counts["data"]} text={counts["text"]} unclaimed={total - claimed}')
+              f'data={counts["data"]} text={counts["text"]} record={counts["record"]} '
+              f'sig={counts["sig"]} unclaimed={total - claimed}')
     if args.list_unclaimed:
         ranges = []
         for disk, track, sector in keys:
@@ -461,10 +530,16 @@ def build_parser():
     p_col = sub.add_parser('collect', help='project flags and claims onto disk bytes')
     p_col.add_argument('--kb', required=True, metavar='DIR')
     p_col.add_argument('--work', required=True, metavar='WORK', help='work directory')
+    p_col.add_argument('--rebuild', action='store_true',
+                       help='write access.tsv and claims.tsv from this run only')
+    p_col.add_argument('--image-strings', action='store_true',
+                       help='also claim WORK/<id>.strings.tsv (datafind strings)')
     p_col.add_argument('disks', nargs='+', metavar='ID=IMAGE')
     p_col.set_defaults(func=cmd_collect)
     p_cls = sub.add_parser('classify', help='set the class of sectors from their claims')
     p_cls.add_argument('--kb', required=True, metavar='DIR')
+    p_cls.add_argument('--rebuild', action='store_true',
+                       help='a tool-owned sector with under 64 claimed bytes goes back to loaded')
     p_cls.set_defaults(func=cmd_classify)
     p_rep = sub.add_parser('report', help='counts per disk; the unclaimed ranges')
     p_rep.add_argument('--kb', required=True, metavar='DIR')

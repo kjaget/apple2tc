@@ -1166,7 +1166,7 @@ write(prefix + '.reach.tsv', tsv(['kind', 'start', 'end', 'note'], [
     ['obs', '0800', '0801', '-'], ['static', '0802', '083F', '-'],
     ['static', '1200', '127F', '-'], ['static', '1300', '1309', '-']]))
 write(prefix + '.tables.tsv', tsv(['kind', 'start', 'end', 'note'], [
-    ['table', '1000', '10FF', 'ptrtab words count=128 seeds=0']]))
+    ['table', '1000', '10FF', 'rts-table words count=128 seeds=0']]))
 write(prefix + '.strings.tsv', tsv(['region', 'start', 'end', 'style', 'text', 'read'], [
     ['main', '1100', '11FF', 'high', 'HELLO', '-']]))
 write(prefix + '.data.tsv', tsv(['kind', 'region', 'start', 'end', 'note'], [
@@ -1189,7 +1189,7 @@ def snapshot():
     return {n: read(n) for n in ('access.tsv', 'claims.tsv', 'sectors.tsv')}
 
 
-out = run('collect', '--kb', kbdir, '--work', work, 'd1=' + disk_path)
+out = run('collect', '--kb', kbdir, '--work', work, '--image-strings', 'd1=' + disk_path)
 if out.strip() != 'collect: 1 images, 842 projected bytes, 0 unprojected claimed bytes':
     fail('collect summary', out)
 want_access = tsv(['disk', 'track', 'sector', 'start', 'end', 'flags', 'evidence'], [
@@ -1202,7 +1202,7 @@ if read('access.tsv') != want_access:
 want_claims = tsv(['disk', 'track', 'sector', 'start', 'end', 'kind', 'evidence'], [
     ['d1', '00', '01', '00', '01', 'code-obs', 'access:1'],
     ['d1', '00', '01', '02', '3F', 'code-static', 'reach:1'],
-    ['d1', '00', '02', '00', 'FF', 'table', 'dispatch:1 ptrtab'],
+    ['d1', '00', '02', '00', 'FF', 'table', 'dispatch:1 rts-table'],
     ['d1', '00', '03', '00', 'FF', 'text', 'datafind:1'],
     ['d1', '00', '04', '00', '7F', 'code-static', 'reach:1'],
     ['d1', '00', '04', '80', 'FF', 'data-obs', 'datafind:1'],
@@ -1240,7 +1240,7 @@ if rows['06'][10] != 'fill=00':
 # report: the counts over the six read, non-uniform sectors.
 out = run('report', '--kb', kbdir, '--list-unclaimed', '--top', '40')
 lines = out.splitlines()
-if lines[0] != 'd1: read_nonuniform=1536 claimed=906 code=266 data=384 text=256 unclaimed=630':
+if lines[0] != 'd1: read_nonuniform=1536 claimed=906 code=266 data=384 text=256 record=0 sig=0 unclaimed=630':
     fail('report line', lines[0])
 want_unclaimed = ['disk\ttrack\tsector\tstart\tend', 'd1\t00\t05\t0A\tFF',
                   'd1\t00\t01\t40\tFF', 'd1\t00\t07\t40\tFF']
@@ -1249,7 +1249,7 @@ if lines[1:] != want_unclaimed:
 
 # A second collect and classify change nothing.
 before = snapshot()
-run('collect', '--kb', kbdir, '--work', work, 'd1=' + disk_path)
+run('collect', '--kb', kbdir, '--work', work, '--image-strings', 'd1=' + disk_path)
 if run('classify', '--kb', kbdir).strip() != 'classify: 0 sectors changed':
     fail('classify is not idempotent')
 if snapshot() != before:
