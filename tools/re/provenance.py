@@ -11,6 +11,16 @@ image as TSV, with the image checked against the knowledge base first:
 
     provenance.py --kb DIR --image WORK/<id> DISKID=IMAGE ...
 
+The subcommand ram turns disk coordinates into RAM addresses:
+
+    provenance.py ram --kb DIR --image WORK/<id> --keys FILE DISKID=IMAGE ...
+
+FILE has one coordinate (disk:track:sector:offset, hex) per line, optionally
+followed by a tab, a length and a name. Each is looked up through its sector's
+full hits (ordinary sectors and the decoded chunks of transforms.tsv); the
+output columns are key addr region len name status, and status is ok (exactly
+one full hit), none, quarter (only quarter hits) or ambiguous:N.
+
 General: it works on any image and any disks in a knowledge base made by
 kb.py. Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
 (T5). Standard library only.
@@ -206,6 +216,77 @@ def cmd_provenance(args):
     return 0
 
 
+def read_keys(path):
+    """[(key, disk, track, sector, offset, length, name)] from a keys file."""
+    keys = []
+    with open(path, encoding='utf-8') as f:
+        for number, line in enumerate(f, start=1):
+            line = line.rstrip('\n')
+            if not line or line.startswith('#'):
+                continue
+            parts = line.split('\t')
+            parts += ['-'] * (3 - len(parts))
+            coord = parts[0].split(':')
+            try:
+                if len(coord) != 4:
+                    raise ValueError(parts[0])
+                disk, track, sector, offset = coord[0], int(coord[1], 16), int(coord[2], 16), \
+                    int(coord[3], 16)
+                if track >= kb.TRACKS or sector >= kb.SECTORS_PER_TRACK or offset >= SECTOR:
+                    raise ValueError(parts[0])
+            except ValueError:
+                kb.die(f'error: {path}:{number}: bad disk coordinate {parts[0]!r}', 2)
+            keys.append((parts[0], disk, track, sector, offset, parts[1], parts[2]))
+    return keys
+
+
+def cmd_ram(args):
+    from regions import CPU_BASE
+    regions = read_regions(args.image)
+    disk_rows = loadmap.read_disks(args.kb)
+    images = loadmap.read_images(args.kb, disk_rows, args.disks)
+    keys = read_keys(args.keys)
+    for key in keys:
+        if key[1] not in images:
+            kb.die(f'error: {args.keys}: disk {key[1]!r} is not in {args.kb}/disks.tsv', 2)
+    chunks = derived_sectors(args.kb, images)
+    # A sector's bytes can be in RAM as they are, or (when it is a source of a
+    # transform) as the decoded chunk, which has the same offsets.
+    decoded = {}
+    for chunk in chunks:
+        decoded.setdefault(chunk.source, []).append(chunk.data)
+    out = []
+    cache = {}
+    for key, disk, track, sector, offset, length, name in keys:
+        if (disk, track, sector) not in cache:
+            start = (track * kb.SECTORS_PER_TRACK + sector) * SECTOR
+            variants = [images[disk][start:start + SECTOR]]
+            variants += [d for d in decoded.get((disk, track, sector), []) if d not in variants]
+            entries = [(disk, track, sector, data) for data in variants]
+            places = set()
+            quarters = False
+            for hit in find_sectors(regions, entries):
+                if hit.kind == 'full':
+                    places.add((hit.region, hit.offset))
+                else:
+                    quarters = True
+            cache[(disk, track, sector)] = (sorted(places), quarters)
+        places, quarters = cache[(disk, track, sector)]
+        if len(places) == 1:
+            region, base = places[0]
+            out.append([key, f'{CPU_BASE[region] + base + offset:04X}', region, length, name, 'ok'])
+        else:
+            if places:
+                status = f'ambiguous:{len(places)}'
+            else:
+                status = 'quarter' if quarters else 'none'
+            out.append([key, '-', '-', length, name, status])
+    print('\t'.join(['key', 'addr', 'region', 'len', 'name', 'status']))
+    for row in out:
+        print('\t'.join(row))
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         description='Find where disk sectors are in a memory image, by content.')
@@ -217,8 +298,25 @@ def build_parser():
     return parser
 
 
+def build_ram_parser():
+    parser = argparse.ArgumentParser(
+        prog='provenance.py ram',
+        description='Turn disk coordinates into RAM addresses of one image.')
+    parser.add_argument('--kb', required=True, metavar='DIR', help='knowledge-base directory')
+    parser.add_argument('--image', required=True, metavar='PREFIX',
+                        help='image prefix: PREFIX.ram and PREFIX.lc (for example WORK/<id>)')
+    parser.add_argument('--keys', required=True, metavar='FILE',
+                        help='disk coordinates, optionally with a tab, a length and a name')
+    parser.add_argument('disks', nargs='+', metavar='ID=IMAGE', help='disk id and image path')
+    parser.set_defaults(func=cmd_ram)
+    return parser
+
+
 def main():
-    args = build_parser().parse_args()
+    if len(sys.argv) > 1 and sys.argv[1] == 'ram':
+        args = build_ram_parser().parse_args(sys.argv[2:])
+    else:
+        args = build_parser().parse_args()
     return args.func(args)
 
 

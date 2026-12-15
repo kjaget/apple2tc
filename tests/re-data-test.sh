@@ -1412,6 +1412,205 @@ status=0
 # --- T11 (end) ---
 
 # --- T12: provenance ram, tabfind (begin) ---
+# provenance.py ram: a sector that sits once in an image gives its address plus the
+# offset; one that sits twice is ambiguous:2; one that is absent is none; one of
+# which only a quarter survives is quarter. tabfind.py: synthetic pointer tables
+# whose entries hit the targets of a targets file.
+PYTHONPATH="$re" python3 - "$re" "$tmp" <<'T12' || fail "provenance ram and tabfind checks"
+import hashlib
+import os
+import subprocess
+import sys
+
+re_dir, tmp = sys.argv[1], sys.argv[2]
+PROV = os.path.join(re_dir, 'provenance.py')
+TABFIND = os.path.join(re_dir, 'tabfind.py')
+kbdir = os.path.join(tmp, 'kb12')
+os.makedirs(kbdir, exist_ok=True)
+
+
+def fail(what, detail=''):
+    raise SystemExit(f'FAIL {what} {detail}')
+
+
+def write(path, text):
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+
+
+def tsv(header, rows):
+    return '\n'.join(['\t'.join(header)] + ['\t'.join(r) for r in rows]) + '\n'
+
+
+def image(prefix, ram, acc=None):
+    with open(prefix + '.ram', 'wb') as f:
+        f.write(bytes(ram))
+    with open(prefix + '.lc', 'wb') as f:
+        f.write(bytes(16384))
+    if acc is not None:
+        with open(prefix + '.acc', 'wb') as f:
+            f.write(bytes(acc))
+
+
+def run(script, *args):
+    return subprocess.run([sys.executable, script, *args], capture_output=True, text=True)
+
+
+# ---- provenance.py ram ----
+sec = [bytes((i * 7 + n * 13 + (i >> 4)) & 0xFF for i in range(256)) for n in range(5)]
+disk = bytearray(143360)
+# d1 track 0: sector 1 is sec[0] (once in RAM), 2 is sec[1] (twice), 3 is sec[2] (absent),
+# 4 is sec[3] of which only the first quarter survives in RAM.
+for s, data in ((1, sec[0]), (2, sec[1]), (3, sec[2]), (4, sec[3])):
+    disk[s * 256:(s + 1) * 256] = data
+disk_path = os.path.join(tmp, 'd12.dsk')
+with open(disk_path, 'wb') as f:
+    f.write(disk)
+sha = hashlib.sha256(bytes(disk)).hexdigest()
+write(os.path.join(kbdir, 'disks.tsv'), tsv(
+    ['disk', 'file', 'bytes', 'sha256', 'format'],
+    [['d1', 'd12.dsk', '143360', sha, 'dsk-dos33']]))
+ram = bytearray(0x10000)
+ram[0x4000:0x4100] = sec[0]
+ram[0x5000:0x5100] = sec[1]
+ram[0x5800:0x5900] = sec[1]
+ram[0x6000:0x6040] = sec[3][:64]
+prefix = os.path.join(tmp, 'Ip12')
+image(prefix, ram)
+keys = os.path.join(tmp, 'keys12.txt')
+write(keys, 'd1:00:01:10\t7\tname one\nd1:00:02:00\nd1:00:03:00\td1:00:04:05\t3\tq\n')
+write(keys, 'd1:00:01:10\t7\tname one\nd1:00:02:00\nd1:00:03:00\nd1:00:04:05\t3\tq\n')
+result = run(PROV, 'ram', '--kb', kbdir, '--image', prefix, '--keys', keys, 'd1=' + disk_path)
+if result.returncode != 0:
+    fail('ram exit', result.stderr)
+want = ['key\taddr\tregion\tlen\tname\tstatus',
+        'd1:00:01:10\t4010\tmain\t7\tname one\tok',
+        'd1:00:02:00\t-\t-\t-\t-\tambiguous:2',
+        'd1:00:03:00\t-\t-\t-\t-\tnone',
+        'd1:00:04:05\t-\t-\t3\tq\tquarter']
+if result.stdout.splitlines() != want:
+    fail('ram output', result.stdout)
+# A sector that was decoded by a transform is found through the decoded bytes: sector 5
+# holds sec[4] with the even bytes XORed with a counter (k=03,L=04), RAM holds sec[4].
+coded = bytearray(sec[4])
+k, limit = 3, 4
+for i in range(0, 256, 2):
+    coded[i] ^= k
+    k += 1
+    if k > limit:
+        k, limit = 1, limit + 1
+disk[5 * 256:6 * 256] = coded
+with open(disk_path, 'wb') as f:
+    f.write(disk)
+write(os.path.join(kbdir, 'disks.tsv'), tsv(
+    ['disk', 'file', 'bytes', 'sha256', 'format'],
+    [['d1', 'd12.dsk', '143360', hashlib.sha256(bytes(disk)).hexdigest(), 'dsk-dos33']]))
+write(os.path.join(kbdir, 'transforms.tsv'), tsv(
+    ['transform', 'kind', 'sources', 'ram_lo', 'params', 'evidence'],
+    [['t7000', 'xor-even-counter', 'd1:00:05', '7000', 'k=03,L=04', 'test']]))
+ram[0x7000:0x7100] = sec[4]
+image(prefix, ram)
+write(keys, 'd1:00:05:02\n')
+result = run(PROV, 'ram', '--kb', kbdir, '--image', prefix, '--keys', keys, 'd1=' + disk_path)
+if result.stdout.splitlines()[1:] != ['d1:00:05:02\t7002\tmain\t-\t-\tok']:
+    fail('ram through a transform', result.stdout + result.stderr)
+write(keys, 'd1:00:01:zz\n')
+result = run(PROV, 'ram', '--kb', kbdir, '--image', prefix, '--keys', keys, 'd1=' + disk_path)
+if result.returncode != 2:
+    fail('ram bad coordinate', result.returncode)
+
+# ---- tabfind.py ----
+S = [0x5000, 0x5120, 0x5240, 0x5360, 0x5480, 0x55A0]
+C = [0x6000, 0x6110, 0x6220, 0x6330, 0x6440]
+targets = os.path.join(tmp, 'targets12.tsv')
+write(targets, ''.join(f'{a:04X}\t8\tstring\ts{i}\n' for i, a in enumerate(S)) +
+      ''.join(f'{a:04X}\t1\tcode\tc{i}\n' for i, a in enumerate(C)))
+
+
+def put_le(ram, at, values):
+    for i, v in enumerate(values):
+        ram[at + 2 * i], ram[at + 2 * i + 1] = v & 0xFF, v >> 8
+
+
+ram = bytearray(0x10000)
+put_le(ram, 0x2000, S)                           # word-le, 6 entries
+for i, a in enumerate(C):                        # word-be of address minus one (RTS), 5 entries
+    ram[0x2100 + 2 * i], ram[0x2101 + 2 * i] = (a - 1) >> 8, (a - 1) & 0xFF
+for i, a in enumerate(C):                        # split-adj, lo then hi, no gap
+    ram[0x2200 + i], ram[0x2205 + i] = a & 0xFF, a >> 8
+for i, a in enumerate(S[:5]):                    # split with a gap of 3 bytes
+    ram[0x2300 + i], ram[0x2308 + i] = a & 0xFF, a >> 8
+ram[0x2305:0x2308] = b'\xEE\xEE\xEE'
+put_le(ram, 0x2400, S[:3])                       # only 3 entries
+put_le(ram, 0x0010, S)                           # in zero page
+# code-paired split tables: LDA base1,X / STA $FA / LDA base2,X / STA $FB / RTS
+def code(at, base1, base2):
+    ram[at:at + 11] = bytes([0xBD, base1 & 0xFF, base1 >> 8, 0x85, 0xFA,
+                             0xBD, base2 & 0xFF, base2 >> 8, 0x85, 0xFB, 0x60])
+code(0x3000, 0x3400, 0x3410)
+code(0x3020, 0x0700, 0x0710)
+for i, a in enumerate(S[:5]):
+    ram[0x3400 + i], ram[0x3410 + i] = a & 0xFF, a >> 8
+    ram[0x0700 + i], ram[0x0710 + i] = a & 0xFF, a >> 8
+acc = bytearray(0x10000)
+acc[0x3400] = acc[0x3410] = 8
+plain = os.path.join(tmp, 'Itab')
+seen = os.path.join(tmp, 'Itab-b')
+image(plain, ram)
+image(seen, ram, acc)
+reach_file = os.path.join(tmp, 'reach12.tsv')
+write(reach_file, tsv(['kind', 'start', 'end', 'note'],
+                      [['obs', '3000', '300A', '-'], ['static', '3020', '302A', '-']]))
+
+
+def tab(prefix, *extra):
+    result = run(TABFIND, '--image', prefix, '--reach', reach_file, '--targets', targets, *extra)
+    if result.returncode != 0:
+        fail('tabfind exit', result.stderr)
+    lines = result.stdout.splitlines()
+    if lines[0] != 'kind\taddr\tcount\thits\torder\tconfidence\ttargets':
+        fail('tabfind header', lines[0])
+    return [line.split('\t') for line in lines[1:]]
+
+
+names = lambda ids, p: ','.join(p + str(i) for i in ids)
+base = [
+    ['word-le', '2000', '6', '6', '-', 'inferred', names(range(5), 's')],
+    ['word-be', '2100', '5', '5', '-', 'inferred', names(range(5), 'c')],
+    ['split-adj', '2200/2205', '5', '5', 'lo-hi', 'inferred', names(range(5), 'c')],
+    ['split-code', '3400/3410', '5', '5', 'lo-hi', 'inferred', names(range(5), 's')],
+]
+rows = tab(plain)
+if rows != base:
+    fail('default tables', rows)
+# With the B flags on both bases the code-paired table is observed.
+rows = tab(seen)
+if rows != base[:3] + [base[3][:5] + ['observed'] + base[3][6:]]:
+    fail('observed', rows)
+# The gap of 3 is found only with --max-split-gap 3.
+rows = tab(plain, '--max-split-gap', '3')
+gap = ['split-adj', '2300/2308', '5', '5', 'lo-hi', 'inferred', names(range(5), 's')]
+if rows != sorted(base + [gap], key=lambda r: r[1]):
+    fail('gap table', rows)
+if any(r[1].startswith('23') for r in tab(plain)):
+    fail('gap table without the option')
+# Low memory: zero page, and the code-paired table at $0700, only with --allow-low.
+rows = tab(plain, '--allow-low')
+extra = [r for r in rows if r not in base]
+if sorted(r[:2] for r in extra) != [['split-code', '0700/0710'], ['word-le', '0010']]:
+    fail('allow-low', rows)
+# A run of $00 words in zero page is not reported, even with a target at $0000 and
+# --allow-low (all entries equal), and nothing else is made of the zeros.
+zero = os.path.join(tmp, 'targets12z.tsv')
+write(zero, '0000\t1\tcode\tz\n')
+empty = os.path.join(tmp, 'Izero')
+image(empty, bytearray(0x10000))
+result = run(TABFIND, '--image', empty, '--reach', reach_file, '--targets', zero, '--allow-low')
+if result.returncode != 0 or len(result.stdout.splitlines()) != 1:
+    fail('zero words', result.stdout + result.stderr)
+
+print('provenance ram and tabfind: 12 checks', file=sys.stderr)
+T12
 # --- T12 (end) ---
 
 # --- T13: xref (begin) ---
