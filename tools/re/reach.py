@@ -20,7 +20,7 @@ not in the view; a byte outside the view is never claimed.
 
 Output: a TSV of `kind start end note`, ascending by start. Kinds obs and
 static are claims (adjacent bytes of one kind are merged). The others mark
-what was not claimed: bad-op, indirect, inline, brk-return and skipped, one
+what was not claimed: bad-op, bad-path, indirect, inline, brk-return and skipped, one
 row each.
 
 Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
@@ -89,11 +89,12 @@ class View:
 class Tracer:
     """One pass over the view. With fresh_at set, the known-flag analysis runs."""
 
-    def __init__(self, view, noreturn, inline_calls, fresh_at=None):
+    def __init__(self, view, noreturn, inline_calls, fresh_at=None, keep_bad=False):
         self.view = view
         self.noreturn = noreturn
         self.inline_calls = inline_calls
         self.fresh_at = fresh_at
+        self.keep_bad = keep_bad
         self.claims = {}
         self.rows = []
         self.visited = set()
@@ -121,53 +122,123 @@ class Tracer:
             note = f'from {origin}: {why}'
         self.rows.append(('bad-op', addr, addr, note))
 
-    def visit(self, addr, state, origin):
-        self.visited.add(addr)
+    def undecodable(self, addr):
+        """Why the instruction at addr cannot be decoded, or None."""
         view = self.view
-        if self.fresh_at is not None and addr in self.fresh_at:
-            state = flagtrack.State()
-        if not view.can_read(addr):
-            self.bad(addr, origin, 'outside the view')
-            return
+        if addr > 0xFFFF or not view.can_read(addr):
+            return 'outside the view'
         opcode = view.mem[addr]
         op = op6502.OPS[opcode]
         if not op.legal:
-            self.bad(addr, origin, f'illegal opcode {opcode:02X}')
-            return
+            return f'illegal opcode {opcode:02X}'
         if addr + op.size - 1 > 0xFFFF or not all(
                 view.can_read(addr + k) for k in range(op.size)):
-            self.bad(addr, origin, 'instruction runs outside the view')
-            return
-        inst = op6502.decode(view.mem, addr)
+            return 'instruction runs outside the view'
+        return None
 
-        kind = 'obs' if view.has_x(addr) else 'static'
-        for k in range(inst.size):
+    def visit(self, addr, state, origin):
+        """Trace one run: the straight-line path from addr.
+
+        The run follows next instructions and JSR (to the instruction after the
+        call, or after the inline bytes), and ends at a branch, JMP, JMP (ind),
+        RTS/RTI, BRK, a JSR to a no-return routine, an address already visited,
+        or a bad op. If the run ends in a bad op, only its X-flagged instructions
+        are claimed (the rest become bad-path rows) and its call targets are not
+        traced; with keep_bad every instruction is claimed and the targets traced.
+        """
+        view = self.view
+        run = []      # (addr, Inst, kind) of each instruction of the run
+        calls = []    # (target, origin) of each JSR of the run, traced if the run is good
+        bad_at = None
+        pc, prev = addr, origin
+        while True:
+            if pc in self.visited:
+                break
+            why = self.undecodable(pc)
+            self.visited.add(pc)
+            if self.fresh_at is not None and pc in self.fresh_at:
+                state = flagtrack.State()
+            if why:
+                self.bad(pc, prev, why)
+                bad_at = pc
+                break
+            inst = op6502.decode(view.mem, pc)
+            run.append((pc, inst, 'obs' if view.has_x(pc) else 'static'))
+            here = f'{pc:04X}'
+            if inst.flow == 'next':
+                if state is not None:
+                    state.step(inst)
+                prev, pc = here, pc + inst.size
+                continue
+            if inst.flow == 'call':
+                target = inst.target
+                self.targets.add(target)
+                if self.may_follow(pc, target):
+                    calls.append((target, here))
+                inline = self.inline_calls.get(target)
+                after = pc + inst.size + (inline or 0)
+                self.targets.add(after)
+                if inline:
+                    self.rows.append(('inline', pc + inst.size, pc + inst.size + inline - 1,
+                                      f'arguments of the call to {target:04X}'))
+                if target in self.noreturn:
+                    break
+                # The return continues the straight-line path with unknown flags.
+                state = None
+                prev, pc = here, after
+                continue
+            if inst.flow == 'branch':
+                self.branch(pc, inst, state)
+            elif inst.flow == 'jump':
+                target = inst.target
+                self.targets.add(target)
+                if self.may_follow(pc, target):
+                    self.push(target, None, here)
+            elif inst.flow == 'jump_ind':
+                self.rows.append(('indirect', pc, pc, f'ptr={inst.operand:04X}'))
+            elif inst.flow == 'brk':
+                self.rows.append(('inline', pc + 1, pc + 1, 'brk signature byte'))
+                self.rows.append(('brk-return', pc + 2, pc + 2, 'continues here after the handler'))
+                if view.has_x(pc + 2):
+                    self.push(pc + 2, None, here)
+            elif inst.flow != 'return':  # RTS and RTI end the path
+                raise AssertionError(inst.flow)
+            break
+
+        if bad_at is None or self.keep_bad:
+            for pc, inst, kind in run:
+                self.claim(pc, inst.size, kind)
+            for target, origin_addr in calls:
+                self.push(target, None, origin_addr)
+            return
+        for pc, inst, kind in run:
+            if kind == 'obs':
+                self.claim(pc, inst.size, kind)
+        self.bad_path_rows(run, bad_at)
+
+    def claim(self, addr, size, kind):
+        for k in range(size):
             at = addr + k
             if self.claims.get(at) != 'obs':
                 self.claims[at] = kind
 
-        if inst.flow == 'next':
-            if state is not None:
-                state.step(inst)
-            self.push(addr + inst.size, state, f'{addr:04X}')
-        elif inst.flow == 'branch':
-            self.branch(addr, inst, state)
-        elif inst.flow == 'jump':
-            target = inst.target
-            self.targets.add(target)
-            if self.may_follow(addr, target):
-                self.push(target, None, f'{addr:04X}')
-        elif inst.flow == 'jump_ind':
-            self.rows.append(('indirect', addr, addr, f'ptr={inst.operand:04X}'))
-        elif inst.flow == 'call':
-            self.call(addr, inst)
-        elif inst.flow == 'brk':
-            self.rows.append(('inline', addr + 1, addr + 1, 'brk signature byte'))
-            self.rows.append(('brk-return', addr + 2, addr + 2, 'continues here after the handler'))
-            if view.has_x(addr + 2):
-                self.push(addr + 2, None, f'{addr:04X}')
-        elif inst.flow != 'return':  # RTS and RTI end the path
-            raise AssertionError(inst.flow)
+    def bad_path_rows(self, run, bad_at):
+        """One bad-path row per maximal stretch of consecutive unclaimed instructions of a bad run."""
+        stretch = None
+        for pc, inst, _kind in run:
+            end = pc + inst.size - 1
+            if self.claims.get(pc) is not None:
+                if stretch:
+                    self.rows.append(('bad-path', stretch[0], stretch[1], f'{bad_at:04X}'))
+                stretch = None
+            elif stretch and stretch[1] == pc - 1:
+                stretch[1] = end
+            else:
+                if stretch:
+                    self.rows.append(('bad-path', stretch[0], stretch[1], f'{bad_at:04X}'))
+                stretch = [pc, end]
+        if stretch:
+            self.rows.append(('bad-path', stretch[0], stretch[1], f'{bad_at:04X}'))
 
     def may_follow(self, addr, target):
         """A jump or call target at or above $D000 is followed only from there, or if fetched."""
@@ -200,22 +271,6 @@ class Tracer:
         taken = 'taken' if state.flag[flag] == taken_when else 'not taken'
         note = f'{inst.mnemonic} always {taken}: {flag}={int(state.flag[flag])}'
         self.rows.append(('skipped', arm, arm, note))
-
-    def call(self, addr, inst):
-        target = inst.target
-        size = inst.size
-        inline = self.inline_calls.get(target)
-        after = addr + size + (inline or 0)
-        self.targets.add(target)
-        self.targets.add(after)
-        if inline:
-            self.rows.append(('inline', addr + size, addr + size + inline - 1,
-                              f'arguments of the call to {target:04X}'))
-        # inline is a count N: the call returns to pc + 3 + N (N may be 0).
-        if self.may_follow(addr, target):
-            self.push(target, None, f'{addr:04X}')
-        if target not in self.noreturn:
-            self.push(after, None, f'{addr:04X}')
 
 
 def read_hex_lines(path):
@@ -287,14 +342,14 @@ def output_rows(claims, rows):
     return out
 
 
-def run_reach(view, seeds, noreturn, inline_calls, use_flags):
+def run_reach(view, seeds, noreturn, inline_calls, use_flags, keep_bad=False):
     """Return (claims, rows). With use_flags, phase 2 restarts the known flags at each L address."""
-    first = Tracer(view, noreturn, inline_calls)
+    first = Tracer(view, noreturn, inline_calls, keep_bad=keep_bad)
     first.run(seeds)
     if not use_flags:
         return first.claims, first.rows
     fresh = set(seeds) | first.targets
-    second = Tracer(view, noreturn, inline_calls, fresh_at=fresh)
+    second = Tracer(view, noreturn, inline_calls, fresh_at=fresh, keep_bad=keep_bad)
     second.run(seeds)
     return second.claims, second.rows
 
@@ -308,7 +363,8 @@ def cmd_reach(args):
         seeds.update(read_hex_lines(args.seeds))
     seeds = sorted(seeds)
 
-    claims, rows = run_reach(view, seeds, noreturn, inline_calls, not args.no_flags)
+    claims, rows = run_reach(view, seeds, noreturn, inline_calls, not args.no_flags,
+                             args.keep_bad_paths)
     out = output_rows(claims, rows)
     with open(args.out, 'w', encoding='utf-8', newline='\n') as f:
         f.write('kind\tstart\tend\tnote\n')
@@ -320,9 +376,10 @@ def cmd_reach(args):
     skipped = sum(1 for row in out if row[0] == 'skipped')
     badop = sum(1 for row in out if row[0] == 'bad-op')
     indirect = sum(1 for row in out if row[0] == 'indirect')
+    badpath = sum(row[2] - row[1] + 1 for row in out if row[0] == 'bad-path')
     print(f'reach: {obs} obs bytes, {static} static bytes, {len(seeds)} seeds, '
-          f'{skipped} skipped arms, {badop} bad ops, {indirect} indirect jumps',
-          file=sys.stderr)
+          f'{skipped} skipped arms, {badop} bad ops, {indirect} indirect jumps, '
+          f'{badpath} bad-path bytes', file=sys.stderr)
     return 0
 
 
@@ -340,6 +397,9 @@ def build_parser():
                         help='lines ADDR N: a call to ADDR is followed by N inline bytes')
     parser.add_argument('--no-flags', action='store_true',
                         help='do not use the known-flag analysis (both branch arms)')
+    parser.add_argument('--keep-bad-paths', action='store_true',
+                        help='claim the instructions of a run that ends in a bad op, and trace '
+                             'its calls (no bad-path rows)')
     parser.add_argument('--out', required=True, metavar='FILE', help='output TSV')
     parser.set_defaults(func=cmd_reach)
     return parser

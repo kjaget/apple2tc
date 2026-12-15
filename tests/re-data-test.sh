@@ -26,6 +26,188 @@ fail() {
 }
 
 # --- T2: reach bad paths, gaps --min-insns (begin) ---
+# Synthetic images (.ram, .lc, .acc) as in re-analysis-test.sh. A run that ends in
+# an illegal opcode claims only its X-flagged instructions, and its unclaimed
+# instructions become bad-path rows. Plan: docs/plans/2026-12-15-eos-p3-data-text-tables-plan.md (T2).
+PYTHONPATH="$re" python3 - "$re" "$tmp" <<'T2' || fail "reach bad-path and gaps --min-insns checks"
+import os
+import subprocess
+import sys
+
+re_dir, tmp = sys.argv[1], sys.argv[2]
+REACH = os.path.join(re_dir, 'reach.py')
+GAPS = os.path.join(re_dir, 'gaps.py')
+
+
+def fail(what, detail=''):
+    raise SystemExit(f'FAIL {what} {detail}')
+
+
+def build(name, ram=(), lc2=(), x=()):
+    """ram: (addr, bytes) below $C000; lc2: (addr in $D000-$DFFF, bytes) for bank 2; x: X-flag addrs."""
+    mem = bytearray(65536)
+    lc = bytearray(16384)
+    acc = bytearray(65536)
+    for addr, data in ram:
+        mem[addr:addr + len(data)] = bytes(data)
+    for addr, data in lc2:
+        index = addr - 0xD000 + 0x1000
+        lc[index:index + len(data)] = bytes(data)
+    for addr in x:
+        acc[addr] |= 1
+    prefix = os.path.join(tmp, name)
+    for suffix, data in (('.ram', mem), ('.lc', lc), ('.acc', acc)):
+        with open(prefix + suffix, 'wb') as f:
+            f.write(data)
+    return prefix
+
+
+def write_list(name, text):
+    path = os.path.join(tmp, name)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+    return path
+
+
+def reach(prefix, out_name, *args):
+    out = os.path.join(tmp, out_name)
+    result = subprocess.run([sys.executable, REACH, '--image', prefix, *args, '--out', out],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        fail('reach exit', result.stderr)
+    if not result.stderr.startswith('reach: '):
+        fail('summary line', result.stderr)
+    with open(out, encoding='utf-8') as f:
+        lines = f.read().splitlines()
+    if lines[0] != 'kind\tstart\tend\tnote':
+        fail('header', lines[0])
+    rows = []
+    for line in lines[1:]:
+        kind, start, end, note = line.split('\t')
+        rows.append((kind, int(start, 16), int(end, 16), note))
+    return rows, out
+
+
+def claimed(rows):
+    got = set()
+    for kind, start, end, _ in rows:
+        if kind in ('obs', 'static'):
+            got.update(range(start, end + 1))
+    return got
+
+
+def pairs(rows, kind):
+    return [(s, e) for k, s, e, _ in rows if k == kind]
+
+
+def expect(what, got, want):
+    if got != want:
+        fail(what, f'got {got!r} want {want!r}')
+
+
+def span(start, end):
+    return set(range(start, end + 1))
+
+
+seed_300 = write_list('seed300.txt', '0300\n')
+seed_310 = write_list('seed310.txt', '0310\n')
+
+# 1. Bad run with no X flags: LDA #0; STA $10; FF at $0304. Nothing is claimed;
+#    one bad-path row 0300-0303 (note: the bad op, 0304); one bad-op row at 0304.
+p = build('b1', ram=[(0x0300, [0xA9, 0x00, 0x85, 0x10, 0xFF])])
+rows, _ = reach(p, 'b1.tsv', '--seeds', seed_300)
+expect('1 claims', claimed(rows), set())
+expect('1 bad-path', [r for r in rows if r[0] == 'bad-path'], [('bad-path', 0x300, 0x303, '0304')])
+expect('1 bad-op', pairs(rows, 'bad-op'), [(0x304, 0x304)])
+
+# 2. The same with an X flag on $0300: LDA claimed obs; bad-path 0302-0303.
+p = build('b2', ram=[(0x0300, [0xA9, 0x00, 0x85, 0x10, 0xFF])], x=[0x0300])
+rows, _ = reach(p, 'b2.tsv')
+expect('2 obs', pairs(rows, 'obs'), [(0x300, 0x301)])
+expect('2 static', pairs(rows, 'static'), [])
+expect('2 bad-path', [r for r in rows if r[0] == 'bad-path'], [('bad-path', 0x302, 0x303, '0304')])
+
+# 3. JSR $0320 then FF at $0313, with an X flag on the JSR at $0310. The JSR is
+#    claimed obs; the run is bad, so its call target $0320 is not traced.
+p = build('b3', ram=[(0x0310, [0x20, 0x20, 0x03, 0xFF]), (0x0320, [0x60])], x=[0x0310])
+rows, _ = reach(p, 'b3.tsv')
+expect('3 claims', claimed(rows), span(0x310, 0x312))
+expect('3 target not claimed', 0x320 in claimed(rows), False)
+expect('3 bad-path', pairs(rows, 'bad-path'), [])
+
+# 3b. The same with no X flags, seed $0310: the JSR is not claimed, so its
+#     unclaimed bytes are a bad-path row, and $0320 is still not traced.
+p = build('b3b', ram=[(0x0310, [0x20, 0x20, 0x03, 0xFF]), (0x0320, [0x60])])
+rows, _ = reach(p, 'b3b.tsv', '--seeds', seed_310)
+expect('3b claims', claimed(rows), set())
+expect('3b bad-path', [r for r in rows if r[0] == 'bad-path'], [('bad-path', 0x310, 0x312, '0313')])
+expect('3b target', 0x320 in claimed(rows), False)
+
+# 4. --keep-bad-paths: test 1 claims $0300-$0303 static, with no bad-path rows.
+p = build('b4', ram=[(0x0300, [0xA9, 0x00, 0x85, 0x10, 0xFF])])
+rows, _ = reach(p, 'b4.tsv', '--seeds', seed_300, '--keep-bad-paths')
+expect('4 claims', pairs(rows, 'static'), [(0x300, 0x303)])
+expect('4 bad-path', pairs(rows, 'bad-path'), [])
+expect('4 bad-op', pairs(rows, 'bad-op'), [(0x304, 0x304)])
+
+# 5. An X flag on a middle instruction (STA at $0302) splits the bad run: LDA
+#    $0300-$0301 and NOP $0304 are two bad-path rows, both with note 0305.
+p = build('b5', ram=[(0x0300, [0xA9, 0x00, 0x85, 0x10, 0xEA, 0xFF])], x=[0x0302])
+rows, _ = reach(p, 'b5.tsv', '--seeds', seed_300)
+expect('5 obs', pairs(rows, 'obs'), [(0x302, 0x303)])
+expect('5 bad-path', [r for r in rows if r[0] == 'bad-path'],
+       [('bad-path', 0x300, 0x301, '0305'), ('bad-path', 0x304, 0x304, '0305')])
+
+# gaps.py --min-insns. Bank 2 holds two routines, $DC00 (one RTS, then text) and
+# $DD00 (LDA #1; STA $0300; RTS, then text). The bank-2 bytes are not reached from
+# main RAM, so each is only a candidate, with one reference from a JSR in claimed
+# code at $0300 and $0303.
+ROUTINE = [0xA9, 0x01, 0x8D, 0x00, 0x03, 0x60]
+main = [(0x0300, [0x20, 0x00, 0xDC, 0x20, 0x00, 0xDD, 0x60])]
+lc2 = [(0xDC00, [0x60] + list(b'HELLO123')), (0xDD00, ROUTINE + list(b'WORLD!!'))]
+p = build('g', ram=main, lc2=lc2, x=[0x0300])
+_, reach_file = reach(p, 'g.tsv')
+
+
+def gaps(extra):
+    cmd = [sys.executable, GAPS, '--image', p, '--reach', reach_file, *extra]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        fail('gaps exit', result.stderr)
+    lines = result.stdout.splitlines()
+    if lines[0] != 'start\tend\tscore\trefs\tclaimed':
+        fail('header', lines[0])
+    rows = {}
+    for line in lines[1:]:
+        start, end, score, refs, mark = line.split('\t')
+        rows[int(start, 16)] = (int(end, 16), int(score), int(refs), mark)
+    return rows
+
+
+# 6. Default (--min-insns 3): the one-RTS candidate at $DC00 has a reference but
+#    one instruction, so it is listed and not claimed; $DD00 (three) is claimed.
+rows = gaps([])
+expect('6 one-RTS refs', rows[0xDC00][2], 1)
+expect('6 one-RTS claimed', rows[0xDC00][3], 'no')
+expect('6 routine claimed', rows[0xDD00][3], 'yes')
+expect('6 routine end', rows[0xDD00][0], 0xDD05)
+
+# 7. --min-insns 4: the routine has three instructions, so it is not claimed.
+rows = gaps(['--min-insns', '4'])
+expect('7 routine claimed', rows[0xDD00][3], 'no')
+
+# 8. --min-insns 1: both are claimed (the old behaviour).
+rows = gaps(['--min-insns', '1'])
+expect('8 one-RTS claimed', rows[0xDC00][3], 'yes')
+expect('8 routine claimed', rows[0xDD00][3], 'yes')
+
+# 9. --min-insns 0 is refused.
+result = subprocess.run([sys.executable, GAPS, '--image', p, '--reach', reach_file,
+                         '--min-insns', '0'], capture_output=True, text=True)
+expect('9 refused', result.returncode, 2)
+
+print('reach bad paths: 7 cases; gaps --min-insns: 4 cases', file=sys.stderr)
+T2
 # --- T2 (end) ---
 
 # --- T3: coverage --rebuild, new claim sources (begin) ---

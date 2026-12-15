@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Code candidates in unclaimed bytes: which runs of not-yet-claimed memory look like routines.
 
-    gaps.py --image WORK/<id> --reach FILE [--tables FILE] [--bank 1|2] > gaps.tsv
+    gaps.py --image WORK/<id> --reach FILE [--tables FILE] [--bank 1|2]
+            [--min-insns N] > gaps.tsv
 
 Unclaimed bytes are the readable bytes that are neither code (obs or static in
 --reach) nor table (kind `table` in --tables, the output of dispatch.py). In
@@ -18,7 +19,9 @@ its last byte, is claimed); +1 if any instruction uses an address with an R or
 W access flag, or an address in $C000-$C0FF.
 
 A candidate is claimed as code-inferred only if it has a cross-reference and
-does not overlap a better claimed candidate (greedy, by score then length).
+does not overlap a better claimed candidate (greedy, by score then length). A
+candidate of fewer than --min-insns instructions (default 3, counting the terminal)
+is listed but never claimed; --min-insns 1 claims any length.
 Output: TSV `start end score refs claimed` to stdout, sorted by score (high
 first) then address; claimed is `yes` or `no`.
 
@@ -127,22 +130,22 @@ def scored(view, claimed, runs, targets, words):
             decoded = decode_candidate(view, start, lo, hi)
             if decoded is None:
                 continue
-            end, _count = decoded
+            end, count = decoded
             refs = targets[start] + words[start] + words[(start - 1) & 0xFFFF]
             joins = (start > 0 and claimed[start - 1]) or (end + 1 <= 0xFFFF and claimed[end + 1])
             flagged = uses_flagged_address(view, instruction_addresses(view, start, end))
             score = 3 * refs + (1 if joins else 0) + (1 if flagged else 0)
-            found.append((start, end, score, refs))
+            found.append((start, end, score, refs, count))
     return found
 
 
-def claim_greedy(found):
+def claim_greedy(found, min_insns):
     """Which candidates are claimed: greedy by score, then length, no overlap with a claimed one."""
     order = sorted(found, key=lambda c: (-c[2], -(c[1] - c[0]), c[0]))
     taken = bytearray(0x10000)
     claimed = set()
-    for start, end, _score, refs in order:
-        if refs < 1:
+    for start, end, _score, refs, count in order:
+        if refs < 1 or count < min_insns:
             continue
         if any(taken[start:end + 1]):
             continue
@@ -152,7 +155,7 @@ def claim_greedy(found):
     return claimed
 
 
-def run_gaps(view, rows, tables_rows):
+def run_gaps(view, rows, tables_rows, min_insns=3):
     claimed = dispatch.claimed_bytes(rows)
     blocked = bytearray(claimed)
     for kind, start, end, _note in tables_rows:
@@ -163,7 +166,7 @@ def run_gaps(view, rows, tables_rows):
     runs = unclaimed_runs(view, blocked)
     targets, words = reference_counts(view, starts, tables_rows, claimed)
     found = scored(view, claimed, runs, targets, words)
-    chosen = claim_greedy(found)
+    chosen = claim_greedy(found, min_insns)
     return found, chosen
 
 
@@ -177,18 +180,24 @@ def build_parser():
     parser.add_argument('--reach', required=True, metavar='FILE', help='combined reach output')
     parser.add_argument('--tables', metavar='FILE',
                         help='table claims (kind `table`), e.g. dispatch.py output')
+    parser.add_argument('--min-insns', type=int, default=3, metavar='N',
+                        help='a candidate needs at least N instructions to be claimed '
+                             '(default 3; 1 gives the old behaviour)')
     return parser
 
 
 def main():
-    args = build_parser().parse_args()
+    parser = build_parser()
+    args = parser.parse_args()
     view = reach.read_image(args.image, args.bank)
     rows = dispatch.read_reach(args.reach)
     tables_rows = dispatch.read_reach(args.tables) if args.tables else []
-    found, chosen = run_gaps(view, rows, tables_rows)
+    if args.min_insns < 1:
+        parser.error('--min-insns must be at least 1')
+    found, chosen = run_gaps(view, rows, tables_rows, args.min_insns)
 
     print('start\tend\tscore\trefs\tclaimed')
-    for start, end, score, refs in sorted(found, key=lambda c: (-c[2], c[0])):
+    for start, end, score, refs, _count in sorted(found, key=lambda c: (-c[2], c[0])):
         mark = 'yes' if (start, end) in chosen else 'no'
         print(f'{start:04X}\t{end:04X}\t{score}\t{refs}\t{mark}')
     print(f'gaps: {len(found)} valid candidates, {len(chosen)} claimed', file=sys.stderr)
