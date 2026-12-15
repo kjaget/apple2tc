@@ -1,7 +1,7 @@
 recording	keys	frames	disk1	disk1_alt	disk2	disk2_alt	extra_args	notes
 eos	../eos.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
-eos_menu_0	../eos_menu_0.keys	500000	d1	-	d2	d3	--from-rom	key file corrected 2026-12-15 (an extra M removed; before, it was a copy of eos_menu_1); P1-P3 results named eos_menu_0 were made with the old keys, so they are eos_menu_1's run; ../eos_menu_0.json not regenerated; re-run in P4.0
-eos_menu_1	../eos_menu_1.keys	500000	d1	-	d2	d3	--from-rom	the P1-P3 runs named eos_menu_0 used these keys (eos_menu_0.keys was a copy until 2026-12-15); not re-run under its own name in P2 or P3
+eos_menu_0	../eos_menu_0.keys	500000	d1	-	d2	d3	--from-rom	key file corrected 2026-12-15 (no M press: the first mission); not run yet with these keys (P4.0); ../eos_menu_0.json is from the old keys
+eos_menu_1	../eos_menu_1.keys	500000	d1	-	d2	d3	--from-rom	P1-P3 results for this run were made under the name eos_menu_0 (its key file was a copy of this one until 2026-12-15) and relabelled eos_menu_1 on 2026-12-15
 eos_menu_2	../eos_menu_2.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
 eos_menu_3	../eos_menu_3.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
 eos_menu_4	../eos_menu_4.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md

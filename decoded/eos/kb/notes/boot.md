@@ -138,6 +138,14 @@ the count of unlocated sectors. Nothing is known about how they are used.
   that is, it is `eos_menu_1`'s run, and the first menu choice has not been
   recorded yet. `decoded/eos/eos_menu_0.json` is also from the old keys. The
   re-run is P4.0 of the parent plan.
+  *Relabelled (2026-12-15):* those results now carry the name `eos_menu_1`
+  (`loads.tsv`, `overlays.tsv`, `images.tsv`, `ops.tsv`, the notes). In
+  `loads.tsv` the old `eos_menu_0` rows replaced the `eos_menu_1` rows: both
+  list the same reads (recording, frame, cycle, group, disk, track, sector are
+  identical), but only the `eos_menu_0` ones had been located in RAM (P2). The
+  overlay `L15` (d2 T05-T08, the second mission record) is loaded only by this
+  run, which fits one `M` press choosing the second mission. Nothing is named
+  `eos_menu_0` now until P4.0 runs it with the corrected keys.
 * **Duplicate loads rows.** 106 rows were skipped by the key rule
   (recording, frame, disk, track, sector, ram_lo): two entries for one sector in
   the same frame, about 115 cycles apart. A sector must go round the disk to be

@@ -1,7 +1,7 @@
 # EOS: the `BRK` bytecode, first reading
 
 Status: P3 (T20), 2026-12-15. Written from the seven interpreter traces of T16
-(`eos`, `eos_menu_0`, `eos_menu_2`-`eos_menu_6`, 500,000 frames each; 36.6 M
+(`eos`, `eos_menu_1` (run under the name `eos_menu_0` before the key fix; relabelled 2026-12-15), `eos_menu_2`-`eos_menu_6`, 500,000 frames each; 36.6 M
 op lines), `ops.tsv`, the memory images of the P3 work directory (mainly
 Icf9ed653, `eos_menu_2` frame 32325), disassembly of the op routines, and two
 probe runs: `analysis/interp-trace.probe` (T15) and

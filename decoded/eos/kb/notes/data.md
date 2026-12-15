@@ -343,7 +343,7 @@ missing.
 ### 2.4 Targets, tables and references
 
 **Images** (all 14 `steady` and `final`, `images.tsv`): steady `If066d3f8`
-(`eos`, frame 16744), `I1a93baf4` (`eos_menu_0`), `Icf9ed653` (`eos_menu_2`),
+(`eos`, frame 16744), `I1a93baf4` (`eos_menu_1` (run under the name `eos_menu_0` before the key fix; relabelled 2026-12-15)), `Icf9ed653` (`eos_menu_2`),
 `I8fde9f5b` (`eos_menu_3`), `I963fdde0` (`eos_menu_4`), `I2514145a`
 (`eos_menu_5`), `Ic50874c1` (`eos_menu_6`) and the seven `final` images at frame
 499999 (`I49d17e99`, `If4d86e4a`, `Iec428127`, `Ie863fc0f`, `Ib3f17a91`,
@@ -804,7 +804,7 @@ same plain code on d1 T09 and in d3 T14; the RAM address is `$6x00` before it is
 | --- | --- | --- | --- |
 | **Make the mission disk** | `$EA9E-$EBA5` (d1 T09 S05 +9E to S04 +A5; d3 T14 S0A-S0B). Entered once, with the op pointer `$E0 = $98F4`, whose op byte is `5C` (the mission list, `Missions..`) | clears `$7C00-$8FFF`, writes the 144-byte `$64` row, stores the records, sets `$4043 = M` and `$4031 = 1`, then: one sector `T00 S00` from `$4000` (direct `JSR $0B04` at `$EB71`); op `0F 00 00 02 46 40`: **70 sectors `T00 S00 - T04 S05` from `$4000` to `$85FF`**; op `0F 14 00 02 10 E0`: **16 sectors `T14 S00-S0F` from `$E000`**; then op `27 n 02` for `n` = 15 down to 0: **16 blocks of 10 sectors `T04 S06 - T0E S05`, from `$8600`** | yes: 247 sector writes per run (1 + 70 + 16 + 160) |
 | **Save Game** (op `5D`) | `$EBA6-$EC05` (d1 T09 S04 +A6 to T09 S03 +05; d3 T14 S0B-S0C); reached by `BRK 5D 00 FF` at `$AD35`, the handler of menu item 8 of the Goodies screen | sets `$4031-$4035` from `$04` and `$920C-$920F`, calls `$EC27` (packs the toggles into `$401A-$401B`), stores the work records (`12 01`, `12 03`, `12 06`, `12 07`, `12 08`), then op `0F 00 00 02 46 40`: **the same 70 sectors, `T00 S00 - T04 S05` from `$4000`**, and `27 $3C 02`: the resident paged block (number `$3C`, ten sectors at `$8600`); it does **not** write T14 and does not rewrite all 16 blocks | **never**: op `5D` does not occur in any of the seven traces |
-| **Paged store** (ops `3F` and `27`) | `$9C03` (op `3F n`; seen in the traces): when the block of record `n` is not the resident block `$3C`, runs `27 $3C 02` (write the old block back, unconditionally) then `27 new 01` (read the new one) | one block of ten sectors, `T04 S06 - T0E S05`, from `$8600` | yes, in `eos_menu_0, 4, 5, 6` from about frame 32,000: four blocks, 40 sectors, starting at `T04 S06`, `T06 S0E`, `T09 S06` and `T0B S0E` |
+| **Paged store** (ops `3F` and `27`) | `$9C03` (op `3F n`; seen in the traces): when the block of record `n` is not the resident block `$3C`, runs `27 $3C 02` (write the old block back, unconditionally) then `27 new 01` (read the new one) | one block of ten sectors, `T04 S06 - T0E S05`, from `$8600` | yes, in `eos_menu_1, 4, 5, 6` from about frame 32,000: four blocks, 40 sectors, starting at `T04 S06`, `T06 S0E`, `T09 S06` and `T0B S0E` |
 | **Archive / disk copy** | `$6D77-$6DD5` (d1 T09 S02 +77): sets `EOS` and `N` at `$F540-$F543`, writes that sector to `T00 S00` of drive 1, then loops over a table of track numbers (`00 1F 1B 17 13 0F 0B 07 03` at `$6D16`) with op `0F` read (command 1) and write (command 2) of 64 sectors at `$5000-$8FFF` | tracks of a disk copy | never (inferred: the menu items `Archive Disk`, `I Need A New Disk`) |
 
 The disk type tag is checked by `$6CEF`: it reads `T00 S00` into `$F500` and
@@ -817,15 +817,15 @@ from the table and the two disks; the meaning of `N` and `*` is a guess).
 
 `tools/re/rerun.py ... eos -- --probe=decoded/eos/kb/analysis/disk-write.probe
 --probe-out=OUT` prints one line per sector write. All seven recordings that
-were probed (`eos`, `eos_menu_0, 2, 3, 4, 5, 6`; `eos_menu_1` has the same
-keys as 0 and was not run; `eos_no_color_bw_select` has no key file and stops at
+were probed (`eos`, `eos_menu_1, 2, 3, 4, 5, 6`; the `eos_menu_1` run was made
+under the name `eos_menu_0` with the old key file, relabelled 2026-12-15; `eos_no_color_bw_select` has no key file and stops at
 the colour question) **write to d3** (drive 2, after the
 `F9` swap), in the emulator's copy of the disk; the image file is never changed
 (`check-disks.sh` still gives three `OK`). The first write is at frame 4072 and
 the last of the 247 by frame 6724, so it is part of the start-up the key file
 performs: after `F9` (frame ~3,645) it presses RETURN in the mission list,
 which (inferred) selects the mission, and `$EA9E` is entered with the op pointer
-at the `5C` list. `eos_menu_0, 4, 5, 6` add 40 sector writes after
+at the `5C` list. `eos_menu_1, 4, 5, 6` add 40 sector writes after
 frame 32,000 (paged-store write-backs, in the menus; the same blocks).
 The probe does not change the run: `--hash-frames` of 20,000 frames of `eos`
 with and without it are identical (`cmp`).
@@ -836,7 +836,7 @@ with and without it are identical (`cmp`).
 | 70 | `T00 S00 - T04 S05` | `$4000-$85FF` | op `0F`, `$9BE5` |
 | 16 | `T14 S00 - S0F` | `$E000-$EFFF` | op `0F` |
 | 160 | 16 blocks of `T04 S06 - T0E S05` | `$8600-$8FFF` each | op `27` via op `0F` |
-| (40) | four blocks, `eos_menu_0, 4, 5, 6` only | `$8600-$8FFF` each | op `27` |
+| (40) | four blocks, `eos_menu_1, 4, 5, 6` only | `$8600-$8FFF` each | op `27` |
 
 **Consequence for earlier results.** In a session the `d3` that is read after frame
 4072 is the one the game has just written. T04-T0E and T14 read at B7-B13
@@ -875,7 +875,7 @@ emulator, so the snapshot is the only way to see the data.
   (`AD 55 C0` at file offset `+59`; the same place decodes to `AD 50 C0`), never executed (no `X` flag).
 * Run time: `--snapshot-frames` at 3,819 frames of each recording (every 7th
   frame to 20,000, then every 499th to 500,000) records `vid_control` (a2io bit
-  `A2_VC_PAGE2` = 4). Over `eos` and `eos_menu_0, 2, 3, 4, 5, 6` (3,819 snapshots
+  `A2_VC_PAGE2` = 4). Over `eos` and `eos_menu_1, 2, 3, 4, 5, 6` (3,819 snapshots
   each) and `eos_no_color_bw_select` (2,938; it has no key file): **the bit is set in none of the 29,671
   snapshots**. Values seen: `01` text (frames 7-217), `00` lo-res graphics
   (392-630), `09` text on (1,904-2,030), `08` hi-res page 1 (everything from frame 224).

@@ -265,9 +265,11 @@ a reason.
 ### P4. Bytecode
 
 * P4.0 **Re-run `eos_menu_0`.** Its key file was corrected on 2026-12-15 (an
-  extra `M` removed); before, it was a copy of `eos_menu_1.keys`, so every
-  P1-P3 result named `eos_menu_0` is really `eos_menu_1`'s run, and the first
-  menu choice was never recorded. Run it as P3 T1 and T16 step 8 did (disk log,
+  extra `M` removed); before, it was a copy of `eos_menu_1.keys`, so the
+  P1-P3 results made under the name `eos_menu_0` were `eos_menu_1`'s run. They
+  were relabelled `eos_menu_1` on 2026-12-15 (`notes/boot.md`), so nothing in
+  the knowledge base is named `eos_menu_0` now, and the first menu choice has
+  never been recorded. Run it as P3 T1 and T16 step 8 did (disk log,
   images, interpreter trace) and regenerate `decoded/eos/eos_menu_0.json`. Then
   compare with the other recordings: sectors read, loads, images and `X` flags
   that no other recording has. If there are none, say so in `recordings.tsv`

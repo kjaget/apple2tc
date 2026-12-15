@@ -1537,8 +1537,10 @@ test reads `docs/` or `decoded/eos/kb/` (checked with grep).
 `decoded/eos/eos_menu_0.keys` was corrected on 2026-12-15 (commit `8887c9e`; the
 file now selects the first mission, `581905a`). Before, it was a copy of
 `eos_menu_1.keys`. So every P3 result named `eos_menu_0` (the T1 images, the
-T16 traces) is `eos_menu_1`'s run. The re-run is P4.0 of the parent plan. It is
-not done in P3.
+T16 traces) is `eos_menu_1`'s run. After T21 these results were relabelled
+`eos_menu_1` in `loads.tsv`, `overlays.tsv`, `images.tsv`, `ops.tsv` and the
+notes, and the work files in `$WORK` were renamed (`$WORK/RELABEL.txt`); see
+`notes/boot.md`. The re-run is P4.0 of the parent plan. It is not done in P3.
 
 ### 7.8 Differences from this plan
 
