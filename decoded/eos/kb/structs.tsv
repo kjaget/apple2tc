@@ -1,1 +1,82 @@
 struct	field	offset	width	type	scale	meaning	confidence	evidence
+module	name	00	18	pstr	-	Module name (length byte then up to 17 characters)	observed	40 of 40 modules in d3 and in all 7 d2 records start with a length-prefixed name; the names are those of Appendix A (39 of 39 match; Probe is not in the manual)
+module	crew	12	1	u8	-	Crew; equals the absolute value of life for 26 of 28 modules with life != 0 (not a manual column)	inferred	26 of 28 modules with life!=0 have crew=abs(life); Command=5 and Logistics=4 with life 0
+module	life	13	1	s8	-	Life column: life support supplied (+) or used (-)	observed	39 of 39 modules equal the manual Life column (records.py show d3:01:04:00 stride 64 count 40 --struct module; manual Appendix A (eos.pdf p.9-10, read at 130 dpi))
+module	galley_gym	14	1	s8	-	GGym column: galley and gym supplied (+) or used (-)	observed	39 of 39 modules equal the manual GGym column
+module	power	15	1	s8	-	Power column (+ supplies, - uses)	observed	38 of 39 modules equal the manual Power column; Settlement Life is -10 in the record and +10 in the manual
+module	mass	16	1	u8	-	Mass column (1, 2 or 4)	observed	39 of 39 modules equal the manual Mass column
+module	cargo_needed	17	1	u8	-	Cargo modules that must be delivered to make the advanced station (Appendix B); 0 for ordinary modules	observed	11 of 11 advanced-station modules equal Appendix B (12,20,4,8,8,16,8,32,40,100,15); 29 modules are 0
+module	tech_index	18	1	u8	-	Technology needed: index 0-15 into the technology table (Energy..Construction), FF for None	observed	39 of 39 modules equal the manual Tech Needed column (21 of the 40 records name a technology; 18 of the 39 manual modules say None)
+module	tech_letter	19	1	u8	-	Level letter of the technology needed: ASCII A-D (41-44), 00 if none	observed	39 of 39 equal the letter in the manual (A50, B00, B50, C00, C50, D00)
+module	tech_number	1A	1	u8	-	Number after the letter: 50 (32) or 0	observed	39 of 39 equal the manual number
+module	pad_1b	1B	1	u8	-	Always 00	inferred	00 in 40 of 40 modules
+module	cost_hi	1C	2	bytes	-	High half of the 32-bit big-endian value; 00 00 in every record read (the structs.tsv types have no u32)	observed	37 of 39 equal the manual Cost To Buy; Life B is 18.0 (manual 16.0) and Long Connector 8.0 (manual 6.0); high bytes 00 00 in 40 of 40
+module	cost	1E	2	u16be	10	Cost to buy, in tenths of a credit (600 is 60.0) (low 16 bits of a 32-bit value)	observed	37 of 39 equal the manual Cost To Buy; Life B is 18.0 (manual 16.0) and Long Connector 8.0 (manual 6.0); high bytes 00 00 in 40 of 40
+module	op_cost_hi	20	2	bytes	-	High half of the 32-bit big-endian value; 00 00 in every record read (the structs.tsv types have no u32)	observed	38 of 39 equal the manual Cost To Op; Mass Driver is 8.0 (manual 6.0)
+module	op_cost	22	2	u16be	10	Cost to operate per quarter, tenths (low 16 bits of a 32-bit value)	observed	38 of 39 equal the manual Cost To Op; Mass Driver is 8.0 (manual 6.0)
+module	op_cost_copy_hi	24	2	bytes	-	High half of the 32-bit big-endian value; 00 00 in every record read (the structs.tsv types have no u32)	inferred	equal to op_cost in 40 of 40 modules; meaning of the copy not shown
+module	op_cost_copy	26	2	u16be	10	A second copy of op_cost (same value; probably the current price against the base price) (low 16 bits of a 32-bit value)	inferred	equal to op_cost in 40 of 40 modules; meaning of the copy not shown
+module	base_charge_hi	28	2	bytes	-	High half of the 32-bit big-endian value; 00 00 in every record read (the structs.tsv types have no u32)	observed	38 of 39 equal the manual Base Charge; Chemical Lab is 18.0 (manual 16.0). The 20 values for modules 9-28 are also copied in the player record at 1E0
+module	base_charge	2A	2	u16be	10	Base charge (income) per quarter for commerce modules, tenths; 0 for others (low 16 bits of a 32-bit value)	observed	38 of 39 equal the manual Base Charge; Chemical Lab is 18.0 (manual 16.0). The 20 values for modules 9-28 are also copied in the player record at 1E0
+module	bits_2c	2C	1	bits	-	Unknown. 01 for 29 modules; 0B 05 0F 0B 09 0A in Command, Life A, Short Connector, Long Connector, Computer Lab, Pharmaceutic Lab; 00 in Propulsion Unit and Probe. Guess: connection or side bits	hypothesis	values read from the 40 records; the guess rests on Short Connector=0F (four bits) and Long Connector=0B,0E; no manual column found
+module	bits_2d	2D	1	bits	-	Unknown: 04 in Command, Life B, Space Telescope, Biology Lab, Space Alloys Lab, Fabrication Lab; 0E in Long Connector; else 00	hypothesis	values read from the 40 records
+module	byte_2e	2E	1	u8	-	Unknown: 02 in Computer Lab and Space Alloys Lab, 01 in Propulsion Unit, else 00	hypothesis	values read from the 40 records
+module	byte_2f	2F	1	u8	-	Unknown: 00 in 40 of 40 modules	hypothesis	values read from the 40 records
+module	tiles	30	16	bytes	-	Up to 16 picture or tile numbers of the module; 1E marks an unused slot. The numbers rise with the module index (24 25, 28 29, 2C 2D, ...)	hypothesis	values read from the 40 records; the rise with the index is seen in 40 of 40; use not confirmed on screen
+technology	name	00	16	pstr	-	Technology name (Energy .. Construction)	observed	16 of 16 names; the same in 7 d2 records and d3; the order is the index used by module.tech_index (21 of 21 modules that need a technology agree with the manual abbreviations)
+technology	value_a_hi	10	2	bytes	-	High half of the 32-bit big-endian value; 00 00 in every record read (the structs.tsv types have no u32)	hypothesis	07D0 in 16 of 16 in d3
+technology	value_a	12	2	u16be	10	2000 in all 16 (200.0 if tenths) (low 16 bits of a 32-bit value)	hypothesis	07D0 in 16 of 16 in d3
+technology	value_b_hi	14	2	bytes	-	High half of the 32-bit big-endian value; 00 00 in every record read (the structs.tsv types have no u32)	hypothesis	07D0 in 16 of 16 in d3
+technology	value_b	16	2	u16be	10	2000 in all 16 (low 16 bits of a 32-bit value)	hypothesis	07D0 in 16 of 16 in d3
+technology	pad_18	18	2	bytes	-	00 00	hypothesis	00 in 16 of 16
+technology	varying	1A	2	u16be	-	Number near 10000 (9732-10301 in d3) that differs between the disk and RAM and between missions; written by the program after loading. Meaning unknown (a random or price-like start value)	hypothesis	differs from RAM in 16 of 16 records (d3 I5f055f39); 112 of 112 d2 comparisons differ between missions
+technology	value_c_hi	1C	2	bytes	-	High half of the 32-bit big-endian value; 00 00 in every record read (the structs.tsv types have no u32)	hypothesis	values read from d3
+technology	value_c	1E	2	u16be	-	4..20 (20,8,8,8,8,12,12,16,16,16,16,12,20,10,10,10,10,8 order of the table); unknown (low 16 bits of a 32-bit value)	hypothesis	values read from d3
+technology	value_d_hi	20	2	bytes	-	High half of the 32-bit big-endian value; 00 00 in every record read (the structs.tsv types have no u32)	hypothesis	values read from d3
+technology	value_d	22	2	u16be	-	4..30; unknown (low 16 bits of a 32-bit value)	hypothesis	values read from d3
+technology	pad_24	24	8	bytes	-	00	hypothesis	00 in 16 of 16
+technology	weight	2C	1	u8	-	On the disk a placeholder (20 in the Research record, 5 or 2 in others); the program replaces it with a fixed value per technology: 2,10,5,2,10,2,5,5,5,25,5,5,10,2,2,5, which add up to 100. Probably a percentage share or weight of each technology	inferred	measured: the RAM values are the same table whichever disk value was loaded (d2 records 0-5, 16 values read in image I3976cc84); the sum 100 is a fact, the meaning a guess. This is the byte at 2C that P2 saw change
+technology	const_64	2D	1	u8	-	64 (100) in 16 of 16	hypothesis	values read from d3
+technology	byte_2e	2E	1	u8	-	14, 32 or FA (20, 50, 250); unknown	hypothesis	values read from d3
+technology	pad_2f	2F	1	u8	-	00	hypothesis	00 in 16 of 16
+technology	level_letter	30	4	bytes	-	Four bytes of 41 (A), probably one per player: the level letter, as in module.tech_letter	hypothesis	41 41 41 41 in 16 of 16; the same letters (A-D) are used by the modules; per-player use not shown
+technology	pad_34	34	4	bytes	-	00	hypothesis	00 in 16 of 16
+technology	level_number	38	4	bytes	-	Four bytes of 32 (50), probably one per player, as module.tech_number	hypothesis	32 32 32 32 in 16 of 16
+technology	ids	3C	4	bytes	-	Four small numbers (for example 0A 09 64 64); unknown. Possibly links to other technologies (64 is none)	hypothesis	values read from d3
+shuttle	name	00	14	pstr	-	Shuttle name (Enterprise, Columbia, ..., then SD/HLV A-H)	observed	32 of 32 records: 24 shuttles then 8 SD/HLV; the same in 7 d2 records and d3
+shuttle	value	0E	2	u16be	-	Two bytes after the name: 0264 (612), 0296, 0250, 0287, 0278, 0250, 0232, 0232 for the first eight shuttles, 0200 for the next 16, 0401 or 0400 for the 8 SD/HLV. Probably cargo space or a schedule number; not in the manual	hypothesis	values read from 32 records; SD/HLV carry 0400 against 0200 for plain shuttles, which suggests cargo space
+mission	name	00	18	pstr	-	Mission name (Research, Dry Dock, Shuttle!, Mars Rescue, Lunar Base, Space Colony, Search Life)	observed	7 d2 records and d3 (Research); the names are the mission list of Appendix D
+mission	const_07d0	12	2	u16be	-	07D0 in all 8	hypothesis	07D0 in 8 of 8 records
+mission	const_15_hi	14	2	bytes	-	High half of the 32-bit big-endian value; 00 00 in every record read (the structs.tsv types have no u32)	hypothesis	0000000F in 8 of 8 records
+mission	const_15	16	2	u16be	-	15 (0F) in all 8 (low 16 bits of a 32-bit value)	hypothesis	0000000F in 8 of 8 records
+mission	target_hi	18	2	bytes	-	High half of the 32-bit big-endian value; 00 00 in every record read (the structs.tsv types have no u32)	hypothesis	values read from 7 d2 records
+mission	target	1A	2	u16be	-	Differs per mission: 204 (CC) Research, 495 Dry Dock, Lunar Base, Mars Rescue, Space Colony, 223 Shuttle!, 3055 Search Life. Probably the points needed; unknown (low 16 bits of a 32-bit value)	hypothesis	values read from 7 d2 records
+mission	pad_1c	1C	4	bytes	-	00	hypothesis	00 in 8 of 8 records (read from d3 and 7 d2 records)
+mission	value_20	20	16	bytes	-	Four u32be: 2000 each in Research and Search Life, 0 in the others	hypothesis	values read from 7 d2 records
+mission	pad_30	30	1	bytes	-	00	hypothesis	00 in d3
+mission	flag_31	31	1	u8	-	1 on disk, 0 in RAM after loading	hypothesis	differs in image I5f055f39; the Research record only
+mission	pad_32	32	7	bytes	-	00	hypothesis	00 in d3
+mission	quarters	39	1	u8	-	Length of the mission in quarters: 8 Research (2 years), 16 Shuttle! (spring 1996 to spring 2000), 14 Mars Rescue (fall 1999), 40 Search Life, 0 for the others (no limit)	inferred	4 of 7 missions fit the manual text (Research 2 years, Shuttle! to Spring 2000, Mars Rescue by Fall 1999; Search Life 40 not checked) and 3 are 0; RAM in image Ida62e5aa (eos_menu_6, Search Life loaded) holds 28 at this place
+mission	pad_3a	3A	6	bytes	-	00	hypothesis	00 in d3
+mission	text_40	40	140	bytes	-	EOSM then 14 blank 10-byte name slots (a length byte 09 and 9 spaces); the same list as in a planet record	hypothesis	bytes read from d3 T00 S00
+mission	pad_cc	CC	308	bytes	-	00	hypothesis	00 in d3
+planet	name	00	18	pstr	-	Planet name (Mercury .. Pluto)	observed	9 of 9 planets in d3 and the 7 d2 records, at 200 + 200*n
+planet	pad_12	12	1	bytes	-	00	hypothesis	00 in 9 of 9 planets
+planet	index_13	13	1	u8	-	0,2,5,9,B,D,F,11,15 for Mercury .. Pluto; unknown	hypothesis	values read from 9 planets
+planet	pad_14	14	3	bytes	-	00	hypothesis	00 in 9 of 9 planets
+planet	byte_17	17	1	s8	-	F7,F8,F9,F8,FA,FB,F8,F8,FC; unknown	hypothesis	values read from 9 planets
+planet	pad_18	18	8	bytes	-	00	hypothesis	00 in 9 of 9 planets
+planet	value_20	20	16	bytes	-	Four u32be of 2000 (07D0) each	hypothesis	07D0 x4 in 9 of 9 planets
+planet	pad_30	30	16	bytes	-	00	hypothesis	00 in 9 of 9 planets
+planet	locations	40	140	bytes	-	Up to 14 location names, each a pstr in 10 bytes: the planet first, then its moons and sites (Earth: Low Earth, Lagrnge 1, Lagrnge 2, The Moon); empty slots are 09 followed by 9 spaces	observed	9 of 9 planets; for example Jupiter lists 14 names and Pluto 2
+planet	map	CC	308	bytes	-	Cells of 00 or 64 with a few other values; the briefing text of the mission is stored here in the Mercury record at F8 (a length byte B4 then 180 characters). Meaning of the cells unknown	hypothesis	bytes read from d3; the briefing at d3:00:02:F8 is a pstr in the Mercury record
+player	name	00	18	pstr	-	Player name ("New Player" in all 4 and in all 7 d2 records)	observed	4 of 4 players in d3
+player	pad_12	12	2	bytes	-	00	hypothesis	00 in 8 of 8 records
+player	cash	14	2	u16be	10	Cash in tenths of a credit: 2000 (200.0) in six missions and 10000 (1000 credits) in Mars Rescue as the manual says; the field probably is a u32be from 12 whose high bytes are 00 00	inferred	7 d2 records and d3: 07D0 x7, 2710 in Mars Rescue; the manual says each director has 1000 credits in Mars Rescue
+player	pad_16	16	2	bytes	-	00	hypothesis	00 in 8 of 8 records
+player	value_18	18	2	u16be	10	2000 (10000 in Mars Rescue), as cash	hypothesis	same 8 records
+player	pad_1a	1A	414	bytes	-	00	hypothesis	00 in 8 of 8 records
+player	flags_1b8	1B8	20	bytes	-	Twenty bytes of 01, one for each module from Solar Collector to Dry Dock (the commerce modules)	hypothesis	01 x20 in 8 of 8 records
+player	pad_1cc	1CC	20	bytes	-	00	hypothesis	00 in 8 of 8 records
+player	charges_1	1E0	80	bytes	-	Twenty u32be: the base charges of modules 9-28 (Solar Collector .. Dry Dock), in module order: 200,230,180,270,100,310,160,300,100,100,400,260,200,740,190,330,290,260,1000,0	inferred	20 of 20 equal the module base_charge; the same list again at 230 (80 bytes)
+player	charges_2	230	80	bytes	-	A second copy of the same twenty base charges (the current against the base price, probably)	inferred	identical to the first copy in 8 of 8 records
