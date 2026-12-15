@@ -21,7 +21,7 @@ What this means in practice:
   dropped.** They are mapped (P1) so that we know what they load, and then
   replaced by constant data and ordinary C++ code.
 * **Apple II graphics, sound and input are not translated.** The game's own
-  drawing and text routines are hooked at their entry points (P6). The result
+  drawing and text routines are hooked at their entry points (P8). The result
   is a stream of high-level draw calls that a 2D engine can use directly.
 
 ## 2. Tools are general; EOS is the first user
@@ -75,7 +75,7 @@ when every sector on it has a class.
 Related material in `/home/ubuntu/eos`:
 
 * `earth-orbit-stations/`: the original nibble images (`Eos_game.nib`,
-  `Eos_arch.nib`, `Eos_miss.nib`) and the **manual (`eos.pdf`)**, used in P5.4.
+  `Eos_arch.nib`, `Eos_miss.nib`) and the **manual (`eos.pdf`)**, used in P3.4 and P7.4.
   The protected originals are not needed for anything in this plan.
 * The `.b33` that `apple2tc` currently takes for EOS
   (`trace_3_no_boring_gen2_gen01_block01_0000_0001.b33`) is a 6-byte stub that
@@ -102,6 +102,14 @@ Rules for the knowledge base:
    is added. The old claim stays in the history, so it is clear what was
    believed, and why it changed. Text formats (TSV, or one record per line)
    keep `git diff` readable.
+   **Exception (2026-12-15): derived files may be rebuilt.** A file that a
+   tool writes entirely from reproducible inputs, and that nobody edits by
+   hand (`claims.tsv`, `access.tsv`, `sigs.tsv`, `ops.tsv`), may be rewritten
+   from empty when its old content is shown to be wrong. The old rows stay in
+   git history, and the commit message says what refuted them. Files with
+   hand-made content still follow the rule above. A correct knowledge base
+   matters more than keeping these rules unchanged: when a rule stands in the
+   way of a correct result, change the rule and write down why.
 4. **The original images are read-only inputs.** If the game writes to a disk
    (saved games on the mission disk, for example), it writes to a copy. Each
    write is recorded as an observation of the save format, and the hashes
@@ -132,7 +140,7 @@ first.
 **Part 2: factor timing out.** Define a **game-state checkpoint** as a hash of
 RAM taken when the game is waiting for a command. The hash leaves out the
 screen pages ($0400-$0BFF and $2000-$5FFF), the stack, disk buffers, and the
-counters that only animation and sound use. P5 refines the exclusions as the
+counters that only animation and sound use. P7 refines the exclusions as the
 variables become known. Then repeat each recording with timing changed:
 `--fast`, instant disk reads, and skipped delay loops. If the sequence of
 checkpoints does not change, the timing in that stretch has no effect on the
@@ -156,7 +164,7 @@ and are re-implemented by intent in C++.
 
 ## 5. Phases
 
-Each phase has an exit criterion. Phases P2-P4 can overlap once P1 is done.
+Each phase has an exit criterion. Section 6 shows which phases can overlap.
 
 ### P0. Knowledge-base skeleton
 
@@ -219,120 +227,184 @@ Done (2026-12-14): see 2026-12-14-eos-p2-images-and-static-analysis-plan.md
 Exit: the coverage report exists, and most bytes in each overlay are claimed.
 The unclaimed remainder is listed for P4 or for a person to look at.
 
-### P3. Timing: baseline and factoring out (section 4)
+### P3. Data, text and tables
 
-* P3.1 Write the game-state checkpoint probe (fires at the command-wait loop
+Added on 2026-12-15, before the timing work, because P2 showed that the game
+logic is bytecode (section 5, P2) and planning probes showed that the data is
+easy to see on the disks once its formats are known: the text is plain low
+ASCII, mostly length-prefixed or in `*`-terminated menu lists; the game-state
+record (d3 T00-T03, and seven copies on d2) is an array of 64-byte records
+whose module fields match the manual's Appendix A, stored big-endian and scaled
+by 10; the hi-res row tables are on d1 T0D. Section 12 gives the techniques in
+general form.
+
+* P3.1 **Clean the P2 claims.** Run `reach.py` on every image with access
+  flags; drop `ptrtab` claims; do not claim the start of a path that runs into
+  an illegal opcode; claim no gap candidate shorter than 3 instructions; project
+  `$9600-$9FFF` onto d1 T07 through the counter-XOR transform; rebuild
+  `claims.tsv` (a derived file) from empty.
+* P3.2 **Text** on the disk images, in every common encoding (high-bit,
+  low ASCII, last-character-high, length-prefixed, NUL-terminated, delimited
+  lists), with a word test, into `strings.tsv`.
+* P3.3 **Signature tables**: hi-res and text row tables (accepting partial
+  runs), divide and modulo 7, pixel masks, 6-and-2 nibble tables, powers of ten.
+  The code that reads them is the graphics or number-printing layer.
+* P3.4 **Known values and records**: search the manual's numbers in many
+  encodings, scales and strides; show record arrays as columns; describe the
+  layouts in `structs.tsv` and the arrays in `tables.tsv`.
+* P3.5 **Zero-page use** of executed code: the pointers used with `(zp),Y` are
+  the engine's main pointers.
+* P3.6 **Pointer tables and references**, word and split (lo/hi), accepted only
+  when their entries hit known targets (strings, records, code) or when code
+  indexes both halves; references from operands and immediate pairs.
+* P3.7 **Fingerprints** of the sectors still unexplained (entropy, runs,
+  even/odd statistics, a hi-res render), to sort pictures, packed data and
+  grids.
+* P3.8 **Interpreter trace**: a probe at the `BRK` dispatcher logs each op, its
+  address and the bytes it used, so that op lengths and control-flow ops are
+  measured before any op routine is read.
+
+Exit: `claims.tsv` rebuilt without the refuted claims; `strings.tsv`,
+`structs.tsv` (the module record checked against the manual), `tables.tsv`,
+`sigs.tsv` and `ops.tsv` exist; every read sector without claims is listed with
+a reason.
+
+### P4. Bytecode
+
+* P4.1 **Op catalogue.** For each op: its routine, how its length is decided,
+  what it reads and writes, a name. Names are `hypothesis` until a probe
+  confirms them.
+* P4.2 **Bytecode disassembler**, table-driven from `ops.tsv` (general: any
+  interpreter whose op lengths can be described), tracing op lists statically
+  from the executed ones through the bytecode's own jumps and calls. Claims
+  `bytecode-obs` and `bytecode-static`.
+* P4.3 **Key alphabets**: the ops that read and compare keys, and each screen's
+  alphabet in `keys.tsv` (P2.3 could not find them in 6502 code).
+* P4.4 **References in arguments**: which strings, records and tables each op
+  list uses; name op lists by the strings they print (this is most of what was
+  P7.3).
+
+Exit: every executed op list disassembles with no unknown op, the main screens
+have key alphabets, and the bytecode coverage report exists.
+
+### P5. Timing: baseline and factoring out (section 4)
+
+* P5.1 Write the game-state checkpoint probe (fires at the command-wait loop
   and hashes RAM without the excluded ranges).
-* P3.2 Re-record the existing key files as probe-stamped keys.
-* P3.3 Run each one cycle-accurate and fast, and compare the checkpoint
+* P5.2 Re-record the existing key files as probe-stamped keys.
+* P5.3 Run each one cycle-accurate and fast, and compare the checkpoint
   sequences. Tag routines `critical`, `irrelevant` or `unknown`. The way the
   old comparison scripts worked (stream both runs, skip ranges known not to
   matter, report the first difference; section 11) carries over, but it
   compares checkpoint streams, not instruction streams.
-* P3.4 Find the RNG and its seed path, and record whether the seed depends on
+* P5.4 Find the RNG and its seed path, and record whether the seed depends on
   timing.
 
 Exit: fast mode reproduces the cycle-accurate checkpoint sequence for every
 recording, with any exceptions explained. From this point, exploration runs in
 fast mode.
 
-### P4. Directed exploration: snapshot, restore, fork
+### P6. Directed exploration: snapshot, restore, fork
 
 Exploration searches game states; it does not try every key sequence.
 
-* P4.1 **Machine-state save and restore** in `lib/a2host`: CPU, main RAM,
+* P6.1 **Machine-state save and restore** in `lib/a2host`: CPU, main RAM,
   language card, soft switches, disk state (head position, motor, which image
   is in which drive, the nibble position), key latch and cycle count.
   `--snapshot-at` saves part of this, and there is no restore. Add
   `--restore=path` to `a2run` and `save`/`load` tools to `a2mcp`. These are
   options and stay options (section 2).
-* P4.2 **Fork explorer** (`tools/re/`). From a snapshot at a command-wait
-  point, start one child for each key in the screen's alphabet (P2.3). Run
+* P6.2 **Fork explorer** (`tools/re/`). From a snapshot at a command-wait
+  point, start one child for each key in the screen's alphabet (P4.3). Run
   each child to the next wait point in fast mode. Record the new blocks it
   reached and the checkpoint hash. Skip states already seen, and expand
   children that reached new code first. Breadth-first with a depth limit,
   saving coverage after each round. The wait points and the key alphabet are
   inputs, so the explorer works on any game.
-* P4.3 **Force states by poking variables.** Where a branch the explorer never
+* P6.3 **Force states by poking variables.** Where a branch the explorer never
   takes tests a known variable, poke that variable to a value that satisfies
   it (a large balance, the last turn, an event flag) and continue from there.
   This keeps the game state consistent, unlike setting the PC by hand. Use it
-  to reach late-game and rare-event code.
-* P4.4 Write exploration coverage to the knowledge base as `observed` with
+  to reach late-game and rare-event code. The state record's layout (P3.4)
+  says where most of these variables are.
+* P6.4 Write exploration coverage to the knowledge base as `observed` with
   provenance `explore:<snapshot>:<key path>`. **Do not** pass forced-state runs
   to `apple2tc` as `--run-data` for the runnable build: their states are not
   ones the game can reach on its own.
 
-Exit: coverage of the main game overlays reaches a stated target (set it after
-P2.6), and new rounds of exploration find little new code.
+Exit: coverage of the main game overlays and op lists reaches a stated target
+(set it after P4.2), and new rounds of exploration find little new code.
 
-### P5. What the code does
+### P7. What the code does
 
-* P5.1 **Label routines from their I/O.** For each routine, record which
+* P7.1 **Label routines from their I/O.** For each routine, record which
   addresses it reads and writes, and propagate the tags up the call graph:
   `$C0Ex` disk, `$C030` sound, `$C000`/`$C010` input, writes to $2000-$5FFF
-  graphics, `$C050-$C057` display mode. The routines with no I/O tag are the
-  game-logic candidates.
-* P5.2 **Find variables by diffing RAM.** Compare checkpoint RAM before and
+  graphics, `$C050-$C057` display mode, reads of the signature tables (P3.3).
+  The routines with no I/O tag are the game-logic candidates. For bytecode,
+  do the same per op list, through the ops it calls.
+* P7.2 **Find variables by diffing RAM.** Compare checkpoint RAM before and
   after single actions (buy a module, launch, end turn). Match changing bytes
-  to values on screen, which the font from P2.5 lets us read exactly. Record
-  the results in `vars.tsv`. Then refine the checkpoint exclusions from P3.1.
-* P5.3 **Find routines through strings.** Each message string names the
-  routine that prints it, and usually the check before it (for example,
-  "insufficient funds" leads to the purchase check).
-* P5.4 **Use the manual** (`earth-orbit-stations/eos.pdf`). The rules,
+  to values on screen, which the font from P2.5 lets us read exactly, and to
+  the fields of the state record (P3.4). Record the results in `vars.tsv`.
+  Then refine the checkpoint exclusions from P5.1.
+* P7.3 **Find routines through strings.** Each message string names the
+  routine or op list that prints it, and usually the check before it (for
+  example, "insufficient funds" leads to the purchase check). Started in P4.4.
+* P7.4 **Use the manual** (`earth-orbit-stations/eos.pdf`). The rules,
   prices and events it describes are hypotheses to confirm against the code.
-  Note any differences.
-* P5.5 **Feed names back into `apple2tc`** with a new `--labels=kb/labels.tsv`
+  Note any differences. (Appendix A was already used in P3.4.)
+* P7.5 **Feed names back into `apple2tc`** with a new `--labels=kb/labels.tsv`
   option (an option; section 2). It could share a parser with `--known-data`
   and `--code-at`. Generated C and listings then use the knowledge-base names,
   and the work becomes a loop: label, regenerate, read, label again. An LLM
   pass can propose names for each routine; each proposed name is a
   `hypothesis` until a probe or a diff confirms it.
-* P5.6 Write a subsystem map in `notes/`: input and menus, turn structure,
+* P7.6 Write a subsystem map in `notes/`: input and menus, turn structure,
   economy, construction, events, opponents, scoring, save/load.
 
-Exit: every routine in the game overlays has a subsystem tag, and the
-game-logic routines have names that are at least `inferred`.
+Exit: every routine and op list in the game overlays has a subsystem tag, and
+the game-logic ones have names that are at least `inferred`.
 
-### P6. High-level hooks
+### P8. High-level hooks
 
-* P6.1 Find the game's own drawing entry points (draw sprite or shape, print
+* P8.1 Find the game's own drawing entry points (draw sprite or shape, print
   string, print number, clear or fill area) and put a probe on each that logs
   the call with its arguments, plus the cycle stamp for animation. This log is
   the scene description, and the presentation layer of the C++ version is
-  built from it.
-* P6.2 Do the same for sound: log the routine and its arguments, not speaker
+  built from it. The text and drawing ops of P4 are the first candidates.
+* P8.2 Do the same for sound: log the routine and its arguments, not speaker
   toggles.
-* P6.3 Catalogue each screen: what it draws, which keys it accepts (P2.3),
+* P8.3 Catalogue each screen: what it draws, which keys it accepts (P4.3),
   where each key goes.
 
 Exit: each screen in the game can be described from its draw-call log without
 looking at pixels.
 
-### P7. C++ translation
+### P9. C++ translation
 
-* P7.1 **Collect test vectors.** For a game-logic routine, put probes at entry
-  and exit. At entry, save the RAM bytes the routine reads (from P5.1). At
+* P9.1 **Collect test vectors.** For a game-logic routine, put probes at entry
+  and exit. At entry, save the RAM bytes the routine reads (from P7.1). At
   exit, save what it changed. Collect from recordings and from exploration
-  (P4). Each pair is a unit test for the C++ version.
-* P7.2 **Translate one routine at a time.** Follow
+  (P6). Each pair is a unit test for the C++ version.
+* P9.2 **Translate one routine at a time.** Follow
   `docs/decompiling/playbook.md`, sections 4-6, only for the game-logic core.
   Swap routines for C++ with `--extern-routines`, so the game keeps running in
   its original shell while the logic moves out. Start with the economy, which
-  is pure computation and easy to test with P7.1 vectors, then events, then
-  the opponents.
-* P7.3 **Target structure:**
-  * a `GameState` struct with fields from `vars.tsv` (no raw addresses);
+  is pure computation and easy to test with P9.1 vectors, then events, then
+  the opponents. Logic written in bytecode is translated from the P4 listing.
+* P9.3 **Target structure:**
+  * a `GameState` struct with fields from `vars.tsv` and `structs.tsv` (no raw
+    addresses);
   * pure rule functions (`economyTick`, `resolveEvents`, `opponentTurn`, and so
     on) that take a caller-supplied RNG (section 4);
   * screens and UI built on a small platform interface: input, the draw calls
-    from P6, sound, and saving;
+    from P8, sound, and saving;
   * data tables (prices, module definitions, text, graphics) **generated as
-    headers by a tool that reads the disk images and the knowledge base**,
-    never copied by hand. When a table's meaning changes in the knowledge
-    base, its header is regenerated.
-* P7.4 **Check at the game-state level.** Exact frames are not required. The
+    headers by a tool that reads the disk images and the knowledge base**
+    (`structs.tsv`, `tables.tsv`, `strings.tsv`), never copied by hand. When a
+    table's meaning changes in the knowledge base, its header is regenerated.
+* P9.4 **Check at the game-state level.** Exact frames are not required. The
   C++ rules, given the same starting state, actions and RNG seed, must produce
   the same checkpoint sequence as the oracle.
 
@@ -342,16 +414,22 @@ the recorded and explored games, with no Apple II code in its game logic.
 ## 6. Order and dependencies
 
 ```
-P0 -> P1 -> P2 ----------> P5 -> P6 -> P7
-            |               ^
-            +-> P3 -> P4 ---+
+P0 -> P1 -> P2 -> P3 -> P4 ---------+----> P7 -> P8 -> P9
+             |                      v      ^
+             +-------> P5 -------> P6 -----+
 ```
 
 P1 comes first because it is cheap, it removes the boot sequence from scope,
-and every later step works in overlays. Of P1, P1.0 (matching RAM against the
-disks) needs only snapshots and should be tried first. P4.1 (save and restore)
-is the largest piece of new tooling and can start in parallel with P2, because
-it does not depend on any EOS findings.
+and every later step works in overlays. P3 and P4 come before exploration
+because the explorer needs each screen's key alphabet, which is in the
+bytecode (P4.3), and P4 needs the op lengths, strings and records of P3. P5
+(timing) depends on nothing after P2 and can run in parallel with P3 and P4.
+P6.1 (save and restore) is the largest piece of new tooling and can also start
+in parallel, because it does not depend on any EOS findings.
+
+Phase numbers changed on 2026-12-15, when P3 and P4 were added: the old P3-P7
+are now P5-P9 (old P3.x is P5.x, P4.x is P6.x, P5.x is P7.x, P6.x is P8.x, P7.x
+is P9.x). The plans of P0-P2 use the old numbers.
 
 ## 7. Static tracing: when "both arms" and "fall through" are wrong
 
@@ -421,21 +499,22 @@ the P2.5 detectors.
 
 ## 9. Open questions
 
-* Does EOS pack or compress its overlays or text? P1.0 answers this: pages that
-  do not match any sector are either packed or changed after loading. If it
-  does, P1.2 needs a probe at the unpacking step, and those bytes are keyed by
-  overlay content hash (section 3, rule 1).
+* Does EOS pack or compress its overlays or text? Partly answered: the text
+  is not packed (it is plain ASCII on the disks, P3 planning probes), and
+  `$9600-$9FFF` is stored with a counter-XOR on its even bytes (P2). P3.7 sorts
+  the sectors still unexplained, which is where any packed data would be.
 * Saved games: where are they stored, and in what format? A saved-game file
   that we decode and edit would be another way into late-game states,
-  alongside P4.3.
-* Where to set the P4 coverage target: decide after P2.6 shows how much code
-  static analysis alone reaches.
+  alongside P6.3. The d2 archive holds seven records in the format of the
+  game-state record (P3.4), so the save format is probably that record.
+* Where to set the P6 coverage target: decide after P4.2 shows how much code
+  and bytecode static analysis alone reaches.
 
 ## 10. Not decided here
 
 * Whether `tools/re/` scripts are Python (like the audited scripts) or C++
   inside `a2host`. Python fits analysis of snapshots and probe output; anything
-  that runs inside the emulator loop (P4.1, the probes) is C.
+  that runs inside the emulator loop (P6.1, the probes) is C.
 
 ## 11. Audit of the scripts in `/home/ubuntu/eos`
 
@@ -465,7 +544,7 @@ in the slot 6 Disk II boot ROM (`$C600` page). So that work checked the
 | `decode_lookup_table.py` | Rebuilds the table read by one PC from the effective addresses and values in a trace (for example, the denibble table at `$0A80` read by `$0951`). | CSV | **Port as a general probe** (P2.5): record `(EA, value)` at a PC. |
 | `decodeSector.py` | Standalone 6-and-2 decode of hard-coded sample sectors (DOS 3.3 T0S0 and one EOS sector). | None (data inside the script) | **Keep as reference.** Its sample sectors could become test vectors for the P1 checks. `.dsk` images are already decoded, so the main approach does not need it. |
 | `trace_to_asm_listing.py` | CSV to assembly listing with branch labels. Splits the run into code "generations" where code is overwritten, writes a `.b33` per generation, and tracks language-card switch events. It produced the current EOS stub `.b33`. | CSV | **Retire.** `apple2tc` generation planning and P2.1 snapshots replace it. Keep its generation-boundary rule as a reference for P2.1. |
-| `compare_traces.py`, `compare_pc_first_mismatch.py`, `compare_pc_trace_runs.py`, `compare_c6e6_stores.py`, `check_effective_address_data_consistency.py`, `filter_boring_ranges.py` | Compare gssquared and a2emu runs: register streams, first PC difference, sparse block-entry lists against full streams with cycle differences, disk-decode stores and `$C080-$C08F` data consistency. `filter_boring_ranges.py` removes ROM wait loops (`$FCA8-$FCB3`, `$FD0C-$FD3C`) from CSVs. | CSV and text | **Retire.** They checked the boot and disk emulation against another emulator, and that work is done: EOS boots. Their method (stream both, skip ranges that do not matter, report the first difference) carries over to P3.3 as a comparison of checkpoint streams. |
+| `compare_traces.py`, `compare_pc_first_mismatch.py`, `compare_pc_trace_runs.py`, `compare_c6e6_stores.py`, `check_effective_address_data_consistency.py`, `filter_boring_ranges.py` | Compare gssquared and a2emu runs: register streams, first PC difference, sparse block-entry lists against full streams with cycle differences, disk-decode stores and `$C080-$C08F` data consistency. `filter_boring_ranges.py` removes ROM wait loops (`$FCA8-$FCB3`, `$FD0C-$FD3C`) from CSVs. | CSV and text | **Retire.** They checked the boot and disk emulation against another emulator, and that work is done: EOS boots. Their method (stream both, skip ranges that do not matter, report the first difference) carries over to P5.3 as a comparison of checkpoint streams. |
 | `trace_parsing.py` | Shared streaming parsers for the formats above. | Both | **Retire with its users.** Write new parsers for probe output, in `tools/re/`. |
 | `test_*.py` | Unit tests for the four scripts above. | Built-in data | Retire with the scripts they test. Copy the test layout (small CSV-style data built in the test) for the new `tools/re/` scripts. |
 
@@ -476,3 +555,68 @@ were not audited.
 
 Nothing is deleted as part of this plan. "Retire" means the plan does not
 build on the script.
+
+## 12. Finding data without reading the code (general)
+
+Techniques for finding text, tables and records directly in the bytes, before
+the code that uses them is understood. They apply to any Apple II program; the
+EOS results in brackets are from the P3 planning probes (2026-12-15) and say
+which assumptions held.
+
+* **Scan the disk images, not only RAM.** Knowledge is keyed by disk
+  coordinate anyway, and a `.dsk` holds the decoded sectors, so text, records
+  and known tables can be found with no load map. RAM addresses are needed only
+  to find references to them.
+* **Text comes in several encodings; try all of them.** High-bit ASCII
+  (`$C1` for `A`, `$8D` for return) is the Apple II default, but programs also
+  use plain ASCII, the last character with bit 7 set, a length byte in front,
+  a `$00` terminator, or delimited lists. Masking with `& $7F` and looking for
+  runs finds the first kind only. [EOS: game text is plain low ASCII,
+  length-prefixed or in `*`-terminated menu lists; only the boot messages are
+  high-bit.] A letter count is not enough to call bytes text: runs of one
+  letter (`dddd`) and code bytes pass it. Use a word test (distinct letters,
+  repeats, vowel share).
+* **Search for values you already know.** A manual, a screen or a strategy
+  guide gives numbers (prices, stats, names). Search them as a sequence, in
+  several encodings (byte, signed byte, 16-bit little- and **big-endian**, BCD),
+  scales (×1, ×10, ×100) and strides (consecutive, or one field per fixed-size
+  record). The distance between two hits is the record size, and the record
+  around them shows the other fields. [EOS: the module costs of the manual
+  appear as big-endian ×10 values at offset `$1E` of 64-byte records.]
+* **Pointer tables, and why to distrust them.** 6502 programs often split a
+  table of addresses into a low-byte array and a high-byte array
+  (`LDA lo,X` / `LDA hi,X`), usually adjacent, rather than storing words. A
+  scanner that accepts any pair of arrays whose values look like addresses
+  finds "tables" in zero page, the stack, the screen and fill bytes [EOS, P2:
+  every `ptrtab` claim in the hand check was wrong]. Accept a table only if its
+  entries hit **known targets** (string starts, record starts, code starts), or
+  if code indexes both halves with the same register. Also expect no pointers
+  at all: lists and record arrays are often addressed by an item number.
+* **Signature tables.** Some tables are the same in every program: the hi-res
+  row addresses (high bytes cycling `$20 $24 ... $3C`, low bytes `$00`×8,
+  `$80`×8, ...), the text-screen row addresses, divide and modulo by 7 (for 7
+  pixels per byte), pixel masks, the 6-and-2 nibble tables, powers of ten for
+  number printing. Accept partial runs: a program may store only the rows it
+  needs [EOS: a 128-entry high-byte table, and a `floor(2x/7)` table for
+  double-width pixels]. The code that reads a signature table is the graphics,
+  disk or number-printing layer, which separates it from the game logic.
+* **Zero-page pointers.** Indirect addressing (`(zp),Y`, `(zp,X)`) works only
+  through zero page, so a histogram of the zero-page addresses used that way by
+  executed code names the program's main pointers in a few lines: an
+  interpreter's instruction pointer, the current record, the string pointer,
+  the screen row. Where those pointers are written shows how the program moves
+  through memory. [EOS: `$E0/$E1` is the bytecode pointer of the `BRK`
+  interpreter.]
+* **Packed data.** Sectors that nothing explains: measure them (entropy, the
+  longest run, separate statistics for even and odd bytes) before reading them.
+  High entropy suggests packing; look for an escape byte followed by a count
+  and a value (run-length), bytes `$80-$FF` standing for words inside text
+  with a word table nearby (tokens), or a small table of common letters
+  (bit-packed text). Hi-res pictures are 8 KB with many `$00`, `$7F`, `$80`,
+  `$FF` bytes; render them. Different statistics for even and odd bytes point
+  at a transform applied to every other byte [EOS: `$9600-$9FFF` has its even
+  bytes XORed with a counter].
+* **Interpreters: measure at the dispatcher.** If the program runs bytecode,
+  a probe where the dispatcher returns from each op (logging the op, its
+  address and how far the pointer moved) gives every op's length and shows
+  which ops change the flow, before any op routine is read.
