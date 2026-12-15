@@ -303,7 +303,8 @@ the list only because some of their bytes have false `text` claims.
 
 * **Keys** (measured): the keyboard is read at `$93FE` (`LDA $C000`;
   `EOR #$80`; `BMI`; `STA $03`; `BIT $C010`), and `$93FE` is the code after
-  the `BRK` list `$2F $00 $00 $00 $10 $FF` at `$93F7`. No 6502 code compares
+  the `BRK` at `$93F7` and its list `$2F $00 $00 $00 $10 $FF` at `$93F8`
+  (P3 T15 trace: IP `$93F8`, USED 5, depth 1). No 6502 code compares
   `$03` with key constants (one `CMP #$80` at `$98C5`). Inferred: the key
   comparisons are arguments of bytecode ops, which no P2 tool reads. So no key
   alphabets are known and `keys.tsv` does not exist. (Plan section 3.5 defines
