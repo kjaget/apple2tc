@@ -281,7 +281,11 @@ write(os.path.join(kbdir, 'sectors.tsv'), tsv(
 write(os.path.join(kbdir, 'strings.tsv'), tsv(
     ['disk', 'track', 'sector', 'offset', 'length', 'format', 'text', 'confidence', 'evidence'], [
         ['d1', '00', '01', 'F0', '32', 'pascal', 'HELLO WORLD', 'inferred', 'textfind:pascal +cross'],
-        ['d1', '00', '06', '00', '10', 'cstr', 'NOT TEXT', 'refuted', 'textfind:cstr']]))
+        ['d1', '00', '06', '00', '10', 'cstr', 'NOT TEXT', 'refuted', 'textfind:cstr'],
+        # Downward strings: s0B F0.. runs into s0A 00-0F; s00 F8.. stops at the end of s00.
+        ['d1', '00', '0B', 'F0', '32', 'list', 'A*B*C*', 'inferred',
+         'textfind:list,items=3+crossdown'],
+        ['d1', '00', '00', 'F8', '20', 'cstr', 'DOWN', 'inferred', 'textfind:cstr+crossdown']]))
 write(os.path.join(kbdir, 'tables.tsv'), tsv(
     ['table', 'struct', 'disk', 'track', 'sector', 'offset', 'stride', 'count', 'ram',
      'confidence', 'evidence'], [
@@ -311,6 +315,7 @@ write(prefix + '.strings.tsv', tsv(['region', 'start', 'end', 'style', 'text', '
 CLAIMS_HEADER = ['disk', 'track', 'sector', 'start', 'end', 'kind', 'evidence']
 STALE = ['d1', '00', '0B', '00', '0F', 'code-static', 'reach:1']
 WANT_REBUILT = [
+    ['d1', '00', '00', 'F8', 'FF', 'text', 'textfind:cstr'],
     ['d1', '00', '01', 'F0', 'FF', 'text', 'textfind:pascal'],
     ['d1', '00', '02', '00', '0F', 'text', 'textfind:pascal'],
     ['d1', '00', '03', '80', 'FF', 'record', 'tables:modules'],
@@ -318,6 +323,8 @@ WANT_REBUILT = [
     ['d1', '00', '05', '00', '0F', 'record', 'tables:modules'],
     ['d1', '00', '07', '10', '17', 'sig', 'sigscan:hgr-row'],
     ['d1', '00', '09', '00', 'FF', 'table', 'dispatch:1 rts-table'],
+    ['d1', '00', '0A', '00', '0F', 'text', 'textfind:list'],
+    ['d1', '00', '0B', 'F0', 'FF', 'text', 'textfind:list'],
 ]
 
 
@@ -418,13 +425,15 @@ if run('classify', '--kb', kbdir, '--rebuild').strip() != 'classify: 0 sectors c
     fail('classify --rebuild is not idempotent')
 
 # report: the read non-uniform sectors are the eleven loads rows (s00-s0A).
-# text 32 (s01, s02); record 400 (s03-s05); sig 8 (s07); table 256 (s09): data 664.
+# text 32 (s01, s02) + 16 (s0A, the end of a +crossdown string that starts in s0B) + 8 (s00,
+# a +crossdown string that stops at the end of sector 0; the 12 bytes past it are not claimed);
+# record 400 (s03-s05); sig 8 (s07); table 256 (s09): data 664.
 out = run('report', '--kb', kbdir)
-want = 'd1: read_nonuniform=2816 claimed=696 code=0 data=664 text=32 record=400 sig=8 unclaimed=2120'
+want = 'd1: read_nonuniform=2816 claimed=720 code=0 data=664 text=56 record=400 sig=8 unclaimed=2096'
 if out.strip() != want:
     fail('report line', out)
 
-print('coverage --rebuild: 7 checks', file=sys.stderr)
+print('coverage --rebuild: 7 checks, +crossdown', file=sys.stderr)
 T3
 
 # --- T3 (end) ---
@@ -585,7 +594,7 @@ put(0x100, b'Ab..*Cd..*Ef*Gh*')                 # list, 4 items
 put(0x120, bytes([12]) + b'Hello, World')        # pascal (length byte 12)
 put(0x140, bytes([3]) + b'Hel' + b'lo world' + b'\xff')  # pascal fails (3 chars); lo finds the text
 put(0x160, hi('NO LANGUAGE CARD'))               # hi
-put(0x180, b'PRINTIN' + bytes([0xC7]))           # hiend (last character has bit 7)
+put(0x180, b'PRINT I' + bytes([0xD4]))           # hiend (last character has bit 7); 8 chars, a space
 put(0x1A0, b'Logistics' + bytes([0]))            # cstr
 put(0x1C0, b'Press any key to start' + b'\xff')  # lo ($FF ends it: $00 would make cstr)
 put(0x1E0, b'dddddd')                            # fails the repeat rule
@@ -608,6 +617,15 @@ assert len(SENT) == 40
 put(0x320, bytes([40]) + SENT)                  # pascal, kept: one odd run in 40 chars
 put(0x500, bytes([0xFB, 0xC9, 0xAA, 0xD0, 0xF2, 0xA0]))  # {I*Pr  (high bit): has {
 put(0x3F8, bytes([9]) + b'Trade Now')            # pascal crossing sector 3 into sector 4
+# T18b: hi, hiend and lo need 8 characters and a space between letters or two words.
+put(0x520, hi('HELLO'))                          # hi, 5 characters: not reported
+put(0x530, hi('HI THERE'))                       # hi, 8 characters with a space: reported
+put(0x540, b'Moon.Base' + b'\xff')               # lo, two words and no space: reported
+put(0x550, b'Planet' + b'\xff')                  # lo, 6 letters: not reported
+put(0x560, b'Planetary' + b'\xff')               # lo, one word of 9 letters, no space: not reported
+put(0x570, b'on ' + bytes([5]) + b'Tools end' + b'\xff')  # length byte 5 inside text: no pascal; lo
+put(0x590, b'ab ' + bytes([5]) + b'Tools' + bytes([0]))  # text before, $00 after: pascal 'Tools'
+put(0x5A0, b'HELL' + bytes([0xCF]))              # hiend, 5 characters: not reported
 open(out + '/x.dsk', 'wb').write(bytes(d))
 open(out + '/y.dsk', 'wb').write(bytes(size))
 PYEOF
@@ -623,7 +641,7 @@ want_rows=$'x\t00\t01\t00\t16\tlist\tAb..*Cd..*Ef*Gh*\tinferred\ttextfind:list,i
 $'x\t00\t01\t20\t13\tpascal\tHello, World\tinferred\ttextfind:pascal\n'\
 $'x\t00\t01\t41\t11\tlo\tHello world\tinferred\ttextfind:lo\n'\
 $'x\t00\t01\t60\t16\thi\tNO LANGUAGE CARD\tinferred\ttextfind:hi\n'\
-$'x\t00\t01\t80\t8\thiend\tPRINTING\tinferred\ttextfind:hiend\n'\
+$'x\t00\t01\t80\t8\thiend\tPRINT IT\tinferred\ttextfind:hiend\n'\
 $'x\t00\t01\tA0\t10\tcstr\tLogistics\tinferred\ttextfind:cstr\n'\
 $'x\t00\t01\tC0\t22\tlo\tPress any key to start\tinferred\ttextfind:lo\n'\
 $'x\t00\t02\t20\t5\tpascal\tMoon\tinferred\ttextfind:pascal\n'\
@@ -632,19 +650,23 @@ $'x\t00\t02\t40\t12\tpascal\tShuttlePort\tinferred\ttextfind:pascal\n'\
 $'x\t00\t02\tC0\t9\tpascal\tThe Moon\tinferred\ttextfind:pascal\n'\
 $'x\t00\t02\tE0\t19\tpascal\tRESET SLOT & DRIVE\tinferred\ttextfind:pascal\n'\
 $'x\t00\t03\t20\t41\tpascal\tSome men met McDONALD at the old barn by\tinferred\ttextfind:pascal\n'\
-$'x\t00\t03\tF8\t10\tpascal\tTrade Now\tinferred\ttextfind:pascal+cross'
+$'x\t00\t03\tF8\t10\tpascal\tTrade Now\tinferred\ttextfind:pascal+cross\n'\
+$'x\t00\t05\t30\t8\thi\tHI THERE\tinferred\ttextfind:hi\n'\
+$'x\t00\t05\t40\t9\tlo\tMoon.Base\tinferred\ttextfind:lo\n'\
+$'x\t00\t05\t74\t9\tlo\tTools end\tinferred\ttextfind:lo\n'\
+$'x\t00\t05\t93\t6\tpascal\tTools\tinferred\ttextfind:pascal'
 got_rows=$(cat "$tfdir/scan.out")
 [ "$got_rows" = "$want_rows" ] || fail "textfind scan rows differ: got [$got_rows]"
 
 # write twice: the second write adds nothing and the file is unchanged.
 "$tf" write --kb "$tfdir/kb" x="$tfdir/x.dsk" y="$tfdir/y.dsk" >"$tfdir/w1.out" \
   || fail "write exited $?"
-grep -q '^textfind: 14 strings found, 14 added, 0 kept$' "$tfdir/w1.out" \
+grep -q '^textfind: 18 strings found, 18 added, 0 kept, 0 retired$' "$tfdir/w1.out" \
   || fail "first write said: $(cat "$tfdir/w1.out")"
 cp "$tfdir/kb/strings.tsv" "$tfdir/strings1.tsv"
 "$tf" write --kb "$tfdir/kb" x="$tfdir/x.dsk" y="$tfdir/y.dsk" >"$tfdir/w2.out" \
   || fail "second write exited $?"
-grep -q '^textfind: 14 strings found, 0 added, 14 kept$' "$tfdir/w2.out" \
+grep -q '^textfind: 18 strings found, 0 added, 18 kept, 0 retired$' "$tfdir/w2.out" \
   || fail "second write said: $(cat "$tfdir/w2.out")"
 cmp -s "$tfdir/strings1.tsv" "$tfdir/kb/strings.tsv" || fail "second write changed strings.tsv"
 [ "$(head -n 1 "$tfdir/kb/strings.tsv")" = $'disk\ttrack\tsector\toffset\tlength\tformat\ttext\tconfidence\tevidence' ] \
@@ -660,6 +682,91 @@ grep -q $'^x\t00\t03\tF8\t10\tpascal\tTrade Now\trefuted\t' "$tfdir/kb/strings.t
 # An image that is not the one disks.tsv describes is refused (exit 2).
 set +e; "$tf" scan --kb "$tfdir/kb" x="$tfdir/y.dsk" y="$tfdir/y.dsk" >/dev/null 2>&1; rc=$?; set -e
 [ "$rc" -eq 2 ] || fail "scan with the wrong image exited $rc, expected 2"
+# T18b: write retires an old textfind row this run does not produce; a row a person
+# marked (observed, refuted) or wrote by hand (evidence not textfind:) is never touched.
+cat >>"$tfdir/kb/strings.tsv" <<'EOF'
+x	00	06	00	14	lo	Gone away for now	inferred	textfind:lo
+x	00	06	20	14	lo	Seen on screen ok	observed	textfind:lo
+x	00	06	40	14	lo	Looked at by hand	refuted	textfind:lo
+x	00	06	60	14	lo	Written by hand ok	inferred	hand:T18
+EOF
+"$tf" write --kb "$tfdir/kb" x="$tfdir/x.dsk" y="$tfdir/y.dsk" >"$tfdir/w3.out" \
+  || fail "write with an old row exited $?"
+grep -q '^textfind: 18 strings found, 0 added, 22 kept, 1 retired$' "$tfdir/w3.out" \
+  || fail "write with an old row said: $(cat "$tfdir/w3.out")"
+grep -q $'^x\t00\t06\t00\t14\tlo\tGone away for now\trefuted\ttextfind:lo,retired$' "$tfdir/kb/strings.tsv" \
+  || fail "old row was not retired"
+grep -q $'^x\t00\t06\t20\t14\tlo\tSeen on screen ok\tobserved\ttextfind:lo$' "$tfdir/kb/strings.tsv" \
+  || fail "observed row was changed"
+grep -q $'^x\t00\t06\t40\t14\tlo\tLooked at by hand\trefuted\ttextfind:lo$' "$tfdir/kb/strings.tsv" \
+  || fail "refuted row was changed"
+grep -q $'^x\t00\t06\t60\t14\tlo\tWritten by hand ok\tinferred\thand:T18$' "$tfdir/kb/strings.tsv" \
+  || fail "hand row was changed"
+cp "$tfdir/kb/strings.tsv" "$tfdir/strings3.tsv"
+"$tf" write --kb "$tfdir/kb" x="$tfdir/x.dsk" y="$tfdir/y.dsk" >"$tfdir/w4.out" \
+  || fail "write after retiring exited $?"
+grep -q '^textfind: 18 strings found, 0 added, 22 kept, 0 retired$' "$tfdir/w4.out" \
+  || fail "write after retiring said: $(cat "$tfdir/w4.out")"
+cmp -s "$tfdir/strings3.tsv" "$tfdir/kb/strings.tsv" || fail "write after retiring changed strings.tsv"
+
+# T18b: --loads. Disk z. Track 1 loads downward (sector 7 at $B800, sector 6 at $B900):
+# a list that runs from sector 7 into sector 6 is one row with +crossdown. Track 2 has a
+# string in a sector that is a source of a transform: skipped. Track 3 loads upward
+# (a row without an address is ignored): a pascal string crossing 5 into 6 stays +cross.
+python3 - "$tfdir" <<'PYEOF'
+import sys
+out = sys.argv[1]
+d = bytearray(143360)
+LIST = b'Open..*Close*Save*Quit*Load*'
+t1 = 1 * 4096
+d[t1 + 7 * 256 + 0xF8:t1 + 7 * 256 + 0x100] = LIST[:8]
+d[t1 + 6 * 256:t1 + 6 * 256 + len(LIST) - 8] = LIST[8:]
+t2 = 2 * 4096
+d[t2 + 3 * 256 + 0x10:t2 + 3 * 256 + 0x10 + 23] = b'Press any key to start' + b'\xff'
+t3 = 3 * 4096
+d[t3 + 5 * 256 + 0xF8:t3 + 5 * 256 + 0x102] = bytes([9]) + b'Trade Now'
+open(out + '/z.dsk', 'wb').write(bytes(d))
+PYEOF
+"$kbt" init --kb "$tfdir/kbz" z="$tfdir/z.dsk" >/dev/null
+printf 'recording\tframe\tcycle\tgroup\tdisk\ttrack\tsector\tram_lo\tram_hi\tbank\tevidence\n' >"$tfdir/kbz/loads.tsv"
+for row in 'z	01	07	B800	B8FF' 'z	01	06	B900	B9FF' 'z	03	05	4000	40FF' \
+           'z	03	06	4100	41FF' 'z	03	09	-	-'; do
+  IFS=$'\t' read -r dk tr sc lo hi <<<"$row"
+  printf 'r\t1\t1\tL01\t%s\t%s\t%s\t%s\t%s\tmain\tsnap:1\n' "$dk" "$tr" "$sc" "$lo" "$hi" >>"$tfdir/kbz/loads.tsv"
+done
+printf 'transform\tkind\tsources\tram_lo\tparams\tevidence\nt1\txor-even-counter\tz:02:04,z:02:03\t9600\tk=1F,L=27\tsynthetic\n' \
+  >"$tfdir/kbz/transforms.tsv"
+
+"$tf" scan --kb "$tfdir/kbz" z="$tfdir/z.dsk" >"$tfdir/zscan0.out" || fail "scan z exited $?"
+want_z0=$'z\t01\t06\t00\t20\tlist\tlose*Save*Quit*Load*\tinferred\ttextfind:list,items=4\n'\
+$'z\t01\t07\tF8\t9\tcstr\tOpen..*C\tinferred\ttextfind:cstr+cross\n'\
+$'z\t02\t03\t10\t22\tlo\tPress any key to start\tinferred\ttextfind:lo\n'\
+$'z\t03\t05\tF8\t10\tpascal\tTrade Now\tinferred\ttextfind:pascal+cross'
+[ "$(cat "$tfdir/zscan0.out")" = "$want_z0" ] || fail "scan z without --loads: $(cat "$tfdir/zscan0.out")"
+
+"$tf" scan --kb "$tfdir/kbz" --loads z="$tfdir/z.dsk" >"$tfdir/zscan1.out" || fail "scan --loads exited $?"
+want_z1=$'z\t01\t07\tF8\t28\tlist\tOpen..*Close*Save*Quit*Load*\tinferred\ttextfind:list,items=5+crossdown\n'\
+$'z\t03\t05\tF8\t10\tpascal\tTrade Now\tinferred\ttextfind:pascal+cross'
+[ "$(cat "$tfdir/zscan1.out")" = "$want_z1" ] || fail "scan z with --loads: $(cat "$tfdir/zscan1.out")"
+
+"$tf" write --kb "$tfdir/kbz" --loads z="$tfdir/z.dsk" >"$tfdir/zw.out" || fail "write --loads exited $?"
+grep -q '^textfind: 2 strings found, 2 added, 0 kept, 0 retired$' "$tfdir/zw.out" \
+  || fail "write --loads said: $(cat "$tfdir/zw.out")"
+# coverage.py collect claims both parts: sector 7 F8-FF, then sector 6 00-13 (20 bytes).
+mkdir "$tfdir/zwork"
+python3 "$re/coverage.py" collect --kb "$tfdir/kbz" --work "$tfdir/zwork" --rebuild \
+  z="$tfdir/z.dsk" >/dev/null || fail "collect on the --loads strings exited $?"
+grep -q $'^z\t01\t07\tF8\tFF\ttext\ttextfind:list$' "$tfdir/kbz/claims.tsv" \
+  || fail "no claim on the sector 7 part of the +crossdown list"
+grep -q $'^z\t01\t06\t00\t13\ttext\ttextfind:list$' "$tfdir/kbz/claims.tsv" \
+  || fail "no claim on the sector 6 part of the +crossdown list"
+grep -q $'^z\t03\t05\tF8\tFF\ttext\ttextfind:pascal$' "$tfdir/kbz/claims.tsv" \
+  || fail "no claim on the sector 5 part of the +cross string"
+grep -q $'^z\t03\t06\t00\t01\ttext\ttextfind:pascal$' "$tfdir/kbz/claims.tsv" \
+  || fail "no claim on the sector 6 part of the +cross string"
+"$tf" write --kb "$tfdir/kbz" --loads z="$tfdir/z.dsk" >"$tfdir/zw2.out" || fail "second write --loads exited $?"
+grep -q '^textfind: 2 strings found, 0 added, 2 kept, 0 retired$' "$tfdir/zw2.out" \
+  || fail "second write --loads said: $(cat "$tfdir/zw2.out")"
 # --- T5 (end) ---
 
 # --- T6: sigscan (begin) ---

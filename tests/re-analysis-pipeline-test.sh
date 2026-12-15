@@ -304,9 +304,9 @@ def p3_checks(d, kb):
     _, strings = read_tsv(os.path.join(kb, 'strings.tsv'))
     hi = sum(1 for r in strings if r[5] == 'hi')
     print(f'strings.tsv: {len(strings)} rows, {hi} of them hi')
-    # Floor: half of the measured hi count on dos33.dsk (185).
-    if hi < 92:
-        fail('hi strings below the floor of 92 (half of the measured 185)', hi)
+    # Floor: half of the measured hi count on dos33.dsk (97, was 185 before T18b).
+    if hi < 48:
+        fail('hi strings below the floor of 48 (half of the measured 97)', hi)
     header, zp = read_tsv(os.path.join(d, 'zpuse.tsv'))
     if header[:2] != ['zz', 'izy'] or not any(int(r[1]) > 0 for r in zp):
         fail('zpuse.py lists no izy zero-page address', header)

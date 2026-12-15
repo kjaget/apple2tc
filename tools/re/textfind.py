@@ -14,11 +14,20 @@ is found. Formats, in order of priority (a byte belongs to at most one string):
   lo      a run of printable low-ASCII ($09 and $0D allowed inside)
 
 A candidate is kept only if its decoded text passes the word test (the P3 plan,
-section 5, T5).
+section 5, T5). For hi, hiend and lo the test is stricter (T18b): at least 8
+characters, and either a space between two letters or at least two words.
+A pascal length byte inside a text run (a printable byte before it and a
+printable byte after its last character) is not a length.
+
+--loads: tracks whose sectors all load to RAM in descending sector order (from
+loads.tsv) are scanned in descending logical sector order, so a string that
+runs from a sector into the next lower one is found whole (evidence ends in
++crossdown). Sectors that are a source of a transforms.tsv row are skipped.
 
 Subcommands:
   scan   print the strings found, one row per string (writes nothing)
-  write  merge the strings found into DIR/strings.tsv (section 3.1)
+  write  merge the strings found into DIR/strings.tsv (section 3.1); a row of
+         the old file that this run does not produce is retired (refuted)
 """
 
 import argparse
@@ -71,9 +80,35 @@ def has_word(text):
     return False
 
 
-def word_test(text, min_chars):
-    """True if text looks like words (section 5, T5 of the P3 plan)."""
+def count_words(text):
+    """Number of maximal letter runs of 3 or more that contain a vowel."""
+    count = 0
+    run = ''
+    for c in text + ' ':
+        if is_letter(c):
+            run += c
+            continue
+        if len(run) >= 3 and any(v in 'AEIOUYaeiouy' for v in run):
+            count += 1
+        run = ''
+    return count
+
+
+def has_letter_space_letter(text):
+    return any(is_letter(a) and b == ' ' and is_letter(c)
+               for a, b, c in zip(text, text[1:], text[2:]))
+
+
+def word_test(text, min_chars, strict=False):
+    """True if text looks like words (section 5, T5 of the P3 plan).
+
+    strict (hi, hiend, lo; T18b): at least 8 characters, and a space between two
+    letters or at least two words.
+    """
     if len(text) < min_chars:
+        return False
+    if strict and not (len(text) >= 8 and (has_letter_space_letter(text)
+                                           or count_words(text) >= 2)):
         return False
     if any(c in BAD_CHARS for c in text):
         return False
@@ -122,10 +157,16 @@ def escape(text):
 class Track:
     """One track (16 logical sectors) with the bytes already claimed by a string."""
 
-    def __init__(self, data, min_chars):
+    def __init__(self, data, min_chars, skip=()):
+        """skip: positions (sector indexes in scan order) whose bytes are not read."""
+        data = bytearray(data)
         self.buf = data
         self.min_chars = min_chars
         self.used = [False] * TRACK_BYTES
+        for index in skip:
+            for i in range(index * SECTOR_BYTES, (index + 1) * SECTOR_BYTES):
+                data[i] = 0
+                self.used[i] = True
         self.found = []  # (start, length, format, text, items or None)
 
     def claim(self, start, length, fmt, text, items=None):
@@ -198,6 +239,10 @@ class Track:
                 continue
             if printable(n) and i > 0 and printable(self.buf[i - 1]):
                 continue  # a character inside a text run, not a length
+            end = i + 1 + n
+            if (printable(self.buf[i - 1]) if i > 0 else False) and \
+                    end < TRACK_BYTES and printable(self.buf[end]):
+                continue  # a length byte inside text: text on both sides
             body = range(i + 1, i + 1 + n)
             if not all(self.free_printable(j) for j in body):
                 continue
@@ -208,7 +253,7 @@ class Track:
     def find_hi(self):
         for a, b in self.runs(is_hi_class):
             text = decode(self.buf[a:b])
-            if word_test(text, self.min_chars):
+            if word_test(text, self.min_chars, True):
                 self.claim(a, b - a, 'hi', text)
 
     def find_hiend(self):
@@ -221,7 +266,7 @@ class Track:
             if k == j:
                 continue
             text = decode(self.buf[k:j + 1])
-            if word_test(text, self.min_chars):
+            if word_test(text, self.min_chars, True):
                 self.claim(k, j + 1 - k, 'hiend', text)
 
     def find_cstr(self):
@@ -240,7 +285,7 @@ class Track:
             if a == b:
                 continue
             text = decode(self.buf[a:b])
-            if word_test(text, self.min_chars):
+            if word_test(text, self.min_chars, True):
                 self.claim(a, b - a, 'lo', text)
 
     def strings(self):
@@ -254,22 +299,81 @@ class Track:
         return sorted(self.found, key=lambda f: (FORMAT_ORDER.index(f[2]), f[0]))
 
 
-def scan_disk(data, min_chars):
-    """Return the rows (section 3.1, without confidence) for one disk image."""
+def scan_disk(data, min_chars, down_tracks=(), skip_sectors=()):
+    """Return the rows (section 3.1, without the disk column) for one disk image.
+
+    down_tracks: tracks scanned in descending logical sector order.
+    skip_sectors: (track, sector) pairs whose bytes are not read.
+    """
     rows = []
     for track_no in range(kb.TRACKS):
-        track = Track(data[track_no * TRACK_BYTES:(track_no + 1) * TRACK_BYTES], min_chars)
-        for start, length, fmt, text, items in sorted(track.strings(), key=lambda f: f[0]):
-            sector, offset = divmod(start, SECTOR_BYTES)
+        down = track_no in down_tracks
+        base = track_no * TRACK_BYTES
+        order = list(range(kb.SECTORS_PER_TRACK))
+        if down:
+            order.reverse()
+        buf = b''.join(data[base + s * SECTOR_BYTES:base + (s + 1) * SECTOR_BYTES]
+                       for s in order)
+        skip = [i for i, s in enumerate(order) if (track_no, s) in skip_sectors]
+        track = Track(buf, min_chars, skip)
+        found = []
+        for start, length, fmt, text, items in track.strings():
+            index, offset = divmod(start, SECTOR_BYTES)
+            sector = order[index]
             evidence = f'textfind:{fmt}'
             if fmt == 'list':
                 evidence += f',items={items}'
-            last_sector = (start + length - 1) // SECTOR_BYTES
-            if last_sector != sector:
-                evidence += '+cross'
-            rows.append([f'{track_no:02X}', f'{sector:02X}', f'{offset:02X}',
-                         str(length), fmt, escape(text), 'inferred', evidence])
+            if (start + length - 1) // SECTOR_BYTES != index:
+                evidence += '+crossdown' if down else '+cross'
+            found.append((sector, offset, [f'{track_no:02X}', f'{sector:02X}', f'{offset:02X}',
+                                           str(length), fmt, escape(text), 'inferred',
+                                           evidence]))
+        rows.extend(row for _s, _o, row in sorted(found, key=lambda f: (f[0], f[1])))
     return rows
+
+
+def descending_tracks(kb_dir):
+    """{disk: set of tracks} whose loads.tsv rows put higher sectors at lower addresses.
+
+    Rows without a RAM address are ignored. A track needs at least two distinct
+    sectors with an address, and every pair of different sectors in it, over all
+    rows, must be descending (the higher sector at the lower address).
+    """
+    path = os.path.join(kb_dir, 'loads.tsv')
+    if not os.path.exists(path):
+        return {}
+    header, table = kb.read_tsv(path)
+    places = {}
+    for row in table:
+        rec = dict(zip(header, row))
+        if rec.get('ram_lo', '-') == '-':
+            continue
+        key = (rec['disk'], int(rec['track'], 16))
+        places.setdefault(key, set()).add((int(rec['sector'], 16), int(rec['ram_lo'], 16)))
+    result = {}
+    for (disk, track), pairs in places.items():
+        if len({s for s, _ in pairs}) < 2:
+            continue
+        if all(ra != rb and (sa > sb) == (ra < rb)
+               for sa, ra in pairs for sb, rb in pairs if sa != sb):
+            result.setdefault(disk, set()).add(track)
+    return result
+
+
+def transform_sources(kb_dir):
+    """{disk: set of (track, sector)} named in the sources of transforms.tsv rows."""
+    path = os.path.join(kb_dir, 'transforms.tsv')
+    result = {}
+    if not os.path.exists(path):
+        return result
+    header, table = kb.read_tsv(path)
+    for row in table:
+        rec = dict(zip(header, row))
+        for source in rec.get('sources', '').split(','):
+            parts = source.split(':')
+            if len(parts) == 3:
+                result.setdefault(parts[0], set()).add((int(parts[1], 16), int(parts[2], 16)))
+    return result
 
 
 def check_images(kb_dir, pairs):
@@ -279,19 +383,22 @@ def check_images(kb_dir, pairs):
     return disk_rows, images
 
 
-def scan_all(kb_dir, pairs, min_chars):
+def scan_all(kb_dir, pairs, min_chars, use_loads=False):
     """Return the full rows (disk first), in disks.tsv order."""
     disk_rows, images = check_images(kb_dir, pairs)
+    down = descending_tracks(kb_dir) if use_loads else {}
+    skip = transform_sources(kb_dir) if use_loads else {}
     rows = []
     for disk_row in disk_rows:
         disk_id = disk_row[0]
-        for row in scan_disk(images[disk_id], min_chars):
+        for row in scan_disk(images[disk_id], min_chars, down.get(disk_id, ()),
+                             skip.get(disk_id, ())):
             rows.append([disk_id] + row)
     return disk_rows, rows
 
 
 def cmd_scan(args):
-    _disk_rows, rows = scan_all(args.kb, args.disks, args.min)
+    _disk_rows, rows = scan_all(args.kb, args.disks, args.min, args.loads)
     for row in rows:
         print('\t'.join(row))
     return 0
@@ -304,10 +411,19 @@ def row_key(row, disk_order):
 
 def cmd_write(args):
     strings_path = os.path.join(args.kb, 'strings.tsv')
-    disk_rows, rows = scan_all(args.kb, args.disks, args.min)
+    disk_rows, rows = scan_all(args.kb, args.disks, args.min, args.loads)
     disk_order = {row[0]: i for i, row in enumerate(disk_rows)}
 
     existing = kb.read_table_or_empty(strings_path, STRINGS_HEADER)
+    produced = {(row[0], row[1], row[2], row[3], row[5]) for row in rows}
+    kept_count = len(existing)
+    retired = 0
+    for row in existing:
+        if (row[7] == 'inferred' and row[8].startswith('textfind:')
+                and (row[0], row[1], row[2], row[3], row[5]) not in produced):
+            row[7] = 'refuted'
+            row[8] += ',retired'
+            retired += 1
     keys = {(row[0], row[1], row[2], row[3], row[5]) for row in existing}
     added = []
     for row in rows:
@@ -317,7 +433,8 @@ def cmd_write(args):
             added.append(row)
     merged = sorted(existing + added, key=lambda r: row_key(r, disk_order))
     kb.write_tsv(strings_path, STRINGS_HEADER, merged)
-    print(f'textfind: {len(rows)} strings found, {len(added)} added, {len(existing)} kept')
+    print(f'textfind: {len(rows)} strings found, {len(added)} added, {kept_count} kept, '
+          f'{retired} retired')
     return 0
 
 
@@ -330,6 +447,9 @@ def build_parser():
     p_scan.add_argument('--kb', required=True, metavar='DIR', help='knowledge-base directory')
     p_scan.add_argument('--min', type=int, default=4, metavar='N',
                         help='fewest characters in a kept string (default 4)')
+    p_scan.add_argument('--loads', action='store_true',
+                        help='scan tracks that load downward in descending sector order; '
+                        'skip transform source sectors')
     p_scan.add_argument('disks', nargs='+', metavar='ID=IMAGE', help='disk id and image path')
     p_scan.set_defaults(func=cmd_scan)
 
@@ -337,6 +457,9 @@ def build_parser():
     p_write.add_argument('--kb', required=True, metavar='DIR', help='knowledge-base directory')
     p_write.add_argument('--min', type=int, default=4, metavar='N',
                          help='fewest characters in a kept string (default 4)')
+    p_write.add_argument('--loads', action='store_true',
+                        help='scan tracks that load downward in descending sector order; '
+                        'skip transform source sectors')
     p_write.add_argument('disks', nargs='+', metavar='ID=IMAGE', help='disk id and image path')
     p_write.set_defaults(func=cmd_write)
     return parser

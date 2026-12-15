@@ -22,7 +22,9 @@ Access flags also make operand bytes (x) from the opcode size. Rows of
 trusted; see notes/code-map.md).
 
 The knowledge base adds claims on disk coordinates, not projected (absent file:
-none): strings.tsv rows not refuted give text (tool textfind:<format>), tables.tsv
+none): strings.tsv rows not refuted give text (tool textfind:<format>; a row whose
+evidence ends in +crossdown continues into the next lower sector, stopping at
+sector 0), tables.tsv
 rows give record over stride*count bytes (tables:<table>), sigs.tsv rows give
 sig over length bytes (sigscan:<sig>).
 
@@ -300,6 +302,16 @@ def kb_claim_keys(kb_dir):
 
     for row in rows_as_dicts(os.path.join(kb_dir, 'strings.tsv')):
         if row['confidence'] == 'refuted':
+            continue
+        if row['evidence'].endswith('+crossdown'):
+            # Continues into the next lower logical sector of the track; stops at sector 0.
+            sector, offset = int(row['sector'], 16), int(row['offset'], 16)
+            for k in range(int(row['length'])):
+                sec, o = sector - (offset + k) // SECTOR, (offset + k) % SECTOR
+                if sec < 0:
+                    break
+                keys[(row['disk'], int(row['track'], 16), sec, o, 'text',
+                      f"textfind:{row['format']}", '')] = None
             continue
         track_end = (int(row['track'], 16) + 1) * track_bytes
         add(row['disk'], row['track'], row['sector'], row['offset'], int(row['length']),
