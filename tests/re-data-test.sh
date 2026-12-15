@@ -1614,6 +1614,190 @@ T12
 # --- T12 (end) ---
 
 # --- T13: xref (begin) ---
+# xref.py image: each kind of reference once on a synthetic image (an absolute operand
+# into the middle of a 40-byte record, a pair of immediates in either order, words in
+# either byte order, entries of tabfind tables); a word that is part of claimed code is
+# not a reference. xref.py collect: maps both ends to disk coordinates, counts
+# unmapped references, and is idempotent.
+PYTHONPATH="$re" python3 - "$re" "$tmp" <<'T13' || fail "xref checks"
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+
+re_dir, tmp = sys.argv[1], sys.argv[2]
+XREF = os.path.join(re_dir, 'xref.py')
+work = os.path.join(tmp, 'work13')
+kbdir = os.path.join(tmp, 'kb13')
+os.makedirs(work, exist_ok=True)
+os.makedirs(kbdir, exist_ok=True)
+
+
+def fail(what, detail=''):
+    raise SystemExit(f'FAIL {what} {detail}')
+
+
+def write(path, text):
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+
+
+def tsv(header, rows):
+    return '\n'.join(['\t'.join(header)] + ['\t'.join(r) for r in rows]) + '\n'
+
+
+def run(*args):
+    return subprocess.run([sys.executable, XREF, *args], capture_output=True, text=True)
+
+
+# Filler that makes no word a target; every page ends in its own number so that
+# no two pages are equal.
+ram = bytearray(b'\xEE' * 0x10000)
+for page in range(0x100):
+    ram[page * 256 + 255] = page
+targets = os.path.join(tmp, 'targets13.tsv')
+write(targets, '5000\t8\tstring\tstr0\n5100\t4\tstring\tstr1\n5200\t40\trecord\trec\n'
+               '6000\t1\tcode\tmain\n')
+# Block A: abs, abx into the middle of the record, JSR to the code target.
+ram[0x3000:0x300A] = bytes([0xAD, 0x00, 0x50, 0xBD, 0x10, 0x52, 0x20, 0x00, 0x60, 0x60])
+# Block B: #lo then #hi (5100). Block C: #hi then #lo (6000).
+ram[0x3020:0x3025] = bytes([0xA9, 0x00, 0xA2, 0x51, 0x60])
+ram[0x3030:0x3035] = bytes([0xA0, 0x60, 0xA9, 0x00, 0x60])
+# Words in data: LE 5000 at $4000, BE 5100 at $4010; in low memory, not reported.
+ram[0x4000:0x4003] = bytes([0x00, 0x50, 0xFF])
+ram[0x4010:0x4013] = bytes([0x51, 0x00, 0xFF])
+ram[0x0600:0x0602] = bytes([0x00, 0x50])
+ram[0x0100:0x0102] = bytes([0x00, 0x50])
+# Split table at $4100/$4104 (4 entries: 5000, 5202 inside the record, 5210, 5004).
+ram[0x4100:0x4108] = bytes([0x00, 0x02, 0x10, 0x04, 0x50, 0x52, 0x52, 0x50])
+# Word table of RTS style (address minus one) at $4200, listed by tabfind.
+ram[0x4200:0x4208] = bytes([0xFF, 0x5F, 0x00, 0x50, 0x00, 0x51, 0x00, 0x50])
+prefix = os.path.join(work, 'Ixr1')
+with open(prefix + '.ram', 'wb') as f:
+    f.write(bytes(ram))
+with open(prefix + '.lc', 'wb') as f:
+    f.write(bytes(16384))
+reach_file = os.path.join(tmp, 'reach13.tsv')
+write(reach_file, tsv(['kind', 'start', 'end', 'note'],
+                      [['obs', '3000', '3009', '-'], ['static', '3020', '3024', '-'],
+                       ['static', '3030', '3034', '-']]))
+write(prefix + '.tabfind.tsv', tsv(
+    ['kind', 'addr', 'count', 'hits', 'order', 'confidence', 'targets'],
+    [['split-adj', '4100/4104', '4', '4', 'lo-hi', 'inferred', 'str0,rec'],
+     ['word-le', '4200', '4', '4', '-', 'inferred', 'main,str0,str1']]))
+result = run('image', '--image', prefix, '--reach', reach_file, '--targets', targets)
+if result.returncode != 0:
+    fail('image exit', result.stderr)
+lines = open(prefix + '.xref.tsv', encoding='utf-8').read().splitlines()
+if lines[0] != 'from\tkind\tto\tname':
+    fail('image header', lines[0])
+got = [line.split('\t') for line in lines[1:]]
+want = [
+    ['3000', 'abs', '5000', 'str0'],
+    ['3003', 'abs', '5200', 'rec'],
+    ['3006', 'abs', '6000', 'main'],
+    ['3020', 'imm-pair', '5100', 'str1'],
+    ['3030', 'imm-pair', '6000', 'main'],
+    ['4000', 'word-le', '5000', 'str0'],
+    ['4010', 'word-be', '5100', 'str1'],
+    ['4100', 'split', '5000', 'str0'],
+    ['4101', 'split', '5200', 'rec'],
+    ['4102', 'split', '5200', 'rec'],
+    ['4103', 'split', '5000', 'str0'],
+    ['4200', 'word-le', '6000', 'main'],
+]
+side = [r for r in got if r not in want]
+rest = [r for r in want if r not in got]
+if rest:
+    fail('image missing', rest)
+# The words of the RTS table that are exactly targets are also seen by the scan, as
+# overlapping words (the byte order of the second reading is not a table); nothing else.
+if any(not r[0].startswith('42') for r in side):
+    fail('image extra', side)
+if got != sorted(got, key=lambda r: (int(r[0], 16), ['abs', 'imm-pair', 'word-le', 'word-be',
+                                                     'split'].index(r[1]), int(r[2], 16))):
+    fail('image order', got)
+# A word inside claimed code is no reference: the operand of the LDA at $3000 is $5000.
+if any(r[0] in ('3001', '3002', '3004', '3007') or r[1].startswith('word') and
+       r[0].startswith('30') for r in got):
+    fail('word inside code', got)
+if any(r[0] in ("0600", "0100") for r in got):
+    fail('word in low memory', got)
+again = open(prefix + '.xref.tsv', 'rb').read()
+run('image', '--image', prefix, '--reach', reach_file, '--targets', targets)
+if open(prefix + '.xref.tsv', 'rb').read() != again:
+    fail('image not deterministic')
+# --out names the file.
+alt = os.path.join(tmp, 'alt13.tsv')
+run('image', '--image', prefix, '--reach', reach_file, '--targets', targets, '--out', alt)
+if open(alt, 'rb').read() != again:
+    fail('--out')
+bad = os.path.join(tmp, 'bad13.tsv')
+write(bad, '5000\tx\tstring\tbad\n')
+if run('image', '--image', prefix, '--reach', reach_file, '--targets', bad).returncode != 2:
+    fail('bad targets file')
+
+# ---- collect ----
+# A disk with the sectors of pages $30, $40, $41, $42, $50, $51 and $52; page $60 (the
+# code target) is on no disk, so the references to it are unmapped.
+disk = bytearray(143360)
+for n, page in enumerate((0x30, 0x40, 0x41, 0x42, 0x50, 0x51, 0x52), start=1):
+    disk[n * 256:(n + 1) * 256] = ram[page * 256:(page + 1) * 256]
+disk_path = os.path.join(tmp, 'd13.dsk')
+with open(disk_path, 'wb') as f:
+    f.write(disk)
+write(os.path.join(kbdir, 'disks.tsv'), tsv(
+    ['disk', 'file', 'bytes', 'sha256', 'format'],
+    [['d1', 'd13.dsk', '143360', hashlib.sha256(bytes(disk)).hexdigest(), 'dsk-dos33']]))
+images_header = ['image', 'main_hash', 'lc_hash', 'kind', 'first_recording', 'first_frame', 'seen']
+write(os.path.join(kbdir, 'images.tsv'), tsv(images_header, [['Ixr1'] + ['-'] * 6]))
+result = run('collect', '--kb', kbdir, '--work', work, 'd1=' + disk_path)
+if result.returncode != 0:
+    fail('collect exit', result.stderr)
+refs = os.path.join(kbdir, 'refs.tsv')
+first = open(refs, encoding='utf-8').read().splitlines()
+if first[0] != 'from\tkind\tto\tevidence':
+    fail('refs header', first[0])
+mapped = [
+    'd1:00:01:00\tabs\td1:00:05:00\txref:1',      # 3000 -> 5000
+    'd1:00:01:03\tabs\td1:00:07:00\txref:1',      # 3003 -> 5200
+    'd1:00:01:20\timm-pair\td1:00:06:00\txref:1', # 3020 -> 5100
+    'd1:00:02:00\tword-le\td1:00:05:00\txref:1',  # 4000 -> 5000
+    'd1:00:02:10\tword-be\td1:00:06:00\txref:1',  # 4010 -> 5100
+    'd1:00:03:00\tsplit\td1:00:05:00\txref:1',    # 4100 -> 5000
+    'd1:00:03:01\tsplit\td1:00:07:00\txref:1',
+    'd1:00:03:02\tsplit\td1:00:07:00\txref:1',
+    'd1:00:03:03\tsplit\td1:00:05:00\txref:1',
+    'd1:00:04:02\tword-le\td1:00:05:00\txref:1',  # 4202..4206: overlapping readings
+    'd1:00:04:03\tword-be\td1:00:05:00\txref:1',  # of the RTS table's bytes
+    'd1:00:04:04\tword-le\td1:00:06:00\txref:1',
+    'd1:00:04:05\tword-be\td1:00:06:00\txref:1',
+    'd1:00:04:06\tword-le\td1:00:05:00\txref:1',
+]
+if first[1:] != mapped:
+    fail('refs rows', '\n'.join(first[1:]))
+if result.stdout.strip() != f'xref collect: {len(mapped)} refs, {len(mapped)} new, 3 unmapped':
+    fail('collect output', result.stdout)
+before = open(refs, 'rb').read()
+result = run('collect', '--kb', kbdir, '--work', work, 'd1=' + disk_path)
+if open(refs, 'rb').read() != before:
+    fail('collect not idempotent')
+if result.stdout.strip() != f'xref collect: {len(mapped)} refs, 0 new, 3 unmapped':
+    fail('second collect output', result.stdout)
+# A second image with the same content counts as two images; an unknown image is ignored.
+for ext in ('.ram', '.lc', '.xref.tsv'):
+    shutil.copy(prefix + ext, os.path.join(work, 'Ixr2' + ext))
+write(os.path.join(kbdir, 'images.tsv'), tsv(
+    images_header, [['Ixr1'] + ['-'] * 6, ['Ixr2'] + ['-'] * 6, ['Ixr3'] + ['-'] * 6]))
+result = run('collect', '--kb', kbdir, '--work', work, 'd1=' + disk_path)
+two = open(refs, encoding='utf-8').read().splitlines()
+if two[1:] != [m.replace('xref:1', 'xref:2') for m in mapped]:
+    fail('two images', '\n'.join(two))
+if result.stdout.strip() != f'xref collect: {len(mapped)} refs, 0 new, 6 unmapped':
+    fail('two images output', result.stdout)
+print('xref: checks passed', file=sys.stderr)
+T13
 # --- T13 (end) ---
 
 echo "re-data-test: ok"
