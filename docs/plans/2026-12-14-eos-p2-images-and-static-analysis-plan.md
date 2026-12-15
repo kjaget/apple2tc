@@ -1120,11 +1120,12 @@ kinds (the `ptrtab` tables and the letter test of `strings`).
 7. The `loaded`-sector criterion holds in part: no `loaded` sector has 64 or more
    claimed bytes. The other 590 `loaded` sectors are not listed one by one with a
    reason in `notes/code-map.md`; it lists them by group (sections 2, 4 and 6).
-8. `notes/code-map.md` says 377 images in places; `images.tsv` has 378 rows. Not
-   changed here (T14's file).
+8. `notes/code-map.md` first said 377 images (the ones with access flags);
+   `images.tsv` has 378 rows. Corrected in the note after T15.
 9. The T14 commit message gives the `code-static` sample as 4 right, 1 right
-   bytes by a wrong path, 5 wrong. The table in section 5 gives 3, 1, 6, which is
-   the count used above.
+   bytes by a wrong path, 5 wrong; that count is wrong. The table in section 5
+   of `notes/code-map.md` gives 3, 1, 6, which is the count used above. The
+   sample is 33 claims in 27 rows (the note first said 25).
 
 **Suite.** `ninja -C cmake-build-debug && (cd tests && ./run-tests.sh
 ../cmake-build-debug)` ends with `Success!`.

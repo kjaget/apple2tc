@@ -1,7 +1,7 @@
 # EOS: where the code and data are, and how far the P2 claims can be trusted
 
-Status: P2 (T14), 2026-12-14. Written from the T13 run: the 377 images of
-`images.tsv`, the access flags of every image, the reach, dispatch, gaps and
+Status: P2 (T14), 2026-12-14. Written from the T13 run: the 378 images of
+`images.tsv` (377 of them with access flags; the first, `eos` frame 1, has none), the access flags, the reach, dispatch, gaps and
 datafind outputs of the 17 `steady` and `final` images, and the
 knowledge base as T13 committed it. Each claim is marked **measured** (from
 the images, the access flags, the disk bytes or a tool's output) or
@@ -174,7 +174,7 @@ an unclaimed byte. `claims.tsv` is still T13's.
 ## 4. Sectors that did not project (T14 step 4)
 
 `collect` reported 111,145 claimed image bytes that map to no disk sector.
-A page-by-page search of all 377 images for every read, non-uniform sector
+A page-by-page search of all 378 images for every read, non-uniform sector
 (full 256 bytes, odd bytes only, even bytes only, any 64-byte quarter) gives
 (measured):
 
@@ -220,7 +220,7 @@ The other groups (measured, cause partly inferred):
 
 ## 5. Hand check of the claims (T14 step 1)
 
-25 claims, checked by disassembling the bytes in the image (and the code
+33 claims in 27 rows (rows 25 and 27 are 4 claims each), checked by disassembling the bytes in the image (and the code
 around them) or reading the disk bytes. "Right" means the bytes are what the
 claim says.
 
