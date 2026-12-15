@@ -536,9 +536,12 @@ length byte; for `list` the items only) passes the **word test**:
 * none of the characters `` { } | \ ^ ~ ` @ [ ] _ < > `` (a list's own
   delimiter is removed first);
 * at least one *word*: a maximal run of 3 or more letters containing a vowel;
-* if it has fewer than 8 characters, letters and spaces are at least 75% of it.
+* if it has fewer than 8 characters, letters and spaces are at least 75% of it;
+* every run of 2 or more letters is all upper case, all lower case,
+  Capitalized, or CamelCase (`^([A-Z]+|[a-z]+|([A-Z][a-z]+)+)$`); a string of 16
+  or more characters may have one run that is not.
 
-(The last three were added on 2026-12-15, after the first version kept short
+(The last four were added on 2026-12-15, after the first version kept short
 fragments of code bytes such as `{I*Pr `, `jjNl` and `Px)U`: 892 "strings" on
 `dos33.dsk`.)
 

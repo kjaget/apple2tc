@@ -55,7 +55,7 @@ want_sha=$(sha256sum "$tmp/a.dsk" | cut -c1-64)
 awk -F'\t' -v s="$want_sha" '$1=="x" && $4==s {found=1} END {exit !found}' "$disks" \
   || fail "disks.tsv does not hold the sha256 of a.dsk for x"
 
-for f in recordings.tsv loads.tsv overlays.tsv labels.tsv vars.tsv structs.tsv tables.tsv; do
+for f in recordings.tsv loads.tsv overlays.tsv labels.tsv vars.tsv structs.tsv tables.tsv ops.tsv; do
   [ "$(wc -l < "$tmp/kb/$f")" -eq 1 ] || fail "$f does not have exactly one line"
 done
 [ "$(head -n 1 "$tmp/kb/recordings.tsv")" = $'recording\tkeys\tframes\tdisk1\tdisk1_alt\tdisk2\tdisk2_alt\textra_args\tnotes' ] \
@@ -72,6 +72,8 @@ done
   || fail "structs.tsv header is wrong"
 [ "$(head -n 1 "$tmp/kb/tables.tsv")" = $'table\tstruct\tdisk\ttrack\tsector\toffset\tstride\tcount\tram\tconfidence\tevidence' ] \
   || fail "tables.tsv header is wrong"
+[ "$(head -n 1 "$tmp/kb/ops.tsv")" = $'op\tcount\tlen_min\tlen_max\tlens\tflow\troutine\tname\tconfidence\tevidence\tcomment' ] \
+  || fail "ops.tsv header is wrong"
 
 before=$(sha256sum "$sec")
 set +e; "$kb" init --kb "$tmp/kb" x="$tmp/a.dsk" >"$tmp/out" 2>&1; rc=$?; set -e

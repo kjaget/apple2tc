@@ -46,6 +46,8 @@ HEADER_ONLY_FILES = {
                     'confidence', 'evidence'],
     'tables.tsv': ['table', 'struct', 'disk', 'track', 'sector', 'offset', 'stride',
                    'count', 'ram', 'confidence', 'evidence'],
+    'ops.tsv': ['op', 'count', 'len_min', 'len_max', 'lens', 'flow', 'routine', 'name',
+                'confidence', 'evidence', 'comment'],
 }
 
 # P2 files (section 3 of the P2 plan). init does not create them; the tools that
