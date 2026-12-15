@@ -381,13 +381,17 @@ If `images.tsv` changed, stop and report the diff.
 From `notes/code-map.md` section 5, causes 3 and 4.
 
 **`reach.py`:** a straight-line path that runs into an illegal opcode is evidence
-that the path is not code. Define a *run* as the instructions decoded from one
-worklist address, following `next` only, up to and including the first
-instruction whose flow is not `next` (or the bad op). If a run ends in a
-`bad-op`, claim **only** the instructions of the run that have the `X` flag
-(kind `obs`), and add one output row `bad-path START END` covering the
-unclaimed instructions of that run (`note`: the address of the bad op). Branch
-and call targets found inside such a run are not added to the worklist. With
+that the path is not code. Define a *run* as the straight-line path decoded from
+one worklist address: it follows `next`, and passes through a `call` to the
+instruction after it (unless the target is in `--noreturn`, which ends the run;
+an `--inline-call` target continues at `pc + 3 + N`). It ends, inclusive, at the
+first `branch`, `jump`, `jump_ind`, `return` or `brk`, or at a bad op. If a run
+ends in a `bad-op`, claim **only** the instructions of the run that have the
+`X` flag (kind `obs`), and add one output row `bad-path START END` for each
+maximal stretch of consecutive unclaimed instructions of that run (`note`: the
+address of the bad op). Branch and call targets found inside such a run are
+not added to the worklist. (Corrected 2026-12-15: the first version stopped a
+run at a `JSR`, which contradicted test 3.) With
 `--keep-bad-paths` the old behaviour is kept. The summary line gains
 `BADPATH bad-path bytes`.
 
