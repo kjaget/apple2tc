@@ -2,8 +2,8 @@
 # Tests of the P3 data tools in tools/re (reach/gaps fixes, coverage --rebuild,
 # transforms, textfind, sigscan, valsearch, records, zpuse, fingerprint,
 # view hgr, interp, tabfind, xref). Synthetic data only, except where a section
-# says it reads ../dsk/dos33.dsk. No EOS files. Plan:
-# docs/plans/2026-12-15-eos-p3-data-text-tables-plan.md
+# says it reads ../dsk/dos33.dsk. No game-specific files. Plan: P3 (data,
+# text and tables) in docs/plans/.
 #
 # Each task of the plan writes only between its own begin and end markers.
 set -euo pipefail
