@@ -1,0 +1,1424 @@
+disk	track	sector	offset	length	format	text	confidence	evidence
+d1	00	00	81	27	hi	NO LANGUAGE CARD INSTALLED\x0D	inferred	textfind:hi
+d1	00	00	A0	24	hi	BLOAD ASM.CODE.1,A$D000\x0D	inferred	textfind:hi
+d1	00	00	BB	24	hi	BLOAD ASM.CODE.2,A$D000\x0D	inferred	textfind:hi
+d1	00	00	D4	9	hi	MONO,I,C\x0D	inferred	textfind:hi
+d1	00	0D	68	16	lo	ll of the above.	inferred	textfind:lo
+d1	00	0D	7C	17	pascal	 The authors all	inferred	textfind:pascal
+d1	00	0D	8D	59	lo	 receive a program called LOADER.O, which writes the loader	inferred	textfind:lo
+d1	00	0D	C9	17	pascal	 to disk.  To cr	inferred	textfind:pascal
+d1	00	0D	DA	34	lo	eate a new LOADER.O after modifyin	inferred	textfind:lo
+d1	01	03	68	16	lo	ll of the above.	inferred	textfind:lo
+d1	01	03	7C	17	pascal	 The authors all	inferred	textfind:pascal
+d1	01	03	8D	59	lo	 receive a program called LOADER.O, which writes the loader	inferred	textfind:lo
+d1	01	03	C9	17	pascal	 to disk.  To cr	inferred	textfind:pascal
+d1	01	03	DA	34	lo	eate a new LOADER.O after modifyin	inferred	textfind:lo
+d1	01	04	25	4	hiend	BLE*	inferred	textfind:hiend
+d1	01	04	2A	4	hiend	HLE*	inferred	textfind:hiend
+d1	01	04	3F	4	hiend	HLE*	inferred	textfind:hiend
+d1	01	04	6A	4	hiend	HLE*	inferred	textfind:hiend
+d1	01	04	88	4	hiend	HLE*	inferred	textfind:hiend
+d1	01	04	97	4	hiend	HLE*	inferred	textfind:hiend
+d1	01	04	A6	4	hiend	HLE*	inferred	textfind:hiend
+d1	01	04	BB	4	hiend	OLE*	inferred	textfind:hiend
+d1	01	05	D9	4	hiend	HLE*	inferred	textfind:hiend
+d1	01	05	E5	4	hiend	HLE*	inferred	textfind:hiend
+d1	01	09	F2	14	hi	DON'T BREAK TH	inferred	textfind:hi
+d1	01	0B	F2	14	hi	DON'T BREAK TH	inferred	textfind:hi
+d1	01	0E	F2	14	hi	DON'T BREAK TH	inferred	textfind:hi
+d1	02	04	0B	24	lo	;. Electronic Arts     .	inferred	textfind:lo
+d1	02	04	2D	16	lo	Campus Drive   .	inferred	textfind:lo
+d1	02	04	3F	24	lo	;. San Mateo, CA 94403 .	inferred	textfind:lo
+d1	02	04	76	28	lo	; Consult JAMES NITCHALS for	inferred	textfind:lo
+d1	02	04	92	14	pascal	"; technical 	inferred	textfind:pascal
+d1	02	04	A0	21	lo	questions or problems	inferred	textfind:lo
+d1	02	04	BA	9	hiend	MOTOROFFY	inferred	textfind:hiend
+d1	02	04	CB	9	hiend	MOTORON Y	inferred	textfind:hiend
+d1	02	04	DC	9	hiend	RAWINPUTY	inferred	textfind:hiend
+d1	02	04	ED	9	hiend	READMODEY	inferred	textfind:hiend
+d1	02	04	FE	23	lo	;\x0D-track wide\x0D\t; heads.	inferred	textfind:lo+cross
+d1	02	05	1A	8	lo	BYTECNT 	inferred	textfind:lo
+d1	02	05	47	8	lo	TEMP    	inferred	textfind:lo
+d1	02	05	88	9	hiend	OFFSET  Y	inferred	textfind:hiend
+d1	02	05	91	12	lo	 ISORG-ISOBJ	inferred	textfind:lo
+d1	02	05	A4	6	lo	 ISORG	inferred	textfind:lo
+d1	02	05	B4	8	lo	 LISTING	inferred	textfind:lo
+d1	02	05	CA	9	lo	 *-OFFSET	inferred	textfind:lo
+d1	02	05	DB	20	lo	; SIGNATURE CHECKER.	inferred	textfind:lo
+d1	02	06	0C	9	hiend	ISORG   Y	inferred	textfind:hiend
+d1	02	06	1D	9	hiend	PARAM   Y	inferred	textfind:hiend
+d1	02	06	31	28	lo	; Copy protection code, with	inferred	textfind:lo
+d1	02	06	4D	14	pascal	!;* M-Code In	inferred	textfind:pascal
+d1	02	06	5B	20	lo	terpreter.. the all-	inferred	textfind:lo
+d1	02	06	6F	14	pascal	";* awesome d	inferred	textfind:pascal
+d1	02	06	7D	21	lo	evice that takes just	inferred	textfind:lo
+d1	02	06	94	28	lo	;* plain vanilla 6502, and..	inferred	textfind:lo
+d1	02	06	B2	21	lo	;*        destroys it	inferred	textfind:lo
+d1	02	06	C9	30	lo	;* (readability-wise that is.)	inferred	textfind:lo
+d1	02	06	EA	14	pascal	 ; June 1, 19	inferred	textfind:pascal
+d1	02	06	F8	48	lo	83 got 2!;"M/W.S".  V.4.1.  Reading while\x0D"; sli	inferred	textfind:lo+cross
+d1	02	07	2A	26	lo	ng head. For IIc, 3/22/84.	inferred	textfind:lo
+d1	02	07	68	9	hiend	LISTING Y	inferred	textfind:hiend
+d1	02	07	75	9	hiend	ISOBJ   Y	inferred	textfind:hiend
+d1	02	07	87	6	lo	 ISOBJ	inferred	textfind:lo
+d1	02	07	94	8	lo	 LISTING	inferred	textfind:lo
+d1	02	07	AD	30	lo	; FOR C05.O, BELOW "EQU $0500"	inferred	textfind:lo
+d1	02	07	CD	9	hiend	ISORG   Y	inferred	textfind:hiend
+d1	02	07	DE	27	lo	;0 BELOW TO BOMB ON ERROR!!	inferred	textfind:lo
+d1	02	07	FB	5	lo	PARAM	inferred	textfind:lo
+d1	07	08	B2	4	hi	hfo=	inferred	textfind:hi
+d1	07	08	B8	4	lo	HJIJ	inferred	textfind:lo
+d1	07	0B	9E	7	lo	Rzkxiyy	inferred	textfind:lo
+d1	08	00	2C	5	lo	NAOEP	inferred	textfind:lo
+d1	08	02	5F	5	hi	5VyKs	inferred	textfind:hi
+d1	08	06	44	4	hiend	MEEG	inferred	textfind:hiend
+d1	08	08	84	4	lo	AJFJ	inferred	textfind:lo
+d1	09	08	38	5	hi	X\x0Dhga	inferred	textfind:hi
+d1	09	0B	3B	4	hiend	Urk7	inferred	textfind:hiend
+d1	09	0C	26	7	pascal	PuOnIe	inferred	textfind:pascal
+d1	09	0D	37	41	lo	.- $Tge0ccestzoz zf6peiname:eutyrmrwsz In	inferred	textfind:lo
+d1	0A	0B	C0	17	cstr	Infinite Device*	inferred	textfind:cstr
+d1	0A	0C	00	102	pascal	s*in station*Need to place*Command and*Logistic Mods*Those stations*are all built*in this orbit*Could	inferred	textfind:pascal
+d1	0A	0C	66	123	hiend	n't find*that station*in orbit*You need more*You need*Life modules*GGym modules*Pwr modules*to activate it*in the station*T	inferred	textfind:hiend
+d1	0A	0C	FF	71	pascal	y, you*To repair, you*spent *will pay *need *Arrived by*Sp Shuttle*Use	inferred	textfind:pascal+cross
+d1	0A	0D	46	276	lo	 for:*Inactive*Support*Research*Commerce*Deliver*Did not *place*deliver*activate*deactivate*Place the*module inside*the stn grid*Find an open*place for it*in station*Connect to*the modul*Process*Mining* Ore*Fuel: *GWell: *Trapped in*Gravity Well*120m*600m*1.2km*2.4km*5km* Sq*	inferred	textfind:lo+cross
+d1	0A	0E	5C	39	list	/Living:*/Galley:*/Power:*Have *Using *	inferred	textfind:list,items=5
+d1	0A	0E	84	10	pascal	Crew*Life	inferred	textfind:pascal
+d1	0A	0F	86	118	list	 /Built * Sup Crew* Mis Crew*/Orbiting:*/New Orbit:*/Arrival In:*qtrs...*Sys*% Built*Cargo:*Life:*Power:*Mine:*MDrvr:*	inferred	textfind:list,items=14
+d1	0A	0F	FC	4	lo	Ore:	inferred	textfind:lo
+d1	0B	0B	FF	117	list	d Expenses*Profit *Loss *This Qtr *Exit IncSum* Now*Cash In Savings*Cash To Loan*Total Cash Available*INCOME SUMMARY*	inferred	textfind:list,items=10+cross
+d1	0B	0D	00	122	pascal	 *D*C*B*A*Tech Points*Tech Level *Sponsor:*Modules In Activity:*Chrg Up*Chrg Dn*Cash/O/Hand..*Savings(7%)..*Loans(10%)..*	inferred	textfind:pascal
+d1	0B	0D	7A	391	cstr	Loan Limit..*Deposit*Withdrawal*Pay Loan*Make Loan*Leave Bank*Up*Dn*Cash/On/Hand*Last Qtr *Expected Earnings*Actual Earnings*Operating% Use L Qtr*in Commerce*To Operate*Last Quarter*Charging *Charged*Expect*Receive*xx*Total Op*Profit*Loss*Demand *Up over 10%*Up or Even*Down*Down over 10%*Index *Up*T*P*N*M*R*T*H*No costs*Sponsored!*in Research*Research Goal:*Enhncmnts*Breakthrus*Technolog	inferred	textfind:cstr+cross
+d1	0D	07	C4	16	lo	defghijklmnopqrs	inferred	textfind:lo
+d1	0D	07	D6	4	lo	tuvw	inferred	textfind:lo
+d1	0D	0D	F6	11	cstr	; ADD TO L	inferred	textfind:cstr+cross
+d1	0E	06	20	7	lo	tutuh$p	inferred	textfind:lo
+d1	0E	0F	C4	16	lo	defghijklmnopqrs	inferred	textfind:lo
+d1	0E	0F	D6	4	lo	tuvw	inferred	textfind:lo
+d1	0F	00	00	43	pascal	in station*Connect to*the modules*in stati	inferred	textfind:pascal
+d1	0F	02	B6	10	pascal	Crew*Life	inferred	textfind:pascal
+d1	0F	07	1A	97	pascal	Select A New *Start A..*Catalog*Other Drive*Make M-Disk*I Need A*New Disk*I Need The*Mission Dis	inferred	textfind:pascal
+d1	0F	07	7B	135	cstr	k*Archive Disk*New Game*Old Game*Missions..*Loading *Goodies*EOS Bank*Trade Mods*Trade Tech*Trade Cash*Shuttles*Sponsors*Ads*Sound*Sa*	inferred	textfind:cstr+cross
+d1	0F	09	ED	9	pascal	Player X	inferred	textfind:pascal
+d1	0F	09	F7	9	pascal	Apple X 	inferred	textfind:pascal
+d1	10	07	A6	5	hi	w%vez	inferred	textfind:hi
+d1	10	07	AC	5	hi	v%uey	inferred	textfind:hi
+d1	10	07	B2	5	hi	u%tex	inferred	textfind:hi
+d1	10	0F	77	5	hi	Ptpo 	inferred	textfind:hi
+d1	14	09	6C	6	hi	NcYmNs	inferred	textfind:hi
+d1	14	0D	1A	4	hi	ofqx	inferred	textfind:hi
+d1	18	03	00	22	lo	VIVVPVVIVVLUUIUULUUIUU	inferred	textfind:lo
+d1	18	03	D3	24	lo	NUUNUUOTTKTTOTTKTTNUUNUU	inferred	textfind:lo
+d1	18	04	05	21	lo	LUULUULSPLSUMVVMVVMRP	inferred	textfind:lo
+d1	18	04	1B	24	lo	MRRIVVIVVIRPIRRLUULUULSP	inferred	textfind:lo
+d1	18	04	51	12	lo	MVVIVVLUUNSS	inferred	textfind:lo
+d1	18	04	9D	18	lo	FSSIRRIRRIRRISRFSS	inferred	textfind:lo
+d1	18	04	CD	22	lo	MVVIVVPVVIVVLUUIUULUUI	inferred	textfind:lo
+d1	18	04	E4	23	lo	UUMVVIVVPVVIVVSRRsTISPS	inferred	textfind:lo
+d1	18	05	1A	6	lo	UVUTSR	inferred	textfind:lo
+d1	18	05	30	6	lo	UVUTSR	inferred	textfind:lo
+d1	18	05	EC	12	lo	&)+-RRQPOP1?	inferred	textfind:lo
+d1	18	09	EA	6	hiend	F OCLA	inferred	textfind:hiend
+d1	1F	00	4F	5	pascal	UTUP	inferred	textfind:pascal
+d1	1F	01	F2	4	hi	qgyc	inferred	textfind:hi
+d1	1F	08	01	5	hi	CoFmw	inferred	textfind:hi
+d1	1F	09	3A	9	hi	CaFm6Caa6	inferred	textfind:hi
+d1	1F	09	4C	9	hi	CaFm6Caa6	inferred	textfind:hi
+d1	1F	09	5C	11	hi	l6CaFm6Caa6	inferred	textfind:hi
+d1	1F	0B	1F	6	hi	NmFac;	inferred	textfind:hi
+d1	1F	0B	EB	4	hi	aolo	inferred	textfind:hi
+d2	00	00	00	9	pascal	Research	inferred	textfind:pascal
+d2	00	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	00	02	00	8	pascal	Mercury	inferred	textfind:pascal
+d2	00	02	40	8	pascal	Mercury	inferred	textfind:pascal
+d2	00	02	F8	181	pascal	You have two years to build a space station in Earth orbit.  After developing steady income, research for technology points.  Space Director with most tech points declared winner. 	inferred	textfind:pascal+cross
+d2	00	04	00	6	pascal	Venus	inferred	textfind:pascal
+d2	00	04	40	6	pascal	Venus	inferred	textfind:pascal
+d2	00	06	00	6	pascal	Earth	inferred	textfind:pascal
+d2	00	06	40	10	pascal	Low Earth	inferred	textfind:pascal
+d2	00	06	4A	10	pascal	Lagrnge 1	inferred	textfind:pascal
+d2	00	06	54	10	pascal	Lagrnge 2	inferred	textfind:pascal
+d2	00	06	5E	9	pascal	The Moon	inferred	textfind:pascal
+d2	00	08	00	5	pascal	Mars	inferred	textfind:pascal
+d2	00	08	40	5	pascal	Mars	inferred	textfind:pascal
+d2	00	08	4A	7	pascal	Phobos	inferred	textfind:pascal
+d2	00	08	54	7	pascal	Deimos	inferred	textfind:pascal
+d2	00	0A	00	8	pascal	Jupiter	inferred	textfind:pascal
+d2	00	0A	40	8	pascal	Jupiter	inferred	textfind:pascal
+d2	00	0A	4A	10	pascal	Almaltheo	inferred	textfind:pascal
+d2	00	0A	5E	7	pascal	Europa	inferred	textfind:pascal
+d2	00	0A	68	9	pascal	Ganymede	inferred	textfind:pascal
+d2	00	0A	72	9	pascal	Callisto	inferred	textfind:pascal
+d2	00	0A	7C	5	pascal	Leda	inferred	textfind:pascal
+d2	00	0A	86	8	pascal	Himalia	inferred	textfind:pascal
+d2	00	0A	90	6	pascal	Elara	inferred	textfind:pascal
+d2	00	0A	9A	9	pascal	Lysithea	inferred	textfind:pascal
+d2	00	0A	A4	7	pascal	Ananke	inferred	textfind:pascal
+d2	00	0A	AE	6	pascal	Carme	inferred	textfind:pascal
+d2	00	0A	B8	9	pascal	Pasiphae	inferred	textfind:pascal
+d2	00	0A	C2	7	pascal	Sinope	inferred	textfind:pascal
+d2	00	0C	00	7	pascal	Saturn	inferred	textfind:pascal
+d2	00	0C	40	7	pascal	Saturn	inferred	textfind:pascal
+d2	00	0C	4A	6	pascal	Janus	inferred	textfind:pascal
+d2	00	0C	54	6	pascal	Mimas	inferred	textfind:pascal
+d2	00	0C	5E	10	pascal	Enceladus	inferred	textfind:pascal
+d2	00	0C	68	7	pascal	Tethys	inferred	textfind:pascal
+d2	00	0C	72	6	pascal	Dione	inferred	textfind:pascal
+d2	00	0C	7C	5	pascal	Rhea	inferred	textfind:pascal
+d2	00	0C	86	6	pascal	Titan	inferred	textfind:pascal
+d2	00	0C	90	9	pascal	Hyperion	inferred	textfind:pascal
+d2	00	0C	9A	8	pascal	Iapetus	inferred	textfind:pascal
+d2	00	0C	A4	7	pascal	Phoebe	inferred	textfind:pascal
+d2	00	0E	00	7	pascal	Uranus	inferred	textfind:pascal
+d2	00	0E	40	7	pascal	Uranus	inferred	textfind:pascal
+d2	00	0E	4A	8	pascal	Miranda	inferred	textfind:pascal
+d2	00	0E	54	6	pascal	Ariel	inferred	textfind:pascal
+d2	00	0E	5E	8	pascal	Umbriel	inferred	textfind:pascal
+d2	00	0E	68	8	pascal	Titania	inferred	textfind:pascal
+d2	00	0E	72	7	pascal	Oberon	inferred	textfind:pascal
+d2	01	00	00	8	pascal	Neptune	inferred	textfind:pascal
+d2	01	00	40	8	pascal	Neptune	inferred	textfind:pascal
+d2	01	00	4A	7	pascal	Triton	inferred	textfind:pascal
+d2	01	00	54	7	pascal	Nereid	inferred	textfind:pascal
+d2	01	02	00	6	pascal	Pluto	inferred	textfind:pascal
+d2	01	02	40	6	pascal	Pluto	inferred	textfind:pascal
+d2	01	02	4A	7	pascal	Charon	inferred	textfind:pascal
+d2	01	04	00	8	pascal	Command	inferred	textfind:pascal
+d2	01	04	40	10	pascal	Logistics	inferred	textfind:pascal
+d2	01	04	80	14	pascal	Station Power	inferred	textfind:pascal
+d2	01	04	C0	7	pascal	Life A	inferred	textfind:pascal
+d2	01	05	00	7	pascal	Life B	inferred	textfind:pascal
+d2	01	05	40	9	pascal	Life LH2	inferred	textfind:pascal
+d2	01	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
+d2	01	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
+d2	01	06	00	15	pascal	Long Connector	inferred	textfind:pascal
+d2	01	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
+d2	01	06	70	4	lo	HIJK	inferred	textfind:lo
+d2	01	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	01	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
+d2	01	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
+d2	01	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
+d2	01	07	40	15	pascal	Weather Center	inferred	textfind:pascal
+d2	01	07	80	13	pascal	Computer Lab	inferred	textfind:pascal
+d2	01	07	C0	15	pascal	Communications	inferred	textfind:pascal
+d2	01	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
+d2	01	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
+d2	01	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
+d2	01	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
+d2	01	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	01	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
+d2	01	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
+d2	01	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
+d2	01	09	C0	9	pascal	SpaceTug	inferred	textfind:pascal
+d2	01	0A	00	17	pascal	Space Alloys Lab	inferred	textfind:pascal
+d2	01	0A	40	16	pascal	Fabrication Lab	inferred	textfind:pascal
+d2	01	0A	80	18	pascal	Building Platform	inferred	textfind:pascal
+d2	01	0A	C0	15	pascal	Space Hospital	inferred	textfind:pascal
+d2	01	0B	00	9	pascal	Dry Dock	inferred	textfind:pascal
+d2	01	0B	40	16	pascal	Settlement Life	inferred	textfind:pascal
+d2	01	0B	80	17	pascal	Settlement Power	inferred	textfind:pascal
+d2	01	0B	C0	15	pascal	Mine/Ore Benef	inferred	textfind:pascal
+d2	01	0C	00	12	pascal	Mass Driver	inferred	textfind:pascal
+d2	01	0C	40	8	pascal	Catcher	inferred	textfind:pascal
+d2	01	0C	80	16	pascal	Materials Plant	inferred	textfind:pascal
+d2	01	0C	C0	18	pascal	Fabrication Plant	inferred	textfind:pascal
+d2	01	0D	00	13	pascal	Space Colony	inferred	textfind:pascal
+d2	01	0D	40	17	pascal	Jupiter Explorer	inferred	textfind:pascal
+d2	01	0D	80	16	pascal	Propulsion Unit	inferred	textfind:pascal
+d2	01	0D	C0	6	pascal	Probe	inferred	textfind:pascal
+d2	02	02	00	7	pascal	Energy	inferred	textfind:pascal
+d2	02	02	40	9	pascal	Sciences	inferred	textfind:pascal
+d2	02	02	80	8	pascal	Physics	inferred	textfind:pascal
+d2	02	02	C0	12	pascal	Information	inferred	textfind:pascal
+d2	02	03	00	15	pascal	Communications	inferred	textfind:pascal
+d2	02	03	40	14	pascal	Entertainment	inferred	textfind:pascal
+d2	02	03	80	10	pascal	Resources	inferred	textfind:pascal
+d2	02	03	C0	9	pascal	Forestry	inferred	textfind:pascal
+d2	02	04	00	12	pascal	Agriculture	inferred	textfind:pascal
+d2	02	04	40	8	pascal	Biology	inferred	textfind:pascal
+d2	02	04	80	14	pascal	Pharmaceutics	inferred	textfind:pascal
+d2	02	04	C0	8	pascal	Medical	inferred	textfind:pascal
+d2	02	05	00	10	pascal	Transport	inferred	textfind:pascal
+d2	02	05	40	10	pascal	Materials	inferred	textfind:pascal
+d2	02	05	80	12	pascal	Fabrication	inferred	textfind:pascal
+d2	02	05	C0	13	pascal	Construction	inferred	textfind:pascal
+d2	02	06	00	11	pascal	Enterprise	inferred	textfind:pascal
+d2	02	06	10	9	pascal	Columbia	inferred	textfind:pascal
+d2	02	06	20	14	pascal	Challenger 7 	inferred	textfind:pascal
+d2	02	06	30	10	pascal	Discovery	inferred	textfind:pascal
+d2	02	06	40	9	pascal	Atlantis	inferred	textfind:pascal
+d2	02	06	50	8	pascal	America	inferred	textfind:pascal
+d2	02	06	60	9	pascal	Explorer	inferred	textfind:pascal
+d2	02	06	70	13	pascal	Constitution	inferred	textfind:pascal
+d2	02	06	80	7	pascal	Halley	inferred	textfind:pascal
+d2	02	06	90	6	pascal	Eagle	inferred	textfind:pascal
+d2	02	06	A0	14	pascal	Constellation	inferred	textfind:pascal
+d2	02	06	B0	9	pascal	Frontier	inferred	textfind:pascal
+d2	02	06	C0	8	pascal	Courier	inferred	textfind:pascal
+d2	02	06	D0	9	pascal	Endeavor	inferred	textfind:pascal
+d2	02	06	E0	8	pascal	Phoenix	inferred	textfind:pascal
+d2	02	06	F0	7	pascal	Ranger	inferred	textfind:pascal
+d2	02	07	00	8	pascal	Liberty	inferred	textfind:pascal
+d2	02	07	10	9	pascal	Plymouth	inferred	textfind:pascal
+d2	02	07	20	8	pascal	Pacific	inferred	textfind:pascal
+d2	02	07	30	9	pascal	Atlantic	inferred	textfind:pascal
+d2	02	07	40	9	pascal	Farragut	inferred	textfind:pascal
+d2	02	07	50	6	pascal	Tycho	inferred	textfind:pascal
+d2	02	07	60	8	pascal	Journey	inferred	textfind:pascal
+d2	02	07	70	8	pascal	Horizon	inferred	textfind:pascal
+d2	03	02	00	11	pascal	New Player	inferred	textfind:pascal
+d2	03	04	80	11	pascal	New Player	inferred	textfind:pascal
+d2	03	07	00	11	pascal	New Player	inferred	textfind:pascal
+d2	03	09	80	11	pascal	New Player	inferred	textfind:pascal
+d2	03	0C	00	43	pascal	You have two years to build a space statio	inferred	textfind:pascal
+d2	03	0C	2B	169	lo	n in Earth Orbit.  *After developing a steady income, research for technology points.  *Space Director with the most technology points by Spring 1998 declared winner.  *	inferred	textfind:lo
+d2	05	00	00	9	pascal	Dry Dock	inferred	textfind:pascal
+d2	05	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	05	02	00	8	pascal	Mercury	inferred	textfind:pascal
+d2	05	02	40	8	pascal	Mercury	inferred	textfind:pascal
+d2	05	02	F8	222	pascal	First to build a Lunar Mining Settlement wins!  You will have to mount a research effort to attain tech levels for Settlement Life, Power, Mine/Ore and Mass Driver cargo modules.  Use Cargoliners to deliver cargo to moon.	inferred	textfind:pascal+cross
+d2	05	04	00	6	pascal	Venus	inferred	textfind:pascal
+d2	05	04	40	6	pascal	Venus	inferred	textfind:pascal
+d2	05	06	00	6	pascal	Earth	inferred	textfind:pascal
+d2	05	06	40	10	pascal	Low Earth	inferred	textfind:pascal
+d2	05	06	4A	10	pascal	Lagrnge 1	inferred	textfind:pascal
+d2	05	06	54	9	pascal	Lagrnge2	inferred	textfind:pascal
+d2	05	06	5E	9	pascal	The Moon	inferred	textfind:pascal
+d2	05	08	00	5	pascal	Mars	inferred	textfind:pascal
+d2	05	08	40	5	pascal	Mars	inferred	textfind:pascal
+d2	05	08	4A	7	pascal	Phobos	inferred	textfind:pascal
+d2	05	08	54	7	pascal	Deimos	inferred	textfind:pascal
+d2	05	0A	00	8	pascal	Jupiter	inferred	textfind:pascal
+d2	05	0A	40	8	pascal	Jupiter	inferred	textfind:pascal
+d2	05	0A	4A	10	pascal	Almaltheo	inferred	textfind:pascal
+d2	05	0A	5E	7	pascal	Europa	inferred	textfind:pascal
+d2	05	0A	68	9	pascal	Ganymede	inferred	textfind:pascal
+d2	05	0A	72	9	pascal	Callisto	inferred	textfind:pascal
+d2	05	0A	7C	5	pascal	Leda	inferred	textfind:pascal
+d2	05	0A	86	8	pascal	Himalia	inferred	textfind:pascal
+d2	05	0A	90	6	pascal	Elara	inferred	textfind:pascal
+d2	05	0A	9A	9	pascal	Lysithea	inferred	textfind:pascal
+d2	05	0A	A4	7	pascal	Ananke	inferred	textfind:pascal
+d2	05	0A	AE	6	pascal	Carme	inferred	textfind:pascal
+d2	05	0A	B8	9	pascal	Pasiphae	inferred	textfind:pascal
+d2	05	0A	C2	7	pascal	Sinope	inferred	textfind:pascal
+d2	05	0C	00	7	pascal	Saturn	inferred	textfind:pascal
+d2	05	0C	40	7	pascal	Saturn	inferred	textfind:pascal
+d2	05	0C	4A	6	pascal	Janus	inferred	textfind:pascal
+d2	05	0C	54	6	pascal	Mimas	inferred	textfind:pascal
+d2	05	0C	5E	10	pascal	Enceladus	inferred	textfind:pascal
+d2	05	0C	68	7	pascal	Tethys	inferred	textfind:pascal
+d2	05	0C	72	6	pascal	Dione	inferred	textfind:pascal
+d2	05	0C	7C	5	pascal	Rhea	inferred	textfind:pascal
+d2	05	0C	86	6	pascal	Titan	inferred	textfind:pascal
+d2	05	0C	90	9	pascal	Hyperion	inferred	textfind:pascal
+d2	05	0C	9A	8	pascal	Iapetus	inferred	textfind:pascal
+d2	05	0C	A4	7	pascal	Phoebe	inferred	textfind:pascal
+d2	05	0E	00	7	pascal	Uranus	inferred	textfind:pascal
+d2	05	0E	40	7	pascal	Uranus	inferred	textfind:pascal
+d2	05	0E	4A	8	pascal	Miranda	inferred	textfind:pascal
+d2	05	0E	54	6	pascal	Ariel	inferred	textfind:pascal
+d2	05	0E	5E	8	pascal	Umbriel	inferred	textfind:pascal
+d2	05	0E	68	8	pascal	Titania	inferred	textfind:pascal
+d2	05	0E	72	7	pascal	Oberon	inferred	textfind:pascal
+d2	06	00	00	8	pascal	Neptune	inferred	textfind:pascal
+d2	06	00	40	8	pascal	Neptune	inferred	textfind:pascal
+d2	06	00	4A	7	pascal	Triton	inferred	textfind:pascal
+d2	06	00	54	7	pascal	Nereid	inferred	textfind:pascal
+d2	06	02	00	6	pascal	Pluto	inferred	textfind:pascal
+d2	06	02	40	6	pascal	Pluto	inferred	textfind:pascal
+d2	06	02	4A	7	pascal	Charon	inferred	textfind:pascal
+d2	06	04	00	8	pascal	Command	inferred	textfind:pascal
+d2	06	04	40	10	pascal	Logistics	inferred	textfind:pascal
+d2	06	04	80	14	pascal	Station Power	inferred	textfind:pascal
+d2	06	04	C0	7	pascal	Life A	inferred	textfind:pascal
+d2	06	05	00	7	pascal	Life B	inferred	textfind:pascal
+d2	06	05	40	9	pascal	Life LH2	inferred	textfind:pascal
+d2	06	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
+d2	06	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
+d2	06	06	00	15	pascal	Long Connector	inferred	textfind:pascal
+d2	06	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
+d2	06	06	70	4	lo	HIJK	inferred	textfind:lo
+d2	06	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	06	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
+d2	06	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
+d2	06	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
+d2	06	07	40	15	pascal	Weather Center	inferred	textfind:pascal
+d2	06	07	80	13	pascal	Computer Lab	inferred	textfind:pascal
+d2	06	07	C0	15	pascal	Communications	inferred	textfind:pascal
+d2	06	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
+d2	06	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
+d2	06	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
+d2	06	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
+d2	06	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	06	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
+d2	06	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
+d2	06	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
+d2	06	09	C0	9	pascal	SpaceTug	inferred	textfind:pascal
+d2	06	0A	00	17	pascal	Space Alloys Lab	inferred	textfind:pascal
+d2	06	0A	40	16	pascal	Fabrication Lab	inferred	textfind:pascal
+d2	06	0A	80	18	pascal	Building Platform	inferred	textfind:pascal
+d2	06	0A	C0	15	pascal	Space Hospital	inferred	textfind:pascal
+d2	06	0B	00	9	pascal	Dry Dock	inferred	textfind:pascal
+d2	06	0B	40	16	pascal	Settlement Life	inferred	textfind:pascal
+d2	06	0B	80	17	pascal	Settlement Power	inferred	textfind:pascal
+d2	06	0B	C0	15	pascal	Mine/Ore Benef	inferred	textfind:pascal
+d2	06	0C	00	12	pascal	Mass Driver	inferred	textfind:pascal
+d2	06	0C	40	8	pascal	Catcher	inferred	textfind:pascal
+d2	06	0C	80	16	pascal	Materials Plant	inferred	textfind:pascal
+d2	06	0C	C0	18	pascal	Fabrication Plant	inferred	textfind:pascal
+d2	06	0D	00	13	pascal	Space Colony	inferred	textfind:pascal
+d2	06	0D	40	17	pascal	Jupiter Explorer	inferred	textfind:pascal
+d2	06	0D	80	16	pascal	Propulsion Unit	inferred	textfind:pascal
+d2	06	0D	C0	6	pascal	Probe	inferred	textfind:pascal
+d2	07	02	00	7	pascal	Energy	inferred	textfind:pascal
+d2	07	02	40	9	pascal	Sciences	inferred	textfind:pascal
+d2	07	02	80	8	pascal	Physics	inferred	textfind:pascal
+d2	07	02	C0	12	pascal	Information	inferred	textfind:pascal
+d2	07	03	00	15	pascal	Communications	inferred	textfind:pascal
+d2	07	03	40	14	pascal	Entertainment	inferred	textfind:pascal
+d2	07	03	80	10	pascal	Resources	inferred	textfind:pascal
+d2	07	03	C0	9	pascal	Forestry	inferred	textfind:pascal
+d2	07	04	00	12	pascal	Agriculture	inferred	textfind:pascal
+d2	07	04	40	8	pascal	Biology	inferred	textfind:pascal
+d2	07	04	80	14	pascal	Pharmaceutics	inferred	textfind:pascal
+d2	07	04	C0	8	pascal	Medical	inferred	textfind:pascal
+d2	07	05	00	10	pascal	Transport	inferred	textfind:pascal
+d2	07	05	40	10	pascal	Materials	inferred	textfind:pascal
+d2	07	05	80	12	pascal	Fabrication	inferred	textfind:pascal
+d2	07	05	C0	13	pascal	Construction	inferred	textfind:pascal
+d2	07	06	00	11	pascal	Enterprise	inferred	textfind:pascal
+d2	07	06	10	9	pascal	Columbia	inferred	textfind:pascal
+d2	07	06	20	14	pascal	Challenger 7 	inferred	textfind:pascal
+d2	07	06	30	10	pascal	Discovery	inferred	textfind:pascal
+d2	07	06	40	9	pascal	Atlantis	inferred	textfind:pascal
+d2	07	06	50	8	pascal	America	inferred	textfind:pascal
+d2	07	06	60	9	pascal	Explorer	inferred	textfind:pascal
+d2	07	06	70	13	pascal	Constitution	inferred	textfind:pascal
+d2	07	06	80	7	pascal	Halley	inferred	textfind:pascal
+d2	07	06	90	6	pascal	Eagle	inferred	textfind:pascal
+d2	07	06	A0	14	pascal	Constellation	inferred	textfind:pascal
+d2	07	06	B0	9	pascal	Frontier	inferred	textfind:pascal
+d2	07	06	C0	8	pascal	Courier	inferred	textfind:pascal
+d2	07	06	D0	9	pascal	Endeavor	inferred	textfind:pascal
+d2	07	06	E0	8	pascal	Phoenix	inferred	textfind:pascal
+d2	07	06	F0	7	pascal	Ranger	inferred	textfind:pascal
+d2	07	07	00	8	pascal	Liberty	inferred	textfind:pascal
+d2	07	07	10	9	pascal	Plymouth	inferred	textfind:pascal
+d2	07	07	20	8	pascal	Pacific	inferred	textfind:pascal
+d2	07	07	30	9	pascal	Atlantic	inferred	textfind:pascal
+d2	07	07	40	9	pascal	Farragut	inferred	textfind:pascal
+d2	07	07	50	6	pascal	Tycho	inferred	textfind:pascal
+d2	07	07	60	8	pascal	Journey	inferred	textfind:pascal
+d2	07	07	70	8	pascal	Horizon	inferred	textfind:pascal
+d2	08	02	00	11	pascal	New Player	inferred	textfind:pascal
+d2	08	04	80	11	pascal	New Player	inferred	textfind:pascal
+d2	08	07	00	11	pascal	New Player	inferred	textfind:pascal
+d2	08	09	80	11	pascal	New Player	inferred	textfind:pascal
+d2	08	0C	00	43	pascal	First to build a Dry Dock in Low Earth Orb	inferred	textfind:pascal
+d2	08	0C	2B	202	lo	it wins!  *Focus research efforts in Construction to attain tech levels for Dry Dock cargo modules.  *In future missions, the Dry Dock will serve as a base to build Cargoliners and Jupiter Explorers.  *	inferred	textfind:lo
+d2	0A	00	00	9	pascal	Shuttle!	inferred	textfind:pascal
+d2	0A	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	0A	02	00	8	pascal	Mercury	inferred	textfind:pascal
+d2	0A	02	40	8	pascal	Mercury	inferred	textfind:pascal
+d2	0A	02	F8	194	pascal	Use Space Shuttles to deliver modules to your space station.  Modules are scheduled on shuttles one turn in advance.  Space Director with most tech points at end of three years declared winner.	inferred	textfind:pascal+cross
+d2	0A	04	00	6	pascal	Venus	inferred	textfind:pascal
+d2	0A	04	40	6	pascal	Venus	inferred	textfind:pascal
+d2	0A	06	00	6	pascal	Earth	inferred	textfind:pascal
+d2	0A	06	40	10	pascal	Low Earth	inferred	textfind:pascal
+d2	0A	06	4A	10	pascal	Lagrnge 1	inferred	textfind:pascal
+d2	0A	06	54	9	pascal	Lagrnge2	inferred	textfind:pascal
+d2	0A	06	5E	9	pascal	The Moon	inferred	textfind:pascal
+d2	0A	08	00	5	pascal	Mars	inferred	textfind:pascal
+d2	0A	08	40	5	pascal	Mars	inferred	textfind:pascal
+d2	0A	08	4A	7	pascal	Phobos	inferred	textfind:pascal
+d2	0A	08	54	7	pascal	Deimos	inferred	textfind:pascal
+d2	0A	0A	00	8	pascal	Jupiter	inferred	textfind:pascal
+d2	0A	0A	40	8	pascal	Jupiter	inferred	textfind:pascal
+d2	0A	0A	4A	10	pascal	Almaltheo	inferred	textfind:pascal
+d2	0A	0A	5E	7	pascal	Europa	inferred	textfind:pascal
+d2	0A	0A	68	9	pascal	Ganymede	inferred	textfind:pascal
+d2	0A	0A	72	9	pascal	Callisto	inferred	textfind:pascal
+d2	0A	0A	7C	5	pascal	Leda	inferred	textfind:pascal
+d2	0A	0A	86	8	pascal	Himalia	inferred	textfind:pascal
+d2	0A	0A	90	6	pascal	Elara	inferred	textfind:pascal
+d2	0A	0A	9A	9	pascal	Lysithea	inferred	textfind:pascal
+d2	0A	0A	A4	7	pascal	Ananke	inferred	textfind:pascal
+d2	0A	0A	AE	6	pascal	Carme	inferred	textfind:pascal
+d2	0A	0A	B8	9	pascal	Pasiphae	inferred	textfind:pascal
+d2	0A	0A	C2	7	pascal	Sinope	inferred	textfind:pascal
+d2	0A	0C	00	7	pascal	Saturn	inferred	textfind:pascal
+d2	0A	0C	40	7	pascal	Saturn	inferred	textfind:pascal
+d2	0A	0C	4A	6	pascal	Janus	inferred	textfind:pascal
+d2	0A	0C	54	6	pascal	Mimas	inferred	textfind:pascal
+d2	0A	0C	5E	10	pascal	Enceladus	inferred	textfind:pascal
+d2	0A	0C	68	7	pascal	Tethys	inferred	textfind:pascal
+d2	0A	0C	72	6	pascal	Dione	inferred	textfind:pascal
+d2	0A	0C	7C	5	pascal	Rhea	inferred	textfind:pascal
+d2	0A	0C	86	6	pascal	Titan	inferred	textfind:pascal
+d2	0A	0C	90	9	pascal	Hyperion	inferred	textfind:pascal
+d2	0A	0C	9A	8	pascal	Iapetus	inferred	textfind:pascal
+d2	0A	0C	A4	7	pascal	Phoebe	inferred	textfind:pascal
+d2	0A	0E	00	7	pascal	Uranus	inferred	textfind:pascal
+d2	0A	0E	40	7	pascal	Uranus	inferred	textfind:pascal
+d2	0A	0E	4A	8	pascal	Miranda	inferred	textfind:pascal
+d2	0A	0E	54	6	pascal	Ariel	inferred	textfind:pascal
+d2	0A	0E	5E	8	pascal	Umbriel	inferred	textfind:pascal
+d2	0A	0E	68	8	pascal	Titania	inferred	textfind:pascal
+d2	0A	0E	72	7	pascal	Oberon	inferred	textfind:pascal
+d2	0B	00	00	8	pascal	Neptune	inferred	textfind:pascal
+d2	0B	00	40	8	pascal	Neptune	inferred	textfind:pascal
+d2	0B	00	4A	7	pascal	Triton	inferred	textfind:pascal
+d2	0B	00	54	7	pascal	Nereid	inferred	textfind:pascal
+d2	0B	02	00	6	pascal	Pluto	inferred	textfind:pascal
+d2	0B	02	40	6	pascal	Pluto	inferred	textfind:pascal
+d2	0B	02	4A	7	pascal	Charon	inferred	textfind:pascal
+d2	0B	04	00	8	pascal	Command	inferred	textfind:pascal
+d2	0B	04	40	10	pascal	Logistics	inferred	textfind:pascal
+d2	0B	04	80	14	pascal	Station Power	inferred	textfind:pascal
+d2	0B	04	C0	7	pascal	Life A	inferred	textfind:pascal
+d2	0B	05	00	7	pascal	Life B	inferred	textfind:pascal
+d2	0B	05	40	9	pascal	Life LH2	inferred	textfind:pascal
+d2	0B	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
+d2	0B	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
+d2	0B	06	00	15	pascal	Long Connector	inferred	textfind:pascal
+d2	0B	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
+d2	0B	06	70	4	lo	HIJK	inferred	textfind:lo
+d2	0B	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	0B	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
+d2	0B	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
+d2	0B	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
+d2	0B	07	40	15	pascal	Weather Center	inferred	textfind:pascal
+d2	0B	07	80	13	pascal	Computer Lab	inferred	textfind:pascal
+d2	0B	07	C0	15	pascal	Communications	inferred	textfind:pascal
+d2	0B	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
+d2	0B	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
+d2	0B	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
+d2	0B	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
+d2	0B	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	0B	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
+d2	0B	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
+d2	0B	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
+d2	0B	09	C0	9	pascal	SpaceTug	inferred	textfind:pascal
+d2	0B	0A	00	17	pascal	Space Alloys Lab	inferred	textfind:pascal
+d2	0B	0A	40	16	pascal	Fabrication Lab	inferred	textfind:pascal
+d2	0B	0A	80	18	pascal	Building Platform	inferred	textfind:pascal
+d2	0B	0A	C0	15	pascal	Space Hospital	inferred	textfind:pascal
+d2	0B	0B	00	9	pascal	Dry Dock	inferred	textfind:pascal
+d2	0B	0B	40	16	pascal	Settlement Life	inferred	textfind:pascal
+d2	0B	0B	80	17	pascal	Settlement Power	inferred	textfind:pascal
+d2	0B	0B	C0	15	pascal	Mine/Ore Benef	inferred	textfind:pascal
+d2	0B	0C	00	12	pascal	Mass Driver	inferred	textfind:pascal
+d2	0B	0C	40	8	pascal	Catcher	inferred	textfind:pascal
+d2	0B	0C	80	16	pascal	Materials Plant	inferred	textfind:pascal
+d2	0B	0C	C0	18	pascal	Fabrication Plant	inferred	textfind:pascal
+d2	0B	0D	00	13	pascal	Space Colony	inferred	textfind:pascal
+d2	0B	0D	40	17	pascal	Jupiter Explorer	inferred	textfind:pascal
+d2	0B	0D	80	16	pascal	Propulsion Unit	inferred	textfind:pascal
+d2	0B	0D	C0	6	pascal	Probe	inferred	textfind:pascal
+d2	0C	02	00	7	pascal	Energy	inferred	textfind:pascal
+d2	0C	02	40	9	pascal	Sciences	inferred	textfind:pascal
+d2	0C	02	80	8	pascal	Physics	inferred	textfind:pascal
+d2	0C	02	C0	12	pascal	Information	inferred	textfind:pascal
+d2	0C	03	00	15	pascal	Communications	inferred	textfind:pascal
+d2	0C	03	40	14	pascal	Entertainment	inferred	textfind:pascal
+d2	0C	03	80	10	pascal	Resources	inferred	textfind:pascal
+d2	0C	03	C0	9	pascal	Forestry	inferred	textfind:pascal
+d2	0C	04	00	12	pascal	Agriculture	inferred	textfind:pascal
+d2	0C	04	40	8	pascal	Biology	inferred	textfind:pascal
+d2	0C	04	80	14	pascal	Pharmaceutics	inferred	textfind:pascal
+d2	0C	04	C0	8	pascal	Medical	inferred	textfind:pascal
+d2	0C	05	00	10	pascal	Transport	inferred	textfind:pascal
+d2	0C	05	40	10	pascal	Materials	inferred	textfind:pascal
+d2	0C	05	80	12	pascal	Fabrication	inferred	textfind:pascal
+d2	0C	05	C0	13	pascal	Construction	inferred	textfind:pascal
+d2	0C	06	00	11	pascal	Enterprise	inferred	textfind:pascal
+d2	0C	06	10	9	pascal	Columbia	inferred	textfind:pascal
+d2	0C	06	20	14	pascal	Challenger 7 	inferred	textfind:pascal
+d2	0C	06	30	10	pascal	Discovery	inferred	textfind:pascal
+d2	0C	06	40	9	pascal	Atlantis	inferred	textfind:pascal
+d2	0C	06	50	8	pascal	America	inferred	textfind:pascal
+d2	0C	06	60	9	pascal	Explorer	inferred	textfind:pascal
+d2	0C	06	70	13	pascal	Constitution	inferred	textfind:pascal
+d2	0C	06	80	7	pascal	Halley	inferred	textfind:pascal
+d2	0C	06	90	6	pascal	Eagle	inferred	textfind:pascal
+d2	0C	06	A0	14	pascal	Constellation	inferred	textfind:pascal
+d2	0C	06	B0	9	pascal	Frontier	inferred	textfind:pascal
+d2	0C	06	C0	8	pascal	Courier	inferred	textfind:pascal
+d2	0C	06	D0	9	pascal	Endeavor	inferred	textfind:pascal
+d2	0C	06	E0	8	pascal	Phoenix	inferred	textfind:pascal
+d2	0C	06	F0	7	pascal	Ranger	inferred	textfind:pascal
+d2	0C	07	00	8	pascal	Liberty	inferred	textfind:pascal
+d2	0C	07	10	9	pascal	Plymouth	inferred	textfind:pascal
+d2	0C	07	20	8	pascal	Pacific	inferred	textfind:pascal
+d2	0C	07	30	9	pascal	Atlantic	inferred	textfind:pascal
+d2	0C	07	40	9	pascal	Farragut	inferred	textfind:pascal
+d2	0C	07	50	6	pascal	Tycho	inferred	textfind:pascal
+d2	0C	07	60	8	pascal	Journey	inferred	textfind:pascal
+d2	0C	07	70	8	pascal	Horizon	inferred	textfind:pascal
+d2	0D	02	00	11	pascal	New Player	inferred	textfind:pascal
+d2	0D	04	80	11	pascal	New Player	inferred	textfind:pascal
+d2	0D	07	00	11	pascal	New Player	inferred	textfind:pascal
+d2	0D	09	80	11	pascal	New Player	inferred	textfind:pascal
+d2	0D	0C	00	43	pascal	Use Space Shuttles to deliver modules to y	inferred	textfind:pascal
+d2	0D	0C	2B	178	lo	our stations in Earth orbit.  *Modules are scheduled on shuttles at least one turn in advance.  *Space Director with the most technology points by Spring 2000 declared winner.  *	inferred	textfind:lo
+d2	0F	00	00	12	pascal	Mars Rescue	inferred	textfind:pascal
+d2	0F	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	0F	02	00	8	pascal	Mercury	inferred	textfind:pascal
+d2	0F	02	40	8	pascal	Mercury	inferred	textfind:pascal
+d2	0F	04	00	6	pascal	Venus	inferred	textfind:pascal
+d2	0F	04	40	6	pascal	Venus	inferred	textfind:pascal
+d2	0F	06	00	6	pascal	Earth	inferred	textfind:pascal
+d2	0F	06	40	10	pascal	Low Earth	inferred	textfind:pascal
+d2	0F	06	4A	10	pascal	Lagrnge 1	inferred	textfind:pascal
+d2	0F	06	54	9	pascal	Lagrnge2	inferred	textfind:pascal
+d2	0F	06	5E	9	pascal	The Moon	inferred	textfind:pascal
+d2	0F	08	00	5	pascal	Mars	inferred	textfind:pascal
+d2	0F	08	40	5	pascal	Mars	inferred	textfind:pascal
+d2	0F	08	4A	7	pascal	Phobos	inferred	textfind:pascal
+d2	0F	08	54	7	pascal	Deimos	inferred	textfind:pascal
+d2	0F	0A	00	8	pascal	Jupiter	inferred	textfind:pascal
+d2	0F	0A	40	8	pascal	Jupiter	inferred	textfind:pascal
+d2	0F	0A	4A	10	pascal	Almaltheo	inferred	textfind:pascal
+d2	0F	0A	5E	7	pascal	Europa	inferred	textfind:pascal
+d2	0F	0A	68	9	pascal	Ganymede	inferred	textfind:pascal
+d2	0F	0A	72	9	pascal	Callisto	inferred	textfind:pascal
+d2	0F	0A	7C	5	pascal	Leda	inferred	textfind:pascal
+d2	0F	0A	86	8	pascal	Himalia	inferred	textfind:pascal
+d2	0F	0A	90	6	pascal	Elara	inferred	textfind:pascal
+d2	0F	0A	9A	9	pascal	Lysithea	inferred	textfind:pascal
+d2	0F	0A	A4	7	pascal	Ananke	inferred	textfind:pascal
+d2	0F	0A	AE	6	pascal	Carme	inferred	textfind:pascal
+d2	0F	0A	B8	9	pascal	Pasiphae	inferred	textfind:pascal
+d2	0F	0A	C2	7	pascal	Sinope	inferred	textfind:pascal
+d2	0F	0C	00	7	pascal	Saturn	inferred	textfind:pascal
+d2	0F	0C	40	7	pascal	Saturn	inferred	textfind:pascal
+d2	0F	0C	4A	6	pascal	Janus	inferred	textfind:pascal
+d2	0F	0C	54	6	pascal	Mimas	inferred	textfind:pascal
+d2	0F	0C	5E	10	pascal	Enceladus	inferred	textfind:pascal
+d2	0F	0C	68	7	pascal	Tethys	inferred	textfind:pascal
+d2	0F	0C	72	6	pascal	Dione	inferred	textfind:pascal
+d2	0F	0C	7C	5	pascal	Rhea	inferred	textfind:pascal
+d2	0F	0C	86	6	pascal	Titan	inferred	textfind:pascal
+d2	0F	0C	90	9	pascal	Hyperion	inferred	textfind:pascal
+d2	0F	0C	9A	8	pascal	Iapetus	inferred	textfind:pascal
+d2	0F	0C	A4	7	pascal	Phoebe	inferred	textfind:pascal
+d2	0F	0E	00	7	pascal	Uranus	inferred	textfind:pascal
+d2	0F	0E	40	7	pascal	Uranus	inferred	textfind:pascal
+d2	0F	0E	4A	8	pascal	Miranda	inferred	textfind:pascal
+d2	0F	0E	54	6	pascal	Ariel	inferred	textfind:pascal
+d2	0F	0E	5E	8	pascal	Umbriel	inferred	textfind:pascal
+d2	0F	0E	68	8	pascal	Titania	inferred	textfind:pascal
+d2	0F	0E	72	7	pascal	Oberon	inferred	textfind:pascal
+d2	10	00	00	8	pascal	Neptune	inferred	textfind:pascal
+d2	10	00	40	8	pascal	Neptune	inferred	textfind:pascal
+d2	10	00	4A	7	pascal	Triton	inferred	textfind:pascal
+d2	10	00	54	7	pascal	Nereid	inferred	textfind:pascal
+d2	10	02	00	6	pascal	Pluto	inferred	textfind:pascal
+d2	10	02	40	6	pascal	Pluto	inferred	textfind:pascal
+d2	10	02	4A	7	pascal	Charon	inferred	textfind:pascal
+d2	10	04	00	8	pascal	Command	inferred	textfind:pascal
+d2	10	04	40	10	pascal	Logistics	inferred	textfind:pascal
+d2	10	04	80	14	pascal	Station Power	inferred	textfind:pascal
+d2	10	04	C0	7	pascal	Life A	inferred	textfind:pascal
+d2	10	05	00	7	pascal	Life B	inferred	textfind:pascal
+d2	10	05	40	9	pascal	Life LH2	inferred	textfind:pascal
+d2	10	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
+d2	10	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
+d2	10	06	00	15	pascal	Long Connector	inferred	textfind:pascal
+d2	10	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
+d2	10	06	70	4	lo	HIJK	inferred	textfind:lo
+d2	10	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	10	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
+d2	10	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
+d2	10	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
+d2	10	07	40	15	pascal	Weather Center	inferred	textfind:pascal
+d2	10	07	80	13	pascal	Computer Lab	inferred	textfind:pascal
+d2	10	07	C0	15	pascal	Communications	inferred	textfind:pascal
+d2	10	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
+d2	10	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
+d2	10	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
+d2	10	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
+d2	10	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	10	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
+d2	10	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
+d2	10	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
+d2	10	09	C0	9	pascal	SpaceTug	inferred	textfind:pascal
+d2	10	0A	00	17	pascal	Space Alloys Lab	inferred	textfind:pascal
+d2	10	0A	40	16	pascal	Fabrication Lab	inferred	textfind:pascal
+d2	10	0A	80	18	pascal	Building Platform	inferred	textfind:pascal
+d2	10	0A	C0	15	pascal	Space Hospital	inferred	textfind:pascal
+d2	10	0B	00	9	pascal	Dry Dock	inferred	textfind:pascal
+d2	10	0B	40	16	pascal	Settlement Life	inferred	textfind:pascal
+d2	10	0B	80	17	pascal	Settlement Power	inferred	textfind:pascal
+d2	10	0B	C0	15	pascal	Mine/Ore Benef	inferred	textfind:pascal
+d2	10	0C	00	12	pascal	Mass Driver	inferred	textfind:pascal
+d2	10	0C	40	8	pascal	Catcher	inferred	textfind:pascal
+d2	10	0C	80	16	pascal	Materials Plant	inferred	textfind:pascal
+d2	10	0C	C0	18	pascal	Fabrication Plant	inferred	textfind:pascal
+d2	10	0D	00	13	pascal	Space Colony	inferred	textfind:pascal
+d2	10	0D	40	17	pascal	Jupiter Explorer	inferred	textfind:pascal
+d2	10	0D	80	16	pascal	Propulsion Unit	inferred	textfind:pascal
+d2	10	0D	C0	6	pascal	Probe	inferred	textfind:pascal
+d2	11	02	00	7	pascal	Energy	inferred	textfind:pascal
+d2	11	02	40	9	pascal	Sciences	inferred	textfind:pascal
+d2	11	02	80	8	pascal	Physics	inferred	textfind:pascal
+d2	11	02	C0	12	pascal	Information	inferred	textfind:pascal
+d2	11	03	00	15	pascal	Communications	inferred	textfind:pascal
+d2	11	03	40	14	pascal	Entertainment	inferred	textfind:pascal
+d2	11	03	80	10	pascal	Resources	inferred	textfind:pascal
+d2	11	03	C0	9	pascal	Forestry	inferred	textfind:pascal
+d2	11	04	00	12	pascal	Agriculture	inferred	textfind:pascal
+d2	11	04	40	8	pascal	Biology	inferred	textfind:pascal
+d2	11	04	80	14	pascal	Pharmaceutics	inferred	textfind:pascal
+d2	11	04	C0	8	pascal	Medical	inferred	textfind:pascal
+d2	11	05	00	10	pascal	Transport	inferred	textfind:pascal
+d2	11	05	40	10	pascal	Materials	inferred	textfind:pascal
+d2	11	05	80	12	pascal	Fabrication	inferred	textfind:pascal
+d2	11	05	C0	13	pascal	Construction	inferred	textfind:pascal
+d2	11	06	00	11	pascal	Enterprise	inferred	textfind:pascal
+d2	11	06	10	9	pascal	Columbia	inferred	textfind:pascal
+d2	11	06	20	14	pascal	Challenger 7 	inferred	textfind:pascal
+d2	11	06	30	10	pascal	Discovery	inferred	textfind:pascal
+d2	11	06	40	9	pascal	Atlantis	inferred	textfind:pascal
+d2	11	06	50	8	pascal	America	inferred	textfind:pascal
+d2	11	06	60	9	pascal	Explorer	inferred	textfind:pascal
+d2	11	06	70	13	pascal	Constitution	inferred	textfind:pascal
+d2	11	06	80	7	pascal	Halley	inferred	textfind:pascal
+d2	11	06	90	6	pascal	Eagle	inferred	textfind:pascal
+d2	11	06	A0	14	pascal	Constellation	inferred	textfind:pascal
+d2	11	06	B0	9	pascal	Frontier	inferred	textfind:pascal
+d2	11	06	C0	8	pascal	Courier	inferred	textfind:pascal
+d2	11	06	D0	9	pascal	Endeavor	inferred	textfind:pascal
+d2	11	06	E0	8	pascal	Phoenix	inferred	textfind:pascal
+d2	11	06	F0	7	pascal	Ranger	inferred	textfind:pascal
+d2	11	07	00	8	pascal	Liberty	inferred	textfind:pascal
+d2	11	07	10	9	pascal	Plymouth	inferred	textfind:pascal
+d2	11	07	20	8	pascal	Pacific	inferred	textfind:pascal
+d2	11	07	30	9	pascal	Atlantic	inferred	textfind:pascal
+d2	11	07	40	9	pascal	Farragut	inferred	textfind:pascal
+d2	11	07	50	6	pascal	Tycho	inferred	textfind:pascal
+d2	11	07	60	8	pascal	Journey	inferred	textfind:pascal
+d2	11	07	70	8	pascal	Horizon	inferred	textfind:pascal
+d2	12	02	00	11	pascal	New Player	inferred	textfind:pascal
+d2	12	04	80	11	pascal	New Player	inferred	textfind:pascal
+d2	12	07	00	11	pascal	New Player	inferred	textfind:pascal
+d2	12	09	80	11	pascal	New Player	inferred	textfind:pascal
+d2	12	0C	00	43	pascal	An explosion at the Mars 1 Settlement has 	inferred	textfind:pascal
+d2	12	0C	2B	223	lo	critically damaged their oxygen supply.  *There are many casualties.  The Federation recommends that a Space Hospital be built in Mars Orbit by Fall 1999.  *Each Space Director has been given 1000mcr to speed the rescue.  *	inferred	textfind:lo+cross
+d2	14	00	00	11	pascal	Lunar Base	inferred	textfind:pascal
+d2	14	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	14	02	00	8	pascal	Mercury	inferred	textfind:pascal
+d2	14	02	40	8	pascal	Mercury	inferred	textfind:pascal
+d2	14	02	F8	222	pascal	First to build a Lunar Mining Settlement wins!  You will have to mount a research effort to attain tech levels for Settlement Life, Power, Mine/Ore and Mass Driver cargo modules.  Use Cargoliners to deliver cargo to moon.	inferred	textfind:pascal+cross
+d2	14	04	00	6	pascal	Venus	inferred	textfind:pascal
+d2	14	04	40	6	pascal	Venus	inferred	textfind:pascal
+d2	14	06	00	6	pascal	Earth	inferred	textfind:pascal
+d2	14	06	40	10	pascal	Low Earth	inferred	textfind:pascal
+d2	14	06	4A	10	pascal	Lagrnge 1	inferred	textfind:pascal
+d2	14	06	54	9	pascal	Lagrnge2	inferred	textfind:pascal
+d2	14	06	5E	9	pascal	The Moon	inferred	textfind:pascal
+d2	14	08	00	5	pascal	Mars	inferred	textfind:pascal
+d2	14	08	40	5	pascal	Mars	inferred	textfind:pascal
+d2	14	08	4A	7	pascal	Phobos	inferred	textfind:pascal
+d2	14	08	54	7	pascal	Deimos	inferred	textfind:pascal
+d2	14	0A	00	8	pascal	Jupiter	inferred	textfind:pascal
+d2	14	0A	40	8	pascal	Jupiter	inferred	textfind:pascal
+d2	14	0A	4A	10	pascal	Almaltheo	inferred	textfind:pascal
+d2	14	0A	5E	7	pascal	Europa	inferred	textfind:pascal
+d2	14	0A	68	9	pascal	Ganymede	inferred	textfind:pascal
+d2	14	0A	72	9	pascal	Callisto	inferred	textfind:pascal
+d2	14	0A	7C	5	pascal	Leda	inferred	textfind:pascal
+d2	14	0A	86	8	pascal	Himalia	inferred	textfind:pascal
+d2	14	0A	90	6	pascal	Elara	inferred	textfind:pascal
+d2	14	0A	9A	9	pascal	Lysithea	inferred	textfind:pascal
+d2	14	0A	A4	7	pascal	Ananke	inferred	textfind:pascal
+d2	14	0A	AE	6	pascal	Carme	inferred	textfind:pascal
+d2	14	0A	B8	9	pascal	Pasiphae	inferred	textfind:pascal
+d2	14	0A	C2	7	pascal	Sinope	inferred	textfind:pascal
+d2	14	0C	00	7	pascal	Saturn	inferred	textfind:pascal
+d2	14	0C	40	7	pascal	Saturn	inferred	textfind:pascal
+d2	14	0C	4A	6	pascal	Janus	inferred	textfind:pascal
+d2	14	0C	54	6	pascal	Mimas	inferred	textfind:pascal
+d2	14	0C	5E	10	pascal	Enceladus	inferred	textfind:pascal
+d2	14	0C	68	7	pascal	Tethys	inferred	textfind:pascal
+d2	14	0C	72	6	pascal	Dione	inferred	textfind:pascal
+d2	14	0C	7C	5	pascal	Rhea	inferred	textfind:pascal
+d2	14	0C	86	6	pascal	Titan	inferred	textfind:pascal
+d2	14	0C	90	9	pascal	Hyperion	inferred	textfind:pascal
+d2	14	0C	9A	8	pascal	Iapetus	inferred	textfind:pascal
+d2	14	0C	A4	7	pascal	Phoebe	inferred	textfind:pascal
+d2	14	0E	00	7	pascal	Uranus	inferred	textfind:pascal
+d2	14	0E	40	7	pascal	Uranus	inferred	textfind:pascal
+d2	14	0E	4A	8	pascal	Miranda	inferred	textfind:pascal
+d2	14	0E	54	6	pascal	Ariel	inferred	textfind:pascal
+d2	14	0E	5E	8	pascal	Umbriel	inferred	textfind:pascal
+d2	14	0E	68	8	pascal	Titania	inferred	textfind:pascal
+d2	14	0E	72	7	pascal	Oberon	inferred	textfind:pascal
+d2	15	00	00	8	pascal	Neptune	inferred	textfind:pascal
+d2	15	00	40	8	pascal	Neptune	inferred	textfind:pascal
+d2	15	00	4A	7	pascal	Triton	inferred	textfind:pascal
+d2	15	00	54	7	pascal	Nereid	inferred	textfind:pascal
+d2	15	02	00	6	pascal	Pluto	inferred	textfind:pascal
+d2	15	02	40	6	pascal	Pluto	inferred	textfind:pascal
+d2	15	02	4A	7	pascal	Charon	inferred	textfind:pascal
+d2	15	04	00	8	pascal	Command	inferred	textfind:pascal
+d2	15	04	40	10	pascal	Logistics	inferred	textfind:pascal
+d2	15	04	80	14	pascal	Station Power	inferred	textfind:pascal
+d2	15	04	C0	7	pascal	Life A	inferred	textfind:pascal
+d2	15	05	00	7	pascal	Life B	inferred	textfind:pascal
+d2	15	05	40	9	pascal	Life LH2	inferred	textfind:pascal
+d2	15	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
+d2	15	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
+d2	15	06	00	15	pascal	Long Connector	inferred	textfind:pascal
+d2	15	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
+d2	15	06	70	4	lo	HIJK	inferred	textfind:lo
+d2	15	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	15	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
+d2	15	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
+d2	15	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
+d2	15	07	40	15	pascal	Weather Center	inferred	textfind:pascal
+d2	15	07	80	13	pascal	Computer Lab	inferred	textfind:pascal
+d2	15	07	C0	15	pascal	Communications	inferred	textfind:pascal
+d2	15	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
+d2	15	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
+d2	15	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
+d2	15	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
+d2	15	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	15	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
+d2	15	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
+d2	15	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
+d2	15	09	C0	9	pascal	SpaceTug	inferred	textfind:pascal
+d2	15	0A	00	17	pascal	Space Alloys Lab	inferred	textfind:pascal
+d2	15	0A	40	16	pascal	Fabrication Lab	inferred	textfind:pascal
+d2	15	0A	80	18	pascal	Building Platform	inferred	textfind:pascal
+d2	15	0A	C0	15	pascal	Space Hospital	inferred	textfind:pascal
+d2	15	0B	00	9	pascal	Dry Dock	inferred	textfind:pascal
+d2	15	0B	40	16	pascal	Settlement Life	inferred	textfind:pascal
+d2	15	0B	80	17	pascal	Settlement Power	inferred	textfind:pascal
+d2	15	0B	C0	15	pascal	Mine/Ore Benef	inferred	textfind:pascal
+d2	15	0C	00	12	pascal	Mass Driver	inferred	textfind:pascal
+d2	15	0C	40	8	pascal	Catcher	inferred	textfind:pascal
+d2	15	0C	80	16	pascal	Materials Plant	inferred	textfind:pascal
+d2	15	0C	C0	18	pascal	Fabrication Plant	inferred	textfind:pascal
+d2	15	0D	00	13	pascal	Space Colony	inferred	textfind:pascal
+d2	15	0D	40	17	pascal	Jupiter Explorer	inferred	textfind:pascal
+d2	15	0D	80	16	pascal	Propulsion Unit	inferred	textfind:pascal
+d2	15	0D	C0	6	pascal	Probe	inferred	textfind:pascal
+d2	16	02	00	7	pascal	Energy	inferred	textfind:pascal
+d2	16	02	40	9	pascal	Sciences	inferred	textfind:pascal
+d2	16	02	80	8	pascal	Physics	inferred	textfind:pascal
+d2	16	02	C0	12	pascal	Information	inferred	textfind:pascal
+d2	16	03	00	15	pascal	Communications	inferred	textfind:pascal
+d2	16	03	40	14	pascal	Entertainment	inferred	textfind:pascal
+d2	16	03	80	10	pascal	Resources	inferred	textfind:pascal
+d2	16	03	C0	9	pascal	Forestry	inferred	textfind:pascal
+d2	16	04	00	12	pascal	Agriculture	inferred	textfind:pascal
+d2	16	04	40	8	pascal	Biology	inferred	textfind:pascal
+d2	16	04	80	14	pascal	Pharmaceutics	inferred	textfind:pascal
+d2	16	04	C0	8	pascal	Medical	inferred	textfind:pascal
+d2	16	05	00	10	pascal	Transport	inferred	textfind:pascal
+d2	16	05	40	10	pascal	Materials	inferred	textfind:pascal
+d2	16	05	80	12	pascal	Fabrication	inferred	textfind:pascal
+d2	16	05	C0	13	pascal	Construction	inferred	textfind:pascal
+d2	16	06	00	11	pascal	Enterprise	inferred	textfind:pascal
+d2	16	06	10	9	pascal	Columbia	inferred	textfind:pascal
+d2	16	06	20	14	pascal	Challenger 7 	inferred	textfind:pascal
+d2	16	06	30	10	pascal	Discovery	inferred	textfind:pascal
+d2	16	06	40	9	pascal	Atlantis	inferred	textfind:pascal
+d2	16	06	50	8	pascal	America	inferred	textfind:pascal
+d2	16	06	60	9	pascal	Explorer	inferred	textfind:pascal
+d2	16	06	70	13	pascal	Constitution	inferred	textfind:pascal
+d2	16	06	80	7	pascal	Halley	inferred	textfind:pascal
+d2	16	06	90	6	pascal	Eagle	inferred	textfind:pascal
+d2	16	06	A0	14	pascal	Constellation	inferred	textfind:pascal
+d2	16	06	B0	9	pascal	Frontier	inferred	textfind:pascal
+d2	16	06	C0	8	pascal	Courier	inferred	textfind:pascal
+d2	16	06	D0	9	pascal	Endeavor	inferred	textfind:pascal
+d2	16	06	E0	8	pascal	Phoenix	inferred	textfind:pascal
+d2	16	06	F0	7	pascal	Ranger	inferred	textfind:pascal
+d2	16	07	00	8	pascal	Liberty	inferred	textfind:pascal
+d2	16	07	10	9	pascal	Plymouth	inferred	textfind:pascal
+d2	16	07	20	8	pascal	Pacific	inferred	textfind:pascal
+d2	16	07	30	9	pascal	Atlantic	inferred	textfind:pascal
+d2	16	07	40	9	pascal	Farragut	inferred	textfind:pascal
+d2	16	07	50	6	pascal	Tycho	inferred	textfind:pascal
+d2	16	07	60	8	pascal	Journey	inferred	textfind:pascal
+d2	16	07	70	8	pascal	Horizon	inferred	textfind:pascal
+d2	17	02	00	11	pascal	New Player	inferred	textfind:pascal
+d2	17	04	80	11	pascal	New Player	inferred	textfind:pascal
+d2	17	07	00	11	pascal	New Player	inferred	textfind:pascal
+d2	17	09	80	11	pascal	New Player	inferred	textfind:pascal
+d2	17	0C	00	43	pascal	First to build a lunar settlement wins!  *	inferred	textfind:pascal
+d2	17	0C	2B	177	lo	Research to attain tech levels for Settlement cargo modules.  Cargoliners deliver cargo to settlement site on the moon.  *Greater mission points for Fuel Bases and Ore Mines.  *	inferred	textfind:lo
+d2	19	00	00	13	pascal	Space Colony	inferred	textfind:pascal
+d2	19	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	19	02	00	8	pascal	Mercury	inferred	textfind:pascal
+d2	19	02	40	8	pascal	Mercury	inferred	textfind:pascal
+d2	19	02	F8	224	pascal	First to build an orbiting Space Colony wins!  You will have to mount a massive research effort.  Use CargoLiners to build Mining Settlements, Catchers, Materials and Fabrication Plants that deliver lunar ore to the colony.	inferred	textfind:pascal+cross
+d2	19	04	00	6	pascal	Venus	inferred	textfind:pascal
+d2	19	04	40	6	pascal	Venus	inferred	textfind:pascal
+d2	19	06	00	6	pascal	Earth	inferred	textfind:pascal
+d2	19	06	40	10	pascal	Low Earth	inferred	textfind:pascal
+d2	19	06	4A	10	pascal	Lagrnge 1	inferred	textfind:pascal
+d2	19	06	54	10	pascal	Lagrnge 2	inferred	textfind:pascal
+d2	19	06	5E	9	pascal	The Moon	inferred	textfind:pascal
+d2	19	08	00	5	pascal	Mars	inferred	textfind:pascal
+d2	19	08	40	5	pascal	Mars	inferred	textfind:pascal
+d2	19	08	4A	7	pascal	Phobos	inferred	textfind:pascal
+d2	19	08	54	7	pascal	Deimos	inferred	textfind:pascal
+d2	19	0A	00	8	pascal	Jupiter	inferred	textfind:pascal
+d2	19	0A	40	8	pascal	Jupiter	inferred	textfind:pascal
+d2	19	0A	4A	10	pascal	Almaltheo	inferred	textfind:pascal
+d2	19	0A	5E	7	pascal	Europa	inferred	textfind:pascal
+d2	19	0A	68	9	pascal	Ganymede	inferred	textfind:pascal
+d2	19	0A	72	9	pascal	Callisto	inferred	textfind:pascal
+d2	19	0A	7C	5	pascal	Leda	inferred	textfind:pascal
+d2	19	0A	86	8	pascal	Himalia	inferred	textfind:pascal
+d2	19	0A	90	6	pascal	Elara	inferred	textfind:pascal
+d2	19	0A	9A	9	pascal	Lysithea	inferred	textfind:pascal
+d2	19	0A	A4	7	pascal	Ananke	inferred	textfind:pascal
+d2	19	0A	AE	6	pascal	Carme	inferred	textfind:pascal
+d2	19	0A	B8	9	pascal	Pasiphae	inferred	textfind:pascal
+d2	19	0A	C2	7	pascal	Sinope	inferred	textfind:pascal
+d2	19	0C	00	7	pascal	Saturn	inferred	textfind:pascal
+d2	19	0C	40	7	pascal	Saturn	inferred	textfind:pascal
+d2	19	0C	4A	6	pascal	Janus	inferred	textfind:pascal
+d2	19	0C	54	6	pascal	Mimas	inferred	textfind:pascal
+d2	19	0C	5E	10	pascal	Enceladus	inferred	textfind:pascal
+d2	19	0C	68	7	pascal	Tethys	inferred	textfind:pascal
+d2	19	0C	72	6	pascal	Dione	inferred	textfind:pascal
+d2	19	0C	7C	5	pascal	Rhea	inferred	textfind:pascal
+d2	19	0C	86	6	pascal	Titan	inferred	textfind:pascal
+d2	19	0C	90	9	pascal	Hyperion	inferred	textfind:pascal
+d2	19	0C	9A	8	pascal	Iapetus	inferred	textfind:pascal
+d2	19	0C	A4	7	pascal	Phoebe	inferred	textfind:pascal
+d2	19	0E	00	7	pascal	Uranus	inferred	textfind:pascal
+d2	19	0E	40	7	pascal	Uranus	inferred	textfind:pascal
+d2	19	0E	4A	8	pascal	Miranda	inferred	textfind:pascal
+d2	19	0E	54	6	pascal	Ariel	inferred	textfind:pascal
+d2	19	0E	5E	8	pascal	Umbriel	inferred	textfind:pascal
+d2	19	0E	68	8	pascal	Titania	inferred	textfind:pascal
+d2	19	0E	72	7	pascal	Oberon	inferred	textfind:pascal
+d2	1A	00	00	8	pascal	Neptune	inferred	textfind:pascal
+d2	1A	00	40	8	pascal	Neptune	inferred	textfind:pascal
+d2	1A	00	4A	7	pascal	Triton	inferred	textfind:pascal
+d2	1A	00	54	7	pascal	Nereid	inferred	textfind:pascal
+d2	1A	02	00	6	pascal	Pluto	inferred	textfind:pascal
+d2	1A	02	40	6	pascal	Pluto	inferred	textfind:pascal
+d2	1A	02	4A	7	pascal	Charon	inferred	textfind:pascal
+d2	1A	04	00	8	pascal	Command	inferred	textfind:pascal
+d2	1A	04	40	10	pascal	Logistics	inferred	textfind:pascal
+d2	1A	04	80	14	pascal	Station Power	inferred	textfind:pascal
+d2	1A	04	C0	7	pascal	Life A	inferred	textfind:pascal
+d2	1A	05	00	7	pascal	Life B	inferred	textfind:pascal
+d2	1A	05	40	9	pascal	Life LH2	inferred	textfind:pascal
+d2	1A	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
+d2	1A	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
+d2	1A	06	00	15	pascal	Long Connector	inferred	textfind:pascal
+d2	1A	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
+d2	1A	06	70	4	lo	HIJK	inferred	textfind:lo
+d2	1A	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	1A	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
+d2	1A	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
+d2	1A	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
+d2	1A	07	40	15	pascal	Weather Center	inferred	textfind:pascal
+d2	1A	07	80	13	pascal	Computer Lab	inferred	textfind:pascal
+d2	1A	07	C0	15	pascal	Communications	inferred	textfind:pascal
+d2	1A	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
+d2	1A	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
+d2	1A	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
+d2	1A	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
+d2	1A	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	1A	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
+d2	1A	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
+d2	1A	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
+d2	1A	09	C0	9	pascal	SpaceTug	inferred	textfind:pascal
+d2	1A	0A	00	17	pascal	Space Alloys Lab	inferred	textfind:pascal
+d2	1A	0A	40	16	pascal	Fabrication Lab	inferred	textfind:pascal
+d2	1A	0A	80	18	pascal	Building Platform	inferred	textfind:pascal
+d2	1A	0A	C0	15	pascal	Space Hospital	inferred	textfind:pascal
+d2	1A	0B	00	9	pascal	Dry Dock	inferred	textfind:pascal
+d2	1A	0B	40	16	pascal	Settlement Life	inferred	textfind:pascal
+d2	1A	0B	80	17	pascal	Settlement Power	inferred	textfind:pascal
+d2	1A	0B	C0	15	pascal	Mine/Ore Benef	inferred	textfind:pascal
+d2	1A	0C	00	12	pascal	Mass Driver	inferred	textfind:pascal
+d2	1A	0C	40	8	pascal	Catcher	inferred	textfind:pascal
+d2	1A	0C	80	16	pascal	Materials Plant	inferred	textfind:pascal
+d2	1A	0C	C0	18	pascal	Fabrication Plant	inferred	textfind:pascal
+d2	1A	0D	00	13	pascal	Space Colony	inferred	textfind:pascal
+d2	1A	0D	40	17	pascal	Jupiter Explorer	inferred	textfind:pascal
+d2	1A	0D	80	16	pascal	Propulsion Unit	inferred	textfind:pascal
+d2	1A	0D	C0	6	pascal	Probe	inferred	textfind:pascal
+d2	1B	02	00	7	pascal	Energy	inferred	textfind:pascal
+d2	1B	02	40	9	pascal	Sciences	inferred	textfind:pascal
+d2	1B	02	80	8	pascal	Physics	inferred	textfind:pascal
+d2	1B	02	C0	12	pascal	Information	inferred	textfind:pascal
+d2	1B	03	00	15	pascal	Communications	inferred	textfind:pascal
+d2	1B	03	40	14	pascal	Entertainment	inferred	textfind:pascal
+d2	1B	03	80	10	pascal	Resources	inferred	textfind:pascal
+d2	1B	03	C0	9	pascal	Forestry	inferred	textfind:pascal
+d2	1B	04	00	12	pascal	Agriculture	inferred	textfind:pascal
+d2	1B	04	40	8	pascal	Biology	inferred	textfind:pascal
+d2	1B	04	80	14	pascal	Pharmaceutics	inferred	textfind:pascal
+d2	1B	04	C0	8	pascal	Medical	inferred	textfind:pascal
+d2	1B	05	00	10	pascal	Transport	inferred	textfind:pascal
+d2	1B	05	40	10	pascal	Materials	inferred	textfind:pascal
+d2	1B	05	80	12	pascal	Fabrication	inferred	textfind:pascal
+d2	1B	05	C0	13	pascal	Construction	inferred	textfind:pascal
+d2	1B	06	00	11	pascal	Enterprise	inferred	textfind:pascal
+d2	1B	06	10	9	pascal	Columbia	inferred	textfind:pascal
+d2	1B	06	20	14	pascal	Challenger 7 	inferred	textfind:pascal
+d2	1B	06	30	10	pascal	Discovery	inferred	textfind:pascal
+d2	1B	06	40	9	pascal	Atlantis	inferred	textfind:pascal
+d2	1B	06	50	8	pascal	America	inferred	textfind:pascal
+d2	1B	06	60	9	pascal	Explorer	inferred	textfind:pascal
+d2	1B	06	70	13	pascal	Constitution	inferred	textfind:pascal
+d2	1B	06	80	7	pascal	Halley	inferred	textfind:pascal
+d2	1B	06	90	6	pascal	Eagle	inferred	textfind:pascal
+d2	1B	06	A0	14	pascal	Constellation	inferred	textfind:pascal
+d2	1B	06	B0	9	pascal	Frontier	inferred	textfind:pascal
+d2	1B	06	C0	8	pascal	Courier	inferred	textfind:pascal
+d2	1B	06	D0	9	pascal	Endeavor	inferred	textfind:pascal
+d2	1B	06	E0	8	pascal	Phoenix	inferred	textfind:pascal
+d2	1B	06	F0	7	pascal	Ranger	inferred	textfind:pascal
+d2	1B	07	00	8	pascal	Liberty	inferred	textfind:pascal
+d2	1B	07	10	9	pascal	Plymouth	inferred	textfind:pascal
+d2	1B	07	20	8	pascal	Pacific	inferred	textfind:pascal
+d2	1B	07	30	9	pascal	Atlantic	inferred	textfind:pascal
+d2	1B	07	40	9	pascal	Farragut	inferred	textfind:pascal
+d2	1B	07	50	6	pascal	Tycho	inferred	textfind:pascal
+d2	1B	07	60	8	pascal	Journey	inferred	textfind:pascal
+d2	1B	07	70	8	pascal	Horizon	inferred	textfind:pascal
+d2	1C	02	00	11	pascal	New Player	inferred	textfind:pascal
+d2	1C	04	80	11	pascal	New Player	inferred	textfind:pascal
+d2	1C	07	00	11	pascal	New Player	inferred	textfind:pascal
+d2	1C	09	80	11	pascal	New Player	inferred	textfind:pascal
+d2	1C	0C	00	43	pascal	First to build an orbiting Space Colony wi	inferred	textfind:pascal
+d2	1C	0C	2B	193	lo	ns!  *You will have to mount a massive research effort.  *Use Cargoliners to build Mining Settlements, Catchers, Materials Plants and Fabrication Plants that deliver lunar ore to the colony.  *	inferred	textfind:lo
+d2	1E	00	00	12	pascal	Search Life	inferred	textfind:pascal
+d2	1E	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	1E	02	00	8	pascal	Mercury	inferred	textfind:pascal
+d2	1E	02	40	8	pascal	Mercury	inferred	textfind:pascal
+d2	1E	02	F8	197	pascal	Search for life in the Solar System.  Launch probes to scout worlds.  Build Life Science/Cargoliner Stations, Jupiter Explorers and Research Colonies to investigate potentials.  You have 10 years.	inferred	textfind:pascal+cross
+d2	1E	04	00	6	pascal	Venus	inferred	textfind:pascal
+d2	1E	04	40	6	pascal	Venus	inferred	textfind:pascal
+d2	1E	06	00	6	pascal	Earth	inferred	textfind:pascal
+d2	1E	06	40	10	pascal	Low Earth	inferred	textfind:pascal
+d2	1E	06	4A	10	pascal	Lagrnge 1	inferred	textfind:pascal
+d2	1E	06	54	10	pascal	Lagrnge 2	inferred	textfind:pascal
+d2	1E	06	5E	9	pascal	The Moon	inferred	textfind:pascal
+d2	1E	08	00	5	pascal	Mars	inferred	textfind:pascal
+d2	1E	08	40	5	pascal	Mars	inferred	textfind:pascal
+d2	1E	08	4A	7	pascal	Phobos	inferred	textfind:pascal
+d2	1E	08	54	7	pascal	Deimos	inferred	textfind:pascal
+d2	1E	0A	00	8	pascal	Jupiter	inferred	textfind:pascal
+d2	1E	0A	40	8	pascal	Jupiter	inferred	textfind:pascal
+d2	1E	0A	4A	10	pascal	Almaltheo	inferred	textfind:pascal
+d2	1E	0A	5E	7	pascal	Europa	inferred	textfind:pascal
+d2	1E	0A	68	9	pascal	Ganymede	inferred	textfind:pascal
+d2	1E	0A	72	9	pascal	Callisto	inferred	textfind:pascal
+d2	1E	0A	7C	5	pascal	Leda	inferred	textfind:pascal
+d2	1E	0A	86	8	pascal	Himalia	inferred	textfind:pascal
+d2	1E	0A	90	6	pascal	Elara	inferred	textfind:pascal
+d2	1E	0A	9A	9	pascal	Lysithea	inferred	textfind:pascal
+d2	1E	0A	A4	7	pascal	Ananke	inferred	textfind:pascal
+d2	1E	0A	AE	6	pascal	Carme	inferred	textfind:pascal
+d2	1E	0A	B8	9	pascal	Pasiphae	inferred	textfind:pascal
+d2	1E	0A	C2	7	pascal	Sinope	inferred	textfind:pascal
+d2	1E	0C	00	7	pascal	Saturn	inferred	textfind:pascal
+d2	1E	0C	40	7	pascal	Saturn	inferred	textfind:pascal
+d2	1E	0C	4A	6	pascal	Janus	inferred	textfind:pascal
+d2	1E	0C	54	6	pascal	Mimas	inferred	textfind:pascal
+d2	1E	0C	5E	10	pascal	Enceladus	inferred	textfind:pascal
+d2	1E	0C	68	7	pascal	Tethys	inferred	textfind:pascal
+d2	1E	0C	72	6	pascal	Dione	inferred	textfind:pascal
+d2	1E	0C	7C	5	pascal	Rhea	inferred	textfind:pascal
+d2	1E	0C	86	6	pascal	Titan	inferred	textfind:pascal
+d2	1E	0C	90	9	pascal	Hyperion	inferred	textfind:pascal
+d2	1E	0C	9A	8	pascal	Iapetus	inferred	textfind:pascal
+d2	1E	0C	A4	7	pascal	Phoebe	inferred	textfind:pascal
+d2	1E	0E	00	7	pascal	Uranus	inferred	textfind:pascal
+d2	1E	0E	40	7	pascal	Uranus	inferred	textfind:pascal
+d2	1E	0E	4A	8	pascal	Miranda	inferred	textfind:pascal
+d2	1E	0E	54	6	pascal	Ariel	inferred	textfind:pascal
+d2	1E	0E	5E	8	pascal	Umbriel	inferred	textfind:pascal
+d2	1E	0E	68	8	pascal	Titania	inferred	textfind:pascal
+d2	1E	0E	72	7	pascal	Oberon	inferred	textfind:pascal
+d2	1F	00	00	8	pascal	Neptune	inferred	textfind:pascal
+d2	1F	00	40	8	pascal	Neptune	inferred	textfind:pascal
+d2	1F	00	4A	7	pascal	Triton	inferred	textfind:pascal
+d2	1F	00	54	7	pascal	Nereid	inferred	textfind:pascal
+d2	1F	02	00	6	pascal	Pluto	inferred	textfind:pascal
+d2	1F	02	40	6	pascal	Pluto	inferred	textfind:pascal
+d2	1F	02	4A	7	pascal	Charon	inferred	textfind:pascal
+d2	1F	04	00	8	pascal	Command	inferred	textfind:pascal
+d2	1F	04	40	10	pascal	Logistics	inferred	textfind:pascal
+d2	1F	04	80	14	pascal	Station Power	inferred	textfind:pascal
+d2	1F	04	C0	7	pascal	Life A	inferred	textfind:pascal
+d2	1F	05	00	7	pascal	Life B	inferred	textfind:pascal
+d2	1F	05	40	9	pascal	Life LH2	inferred	textfind:pascal
+d2	1F	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
+d2	1F	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
+d2	1F	06	00	15	pascal	Long Connector	inferred	textfind:pascal
+d2	1F	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
+d2	1F	06	70	4	lo	HIJK	inferred	textfind:lo
+d2	1F	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	1F	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
+d2	1F	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
+d2	1F	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
+d2	1F	07	40	15	pascal	Weather Center	inferred	textfind:pascal
+d2	1F	07	80	13	pascal	Computer Lab	inferred	textfind:pascal
+d2	1F	07	C0	15	pascal	Communications	inferred	textfind:pascal
+d2	1F	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
+d2	1F	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
+d2	1F	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
+d2	1F	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
+d2	1F	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	1F	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
+d2	1F	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
+d2	1F	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
+d2	1F	09	C0	9	pascal	SpaceTug	inferred	textfind:pascal
+d2	1F	0A	00	17	pascal	Space Alloys Lab	inferred	textfind:pascal
+d2	1F	0A	40	16	pascal	Fabrication Lab	inferred	textfind:pascal
+d2	1F	0A	80	18	pascal	Building Platform	inferred	textfind:pascal
+d2	1F	0A	C0	15	pascal	Space Hospital	inferred	textfind:pascal
+d2	1F	0B	00	9	pascal	Dry Dock	inferred	textfind:pascal
+d2	1F	0B	40	16	pascal	Settlement Life	inferred	textfind:pascal
+d2	1F	0B	80	17	pascal	Settlement Power	inferred	textfind:pascal
+d2	1F	0B	C0	15	pascal	Mine/Ore Benef	inferred	textfind:pascal
+d2	1F	0C	00	12	pascal	Mass Driver	inferred	textfind:pascal
+d2	1F	0C	40	8	pascal	Catcher	inferred	textfind:pascal
+d2	1F	0C	80	16	pascal	Materials Plant	inferred	textfind:pascal
+d2	1F	0C	C0	18	pascal	Fabrication Plant	inferred	textfind:pascal
+d2	1F	0D	00	13	pascal	Space Colony	inferred	textfind:pascal
+d2	1F	0D	40	17	pascal	Jupiter Explorer	inferred	textfind:pascal
+d2	1F	0D	80	16	pascal	Propulsion Unit	inferred	textfind:pascal
+d2	1F	0D	C0	6	pascal	Probe	inferred	textfind:pascal
+d2	20	02	00	7	pascal	Energy	inferred	textfind:pascal
+d2	20	02	40	9	pascal	Sciences	inferred	textfind:pascal
+d2	20	02	80	8	pascal	Physics	inferred	textfind:pascal
+d2	20	02	C0	12	pascal	Information	inferred	textfind:pascal
+d2	20	03	00	15	pascal	Communications	inferred	textfind:pascal
+d2	20	03	40	14	pascal	Entertainment	inferred	textfind:pascal
+d2	20	03	80	10	pascal	Resources	inferred	textfind:pascal
+d2	20	03	C0	9	pascal	Forestry	inferred	textfind:pascal
+d2	20	04	00	12	pascal	Agriculture	inferred	textfind:pascal
+d2	20	04	40	8	pascal	Biology	inferred	textfind:pascal
+d2	20	04	80	14	pascal	Pharmaceutics	inferred	textfind:pascal
+d2	20	04	C0	8	pascal	Medical	inferred	textfind:pascal
+d2	20	05	00	10	pascal	Transport	inferred	textfind:pascal
+d2	20	05	40	10	pascal	Materials	inferred	textfind:pascal
+d2	20	05	80	12	pascal	Fabrication	inferred	textfind:pascal
+d2	20	05	C0	13	pascal	Construction	inferred	textfind:pascal
+d2	20	06	00	11	pascal	Enterprise	inferred	textfind:pascal
+d2	20	06	10	9	pascal	Columbia	inferred	textfind:pascal
+d2	20	06	20	14	pascal	Challenger 7 	inferred	textfind:pascal
+d2	20	06	30	10	pascal	Discovery	inferred	textfind:pascal
+d2	20	06	40	9	pascal	Atlantis	inferred	textfind:pascal
+d2	20	06	50	8	pascal	America	inferred	textfind:pascal
+d2	20	06	60	9	pascal	Explorer	inferred	textfind:pascal
+d2	20	06	70	13	pascal	Constitution	inferred	textfind:pascal
+d2	20	06	80	7	pascal	Halley	inferred	textfind:pascal
+d2	20	06	90	6	pascal	Eagle	inferred	textfind:pascal
+d2	20	06	A0	14	pascal	Constellation	inferred	textfind:pascal
+d2	20	06	B0	9	pascal	Frontier	inferred	textfind:pascal
+d2	20	06	C0	8	pascal	Courier	inferred	textfind:pascal
+d2	20	06	D0	9	pascal	Endeavor	inferred	textfind:pascal
+d2	20	06	E0	8	pascal	Phoenix	inferred	textfind:pascal
+d2	20	06	F0	7	pascal	Ranger	inferred	textfind:pascal
+d2	20	07	00	8	pascal	Liberty	inferred	textfind:pascal
+d2	20	07	10	9	pascal	Plymouth	inferred	textfind:pascal
+d2	20	07	20	8	pascal	Pacific	inferred	textfind:pascal
+d2	20	07	30	9	pascal	Atlantic	inferred	textfind:pascal
+d2	20	07	40	9	pascal	Farragut	inferred	textfind:pascal
+d2	20	07	50	6	pascal	Tycho	inferred	textfind:pascal
+d2	20	07	60	8	pascal	Journey	inferred	textfind:pascal
+d2	20	07	70	8	pascal	Horizon	inferred	textfind:pascal
+d2	21	02	00	11	pascal	New Player	inferred	textfind:pascal
+d2	21	04	80	11	pascal	New Player	inferred	textfind:pascal
+d2	21	07	00	11	pascal	New Player	inferred	textfind:pascal
+d2	21	09	80	11	pascal	New Player	inferred	textfind:pascal
+d2	21	0C	00	43	pascal	Search for life in the solar system.  Laun	inferred	textfind:pascal
+d2	21	0C	2B	183	lo	ch probes to scout worlds.  *Build Life Science/Cargoliner stations, Jupiter Explorers, and Research Colonies to investigate potentials.  *You have ten years to report discoveries.  *	inferred	textfind:lo
+d2	21	0C	F8	9	hiend	od*New *e	inferred	textfind:hiend+cross
+d2	21	0D	78	9	hiend	Summer *e	inferred	textfind:hiend
+d2	21	0D	C5	4	hi	Idp 	inferred	textfind:hi
+d2	21	0D	F8	9	cstr	 Plant*F	inferred	textfind:cstr+cross
+d3	00	00	00	9	pascal	Research	inferred	textfind:pascal
+d3	00	00	40	140	lo	EOSM      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d3	00	02	00	8	pascal	Mercury	inferred	textfind:pascal
+d3	00	02	40	8	pascal	Mercury	inferred	textfind:pascal
+d3	00	02	F8	181	pascal	You have two years to build a space station in Earth orbit.  After developing steady income, research for technology points.  Space Director with most tech points declared winner. 	inferred	textfind:pascal+cross
+d3	00	04	00	6	pascal	Venus	inferred	textfind:pascal
+d3	00	04	40	6	pascal	Venus	inferred	textfind:pascal
+d3	00	06	00	6	pascal	Earth	inferred	textfind:pascal
+d3	00	06	40	10	pascal	Low Earth	inferred	textfind:pascal
+d3	00	06	4A	10	pascal	Lagrnge 1	inferred	textfind:pascal
+d3	00	06	54	10	pascal	Lagrnge 2	inferred	textfind:pascal
+d3	00	06	5E	9	pascal	The Moon	inferred	textfind:pascal
+d3	00	08	00	5	pascal	Mars	inferred	textfind:pascal
+d3	00	08	40	5	pascal	Mars	inferred	textfind:pascal
+d3	00	08	4A	7	pascal	Phobos	inferred	textfind:pascal
+d3	00	08	54	7	pascal	Deimos	inferred	textfind:pascal
+d3	00	0A	00	8	pascal	Jupiter	inferred	textfind:pascal
+d3	00	0A	40	8	pascal	Jupiter	inferred	textfind:pascal
+d3	00	0A	4A	10	pascal	Almaltheo	inferred	textfind:pascal
+d3	00	0A	5E	7	pascal	Europa	inferred	textfind:pascal
+d3	00	0A	68	9	pascal	Ganymede	inferred	textfind:pascal
+d3	00	0A	72	9	pascal	Callisto	inferred	textfind:pascal
+d3	00	0A	7C	5	pascal	Leda	inferred	textfind:pascal
+d3	00	0A	86	8	pascal	Himalia	inferred	textfind:pascal
+d3	00	0A	90	6	pascal	Elara	inferred	textfind:pascal
+d3	00	0A	9A	9	pascal	Lysithea	inferred	textfind:pascal
+d3	00	0A	A4	7	pascal	Ananke	inferred	textfind:pascal
+d3	00	0A	AE	6	pascal	Carme	inferred	textfind:pascal
+d3	00	0A	B8	9	pascal	Pasiphae	inferred	textfind:pascal
+d3	00	0A	C2	7	pascal	Sinope	inferred	textfind:pascal
+d3	00	0C	00	7	pascal	Saturn	inferred	textfind:pascal
+d3	00	0C	40	7	pascal	Saturn	inferred	textfind:pascal
+d3	00	0C	4A	6	pascal	Janus	inferred	textfind:pascal
+d3	00	0C	54	6	pascal	Mimas	inferred	textfind:pascal
+d3	00	0C	5E	10	pascal	Enceladus	inferred	textfind:pascal
+d3	00	0C	68	7	pascal	Tethys	inferred	textfind:pascal
+d3	00	0C	72	6	pascal	Dione	inferred	textfind:pascal
+d3	00	0C	7C	5	pascal	Rhea	inferred	textfind:pascal
+d3	00	0C	86	6	pascal	Titan	inferred	textfind:pascal
+d3	00	0C	90	9	pascal	Hyperion	inferred	textfind:pascal
+d3	00	0C	9A	8	pascal	Iapetus	inferred	textfind:pascal
+d3	00	0C	A4	7	pascal	Phoebe	inferred	textfind:pascal
+d3	00	0E	00	7	pascal	Uranus	inferred	textfind:pascal
+d3	00	0E	40	7	pascal	Uranus	inferred	textfind:pascal
+d3	00	0E	4A	8	pascal	Miranda	inferred	textfind:pascal
+d3	00	0E	54	6	pascal	Ariel	inferred	textfind:pascal
+d3	00	0E	5E	8	pascal	Umbriel	inferred	textfind:pascal
+d3	00	0E	68	8	pascal	Titania	inferred	textfind:pascal
+d3	00	0E	72	7	pascal	Oberon	inferred	textfind:pascal
+d3	01	00	00	8	pascal	Neptune	inferred	textfind:pascal
+d3	01	00	40	8	pascal	Neptune	inferred	textfind:pascal
+d3	01	00	4A	7	pascal	Triton	inferred	textfind:pascal
+d3	01	00	54	7	pascal	Nereid	inferred	textfind:pascal
+d3	01	02	00	6	pascal	Pluto	inferred	textfind:pascal
+d3	01	02	40	6	pascal	Pluto	inferred	textfind:pascal
+d3	01	02	4A	7	pascal	Charon	inferred	textfind:pascal
+d3	01	04	00	8	pascal	Command	inferred	textfind:pascal
+d3	01	04	40	10	pascal	Logistics	inferred	textfind:pascal
+d3	01	04	80	14	pascal	Station Power	inferred	textfind:pascal
+d3	01	04	C0	7	pascal	Life A	inferred	textfind:pascal
+d3	01	05	00	7	pascal	Life B	inferred	textfind:pascal
+d3	01	05	40	9	pascal	Life LH2	inferred	textfind:pascal
+d3	01	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
+d3	01	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
+d3	01	06	00	15	pascal	Long Connector	inferred	textfind:pascal
+d3	01	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
+d3	01	06	70	4	lo	HIJK	inferred	textfind:lo
+d3	01	06	74	4	hi	DEFG	inferred	textfind:hi
+d3	01	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
+d3	01	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
+d3	01	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
+d3	01	07	40	15	pascal	Weather Center	inferred	textfind:pascal
+d3	01	07	80	13	pascal	Computer Lab	inferred	textfind:pascal
+d3	01	07	C0	15	pascal	Communications	inferred	textfind:pascal
+d3	01	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
+d3	01	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
+d3	01	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
+d3	01	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
+d3	01	08	F4	4	hi	HIJK	inferred	textfind:hi
+d3	01	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
+d3	01	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
+d3	01	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
+d3	01	09	C0	9	pascal	SpaceTug	inferred	textfind:pascal
+d3	01	0A	00	17	pascal	Space Alloys Lab	inferred	textfind:pascal
+d3	01	0A	40	16	pascal	Fabrication Lab	inferred	textfind:pascal
+d3	01	0A	80	18	pascal	Building Platform	inferred	textfind:pascal
+d3	01	0A	C0	15	pascal	Space Hospital	inferred	textfind:pascal
+d3	01	0B	00	9	pascal	Dry Dock	inferred	textfind:pascal
+d3	01	0B	40	16	pascal	Settlement Life	inferred	textfind:pascal
+d3	01	0B	80	17	pascal	Settlement Power	inferred	textfind:pascal
+d3	01	0B	C0	15	pascal	Mine/Ore Benef	inferred	textfind:pascal
+d3	01	0C	00	12	pascal	Mass Driver	inferred	textfind:pascal
+d3	01	0C	40	8	pascal	Catcher	inferred	textfind:pascal
+d3	01	0C	80	16	pascal	Materials Plant	inferred	textfind:pascal
+d3	01	0C	C0	18	pascal	Fabrication Plant	inferred	textfind:pascal
+d3	01	0D	00	13	pascal	Space Colony	inferred	textfind:pascal
+d3	01	0D	40	17	pascal	Jupiter Explorer	inferred	textfind:pascal
+d3	01	0D	80	16	pascal	Propulsion Unit	inferred	textfind:pascal
+d3	01	0D	C0	6	pascal	Probe	inferred	textfind:pascal
+d3	02	02	00	7	pascal	Energy	inferred	textfind:pascal
+d3	02	02	40	9	pascal	Sciences	inferred	textfind:pascal
+d3	02	02	80	8	pascal	Physics	inferred	textfind:pascal
+d3	02	02	C0	12	pascal	Information	inferred	textfind:pascal
+d3	02	03	00	15	pascal	Communications	inferred	textfind:pascal
+d3	02	03	40	14	pascal	Entertainment	inferred	textfind:pascal
+d3	02	03	80	10	pascal	Resources	inferred	textfind:pascal
+d3	02	03	C0	9	pascal	Forestry	inferred	textfind:pascal
+d3	02	04	00	12	pascal	Agriculture	inferred	textfind:pascal
+d3	02	04	40	8	pascal	Biology	inferred	textfind:pascal
+d3	02	04	80	14	pascal	Pharmaceutics	inferred	textfind:pascal
+d3	02	04	C0	8	pascal	Medical	inferred	textfind:pascal
+d3	02	05	00	10	pascal	Transport	inferred	textfind:pascal
+d3	02	05	40	10	pascal	Materials	inferred	textfind:pascal
+d3	02	05	80	12	pascal	Fabrication	inferred	textfind:pascal
+d3	02	05	C0	13	pascal	Construction	inferred	textfind:pascal
+d3	02	06	00	11	pascal	Enterprise	inferred	textfind:pascal
+d3	02	06	10	9	pascal	Columbia	inferred	textfind:pascal
+d3	02	06	20	14	pascal	Challenger 7 	inferred	textfind:pascal
+d3	02	06	30	10	pascal	Discovery	inferred	textfind:pascal
+d3	02	06	40	9	pascal	Atlantis	inferred	textfind:pascal
+d3	02	06	50	8	pascal	America	inferred	textfind:pascal
+d3	02	06	60	9	pascal	Explorer	inferred	textfind:pascal
+d3	02	06	70	13	pascal	Constitution	inferred	textfind:pascal
+d3	02	06	80	7	pascal	Halley	inferred	textfind:pascal
+d3	02	06	90	6	pascal	Eagle	inferred	textfind:pascal
+d3	02	06	A0	14	pascal	Constellation	inferred	textfind:pascal
+d3	02	06	B0	9	pascal	Frontier	inferred	textfind:pascal
+d3	02	06	C0	8	pascal	Courier	inferred	textfind:pascal
+d3	02	06	D0	9	pascal	Endeavor	inferred	textfind:pascal
+d3	02	06	E0	8	pascal	Phoenix	inferred	textfind:pascal
+d3	02	06	F0	7	pascal	Ranger	inferred	textfind:pascal
+d3	02	07	00	8	pascal	Liberty	inferred	textfind:pascal
+d3	02	07	10	9	pascal	Plymouth	inferred	textfind:pascal
+d3	02	07	20	8	pascal	Pacific	inferred	textfind:pascal
+d3	02	07	30	9	pascal	Atlantic	inferred	textfind:pascal
+d3	02	07	40	9	pascal	Farragut	inferred	textfind:pascal
+d3	02	07	50	6	pascal	Tycho	inferred	textfind:pascal
+d3	02	07	60	8	pascal	Journey	inferred	textfind:pascal
+d3	02	07	70	8	pascal	Horizon	inferred	textfind:pascal
+d3	03	02	00	11	pascal	New Player	inferred	textfind:pascal
+d3	03	04	80	11	pascal	New Player	inferred	textfind:pascal
+d3	03	07	00	11	pascal	New Player	inferred	textfind:pascal
+d3	03	09	80	11	pascal	New Player	inferred	textfind:pascal
+d3	0F	01	00	140	list	Trade..*Trade With..*Up*Down*Trade Now*Leave Trading*Trade Module*New Module*Trade Tech*Tech Level..*New Tech*Trade Cash*Cash/O/Hand..*Tons*	inferred	textfind:list,items=14
+d3	0F	02	B6	4	hi	=Ipi	inferred	textfind:hi
+d3	0F	02	BC	6	hi	Ip=Hpi	inferred	textfind:hi
+d3	11	01	00	81	pascal	robe*Dir*Planet*Orbit*ETA*# *Orb* Q*To launch*a probe, you*need 40.0*List Forwar	inferred	textfind:pascal
+d3	11	01	51	75	lo	d*List Backward*Launch Probe*Probe is launched.  Select World to Explore..*	inferred	textfind:lo
+d3	11	01	9C	245	list	Shuttle Mission*Launch*Own*Ton*Ful*Tons*Cargo Bay:*EOS*EOS*EOS*EOS*EOS*NASA*ESA*DoD*Sat*Filled*Expedition*Space Lab*Classified*Commercial*Available*Load Module* Mission* * * * *Type of Ad?*Pamphlet*NwsPapr*Magazine*Radio*Televsn*Holovsn*Orbital*	inferred	textfind:list,items=36+cross
+d3	12	01	00	16	hiend	Space Station *1	inferred	textfind:hiend
+d3	12	01	63	4	hi	=Ipi	inferred	textfind:hi
+d3	12	01	69	6	hi	Ip=Hpi	inferred	textfind:hi
+d3	12	09	20	7	lo	tutuh$p	inferred	textfind:lo
+d3	13	01	00	88	list	is building his station..*is changing status on modules..*Module Summary for * *Enh*Brk*	inferred	textfind:list,items=6
+d3	14	01	00	85	pascal	ech*A*B*C*D*Mission*Leave WhoWin*Dir 1*Dir 2*Dir 3*Dir 4*in Drive 1*No Winner*Write 	inferred	textfind:pascal
+d3	14	01	55	564	cstr	Error!*VICTORY!*Chek/Restart*MESSAGE FROM EOS CENTRAL..*I welcome you to the Federation of Earth Orbit Stations.  *You have been chosen to become a Space Director *because of your abilities to build a profitable space business.  *The creation of private enterprise in space is our goal.  *Once you have achieved this objective, we encourage you to develop *advanced technology and colonize the rest of our star system.*Robert Kann*Director of the Federation*MISSION PROFILE*You have started the * Mission.*Summary of the mission:*I wish you success.*Exit Profile*	inferred	textfind:cstr+cross
+d3	14	04	00	43	pascal	You have two years to build a space statio	inferred	textfind:pascal
+d3	14	04	2B	169	lo	n in Earth Orbit.  *After developing a steady income, research for technology points.  *Space Director with the most technology points by Spring 1998 declared winner.  *	inferred	textfind:lo
+d3	15	01	00	47	pascal	.*EOS NEWS*Via Satellite*Next*Previous*Exit Ne	inferred	textfind:pascal
+d3	15	01	2F	2384	lo	ws*From: *EOS Central*EarthPort*Wall Street*Space Center*Topic : *Shuttles*Technology*Sponsors*Missions*Probes*Op Costs*Buy Modules*Economy*Markets*Em Loans*Disasters*General*Space Shuttle *Space Station * for *, *.*'s probe* has reported.*  *EOS Dir Robert Kann*NASA Dir Dan Lokinar*Station Dir Robert Maxwell*Station Dir Anne Baxter*KSC Director Jason Depard*Mission Dir William Grager*Space Engineer Douglas Grayper*Space Researcher Rodney Pearson*EOS officials*NASA officials*a group of Space Station Directors*the Federation of Earth Orbit Stations*the Nat Aeronautics and Space Admin*an exclusive EOS report*a special EOS Committee*engineers at a IntraSol Aerospace*EOS Dir Robert Kann*NASA Dir Dan Lokinar*Sp Economist Dave Ward*Sp Economist Kevin Vetter*Sp Economy Analyst Jeff Patton*EOS Bank Chmn James Buchanon*Wall Street analyst Jane Walters*E&A Broker Stephanie Daniels*EOS officials*NASA officials*space economists*space industry insiders*top industry analysts*EOS Bank officials*a Wall Street report*E & A Broker analysts*said*said*said that*stated*stated that*reported*reported that*announced*in a news conference*in a prepared statement*in an interview*after a closed door meeting*last month*during the last quarter*ending weeks of expectation*according to unnamed sources*will sponsor *has agreed to sponsor *has decided to sponsor *announced it will sponsor *EOS Central raised the operating cost for the *logistics expense has raised the operating cost for the *higher supply charges drove up the operating cost for the *skyrocketing maintenance expenses increased the cost of the *EOS Central announced a price increase for the *TMasters Inc, builders of station modules, increased the price for the *higher raw material costs from Clipper Mill Alloys increased the price for the *Hopkins Construction announced a price increase for the *received an emergency loan*was given an emergency loan*had major expenses, warranting an emergency loan*has been given an emergency loan by the EOS Bank*was destroyed as it passed through a meteor shower.  There were no survivors*has been hit by large meteors and destroyed.  Inadequate warning is blamed*was hit by orbiting space debris.  The impact caused a fire that gutted the station*was destroyed by a fire.  The cause of the fire is unknown*exploded and was destroyed by resulting fire.  An investigation is underway*	inferred	textfind:lo+cross
+d3	15	0A	7F	31	list	(* mission points)* module to *	inferred	textfind:list,items=3
+d3	16	01	00	71	pascal	acilities for the Space Station Command Team.  Control, communications	inferred	textfind:pascal
+d3	16	01	47	3230	hiend	 and living areas are provided*Engineering centers including power distribution, life support, and medical unit*A small solar panel with power distribution equipment to supply power to the station*Living areas for four mission crew.  A lounge is provided for crew recreation*Living areas for eight mission crew.  A lounge is provided for crew recreation*Living areas for sixteen mission crew.  The module is built by refabricating the LH2 portion of the external tank*Galley and food storage facilities for twenty-four mission crew members.  A gym is used for crew conditioning*A small tunnel section used to connect up to four modules together*A long tunnel section used to connect up to six modules together*Produces power for the station and transmits excess power to facilities on Earth*Energy Platforms provide equipment for manned study of energy production in space*A laboratory for scientists involved in chemical research*A laboratory for scientists involved in physics and astronomy research*Advanced, manned weather forecasting facility capable of monitoring Earth's weather*A laboratory for scientists involved in semiconductor research*A transmissions module that recieves/sends signals between Earth and space stations*The Deep Space Relay transmits signals between space probes and mission control*Resource Platforms provide equipment for manned study of Earth's resources*Forestry Labs provide equipment for manned study of Earth's forests*A space greenhouse used to study plant life in zero-g conditions.  Ag research is needed for colonization*A laboratory for scientists involved in biological research*A laboratory used to study and produce exceptionally pure pharmaceutical products*ShuttlePorts provide facilities to dock a shuttle to a space station*A small tug used to move payloads around space stations and worksites*A laboratory used to study the production of alloys from earth and lunar ores.  Pure crystals can be grown in space*A lab used in the testing and production of prefab components from space materials*Construction facility in space.  It has a crane to assist astronauts in building large structures*Cargo to build a Space Hospital*Cargo to build a Dry Dock.  Dry Docks are required to build Cargoliners and Jupiter Explorers*Living areas for crew members of a settlement.  The module has research facilities*A solar collector with power equipment needed to operate a settlement* Equipment to mine an area of the lunar surface.  Oxygen and metal silicates are mined for fuel and construction material*Cargo to build a Mass Driver.  Mass Drivers electromagnetically pitch packets of lunar ore into orbit*Cargo to build a Catcher Station.  This station is built at Lagrange 2*Cargo to build a Materials Plant. This station is built at Lagrange 1*Cargo to build a Fabrication Plant.  This station is built at Lagrange 1*Cargo to build a Space Colony.  This station is built at Lagrange 1*Cargo to build a Jupiter Explorer used to explore new worlds.  It travels twice as fast as Cargoliners*Provides propulsion to move space stations to new worlds.  Change class to CargoLiner to change orbits*prob*EOS LIBRARY*Next*Previous*Exit Lib*Shuttle Tons*.*To Op*Base Chrg*Need Tech *A-*B-*C-*D-* in*1	inferred	textfind:hiend+cross
+d3	16	0F	2A	4	hi	-Ysi	inferred	textfind:hi
+d3	17	01	00	117	pascal	he generation and distribution of solar power in space*advancements in chemistry, geology, physics, biology, and cer	inferred	textfind:pascal
+d3	17	01	75	1788	lo	amic sciences*advancements in physics, weather, astronomy, spectroscopy, electronics and plasma sciences*the development of semiconductor technology and information services*audio, visual, and holographic transmissions used by information services*audio, visual and holographic transmissions used for entertainment*mapping, analysis, and development of Earth's resources*  extensive study and monitoring of Earth's forests*crop production, study of agriculture regions, and colony food supplies*the study of Earth life in zero-g space environments and the search for life on other worlds*the development and production of new pharmaceutic products in space*advanced medical treatment and care of patients in a space environment*transport of personnel and cargo between space vehicles and Earth*the development of alloys and processing of raw materials from mined lunar ore*the production of prefabricated space colony structures from processed ore*the construction of space vehicles and stations from fabricated parts*New stations with no defined class*Basic class for all modular space stations*Station improves Research in all activities*Receives discoveries from 3 stations and 7 probes*Station improves Commerce in all activities*Build one new station for each Transport Base per turn*Station improves Research in the Mat/Fab/Con activities*Modular Station delivers cargo and explores other worlds*Medical center built into a captured asteroid*Builds CargoLiners and Jupiter Explorers*Manned exploration settlements on other worlds*Catches lunar ore thrown into orbit from Mine Settlements*Processes lunar ore into raw materials*Builds prefab components used to build a Space Colony*Colony of 10000 people builds giant solar collectors*Manned space vehicle explores planets and moons*	inferred	textfind:lo+cross
+d3	17	08	71	44	list	 * * *Mines ores used to refuel Cargoliners*	inferred	textfind:list,items=4
+d3	17	08	9D	1144	lo	Catapults ore packets into orbit with a Mass Driver*No modules have been placed and station is not an advanced station*A module has been placed.  Requires Command and Logistics to use other modules*7 science modules -- Energy Platform, Computer Lab, Chem Lab, Space Telescope or Weather Center*7 communications modules -- Communications or Deep Space Relay*7 life science modules -- Resource Platform, Forestry Lab, Ag Lab, Bio Lab, or Pharmaceutic Lab*Transport modules -- 3 ShuttlePorts or 7 SpaceTugs*7 construction modules -- Space Alloy Lab, Fabrication Lab or Building Platform*Built Dry Dock and activated Propulsion Module*Delivery of 12 Space Hospital cargo*Delivery of 20 Dry Dock cargo*Delivery of 4 Settlement Life and 8 Settlement Power cargo*Delivery of 8 Catcher cargo*Delivery of 32 Material Plant cargo*Delivery of 40 Fabrication Plant cargo*Delivery of 100 Space Colony cargo and 40 tons of processed ore*Built Dry Dock and delivery of 15 Jupiter Explorer cargo* * * *Delivery of 4 Settlement Life, 8 Settlement Power and 8 Mine/Ore cargo*Delivery of 4 Settlement Life, 8 Settlement Power, 8 Mine/Ore and 16 Mass Driver cargo*	inferred	textfind:lo+cross
+d3	17	0D	15	128	list	EOS LIBRARY*Next*Previous*Exit Lib*Modules in Activity:* activities involve *Description:*Requirements:*.*Tech Points per Level*	inferred	textfind:list,items=10
+d3	18	01	00	78	pascal	ercury is formed from high temp minerals and was once geologically active*Ven	inferred	textfind:pascal
+d3	18	01	4E	2910	hiend	us is enveloped in a cloud of carbon dioxide and sulfuric acid 'rain'*Modular Space Stations, Space Hospitals, and Dry Docks are built in Low Earth Orbit*The Stanford Torus, Fab Plant, and Mat Plant are built at Lagrange 1 Orbit*Lagrange 2 is useful for collecting ore thrown by the mass driver on the moon*The moon is abundant with oxygen, silica, and aluminum useful in building a space colony*Mars has diverse topography with huge volcanoes, deep canyons, and dry riverbeds*Phobos is a dark-colored moon with a crater that is 1/3 its diameter*Appearing as a faint star in the Martian sky, Deimos is dark colored*White, yellow, and reddish brown bands and the Great Red Spot color Jupiter clouds*Almatheo has a red layer of sulfur from Io deposited on its surface*Io's volcanoes erupt sulfur into its atmosphere*Europa ice crust is covered with a network of bright and dark lines*Water eruptions resurface areas of Ganymede's ice/dark soil terrain*Icy Callisto is covered by a dark layer of dust*Leda has no known atmosphere*Himalia has no known atmosphere*Elara has no known atmosphere*Lysithea has no known atmosphere*Ananke's eccentric orbit and dark color suggests it is a captured asteroid*Carme's eccentric orbit and dark color suggests it is a captured asteroid*Pasphae's eccentric orbit and dark color suggests it is a captured asteroid*Sinope's eccentric orbit and dark color suggests it is a captured asteroid*A Hydrogen/Helium atmosphere and ammonia clouds gusting at 800kph color ice-ringed Saturn*'Janus' is a position occupied by several small moons*Icy Mimas has some rock.  A crater 80 miles across is 1/3 its diameter*Icy Enceladus has the best view of the Saturn system*Mostly ice, Tethys has a dark coating across its leading hemisphere*Dione's surface may be geologically active*Mostly ice, Rhea has some rocky soil left behind from meteorite collisions*An abundance of organic compounds are produced on orange-colored Titan*Hyperion is made of various ices*One hemisphere is 5 times darker than the other on Iapetus*Phoebe is a dark-colored moon*Thin-ringed Uranus is pale green and made of hydrogen, helium and methane*Craters and features that resemble dry river beds mark Miranda's ice surface*Ariel is 480 miles across and heavily cratered.  It is a solid ice sphere*Umbriel dark surface is nearly featureless.  It may be geologically active*Titania dark, mottled surface is marked by canyon-like.  Methane may be mixed in its ice*Oberon's icy dark surface has a 3 mile high mountain and large impact craters*Neptune is a greenish planet made of hydrogen, helium, and methane*Triton may be made of methane ice combined with some rocky soil and is unusually large*Nereid is a small moon only 150 miles in diameter*Pluto is made of frozen methane*Charon is 1/2 Pluto's size and made of methane ice*EOS LIBRARY*Next*Previous*Exit Lib*.*Enh*Brk*Leave ModSum*STATION SUMMARY*Exit StnSum*1	inferred	textfind:hiend+cross
+d3	19	00	00	102	pascal	ngineers discovered the source of energies in exploding galaxies*new panel designs are increasing pow	inferred	textfind:pascal
+d3	19	00	66	180	lo	er output of solar collectors*highly efficient solar collectors are built using advanced superconductors*Valley Energy has developed stronger lightweight structures for collectors*	inferred	textfind:lo+cross
+d3	19	02	00	100	pascal	hemists identify missing matter that makes up 90% of the universe*a new state of matter has been pr	inferred	textfind:pascal
+d3	19	02	64	162	lo	oduced in a space chemical lab*a new process has been developed to produce high quality fiber optics*Middle Fork Chemical produced highly pure compounds in space*	inferred	textfind:lo+cross
+d3	19	04	00	115	pascal	im of black hole at the center of our galaxy has been imaged* superconductor metals have been developed by physici	inferred	textfind:pascal
+d3	19	04	73	149	lo	sts*accurate time and locations of hurricanes can be predicted months ahead*Sierra Linear Motors developed a mass driver to be used for lunar mining*	inferred	textfind:lo+cross
+d3	19	06	00	113	pascal	ure gallium arsenide crystals have been produced in space*Apple Computer announced new products for its top-sell	inferred	textfind:pascal
+d3	19	06	71	153	lo	ing Apple // line*space-age microprocessors have dramatically improved computer performance*a bold technology effort is being mounted by KedCom Computer*	inferred	textfind:lo+cross
+d3	19	08	00	106	pascal	ntelligent signals have been received confirming extraterrestrial life*a new direct broadcast satellite s	inferred	textfind:pascal
+d3	19	08	6A	145	lo	ystem has been proposed*engineers built a prototype personal telephone network*Cascade Telephone developed a high capacity communications system*	inferred	textfind:lo
+d3	19	0A	00	111	pascal	ew interactive entertainment systems are being introduced*new Electronic Arts games have taken computer entert	inferred	textfind:pascal
+d3	19	0A	6F	169	lo	ainment one step farther*small, lowcost satellite dishes can now be used to receive broadcasts*American Holovision developed a new system to transmit holographic images*	inferred	textfind:lo+cross
+d3	19	0C	00	111	pascal	ew exploration technologies have resulted from resource research*an advanced imaging system has been developed	inferred	textfind:pascal
+d3	19	0C	6F	168	lo	 for resource satellites*a new satellite system has been developed to moniter Earth's resources*Alleghany Resources is advancing the understanding of Earth's resources*	inferred	textfind:lo+cross
+d3	19	0E	00	103	pascal	orestry satellites are ready to spot and help combat major forest fires*space satellites are alerting 	inferred	textfind:pascal
+d3	19	0E	67	171	lo	forestry officials to potential fire areas*the lumber industry reported higher yield by using space data*satellite photos are aiding Pacific Lumber in forestry management*	inferred	textfind:lo+cross
+d3	1A	00	00	98	pascal	 colony design team has survived two years inside a man-made biosphere*advanced plant cell reprod	inferred	textfind:pascal
+d3	1A	00	62	188	lo	uction has improved crop yield in space*agricultural engineers are creating crops that meet space colony food needs*Spring Garden Farms reports higher crop yield by using space technology*	inferred	textfind:lo+cross
+d3	1A	02	00	100	pascal	ell material important to biology research has been produced in space*biologists report advances in	inferred	textfind:pascal
+d3	1A	02	64	188	lo	 protein crystal production in space*large quantities of pure hormones have been produced in biology experiments*biomaterials are successfully produced in a new process by Western Biology*	inferred	textfind:lo+cross
+d3	1A	04	00	110	pascal	any diseases are now curable by using space pharmaceutics*researchers report advances in protein crystal prod	inferred	textfind:pascal
+d3	1A	04	6E	140	lo	uction*new vaccines have been produced in space station microgravity labs*BlueMont has made advances in producing special vaccines in space*	inferred	textfind:lo
+d3	1A	06	00	98	pascal	 prototype microgravity surgical unit has been successfully tested*space station life support tec	inferred	textfind:pascal
+d3	1A	06	62	156	lo	hnology is benefitting medical treatment*treatments to halt bone thinning in astronauts has been developed*Mooreville Medical has proposed a Space Hospital*	inferred	textfind:lo
+d3	1A	08	00	115	pascal	esearch has advanced design of new transport systems*new spacetugs are breaking industry performance records*light	inferred	textfind:pascal
+d3	1A	08	73	105	lo	weight alloys have made spacetugs more fuel-efficient*Bailey Transport announced a new line of spacetugs*	inferred	textfind:lo
+d3	1A	0A	00	103	pascal	luid dynamics research is providing higher strength alloys*a large alloy processing furnace has been p	inferred	textfind:pascal
+d3	1A	0A	67	147	lo	roposed*manufacture of self-lubricating metals are possible in the near future*a mockup space materials plant has been built by Clipper Mill Alloy*	inferred	textfind:lo
+d3	1A	0C	00	115	pascal	esearchers are making important advances in the fabrication technology*test structures have been built from fabric	inferred	textfind:pascal
+d3	1A	0C	73	138	lo	ated material*technology has been developed to fabricate large space structures* Wolf Fabrication has built a prototype fabrication plant*	inferred	textfind:lo
+d3	1A	0E	00	116	pascal	tructural research is making possible larger construction projects*astronauts are experimenting with lightweight st	inferred	textfind:pascal
+d3	1A	0E	74	148	lo	ructural components*new construction machinery has reduced the time needed to build projects*Hopkins Construction is testing a new building process*	inferred	textfind:lo+cross
+d3	1B	00	00	116	pascal	olar panels are being inspected for structural cracks*other sources of energy have weakened the solar energy indust	inferred	textfind:pascal
+d3	1B	00	74	198	lo	ry*energy consumption will remain steady during the next year*Valley Energy has predicted a strong upswing in the energy market*oil shortages have created strong demand in the solar energy industry*	inferred	textfind:lo+cross
+d3	1B	02	00	109	pascal	ack of investments has resulted in little growth in the science industry*companies have been reluctant to en	inferred	textfind:pascal
+d3	1B	02	6D	212	lo	ter the science market*there is optimism about the future of the sciences industry*an article in a recent market journal reported a healthy science industry*profits from science research are expected to be large*	inferred	textfind:lo+cross
+d3	1B	04	00	109	pascal	osses are expected in the physics industry*investors have been slow to invest money in the physics industry*	inferred	textfind:pascal
+d3	1B	04	6D	193	lo	new interest in high tech is expected to boost the physics industry*thirty-day weather forecasts from weather satellites now 90% accurate*many companies are planning to construct a mass driver*	inferred	textfind:lo+cross
+d3	1B	06	00	100	pascal	onsumer apathy caused by product delays downturned the information market*despite introduction of 5	inferred	textfind:pascal
+d3	1B	06	64	221	lo	 new information products, markets remain sluggish*the computer industry continues to grow at a steady rate*Apple Computer reported large profits last quarter*KedCom Computer has forecasted steady growth in the next year*	inferred	textfind:lo+cross
+d3	1B	08	00	103	pascal	aulty space communications are to blame for television network failures*a communication industry shake	inferred	textfind:pascal
+d3	1B	08	67	203	lo	up will occur in the next months*there is a demand for new communications satellites*experts foresee a major upswing in the communications market*space colonization is opening up new communication needs*	inferred	textfind:lo+cross
+d3	1B	0A	00	101	pascal	eclining movie popularity has caused massive layoffs in the industry*satellite dish sales are expect	inferred	textfind:pascal
+d3	1B	0A	65	224	lo	ed to decline in the coming months*the entertainment industry will have favorable growth*sequels to a 1970's space fantasy movie are being released next month*Electronic Arts once again tops the best-selling software charts*	inferred	textfind:lo+cross
+d3	1B	0C	00	117	pascal	echnical constraints have delayed the introduction of new space alloys*mineral finds have decreased over the past ye	inferred	textfind:pascal
+d3	1B	0C	75	179	lo	ar*Alleghany Resources forecasts steady growth*a leading journal reports space data has improved resource management*mineral discoveries have been reported by Alleghany Resources*	inferred	textfind:lo+cross
+d3	1B	0E	00	103	pascal	orest management has not been improved by space station research*the use of synthetic materials have m	inferred	textfind:pascal
+d3	1B	0E	67	211	lo	ade lumber sales weak*forestry satellites have improved forestry management*renewed interest in wood products has boosted forestry profits*ambitious use of space stations have increased Pacific Lumber's profits*	inferred	textfind:lo+cross
+d3	1C	00	00	98	pascal	 new space agriculture project has been postponed indefinitely*space agriculture production is do	inferred	textfind:pascal
+d3	1C	00	62	225	lo	wn again this quarter*agriculture analysts forecast slow growth in their industry*demand for agriculture products is proving profitable for most companies*crop productivity is on the upswing as space data improves management*	inferred	textfind:lo+cross
+d3	1C	02	00	117	pascal	here is a downbeat attitude toward commercial biology efforts*advances in biomaterial production has been disappoint	inferred	textfind:pascal
+d3	1C	02	75	204	lo	ing*biological material production is expected to remain steady*Pure hormones produced in space are yielding profits for biomedical firms*Western Biology has been successful in producing protein crystals*	inferred	textfind:lo+cross
+d3	1C	04	00	111	pascal	ew Earth processes are decreasing the importance of space pharmaceutics*pharmaceutical production has been dis	inferred	textfind:pascal
+d3	1C	04	6F	220	lo	appointing*the profitability of space pharmaceutics has not yet been realized*analysts are upbeat about the future of the space pharmaceutics industry*companies expressed enthusiam for production of pure space medicines*	inferred	textfind:lo+cross
+d3	1C	06	00	116	pascal	pace medical facilities will remain unprofitable for several more years*administrative errors have caused cost over	inferred	textfind:pascal
+d3	1C	06	74	221	lo	runs in the medical industry*space medical facilities are treating more patients*medical research is opening up new uses for space medical facilities*Mooreville Medical reported that breakthroughs have increased business*	inferred	textfind:lo+cross
+d3	1C	08	00	115	pascal	ecent space tug accidents have been blamed on station mismanagement*fewer space projects are causing a recession i	inferred	textfind:pascal
+d3	1C	08	73	228	lo	n the transport industry*the transport industry will continue to grow at a moderate rate*companies are making more frequent use of the space transport system*Bailey Transport forecasts rapid growth in their space tug operations*	inferred	textfind:lo+cross
+d3	1C	0A	00	111	pascal	egative articles on space processing is damaging the materials market*there have been concerns about power req	inferred	textfind:pascal
+d3	1C	0A	6F	210	lo	uirements for large furnaces*analysts predict a healthy materials industry*industry has been reaping benefits from high strength space alloys*companies are announcing plans to build an materials plant in space*	inferred	textfind:lo+cross
+d3	1C	0C	00	117	pascal	rade articles have been negative on the future of space fabrication*space fabrication is not expected to be profitab	inferred	textfind:pascal
+d3	1C	0C	75	220	lo	le in the near future*the fabrication industry is expected to grow over the next few years*space fabrication is considered to be a promising industry*many companies are planning to construct a fabrication plant in space*	inferred	textfind:lo+cross
+d3	1C	0E	00	98	pascal	 recession in the construction industry is forcing many layoffs*engineering problems have forced 	inferred	textfind:pascal
+d3	1C	0E	62	246	lo	delays in several construction projects*moderate space construction is forecasted in the coming months*new technology has improved the profitability of the construction industry*many new space projects have been announced by Hopkins Construction*	inferred	textfind:lo+cross
+d3	1D	00	00	79	pascal	ull*Carbon can be found on *Volcanoes spew hot sulfur into the atmosphere of *	inferred	textfind:pascal
+d3	1D	00	4F	247	lo	An ocean of liquid Hydrogen & Helium has been discovered on *A thick atmosphere of Nitrogen has been discovered on *Tidal forces affect the orbit of *Intense weather systems circle the world of *A strong magnetic field has been discovered around *	inferred	textfind:lo+cross
+d3	1D	02	00	84	pascal	trong gravitational fields exist around *Liquid water has been erupted to the surfa	inferred	textfind:pascal
+d3	1D	02	59	10	pascal	*Methane 	inferred	textfind:pascal
+d3	1D	02	63	257	lo	gases sublimed from frozen methane were discovered on *Methane volcanoes have been discovered on *'Plasma Torus' rings made from ionized sulfur dioxide circle *Dust debris from a nearby moon coats the surface of *Important science discoveries were made on *	inferred	textfind:lo+cross
+d3	1D	04	00	79	pascal	o life has been discovered on the surface of *From scan data, life is not expe	inferred	textfind:pascal
+d3	1D	04	4F	281	lo	cted to be discovered on *Latest data was insufficient to discover life on *Very Old fossils have been found on *Organic compounds have been found on *Chlorophyll has been discovered on the surface of *Fungus has been discovered in rocks on *Multicell life is living in the soil of	inferred	textfind:lo+cross
+d3	1D	05	68	10	pascal	*Plantlif	inferred	textfind:pascal
+d3	1D	05	72	94	lo	e has been discovered in the soils of *Molelike creatures are burrowing under the surface of *	inferred	textfind:lo
+d3	1D	06	00	69	pascal	ata indicates no evidence of life on *Scientists do not expect to di	inferred	textfind:pascal
+d3	1D	06	45	417	lo	scover life on *Furthur study may discover life in the icy seas of *A water temperature is warm enough to support life on *Organic material has been found in waters on *Amino acids important to life have been found on *Algae has been discovered in the seas of *Life similar to planctin has been found on *Aquatic life has been discovered in the icy seas of *Huge, plantlike creatures are living under the surface of *	inferred	textfind:lo+cross
+d3	1D	08	00	79	pascal	o life has been found in the atmosphere of *Analysis of the atmosphere did not	inferred	textfind:pascal
+d3	1D	08	4F	120	lo	 discover life on *Life could be supported in the atmosphere of *Although conditions may support life, none was found on	inferred	textfind:lo
+d3	1D	08	C7	10	pascal	*Warm air	inferred	textfind:pascal
+d3	1D	08	D1	178	lo	 currents circulate through the atmosphere of *Organic gases have been found in the clouds of *Bacteria has been discovered in the air of *Single cell life fill the atmosphere of	inferred	textfind:lo+cross
+d3	1D	09	83	10	pascal	*Small ai	inferred	textfind:pascal
+d3	1D	09	8D	114	lo	r creatures have been discovered in the atmosphere of *Floaters and Gliders were discovered in the atmosphere of *	inferred	textfind:lo
+d3	1D	0A	00	85	pascal	here is no evidence of useful material on *Officials have no plans to mine the surfa	inferred	textfind:pascal
+d3	1D	0A	55	384	lo	ce of *No usable space metals were found on *No new alloy materials were discovered on *Further observations may discover useful minerals on *Scientists analyzed soil samples and found useful minerals on *Important minerals have been found on *Researchers report iron-rich soil on *Silica, Aluminum and Iron has been discovered on *High strength alloys can be processed from soil on *	inferred	textfind:lo+cross
+d3	1D	0C	00	86	pascal	seful material is not expected to be found on *Useful fuel deposits have not been fou	inferred	textfind:pascal
+d3	1D	0C	56	334	lo	nd on *Continued study may find fuel reserves on *Fuel sources may be found on *Carbonaceous material covers the surface of *Water compounds can be found in the carbonaceous material of *Oxygen can be processed from material found on *Ore reserves can be converted into fuel on *Extensive ore reserves composed of fuel material are on	inferred	textfind:lo+cross
+d3	1D	0D	A4	10	pascal	*Fuel sou	inferred	textfind:pascal
+d3	1D	0D	AE	60	lo	rces from Carbon, Nitrogen and Hydrogen have been found on *	inferred	textfind:lo
+d3	1D	0E	00	66	pascal	 new space station has been built at *A modular space station is 	inferred	textfind:pascal
+d3	1D	0E	42	20	lo	being constructed at	inferred	textfind:lo
+d3	1D	0E	56	10	pascal	*Discover	inferred	textfind:pascal
+d3	1D	0E	60	105	lo	ies are expected from a new Science Lab orbiting *A Communication Base is improving communications around	inferred	textfind:lo
+d3	1D	0E	C9	10	pascal	*Biology 	inferred	textfind:pascal
+d3	1D	0E	D3	226	lo	is to be studied from a new Life Science Lab orbiting *A Shuttle Base will assist shuttle operations around *A Construction Platform is building large structures above *A Cargoliner used to transport cargo is in orbit around\t*	inferred	textfind:lo+cross
+d3	1E	00	00	78	pascal	edical treatment is available from a Space Hospital in orbit at *Cargoliners 	inferred	textfind:pascal
+d3	1E	00	4E	269	lo	can now be built in a Dry Dock at *Colonists have settled in a new settlement on the surface of *Ore is being caught with a Catcher in orbit at *Ore is being processed into alloys in an Materials Plant at *Alloys are fabricated into components at a Fabrication Plant at	inferred	textfind:lo+cross
+d3	1E	01	5B	10	pascal	*A Stanfo	inferred	textfind:pascal
+d3	1E	01	65	91	lo	rd Torus Space Colony has been completed in orbit at *A Jupiter Explorer is now exploring *	inferred	textfind:lo
+d3	1E	02	00	68	pascal	hange your Cargoliner Station to Class 2 to make discoveries on *A 	inferred	textfind:pascal
+d3	1E	02	44	157	lo	Settlement will make scientific discoveries on *A Settlement has been built and will study life on *A Settlement has been built and will study materials on\t*	inferred	textfind:lo
+d3	1E	04	00	288	list	Valley Energy*Middle Fork Chemical*Sierra Linear Motors*KedCom Computer*Cascade Telephone*American Holovision*Lunar Sea Mining*Pacific Lumber*Spring Garden Farms*Western Biology*BlueMont Pharms*Mooreville Medical*Bailey Transport*Clipper Mill Alloys*Wolf Fabrication*Hopkins Construction*	inferred	textfind:list,items=16+cross
+d3	1E	0C	00	109	pascal	anded in the California desert at Edwards Air Force Base*touched down at dawn before a large crowd at Edward	inferred	textfind:pascal
+d3	1E	0C	6D	353	lo	s AFB*made a perfect landing at Edwards AFB exciting a large crowd*landed in the early morning in Florida*made a smooth landing at Kennedy Space Center in Florida*made a spectacular night landing at Cape Canaveral*made several bold advances in space science during its mission*mission was one of the most commercially successful since the program began*	inferred	textfind:lo+cross
+d3	1E	0E	00	116	pascal	uccessfully deployed several space station modules during its mission*completed its mission with the deployment of 	inferred	textfind:pascal
+d3	1F	0D	AD	6	hi	qoyknu	inferred	textfind:hi
+d3	20	01	90	4	hi	OGX-	inferred	textfind:hi
+d3	20	03	72	4	hi	Oyz?	inferred	textfind:hi
