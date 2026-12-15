@@ -132,6 +132,12 @@ the count of unlocated sectors. Nothing is known about how they are used.
 * **The `eos_menu_0` and `eos_menu_1` key files are identical** (same bytes),
   and their runs give identical disk logs and hashes. So the two recordings are
   one run. Not changed; the key files are the author's.
+  *Correction (2026-12-15):* `eos_menu_0.keys` was the wrong one; its author
+  removed an extra `M` key from it, so the two files now differ. Every P1-P3
+  result named `eos_menu_0` (loads, images, traces) was made with the old file,
+  that is, it is `eos_menu_1`'s run, and the first menu choice has not been
+  recorded yet. `decoded/eos/eos_menu_0.json` is also from the old keys. The
+  re-run is P4.0 of the parent plan.
 * **Duplicate loads rows.** 106 rows were skipped by the key rule
   (recording, frame, disk, track, sector, ram_lo): two entries for one sector in
   the same frame, about 115 cycles apart. A sector must go round the disk to be

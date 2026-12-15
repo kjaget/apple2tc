@@ -123,6 +123,11 @@ The initial keypresses are 'C' for color mode, enter for new game, then 0-6 m ch
 to move down the mission list, followed by enter. After a long wait, start pressing keys
 to move around the game itself.
 
+`eos_menu_0.keys` was corrected on 2026-12-15 (it had one `M`, so it was the
+same as `eos_menu_1.keys`). `eos_menu_0.json` was made from the old keys and has
+not been regenerated yet; see P4.0 of
+[the EOS understanding plan](../../docs/plans/2026-12-14-eos-understanding-plan.md).
+
 There's also a eos_no_color_bw_select.json which just sits at the main menu and lets the
 credits run instead of immediately selecting color/b&w and a mission type.  Added since we
 saw the eos.json-only run crash pretty quickly if color/b&w wasn't selected, indicating there's

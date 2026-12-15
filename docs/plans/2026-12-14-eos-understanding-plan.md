@@ -271,6 +271,18 @@ a reason.
 
 ### P4. Bytecode
 
+* P4.0 **Re-run `eos_menu_0`.** Its key file was corrected on 2026-12-15 (an
+  extra `M` removed); before, it was a copy of `eos_menu_1.keys`, so every
+  P1-P3 result named `eos_menu_0` is really `eos_menu_1`'s run, and the first
+  menu choice was never recorded. Run it as P3 T1 and T16 step 8 did (disk log,
+  images, interpreter trace) and regenerate `decoded/eos/eos_menu_0.json`. Then
+  compare with the other recordings: sectors read, loads, images and `X` flags
+  that no other recording has. If there are none, say so in `recordings.tsv`
+  and go on. If there are, list them and re-run what depends on them (P1
+  `loads.tsv` rows and `sectors.tsv` classes, P2/P3 images and reach,
+  `coverage.py collect --rebuild` and `classify --rebuild`, `interp.py
+  summary`), and note which earlier findings change. Any later phase that
+  re-records or re-runs the key files (P5.2, P6) includes `eos_menu_0`.
 * P4.1 **Op catalogue.** For each op: its routine, how its length is decided,
   what it reads and writes, a name. Names are `hypothesis` until a probe
   confirms them.
