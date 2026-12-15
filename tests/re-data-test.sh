@@ -270,6 +270,170 @@ T9
 # --- T9 (end) ---
 
 # --- T10: fingerprint, view hgr (begin) ---
+fp="$re/fingerprint.py"
+view="$re/view.py"
+
+# Fixtures: disk f (zeros, 0..255, 00 FF, four 64-byte runs, a 255..0 sector),
+# disk h (one hi-res screen: $00 = 01 and $400 = 03, zeros elsewhere), and a
+# memory image with $2000 = 01 and $2400 = 03.
+python3 - "$tmp" <<'PY'
+import os, sys
+out = sys.argv[1]
+
+def off(track, sector):
+    return (track * 16 + sector) * 256
+
+f = bytearray(143360)
+f[off(0, 0):off(0, 0) + 256] = bytes(256)
+f[off(0, 1):off(0, 1) + 256] = bytes(range(256))
+f[off(0, 2):off(0, 2) + 256] = bytes([0x00, 0xFF]) * 128
+f[off(0, 3):off(0, 3) + 256] = (bytes([0x41]) * 64 + bytes([0x42]) * 64
+                                + bytes([0x43]) * 64 + bytes([0x44]) * 64)
+f[off(0, 5):off(0, 5) + 256] = bytes(255 - i for i in range(256))
+with open(os.path.join(out, 'fp-f.dsk'), 'wb') as fh:
+    fh.write(bytes(f))
+
+h = bytearray(143360)
+h[0] = 0x01
+h[0x400] = 0x03
+with open(os.path.join(out, 'fp-h.dsk'), 'wb') as fh:
+    fh.write(bytes(h))
+
+ram = bytearray(65536)
+ram[0x2000] = 0x01
+ram[0x2400] = 0x03
+with open(os.path.join(out, 'fp-mem.ram'), 'wb') as fh:
+    fh.write(bytes(ram))
+with open(os.path.join(out, 'fp-mem.lc'), 'wb') as fh:
+    fh.write(bytes(16384))
+PY
+
+fp_kb="$tmp/fp-kb"
+"$re/kb.py" init --kb "$fp_kb" f="$tmp/fp-f.dsk" h="$tmp/fp-h.dsk" >/dev/null
+# claims.tsv and loads.tsv are written by hand: sector 03 has 16 claimed bytes,
+# sector 05 has 64 (not unexplained); loaded sectors are 00-03 and 05.
+printf 'disk\ttrack\tsector\tstart\tend\tkind\tevidence\n' > "$fp_kb/claims.tsv"
+printf 'f\t00\t03\t00\t0F\tcode-obs\tfixture\n' >> "$fp_kb/claims.tsv"
+printf 'f\t00\t05\t00\t3F\tcode-obs\tfixture\n' >> "$fp_kb/claims.tsv"
+printf 'recording\tframe\tcycle\tgroup\tdisk\ttrack\tsector\tram_lo\tram_hi\tbank\tevidence\n' \
+  > "$fp_kb/loads.tsv"
+for s in 00 01 02 03 05; do
+  printf 'r1\t1\t1\t1\tf\t00\t%s\t-\t-\t-\tfixture\n' "$s" >> "$fp_kb/loads.tsv"
+done
+
+# Full output: one row per sector of both disks, in sectors.tsv order.
+set +e; "$fp" --kb "$fp_kb" f="$tmp/fp-f.dsk" h="$tmp/fp-h.dsk" > "$tmp/fp-all.tsv" 2>"$tmp/fp-err"; rc=$?; set -e
+[ "$rc" -eq 0 ] || fail "fingerprint exited $rc: $(cat "$tmp/fp-err")"
+[ "$(wc -l < "$tmp/fp-all.tsv")" -eq 1121 ] || fail "fingerprint has $(wc -l < "$tmp/fp-all.tsv") lines, expected 1121"
+header=$'disk\ttrack\tsector\tclass\tclaimed\tentropy\tdistinct\ttop\ttop_pct\tlo_pct\thi_pct\tlegal_pct\tlongest_run\teven_entropy\todd_entropy'
+[ "$(head -n 1 "$tmp/fp-all.tsv")" = "$header" ] || fail "fingerprint header is wrong"
+
+fp_row() {
+  awk -F'\t' -v d="$1" -v t="$2" -v s="$3" '$1==d && $2==t && $3==s' "$tmp/fp-all.tsv"
+}
+check_row() {
+  local got
+  got=$(fp_row "$1" "$2" "$3")
+  [ "$got" = "$4" ] || fail "row $1 T$2 S$3: got [$got], expected [$4]"
+}
+# All bytes 00: entropy 0.00, one distinct value, top 00 at 100%, BRK is legal.
+check_row f 00 00 $'f\t00\t00\tunread\t0\t0.00\t1\t00\t100\t0\t0\t100\t256\t0.00\t0.00'
+# Every byte value once: entropy 8.00, each parity 128 values once: 7.00.
+check_row f 00 01 $'f\t00\t01\tunread\t0\t8.00\t256\t00\t0\t37\t37\t58\t1\t7.00\t7.00'
+# 00 FF repeated: entropy 1.00 but each parity is one value: 0.00 and 0.00.
+check_row f 00 02 $'f\t00\t02\tunread\t0\t1.00\t2\t00\t50\t0\t0\t50\t1\t0.00\t0.00'
+# Four 64-byte runs $41 $42 $43 $44, 16 bytes claimed: 2 bits each, and only $41
+# is a documented opcode (64 of 256 bytes = 25%).
+check_row f 00 03 $'f\t00\t03\tunread\t16\t2.00\t4\t41\t25\t100\t0\t25\t64\t2.00\t2.00'
+# The disk h screen: sector 04 is $03 then 255 zeros. Entropy 0.04 (255 of 256 are
+# one value); the even offsets hold the $03 once (0.07), the odd ones are all zero.
+check_row h 00 04 $'h\t00\t04\tunread\t0\t0.04\t2\t00\t99\t0\t0\t99\t255\t0.07\t0.00'
+
+# --only-unexplained: loaded, fill '-', fewer than 64 claimed bytes. Sector 00
+# (fill 00) and sector 05 (64 claimed) are left out; disk h has no loads.
+"$fp" --kb "$fp_kb" --only-unexplained f="$tmp/fp-f.dsk" h="$tmp/fp-h.dsk" > "$tmp/fp-unexp.tsv"
+got=$(tail -n +2 "$tmp/fp-unexp.tsv" | cut -f1-3 | tr '\t\n' '  ')
+[ "$got" = "f 00 01 f 00 02 f 00 03 " ] || fail "only-unexplained rows: [$got]"
+
+# Missing claims.tsv and loads.tsv count as empty.
+"$re/kb.py" init --kb "$tmp/fp-kb0" f="$tmp/fp-f.dsk" >/dev/null
+rm -f "$tmp/fp-kb0/loads.tsv"
+"$fp" --kb "$tmp/fp-kb0" f="$tmp/fp-f.dsk" > "$tmp/fp-kb0.tsv"
+[ "$(awk -F'\t' '$1=="f" && $2=="00" && $3=="03"' "$tmp/fp-kb0.tsv" | cut -f5)" = "0" ] \
+  || fail "claimed without claims.tsv is not 0"
+[ "$(wc -l < "$tmp/fp-kb0.tsv")" -eq 561 ] || fail "fingerprint without loads.tsv: wrong row count"
+"$fp" --kb "$tmp/fp-kb0" --only-unexplained f="$tmp/fp-f.dsk" > "$tmp/fp-kb0u.tsv"
+[ "$(wc -l < "$tmp/fp-kb0u.tsv")" -eq 1 ] || fail "only-unexplained without loads.tsv is not header only"
+
+# An image that is not the one in disks.tsv is refused (exit 2).
+set +e; "$fp" --kb "$fp_kb" f="$tmp/fp-h.dsk" h="$tmp/fp-h.dsk" >/dev/null 2>"$tmp/fp-err"; rc=$?; set -e
+[ "$rc" -eq 2 ] || fail "wrong image for f exited $rc, expected 2"
+grep -q 'is not the image' "$tmp/fp-err" || fail "wrong image: no 'is not the image' message"
+
+# view hgr from a memory image: $2000 = 01 and $2400 = 03 give pixel (0,0) set,
+# and (0,1), (1,1) set on row 1; (1,0) and (2,0) stay clear.
+python3 "$view" hgr --image "$tmp/fp-mem" --addr 2000 --out "$tmp/fp-mem.png" --scale 1 2>/dev/null
+python3 "$view" hgr --image "$tmp/fp-mem" --addr 2000 --out "$tmp/fp-mem2.png" 2>/dev/null
+python3 "$view" hgr --kb "$fp_kb" --at h:00:00 f="$tmp/fp-f.dsk" h="$tmp/fp-h.dsk" \
+  --out "$tmp/fp-disk.png" --scale 1 2>/dev/null
+
+python3 - "$tmp/fp-mem.png" "$tmp/fp-mem2.png" "$tmp/fp-disk.png" <<'PY' || fail "view hgr pixels"
+import struct
+import sys
+import zlib
+
+
+def read_png(path):
+    with open(path, 'rb') as f:
+        data = f.read()
+    if data[:8] != b'\x89PNG\r\n\x1a\n':
+        raise SystemExit(f'not a PNG: {path}')
+    pos = 8
+    idat = b''
+    width = height = None
+    while pos < len(data):
+        length, = struct.unpack('>I', data[pos:pos + 4])
+        tag = data[pos + 4:pos + 8]
+        body = data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if tag == b'IHDR':
+            width, height = struct.unpack('>II', body[:8])
+        elif tag == b'IDAT':
+            idat += body
+    raw = zlib.decompress(idat)
+    stride = 1 + width
+    rows = []
+    for y in range(height):
+        line = raw[y * stride:(y + 1) * stride]
+        if line[0] != 0:
+            raise SystemExit(f'bad filter byte in {path}')
+        rows.append([1 if v else 0 for v in line[1:]])
+    return width, height, rows
+
+
+def expect(path, size, scale):
+    width, height, rows = read_png(path)
+    if (width, height) != size:
+        raise SystemExit(f'{path}: size {(width, height)}, expected {size}')
+    # Pixel (x, y) of the screen is at (x*scale, y*scale) of the PNG.
+    def pixel(x, y):
+        return rows[y * scale][x * scale]
+    for x, y, want in [(0, 0, 1), (0, 1, 1), (1, 1, 1), (1, 0, 0), (2, 0, 0), (0, 2, 0),
+                       (7, 0, 0)]:
+        if pixel(x, y) != want:
+            raise SystemExit(f'{path}: pixel ({x},{y}) is {pixel(x, y)}, expected {want}')
+
+
+expect(sys.argv[1], (280, 192), 1)
+expect(sys.argv[2], (560, 384), 2)
+expect(sys.argv[3], (280, 192), 1)
+PY
+
+# A screen that runs past the end of the disk is refused.
+set +e; python3 "$view" hgr --kb "$fp_kb" --at h:22:0F f="$tmp/fp-f.dsk" h="$tmp/fp-h.dsk" \
+  --out "$tmp/fp-past.png" >/dev/null 2>"$tmp/fp-err"; rc=$?; set -e
+[ "$rc" -eq 2 ] || fail "hgr past the end of the disk exited $rc, expected 2"
+
 # --- T10 (end) ---
 
 # --- T11: interp (begin) ---

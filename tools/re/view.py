@@ -5,6 +5,8 @@
     view.py text --image WORK/<id> --range LO-HI [--region ...]
     view.py png  --image WORK/<id> --range LO-HI --bytes-per-row N --out FILE.png
                  [--region ...] [--scale S]
+    view.py hgr  (--image WORK/<id> --addr HHHH | --kb DIR --at disk:track:sector
+                 DISKID=IMAGE ...) --out FILE.png [--scale S]
 
 LO and HI are hex offsets inside the region (default region main), inclusive.
 
@@ -14,6 +16,12 @@ text: the range as high-bit ASCII: the high bit cleared, carriage returns
 png: the range as a bitmap of N bytes a row, 7 pixels a byte, bit 0 leftmost, bit 7
 ignored (the Apple II hi-res layout). A set bit is a white pixel. Written with zlib
 and struct only, 8-bit grayscale; each pixel is --scale by --scale (default 2).
+hgr: 8,192 bytes as a 280 x 192 one-bit hi-res screen: row y is the 40 bytes at
+start + (y & 7)*$400 + ((y >> 3) & 7)*$80 + (y >> 6)*$28, 7 pixels a byte, bit 0
+leftmost, bit 7 ignored. --addr is a CPU address in main RAM (the 8,192 bytes must
+fit below $C000). With --kb, the bytes are 8,192 bytes of the disk images from the
+logical sector given by --at (hex disk:track:sector) on, continuing through tracks;
+the images are checked against disks.tsv first, as loadmap.py locate does.
 
 Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
 (T10). Standard library only.
@@ -25,6 +33,7 @@ import sys
 import zlib
 
 import kb
+import loadmap
 import regions
 
 PIXELS_PER_BYTE = 7
@@ -129,6 +138,68 @@ def cmd_png(args):
     return 0
 
 
+HGR_BYTES = 8192
+HGR_ROWS = 192
+HGR_ROW_BYTES = 40
+
+
+def hgr_row_offset(y):
+    """Offset of screen row y from the start of the 8,192 bytes (the Apple II hi-res layout)."""
+    return (y & 7) * 0x400 + ((y >> 3) & 7) * 0x80 + (y >> 6) * 0x28
+
+
+def hgr_bitmap(chunk):
+    """Pixel rows of an 8,192-byte hi-res screen, 280 pixels wide."""
+    rows = []
+    for y in range(HGR_ROWS):
+        start = hgr_row_offset(y)
+        rows.append(bitmap_rows(chunk[start:start + HGR_ROW_BYTES], HGR_ROW_BYTES)[0])
+    return rows
+
+
+def hgr_chunk_from_image(args):
+    """The 8,192 bytes of an hgr screen: from a memory image (--addr) or disk images (--at)."""
+    if args.image is not None:
+        if args.addr is None or args.kb is not None or args.at is not None or args.disks:
+            kb.die('error: hgr: --image needs --addr and no --kb, --at or disk images', 2)
+        if args.addr < 0 or args.addr + HGR_BYTES > 0xC000:
+            kb.die('error: hgr: the screen does not fit in main RAM', 2)
+        regions_data, _acc = regions.read_image(args.image)
+        return regions_data[regions.MAIN][args.addr:args.addr + HGR_BYTES]
+    if args.kb is None or args.at is None or not args.disks:
+        kb.die('error: hgr: give --image WORK/<id> --addr HHHH, or --kb DIR --at '
+               'disk:track:sector DISKID=IMAGE ...', 2)
+    parts = args.at.split(':')
+    if len(parts) != 3:
+        kb.die(f'error: hgr: --at expects disk:track:sector, got {args.at!r}', 2)
+    disk_id, track_text, sector_text = parts
+    try:
+        track, sector = int(track_text, 16), int(sector_text, 16)
+    except ValueError:
+        kb.die(f'error: hgr: --at track and sector are hex, got {args.at!r}', 2)
+    if not (0 <= track < kb.TRACKS and 0 <= sector < kb.SECTORS_PER_TRACK):
+        kb.die(f'error: hgr: --at track or sector out of range: {args.at!r}', 2)
+    disk_rows = loadmap.read_disks(args.kb)
+    if disk_id not in [row[0] for row in disk_rows]:
+        kb.die(f'error: hgr: disk {disk_id!r} is not in disks.tsv', 2)
+    images = loadmap.read_images(args.kb, disk_rows, args.disks)
+    data = images[disk_id]
+    start = (track * kb.SECTORS_PER_TRACK + sector) * kb.SECTOR_SIZE
+    if start + HGR_BYTES > len(data):
+        kb.die(f'error: hgr: 8,192 bytes from {args.at} run past the end of the disk', 2)
+    return data[start:start + HGR_BYTES]
+
+
+def cmd_hgr(args):
+    if args.scale < 1:
+        kb.die('error: --scale must be at least 1', 2)
+    chunk = hgr_chunk_from_image(args)
+    rows = hgr_bitmap(chunk)
+    write_png(args.out, rows, args.scale)
+    print(f'view hgr: {len(rows)} rows of {len(rows[0])} pixels -> {args.out}', file=sys.stderr)
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description='Look at bytes of a memory image.')
     sub = parser.add_subparsers(dest='command', required=True)
@@ -143,6 +214,17 @@ def build_parser():
     sub.choices['hex'].set_defaults(func=cmd_hex)
     sub.choices['text'].set_defaults(func=cmd_text)
     sub.choices['png'].set_defaults(func=cmd_png)
+    p_hgr = sub.add_parser('hgr', help='render 8,192 bytes as a hi-res screen')
+    p_hgr.add_argument('--image', metavar='PREFIX', help='memory image (with --addr)')
+    p_hgr.add_argument('--addr', type=lambda text: int(text, 16), metavar='HHHH',
+                       help='CPU address of the screen in main RAM')
+    p_hgr.add_argument('--kb', metavar='DIR', help='knowledge-base directory (with --at)')
+    p_hgr.add_argument('--at', metavar='disk:track:sector',
+                       help='first logical sector of the screen, in hex')
+    p_hgr.add_argument('disks', nargs='*', metavar='ID=IMAGE', help='disk id and image path')
+    p_hgr.add_argument('--out', required=True, metavar='FILE.png')
+    p_hgr.add_argument('--scale', type=int, default=2)
+    p_hgr.set_defaults(func=cmd_hgr)
     return parser
 
 
