@@ -1,0 +1,91 @@
+# EOS bytecode, first reading (P3 T20): checks behind notes/bytecode.md.
+#
+# Run:  tools/re/rerun.py --kb decoded/eos/kb --a2run $A2 d1=.. d2=.. d3=.. RECORDING \
+#         -- --probe=decoded/eos/kb/analysis/interp-read.probe --probe-out=OUT
+#
+# Lines it writes (all guarded by bytes of the resident code, as interp-trace.probe is):
+#   T n ip=IIII op=OO ptr=PPPP x=XX.B y=YY n=L HEX
+#       The text core $9FA4 (shared by ops 15, 18, 19, 1C, 1F, 3C) is about to draw the
+#       length-prefixed string at ptr ($58/$59): L is its length byte, HEX its first 16
+#       characters. x is $5A (the pixel column / 2) and B is $5B (the low bit), y is $5C.
+#       ip/op are the op being run at the time ($E0/$E1; for 15 the op itself, for
+#       numbers a nested list inside the number op).
+#   K hit key=KK index=N slot=S cell=CC   op 08 found the key $03 at $9766+N ($97D2)
+#   K miss key=KK                          op 08 did not find it ($97CF)
+#   S select slot=S cell=CC op=OO          op 08 is about to run BRK OO 01 FF ($98F3):
+#                                          OO is byte 7 of slot S (set by op 09)
+#   moved depth D now IIII used U          an op changed $E0/$E1 (a bytecode jump). Never
+#                                          seen in T20 (7 recordings, about 30 M ops)
+#   ops N bad M                            every 1,000,000 ops
+# Decode HEX with python3: bytes.fromhex(HEX)[:L].decode('latin1').
+counter nt
+counter s1
+counter s2
+counter s3
+counter s4
+counter s5
+counter s6
+counter s7
+counter s8
+counter n
+counter bad
+
+probe text(ip = peek16($E0), p = peek16($58), len = peek8(peek16($58)),
+           ok = peek8($9FA4) == $84 && peek8($9FA5) == $5E && peek8($9FA6) == $88) {
+  if (ok) {
+    inc nt
+    printf("T %u ip=%04X op=%02X ptr=%04X x=%02X.%u y=%02X n=%u %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X\n",
+      nt, ip, peek8(ip), p, peek8($5A), peek8($5B), peek8($5C), len,
+      peek8(p + 1), peek8(p + 2), peek8(p + 3), peek8(p + 4), peek8(p + 5), peek8(p + 6),
+      peek8(p + 7), peek8(p + 8), peek8(p + 9), peek8(p + 10), peek8(p + 11), peek8(p + 12),
+      peek8(p + 13), peek8(p + 14), peek8(p + 15), peek8(p + 16))
+  }
+}
+
+probe keyhit(k = peek8($03), ok = peek8($97C7) == $DD && peek8($97C8) == $66 && peek8($97C9) == $97) {
+  if (ok) printf("K hit key=%02X index=%u slot=%u cell=%02X\n", k, x, peek8($66), peek8($67))
+}
+
+probe keymiss(k = peek8($03), ok = peek8($97C7) == $DD && peek8($97C8) == $66 && peek8($97C9) == $97) {
+  if (ok) printf("K miss key=%02X\n", k)
+}
+
+probe select(op = peek8($98F4), ok = peek8($98F3) == $00 && peek8($98F6) == $FF && peek8($98F7) == $4C) {
+  if (ok) printf("S select slot=%u cell=%02X op=%02X\n", peek8($66), peek8($67), op)
+}
+
+probe pre(ip = peek16($E0), d = peek8($36),
+          ok = peek8($9337) == $20 && peek8($9338) == $7A && peek8($933A) == $98) {
+  if (ok) {
+    if (d == 1) s1 = ip
+    if (d == 2) s2 = ip
+    if (d == 3) s3 = ip
+    if (d == 4) s4 = ip
+    if (d == 5) s5 = ip
+    if (d == 6) s6 = ip
+    if (d == 7) s7 = ip
+    if (d == 8) s8 = ip
+    if (d > 8) printf("deep %u\n", d)
+  }
+}
+
+probe post(ip = peek16($E0), d = peek8($36), used = y,
+           ok = peek8($9337) == $20 && peek8($9338) == $7A && peek8($933A) == $98) {
+  if (ok) {
+    inc n
+    if ((d == 1 && s1 != ip) || (d == 2 && s2 != ip) || (d == 3 && s3 != ip)
+        || (d == 4 && s4 != ip) || (d == 5 && s5 != ip) || (d == 6 && s6 != ip)
+        || (d == 7 && s7 != ip) || (d == 8 && s8 != ip)) {
+      inc bad
+      printf("moved depth %u now %04X used %u\n", d, ip, used)
+    }
+    if (n % 1000000 == 0) printf("ops %u bad %u\n", n, bad)
+  }
+}
+
+install text at $9FA4
+install keyhit at $97D2
+install keymiss at $97CF
+install select at $98F3
+install pre at $9337
+install post at $933A
