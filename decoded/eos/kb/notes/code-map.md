@@ -304,11 +304,12 @@ the list only because some of their bytes have false `text` claims.
 * **Keys** (measured): the keyboard is read at `$93FE` (`LDA $C000`;
   `EOR #$80`; `BMI`; `STA $03`; `BIT $C010`), and `$93FE` is the code after
   the `BRK` at `$93F7` and its list `$2F $00 $00 $00 $10 $FF` at `$93F8`
-  (P3 T15 trace: IP `$93F8`, USED 5, depth 1). No 6502 code compares
-  `$03` with key constants (one `CMP #$80` at `$98C5`). Inferred: the key
-  comparisons are arguments of bytecode ops, which no P2 tool reads. So no key
-  alphabets are known and `keys.tsv` does not exist. (Plan section 3.5 defines
-  it, but no tool writes it to the knowledge base.)
+  (P3 T15 trace: IP `$93F8`, USED 5, depth 1). Op 08 compares `$03` with a
+  12-byte key table: `CMP $9766,X` at `$97C7` (P3 T20, measured; the one
+  `CMP #$80` at `$98C5` is separate). So the main menu's key alphabet is known;
+  see `notes/bytecode.md`, section 4. `dispatch.py keys` does not see table
+  compares, so `keys.tsv` does not exist. (Plan section 3.5 defines it, but no
+  tool writes it to the knowledge base.)
 * **Dispatch tables** (measured): the `BRK` op tables of section 3:
   `$9000` (words), `$9100` (overlay and flag), `$9200` (part), the
   overlay tables at `$D080-$D0FF` in each language-card bank and at

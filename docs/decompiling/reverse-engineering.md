@@ -224,9 +224,120 @@ every executed opcode is legal, which tests the table against the emulator.
   ran in the same image. Tracing from table entries, or from a guess, is much less
   reliable. Give each claim its kind (`code-obs` for executed bytes, `code-static`
   for traced ones, `code-inferred` for a gap candidate with a cross-reference,
-  `data-obs`, `table` or `text`) and its evidence, so a reader can tell what was
+  `data-obs`, `record`, `sig` or `text`) and its evidence, so a reader can tell what was
   measured from what was guessed, and so a test can check the executed claims on
   their own.
+
+## Finding data
+
+Data is often easier to find than code. Text, tables and records can be found in
+the bytes before the code that uses them is understood. The tools are in
+`tools/re/`. Each one says in its docstring what it is for, and takes `--kb DIR`
+when it reads a knowledge base. The examples in brackets are from EOS (P3, 2026-12-15).
+Their measured results are in `decoded/eos/kb/notes/data.md` and
+`decoded/eos/kb/notes/bytecode.md`.
+
+* **Scan the disk first, not only RAM.** Knowledge is keyed by disk coordinate,
+  and a `.dsk` image already holds the decoded sectors. Text, records and known
+  tables can be found with no load map. RAM addresses are needed only to find
+  references to them. `provenance.py ram --kb DIR --image PREFIX --keys FILE
+  ID=IMAGE ...` turns disk coordinates into RAM addresses for one memory image,
+  through any transform.
+
+* **Text: try every encoding, then a word test.** `textfind.py scan --kb DIR
+  [--min N] [--loads] ID=IMAGE ...` prints the strings it finds, in the forms
+  `hi` (high-bit ASCII), `lo` (plain ASCII), `hiend` (last character high),
+  `pascal` (a length byte in front), `cstr` (a `$00` terminator) and `list`
+  (items with a delimiter). `textfind.py write` merges them into `strings.tsv`.
+  The word test rejects characters that text does not use (`{ } | \ ^ ~ @ [ ] _ < >`
+  and similar), and requires a run of three letters with a vowel, and letters in
+  one case style (all upper, all lower, Capitalized or CamelCase). Short `hi`,
+  `hiend` and `lo` runs also need eight characters and a space. `--loads` scans
+  tracks that load downward in descending sector order, so the text is not cut at
+  the wrong end. [EOS: the game text is plain low ASCII, length-prefixed or in
+  `*`-terminated lists. High-bit text is only in the boot messages. The first
+  word test let 12 wrong rows through in a hand check of 30; the second version
+  let 2 through in a second check of 30.]
+
+* **Search for values you know, in several encodings and scales.**
+  `valsearch.py --values V1,V2,... [--enc LIST] [--scale LIST] [--max-stride N]
+  [--min-match K] --kb DIR ID=IMAGE ...` searches a sequence of known values in
+  `u8`, `s8`, `le16`, `be16`, `bcd` and split (low and high byte) tables, at each
+  scale given, and prints the places with the stride between the first two
+  values. `--min-match` allows values that are missing. [EOS: the manual's module
+  costs 60.0, 30.0 and 26.0 were searched as 600, 300 and 260: big-endian 16-bit
+  values at scale 1, with a stride of 64, first at `d3:01:06:5E`.]
+
+* **Records as columns.** `records.py show --at DISK:TRACK:SECTOR:OFFSET --kb DIR
+  --stride N --count M [--struct NAME] ID=IMAGE ...` prints an array of fixed-size
+  records as columns, with a column profile. With `--struct` it prints one row per
+  record, decoded with the layout in `structs.tsv`. `--image PREFIX --addr HHHH`
+  reads a RAM snapshot instead of a disk. The stride must be from 1 to 256 bytes.
+  The layouts are written by hand: `structs.tsv` (types `u8`, `s8`, `u16le`,
+  `s16le`, `u16be`, `s16be`, `pstr`, `bytes`, `bits`; there is no 32-bit type, so
+  a 32-bit value is two fields) and `tables.tsv` (where each array is). [EOS: the
+  module records are 64 bytes. Their fields match the manual's Appendix A in
+  most places; the places where they do not are in `notes/manual-differences.md`.]
+
+* **Signature tables, with partial runs.** `sigscan.py disks --kb DIR [--out FILE]
+  ID=IMAGE ...` looks for tables that are the same in many programs: the hi-res
+  row addresses (high bytes `$20 $24 $28 ...`, low bytes in runs of eight), text
+  row addresses, division and modulo by 7 (seven pixels to a byte), pixel masks,
+  the 6-and-2 nibble tables and powers of ten. `sigscan.py image` does the same
+  for one memory image. A program may store only the rows it uses, so accept a
+  partial run and record its length. [EOS: the hi-res row tables are on d1 track
+  `0D`: 128 high bytes, 192 low bytes, and 64 more high bytes. A search for the
+  whole 192-entry high table fails.]
+
+* **Pointer tables, only against known targets.** `tabfind.py --image PREFIX
+  --reach FILE --targets FILE` looks for word and split (low and high byte) tables
+  whose entries hit known targets: string starts, record starts and code starts.
+  `--targets` is a TSV of address, length, kind and name. A table is accepted only
+  if its entries hit targets, or if code indexes both halves with the same
+  register. Two arrays that look like addresses are not enough: such a scan finds
+  "tables" in zero page, on the stack and in fill bytes. Some data has no pointer
+  table at all: lists are often addressed by a number. `xref.py image --image PREFIX
+  --reach FILE --targets FILE` finds operands and immediate pairs that reach a
+  target, and `xref.py collect --kb DIR --work DIR ID=IMAGE ...` merges them into
+  `refs.tsv` with disk coordinates. [EOS: no pointer table to the text was found.
+  The text is indexed by list number.]
+
+* **Zero-page pointers.** `zpuse.py --work DIR [--images FILE] [--sites ZZ]`
+  counts which zero-page bytes the executed code uses, and how, over the memory
+  images that have access flags. `--sites ZZ` lists the code that uses one byte.
+  The program's main pointers are the most used bytes. [EOS: `$E0` is the most
+  counted byte (8,049 counts, in 367 images). It is the bytecode pointer of the
+  `BRK` interpreter.]
+
+* **Fingerprints for the sectors nothing explains.**
+  `fingerprint.py --kb DIR [--only-unexplained] ID=IMAGE ...` writes one row per
+  sector: its class, its claimed bytes, the entropy of the whole sector and of its
+  even and odd offsets, the number of distinct values, the top byte, the share of
+  each byte range, the share of legal opcodes and the longest run. Sort the
+  sectors this way before reading them. Packed data has high entropy. A transform
+  on every other byte shows as a gap between the even and odd entropies. A hi-res
+  picture has many `$00`, `$7F`, `$80` and `$FF` bytes. `view.py hgr --addr HHHH
+  --image PREFIX --out FILE.png` (or `--kb DIR --at DISK:TRACK:SECTOR` for disk
+  sectors) draws 8,192 bytes as a hi-res screen, so a picture can be seen. [EOS: no
+  sector had entropy above 7.5, and no packing scheme was found. Sorting by
+  fingerprint and then by eye gave 20 groups (`notes/data.md`, section 3).]
+
+* **Interpreters: measure at the dispatcher.** If the program runs bytecode through
+  an interpreter, a probe where the dispatcher takes control back logs each op: its
+  address, the bytes it used, and the nesting depth. The trace is a text file: the
+  first line is `# interp trace v1`, then one line per op, `IP OP USED DEPTH BYTES`.
+  `interp.py summary TRACE ... [--routines FILE] [--kb DIR | --instances OUT]`
+  counts each op, its lengths and its flow (`next` when the next op at the same depth
+  always follows, `flow` when not), and merges the result into `ops.tsv`. The
+  probe is specific to the program, so it lives in the knowledge base. [EOS: 84 ops
+  in seven recordings, each with one fixed length. No op moved the bytecode
+  pointer, so control flow is 6502 code between the lists (`notes/bytecode.md`).]
+
+* **Check a tool by hand.** A tool that guesses is wrong somewhere. Draw a fixed
+  random sample (30 rows, with a stated seed), look at each one in the bytes, and
+  write down how many are wrong and why. Keep the count with the result. Then fix the
+  rule that let the wrong rows through, and draw a new sample. [EOS: the first text
+  sample had 12 wrong rows in 30, and the second had 2.]
 
 ## Static tracing pitfalls
 

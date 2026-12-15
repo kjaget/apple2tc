@@ -238,31 +238,24 @@ whose module fields match the manual's Appendix A, stored big-endian and scaled
 by 10; the hi-res row tables are on d1 T0D. Section 12 gives the techniques in
 general form.
 
-* P3.1 **Clean the P2 claims.** Run `reach.py` on every image with access
-  flags; drop `ptrtab` claims; do not claim the start of a path that runs into
-  an illegal opcode; claim no gap candidate shorter than 3 instructions; project
-  `$9600-$9FFF` onto d1 T07 through the counter-XOR transform; rebuild
-  `claims.tsv` (a derived file) from empty.
-* P3.2 **Text** on the disk images, in every common encoding (high-bit,
-  low ASCII, last-character-high, length-prefixed, NUL-terminated, delimited
-  lists), with a word test, into `strings.tsv`.
-* P3.3 **Signature tables**: hi-res and text row tables (accepting partial
-  runs), divide and modulo 7, pixel masks, 6-and-2 nibble tables, powers of ten.
-  The code that reads them is the graphics or number-printing layer.
-* P3.4 **Known values and records**: search the manual's numbers in many
-  encodings, scales and strides; show record arrays as columns; describe the
-  layouts in `structs.tsv` and the arrays in `tables.tsv`.
-* P3.5 **Zero-page use** of executed code: the pointers used with `(zp),Y` are
-  the engine's main pointers.
-* P3.6 **Pointer tables and references**, word and split (lo/hi), accepted only
-  when their entries hit known targets (strings, records, code) or when code
-  indexes both halves; references from operands and immediate pairs.
-* P3.7 **Fingerprints** of the sectors still unexplained (entropy, runs,
-  even/odd statistics, a hi-res render), to sort pictures, packed data and
-  grids.
-* P3.8 **Interpreter trace**: a probe at the `BRK` dispatcher logs each op, its
-  address and the bytes it used, so that op lengths and control-flow ops are
-  measured before any op routine is read.
+What was done (measured unless marked): the claims and access flags were
+rebuilt from empty, with the `ptrtab` and `datafind.py strings` claims gone and
+`$9600-$9FFF` projected onto d1 T07 (P3.1). Text was found by `textfind.py` in
+the common encodings with a word test; a hand check of 30 rows found 12 wrong,
+and the stricter second version 2 wrong in a second 30 (P3.2). Hi-res and
+nibble tables are in `sigs.tsv` (P3.3). The module record matches the manual's
+mass in 39 of 39 modules, power in 38 and cost in 37; the disk is the authority
+where they differ (`decoded/eos/kb/notes/manual-differences.md`). The state
+record's arrays are in `tables.tsv`, with the layouts in `structs.tsv`, and
+`strings.tsv`, `ops.tsv` and `refs.tsv` exist (P3.4, P3.6). Pointer tables were
+searched only against known targets; none pointed to the text (P3.6). Zero-page
+use and fingerprints were measured (P3.5, P3.7). The `BRK` interpreter was
+traced at its dispatcher: 84 ops, each with one fixed length, and none moves the
+bytecode pointer, so control flow is 6502 code between lists (inferred from the
+trace; `notes/bytecode.md`) (P3.8). The sectors still unexplained are listed in
+`notes/data.md`, section 3.
+
+Done (2026-12-15): see 2026-12-15-eos-p3-data-text-tables-plan.md
 
 Exit: `claims.tsv` rebuilt without the refuted claims; `strings.tsv`,
 `structs.tsv` (the module record checked against the manual), `tables.tsv`,

@@ -221,13 +221,19 @@ of:
 | `code-static` | found by static tracing from executed code (`reach.py`) |
 | `code-inferred` | a gap candidate with a cross-reference (`gaps.py`) |
 | `data-obs` | read as data (`R` or `B` flag) and not code |
-| `table` | a pointer table, or a table found by its accesses (`datafind.py tables`, `dispatch.py`) |
-| `text` | a string (`datafind.py strings`) |
+| `record` | a byte inside an array of records in `tables.tsv` (P3 T3) |
+| `sig` | a byte of a row in `sigs.tsv` (P3 T3) |
+| `text` | a `strings.tsv` row that is not `refuted` (evidence `textfind:<format>`; P3 T3) |
+
+The P2 kind `table` (pointer tables) is gone: the P2 pointer-table claims were
+refuted (`notes/code-map.md`, section 5), and `claims.tsv` has no `table` rows
+after the P3 rebuild (T21). The P2 text claims from `datafind.py strings` are
+gone too; text claims come from `strings.tsv` only.
 
 A byte may have several rows. `evidence` is `<tool>:<n images>`, plus a note
-where one exists (for example `ptrtab`). A claim is a claim, not a fact: the
-`static`, `inferred`, `table` and `text` claims carry the warnings of
-`notes/code-map.md`, section 5, and `code-obs` is the reliable kind.
+where one exists. A claim is a claim, not a fact: the `static`, `inferred` and
+`text` claims carry the warnings of `notes/code-map.md`, section 5, and
+`code-obs` is the reliable kind.
 
 ### keys.tsv (P2): not yet written
 
@@ -238,10 +244,86 @@ disk	track	sector	offset	keys	evidence
 Defined for the places where the program reads the keyboard and then compares
 with constants, so that each screen's key alphabet can be read off. **This file
 does not exist yet.** `dispatch.py keys` found no keyboard compares in any EOS
-image (all 34 outputs are empty). The reason is in `notes/code-map.md`, section
-7: the key is read at `$93FE`, stored in `$03`, and the compares are probably
-arguments of bytecode operations that no tool reads yet. No tool writes this
-file.
+image (all 34 outputs are empty), because it does not read compares against a
+table. The compare is in op 08 of the `BRK` bytecode: `CMP $9766,X` at `$97C7`,
+over a 12-byte key table (P3 T20; `notes/bytecode.md`, section 4, and
+`notes/code-map.md`, section 7). No tool writes this file.
+
+### strings.tsv (P3)
+
+```
+disk	track	sector	offset	length	format	text	confidence	evidence
+```
+
+Text found by `textfind.py` in the encodings of P3 T5 (`format`: `hi`, `lo`,
+`hiend`, `pascal`, `cstr`, `list`). `length` is the bytes on disk, including the
+length byte or the terminator. `confidence` is `inferred` when the tool writes
+the row; a person may change it to `observed` or `refuted`. `textfind.py write`
+marks an inferred row it no longer produces as `refuted`, with `,retired` added
+to its evidence (P3 T18b). Plan section 3.1 has the details.
+
+### sigs.tsv (P3)
+
+```
+sig	disk	track	sector	offset	length	detail
+```
+
+Apple II signature tables found by `sigscan.py` (P3 T6): the hi-res and text row
+tables, division and modulo by 7, the 6-and-2 nibble tables, pixel masks.
+`length` is the matched bytes; `detail` is the part matched, for example
+`y=00-7F`.
+
+### structs.tsv (P3, by hand)
+
+```
+struct	field	offset	width	type	scale	meaning	confidence	evidence
+```
+
+Field layouts of the records (module, technology, shuttle, mission, planet,
+player). `type` is one of `u8 s8 u16le s16le u16be s16be pstr bytes bits`. There
+is no 32-bit type, so a 32-bit value is written as two fields (`cost_hi` and
+`cost`). `scale` is the divisor for display (`10` for "600 means 60.0").
+
+### tables.tsv (P3, by hand)
+
+```
+table	struct	disk	track	sector	offset	stride	count	ram	confidence	evidence
+```
+
+One row per array of records: where its first record is on disk, the record
+size (`stride`) and number (`count`), and the RAM address it is seen at.
+
+### transforms.tsv (P3, by hand)
+
+```
+transform	kind	sources	ram_lo	params	evidence
+```
+
+A stored coding that the tools undo to match RAM. `kind` `xor-even-counter`
+XORs every even byte with a counter. `sources` are the disk sectors in stream
+order. EOS has two: `t9600` (`$9600-$9FFF`, 10 sectors of d1 track 07) and
+`t4000` (`$4000-$67FF`, 40 sectors of d1 tracks 07-09).
+
+### refs.tsv (P3)
+
+```
+from	kind	to	evidence
+```
+
+References from code or data to known targets, written by `xref.py collect`
+(P3 T13). `kind` is `abs`, `imm-pair`, `word-le`, `word-be` or `split`.
+
+### ops.tsv (P3)
+
+```
+op	count	len_min	len_max	lens	flow	routine	name	confidence	evidence	comment
+```
+
+One row per op of the `BRK` bytecode seen in the traces, written by `interp.py
+summary` (P3 T11). `flow` is `next` when the next op at the same depth always
+starts at `IP+USED`, `flow` when at least once it did not, and `-` when it is
+never followed by an op at the same depth. `name`, `confidence` and `comment`
+are hand columns; the tool keeps them.
 
 ### labels.tsv
 
@@ -252,25 +334,38 @@ key	kind	name	confidence	evidence	comment
 Names of places, added by hand (P2 T14). `key` is `disk:track:sector:offset`.
 `kind` is one of `code`, `table`, `data`, `text` or
 `graphic`. `confidence` is one of the four levels of the rules above. Each row
-needs an `evidence` that says how to see it again. The file has 13 rows.
+needs an `evidence` that says how to see it again. The file has 46 rows after
+P3 T21.
 
 ### notes/ and analysis/
 
 * `notes/boot.md` (P1): which stages load what, and why some sectors could not
   be located.
-* `notes/code-map.md` (P2 T14): where the code, data and text are, disk by disk,
-  with measured and inferred claims marked apart; the hand check of 25 claims;
-  the largest unclaimed ranges; the keys and dispatch tables; what is not known.
+* `notes/code-map.md` (P2 T14, P3 T20 in section 7): where the code, data and
+  text are, disk by disk, with measured and inferred claims marked apart; the
+  hand check of 25 claims; the largest unclaimed ranges; the keys and dispatch
+  tables; what is not known.
+* `notes/data.md` (P3 T17-T19, T17b, T18, T18b): the state record and its
+  arrays (section 1); text and references, with the two hand checks of
+  `strings.tsv` (section 2); the sectors that are not explained, in groups (3);
+  the mission disk and saving (4).
+* `notes/bytecode.md` (P3 T20): the `BRK` bytecode: the op list format, the op
+  lengths and flow, the input loop and key table, the text ops.
+* `notes/manual-differences.md` (P3 T17b): where the disks disagree with the
+  manual. The disk is the authority.
 * `analysis/`: the scripts and output for findings that no general tool makes
   yet. `brk_ops.py` reads the `BRK` handler's tables from an image and writes
   `brk-ops.txt`, one row per op routine per image and bank, with a header comment
-  that says how the file was made.
+  that says how the file was made. The probes are `interp-trace.probe` (P3 T15,
+  logs each op at the dispatcher), `interp-read.probe` (P3 T20) and
+  `disk-write.probe` (P3 T17b). `make-images.sh` (P3 T1) rebuilds the work
+  directory of the images.
 
-### Files that start with only a header
+### Files whose columns were fixed in P0
 
-`init` creates these with just their header line. Later phases fill them in.
-Their columns are fixed now so that later phases do not need to agree on them
-again.
+`init` created these with just their header line, and fixed their columns so
+that later phases did not need to agree on them again. All four have rows now
+(P3 T21).
 
 | File | Header |
 | --- | --- |
@@ -315,3 +410,14 @@ come from the images (`disks.tsv` file, bytes and sha256; `sectors.tsv` phys,
 offset, hash and fill). Edits by hand are allowed (`labels.tsv` and
 `notes/`, for example), but each changed row must have `evidence` filled in, and
 the change is committed on its own with a message that says what it is based on.
+
+**Derived files may be rebuilt (P3, plan section 2.5).** `claims.tsv` and
+`access.tsv` are written from the work directory by `coverage.py collect`; they
+are derived, and nobody edits them by hand. `sigs.tsv` and `ops.tsv` are derived
+too (`sigscan.py`, `interp.py`). When a tool's rules change, these files are
+rebuilt from empty (`coverage.py collect --rebuild`, then `classify --rebuild`).
+The old rows stay in git history, and the commit message says what was refuted.
+Files with hand content (`labels.tsv`, `structs.tsv`, `tables.tsv`, `vars.tsv`,
+`transforms.tsv`, the `confidence` column of `strings.tsv`, the hand columns of
+`ops.tsv`) are never rebuilt: the tools that write them keep what is there and
+add to it.

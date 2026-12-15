@@ -1,6 +1,7 @@
 # P3: data, text and tables (detailed steps)
 
-Status (2026-12-15): not started.
+Status (2026-12-15): done (T0-T21). Two exit criteria are not met; section 7
+says which, and why.
 
 This expands phase P3 of the
 [EOS understanding plan](2026-12-14-eos-understanding-plan.md) and follows
@@ -1326,3 +1327,253 @@ by T21 step 6.
 * `notes/data.md` and `notes/bytecode.md` exist.
 * `grep -rniE 'eos|d1_boot|archive|mission' tools/re tests/re-data-test.sh
   tests/re-analysis-pipeline-test.sh` finds nothing new in P3.
+
+## 7. Results
+
+Closed on 2026-12-15 by T21. Work directory: `/home/kjaget/eos/p3-work` (images
+in `work/`; task outputs in `t14`, `t16`, `t17`, `t17b`, `t18`, `t18b`, `t19`,
+`t20`, `t21`). Numbers are measured unless marked inferred.
+
+### 7.1 Commits
+
+`git log --oneline 0b81f74~5..HEAD` lists 33 commits, oldest first. T21 adds
+the commit that closes P3.
+
+`335209c` T7 `valsearch`; `ef05016` T10 `fingerprint`, `view.py hgr`; `b738210`
+test header; `9075ce1` T11 `interp.py summary`; `0b81f74` plan T5 word test;
+`3ffc13b` T6 `sigscan`; `7120910` T8 `records`, `structs.tsv`, `tables.tsv`;
+`54111db` `kb.py` header-only `ops.tsv`; `23bf3e3` T5 `textfind`; `9ad7809` T1
+`make-images.sh`; `8184921` T2 reach bad paths, `gaps --min-insns`; `5954c73`
+test comment; `b05b6db` T3 `coverage --rebuild` and claim sources; `de305ed`
+T4 transforms; `9f3258c` T15 trace probe; `5c909d5` T15 key-read list;
+`ac0f851` T12 `provenance ram`, `tabfind`; `f244fc0` plan T12; `0480d9c` T13
+`xref`; `4feb589` T14 pipeline test; `209e313` T16 run on EOS; `1f79d79` T17
+state record and module table; `b8a1d24` T20 interpreter; `c241a7e` T19
+unexplained sectors; `8cd533c` plan T17b, T18 step 7, T21 steps 5-7; `2b1cba1`
+T18 text, tables, references; `8887c9e` `eos_menu_0.keys` corrected; `0416abf`
+plan T18b and T21 step 8; `6df2c88` T17b manual differences, the d3 save, the
+coded block; `7950447` mission header bytes `1A-1B`; `581905a`
+`eos_menu_0.keys` selects the first mission; `b0d52d5` T18b `textfind`;
+`eba2e0f` T18b `strings.tsv`.
+
+### 7.2 Numbers
+
+**T14, `dos33.dsk`** (`t14/pipeline-run1.log`, measured). Before `--rebuild`:
+`claimed=6176 code=4109 data=2067 text=0 record=0 sig=0 unclaimed=20960`. After:
+`claimed=7112 code=4109 data=1415 text=1588 record=0 sig=194 unclaimed=20024`.
+The hi-string floor was 92 at T14 (185 hi strings, half). T18b measured 97 hi
+rows, so the floor is 48.
+
+**T16, EOS** (`WORK/coverage-before.txt`, `WORK/coverage.txt`, commit `209e313`,
+measured). Before, from the P2 claims: d1 claimed 24039, text 13095, unclaimed
+50713; d2 47520, 26234, 57696; d3 31623, 28436, 79481. After T16: d1 36190,
+text 3151, unclaimed 38562; d2 96147, 13594, 9069; d3 78065, 10854, 33039.
+
+**T21 rebuild** (step 6, measured; `t21/report-before.txt`,
+`t21/report-after.txt`). The derived files were rebuilt from empty:
+
+```
+coverage.py collect --kb decoded/eos/kb --work WORK/work --rebuild d1=... d2=... d3=...
+  collect: 377 images, 3558804 projected bytes, 1318537 unprojected claimed bytes, 1394286 transformed bytes
+coverage.py classify --kb decoded/eos/kb --rebuild        -> classify: 33 sectors changed
+coverage.py collect (no --rebuild), classify (no --rebuild) -> classify: 0 sectors changed
+```
+
+The second collect and classify changed nothing. `claims.tsv`, `access.tsv` and
+`sectors.tsv` are byte-identical to the rebuilt files (`cmp`). `access.tsv` is
+the same as before the rebuild.
+
+Report lines, before the rebuild:
+
+```
+d1: read_nonuniform=74752 claimed=42841 code=13675 data=26034 text=3132 record=0 sig=1028 unclaimed=31911
+d2: read_nonuniform=105216 claimed=105216 code=7 data=91615 text=13594 record=66527 sig=0 unclaimed=0
+d3: read_nonuniform=111104 claimed=79025 code=5362 data=62809 text=10854 record=9299 sig=0 unclaimed=32079
+```
+
+After the rebuild (the same after the second run):
+
+```
+d1: read_nonuniform=74752 claimed=42358 code=13675 data=24637 text=4046 record=16 sig=1028 unclaimed=32394
+d2: read_nonuniform=105216 claimed=105216 code=7 data=92701 text=12508 record=67613 sig=0 unclaimed=0
+d3: read_nonuniform=111104 claimed=79009 code=5362 data=62968 text=10679 record=9451 sig=0 unclaimed=32095
+```
+
+The rebuild also changes the list of unexplained sectors: see criterion 8 in
+section 7.4.
+
+### 7.3 Hand checks
+
+**T18, strings** (30 rows, `random.Random(18)`, script `WORK/t18/draw.py`;
+table from `notes/data.md`, section 2.1, measured by hand with `xxd`): 12 of 30
+wrong (hi 5, hiend 3, lo 3, pascal 1), 2 leftovers or fragments, 16 game text or
+data. The cause: the word test let short `hi`, `hiend` and `lo` runs through
+(3 letters with a vowel, 75% letters, no repeats), and sound data and code
+bytes passed. T18b added the rule that stopped them (section 2.8 of
+`notes/data.md`).
+
+| Row (disk track sector offset) | Format | What it is | Verdict |
+| --- | --- | --- | --- |
+| d1 0B 0D 7A | cstr | bank and loan menu items (`Loan Limit..*Deposit*...*Technolog`) | game text |
+| d1 0A 0B C0 | cstr | `Infinite Device*` between `$FF` fill | text (use not known) |
+| d1 0F 07 7B | cstr | middle of list 0 (`k*Archive Disk*New Game*...`) | game text, starts mid-item |
+| d3 14 01 55 | cstr | `Error!*VICTORY!*...MESSAGE FROM EOS CENTRAL..*` | game text |
+| d2 21 0D F8 | cstr | ` Plant*F` then data | text fragment (cut off by the next record) |
+| d1 10 07 B2 | hi | `F5 A5 F4 E5 F8` = `STA $F4 / LDA / SBC` | **wrong**: code |
+| d2 15 06 74 | hi | `C4 C5 C6 C7` after `48 49 4A 4B`: module tile numbers | **wrong**: data |
+| d3 0F 02 B6 | hi | `BD C9 F0 E9` = `LDA $F0C9,X / SBC` | **wrong**: code |
+| d1 10 07 AC | hi | `F6 A5 F5 E5 F9`: code | **wrong**: code |
+| d2 10 08 F4 | hi | `C8 C9 CA CB`: tile numbers | **wrong**: data |
+| d1 01 05 E5 | hiend | `48 4C 45 AA` = `PHA / JMP $AA45` | **wrong**: code |
+| d1 02 05 88 | hiend | `OFFSET  Y` in an assembler listing (`ISORG-ISOBJ`) | leftover (authors' source) |
+| d3 18 01 4E | hiend | the library text on the planets and moons, 2,910 bytes | game text (starts 3 characters late, ends on a stray byte) |
+| d1 01 05 D9 | hiend | `HLE*` again (`48 4C 45 AA`) | **wrong**: code |
+| d1 01 04 A6 | hiend | `HLE*` again | **wrong**: code |
+| d3 11 01 9C | list | `Shuttle Mission*Launch*Own*Ton*...Orbital*` | game text |
+| d1 0A 0F 86 | list | `/Built * Sup Crew* Mis Crew*/Orbiting:*...` | game text |
+| d3 13 01 00 | list | `is building his station..*is changing status on modules..*` | game text |
+| d3 1E 04 00 | list | the 16 company names (`Valley Energy*Middle Fork Chemical*...`) | game text |
+| d3 17 08 71 | list | ` * * *Mines ores used to refuel Cargoliners*` | game text |
+| d1 18 03 00 | lo | `VIVVPVVIVVLUUIUULUUIUU` (sound data, group J of section 3) | **wrong**: data |
+| d2 08 0C 2B | lo | `it wins!  *Focus research efforts in Construction ...` | game text, starts mid-sentence |
+| d1 0E 0F D6 | lo | `tuvw`, the end of an alphabet table `abc..defg...` | **wrong**: data |
+| d1 18 04 E4 | lo | `UUMVVIVVPVVIVVSRRsTISPS` (sound data) | **wrong**: data |
+| d3 1A 02 64 | lo | ` protein crystal production in space*large quantities of pure hormones...` | game text |
+| d3 1D 02 59 | pascal | `09 *Methane ` inside `...surface on` / `gases sublimed` | **wrong**: a piece of a longer text, `09` is not a length |
+| d3 00 0E 00 | pascal | `Uranus` (planet record) | game data |
+| d2 0C 06 30 | pascal | `Discovery` (shuttle record) | game data |
+| d3 00 08 4A | pascal | `Phobos` (moon slot of a planet record) | game data |
+| d2 0F 04 00 | pascal | `Venus` (planet record) | game data |
+
+**T18b, strings** (30 rows, `random.Random(181)`, `WORK/t18b/draw.txt`):
+2 of 30 wrong. Both are `hi` rows of graphics bytes in d1 T1F S09 (`d1:1F:09:3A`,
+`d1:1F:09:5C`); they and the identical neighbour `d1:1F:09:4C` are `refuted`.
+Two more rows are the authors' leftovers (`LISTING Y`, `Campus Drive`). The
+table is in `WORK/t18b/draw.txt`; `notes/data.md`, section 2.8, gives the result
+in prose only.
+
+### 7.4 Exit criteria (section 6)
+
+8 of 10 met; 2 not met.
+
+1. **Met.** `tests/re-data-test.sh` passes (`re-data-test: ok`), the pipeline
+   test passes (`re-analysis-pipeline-test: ok`), and the suite prints `Success!`
+   (section 7.6).
+2. **Met.** `check-disks.sh` prints three `OK` lines.
+3. **Met.** `claims.tsv` and `access.tsv` have no `ptrtab` rows. `collect
+   --rebuild` printed 1,394,286 transformed bytes. The `t9600` source is d1 T07
+   S00-S09, and those sectors carry `code-obs` claims. `access.tsv` came out
+   unchanged.
+4. **Met** (by the cause, and the fix). `strings.tsv` exists with 1,456 rows.
+   The T18 check had 12 of 30 wrong; the cause is in 7.3. T18b's second check has
+   2 of 30 wrong.
+5. **Met.** `structs.tsv` has `cost` (37 of 39 modules equal the manual), `mass`
+   (39 of 39) and `power` (38 of 39), all `observed`. `tables.tsv` has 57 rows:
+   the six sub-arrays of d3 T00-T03, the six of each d2 record, the briefings and
+   `star_list_table`.
+6. **Met.** `sigs.tsv` has 19 rows for d1: `hgr-hi-p1`, `hgr-lo`, `div7x2`,
+   `nib62-write`, `nib62-read`, `nib62-read-x4`, and the masks.
+7. **Met.** `ops.tsv` has 84 ops. A fresh `interp.py summary` over the seven
+   traces gives the same 84 ops with the same lengths and flow. It went to
+   `WORK/t21/ops-from-traces.tsv`; `ops.tsv` was not changed.
+8. **Not met.** After the rebuild, 198 read non-uniform sectors have fewer than
+   64 claimed bytes (d1 100, d3 98, d2 none). 196 of them are in the list of
+   `notes/data.md` section 3.1. Two are not: **d1 T02 S05** (53 claimed bytes)
+   and **d1 T18 S04** (10). Neither is in the 264-sector list of T16
+   (`unexplained.tsv`). Also, 68 of the 264 now have 64 or more: d1 T07-T09
+   (30, the group A block), d2 (34) and d3 T02 S02-S05 (4, the technology
+   records). Section 3.1 of `notes/data.md` is not changed in T21; the two
+   sectors need a group and a reason.
+9. **Met.** `notes/data.md` and `notes/bytecode.md` exist.
+10. **Not met.** The grep finds 14 lines. 10 are references to earlier plan
+    documents in `tools/re`, and were there before P3. Four were added in P3 (the diff from
+    `ede059d`): `tests/re-data-test.sh` lines 262, 268 and 524 (synthetic rows
+    with `eos` as a recording id), and the comment on line 6 of
+    `tests/re-analysis-pipeline-test.sh` ("Nothing in it is EOS"). Not changed
+    in T21; the tests are outside its files.
+
+The grep output, as run:
+
+```
+tools/re/reach.py:26:Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
+tools/re/kb.py:8:docs/plans/2026-12-14-eos-understanding-plan.md (P0).
+tools/re/provenance.py:25:kb.py. Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
+tools/re/images.py:18:Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md.
+tools/re/gaps.py:28:Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
+tools/re/regions.py:17:Standard library only. Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md.
+tools/re/datafind.py:28:Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
+tools/re/coverage.py:39:Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
+tools/re/dispatch.py:29:Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
+tools/re/view.py:26:Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
+tests/re-analysis-pipeline-test.sh:6:# fingerprint (P3 T14). Nothing in it is EOS: it checks that the pipeline is general.
+tests/re-data-test.sh:262:    [['Itest', '0' * 16, '0' * 16, '-', 'eos', '1', '-']]))
+tests/re-data-test.sh:268:    [['eos', '5', '100', 'L01', 'd1', '00', s, '-', '-', '-', 'loads.tsv']
+tests/re-data-test.sh:524:    [['Itest', '0' * 16, '0' * 16, '-', 'eos', '1', '-']]))
+```
+
+### 7.5 Tool limits for a later phase
+
+* `records.py show` rejects a stride above 256 (`--stride must be 1 to 256`;
+  checked with stride 300).
+* `structs.tsv` has no 32-bit type. A 32-bit value is two fields.
+* `view.py hgr --kb --at` reads sectors in ascending order. That is wrong for a
+  disk that loads downward: d1 T20-T21 show noise (`notes/data.md`, section 3).
+* `textfind.py scan` and `write` read tracks in ascending order unless `--loads`
+  is given. d1 needs `--loads` (`notes/data.md`, section 2.8).
+* `dispatch.py keys` does not see compares against a table. Op 08 compares
+  against the `$9766` table (`notes/bytecode.md`, section 4).
+* T16 kept per-bank reach files, `<id>.bN.reach.tsv`, not one combined file.
+  `coverage.py` reads the per-bank files.
+
+### 7.6 Suite
+
+`ninja -C cmake-build-debug && (cd tests && ./run-tests.sh ../cmake-build-debug)`
+ran after the rebuild (step 9), with the log at `WORK/wave6-t21-suite.log`. It
+ends with `Success!` and exit status 0. The docs were edited while it ran. No
+test reads `docs/` or `decoded/eos/kb/` (checked with grep).
+
+### 7.7 `eos_menu_0`
+
+`decoded/eos/eos_menu_0.keys` was corrected on 2026-12-15 (commit `8887c9e`; the
+file now selects the first mission, `581905a`). Before, it was a copy of
+`eos_menu_1.keys`. So every P3 result named `eos_menu_0` (the T1 images, the
+T16 traces) is `eos_menu_1`'s run. The re-run is P4.0 of the parent plan. It is
+not done in P3.
+
+### 7.8 Differences from this plan
+
+1. The T14 and T16 numbers are in 7.2. The T21 rebuild changed the claims:
+   d1 claimed 42841 to 42358, d1 text 3132 to 4046, d2 text 13594 to 12508 and
+   d2 record 66527 to 67613 (the causes were not traced).
+2. T18 exceeded 3 wrong (12 of 30). The cause was reported and fixed by T18b,
+   which has 2 of 30 wrong.
+3. T16 kept the per-bank reach files, because `coverage.py` needs them (7.5).
+4. T17 step 3: the `$2C` byte is in the technology records (16 per mission,
+   `d2:02:02:00 + 64n + $2C`), not in the module records (`notes/manual-differences.md`,
+   section 4a).
+5. T17b and T18b were added after review.
+6. T20 found no bytecode control flow: no op moves `$E0/$E1`, and every `flow`
+   mark is the end of a list. It also found the key compare the plan did not
+   expect: op 08 compares `$03` with the 12-byte table at `$9766` (`CMP $9766,X`,
+   `$97C7`). See `notes/bytecode.md`, section 4.
+7. `tabfind` and `xref` found no pointer table to the text. The text is indexed
+   by list number.
+8. HGR page 2 was never shown in any recording (T17b, measured).
+9. d3 is a freshly made mission disk, not a saved game (T17b, measured). The
+   write paths are in `notes/data.md`, section 4.
+10. The T19 list of 264 sectors is out of date after the rebuild (criterion 8).
+    `notes/data.md`, section 3.1, still has the 264.
+11. The T18b table is not in `notes/data.md`, section 2.8 (prose only). The
+    table is `WORK/t18b/draw.txt`.
+12. Step 5: `notes/code-map.md`, section 7, and the `keys.tsv` paragraph of the
+    KB README now point to `notes/bytecode.md`. The sentence that said no key
+    alphabet is known was also changed, because one is known now.
+13. Step 3: the P3 bullets of the parent plan were replaced by a short
+    description, and the `Done` line was added.
+
+### 7.9 Not done
+
+* The P4.0 re-run of `eos_menu_0` (7.7).
+* Criteria 8 and 10 (7.4).
+* `notes/data.md`, section 3.1 (the group list of the 264 sectors).
+* The tests that use `eos` as a recording id (criterion 10).
