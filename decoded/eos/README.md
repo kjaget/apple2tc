@@ -112,7 +112,7 @@ Replace the paths with the locations of your disk images. The program opens a
 window; drive 1 starts with the boot disk and drive 2 with the archive disk.
 Press F9 to swap drive 2 between the archive and mission disks.
 
-### Full Set of Earth Orbit Station Games
+### Full Set of Earth Orbit Station Game Modes
 
 There are a number of different game modes, with each potentially following a different
 code path.  The eos_menu_X.key files start different game modes (each simply has one
@@ -122,6 +122,11 @@ progress to generate various paths through the code, hopefully hitting many of t
 The initial keypresses are 'C' for color mode, enter for new game, then 0-6 m characters
 to move down the mission list, followed by enter. After a long wait, start pressing keys
 to move around the game itself.
+
+There's also a eos_no_color_bw_select.json which just sits at the main menu and lets the
+credits run instead of immediately selecting color/b&w and a mission type.  Added since we
+saw the eos.json-only run crash pretty quickly if color/b&w wasn't selected, indicating there's
+unique code in the credits screen which isn't seen if you move past it too quickly.
 
 Use a2run to generate run-data .json files for each, then supply all json files when
 running apple2tc to generate C or IR-C code.
