@@ -199,37 +199,22 @@ the `unread` list is known and sized.
 
 ### P2. Overlay images and static analysis
 
-* P2.1 Dump an overlay image at the end of each load sequence (main RAM and
-  the language-card banks), with `--snapshot-at` or a probe. Deduplicate by
-  content hash into `overlays.tsv`. This replaces the generation-splitting in
-  `trace_to_asm_listing.py`, which did the same thing from CSV traces.
-* P2.2 **Static reachability**, as an `apple2tc` report option. For each
-  overlay, start from every recorded entry point and follow both arms of every
-  branch. Report the blocks that are reachable but never executed, sorted by
-  size. Section 7 lists the cases where "follow both arms" is wrong; the
-  report must handle them.
-* P2.3 **Dispatch tables.** Detect `JMP (ind)` targets, the push-address-minus-1
-  then `RTS` idiom, low/high address table pairs that point into code, and
-  `CMP #imm / BEQ` chains after a `$C000` read. The last also gives the
-  **key alphabet** of each screen, which P4 needs.
-* P2.4 **Scan the gaps.** For bytes not yet claimed, try decoding at each
-  offset and score candidates by cross-references (a `JSR`/`JMP` or a pointer
-  table entry pointing at it, a pointer-minus-1, use of variables already
-  known, calls to routines already known, ending in `RTS`/`JMP`). Do not score
-  by run length alone: 151 of the 256 opcodes are legal, so data often decodes
-  into long plausible runs. Results go in as `inferred`.
-* P2.5 **Find the data.** Strings (high-bit ASCII, and any packed encoding the
-  print routine shows), the font (bitmaps that the text routine indexes),
-  sprites and shape tables, pointer tables, and music data. Make a viewer that
-  renders a byte range as text, 7-bit HGR bitmaps at several widths, and a hex
-  dump, so a person can confirm each one quickly. Start from the HGR-to-PNG
-  code in `find_store_range.py` (`render_hires_page`, `write_png`), taking
-  input from snapshots instead of CSV store streams. A general version of
-  `decode_lookup_table.py` (rebuild a table from the reads one instruction
-  makes, by recording `(effective address, value)` with a probe) finds tables
-  that have no pointer to them.
-* P2.6 Coverage report for each overlay: observed, static, inferred and
-  unclaimed bytes.
+* **What was done.** `--access-map` records what ran, was read and was
+  written in each snapshot interval. `tools/re/images.py` keys the memory images
+  by content (main RAM and the language-card banks), so an overlay is an image,
+  not a RAM range (P2.1). `reach.py` claims code from the executed bytes, with
+  known-flag analysis for branch direction. `dispatch.py` finds indirect jump
+  targets and pointer tables; `gaps.py` and `datafind.py` score the unclaimed
+  bytes and find text and tables. `coverage.py` projects it all onto disk bytes
+  (`claims.tsv`, `access.tsv`) and reports the unclaimed ranges. The run covers
+  seven EOS recordings. The key alphabets (P2.3) were not found: no keyboard
+  compare is in the code, probably because the compares are arguments of
+  bytecode operations. The `BRK` handler is a bytecode dispatcher, so its tables
+  were read by a separate script, not by `dispatch.py`. The `ptrtab` claims were
+  mostly wrong and were not merged. The notes are in
+  `decoded/eos/kb/notes/code-map.md`, with a hand check of 25 claims.
+
+Done (2026-12-14): see 2026-12-14-eos-p2-images-and-static-analysis-plan.md
 
 Exit: the coverage report exists, and most bytes in each overlay are claimed.
 The unclaimed remainder is listed for P4 or for a person to look at.

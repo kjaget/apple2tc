@@ -1,6 +1,6 @@
 # P2: images, observed access, static reachability, data finding (detailed steps)
 
-Status (2026-12-14): not started.
+Status (2026-12-14): done.
 
 This expands phase P2 of the
 [EOS understanding plan](2026-12-14-eos-understanding-plan.md) and follows
@@ -1054,3 +1054,77 @@ Input: `$SCRATCH/coverage.txt`, the knowledge base, the images.
 * `grep -rniE 'eos|d1_boot|archive|mission' lib/a2host lib/a2io lib/engine6502
   tools/re tests/access-map-test.sh tests/re-analysis-test.sh
   tests/re-analysis-pipeline-test.sh` finds nothing that is new in P2.
+
+## 7. Results
+
+Commits, in order: `4d05784` (the detailed plan), `8ec87e7` (T2, `--access-map`), `78a0d01` (T1), `99d5276` and
+`78cf37b` (T3 and its fix), `068f71f` (T4), `101f89e` (T5), `d2c5eef` (T6),
+`1db2919` (T7), `4420c0d`, `92f50f2` and `8b554de` (T8), `8692b12` (T9),
+`4066fec` (T10), `8c3fd15` (T11), `cf8a84b` (T12), `e83489d` (datafind and
+images fixes, with no task label), `9b8f8b2` (T13), `8ad71f4` (T14), and the T15
+commit that closes P2.
+
+**T12 numbers** (the suite's run of `tests/re-analysis-pipeline-test.sh` on
+`dos33.dsk`): measured bytes by claim kind `code-obs` 1331, `code-static` 4422,
+`code-inferred` 688, `data-obs` 2714, `table` 1385, `text` 6141. The code-obs
+floor is 665 (half of 1331). The coverage line: `read_nonuniform=27136
+claimed=10170 code=4260 data=1441 text=4469 unclaimed=16966`. The second run gives
+identical `access.tsv`, `claims.tsv`, `images.tsv` and `sectors.tsv`. The T12
+hold-out measurement is not in any output I could find. The only hold-out numbers
+are T13's, below, and they are for a steady image.
+
+**T13 numbers** (commit `9b8f8b2`): the `loadmap.py report` lines went from
+d1 read_located 258 to 270, d2 314 to 315, d3 195 to 196 (unlocated non-uniform
+34 to 22, 97 to 96, 239 to 238). 326,969 executed opcodes were checked, 0
+illegal. Coverage: d1 `read_nonuniform=74752 claimed=24039 unclaimed=50713`; d2
+`105216 / 47520 / 57696`; d3 `111104 / 31623 / 79481`. Hold-out on
+`Icf9ed653` (steady, not final; see differences): bank 1 recall 884/932 = 0.948,
+precision 884/1335 = 0.662; bank 2 recall 907/962 = 0.943, precision 907/1326 =
+0.684. `images.tsv` has 378 rows.
+
+**T14 sample** (`notes/code-map.md`, section 5; 33 claims in 27 rows, since rows
+25 and 27 each hold four claims):
+
+| Kind | Claims | Right | Right bytes, wrong path | Wrong | Doubtful |
+| --- | --- | --- | --- | --- | --- |
+| `code-obs` | 3 | 3 | 0 | 0 | 0 |
+| `code-static` | 10 | 3 | 1 | 6 | 0 |
+| `code-inferred` | 11 | 7 (one "plausible") | 0 | 3 | 1 |
+| `table` | 4 | 0 | 0 | 4 | 0 |
+| `text` | 5 | 1 | 0 | 4 | 0 |
+
+Wrong `code-static` claims come from `ptrtab` seeds, from following a call into
+a region whose contents differ by phase, and from a path that runs into an
+illegal opcode. Wrong `code-inferred` claims are short candidates on one
+cross-reference, or bytes inside data. The `table` and `text` claims are the unreliable
+kinds (the `ptrtab` tables and the letter test of `strings`).
+
+**Differences from this plan**, each checked against the files:
+
+1. `keys.tsv` was not written. `dispatch.py keys` found no keyboard compares in
+   any image (all 34 outputs are empty), and no tool writes it (`kb.py` defines
+   its header only). The reason is in `notes/code-map.md`, section 7. So the exit
+   criterion for `keys.tsv` is not met.
+2. T13 step 2's note on `eos_menu_1` was not added: its `recordings.tsv` row still
+   reads `as in decoded/eos/README.md`. Not changed in T15.
+3. T14 step 2 made no `--inline-call` file: the `BRK` list has variable length.
+   Per-image seed files were made instead (`analysis/brk_ops.py`,
+   `analysis/brk-ops.txt`).
+4. T14's re-run of T13 steps 9-10 (scratch copies) was not merged into
+   `claims.tsv`, because `ptrtab` gives mostly wrong claims. `claims.tsv` is T13's.
+5. `reach.py` ran on the 17 steady and final images only. The scratch directories
+   have 17 `.b1` and 17 `.b2` reach outputs each and none for a settle image, so
+   T13 step 9's "as a check, a few settle images" was not done.
+6. The hold-out measurement was on `Icf9ed653`, which is a steady image; T12 asked
+   for the largest final image, and no final image was measured.
+7. The `loaded`-sector criterion holds in part: no `loaded` sector has 64 or more
+   claimed bytes. The other 590 `loaded` sectors are not listed one by one with a
+   reason in `notes/code-map.md`; it lists them by group (sections 2, 4 and 6).
+8. `notes/code-map.md` says 377 images in places; `images.tsv` has 378 rows. Not
+   changed here (T14's file).
+9. The T14 commit message gives the `code-static` sample as 4 right, 1 right
+   bytes by a wrong path, 5 wrong. The table in section 5 gives 3, 1, 6, which is
+   the count used above.
+
+**Suite.** `ninja -C cmake-build-debug && (cd tests && ./run-tests.sh
+../cmake-build-debug)` ends with `Success!`.

@@ -101,14 +101,37 @@ ordered by disk (in the order of the `init` arguments), then track, then
 | `offset` | Byte offset of the sector in the `.dsk` file: `(track*16 + sector) * 256` | 5 hex digits | `01600` |
 | `hash` | First 16 hex digits (lower case) of the SHA-256 of the sector's 256 bytes | 16 hex digits | `3f2a…` |
 | `fill` | If all 256 bytes are equal, that byte value; otherwise `-` | 2 hex digits or `-` | `00` |
-| `class` | `unread` (never read in any recording), or `loaded` (read by a recording, role not yet known; P1). Later phases give real classes | text | `unread` |
+| `class` | See *Sector classes* below | text | `unread` |
 | `overlay` | The load group (`L01`, ...) that first read the sector, or `-` | | `-` |
 | `confidence` | `observed` once a recording read the sector (P1), else `-` | | `-` |
 | `evidence` | `loads.tsv` once a recording read the sector (P1), else `-` | | `-` |
 
 `fill` is a plain fact about the bytes, not a classification. A sector of
 zeros can still be loaded and used as a buffer, so P0 does not call it
-`empty`.
+`empty`. (P2 uses `empty` for a loaded sector whose bytes are all the same; see
+the classes below.)
+
+#### Sector classes
+
+| Class | Set by | Meaning |
+| --- | --- | --- |
+| `unread` | P0 | Never read by any recording |
+| `loaded` | P1 | Read by a recording; role not yet known |
+| `boot` | by hand | The first sector read (`notes/boot.md`) |
+| `empty` | P2 (`coverage.py classify`) | Loaded, and every byte is the same; `evidence` is `fill=XX` |
+| `code` | P2 | At least 75% of the claimed bytes are code (`code-obs`, `code-static`, `code-inferred`) |
+| `data` | P2 | At least 75% are data (`data-obs`, `table`) |
+| `text` | P2 | At least 75% are `text` claims |
+| `mixed` | P2 | No one kind reaches 75% of the claimed bytes: code and data (or text) both make up a real share |
+
+`classify` gives a sector its class from `claims.tsv` (`confidence` is
+`observed` when at least 75% of the bytes of the class are `code-obs` or
+`data-obs`, else `inferred`; `evidence` is `claims.tsv`). It changes only
+sectors whose class is `unread` or whose evidence came from a tool, and a sector
+with fewer than 64 claimed bytes keeps its class. The `text` and `data` classes
+depend on the `text` and `table` claims, which the P2 notes say are not yet
+reliable (`notes/code-map.md`, section 5), so treat those two classes with that
+in mind.
 
 The physical sector comes from the DOS 3.3 logical-to-physical table, the same
 one as `dos33_logical_to_phys` in `lib/a2io/disk2_tables.h` and in
@@ -147,6 +170,95 @@ the copies apart), `absent` (not found in the snapshot), `ambiguous:N` (found
 in N places), or `no-snapshot`. Otherwise `evidence` is `snap:<frame>`, the
 snapshot the location was found in.
 
+### images.tsv (P2)
+
+```
+image	main_hash	lc_hash	kind	first_recording	first_frame	seen
+```
+
+One row per distinct memory image (`images.py build`). `image` is `I` followed
+by the first 8 hex digits of the SHA-256 of main RAM (the first `$C000` bytes
+of the `.ram` file), then the 16,384 bytes of the `.lc` file. `main_hash` and
+`lc_hash` are the first 16 hex digits of the SHA-256 of each part. `kind` is how
+the first sighting was chosen: `start`, `pre`, `settle`, `steady`, `periodic`
+or `final` (see `images.py frames --kinds`). `seen` lists `recording:frame`
+pairs, separated by commas (the first 20, then `+N`). The file has 378 rows
+after P2 T13.
+
+### access.tsv (P2)
+
+```
+disk	track	sector	start	end	flags	evidence
+```
+
+Byte ranges inside one sector, with the access flags seen there (`coverage.py
+collect`, from the `.acc` files of `--access-map`). `start` and `end` are 2 hex
+digits, inclusive, with `start <= end`. Adjacent offsets with equal flags are one
+row; offsets with no flag have no row. `flags` are letters in this order: `X`
+opcode, `x` operand byte of an executed instruction, `R` read, `B` indexed base,
+`W` written. `evidence` is `P2:<n>`, where `n` is the number of images that
+contributed.
+
+### claims.tsv (P2)
+
+```
+disk	track	sector	start	end	kind	evidence
+```
+
+What the tools claim each byte range is (`coverage.py collect`). `kind` is one
+of:
+
+| Kind | Meaning |
+| --- | --- |
+| `code-obs` | executed (`X` or `x` flag) |
+| `code-static` | found by static tracing from executed code (`reach.py`) |
+| `code-inferred` | a gap candidate with a cross-reference (`gaps.py`) |
+| `data-obs` | read as data (`R` or `B` flag) and not code |
+| `table` | a pointer table, or a table found by its accesses (`datafind.py tables`, `dispatch.py`) |
+| `text` | a string (`datafind.py strings`) |
+
+A byte may have several rows. `evidence` is `<tool>:<n images>`, plus a note
+where one exists (for example `ptrtab`). A claim is a claim, not a fact: the
+`static`, `inferred`, `table` and `text` claims carry the warnings of
+`notes/code-map.md`, section 5, and `code-obs` is the reliable kind.
+
+### keys.tsv (P2): not yet written
+
+```
+disk	track	sector	offset	keys	evidence
+```
+
+Defined for the places where the program reads the keyboard and then compares
+with constants, so that each screen's key alphabet can be read off. **This file
+does not exist yet.** `dispatch.py keys` found no keyboard compares in any EOS
+image (all 34 outputs are empty). The reason is in `notes/code-map.md`, section
+7: the key is read at `$93FE`, stored in `$03`, and the compares are probably
+arguments of bytecode operations that no tool reads yet. No tool writes this
+file.
+
+### labels.tsv
+
+```
+key	kind	name	confidence	evidence	comment
+```
+
+Names of places, added by hand (P2 T14). `key` is `disk:track:sector:offset`.
+`kind` is one of `code`, `table`, `data`, `text` or
+`graphic`. `confidence` is one of the four levels of the rules above. Each row
+needs an `evidence` that says how to see it again. The file has 13 rows.
+
+### notes/ and analysis/
+
+* `notes/boot.md` (P1): which stages load what, and why some sectors could not
+  be located.
+* `notes/code-map.md` (P2 T14): where the code, data and text are, disk by disk,
+  with measured and inferred claims marked apart; the hand check of 25 claims;
+  the largest unclaimed ranges; the keys and dispatch tables; what is not known.
+* `analysis/`: the scripts and output for findings that no general tool makes
+  yet. `brk_ops.py` reads the `BRK` handler's tables from an image and writes
+  `brk-ops.txt`, one row per op routine per image and bank, with a header comment
+  that says how the file was made.
+
 ### Files that start with only a header
 
 `init` creates these with just their header line. Later phases fill them in.
@@ -158,7 +270,6 @@ again.
 | `recordings.tsv` | `recording	keys	frames	disk1	disk1_alt	disk2	disk2_alt	extra_args	notes` |
 | `loads.tsv` | `recording	frame	cycle	group	disk	track	sector	ram_lo	ram_hi	bank	evidence` |
 | `overlays.tsv` | `overlay	content_hash	ram_lo	ram_hi	bank	source_sectors	evidence` |
-| `labels.tsv` | `key	kind	name	confidence	evidence	comment` |
 | `vars.tsv` | `addr	width	name	meaning	confidence	evidence` |
 
 (The separators shown above are tab characters.)
@@ -188,10 +299,12 @@ repository).
 
 ## How files change
 
-`kb.py init` creates the files once. Later phases add tools that append rows
-or change the `class`, `overlay`, `confidence` and `evidence` columns. `check`
-verifies only the columns that come from the images (`disks.tsv` file, bytes
-and sha256; `sectors.tsv` phys, offset, hash and fill). Until those tools
-exist, edits by hand are allowed, but each changed row must have `evidence`
-filled in, and the change is committed on its own with a message that says
-what it is based on.
+`kb.py init` creates the files once. The P1 and P2 tools add rows to what they
+own (`loadmap.py apply`, `images.py build`, `coverage.py collect`) and change the
+`class`, `overlay`, `confidence` and `evidence` columns of `sectors.tsv`
+(`coverage.py classify`). Each keeps what is already there, and running it again
+with the same input changes nothing. `check` verifies only the columns that
+come from the images (`disks.tsv` file, bytes and sha256; `sectors.tsv` phys,
+offset, hash and fill). Edits by hand are allowed (`labels.tsv` and
+`notes/`, for example), but each changed row must have `evidence` filled in, and
+the change is committed on its own with a message that says what it is based on.

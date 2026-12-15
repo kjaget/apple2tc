@@ -133,6 +133,101 @@ are in `N` places), and `no-snapshot` (no snapshot follows the read). The
 knowledge base's notes say which of these each game's sectors fall into, and
 why, as far as it is known.
 
+## Images, access flags and static analysis
+
+Once the load map says where each sector went, the next questions are what the
+code and data are, and what has actually run. `--access-map` records the second
+and the tools in `tools/re/` answer the rest from snapshots. They are Python
+3.10 with the standard library only, and the whole pipeline runs in
+`tests/re-analysis-pipeline-test.sh` on a DOS 3.3 disk in `dsk/`, so the tools
+can be checked without a game that is not yet understood.
+
+### `--access-map` and the `.acc` file
+
+`--access-map`, given with `--snapshot-frames`, writes `NNNNNNNN.acc` beside the
+`.ram`, `.lc` and `.regs` files of each snapshot. It is 65,536 bytes, one flag
+byte for each byte of memory. Bytes `0x0000-0xBFFF` are main RAM `$0000-$BFFF`;
+bytes `0xC000-0xFFFF` are the language-card RAM bytes, in the order of the `.lc`
+file (bank 1, bank 2, then the high half). The flag bits are:
+
+| Bit | Letter | Set when |
+| --- | --- | --- |
+| 1 | `X` | an instruction's opcode was fetched from this byte |
+| 2 | `R` | the byte was read as data by an instruction |
+| 4 | `W` | the byte was written by an instruction |
+| 8 | `B` | the byte is the base address of an indexed instruction (`abs,X`, `abs,Y`) that ran |
+
+The flags cover the interval since the previous snapshot of the same run (since
+power-on for the first), and are cleared after each snapshot is written.
+Accesses to ROM, to the I/O range `$C000-$CFFF` and to the stack are not
+recorded. The operand bytes of an instruction are not flagged; they follow from
+the `X` flag and the opcode table. The option does not change the run: its frame
+hashes are the same as without it.
+
+### The pipeline, in order
+
+1. `images.py frames LOG --frames N` chooses the snapshot frames from a disk log:
+   the start, the frame before each burst of reads, points after each burst
+   where memory has settled, a steady point after the last burst, periodic
+   frames and the end. `--kinds` prints why each frame was chosen.
+2. Run the recording twice: once with `--disk-log` and once with
+   `--snapshot-frames` and `--access-map`. Their `--hash-frames` output must
+   match.
+3. `images.py build` turns the snapshots of one run into memory images. An image
+   is keyed by a hash of its main RAM and language-card RAM, and records the
+   recordings and frames that show it. A snapshot's flags are kept only where
+   the byte did not change since the previous snapshot (see the lessons below).
+   A second build changes nothing.
+4. `reach.py` claims the bytes of the code in one image, starting from the `X`
+   flags and any seeds, and follows jumps, branches and calls. `dispatch.py`
+   (`indirect`, `rts`, `ptrtab`, `keys`) finds further seeds: targets of
+   indirect jumps, return-address dispatch, and tables of addresses. `reach.py
+   --seeds` is run again with them, up to a few rounds, until no new seed
+   appears.
+5. `gaps.py` scores the decodings of the unclaimed bytes by their
+   cross-references. `datafind.py` finds text (`strings`) and data tables
+   (`tables`).
+6. `coverage.py collect` projects the image knowledge onto disk bytes, writing
+   `access.tsv` and `claims.tsv` to the knowledge base. `classify` gives each
+   sector a class from its claims, and `report` prints the counts per disk and
+   the largest unclaimed ranges. Running `collect` and `classify` again changes
+   nothing.
+
+`op6502.py` (the opcode table, checked against the assembler) confirms that
+every executed opcode is legal, which tests the table against the emulator.
+`provenance.py` finds where each disk sector sits in an image, by content.
+`flagtrack.py` is the known-flag analysis of the next section, used by
+`reach.py`.
+
+### Lessons, in general form
+
+* **Key memory by content when overlays move.** The same RAM range holds
+  different code at different times, so a RAM address does not say which code is
+  there. Identify an image by a hash of its bytes, and attach flags and claims to
+  that image or to a disk byte, never to a RAM address alone.
+* **A flag is valid for an image only if the bytes did not change over the
+  interval.** A snapshot's flags cover everything that ran since the last
+  snapshot. If a byte changed in that interval, the program may have run or read
+  the earlier contents. `images.py build` keeps a flag only where the byte is
+  unchanged, and drops an `X` flag, and counts it, when any byte of its
+  instruction changed.
+* **Handle `BRK` and inline data before tracing.** A tracer that continues past
+  a `BRK`, or past a call whose following bytes are arguments, reads data as code.
+  A `BRK` can be a dispatcher: the bytes after it are a list of operations ended
+  by a marker, with a length that depends on the list. A fixed inline-byte count
+  cannot describe such a list. `reach.py` stops at a `BRK` and records it as a
+  separate row, which is the safe default. The code that the handler calls is
+  then reached through its own executed flags, or through seeds written by hand
+  for that handler.
+* **Prefer executed bytes as seeds, and mark static claims apart.** Bytes that
+  ran are code. Tracing from them is reliable while the path stays in bytes that
+  ran in the same image. Tracing from table entries, or from a guess, is much less
+  reliable. Give each claim its kind (`code-obs` for executed bytes, `code-static`
+  for traced ones, `code-inferred` for a gap candidate with a cross-reference,
+  `data-obs`, `table` or `text`) and its evidence, so a reader can tell what was
+  measured from what was guessed, and so a test can check the executed claims on
+  their own.
+
 ## Static tracing pitfalls
 
 The 6502 has no branch-always instruction (the 65C02 added `BRA`), and `JMP`
