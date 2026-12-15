@@ -856,7 +856,8 @@ byte (for splits, `lo` then `hi` addresses as `LLLL/HHHH`), `order` `lo-hi` or
 **Tests** (section `T12`, synthetic): a word table (LE) of 6 string addresses; a
 BE word table; an adjacent split table of 5 entries; a split table with a gap of
 3 bytes, found only with `--max-split-gap 3`; a code-paired split table
-(`LDA $0700,X` ... `LDA $0710,X`) with `B` flags (`observed`) and without
+(`LDA $3400,X` ... `LDA $3410,X`; the same at `$0700/$0710` is found only
+with `--allow-low`) with `B` flags (`observed`) and without
 (`inferred`); a run of `$00` words in zero page is not reported; a table of 3
 entries is not reported; `provenance.py ram` returns the address for a sector at
 one place and `ambiguous:2` for a sector at two places.
