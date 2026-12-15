@@ -254,6 +254,97 @@ set -e
 # --- T7 (end) ---
 
 # --- T8: records (begin) ---
+rtool="$re/records.py"
+kbtool="$re/kb.py"
+rec_dir="$tmp/t8"
+mkdir "$rec_dir"
+python3 - "$rec_dir" <<'PY'
+import sys
+out = sys.argv[1]
+names = [b'ALPHA', b'BETA', b'GAMMA', b'DELTA', b'EPS']
+signed = [0x0A, 0xF6, 0x00, 0x7F, 0x80]
+words = [0x1234, 0x0056, 0xFF00, 0x0100, 0x8001]
+records = []
+for k in range(5):
+    rec = bytearray(64)
+    rec[0] = len(names[k])
+    rec[1:1 + len(names[k])] = names[k]
+    rec[0x14] = signed[k]
+    rec[0x17] = 0x5A
+    rec[0x1E] = words[k] >> 8
+    rec[0x1F] = words[k] & 0xFF
+    records.append(bytes(rec))
+table = b''.join(records)
+disk = bytearray(143360)
+disk[0xE0:0xE0 + 320] = table          # starts at track 0, sector 0, offset E0
+open(out + '/rec.dsk', 'wb').write(bytes(disk))
+ram = bytearray(65536)
+ram[0x0300:0x0300 + 320] = table
+open(out + '/ram.ram', 'wb').write(bytes(ram))
+PY
+
+rk="$rec_dir/kb"
+"$kbtool" init --kb "$rk" d1="$rec_dir/rec.dsk" >/dev/null || fail "kb init for the records test"
+
+out="$rec_dir/show.out"
+"$rtool" show --kb "$rk" --at d1:00:00:E0 d1="$rec_dir/rec.dsk" --stride 64 --count 5 >"$out" \
+  || fail "records show on the disk exited nonzero"
+[ "$(wc -l < "$out")" -eq 70 ] || fail "show printed $(wc -l < "$out") lines, expected 70"
+
+# Records 1-4 cross or follow the sector boundary at $100 (record 0 crosses it).
+locs=$(head -n 5 "$out" | cut -f2 | tr '\n' ' ')
+[ "$locs" = "d1:00:00:E0 d1:00:01:20 d1:00:01:60 d1:00:01:A0 d1:00:01:E0 " ] \
+  || fail "record locations: $locs"
+[ "$(head -n 1 "$out" | cut -f3 | cut -c1-12)" = "05414C504841" ] || fail "record 0 hex is wrong"
+
+[ "$(awk -F'\t' '$1=="off"' "$out")" = $'off\tu8_min\tu8_max\tdistinct\tconst\tbe16_min\tbe16_max\tle16_min\tle16_max\tpstr\tsample' ] \
+  || fail "profile header is wrong"
+prof=$(awk -F'\t' '$1=="off"{p=1;next} p' "$out")
+[ "$(echo "$prof" | wc -l)" -eq 64 ] || fail "profile does not have 64 rows"
+want_rows=$'00\t03\t05\t3\tno\t0345\t0547\t4105\t4705\tyes\t05,04,05,05,03\n14\t00\tF6\t5\tno\t0000\tF600\t0000\t00F6\tno\t0A,F6,00,7F,80\n17\t5A\t5A\t1\tyes\t5A00\t5A00\t005A\t005A\tno\t5A,5A,5A,5A,5A\n1E\t00\tFF\t5\tno\t0056\tFF00\t0001\t5600\tno\t12,00,FF,01,80'
+got_rows=$(echo "$prof" | awk -F'\t' '$1=="00"||$1=="14"||$1=="17"||$1=="1E"')
+[ "$got_rows" = "$want_rows" ] || fail "profile rows 00, 14, 17, 1E differ: $got_rows"
+
+# The same records read from a RAM snapshot give the same profile.
+ram_out="$rec_dir/ram.out"
+"$rtool" show --image "$rec_dir/ram" --addr 0300 --stride 64 --count 5 >"$ram_out" \
+  || fail "records show on the RAM snapshot exited nonzero"
+[ "$(head -n 5 "$ram_out" | cut -f2 | tr '\n' ' ')" = "0300 0340 0380 03C0 0400 " ] \
+  || fail "RAM record addresses are wrong"
+ram_prof=$(awk -F'\t' '$1=="off"{p=1;next} p' "$ram_out")
+[ "$ram_prof" = "$prof" ] || fail "RAM profile differs from the disk profile"
+
+# A record run from track 0 sector 15 wraps to track 1 sector 0.
+wrap_out="$rec_dir/wrap.out"
+"$rtool" show --kb "$rk" --at d1:00:0F:E0 d1="$rec_dir/rec.dsk" --stride 64 --count 2 >"$wrap_out" \
+  || fail "records show across a track boundary exited nonzero"
+[ "$(head -n 2 "$wrap_out" | cut -f2 | tr '\n' ' ')" = "d1:00:0F:E0 d1:01:00:20 " ] \
+  || fail "track wrap locations are wrong"
+
+# --struct: fields decoded by type, scale 10 gives one decimal, scale 100 two.
+{
+  printf 'struct\tfield\toffset\twidth\ttype\tscale\tmeaning\tconfidence\tevidence\n'
+  printf 'rec\tname\t00\t6\tpstr\t-\tname\tinferred\ttest\n'
+  printf 'rec\tdelta\t14\t1\ts8\t10\tsigned\tinferred\ttest\n'
+  printf 'other\tx\t00\t1\tu8\t-\tnot used\tinferred\ttest\n'
+  printf 'rec\tcode\t1E\t2\tu16be\t100\tword\tinferred\ttest\n'
+  printf 'rec\tmark\t17\t1\tu8\t-\tconstant\tinferred\ttest\n'
+} > "$rk/structs.tsv"
+want_struct=$'name\tdelta\tcode\tmark\nALPHA\t1.0\t46.60\t90\nBETA\t-1.0\t0.86\t90\nGAMMA\t0.0\t652.80\t90\nDELTA\t12.7\t2.56\t90\nEPS\t-12.8\t327.69\t90'
+got_struct=$("$rtool" show --kb "$rk" --at d1:00:00:E0 d1="$rec_dir/rec.dsk" --stride 64 --count 5 --struct rec)
+[ "$got_struct" = "$want_struct" ] || fail "--struct output differs: $got_struct"
+
+# Errors exit 2: a run past the end of the disk, a bad stride, a changed image.
+cp "$rec_dir/rec.dsk" "$rec_dir/changed.dsk"
+printf '\x01' | dd of="$rec_dir/changed.dsk" bs=1 seek=300 conv=notrunc status=none
+set +e
+"$rtool" show --kb "$rk" --at d1:22:0F:F0 d1="$rec_dir/rec.dsk" --stride 64 --count 2 >/dev/null 2>&1; rc1=$?
+"$rtool" show --kb "$rk" --at d1:00:00:E0 d1="$rec_dir/rec.dsk" --stride 0 --count 5 >/dev/null 2>&1; rc2=$?
+"$rtool" show --kb "$rk" --at d1:00:00:E0 d1="$rec_dir/changed.dsk" --stride 64 --count 5 >/dev/null 2>&1; rc3=$?
+set -e
+[ "$rc1" -eq 2 ] || fail "run past the end of the disk exited $rc1, expected 2"
+[ "$rc2" -eq 2 ] || fail "stride 0 exited $rc2, expected 2"
+[ "$rc3" -eq 2 ] || fail "changed disk image exited $rc3, expected 2"
 # --- T8 (end) ---
 
 # --- T9: zpuse (begin) ---
