@@ -47,6 +47,7 @@ in enough detail that the model only has to implement it and pass the tests.
 | T19 | The unexplained sectors | moderate (sonnet) | T16 |
 | T20 | The interpreter: first reading | complex (opus) | T16 |
 | T17b | Manual differences, the d3 save, the coded block, HGR page 2 | moderate (sonnet) | T17, T19 |
+| T18b | `textfind.py`: stricter short strings, load order | moderate (sonnet) | T18 |
 | T21 | Close P3 | simple (haiku) | all |
 
 T2 to T11 do not depend on each other and can run in any order or in parallel
@@ -1197,6 +1198,71 @@ section 2 of `notes/data.md`).
 `access.tsv` (if changed), and any probe under `analysis/` that a measured
 claim rests on.
 
+### T18b. `textfind.py`: stricter short strings, load order — moderate (sonnet)
+
+Added 2026-12-15 after T18, whose hand check found 12 wrong rows in 30 (limit 3):
+all 5 `hi`, 3 `hiend`, 3 `lo`, 1 `pascal` (code, sound data, tile numbers, an
+alphabet table). The word test lets a 4-5 character run through on one 3-letter
+word, and 61 more short `hi`/`hiend`/`lo` rows are probably wrong the same way.
+It also missed real text: d1 T0F loads downward (S07 at `$B800`, S06 above it),
+so the track read in ascending sector order cuts its lists, and 4 of T18's 9
+manual phrases (Place Mod, Rotate It, Tools Menu, Next Quarter) have no row. See
+`notes/data.md` section 2. A wrong claim is worse than none (rule 10).
+
+1. **Stricter short strings.** For `hi`, `hiend` and `lo` (not `pascal`, `list`,
+   `cstr`), a candidate is kept only if it has at least 8 characters **and**
+   either a space between two letters or at least two words (word test). Keep the
+   other rules.
+2. **Length bytes inside text.** T18's wrong `pascal` row (`d3:1D:02:59`, length
+   `09` inside `*Methane `): extend the `pascal` exclusion so a length byte is
+   rejected when the byte before it **and** the byte after its last character are
+   both printable low ASCII (it sits inside a text run). Keep this rule only if it
+   rejects that row and still keeps every `pascal` row named in T16 step 4 and the
+   T17 names; otherwise drop it and say so.
+3. **Load order.** New option `--loads`: read `loads.tsv` of the knowledge base;
+   for each track whose sectors all load to RAM in descending sector order
+   (higher logical sector at a lower `ram_lo`, consistently, in every row for that
+   track), scan the track in **descending** logical sector order. A string that
+   crosses then continues into the next lower sector; its `evidence` ends in
+   `+crossdown`. `coverage.py collect` follows `+crossdown` (continue into the next
+   lower logical sector of the same track; stop at sector 0); update its T3
+   section of tests to cover it. Without `--loads`, unchanged.
+4. **Coded sectors.** With `--loads`, also skip sectors that are a `sources` entry
+   of a `transforms.tsv` row: their disk bytes are not what the game reads.
+5. **`write` retires old rows.** A row of the existing file whose `confidence` is
+   `inferred` and whose `evidence` starts `textfind:` but which this run does not
+   produce gets `confidence` `refuted` and `,retired` appended to `evidence` (kept,
+   not deleted; deterministic). Rows marked `observed` or `refuted` by a person are
+   never touched. The summary line gains `, R retired`.
+6. **Tests** (section `T5` of `tests/re-data-test.sh`; extend, do not weaken): a
+   5-character high-bit word (`HELLO`) is not reported, an 8-character one with a
+   space (`HI THERE`) is; a 2-word `lo` string is kept, a 6-letter `lo` one is not;
+   the length-byte rule of step 2; a synthetic track with a `loads.tsv` that loads
+   downward and a list crossing from sector 7 into sector 6 is one row with
+   `+crossdown` and `coverage.py collect` claims both parts; a transform source
+   sector is skipped; `write` retires a row and leaves a hand-`refuted` and an
+   `observed` row alone; idempotence. `tests/re-analysis-pipeline-test.sh` (T14):
+   re-measure the `hi` count on `dos33.dsk` and set its floor to half of the new
+   count, saying both numbers in the commit message.
+7. **Run on EOS.** `textfind.py write --kb $KB --loads $IMG`. Checks (stop and
+   report if one fails): every T16 step 4 string is still there; T18's
+   `d1:0F:07:1B` list row is still there; Tools Menu, Place Mod and Next Quarter
+   are now inside a row (Rotate It too, or say why not). Report the rows added,
+   retired, and the count per disk and format.
+8. **Hand check again.** Draw 30 of the rows that are not `refuted`, with
+   `random.Random(181)`, at least 5 of each format that has 5 or more, as T18 step
+   1 did. At most 3 may be wrong; set those `refuted` by hand and report the table.
+   If more than 3 are wrong, stop and report the rule that let them through.
+9. Add a short paragraph to `notes/data.md` section 2 saying what changed and the
+   new hand-check result.
+
+**Commit 1:** `tools/re/textfind.py`, `tools/re/coverage.py`,
+`tests/re-data-test.sh`, `tests/re-analysis-pipeline-test.sh`
+(`tools/re/textfind: stricter short strings, load order (P3 T18b)`).
+**Commit 2:** `decoded/eos/kb/strings.tsv`, `notes/data.md`
+(`eos: strings.tsv with the stricter textfind (P3 T18b)`). The claims are rebuilt
+by T21 step 6.
+
 ### T21. Close P3 — simple (haiku)
 
 1. Add a section "Finding data" to `docs/decompiling/reverse-engineering.md`, in
@@ -1231,9 +1297,15 @@ claim rests on.
    type; `view.py hgr --kb --at` reads sectors in ascending order, wrong for
    disks that load downward; `dispatch.py keys` does not see table compares;
    T16's per-bank reach files (`<id>.bN.reach.tsv`) instead of one combined file.
-8. Run the whole suite; it prints `Success!`.
+8. In the *Results* section, note that `decoded/eos/eos_menu_0.keys` was
+   corrected on 2026-12-15 (before, it was a copy of `eos_menu_1.keys`): every
+   P3 result named `eos_menu_0` (T1 images, T16 traces) is `eos_menu_1`'s run;
+   the re-run is P4.0 of the parent plan. Do not re-run it in P3.
+9. Run the whole suite; it prints `Success!`.
 
 **Commit:** the docs and plan files named above, and the files of step 6.
+
+(T21 runs after T17b and T18b are merged.)
 
 ## 6. Exit criteria
 
