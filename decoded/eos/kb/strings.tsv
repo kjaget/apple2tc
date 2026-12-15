@@ -2,7 +2,7 @@ disk	track	sector	offset	length	format	text	confidence	evidence
 d1	00	00	81	27	hi	NO LANGUAGE CARD INSTALLED\x0D	inferred	textfind:hi
 d1	00	00	A0	24	hi	BLOAD ASM.CODE.1,A$D000\x0D	inferred	textfind:hi
 d1	00	00	BB	24	hi	BLOAD ASM.CODE.2,A$D000\x0D	inferred	textfind:hi
-d1	00	00	D4	9	hi	MONO,I,C\x0D	inferred	textfind:hi
+d1	00	00	D4	9	hi	MONO,I,C\x0D	refuted	textfind:hi,retired
 d1	00	0D	68	16	lo	ll of the above.	inferred	textfind:lo
 d1	00	0D	7C	17	pascal	 The authors all	inferred	textfind:pascal
 d1	00	0D	8D	59	lo	 receive a program called LOADER.O, which writes the loader	inferred	textfind:lo
@@ -13,14 +13,14 @@ d1	01	03	7C	17	pascal	 The authors all	inferred	textfind:pascal
 d1	01	03	8D	59	lo	 receive a program called LOADER.O, which writes the loader	inferred	textfind:lo
 d1	01	03	C9	17	pascal	 to disk.  To cr	inferred	textfind:pascal
 d1	01	03	DA	34	lo	eate a new LOADER.O after modifyin	inferred	textfind:lo
-d1	01	04	25	4	hiend	BLE*	inferred	textfind:hiend
-d1	01	04	2A	4	hiend	HLE*	inferred	textfind:hiend
-d1	01	04	3F	4	hiend	HLE*	inferred	textfind:hiend
-d1	01	04	6A	4	hiend	HLE*	inferred	textfind:hiend
-d1	01	04	88	4	hiend	HLE*	inferred	textfind:hiend
-d1	01	04	97	4	hiend	HLE*	inferred	textfind:hiend
+d1	01	04	25	4	hiend	BLE*	refuted	textfind:hiend,retired
+d1	01	04	2A	4	hiend	HLE*	refuted	textfind:hiend,retired
+d1	01	04	3F	4	hiend	HLE*	refuted	textfind:hiend,retired
+d1	01	04	6A	4	hiend	HLE*	refuted	textfind:hiend,retired
+d1	01	04	88	4	hiend	HLE*	refuted	textfind:hiend,retired
+d1	01	04	97	4	hiend	HLE*	refuted	textfind:hiend,retired
 d1	01	04	A6	4	hiend	HLE*	refuted	textfind:hiend
-d1	01	04	BB	4	hiend	OLE*	inferred	textfind:hiend
+d1	01	04	BB	4	hiend	OLE*	refuted	textfind:hiend,retired
 d1	01	05	D9	4	hiend	HLE*	refuted	textfind:hiend
 d1	01	05	E5	4	hiend	HLE*	refuted	textfind:hiend
 d1	01	09	F2	14	hi	DON'T BREAK TH	inferred	textfind:hi
@@ -30,106 +30,122 @@ d1	02	04	0B	24	lo	;. Electronic Arts     .	inferred	textfind:lo
 d1	02	04	2D	16	lo	Campus Drive   .	inferred	textfind:lo
 d1	02	04	3F	24	lo	;. San Mateo, CA 94403 .	inferred	textfind:lo
 d1	02	04	76	28	lo	; Consult JAMES NITCHALS for	inferred	textfind:lo
-d1	02	04	92	14	pascal	"; technical 	inferred	textfind:pascal
-d1	02	04	A0	21	lo	questions or problems	inferred	textfind:lo
-d1	02	04	BA	9	hiend	MOTOROFFY	inferred	textfind:hiend
+d1	02	04	92	14	pascal	"; technical 	refuted	textfind:pascal,retired
+d1	02	04	A0	21	lo	questions or problems	refuted	textfind:lo,retired
+d1	02	04	BA	9	hiend	MOTOROFFY	refuted	textfind:hiend,retired
 d1	02	04	CB	9	hiend	MOTORON Y	inferred	textfind:hiend
-d1	02	04	DC	9	hiend	RAWINPUTY	inferred	textfind:hiend
-d1	02	04	ED	9	hiend	READMODEY	inferred	textfind:hiend
-d1	02	04	FE	23	lo	;\x0D-track wide\x0D\t; heads.	inferred	textfind:lo+cross
-d1	02	05	1A	8	lo	BYTECNT 	inferred	textfind:lo
-d1	02	05	47	8	lo	TEMP    	inferred	textfind:lo
-d1	02	05	88	9	hiend	OFFSET  Y	inferred	textfind:hiend
+d1	02	04	DC	9	hiend	RAWINPUTY	refuted	textfind:hiend,retired
+d1	02	04	ED	9	hiend	READMODEY	refuted	textfind:hiend,retired
+d1	02	04	FE	23	lo	;\x0D-track wide\x0D\t; heads.	refuted	textfind:lo+cross,retired
+d1	02	05	1A	8	lo	BYTECNT 	refuted	textfind:lo,retired
+d1	02	05	47	8	lo	TEMP    	refuted	textfind:lo,retired
+d1	02	05	88	9	hiend	OFFSET  Y	refuted	textfind:hiend,retired
 d1	02	05	91	12	lo	 ISORG-ISOBJ	inferred	textfind:lo
-d1	02	05	A4	6	lo	 ISORG	inferred	textfind:lo
-d1	02	05	B4	8	lo	 LISTING	inferred	textfind:lo
-d1	02	05	CA	9	lo	 *-OFFSET	inferred	textfind:lo
+d1	02	05	A4	6	lo	 ISORG	refuted	textfind:lo,retired
+d1	02	05	B4	8	lo	 LISTING	refuted	textfind:lo,retired
+d1	02	05	CA	9	lo	 *-OFFSET	refuted	textfind:lo,retired
 d1	02	05	DB	20	lo	; SIGNATURE CHECKER.	inferred	textfind:lo
-d1	02	06	0C	9	hiend	ISORG   Y	inferred	textfind:hiend
-d1	02	06	1D	9	hiend	PARAM   Y	inferred	textfind:hiend
+d1	02	06	0C	9	hiend	ISORG   Y	refuted	textfind:hiend,retired
+d1	02	06	1D	9	hiend	PARAM   Y	refuted	textfind:hiend,retired
 d1	02	06	31	28	lo	; Copy protection code, with	inferred	textfind:lo
-d1	02	06	4D	14	pascal	!;* M-Code In	inferred	textfind:pascal
-d1	02	06	5B	20	lo	terpreter.. the all-	inferred	textfind:lo
-d1	02	06	6F	14	pascal	";* awesome d	inferred	textfind:pascal
-d1	02	06	7D	21	lo	evice that takes just	inferred	textfind:lo
+d1	02	06	4D	14	pascal	!;* M-Code In	refuted	textfind:pascal,retired
+d1	02	06	5B	20	lo	terpreter.. the all-	refuted	textfind:lo,retired
+d1	02	06	6F	14	pascal	";* awesome d	refuted	textfind:pascal,retired
+d1	02	06	7D	21	lo	evice that takes just	refuted	textfind:lo,retired
 d1	02	06	94	28	lo	;* plain vanilla 6502, and..	inferred	textfind:lo
 d1	02	06	B2	21	lo	;*        destroys it	inferred	textfind:lo
 d1	02	06	C9	30	lo	;* (readability-wise that is.)	inferred	textfind:lo
-d1	02	06	EA	14	pascal	 ; June 1, 19	inferred	textfind:pascal
-d1	02	06	F8	48	lo	83 got 2!;"M/W.S".  V.4.1.  Reading while\x0D"; sli	inferred	textfind:lo+cross
+d1	02	06	E9	44	lo	;\x0D ; June 1, 1983 got 2-track wide\x0D\t; heads.	inferred	textfind:lo+crossdown
+d1	02	06	EA	14	pascal	 ; June 1, 19	refuted	textfind:pascal,retired
+d1	02	06	F8	48	lo	83 got 2!;"M/W.S".  V.4.1.  Reading while\x0D"; sli	refuted	textfind:lo+cross,retired
+d1	02	07	00	40	lo	!;"M/W.S".  V.4.1.  Reading while\x0D"; sli	inferred	textfind:lo
 d1	02	07	2A	26	lo	ng head. For IIc, 3/22/84.	inferred	textfind:lo
 d1	02	07	68	9	hiend	LISTING Y	inferred	textfind:hiend
-d1	02	07	75	9	hiend	ISOBJ   Y	inferred	textfind:hiend
-d1	02	07	87	6	lo	 ISOBJ	inferred	textfind:lo
-d1	02	07	94	8	lo	 LISTING	inferred	textfind:lo
+d1	02	07	75	9	hiend	ISOBJ   Y	refuted	textfind:hiend,retired
+d1	02	07	87	6	lo	 ISOBJ	refuted	textfind:lo,retired
+d1	02	07	94	8	lo	 LISTING	refuted	textfind:lo,retired
 d1	02	07	AD	30	lo	; FOR C05.O, BELOW "EQU $0500"	inferred	textfind:lo
-d1	02	07	CD	9	hiend	ISORG   Y	inferred	textfind:hiend
+d1	02	07	CD	9	hiend	ISORG   Y	refuted	textfind:hiend,retired
 d1	02	07	DE	27	lo	;0 BELOW TO BOMB ON ERROR!!	inferred	textfind:lo
-d1	02	07	FB	5	lo	PARAM	inferred	textfind:lo
-d1	07	08	B2	4	hi	hfo=	inferred	textfind:hi
-d1	07	08	B8	4	lo	HJIJ	inferred	textfind:lo
-d1	07	0B	9E	7	lo	Rzkxiyy	inferred	textfind:lo
-d1	08	00	2C	5	lo	NAOEP	inferred	textfind:lo
-d1	08	02	5F	5	hi	5VyKs	inferred	textfind:hi
-d1	08	06	44	4	hiend	MEEG	inferred	textfind:hiend
-d1	08	08	84	4	lo	AJFJ	inferred	textfind:lo
-d1	09	08	38	5	hi	X\x0Dhga	inferred	textfind:hi
-d1	09	0B	3B	4	hiend	Urk7	inferred	textfind:hiend
-d1	09	0C	26	7	pascal	PuOnIe	inferred	textfind:pascal
+d1	02	07	FB	5	lo	PARAM	refuted	textfind:lo,retired
+d1	07	08	B2	4	hi	hfo=	refuted	textfind:hi,retired
+d1	07	08	B8	4	lo	HJIJ	refuted	textfind:lo,retired
+d1	07	0B	9E	7	lo	Rzkxiyy	refuted	textfind:lo,retired
+d1	08	00	2C	5	lo	NAOEP	refuted	textfind:lo,retired
+d1	08	02	5F	5	hi	5VyKs	refuted	textfind:hi,retired
+d1	08	06	44	4	hiend	MEEG	refuted	textfind:hiend,retired
+d1	08	08	84	4	lo	AJFJ	refuted	textfind:lo,retired
+d1	09	08	38	5	hi	X\x0Dhga	refuted	textfind:hi,retired
+d1	09	0B	3B	4	hiend	Urk7	refuted	textfind:hiend,retired
+d1	09	0C	26	7	pascal	PuOnIe	refuted	textfind:pascal,retired
 d1	09	0D	37	41	lo	.- $Tge0ccestzoz zf6peiname:eutyrmrwsz In	inferred	textfind:lo
 d1	0A	0B	C0	17	cstr	Infinite Device*	inferred	textfind:cstr
-d1	0A	0C	00	102	pascal	s*in station*Need to place*Command and*Logistic Mods*Those stations*are all built*in this orbit*Could	inferred	textfind:pascal
-d1	0A	0C	66	123	hiend	n't find*that station*in orbit*You need more*You need*Life modules*GGym modules*Pwr modules*to activate it*in the station*T	inferred	textfind:hiend
-d1	0A	0C	FF	71	pascal	y, you*To repair, you*spent *will pay *need *Arrived by*Sp Shuttle*Use	inferred	textfind:pascal+cross
-d1	0A	0D	46	276	lo	 for:*Inactive*Support*Research*Commerce*Deliver*Did not *place*deliver*activate*deactivate*Place the*module inside*the stn grid*Find an open*place for it*in station*Connect to*the modul*Process*Mining* Ore*Fuel: *GWell: *Trapped in*Gravity Well*120m*600m*1.2km*2.4km*5km* Sq*	inferred	textfind:lo+cross
+d1	0A	0C	00	102	pascal	s*in station*Need to place*Command and*Logistic Mods*Those stations*are all built*in this orbit*Could	refuted	textfind:pascal,retired
+d1	0A	0C	66	123	hiend	n't find*that station*in orbit*You need more*You need*Life modules*GGym modules*Pwr modules*to activate it*in the station*T	refuted	textfind:hiend,retired
+d1	0A	0C	FF	71	pascal	y, you*To repair, you*spent *will pay *need *Arrived by*Sp Shuttle*Use	refuted	textfind:pascal+cross,retired
+d1	0A	0D	46	276	lo	 for:*Inactive*Support*Research*Commerce*Deliver*Did not *place*deliver*activate*deactivate*Place the*module inside*the stn grid*Find an open*place for it*in station*Connect to*the modul*Process*Mining* Ore*Fuel: *GWell: *Trapped in*Gravity Well*120m*600m*1.2km*2.4km*5km* Sq*	refuted	textfind:lo+cross,retired
 d1	0A	0E	5C	39	list	/Living:*/Galley:*/Power:*Have *Using *	inferred	textfind:list,items=5
-d1	0A	0E	84	10	pascal	Crew*Life	inferred	textfind:pascal
-d1	0A	0F	86	118	list	 /Built * Sup Crew* Mis Crew*/Orbiting:*/New Orbit:*/Arrival In:*qtrs...*Sys*% Built*Cargo:*Life:*Power:*Mine:*MDrvr:*	inferred	textfind:list,items=14
-d1	0A	0F	FC	4	lo	Ore:	inferred	textfind:lo
-d1	0B	0B	FF	117	list	d Expenses*Profit *Loss *This Qtr *Exit IncSum* Now*Cash In Savings*Cash To Loan*Total Cash Available*INCOME SUMMARY*	inferred	textfind:list,items=10+cross
-d1	0B	0D	00	122	pascal	 *D*C*B*A*Tech Points*Tech Level *Sponsor:*Modules In Activity:*Chrg Up*Chrg Dn*Cash/O/Hand..*Savings(7%)..*Loans(10%)..*	inferred	textfind:pascal
-d1	0B	0D	7A	391	cstr	Loan Limit..*Deposit*Withdrawal*Pay Loan*Make Loan*Leave Bank*Up*Dn*Cash/On/Hand*Last Qtr *Expected Earnings*Actual Earnings*Operating% Use L Qtr*in Commerce*To Operate*Last Quarter*Charging *Charged*Expect*Receive*xx*Total Op*Profit*Loss*Demand *Up over 10%*Up or Even*Down*Down over 10%*Index *Up*T*P*N*M*R*T*H*No costs*Sponsored!*in Research*Research Goal:*Enhncmnts*Breakthrus*Technolog	inferred	textfind:cstr+cross
-d1	0D	07	C4	16	lo	defghijklmnopqrs	inferred	textfind:lo
-d1	0D	07	D6	4	lo	tuvw	inferred	textfind:lo
-d1	0D	0D	F6	11	cstr	; ADD TO L	inferred	textfind:cstr+cross
-d1	0E	06	20	7	lo	tutuh$p	inferred	textfind:lo
-d1	0E	0F	C4	16	lo	defghijklmnopqrs	inferred	textfind:lo
+d1	0A	0E	84	10	pascal	Crew*Life	refuted	textfind:pascal,retired
+d1	0A	0E	85	68	pascal	rew*Life*GGym*Pwr*Buy*COH*Deliver by* Ready*on shuttles*Place...*De	inferred	textfind:pascal
+d1	0A	0E	C9	536	hiend	liver...*Rotate It*Placing *Delivering *Selected *To buy, you*To repair, you*spent *will pay *need *Arrived by*Sp Shuttle*Use for:*Inactive*Support*Research*Commerce*Deliver*Did not *place*deliver*activate*deactivate*Place the*module inside*the stn grid*Find an open*place for it*in station*Connect to*the modules*in station*Need to place*Command and*Logistic Mods*Those stations*are all built*in this orbit*Couldn't find*that station*in orbit*You need more*You need*Life modules*GGym modules*Pwr modules*to activate it*in the station*T	inferred	textfind:hiend+crossdown
+d1	0A	0F	00	92	list	What Space Station?*A new station license costs 250$*Pay loan and have 250$ for new station*	inferred	textfind:list,items=3
+d1	0A	0F	5C	44	lo	You need more TransBases for new stations* /	inferred	textfind:lo
+d1	0A	0F	86	118	list	 /Built * Sup Crew* Mis Crew*/Orbiting:*/New Orbit:*/Arrival In:*qtrs...*Sys*% Built*Cargo:*Life:*Power:*Mine:*MDrvr:*	refuted	textfind:list,items=14,retired
+d1	0A	0F	88	51	list	Built * Sup Crew* Mis Crew*/Orbiting:*/New Orbit:*/	inferred	textfind:list,items=3
+d1	0A	0F	FC	4	lo	Ore:	refuted	textfind:lo,retired
+d1	0B	0B	FF	117	list	d Expenses*Profit *Loss *This Qtr *Exit IncSum* Now*Cash In Savings*Cash To Loan*Total Cash Available*INCOME SUMMARY*	refuted	textfind:list,items=10+cross,retired
+d1	0B	0D	00	122	pascal	 *D*C*B*A*Tech Points*Tech Level *Sponsor:*Modules In Activity:*Chrg Up*Chrg Dn*Cash/O/Hand..*Savings(7%)..*Loans(10%)..*	refuted	textfind:pascal,retired
+d1	0B	0D	7A	391	cstr	Loan Limit..*Deposit*Withdrawal*Pay Loan*Make Loan*Leave Bank*Up*Dn*Cash/On/Hand*Last Qtr *Expected Earnings*Actual Earnings*Operating% Use L Qtr*in Commerce*To Operate*Last Quarter*Charging *Charged*Expect*Receive*xx*Total Op*Profit*Loss*Demand *Up over 10%*Up or Even*Down*Down over 10%*Index *Up*T*P*N*M*R*T*H*No costs*Sponsored!*in Research*Research Goal:*Enhncmnts*Breakthrus*Technolog	refuted	textfind:cstr+cross,retired
+d1	0B	0E	00	38	pascal	 Use L Qtr*in Commerce*To Operate*Las	inferred	textfind:pascal
+d1	0B	0E	26	592	lo	t Quarter*Charging *Charged*Expect*Receive*xx*Total Op*Profit*Loss*Demand *Up over 10%*Up or Even*Down*Down over 10%*Index *Up*T*P*N*M*R*T*H*No costs*Sponsored!*in Research*Research Goal:*Enhncmnts*Breakthrus*Technology *D*C*B*A*Tech Points*Tech Level *Sponsor:*Modules In Activity:*Chrg Up*Chrg Dn*Cash/O/Hand..*Savings(7%)..*Loans(10%)..*Loan Limit..*Deposit*Withdrawal*Pay Loan*Make Loan*Leave Bank*Up*Dn*Cash/On/Hand*Last Qtr *Expected Earnings*Actual Earnings*Operating Expenses*Profit *Loss *This Qtr *Exit IncSum* Now*Cash In Savings*Cash To Loan*Total Cash Available*INCOME SUMMARY* R	inferred	textfind:lo+crossdown
+d1	0D	07	C4	16	lo	defghijklmnopqrs	refuted	textfind:lo,retired
+d1	0D	07	D6	4	lo	tuvw	refuted	textfind:lo,retired
+d1	0D	0D	F6	11	cstr	; ADD TO L	refuted	textfind:cstr+cross,retired
+d1	0D	0D	F6	10	lo	; ADD TO L	inferred	textfind:lo
+d1	0E	06	20	7	lo	tutuh$p	refuted	textfind:lo,retired
+d1	0E	0F	C4	16	lo	defghijklmnopqrs	refuted	textfind:lo,retired
 d1	0E	0F	D6	4	lo	tuvw	refuted	textfind:lo
-d1	0F	00	00	43	pascal	in station*Connect to*the modules*in stati	inferred	textfind:pascal
-d1	0F	02	B6	10	pascal	Crew*Life	inferred	textfind:pascal
+d1	0F	00	00	43	pascal	in station*Connect to*the modules*in stati	refuted	textfind:pascal,retired
+d1	0F	02	B6	10	pascal	Crew*Life	refuted	textfind:pascal,retired
+d1	0F	02	B7	68	pascal	rew*Life*GGym*Pwr*Buy*COH*Deliver by* Ready*on shuttles*Place...*De	inferred	textfind:pascal
+d1	0F	02	FB	517	lo	liver...*Rotate It*Placing *Delivering *Selected *To buy, you*r*spent *pay *need *Arrived on*Sp Shuttle*Use for:*Inactive*Support*Research*Commerce*Deliver*Did not *place*deliver*activate*deactivate*Place the*module inside*the stn grid*Find an open*place for it*in station*Connect to*the modules*in station*Need to place*Command and*Logistic Mods*Those stations*are all built*in this orbit*Couldn't find*that station*in orbit*You need more*You need*Life modules*GGym modules*Pwr modules*to activate it*in the station*	inferred	textfind:lo+crossdown
+d1	0F	06	EA	633	list	Player Type?*New Player*Computer*Class*Orbit*Module*Activity*Modules..*Activities..*Tools*Players*Stations*Commerce*Research*Probes*Shuttles*Class*Planet*Life/Pwr*Place Mod*New *Tools Menu*More..*Adds *Uses *Ok..*Cancel*Yes*Done!*Wait..*/*+*-*..*Advertise..*Next Quarter*It is now *Winter *Spring *Summer *Fall *xx*  (*) * A-* B-* C-* D-*Free Form*Class 2*Sci Lab*Com Base*Life Sci*TransBase*ConstBase*Cargoliner*Sp Hsptal*Dry Dock*Settlmnt*Catcher*Mat Plant*Fab Plant*Sp Colony*Explorer*Class 1*B*D*Fuel Depot*Ore Mine*Modular..*Advanced..*What Space Station?*A new station license costs 250$*Pay loan and have 250$ for new station*	inferred	textfind:list,items=74+crossdown
 d1	0F	07	1A	97	pascal	Select A New *Start A..*Catalog*Other Drive*Make M-Disk*I Need A*New Disk*I Need The*Mission Dis	refuted	textfind:pascal
 d1	0F	07	1B	229	list	Select A New *Start A..*Catalog*Other Drive*Make M-Disk*I Need A*New Disk*I Need The*Mission Disk*Archive Disk*New Game*Old Game*Missions..*Loading *Goodies*EOS Bank*Trade Mods*Trade Tech*Trade Cash*Shuttles*Sponsors*Ads*Sound*Sa	observed	hand:T18-step7,items=23; list 0 of the *-lists (91 items, 801 bytes, RAM B81B, notes/bytecode.md); this row is the part in this sector, the list goes on in d1:0F:06, 0F:05 and 0F:04 offset 00-3B (d1 T0F loads downward, so RAM order is S07 S06 S05 S04)
-d1	0F	07	7B	135	cstr	k*Archive Disk*New Game*Old Game*Missions..*Loading *Goodies*EOS Bank*Trade Mods*Trade Tech*Trade Cash*Shuttles*Sponsors*Ads*Sound*Sa*	inferred	textfind:cstr+cross
-d1	0F	09	ED	9	pascal	Player X	inferred	textfind:pascal
-d1	0F	09	F7	9	pascal	Apple X 	inferred	textfind:pascal
-d1	10	07	A6	5	hi	w%vez	inferred	textfind:hi
+d1	0F	07	7B	135	cstr	k*Archive Disk*New Game*Old Game*Missions..*Loading *Goodies*EOS Bank*Trade Mods*Trade Tech*Trade Cash*Shuttles*Sponsors*Ads*Sound*Sa*	refuted	textfind:cstr+cross,retired
+d1	0F	07	7B	367	lo	k*Archive Disk*New Game*Old Game*Missions..*Loading *Goodies*EOS Bank*Trade Mods*Trade Tech*Trade Cash*Shuttles*Sponsors*Ads*Sound*Save Game*Station Up*Station Down*Station Left*Station Right* Off* On*View*Mission Goal*Class Lib*Orbit Lib*Module Lib*Activity Lib*EOS News*Who Winning*Stn Summary*Mod Summary*Inc Summary* *Earth Orbit Station   (C)1983,87 Karl Buiter*	inferred	textfind:lo+crossdown
+d1	0F	09	ED	9	pascal	Player X	refuted	textfind:pascal,retired
+d1	0F	09	EE	9	lo	Player X*	inferred	textfind:lo
+d1	0F	09	F7	9	pascal	Apple X 	refuted	textfind:pascal,retired
+d1	0F	09	F8	10	cstr	Apple X *	inferred	textfind:cstr+crossdown
+d1	10	07	A6	5	hi	w%vez	refuted	textfind:hi,retired
 d1	10	07	AC	5	hi	v%uey	refuted	textfind:hi
 d1	10	07	B2	5	hi	u%tex	refuted	textfind:hi
-d1	10	0F	77	5	hi	Ptpo 	inferred	textfind:hi
-d1	14	09	6C	6	hi	NcYmNs	inferred	textfind:hi
-d1	14	0D	1A	4	hi	ofqx	inferred	textfind:hi
+d1	10	0F	77	5	hi	Ptpo 	refuted	textfind:hi,retired
+d1	14	09	6C	6	hi	NcYmNs	refuted	textfind:hi,retired
+d1	14	0D	1A	4	hi	ofqx	refuted	textfind:hi,retired
 d1	18	03	00	22	lo	VIVVPVVIVVLUUIUULUUIUU	refuted	textfind:lo
-d1	18	03	D3	24	lo	NUUNUUOTTKTTOTTKTTNUUNUU	inferred	textfind:lo
-d1	18	04	05	21	lo	LUULUULSPLSUMVVMVVMRP	inferred	textfind:lo
-d1	18	04	1B	24	lo	MRRIVVIVVIRPIRRLUULUULSP	inferred	textfind:lo
-d1	18	04	51	12	lo	MVVIVVLUUNSS	inferred	textfind:lo
-d1	18	04	9D	18	lo	FSSIRRIRRIRRISRFSS	inferred	textfind:lo
-d1	18	04	CD	22	lo	MVVIVVPVVIVVLUUIUULUUI	inferred	textfind:lo
+d1	18	03	D3	24	lo	NUUNUUOTTKTTOTTKTTNUUNUU	refuted	textfind:lo,retired
+d1	18	04	05	21	lo	LUULUULSPLSUMVVMVVMRP	refuted	textfind:lo,retired
+d1	18	04	1B	24	lo	MRRIVVIVVIRPIRRLUULUULSP	refuted	textfind:lo,retired
+d1	18	04	51	12	lo	MVVIVVLUUNSS	refuted	textfind:lo,retired
+d1	18	04	9D	18	lo	FSSIRRIRRIRRISRFSS	refuted	textfind:lo,retired
+d1	18	04	CD	22	lo	MVVIVVPVVIVVLUUIUULUUI	refuted	textfind:lo,retired
 d1	18	04	E4	23	lo	UUMVVIVVPVVIVVSRRsTISPS	refuted	textfind:lo
-d1	18	05	1A	6	lo	UVUTSR	inferred	textfind:lo
-d1	18	05	30	6	lo	UVUTSR	inferred	textfind:lo
-d1	18	05	EC	12	lo	&)+-RRQPOP1?	inferred	textfind:lo
-d1	18	09	EA	6	hiend	F OCLA	inferred	textfind:hiend
+d1	18	05	1A	6	lo	UVUTSR	refuted	textfind:lo,retired
+d1	18	05	30	6	lo	UVUTSR	refuted	textfind:lo,retired
+d1	18	05	EC	12	lo	&)+-RRQPOP1?	refuted	textfind:lo,retired
+d1	18	09	EA	6	hiend	F OCLA	refuted	textfind:hiend,retired
 d1	1F	00	4F	5	pascal	UTUP	inferred	textfind:pascal
-d1	1F	01	F2	4	hi	qgyc	inferred	textfind:hi
-d1	1F	08	01	5	hi	CoFmw	inferred	textfind:hi
-d1	1F	09	3A	9	hi	CaFm6Caa6	inferred	textfind:hi
-d1	1F	09	4C	9	hi	CaFm6Caa6	inferred	textfind:hi
-d1	1F	09	5C	11	hi	l6CaFm6Caa6	inferred	textfind:hi
-d1	1F	0B	1F	6	hi	NmFac;	inferred	textfind:hi
-d1	1F	0B	EB	4	hi	aolo	inferred	textfind:hi
+d1	1F	01	F2	4	hi	qgyc	refuted	textfind:hi,retired
+d1	1F	08	01	5	hi	CoFmw	refuted	textfind:hi,retired
+d1	1F	09	3A	9	hi	CaFm6Caa6	refuted	textfind:hi
+d1	1F	09	4C	9	hi	CaFm6Caa6	refuted	textfind:hi
+d1	1F	09	5C	11	hi	l6CaFm6Caa6	refuted	textfind:hi
+d1	1F	0B	1F	6	hi	NmFac;	refuted	textfind:hi,retired
+d1	1F	0B	EB	4	hi	aolo	refuted	textfind:hi,retired
 d2	00	00	00	9	pascal	Research	inferred	textfind:pascal
-d2	00	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	00	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	refuted	textfind:lo,retired
 d2	00	02	00	8	pascal	Mercury	inferred	textfind:pascal
 d2	00	02	40	8	pascal	Mercury	inferred	textfind:pascal
 d2	00	02	F8	181	pascal	You have two years to build a space station in Earth orbit.  After developing steady income, research for technology points.  Space Director with most tech points declared winner. 	inferred	textfind:pascal+cross
@@ -194,8 +210,8 @@ d2	01	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
 d2	01	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
 d2	01	06	00	15	pascal	Long Connector	inferred	textfind:pascal
 d2	01	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
-d2	01	06	70	4	lo	HIJK	inferred	textfind:lo
-d2	01	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	01	06	70	4	lo	HIJK	refuted	textfind:lo,retired
+d2	01	06	74	4	hi	DEFG	refuted	textfind:hi,retired
 d2	01	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
 d2	01	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
 d2	01	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
@@ -206,7 +222,7 @@ d2	01	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
 d2	01	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
 d2	01	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
 d2	01	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
-d2	01	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	01	08	F4	4	hi	HIJK	refuted	textfind:hi,retired
 d2	01	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
 d2	01	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
 d2	01	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
@@ -274,7 +290,7 @@ d2	03	09	80	11	pascal	New Player	inferred	textfind:pascal
 d2	03	0C	00	43	pascal	You have two years to build a space statio	inferred	textfind:pascal
 d2	03	0C	2B	169	lo	n in Earth Orbit.  *After developing a steady income, research for technology points.  *Space Director with the most technology points by Spring 1998 declared winner.  *	inferred	textfind:lo
 d2	05	00	00	9	pascal	Dry Dock	inferred	textfind:pascal
-d2	05	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	05	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	refuted	textfind:lo,retired
 d2	05	02	00	8	pascal	Mercury	inferred	textfind:pascal
 d2	05	02	40	8	pascal	Mercury	inferred	textfind:pascal
 d2	05	02	F8	222	pascal	First to build a Lunar Mining Settlement wins!  You will have to mount a research effort to attain tech levels for Settlement Life, Power, Mine/Ore and Mass Driver cargo modules.  Use Cargoliners to deliver cargo to moon.	inferred	textfind:pascal+cross
@@ -339,8 +355,8 @@ d2	06	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
 d2	06	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
 d2	06	06	00	15	pascal	Long Connector	inferred	textfind:pascal
 d2	06	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
-d2	06	06	70	4	lo	HIJK	inferred	textfind:lo
-d2	06	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	06	06	70	4	lo	HIJK	refuted	textfind:lo,retired
+d2	06	06	74	4	hi	DEFG	refuted	textfind:hi,retired
 d2	06	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
 d2	06	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
 d2	06	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
@@ -351,7 +367,7 @@ d2	06	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
 d2	06	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
 d2	06	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
 d2	06	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
-d2	06	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	06	08	F4	4	hi	HIJK	refuted	textfind:hi,retired
 d2	06	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
 d2	06	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
 d2	06	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
@@ -419,7 +435,7 @@ d2	08	09	80	11	pascal	New Player	inferred	textfind:pascal
 d2	08	0C	00	43	pascal	First to build a Dry Dock in Low Earth Orb	inferred	textfind:pascal
 d2	08	0C	2B	202	lo	it wins!  *Focus research efforts in Construction to attain tech levels for Dry Dock cargo modules.  *In future missions, the Dry Dock will serve as a base to build Cargoliners and Jupiter Explorers.  *	inferred	textfind:lo
 d2	0A	00	00	9	pascal	Shuttle!	inferred	textfind:pascal
-d2	0A	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	0A	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	refuted	textfind:lo,retired
 d2	0A	02	00	8	pascal	Mercury	inferred	textfind:pascal
 d2	0A	02	40	8	pascal	Mercury	inferred	textfind:pascal
 d2	0A	02	F8	194	pascal	Use Space Shuttles to deliver modules to your space station.  Modules are scheduled on shuttles one turn in advance.  Space Director with most tech points at end of three years declared winner.	inferred	textfind:pascal+cross
@@ -484,8 +500,8 @@ d2	0B	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
 d2	0B	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
 d2	0B	06	00	15	pascal	Long Connector	inferred	textfind:pascal
 d2	0B	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
-d2	0B	06	70	4	lo	HIJK	inferred	textfind:lo
-d2	0B	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	0B	06	70	4	lo	HIJK	refuted	textfind:lo,retired
+d2	0B	06	74	4	hi	DEFG	refuted	textfind:hi,retired
 d2	0B	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
 d2	0B	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
 d2	0B	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
@@ -496,7 +512,7 @@ d2	0B	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
 d2	0B	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
 d2	0B	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
 d2	0B	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
-d2	0B	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	0B	08	F4	4	hi	HIJK	refuted	textfind:hi,retired
 d2	0B	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
 d2	0B	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
 d2	0B	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
@@ -564,7 +580,7 @@ d2	0D	09	80	11	pascal	New Player	inferred	textfind:pascal
 d2	0D	0C	00	43	pascal	Use Space Shuttles to deliver modules to y	inferred	textfind:pascal
 d2	0D	0C	2B	178	lo	our stations in Earth orbit.  *Modules are scheduled on shuttles at least one turn in advance.  *Space Director with the most technology points by Spring 2000 declared winner.  *	inferred	textfind:lo
 d2	0F	00	00	12	pascal	Mars Rescue	inferred	textfind:pascal
-d2	0F	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	0F	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	refuted	textfind:lo,retired
 d2	0F	02	00	8	pascal	Mercury	inferred	textfind:pascal
 d2	0F	02	40	8	pascal	Mercury	inferred	textfind:pascal
 d2	0F	04	00	6	pascal	Venus	inferred	textfind:pascal
@@ -628,8 +644,8 @@ d2	10	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
 d2	10	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
 d2	10	06	00	15	pascal	Long Connector	inferred	textfind:pascal
 d2	10	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
-d2	10	06	70	4	lo	HIJK	inferred	textfind:lo
-d2	10	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	10	06	70	4	lo	HIJK	refuted	textfind:lo,retired
+d2	10	06	74	4	hi	DEFG	refuted	textfind:hi,retired
 d2	10	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
 d2	10	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
 d2	10	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
@@ -708,7 +724,7 @@ d2	12	09	80	11	pascal	New Player	inferred	textfind:pascal
 d2	12	0C	00	43	pascal	An explosion at the Mars 1 Settlement has 	inferred	textfind:pascal
 d2	12	0C	2B	223	lo	critically damaged their oxygen supply.  *There are many casualties.  The Federation recommends that a Space Hospital be built in Mars Orbit by Fall 1999.  *Each Space Director has been given 1000mcr to speed the rescue.  *	inferred	textfind:lo+cross
 d2	14	00	00	11	pascal	Lunar Base	inferred	textfind:pascal
-d2	14	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	14	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	refuted	textfind:lo,retired
 d2	14	02	00	8	pascal	Mercury	inferred	textfind:pascal
 d2	14	02	40	8	pascal	Mercury	inferred	textfind:pascal
 d2	14	02	F8	222	pascal	First to build a Lunar Mining Settlement wins!  You will have to mount a research effort to attain tech levels for Settlement Life, Power, Mine/Ore and Mass Driver cargo modules.  Use Cargoliners to deliver cargo to moon.	inferred	textfind:pascal+cross
@@ -773,7 +789,7 @@ d2	15	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
 d2	15	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
 d2	15	06	00	15	pascal	Long Connector	inferred	textfind:pascal
 d2	15	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
-d2	15	06	70	4	lo	HIJK	inferred	textfind:lo
+d2	15	06	70	4	lo	HIJK	refuted	textfind:lo,retired
 d2	15	06	74	4	hi	DEFG	refuted	textfind:hi
 d2	15	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
 d2	15	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
@@ -785,7 +801,7 @@ d2	15	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
 d2	15	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
 d2	15	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
 d2	15	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
-d2	15	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	15	08	F4	4	hi	HIJK	refuted	textfind:hi,retired
 d2	15	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
 d2	15	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
 d2	15	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
@@ -853,7 +869,7 @@ d2	17	09	80	11	pascal	New Player	inferred	textfind:pascal
 d2	17	0C	00	43	pascal	First to build a lunar settlement wins!  *	inferred	textfind:pascal
 d2	17	0C	2B	177	lo	Research to attain tech levels for Settlement cargo modules.  Cargoliners deliver cargo to settlement site on the moon.  *Greater mission points for Fuel Bases and Ore Mines.  *	inferred	textfind:lo
 d2	19	00	00	13	pascal	Space Colony	inferred	textfind:pascal
-d2	19	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	19	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	refuted	textfind:lo,retired
 d2	19	02	00	8	pascal	Mercury	inferred	textfind:pascal
 d2	19	02	40	8	pascal	Mercury	inferred	textfind:pascal
 d2	19	02	F8	224	pascal	First to build an orbiting Space Colony wins!  You will have to mount a massive research effort.  Use CargoLiners to build Mining Settlements, Catchers, Materials and Fabrication Plants that deliver lunar ore to the colony.	inferred	textfind:pascal+cross
@@ -918,8 +934,8 @@ d2	1A	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
 d2	1A	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
 d2	1A	06	00	15	pascal	Long Connector	inferred	textfind:pascal
 d2	1A	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
-d2	1A	06	70	4	lo	HIJK	inferred	textfind:lo
-d2	1A	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	1A	06	70	4	lo	HIJK	refuted	textfind:lo,retired
+d2	1A	06	74	4	hi	DEFG	refuted	textfind:hi,retired
 d2	1A	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
 d2	1A	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
 d2	1A	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
@@ -930,7 +946,7 @@ d2	1A	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
 d2	1A	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
 d2	1A	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
 d2	1A	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
-d2	1A	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	1A	08	F4	4	hi	HIJK	refuted	textfind:hi,retired
 d2	1A	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
 d2	1A	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
 d2	1A	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
@@ -998,7 +1014,7 @@ d2	1C	09	80	11	pascal	New Player	inferred	textfind:pascal
 d2	1C	0C	00	43	pascal	First to build an orbiting Space Colony wi	inferred	textfind:pascal
 d2	1C	0C	2B	193	lo	ns!  *You will have to mount a massive research effort.  *Use Cargoliners to build Mining Settlements, Catchers, Materials Plants and Fabrication Plants that deliver lunar ore to the colony.  *	inferred	textfind:lo
 d2	1E	00	00	12	pascal	Search Life	inferred	textfind:pascal
-d2	1E	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d2	1E	00	40	140	lo	EOS7      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	refuted	textfind:lo,retired
 d2	1E	02	00	8	pascal	Mercury	inferred	textfind:pascal
 d2	1E	02	40	8	pascal	Mercury	inferred	textfind:pascal
 d2	1E	02	F8	197	pascal	Search for life in the Solar System.  Launch probes to scout worlds.  Build Life Science/Cargoliner Stations, Jupiter Explorers and Research Colonies to investigate potentials.  You have 10 years.	inferred	textfind:pascal+cross
@@ -1063,8 +1079,8 @@ d2	1F	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
 d2	1F	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
 d2	1F	06	00	15	pascal	Long Connector	inferred	textfind:pascal
 d2	1F	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
-d2	1F	06	70	4	lo	HIJK	inferred	textfind:lo
-d2	1F	06	74	4	hi	DEFG	inferred	textfind:hi
+d2	1F	06	70	4	lo	HIJK	refuted	textfind:lo,retired
+d2	1F	06	74	4	hi	DEFG	refuted	textfind:hi,retired
 d2	1F	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
 d2	1F	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
 d2	1F	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
@@ -1075,7 +1091,7 @@ d2	1F	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
 d2	1F	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
 d2	1F	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
 d2	1F	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
-d2	1F	08	F4	4	hi	HIJK	inferred	textfind:hi
+d2	1F	08	F4	4	hi	HIJK	refuted	textfind:hi,retired
 d2	1F	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
 d2	1F	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
 d2	1F	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
@@ -1142,12 +1158,12 @@ d2	21	07	00	11	pascal	New Player	inferred	textfind:pascal
 d2	21	09	80	11	pascal	New Player	inferred	textfind:pascal
 d2	21	0C	00	43	pascal	Search for life in the solar system.  Laun	inferred	textfind:pascal
 d2	21	0C	2B	183	lo	ch probes to scout worlds.  *Build Life Science/Cargoliner stations, Jupiter Explorers, and Research Colonies to investigate potentials.  *You have ten years to report discoveries.  *	inferred	textfind:lo
-d2	21	0C	F8	9	hiend	od*New *e	inferred	textfind:hiend+cross
-d2	21	0D	78	9	hiend	Summer *e	inferred	textfind:hiend
-d2	21	0D	C5	4	hi	Idp 	inferred	textfind:hi
+d2	21	0C	F8	9	hiend	od*New *e	refuted	textfind:hiend+cross,retired
+d2	21	0D	78	9	hiend	Summer *e	refuted	textfind:hiend,retired
+d2	21	0D	C5	4	hi	Idp 	refuted	textfind:hi,retired
 d2	21	0D	F8	9	cstr	 Plant*F	inferred	textfind:cstr+cross
 d3	00	00	00	9	pascal	Research	inferred	textfind:pascal
-d3	00	00	40	140	lo	EOSM      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	inferred	textfind:lo
+d3	00	00	40	140	lo	EOSM      \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         \t         	refuted	textfind:lo,retired
 d3	00	02	00	8	pascal	Mercury	inferred	textfind:pascal
 d3	00	02	40	8	pascal	Mercury	inferred	textfind:pascal
 d3	00	02	F8	181	pascal	You have two years to build a space station in Earth orbit.  After developing steady income, research for technology points.  Space Director with most tech points declared winner. 	inferred	textfind:pascal+cross
@@ -1212,8 +1228,8 @@ d3	01	05	80	13	pascal	Galley & Gym	inferred	textfind:pascal
 d3	01	05	C0	16	pascal	Short Connector	inferred	textfind:pascal
 d3	01	06	00	15	pascal	Long Connector	inferred	textfind:pascal
 d3	01	06	40	16	pascal	Solar Collector	inferred	textfind:pascal
-d3	01	06	70	4	lo	HIJK	inferred	textfind:lo
-d3	01	06	74	4	hi	DEFG	inferred	textfind:hi
+d3	01	06	70	4	lo	HIJK	refuted	textfind:lo,retired
+d3	01	06	74	4	hi	DEFG	refuted	textfind:hi,retired
 d3	01	06	80	16	pascal	Energy Platform	inferred	textfind:pascal
 d3	01	06	C0	13	pascal	Chemical Lab	inferred	textfind:pascal
 d3	01	07	00	16	pascal	Space Telescope	inferred	textfind:pascal
@@ -1224,7 +1240,7 @@ d3	01	08	00	17	pascal	Deep Space Relay	inferred	textfind:pascal
 d3	01	08	40	18	pascal	Resource Platform	inferred	textfind:pascal
 d3	01	08	80	13	pascal	Forestry Lab	inferred	textfind:pascal
 d3	01	08	C0	16	pascal	Agriculture Lab	inferred	textfind:pascal
-d3	01	08	F4	4	hi	HIJK	inferred	textfind:hi
+d3	01	08	F4	4	hi	HIJK	refuted	textfind:hi,retired
 d3	01	09	00	12	pascal	Biology Lab	inferred	textfind:pascal
 d3	01	09	40	17	pascal	Pharmaceutic Lab	inferred	textfind:pascal
 d3	01	09	80	12	pascal	ShuttlePort	inferred	textfind:pascal
@@ -1291,14 +1307,14 @@ d3	03	07	00	11	pascal	New Player	inferred	textfind:pascal
 d3	03	09	80	11	pascal	New Player	inferred	textfind:pascal
 d3	0F	01	00	140	list	Trade..*Trade With..*Up*Down*Trade Now*Leave Trading*Trade Module*New Module*Trade Tech*Tech Level..*New Tech*Trade Cash*Cash/O/Hand..*Tons*	inferred	textfind:list,items=14
 d3	0F	02	B6	4	hi	=Ipi	refuted	textfind:hi
-d3	0F	02	BC	6	hi	Ip=Hpi	inferred	textfind:hi
+d3	0F	02	BC	6	hi	Ip=Hpi	refuted	textfind:hi,retired
 d3	11	01	00	81	pascal	robe*Dir*Planet*Orbit*ETA*# *Orb* Q*To launch*a probe, you*need 40.0*List Forwar	inferred	textfind:pascal
 d3	11	01	51	75	lo	d*List Backward*Launch Probe*Probe is launched.  Select World to Explore..*	inferred	textfind:lo
 d3	11	01	9C	245	list	Shuttle Mission*Launch*Own*Ton*Ful*Tons*Cargo Bay:*EOS*EOS*EOS*EOS*EOS*NASA*ESA*DoD*Sat*Filled*Expedition*Space Lab*Classified*Commercial*Available*Load Module* Mission* * * * *Type of Ad?*Pamphlet*NwsPapr*Magazine*Radio*Televsn*Holovsn*Orbital*	inferred	textfind:list,items=36+cross
 d3	12	01	00	16	hiend	Space Station *1	inferred	textfind:hiend
-d3	12	01	63	4	hi	=Ipi	inferred	textfind:hi
-d3	12	01	69	6	hi	Ip=Hpi	inferred	textfind:hi
-d3	12	09	20	7	lo	tutuh$p	inferred	textfind:lo
+d3	12	01	63	4	hi	=Ipi	refuted	textfind:hi,retired
+d3	12	01	69	6	hi	Ip=Hpi	refuted	textfind:hi,retired
+d3	12	09	20	7	lo	tutuh$p	refuted	textfind:lo,retired
 d3	13	01	00	88	list	is building his station..*is changing status on modules..*Module Summary for * *Enh*Brk*	inferred	textfind:list,items=6
 d3	14	01	00	85	pascal	ech*A*B*C*D*Mission*Leave WhoWin*Dir 1*Dir 2*Dir 3*Dir 4*in Drive 1*No Winner*Write 	inferred	textfind:pascal
 d3	14	01	55	564	cstr	Error!*VICTORY!*Chek/Restart*MESSAGE FROM EOS CENTRAL..*I welcome you to the Federation of Earth Orbit Stations.  *You have been chosen to become a Space Director *because of your abilities to build a profitable space business.  *The creation of private enterprise in space is our goal.  *Once you have achieved this objective, we encourage you to develop *advanced technology and colonize the rest of our star system.*Robert Kann*Director of the Federation*MISSION PROFILE*You have started the * Mission.*Summary of the mission:*I wish you success.*Exit Profile*	inferred	textfind:cstr+cross
@@ -1309,7 +1325,7 @@ d3	15	01	2F	2384	lo	ws*From: *EOS Central*EarthPort*Wall Street*Space Center*Top
 d3	15	0A	7F	31	list	(* mission points)* module to *	inferred	textfind:list,items=3
 d3	16	01	00	71	pascal	acilities for the Space Station Command Team.  Control, communications	inferred	textfind:pascal
 d3	16	01	47	3230	hiend	 and living areas are provided*Engineering centers including power distribution, life support, and medical unit*A small solar panel with power distribution equipment to supply power to the station*Living areas for four mission crew.  A lounge is provided for crew recreation*Living areas for eight mission crew.  A lounge is provided for crew recreation*Living areas for sixteen mission crew.  The module is built by refabricating the LH2 portion of the external tank*Galley and food storage facilities for twenty-four mission crew members.  A gym is used for crew conditioning*A small tunnel section used to connect up to four modules together*A long tunnel section used to connect up to six modules together*Produces power for the station and transmits excess power to facilities on Earth*Energy Platforms provide equipment for manned study of energy production in space*A laboratory for scientists involved in chemical research*A laboratory for scientists involved in physics and astronomy research*Advanced, manned weather forecasting facility capable of monitoring Earth's weather*A laboratory for scientists involved in semiconductor research*A transmissions module that recieves/sends signals between Earth and space stations*The Deep Space Relay transmits signals between space probes and mission control*Resource Platforms provide equipment for manned study of Earth's resources*Forestry Labs provide equipment for manned study of Earth's forests*A space greenhouse used to study plant life in zero-g conditions.  Ag research is needed for colonization*A laboratory for scientists involved in biological research*A laboratory used to study and produce exceptionally pure pharmaceutical products*ShuttlePorts provide facilities to dock a shuttle to a space station*A small tug used to move payloads around space stations and worksites*A laboratory used to study the production of alloys from earth and lunar ores.  Pure crystals can be grown in space*A lab used in the testing and production of prefab components from space materials*Construction facility in space.  It has a crane to assist astronauts in building large structures*Cargo to build a Space Hospital*Cargo to build a Dry Dock.  Dry Docks are required to build Cargoliners and Jupiter Explorers*Living areas for crew members of a settlement.  The module has research facilities*A solar collector with power equipment needed to operate a settlement* Equipment to mine an area of the lunar surface.  Oxygen and metal silicates are mined for fuel and construction material*Cargo to build a Mass Driver.  Mass Drivers electromagnetically pitch packets of lunar ore into orbit*Cargo to build a Catcher Station.  This station is built at Lagrange 2*Cargo to build a Materials Plant. This station is built at Lagrange 1*Cargo to build a Fabrication Plant.  This station is built at Lagrange 1*Cargo to build a Space Colony.  This station is built at Lagrange 1*Cargo to build a Jupiter Explorer used to explore new worlds.  It travels twice as fast as Cargoliners*Provides propulsion to move space stations to new worlds.  Change class to CargoLiner to change orbits*prob*EOS LIBRARY*Next*Previous*Exit Lib*Shuttle Tons*.*To Op*Base Chrg*Need Tech *A-*B-*C-*D-* in*1	inferred	textfind:hiend+cross
-d3	16	0F	2A	4	hi	-Ysi	inferred	textfind:hi
+d3	16	0F	2A	4	hi	-Ysi	refuted	textfind:hi,retired
 d3	17	01	00	117	pascal	he generation and distribution of solar power in space*advancements in chemistry, geology, physics, biology, and cer	inferred	textfind:pascal
 d3	17	01	75	1788	lo	amic sciences*advancements in physics, weather, astronomy, spectroscopy, electronics and plasma sciences*the development of semiconductor technology and information services*audio, visual, and holographic transmissions used by information services*audio, visual and holographic transmissions used for entertainment*mapping, analysis, and development of Earth's resources*  extensive study and monitoring of Earth's forests*crop production, study of agriculture regions, and colony food supplies*the study of Earth life in zero-g space environments and the search for life on other worlds*the development and production of new pharmaceutic products in space*advanced medical treatment and care of patients in a space environment*transport of personnel and cargo between space vehicles and Earth*the development of alloys and processing of raw materials from mined lunar ore*the production of prefabricated space colony structures from processed ore*the construction of space vehicles and stations from fabricated parts*New stations with no defined class*Basic class for all modular space stations*Station improves Research in all activities*Receives discoveries from 3 stations and 7 probes*Station improves Commerce in all activities*Build one new station for each Transport Base per turn*Station improves Research in the Mat/Fab/Con activities*Modular Station delivers cargo and explores other worlds*Medical center built into a captured asteroid*Builds CargoLiners and Jupiter Explorers*Manned exploration settlements on other worlds*Catches lunar ore thrown into orbit from Mine Settlements*Processes lunar ore into raw materials*Builds prefab components used to build a Space Colony*Colony of 10000 people builds giant solar collectors*Manned space vehicle explores planets and moons*	inferred	textfind:lo+cross
 d3	17	08	71	44	list	 * * *Mines ores used to refuel Cargoliners*	inferred	textfind:list,items=4
@@ -1385,41 +1401,57 @@ d3	1D	00	00	79	pascal	ull*Carbon can be found on *Volcanoes spew hot sulfur into
 d3	1D	00	4F	247	lo	An ocean of liquid Hydrogen & Helium has been discovered on *A thick atmosphere of Nitrogen has been discovered on *Tidal forces affect the orbit of *Intense weather systems circle the world of *A strong magnetic field has been discovered around *	inferred	textfind:lo+cross
 d3	1D	02	00	84	pascal	trong gravitational fields exist around *Liquid water has been erupted to the surfa	inferred	textfind:pascal
 d3	1D	02	59	10	pascal	*Methane 	refuted	textfind:pascal
-d3	1D	02	63	257	lo	gases sublimed from frozen methane were discovered on *Methane volcanoes have been discovered on *'Plasma Torus' rings made from ionized sulfur dioxide circle *Dust debris from a nearby moon coats the surface of *Important science discoveries were made on *	inferred	textfind:lo+cross
+d3	1D	02	5A	43	pascal	Methane gases sublimed from frozen methane	inferred	textfind:pascal
+d3	1D	02	63	257	lo	gases sublimed from frozen methane were discovered on *Methane volcanoes have been discovered on *'Plasma Torus' rings made from ionized sulfur dioxide circle *Dust debris from a nearby moon coats the surface of *Important science discoveries were made on *	refuted	textfind:lo+cross,retired
+d3	1D	02	85	223	lo	 were discovered on *Methane volcanoes have been discovered on *'Plasma Torus' rings made from ionized sulfur dioxide circle *Dust debris from a nearby moon coats the surface of *Important science discoveries were made on *	inferred	textfind:lo+cross
 d3	1D	04	00	79	pascal	o life has been discovered on the surface of *From scan data, life is not expe	inferred	textfind:pascal
 d3	1D	04	4F	281	lo	cted to be discovered on *Latest data was insufficient to discover life on *Very Old fossils have been found on *Organic compounds have been found on *Chlorophyll has been discovered on the surface of *Fungus has been discovered in rocks on *Multicell life is living in the soil of	inferred	textfind:lo+cross
-d3	1D	05	68	10	pascal	*Plantlif	inferred	textfind:pascal
-d3	1D	05	72	94	lo	e has been discovered in the soils of *Molelike creatures are burrowing under the surface of *	inferred	textfind:lo
+d3	1D	05	68	10	pascal	*Plantlif	refuted	textfind:pascal,retired
+d3	1D	05	69	43	pascal	Plantlife has been discovered in the soils	inferred	textfind:pascal
+d3	1D	05	72	94	lo	e has been discovered in the soils of *Molelike creatures are burrowing under the surface of *	refuted	textfind:lo,retired
+d3	1D	05	94	60	lo	 of *Molelike creatures are burrowing under the surface of *	inferred	textfind:lo
 d3	1D	06	00	69	pascal	ata indicates no evidence of life on *Scientists do not expect to di	inferred	textfind:pascal
 d3	1D	06	45	417	lo	scover life on *Furthur study may discover life in the icy seas of *A water temperature is warm enough to support life on *Organic material has been found in waters on *Amino acids important to life have been found on *Algae has been discovered in the seas of *Life similar to planctin has been found on *Aquatic life has been discovered in the icy seas of *Huge, plantlike creatures are living under the surface of *	inferred	textfind:lo+cross
 d3	1D	08	00	79	pascal	o life has been found in the atmosphere of *Analysis of the atmosphere did not	inferred	textfind:pascal
 d3	1D	08	4F	120	lo	 discover life on *Life could be supported in the atmosphere of *Although conditions may support life, none was found on	inferred	textfind:lo
-d3	1D	08	C7	10	pascal	*Warm air	inferred	textfind:pascal
-d3	1D	08	D1	178	lo	 currents circulate through the atmosphere of *Organic gases have been found in the clouds of *Bacteria has been discovered in the air of *Single cell life fill the atmosphere of	inferred	textfind:lo+cross
-d3	1D	09	83	10	pascal	*Small ai	inferred	textfind:pascal
-d3	1D	09	8D	114	lo	r creatures have been discovered in the atmosphere of *Floaters and Gliders were discovered in the atmosphere of *	inferred	textfind:lo
+d3	1D	08	C7	10	pascal	*Warm air	refuted	textfind:pascal,retired
+d3	1D	08	C8	43	pascal	Warm air currents circulate through the at	inferred	textfind:pascal
+d3	1D	08	D1	178	lo	 currents circulate through the atmosphere of *Organic gases have been found in the clouds of *Bacteria has been discovered in the air of *Single cell life fill the atmosphere of	refuted	textfind:lo+cross,retired
+d3	1D	08	F3	144	lo	mosphere of *Organic gases have been found in the clouds of *Bacteria has been discovered in the air of *Single cell life fill the atmosphere of	inferred	textfind:lo+cross
+d3	1D	09	83	10	pascal	*Small ai	refuted	textfind:pascal,retired
+d3	1D	09	84	43	pascal	Small air creatures have been discovered i	inferred	textfind:pascal
+d3	1D	09	8D	114	lo	r creatures have been discovered in the atmosphere of *Floaters and Gliders were discovered in the atmosphere of *	refuted	textfind:lo,retired
+d3	1D	09	AF	80	lo	n the atmosphere of *Floaters and Gliders were discovered in the atmosphere of *	inferred	textfind:lo
 d3	1D	0A	00	85	pascal	here is no evidence of useful material on *Officials have no plans to mine the surfa	inferred	textfind:pascal
 d3	1D	0A	55	384	lo	ce of *No usable space metals were found on *No new alloy materials were discovered on *Further observations may discover useful minerals on *Scientists analyzed soil samples and found useful minerals on *Important minerals have been found on *Researchers report iron-rich soil on *Silica, Aluminum and Iron has been discovered on *High strength alloys can be processed from soil on *	inferred	textfind:lo+cross
 d3	1D	0C	00	86	pascal	seful material is not expected to be found on *Useful fuel deposits have not been fou	inferred	textfind:pascal
 d3	1D	0C	56	334	lo	nd on *Continued study may find fuel reserves on *Fuel sources may be found on *Carbonaceous material covers the surface of *Water compounds can be found in the carbonaceous material of *Oxygen can be processed from material found on *Ore reserves can be converted into fuel on *Extensive ore reserves composed of fuel material are on	inferred	textfind:lo+cross
-d3	1D	0D	A4	10	pascal	*Fuel sou	inferred	textfind:pascal
-d3	1D	0D	AE	60	lo	rces from Carbon, Nitrogen and Hydrogen have been found on *	inferred	textfind:lo
+d3	1D	0D	A4	10	pascal	*Fuel sou	refuted	textfind:pascal,retired
+d3	1D	0D	A5	43	pascal	Fuel sources from Carbon, Nitrogen and Hyd	inferred	textfind:pascal
+d3	1D	0D	AE	60	lo	rces from Carbon, Nitrogen and Hydrogen have been found on *	refuted	textfind:lo,retired
+d3	1D	0D	D0	26	lo	rogen have been found on *	inferred	textfind:lo
 d3	1D	0E	00	66	pascal	 new space station has been built at *A modular space station is 	inferred	textfind:pascal
 d3	1D	0E	42	20	lo	being constructed at	inferred	textfind:lo
-d3	1D	0E	56	10	pascal	*Discover	inferred	textfind:pascal
-d3	1D	0E	60	105	lo	ies are expected from a new Science Lab orbiting *A Communication Base is improving communications around	inferred	textfind:lo
-d3	1D	0E	C9	10	pascal	*Biology 	inferred	textfind:pascal
-d3	1D	0E	D3	226	lo	is to be studied from a new Life Science Lab orbiting *A Shuttle Base will assist shuttle operations around *A Construction Platform is building large structures above *A Cargoliner used to transport cargo is in orbit around\t*	inferred	textfind:lo+cross
+d3	1D	0E	56	10	pascal	*Discover	refuted	textfind:pascal,retired
+d3	1D	0E	57	43	pascal	Discoveries are expected from a new Scienc	inferred	textfind:pascal
+d3	1D	0E	60	105	lo	ies are expected from a new Science Lab orbiting *A Communication Base is improving communications around	refuted	textfind:lo,retired
+d3	1D	0E	82	71	lo	e Lab orbiting *A Communication Base is improving communications around	inferred	textfind:lo
+d3	1D	0E	C9	10	pascal	*Biology 	refuted	textfind:pascal,retired
+d3	1D	0E	CA	43	pascal	Biology is to be studied from a new Life S	inferred	textfind:pascal
+d3	1D	0E	D3	226	lo	is to be studied from a new Life Science Lab orbiting *A Shuttle Base will assist shuttle operations around *A Construction Platform is building large structures above *A Cargoliner used to transport cargo is in orbit around\t*	refuted	textfind:lo+cross,retired
+d3	1D	0E	F5	192	lo	cience Lab orbiting *A Shuttle Base will assist shuttle operations around *A Construction Platform is building large structures above *A Cargoliner used to transport cargo is in orbit around\t*	inferred	textfind:lo+cross
 d3	1E	00	00	78	pascal	edical treatment is available from a Space Hospital in orbit at *Cargoliners 	inferred	textfind:pascal
 d3	1E	00	4E	269	lo	can now be built in a Dry Dock at *Colonists have settled in a new settlement on the surface of *Ore is being caught with a Catcher in orbit at *Ore is being processed into alloys in an Materials Plant at *Alloys are fabricated into components at a Fabrication Plant at	inferred	textfind:lo+cross
-d3	1E	01	5B	10	pascal	*A Stanfo	inferred	textfind:pascal
-d3	1E	01	65	91	lo	rd Torus Space Colony has been completed in orbit at *A Jupiter Explorer is now exploring *	inferred	textfind:lo
+d3	1E	01	5B	10	pascal	*A Stanfo	refuted	textfind:pascal,retired
+d3	1E	01	5C	43	pascal	A Stanford Torus Space Colony has been com	inferred	textfind:pascal
+d3	1E	01	65	91	lo	rd Torus Space Colony has been completed in orbit at *A Jupiter Explorer is now exploring *	refuted	textfind:lo,retired
+d3	1E	01	87	57	lo	pleted in orbit at *A Jupiter Explorer is now exploring *	inferred	textfind:lo
 d3	1E	02	00	68	pascal	hange your Cargoliner Station to Class 2 to make discoveries on *A 	inferred	textfind:pascal
 d3	1E	02	44	157	lo	Settlement will make scientific discoveries on *A Settlement has been built and will study life on *A Settlement has been built and will study materials on\t*	inferred	textfind:lo
 d3	1E	04	00	288	list	Valley Energy*Middle Fork Chemical*Sierra Linear Motors*KedCom Computer*Cascade Telephone*American Holovision*Lunar Sea Mining*Pacific Lumber*Spring Garden Farms*Western Biology*BlueMont Pharms*Mooreville Medical*Bailey Transport*Clipper Mill Alloys*Wolf Fabrication*Hopkins Construction*	inferred	textfind:list,items=16+cross
 d3	1E	0C	00	109	pascal	anded in the California desert at Edwards Air Force Base*touched down at dawn before a large crowd at Edward	inferred	textfind:pascal
 d3	1E	0C	6D	353	lo	s AFB*made a perfect landing at Edwards AFB exciting a large crowd*landed in the early morning in Florida*made a smooth landing at Kennedy Space Center in Florida*made a spectacular night landing at Cape Canaveral*made several bold advances in space science during its mission*mission was one of the most commercially successful since the program began*	inferred	textfind:lo+cross
 d3	1E	0E	00	116	pascal	uccessfully deployed several space station modules during its mission*completed its mission with the deployment of 	inferred	textfind:pascal
-d3	1F	0D	AD	6	hi	qoyknu	inferred	textfind:hi
-d3	20	01	90	4	hi	OGX-	inferred	textfind:hi
-d3	20	03	72	4	hi	Oyz?	inferred	textfind:hi
+d3	1F	0D	AD	6	hi	qoyknu	refuted	textfind:hi,retired
+d3	20	01	90	4	hi	OGX-	refuted	textfind:hi,retired
+d3	20	03	72	4	hi	Oyz?	refuted	textfind:hi,retired

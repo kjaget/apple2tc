@@ -494,6 +494,32 @@ numbers, not addresses: a table of `(list, item)` to text, which is what list
   `Icf9ed653` (bank 2): `abs` `D488` and `DF09` to `$D27A` were not checked
   by hand and are not in `refs.tsv`.
 
+### 2.8 After T18b: the stricter `textfind.py` (measured, 2026-12-15)
+
+T18's hand check (2.1) found 12 of 30 rows wrong, so `textfind.py` was changed
+(P3 T18b) and `strings.tsv` rewritten with `textfind.py write --loads`: `hi`,
+`hiend` and `lo` need 8 characters and a space between two letters or two words;
+a `pascal` length byte with printable bytes on both sides is not a length;
+tracks that load downward (d1 T01, T02, T07-T10, T14, T17, T18, T1F-T21
+by `loads.tsv`) are scanned in descending sector order (`+crossdown`); the 10
+sectors of the `t9600` transform are skipped. The run added 32 rows and retired
+137 (`refuted`, evidence `...,retired`); 1,306 rows are live (d1 52, d2 987, d3
+264). The `d1:0F:07:1B` row (hand) is still the only row for the start of list
+0: the first item begins with the length byte `$60` (a backquote), and the tool
+rejects a list with ``` ` ``` in it. `Tools Menu`, `Place Mod` and `Next Quarter` are
+now inside the `list` row `d1:0F:06:EA` (633 bytes, 74 items, runs into S05-S04),
+`Rotate It` inside `hiend d1:0A:0E:C9` and `lo d1:0F:02:FB` (long `*` runs
+broken by one odd byte, so not lists). **Second hand check**
+(`random.Random(181)`, 5 rows of each of `hi hiend list lo pascal` and 5 more
+from the rest, script and table in `WORK/t18b/draw.py`, `draw.txt`): 2 of 30
+wrong, both `hi` rows in d1 T1F S09 (`CaFm6Caa6`, graphics bytes with bit 7
+set); they and their identical neighbour `d1:1F:09:4C` are `refuted`. Two more
+rows are leftover text of the authors (`LISTING Y`, `Campus Drive`). Known
+weakness: 8 `pascal` rows in d3 T1D-T1E (for example `d3:1D:02:5A`) are real
+text, but the length byte is the `*` that precedes it (`$2A`), not a length;
+the text is right and its end is not. The old row at `d3:1D:02:59` (the `$09`
+before `*Methane`) is gone.
+
 ## 3. Sectors that are not yet explained
 
 Status: P3 (T19), 2026-12-15. Input: `unexplained.tsv` (T16): the 264 loaded,
