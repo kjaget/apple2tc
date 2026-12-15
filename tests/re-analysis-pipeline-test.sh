@@ -3,7 +3,7 @@
 # (disk log, then snapshots with access flags), images, reach for both language-card
 # banks, up to three rounds of dispatch with reach, gaps, datafind, and coverage;
 # then the P3 steps: text, signatures, coverage --rebuild, zero-page use and
-# fingerprint (P3 T14). Nothing in it is EOS: it checks that the pipeline is general.
+# fingerprint (P3 T14). Nothing in it is game-specific: it checks that the pipeline is general.
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then

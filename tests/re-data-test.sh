@@ -259,13 +259,13 @@ write(os.path.join(kbdir, 'disks.tsv'), tsv(
     [['d1', 'd3.dsk', '143360', sha, 'dsk-dos33']]))
 write(os.path.join(kbdir, 'images.tsv'), tsv(
     ['image', 'main_hash', 'lc_hash', 'kind', 'first_recording', 'first_frame', 'seen'],
-    [['Itest', '0' * 16, '0' * 16, '-', 'eos', '1', '-']]))
+    [['Itest', '0' * 16, '0' * 16, '-', 'rec0', '1', '-']]))
 
 loaded_sectors = ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09', '0A']
 write(os.path.join(kbdir, 'loads.tsv'), tsv(
     ['recording', 'frame', 'cycle', 'group', 'disk', 'track', 'sector', 'ram_lo', 'ram_hi',
      'bank', 'evidence'],
-    [['eos', '5', '100', 'L01', 'd1', '00', s, '-', '-', '-', 'loads.tsv']
+    [['rec0', '5', '100', 'L01', 'd1', '00', s, '-', '-', '-', 'loads.tsv']
      for s in loaded_sectors]))
 sector_rows = [
     ['d1', '00', '00', '00', '-', '-', '-', 'boot', '-', 'inferred', 'loads.tsv boot sector'],
@@ -521,7 +521,7 @@ write(os.path.join(kbdir, 'disks.tsv'), tsv(
     [['d1', 'd4.dsk', '143360', sha, 'dsk-dos33']]))
 write(os.path.join(kbdir, 'images.tsv'), tsv(
     ['image', 'main_hash', 'lc_hash', 'kind', 'first_recording', 'first_frame', 'seen'],
-    [['Itest', '0' * 16, '0' * 16, '-', 'eos', '1', '-']]))
+    [['Itest', '0' * 16, '0' * 16, '-', 'rec0', '1', '-']]))
 TRANSFORMS = ['transform', 'kind', 'sources', 'ram_lo', 'params', 'evidence']
 write(os.path.join(kbdir, 'transforms.tsv'), tsv(TRANSFORMS, [
     ['t2000', 'xor-even-counter', 'd1:00:05,d1:00:04', '2000', 'k=03,L=04', 'test']]))

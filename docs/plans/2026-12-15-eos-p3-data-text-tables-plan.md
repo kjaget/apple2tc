@@ -1,7 +1,7 @@
 # P3: data, text and tables (detailed steps)
 
-Status (2026-12-15): done (T0-T21). Two exit criteria are not met; section 7
-says which, and why.
+Status (2026-12-15): done (T0-T21). All exit criteria are met; two were met
+only by a fix after T21 (section 7.4).
 
 This expands phase P3 of the
 [EOS understanding plan](2026-12-14-eos-understanding-plan.md) and follows
@@ -1454,7 +1454,8 @@ in prose only.
 
 ### 7.4 Exit criteria (section 6)
 
-8 of 10 met; 2 not met.
+10 of 10 met. Criteria 8 and 10 were not met at T21 and were fixed after it
+(the notes on each say how).
 
 1. **Met.** `tests/re-data-test.sh` passes (`re-data-test: ok`), the pipeline
    test passes (`re-analysis-pipeline-test: ok`), and the suite prints `Success!`
@@ -1484,6 +1485,9 @@ in prose only.
    (30, the group A block), d2 (34) and d3 T02 S02-S05 (4, the technology
    records). Section 3.1 of `notes/data.md` is not changed in T21; the two
    sectors need a group and a reason.
+   *Fixed after T21:* d1 T18 S04 joins group J (sound data, same form as S03),
+   d1 T02 S05 is the new group U (the authors' leftover assembler source), and
+   `notes/data.md` 3.6 gives the counts per group now. **Met.**
 9. **Met.** `notes/data.md` and `notes/bytecode.md` exist.
 10. **Not met.** The grep finds 14 lines. 10 are references to earlier plan
     documents in `tools/re`, and were there before P3. Four were added in P3 (the diff from
@@ -1491,6 +1495,8 @@ in prose only.
     with `eos` as a recording id), and the comment on line 6 of
     `tests/re-analysis-pipeline-test.sh` ("Nothing in it is EOS"). Not changed
     in T21; the tests are outside its files.
+    *Fixed after T21:* the synthetic recording id is `rec0` and the comment
+    says "game-specific"; the grep now finds only the 10 older lines. **Met.**
 
 The grep output, as run:
 

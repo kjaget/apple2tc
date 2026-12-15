@@ -541,7 +541,9 @@ ascending sectors and so shows noise for d1 T20-T21.
 
 ### 3.1 The groups
 
-All 264 sectors are in exactly one group. "Where" is every sector.
+All 264 sectors are in exactly one group. "Where" is every sector. Two
+sectors that fell below 64 claimed bytes only after T18b and the T21 rebuild
+are added (J gains d1 T18 S04; U is new); see 3.6 for the counts now.
 
 | Group | Sectors | Where | What | Class of the claim |
 | --- | --- | --- | --- | --- |
@@ -554,7 +556,7 @@ All 264 sectors are in exactly one group. "Where" is every sector.
 | G | 3 | d1 T0E S03-S05 | Icon table, 14 x 16 pixels, 32 bytes each | inferred |
 | H | 1 | d1 T0C S05 | BRK op table, disk copy | measured |
 | I | 1 | d1 T0F S0B | BRK op lists and routines, one page at `$B400` | measured |
-| J | 5 | d1 T18 S02-S03,S05-S06,S08 | Speaker routine and its (probable) data, `$5600-$5DFF` | static (code), hypothesis (data) |
+| J | 6 | d1 T18 S02-S06,S08 | Speaker routine and its (probable) data, `$5600-$5DFF` | static (code), hypothesis (data) |
 | K | 31 | d2 T02 S02-S05; d2 T07 S02-S05; d2 T0C S02-S05; d2 T11 S02-S05; d2 T16 S02-S05; d2 T1B S02-S05; d2 T20 S02,S04-S05; d3 T02 S02-S05 | Technology records, 16 x 64 bytes (names Energy ... Construction) | measured |
 | L | 4 | d2 T1C S0E-S0F; d2 T21 S0E-S0F | Array of 20-byte records holding the name "New" | hypothesis |
 | M | 1 | d2 T1E S0B | 24-byte numeric records after the body table of d2 T1E S0A | hypothesis |
@@ -565,6 +567,7 @@ All 264 sectors are in exactly one group. "Where" is every sector.
 | R | 5 | d3 T0F S00; d3 T11 S00; d3 T13 S03-S05 | Overlay data tables | inferred |
 | S | 5 | d3 T12 S0E-S0F; d3 T13 S0E-S0F; d3 T15 S0F | Icon sets, 16 x 32 bytes, at `$EE00-$EFFF` of overlay parts | inferred |
 | T | 64 | d3 T1F all 16; d3 T20 all 16; d3 T21 all 16; d3 T22 all 16 | Bitmaps 22 bytes wide, `$E100-$EBFF` pass-2a images | inferred |
+| U | 1 | d1 T02 S05 | The authors' assembler source (leftover), in the `L02` load image | measured |
 
 Reasons, group by group:
 
@@ -577,7 +580,7 @@ Reasons, group by group:
 * **G** (3 sectors, inferred): S04, S03 are labelled `icons_14x16` (P2); S05 is the part below `$1B00` (`icons_14x16_more`).
 * **H** (1 sector, measured): Label `brk_op_table_main` (P2): the disk copy is an earlier form of the table at `$9000`; why it has no claim was not checked.
 * **I** (1 sector, measured): Label `bytecode_oplists_b400`: equal to page `$B400` of image I008c9dc7.
-* **J** (5 sectors, static (code), hypothesis (data)): S08 `sound_routine_5700` toggles `$C030`; S03, S05, S06 `sound_data_5c00` (`$FF`-ended groups of bytes `$26-$5F`); S02 is `$FF` fill.
+* **J** (5 sectors, static (code), hypothesis (data)): S08 `sound_routine_5700` toggles `$C030`; S03, S04, S05, S06 `sound_data_5c00` (`$FF`-ended groups of bytes `$26-$5F`); S02 is `$FF` fill. S04 was added after the T21 rebuild: it has the same form as S03 (`49 5F 46 FF 9F 4C 55 55 ...`), and its `lo` rows were retired by T18b.
 * **K** (31 sectors, measured): Label `technology_records`; seven copies on d2, one on d3 T02; T17 gives the fields.
 * **L** (4 sectors, hypothesis): Label `new_name_records`.
 * **M** (1 sector, hypothesis): Label `numeric_records_24`.
@@ -588,10 +591,12 @@ Reasons, group by group:
 * **R** (5 sectors, inferred): T0F S00 is `$00` except a few bytes; T11 S00 `steps_u16be`; T13 S03-S05 `pair_lists` and `list_pointers_8`.
 * **S** (5 sectors, inferred): Label `icon_set_14x16`; T13 S0E-S0F equal T12 S0E-S0F, T15 S0F equals T13 S0F.
 * **T** (64 sectors, inferred): Label `bitmaps_22wide`; located by pass 2a only (code-map section 2), no image of pass 2b holds them.
+* **U** (1 sector, measured): d1 T02 S05 is source text of a 6502 assembler, lines with a length byte and `$0D` ends: `BYTECNT`, `TEMP`, `ACC` equates to `$50-$56`, `OFFSET Y ISORG-ISOBJ`, `; SIGNATURE CHECKER.` (`xxd`). Like the other authors' notes on d1 T00-T02 (section 2), it is leftover, not used by the game. Its short `lo` rows were retired by T18b, so it fell below 64 claimed bytes.
 
 Sum: A 30, B 32, C 26, D 3, E 11, F 16, G 3, H 1, I 1, J 5 = 128 (d1);
 K 27 on d2 plus L 4, M 1, N 1, O 1 = 34 (d2); K 4 on d3 plus N 5, P 8, Q 11,
-R 5, S 5, T 64 = 102 (d3); 264 together.
+R 5, S 5, T 64 = 102 (d3); 264 together. With J 6 and U 1 (added after T21),
+266 sectors have been listed.
 
 ### 3.2 The coded block `$4000-$67FF` (the main finding)
 
@@ -713,6 +718,25 @@ No decoder was written for this task.
   22-byte rows are not understood.
 * Group F, E (T02 part), J (data), L, M, O, Q, R: purpose not known.
 * d3 T04-T0D: meaning of the 0/100 grid not known.
+
+### 3.6 After the T21 rebuild (measured)
+
+After T17b (the `t4000` transform), T18b (stricter `strings.tsv`) and the
+T21 `coverage.py collect --rebuild`, 198 read non-uniform sectors have fewer
+than 64 claimed bytes: d1 100, d2 0, d3 98 (list:
+`.../p3-work/t21/unexplained-now.txt`). All 198 are in a group of 3.1:
+
+| Group | Listed | Still under 64 claimed bytes |
+| --- | --- | --- |
+| A | 30 | 0 (claimed through `t4000`) |
+| B, C, D, E, F, G, H, I | 32, 26, 3, 11, 16, 3, 1, 1 | all |
+| J | 6 | 6 |
+| K, L, M, O | 31, 4, 1, 1 | 0 (claimed as `record` by `tables.tsv`) |
+| N | 6 | 5 (d2 T12 S0D is now claimed) |
+| P, Q, R, S, T | 8, 11, 5, 5, 64 | all |
+| U | 1 | 1 |
+
+Sum: 0 + 93 + 6 + 0 + 5 + 93 + 1 = 198.
 
 ## 4. The mission disk and saving
 
