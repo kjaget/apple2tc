@@ -462,6 +462,35 @@ successor, it marks the bytes `unknown` and does not claim them as code.** A
 wrong code claim is worse than an unclaimed byte, because it hides data from
 the P2.5 detectors.
 
+## Timing
+
+A program that runs on a machine with no clock sees time only through its
+input reads, and a recording that replays keys by cycle or frame can deliver
+a key at a different point of the program on each run. The EOS work
+(`decoded/eos/kb/notes/timing.md`) is the worked example; these are its
+general lessons:
+
+* An emulated machine with no clock source can show a program time only
+  through reads of input devices; list those reads first, and then speed and
+  disk rotation phase can be varied freely, if the state at the observation
+  points does not change.
+* Replay keys by the count of polls of the wait loop, not by cycles or
+  frames: frame-aligned delivery moves a key by up to a frame, and a latch
+  that holds one key loses repeats.
+* A random generator that steps once per key poll makes the poll index of each
+  key an input of the program; record it with the key, and record the
+  generator state at each checkpoint.
+* To find what writes a byte, hook every executed address and print the
+  address that preceded the change; a static scan misses stores through
+  pointers and copy ops.
+* Classify a byte that differs between runs as generator state, a counter
+  (animation, sound, display scratch) or game state before excluding it from
+  a comparison; exclude only the first two, and only where the same address
+  never holds other data.
+* Two runs whose generator state is equal at a later checkpoint do not
+  prove a reseed: look at the call counts; routines that draw a variable
+  number of times let the counts meet again.
+
 ## Known pitfalls
 
 * A key delivered as type-ahead never reaches a program that polls `$C000`

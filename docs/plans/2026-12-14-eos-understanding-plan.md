@@ -323,6 +323,20 @@ class and strings recorded.
 
 ### P5. Timing: baseline and factoring out (section 4)
 
+Done (2026-12-16): see 2026-12-16-eos-p5-timing-plan.md.
+
+* Keys are stamped by the count of key-poll reads (`.pkeys`); all 8 keyed
+  recordings replay with the frame hashes of the cycle-stamped run.
+* `--fast` and three `--disk-phase` values change no checkpoint in the 8
+  recordings (`differ 0`).
+* The RNG (op 2F) steps once per call; a key delay shifts its state. Its
+  initial state and writers are known (`notes/rng.md`).
+* All 104 I/O sites carry a `timing` tag; 7 stepper-phase sites stay `unknown`.
+* With `ckpt-exclude.tsv`, a delay of the second key (`delay:37@2`) leaves only
+  state bytes; a delay of the first key (`delay:37`) also leaves four scratch
+  pages (`00 43 47 4F`) at its first 6-11 checkpoints (`notes/timing.md`,
+  section 4).
+
 * P5.1 Write the game-state checkpoint probe (fires at the command-wait loop
   and hashes RAM without the excluded ranges).
 * P5.2 Re-record the existing key files as probe-stamped keys.
@@ -334,9 +348,10 @@ class and strings recorded.
 * P5.4 Find the RNG and its seed path, and record whether the seed depends on
   timing.
 
-Exit: fast mode reproduces the cycle-accurate checkpoint sequence for every
-recording, with any exceptions explained. From this point, exploration runs in
-fast mode.
+Exit: poll-stamped keys reproduce every recording, and `--fast` and three disk
+phases change no checkpoint. From this point, recordings and exploration use
+poll-stamped keys (`.pkeys`); `--fast` is not needed (headless runs are about
+470 times real time).
 
 ### P6. Directed exploration: snapshot, restore, fork
 
@@ -350,9 +365,9 @@ Exploration searches game states; it does not try every key sequence.
   options and stay options (section 2).
 * P6.2 **Fork explorer** (`tools/re/`). From a snapshot at a command-wait
   point, start one child for each key in the screen's alphabet (P4.3). Run
-  each child to the next wait point in fast mode. Record the new blocks it
-  reached and the checkpoint hash. Skip states already seen, and expand
-  children that reached new code first. Breadth-first with a depth limit,
+  each child to the next wait point with poll-stamped keys. Record the new
+  blocks it reached and the checkpoint hash. Skip states already seen, and
+  expand children that reached new code first. Breadth-first with a depth limit,
   saving coverage after each round. The wait points and the key alphabet are
   inputs, so the explorer works on any game.
 * P6.3 **Force states by poking variables.** Where a branch the explorer never

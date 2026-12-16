@@ -760,4 +760,90 @@ parent plan.
 
 ## 7. Results
 
-To be written by T10.
+Checked on 2026-12-16 by T10 (branch `p5-t10` merged with the P5 commits).
+Measured values are in `decoded/eos/kb/timing-runs.tsv`, `iosites.tsv`,
+`ckpt-exclude.tsv` and `notes/timing.md`, `notes/rng.md`.
+
+### Commits (P5, in order)
+
+b94d998 T4 iosites.py; 611460f plan: T1 check (b) compares the set of sectors
+read; 5424e09 T3 checkpoint.py, rerun.py --keys; 786c131 T2 --record-keys
+records disk swaps; 588ba5c T5 the RNG; 1a4100b T4 follow-up (guide bullet);
+d7d2e64 T1 --disk-phase; 33c9bee T6 wait sites and I/O timing tags; a18e040
+T6 follow-up (rng.md: the menu_loading calls are per-cell tests); bce0f29
+plan: T7 check (a) counts keys against checkpoints; 66611f6 plan: T2b added;
+e74204c T2b --record-keys keeps the latch rule; b46ab2a T7 poll-stamped keys;
+338ccc4 T8 key delay runs; ecceb2a plan: T8b added; c81f147 T8b key delays at
+the RNG's poll; b0e2372 plan: T9 step 4b added; f645d6d T9 what timing
+changes. T10 adds the guide's "Timing" section, the parent plan's P5 entry
+and this section.
+
+### Exit criteria
+
+1. **Met.** `Success!` at the end of the suite after every wave (`wave5-suite.log`).
+   Five new test files, not four (T2b added `record-latch-test.sh`):
+   `disk-phase-test.sh`, `record-actions-test.sh`, `record-latch-test.sh`,
+   `re-timing-test.sh`, `re-iosites-test.sh`. T10 ran the last two: both `ok`.
+2. **Met.** `check-disks.sh`: three `OK` lines (d1, d2, d3).
+3. **Met** (T7 check c, not re-run in T10). The eight keyed recordings (`eos`,
+   `eos_menu_0` to `eos_menu_6`) each have a `.pkeys`; the replay frame hashes
+   equal the plain run for all eight. `eos_no_color_bw_select` has no keys.
+4. **Met.** `fast`, `phase:1`, `phase:1000`, `phase:3331`: `differ 0` and
+   `polls_differ 0` for all eight recordings (`timing-runs.tsv`). Their frame
+   hash files differ from the plain run because frame boundaries move; the
+   checkpoint state does not.
+5. **Partly met.** Classified, with `unknown` where no class was found: the
+   differing bytes of `delay:1`, `delay:37`, `delay:1@2` and `delay:37@2` are in
+   `notes/timing.md`, section 4. Unplaced (`unknown`): hash-only pages
+   (`eos_menu_1`: `$55 $5A $F3`; `eos_menu_6`: `$05 $42-$52 $5B $5C $72 $A1
+   $F0 $F3`) and `$57E3 $585F $58E3 $5923`. With `ckpt-exclude.tsv`:
+   `delay:37@2` leaves state bytes only (T9). `delay:37` (first key) leaves
+   pages `$00 $43 $47 $4F` at its first 6-11 checkpoints; re-checked in T10 on
+   `eos_menu_1` (6 differing checkpoints) and `eos_menu_6` (11). Those pages hold
+   other data later, so they cannot be excluded. The `delay:37` rows of
+   `timing-runs.tsv` count `$A7DE-$A7DF` (excluded since T9): an upper bound.
+6. **Met.** `rng.py --check` reproduces 2,020 logged op 2F calls (the first
+   2,000 and the first 200 not made from the key poll `$93F8`), from the
+   initial state `19 82 37 64 19`. Writers: three, all before the first key poll
+   (two through pointers, which T5's static scan missed; T9).
+7. **Met.** `iosites.tsv`: 104 rows, all tagged: `critical` 52, `seed` 11,
+   `irrelevant` 34, `unknown` 7 (the stepper-phase switches; the delay between
+   phases is not examined).
+8. **Met with one variant.** `iosites.py` (46 slot-indexed reads on
+   `dos33.dsk`), `checkpoint.py` (`re-timing-test.sh`), `--disk-phase`
+   (`disk-phase-test.sh`) and the `--record-keys` latch rule
+   (`record-latch-test.sh`) run on `dos33.dsk`. The swap recording test (`record-actions-test.sh`) uses
+   `Bolo.dsk`, which rule 2 allows. The step 4 grep finds no line added in P5:
+   the matches are in older lines (plan names in the headers of `tools/re`
+   files from P2), and `git diff a64a4bc` shows no added match.
+
+### What differed from the plan
+
+* T1: at `--disk-phase=3331` DOS 3.3 reads the same 160 track/sector pairs in
+  another order with other re-reads (493 vs 485 disk-log rows). Check (b)
+  compares the set of sectors read (user decision).
+* T2b: `--record-keys` overflowed its key queue on 7 of 8 recordings in T7 (it
+  released pending keys as type-ahead). T2b added a latch rule (user
+  decision); an older `run-tests.sh` check that sent three keys in one cycle
+  changed to send them on separate frames.
+* T5: op 2F is called mostly from the loading-screen routine (`$EB03` 249,055
+  and `$EB17` 147,153 calls, 62%), not from the key poll `$93F8` (239,605, 38%),
+  over 500,000 frames of `eos_menu_1`. T6 showed the first two are per-cell
+  probability tests, not a key wait.
+* T6: a third wait site, `$EC8F` (poll) and `$ECA5` (checkpoint). The smoke
+  test gave 635 checkpoints for 801 keys: the rest are repeats overwritten in
+  the latch before a poll read them.
+* T8: `shift --by D` delays only the first key, which does not step the RNG
+  (page `$A9` never differed). Added T8b, `shift --from K` (K = 2): from
+  checkpoint 2 on, every checkpoint differs at D = 1 and 37 (user decision).
+* T9: nothing reseeds the RNG; its state is a function of the call count. The
+  counts meet again under `delay:1@2` in some recordings, because a routine
+  near `$EDE7` draws a variable number of times.
+* `ckpt-exclude.tsv` excludes `$00FC-$00FF` as `rng`, but T9 describes these
+  bytes as the high word of the multiply and divide. If other arithmetic uses
+  them, the exclusion hides state. Not resolved; check before P9 relies on the
+  file.
+* T9's commit was made by the coordinator after a permission check blocked the
+  agent's git command (user decision); it includes `analysis/store_writers.py`,
+  which the task did not list.
+* Several commits carry a Haiku co-author line where the prompts asked for Opus.
