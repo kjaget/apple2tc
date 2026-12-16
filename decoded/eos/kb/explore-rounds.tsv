@@ -1,0 +1,6 @@
+set	round	runs	new_code	code_before	nodes	timeouts
+x	1	5005	6954	0	3347	0
+x	2	5005	980	6954	5782	8
+x	3	5005	581	7934	8047	2
+x	4	5005	195	8515	10323	0
+x	5	5005	38	8710	12684	16
