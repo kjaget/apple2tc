@@ -89,6 +89,12 @@ is optional: without it the output is unchanged.
   [--row REC VARIANT]` compares two outputs (exit 0 when equal; `--exclude` takes
   the byte ranges a comparison leaves out). `shift KEYS --by D` moves every stamp
   of a key file. `summary A` counts the checkpoints of one output.
+* **`tools/re/iosites.py`** lists the I/O accesses (`$C000-$C0FF`) of executed
+  instructions. `scan --work DIR [--images FILE]` prints one row per image and
+  instruction (RAM address, instruction, I/O address, kind, `r`/`w`/`rw`), from
+  the `X` flags of the `.acc` files. `collect --work DIR --kb KB ID=IMAGE...`
+  merges them into `KB/iosites.tsv` by disk coordinate and keeps its hand
+  columns (`timing`, `comment`).
 * **`tools/re/loadmap.py`** works on disk logs and snapshots. Its subcommands
   are `bursts`, `snapframes`, `locate`, `apply` and `report`.
 
