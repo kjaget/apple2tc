@@ -328,6 +328,50 @@ already delivers 256/257 through `deliver_key_event`.
 `tests/record-actions-test.sh`, `tests/run-tests.sh`;
 `a2host: --record-keys records disk swaps (P5 T2)`.
 
+### T2b. `--record-keys` keeps the latch rule — sonnet (added after review)
+
+Added after T7 stopped: converting a cycle-stamped key file with
+`--record-keys` held every key until the next `record` and released them all
+as type-ahead, while the plain run presses them into the one-key latch, where
+an unread key is overwritten. On `eos_menu_1` (801 keys, 635 accepted) the
+recording fed the game the lost repeats and filled the 32-key queue (`FATAL:
+key queue full at record`) on 7 of 8 recordings; `eos` recorded 24 keys for
+23 checkpoints. Runs after T7: wave 3 becomes T2b, then T7.
+
+**Reads:** `lib/a2host/a2host.c`: `key_arrives`, `pending_add`,
+`press_key_live`, `press_key`, `deliver_key_event`, `probe_record_keys`,
+`a2host_toggle_disk_image` and the comments of `pending_keys_`;
+`docs/probes.md` sections "`key` and `record`" and the `--record-keys` row;
+`tests/record-actions-test.sh` (as a model).
+
+1. While recording, a pressed key (`pressed` true: a cycle-stamped key file
+   or a live key) that arrives while the last pending entry is a pressed key
+   not yet released replaces it (latest wins, as the latch does). It does not
+   replace a pending host action (it is added after it). At `record`, a
+   pressed key is released as a press into the latch (`a2_io_press_key`
+   semantics), not as type-ahead. Typed text (`pressed` false) keeps its
+   current behaviour (staged, all kept). Host actions keep their order.
+   Without `--record-keys` nothing changes.
+2. Update the comments you touch and the two `docs/probes.md` places.
+3. `tests/record-latch-test.sh`, wired into `run-tests.sh` after
+   `record-actions-test.sh`. Drive 1 `../dsk/dos33.dsk`, 1,500 frames, the
+   probe of `record-actions-test.sh` (`$FD21`, `inc polls`, `record` or
+   `key`). Key file: `CATALOG` and Return at `12000000 + 300000*i`, with a
+   second key 100 cycles after each of `C`, `A` and `L` (a burst inside one
+   frame: `X` after `C`, `Y` after `A`, `Z` after `L`).
+   (a) Record: no error; the output has as many key lines as there are keys
+   the plain run takes (8: the latest of each burst wins).
+   (b) The plain cycle-stamped run, the record run and the play run have
+   identical `--hash-frames` files.
+4. Run `bash tests/record-latch-test.sh $B`, `bash tests/record-actions-test.sh
+   $B` and the existing `--record-keys` checks of `run-tests.sh` (copied into a
+   scratch script, run from `tests/`). If an existing check relies on a burst
+   of pressed keys being kept, stop and report it.
+
+**Commit:** `lib/a2host/a2host.c`, `docs/probes.md`,
+`tests/record-latch-test.sh`, `tests/run-tests.sh`;
+`a2host: --record-keys keeps the latch rule (P5 T2b)`.
+
 ### T3. `checkpoint.py` and `rerun.py --keys` — haiku
 
 **Reads:** `docs/probes.md` sections "Statements", "Expressions" (atoms) and
