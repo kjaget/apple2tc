@@ -20,7 +20,6 @@ Subcommands:
 
 Exit 2 for bad input. The functions read_state, write_state, load_excludes,
 state_hash and diff_states are also used by other tools in this directory.
-Parent plan: docs/plans/2026-12-14-eos-understanding-plan.md (P6).
 """
 
 import argparse
