@@ -276,44 +276,21 @@ at matching places (checked by eye on the picture): "Select A New " + "Module", 
 
 ## 7. The ops so far
 
-Length = bytes including the op byte (measured from the traces for all
-traced ops; from the code for 04, 05, 07). "How" is how the name is known:
-P = probe (`interp-read`), C = reading the routine, - = not named.
+`ops.tsv` has one row per op: length, flow, class, routine, name, confidence and
+the argument layout (comment column). It is the table; this section no longer
+repeats it. Classes (P4 T5): `draw`, `text`, `number`, `menu`, `input`, `disk`,
+`store`, `control`, `other`.
 
-| Op | Len | Name | How | Op | Len | Name | How |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 00 | 2 | set_colours | C | 20 | 3 | build_picture | C (hypothesis) |
-| 01 | 7 | fill_rect | C | 21 | 3 | draw_picture | C (hypothesis) |
-| 02 | 7 | xor_rect | C | 22 | 3 | draw_picture_colour | C (hypothesis) |
-| 03 | 8 | frame_rect | C (hypothesis) | 23 | 2 | draw_icon | C |
-| 04 | 3 | (not traced) | C | 24 | 3 | - | |
-| 05 | 2 | (not traced) | C | 25 | 3 | print_quarter | C (hypothesis) |
-| 06 | 4 | tone | C | 26 | 7 | blit | C (hypothesis) |
-| 07 | 2 | (not traced) | C | 27 | 3 | - (disk) | |
-| 08 | - | menu_loop | P | 28-2B | 5 | add/sub/mul/div_imm | C |
-| 09 | 10 | set_slot | P | 2C | 4 | load_a | C |
-| 0A | 9 | set_selection | C | 2D | 5 | op_mem | C |
-| 0B | 1 | show_selection | C | 2E | 4 | store_a | C |
-| 0C | 1 | clear_panel_c | C (hypothesis) | 2F | 5 | random | C |
-| 0D | 1 | clear_panel_d | C (hypothesis) | 30-3B | 2 | screen handlers | P (31, 33, 35, 37, 3A, 3B); C (39 menu_bar) |
-| 0E | 3 | disk_0E | C (hypothesis) | 3C | 3 | print_str_wrap | C |
-| 0F | 6 | read_sectors | C | 3E | 3 | - | |
-| 10 | 7 | copy | C | 3F | 2 | - | |
-| 11 | 3 | load_record | C | 40-48, 4C | 2 (46, 4C: 1) | overlay `$0C` ops; 40-42, 44, 45, 47, 48 handlers | P |
-| 12 | 2 | store_record | C | 50-5E | 2 (59: 1) | overlay `$0D` ops; 50, 56 handlers; 5B start menu, 5C missions | P |
-| 14 | 3 | get_list_item | P | 60-7A | 2 (62: 6, 67: 3) | high-RAM part ops; 64-66, 6B, 6E handlers | P |
-| 15 | 1 | print_item | P | | | | |
-| 16 | 4 | text_at | P | | | | |
-| 17 | 4 | text_at_down | P | | | | |
-| 18 | 3 | print_str | P | | | | |
-| 19 | 3 | print_str_right | P | | | | |
-| 1A, 1B, 1D, 1E | 4, 3, 4, 3 | print_num* | C | | | | |
-| 1C | 3 | print_str_centre | C | | | | |
-| 1F | 3 | print_item_wrap | P | | | | |
+112 ops are in `ops.tsv`; per class: draw 12, text 13, number 15, menu 49, input 1, disk 3, store 11, control 3, other 5. 28 of them never ran
+in the traces (count 0; `evidence` is `code:<routine>`; lengths from the
+`LDY #n` of the routine; op 08 never returns, so it has no length): 04, 05, 07, 08, 34, 36, 38, 3D, 43, 49, 4A, 51, 53, 54, 58, 5D, 61, 63, 68, 6A, 6C, 6D, 70, 71, 72, 73, 76, 77.
+The classes of ops that ran come from reading the routine (what it reads and
+writes); the `confidence` column says how sure the name and class are.
 
-`ops.tsv` has the argument layout of each op in its `comment` column.
-`ops.tsv` only has rows for ops that the traces saw, so 04, 05, 07, 08 and
-34 are described only here.
+Ops whose routine was not found or not read to the end (see `comment`): 4C (part
+$1F, only the start read), 5D (no length found), 5E (purpose not known), 7A (the
+table entry points at data in part $14), 4A (purpose not known); 4B has a table
+entry in no part (its overlay number is 0E but its part is $00).
 
 ## 8. Zero page
 

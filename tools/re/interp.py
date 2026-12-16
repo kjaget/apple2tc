@@ -9,10 +9,11 @@ keeps only aggregates, so a trace of several GB is fine.
 
 Without --kb the ops.tsv rows (section 3.6, with a header line) go to stdout.
 With --kb DIR they are merged into DIR/ops.tsv, which is created if missing:
-the columns are computed from the traces named, and the hand columns name,
-confidence and comment of an existing row for the same op are kept. An existing
+the columns are computed from the traces named, and the hand columns class,
+name, confidence and comment of an existing row for the same op are kept. An existing
 row for an op not in these traces is kept if it has hand content (its derived
-columns become count 0 and `-`), and dropped otherwise; both cases are noted on
+columns become count 0 and `-`; a row that already has count 0 is kept whole), and
+dropped otherwise; both cases are noted on
 stderr.
 --instances OUT writes every distinct (IP, OP, USED, BYTES) with its count.
 --routines FILE is a TSV with op and addr columns (other columns are ignored;
@@ -40,9 +41,9 @@ TRACE_MAGIC = '# interp trace v1'
 TRACE_LINE = re.compile(r'([0-9A-Fa-f]{4}) ([0-9A-Fa-f]{2}) ([0-9]+) ([0-9]+) ([0-9A-Fa-f]{16})')
 HEX_OP = re.compile(r'[0-9A-Fa-f]{1,2}')
 HEX_ADDR = re.compile(r'[0-9A-Fa-f]{1,4}')
-OPS_HEADER = ['op', 'count', 'len_min', 'len_max', 'lens', 'flow', 'routine', 'name',
-              'confidence', 'evidence', 'comment']
-HAND_COLUMNS = ('name', 'confidence', 'comment')
+OPS_HEADER = ['op', 'count', 'len_min', 'len_max', 'lens', 'flow', 'class', 'routine',
+              'name', 'confidence', 'evidence', 'comment']
+HAND_COLUMNS = ('class', 'name', 'confidence', 'comment')
 INSTANCES_HEADER = ['ip', 'op', 'used', 'bytes', 'count']
 LENS_SHOWN = 8
 
@@ -78,8 +79,13 @@ def load_routines(path):
             for op, addrs in found.items()}
 
 
+# Rows of the last ops.tsv read that have count 0: ops that never ran, described from
+# their routine (evidence code:...). They are kept whole when the ops are not in the traces.
+untraced = {}
+
+
 def read_hand_columns(path):
-    """Return {op: [name, confidence, comment]} from an existing ops.tsv, or {}."""
+    """Return {op: [class, name, confidence, comment]} from an existing ops.tsv, or {}."""
     if not os.path.exists(path):
         return {}
     with open(path, encoding='utf-8') as f:
@@ -91,10 +97,13 @@ def read_hand_columns(path):
         kb.die(f'error: {path}: header is not the one in section 3.6 of the P3 plan', 2)
     col = [OPS_HEADER.index(name) for name in HAND_COLUMNS]
     hand = {}
+    untraced.clear()
     for row in rows:
         if len(row) != len(OPS_HEADER):
             kb.die(f'error: {path}: malformed row {row!r}', 2)
         hand[row[0]] = [row[index] for index in col]
+        if row[OPS_HEADER.index('count')] == '0':
+            untraced[row[0]] = row
     return hand
 
 
@@ -169,8 +178,8 @@ class Summary:
                 flow = 'next'
             else:
                 flow = '-'
-            name, confidence, comment = hand.get(op, ['-', '-', '-'])
-            rows.append([op, str(entry['count']), str(used[0]), str(used[-1]), lens, flow,
+            klass, name, confidence, comment = hand.get(op, ['-', '-', '-', '-'])
+            rows.append([op, str(entry['count']), str(used[0]), str(used[-1]), lens, flow, klass,
                          routines.get(op, '-'), name, confidence, evidence, comment])
         return rows
 
@@ -211,17 +220,21 @@ def cmd_summary(args):
 
     # Hand-written content is never dropped. An existing row for an op that is not
     # in these traces is kept if it has hand content, with its derived columns
-    # emptied; a row with no hand content is dropped.
+    # emptied; a row with no hand content is dropped. A row with count 0 (an op that
+    # never ran, from its routine) is kept whole.
     seen = {row[0] for row in rows}
     kept, dropped = [], []
     for op in sorted(set(hand) - seen):
-        name, confidence, comment = hand[op]
-        if name == '-' and confidence == '-' and comment == '-':
+        klass, name, confidence, comment = hand[op]
+        if klass == '-' and name == '-' and confidence == '-' and comment == '-':
             dropped.append(op)
             continue
         kept.append(op)
-        rows.append([op, '0', '-', '-', '-', '-', routines.get(op, '-'), name, confidence,
-                     '-', comment])
+        if op in untraced:
+            rows.append(untraced[op])
+            continue
+        rows.append([op, '0', '-', '-', '-', '-', klass, routines.get(op, '-'), name,
+                     confidence, '-', comment])
     rows.sort(key=lambda row: row[0])
     if kept:
         print(f'interp: note: kept hand rows for ops not in these traces: '

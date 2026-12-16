@@ -382,4 +382,36 @@ print('oplist patches: checks passed', file=sys.stderr)
 T4
 # --- T4 (end) ---
 
+# --- T5: interp class ---
+# interp.py summary --kb keeps the hand column class, and keeps a count-0 row (an
+# op that never ran, described from its routine) whole when the op is not in the traces.
+interp="$re/interp.py"
+t5="$tmp/t5"
+mkdir -p "$t5/kb"
+cat > "$t5/t.trace" <<'TRACE'
+# interp trace v1
+1000 01 3 1 0112130000000000
+1003 02 2 1 0200000000000000
+TRACE
+tr ' ' '\t' > "$t5/kb/ops.tsv" <<'EOT'
+op count len_min len_max lens flow class routine name confidence evidence comment
+01 99 1 1 1 - draw 9522 fill observed interp:old.trace hand-comment
+04 0 3 3 3 - store 9C67 load_page inferred code:9C67 untraced
+05 7 1 1 1 - menu - Hand observed interp:old.trace note
+06 0 - - - - - - - - - -
+EOT
+"$interp" summary "$t5/t.trace" --kb "$t5/kb" > /dev/null 2> "$t5/err" || fail "T5: summary --kb failed"
+tr ' ' '\t' > "$t5/want" <<'EOT'
+op count len_min len_max lens flow class routine name confidence evidence comment
+01 1 3 3 3 next draw - fill observed interp:t.trace hand-comment
+02 1 2 2 2 - - - - - interp:t.trace -
+04 0 3 3 3 - store 9C67 load_page inferred code:9C67 untraced
+05 0 - - - - menu - Hand observed - note
+EOT
+cmp "$t5/kb/ops.tsv" "$t5/want" || fail "T5: class or untraced rows not kept"
+cp "$t5/kb/ops.tsv" "$t5/first"
+"$interp" summary "$t5/t.trace" --kb "$t5/kb" > /dev/null 2>&1
+cmp "$t5/kb/ops.tsv" "$t5/first" || fail "T5: second run changed ops.tsv"
+# --- T5 (end) ---
+
 echo "re-oplist-test: ok"
