@@ -16,8 +16,6 @@ d1	00	0E	AB	BF	data-obs	datafind:1
 d1	00	0E	CB	CF	data-obs	datafind:1
 d1	00	0E	D3	DF	data-obs	datafind:1
 d1	00	0E	E5	FF	data-obs	datafind:1
-d1	01	00	00	02	oplist-static	reach:1
-d1	01	01	31	FF	oplist-static	reach:1
 d1	01	03	68	77	text	textfind:lo
 d1	01	03	7C	8C	text	textfind:pascal
 d1	01	03	8D	C7	text	textfind:lo

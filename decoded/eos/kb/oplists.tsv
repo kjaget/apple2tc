@@ -1,5 +1,4 @@
 disk	track	sector	offset	ram	length	ops	class	patched	refs	routine	name	confidence	evidence
-d1	01	01	31	AE31	210	00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,0E	disk,draw	-	-	-	-	inferred	oplist:Id195c12b
 d1	09	05	0B	EA0B	16	00,01,00,16	draw,text	-	-	-	-	inferred	oplist:Ie7fe2daf,+5
 d1	09	05	21	EA21	7	0F	disk	-	-	-	-	inferred	oplist:Ie7fe2daf,+5
 d1	09	05	36	EA36	8	18,17	text	-	-	-	-	inferred	oplist:Ie7fe2daf,+5
