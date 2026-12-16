@@ -418,9 +418,12 @@ hook the dispatcher); `$KB/notes/bytecode.md` sections 1 and 4;
    (`S 07 cell 5C`), `m<cell>` at the first wait where `3A 00` has been drawn
    after the mission loaded. `count` is the number of `.pkeys` key lines (swap
    lines count) delivered before that wait. The next key line must be stamped
-   at least 1000 polls after that wait (the root's state is saved at the end of
+   at least 20 polls after that wait (the root's state is saved at the end of
    the frame, and the next key must still be ahead of it); if it is not, take
-   the next wait at the same screen that is. Write `$KB/explore-roots.tsv`
+   the next wait at the same screen that is. (Changed after review, from 1000:
+   the recordings' gaps are 71-150 polls, and the main-menu wait polls about
+   1.25 times per frame, so a frame-end save passes its stop by 1-2 polls; T6
+   step 1 checks each root against its next key.) Write `$KB/explore-roots.tsv`
    (3.5), `node` and `frames` `-`. Missions that no recording chose: list them
    in your report.
 4. Write the list of screen ops drawn in all 8 recordings (op, recordings) at
