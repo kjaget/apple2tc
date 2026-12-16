@@ -27,7 +27,7 @@ Measured while writing this plan (2026-12-16) unless a note is named.
   bytes on d1 and 2,210 on d3, none on d2 (`notes/explore.md` section 2).
   So a full routine list is a few hundred rows.
 * **Op dispatch is fixed per op.** `analysis/brk_ops.py` on the 436 recording
-  images gives rows for 104 ops, and every op has one address (`where` main,
+  images gives rows for 105 ops, and every op has one address (`where` main,
   lc1, lc2 or hi). The ops without a `routine` in `ops.tsv` have one there:
   5E (quarter end) `$E5C4`, 5B `$E932`, 5C `$E9D2`, 60 `$E100`, 62 and 7A
   `$EF46`, 6F `$E600`, 42 `$E34D`, 5A `$EC3E`. High-RAM parts share addresses,
@@ -460,7 +460,7 @@ Checks: every hypothesis has a page; no hypothesis repeats a
    the offsets are `addr` for main, `addr - D000` for lc1/lc2, `addr - E000`
    for hi (op 00 `94EB` main gives `B1E029F0` in Icf9ed653). Bank `1` for
    lc1, `2` for lc2, else `-`; evidence
-   `brk_ops.py: <image>,+N`. Write `$KB/dispatch.tsv` (3.5). Expect 104 ops;
+   `brk_ops.py: <image>,+N`. Write `$KB/dispatch.tsv` (3.5). Expect 105 ops (104 before T6 counted them);
    if an op has two addresses, keep both rows and report it.
 2. Run, inside the memory limit, `routines.py collect --work $IMGDIR --kb $KB
    --static-images $WORK/t6/rec.txt --oplists $KB/ops.tsv --dispatch
