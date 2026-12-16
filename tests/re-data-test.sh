@@ -1402,12 +1402,12 @@ printf 'op\tcount\n' > "$it/bad.trace"
 
 # Expected rows (section 3.6), no routines and no hand columns.
 tr ' ' '\t' > "$it/plain.want" <<'EOT'
-op count len_min len_max lens flow routine name confidence evidence comment
-01 2 3 3 3 next - - - interp:t1.trace -
-02 3 2 4 2,4 next - - - interp:t1.trace -
-03 1 3 3 3 flow - - - interp:t1.trace -
-04 2 2 2 2 next - - - interp:t1.trace -
-06 1 1 1 1 - - - - interp:t1.trace -
+op count len_min len_max lens flow class routine name confidence evidence comment
+01 2 3 3 3 next - - - - interp:t1.trace -
+02 3 2 4 2,4 next - - - - interp:t1.trace -
+03 1 3 3 3 flow - - - - interp:t1.trace -
+04 2 2 2 2 next - - - - interp:t1.trace -
+06 1 1 1 1 - - - - - interp:t1.trace -
 EOT
 
 "$interp" summary "$it/t1.trace" > "$it/plain.out"
@@ -1426,12 +1426,12 @@ EOT
 } > "$it/routines.tsv"
 "$interp" summary "$it/t1.trace" --routines "$it/routines.tsv" > "$it/routines.out"
 tr ' ' '\t' > "$it/routines.want" <<'EOT'
-op count len_min len_max lens flow routine name confidence evidence comment
-01 2 3 3 3 next 1000,1200 - - interp:t1.trace -
-02 3 2 4 2,4 next - - - interp:t1.trace -
-03 1 3 3 3 flow 1100 - - interp:t1.trace -
-04 2 2 2 2 next - - - interp:t1.trace -
-06 1 1 1 1 - - - - interp:t1.trace -
+op count len_min len_max lens flow class routine name confidence evidence comment
+01 2 3 3 3 next - 1000,1200 - - interp:t1.trace -
+02 3 2 4 2,4 next - - - - interp:t1.trace -
+03 1 3 3 3 flow - 1100 - - interp:t1.trace -
+04 2 2 2 2 next - - - - interp:t1.trace -
+06 1 1 1 1 - - - - - interp:t1.trace -
 EOT
 cmp "$it/routines.out" "$it/routines.want" || fail "T11: routine column differs"
 
@@ -1468,17 +1468,17 @@ cmp "$it/kb1/ops.tsv" "$it/plain.want" || fail "T11: --kb created ops.tsv differ
 # recomputed from the traces named, not added to the old ones.
 mkdir -p "$it/kb2"
 tr ' ' '\t' > "$it/kb2/ops.tsv" <<'EOT'
-op count len_min len_max lens flow routine name confidence evidence comment
-03 99 1 1 1 - - JumpOp observed interp:old.trace jump-op
+op count len_min len_max lens flow class routine name confidence evidence comment
+03 99 1 1 1 - - - JumpOp observed interp:old.trace jump-op
 EOT
 "$interp" summary "$it/t1.trace" --kb "$it/kb2" > /dev/null
 tr ' ' '\t' > "$it/kb2.want" <<'EOT'
-op count len_min len_max lens flow routine name confidence evidence comment
-01 2 3 3 3 next - - - interp:t1.trace -
-02 3 2 4 2,4 next - - - interp:t1.trace -
-03 1 3 3 3 flow - JumpOp observed interp:t1.trace jump-op
-04 2 2 2 2 next - - - interp:t1.trace -
-06 1 1 1 1 - - - - interp:t1.trace -
+op count len_min len_max lens flow class routine name confidence evidence comment
+01 2 3 3 3 next - - - - interp:t1.trace -
+02 3 2 4 2,4 next - - - - interp:t1.trace -
+03 1 3 3 3 flow - - JumpOp observed interp:t1.trace jump-op
+04 2 2 2 2 next - - - - interp:t1.trace -
+06 1 1 1 1 - - - - - interp:t1.trace -
 EOT
 cmp "$it/kb2/ops.tsv" "$it/kb2.want" || fail "T11: --kb merge differs"
 cp "$it/kb2/ops.tsv" "$it/kb2-first.tsv"
@@ -1489,20 +1489,20 @@ cmp "$it/kb2/ops.tsv" "$it/kb2-first.tsv" || fail "T11: running --kb twice chang
 # (derived columns emptied), a row without is dropped; both are noted on stderr.
 mkdir -p "$it/kb3"
 tr ' ' '\t' > "$it/kb3/ops.tsv" <<'EOT'
-op count len_min len_max lens flow routine name confidence evidence comment
-03 99 1 1 1 - - JumpOp observed interp:old.trace jump-op
-0E 5 1 1 1 - - - - interp:old.trace -
-0F 7 1 1 1 - - Hand observed interp:old.trace note
+op count len_min len_max lens flow class routine name confidence evidence comment
+03 99 1 1 1 - - - JumpOp observed interp:old.trace jump-op
+0E 5 1 1 1 - - - - - interp:old.trace -
+0F 7 1 1 1 - - - Hand observed interp:old.trace note
 EOT
 "$interp" summary "$it/t1.trace" --kb "$it/kb3" > /dev/null 2> "$it/kb3.err"
 tr ' ' '\t' > "$it/kb3.want" <<'EOT'
-op count len_min len_max lens flow routine name confidence evidence comment
-01 2 3 3 3 next - - - interp:t1.trace -
-02 3 2 4 2,4 next - - - interp:t1.trace -
-03 1 3 3 3 flow - JumpOp observed interp:t1.trace jump-op
-04 2 2 2 2 next - - - interp:t1.trace -
-06 1 1 1 1 - - - - interp:t1.trace -
-0F 0 - - - - - Hand observed - note
+op count len_min len_max lens flow class routine name confidence evidence comment
+01 2 3 3 3 next - - - - interp:t1.trace -
+02 3 2 4 2,4 next - - - - interp:t1.trace -
+03 1 3 3 3 flow - - JumpOp observed interp:t1.trace jump-op
+04 2 2 2 2 next - - - - interp:t1.trace -
+06 1 1 1 1 - - - - - interp:t1.trace -
+0F 0 - - - - - - Hand observed - note
 EOT
 cmp "$it/kb3/ops.tsv" "$it/kb3.want" || fail "T11: kept and dropped hand rows differ"
 grep -q 'kept hand rows.*0F' "$it/kb3.err" || fail "T11: no stderr note for the kept row"

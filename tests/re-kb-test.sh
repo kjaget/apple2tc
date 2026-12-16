@@ -72,7 +72,7 @@ done
   || fail "structs.tsv header is wrong"
 [ "$(head -n 1 "$tmp/kb/tables.tsv")" = $'table\tstruct\tdisk\ttrack\tsector\toffset\tstride\tcount\tram\tconfidence\tevidence' ] \
   || fail "tables.tsv header is wrong"
-[ "$(head -n 1 "$tmp/kb/ops.tsv")" = $'op\tcount\tlen_min\tlen_max\tlens\tflow\troutine\tname\tconfidence\tevidence\tcomment' ] \
+[ "$(head -n 1 "$tmp/kb/ops.tsv")" = $'op\tcount\tlen_min\tlen_max\tlens\tflow\tclass\troutine\tname\tconfidence\tevidence\tcomment' ] \
   || fail "ops.tsv header is wrong"
 
 before=$(sha256sum "$sec")
