@@ -156,6 +156,7 @@ is optional: without it the output is unchanged.
   `export OUT` lists the runs with new code, `summary OUT` counts runs, nodes,
   code and rounds, `probe --waits FILE --stop-at S` prints the probe. Arguments
   after `--` go to `a2run`.
+* **`tools/re/vardiff.py --explore DIR [--exclude FILE]... [--label REGEX] [--min-changed N] --out FILE [--by-label FILE] [--frac 0.5] [--scratch-frac 0.9] [-j N]`** compares the memory spaces of each explored run's parent and node state (`runs.tsv`, skipping `timeout` rows and rows whose node is their parent, minus the excludes). `--out` writes one row per byte that changed in at least `--min-changed` runs: `space addr changed runs labels top values`, where `top` is the labels of the changed runs (count, then label) and `values` the first four `old>new@run`. A run's label is the last line of `out/RUN.txt` that matches `--label`, its fields joined by `:`, else `key:KEY`. `--by-label` writes `label runs addrs`: the bytes changed in at least `--frac` of each label's runs and in less than `--scratch-frac` of all runs, as `space:LO-HI` ranges. Sorted and deterministic; `-j` gives the same output. The labels are only as good as the regex. Exit 2 for bad input.
 * **`tools/re/iosites.py`** lists the I/O accesses (`$C000-$C0FF`) of executed
   instructions. `scan --work DIR [--images FILE]` prints one row per image and
   instruction (RAM address, instruction, I/O address, kind, `r`/`w`/`rw`), from
