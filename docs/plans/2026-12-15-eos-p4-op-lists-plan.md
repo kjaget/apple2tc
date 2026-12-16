@@ -252,8 +252,11 @@ and the test file whose `report` line changed
 `tools/re/images.py` docstring (`.acc`: the `W` flag), `tests/re-oplist-test.sh`.
 
 ```
-oplist.py patches --image IMG [--bank 1|2] --scan SCAN.tsv [--reach REACH.tsv] --out FILE
+oplist.py patches --image IMG [--bank 1|2] --ops OPS.tsv --scan SCAN.tsv [--reach REACH.tsv] --out FILE
 ```
+
+(Added after review, 2026-12-15: `--ops`, as `scan` takes it. The `role` column
+needs each record's length, which `SCAN.tsv` does not hold.)
 
 For each list of `SCAN.tsv` with status `ok`, the bytes that something writes:
 
