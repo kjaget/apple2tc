@@ -22,3 +22,6 @@ addr	width	name	meaning	confidence	evidence
 00F4	4	calc_a	32-bit big-endian accumulator of the arithmetic ops 28-2F	inferred	code $A87E-$A9B8
 00F8	4	calc_b	32-bit big-endian operand of ops 28-2D	inferred	code $A873, $A97C
 00FC	4	calc_hi	high product or remainder of ops 2A, 2B	inferred	code $A8BC-$A948
+A9B9	5	rng_state	random generator state S9 SA SB SC SD (SD a counter); stepped by op 2F ($A9C5); initial 19 82 37 64 19 from d1 T$10 S$06 offset $B9; only the generator writes it	observed	probe analysis/rng.probe reproduced by analysis/rng.py (2020 calls); analysis/rng_writers.py; notes/rng.md
+A9BE	3	rng_copy	copies of SA SB SC taken at each step of the generator (E F G); scratch	inferred	code $A9C8-$A9D9; notes/rng.md
+A9C1	4	rng_scratch	(r / 10000) * 10000 of the generator's first op list, 32-bit big-endian; scratch	inferred	op list at $AA03 (2E C1 A9 03); notes/rng.md

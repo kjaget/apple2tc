@@ -1,0 +1,56 @@
+# EOS random number generator (op 2F): input state and result of calls.
+#
+# Run:  tools/re/rerun.py --kb decoded/eos/kb --a2run $A2 d1=.. d2=.. d3=.. eos_menu_1 \
+#         -- --probe=decoded/eos/kb/analysis/rng.probe --probe-out=OUT
+#
+# Site 1, $A9C5 (first byte of the generator, INC $A9BD): a line
+#   C n IP S9 SA SB SC SD C32 CARRY
+# is printed for the first 2000 calls, and for the first 200 calls whose op
+# is not the one at $93F8 (the key poll), whichever of the two a call falls in.
+#   n      the call number (all 2F calls, from 1)
+#   IP     $E0/$E1, the address of the 2F op byte (the op argument c32 follows it)
+#   S9..SD the bytes $A9B9..$A9BD before the call
+#   C32    the 4 argument bytes after the op byte, as 8 hex digits
+#   CARRY  the carry flag on entry (the generator's first ROL uses it)
+# Site 2, $AA2B (the RTS of the routine): a line "R n RESULT" for a logged call,
+# RESULT = the accumulator $F4-$F7 (big-endian, 8 hex digits). After 2000 calls
+# and 200 others the run stops.
+#
+# Guard: a line is printed only if the generator and its return are in memory:
+# EE BD A9 at $A9C5 (INC $A9BD), A0 05 60 at $AA29 (LDY #5, RTS).
+
+counter calls
+counter others
+counter logged
+
+probe gen(ip = peek16($E0),
+          ok = peek8($A9C5) == $EE && peek8($A9C6) == $BD && peek8($A9C7) == $A9
+               && peek8($AA29) == $A0 && peek8($AA2A) == $05 && peek8($AA2B) == $60,
+          carry = sr & 1) {
+  if (ok) {
+    inc calls
+    logged = 0
+    if (calls <= 2000)
+      logged = 1
+    if (ip != $93F8 && others < 200) {
+      others = others + 1
+      logged = 1
+    }
+    if (logged)
+      printf("C %u %04X %02X %02X %02X %02X %02X %02X%02X%02X%02X %u\n",
+             calls, ip,
+             peek8($A9B9), peek8($A9BA), peek8($A9BB), peek8($A9BC), peek8($A9BD),
+             peek8(ip + 1), peek8(ip + 2), peek8(ip + 3), peek8(ip + 4), carry)
+  }
+}
+
+probe ret(r = peek8($F4) * 16777216 + peek8($F5) * 65536 + peek8($F6) * 256 + peek8($F7)) {
+  if (logged) {
+    printf("R %u %08X\n", calls, r)
+    if (calls >= 2000 && others >= 200)
+      stop
+  }
+}
+
+install gen at $A9C5
+install ret at $AA2B
