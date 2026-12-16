@@ -52,23 +52,45 @@ first list). `$A9BD` is a plain counter that is also mixed into SC.
 
 * State: 5 bytes `$A9B9-$A9BD` = S9 SA SB SC SD (SD the counter).
 * Initial value: `19 82 37 64 19` (`$A9BE-$A9C0` = `82 37 64`, `$A9C1-$A9C4` = 0).
-  It is in the code sector that the loader reads at frame 442 (`loads.tsv`
-  L03): **d1 track $10 sector $06 offset $B9** (`provenance.py` on image
-  I1ab8870c, where the sector is at `$3900`, so the bytes are at `$39B9`);
-  the same bytes are at `$A9B9` at the first call. Checked in `eos`,
-  `eos_menu_1`, `eos_menu_3` and `eos_menu_6`: the state at the first call is
-  identical in all four.
+  The bytes are in the code sector that the loader reads at frame 442
+  (`loads.tsv` L03): **d1 track $10 sector $06 offset $B9** (`provenance.py` on
+  image I1ab8870c, where the sector is at `$3900`, so the bytes are at
+  `$39B9`). The sector is **not** read straight into `$A900`: page `$A9` is
+  first loaded at frame 191 (L02, d1 track $01 sector $06, `loads.tsv`), which
+  puts `03 .. .. .. 25` at `$A9B9-$A9BD` (the disk reader's store at `$099F`),
+  and later the block-copy op at `$94BC-$94E7` (`STA ($C2),Y` at `$94CE`)
+  copies the staged sector over them. T9 watched `$A9B9` and `$A9BD` in every
+  instruction of `eos_menu_1` (`$WORK/t9/w3.probe`, 6,051 executed addresses
+  hooked): exactly two changes of each byte outside the generator, both before the first
+  key poll (after the initial 0): `$099F` (to the frame-191 bytes), then `$94CE` (to `19 ..`,
+  the initial value). Nothing else writes them for the rest of the run
+  (observed, `eos_menu_1`). The state at the first call is identical in `eos`,
+  `eos_menu_1`, `eos_menu_3` and `eos_menu_6` (T5).
 * Writers: of every executed instruction in the 435 images (X flag), the only
-  ones that store to `$A9B9-$A9C0` (STA, STX, STY, INC, DEC, ASL, LSR, ROL,
-  ROR, absolute or indexed from a base up to 255 below) are the eight
-  instructions of the generator itself (`$A9C5 INC`, the seven `STA`s). The
-  op 2E store (`2E lo hi n`) with an argument in `$A9B9-$A9C4` occurs only
-  in the generator's own list (`2E C1 A9 03`, scratch). Stores through a zero
-  page pointer and a disk read over `$A900-$A9FF` cannot be found this way;
-  the only load of that sector in the recordings is L03 above (once per
-  run), so there is **no reseed from the time, a key or the keyboard**
-  (hypothesis for the run beyond the recordings: confidence limited to the
-  recordings). The RNG is a pure function of the number of calls so far.
+  ones that store to `$A9B9-$A9C0` by absolute or indexed address (STA, STX,
+  STY, INC, DEC, ASL, LSR, ROL, ROR) are the eight instructions of the
+  generator itself (`$A9C5 INC`, the seven `STA`s). The stores that the scan
+  cannot see are the two above (the disk reader and the `$94CE` copy, both
+  through a pointer) and op 2E (`2E lo hi n`), whose argument in `$A9B9-$A9C4`
+  occurs only in the generator's own list (`2E C1 A9 03`, scratch). There is
+  **no reseed from the time, a key or the keyboard** in the recordings
+  (observed for `eos_menu_1`, inferred for the rest by the same code; beyond
+  the recordings: hypothesis). The RNG is a pure function of the number of
+  calls so far.
+* Re-convergence (T9, `eos_menu_1`, keys 2 and later one poll later,
+  `delay:1@2`): page `$A9` differs at checkpoints 2-6 and is equal from 7
+  on. This is not a reseed. Calls are counted by a counter at `$A9C5`:
+  checkpoint 7 has 848 calls in both runs, checkpoint 6 has 504 (poll-stamped
+  run) and 505 (delayed run), checkpoints 2-5 differ by one call as well. The
+  state is a function of the call number, and between checkpoints 6 and 7 the
+  two runs make 344 and 343 calls: the routine `$EDE7` (strings with `2F`
+  at `$EDF8 $EE05 $EE1D $EE34 $EE41 $EE59`) takes other paths when the state
+  is one step further, and uses a different number of draws, so from call
+  567 the runs are aligned again (both have state `B10BDC4353` at the call
+  from `$EF70`, call 571, `$WORK/t9/g.poll.txt`, `g.d1.txt`). Everything the
+  runs draw before that point (the record list written by `$EF46`,
+  `vars.tsv` gen_records) stays different. So: the same random sequence,
+  consumed from another place.
 * Saved data: nothing writes the state except the generator, and nothing
   reads it except the generator and the 2C in its own list. Whether a disk
   write copies `$A9B9` was not checked here (no write of the

@@ -1,3 +1,8 @@
 lo	hi	reason	confidence	evidence
+002A	002B	counter	inferred	idle timer: $05FF is stored at $9A4D-$9A51, decremented once per pass at $99FA-$9A04, at zero the routine $9AF4 starts a screen effect (writes the $0600 page); read only by $99ED-$9A0E and $9A40-$9A48 (zpuse.py --sites 2A, 2B; T8b: differs at 1 checkpoint)
+00DC	00DF	rng	inferred	scratch of the 32-bit divide at $A8FE-$A94A (used by op 2B in the generator list): written at $A91F-$A931, read at $A935-$A941 and nowhere else (zpuse.py --sites DC)
+00FC	00FF	rng	inferred	high word of the multiply and divide of ops 2A and 2B at $A8BC/$A8FE: zpuse.py --sites FC lists only $A86x-$A943 as users; holds the last product or remainder of the generator (T8b: differs at 600+ checkpoints)
 0100	01FF	stack	observed	6502 stack page
 2000	3FFF	screen	inferred	iosites.tsv has no $C055 access (only $C050-$C052, $C054, $C057), so page 1 is the hi-res page shown
+A7DE	A7E0	counter	inferred	arguments of the draw op at $A7E1-$A82D (offset, count, rows), stored at $A7E3 $A7EE $A7F4 and read at $A806 $A80B $A826 of the same routine; display scratch, rewritten before each read (store_writers.py; T8 delay:37 differs in $A7DE $A7DF at every checkpoint)
+A9B9	A9C4	rng	observed	generator state, copies and scratch (notes/rng.md); stepped once per op 2F, so a function of the number of calls (T8b: a9.probe runs of eos_menu_1)

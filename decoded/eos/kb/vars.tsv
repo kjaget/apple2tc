@@ -2,10 +2,16 @@ addr	width	name	meaning	confidence	evidence
 0000	1	cursor_x	pointer x (pixels 0-255): joystick moves it ($940F-$9464); op 08 sets it to the selected cell ($98AE) and hit-tests it against the slots	inferred	code $93FE-$949A, $98AC-$98C2, $98FA-$9988 in image Icf9ed653 (notes/bytecode.md 4); zpuse.tsv
 0002	1	cursor_y	pointer y (0-$B8), as cursor_x	inferred	as cursor_x
 0003	1	input_code	last input: a key in 7-bit ASCII (keyboard), or $80 + button bits (joystick); written at $9405/$941F, compared by op 08 with the table $9766	observed	probe analysis/interp-read.probe (K lines: key=4D when the key file sends M, 0D for Return); notes/bytecode.md 4
+0010	1	rec16_index	index of the 16-byte record that op $9CAC loads to $F440 and op $9DA8 stores back; set by the op argument ($9CAE STA $10), read at $9E9F; class state (T9)	inferred	store_writers.py: $9CAE STA $10 (18 images); code in image I008c9dc7 $9C98-$9DB0; T8b bytes.txt: 629 checkpoints differ
+002A	2	idle_timer	16-bit countdown, high byte $2A, low $2B: reset to $05FF at $9A4D-$9A51, decremented once per pass at $99FA-$9A04; at zero $9AF4 starts a screen effect; class counter (T9)	inferred	zpuse.py --sites 2A, 2B; code $99E8-$9B16 in image I008c9dc7; excluded in ckpt-exclude.tsv
 0032	2	op_table_ptr	pointer to the op table of the current overlay ($D000, $D000 or $E000 page; low byte 0); read by LDA ($32),Y at $93E1	inferred	code $93C6-$93E8 (notes/code-map.md 3); zpuse.tsv
 0034	2	op_routine	address of the op routine; the dispatcher ends with JMP ($0034)	inferred	code $9383-$938F, $93E1-$93EC
 0036	1	interp_depth	nesting depth of the BRK interpreter: incremented at $9311, decremented at $9366; 0 outside any list	observed	analysis/interp-trace.probe (DEPTH field, 1-6 seen); probe interp-read (op 08 runs at depth 0)
 003D	1	op_overlay	overlay number of the op being dispatched ($0C, $0D, $0E)	inferred	code $9392-$93C8
+003E	2	gen_ptr	pointer to the record being filled by the generator routine $EF46 (STA ($3E),Y at $EF7A-$EFC3); advanced at $EFE0; class state (T9)	inferred	store_writers.py: $EFE0 STA $3E; code $EF46-$EFF9 in image I042f48a2; T8b eos_menu_6 differs at 629 checkpoints
+0040	2	draw_dest	screen address of the line being drawn by the draw op at $A7E1-$A82D (set by $0F80 from the row in $48), used as STA ($40),Y at $A816; scratch	inferred	code $A7E1-$A82D in image I473292fc; T8 bytes.txt (checkpoint 1)
+0048	1	draw_row	row counter of the draw op at $A7E1: loaded from the op argument ($A7E9), incremented at $A824; scratch	inferred	store_writers.py: $A7E9 STA $48 (7 images), $A74x INC $48 (56 images)
+004E	2	draw_count	offset and remaining count of the draw op (copies of $A7DE and $A7DF, $A806-$A80E); scratch. The draw op also sets $58/$59 (source pointer, $A7FA-$A7FF), see text_ptr	inferred	code $A806-$A822 in image I473292fc
 0058	2	text_ptr	string being drawn (length byte first) by the text core $9FA4	observed	probe analysis/interp-read.probe (T lines: ptr and the strings agree with the screen of eos_menu_2 frame 32325)
 005A	1	text_x	text x position / 2 (bit 0 in $5B); set by ops 16 and 17, advanced by the text core	observed	probe interp-read: 16 C9 00 .. gives x=$64.1, the column of the right-hand list
 005B	1	text_x_lsb	bit 0 of the text x position	observed	as text_x
@@ -16,12 +22,23 @@ addr	width	name	meaning	confidence	evidence
 0069	1	input_source	0 when $03 came from the keyboard, 1 from the joystick	inferred	code $940A-$940C, $9496-$9498
 006A	1	sel_row	row of the selection in the slot grid (low nibble of $67)	inferred	code $9A54-$9A62, $97FB-$982E
 006B	1	sel_col	column of the selection (high nibble of $67)	inferred	as sel_row
+006F	1	var_6F	game variable with no direct code reference; its value changes when op 2E stores the accumulator ($A9B0 STA ($C0),Y); class state (T9)	observed	$WORK/t9/w1.txt: the only writer seen in a run of eos_menu_1 is $A9B0; T8b: 630 checkpoints differ
+0080	14	tv_tune_state	state of the television-question loop at $4677-$4726 (script pointers $80/$81 and $82/$83, durations $84 $86, flags $88 $8A, step $8C, accumulator $8E); stale after the question; class counter (animation and sound only, T9)	inferred	code $4660-$4726 in image I473292fc; T8 bytes.txt: differs at checkpoints 1-5 (eos_menu_1)
 0098	24	saved_regs	saved Y, X, A, P of the BRK at depth d in $94+4d .. $97+4d (d = 1-6 seen, so $98-$AF); restored before the RTI	inferred	code $9313-$9322, $9355-$9365 in Icf9ed653; no op routine writes them (search of the resident and overlay code of Icf9ed653 for $94-$97,X)
+00DC	4	div_scratch	remainder of the 32-bit divide at $A8FE, written at $A91F-$A931 and read at $A935-$A941 only; class rng (T9)	inferred	zpuse.py --sites DC (users only $A5xx/$A6xx shifts and $A9xx)
 00E0	2	op_ptr	bytecode pointer: address of the op being run; advanced by Y after each op ($933A)	observed	analysis/interp-trace.probe (peek16($E0) gives the op bytes, 7 recordings); probe interp-read: no op routine changed it (36.6 M ops, 7 recordings)
 00E2	10	op_ptr_stack	saved op pointers: while a nested list runs, the pointer of the list at depth d is kept in $E0+2d (d = 1-5 for the depths seen, so $E2-$EB)	inferred	code $9305-$930F, $9368-$9372 in Icf9ed653
 00F4	4	calc_a	32-bit big-endian accumulator of the arithmetic ops 28-2F	inferred	code $A87E-$A9B8
 00F8	4	calc_b	32-bit big-endian operand of ops 28-2D	inferred	code $A873, $A97C
 00FC	4	calc_hi	high product or remainder of ops 2A, 2B	inferred	code $A8BC-$A948
+4050	64	gen_records	list of records filled by the generator routine $EF46 with random numbers (op 2F at $EF70, $EF97, $EFBB, $EFC7); $FF after the last record; class state (T9)	inferred	store_writers.py: $EF7A $EF80 $EF86 $EF8C $EFB0 $EFC3; $WORK/t9/w1.txt (writers of $4050, $4080); T8b bytes.txt
+4713	1	tv_tune_operand	operand byte of the television tune loop, patched by the code itself ($471A $4740 $47E1 $4819); the loop and $4E00-$4FFF (tune tables, written at $477B-$4833) play a tune through $C030; class counter (sound only, T9)	inferred	store_writers.py: $4713 $4772 $4778 $47EA $4E00-$4FFF writers in 2 images; code $46FE-$4833
+6200	1024	record_table	table of 64-byte records; ops $9C98 and $9D94 copy one record to or from the buffer $F400 through ($22); bytes seen to differ: $6213-$65DB (the same offsets in every record); class state (T9)	inferred	code $9C98-$9DB0 in image I008c9dc7; $WORK/t9/w1.txt: $6213 written by $9DA0; T8b bytes.txt
+921C	1	var_921C	variable written by $D73F (STA abs) and by op 2E; class state (T9)	inferred	store_writers.py: $D73F STA $921C (22 images)
+A7DE	3	draw_args	arguments of the draw op at $A7E1: offset, count, rows (stored at $A7E3 $A7EE $A7F4, read at $A806 $A80B $A826); rewritten before each read; class counter (display scratch, T9)	inferred	code $A7E1-$A82D in image I473292fc; excluded in ckpt-exclude.tsv
 A9B9	5	rng_state	random generator state S9 SA SB SC SD (SD a counter); stepped by op 2F ($A9C5); initial 19 82 37 64 19 from d1 T$10 S$06 offset $B9; only the generator writes it	observed	probe analysis/rng.probe reproduced by analysis/rng.py (2020 calls); analysis/rng_writers.py; notes/rng.md
 A9BE	3	rng_copy	copies of SA SB SC taken at each step of the generator (E F G); scratch	inferred	code $A9C8-$A9D9; notes/rng.md
 A9C1	4	rng_scratch	(r / 10000) * 10000 of the generator's first op list, 32-bit big-endian; scratch	inferred	op list at $AA03 (2E C1 A9 03); notes/rng.md
+D012	1	var_D012	counter in the $D000 bank: INC at $D8C9, STA at $D88F; class state (T9). Also $D0BC-$D0BF and $D6F3 (STA at $D6E7) differ	inferred	store_writers.py: $D88F $D8C9 $D6E7; $WORK/t9/w1.txt; T8b bytes.txt (263 checkpoints)
+F400	64	record_buf	working copy of one 64-byte record: op $9C98 fills it from ($22) ($9CA3 STA $F400,Y), op $9D94 writes it back ($9D9D LDA $F400,Y); class state (T9)	inferred	code $9C98-$9DB0 in image I008c9dc7; $WORK/t9/w1.txt: $F413 written by $9CA3
+F440	16	record_buf16	working copy of the 16-byte record loaded by op $9CAC (STA $F440,Y at $9CB7), stored back by op $9DA8	inferred	code $9CAC-$9CBD, $9DA8-$9DB0 in image I008c9dc7
