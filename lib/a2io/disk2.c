@@ -17,6 +17,10 @@ void a2_disk2_init(a2_disk2_t *disk) {
   disk->drive[1].field = -1;
 }
 
+void a2_disk2_set_rot_phase(a2_disk2_t *disk, unsigned nibble) {
+  disk->rot_phase = nibble % DISK2_NIB_TRACK_SIZE;
+}
+
 void a2_disk2_done(a2_disk2_t *disk) {
   for (int i = 0; i < 2; i++) {
     free(disk->drive[i].nib_data);
@@ -179,7 +183,7 @@ bool a2_disk2_mount(a2_disk2_t *disk, int drive_num, const uint8_t *dsk_data, si
       drv->nib_data[t * DISK2_NIB_TRACK_SIZE + nib_len++] = 0xFF;
   }
 
-  drv->position = 0;
+  drv->position = disk->rot_phase;
   drv->current_track = 0;
   // Mounted DSK images are private in-memory copies, so they are writable.
   drv->write_protected = false;

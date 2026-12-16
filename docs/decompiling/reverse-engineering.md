@@ -69,6 +69,10 @@ is optional: without it the output is unchanged.
   next revolution is a new entry. An address field read alone is not. Changing
   track, drive or image, or turning the motor off, forgets the previous
   position, so the same sector read after such a change counts again.
+* **`--disk-phase=N`** (0 to 6655) starts each drive's rotation at nibble `N`
+  instead of 0, at every mount, swaps included. It moves when each sector passes
+  under the head, so a disk read takes a different number of cycles, but the
+  bytes read are the same.
 * **`--snapshot-frames=FILE --snapshot-dir=DIR`** writes machine state after
   each frame listed in `FILE` (one decimal frame per line). For frame `N` it
   writes `DIR/NNNNNNNN.ram` (64 KiB of RAM), `NNNNNNNN.lc` (language-card RAM:

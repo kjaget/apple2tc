@@ -83,6 +83,8 @@ static bool disk_active_alternate_[2] = {false, false};
 static char *disk_mounted_path_[2] = {NULL, NULL};
 /// If set, --disk-log= writes one line per sector data field entered here.
 static FILE *disk_log_ = NULL;
+/// Nibble where each drive's rotation starts at every mount, from --disk-phase=.
+static unsigned disk_phase_ = 0;
 /// If set, path from --probe=, the script whose coordinate --record-keys
 /// stamps recorded keys with. Recorded separately from probe_loaded_ because
 /// the header comment below needs the path itself, not just whether one was
@@ -1074,6 +1076,9 @@ uint8_t *io_access_map(void) {
 
 void a2host_init_emulation(void) {
   a2_io_init(&io_);
+  // a2_io_init() clears the disk controller too, so apply the phase again before
+  // any disk is mounted.
+  a2_disk2_set_rot_phase(&io_.disk2, disk_phase_);
   // The access map covers the run from power-on, so a reboot starts it afresh.
   if (access_map_)
     memset(access_map_, 0, 0x10000);
@@ -1443,6 +1448,7 @@ static void print_help(void) {
   printf(" --echo-keys      Print each delivered key to stderr, for watching a replay\n");
   printf(" --record-keys=p  Record keys pressed, stamped at a probe's `record`\n");
   printf(" --disk-log=p     Write one line per sector data field the program starts reading\n");
+  printf(" --disk-phase=n   Start each drive's rotation at nibble n (0-6655) at every mount\n");
   printf(" --hash-frames=p  Write per-frame video state hashes to the given file\n");
   printf(" --frames=n       Quit after simulating n frames\n");
   printf(" --headless       Run with no window. Requires --frames\n");
@@ -1584,6 +1590,17 @@ void a2host_parse_args(int argc, char *argv[]) {
       }
       fprintf(disk_log_, "# a2host disk log v1\n");
       fprintf(disk_log_, "frame\tcycle\tdrive\timage\ttrack\tsector\tphys\n");
+      continue;
+    }
+    if (strncmp(arg, "--disk-phase=", 13) == 0) {
+      const char *text = arg + 13;
+      char *end = NULL;
+      unsigned long n = strtoul(text, &end, 10);
+      if (text[0] < '0' || text[0] > '9' || *end != '\0' || n > 6655) {
+        fprintf(stderr, "--disk-phase: \"%s\" is not a nibble in 0-6655\n", text);
+        exit(2);
+      }
+      disk_phase_ = (unsigned)n;
       continue;
     }
     if (strncmp(arg, "--frames=", 9) == 0) {

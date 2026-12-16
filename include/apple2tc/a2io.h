@@ -223,6 +223,9 @@ typedef struct {
   int selected_drive;         ///< 0 or 1.
   uint8_t phases;             ///< Bitmask of active phase magnets.
   int phase_position;         ///< Half-track 0-69.
+  /// Nibble at which each drive's rotation starts at every mount (0 by
+  /// default). Set with a2_disk2_set_rot_phase().
+  unsigned rot_phase;
   a2_disk2_drive_t drive[2];
   /// Optional sector-entry callback; NULL by default. See a2_disk2_sector_cb_t.
   a2_disk2_sector_cb_t sector_cb;
@@ -439,6 +442,9 @@ void a2_io_tick(a2_iostate_t *io, unsigned cycles);
 void a2_disk2_init(a2_disk2_t *disk);
 /// Free disk2 controller state.
 void a2_disk2_done(a2_disk2_t *disk);
+/// Set the nibble (0-6655) at which each drive's rotational position starts at
+/// every later a2_disk2_mount(). Values are taken modulo the track size.
+void a2_disk2_set_rot_phase(a2_disk2_t *disk, unsigned nibble);
 /// Mount a DSK/DO format disk image (143360 bytes) on drive 0 or 1.
 /// The data is copied and nibblized internally. Returns false on error.
 bool a2_disk2_mount(a2_disk2_t *disk, int drive_num, const uint8_t *dsk_data, size_t size);
