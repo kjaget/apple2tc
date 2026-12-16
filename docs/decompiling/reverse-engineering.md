@@ -163,6 +163,13 @@ is optional: without it the output is unchanged.
   the `X` flags of the `.acc` files. `collect --work DIR --kb KB ID=IMAGE...`
   merges them into `KB/iosites.tsv` by disk coordinate and keeps its hand
   columns (`timing`, `comment`).
+* **`tools/re/view.py dis`** disassembles a range of an image: `view.py dis --image
+  PREFIX [--bank 1|2] --from HEX --to HEX [--symbols FILE] [--ops OPS.tsv]` prints
+  one line per instruction, `AAAA F BYTES TEXT`, with `F` the `X` flag from the
+  `.acc` file. `--symbols` takes `ADDR[:BANK]` and a name per line, and prints the
+  name as a label and in operands. `--ops` (the `oplist.py` format) expands each
+  `BRK` that holds an op list after it, with `.end` for the `$FF`; a list that does
+  not decode is shown as `; list not decoded`.
 * **`tools/re/loadmap.py`** works on disk logs and snapshots. Its subcommands
   are `bursts`, `snapframes`, `locate`, `apply` and `report`.
 

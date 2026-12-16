@@ -7,6 +7,8 @@
                  [--region ...] [--scale S]
     view.py hgr  (--image WORK/<id> --addr HHHH | --kb DIR --at disk:track:sector
                  DISKID=IMAGE ...) --out FILE.png [--scale S]
+    view.py dis  --image WORK/<id> [--bank 1|2] --from HEX --to HEX
+                 [--symbols FILE] [--ops OPS.tsv]
 
 LO and HI are hex offsets inside the region (default region main), inclusive.
 
@@ -22,6 +24,17 @@ leftmost, bit 7 ignored. --addr is a CPU address in main RAM (the 8,192 bytes mu
 fit below $C000). With --kb, the bytes are 8,192 bytes of the disk images from the
 logical sector given by --at (hex disk:track:sector) on, continuing through tracks;
 the images are checked against disks.tsv first, as loadmap.py locate does.
+dis: one line per instruction from --from while its address is at most --to, as
+`AAAA F BYTES TEXT`. F is `X` if the opcode has the X flag in the .acc file, `.` if
+not, and blank with no .acc. --bank is the language-card bank $D000-$DFFF is read
+from; without it that range is not in the image and a listing that reaches it stops
+with an error. --symbols FILE is lines of `ADDR[:BANK]<tab>NAME` (`#` comments; no
+bank means every bank; the first name in file order at an address is used): a
+`NAME:` line comes before an instruction at a named address, and an operand address
+with a name is printed as the name. --ops OPS.tsv (the oplist.py format) expands
+each BRK that holds an op list after it: one `.op` line per op, then `.end` for the
+terminating $FF; a list that does not decode prints `; list not decoded`, and the
+listing goes on at the byte after the BRK.
 
 Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
 (T10). Standard library only.
@@ -32,8 +45,11 @@ import struct
 import sys
 import zlib
 
+import images
 import kb
 import loadmap
+import op6502
+import oplist
 import regions
 
 PIXELS_PER_BYTE = 7
@@ -200,6 +216,156 @@ def cmd_hgr(args):
     return 0
 
 
+# ---- dis -------------------------------------------------------------------
+
+class ListBytes:
+    """The bytes an op list can read: the image at the CPU addresses of one bank.
+
+    Addresses outside the image (I/O, an absent bank, past $FFFF) read as None,
+    which ends a list with an overrun, as oplist.walk expects.
+    """
+
+    def __init__(self, phys, layout):
+        self.phys = phys
+        self.layout = layout
+
+    def byte(self, addr):
+        index = self.layout.index(addr) if 0 <= addr <= 0xFFFF else None
+        return None if index is None else self.phys[index]
+
+
+def read_symbols(path, bank):
+    """{addr: name} for the symbols that apply to bank; the first name at an address wins."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            lines = f.read().split('\n')
+    except OSError:
+        kb.die(f'error: cannot read {path}', 2)
+    names = {}
+    for number, line in enumerate(lines, 1):
+        if not line or line.startswith('#'):
+            continue
+        key, sep, name = line.partition('\t')
+        if not sep or not name:
+            kb.die(f'error: {path} line {number}: expected ADDR[:BANK], a tab and NAME', 2)
+        addr_text, colon, bank_text = key.partition(':')
+        addr = oplist.parse_hex(addr_text, 0xFFFF, f'{path} line {number} address')
+        sym_bank = None
+        if colon:
+            if bank_text not in ('1', '2'):
+                kb.die(f'error: {path} line {number}: bank must be 1 or 2, got {bank_text!r}', 2)
+            sym_bank = int(bank_text)
+        if sym_bank is None or sym_bank == bank:
+            names.setdefault(addr, name)
+    return names
+
+
+def read_op_names(path):
+    """{op: name} from the name column of an ops TSV (the first row of an op wins)."""
+    header, rows = kb.read_tsv(path)
+    if 'name' not in header or 'op' not in header:
+        kb.die(f'error: {path} has no name column', 2)
+    op_col, name_col = header.index('op'), header.index('name')
+    names = {}
+    for row in rows:
+        if len(row) <= op_col:
+            continue
+        op = int(row[op_col], 16)
+        names.setdefault(op, row[name_col] if len(row) > name_col else '')
+    return names
+
+
+def operand_text(inst, symbol):
+    """The operand of an instruction in its mode; a named address prints as its name."""
+    def addr(value, width):
+        name = symbol(value)
+        return name if name is not None else f'${value:0{width}X}'
+
+    mode, value = inst.mode, inst.operand
+    if mode == 'imp':
+        return ''
+    if mode == 'acc':
+        return 'A'
+    if mode == 'imm':
+        return f'#${value:02X}'
+    if mode == 'zp':
+        return addr(value, 2)
+    if mode == 'zpx':
+        return f'{addr(value, 2)},X'
+    if mode == 'zpy':
+        return f'{addr(value, 2)},Y'
+    if mode == 'izx':
+        return f'({addr(value, 2)},X)'
+    if mode == 'izy':
+        return f'({addr(value, 2)}),Y'
+    if mode == 'rel':
+        return addr(inst.target, 4)
+    if mode == 'abs':
+        return addr(value, 4)
+    if mode == 'abx':
+        return f'{addr(value, 4)},X'
+    if mode == 'aby':
+        return f'{addr(value, 4)},Y'
+    if mode == 'ind':
+        return f'({addr(value, 4)})'
+    raise ValueError(f'unknown mode {mode!r}')
+
+
+def instruction_text(inst, symbol):
+    if not inst.legal:
+        return f'.byte ${inst.opcode:02X}'
+    operand = operand_text(inst, symbol)
+    return f'{inst.mnemonic} {operand}' if operand else inst.mnemonic
+
+
+def listing_line(addr, flag, data, text):
+    return f'{addr:04X} {flag} {oplist.hex_bytes(data):<8} {text}'
+
+
+def cmd_dis(args):
+    start = oplist.parse_hex(args.start, 0xFFFF, '--from')
+    end = oplist.parse_hex(args.end, 0xFFFF, '--to')
+    regions_data, acc = regions.read_image(args.image)
+    phys = b''.join(regions_data[name] for name in regions.REGION_ORDER)
+    layout = images.Layout(args.bank)
+    cpu = images.CpuView(phys, args.bank)
+    names = read_symbols(args.symbols, args.bank) if args.symbols else {}
+    op_lens = op_names = None
+    if args.ops:
+        op_lens = oplist.read_ops(args.ops)
+        op_names = read_op_names(args.ops)
+        list_bytes = ListBytes(phys, layout)
+
+    def flag_of(addr):
+        if acc is None:
+            return ' '
+        index = layout.index(addr)
+        return 'X' if index is not None and acc[index] & oplist.FLAG_X else '.'
+
+    pc = start
+    while pc <= end:
+        if layout.index(pc) is None:
+            kb.die(f'error: dis: {pc:04X} is not in the image '
+                   f'(the $D000-$DFFF range needs --bank 1 or 2)', 2)
+        if pc in names:
+            print(f'{names[pc]}:')
+        inst = op6502.decode(cpu, pc)
+        data = bytes(cpu[pc + i] for i in range(inst.size))
+        print(listing_line(pc, flag_of(pc), data, instruction_text(inst, names.get)))
+        pc += inst.size
+        if inst.opcode == 0x00 and op_lens is not None:
+            records, stop, where, _bad = oplist.walk(list_bytes, pc, 0xFF, op_lens)
+            if stop != 'end':
+                print('; list not decoded')
+                continue
+            for addr, value, arg in records:
+                text = f'.op {value:02X} {op_names.get(value, "")}'.rstrip()
+                print(listing_line(addr, flag_of(addr), bytes([value]) + arg, text))
+            print(listing_line(where, flag_of(where), b'\xff', '.end'))
+            pc = where + 1
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description='Look at bytes of a memory image.')
     sub = parser.add_subparsers(dest='command', required=True)
@@ -225,6 +391,16 @@ def build_parser():
     p_hgr.add_argument('--out', required=True, metavar='FILE.png')
     p_hgr.add_argument('--scale', type=int, default=2)
     p_hgr.set_defaults(func=cmd_hgr)
+    p_dis = sub.add_parser('dis', help='disassemble a range, with symbols and op lists')
+    p_dis.add_argument('--image', required=True, metavar='PREFIX')
+    p_dis.add_argument('--bank', type=int, choices=(1, 2), help='language-card bank for $D000')
+    p_dis.add_argument('--from', dest='start', required=True, metavar='HEX',
+                       help='address of the first instruction')
+    p_dis.add_argument('--to', dest='end', required=True, metavar='HEX',
+                       help='last address an instruction may start at')
+    p_dis.add_argument('--symbols', metavar='FILE', help='ADDR[:BANK]<tab>NAME lines')
+    p_dis.add_argument('--ops', metavar='OPS.tsv', help='op list format, as oplist.py reads')
+    p_dis.set_defaults(func=cmd_dis)
     return parser
 
 
