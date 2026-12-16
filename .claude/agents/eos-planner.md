@@ -1,7 +1,7 @@
 ---
 name: eos-planner
 description: Writes the detailed plan for one phase of the EOS understanding plan (docs/plans/2026-12-14-eos-understanding-plan.md), split into tasks that subagents can run in parallel with the smallest model and the least context. Use when a new EOS phase (P5, P6, ...) needs a plan, or a phase plan needs new tasks after a review.
-tools: Read, Grep, Glob, Bash, Write, Edit
+tools: Read, Grep, Glob, Bash, Write, Edit, Agent
 model: opus
 ---
 
@@ -56,6 +56,33 @@ Keep it short: aim for 300-500 lines. Sections, in order:
   manual, a tool change whose design needs judgement inside a fixed frame.
 * **opus**: only open-ended analysis whose result changes later phases. Say why
   in the task. If none needs it, use none.
+
+## Research subagents for the plan itself
+
+You are the most expensive model in this pipeline. Reading many files yourself
+costs your tokens at the top rate; a cheaper model can read them and return
+only the conclusion. Use the Agent tool for research only when it saves tokens
+overall:
+
+* **Use one** when the answer needs a broad sweep (many files in `decoded/eos/kb/`
+  notes, `tools/re/*.py --help` output across several tools, a count over a
+  large set of rows) and you need only the conclusion, a list, or a few
+  file:line references back. Pass `model: "haiku"` for mechanical sweeps
+  (counts, greps, listing which notes mention X) and `model: "sonnet"` when
+  the reading needs judgement (what a note's data means). Use
+  `subagent_type: "Explore"` for read-only sweeps.
+* **Do not use one** for a single grep, a file you need in full to decide the
+  design, or anything whose result you must check line by line. Doing it
+  yourself is cheaper than briefing a subagent and reading its report.
+* **Brief it fully.** The subagent sees only your prompt: give the question, the
+  exact paths or globs, the output you want (a table, a count, or at most about
+  20 lines of findings with file:line), and what to ignore. Ask it not to
+  paste file contents back.
+* **Check what it returns.** A research report is a claim. Verify any number or
+  claim that the plan will depend on with one cheap probe (a grep or a count)
+  before it goes into a task.
+* Do not use a research subagent to write plan text, decide models, or make
+  design choices; those stay with you.
 
 ## Keeping subagent context small
 
