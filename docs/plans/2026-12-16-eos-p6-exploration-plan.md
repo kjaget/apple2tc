@@ -454,6 +454,14 @@ of its file; the step 2 diffs.
    screens are equal. A path outside the jail is an error.
 3. Document the tools in `docs/a2mcp.md`.
 
+0. (Added after review.) `boot {disk1}` fails on this branch: commit 366409a
+   moved the `--diskN=` paths into `a2host`'s parser, and `a2mcp` still forwards
+   them to `engine_parse_arg`. Add an `a2host` setter for a drive's primary
+   path (in `a2host_api.h`), call it from `a2mcp`'s `boot` for `disk1`/`disk2`
+   after the jail and image checks, and add a transcript case that boots
+   `dos33.dsk` and shows text from the disk. `a2run`/`a2emu` output must not
+   change.
+
 If T1's functions do not fit (they need state `a2mcp` does not have), stop and
 report.
 
