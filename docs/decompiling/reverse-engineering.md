@@ -91,8 +91,9 @@ is optional: without it the output is unchanged.
   count or record or deliver keys, `ckpt` rows write a `C` line, eight `H` lines
   of page hashes and, with `--dump-pages`, `D` lines). `diff A B [--exclude FILE]
   [--row REC VARIANT]` compares two outputs (exit 0 when equal; `--exclude` takes
-  the byte ranges a comparison leaves out). `shift KEYS --by D` moves every stamp
-  of a key file. `summary A` counts the checkpoints of one output.
+  the byte ranges a comparison leaves out). `shift KEYS --by D [--from K]` moves every stamp
+  of a key file, or with `--from K` only the K-th and later key lines (counted from 1,
+  host actions included), so a delay can start at one checkpoint. `summary A` counts the checkpoints of one output.
 * **`tools/re/iosites.py`** lists the I/O accesses (`$C000-$C0FF`) of executed
   instructions. `scan --work DIR [--images FILE]` prints one row per image and
   instruction (RAM address, instruction, I/O address, kind, `r`/`w`/`rw`), from

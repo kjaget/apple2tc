@@ -170,4 +170,14 @@ echo "$dry" | grep -q -- "--key-file=.*rec.keys" ||
 dry=$(python3 "$re/rerun.py" --kb "$kb" --a2run "$a2run" --dry-run "d1=$dsk/dos33.dsk" dos33)
 echo "$dry" | grep -q -- "--key-file=$kb/cycle.keys" || fail "rerun without --keys: $dry"
 
+# --- T8b: shift --from K (synthetic: three key lines, the second is a host action) ---
+printf '# header\n10 67\n20 13\n30 13\n' >"$tmp/from.keys"
+python3 "$tool" shift "$tmp/from.keys" --by 5 --from 2 >"$tmp/from.out" || fail "shift --from 2"
+[ "$(cat "$tmp/from.out")" = "$(printf '# header\n10 67\n25 13\n35 13')" ] ||
+  fail "shift --from 2: $(cat "$tmp/from.out")"
+python3 "$tool" shift "$tmp/from.keys" --by 5 >"$tmp/all.out" || fail "shift without --from"
+[ "$(cat "$tmp/all.out")" = "$(printf '# header\n15 67\n25 13\n35 13')" ] ||
+  fail "shift without --from: $(cat "$tmp/all.out")"
+# --- end T8b ---
+
 echo "re-timing-test: ok"

@@ -11,8 +11,9 @@ checkpoint. Subcommands:
       to stdout
   checkpoint.py diff A B [--exclude FILE] [--row REC VARIANT]
       compare two probe outputs; exit 0 if they are the same
-  checkpoint.py shift KEYS --by D
-      copy a key file with every stamp moved by D
+  checkpoint.py shift KEYS --by D [--from K]
+      copy a key file with the stamps moved by D: every stamp, or with --from K
+      only the K-th and later key lines (counted from 1, host actions included)
   checkpoint.py summary A
       count the checkpoints of one probe output
 
@@ -322,7 +323,10 @@ def cmd_diff(args):
 def cmd_shift(args):
     if not os.path.exists(args.keys):
         kb.die(f'error: {args.keys}: missing', 2)
+    if args.start < 1:
+        kb.die(f'error: --from {args.start}: must be 1 or more', 2)
     out = []
+    index = 0
     with open(args.keys, encoding='utf-8') as f:
         for number, line in enumerate(f, 1):
             line = line.rstrip('\n')
@@ -332,6 +336,10 @@ def cmd_shift(args):
             match = KEY_LINE.fullmatch(line)
             if not match:
                 kb.die(f'error: {args.keys}:{number}: no stamp at the start of the line', 2)
+            index += 1
+            if index < args.start:
+                out.append(line)
+                continue
             stamp = int(match.group(1)) + args.by
             if stamp < 0:
                 kb.die(f'error: {args.keys}:{number}: shifted stamp is below 0', 2)
@@ -382,6 +390,8 @@ def main(argv=None):
     p.add_argument('keys', metavar='KEYS', help='key file: stamp and key per line')
     p.add_argument('--by', required=True, type=int, metavar='D',
                    help='amount to add to every stamp (may be negative)')
+    p.add_argument('--from', dest='start', type=int, default=1, metavar='K',
+                   help='shift only the K-th and later key lines, counted from 1 (default 1: all)')
     p.set_defaults(func=cmd_shift)
 
     p = sub.add_parser('summary', help='count the checkpoints of one probe output')
