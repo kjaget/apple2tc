@@ -55,8 +55,8 @@ or else by near placement (below), else ram:ADDR:BANK:HASH. A page of an image
 region with no hit on its entry byte that is a disk sector with at most 16 bytes
 changed at run time is placed by provenance.NearPlacer, from the first 16-byte run
 of code-set bytes that occurs in one sector only. The key of a list is the
-coordinate of the oplists.tsv row (if KB has one) with the list's address and the
-same ops, else its near-placed coordinate, else ram:ADDR[:BANK]. The
+key of the oplists.tsv row (if KB has one) with the list's address and the
+same ops (its coordinate, or ram:RAM for a RAM-only row), else its near-placed coordinate, else ram:ADDR[:BANK]. The
 tags of a routine are its own tags plus those of every routine reachable over
 jsr, jmp and opr edges. The hand columns (subsys, confidence, evidence, comment)
 of an existing row are kept; a row with hand content whose key is no longer
@@ -475,15 +475,15 @@ def coordinate_text(spot):
 
 
 def read_list_rows(path):
-    """{ram: {ops: set of coordinates}} of the rows of oplists.tsv that have a disk coordinate."""
+    """{ram: {ops: set of keys}} of oplists.tsv: a coordinate, or ram:RAM for a RAM-only row."""
     rows = {}
     if not os.path.exists(path):
         return rows
     _header, table = kb.read_tsv(path)
     for row in table:
-        if len(row) < 7 or row[0] == '-':
+        if len(row) < 7:
             continue
-        spot = f'{row[0]}:{row[1]}:{row[2]}:{row[3]}'
+        spot = f'ram:{row[4]}' if row[0] == '-' else f'{row[0]}:{row[1]}:{row[2]}:{row[3]}'
         rows.setdefault(row[4], {}).setdefault(row[6], set()).add(spot)
     return rows
 

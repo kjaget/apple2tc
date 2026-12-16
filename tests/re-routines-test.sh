@@ -366,4 +366,43 @@ printf '%s\n' \
 collect "$tmp/kbl" -j 1 2>/dev/null || fail "collect with other ops"
 grep -q $'\tlist\tram:0A01\t' "$tmp/kbl/calls.tsv" || fail "list edge with other ops should stay ram:"
 
+# a RAM-only oplists.tsv row gives ram:RAM even where the map places the page on disk
+python3 - "$here/../dsk/dos33.dsk" "$tmp/workp" "$tmp/listram.txt" <<'PY' || fail "could not build the list image"
+import os
+import sys
+
+disk = open(sys.argv[1], 'rb').read()
+sectors = [disk[i:i + 256] for i in range(0, len(disk), 256)]
+for number, data in enumerate(sectors):
+    if len(set(data)) < 8 or sectors.count(data) != 1:
+        continue
+    for o in range(250):
+        if data[o] == 0 and data[o + 1] == 1 and data[o + 3] == 0xFF:
+            ram = bytearray(0x10000)
+            ram[0x2000:0x2100] = data
+            acc = bytearray(0x10000)
+            acc[0x2000 + o] = 1
+            for ext, blob in (('ram', ram), ('lc', bytes(0x4000)), ('acc', acc)):
+                with open(os.path.join(sys.argv[2], f'pc.{ext}'), 'wb') as f:
+                    f.write(bytes(blob))
+            track, sector = divmod(number, 16)
+            with open(sys.argv[3], 'w') as f:
+                f.write(f'{0x2000 + o + 1:04X} d1:{track:02X}:{sector:02X}:{o + 1:02X}\n')
+            sys.exit(0)
+sys.exit(1)
+PY
+read -r list_ram list_coord <"$tmp/listram.txt"
+printf 'pc\n' >"$tmp/pc-images.txt"
+python3 "$kb_py" init --kb "$tmp/kbr" "d1=../dsk/dos33.dsk" >/dev/null || fail "kb init (list)"
+python3 "$routines" collect --work "$tmp/workp" --kb "$tmp/kbr" --images "$tmp/pc-images.txt" \
+  --oplists "$tmp/ops.tsv" "d1=../dsk/dos33.dsk" 2>/dev/null || fail "collect (list on disk)"
+grep -q $'\tlist\t'"$list_coord"$'\t' "$tmp/kbr/calls.tsv" || fail "list edge should be the map coordinate"
+printf '%s\n' \
+  "disk	track	sector	offset	ram	length	ops	class	patched	refs	routine	name	confidence	evidence" \
+  "-	-	-	-	$list_ram	1	01	draw	-	-	-	-	observed	test" >"$tmp/kbr/oplists.tsv"
+python3 "$routines" collect --work "$tmp/workp" --kb "$tmp/kbr" --images "$tmp/pc-images.txt" \
+  --oplists "$tmp/ops.tsv" "d1=../dsk/dos33.dsk" 2>/dev/null || fail "collect (RAM-only row)"
+grep -q $'\tlist\tram:'"$list_ram"$'\t' "$tmp/kbr/calls.tsv" ||
+  { cat "$tmp/kbr/calls.tsv" >&2; fail "list edge should be ram:$list_ram"; }
+
 echo "re-routines-test: ok ($nroutines routines, $nedges edges in the dos33.dsk snapshot)"
