@@ -1758,9 +1758,12 @@ fi
 # only works if drain_key_presses()/probe_deliver_keys() divert through
 # push_key() the same way live typing does -- calling a2_io_push_key()
 # directly, as they once did, bypasses the pending queue entirely and
-# --record-keys= silently writes nothing but its header line.
-printf '236 65\n236 66\n236 67\n' > probe-tmp/three.keys
-if ! $a2run --frames=10 --probe=probe/reckeys.probe --key-file=probe-tmp/three.keys \
+# --record-keys= silently writes nothing but its header line. The three keys
+# arrive on different frames, after the ROM is in its keyboard loop: keys that
+# arrive together collapse to the latest, as the latch does (see
+# record-latch-test.sh).
+printf '200000 65\n250000 66\n300000 67\n' > probe-tmp/three.keys
+if ! $a2run --frames=30 --probe=probe/reckeys.probe --key-file=probe-tmp/three.keys \
      --record-keys=probe-tmp/rec-kf.txt --probe-out=/dev/null > /dev/null; then
   echo "FAIL: --record-keys with --key-file= failed to run" >&2
   exit 1
@@ -1779,6 +1782,7 @@ if ! grep -qE '^[0-9]+ 65$' probe-tmp/rec-kf.txt || ! grep -qE '^[0-9]+ 66$' pro
 fi
 
 bash record-actions-test.sh "$bin"
+bash record-latch-test.sh "$bin"
 
 # --trace-keys must fire for every key source, --key-file= included, now that
 # push_key() is the single point all of them funnel through (see its

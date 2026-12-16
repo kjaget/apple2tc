@@ -240,6 +240,13 @@ stamp.
   place; without it, every key goes straight to the machine at arrival time
   and none is ever pending, so `record` finds nothing to release and is a
   no-op.
+- The latch rule holds while recording. A keystroke (live typing, a
+  cycle-stamped `--key-file=`) that arrives while the last pending entry is a
+  keystroke not yet released replaces it, latest wins, as the one-key latch
+  does; `record` then releases it as a press into the latch, not as type-ahead,
+  so the recording holds the keys a plain run takes and no others. A pending
+  host action is never replaced (the key is added after it). Typed text
+  (`--kbd-file=`) is staged and all of it kept.
 - Host actions (`256`/`257`, the drive 1/2 disk swaps, from `--key-file=` or
   F8/F9) are held in the same pending list, in order with the keys. While
   recording, `record` carries the swap out and writes `<stamp> 256|257`; a
@@ -429,7 +436,7 @@ All four are `a2host` options, so every front end that links it (`a2run`,
 | `--probe=<path>` | Load and compile a probe script. At most one per run — a second `--probe=` is "only one probe script may be loaded." |
 | `--probe-out=<path>` | Where a probe's `printf` output goes. Requires `--probe=`. |
 | `--probe-dump` | Compile the loaded script, print its bytecode to stdout, and exit — no simulation runs. Requires `--probe=`. |
-| `--record-keys=<path>` | Open `<path>` for writing; every `record <expr>` in the loaded script appends a `<stamp> <key>` line there, preceded by one `#` header line naming the probe script that defines the coordinate. Requires `--probe=` — "--record-keys requires --probe= to define the coordinate" otherwise, because with no probe there is nothing for `record` to be called from and the file would silently end up empty. Disk swaps (host actions `256`/`257`) are recorded too, stamped like keys, and carried out at the `record`. |
+| `--record-keys=<path>` | Open `<path>` for writing; every `record <expr>` in the loaded script appends a `<stamp> <key>` line there, preceded by one `#` header line naming the probe script that defines the coordinate. Requires `--probe=` — "--record-keys requires --probe= to define the coordinate" otherwise, because with no probe there is nothing for `record` to be called from and the file would silently end up empty. Keystrokes follow the latch rule (a burst between two `record`s records only its latest key). Disk swaps (host actions `256`/`257`) are recorded too, stamped like keys, and carried out at the `record`. |
 
 `--probe-dump` and `--probe-out=` without a preceding `--probe=` are both
 rejected regardless of argument order (checked once, after the whole command

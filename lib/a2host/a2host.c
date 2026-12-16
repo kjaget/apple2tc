@@ -100,7 +100,10 @@ static FILE *record_keys_file_ = NULL;
 /// loudly rather than silently.
 /// Entries above 255 are host actions (A2HOST_KEY_DISK1_TOGGLE/DISK2_TOGGLE),
 /// held in order with the keys and carried out, not pushed, at `record`.
-enum { PENDING_KEYS_MAX = A2_KBD_QUEUE_SIZE };
+/// Entries with PENDING_PRESSED set are keystrokes (pressed == true); they are
+/// released as presses into the latch, and a later one replaces an earlier one
+/// still pending at the end of the list. Entries without it are typed text.
+enum { PENDING_KEYS_MAX = A2_KBD_QUEUE_SIZE, PENDING_PRESSED = 0x8000 };
 static uint16_t pending_keys_[PENDING_KEYS_MAX];
 static unsigned pending_keys_count_ = 0;
 /// If set, write a per-frame hash of video state to this file.
@@ -659,7 +662,16 @@ static void pending_add(uint16_t ch) {
 static void key_arrives(uint8_t ch, bool pressed) {
   if (record_keys_file_) {
     // Held until the next `record`, not pushed now: see probe_record_keys.
-    pending_add(ch);
+    // A keystroke over an unreleased keystroke replaces it, as the latch
+    // would have; typed text and host actions are never replaced.
+    if (pressed) {
+      if (pending_keys_count_ != 0 && (pending_keys_[pending_keys_count_ - 1] & PENDING_PRESSED))
+        pending_keys_[pending_keys_count_ - 1] = PENDING_PRESSED | ch;
+      else
+        pending_add(PENDING_PRESSED | ch);
+    } else {
+      pending_add(ch);
+    }
     return;
   }
   if (pressed)
@@ -734,30 +746,13 @@ static void deliver_key_event(unsigned ch) {
   press_key((uint8_t)ch);
 }
 
-/// A live keystroke from the window.
+/// A live keystroke from the window. While recording, key_arrives() keeps at
+/// most one unreleased keystroke at the end of the pending list, the latest, so
+/// a burst typed between two probe firings records and replays as the latch
+/// would have held it. A pending host action (a disk swap) is never replaced:
+/// the key is added after it. Not recording, the key goes to the latch over
+/// whatever the program has not acknowledged.
 static void press_key_live(uint8_t ch) {
-  // While recording, at most one live key per `record` coordinate, and the
-  // latest one wins. Both halves matter. Keeping only one is what makes a
-  // burst typed between two probe firings replay as it recorded, since the
-  // replay delivers everything stamped on a coordinate at that coordinate;
-  // keeping the *latest* rather than the first is what the latch does, so the
-  // key that survives here is the key the machine would have been holding.
-  //
-  // Not recording there is no coordinate to collapse onto and no reason to
-  // drop anything: the key goes to the latch, over whatever the program has
-  // not acknowledged. Refusing it instead -- which is what this function did
-  // until the latch existed -- is what wedged the keyboard against a program
-  // that clears the strobe only for the keys it recognises.
-  // Nothing else can be holding pending_keys_ here: a2host_key_replay_active()
-  // makes the window ignore live keystrokes for the whole of a --key-file run,
-  // so the only pending key this can replace is an earlier live one. A
-  // pending host action (a disk swap) is never replaced: the key is added
-  // after it instead.
-  if (record_keys_file_ && pending_keys_count_ != 0 &&
-      pending_keys_[pending_keys_count_ - 1] < 256) {
-    pending_keys_[pending_keys_count_ - 1] = ch;
-    return;
-  }
   press_key(ch);
 }
 
@@ -892,10 +887,9 @@ void probe_deliver_keys(uint32_t now) {
 
 void probe_record_keys(uint32_t now) {
   for (unsigned i = 0; i != pending_keys_count_; ++i) {
-    // Released as type-ahead, not as presses, even though these were keys
-    // someone pressed: they all carry one coordinate now, and a press
-    // overwrites, so releasing them as presses would deliver only the last.
-    // Staging them keeps the whole burst, which is what the recording holds.
+    // Keystrokes (PENDING_PRESSED) are released as presses into the latch,
+    // the way a plain run takes them; key_arrives() already collapsed a burst
+    // to its latest key. Typed text is released as type-ahead, all kept.
     //
     // a2_io_push_key() can refuse: releasing up to PENDING_KEYS_MAX keys at
     // once can outrun however much io_'s staging queue has drained since the
@@ -904,13 +898,18 @@ void probe_record_keys(uint32_t now) {
     // ignored, to honor the same "a full queue drops the key loudly" promise
     // pending_keys_'s own comment makes -- and so a key that fails to land
     // is never written to the recording file as though it had.
-    if (pending_keys_[i] >= 256) {
+    uint16_t entry = pending_keys_[i];
+    bool pressed = (entry & PENDING_PRESSED) != 0;
+    entry &= ~PENDING_PRESSED;
+    if (entry >= 256) {
       // Host action: carried out now, at the probe's coordinate.
-      do_toggle_disk_image(pending_keys_[i] == A2HOST_KEY_DISK1_TOGGLE ? 0 : 1);
-      fprintf(record_keys_file_, "%u %u\n", now, (unsigned)pending_keys_[i]);
+      do_toggle_disk_image(entry == A2HOST_KEY_DISK1_TOGGLE ? 0 : 1);
+      fprintf(record_keys_file_, "%u %u\n", now, (unsigned)entry);
       continue;
     }
-    if (!a2_io_push_key(&io_, (uint8_t)pending_keys_[i])) {
+    if (pressed) {
+      a2_io_press_key(&io_, (uint8_t)entry);
+    } else if (!a2_io_push_key(&io_, (uint8_t)entry)) {
       fprintf(
           stderr,
           "FATAL: key queue full at `record`; %u key(s) did not fit\n",
@@ -918,7 +917,7 @@ void probe_record_keys(uint32_t now) {
       exit(2);
     }
     if (record_keys_file_)
-      fprintf(record_keys_file_, "%u %u\n", now, pending_keys_[i]);
+      fprintf(record_keys_file_, "%u %u\n", now, (unsigned)entry);
   }
   pending_keys_count_ = 0;
 }
