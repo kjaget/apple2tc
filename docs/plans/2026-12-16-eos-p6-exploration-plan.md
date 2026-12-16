@@ -1,6 +1,6 @@
 # P6: save, restore and directed exploration (detailed steps)
 
-Status (2026-12-16): proposed.
+Status (2026-12-16): done.
 
 This expands phase P6 of the
 [EOS understanding plan](2026-12-14-eos-understanding-plan.md) and follows
@@ -769,3 +769,82 @@ Checks: the four tests.
 * **Loading a saved game.** Old Game and Save Game are menu cells, so the
   explorer may select them; a save writes only into the in-memory disk of the
   state. Decoding the save format stays an open question of the parent plan.
+
+## 7. Results
+
+Exit criteria (section 5), checked by T12 from the knowledge base and the runs
+of T1-T11b:
+
+1. Met. `run-tests.sh` printed `Success!` at the baseline, after wave 1
+   (T1-T3), after wave 2 (T4, T5, with T6 and T7 merged), after wave 5 (T8,
+   T9) and after the T11/T11b merge (final). The four new tests passed in the
+   final run: `save-restore-test: OK`, `re-statefile-test: ok`,
+   `re-explore-test: ok`, and the `a2mcp` transcripts `boot-disk` and `state`.
+2. Met. `check-disks.sh` printed three `OK` lines after every knowledge-base
+   merge (`d1_boot.dsk`, `d2_archive.dsk`, `d3_mission.dsk`).
+3. Met. T1: restored frame hashes equal the reference at save frames 30, 200,
+   700 and 1000 on `dos33.dsk`. T6: `differ 0` for all 8 EOS roots (22
+   checkpoints for main, 514-630 per mission root).
+4. Met, with `-j 2` in place of `-j 4` on DOS 3.3. T5: `-j 1` and `-j 2` give
+   the same files; a `path` replay of node 8 (depth 3) gives the same state
+   hash. T7: 50 EOS runs from main, `-j 1` and `-j 4` give byte-identical
+   `runs.tsv` and `nodes.tsv`.
+5. (a) **Not met.** Of the `keys.tsv` screen ops, 33, 34, 61 and 5B are reached
+   only as op-08 handlers (`S` lines), never drawn as `D OP 00`. 44, 6A, 6B and
+   6E are never reached by exploration (44 and 6E are drawn in the `eos_menu_2`
+   recording, 6B in all seven mission recordings, 6A nowhere). (b) Met: 36 and
+   38 are newly drawn; `notes/explore.md` section 3 lists each op still not
+   drawn, but the reason for the 44, 6B and 6E misses is still open (section 5
+   of that note). (c) Met: round 5 of `$WORK/x` added 38 new code keys over
+   8,710 (0.44 %); 5 rounds ran. (d) Met: `notes/explore.md` section 2 has the
+   executed bytes before and after (d1 4,986 -> 5,344; d3 1,512 -> 2,146) and
+   the op lists with an executed BRK byte (152 -> 225).
+6. Met. All 9 `forces.tsv` rows are `observed`; no run of `$WORK/xf` was given
+   to `apple2tc`.
+7. Met. `git diff b998a6c..HEAD -- tools tests lib include | grep '^+' | grep
+   -niE 'eos|d1_boot|archive|mission'` prints no line.
+
+Commits (`git log --oneline b998a6c..HEAD`), by task:
+
+* T1: `f0406a9` (`--save-state`, `--restore`, `--snapshot-final`), `d2abbdc`
+  (doc: `--restore` skips keys the saving run delivered).
+* T2: `73658e2` (`statefile.py`), `a457a8e` (docstring follow-up).
+* T3: `18f4718` (exploration roots), `560ea12` (screens probe; roots not
+  written, see its report), `4053c40` (doc: root rule, 20 polls).
+* T4: `073c368` (doc: step 0, a2mcp disk boot), `710ce19` (`a2mcp` boot mounts
+  disks through `a2host`), `0481d71` (`a2mcp` `save_state` and `load_state`).
+* T5: `0f286f1` (`explore.py`).
+* T6: `e7ced43` (EOS roots and restore identity).
+* T7: `2c70980` (exploration exclusions), `53143a0` (doc: stop rules after the
+  pilot; T8 `--max-frames 12000`).
+* T8: `7e357a3` (exploration rounds).
+* T9: `7fdc1f4` (live variables to force), `42a5a7a` (`last_quarter` forces for
+  every limited mission).
+* T10: `2139d46` (forced exploration rounds).
+* T11: `a79f3ea` (exploration coverage), `e8a8cca` (doc: collects once),
+  `e4cd412` (exploration note, executed bytes and selected screens).
+* T11b: `bcb4049` (`coverage.py collect -j`, visits only flagged bytes, counts
+  not id sets), `8b6671a` and `7a1aa5b` (docs).
+* T12: this close-out commit (`docs: close P6 (P6 T12)`).
+
+What differed from the plan (each recorded in the plan as "changed" or "added
+after review"):
+
+* T3: the root rule is 20 polls, not 1000 (recordings type fast; about 1.25
+  polls a frame at the main-menu wait).
+* `--restore` skips only the keys the saving run delivered (3.2).
+* T4 step 0: `a2mcp` `boot` did not mount disks since `366409a`; fixed with
+  `a2host_set_disk_path`.
+* T7: the duplicate condition for 3-node sets was dropped. Same-screen nodes
+  differ in interpreter depth, `$E0`, the cursor and screen contents; only six
+  scratch ranges were justified, and they merge 2 of 193 nodes.
+* T8 and T10 use `--max-frames 12000` (one run used 3,103 of 6,000 frames).
+* T9 extended the `last_quarter` force to m02, m03 and m06 (live variables:
+  quarter `$0004` (1-based), mission quarters `$4039` (0 = no limit), stored
+  cash in the player records at `$7214 + $280*n` (big-endian tenths), working
+  copy of the selected player at `$F000`, cash `$F014`).
+* T11: `coverage.py collect` ran once, on a copy of the knowledge base, and the
+  result was copied into it.
+* T11b was added: `coverage.py collect -j`, a walk over flagged bytes only, and
+  counts instead of image-id sets. The first full collects ran the 48 GB
+  machine out of memory and it restarted.

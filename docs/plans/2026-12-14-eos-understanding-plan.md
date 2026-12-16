@@ -355,6 +355,25 @@ poll-stamped keys (`.pkeys`); `--fast` is not needed (headless runs are about
 
 ### P6. Directed exploration: snapshot, restore, fork
 
+Done (2026-12-16): see 2026-12-16-eos-p6-exploration-plan.md.
+
+* Restore is exact: on `dos33.dsk` the restored frame hashes equal the
+  reference at save frames 30, 200, 700 and 1000; on EOS every root's
+  checkpoints match (`differ 0`: 22 for main, 514-630 for each mission root).
+* `explore.py` gives the same files with `-j 1` and `-j 2` on DOS 3.3 (the test
+  uses `-j 2`) and with `-j 1` and `-j 4` on EOS (50 runs from main); a `path`
+  replay of node 8 reproduces its state hash.
+* Exploration of EOS: 25,025 runs over 8 roots in 5 rounds (12,684 nodes, 8,748
+  code keys; round 5 added 0.44 %), and 10,010 forced runs over 39 roots that
+  added 5 code keys. Screen ops: 36 and 38 are drawn for the first time; 33, 34
+  and 61 run only as handlers; 44, 6A, 6B and 6E are never reached. Exit
+  criterion 5(a) (every screen op of `keys.tsv` drawn) is not met.
+* Knowledge base: d1 executed bytes 4,986 -> 5,344 and d3 1,512 -> 2,146; the
+  `report` code counts are unchanged (24,333 and 14,393), as they come from
+  claims. The 9 forced rows in `forces.tsv` are `observed`, and no forced run
+  reached `apple2tc`. `coverage.py collect -j` takes 0.075 s an image (was 0.35 s),
+  and all 32,974 images in 3 min 12 s at `-j 16`.
+
 Exploration searches game states; it does not try every key sequence.
 
 * P6.1 **Machine-state save and restore** in `lib/a2host`: CPU, main RAM,

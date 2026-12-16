@@ -216,6 +216,52 @@ are in `N` places), and `no-snapshot` (no snapshot follows the read). The
 knowledge base's notes say which of these each game's sectors fall into, and
 why, as far as it is known.
 
+## Exploration
+
+Some questions need a state the program reaches only after a long sequence of
+keys: a late screen, a rare event, a large balance. Exploration saves a machine
+state, restores it, and runs keys from there, so each prefix of a key sequence
+is run once. The tools are `a2run --save-state`, `a2run --restore`,
+`statefile.py` (`hash`, `diff`, `peek`, `poke`) and `explore.py` (`root`,
+`run`, `path`, `export`, `summary`). `a2mcp` has `save_state` and `load_state`
+for an interactive session.
+
+* **Save at frame boundaries.** `--save-state=PATH` writes the machine state
+  after the last frame of the run. A restored run starts at that boundary:
+  `--restore=PATH` starts from the saved state instead of power-on, the frame
+  count starts again at 0, and the cycle count, disk state (head, motor, which
+  image is in which drive) and probe counters continue. A state saved in the
+  middle of a frame would not line up with the frames of the run that saved it,
+  so saves are only taken at the end of a frame.
+* **The probe counters are saved.** The input keys of a recording are stamped
+  by the count of key-poll reads, not by cycles (see the parent plan, P5). The
+  poll count is part of the machine state a key depends on, so a restored state
+  without it would deliver the next key at a different point. The explorer
+  keeps each node's poll count with its state file, and the key it delivers
+  next is stamped at least 20 polls after that count (the rule of the P6 root
+  step, `explore.py root`).
+* **Deduplicate states with exclusions.** `explore.py run` hashes each new state
+  (`statefile.py hash`) and treats an equal hash as a duplicate node. Before
+  hashing, the bytes of each range in the exclude files are zeroed
+  (`--exclude FILE`, repeatable). Use exclusions only for bytes the program
+  rewrites before it reads them, such as a dispatch pointer or a drawing scratch
+  byte, and write the reason and the evidence in the file. A wrong exclusion
+  (a byte that the program does read) merges two different states, so the
+  explorer stops at one of them and loses the coverage behind the other. It
+  cannot make a result wrong; it can only lose code and screens that would
+  have been found.
+* **Force by poking a saved state.** A state the game cannot reach by play is
+  made with `statefile.py poke STATE OUT ADDR=HEX ...`, which writes a changed
+  copy of a state; `--restore` of that copy then runs as any restored state.
+  Give each forced state its name, its bytes and its `observed` evidence (a run
+  that shows the poke has its effect), as in the knowledge base's `forces.tsv`.
+  Check each poke with `statefile.py peek` before the run.
+* **Keep forced runs out of `--run-data`.** A forced run starts from a state
+  that power-on play cannot reach, so `apple2tc --run-data` must get only runs
+  from power-on. Forced coverage goes into the knowledge base as its own
+  provenance (`explore:` rows, with the forced root's name) and is never
+  written to a recording that `apple2tc` reads.
+
 ## Images, access flags and static analysis
 
 Once the load map says where each sector went, the next questions are what the
