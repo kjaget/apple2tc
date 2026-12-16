@@ -562,6 +562,13 @@ of `explore-roots.tsv` (the commands of T6 step 1).
 5. Stop and report (no commit of step 2) if: a run takes more than 2 s; more than
    5% of runs are `timeout`; a `new` run used more than half of `--max-frames`;
    or step 3 still has more than 3 nodes for one screen, slot and cell.
+   (Changed after review, from the pilot's results: runs took 0.016 s, no
+   timeout, `-j 1` = `-j 4`; nodes with the same screen, `$66` and `$67` differ
+   in interpreter depth, `$E0`, cursor and screen contents, so they are
+   different states and the 3-node condition is dropped; the scratch ranges
+   that could be shown (`$34-$35`, draw scratch, `$C0-$C3`) merge 2 of 193
+   nodes and are committed as `inferred`; the largest `new` run used 3103 of
+   6000 frames, so T8 and T10 run with `--max-frames 12000`.)
 
 Checks: steps 3-5.
 
@@ -571,8 +578,9 @@ Checks: steps 3-5.
 
 **Reads:** `$KB/explore-roots.tsv`, `explore.py --help`.
 
-1. Round command (R): the pilot command of T7 with `--runs 5000` and both
-   exclude files, on `$WORK/x` (all roots).
+1. Round command (R): the pilot command of T7 with `--runs 5000`,
+   `--max-frames 12000` (changed after review, T7) and both exclude files, on
+   `$WORK/x` (all roots).
 2. Run R. After each round, `explore.py summary $WORK/x`; append a row `x R ...`
    to `$KB/explore-rounds.tsv` (3.5). Stop after the first round whose
    `new_code` is below 1% of its `code_before`, or after 10 rounds.
