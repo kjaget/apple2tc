@@ -690,11 +690,21 @@ the four tests that run `coverage.py` (`re-analysis-test.sh`,
 3. Measure on a copy of `$KB` with the explored images (`$WORK/work`): time
    for `-j 1` on 200 images and `-j 16` on all; outputs equal.
 4. Document `-j` (rule 4).
+5. (Added after review.) Images are already unique by content (`images.py`),
+   and merging near-identical ones would change the image counts of
+   `access.tsv`. A profile of 22 explored images showed `offset_map` takes
+   0.285 s of about 0.4 s per image: it builds a map of every byte of every
+   sector hit (about 1.07 M entries per image), and the merge looks up only
+   bytes with flags. Replace it, in the worker and in the `-j 1` path, by a
+   walk over the hits that visits only flagged bytes (and claimed places),
+   giving byte-identical `access.tsv`, `claims.tsv` and summary line. Measure
+   the time per image before and after with `-j 1`.
 
 Checks: the four tests.
 
 **Commit:** `tools/re/coverage.py`, the test, the guide;
-`re: coverage.py collect -j (P6 T11b)`.
+`re: coverage.py collect -j (P6 T11b)` (step 5 may be a second commit,
+`re: coverage.py collect visits only flagged bytes (P6 T11b)`).
 
 ### T12 (haiku): close P6
 
