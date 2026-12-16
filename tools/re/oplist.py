@@ -377,6 +377,7 @@ def cmd_patches(args):
 COLLECT_HEADER = ['disk', 'track', 'sector', 'offset', 'ram', 'length', 'ops', 'class',
                   'patched', 'refs', 'routine', 'name', 'confidence', 'evidence']
 HAND_COLUMNS = ('refs', 'routine', 'name')
+ZERO_PAGE_END = 0x0100
 
 
 def read_classes(path):
@@ -397,11 +398,13 @@ def read_classes(path):
 
 
 def read_list_image(prefix, bank, lens, sources):
-    """Lists of one image and bank: {ram label: [start, ops, length, observed, brk]}.
+    """Lists of one image and bank: {ram label: entry}.
 
-    sources maps 'scan' and 'reach' to the file to read (or None). A list is
-    kept only if walk() decodes it to the terminator. observed is true when the
-    BRK byte has an X flag in this image.
+    An entry has start, ops (op bytes), offsets (each op's offset from start),
+    length, bytes (the list's bytes, start to terminator inclusive), observed
+    (the BRK byte has an X flag in this image) and brk. sources maps 'scan' and
+    'reach' to the file to read (or None). A list is kept only if walk() decodes
+    it to the terminator.
     """
     lists = {}
     view = read_view(prefix, bank)
@@ -409,14 +412,20 @@ def read_list_image(prefix, bank, lens, sources):
     def add(start, observed):
         records, stop, pos, _op = walk(view, start, 0xFF, lens)
         if stop != 'end':
-            return False
-        ops = [value for _addr, value, _arg in records]
+            return
         key = label(start, bank)
         if key in lists:
-            lists[key][3] = lists[key][3] or observed
-        else:
-            lists[key] = [start, ops, pos - start + 1, observed, start - 1]
-        return True
+            lists[key]['observed'] = lists[key]['observed'] or observed
+            return
+        lists[key] = {
+            'start': start,
+            'ops': [value for _addr, value, _arg in records],
+            'offsets': [addr - start for addr, _value, _arg in records],
+            'length': pos - start + 1,
+            'bytes': bytes(view.mem[start:pos + 1]),
+            'observed': observed,
+            'brk': start - 1,
+        }
 
     if sources.get('reach'):
         header, rows = kb.read_tsv(sources['reach'])
@@ -428,11 +437,11 @@ def read_list_image(prefix, bank, lens, sources):
             if len(row) <= max(kind_col, start_col, end_col) or row[kind_col] != 'oplist':
                 continue
             start, end_addr = int(row[start_col], 16), int(row[end_col], 16)
-            records, stop, pos, _op = walk(view, start, 0xFF, lens)
+            _records, stop, pos, _op = walk(view, start, 0xFF, lens)
             if stop == 'end' and pos == end_addr:
                 add(start, view.has_x(start - 1))
     if sources.get('scan'):
-        for brk, ram, _length in read_scan(sources['scan']):
+        for _brk, ram, _length in read_scan(sources['scan']):
             add(ram, True)
     return lists
 
@@ -456,8 +465,15 @@ def read_patch_rows(path, bank):
     return patched
 
 
+def location_key(disk, track, sector, offset, ram, length):
+    """The identity of a row for the hand columns: location plus length."""
+    if disk != '-':
+        return ('c', disk, track, sector, offset, length)
+    return ('r', ram, length)
+
+
 def read_hand_columns(path):
-    """{identity: (refs, routine, name)} of an existing oplists.tsv, or {}."""
+    """{location key: (refs, routine, name)} of an existing oplists.tsv, or {}."""
     if not os.path.exists(path):
         return {}
     header, rows = kb.read_tsv(path)
@@ -465,26 +481,55 @@ def read_hand_columns(path):
         kb.die(f'error: {path}: header is not the one in section 3.1', 2)
     hand = {}
     for row in rows:
-        values = dict(zip(header, row))
-        if values['disk'] != '-':
-            key = ('c', values['disk'], values['track'], values['sector'], values['offset'])
-        else:
-            key = ('r', values['ram'])
-        hand[key] = tuple(values[name] for name in HAND_COLUMNS)
+        v = dict(zip(header, row))
+        key = location_key(v['disk'], v['track'], v['sector'], v['offset'], v['ram'], v['length'])
+        hand[key] = tuple(v[name] for name in HAND_COLUMNS)
     return hand
 
 
-def disk_coordinate(hits, region, offset):
-    """(disk, track, sector, offset) of the byte at region offset, or None.
-
-    Only full hits count. None also when no coordinate or more than one.
-    """
-    found = set()
+def hit_index(hits):
+    """{(region, offset >> 8): [hits]} so that a byte's covering hits are found quickly."""
+    index = {}
     for hit in hits:
-        if hit.region == region and hit.offset <= offset < hit.offset + kb.SECTOR_SIZE:
-            found.add((hit.disk, f'{hit.track:02X}', f'{hit.sector:02X}',
-                       f'{offset - hit.offset:02X}'))
-    return found.pop() if len(found) == 1 else None
+        index.setdefault((hit.region, hit.offset >> 8), []).append(hit)
+    return index
+
+
+def locate(index, region, offset):
+    """The disk location (disk, track, sector, offset) of one RAM byte, or None.
+
+    A unique full hit covering the byte gives the location. Without one, quarter
+    hits covering it must agree on one sector placement. Otherwise None.
+    """
+    covering = []
+    for bucket in {max(offset - (kb.SECTOR_SIZE - 1), 0) >> 8, offset >> 8}:
+        for hit in index.get((region, bucket), []):
+            if hit.offset <= offset < hit.offset + kb.SECTOR_SIZE:
+                covering.append(hit)
+
+    def places(kind):
+        return {(hit.disk, f'{hit.track:02X}', f'{hit.sector:02X}',
+                 f'{offset - hit.offset:02X}')
+                for hit in covering if hit.kind == kind}
+
+    full = places('full')
+    if len(full) == 1:
+        return full.pop()
+    if full:
+        return None
+    quarter = places('quarter')
+    if len(quarter) == 1:
+        return quarter.pop()
+    return None
+
+
+def region_of(start, bank):
+    """(region, offset in the region) of a CPU address, for the bank it was read in."""
+    if start < ROM_START:
+        return 'main', start
+    if start < HIGH_START:
+        return ('lc1' if bank == 1 else 'lc2'), start - ROM_START
+    return 'hi', start - HIGH_START
 
 
 def cmd_collect(args):
@@ -492,17 +537,19 @@ def cmd_collect(args):
     classes = read_classes(os.path.join(args.kb, 'ops.tsv'))
     disk_order = {row[0]: index for index, row in enumerate(loadmap.read_disks(args.kb))}
     try:
-        header, image_rows = kb.read_tsv(os.path.join(args.kb, 'images.tsv'))
+        _header, image_rows = kb.read_tsv(os.path.join(args.kb, 'images.tsv'))
     except OSError:
         kb.die(f'error: cannot read {args.kb}/images.tsv', 2)
     sectors = provenance.disk_sectors(args.kb, args.disks)
 
-    # identity -> merged row; the first image (images.tsv order) fixes ram and evidence.
-    merged = {}
+    # A group is one row: the same location, length and op offsets. Its variants
+    # (images, banks) may differ in bytes; differing op bytes become '?'.
+    groups = {}
+    zero_page = set()
     for image_row in image_rows:
         image = image_row[0]
         prefix = os.path.join(args.work, image)
-        hits = None
+        index = None
         for bank in (1, 2):
             sources = {}
             for kind in ('scan', 'reach'):
@@ -515,49 +562,71 @@ def cmd_collect(args):
             patch_path = f'{prefix}.b{bank}.patches.tsv'
             if os.path.exists(patch_path):
                 patched = read_patch_rows(patch_path, bank)
-            if lists and hits is None:
+            if lists and index is None:
                 regions = provenance.read_regions(prefix)
-                hits = provenance.find_sectors(regions, sectors)
-                hits = [hit for hit in hits if hit.kind == 'full']
-            for ram, (start, ops, length, observed, _brk) in lists.items():
-                region = 'main' if start < ROM_START else (
-                    ('lc1' if bank == 1 else 'lc2') if start < HIGH_START else 'hi')
-                base = {'main': 0, 'lc1': ROM_START, 'lc2': ROM_START, 'hi': HIGH_START}[region]
-                coordinate = disk_coordinate(hits, region, start - base)
-                key = ('c',) + coordinate if coordinate else ('r', ram)
-                if key not in merged:
-                    merged[key] = {'ram': ram, 'ops': ops, 'length': length,
-                                   'observed': observed, 'images': [], 'patched': set(),
-                                   'coordinate': coordinate}
-                row = merged[key]
-                if row['ops'] != ops or row['length'] != length:
-                    kb.die(f'error: {image} list {ram} differs from an earlier image', 2)
-                row['observed'] = row['observed'] or observed
-                if image not in row['images']:
-                    row['images'].append(image)
-                row['patched'] |= patched.get(ram, set())
+                index = hit_index(provenance.find_sectors(regions, sectors))
+            for ram, entry in lists.items():
+                if entry['start'] < ZERO_PAGE_END:
+                    zero_page.add(ram)
+                    continue
+                region, offset = region_of(entry['start'], bank)
+                spot = locate(index, region, offset)
+                location = ('c',) + spot if spot else ('r', ram)
+                length = entry['length']
+                key = (location, length, tuple(entry['offsets']))
+                if key not in groups:
+                    groups[key] = {'ram': ram, 'location': location, 'length': length,
+                                   'ops': [set() for _ in entry['ops']],
+                                   'bytes': [set() for _ in range(length)],
+                                   'observed': False, 'images': [], 'patched': set()}
+                group = groups[key]
+                group['observed'] = group['observed'] or entry['observed']
+                if image not in group['images']:
+                    group['images'].append(image)
+                for i, value in enumerate(entry['ops']):
+                    group['ops'][i].add(value)
+                for i, value in enumerate(entry['bytes']):
+                    group['bytes'][i].add(value)
+                group['patched'] |= patched.get(ram, set())
 
     hand = read_hand_columns(os.path.join(args.kb, 'oplists.tsv'))
     out = []
-    for key, row in merged.items():
-        ops = row['ops']
-        coordinate = row['coordinate']
-        disk, track, sector, offset = coordinate if coordinate else ('-', '-', '-', '-')
-        images = row['images']
+    for group in groups.values():
+        location = group['location']
+        if location[0] == 'c':
+            disk, track, sector, offset = location[1:]
+        else:
+            disk, track, sector, offset = '-', '-', '-', '-'
+        ops = [next(iter(s)) if len(s) == 1 else None for s in group['ops']]
+        ops_text = ','.join(f'{op:02X}' if op is not None else '?' for op in ops)
+        classes_of = sorted({classes.get(op, '-') for op in ops if op is not None})
+        differ = {i for i, s in enumerate(group['bytes']) if len(s) > 1}
+        patched = sorted(group['patched'] | differ)
+        patched_text = ','.join(f'{value:02X}' for value in patched) or '-'
+        images = group['images']
         evidence = f'oplist:{images[0]}' + (f',+{len(images) - 1}' if len(images) > 1 else '')
-        patched = ','.join(f'{value:02X}' for value in sorted(row['patched'])) or '-'
-        classes_of = sorted({classes.get(op, '-') for op in ops})
+        length = str(group['length'])
+        key = location_key(disk, track, sector, offset, group['ram'], length)
         hand_values = hand.get(key, ('-', '-', '-'))
-        out.append([disk, track, sector, offset, row['ram'], str(row['length']),
-                    ','.join(f'{op:02X}' for op in ops), ','.join(classes_of), patched,
-                    *hand_values, 'observed' if row['observed'] else 'inferred', evidence])
-    out.sort(key=lambda r: (0, disk_order[r[0]], int(r[1], 16), int(r[2], 16), int(r[3], 16))
-             if r[0] != '-' else (1, 0, 0, 0, r[4]))
+        out.append([disk, track, sector, offset, group['ram'], length, ops_text,
+                    ','.join(classes_of) or '-', patched_text, *hand_values,
+                    'observed' if group['observed'] else 'inferred', evidence])
+
+    def sort_key(row):
+        if row[0] != '-':
+            return (0, disk_order[row[0]], int(row[1], 16), int(row[2], 16),
+                    int(row[3], 16), int(row[5]))
+        return (1, 0, 0, 0, row[4], int(row[5]))
+
+    out.sort(key=sort_key)
     kb.write_tsv(os.path.join(args.kb, 'oplists.tsv'), COLLECT_HEADER, out)
     observed = sum(1 for r in out if r[12] == 'observed')
     with_coord = sum(1 for r in out if r[0] != '-')
-    print(f'oplist: {len(out)} lists, {observed} observed, {with_coord} with a disk coordinate',
-          file=sys.stderr)
+    print(f'oplist: {len(out)} rows ({observed} observed, {len(out) - observed} inferred), '
+          f'{with_coord} with a disk location', file=sys.stderr)
+    if zero_page:
+        print(f'oplist: skipped {len(zero_page)} zero-page lists (starts at $0000-$00FF)',
+              file=sys.stderr)
     return 0
 
 

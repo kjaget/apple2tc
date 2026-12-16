@@ -415,10 +415,13 @@ cmp "$t5/kb/ops.tsv" "$t5/first" || fail "T5: second run changed ops.tsv"
 # --- T5 (end) ---
 
 # --- T8: collect ---
-# Synthetic knowledge base and work directory: one disk whose track 0 sector 0
-# is copied to $2000 (so a list at $2010 has a disk coordinate); a list at
-# $1000 in RAM only (BRK at $0FFF, X flag); a static list at $3000 (reach row,
-# BRK at $2FFF without X); a list with op 5D (len_min -) at $5000.
+# Synthetic knowledge base and work directory. Disk d1: track 0 sector 0 is
+# copied to $2000 (full hit: a list at $2010 has a disk location); sector 1 is
+# copied to $2400 with its first quarter changed (quarter hit: a list at $2480
+# has one). Image Itest8: a list at $1000 (RAM only, BRK at $0FFF, X), a static
+# list at $3000 (reach row), a list with op 5D (len_min -) at $5000, and a
+# zero-page list at $0010 (BRK at $000F). Image Itest8b: the list at $1000 has
+# op 19 instead of 18 (a patched op byte), the list at $3000 has length 6.
 python3 - "$re" "$tmp" <<'T8' || fail "T8: collect checks"
 import hashlib
 import os
@@ -451,107 +454,117 @@ def tsv(path, rows):
             f.write('\t'.join(row) + '\n')
 
 
-# Disk: all zero except track 0 sector 0 (non-uniform).
 disk = bytearray(143360)
-sector = bytearray((i * 7 + 3) & 0xFF for i in range(256))
-sector[0x0F] = 0x00  # BRK
-sector[0x10:0x17] = bytes([0x18, 0x16, 0x05, 0x0D, 0x01, 0x02, 0xFF])
-disk[0:256] = sector
+sector0 = bytearray((i * 7 + 3) & 0xFF for i in range(256))
+sector0[0x0F] = 0x00
+sector0[0x10:0x17] = bytes([0x18, 0x16, 0x05, 0x0D, 0x01, 0x02, 0xFF])
+sector1 = bytearray((i * 5 + 1) & 0xFF for i in range(256))
+sector1[0x7F] = 0x00
+sector1[0x80:0x84] = bytes([0x18, 0x16, 0x05, 0xFF])
+disk[0:256] = sector0
+disk[256:512] = sector1
 disk_path = os.path.join(tmp, 'd1.dsk')
 write(disk_path, bytes(disk))
 tsv(os.path.join(kbd, 'disks.tsv'), [
     ['disk', 'file', 'bytes', 'sha256', 'format'],
     ['d1', 'd1.dsk', str(len(disk)), hashlib.sha256(bytes(disk)).hexdigest(), 'dsk-dos33'],
 ])
-tsv(os.path.join(kbd, 'images.tsv'), [['image', 'main_hash'], ['Itest8', '-']])
+tsv(os.path.join(kbd, 'images.tsv'), [['image', 'main_hash'], ['Itest8', '-'], ['Itest8b', '-']])
 tsv(os.path.join(kbd, 'ops.tsv'), [
     ['op', 'count', 'len_min', 'class', 'name', 'confidence'],
     ['18', '1', '1', 'draw', 'one', 'observed'],
+    ['19', '1', '1', 'menu', 'alt', 'observed'],
     ['16', '1', '2', 'text', 'two', 'observed'],
     ['0D', '1', '3', 'store', 'three', 'observed'],
     ['5D', '0', '-', 'store', 'nolen', 'hypothesis'],
 ])
+ops = os.path.join(kbd, 'ops.tsv')
 
-# RAM: $2000 is the disk sector; $1000 holds 18 16 09 FF; $3000 holds 18 16 05 FF.
 ram = bytearray(0x10000)
-ram[0x2000:0x2100] = sector
+ram[0x2000:0x2100] = sector0
+ram[0x2400:0x2500] = sector1
+ram[0x2400:0x2440] = bytes(range(0x40))  # first quarter of the copy changed
 ram[0x1000:0x1004] = bytes([0x18, 0x16, 0x09, 0xFF])
 ram[0x3000:0x3004] = bytes([0x18, 0x16, 0x05, 0xFF])
 ram[0x0FFF] = 0x00
 ram[0x2FFF] = 0x00
 ram[0x4FFF] = 0x00
+ram[0x247F] = 0x00
 ram[0x5000:0x5002] = bytes([0x5D, 0xFF])
+ram[0x000F] = 0x00
+ram[0x0010:0x0012] = bytes([0x18, 0xFF])
 acc = bytearray(0x10000)
-for addr in (0x0FFF, 0x200F, 0x4FFF):
+for addr in (0x0FFF, 0x200F, 0x4FFF, 0x247F, 0x000F):
     acc[addr] |= 1  # X
-for addr in (0x2012,):
-    acc[addr] |= 4  # W: the list's argument byte 05 at $2012 is written
-prefix = os.path.join(work, 'Itest8')
-write(prefix + '.ram', bytes(ram))
-write(prefix + '.lc', bytes(0x4000))
-write(prefix + '.acc', bytes(acc))
-tsv(prefix + '.b1.reach.tsv', [
+acc[0x2012] |= 4  # W: the list's argument byte at $2012 is written
+prefix_a = os.path.join(work, 'Itest8')
+write(prefix_a + '.ram', bytes(ram))
+write(prefix_a + '.lc', bytes(0x4000))
+write(prefix_a + '.acc', bytes(acc))
+tsv(prefix_a + '.b1.reach.tsv', [
     ['kind', 'start', 'end', 'note'],
     ['oplist', '3000', '3003', '2 ops'],
 ])
 
-ops = os.path.join(kbd, 'ops.tsv')
-# 5D has no known length: the list stops there as unknown.
-decode = run('decode', '--image', prefix, '--bank', '1', '--ops', ops, '--addr', '5000',
-             ok=False)
-if decode.returncode != 2 or decode.stdout.strip() != 'unknown 5000 5D':
-    raise SystemExit(f'T8: decode over a - row gave {decode.returncode} {decode.stdout!r}')
-# A list at $1000 decodes to its end.
-decode = run('decode', '--image', prefix, '--bank', '1', '--ops', ops, '--addr', '1000')
-if decode.stdout.splitlines()[-1] != 'end 1003':
-    raise SystemExit(f'T8: decode at $1000 gave {decode.stdout!r}')
+# Image B: op 18 at $1000 is 19; the list at $3000 is 18 16 05 16 01 FF, X-flagged.
+ram_b = bytearray(ram)
+ram_b[0x1000] = 0x19
+ram_b[0x3000:0x3006] = bytes([0x18, 0x16, 0x05, 0x16, 0x01, 0xFF])
+acc_b = bytearray(acc)
+acc_b[0x2FFF] |= 1
+prefix_b = os.path.join(work, 'Itest8b')
+write(prefix_b + '.ram', bytes(ram_b))
+write(prefix_b + '.lc', bytes(0x4000))
+write(prefix_b + '.acc', bytes(acc_b))
 
-for bank in ('1',):
-    run('scan', '--image', prefix, '--bank', bank, '--ops', ops,
-        '--out', f'{prefix}.b{bank}.scan.tsv')
-    run('patches', '--image', prefix, '--bank', bank, '--ops', ops,
-        '--scan', f'{prefix}.b{bank}.scan.tsv', '--reach', f'{prefix}.b{bank}.reach.tsv',
-        '--out', f'{prefix}.b{bank}.patches.tsv')
-
-with open(f'{prefix}.b1.scan.tsv') as f:
+# A 5D list is not a row; the list at $1000 is scanned in both banks (one row).
+for image, banks in (('Itest8', (1, 2)), ('Itest8b', (1, 2))):
+    prefix = os.path.join(work, image)
+    for bank in banks:
+        run('scan', '--image', prefix, '--bank', str(bank), '--ops', ops,
+            '--out', f'{prefix}.b{bank}.scan.tsv')
+    args = ['patches', '--image', prefix, '--bank', '1', '--ops', ops,
+            '--scan', f'{prefix}.b1.scan.tsv', '--out', f'{prefix}.b1.patches.tsv']
+    if os.path.exists(f'{prefix}.b1.reach.tsv'):
+        args += ['--reach', f'{prefix}.b1.reach.tsv']
+    run(*args)
+with open(f'{prefix_a}.b1.scan.tsv') as f:
     scan_text = f.read()
-if 'unknown:5D' not in scan_text or 'ok' not in scan_text:
+if 'unknown:5D' not in scan_text or '\tok' not in scan_text:
     raise SystemExit('T8: scan did not give ok and unknown:5D rows')
 
-kb_ops_before = open(ops).read()
 run('collect', '--kb', kbd, '--work', work, f'd1={disk_path}')
 out = os.path.join(kbd, 'oplists.tsv')
 with open(out) as f:
     lines = f.read().splitlines()
 header = lines[0].split('\t')
-if header != ['disk', 'track', 'sector', 'offset', 'ram', 'length', 'ops', 'class', 'patched',
-              'refs', 'routine', 'name', 'confidence', 'evidence']:
+if header != ['disk', 'track', 'sector', 'offset', 'ram', 'length', 'ops', 'class',
+              'patched', 'refs', 'routine', 'name', 'confidence', 'evidence']:
     raise SystemExit(f'T8: header {header}')
 rows = [dict(zip(header, line.split('\t'))) for line in lines[1:]]
-if len(rows) != 3:
-    raise SystemExit(f'T8: expected 3 lists, got {len(rows)}: {lines}')
-disk_row, ram_1000, ram_3000 = rows[0], rows[1], rows[2]
-expect_disk = {'disk': 'd1', 'track': '00', 'sector': '00', 'offset': '10', 'ram': '2010',
-               'length': '7', 'ops': '18,16,0D', 'class': 'draw,store,text', 'patched': '02',
-               'refs': '-', 'routine': '-', 'name': '-', 'confidence': 'observed',
-               'evidence': 'oplist:Itest8'}
-for key, value in expect_disk.items():
-    if disk_row[key] != value:
-        raise SystemExit(f'T8: disk row {key} is {disk_row[key]!r}, want {value!r}')
-expect_1000 = {'disk': '-', 'ram': '1000', 'length': '4', 'ops': '18,16',
-               'class': 'draw,text', 'patched': '-', 'confidence': 'observed'}
-for key, value in expect_1000.items():
-    if ram_1000[key] != value:
-        raise SystemExit(f'T8: ram row {key} is {ram_1000[key]!r}, want {value!r}')
-expect_3000 = {'disk': '-', 'ram': '3000', 'length': '4', 'ops': '18,16',
-               'confidence': 'inferred'}
-for key, value in expect_3000.items():
-    if ram_3000[key] != value:
-        raise SystemExit(f'T8: static row {key} is {ram_3000[key]!r}, want {value!r}')
-if any('5D' in line.split('\t')[6] for line in lines[1:]):
+got = [(r['disk'], r['ram'], r['length'], r['ops'], r['class'], r['patched'], r['confidence'])
+       for r in rows]
+want = [
+    ('d1', '2010', '7', '18,16,0D', 'draw,store,text', '02', 'observed'),
+    ('d1', '2480', '4', '18,16', 'draw,text', '-', 'observed'),
+    ('-', '1000', '4', '?,16', 'text', '00', 'observed'),
+    ('-', '3000', '4', '18,16', 'draw,text', '-', 'inferred'),
+    ('-', '3000', '6', '18,16,16', 'draw,text', '-', 'observed'),
+]
+if got != want:
+    raise SystemExit(f'T8: rows {got}\nwant {want}')
+if (rows[1]['track'], rows[1]['sector'], rows[1]['offset']) != ('00', '01', '80'):
+    raise SystemExit(f'T8: quarter-hit location is {rows[1]}')
+if rows[0]['evidence'] != 'oplist:Itest8,+1':
+    raise SystemExit(f'T8: disk row evidence {rows[0]["evidence"]!r}')
+if rows[2]['evidence'] != 'oplist:Itest8,+1' or rows[3]['evidence'] != 'oplist:Itest8':
+    raise SystemExit('T8: evidence of the ram rows is wrong')
+if any('5D' in r['ops'] for r in rows):
     raise SystemExit('T8: a list with op 5D was written')
-
-# Hand columns survive a second run; the output is the same bytes.
+if 'skipped 1 zero-page' not in run('collect', '--kb', kbd, '--work', work,
+                                    f'd1={disk_path}').stderr:
+    raise SystemExit('T8: the zero-page list was not skipped and counted')
+# Hand columns are keyed by location and length; a second run keeps them and the bytes.
 fields = lines[1].split('\t')
 fields[header.index('refs')] = 'call at 2000'
 fields[header.index('routine')] = 'sub_x'
@@ -559,14 +572,13 @@ fields[header.index('name')] = 'name_x'
 lines[1] = '\t'.join(fields)
 with open(out, 'w') as f:
     f.write('\n'.join(lines) + '\n')
+run('collect', '--kb', kbd, '--work', work, f'd1={disk_path}')
 first = open(out, 'rb').read()
 run('collect', '--kb', kbd, '--work', work, f'd1={disk_path}')
 if open(out, 'rb').read() != first:
-    raise SystemExit('T8: collect is not idempotent or lost the hand columns')
-if '\tcall at 2000\tsub_x\tname_x\t' not in open(out).read():
+    raise SystemExit('T8: collect is not idempotent')
+if '\tcall at 2000\tsub_x\tname_x\t' not in first.decode():
     raise SystemExit('T8: hand columns were not kept')
-if open(ops).read() != kb_ops_before:
-    raise SystemExit('T8: collect changed ops.tsv')
 print('collect checks passed')
 T8
 # --- T8 (end) ---
