@@ -102,9 +102,12 @@ mapped to the op list in `oplists.tsv`). It is **not** "almost all from
 | B7D2 | 2, B7E9 1 | B7B8 (screen_30) |
 
 The first calls of the run are from `$43B8` and `$43C6` (calls 1 and 2). The
-call counts of `$93F8`, `$EB03` and `$EB17` are loops that run until a key or
-a time-out, so the number of calls (and therefore the state) at a given point
-depends on how many passes the loop made.
+op list at `$93F8` runs once per pass of op 08's key poll, so its call count
+(and therefore the state) at a given point depends on how many passes the
+poll made before the key. `$EB03` and `$EB17` do not read the keyboard (P5
+T6): each draws a number below 100 as a probability test per cell, in a loop
+over 28 cells (`$82` up to `$1C`) of `menu_loading`. How many times that
+routine runs between two keys is not established here.
 
 ## 4. For the C++
 
@@ -113,8 +116,8 @@ depends on how many passes the loop made.
   `step` of `analysis/rng.py` (8-bit adds and shifts, 32-bit multiply and
   divide, binary mode, carry on entry 0).
 * The state at each checkpoint must be **recorded** with the checkpoint (5
-  bytes `$A9B9-$A9BD`, `rng_state` in `vars.tsv`): the loops at `$EB03`,
-  `$EB17` and `$93F8` consume it at a rate that depends on timing, so a rule
+  bytes `$A9B9-$A9BD`, `rng_state` in `vars.tsv`): the poll at `$93F8`
+  consumes it once per pass, a number set by when a key arrives, so a rule
   function cannot be replayed from the inputs alone, only from the state
   of the checkpoint.
 * No reseed is needed: the initial value is the constant above.
