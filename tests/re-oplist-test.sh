@@ -285,6 +285,32 @@ want_report = ('d1: read_nonuniform=256 claimed=14 code=12 oplist=10 data=2 text
                'record=0 sig=0 unclaimed=242\n')
 if buf.getvalue() != want_report:
     fail('report line', repr(buf.getvalue()))
+# A list that decodes on a run that ends in a bad op: no oplist row (the run is bad).
+# Routine at $0320 (X) JSR $3000; $3000 is BRK, its list $3001: 18 16 05 FF, then
+# $3005 = 02 (illegal). The run is bad, so the list is not a row; the bad op is.
+bad_ram = bytearray(0x10000)
+put(bad_ram, 0x0320, [0x20, 0x00, 0x30, 0x60])
+put(bad_ram, 0x3000, [0x00, 0x18, 0x16, 0x05, 0xFF, 0x02])
+bad_acc = bytearray(0x10000)
+bad_acc[0x0320] = 1
+bad_acc[0x3000] = 1
+bad_prefix = os.path.join(tmp, 'syn3bad')
+with open(bad_prefix + '.ram', 'wb') as f:
+    f.write(bytes(bad_ram))
+with open(bad_prefix + '.lc', 'wb') as f:
+    f.write(bytes(0x4000))
+with open(bad_prefix + '.acc', 'wb') as f:
+    f.write(bytes(bad_acc))
+bad_out = os.path.join(tmp, 'badpath3.tsv')
+result = subprocess.run([sys.executable, REACH, '--image', bad_prefix, '--out', bad_out,
+                         '--oplists', OPS], capture_output=True, text=True)
+if result.returncode != 0:
+    fail('reach exit on the bad-path image', result.returncode, result.stderr)
+bad_text = open(bad_out, encoding='utf-8').read()
+if 'oplist\t3001' in bad_text or 'oplist-bad' in bad_text:
+    fail('an oplist row on a bad path', repr(bad_text))
+if 'bad-op\t3005\t3005' not in bad_text:
+    fail('the bad op is not reported', repr(bad_text))
 print('reach --oplists: checks passed', file=sys.stderr)
 T3
 # --- T3 (end) ---

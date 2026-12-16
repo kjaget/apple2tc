@@ -164,6 +164,7 @@ class Tracer:
         traced; with keep_bad every instruction is claimed and the targets traced.
         """
         view = self.view
+        self.run_oplists = []  # oplist rows of this run, kept only if the run is good
         run = []      # (addr, Inst, kind) of each instruction of the run
         calls = []    # (target, origin) of each JSR of the run, traced if the run is good
         bad_at = None
@@ -228,11 +229,14 @@ class Tracer:
             break
 
         if bad_at is None or self.keep_bad:
+            self.rows.extend(self.run_oplists)
             for pc, inst, kind in run:
                 self.claim(pc, inst.size, kind)
             for target, origin_addr in calls:
                 self.push(target, None, origin_addr)
             return
+        # A run that ends in a bad op: its op lists are not rows (their bytes are
+        # unclaimed like the rest of the run; the BRK is not followed).
         for pc, inst, kind in run:
             if kind == 'obs':
                 self.claim(pc, inst.size, kind)
@@ -243,6 +247,7 @@ class Tracer:
 
         A list that does not decode gets an oplist-bad row (ADDR is the BRK, the reason
         names the op or the overrun) and None, so the BRK is handled as without the option.
+        A list that decodes gives an oplist row only if its run turns out good (see visit).
         """
         if self.oplists is None:
             return None
@@ -250,7 +255,7 @@ class Tracer:
         start = brk + 1
         records, stop, pos, op = oplist.walk(self.view, start, end_byte, lens)
         if stop == 'end':
-            self.rows.append(('oplist', start, pos, f'{len(records)} ops'))
+            self.run_oplists.append(('oplist', start, pos, f'{len(records)} ops'))
             return pos
         if stop == 'unknown':
             why = f'unknown op {op:02X} at {pos:04X}'
