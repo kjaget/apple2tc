@@ -194,8 +194,10 @@ swapped out are lost, as they are today.
   count, disks, keyboard and probe counters continue from the file (a counter
   the script does not declare is ignored; a declared counter the file does not
   have keeps its initial value and is named in one line on stderr). Keys from
-  `--key-file` that are delivered by cycle stamp and are stamped at or before
-  the restored cycle count are skipped; keys delivered by a probe's `key` are
+  `--key-file` that are delivered by cycle stamp and were already delivered in
+  the run that saved (stamped at or before its last key delivery, the start of
+  its last frame, kept in `HOST`; changed after review, T1: a key stamped inside
+  the last frame was not delivered yet) are skipped; keys delivered by a probe's `key` are
   not filtered (the caller gives only the keys still to come). `--restore` with
   `--collect` exits 2.
 * `--snapshot-final`: with `--snapshot-frames` and `--snapshot-dir`, also write
