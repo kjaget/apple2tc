@@ -374,6 +374,22 @@ section 3.1 above (pasted); the two op tables of `notes/screens.md` and
    section 3.1, from the scan, reach and patches outputs; idempotent; keeps hand
    columns). This is a tool change: add it with a test (section `# --- T8:
    collect ---`) and commit it first.
+4a. (Added after review, 2026-12-15: one RAM address holds different lists in
+   different images: patched op bytes such as `$98F4` `BRK xx FF` with 13
+   screen ops, lists built in zero page, different high-RAM parts.) `collect`
+   rows:
+   1. Location = disk coordinate: a unique full hit, or quarter hits that agree
+      on one sector placement covering the address. Otherwise `ram`, with the
+      `:1`/`:2` suffix only in `$D000-$DFFF` (a main-RAM list scanned in both
+      banks is one list).
+   2. Variants at one location with the same length and op offsets are one
+      row. Offsets whose bytes differ between images are added to `patched`; a
+      differing op byte is written `?` in `ops`.
+   3. A different length or different op offsets is its own row.
+   4. Hand columns are keyed by location and length; sort ties by length.
+   5. The zero-page lists (`$00F0-$00FD`, built at run time) are not rows; the
+      report lists them with that reason. In the tool this is general: lists
+      that start in page zero are skipped and counted on stderr.
 5. `coverage.py collect --kb $KB --work $WORK/work --rebuild $IMG`, `classify
    --rebuild`, `report`; then both again without `--rebuild`: no change.
 6. Report: lists found (observed, static), unknown ops, patched lists, the
@@ -397,6 +413,11 @@ table at `$9F18` (`tables.tsv`, `labels.tsv` rows `list*`); `strings.tsv` (grep)
    to a `strings.tsv` row; ops 14/15/1F: list and item through `$9F18`, as
    `list2:5`), and the records op 11 names. Patched arguments (`patched`) are
    written as `?`.
+   (Added after review, 2026-12-15, after T8 step 4a.) A row can stand for
+   several variants: an op byte that differs between images is `?` in `ops`,
+   and its offset is in `patched`. An argument at a patched offset gives `?`
+   in `refs`; an op written `?` gives `?` for that whole record (its arguments
+   are not decoded); the unpatched records of the row are decoded as usual.
 2. `routine`: the start of the 6502 routine that contains the `BRK` (the
    nearest `JSR` target or reach seed at or below it that reaches it; say how
    you decided).
@@ -414,7 +435,9 @@ table at `$9F18` (`tables.tsv`, `labels.tsv` rows `list*`); `strings.tsv` (grep)
 **Reads:** the commit messages of P4 (`git log --format=%B` from T1's commit);
 `notes/oplists.md`, `notes/screens.md`, `notes/storage.md` (summaries only);
 `decoded/eos/kb/README.md`; `docs/decompiling/reverse-engineering.md` (headings
-only); this plan's sections 1, 3 and 5 (pasted by the coordinator).
+only); this plan's sections 1, 3 and 5 (pasted by the coordinator); for step 5,
+`notes/bytecode.md` section 2, `notes/data.md` section 4.3, `notes/screens.md`
+section 3 and `notes/storage.md` section 3.
 
 1. `docs/decompiling/reverse-engineering.md`: a section "Inline argument
    lists" in general form: a call followed by fixed-length records and a
@@ -429,7 +452,20 @@ only); this plan's sections 1, 3 and 5 (pasted by the coordinator).
    numbers, the exit criteria one by one (met or not, with the number), and
    what differed from the plan.
 
-**Commit:** the docs and plan files above (`docs: close P4 (P4 T10)`).
+5. (Added after review, 2026-12-15.) Settle three note conflicts that T6 and
+   T7 raised, from the evidence in `notes/screens.md` and `notes/storage.md`
+   (check each against an image before editing):
+   * `notes/bytecode.md`, the overlay bank numbering: T6 found overlay 0C
+     (ops 40-48, table `$D080`) in the first 4 KB of the `.lc` file and
+     overlay 0D (ops 50-5F) in the bank mapped at `$D000` in the `.ram` file,
+     the reverse of `bytecode.md`.
+   * `notes/bytecode.md` on `$920B` ("part number of op 05"): it is the
+     checksum byte (`notes/storage.md` section 3).
+   * `notes/data.md` 4.3 writes `27 $3C 02` as if `$3C` were a block number:
+     it is the value of zero-page `$3C`.
+
+**Commit:** the docs and plan files above, and `notes/bytecode.md`,
+`notes/data.md` (`docs: close P4 (P4 T10)`).
 
 ## 5. Exit criteria
 
