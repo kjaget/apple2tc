@@ -170,6 +170,16 @@ is optional: without it the output is unchanged.
   name as a label and in operands. `--ops` (the `oplist.py` format) expands each
   `BRK` that holds an op list after it, with `.end` for the `$FF`; a list that does
   not decode is shown as `; list not decoded`.
+* **`tools/re/routines.py`** finds the routines and the call graph of the
+  images. `scan --image PREFIX [--oplists OPS.tsv] [--dispatch FILE] [--entries
+  FILE] [--static]` prints, per image, the routines (`R`: entry, kinds `jsr`,
+  `dispatch`, `vector`, `given`, `orphan`; bytes, hash, own tags) and their
+  edges (`E`: `jsr`, `jmp`, `opr`, `op`, `list`, `r`, `w`, `rw`, `io`, `ind`),
+  from the `X` flags (`--static` adds the code `reach.py` traces).
+  `collect --work DIR --kb KB [-j N] ID=IMAGE...` keys each routine by the disk
+  coordinate of its entry byte and writes `KB/routines.tsv` (with tags closed
+  over `jsr`, `jmp` and `opr` edges) and `KB/calls.tsv`; the hand columns
+  (`subsys`, `confidence`, `evidence`, `comment`) are kept.
 * **`tools/re/loadmap.py`** works on disk logs and snapshots. Its subcommands
   are `bursts`, `snapframes`, `locate`, `apply` and `report`.
 
