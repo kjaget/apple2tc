@@ -651,6 +651,10 @@ Checks: as T8.
    $WORK/work $IMG` (no `--rebuild`). If a row of the old `access.tsv` or
    `claims.tsv` is gone, stop and report. Then run it on `$KB`, then
    `coverage.py classify --kb $KB`.
+   (Changed after review, T11: one `collect` pass over the ~33,000 explored
+   images takes about 3 hours, so it runs once, on the copy; after the copy
+   check its `access.tsv` and `claims.tsv` are copied into `$KB`, which gives
+   the same files, then `classify` runs on `$KB`.)
 5. After: the numbers of step 1 again.
 6. Screens: from `$WORK/x/out/*.txt` and `$WORK/xf/out/*.txt`, the screen ops
    drawn (`D` lines). Compare with the recordings' list (T3) and with the screen
@@ -665,6 +669,32 @@ Checks: `check-disks.sh`; step 4's copy check; `explore.tsv` has one row per
 
 **Commit:** `explore.tsv`, `images.tsv`, `access.tsv`, `claims.tsv`,
 `sectors.tsv`, `notes/explore.md`; `eos: exploration coverage (P6 T11)`.
+
+### T11b (sonnet): `coverage.py collect` in parallel (added after review)
+
+T11 measured 0.34 s per image, single-threaded: 3 hours for the explored
+images. Every image is projected independently and merged by OR of flags and
+union of image ids, so the work divides across processes.
+
+**Reads:** `tools/re/coverage.py` (`cmd_collect` and the helpers it calls);
+`tools/re/provenance.py` and `regions.py` only for what `cmd_collect` calls;
+the four tests that run `coverage.py` (`re-analysis-test.sh`,
+`re-analysis-pipeline-test.sh`, `re-data-test.sh`, `re-oplist-test.sh`).
+
+1. Add `-j N` to `collect` (default 1: today's code path and output). With
+   N > 1, project images in a `multiprocessing` pool and merge the per-image
+   results in `images.tsv` order, so `access.tsv`, `claims.tsv` and the
+   summary line are byte-identical to `-j 1`.
+2. Test: in one of the existing tests that runs `collect`, run it again with
+   `-j 4` into a second copy and `cmp` the outputs.
+3. Measure on a copy of `$KB` with the explored images (`$WORK/work`): time
+   for `-j 1` on 200 images and `-j 16` on all; outputs equal.
+4. Document `-j` (rule 4).
+
+Checks: the four tests.
+
+**Commit:** `tools/re/coverage.py`, the test, the guide;
+`re: coverage.py collect -j (P6 T11b)`.
 
 ### T12 (haiku): close P6
 
