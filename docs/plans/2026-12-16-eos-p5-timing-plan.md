@@ -271,8 +271,10 @@ The bytes read stay the same.
    reached near frame 660):
    (a) `--disk-phase=0` gives the same `--hash-frames` file as no option;
    (b) `--disk-phase=3331` gives a `--disk-log` whose `cycle` column differs
-   from the default in at least one row, and whose `track sector` columns are the
-   same rows in the same order;
+   from the default in at least one row, and whose sorted set of distinct
+   `track sector` pairs is the same as the default's (changed after review:
+   the order and the re-reads depend on rotation; measured 493 rows by
+   default, 485 with phase 3331, 160 distinct pairs in both);
    (c) frame 899's hash is the same in both runs (the DOS prompt is drawn);
    if it is not, raise the frame count to 1,200 and say so in the report;
    (d) `--disk-phase=6656` exits with status 2.
