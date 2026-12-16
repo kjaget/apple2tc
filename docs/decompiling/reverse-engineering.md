@@ -133,6 +133,29 @@ is optional: without it the output is unchanged.
   elsewhere). Exclude files are the `lo hi reason confidence evidence` TSV of
   `checkpoint.py`. Memory reads come from the section copies, not from what the
   CPU would see through the language-card switches. Bad input exits 2.
+* **`tools/re/explore.py`** is a fork explorer over saved states. A **root** is
+  a node at depth 0: `root OUT ID --pkeys FILE --count K` runs from power-on with
+  the first K key lines of a probe-stamped key file and stops at the first poll
+  after the last one; `root OUT ID --state FILE` copies a state file. A **node**
+  is a saved state (`OUT/states/NODE.a2st`) with its poll count. A **run** restores
+  a node, delivers one key at its first poll, stops at the next poll and saves the
+  state: `new` (a new node one level deeper), `dup` (a node with the same state
+  hash exists), `timeout` (the stop was not reached) or `fail`. The state hash
+  ignores every byte the `--exclude` files list (the `lo hi reason confidence
+  evidence` TSV of `checkpoint.py`), so exclude counters and clocks or every run
+  looks new. A **round** is one `run OUT --keys K,K,... --runs N` call: it expands
+  unexpanded nodes below `--max-depth`, best first (the `new_code` of the run
+  that made the node, then depth, then node id), until N runs are done; the keys
+  of a node run in parallel (`-j`) and the output does not depend on `-j`. A
+  run's `new_code` counts the code keys (`ADDR:3 bytes` of every executed
+  address in its snapshots, taken every 20 frames) not seen in earlier runs.
+  `OUT` holds `roots.tsv`, `nodes.tsv`, `runs.tsv`, `code.tsv`, `states/`,
+  `out/RUN.txt` and, for runs with new code, `snaps/RUN/`. `path OUT NODE --dir
+  DIR` writes `NODE.pkeys` and `NODE.probe` for a run from power-on that ends in
+  the node's state (for a state root it says on stderr which state to restore).
+  `export OUT` lists the runs with new code, `summary OUT` counts runs, nodes,
+  code and rounds, `probe --waits FILE --stop-at S` prints the probe. Arguments
+  after `--` go to `a2run`.
 * **`tools/re/iosites.py`** lists the I/O accesses (`$C000-$C0FF`) of executed
   instructions. `scan --work DIR [--images FILE]` prints one row per image and
   instruction (RAM address, instruction, I/O address, kind, `r`/`w`/`rw`), from
