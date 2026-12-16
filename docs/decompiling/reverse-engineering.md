@@ -194,6 +194,13 @@ The pipeline, in order:
    the same files changes nothing.
 6. `loadmap.py report --kb DIR [--list-unlocated]` says, for each disk, how many
    read sectors have a location and which do not.
+* **`tools/re/kbquery.py`** reads a knowledge base and writes two things. `syms
+  --kb KB --image PREFIX ID=IMAGE...` writes a symbol file (`ADDR[:BANK]<tab>NAME`,
+  sorted) for one memory image: the labels whose disk key has exactly one place in
+  the image, the `ram:` labels, and the `vars.tsv` names. `routine --kb KB KEY`
+  writes the dossier of one routine: its `routines.tsv` row, its calls, ops, lists,
+  memory accesses and callers, one item a line, tab-separated. An unknown key exits
+  2. Its test is `tests/re-kbquery-test.sh`.
 
 Lessons, in general form:
 

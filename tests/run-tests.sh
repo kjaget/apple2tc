@@ -2066,5 +2066,6 @@ bash re-statefile-test.sh "$bin"
 bash re-vardiff-test.sh "$bin"
 bash re-iosites-test.sh "$bin"
 bash re-view-dis-test.sh
+bash re-kbquery-test.sh
 bash save-restore-test.sh "$bin"
 echo "Success!"
