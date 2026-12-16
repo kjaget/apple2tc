@@ -700,6 +700,14 @@ the four tests that run `coverage.py` (`re-analysis-test.sh`,
    giving byte-identical `access.tsv`, `claims.tsv` and summary line. Measure
    the time per image before and after with `-j 1`.
 
+6. (Added after review.) The first full runs ran out of memory (48 GB, the
+   session was killed): `collect` keeps, per disk byte, the set of ids of every
+   image that touched it, and only its size is used. Keep counts instead (each
+   image adds a key at most once), byte-identical. Measure peak memory
+   (`/usr/bin/time -v`) at `-j 1` and `-j 16` on 2,000 images and extrapolate;
+   run the full set only inside `systemd-run --user --scope -p MemoryMax=32G
+   -p MemorySwapMax=0`.
+
 Checks: the four tests.
 
 **Commit:** `tools/re/coverage.py`, the test, the guide;
