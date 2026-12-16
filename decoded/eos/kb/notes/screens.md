@@ -145,3 +145,34 @@ goes back to `$4677`. Probe `tv.probe` on `eos` and `eos_menu_2` (key `C`):
 | 6E | screen_trade_with | menu | observed | S lines, `E55B`, "Trade With.." |
 | 6D | scroll_station | other | hypothesis | 33 cells 9-12 run `6D n`; not read |
 | 5D | save_game | other | hypothesis | 33 cell 8 runs `5D 00`; not read |
+
+## 6. Screens drawn in the recordings (P6 T3)
+
+Source: `analysis/screens.probe` (`D OP 00` lines: the dispatcher ran screen op OP
+with argument 00), appended to the `play` checkpoint probe and replayed over the
+8 keyed recordings (`eos`, `eos_menu_0` ... `eos_menu_6`) with their `.pkeys`.
+The `C` and `H` lines are identical to a run without `screens.probe`
+(`checkpoint.py diff` of the two outputs after dropping the `D`/`S` lines: no
+difference in any of the 8). 32 distinct screen ops were drawn; T11 compares
+exploration with this list. Observed.
+
+Drawn in all 8 recordings (18): `30 31 39 3A 3B 3C 3E 3F 40 41 45 55 5B 5C 60 62 64 6F`.
+
+Drawn in some recordings (op: recordings; `m0` = `eos_menu_0`):
+
+| Op | Recordings |
+| --- | --- |
+| 37 | m0 m1 m2 m3 m4 m5 m6 |
+| 50 | m0 m1 m2 m3 m4 m5 m6 |
+| 56 | m0 m1 m2 m3 m4 m5 m6 |
+| 6B | m0 m1 m2 m3 m4 m5 m6 |
+| 47 | m0 m1 m3 m4 m5 m6 |
+| 48 | m0 m1 m3 m4 m5 m6 |
+| 52 | m0 m1 m3 m4 m5 m6 |
+| 5E | eos m0 m1 m4 m5 m6 |
+| 35 | m2 |
+| 42 | m2 |
+| 44 | m2 |
+| 65 | m2 |
+| 66 | m2 |
+| 6E | m2 |

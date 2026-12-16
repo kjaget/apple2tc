@@ -1,0 +1,35 @@
+# EOS screens probe (P6 T3): which screen ops are drawn and which handlers op 08 runs.
+#
+# Lines it writes (guarded by bytes of the resident code, as interp-trace.probe is):
+#   D OP ARG    the dispatcher ($9337, JSR $937A) is about to run a screen op
+#               ($30-$7F) with argument 00: the screen OP is drawn. OP and ARG are hex.
+#   S SLOT CELL OP   op 08 is about to run BRK OP 01 FF ($98F3): SLOT ($66) and CELL ($67)
+#               are the selection, OP the handler (byte 7 of the slot), all hex.
+#
+# Meant to be appended to the output of `checkpoint.py probe --mode play` in one script
+# (names of probes and counters start with sc_); the C lines and the D/S lines then come
+# out in one file in program order. Run:
+#   tools/re/rerun.py --kb decoded/eos/kb --a2run $A2 --keys decoded/eos/REC.pkeys d1=.. d2=.. d3=.. REC \
+#     -- --probe=SCRIPT --probe-out=OUT
+counter sc_ndraw
+counter sc_nsel
+
+probe sc_draw(ip = peek16($E0), op = peek8(peek16($E0)), arg = peek8(peek16($E0) + 1),
+              ok = peek8($9337) == $20 && peek8($9338) == $7A && peek8($9339) == $93
+                && peek8($933A) == $98) {
+  if (ok && op >= $30 && op <= $7F && arg == 0) {
+    inc sc_ndraw
+    printf("D %02X %02X\n", op, arg)
+  }
+}
+
+probe sc_select(op = peek8($98F4), ok = peek8($98F3) == $00 && peek8($98F6) == $FF
+                && peek8($98F7) == $4C) {
+  if (ok) {
+    inc sc_nsel
+    printf("S %02X %02X %02X\n", peek8($66), peek8($67), op)
+  }
+}
+
+install sc_draw at $9337
+install sc_select at $98F3
