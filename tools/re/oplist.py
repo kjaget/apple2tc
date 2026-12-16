@@ -9,6 +9,8 @@ program: the trigger, the terminator and the record lengths are arguments.
     oplist.py decode --image PREFIX [--bank 1|2] --ops OPS.tsv --addr HEX [--end FF]
     oplist.py scan   --image PREFIX [--bank 1|2] --ops OPS.tsv [--end FF]
                      [--trigger 00] --out FILE
+    oplist.py patches --image PREFIX [--bank 1|2] --ops OPS.tsv --scan SCAN.tsv
+                     [--reach REACH.tsv] --out FILE
 
 The image is PREFIX.ram, .lc and (scan only) .acc, as images.py build writes
 them. The view is the 64 KiB address space as reach.py sees it: main RAM, the
@@ -42,8 +44,10 @@ import argparse
 import sys
 
 import kb
+import op6502
 
 FLAG_X = 1
+FLAG_W = 4
 MAIN_END = 0xC000
 ROM_START = 0xD000
 HIGH_START = 0xE000
@@ -82,6 +86,13 @@ class View:
         if addr < HIGH_START:
             return (MAIN_END + addr - ROM_START) if self.bank == 1 else addr
         return addr
+
+    def flags(self, addr):
+        """The access flags at addr (0 when addr is not in the view or no .acc)."""
+        index = self.index(addr)
+        if index is None or self.acc is None:
+            return 0
+        return self.acc[index]
 
     def has_x(self, addr):
         index = self.index(addr)
@@ -231,6 +242,119 @@ def cmd_scan(args):
     return 0
 
 
+def read_scan(path):
+    """(brk, ram address, length) of each `ok` row of a scan TSV; exit 2 on bad input."""
+    try:
+        header, rows = kb.read_tsv(path)
+    except OSError:
+        kb.die(f'error: cannot read {path}', 2)
+    for name in ('brk', 'ram', 'length', 'status'):
+        if name not in header:
+            kb.die(f'error: {path} has no {name} column', 2)
+    brk_col, ram_col, len_col, status_col = (header.index(n) for n in
+                                             ('brk', 'ram', 'length', 'status'))
+    lists = []
+    for row in rows:
+        if len(row) <= max(brk_col, ram_col, len_col, status_col):
+            kb.die(f'error: short row in {path}: {row!r}', 2)
+        if row[status_col] != 'ok':
+            continue
+        try:
+            brk = int(row[brk_col], 16)
+            ram = int(row[ram_col].split(':', 1)[0], 16)
+            length = int(row[len_col], 10)
+        except ValueError:
+            kb.die(f'error: bad brk, ram or length in {path}: {row!r}', 2)
+        if length < 1:
+            kb.die(f'error: length must be at least 1 in {path}: {row!r}', 2)
+        lists.append((brk, ram, length))
+    return lists
+
+
+def read_claims(path):
+    """(start, end) of each obs or static row of a reach TSV; exit 2 on bad input."""
+    try:
+        header, rows = kb.read_tsv(path)
+    except OSError:
+        kb.die(f'error: cannot read {path}', 2)
+    for name in ('kind', 'start', 'end'):
+        if name not in header:
+            kb.die(f'error: {path} has no {name} column', 2)
+    kind_col, start_col, end_col = (header.index(n) for n in ('kind', 'start', 'end'))
+    claims = []
+    for row in rows:
+        if len(row) <= max(kind_col, start_col, end_col):
+            kb.die(f'error: short row in {path}: {row!r}', 2)
+        if row[kind_col] not in ('obs', 'static'):
+            continue
+        try:
+            claims.append((int(row[start_col], 16), int(row[end_col], 16)))
+        except ValueError:
+            kb.die(f'error: bad start or end in {path}: {row!r}', 2)
+    return claims
+
+
+STORE_MNEMONICS = ('STA', 'STX', 'STY')
+STORE_MODES = ('abs', 'abx', 'aby')
+
+
+def cmd_patches(args):
+    lens = read_ops(args.ops)
+    view = read_view(args.image, args.bank)
+    if view.acc is None:
+        kb.die(f'error: {args.image}.acc is missing; patches needs the W flags', 2)
+    lists = read_scan(args.scan)
+    claims = read_claims(args.reach) if args.reach else []
+
+    # hits[(brk, offset)] collects what writes one list byte.
+    hits = {}
+    owners = {}  # address -> [(brk, offset)] for every list byte
+    for brk, start, length in lists:
+        end_addr = start + length - 1
+        end = view.byte(end_addr)
+        if end is None:
+            kb.die(f'error: list at {brk:04X} runs outside the view', 2)
+        records, stop, pos, op = walk(view, start, end, lens)
+        if stop != 'end' or pos != end_addr:
+            kb.die(f'error: list at {brk:04X} does not match its scan row', 2)
+        for addr, value, arg in records:
+            cells = [(addr, 'op')] + [(addr + 1 + i, 'arg') for i in range(len(arg))]
+            for byte_addr, role in cells:
+                key = (brk, byte_addr - start)
+                hit = hits.setdefault(key, {'addr': byte_addr, 'role': role,
+                                            'written': False, 'writers': set()})
+                if view.flags(byte_addr) & FLAG_W:
+                    hit['written'] = True
+                owners.setdefault(byte_addr, []).append(key)
+
+    # Static stores: STA/STX/STY absolute, or indexed by X or Y, in claimed code.
+    for lo, hi in claims:
+        pc = lo
+        while pc <= hi:
+            inst = op6502.decode(view.mem, pc)
+            if inst.mnemonic in STORE_MNEMONICS and inst.mode in STORE_MODES:
+                for key in owners.get(inst.operand, []):
+                    hits[key]['writers'].add(pc)
+            pc += inst.size
+
+    rows = []
+    for (brk, offset), hit in sorted(hits.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+        if hit['written'] and hit['writers']:
+            how = 'written,static'
+        elif hit['written']:
+            how = 'written'
+        elif hit['writers']:
+            how = 'static'
+        else:
+            continue
+        writer = ','.join(f'{w:04X}' for w in sorted(hit['writers'])) or '-'
+        rows.append([f'{brk:04X}', label(hit['addr'], args.bank), str(offset),
+                     hit['role'], how, writer])
+    kb.write_tsv(args.out, ['list', 'byte', 'offset', 'role', 'how', 'writer'], rows)
+    print(f'oplist: {len(rows)} patched bytes', file=sys.stderr)
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         description='Read lists of fixed-length records that follow a trigger byte.')
@@ -257,6 +381,18 @@ def build_parser():
                       help='trigger byte (default 00)')
     scan.add_argument('--out', required=True, metavar='FILE', help='output TSV')
     scan.set_defaults(func=cmd_scan)
+
+    pat = sub.add_parser('patches', help='bytes of ok lists that a store writes')
+    pat.add_argument('--image', required=True, metavar='PREFIX',
+                     help='image prefix: PREFIX.ram, .lc and .acc')
+    pat.add_argument('--bank', type=int, choices=(1, 2), default=2,
+                     help='language-card bank at $D000-$DFFF (default 2)')
+    pat.add_argument('--ops', required=True, metavar='FILE',
+                     help='TSV with columns op (hex) and len_min (decimal)')
+    pat.add_argument('--scan', required=True, metavar='FILE', help='scan TSV')
+    pat.add_argument('--reach', metavar='FILE', help='reach TSV (obs and static rows)')
+    pat.add_argument('--out', required=True, metavar='FILE', help='output TSV')
+    pat.set_defaults(func=cmd_patches)
     return parser
 
 

@@ -142,4 +142,97 @@ print('oplist: checks passed', file=sys.stderr)
 T2
 # --- T2 (end) ---
 
+# --- T4: patches ---
+# Synthetic image, bank 2. Triggers 00 with X flags at $1000, $2000, $3000.
+# List A ($1001): 16 05 | 18 | FF, its arg $1002 has a W flag (written).
+# List B ($2001): 16 07 | 18 | FF, its arg $2002 has a W flag and is the base
+# of STA $2002,X at $8003 (written,static). Op $1003 is stored by STA $1003
+# at $8000 (static). List C ($3001): 18 | FF, no W flags, no stores (no rows).
+# A store to $1002 at $9000 is not in the reach claims, so it adds nothing.
+python3 - "$re" "$tmp" <<'T4' || fail "patches checks"
+import os
+import subprocess
+import sys
+
+re_dir, tmp = sys.argv[1], sys.argv[2]
+OPLIST = os.path.join(re_dir, 'oplist.py')
+prefix = os.path.join(tmp, 'pat')
+
+
+def write(path, data):
+    with open(path, 'wb') as f:
+        f.write(data)
+
+
+def run(*args):
+    return subprocess.run([sys.executable, OPLIST, *args], capture_output=True, text=True)
+
+
+def fail(*parts):
+    print('oplist patches FAIL:', *parts, file=sys.stderr)
+    sys.exit(1)
+
+
+def put(mem, addr, data):
+    mem[addr:addr + len(data)] = bytes(data)
+
+
+ram = bytearray(0x10000)
+lc = bytearray(0x4000)
+acc = bytearray(0x10000)
+put(ram, 0x1000, [0x00, 0x16, 0x05, 0x18, 0xFF])
+put(ram, 0x2000, [0x00, 0x16, 0x07, 0x18, 0xFF])
+put(ram, 0x3000, [0x00, 0x18, 0xFF])
+put(ram, 0x8000, [0x8D, 0x03, 0x10, 0x9D, 0x02, 0x20])
+put(ram, 0x9000, [0x8D, 0x02, 0x10])
+for trig in (0x1000, 0x2000, 0x3000):
+    acc[trig] = 1
+acc[0x1002] = 4
+acc[0x2002] = 4
+write(prefix + '.ram', bytes(ram))
+write(prefix + '.lc', bytes(lc))
+write(prefix + '.acc', bytes(acc))
+ops = os.path.join(tmp, 'pat-ops.tsv')
+with open(ops, 'w', encoding='utf-8') as f:
+    f.write('op\tlen_min\tname\n')
+    f.write('18\t1\tCLC\n16\t2\tASL\n0D\t3\tORA\n')
+scan = os.path.join(tmp, 'pat-scan.tsv')
+result = run('scan', '--image', prefix, '--ops', ops, '--out', scan)
+if result.returncode != 0:
+    fail('scan', result.returncode, result.stderr)
+reach = os.path.join(tmp, 'pat-reach.tsv')
+with open(reach, 'w', encoding='utf-8') as f:
+    f.write('kind\tstart\tend\tnote\n')
+    f.write('static\t8000\t8005\t-\n')
+out = os.path.join(tmp, 'pat-out.tsv')
+result = run('patches', '--image', prefix, '--ops', ops, '--scan', scan,
+             '--reach', reach, '--out', out)
+if result.returncode != 0:
+    fail('patches exit', result.returncode, result.stderr)
+expected = (
+    'list\tbyte\toffset\trole\thow\twriter\n'
+    '1000\t1002\t1\targ\twritten\t-\n'
+    '1000\t1003\t2\top\tstatic\t8000\n'
+    '2000\t2002\t1\targ\twritten,static\t8003\n'
+)
+got = open(out, encoding='utf-8').read()
+if got != expected:
+    fail('patches rows', repr(got))
+first = open(out, 'rb').read()
+result = run('patches', '--image', prefix, '--ops', ops, '--scan', scan,
+             '--reach', reach, '--out', out)
+if open(out, 'rb').read() != first:
+    fail('patches not idempotent')
+# Without --reach there are no static rows; the written rows stay.
+out2 = os.path.join(tmp, 'pat-out2.tsv')
+result = run('patches', '--image', prefix, '--ops', ops, '--scan', scan, '--out', out2)
+if result.returncode != 0 or open(out2, encoding='utf-8').read() != (
+        'list\tbyte\toffset\trole\thow\twriter\n'
+        '1000\t1002\t1\targ\twritten\t-\n'
+        '2000\t2002\t1\targ\twritten\t-\n'):
+    fail('patches without reach', repr(result.stderr))
+print('oplist patches: checks passed', file=sys.stderr)
+T4
+# --- T4 (end) ---
+
 echo "re-oplist-test: ok"
