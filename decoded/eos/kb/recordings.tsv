@@ -1,10 +1,10 @@
 recording	keys	frames	disk1	disk1_alt	disk2	disk2_alt	extra_args	notes
-eos	../eos.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
-eos_menu_0	../eos_menu_0.keys	500000	d1	-	d2	d3	--from-rom	key file corrected 2026-12-15 (no M press: the first mission); run with these keys 2026-12-15 (P4 T1): eos_menu_0.json regenerated from them; sectors read only here: 0 (776 read in total); new images first seen here: 58 (images.tsv, first_recording eos_menu_0); trace ops not in ops.tsv: 0 (75 ops in the trace)
-eos_menu_1	../eos_menu_1.keys	500000	d1	-	d2	d3	--from-rom	P1-P3 results for this run were made under the name eos_menu_0 (its key file was a copy of this one until 2026-12-15) and relabelled eos_menu_1 on 2026-12-15
-eos_menu_2	../eos_menu_2.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
-eos_menu_3	../eos_menu_3.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
-eos_menu_4	../eos_menu_4.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
-eos_menu_5	../eos_menu_5.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
-eos_menu_6	../eos_menu_6.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md
+eos	../eos.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md; poll-stamped keys: ../eos.pkeys (P5 T7)
+eos_menu_0	../eos_menu_0.keys	500000	d1	-	d2	d3	--from-rom	key file corrected 2026-12-15 (no M press: the first mission); run with these keys 2026-12-15 (P4 T1): eos_menu_0.json regenerated from them; sectors read only here: 0 (776 read in total); new images first seen here: 58 (images.tsv, first_recording eos_menu_0); trace ops not in ops.tsv: 0 (75 ops in the trace); poll-stamped keys: ../eos_menu_0.pkeys (P5 T7)
+eos_menu_1	../eos_menu_1.keys	500000	d1	-	d2	d3	--from-rom	P1-P3 results for this run were made under the name eos_menu_0 (its key file was a copy of this one until 2026-12-15) and relabelled eos_menu_1 on 2026-12-15; poll-stamped keys: ../eos_menu_1.pkeys (P5 T7)
+eos_menu_2	../eos_menu_2.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md; poll-stamped keys: ../eos_menu_2.pkeys (P5 T7)
+eos_menu_3	../eos_menu_3.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md; poll-stamped keys: ../eos_menu_3.pkeys (P5 T7)
+eos_menu_4	../eos_menu_4.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md; poll-stamped keys: ../eos_menu_4.pkeys (P5 T7)
+eos_menu_5	../eos_menu_5.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md; poll-stamped keys: ../eos_menu_5.pkeys (P5 T7)
+eos_menu_6	../eos_menu_6.keys	500000	d1	-	d2	d3	--from-rom	as in decoded/eos/README.md; poll-stamped keys: ../eos_menu_6.pkeys (P5 T7)
 eos_no_color_bw_select	-	60000	d1	-	d2	d3	--from-rom	frames chosen for P1; the length of the original recording is unknown
