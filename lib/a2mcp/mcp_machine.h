@@ -9,6 +9,7 @@
 
 #include <nlohmann/json.hpp>
 #include <cstdint>
+#include <string>
 
 namespace a2mcp {
 
@@ -27,6 +28,16 @@ void machine_boot(const nlohmann::json &args);
 
 /// True once machine_boot() has succeeded at least once.
 bool machine_booted(void);
+
+/// Write the whole machine state to \p path, which the caller has already
+/// jailed with jail_new_file(). Throws ToolError with the engine's message.
+void machine_save_state(const std::string &path);
+
+/// Replace the machine with the state at \p path, already jailed with
+/// jail_existing_file(). The frame count restarts at 0 (see
+/// a2host_load_state()); the blend ring and the sound stamps are cleared.
+/// Throws ToolError with the engine's message, and then nothing has changed.
+void machine_load_state(const std::string &path);
 
 /// The machine's current state. Requires a booted machine -- call_tool() is
 /// what enforces that, once, for every tool but `boot`.

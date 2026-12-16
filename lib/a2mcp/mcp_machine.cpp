@@ -243,6 +243,21 @@ nlohmann::json machine_status(void) {
   return out;
 }
 
+void machine_save_state(const std::string &path) {
+  if (const char *err = a2host_save_state(path.c_str()))
+    throw ToolError(err);
+}
+
+void machine_load_state(const std::string &path) {
+  if (const char *err = a2host_load_state(path.c_str()))
+    throw ToolError(err);
+  // The state holds no sound state and no blend history: the ring and the
+  // speaker stamps describe the machine that was replaced, so start both
+  // again, the same as boot does.
+  sound_install();
+  blend_reset();
+}
+
 nlohmann::json machine_run(const nlohmann::json &args) {
   auto it = args.find("frames");
   if (it == args.end() || !it->is_number_unsigned())

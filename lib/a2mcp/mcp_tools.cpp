@@ -175,6 +175,33 @@ nlohmann::json tool_schemas(void) {
            {"frames_between", {{"type", "integer"}, {"minimum", 0}, {"maximum", 600}}}}}}}});
 
   tools.push_back(
+      {{"name", "save_state"},
+       {"description",
+        "Write the whole machine (RAM, language card, CPU, IO, disks, probe "
+        "counters) to a file under the server's root, in the a2st format. "
+        "Load it again with `load_state`, in a server started with the same "
+        "disk options, to continue from this exact point. Fails while a key "
+        "from a --key-file= recording is held back, and on an engine that "
+        "cannot save its state."},
+       {"inputSchema",
+        {{"type", "object"},
+         {"required", {"path"}},
+         {"properties", {{"path", {{"type", "string"}, {"description", "file to write, under --root"}}}}}}}});
+
+  tools.push_back(
+      {{"name", "load_state"},
+       {"description",
+        "Replace the running machine with a state written by `save_state`. The "
+        "server must have been started with the same disk images the state was "
+        "saved with (the state holds a hash of each), or the load is refused and "
+        "nothing changes. `status` then reports frame 0 and the state's cycle "
+        "count. Sound history and the blend ring are cleared."},
+       {"inputSchema",
+        {{"type", "object"},
+         {"required", {"path"}},
+         {"properties", {{"path", {{"type", "string"}, {"description", "state file to read, under --root"}}}}}}}});
+
+  tools.push_back(
       {{"name", "sound"},
        {"description",
         "What the speaker did since the previous `sound` call, as tone segments "
@@ -297,6 +324,20 @@ nlohmann::json call_tool(const std::string &name, const nlohmann::json &args) {
     if (report_blend_frames)
       result["blend_frames"] = blend_frames;
     return result;
+  }
+  if (name == "save_state" || name == "load_state") {
+    auto it = args.find("path");
+    if (it == args.end() || !it->is_string())
+      throw ToolError("path is required and must be a string");
+    const std::string rel = it->get<std::string>();
+    // The same jails as screen's save_to (write) and boot's disk arguments
+    // (read): the state file is written or read only at the path they resolve.
+    if (name == "save_state") {
+      machine_save_state(jail_new_file(rel));
+      return text_result({{"saved", rel}});
+    }
+    machine_load_state(jail_existing_file(rel));
+    return text_result(machine_status());
   }
   if (name == "sound") {
     std::string wav_path;

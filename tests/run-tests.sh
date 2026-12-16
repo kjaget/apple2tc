@@ -626,6 +626,14 @@ mcp_transcript boot
 mcp_transcript reboot
 mcp_transcript run
 mcp_transcript boot-disk
+# save_state / load_state: a screen after 900 frames equals the screen after
+# loading the 800-frame state and running 100 more. The three error requests
+# (10-12) are a path outside the jail and two bad loads, each an isError reply.
+mcp_transcript state
+if [ "$(sed -n 's/^{"id":6,//p' mcp-tmp/state.txt)" != "$(sed -n 's/^{"id":9,//p' mcp-tmp/state.txt)" ]; then
+  echo "FAIL: the screen after load_state and 100 frames differs from the screen saved over" >&2
+  exit 1
+fi
 
 # a2mcp's frame loop must be a2run's. Same 40 frames, same video state.
 $a2run --frames=40 --hash-frames=mcp-tmp/run-a2run.txt > /dev/null

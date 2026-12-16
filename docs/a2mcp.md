@@ -11,8 +11,8 @@ a time (`lib/a2mcp/mcp_server.cpp`'s `serve()`). Everything else — the engine,
 the IO chip emulation, the keyboard queue, disk images, probe scripts — is the
 same code the other two front ends run.
 
-**Status.** All six tools are built and tested: `boot`, `status`, `run`,
-`screen`, `keys`, `sound`. `tests/run-tests.sh`'s a2mcp block replays a
+**Status.** All eight tools are built and tested: `boot`, `status`, `run`,
+`screen`, `keys`, `sound`, `save_state`, `load_state`. `tests/run-tests.sh`'s a2mcp block replays a
 transcript for each against a committed baseline (`tests/mcp/*.jsonl` /
 `*.expected`) and separately checks that `a2mcp`'s own frame loop tracks
 `a2run`'s bit for bit, that a `keys`-recorded session replays under `a2run
@@ -106,13 +106,16 @@ HGR it can only say so (`"hi-res: no text rendering. Call screen with format
 bitmap. `format: "image"` — an inline PNG — is the only way to see HGR
 content at all.
 
-## The six tools
+## The eight tools
 
 ### `boot`
 
 Boots the machine. With no arguments: the built-in Apple ][+ ROM, into BASIC.
 `disk1` / `disk2` mount disk images; `rom` loads a different ROM image;
 `binary` loads and runs a DOS 3.3 binary. All four are paths under `--root`.
+The disks are handed to `a2host` (`a2host_set_disk_path()`), which mounts them
+at each init, so a reboot keeps them; `tests/mcp/boot-disk.jsonl` boots
+`dos33.dsk` and checks the disk's own text on the screen.
 Calling `boot` again on an already-running machine reboots it, and a reboot is
 a power-on: `a2host_reboot()` tears the engine down (including unloading the
 ROM, `Emu6502::unloadROM()`), resets RAM to its power-on fill value, and
@@ -330,6 +333,29 @@ Reports what the speaker did since the previous `sound` call (or since
 `{start_ms, duration_ms, toggles, approx_frequency_hz}` — separated by
 `{silence_ms}` gaps wherever the speaker went quiet for at least 20 ms. Every
 call clears the recorded stamps, so segments never repeat across calls.
+
+### `save_state` and `load_state`
+
+Both take a required `path`. `save_state` writes the whole machine (RAM,
+language card, CPU, IO, disks, probe counters) in the `a2st` format through
+`a2host_save_state()`; `load_state` replaces the running machine with one
+through `a2host_load_state()`. The path is jailed the same way as `screen`'s
+`save_to` (`jail_new_file()` for the write) and as a disk (`jail_existing_file()`
+for the read), so a path that leaves `--root` is an error.
+
+`load_state` validates the whole file before it changes anything, so a refused
+load leaves the machine as it was. The frame counter restarts at 0 and the
+cycle counter comes from the file: `status` after a load shows `frame: 0` and
+the saved cycle count. The sound stamps and the `blend` ring are cleared, since
+the file holds neither. The server must have been booted with the same disk
+images the state was saved with, because the state holds a hash of each; a
+different disk is refused. The engine must support state (the interpreter does;
+generated engines reply "not supported by this engine"), and `save_state` fails
+while a key from a `--key-file=` recording is held back.
+
+A session that saves at frame 800, runs 100 frames, and screens, then loads
+that state and runs 100 frames, shows the same screen both times
+(`tests/mcp/state.jsonl` / `.expected`, checked by `tests/run-tests.sh`).
 
 ## A worked session
 
