@@ -228,7 +228,8 @@ recording	variant	a	b	same	differ	polls_differ	first	pages	frames
 ```
 
 One row per run compared with the `observe` run of the same recording:
-`variant` is `poll`, `fast`, `phase:N` or `delay:D`; `a`, `b` the checkpoint
+`variant` is `poll`, `fast`, `phase:N`, `delay:D` or `delay:D@K` (T8b: keys
+K and later shifted); `a`, `b` the checkpoint
 counts; `same`, `differ`, `polls_differ` counts of checkpoint pairs; `first` the
 first differing `n` or `-`; `pages` the differing pages with counts
 (`00:12,A9:800`) or `-`; `frames` `equal`, `differ` or `-` (frame hash files
@@ -606,9 +607,49 @@ writes `--probe-out` and `--hash-frames` into `$WORK/t7/<rec>.<variant>.*`.
 **Commit:** `timing-runs.tsv`; `eos: key delay runs (P5 T8)`. (The dump
 outputs stay in `$WORK`; T9 reads them there.)
 
+### T8b. Delays at the RNG's poll — haiku (added after review)
+
+Added after T8: `shift --by D` moves every stamp, so only the first key
+arrives later, and in every recording that key is taken at `$4677` (the TV
+question loop), which does not step the RNG. T8 measured page `$A9` equal at
+every checkpoint, and `delay:1` converging after checkpoint 6 in
+`eos_menu_1`. T8b delays the keys from the first one accepted at op 08's
+poll, where the RNG is stepped on every pass.
+
+**Reads:** `--help` of `checkpoint.py`, `rerun.py`; `tools/re/checkpoint.py`
+(the `shift` command); `tests/re-timing-test.sh`; the `checkpoint.py` bullet
+of `docs/decompiling/reverse-engineering.md`; `timing-runs.tsv`; format 3.6.
+
+1. `checkpoint.py shift KEYS --by D --from K`: shifts only the stamps of the
+   `K`-th and later non-`#` lines (from 1; host actions count as lines);
+   earlier lines are copied. Without `--from`, no change. Add a case to
+   `tests/re-timing-test.sh` (synthetic, three lines, `--from 2`: line 1
+   unchanged, lines 2-3 shifted) and a sentence to the guide's bullet.
+2. For each of the 8 recordings: `K` = the `.pkeys` line of the key accepted
+   at the first `observe` checkpoint whose site is `9405` (checkpoint `n` is
+   the `n`-th key line, 0-255; count the host action line too when giving
+   `K`). For `D` in 1 and 37: shift with `--from K`, run as `poll`, add a
+   `delay:D@K` row after the recording's `delay:37` row.
+3. Check: in each `delay:1@K` run, page `A9` differs at every checkpoint
+   from the one of key `K` on, up to the first one where it no longer does;
+   report that range per recording. If page `A9` never differs, stop and
+   report.
+4. Pages: the union of `pages` over the `delay:D@K` rows, `A9` always kept;
+   at most 15 by count as in T8. Dump as T8 step 3 for `eos_menu_1` and the
+   recording with the most differing checkpoints at `delay:37@K` (another one
+   if that is `eos_menu_1`), comparing `poll` with `delay:37@K`, into
+   `$WORK/t8b/REC.bytes.txt`.
+5. Report: the rows, the `A9` ranges, the page list, the `byte` lines (all if
+   fewer than 200, else the first 200 and the count).
+6. `bash tests/re-timing-test.sh $B`; `check-disks.sh`.
+
+**Commit:** `tools/re/checkpoint.py`, `tests/re-timing-test.sh`, the guide,
+`timing-runs.tsv`; `eos: key delays at the RNG's poll (P5 T8b)`.
+
 ### T9. What the delays change; timing note — sonnet
 
-**Reads:** `timing-runs.tsv`; `$WORK/t8/*.bytes.txt`; `notes/rng.md`;
+**Reads:** `timing-runs.tsv`; `$WORK/t8/*.bytes.txt` and
+`$WORK/t8b/*.bytes.txt` (added after review); `notes/rng.md`;
 `vars.tsv`; `ckpt-exclude.tsv`; `iosites.tsv` (`timing` and `comment` only);
 `notes/bytecode.md` section 4; images in `$WORK/work` as needed to read the code
 that writes a byte.
@@ -625,7 +666,7 @@ that writes a byte.
    those pages from the T7 rows (dump them as T8 step 3 did, into `$WORK/t9`).
    Expected: none.
 4. Re-run `checkpoint.py diff --exclude $KB/ckpt-exclude.tsv` for the
-   `delay` pairs of T8 step 3 and report what remains: it should be `state`
+   `delay` pairs of T8 step 3 and T8b step 4 and report what remains: it should be `state`
    only.
 5. Write `notes/timing.md`: the argument of section 0 (the only time sources),
    the measured results (a table from `timing-runs.tsv`), the I/O sites by
