@@ -5,15 +5,18 @@ This script is general: any knowledge base made by kb.py can list its
 recordings in recordings.tsv (format: section 3.3 of the load-map plan, see
 docs/decompiling/reverse-engineering.md).
 
-  rerun.py --kb DIR --a2run PATH [--dry-run] ID=IMAGE [ID=IMAGE ...] RECORDING [-- EXTRA ...]
+  rerun.py --kb DIR --a2run PATH [--keys PATH] [--dry-run] ID=IMAGE [ID=IMAGE ...]
+           RECORDING [-- EXTRA ...]
 
 The row for RECORDING gives the frame count, the key file and the disk ids.
 Each disk id is mapped to the image path given on the command line. The
 command is: PATH, then the row's extra_args, then --frames=, --key-file=, the
 --disk1=/--disk1-alt=/--disk2=/--disk2-alt= options, and finally everything
 after `--`. Later options override earlier ones, so EXTRA can change the frame
-count. With --dry-run the command is printed and not run. Otherwise it runs,
-and rerun.py exits with the command's status.
+count. --keys PATH replaces the row's key file with PATH (resolved against the
+current directory); without it the command is unchanged. With --dry-run the
+command is printed and not run. Otherwise it runs, and rerun.py exits with the
+command's status.
 """
 
 import argparse
@@ -60,15 +63,20 @@ def load_recording(kb_dir, recording):
     return dict(zip(REC_HEADER, matches[0]))
 
 
-def build_command(a2run, kb_dir, row, images, extra):
-    """Return the argument list for one run of the recording row."""
+def build_command(a2run, kb_dir, row, images, extra, keys=None):
+    """Return the argument list for one run of the recording row.
+
+    keys, when given, is the key file to use instead of the row's one.
+    """
     command = [a2run]
     if row['extra_args'] != '-':
         command.extend(row['extra_args'].split())
     if not row['frames'].isdigit():
         kb.die(f'error: recording {row["recording"]!r}: frames is not a number', 2)
     command.append(f'--frames={row["frames"]}')
-    if row['keys'] != '-':
+    if keys is not None:
+        command.append('--key-file=' + os.path.abspath(keys))
+    elif row['keys'] != '-':
         command.append('--key-file=' + os.path.normpath(os.path.join(kb_dir, row['keys'])))
     for column, option in DISK_OPTIONS:
         disk_id = row[column]
@@ -90,6 +98,8 @@ def main(argv=None):
         description='Re-run a recording from recordings.tsv with an a2run binary.')
     parser.add_argument('--kb', required=True, metavar='DIR', help='knowledge-base directory')
     parser.add_argument('--a2run', required=True, metavar='PATH', help='the a2run binary')
+    parser.add_argument('--keys', metavar='PATH', default=None,
+                        help='key file to use instead of the one in the recordings.tsv row')
     parser.add_argument('--dry-run', action='store_true',
                         help='print the command and do not run it')
     parser.add_argument('items', nargs='+', metavar='ID=IMAGE RECORDING',
@@ -99,7 +109,7 @@ def main(argv=None):
     *pairs, recording = args.items
     images = dict(kb.parse_disk_args(pairs))
     row = load_recording(args.kb, recording)
-    command = build_command(args.a2run, args.kb, row, images, extra)
+    command = build_command(args.a2run, args.kb, row, images, extra, args.keys)
 
     if args.dry_run:
         print(shlex.join(command))

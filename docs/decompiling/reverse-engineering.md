@@ -78,7 +78,17 @@ is optional: without it the output is unchanged.
   reported on stderr.
 * **`tools/re/rerun.py`** replays a recording from the knowledge base's
   `recordings.tsv`, with the disk images given on the command line and any
-  extra `a2run` options after `--`. `--dry-run` prints the command.
+  extra `a2run` options after `--`. `--dry-run` prints the command. `--keys PATH`
+  uses the key file at `PATH` (resolved against the current directory) in place
+  of the row's key file.
+* **`tools/re/checkpoint.py`** compares runs at checkpoints, the points where the
+  program has accepted a key. `probe --waits FILE --mode observe|record|play
+  [--dump-pages PP,...]` writes the probe script for a waits file (`poll` rows
+  count or record or deliver keys, `ckpt` rows write a `C` line, eight `H` lines
+  of page hashes and, with `--dump-pages`, `D` lines). `diff A B [--exclude FILE]
+  [--row REC VARIANT]` compares two outputs (exit 0 when equal; `--exclude` takes
+  the byte ranges a comparison leaves out). `shift KEYS --by D` moves every stamp
+  of a key file. `summary A` counts the checkpoints of one output.
 * **`tools/re/loadmap.py`** works on disk logs and snapshots. Its subcommands
   are `bursts`, `snapframes`, `locate`, `apply` and `report`.
 
