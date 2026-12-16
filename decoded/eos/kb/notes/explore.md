@@ -140,9 +140,10 @@ Of the 26 screen ops in `keys.tsv`, exploration (`x`, `xf`, `xs`) now draws all 
   `43`, `5D`, `69`, `6C`, `6D`, `70`-`77` (P4's unread
   list, none of them in `keys.tsv`). Observed for the outputs; whether these are
   screen ops at all is `hypothesis`. Deepest node that came closest: not
-  recorded, because `screens.probe` prints only drawn ops. The deepest explored
-  node was at depth 16 (`f`, `m06-cash_large_p1`, path of 16 keys), which drew
-  `36`; no screen state for the never-drawn ops was written.
+  recorded, because `screens.probe` prints only drawn ops. Explored nodes reach
+  depth 30, the `--max-depth` limit (90 nodes of `$WORK/x`; `explore.tsv` has
+  new-code runs with 30-key paths, e.g. `x` run 4257 from `m01`); no screen
+  state for the never-drawn ops was written.
 * P4's unread list: `6F` is already drawn (recordings and exploration); `36` and
   `38` are now drawn by exploration; the rest stay undrawn.
 
@@ -162,8 +163,12 @@ Of the 26 screen ops in `keys.tsv`, exploration (`x`, `xf`, `xs`) now draws all 
   The save-point reading is the coordinator's and is not checked against the root
   file.
 * `44`, `6B`, `6E` (and `6A`) are now reached from roots at the wait before each
-  draw. Why the roots of T6 did not reach them within 12,000 frames is not read
-  (`hypothesis`: they are drawn only after a longer route than the runs allowed).
+  draw. The recordings reach them only after 441 (`s44`), 501 (`s6E`) and 554
+  (`s6B`) key lines (`explore-roots.tsv` `count`), while explored nodes stop at
+  depth 30, the `--max-depth` limit (`nodes.tsv` of `$WORK/x` and `$WORK/xf`:
+  largest `depth` 30); observed. That the T6 roots did not reach them because
+  the routes are longer than 30 keys is a `hypothesis`; the code that leads to
+  them is not read.
 * Still open: `33`, `34`, `61` run only as handlers and `5B` is drawn only before
   the `main` root, so criterion 5(a) stays unmet for those four.
 * The 4 BRK bytes at offset `00` (previous sector) are not counted; they need a
