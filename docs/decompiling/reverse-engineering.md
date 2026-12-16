@@ -177,7 +177,8 @@ is optional: without it the output is unchanged.
   edges (`E`: `jsr`, `jmp`, `opr`, `op`, `list`, `r`, `w`, `rw`, `io`, `ind`),
   from the `X` flags (`--static` adds the code `reach.py` traces).
   `collect --work DIR --kb KB [-j N] ID=IMAGE...` keys each routine by the disk
-  coordinate of its entry byte and writes `KB/routines.tsv` (with tags closed
+  coordinate of its entry byte (a page that is a sector with at most 16 bytes
+  changed at run time is placed near, by a 16-byte run of code bytes) and writes `KB/routines.tsv` (with tags closed
   over `jsr`, `jmp` and `opr` edges) and `KB/calls.tsv`; the hand columns
   (`subsys`, `confidence`, `evidence`, `comment`) are kept.
 * **`tools/re/loadmap.py`** works on disk logs and snapshots. Its subcommands
@@ -207,7 +208,7 @@ The pipeline, in order:
 * **`tools/re/kbquery.py`** reads a knowledge base and writes two things. `syms
   --kb KB --image PREFIX ID=IMAGE...` writes a symbol file (`ADDR[:BANK]<tab>NAME`,
   sorted) for one memory image: the labels whose disk key has exactly one place in
-  the image, the `ram:` labels, and the `vars.tsv` names. `routine --kb KB KEY`
+  the image (a page that is a sector with at most 16 bytes changed counts), the `ram:` labels, and the `vars.tsv` names. `routine --kb KB KEY`
   writes the dossier of one routine: its `routines.tsv` row, its calls, ops, lists,
   memory accesses and callers, one item a line, tab-separated. An unknown key exits
   2. Its test is `tests/re-kbquery-test.sh`.

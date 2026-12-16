@@ -105,6 +105,87 @@ def find_sectors(image, sectors):
     return hits
 
 
+RUN = 16
+MAX_PATCHED = 16
+_BLOCK = 8
+
+
+def code_runs(offsets):
+    """Start offsets of the 16-byte runs of consecutive offsets in a page, ascending.
+
+    Each maximal stretch of consecutive offsets is cut into runs from its start.
+    """
+    runs = []
+    stretch = None
+    for offset in sorted(set(offsets)) + [None]:
+        if stretch is not None and offset == stretch[1]:
+            stretch[1] += 1
+            continue
+        if stretch is not None:
+            runs.extend(range(stretch[0], stretch[1] - RUN + 1, RUN))
+        stretch = [offset, offset + 1] if offset is not None else None
+    return tuple(runs)
+
+
+class NearPlacer:
+    """Places a RAM page that is a disk sector with a few bytes changed.
+
+    sectors is a list of (disk, track, sector, bytes), as find_sectors takes;
+    sources maps the key of a derived chunk (disk '@name') to its source
+    (disk, track, sector), as coverage.offset_map does. place() takes the 256
+    bytes of a page and the start offsets of its 16-byte runs of code-set bytes
+    (code_runs). A run is looked up in all sectors at the same offset; runs
+    with no place or two places are passed over. At the first run with exactly
+    one place the page is compared with that sector: with at most 16 bytes
+    different the page is placed there and the differing offsets are returned;
+    with more, it is not placed (and later runs are not tried). Results are
+    cached by the bytes of the page and its runs.
+    """
+
+    def __init__(self, sectors, sources=None):
+        self.sectors = sectors
+        self.sources = sources or {}
+        self.index = None
+        self.cache = {}
+
+    def _build(self):
+        self.index = collections.defaultdict(list)
+        for number, (_disk, _track, _sector, data) in enumerate(self.sectors):
+            if len(data) != SECTOR:
+                continue
+            for offset in range(0, SECTOR, _BLOCK):
+                self.index[(offset, data[offset:offset + _BLOCK])].append(number)
+
+    def place(self, page, runs):
+        """((disk, track, sector), patched offsets) or None."""
+        key = (bytes(page), tuple(runs))
+        if key not in self.cache:
+            self.cache[key] = self._place(key[0], key[1])
+        return self.cache[key]
+
+    def _place(self, page, runs):
+        if len(page) != SECTOR:
+            return None
+        if self.index is None:
+            self._build()
+        for start in runs:
+            run = page[start:start + RUN]
+            block = start + (-start) % _BLOCK
+            found = set()
+            for number in self.index.get((block, page[block:block + _BLOCK]), ()):
+                disk, track, sector, data = self.sectors[number]
+                if data[start:start + RUN] != run:
+                    continue
+                place = self.sources.get((disk, track, sector), (disk, track, sector))
+                found.add((place, data))
+            if len(found) != 1:
+                continue
+            (place, data), = found
+            patched = tuple(i for i in range(SECTOR) if data[i] != page[i])
+            return (place, patched) if len(patched) <= MAX_PATCHED else None
+        return None
+
+
 def read_regions(prefix):
     """The four regions of the snapshot named by prefix (prefix.ram and prefix.lc)."""
     ram = kb.read_file_or_none(prefix + '.ram')

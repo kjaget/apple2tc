@@ -37,10 +37,40 @@ ram = bytearray(0x10000)
 ram[0x0300:0x0400] = a
 ram[0x0400:0x0500] = b
 ram[0x0800:0x0900] = b
-with open(os.path.join(tmp, 'img.ram'), 'wb') as f:
-    f.write(ram)
-with open(os.path.join(tmp, 'img.lc'), 'wb') as f:
-    f.write(bytes(0x4000))
+# Patched pages: sector c at $0C00 with a byte changed in every quarter (placed),
+# sector d at $0D00 with 17 bytes changed (not placed). img2 changes other bytes.
+def unique(number):
+    data = sector(number // 16, number % 16)
+    if len(set(data)) < 8:
+        return False
+    same = [n for n in range(len(disk) // 256)
+            if sector(n // 16, n % 16)[:16] == data[:16]]
+    return same == [number]
+
+spare = [n for n in range(0x11 * 16 + 7, 35 * 16) if unique(n)]
+c_number, d_number = spare[0], spare[1]
+c_key = '%02x:%02x' % (c_number // 16, c_number % 16)
+d_key = '%02x:%02x' % (d_number // 16, d_number % 16)
+
+def change(data, offsets):
+    page = bytearray(data)
+    for o in offsets:
+        page[o] ^= 0xFF
+    return bytes(page)
+
+def image(name, c_offsets, d_offsets):
+    img = bytearray(ram)
+    img[0x0C00:0x0D00] = change(sector(c_number // 16, c_number % 16), c_offsets)
+    img[0x0D00:0x0E00] = change(sector(d_number // 16, d_number % 16), d_offsets)
+    with open(os.path.join(tmp, name + '.ram'), 'wb') as f:
+        f.write(img)
+    with open(os.path.join(tmp, name + '.lc'), 'wb') as f:
+        f.write(bytes(0x4000))
+
+d_changes = [20, 30, 40, 50, 70, 80, 90, 100, 110, 130, 140, 150, 160, 190, 200, 210, 220]
+assert len(d_changes) == 17
+image('img', [40, 70, 140, 250], d_changes)
+image('img2', [60, 100, 170, 200, 230], d_changes)
 
 def write(name, header, rows):
     with open(os.path.join(kb, name), 'w', encoding='utf-8', newline='\n') as f:
@@ -51,6 +81,8 @@ write('labels.tsv', ['key', 'kind', 'name', 'confidence', 'evidence', 'comment']
     ['d1:11:05:10', 'code', 'cell_mid', 'observed', 'test', '-'],
     ['d1:11:06:00', 'data', 'ambig', 'inferred', 'test', '-'],
     ['ram:0A00:1:ABCD', 'code', 'bank_routine', 'observed', 'test', '-'],
+    ['d1:' + c_key + ':20', 'code', 'patched_label', 'observed', 'test', '-'],
+    ['d1:' + d_key + ':20', 'code', 'far_label', 'observed', 'test', '-'],
 ])
 write('vars.tsv', ['addr', 'width', 'name', 'meaning', 'confidence', 'evidence'], [
     ['0010', '2', 'ptr', 'pointer', 'observed', 'test'],
@@ -108,12 +140,17 @@ EXPECT = (
     "0300\tcell_start\n"
     "0310\tcell_mid\n"
     "0A00:1\tbank_routine\n"
+    "0C20\tpatched_label\n"
 )
 got = open(sys.argv[1], encoding='utf-8').read()
 if got != EXPECT:
     print(repr(got), file=sys.stderr)
     sys.exit(1)
 PY
+
+# 1b. The second image changes other bytes of the same page: the same symbols.
+"$kbq" syms --kb "$kb" --image "$tmp/img2" "d1=$dsk" | cmp -s - "$tmp/syms.out" \
+  || fail "syms differs on the second patched image"
 
 # 2. routine: the dossier of the routine with calls, ops, lists, memory and callers.
 "$kbq" routine --kb "$kb" "d1:11:05:00" > "$tmp/routine.out"

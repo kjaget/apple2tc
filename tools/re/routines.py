@@ -50,7 +50,13 @@ collect scans every image of --images (default: every .acc in DIR), in -j
 workers, maps each RAM address to a disk coordinate as coverage.py collect does
 (sector hits and the derived chunks of transforms.tsv; an address that maps to
 more than one place has none) and writes KB/routines.tsv and KB/calls.tsv. A
-routine's key is the coordinate of its entry byte, else ram:ADDR:BANK:HASH. The
+routine's key is the coordinate of its entry byte, found by a full or quarter hit
+or else by near placement (below), else ram:ADDR:BANK:HASH. A page of an image
+region with no hit on its entry byte that is a disk sector with at most 16 bytes
+changed at run time is placed by provenance.NearPlacer, from the first 16-byte run
+of code-set bytes that occurs in one sector only. The key of a list is the
+coordinate of the oplists.tsv row (if KB has one) with the list's address and the
+same ops, else its near-placed coordinate, else ram:ADDR[:BANK]. The
 tags of a routine are its own tags plus those of every routine reachable over
 jsr, jmp and opr edges. The hand columns (subsys, confidence, evidence, comment)
 of an existing row are kept; a row with hand content whose key is no longer
@@ -259,6 +265,7 @@ class Routine:
         self.hash = ''
         self.own = set()
         self.edges = set()      # (kind, to); to is a node for NODE_KINDS, else text
+        self.lists = {}         # list node -> its ops as 'XX,XX,...'
 
 
 def operand_facts(inst):
@@ -334,6 +341,8 @@ def body_of(node, views, code, entries, opts, dispatch_nodes):
             records, stop, pos, _op = oplist.walk(view, addr + 1, 0xFF, opts.lens)
             if stop == 'end':
                 routine.edges.add(('list', (addr + 1, bank_of(addr + 1, bank))))
+                routine.lists[(addr + 1, bank_of(addr + 1, bank))] = ','.join(
+                    f'{op:02X}' for _at, op, _args in records)
                 for _at, op, _args in records:
                     routine.edges.add(('op', f'op:{op:02X}'))
                     for target in dispatch_nodes.get(op, ()):
@@ -456,8 +465,8 @@ def _worker_init(*context):
 
 def _scan_job(job):
     image_id, static = job
-    work, opts, sectors, derived_source = _CONTEXT
-    return scan_one(image_id, work, opts, static, sectors, derived_source)
+    work, opts, sectors, derived_source, placer, list_rows = _CONTEXT
+    return scan_one(image_id, work, opts, static, sectors, derived_source, placer, list_rows)
 
 
 def coordinate_text(spot):
@@ -465,7 +474,22 @@ def coordinate_text(spot):
     return f'{disk}:{track:02X}:{sector:02X}:{offset:02X}'
 
 
-def scan_one(image_id, work, opts, static, sectors, derived_source):
+def read_list_rows(path):
+    """{ram: {ops: set of coordinates}} of the rows of oplists.tsv that have a disk coordinate."""
+    rows = {}
+    if not os.path.exists(path):
+        return rows
+    _header, table = kb.read_tsv(path)
+    for row in table:
+        if len(row) < 7 or row[0] == '-':
+            continue
+        spot = f'{row[0]}:{row[1]}:{row[2]}:{row[3]}'
+        rows.setdefault(row[4], {}).setdefault(row[6], set()).add(spot)
+    return rows
+
+
+def scan_one(image_id, work, opts, static, sectors, derived_source, placer=None,
+             list_rows=None):
     """(image id, records, edges) of one image, keyed by the key texts of collect."""
     prefix = os.path.join(work, image_id)
     routines = scan_image(prefix, opts, static)
@@ -485,21 +509,55 @@ def scan_one(image_id, work, opts, static, sectors, derived_source):
         if mapped:
             needed.setdefault(mapped[0], set()).add(mapped[1])
     mapping = {}
+    near = {}   # (region, offset) -> (disk, track, sector, offset) of a near placement
     if needed:
-        hits = provenance.find_sectors(provenance.read_regions(prefix), sectors)
+        image = provenance.read_regions(prefix)
+        hits = provenance.find_sectors(image, sectors)
         mapping, _transformed = coverage.offset_map_for(
             hits, {name: sorted(v) for name, v in needed.items()}, derived_source)
+        if placer is not None:
+            code = collections.defaultdict(set)   # (region, page) -> offsets in the page
+            for node, routine in routines.items():
+                for addr in routine.covered:
+                    mapped = regions.from_cpu(addr, node[1] or 2)
+                    if mapped:
+                        code[(mapped[0], mapped[1] >> 8)].add(mapped[1] & 0xFF)
+            for name, offsets in needed.items():
+                for page in sorted({o >> 8 for o in offsets if (name, o) not in mapping}):
+                    base = page << 8
+                    placed = placer.place(image[name][base:base + 256],
+                                          provenance.code_runs(code.get((name, page), ())))
+                    if placed:
+                        (disk, track, sector), _patched = placed
+                        for o in offsets:
+                            if o >> 8 == page and (name, o) not in mapping:
+                                near[(name, o)] = (disk, track, sector, o & 0xFF)
 
     def located(node):
         mapped = regions.from_cpu(node[0], node[1] or 2)
         spots = set(mapping.get(mapped, ())) if mapped else set()
-        return coordinate_text(spots.pop()) if len(spots) == 1 else None
+        if len(spots) == 1:
+            return coordinate_text(spots.pop())
+        if not spots and mapped in near:
+            return coordinate_text(near[mapped])
+        return None
+
+    list_ops = {}
+    for routine in routines.values():
+        list_ops.update(routine.lists)
+
+    def list_key(node):
+        rows = (list_rows or {}).get(oplist.label(node[0], node[1]), {})
+        spots = rows.get(list_ops.get(node))
+        if spots and len(spots) == 1:
+            return next(iter(spots))
+        return located(node) or f'ram:{oplist.label(node[0], node[1])}'
 
     key_of = {}
     for node, routine in routines.items():
         key_of[node] = located(node) or f'ram:{node[0]:04X}:{fmt_bank(node[1])}:{routine.hash}'
     for node in list_nodes:
-        key_of[node] = located(node) or f'ram:{oplist.label(node[0], node[1])}'
+        key_of[node] = list_key(node)
 
     records = []
     edges = set()
@@ -552,6 +610,8 @@ def cmd_collect(args):
         key = ('@' + chunk.name, chunk.index, 0)
         derived_source[key] = chunk.source
         sectors.append(key + (chunk.data,))
+    placer = provenance.NearPlacer(sectors, derived_source)
+    list_rows = read_list_rows(os.path.join(args.kb, 'oplists.tsv'))
 
     ids = zpuse.image_ids(args.work, args.images)
     static_ids = set(zpuse.image_ids(args.work, args.static_images)) \
@@ -563,14 +623,15 @@ def cmd_collect(args):
     if count > 1 and len(jobs) > 1:
         import multiprocessing
         pool = multiprocessing.Pool(min(count, len(jobs)), _worker_init,
-                                    (args.work, opts, sectors, derived_source))
+                                    (args.work, opts, sectors, derived_source, placer, list_rows))
         try:
             results = pool.map(_scan_job, jobs)
         finally:
             pool.close()
             pool.join()
     else:
-        results = [scan_one(image_id, args.work, opts, static, sectors, derived_source)
+        results = [scan_one(image_id, args.work, opts, static, sectors, derived_source,
+                           placer, list_rows)
                    for image_id, static in jobs]
     return write_outputs(args, disk_order, results)
 

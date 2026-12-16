@@ -248,4 +248,122 @@ nedges=$(($(wc -l <"$tmp/kb33/calls.tsv") - 1))
 awk -F'\t' '$2 == "jsr"' "$tmp/kb33/calls.tsv" | grep -q . || fail "no jsr edge in the dos33.dsk snapshot"
 grep -q $'^d1:' "$tmp/kb33/routines.tsv" || fail "no routine with a disk coordinate in dos33.dsk"
 
+# --- (c) near placement: a page that is a dos33.dsk sector with bytes changed ---
+# An unreached routine (an orphan) sits in a page that holds a disk sector with a
+# few bytes changed in every quarter. pa1 and pa2 change different bytes (at most
+# 16): the routine is keyed by the sector coordinate in both. pb changes 17 bytes:
+# not placed, so a ram: key.
+mkdir "$tmp/workp"
+python3 - "$here/../tools/re" "$here/../dsk/dos33.dsk" "$tmp/workp" "$tmp/near.txt" <<'PY' ||
+import os
+import sys
+
+sys.path.insert(0, sys.argv[1])
+import op6502
+
+disk = open(sys.argv[2], 'rb').read()
+work = sys.argv[3]
+sectors = [disk[i:i + 256] for i in range(0, len(disk), 256)]
+
+
+def chain(data, start):
+    """End offset of >= 17 bytes of legal instructions that fall through, or None."""
+    pos = start
+    while pos < 17 + start:
+        inst = op6502.decode(data, pos)
+        if not inst.legal or inst.flow != 'next' or pos + inst.size > 250:
+            return None
+        pos += inst.size
+    return pos
+
+
+found = None
+for number, data in enumerate(sectors):
+    if len(set(data)) < 8:
+        continue
+    for start in range(0, 200):
+        end = chain(data, start)
+        if end is None:
+            continue
+        run = data[start:start + 16]
+        same = sum(1 for other in sectors if other[start:start + 16] == run)
+        if same == 1:
+            found = (number, start, end)
+            break
+    if found:
+        break
+assert found, 'no sector with a unique run of plain instructions'
+number, start, end = found
+data = sectors[number]
+starts = []
+pos = start
+while pos < end:
+    starts.append(pos)
+    pos += op6502.decode(data, pos).size
+code = [pos for pos in range(start, end + 1)]
+free = [[o for o in range(64 * q, 64 * q + 64) if o not in code] for q in range(4)]
+
+
+def build(name, picks):
+    page = bytearray(data)
+    page[end] = 0x60
+    for o in picks:
+        page[o] ^= 0xFF
+    diffs = sum(1 for i in range(256) if page[i] != data[i])
+    ram = bytearray(0x10000)
+    ram[0x2000:0x2100] = page
+    acc = bytearray(0x10000)
+    for o in starts + [end]:
+        acc[0x2000 + o] = 1
+    for ext, blob in (('ram', ram), ('lc', bytes(0x4000)), ('acc', acc)):
+        with open(os.path.join(work, f'{name}.{ext}'), 'wb') as f:
+            f.write(bytes(blob))
+    return diffs
+
+
+quarters = lambda picks: {o // 64 for o in picks}
+one = [q[0] for q in free]
+two = [q[-1] for q in free]
+many = [o for q in free for o in q[:5]][:16]
+for picks in (one, two):
+    assert quarters(picks) == {0, 1, 2, 3}
+assert build('pa1', one) <= 16
+assert build('pa2', two) <= 16
+diffs_b = build('pb', many)
+if diffs_b == 16:                                   # the byte after the code was an RTS
+    diffs_b = build('pb', many + [free[0][5]])
+assert diffs_b == 17, diffs_b
+track, sector = divmod(number, 16)
+with open(sys.argv[4], 'w') as f:
+    f.write(f'd1:{track:02X}:{sector:02X}:{start:02X}\n')
+PY
+  fail "could not build the near-placement images"
+near_key=$(cat "$tmp/near.txt")
+python3 "$kb_py" init --kb "$tmp/kbp" "d1=../dsk/dos33.dsk" >/dev/null || fail "kb init (near)"
+printf 'pa1\npa2\n' >"$tmp/near-images.txt"
+printf 'pb\n' >"$tmp/far-images.txt"
+python3 "$routines" collect --work "$tmp/workp" --kb "$tmp/kbp" --images "$tmp/near-images.txt" \
+  "d1=../dsk/dos33.dsk" 2>/dev/null || fail "collect (near placement)"
+[ "$(awk -F'\t' -v k="$near_key" '$1 == k && $8 == 2' "$tmp/kbp/routines.tsv" | wc -l)" -eq 1 ] ||
+  { cat "$tmp/kbp/routines.tsv" >&2; fail "near placement: $near_key should key the routine in two images"; }
+grep -q '^ram:' "$tmp/kbp/routines.tsv" && fail "near placement: a ram: key for a changed sector"
+python3 "$kb_py" init --kb "$tmp/kbq" "d1=../dsk/dos33.dsk" >/dev/null || fail "kb init (17)"
+python3 "$routines" collect --work "$tmp/workp" --kb "$tmp/kbq" --images "$tmp/far-images.txt" \
+  "d1=../dsk/dos33.dsk" 2>/dev/null || fail "collect (17 changes)"
+grep -q $'^ram:2[0-9A-F]*:-:' "$tmp/kbq/routines.tsv" || { cat "$tmp/kbq/routines.tsv" >&2; fail "17 changes should not be placed"; }
+grep -q '^d1:' "$tmp/kbq/routines.tsv" && fail "17 changes: a coordinate key"
+
+# a list edge takes the coordinate of the oplists.tsv row with its address and ops
+cp -r "$tmp/kb" "$tmp/kbl"
+printf '%s\n' \
+  "disk	track	sector	offset	ram	length	ops	class	patched	refs	routine	name	confidence	evidence" \
+  "d1	11	08	04	0A01	2	01,02	draw	-	-	-	-	observed	test" >"$tmp/kbl/oplists.tsv"
+collect "$tmp/kbl" -j 1 2>/dev/null || fail "collect with oplists.tsv"
+grep -q $'\tlist\td1:11:08:04\t' "$tmp/kbl/calls.tsv" || fail "list edge not keyed by oplists.tsv"
+printf '%s\n' \
+  "disk	track	sector	offset	ram	length	ops	class	patched	refs	routine	name	confidence	evidence" \
+  "d1	11	08	04	0A01	2	01,03	draw	-	-	-	-	observed	test" >"$tmp/kbl/oplists.tsv"
+collect "$tmp/kbl" -j 1 2>/dev/null || fail "collect with other ops"
+grep -q $'\tlist\tram:0A01\t' "$tmp/kbl/calls.tsv" || fail "list edge with other ops should stay ram:"
+
 echo "re-routines-test: ok ($nroutines routines, $nedges edges in the dos33.dsk snapshot)"

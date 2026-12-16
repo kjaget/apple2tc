@@ -8,8 +8,9 @@ syms writes a symbol file for one memory image (PREFIX.ram and PREFIX.lc, as
 images.py writes them) and the disk images ID=IMAGE that the knowledge base
 describes. A labels.tsv row whose key is a disk key (disk:track:sector:offset)
 gets an address when exactly one byte of the image holds that disk byte (the
-coverage.py collect map, inverted); a disk key with no place or two places is
-skipped. A labels.tsv row with a ram: key is at its ADDR and BANK. Each vars.tsv
+coverage.py collect map, inverted, plus the near placement of provenance.NearPlacer
+for a page that is a sector with at most 16 bytes changed and that the map leaves
+unplaced); a disk key with no place or two places is skipped. A labels.tsv row with a ram: key is at its ADDR and BANK. Each vars.tsv
 row gives NAME at addr, and NAME+i for byte i of a wider one. Every line is
 ADDR[:BANK]<tab>NAME, with ADDR four hex digits; no bank means every bank.
 Lines are sorted by address, bank (none first), then name, with no repeats.
@@ -126,11 +127,31 @@ def image_places(kb_dir, prefix, pairs):
         key = ('@' + chunk.name, chunk.index, 0)
         sources[key] = chunk.source
         sectors.append(key + (chunk.data,))
-    hits = provenance.find_sectors(provenance.read_regions(prefix), sectors)
+    image = provenance.read_regions(prefix)
+    hits = provenance.find_sectors(image, sectors)
     inverse = collections.defaultdict(set)
-    for place, targets in coverage.offset_map(hits, sources).items():
+    mapping = coverage.offset_map(hits, sources)
+    for place, targets in mapping.items():
         for target in targets:
             inverse[target].add(place)
+    # A page that the map does not place wholly, and that is a sector with at most
+    # 16 bytes changed, places its unmapped bytes (provenance.NearPlacer).
+    placer = provenance.NearPlacer(sectors, sources)
+    runs = provenance.code_runs(range(SECTOR))
+    for name in provenance.REGION_ORDER:
+        data = image[name]
+        for base in range(0, len(data) - SECTOR + 1, SECTOR):
+            page = data[base:base + SECTOR]
+            if page == bytes([page[0]]) * SECTOR:
+                continue
+            missing = [o for o in range(SECTOR) if (name, base + o) not in mapping]
+            if not missing:
+                continue
+            placed = placer.place(page, runs)
+            if placed:
+                (disk, track, sector), _patched = placed
+                for o in missing:
+                    inverse[(disk, track, sector, o)].add((name, base + o))
     return inverse
 
 
