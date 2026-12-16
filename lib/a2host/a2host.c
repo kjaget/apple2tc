@@ -96,8 +96,10 @@ static FILE *record_keys_file_ = NULL;
 /// Sized to match a2io's own key queue (A2_KBD_QUEUE_SIZE), the same
 /// capacity a run would have without recording -- a full queue drops the key
 /// loudly rather than silently.
+/// Entries above 255 are host actions (A2HOST_KEY_DISK1_TOGGLE/DISK2_TOGGLE),
+/// held in order with the keys and carried out, not pushed, at `record`.
 enum { PENDING_KEYS_MAX = A2_KBD_QUEUE_SIZE };
-static uint8_t pending_keys_[PENDING_KEYS_MAX];
+static uint16_t pending_keys_[PENDING_KEYS_MAX];
 static unsigned pending_keys_count_ = 0;
 /// If set, write a per-frame hash of video state to this file.
 static FILE *hash_file_ = NULL;
@@ -304,9 +306,24 @@ static void disk_log_sector(
           track, logical, phys);
 }
 
+static void pending_add(uint16_t ch);
+
+static bool do_toggle_disk_image(int drive);
+
 bool a2host_toggle_disk_image(int drive) {
   if (drive < 0 || drive > 1)
     return false;
+  // While recording, the swap is a host action held in the pending list and
+  // carried out (and written to the recording) at the next `record`, so that
+  // a replay swaps at the same probe coordinate.
+  if (record_keys_file_) {
+    pending_add(drive == 0 ? A2HOST_KEY_DISK1_TOGGLE : A2HOST_KEY_DISK2_TOGGLE);
+    return true;
+  }
+  return do_toggle_disk_image(drive);
+}
+
+static bool do_toggle_disk_image(int drive) {
 
   // Keep the host-only F8/F9 actions in the same cycle-stamped stream as
   // ordinary keyboard input, so --trace-keys recordings replay disk changes.
@@ -626,17 +643,21 @@ static const char *echo_key_name(uint8_t ch, char buf[8]) {
 /// whatever was there, the way the hardware behaves; false for text being
 /// typed *into* the machine, which is staged so the program can take it one
 /// character at a time.
+static void pending_add(uint16_t ch) {
+  if (pending_keys_count_ == PENDING_KEYS_MAX) {
+    fprintf(
+        stderr,
+        "FATAL: more than %u keys pending at one probe site\n",
+        (unsigned)PENDING_KEYS_MAX);
+    exit(2);
+  }
+  pending_keys_[pending_keys_count_++] = ch;
+}
+
 static void key_arrives(uint8_t ch, bool pressed) {
   if (record_keys_file_) {
     // Held until the next `record`, not pushed now: see probe_record_keys.
-    if (pending_keys_count_ == PENDING_KEYS_MAX) {
-      fprintf(
-          stderr,
-          "FATAL: more than %u keys pending at one probe site\n",
-          (unsigned)PENDING_KEYS_MAX);
-      exit(2);
-    }
-    pending_keys_[pending_keys_count_++] = ch;
+    pending_add(ch);
     return;
   }
   if (pressed)
@@ -727,8 +748,11 @@ static void press_key_live(uint8_t ch) {
   // that clears the strobe only for the keys it recognises.
   // Nothing else can be holding pending_keys_ here: a2host_key_replay_active()
   // makes the window ignore live keystrokes for the whole of a --key-file run,
-  // so the only pending key this can replace is an earlier live one.
-  if (record_keys_file_ && pending_keys_count_ != 0) {
+  // so the only pending key this can replace is an earlier live one. A
+  // pending host action (a disk swap) is never replaced: the key is added
+  // after it instead.
+  if (record_keys_file_ && pending_keys_count_ != 0 &&
+      pending_keys_[pending_keys_count_ - 1] < 256) {
     pending_keys_[pending_keys_count_ - 1] = ch;
     return;
   }
@@ -878,7 +902,13 @@ void probe_record_keys(uint32_t now) {
     // ignored, to honor the same "a full queue drops the key loudly" promise
     // pending_keys_'s own comment makes -- and so a key that fails to land
     // is never written to the recording file as though it had.
-    if (!a2_io_push_key(&io_, pending_keys_[i])) {
+    if (pending_keys_[i] >= 256) {
+      // Host action: carried out now, at the probe's coordinate.
+      do_toggle_disk_image(pending_keys_[i] == A2HOST_KEY_DISK1_TOGGLE ? 0 : 1);
+      fprintf(record_keys_file_, "%u %u\n", now, (unsigned)pending_keys_[i]);
+      continue;
+    }
+    if (!a2_io_push_key(&io_, (uint8_t)pending_keys_[i])) {
       fprintf(
           stderr,
           "FATAL: key queue full at `record`; %u key(s) did not fit\n",

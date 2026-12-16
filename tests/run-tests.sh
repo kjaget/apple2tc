@@ -1777,6 +1777,8 @@ if ! grep -qE '^[0-9]+ 65$' probe-tmp/rec-kf.txt || ! grep -qE '^[0-9]+ 66$' pro
   exit 1
 fi
 
+bash record-actions-test.sh "$bin"
+
 # --trace-keys must fire for every key source, --key-file= included, now that
 # push_key() is the single point all of them funnel through (see its
 # comment). No --probe= or --record-keys= here -- this pins --trace-keys on
