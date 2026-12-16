@@ -354,6 +354,13 @@ section 4 (the mission disk and saving); `analysis/disk-write.probe`;
 section 3.1 above (pasted); the two op tables of `notes/screens.md` and
 `notes/storage.md`.
 
+0. (Added after review, 2026-12-15: T5 added `ops.tsv` rows with `len_min`
+   `-` (op 08 never returns; 5D's length is unknown), and `oplist.read_ops`
+   exits 2 on them.) `read_ops` skips a row whose `len_min` is `-`: an op with
+   no known length cannot be stepped over, so a list that reaches it decodes as
+   `unknown:<op>` (and `reach.py --oplists` gives `oplist-bad`). Document it in
+   the `--ops` help and test it in section `# --- T8: collect ---`; it goes in
+   the tool commit.
 1. Copy the names and classes of those two tables into `ops.tsv` (only where
    `ops.tsv` has `-` or `hypothesis`; `evidence` `notes/screens.md` or
    `notes/storage.md`).
