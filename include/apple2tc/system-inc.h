@@ -311,3 +311,13 @@ bool engine_parse_arg(const char *arg) {
 }
 void engine_print_help(void) {
 }
+const char *engine_save_state(uint8_t **data, size_t *len) {
+  (void)data;
+  (void)len;
+  return "saving state is not supported by this engine";
+}
+const char *engine_load_state(const uint8_t *data, size_t len) {
+  (void)data;
+  (void)len;
+  return "restoring state is not supported by this engine";
+}

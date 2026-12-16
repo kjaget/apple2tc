@@ -346,6 +346,10 @@ void probe_vm_set_pc(uint16_t pc);
 /// s_counters in probe_vm.c), so this is what gives a freshly loaded script
 /// a clean start rather than whatever a previous load left behind.
 void probe_vm_init_counters(const script_t *sc);
+/// Read or write counter \p index (below script_t::ncounters), for saving and
+/// restoring a machine state.
+uint32_t probe_vm_counter_get(unsigned index);
+void probe_vm_counter_set(unsigned index, uint32_t value);
 
 /// True once some probe has executed `stop`. Set directly by OP_STOP in
 /// probe_vm_run (probe_vm.c) -- unlike probe_deliver_keys below, stopping

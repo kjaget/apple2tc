@@ -6,7 +6,7 @@
 # The host proper: no sokol, so a console front end links a graphics stack
 # not at all. See include/apple2tc/a2host_api.h.
 add_library(a2host
-  a2host.c ${A2TC_INC}/a2host_api.h
+  a2host.c state.c state_internal.h ${A2TC_INC}/a2host_api.h
   joystick.c joystick.h
   probe.c probe_lex.c probe_parse.c probe_vm.c probe_internal.h ${A2TC_INC}/probe.h
   ${A2TC_INC}/a2engine.h ${A2TC_INC}/a2host.h ${A2TC_INC}/system.h

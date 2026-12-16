@@ -460,3 +460,11 @@ bool probe_stop_requested(void) {
 void probe_clear_stop_request(void) {
   s_stop_requested = false;
 }
+
+uint32_t probe_vm_counter_get(unsigned index) {
+  return s_counters[index];
+}
+
+void probe_vm_counter_set(unsigned index, uint32_t value) {
+  s_counters[index] = value;
+}

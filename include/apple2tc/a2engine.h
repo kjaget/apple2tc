@@ -39,6 +39,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -133,6 +134,17 @@ bool engine_parse_arg(const char *arg);
 
 /// Print the engine's own options, for --help.
 void engine_print_help(void);
+
+/// Serialise what the engine keeps outside RAM and the host's IO state (the
+/// registers, the cycle counter, ...) into a freshly malloc()ed buffer the
+/// caller frees; this is the payload of the `CPU ` section of a state file
+/// (see lib/a2host/state.c). Returns NULL on success, else a message. An
+/// engine that cannot do it says so ("not supported by this engine").
+const char *engine_save_state(uint8_t **data, size_t *len);
+
+/// The counterpart of engine_save_state(). Must validate before it changes
+/// anything, so that an error leaves the machine as it was.
+const char *engine_load_state(const uint8_t *data, size_t len);
 
 #ifdef __cplusplus
 } // extern "C"

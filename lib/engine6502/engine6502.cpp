@@ -544,6 +544,55 @@ a2_stop_reason_t engine_stop_reason(void) {
   return s_stopReason;
 }
 
+/// The `CPU ` section of a state file: pc (u16), a, x, y, status, sp (u8 each),
+/// the low 32 bits of the cycle counter (u32), and the adapter's cycle debt
+/// (i32), all little-endian. 15 bytes.
+const char *engine_save_state(uint8_t **data, size_t *len) {
+  const auto r = s_emu.getRegs();
+  const uint32_t cycles = s_emu.getCycles();
+  const uint32_t debt = (uint32_t)s_cycleDebt;
+  uint8_t *p = (uint8_t *)malloc(15);
+  if (!p)
+    return "out of memory";
+  p[0] = (uint8_t)r.pc;
+  p[1] = (uint8_t)(r.pc >> 8);
+  p[2] = r.a;
+  p[3] = r.x;
+  p[4] = r.y;
+  p[5] = r.status;
+  p[6] = r.sp;
+  for (unsigned i = 0; i < 4; ++i) {
+    p[7 + i] = (uint8_t)(cycles >> (8 * i));
+    p[11 + i] = (uint8_t)(debt >> (8 * i));
+  }
+  *data = p;
+  *len = 15;
+  return nullptr;
+}
+
+const char *engine_load_state(const uint8_t *data, size_t len) {
+  if (s_collect)
+    return "cannot be combined with --collect";
+  if (len != 15)
+    return "the CPU section has the wrong size";
+  Emu6502::Regs r;
+  r.pc = (uint16_t)(data[0] | (data[1] << 8));
+  r.a = data[2];
+  r.x = data[3];
+  r.y = data[4];
+  r.status = data[5];
+  r.sp = data[6];
+  uint32_t cycles = 0, debt = 0;
+  for (unsigned i = 0; i < 4; ++i) {
+    cycles |= (uint32_t)data[7 + i] << (8 * i);
+    debt |= (uint32_t)data[11 + i] << (8 * i);
+  }
+  s_emu.setRegs(r);
+  s_emu.setCycles(cycles);
+  s_cycleDebt = (int)debt;
+  return nullptr;
+}
+
 bool engine_parse_arg(const char *arg) {
   auto prefix = [arg](const char *p, std::string *out) {
     size_t n = strlen(p);

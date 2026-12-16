@@ -98,6 +98,17 @@ void probe_frame_snapshots_init(const char *list_path, const char *dir);
 void probe_frame_snapshot(unsigned frame);
 /// Report, to stderr, each listed frame that the run never reached.
 void probe_frame_snapshots_report(void);
+/// --snapshot-final: write the snapshot files of \p frame (the last frame of
+/// the run) unless it is one of the listed frames, which probe_frame_snapshot()
+/// has already written.
+void probe_frame_snapshot_final(unsigned frame);
+
+/// The loaded script's counters, in declaration order, for saving a machine
+/// state. probe_counter_count() is 0 without a script.
+unsigned probe_counter_count(void);
+const char *probe_counter_name(unsigned index);
+uint32_t probe_counter_get(unsigned index);
+void probe_counter_set(unsigned index, uint32_t value);
 
 /// Report probes that never fired, to stderr, one line per probe -- never to
 /// the report file, so a diff of two reports cannot be perturbed by this

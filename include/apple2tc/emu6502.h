@@ -128,6 +128,12 @@ public:
     return cycles_;
   }
 
+  /// Set the cycle counter. For restoring a saved state only: nothing else
+  /// has a reason to move the clock.
+  void setCycles(unsigned cycles) {
+    cycles_ = cycles;
+  }
+
   virtual void refreshMainRAMView() {}
 
   /// The language card behind $D000-$FFFF, or nullptr when the emulator has none.

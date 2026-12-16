@@ -80,6 +80,31 @@ is optional: without it the output is unchanged.
   soft switches, and the language-card state). It writes these whether or not
   `--hash-frames` is given. A listed frame that the run never reaches is
   reported on stderr.
+* **`--snapshot-final`** (with `--snapshot-frames` and `--snapshot-dir`) also
+  writes the snapshot files of the last frame of the run, unless that frame is
+  listed. With `--access-map` its `.acc` covers the frames since the previous
+  snapshot.
+* **`--save-state=PATH`** writes the whole machine to `PATH` (the `.a2st` format,
+  described at the top of `lib/a2host/state.c`) after the last frame of the run:
+  the frame limit, a probe's `stop`, or the engine stopping. It holds RAM, the
+  language card, the CPU, the IO state, both drives with their nibble data, and
+  the probe counters; the sound state and the access map are not saved. It exits
+  2 if a key held back by `--record-keys` is still pending, and with an engine
+  that cannot save (the decompiled programs). Two runs that save at the same
+  frame write identical files.
+* **`--restore=PATH`** starts from such a file instead of power-on. Give the
+  same disk options: it exits 2 when a drive's image hash differs, when a drive
+  has a disk in one run and not the other, when the file is not a state file, and
+  with `--collect`. Frame numbers start at 0 again: `--frames=N` runs N frames,
+  and `--hash-frames`, `--snapshot-frames` and the disk log count from 0, so
+  frame `j` after a restore at save frame `k` is frame `k+j` of the original run.
+  The cycle count, disks, keyboard and probe counters continue from the file (a
+  counter the script does not declare is ignored; a declared one the file lacks
+  keeps its initial value and is named on stderr). Keys from `--key-file` that the
+  saved run had already delivered are skipped (those stamped at or before the
+  cycle count of its last delivery, which is the start of the last frame); keys
+  delivered by a probe's `key` are not filtered, so give only the keys still to
+  come.
 * **`tools/re/rerun.py`** replays a recording from the knowledge base's
   `recordings.tsv`, with the disk images given on the command line and any
   extra `a2run` options after `--`. `--dry-run` prints the command. `--keys PATH`

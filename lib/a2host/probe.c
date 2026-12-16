@@ -245,6 +245,8 @@ static FILE *open_frame_file(unsigned frame, const char *ext, const char *mode) 
   return f;
 }
 
+static void write_frame_snapshot(unsigned frame);
+
 /// Write the three snapshot files for frame, if the frame is listed. Called
 /// once per completed frame, with the number --hash-frames prints for it.
 void probe_frame_snapshot(unsigned frame) {
@@ -255,7 +257,19 @@ void probe_frame_snapshot(unsigned frame) {
   if (!hit)
     return;
   hit->reached = true;
+  write_frame_snapshot(frame);
+}
 
+void probe_frame_snapshot_final(unsigned frame) {
+  if (s_fsnap_count) {
+    frame_snap_t key = {frame, false};
+    if (bsearch(&key, s_fsnap, s_fsnap_count, sizeof *s_fsnap, frame_snap_cmp))
+      return;
+  }
+  write_frame_snapshot(frame);
+}
+
+static void write_frame_snapshot(unsigned frame) {
   FILE *f = open_frame_file(frame, "ram", "wb");
   if (fwrite(get_ram(), 1, 0x10000, f) != 0x10000)
     probe_fatal_open("short write to frame snapshot output", "ram");
@@ -309,6 +323,23 @@ void probe_frame_snapshots_report(void) {
       fprintf(stderr, "snapshot: frame %u was never reached; no snapshot written\n",
               s_fsnap[i].frame);
   }
+}
+
+unsigned probe_counter_count(void) {
+  return s_script ? s_script->ncounters : 0;
+}
+
+const char *probe_counter_name(unsigned index) {
+  return s_script && index < s_script->ncounters ? s_script->counters[index].name : "";
+}
+
+uint32_t probe_counter_get(unsigned index) {
+  return s_script && index < s_script->ncounters ? probe_vm_counter_get(index) : 0;
+}
+
+void probe_counter_set(unsigned index, uint32_t value) {
+  if (s_script && index < s_script->ncounters)
+    probe_vm_counter_set(index, value);
 }
 
 static char *read_file(const char *path) {

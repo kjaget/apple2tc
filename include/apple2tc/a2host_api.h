@@ -250,6 +250,19 @@ bool a2host_stop_requested(void);
 /// the whole process -- a2run exits on a `stop`, so it never needs this.
 void a2host_clear_stop_request(void);
 
+/// Write the whole machine state -- RAM, language card, CPU, IO, disks, probe
+/// counters -- to \p path in the .a2st format (see lib/a2host/state.c).
+/// Returns NULL on success, else a message (valid until the next call). Fails
+/// while a key held back by --record-keys is pending, and on an engine that
+/// cannot serialise itself.
+const char *a2host_save_state(const char *path);
+
+/// Load a state written by a2host_save_state() into the machine a2host_init_
+/// emulation() brought up with the same disk options. The frame count restarts
+/// at 0 and the cycle count is the state's. Returns NULL on success, else a
+/// message; nothing is changed when it fails.
+const char *a2host_load_state(const char *path);
+
 /// Run to the frame limit with no window, hashing as it goes. Does not return.
 void a2host_run_headless(void);
 

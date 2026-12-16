@@ -25,6 +25,7 @@
 
 #include "joystick.h"
 #include "probe_internal.h"
+#include "state_internal.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -66,6 +67,14 @@ static const char *snapshot_dir_ = NULL;
 /// From --access-map: keep the access map that each snapshot writes as .acc.
 static bool access_map_opt_ = false;
 static uint8_t *access_map_ = NULL;
+/// --save-state=, --restore= and --snapshot-final (see state.c).
+static const char *save_state_path_ = NULL;
+static const char *restore_path_ = NULL;
+static bool snapshot_final_ = false;
+/// The cycle count at which keys from the --key-file list were last delivered
+/// (drain_key_presses), which is what a saved state needs to know to resume a
+/// replay: a key stamped after it has not reached the machine yet.
+static unsigned last_drain_cycles_ = 0;
 /// Assumed clock frequency. Can be used for "overclocking".
 static unsigned clock_freq_ = A2_CLOCK_FREQ;
 /// If true, dump key presses with cycle stamps.
@@ -828,8 +837,8 @@ static void drain_key_presses() {
   if (probe_uses_key())
     return;
 
-  static unsigned last_cycles = 0;
   unsigned cycles = get_cycles();
+  last_drain_cycles_ = cycles;
 
   // press_key(), not a2_io_press_key(): while recording, a cycle-stamped key
   // from --key-file= must be diverted into pending_keys_ the same as one
@@ -1460,6 +1469,10 @@ static void print_help(void) {
   printf(" --snapshot-dir=d     Where those dumps go (d/NNNNNNNN.ram, .lc, .regs)\n");
   printf(" --access-map         With --snapshot-frames, also write d/NNNNNNNN.acc: which memory\n");
   printf("                      was executed, read or written since the previous snapshot\n");
+  printf(" --snapshot-final     With --snapshot-frames, also dump the last frame of the run\n");
+  printf(" --save-state=p   After the last frame of the run, write the machine state to p\n");
+  printf(" --restore=p      Start from the state in p instead of at power-on; frames count\n");
+  printf("                  from 0 again, cycles, disks and probe counters continue\n");
   printf(" --probe-dump     Print the compiled probe script and exit\n");
   printf(
       " --hgr-mode=m     Windowed only: initial hi-res render mode -- color "
@@ -1647,6 +1660,18 @@ void a2host_parse_args(int argc, char *argv[]) {
       snapshot_dir_ = arg + 15;
       continue;
     }
+    if (strncmp(arg, "--save-state=", 13) == 0) {
+      save_state_path_ = arg + 13;
+      continue;
+    }
+    if (strncmp(arg, "--restore=", 10) == 0) {
+      restore_path_ = arg + 10;
+      continue;
+    }
+    if (strcmp(arg, "--snapshot-final") == 0) {
+      snapshot_final_ = true;
+      continue;
+    }
     if (strcmp(arg, "--access-map") == 0) {
       access_map_opt_ = true;
       continue;
@@ -1772,6 +1797,8 @@ void a2host_parse_args(int argc, char *argv[]) {
     probe_fatal("--snapshot-frames and --snapshot-dir must be given together");
   if (access_map_opt_ && !snapshot_frames_path_)
     probe_fatal("--access-map requires --snapshot-frames");
+  if (snapshot_final_ && !snapshot_frames_path_)
+    probe_fatal("--snapshot-final requires --snapshot-frames and --snapshot-dir");
   if (access_map_opt_) {
     access_map_ = (uint8_t *)calloc(0x10000, 1);
     if (!access_map_)
@@ -1799,6 +1826,55 @@ void a2host_parse_args(int argc, char *argv[]) {
     probe_set_output_path(probe_out_path_);
 }
 
+/* --- State file support (state.c) ------------------------------------------ */
+
+const char *a2host_state_disk_path(int drive, bool alternate) {
+  return alternate ? disk_alternate_path_[drive] : disk_primary_path_[drive];
+}
+
+const char *a2host_state_disk_mounted_path(int drive) {
+  return disk_mounted_path_[drive];
+}
+
+bool a2host_state_disk_alternate_active(int drive) {
+  return disk_active_alternate_[drive];
+}
+
+bool a2host_state_mount(int drive, bool alternate) {
+  const char *path = a2host_state_disk_path(drive, alternate);
+  if (!path || !*path || !mount_disk_file(drive, path))
+    return false;
+  disk_active_alternate_[drive] = alternate;
+  return true;
+}
+
+bool a2host_state_keys_held(void) {
+  return pending_keys_count_ != 0;
+}
+
+unsigned a2host_state_last_drain_cycles(void) {
+  return last_drain_cycles_;
+}
+
+void a2host_state_resume(unsigned last_drain_cycles) {
+  frame_no_ = 0;
+  // The reference run's frame after the saved one is a real frame, so the
+  // first frame after a restore is not the skipped one.
+  firstFrame_ = false;
+  engine_stopped_ = false;
+  step_debt_ = 0.0;
+  pending_elapsed_ = 0.0;
+  pending_keys_count_ = 0;
+  last_drain_cycles_ = last_drain_cycles;
+  // Keys the saved run had already delivered. Probe-delivered keys are not
+  // filtered: the caller gives only the keys still to come.
+  if (key_presses_ && !probe_uses_key()) {
+    while (next_key_press_ != key_press_count_ &&
+           key_presses_[next_key_press_].cycles <= last_drain_cycles)
+      ++next_key_press_;
+  }
+}
+
 /// Run to the frame limit with no window, hashing frames as we go. Never
 /// returns -- exits the process when the limit is reached.
 void a2host_run_headless(void) {
@@ -1808,6 +1884,13 @@ void a2host_run_headless(void) {
   }
 
   a2host_init_emulation();
+  if (restore_path_) {
+    const char *err = a2host_load_state(restore_path_);
+    if (err) {
+      fprintf(stderr, "--restore: %s\n", err);
+      exit(2);
+    }
+  }
 
   for (;;) {
     a2host_simulate_frame();
@@ -1821,6 +1904,16 @@ void a2host_run_headless(void) {
     // did not already (e.g. `stop` firing on a frame under the limit).
     if (a2host_record_frame() || engine_stopped_ || probe_stop_requested())
       break;
+  }
+
+  if (snapshot_final_ && frame_no_ != 0)
+    probe_frame_snapshot_final(frame_no_ - 1);
+  if (save_state_path_) {
+    const char *err = a2host_save_state(save_state_path_);
+    if (err) {
+      fprintf(stderr, "--save-state: %s\n", err);
+      exit(2);
+    }
   }
 
   a2host_shutdown();

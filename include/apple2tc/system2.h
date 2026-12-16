@@ -156,6 +156,8 @@ void shutdown_emulated(void);
 a2_stop_reason_t engine_stop_reason(void);
 bool engine_parse_arg(const char *arg);
 void engine_print_help(void);
+const char *engine_save_state(uint8_t **data, size_t *len);
+const char *engine_load_state(const uint8_t *data, size_t len);
 
 /* Supplied by the decompiled program; called by the emulation thread. */
 void emulated_entry_point(void);
