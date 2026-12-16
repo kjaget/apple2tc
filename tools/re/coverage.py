@@ -42,7 +42,9 @@ Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
 
 import argparse
 import collections
+import bisect
 import os
+import re
 import sys
 
 import dispatch
@@ -202,6 +204,43 @@ def offset_map(hits, sources=None):
     return mapping
 
 
+_NONZERO_RUN = re.compile(rb'[^\x00]+')
+
+
+def needed_offsets(flags, claims):
+    """{region: sorted offsets}: the bytes with a nonzero flag and the claimed places."""
+    wanted = {}
+    for name, f in flags.items():
+        wanted[name] = set()
+        for run in _NONZERO_RUN.finditer(f):
+            wanted[name].update(range(run.start(), run.end()))
+    for name, offset in claims:
+        wanted.setdefault(name, set()).add(offset)
+    return {name: sorted(offsets) for name, offsets in wanted.items()}
+
+
+def offset_map_for(hits, needed, sources=None):
+    """(mapping, transformed_places): offset_map and the places of derived hits,
+    both restricted to the offsets in needed ({region: sorted offsets})."""
+    mapping = collections.defaultdict(list)
+    transformed_places = set()
+    for hit in hits:
+        derived = bool(sources) and (hit.disk, hit.track, hit.sector) in sources
+        if derived:
+            disk, track, sector = sources[(hit.disk, hit.track, hit.sector)]
+            hit = hit._replace(disk=disk, track=track, sector=sector)
+        lo_o, hi_o = (0, SECTOR) if hit.kind == 'full' else (64 * hit.q, 64 * hit.q + 64)
+        offsets = needed.get(hit.region, ())
+        lo = bisect.bisect_left(offsets, hit.offset + lo_o)
+        hi = bisect.bisect_left(offsets, hit.offset + hi_o)
+        for offset in offsets[lo:hi]:
+            mapping[(hit.region, offset)].append(
+                (hit.disk, hit.track, hit.sector, offset - hit.offset))
+            if derived:
+                transformed_places.add((hit.region, offset))
+    return mapping, transformed_places
+
+
 def read_access_state(path):
     """{(disk, track, sector, offset): [bits, n]} from an existing access.tsv."""
     state = {}
@@ -336,6 +375,53 @@ def kb_claim_keys(kb_dir):
     return keys
 
 
+_CONTEXT = None
+
+
+def _worker_init(context):
+    global _CONTEXT
+    _CONTEXT = context
+
+
+def _worker_project(image_id):
+    return project_image(image_id, *_CONTEXT)
+
+
+def project_image(image_id, work, image_strings, sectors, derived_source):
+    """Project one image: None if it has no files, else
+    (flags {key: bits}, claims {key: set of labels}, transformed, projected, unprojected)."""
+    prefix = os.path.join(work, image_id)
+    sources = image_sources(work, image_id, image_strings)
+    if not os.path.exists(prefix + '.acc') and not sources:
+        return None
+    regions_data, acc = regions.read_image(prefix)
+    flags = image_flags(regions_data, acc)
+    claims = image_claims(sources, flags)
+    hits = provenance.find_sectors(regions_data, sectors)
+    mapping, transformed_places = offset_map_for(
+        hits, needed_offsets(flags, claims), derived_source)
+    transformed = projected = unprojected = 0
+    out_flags = {}
+    out_claims = {}
+    for name in regions.REGION_ORDER:
+        for offset, bits in enumerate(flags[name]):
+            if not bits:
+                continue
+            transformed += (name, offset) in transformed_places
+            for key in mapping.get((name, offset), ()):
+                out_flags[key] = out_flags.get(key, 0) | bits
+    for place, labels in claims.items():
+        targets = mapping.get(place)
+        if not targets:
+            unprojected += 1
+            continue
+        projected += 1
+        transformed += place in transformed_places
+        for key in targets:
+            out_claims.setdefault(key, set()).update(labels)
+    return out_flags, out_claims, transformed, projected, unprojected
+
+
 def cmd_collect(args):
     disk_rows = loadmap.read_disks(args.kb)
     disk_order = [row[0] for row in disk_rows]
@@ -351,53 +437,46 @@ def cmd_collect(args):
         derived_source[key] = chunk.source
         sectors.append(key + (chunk.data,))
 
+    context = (args.work, args.image_strings, sectors, derived_source)
+    wanted = [row[0] for row in image_rows]
     transformed = 0
     proj_flags = {}
-    proj_claims = collections.defaultdict(lambda: collections.defaultdict(set))
+    proj_claims = collections.defaultdict(lambda: collections.defaultdict(int))
     images_used = projected = unprojected = 0
-    for row in image_rows:
-        image_id = row[0]
-        prefix = os.path.join(args.work, image_id)
-        sources = image_sources(args.work, image_id, args.image_strings)
-        if not os.path.exists(prefix + '.acc') and not sources:
-            continue
-        regions_data, acc = regions.read_image(prefix)
-        flags = image_flags(regions_data, acc)
-        claims = image_claims(sources, flags)
-        hits = provenance.find_sectors(regions_data, sectors)
-        mapping = offset_map(hits, derived_source)
-        transformed_places = set()
-        for hit in hits:
-            if (hit.disk, hit.track, hit.sector) in derived_source:
-                span = (range(SECTOR) if hit.kind == 'full'
-                        else range(64 * hit.q, 64 * hit.q + 64))
-                transformed_places.update((hit.region, hit.offset + o) for o in span)
-        images_used += 1
-        for name in regions.REGION_ORDER:
-            for offset, bits in enumerate(flags[name]):
-                if not bits:
-                    continue
-                transformed += (name, offset) in transformed_places
-                for key in mapping.get((name, offset), ()):
-                    entry = proj_flags.setdefault(key, [0, set()])
-                    entry[0] |= bits
-                    entry[1].add(image_id)
-        for place, labels in claims.items():
-            targets = mapping.get(place)
-            if not targets:
-                unprojected += 1
+    jobs = max(1, getattr(args, 'jobs', 1))
+    if jobs > 1 and wanted:
+        import multiprocessing
+        pool = multiprocessing.Pool(min(jobs, len(wanted)), _worker_init, (context,))
+        results = pool.imap(_worker_project, wanted, chunksize=8)
+    else:
+        pool = None
+        results = (project_image(image_id, *context) for image_id in wanted)
+    try:
+        for image_id, result in zip(wanted, results):
+            if result is None:
                 continue
-            projected += 1
-            transformed += place in transformed_places
-            for key in targets:
+            image_flags_map, image_claims_map, n_transformed, n_projected, n_unprojected = result
+            images_used += 1
+            transformed += n_transformed
+            projected += n_projected
+            unprojected += n_unprojected
+            for key, bits in image_flags_map.items():
+                entry = proj_flags.setdefault(key, [0, 0])
+                entry[0] |= bits
+                entry[1] += 1
+            for key, labels in image_claims_map.items():
                 for label in labels:
-                    proj_claims[key][label].add(image_id)
+                    proj_claims[key][label] += 1
+    finally:
+        if pool is not None:
+            pool.close()
+            pool.join()
 
     access_path = os.path.join(args.kb, 'access.tsv')
     state = {} if args.rebuild else read_access_state(access_path)
     for key, (bits, images) in proj_flags.items():
         old_bits, old_n = state.get(key, [0, 0])
-        state[key] = [old_bits | bits, max(old_n, len(images))]
+        state[key] = [old_bits | bits, max(old_n, images)]
     kb.write_tsv(access_path, kb.ACCESS_HEADER, access_rows(state, disk_order))
 
     claims_path = os.path.join(args.kb, 'claims.tsv')
@@ -406,7 +485,7 @@ def cmd_collect(args):
         for (kind, tool, note), images in labels.items():
             key = (disk, track, sector, offset, kind, tool, note)
             old = claim_state.get(key)
-            claim_state[key] = len(images) if old is None else max(old, len(images))
+            claim_state[key] = images if old is None else max(old, images)
     claim_state.update(kb_claim_keys(args.kb))
     kb.write_tsv(claims_path, kb.CLAIMS_HEADER, claims_rows(claim_state, disk_order))
 
@@ -588,6 +667,8 @@ def build_parser():
                        help='write access.tsv and claims.tsv from this run only')
     p_col.add_argument('--image-strings', action='store_true',
                        help='also claim WORK/<id>.strings.tsv (datafind strings)')
+    p_col.add_argument('-j', '--jobs', type=int, default=1, metavar='N',
+                       help='project images in N processes (default 1); same output')
     p_col.add_argument('disks', nargs='+', metavar='ID=IMAGE')
     p_col.set_defaults(func=cmd_collect)
     p_cls = sub.add_parser('classify', help='set the class of sectors from their claims')

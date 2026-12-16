@@ -1256,7 +1256,19 @@ if run('classify', '--kb', kbdir).strip() != 'classify: 0 sectors changed':
 if snapshot() != before:
     fail('collect or classify is not idempotent')
 
-print('coverage: 6 checks', file=sys.stderr)
+# collect -j 4 (a process pool) writes the same files as -j 1.
+import shutil
+for tag, extra in (('j1', []), ('j4', ['-j', '4'])):
+    shutil.copytree(kbdir, kbdir + '.' + tag)
+    run('collect', '--kb', kbdir + '.' + tag, '--work', work, '--image-strings', '--rebuild',
+        *extra, 'd1=' + disk_path)
+for name in ('access.tsv', 'claims.tsv'):
+    with open(os.path.join(kbdir + '.j1', name), 'rb') as f1, \
+         open(os.path.join(kbdir + '.j4', name), 'rb') as f4:
+        if f1.read() != f4.read():
+            fail('collect -j 4 differs from -j 1', name)
+
+print('coverage: 7 checks', file=sys.stderr)
 T11
 
 echo "re-analysis-test: ok"

@@ -274,7 +274,9 @@ hashes are the same as without it.
    `access.tsv` and `claims.tsv` to the knowledge base. `classify` gives each
    sector a class from its claims, and `report` prints the counts per disk and
    the largest unclaimed ranges. Running `collect` and `classify` again changes
-   nothing.
+   nothing. `collect -j N` projects the images in N processes (default 1) and
+   merges the results in `images.tsv` order, so the output is byte-identical to
+   `-j 1`; about 0.3 s per image, so use it for the thousands of explored images.
 
 `op6502.py` (the opcode table, checked against the assembler) confirms that
 every executed opcode is legal, which tests the table against the emulator.
