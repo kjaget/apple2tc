@@ -339,6 +339,53 @@ Their measured results are in `decoded/eos/kb/notes/data.md` and
   rule that let the wrong rows through, and draw a new sample. [EOS: the first text
   sample had 12 wrong rows in 30, and the second had 2.]
 
+## Inline argument lists
+
+Some programs call a dispatcher and follow the call with its arguments inline:
+a trigger byte or call, then fixed-length records, then a terminator. Each
+record starts with an op byte that selects a routine, and the routine's length
+for that op says where the next record starts. The list is data to the
+dispatcher and code to a person reading the trace, so the same bytes can look
+like instructions in a static disassembly.
+
+* **Measure the lengths at the dispatcher.** Read the routine of each op and
+  note the length it leaves in a register (or the fixed count it skips), then
+  check each measured length against the routines that run. A length found
+  only from one recording is `observed`; a length read from code is
+  `inferred`.
+* **Step over lists in static tracing.** A tracer that does not know the lists
+  follows record bytes as instructions and reports garbage, or stops. Step over
+  a list by decoding its records with the measured lengths until the terminator,
+  and continue the trace after the terminator. A list that does not decode
+  (an op of unknown length, or a record that runs past the end of the data) is
+  reported as such, not as code.
+* **Patched arguments.** Code may store into a list just before running it (a
+  selection written into an argument byte, for example). The bytes on disk are
+  then not the bytes that run. Find the stores that write into the list
+  (static: stores to the list's addresses; dynamic: differing bytes between
+  snapshots) and record those offsets with the list, so the argument is not
+  taken as a constant.
+* **Keys.** A list has no single address in RAM: the same address can hold
+  different lists in different snapshots. Key rows by where the bytes come from
+  (the disk coordinate when there is one), and merge variants with the same
+  length and op offsets into one row.
+
+`tools/re/oplist.py` does this for a dispatcher with a trigger byte. It needs a
+TSV of `op` and `len_min` (the measured lengths; `-` for an op of unknown length)
+and an image (`PREFIX.ram`, `.lc`, `.acc`):
+
+```
+python3 tools/re/oplist.py scan --image PREFIX --bank 1 --ops OPS --out SCAN.tsv
+python3 tools/re/oplist.py patches --image PREFIX --bank 1 --ops OPS --scan SCAN.tsv --reach REACH.tsv --out PATCH.tsv
+python3 tools/re/oplist.py collect --kb KB --work WORKDIR DISK=IMAGE ...
+```
+
+`scan` finds and decodes every list after the trigger; `patches` lists the bytes
+of decoded lists that a store writes; `collect` writes the rows of the knowledge
+base (`oplists.tsv`) from the outputs of the earlier steps. `decode --addr`
+decodes one list. `reach.py --oplists` continues static tracing after each
+list. `--help` of each subcommand gives the options.
+
 ## Static tracing pitfalls
 
 The 6502 has no branch-always instruction (the 65C02 added `BRA`), and `JMP`

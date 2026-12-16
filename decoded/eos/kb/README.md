@@ -224,6 +224,12 @@ of:
 | `record` | a byte inside an array of records in `tables.tsv` (P3 T3) |
 | `sig` | a byte of a row in `sigs.tsv` (P3 T3) |
 | `text` | a `strings.tsv` row that is not `refuted` (evidence `textfind:<format>`; P3 T3) |
+| `oplist-obs` | an op list after a `BRK` whose `BRK` byte has an `X` flag in that image (P4 T3) |
+| `oplist-static` | an op list after a `BRK` that `reach.py --oplists` reached statically (P4 T3) |
+
+The two `oplist` kinds count as `code` in `coverage.py report`, which adds
+`oplist=N` after `code=`. Their rows come from `reach.py --oplists` and
+`oplist.py`, not from a separate scan.
 
 The P2 kind `table` (pointer tables) is gone: the P2 pointer-table claims were
 refuted (`notes/code-map.md`, section 5), and `claims.tsv` has no `table` rows
@@ -251,6 +257,42 @@ handler tests; `action` is what selecting does. `confidence` and `evidence`
 as everywhere. The key alphabet comes from op 08, not from a keyboard compare
 that `dispatch.py keys` could find (`notes/bytecode.md`, section 4);
 `notes/screens.md` has the screen tree and the 6502 tests of `$03`.
+
+`keys.tsv` replaces the P2 key format, which nothing read. `slot` `-` rows are
+keys that a 6502 test of the screen reads (`$462A` for the colour or
+black-and-white key). Screens not read are listed in `notes/screens.md`,
+section 3.
+
+### oplists.tsv (P4 T8; hand columns T9)
+
+```
+disk	track	sector	offset	ram	length	ops	class	patched	refs	routine	name	confidence	evidence
+```
+
+One row per op list after a `BRK` (the `BRK` is the trigger; the list ends at
+its `$FF`), written by `oplist.py collect` from the `scan`, `reach` and
+`patches` outputs of each image. Variants of one list at one location (same
+length and op offsets) are one row: differing op bytes are `?` in `ops`, and
+the offsets of differing bytes go into `patched`. A list at `$0000-$00FF` is
+skipped. `disk track sector offset` is the disk coordinate of the first op, or
+`-` four times for a list only in RAM (then `ram` has `:1`/`:2` for a bank in
+`$D000-$DFFF`). `class` is the sorted classes of the ops (`ops.tsv`). The hand
+columns `refs`, `routine` and `name` are filled by T9 and kept by `collect`.
+`confidence` is `observed` when the `BRK` byte has an `X` flag in some image,
+else `inferred`.
+
+Commands (run from the repository root, with `WORK` the image directory):
+
+```
+python3 tools/re/oplist.py scan --image $WORK/work/<id> --bank 1 --ops <ops file> --out $WORK/work/<id>.b1.scan.tsv
+python3 tools/re/oplist.py patches --image $WORK/work/<id> --bank 1 --ops <ops file> --scan $WORK/work/<id>.b1.scan.tsv --reach $WORK/work/<id>.b1.reach.tsv --out $WORK/work/<id>.b1.patches.tsv
+python3 tools/re/oplist.py collect --kb decoded/eos/kb --work $WORK/work d1=<image id> d2=<image id> d3=<image id>
+```
+
+`<ops file>` is a TSV with the columns `op` and `len_min` (the op byte in hex and
+its length, `-` for an op of unknown length). `decode --image P --addr HEX --ops FILE`
+decodes one list; `--help` of each subcommand has the rest. A scan row ends
+`ok`, `unknown` or `overrun`.
 
 ### strings.tsv (P3)
 
@@ -316,10 +358,10 @@ from	kind	to	evidence
 References from code or data to known targets, written by `xref.py collect`
 (P3 T13). `kind` is `abs`, `imm-pair`, `word-le`, `word-be` or `split`.
 
-### ops.tsv (P3)
+### ops.tsv (P3; `class` P4 T5)
 
 ```
-op	count	len_min	len_max	lens	flow	routine	name	confidence	evidence	comment
+op	count	len_min	len_max	lens	flow	class	routine	name	confidence	evidence	comment
 ```
 
 One row per op of the `BRK` bytecode seen in the traces, written by `interp.py
@@ -327,6 +369,11 @@ summary` (P3 T11). `flow` is `next` when the next op at the same depth always
 starts at `IP+USED`, `flow` when at least once it did not, and `-` when it is
 never followed by an op at the same depth. `name`, `confidence` and `comment`
 are hand columns; the tool keeps them.
+
+`class` (P4 T5, by hand) groups the ops by what they do: `draw`, `text`,
+`number`, `menu`, `input`, `disk`, `store`, `control`, `other`. Every op in the
+file has one; `interp.py` keeps it like the other hand columns. Ops that were
+never traced have count 0.
 
 ### labels.tsv
 

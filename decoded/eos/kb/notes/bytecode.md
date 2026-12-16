@@ -108,8 +108,8 @@ Op 08 is entered once, by `JMP ($9010)` (op 08's table entry) at `$43EF` in
 the start-up code at `$4200-$43FF` (image I17ea75be), with `SP = $FF` and
 depth 0 (measured: `$WORK/t20/menuentry.probe`, and no other reference to
 `$975C` in any image). Just before, `$43E0-$43EC` sums the pages `$4000` and
-`$9000` into `$920B` (the part number of op 05 in the `$9200` table): a
-checksum that breaks op 05 if the code is changed (inferred).
+`$9000` into `$920B`, which is a checksum byte, not a part number (section 5 of
+`storage.md`; its only reader is `$EB8C`, in the make of the mission disk).
 
 ## 4. The input loop, the slots and the keys
 

@@ -264,6 +264,8 @@ a reason.
 
 ### P4. Bytecode
 
+Done (2026-12-15): see 2026-12-15-eos-p4-op-lists-plan.md. Op lists are decoded from the disks and images (`oplists.tsv`, 757 rows), with classes for all ops, `keys.tsv` for the screens and their keys, and the disk and store ops; the names of the routines are in `notes/oplists.md`.
+
 * P4.0 **Re-run `eos_menu_0`.** Its key file was corrected on 2026-12-15 (an
   extra `M` removed); before, it was a copy of `eos_menu_1.keys`, so the
   P1-P3 results made under the name `eos_menu_0` were `eos_menu_1`'s run. They

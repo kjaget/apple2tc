@@ -1,6 +1,6 @@
 # P4: op lists, screens and keys (detailed steps)
 
-Status (2026-12-15): not started.
+Status (2026-12-15): closed; see section 7, Results.
 
 This expands phase P4 of the
 [EOS understanding plan](2026-12-14-eos-understanding-plan.md) (P4 as revised
@@ -492,3 +492,119 @@ section 3 and `notes/storage.md` section 3.
   `apple2tc` is needed only when labels are fed back (P7.5). It is a C++ change
   in `Disas.cpp`, next to `--inline-str`, and goes with P7.5.
 * Probes for the draw calls of P8.1 (the op classes of T5 are the input).
+
+## 7. Results
+
+Closed by T10 on 2026-12-15. Coordinator facts and the T10 checks.
+
+### 7.1 Commits
+
+* T1 `4009743` (`eos_menu_0` re-run); T2 `1a2b93b` (`oplist.py` decode, scan,
+  first); T3 `41ae0e3` (`reach.py --oplists`); T4 `a0687f4` (`oplist.py
+  patches`); T5 `7f1f64a` (op classes) and `1165dc2` (header tests); T6
+  `5a19dde` (screens, slots, keys); T7 `d3d3139` (disk and store ops).
+* T8: `ecb312f` and `418a19e` (`oplist.py collect`), `d3d404d` and `e6c0c21`
+  (run, reach fix), `1a0834f` (bad paths), `0f2f24e` and `b4dfedb` (T9 names
+  and refs; the T9 commit is `b4dfedb`).
+* Amendments added after review: `9fa9273` (T4 takes `--ops`), `cd84d40`
+  (T8 step 0), `07a7815` (T8 step 4a, T9 `?`/patched rule, T10 step 5).
+* T10: `docs: close P4 (P4 T10)` (this commit; its hash is in `git log`).
+
+### 7.2 T8 numbers
+
+* Scan over 431 images (552 scan files): 9441 `ok`, 38 `unknown` (D0 16,
+  80 10, 13 8, 08 4), 0 `overrun`. All 38 are lists at `$00F1-$00FD` built in
+  zero page at run time and caught part-built; `collect` skips lists in page
+  zero (5 addresses).
+* `oplists.tsv`: 757 rows; 436 with a disk location, 321 RAM-only; 451
+  `observed`, 306 `inferred`; 12 rows with a `?` op; 197 with `patched`.
+* `claims.tsv`: 343 `oplist-obs` and 879 `oplist-static` rows.
+* Coverage, before to after: d1 claimed 42358 to 44929 of 74752 (code 13675 to
+  24333, of which oplist 7448; data 24637 to 16550); d2 105216 of 105216 both
+  (code 7 to 29); d3 claimed 79009 to 83894 of 111104 (code 5362 to 14393, of
+  which oplist 5853).
+* Reach static bytes on `Icf9ed653` with `--oplists`: bank 1 4963 to 7371,
+  bank 2 3822 to 5894.
+* A wrong 210-byte list on a reach bad path (`$AE31`) was found by the
+  coordinator; `reach.py` now emits no op list rows for bad paths (`e6c0c21`).
+
+### 7.3 Exit criteria
+
+1. `tests/re-oplist-test.sh` passes and `run-tests.sh` prints `Success!`: met.
+   `re-oplist-test` printed `ok` on the debug build at T10. The full
+   `run-tests.sh` result is in section 7.5.
+2. `check-disks.sh` prints three `OK` lines: met (`OK d1`, `OK d2`, `OK d3`).
+3. `eos_menu_0` has loads, images and a trace with the corrected keys, and
+   what it adds is reported: met (T1: 0 sectors read only by `eos_menu_0`
+   out of 776 read; 58 new images; 0 trace ops missing from `ops.tsv`, 75
+   ops; nothing needed re-running).
+4. Every op in `ops.tsv` has a `class`; the ops with no known routine are
+   listed: met for the class (112 ops, 0 without a class; T5 classes: menu 49,
+   number 15, text 13, draw 12, store 11, other 5, control 3, disk 3, input 1;
+   28 with count 0). The list of ops with no known routine: 4A, 4C, 5D, 5E, 7A
+   (routine not found or not read to the end); 4B and most of 70-7F have no
+   row.
+5. Every executed op list decodes: no `unknown`, no `overrun` (or each is
+   listed with a reason): met with a reason. 0 `overrun`; the 38 `unknown` are
+   the zero-page lists in 7.2, skipped by `collect`.
+6. `reach.py --oplists` continues after lists; `oplist-obs` and
+   `oplist-static` are in `claims.tsv`: met (343 and 879 rows).
+7. `keys.tsv` has every slot of the main menu, the mission list and the in-game
+   top menu: partly met. 41 rows over 26 screens, with 5B (main menu), 5C
+   (mission list) and 31, 33, 34 (top bar and Tools menu) present. T10 did not
+   check the slot lists against each menu one by one. Not read (T6): screens
+   36, 38, 43, 69, 6C, 6D, 5D, 6F-77, and which cells of 41 lead to 47 or 48.
+8. Every `oplists.tsv` row with a text op has `refs`, and every row has a
+   `routine`: met. 233 text rows, 0 without `refs` (after the `15:@0FC0`,
+   `58:own`/`63:own` and `none` follow-up); 0 rows without `routine`. By-address
+   text ops did not resolve to `strings.tsv` and are written `@ADDR`.
+9. `grep -rniE 'eos|d1_boot|archive|mission' tools/re tests/re-oplist-test.sh`
+   finds nothing new in P4: met. The added lines of `git diff 1a2b93b~1..HEAD
+   -- tools/re tests` contain none of the words. (The grep finds 10 older lines
+   in `tools/re`, which predate P4.)
+
+### 7.4 What differed from the plan
+
+* T1 needed no re-run: the new images were picked up by T8 directly.
+* T4 `patches` takes `--ops` (`9fa9273`): the role column needs record lengths.
+* T5 also changed the `ops.tsv` header in `tools/re/kb.py` and in two tests
+  (`1165dc2`).
+* T7: no `transforms.tsv` row. Op 3E masks `$EF00` and restores it; net
+  effect nil.
+* T8 step 0: `read_ops` skips a `len_min` of `-` (ops 08 and 5D), so a list
+  that reaches them decodes as `unknown:OP`.
+* T8 step 4a: variants at one location with the same length and op offsets are
+  one row (`418a19e`), not one row per image. Differing bytes go to `patched`,
+  and a differing op byte is `?`.
+* T8 reach fix (`e6c0c21`): op list rows on bad paths are no longer emitted.
+* The dispatch rounds added almost no seeds.
+* T6 did not read the screens listed in 7.3 item 7.
+* T10 step 5, the overlay bank numbering: see 7.6.
+
+### 7.5 Tests and checks at T10
+
+* `tests/re-oplist-test.sh`: `ok`.
+* `decoded/eos/kb/check-disks.sh`: three `OK` lines.
+* `run-tests.sh` on the debug build: `Success!`.
+
+### 7.6 Note conflicts (T10 step 5)
+
+* `notes/bytecode.md` section 2, `$920B`: fixed. It is the checksum byte, not
+  the part number of op 05. The reader is `$EB8C` (`storage.md` section 5).
+* `notes/data.md` 4.3: fixed. `27 $3C 02` is op 27 with the value of
+  zero-page `$3C`, written `27 n 02` with `n` = zero-page `$3C`.
+* The overlay bank numbering (`bytecode.md` section 2, `screens.md` line 27):
+  NOT changed. The image check does not support the reversal. In the
+  `.lc` file, lc1 (first 4 KB) holds the `$D080` table of overlay `$0C`, and
+  in 352 of 400 images checked, `.ram` `$D000-$DFFF` equals lc1. The code of
+  op 47 (`$DCA4`, overlay `$0C`) and op 50 (`$D5A4`, overlay `$0D`) lies in the
+  same bank in every image checked (lc1 in 352, lc2 in 40). So 0C and 0D are
+  not separated by bank in these images, and neither the old numbering nor the
+  T6 reversal is confirmed. Left open for a person to decide.
+
+### 7.7 Open after P4
+
+* The overlay bank question (7.6), and the slots of 7.3 item 7.
+* The `?` ops (12 rows) and the 210-byte bad-path case need a reader of the
+  code, not more tooling.
+
