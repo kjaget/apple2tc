@@ -74,6 +74,7 @@ Measured while writing this plan (2026-12-16) unless a note is named.
 | --- | --- | --- | --- | --- |
 | T0 | Preparation (build, `$WORK`, worktrees) | coordinator | - | 1 |
 | T1 | `routines.py`: routines, call graph, tags | sonnet | T0 | 1 |
+| T1b | Patched pages in `routines.py` and `kbquery.py` (added after review) | sonnet | T1, T6 run 1 | 2b |
 | T2 | `view.py dis`: listing with symbols and op lists | haiku | T0 | 1 |
 | T3 | `kbquery.py`: symbol files and routine dossiers | haiku | T0 | 1 |
 | T4 | `vardiff.py`: RAM changes per action over explored runs | haiku | T0 | 1 |
@@ -361,6 +362,58 @@ Checks: `bash tests/re-routines-test.sh $B`; `bash tests/re-iosites-test.sh $B`.
 
 **Commit:** `tools/re/routines.py`, the test, `run-tests.sh`, the doc;
 `re: routines.py, routines and call graph from memory images (P7 T1)`.
+
+### T1b (sonnet): patched pages (added after review)
+
+Added after T6's first run (78c4045, not merged): 914 of 1,394 routines got
+`ram:` keys, 551 of them at `$E000-$FFFF`, and 70 % of the `list` edges missed
+`oplists.tsv`. Cause: many code pages are disk sectors with a few bytes changed
+at run time, spread over all four quarters (image I00040196, `$E600-$E6FF` is
+d3 T10 S6 with 6 bytes changed), and the map of `coverage.py` (full sector or
+64-byte quarter hits) does not place them. `oplist.py collect` places a list
+from any image where a quarter around it matches and keeps the `patched`
+offsets; `routines.py` decides per image, so one routine got a coordinate in
+some images and `ram:` keys (one per body hash) in others. Of the 377 distinct
+`ram:` list targets, 370 have an `oplists.tsv` row at that address.
+
+**Reads:** `tools/re/routines.py`, `tools/re/kbquery.py` (`syms`),
+`tools/re/provenance.py` (`find_sectors`, `disk_sectors`, `derived_sectors`),
+`tools/re/coverage.py` (`offset_map`), `tools/re/oplist.py` (`locate`,
+`cmd_collect`, `read_patch_rows`), `KB/README.md` (section `oplists.tsv`),
+`tests/re-routines-test.sh`, `tests/re-kbquery-test.sh`.
+
+1. **Near placement**, a new function shared by `routines.py` and
+   `kbquery.py` (in `provenance.py` or a new module; `coverage.py` output does
+   not change). For a page of an image region that holds code-set bytes and that
+   the full/quarter map does not place: take 16-byte runs of code-set bytes in
+   address order and find each on the disks and derived chunks; at the first
+   run with a unique place, compare the 256
+   bytes of the sector with the RAM bytes at the same alignment (clipped to the
+   region); with at most 16 bytes different, the page is placed there and the
+   differing offsets are its patched bytes. Two places, or more than 16
+   differences: not placed. Cache by the bytes of the page, so 36k images cost
+   one search per distinct page.
+2. `routines.py collect` keys routines through full, quarter and then near
+   placement. `routines.tsv` gets no new column; the README notes that a key
+   may come from a near placement.
+3. `list` edges: the key is the coordinate of the `oplists.tsv` row whose `ram`
+   (and bank) is the list's address and whose `ops` equal the decoded ops; else
+   the near-placed coordinate; else `ram:` as before.
+4. `kbquery.py syms` uses the same placement when it inverts the map, so a
+   disk key on a patched page resolves.
+5. Tests: `re-routines-test.sh` and `re-kbquery-test.sh` get a page that is a
+   sector with bytes changed in every quarter (placed; same key in two images
+   with different changes) and one with 17 changes (not placed). The existing
+   cases keep their expected output.
+
+Checks: `bash tests/re-routines-test.sh $B`; `bash tests/re-kbquery-test.sh
+$B`; `bash tests/re-iosites-test.sh $B`.
+
+**Commit:** `routines.py`, `kbquery.py`, the helper's file, the two tests, the
+doc bullets if the options or behaviour they describe change;
+`re: routines.py and kbquery.py place patched pages (P7 T1b)`.
+
+Then T6 reruns steps 2-5 from the current tip (keep its `dispatch.tsv`).
 
 ### T2 (haiku): `view.py dis`
 
