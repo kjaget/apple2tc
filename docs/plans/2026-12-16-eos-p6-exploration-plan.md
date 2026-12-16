@@ -730,6 +730,42 @@ Checks: the four tests.
 
 **Commit:** the guide, the two plans; `docs: close P6 (P6 T12)`.
 
+### T13 (sonnet): roots before the unreached screens (added after review)
+
+T11 found that exploration never reached the `keys.tsv` screen ops 44, 6A, 6B
+and 6E (exit criterion 5(a)). 44 and 6E are drawn in `eos_menu_2`, 6B in the
+seven mission recordings; 6A in no recording. A root saved at a screen's wait
+is after the draw, so the roots go at the wait before it.
+
+**Reads:** `$KB/explore-roots.tsv`, `waits.tsv`, `notes/screens.md` section 6,
+`notes/explore.md`; `explore.py --help`, `statefile.py --help`,
+`checkpoint.py --help`, `images.py build --help`, `coverage.py --help`; T3's
+probe outputs (`$WORK/t3/<rec>.both.out`).
+
+1. For each of 44, 6E (from `eos_menu_2`) and 6B (from the first mission
+   recording that draws it), the root `s<OP>`: the last wait before the first
+   `D OP 00` whose next key is at least 20 polls ahead (T3's rule). Add the
+   rows to `explore-roots.tsv` (comment: "wait before OP"), make them with
+   `explore.py root` in `$WORK/xs`, fill `node` and `frames`, and check restore
+   identity as T6 step 2 (`differ 0`).
+2. Run the T8 round command on `$WORK/xs`, rows `s R ...` in
+   `explore-rounds.tsv`; stop as in T8 or after 3 rounds. Report which of 44,
+   6B, 6E are drawn (`D OP 00`) in `$WORK/xs/out`.
+3. Coverage as T11 with set `s`: `explore.tsv` rows, `images.py build` for each
+   run (`s-ROOT-RUN`), then `coverage.py collect -j 16` once on a knowledge-base
+   copy inside `systemd-run --user --scope -p MemoryMax=32G -p
+   MemorySwapMax=0`, the per-byte copy check (no flag lost), copy
+   `access.tsv`/`claims.tsv` in, `classify`.
+4. Update `notes/explore.md` (sections 1-3, 5: the new roots, rounds, numbers,
+   screens) and the results: section 7 of this plan (criterion 5(a)) and the
+   P6 bullet in the parent plan that mentions 5(a).
+
+Checks: `check-disks.sh`; restore identity of the new roots; the copy check.
+
+**Commit:** `explore-roots.tsv`, `explore-rounds.tsv`, `explore.tsv`,
+`images.tsv`, `access.tsv`, `claims.tsv`, `sectors.tsv` if changed,
+`notes/explore.md`, the two plans; `eos: roots before the unreached screens (P6 T13)`.
+
 ## 5. Exit criteria
 
 1. `run-tests.sh` prints `Success!` after every wave; the new tests
