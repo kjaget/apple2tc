@@ -517,7 +517,12 @@ writes `--probe-out` and `--hash-frames` into `$WORK/t7/<rec>.<variant>.*`.
    * `fast`: as `poll`, plus `--fast`;
    * `phase:1`, `phase:1000`, `phase:3331`: as `poll`, plus `--disk-phase=N`.
 2. Checks per recording, stop at the first failure and report it:
-   (a) the `.pkeys` file has as many lines (after `#`) as the key file;
+   (a) the `.pkeys` file has as many key lines (0-255) as the `observe` run
+   has checkpoints (`summary`), and as many host actions (256/257) as the key
+   file; report per recording the key-file lines, the `.pkeys` key lines and
+   the difference (keys overwritten before a poll read them) (changed after
+   review: T6 measured 635 checkpoints for 801 keys in `eos_menu_1`, the rest
+   repeats of the previous key, most less than a frame apart);
    (b) `plain` and `observe` frame hash files are identical (a probe does not
    change the run);
    (c) `plain` and `poll` frame hash files are identical, and `diff observe
