@@ -235,19 +235,22 @@ where one exists. A claim is a claim, not a fact: the `static`, `inferred` and
 `text` claims carry the warnings of `notes/code-map.md`, section 5, and
 `code-obs` is the reliable kind.
 
-### keys.tsv (P2): not yet written
+### keys.tsv (P4 T6, by hand)
 
 ```
-disk	track	sector	offset	keys	evidence
+screen	slot	cells	handler	keys	action	confidence	evidence
 ```
 
-Defined for the places where the program reads the keyboard and then compares
-with constants, so that each screen's key alphabet can be read off. **This file
-does not exist yet.** `dispatch.py keys` found no keyboard compares in any EOS
-image (all 34 outputs are empty), because it does not read compares against a
-table. The compare is in op 08 of the `BRK` bytecode: `CMP $9766,X` at `$97C7`,
-over a 12-byte key table (P3 T20; `notes/bytecode.md`, section 4, and
-`notes/code-map.md`, section 7). No tool writes this file.
+One row per slot of each screen op, plus rows for the extra keys that 6502
+code tests (`slot` `-`). `screen` is the op (2 hex digits) whose `xx 00` draws
+the screen; `slot` is the slot number 0-11 set by op 09; `cells` is
+`columns x rows` of the slot's grid (a cell number is `column << 4 | row`);
+`handler` is the op that `BRK <handler> 01 FF` runs on select; `keys` is `nav`
+(the fixed table at `$9766`: arrows/IJKM, Return/G, Space/W) or the extra keys a
+handler tests; `action` is what selecting does. `confidence` and `evidence`
+as everywhere. The key alphabet comes from op 08, not from a keyboard compare
+that `dispatch.py keys` could find (`notes/bytecode.md`, section 4);
+`notes/screens.md` has the screen tree and the 6502 tests of `$03`.
 
 ### strings.tsv (P3)
 
