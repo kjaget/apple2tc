@@ -11,7 +11,8 @@ that cannot be taken; bytes reachable only through such an arm are not
 claimed.
 
     reach.py --image WORK/<id> [--bank 1|2] [--seeds FILE] [--noreturn FILE]
-             [--inline-call FILE] [--no-flags] --out FILE
+             [--inline-call FILE] [--no-flags] [--oplists OPS.tsv [--oplist-end FF]]
+             --out FILE
 
 The image is WORK/<id>.ram, .lc and (optional) .acc, as images.py build writes
 them. The view is the 64 KiB address space: main RAM, the language card's bank
@@ -22,6 +23,13 @@ Output: a TSV of `kind start end note`, ascending by start. Kinds obs and
 static are claims (adjacent bytes of one kind are merged). The others mark
 what was not claimed: bad-op, bad-path, indirect, inline, brk-return and skipped, one
 row each.
+
+With --oplists, a BRK is followed by a list of fixed-length records (oplist.py
+reads it, with the trigger, the terminator and the record lengths from the
+OPS.tsv). A list that decodes gives an `oplist START END` row (START is the byte
+after the BRK, END the terminator) and tracing continues at END+1. One that does
+not gives an `oplist-bad BRK reason` row, and the BRK is handled as without the
+option.
 
 Parent plan: docs/plans/2026-12-14-eos-p2-images-and-static-analysis-plan.md
 (T7). Standard library only; uses op6502 and flagtrack.
@@ -34,6 +42,7 @@ import sys
 
 import flagtrack
 import kb
+import oplist
 import op6502
 
 FLAG_X = 1
@@ -62,6 +71,12 @@ class View:
     def can_read(self, addr):
         return addr <= 0xFFFF and self.readable[addr] == 1
 
+    def byte(self, addr):
+        """The byte at addr, or None outside the view (the oplist.py view interface)."""
+        if 0 <= addr <= 0xFFFF and self.readable[addr]:
+            return self.mem[addr]
+        return None
+
     def index(self, addr):
         """Index of an address in the access map, or None (I/O is not stored)."""
         if addr < MAIN_END:
@@ -89,12 +104,14 @@ class View:
 class Tracer:
     """One pass over the view. With fresh_at set, the known-flag analysis runs."""
 
-    def __init__(self, view, noreturn, inline_calls, fresh_at=None, keep_bad=False):
+    def __init__(self, view, noreturn, inline_calls, fresh_at=None, keep_bad=False,
+                 oplists=None):
         self.view = view
         self.noreturn = noreturn
         self.inline_calls = inline_calls
         self.fresh_at = fresh_at
         self.keep_bad = keep_bad
+        self.oplists = oplists  # (lens, end) from --oplists, or None
         self.claims = {}
         self.rows = []
         self.visited = set()
@@ -197,6 +214,11 @@ class Tracer:
             elif inst.flow == 'jump_ind':
                 self.rows.append(('indirect', pc, pc, f'ptr={inst.operand:04X}'))
             elif inst.flow == 'brk':
+                end = self.oplist(pc)
+                if end is not None:
+                    state = None
+                    prev, pc = here, end + 1
+                    continue
                 self.rows.append(('inline', pc + 1, pc + 1, 'brk signature byte'))
                 self.rows.append(('brk-return', pc + 2, pc + 2, 'continues here after the handler'))
                 if view.has_x(pc + 2):
@@ -215,6 +237,27 @@ class Tracer:
             if kind == 'obs':
                 self.claim(pc, inst.size, kind)
         self.bad_path_rows(run, bad_at)
+
+    def oplist(self, brk):
+        """Decode the op list after the BRK at brk, with --oplists. Return its END, or None.
+
+        A list that does not decode gets an oplist-bad row (ADDR is the BRK, the reason
+        names the op or the overrun) and None, so the BRK is handled as without the option.
+        """
+        if self.oplists is None:
+            return None
+        lens, end_byte = self.oplists
+        start = brk + 1
+        records, stop, pos, op = oplist.walk(self.view, start, end_byte, lens)
+        if stop == 'end':
+            self.rows.append(('oplist', start, pos, f'{len(records)} ops'))
+            return pos
+        if stop == 'unknown':
+            why = f'unknown op {op:02X} at {pos:04X}'
+        else:
+            why = f'overrun at {pos:04X}'
+        self.rows.append(('oplist-bad', brk, brk, why))
+        return None
 
     def claim(self, addr, size, kind):
         for k in range(size):
@@ -342,14 +385,15 @@ def output_rows(claims, rows):
     return out
 
 
-def run_reach(view, seeds, noreturn, inline_calls, use_flags, keep_bad=False):
+def run_reach(view, seeds, noreturn, inline_calls, use_flags, keep_bad=False, oplists=None):
     """Return (claims, rows). With use_flags, phase 2 restarts the known flags at each L address."""
-    first = Tracer(view, noreturn, inline_calls, keep_bad=keep_bad)
+    first = Tracer(view, noreturn, inline_calls, keep_bad=keep_bad, oplists=oplists)
     first.run(seeds)
     if not use_flags:
         return first.claims, first.rows
     fresh = set(seeds) | first.targets
-    second = Tracer(view, noreturn, inline_calls, fresh_at=fresh, keep_bad=keep_bad)
+    second = Tracer(view, noreturn, inline_calls, fresh_at=fresh, keep_bad=keep_bad,
+                    oplists=oplists)
     second.run(seeds)
     return second.claims, second.rows
 
@@ -363,8 +407,12 @@ def cmd_reach(args):
         seeds.update(read_hex_lines(args.seeds))
     seeds = sorted(seeds)
 
+    oplists = None
+    if args.oplists:
+        oplists = (oplist.read_ops(args.oplists),
+                   oplist.parse_hex(args.oplist_end, 0xFF, '--oplist-end'))
     claims, rows = run_reach(view, seeds, noreturn, inline_calls, not args.no_flags,
-                             args.keep_bad_paths)
+                             args.keep_bad_paths, oplists)
     out = output_rows(claims, rows)
     with open(args.out, 'w', encoding='utf-8', newline='\n') as f:
         f.write('kind\tstart\tend\tnote\n')
@@ -400,6 +448,10 @@ def build_parser():
     parser.add_argument('--keep-bad-paths', action='store_true',
                         help='claim the instructions of a run that ends in a bad op, and trace '
                              'its calls (no bad-path rows)')
+    parser.add_argument('--oplists', metavar='OPS.tsv',
+                        help='follow the op lists after a BRK (see oplist.py for the format)')
+    parser.add_argument('--oplist-end', default='FF', metavar='HEX',
+                        help='terminator byte of the op lists (default FF)')
     parser.add_argument('--out', required=True, metavar='FILE', help='output TSV')
     parser.set_defaults(func=cmd_reach)
     return parser

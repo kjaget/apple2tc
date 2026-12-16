@@ -59,9 +59,9 @@ FLAG_B = 8
 FLAG_x = 16
 LETTER_BITS = {'X': FLAG_X, 'x': FLAG_x, 'R': FLAG_R, 'B': FLAG_B, 'W': FLAG_W}
 BIT_ORDER = (('X', FLAG_X), ('x', FLAG_x), ('R', FLAG_R), ('B', FLAG_B), ('W', FLAG_W))
-CODE_KINDS = ('code-obs', 'code-static', 'code-inferred')
+CODE_KINDS = ('code-obs', 'code-static', 'code-inferred', 'oplist-obs', 'oplist-static')
 DATA_KINDS = ('data-obs', 'table', 'record', 'sig')
-OBS_KINDS = ('code-obs', 'data-obs')
+OBS_KINDS = ('code-obs', 'data-obs', 'oplist-obs')
 PROTECTED_CLASSES = ('boot', 'loader', 'rwts')
 TOOL_EVIDENCE = ('loads.tsv', 'claims.tsv', 'fill=')
 MIN_CLASS_BYTES = 64
@@ -120,8 +120,12 @@ def cpu_region(addr, bank):
     return regions.from_cpu(addr, bank)
 
 
-def image_claims(sources):
-    """{(region, offset): set of (kind, tool, note)} from the TSVs of one image."""
+def image_claims(sources, flags=None):
+    """{(region, offset): set of (kind, tool, note)} from the TSVs of one image.
+
+    flags is image_flags of the image: an oplist row (a list after a BRK, from
+    reach.py --oplists) is oplist-obs if the BRK byte has an X flag, else oplist-static.
+    """
     claims = collections.defaultdict(set)
 
     def add_cpu(start, end, bank, label):
@@ -136,6 +140,13 @@ def image_claims(sources):
                 kind = 'code-obs' if row['kind'] == 'obs' else 'code-static'
                 tool = 'access' if row['kind'] == 'obs' else 'reach'
                 add_cpu(int(row['start'], 16), int(row['end'], 16), bank, (kind, tool, ''))
+            elif name == 'reach' and row['kind'] == 'oplist':
+                start = int(row['start'], 16)
+                brk = cpu_region(start - 1, bank)
+                observed = (brk is not None and flags is not None
+                            and bool(flags[brk[0]][brk[1]] & FLAG_X))
+                kind, tool = ('oplist-obs', 'access') if observed else ('oplist-static', 'reach')
+                add_cpu(start, int(row['end'], 16), bank, (kind, tool, ''))
             elif name == 'tables' and row['kind'] == 'table':
                 if note_keyword(row['note']) == 'ptrtab':
                     continue
@@ -352,7 +363,7 @@ def cmd_collect(args):
             continue
         regions_data, acc = regions.read_image(prefix)
         flags = image_flags(regions_data, acc)
-        claims = image_claims(sources)
+        claims = image_claims(sources, flags)
         hits = provenance.find_sectors(regions_data, sectors)
         mapping = offset_map(hits, derived_source)
         transformed_places = set()
@@ -538,9 +549,12 @@ def cmd_report(args):
                 if klass == 'data':
                     counts['record'] += 'record' in kinds_here
                     counts['sig'] += 'sig' in kinds_here
+                if klass == 'code':
+                    counts['oplist'] += bool(kinds_here & {'oplist-obs', 'oplist-static'})
         claimed = counts['code'] + counts['data'] + counts['text']
         total = SECTOR * len(sectors)
         print(f'{disk}: read_nonuniform={total} claimed={claimed} code={counts["code"]} '
+              f'oplist={counts["oplist"]} '
               f'data={counts["data"]} text={counts["text"]} record={counts["record"]} '
               f'sig={counts["sig"]} unclaimed={total - claimed}')
     if args.list_unclaimed:

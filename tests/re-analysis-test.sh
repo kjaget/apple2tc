@@ -1241,7 +1241,7 @@ if rows['06'][10] != 'fill=00':
 # report: the counts over the six read, non-uniform sectors.
 out = run('report', '--kb', kbdir, '--list-unclaimed', '--top', '40')
 lines = out.splitlines()
-if lines[0] != 'd1: read_nonuniform=1536 claimed=906 code=266 data=384 text=256 record=0 sig=0 unclaimed=630':
+if lines[0] != 'd1: read_nonuniform=1536 claimed=906 code=266 oplist=0 data=384 text=256 record=0 sig=0 unclaimed=630':
     fail('report line', lines[0])
 want_unclaimed = ['disk\ttrack\tsector\tstart\tend', 'd1\t00\t05\t0A\tFF',
                   'd1\t00\t01\t40\tFF', 'd1\t00\t07\t40\tFF']

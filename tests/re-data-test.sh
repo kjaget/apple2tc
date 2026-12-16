@@ -429,7 +429,7 @@ if run('classify', '--kb', kbdir, '--rebuild').strip() != 'classify: 0 sectors c
 # a +crossdown string that stops at the end of sector 0; the 12 bytes past it are not claimed);
 # record 400 (s03-s05); sig 8 (s07); table 256 (s09): data 664.
 out = run('report', '--kb', kbdir)
-want = 'd1: read_nonuniform=2816 claimed=720 code=0 data=664 text=56 record=400 sig=8 unclaimed=2096'
+want = 'd1: read_nonuniform=2816 claimed=720 code=0 oplist=0 data=664 text=56 record=400 sig=8 unclaimed=2096'
 if out.strip() != want:
     fail('report line', out)
 

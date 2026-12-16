@@ -142,6 +142,153 @@ print('oplist: checks passed', file=sys.stderr)
 T2
 # --- T2 (end) ---
 
+# --- T3: reach --oplists ---
+python3 - "$re" "$tmp" <<'T3' || fail "reach --oplists checks"
+import contextlib
+import importlib.util
+import io
+import os
+import subprocess
+import sys
+
+re_dir, tmp = sys.argv[1], sys.argv[2]
+REACH = os.path.join(re_dir, 'reach.py')
+OPS = os.path.join(tmp, 'ops3.tsv')
+prefix = os.path.join(tmp, 'syn3')
+
+
+def fail(*parts):
+    print('reach --oplists FAIL:', *parts, file=sys.stderr)
+    sys.exit(1)
+
+
+def put(mem, addr, data):
+    mem[addr:addr + len(data)] = bytes(data)
+
+
+ram = bytearray(0x10000)
+lc = bytearray(0x4000)
+acc = bytearray(0x10000)
+# Routine A: JSR $1000 (X flag, so it is a seed), RTS.
+put(ram, 0x0300, [0x20, 0x00, 0x10, 0x60])
+acc[0x0300] = 1
+# A's BRK at $1000, the list at $1001: 18 | 16 05 | FF (terminator). Code after it: LDA #1, RTS.
+put(ram, 0x1000, [0x00, 0x18, 0x16, 0x05, 0xFF, 0xA9, 0x01, 0x60])
+# Routine B: JSR $2000 (X flag), RTS. B's list has an unknown op EE.
+put(ram, 0x0310, [0x20, 0x00, 0x20, 0x60])
+acc[0x0310] = 1
+put(ram, 0x2000, [0x00, 0x18, 0xEE, 0x16, 0x00, 0xFF, 0x60])
+write_ops = open(OPS, 'w', encoding='utf-8')
+write_ops.write('op\tlen_min\tname\n18\t1\tCLC\n16\t2\tASL\n')
+write_ops.close()
+with open(prefix + '.ram', 'wb') as f:
+    f.write(bytes(ram))
+with open(prefix + '.lc', 'wb') as f:
+    f.write(bytes(lc))
+with open(prefix + '.acc', 'wb') as f:
+    f.write(bytes(acc))
+
+
+def reach(out, *extra):
+    result = subprocess.run([sys.executable, REACH, '--image', prefix, '--out', out, *extra],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        fail('reach exit', result.returncode, result.stderr)
+    return open(out, encoding='utf-8').read()
+
+
+# Without --oplists: the code after the BRK lists is not reached; the BRK rows are as before.
+plain = reach(os.path.join(tmp, 'plain3.tsv'))
+want_plain = (
+    'kind\tstart\tend\tnote\n'
+    'obs\t0300\t0302\t-\n'
+    'static\t0303\t0303\t-\n'
+    'obs\t0310\t0312\t-\n'
+    'static\t0313\t0313\t-\n'
+    'static\t1000\t1000\t-\n'
+    'inline\t1001\t1001\tbrk signature byte\n'
+    'brk-return\t1002\t1002\tcontinues here after the handler\n'
+    'static\t2000\t2000\t-\n'
+    'inline\t2001\t2001\tbrk signature byte\n'
+    'brk-return\t2002\t2002\tcontinues here after the handler\n'
+)
+if plain != want_plain:
+    fail('without --oplists', repr(plain))
+
+# With --oplists: A's list is an oplist row, the code after it is static; B's list is bad.
+listed = reach(os.path.join(tmp, 'listed3.tsv'), '--oplists', OPS)
+want_listed = (
+    'kind\tstart\tend\tnote\n'
+    'obs\t0300\t0302\t-\n'
+    'static\t0303\t0303\t-\n'
+    'obs\t0310\t0312\t-\n'
+    'static\t0313\t0313\t-\n'
+    'static\t1000\t1000\t-\n'
+    'oplist\t1001\t1004\t2 ops\n'
+    'static\t1005\t1007\t-\n'
+    'oplist-bad\t2000\t2000\tunknown op EE at 2002\n'
+    'static\t2000\t2000\t-\n'
+    'inline\t2001\t2001\tbrk signature byte\n'
+    'brk-return\t2002\t2002\tcontinues here after the handler\n'
+)
+if listed != want_listed:
+    fail('with --oplists', repr(listed))
+# The option is off by default: the same image without it matches the first run exactly.
+if reach(os.path.join(tmp, 'plain3b.tsv')) != plain:
+    fail('plain run is not repeatable')
+
+# coverage.py: the claim kinds of oplist rows, the classes, and the report line.
+spec = importlib.util.spec_from_file_location('coverage_t3', os.path.join(re_dir, 'coverage.py'))
+cov = importlib.util.module_from_spec(spec)
+sys.path.insert(0, re_dir)
+spec.loader.exec_module(cov)
+import regions  # noqa: E402  (from re_dir, first on sys.path)
+
+reach_tsv = os.path.join(tmp, 'reach3.tsv')
+with open(reach_tsv, 'w', encoding='utf-8') as f:
+    f.write('kind\tstart\tend\tnote\n'
+            'oplist\t1001\t1004\t2 ops\n'
+            'oplist\t2001\t2003\t1 ops\n')
+flags = {name: bytearray(regions.SIZES[name]) for name in regions.REGION_ORDER}
+flags[regions.MAIN][0x1000] = 1  # the BRK at $1000 has an X flag; $2000 does not.
+claims = cov.image_claims([(reach_tsv, 'reach', None)], flags)
+if claims.get((regions.MAIN, 0x1001)) != {('oplist-obs', 'access', '')}:
+    fail('oplist-obs claim', claims.get((regions.MAIN, 0x1001)))
+if claims.get((regions.MAIN, 0x2002)) != {('oplist-static', 'reach', '')}:
+    fail('oplist-static claim', claims.get((regions.MAIN, 0x2002)))
+if claims.get((regions.MAIN, 0x2000)) is not None:
+    fail('the BRK byte itself is not an oplist claim')
+
+# classify: both kinds are code; oplist-obs is observed, oplist-static inferred.
+if cov.classify_sector({o: {'oplist-obs'} for o in range(64)}) != ('code', 'observed', 'claims.tsv'):
+    fail('classify oplist-obs', cov.classify_sector({o: {'oplist-obs'} for o in range(64)}))
+if cov.classify_sector({o: {'oplist-static'} for o in range(64)}) != (
+        'code', 'inferred', 'claims.tsv'):
+    fail('classify oplist-static')
+
+# report: ten oplist bytes, two other code bytes, two data bytes in the sector.
+kinds = {}
+for o in range(10):
+    kinds[o] = {'oplist-obs'}
+for o in range(10, 12):
+    kinds[o] = {'code-obs'}
+for o in range(12, 14):
+    kinds[o] = {'data-obs'}
+cov.loadmap.read_disks = lambda kb_dir: [('d1',)]
+cov.read_sector_rows = lambda kb_dir: [('d1', 0, 0)]
+cov.claim_kinds_by_sector = lambda kb_dir: {('d1', 0, 0): kinds}
+args = type('Args', (), {'kb': tmp, 'list_unclaimed': False, 'top': 40})()
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    cov.cmd_report(args)
+want_report = ('d1: read_nonuniform=256 claimed=14 code=12 oplist=10 data=2 text=0 '
+               'record=0 sig=0 unclaimed=242\n')
+if buf.getvalue() != want_report:
+    fail('report line', repr(buf.getvalue()))
+print('reach --oplists: checks passed', file=sys.stderr)
+T3
+# --- T3 (end) ---
+
 # --- T4: patches ---
 # Synthetic image, bank 2. Triggers 00 with X flags at $1000, $2000, $3000.
 # List A ($1001): 16 05 | 18 | FF, its arg $1002 has a W flag (written).
