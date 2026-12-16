@@ -94,6 +94,20 @@ is optional: without it the output is unchanged.
   the byte ranges a comparison leaves out). `shift KEYS --by D [--from K]` moves every stamp
   of a key file, or with `--from K` only the K-th and later key lines (counted from 1,
   host actions included), so a delay can start at one checkpoint. `summary A` counts the checkpoints of one output.
+* **`tools/re/statefile.py`** reads and edits state files (`.a2st`: the magic
+  `A2STATE1`, then tagged sections `INFO`, `RAM `, `LC  `, `PROB` and others, which
+  are kept). `info STATE` prints the `INFO` lines, one `section TAG LENGTH` per
+  section (tags without their padding spaces) and one `counter NAME VALUE` per
+  probe counter. `hash STATE [--exclude FILE]...` prints 16 hex digits of SHA-256
+  over the memory spaces `main` (`$0000-$BFFF`), `bank1` and `bank2` (`$D000-$DFFF`)
+  and `high` (`$E000-$FFFF`), with excluded bytes zeroed. `diff A B [--exclude FILE]...`
+  prints `SPACE LO HI` per run of differing bytes, then `differ N`, and exits 0 in
+  both cases. `peek STATE ADDR [LEN] [--bank 1|2]` prints the bytes 16 per line.
+  `poke STATE OUT ADDR=HEX... [--bank 1|2]` writes a copy with those bytes changed.
+  `$C000-$CFFF` is an error, and `$D000-$DFFF` needs `--bank` (`--bank` is ignored
+  elsewhere). Exclude files are the `lo hi reason confidence evidence` TSV of
+  `checkpoint.py`. Memory reads come from the section copies, not from what the
+  CPU would see through the language-card switches. Bad input exits 2.
 * **`tools/re/iosites.py`** lists the I/O accesses (`$C000-$C0FF`) of executed
   instructions. `scan --work DIR [--images FILE]` prints one row per image and
   instruction (RAM address, instruction, I/O address, kind, `r`/`w`/`rw`), from
