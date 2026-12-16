@@ -604,6 +604,8 @@ rm frontend-run.txt frontend-emu.txt
 # baseline of replies is the whole test. Deterministic because headless is
 # fixed-step: the same requests run the same cycles every time.
 mkdir -p mcp-tmp
+# a2mcp only mounts disks under its --root, which is tests/: copy the image in.
+cp ../dsk/dos33.dsk mcp-tmp/state-dos33.dsk
 
 mcp_transcript() {
   # $1: base name under mcp/; $2...: extra a2mcp arguments
@@ -623,6 +625,7 @@ mcp_transcript handshake
 mcp_transcript boot
 mcp_transcript reboot
 mcp_transcript run
+mcp_transcript boot-disk
 
 # a2mcp's frame loop must be a2run's. Same 40 frames, same video state.
 $a2run --frames=40 --hash-frames=mcp-tmp/run-a2run.txt > /dev/null

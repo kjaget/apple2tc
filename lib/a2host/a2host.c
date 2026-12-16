@@ -324,6 +324,13 @@ static void pending_add(uint16_t ch);
 
 static bool do_toggle_disk_image(int drive);
 
+void a2host_set_disk_path(int drive, const char *path) {
+  if (drive < 0 || drive > 1)
+    return;
+  free(disk_primary_path_[drive]);
+  disk_primary_path_[drive] = path && *path ? dup_string(path) : NULL;
+}
+
 bool a2host_toggle_disk_image(int drive) {
   if (drive < 0 || drive > 1)
     return false;

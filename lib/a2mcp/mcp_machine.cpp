@@ -142,6 +142,20 @@ void forward_path(const nlohmann::json &args, const char *key, const char *opt, 
     throw ToolError(std::string("the engine rejected ") + opt);
 }
 
+/// forward_path() for a disk: the same jail and image check, then the path goes
+/// to a2host as drive \p drive's primary image.
+void forward_disk(const nlohmann::json &args, const char *key, int drive) {
+  auto it = args.find(key);
+  if (it == args.end())
+    return;
+  if (!it->is_string())
+    throw ToolError(std::string(key) + " must be a string");
+  const std::string rel = it->get<std::string>();
+  const std::string path = jail_existing_file(rel);
+  check_image(path, rel, ImageKind::Disk);
+  a2host_set_disk_path(drive, path.c_str());
+}
+
 } // namespace
 
 bool machine_booted(void) {
@@ -150,8 +164,10 @@ bool machine_booted(void) {
 
 void machine_boot(const nlohmann::json &args) {
   forward_path(args, "rom", "--rom=", ImageKind::Rom);
-  forward_path(args, "disk1", "--disk1=", ImageKind::Disk);
-  forward_path(args, "disk2", "--disk2=", ImageKind::Disk);
+  // Disks go to a2host, not the engine: a2host owns the --diskN= paths and
+  // mounts them at each init, so a reboot keeps them.
+  forward_disk(args, "disk1", 0);
+  forward_disk(args, "disk2", 1);
   // The engine takes the program to run as a bare argument.
   auto bin = args.find("binary");
   if (bin != args.end()) {

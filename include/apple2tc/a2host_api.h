@@ -170,6 +170,11 @@ void a2host_joy_release_all(void);
 /// alternate image was present and the swap succeeded.
 bool a2host_toggle_disk_image(int drive);
 
+/// Set the primary image of drive \p drive (0 or 1), as --diskN= does: the
+/// next a2host_init_emulation() mounts it, and a reboot keeps it. \p path is
+/// copied; NULL or "" clears the drive. Does not mount anything itself.
+void a2host_set_disk_path(int drive, const char *path);
+
 /// Whether --joystick asked the front end to start in joystick mode. a2run
 /// shares this parser and has no mode to be in, so it accepts and ignores
 /// the option; a2mcp filters argv against its own whitelist before this

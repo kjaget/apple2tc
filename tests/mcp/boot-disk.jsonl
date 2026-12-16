@@ -1,0 +1,5 @@
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"boot","arguments":{"disk1":"mcp-tmp/state-dos33.dsk"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"run","arguments":{"frames":800}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"screen","arguments":{"format":"text"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"boot","arguments":{"disk1":"../CLAUDE.md"}}}
