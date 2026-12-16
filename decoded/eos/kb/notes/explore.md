@@ -1,4 +1,4 @@
-# EOS: exploration coverage in the knowledge base (P6 T11)
+# EOS: exploration coverage in the knowledge base (P6 T11, T13)
 
 Every number is observed in a run of the tools named here. `$WORK` is
 `/home/ubuntu/eos/p6-work`; `KB` is `decoded/eos/kb`. The rows of
@@ -26,7 +26,31 @@ Every number is observed in a run of the tools named here. `$WORK` is
   29 keys over 6,940. Its code set is separate from `$WORK/x`: its `new_code`
   counts against an empty set. Forced runs go into this coverage only, never to
   `apple2tc --run-data`. Observed.
-* Projection: `images.py build` on all 1,438 runs with `new_code > 0` (795
+* Roots before the unreached screens (P6 T13, `$WORK/xs`): T11 found that `keys.tsv`
+  screens 44, 6A, 6B and 6E were not reached. A root is saved at a wait and is
+  after the draw of the screen that follows that wait, so the new roots are the
+  last wait before the first `D OP 00` whose next key is at least 20 polls ahead
+  (T3's rule), in `explore-roots.tsv` (comment "wait before OP"): `s44` (`eos_menu_2`,
+  count 441, stamp 434159, node 1, 28,414 frames), `s6E` (`eos_menu_2`, count
+  501, stamp 435989, node 2, 30,698 frames) and `s6B` (`eos_menu_0`, the first
+  mission recording that draws 6B, count 554, stamp 426800, node 3, 28,412
+  frames). Restore identity (T6 step 2): `differ 0` over 81, 21 and 81
+  checkpoints. Observed. No root for 6A: no recording draws it.
+  Same round command as the normal exploration. 3 rounds (`s` rows of
+  `explore-rounds.tsv`): round 1 5,005 runs, 6,612 new code keys, 3,300 nodes, 2
+  timeouts; round 2 454 new over 6,612, 6,363 nodes, 16 timeouts (0.3 %); round 3
+  162 new over 7,066, 9,110 nodes, 0 timeouts. 7,228 code keys, 15,015 runs, 0
+  fails. Stopped after round 3 as the plan says (round 3 was still 2.3 % of the
+  set, so the stop is the round limit, not the 1 % rule). Its code set is
+  separate from `x` and `f`. Observed.
+* T13 projection and collect: 312 runs with `new_code > 0` (`explore.tsv` set
+  `s`, recording ids `s-ROOT-RUN`); `images.tsv` 32,974 -> 37,729 rows. One
+  `coverage.py collect -j 16` on a copy in 3 min 21 s:
+  `collect: 36472 images, 0 projected bytes, 0 unprojected claimed bytes,
+  5116637 transformed bytes`. Copy check (`$WORK/t11/copycheck.py`): 230,321 old
+  expanded bytes, 233,712 new, 0 lost, 0 flags dropped; claims 13,188 old, 13,188
+  new, 0 gone. `classify`: 0 sectors changed. Observed.
+* Projection (T11): `images.py build` on all 1,438 runs with `new_code > 0` (795
   normal, 643 forced), run one at a time (about 0.02 s a run, about 5 minutes for
   all). `images.tsv` went from 437 to 32,974 rows. Recording ids are `x-ROOT-RUN`
   and `f-ROOT-RUN`. Observed.
@@ -43,18 +67,23 @@ Every number is observed in a run of the tools named here. `$WORK` is
 
 ## 2. Numbers before and after
 
-| Measure | Before | After |
-| --- | --- | --- |
-| `coverage.py report` d1 `code` | 24,333 | 24,333 |
-| `coverage.py report` d3 `code` | 14,393 | 14,393 |
-| `access.tsv` rows | 50,789 | 74,035 |
-| `claims.tsv` rows | 13,188 | 13,188 |
-| `oplists.tsv` disk-located rows whose BRK byte has `X` | 152 | 225 |
-| Executed bytes (bytes with `X` in `access.tsv`), d1 | 4,986 | 5,344 (+358) |
-| Executed bytes (bytes with `X` in `access.tsv`), d3 | 1,512 | 2,146 (+634) |
-| Executed bytes, d2 | none | none |
+| Measure | Before | After T11 | After T13 |
+| --- | --- | --- | --- |
+| `coverage.py report` d1 `code` | 24,333 | 24,333 | 24,333 |
+| `coverage.py report` d3 `code` | 14,393 | 14,393 | 14,393 |
+| `access.tsv` rows | 50,789 | 74,035 | 87,494 |
+| `claims.tsv` rows | 13,188 | 13,188 | 13,188 |
+| `oplists.tsv` disk-located rows whose BRK byte has `X` | 152 | 225 | 235 |
+| Executed bytes (bytes with `X` in `access.tsv`), d1 | 4,986 | 5,344 (+358) | 5,410 (+66) |
+| Executed bytes (bytes with `X` in `access.tsv`), d3 | 1,512 | 2,146 (+634) | 2,210 (+64) |
+| Executed bytes, d2 | none | none | none |
 
-Executed-byte counts are the coordinator's, from `$WORK/t11b/kb-pre/access.tsv`
+T13 numbers (`access.tsv` rows 87,494; BRK count with `$WORK/t11/brkcount.py`:
+436 disk-located rows, 235 with an executed BRK byte, 4 at offset `00`; executed
+bytes counted from `access.tsv` by me) are observed. Claims did not change in T13
+either.
+
+T11's executed-byte counts are the coordinator's, from `$WORK/t11b/kb-pre/access.tsv`
 and `$WORK/t11b/full/access.tsv`; the new-bytes split below is checked by me.
 
 The `report` `code` counts (d1, d3) did not move because they come from claims
@@ -68,8 +97,14 @@ either column. Observed.
 
 ## 3. Screens (`notes/screens.md` section 6 is the recordings' list)
 
-Exploration drew 30 screen ops (`D` lines in `$WORK/x/out` and `$WORK/xf/out`).
-The 8 recordings drew 32. Union: 35.
+Exploration drew 30 screen ops (`D` lines in `$WORK/x/out` and `$WORK/xf/out`;
+T11). The 8 recordings drew 32. Union: 35. P6 T13 (`$WORK/xs`, `D OP 00` lines
+over `$WORK/xs/out`) draws 34 ops; those not drawn by `x` or `xf` are `44`, `53`,
+`57`, `5D`, `6A`, `6B`, `6C`, `6E`. Observed. Draws in `xs`: `44` 10 run outputs, `6B` 20, `6E`
+26, `6A` 58. `6A` is therefore drawn for the first time (no recording draws it).
+Of the 26 screen ops in `keys.tsv`, exploration (`x`, `xf`, `xs`) now draws all but
+`33`, `34`, `5B` and `61` (see below; the list is `keys.tsv` column 1 against the
+`D OP 00` lines of the three sets). Observed.
 
 * Drawn only by exploration (not in the recordings' 32): `36`, `38`, `51`.
   Observed. `36` is in 16 normal and 8 forced run outputs; its shallowest
@@ -93,12 +128,16 @@ The 8 recordings drew 32. Union: 35.
   run output. This is the coordinator's reading of the state save, not checked
   by me against the root file. Observed for the `S` counts, `hypothesis` for the
   save point.
-* Never reached by exploration (in `keys.tsv` but neither `D` nor `S` in any
-  output): `44`, `6A`, `6B`, `6E`. Observed by the same grep. `44`, `6B` and
+* T11: never reached by exploration (in `keys.tsv` but neither `D` nor `S` in any
+  output): `44`, `6A`, `6B`, `6E`. T13 reaches all four from the new roots
+  (`S` lines over `xs/out`: `44` 20, `6A` 22, `6B` 24, `6E` 120). Observed by the same grep. `44`, `6B` and
   `6E` are drawn in the recordings (above), so they are not missing from the
   game, only from exploration. `6A` is never drawn in the recordings either
   (`screens.md` line 142: "never drawn").
-* Never drawn by either: `43`, `5D`, `69`, `6C`, `6D`, `70`-`77` (P4's unread
+* After T13 never drawn by anything: `43`, `69`, `6D`, `70`-`77` (`5D` and `6C`
+  are drawn in `xs`, and `53`, `57` too; they are not in `keys.tsv`). Before T13 the
+  list was:
+  `43`, `5D`, `69`, `6C`, `6D`, `70`-`77` (P4's unread
   list, none of them in `keys.tsv`). Observed for the outputs; whether these are
   screen ops at all is `hypothesis`. Deepest node that came closest: not
   recorded, because `screens.probe` prints only drawn ops. The deepest explored
@@ -122,9 +161,11 @@ The 8 recordings drew 32. Union: 35.
   is not a run. Exploration still reaches `5B` as a handler (272 `S` lines).
   The save-point reading is the coordinator's and is not checked against the root
   file.
-* Still open: the `44`, `6A`, `6B`, `6E` ops are never reached by exploration.
-  Why exploration misses the `44`, `6B`, `6E` screens that the recordings reach
-  (`m2` and the mission roots) is not yet read.
+* `44`, `6B`, `6E` (and `6A`) are now reached from roots at the wait before each
+  draw. Why the roots of T6 did not reach them within 12,000 frames is not read
+  (`hypothesis`: they are drawn only after a longer route than the runs allowed).
+* Still open: `33`, `34`, `61` run only as handlers and `5B` is drawn only before
+  the `main` root, so criterion 5(a) stays unmet for those four.
 * The 4 BRK bytes at offset `00` (previous sector) are not counted; they need a
   sector-order lookup.
 * The 5 forced-only code keys: which op or routine each belongs to, not yet read.

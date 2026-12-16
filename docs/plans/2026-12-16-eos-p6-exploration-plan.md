@@ -825,16 +825,20 @@ of T1-T11b:
    the same files; a `path` replay of node 8 (depth 3) gives the same state
    hash. T7: 50 EOS runs from main, `-j 1` and `-j 4` give byte-identical
    `runs.tsv` and `nodes.tsv`.
-5. (a) **Not met.** Of the `keys.tsv` screen ops, 33, 34, 61 and 5B are reached
-   only as op-08 handlers (`S` lines), never drawn as `D OP 00`. 44, 6A, 6B and
-   6E are never reached by exploration (44 and 6E are drawn in the `eos_menu_2`
-   recording, 6B in all seven mission recordings, 6A nowhere). (b) Met: 36 and
-   38 are newly drawn; `notes/explore.md` section 3 lists each op still not
-   drawn, but the reason for the 44, 6B and 6E misses is still open (section 5
-   of that note). (c) Met: round 5 of `$WORK/x` added 38 new code keys over
-   8,710 (0.44 %); 5 rounds ran. (d) Met: `notes/explore.md` section 2 has the
-   executed bytes before and after (d1 4,986 -> 5,344; d3 1,512 -> 2,146) and
-   the op lists with an executed BRK byte (152 -> 225).
+5. (a) **Not met** (after T13: 22 of the 26 `keys.tsv` screen ops are drawn by
+   exploration). After T11, 44, 6A, 6B and 6E were never reached. T13 added
+   roots at the wait before each draw (`s44`, `s6E` from `eos_menu_2`, `s6B`
+   from `eos_menu_0`; restore identity `differ 0`) and 3 rounds (15,015 runs):
+   44 (10 run outputs), 6B (20), 6E (26) and 6A (58, drawn for the first time)
+   are now drawn as `D OP 00`. Still never drawn: 33, 34 and 61 (op-08
+   handlers only, `S` lines) and 5B (drawn only before the `main` root's save
+   point). (b) Met: 36 and 38 are newly drawn; `notes/explore.md` section 3
+   lists each op still not drawn; why the T6 roots missed 44, 6B and 6E is
+   still not read (section 5 of that note, `hypothesis`). (c) Met: round 5 of
+   `$WORK/x` added 38 new code keys over 8,710 (0.44 %); 5 rounds ran. (d) Met:
+   `notes/explore.md` section 2 has the executed bytes before and after (d1
+   4,986 -> 5,344 after T11 -> 5,410 after T13; d3 1,512 -> 2,146 -> 2,210) and
+   the op lists with an executed BRK byte (152 -> 225 -> 235).
 6. Met. All 9 `forces.tsv` rows are `observed`; no run of `$WORK/xf` was given
    to `apple2tc`.
 7. Met. `git diff b998a6c..HEAD -- tools tests lib include | grep '^+' | grep
@@ -862,9 +866,14 @@ Commits (`git log --oneline b998a6c..HEAD`), by task:
 * T11b: `bcb4049` (`coverage.py collect -j`, visits only flagged bytes, counts
   not id sets), `8b6671a` and `7a1aa5b` (docs).
 * T12: this close-out commit (`docs: close P6 (P6 T12)`).
+* T13 (added after review): `eos: roots before the unreached screens (P6 T13)`
+  (hash: the commit that carries this line).
 
 What differed from the plan (each recorded in the plan as "changed" or "added
 after review"):
+
+* T13 was added after review: roots at the wait before the screens 44, 6B and
+  6E, 3 rounds, and a second collect (executed bytes d1 5,410, d3 2,210).
 
 * T3: the root rule is 20 polls, not 1000 (recordings type fast; about 1.25
   polls a frame at the main-menu wait).

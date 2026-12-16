@@ -366,8 +366,10 @@ Done (2026-12-16): see 2026-12-16-eos-p6-exploration-plan.md.
 * Exploration of EOS: 25,025 runs over 8 roots in 5 rounds (12,684 nodes, 8,748
   code keys; round 5 added 0.44 %), and 10,010 forced runs over 39 roots that
   added 5 code keys. Screen ops: 36 and 38 are drawn for the first time; 33, 34
-  and 61 run only as handlers; 44, 6A, 6B and 6E are never reached. Exit
-  criterion 5(a) (every screen op of `keys.tsv` drawn) is not met.
+  and 61 run only as handlers. P6 T13 added roots before 44, 6B and 6E and 3
+  rounds: 44, 6A, 6B and 6E are now drawn. Exit criterion 5(a) (every screen op
+  of `keys.tsv` drawn) is still not met: 33, 34, 61 and 5B are not drawn as
+  `D OP 00`.
 * Knowledge base: d1 executed bytes 4,986 -> 5,344 and d3 1,512 -> 2,146; the
   `report` code counts are unchanged (24,333 and 14,393), as they come from
   claims. The 9 forced rows in `forces.tsv` are `observed`, and no forced run
