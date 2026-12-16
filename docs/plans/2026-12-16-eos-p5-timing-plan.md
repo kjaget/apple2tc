@@ -668,6 +668,11 @@ that writes a byte.
 4. Re-run `checkpoint.py diff --exclude $KB/ckpt-exclude.tsv` for the
    `delay` pairs of T8 step 3 and T8b step 4 and report what remains: it should be `state`
    only.
+4b. (Added after review.) T8b found that with `delay:1@2` page `A9` becomes
+   equal again partway through some recordings (`eos_menu_1` after checkpoint
+   6, which ends a gap of about 337,000 polls). Find what sets `$A9B9-$A9BD`
+   there (a disk load of its sector, a store, a restart) and correct
+   `notes/rng.md` (initial state, writers, reseed) to match.
 5. Write `notes/timing.md`: the argument of section 0 (the only time sources),
    the measured results (a table from `timing-runs.tsv`), the I/O sites by
    `timing` tag with counts, the RNG's dependence on poll counts, what the
@@ -678,8 +683,8 @@ that writes a byte.
    into the guide.
 6. `check-disks.sh`.
 
-**Commit:** `notes/timing.md`, `ckpt-exclude.tsv`, `vars.tsv`;
-`eos: what timing changes (P5 T9)`.
+**Commit:** `notes/timing.md`, `notes/rng.md` (added after review),
+`ckpt-exclude.tsv`, `vars.tsv`; `eos: what timing changes (P5 T9)`.
 
 ### T10. Close P5 — haiku
 
