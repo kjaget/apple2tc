@@ -20,6 +20,9 @@ refs (`;` between items, in op order; `-` if the list names nothing):
                           given only when the list holds printable text in
                           the image
   11:rec1:05              op 11 `kind index`: the record
+  15:@0FC0                a bare 15 with no 14 in the same list: it prints $0FC0
+  58:own, 63:own          ops with no arguments that draw text from their routine
+  none                    a text-class list whose text ops are position ops only
   ?                       the op byte, or the argument bytes, differ between
                           images (offset in `patched`), so the record is not
                           decoded
@@ -225,6 +228,7 @@ def describe(row, info, strings, index):
     patched = {int(p, 16) for p in row[8].split(',')} if row[8] != '-' else set()
     lens = info.lens
     refs = []
+    seen14 = False
     pos = addr
     for op_text in ops:
         value = view.byte(pos)
@@ -251,12 +255,20 @@ def describe(row, info, strings, index):
                 text = item_text(view, args[0], args[1]) if args[0] < 8 else None
                 body = f'list{args[0]}:{args[1]}'
                 refs.append(f'{op:02X}:{body}' + (f'={quote(text)}' if text else ''))
+        elif op == 0x15 and not seen14:
+            refs.append('15:@0FC0')
+        elif op in (0x58, 0x63):
+            refs.append(f'{op:02X}:own')
         elif op == 0x11:
             if unknown:
                 refs.append('11:?')
             else:
                 refs.append(f'11:rec{args[0]}:{args[1]:02X}')
+        if op == 0x14:
+            seen14 = True
         pos += size
+    if not refs and 'text' in row[7].split(','):
+        return 'none'
     return ';'.join(refs) if refs else '-'
 
 

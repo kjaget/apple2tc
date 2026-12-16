@@ -1,16 +1,16 @@
 disk	track	sector	offset	ram	length	ops	class	patched	refs	routine	name	confidence	evidence
-d1	09	05	0B	EA0B	16	00,01,00,16	draw,text	-	-	E9D2	menu_missions	inferred	oplist:Ie7fe2daf,+5
+d1	09	05	0B	EA0B	16	00,01,00,16	draw,text	-	none	E9D2	menu_missions	inferred	oplist:Ie7fe2daf,+5
 d1	09	05	21	EA21	7	0F	disk	-	-	E9D2	menu_missions	inferred	oplist:Ie7fe2daf,+5
 d1	09	05	36	EA36	8	18,17	text	-	18:@F500	EA27	menu_EA27	inferred	oplist:Ie7fe2daf,+5
 d1	09	05	4C	EA4C	11	09	menu	-	-	EA27	menu_EA27	inferred	oplist:Ie7fe2daf,+5
 d1	09	05	5D	EA5D	11	0A,0B	menu	-	-	EA27	menu_EA27	inferred	oplist:Ie7fe2daf,+5
 d1	09	05	6C	EA6C	11	0A,0B	menu	-	-	EA27	menu_EA27	inferred	oplist:Ie7fe2daf,+5
-d1	09	05	86	EA86	4	63,5C	menu,text	-	-	EA27	menu_EA27	inferred	oplist:Ie7fe2daf,+5
+d1	09	05	86	EA86	4	63,5C	menu,text	-	63:own	EA27	menu_EA27	inferred	oplist:Ie7fe2daf,+5
 d1	09	05	B2	EAB2	32	39,0F,16,14,15,18,0F,0F	disk,menu,text	-	14:list0:13="Loading ";18:@F500	EA9E	menu_loading	inferred	oplist:Ie7fe2daf,+5
 d1	09	05	E9	EAE9	10	2F,2E	number	-	-	EA9E	menu_loading	inferred	oplist:Ie7fe2daf,+5
 d1	09	05	FC	EAFC	3	55	number	-	-	EA9E	menu_loading	inferred	oplist:Ie7fe2daf,+5
 d1	0B	0A	B4	D5B4:2	10	2C,28	number	04,08	-	D42B:2	screen_50	observed	oplist:I3976cc84,+120
-d1	0B	0A	CD	D5CD:2	24	2E,00,01,00,16,1B,0B	draw,menu,number,text	-	-	D42B:2	screen_50	observed	oplist:I3976cc84,+120
+d1	0B	0A	CD	D5CD:2	24	2E,00,01,00,16,1B,0B	draw,menu,number,text	-	none	D42B:2	screen_50	observed	oplist:I3976cc84,+120
 d1	0B	0B	1C	D41C:2	14	2C,2D,2E	number	-	-	D374:2	number_D374_2	inferred	oplist:I3976cc84,+120
 d1	0B	0B	39	D439:2	42	00,0C,00,03,01,01,01,01	draw	-	-	D42B:2	screen_50	observed	oplist:I3976cc84,+120
 d1	0B	0B	67	D467:2	33	00,01,01,01,01,00	draw	-	-	D42B:2	screen_50	observed	oplist:I3976cc84,+120
@@ -47,7 +47,7 @@ d1	0F	0A	3D	B53D	12	00,01,00	draw	-	-	B50E	menu_bar	observed	oplist:Ie7fe2daf,+4
 d1	0F	0A	4D	B54D	75	00,01,00,01,00,16,14,15,09,16,14,15,09,16,14,15,09	draw,menu,text	-	14:list0:52="Tools";14:list0:14="Goodies";14:list0:30="View"	B50E	menu_bar	observed	oplist:Ie7fe2daf,+427
 d1	0F	0A	A3	B5A3	13	16,14,15,14,15	text	0A	14:list0:0="Select A New ";14:?	B50E	menu_bar	observed	oplist:Ie7fe2daf,+427
 d1	0F	0A	C4	B5C4	56	12,39,16,14,15,25,00,0D,00,16,14,15,14,15,09,0A,16	draw,menu,store,text	0D	14:list0:79="It is now ";14:list0:53="Players";14:list0:76=".."	B5B3	screen_3A	observed	oplist:Ie7fe2daf,+427
-d1	0F	0B	07	B407	12	39,00,0D,00,16	draw,menu,text	-	-	B3F0	screen_38	inferred	oplist:Ie7fe2daf,+427
+d1	0F	0B	07	B407	12	39,00,0D,00,16	draw,menu,text	-	none	B3F0	screen_38	inferred	oplist:Ie7fe2daf,+427
 d1	0F	0B	28	B428	14	11,00,18,17,54	draw,number,store,text	-	11:rec3:00;18:@F400	B3F0	screen_38	inferred	oplist:Ie7fe2daf,+427
 d1	0F	0B	53	B453	3	00	draw	-	-	B3F0	screen_38	inferred	oplist:Ie7fe2daf,+427
 d1	0F	0B	57	B457	10	01,00	draw	-	-	B3F0	screen_38	inferred	oplist:Ie7fe2daf,+427
@@ -71,7 +71,7 @@ d1	0F	0C	FC	B3FC	2	0B	menu	-	-	B3F0	screen_38	inferred	oplist:Ie7fe2daf,+174
 d1	0F	0D	38	B238	2	0B	menu	-	-	B22C	screen_37	observed	oplist:Id195c12b,+428
 d1	0F	0D	79	B279	4	11	store	02	11:?	B22C	screen_37	observed	oplist:Id195c12b,+428
 d1	0F	0D	B5	B2B5	4	11	store	02	11:?	B22C	screen_37	observed	oplist:Id195c12b,+428
-d1	0F	0D	DE	B2DE	12	39,00,0D,00,16	draw,menu,text	-	-	B22C	screen_37	observed	oplist:Id195c12b,+428
+d1	0F	0D	DE	B2DE	12	39,00,0D,00,16	draw,menu,text	-	none	B22C	screen_37	observed	oplist:Id195c12b,+428
 d1	0F	0D	F5	B2F5	10	0A	menu	-	-	B22C	screen_37	observed	oplist:Id195c12b,+428
 d1	0F	0E	00	B100	15	01,01	draw	-	-	B063	screen_36	inferred	oplist:Id195c12b,+428
 d1	0F	0E	13	B113	3	23	draw	-	-	B063	screen_36	inferred	oplist:Id195c12b,+428
@@ -92,17 +92,17 @@ d1	0F	0F	80	B080	4	11	store	-	11:rec0:00	B063	screen_36	inferred	oplist:Id195c12
 d1	0F	0F	97	B097	4	11	store	-	11:rec0:00	B063	screen_36	inferred	oplist:Id195c12b,+428
 d1	0F	0F	A2	B0A2	3	39	menu	-	-	B063	screen_36	inferred	oplist:Id195c12b,+428
 d1	0F	0F	A6	B0A6	65	00,0D,00,16,23,16,18,16,14,15,14,15,09,09,0A,0B,16	draw,menu,text	-	18:@0400;14:list0:63;14:list0:60	B063	screen_36	inferred	oplist:Id195c12b,+428
-d1	10	00	35	AF35	12	39,00,0D,00,16	draw,menu,text	-	-	AF2F	menu_modular	observed	oplist:Ie7fe2daf,+427
+d1	10	00	35	AF35	12	39,00,0D,00,16	draw,menu,text	-	none	AF2F	menu_modular	observed	oplist:Ie7fe2daf,+427
 d1	10	00	4C	AF4C	4	14	text	-	14:list1:22	AF2F	menu_modular	observed	oplist:Ie7fe2daf,+427
 d1	10	00	59	AF59	4	14	text	-	14:list1:21="Modular.."	AF2F	menu_modular	observed	oplist:Ie7fe2daf,+427
-d1	10	00	5E	AF5E	21	15,09,0A	menu,text	-	-	AF2F	menu_modular	observed	oplist:Ie7fe2daf,+427
+d1	10	00	5E	AF5E	21	15,09,0A	menu,text	-	15:@0FC0	AF2F	menu_modular	observed	oplist:Ie7fe2daf,+427
 d1	10	00	77	AF77	10	0A	menu	-	-	AF2F	menu_modular	inferred	oplist:Ie7fe2daf,+427
 d1	10	00	93	AF93	15	17,23,17,14,15	draw,text	05,0C	14:?	AF2F	menu_modular	observed	oplist:Ie7fe2daf,+427
 d1	10	00	AE	AFAE	12	09,0B	menu	08	-	AF2F	menu_modular	observed	oplist:Ie7fe2daf,+427
 d1	10	00	BE	AFBE	5	06	other	-	-	AF2F	menu_modular	observed	oplist:Ie7fe2daf,+427
 d1	10	01	3C	AE3C	2	0B	menu	-	-	AE30	screen_35	inferred	oplist:Ie7fe2daf,+427
 d1	10	02	42	AD42	3	6D	store	-	-	AD3B	store_AD3B	inferred	oplist:Ie7fe2daf,+427
-d1	10	02	5D	AD5D	31	39,00,0D,00,09,0A,16	draw,menu,text	-	-	AD58	screen_34	inferred	oplist:Ie7fe2daf,+427
+d1	10	02	5D	AD5D	31	39,00,0D,00,09,0A,16	draw,menu,text	-	none	AD58	screen_34	inferred	oplist:Ie7fe2daf,+427
 d1	10	02	82	AD82	9	14,15,17	text	-	14:list0:15="EOS Bank"	AD58	screen_34	inferred	oplist:Ie7fe2daf,+427
 d1	10	02	91	AD91	2	0B	menu	-	-	AD58	screen_34	inferred	oplist:Ie7fe2daf,+427
 d1	10	02	A9	ADA9	5	06	other	-	-	ADA2	menu_ADA2	inferred	oplist:Ie7fe2daf,+427
@@ -111,7 +111,7 @@ d1	10	02	CE	ADCE	3	6F	menu	-	-	ADA2	menu_ADA2	inferred	oplist:Ie7fe2daf,+427
 d1	10	03	0B	AC0B	10	06,00,0C,3A	draw,menu,other	-	-	ABFF	menu_ABFF	observed	oplist:Ie7fe2daf,+178
 d1	10	03	25	AC25	7	06,?	other	04	?	ABFF	menu_ABFF	observed	oplist:Ie7fe2daf,+178
 d1	10	03	3C	AC3C	10	06,0C,41,?	draw,menu,other	07	?	ABFF	menu_ABFF	observed	oplist:Ie7fe2daf,+178
-d1	10	03	52	AC52	12	39,00,0D,00,16	draw,menu,text	-	-	AC4A	screen_33	observed	oplist:Ie7fe2daf,+178
+d1	10	03	52	AC52	12	39,00,0D,00,16	draw,menu,text	-	none	AC4A	screen_33	observed	oplist:Ie7fe2daf,+178
 d1	10	03	7A	AC7A	9	17,14,15	text	06	14:?	AC4A	screen_33	observed	oplist:Ie7fe2daf,+178
 d1	10	03	B0	ACB0	5	14,15	text	02	14:?	AC4A	screen_33	observed	oplist:Ie7fe2daf,+178
 d1	10	03	BC	ACBC	21	09,0A,0B	menu	08	-	AC4A	screen_33	observed	oplist:Ie7fe2daf,+178
@@ -135,7 +135,7 @@ d1	10	0E	7D	A17D	4	19	text	-	19:@A129	A168	print_num_right	observed	oplist:Ie7fe
 d1	10	0E	98	A198	4	19	text	-	19:@A129	A184	print_num_d1_right	observed	oplist:Ie7fe2daf,+427
 d1	10	0E	CE	A1CE	4	18	text	-	18:@A129	A1C2	text_A1C2	observed	oplist:Ie7fe2daf,+427
 d1	10	0E	DF	A1DF	4	3C	text	-	3C:@A129	A1D3	text_A1D3	inferred	oplist:Ie7fe2daf,+427
-d1	10	0F	CF	A0CF	5	17	text	-	-	A0C1	text_A0C1	observed	oplist:Ie7fe2daf,+427
+d1	10	0F	CF	A0CF	5	17	text	-	none	A0C1	text_A0C1	observed	oplist:Ie7fe2daf,+427
 d3	0F	01	A1	E1A1	23	00,0D,00,01,01,11	draw,store	-	11:rec1:09	E18C	screen_6A	inferred	oplist:I4d51aced,+37
 d3	0F	01	C9	E1C9	20	39,16,18,20,21,16	draw,menu,text	-	18:@F3C0	E18C	screen_6A	inferred	oplist:I4d51aced,+37
 d3	0F	01	E7	E1E7	9	14,15,17	text	-	14:list2:38="Life"	E18C	screen_6A	inferred	oplist:I4d51aced,+37
@@ -145,7 +145,7 @@ d3	0F	02	5C	E25C	9	14,15,17	text	-	14:list6:4="Trade Now"	E18C	screen_6A	inferre
 d3	0F	02	66	E266	25	14,15,09,0A,0B	menu,text	-	14:list6:5="Leave Trading"	E18C	screen_6A	inferred	oplist:I4d51aced,+37
 d3	0F	02	89	E289	4	14	text	-	14:list0:66="Adds "	E283	text_adds_E283	inferred	oplist:I4d51aced,+37
 d3	0F	02	91	E291	4	14	text	-	14:list0:67="Uses "	E283	text_adds_E283	inferred	oplist:I4d51aced,+37
-d3	0F	02	9F	E29F	6	15,1A	number,text	-	-	E291	menu_E291	inferred	oplist:I4d51aced,+37
+d3	0F	02	9F	E29F	6	15,1A	number,text	-	15:@0FC0	E291	menu_E291	inferred	oplist:I4d51aced,+37
 d3	0F	02	C7	E2C7	3	6E	menu	-	-	E291	menu_E291	inferred	oplist:I4d51aced,+37
 d3	0F	02	FB	E2FB	14	00,0D,39,16,14,15	draw,menu,text	-	14:list6:8="Trade Tech"	E2D3	screen_6B	observed	oplist:I4d51aced,+37
 d3	0F	03	0E	E30E	41	16,18,16,18,1A,01,01,16,14,15	draw,number,text	-	18:@F400;18:@E2CD="A-";14:list6:0="Trade.."	E2D3	screen_6B	inferred	oplist:I4d51aced,+37
@@ -156,7 +156,7 @@ d3	0F	04	0F	E40F	3	6E	menu	-	-	E394	menu_E394	observed	oplist:I4d51aced,+37
 d3	0F	04	30	E430	143	00,0D,39,16,14,15,16,14,15,17,1E,01,01,16,14,15,17,1E,03,03,16,14,15,16,14,15,09,0A,0B,01,16,14,15,16,14,15,09	draw,menu,number,text	-	14:list6:11="Trade Cash";14:list6:12="Cash/O/Hand..";14:list6:0="Trade..";14:list6:2="Up";14:list6:3="Down";14:list6:4="Trade Now";14:list6:5="Leave Trading"	E415	screen_6C	inferred	oplist:I4d51aced,+37
 d3	0F	04	EC	E4EC	14	2C,28,2E	number	-	-	E4C7	menu_E4C7	inferred	oplist:I4d51aced,+37
 d3	0F	05	10	E510	10	2C,2D	number	-	-	E4C7	menu_E4C7	inferred	oplist:I4d51aced,+37
-d3	0F	05	1F	E51F	27	2C,2E,00,01,00,16,1E	draw,number,text	-	-	E4C7	menu_E4C7	inferred	oplist:I4d51aced,+37
+d3	0F	05	1F	E51F	27	2C,2E,00,01,00,16,1E	draw,number,text	-	none	E4C7	menu_E4C7	inferred	oplist:I4d51aced,+37
 d3	0F	05	3B	E53B	2	0B	menu	-	-	E4C7	menu_E4C7	inferred	oplist:I4d51aced,+37
 d3	0F	05	48	E548	16	2C,2D,2E,6E	menu,number	-	-	E4C7	menu_E4C7	inferred	oplist:I4d51aced,+37
 d3	0F	05	68	E568	41	12,39,00,0D,00,16,14,15,09,0A,16	draw,menu,store,text	-	14:list6:1="Trade With.."	E55B	screen_6E	observed	oplist:I4d51aced,+37
@@ -284,10 +284,10 @@ d3	11	02	A4	E2A4	92	39,00,0C,00,03,03,16,14,15,17,14,15,17,14,15,17,14,15,17,14,
 d3	11	03	0A	E30A	4	11	store	02	11:?	E2D3	menu_to_launch	observed	oplist:I1a87f380,+41
 d3	11	03	25	E325	6	00,0D,00	draw	-	-	E2D3	menu_to_launch	observed	oplist:I1a87f380,+41
 d3	11	03	30	E330	45	16,14,15,17,14,15,17,14,15,16,1B,14,15,2C,29	number,text	-	14:list6:8="To launch";14:list6:9="a probe, you";14:list6:10="need 40.0";14:list2:42="COH"	E2D3	menu_to_launch	observed	oplist:I1a87f380,+41
-d3	11	03	67	E367	5	16	text	-	-	E2D3	menu_to_launch	observed	oplist:I1a87f380,+41
+d3	11	03	67	E367	5	16	text	-	none	E2D3	menu_to_launch	observed	oplist:I1a87f380,+41
 d3	11	03	7A	E37A	9	17,14,15	text	-	14:list6:13="Launch Probe"	E2D3	menu_to_launch	observed	oplist:I1a87f380,+41
 d3	11	03	84	E384	45	17,14,15,17,14,15,17,14,15,09,0A,0B	menu,text	20	14:list6:11="List Forward";14:list6:12="List Backward";14:list0:64="Tools Menu"	E2D3	menu_to_launch	observed	oplist:I1a87f380,+41
-d3	11	03	B2	E3B2	46	00,01,00,01,01,01,01,00,16	draw,text	-	-	E2D3	menu_to_launch	observed	oplist:I1a87f380,+41
+d3	11	03	B2	E3B2	46	00,01,00,01,01,01,01,00,16	draw,text	-	none	E2D3	menu_to_launch	observed	oplist:I1a87f380,+41
 d3	11	03	E8	E3E8	4	11	store	02	11:?	E2D3	menu_to_launch	observed	oplist:I1a87f380,+41
 d3	11	04	08	E408	21	17,14,15,1A,17,1A	number,text	-	14:list6:5="# "	E2D3	menu_to_launch	inferred	oplist:I1a87f380,+41
 d3	11	04	22	E422	15	17,24,17,18	text	-	18:@0400	E415	menu_orb	inferred	oplist:I1a87f380,+41
@@ -307,13 +307,13 @@ d3	11	05	C0	E5C0	20	00,01,00,16,14,15	draw,text	-	14:list6:21="Cargo Bay:"	E55B	
 d3	11	05	DD	E5DD	9	17,14,15	text	-	14:list0:73="/"	E55B	draw_mission	observed	oplist:I1a87f380,+40
 d3	11	05	FC	E5FC	7	11,18	store,text	02	11:?;18:@F3C0	E55B	draw_mission	observed	oplist:I1a87f380,+40
 d3	11	06	20	E620	5	14,15	text	-	14:list6:0="Probe"	E55B	draw_mission	inferred	oplist:I1a87f380,+38
-d3	11	06	2C	E62C	39	00,01,00,01,01,01,00,16	draw,text	-	-	E55B	draw_mission	inferred	oplist:I1a87f380,+38
+d3	11	06	2C	E62C	39	00,01,00,01,01,01,00,16	draw,text	-	none	E55B	draw_mission	inferred	oplist:I1a87f380,+38
 d3	11	06	63	E663	4	11	store	-	11:rec5:00	E62D	text_eos	inferred	oplist:I1a87f380,+38
 d3	11	06	72	E672	4	11	store	-	11:rec4:00	E62D	text_eos	inferred	oplist:I1a87f380,+38
 d3	11	06	9F	E69F	35	17,18,1A,17,25,17,14,15,17,1A	number,text	-	18:@F440;14:list6:22="EOS"	E62D	text_eos	inferred	oplist:I1a87f380,+38
 d3	11	06	C7	E6C7	13	09,66	menu	-	-	E6C1	menu_E6C1_a	inferred	oplist:I1a87f380,+38
 d3	11	06	FB	E6FB	34	39,00,0D,00,01,01,11,2C,2D	draw,menu,number,store	-	11:rec1:09	E6E4	screen_66	inferred	oplist:I1a87f380,+38
-d3	11	07	27	E727	5	16	text	-	-	E725	menu_load_module	observed	oplist:I1a87f380,+41
+d3	11	07	27	E727	5	16	text	-	none	E725	menu_load_module	observed	oplist:I1a87f380,+41
 d3	11	07	3D	E73D	9	17,14,15	text	-	14:list6:37="Load Module"	E725	menu_load_module	observed	oplist:I1a87f380,+41
 d3	11	07	47	E747	56	17,14,15,17,14,15,17,14,15,14,15,17,14,15,20,21,39,16,18,16	draw,menu,text	25	14:list6:11="List Forward";14:list6:12="List Backward";14:list0:63="New ";14:list0:48="Module";14:list0:64="Tools Menu";18:@F3C0	E725	menu_load_module	observed	oplist:I1a87f380,+41
 d3	11	07	89	E789	9	14,15,17	text	-	14:list2:38="Life"	E725	menu_load_module	observed	oplist:I1a87f380,+41
@@ -321,7 +321,7 @@ d3	11	07	9C	E79C	9	14,15,17	text	-	14:list2:39="GGym"	E725	menu_load_module	obse
 d3	11	07	AF	E7AF	63	14,15,17,14,15,1A,14,15,17,1B,14,15,17,1B,14,15,09,0A,0B	menu,number,text	32	14:list2:40="Pwr";14:list0:67="Uses ";14:list6:20="Tons";14:list2:41="Buy";14:list2:42="COH"	E725	menu_load_module	observed	oplist:I1a87f380,+41
 d3	11	07	F7	E7F7	4	14	text	-	14:list0:66="Adds "	E7F1	text_adds_E7F1	inferred	oplist:I1a87f380,+41
 d3	11	07	FF	E7FF	4	14	text	-	14:list0:67="Uses "	E7F1	text_adds_E7F1	observed	oplist:I1a87f380,+41
-d3	11	08	0D	E80D	6	15,1A	number,text	-	-	E7F1	text_adds_E7F1	observed	oplist:I1a87f380,+41
+d3	11	08	0D	E80D	6	15,1A	number,text	-	15:@0FC0	E7F1	text_adds_E7F1	observed	oplist:I1a87f380,+41
 d3	11	08	23	E823	4	11	store	02	11:?	E815	menu_E815	observed	oplist:I1a87f380,+41
 d3	11	08	42	E842	16	12,2C,2D,2E	number,store	-	-	E815	menu_E815	observed	oplist:I1a87f380,+41
 d3	11	08	70	E870	4	11	store	02	11:?	E815	menu_E815	observed	oplist:I1a87f380,+41
@@ -374,7 +374,7 @@ d3	12	05	1A	E51A	21	16,1A,14,15,1A,14,15	number,text	-	14:list0:73="/";14:list2:
 d3	12	05	3A	E53A	21	16,1A,14,15,1A,14,15	number,text	-	14:list0:73="/";14:list2:18=" Ore"	E4C7	text_mining	observed	oplist:Ic15f17bb,+17
 d3	12	05	77	E577	33	16,1A,14,15,1A,14,15,17,14,15,1A	number,text	-	14:list2:12="of ";14:list2:22=" Fuel";14:list2:23="GWell - "	E55B	menu_fuel	inferred	oplist:Ic15f17bb,+17
 d3	12	05	9C	E59C	17	16,14,15,17,14,15	text	-	14:list2:24="Trapped in";14:list2:25="Gravity Well"	E55B	menu_fuel	inferred	oplist:Ic15f17bb,+17
-d3	12	05	B8	E5B8	5	16	text	-	-	E55B	menu_fuel	observed	oplist:Ic15f17bb,+17
+d3	12	05	B8	E5B8	5	16	text	-	none	E55B	menu_fuel	observed	oplist:Ic15f17bb,+17
 d3	12	05	D3	E5D3	13	17,14,15,14,15	text	-	14:list0:63="New ";14:list0:59="Class"	E55B	menu_fuel	observed	oplist:Ic15f17bb,+17
 d3	12	05	E1	E5E1	29	17,14,15,09,0A,0B	menu,text	10	14:list0:64="Tools Menu"	E55B	menu_fuel	observed	oplist:Ic15f17bb,+17
 d3	12	06	02	E602	19	17,24,17,18,14,15	text	05,06	18:@0400;14:list2:11=" Sys"	E601	text_sys	observed	oplist:Ic15f17bb,+17
@@ -415,13 +415,13 @@ d3	14	06	EC	E6EC	46	0D,01,01,00,16,14,15,09,0A,0B	draw,menu,text	-	14:list6:30="
 d3	14	07	1E	E71E	4	00,0C	draw	-	-	E6E4	menu_exit_profile	inferred	oplist:Ie7fe2daf,+104
 d3	14	07	49	E749	146	39,16,14,15,00,0C,00,03,03,16,14,15,16,14,15,16,14,15,16,14,15,16,14,15,00,01,00,01,00,01,00,01,00,16,14,15,16,14,15,16,14,15,16,14,15,16	draw,menu,text	-	14:list0:37="Who Winning";14:list6:0="Tech";14:list6:1="A";14:list6:2="B";14:list6:3="C";14:list6:4="D";14:list6:7="Dir 1";14:list6:8="Dir 2";14:list6:9="Dir 3";14:list6:10="Dir 4"	E725	menu_who_winning	inferred	oplist:Ie7fe2daf,+104
 d3	14	07	EF	E7EF	11	11,18,17	store,text	-	11:rec3:0F;18:@F400	E725	menu_who_winning	inferred	oplist:Ie7fe2daf,+104
-d3	14	0A	0B	EA0B	16	00,01,00,16	draw,text	-	-	E9D2	menu_missions	observed	oplist:I3976cc84,+89
+d3	14	0A	0B	EA0B	16	00,01,00,16	draw,text	-	none	E9D2	menu_missions	observed	oplist:I3976cc84,+89
 d3	14	0A	21	EA21	7	0F	disk	01	-	E9D2	menu_missions	observed	oplist:I3976cc84,+89
 d3	14	0A	36	EA36	8	18,17	text	-	18:@F500	EA27	menu_EA27	observed	oplist:I3976cc84,+89
 d3	14	0A	4C	EA4C	11	09	menu	08	-	EA27	menu_EA27	observed	oplist:I3976cc84,+89
 d3	14	0A	5D	EA5D	11	0A,0B	menu	-	-	EA27	menu_EA27	inferred	oplist:I3976cc84,+89
 d3	14	0A	6C	EA6C	11	0A,0B	menu	-	-	EA27	menu_EA27	observed	oplist:I3976cc84,+89
-d3	14	0A	86	EA86	4	63,5C	menu,text	-	-	EA27	menu_EA27	inferred	oplist:I3976cc84,+89
+d3	14	0A	86	EA86	4	63,5C	menu,text	-	63:own	EA27	menu_EA27	inferred	oplist:I3976cc84,+89
 d3	14	0A	B2	EAB2	32	39,0F,16,14,15,18,0F,0F	disk,menu,text	03,14,1A	14:list0:13="Loading ";18:@F500	EA9E	menu_loading	observed	oplist:I3976cc84,+89
 d3	14	0A	E9	EAE9	10	2F,2E	number	-	-	EA9E	menu_loading	observed	oplist:I3976cc84,+89
 d3	14	0A	FC	EAFC	3	55	number	01	-	EA9E	menu_loading	observed	oplist:I3976cc84,+89
@@ -438,9 +438,9 @@ d3	15	0C	8A	EC8A	4	00,0C	draw	-	-	EBA6	menu_EBA6	inferred	oplist:Ia8e8f5ce,+65
 -	-	-	-	403F	59	10,10,10,10,10,10,10,00,01	draw,store	-	-	4000	draw_4000	inferred	oplist:Id195c12b
 -	-	-	-	4090	34	10,0E,0E,0E,0E,3E,7A,3E,0E,0E	disk,other,store	-	-	4000	draw_4000	observed	oplist:Id195c12b,+2
 -	-	-	-	40D1	17	10,10,00	draw,store	-	-	40BB	draw_what_type_of	observed	oplist:Id195c12b,+2
--	-	-	-	40F6	7	16,23	draw,text	01,03	-	40BB	draw_what_type_of	observed	oplist:Id195c12b,+6
--	-	-	-	4133	19	16,23,16,23,16,23	draw,text	01,03,07,09,0D,0F	-	40BB	draw_what_type_of	observed	oplist:Id195c12b,+6
--	-	-	-	4159	13	16,23,17,23	draw,text	01,03,07	-	40BB	draw_what_type_of	observed	oplist:Id195c12b,+6
+-	-	-	-	40F6	7	16,23	draw,text	01,03	none	40BB	draw_what_type_of	observed	oplist:Id195c12b,+6
+-	-	-	-	4133	19	16,23,16,23,16,23	draw,text	01,03,07,09,0D,0F	none	40BB	draw_what_type_of	observed	oplist:Id195c12b,+6
+-	-	-	-	4159	13	16,23,17,23	draw,text	01,03,07	none	40BB	draw_what_type_of	observed	oplist:Id195c12b,+6
 -	-	-	-	41A7	178	00,01,00,01,00,01,01,01,01,00,01,01,01,01,00,01,00,03,03,03,03,26,26,00,16,14,15,16,14,15,17,14,15,17,14,15,17,14,15	draw,text	-	14:list0:42;14:list7:0="What type of";14:list7:1="Television?";14:list7:2="(C) COLOR";14:list7:3="(B) B & W"	40BB	draw_what_type_of	observed	oplist:Id195c12b,+6
 -	-	-	-	431A	15	01,26	draw	-	-	4314	draw_4314	inferred	oplist:Id195c12b,+21
 -	-	-	-	432B	8	26	draw	-	-	4314	draw_4314	inferred	oplist:Id195c12b,+21
@@ -476,7 +476,7 @@ d3	15	0C	8A	EC8A	4	00,0C	draw	-	-	EBA6	menu_EBA6	inferred	oplist:Ia8e8f5ce,+65
 -	-	-	-	AC0B	10	06,00,0C,3A	draw,menu,other	-	-	ABFF	menu_ABFF	observed	oplist:I9a20e5f6,+248
 -	-	-	-	AC25	7	06,?	other	04	?	ABFF	menu_ABFF	observed	oplist:I9a20e5f6,+248
 -	-	-	-	AC3C	10	06,0C,41,?	draw,menu,other	07	?	ABFF	menu_ABFF	observed	oplist:I9a20e5f6,+248
--	-	-	-	AC52	12	39,00,0D,00,16	draw,menu,text	-	-	AC4A	screen_33	observed	oplist:I9a20e5f6,+248
+-	-	-	-	AC52	12	39,00,0D,00,16	draw,menu,text	-	none	AC4A	screen_33	observed	oplist:I9a20e5f6,+248
 -	-	-	-	AC7A	9	17,14,15	text	06	14:?	AC4A	screen_33	observed	oplist:I9a20e5f6,+248
 -	-	-	-	ACB0	5	14,15	text	02	14:?	AC4A	screen_33	observed	oplist:I9a20e5f6,+248
 -	-	-	-	ACBC	21	09,0A,0B	menu	08	-	AC4A	screen_33	observed	oplist:I9a20e5f6,+248
@@ -499,7 +499,7 @@ d3	15	0C	8A	EC8A	4	00,0C	draw	-	-	EBA6	menu_EBA6	inferred	oplist:Ia8e8f5ce,+65
 -	-	-	-	D13E:1	13	14,2C,29	number,text	-	14:list2:1="A new station license costs 250$"	D100:1	screen_40	observed	oplist:I588159a2,+426
 -	-	-	-	D163:1	4	14	text	-	14:list2:3="You need more TransBases for new stations"	D100:1	screen_40	inferred	oplist:I588159a2,+426
 -	-	-	-	D16D:1	4	14	text	-	14:list2:2="Pay loan and have 250$ for new station"	D100:1	screen_40	observed	oplist:I588159a2,+426
--	-	-	-	D172:1	6	16,15	text	-	-	D100:1	screen_40	observed	oplist:I588159a2,+426
+-	-	-	-	D172:1	6	16,15	text	-	15:@0FC0	D100:1	screen_40	observed	oplist:I588159a2,+426
 -	-	-	-	D19D:1	4	11	store	02	11:?	D100:1	screen_40	observed	oplist:I588159a2,+426
 -	-	-	-	D1C1:1	14	16,23,17,1C	draw,text	01,03,05,07	1C:@F460	D100:1	screen_40	observed	oplist:I588159a2,+426
 -	-	-	-	D201:1	11	09	menu	01,03,08	-	D100:1	screen_40	observed	oplist:I588159a2,+426
@@ -542,9 +542,9 @@ d3	15	0C	8A	EC8A	4	00,0C	draw	-	-	EBA6	menu_EBA6	inferred	oplist:Ia8e8f5ce,+65
 -	-	-	-	D87C:1	9	14,15,17	text	-	14:list2:40="Pwr"	D7F1:1	screen_45	observed	oplist:I588159a2,+426
 -	-	-	-	D8B3:1	19	1B,14,15,17,1B,14,15	number,text	-	14:list2:41="Buy";14:list2:42="COH"	D7F1:1	screen_45	observed	oplist:I588159a2,+426
 -	-	-	-	D8CD:1	17	1A,14,15,17,14,15	number,text	-	14:list2:44=" Ready";14:list2:45="on shuttles"	D7F1:1	screen_45	observed	oplist:I588159a2,+426
--	-	-	-	D8D3:2	7	16,23	draw,text	-	-	D8C9:2	draw_D8C9_2	inferred	oplist:I3976cc84,+120
+-	-	-	-	D8D3:2	7	16,23	draw,text	-	none	D8C9:2	draw_D8C9_2	inferred	oplist:I3976cc84,+120
 -	-	-	-	D8F5:1	13	14,15,17,14,15	text	-	14:list2:31="Bad Cargo for";14:list1:0="Free Form"	D7F1:1	screen_45	inferred	oplist:I588159a2,+426
--	-	-	-	D90D:1	5	16	text	-	-	D7F1:1	screen_45	observed	oplist:I588159a2,+426
+-	-	-	-	D90D:1	5	16	text	-	none	D7F1:1	screen_45	observed	oplist:I588159a2,+426
 -	-	-	-	D914:2	42	00,01,00,16,14,15,17,18,14,15,17,18,14,15	draw,text	-	14:list5:29="Research Goal:";18:@D004="~  ";14:list5:30="Enhncmnts";18:@D008="~  ";14:list5:31="Breakthrus"	D8FE:2	menu_research_goal	observed	oplist:I3976cc84,+120
 -	-	-	-	D916:1	17	16,14,15,17,14,15	text	06	14:?;14:list2:48="Rotate It"	D7F1:1	screen_45	observed	oplist:I588159a2,+426
 -	-	-	-	D928:1	40	17,14,15,14,15,17,14,15,09,0A	menu,text	1C	14:list0:63="New ";14:list0:48="Module";14:list0:64="Tools Menu"	D7F1:1	screen_45	observed	oplist:I588159a2,+426
@@ -552,7 +552,7 @@ d3	15	0C	8A	EC8A	4	00,0C	draw	-	-	EBA6	menu_EBA6	inferred	oplist:Ia8e8f5ce,+65
 -	-	-	-	D960:1	4	14	text	-	14:list0:66="Adds "	D95A:1	text_adds	observed	oplist:I588159a2,+426
 -	-	-	-	D968:1	4	14	text	-	14:list0:67="Uses "	D95A:1	text_adds	observed	oplist:I588159a2,+426
 -	-	-	-	D96B:2	12	00,01,00	draw	-	-	D955:2	screen_53	inferred	oplist:I3976cc84,+120
--	-	-	-	D976:1	6	15,1A	number,text	-	-	D95A:1	text_adds	observed	oplist:I588159a2,+426
+-	-	-	-	D976:1	6	15,1A	number,text	-	15:@0FC0	D95A:1	text_adds	observed	oplist:I588159a2,+426
 -	-	-	-	D97D:2	11	11,16,18	store,text	-	11:rec3:00;18:@F400	D955:2	screen_53	inferred	oplist:I3976cc84,+120
 -	-	-	-	D989:1	8	20,21,0B	draw,menu	01,02	-	D97E:1	menu_placing	observed	oplist:I588159a2,+426
 -	-	-	-	D9AE:2	79	2C,2A,2D,2D,2B,2E,16,14,15,14,15,18,1A,16,14,15,14,15,16,1D,00,01,00	draw,number,text	-	14:list0:73="/";14:list5:38="Tech Level ";18:@D952;14:list0:73="/";14:list5:37="Tech Points"	D955:2	screen_53	inferred	oplist:I3976cc84,+120
@@ -565,13 +565,13 @@ d3	15	0C	8A	EC8A	4	00,0C	draw	-	-	EBA6	menu_EBA6	inferred	oplist:Ia8e8f5ce,+65
 -	-	-	-	DA5A:1	15	02,02	draw	01,03,04,06,08,0A,0B,0D	-	DA2D:1	draw_DA2D_1	observed	oplist:I588159a2,+426
 -	-	-	-	DA6B:2	4	11	store	02	11:?	DA2D:2	record_check_59	observed	oplist:I3976cc84,+120
 -	-	-	-	DA78:1	15	02,02	draw	-	-	DA2D:1	draw_DA2D_1	observed	oplist:I588159a2,+426
--	-	-	-	DA8F:2	64	00,0C,00,03,03,00,01,00,01,00,01,00,01,00,16	draw,text	-	-	DA73:2	draw_DA73_2	inferred	oplist:I3976cc84,+120
+-	-	-	-	DA8F:2	64	00,0C,00,03,03,00,01,00,01,00,01,00,01,00,16	draw,text	-	none	DA73:2	draw_DA73_2	inferred	oplist:I3976cc84,+120
 -	-	-	-	DACD:1	13	00,0D,00,16,18	draw,text	-	18:@F3C0	DAB2:1	screen_47	observed	oplist:I588159a2,+426
 -	-	-	-	DADD:2	13	14,15,14,15,17	text	-	14:list5:12="Demand ";14:list5:13="Up over 10%"	DAB2:2	text_demand	inferred	oplist:I3976cc84,+120
 -	-	-	-	DAE5:1	31	16,14,15,17,14,15,1B,16,1B,14,15	number,text	-	14:list2:52="To buy, you";14:list2:54="spent ";14:list2:42="COH"	DAB2:1	screen_47	observed	oplist:I588159a2,+426
 -	-	-	-	DAF5:2	13	16,14,15,16	text	-	14:list5:40="Modules In Activity:"	DAEF:2	menu_modules_in_activity	inferred	oplist:I3976cc84,+120
 -	-	-	-	DB0A:1	17	16,14,15,17,14,15	text	-	14:list2:57="Arrived on";14:list2:58="Sp Shuttle"	DAB2:1	screen_47	inferred	oplist:I588159a2,+426
--	-	-	-	DB0F:2	16	11,14,15,18,58,17	store,text	-	11:rec1:00;14:list0:73="/";18:@F3C0	DAEF:2	menu_modules_in_activity	inferred	oplist:I3976cc84,+120
+-	-	-	-	DB0F:2	16	11,14,15,18,58,17	store,text	-	11:rec1:00;14:list0:73="/";18:@F3C0;58:own	DAEF:2	menu_modules_in_activity	inferred	oplist:I3976cc84,+120
 -	-	-	-	DB25:2	4	11	store	-	11:rec1:00	DAEF:2	menu_modules_in_activity	inferred	oplist:I3976cc84,+120
 -	-	-	-	DB2B:1	27	16,14,15,17,24,17,18,14,15	text	-	14:list2:7="/Orbiting:";18:@0400;14:list2:11=" Sys"	DAB2:1	screen_47	inferred	oplist:I588159a2,+426
 -	-	-	-	DB31:2	3	38	menu	-	-	DAEF:2	menu_modules_in_activity	inferred	oplist:I3976cc84,+120
@@ -598,7 +598,7 @@ d3	15	0C	8A	EC8A	4	00,0C	draw	-	-	EBA6	menu_EBA6	inferred	oplist:Ia8e8f5ce,+65
 -	-	-	-	DC9E:2	10	2C,2D	number	-	-	DBB5:2	menu_cash_o_hand	observed	oplist:I3976cc84,+120
 -	-	-	-	DCAC:2	6	2D	number	-	-	DBB5:2	menu_cash_o_hand	observed	oplist:I3976cc84,+120
 -	-	-	-	DCB8:2	2	0B	menu	-	-	DBB5:2	menu_cash_o_hand	inferred	oplist:I3976cc84,+120
--	-	-	-	DCBE:2	28	2C,2E,00,01,00,16,1E,0B	draw,menu,number,text	-	-	DBB5:2	menu_cash_o_hand	observed	oplist:I3976cc84,+120
+-	-	-	-	DCBE:2	28	2C,2E,00,01,00,16,1E,0B	draw,menu,number,text	-	none	DBB5:2	menu_cash_o_hand	observed	oplist:I3976cc84,+120
 -	-	-	-	DCCE:1	3	41	menu	-	-	DC5D:1	menu_DC5D_1	observed	oplist:I588159a2,+426
 -	-	-	-	DCD7:1	3	45	menu	00	-	DC5D:1	menu_DC5D_1	observed	oplist:I588159a2,+426
 -	-	-	-	DD20:2	27	2C,2D,2E,2C,2D,2E	number	08,0E,15,17	-	DBB5:2	menu_cash_o_hand	observed	oplist:I3976cc84,+120
@@ -634,7 +634,7 @@ d3	15	0C	8A	EC8A	4	00,0C	draw	-	-	EBA6	menu_EBA6	inferred	oplist:Ia8e8f5ce,+65
 -	-	-	-	E601	27	11,2C,2D,2B,28,2E	number,store	02	11:?	E5CE	number_E5CE_a	observed	oplist:I2f94d969,+43
 -	-	-	-	E620	5	14,15	text	02	14:?	E55B	draw_mission	observed	oplist:Ie9543c3b,+2
 -	-	-	-	E624	14	2C,29,2E	number	-	-	E5CE	number_E5CE_a	inferred	oplist:I2f94d969,+43
--	-	-	-	E62C	39	00,01,00,01,01,01,00,16	draw,text	-	-	E55B	draw_mission	observed	oplist:Ie9543c3b,+2
+-	-	-	-	E62C	39	00,01,00,01,01,01,00,16	draw,text	-	none	E55B	draw_mission	observed	oplist:Ie9543c3b,+2
 -	-	-	-	E633	3	12	store	-	-	E62D	number_E62D	observed	oplist:I2f94d969,+43
 -	-	-	-	E640	6	2F	number	-	-	E62D	number_E62D	observed	oplist:I2f94d969,+43
 -	-	-	-	E653	3	55	number	01	-	E62D	number_E62D	observed	oplist:I2f94d969,+43
@@ -649,7 +649,7 @@ d3	15	0C	8A	EC8A	4	00,0C	draw	-	-	EBA6	menu_EBA6	inferred	oplist:Ia8e8f5ce,+65
 -	-	-	-	E6E6	10	2C,2D	number	-	-	E6E4	number_E6E4	observed	oplist:I2f94d969,+43
 -	-	-	-	E6FB	34	39,00,0D,00,01,01,11,2C,2D	draw,menu,number,store	17	11:?	E6E4	screen_66	observed	oplist:Ie9543c3b,+2
 -	-	-	-	E81B	12	00,01,00	draw	-	-	E725	menu_who_winning	inferred	oplist:Ie7fe2daf,+104
--	-	-	-	E85B	12	00,0D,00,16,12	draw,store,text	-	-	E725	menu_who_winning	inferred	oplist:Ie7fe2daf,+104
+-	-	-	-	E85B	12	00,0D,00,16,12	draw,store,text	-	none	E725	menu_who_winning	inferred	oplist:Ie7fe2daf,+104
 -	-	-	-	E872	43	11,18,17,14,15,17,1D,17,14,15,17,1D,17	number,store,text	-	11:rec6:00;18:@F000;14:list6:0="Tech";14:list6:5="Mission"	E725	menu_who_winning	inferred	oplist:Ie7fe2daf,+104
 -	-	-	-	E8AE	9	03	draw	-	-	E895	menu_no_winner	inferred	oplist:Ie7fe2daf,+104
 -	-	-	-	E8BE	9	03	draw	-	-	E895	menu_no_winner	inferred	oplist:Ie7fe2daf,+104
@@ -675,7 +675,7 @@ d3	15	0C	8A	EC8A	4	00,0C	draw	-	-	EBA6	menu_EBA6	inferred	oplist:Ia8e8f5ce,+65
 -	-	-	-	E9E8	19	2C,2D,2D,2E	number	-	-	E939	number_E939	observed	oplist:I2f94d969,+43
 -	-	-	-	E9FC	3	12	store	-	-	E939	number_E939	observed	oplist:I2f94d969,+43
 -	-	-	-	EA05	10	2C,2D	number	-	-	E939	number_E939	observed	oplist:I2f94d969,+43
--	-	-	-	EA0B	16	00,01,00,16	draw,text	-	-	E9D2	menu_missions	observed	oplist:I84423575,+8
+-	-	-	-	EA0B	16	00,01,00,16	draw,text	-	none	E9D2	menu_missions	observed	oplist:I84423575,+8
 -	-	-	-	EA1C	4	11	store	02	11:?	E939	number_E939	observed	oplist:I2f94d969,+43
 -	-	-	-	EA21	7	0F	disk	01	-	E9D2	menu_missions	observed	oplist:I84423575,+8
 -	-	-	-	EA36	8	18,17	text	-	18:@F500	EA27	menu_EA27	observed	oplist:I84423575,+8
@@ -685,7 +685,7 @@ d3	15	0C	8A	EC8A	4	00,0C	draw	-	-	EBA6	menu_EBA6	inferred	oplist:Ia8e8f5ce,+65
 -	-	-	-	EA6A	3	12	store	-	-	EA27	number_EA27	observed	oplist:I2f94d969,+43
 -	-	-	-	EA6C	11	0A,0B	menu	-	-	EA27	menu_EA27	observed	oplist:I84423575,+8
 -	-	-	-	EA73	3	12	store	-	-	EA27	number_EA27	observed	oplist:I2f94d969,+43
--	-	-	-	EA86	4	63,5C	menu,text	-	-	EA27	menu_EA27	inferred	oplist:I84423575,+8
+-	-	-	-	EA86	4	63,5C	menu,text	-	63:own	EA27	menu_EA27	inferred	oplist:I84423575,+8
 -	-	-	-	EA8A	4	11	store	02	11:?	EA84	store_EA84_a	observed	oplist:I2f94d969,+43
 -	-	-	-	EAB2	32	39,0F,16,14,15,18,0F,0F	disk,menu,text	03,14,1A	14:list0:13="Loading ";18:@F500	EA9E	menu_loading	observed	oplist:I84423575,+8
 -	-	-	-	EADC	11	2F,29	number	-	-	EA9E	number_EA9E	observed	oplist:I2f94d969,+43

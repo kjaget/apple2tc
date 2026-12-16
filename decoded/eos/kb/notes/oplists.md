@@ -24,6 +24,11 @@ of `$WORK/work` and the three `.dsk` files):
   at `$E000-$FFFF`).
 * `name`: see below.
 
+`-` in `refs` means no text op. Every row whose `class` has `text` has refs:
+34 rows that had `-` now say `15:@0FC0` (a bare 15 with no 14 in its list; 5
+rows), `58:own` / `63:own` (no-argument ops that draw from their routine; 4
+rows) or `none` (only position ops 16/17; 26 rows). Text rows with `-`: 0.
+
 **Limits.** A routine entered only by a branch, a `JMP` or an indirect jump
 has no JSR target of its own, so it is merged into the nearest one below; some
 of the 150 addresses are therefore a bit too low and some routines are one
