@@ -1,0 +1,3 @@
+lo	hi	reason	confidence	evidence
+0100	01FF	stack	observed	6502 stack page
+2000	3FFF	screen	inferred	iosites.tsv has no $C055 access (only $C050-$C052, $C054, $C057), so page 1 is the hi-res page shown

@@ -1,0 +1,45 @@
+# checkpoint probe: waits waits.tsv, mode record
+counter polls
+counter n
+
+probe poll_4677(g0 = peek8($4677), g1 = peek8($4678), g2 = peek8($4679)) {
+  if (g0 == $AD && g1 == $00 && g2 == $C0) {
+    inc polls
+    record polls
+  }
+}
+install poll_4677 at $4677
+
+probe poll_93FE(g0 = peek8($93FE), g1 = peek8($93FF), g2 = peek8($9400)) {
+  if (g0 == $AD && g1 == $00 && g2 == $C0) {
+    inc polls
+    record polls
+  }
+}
+install poll_93FE at $93FE
+
+probe poll_EC8F(g0 = peek8($EC8F), g1 = peek8($EC90), g2 = peek8($EC91)) {
+  if (g0 == $AD && g1 == $00 && g2 == $C0) {
+    inc polls
+    record polls
+  }
+}
+install poll_EC8F at $EC8F
+
+probe ckpt() {
+  if ((pc == $462A && peek8($462A) == $2C && peek8($462B) == $10 && peek8($462C) == $C0) || (pc == $9405 && peek8($9405) == $85 && peek8($9406) == $03) || (pc == $ECA5 && peek8($ECA5) == $2C && peek8($ECA6) == $10 && peek8($ECA7) == $C0)) {
+    inc n
+    printf("C %u %u %04X\n", n, polls, pc)
+    printf("H %u %02X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X\n", n, $00, hash($0000, $00FF), hash($0100, $01FF), hash($0200, $02FF), hash($0300, $03FF), hash($0400, $04FF), hash($0500, $05FF), hash($0600, $06FF), hash($0700, $07FF), hash($0800, $08FF), hash($0900, $09FF), hash($0A00, $0AFF), hash($0B00, $0BFF), hash($0C00, $0CFF), hash($0D00, $0DFF), hash($0E00, $0EFF), hash($0F00, $0FFF), hash($1000, $10FF), hash($1100, $11FF), hash($1200, $12FF), hash($1300, $13FF), hash($1400, $14FF), hash($1500, $15FF), hash($1600, $16FF), hash($1700, $17FF), hash($1800, $18FF), hash($1900, $19FF), hash($1A00, $1AFF), hash($1B00, $1BFF), hash($1C00, $1CFF), hash($1D00, $1DFF))
+    printf("H %u %02X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X\n", n, $1E, hash($1E00, $1EFF), hash($1F00, $1FFF), hash($2000, $20FF), hash($2100, $21FF), hash($2200, $22FF), hash($2300, $23FF), hash($2400, $24FF), hash($2500, $25FF), hash($2600, $26FF), hash($2700, $27FF), hash($2800, $28FF), hash($2900, $29FF), hash($2A00, $2AFF), hash($2B00, $2BFF), hash($2C00, $2CFF), hash($2D00, $2DFF), hash($2E00, $2EFF), hash($2F00, $2FFF), hash($3000, $30FF), hash($3100, $31FF), hash($3200, $32FF), hash($3300, $33FF), hash($3400, $34FF), hash($3500, $35FF), hash($3600, $36FF), hash($3700, $37FF), hash($3800, $38FF), hash($3900, $39FF), hash($3A00, $3AFF), hash($3B00, $3BFF))
+    printf("H %u %02X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X\n", n, $3C, hash($3C00, $3CFF), hash($3D00, $3DFF), hash($3E00, $3EFF), hash($3F00, $3FFF), hash($4000, $40FF), hash($4100, $41FF), hash($4200, $42FF), hash($4300, $43FF), hash($4400, $44FF), hash($4500, $45FF), hash($4600, $46FF), hash($4700, $47FF), hash($4800, $48FF), hash($4900, $49FF), hash($4A00, $4AFF), hash($4B00, $4BFF), hash($4C00, $4CFF), hash($4D00, $4DFF), hash($4E00, $4EFF), hash($4F00, $4FFF), hash($5000, $50FF), hash($5100, $51FF), hash($5200, $52FF), hash($5300, $53FF), hash($5400, $54FF), hash($5500, $55FF), hash($5600, $56FF), hash($5700, $57FF), hash($5800, $58FF), hash($5900, $59FF))
+    printf("H %u %02X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X\n", n, $5A, hash($5A00, $5AFF), hash($5B00, $5BFF), hash($5C00, $5CFF), hash($5D00, $5DFF), hash($5E00, $5EFF), hash($5F00, $5FFF), hash($6000, $60FF), hash($6100, $61FF), hash($6200, $62FF), hash($6300, $63FF), hash($6400, $64FF), hash($6500, $65FF), hash($6600, $66FF), hash($6700, $67FF), hash($6800, $68FF), hash($6900, $69FF), hash($6A00, $6AFF), hash($6B00, $6BFF), hash($6C00, $6CFF), hash($6D00, $6DFF), hash($6E00, $6EFF), hash($6F00, $6FFF), hash($7000, $70FF), hash($7100, $71FF), hash($7200, $72FF), hash($7300, $73FF), hash($7400, $74FF), hash($7500, $75FF), hash($7600, $76FF), hash($7700, $77FF))
+    printf("H %u %02X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X\n", n, $78, hash($7800, $78FF), hash($7900, $79FF), hash($7A00, $7AFF), hash($7B00, $7BFF), hash($7C00, $7CFF), hash($7D00, $7DFF), hash($7E00, $7EFF), hash($7F00, $7FFF), hash($8000, $80FF), hash($8100, $81FF), hash($8200, $82FF), hash($8300, $83FF), hash($8400, $84FF), hash($8500, $85FF), hash($8600, $86FF), hash($8700, $87FF), hash($8800, $88FF), hash($8900, $89FF), hash($8A00, $8AFF), hash($8B00, $8BFF), hash($8C00, $8CFF), hash($8D00, $8DFF), hash($8E00, $8EFF), hash($8F00, $8FFF), hash($9000, $90FF), hash($9100, $91FF), hash($9200, $92FF), hash($9300, $93FF), hash($9400, $94FF), hash($9500, $95FF))
+    printf("H %u %02X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X\n", n, $96, hash($9600, $96FF), hash($9700, $97FF), hash($9800, $98FF), hash($9900, $99FF), hash($9A00, $9AFF), hash($9B00, $9BFF), hash($9C00, $9CFF), hash($9D00, $9DFF), hash($9E00, $9EFF), hash($9F00, $9FFF), hash($A000, $A0FF), hash($A100, $A1FF), hash($A200, $A2FF), hash($A300, $A3FF), hash($A400, $A4FF), hash($A500, $A5FF), hash($A600, $A6FF), hash($A700, $A7FF), hash($A800, $A8FF), hash($A900, $A9FF), hash($AA00, $AAFF), hash($AB00, $ABFF), hash($AC00, $ACFF), hash($AD00, $ADFF), hash($AE00, $AEFF), hash($AF00, $AFFF), hash($B000, $B0FF), hash($B100, $B1FF), hash($B200, $B2FF), hash($B300, $B3FF))
+    printf("H %u %02X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X\n", n, $B4, hash($B400, $B4FF), hash($B500, $B5FF), hash($B600, $B6FF), hash($B700, $B7FF), hash($B800, $B8FF), hash($B900, $B9FF), hash($BA00, $BAFF), hash($BB00, $BBFF), hash($BC00, $BCFF), hash($BD00, $BDFF), hash($BE00, $BEFF), hash($BF00, $BFFF), hash($D000, $D0FF), hash($D100, $D1FF), hash($D200, $D2FF), hash($D300, $D3FF), hash($D400, $D4FF), hash($D500, $D5FF), hash($D600, $D6FF), hash($D700, $D7FF), hash($D800, $D8FF), hash($D900, $D9FF), hash($DA00, $DAFF), hash($DB00, $DBFF), hash($DC00, $DCFF), hash($DD00, $DDFF), hash($DE00, $DEFF), hash($DF00, $DFFF), hash($E000, $E0FF), hash($E100, $E1FF))
+    printf("H %u %02X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X\n", n, $E2, hash($E200, $E2FF), hash($E300, $E3FF), hash($E400, $E4FF), hash($E500, $E5FF), hash($E600, $E6FF), hash($E700, $E7FF), hash($E800, $E8FF), hash($E900, $E9FF), hash($EA00, $EAFF), hash($EB00, $EBFF), hash($EC00, $ECFF), hash($ED00, $EDFF), hash($EE00, $EEFF), hash($EF00, $EFFF), hash($F000, $F0FF), hash($F100, $F1FF), hash($F200, $F2FF), hash($F300, $F3FF), hash($F400, $F4FF), hash($F500, $F5FF), hash($F600, $F6FF), hash($F700, $F7FF), hash($F800, $F8FF), hash($F900, $F9FF), hash($FA00, $FAFF), hash($FB00, $FBFF), hash($FC00, $FCFF), hash($FD00, $FDFF), hash($FE00, $FEFF), hash($FF00, $FFFF))
+  }
+}
+install ckpt at $462A
+install ckpt at $9405
+install ckpt at $ECA5

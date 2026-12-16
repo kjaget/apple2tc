@@ -1,0 +1,7 @@
+site	role	guard	image	comment	confidence	evidence
+462A	ckpt	2C10C0	I473292fc	key accepted: BIT $C010 clears the strobe; A holds the key; C/c go to $464B, B/b copy $9210 to $9200 first, other keys return to $4677	observed	notes/screens.md section 4 (tv.probe: $464B reached on key C); code in image I473292fc
+4677	poll	AD00C0	I473292fc	wait loop of the television question (LDA $C000; BMI $462A; otherwise a delay loop back to $4677)	inferred	code $4674-$4690 in image I473292fc; notes/screens.md section 4; iosites.tsv row 4677
+93FE	poll	AD00C0	I008c9dc7	key poll of every op 08 pass ($93F7: 2F random, then the read); once per pass, not a loop of its own	observed	iosites.tsv row 93FE (167 images); code in image I008c9dc7
+9405	ckpt	8503	I008c9dc7	key accepted in the op 08 poll pass: after LDA $C000; EOR #$80; BMI $940F (no key) falls to STA $03	inferred	code $93FE-$940E in image I008c9dc7; notes/bytecode.md section 4
+EC8F	poll	AD00C0	I14fcf94d	wait loop for a key or button 1/2 in the routine at $EC8C (BIT $C010 first, then LDA $C000; BMI $ECA5; buttons; BPL back to $EC8F)	inferred	iosites.tsv rows EC8C-ECA5 (17 images); code in image I14fcf94d
+ECA5	ckpt	2C10C0	I14fcf94d	accepted at $ECA5: reached by a key ($EC92) or by a button ($EC97/$EC9C); a button-only exit makes a checkpoint without a key	inferred	code $EC8C-$ECA8 in image I14fcf94d
