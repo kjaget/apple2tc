@@ -402,6 +402,9 @@ variant (for disassembly). `own` and `tags` are sorted and `,`-joined. The
 hand columns `subsys`, `confidence`, `evidence` and `comment` are kept by
 `collect`. Sorted: coordinate keys in `disks.tsv` order, track, sector, offset;
 then `ram:` keys.
+`collect` merges the X flags of every image that holds the same page (same disk
+placement, or the same bytes for a page with no placement) before it scans, so a
+routine that ran across an image's window is seen whole.
 
 `calls.tsv` (derived, may be rebuilt): `from kind to images`. Kinds in the
 order `jsr`, `jmp`, `opr`, `op`, `list`, `r`, `w`, `rw`, `io`, `ind`. `to` is a
