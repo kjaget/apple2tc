@@ -33,7 +33,7 @@ fail() {
 #   0A00 BRK; list 01 12, 02, FF; RTS   0B00 matches its dispatch check, 0C00 not
 #   0D00 JSR $D000; RTS                 D000 in bank 1: STA $C030; in bank 2: LDA $C000
 #   0E00 STA $2000; LDA $C000; STA ($06),Y; RTS
-#   0F00 JSR $0E00; JSR $1000; RTS      1000 never ran: JSR $1100; RTS; 1100: RTS
+#   0F00 JSR $0E00; JSR $1000; RTS      1000 never ran: JSR $1100; RTS; 1100: RTS (no routine: its JSR never ran)
 python3 - "$tmp" <<'PY' || fail "could not build the synthetic images"
 import os
 import sys
@@ -154,9 +154,9 @@ grep -q $'^R\t0F00\t-\t.*\t-$' "$tmp/scan.out" || fail "0F00 has no own tags"
 # --static adds the routines that never ran, and nothing else changes
 grep -q $'^R\t1000\t-\tstatic\tjsr\t0\t' "$tmp/scan.out" || fail "1000 without --static"
 grep -q $'^R\t1000\t-\tstatic\tjsr\t4\t' "$tmp/scan-static.out" || fail "1000 with --static"
-grep -q $'^R\t1100\t-\tstatic\tjsr\t1\t' "$tmp/scan-static.out" || fail "1100 with --static"
+grep -q $'^R\t1100' "$tmp/scan-static.out" && fail "1100 (its JSR never ran) with --static"
 grep -q $'^R\t1100' "$tmp/scan.out" && fail "1100 without --static"
-has "$tmp/scan-static.out" 'E\t1000\t-\tjsr\t1100:-'
+lacks "$tmp/scan-static.out" 'E\t1000\t-\tjsr\t1100:-'
 
 # collect: two images, ram: keys (the code is not on dos33.dsk)
 python3 "$kb_py" init --kb "$tmp/kb" "d1=../dsk/dos33.dsk" >/dev/null || fail "kb init"
@@ -230,8 +230,8 @@ cmp -s "$tmp/second.tsv" "$tmp/kb/routines.tsv" || fail "collect is not idempote
 cmp -s "$tmp/second-calls.tsv" "$tmp/kb/calls.tsv" || fail "collect is not idempotent (calls.tsv)"
 # --static-images: s1 gets the static routines, s2 does not
 collect "$tmp/kb2" -j 2 --static-images "$tmp/syn/static.txt" 2>/dev/null || fail "collect --static-images"
-awk -F'\t' '$2 == "1100" && $8 == 1 && $9 == "s1"' "$tmp/kb2/routines.tsv" | grep -q . ||
-  fail "1100 should be found in s1 only"
+awk -F'\t' '$2 == "1000" && $8 == 1 && $9 == "s1"' "$tmp/kb2/routines.tsv" | grep -q . ||
+  fail "1000 should be found in s1 only"
 
 # --- (b) dos33.dsk: a real image, 300 frames ---
 printf '299\n' >"$tmp/frames.txt"
@@ -539,5 +539,65 @@ cmp -s "$tmp/i_abc/routines.tsv" "$tmp/i_abc2/routines.tsv" || fail "inside: abc
 cmp -s "$tmp/i_abc/calls.tsv" "$tmp/i_abc2/calls.tsv" || fail "inside: abc calls differ with -j 2"
 awk -F'\t' 'NR>1 && $2=="0602" && $5 ~ /jsr/{f=1} END{exit !f}' "$tmp/i_abc/routines.tsv" ||
   { cat "$tmp/i_abc/routines.tsv" >&2; fail "inside: the JSR target is dropped"; }
+
+# X flags that do not fit the bytes, and static calls from code that never ran
+python3 - "$tmp" <<'PY' || fail "could not build the fit images"
+import os
+import sys
+
+work = os.path.join(sys.argv[1], 'fit')
+os.makedirs(work)
+
+def build(name, bytes_at, flagged, entry):
+    ram = bytearray(65536)
+    acc = bytearray(65536)
+    for addr, data in bytes_at.items():
+        ram[addr:addr + len(data)] = bytes(data)
+    for addr in flagged:
+        acc[addr] = 1
+    lc = bytearray(16384)
+    lc[0x3FFC:0x3FFE] = bytes([entry & 0xFF, entry >> 8])   # reset vector
+    for ext, data in (('ram', ram), ('lc', lc), ('acc', acc)):
+        with open(os.path.join(work, f'{name}.{ext}'), 'wb') as f:
+            f.write(bytes(data))
+
+# 0900: LDA #$60; NOP; RTS. fa flags the operand $60 as an opcode (the flags do not fit
+# the bytes); fb flags LDA, NOP and RTS
+page = {0x900: [0xA9, 0x60, 0xEA, 0x60]}
+build('fa', page, [0x900, 0x901], 0x900)
+build('fb', page, [0x900, 0x902, 0x903], 0x900)
+# 0A00: JSR $0B00; RTS  (ran)   0B00: RTS (never ran)
+# 0C00: JSR $0D00; RTS (never ran, reached by BNE from 0A00's arm)   0D00: 'RTS' as text
+build('sa', {0xA00: [0x20, 0, 0xB, 0xD0, 0x0D, 0x60], 0xB00: [0x60],
+             0xA12: [0x20, 0, 0xD, 0x60], 0xD00: [0x60]},
+      [0xA00, 0xA03, 0xA05], 0xA00)
+for name, ids in (('a', 'fa'), ('ab', 'fa fb'), ('s', 'sa')):
+    with open(os.path.join(work, name + '.txt'), 'w') as f:
+        f.write('\n'.join(ids.split()) + '\n')
+PY
+fcollect() {   # fcollect KB LIST [-j N]; stderr to KB.err
+  local kb=$1 list=$2
+  shift 2
+  python3 "$kb_py" init --kb "$kb" "d1=../dsk/dos33.dsk" >/dev/null || fail "kb init (fit)"
+  python3 "$routines" collect --work "$tmp/fit" --kb "$kb" --images "$tmp/fit/$list.txt" \
+    --oplists "$tmp/ops.tsv" "$@" "d1=../dsk/dos33.dsk" 2>"$kb.err" || fail "collect (fit $list)"
+}
+fcollect "$tmp/f_a" a -j 1
+[ "$(nrows "$tmp/f_a")" = 0 ] || { cat "$tmp/f_a/routines.tsv" >&2; fail "fit: conflicting flags gave a routine"; }
+grep -q '1 pages with X flags that do not fit' "$tmp/f_a.err" || { cat "$tmp/f_a.err" >&2; fail "fit: conflict count"; }
+fcollect "$tmp/f_ab" ab -j 1
+fcollect "$tmp/f_ab2" ab -j 2
+cmp -s "$tmp/f_ab/routines.tsv" "$tmp/f_ab2/routines.tsv" || fail "fit: routines.tsv differs with -j 2"
+cmp -s "$tmp/f_ab/calls.tsv" "$tmp/f_ab2/calls.tsv" || fail "fit: calls.tsv differs with -j 2"
+awk -F'\t' 'NR>1 && $2=="0900" && $6=="4" && $8=="2"{f=1} END{exit !f}' "$tmp/f_ab/routines.tsv" ||
+  { cat "$tmp/f_ab/routines.tsv" >&2; fail "fit: the fitting image should give the routine to both"; }
+# a static JSR of code that ran keeps its target; one of code that never ran does not
+fcollect "$tmp/f_s" s -j 1 --static-images "$tmp/fit/s.txt"
+fcollect "$tmp/f_s2" s -j 2 --static-images "$tmp/fit/s.txt"
+cmp -s "$tmp/f_s/routines.tsv" "$tmp/f_s2/routines.tsv" || fail "fit: static routines.tsv differs with -j 2"
+awk -F'\t' 'NR>1 && $2=="0B00"{f=1} END{exit !f}' "$tmp/f_s/routines.tsv" ||
+  { cat "$tmp/f_s/routines.tsv" >&2; fail "static: 0B00 (JSR ran) is lost"; }
+awk -F'\t' 'NR>1 && $2=="0D00"{f=1} END{exit f}' "$tmp/f_s/routines.tsv" ||
+  { cat "$tmp/f_s/routines.tsv" >&2; fail "static: 0D00 (JSR never ran) is a routine"; }
 
 echo "re-routines-test: ok ($nroutines routines, $nedges edges in the dos33.dsk snapshot)"

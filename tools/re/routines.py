@@ -225,6 +225,34 @@ def trace_static(view, seeds, opts):
             if second.claims.get(pc) in reach.CLAIM_KINDS and legal_at(view, pc)}
 
 
+def conflict_pages(view):
+    """Pages (addr >> 8) of the view with an X-flagged opcode whose operand bytes hold
+    another X flag: the flags do not fit the bytes (a page overwritten after it ran)."""
+    flagged = set(view.x_seeds())
+    pages = set()
+    for addr in flagged:
+        if view.can_read(addr) and any(addr + k in flagged
+                                       for k in range(1, op6502.OPS[view.mem[addr]].size)):
+            pages.add(addr >> 8)
+    return pages
+
+
+def strip_conflicts(views):
+    """Clear the X flags of the conflicting pages of each view; the number of pages
+    ((page, bank) with the bank only inside $D000-$DFFF)."""
+    found = set()
+    for bank, view in views.items():
+        pages = conflict_pages(view)
+        for page in pages:
+            found.add((page, bank_of(page << 8, bank)))
+        if pages and view.acc is not None:
+            view.acc = bytearray(view.acc)
+            for addr in range(0x10000):
+                if addr >> 8 in pages and view.index(addr) is not None:
+                    view.acc[view.index(addr)] &= ~reach.FLAG_X
+    return len(found)
+
+
 def build_code_set(views, opts, static, extra=None):
     """{(addr, bank): 'obs' or 'static'} for the legal opcodes of the code set.
 
@@ -400,17 +428,23 @@ def find_dispatch(views, code, opts):
     return nodes
 
 
-def scan_image(prefix, opts, static, extra=None):
-    """{node: Routine} of one image, from its entries and bodies."""
+def scan_image(prefix, opts, static, extra=None, fit=False):
+    """{node: Routine} of one image, from its entries and bodies.
+
+    fit (collect): a page whose own X flags do not fit its bytes has none of them."""
     views = read_views(prefix)
+    if fit:
+        strip_conflicts(views)
     code = build_code_set(views, opts, static, extra)
     dispatch_nodes = find_dispatch(views, code, opts)
     entries = collections.defaultdict(set)
-    for (addr, bank), _kind in sorted(code.items()):
+    for (addr, bank), kind in sorted(code.items()):
         inst = op6502.decode(view_for(views, bank).mem, addr)
         if inst.flow == 'call':
             for target in resolve(code, inst.target, bank):
-                entries[target].add('jsr')
+                # a target found only by tracing needs a JSR with the X flag
+                if kind == 'obs' or code.get(target) == 'obs':
+                    entries[target].add('jsr')
     for nodes in dispatch_nodes.values():
         for node in nodes:
             entries[node].add('dispatch')
@@ -430,13 +464,19 @@ def scan_image(prefix, opts, static, extra=None):
         routines[node] = body_of(node, views, code, entries, opts, dispatch_nodes)
         covered |= routines[node].pcs
     while True:
-        rest = sorted(set(code) - covered)
+        # code found only by tracing, and reached by no kept entry, is not a routine
+        rest = sorted(node for node in set(code) - covered if code[node] == 'obs')
         if not rest:
             break
         node = rest[0]
         entries[node].add('orphan')
         routines[node] = body_of(node, views, code, entries, opts, dispatch_nodes)
         covered |= routines[node].pcs
+    dropped = set(code) - covered
+    if dropped:
+        for routine in routines.values():
+            routine.edges = {(kind, to) for kind, to in routine.edges
+                             if not (kind == 'jsr' and to in dropped and to not in routines)}
     return routines
 
 
@@ -498,7 +538,8 @@ def _pages_job(image_id):
 
 
 def page_flags(image_id, work, sectors, derived_source, placer):
-    """(image id, [(region, page, identity, mask)]): the legal X flags of each page.
+    """(image id, [(region, page, identity, mask)], conflict pages): the legal X flags of
+    each page (mask 0 for a page whose own flags do not fit its bytes).
 
     mask has bit o set for an opcode at offset o of the page. identity is the disk
     placement of the page (as the keys use: the unique sector of its flagged offsets
@@ -506,15 +547,22 @@ def page_flags(image_id, work, sectors, derived_source, placer):
     prefix = os.path.join(work, image_id)
     views = read_views(prefix)
     flagged = {}   # (region, page) -> {offsets}
+    bad = set()    # (region, page) whose flags do not fit its bytes: mask 0
+    conflicts = set()
     for bank in (1, 2):
         view = views[bank]
+        for cpu_page in conflict_pages(view):
+            conflicts.add((cpu_page, bank_of(cpu_page << 8, bank)))
+            mapped = regions.from_cpu(cpu_page << 8, bank)
+            if mapped:
+                bad.add((mapped[0], mapped[1] >> 8))
         for addr in view.x_seeds():
             if legal_at(view, addr):
                 mapped = regions.from_cpu(addr, bank)
                 if mapped:
                     flagged.setdefault((mapped[0], mapped[1] >> 8), set()).add(mapped[1] & 0xFF)
     if not flagged:
-        return image_id, []
+        return image_id, [], len(conflicts)
     image = provenance.read_regions(prefix)
     needed = {}
     for (name, page), offsets in flagged.items():
@@ -539,16 +587,17 @@ def page_flags(image_id, work, sectors, derived_source, placer):
             placed = found[0] if found else None
         identity = ('d',) + tuple(placed) if placed else ('h', hashlib.sha256(data).hexdigest())
         mask = 0
-        for o in offsets:
-            mask |= 1 << o
+        if (name, page) not in bad:
+            for o in offsets:
+                mask |= 1 << o
         pages.append((name, page, identity, mask))
-    return image_id, pages
+    return image_id, pages, len(conflicts)
 
 
 def merge_pages(results):
     """{identity: mask}: the union of the masks over all images (order-free)."""
     union = {}
-    for _image_id, pages in results:
+    for _image_id, pages, _conflicts in results:
         for _name, _page, identity, mask in pages:
             union[identity] = union.get(identity, 0) | mask
     return union
@@ -591,7 +640,7 @@ def scan_one(image_id, work, opts, static, sectors, derived_source, placer=None,
              list_rows=None, extra=None):
     """(image id, records, edges) of one image, keyed by the key texts of collect."""
     prefix = os.path.join(work, image_id)
-    routines = scan_image(prefix, opts, static, extra)
+    routines = scan_image(prefix, opts, static, extra, fit=True)
     tags = closure_tags(routines)
 
     places = {}   # node -> (region, offset) of the byte to locate
@@ -738,7 +787,9 @@ def cmd_collect(args):
         union = []          # identity number -> mask
         numbers = {}        # identity -> number
         packed = []
-        for _image_id, pages in first:
+        conflicts = 0
+        for _image_id, pages, found in first:
+            conflicts += found
             small = []
             for name, page, identity, mask in pages:
                 number = numbers.get(identity)
@@ -749,6 +800,8 @@ def cmd_collect(args):
                 small.append((name, page, number))
             packed.append(zlib.compress(pickle.dumps(small)))
         del numbers
+        print(f'routines.py: {conflicts} pages with X flags that do not fit their bytes',
+              file=sys.stderr)
 
         def jobs():
             for index, image_id in enumerate(ids):

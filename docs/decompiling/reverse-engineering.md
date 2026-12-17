@@ -183,7 +183,7 @@ is optional: without it the output is unchanged.
   (`subsys`, `confidence`, `evidence`, `comment`) are kept. `collect` first
   merges the `X` flags of pages with one identity (disk placement, else the
   SHA-256 of the page) over all images, so a routine seen in pieces in several
-  images is one routine; an orphan-only entry inside another routine's body (same address, bank and instruction bytes, in any image) is merged into it; a 0-byte row beside a row with bytes is dropped.
+  images is one routine; an orphan-only entry inside another routine's body (same address, bank and instruction bytes, in any image) is merged into it; a 0-byte row beside a row with bytes is dropped. A page whose own `X` flags do not fit its bytes (an `X` opcode inside the operand of another) gives no flags of its own (counted on stderr); with `--static`, a target found only by tracing is a routine only if the `JSR` that calls it has the `X` flag, and traced code that no kept entry reaches is dropped.
 * **`tools/re/loadmap.py`** works on disk logs and snapshots. Its subcommands
   are `bursts`, `snapframes`, `locate`, `apply` and `report`.
 
