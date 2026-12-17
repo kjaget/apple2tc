@@ -405,6 +405,7 @@ then `ram:` keys.
 `collect` merges the X flags of every image that holds the same page (same disk
 placement, or the same bytes for a page with no placement) before it scans, so a
 routine that ran across an image's window is seen whole.
+An entry found only as an orphan is dropped when another routine's body, in any image, holds the same instruction at that address and bank; its images and edges go to that routine.
 
 `calls.tsv` (derived, may be rebuilt): `from kind to images`. Kinds in the
 order `jsr`, `jmp`, `opr`, `op`, `list`, `r`, `w`, `rw`, `io`, `ind`. `to` is a
