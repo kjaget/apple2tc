@@ -406,6 +406,7 @@ then `ram:` keys.
 placement, or the same bytes for a page with no placement) before it scans, so a
 routine that ran across an image's window is seen whole.
 An entry found only as an orphan is dropped when another routine's body, in any image, holds the same instruction at that address and bank; its images and edges go to that routine.
+A page whose X flags do not fit its bytes in one image (an executed opcode inside another executed instruction) gives no X flags of its own from that image, and a target of a static `JSR` is an entry only when the `JSR` ran.
 
 `calls.tsv` (derived, may be rebuilt): `from kind to images`. Kinds in the
 order `jsr`, `jmp`, `opr`, `op`, `list`, `r`, `w`, `rw`, `io`, `ind`. `to` is a
