@@ -260,9 +260,9 @@ at matching places (checked by eye on the picture): "Select A New " + "Module", 
   `$5E00+4i` → `$F47C`; 3 64 bytes `$6200+64i` → `$F400` (technologies); 4
   16 bytes `$6600+16i` → `$F440`; 5 20 bytes `$67EC+20(i+1)` → `$F450`; 6
   `$280` bytes from a table at `$9ECB` (`$7200`, `$7480`, `$7700`, `$7980`:
-  players) → `$F000`; 7 `$140` bytes `$84C0+$140(i+1)` → `$F280`; 8 20 bytes
-  `$7BEC+20(i+1)` → `$F460`. The index is kept in `$11, $0B, $0E, $0D, $10,
-  $0F, $05, $07, $06` for kinds 0-8.
+  players) → `$F000`; 7 20 bytes `$7BEC+20(i+1)` → `$F460`; 8 `$140` bytes
+  `$84C0+$140(i+1)` → `$F280`. The index is kept in `$11, $0B, $0E, $0D, $10,
+  $0F, $05, $06, $07` for kinds 0-8.
 * **Ops 28-2F** are a 32-bit big-endian calculator: A = `$F4-$F7`, B =
   `$F8-$FB`. 28/29/2A/2B add, subtract, multiply, divide A by a 4-byte
   constant; 2C loads A from memory (`2C lo hi n`: n+1 bytes, big-endian), 2E

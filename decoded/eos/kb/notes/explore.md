@@ -177,4 +177,4 @@ Of the 26 screen ops in `keys.tsv`, exploration (`x`, `xf`, `xs`) now draws all 
 * Whether `43`, `5D`, `69`, `6C`, `6D`, `70`-`77` are screen ops that the game
   draws at all (`hypothesis`: no route in the explored space reaches them).
   `33`, `34`, `61` are reached as handlers, so they are not in this list. `6A`
-  is never drawn in the recordings and is not reached by exploration either.
+  is drawn in `xs` (P6 T13).

@@ -914,4 +914,79 @@ Checks: every routine named in the map is a key of `routines.tsv`.
 
 ## 7. Results
 
-(T19 fills this in.)
+Closed 2026-12-17 (T19). Criteria are numbered as in section 5. Numbers are from
+the task reports (T1-T18), not recounted.
+
+**Exit criteria**
+
+1. **Met.** `run-tests.sh` logs for waves 0, 1, 2, 3, 5 and 6 all end in
+   `Success!`. Wave 4 (T10) committed nothing, so it had no suite run. The four
+   `re-*-test.sh` tests are in the suite and pass.
+2. **Met.** `check-disks.sh` (run by T19): `OK d1 d1_boot.dsk`, `OK d2
+   d2_archive.dsk`, `OK d3 d3_mission.dsk`.
+3. **Met for `routines.py`.** `-j 4` equals `-j 16`, and a second run changes
+   nothing (T6). T17 reran the collect: `routines.tsv` and `calls.tsv` are
+   byte-identical (526 s). The reports do not record a second `vardiff.py` run
+   (T7) or a `routines.py` run on DOS 3.3 (T1), so this result does not claim them.
+4. **Not met.** Hand check: seeds 7, 8, 9 and 10 gave 14/25, 8/25, 6/25 and 3/25
+   wrong. The limit is 2 of 25. The user accepted the table at seed 10, which has
+   3 of 25 wrong (1 of 20 observed and 2 of 5 static). The number does not meet
+   the criterion.
+5. **Met.** `routines.tsv` has 396 rows and none has subsys `-` (396 before T17:
+   281 set from the readers, 115 from the T10 UI/interp group rule).
+   `oplists.tsv` has 757 rows. 146 have no `list` edge (counted and reported).
+   None has a list edge from a routine with no subsys. Known loss (T8 decision):
+   the d3:12 overlay has no routines, so 11 oplists rows lost their list edge.
+6. **Met under the reader-note clause.** 36 of the 132 game-logic routines have no
+   name at `inferred` or better: 8 have no `labels.tsv` row and 28 have a
+   hypothesis only. The readers' section 6 lists these names as hypotheses. The
+   T17 report does not quote the notes' reasons, so this rests on that report.
+7. **Partly met.** `vars.tsv` had 52 rows before P7, 81 after T9 and 190 after T17
+   (hypothesis 9, inferred 131, observed 50). The check that every new `observed`
+   row names a state pair is not in the reports and is not claimed here.
+8. **Met.** `manual-rules.md` has 97 hypotheses, each with a status: confirmed 44,
+   refuted 4, open 49 (T5 first counted 97: 13 HT, 39 HC, 27 HA, 9 HF, 9 HS).
+   `manual-differences.md` section 5 has 12 rows.
+9. **Met.** `git diff e8f57ea..HEAD -- tools tests lib include | grep '^+' | grep
+   -niE 'eos|d1_boot|archive|mission'` prints nothing (run by T19).
+
+**Commits by task**
+
+* T1 `1e72ba0` (routines.py); T1b `47fc5d3`, `1a69e82`; T1c `53015be`; T1d `0fdf3cc`,
+  `a0aaa03` (memory); T1e `57268bd`.
+* T2 `9dc9599` (view.py dis); T3 `3cad9a6` (kbquery.py); T4 `1f271ca` (vardiff.py);
+  T5 `a6db723` (manual rules).
+* T6 `4177514` (run 1), `e1aa9fe` (after T1c), `15b10d6` (after T1d), `1d3a0d6`
+  (after T1e, final). T7 and T10 committed nothing (outputs in the scratch folder).
+* T8 `1ab3fe8` (oplists.tsv routine column; 30 values changed). T9 `022f0bd`
+  (vars.tsv 52 to 81, `notes/vars.md`).
+* T11 `ff93c05` (turn). T12 `1fb38fe` (construction). T13 `d4e6d95` (activities).
+  T14 `fa14084` (finance). T15 `13dba22` (setup/storage). T16 `19a88f1` (services).
+* T17 `974c2aa` (merge). T18 `286d18d` (subsystem map).
+* Plan changes: `a05d5b2` (104 to 105 ops), `dec149d` (T1b), `e335532` (T1c),
+  `4002040` (T1d), `3fce9ab` (T1e), `539cb00` (T8 decision).
+* T19: this commit (`docs: close P7 (P7 T19)`).
+
+**What differed from the plan**
+
+* `dispatch.tsv` has 105 ops, not 104 (a miscount, fixed in `a05d5b2`).
+* T1b, T1c, T1d and T1e were added after review: orphans and misplaced code from
+  image time windows, patched pages, and data read as code.
+* T6 ran four times and T8 ran four samples. Criterion 4 is met only by the user's
+  acceptance at 3 of 25.
+* T1d's first run exceeded the 32 GB cap, because `pool.map` held every result. It
+  now merges as results arrive (`a0aaa03`), with a peak of 5 to 5.5 GB. The
+  `routines.py` collect takes 678 s at `-j 16`. One image (I68cd04b8) has no
+  `.acc`, so T6 uses 435 images, not 436.
+* T3's test named the game; it was sent back and fixed. T5 needed poppler-utils.
+* T11 read 59 routines outside its group. Its subsys conflicts with T15 were
+  settled by the coordinator's rule in T17.
+* T17's first step 6 failed: the coordinator gave `rec.txt` where `rec-acc.txt`
+  was needed.
+* `notes/bytecode.md` section 6 had op 11 kinds 7 and 8 swapped, fixed at close.
+  Kind 7 is 20 bytes from `$7BEC+20(i+1)` to `$F460`, index `$06`. Kind 8 is `$140`
+  bytes from `$84C0+$140(i+1)` to `$F280`, index `$07` (inferred; dispatch at
+  `$9CD4`, rule R8 in `notes/setup.md` section 4). Both the kind cells and the
+  index list were swapped.
+* `notes/explore.md` section 5: "`6A` is never drawn in the recordings and is not
+  reached by exploration either" is replaced by "`6A` is drawn in `xs` (P6 T13)".

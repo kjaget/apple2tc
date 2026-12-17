@@ -407,6 +407,26 @@ Exit: coverage of the main game overlays and op lists reaches a stated target
 
 ### P7. What the code does
 
+Done (2026-12-17): see 2026-12-16-eos-p7-routines-plan.md.
+
+* Every routine in the overlays has a subsystem: `routines.tsv` has 396 rows and
+  none is `-` (T17). The subsystem map (`notes/subsystems.md`) cites 205 keys,
+  all in `routines.tsv` (T18). The turn, construction, activities, finance,
+  setup/storage and services readers each wrote a note.
+* Game logic: 132 routines. 36 have no name at `inferred` or better; their notes
+  list them as hypotheses. Labels went from 172 to 330, and `vars.tsv` from 52
+  to 190 (observed 50). Criterion 4 is not met: the hand check gave 3 of 25
+  wrong (limit 2), accepted by the user.
+* Results from the readers: quarter end is op 30 and op 60 settles at `$E100`
+  (14 steps; tech values match run 8713); HT8, HT10 and HT11 are refuted (T11);
+  Space Colony needs 100 cargo modules and at least 40 ore
+  (HC27 settled, HC17 refuted); op 5C creates the mission disk, and the mission
+  end test is at `$B74B`; loan limit is max(500, profit/5) (HF3).
+* Errors fixed: `notes/bytecode.md` section 6 had op 11 kinds 7 and 8 swapped
+  (T19). 146 `oplists.tsv` rows have no `list` edge; they are counted and reported.
+
+The rest of this section is the plan as written.
+
 * P7.1 **Label routines from their I/O.** For each routine, record which
   addresses it reads and writes, and propagate the tags up the call graph:
   `$C0Ex` disk, `$C030` sound, `$C000`/`$C010` input, writes to $2000-$5FFF
