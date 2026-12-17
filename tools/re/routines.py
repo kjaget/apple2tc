@@ -282,6 +282,7 @@ class Routine:
         self.own = set()
         self.edges = set()      # (kind, to); to is a node for NODE_KINDS, else text
         self.lists = {}         # list node -> its ops as 'XX,XX,...'
+        self.starts = set()     # (addr, bank, instruction bytes) of each instruction start
 
 
 def operand_facts(inst):
@@ -370,6 +371,8 @@ def body_of(node, views, code, entries, opts, dispatch_nodes):
     routine.covered = set()
     for pcaddr, pcbank in routine.pcs:
         size = op6502.OPS[view_for(views, pcbank).mem[pcaddr]].size
+        routine.starts.add((pcaddr, pcbank,
+                            bytes(view_for(views, pcbank).mem[pcaddr:pcaddr + size])))
         routine.covered.update(range(pcaddr, pcaddr + size))
     mem = view_for(views, node[1]).mem
     covered_bytes = bytearray()
@@ -656,8 +659,9 @@ def scan_one(image_id, work, opts, static, sectors, derived_source, placer=None,
     edges = set()
     for node, routine in sorted(routines.items()):
         key = key_of[node]
+        entry = next((b for a, bk, b in routine.starts if (a, bk) == node), b"")
         records.append((key, node, routine.seen, sorted(routine.kinds), routine.nbytes,
-                        routine.hash, sorted(routine.own), sorted(tags[node])))
+                        routine.hash, sorted(routine.own), sorted(tags[node]), entry))
         for kind, to in routine.edges:
             if kind in NODE_KINDS:
                 if to not in key_of:
@@ -665,7 +669,11 @@ def scan_one(image_id, work, opts, static, sectors, derived_source, placer=None,
                 edges.add((key, kind, key_of[to]))
             else:
                 edges.add((key, kind, to))
-    return image_id, records, edges
+    starts = {}   # (addr, bank, instruction bytes) -> keys of the routines holding it
+    for node, routine in routines.items():
+        for start in routine.starts:
+            starts.setdefault(start, set()).add(key_of[node])
+    return image_id, records, edges, starts
 
 
 def key_sort(text, disk_order):
@@ -741,10 +749,13 @@ def cmd_collect(args):
 def write_outputs(args, disk_order, results):
     by_key = {}
     edge_images = collections.defaultdict(set)
-    for image_id, records, edges in results:
-        for key, node, seen, kinds, nbytes, digest, own, tags in records:
+    holders = {}   # (addr, bank, instruction bytes) -> keys of the routines holding it
+    for image_id, records, edges, starts in results:
+        for key, node, seen, kinds, nbytes, digest, own, tags, entry in records:
             by_key.setdefault(key, []).append(
-                (image_id, node, seen, kinds, nbytes, digest, own, tags))
+                (image_id, node, seen, kinds, nbytes, digest, own, tags, entry))
+        for start, keys in starts.items():
+            holders.setdefault(start, set()).update(keys)
         for edge in edges:
             edge_images[edge].add(image_id)
 
@@ -757,7 +768,7 @@ def write_outputs(args, disk_order, results):
             variants[rec[5]].add(rec[0])
         best = sorted(variants, key=lambda h: (-len(variants[h]), min(variants[h]), h))[0]
         rep = min((rec for rec in recs if rec[5] == best), key=lambda r: (r[0], r[1]))
-        _image, node, _seen, _kinds, nbytes, _digest, own, _tags = rep
+        _image, node, _seen, _kinds, nbytes, _digest, own, _tags, _entry = rep
         seen = 'obs' if any(rec[2] == 'obs' for rec in recs) else 'static'
         kinds = sorted({k for rec in recs for k in rec[3]})
         tags = sorted({t for rec in recs for t in rec[7]})
@@ -767,6 +778,36 @@ def write_outputs(args, disk_order, results):
                      str(nbytes), str(len(variants)),
                      str(len({rec[0] for rec in recs})), rep[0],
                      ','.join(own) or '-', ','.join(tags) or '-'] + list(hand_values)
+    # an orphan-only entry whose first instruction another routine's body holds
+    image_sets = {key: {rec[0] for rec in recs} for key, recs in by_key.items()}
+    kinds_of = {key: {k for rec in recs for k in rec[3]} for key, recs in by_key.items()}
+    inside = {}
+    for key in sorted(by_key, key=lambda k: key_sort(k, disk_order)):
+        if kinds_of[key] != {'orphan'}:
+            continue
+        covering = set()
+        for rec in by_key[key]:
+            covering |= holders.get((rec[1][0], rec[1][1], rec[8]), set())
+        covering -= {key} | set(inside)
+        if covering:
+            inside[key] = min(covering, key=lambda k: key_sort(k, disk_order))
+    for key in inside:
+        target = inside[key]
+        while target in inside:
+            target = inside[target]
+        inside[key] = target
+        image_sets[target] |= image_sets[key]
+        rows[target][7] = str(len(image_sets[target]))
+    for key in inside:
+        del rows[key]
+    if inside:
+        remapped = collections.defaultdict(set)
+        for (src, kind, to), imgs in edge_images.items():
+            new = (inside.get(src, src), kind, inside.get(to, to))
+            if new != (src, kind, to) and new[0] == new[2]:
+                continue
+            remapped[new] |= imgs
+        edge_images = remapped
     # a 0-byte variant (a JSR target with no code in some image) next to a row with bytes
     by_spot = collections.defaultdict(list)
     for key, row in rows.items():
@@ -831,7 +872,9 @@ def build_parser():
                          description='Scans the images in two passes: the X flags of pages '
                          'with one identity (disk placement, else the SHA-256 of the page) '
                          'are merged over all images, then each image is scanned with its own '
-                         'flags plus that union. A 0-byte routine row beside a row with '
+                         'flags plus that union. An orphan-only entry whose first instruction another '
+                         'routine\'s body holds (same address, bank and bytes, in any image) is '
+                         'merged into that routine. A 0-byte routine row beside a row with '
                          'bytes at the same ram and bank is dropped.')
     col.add_argument('--work', required=True, metavar='DIR',
                      help='directory of images (ID.ram, ID.lc, ID.acc)')

@@ -464,10 +464,12 @@ awk -F'\t' 'NR>1 && $2=="0300" && $5=="vector" && $6=="8" && $8=="2"{f=1} END{ex
 mcollect "$tmp/m_abc" abc -j 1
 mcollect "$tmp/m_abc2" abc -j 2
 cmp -s "$tmp/m_abc/routines.tsv" "$tmp/m_abc2/routines.tsv" || fail "merge: abc differs with -j 2"
-awk -F'\t' 'NR>1 && $2=="0307" && $5=="orphan" && $8=="1"{f=1} END{exit !f}' \
-  "$tmp/m_abc/routines.tsv" || { cat "$tmp/m_abc/routines.tsv" >&2; fail "merge: 0307 orphan of the other page"; }
-awk -F'\t' 'NR>1 && $2=="0300" && $8=="2"{f=1} END{exit !f}' "$tmp/m_abc/routines.tsv" ||
-  fail "merge: 0300 should stay in two images"
+# an orphan after the op list of a body held by another image is merged into that body
+# (its page has other bytes, so it is a key of its own)
+awk -F'\t' 'NR>1 && $5=="orphan"{f=1} END{exit f}' "$tmp/m_abc/routines.tsv" ||
+  { cat "$tmp/m_abc/routines.tsv" >&2; fail "merge: 0307 orphan inside the body of 0300"; }
+awk -F'\t' 'NR>1 && $2=="0300" && $8=="3"{f=1} END{exit !f}' "$tmp/m_abc/routines.tsv" ||
+  { cat "$tmp/m_abc/routines.tsv" >&2; fail "merge: 0300 should take the image of the orphan"; }
 # a 0-byte variant of a JSR target is dropped (me has no flag at 0500)
 mcollect "$tmp/m_abe" abe -j 1
 mcollect "$tmp/m_abe2" abe -j 2
@@ -486,5 +488,56 @@ for l in list(open(sys.argv[1] + '/calls.tsv'))[1:]:
     if kind in ('jsr', 'jmp', 'opr') and to not in keys:
         sys.exit(1)
 PY
+
+# orphans inside another body: a loop head in a page with other bytes is merged, a JSR
+# target inside a body is kept
+python3 - "$tmp" <<'PY' || fail "could not build the inside images"
+import os
+import sys
+
+work = os.path.join(sys.argv[1], 'inside')
+os.makedirs(work)
+# 0600: LDX #3; DEX; BNE $0602; RTS     0700: JSR $0602; RTS
+def build(name, flagged, other, jsr=False):
+    ram = bytearray(65536)
+    acc = bytearray(65536)
+    ram[0x600:0x606] = bytes([0xA2, 3, 0xCA, 0xD0, 0xFD, 0x60])
+    ram[0x700:0x704] = bytes([0x20, 2, 6, 0x60])
+    ram[0x6F0] = other
+    for addr in flagged + ([0x700, 0x703] if jsr else []):
+        acc[addr] = 1
+    lc = bytearray(16384)
+    lc[0x3FFC:0x3FFE] = bytes([0x00, 0x06])   # reset vector -> $0600
+    for ext, data in (('ram', ram), ('lc', lc), ('acc', acc)):
+        with open(os.path.join(work, f'{name}.{ext}'), 'wb') as f:
+            f.write(bytes(data))
+
+build('ia', [0x600, 0x602, 0x603, 0x605], 0x11)
+build('ib', [0x602, 0x603, 0x605], 0x22)
+build('ic', [0x602, 0x603, 0x605], 0x33, jsr=True)
+for name, ids in (('ab', 'ia ib'), ('abc', 'ia ib ic'), ('ac', 'ia ic')):
+    with open(os.path.join(work, name + '.txt'), 'w') as f:
+        f.write('\n'.join(ids.split()) + '\n')
+PY
+icollect() {   # icollect KB LIST [-j N]
+  local kb=$1 list=$2
+  shift 2
+  python3 "$kb_py" init --kb "$kb" "d1=../dsk/dos33.dsk" >/dev/null || fail "kb init (inside)"
+  python3 "$routines" collect --work "$tmp/inside" --kb "$kb" --images "$tmp/inside/$list.txt" \
+    --oplists "$tmp/ops.tsv" "$@" "d1=../dsk/dos33.dsk" 2>/dev/null || fail "collect (inside $list)"
+}
+icollect "$tmp/i_ab" ab -j 1
+icollect "$tmp/i_ab2" ab -j 2
+cmp -s "$tmp/i_ab/routines.tsv" "$tmp/i_ab2/routines.tsv" || fail "inside: routines.tsv differs with -j 2"
+cmp -s "$tmp/i_ab/calls.tsv" "$tmp/i_ab2/calls.tsv" || fail "inside: calls.tsv differs with -j 2"
+[ "$(nrows "$tmp/i_ab")" = 1 ] || { cat "$tmp/i_ab/routines.tsv" >&2; fail "inside: the loop head is not merged"; }
+awk -F'\t' 'NR>1 && $2=="0600" && $8=="2"{f=1} END{exit !f}' "$tmp/i_ab/routines.tsv" ||
+  { cat "$tmp/i_ab/routines.tsv" >&2; fail "inside: 0600 should take the image of the orphan"; }
+icollect "$tmp/i_abc" abc -j 1
+icollect "$tmp/i_abc2" abc -j 2
+cmp -s "$tmp/i_abc/routines.tsv" "$tmp/i_abc2/routines.tsv" || fail "inside: abc differs with -j 2"
+cmp -s "$tmp/i_abc/calls.tsv" "$tmp/i_abc2/calls.tsv" || fail "inside: abc calls differ with -j 2"
+awk -F'\t' 'NR>1 && $2=="0602" && $5 ~ /jsr/{f=1} END{exit !f}' "$tmp/i_abc/routines.tsv" ||
+  { cat "$tmp/i_abc/routines.tsv" >&2; fail "inside: the JSR target is dropped"; }
 
 echo "re-routines-test: ok ($nroutines routines, $nedges edges in the dos33.dsk snapshot)"
