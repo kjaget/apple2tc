@@ -387,6 +387,33 @@ Names of places, added by hand (P2 T14). `key` is `disk:track:sector:offset`.
 needs an `evidence` that says how to see it again. The file has 46 rows after
 P3 T21.
 
+### dispatch.tsv, routines.tsv, calls.tsv (P7 T6)
+
+`dispatch.tsv` (by `analysis/brk_ops.py`): `op addr bank check evidence`.
+`bank` is 1, 2 or `-`; `check` is the first 4 bytes at `addr` (8 hex digits).
+Several rows of one op are alternatives.
+
+`routines.tsv` (`routines.py collect`): `key ram bank seen entry bytes variants
+images image own tags subsys confidence evidence comment`. `key` is
+`disk:track:sector:offset` or `ram:ADDR:BANK:HASH` (BANK `1`, `2` or `-`).
+`entry` is the sorted entry kinds. `variants` is the number of distinct body
+hashes; `images` the count; `image` the smallest image id of the most common
+variant (for disassembly). `own` and `tags` are sorted and `,`-joined. The
+hand columns `subsys`, `confidence`, `evidence` and `comment` are kept by
+`collect`. Sorted: coordinate keys in `disks.tsv` order, track, sector, offset;
+then `ram:` keys.
+
+`calls.tsv` (derived, may be rebuilt): `from kind to images`. Kinds in the
+order `jsr`, `jmp`, `opr`, `op`, `list`, `r`, `w`, `rw`, `io`, `ind`. `to` is a
+routine key; `op:XX`; a list key (the `oplists.tsv` coordinate of the first
+op, else `ram:` and its `ram` column); `ADDR`; `C0XX`; or `zp:XX`. Sorted by
+`from` in `routines.tsv` order, kind, `to`.
+
+A routine key (and a `list` target) may come from a near placement: a page of
+the image that is a disk sector with at most 16 bytes changed at run time is
+placed on that sector by a 16-byte run of code bytes, so the key is the sector
+coordinate even though the page is not an exact copy.
+
 ### notes/ and analysis/
 
 * `notes/boot.md` (P1): which stages load what, and why some sectors could not
