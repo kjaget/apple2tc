@@ -80,11 +80,14 @@ Standard library only; uses reach (view and tracer), iosites (kinds), oplist
 (lists), op6502, coverage and provenance (disk coordinates), zpuse, loadmap, kb.
 """
 
+import array
 import argparse
 import collections
 import hashlib
+import pickle
 import os
 import sys
+import zlib
 
 import coverage
 import iosites
@@ -723,71 +726,134 @@ def cmd_collect(args):
     if count > 1 and len(ids) > 1:
         import multiprocessing
         pool = multiprocessing.Pool(min(count, len(ids)), _worker_init, context)
+    acc = Accumulator()
     try:
-        # pass 1: the X flags of each page, merged over the pages with one identity
+        # pass 1: the X flags of each page, merged over the pages with one identity; the
+        # pages of an image are kept packed, to build the flags of pass 2
         if pool:
-            first = pool.map(_pages_job, ids)
+            first = pool.imap(_pages_job, ids, 16)
         else:
-            first = [page_flags(image_id, args.work, sectors, derived_source, placer) for image_id in ids]
-        union = merge_pages(first)
-        jobs = [(image_id, image_id in static_ids, extra_flags(pages, union))
-                for image_id, pages in first]
+            first = (page_flags(image_id, args.work, sectors, derived_source, placer)
+                     for image_id in ids)
+        union = []          # identity number -> mask
+        numbers = {}        # identity -> number
+        packed = []
+        for _image_id, pages in first:
+            small = []
+            for name, page, identity, mask in pages:
+                number = numbers.get(identity)
+                if number is None:
+                    number = numbers[identity] = len(union)
+                    union.append(0)
+                union[number] |= mask
+                small.append((name, page, number))
+            packed.append(zlib.compress(pickle.dumps(small)))
+        del numbers
+
+        def jobs():
+            for index, image_id in enumerate(ids):
+                extra = {1: set(), 2: set()}
+                for name, page, number in pickle.loads(zlib.decompress(packed[index])):
+                    mask = union[number]
+                    for o in range(256):
+                        if mask >> o & 1:
+                            addr = regions.to_cpu(name, page * 256 + o)
+                            for bank in ((1,) if name == regions.LC1 else
+                                         (2,) if name == regions.LC2 else (1, 2)):
+                                extra[bank].add(addr)
+                yield image_id, image_id in static_ids, extra
+
         # pass 2: each image with its own flags plus the union of its pages
         if pool:
-            results = pool.map(_scan_job, jobs)
+            results = pool.imap(_scan_job, jobs(), 16)
         else:
-            results = [scan_one(image_id, args.work, opts, static, sectors, derived_source,
+            results = (scan_one(image_id, args.work, opts, static, sectors, derived_source,
                                 placer, list_rows, extra)
-                       for image_id, static, extra in jobs]
+                       for image_id, static, extra in jobs())
+        for index, result in enumerate(results):
+            acc.add(index, *result)
     finally:
         if pool:
             pool.close()
             pool.join()
-    return write_outputs(args, disk_order, results)
+    return write_outputs(args, disk_order, ids, acc)
 
 
-def write_outputs(args, disk_order, results):
-    by_key = {}
-    edge_images = collections.defaultdict(set)
-    holders = {}   # (addr, bank, instruction bytes) -> keys of the routines holding it
-    for image_id, records, edges, starts in results:
+class Accumulator:
+    """The results of the images, merged as they arrive (images arrive in order)."""
+
+    def __init__(self):
+        self.keys = {}      # key -> [images, {digest: [images, rep]}, obs, kinds, tags, entries]
+        self.edges = {}     # edge -> image numbers
+        self.holders = {}   # (addr, bank, instruction bytes) -> keys of the routines holding it
+
+    def add(self, index, image_id, records, edges, starts):
         for key, node, seen, kinds, nbytes, digest, own, tags, entry in records:
-            by_key.setdefault(key, []).append(
-                (image_id, node, seen, kinds, nbytes, digest, own, tags, entry))
+            agg = self.keys.get(key)
+            if agg is None:
+                agg = self.keys[key] = [array.array('I'), {}, False, set(), set(), set()]
+            if not agg[0] or agg[0][-1] != index:
+                agg[0].append(index)
+            var = agg[1].get(digest)
+            if var is None:
+                var = agg[1][digest] = [array.array('I'), None]
+            if not var[0] or var[0][-1] != index:
+                var[0].append(index)
+            if var[1] is None or (image_id, node) < var[1][:2]:
+                var[1] = (image_id, node, nbytes, own)
+            agg[2] = agg[2] or seen == 'obs'
+            agg[3].update(kinds)
+            agg[4].update(tags)
+            agg[5].add((node[0], node[1], entry))
         for start, keys in starts.items():
-            holders.setdefault(start, set()).update(keys)
+            self.holders.setdefault(start, set()).update(keys)
         for edge in edges:
-            edge_images[edge].add(image_id)
+            found = self.edges.get(edge)
+            if found is None:
+                found = self.edges[edge] = array.array('I')
+            found.append(index)
 
+
+def add_images(into, new, images):
+    """into[new] gets the images; two sets of images are united."""
+    cur = into.get(new)
+    if cur is None:
+        into[new] = images
+    else:
+        united = set(cur)
+        united.update(images)
+        into[new] = united
+
+
+def write_outputs(args, disk_order, ids, acc):
+    by_key, holders, edge_images = acc.keys, acc.holders, acc.edges
     path = os.path.join(args.kb, 'routines.tsv')
     existing = read_existing(path)
     rows = {}
-    for key, recs in by_key.items():
-        variants = collections.defaultdict(set)
-        for rec in recs:
-            variants[rec[5]].add(rec[0])
-        best = sorted(variants, key=lambda h: (-len(variants[h]), min(variants[h]), h))[0]
-        rep = min((rec for rec in recs if rec[5] == best), key=lambda r: (r[0], r[1]))
-        _image, node, _seen, _kinds, nbytes, _digest, own, _tags, _entry = rep
-        seen = 'obs' if any(rec[2] == 'obs' for rec in recs) else 'static'
-        kinds = sorted({k for rec in recs for k in rec[3]})
-        tags = sorted({t for rec in recs for t in rec[7]})
+    for key, agg in by_key.items():
+        images, variants, obs, kind_set, tag_set, _entries = agg
+        best = sorted(variants, key=lambda h: (-len(variants[h][0]),
+                                               min(ids[i] for i in variants[h][0]), h))[0]
+        rep_image, node, nbytes, own = variants[best][1]
+        seen = 'obs' if obs else 'static'
+        kinds = sorted(kind_set)
+        tags = sorted(tag_set)
         hand = existing.get(key)
         hand_values = hand[11:15] if hand else ['-'] * 4
         rows[key] = [key, f'{node[0]:04X}', fmt_bank(node[1]), seen, ','.join(kinds) or '-',
                      str(nbytes), str(len(variants)),
-                     str(len({rec[0] for rec in recs})), rep[0],
+                     str(len(images)), rep_image,
                      ','.join(own) or '-', ','.join(tags) or '-'] + list(hand_values)
     # an orphan-only entry whose first instruction another routine's body holds
-    image_sets = {key: {rec[0] for rec in recs} for key, recs in by_key.items()}
-    kinds_of = {key: {k for rec in recs for k in rec[3]} for key, recs in by_key.items()}
+    image_sets = {key: set(agg[0]) for key, agg in by_key.items()}
+    kinds_of = {key: agg[3] for key, agg in by_key.items()}
     inside = {}
     for key in sorted(by_key, key=lambda k: key_sort(k, disk_order)):
         if kinds_of[key] != {'orphan'}:
             continue
         covering = set()
-        for rec in by_key[key]:
-            covering |= holders.get((rec[1][0], rec[1][1], rec[8]), set())
+        for start in by_key[key][5]:
+            covering |= holders.get(start, set())
         covering -= {key} | set(inside)
         if covering:
             inside[key] = min(covering, key=lambda k: key_sort(k, disk_order))
@@ -801,12 +867,12 @@ def write_outputs(args, disk_order, results):
     for key in inside:
         del rows[key]
     if inside:
-        remapped = collections.defaultdict(set)
+        remapped = {}
         for (src, kind, to), imgs in edge_images.items():
             new = (inside.get(src, src), kind, inside.get(to, to))
             if new != (src, kind, to) and new[0] == new[2]:
                 continue
-            remapped[new] |= imgs
+            add_images(remapped, new, imgs)
         edge_images = remapped
     # a 0-byte variant (a JSR target with no code in some image) next to a row with bytes
     by_spot = collections.defaultdict(list)
@@ -820,11 +886,11 @@ def write_outputs(args, disk_order, results):
                 moved[key] = full[0]
     for key in moved:
         del rows[key]
-    merged = collections.defaultdict(set)
+    merged = {}
     for (src, kind, to), imgs in edge_images.items():
         if src in moved:
             continue
-        merged[(src, kind, moved.get(to, to))] |= imgs
+        add_images(merged, (src, kind, moved.get(to, to)), imgs)
     edge_images = merged
     stale = 0
     for key, row in existing.items():
@@ -842,9 +908,9 @@ def write_outputs(args, disk_order, results):
     kb.write_tsv(os.path.join(args.kb, 'calls.tsv'), CALLS_HEADER,
                  [[src, EDGE_ORDER[kind], to, n] for _p, kind, to, src, n in call_rows])
 
-    tag_set = {t for row in rows.values() for t in row[10].split(',') if t != '-'}
+    all_tags = {t for row in rows.values() for t in row[10].split(',') if t != '-'}
     print(f'routines: {len(rows)} routines ({stale} stale), {len(call_rows)} edges, '
-          f'{len(tag_set)} distinct tags', file=sys.stderr)
+          f'{len(all_tags)} distinct tags', file=sys.stderr)
     return 0
 
 
