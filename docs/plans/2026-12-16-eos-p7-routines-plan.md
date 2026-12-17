@@ -691,6 +691,20 @@ Checks: `check-disks.sh`; the counts of step 4 before and after.
 
 **Commit:** `oplists.tsv` (if changed); `eos: routine column of oplists.tsv from routines.tsv (P7 T8)`.
 
+**Decision after review (T8 run 4, seed 10).** Samples: seed 7 14/25 failed,
+seed 8 8/25, seed 9 6/25, seed 10 3/25 (after T1b-T1e). The table is accepted
+with run 4: of the 20 `obs` routines 1 failed (`d1:01:05:FA` runs on into
+`AB12`, an entry only in other images); of the 5 `static` ones 2 failed
+(`ram:ED58` resumes after a list; `ram:E561:-:e3b0c442` is a 0-byte variant of
+an observed routine). From here on, `seen=static` rows are `hypothesis` for
+the readers and do not count toward exit criteria 5 and 6. Known losses, for
+T17 and T19: the `d3:12` overlay has no routines (its 4 images have X flags
+that do not fit; 11 `oplists.tsv` rows lost their `list` edge), and 4 static
+routines whose `JSR` never ran were dropped by T1e (`d3:10:02:77`,
+`d3:10:02:8C` `store_E28C`, `d1:07:04:1C`, `d1:07:04:5F`). Duplicate rows
+remain where one run-time byte changes a `ram:` hash (`ram:96DF`, `ram:D6E5`).
+T8 continues with step 4.
+
 ### T9 (sonnet): variables from the diffs
 
 **Reads:** `$WORK/t7/*.labels.tsv`, `$WORK/t7/*.tsv` (by `awk`/`grep`, not in
