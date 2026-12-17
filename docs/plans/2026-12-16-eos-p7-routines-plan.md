@@ -77,6 +77,7 @@ Measured while writing this plan (2026-12-16) unless a note is named.
 | T1b | Patched pages in `routines.py` and `kbquery.py` (added after review) | sonnet | T1, T6 run 1 | 2b |
 | T1c | Code set merged over images in `routines.py` (added after review) | sonnet | T1b, T8 run 1 | 3b |
 | T1d | Orphans inside another body in `routines.py` (added after review) | sonnet | T1c, T8 run 2 | 3c |
+| T1e | X flags that do not fit; static calls from data, in `routines.py` (added after review) | sonnet | T1d, T8 run 3 | 3d |
 | T2 | `view.py dis`: listing with symbols and op lists | haiku | T0 | 1 |
 | T3 | `kbquery.py`: symbol files and routine dossiers | haiku | T0 | 1 |
 | T4 | `vardiff.py`: RAM changes per action over explored runs | haiku | T0 | 1 |
@@ -491,6 +492,45 @@ $B`.
 `re: routines.py collect drops orphans inside another body (P7 T1d)`.
 
 Then T6 reruns steps 2-5 and T8 reruns steps 1-4 with a new sample (seed 9).
+
+### T1e (sonnet): marks that do not fit the bytes; static calls from data (added after review)
+
+Added after T8's third sample (seed 9, after T1d): 6 of 25 failed. One is code
+(`ram:E90B`, a `BRK` after a list whose routine start never ran); five are data
+read as code. Three `static` routines are ASCII text at `$E400` (pages loaded
+from d2), reached by a static `JSR` from code that never ran. Two `obs`
+routines (`ram:EF56`, `ram:EF60`, image I588159a2) sit on bytes that do not
+decode as the code that ran there: the page was overwritten after the code ran,
+so the image's X flags do not fit its bytes. Of the sampled `obs` routines 3 of
+20 failed; of the `static` ones 3 of 5.
+
+**Reads:** `tools/re/routines.py`; `tests/re-routines-test.sh`.
+
+1. **X flags that do not fit.** In both passes of `collect`, a page of an
+   image whose own X flags conflict with its bytes (an X-flagged opcode lies
+   inside the operand bytes of another X-flagged instruction, decoded from
+   this image's bytes) contributes no X flags of its own: not to the pass-1
+   union and not to its pass-2 code set. The merged flags of its identity
+   still apply where their opcodes are legal in this image's bytes. Count such
+   pages on stderr.
+2. **Static calls.** A `jsr` entry found only by static tracing (its target's
+   opcode is in no code set as `obs`) is kept only when the `JSR` instruction
+   itself has the X flag (own or merged) in that image. Static flow inside a
+   routine does not change.
+3. Test: an image whose page has conflicting X flags (its own flags dropped,
+   no routine there; a second image with the same page and fitting flags still
+   gives the routine); a static `JSR` from unexecuted code into a data page
+   (no routine) next to a static `JSR` from executed code (routine kept).
+   `-j 1` equals `-j 2`; the existing cases keep their output unless they are
+   one of these two cases (say which in the report).
+
+Checks: `bash tests/re-routines-test.sh $B`; `bash tests/re-kbquery-test.sh
+$B`.
+
+**Commit:** `routines.py`, the test, the doc bullet if it changes;
+`re: routines.py collect drops X flags that do not fit and static calls from data (P7 T1e)`.
+
+Then T6 reruns steps 2-5 and T8 reruns steps 1-4 with a new sample (seed 10).
 
 ### T2 (haiku): `view.py dis`
 
