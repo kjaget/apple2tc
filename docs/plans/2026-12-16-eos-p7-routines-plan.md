@@ -75,6 +75,7 @@ Measured while writing this plan (2026-12-16) unless a note is named.
 | T0 | Preparation (build, `$WORK`, worktrees) | coordinator | - | 1 |
 | T1 | `routines.py`: routines, call graph, tags | sonnet | T0 | 1 |
 | T1b | Patched pages in `routines.py` and `kbquery.py` (added after review) | sonnet | T1, T6 run 1 | 2b |
+| T1c | Code set merged over images in `routines.py` (added after review) | sonnet | T1b, T8 run 1 | 3b |
 | T2 | `view.py dis`: listing with symbols and op lists | haiku | T0 | 1 |
 | T3 | `kbquery.py`: symbol files and routine dossiers | haiku | T0 | 1 |
 | T4 | `vardiff.py`: RAM changes per action over explored runs | haiku | T0 | 1 |
@@ -414,6 +415,48 @@ doc bullets if the options or behaviour they describe change;
 `re: routines.py and kbquery.py place patched pages (P7 T1b)`.
 
 Then T6 reruns steps 2-5 from the current tip (keep its `dispatch.tsv`).
+
+### T1c (sonnet): code set merged over images (added after review)
+
+Added after T8's first sample: 14 of 25 routines failed, 12 of them `orphan`
+entries in the middle of another routine. Cause: the X flags of an image cover
+only the code that ran in that image's window. A routine that was already
+running when the window began (typically waiting in a menu or screen op) shows
+only its tail, after the op list, and `routines.py` makes that tail an orphan
+entry. Other images show other pieces of the same code (`$ACE3`, `$ACEB` and
+`$ACFB` are separate rows; 525 of 781 orphan-only routines are in at most 10
+images). Also: a `JSR` target with no code in one image gives a 0-byte variant
+next to the variant with code (`$00F0`).
+
+**Reads:** `tools/re/routines.py`; `tools/re/provenance.py` (`NearPlacer`);
+`tests/re-routines-test.sh`.
+
+1. `routines.py collect` makes two passes. Pass 1: for each image, each page
+   of each region (`main`, `lc1`, `lc2`, `hi`) that holds X flags gets a page
+   identity: the disk placement of the page (full, quarter or near, as the
+   keys use) when there is one, else the SHA-256 of its 256 bytes. The union
+   of the X flags (legal opcodes only) over all images with the same identity
+   is kept. Pass 2: each image is scanned with its own X flags plus the union
+   of each of its pages' identities, where the union's opcode is a legal
+   opcode in this image's bytes. Everything else is as before (`--static`,
+   entries, keys, closure).
+2. A routine row with `bytes` 0 whose `ram` and `bank` also have a row with
+   bytes is dropped, and its edges into it go to that row (if exactly one).
+3. `scan` (one image) does not change; `collect` documents the merge in its
+   docstring and `--help`.
+4. Test: two images of the same page, each with the X flags of one half of a
+   routine split by a `BRK` op list (first half up to the `BRK`, second half
+   after the `FF`): `collect` gives one routine with both halves and no orphan;
+   a page whose bytes differ (no placement) does not take the other's flags;
+   a 0-byte variant is dropped. `-j 1` equals `-j 2`.
+
+Checks: `bash tests/re-routines-test.sh $B`; `bash tests/re-kbquery-test.sh
+$B`.
+
+**Commit:** `routines.py`, the test, the doc bullet if it changes;
+`re: routines.py collect merges the code set over images (P7 T1c)`.
+
+Then T6 reruns steps 2-5 and T8 reruns steps 1-4 with a new sample (seed 8).
 
 ### T2 (haiku): `view.py dis`
 
