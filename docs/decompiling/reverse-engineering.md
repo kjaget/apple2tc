@@ -180,7 +180,10 @@ is optional: without it the output is unchanged.
   coordinate of its entry byte (a page that is a sector with at most 16 bytes
   changed at run time is placed near, by a 16-byte run of code bytes) and writes `KB/routines.tsv` (with tags closed
   over `jsr`, `jmp` and `opr` edges) and `KB/calls.tsv`; the hand columns
-  (`subsys`, `confidence`, `evidence`, `comment`) are kept.
+  (`subsys`, `confidence`, `evidence`, `comment`) are kept. `collect` first
+  merges the `X` flags of pages with one identity (disk placement, else the
+  SHA-256 of the page) over all images, so a routine seen in pieces in several
+  images is one routine; a 0-byte row beside a row with bytes is dropped.
 * **`tools/re/loadmap.py`** works on disk logs and snapshots. Its subcommands
   are `bursts`, `snapframes`, `locate`, `apply` and `report`.
 

@@ -405,4 +405,86 @@ python3 "$routines" collect --work "$tmp/workp" --kb "$tmp/kbr" --images "$tmp/p
 grep -q $'\tlist\tram:'"$list_ram"$'\t' "$tmp/kbr/calls.tsv" ||
   { cat "$tmp/kbr/calls.tsv" >&2; fail "list edge should be ram:$list_ram"; }
 
+# collect merges the code set over images: the same page in two images with the X flags of
+# one half of a routine each (a BRK op list between), a page with other bytes that does not
+# take them, and a 0-byte variant of a JSR target
+python3 - "$tmp" <<'PY' || fail "could not build the merge images"
+import os
+import sys
+
+work = os.path.join(sys.argv[1], 'merge')
+os.makedirs(work)
+# 0300: LDA #0; BRK; list 01 12, 02, FF; JSR $0500; RTS     0500: RTS
+def build(name, flagged, other=False, flag500=False):
+    ram = bytearray(65536)
+    acc = bytearray(65536)
+    ram[0x300:0x30C] = bytes([0xA9, 0, 0, 1, 0x12, 2, 0xFF, 0xEA, 0x20, 0, 5, 0x60])
+    ram[0x307] = 0xEA
+    ram[0x500] = 0x60
+    if other:
+        ram[0x3F0] = 0x55
+    for addr in flagged:
+        acc[addr] = 1
+    if flag500:
+        acc[0x500] = 1
+    lc = bytearray(16384)
+    lc[0x3FFC:0x3FFE] = bytes([0x00, 0x03])   # reset vector -> $0300
+    for ext, data in (('ram', ram), ('lc', lc), ('acc', acc)):
+        with open(os.path.join(work, f'{name}.{ext}'), 'wb') as f:
+            f.write(bytes(data))
+
+first = [0x300, 0x302]
+second = [0x307, 0x308, 0x30B]
+build('ma', first)
+build('mb', second, flag500=True)
+build('mc', second, other=True)
+build('me', first + second)
+for name, ids in (('ab', 'ma mb'), ('abc', 'ma mb mc'), ('abe', 'ma mb me')):
+    with open(os.path.join(work, name + '.txt'), 'w') as f:
+        f.write('\n'.join(ids.split()) + '\n')
+PY
+mcollect() {   # mcollect KB LIST [-j N]
+  local kb=$1 list=$2
+  shift 2
+  python3 "$kb_py" init --kb "$kb" "d1=../dsk/dos33.dsk" >/dev/null || fail "kb init (merge)"
+  python3 "$routines" collect --work "$tmp/merge" --kb "$kb" --images "$tmp/merge/$list.txt" \
+    --oplists "$tmp/ops.tsv" "$@" "d1=../dsk/dos33.dsk" 2>/dev/null || fail "collect (merge $list)"
+}
+nrows() { tail -n +2 "$1/routines.tsv" | wc -l; }
+mcollect "$tmp/m_ab" ab -j 1
+mcollect "$tmp/m_ab2" ab -j 2
+cmp -s "$tmp/m_ab/routines.tsv" "$tmp/m_ab2/routines.tsv" || fail "merge: routines.tsv differs with -j 2"
+cmp -s "$tmp/m_ab/calls.tsv" "$tmp/m_ab2/calls.tsv" || fail "merge: calls.tsv differs with -j 2"
+# one routine with both halves and no orphan (0500 is the other routine)
+[ "$(nrows "$tmp/m_ab")" = 2 ] || { cat "$tmp/m_ab/routines.tsv" >&2; fail "merge: two images give two routines"; }
+grep -q orphan "$tmp/m_ab/routines.tsv" && fail "merge: an orphan entry is left"
+awk -F'\t' 'NR>1 && $2=="0300" && $5=="vector" && $6=="8" && $8=="2"{f=1} END{exit !f}' \
+  "$tmp/m_ab/routines.tsv" || { cat "$tmp/m_ab/routines.tsv" >&2; fail "merge: 0300 with both halves"; }
+# a page with other bytes does not take the flags of the others
+mcollect "$tmp/m_abc" abc -j 1
+mcollect "$tmp/m_abc2" abc -j 2
+cmp -s "$tmp/m_abc/routines.tsv" "$tmp/m_abc2/routines.tsv" || fail "merge: abc differs with -j 2"
+awk -F'\t' 'NR>1 && $2=="0307" && $5=="orphan" && $8=="1"{f=1} END{exit !f}' \
+  "$tmp/m_abc/routines.tsv" || { cat "$tmp/m_abc/routines.tsv" >&2; fail "merge: 0307 orphan of the other page"; }
+awk -F'\t' 'NR>1 && $2=="0300" && $8=="2"{f=1} END{exit !f}' "$tmp/m_abc/routines.tsv" ||
+  fail "merge: 0300 should stay in two images"
+# a 0-byte variant of a JSR target is dropped (me has no flag at 0500)
+mcollect "$tmp/m_abe" abe -j 1
+mcollect "$tmp/m_abe2" abe -j 2
+cmp -s "$tmp/m_abe/routines.tsv" "$tmp/m_abe2/routines.tsv" || fail "merge: abe differs with -j 2"
+cmp -s "$tmp/m_abe/calls.tsv" "$tmp/m_abe2/calls.tsv" || fail "merge: abe calls differ with -j 2"
+[ "$(nrows "$tmp/m_abe")" = 2 ] || { cat "$tmp/m_abe/routines.tsv" >&2; fail "merge: 0500 kept as two rows"; }
+awk -F'\t' 'NR>1 && $6=="0"{f=1} END{exit f}' "$tmp/m_abe/routines.tsv" || fail "merge: 0-byte row kept"
+# every edge target is a routine key
+python3 - "$tmp/m_abe" <<'PY' || fail "merge: an edge goes to a dropped row"
+import sys
+keys = {l.split('\t')[0] for l in open(sys.argv[1] + '/routines.tsv')}
+for l in list(open(sys.argv[1] + '/calls.tsv'))[1:]:
+    src, kind, to, _n = l.rstrip('\n').split('\t')
+    if kind in ('jsr', 'jmp', 'opr', 'list') and to not in keys and not to.startswith('ram:'):
+        sys.exit(1)
+    if kind in ('jsr', 'jmp', 'opr') and to not in keys:
+        sys.exit(1)
+PY
+
 echo "re-routines-test: ok ($nroutines routines, $nedges edges in the dos33.dsk snapshot)"

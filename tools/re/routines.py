@@ -63,6 +63,19 @@ of an existing row are kept; a row with hand content whose key is no longer
 produced is kept and counted as stale on stderr. A second run with the same
 inputs changes nothing; the output does not depend on -j.
 
+collect merges the code set over images, in two passes. An image's X flags cover
+only the code that ran in its window, so a routine already running when the window
+began shows only its tail (an orphan entry) and other images show other pieces of
+the same code. Pass 1: each page of each region (main, lc1, lc2, hi) holding X flags
+(legal opcodes) gets an identity: its disk placement (full or quarter map, else
+near placement, as the keys use) or else the SHA-256 of its 256 bytes. The union of
+the flags over all images with one identity is kept (a 256-bit set each). Pass 2:
+each image is scanned with its own flags plus the union of each of its pages'
+identities, where the union's opcode is a legal opcode in this image's bytes. scan
+(one image) is not changed. After the merge a routine row with 0 bytes whose ram
+and bank also have a row with bytes (exactly one) is dropped, and its edges go to
+that row.
+
 Standard library only; uses reach (view and tracer), iosites (kinds), oplist
 (lists), op6502, coverage and provenance (disk coordinates), zpuse, loadmap, kb.
 """
@@ -209,12 +222,15 @@ def trace_static(view, seeds, opts):
             if second.claims.get(pc) in reach.CLAIM_KINDS and legal_at(view, pc)}
 
 
-def build_code_set(views, opts, static):
-    """{(addr, bank): 'obs' or 'static'} for the legal opcodes of the code set."""
+def build_code_set(views, opts, static, extra=None):
+    """{(addr, bank): 'obs' or 'static'} for the legal opcodes of the code set.
+
+    extra ({bank: addresses}) are X flags merged from other images (collect); they
+    count only where the opcode is legal in this image's bytes."""
     code = {}
     for bank in (1, 2):
         view = views[bank]
-        seeds = view.x_seeds()
+        seeds = sorted(set(view.x_seeds()) | set((extra or {}).get(bank, ())))
         for addr in seeds:
             if legal_at(view, addr):
                 code[(addr, bank_of(addr, bank))] = 'obs'
@@ -378,10 +394,10 @@ def find_dispatch(views, code, opts):
     return nodes
 
 
-def scan_image(prefix, opts, static):
+def scan_image(prefix, opts, static, extra=None):
     """{node: Routine} of one image, from its entries and bodies."""
     views = read_views(prefix)
-    code = build_code_set(views, opts, static)
+    code = build_code_set(views, opts, static, extra)
     dispatch_nodes = find_dispatch(views, code, opts)
     entries = collections.defaultdict(set)
     for (addr, bank), _kind in sorted(code.items()):
@@ -464,9 +480,86 @@ def _worker_init(*context):
 
 
 def _scan_job(job):
-    image_id, static = job
+    image_id, static, extra = job
     work, opts, sectors, derived_source, placer, list_rows = _CONTEXT
-    return scan_one(image_id, work, opts, static, sectors, derived_source, placer, list_rows)
+    return scan_one(image_id, work, opts, static, sectors, derived_source, placer, list_rows,
+                    extra)
+
+
+def _pages_job(image_id):
+    work, _opts, sectors, derived_source, placer, _list_rows = _CONTEXT
+    return page_flags(image_id, work, sectors, derived_source, placer)
+
+
+def page_flags(image_id, work, sectors, derived_source, placer):
+    """(image id, [(region, page, identity, mask)]): the legal X flags of each page.
+
+    mask has bit o set for an opcode at offset o of the page. identity is the disk
+    placement of the page (as the keys use: the unique sector of its flagged offsets
+    by the full or quarter map, else near placement) or else the SHA-256 of its bytes."""
+    prefix = os.path.join(work, image_id)
+    views = read_views(prefix)
+    flagged = {}   # (region, page) -> {offsets}
+    for bank in (1, 2):
+        view = views[bank]
+        for addr in view.x_seeds():
+            if legal_at(view, addr):
+                mapped = regions.from_cpu(addr, bank)
+                if mapped:
+                    flagged.setdefault((mapped[0], mapped[1] >> 8), set()).add(mapped[1] & 0xFF)
+    if not flagged:
+        return image_id, []
+    image = provenance.read_regions(prefix)
+    needed = {}
+    for (name, page), offsets in flagged.items():
+        needed.setdefault(name, set()).update(page * 256 + o for o in offsets)
+    hits = provenance.find_sectors(image, sectors)
+    mapping, _transformed = coverage.offset_map_for(
+        hits, {name: sorted(v) for name, v in needed.items()}, derived_source)
+    pages = []
+    for (name, page), offsets in sorted(flagged.items()):
+        sectors_of = set()
+        for o in offsets:
+            spots = set(mapping.get((name, page * 256 + o), ()))
+            if len(spots) == 1:
+                sectors_of.add(next(iter(spots))[:3])
+        base = page << 8
+        data = image[name][base:base + 256]
+        placed = None
+        if len(sectors_of) == 1:
+            placed = next(iter(sectors_of))
+        elif not sectors_of and placer is not None:
+            found = placer.place(data, provenance.code_runs(offsets))
+            placed = found[0] if found else None
+        identity = ('d',) + tuple(placed) if placed else ('h', hashlib.sha256(data).hexdigest())
+        mask = 0
+        for o in offsets:
+            mask |= 1 << o
+        pages.append((name, page, identity, mask))
+    return image_id, pages
+
+
+def merge_pages(results):
+    """{identity: mask}: the union of the masks over all images (order-free)."""
+    union = {}
+    for _image_id, pages in results:
+        for _name, _page, identity, mask in pages:
+            union[identity] = union.get(identity, 0) | mask
+    return union
+
+
+def extra_flags(pages, union):
+    """{bank: addresses}: the union of the X flags of the pages of one image."""
+    extra = {1: set(), 2: set()}
+    for name, page, identity, _mask in pages:
+        mask = union[identity]
+        for o in range(256):
+            if mask >> o & 1:
+                addr = regions.to_cpu(name, page * 256 + o)
+                for bank in ((1,) if name == regions.LC1 else (2,) if name == regions.LC2
+                             else (1, 2)):
+                    extra[bank].add(addr)
+    return extra
 
 
 def coordinate_text(spot):
@@ -489,10 +582,10 @@ def read_list_rows(path):
 
 
 def scan_one(image_id, work, opts, static, sectors, derived_source, placer=None,
-             list_rows=None):
+             list_rows=None, extra=None):
     """(image id, records, edges) of one image, keyed by the key texts of collect."""
     prefix = os.path.join(work, image_id)
-    routines = scan_image(prefix, opts, static)
+    routines = scan_image(prefix, opts, static, extra)
     tags = closure_tags(routines)
 
     places = {}   # node -> (region, offset) of the byte to locate
@@ -616,23 +709,32 @@ def cmd_collect(args):
     ids = zpuse.image_ids(args.work, args.images)
     static_ids = set(zpuse.image_ids(args.work, args.static_images)) \
         if args.static_images else set()
-    jobs = [(image_id, image_id in static_ids) for image_id in ids]
-
-    results = []
+    context = (args.work, opts, sectors, derived_source, placer, list_rows)
     count = max(1, args.jobs)
-    if count > 1 and len(jobs) > 1:
+    pool = None
+    if count > 1 and len(ids) > 1:
         import multiprocessing
-        pool = multiprocessing.Pool(min(count, len(jobs)), _worker_init,
-                                    (args.work, opts, sectors, derived_source, placer, list_rows))
-        try:
+        pool = multiprocessing.Pool(min(count, len(ids)), _worker_init, context)
+    try:
+        # pass 1: the X flags of each page, merged over the pages with one identity
+        if pool:
+            first = pool.map(_pages_job, ids)
+        else:
+            first = [page_flags(image_id, args.work, sectors, derived_source, placer) for image_id in ids]
+        union = merge_pages(first)
+        jobs = [(image_id, image_id in static_ids, extra_flags(pages, union))
+                for image_id, pages in first]
+        # pass 2: each image with its own flags plus the union of its pages
+        if pool:
             results = pool.map(_scan_job, jobs)
-        finally:
+        else:
+            results = [scan_one(image_id, args.work, opts, static, sectors, derived_source,
+                                placer, list_rows, extra)
+                       for image_id, static, extra in jobs]
+    finally:
+        if pool:
             pool.close()
             pool.join()
-    else:
-        results = [scan_one(image_id, args.work, opts, static, sectors, derived_source,
-                           placer, list_rows)
-                   for image_id, static in jobs]
     return write_outputs(args, disk_order, results)
 
 
@@ -665,6 +767,24 @@ def write_outputs(args, disk_order, results):
                      str(nbytes), str(len(variants)),
                      str(len({rec[0] for rec in recs})), rep[0],
                      ','.join(own) or '-', ','.join(tags) or '-'] + list(hand_values)
+    # a 0-byte variant (a JSR target with no code in some image) next to a row with bytes
+    by_spot = collections.defaultdict(list)
+    for key, row in rows.items():
+        by_spot[(row[1], row[2])].append(key)
+    moved = {}
+    for key, row in sorted(rows.items()):
+        if row[5] == '0':
+            full = [k for k in by_spot[(row[1], row[2])] if rows[k][5] != '0']
+            if len(full) == 1:
+                moved[key] = full[0]
+    for key in moved:
+        del rows[key]
+    merged = collections.defaultdict(set)
+    for (src, kind, to), imgs in edge_images.items():
+        if src in moved:
+            continue
+        merged[(src, kind, moved.get(to, to))] |= imgs
+    edge_images = merged
     stale = 0
     for key, row in existing.items():
         if key not in rows and any(v != '-' for v in row[11:15]):
@@ -707,7 +827,12 @@ def build_parser():
     common(scan)
     scan.set_defaults(func=cmd_scan)
 
-    col = sub.add_parser('collect', help='write routines.tsv and calls.tsv')
+    col = sub.add_parser('collect', help='write routines.tsv and calls.tsv',
+                         description='Scans the images in two passes: the X flags of pages '
+                         'with one identity (disk placement, else the SHA-256 of the page) '
+                         'are merged over all images, then each image is scanned with its own '
+                         'flags plus that union. A 0-byte routine row beside a row with '
+                         'bytes at the same ram and bank is dropped.')
     col.add_argument('--work', required=True, metavar='DIR',
                      help='directory of images (ID.ram, ID.lc, ID.acc)')
     col.add_argument('--kb', required=True, metavar='DIR', help='knowledge-base directory')
