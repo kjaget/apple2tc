@@ -15,13 +15,15 @@ says") and the files its task lists under *Reads*, and nothing else.
 
 Measured while writing this plan (2026-12-17) unless a note is named.
 
-* **The work directories of P5-P7 are gone.** `/home/ubuntu/eos` has
-  `p3-work` and `p4-work` only: no `p6-work` (the 37,729 images, the explored
-  states `x`, `xf`, `xs`) and no `p7-work`. `p4-work/work` still holds the 436
-  recording images. `analysis/make-images.sh` rebuilds those from
-  `images.tsv`. The explored states cannot be restored, but every explored run
-  with new code is in `explore.tsv` as a root and a key path (1,107 rows in
-  sets `x` and `s`, 457 of them not a prefix of another).
+* **The work directories are on two machines.** `p3-work` and `p4-work` were
+  on the machine where this plan was written; `p6-work` (the 37,729 images,
+  the explored states `x`, `xf`, `xs`) and `p7-work` are on the machine that
+  runs P8 (the user said so on 2026-12-17). T0 copies `p3-work` and `p4-work`
+  over; `p4-work/work` holds the 436 recording images, and
+  `analysis/make-images.sh` rebuilds them if the copy is missing. P8 does not
+  restore explored states (they may come from another build); every explored
+  run with new code is in `explore.tsv` as a root and a key path (1,107 rows
+  in sets `x` and `s`, 457 of them not a prefix of another).
 * **An explored path can be replayed from power-on.** `explore.py root` stops
   at the last stamp + 1; `run` gives a child its key at parent polls + 1 and
   stops at parent polls + 2 (read in `explore.py`). So a path of n keys from a
@@ -143,14 +145,17 @@ The coordinator pastes this section into every prompt, with the task section.
    then stop and report.
 8. Run only the test files your task names, as `bash tests/<file> $B`.
    Knowledge-base tasks run `decoded/eos/kb/check-disks.sh` (three `OK` lines).
-9. Paths. `$B=/home/ubuntu/eos/apple2tc/cmake-build-debug`.
-   `$A2=/home/ubuntu/eos/apple2tc/cmake-build-release/tools/a2run/a2run`.
-   `$WORK=/home/ubuntu/eos/p8-work` (your scratch is `$WORK/tN`).
-   `$IMGDIR=$WORK/img/work` (the 436 recording images; read only).
+9. Paths. `$ROOT` is the directory that holds `apple2tc`, `EOS_Crack` and the
+   work directories (the coordinator gives its value; it differs between
+   machines and users, so never write a home directory into a file you
+   commit). `$B=$ROOT/apple2tc/cmake-build-debug`.
+   `$A2=$ROOT/apple2tc/cmake-build-release/tools/a2run/a2run`.
+   `$WORK=$ROOT/p8-work` (your scratch is `$WORK/tN`).
+   `$IMGDIR` (the 436 recording images; read only; T0 sets it and the coordinator gives its value).
    `KB=decoded/eos/kb`. `$PK=decoded/eos` (the `.pkeys` files).
-   `$IMG=d1=/home/ubuntu/eos/EOS_Crack/d1_boot.dsk
-   d2=/home/ubuntu/eos/EOS_Crack/d2_archive.dsk
-   d3=/home/ubuntu/eos/EOS_Crack/d3_mission.dsk`.
+   `$IMG=d1=$ROOT/EOS_Crack/d1_boot.dsk
+   d2=$ROOT/EOS_Crack/d2_archive.dsk
+   d3=$ROOT/EOS_Crack/d3_mission.dsk`.
 10. Many runs at once: at most `-j 8`, inside `systemd-run --user --scope -p
     MemoryMax=32G -p MemorySwapMax=0`.
 11. Commit message: the first line the task gives; end with the attribution
@@ -337,9 +342,30 @@ must not declare either.
 
 ### T0 (coordinator): preparation
 
+0. The user copies `p3-work` and `p4-work` to `$ROOT` on this machine before
+   the run and pulls the branch that holds this plan. Set `$ROOT`; check that
+   `$ROOT/p3-work`, `$ROOT/p4-work` and `$ROOT/EOS_Crack` exist and that
+   `git log -1` shows the commit that has this plan. If not, stop and ask.
 1. Build `cmake-build-debug` and `cmake-build-release`; `$WORK`, `$WT`.
-2. `KB/analysis/make-images.sh $WORK/img`; check 436 images, 435 with `.acc`
-   (`I68cd04b8` has none, as in P7).
+   The build must be from the checked-out commit, not an older one.
+1a. Absolute paths from the other user. The copied directories were written
+   under another home directory. Find the paths:
+   `grep -rIn /home/ $ROOT/p3-work $ROOT/p4-work | grep -v "$ROOT" | cut -c1-200 | head -50`, and the same for `$ROOT/p6-work $ROOT/p7-work` (only to see; P8 reads
+   neither). `p4-work/work` holds the images, so also run
+   `grep -rIl /home/ $ROOT/p4-work/work | head` for text files among the
+   images. Remove every hit that is not your own `$ROOT`: for
+   a text file, `sed -i "s#/home/OLDUSER/eos#$ROOT#g" FILE` (OLDUSER is the name in the
+   hit); if a hit is in a
+   binary file (a state or an image), do not edit it, do step 2 instead for
+   that directory. Run the grep again: the output must be empty of other
+   users' paths. Report the files you changed.
+2. If `$ROOT/p4-work/work` has 436 images and 435 `.acc` files, point
+   `$IMGDIR` there (`ln -s $ROOT/p4-work/work $WORK/img-work`, `$IMGDIR=$WORK/img-work`). Otherwise
+   `KB/analysis/make-images.sh $WORK/img` with `$IMGDIR=$WORK/img/work` (it reads `EOS_DISK_DIR`; set it to
+   `$ROOT/EOS_Crack`); check 436 images, 435 with `.acc` (`I68cd04b8` has
+   none, as in P7). Check one image: `a2run` runs it for 100 frames with the
+   same screen hash as the one `make-images.sh` makes (build one in
+   `$WORK/t0` and compare); if the hashes differ, use the rebuilt images.
 3. After wave 1: rebuild `cmake-build-release` with T1 merged.
 
 ### T1 (sonnet): probe atoms `frame` and `cycles`
@@ -689,8 +715,9 @@ the P8 section of the parent plan.
 * **The scene probe on generated C.** `cycles` differs there (per block) and
   the install sites are not block heads (`docs/probes.md`); P8 logs in
   `a2run` only.
-* **Rebuilding the explored images** (36,000) and `access.tsv` from them. The
-  scene runs replay the paths from power-on; no task needs the images.
+* **Using the explored images** (36,000) in `p6-work` and `access.tsv`. They
+  are on the run machine but may be from another build. The scene runs replay
+  the paths from power-on; no task needs the images.
   `storewatch.py` sites come from the recording images only, so a store that
   runs only in explored states is not watched (T8 says if a hooked routine
   shows signs of one).
