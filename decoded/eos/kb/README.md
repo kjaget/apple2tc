@@ -386,6 +386,7 @@ Names of places, added by hand (P2 T14). `key` is `disk:track:sector:offset`.
 `graphic`. `confidence` is one of the four levels of the rules above. Each row
 needs an `evidence` that says how to see it again. The file has 46 rows after
 P3 T21.
+Code with no disk location is keyed `ram:ADDR:BANK:HASH`, the key of `routines.tsv` (P7).
 
 ### dispatch.tsv, routines.tsv, calls.tsv (P7 T6)
 
