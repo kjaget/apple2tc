@@ -76,6 +76,7 @@ Measured while writing this plan (2026-12-16) unless a note is named.
 | T1 | `routines.py`: routines, call graph, tags | sonnet | T0 | 1 |
 | T1b | Patched pages in `routines.py` and `kbquery.py` (added after review) | sonnet | T1, T6 run 1 | 2b |
 | T1c | Code set merged over images in `routines.py` (added after review) | sonnet | T1b, T8 run 1 | 3b |
+| T1d | Orphans inside another body in `routines.py` (added after review) | sonnet | T1c, T8 run 2 | 3c |
 | T2 | `view.py dis`: listing with symbols and op lists | haiku | T0 | 1 |
 | T3 | `kbquery.py`: symbol files and routine dossiers | haiku | T0 | 1 |
 | T4 | `vardiff.py`: RAM changes per action over explored runs | haiku | T0 | 1 |
@@ -457,6 +458,39 @@ $B`.
 `re: routines.py collect merges the code set over images (P7 T1c)`.
 
 Then T6 reruns steps 2-5 and T8 reruns steps 1-4 with a new sample (seed 8).
+
+### T1d (sonnet): orphans inside another body (added after review)
+
+Added after T8's second sample (seed 8, after T1c): 8 of 25 failed, all
+`orphan` entries whose code another routine's body already holds: 4 tails after
+an op list's `FF` (`ram:D71E` inside `D6E5`, `ram:EC94` a lone `RTS` of `EC91`)
+and 4 loop heads or branch targets (`ram:DF09` inside `DEF6`, `ram:E951` inside
+`E939`). Most are pages with no disk placement, keyed by their bytes; their data
+bytes differ between images, so T1c's merge does not join them.
+
+**Reads:** `tools/re/routines.py`; `tests/re-routines-test.sh`.
+
+1. After pass 2 of `collect`, record for every body the instruction starts it
+   holds, as (key of the page identity or address and bank, address,
+   instruction bytes). An entry whose kinds are only `orphan` is dropped when
+   another routine's body, in any image, holds an instruction start at the same
+   address and bank with the same instruction bytes. Its images and edges go to
+   that routine (the one with the lowest key if several); edges into the
+   dropped row go there too.
+2. Entries of other kinds (`jsr`, `dispatch`, `vector`, `given`) are kept even
+   when inside another body (shared tails stay routines).
+3. Test: an orphan tail after a `BRK` list held by another image's body, and an
+   orphan loop head inside a body, each in a page whose other bytes differ
+   between the two images; both dropped and merged. A `jsr` entry inside
+   another body is kept. `-j 1` equals `-j 2`.
+
+Checks: `bash tests/re-routines-test.sh $B`; `bash tests/re-kbquery-test.sh
+$B`.
+
+**Commit:** `routines.py`, the test, the doc bullet if it changes;
+`re: routines.py collect drops orphans inside another body (P7 T1d)`.
+
+Then T6 reruns steps 2-5 and T8 reruns steps 1-4 with a new sample (seed 9).
 
 ### T2 (haiku): `view.py dis`
 
