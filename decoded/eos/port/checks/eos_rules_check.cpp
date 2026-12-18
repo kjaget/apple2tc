@@ -1,3 +1,4 @@
+#include <array>
 #include <algorithm>
 #include <cstdint>
 #include <fstream>
@@ -6,13 +7,21 @@
 #include <string>
 #include <vector>
 
+#include "../game/activities/Activities.hpp"
 #include "../game/construction/Construction.hpp"
+#include "../game/opponents/Opponents.hpp"
+#include "../game/scoring/Scoring.hpp"
 #include "../game/finance/Finance.hpp"
+#include "../game/settlement/Settlement.hpp"
 
 namespace {
 
+namespace activities = eos::game::activities;
 namespace construction = eos::game::construction;
 namespace finance = eos::game::finance;
+namespace opponents = eos::game::opponents;
+namespace scoring = eos::game::scoring;
+namespace settlement = eos::game::settlement;
 using eos::model::Megacredits;
 
 struct Row {
@@ -186,9 +195,68 @@ bool check_construction_row(const Row &row) {
   return success ? station.anchors.size() == before_count + 1 : true;
 }
 
+bool check_probe_row(const Row &row) {
+  const auto input = bytes(row.inputs);
+  const auto output = bytes(row.outputs);
+  activities::ActivityService service;
+  std::array<activities::Probe, activities::kProbeCapacity> probes;
+  for (auto &probe : probes) {
+    probe.owner = activities::kFreeRecord;
+  }
+  finance::BankAccount account;
+  account.cash = money(little_u32(input, 2));
+  const auto result = service.launch_probe(
+      probes, account, input[0], 2, 0, input[6] == 0 ? 1 : input[6]);
+  return static_cast<bool>(result) == (output[0] != 0) &&
+         result.account.cash.ticks() == little_u32(output, 1) &&
+         (result.error != activities::ActivityError::kNoFreeRecord);
+}
+
+bool check_settlement_row(const Row &row) {
+  const auto input = bytes(row.inputs);
+  const auto output = bytes(row.outputs);
+  settlement::SettlementState state;
+  auto &player = state.players[0];
+  player.account.cash = money(little_u32(input, 1));
+  player.account.savings = money(little_u32(input, 5));
+  player.account.loans = money(little_u32(input, 9));
+  struct NoDrawRng final : settlement::RuleRng {
+    std::uint32_t next(std::uint32_t, const char *) override { return 0; }
+  } rng;
+  settlement::SettlementService service;
+  service.settleQuarter(state, rng);
+  return player.account.cash.ticks() == little_u32(output, 0) &&
+         player.account.savings.ticks() == little_u32(output, 4) &&
+         player.account.loans.ticks() == little_u32(output, 8) &&
+         player.last_quarter_cash.ticks() == little_u32(output, 12);
+}
+
+bool check_scoring_row(const Row &row) {
+  const auto input = bytes(row.inputs);
+  const auto output = bytes(row.outputs);
+  std::array<scoring::Score, 4> scores;
+  for (std::size_t player = 0; player < scores.size(); ++player) {
+    scores[player] = {
+        little_u16(input, 1 + player * 4),
+        little_u16(input, 3 + player * 4)};
+  }
+  const scoring::MissionGoal goal{
+      little_u16(input, 17), little_u16(input, 19), 0};
+  return scoring::ScoringService{}.find_winner(scores, goal).bits == output[0];
+}
+
 bool run_row(const Row &row) {
   if (row.operation == "bank-deposit") {
     return check_finance_row(row);
+  }
+  if (row.operation == "launch-probe") {
+    return check_probe_row(row);
+  }
+  if (row.operation == "roll-player-accounts") {
+    return check_settlement_row(row);
+  }
+  if (row.operation == "find-mission-winner") {
+    return check_scoring_row(row);
   }
   return check_construction_row(row);
 }
@@ -270,6 +338,74 @@ bool invariant_checks(std::string &failed_label) {
   return true;
 }
 
+class TraceObserver final : public settlement::SettlementObserver {
+ public:
+  void settlementStep(settlement::SettlementStep step) override {
+    steps.push_back(step);
+  }
+  std::vector<settlement::SettlementStep> steps;
+};
+
+struct CheckingRng final : public settlement::RuleRng {
+  std::uint32_t next(std::uint32_t bound, const char *rule) override {
+    ++draws;
+    expected_rule = std::string(rule);
+    if (bound == 0) {
+      valid = false;
+    }
+    return 0;
+  }
+  std::size_t draws{};
+  bool valid{true};
+  std::string expected_rule;
+};
+
+bool subsystem_checks(std::string &failed_label) {
+  TraceObserver trace;
+  CheckingRng rng;
+  settlement::SettlementState state;
+  settlement::SettlementService service(&trace);
+  service.settleQuarter(state, rng);
+  constexpr std::array<settlement::SettlementStep, 14> expected{
+      settlement::SettlementStep::kAccounts,
+      settlement::SettlementStep::kStationBonuses,
+      settlement::SettlementStep::kColonySupply,
+      settlement::SettlementStep::kMissionPoints,
+      settlement::SettlementStep::kTechnologies,
+      settlement::SettlementStep::kChargeRanking,
+      settlement::SettlementStep::kUsePercent,
+      settlement::SettlementStep::kIncome,
+      settlement::SettlementStep::kResearchRolls,
+      settlement::SettlementStep::kTechnologyLevels,
+      settlement::SettlementStep::kSponsors,
+      settlement::SettlementStep::kUpkeep,
+      settlement::SettlementStep::kPriceRises,
+      settlement::SettlementStep::kAdvanceAndDeliveries};
+  if (trace.steps != std::vector<settlement::SettlementStep>(
+                         expected.begin(), expected.end()) ||
+      state.quarter != 1 || !rng.valid) {
+    failed_label = "settlement/fixed-order";
+    return false;
+  }
+
+  std::array<activities::ShuttleMission, activities::kMissionCapacity> missions;
+  activities::LoadMissionCommand illegal{0, 1, 2, 0, money(500), 0};
+  opponents::PlayerTurnService turns;
+  finance::BankAccount account;
+  account.cash = money(100);
+  const auto human = turns.act_human(missions, account, illegal);
+  const auto draws_before_ai = rng.draws;
+  const auto ai = turns.act_computer(missions, account, illegal, rng);
+  if (human.error != ai.error ||
+      human.error != activities::ActivityError::kInvalidMission ||
+      rng.draws != draws_before_ai + 1 ||
+      rng.expected_rule != "opponent:legal-action") {
+    failed_label = "opponents/shared-legality";
+    return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -280,13 +416,23 @@ int main(int argc, char **argv) {
     }
   }
   std::size_t passed = 0;
+  const bool t5_filter =
+      filter.find("activities") != std::string::npos ||
+      filter.find("settlement") != std::string::npos ||
+      filter.find("opponents") != std::string::npos ||
+      filter.find("events") != std::string::npos ||
+      filter.find("scoring") != std::string::npos;
   for (const auto &row : read_rows()) {
     const bool selected =
         (row.operation == "bank-deposit" &&
          filter.find("finance") != std::string::npos) ||
         ((row.operation == "place-module" ||
           row.operation == "list-module") &&
-         filter.find("construction") != std::string::npos);
+         filter.find("construction") != std::string::npos) ||
+        (t5_filter &&
+         (row.operation == "launch-probe" ||
+          row.operation == "roll-player-accounts" ||
+          row.operation == "find-mission-winner"));
     if (!selected) {
       continue;
     }
@@ -303,6 +449,13 @@ int main(int argc, char **argv) {
   if (filter.find("construction") != std::string::npos) {
     std::string failed;
     if (!invariant_checks(failed)) {
+      std::cerr << failed << ": failed\n";
+      return 1;
+    }
+  }
+  if (t5_filter) {
+    std::string failed;
+    if (!subsystem_checks(failed)) {
       std::cerr << failed << ": failed\n";
       return 1;
     }
