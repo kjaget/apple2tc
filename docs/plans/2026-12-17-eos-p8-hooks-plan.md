@@ -1,7 +1,7 @@
 # P8: high-level hooks, scenes and screens (detailed steps)
 
-Status (2026-12-18): in progress. T0-T8 done and merged (waves 1-3); stopped
-before T9 at the user's request. Results so far in section 7; changes made to
+Status (2026-12-18): in progress. T0-T9 done and merged (waves 1-4); stopped
+before T10 at the user's request. Results so far in section 7; changes made to
 this plan after the review are marked "(changed after the review, 2026-12-18)".
 
 This expands phase P8 of the
@@ -614,8 +614,8 @@ section 2.3; `view.py dis --help`, `kbquery.py --help`.
    `explore.py keys --polls P0` (P0 from the root's `roots.tsv` `stop`).
    Check each row: its target appears in the run's last segment; count those
    that do not. (Changed after the review, 2026-12-18, from T7's results:
-   33 and 34 appear only as a `select` row with `op=33` or `op=34`, not as a
-   screen call; 49 appears as `49 01` (op 49 with argument 1), never `49 00`;
+   33 and 34 are never drawn with argument 0: they appear as a `select` row
+   with `op=33` or `op=34` and as the handler call `33 01` or `34 01`; 49 appears as `49 01` (op 49 with argument 1), never `49 00`;
    70-73 draw their sub-screen (35, 36, 37, 38) after the target in the same
    segment. Only `t7-49` has pokes: root `eos_menu_0` count 212, bytes in
    language-card bank 1 of `$D000`.)
@@ -638,6 +638,12 @@ One task per group. Each writes `KB/notes/scenes-<group>.md` and nothing else.
 | Task | Group | Screen ops |
 | --- | --- | --- |
 | T10 | `start` (start, turn, top bar, View) | 30 31 33 34 39 3A 3B 49 57 5B 5C 61 68 69 6F 70 71 72 73 76 77 |
+
+(Added after the review, 2026-12-18, from T9: op 39 is kind `draw` in
+`drawops.tsv` (`menu_bar`), so no `screen` column names it; choose its scene
+from the `calls` column (`menu_bar`, 473 rows). Ops 38, 42, 44 and 49 are
+never a row's `screen` either, because another screen comes first in their
+segments; choose them from `screens` (10, 12, 2 and 1 rows).)
 | T11 | `construction` | 35 37 40 41 42 44 45 47 48 |
 | T12 | `activities` (activities, finance) | 36 38 50 51 52 53 56 64 65 66 6A 6B 6C 6E |
 
@@ -758,10 +764,11 @@ the P8 section of the parent plan.
 * **The platform interface of P9.3.** The draw-call names of `drawops.tsv`
   are a start for it; designing the interface is P9's.
 
-## 7. Results (partial, 2026-12-18: T0-T8)
+## 7. Results (partial, 2026-12-18: T0-T9)
 
 Run on the second machine. Stopped after wave 3 at
-the user's request; T9-T15 not started. Waves 2 and 3 ran together: T8 needs
+the user's request, then T9 alone (wave 4) at the user's request; T10-T15 not
+started. Waves 2 and 3 ran together: T8 needs
 only T5 and T6, and touches no file of T7.
 
 ### Commits
@@ -776,6 +783,7 @@ only T5 and T6, and touches no file of T7.
 | T5 | `daef927` | `drawops.tsv`, `analysis/scene.probe`, `notes/presentation.md` 1-2 |
 | T8 | `a19d523` | `scene.probe` hooks, `presentation.md` 3-4 |
 | T7 | `e0add3f` | `scene-paths.tsv`, `notes/scene-paths.md` |
+| T9 | `44d9169` | `scenes.tsv`, `README.md` |
 
 T6 commits nothing; its outputs are in `$WORK/t6` (`writers.tsv`, the 8 run
 logs, `storewatch.probe`).
@@ -838,18 +846,32 @@ logs, `storewatch.probe`).
   a cargo module in an advanced station (not tried). Coordinator check: the
   route to 77, replayed independently, ends `D 77 00`.
 
+* **T9.** Runs: 8 recordings, 457 explore paths (321 `x`, 136 `s`, as
+  expected), 12 `scene-paths.tsv` rows; 0 failures, 0 dropped ops. Gate
+  `x-m06-761`: `screen_36 a=00` after its last key. `t7-49`: root built with
+  `explore.py root --max-frames 500000` (the default 6,000 frames is too few
+  for 212 keys of `eos_menu_0`), P0 = 417615. All 12 targets in the last
+  segment (33 and 34 as `xx 01` and a selection, by design). `scenes.tsv`:
+  945 rows from 76,213 segments, 613 KB; twice identical. Rows whose
+  `screen` names each screen op: all but 38, 42, 44, 49 and 39 have at least
+  one; 38, 42, 44, 49 appear in `screens` (10, 12, 2, 1 rows) and 39 is kind
+  `draw` (473 rows call it). In the 478 decoded logs: `tone` (op 06) 10,017
+  rows in 453 logs, `tune` 3,214 rows in all 477 runs; the start-up hooks
+  print in every run (`tpic` 64, `ttl` 228, `lrclr` 1, `lrcopy` 3, `txtclr` 1
+  per run).
+
 ### Exit criteria so far
 
 1. Suite: `Success!` before wave 1, after wave 1 (all four new tests pass)
-   and after waves 2-3 (`$WORK/wave0-suite.log`, `wave1-suite.log`,
-   `wave2-suite.log`).
+   after waves 2-3 and after T9 (`$WORK/wave0-suite.log`, `wave1-suite.log`,
+   `wave2-suite.log`, `wave4-suite.log`).
 2. `check-disks.sh`: three `OK` after every merge.
 3. Deterministic: `storewatch.py probe` twice identical (T6); `--hash-frames`
-   of `eos` identical with and without `scene.probe` (T5, T8). `scenelog.py
-   scenes` twice: T9, not run.
+   of `eos` identical with and without `scene.probe` (T5, T8); `scenelog.py
+   scenes` twice identical (T9). Met.
 4. `drawops.tsv`: every op of the T5 rule has a row; 0 size mismatches. Met.
 5. `writers.tsv`: 40 of 40 rows decided. Met.
-6. Sound: op 06 and `tune` hooks exist and print in the T8 runs; the counts in
-   the scene logs are T9's.
-7, 8. Not started (T9-T14).
+6. Sound: op 06 (`tone`) 10,017 rows and `tune` 3,214 rows in the T9 scene
+   logs. Met.
+7, 8. Not started (T10-T14).
 9. The grep over `tools tests lib include` since `607cf01` prints nothing.
