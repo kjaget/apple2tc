@@ -638,14 +638,14 @@ One task per group. Each writes `KB/notes/scenes-<group>.md` and nothing else.
 | Task | Group | Screen ops |
 | --- | --- | --- |
 | T10 | `start` (start, turn, top bar, View) | 30 31 33 34 39 3A 3B 49 57 5B 5C 61 68 69 6F 70 71 72 73 76 77 |
+| T11 | `construction` | 35 37 40 41 42 44 45 47 48 |
+| T12 | `activities` (activities, finance) | 36 38 50 51 52 53 56 64 65 66 6A 6B 6C 6E |
 
 (Added after the review, 2026-12-18, from T9: op 39 is kind `draw` in
 `drawops.tsv` (`menu_bar`), so no `screen` column names it; choose its scene
 from the `calls` column (`menu_bar`, 473 rows). Ops 38, 42, 44 and 49 are
 never a row's `screen` either, because another screen comes first in their
 segments; choose them from `screens` (10, 12, 2 and 1 rows).)
-| T11 | `construction` | 35 37 40 41 42 44 45 47 48 |
-| T12 | `activities` (activities, finance) | 36 38 50 51 52 53 56 64 65 66 6A 6B 6C 6E |
 
 **Reads:** sections 3.4 and 3.5 (`screens.tsv`); the rows of `KB/scenes.tsv`
 whose `screens` holds one of the group's ops; `scenelog.py segment` output for
