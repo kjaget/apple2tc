@@ -1,0 +1,86 @@
+op	name	kind	args	confidence	evidence	comment
+00	set_colours	draw	c:x8	inferred	ops.tsv op 00 (routine 94EB)	sets the colours $54/$55 used by the later draw ops (01, 02, 03, 0C, 0D, 22)
+01	fill_rect	draw	x1:u16,y1:u8,x2:u16,y2:u8	inferred	ops.tsv op 01 (routine 9522)	fills a hi-res rectangle with the colours of 00
+02	xor_rect	draw	x1:u16,y1:u8,x2:u16,y2:u8	inferred	ops.tsv op 02 (routine 959A)	EORs a rectangle: the selection box, drawn and erased
+03	frame_rect	draw	x1:u16,y1:u8,x2:u16,y2:u8,flag:x8	inferred	read routine 963A: view.py dis --image Icf9ed653 --from 963A --to 96A4; first 6 args are copied over the arguments of an op 01 at $9653, byte 7 is tested with BMI at $964E	draws a rectangle outline (four edges); bit 7 of flag chooses the path (see ops.tsv)
+05	draw_top_screens	control	x:x8	inferred	ops.tsv op 05 (routine 96A5)	x is not read; runs a constant list that draws the top screens
+06	tone	sound	count:u8,d1:u8,d2:u8	inferred	ops.tsv op 06 (routine 96B3)	toggles the speaker count times with a delay d1 x d2; skipped when $1F = 0
+07	draw_screen_60	control	x:x8	inferred	ops.tsv op 07 (routine 96DF)	runs the op in $60 (the current screen) with argument 0, i.e. redraws the current screen
+08	menu_loop	control	-	inferred	ops.tsv op 08 (routine 975C)	the input loop; never returns, so no length; its selections show as S lines
+09	set_slot	slot	s:u8,x:u8,y:u8,w:u8,h:u8,dx:u8,dy:u8,grid:x8,op:x8	inferred	ops.tsv op 09 (routine 9A63)	defines slot s (rectangle, grid, handler op; $FF = off); ops.tsv gives the layout, field widths of x y w h dx dy are not checked here
+0A	set_selection	slot	x1:u16,y1:u8,x2:u16,y2:u8,slot:u8,cell:x8	inferred	ops.tsv op 0A (routine 9A76)	sets the selection box and the selected slot and cell
+0B	show_selection	draw	-	inferred	ops.tsv op 0B (routine 99BD)	XORs the selection box
+0C	clear_panel_c	draw	-	inferred	ops.tsv op 0C (routine 9AA5)	fills a fixed rectangle (panel) and turns slot 10 off
+0D	clear_panel_d	draw	-	inferred	ops.tsv op 0D (routine 9ACD)	fills a fixed rectangle (panel) and turns slots 7, 8, 9 off
+14	get_list_item	text	list:u8,item:u8	inferred	ops.tsv op 14 (routine 9F28)	selects item of list for 15; draws nothing itself
+15	print_item	text	-	inferred	ops.tsv op 15 (routine 9F65)	draws the string at $0FC0 at the text position
+16	text_at	text	x:u16,y:u8	observed	ops.tsv op 16 (routine 9F81); scene.probe on eos_menu_2 (presentation.md 1): the T line x,y equal the last 16/17 position	sets the text position (x in pixels)
+17	text_at_down	text	x:u16,dy:u8	observed	ops.tsv op 17 (routine 9F8C); scene.probe on eos_menu_2 (presentation.md 1): the T line x,y equal the last 16/17 position	sets the text position: x, and y = y + dy
+18	print_str	text	p:a16	inferred	ops.tsv op 18 (routine 9F9A)	draws the length-prefixed string at p
+19	print_str_right	text	p:a16	inferred	ops.tsv op 19 (routine A03E)	as 18, right-aligned at the text x
+1A	print_num	number	p:a16,n:u8	inferred	ops.tsv op 1A (routine A135)	prints the (n+1)-byte big-endian number at p in decimal
+1B	print_num_d1	number	p:a16	inferred	ops.tsv op 1B (routine A14F)	prints a 4-byte number with one decimal
+1C	print_str_centre	text	p:a16	inferred	ops.tsv op 1C (routine A049)	as 18, centred on the text x
+1D	print_num_right	number	p:a16,n:u8	inferred	ops.tsv op 1D (routine A168)	as 1A, right-aligned
+1E	print_num_d1_right	number	p:a16	inferred	ops.tsv op 1E (routine A184)	as 1B, right-aligned
+1F	print_item_wrap	text	list:u8,item:u8	inferred	ops.tsv op 1F (routine A056)	prints a list item word by word with wrapping
+20	build_picture	draw	m:u8,s:u8	inferred	ops.tsv op 20 (routine A48E)	builds a bitmap in $0680-$07FF from module record m; draw_picture ops show it
+21	draw_picture	draw	xbyte:u8,y:u8	inferred	ops.tsv op 21 (routine A6B3)	copies the $0680 bitmap to the hi-res screen
+22	draw_picture_colour	draw	xbyte:u8,y:u8	inferred	ops.tsv op 22 (routine A6FD)	as 21, masked with the row colour
+23	draw_icon	draw	n:x8	inferred	ops.tsv op 23 (routine A3D0)	draws icon n at the text position ($FF = none)
+24	print_record_str	text	a:u8,b:u8	inferred	ops.tsv op 24 (routine A783)	loads a record and prints a string of it
+25	print_quarter	text	q:u8,n:u8	inferred	ops.tsv op 25 (routine A7AE)	prints a season word and a number
+26	blit	draw	xbyte:u8,y:u8,w:u8,h:u8,p:a16	inferred	ops.tsv op 26 (routine A7E1)	copies h rows of w bytes from p to the hi-res screen
+30	screen_30	screen	a:x8	inferred	ops.tsv op 30 (routine B7B8)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+31	screen_31	screen	a:x8	inferred	ops.tsv op 31 (routine AA2C)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+33	screen_33	screen	a:x8	inferred	ops.tsv op 33 (routine AC4A)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+34	screen_34	screen	a:x8	inferred	ops.tsv op 34 (routine AD58)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+35	screen_35	screen	a:x8	inferred	ops.tsv op 35 (routine AE30)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+36	screen_36	screen	a:x8	inferred	ops.tsv op 36 (routine B063)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+37	screen_37	screen	a:x8	inferred	ops.tsv op 37 (routine B22C)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+38	screen_38	screen	a:x8	inferred	ops.tsv op 38 (routine B3F0)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+39	menu_bar	draw	n:x8	inferred	ops.tsv op 39 (routine B50E)	draws or clears the top bar and sets slots 0-4; kind draw, not screen, because n 0 clears
+3A	screen_3A	screen	a:x8	inferred	ops.tsv op 3A (routine B5B3)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+3B	screen_3B	screen	a:x8	inferred	ops.tsv op 3B (routine B6B3)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+3C	print_str_wrap	text	p:a16	inferred	ops.tsv op 3C (routine A0A5)	as 18 with word wrap
+3D	print_num_bcd	number	p:a16	inferred	ops.tsv op 3D (routine A19F)	prints a number from its digit expansion by nested 18
+40	screen_40	screen	a:x8	inferred	ops.tsv op 40 (routine D100)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+41	screen_41	screen	a:x8	inferred	ops.tsv op 41 (routine D338)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+42	screen_42	screen	a:x8	inferred	ops.tsv op 42	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+43	alias_36	screen	a:x8	inferred	ops.tsv op 43 (routine DF35)	sets $60 = 43 and draws (alias of 36 per ops.tsv)
+44	screen_44	screen	a:x8	inferred	ops.tsv op 44 (routine DF4A)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+45	screen_45	screen	a:x8	inferred	ops.tsv op 45 (routine D7F1)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+46	draw_46	draw	-	hypothesis	ops.tsv op 46 (routine DA1A)	walks the grid at $F2A0 and patches coordinates; draw is a guess from that (ops.tsv)
+47	screen_47	screen	a:x8	inferred	ops.tsv op 47 (routine DAB2)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+48	screen_48	screen	a:x8	inferred	ops.tsv op 48 (routine DE8A)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+49	screen_49	screen	a:x8,b:x8	inferred	ops.tsv op 49 (routine E10F)	screen op with a second argument
+50	screen_50	screen	a:x8	inferred	ops.tsv op 50 (routine D42B)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+51	screen_51	screen	a:x8	inferred	ops.tsv op 51 (routine D601)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+52	screen_research	screen	a:x8	inferred	ops.tsv op 52 (routine D79A)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+53	screen_53	screen	a:x8	inferred	ops.tsv op 53 (routine D955)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+56	screen_56	screen	a:x8	inferred	ops.tsv op 56 (routine DB6E)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+57	screen_income_summary	screen	a:x8	inferred	ops.tsv op 57 (routine DDD9)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+58	print_record_58	text	-	inferred	ops.tsv op 58 (routine A82E)	prints a record string with 18 if $F3D8 is not negative
+5A	ask_choice	text	a:x8	hypothesis	ops.tsv op 5A	prints a string (op 18, argument + 6) until key 38 or 39; ops.tsv class is input
+5B	screen_start	screen	a:x8	inferred	ops.tsv op 5B	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+5C	screen_missions	screen	a:x8	inferred	ops.tsv op 5C	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+60	init_screens	control	a:x8	inferred	ops.tsv op 60 (routine E100, d3 track $10); fixed 2 (observed in traces, LDY #2); argument not read further	runs a chain of 10 JSRs that set up the screens; ops.tsv class control, kept as control, argument meaning not known
+61	screen_who_winning	screen	a:x8	inferred	ops.tsv op 61 (routine E725)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+63	text_63	text	-	inferred	ops.tsv op 63 (routine ED29)	a list that draws strings (18, 15)
+64	screen_64	screen	a:x8	inferred	ops.tsv op 64 (routine E291)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+65	screen_65	screen	a:x8	inferred	ops.tsv op 65 (routine E4C7)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+66	screen_66	screen	a:x8	inferred	ops.tsv op 66 (routine E6E4)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+68	screen_68	screen	a:x8	inferred	ops.tsv op 68 (routine EA27)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+69	screen_69	screen	a:x8	inferred	ops.tsv op 69 (routine EA9E)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+6A	screen_6A	screen	a:x8	inferred	ops.tsv op 6A (routine E18C)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+6B	screen_6B	screen	a:x8	inferred	ops.tsv op 6B (routine E2D3)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+6C	screen_6C	screen	a:x8	inferred	ops.tsv op 6C (routine E415)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+6D	reorder_6D	control	a:x8	hypothesis	ops.tsv op 6D (routine E6C1)	a shuffles arrays then ends with JMP ($900E) = op 07, so it redraws the current screen
+6E	screen_6E	screen	a:x8	inferred	ops.tsv op 6E (routine E55B)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+6F	screen_6F	screen	a:x8	inferred	ops.tsv op 6F	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+70	screen_70	screen	a:x8	inferred	ops.tsv op 70 (routine EEDE)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+71	screen_71	screen	a:x8	inferred	ops.tsv op 71 (routine ECAB)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+72	screen_72	screen	a:x8	inferred	ops.tsv op 72 (routine EDE4)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+73	screen_73	screen	a:x8	inferred	ops.tsv op 73 (routine ED95)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+76	screen_76	screen	a:x8	inferred	ops.tsv op 76 (routine EEA3)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)
+77	screen_77	screen	a:x8	inferred	ops.tsv op 77 (routine EDD6)	screen op: argument 0 draws the screen, otherwise it handles a selection (screens.md 1)

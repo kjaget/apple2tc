@@ -375,6 +375,23 @@ are hand columns; the tool keeps them.
 file has one; `interp.py` keeps it like the other hand columns. Ops that were
 never traced have count 0.
 
+### drawops.tsv (P8 T5)
+
+```
+op	name	kind	args	confidence	evidence	comment
+```
+
+By hand: one row per op that draws, prints, makes a sound, or chooses what is
+drawn (85 rows; the calculator ops 28-2F are not in it). `name` is the name of
+`ops.tsv`. `kind` is `draw`, `text`, `number`, `sound`, `screen`, `slot` or
+`control`. `args` is the arguments after the op byte as `name:type`, comma
+separated, `-` for none; the types are `u8`, `x8` (hex), `u16`, `a16` (hex)
+and the big-endian `u16be`, `u32be`, and their sizes sum to `ops.tsv`
+`len_min` - 1 (op 08 has no length: `-`). `analysis/scene.probe` logs the ops of
+this file, and `tools/re/scenelog.py` decodes the log with it
+([`notes/presentation.md`](notes/presentation.md) section 1). When a row is
+added, `scene.probe` must get the op in its `sc_op` list.
+
 ### labels.tsv
 
 ```

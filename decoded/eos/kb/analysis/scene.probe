@@ -1,0 +1,58 @@
+# EOS scene probe (P8 T5): what the game draws, as a log that scenelog.py decodes.
+#
+# Lines it writes (all guarded by bytes of the resident code, as interp-trace.probe is;
+# numbers decimal unless named hex; polls is the explore probe's key-poll counter):
+#   O polls frame cycles depth ip HEX20   the op dispatcher ($9337) is about to run an op
+#                                         that is a row of drawops.tsv: ip hex, HEX20 =
+#                                         10 bytes from ip (the op byte first), depth $36
+#   T polls frame cycles x y len HEX80    the text core ($9FA4) is about to draw a string
+#                                         of len bytes (at peek16($58)); x = $5A*2 + $5B,
+#                                         y = $5C; HEX80 = its first 40 bytes
+#   S polls frame cycles slot cell op     op 08 is about to run BRK op 01 FF ($98F3);
+#                                         cell and op hex
+# The op list in sc_op is the op column of drawops.tsv; keep the two in step.
+#
+# Meant to be appended to the output of `explore.py probe` (it reads the counter polls and
+# declares none); see notes/presentation.md section 1 for the run.
+
+probe sc_op(ip = peek16($E0), op = peek8(peek16($E0)), d = peek8($36),
+            ok = peek8($9337) == $20 && peek8($9338) == $7A && peek8($933A) == $98) {
+  if (ok && (
+      op == $00 || op == $01 || op == $02 || op == $03 || op == $05 || op == $06 || op == $07 || op == $08 ||
+      op == $09 || op == $0A || op == $0B || op == $0C || op == $0D || op == $14 || op == $15 || op == $16 ||
+      op == $17 || op == $18 || op == $19 || op == $1A || op == $1B || op == $1C || op == $1D || op == $1E ||
+      op == $1F || op == $20 || op == $21 || op == $22 || op == $23 || op == $24 || op == $25 || op == $26 ||
+      op == $30 || op == $31 || op == $33 || op == $34 || op == $35 || op == $36 || op == $37 || op == $38 ||
+      op == $39 || op == $3A || op == $3B || op == $3C || op == $3D || op == $40 || op == $41 || op == $42 ||
+      op == $43 || op == $44 || op == $45 || op == $46 || op == $47 || op == $48 || op == $49 || op == $50 ||
+      op == $51 || op == $52 || op == $53 || op == $56 || op == $57 || op == $58 || op == $5A || op == $5B ||
+      op == $5C || op == $60 || op == $61 || op == $63 || op == $64 || op == $65 || op == $66 || op == $68 || op == $69 ||
+      op == $6A || op == $6B || op == $6C || op == $6D || op == $6E || op == $6F || op == $70 || op == $71 ||
+      op == $72 || op == $73 || op == $76 || op == $77)) {
+    printf("O %u %u %u %u %04X %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X\n", polls, frame, cycles, d, ip,
+      peek8(ip + 0), peek8(ip + 1), peek8(ip + 2), peek8(ip + 3), peek8(ip + 4), peek8(ip + 5), peek8(ip + 6), peek8(ip + 7), peek8(ip + 8), peek8(ip + 9))
+  }
+}
+
+probe sc_text(p = peek16($58), len = peek8(peek16($58)),
+              ok = peek8($9FA4) == $84 && peek8($9FA5) == $5E && peek8($9FA6) == $88) {
+  if (ok) {
+    printf("T %u %u %u %u %u %u ", polls, frame, cycles,
+      peek8($5A) * 2 + peek8($5B), peek8($5C), len)
+    printf("%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X",
+      peek8(p + 1), peek8(p + 2), peek8(p + 3), peek8(p + 4), peek8(p + 5), peek8(p + 6), peek8(p + 7), peek8(p + 8), peek8(p + 9), peek8(p + 10),
+      peek8(p + 11), peek8(p + 12), peek8(p + 13), peek8(p + 14), peek8(p + 15), peek8(p + 16), peek8(p + 17), peek8(p + 18), peek8(p + 19), peek8(p + 20))
+    printf("%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X\n",
+      peek8(p + 21), peek8(p + 22), peek8(p + 23), peek8(p + 24), peek8(p + 25), peek8(p + 26), peek8(p + 27), peek8(p + 28), peek8(p + 29), peek8(p + 30),
+      peek8(p + 31), peek8(p + 32), peek8(p + 33), peek8(p + 34), peek8(p + 35), peek8(p + 36), peek8(p + 37), peek8(p + 38), peek8(p + 39), peek8(p + 40))
+  }
+}
+
+probe sc_select(op = peek8($98F4), ok = peek8($98F3) == $00 && peek8($98F6) == $FF
+                && peek8($98F7) == $4C) {
+  if (ok) printf("S %u %u %u %u %02X %02X\n", polls, frame, cycles, peek8($66), peek8($67), op)
+}
+
+install sc_op at $9337
+install sc_text at $9FA4
+install sc_select at $98F3
