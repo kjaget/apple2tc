@@ -168,6 +168,7 @@ is optional: without it the output is unchanged.
   the `X` flags of the `.acc` files. `collect --work DIR --kb KB ID=IMAGE...`
   merges them into `KB/iosites.tsv` by disk coordinate and keeps its hand
   columns (`timing`, `comment`).
+* **`tools/re/storewatch.py`** writes probes on the store instructions that can reach given RAM ranges. `probe --work DIR --out ODIR --range LO-HI [--range ...] [--let NAME=EXPR]... [--when EXPR] [--show NAME]...` reads the images in DIR (an image without `.acc` is skipped) and writes `sites-FAMILY.txt` (one address per line, for each family with sites) and `storewatch.probe`, which prints `W PC EA [shown values]` for each store into a range. A site is an address with the `X` flag that is a store opcode of a family that can reach a range: `abs` when its operand is in a range, `absx`/`absy` when operand..operand+255 meets one, `indx`/`indy` always, `zp`/`zpx`/`zpy` when a range starts below `$0100`. `summary [--show NAME]... LOG...` reads the `W` lines of probe logs and prints TSV: one row per distinct (pc, shown values) with `count`, `ea_min`, `ea_max` and `logs` (the number of logs it occurs in). Exit 2 when there are more than 8192 sites. Output is sorted and deterministic.
 * **`tools/re/view.py dis`** disassembles a range of an image: `view.py dis --image
   PREFIX [--bank 1|2] --from HEX --to HEX [--symbols FILE] [--ops OPS.tsv]` prints
   one line per instruction, `AAAA F BYTES TEXT`, with `F` the `X` flag from the

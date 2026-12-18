@@ -2065,6 +2065,7 @@ bash re-explore-test.sh "$bin"
 bash re-statefile-test.sh "$bin"
 bash re-vardiff-test.sh "$bin"
 bash re-iosites-test.sh "$bin"
+bash re-storewatch-test.sh "$bin"
 bash re-view-dis-test.sh
 bash re-kbquery-test.sh
 bash re-routines-test.sh "$bin"
