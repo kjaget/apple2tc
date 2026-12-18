@@ -1,6 +1,8 @@
 # P8: high-level hooks, scenes and screens (detailed steps)
 
-Status (2026-12-17): proposal.
+Status (2026-12-18): in progress. T0-T8 done and merged (waves 1-3); stopped
+before T9 at the user's request. Results so far in section 7; changes made to
+this plan after the review are marked "(changed after the review, 2026-12-18)".
 
 This expands phase P8 of the
 [EOS understanding plan](2026-12-14-eos-understanding-plan.md) and follows
@@ -47,6 +49,11 @@ Measured while writing this plan (2026-12-17) unless a note is named.
   switches are touched only at start-up; `$4000-$5FFF` is data. So "drawing"
   means writes to `$2000-$3FFF`, and to the text page `$0400-$07FF` during the
   television question. Op 20 uses `$0680-$07FF` as a buffer.
+  (Changed after the review, 2026-12-18: T8 found that the television question
+  is drawn on the hi-res page by an op list at `$4230`, after `LDA $C050` at
+  `$4259`, so it shows as `O` and `T` lines. The text page is shown only at
+  start-up: a lo-res clear and picture, frames about 390-630, and a text clear
+  at about frame 1900; `presentation.md` section 3.)
 * **Sound has two sources** (`routines.tsv` own tag `speaker`, `iosites.tsv`):
   op 06 `tone` (`$96B3`, arguments count, d1, d2) and the television-question
   tune at `$46FE-$4717` (wave tables built at `$4700-$4900`).
@@ -55,6 +62,9 @@ Measured while writing this plan (2026-12-17) unless a note is named.
   exploration: 31. Never drawn as `xx 00`: 33, 34, 49, 61, 68, 69, 70, 71, 72,
   73, 76, 77 (`notes/screens.md` 6, `notes/explore.md` 3). 33, 34 and 61 run as
   handlers (`xx 01`), so they may draw that way.
+  (Changed after the review, 2026-12-18: T7 reached all 12, eleven by key paths
+  of 5-15 keys from `eos_menu_6` key 12 with no poke, and 49 only with pokes;
+  `scene-paths.tsv`, `notes/scene-paths.md`.)
 * **Probes have no time stamp.** The probe language has registers, `peek8`,
   `peek16` and counters, but no frame or cycle number (`docs/probes.md`,
   Atoms). The parent plan asks for a cycle stamp; a frame number is also what
@@ -350,7 +360,11 @@ must not declare either.
    The build must be from the checked-out commit, not an older one.
 1a. Absolute paths from the other user. The copied directories were written
    under another home directory. Find the paths:
-   `grep -rIn /home/ $ROOT/p3-work $ROOT/p4-work | grep -v "$ROOT" | cut -c1-200 | head -50`, and the same for `$ROOT/p6-work $ROOT/p7-work` (only to see; P8 reads
+   `grep -rIhoE '/home/[a-z]+/' $ROOT/p3-work $ROOT/p4-work | sort | uniq -c`
+   (changed after the review, 2026-12-18: the first form,
+   `grep -rIn /home/ ... | grep -v "$ROOT"`, prints nothing, because each hit
+   line starts with its own file name, which is under `$ROOT`; list the files
+   with `grep -rIl /home/OLDUSER ...`), and the same for `$ROOT/p6-work $ROOT/p7-work` (only to see; P8 reads
    neither). `p4-work/work` holds the images, so also run
    `grep -rIl /home/ $ROOT/p4-work/work | head` for text files among the
    images. Remove every hit that is not your own `$ROOT`: for
@@ -366,6 +380,12 @@ must not declare either.
    none, as in P7). Check one image: `a2run` runs it for 100 frames with the
    same screen hash as the one `make-images.sh` makes (build one in
    `$WORK/t0` and compare); if the hashes differ, use the rebuilt images.
+   (Changed after the review, 2026-12-18: `make-images.sh` now stops with "a
+   recording used by images.tsv is not in recordings.tsv", because P6 added
+   explored runs (`f-`, `x-`, `s-`) to `images.tsv`. To check one image, run
+   one recording to a frame of `images.tsv` with `--snapshot-frames` and
+   `--access-map`, then `images.py build`, and compare the `.ram` and `.lc`
+   files with `cmp`; that is how T0 checked `Ia9af33bf`.)
 3. After wave 1: rebuild `cmake-build-release` with T1 merged.
 
 ### T1 (sonnet): probe atoms `frame` and `cycles`
@@ -593,7 +613,12 @@ section 2.3; `view.py dis --help`, `kbquery.py --help`.
    `statefile.py poke`, then the run with `--restore=STATE` and the key file of
    `explore.py keys --polls P0` (P0 from the root's `roots.tsv` `stop`).
    Check each row: its target appears in the run's last segment; count those
-   that do not.
+   that do not. (Changed after the review, 2026-12-18, from T7's results:
+   33 and 34 appear only as a `select` row with `op=33` or `op=34`, not as a
+   screen call; 49 appears as `49 01` (op 49 with argument 1), never `49 00`;
+   70-73 draw their sub-screen (35, 36, 37, 38) after the target in the same
+   segment. Only `t7-49` has pokes: root `eos_menu_0` count 212, bytes in
+   language-card bank 1 of `$D000`.)
 4. Decode every raw log to `$WORK/t9/dec/<id>.tsv` (report the dropped-op
    counts). `scenelog.py scenes --spec KB/drawops.tsv` with the recordings in
    `recordings.tsv` order, then the paths sorted by id, then `scene-paths.tsv`
@@ -726,6 +751,105 @@ the P8 section of the parent plan.
   shows signs of one).
 * **Text on the text page as a scene.** The television question is the only
   text-mode screen; T8 hooks it, it is not catalogued as a screen op.
+  (Changed after the review, 2026-12-18: the television question is drawn on
+  hi-res, see section 0; the only text-page drawing is at start-up, hooked by
+  T8 as `lrclr`, `lrcopy` and `txtclr`.)
 * **`apple2tc --labels`**: still P9 (moved there by P7).
 * **The platform interface of P9.3.** The draw-call names of `drawops.tsv`
   are a start for it; designing the interface is P9's.
+
+## 7. Results (partial, 2026-12-18: T0-T8)
+
+Run on the second machine. Stopped after wave 3 at
+the user's request; T9-T15 not started. Waves 2 and 3 ran together: T8 needs
+only T5 and T6, and touches no file of T7.
+
+### Commits
+
+| Task | Commit | Files |
+| --- | --- | --- |
+| T1 | `d00503e` | probe atoms in `lib/a2host`, `docs/probes.md`, `tests/probe-atoms-test.sh` |
+| T3 | `c8fa868` | `tools/re/storewatch.py`, `tests/re-storewatch-test.sh` |
+| plan | `6930e7f` | T2 step 2 changed (below) |
+| T2 | `9ce5260` | `explore.py keys`, `tests/re-explore-test.sh` |
+| T4 | `a8a5578` | `tools/re/scenelog.py`, `tests/re-scenelog-test.sh` |
+| T5 | `daef927` | `drawops.tsv`, `analysis/scene.probe`, `notes/presentation.md` 1-2 |
+| T8 | `a19d523` | `scene.probe` hooks, `presentation.md` 3-4 |
+| T7 | `e0add3f` | `scene-paths.tsv`, `notes/scene-paths.md` |
+
+T6 commits nothing; its outputs are in `$WORK/t6` (`writers.tsv`, the 8 run
+logs, `storewatch.probe`).
+
+### By task
+
+* **T0.** 26 text files in `p3-work` and `p4-work` held the other machine's `$ROOT`;
+  replaced with `$ROOT`, none left. No binary file and no file among the images
+  held a home path. `p6-work` and `p7-work` still hold 64 and 56 (not read by
+  P8). `p4-work/work`: 436 images, 435 `.acc`; `$IMGDIR` links there. Image
+  `Ia9af33bf` (`eos` frame 39) rebuilt from a fresh run: `.ram` and `.lc`
+  identical. Two steps did not work as written (step 1a's grep, and
+  `make-images.sh`); both are noted in T0.
+* **T1.** `frame` and `cycles` are two more register entries (read-only,
+  shadowed like registers). Test on `dos33.dsk` at `$FD1B`: `frame` steps by 1;
+  `cycles` steps by 17,050 per frame within the 15-cycle loop; the snapshot rule
+  holds for frames 800-839 (`peek16($4E)`, stored by `INC $4E`). After
+  `--restore`, `frame` restarts at 0 (it is not in the state) and `cycles`
+  continues from the state.
+* **T2.** As 3.2. Its first test failed by design: `explore.py path` stamps
+  keys from recorded poll counts (about 1,000 apart), so its key lines cannot
+  equal the 2-per-key replay. Step 2 was changed (with the user's agreement)
+  to compare header, copied lines, key order and the stamp rule.
+* **T3.** As 3.3. On the EOS images with ranges `2000-3FFF`, `0400-07FF`: 70
+  sites (abs 5, absx 10, absy 2, indy 48, indx 5). The limit case is tested
+  without a fake option (8,192 accepted, 8,193 exit 2).
+* **T4.** As 3.4. Three fixes after review: the `C` line's pc is hex (the
+  explore probe prints `%04X`); `select` rows are not in `slots`; the screen
+  argument is 2-digit hex (`36 00`).
+* **T5.** `drawops.tsv`: 85 rows (screen 44, draw 14, text 14, number 5,
+  control 5, slot 2, sound 1); 0 rows whose argument sizes differ from
+  `len_min` - 1; extra rows 43, 5A, 6D with reasons. Op 60 (`init_screens`,
+  class control) was missing at first and was added after review.
+  `eos_menu_2` to key 100: 3,456 `O`, 411 `T`, 69 `S`, 100 `C`; 0 ops dropped.
+  `eos`: `--hash-frames` identical with and without the probe (14,801 lines).
+* **T6.** 40 ops in the condition. Two `probe` runs identical. The 8
+  recordings ran to their last key + 1 (logs 5-6 MB each; the explore probe
+  prints one `C` line fewer than the key lines, the last key falls at the
+  stop). `writers.tsv`: 40 rows, 2,692,080 stores, 22 rows with `d` = 0
+  (1,612,288 stores).
+* **T8.** The 40 writer rows form 10 groups, all decided (`presentation.md`
+  section 3). Drawing, hooked: `tpic` (title picture read by RWTS straight to
+  `$2000-$3FFF`, 64 sectors), `ttl` (title animation `$4188`, 228 lines),
+  `lrclr`, `lrcopy` (start-up lo-res clear and picture), `txtclr` (text clear).
+  Not drawing: the copy-protection check, the disk nibble buffer at `$0700`
+  (`$08FC`, `$0966`), a table at `$0600`, op 10's copy into `$0400-$05FF`
+  (hypothesis), stores through `($58),Y` at `$EE9D`/`$EEA3` (120 each, weak).
+  Sound: `tune` at `$46FE` prints on each note change of the two voices (2
+  lines on `eos`, 7 on `eos_menu_2`); op 06 is an `O` line. Every hook printed
+  in `eos` or `eos_menu_2`; `eos` hash files identical with the probe. The
+  premise that the television question is on the text page was wrong
+  (section 0).
+* **T7.** All 12 targets reached (`scene-paths.tsv`, 12 rows, `observed`).
+  From `eos_menu_6` count 12, no pokes: 33 (`13.13.87.75.13`), 34
+  (`...75.75.13`, the View menu, op byte from the table at `$AD96`), and the
+  View cells 61, 69-73, 76, 77 (M n times, Return); 68 by an 11-key path
+  through screen 38's "Advertise" row. 49 only with a state root
+  (`eos_menu_0` count 212, three pokes in bank 1 of `$D000`, path `13.87.13`),
+  where it runs as `49 01`; no recording runs op 49, and a natural route needs
+  a cargo module in an advanced station (not tried). Coordinator check: the
+  route to 77, replayed independently, ends `D 77 00`.
+
+### Exit criteria so far
+
+1. Suite: `Success!` before wave 1, after wave 1 (all four new tests pass)
+   and after waves 2-3 (`$WORK/wave0-suite.log`, `wave1-suite.log`,
+   `wave2-suite.log`).
+2. `check-disks.sh`: three `OK` after every merge.
+3. Deterministic: `storewatch.py probe` twice identical (T6); `--hash-frames`
+   of `eos` identical with and without `scene.probe` (T5, T8). `scenelog.py
+   scenes` twice: T9, not run.
+4. `drawops.tsv`: every op of the T5 rule has a row; 0 size mismatches. Met.
+5. `writers.tsv`: 40 of 40 rows decided. Met.
+6. Sound: op 06 and `tune` hooks exist and print in the T8 runs; the counts in
+   the scene logs are T9's.
+7, 8. Not started (T9-T14).
+9. The grep over `tools tests lib include` since `607cf01` prints nothing.
