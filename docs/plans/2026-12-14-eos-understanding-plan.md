@@ -517,10 +517,29 @@ while retaining visible UI timing.
   Apple II presentation types; no copy protection, storage, overlay or CPU-speed
   delay remains.
 
+### P10. Playable end-to-end game
+
+Turn the P9 C++ model, rules and adapter into a launched game. Show the measured
+EA/EOS boot picture, opening animation and B/C display choice; connect New/Old
+Game, seven missions and four player slots to state initialization; and connect
+the observed in-game selectable screens to real commands, settlement, save/load
+and mission end.
+
+* **Detailed plan:** [P10: playable end-to-end game](2026-12-18-eos-p10-playable-game-plan.md).
+* **Inputs and gates:** P9's embedded assets, `Game`/`Controller`, state/save
+  model and focused checks; P8 `screens.tsv`, `keys.tsv`, scene notes and startup
+  timing evidence. A P9 action may be wired only where its rule/state mapping is
+  explicit.
+* **Exit:** a real `eos-modern` launch shows splash, opening animation and B/C;
+  the complete title/mission/player route initializes valid state; every
+  observed selectable route opens a screen or executes a command; a changed
+  action, Next Quarter, mission end and save/Old Game round trip work in a
+  scripted playthrough and a manually watched launch.
+
 ## 6. Order and dependencies
 
 ```
-P0 -> P1 -> P2 -> P3 -> P4 ---------+----> P7 -> P8 -> P9
+P0 -> P1 -> P2 -> P3 -> P4 ---------+----> P7 -> P8 -> P9 -> P10
              |                      v      ^
              +-------> P5 -------> P6 -----+
 ```
