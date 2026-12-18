@@ -423,6 +423,20 @@ calls and arguments, not of its key. Rebuild with the same command: the output
 is identical on every run. Scenes are not hand-checked; what a scene draws is
 in `drawops.tsv` and `screens.tsv`.
 
+### screens.tsv (P8 T14, hand-made)
+
+```
+op	name	group	scene	reached	draws	slots	keys	sound	confidence	evidence	comment
+```
+
+Hand-made catalogue of the 44 EOS screen operations: all `ops.tsv` rows whose
+class is `menu` and name starts with `screen_`, plus op `39` (`menu_bar`).
+Rows are sorted by op and cover the start, construction, and activities groups.
+`scene` is `-` or a scene signature from `scenes.tsv`; `reached` is `rec`,
+`path`, `forced`, or `no`. `draws` summarizes draw calls, `slots` and `keys`
+describe selection layouts and routes, and `sound` lists tone calls. Evidence
+and confidence explain how each hand-written row was established.
+
 ### labels.tsv
 
 ```
