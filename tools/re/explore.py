@@ -20,6 +20,7 @@ maps of the run's snapshots) not seen in an earlier run.
              [--max-depth D] [--max-frames F] [--exclude FILE]...
              [--probe-extra FILE] [-j J] -- A2RUN_ARGS
   explore.py path OUT NODE --dir DIR
+  explore.py keys OUT.pkeys --path K.K.K (--pkeys FILE --count K | --polls P)
   explore.py export OUT
   explore.py summary OUT
 
@@ -27,6 +28,13 @@ Files in OUT: roots.tsv, nodes.tsv, runs.tsv, code.tsv, states/NODE.a2st,
 roots/ID.pkeys, out/RUN.txt (probe output), snaps/RUN/ (runs with new code
 only), waits.tsv and probe-extra.txt (what the probes are made of; `path`
 uses them). Exit 2 for bad input, 1 when an a2run of a root fails.
+
+`keys` writes a probe-stamped key file for a path of keys from a state or
+from a root's key file, without a run. Its stamps: with --pkeys, the header
+and the first K lines of FILE are copied and P0 = (stamp of line K) + 1, or
+1 when K is 0; with --polls P, the header is HEADER and P0 = P. Key i (from 0)
+of --path gets stamp P0 + 1 + 2i. It prints `stop S`, S = P0 + 2n for n path
+keys. A path of `-` has no keys.
 """
 
 import argparse
@@ -522,6 +530,40 @@ def cmd_path(args):
     return 0
 
 
+def parse_path_keys(text):
+    """Return the keys of a --path value: decimal keys 0-257 joined by '.', or '-'."""
+    if text == '-':
+        return []
+    keys = []
+    for part in text.split('.'):
+        if not re.fullmatch(r'[0-9]+', part) or int(part) > 257:
+            die(f'error: --path {text!r}: {part!r} is not a key 0-257')
+        keys.append(int(part))
+    return keys
+
+
+def cmd_keys(args):
+    keys = parse_path_keys(args.path)
+    if (args.pkeys is None) == (args.polls is None):
+        die('error: give exactly one of --pkeys and --polls')
+    if args.pkeys is not None:
+        if args.count is None:
+            die('error: --pkeys needs --count')
+        header, lines = read_pkeys(args.pkeys)
+        if args.count < 0 or args.count > len(lines):
+            die(f'error: {args.pkeys} has {len(lines)} key lines, not {args.count} (--count)')
+        lines = lines[:args.count]
+        p0 = lines[-1][0] + 1 if lines else 1
+    else:
+        if args.polls < 0:
+            die('error: --polls must not be negative')
+        header, lines, p0 = HEADER, [], args.polls
+    lines = lines + [(p0 + 1 + 2 * i, k) for i, k in enumerate(keys)]
+    write_keys(args.out, header, lines)
+    print(f'stop {p0 + 2 * len(keys)}')
+    return 0
+
+
 def run_paths(store):
     """Return {run id: (root id, [keys from the root])}."""
     nodes = {n['node']: n for n in store.nodes}
@@ -623,6 +665,20 @@ def main(argv=None):
     p.add_argument('node', metavar='NODE')
     p.add_argument('--dir', required=True, metavar='DIR')
     p.set_defaults(func=cmd_path)
+
+    p = sub.add_parser('keys', help='write a probe-stamped key file for a path, print its stop',
+                       description='Write a probe-stamped key file for a path of keys and print '
+                       '`stop S`. With --pkeys, the header and the first K lines of FILE are '
+                       'copied and P0 is the stamp of line K plus 1 (1 when K is 0); with '
+                       '--polls P, the header is the explore header and P0 is P. Key i (from 0) '
+                       'gets stamp P0 + 1 + 2i; S = P0 + 2n for n keys. Exit 2 for bad input.')
+    p.add_argument('out', metavar='OUT.pkeys')
+    p.add_argument('--path', required=True, metavar='K.K.K',
+                   help='decimal keys 0-257 joined by ., or - for none')
+    p.add_argument('--pkeys', metavar='FILE', help='probe-stamped key file to copy from')
+    p.add_argument('--count', type=int, metavar='K', help='copy the first K key lines of FILE')
+    p.add_argument('--polls', type=int, metavar='P', help='start stamps after P polls')
+    p.set_defaults(func=cmd_keys)
 
     p = sub.add_parser('export', help='print the runs with new code')
     p.add_argument('out', metavar='OUT')

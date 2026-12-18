@@ -87,4 +87,36 @@ done
 explore summary "$tmp/o1" | grep -qx 'runs 12' || fail "summary runs"
 explore summary "$tmp/o1" | grep -qx 'status new 12' || fail "summary status"
 
+# (g) keys: for the deepest node, the key file and stop equal path's.
+keys_path=$(tail -n +2 "$tmp/path/$node.pkeys" | awk '{ print $2 }' | paste -sd. -)
+[ -n "$keys_path" ] || fail "deepest node has no keys"
+stop=$(explore keys "$tmp/k.pkeys" --pkeys "$tmp/o1/roots/r0.pkeys" --count 0 --path "$keys_path") ||
+  fail "keys"
+# the header and the first K (0) lines are the root's; the keys are path's, in order
+[ "$(head -1 "$tmp/k.pkeys")" = "$(head -1 "$tmp/path/$node.pkeys")" ] || fail "keys header"
+[ "$(tail -n +2 "$tmp/k.pkeys" | awk '{ print $2 }' | paste -sd. -)" = "$keys_path" ] ||
+  fail "keys key order differs from path's"
+# P0 = 1 (K is 0): key i has stamp P0 + 1 + 2i = 2 + 2i, and stop = P0 + 2n
+n=$(tail -n +2 "$tmp/k.pkeys" | wc -l)
+awk 'NR > 1 && $1 != 2 + 2 * (NR - 2) { exit 1 }' "$tmp/k.pkeys" || fail "keys stamps not 2 + 2i"
+[ "$stop" = "stop $((1 + 2 * n))" ] || fail "keys stop '$stop', want stop $((1 + 2 * n))"
+
+# (h) keys with --polls: stamps start after P polls; - gives no keys.
+explore keys "$tmp/p.pkeys" --polls 7 --path 65.13 >"$tmp/p.out" || fail "keys --polls"
+[ "$(cat "$tmp/p.out")" = "stop 11" ] || fail "keys --polls stop: $(cat "$tmp/p.out")"
+[ "$(head -1 "$tmp/p.pkeys")" = "# probe-stamped keys; explore.py" ] || fail "keys --polls header"
+[ "$(tail -n +2 "$tmp/p.pkeys" | tr '\n' ' ')" = "8 65 10 13 " ] || fail "keys --polls lines"
+[ "$(explore keys "$tmp/n.pkeys" --polls 7 --path -)" = "stop 7" ] || fail "keys path -"
+[ "$(wc -l <"$tmp/n.pkeys")" -eq 1 ] || fail "keys path - wrote keys"
+[ "$(explore keys "$tmp/z.pkeys" --pkeys "$tmp/o1/roots/r0.pkeys" --count 0 --path -)" = "stop 1" ] ||
+  fail "keys path - with pkeys"
+
+# (i) keys exit 2 for bad input: K above the key lines, a key above 257.
+rc=0
+explore keys "$tmp/x.pkeys" --pkeys "$tmp/o1/roots/r0.pkeys" --count 1 --path 65 2>/dev/null || rc=$?
+[ "$rc" -eq 2 ] || fail "keys count above lines: exit $rc"
+rc=0
+explore keys "$tmp/x.pkeys" --polls 7 --path 65.258 2>/dev/null || rc=$?
+[ "$rc" -eq 2 ] || fail "keys key 258: exit $rc"
+
 echo "re-explore-test: ok"
