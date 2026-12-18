@@ -1,0 +1,407 @@
+#include "Construction.hpp"
+
+#include <algorithm>
+#include <array>
+#include <limits>
+
+#include "../finance/Finance.hpp"
+
+namespace eos::game::construction {
+namespace {
+
+struct Coordinate {
+  std::size_t row;
+  std::size_t column;
+};
+
+Coordinate rotate(Coordinate point, Rotation rotation) noexcept {
+  const auto n = kFootprintWidth - 1;
+  switch (rotation) {
+    case Rotation::kQuarter:
+      return {point.column, n - point.row};
+    case Rotation::kHalf:
+      return {n - point.row, n - point.column};
+    case Rotation::kThreeQuarter:
+      return {n - point.column, point.row};
+    case Rotation::kZero:
+      return point;
+  }
+  return point;
+}
+
+std::uint8_t rotate_bits(std::uint8_t bits, Rotation rotation) noexcept {
+  for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(rotation); ++i) {
+    bits = static_cast<std::uint8_t>(((bits << 1) & 0x0F) |
+                                     ((bits >> 3) & 1));
+  }
+  return static_cast<std::uint8_t>(bits & 0x0F);
+}
+
+bool board_has_module(const Station &station) noexcept {
+  return !station.anchors.empty();
+}
+
+std::int32_t signed_value(std::int16_t value, UseState old,
+                          UseState next) noexcept {
+  const bool old_active = old != UseState::kInactive;
+  const bool new_active = next != UseState::kInactive;
+  if (old_active == new_active) {
+    return 0;
+  }
+  return new_active ? static_cast<std::int32_t>(value)
+                    : -static_cast<std::int32_t>(value);
+}
+
+bool supply_covers_demand(const SupportTotal &total) noexcept {
+  return total.life >= 0 && total.galley_gym >= 0 && total.power >= 0;
+}
+
+void apply_support(AnchoredModule &module, UseState state,
+                   SupportTotal &total) noexcept {
+  total.life += signed_value(module.life, module.use, state);
+  total.galley_gym += signed_value(module.galley_gym, module.use, state);
+  total.power += signed_value(module.power, module.use, state);
+  if (module.use == UseState::kInactive && state != UseState::kInactive) {
+    total.crew += module.crew;
+  } else if (module.use != UseState::kInactive &&
+             state == UseState::kInactive) {
+    total.crew -= module.crew;
+  }
+  module.use = state;
+}
+
+std::uint8_t connection_at(const ModulePlan &plan, std::size_t tile_index,
+                           Rotation rotation) noexcept {
+  constexpr std::array<std::size_t, 4> kCoreCells{{5, 6, 9, 10}};
+  for (std::size_t core = 0; core < kCoreCells.size(); ++core) {
+    if (rotate({kCoreCells[core] / 4, kCoreCells[core] % 4}, rotation).row *
+                4 +
+            rotate({kCoreCells[core] / 4, kCoreCells[core] % 4},
+                   rotation).column ==
+        tile_index) {
+      return rotate_bits(
+          static_cast<std::uint8_t>(plan.core_connection_bytes[core] & 0x0F),
+          rotation);
+    }
+  }
+  return 0;
+}
+
+bool joined(const Station &station, const std::vector<Coordinate> &coordinates,
+            const std::vector<std::uint8_t> &connections) noexcept {
+  constexpr std::array<int, 4> kDr{{-1, 0, 1, 0}};
+  constexpr std::array<int, 4> kDc{{0, 1, 0, -1}};
+  for (std::size_t i = 0; i < coordinates.size(); ++i) {
+    for (std::size_t side = 0; side < 4; ++side) {
+      if ((connections[i] & (1U << side)) == 0) {
+        continue;
+      }
+      const auto row = static_cast<std::int64_t>(coordinates[i].row) + kDr[side];
+      const auto column =
+          static_cast<std::int64_t>(coordinates[i].column) + kDc[side];
+      if (row < 0 || column < 0 || row >= static_cast<std::int64_t>(kGridHeight) ||
+          column >= static_cast<std::int64_t>(kGridWidth)) {
+        continue;
+      }
+      const auto &neighbour =
+          station.cells[static_cast<std::size_t>(row) * kGridWidth +
+                        static_cast<std::size_t>(column)];
+      if (neighbour.placed &&
+          (neighbour.placed->connection_bits & (1U << ((side + 2) % 4)))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+std::size_t grid_index(Coordinate coordinate) noexcept {
+  return coordinate.row * kGridWidth + coordinate.column;
+}
+
+}  // namespace
+
+bool ConstructionFunds::can_afford(eos::model::Megacredits price) const noexcept {
+  return cash >= price;
+}
+
+SupportTotal support(const Station &station) noexcept {
+  SupportTotal result;
+  for (const auto &module : station.anchors) {
+    if (module.use == UseState::kInactive) {
+      continue;
+    }
+    result.life += module.life;
+    result.galley_gym += module.galley_gym;
+    result.power += module.power;
+    result.crew += module.crew;
+  }
+  return result;
+}
+
+std::size_t count_anchors(const Station &station) noexcept {
+  return station.anchors.size();
+}
+
+std::uint8_t calculate_class(
+    const Station &station, const std::vector<ClassRule> &rules) noexcept {
+  std::uint8_t mask = 0;
+  std::array<std::size_t, 256> counts{};
+  for (const auto &module : station.anchors) {
+    if (module.use != UseState::kInactive) {
+      ++counts[module.class_group];
+    }
+  }
+  for (const auto &rule : rules) {
+    if (counts[rule.group] >= rule.required) {
+      mask = static_cast<std::uint8_t>(mask | rule.mask);
+    }
+  }
+  if (mask == 0 && !station.anchors.empty()) {
+    mask = 2;
+  }
+  return mask ? static_cast<std::uint8_t>(0x20 | mask) : 0;
+}
+
+PlaceResult ConstructionService::place(
+    Station &station, ConstructionFunds funds,
+    const PlaceModuleCommand &command) const {
+  std::vector<Coordinate> coordinates;
+  std::vector<PlacedTile> tiles;
+  std::vector<std::uint8_t> connections;
+  coordinates.reserve(16);
+  tiles.reserve(16);
+  connections.reserve(16);
+
+  for (std::size_t source_row = 0; source_row < kFootprintWidth; ++source_row) {
+    for (std::size_t source_column = 0; source_column < kFootprintWidth;
+         ++source_column) {
+      const auto source_index = source_row * kFootprintWidth + source_column;
+      const auto tile = command.plan.tiles_opaque[source_index];
+      if (tile == kEmptyTile) {
+        continue;
+      }
+      const auto offset = rotate({source_row, source_column}, command.rotation);
+      if (command.row > kGridHeight || command.column > kGridWidth ||
+          offset.row >= kGridHeight - std::min(kGridHeight, command.row) ||
+          offset.column >= kGridWidth -
+                               std::min(kGridWidth, command.column)) {
+        return {funds.cash, funds.ready_stock, 0,
+                ConstructionError::kOutsideGrid};
+      }
+      const Coordinate coordinate{command.row + offset.row,
+                                  command.column + offset.column};
+      const auto bits =
+          connection_at(command.plan, source_index, command.rotation);
+      coordinates.push_back(coordinate);
+      connections.push_back(bits);
+      tiles.push_back({tile, bits, station.anchors.size()});
+    }
+  }
+  bool has_anchor_cell = false;
+  for (const auto &coordinate : coordinates) {
+    if (coordinate.row == command.row && coordinate.column == command.column) {
+      has_anchor_cell = true;
+      break;
+    }
+  }
+  if (!has_anchor_cell) {
+    if (command.row >= kGridHeight || command.column >= kGridWidth) {
+      return {funds.cash, funds.ready_stock, 0,
+              ConstructionError::kOutsideGrid};
+    }
+    coordinates.push_back({command.row, command.column});
+    tiles.push_back({command.plan.tiles_opaque[0], 0, station.anchors.size()});
+    connections.push_back(0);
+  }
+  if (tiles.empty()) {
+    return {funds.cash, funds.ready_stock, 0,
+            ConstructionError::kInvalidModule};
+  }
+
+  for (const auto &coordinate : coordinates) {
+    if (!station.cells[grid_index(coordinate)].empty()) {
+      return {funds.cash, funds.ready_stock, 0,
+              ConstructionError::kOccupied};
+    }
+  }
+  if (board_has_module(station) && !joined(station, coordinates, connections)) {
+    return {funds.cash, funds.ready_stock, 0,
+            ConstructionError::kBadConnection};
+  }
+  if (command.use_ready_stock) {
+    if (funds.ready_stock == 0) {
+      return {funds.cash, funds.ready_stock, 0,
+              ConstructionError::kInsufficientStock};
+    }
+    --funds.ready_stock;
+  } else {
+    if (eos::game::finance::affordability(funds.cash, command.plan.price) !=
+        eos::game::finance::FinanceError::kNone) {
+      return {funds.cash, funds.ready_stock, 0,
+              ConstructionError::kInsufficientCash};
+    }
+    const auto cash = funds.cash.checked_subtract(command.plan.price);
+    if (!cash) {
+      return {funds.cash, funds.ready_stock, 0,
+              ConstructionError::kOverflow};
+    }
+    funds.cash = cash.value;
+  }
+
+  const std::size_t anchor_index = station.anchors.size();
+  for (std::size_t i = 0; i < coordinates.size(); ++i) {
+    auto &cell = station.cells[grid_index(coordinates[i])];
+    cell.station_byte =
+        coordinates[i].row == command.row &&
+                coordinates[i].column == command.column
+                            ? command.plan.id
+                            : static_cast<std::uint8_t>(0x6E +
+                                                        grid_index(coordinates[i]));
+    cell.state_byte = static_cast<std::uint8_t>(command.rotation);
+    cell.placed = tiles[i];
+    cell.placed->anchor_index = anchor_index;
+  }
+  station.anchors.push_back(
+      {command.plan.id,
+       command.row,
+       command.column,
+       command.rotation,
+       UseState::kInactive,
+       command.plan.class_group,
+       command.plan.class_mask,
+       command.plan.role,
+       command.plan.life,
+       command.plan.galley_gym,
+       command.plan.power,
+       command.plan.crew,
+       command.plan.cargo_needed,
+       command.plan.cargo_kind,
+       command.plan.tiles_opaque});
+  return {funds.cash, funds.ready_stock, anchor_index,
+          ConstructionError::kNone};
+}
+
+StateChangeResult ConstructionService::set_use_state(
+    Station &station, const StateChangeCommand &command) const noexcept {
+  if (command.anchor >= station.anchors.size()) {
+    return {ConstructionError::kInvalidModule, 0};
+  }
+  const auto target = station.anchors[command.anchor].definition_id;
+  auto changed_anchors = station.anchors;
+  SupportTotal totals = support(station);
+  bool has_command = false;
+  bool has_logistics = false;
+  for (const auto &module : changed_anchors) {
+    has_command = has_command || module.role == ModuleRole::kCommand;
+    has_logistics =
+        has_logistics || module.role == ModuleRole::kLogistics;
+  }
+  if (command.state != UseState::kInactive &&
+      (!has_command || !has_logistics)) {
+    return {ConstructionError::kInactiveSupport, 0};
+  }
+  std::size_t changed = 0;
+  for (std::size_t i = 0; i < changed_anchors.size(); ++i) {
+    if (i != command.anchor &&
+        (!command.all_of_type ||
+         changed_anchors[i].definition_id != target)) {
+      continue;
+    }
+    apply_support(changed_anchors[i], command.state, totals);
+    ++changed;
+  }
+  if (!supply_covers_demand(totals)) {
+    return {ConstructionError::kInsufficientSupply, 0};
+  }
+  station.anchors.swap(changed_anchors);
+  for (std::size_t i = 0; i < station.cells.size(); ++i) {
+    auto &cell = station.cells[i];
+    if (!cell.placed) {
+      continue;
+    }
+    const auto &module = station.anchors[cell.placed->anchor_index];
+    cell.state_byte = static_cast<std::uint8_t>(
+        static_cast<std::uint8_t>(module.rotation) |
+        (static_cast<std::uint8_t>(module.use) << 4));
+  }
+  return {ConstructionError::kNone, changed};
+}
+
+DeliveryResult ConstructionService::deliver(
+    Station &station, std::uint16_t ready_stock,
+    const DeliverCargoCommand &command) const noexcept {
+  if (ready_stock == 0) {
+    return {ConstructionError::kInsufficientStock, ready_stock};
+  }
+  if (command.anchor >= station.anchors.size()) {
+    return {ConstructionError::kInvalidModule, ready_stock};
+  }
+  auto &module = station.anchors[command.anchor];
+  if (module.role != ModuleRole::kCargo ||
+      module.cargo_kind != command.kind) {
+    return {ConstructionError::kCargoMismatch, ready_stock};
+  }
+  auto *counter = &station.cargo;
+  switch (command.kind) {
+    case CargoKind::kSettlementLife:
+      counter = &station.settlement_life;
+      break;
+    case CargoKind::kSettlementPower:
+      counter = &station.settlement_power;
+      break;
+    case CargoKind::kOre:
+      counter = &station.ore;
+      break;
+    case CargoKind::kMassDriver:
+      counter = &station.mass_driver;
+      break;
+    case CargoKind::kGeneric:
+      counter = &station.cargo;
+      break;
+  }
+  *counter = std::min<std::uint8_t>(
+      module.cargo_needed,
+      static_cast<std::uint8_t>(std::min<std::size_t>(
+          255, static_cast<std::size_t>(*counter) + command.amount)));
+  station.complete = station.cargo >= 100 && station.ore >= 40;
+  return {ConstructionError::kNone,
+          static_cast<std::uint16_t>(ready_stock - 1)};
+}
+
+SelectionResult ConstructionService::select_station(
+    const SelectionRequest &request) const noexcept {
+  if (request.slot >= 32 || request.occupied) {
+    return {request.slot, request.funds.cash, request.permits,
+            ConstructionError::kInvalidStationSlot};
+  }
+  constexpr eos::model::Megacredits kLicence =
+      eos::model::Megacredits::from_ticks_unchecked(2500);
+  auto cash = request.funds.cash;
+  auto permits = request.permits;
+  if (request.slot != 0) {
+    if (permits == 0) {
+      return {request.slot, cash, permits,
+              ConstructionError::kNoPermit};
+    }
+    const auto remaining = cash.checked_subtract(kLicence);
+    if (!remaining) {
+      return {request.slot, cash, permits,
+              ConstructionError::kInsufficientCash};
+    }
+    cash = remaining.value;
+    --permits;
+  }
+  return {request.slot, cash, permits, ConstructionError::kNone};
+}
+
+bool ConstructionService::technology_available(
+    std::uint8_t level_letter, std::uint8_t level_number,
+    std::uint8_t required_letter,
+    std::uint8_t required_number) const noexcept {
+  return level_letter > required_letter ||
+         (level_letter == required_letter &&
+          level_number >= required_number);
+}
+
+}  // namespace eos::game::construction

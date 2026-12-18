@@ -1,0 +1,312 @@
+#include <algorithm>
+#include <cstdint>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "../game/construction/Construction.hpp"
+#include "../game/finance/Finance.hpp"
+
+namespace {
+
+namespace construction = eos::game::construction;
+namespace finance = eos::game::finance;
+using eos::model::Megacredits;
+
+struct Row {
+  std::string name;
+  std::string routine;
+  std::string operation;
+  std::string inputs;
+  std::string outputs;
+};
+
+std::vector<std::uint8_t> bytes(const std::string &hex) {
+  std::vector<std::uint8_t> result;
+  for (std::size_t i = 0; i + 1 < hex.size(); i += 2) {
+    result.push_back(static_cast<std::uint8_t>(
+        std::stoul(hex.substr(i, 2), nullptr, 16)));
+  }
+  return result;
+}
+
+std::uint32_t little_u32(const std::vector<std::uint8_t> &value,
+                         std::size_t offset) {
+  return static_cast<std::uint32_t>(value[offset]) |
+         (static_cast<std::uint32_t>(value[offset + 1]) << 8) |
+         (static_cast<std::uint32_t>(value[offset + 2]) << 16) |
+         (static_cast<std::uint32_t>(value[offset + 3]) << 24);
+}
+
+std::uint16_t little_u16(const std::vector<std::uint8_t> &value,
+                         std::size_t offset) {
+  return static_cast<std::uint16_t>(
+      static_cast<std::uint16_t>(value[offset]) |
+      (static_cast<std::uint16_t>(value[offset + 1]) << 8));
+}
+
+Megacredits money(std::uint32_t ticks) {
+  return Megacredits::from_ticks_unchecked(ticks);
+}
+
+std::vector<Row> read_rows() {
+  std::ifstream in("decoded/eos/port/checks/vectors/core.tsv");
+  std::vector<Row> result;
+  std::string line;
+  std::getline(in, line);
+  while (std::getline(in, line)) {
+    std::stringstream stream(line);
+    std::vector<std::string> fields;
+    std::string field;
+    while (std::getline(stream, field, '\t')) {
+      fields.push_back(field);
+    }
+    if (fields.size() >= 6) {
+      result.push_back(
+          {fields[0], fields[1], fields[2], fields[3], fields[5]});
+    }
+  }
+  return result;
+}
+
+construction::ModulePlan module_plan(std::uint32_t price,
+                                     std::uint16_t connections = 0x000F) {
+  construction::ModulePlan plan;
+  plan.id = 1;
+  plan.price = money(price);
+  plan.tiles_opaque.fill(construction::kEmptyTile);
+  plan.tiles_opaque[5] = 0;
+  plan.tiles_opaque[6] = 1;
+  plan.core_connection_bytes[0] = static_cast<std::uint8_t>(connections);
+  plan.core_connection_bytes[1] = static_cast<std::uint8_t>(connections);
+  return plan;
+}
+
+bool seed_station(construction::Station &station,
+                  const construction::ModulePlan &plan,
+                  std::size_t row, std::size_t column) {
+  construction::ConstructionService service;
+  const auto result = service.place(
+      station, {money(10000), 0},
+      {row, column, construction::Rotation::kZero, plan, false});
+  return static_cast<bool>(result);
+}
+
+bool check_finance_row(const Row &row) {
+  const auto input = bytes(row.inputs);
+  const auto output = bytes(row.outputs);
+  finance::BankAccount account{money(little_u32(input, 1)),
+                               money(little_u32(input, 5)),
+                               money(little_u32(input, 9))};
+  finance::FinanceService service;
+  const auto result =
+      service.apply(account, {finance::BankOperation::kDeposit,
+                              money(100), money(500)});
+  return static_cast<bool>(result) == (output[0] != 0) &&
+         result.account.cash.ticks() == little_u32(output, 1) &&
+         result.account.savings.ticks() == little_u32(output, 5) &&
+         result.account.loans.ticks() == little_u32(output, 9);
+}
+
+bool check_construction_row(const Row &row) {
+  const auto input = bytes(row.inputs);
+  const auto output = bytes(row.outputs);
+  construction::ConstructionService service;
+  if (row.operation == "list-module") {
+    const bool expected = output[0] != 0;
+    const bool actual = service.technology_available(
+        input[2], input[3], input[4], input[5]);
+    return actual == expected;
+  }
+
+  construction::Station station;
+  const auto plan = module_plan(little_u16(input, 10));
+  const bool ready = input[14] != 0;
+  const std::uint16_t stock = little_u16(input, 15);
+  if (row.name == "construction_bad_connection") {
+    if (!seed_station(station, plan, 8, 8)) {
+      return false;
+    }
+  } else if (row.name == "construction_cash_accept") {
+    if (!seed_station(station, plan, 0, 2)) {
+      return false;
+    }
+  } else if (row.name == "construction_occupied") {
+    if (!seed_station(station, plan, input[0], input[1])) {
+      return false;
+    }
+  }
+
+  const construction::PlaceModuleCommand command{
+      input[2] == 0 ? 12 : static_cast<std::size_t>(input[0]),
+      input[2] == 0 ? 12 : static_cast<std::size_t>(input[1]),
+      construction::Rotation::kZero,
+      plan,
+      ready};
+  construction::ConstructionFunds funds{money(little_u32(input, 6)), stock};
+  const auto before_cash = funds.cash;
+  const auto before_count = station.anchors.size();
+  const auto result = service.place(station, funds, command);
+  const bool success = static_cast<bool>(result);
+  const auto expected_error = static_cast<std::uint8_t>(output[1]);
+  std::uint8_t actual_error = 0;
+  switch (result.error) {
+    case construction::ConstructionError::kNone:
+      actual_error = 0;
+      break;
+    case construction::ConstructionError::kOutsideGrid:
+      actual_error = 0;
+      break;
+    case construction::ConstructionError::kOccupied:
+      actual_error = 1;
+      break;
+    case construction::ConstructionError::kBadConnection:
+      actual_error = 2;
+      break;
+    case construction::ConstructionError::kInsufficientCash:
+      actual_error = 12;
+      break;
+    case construction::ConstructionError::kInsufficientStock:
+      actual_error = 12;
+      break;
+    default:
+      actual_error = 255;
+      break;
+  }
+  if (success != (output[0] != 0) || actual_error != expected_error ||
+      result.cash.ticks() != little_u32(output, 2)) {
+    return false;
+  }
+  if (!success &&
+      (result.cash != before_cash || station.anchors.size() != before_count)) {
+    return false;
+  }
+  return success ? station.anchors.size() == before_count + 1 : true;
+}
+
+bool run_row(const Row &row) {
+  if (row.operation == "bank-deposit") {
+    return check_finance_row(row);
+  }
+  return check_construction_row(row);
+}
+
+bool invariant_checks(std::string &failed_label) {
+  construction::ConstructionService service;
+  construction::Station station;
+  auto supplier = module_plan(0);
+  supplier.id = 2;
+  supplier.role = construction::ModuleRole::kCommerce;
+  supplier.life = 1;
+  const auto placed = service.place(
+      station, {money(0), 1},
+      {0, 0, construction::Rotation::kZero, supplier, true});
+  if (!placed) {
+    failed_label = "d1:08:0C:38/place-module-multi-cell-anchor";
+    return false;
+  }
+  if (construction::count_anchors(station) != 1) {
+    failed_label = "d1:08:0C:38/place-module-multi-cell-anchor";
+    return false;
+  }
+  const auto blocked = service.set_use_state(
+      station, {0, construction::UseState::kResearch, false});
+  if (blocked || station.anchors[0].use != construction::UseState::kInactive) {
+    failed_label = "d1:08:02:0E/blocked-prerequisite-atomic";
+    return false;
+  }
+  auto command = module_plan(0);
+  command.id = 3;
+  command.role = construction::ModuleRole::kCommand;
+  command.core_connection_bytes.fill(0x0A);
+  auto logistics = command;
+  logistics.id = 4;
+  logistics.role = construction::ModuleRole::kLogistics;
+  station = {};
+  if (!service.place(station, {money(0), 1},
+                     {0, 0, construction::Rotation::kZero, command, true}) ||
+      !service.place(station, {money(0), 1},
+                     {0, 2, construction::Rotation::kZero, logistics, true})) {
+    failed_label = "d1:08:0C:38/complete-station-anchor-count";
+    return false;
+  }
+  if (construction::count_anchors(station) != 2 ||
+      !service.set_use_state(
+          station, {0, construction::UseState::kCommerce, false}) ||
+      !service.set_use_state(
+          station, {1, construction::UseState::kCommerce, false})) {
+    failed_label = "d1:08:03:DD/complete-station-anchor-count";
+    return false;
+  }
+  auto cargo = module_plan(0);
+  cargo.id = 5;
+  cargo.role = construction::ModuleRole::kCargo;
+  cargo.cargo_needed = 100;
+  cargo.cargo_kind = construction::CargoKind::kGeneric;
+  auto ore = cargo;
+  ore.id = 6;
+  ore.cargo_needed = 40;
+  ore.cargo_kind = construction::CargoKind::kOre;
+  const auto cargo_placement =
+      service.place(station, {money(0), 1},
+                    {0, 4, construction::Rotation::kZero, cargo, true});
+  const auto ore_placement =
+      service.place(station, {money(0), 1},
+                    {0, 6, construction::Rotation::kZero, ore, true});
+  if (!cargo_placement || !ore_placement ||
+      !service.deliver(
+          station, 1,
+          {cargo_placement.placed_anchor, construction::CargoKind::kGeneric,
+           100}) ||
+      !service.deliver(
+          station, 1,
+          {ore_placement.placed_anchor, construction::CargoKind::kOre, 40}) ||
+      !station.complete || construction::count_anchors(station) != 4) {
+    failed_label = "d3:12:03:4D/complete-station-anchor-count";
+    return false;
+  }
+  return true;
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  std::string filter;
+  for (int i = 1; i < argc; ++i) {
+    if (std::string(argv[i]) == "--filter" && i + 1 < argc) {
+      filter = argv[++i];
+    }
+  }
+  std::size_t passed = 0;
+  for (const auto &row : read_rows()) {
+    const bool selected =
+        (row.operation == "bank-deposit" &&
+         filter.find("finance") != std::string::npos) ||
+        ((row.operation == "place-module" ||
+          row.operation == "list-module") &&
+         filter.find("construction") != std::string::npos);
+    if (!selected) {
+      continue;
+    }
+    if (!run_row(row)) {
+      std::cerr << row.name << " [" << row.routine << "]: failed\n";
+      return 1;
+    }
+    ++passed;
+  }
+  if (passed == 0) {
+    std::cerr << "no selected vectors\n";
+    return 1;
+  }
+  if (filter.find("construction") != std::string::npos) {
+    std::string failed;
+    if (!invariant_checks(failed)) {
+      std::cerr << failed << ": failed\n";
+      return 1;
+    }
+  }
+  std::cout << "passed " << passed << " vector branches and construction invariants\n";
+  return 0;
+}
