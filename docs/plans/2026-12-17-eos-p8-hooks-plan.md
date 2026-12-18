@@ -1,7 +1,7 @@
 # P8: high-level hooks, scenes and screens (detailed steps)
 
-Status (2026-12-18): in progress. T0-T9 done and merged (waves 1-4); stopped
-before T10 at the user's request. Results so far in section 7; changes made to
+Status (2026-12-18): in progress. T0-T10 done and merged; stopped before
+T11 at the user's request. Results so far in section 7; changes made to
 this plan after the review are marked "(changed after the review, 2026-12-18)".
 
 This expands phase P8 of the
@@ -329,6 +329,10 @@ by `\n`. Output TSV, one row per distinct `sig`, in order of first occurrence
   `forced` or `no`; `draws`: what the scene draws, in draw-call terms, at most
   300 characters; `slots`: `s<slot> <cols>x<rows> -> <handler>`, `; `-separated;
   `keys`: where each selection goes (`s7 c0-3 -> 3B`); `sound`: tone calls or `-`.
+  (Added after the review, 2026-12-18, as given to T10: `reached` is `rec` if
+  the op runs in a recording, else `path` if it runs in an explore path or a
+  T7 route without pokes, `forced` if only in a route with pokes, `no` if
+  never.)
 
 ### 3.6 A standard run
 
@@ -764,11 +768,11 @@ the P8 section of the parent plan.
 * **The platform interface of P9.3.** The draw-call names of `drawops.tsv`
   are a start for it; designing the interface is P9's.
 
-## 7. Results (partial, 2026-12-18: T0-T9)
+## 7. Results (partial, 2026-12-18: T0-T10)
 
 Run on the second machine. Stopped after wave 3 at
-the user's request, then T9 alone (wave 4) at the user's request; T10-T15 not
-started. Waves 2 and 3 ran together: T8 needs
+the user's request, then T9 alone and T10 alone, each at the user's request;
+T11-T15 not started. Waves 2 and 3 ran together: T8 needs
 only T5 and T6, and touches no file of T7.
 
 ### Commits
@@ -784,6 +788,7 @@ only T5 and T6, and touches no file of T7.
 | T8 | `a19d523` | `scene.probe` hooks, `presentation.md` 3-4 |
 | T7 | `e0add3f` | `scene-paths.tsv`, `notes/scene-paths.md` |
 | T9 | `44d9169` | `scenes.tsv`, `README.md` |
+| T10 | `406f93d` | `notes/scenes-start.md` |
 
 T6 commits nothing; its outputs are in `$WORK/t6` (`writers.tsv`, the 8 run
 logs, `storewatch.probe`).
@@ -860,11 +865,29 @@ logs, `storewatch.probe`).
   print in every run (`tpic` 64, `ttl` 228, `lrclr` 1, `lrcopy` 3, `txtclr` 1
   per run).
 
+* **T10.** `notes/scenes-start.md`: 21 screens, 21 rows for `screens.tsv`
+  (12 columns each; every `scene` is a `sig` of `scenes.tsv`). `reached`: rec
+  11, path 9 (34, 61, 68, 70-73, 76, 77), forced 1 (49); confidence observed
+  20, inferred 1 (49). 69 counts as `rec` because it runs as `69 02` in six
+  recordings, never `69 00`. Findings: op 49 draws nothing itself; it ends in
+  message screen 48 or in 47 (code `$E10F-$E2D0` of `Ic15f17bb`); in `t7-49`
+  it shows "Couldn't find that station in orbit". Op 3A: for a typed player
+  the logs show `57 02` then `31 00` (163 times), not the "redraw 3A 00" of
+  `keys.tsv`. Op 61's exit to `3A 00` is now observed (`x-m00-2798` seg 22;
+  `keys.tsv` still says inferred). `6F 00` draws two different texts (the EOS
+  Central letter at game start; "MISSION PROFILE" from the View menu); the
+  flag that chooses is not found. Op 39 prints the title itself for `n` =
+  02-05. The selection tone on 31 depends on the slot (d2 112, 128, 144 for
+  slots 7, 8, 9). No `select` was observed on the slots of 68, 70-73, 76, 77.
+  Scene choices off the literal rule: 39 (`ceec56ceea0c`, it holds both
+  `n=00` and `n=01`) and 5C (its first `5C 00` scene draws only the archive
+  disk prompt; the next segment, `3a957cdeca4f`, is described too).
+
 ### Exit criteria so far
 
 1. Suite: `Success!` before wave 1, after wave 1 (all four new tests pass)
-   after waves 2-3 and after T9 (`$WORK/wave0-suite.log`, `wave1-suite.log`,
-   `wave2-suite.log`, `wave4-suite.log`).
+   after waves 2-3, after T9 and after T10 (`$WORK/wave0-suite.log`,
+   `wave1-suite.log`, `wave2-suite.log`, `wave4-suite.log`, `wave5-suite.log`).
 2. `check-disks.sh`: three `OK` after every merge.
 3. Deterministic: `storewatch.py probe` twice identical (T6); `--hash-frames`
    of `eos` identical with and without `scene.probe` (T5, T8); `scenelog.py
@@ -873,5 +896,6 @@ logs, `storewatch.probe`).
 5. `writers.tsv`: 40 of 40 rows decided. Met.
 6. Sound: op 06 (`tone`) 10,017 rows and `tune` 3,214 rows in the T9 scene
    logs. Met.
-7, 8. Not started (T10-T14).
+7. 21 of 44 screen ops have rows (T10); T11, T12 and T14 not started.
+8. Not started (T13).
 9. The grep over `tools tests lib include` since `607cf01` prints nothing.
