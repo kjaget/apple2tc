@@ -32,3 +32,19 @@ add_executable(eos-flow-check
   ../state/State.cpp
   ../state/serialization.cpp
   ../model/Rng.cpp)
+
+add_executable(eos-scene-check
+  eos_scene_check.cpp
+  ../a2/A2Host.cpp
+  ../engine/EosEngine.cpp
+  ../game/Game.cpp
+  ../game/Controller.cpp
+  ../game/Setup.cpp
+  ../game/Turn.cpp
+  ../game/finance/Finance.cpp
+  ../game/construction/Construction.cpp
+  ../state/State.cpp
+  ../state/serialization.cpp
+  ../model/Rng.cpp)
+target_include_directories(eos-scene-check PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../../../include)
