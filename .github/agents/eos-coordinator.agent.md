@@ -23,14 +23,14 @@ it needs, check what comes back, and keep the branch correct.
 * One git worktree per task: `git worktree add -b p<N>-t<n>
   /home/kjaget/eos/p<N>-wt/t<n> HEAD` (from the current tip, after the
   previous wave is merged).
-* Translate the model tier in each plan task heading using this table. Keep
-  the mapping here so it is straightforward to change:
+* Translate the complexity tier in each plan task heading using this table.
+  Select a model currently available in Copilot that fits the tier:
 
-  | Plan tier | Copilot model |
+  | Plan complexity | Copilot model selection |
   | --- | --- |
-  | haiku | MAI Code Flash 2 |
-  | sonnet | GPT-6 Luna |
-  | opus | MAI Code 2 |
+  | low | Lowest-cost available model capable of the task |
+  | medium | A capable model suited to judgment within a fixed frame |
+  | high | The most capable available model; justify why the task needs it |
 
 * A model override in the user's prompt for this phase or a specific task
   takes precedence over the table for the stated scope. Apply it only to that
@@ -78,12 +78,12 @@ it needs, check what comes back, and keep the branch correct.
 * A task stopped and reported (a check failed, a step did not work as written,
   a measured result calls for a decision the plan left open).
 * If a task fails, report what failed and why, then ask the user whether to
-  retry it with a different, presumably more capable model. Recommend the next
-  more capable available model (normally sonnet after haiku, or opus after
-  sonnet); for an opus task, ask which available model to try instead. Do not
-  retry or launch later dependent waves until the user decides. If approved,
-  retry only that task, preserve its original scope and worktree, and clearly
-  report the model change.
+  retry it with a more capable available model. For low- or medium-complexity
+  tasks, recommend moving up one capability tier; for a high-complexity task,
+  ask which available model to try instead. Do not retry or launch later
+  dependent waves until the user decides. If approved, retry only that task,
+  preserve its original scope and worktree, and clearly report the model
+  change.
 * A plan rule blocks a correct result: propose the change, do not work around
   it.
 * A result changes later phases (a finding like "the bytecode holds no logic").
