@@ -366,7 +366,7 @@ section 6; `notes/rng.md` sections 1-4; `ckpt-exclude.tsv`; `scenes.tsv`.
 
 ### T3 (medium): domain model, RNG and persistence
 
-**Reads:** T1 vector header and T2 generated public headers; `vars.tsv`;
+**Reads:** T1 vector header and T2 generated public headers; `decoded/eos/port/checks/CMakeLists.txt` (added after review to register the required `eos-model-check` target); `vars.tsv`;
 `notes/rng.md` sections 1-4; `notes/data.md` section 1; `notes/setup.md` section
 1; `structs.tsv` widths used by `GameState`.
 
