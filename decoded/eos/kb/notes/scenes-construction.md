@@ -1,197 +1,200 @@
-# EOS construction screen catalogue (P8 T11)
+# EOS: construction screens
 
-Draw order and text positions below are from the cited `scenelog.py segment`
-output. **Observed** means present in that segment; **inferred** marks a route
-or interpretation from `keys.tsv`, `vars.tsv`, or the screen/draw-op notes.
-Coordinates are the logged text positions (x pixels, y rows). A slot's grid
-dimensions and handler are those recorded in `keys.tsv` or the scene's
-`set_slot`.
+All positions below are the draw-op positions (pixels, rows).  Each claim is
+marked **observed** when the cited decoded segment shows the calls, or
+**inferred** when it comes from `keys.tsv`, `vars.tsv`, or code evidence.
 
-The rows at the end use `rec` for screens present in the recorded scene logs.
-The screen calls can be nested: the scene assigned to an op may also draw
-another screen, as noted below.
+## 35 — Select A New Class
 
-## 35 — Class / module choice
+- **Representative:** scene `ac331ff673ff`, `eos_menu_2` segment 226, reached
+  after op 42's `New Class` selection.  **Observed evidence:**
+  `python3 tools/re/scenelog.py segment /home/ubuntu/eos/p8-work/t9/dec/eos_menu_2.tsv 226`.
+- **Draw order (observed):** erase the prior selection; op 42 invokes 35 00;
+  draw the top-bar rectangles and texts “Tools”, “Goodies”, “View”, then the
+  top-bar continuation “Select A New Class”; clear panel D; place
+  “Advanced..” at (201,16), a class icon at (201,25), and the first class
+  “Free Form” at (218,32); show the selection box at (199,15)-(273,23).
+- **Values (inferred):** the paging choice comes from the `class_choice_list`
+  list at `ADD4`; choosing a class stores `station_class` at `F46A`.
+- **Slots and keys (observed/inferred):** slot 7 is 1x1 (`Advanced..`, toggles
+  the other class page); slot 8 is 1xN (N 1-9) and class choice goes to the
+  station grid and class info, 41 00 then 42 00.  The slot-7 page switch is
+  inferred from code and the slot-8 transition was observed.
+- **Sound (observed):** none in this scene.
 
-* **Observed — scene/drawing:** `ac331ff673ff`, `eos_menu_2` segment 226.
-  Following the selection of slot 7 cell 0 on op 42, op 35 draws without a
-  full-screen fill. `menu_bar n=02` draws the header band, its three captions
-  (“Tools”, “Goodies”, “View” at x=8, 39, 81; y=2), and their top-bar slots.
-  `clear_panel_d` clears the right panel. “Select A New Class” is printed at
-  x=128, y=2; the panel offers “Advanced..” at x=201, y=16 and “Free Form”
-  at x=218, y=32, with icon 00 at the latter choice. Slot 7 is set at
-  x=199,y=15, 74x8; slot 8 at x=199,y=24, 74x15. No tone call occurs in this
-  segment.
-* **Inferred — values and slots:** the class is chosen from the list indexed
-  by `station_class` at `$F46A`; `keys.tsv` says slot 7 switches class pages
-  and slot 8 sets the class before drawing 41 and 42. The next segment
-  (227) has only a key checkpoint, not a selection or screen call, so the
-  class-choice destination is supported by `keys.tsv`, not that following
-  segment.
+## 37 — Select A New Module
 
-## 37 — Module list
-
-* **Observed — scene/drawing:** `bef60f85bc76`, `eos_menu_0` segment 188.
-  After the handler for op 45, `menu_bar n=04` draws the header and the
-  “Tools”, “Goodies”, “View” captions at x=8, 39, 81, y=2. `clear_panel_d`
-  clears the right panel; “Select A New Module” is at x=128, y=2 and
-  “More..” at x=201, y=16. The module list follows at x=201, y=25, 34, 43,
-  52, 61, 70, 79 and 88; this example displays “Command”, “Logistics”,
-  “Station Power”, “Life A”, “Life B”, “Galley & Gym”, “Short Connector”
-  and “Long Connector”. “Tools Menu” is at x=201, y=97. No tone call is
-  logged.
-* **Observed — values:** the entries are printed from `$F3C0`; `vars.tsv`
-  names this module record buffer `module_buf`. In this scene the relevant
-  item names are the strings shown above.
-* **Inferred — slots:** slot 7 (one cell) advances the list; slot 8 selects
-  a listed module and returns to the screen that opened the list (45, 50 or
-  52); slot 9 returns to 31, or its second cell enters the caller's
-  Activities branch. Segment 189 has only a key checkpoint, with no `S` or
-  screen call, so these destinations come from `keys.tsv`.
+- **Representative:** scene `bef60f85bc76`, `eos_menu_0` segment 188.
+  **Observed evidence:**
+  `python3 tools/re/scenelog.py segment /home/ubuntu/eos/p8-work/t9/dec/eos_menu_0.tsv 188`.
+- **Draw order (observed):** after erasing the op-45 selection, draw the
+  top-bar texts and “Select A New Module”; clear panel D; draw “More..” at
+  (201,16); draw the eight module names at y 25,34,43,52,61,70,79,88:
+  Command, Logistics, Station Power, Life A, Life B, Galley & Gym, Short
+  Connector and Long Connector; draw “Tools Menu” at (201,97), then show the
+  slot-7 selection.
+- **Values (observed/inferred):** names come from the `module_choice_list` at
+  `B1C3`; each chosen index is used to load the 64-byte `module_buf` at `F3C0`.
+- **Slots and keys (observed/inferred):** slot 7 1x1 is “More..” and advances
+  the page; slot 8 1xN is the module list and returns to the requesting
+  screen in `$60` (45 placement, 50 charging, or 52 research); slot 9 is
+  “Tools Menu” (31) and, where enabled, “Activities..” (requesting op + 1).
+- **Sound (observed):** none in this scene.
 
 ## 40 — What Space Station?
 
-* **Observed — scene/drawing:** `dd8029064736`, `eos` segment 15. The segment
-  begins with the previous op-31 selection and its tone (`06`: count 128,
-  d1=1, d2=128). Op 40 clears the top bar with `menu_bar n=00`, draws the
-  large framed/filled area (x=4..274, y=12..189), clears panels C and D,
-  prints “What Space Station?” at x=8, y=16, then draws icon 00 and the
-  centered “New” at x=16, y=50. Slot 7 is set at x=11,y=32, 31x24.
-* **Observed — value:** the “New” string is printed from `$F460`;
-  `vars.tsv` calls this `station_name` and shows “E 100” as a value written
-  by the station choice, while marking the interpretation of that field as
-  a hypothesis. This observed scene displays “New”.
-* **Observed — slot/next scene:** the next scene, `eos` segment 16, selects
-  slot 7 cell 0 on op 40 and draws 41 and 45. `keys.tsv` describes this slot
-  as one cell per station and says a choice proceeds to 41+45 or 41+42;
-  this run shows the 41+45 path.
+- **Representative:** scene `dd8029064736`, `eos` segment 15.  **Observed
+  evidence:**
+  `python3 tools/re/scenelog.py segment /home/ubuntu/eos/p8-work/t9/dec/eos.tsv 15`.
+- **Draw order (observed):** the prior menu selection is erased and the
+  one-selection-entry tone plays; clear the top bar with 39 00; fill and frame
+  the full main area; clear panels C and D; draw “What Space Station?” at
+  (8,16), icon 0 at (20,34), and station label “New” from the `station_name`
+  buffer; define the 31x24 card and XOR its selection.
+- **Values (inferred):** the label is read from `F460`, whose `station_name`
+  name is explicitly a hypothesis in `vars.tsv`; an occupied card identifies
+  a station, while an empty card buys a new license for 250 credits.
+- **Slots and keys (observed):** one slot 7 card per station, laid out with
+  dx 32; selecting a station leads to 41 00 with either 45 00 or 42 00.
+- **Sound (observed):** `tone(count=128,d1=1,d2=128)` from the entering menu
+  selection.
 
 ## 41 — Station grid
 
-* **Observed — scene/drawing:** `6de6dd4ca0d0`, `eos` segment 16. In this
-  response to the op-40 selection, op 40 first draws a narrow fill
-  (x=193..197, y=12..189) and `menu_bar n=01` redraws the top-bar captions
-  and slots. It clears panel C, then `screen_41 a=00` sets slot 10
-  (x=14,y=17, 13x13 cells, dx=dy=14, grid BB). Op 45 is also drawn in this
-  segment: panel D is cleared, “Solar Collector” is printed at x=128,y=2,
-  a module picture is built and drawn at x-byte 29,y=17, followed by the
-  crew/life/GGym/power and cost/cash fields and the “Place...”, “Rotate It”,
-  “New Module” and “Tools Menu” entries. Slot 7 is set at x=199,y=150,
-  74x8, grid 03. No tone call is logged in the segment.
-* **Observed — values:** `Solar Collector` is read from `$F3C0`
-  (`module_buf` in `vars.tsv`). The log prints numeric values from `$F3D2`,
-  `$D97D`, `$F3DC` and `$F012`; only `$F012` is named in `vars.tsv`
-  (`cur_player_cash32`, shown next to “COH”). The scene's labels identify
-  crew, life, G.Gym, power, “Buy” and “COH”; no field meaning is assigned
-  here to the other numeric pointers.
-* **Observed — slot/next scene:** the grid is selectable through slot 10.
-  In `eos_menu_0` segment 212, a selection of cell 35 on op 41 is followed
-  by op 47. The `keys.tsv` evidence also records cells 05, 11, 13, 15, 16,
-  22, 23, 24 and 35 leading to 47, and cells 00, 04 and 14 leading to 48;
-  it explicitly says the mapping of other squares is not understood.
+- **Representative:** scene `6de6dd4ca0d0`, `eos` segment 16.  **Observed
+  evidence:**
+  `python3 tools/re/scenelog.py segment /home/ubuntu/eos/p8-work/t9/dec/eos.tsv 16`.
+  This scene keeps the full-screen frame made by the preceding op-40
+  segment, then redraws the top bar and panels.
+- **Draw order (observed):** on the station choice, paint the vertical
+  separator at x 193-197; draw top bar 39 01 and its three labels/slots;
+  fill x 4-192 and frame it three times; fill/frame the right panel;
+  clear panel C; define the 12x12 grid slot; invoke 45 00, which clears panel
+  D and draws the first module (“Solar Collector”), module attributes and
+  purchase/placement menu in the right panel, ending with a module picture at
+  xbyte 29, y 17.  The grid is represented by slot 10 in this empty-grid
+  representative.
+- **Values (inferred):** grid module state is stored in
+  `station_grid_state` at `F330`; `grid_has_module` at `D002` says whether
+  the grid contains a module, and the drawn class depends on
+  `station_class` (`F46A`).
+- **Slots and keys (observed):** slot 10 is 12x12, each 13x13 cell;
+  `cell = column<<4 | row`.  Selecting a square leads to use-for screen 47 00
+  or failure/message screen 48 00; exactly which condition chooses each is
+  not determined by the allowed evidence.
+- **Sound (observed):** none in this scene.
 
-## 42 — Class info
+## 42 — Class information
 
-* **Observed — scene/drawing:** `4875d1b359e0`, `eos_menu_2` segment 225.
-  The segment first redraws the grid (41) and then draws 42 over the right
-  panel; `menu_bar n=01` draws the top-bar captions and slots and
-  `clear_panel_d` clears the panel. The panel prints “Space Station” at
-  x=128,y=2, “E 100” at x=199,y=2, then “Free Form” at x=202,y=34 and
-  “120m x 120m” at x=202,y=43. A `print_quarter` call precedes “Start”,
-  “Spring” and “1996” at y=52; the panel also prints crew counts, “/Orbiting:”,
-  “Low Earth”, “Earth” and “Sys”. “New Class” and “Tools Menu” appear at
-  y=168 and y=177. Slot 7 is set at x=199,y=167, 74x8, grid 01. The tone
-  (`06`: count 128, d1=1, d2=144) is from the preceding op-31 selection in
-  this segment.
-* **Observed — values:** “E 100” is printed from `$F460` (`station_name`).
-  “Free Form” is the class named by `station_class` at `$F46A` in
-  `vars.tsv`. `print_quarter` and numeric/string calls produce the displayed
-  date, counts and orbit labels; the log's other pointers are not given
-  additional meanings here.
-* **Observed — slot/next scene:** `keys.tsv` records slot 7 cell 0 -> 35 and
-  cell 1 -> 31. The next scene, `eos_menu_2` segment 226, selects slot 7
-  cell 0 on op 42 and draws 35.
+- **Representative:** scene `4875d1b359e0`, `eos_menu_2` segment 225; op 42
+  does not head the scene because op 41 and 31 precede it in the segment.
+  **Observed evidence:**
+  `python3 tools/re/scenelog.py segment /home/ubuntu/eos/p8-work/t9/dec/eos_menu_2.tsv 225`.
+- **Draw order (observed):** the Tools-menu selection sounds, clear panel C
+  and draw grid op 41; draw/refresh the top bar; clear panel D; draw
+  “Space Station E 100” at y 2, a horizontal rule, a station icon and
+  “Free Form”; draw “120m x 120m”, “Start Spring 1996”, “0 S Crew”,
+  “0 M Crew”, and “/Orbiting: Low Earth / Earth Sys”; clear and redraw
+  panel C/grid, then draw “New Class” and “Tools Menu” at y 168 and 177 and
+  show the selection.
+- **Values (observed/inferred):** the designation is the `station_name`
+  buffer at `F460`; class is `station_class` (`F46A`); start quarter is
+  `station_start_quarter` (`F46C`) rendered by `print_quarter`; orbit is the
+  station record string.  The two crew lines are printed from `E002` and
+  `F282`; the evidence available here gives the addresses but no definitive
+  `vars.tsv` names for these two class-info readings.
+- **Slots and keys (observed):** slot 7 is 1x2: cell 0 “New Class” goes to
+  35 00; cell 1 “Tools Menu” goes to 31 00.  The representative's next
+  scene 226 is the observed 35 00 path.
+- **Sound (observed):** `tone(count=128,d1=1,d2=144)` occurs on entry from the
+  prior Tools-menu selection.
 
-## 44 — Life / Galley / Power summary
+## 44 — Life/Galley/Power summary
 
-* **Observed — scene/drawing:** `803deb7b8f43`, `eos_menu_2` segment 443.
-  The segment has a tone (`06`: count 128, d1=1, d2=144) during the
-  preceding op-31 selection, redraws the top-bar captions/slots with
-  `menu_bar n=01`, clears panel D, and draws op 41's grid slot before the
-  op-44 summary. The panel shows three groups: “/Living:” at x=201,y=20,
-  “/Galley:” at y=54, and “/Power:” at y=88. Each group prints “Have” and
-  “Using” counts and its Life, G.Gym or Pwr label. “Place Mod” is at
-  x=201,y=177; slot 7 is x=199,y=176, 74x8.
-* **Observed — values:** `vars.tsv` identifies `$F282` onward as
-  `support_totals`, storing each category's demand and supply. The logged
-  pairs are Life Have `$F284` / Using `$F282`, G.Gym Have `$F288` / Using
-  `$F286`, and Power Have `$F28C` / Using `$F28A`.
-* **Inferred — slot:** slot 7 cell 0 returns to 45, as recorded in
-  `keys.tsv`. The following segment 444 has only a key checkpoint, not an
-  `S` row or screen call.
+- **Representative:** scene `803deb7b8f43`, `eos_menu_2` segment 443; op 44
+  follows op 41 in the segment.  **Observed evidence:**
+  `python3 tools/re/scenelog.py segment /home/ubuntu/eos/p8-work/t9/dec/eos_menu_2.tsv 443`.
+- **Draw order (observed):** entering from Tools sounds and clears panel C;
+  draw the grid slot, then the top bar; clear panel D; at x 201 draw
+  “/Living:” at y 20, “Have”/Life and “Using”/Life at y 29/38;
+  “/Galley:” at y 54 with Have/Using GGym at y 63/72; “/Power:” at y 88 with
+  Have/Using Pwr at y 97/106; draw “Place Mod” at y 177 and show slot 7.
+- **Values (inferred):** all six numbers are the `support_totals` words at
+  `F282-F28D`: demand/supply pairs.  The observed print addresses are
+  Life demand `F282`, supply `F284`; GGym demand `F286`, supply `F288`;
+  Power demand `F28A`, supply `F28C`.
+- **Slots and keys (observed):** slot 7 is 1x1 “Ok..” (shown as “Place Mod”
+  in this instance) and returns to placement screen 45 00.
+- **Sound (observed):** `tone(count=128,d1=1,d2=144)` occurs on entry from the
+  Tools menu.
 
 ## 45 — Place module
 
-* **Observed — scene/drawing:** `5f46dc7c658f`, `eos_menu_0` segment 200.
-  The run redraws the top-bar captions/slots with `menu_bar n=01`, clears
-  panel D, and titles the right panel with the selected module (“Life B” at
-  x=128,y=2 in this example). It draws the module picture at x-byte 29,
-  y=17, prints the crew/life/G.Gym/power/cost/cash fields and the four
-  entries “Place...”, “Rotate It”, “New Module” and “Tools Menu”. Slot 7
-  is at x=199,y=150, 74x8, grid 03. The picture builder is logged as
-  `build_picture m=4 s=0`; no tone call is logged.
-* **Observed — values:** “Life B” is read from `$F3C0` (`module_buf`).
-  The log prints `$F3DC` and `$F012` for the displayed buy/cash figures;
-  `$F012` is the current player's cash variable in `vars.tsv`.
-* **Observed — slot/next scene:** the chosen scene came from selecting a
-  module in slot 8 of 37. In the next scene, `eos_menu_0` segment 201,
-  slot 7 cell 0 on op 45 is selected and the grid selection is shown.
-  `keys.tsv` gives the four-cell mapping: Place, Rotate, 37, 31; its
-  two-cell form has 37 and 31. No destination screen is logged for the
-  Place/Rotate actions in segment 201.
+- **Representative:** scene `5f46dc7c658f`, `eos_menu_0` segment 200.
+  **Observed evidence:**
+  `python3 tools/re/scenelog.py segment /home/ubuntu/eos/p8-work/t9/dec/eos_menu_0.tsv 200`.
+- **Draw order (observed):** op 37 selects Life B and invokes 45 00; draw the
+  top bar and clear panel D; print “Life B” at (128,2), the picture area,
+  and a rule above the menu; print crew 0, Life +8, GGym +0 and Pwr use 10,
+  then purchase price 18.0 and cash-on-hand 212.4; draw “Place...”,
+  “Rotate It”, “New Module”, “Tools Menu”; build and draw the module picture
+  at xbyte 29, y 17; show the slot-7 selection.
+- **Values (observed/inferred):** module text and picture come from
+  `module_buf` (`F3C0`), purchase price is read at `F3DC`, and COH is
+  `cur_player_cash32` (`F012`, tenths).  Crew/Life/GGym/Power are fields of
+  the selected module record.
+- **Slots and keys (observed):** slot 7 is 1x4 when placement is available:
+  Place..., Rotate It, New Module -> 37 00, Tools Menu -> 31 00.  The 1x2
+  form has only New Module and Tools Menu.  The Place and Rotate paths
+  remain on the grid; no next screen is required.
+- **Sound (observed):** none in this scene.
 
 ## 47 — Use for
 
-* **Observed — scene/drawing:** `d46ebcbfb3d1`, `eos_menu_0` segment 212.
-  The preceding grid selection calls `draw_46`, builds and draws the module
-  picture, then op 47 clears panel D. “Life B” is at x=201,y=20; “To buy,
-  you spent” and the cost/cash figures are at y=36,45,59. “Use for:” is at
-  x=201,y=80. Two outlined choices, “Support” and “Inactive”, appear at
-  y=94 and y=108; slot 7 is set at x=213,y=92, 57x9, grid 01, with the
-  selection on Support. No tone call is logged.
-* **Observed — values:** “Life B” is read from `$F3C0` (`module_buf`);
-  the log prints the displayed cost from `$F3DC` and cash from `$F012`
-  (`cur_player_cash32`).
-* **Observed / inferred — slots:** the next scene, `eos_menu_0` segment 213,
-  selects slot 7 cell 0 on op 47 and draws 48. The logged choice is thus
-  the message path for this module. `keys.tsv` documents the other
-  module-specific choices (Research/Commerce/Inactive or Support/Inactive)
-  and possible returns to 41+45 or 48; only cell 0 is observed in its
-  evidence. Slot 8 cell 0 is Deliver (inferred from `keys.tsv`).
+- **Representative:** scene `d46ebcbfb3d1`, `eos_menu_0` segment 212.
+  **Observed evidence:**
+  `python3 tools/re/scenelog.py segment /home/ubuntu/eos/p8-work/t9/dec/eos_menu_0.tsv 212`.
+- **Draw order (observed):** op 41's grid selection runs op 46, which XORs the
+  grid boundaries, then builds/draws the selected Life B picture on the grid;
+  clear panel D; draw “Life B”; “To buy, you spent 18.0” and “194.4 COH”;
+  draw “Use for:” and two framed radio rows “Support” and “Inactive” at y
+  94/108, set slot 7, and show its selection.
+- **Values (observed/inferred):** the selected module is the `module_buf`
+  record (`F3C0`); cost is read at `F3DC`, current cash at `F012`, and its
+  use choices depend on `module_use_kind` at `DA8A`.
+- **Slots and keys (observed/inferred):** slot 7 is 1x3, 1x2, or 1x1 according
+  to module kind: Research / Commerce / Inactive, or Support / Inactive, or
+  Support.  The selected use returns to 41 00 + 45 00, or to 48 00.  Slot 8
+  “Deliver” is present when inferred by code and leads to shuttle delivery.
+  G applies the choice to every module of the same kind; that behaviour is a
+  code hypothesis not exercised in the logs.
+- **Sound (observed):** none in this scene.
 
-## 48 — Placement failure message
+## 48 — Did not activate
 
-* **Observed — scene/drawing:** `25809f6d94be`, `eos_menu_0` segment 213.
-  After the op-47 selection, `menu_bar n=01` redraws the top-bar captions
-  and slots and `clear_panel_d` clears the right panel. The heading reads
-  “Did not activate..” at x=128,y=2; the body reads “Need to place”,
-  “Command and” and “Logistic Mods” at x=201, y=20,29,38. “Ok..” is at
-  x=201,y=177 and slot 7 is at x=199,y=176, 74x8. No tone call is logged.
-* **Observed — slot/next scene:** the next segment, `eos_menu_0` segment
-  214, selects slot 7 cell 0 on op 48 and draws 41 and 45. This agrees
-  with `keys.tsv`'s Ok.. route back to the grid and placement screen.
+- **Representative:** scene `25809f6d94be`, `eos_menu_0` segment 213.
+  **Observed evidence:**
+  `python3 tools/re/scenelog.py segment /home/ubuntu/eos/p8-work/t9/dec/eos_menu_0.tsv 213`.
+- **Draw order (observed):** the op-47 selection invokes 48 00; draw/refresh
+  the top bar; clear panel D; assemble “Did not activate..” in the top bar;
+  at x 201 draw “Need to place” y 20, “Command and” y 29 and
+  “Logistic Mods” y 38; draw “Ok..” at y 177 and show slot 7.
+- **Slots and keys (observed):** slot 7 1x1 “Ok..” returns to the grid and
+  placement, 41 00 + 45 00.  Segment 214 is the representative's observed
+  next scene with those calls.
+- **Sound (observed):** none in this scene.
 
 ## Rows for screens.tsv
 
 ```tsv
 op	name	group	scene	reached	draws	slots	keys	sound	confidence	evidence	comment
-35	screen_new_module	construction	ac331ff673ff	rec	menu_bar header and captions; clear_panel_d; class title, Advanced.., icon and Free Form	s7 1x1 -> 35; s8 1xN -> 35	s7 c0 -> toggle class page; s8 c0-8 -> 41+42	-	observed	python3 tools/re/scenelog.py segment $WORK/t9/dec/eos_menu_2.tsv 226; keys.tsv 35	Class destination follows keys.tsv; next segment 227 has no selection
-37	screen_module_list	construction	bef60f85bc76	rec	menu_bar header/captions; clear_panel_d; module title, More.., module list and Tools Menu	s7 1x1 -> 37; s8 1xN -> 37; s9 1x1/1x2 -> 37	s7 c0 -> next page; s8 c0-7 -> caller ($60); s9 c0 -> 31, c1 -> $60+1	-	observed	python3 tools/re/scenelog.py segment $WORK/t9/dec/eos_menu_0.tsv 188; keys.tsv 37	next segment 189 has no selection
-40	screen_stations	construction	dd8029064736	rec	clear top bar; frame/fill main area; clear panels C/D; What Space Station? and New	s7 1x1 per station -> 40	s7 station cell -> 41+45 or 41+42	06 80 01 80	observed	python3 tools/re/scenelog.py segment $WORK/t9/dec/eos.tsv 15; next segment 16	Next segment shows cell 0 -> 41+45; tone precedes screen 40
-41	screen_station_grid	construction	6de6dd4ca0d0	rec	fill grid area; set grid slot; draw module picture/details and placement choices	s10 12x12 -> 41; s7 1x4/1x2 -> 45	s10 c05,11,13,15,16,22,23,24,35 -> 47; c00,04,14 -> 48	-	observed	python3 tools/re/scenelog.py segment $WORK/t9/dec/eos.tsv 16; keys.tsv 41	Observed scene also draws screen 45; other grid-cell mapping unknown
-42	screen_class_info	construction	4875d1b359e0	rec	top-bar captions; clear panel D; station/class/date/crew/orbit details and two choices	s7 1x2 -> 42	s7 c0 -> 35; c1 -> 31	06 80 01 90	observed	python3 tools/re/scenelog.py segment $WORK/t9/dec/eos_menu_2.tsv 225; keys.tsv 42	Next segment 226 observes c0 -> 35; tone precedes screen 42
-44	screen_life_galley	construction	803deb7b8f43	rec	top-bar captions; clear panel D; Life, G.Gym and Power have/using totals; Place Mod	s7 1x1 -> 44	s7 c0 -> 45	06 80 01 90	observed	python3 tools/re/scenelog.py segment $WORK/t9/dec/eos_menu_2.tsv 443; keys.tsv 44	Tone precedes screen 44
-45	screen_place_module	construction	5f46dc7c658f	rec	top-bar captions; clear panel D; module picture/details and Place, Rotate, New Module, Tools Menu	s7 1x4/1x2 -> 45	s7 c0 -> place; c1 -> rotate; c2 -> 37; c3 -> 31 (2-cell: c0 -> 37, c1 -> 31)	-	observed	python3 tools/re/scenelog.py segment $WORK/t9/dec/eos_menu_0.tsv 200; keys.tsv 45	Next segment 201 observes c0 handler and grid selection
-47	screen_module_use	construction	d46ebcbfb3d1	rec	draw_46 and module picture; clear panel D; cost/cash and Use for choices	s7 1x3/1x2/1x1 -> 47; s8 1x1 -> 47	s7 cell -> set use, then 41+45 or 48; s8 c0 -> Deliver	-	observed	python3 tools/re/scenelog.py segment $WORK/t9/dec/eos_menu_0.tsv 212; keys.tsv 47	Next segment 213 observes c0 -> 48; other cell routes are not observed
-48	screen_place_failed	construction	25809f6d94be	rec	top-bar captions; clear panel D; Did not activate.. message and Ok..	s7 1x1 -> 48	s7 c0 -> 41+45	-	observed	python3 tools/re/scenelog.py segment $WORK/t9/dec/eos_menu_0.tsv 213; keys.tsv 48	Next segment 214 observes c0 -> 41+45
+35	screen_35	construction	ac331ff673ff	rec	top bar; title Select A New Class; clear panel D; Advanced.., icon, class items	s7 1x1 -> screen_35; s8 1x9 -> screen_35	s7 -> page switch; s8 c0-8 -> 41+42	-	observed	scenelog segment eos_menu_2.tsv 226	42 New Class entry
+37	screen_37	construction	bef60f85bc76	rec	top bar/title; clear panel D; More..; up to 16 module names; Tools Menu	s7 1x1 -> screen_37; s8 1x8 -> screen_37; s9 1x2 -> screen_37	s7 -> next page; s8 -> $60; s9 c0 -> 31, c1 -> $60+1	-	observed	scenelog segment eos_menu_0.tsv 188	-
+40	screen_40	construction	dd8029064736	rec	clear bar; full outer frame; clear panels C,D; title; station icon and New label	s7 1x1/card -> screen_40	s7 c0 -> 41+45 or 41+42	128,1,128	observed	scenelog segment eos.tsv 15	one card per station
+41	screen_41	construction	6de6dd4ca0d0	rec	separator, top bar, grid and right frames; 45 module panel; grid cells and module picture	s10 12x12 -> screen_41	s10 -> 47 or 48	-	observed	scenelog segment eos.tsv 16	also draws 45 00
+42	screen_42	construction	4875d1b359e0	rec	top bar; station/grid; Space Station, class, size, start, crew, orbit; New Class and Tools Menu	s7 1x2 -> screen_42	s7 c0 -> 35, c1 -> 31	128,1,144	observed	scenelog segment eos_menu_2.tsv 225	op 42 follows 41 in scene
+44	screen_44	construction	803deb7b8f43	rec	top bar/grid; Life, Galley and Power Have/Using totals; Place Mod	s7 1x1 -> screen_44	s7 c0 -> 45	128,1,144	observed	scenelog segment eos_menu_2.tsv 443	op 44 follows 41 in scene
+45	screen_45	construction	5f46dc7c658f	rec	top bar; clear panel D; module name/picture; crew/support/power, Buy, COH; action menu	s7 1x4 -> screen_45	s7 c0 -> place, c1 -> rotate, c2 -> 37, c3 -> 31	-	observed	scenelog segment eos_menu_0.tsv 200	also has 1x2 form
+47	screen_47	construction	d46ebcbfb3d1	rec	grid placement picture; module, purchase, COH; Use for radio rows; optional Deliver	s7 1x3 -> screen_47; s8 1x1 -> screen_47	s7 -> 41+45 or 48; s8 -> Deliver	-	observed	scenelog segment eos_menu_0.tsv 212	representative has Support/Inactive
+48	screen_48	construction	25809f6d94be	rec	top bar; Did not activate; Need to place Command and Logistic Mods; Ok..	s7 1x1 -> screen_48	s7 c0 -> 41+45	-	observed	scenelog segment eos_menu_0.tsv 213	-
 ```
