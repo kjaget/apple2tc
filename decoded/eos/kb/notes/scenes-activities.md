@@ -17,7 +17,7 @@
   Planet” choice. Slot 7 is the non-grid world heading. **Observed route:**
   segment 446 selects slot 9 cell 00; `screen_36 01` redraws the picker with
   Mars. The world-list selection's destination is not shown in these
-  segments; the `keys.tsv`/`screens.md` inputs give no row for op 36.
+  segments; no `keys.tsv` row documents op 36's selection.
 - **Observed sound:** the slot-9 selection in segment 446 calls tone
   `128,1,176`; none in the initial picker segment.
 
@@ -47,7 +47,8 @@
   are not named in the permitted `vars.tsv` rows.
 - **Observed slots/routes:** slot 10 is 2x1 (handler 50), the Up/Down charge
   controls. The following module list is screen 37, not a slot owned by
-  screen 50. `keys.tsv` says its cells adjust the current module's charge.
+  screen 50. **Inferred from `keys.tsv`:** its cells adjust the current
+  module's charge.
 - **Observed sound:** the incoming Tools-menu selection calls tone
   `128,1,128` in segment 520.
 
@@ -74,8 +75,8 @@
   numeric operands are `0080`, `F3E0`, `0082`, `F3E4`, `0088`, `0084`, and
   `0086`; these printed values have no names in the permitted `vars.tsv`
   entries. It then calls `screen_37 00` and draws the module list.
-- **Observed slots/routes:** slot 10 is 1x2 (handler 52): cell 0
-  Enhncmnts, cell 1 Breakthrus (`keys.tsv`). The following module list is
+- **Observed slot:** slot 10 is 1x2 (handler 52). **Inferred from `keys.tsv`:**
+  cell 0 is Enhncmnts and cell 1 Breakthrus. The following module list is
   screen 37.
 - **Observed sound:** the incoming Tools-menu selection calls tone
   `128,1,128` in segment 602.
@@ -102,8 +103,8 @@
   at x=201 onward. The values come from `F012` (current-player cash),
   `F01A` (savings), `F01E` (loan), and `D0F4` (loan limit), named in
   `vars.tsv`.
-- **Observed slots/routes:** slot 8 is 1x5 (handler 56): Deposit,
-  Withdrawal, Pay Loan, Make Loan, Leave Bank. `keys.tsv` reports cell 4
+- **Observed slot:** slot 8 is 1x5 (handler 56): Deposit, Withdrawal, Pay
+  Loan, Make Loan, Leave Bank. **Routing from `keys.tsv`:** cell 4
   -> `31 00`, cell 3 opens the loan screen, and says cells 0–2 were not
   selected in its probe. Its loan screen has slot 7, 3x1: Up/Down adjust
   `D0D8` (`loan_amount`); Ok.. makes the loan. The loan form is not drawn
@@ -135,8 +136,9 @@
   calls `screen_66 00`, which draws the module picture/details, the shuttle
   cargo area, and Load Module / list / New Module / Tools Menu choices.
   Logged values include `F451`, `A7AA`, and `0088`; their names are not in
-  the permitted `vars.tsv` entries. The module data is displayed from the
-  working module record at `F3C0` (`module_buf`).
+  the permitted `vars.tsv` entries. **Inferred source:** the displayed
+  module data uses the working module record at `F3C0` (`module_buf`,
+  `vars.tsv`).
 - **Observed slots/routes:** slot 10 is 1x8 (handler 65), for shuttle rows.
   `keys.tsv` reports selecting a shuttle row -> `66 00`. Screen 66 sets
   slot 7 for its module/list choices.
@@ -161,8 +163,8 @@
 - **Observed, draw order:** segment 556 clears panel D, draws a module
   picture/details and the selected module name (“Solar Collector” in the
   trace), then its Adds/Uses rows, shuttle readiness, and “Leave Trading”.
-  Numeric operands include `E282`, `F3D6`, and `E006`; the selected module
-  record is `F3C0` (`module_buf`).
+  Numeric operands include `E282`, `F3D6`, and `E006`. **Inferred source:**
+  the selected module record is `F3C0` (`module_buf`, `vars.tsv`).
 - **Observed slots/routes:** the trace sets slot 7 as 1x1 (handler 6A),
   with the selection on the “Leave Trading” row. No subsequent selection is
   in this segment. `keys.tsv` hypothesizes a two-choice Trade Now/Leave
@@ -212,18 +214,18 @@
 
 ```tsv
 op	name	group	scene	reached	draws	slots	keys	sound	confidence	evidence	comment
-36	screen_36	activities	a45c7dd709e4	rec	Clears panel D; selected-world icon/name and rows; world markers, names, New Planet.	s8 1x3 -> 36; s9 1x1 -> 36	s9 c0 -> 36 01 (Mars redraw); world-list destination not seen	06 128,1,176	observed	s-s44-3106.tsv segments 445-446	World list has no keys.tsv row
-38	screen_38	activities	f451421cb05a	rec	Menu bar; Select A New Activity and 16 names; Tools Menu, Modules.., Advertise..	s7 1x16 -> 38; s8 1x3 -> 38	-	-	observed	s-s44-2378.tsv segment 444	Composed after screen 51
-50	screen_50	activities	e014061260f8	rec	Clears panel C; framed module picture, usage/cost and charging controls; quarter income/expense values.	s10 2x1 -> 50	s10 c0/c1 -> adjust charge	06 128,1,128	observed	eos_menu_0.tsv segment 520	Then screen 37 module list
-51	screen_51	activities	f451421cb05a	rec	Framed demand swatches and labels; Energy Demand/Index values and active-module details.	s7/s8 belong to following 38 menu	-	-	observed	s-s44-2378.tsv segment 444	Then screen 38
-52	screen_research	activities	80464808c96d	rec	Clears panel C; framed module picture, research/cost values, Enhncmnts/Breakthrus goal indicators.	s10 1x2 -> 52	s10 c0/c1 -> Enhncmnts/Breakthrus	06 128,1,128	observed	eos_menu_0.tsv segment 602	Then screen 37 module list
-53	screen_53	activities	d37290f45573	rec	Framed technology D/C/B/A swatches and Tech Level/Tech Points; active-module details.	s7/s8 belong to following 38 menu	-	-	observed	s-s44-5318.tsv segment 445	Then screen 38
-56	screen_56	activities	a2de5daec0b6	rec	Top menu; account-value panel and bank choices Deposit, Withdrawal, Pay Loan, Make Loan, Leave Bank.	s8 1x5 -> 56; s7 3x1 -> 56	s8 c4 -> 31; c3 -> loan form; s7 00/10 adjust, 20 make loan	06 128,1,176	observed	eos_menu_0.tsv segment 35	Loan form not drawn in this segment
+36	screen_36	activities	a45c7dd709e4	path	Clears panel D; selected-world icon/name and rows; world markers, names, New Planet.	s8 1x3 -> 36; s9 1x1 -> 36	s9 c0 -> 36 01 (Mars redraw); s8 destination not seen	tone 128,1,176	observed	s-s44-3106.tsv segments 445-446	-
+38	screen_38	activities	f451421cb05a	path	Menu bar; Select A New Activity and 16 names; Tools Menu, Modules.., Advertise..	s7 1x16 -> 38; s8 1x3 -> 38	s7 c0-15/s8 c0-2 -> not observed	-	observed	s-s44-2378.tsv segment 444	Composed after screen 51
+50	screen_50	activities	e014061260f8	rec	Clears panel C; framed module picture, usage/cost and charging controls; quarter income/expense values.	s10 2x1 -> 50	s10 c0/c1 -> adjust charge	tone 128,1,128	observed	eos_menu_0.tsv segment 520	Then screen 37 module list
+51	screen_51	activities	f451421cb05a	path	Framed demand swatches and labels; Energy Demand/Index values and active-module details.	s7/s8 belong to following 38 menu	-	-	observed	s-s44-2378.tsv segment 444	Then screen 38
+52	screen_research	activities	80464808c96d	rec	Clears panel C; framed module picture, research/cost values, Enhncmnts/Breakthrus goal indicators.	s10 1x2 -> 52	s10 c0/c1 -> Enhncmnts/Breakthrus	tone 128,1,128	observed	eos_menu_0.tsv segment 602	Then screen 37 module list
+53	screen_53	activities	d37290f45573	path	Framed technology D/C/B/A swatches and Tech Level/Tech Points; active-module details.	s7/s8 belong to following 38 menu	-	-	observed	s-s44-5318.tsv segment 445	Then screen 38
+56	screen_56	activities	a2de5daec0b6	rec	Top menu; account-value panel and bank choices Deposit, Withdrawal, Pay Loan, Make Loan, Leave Bank.	s8 1x5 -> 56; s7 3x1 -> 56	s8 c4 -> 31; c3 -> loan form; s7 00/10 adjust, 20 make loan	tone 128,1,176	observed	eos_menu_0.tsv segment 35	Loan form not drawn in this segment
 64	screen_64	activities	df6b034e586b	rec	Top bar; framed probe table/headings and dividers; launch instructions, cash and probe/list/tools choices.	s7 1x4 or 1x3 -> 64	s7 c0 -> 36; c1/c2 list; c3 -> 31	-	observed	eos.tsv segment 12	Launch route also in s-s44-3106 segment 445
-65	screen_65	activities	5b2aa6d1f907	rec	Three framed shuttle columns; mission rows with name, cost, date, mission and tonnage; then screen 66.	s10 1x8 -> 65	s10 row -> 66	06 128,1,128	observed	eos_menu_2.tsv segment 365	Screen 66 draws immediately after
+65	screen_65	activities	5b2aa6d1f907	rec	Three framed shuttle columns; mission rows with name, cost, date, mission and tonnage; then screen 66.	s10 1x8 -> 65	s10 row -> 66	tone 128,1,128	observed	eos_menu_2.tsv segment 365	Screen 66 draws immediately after
 66	screen_66	activities	a8e3525ae8a0	rec	Shuttle/cargo panel and list; module picture/details, Uses, Buy and cash.	s7 1x5 or 1x4 -> 66; s10 1x8 -> 65	s7 c0 -> 66; c3 observed -> 31; New Module -> 37 per keys.tsv	-	observed	eos_menu_2.tsv segment 366	Cell mapping varies with layout
-6A	screen_6A	activities	7320ad56fc52	rec	Module picture/details, Adds/Uses rows and shuttle status; Leave Trading.	s7 1x1 -> 6A	-	06 128,1,176	observed	s-s6B-13921.tsv segment 556	keys.tsv two-choice layout is hypothesis
-6B	screen_6B	activities	4b6facdfd05d	rec	Top bar; technology and offer; Trade, Up/Down and Trade Now/Leave Trading.	s7 2x1 -> 6B; s8 1x2 -> 6B	s8 c0 -> 6E; c1 -> 37 and 50; s7 adjusts level	06 128,1,176	observed	eos_menu_0.tsv segment 556	-
-6C	screen_6C	activities	721048ff5aa1	rec	Top bar; cash/offer values; Trade, Up/Down and Trade Now/Leave Trading.	s7 2x1 -> 6C; s8 1x2 -> 6C	-	06 128,1,176	observed	s-s6B-2546.tsv segment 555	No keys.tsv row for 6C
+6A	screen_6A	activities	7320ad56fc52	path	Module picture/details, Adds/Uses rows and shuttle status; Leave Trading.	s7 1x1 -> 6A	s7 c0 -> not observed	tone 128,1,176	observed	s-s6B-13921.tsv segment 556	keys.tsv two-choice layout is hypothesis
+6B	screen_6B	activities	4b6facdfd05d	rec	Top bar; technology and offer; Trade, Up/Down and Trade Now/Leave Trading.	s7 2x1 -> 6B; s8 1x2 -> 6B	s8 c0 -> 6E; c1 -> 37 and 50; s7 adjusts level	tone 128,1,176	observed	eos_menu_0.tsv segment 556	-
+6C	screen_6C	activities	721048ff5aa1	path	Top bar; cash/offer values; Trade, Up/Down and Trade Now/Leave Trading.	s7 2x1 -> 6C; s8 1x2 -> 6C	s7 Up/Down, s8 c0/c1 -> not observed	tone 128,1,176	observed	s-s6B-2546.tsv segment 555	No keys.tsv row for 6C
 6E	screen_6E	activities	a55cd36ba231	rec	Trade With.. and four player icons/names.	s7 1x4 -> 6E	s7 c0-3 -> players 1-4; c3 -> 41 and 45	-	observed	eos_menu_2.tsv segment 500	-
 ```
