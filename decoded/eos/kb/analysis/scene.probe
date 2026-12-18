@@ -10,6 +10,9 @@
 #                                         y = $5C; HEX80 = its first 40 bytes
 #   S polls frame cycles slot cell op     op 08 is about to run BRK op 01 FF ($98F3);
 #                                         cell and op hex
+#   H polls frame cycles name k=v ...     a hook outside the bytecode (P8 T8), numbers in hex
+#                                         unless the key says dec; names and arguments in
+#                                         notes/presentation.md section 3 and 4
 # The op list in sc_op is the op column of drawops.tsv; keep the two in step.
 #
 # Meant to be appended to the output of `explore.py probe` (it reads the counter polls and
@@ -56,3 +59,65 @@ probe sc_select(op = peek8($98F4), ok = peek8($98F3) == $00 && peek8($98F6) == $
 install sc_op at $9337
 install sc_text at $9FA4
 install sc_select at $98F3
+
+# --- hooks outside the bytecode (P8 T8): drawing that no O or T line shows, and sound ---
+# Each is guarded by the bytes of the code it sits in (the same address holds other code in
+# other images), and prints one H line. Arguments are hex.
+
+# title picture, one animation step finished ($4195, DEC $42AF): n = the step counter $42AF
+probe h_ttl(ok = peek8($4195) == $CE && peek8($4196) == $AF && peek8($4197) == $42
+            && peek8($4186) == $B1 && peek8($4188) == $91) {
+  if (ok) printf("H %u %u %u ttl n=%02X\n", polls, frame, cycles, peek8($42AF))
+}
+
+# text page filled with the fill byte and TEXT mode set ($42B4)
+probe h_txtclr(ok = peek8($42B4) == $A9 && peek8($42B5) == $A0 && peek8($42B6) == $A2
+               && peek8($42B8) == $9D && peek8($42C7) == $AD) {
+  if (ok) printf("H %u %u %u txtclr fill=%02X\n", polls, frame, cycles, peek8($42B5))
+}
+
+# start-up picture read from disk into the hi-res page: the last byte of a sector is stored
+# at ($44)+$55 ($BCD1); dst = peek16($44) + $55 is the address stored; only sectors that land
+# in $2000-$3FFF (the screen) are printed
+probe h_tpic(ok = peek8($BCCF) == $A0 && peek8($BCD0) == $55 && peek8($BCD1) == $91
+             && peek8($BCD2) == $44 && peek8($BCD3) == $60
+             && peek16($44) >= $2000 && peek16($44) < $4000) {
+  if (ok) printf("H %u %u %u tpic dst=%04X\n", polls, frame, cycles, peek16($44) + $55)
+}
+
+# boot: text page ($0400-$07FF) zeroed ($A898) before the lo-res picture is copied in
+probe h_lrclr(ok = peek8($A898) == $A9 && peek8($A89A) == $85 && peek8($A89C) == $A9
+              && peek8($A8A4) == $91 && peek8($A8A5) == $4C) {
+  if (ok) printf("H %u %u %u lrclr first=%02X\n", polls, frame, cycles, peek8($A89D))
+}
+
+# boot: one byte copied by the second interpreter ($ABAA, LDA ($4C,X); STA ($4E,X)); printed
+# once per 256 bytes (when the destination low byte is 0)
+probe h_lrcopy(ok = peek8($ABAA) == $A2 && peek8($ABAC) == $A1 && peek8($ABAD) == $4C
+               && peek8($ABAE) == $81 && peek8($ABAF) == $4E && peek8($4E) == 0) {
+  if (ok) printf("H %u %u %u lrcopy src=%04X dst=%04X\n", polls, frame, cycles, peek16($4C), peek16($4E))
+}
+
+# television-question tune: a chunk of the two-voice loop starts ($46FE); p1, p2 point at the
+# current note byte of voice 1 and 2, n1 n2 are those bytes, c1 c2 the countdowns $84 $86,
+# len = Y = the chunk length in passes of 256 loop steps. Printed when a voice has moved to
+# another note byte since the last line (a note is two or more chunks).
+counter tune_p1
+counter tune_p2
+probe h_tune(p1 = peek16($80), p2 = peek16($82),
+             ok = peek8($46FE) == $AD && peek8($46FF) == $30 && peek8($4700) == $C0
+             && peek8($4701) == $A9 && peek8($4703) == $7D && peek8($4704) == $00 && peek8($4705) == $4E) {
+  if (ok && (p1 != tune_p1 || p2 != tune_p2)) {
+    tune_p1 = p1
+    tune_p2 = p2
+    printf("H %u %u %u tune p1=%04X p2=%04X n1=%02X n2=%02X c1=%02X c2=%02X len=%02X\n",
+                 polls, frame, cycles, p1, p2, peek8(p1), peek8(p2), peek8($84), peek8($86), y)
+  }
+}
+
+install h_ttl at $4195
+install h_txtclr at $42B4
+install h_tpic at $BCD1
+install h_lrclr at $A898
+install h_lrcopy at $ABAA
+install h_tune at $46FE
