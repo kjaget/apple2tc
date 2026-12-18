@@ -2069,6 +2069,7 @@ bash re-storewatch-test.sh "$bin"
 bash re-view-dis-test.sh
 bash re-kbquery-test.sh
 bash re-routines-test.sh "$bin"
+bash re-scenelog-test.sh
 bash save-restore-test.sh "$bin"
 bash probe-atoms-test.sh "$bin"
 echo "Success!"

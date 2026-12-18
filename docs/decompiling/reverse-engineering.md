@@ -193,6 +193,14 @@ is optional: without it the output is unchanged.
   images is one routine; an orphan-only entry inside another routine's body (same address, bank and instruction bytes, in any image) is merged into it; a 0-byte row beside a row with bytes is dropped. A page whose own `X` flags do not fit its bytes (an `X` opcode inside the operand of another) gives no flags of its own (counted on stderr); with `--static`, a target found only by tracing is a routine only if the `JSR` that calls it has the `X` flag, and traced code that no kept entry reaches is dropped.
 * **`tools/re/loadmap.py`** works on disk logs and snapshots. Its subcommands
   are `bursts`, `snapframes`, `locate`, `apply` and `report`.
+* **`tools/re/scenelog.py`** decodes a probe log (`O`, `T`, `S`, `H` and `C`
+  lines) against a spec of drawing ops (`drawops.tsv`: `op name kind args`, the
+  operand types `u8`, `x8`, `u16`, `a16`, `u16be`, `u32be`). `decode --spec FILE
+  LOG` writes one row per call (`polls frame cycles depth call args`); `scenes --spec
+  FILE RUN=DECODED ...` cuts each decoded file at its `key` rows and prints one row
+  per distinct scene (its sig, screen, count, runs, frames, calls, texts, slots);
+  `segment DECODED SEG` prints one segment with its key row. Unknown lines are
+  counted on stderr. Output is in a fixed order and has no time stamps.
 
 The pipeline, in order:
 
