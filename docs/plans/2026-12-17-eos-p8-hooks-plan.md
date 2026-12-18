@@ -403,9 +403,12 @@ guide; `a2host: probe atoms frame and cycles (P8 T1)`.
    help and the module docstring.
 2. In `tests/re-explore-test.sh`: for the deepest node that the test already
    reaches, `explore.py keys` with the root's `.pkeys` and count and the
-   node's key path gives the same key lines as `explore.py path`, and `stop`
-   equals the stop in the probe that `path` writes. Also `--polls`, `-` and
-   the two exit-2 cases.
+   node's key path gives the same header and first K lines as `explore.py
+   path`, the same key values in the same order after them, stamps P0 + 1 + 2i
+   and `stop` P0 + 2n. Also `--polls`, `-` and the two exit-2 cases.
+   (Changed after the review, 2026-12-18: `path` stamps each key from the
+   parent's recorded poll count, about 1,000 polls apart, so its key lines
+   cannot equal the compact 2-per-key replay of 3.2.)
 3. Add the bullet to the guide.
 
 Checks: `bash tests/re-explore-test.sh $B`.
