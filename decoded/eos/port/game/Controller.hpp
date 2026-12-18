@@ -1,0 +1,31 @@
+#pragma once
+
+#include <variant>
+
+#include "Game.hpp"
+
+namespace eos::game {
+
+using Command =
+    std::variant<ChooseTitle, ChooseMission, ChooseColor, ConfigurePlayer,
+                 LegalAction, NextQuarter>;
+
+class Controller {
+ public:
+  [[nodiscard]] Game &game() noexcept { return game_; }
+  [[nodiscard]] const Game &game() const noexcept { return game_; }
+
+  [[nodiscard]] bool newGame(const NewGame &request);
+  [[nodiscard]] bool process(const Command &command, bool settle = false);
+  [[nodiscard]] state::SaveResult save() const;
+  [[nodiscard]] state::LoadResult load(const state::Blob &checkpoint);
+  [[nodiscard]] bool restart();
+
+ private:
+  [[nodiscard]] bool runOne(const Command &command);
+
+  Game game_;
+  state::Blob restart_checkpoint_;
+};
+
+}  // namespace eos::game

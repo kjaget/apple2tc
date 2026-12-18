@@ -22,3 +22,13 @@ add_executable(eos-rules-check
   eos_rules_check.cpp
   ../game/finance/Finance.cpp
   ../game/construction/Construction.cpp)
+
+add_executable(eos-flow-check
+  eos_flow_check.cpp
+  ../game/Game.cpp
+  ../game/Controller.cpp
+  ../game/Setup.cpp
+  ../game/Turn.cpp
+  ../state/State.cpp
+  ../state/serialization.cpp
+  ../model/Rng.cpp)

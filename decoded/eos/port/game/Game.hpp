@@ -1,0 +1,127 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "../state/State.hpp"
+
+namespace eos::game {
+
+enum class Phase {
+  kTitle,
+  kMissionChoice,
+  kPlayerSetup,
+  kPlayerTurn,
+  kComputerTurn,
+  kSettlement,
+  kMissionEnd,
+};
+
+enum class PlayerKind : std::uint8_t {
+  kHuman,
+  kComputer,
+};
+
+enum class PlayerColor : std::uint8_t {
+  kAmber,
+  kGreen,
+  kViolet,
+  kCyan,
+};
+
+struct PlayerSetup {
+  std::string name;
+  PlayerKind kind{PlayerKind::kHuman};
+  PlayerColor color{PlayerColor::kAmber};
+};
+
+struct NewGame {
+  std::size_t mission{};
+  std::uint64_t rng_seed{};
+  std::array<PlayerSetup, 4> players{};
+};
+
+enum class TitleChoice { kNewGame, kOldGame };
+
+struct ChooseTitle {
+  TitleChoice choice{TitleChoice::kNewGame};
+};
+
+struct ChooseMission {
+  std::size_t mission{};
+};
+
+struct ChooseColor {
+  std::size_t player{};
+  PlayerColor color{PlayerColor::kAmber};
+};
+
+struct ConfigurePlayer {
+  std::size_t player{};
+  PlayerSetup setup;
+};
+
+enum class LegalActionKind {
+  kPlaceModule,
+  kChangeModuleUse,
+  kBank,
+  kTradeCash,
+  kTradeModule,
+  kTradeTechnology,
+  kLaunchProbe,
+  kLoadMission,
+  kSetCharge,
+  kSetResearchGoal,
+};
+
+struct LegalAction {
+  LegalActionKind kind{LegalActionKind::kPlaceModule};
+  std::size_t player{};
+  std::size_t subject{};
+};
+
+struct NextQuarter {};
+
+class Game {
+ public:
+  Game();
+
+  [[nodiscard]] Phase phase() const noexcept { return phase_; }
+  [[nodiscard]] std::size_t mission() const noexcept { return mission_; }
+  [[nodiscard]] std::uint64_t rngSeed() const noexcept { return rng_seed_; }
+  [[nodiscard]] const std::array<PlayerSetup, 4> &playerSetups() const noexcept {
+    return players_;
+  }
+  [[nodiscard]] const eos::state::GameState &state() const noexcept {
+    return state_;
+  }
+
+  [[nodiscard]] bool chooseTitle(const ChooseTitle &command);
+  [[nodiscard]] bool chooseMission(const ChooseMission &command);
+  [[nodiscard]] bool chooseColor(const ChooseColor &command);
+  [[nodiscard]] bool configurePlayer(const ConfigurePlayer &command);
+  [[nodiscard]] bool startNewGame(const NewGame &request);
+  [[nodiscard]] bool acceptAction(const LegalAction &action);
+  [[nodiscard]] bool nextQuarter();
+
+  [[nodiscard]] eos::state::SaveResult checkpoint() const;
+  [[nodiscard]] eos::state::LoadResult restore(
+      const eos::state::Blob &checkpoint);
+
+ private:
+  [[nodiscard]] bool completeSetup();
+  void runInitialSettlement();
+  void runSettlement();
+
+  eos::state::GameState state_{};
+  Phase phase_{Phase::kTitle};
+  std::size_t mission_{};
+  std::uint64_t rng_seed_{};
+  std::array<PlayerSetup, 4> players_{};
+  std::array<bool, 4> configured_{};
+};
+
+}  // namespace eos::game
