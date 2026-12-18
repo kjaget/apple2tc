@@ -1,17 +1,14 @@
 #include <apple2tc/a2engine.h>
 
-#include <algorithm>
-#include <array>
 #include <cstdint>
-#include <limits>
 
 #include "../a2/A2HostInternal.hpp"
 
 namespace {
 
-regs_t g_regs{};
-unsigned g_cycles{};
-bool g_stop_requested{};
+static regs_t g_regs{};
+static unsigned g_cycles{};
+static bool g_stop_requested{};
 
 }  // namespace
 

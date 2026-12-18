@@ -15,11 +15,13 @@ void A2HostState::reset() {
   scene_ = {};
   std::fill(ram_.begin(), ram_.end(), std::uint8_t{});
   for (auto &page : text_) {
-    std::fill(page.begin(), page.end(), std::uint8_t{});
+    std::fill(page.begin(), page.end(), kApple2TextSpace);
   }
   for (auto &page : hires_) {
     std::fill(page.begin(), page.end(), std::uint8_t{});
   }
+  applySceneCommand(
+      ports::ShowScene{ports::Scene::kTitle, "EARTH ORBIT STATIONS"});
 }
 
 void A2HostState::runEvents() {
@@ -51,7 +53,7 @@ std::uint8_t *A2HostState::mutableHiresPage(std::size_t page) {
 }
 
 void applySceneCommand(const ports::SceneCommand &command) {
-  A2HostState::instance().scene().apply(command);
+  presentScene(command);
 }
 
 }  // namespace eos::a2

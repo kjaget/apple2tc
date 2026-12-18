@@ -1,4 +1,5 @@
 #include <array>
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -165,6 +166,30 @@ void checkTimingParity() {
 void checkIdleRun() {
   init_emulated();
   auto &host = eos::a2::A2HostState::instance();
+  assert(host.scene().scene == eos::ports::Scene::kTitle);
+  assert(host.scene().title == "EARTH ORBIT STATIONS");
+  const std::string title = "EARTH ORBIT STATIONS";
+  const auto titleColumn = (40u - title.size()) / 2;
+  for (unsigned page = 0; page != 2; ++page) {
+    const auto *text = host.textPage(page);
+    for (std::size_t row = 0; row < 24; ++row) {
+      for (std::size_t column = 0; column < 40; ++column) {
+        auto expected = eos::a2::kApple2TextSpace;
+        if (row == 10 && column >= titleColumn &&
+            column < titleColumn + title.size()) {
+          expected = static_cast<std::uint8_t>(
+              title[column - titleColumn] | 0x80);
+        }
+        const auto offset =
+            (row & 7u) * 0x80u + (row >> 3u) * 0x28u + column;
+        assert(text[offset] == expected);
+      }
+    }
+    assert(std::all_of(text + 0x03f8, text + 0x0400,
+                       [](std::uint8_t value) {
+                         return value == eos::a2::kApple2TextSpace;
+                       }));
+  }
   const auto before = checkpoint(host.controller().game());
   const auto events = host.events();
   run_emulated(0x7fffffff);

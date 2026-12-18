@@ -10,6 +10,8 @@
 
 namespace eos::a2 {
 
+inline constexpr std::uint8_t kApple2TextSpace = 0xa0;
+
 class A2HostState {
  public:
   static A2HostState &instance();
@@ -45,5 +47,6 @@ class A2HostState {
 };
 
 void applySceneCommand(const ports::SceneCommand &command);
+void presentScene(const ports::SceneCommand &command);
 
 }  // namespace eos::a2

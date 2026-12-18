@@ -74,12 +74,14 @@ using SceneCommand =
 
 struct SceneState {
   Scene scene{Scene::kBoot};
+  std::optional<std::string> title;
   std::vector<Slot> slots;
   std::optional<Selection> selection;
 
   void apply(const SceneCommand &command);
   void apply(const ShowScene &command) {
     scene = command.scene;
+    title = command.title;
     slots.clear();
     selection.reset();
   }

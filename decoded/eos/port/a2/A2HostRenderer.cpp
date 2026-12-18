@@ -1,51 +1,54 @@
 #include "A2HostInternal.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
-
-#include <apple2tc/a2io.h>
 
 #include "../ports/Presenter.hpp"
 
 namespace eos::a2 {
 
+namespace {
+
+constexpr std::size_t kTextColumns = 40;
+constexpr std::size_t kTitleRow = 10;
+
+std::size_t textOffset(std::size_t row, std::size_t column) {
+  return (row & 7u) * 0x80u + (row >> 3u) * 0x28u + column;
+}
+
+void drawTitle(std::uint8_t *page, const std::string &title) {
+  const auto length = std::min(title.size(), kTextColumns);
+  const auto column = (kTextColumns - length) / 2;
+  for (std::size_t i = 0; i < length; ++i) {
+    auto character = static_cast<std::uint8_t>(title[i]);
+    if (character >= 'a' && character <= 'z') {
+      character = static_cast<std::uint8_t>(character - 'a' + 'A');
+    }
+    page[textOffset(kTitleRow, column + i)] =
+        static_cast<std::uint8_t>(character | 0x80u);
+  }
+}
+
 class A2Renderer final : public ports::Presenter {
  public:
-  A2Renderer() = default;
-
   void present(const ports::SceneCommand &command) override {
-    applySceneCommand(command);
-    ++presentations_;
-  }
-
-  void invalidate() {
     auto &host = A2HostState::instance();
-    std::fill(host.mutableTextPage(0), host.mutableTextPage(0) + 0x0400,
-              std::uint8_t{});
-    std::fill(host.mutableTextPage(1), host.mutableTextPage(1) + 0x0400,
-              std::uint8_t{});
-    std::fill(host.mutableHiresPage(0), host.mutableHiresPage(0) + 0x2000,
-              std::uint8_t{});
-    std::fill(host.mutableHiresPage(1), host.mutableHiresPage(1) + 0x2000,
-              std::uint8_t{});
+    host.scene().apply(command);
+    for (std::size_t pageIndex = 0; pageIndex < 2; ++pageIndex) {
+      auto *page = host.mutableTextPage(pageIndex);
+      std::fill(page, page + 0x0400, kApple2TextSpace);
+      if (host.scene().scene == ports::Scene::kTitle && host.scene().title) {
+        drawTitle(page, *host.scene().title);
+      }
+    }
   }
-
-  [[nodiscard]] a2_screen rasterize(const std::uint64_t milliseconds) const {
-    a2_screen screen{};
-    apple2_render_hgr_screen(
-        A2HostState::instance().hiresPage(0),
-        A2HostState::instance().textPage(0), &screen, milliseconds, false,
-        false);
-    return screen;
-  }
-
-  [[nodiscard]] unsigned presentations() const noexcept {
-    return presentations_;
-  }
-
- private:
-  unsigned presentations_{};
 };
+
+}  // namespace
+
+void presentScene(const ports::SceneCommand &command) {
+  static A2Renderer renderer;
+  renderer.present(command);
+}
 
 }  // namespace eos::a2

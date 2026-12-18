@@ -41,6 +41,7 @@ add_executable(eos-flow-check
 add_executable(eos-scene-check
   eos_scene_check.cpp
   ../a2/A2Host.cpp
+  ../a2/A2HostRenderer.cpp
   ../engine/EosEngine.cpp
   ../game/Game.cpp
   ../game/Controller.cpp
