@@ -464,6 +464,18 @@ the game-logic ones have names that are at least `inferred`.
 
 ### P8. High-level hooks
 
+Done (2026-12-18): P8 hooks and screen catalogues are complete.
+
+* `drawops.tsv` has 85 rows for the draw/text/number/control/slot/sound
+  classes, with 44 distinct screen ops and no argument-size mismatch.
+* `scene.probe` and `storewatch.py` cover BRK draw calls and direct writers;
+  scene logs include 10,017 tone rows and 3,214 tune rows.
+* `screens.tsv` has all 44 screen ops; 28 are reached from recordings, 15 from
+  explore paths, 1 is forced, and 0 are unreached. The 10-row hand check found
+  1 wrong row, within the limit.
+* Determinism and disk checks pass, and the suite reports `Success!`; no EOS
+  names or disk facts were added under `tools`, `tests`, `lib` or `include`.
+
 * P8.1 Find the game's own drawing entry points (draw sprite or shape, print
   string, print number, clear or fill area) and put a probe on each that logs
   the call with its arguments, plus the cycle stamp for animation. This log is

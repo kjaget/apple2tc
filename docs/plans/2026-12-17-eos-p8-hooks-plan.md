@@ -1,7 +1,7 @@
 # P8: high-level hooks, scenes and screens (detailed steps)
 
-Status (2026-12-18): in progress. T0-T10 done and merged; stopped before
-T11 at the user's request. Results so far in section 7; changes made to
+Status (2026-12-18): complete. T0-T15 done and merged; results in section 7.
+Changes made to
 this plan after the review are marked "(changed after the review, 2026-12-18)".
 
 This expands phase P8 of the
@@ -768,12 +768,11 @@ the P8 section of the parent plan.
 * **The platform interface of P9.3.** The draw-call names of `drawops.tsv`
   are a start for it; designing the interface is P9's.
 
-## 7. Results (partial, 2026-12-18: T0-T10)
+## 7. Results (2026-12-18: T0-T15)
 
-Run on the second machine. Stopped after wave 3 at
-the user's request, then T9 alone and T10 alone, each at the user's request;
-T11-T15 not started. Waves 2 and 3 ran together: T8 needs
-only T5 and T6, and touches no file of T7.
+P8 was completed on the second machine. Runs and waves used the coordinator's
+reported results; T11-T14 were integrated separately, and T15 closes the
+plans.
 
 ### Commits
 
@@ -789,6 +788,11 @@ only T5 and T6, and touches no file of T7.
 | T7 | `e0add3f` | `scene-paths.tsv`, `notes/scene-paths.md` |
 | T9 | `44d9169` | `scenes.tsv`, `README.md` |
 | T10 | `406f93d` | `notes/scenes-start.md` |
+| T11 | `745117e` | `notes/scenes-construction.md` |
+| T12 | `3ade76b` | `notes/scenes-activities.md` |
+| T13 | `53b9367` | `notes/scenes-check.md` |
+| T14 | `be9c1d2` | final `screens.tsv` and README section |
+| T15 | closeout | this plan and the P8 parent entry |
 
 T6 commits nothing; its outputs are in `$WORK/t6` (`writers.tsv`, the 8 run
 logs, `storewatch.probe`).
@@ -882,20 +886,39 @@ logs, `storewatch.probe`).
   Scene choices off the literal rule: 39 (`ceec56ceea0c`, it holds both
   `n=00` and `n=01`) and 5C (its first `5C 00` scene draws only the archive
   disk prompt; the next segment, `3a957cdeca4f`, is described too).
+* **T11.** Added 9 construction screen rows, all 12-column:
+  35, 37, 40, 41, 42, 44, 45, 47 and 48.
+* **T12.** Added 14 activities and finance screen rows, all 12-column:
+  36, 38, 50, 51, 52, 53, 56, 64, 65, 66, 6A, 6B, 6C, 6E.
+* **T13.** Checked a fixed 10-row sample of 455 eligible rows; the hand
+  check found 1 wrong out of 10. The wrong row was the Wait scene, whose text
+  was overwritten before the snapshot. This is within the stated limit.
+* **T14.** Finalized `screens.tsv`: 44 rows, 44 unique ops, all 12 columns,
+  and every non-dash scene valid. Reached was rec 28, path 15 and forced 1;
+  confidence was observed 43 and inferred 1. A README section describes the
+  screen catalogue.
+* **T15.** Recorded the final exit-criterion status and closed P8 in the parent
+  plan.
 
-### Exit criteria so far
+### Exit criteria
 
-1. Suite: `Success!` before wave 1, after wave 1 (all four new tests pass)
-   after waves 2-3, after T9 and after T10 (`$WORK/wave0-suite.log`,
-   `wave1-suite.log`, `wave2-suite.log`, `wave4-suite.log`, `wave5-suite.log`).
-2. `check-disks.sh`: three `OK` after every merge.
-3. Deterministic: `storewatch.py probe` twice identical (T6); `--hash-frames`
-   of `eos` identical with and without `scene.probe` (T5, T8); `scenelog.py
-   scenes` twice identical (T9). Met.
-4. `drawops.tsv`: every op of the T5 rule has a row; 0 size mismatches. Met.
-5. `writers.tsv`: 40 of 40 rows decided. Met.
-6. Sound: op 06 (`tone`) 10,017 rows and `tune` 3,214 rows in the T9 scene
-   logs. Met.
-7. 21 of 44 screen ops have rows (T10); T11, T12 and T14 not started.
-8. Not started (T13).
-9. The grep over `tools tests lib include` since `607cf01` prints nothing.
+1. **Met.** `run-tests.sh` reports `Success!`; `probe-atoms-test.sh`,
+   `re-storewatch-test.sh`, `re-scenelog-test.sh` and `re-explore-test.sh`
+   pass. The final ninja build and run-tests check completed successfully.
+2. **Met.** `check-disks.sh` prints `OK d1`, `OK d2` and `OK d3`.
+3. **Met.** `storewatch.py probe` is identical across two runs (T6);
+   `scenelog.py scenes` is identical across two runs (T9); and
+   `--hash-frames` for `eos` is identical with and without `scene.probe`
+   (T5, T8; 14,801 lines).
+4. **Met.** `drawops.tsv` has 85 rows and every op of the T5 step 1 rule.
+   Zero rows have argument sizes that differ from `len_min - 1`.
+5. **Met.** Every row of `writers.tsv` is decided in `presentation.md`
+   section 3: 40 of 40 rows, with no undecided rows.
+6. **Met.** The scene logs contain `tone` (op 06) 10,017 times in 453 logs
+   and `tune` 3,214 times in 477 runs.
+7. **Met.** `screens.tsv` has 44 rows for all 44 unique screen ops. `reached`
+   = `no` for 0 rows, so there are no missing-row reasons to report.
+8. **Met.** T13's fixed 10-row hand check had 1 wrong row out of 10, within
+   the limit of 1 wrong out of 10.
+9. **Met.** The prohibited-additions grep over `tools tests lib include`
+   since `607cf01` prints nothing.
