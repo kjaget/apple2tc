@@ -405,7 +405,7 @@ section 6; `notes/rng.md` sections 1-4; `ckpt-exclude.tsv`; `scenes.tsv`.
 
 ### T4 (medium): finance and construction in the model
 
-**Reads:** T1 accepted vectors for finance/construction; `notes/finance.md`
+**Reads:** T1 accepted vectors for finance/construction; `decoded/eos/port/checks/CMakeLists.txt` (added after review to register the required `eos-rules-check` target); `notes/finance.md`
 sections 1-4; `notes/construction.md` sections 1-3; relevant `vars.tsv` rows;
 `notes/manual-differences.md` entries named by those notes.
 
