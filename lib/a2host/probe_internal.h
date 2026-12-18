@@ -151,7 +151,9 @@ typedef enum {
   OP_STOP,
 } opcode_t;
 
-typedef enum { REG_A, REG_X, REG_Y, REG_SP, REG_SR, REG_PC } reg_t;
+/// REG_FRAME and REG_CYCLES are the `frame` and `cycles` atoms (a2host_frame_no(),
+/// get_cycles()); they resolve like registers and are read-only like them.
+typedef enum { REG_A, REG_X, REG_Y, REG_SP, REG_SR, REG_PC, REG_FRAME, REG_CYCLES } reg_t;
 
 /// No maximum simultaneous stack depth is computed or recorded anywhere in
 /// this compiled form -- there is no PROBE_MAX_STACK_DEPTH and nothing walks

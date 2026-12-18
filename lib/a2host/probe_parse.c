@@ -28,7 +28,7 @@ typedef struct {
   // meanings sharing one spelling depending on where the counter happened to
   // be declared -- exactly the kind of silent divergence probes exist to
   // catch, just moved into the script that defines them.
-  bool reg_resolved[REG_PC + 1];
+  bool reg_resolved[REG_CYCLES + 1];
 } parser_t;
 
 // PROBE_MAX_EXPR_DEPTH and PROBE_MAX_STMT_DEPTH, the recursion limits for
@@ -86,6 +86,8 @@ static const struct {
     {"sp", REG_SP},
     {"sr", REG_SR},
     {"pc", REG_PC},
+    {"frame", REG_FRAME},
+    {"cycles", REG_CYCLES},
 };
 
 /// Returns an index into s_regs, not a reg_t -- callers that want the

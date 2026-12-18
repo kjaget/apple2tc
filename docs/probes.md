@@ -280,6 +280,8 @@ comment for exactly that reason.
 | `<param>` | a probe parameter, resolved by name |
 | `<counter>` | a script-level counter, resolved by name |
 | `a` `x` `y` `sp` `sr` `pc` | a CPU register, unless shadowed (see [name resolution](#name-resolution)) |
+| `frame` | the number of the frame being simulated, as numbered by `--frames` and `--snapshot-frames`: a store a probe sees with `frame` F is in the snapshot taken after frame F, and not in the one after frame F-1. After `--restore` it counts from 0 again, like `--frames` |
+| `cycles` | the low 32 bits of the CPU cycle counter (`get_cycles()`); it wraps after about 4,200 seconds of emulated time. In a generated program it is the count at the start of the basic block. After `--restore` it continues from the saved machine |
 | `peek8(<expr>)` | one byte read from RAM at the given address, through `ram_peek`: the RAM buffer below `$D000`, the language-card bank the CPU would see from `$D000` up. No I/O is performed at any address, so `$C0xx` soft switches are not tripped |
 | `peek16(<expr>)` | two bytes, little-endian, through `ram_peek` (same rules as `peek8`) |
 | `hash(<lo>, <hi>)` | a hash of RAM `[lo, hi]`; the specific algorithm is part of the not-yet-built VM |
@@ -392,8 +394,12 @@ counter  probe  install
 if  else  printf  inc  key  record  stop
 ```
 
-Registers (`a x y sp sr pc`) are *not* on this list — they are ordinary
-identifiers a declaration is free to shadow, per the resolution order above.
+Registers (`a x y sp sr pc`) and the atoms `frame` and `cycles` are *not* on
+this list — they are ordinary identifiers a declaration is free to shadow, per
+the resolution order above. `frame` and `cycles` resolve like registers in every
+respect: a counter or parameter of that name shadows them, a counter declared
+after a probe read them is the same error, and assigning to them is "cannot
+assign to register 'frame'".
 
 ## `printf`
 
@@ -525,7 +531,7 @@ One cell per opcode, operands (if any) in the following cells. `opcode_t` in
 | load | `PUSH_LIT` | 1 | literal value |
 | | `LOAD_PARAM` | 1 | parameter index |
 | | `LOAD_COUNTER` | 1 | counter index |
-| | `LOAD_REG` | 1 | `reg_t`: `0`=A `1`=X `2`=Y `3`=SP `4`=SR `5`=PC |
+| | `LOAD_REG` | 1 | `reg_t`: `0`=A `1`=X `2`=Y `3`=SP `4`=SR `5`=PC `6`=`frame` `7`=`cycles` |
 | | `PEEK8` | 0 | pops address |
 | | `PEEK16` | 0 | pops address |
 | | `HASH` | 0 | pops `hi` then `lo`; source order is `hash(lo, hi)` |

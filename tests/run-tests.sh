@@ -2069,4 +2069,5 @@ bash re-view-dis-test.sh
 bash re-kbquery-test.sh
 bash re-routines-test.sh "$bin"
 bash save-restore-test.sh "$bin"
+bash probe-atoms-test.sh "$bin"
 echo "Success!"

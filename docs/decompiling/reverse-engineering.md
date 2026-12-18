@@ -105,6 +105,11 @@ is optional: without it the output is unchanged.
   cycle count of its last delivery, which is the start of the last frame); keys
   delivered by a probe's `key` are not filtered, so give only the keys still to
   come.
+* **Probe atoms `frame` and `cycles`** (`docs/probes.md`, Atoms): `frame` is the
+  frame being simulated, in the numbering of `--frames` and `--snapshot-frames`,
+  so a store a probe prints with `frame` F is in the snapshot after frame F;
+  `cycles` is the low 32 bits of the CPU cycle counter. After `--restore`, `frame`
+  counts from 0 again and `cycles` continues. Tested by `tests/probe-atoms-test.sh`.
 * **`tools/re/rerun.py`** replays a recording from the knowledge base's
   `recordings.tsv`, with the disk images given on the command line and any
   extra `a2run` options after `--`. `--dry-run` prints the command. `--keys PATH`

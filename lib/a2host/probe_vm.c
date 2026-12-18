@@ -20,6 +20,7 @@
 #include "probe_internal.h"
 
 #include "apple2tc/a2engine.h" // get_regs/regs_t, for OP_LOAD_REG
+#include "apple2tc/a2host_api.h" // a2host_frame_no, for the `frame` atom
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -356,6 +357,12 @@ void probe_vm_run(const script_t *sc, uint32_t ip) {
       // program even though they agree in the interpreter.
       case REG_PC:
         vm_push(s_dispatch_pc);
+        break;
+      case REG_FRAME:
+        vm_push(a2host_frame_no());
+        break;
+      case REG_CYCLES:
+        vm_push(get_cycles());
         break;
       }
       break;
