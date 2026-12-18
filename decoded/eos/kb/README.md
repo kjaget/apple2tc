@@ -392,6 +392,37 @@ this file, and `tools/re/scenelog.py` decodes the log with it
 ([`notes/presentation.md`](notes/presentation.md) section 1). When a row is
 added, `scene.probe` must get the op in its `sc_op` list.
 
+### scene-paths.tsv (P8 T7, by hand)
+
+```
+id	target	recording	count	pokes	path	confidence	evidence	comment
+```
+
+Hand-made routes to screen ops. `target` is the screen op a route reaches;
+`recording` and `count` name the root (a prefix of that recording's `.pkeys`);
+`pokes` are the bytes poked into the root state (`ADDR=HEX`, or `-`); `path`
+is the keys after the root (`explore.py keys`). Only `t7-49` has pokes (root
+`eos_menu_0`, count 212, bank 1 of `$D000`). The 12 rows were run in P8 T9 and
+their targets were checked in the last segment of each run.
+
+### scenes.tsv (P8 T9, derived)
+
+```
+sig	screen	screens	count	runs	run	seg	polls	first_frame	last_frame	next_frame	ncalls	calls	texts	slots
+```
+
+Derived, not by hand: the output of `tools/re/scenelog.py scenes --spec
+drawops.tsv RUN=DECODED ...`, with one `RUN=DECODED` per decoded probe log, in
+this order: the 8 recordings of `recordings.tsv` that have a `.pkeys` (probed
+with `analysis/scene.probe`), then the 457 explore paths (`x-` and `s-` ids of
+`explore.tsv` that are not a prefix of another path of their set and root,
+sorted by id), then the 12 `scene-paths.tsv` ids. The run order of the rows is
+the order of first occurrence. The file has 945 rows, one per distinct `sig`.
+A scene is the rows between two `key` rows; `sig` is a hash of the scene's
+calls and arguments, not of its key. Rebuild with the same command: the output
+is identical on every run. Scenes are not hand-checked; what a scene draws is
+in `drawops.tsv` and `screens.tsv`.
+
 ### labels.tsv
 
 ```
