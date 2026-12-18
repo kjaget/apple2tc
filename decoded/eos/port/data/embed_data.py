@@ -1,0 +1,483 @@
+#!/usr/bin/env python3
+"""Embed the fixed EOS game data into checked-in C++17 aggregate records."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+from typing import Iterable, Sequence
+
+
+IMAGE_DIR = Path("/home/ubuntu/eos/EOS_Crack")
+OUTPUT_DIR = Path(__file__).resolve().parent / "generated"
+DISKS = {
+    "d1": ("d1_boot.dsk", "df9b58ea21adb2c4c20ec5445bed92b0a1ce3e16cc7c968ce03bbbf7f0a83a4b"),
+    "d2": ("d2_archive.dsk", "e8715dbcc0d687a49fe29600be19d82f1d310511d9d2bfe7cb5f3d7ec76b6134"),
+    "d3": ("d3_mission.dsk", "2a5941b1e051aed1490ae2602a294d0e4a2510d24e64c1e02c953ec1c1de0696"),
+}
+
+STATE_SPECS = (
+    ("archive-research", "d2", 0x00),
+    ("archive-dry-dock", "d2", 0x05),
+    ("archive-shuttle", "d2", 0x0A),
+    ("archive-mars-rescue", "d2", 0x0F),
+    ("archive-lunar-base", "d2", 0x14),
+    ("archive-space-colony", "d2", 0x19),
+    ("archive-search-life", "d2", 0x1E),
+    ("mission-generated", "d3", 0x00),
+)
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def be16(data: bytes, offset: int) -> int:
+    return (data[offset] << 8) | data[offset + 1]
+
+
+def be32(data: bytes, offset: int) -> int:
+    return int.from_bytes(data[offset : offset + 4], "big")
+
+
+def sext8(value: int) -> int:
+    return value - 256 if value & 0x80 else value
+
+
+def cpp_bytes(data: bytes, indent: str = "        ") -> str:
+    lines = []
+    for i in range(0, len(data), 16):
+        part = ", ".join(f"0x{b:02X}" for b in data[i : i + 16])
+        lines.append(indent + part + ("," if i + 16 < len(data) else ""))
+    return "\n".join(lines)
+
+
+def cpp_array(value: Sequence[int], indent: str = "        ") -> str:
+    return cpp_bytes(bytes(value), indent)
+
+
+def cpp_u32_array(data: bytes, offset: int, count: int) -> str:
+    values = [be32(data, offset + 4 * i) for i in range(count)]
+    return ", ".join(f"0x{value:08X}U" for value in values)
+
+
+def write_if_changed(path: Path, text: str) -> bytes:
+    encoded = text.encode("utf-8")
+    if path.exists() and path.read_bytes() == encoded:
+        return encoded
+    path.write_bytes(encoded)
+    return encoded
+
+
+def sector(disk: bytes, track: int, number: int) -> bytes:
+    start = track * 16 * 256 + number * 256
+    result = disk[start : start + 256]
+    if len(result) != 256:
+        raise ValueError(f"missing sector {track:02X}:{number:02X}")
+    return result
+
+
+def coordinates(disk: str, track: int, sectors_: Iterable[int]) -> list[tuple[int, int, str]]:
+    return [(track, item, disk) for item in sectors_]
+
+
+def concat_sectors(images: dict[str, bytes], specs: Iterable[tuple[int, int, str]]) -> bytes:
+    return b"".join(sector(images[disk], track, number) for track, number, disk in specs)
+
+
+def xor_even_counter_decode(raw: bytes) -> bytes:
+    result = bytearray(raw)
+    key = 1
+    limit = 3
+    for position in range(0, len(result), 2):
+        result[position] ^= key
+        key += 1
+        if key > limit:
+            key = 1
+            limit += 1
+    return bytes(result)
+
+
+def xor_even_counter_encode(decoded: bytes) -> bytes:
+    # XOR is its own inverse, and the fixed transform is not inferred at runtime.
+    return xor_even_counter_decode(decoded)
+
+
+def pstr(data: bytes, width: int, where: str) -> None:
+    if len(data) != width or data[0] >= width:
+        raise ValueError(f"invalid Pascal string at {where}")
+
+
+def emit_mission(data: bytes, indent: str) -> str:
+    pstr(data[0:18], 18, "mission")
+    value = f"""{{
+{indent}{{{cpp_array(data[0:18], indent + '  ')}}}, 0x{be16(data,0x12):04X}U,
+{indent}0x{be32(data,0x14):08X}U,
+{indent}{{{cpp_array(data[0x18:0x1A], indent + '  ')}}},
+{indent}0x{be16(data,0x1A):04X}U,
+{indent}{{{cpp_array(data[0x1C:0x20], indent + '  ')}}},
+{indent}{{{cpp_u32_array(data,0x20,4)}}},
+{indent}{{{cpp_array(data[0x30:0x31], indent + '  ')}}},
+{indent}0x{data[0x31]:02X}U,
+{indent}{{{cpp_array(data[0x32:0x39], indent + '  ')}}},
+{indent}0x{data[0x39]:02X}U,
+{indent}{{{cpp_array(data[0x3A:0x40], indent + '  ')}}},
+{indent}{{{cpp_bytes(data[0x40:0xCC], indent + '  ')}}},
+{indent}{{{cpp_bytes(data[0xCC:0x200], indent + '  ')}}}
+"""
+    return value + indent + "}"
+
+
+def emit_planet(data: bytes) -> str:
+    pstr(data[0:18], 18, "planet")
+    indent = "        "
+    return f"""{{
+{indent}{{{cpp_array(data[0:18])}}},
+{indent}{{{cpp_array(data[0x12:0x13])}}}, 0x{data[0x13]:02X}U,
+{indent}{{{cpp_array(data[0x14:0x17])}}},
+{indent}{sext8(data[0x17])},
+{indent}{{{cpp_array(data[0x18:0x20])}}},
+{indent}{{{cpp_u32_array(data,0x20,4)}}},
+{indent}{{{cpp_array(data[0x30:0x40])}}},
+{indent}{{{cpp_bytes(data[0x40:0xCC])}}},
+{indent}{{{cpp_bytes(data[0xCC:0x200])}}}
+      }}"""
+
+
+def emit_module(data: bytes) -> str:
+    pstr(data[0:18], 18, "module")
+    i = "        "
+    return f"""{{
+{i}{{{cpp_array(data[0:18])}}}, 0x{data[0x12]:02X}U,
+{i}{sext8(data[0x13])}, {sext8(data[0x14])}, {sext8(data[0x15])},
+{i}0x{data[0x16]:02X}U, 0x{data[0x17]:02X}U, 0x{data[0x18]:02X}U,
+{i}0x{data[0x19]:02X}U, 0x{data[0x1A]:02X}U,
+{i}{{{cpp_array(data[0x1B:0x1C])}}},
+{i}0x{be32(data,0x1C):08X}U, 0x{be32(data,0x20):08X}U,
+{i}0x{be32(data,0x24):08X}U, 0x{be32(data,0x28):08X}U,
+{i}{{{cpp_array(data[0x2C:0x30])}}},
+{i}{{{cpp_array(data[0x30:0x40])}}}
+      }}"""
+
+
+def emit_technology(data: bytes) -> str:
+    pstr(data[0:16], 16, "technology")
+    i = "        "
+    return f"""{{
+{i}{{{cpp_array(data[0:16])}}},
+{i}0x{be32(data,0x10):08X}U, 0x{be32(data,0x14):08X}U,
+{i}{{{cpp_array(data[0x18:0x1A])}}}, 0x{be16(data,0x1A):04X}U,
+{i}0x{be32(data,0x1C):08X}U, 0x{be32(data,0x20):08X}U,
+{i}{{{cpp_array(data[0x24:0x2C])}}},
+{i}0x{data[0x2C]:02X}U, 0x{data[0x2D]:02X}U, 0x{data[0x2E]:02X}U,
+{i}{{{cpp_array(data[0x2F:0x30])}}},
+{i}{{{cpp_array(data[0x30:0x34])}}},
+{i}{{{cpp_array(data[0x34:0x38])}}},
+{i}{{{cpp_array(data[0x38:0x3C])}}},
+{i}{{{cpp_array(data[0x3C:0x40])}}}
+      }}"""
+
+
+def emit_shuttle(data: bytes) -> str:
+    pstr(data[0:14], 14, "shuttle")
+    return f"{{{{{cpp_array(data[0:14])}}}, 0x{be16(data,0x0E):04X}U}}"
+
+
+def emit_player(data: bytes) -> str:
+    pstr(data[0:18], 18, "player")
+    i = "        "
+    return f"""{{
+{i}{{{cpp_array(data[0:18])}}}, 0x{be32(data,0x12):08X}U,
+{i}0x{be32(data,0x16):08X}U,
+{i}{{{cpp_array(data[0x1A:0x1B8])}}},
+{i}{{{cpp_array(data[0x1B8:0x1CC])}}},
+{i}{{{cpp_array(data[0x1CC:0x1E0])}}},
+{i}{{{cpp_u32_array(data,0x1E0,20)}}},
+{i}{{{cpp_u32_array(data,0x230,20)}}}
+      }}"""
+
+
+def arrays_of(data: bytes, start: int, stride: int, count: int, emitter) -> str:
+    rows = [emitter(data[start + stride * i : start + stride * (i + 1)]) for i in range(count)]
+    return ",\n      ".join(rows)
+
+
+def emit_state(name: str, disk: str, base_track: int, source: bytes) -> str:
+    i = "    "
+    return f"""  {{
+    // {disk} T{base_track:02X}:S00 through T{base_track + 3:02X}:S0F; 0x4000 bytes.
+    {emit_mission(source[0:0x200], i)},
+    {{{{{arrays_of(source,0x200,0x200,9,emit_planet)}}}}},
+    {{{{{arrays_of(source,0x1400,0x40,40,emit_module)}}}}},
+    {{{cpp_bytes(source[0x1E00:0x2200])}}},
+    {{{{{arrays_of(source,0x2200,0x40,16,emit_technology)}}}}},
+    {{{{{arrays_of(source,0x2600,0x10,32,emit_shuttle)}}}}},
+    {{{cpp_bytes(source[0x2800:0x3200])}}},
+    {{{{{arrays_of(source,0x3200,0x280,4,emit_player)}}}}},
+    {{{cpp_bytes(source[0x3C00:0x4000])}}},
+    {{{cpp_bytes(source)}}}
+  }}"""
+
+
+def records_header(images: dict[str, bytes]) -> tuple[str, list[tuple[str, str, int, int]]]:
+    states = []
+    manifest = []
+    for name, disk, base in STATE_SPECS:
+        source = b"".join(
+            sector(images[disk], track, number)
+            for track in range(base, base + 4)
+            for number in range(16)
+        )
+        if len(source) != 0x4000:
+            raise ValueError("state count mismatch")
+        states.append(emit_state(name, disk, base, source))
+        manifest.append((name, disk, 1, len(source)))
+
+    text = """// generated by embed_data.py; do not edit
+// Fixed source hashes are recorded in comments. Endian decoding is complete.
+#pragma once
+#include <array>
+#include <cstdint>
+
+namespace eos::data {
+
+struct MissionRecord {
+  std::array<std::uint8_t, 18> name;
+  std::uint16_t const_07d0;
+  std::uint32_t const_15;
+  std::array<std::uint8_t, 2> target_opaque;
+  std::uint16_t flags_1a;
+  std::array<std::uint8_t, 4> pad_1c;
+  std::array<std::uint32_t, 4> value_20;
+  std::array<std::uint8_t, 1> pad_30;
+  std::uint8_t flag_31;
+  std::array<std::uint8_t, 7> pad_32;
+  std::uint8_t quarters;
+  std::array<std::uint8_t, 6> pad_3a;
+  std::array<std::uint8_t, 140> text_40;
+  std::array<std::uint8_t, 308> pad_cc;
+};
+
+struct PlanetRecord {
+  std::array<std::uint8_t, 18> name;
+  std::array<std::uint8_t, 1> pad_12;
+  std::uint8_t index_13;
+  std::array<std::uint8_t, 3> pad_14;
+  std::int8_t byte_17;
+  std::array<std::uint8_t, 8> pad_18;
+  std::array<std::uint32_t, 4> value_20;
+  std::array<std::uint8_t, 16> pad_30;
+  std::array<std::uint8_t, 140> locations;
+  std::array<std::uint8_t, 308> map_opaque;
+};
+
+struct ModuleRecord {
+  std::array<std::uint8_t, 18> name;
+  std::uint8_t crew;
+  std::int8_t life;
+  std::int8_t galley_gym;
+  std::int8_t power;
+  std::uint8_t mass;
+  std::uint8_t cargo_needed;
+  std::uint8_t tech_index;
+  std::uint8_t tech_letter;
+  std::uint8_t tech_number;
+  std::array<std::uint8_t, 1> pad_1b;
+  std::uint32_t cost_ticks;
+  std::uint32_t op_cost_ticks;
+  std::uint32_t op_cost_copy_ticks;
+  std::uint32_t base_charge_ticks;
+  std::array<std::uint8_t, 4> opaque_2c;
+  std::array<std::uint8_t, 16> tiles_opaque;
+};
+
+struct TechnologyRecord {
+  std::array<std::uint8_t, 16> name;
+  std::uint32_t value_a_ticks;
+  std::uint32_t value_b_ticks;
+  std::array<std::uint8_t, 2> pad_18;
+  std::uint16_t varying;
+  std::uint32_t value_c;
+  std::uint32_t value_d;
+  std::array<std::uint8_t, 8> pad_24;
+  std::uint8_t weight_placeholder;
+  std::uint8_t const_64;
+  std::uint8_t byte_2e;
+  std::array<std::uint8_t, 1> pad_2f;
+  std::array<std::uint8_t, 4> level_letter_opaque;
+  std::array<std::uint8_t, 4> pad_34;
+  std::array<std::uint8_t, 4> level_number_opaque;
+  std::array<std::uint8_t, 4> ids_opaque;
+};
+
+struct ShuttleRecord {
+  std::array<std::uint8_t, 14> name;
+  std::uint16_t value_opaque;
+};
+
+struct PlayerRecord {
+  std::array<std::uint8_t, 18> name;
+  std::uint32_t cash_ticks;
+  std::uint32_t value_18_ticks;
+  std::array<std::uint8_t, 414> pad_1a;
+  std::array<std::uint8_t, 20> flags_1b8;
+  std::array<std::uint8_t, 20> pad_1cc;
+  std::array<std::uint32_t, 20> charges_1_ticks;
+  std::array<std::uint32_t, 20> charges_2_ticks;
+};
+
+struct GameState {
+  MissionRecord mission;
+  std::array<PlanetRecord, 9> planets;
+  std::array<ModuleRecord, 40> modules;
+  std::array<std::uint8_t, 1024> gap_1e00;
+  std::array<TechnologyRecord, 16> technologies;
+  std::array<ShuttleRecord, 32> vehicles;
+  std::array<std::uint8_t, 2560> gap_2800;
+  std::array<PlayerRecord, 4> players;
+  std::array<std::uint8_t, 1024> tail_3c00;
+  std::array<std::uint8_t, 16384> source_bytes;
+};
+
+// d1 """
+    text += sha256(images["d1"]) + "\n// d2 " + sha256(images["d2"]) + "\n// d3 " + sha256(images["d3"]) + "\n"
+    text += "inline constexpr std::array<GameState, 8> kGameStates = {{\n"
+    text += ",\n".join(states)
+    text += "\n}};\n\n}  // namespace eos::data\n"
+    return text, manifest
+
+
+def asset_specs() -> list[tuple[str, str, list[tuple[int, int, str]], str]]:
+    d1 = "d1"
+    d3 = "d3"
+    t4000 = coordinates(d1, 7, range(15, -1, -1))
+    t4000 += coordinates(d1, 8, range(15, -1, -1))
+    t4000 += coordinates(d1, 9, range(15, 7, -1))
+    return [
+        ("opaque-nonruntime-coded-main-data-with-menus", d1, t4000, "t4000"),
+        ("plain-ui-fonts-menus", d1, coordinates(d1, 10, range(16)) + coordinates(d1, 11, range(16)), "identity"),
+        ("title-hires", d1, coordinates(d1, 20, range(16)) + coordinates(d1, 21, range(16)), "identity"),
+        ("eos-logo-lores", d1, coordinates(d1, 14, range(16)) + coordinates(d1, 31, range(16)), "identity"),
+        ("opaque-nonruntime-ff-fill", d1, coordinates(d1, 1, range(3)), "identity"),
+        ("opaque-nonruntime-pattern", d1, coordinates(d1, 2, [5, 8, 9, 10, 11, 12, 13, 14, 15]), "identity"),
+        ("opaque-nonruntime-track05", d1, coordinates(d1, 5, range(16)), "identity"),
+        ("opaque-nonruntime-sound-data", d1, coordinates(d1, 24, [2, 3, 4, 5, 6, 8]), "identity"),
+        ("opaque-nonruntime-raster-grid", d3,
+         [item for track in range(4, 14) for item in coordinates(d3, track, range(16))]
+         + coordinates(d3, 14, range(6)), "identity"),
+        ("sprite-sheet-lores", d3, coordinates(d3, 14, range(7, 15)), "identity"),
+        ("opaque-nonruntime-new-label", d3, coordinates(d3, 14, [6]), "identity"),
+        ("icon-sets-lores", d3, coordinates(d3, 18, [14, 15]) + coordinates(d3, 19, [14, 15]) + coordinates(d3, 21, [15]), "identity"),
+        ("library-strings", d3, [item for track in range(22, 25) for item in coordinates(d3, track, range(16))], "identity"),
+        ("mission-bitmaps-hires", d3, [item for track in range(31, 35) for item in coordinates(d3, track, range(16))], "identity"),
+    ]
+
+
+def assets_header(images: dict[str, bytes]) -> tuple[str, list[tuple[str, str, int, int]]]:
+    rows = []
+    seen: dict[tuple[str, int], tuple[str, int]] = {}
+    used_specs = asset_specs()
+    for name, disk, source_specs, transform in used_specs:
+        keys = [(disk, track * 4096 + number * 256) for track, number, _ in source_specs]
+        if len(keys) != len(set(keys)):
+            raise ValueError(f"asset count/coordinate overlap in {name}")
+        for key in keys:
+            if key in seen:
+                raise ValueError(f"overlap between {seen[key][0]} and {name}")
+            seen[key] = (name, 256)
+        raw = concat_sectors(images, source_specs)
+        if transform == "identity":
+            generated = raw
+        elif transform == "t4000":
+            generated = xor_even_counter_decode(raw)
+            if xor_even_counter_encode(generated) != raw:
+                raise ValueError("t4000 round trip failed")
+        else:
+            raise ValueError(f"unknown transform: {transform}")
+        coords = ", ".join(f"T{track:02X}:S{number:02X}" for track, number, _ in source_specs)
+        rows.append((name, disk, raw, generated, coords, transform))
+    text = """// generated by embed_data.py; do not edit
+// Source coordinates are fixed; generated data never reads a disk at runtime.
+#pragma once
+#include <array>
+#include <cstdint>
+
+namespace eos::data {
+
+template <std::size_t N>
+struct EmbeddedAsset {
+  std::array<std::uint8_t, N> bytes;
+};
+
+template <std::size_t N>
+struct TransformedAsset {
+  std::array<std::uint8_t, N> bytes;
+  std::array<std::uint8_t, N> source_bytes;
+};
+
+"""
+    manifest = []
+    for name, disk, raw, generated, coords, transform in rows:
+        text += (
+            f"// {name}: {disk} {coords}; transform={transform}; "
+            f"source_sha256={sha256(images[disk])}\n"
+        )
+        identifier = "k" + name.title().replace("-", "")
+        if transform == "identity":
+            text += (
+                f"inline constexpr EmbeddedAsset<{len(generated)}> {identifier} = {{{{\n"
+                f"{cpp_bytes(generated, '    ')}\n}}}};\n\n"
+            )
+        else:
+            text += (
+                f"inline constexpr TransformedAsset<{len(generated)}> {identifier} = {{\n"
+                f"  {{{{\n{cpp_bytes(generated, '      ')}\n  }}}},\n"
+                f"  {{{{\n{cpp_bytes(raw, '      ')}\n  }}}}\n"
+                f"}};\n\n"
+            )
+        manifest.append((name, disk, 1, len(raw)))
+    text += "}  // namespace eos::data\n"
+    return text, manifest
+
+
+def main() -> None:
+    images: dict[str, bytes] = {}
+    for disk, (filename, expected) in DISKS.items():
+        path = IMAGE_DIR / filename
+        if not path.is_file():
+            raise FileNotFoundError(f"missing fixed source: {filename}")
+        value = path.read_bytes()
+        if sha256(value) != expected:
+            raise ValueError(f"hash mismatch for {filename}")
+        if len(value) != 143360:
+            raise ValueError(f"size mismatch for {filename}")
+        images[disk] = value
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    records_text, record_rows = records_header(images)
+    assets_text, asset_rows = assets_header(images)
+    records_bytes = write_if_changed(OUTPUT_DIR / "records.hpp", records_text)
+    assets_bytes = write_if_changed(OUTPUT_DIR / "assets.hpp", assets_text)
+    generated_hashes = {
+        "records.hpp": sha256(records_bytes),
+        "assets.hpp": sha256(assets_bytes),
+    }
+
+    manifest_rows = []
+    for name, disk, count, byte_count in record_rows:
+        manifest_rows.append((name, "records.hpp", sha256(images[disk]), generated_hashes["records.hpp"], count, byte_count))
+    for name, disk, count, byte_count in asset_rows:
+        manifest_rows.append((name, "assets.hpp", sha256(images[disk]), generated_hashes["assets.hpp"], count, byte_count))
+    manifest = ["asset\tfile\tsource_sha256\tgenerated_sha256\trows\tround_trip_bytes"]
+    for row in sorted(manifest_rows):
+        manifest.append("\t".join(str(column) for column in row))
+    write_if_changed(OUTPUT_DIR / "manifest.tsv", "\n".join(manifest) + "\n")
+    print(
+        "generated"
+        f" {len(record_rows)} states and {len(asset_rows)} assets;"
+        f" round_trip_bytes={sum(row[-1] for row in manifest_rows)}"
+    )
+
+
+if __name__ == "__main__":
+    main()

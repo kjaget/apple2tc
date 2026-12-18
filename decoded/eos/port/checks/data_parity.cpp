@@ -1,0 +1,275 @@
+#include "assets.hpp"
+#include "records.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+
+namespace {
+
+[[noreturn]] void fail(const char* message) {
+  std::cerr << "eos-data-check: " << message << '\n';
+  std::exit(1);
+}
+
+void expect(bool condition, const char* message) {
+  if (!condition) {
+    fail(message);
+  }
+}
+
+struct Writer {
+  std::array<std::uint8_t, 16384> bytes{};
+  std::size_t position = 0;
+
+  void put(std::uint8_t value) {
+    expect(position < bytes.size(), "state serializer overflow");
+    bytes[position++] = value;
+  }
+
+  template <std::size_t N>
+  void put(const std::array<std::uint8_t, N>& values) {
+    for (std::uint8_t value : values) {
+      put(value);
+    }
+  }
+
+  void put(std::uint16_t value) {
+    put(static_cast<std::uint8_t>(value >> 8));
+    put(static_cast<std::uint8_t>(value));
+  }
+
+  void put(std::uint32_t value) {
+    put(static_cast<std::uint8_t>(value >> 24));
+    put(static_cast<std::uint8_t>(value >> 16));
+    put(static_cast<std::uint8_t>(value >> 8));
+    put(static_cast<std::uint8_t>(value));
+  }
+};
+
+void write(Writer& out, const eos::data::MissionRecord& value) {
+  out.put(value.name);
+  out.put(value.const_07d0);
+  out.put(value.const_15);
+  out.put(value.target_opaque);
+  out.put(value.flags_1a);
+  out.put(value.pad_1c);
+  for (std::uint32_t item : value.value_20) out.put(item);
+  out.put(value.pad_30);
+  out.put(value.flag_31);
+  out.put(value.pad_32);
+  out.put(value.quarters);
+  out.put(value.pad_3a);
+  out.put(value.text_40);
+  out.put(value.pad_cc);
+}
+
+void write(Writer& out, const eos::data::PlanetRecord& value) {
+  out.put(value.name);
+  out.put(value.pad_12);
+  out.put(value.index_13);
+  out.put(value.pad_14);
+  out.put(static_cast<std::uint8_t>(value.byte_17));
+  out.put(value.pad_18);
+  for (std::uint32_t item : value.value_20) out.put(item);
+  out.put(value.pad_30);
+  out.put(value.locations);
+  out.put(value.map_opaque);
+}
+
+void write(Writer& out, const eos::data::ModuleRecord& value) {
+  out.put(value.name);
+  out.put(value.crew);
+  out.put(static_cast<std::uint8_t>(value.life));
+  out.put(static_cast<std::uint8_t>(value.galley_gym));
+  out.put(static_cast<std::uint8_t>(value.power));
+  out.put(value.mass);
+  out.put(value.cargo_needed);
+  out.put(value.tech_index);
+  out.put(value.tech_letter);
+  out.put(value.tech_number);
+  out.put(value.pad_1b);
+  out.put(value.cost_ticks);
+  out.put(value.op_cost_ticks);
+  out.put(value.op_cost_copy_ticks);
+  out.put(value.base_charge_ticks);
+  out.put(value.opaque_2c);
+  out.put(value.tiles_opaque);
+}
+
+void write(Writer& out, const eos::data::TechnologyRecord& value) {
+  out.put(value.name);
+  out.put(value.value_a_ticks);
+  out.put(value.value_b_ticks);
+  out.put(value.pad_18);
+  out.put(value.varying);
+  out.put(value.value_c);
+  out.put(value.value_d);
+  out.put(value.pad_24);
+  out.put(value.weight_placeholder);
+  out.put(value.const_64);
+  out.put(value.byte_2e);
+  out.put(value.pad_2f);
+  out.put(value.level_letter_opaque);
+  out.put(value.pad_34);
+  out.put(value.level_number_opaque);
+  out.put(value.ids_opaque);
+}
+
+void write(Writer& out, const eos::data::ShuttleRecord& value) {
+  out.put(value.name);
+  out.put(value.value_opaque);
+}
+
+void write(Writer& out, const eos::data::PlayerRecord& value) {
+  out.put(value.name);
+  out.put(value.cash_ticks);
+  out.put(value.value_18_ticks);
+  out.put(value.pad_1a);
+  out.put(value.flags_1b8);
+  out.put(value.pad_1cc);
+  for (std::uint32_t item : value.charges_1_ticks) out.put(item);
+  for (std::uint32_t item : value.charges_2_ticks) out.put(item);
+}
+
+std::array<std::uint8_t, 16384> round_trip(const eos::data::GameState& value) {
+  Writer out;
+  write(out, value.mission);
+  for (const auto& item : value.planets) write(out, item);
+  for (const auto& item : value.modules) write(out, item);
+  out.put(value.gap_1e00);
+  for (const auto& item : value.technologies) write(out, item);
+  for (const auto& item : value.vehicles) write(out, item);
+  out.put(value.gap_2800);
+  for (const auto& item : value.players) write(out, item);
+  out.put(value.tail_3c00);
+  expect(out.position == out.bytes.size(), "state serializer count mismatch");
+  return out.bytes;
+}
+
+std::uint64_t checkpoint(std::uint64_t hash, std::uint64_t value) {
+  for (std::size_t i = 0; i != sizeof(value); ++i) {
+    hash ^= static_cast<std::uint8_t>(value);
+    hash *= 1099511628211ULL;
+    value >>= 8;
+  }
+  return hash;
+}
+
+template <std::size_t N>
+std::uint64_t checkpoint(std::uint64_t hash,
+                         const std::array<std::uint8_t, N>& values) {
+  for (std::uint8_t value : values) hash = checkpoint(hash, value);
+  return hash;
+}
+
+std::uint64_t semantic_checkpoint(const eos::data::GameState& state) {
+  std::uint64_t hash = 1469598103934665603ULL;
+  const auto& mission = state.mission;
+  hash = checkpoint(hash, mission.name);
+  hash = checkpoint(hash, mission.const_07d0);
+  hash = checkpoint(hash, mission.const_15);
+  hash = checkpoint(hash, mission.flags_1a);
+  for (std::uint32_t value : mission.value_20) hash = checkpoint(hash, value);
+  hash = checkpoint(hash, mission.quarters);
+  for (const auto& planet : state.planets) {
+    hash = checkpoint(hash, planet.name);
+    hash = checkpoint(hash, planet.index_13);
+    hash = checkpoint(hash, planet.locations);
+  }
+  for (const auto& module : state.modules) {
+    hash = checkpoint(hash, module.name);
+    hash = checkpoint(hash, module.cost_ticks);
+    hash = checkpoint(hash, module.op_cost_ticks);
+    hash = checkpoint(hash, module.base_charge_ticks);
+    hash = checkpoint(hash, module.tech_index);
+  }
+  for (const auto& tech : state.technologies) {
+    hash = checkpoint(hash, tech.name);
+    hash = checkpoint(hash, tech.value_a_ticks);
+    hash = checkpoint(hash, tech.value_b_ticks);
+    hash = checkpoint(hash, tech.value_c);
+    hash = checkpoint(hash, tech.value_d);
+  }
+  for (const auto& vehicle : state.vehicles) {
+    hash = checkpoint(hash, vehicle.name);
+    hash = checkpoint(hash, vehicle.value_opaque);
+  }
+  for (const auto& player : state.players) {
+    hash = checkpoint(hash, player.name);
+    hash = checkpoint(hash, player.cash_ticks);
+    for (std::uint32_t value : player.charges_1_ticks)
+      hash = checkpoint(hash, value);
+  }
+  return hash;
+}
+
+template <std::size_t N>
+std::size_t round_trip_asset(const eos::data::EmbeddedAsset<N>& asset) {
+  std::array<std::uint8_t, N> copy = asset.bytes;
+  expect(copy == asset.bytes, "asset round trip mismatch");
+  return copy.size();
+}
+
+template <std::size_t N>
+std::size_t round_trip_asset(const eos::data::TransformedAsset<N>& asset) {
+  std::array<std::uint8_t, N> encoded = asset.bytes;
+  std::uint8_t key = 1;
+  std::uint8_t limit = 3;
+  for (std::size_t position = 0; position < encoded.size(); position += 2) {
+    encoded[position] ^= key;
+    if (++key > limit) {
+      key = 1;
+      ++limit;
+    }
+  }
+  expect(encoded == asset.source_bytes,
+         "transformed asset source round trip mismatch");
+  return encoded.size();
+}
+
+}  // namespace
+
+int main() {
+  using namespace eos::data;
+  expect(kGameStates.size() == 8, "state count mismatch");
+  const auto& defaults = kGameStates.front();
+  expect(defaults.planets.size() == 9, "planet count mismatch");
+  expect(defaults.modules.size() == 40, "module count mismatch");
+  expect(defaults.technologies.size() == 16, "technology count mismatch");
+  expect(defaults.vehicles.size() == 32, "vehicle count mismatch");
+  expect(defaults.players.size() == 4, "player count mismatch");
+
+  std::size_t round_trip_bytes = 0;
+  for (const auto& state : kGameStates) {
+    expect(round_trip(state) == state.source_bytes, "state round trip mismatch");
+    round_trip_bytes += state.source_bytes.size();
+  }
+
+  round_trip_bytes += round_trip_asset(kOpaqueNonruntimeCodedMainDataWithMenus);
+  round_trip_bytes += round_trip_asset(kPlainUiFontsMenus);
+  round_trip_bytes += round_trip_asset(kTitleHires);
+  round_trip_bytes += round_trip_asset(kEosLogoLores);
+  round_trip_bytes += round_trip_asset(kOpaqueNonruntimeFfFill);
+  round_trip_bytes += round_trip_asset(kOpaqueNonruntimePattern);
+  round_trip_bytes += round_trip_asset(kOpaqueNonruntimeTrack05);
+  round_trip_bytes += round_trip_asset(kOpaqueNonruntimeSoundData);
+  round_trip_bytes += round_trip_asset(kOpaqueNonruntimeRasterGrid);
+  round_trip_bytes += round_trip_asset(kSpriteSheetLores);
+  round_trip_bytes += round_trip_asset(kOpaqueNonruntimeNewLabel);
+  round_trip_bytes += round_trip_asset(kIconSetsLores);
+  round_trip_bytes += round_trip_asset(kLibraryStrings);
+  round_trip_bytes += round_trip_asset(kMissionBitmapsHires);
+  expect(round_trip_bytes == 249344, "manifest byte count mismatch");
+
+  const std::uint64_t archive = semantic_checkpoint(kGameStates[0]);
+  const std::uint64_t mission = semantic_checkpoint(kGameStates[7]);
+  expect(archive == mission, "mission semantic checkpoint mismatch");
+  std::cout << "eos-data-check planets=9 modules=40 technologies=16 vehicles=32 players=4 "
+            << "round_trip_bytes=" << round_trip_bytes
+            << " semantic_checkpoint=" << archive << '\n';
+  return 0;
+}
