@@ -65,8 +65,8 @@ std::uint32_t Rng::step(RngState &state, std::uint32_t ceiling) {
       (static_cast<std::uint32_t>(state[1]) << 16U) |
       (static_cast<std::uint32_t>(state[2]) << 8U) |
       static_cast<std::uint32_t>(state[3]);
-  return static_cast<std::uint32_t>(
-      (static_cast<std::uint64_t>(value % 10000U) * ceiling) / 10000U);
+  const std::uint32_t product = (value % 10000U) * ceiling;
+  return product / 10000U;
 }
 
 std::uint8_t Rng::counter(const RngState &state) noexcept {

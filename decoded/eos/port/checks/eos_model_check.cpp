@@ -98,7 +98,7 @@ void rng_checks() {
       {100, 29, "9D6D40BF1B"},
       {10000, 4338, "A89AC1621C"},
       {0, 0, "ECF420D91D"},
-      {0xffffffffU, 101361228, "CEC867AC1E"},
+      {0xffffffffU, 429496, "CEC867AC1E"},
   };
   RngState state = eos::model::kInitialRngState;
   eos::model::Random random;

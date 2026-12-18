@@ -10,3 +10,10 @@ add_executable(eos-vector-check
   vector_codec.cpp
   eos_probe_adapter.cpp)
 target_include_directories(eos-vector-check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+add_executable(eos-model-check
+  eos_model_check.cpp
+  ../model/Megacredits.cpp
+  ../model/Rng.cpp
+  ../state/State.cpp
+  ../state/serialization.cpp)
