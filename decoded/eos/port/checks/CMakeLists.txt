@@ -17,3 +17,8 @@ add_executable(eos-model-check
   ../model/Rng.cpp
   ../state/State.cpp
   ../state/serialization.cpp)
+
+add_executable(eos-rules-check
+  eos_rules_check.cpp
+  ../game/finance/Finance.cpp
+  ../game/construction/Construction.cpp)
