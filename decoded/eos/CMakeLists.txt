@@ -10,3 +10,5 @@ add_a2_program(eos
 add_a2_program(eos-irc1
   eos-irc1.c ${A2TC_INC}/system2.h ${A2TC_INC}/system2-inc.h
   )
+
+add_subdirectory(port)

@@ -5,16 +5,22 @@ This directory contains a work-in-progress decompilation in `eos.c`.
 ## Build
 
 From the repository root, configure a Ninja build directory (once) and build
-the windowed executable:
+the modern port and its focused checks:
 
 ```shell
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
-ninja -C build eos
+ninja -C build eos-modern eos-modern-run eos-data-check eos-vector-check eos-model-check eos-rules-check eos-flow-check eos-scene-check
 ```
 
-Re-run the `ninja` command after changing `eos.c`. The build needs CMake, Ninja,
-a C11/C++17 compiler and the platform dependencies listed in the
-[project README](../../README.md#building).
+The modern executable starts the host adapter; it does not require disk
+arguments. It also keeps `eos` and `eos-irc1` available as differential
+oracles. The build needs CMake, Ninja, a C11/C++17 compiler and the platform
+dependencies listed in the [project README](../../README.md#building).
+
+## Verification: oracle regeneration
+
+The generated C programs below are legacy differential oracles, not sources for
+the C++17 implementation.
 
 ### Language-card support - required to get to intro animation
 
@@ -99,18 +105,34 @@ startup.
 
 ## Run
 
-From the `build` directory:
+From the `build` directory, start the modern console target without disk
+arguments:
 
 ```shell
-decoded/eos/eos \
-  --disk1=/home/ubuntu/eos/EOS_Crack/d1_boot.dsk \
-  --disk2=/home/ubuntu/eos/EOS_Crack/d2_archive.dsk \
-  --disk2-alt=/home/ubuntu/eos/EOS_Crack/d3_mission.dsk
+decoded/eos/port/eos-modern-run --headless --frames=100
 ```
 
-Replace the paths with the locations of your disk images. The program opens a
-window; drive 1 starts with the boot disk and drive 2 with the archive disk.
-Press F9 to swap drive 2 between the archive and mission disks.
+The modern target is self-contained in this repository and does not open `.dsk`
+files. Use the legacy `eos-run` executable only for differential oracle replay.
+
+Regenerate the embedded modern-port data with:
+
+```shell
+python3 decoded/eos/port/data/embed_data.py
+```
+
+Then run the focused checks:
+
+```shell
+build/decoded/eos/port/checks/eos-data-check
+build/decoded/eos/port/checks/eos-vector-check --check decoded/eos/port/checks/vectors
+build/decoded/eos/port/checks/eos-model-check
+build/decoded/eos/port/checks/eos-rules-check --filter finance
+build/decoded/eos/port/checks/eos-rules-check --filter construction
+build/decoded/eos/port/checks/eos-flow-check decoded/eos/port/checks/flows
+build/decoded/eos/port/checks/eos-scene-check
+python3 decoded/eos/port/checks/gate.py
+```
 
 ### Full Set of Earth Orbit Station Game Modes
 

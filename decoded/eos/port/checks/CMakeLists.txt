@@ -5,6 +5,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+add_executable(eos-data-check
+  data_parity.cpp)
+target_include_directories(eos-data-check PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/../data/generated)
+
 add_executable(eos-vector-check
   state_trace.cpp
   vector_codec.cpp
