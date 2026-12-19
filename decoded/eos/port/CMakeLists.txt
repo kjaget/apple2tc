@@ -5,7 +5,9 @@ add_a2_program(eos-modern
   a2/A2Host.cpp
   a2/A2HostAudio.cpp
   a2/A2HostInput.cpp
+  a2/A2HostSave.cpp
   a2/A2HostRenderer.cpp
+  ui/Application.cpp
   model/Megacredits.cpp
   model/Rng.cpp
   state/State.cpp

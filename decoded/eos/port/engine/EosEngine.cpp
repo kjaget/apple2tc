@@ -1,6 +1,8 @@
 #include <apple2tc/a2engine.h>
 
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 
 #include "../a2/A2HostInternal.hpp"
 
@@ -11,6 +13,14 @@ static unsigned g_cycles{};
 static bool g_stop_requested{};
 
 }  // namespace
+
+namespace eos::a2 {
+
+void advanceAdapterCycles(unsigned cycles) {
+  g_cycles += cycles;
+}
+
+}  // namespace eos::a2
 
 std::uint8_t g_debug{};
 
@@ -87,17 +97,42 @@ bool engine_parse_arg(const char *) {
 void engine_print_help(void) {}
 
 const char *engine_save_state(std::uint8_t **data, std::size_t *len) {
+  const auto saved = eos::a2::A2HostState::instance().controller().save();
+  if (!saved) {
+    return "invalid controller state";
+  }
+  auto *copy = static_cast<std::uint8_t *>(std::malloc(saved.blob.size()));
+  if (!copy && !saved.blob.empty()) {
+    return "out of memory";
+  }
+  if (!saved.blob.empty()) {
+    std::memcpy(copy, saved.blob.data(), saved.blob.size());
+  }
   if (data) {
-    *data = nullptr;
+    *data = copy;
+  } else {
+    std::free(copy);
   }
   if (len) {
-    *len = 0;
+    *len = saved.blob.size();
   }
-  return "not supported by this engine";
+  return nullptr;
 }
 
-const char *engine_load_state(const std::uint8_t *, std::size_t) {
-  return "not supported by this engine";
+const char *engine_load_state(const std::uint8_t *data, std::size_t len) {
+  if (!data && len) {
+    return "invalid controller state";
+  }
+  eos::state::Blob blob;
+  if (len) {
+    blob.assign(data, data + len);
+  }
+  auto &host = eos::a2::A2HostState::instance();
+  if (!host.controller().load(blob)) {
+    return "invalid controller state";
+  }
+  host.application().syncFromGame();
+  return nullptr;
 }
 
 }  // extern "C"

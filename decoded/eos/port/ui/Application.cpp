@@ -63,7 +63,8 @@ const char* phaseName(game::Phase phase) {
   return "unknown";
 }
 
-std::vector<MenuItem> menuFor(ScreenId screen, bool editing_type) {
+std::vector<MenuItem> menuFor(ScreenId screen, bool editing_type,
+                              bool old_game_available) {
   if (screen == ScreenId::kBoot) {
     return {};
   }
@@ -76,7 +77,9 @@ std::vector<MenuItem> menuFor(ScreenId screen, bool editing_type) {
   std::vector<MenuItem> items;
   for (const auto& route : startupRoutes()) {
     if (route.from == routeScreen) {
-      items.push_back({route.label, !route.blocked});
+      const bool oldGame = route.id == "route-5B-7-1";
+      items.push_back({route.label,
+                       oldGame ? old_game_available : !route.blocked});
     }
   }
   return items;
@@ -128,7 +131,58 @@ const std::vector<StartupRoute>& startupRoutes() {
   return routes;
 }
 
-Application::Application(const game::Game& game) : game_(game) {}
+Application::Application(const game::Game& game, bool oldGameAvailable)
+    : game_(game), old_game_available_(oldGameAvailable) {}
+
+void Application::reset(bool oldGameAvailable) {
+  stage_ = StartupStage::kBoot;
+  screen_ = ScreenId::kBoot;
+  display_mode_ = DisplayMode::kUnselected;
+  active_item_.reset();
+  editing_player_.reset();
+  pending_type_ = game::PlayerKind::kHuman;
+  pending_name_.clear();
+  hold_started_ = 0;
+  hold_started_valid_ = false;
+  settlement_news_complete_ = false;
+  old_game_available_ = oldGameAvailable;
+}
+
+void Application::syncFromGame() {
+  switch (game_.phase()) {
+    case game::Phase::kMissionChoice:
+      stage_ = StartupStage::kMissionChoice;
+      screen_ = ScreenId::kMissionChoice;
+      break;
+    case game::Phase::kPlayerSetup:
+      stage_ = StartupStage::kPlayerSetup;
+      screen_ = ScreenId::kPlayerSetup;
+      break;
+    case game::Phase::kPlayerTurn:
+      stage_ = StartupStage::kPlayerTurn;
+      screen_ = ScreenId::kPlayerTurn;
+      break;
+    case game::Phase::kComputerTurn:
+      stage_ = StartupStage::kComputerTurn;
+      screen_ = ScreenId::kPlayerTurn;
+      break;
+    case game::Phase::kSettlement:
+      stage_ = StartupStage::kSettlement;
+      screen_ = ScreenId::kSettlement;
+      break;
+    case game::Phase::kMissionEnd:
+      stage_ = StartupStage::kMissionEnd;
+      screen_ = ScreenId::kMissionEnd;
+      break;
+    case game::Phase::kTitle:
+      stage_ = StartupStage::kTitleMenu;
+      screen_ = ScreenId::kTitleMenu;
+      break;
+  }
+  editing_player_.reset();
+  hold_started_valid_ = false;
+  clampSelection();
+}
 
 ScreenView makeScreenView(ScreenId screen, DisplayMode displayMode,
                           const std::vector<MenuItem>& items,
@@ -276,6 +330,10 @@ std::vector<UiCommand> Application::input(const ports::InputEvent& event) {
               pending_name_.push_back(static_cast<char>(value.character));
               return {UiEvent{NameEdited{pending_name_}}};
             }
+            if (value.character == ' ' || value.character == 'g' ||
+                value.character == 'G') {
+              return acceptMenuItem(active_item_.value_or(0));
+            }
             return reject(RejectionReason::kInvalidInput, "character");
           }
           if (value.key == ports::Key::kReturn) {
@@ -323,14 +381,25 @@ std::vector<UiCommand> Application::input(const ports::InputEvent& event) {
 }
 
 ScreenView Application::view() const {
-  auto items = menuFor(screen_, editing_player_.has_value());
-  return makeScreenView(screen_, display_mode_, items, active_item_, game_);
+  auto items =
+      menuFor(screen_, editing_player_.has_value(), old_game_available_);
+  auto active = active_item_;
+  if (screen_ == ScreenId::kTitleMenu && !old_game_available_ &&
+      items.size() > 1) {
+    items.erase(items.begin() + 1);
+    if (active && *active == 1) {
+      active.reset();
+    }
+  }
+  return makeScreenView(screen_, display_mode_, items, active, game_);
 }
 
 void Application::setScreen(ScreenId screen,
                              std::vector<UiCommand>& commands) {
   screen_ = screen;
-  active_item_ = menuFor(screen_, editing_player_.has_value()).empty()
+  active_item_ = menuFor(screen_, editing_player_.has_value(),
+                         old_game_available_)
+                         .empty()
                      ? std::nullopt
                      : std::optional<std::size_t>{0};
   commands.emplace_back(UiEvent{ScreenChanged{screen_}});
@@ -359,6 +428,9 @@ std::vector<UiCommand> Application::acceptMenuItem(std::size_t item) {
           GameUiCommand{game::ChooseTitle{game::TitleChoice::kNewGame}}};
       setStage(StartupStage::kMissionChoice, commands);
       return commands;
+    }
+    if (item == 1 && old_game_available_) {
+      return {GameUiCommand{game::ChooseTitle{game::TitleChoice::kOldGame}}};
     }
     if (item == 1) {
       return reject(RejectionReason::kUnsupportedOldGame, "route-5B-7-1");
@@ -405,7 +477,8 @@ std::vector<UiCommand> Application::acceptMenuItem(std::size_t item) {
 }
 
 void Application::clampSelection() noexcept {
-  const auto items = menuFor(screen_, editing_player_.has_value());
+  const auto items =
+      menuFor(screen_, editing_player_.has_value(), old_game_available_);
   if (items.empty()) {
     active_item_.reset();
   } else if (!active_item_ || *active_item_ >= items.size()) {

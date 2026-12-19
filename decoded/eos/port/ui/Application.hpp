@@ -93,7 +93,10 @@ struct StartupRoute {
 
 class Application {
  public:
-  explicit Application(const game::Game& game);
+  explicit Application(const game::Game& game, bool oldGameAvailable = false);
+
+  void reset(bool oldGameAvailable = false);
+  void syncFromGame();
 
   [[nodiscard]] StartupStage stage() const noexcept { return stage_; }
   [[nodiscard]] ScreenId screen() const noexcept { return screen_; }
@@ -132,6 +135,7 @@ class Application {
   Clock hold_started_{};
   bool hold_started_valid_{false};
   bool settlement_news_complete_{false};
+  bool old_game_available_{false};
 };
 
 }  // namespace eos::ui

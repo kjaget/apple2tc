@@ -43,7 +43,11 @@ add_executable(eos-flow-check
 add_executable(eos-scene-check
   eos_scene_check.cpp
   ../a2/A2Host.cpp
+  ../a2/A2HostAudio.cpp
+  ../a2/A2HostInput.cpp
+  ../a2/A2HostSave.cpp
   ../a2/A2HostRenderer.cpp
+  ../ui/Application.cpp
   ../engine/EosEngine.cpp
   ../game/Game.cpp
   ../game/Controller.cpp
@@ -56,3 +60,4 @@ add_executable(eos-scene-check
   ../model/Rng.cpp)
 target_include_directories(eos-scene-check PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../../../../include)
+target_link_libraries(eos-scene-check PRIVATE a2host a2io)

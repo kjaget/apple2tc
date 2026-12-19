@@ -9,12 +9,20 @@ namespace eos::a2 {
 [[nodiscard]] ports::InputEvent originalApple2Key(std::uint8_t value) {
   switch (value & 0x7f) {
     case 0x08:
+    case 'j':
+    case 'J':
       return ports::KeyEvent{ports::Key::kLeft, 0};
     case 0x15:
+    case 'k':
+    case 'K':
       return ports::KeyEvent{ports::Key::kRight, 0};
     case 0x0b:
+    case 'i':
+    case 'I':
       return ports::KeyEvent{ports::Key::kUp, 0};
     case 0x0a:
+    case 'm':
+    case 'M':
       return ports::KeyEvent{ports::Key::kDown, 0};
     case 0x0d:
       return ports::KeyEvent{ports::Key::kReturn, 0};

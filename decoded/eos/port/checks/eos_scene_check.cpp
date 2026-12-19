@@ -3,7 +3,10 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <optional>
+#include <memory>
 #include <string>
 #include <variant>
 #include <vector>
@@ -17,6 +20,9 @@
 
 extern "C" void init_emulated();
 extern "C" void run_emulated(unsigned);
+extern "C" const char *engine_save_state(std::uint8_t **, std::size_t *);
+extern "C" const char *engine_load_state(const std::uint8_t *,
+                                         std::size_t);
 
 namespace {
 
@@ -231,6 +237,110 @@ void checkAudioParity() {
   assert(std::get<eos::ports::Tune>(normal.events()[1]).voice1 == 73);
 }
 
+std::uint64_t gameSummary(const eos::game::Game &game) {
+  std::uint64_t hash = static_cast<std::uint64_t>(game.phase()) + 17;
+  const auto saved = game.checkpoint();
+  for (const auto byte : saved.blob) {
+    hash = (hash * 1099511628211ull) ^ byte;
+  }
+  return hash;
+}
+
+std::pair<std::uint64_t, eos::ui::ScreenId> replayLaunch() {
+  init_emulated();
+  auto &host = eos::a2::A2HostState::instance();
+  host.setClock(std::make_unique<eos::ports::ImmediateClock>());
+  host.setAudio(std::make_unique<eos::ports::NoAudio>());
+  host.setSaveStorage(std::make_unique<eos::ports::MemorySaveStorage>());
+  init_emulated();
+  run_emulated(0);
+  host.input(eos::a2::originalApple2Key('G'));
+  host.input(eos::a2::originalApple2Key('C'));
+  assert(host.application().screen() == eos::ui::ScreenId::kTitleMenu);
+  assert(host.application().view().selectableItems.size() == 1);
+  return {gameSummary(host.controller().game()), host.application().screen()};
+}
+
+void checkHostInputReplay() {
+  const auto first = replayLaunch();
+  const auto second = replayLaunch();
+  assert(first == second);
+}
+
+eos::game::NewGame playableRequest() {
+  eos::game::NewGame request;
+  request.mission = 0;
+  request.rng_seed = 0x19827364u;
+  request.players[0] = {"ONE", eos::game::PlayerKind::kHuman,
+                        eos::game::PlayerColor::kAmber};
+  request.players[1] = {"TWO", eos::game::PlayerKind::kHuman,
+                        eos::game::PlayerColor::kGreen};
+  request.players[2] = {"THREE", eos::game::PlayerKind::kHuman,
+                        eos::game::PlayerColor::kViolet};
+  request.players[3] = {"FOUR", eos::game::PlayerKind::kHuman,
+                        eos::game::PlayerColor::kCyan};
+  return request;
+}
+
+void checkSaveLoadRestart() {
+  auto &host = eos::a2::A2HostState::instance();
+  host.setSaveStorage(std::make_unique<eos::ports::MemorySaveStorage>());
+  init_emulated();
+  assert(host.controller().newGame(playableRequest()));
+  host.application().syncFromGame();
+  assert(host.saveGame());
+  const auto expected = host.controller().save();
+  assert(static_cast<bool>(expected));
+  const auto expectedScreen = host.application().screen();
+
+  assert(host.controller().process(eos::game::NextQuarter{}));
+  assert(host.loadGame());
+  assert(host.controller().save().blob == expected.blob);
+  assert(host.application().screen() == expectedScreen);
+
+  assert(host.controller().process(eos::game::NextQuarter{}));
+  assert(host.restartGame());
+  assert(host.controller().save().blob == expected.blob);
+  assert(host.application().screen() == expectedScreen);
+
+  std::uint8_t *serialized = nullptr;
+  std::size_t serializedLength = 0;
+  assert(engine_save_state(&serialized, &serializedLength) == nullptr);
+  assert(serialized && serializedLength);
+  const auto before = host.controller().save().blob;
+  assert(engine_load_state(serialized, 3) != nullptr);
+  assert(host.controller().save().blob == before);
+  init_emulated();
+  run_emulated(0);
+  host.input(eos::a2::originalApple2Key('G'));
+  host.input(eos::a2::originalApple2Key('C'));
+  assert(host.application().view().selectableItems.size() == 2);
+  assert(host.loadGame());
+  assert(host.controller().save().blob == before);
+  std::free(serialized);
+}
+
+void checkFileSaveVersion() {
+  const auto directory =
+      std::filesystem::temp_directory_path() / "eos-scene-slot-check";
+  std::filesystem::remove_all(directory);
+  eos::ports::FileSaveStorage storage(directory, 1);
+  const eos::ports::StateBlob expected{1, 2, 3, 4};
+  assert(storage.write(expected).ok);
+  eos::ports::StateBlob actual;
+  assert(storage.read(actual).ok && actual == expected);
+  {
+    std::fstream file(storage.path(),
+                      std::ios::binary | std::ios::in | std::ios::out);
+    file.seekp(4);
+    const char incompatible = 2;
+    file.write(&incompatible, 1);
+  }
+  assert(!storage.read(actual).ok);
+  assert(actual == expected);
+  std::filesystem::remove_all(directory);
+}
+
 }  // namespace
 
 int main() {
@@ -239,4 +349,7 @@ int main() {
   checkIdleRun();
   checkInputParity();
   checkAudioParity();
+  checkHostInputReplay();
+  checkSaveLoadRestart();
+  checkFileSaveVersion();
 }
