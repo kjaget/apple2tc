@@ -376,6 +376,13 @@ sections 1-3; `notes/turn.md` summary and quarter sections;
    view-relevant state.
 5. Existing finance, construction, flow and model checks pass.
 
+*Added after review (2026-12-18): the P9 flow fixtures predate T3's expanded
+  semantic action operands. T3 may update `checks/eos_flow_check.cpp` and its
+  flow fixtures to emit complete, state-changing commands. It must retain eight
+  named semantic flows and assert acceptance through `Controller`; it must not
+  restore the former no-op aggregate semantics. This is a correction to the
+  test contract, not a production compatibility path.*
+
 **Commit:** `state/`, `game/` and `checks/playable_rules_check.cpp`; message
 first line `eos: connect rules to playable game state (P10 T3)`.
 
