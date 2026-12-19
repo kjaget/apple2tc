@@ -1,0 +1,2 @@
+case	step	input	expected_screen	expected_phase	state_change
+smoke	1	C	TitleMenu	-	none
