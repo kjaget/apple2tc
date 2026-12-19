@@ -312,6 +312,14 @@ every gameplay view. Stop if the bridge needs a new unknown P7 field meaning.
   boundary. `GameState::accounts` remains reserved and unused for these player
   records. This removes the duplicate mutable finance truth.*
 
+*Added after review (2026-12-18): the 20 `Player.flags_opaque` bytes map to
+  `F1B8 + module` research goals (`1` Enhancements, `2` Breakthroughs).
+  Authoritative station records use header metadata `+0x0A` class, `+0x0D`
+  owner, `+0x0F` planet and `+0x10` location; the 144 module cells are
+  `Station.metadata[0x20..0xAF]` and the 144 state/rotation/use-state cells are
+  `Station.metadata[0xB0..0x13F]`. `GameState::stations` is authoritative.
+  Do not create synthetic `GameState::accounts` records.*
+
 **Reads:** `$PORT/state/State.hpp`, `State.cpp`;
 `game/Game.hpp`, `Setup.cpp`, `Turn.cpp`, `Controller.cpp`;
 `game/finance/Finance.hpp`, `construction/Construction.hpp`,
