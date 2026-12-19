@@ -303,6 +303,15 @@ Why high: P9 has separate canonical `state::GameState` and rule-local state
 Choosing which state is authoritative affects actions, save compatibility and
 every gameplay view. Stop if the bridge needs a new unknown P7 field meaning.
 
+*Added after review (2026-12-18): the coordinator approved this canonical
+  finance mapping: `Player.cash` is original current cash at `$F012`;
+  `Player.last_quarter_cash` is the previous-quarter snapshot at `$F016`
+  (rename the existing `value_18` field); `Player.savings` is `$F01A`; and
+  `Player.loans` is `$F01E`. Shrink the old opaque padding accordingly.
+  `BankAccount` is a transient adapter at each finance/settlement command
+  boundary. `GameState::accounts` remains reserved and unused for these player
+  records. This removes the duplicate mutable finance truth.*
+
 **Reads:** `$PORT/state/State.hpp`, `State.cpp`;
 `game/Game.hpp`, `Setup.cpp`, `Turn.cpp`, `Controller.cpp`;
 `game/finance/Finance.hpp`, `construction/Construction.hpp`,
