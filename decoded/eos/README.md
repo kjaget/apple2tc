@@ -105,15 +105,20 @@ startup.
 
 ## Run
 
-From the `build` directory, start the modern console target without disk
-arguments:
+Build and launch the self-contained modern version from the repository root:
 
 ```shell
-decoded/eos/port/eos-modern-run --headless --frames=100
+cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
+ninja -C build eos-modern eos-modern-run eos-playthrough-check eos-visual-state-check
+build/decoded/eos/port/eos-modern-run
 ```
 
-The modern target is self-contained in this repository and does not open `.dsk`
-files. Use the legacy `eos-run` executable only for differential oracle replay.
+The modern target does not need disk or image arguments. Use `C` for color or
+`B` for monochrome at the display question; use `I/J/K/M` to move and Return to
+select. Escape backs out where supported. The host save slot is stored under
+`EOS_SAVE_DIR` when set, otherwise `${XDG_DATA_HOME}/eos`, otherwise
+`~/.local/share/eos`. The legacy `eos` and `eos-run` targets are differential
+oracles only.
 
 Regenerate the embedded modern-port data with:
 

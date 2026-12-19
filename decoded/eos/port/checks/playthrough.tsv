@@ -1,2 +1,32 @@
 case	step	input	expected_screen	expected_phase	state_change
-smoke	1	C	TitleMenu	-	none
+display-b	1	B	TitleMenu	kTitle	none
+display-c	1	C	TitleMenu	kTitle	none
+flow-01-place	1	ACTION:place	Players/Main	kPlayerTurn	station
+flow-02-use	1	ACTION:use	Players/Main	kPlayerTurn	station
+flow-03-bank	1	ACTION:bank	Players/Main	kPlayerTurn	money
+flow-04-probe	1	ACTION:probe	Players/Main	kPlayerTurn	probe
+flow-05-mission	1	ACTION:mission	Players/Main	kPlayerTurn	none
+flow-06-charge	1	ACTION:charge	Players/Main	kPlayerTurn	none
+flow-07-research	1	ACTION:research	Players/Main	kPlayerTurn	none
+flow-08-trade	1	ACTION:trade	Players/Main	kPlayerTurn	money
+mission-0	1	C	TitleMenu	kTitle	none
+mission-0	2	NEW	MissionChoice	kMissionChoice	phase
+mission-0	3	MISSION:0	PlayerSetup	kPlayerSetup	phase
+mission-0	4	PLAYER:0:human	PlayerSetup	kPlayerSetup	setup
+mission-0	5	PLAYER:1:computer	PlayerSetup	kPlayerSetup	setup
+mission-0	6	PLAYER:2:human	PlayerSetup	kPlayerSetup	setup
+mission-0	7	PLAYER:3:computer	Players/Main	kPlayerTurn	setup
+mission-0	8	SAVE	Players/Main	kPlayerTurn	save
+mission-0	9	NEXT	EOS News	kPlayerTurn	quarter
+mission-0	10	RESTART	Players/Main	kPlayerTurn	restart
+mission-0	11	NEXT	EOS News	kPlayerTurn	quarter
+mission-0	12	NEXT	EOS News	kPlayerTurn	quarter
+mission-0	13	NEXT	EOS News	kPlayerTurn	quarter
+mission-0	14	NEXT	EOS News	kPlayerTurn	quarter
+mission-0	15	NEXT	EOS News	kPlayerTurn	quarter
+mission-0	16	NEXT	EOS News	kPlayerTurn	quarter
+mission-0	17	NEXT	EOS News	kPlayerTurn	quarter
+mission-0	18	NEXT	MissionEnd	kMissionEnd	mission-end
+mission-1	1	C	TitleMenu	kTitle	none
+mission-1	2	NEW	MissionChoice	kMissionChoice	phase
+mission-1	3	MISSION:1	PlayerSetup	kPlayerSetup	phase

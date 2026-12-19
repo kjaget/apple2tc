@@ -8,6 +8,8 @@ add_a2_program(eos-modern
   a2/A2HostSave.cpp
   a2/A2HostRenderer.cpp
   ui/Application.cpp
+  ui/StartupPresenter.cpp
+  ui/GamePresenter.cpp
   model/Megacredits.cpp
   model/Rng.cpp
   state/State.cpp

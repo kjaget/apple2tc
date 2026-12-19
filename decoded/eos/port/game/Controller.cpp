@@ -18,6 +18,14 @@ bool Controller::process(const Command &command, bool settle) {
   if (!runOne(command)) {
     return false;
   }
+  if (std::holds_alternative<ConfigurePlayer>(command) &&
+      game_.phase() == Phase::kPlayerTurn) {
+    const auto checkpoint = save();
+    if (!checkpoint) {
+      return false;
+    }
+    restart_checkpoint_ = checkpoint.blob;
+  }
   if (settle && game_.phase() == Phase::kPlayerTurn) {
     return game_.nextQuarter();
   }
