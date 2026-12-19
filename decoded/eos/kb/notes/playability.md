@@ -33,6 +33,26 @@ mission end.
   `keys.tsv:6A/s7/c0` and `6A/s7/c1`: the two-choice layout and action were
   not exercised or drawn in the recordings.
 
+## P10 T8 real-GUI attempt (2026-12-19)
+
+* Launched `/home/ubuntu/eos/apple2tc/cmake-build-debug/decoded/eos/port/eos-modern`
+  in the `:0` GUI with `EOS_SAVE_DIR=/tmp/eos-p10-t8-save`. The window was
+  560x384; the X11 display was 3840x2160 at 59.98 Hz.
+* Direct capture of the live window showed an `OPENING` frame on black, then
+  black frames. The EA/EOS splash, B/C question, title/menu, and Players/Main
+  screen were not observed.
+* Tried XTest keyboard input `C`, `Return`, `C`, then sent one direct X11 `C`
+  event. The X11 input focus remained PointerRoot (`XGetInputFocus` returned
+  `0x0`); no selectable route or stable response to the inputs was observed.
+  No human/physical keyboard was available in this session.
+* No new-game setup, rule action, quarter advance, save, Old Game continuation,
+  or second display-mode session was completed. No save file was found under
+  `/tmp/eos-p10-t8-save`; no changed game state was measured.
+* **P10 remains open.** A human/physical-keyboard GUI session is required to
+  confirm selectable startup, gameplay, save/restart, and the second display
+  mode. No conclusion about later screens or game visuals is supported by this
+  attempt.
+
 ## Manual route
 
 `C`, `Return` (New Game), `Return` (mission 0), choose each of the four player
