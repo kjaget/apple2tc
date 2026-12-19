@@ -225,6 +225,21 @@ plain message; no exception escapes to the host.
 `notes/data.md` section 4.6; `notes/boot.md` section 1;
 `notes/scenes-start.md` sections 0-1.
 
+*Added after review (2026-12-18): before packaging an asset, extract its
+  coordinates from `loads.tsv`/`sectors.tsv`/`labels.tsv` rather than infer
+  them from the generated aggregate. `labels.tsv:sound_data_5c00` is currently
+  only a hypothesis, so it is not evidence for the startup sound. If no TSV
+  maps the observed television tune to disk bytes, stop after the non-sound
+  assets and add a collection probe: hook `$46FE` (`tune`), record both note
+  pointers and every byte they read, correlate each RAM address with
+  `loads.tsv` for `d1`, and require the resulting track/sector/offset range to
+  match a `sectors.tsv`/`labels.tsv` row in a C and a B recording. The probe
+  must also record the rendered full-page dimensions: hi-res `280x192` for
+  the two 8192-byte title pages, and lo-res `154xN` only for the observed logo
+  region (`22` bytes per row) where `N` is measured from the non-dither logo
+  row range. Do not assign dimensions to the mixed UI/font or sound payloads
+  until the collected row range identifies a single format.*
+
 1. Add a generated startup-asset group for the lo-res EA/EOS boot picture,
    hi-res title, UI font/text and measured startup sound data. Reuse existing
    embedded bytes; do not re-read `.dsk` files at runtime.
