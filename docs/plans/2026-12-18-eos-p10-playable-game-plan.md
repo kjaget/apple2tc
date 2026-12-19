@@ -338,7 +338,16 @@ every gameplay view. Stop if the bridge needs a new unknown P7 field meaning.
 `activities/Activities.hpp`, `settlement/Settlement.hpp`,
 `opponents/Opponents.hpp`, `scoring/Scoring.hpp`;
 `data/generated/records.hpp` record types only; `$KB/notes/setup.md`
-sections 1-3; `notes/turn.md` summary and quarter sections.
+sections 1-3; `notes/turn.md` summary and quarter sections;
+`notes/construction.md` sections 3-4; `notes/activities.md` sections 3-4.
+
+*Added after review (2026-12-18): the construction sections authorize the
+  role derivation needed by the bridge (`2-6,38` support, `9-26`
+  commerce/research, with Command/Logistics identified by the module plan
+  evidence in that section); the activities section authorizes shuttle capacity
+  as the high byte of the 16-bit vehicle-definition value (`+0x0E`), i.e. 2 or
+  4 cargo slots. The bridge must derive plans from these documented module
+  indices and definitions, not add opaque role fields to canonical state.*
 
 1. Extend `Game` with a versioned playable-state mapping that makes
    `state::GameState` authoritative. Convert rule-local values to/from it only
