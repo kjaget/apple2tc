@@ -8,7 +8,7 @@ namespace eos::state {
 namespace {
 
 constexpr std::uint16_t kMajor = 1;
-constexpr std::uint16_t kMinor = 0;
+constexpr std::uint16_t kMinor = 1;
 constexpr std::size_t kMaxBlobBytes = 2 * 1024 * 1024;
 constexpr std::size_t kMaxVariableCount = 4096;
 
@@ -344,6 +344,14 @@ void write_state(Writer &writer, const GameState &state) {
   writer.u8(state.quarter);
   writer.bytes(state.random.state());
   writer.bytes(state.source_opaque);
+  writer.u8(state.play.version);
+  writer.u8(state.play.mission);
+  writer.u32(static_cast<std::uint32_t>(state.play.seed));
+  writer.u32(static_cast<std::uint32_t>(state.play.seed >> 32U));
+  writer.bytes(state.play.kinds);
+  writer.bytes(state.play.colors);
+  writer.u8(state.play.ended);
+  writer.u8(state.play.winners);
 }
 
 #define EOS_READ(expression)                         \
@@ -352,7 +360,7 @@ void write_state(Writer &writer, const GameState &state) {
     if (read_error != StateError::kNone) return read_error; \
   } while (false)
 
-StateError read_state(Reader &reader, GameState &state) {
+StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
   auto &mission = state.mission;
   EOS_READ(reader.bytes(mission.name.bytes));
   EOS_READ(reader.u16(mission.const_07d0));
@@ -545,6 +553,19 @@ StateError read_state(Reader &reader, GameState &state) {
   EOS_READ(reader.bytes(rng));
   state.random.restore(rng);
   EOS_READ(reader.bytes(state.source_opaque));
+  if (minor >= 1) {
+    std::uint32_t low{}, high{};
+    EOS_READ(reader.u8(state.play.version));
+    EOS_READ(reader.u8(state.play.mission));
+    EOS_READ(reader.u32(low));
+    EOS_READ(reader.u32(high));
+    state.play.seed = static_cast<std::uint64_t>(low) |
+                      (static_cast<std::uint64_t>(high) << 32U);
+    EOS_READ(reader.bytes(state.play.kinds));
+    EOS_READ(reader.bytes(state.play.colors));
+    EOS_READ(reader.u8(state.play.ended));
+    EOS_READ(reader.u8(state.play.winners));
+  }
   if (!reader.complete()) return StateError::kInvalidEncoding;
   return validate(state);
 }
@@ -581,10 +602,12 @@ LoadResult load(GameState &state, const Blob &blob) {
   }
   const std::uint16_t major = read_header_u16(blob, 4);
   if (major != kMajor) return {StateError::kIncompatibleMajorVersion};
+  const std::uint16_t minor = read_header_u16(blob, 6);
+  if (minor > kMinor) return {StateError::kInvalidEncoding};
   if (blob.size() > kMaxBlobBytes) return {StateError::kCountOutOfBounds};
   GameState decoded;
   Reader reader(blob, 8);
-  const StateError error = read_state(reader, decoded);
+  const StateError error = read_state(reader, decoded, minor);
   if (error != StateError::kNone) return {error};
   state = std::move(decoded);
   return {};

@@ -28,6 +28,18 @@ constexpr std::size_t kMaxDynamicRecords = 4096;
 }  // namespace
 
 StateError validate(const GameState &state) noexcept {
+  if (state.play.version > 1 || state.play.ended > 1 ||
+      (state.play.version == 1 &&
+       state.play.mission >= eos::data::kGameStates.size())) {
+    return StateError::kInvalidEncoding;
+  }
+  if (state.play.version == 1) {
+    for (std::size_t p = 0; p < state.players.size(); ++p) {
+      if (state.play.kinds[p] > 1 || state.play.colors[p] > 3) {
+        return StateError::kInvalidEncoding;
+      }
+    }
+  }
   for (std::size_t index = 0; index < state.planets.size(); ++index) {
     if (state.planets[index].id.value() != index) return StateError::kDuplicateId;
   }
@@ -82,7 +94,7 @@ StateError validate(const GameState &state) noexcept {
     }
   }
   for (const auto &vehicle : state.vehicles) {
-    if (vehicle.owner.value() >= state.players.size() ||
+    if (vehicle.owner.value() > 8 ||
         vehicle.definition.value() >= state.vehicle_definitions.size()) {
       return StateError::kInvalidPlayerReference;
     }

@@ -65,6 +65,8 @@ struct ModulePlan {
   std::uint8_t class_group{};
   std::uint8_t class_mask{};
   CargoKind cargo_kind{CargoKind::kGeneric};
+  // Legacy synthetic plans use a centered core; disk records use {0,1,4,5}.
+  std::array<std::size_t, 4> core_cells{{5, 6, 9, 10}};
 };
 
 struct PlacedTile {

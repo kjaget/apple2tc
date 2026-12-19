@@ -72,13 +72,10 @@ void apply_support(AnchoredModule &module, UseState state,
 
 std::uint8_t connection_at(const ModulePlan &plan, std::size_t tile_index,
                            Rotation rotation) noexcept {
-  constexpr std::array<std::size_t, 4> kCoreCells{{5, 6, 9, 10}};
-  for (std::size_t core = 0; core < kCoreCells.size(); ++core) {
-    if (rotate({kCoreCells[core] / 4, kCoreCells[core] % 4}, rotation).row *
-                4 +
-            rotate({kCoreCells[core] / 4, kCoreCells[core] % 4},
-                   rotation).column ==
-        tile_index) {
+  for (std::size_t core = 0; core < plan.core_cells.size(); ++core) {
+    // tile_index is in source coordinates; the placement loop rotates the
+    // coordinate separately.
+    if (plan.core_cells[core] == tile_index) {
       return rotate_bits(
           static_cast<std::uint8_t>(plan.core_connection_bytes[core] & 0x0F),
           rotation);
@@ -257,7 +254,8 @@ PlaceResult ConstructionService::place(
                 coordinates[i].column == command.column
                             ? command.plan.id
                             : static_cast<std::uint8_t>(0x6E +
-                                                        grid_index(coordinates[i]));
+                                                        command.row * kGridWidth +
+                                                        command.column);
     cell.state_byte = static_cast<std::uint8_t>(command.rotation);
     cell.placed = tiles[i];
     cell.placed->anchor_index = anchor_index;

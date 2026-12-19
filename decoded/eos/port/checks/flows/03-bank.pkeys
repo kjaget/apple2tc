@@ -1,3 +1,3 @@
 new 0 3
-action bank 0 0
+action bank 0 deposit 10
 next

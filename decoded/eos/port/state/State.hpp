@@ -24,6 +24,17 @@ enum class StateError {
 };
 
 struct GameState {
+  // Version 0 denotes a state without playable-session metadata.
+  struct PlayMetadata {
+    std::uint8_t version{};
+    std::uint8_t mission{};
+    std::uint64_t seed{};
+    std::array<std::uint8_t, 4> kinds{};
+    std::array<std::uint8_t, 4> colors{};
+    std::uint8_t ended{};
+    std::uint8_t winners{};
+  };
+
   eos::model::Mission mission;
   std::array<eos::model::Planet, 9> planets;
   std::array<eos::model::ModuleDefinition, 40> module_definitions;
@@ -45,6 +56,7 @@ struct GameState {
   std::uint8_t quarter{};
   eos::model::Random random;
   std::array<std::uint8_t, 16384> source_opaque{};
+  PlayMetadata play;
 };
 
 [[nodiscard]] StateError validate(const GameState &state) noexcept;

@@ -1,8 +1,80 @@
 #include "Game.hpp"
 
+#include <algorithm>
+#include <utility>
+
 #include "../data/generated/records.hpp"
 
 namespace eos::game {
+namespace {
+
+bool validSetup(const PlayerSetup &setup) {
+  if (setup.name.empty() || setup.name.size() > 18 ||
+      static_cast<unsigned>(setup.kind) > 1 ||
+      static_cast<unsigned>(setup.color) > 3) {
+    return false;
+  }
+  return std::all_of(setup.name.begin(), setup.name.end(), [](char c) {
+    return c >= ' ' && c <= '~';
+  });
+}
+
+void seedRandom(eos::state::GameState &state, std::uint64_t seed) {
+  auto bytes = state.random.state();
+  std::uint64_t value = seed ^ UINT64_C(0x9e3779b97f4a7c15);
+  for (auto &byte : bytes) {
+    value ^= value << 13U;
+    value ^= value >> 7U;
+    value ^= value << 17U;
+    byte = static_cast<std::uint8_t>(value);
+  }
+  state.random.restore(bytes);
+}
+
+void initializeStations(eos::state::GameState &state) {
+  state.stations.clear();
+  for (std::size_t p = 0; p < state.players.size(); ++p) {
+    eos::model::Station station;
+    station.id = eos::model::StationId(static_cast<std::uint16_t>(p * 32));
+    station.planet = eos::model::PlanetId(2);
+    station.metadata.resize(0x140);
+    station.metadata[0x0d] = static_cast<std::uint8_t>(p);
+    station.metadata[0x0f] = 2;
+    std::fill(station.metadata.begin() + 0x20,
+              station.metadata.begin() + 0xb0, 0x64);
+    state.stations.push_back(std::move(station));
+  }
+}
+
+bool initializeFlights(eos::state::GameState &state) {
+  std::vector<std::uint8_t> types;
+  for (const auto &definition : state.vehicle_definitions) {
+    const auto capacity = definition.value_opaque >> 8U;
+    if (capacity == 2 || capacity == 4) {
+      types.push_back(definition.id.value());
+    }
+  }
+  if (types.empty()) return false;
+  state.vehicles.clear();
+  // Quarter-one schedule: six flights next quarter, then one in each of
+  // the following two quarters.
+  for (std::size_t i = 0; i < 8; ++i) {
+    const auto type = types[i % types.size()];
+    eos::model::VehicleState vehicle;
+    vehicle.definition = eos::model::VehicleDefinitionId(type);
+    vehicle.owner = eos::model::PlayerId(4);
+    vehicle.opaque.resize(20);
+    vehicle.opaque[0] = type;
+    vehicle.opaque[1] = static_cast<std::uint8_t>(i + 1);
+    vehicle.opaque[2] = static_cast<std::uint8_t>(
+        state.quarter + (i < 6 ? 1 : i == 6 ? 2 : 3));
+    std::fill(vehicle.opaque.begin() + 4, vehicle.opaque.begin() + 20, 0x64);
+    state.vehicles.push_back(std::move(vehicle));
+  }
+  return true;
+}
+
+}  // namespace
 
 bool Game::chooseTitle(const ChooseTitle &command) {
   if (phase_ != Phase::kTitle || command.choice != TitleChoice::kNewGame) {
@@ -24,7 +96,8 @@ bool Game::chooseMission(const ChooseMission &command) {
 }
 
 bool Game::chooseColor(const ChooseColor &command) {
-  if (phase_ != Phase::kPlayerSetup || command.player >= players_.size()) {
+  if (phase_ != Phase::kPlayerSetup || command.player >= players_.size() ||
+      static_cast<unsigned>(command.color) > 3) {
     return false;
   }
   players_[command.player].color = command.color;
@@ -33,26 +106,54 @@ bool Game::chooseColor(const ChooseColor &command) {
 
 bool Game::configurePlayer(const ConfigurePlayer &command) {
   if (phase_ != Phase::kPlayerSetup || command.player >= players_.size() ||
-      command.setup.name.empty()) {
+      !validSetup(command.setup)) {
     return false;
   }
-  players_[command.player] = command.setup;
-  configured_[command.player] = true;
-  return completeSetup();
+  Game candidate = *this;
+  candidate.players_[command.player] = command.setup;
+  candidate.configured_[command.player] = true;
+  if (!candidate.completeSetup()) return false;
+  *this = std::move(candidate);
+  return true;
 }
 
 bool Game::startNewGame(const NewGame &request) {
-  if (request.mission >= eos::data::kGameStates.size()) {
+  if (request.mission >= eos::data::kGameStates.size() ||
+      !std::all_of(request.players.begin(), request.players.end(), validSetup)) {
     return false;
   }
-  state_ = eos::state::game_state_from_record(request.mission);
-  mission_ = request.mission;
-  rng_seed_ = request.rng_seed;
-  players_ = request.players;
-  configured_.fill(true);
-  runInitialSettlement();
-  phase_ = Phase::kPlayerTurn;
-  return eos::state::validate(state_) == eos::state::StateError::kNone;
+  Game candidate = *this;
+  candidate.state_ = eos::state::game_state_from_record(request.mission);
+  candidate.mission_ = request.mission;
+  candidate.rng_seed_ = request.rng_seed;
+  candidate.players_ = request.players;
+  candidate.configured_.fill(true);
+  auto &state = candidate.state_;
+  state.play.version = 1;
+  state.play.mission = static_cast<std::uint8_t>(request.mission);
+  state.play.seed = request.rng_seed;
+  state.quarter = 0;
+  state.accounts.clear();
+  state.progress = {};
+  for (std::size_t p = 0; p < request.players.size(); ++p) {
+    const auto &setup = request.players[p];
+    auto &player = state.players[p];
+    player.name.bytes.fill(0);
+    std::copy(setup.name.begin(), setup.name.end(), player.name.bytes.begin());
+    player.pad_1a[12] = setup.kind == PlayerKind::kHuman ? 1 : 3;
+    state.play.kinds[p] = static_cast<std::uint8_t>(setup.kind);
+    state.play.colors[p] = static_cast<std::uint8_t>(setup.color);
+  }
+  initializeStations(state);
+  seedRandom(state, request.rng_seed);
+  candidate.runInitialSettlement();
+  if (!initializeFlights(state) ||
+      eos::state::validate(state) != eos::state::StateError::kNone) {
+    return false;
+  }
+  candidate.phase_ = Phase::kPlayerTurn;
+  *this = std::move(candidate);
+  return true;
 }
 
 bool Game::completeSetup() {
@@ -74,8 +175,35 @@ eos::state::LoadResult Game::restore(const eos::state::Blob &checkpoint) {
   if (!result) {
     return result;
   }
+  if (restored.play.version != 1 || !restored.accounts.empty()) {
+    return {eos::state::StateError::kInvalidEncoding};
+  }
+  std::array<PlayerSetup, 4> setups;
+  for (std::size_t p = 0; p < setups.size(); ++p) {
+    const auto &bytes = restored.players[p].name.bytes;
+    const auto end = std::find(bytes.begin(), bytes.end(), 0);
+    if (std::find_if(end, bytes.end(), [](std::uint8_t b) { return b != 0; }) !=
+        bytes.end()) {
+      return {eos::state::StateError::kInvalidEncoding};
+    }
+    setups[p].name.assign(bytes.begin(), end);
+    setups[p].kind = static_cast<PlayerKind>(restored.play.kinds[p]);
+    setups[p].color = static_cast<PlayerColor>(restored.play.colors[p]);
+    if (!validSetup(setups[p])) {
+      return {eos::state::StateError::kInvalidEncoding};
+    }
+    const auto type = restored.players[p].pad_1a[12];
+    if ((setups[p].kind == PlayerKind::kHuman && type != 1 && type != 2) ||
+        (setups[p].kind == PlayerKind::kComputer && type != 3)) {
+      return {eos::state::StateError::kInvalidEncoding};
+    }
+  }
   state_ = std::move(restored);
-  phase_ = Phase::kPlayerTurn;
+  mission_ = state_.play.mission;
+  rng_seed_ = state_.play.seed;
+  players_ = std::move(setups);
+  configured_.fill(true);
+  phase_ = state_.play.ended ? Phase::kMissionEnd : Phase::kPlayerTurn;
   return result;
 }
 

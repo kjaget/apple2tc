@@ -7,6 +7,8 @@
 #include <vector>
 
 #include "../state/State.hpp"
+#include "construction/Construction.hpp"
+#include "finance/Finance.hpp"
 
 namespace eos::game {
 
@@ -80,7 +82,20 @@ enum class LegalActionKind {
 struct LegalAction {
   LegalActionKind kind{LegalActionKind::kPlaceModule};
   std::size_t player{};
+  // Station index for construction, recipient for gifts, mission index for
+  // loading, world for probes, or module/technology index for other actions.
   std::size_t subject{};
+  // Anchor cell for use changes; body for probes.
+  std::size_t target{};
+  std::size_t module{};
+  std::size_t row{};
+  std::size_t column{};
+  construction::Rotation rotation{construction::Rotation::kZero};
+  construction::UseState use{construction::UseState::kInactive};
+  finance::BankOperation bank_operation{finance::BankOperation::kDeposit};
+  std::uint32_t amount_ticks{};
+  std::uint8_t option{};
+  bool flag{};
 };
 
 struct NextQuarter {};
@@ -92,6 +107,9 @@ class Game {
   [[nodiscard]] Phase phase() const noexcept { return phase_; }
   [[nodiscard]] std::size_t mission() const noexcept { return mission_; }
   [[nodiscard]] std::uint64_t rngSeed() const noexcept { return rng_seed_; }
+  [[nodiscard]] std::uint8_t winnerBits() const noexcept {
+    return state_.play.winners;
+  }
   [[nodiscard]] const std::array<PlayerSetup, 4> &playerSetups() const noexcept {
     return players_;
   }
@@ -113,6 +131,8 @@ class Game {
 
  private:
   [[nodiscard]] bool completeSetup();
+  [[nodiscard]] bool applyAction(eos::state::GameState &state,
+                                 const LegalAction &action) const;
   void runInitialSettlement();
   void runSettlement();
 

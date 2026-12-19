@@ -34,6 +34,8 @@ add_executable(eos-flow-check
   ../game/Controller.cpp
   ../game/Setup.cpp
   ../game/Turn.cpp
+  ../game/finance/Finance.cpp
+  ../game/construction/Construction.cpp
   ../state/State.cpp
   ../state/serialization.cpp
   ../model/Rng.cpp)
