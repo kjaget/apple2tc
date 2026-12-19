@@ -11,10 +11,12 @@ branch. Use the model selected by the coordinator; do not change models or
 expand the task on your own.
 
 The delegation prompt is your complete task context. Use the task excerpt and
-the specific rules supplied there. Read only the files explicitly listed as
-files you may read. Do not open the full plan, earlier phase plans, or long
-notes to look for more context. Keep your investigation and response focused
-on the assigned task.
+the specific rules supplied there. You have access to your assigned worktree and
+the entire game source tree (`decoded/eos/port/`), but limit searching through it
+unless you have a definite need. For KB notes and files outside
+`decoded/eos/port/`, read only the files explicitly listed as files you may read.
+Do not open the full plan, earlier phase plans, or long notes to look for more
+context. Keep your investigation and response focused on the assigned task.
 
 If a needed file is not listed, a rule conflicts with completing the task, or
 the task's checks fail, stop and report the blocker and relevant evidence to

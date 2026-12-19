@@ -47,9 +47,13 @@ it needs, check what comes back, and keep the branch correct.
   2. Only the rules needed for this task, copied verbatim from the plan.
   3. The task's section, verbatim (with its **Reads:** line), plus any format
      section it names.
-  4. The exact files the worker may read. Do not point it to the full plan or
-     long notes; include only task-relevant excerpts and the specific facts
-     from earlier tasks it needs (numbers, a changed file name).
+  4. Grant the worker access to its own worktree and the entire game source tree
+     (`decoded/eos/port/`), with instructions to limit searching through it
+     unless there is a definite need. For KB notes, docs, and files outside
+     `decoded/eos/port/`, list the exact files/sections the worker may read;
+     do not point it to the full plan or long notes, and include only
+     task-relevant excerpts and specific facts from earlier tasks it needs
+     (numbers, a changed file name).
   5. The attribution line for commit messages, as the session's system
      reminder gives it.
 * Launch every task of a wave together, in parallel, using Copilot's native
