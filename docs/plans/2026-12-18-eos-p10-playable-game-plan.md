@@ -318,7 +318,19 @@ every gameplay view. Stop if the bridge needs a new unknown P7 field meaning.
   owner, `+0x0F` planet and `+0x10` location; the 144 module cells are
   `Station.metadata[0x20..0xAF]` and the 144 state/rotation/use-state cells are
   `Station.metadata[0xB0..0x13F]`. `GameState::stations` is authoritative.
-  Do not create synthetic `GameState::accounts` records.*
+  Do not create synthetic `GameState::accounts` records. The module/anchor
+  view is derived from those canonical cell arrays: module byte `$64` means
+  empty; another byte is a module id, and contiguous footprint cells share that
+  id; state low nibble is rotation and high nibble is use state (`0`
+  Research, `1` Commerce, `2` Inactive). The canonical `Station.modules`
+  vector is a cache-free summary only when needed for serialization checks,
+  never a second construction truth. `GameState::probes` maps `owner` plus
+  `opaque[0..2]` = quarters-to-arrival, world, body. Shuttle missions use
+  `GameState::vehicles`: `owner` is the mission owner, and
+  `opaque[0..2]` are shuttle type, flight number and launch quarter,
+  `opaque[4..11]` are eight cargo/module slots, with `$64` free and `$28`
+  continuation. T3 records only these documented fields; undocumented station
+  role fields stay derived from `ModuleDefinition` evidence.*
 
 **Reads:** `$PORT/state/State.hpp`, `State.cpp`;
 `game/Game.hpp`, `Setup.cpp`, `Turn.cpp`, `Controller.cpp`;
