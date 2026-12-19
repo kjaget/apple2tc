@@ -380,8 +380,10 @@ sections 1-3; `notes/turn.md` summary and quarter sections;
   semantic action operands. T3 may update `checks/eos_flow_check.cpp` and its
   flow fixtures to emit complete, state-changing commands. It must retain eight
   named semantic flows and assert acceptance through `Controller`; it must not
-  restore the former no-op aggregate semantics. This is a correction to the
-  test contract, not a production compatibility path.*
+  restore the former no-op aggregate semantics. T3 may also amend
+  `checks/CMakeLists.txt` only to link the now-referenced Finance and
+  Construction service sources into `eos-flow-check`. This is a correction to
+  the test contract, not a production compatibility path.*
 
 **Commit:** `state/`, `game/` and `checks/playable_rules_check.cpp`; message
 first line `eos: connect rules to playable game state (P10 T3)`.
