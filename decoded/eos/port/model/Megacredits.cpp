@@ -1,6 +1,5 @@
 #include "Megacredits.hpp"
 
-#include <iomanip>
 #include <sstream>
 
 namespace eos::model {

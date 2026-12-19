@@ -3,7 +3,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
 #include "../events/Events.hpp"
 #include "../finance/Finance.hpp"
