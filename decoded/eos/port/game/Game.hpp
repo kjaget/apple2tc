@@ -132,8 +132,8 @@ class Game {
   [[nodiscard]] bool completeSetup();
   [[nodiscard]] bool applyAction(eos::state::GameState &state,
                                  const LegalAction &action) const;
-  void runInitialSettlement();
-  void runSettlement();
+  [[nodiscard]] bool runInitialSettlement();
+  [[nodiscard]] bool runSettlement();
 
   eos::state::GameState state_{};
   Phase phase_{Phase::kTitle};

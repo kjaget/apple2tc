@@ -14,21 +14,19 @@ FinanceResult rejected(BankAccount account, FinanceError error) noexcept {
 eos::model::Megacredits loan_limit_for(
     eos::model::MegacreditDelta profit) noexcept {
   constexpr eos::model::Megacredits kMinimum =
-      eos::model::Megacredits::from_ticks_unchecked(500);
+      eos::model::Megacredits::from_ticks_unchecked(constants::kLoanLimitMinimumTicks);
   if (profit.ticks() <= 0) {
     return kMinimum;
   }
-  const eos::model::Megacredits amount =
-      eos::model::Megacredits::from_ticks_unchecked(
-          static_cast<std::uint32_t>(profit.ticks() / 5));
+  const eos::model::Megacredits amount = eos::model::Megacredits::from_ticks_unchecked(
+      static_cast<std::uint32_t>(profit.ticks() / constants::kLoanLimitProfitDivisor));
   return amount > kMinimum ? amount : kMinimum;
 }
 
 eos::model::Megacredits available_loan_room(
     eos::model::Megacredits limit, eos::model::Megacredits loans) noexcept {
   const auto result = limit.checked_subtract(loans);
-  return result ? result.value
-                : eos::model::Megacredits::from_ticks_unchecked(0);
+  return result ? result.value : eos::model::Megacredits{};
 }
 
 FinanceError affordability(eos::model::Megacredits available,

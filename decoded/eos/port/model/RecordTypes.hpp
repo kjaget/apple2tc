@@ -100,10 +100,10 @@ struct ModuleDefinition {
   std::uint8_t prerequisite_letter{};
   std::uint8_t prerequisite_number{};
   std::array<std::uint8_t, 1> pad_1b{};
-  Megacredits purchase_price{Megacredits::from_ticks_unchecked(0)};
-  Megacredits operating_cost{Megacredits::from_ticks_unchecked(0)};
-  Megacredits operating_cost_copy{Megacredits::from_ticks_unchecked(0)};
-  Megacredits base_charge{Megacredits::from_ticks_unchecked(0)};
+  Megacredits purchase_price{};
+  Megacredits operating_cost{};
+  Megacredits operating_cost_copy{};
+  Megacredits base_charge{};
   std::array<std::uint8_t, 4> opaque_2c{};
   std::array<std::uint8_t, 16> tiles_opaque{};
 };
@@ -137,8 +137,8 @@ struct VehicleDefinition {
 struct Player {
   PlayerId id;
   NameRecord<18> name;
-  Megacredits cash{Megacredits::from_ticks_unchecked(0)};
-  Megacredits value_18{Megacredits::from_ticks_unchecked(0)};
+  Megacredits cash{};
+  Megacredits value_18{};
   std::array<std::uint8_t, 414> pad_1a{};
   std::array<std::uint8_t, 20> flags_opaque{};
   std::array<std::uint8_t, 20> pad_1cc{};
@@ -173,15 +173,15 @@ struct Probe {
 struct Account {
   AccountId id;
   PlayerId owner;
-  Megacredits cash{Megacredits::from_ticks_unchecked(0)};
-  Megacredits savings{Megacredits::from_ticks_unchecked(0)};
-  Megacredits loans{Megacredits::from_ticks_unchecked(0)};
+  Megacredits cash{};
+  Megacredits savings{};
+  Megacredits loans{};
   OpaqueBytes opaque;
 };
 
 struct MarketValue {
   ModuleDefinitionId module;
-  Megacredits value{Megacredits::from_ticks_unchecked(0)};
+  Megacredits value{};
 };
 
 struct Progress {

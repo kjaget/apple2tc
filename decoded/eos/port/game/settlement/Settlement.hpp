@@ -4,7 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "../../model/Megacredits.hpp"
+#include "../../model/PlayerType.hpp"
 #include "../../model/RandomSource.hpp"
+#include "../GameConstants.hpp"
 #include "../events/Events.hpp"
 #include "../finance/Finance.hpp"
 
@@ -12,13 +15,12 @@ namespace eos::game::settlement {
 
 struct PlayerSettlementState {
   finance::BankAccount account;
-  eos::model::Megacredits last_quarter_cash{
-      eos::model::Megacredits::from_ticks_unchecked(0)};
+  eos::model::Megacredits last_quarter_cash{};
   std::uint16_t tech_points{};
   std::uint16_t mission_points{};
-  std::array<std::uint16_t, 40> module_count{};
-  std::array<std::uint16_t, 40> research_count{};
-  std::array<std::uint8_t, 20> research_goal{};
+  std::array<std::uint16_t, 40> module_count{}; // unexplained: GAM-24
+  std::array<std::uint16_t, 40> research_count{}; // unexplained: GAM-24
+  std::array<std::uint8_t, 20> research_goal{}; // unexplained: GAM-24
   std::uint8_t player_type{};
 };
 
@@ -60,8 +62,12 @@ class SettlementService {
   explicit SettlementService(SettlementObserver *observer = nullptr) noexcept
       : observer_(observer) {}
 
-  void settleQuarter(SettlementState &state, eos::model::RandomSource &rng) {
-    accounts(state);
+  // Runs the quarter. Returns the first money error (the state is then left as
+  // it was before the failing step); kNone when the settlement completes.
+  eos::model::MoneyError settleQuarter(SettlementState &state, eos::model::RandomSource &rng) {
+    const auto error = accounts(state);
+    if (error != eos::model::MoneyError::kNone)
+      return error;
     stationBonuses(state);
     colonySupply(state);
     missionPoints(state);
@@ -75,6 +81,7 @@ class SettlementService {
     upkeep(state, rng);
     priceRises(state, rng);
     advanceAndDeliveries(state, rng);
+    return eos::model::MoneyError::kNone;
   }
 
  private:
@@ -84,15 +91,28 @@ class SettlementService {
     }
   }
 
-  void accounts(SettlementState &state) {
+  [[nodiscard]] eos::model::MoneyError accounts(SettlementState &state) {
     runMarker(SettlementStep::kAccounts);
-    for (auto &player : state.players) {
+    std::array<eos::model::Megacredits, 4> savings{};
+    std::array<eos::model::Megacredits, 4> loans{};
+    for (std::size_t i = 0; i < state.players.size(); ++i) {
+      const auto &account = state.players[i].account;
+      const auto grown_savings = interest(account.savings, constants::kSavingsInterest);
+      if (!grown_savings)
+        return grown_savings.error;
+      const auto grown_loans = interest(account.loans, constants::kLoanInterest);
+      if (!grown_loans)
+        return grown_loans.error;
+      savings[i] = grown_savings.value;
+      loans[i] = grown_loans.value;
+    }
+    for (std::size_t i = 0; i < state.players.size(); ++i) {
+      auto &player = state.players[i];
       player.last_quarter_cash = player.account.cash;
-      player.account.savings =
-          interest(player.account.savings, 107, 100);
-      player.account.loans = interest(player.account.loans, 110, 100);
-      if (player.player_type == 2) {
-        player.player_type = 1;
+      player.account.savings = savings[i];
+      player.account.loans = loans[i];
+      if (player.player_type == eos::model::raw(eos::model::PlayerType::kHumanBeforeSettlement)) {
+        player.player_type = eos::model::raw(eos::model::PlayerType::kHuman);
       }
     }
     state.research_tries.fill(0);
@@ -101,6 +121,7 @@ class SettlementService {
     state.probe_quotas.fill(0);
     state.outer_planet_permission.fill(false);
     state.news.clear();
+    return eos::model::MoneyError::kNone;
   }
   void stationBonuses(SettlementState &) {
     runMarker(SettlementStep::kStationBonuses);
@@ -114,7 +135,7 @@ class SettlementService {
   void technologies(SettlementState &state, eos::model::RandomSource &rng) {
     runMarker(SettlementStep::kTechnologies);
     for (std::size_t i = 0; i < 4; ++i) {
-      (void)rng.next(96, "technologies:event");
+      (void)rng.next(96, "technologies:event"); // unexplained: GAM-24
     }
     (void)state;
   }
@@ -130,14 +151,14 @@ class SettlementService {
   }
   void technologyLevels(SettlementState &state, eos::model::RandomSource &rng) {
     runMarker(SettlementStep::kTechnologyLevels);
-    (void)rng.next(16, "technology-levels:news-technology");
+    (void)rng.next(16, "technology-levels:news-technology"); // unexplained: GAM-24
     (void)rng.next(4, "technology-levels:news-player");
     (void)state;
   }
   void sponsors(SettlementState &state, eos::model::RandomSource &rng) {
     runMarker(SettlementStep::kSponsors);
     for (std::size_t p = 0; p < state.players.size(); ++p) {
-      (void)rng.next(16, "sponsors:technology");
+      (void)rng.next(16, "sponsors:technology"); // unexplained: GAM-24
     }
   }
   void upkeep(SettlementState &, eos::model::RandomSource &) {
@@ -149,17 +170,15 @@ class SettlementService {
   void advanceAndDeliveries(SettlementState &state, eos::model::RandomSource &rng) {
     runMarker(SettlementStep::kAdvanceAndDeliveries);
     ++state.quarter;
-    (void)rng.next(20, "deliveries:news-record");
-    (void)rng.next(10, "deliveries:news-topic");
+    (void)rng.next(20, "deliveries:news-record"); // unexplained: GAM-24
+    (void)rng.next(10, "deliveries:news-topic"); // unexplained: GAM-24
   }
 
-  [[nodiscard]] static eos::model::Megacredits interest(
-      eos::model::Megacredits amount, std::uint32_t numerator,
-      std::uint32_t denominator) noexcept {
-    const auto ticks =
-        static_cast<std::uint64_t>(amount.ticks()) * numerator / denominator;
-    return eos::model::Megacredits::from_ticks_unchecked(
-        static_cast<std::uint32_t>(ticks));
+  // amount * rate, floored; kOverflow when the result does not fit.
+  [[nodiscard]] static eos::model::MoneyResult interest(
+      eos::model::Megacredits amount,
+      constants::Rate rate) noexcept {
+    return amount.multiply_rate(rate.numerator, rate.denominator);
   }
 
   SettlementObserver *observer_{};

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 
+#include "../GameConstants.hpp"
 #include "../finance/Finance.hpp"
 
 namespace eos::game::construction {
@@ -30,10 +31,11 @@ Coordinate rotate(Coordinate point, Rotation rotation) noexcept {
 
 std::uint8_t rotate_bits(std::uint8_t bits, Rotation rotation) noexcept {
   for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(rotation); ++i) {
-    bits = static_cast<std::uint8_t>(((bits << 1) & 0x0F) |
-                                     ((bits >> 3) & 1));
+    bits = static_cast<std::uint8_t>(
+        ((bits << 1) & 0x0F) | // unexplained: GAM-24
+        ((bits >> 3) & 1));
   }
-  return static_cast<std::uint8_t>(bits & 0x0F);
+  return static_cast<std::uint8_t>(bits & 0x0F); // unexplained: GAM-24
 }
 
 bool board_has_module(const Station &station) noexcept {
@@ -142,7 +144,7 @@ std::size_t count_anchors(const Station &station) noexcept {
 std::uint8_t calculate_class(
     const Station &station, const std::vector<ClassRule> &rules) noexcept {
   std::uint8_t mask = 0;
-  std::array<std::size_t, 256> counts{};
+  std::array<std::size_t, 256> counts{}; // unexplained: GAM-24
   for (const auto &module : station.anchors) {
     if (module.use != UseState::kInactive) {
       ++counts[module.class_group];
@@ -156,7 +158,7 @@ std::uint8_t calculate_class(
   if (mask == 0 && !station.anchors.empty()) {
     mask = 2;
   }
-  return mask ? static_cast<std::uint8_t>(0x20 | mask) : 0;
+  return mask ? static_cast<std::uint8_t>(0x20 | mask) : 0; // unexplained: GAM-24
 }
 
 PlaceResult ConstructionService::place(
@@ -165,9 +167,9 @@ PlaceResult ConstructionService::place(
   std::vector<Coordinate> coordinates;
   std::vector<PlacedTile> tiles;
   std::vector<std::uint8_t> connections;
-  coordinates.reserve(16);
-  tiles.reserve(16);
-  connections.reserve(16);
+  coordinates.reserve(16); // unexplained: GAM-24
+  tiles.reserve(16); // unexplained: GAM-24
+  connections.reserve(16); // unexplained: GAM-24
 
   for (std::size_t source_row = 0; source_row < kFootprintWidth; ++source_row) {
     for (std::size_t source_column = 0; source_column < kFootprintWidth;
@@ -248,13 +250,11 @@ PlaceResult ConstructionService::place(
   const std::size_t anchor_index = station.anchors.size();
   for (std::size_t i = 0; i < coordinates.size(); ++i) {
     auto &cell = station.cells[grid_index(coordinates[i])];
-    cell.station_byte =
-        coordinates[i].row == command.row &&
-                coordinates[i].column == command.column
-                            ? command.plan.id
-                            : static_cast<std::uint8_t>(0x6E +
-                                                        command.row * kGridWidth +
-                                                        command.column);
+    cell.station_byte = coordinates[i].row == command.row && coordinates[i].column == command.column
+        ? command.plan.id
+        : static_cast<std::uint8_t>(
+              0x6E + // unexplained: GAM-24
+              command.row * kGridWidth + command.column);
     cell.state_byte = static_cast<std::uint8_t>(command.rotation);
     cell.placed = tiles[i];
     cell.placed->anchor_index = anchor_index;
@@ -360,20 +360,20 @@ DeliveryResult ConstructionService::deliver(
   *counter = std::min<std::uint8_t>(
       module.cargo_needed,
       static_cast<std::uint8_t>(std::min<std::size_t>(
-          255, static_cast<std::size_t>(*counter) + command.amount)));
-  station.complete = station.cargo >= 100 && station.ore >= 40;
+          255, static_cast<std::size_t>(*counter) + command.amount))); // unexplained: GAM-24
+  station.complete = station.cargo >= 100 && station.ore >= 40; // unexplained: GAM-24
   return {ConstructionError::kNone,
           static_cast<std::uint16_t>(ready_stock - 1)};
 }
 
 SelectionResult ConstructionService::select_station(
     const SelectionRequest &request) const noexcept {
-  if (request.slot >= 32 || request.occupied) {
+  if (request.slot >= 32 || request.occupied) { // unexplained: GAM-24
     return {request.slot, request.funds.cash, request.permits,
             ConstructionError::kInvalidStationSlot};
   }
   constexpr eos::model::Megacredits kLicence =
-      eos::model::Megacredits::from_ticks_unchecked(2500);
+      eos::model::Megacredits::from_ticks_unchecked(constants::kStationLicenceTicks);
   auto cash = request.funds.cash;
   auto permits = request.permits;
   if (request.slot != 0) {

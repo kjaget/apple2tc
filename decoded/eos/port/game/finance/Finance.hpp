@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "../../model/Megacredits.hpp"
+#include "../GameConstants.hpp"
 
 namespace eos::game::finance {
 
@@ -25,18 +26,16 @@ enum class BankOperation {
 };
 
 struct BankAccount {
-  eos::model::Megacredits cash{eos::model::Megacredits::from_ticks_unchecked(0)};
-  eos::model::Megacredits savings{
-      eos::model::Megacredits::from_ticks_unchecked(0)};
-  eos::model::Megacredits loans{eos::model::Megacredits::from_ticks_unchecked(0)};
+  eos::model::Megacredits cash{};
+  eos::model::Megacredits savings{};
+  eos::model::Megacredits loans{};
 };
 
 struct BankCommand {
   BankOperation operation{BankOperation::kDeposit};
-  eos::model::Megacredits amount{
-      eos::model::Megacredits::from_ticks_unchecked(0)};
+  eos::model::Megacredits amount{};
   eos::model::Megacredits loan_limit{
-      eos::model::Megacredits::from_ticks_unchecked(500)};
+      eos::model::Megacredits::from_ticks_unchecked(constants::kLoanLimitMinimumTicks)};
 };
 
 struct FinanceResult {
@@ -55,10 +54,8 @@ struct FinanceResult {
 };
 
 struct Income {
-  eos::model::Megacredits revenue{
-      eos::model::Megacredits::from_ticks_unchecked(0)};
-  eos::model::Megacredits expenses{
-      eos::model::Megacredits::from_ticks_unchecked(0)};
+  eos::model::Megacredits revenue{};
+  eos::model::Megacredits expenses{};
 };
 
 [[nodiscard]] eos::model::Megacredits loan_limit_for(
@@ -85,8 +82,7 @@ class FinanceService {
 };
 
 struct TradeCashCommand {
-  eos::model::Megacredits amount{
-      eos::model::Megacredits::from_ticks_unchecked(0)};
+  eos::model::Megacredits amount{};
   bool recipient_is_donor{};
 };
 

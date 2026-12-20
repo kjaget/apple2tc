@@ -6,7 +6,7 @@
 
 namespace eos::game::events {
 
-inline constexpr std::size_t kNewsCapacity = 43;
+inline constexpr std::size_t kNewsCapacity = 43; // unexplained: GAM-24
 
 struct NewsItem {
   std::uint8_t type{};

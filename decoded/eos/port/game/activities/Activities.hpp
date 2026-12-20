@@ -6,14 +6,15 @@
 #include <cstdint>
 #include <vector>
 
+#include "../GameConstants.hpp"
 #include "../finance/Finance.hpp"
 
 namespace eos::game::activities {
 
-inline constexpr std::size_t kProbeCapacity = 256;
-inline constexpr std::size_t kMissionCapacity = 128;
-inline constexpr std::uint8_t kFreeRecord = 100;
-inline constexpr std::uint32_t kProbePriceTicks = 400;
+inline constexpr std::size_t kProbeCapacity = constants::kProbeCapacity;
+inline constexpr std::size_t kMissionCapacity = 128; // unexplained: GAM-24
+inline constexpr std::uint8_t kFreeRecord = constants::kFreeRecord;
+inline constexpr std::uint32_t kProbePriceTicks = constants::kProbePriceTicks;
 inline constexpr std::size_t kCargoSlots = 8;
 
 enum class ActivityError {
@@ -58,8 +59,7 @@ struct LoadMissionCommand {
   std::uint8_t module{};
   std::uint8_t mass{1};
   std::uint8_t player{};
-  eos::model::Megacredits cost{
-      eos::model::Megacredits::from_ticks_unchecked(0)};
+  eos::model::Megacredits cost{};
   std::uint16_t stock{0};
 };
 

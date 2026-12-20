@@ -45,10 +45,10 @@ class ScoringService {
       }
       if (scores[player].total() > best) {
         best = scores[player].total();
-        winners = static_cast<std::uint8_t>(0x03U << (player * 2));
+        winners = static_cast<std::uint8_t>(0x03U << (player * 2)); // unexplained: GAM-24
       } else if (scores[player].total() == best) {
-        winners = static_cast<std::uint8_t>(
-            winners | (0x03U << (player * 2)));
+        winners =
+            static_cast<std::uint8_t>(winners | (0x03U << (player * 2))); // unexplained: GAM-24
       }
     }
     return {winners};

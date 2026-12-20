@@ -152,10 +152,8 @@ inline constexpr MoneyResult Megacredits::divide_rate(
   }
   const std::uint64_t product =
       static_cast<std::uint64_t>(ticks_) * static_cast<std::uint64_t>(denominator);
+  // A rate division is floor-division, matching the original integer rules.
   const std::uint64_t result = product / numerator;
-  if (product % numerator != 0) {
-    // A rate division is floor-division, matching the original integer rules.
-  }
   if (result > std::numeric_limits<std::uint32_t>::max()) {
     return {{}, MoneyError::kOverflow};
   }

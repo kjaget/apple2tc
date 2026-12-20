@@ -27,6 +27,7 @@ static_assert(std::is_same_v<decltype(std::declval<Megacredits>().ticks()),
                              std::uint32_t>);
 static_assert(std::is_same_v<decltype(std::declval<MegacreditDelta>().ticks()),
                              std::int64_t>);
+static_assert(Megacredits{}.ticks() == 0);
 
 namespace {
 
