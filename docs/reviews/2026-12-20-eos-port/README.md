@@ -1,8 +1,8 @@
-# P9/P10 port review: findings index (T8)
+# P9/P10 port review: findings index (T8, closed by T21)
 
-Generated from the seven `*.tsv` files in this directory (384 rows; the coverage, conformance, boundary, game, host, checks and inventory reviews). Coordinator-facing summary; the `.tsv` files are the source of truth.
+Generated from the seven `*.tsv` files in this directory (384 rows; the coverage, conformance, boundary, game, host, checks and inventory reviews). Coordinator-facing summary; the `.tsv` files are the source of truth. The status column was set by T21; the section "Review closed (T21)" at the end is current, the tables above it are the T8 snapshot.
 
-## Baseline
+## Baseline (T0; current run in "Review closed (T21)")
 
 ```
 PASS data
@@ -149,3 +149,63 @@ RF task mapping is from the coordinator's fix-task list (T9-T20). Open rows coun
 | RF-07 | 1 | T18 |
 | RF-08 | 34 | T20 |
 
+## Review closed (T21)
+
+Builds (`systemd-run` scope, MemoryMax 28G, `ninja -j8`, peak 1196 MB): Debug and Release, targets `eos-modern eos-modern-run` and the 11 check executables. `run-checks.sh` on both trees: `14 passed, 0 failed` (names: data vector model rules flow scene playthrough visual app-flow playable-rules gameplay-scene startup gate embed). `startup`: 3 distinct hashes on both. `embed` reruns clean.
+
+Step 5 greps (all required 0): `namedItems|items.push_back({"` in `ui/*.cpp` = 0; `title = "..."|rows = {"` in `ui/*.cpp` = 0; `return "` in `ui/GameplayMenus.cpp` = 0.
+
+Layer greps (rule 11, `port/`): `model/ state/ game/` including `ports|ui|app|a2|engine|apple2tc` headers = 0; `ui/ app/` including `a2|engine|apple2tc` headers = 0. Outside the rule: `checks/eos_scene_check.cpp:14` includes `apple2tc/a2host_api.h` (not fixed; a check, see decisions).
+
+### Status counts (384 rows)
+
+| severity | fixed | open |
+| --- | ---: | ---: |
+| critical | 2 | 1 (CHK-11, reason T22) |
+| high | 40 | 12 |
+| medium | 56 | 7 |
+| low | 80 | 186 |
+| **total** | **178** | **206** |
+
+Inventory (218 rows): 47 fixed, 171 open. Open reasons (count):
+
+* `open:GAM-24`, 133: RF-01 literal rows (133 inventory rows) plus GAM-24. T14 marked 88 literals `unexplained: GAM-24` in code (61 source lines); the rest were not named per row.
+* `open:T22`, 13: leftover Scene types, not removed (T22): BND-10, BND-20, CHK-11, CNF-01, CNF-02, CNF-18, HST-15, HST-17, HST-22, INV-190, INV-191, INV-192, INV-213.
+* `open:constexpr; needs a user decision`, 8: INV-179 to INV-186 (`model/Megacredits.hpp`, all constexpr).
+* `open:no body at the cited line after T16-T19; recheck`, 1: INV-178.
+* `open:new task needed (section 6)`, 4: COV-04, COV-08, COV-15, COV-16 (out of phase).
+* `open:note only, no task` (12) and `open:inventory only, no task` (25): fix_task `none`.
+* Partial merged tasks: COV-06, GAM-04 and GAM-28 (T16 implemented 1 of 14 settlement steps; 4 placeholder, 9 blocked); GAM-25 (T17 left mission `text_40` and the 0x2F8 text as bytes).
+* Mapped to a merged task but not fixed in the tree (checked by grep): BND-02 (`engine/EosEngine.cpp:47-55` still calls `A2HostState::instance()`), CNF-11 (`Megacredits::from_ticks_unchecked` still public, `model/Megacredits.hpp:25`), COV-05 (`game/Turn.cpp:483` still `choose_action(0, rng)`), COV-11 (147 `blocked` rows remain in `kb/ui-routes.tsv`), CHK-24 (no `enable_testing`/`add_test` in the root or `checks/` CMake; needs a `tests/` or root change, so new).
+* CHK-11 (critical): `checks/eos_scene_check.cpp:66-150` still compares the 20 hard-coded cases with themselves; it does not read `screens.tsv`. The T13 fix is not in the tree. It is `open:T22` by the rule for Scene-type rows, but it is a real gap and needs its own task.
+
+Other `fixed` rows follow the fix_task-to-commit mapping (T9 984c293, T10 74ed5b4, T11 0d2a133, T12 9baea35, T13 c856da7, T14 d171967, T15 bb87c4e, T16 f05f123, T17 54c226e, T18 cf047eb, T19 5e7854d, T20 8d79769, T23 3b6d1c4, T24 1e92b05, T6 4292687). Overrides verified or set from task reports: CHK-12 and CHK-13 and COV-17 (0d2a133, asserts to `EOS_REQUIRE`); COV-14 (4292687, run-checks.sh from T0); CNF-33 (5e7854d, the EOSS wrapper is gone); GAM-26 (5e7854d); GAM-27 and CNF-12 (d171967; `from_ticks_unchecked(0)` count 0 in the port); GAM-29 (984c293); GAM-30 (cf047eb); GAM-31 and the 21 rf-08 rows that moved (8d79769: INV-160 to INV-177 and INV-187 to INV-189). No row was marked `wontfix`: no user said so.
+
+### Decisions for the user (not decided here)
+
+* T23 used `submenu`, not `back`, for exit rows, so Esc stays rejected on those screens.
+* The News exit goes to Players; the KB note guesses Tools. Revisit in playtest.
+* The repo `.clang-format` does not match the port's code style (T20 reverted a format pass).
+* CHK-11: rewrite `checkSceneCases` to read `screens.tsv` or drop the table, and decide who owns it.
+* CHK-24: register the checks with `tests/run-tests.sh` or ctest. This needs a `tests/` or root CMake change outside the port scope.
+* The 8 constexpr `Megacredits` rows (INV-179 to INV-186): change signature or keep.
+* `eos_scene_check.cpp` includes an `apple2tc/` header against the layer rule.
+
+### Manual launch list (for the user)
+
+Launch the windowed port from the repository root: `cmake-build-debug/decoded/eos/port/eos-modern` (or the Release tree). Optionally set `EOS_SAVE_DIR` to an empty directory to see the save file. The keys are those of `kb/notes/playability.md` *Manual route*; use a physical keyboard. An XTest or synthetic key did not reach the window in the P10 T8 attempt. Each step must show the screen named in the right column (titles from `kb/ui-titles.tsv`):
+
+| # | keys | screen that must show |
+| --- | --- | --- |
+| 1 | (launch, no key) | boot: `EARTH ORBIT STATIONS` |
+| 2 | (wait) | opening: a picture, held about 16 s after the 3 s splash; not black. A key skips the hold. Not animated (COV-04). |
+| 3 | `C` | television question: `What type of` / `Television?` with `(C) COLOR` and `(B) B & W` |
+| 4 | `Return` | title menu: `Start` |
+| 5 | `Return` | `missions`, then `loading`, then `Mission Profile` (mission 0 chosen with `Return`) |
+| 6 | choose each of the four player rows | `Players`; each row opens `Player Type?`: `New Player` for human, `Computer` for computer |
+| 7 | one supported action | first human turn: top bar `Tools`, `Station Grid`, the chosen action's screen (`Select A New Module` or `Place Module`, etc.); a rejected key shows a message, not silence |
+| 8 | `Next Quarter` (route 3A-8-0) | `EOS News` |
+| 9 | `Save Game` (route 33-7-8) | a save file in `EOS_SAVE_DIR` |
+| 10 | exit / restart, `Old Game` (route 5B-7-1) | `Start`, then the loaded game; continue until `Mission Complete` |
+
+Exact key-to-cell mapping per screen is in `kb/ui-routes.tsv` (column `input`). This list is not a pass; the P10 GUI criteria (j) and (q) stay open until a human run confirms it (COV-15).
