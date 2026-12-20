@@ -13,7 +13,7 @@ struct UiTitle {
   std::string_view text;
 };
 
-inline constexpr std::array<UiTitle, 59> kUiTitles = {{
+inline constexpr std::array<UiTitle, 61> kUiTitles = {{
     {"gameplay:kPlayers", 0, "Players"},  // inferred; notes/scenes-start.md#3A  Players (`screen_3A`) (line 147)
     {"gameplay:kPlayerChoice", 0, "Player Type?"},  // inferred; notes/scenes-start.md#3B  Player Type? (`screen_3B`) (line 169)
     {"gameplay:kTools", 0, "Tools"},  // inferred; notes/scenes-start.md#39  top bar (`menu_bar`, kind draw) (line 261)
@@ -60,8 +60,10 @@ inline constexpr std::array<UiTitle, 59> kUiTitles = {{
     {"app:kBoot", 0, "EARTH ORBIT STATIONS"},  // hypothesis; port: Application.cpp:254 (no quoted title)
     {"app:kOpening", 0, "opening"},  // hypothesis; port: Application.cpp:258 (no quoted title)
     {"app:kDisplayMode", 0, "television-question"},  // hypothesis; port: Application.cpp:262 (no quoted title)
-    {"app:kDisplayMode", 1, "COLOR OR BLACK AND WHITE?"},  // hypothesis; port: Application.cpp:263 (no quoted title)
-    {"app:kDisplayMode", 2, "PRESS C OR B"},  // hypothesis; port: Application.cpp:263 (no quoted title)
+    {"app:kDisplayMode", 1, "What type of"},  // inferred; notes/scenes-start.md#5B (line 40); notes/bytecode.md (line 227)
+    {"app:kDisplayMode", 2, "Television?"},  // inferred; notes/scenes-start.md#5B (line 40); notes/bytecode.md (line 227)
+    {"app:kDisplayMode", 3, "(C) COLOR"},  // inferred; notes/scenes-start.md#5B (line 40); notes/bytecode.md (line 227)
+    {"app:kDisplayMode", 4, "(B) B & W"},  // inferred; notes/scenes-start.md#5B (line 40); notes/bytecode.md (line 227)
     {"app:kTitleMenu", 0, "start"},  // hypothesis; port: Application.cpp:266 (no quoted title)
     {"app:kMissionChoice", 0, "missions"},  // hypothesis; port: Application.cpp:269 (no quoted title)
     {"app:kMissionLoading", 0, "loading"},  // hypothesis; port: Application.cpp:272 (no quoted title)
