@@ -74,12 +74,25 @@ std::optional<GameplayScreen> screenForScene(std::string_view name) {
 
 constexpr std::string_view kBlockedPrefix = "blocked:";
 constexpr std::string_view kSubmenu = "submenu";
+constexpr std::string_view kNoLabel = "-";
 
 std::vector<MenuItem> namedItems(std::initializer_list<const char *> names) {
   std::vector<MenuItem> result;
   result.reserve(names.size());
   for (const char *name : names) {
     result.push_back({name, true});
+  }
+  return result;
+}
+
+// The captions of rows [`first`, `last`) of the rows that leave `scene`.  A row
+// the menu shows is selectable here even where the route itself is blocked: the
+// game decides when the item is chosen.
+std::vector<MenuItem> rowItems(std::string_view scene, std::size_t first, std::size_t last) {
+  std::vector<MenuItem> result;
+  const auto rows = routesFrom(scene);
+  for (std::size_t i = first; i < last && i < rows.size(); ++i) {
+    result.push_back({routeLabel(*rows[i]), true});
   }
   return result;
 }
@@ -133,9 +146,13 @@ bool routeBlocked(const data::UiRoute &route) noexcept {
   return route.command.substr(0, kBlockedPrefix.size()) == kBlockedPrefix;
 }
 
-// The label of a route: its command, or its destination scene for a plain
-// submenu row.
+// The label of a route: the caption the screen draws (the `label` column of
+// kb/ui-routes.tsv), or for a row without one its command, or its destination
+// scene for a plain submenu row.
 std::string routeLabel(const data::UiRoute &route) {
+  if (route.label != kNoLabel) {
+    return std::string(route.label);
+  }
   return std::string(route.command == kSubmenu ? route.to_scene : route.command);
 }
 
@@ -231,7 +248,7 @@ GameplayMenu gameplayMenu(
   case S::kView:
     return routeMenu("view", screen);
   case S::kStations:
-    return plain(namedItems({"Select Station"}), {S::kStationGrid});
+    return plain(rowItems("stations", 0, 1), {S::kStationGrid});
   case S::kStationGrid:
     return plain(
         namedItems({"Station Class", "Place Module", "Life and Power", "Tools Menu"}),
@@ -239,22 +256,23 @@ GameplayMenu gameplayMenu(
   case S::kStationClass: {
     auto menu = plain(pageItems(catalog.classes, page), {});
     if (menu.items.empty()) {
-      menu.items = namedItems({"New Class"});
+      menu.items = rowItems("station-class", 0, 1);
     }
     menu.destinations.resize(menu.items.size(), S::kStationPlacement);
     return menu;
   }
   case S::kStationLifePower:
-    return plain(namedItems({"Place Mod"}), {S::kStationPlacement});
+    return plain(rowItems("life-power", 0, 1), {S::kStationPlacement});
   case S::kStationPlacement:
+    // Screen 45 is `module-action` when left and `station-placement` when entered.
     return plain(
-        namedItems({"Place...", "Rotate It", "New Module", "Tools Menu"}),
+        rowItems("module-action", 0, 4),
         {S::kMessage, S::kMessage, S::kModuleList, S::kTools},
         {A::kPlaceModule, A::kPlaceModule, A::kPlaceModule, A::kPlaceModule});
   case S::kModuleList: {
     auto menu = plain(pageItems(catalog.modules, page), {});
     if (menu.items.empty()) {
-      menu.items = namedItems({"Module"});
+      menu.items = rowItems("module-list", 1, 2);
     }
     menu.destinations.resize(menu.items.size(), S::kModuleAction);
     menu.actions.resize(menu.items.size(), kNoAction);
@@ -262,11 +280,11 @@ GameplayMenu gameplayMenu(
   }
   case S::kModuleAction:
     return plain(
-        namedItems({"Place...", "Rotate It", "New Module", "Tools Menu"}),
+        rowItems("module-action", 0, 4),
         {S::kStationPlacement, S::kStationPlacement, S::kModuleList, S::kTools});
   case S::kModuleUse:
     return plain(
-        namedItems({"Research", "Commerce", "Inactive"}),
+        rowItems("module-use", 0, 3),
         {S::kStationPlacement, S::kStationPlacement, S::kStationPlacement},
         {A::kChangeModuleUse, A::kChangeModuleUse, A::kChangeModuleUse});
   case S::kCommerce:
@@ -276,18 +294,14 @@ GameplayMenu gameplayMenu(
   case S::kResearch:
   case S::kResearchGoal:
     return plain(
-        namedItems({"Enhancements", "Breakthroughs"}),
+        rowItems("research", 0, 2),
         {S::kResearchGoal, S::kResearchGoal},
         {A::kSetResearchGoal, A::kSetResearchGoal});
   case S::kCharge:
     return plain(
-        namedItems({"Chrg Up", "Chrg Dn"}),
-        {S::kCharge, S::kCharge},
-        {A::kSetCharge, A::kSetCharge});
+        rowItems("charge", 0, 2), {S::kCharge, S::kCharge}, {A::kSetCharge, A::kSetCharge});
   case S::kProbes:
-    return plain(
-        namedItems({"Launch Probe", "List Forward", "List Backward", "Tools Menu"}),
-        {S::kWorldChoice, S::kProbes, S::kProbes, S::kTools});
+    return plain(rowItems("probes", 0, 4), {S::kWorldChoice, S::kProbes, S::kProbes, S::kTools});
   case S::kWorldChoice: {
     auto menu = plain(pageItems(catalog.worlds, page), {});
     if (menu.items.empty()) {
@@ -298,38 +312,41 @@ GameplayMenu gameplayMenu(
     return menu;
   }
   case S::kShuttle:
-    return plain(namedItems({"Select Shuttle"}), {S::kShuttleLoad});
+    return plain(rowItems("shuttles", 0, 1), {S::kShuttleLoad});
   case S::kShuttleLoad:
     return plain(
-        namedItems({"Load Mission", "Next", "Previous", "New Module", "Tools Menu"}),
+        rowItems("shuttle-load", 0, 5),
         {S::kShuttleLoad, S::kShuttleLoad, S::kShuttleLoad, S::kModuleList, S::kTools},
         {A::kLoadMission, kNoAction, kNoAction, kNoAction, kNoAction});
   case S::kBank:
     return plain(
-        namedItems({"Deposit", "Withdrawal", "Pay Loan", "Make Loan", "Leave Bank"}),
+        rowItems("bank", 0, 5),
         {S::kBank, S::kBank, S::kBank, S::kLoan, S::kTools},
         {A::kBank, A::kBank, A::kBank, kNoAction, kNoAction});
   case S::kLoan:
     return plain(
-        namedItems({"Up", "Down", "Ok.."}),
-        {S::kLoan, S::kLoan, S::kBank},
-        {A::kBank, A::kBank, A::kBank});
+        rowItems("loan", 0, 3), {S::kLoan, S::kLoan, S::kBank}, {A::kBank, A::kBank, A::kBank});
   case S::kTradeModules:
+    return plain(rowItems("trade-modules", 0, 2), {S::kTradePartner, S::kCommerce});
   case S::kTradeTechnology:
+    return plain(rowItems("trade-technology", 2, 4), {S::kTradePartner, S::kCommerce});
   case S::kTradeCash:
+    // No kUiRoutes row leaves the trade-cash scene, so these captions have no route.
     return plain(namedItems({"Trade Now", "Leave Trading"}), {S::kTradePartner, S::kCommerce});
   case S::kTradePartner:
     return plain(
-        namedItems({"Player 1", "Player 2", "Player 3", "Player 4"}),
+        rowItems("trade-partner", 0, 4),
         {S::kTradeResult, S::kTradeResult, S::kTradeResult, S::kTradeResult});
   case S::kTradeResult:
     return plain(namedItems({"Commerce"}), {S::kCommerce});
-  case S::kMissionProfile:
   case S::kWhoWinning:
+    return plain(rowItems("who-winning", 0, 1), {S::kTools});
+  case S::kMessage:
+    return plain(rowItems("message", 0, 1), {S::kTools});
+  case S::kMissionProfile:
   case S::kStationSummary:
   case S::kModuleSummary:
   case S::kIncomeSummary:
-  case S::kMessage:
     return plain(namedItems({"Tools Menu"}), {S::kTools});
   case S::kClassLibrary:
     return library(catalog.classes, page);
@@ -353,7 +370,7 @@ GameplayMenu gameplayMenu(
     return menu;
   }
   case S::kTitle:
-    return plain(namedItems({"New Game"}), {S::kPlayers});
+    return plain(rowItems("start", 0, 1), {S::kPlayers});
   }
   return {};
 }

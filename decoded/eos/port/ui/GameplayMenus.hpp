@@ -103,8 +103,9 @@ struct GameplayMenu {
 // The kUiRoutes rows whose from_scene is `scene`, in file order.
 [[nodiscard]] std::vector<const data::UiRoute *> routesFrom(std::string_view scene);
 
-// Text and state of a kUiRoutes row: its command, or its destination scene for
-// a plain submenu row; blocked rows are marked "blocked:" in the command.
+// Text and state of a kUiRoutes row: its `label` (the caption the screen draws),
+// or without one its command, or its destination scene for a plain submenu row;
+// blocked rows are marked "blocked:" in the command.
 [[nodiscard]] std::string routeLabel(const data::UiRoute &route);
 [[nodiscard]] bool routeBlocked(const data::UiRoute &route) noexcept;
 
