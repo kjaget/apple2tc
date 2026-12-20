@@ -1166,7 +1166,7 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
 
 ## Run state (coordinator)
 
-Updated 2026-12-20, after Q1 answered (a) and T23 added; launching wave 6.
+Updated 2026-12-20, after wave 6: T19 merged, T23 stopped (Q2).
 
 Memory rules (from the user, mandatory, every resume): every build, check,
 emulator run inside `systemd-run --user --scope -q -p MemoryMax=<N>G -p
@@ -1177,9 +1177,13 @@ what holds it). Rule 13 in section 2 carries this into every prompt; each
 task's facts file names its cap.
 
 Waves: 1 (T0-T7), 2 (T8, T11), 3 (T9, T10, T12, T14) at d171967, 4 (T13,
-T16, T17) at 54c226e, 5 (T15, T18) at cf047eb: all suite Success!.
-Remaining waves: 6 T19 + T23 (14G each), 7 T20, 8 T21, 9 T22 (D9).
-Next: wave 6 running (T19, T23) in ../p9p10-r-wt/t19, t23; merge on report.
+T16, T17) at 54c226e, 5 (T15, T18) at cf047eb, 6 (T19) at aa9a167
+(`$WORK/wave6-suite.log`): suite Success!, run-checks 14/14.
+Remaining: T23 (after Q2), then 7 T20 (may run beside T23: no shared
+files), 8 T21, 9 T22 (D9).
+Next: settle Q2; amend T23 to the answer; relaunch T23 in the existing
+worktree ../p9p10-r-wt/t23 (reset it to the working-branch tip first) beside
+T20 (14G each).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1192,37 +1196,55 @@ Next: wave 6 running (T19, T23) in ../p9p10-r-wt/t19, t23; merge on report.
 | T14 | merged | d171967 | GameConstants.hpp; 88 literals `unexplained: GAM-24` |
 | T16 | merged | f05f123 | SettlementReport: 1 implemented, 4 placeholder, 9 blocked |
 | T17 | merged | 54c226e | name_text on 6 record structs; mission text bytes left (mixed) |
-| T15 | merged, partial (Q1) | bb87c4e | label column: 100/274 rows labelled (174 `-`: 144 blocked grid cells, dynamic lists); manifest ui-routes sha 99dbcf0d..; caption literals in ui/ 26 -> 10 (list in Q1); visible captions now from notes (Enhncmnts, Trade Mods, B & W/COLOR, "Player 1".."4" default names = stretch); text-page hashes boot/title/display-question/Players-Main regenerated; presenter has no hi-res render-mode API (front-end flag) |
-| T18 | merged | cf047eb | named accessors over pad_1a/pad_3a/opaque (storage unchanged, blob bytes same); PlanetId enum class (9); mission ids stay Id<> (two named "Research"); vectors/save-before-t18.bin 39248 bytes; 2 port-gaps rows |
-| T19 | running (wave 6) | - | |
-| T23 | running (wave 6) | - | |
+| T15 | merged, partial (Q1, now T23) | bb87c4e | label column: 100/274 rows labelled; caption literals in ui/ 26 -> 10; text-page hashes boot/title/display-question/Players-Main regenerated |
+| T18 | merged | cf047eb | named accessors; PlanetId enum class (9); vectors/save-before-t18.bin 39248 bytes (v1) |
+| T19 | merged | 5e7854d, aa9a167 | save v2.0: play written first, definitions resolved from play.mission, 4 provenance members removed from GameState; v1 rejected (kIncompatibleMajorVersion, state unchanged); blob of game_state_from_record(0): 38853 B v1 -> 2996 B v2; `$REV/state-ownership.md` (no obsolete members); coordinator sent it back once (rule 3): T18 accessor assertions restored as a v2 round trip (`accessor_round_trip_check`), goal_a/b now asserted against resolved definitions |
+| T23 | stopped: Q2 | - | no files changed; ui-routes.tsv 274 rows |
 | T20-T22 | not started | - | |
 
-Worktrees and scratch: none in use (t15, t18 removed); `$WORK/facts/`,
-`$WORK/prompts/`, `$WORK/baseline.txt`. Branches p9p10-r-t<n> kept.
+Worktrees and scratch: ../p9p10-r-wt/t23 (clean, at 09430d4) kept for the
+relaunch; t19 removed. `$WORK/facts/`, `$WORK/prompts/`, `$WORK/baseline.txt`.
 
-### Q1: the 10 caption literals T15 could not replace
-What happened: T15 (D8) added the `label` column and replaced route-driven
-captions, but 10 `namedItems`/literal menu items in
-`decoded/eos/port/ui/GameplayMenus.cpp` have no row in `kb/ui-routes.tsv`, so
-T15 stopped on them as told (no new rows). They are: Station Grid (Station
-Class, Place Module, Life and Power, Tools Menu; only blocked cells leave that
-scene); Commerce (5 items; no rows leave `commerce`); World fallback (no rows
-leave `world-choice`); Trade Cash (Trade Now, Leave Trading; no 6C rows);
-Trade Result (Commerce); Mission Profile, Station Summary, Module Summary,
-Income Summary ("Tools Menu" each, while the notes quote Exit Profile, Exit
-StnSum, Leave ModSum, Exit IncSum); the 4 library screens ("Exit Library";
-notes quote "Exit Lib"); News ("Players"), Settlement ("News"), Mission End
-(Restart, Title).
-Evidence: T15 report; `grep -nE 'namedItems\(\{' decoded/eos/port/ui/GameplayMenus.cpp`;
-`awk -F'\t' '$6=="commerce"' decoded/eos/kb/ui-routes.tsv` (empty).
-Options: a) a new task (sonnet, before T21) adds ui-routes.tsv rows for these
-menus from the KB notes that quote them (scenes-*.md, manual-rules.md),
-labelled, and removes the last literals; the exit criterion "no route literal
-in ui/" is then met. b) accept the 10 literals; T21 marks the row `open`
-with reason; the exit criterion stays unmet. 
-Recommendation: a) — the captions are already quoted in the notes, the rows
-are KB data like the other 274, and it makes the D8 goal complete. It touches
-ui/ and kb/ only, so it can run beside T19.
-Answer: (a), user, 2026-12-20. Folded into the plan as D10 and task T23
-(wave 6, beside T19); T21 step 5 expects zero menu-item caption literals.
+### Q2: T23 found no note quoting captions for 6 of the 10 menus
+What happened: T23 (added for Q1 option a) grepped `manual-rules.md` and
+`scenes-*.md` for each caption and stopped at its step 2 before changing
+anything. Notes quote captions for: Trade Cash ("Trade Now", "Leave
+Trading", scenes-activities.md ## 6C, lines 190-198); Mission Profile "Exit
+Profile" (scenes-start.md:129,134); Income Summary "Exit IncSum"
+(:195,200); Station Summary "Exit StnSum" (:418,425); Module Summary "Leave
+ModSum" (:439,442); library screens "Exit Lib" (:362, ### 70); News "Exit
+News" (:236,247; the note's hypothesis is that it goes to the Tools menu,
+the port goes to Players). No note quotes: Station Grid items (Station
+Class, Place Module, Life and Power, Tools Menu; screen 41 note describes
+only the 12x12 grid; nearest are Tools-menu captions "Class", "Place Mod",
+"Life/Pwr"); Commerce items (scenes-start.md:290-299 shows Commerce opening
+screens 50 and 37, no captions; Goodies rows already carry "Trade Mods",
+"Trade Tech", "Trade Cash", "EOS Bank"); World fallback "World" (## 36
+quotes only "New Planet" and world names); Trade Result "Commerce";
+Settlement "News" (no Settlement screen in notes); Mission End "Restart",
+"Title" (no such screen in notes; "Restart" only in playability.md prose).
+Station Grid, Commerce, World fallback, Trade Result, Settlement and Mission
+End look like port-invented menus (screens the original does not have as
+menus), not untranscribed captions.
+Evidence: T23 report (this entry); `grep -n 'Exit Lib\|Exit News\|Trade Now'
+decoded/eos/kb/notes/scenes-*.md`; `decoded/eos/port/ui/GameplayMenus.cpp`
+:254, :292, :308, :341, :366, :368.
+Options:
+a) T23 adds rows only for the 7 quoted menus (labels from notes; News keeps
+   to_scene players, with the note's Tools hypothesis in evidence). The 6
+   port-invented menus get rows with label from the port's current caption,
+   confidence `hypothesis`, evidence `port: GameplayMenus.cpp:<line>
+   (no original menu)`, so no literal stays in ui/ and the source of each
+   caption is explicit. T21 expects zero literals.
+b) As a), but the 6 port menus keep `namedItems` literals with a comment
+   naming them as port-only; T21 lists them as `open: port-only menus`; the
+   exit criterion "no route literal in ui/" is met only for original menus.
+c) As a), but the 6 port menus are re-mapped onto existing original captions
+   where one fits (Commerce items -> Goodies captions "Trade Mods" etc.,
+   Station Grid -> Tools captions "Class", "Place Mod", "Life/Pwr"), and only
+   the rest (World, Commerce in Trade Result, Settlement, Mission End) use a).
+Recommendation: a) — it removes every literal, keeps the KB honest by marking
+the port-invented rows `hypothesis` with port evidence, and changes nothing
+visible for those 6 menus. c) is a reasonable variant if the user prefers
+original wording, but it guesses that the original reused those captions.
+Answer:
