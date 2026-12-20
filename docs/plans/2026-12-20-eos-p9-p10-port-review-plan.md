@@ -1002,61 +1002,24 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
 
 ## Run state (coordinator)
 
-Updated 2026-12-20, after wave 2 (T8, T11) merged; stopped for the user review
-after T8.
+Updated 2026-12-20, after the user answered Q1-Q3 (folded into T13 step 3,
+T16 step 5, section 7; fix_task remap committed in $REV) and wave 3 launched.
 
-Waves: wave 1 (T0-T7) and wave 2 (T8, T11) merged at HEAD of
-`language_card_banks` (T8 = last cherry-pick); one suite run after T0-T7+T11:
-suite Success! (`$WORK/wave1-suite.log`).
-Next: user answers Q1-Q3 and D2-D7 (section 7); then the coordinator maps the
-fix_task guesses (Q1), folds the answers into T9-T21, and launches wave 3: T9,
-T10, T12.
+Waves: wave 1 (T0-T7) and wave 2 (T8, T11) merged; suite Success!
+(`$WORK/wave1-suite.log`). Wave 3 (T9, T10, T12) running.
+Next: merge wave 3 reports (worktrees `../p9p10-wt/r-t9`, `r-t10`, `r-t12`,
+branches `p9p10-r-t<n>`), run the suite to `$WORK/wave3-suite.log`; then
+wave 4: T13, T14.
 
 | Task | State | Commit (on branch) | Facts for later tasks |
 | --- | --- | --- | --- |
-| T0 | merged | 4292687 | run-checks.sh lists 12 names; app-flow and playable-rules built and pass; startup-scene, gameplay-scene build but fail (Q2); headless 2000 frames: 1 distinct hash |
-| T1 | merged | 3be9425 | coverage.md: 18 criteria, met 4, partly 9, not met 5; COV-01..18 |
-| T2 | merged | 69c1b9c | CNF-01..35 (1 critical: interest uint64->uint32 truncation, Settlement.hpp:161-167) |
-| T3 | merged | b36b524 | BND-01..27; a2/A2HostInternal.hpp:8,14 include game/Controller.hpp and ui/Application.hpp |
-| T4 | merged | 4cc183f, 58059a0 | GAM-01..31; RF rows GAM-24..31; RF-05 is 14 steps (9 empty, 4 draw-only), not 15 |
-| T5 | merged | 3cf2989 | HST-01..25; A2Renderer draws only view.title in game (HST-21) |
-| T6 | merged | b5a57ff | CHK-01..30; vector and data checks tautological (CHK-01, CHK-09); side effects in assert (CHK-12, now fixed by T11) |
-| T7 | merged | a917d0b | INV-001..218; 26 from_ticks_unchecked(0) in 7 files; rf-01 grep misses single-digit literals 3-9 (~80 lines) |
-| T8 | merged | 46859e8 | $REV/README.md: 384 rows; critical 3, high 52, medium 63, low 266; 38 rows fix_task `new` |
-| T11 | merged | 0d2a133 | 131 runtime assert( -> EOS_REQUIRE (140 counted 9 static_assert); Debug and Release run-checks 12/12 |
-| T9, T10, T12 | not started (wave 3) | - | |
-| T13-T21 | not started | - | |
+| T0 | merged | 4292687 | run-checks.sh lists 12 names; startup-scene, gameplay-scene build but fail (T13 deletes/fixes) |
+| T1-T7 | merged | 3be9425..a917d0b | findings in $REV |
+| T8 | merged | 46859e8 | 384 rows; after remap: new 4 (COV-04, COV-08, COV-15, COV-16: out of phase, T21 list) |
+| T11 | merged | 0d2a133 | EOS_REQUIRE everywhere; run-checks 12/12 Debug and Release |
+| T9, T10, T12 | running (wave 3) | - | |
+| T13-T21 | not started | - | T14 also owns CNF-12 (interest truncation), GAM-08/09/10/21; T16 owns COV-05/06/18, GAM-03/04/05/19/20/22 |
 
-Worktrees and scratch: `../p9p10-wt/t0..t8,t11` (merged; can be removed);
-`$WORK/baseline.txt`, `$WORK/T0-*.log`, `$WORK/facts/`, `$WORK/prompts/`.
-Haiku subagents put "Claude Haiku 5.5" in their commit trailers (their own
-attribution rule); accepted.
-
-### Q1: Map the reviewers' fix_task guesses to T9-T20
-What happened: T1-T7 did not see the task list, so fix_task values are guesses
-(README "by fix_task": T10 32, T11 6, T12 12, T13 22, T14 4, T15 15, T6 2, T9 23,
-new 38, none 230). The 38 `new` rows include the cluster COV-01/02/03/08/09
-(shipped app lacks gameplay screens, Save route, action operand input,
-ChooseColor) and CNF-12 (critical interest truncation).
-Evidence: `docs/reviews/2026-12-20-eos-port/README.md`, the `new` table.
-Options: a) coordinator remaps before wave 3 by theme (gameplay UI cluster ->
-T13/T15; interest truncation -> T14; save/route rows -> T13; operand input
-screens stay out of phase per section 6); b) user marks the rows.
-Recommendation: a), with rows that need new screens (COV-08 operand input)
-left `new` and listed in T21's manual list.
-Answer: (user, 2026-12-20) a) accepted. Coordinator maps by theme: COV-01/02/03/09 -> T13/T15, CNF-12 -> T14, COV-08 stays out of phase on T21's manual list; other `new` rows mapped the same way, README updated.
-
-### Q2: The two failing scene checks
-What happened: T0 built eos-startup-scene-check and eos-gameplay-scene-check;
-both fail their own requirements (startup_scene_check.cpp:99 phase !=
-PlayerTurn; gameplay_scene_check.cpp:41 newGame fails). Not in run-checks.sh.
-Evidence: `$WORK/T0-startup-scene.log`, `$WORK/T0-gameplay-scene.log`.
-Options: a) delete startup_scene_check with StartupPresenter (D4) in T13 and
-fix gameplay_scene_check in T13 against Application; b) add a small task now
-to fix both expectations.
-Recommendation: a) (startup-scene tests the presenter D4 deletes).
-Answer: (user, 2026-12-20) a) accepted: delete startup_scene_check with StartupPresenter (D4) in T13; fix gameplay_scene_check against Application in T13.
-
-### Q3: Decisions D2-D7 of section 7
-See section 7. Recommendation: accept all as written.
-Answer: (user, 2026-12-20) D2-D7 accepted as written.
+Worktrees and scratch: `../p9p10-wt/r-t9`, `r-t10`, `r-t12`;
+`$WORK/baseline.txt`, `$WORK/facts/`, `$WORK/prompts/`.
+Haiku subagents put "Claude Haiku 5.5" in their commit trailers; accepted.
