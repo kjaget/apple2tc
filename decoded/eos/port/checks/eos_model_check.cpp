@@ -261,6 +261,90 @@ void version2_blob_check() {
       "unknown mission rejected without change");
 }
 
+// The accessor assertions of the former version-1 vector check (review T18), as a
+// version-2 round trip: the same patterned values go into the saved fields, are
+// saved, loaded into a fresh state and read back through the accessors.
+void accessor_round_trip_check() {
+  GameState original = eos::state::game_state_from_record(0);
+  auto &p1 = original.players[1];
+  p1.cash = Megacredits::from_ticks_unchecked(0x01020304U);
+  p1.last_quarter_cash = Megacredits::from_ticks_unchecked(0x05060708U);
+  p1.set_savings(Megacredits::from_ticks_unchecked(0x030A1118U));
+  p1.set_loans(Megacredits::from_ticks_unchecked(0x1F262D34U));
+  p1.set_tech_points(0x3B42);
+  p1.set_mission_points(0x4950);
+  p1.set_type(eos::model::PlayerType::kComputer);
+  p1.set_module_count(1, 0x737A);
+  p1.set_ready_stock(0, 0xC5CC);
+  p1.set_research_count(0, 0x777E);
+  eos::model::Station station;
+  station.id = eos::model::StationId(0);
+  station.planet = eos::model::PlanetId::kEarth;
+  station.metadata.resize(0x140);
+  station.set_owner(1);
+  station.set_planet_byte(2);
+  station.module_cell(0) = static_cast<std::uint8_t>(0x20 * 13 + 1);
+  station.state_cell(0) = static_cast<std::uint8_t>(0xB0 * 13 + 1);
+  original.stations.push_back(station);
+  eos::model::VehicleState vehicle;
+  vehicle.definition = eos::model::VehicleDefinitionId(1);
+  vehicle.owner = eos::model::PlayerId(4);
+  vehicle.opaque.resize(eos::model::VehicleState::kOpaqueSize);
+  vehicle.opaque[eos::model::VehicleState::kTypeOffset] = 1;
+  vehicle.opaque[eos::model::VehicleState::kFlightOffset] = 0x31;
+  vehicle.opaque[eos::model::VehicleState::kLaunchQuarterOffset] = 0x32;
+  vehicle.opaque[eos::model::VehicleState::kCargoOffset] = 0x34;
+  vehicle.opaque[eos::model::VehicleState::kCargoOwnerOffset] = 0x3C;
+  original.vehicles.push_back(vehicle);
+  eos::model::Probe probe;
+  probe.id = eos::model::ProbeId(0);
+  probe.owner = eos::model::PlayerId(1);
+  probe.opaque = {5, 6, 7};
+  original.probes.push_back(probe);
+  const auto saved = eos::state::save(original);
+  expect(static_cast<bool>(saved), "accessor state saves");
+  GameState state;
+  const auto load = eos::state::load(state, saved.blob);
+  expect(static_cast<bool>(load), "accessor blob loads");
+  const auto &player = state.players[1];
+  expect(
+      player.cash.ticks() == 0x01020304U && player.last_quarter_cash.ticks() == 0x05060708U,
+      "v2 blob cash and last-quarter cash");
+  expect(
+      player.savings().ticks() == 0x030A1118U && player.loans().ticks() == 0x1F262D34U,
+      "v2 blob savings and loans");
+  expect(
+      player.tech_points() == 0x3B42 && player.mission_points() == 0x4950,
+      "v2 blob tech and mission points");
+  expect(player.type() == eos::model::PlayerType::kComputer, "v2 blob player type");
+  expect(
+      player.module_count(1) == 0x737A && player.ready_stock(0) == 0xC5CC &&
+          player.research_count(0) == 0x777E,
+      "v2 blob module tables");
+  // Mission goals are definitions: resolved from play.mission, not saved.
+  const auto fresh = eos::state::game_state_from_record(0);
+  expect(
+      state.mission.goal_a() == fresh.mission.goal_a() &&
+          state.mission.goal_b() == fresh.mission.goal_b(),
+      "v2 blob mission goals resolved from the mission");
+  const auto &st = state.stations.at(0);
+  expect(
+      st.owner() == 1 && st.planet_byte() == 2 && st.planet == eos::model::PlanetId::kEarth,
+      "v2 blob station owner and planet");
+  expect(
+      st.module_cell(0) == ((0x20 * 13 + 1) & 0xff) && st.state_cell(0) == ((0xB0 * 13 + 1) & 0xff),
+      "v2 blob station cells");
+  const auto &v = state.vehicles.at(0);
+  expect(
+      v.type() == 1 && v.flight() == 0x31 && v.launch_quarter() == 0x32 && v.cargo(0) == 0x34 &&
+          v.cargo_owner(0) == 0x3C,
+      "v2 blob vehicle record");
+  const auto &pr = state.probes.at(0);
+  expect(
+      pr.quarters_to_arrival() == 5 && pr.world() == 6 && pr.body() == 7, "v2 blob probe record");
+  expect(eos::state::save(state).blob == saved.blob, "v2 blob saves to the same bytes");
+}
+
 }  // namespace
 
 int main() {
@@ -270,6 +354,7 @@ int main() {
   persistence_checks();
   legacy_blob_check();
   version2_blob_check();
+  accessor_round_trip_check();
   if (failures != 0) {
     std::cerr << failures << " checks failed\n";
     return EXIT_FAILURE;
