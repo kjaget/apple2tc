@@ -1012,8 +1012,8 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
 
 ## Run state (coordinator)
 
-Updated 2026-12-20, after wave 3 (T9, T10, T12, plus T14 pulled forward)
-merged and wave 4 (T13, T16, T17) launched.
+Updated 2026-12-20, after wave 4 (T13, T16, T17) merged; session stopped
+after two waves.
 
 Memory rules (from the user, mandatory, every resume): every build, check,
 emulator run inside `systemd-run --user --scope -q -p MemoryMax=<N>G -p
@@ -1024,11 +1024,11 @@ what holds it). Rule 13 in section 2 carries this into every prompt; each
 task's facts file names its cap.
 
 Waves: wave 1 (T0-T7), wave 2 (T8, T11) merged, suite Success!. Wave 3 (T9,
-T10, T12, T14) merged at d171967, run-checks 13/13, suite Success!
-(`$WORK/wave3-suite.log`, peak 1.1 GB). Wave 4 (T13, T16, T17) running at cap
-10G each (the plan's waves 4-5 regrouped: T16 needs only T14, T17 only T12).
-Next: merge T13, T16, T17 (`../p9p10-wt/r-t13`, `r-t16`, `r-t17`), suite to
-`$WORK/wave4-suite.log`; then wave 5: T15 (needs T13), T18 (needs T16, T17).
+T10, T12, T14) merged at d171967, suite Success! (`$WORK/wave3-suite.log`).
+Wave 4 (T13, T16, T17; the plan's waves 4-5 regrouped) merged at 54c226e,
+run-checks 14/14, suite Success! (`$WORK/wave4-suite.log`, peak 1.3 GB).
+Next: check `free -g`, then launch wave 5: T15 (needs T13) and T18 (needs
+T16, T17), cap 14G each; then T19, T20, T21 one at a time (28G).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1040,9 +1040,11 @@ Next: merge T13, T16, T17 (`../p9p10-wt/r-t13`, `r-t16`, `r-t17`), suite to
 | T12 | merged | 9baea35 | ui_routes.hpp 274 rows |
 | T10 | merged | 74ed5b4 | Session in app/; eos-port-core lib; run-checks 13 names (startup: 3 distinct hashes); not clang-formatted (agent said git clang-format reflowed whole files) |
 | T14 | merged | d171967 | GameConstants.hpp, model/PlayerType.hpp; settleQuarter returns MoneyError; 88 literals marked `unexplained: GAM-24` |
-| T13, T16, T17 | running (wave 4, cap 10G) | - | |
+| T13 | merged | c856da7 | Application owns startup+gameplay (ui/GameplayMenus.*); GamePresenter, StartupPresenter, startup_scene_check deleted; run-checks 14 names (+gameplay-scene); routeCount 113, 42 screens, 19 startup routes; also edited app/Session.cpp (SaveRequested/RestartRequested). Not removed: SceneCommand/SceneState/SelectionInput/ports::Scene (users: eos_scene_check.cpp, visual_state_check.cpp, ports/Input.hpp). Literal captions remain: ui-routes.tsv has no label column. Stale comment in ports/Clock.hpp (StartupPresenter::runOpening) |
+| T16 | merged | f05f123 | settleQuarter returns SettlementReport (error, steps_run, status[14]); 1 implemented, 4 placeholder, 9 blocked; opponent policy placeholder; 17 port-gaps rows |
+| T17 | merged | 54c226e | name_text string_view on 6 record structs + PlanetRecord::location_names; mission text_40, 0x2F8 text, 3C00 tail left as bytes (mixed) |
 | T15, T18-T21 | not started | - | |
 
-Worktrees and scratch: `../p9p10-wt/r-t13`, `r-t16`, `r-t17`;
-`$WORK/baseline.txt`, `$WORK/facts/`, `$WORK/prompts/`.
+Worktrees and scratch: none in use; `$WORK/baseline.txt`, `$WORK/facts/`,
+`$WORK/prompts/`. Branches p9p10-r-t<n> kept (cherry-picked).
 Haiku subagents put "Claude Haiku 5.5" in their commit trailers; accepted.
