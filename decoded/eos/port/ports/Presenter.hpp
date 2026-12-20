@@ -1,30 +1,27 @@
 #pragma once
 
-#include "Scene.hpp"
+#include <vector>
+
+#include "View.hpp"
 
 namespace eos::ports {
 
 class Presenter {
  public:
   virtual ~Presenter() = default;
-  virtual void present(const SceneCommand &command) = 0;
+  virtual void present(const ScreenView &view) = 0;
 };
 
 class RecordingPresenter final : public Presenter {
  public:
-  void present(const SceneCommand &command) override {
-    state_.apply(command);
-    commands_.push_back(command);
-  }
+  void present(const ScreenView &view) override { views_.push_back(view); }
 
-  [[nodiscard]] const SceneState &state() const noexcept { return state_; }
-  [[nodiscard]] const std::vector<SceneCommand> &commands() const noexcept {
-    return commands_;
+  [[nodiscard]] const std::vector<ScreenView> &views() const noexcept {
+    return views_;
   }
 
  private:
-  SceneState state_;
-  std::vector<SceneCommand> commands_;
+  std::vector<ScreenView> views_;
 };
 
 }  // namespace eos::ports

@@ -17,122 +17,47 @@ add_executable(eos-vector-check
 target_include_directories(eos-vector-check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_executable(eos-model-check
-  eos_model_check.cpp
-  ../game/Game.cpp
-  ../game/Controller.cpp
-  ../game/Setup.cpp
-  ../game/Turn.cpp
-  ../game/finance/Finance.cpp
-  ../game/construction/Construction.cpp
-  ../model/Megacredits.cpp
-  ../model/Rng.cpp
-  ../state/State.cpp
-  ../state/serialization.cpp)
+  eos_model_check.cpp)
+target_link_libraries(eos-model-check PRIVATE eos-port-core)
 
 add_executable(eos-rules-check
-  eos_rules_check.cpp
-  ../game/finance/Finance.cpp
-  ../game/construction/Construction.cpp)
+  eos_rules_check.cpp)
+target_link_libraries(eos-rules-check PRIVATE eos-port-core)
 
 add_executable(eos-flow-check
-  eos_flow_check.cpp
-  ../game/Game.cpp
-  ../game/Controller.cpp
-  ../game/Setup.cpp
-  ../game/Turn.cpp
-  ../game/finance/Finance.cpp
-  ../game/construction/Construction.cpp
-  ../state/State.cpp
-  ../state/serialization.cpp
-  ../model/Rng.cpp)
+  eos_flow_check.cpp)
+target_link_libraries(eos-flow-check PRIVATE eos-port-core)
 
 add_executable(eos-scene-check
   eos_scene_check.cpp
   ../a2/A2Host.cpp
   ../a2/A2HostAudio.cpp
   ../a2/A2HostInput.cpp
-  ../a2/A2HostSave.cpp
-  ../a2/A2HostRenderer.cpp
-  ../ui/Application.cpp
-  ../engine/EosEngine.cpp
-  ../game/Game.cpp
-  ../game/Controller.cpp
-  ../game/Setup.cpp
-  ../game/Turn.cpp
-  ../game/finance/Finance.cpp
-  ../game/construction/Construction.cpp
-  ../state/State.cpp
-  ../state/serialization.cpp
-  ../model/Rng.cpp)
+  ../a2/A2Presenter.cpp
+  ../engine/EosEngine.cpp)
 target_include_directories(eos-scene-check PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../../../../include)
-target_link_libraries(eos-scene-check PRIVATE a2host a2io)
+target_link_libraries(eos-scene-check PRIVATE a2host a2io eos-port-core)
 
 add_executable(eos-playthrough-check
-  playthrough_check.cpp
-  ../ui/Application.cpp
-  ../ui/StartupPresenter.cpp
-  ../ui/GamePresenter.cpp
-  ../game/Game.cpp
-  ../game/Controller.cpp
-  ../game/Setup.cpp
-  ../game/Turn.cpp
-  ../game/finance/Finance.cpp
-  ../game/construction/Construction.cpp
-  ../state/State.cpp
-  ../state/serialization.cpp
-  ../model/Rng.cpp)
+  playthrough_check.cpp)
+target_link_libraries(eos-playthrough-check PRIVATE eos-port-core)
 
 add_executable(eos-visual-state-check
   visual_state_check.cpp
   ../a2/A2Host.cpp
   ../a2/A2HostAudio.cpp
   ../a2/A2HostInput.cpp
-  ../a2/A2HostSave.cpp
-  ../a2/A2HostRenderer.cpp
-  ../ui/Application.cpp
-  ../ui/StartupPresenter.cpp
-  ../ui/GamePresenter.cpp
-  ../engine/EosEngine.cpp
-  ../game/Game.cpp
-  ../game/Controller.cpp
-  ../game/Setup.cpp
-  ../game/Turn.cpp
-  ../game/finance/Finance.cpp
-  ../game/construction/Construction.cpp
-  ../state/State.cpp
-  ../state/serialization.cpp
-  ../model/Rng.cpp)
+  ../a2/A2Presenter.cpp
+  ../engine/EosEngine.cpp)
 target_include_directories(eos-visual-state-check PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../../../../include)
-target_link_libraries(eos-visual-state-check PRIVATE a2host a2io)
+target_link_libraries(eos-visual-state-check PRIVATE a2host a2io eos-port-core)
 
 add_executable(eos-app-flow-check
-  app_flow_check.cpp
-  ../ui/Application.cpp
-  ../ui/StartupPresenter.cpp
-  ../ui/GamePresenter.cpp
-  ../game/Game.cpp
-  ../game/Controller.cpp
-  ../game/Setup.cpp
-  ../game/Turn.cpp
-  ../game/finance/Finance.cpp
-  ../game/construction/Construction.cpp
-  ../state/State.cpp
-  ../state/serialization.cpp
-  ../model/Rng.cpp)
+  app_flow_check.cpp)
+target_link_libraries(eos-app-flow-check PRIVATE eos-port-core)
 
 add_executable(eos-playable-rules-check
-  playable_rules_check.cpp
-  ../ui/Application.cpp
-  ../ui/StartupPresenter.cpp
-  ../ui/GamePresenter.cpp
-  ../game/Game.cpp
-  ../game/Controller.cpp
-  ../game/Setup.cpp
-  ../game/Turn.cpp
-  ../game/finance/Finance.cpp
-  ../game/construction/Construction.cpp
-  ../state/State.cpp
-  ../state/serialization.cpp
-  ../model/Rng.cpp)
+  playable_rules_check.cpp)
+target_link_libraries(eos-playable-rules-check PRIVATE eos-port-core)

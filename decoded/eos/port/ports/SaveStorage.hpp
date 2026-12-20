@@ -39,6 +39,10 @@ class MemorySaveStorage final : public SaveStorage {
   StateBlob blob_;
 };
 
+// Where a host keeps saves unless it chooses otherwise: EOS_SAVE_DIR, then
+// XDG_DATA_HOME/eos, then HOME/.local/share/eos, then the temporary directory.
+[[nodiscard]] std::filesystem::path defaultSaveDirectory();
+
 class FileSaveStorage final : public SaveStorage {
  public:
   FileSaveStorage(std::filesystem::path directory, unsigned slot = 1);

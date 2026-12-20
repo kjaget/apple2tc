@@ -33,11 +33,6 @@ enum class StartupStage {
   kBlocked,
 };
 
-enum class PlayabilityEvent {
-  kPlayable,
-  kBlockedRoute,
-};
-
 enum class RejectionReason {
   kBlockedRoute,
   kUnsupportedOldGame,
@@ -66,13 +61,9 @@ struct NameEdited {
   std::string value;
 };
 
-struct PlayabilityChanged {
-  PlayabilityEvent event{PlayabilityEvent::kPlayable};
-};
-
 using UiEvent =
     std::variant<DisplayModeChanged, ScreenChanged, SelectionChanged,
-                 NameEdited, PlayabilityChanged, RejectedCommand>;
+                 NameEdited, RejectedCommand>;
 
 struct GameUiCommand {
   game::Command command;
@@ -111,8 +102,14 @@ class Application {
     return pending_type_;
   }
 
+  // Names longer than this are rejected while a name is typed.
+  static constexpr std::size_t kMaxNameLength = 18;
+
   [[nodiscard]] std::vector<UiCommand> tick(Clock now);
   [[nodiscard]] std::vector<UiCommand> input(const ports::InputEvent& event);
+  // Records a command the host could not carry out; view().rejection shows
+  // `route` until the next input.
+  void commandRejected(RejectionReason reason, std::string route);
   [[nodiscard]] ScreenView view() const;
 
  private:
@@ -122,6 +119,10 @@ class Application {
   [[nodiscard]] std::vector<UiCommand> reject(
       RejectionReason reason, const std::string& route);
   [[nodiscard]] std::vector<UiCommand> acceptMenuItem(std::size_t item);
+  [[nodiscard]] std::vector<UiCommand> moveSelection(bool forward);
+  [[nodiscard]] bool typingName() const noexcept {
+    return stage_ == StartupStage::kPlayerSetup && editing_player_.has_value();
+  }
   void clampSelection() noexcept;
 
   const game::Game& game_;
@@ -136,6 +137,7 @@ class Application {
   bool hold_started_valid_{false};
   bool settlement_news_complete_{false};
   bool old_game_available_{false};
+  std::optional<std::string> rejection_;
 };
 
 }  // namespace eos::ui

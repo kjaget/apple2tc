@@ -38,8 +38,10 @@ Sentinel sample(const char* name) {
 }
 
 void show(eos::ports::Scene scene, const char* title) {
-  eos::a2::presentScene(
-      eos::ports::ShowScene{scene, std::string{title}});
+  (void)scene;
+  eos::ports::ScreenView view;
+  view.title = title;
+  eos::a2::A2HostState::instance().presenter().present(view);
 }
 
 std::array<Sentinel, 4> capture() {

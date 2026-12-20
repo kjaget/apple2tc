@@ -5,49 +5,19 @@
 #include <string>
 #include <vector>
 
+#include "../ports/View.hpp"
+
 namespace eos::game {
 class Game;
 }
 
 namespace eos::ui {
 
-enum class ScreenId {
-  kBoot,
-  kOpening,
-  kDisplayMode,
-  kTitleMenu,
-  kMissionChoice,
-  kMissionLoading,
-  kMissionProfile,
-  kPlayerSetup,
-  kPlayerType,
-  kPlayerTurn,
-  kSettlement,
-  kNews,
-  kMissionEnd,
-  kBlocked,
-};
-
-enum class DisplayMode {
-  kUnselected,
-  kMonochrome,
-  kColor,
-};
-
-struct MenuItem {
-  std::string label;
-  bool selectable{true};
-};
-
-struct ScreenView {
-  ScreenId screen{ScreenId::kBoot};
-  DisplayMode displayMode{DisplayMode::kUnselected};
-  std::string title;
-  std::vector<std::string> textRows;
-  std::vector<MenuItem> selectableItems;
-  std::optional<std::size_t> activeItem;
-  std::optional<std::string> gameStateSummary;
-};
+using ports::DisplayMode;
+using ports::MenuItem;
+using ports::PictureId;
+using ports::ScreenId;
+using ports::ScreenView;
 
 [[nodiscard]] ScreenView makeScreenView(
     ScreenId screen, DisplayMode displayMode,

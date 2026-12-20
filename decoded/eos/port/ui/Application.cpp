@@ -147,6 +147,7 @@ void Application::reset(bool oldGameAvailable) {
   hold_started_valid_ = false;
   settlement_news_complete_ = false;
   old_game_available_ = oldGameAvailable;
+  rejection_.reset();
 }
 
 void Application::syncFromGame() {
@@ -190,15 +191,20 @@ ScreenView makeScreenView(ScreenId screen, DisplayMode displayMode,
                           std::optional<std::size_t> activeItem,
                           const game::Game& game) {
   const char* title = "";
+  std::vector<std::string> rows;
+  std::optional<PictureId> view_picture;
   switch (screen) {
     case ScreenId::kBoot:
-      title = "boot";
+      title = "EARTH ORBIT STATIONS";
+      view_picture = PictureId::kBootSplash;
       break;
     case ScreenId::kOpening:
       title = "opening";
+      view_picture = PictureId::kTitle;
       break;
     case ScreenId::kDisplayMode:
       title = "television-question";
+      rows = {"COLOR OR BLACK AND WHITE?", "PRESS C OR B"};
       break;
     case ScreenId::kTitleMenu:
       title = "start";
@@ -232,6 +238,8 @@ ScreenView makeScreenView(ScreenId screen, DisplayMode displayMode,
   view.screen = screen;
   view.displayMode = displayMode;
   view.title = title;
+  view.textRows = std::move(rows);
+  view.picture = view_picture;
   view.selectableItems = items;
   if (activeItem && *activeItem < items.size()) {
     view.activeItem = activeItem;
@@ -311,6 +319,7 @@ std::vector<UiCommand> Application::tick(Clock now) {
 }
 
 std::vector<UiCommand> Application::input(const ports::InputEvent& event) {
+  rejection_.reset();
   return std::visit(
       [this](const auto& value) -> std::vector<UiCommand> {
         using T = std::decay_t<decltype(value)>;
@@ -340,9 +349,26 @@ std::vector<UiCommand> Application::input(const ports::InputEvent& event) {
               return reject(RejectionReason::kInvalidRoute,
                             "route-boot-tv-invalid");
             }
-            if (stage_ == StartupStage::kPlayerSetup && editing_player_) {
+            if (typingName()) {
+              if (pending_name_.size() >= kMaxNameLength) {
+                return reject(RejectionReason::kInvalidInput, "name-length");
+              }
               pending_name_.push_back(static_cast<char>(value.character));
               return {UiEvent{NameEdited{pending_name_}}};
+            }
+            switch (value.character) {
+              case 'i':
+              case 'I':
+              case 'j':
+              case 'J':
+                return moveSelection(false);
+              case 'k':
+              case 'K':
+              case 'm':
+              case 'M':
+                return moveSelection(true);
+              default:
+                break;
             }
             if (value.character == ' ' || value.character == 'g' ||
                 value.character == 'G') {
@@ -361,24 +387,21 @@ std::vector<UiCommand> Application::input(const ports::InputEvent& event) {
           if (value.key == ports::Key::kEscape) {
             return reject(RejectionReason::kBlockedRoute, "back");
           }
+          if (value.key == ports::Key::kLeft && typingName()) {
+            // The original Backspace (0x08) arrives as the left arrow.
+            if (pending_name_.empty()) {
+              return {};
+            }
+            pending_name_.pop_back();
+            return {UiEvent{NameEdited{pending_name_}}};
+          }
           if (value.key == ports::Key::kUp ||
               value.key == ports::Key::kLeft) {
-            if (active_item_ && *active_item_ > 0) {
-              --*active_item_;
-            }
-            return active_item_ ? std::vector<UiCommand>{
-                                      UiEvent{SelectionChanged{*active_item_}}}
-                                : std::vector<UiCommand>{};
+            return moveSelection(false);
           }
           if (value.key == ports::Key::kDown ||
               value.key == ports::Key::kRight) {
-            if (active_item_) {
-              ++*active_item_;
-              clampSelection();
-            }
-            return active_item_ ? std::vector<UiCommand>{
-                                      UiEvent{SelectionChanged{*active_item_}}}
-                                : std::vector<UiCommand>{};
+            return moveSelection(true);
           }
           return reject(RejectionReason::kInvalidInput, "key");
         } else if constexpr (std::is_same_v<T, ports::PointerEvent>) {
@@ -394,6 +417,24 @@ std::vector<UiCommand> Application::input(const ports::InputEvent& event) {
       event);
 }
 
+std::vector<UiCommand> Application::moveSelection(bool forward) {
+  if (active_item_) {
+    if (forward) {
+      ++*active_item_;
+      clampSelection();
+    } else if (*active_item_ > 0) {
+      --*active_item_;
+    }
+  }
+  return active_item_ ? std::vector<UiCommand>{UiEvent{
+                            SelectionChanged{*active_item_}}}
+                      : std::vector<UiCommand>{};
+}
+
+void Application::commandRejected(RejectionReason, std::string route) {
+  rejection_ = std::move(route);
+}
+
 ScreenView Application::view() const {
   auto items =
       menuFor(screen_, editing_player_.has_value(), old_game_available_);
@@ -405,7 +446,9 @@ ScreenView Application::view() const {
       active.reset();
     }
   }
-  return makeScreenView(screen_, display_mode_, items, active, game_);
+  auto result = makeScreenView(screen_, display_mode_, items, active, game_);
+  result.rejection = rejection_;
+  return result;
 }
 
 void Application::setScreen(ScreenId screen,
@@ -432,6 +475,7 @@ void Application::beginPresentationHold(Clock now) noexcept {
 
 std::vector<UiCommand> Application::reject(RejectionReason reason,
                                            const std::string& route) {
+  rejection_ = route;
   return {UiEvent{RejectedCommand{reason, route}}};
 }
 

@@ -187,8 +187,8 @@ void checkIdleRun() {
   host.setClock(std::move(clock));
   host.setAudio(std::make_unique<eos::ports::NoAudio>());
   init_emulated();
-  EOS_REQUIRE(host.scene().scene == eos::ports::Scene::kTitle);
-  EOS_REQUIRE(host.scene().title == "EARTH ORBIT STATIONS");
+  EOS_REQUIRE(host.presenter().lastView().screen == eos::ports::ScreenId::kBoot);
+  EOS_REQUIRE(host.presenter().lastView().title == "EARTH ORBIT STATIONS");
   EOS_REQUIRE(a2_io_get_vidmode(a2host_io()) == A2_VIDMODE_HGR);
   EOS_REQUIRE(!a2_io_is_vidmode_mixed(a2host_io()));
   // Original a2run snapshots: EA splash at frame 225 and shuttle at frame 900.
@@ -207,31 +207,29 @@ void checkIdleRun() {
   }
   EOS_REQUIRE(blue > 0 && white > 0);
   host.input(eos::a2::originalApple2Key('G'));
-  EOS_REQUIRE(host.application().stage() == eos::ui::StartupStage::kBoot);
-  const auto before = checkpoint(host.controller().game());
-  const auto events = host.events();
+  EOS_REQUIRE(host.session().application().stage() == eos::ui::StartupStage::kBoot);
+  const auto before = checkpoint(host.session().controller().game());
   run_emulated(17050);
   time->pause(std::chrono::milliseconds{2999});
   run_emulated(17050);
-  EOS_REQUIRE(host.application().stage() == eos::ui::StartupStage::kBoot);
+  EOS_REQUIRE(host.session().application().stage() == eos::ui::StartupStage::kBoot);
   EOS_REQUIRE(pageHash(host.hiresPage(0), 0x2000) == UINT64_C(0x3b2d9358aa8fe0a3));
   time->pause(std::chrono::milliseconds{1});
   run_emulated(17050);
-  EOS_REQUIRE(host.application().stage() == eos::ui::StartupStage::kOpening);
+  EOS_REQUIRE(host.session().application().stage() == eos::ui::StartupStage::kOpening);
   EOS_REQUIRE(a2_io_get_vidmode(a2host_io()) == A2_VIDMODE_HGR);
   EOS_REQUIRE(!a2_io_is_vidmode_mixed(a2host_io()));
   EOS_REQUIRE(pageHash(host.hiresPage(0), 0x2000) == UINT64_C(0x847c6931b14d2cb0));
   time->pause(std::chrono::milliseconds{15999});
   run_emulated(17050);
-  EOS_REQUIRE(host.application().stage() == eos::ui::StartupStage::kOpening);
+  EOS_REQUIRE(host.session().application().stage() == eos::ui::StartupStage::kOpening);
   time->pause(std::chrono::milliseconds{1});
   run_emulated(17050);
-  EOS_REQUIRE(host.application().stage() == eos::ui::StartupStage::kDisplayMode);
+  EOS_REQUIRE(host.session().application().stage() == eos::ui::StartupStage::kDisplayMode);
   EOS_REQUIRE(a2_io_get_vidmode(a2host_io()) == A2_VIDMODE_TEXT);
   host.input(eos::a2::originalApple2Key('C'));
-  EOS_REQUIRE(host.application().stage() == eos::ui::StartupStage::kTitleMenu);
-  EOS_REQUIRE(checkpoint(host.controller().game()) == before);
-  EOS_REQUIRE(host.events() == events);
+  EOS_REQUIRE(host.session().application().stage() == eos::ui::StartupStage::kTitleMenu);
+  EOS_REQUIRE(checkpoint(host.session().controller().game()) == before);
 }
 
 void checkInputParity() {
@@ -291,9 +289,9 @@ std::pair<std::uint64_t, eos::ui::ScreenId> replayLaunch() {
   run_emulated(0);
   host.input(eos::a2::originalApple2Key('G'));
   host.input(eos::a2::originalApple2Key('C'));
-  EOS_REQUIRE(host.application().screen() == eos::ui::ScreenId::kTitleMenu);
-  EOS_REQUIRE(host.application().view().selectableItems.size() == 1);
-  return {gameSummary(host.controller().game()), host.application().screen()};
+  EOS_REQUIRE(host.session().application().screen() == eos::ui::ScreenId::kTitleMenu);
+  EOS_REQUIRE(host.session().application().view().selectableItems.size() == 1);
+  return {gameSummary(host.session().controller().game()), host.session().application().screen()};
 }
 
 void checkHostInputReplay() {
@@ -321,30 +319,30 @@ void checkSaveLoadRestart() {
   auto &host = eos::a2::A2HostState::instance();
   host.setSaveStorage(std::make_unique<eos::ports::MemorySaveStorage>());
   init_emulated();
-  EOS_REQUIRE(host.controller().newGame(playableRequest()));
-  host.application().syncFromGame();
-  EOS_REQUIRE(host.saveGame());
-  const auto expected = host.controller().save();
+  EOS_REQUIRE(host.session().mutableController().newGame(playableRequest()));
+  host.session().mutableApplication().syncFromGame();
+  EOS_REQUIRE(host.session().save());
+  const auto expected = host.session().controller().save();
   EOS_REQUIRE(static_cast<bool>(expected));
-  const auto expectedScreen = host.application().screen();
+  const auto expectedScreen = host.session().application().screen();
 
-  EOS_REQUIRE(host.controller().process(eos::game::NextQuarter{}));
-  EOS_REQUIRE(host.loadGame());
-  EOS_REQUIRE(host.controller().save().blob == expected.blob);
-  EOS_REQUIRE(host.application().screen() == expectedScreen);
+  EOS_REQUIRE(host.session().mutableController().process(eos::game::NextQuarter{}));
+  EOS_REQUIRE(host.session().load());
+  EOS_REQUIRE(host.session().controller().save().blob == expected.blob);
+  EOS_REQUIRE(host.session().application().screen() == expectedScreen);
 
-  EOS_REQUIRE(host.controller().process(eos::game::NextQuarter{}));
-  EOS_REQUIRE(host.restartGame());
-  EOS_REQUIRE(host.controller().save().blob == expected.blob);
-  EOS_REQUIRE(host.application().screen() == expectedScreen);
+  EOS_REQUIRE(host.session().mutableController().process(eos::game::NextQuarter{}));
+  EOS_REQUIRE(host.session().restart());
+  EOS_REQUIRE(host.session().controller().save().blob == expected.blob);
+  EOS_REQUIRE(host.session().application().screen() == expectedScreen);
 
   std::uint8_t *serialized = nullptr;
   std::size_t serializedLength = 0;
   EOS_REQUIRE(engine_save_state(&serialized, &serializedLength) == nullptr);
   EOS_REQUIRE(serialized && serializedLength);
-  const auto before = host.controller().save().blob;
+  const auto before = host.session().controller().save().blob;
   EOS_REQUIRE(engine_load_state(serialized, 3) != nullptr);
-  EOS_REQUIRE(host.controller().save().blob == before);
+  EOS_REQUIRE(host.session().controller().save().blob == before);
   auto clock = std::make_unique<eos::ports::ImmediateClock>();
   auto *time = clock.get();
   host.setClock(std::move(clock));
@@ -354,9 +352,9 @@ void checkSaveLoadRestart() {
   run_emulated(0);
   host.input(eos::a2::originalApple2Key('G'));
   host.input(eos::a2::originalApple2Key('C'));
-  EOS_REQUIRE(host.application().view().selectableItems.size() == 2);
-  EOS_REQUIRE(host.loadGame());
-  EOS_REQUIRE(host.controller().save().blob == before);
+  EOS_REQUIRE(host.session().application().view().selectableItems.size() == 2);
+  EOS_REQUIRE(host.session().load());
+  EOS_REQUIRE(host.session().controller().save().blob == before);
   std::free(serialized);
 }
 

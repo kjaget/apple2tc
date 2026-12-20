@@ -96,7 +96,7 @@ bool engine_parse_arg(const char *) {
 void engine_print_help(void) {}
 
 const char *engine_save_state(std::uint8_t **data, std::size_t *len) {
-  const auto saved = eos::a2::A2HostState::instance().controller().save();
+  const auto saved = eos::a2::A2HostState::instance().session().checkpoint();
   if (!saved) {
     return "invalid controller state";
   }
@@ -126,11 +126,9 @@ const char *engine_load_state(const std::uint8_t *data, std::size_t len) {
   if (len) {
     blob.assign(data, data + len);
   }
-  auto &host = eos::a2::A2HostState::instance();
-  if (!host.controller().load(blob)) {
+  if (!eos::a2::A2HostState::instance().session().restore(blob)) {
     return "invalid controller state";
   }
-  host.application().syncFromGame();
   return nullptr;
 }
 

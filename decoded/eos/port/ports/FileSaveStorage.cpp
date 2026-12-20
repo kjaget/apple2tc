@@ -1,8 +1,8 @@
-#include "../ports/SaveStorage.hpp"
+#include "SaveStorage.hpp"
 
 #include <algorithm>
 #include <array>
-#include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <limits>
 #include <system_error>
@@ -30,6 +30,19 @@ std::uint32_t little32(const StateBlob &blob, std::size_t offset) {
 }
 
 }  // namespace
+
+std::filesystem::path defaultSaveDirectory() {
+  if (const char *override = std::getenv("EOS_SAVE_DIR")) {
+    return override;
+  }
+  if (const char *data = std::getenv("XDG_DATA_HOME")) {
+    return std::filesystem::path(data) / "eos";
+  }
+  if (const char *home = std::getenv("HOME")) {
+    return std::filesystem::path(home) / ".local" / "share" / "eos";
+  }
+  return std::filesystem::temp_directory_path() / "eos";
+}
 
 FileSaveStorage::FileSaveStorage(std::filesystem::path directory, unsigned slot)
     : directory_(std::move(directory)),
@@ -64,9 +77,12 @@ SaveResult FileSaveStorage::write(const StateBlob &blob) {
       return {false, "cannot write save file"};
     }
   }
-  if (std::rename(temporary.c_str(), path_.c_str()) != 0) {
-    std::filesystem::remove(temporary, error);
-    return {false, "cannot commit save file"};
+  std::filesystem::rename(temporary, path_, error);
+  if (error) {
+    const auto message = "cannot commit save file: " + error.message();
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
+    return {false, message};
   }
   return {true, {}};
 }

@@ -3,20 +3,39 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <memory>
 
-#include "../game/Controller.hpp"
+#include "../app/Session.hpp"
 #include "../ports/Audio.hpp"
 #include "../ports/Clock.hpp"
 #include "../ports/Input.hpp"
+#include "../ports/Presenter.hpp"
 #include "../ports/SaveStorage.hpp"
-#include "../ports/Scene.hpp"
-#include "../ui/Application.hpp"
 
 namespace eos::a2 {
 
 inline constexpr std::uint8_t kApple2TextSpace = 0xa0;
+
+// The two text and two hi-res pages an Apple II shows.
+struct A2Pages {
+  std::array<std::array<std::uint8_t, 0x0400>, 2> text{};
+  std::array<std::array<std::uint8_t, 0x2000>, 2> hires{};
+};
+
+// Draws a ScreenView into the pages and sets the video soft switches.
+class A2Presenter final : public ports::Presenter {
+ public:
+  explicit A2Presenter(A2Pages &pages) : pages_(pages) {}
+
+  void present(const ports::ScreenView &view) override;
+  [[nodiscard]] const ports::ScreenView &lastView() const noexcept {
+    return last_;
+  }
+
+ private:
+  A2Pages &pages_;
+  ports::ScreenView last_;
+};
 
 class A2HostState {
  public:
@@ -24,14 +43,12 @@ class A2HostState {
 
   void reset();
   void runEvents();
-  void enqueue(const game::Command &command);
-  void input(const ports::InputEvent &event);
+  void input(const ports::InputEvent &event) { session_->input(event); }
+  // A replaced port takes effect with a new Session, which starts from a
+  // cold game; call reset() afterwards.
   void setSaveStorage(std::unique_ptr<ports::SaveStorage> storage);
   void setClock(std::unique_ptr<ports::Clock> clock);
   void setAudio(std::unique_ptr<ports::Audio> audio);
-  [[nodiscard]] bool saveGame();
-  [[nodiscard]] bool loadGame();
-  [[nodiscard]] bool restartGame();
 
   [[nodiscard]] std::uint8_t *ram() noexcept { return ram_.data(); }
   [[nodiscard]] const std::uint8_t *ram() const noexcept {
@@ -39,41 +56,25 @@ class A2HostState {
   }
   [[nodiscard]] const std::uint8_t *textPage(std::size_t page) const;
   [[nodiscard]] const std::uint8_t *hiresPage(std::size_t page) const;
-  [[nodiscard]] std::uint8_t *mutableTextPage(std::size_t page);
-  [[nodiscard]] std::uint8_t *mutableHiresPage(std::size_t page);
-  [[nodiscard]] game::Controller &controller() noexcept { return controller_; }
-  [[nodiscard]] const game::Controller &controller() const noexcept {
-    return controller_;
+  [[nodiscard]] app::Session &session() noexcept { return *session_; }
+  [[nodiscard]] const app::Session &session() const noexcept {
+    return *session_;
   }
-  [[nodiscard]] ports::SceneState &scene() noexcept { return scene_; }
-  [[nodiscard]] ui::Application &application() noexcept { return application_; }
-  [[nodiscard]] const ui::Application &application() const noexcept {
-    return application_;
-  }
-  [[nodiscard]] unsigned events() const noexcept {
-    return static_cast<unsigned>(commands_.size());
-  }
+  [[nodiscard]] A2Presenter &presenter() noexcept { return presenter_; }
 
  private:
-  void handleApplication(
-      const std::vector<ui::UiCommand> &commands);
-  [[nodiscard]] bool savedBlob(ports::StateBlob &blob);
+  A2HostState();
+  void makeSession();
 
   std::array<std::uint8_t, 0x10000> ram_{};
-  std::array<std::array<std::uint8_t, 0x0400>, 2> text_{};
-  std::array<std::array<std::uint8_t, 0x2000>, 2> hires_{};
-  game::Controller controller_;
-  ui::Application application_{controller_.game()};
+  A2Pages pages_;
+  A2Presenter presenter_{pages_};
   std::unique_ptr<ports::Clock> clock_;
   std::unique_ptr<ports::Audio> audio_;
   std::unique_ptr<ports::SaveStorage> storage_;
-  ports::SceneState scene_;
-  std::deque<game::Command> commands_;
+  std::unique_ptr<app::Session> session_;
 };
 
-void applySceneCommand(const ports::SceneCommand &command);
-void presentScene(const ports::SceneCommand &command);
-void presentStartup(ui::ScreenId screen);
 [[nodiscard]] ports::InputEvent originalApple2Key(std::uint8_t value);
 void playApple2Sound(const ports::SoundEvent &event);
 [[nodiscard]] std::unique_ptr<ports::Audio> makeApple2Audio();

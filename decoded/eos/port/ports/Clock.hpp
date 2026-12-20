@@ -13,7 +13,9 @@ using ClockNow = std::chrono::milliseconds;
 class Clock {
  public:
   virtual ~Clock() = default;
-  virtual void pause(UiDuration duration) = 0;
+  // Hosts supply only now(). pause() is a no-op unless a check or the
+  // StartupPresenter::runOpening loop (T13 decides) advances a test clock.
+  virtual void pause(UiDuration) {}
   [[nodiscard]] virtual ClockNow now() const noexcept = 0;
 };
 

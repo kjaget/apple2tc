@@ -22,7 +22,7 @@ script_dir=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$script_dir/../../../.." && pwd)
 cd "$root" || exit 2
 
-all_names="data vector model rules flow scene playthrough visual app-flow playable-rules gate embed"
+all_names="data vector model rules flow scene playthrough visual app-flow playable-rules startup gate embed"
 
 if [ $# -eq 0 ]; then
   set -- $all_names
@@ -45,6 +45,14 @@ run_check() {
     visual) "$B/eos-visual-state-check" ;;
     app-flow) "$B/eos-app-flow-check" ;;
     playable-rules) "$B/eos-playable-rules-check" ;;
+    startup)
+      mkdir -p "$logdir/startup" || return 1
+      "$build/decoded/eos/port/eos-modern-run" --headless --frames=2000 \
+        --hash-frames="$logdir/startup/hashes.txt" || return 1
+      distinct=$(awk '{print $3}' "$logdir/startup/hashes.txt" | sort -u | wc -l)
+      echo "distinct hashes: $distinct"
+      [ "$distinct" -ge 3 ]
+      ;;
     gate) python3 decoded/eos/port/checks/gate.py ;;
     embed)
       sha256sum decoded/eos/port/data/generated/* > "$logdir/embed.before" || return 1
