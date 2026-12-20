@@ -97,6 +97,7 @@ decisions in section 7. Waves 3-9 fix.
 | T19 | `GameState` ownership and save format (RF-03) | sonnet | T18 | 7 |
 | T20 | Non-template bodies out of headers (RF-08) | haiku | T19 | 8 |
 | T23 | Route rows for the uncovered menus (added after the review, Q1/D10) | sonnet | T15 | 7 |
+| T24 | Screen titles and startup text from `kb/ui-titles.tsv` (added after the review, Q2/D12) | sonnet | T23 | 8 |
 | T21 | Close: full checks, finding status, README, manual-launch list | haiku | all | 9 |
 | T22 | Remove the leftover Scene types (added after the review, D9) | sonnet | all, after T21 | 10 |
 
@@ -960,7 +961,7 @@ every log equals its copy (`diff`).
 
 ### T21 (haiku): close the review
 
-**Reads:** section 3.1; `$REV/*`; the reports of T9-T20 and T23 as the coordinator passes them;
+**Reads:** section 3.1; `$REV/*`; the reports of T9-T20, T23 and T24 as the coordinator passes them;
 `$PORT/README.md`; `$KB/notes/playability.md` section *Manual route*.
 
 1. Run the debug and release builds (`cmake -G Ninja -B cmake-build-release
@@ -976,7 +977,11 @@ every log equals its copy (`diff`).
    'namedItems|items\.push_back\(\{"' $PORT/ui/*.cpp`: it must print
    nothing (T15 and T23 removed every menu-item caption literal; screen
    titles are not captions). Report the count (0); a non-zero count is a
-   stop-and-report. Rows about the
+   stop-and-report. (Added after Q2, D12.) Also run `grep -nE 'title =
+   "[^"]+"|rows = \{"' $PORT/ui/*.cpp` and `grep -nE 'return "'
+   $PORT/ui/GameplayMenus.cpp`: both must print nothing (T24 moved every
+   screen title and startup text row to `kb/ui-titles.tsv`); report each
+   count; non-zero is a stop-and-report. Rows about the
    leftover Scene types (HST-17, BND-20, CNF-01, CNF-02, CHK-11, INV-213, and
    any other row naming `SceneCommand`, `SceneState`, `SelectionInput` or
    `ports::Scene`) get `open` with reason `T22`; do not remove the types.
@@ -1070,8 +1075,18 @@ stopped on menu items that no row covers. These remain as literals in
    today's "Tools Menu"); `confidence` `inferred`; `evidence` the note and
    section, `; label: <note>#<section>` as T15 wrote it. Insert the rows
    where the generated order makes each menu list its items in today's order.
-2. If no note quotes a caption for an item, stop and report the list (do not
-   invent a label or keep a literal silently).
+   News (`Exit News`) keeps `to_scene` `players` (the port's destination);
+   its evidence adds `; note guesses Tools (scenes-start.md ### 69), revisit
+   in playtest`.
+2. (Changed after Q2, decision D11.) Captions the notes quote: Trade Cash
+   ("Trade Now", "Leave Trading", scenes-activities.md ## 6C), Exit Profile,
+   Exit IncSum, Exit StnSum, Leave ModSum, Exit Lib, Exit News
+   (scenes-start.md). The 6 port-invented menus with no original menu
+   (Station Grid :254, Commerce :292, World fallback :308, Trade Result :341,
+   Settlement :366, Mission End :368) get rows whose `label` is the port's
+   current caption (unchanged), `confidence` `hypothesis`, `evidence`
+   `port: GameplayMenus.cpp:<line> (no original menu)`. Any other item no
+   note quotes: stop and report it.
 3. Extend nothing in `embed_data.py` unless a new row needs it; regenerate
    `data/generated/ui_routes.hpp` and `data/generated/manifest.tsv` (new
    SHA-256 and row count).
@@ -1096,6 +1111,69 @@ rows added and the row count of `ui-routes.tsv` before and after (274 before).
 files changed, the check files whose expected values changed;
 `eos: route rows for the uncovered menus (review T23)`.
 
+### T24 (sonnet): screen titles from the KB (added after the review, Q2/D12)
+
+Added 2026-12-20 after wave 6 (the user's answer to Q2, decision D12). Runs
+alone after T23 is merged (both change `ui/GameplayMenus.cpp`), before T21.
+
+**Reads:** section 3.3 (the model for the new table); `$KB/ui-routes.tsv`
+(only the T23 rows with `confidence` `hypothesis`, as the model for port
+evidence); `$KB/README.md` (its table list); `data/embed_data.py` (the
+ui-routes part); `data/generated/manifest.tsv`; `ui/GameplayMenus.cpp`
+(`gameplayTitle`, about :378-466), `ui/GameplayMenus.hpp`,
+`ui/Application.cpp` (`makeScreenView`, about :245-300); `$PORT/CMakeLists.txt`
+only if a generated header must be listed; `grep -n` hits of each title in
+`$KB/strings.tsv`, `$KB/notes/manual-rules.md` and `$KB/notes/scenes-*.md`,
+with the note section around each hit; `checks/*.cpp` only for expected
+values a title change moves.
+
+Facts: `gameplayTitle` returns about 43 literals (`return "Commerce";` ...,
+default `"Gameplay"`); `makeScreenView` sets `title = "..."` for the startup
+screens (`"EARTH ORBIT STATIONS"`, `"opening"`, `"television-question"`,
+`"start"`, `"missions"`, `"loading"`, `"mission-profile"`, `"players"`,
+`"news"`, `"mission-end"`, `"blocked"`) and `rows = {"COLOR OR BLACK AND
+WHITE?", "PRESS C OR B"}`. The scene-id strings at `Application.cpp:53-67`
+(`"title"`, `"mission-choice"`, ...) are lookup keys into `ui-routes.tsv`,
+not text shown: they stay. Status strings built at run time
+(`"Scoring complete"`, `"Winner bits: "`, `"Gameplay route rejected: "`,
+`"Player " + n`) stay; list them in the report.
+
+1. Create `$KB/ui-titles.tsv`, header `screen line text confidence
+   evidence` (tab-separated): `screen` is the port's screen key, written
+   `gameplay:<GameplayScreen enumerator>` or `app:<ScreenId enumerator>`
+   (e.g. `gameplay:kCommerce`, `app:kDisplayMode`; one row with screen
+   `gameplay:-` for the default); `line` 0 is the title, 1.. the text rows
+   in order; `text` the string. Where a note or `strings.tsv` quotes the
+   screen's title or text, `text` is the quoted string, `confidence`
+   `inferred`, `evidence` `<file>#<section or row>`. Where none does,
+   `text` is the port's current string (unchanged), `confidence`
+   `hypothesis`, `evidence` `port: <file>:<line> (no quoted title)`. Add one
+   line for the table to `$KB/README.md` where it lists tables.
+2. Extend `data/embed_data.py` to generate `data/generated/ui_titles.hpp`
+   the same way as `ui_routes.hpp` (section 3.3: banner line, one
+   `constexpr std::array<UiTitle, N> kUiTitles` in file order with fields
+   `screen, line, text` as `std::string_view`/integer, confidence and
+   evidence in a trailing comment) and a `ui-titles` row in
+   `manifest.tsv` (SHA-256, row count).
+3. Change `gameplayTitle` and `makeScreenView` to look their strings up in
+   `kUiTitles` by screen key; no string literal stays in either function.
+   A missing key is a check failure, not an empty title.
+4. Titles that change (a note quotes a different string): list each in the
+   report. An expected value (text-page hash, checkpoint) may change only
+   because of these; one line of reason each.
+
+**Checks:** `run-checks.sh cmake-build-debug` (all) prints `0 failed`;
+`grep -nE 'title = "[^"]+"|rows = \{"' $PORT/ui/*.cpp` and `grep -nE
+'return "' $PORT/ui/GameplayMenus.cpp` print nothing; the embed generator
+run twice changes no tracked file; `decoded/eos/kb/check-disks.sh` passes;
+report the row count of `ui-titles.tsv` and how many rows are `inferred`
+and `hypothesis`.
+
+**Commit:** `$KB/ui-titles.tsv`, `$KB/README.md`, `data/embed_data.py`,
+`data/generated/ui_titles.hpp`, `data/generated/manifest.tsv`, the `ui/`
+files changed, CMake if changed, the check files whose expected values
+changed; `eos: screen titles from the KB (review T24)`.
+
 ## 5. Exit criteria
 
 * `$REV` has seven findings files, `coverage.md` and an index; every row has
@@ -1110,7 +1188,8 @@ files changed, the check files whose expected values changed;
   `game/`, `model/`, `state/`; `A2HostState` owns no `Controller` or
   `Application`.
 * `eos-modern` and the playthrough check use the same `Application`; no
-  `StartupPresenter` remains; no route literal in `ui/`.
+  `StartupPresenter` remains; no route literal, screen title or startup
+  text literal in `ui/` (D12).
 * Every RF-01..RF-08 row is `fixed` or has a reason; every settlement step
   reports its status.
 * `tests/run-tests.sh` passes at each wave end.
@@ -1159,6 +1238,18 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
   left with typed captions get rows in `kb/ui-routes.tsv`, labelled from the
   notes that quote them, by a new task T23 beside T19; T21 expects zero
   menu-item caption literals in `ui/`.
+* **D11.** (User, 2026-12-20, after wave 6, Q2 option a.) T23 labels the
+  menus the notes quote from the notes; the 6 port-invented menus (Station
+  Grid, Commerce, World fallback, Trade Result, Settlement, Mission End) get
+  rows with the port's current caption, `confidence` `hypothesis`, evidence
+  `port: GameplayMenus.cpp:<line> (no original menu)`. News keeps the port's
+  destination (Players); its row notes that the KB guesses Tools, to revisit
+  in playtesting.
+* **D12.** (User, 2026-12-20, after wave 6.) The screen titles in
+  `ui/GameplayMenus.cpp` and the startup text in `ui/Application.cpp` move to
+  a new `kb/ui-titles.tsv`, generated like the route labels, by a new task
+  T24 after T23 and before T21; same labelling rule as D11. T21 counts any
+  remaining screen-title literal in `ui/` as a finding, expected zero.
 * **D9.** (User, 2026-12-20, after wave 4.) The leftover Scene types
   (`SceneCommand`, `SceneState`, `SelectionInput`, `ports::Scene`) are
   removed by a new task, T22, in its own final wave after every other task;
@@ -1166,7 +1257,7 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
 
 ## Run state (coordinator)
 
-Updated 2026-12-20, after wave 6: T19 merged, T23 stopped (Q2).
+Updated 2026-12-20, after Q2 answered (D11, D12; T24 added).
 
 Memory rules (from the user, mandatory, every resume): every build, check,
 emulator run inside `systemd-run --user --scope -q -p MemoryMax=<N>G -p
@@ -1179,11 +1270,10 @@ task's facts file names its cap.
 Waves: 1 (T0-T7), 2 (T8, T11), 3 (T9, T10, T12, T14) at d171967, 4 (T13,
 T16, T17) at 54c226e, 5 (T15, T18) at cf047eb, 6 (T19) at aa9a167
 (`$WORK/wave6-suite.log`): suite Success!, run-checks 14/14.
-Remaining: T23 (after Q2), then 7 T20 (may run beside T23: no shared
-files), 8 T21, 9 T22 (D9).
-Next: settle Q2; amend T23 to the answer; relaunch T23 in the existing
-worktree ../p9p10-r-wt/t23 (reset it to the working-branch tip first) beside
-T20 (14G each).
+Remaining: 7 T23 + T20 (no shared files), 8 T24 (after T23: shares
+GameplayMenus.cpp), 9 T21, 10 T22 (D9).
+Next: launch wave 7: T23 (relaunch in ../p9p10-r-wt/t23 reset to the tip)
+and T20, 14G each.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1199,8 +1289,8 @@ T20 (14G each).
 | T15 | merged, partial (Q1, now T23) | bb87c4e | label column: 100/274 rows labelled; caption literals in ui/ 26 -> 10; text-page hashes boot/title/display-question/Players-Main regenerated |
 | T18 | merged | cf047eb | named accessors; PlanetId enum class (9); vectors/save-before-t18.bin 39248 bytes (v1) |
 | T19 | merged | 5e7854d, aa9a167 | save v2.0: play written first, definitions resolved from play.mission, 4 provenance members removed from GameState; v1 rejected (kIncompatibleMajorVersion, state unchanged); blob of game_state_from_record(0): 38853 B v1 -> 2996 B v2; `$REV/state-ownership.md` (no obsolete members); coordinator sent it back once (rule 3): T18 accessor assertions restored as a v2 round trip (`accessor_round_trip_check`), goal_a/b now asserted against resolved definitions |
-| T23 | stopped: Q2 | - | no files changed; ui-routes.tsv 274 rows |
-| T20-T22 | not started | - | |
+| T23 | relaunch (Q2 answered) | - | ui-routes.tsv 274 rows before |
+| T20, T24, T21, T22 | not started | - | |
 
 Worktrees and scratch: ../p9p10-r-wt/t23 (clean, at 09430d4) kept for the
 relaunch; t19 removed. `$WORK/facts/`, `$WORK/prompts/`, `$WORK/baseline.txt`.
@@ -1247,4 +1337,7 @@ Recommendation: a) — it removes every literal, keeps the KB honest by marking
 the port-invented rows `hypothesis` with port evidence, and changes nothing
 visible for those 6 menus. c) is a reasonable variant if the user prefers
 original wording, but it guesses that the original reused those captions.
-Answer:
+Answer: (a) (user, 2026-12-20). News keeps the port's destination (Players);
+the row notes the KB's Tools guess for playtesting. Screen titles: new task
+T24 after T23, before T21; T21 counts title literals too. Folded in as D11,
+D12, T23 step 2, T24, T21 step 5.
