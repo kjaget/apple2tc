@@ -44,6 +44,10 @@ class LegalActionService {
 
 class OpponentPolicy {
  public:
+  // Placeholder: one draw picks a place or load action. The original plan walk,
+  // research changes and charges are not ported (kb/notes/port-gaps.md).
+  static constexpr settlement::RuleStatus kStatus = settlement::RuleStatus::kPlaceholder;
+
   [[nodiscard]] PlayerAction choose_action(
       std::size_t affordable_module, eos::model::RandomSource &rng) const {
     PlayerAction action;

@@ -439,8 +439,7 @@ bool Game::runSettlement() {
     }
   }
   StateRng rng(state_);
-  if (settlement::SettlementService{}.settleQuarter(settlement, rng) !=
-      eos::model::MoneyError::kNone) {
+  if (!settlement::SettlementService{}.settleQuarter(settlement, rng).ok()) {
     return false;
   }
   state_.quarter = settlement.quarter;

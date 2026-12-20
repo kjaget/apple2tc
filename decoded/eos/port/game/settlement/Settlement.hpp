@@ -52,6 +52,63 @@ enum class SettlementStep : std::uint8_t {
   kAdvanceAndDeliveries,
 };
 
+// How far a rule is ported. implemented: the rule changes state as the KB
+// describes. placeholder: the rule only makes its random draws (or a part of
+// it), so the generator state stays in step with the original. blocked: the
+// rule is not ported and does nothing. Each non-implemented step has a row in
+// kb/notes/port-gaps.md.
+enum class RuleStatus : std::uint8_t {
+  kImplemented,
+  kPlaceholder,
+  kBlocked,
+};
+
+inline constexpr std::size_t kSettlementStepCount = 14;
+
+[[nodiscard]] constexpr RuleStatus statusOf(SettlementStep step) noexcept {
+  switch (step) {
+  case SettlementStep::kAccounts:
+    return RuleStatus::kImplemented;
+  case SettlementStep::kTechnologies:
+  case SettlementStep::kTechnologyLevels:
+  case SettlementStep::kSponsors:
+  case SettlementStep::kAdvanceAndDeliveries: // quarter += 1 and draws only
+    return RuleStatus::kPlaceholder;
+  case SettlementStep::kStationBonuses:
+  case SettlementStep::kColonySupply:
+  case SettlementStep::kMissionPoints:
+  case SettlementStep::kChargeRanking:
+  case SettlementStep::kUsePercent:
+  case SettlementStep::kIncome:
+  case SettlementStep::kResearchRolls:
+  case SettlementStep::kUpkeep:
+  case SettlementStep::kPriceRises:
+    return RuleStatus::kBlocked;
+  }
+  return RuleStatus::kBlocked;
+}
+
+struct SettlementReport {
+  // The first money error; kNone when the settlement completes.
+  eos::model::MoneyError error{eos::model::MoneyError::kNone};
+  // Number of steps that ran (all of them when error is kNone).
+  std::size_t steps_run{};
+  // Status of each step, indexed by SettlementStep.
+  std::array<RuleStatus, kSettlementStepCount> status{};
+
+  [[nodiscard]] bool ok() const noexcept {
+    return error == eos::model::MoneyError::kNone;
+  }
+  [[nodiscard]] std::size_t count(RuleStatus wanted) const noexcept {
+    std::size_t total = 0;
+    for (const auto entry : status) {
+      if (entry == wanted)
+        ++total;
+    }
+    return total;
+  }
+};
+
 struct SettlementObserver {
   virtual ~SettlementObserver() = default;
   virtual void settlementStep(SettlementStep) {}
@@ -62,12 +119,17 @@ class SettlementService {
   explicit SettlementService(SettlementObserver *observer = nullptr) noexcept
       : observer_(observer) {}
 
-  // Runs the quarter. Returns the first money error (the state is then left as
-  // it was before the failing step); kNone when the settlement completes.
-  eos::model::MoneyError settleQuarter(SettlementState &state, eos::model::RandomSource &rng) {
-    const auto error = accounts(state);
-    if (error != eos::model::MoneyError::kNone)
-      return error;
+  // Runs the quarter. The report carries the first money error (the state is
+  // then left as it was before the failing step) and the status of each step.
+  SettlementReport settleQuarter(SettlementState &state, eos::model::RandomSource &rng) {
+    SettlementReport report;
+    for (std::size_t i = 0; i < kSettlementStepCount; ++i) {
+      report.status[i] = statusOf(static_cast<SettlementStep>(i));
+    }
+    report.error = accounts(state);
+    if (report.error != eos::model::MoneyError::kNone)
+      return report;
+    report.steps_run = 1;
     stationBonuses(state);
     colonySupply(state);
     missionPoints(state);
@@ -81,7 +143,8 @@ class SettlementService {
     upkeep(state, rng);
     priceRises(state, rng);
     advanceAndDeliveries(state, rng);
-    return eos::model::MoneyError::kNone;
+    report.steps_run = kSettlementStepCount;
+    return report;
   }
 
  private:

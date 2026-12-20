@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -7,6 +9,8 @@
 #include <vector>
 
 #include "../game/Controller.hpp"
+#include "../game/opponents/Opponents.hpp"
+#include "../game/settlement/Settlement.hpp"
 
 namespace {
 
@@ -157,6 +161,110 @@ bool replay(const std::filesystem::path &path) {
          controller.game().phase() == eos::game::Phase::kPlayerTurn;
 }
 
+namespace settlement = eos::game::settlement;
+
+// Every field a settlement step could change, as one comparable list.
+std::vector<std::uint64_t> fingerprint(const settlement::SettlementState &state) {
+  std::vector<std::uint64_t> out;
+  for (const auto &player : state.players) {
+    out.push_back(player.account.cash.ticks());
+    out.push_back(player.account.savings.ticks());
+    out.push_back(player.account.loans.ticks());
+    out.push_back(player.last_quarter_cash.ticks());
+    out.push_back(player.tech_points);
+    out.push_back(player.mission_points);
+    out.push_back(player.player_type);
+    out.insert(out.end(), player.module_count.begin(), player.module_count.end());
+    out.insert(out.end(), player.research_count.begin(), player.research_count.end());
+    out.insert(out.end(), player.research_goal.begin(), player.research_goal.end());
+  }
+  out.push_back(state.quarter);
+  out.insert(out.end(), state.research_tries.begin(), state.research_tries.end());
+  out.insert(out.end(), state.advanced_research_tries.begin(), state.advanced_research_tries.end());
+  out.insert(out.end(), state.station_quotas.begin(), state.station_quotas.end());
+  out.insert(out.end(), state.probe_quotas.begin(), state.probe_quotas.end());
+  out.insert(out.end(), state.outer_planet_permission.begin(), state.outer_planet_permission.end());
+  out.push_back(state.news.size);
+  return out;
+}
+
+// Records, for each step, the fingerprint when the step starts; the next
+// marker (or the end of the run) closes the previous step.
+struct StepProbe final : settlement::SettlementObserver {
+  const settlement::SettlementState *state{};
+  std::vector<settlement::SettlementStep> order;
+  std::vector<std::vector<std::uint64_t>> starts;
+  void settlementStep(settlement::SettlementStep step) override {
+    order.push_back(step);
+    starts.push_back(fingerprint(*state));
+  }
+};
+
+struct CountingRng final : eos::model::RandomSource {
+  std::uint32_t next(std::uint32_t, const char *) override {
+    ++draws;
+    return 0;
+  }
+  std::size_t draws{};
+};
+
+// A step reported implemented must change state in the unit case; a
+// placeholder must draw; a blocked step must do neither.
+bool checkSettlementStatus(std::array<std::size_t, 3> &counts) {
+  settlement::SettlementState state;
+  state.players[0].account.cash = eos::model::Megacredits::from_ticks_unchecked(10000);
+  state.players[0].account.savings = eos::model::Megacredits::from_ticks_unchecked(20000);
+  state.players[0].account.loans = eos::model::Megacredits::from_ticks_unchecked(30000);
+  state.players[0].player_type = eos::model::raw(eos::model::PlayerType::kHumanBeforeSettlement);
+  state.research_tries.fill(3);
+  state.station_quotas.fill(2);
+  state.outer_planet_permission.fill(true);
+  (void)state.news.append({});
+  StepProbe probe;
+  probe.state = &state;
+  CountingRng rng;
+  std::vector<std::size_t> draws_at_start;
+  struct DrawProbe final : settlement::SettlementObserver {
+    StepProbe *inner{};
+    CountingRng *rng{};
+    std::vector<std::size_t> *draws{};
+    void settlementStep(settlement::SettlementStep step) override {
+      inner->settlementStep(step);
+      draws->push_back(rng->draws);
+    }
+  } observer;
+  observer.inner = &probe;
+  observer.rng = &rng;
+  observer.draws = &draws_at_start;
+  const auto report = settlement::SettlementService(&observer).settleQuarter(state, rng);
+  if (!report.ok() || report.steps_run != settlement::kSettlementStepCount ||
+      probe.order.size() != settlement::kSettlementStepCount) {
+    std::cerr << "settlement unit case did not run all steps\n";
+    return false;
+  }
+  probe.starts.push_back(fingerprint(state));
+  draws_at_start.push_back(rng.draws);
+  bool ok = true;
+  for (std::size_t i = 0; i < probe.order.size(); ++i) {
+    const auto status = report.status[static_cast<std::size_t>(probe.order[i])];
+    const bool changed = probe.starts[i] != probe.starts[i + 1];
+    const bool drew = draws_at_start[i + 1] != draws_at_start[i];
+    ++counts[static_cast<std::size_t>(status)];
+    const auto fail = [&](const char *why) {
+      std::cerr << "settlement step " << static_cast<unsigned>(probe.order[i]) << ' ' << why
+                << '\n';
+      ok = false;
+    };
+    if (status == settlement::RuleStatus::kImplemented && !changed)
+      fail("is implemented but changes no state");
+    if (status == settlement::RuleStatus::kPlaceholder && !drew)
+      fail("is a placeholder but draws nothing");
+    if (status == settlement::RuleStatus::kBlocked && (changed || drew))
+      fail("is blocked but acts");
+  }
+  return ok;
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -204,6 +312,16 @@ int main(int argc, char **argv) {
     std::cerr << "restart mismatch\n";
     return 1;
   }
+  std::array<std::size_t, 3> counts{};
+  if (!checkSettlementStatus(counts))
+    return 1;
+  std::cout << "settlement steps: implemented " << counts[0] << ", placeholder " << counts[1]
+            << ", blocked " << counts[2] << "; opponent policy "
+            << (eos::game::opponents::OpponentPolicy::kStatus ==
+                        settlement::RuleStatus::kPlaceholder
+                    ? "placeholder"
+                    : "not placeholder")
+            << '\n';
   std::cout << "8 semantic flows and deterministic checkpoints passed\n";
   return 0;
 }
