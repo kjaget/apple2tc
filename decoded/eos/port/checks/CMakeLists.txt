@@ -61,3 +61,7 @@ target_link_libraries(eos-app-flow-check PRIVATE eos-port-core)
 add_executable(eos-playable-rules-check
   playable_rules_check.cpp)
 target_link_libraries(eos-playable-rules-check PRIVATE eos-port-core)
+
+add_executable(eos-gameplay-scene-check
+  gameplay_scene_check.cpp)
+target_link_libraries(eos-gameplay-scene-check PRIVATE eos-port-core)

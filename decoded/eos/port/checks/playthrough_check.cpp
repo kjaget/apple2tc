@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <array>
-#include <cassert>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -10,11 +10,11 @@
 #include <string>
 #include <vector>
 
+#include "../app/Session.hpp"
 #include "../game/Controller.hpp"
-#include "../ports/Clock.hpp"
+#include "../ports/Audio.hpp"
+#include "../ports/Presenter.hpp"
 #include "../ports/SaveStorage.hpp"
-#include "../ui/GamePresenter.hpp"
-#include "../ui/StartupPresenter.hpp"
 
 namespace {
 
@@ -208,17 +208,53 @@ bool runFlow(const std::filesystem::path& path, eos::game::Controller& controlle
          controller.game().phase() == eos::game::Phase::kPlayerTurn;
 }
 
+// The shipped path: Session over in-memory ports, driven by keys and ticks
+// the way a host drives it.
 struct Session {
-  eos::game::Controller controller;
-  eos::ui::StartupPresenter startup{controller};
-  std::unique_ptr<eos::ui::GamePresenter> gameplay;
+  eos::ports::RecordingPresenter presenter;
+  eos::ports::NoAudio audio;
   eos::ports::MemorySaveStorage storage;
+  eos::app::Session session{{presenter, audio, storage}};
   eos::state::Blob saved;
-  bool opening_complete{};
+  std::uint64_t now{};
 
-  void openMain() {
-    gameplay = std::make_unique<eos::ui::GamePresenter>(controller);
-    gameplay->afterSetup();
+  Session() {
+    session.reset();
+  }
+
+  [[nodiscard]] const eos::game::Controller &controller() const {
+    return session.controller();
+  }
+  [[nodiscard]] const eos::ui::Application &app() const {
+    return session.application();
+  }
+  void tick(std::uint64_t step = 100) {
+    now += step;
+    session.tick(std::chrono::milliseconds(now));
+  }
+  void press(eos::ports::Key key, std::uint8_t character = 0) {
+    session.input(eos::ports::KeyEvent{key, character});
+  }
+  void down(std::size_t count) {
+    for (std::size_t i = 0; i < count; ++i)
+      press(eos::ports::Key::kDown);
+  }
+  // Selects `item` of the current menu with a pointer and accepts it.
+  void select(std::size_t item) {
+    session.input(eos::ports::PointerEvent{{0, item}});
+    press(eos::ports::Key::kReturn);
+  }
+  void selectLast() {
+    select(app().view().selectableItems.size() - 1);
+  }
+  // The name the playthrough table uses for the screen shown now.
+  [[nodiscard]] std::string screen() const {
+    const auto view = app().view();
+    if (view.screen == eos::ui::ScreenId::kPlayerTurn && view.title == "Players")
+      return "Players/Main";
+    if (view.screen == eos::ui::ScreenId::kPlayerTurn || view.screen == eos::ui::ScreenId::kNews)
+      return view.title;
+    return screenName(view.screen);
   }
 };
 
@@ -226,38 +262,35 @@ bool execute(const Row& row, Session& session, const std::filesystem::path& flow
              std::string& screen, eos::game::Phase& oldPhase,
              std::string& detail) {
   using namespace eos;
-  oldPhase = session.controller.game().phase();
+  oldPhase = session.controller().game().phase();
   const auto separator = row.input.find(':');
   const auto command = row.input.substr(0, separator);
   const auto argument = separator == std::string::npos
                             ? std::string{}
                             : row.input.substr(separator + 1);
   if (command == "C" || command == "B") {
-    ports::ImmediateClock clock;
-    session.startup.runOpening(clock);
-    const auto result = session.startup.input(ports::KeyEvent{
-        ports::Key::kCharacter, static_cast<std::uint8_t>(command[0])});
-    if (result.empty() || session.startup.displayMode() ==
-                              ui::DisplayMode::kUnselected) return false;
-    screen = screenName(session.startup.view().screen);
+    // Boot hold, opening, then the television question.
+    session.tick(0);
+    session.tick(3000);
+    session.press(ports::Key::kReturn);
+    session.press(ports::Key::kCharacter, static_cast<std::uint8_t>(command[0]));
+    if (session.app().displayMode() == ui::DisplayMode::kUnselected)
+      return false;
+    screen = session.screen();
   } else if (command == "NEW") {
-    const auto result = session.startup.input(
-        ports::KeyEvent{ports::Key::kReturn, 0});
-    if (result.empty() || session.controller.game().phase() !=
-                              game::Phase::kMissionChoice) return false;
-    screen = screenName(session.startup.view().screen);
+    session.press(ports::Key::kReturn);
+    if (session.controller().game().phase() != game::Phase::kMissionChoice)
+      return false;
+    screen = session.screen();
   } else if (command == "MISSION") {
     const auto mission = static_cast<std::size_t>(std::stoul(argument));
-    for (std::size_t i = 0; i < mission; ++i)
-      (void)session.startup.input(
-          ports::KeyEvent{ports::Key::kDown, 0});
-    const auto result = session.startup.input(
-        ports::KeyEvent{ports::Key::kReturn, 0});
-    if (result.empty() || session.controller.game().mission() != mission)
+    session.down(mission);
+    session.press(ports::Key::kReturn);
+    if (session.controller().game().mission() != mission)
       return false;
-    session.startup.present();
-    session.startup.tick(0);
-    screen = screenName(session.startup.view().screen);
+    session.tick(1); // loading to the mission profile
+    session.tick(100); // the profile hold ends
+    screen = session.screen();
   } else if (command == "PLAYER") {
     const auto split_at = argument.find(':');
     if (split_at == std::string::npos) return false;
@@ -265,72 +298,74 @@ bool execute(const Row& row, Session& session, const std::filesystem::path& flow
         std::stoul(argument.substr(0, split_at)));
     const auto kind = argument.substr(split_at + 1);
     if (player >= 4 || (kind != "human" && kind != "computer")) return false;
-    for (std::size_t i = 0; i < player; ++i)
-      (void)session.startup.input(
-          ports::KeyEvent{ports::Key::kDown, 0});
-    (void)session.startup.input(
-        ports::KeyEvent{ports::Key::kReturn, 0});
+    session.down(player);
+    session.press(ports::Key::kReturn);
     if (kind == "computer")
-      (void)session.startup.input(
-          ports::KeyEvent{ports::Key::kDown, 0});
-    const auto result = session.startup.input(
-        ports::KeyEvent{ports::Key::kReturn, 0});
-    if (result.empty()) return false;
-    const auto& setup = session.controller.game().playerSetups()[player];
+      session.press(ports::Key::kDown);
+    session.press(ports::Key::kReturn);
+    const auto &setup = session.controller().game().playerSetups()[player];
     if (setup.kind != (kind == "human" ? game::PlayerKind::kHuman
                                          : game::PlayerKind::kComputer))
       return false;
-    if (session.controller.game().phase() == game::Phase::kPlayerTurn) {
-      session.startup.present();
-      session.startup.tick(0);
-      session.startup.present();
-      session.startup.tick(80);
-      session.openMain();
-      screen = "Players/Main";
-    } else {
-      screen = screenName(session.startup.view().screen);
-    }
+    session.tick();
+    screen = session.screen();
   } else if (command == "ACTION") {
     if (row.test_case.rfind("flow-", 0) != 0) return false;
     const auto path = flows / (row.test_case.substr(5) + ".pkeys");
-    if (!runFlow(path, session.controller, argument)) {
+    if (!runFlow(path, session.session.mutableController(), argument)) {
       detail = "blocked flow/action: " + path.filename().string();
       return false;
     }
     game::Controller repeated;
     if (!runFlow(path, repeated, argument) ||
-        repeated.save().blob != session.controller.save().blob) {
+        repeated.save().blob != session.controller().save().blob) {
       detail = "non-deterministic checkpoint: " + path.filename().string();
       return false;
     }
-    session.openMain();
-    screen = session.gameplay->view().title;
-    if (screen == "Players") screen = "Players/Main";
+    // The flow replays rule actions on the controller; the application then
+    // shows the resulting game.
+    session.session.mutableApplication().syncFromGame();
+    session.tick();
+    screen = session.screen();
   } else if (command == "SAVE") {
-    const auto saved = session.controller.save();
-    if (!saved || !session.storage.write(saved.blob).ok) return false;
-    session.saved = saved.blob;
-    screen = "Players/Main";
-  } else if (command == "RESTART") {
-    if (!session.controller.restart() ||
-        session.controller.save().blob != session.saved) return false;
-    session.openMain();
-    screen = "Players/Main";
-  } else if (command == "NEXT") {
-    if (!session.gameplay) session.openMain();
-    if (session.gameplay->screen() == ui::GameplayScreen::kPlayers) {
-      const auto count = session.gameplay->view().selectableItems.size();
-      if (!count || !session.gameplay->select(count - 1)) return false;
-    } else {
-      if (!session.controller.process(game::NextQuarter{})) return false;
-      session.gameplay->open(
-          session.controller.game().phase() == game::Phase::kMissionEnd
-              ? ui::GameplayScreen::kMissionEnd
-              : ui::GameplayScreen::kNews);
+    // Save Game is the Goodies menu route.
+    (void)session.session.mutableApplication().openGameplay(ui::GameplayScreen::kGoodies);
+    std::size_t saveRoute = 0;
+    bool found = false;
+    for (const auto *route : ui::routesFrom("goodies")) {
+      if (route->command == "save") {
+        found = true;
+        break;
+      }
+      ++saveRoute;
     }
-    screen = session.gameplay->view().title;
-    if (session.gameplay->screen() == ui::GameplayScreen::kMissionEnd)
-      screen = "MissionEnd";
+    if (!found)
+      return false;
+    session.select(saveRoute);
+    const auto saved = session.controller().save();
+    ports::StateBlob stored;
+    if (!saved || !session.storage.read(stored).ok || stored != saved.blob)
+      return false;
+    session.saved = saved.blob;
+    (void)session.session.mutableApplication().openGameplay(ui::GameplayScreen::kPlayers);
+    screen = session.screen();
+  } else if (command == "RESTART") {
+    // Mission End offers Restart; elsewhere the host restarts directly.
+    if (!session.session.restart() || session.controller().save().blob != session.saved)
+      return false;
+    session.tick();
+    screen = session.screen();
+  } else if (command == "NEXT") {
+    if (session.app().gameplayScreen() == ui::GameplayScreen::kNews)
+      session.selectLast(); // News offers Players as its last item
+    if (session.app().gameplayScreen() != ui::GameplayScreen::kPlayers)
+      return false;
+    const auto quarter = session.controller().game().state().quarter;
+    session.selectLast(); // Next Quarter is the last item of Players
+    if (session.controller().game().state().quarter != quarter + 1)
+      return false;
+    session.tick();
+    screen = session.screen();
   } else {
     return false;
   }
@@ -425,11 +460,11 @@ int main(int argc, char** argv) {
       return 1;
     }
     previous_step = row.step;
-    const auto oldBlobResult = session->controller.save();
+    const auto oldBlobResult = session->controller().save();
     const auto oldBlob =
         oldBlobResult ? oldBlobResult.blob : eos::state::Blob{};
-    const auto oldQuarter = session->controller.game().state().quarter;
-    const auto oldPlayers = session->controller.game().playerSetups();
+    const auto oldQuarter = session->controller().game().state().quarter;
+    const auto oldPlayers = session->controller().game().playerSetups();
     auto oldPhase = eos::game::Phase::kTitle;
     std::string screen;
     std::string detail;
@@ -438,12 +473,16 @@ int main(int argc, char** argv) {
                 << ": " << row.test_case << ':' << row.step << '\n';
       return 1;
     }
-    const auto phase = phaseName(session->controller.game().phase());
-    if (screen != row.screen ||
-        (row.phase != "-" && phase != row.phase) ||
-        !validChange(row, session->controller.game(), oldPhase, oldBlob,
-                     oldQuarter, oldPlayers,
-                     *session)) {
+    const auto phase = phaseName(session->controller().game().phase());
+    if (screen != row.screen || (row.phase != "-" && phase != row.phase) ||
+        !validChange(
+            row,
+            session->controller().game(),
+            oldPhase,
+            oldBlob,
+            oldQuarter,
+            oldPlayers,
+            *session)) {
       std::cerr << "playthrough mismatch " << row.test_case << ':' << row.step
                 << " screen=" << screen << " phase=" << phase
                 << " change=" << row.change << '\n';
@@ -481,7 +520,7 @@ int main(int argc, char** argv) {
           return row.input == "ACTION:" + name;
         });
   }
-  const auto gameplay_routes = eos::ui::GamePresenter::routeCount();
+  const auto gameplay_routes = eos::ui::Application::routeCount();
   if (display_modes.size() < 2 || mission_choices.size() < 2 ||
       player_choices.size() < 4 || player_kinds.size() < 2 ||
       actions < expected_actions.size() || !action_coverage || saves < 1 ||

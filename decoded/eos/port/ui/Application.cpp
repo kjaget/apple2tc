@@ -1,5 +1,8 @@
 #include "Application.hpp"
 
+#include <algorithm>
+#include <cstdlib>
+#include <string>
 #include <type_traits>
 #include <utility>
 
@@ -64,24 +67,85 @@ const char* phaseName(game::Phase phase) {
   return "unknown";
 }
 
-std::vector<MenuItem> menuFor(ScreenId screen, bool editing_type,
-                              bool old_game_available) {
+// Where a kUiRoutes row of the startup scenes starts and ends.  The screens
+// are the port's; the scene names are the TSV's.
+std::optional<ScreenId> startupFrom(const data::UiRoute &row) {
+  if (row.from_scene == "boot") {
+    return ScreenId::kBoot;
+  }
+  if (row.from_scene == "start") {
+    return ScreenId::kTitleMenu;
+  }
+  if (row.from_scene == "missions") {
+    return ScreenId::kMissionChoice;
+  }
+  if (row.from_scene == "player-type") {
+    return ScreenId::kPlayerType;
+  }
+  if (row.from_scene == "players") {
+    return row.to_scene == "news" ? ScreenId::kPlayerTurn : ScreenId::kPlayerSetup;
+  }
+  return std::nullopt;
+}
+
+ScreenId startupTo(const data::UiRoute &row, std::size_t launches) {
+  if (routeBlocked(row)) {
+    return ScreenId::kBlocked;
+  }
+  if (row.to_scene == "title") {
+    return ScreenId::kTitleMenu;
+  }
+  if (row.to_scene == "launch") {
+    // The first title row starts a new game; the second resumes a saved one.
+    return launches == 0 ? ScreenId::kMissionChoice : ScreenId::kPlayerTurn;
+  }
+  if (row.to_scene == "loading") {
+    return ScreenId::kMissionLoading;
+  }
+  if (row.to_scene == "player-choice") {
+    return ScreenId::kPlayerType;
+  }
+  if (row.to_scene == "news") {
+    return ScreenId::kNews;
+  }
+  return ScreenId::kPlayerSetup;
+}
+
+// The startup route behind item `item` of `screen`'s menu, or nullptr.
+const StartupRoute *startupRouteAt(ScreenId screen, std::size_t item, bool old_game_available) {
+  std::size_t seen = 0;
+  for (const auto& route : startupRoutes()) {
+    if (route.from != screen) {
+      continue;
+    }
+    if (screen == ScreenId::kTitleMenu && seen > 0 && !old_game_available) {
+      break;
+    }
+    if (seen++ == item) {
+      return &route;
+    }
+  }
+  return nullptr;
+}
+
+ScreenId startupRouteScreen(ScreenId screen, bool editing_type) {
+  if (screen == ScreenId::kDisplayMode) {
+    return ScreenId::kBoot;
+  }
+  if (screen == ScreenId::kPlayerSetup && editing_type) {
+    return ScreenId::kPlayerType;
+  }
+  return screen;
+}
+
+std::vector<MenuItem> startupMenu(ScreenId screen, bool editing_type, bool old_game_available) {
   if (screen == ScreenId::kBoot) {
     return {};
   }
-  auto routeScreen = screen;
-  if (screen == ScreenId::kDisplayMode) {
-    routeScreen = ScreenId::kBoot;
-  } else if (screen == ScreenId::kPlayerSetup && editing_type) {
-    routeScreen = ScreenId::kPlayerType;
-  }
+  const auto from = startupRouteScreen(screen, editing_type);
   std::vector<MenuItem> items;
-  for (const auto& route : startupRoutes()) {
-    if (route.from == routeScreen) {
-      const bool oldGame = route.id == "route-5B-7-1";
-      items.push_back({route.label,
-                       oldGame ? old_game_available : !route.blocked});
-    }
+  for (std::size_t i = 0; const auto *route = startupRouteAt(from, i, old_game_available); ++i) {
+    items.push_back({route->label, !route->blocked});
   }
   return items;
 }
@@ -89,46 +153,33 @@ std::vector<MenuItem> menuFor(ScreenId screen, bool editing_type,
 }  // namespace
 
 const std::vector<StartupRoute>& startupRoutes() {
-  static const std::vector<StartupRoute> routes{
-      {"route-boot-tv-B", "display-monochrome", ScreenId::kBoot,
-       ScreenId::kTitleMenu, std::nullopt, false},
-      {"route-boot-tv-C", "display-color", ScreenId::kBoot,
-       ScreenId::kTitleMenu, std::nullopt, false},
-      {"route-5B-7-0", "new-game", ScreenId::kTitleMenu,
-       ScreenId::kMissionChoice, std::nullopt, false},
-      {"route-5B-7-1", "old-game", ScreenId::kTitleMenu,
-       ScreenId::kBlocked, std::nullopt, true},
-      {"route-5C-7-0", "choose-mission:0", ScreenId::kMissionChoice,
-       ScreenId::kMissionLoading, 0, false},
-      {"route-5C-7-1", "choose-mission:1", ScreenId::kMissionChoice,
-       ScreenId::kMissionLoading, 1, false},
-      {"route-5C-7-2", "choose-mission:2", ScreenId::kMissionChoice,
-       ScreenId::kMissionLoading, 2, false},
-      {"route-5C-7-3", "choose-mission:3", ScreenId::kMissionChoice,
-       ScreenId::kMissionLoading, 3, false},
-      {"route-5C-7-4", "choose-mission:4", ScreenId::kMissionChoice,
-       ScreenId::kMissionLoading, 4, false},
-      {"route-5C-7-5", "choose-mission:5", ScreenId::kMissionChoice,
-       ScreenId::kMissionLoading, 5, false},
-      {"route-5C-7-6", "choose-mission:6", ScreenId::kMissionChoice,
-       ScreenId::kMissionLoading, 6, false},
-      {"route-5C-8-0", "blocked:mission-disk-creation",
-       ScreenId::kMissionChoice, ScreenId::kBlocked, std::nullopt, true},
-      {"route-3A-7-0", "player:0", ScreenId::kPlayerSetup,
-       ScreenId::kPlayerType, 0, false},
-      {"route-3A-7-1", "player:1", ScreenId::kPlayerSetup,
-       ScreenId::kPlayerType, 1, false},
-      {"route-3A-7-2", "player:2", ScreenId::kPlayerSetup,
-       ScreenId::kPlayerType, 2, false},
-      {"route-3A-7-3", "player:3", ScreenId::kPlayerSetup,
-       ScreenId::kPlayerType, 3, false},
-      {"route-3B-7-0", "configure-human", ScreenId::kPlayerType,
-       ScreenId::kPlayerSetup, 0, false},
-      {"route-3B-7-1", "configure-computer", ScreenId::kPlayerType,
-       ScreenId::kPlayerSetup, 1, false},
-      {"route-3A-8-0", "next-quarter", ScreenId::kPlayerTurn,
-       ScreenId::kNews, std::nullopt, false},
-  };
+  static const std::vector<StartupRoute> routes = [] {
+    std::vector<StartupRoute> result;
+    std::size_t launches = 0;
+    for (const auto &row : data::kUiRoutes) {
+      const auto from = startupFrom(row);
+      if (!from) {
+        continue;
+      }
+      StartupRoute route;
+      route.id = std::string(row.route);
+      route.label = routeLabel(row);
+      route.from = *from;
+      route.blocked = routeBlocked(row);
+      route.to = startupTo(row, launches);
+      if (row.to_scene == "launch") {
+        ++launches;
+      }
+      if (!route.blocked &&
+          (*from == ScreenId::kMissionChoice || *from == ScreenId::kPlayerType ||
+           (*from == ScreenId::kPlayerSetup))) {
+        route.value =
+            static_cast<std::size_t>(std::strtoul(std::string(row.cell).c_str(), nullptr, 10));
+      }
+      result.push_back(std::move(route));
+    }
+    return result;
+  }();
   return routes;
 }
 
@@ -148,41 +199,46 @@ void Application::reset(bool oldGameAvailable) {
   settlement_news_complete_ = false;
   old_game_available_ = oldGameAvailable;
   rejection_.reset();
+  gameplay_ = GameplayScreen::kPlayers;
+  page_ = 0;
+  quarter_seen_ = 0;
+  pending_trade_.reset();
 }
 
 void Application::syncFromGame() {
   switch (game_.phase()) {
     case game::Phase::kMissionChoice:
       stage_ = StartupStage::kMissionChoice;
-      screen_ = ScreenId::kMissionChoice;
       break;
     case game::Phase::kPlayerSetup:
       stage_ = StartupStage::kPlayerSetup;
-      screen_ = ScreenId::kPlayerSetup;
       break;
     case game::Phase::kPlayerTurn:
       stage_ = StartupStage::kPlayerTurn;
-      screen_ = ScreenId::kPlayerTurn;
       break;
     case game::Phase::kComputerTurn:
       stage_ = StartupStage::kComputerTurn;
-      screen_ = ScreenId::kPlayerTurn;
       break;
     case game::Phase::kSettlement:
       stage_ = StartupStage::kSettlement;
-      screen_ = ScreenId::kSettlement;
       break;
     case game::Phase::kMissionEnd:
       stage_ = StartupStage::kMissionEnd;
-      screen_ = ScreenId::kMissionEnd;
       break;
     case game::Phase::kTitle:
       stage_ = StartupStage::kTitleMenu;
-      screen_ = ScreenId::kTitleMenu;
       break;
   }
+  gameplay_ =
+      stage_ == StartupStage::kMissionEnd ? GameplayScreen::kMissionEnd : GameplayScreen::kPlayers;
+  page_ = 0;
+  quarter_seen_ = game_.state().quarter;
+  pending_trade_.reset();
+  rejection_.reset();
+  screen_ = inGameplay() ? gameplayScreenId(gameplay_, false) : screenForStage(stage_);
   editing_player_.reset();
   hold_started_valid_ = false;
+  active_item_.reset();
   clampSelection();
 }
 
@@ -251,6 +307,76 @@ ScreenView makeScreenView(ScreenId screen, DisplayMode displayMode,
   return view;
 }
 
+void Application::setCatalog(GameplayCatalog catalog) {
+  catalog_ = std::move(catalog);
+}
+
+std::vector<UiCommand> Application::openGameplay(GameplayScreen screen) {
+  std::vector<UiCommand> commands;
+  if (inGameplay()) {
+    enterGameplay(screen, commands);
+  }
+  return commands;
+}
+
+std::vector<UiCommand> Application::pageNext() {
+  const auto *source = inGameplay() ? gameplayPagedList(gameplay_, catalog_) : nullptr;
+  if (!source || (page_ + 1) * kGameplayPageSize >= source->size()) {
+    return {};
+  }
+  ++page_;
+  clampSelection();
+  rejection_.reset();
+  return {UiEvent{ScreenChanged{screen_}}};
+}
+
+std::vector<UiCommand> Application::pagePrevious() {
+  if (!inGameplay() || page_ == 0) {
+    return {};
+  }
+  --page_;
+  clampSelection();
+  rejection_.reset();
+  return {UiEvent{ScreenChanged{screen_}}};
+}
+
+void Application::setActionContext(
+    std::size_t player,
+    std::size_t subject,
+    std::size_t target,
+    std::size_t module,
+    std::size_t row,
+    std::size_t column) noexcept {
+  context_player_ = player;
+  context_subject_ = subject;
+  context_target_ = target;
+  context_module_ = module;
+  context_row_ = row;
+  context_column_ = column;
+}
+
+void Application::setAmount(std::uint32_t amount_ticks) noexcept {
+  amount_ticks_ = amount_ticks;
+}
+
+void Application::setOption(std::uint8_t option) noexcept {
+  option_ = option;
+}
+
+game::LegalAction Application::makeAction(game::LegalActionKind kind) const noexcept {
+  game::LegalAction result;
+  result.kind = kind;
+  result.player = context_player_;
+  result.subject = context_subject_;
+  result.target = context_target_;
+  result.module = context_module_;
+  result.row = context_row_;
+  result.column = context_column_;
+  result.amount_ticks = amount_ticks_;
+  result.option = option_;
+  return result;
+}
+
 std::vector<UiCommand> Application::tick(Clock now) {
   std::vector<UiCommand> commands;
   if (stage_ == StartupStage::kBoot) {
@@ -292,27 +418,26 @@ std::vector<UiCommand> Application::tick(Clock now) {
   if (game_.phase() != game::Phase::kSettlement) {
     settlement_news_complete_ = false;
   }
+  const bool turnStage = stage_ == StartupStage::kPlayerSetup ||
+      stage_ == StartupStage::kPlayerTurn || stage_ == StartupStage::kComputerTurn;
   if (stage_ == StartupStage::kSettlement) {
     setStage(StartupStage::kNews, commands);
     beginPresentationHold(now);
-  } else if ((stage_ == StartupStage::kPlayerSetup ||
-              stage_ == StartupStage::kPlayerTurn ||
-              stage_ == StartupStage::kComputerTurn) &&
-             game_.phase() == game::Phase::kPlayerTurn) {
-    setStage(StartupStage::kPlayerTurn, commands);
-  } else if ((stage_ == StartupStage::kPlayerSetup ||
-              stage_ == StartupStage::kPlayerTurn ||
-              stage_ == StartupStage::kComputerTurn) &&
-             game_.phase() == game::Phase::kComputerTurn) {
-    setStage(StartupStage::kComputerTurn, commands);
-  } else if ((stage_ == StartupStage::kPlayerSetup ||
-              stage_ == StartupStage::kPlayerTurn ||
-              stage_ == StartupStage::kComputerTurn) &&
-             game_.phase() == game::Phase::kSettlement &&
-             !settlement_news_complete_) {
+  } else if (turnStage && game_.phase() == game::Phase::kPlayerTurn) {
+    if (stage_ != StartupStage::kPlayerTurn) {
+      setStage(StartupStage::kPlayerTurn, commands);
+    } else if (game_.state().quarter != quarter_seen_) {
+      // Next Quarter ran: the news follows, whatever the screen was.
+      quarter_seen_ = game_.state().quarter;
+      enterGameplay(GameplayScreen::kNews, commands);
+    }
+  } else if (turnStage && game_.phase() == game::Phase::kComputerTurn) {
+    if (stage_ != StartupStage::kComputerTurn) {
+      setStage(StartupStage::kComputerTurn, commands);
+    }
+  } else if (turnStage && game_.phase() == game::Phase::kSettlement && !settlement_news_complete_) {
     setStage(StartupStage::kSettlement, commands);
-  } else if (game_.phase() == game::Phase::kMissionEnd &&
-             stage_ != StartupStage::kMissionEnd) {
+  } else if (turnStage && game_.phase() == game::Phase::kMissionEnd) {
     setStage(StartupStage::kMissionEnd, commands);
   }
   return commands;
@@ -346,8 +471,7 @@ std::vector<UiCommand> Application::input(const ports::InputEvent& event) {
                 setStage(StartupStage::kTitleMenu, commands);
                 return commands;
               }
-              return reject(RejectionReason::kInvalidRoute,
-                            "route-boot-tv-invalid");
+              return reject(RejectionReason::kInvalidRoute, "display-mode");
             }
             if (typingName()) {
               if (pending_name_.size() >= kMaxNameLength) {
@@ -385,7 +509,7 @@ std::vector<UiCommand> Application::input(const ports::InputEvent& event) {
             return acceptMenuItem(active_item_.value_or(0));
           }
           if (value.key == ports::Key::kEscape) {
-            return reject(RejectionReason::kBlockedRoute, "back");
+            return back();
           }
           if (value.key == ports::Key::kLeft && typingName()) {
             // The original Backspace (0x08) arrives as the left arrow.
@@ -435,18 +559,47 @@ void Application::commandRejected(RejectionReason, std::string route) {
   rejection_ = std::move(route);
 }
 
-ScreenView Application::view() const {
-  auto items =
-      menuFor(screen_, editing_player_.has_value(), old_game_available_);
-  auto active = active_item_;
-  if (screen_ == ScreenId::kTitleMenu && !old_game_available_ &&
-      items.size() > 1) {
-    items.erase(items.begin() + 1);
-    if (active && *active == 1) {
-      active.reset();
-    }
+GameplayMenu Application::gameplayMenu() const {
+  return ui::gameplayMenu(gameplay_, game_, catalog_, page_);
+}
+
+std::vector<MenuItem> Application::currentItems() const {
+  if (inGameplay()) {
+    return gameplayMenu().items;
   }
-  auto result = makeScreenView(screen_, display_mode_, items, active, game_);
+  return startupMenu(screen_, editing_player_.has_value(), old_game_available_);
+}
+
+namespace {
+
+std::vector<std::string> gameplayDetails(
+    GameplayScreen screen,
+    const game::Game &game,
+    const GameplayCatalog &catalog,
+    std::size_t page) {
+  if (screen == GameplayScreen::kNews && !catalog.news.empty()) {
+    const std::size_t index = std::min(page * kGameplayPageSize, catalog.news.size() - 1);
+    return {catalog.news[index]};
+  }
+  if (screen == GameplayScreen::kMissionEnd) {
+    std::vector<std::string> result{"Scoring complete"};
+    if (game.winnerBits() != 0) {
+      result.push_back("Winner bits: " + std::to_string(game.winnerBits()));
+    }
+    return result;
+  }
+  return {};
+}
+
+} // namespace
+
+ScreenView Application::view() const {
+  auto result = makeScreenView(screen_, display_mode_, currentItems(), active_item_, game_);
+  if (inGameplay()) {
+    result.title = gameplayTitle(gameplay_);
+    result.textRows = gameplayDetails(gameplay_, game_, catalog_, page_);
+    result.gameStateSummary = gameplaySummary(game_);
+  }
   result.rejection = rejection_;
   return result;
 }
@@ -454,18 +607,27 @@ ScreenView Application::view() const {
 void Application::setScreen(ScreenId screen,
                              std::vector<UiCommand>& commands) {
   screen_ = screen;
-  active_item_ = menuFor(screen_, editing_player_.has_value(),
-                         old_game_available_)
-                         .empty()
-                     ? std::nullopt
-                     : std::optional<std::size_t>{0};
+  active_item_ = currentItems().empty() ? std::nullopt : std::optional<std::size_t>{0};
   commands.emplace_back(UiEvent{ScreenChanged{screen_}});
 }
 
 void Application::setStage(StartupStage stage,
                            std::vector<UiCommand>& commands) {
   stage_ = stage;
-  setScreen(screenForStage(stage_), commands);
+  if (stage_ == StartupStage::kPlayerTurn || stage_ == StartupStage::kComputerTurn) {
+    gameplay_ = GameplayScreen::kPlayers;
+    quarter_seen_ = game_.state().quarter;
+  } else if (stage_ == StartupStage::kMissionEnd) {
+    gameplay_ = GameplayScreen::kMissionEnd;
+  }
+  page_ = 0;
+  setScreen(inGameplay() ? gameplayScreenId(gameplay_, false) : screenForStage(stage_), commands);
+}
+
+void Application::enterGameplay(GameplayScreen next, std::vector<UiCommand> &commands) {
+  gameplay_ = next;
+  page_ = 0;
+  setScreen(gameplayScreenId(gameplay_, false), commands);
 }
 
 void Application::beginPresentationHold(Clock now) noexcept {
@@ -479,7 +641,91 @@ std::vector<UiCommand> Application::reject(RejectionReason reason,
   return {UiEvent{RejectedCommand{reason, route}}};
 }
 
+std::vector<UiCommand> Application::back() {
+  if (inGameplay()) {
+    if (const auto destination = gameplayBack(gameplay_)) {
+      std::vector<UiCommand> commands;
+      enterGameplay(*destination, commands);
+      return commands;
+    }
+  }
+  return reject(RejectionReason::kBlockedRoute, "back");
+}
+
+std::vector<UiCommand> Application::acceptGameplayItem(std::size_t item) {
+  const GameplayMenu menu = gameplayMenu();
+  const auto routeOf = [&](std::size_t index) {
+    return index < menu.routes.size() && !menu.routes[index].empty()
+        ? std::string(menu.routes[index])
+        : "Gameplay route rejected: " + gameplayTitle(gameplay_);
+  };
+  if (item >= menu.items.size()) {
+    return reject(RejectionReason::kInvalidInput, routeOf(item));
+  }
+  if (!menu.items[item].selectable) {
+    return reject(RejectionReason::kBlockedRoute, routeOf(item));
+  }
+  active_item_ = item;
+
+  const MenuEffect effect = item < menu.effects.size() ? menu.effects[item] : MenuEffect::kNavigate;
+  std::vector<UiCommand> commands;
+  switch (effect) {
+  case MenuEffect::kNextQuarter:
+    // The screen that follows (news or mission end) comes from the game's
+    // phase and quarter on the next tick, never from host time.
+    return {GameUiCommand{game::NextQuarter{}}};
+  case MenuEffect::kSave:
+    return {UiEvent{SaveRequested{}}};
+  case MenuEffect::kRestart:
+    return {UiEvent{RestartRequested{}}};
+  case MenuEffect::kTitle:
+    setStage(StartupStage::kTitleMenu, commands);
+    return commands;
+  case MenuEffect::kNavigate:
+    break;
+  }
+
+  if (gameplay_ == GameplayScreen::kTradePartner) {
+    context_subject_ = item;
+    if (pending_trade_) {
+      return {GameUiCommand{makeAction(*pending_trade_)}};
+    }
+  }
+  if (item == 0) {
+    if (gameplay_ == GameplayScreen::kTradeModules) {
+      pending_trade_ = game::LegalActionKind::kTradeModule;
+    } else if (gameplay_ == GameplayScreen::kTradeTechnology) {
+      pending_trade_ = game::LegalActionKind::kTradeTechnology;
+    } else if (gameplay_ == GameplayScreen::kTradeCash) {
+      pending_trade_ = game::LegalActionKind::kTradeCash;
+    }
+  }
+
+  if (!menu.actions.empty()) {
+    const game::LegalActionKind action =
+        item < menu.actions.size() ? menu.actions[item] : kNoAction;
+    if (action != kNoAction) {
+      return {GameUiCommand{makeAction(action)}};
+    }
+  }
+  if (!menu.destinations.empty()) {
+    enterGameplay(
+        item < menu.destinations.size() ? menu.destinations[item] : menu.destinations.back(),
+        commands);
+    return commands;
+  }
+  return reject(RejectionReason::kBlockedRoute, routeOf(item));
+}
+
 std::vector<UiCommand> Application::acceptMenuItem(std::size_t item) {
+  if (inGameplay()) {
+    return acceptGameplayItem(item);
+  }
+  const auto *route = startupRouteAt(
+      startupRouteScreen(screen_, editing_player_.has_value()), item, old_game_available_);
+  if (route && route->blocked) {
+    return reject(RejectionReason::kBlockedRoute, route->id);
+  }
   if (stage_ == StartupStage::kTitleMenu) {
     if (item == 0) {
       std::vector<UiCommand> commands{
@@ -490,18 +736,12 @@ std::vector<UiCommand> Application::acceptMenuItem(std::size_t item) {
     if (item == 1 && old_game_available_) {
       return {GameUiCommand{game::ChooseTitle{game::TitleChoice::kOldGame}}};
     }
-    if (item == 1) {
-      return reject(RejectionReason::kUnsupportedOldGame, "route-5B-7-1");
-    }
   } else if (stage_ == StartupStage::kMissionChoice) {
     if (item < 7) {
       std::vector<UiCommand> commands{
           GameUiCommand{game::ChooseMission{item}}};
       setStage(StartupStage::kMissionLoading, commands);
       return commands;
-    }
-    if (item == 7) {
-      return reject(RejectionReason::kBlockedRoute, "route-5C-8-0");
     }
   } else if (stage_ == StartupStage::kPlayerSetup) {
     if (editing_player_) {
@@ -522,25 +762,25 @@ std::vector<UiCommand> Application::acceptMenuItem(std::size_t item) {
     }
     if (item < 4) {
       editing_player_ = item;
-      pending_name_ = game_.playerSetups()[item].name;
+      pending_name_ = game_.playerSetups()[item].name.empty() ? "Player " + std::to_string(item + 1)
+                                                              : game_.playerSetups()[item].name;
       pending_type_ = game_.playerSetups()[item].kind;
       std::vector<UiCommand> commands;
       setScreen(ScreenId::kPlayerType, commands);
       return commands;
     }
-  } else if (stage_ == StartupStage::kPlayerTurn && item == 0) {
-    return {GameUiCommand{game::NextQuarter{}}};
   }
   return reject(RejectionReason::kInvalidRoute, "startup-selection");
 }
 
 void Application::clampSelection() noexcept {
-  const auto items =
-      menuFor(screen_, editing_player_.has_value(), old_game_available_);
-  if (items.empty()) {
+  const auto size = currentItems().size();
+  if (size == 0) {
     active_item_.reset();
-  } else if (!active_item_ || *active_item_ >= items.size()) {
-    active_item_ = items.size() - 1;
+  } else if (!active_item_) {
+    active_item_ = 0;
+  } else if (*active_item_ >= size) {
+    active_item_ = size - 1;
   }
 }
 

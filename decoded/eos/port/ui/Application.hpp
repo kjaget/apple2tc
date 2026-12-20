@@ -8,6 +8,7 @@
 
 #include "../game/Controller.hpp"
 #include "../ports/Input.hpp"
+#include "GameplayMenus.hpp"
 #include "ViewModel.hpp"
 
 namespace eos::ui {
@@ -61,9 +62,18 @@ struct NameEdited {
   std::string value;
 };
 
-using UiEvent =
-    std::variant<DisplayModeChanged, ScreenChanged, SelectionChanged,
-                 NameEdited, RejectedCommand>;
+// The player chose Save Game / Restart; the host carries them out.
+struct SaveRequested {};
+struct RestartRequested {};
+
+using UiEvent = std::variant<
+    DisplayModeChanged,
+    ScreenChanged,
+    SelectionChanged,
+    NameEdited,
+    RejectedCommand,
+    SaveRequested,
+    RestartRequested>;
 
 struct GameUiCommand {
   game::Command command;
@@ -71,6 +81,8 @@ struct GameUiCommand {
 
 using UiCommand = std::variant<GameUiCommand, UiEvent>;
 
+// A startup route, built from the kUiRoutes rows of the boot, title, mission,
+// player-setup and player-type scenes.
 struct StartupRoute {
   std::string id;
   std::string label;
@@ -101,6 +113,34 @@ class Application {
   [[nodiscard]] game::PlayerKind pendingType() const noexcept {
     return pending_type_;
   }
+  [[nodiscard]] GameplayScreen gameplayScreen() const noexcept {
+    return gameplay_;
+  }
+  [[nodiscard]] std::size_t page() const noexcept {
+    return page_;
+  }
+  [[nodiscard]] static GameplayRouteCount routeCount() {
+    return gameplayRouteCount();
+  }
+
+  // Generated-list text for the gameplay screens; empty until a host sets it.
+  void setCatalog(GameplayCatalog catalog);
+  // Shows a gameplay screen directly (a test, or a future host shortcut).
+  // Ignored outside the gameplay stages.
+  [[nodiscard]] std::vector<UiCommand> openGameplay(GameplayScreen screen);
+  // Pages through the screen's catalogue list; empty when there is no page.
+  [[nodiscard]] std::vector<UiCommand> pageNext();
+  [[nodiscard]] std::vector<UiCommand> pagePrevious();
+  // Operands of the LegalAction a gameplay menu item sends when accepted.
+  void setActionContext(
+      std::size_t player,
+      std::size_t subject,
+      std::size_t target,
+      std::size_t module,
+      std::size_t row = 0,
+      std::size_t column = 0) noexcept;
+  void setAmount(std::uint32_t amount_ticks) noexcept;
+  void setOption(std::uint8_t option) noexcept;
 
   // Names longer than this are rejected while a name is typed.
   static constexpr std::size_t kMaxNameLength = 18;
@@ -119,6 +159,16 @@ class Application {
   [[nodiscard]] std::vector<UiCommand> reject(
       RejectionReason reason, const std::string& route);
   [[nodiscard]] std::vector<UiCommand> acceptMenuItem(std::size_t item);
+  [[nodiscard]] std::vector<UiCommand> acceptGameplayItem(std::size_t item);
+  [[nodiscard]] std::vector<UiCommand> back();
+  void enterGameplay(GameplayScreen next, std::vector<UiCommand> &commands);
+  [[nodiscard]] bool inGameplay() const noexcept {
+    return stage_ == StartupStage::kPlayerTurn || stage_ == StartupStage::kComputerTurn ||
+        stage_ == StartupStage::kMissionEnd;
+  }
+  [[nodiscard]] GameplayMenu gameplayMenu() const;
+  [[nodiscard]] std::vector<MenuItem> currentItems() const;
+  [[nodiscard]] game::LegalAction makeAction(game::LegalActionKind kind) const noexcept;
   [[nodiscard]] std::vector<UiCommand> moveSelection(bool forward);
   [[nodiscard]] bool typingName() const noexcept {
     return stage_ == StartupStage::kPlayerSetup && editing_player_.has_value();
@@ -138,6 +188,19 @@ class Application {
   bool settlement_news_complete_{false};
   bool old_game_available_{false};
   std::optional<std::string> rejection_;
+  GameplayCatalog catalog_;
+  GameplayScreen gameplay_{GameplayScreen::kPlayers};
+  std::size_t page_{};
+  std::uint8_t quarter_seen_{};
+  std::size_t context_player_{};
+  std::size_t context_subject_{};
+  std::size_t context_target_{};
+  std::size_t context_module_{};
+  std::size_t context_row_{};
+  std::size_t context_column_{};
+  std::uint32_t amount_ticks_{};
+  std::uint8_t option_{};
+  std::optional<game::LegalActionKind> pending_trade_;
 };
 
 }  // namespace eos::ui

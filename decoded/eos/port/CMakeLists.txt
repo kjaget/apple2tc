@@ -6,8 +6,7 @@ add_library(eos-port-core STATIC
   app/Session.cpp
   ports/FileSaveStorage.cpp
   ui/Application.cpp
-  ui/StartupPresenter.cpp
-  ui/GamePresenter.cpp
+  ui/GameplayMenus.cpp
   model/Megacredits.cpp
   model/Rng.cpp
   state/State.cpp

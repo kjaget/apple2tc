@@ -17,6 +17,8 @@ constexpr ports::Tune kSelectionSound{73, 76};
 
 constexpr const char *kOldGameRoute = "route-5B-7-1";
 constexpr const char *kGameCommandRoute = "game-command";
+constexpr const char *kSaveRoute = "save-game";
+constexpr const char *kRestartRoute = "restart-game";
 
 }  // namespace
 
@@ -79,6 +81,15 @@ void Session::handle(const std::vector<ui::UiCommand> &commands) {
                   } else if constexpr (std::is_same_v<
                                            E, ui::SelectionChanged>) {
                     ports_.audio.play(kSelectionSound);
+                  } else if constexpr (std::is_same_v<E, ui::SaveRequested>) {
+                    if (!save()) {
+                      application_.commandRejected(ui::RejectionReason::kInvalidRoute, kSaveRoute);
+                    }
+                  } else if constexpr (std::is_same_v<E, ui::RestartRequested>) {
+                    if (!restart()) {
+                      application_.commandRejected(
+                          ui::RejectionReason::kInvalidRoute, kRestartRoute);
+                    }
                   }
                 },
                 value);
