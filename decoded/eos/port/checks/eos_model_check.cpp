@@ -1,3 +1,5 @@
+#include "../game/Game.hpp"
+#include "../game/settlement/Settlement.hpp"
 #include "../state/State.hpp"
 
 #include <array>
@@ -113,6 +115,34 @@ void rng_checks() {
   }
 }
 
+struct ModelRandomSource final : eos::model::RandomSource {
+  std::uint32_t next(std::uint32_t ceiling, const char *) override {
+    return random.draw(ceiling);
+  }
+  eos::model::Random random;
+};
+
+void seed_zero_check() {
+  // Seed 0 means no idle key polls, so the initial settlement starts from
+  // state 19 82 37 64 19 (rng.md 2). Only the settlement's own draws follow:
+  // replay them from the initial state and compare.
+  eos::game::Game game;
+  eos::game::NewGame request;
+  request.players[0] = {"one", eos::game::PlayerKind::kHuman};
+  request.players[1] = {"two", eos::game::PlayerKind::kComputer};
+  request.players[2] = {"three", eos::game::PlayerKind::kHuman};
+  request.players[3] = {"four", eos::game::PlayerKind::kComputer};
+  request.rng_seed = 0;
+  expect(game.startNewGame(request), "new game with seed 0 starts");
+  ModelRandomSource replay;
+  expect(replay.random.state() == eos::model::kInitialRngState,
+         "initial RNG state is 19 82 37 64 19");
+  eos::game::settlement::SettlementState settlement;
+  eos::game::settlement::SettlementService{}.settleQuarter(settlement, replay);
+  expect(game.state().random.state() == replay.random.state(),
+         "seed 0 starts the initial settlement from state 19 82 37 64 19");
+}
+
 void persistence_checks() {
   GameState original = eos::state::game_state_from_record(0);
   original.stations.push_back({eos::model::StationId(3),
@@ -168,6 +198,7 @@ void persistence_checks() {
 
 int main() {
   rng_checks();
+  seed_zero_check();
   money_checks();
   persistence_checks();
   if (failures != 0) {

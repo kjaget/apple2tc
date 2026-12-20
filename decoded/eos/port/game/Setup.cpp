@@ -19,16 +19,13 @@ bool validSetup(const PlayerSetup &setup) {
   });
 }
 
+// The EOS state is never reseeded; the only variety is how many key-poll
+// draws (ceiling 16, rng.md 3) happen before a rule draws.
 void seedRandom(eos::state::GameState &state, std::uint64_t seed) {
-  auto bytes = state.random.state();
-  std::uint64_t value = seed ^ UINT64_C(0x9e3779b97f4a7c15);
-  for (auto &byte : bytes) {
-    value ^= value << 13U;
-    value ^= value >> 7U;
-    value ^= value << 17U;
-    byte = static_cast<std::uint8_t>(value);
+  state.random.restore(eos::model::kInitialRngState);
+  for (std::uint64_t i = 0; i < seed % 65536U; ++i) {
+    (void)state.random.draw(16);
   }
-  state.random.restore(bytes);
 }
 
 void initializeStations(eos::state::GameState &state) {

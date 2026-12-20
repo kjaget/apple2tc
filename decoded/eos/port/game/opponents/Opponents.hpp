@@ -45,7 +45,7 @@ class LegalActionService {
 class OpponentPolicy {
  public:
   [[nodiscard]] PlayerAction choose_action(
-      std::size_t affordable_module, settlement::RuleRng &rng) const {
+      std::size_t affordable_module, eos::model::RandomSource &rng) const {
     PlayerAction action;
     if (rng.next(2, "opponent:legal-action") == 0) {
       action.kind = ActionKind::kPlaceModule;
@@ -70,7 +70,7 @@ class PlayerTurnService {
   [[nodiscard]] auto act_computer(
       State &state, finance::BankAccount account,
       const activities::LoadMissionCommand &command,
-      settlement::RuleRng &rng) const {
+      eos::model::RandomSource &rng) const {
     (void)policy_.choose_action(0, rng);
     return legal_.execute(state, account, command);
   }

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "../../model/RandomSource.hpp"
 #include "../events/Events.hpp"
 #include "../finance/Finance.hpp"
 
@@ -54,18 +55,12 @@ struct SettlementObserver {
   virtual void settlementStep(SettlementStep) {}
 };
 
-class RuleRng {
- public:
-  virtual ~RuleRng() = default;
-  virtual std::uint32_t next(std::uint32_t bound, const char *rule) = 0;
-};
-
 class SettlementService {
  public:
   explicit SettlementService(SettlementObserver *observer = nullptr) noexcept
       : observer_(observer) {}
 
-  void settleQuarter(SettlementState &state, RuleRng &rng) {
+  void settleQuarter(SettlementState &state, eos::model::RandomSource &rng) {
     accounts(state);
     stationBonuses(state);
     colonySupply(state);
@@ -116,7 +111,7 @@ class SettlementService {
   void missionPoints(SettlementState &) {
     runMarker(SettlementStep::kMissionPoints);
   }
-  void technologies(SettlementState &state, RuleRng &rng) {
+  void technologies(SettlementState &state, eos::model::RandomSource &rng) {
     runMarker(SettlementStep::kTechnologies);
     for (std::size_t i = 0; i < 4; ++i) {
       (void)rng.next(96, "technologies:event");
@@ -130,28 +125,28 @@ class SettlementService {
     runMarker(SettlementStep::kUsePercent);
   }
   void income(SettlementState &) { runMarker(SettlementStep::kIncome); }
-  void researchRolls(SettlementState &, RuleRng &) {
+  void researchRolls(SettlementState &, eos::model::RandomSource &) {
     runMarker(SettlementStep::kResearchRolls);
   }
-  void technologyLevels(SettlementState &state, RuleRng &rng) {
+  void technologyLevels(SettlementState &state, eos::model::RandomSource &rng) {
     runMarker(SettlementStep::kTechnologyLevels);
     (void)rng.next(16, "technology-levels:news-technology");
     (void)rng.next(4, "technology-levels:news-player");
     (void)state;
   }
-  void sponsors(SettlementState &state, RuleRng &rng) {
+  void sponsors(SettlementState &state, eos::model::RandomSource &rng) {
     runMarker(SettlementStep::kSponsors);
     for (std::size_t p = 0; p < state.players.size(); ++p) {
       (void)rng.next(16, "sponsors:technology");
     }
   }
-  void upkeep(SettlementState &, RuleRng &) {
+  void upkeep(SettlementState &, eos::model::RandomSource &) {
     runMarker(SettlementStep::kUpkeep);
   }
-  void priceRises(SettlementState &, RuleRng &) {
+  void priceRises(SettlementState &, eos::model::RandomSource &) {
     runMarker(SettlementStep::kPriceRises);
   }
-  void advanceAndDeliveries(SettlementState &state, RuleRng &rng) {
+  void advanceAndDeliveries(SettlementState &state, eos::model::RandomSource &rng) {
     runMarker(SettlementStep::kAdvanceAndDeliveries);
     ++state.quarter;
     (void)rng.next(20, "deliveries:news-record");

@@ -18,6 +18,12 @@ target_include_directories(eos-vector-check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_executable(eos-model-check
   eos_model_check.cpp
+  ../game/Game.cpp
+  ../game/Controller.cpp
+  ../game/Setup.cpp
+  ../game/Turn.cpp
+  ../game/finance/Finance.cpp
+  ../game/construction/Construction.cpp
   ../model/Megacredits.cpp
   ../model/Rng.cpp
   ../state/State.cpp

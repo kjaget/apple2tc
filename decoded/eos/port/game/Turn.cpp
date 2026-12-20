@@ -61,28 +61,11 @@ void putAccount(Player &p, const finance::BankAccount &value) {
   write32(p, kLoans, value.loans.ticks());
 }
 
-class StateRng final : public settlement::RuleRng {
+class StateRng final : public eos::model::RandomSource {
  public:
   explicit StateRng(GameState &state) : state_(state) {}
-  std::uint32_t next(std::uint32_t bound, const char *) override {
-    if (bound == 0) return 0;
-    auto bytes = state_.random.state();
-    std::uint64_t value = UINT64_C(0xcbf29ce484222325);
-    for (const auto byte : bytes) {
-      value = (value ^ byte) * UINT64_C(0x100000001b3);
-    }
-    value ^= value << 13U;
-    value ^= value >> 7U;
-    value ^= value << 17U;
-    const auto result = static_cast<std::uint32_t>(value % bound);
-    for (auto &byte : bytes) {
-      value ^= value << 13U;
-      value ^= value >> 7U;
-      value ^= value << 17U;
-      byte = static_cast<std::uint8_t>(value);
-    }
-    state_.random.restore(bytes);
-    return result;
+  std::uint32_t next(std::uint32_t ceiling, const char *) override {
+    return state_.random.draw(ceiling);
   }
 
  private:

@@ -220,7 +220,7 @@ bool check_settlement_row(const Row &row) {
   player.account.cash = money(little_u32(input, 1));
   player.account.savings = money(little_u32(input, 5));
   player.account.loans = money(little_u32(input, 9));
-  struct NoDrawRng final : settlement::RuleRng {
+  struct NoDrawRng final : eos::model::RandomSource {
     std::uint32_t next(std::uint32_t, const char *) override { return 0; }
   } rng;
   settlement::SettlementService service;
@@ -346,7 +346,7 @@ class TraceObserver final : public settlement::SettlementObserver {
   std::vector<settlement::SettlementStep> steps;
 };
 
-struct CheckingRng final : public settlement::RuleRng {
+struct CheckingRng final : public eos::model::RandomSource {
   std::uint32_t next(std::uint32_t bound, const char *rule) override {
     ++draws;
     expected_rule = std::string(rule);
