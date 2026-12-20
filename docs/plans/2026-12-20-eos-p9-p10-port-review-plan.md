@@ -951,6 +951,8 @@ name; `$PORT/CMakeLists.txt`.
    header), leaving the declaration. Keep templates and accessors of 3 lines
    or fewer. Add new `.cpp` files to `eos-port-core`.
 2. Change no logic, name or signature.
+3. (Added at wave 7.) Skip the rows on `ports/Scene.hpp`: T22 deletes that
+   header (D9). List them in the report as skipped.
 
 **Checks:** before the change, copy `cmake-build-debug/eos-check-logs/*.log` from a fresh
 `run-checks.sh cmake-build-debug` to `$WORK/T20-before/`; after it, run again;
