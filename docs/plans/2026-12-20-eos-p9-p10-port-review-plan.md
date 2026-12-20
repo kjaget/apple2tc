@@ -1259,7 +1259,7 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
 
 ## Run state (coordinator)
 
-Updated 2026-12-20, after Q2 answered (D11, D12; T24 added).
+Updated 2026-12-20, after wave 7: T23, T20 merged.
 
 Memory rules (from the user, mandatory, every resume): every build, check,
 emulator run inside `systemd-run --user --scope -q -p MemoryMax=<N>G -p
@@ -1270,12 +1270,10 @@ what holds it). Rule 13 in section 2 carries this into every prompt; each
 task's facts file names its cap.
 
 Waves: 1 (T0-T7), 2 (T8, T11), 3 (T9, T10, T12, T14) at d171967, 4 (T13,
-T16, T17) at 54c226e, 5 (T15, T18) at cf047eb, 6 (T19) at aa9a167
-(`$WORK/wave6-suite.log`): suite Success!, run-checks 14/14.
-Remaining: 7 T23 + T20 (no shared files), 8 T24 (after T23: shares
-GameplayMenus.cpp), 9 T21, 10 T22 (D9).
-Next: launch wave 7: T23 (relaunch in ../p9p10-r-wt/t23 reset to the tip)
-and T20, 14G each.
+T16, T17) at 54c226e, 5 (T15, T18) at cf047eb, 6 (T19) at aa9a167, 7 (T23,
+T20) at 8d79769 (`$WORK/wave7-suite.log`): suite Success!, run-checks 14/14.
+Remaining: 8 T24 (alone, 28G), 9 T21, 10 T22 (D9).
+Next: launch wave 8: T24 in ../p9p10-r-wt/t24 (facts in $WORK/facts/t24.md).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1288,58 +1286,14 @@ and T20, 14G each.
 | T14 | merged | d171967 | GameConstants.hpp; 88 literals `unexplained: GAM-24` |
 | T16 | merged | f05f123 | SettlementReport: 1 implemented, 4 placeholder, 9 blocked |
 | T17 | merged | 54c226e | name_text on 6 record structs; mission text bytes left (mixed) |
-| T15 | merged, partial (Q1, now T23) | bb87c4e | label column: 100/274 rows labelled; caption literals in ui/ 26 -> 10; text-page hashes boot/title/display-question/Players-Main regenerated |
+| T15 | merged, partial (finished by T23) | bb87c4e | label column; text-page hashes boot/title/display-question/Players-Main regenerated |
 | T18 | merged | cf047eb | named accessors; PlanetId enum class (9); vectors/save-before-t18.bin 39248 bytes (v1) |
-| T19 | merged | 5e7854d, aa9a167 | save v2.0: play written first, definitions resolved from play.mission, 4 provenance members removed from GameState; v1 rejected (kIncompatibleMajorVersion, state unchanged); blob of game_state_from_record(0): 38853 B v1 -> 2996 B v2; `$REV/state-ownership.md` (no obsolete members); coordinator sent it back once (rule 3): T18 accessor assertions restored as a v2 round trip (`accessor_round_trip_check`), goal_a/b now asserted against resolved definitions |
-| T23 | relaunch (Q2 answered) | - | ui-routes.tsv 274 rows before |
-| T20, T24, T21, T22 | not started | - | |
+| T19 | merged | 5e7854d, aa9a167 | save v2.0; v1 rejected; blob 38853 B v1 -> 2996 B v2; `$REV/state-ownership.md`; accessor_round_trip_check |
+| T23 | merged | 3b6d1c4 | ui-routes.tsv 274 -> 299 (25 rows: 11 inferred from notes, 14 `hypothesis` port rows `route-port-<scene>-<n>`); new commands `restart`, `title`; exit rows use `submenu` not `back` (Esc stays rejected there, as before); captions changed: Exit Profile/StnSum/IncSum, Leave ModSum, Exit Lib, Exit News; no expected value changed; namedItems/library() removed |
+| T20 | merged, partial | 8d79769 | 21 of 33 rf-08 rows moved (8 new .cpp incl. ports/Input.cpp holding SelectionInput::accept, which T22 deletes); not moved: Scene.hpp 3 (D9), model/Megacredits.hpp 8 (constexpr: moving changes the signature; T21 `wontfix: constexpr` needs the user, else `open`), Settlement row INV at old line 163 (no matching body now); not in inventory: SettlementReport::count, statusOf (constexpr), Construction.hpp:88 find_module_role; repo .clang-format does not match the code (T20 reverted a clang-format pass) |
+| T24 | not started | - | |
+| T21, T22 | not started | - | |
 
-Worktrees and scratch: ../p9p10-r-wt/t23 (clean, at 09430d4) kept for the
-relaunch; t19 removed. `$WORK/facts/`, `$WORK/prompts/`, `$WORK/baseline.txt`.
+Worktrees and scratch: none in use. `$WORK/facts/`, `$WORK/prompts/`,
+`$WORK/baseline.txt`, `$WORK/T20-before/`.
 
-### Q2: T23 found no note quoting captions for 6 of the 10 menus
-What happened: T23 (added for Q1 option a) grepped `manual-rules.md` and
-`scenes-*.md` for each caption and stopped at its step 2 before changing
-anything. Notes quote captions for: Trade Cash ("Trade Now", "Leave
-Trading", scenes-activities.md ## 6C, lines 190-198); Mission Profile "Exit
-Profile" (scenes-start.md:129,134); Income Summary "Exit IncSum"
-(:195,200); Station Summary "Exit StnSum" (:418,425); Module Summary "Leave
-ModSum" (:439,442); library screens "Exit Lib" (:362, ### 70); News "Exit
-News" (:236,247; the note's hypothesis is that it goes to the Tools menu,
-the port goes to Players). No note quotes: Station Grid items (Station
-Class, Place Module, Life and Power, Tools Menu; screen 41 note describes
-only the 12x12 grid; nearest are Tools-menu captions "Class", "Place Mod",
-"Life/Pwr"); Commerce items (scenes-start.md:290-299 shows Commerce opening
-screens 50 and 37, no captions; Goodies rows already carry "Trade Mods",
-"Trade Tech", "Trade Cash", "EOS Bank"); World fallback "World" (## 36
-quotes only "New Planet" and world names); Trade Result "Commerce";
-Settlement "News" (no Settlement screen in notes); Mission End "Restart",
-"Title" (no such screen in notes; "Restart" only in playability.md prose).
-Station Grid, Commerce, World fallback, Trade Result, Settlement and Mission
-End look like port-invented menus (screens the original does not have as
-menus), not untranscribed captions.
-Evidence: T23 report (this entry); `grep -n 'Exit Lib\|Exit News\|Trade Now'
-decoded/eos/kb/notes/scenes-*.md`; `decoded/eos/port/ui/GameplayMenus.cpp`
-:254, :292, :308, :341, :366, :368.
-Options:
-a) T23 adds rows only for the 7 quoted menus (labels from notes; News keeps
-   to_scene players, with the note's Tools hypothesis in evidence). The 6
-   port-invented menus get rows with label from the port's current caption,
-   confidence `hypothesis`, evidence `port: GameplayMenus.cpp:<line>
-   (no original menu)`, so no literal stays in ui/ and the source of each
-   caption is explicit. T21 expects zero literals.
-b) As a), but the 6 port menus keep `namedItems` literals with a comment
-   naming them as port-only; T21 lists them as `open: port-only menus`; the
-   exit criterion "no route literal in ui/" is met only for original menus.
-c) As a), but the 6 port menus are re-mapped onto existing original captions
-   where one fits (Commerce items -> Goodies captions "Trade Mods" etc.,
-   Station Grid -> Tools captions "Class", "Place Mod", "Life/Pwr"), and only
-   the rest (World, Commerce in Trade Result, Settlement, Mission End) use a).
-Recommendation: a) — it removes every literal, keeps the KB honest by marking
-the port-invented rows `hypothesis` with port evidence, and changes nothing
-visible for those 6 menus. c) is a reasonable variant if the user prefers
-original wording, but it guesses that the original reused those captions.
-Answer: (a) (user, 2026-12-20). News keeps the port's destination (Players);
-the row notes the KB's Tools guess for playtesting. Screen titles: new task
-T24 after T23, before T21; T21 counts title literals too. Folded in as D11,
-D12, T23 step 2, T24, T21 step 5.
