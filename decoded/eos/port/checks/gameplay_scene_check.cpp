@@ -1,5 +1,5 @@
-#include <cassert>
 #include <string>
+#include "Require.hpp"
 
 #include "../ui/GamePresenter.hpp"
 
@@ -26,10 +26,10 @@ void requireViewRedraw(eos::ui::GamePresenter& presenter,
   presenter.setAmount(1);
   const bool accepted = presenter.select(0);
   auto after = presenter.view().gameStateSummary;
-  assert(after.has_value());
-  assert(before == after || accepted);
+  EOS_REQUIRE(after.has_value());
+  EOS_REQUIRE(before == after || accepted);
   if (!accepted) {
-    assert(presenter.rejection().has_value());
+    EOS_REQUIRE(presenter.rejection().has_value());
   }
   (void)action;
 }
@@ -38,7 +38,7 @@ void requireViewRedraw(eos::ui::GamePresenter& presenter,
 
 int main() {
   eos::game::Controller controller;
-  assert(controller.newGame(newGame()));
+  EOS_REQUIRE(controller.newGame(newGame()));
 
   eos::ui::GameplayCatalog catalog;
   catalog.classes = {"Free Form"};
@@ -49,8 +49,8 @@ int main() {
 
   eos::ui::GamePresenter presenter(controller, catalog);
   presenter.afterSetup();
-  assert(presenter.view().screen == eos::ui::ScreenId::kPlayerTurn);
-  assert(presenter.view().title == "Players");
+  EOS_REQUIRE(presenter.view().screen == eos::ui::ScreenId::kPlayerTurn);
+  EOS_REQUIRE(presenter.view().title == "Players");
 
   // Twelve P8 top-level routes: the Players/Main route expands to each Tools,
   // Goodies and View destination and every one produces a view.
@@ -58,18 +58,18 @@ int main() {
   const auto tools = presenter.view().selectableItems;
   for (std::size_t i = 0; i < tools.size(); ++i) {
     presenter.open(eos::ui::GameplayScreen::kTools);
-    assert(presenter.select(i));
-    assert(!presenter.view().title.empty());
+    EOS_REQUIRE(presenter.select(i));
+    EOS_REQUIRE(!presenter.view().title.empty());
   }
   presenter.open(eos::ui::GameplayScreen::kGoodies);
   for (std::size_t i = 0; i < presenter.view().selectableItems.size(); ++i) {
     presenter.open(eos::ui::GameplayScreen::kGoodies);
-    assert(presenter.select(i));
+    EOS_REQUIRE(presenter.select(i));
   }
   presenter.open(eos::ui::GameplayScreen::kView);
   for (std::size_t i = 0; i < presenter.view().selectableItems.size(); ++i) {
     presenter.open(eos::ui::GameplayScreen::kView);
-    assert(presenter.select(i));
+    EOS_REQUIRE(presenter.select(i));
   }
 
   requireViewRedraw(presenter, eos::ui::GameplayScreen::kStationPlacement,
@@ -91,14 +91,14 @@ int main() {
 
   // Paging never manufactures state and uses only generated catalogue order.
   presenter.open(eos::ui::GameplayScreen::kModuleList);
-  assert(presenter.view().selectableItems.front().label == "Command");
+  EOS_REQUIRE(presenter.view().selectableItems.front().label == "Command");
 
   // The Next Quarter bridge remains a semantic controller command; the view
   // then derives News/Mission End from phase and returns to Players on continue.
   presenter.open(eos::ui::GameplayScreen::kPlayers);
-  assert(presenter.select(presenter.view().selectableItems.size() - 1));
-  assert(presenter.screen() == eos::ui::GameplayScreen::kNews);
-  assert(presenter.view().gameStateSummary.has_value());
+  EOS_REQUIRE(presenter.select(presenter.view().selectableItems.size() - 1));
+  EOS_REQUIRE(presenter.screen() == eos::ui::GameplayScreen::kNews);
+  EOS_REQUIRE(presenter.view().gameStateSummary.has_value());
 
   return 0;
 }

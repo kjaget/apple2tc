@@ -1,6 +1,6 @@
 #include <array>
 #include <algorithm>
-#include <cassert>
+#include "Require.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -132,21 +132,21 @@ void checkSceneCases() {
        "observed", "screens.tsv screen_77 path"},
   }};
 
-  assert(recordings.size() == 8);
-  assert(routes.size() == 12);
+  EOS_REQUIRE(recordings.size() == 8);
+  EOS_REQUIRE(routes.size() == 12);
   for (const auto &test : recordings) {
     eos::ports::SceneState state;
     apply(state, test);
-    assert(state.scene == test.scene);
-    assert(state.slots.size() == test.slots.size());
-    assert(test.confidence && test.evidence);
+    EOS_REQUIRE(state.scene == test.scene);
+    EOS_REQUIRE(state.slots.size() == test.slots.size());
+    EOS_REQUIRE(test.confidence && test.evidence);
   }
   for (const auto &test : routes) {
     eos::ports::SceneState state;
     apply(state, test);
-    assert(state.scene == test.scene);
-    assert(state.slots.size() == test.slots.size());
-    assert(test.confidence && test.evidence);
+    EOS_REQUIRE(state.scene == test.scene);
+    EOS_REQUIRE(state.slots.size() == test.slots.size());
+    EOS_REQUIRE(test.confidence && test.evidence);
   }
 }
 
@@ -172,11 +172,11 @@ void checkTimingParity() {
   normal.pause(std::chrono::milliseconds{25});
   second.apply(select);
 
-  assert(first.scene == second.scene);
-  assert(first.slots.size() == second.slots.size());
-  assert(first.selection && second.selection);
-  assert(first.selection->slot == second.selection->slot);
-  assert(first.selection->cell == second.selection->cell);
+  EOS_REQUIRE(first.scene == second.scene);
+  EOS_REQUIRE(first.slots.size() == second.slots.size());
+  EOS_REQUIRE(first.selection && second.selection);
+  EOS_REQUIRE(first.selection->slot == second.selection->slot);
+  EOS_REQUIRE(first.selection->cell == second.selection->cell);
 }
 
 void checkIdleRun() {
@@ -187,12 +187,12 @@ void checkIdleRun() {
   host.setClock(std::move(clock));
   host.setAudio(std::make_unique<eos::ports::NoAudio>());
   init_emulated();
-  assert(host.scene().scene == eos::ports::Scene::kTitle);
-  assert(host.scene().title == "EARTH ORBIT STATIONS");
-  assert(a2_io_get_vidmode(a2host_io()) == A2_VIDMODE_HGR);
-  assert(!a2_io_is_vidmode_mixed(a2host_io()));
+  EOS_REQUIRE(host.scene().scene == eos::ports::Scene::kTitle);
+  EOS_REQUIRE(host.scene().title == "EARTH ORBIT STATIONS");
+  EOS_REQUIRE(a2_io_get_vidmode(a2host_io()) == A2_VIDMODE_HGR);
+  EOS_REQUIRE(!a2_io_is_vidmode_mixed(a2host_io()));
   // Original a2run snapshots: EA splash at frame 225 and shuttle at frame 900.
-  assert(pageHash(host.hiresPage(0), 0x2000) == UINT64_C(0x3b2d9358aa8fe0a3));
+  EOS_REQUIRE(pageHash(host.hiresPage(0), 0x2000) == UINT64_C(0x3b2d9358aa8fe0a3));
   auto rendered = std::make_unique<a2_screen>();
   apple2_render_hgr_screen_mode(host.hiresPage(0), host.textPage(0),
                                 rendered.get(), 0, false, A2_HGR_COLOR);
@@ -205,33 +205,33 @@ void checkIdleRun() {
       white += pixel.r == 255 && pixel.g == 255 && pixel.b == 255;
     }
   }
-  assert(blue > 0 && white > 0);
+  EOS_REQUIRE(blue > 0 && white > 0);
   host.input(eos::a2::originalApple2Key('G'));
-  assert(host.application().stage() == eos::ui::StartupStage::kBoot);
+  EOS_REQUIRE(host.application().stage() == eos::ui::StartupStage::kBoot);
   const auto before = checkpoint(host.controller().game());
   const auto events = host.events();
   run_emulated(17050);
   time->pause(std::chrono::milliseconds{2999});
   run_emulated(17050);
-  assert(host.application().stage() == eos::ui::StartupStage::kBoot);
-  assert(pageHash(host.hiresPage(0), 0x2000) == UINT64_C(0x3b2d9358aa8fe0a3));
+  EOS_REQUIRE(host.application().stage() == eos::ui::StartupStage::kBoot);
+  EOS_REQUIRE(pageHash(host.hiresPage(0), 0x2000) == UINT64_C(0x3b2d9358aa8fe0a3));
   time->pause(std::chrono::milliseconds{1});
   run_emulated(17050);
-  assert(host.application().stage() == eos::ui::StartupStage::kOpening);
-  assert(a2_io_get_vidmode(a2host_io()) == A2_VIDMODE_HGR);
-  assert(!a2_io_is_vidmode_mixed(a2host_io()));
-  assert(pageHash(host.hiresPage(0), 0x2000) == UINT64_C(0x847c6931b14d2cb0));
+  EOS_REQUIRE(host.application().stage() == eos::ui::StartupStage::kOpening);
+  EOS_REQUIRE(a2_io_get_vidmode(a2host_io()) == A2_VIDMODE_HGR);
+  EOS_REQUIRE(!a2_io_is_vidmode_mixed(a2host_io()));
+  EOS_REQUIRE(pageHash(host.hiresPage(0), 0x2000) == UINT64_C(0x847c6931b14d2cb0));
   time->pause(std::chrono::milliseconds{15999});
   run_emulated(17050);
-  assert(host.application().stage() == eos::ui::StartupStage::kOpening);
+  EOS_REQUIRE(host.application().stage() == eos::ui::StartupStage::kOpening);
   time->pause(std::chrono::milliseconds{1});
   run_emulated(17050);
-  assert(host.application().stage() == eos::ui::StartupStage::kDisplayMode);
-  assert(a2_io_get_vidmode(a2host_io()) == A2_VIDMODE_TEXT);
+  EOS_REQUIRE(host.application().stage() == eos::ui::StartupStage::kDisplayMode);
+  EOS_REQUIRE(a2_io_get_vidmode(a2host_io()) == A2_VIDMODE_TEXT);
   host.input(eos::a2::originalApple2Key('C'));
-  assert(host.application().stage() == eos::ui::StartupStage::kTitleMenu);
-  assert(checkpoint(host.controller().game()) == before);
-  assert(host.events() == events);
+  EOS_REQUIRE(host.application().stage() == eos::ui::StartupStage::kTitleMenu);
+  EOS_REQUIRE(checkpoint(host.controller().game()) == before);
+  EOS_REQUIRE(host.events() == events);
 }
 
 void checkInputParity() {
@@ -247,9 +247,9 @@ void checkInputParity() {
   keyboardInput.input(
       eos::ports::KeyEvent{eos::ports::Key::kReturn, 0});
   pointerInput.input(eos::ports::PointerEvent{{7, 1}});
-  assert(keyboard.selection && pointer.selection);
-  assert(keyboard.selection->slot == pointer.selection->slot);
-  assert(keyboard.selection->cell == pointer.selection->cell);
+  EOS_REQUIRE(keyboard.selection && pointer.selection);
+  EOS_REQUIRE(keyboard.selection->slot == pointer.selection->slot);
+  EOS_REQUIRE(keyboard.selection->cell == pointer.selection->cell);
 }
 
 void checkAudioParity() {
@@ -263,9 +263,9 @@ void checkAudioParity() {
     normal.play(event);
     silent.play(event);
   }
-  assert(normal.events().size() == events.size());
-  assert(std::get<eos::ports::Tone>(normal.events()[0]).count == 128);
-  assert(std::get<eos::ports::Tune>(normal.events()[1]).voice1 == 73);
+  EOS_REQUIRE(normal.events().size() == events.size());
+  EOS_REQUIRE(std::get<eos::ports::Tone>(normal.events()[0]).count == 128);
+  EOS_REQUIRE(std::get<eos::ports::Tune>(normal.events()[1]).voice1 == 73);
 }
 
 std::uint64_t gameSummary(const eos::game::Game &game) {
@@ -291,15 +291,15 @@ std::pair<std::uint64_t, eos::ui::ScreenId> replayLaunch() {
   run_emulated(0);
   host.input(eos::a2::originalApple2Key('G'));
   host.input(eos::a2::originalApple2Key('C'));
-  assert(host.application().screen() == eos::ui::ScreenId::kTitleMenu);
-  assert(host.application().view().selectableItems.size() == 1);
+  EOS_REQUIRE(host.application().screen() == eos::ui::ScreenId::kTitleMenu);
+  EOS_REQUIRE(host.application().view().selectableItems.size() == 1);
   return {gameSummary(host.controller().game()), host.application().screen()};
 }
 
 void checkHostInputReplay() {
   const auto first = replayLaunch();
   const auto second = replayLaunch();
-  assert(first == second);
+  EOS_REQUIRE(first == second);
 }
 
 eos::game::NewGame playableRequest() {
@@ -321,30 +321,30 @@ void checkSaveLoadRestart() {
   auto &host = eos::a2::A2HostState::instance();
   host.setSaveStorage(std::make_unique<eos::ports::MemorySaveStorage>());
   init_emulated();
-  assert(host.controller().newGame(playableRequest()));
+  EOS_REQUIRE(host.controller().newGame(playableRequest()));
   host.application().syncFromGame();
-  assert(host.saveGame());
+  EOS_REQUIRE(host.saveGame());
   const auto expected = host.controller().save();
-  assert(static_cast<bool>(expected));
+  EOS_REQUIRE(static_cast<bool>(expected));
   const auto expectedScreen = host.application().screen();
 
-  assert(host.controller().process(eos::game::NextQuarter{}));
-  assert(host.loadGame());
-  assert(host.controller().save().blob == expected.blob);
-  assert(host.application().screen() == expectedScreen);
+  EOS_REQUIRE(host.controller().process(eos::game::NextQuarter{}));
+  EOS_REQUIRE(host.loadGame());
+  EOS_REQUIRE(host.controller().save().blob == expected.blob);
+  EOS_REQUIRE(host.application().screen() == expectedScreen);
 
-  assert(host.controller().process(eos::game::NextQuarter{}));
-  assert(host.restartGame());
-  assert(host.controller().save().blob == expected.blob);
-  assert(host.application().screen() == expectedScreen);
+  EOS_REQUIRE(host.controller().process(eos::game::NextQuarter{}));
+  EOS_REQUIRE(host.restartGame());
+  EOS_REQUIRE(host.controller().save().blob == expected.blob);
+  EOS_REQUIRE(host.application().screen() == expectedScreen);
 
   std::uint8_t *serialized = nullptr;
   std::size_t serializedLength = 0;
-  assert(engine_save_state(&serialized, &serializedLength) == nullptr);
-  assert(serialized && serializedLength);
+  EOS_REQUIRE(engine_save_state(&serialized, &serializedLength) == nullptr);
+  EOS_REQUIRE(serialized && serializedLength);
   const auto before = host.controller().save().blob;
-  assert(engine_load_state(serialized, 3) != nullptr);
-  assert(host.controller().save().blob == before);
+  EOS_REQUIRE(engine_load_state(serialized, 3) != nullptr);
+  EOS_REQUIRE(host.controller().save().blob == before);
   auto clock = std::make_unique<eos::ports::ImmediateClock>();
   auto *time = clock.get();
   host.setClock(std::move(clock));
@@ -354,9 +354,9 @@ void checkSaveLoadRestart() {
   run_emulated(0);
   host.input(eos::a2::originalApple2Key('G'));
   host.input(eos::a2::originalApple2Key('C'));
-  assert(host.application().view().selectableItems.size() == 2);
-  assert(host.loadGame());
-  assert(host.controller().save().blob == before);
+  EOS_REQUIRE(host.application().view().selectableItems.size() == 2);
+  EOS_REQUIRE(host.loadGame());
+  EOS_REQUIRE(host.controller().save().blob == before);
   std::free(serialized);
 }
 
@@ -366,9 +366,9 @@ void checkFileSaveVersion() {
   std::filesystem::remove_all(directory);
   eos::ports::FileSaveStorage storage(directory, 1);
   const eos::ports::StateBlob expected{1, 2, 3, 4};
-  assert(storage.write(expected).ok);
+  EOS_REQUIRE(storage.write(expected).ok);
   eos::ports::StateBlob actual;
-  assert(storage.read(actual).ok && actual == expected);
+  EOS_REQUIRE(storage.read(actual).ok && actual == expected);
   {
     std::fstream file(storage.path(),
                       std::ios::binary | std::ios::in | std::ios::out);
@@ -376,8 +376,8 @@ void checkFileSaveVersion() {
     const char incompatible = 2;
     file.write(&incompatible, 1);
   }
-  assert(!storage.read(actual).ok);
-  assert(actual == expected);
+  EOS_REQUIRE(!storage.read(actual).ok);
+  EOS_REQUIRE(actual == expected);
   std::filesystem::remove_all(directory);
 }
 

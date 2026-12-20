@@ -1,8 +1,8 @@
 #include "../ui/Application.hpp"
 
-#include <cassert>
 #include <type_traits>
 #include <variant>
+#include "Require.hpp"
 
 namespace {
 
@@ -44,13 +44,13 @@ void assertEquivalentViews(const eos::game::Game& game) {
   }
   const auto firstView = first.view();
   const auto secondView = second.view();
-  assert(firstView.screen == secondView.screen);
-  assert(firstView.displayMode == secondView.displayMode);
-  assert(firstView.title == secondView.title);
-  assert(firstView.textRows == secondView.textRows);
-  assert(firstView.selectableItems.size() == secondView.selectableItems.size());
-  assert(firstView.activeItem == secondView.activeItem);
-  assert(firstView.gameStateSummary == secondView.gameStateSummary);
+  EOS_REQUIRE(firstView.screen == secondView.screen);
+  EOS_REQUIRE(firstView.displayMode == secondView.displayMode);
+  EOS_REQUIRE(firstView.title == secondView.title);
+  EOS_REQUIRE(firstView.textRows == secondView.textRows);
+  EOS_REQUIRE(firstView.selectableItems.size() == secondView.selectableItems.size());
+  EOS_REQUIRE(firstView.activeItem == secondView.activeItem);
+  EOS_REQUIRE(firstView.gameStateSummary == secondView.gameStateSummary);
 }
 
 }  // namespace
@@ -60,36 +60,36 @@ int main() {
   eos::game::Game game;
 
   const auto& routes = eos::ui::startupRoutes();
-  assert(routes.size() == 19);
+  EOS_REQUIRE(routes.size() == 19);
   for (const auto& route : routes) {
-    assert(!route.id.empty());
-    assert(!route.label.empty());
-    assert(route.blocked == (route.to == ScreenId::kBlocked));
+    EOS_REQUIRE(!route.id.empty());
+    EOS_REQUIRE(!route.label.empty());
+    EOS_REQUIRE(route.blocked == (route.to == ScreenId::kBlocked));
   }
 
   assertEquivalentViews(game);
   Application app{game};
-  assert(app.stage() == StartupStage::kBoot);
+  EOS_REQUIRE(app.stage() == StartupStage::kBoot);
   app.tick(0);
   app.tick(3000);
-  assert(app.stage() == StartupStage::kOpening);
+  EOS_REQUIRE(app.stage() == StartupStage::kOpening);
   app.input(key(eos::ports::Key::kReturn));
-  assert(app.stage() == StartupStage::kDisplayMode);
+  EOS_REQUIRE(app.stage() == StartupStage::kDisplayMode);
   app.input(key(eos::ports::Key::kCharacter, 'C'));
-  assert(app.displayMode() == DisplayMode::kColor);
-  assert(app.stage() == StartupStage::kTitleMenu);
-  assert(app.input(key(eos::ports::Key::kReturn)).size() == 2);
-  assert(app.stage() == StartupStage::kMissionChoice);
+  EOS_REQUIRE(app.displayMode() == DisplayMode::kColor);
+  EOS_REQUIRE(app.stage() == StartupStage::kTitleMenu);
+  EOS_REQUIRE(app.input(key(eos::ports::Key::kReturn)).size() == 2);
+  EOS_REQUIRE(app.stage() == StartupStage::kMissionChoice);
 
   app.input(key(eos::ports::Key::kDown));
   app.input(key(eos::ports::Key::kReturn));
-  assert(app.stage() == StartupStage::kMissionLoading);
+  EOS_REQUIRE(app.stage() == StartupStage::kMissionLoading);
   app.tick(10);
-  assert(app.stage() == StartupStage::kMissionProfile);
+  EOS_REQUIRE(app.stage() == StartupStage::kMissionProfile);
   app.tick(89);
-  assert(app.stage() == StartupStage::kMissionProfile);
+  EOS_REQUIRE(app.stage() == StartupStage::kMissionProfile);
   app.tick(90);
-  assert(app.stage() == StartupStage::kPlayerSetup);
+  EOS_REQUIRE(app.stage() == StartupStage::kPlayerSetup);
 
   Application blockedOldGame{game};
   blockedOldGame.tick(0);
@@ -98,8 +98,8 @@ int main() {
   blockedOldGame.input(key(eos::ports::Key::kCharacter, 'B'));
   blockedOldGame.input(key(eos::ports::Key::kDown));
   const auto oldGame = blockedOldGame.input(key(eos::ports::Key::kReturn));
-  assert(!hasGameCommand(oldGame));
-  assert(std::holds_alternative<eos::ui::UiEvent>(oldGame.front()));
+  EOS_REQUIRE(!hasGameCommand(oldGame));
+  EOS_REQUIRE(std::holds_alternative<eos::ui::UiEvent>(oldGame.front()));
 
   Application blockedMission{game};
   blockedMission.tick(0);
@@ -111,8 +111,8 @@ int main() {
     blockedMission.input(key(eos::ports::Key::kDown));
   }
   const auto diskRoute = blockedMission.input(key(eos::ports::Key::kReturn));
-  assert(!hasGameCommand(diskRoute));
-  assert(std::holds_alternative<eos::ui::UiEvent>(diskRoute.front()));
+  EOS_REQUIRE(!hasGameCommand(diskRoute));
+  EOS_REQUIRE(std::holds_alternative<eos::ui::UiEvent>(diskRoute.front()));
 
   Application missionZero{game};
   missionZero.tick(0);
@@ -121,8 +121,8 @@ int main() {
   missionZero.input(key(eos::ports::Key::kCharacter, 'B'));
   missionZero.input(key(eos::ports::Key::kReturn));
   const auto missionRoute = missionZero.input(key(eos::ports::Key::kReturn));
-  assert(hasGameCommand(missionRoute));
-  assert(missionZero.stage() == StartupStage::kMissionLoading);
+  EOS_REQUIRE(hasGameCommand(missionRoute));
+  EOS_REQUIRE(missionZero.stage() == StartupStage::kMissionLoading);
 
   Application players{game};
   players.tick(0);
@@ -133,12 +133,12 @@ int main() {
   players.input(key(eos::ports::Key::kReturn));
   players.tick(1);
   players.tick(81);
-  assert(players.stage() == StartupStage::kPlayerSetup);
+  EOS_REQUIRE(players.stage() == StartupStage::kPlayerSetup);
   players.input(key(eos::ports::Key::kReturn));
   players.input(key(eos::ports::Key::kCharacter, 'A'));
   players.input(key(eos::ports::Key::kDown));
   const auto configure = players.input(key(eos::ports::Key::kReturn));
-  assert(hasGameCommand(configure));
+  EOS_REQUIRE(hasGameCommand(configure));
 
   return 0;
 }

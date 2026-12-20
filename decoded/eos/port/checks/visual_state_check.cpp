@@ -1,9 +1,9 @@
 #include <array>
-#include <cassert>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
 #include <string>
+#include "Require.hpp"
 
 #include "../a2/A2HostInternal.hpp"
 #include "../ports/Presenter.hpp"
@@ -76,14 +76,14 @@ int main(int argc, char** argv) {
        UINT64_C(0x10ffb366714160a3)},
   }};
   for (std::size_t i = 0; i < expected.size(); ++i) {
-    assert(std::strcmp(observed[i].name, expected[i].name) == 0);
-    assert(observed[i].text == expected[i].text);
-    assert(observed[i].hires == expected[i].hires);
+    EOS_REQUIRE(std::strcmp(observed[i].name, expected[i].name) == 0);
+    EOS_REQUIRE(observed[i].text == expected[i].text);
+    EOS_REQUIRE(observed[i].hires == expected[i].hires);
   }
   const auto repeated = capture();
   for (std::size_t i = 0; i < expected.size(); ++i) {
-    assert(repeated[i].text == observed[i].text);
-    assert(repeated[i].hires == observed[i].hires);
+    EOS_REQUIRE(repeated[i].text == observed[i].text);
+    EOS_REQUIRE(repeated[i].hires == observed[i].hires);
   }
   std::cout << "visual sentinels passed: boot, title, display question, Players/Main\n";
 }

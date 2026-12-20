@@ -1,6 +1,6 @@
 #include "../ui/StartupPresenter.hpp"
 
-#include <cassert>
+#include "Require.hpp"
 #include <cstddef>
 #include <string>
 #include <variant>
@@ -27,7 +27,7 @@ void reachTitle(StartupPresenter& presenter, char display) {
   }
   presenter.present();
   presenter.input(key(Key::kCharacter, static_cast<unsigned char>(display)));
-  assert(presenter.stage() == StartupStage::kTitleMenu);
+  EOS_REQUIRE(presenter.stage() == StartupStage::kTitleMenu);
 }
 
 void select(StartupPresenter& presenter, std::size_t item) {
@@ -54,10 +54,9 @@ int main() {
   eos::game::Controller controller;
   StartupPresenter startup{controller};
   const auto first = startup.frame();
-  assert(first.kind == StartupFrameKind::kLoResSplash);
-  assert(first.pixels);
-  assert(first.pixels->pixels ==
-         eos::data::kStartupAssets[0].payload.data);
+  EOS_REQUIRE(first.kind == StartupFrameKind::kLoResSplash);
+  EOS_REQUIRE(first.pixels);
+  EOS_REQUIRE(first.pixels->pixels == eos::data::kStartupAssets[0].payload.data);
 
   eos::ports::ImmediateClock immediate;
   eos::ports::NormalClock normal;
@@ -65,45 +64,44 @@ int main() {
   StartupPresenter normal_run{controller};
   immediate_run.runOpening(immediate);
   normal_run.runOpening(normal);
-  assert(immediate_run.stage() == normal_run.stage());
-  assert(immediate_run.openingStep() == 228);
+  EOS_REQUIRE(immediate_run.stage() == normal_run.stage());
+  EOS_REQUIRE(immediate_run.openingStep() == 228);
 
   for (char mode : {'B', 'C'}) {
     eos::game::Controller display_controller;
     StartupPresenter display{display_controller};
     const auto before = display_controller.game().mission();
     reachTitle(display, mode);
-    assert(display_controller.game().mission() == before);
-    assert(display.displayMode() ==
-           (mode == 'B' ? DisplayMode::kMonochrome : DisplayMode::kColor));
+    EOS_REQUIRE(display_controller.game().mission() == before);
+    EOS_REQUIRE(
+        display.displayMode() == (mode == 'B' ? DisplayMode::kMonochrome : DisplayMode::kColor));
   }
 
   reachTitle(startup, 'C');
   select(startup, 0);
-  assert(startup.view().selectableItems.size() == 8);
+  EOS_REQUIRE(startup.view().selectableItems.size() == 8);
   select(startup, 6);
   startup.present();
   startup.tick(0);
-  assert(startup.stage() == StartupStage::kPlayerSetup);
-  assert(startup.view().selectableItems.size() == 4);
+  EOS_REQUIRE(startup.stage() == StartupStage::kPlayerSetup);
+  EOS_REQUIRE(startup.view().selectableItems.size() == 4);
 
   select(startup, 0);
-  assert(startup.view().selectableItems.size() == 2);
+  EOS_REQUIRE(startup.view().selectableItems.size() == 2);
   startup.input(key(Key::kEscape));
-  assert(startup.view().selectableItems.size() == 4);
+  EOS_REQUIRE(startup.view().selectableItems.size() == 4);
   for (std::size_t player = 0; player < 4; ++player) {
     select(startup, player);
     configurePlayer(startup, player == 1 || player == 3);
   }
-  assert(controller.game().mission() == 6);
-  assert(controller.game().phase() == eos::game::Phase::kPlayerTurn);
-  assert(controller.game().state().stations.size() == 4);
-  assert(eos::state::validate(controller.game().state()) ==
-         eos::state::StateError::kNone);
-  assert(startup.stage() == StartupStage::kMissionProfile);
+  EOS_REQUIRE(controller.game().mission() == 6);
+  EOS_REQUIRE(controller.game().phase() == eos::game::Phase::kPlayerTurn);
+  EOS_REQUIRE(controller.game().state().stations.size() == 4);
+  EOS_REQUIRE(eos::state::validate(controller.game().state()) == eos::state::StateError::kNone);
+  EOS_REQUIRE(startup.stage() == StartupStage::kMissionProfile);
   startup.present();
   startup.tick(10);
   startup.present();
   startup.tick(90);
-  assert(startup.stage() == StartupStage::kPlayerTurn);
+  EOS_REQUIRE(startup.stage() == StartupStage::kPlayerTurn);
 }
