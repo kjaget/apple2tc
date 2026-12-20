@@ -177,7 +177,7 @@ Inventory (218 rows): 51 fixed, 167 open. Open reasons (count):
 * `open:note only, no task` (12) and `open:inventory only, no task` (25): fix_task `none`.
 * Partial merged tasks: COV-06, GAM-04 and GAM-28 (T16 implemented 1 of 14 settlement steps; 4 placeholder, 9 blocked); GAM-25 (T17 left mission `text_40` and the 0x2F8 text as bytes).
 * Mapped to a merged task but not fixed in the tree (checked by grep): BND-02 (`engine/EosEngine.cpp:47-55` still calls `A2HostState::instance()`), CNF-11 (`Megacredits::from_ticks_unchecked` still public, `model/Megacredits.hpp:25`), COV-05 (`game/Turn.cpp:483` still `choose_action(0, rng)`), COV-11 (147 `blocked` rows remain in `kb/ui-routes.tsv`), CHK-24 (no `enable_testing`/`add_test` in the root or `checks/` CMake; needs a `tests/` or root change, so new).
-* CHK-11 (critical): `checks/eos_scene_check.cpp:66-150` still compares the 20 hard-coded cases with themselves; it does not read `screens.tsv`. The T13 fix is not in the tree. It is `open:T22` by the rule for Scene-type rows, but it is a real gap and needs its own task.
+* CHK-11 (critical): fixed by T22 (D14): the tautological `checkSceneCases` and the other Scene-only cases were deleted; the 4 cases no other check covered moved unchanged into `checks/eos_host_check.cpp` (`host`). The recordings and routes were not re-checked against `screens.tsv`.
 
 Other `fixed` rows follow the fix_task-to-commit mapping (T9 984c293, T10 74ed5b4, T11 0d2a133, T12 9baea35, T13 c856da7, T14 d171967, T15 bb87c4e, T16 f05f123, T17 54c226e, T18 cf047eb, T19 5e7854d, T20 8d79769, T23 3b6d1c4, T24 1e92b05, T6 4292687). Overrides verified or set from task reports: CHK-12 and CHK-13 and COV-17 (0d2a133, asserts to `EOS_REQUIRE`); COV-14 (4292687, run-checks.sh from T0); CNF-33 (5e7854d, the EOSS wrapper is gone); GAM-26 (5e7854d); GAM-27 and CNF-12 (d171967; `from_ticks_unchecked(0)` count 0 in the port); GAM-29 (984c293); GAM-30 (cf047eb); GAM-31 and the 21 rf-08 rows that moved (8d79769: INV-160 to INV-177 and INV-187 to INV-189). No row was marked `wontfix`: no user said so.
 
@@ -186,7 +186,6 @@ Other `fixed` rows follow the fix_task-to-commit mapping (T9 984c293, T10 74ed5b
 * T23 used `submenu`, not `back`, for exit rows, so Esc stays rejected on those screens.
 * The News exit goes to Players; the KB note guesses Tools. Revisit in playtest.
 * The repo `.clang-format` does not match the port's code style (T20 reverted a format pass).
-* CHK-11: rewrite `checkSceneCases` to read `screens.tsv` or drop the table, and decide who owns it.
 * CHK-24: register the checks with `tests/run-tests.sh` or ctest. This needs a `tests/` or root CMake change outside the port scope.
 * The 8 constexpr `Megacredits` rows (INV-179 to INV-186): change signature or keep.
 * `eos_scene_check.cpp` includes an `apple2tc/` header against the layer rule.
