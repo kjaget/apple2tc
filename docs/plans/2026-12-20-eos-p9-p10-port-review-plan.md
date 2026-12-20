@@ -125,9 +125,11 @@ change later work are in section 7 for the user.
    An expected value (hash, count, checkpoint) may change only where your task
    says so; give one line of reason per changed value in your report. Never
    delete or weaken an assertion to make a check pass.
-4. C++17. Follow `.clang-format` by hand (clang-format is not installed; do not
-   install it): 2-space indent, 100 columns, attached braces, `&` and `*` bound
-   to the name (`const Game &game`). No `assert(` in port code: checks use
+4. C++17. Follow `.clang-format`: 2-space indent, 100 columns, attached
+   braces, `&` and `*` bound to the name (`const Game &game`). clang-format is
+   installed (added after the review): format only the lines you change, with
+   `git clang-format` on your staged files before committing; never run
+   clang-format over whole files. No `assert(` in port code: checks use
    `EOS_REQUIRE` from `checks/Require.hpp` (after T11); production code returns
    a typed error. Do not reformat lines you do not otherwise change.
 5. Python is 3.10 standard library. Output is deterministic and sorted as
@@ -970,7 +972,7 @@ is `open` without a reason.
 
 ## 7. Decisions for the user (asked after T8)
 
-* **D1.** Commit or stash the 15 uncommitted files before wave 1 (T0 stops on
+* **D1.** (Done 2026-12-20: the user committed the 15 files as fdfb08f.) Commit or stash the 15 uncommitted files before wave 1 (T0 stops on
   a dirty tree). Suggested commit message: `eos: hi-res EA splash and timed
   startup holds`.
 * **D2.** The presenter port takes a `ScreenView` (P10 3.5) instead of the
