@@ -100,3 +100,33 @@ add_executable(eos-visual-state-check
 target_include_directories(eos-visual-state-check PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../../../../include)
 target_link_libraries(eos-visual-state-check PRIVATE a2host a2io)
+
+add_executable(eos-app-flow-check
+  app_flow_check.cpp
+  ../ui/Application.cpp
+  ../ui/StartupPresenter.cpp
+  ../ui/GamePresenter.cpp
+  ../game/Game.cpp
+  ../game/Controller.cpp
+  ../game/Setup.cpp
+  ../game/Turn.cpp
+  ../game/finance/Finance.cpp
+  ../game/construction/Construction.cpp
+  ../state/State.cpp
+  ../state/serialization.cpp
+  ../model/Rng.cpp)
+
+add_executable(eos-playable-rules-check
+  playable_rules_check.cpp
+  ../ui/Application.cpp
+  ../ui/StartupPresenter.cpp
+  ../ui/GamePresenter.cpp
+  ../game/Game.cpp
+  ../game/Controller.cpp
+  ../game/Setup.cpp
+  ../game/Turn.cpp
+  ../game/finance/Finance.cpp
+  ../game/construction/Construction.cpp
+  ../state/State.cpp
+  ../state/serialization.cpp
+  ../model/Rng.cpp)
