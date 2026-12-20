@@ -1270,7 +1270,7 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
 
 ## Run state (coordinator)
 
-Updated 2026-12-20, after wave 10: T22 stopped (Q3, Q4).
+Updated 2026-12-20, after wave 10: T22 merged; phase closed.
 
 Memory rules (from the user, mandatory, every resume): every build, check,
 emulator run inside `systemd-run --user --scope -q -p MemoryMax=<N>G -p
@@ -1285,9 +1285,14 @@ T16, T17) at 54c226e, 5 (T15, T18) at cf047eb, 6 (T19) at aa9a167, 7 (T23,
 T20) at 8d79769, 8 (T24) at ca6708e, 9 (T21) at the commit `docs: P9-P10 review closed
 (T21)` (`$WORK/wave9-suite.log`): suite Success!; run-checks 14/14 Debug and
 Release.
-Remaining: 10 T22 (D9), stopped at steps 2 and 4, no files changed.
-Next: Q3, Q4 answered (a, a; D13, D14); relaunch T22 in ../p9p10-r-wt/t22 (clean; reset it to the
-working-branch tip first), 28G alone.
+10 (T22) at 5bea622 (`$WORK/wave10-suite.log`): suite Success!; run-checks
+14/14 Debug and Release (`scene` replaced by `host`).
+Remaining: none. Phase closed.
+Next: none in this phase. Open items for the user are in `$REV/README.md`
+("Decisions for the user"): T23 exit rows `submenu` vs `back`; News exit
+Players vs Tools (playtest); repo .clang-format vs port style; CHK-24 (checks
+not registered in tests/); 8 constexpr Megacredits rows; BND-02, CNF-11,
+COV-05, COV-11 still open after their tasks.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1307,64 +1312,7 @@ working-branch tip first), 28G alone.
 | T20 | merged, partial | 8d79769 | 21 of 33 rf-08 rows moved (8 new .cpp incl. ports/Input.cpp holding SelectionInput::accept, which T22 deletes); not moved: Scene.hpp 3 (D9), model/Megacredits.hpp 8 (constexpr: moving changes the signature; T21 `wontfix: constexpr` needs the user, else `open`), Settlement row INV at old line 163 (no matching body now); not in inventory: SettlementReport::count, statusOf (constexpr), Construction.hpp:88 find_module_role; repo .clang-format does not match the code (T20 reverted a clang-format pass) |
 | T24 | merged | 1e92b05, ca6708e | kb/ui-titles.tsv 59 rows -> 61 (TV question split into 4 quoted rows): 21 inferred, 40 hypothesis; ui_titles.hpp; uiTitleLines() throws std::logic_error on a missing key; no expected value changed (visual_state_check builds its own display-question view, so it does not see makeScreenView text rows); 'inferred' rows include exact matches of menu-bar/button captions (e.g. Commerce, Module), not only screen titles; coordinator sent it back once: TV question text from scenes-start.md:40 |
 | T21 | merged | (review closed) | 384 rows: fixed 178, open 206 (GAM-24 133, T22 13, constexpr 8, recheck 1, out of phase 4, note-only 37); critical 1 open (CHK-11, T22); still open after merged tasks: BND-02 (EosEngine.cpp:47-55 A2HostState::instance()), CNF-11, COV-05, COV-11, CHK-24; checks/eos_scene_check.cpp:14 includes apple2tc (T22 deletes it if covered); fixed rows set by fix_task mapping plus overrides (script $WORK/T21/set_status.py) |
-| T22 | stopped: Q3, Q4 | - | no files changed; rows open:T22: BND-10 BND-20 CHK-11 CNF-01 CNF-02 CNF-18 HST-15 HST-17 HST-22 INV-190..192 INV-213 |
+| T22 | merged | 5bea622 | Selection/SlotId/CellId in ports/Input.hpp; Scene.hpp, SelectionInput, ports/Input.cpp deleted; eos-scene-check -> eos-host-check (4 cases kept unchanged, 4 deleted); 13 rows fixed:review-T22: BND-10 BND-20 CHK-11 CNF-01 CNF-02 CNF-18 HST-15 HST-17 HST-22 INV-190..192 INV-213 |
 
-Worktrees and scratch: ../p9p10-r-wt/t22 (clean) kept for the relaunch. `$WORK/facts/`, `$WORK/prompts/`,
+Worktrees and scratch: none. `$WORK/facts/`, `$WORK/prompts/`,
 `$WORK/baseline.txt`, `$WORK/T20-before/`.
-
-### Q3: T22 step 2: production code reads `PointerEvent.selection`
-What happened: T22 listed every use of the Scene types and stopped before
-editing. `ui/Application.cpp:540` does `active_item_ =
-value.selection.cell;`; `checks/playthrough_check.cpp:244` and
-`checks/gameplay_scene_check.cpp:41` send `PointerEvent{{0, item}}`.
-`Selection` (`SlotId slot`, `CellId cell`) and the `SlotId`/`CellId` aliases
-are defined in `ports/Scene.hpp`, which T22 deletes. Step 2 says stop if
-production code reads the field.
-Evidence: `grep -n 'selection' decoded/eos/port/ui/Application.cpp
-decoded/eos/port/ports/Input.hpp`.
-Options:
-a) Move `Selection`, `SlotId`, `CellId` into `ports/Input.hpp`; keep
-   `PointerEvent.selection`; delete the rest of `Scene.hpp`. No behaviour or
-   check change.
-b) Change `PointerEvent` to carry only a cell index (`std::size_t item`);
-   edit `Application.cpp:540` and the two checks. Drops the unused slot.
-Recommendation: a) — smallest change, keeps the pointer port able to name a
-slot later (the KB rows carry slot ids); b) is fine if the slot is never
-wanted.
-Answer: (a) (user, 2026-12-20). Folded in as D13, T22 step 2.
-
-### Q4: T22 step 4: `eos-scene-check` asserts 4 things no other check does
-What happened: of the 8 cases in `checks/eos_scene_check.cpp`,
-`checkSceneCases` (:66, CHK-11 tautology), `checkTimingParity` (:153),
-`checkInputParity` (:235) only exercise `SceneState`; `checkAudioParity`
-(:253) compares `RecordingAudio` with `NoAudio` (weak). Not covered
-elsewhere:
-1. `checkIdleRun` (:182): boot HGR hashes 0x3b2d9358aa8fe0a3 (EA splash),
-   0x847c6931b14d2cb0 (opening), boot->opening timing (3000 ms, 16000 ms),
-   vidmode switches, pixel counts, 'G' during boot leaves the checkpoint
-   unchanged (`startup` only counts >= 3 distinct hashes).
-2. `checkHostInputReplay` (:297): two cold starts through `A2HostState`
-   give identical summary and screen.
-3. `checkSaveLoadRestart` (:318): engine C ABI `engine_save_state`,
-   `engine_load_state(blob, 3)` rejects a truncated blob without change;
-   after restart Old Game shows 2 items and `load()` restores.
-4. `checkFileSaveVersion` (:361): `FileSaveStorage` rejects a bad version
-   byte at offset 4, output unchanged. No other check uses
-   `FileSaveStorage` or `engine_load_state`.
-The check also includes an apple2tc header (:14, T21 finding).
-Evidence: T22 report (this entry); `grep -n '^void check'
-decoded/eos/port/checks/eos_scene_check.cpp`.
-Options:
-a) Keep the 4 cases: T22 moves them (unchanged assertions) into a renamed
-   check without Scene types (e.g. `eos-host-check`, run-checks name
-   `host`), deletes the 4 Scene-only cases and `Scene.hpp`. Needs step 4
-   changed to allow moving existing cases (not writing new ones).
-b) Accept dropping them: delete the whole check as planned; items 1-4 lose
-   coverage (boot hashes and timing, replay determinism, C ABI load
-   rejection, file save version).
-c) Keep `eos-scene-check` minus the Scene-only cases (same name); remove only
-   the Scene types.
-Recommendation: a) — these are the only assertions on the C ABI, file save
-format and exact boot frames; moving them costs one sonnet run and no new
-logic. c) is the same with less churn but keeps a misleading name.
-Answer: (a) (user, 2026-12-20). Folded in as D14, T22 step 4 (check `eos-host-check`, name `host`).
