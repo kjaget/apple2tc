@@ -19,7 +19,9 @@ lists. Write so that this works.
 3. The `decoded/eos/kb/notes/` sections that the phase builds on; `README.md` of
    the knowledge base for file formats. Use `--help` of `tools/re/*.py` rather
    than their source, unless a task changes the tool.
-4. `docs/plans/2026-12-15-eos-p4-op-lists-plan.md` as the model of the layout.
+4. As the model of the layout, only sections 1-2 and one task section of
+   `docs/plans/2026-12-15-eos-p4-op-lists-plan.md`; the layout below says the
+   rest.
 
 Measure before you plan where it is cheap (a grep, a count, one probe run): a
 plan built on a wrong guess wastes every task after it.
@@ -46,6 +48,25 @@ Keep it short: aim for 300-500 lines. Sections, in order:
    and **Commit:** (files and the first line of the message).
 5. **Exit criteria**: measurable, one line each.
 6. **Not in this phase**: what was considered and left out, and why.
+
+## Headings the coordinator's script parses
+
+`.claude/scripts/eos-task-prompt.py` cuts each subagent prompt out of the plan.
+It finds sections by their headings, so write them exactly so:
+
+* Rules: `## 2. Rules (given to every subagent)`.
+* Formats: `### 3.<k> <title>`.
+* Tasks: `### T<n> (<model>): <title>`; an added task `### T<n><letter>
+  (<model>): <title> (added after review)`; a group sharing one section
+  `### T10-T12 (<model>): <title>`, with a table row per task.
+* In **Reads:**, name this plan's own formats as a clause that starts with the
+  word: `sections 3.4, 3.6; KB/ops.tsv; ...`. A section number after a file
+  name (`notes/x.md section 5.1`) is that file's.
+
+Check before you commit: run the script for every task (with `-o` a scratch
+file and dummy `--worktree`, `--branch`, `--attribution`), and see that each
+prints the intended model and pulls in the format sections the task needs
+(`grep '^### 3' <scratch file>`).
 
 ## Choosing models
 
