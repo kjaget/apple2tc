@@ -1259,7 +1259,7 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
 
 ## Run state (coordinator)
 
-Updated 2026-12-20, after wave 7: T23, T20 merged.
+Updated 2026-12-20, after wave 8: T24 merged.
 
 Memory rules (from the user, mandatory, every resume): every build, check,
 emulator run inside `systemd-run --user --scope -q -p MemoryMax=<N>G -p
@@ -1271,9 +1271,10 @@ task's facts file names its cap.
 
 Waves: 1 (T0-T7), 2 (T8, T11), 3 (T9, T10, T12, T14) at d171967, 4 (T13,
 T16, T17) at 54c226e, 5 (T15, T18) at cf047eb, 6 (T19) at aa9a167, 7 (T23,
-T20) at 8d79769 (`$WORK/wave7-suite.log`): suite Success!, run-checks 14/14.
-Remaining: 8 T24 (alone, 28G), 9 T21, 10 T22 (D9).
-Next: launch wave 8: T24 in ../p9p10-r-wt/t24 (facts in $WORK/facts/t24.md).
+T20) at 8d79769, 8 (T24) at ca6708e (`$WORK/wave8b-suite.log`): suite
+Success!, run-checks 14/14.
+Remaining: 9 T21 (alone, haiku, 28G), 10 T22 (D9).
+Next: launch wave 9: T21 (facts in $WORK/facts/t21.md).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1291,9 +1292,9 @@ Next: launch wave 8: T24 in ../p9p10-r-wt/t24 (facts in $WORK/facts/t24.md).
 | T19 | merged | 5e7854d, aa9a167 | save v2.0; v1 rejected; blob 38853 B v1 -> 2996 B v2; `$REV/state-ownership.md`; accessor_round_trip_check |
 | T23 | merged | 3b6d1c4 | ui-routes.tsv 274 -> 299 (25 rows: 11 inferred from notes, 14 `hypothesis` port rows `route-port-<scene>-<n>`); new commands `restart`, `title`; exit rows use `submenu` not `back` (Esc stays rejected there, as before); captions changed: Exit Profile/StnSum/IncSum, Leave ModSum, Exit Lib, Exit News; no expected value changed; namedItems/library() removed |
 | T20 | merged, partial | 8d79769 | 21 of 33 rf-08 rows moved (8 new .cpp incl. ports/Input.cpp holding SelectionInput::accept, which T22 deletes); not moved: Scene.hpp 3 (D9), model/Megacredits.hpp 8 (constexpr: moving changes the signature; T21 `wontfix: constexpr` needs the user, else `open`), Settlement row INV at old line 163 (no matching body now); not in inventory: SettlementReport::count, statusOf (constexpr), Construction.hpp:88 find_module_role; repo .clang-format does not match the code (T20 reverted a clang-format pass) |
-| T24 | not started | - | |
+| T24 | merged | 1e92b05, ca6708e | kb/ui-titles.tsv 59 rows -> 61 (TV question split into 4 quoted rows): 21 inferred, 40 hypothesis; ui_titles.hpp; uiTitleLines() throws std::logic_error on a missing key; no expected value changed (visual_state_check builds its own display-question view, so it does not see makeScreenView text rows); 'inferred' rows include exact matches of menu-bar/button captions (e.g. Commerce, Module), not only screen titles; coordinator sent it back once: TV question text from scenes-start.md:40 |
 | T21, T22 | not started | - | |
 
-Worktrees and scratch: none in use. `$WORK/facts/`, `$WORK/prompts/`,
+Worktrees and scratch: none in use (t23, t20, t24 removed). `$WORK/facts/`, `$WORK/prompts/`,
 `$WORK/baseline.txt`, `$WORK/T20-before/`.
 
