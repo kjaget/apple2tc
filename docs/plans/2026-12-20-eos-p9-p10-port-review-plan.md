@@ -1088,8 +1088,7 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
 
 ## Run state (coordinator)
 
-Updated 2026-12-20, after wave 4 (T13, T16, T17) merged; session stopped
-after two waves.
+Updated 2026-12-20, after wave 5 (T15, T18) merged; stopped for Q1.
 
 Memory rules (from the user, mandatory, every resume): every build, check,
 emulator run inside `systemd-run --user --scope -q -p MemoryMax=<N>G -p
@@ -1099,28 +1098,52 @@ subagents at once; `free -g` before each wave (available >= 36 GB, else find
 what holds it). Rule 13 in section 2 carries this into every prompt; each
 task's facts file names its cap.
 
-Waves: wave 1 (T0-T7), wave 2 (T8, T11) merged, suite Success!. Wave 3 (T9,
-T10, T12, T14) merged at d171967, suite Success! (`$WORK/wave3-suite.log`).
-Wave 4 (T13, T16, T17; the plan's waves 4-5 regrouped) merged at 54c226e,
-run-checks 14/14, suite Success! (`$WORK/wave4-suite.log`, peak 1.3 GB).
-Next: check `free -g`, then launch wave 5: T15 (needs T13) and T18 (needs
-T16, T17), cap 14G each; then T19, T20, T21 one at a time (28G).
+Waves: 1 (T0-T7), 2 (T8, T11), 3 (T9, T10, T12, T14) at d171967, 4 (T13,
+T16, T17) at 54c226e: all suite Success!. Wave 5 (T15, T18) merged at
+cf047eb: run-checks 14/14, suite Success! (`$WORK/wave5-suite.log`).
+Remaining waves: 6 T19 (28G), 7 T20, 8 T21, 9 T22 (D9), one at a time.
+Next: settle Q1 (if a), add the follow-up task to the plan and run it
+before or beside T19); then launch wave 6: T19.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
-| T0 | merged | 4292687 | run-checks.sh lists 12 names; startup-scene, gameplay-scene build but fail (T13 deletes/fixes) |
-| T1-T7 | merged | 3be9425..a917d0b | findings in $REV |
-| T8 | merged | 46859e8 | 384 rows; after remap: new 4 (COV-04, COV-08, COV-15, COV-16: out of phase, T21 list) |
-| T11 | merged | 0d2a133 | EOS_REQUIRE everywhere; run-checks 12/12 Debug and Release |
-| T9 | merged | 984c293 | seedRandom = seed%65536 draws (ceiling 16) from 19 82 37 64 19; RandomSource in model/ |
+| T0 | merged | 4292687 | run-checks.sh; 14 names now |
+| T1-T8, T11 | merged | 3be9425..0d2a133 | findings in $REV (384 rows); COV-04, COV-08, COV-15, COV-16 out of phase (T21 list) |
+| T9 | merged | 984c293 | seedRandom = seed%65536 draws from 19 82 37 64 19 |
+| T10 | merged | 74ed5b4 | Session in app/; eos-port-core lib |
 | T12 | merged | 9baea35 | ui_routes.hpp 274 rows |
-| T10 | merged | 74ed5b4 | Session in app/; eos-port-core lib; run-checks 13 names (startup: 3 distinct hashes); not clang-formatted (agent said git clang-format reflowed whole files) |
-| T14 | merged | d171967 | GameConstants.hpp, model/PlayerType.hpp; settleQuarter returns MoneyError; 88 literals marked `unexplained: GAM-24` |
-| T13 | merged | c856da7 | Application owns startup+gameplay (ui/GameplayMenus.*); GamePresenter, StartupPresenter, startup_scene_check deleted; run-checks 14 names (+gameplay-scene); routeCount 113, 42 screens, 19 startup routes; also edited app/Session.cpp (SaveRequested/RestartRequested). Not removed: SceneCommand/SceneState/SelectionInput/ports::Scene (users: eos_scene_check.cpp, visual_state_check.cpp, ports/Input.hpp). Literal captions remain: ui-routes.tsv has no label column. Stale comment in ports/Clock.hpp (StartupPresenter::runOpening) |
-| T16 | merged | f05f123 | settleQuarter returns SettlementReport (error, steps_run, status[14]); 1 implemented, 4 placeholder, 9 blocked; opponent policy placeholder; 17 port-gaps rows |
-| T17 | merged | 54c226e | name_text string_view on 6 record structs + PlanetRecord::location_names; mission text_40, 0x2F8 text, 3C00 tail left as bytes (mixed) |
-| T15, T18-T21 | not started | - | |
+| T13 | merged | c856da7 | Application owns startup+gameplay (ui/GameplayMenus.*); Scene types left for T22; stale comment in ports/Clock.hpp (StartupPresenter::runOpening) |
+| T14 | merged | d171967 | GameConstants.hpp; 88 literals `unexplained: GAM-24` |
+| T16 | merged | f05f123 | SettlementReport: 1 implemented, 4 placeholder, 9 blocked |
+| T17 | merged | 54c226e | name_text on 6 record structs; mission text bytes left (mixed) |
+| T15 | merged, partial (Q1) | bb87c4e | label column: 100/274 rows labelled (174 `-`: 144 blocked grid cells, dynamic lists); manifest ui-routes sha 99dbcf0d..; caption literals in ui/ 26 -> 10 (list in Q1); visible captions now from notes (Enhncmnts, Trade Mods, B & W/COLOR, "Player 1".."4" default names = stretch); text-page hashes boot/title/display-question/Players-Main regenerated; presenter has no hi-res render-mode API (front-end flag) |
+| T18 | merged | cf047eb | named accessors over pad_1a/pad_3a/opaque (storage unchanged, blob bytes same); PlanetId enum class (9); mission ids stay Id<> (two named "Research"); vectors/save-before-t18.bin 39248 bytes; 2 port-gaps rows |
+| T19-T22 | not started | - | |
 
-Worktrees and scratch: none in use; `$WORK/baseline.txt`, `$WORK/facts/`,
-`$WORK/prompts/`. Branches p9p10-r-t<n> kept (cherry-picked).
-Haiku subagents put "Claude Haiku 5.5" in their commit trailers; accepted.
+Worktrees and scratch: none in use (t15, t18 removed); `$WORK/facts/`,
+`$WORK/prompts/`, `$WORK/baseline.txt`. Branches p9p10-r-t<n> kept.
+
+### Q1: the 10 caption literals T15 could not replace
+What happened: T15 (D8) added the `label` column and replaced route-driven
+captions, but 10 `namedItems`/literal menu items in
+`decoded/eos/port/ui/GameplayMenus.cpp` have no row in `kb/ui-routes.tsv`, so
+T15 stopped on them as told (no new rows). They are: Station Grid (Station
+Class, Place Module, Life and Power, Tools Menu; only blocked cells leave that
+scene); Commerce (5 items; no rows leave `commerce`); World fallback (no rows
+leave `world-choice`); Trade Cash (Trade Now, Leave Trading; no 6C rows);
+Trade Result (Commerce); Mission Profile, Station Summary, Module Summary,
+Income Summary ("Tools Menu" each, while the notes quote Exit Profile, Exit
+StnSum, Leave ModSum, Exit IncSum); the 4 library screens ("Exit Library";
+notes quote "Exit Lib"); News ("Players"), Settlement ("News"), Mission End
+(Restart, Title).
+Evidence: T15 report; `grep -nE 'namedItems\(\{' decoded/eos/port/ui/GameplayMenus.cpp`;
+`awk -F'\t' '$6=="commerce"' decoded/eos/kb/ui-routes.tsv` (empty).
+Options: a) a new task (sonnet, before T21) adds ui-routes.tsv rows for these
+menus from the KB notes that quote them (scenes-*.md, manual-rules.md),
+labelled, and removes the last literals; the exit criterion "no route literal
+in ui/" is then met. b) accept the 10 literals; T21 marks the row `open`
+with reason; the exit criterion stays unmet. 
+Recommendation: a) — the captions are already quoted in the notes, the rows
+are KB data like the other 274, and it makes the D8 goal complete. It touches
+ui/ and kb/ only, so it can run beside T19.
+Answer:
