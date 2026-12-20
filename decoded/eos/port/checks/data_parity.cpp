@@ -1,12 +1,17 @@
 #include "assets.hpp"
 #include "records.hpp"
+#include "ui_routes.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
 
 namespace {
 
@@ -231,6 +236,71 @@ std::size_t round_trip_asset(const eos::data::TransformedAsset<N>& asset) {
   return encoded.size();
 }
 
+std::vector<std::string> split_tabs(const std::string &line) {
+  std::vector<std::string> fields;
+  std::size_t start = 0;
+  for (;;) {
+    const std::size_t tab = line.find('\t', start);
+    if (tab == std::string::npos) {
+      fields.push_back(line.substr(start));
+      return fields;
+    }
+    fields.push_back(line.substr(start, tab - start));
+    start = tab + 1;
+  }
+}
+
+// Opens a repository file: the check runs from the repository root, with the path of this
+// source as a fallback for other working directories.
+std::ifstream open_repo_file(const std::string &relative, const std::string &from_port) {
+  std::ifstream in(relative);
+  if (in) {
+    return in;
+  }
+  const std::string here = __FILE__;
+  const std::size_t slash = here.rfind("/checks/");
+  if (slash != std::string::npos) {
+    return std::ifstream(here.substr(0, slash) + "/" + from_port);
+  }
+  return in;
+}
+
+void check_ui_routes() {
+  std::ifstream manifest =
+      open_repo_file("decoded/eos/port/data/generated/manifest.tsv", "data/generated/manifest.tsv");
+  expect(static_cast<bool>(manifest), "cannot open manifest.tsv");
+  std::string line;
+  std::size_t manifest_rows = 0;
+  bool found = false;
+  while (std::getline(manifest, line)) {
+    const auto fields = split_tabs(line);
+    if (fields.size() == 6 && fields[0] == "ui-routes") {
+      manifest_rows = static_cast<std::size_t>(std::stoul(fields[4]));
+      found = true;
+    }
+  }
+  expect(found, "manifest has no ui-routes row");
+  expect(eos::data::kUiRoutes.size() == manifest_rows, "ui route count differs from manifest");
+
+  std::ifstream tsv = open_repo_file("decoded/eos/kb/ui-routes.tsv", "../kb/ui-routes.tsv");
+  expect(static_cast<bool>(tsv), "cannot open ui-routes.tsv");
+  std::getline(tsv, line); // header
+  std::string first;
+  std::string last;
+  std::size_t count = 0;
+  while (std::getline(tsv, line)) {
+    const std::string route = split_tabs(line).front();
+    if (count == 0) {
+      first = route;
+    }
+    last = route;
+    ++count;
+  }
+  expect(count == manifest_rows, "ui-routes.tsv row count differs from manifest");
+  expect(eos::data::kUiRoutes.front().route == first, "first ui route differs from TSV");
+  expect(eos::data::kUiRoutes.back().route == last, "last ui route differs from TSV");
+}
+
 }  // namespace
 
 int main() {
@@ -265,6 +335,8 @@ int main() {
   round_trip_bytes += round_trip_asset(kLibraryStrings);
   round_trip_bytes += round_trip_asset(kMissionBitmapsHires);
   expect(round_trip_bytes == 249344, "manifest byte count mismatch");
+
+  check_ui_routes();
 
   const std::uint64_t archive = semantic_checkpoint(kGameStates[0]);
   const std::uint64_t mission = semantic_checkpoint(kGameStates[7]);
