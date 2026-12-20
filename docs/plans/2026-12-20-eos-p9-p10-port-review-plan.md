@@ -96,6 +96,7 @@ decisions in section 7. Waves 3-9 fix.
 | T18 | Semantic record fields and ids (RF-07) | sonnet | T16, T17 | 6 |
 | T19 | `GameState` ownership and save format (RF-03) | sonnet | T18 | 7 |
 | T20 | Non-template bodies out of headers (RF-08) | haiku | T19 | 8 |
+| T23 | Route rows for the uncovered menus (added after the review, Q1/D10) | sonnet | T15 | 7 |
 | T21 | Close: full checks, finding status, README, manual-launch list | haiku | all | 9 |
 | T22 | Remove the leftover Scene types (added after the review, D9) | sonnet | all, after T21 | 10 |
 
@@ -959,7 +960,7 @@ every log equals its copy (`diff`).
 
 ### T21 (haiku): close the review
 
-**Reads:** section 3.1; `$REV/*`; the reports of T9-T20 as the coordinator passes them;
+**Reads:** section 3.1; `$REV/*`; the reports of T9-T20 and T23 as the coordinator passes them;
 `$PORT/README.md`; `$KB/notes/playability.md` section *Manual route*.
 
 1. Run the debug and release builds (`cmake -G Ninja -B cmake-build-release
@@ -971,8 +972,11 @@ every log equals its copy (`diff`).
    ports, how to run the checks).
 4. Write in `$REV/README.md` the manual launch list for the user: launch
    `eos-modern`, keys from *Manual route*, and what each screen must show.
-5. (Added after the review, D8, D9.) Report the count of caption string
-   literals left in `$PORT/ui/` (T15 brought it to 0). Rows about the
+5. (Added after the review, D8, D9, D10.) Run `grep -nE
+   'namedItems|items\.push_back\(\{"' $PORT/ui/*.cpp`: it must print
+   nothing (T15 and T23 removed every menu-item caption literal; screen
+   titles are not captions). Report the count (0); a non-zero count is a
+   stop-and-report. Rows about the
    leftover Scene types (HST-17, BND-20, CNF-01, CNF-02, CHK-11, INV-213, and
    any other row naming `SceneCommand`, `SceneState`, `SelectionInput` or
    `ports::Scene`) get `open` with reason `T22`; do not remove the types.
@@ -1021,6 +1025,76 @@ $PORT` prints nothing.
 
 **Commit:** the files above; `eos: remove the leftover Scene types
 (review T22)`.
+
+### T23 (sonnet): route rows for the uncovered menus (added after the review, Q1)
+
+Added 2026-12-20 after wave 5 (the user chose Q1 option a, decision D10).
+Runs beside T19 (no shared files), before T20 and T21.
+
+**Reads:** section 3.3; `$KB/ui-routes.tsv`; `data/embed_data.py` (the
+ui-routes part); `ui/GameplayMenus.cpp`, `ui/GameplayMenus.hpp`,
+`ui/Application.cpp`; `grep -n` hits of each caption below (and of the
+captions the notes quote instead) in `$KB/notes/manual-rules.md` and
+`$KB/notes/scenes-*.md`, with the note section around each hit;
+`checks/gameplay_scene_check.cpp`, `checks/app_flow_check.cpp`,
+`checks/playthrough_check.cpp`, `checks/visual_state_check.cpp` (only the
+expected values a caption change moves).
+
+Facts: T15 added the `label` column (`label: <note>#<section>` appended to
+`evidence`) and made every route-driven menu item show its row's label; it
+stopped on menu items that no row covers. These remain as literals in
+`ui/GameplayMenus.cpp` (line numbers at ce6a8ac):
+
+* Station Grid (:254): Station Class, Place Module, Life and Power, Tools
+  Menu. Only `blocked:placement-outcome` cell rows leave `station-grid`.
+* Commerce (:292): Trade Modules, Trade Technology, Trade Cash, Bank, Tools
+  Menu. No row leaves `commerce`.
+* World fallback (:308): World. No row leaves `world-choice`.
+* Trade Cash (:335): Trade Now, Leave Trading.
+* Trade Result (:341): Commerce.
+* Mission Profile, Station Summary, Module Summary, Income Summary (:350):
+  "Tools Menu"; the notes quote Exit Profile, Exit StnSum, Leave ModSum,
+  Exit IncSum.
+* The 4 library screens (:138, `library()`): "Exit Library"; the notes quote
+  "Exit Lib".
+* News (:361): Players. Settlement (:366): News. Mission End (:368):
+  Restart, Title (with `MenuEffect::kRestart`, `kTitle`).
+
+1. For each item above, add one row to `$KB/ui-routes.tsv` in the existing
+   format: `from_scene` and `to_scene` are the scenes the UI uses today for
+   that item (the same scene ids the other rows use); `command` follows the
+   existing rows for the same kind of move (`submenu`, `back`, or an existing
+   effect command; a new command word only for Restart/Title, named after the
+   effect); `screen`, `slot`, `cell`, `input` from the note where it says,
+   else `-`; `label` is the caption the note quotes (so "Exit Profile", not
+   today's "Tools Menu"); `confidence` `inferred`; `evidence` the note and
+   section, `; label: <note>#<section>` as T15 wrote it. Insert the rows
+   where the generated order makes each menu list its items in today's order.
+2. If no note quotes a caption for an item, stop and report the list (do not
+   invent a label or keep a literal silently).
+3. Extend nothing in `embed_data.py` unless a new row needs it; regenerate
+   `data/generated/ui_routes.hpp` and `data/generated/manifest.tsv` (new
+   SHA-256 and row count).
+4. Change `ui/GameplayMenus.cpp` (and `Application.cpp` if needed) so these
+   menus are built from their rows like the other route menus: remove
+   `namedItems` and every literal menu-item caption. Each item leads to the
+   same scene with the same effect as today. Screen titles (the `title`
+   strings, e.g. `return "Commerce";` at :403) and the startup text rows are
+   not menu items and stay.
+5. Captions that change (e.g. "Tools Menu" to "Exit Profile", "Exit Library"
+   to "Exit Lib"): list each in the report. An expected value (text-page
+   hash, playthrough checkpoint, route count) may change only because of
+   these captions or the new row count; one line of reason each.
+
+**Checks:** `run-checks.sh cmake-build-debug` (all) prints `0 failed`;
+`grep -nE 'namedItems|items\.push_back\(\{"' $PORT/ui/*.cpp` prints nothing;
+the embed generator run twice changes no tracked file; report the number of
+rows added and the row count of `ui-routes.tsv` before and after (274 before).
+
+**Commit:** `$KB/ui-routes.tsv`, `data/generated/ui_routes.hpp`,
+`data/generated/manifest.tsv`, `data/embed_data.py` if changed, the `ui/`
+files changed, the check files whose expected values changed;
+`eos: route rows for the uncovered menus (review T23)`.
 
 ## 5. Exit criteria
 
@@ -1081,6 +1155,10 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
   `label` column; T15 fills it from KB notes, generates it into
   `ui_routes.hpp` and removes the caption literals from `ui/`; T21 checks
   that none remain.
+* **D10.** (User, 2026-12-20, after wave 5, Q1 option a.) The 10 menus T15
+  left with typed captions get rows in `kb/ui-routes.tsv`, labelled from the
+  notes that quote them, by a new task T23 beside T19; T21 expects zero
+  menu-item caption literals in `ui/`.
 * **D9.** (User, 2026-12-20, after wave 4.) The leftover Scene types
   (`SceneCommand`, `SceneState`, `SelectionInput`, `ports::Scene`) are
   removed by a new task, T22, in its own final wave after every other task;
@@ -1088,7 +1166,7 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
 
 ## Run state (coordinator)
 
-Updated 2026-12-20, after wave 5 (T15, T18) merged; stopped for Q1.
+Updated 2026-12-20, after Q1 answered (a) and T23 added; launching wave 6.
 
 Memory rules (from the user, mandatory, every resume): every build, check,
 emulator run inside `systemd-run --user --scope -q -p MemoryMax=<N>G -p
@@ -1099,11 +1177,9 @@ what holds it). Rule 13 in section 2 carries this into every prompt; each
 task's facts file names its cap.
 
 Waves: 1 (T0-T7), 2 (T8, T11), 3 (T9, T10, T12, T14) at d171967, 4 (T13,
-T16, T17) at 54c226e: all suite Success!. Wave 5 (T15, T18) merged at
-cf047eb: run-checks 14/14, suite Success! (`$WORK/wave5-suite.log`).
-Remaining waves: 6 T19 (28G), 7 T20, 8 T21, 9 T22 (D9), one at a time.
-Next: settle Q1 (if a), add the follow-up task to the plan and run it
-before or beside T19); then launch wave 6: T19.
+T16, T17) at 54c226e, 5 (T15, T18) at cf047eb: all suite Success!.
+Remaining waves: 6 T19 + T23 (14G each), 7 T20, 8 T21, 9 T22 (D9).
+Next: wave 6 running (T19, T23) in ../p9p10-r-wt/t19, t23; merge on report.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1118,7 +1194,9 @@ before or beside T19); then launch wave 6: T19.
 | T17 | merged | 54c226e | name_text on 6 record structs; mission text bytes left (mixed) |
 | T15 | merged, partial (Q1) | bb87c4e | label column: 100/274 rows labelled (174 `-`: 144 blocked grid cells, dynamic lists); manifest ui-routes sha 99dbcf0d..; caption literals in ui/ 26 -> 10 (list in Q1); visible captions now from notes (Enhncmnts, Trade Mods, B & W/COLOR, "Player 1".."4" default names = stretch); text-page hashes boot/title/display-question/Players-Main regenerated; presenter has no hi-res render-mode API (front-end flag) |
 | T18 | merged | cf047eb | named accessors over pad_1a/pad_3a/opaque (storage unchanged, blob bytes same); PlanetId enum class (9); mission ids stay Id<> (two named "Research"); vectors/save-before-t18.bin 39248 bytes; 2 port-gaps rows |
-| T19-T22 | not started | - | |
+| T19 | running (wave 6) | - | |
+| T23 | running (wave 6) | - | |
+| T20-T22 | not started | - | |
 
 Worktrees and scratch: none in use (t15, t18 removed); `$WORK/facts/`,
 `$WORK/prompts/`, `$WORK/baseline.txt`. Branches p9p10-r-t<n> kept.
@@ -1146,4 +1224,5 @@ with reason; the exit criterion stays unmet.
 Recommendation: a) — the captions are already quoted in the notes, the rows
 are KB data like the other 274, and it makes the D8 goal complete. It touches
 ui/ and kb/ only, so it can run beside T19.
-Answer:
+Answer: (a), user, 2026-12-20. Folded into the plan as D10 and task T23
+(wave 6, beside T19); T21 step 5 expects zero menu-item caption literals.
