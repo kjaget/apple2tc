@@ -27,13 +27,7 @@ struct NewsQueue {
     items = {};
   }
 
-  bool append(const NewsItem &item) noexcept {
-    if (size == items.size()) {
-      return false;
-    }
-    items[size++] = item;
-    return true;
-  }
+  bool append(const NewsItem &item) noexcept;
 };
 
 class EventService {

@@ -4,7 +4,10 @@ cmake_minimum_required(VERSION 3.16)
 # rules, UI, the Session and the file save storage. Hosts and checks link it.
 add_library(eos-port-core STATIC
   app/Session.cpp
+  ports/Clock.cpp
   ports/FileSaveStorage.cpp
+  ports/Input.cpp
+  ports/SaveStorage.cpp
   ui/Application.cpp
   ui/GameplayMenus.cpp
   model/Megacredits.cpp
@@ -17,6 +20,11 @@ add_library(eos-port-core STATIC
   game/Turn.cpp
   game/finance/Finance.cpp
   game/construction/Construction.cpp
+  game/activities/Activities.cpp
+  game/events/Events.cpp
+  game/opponents/Opponents.cpp
+  game/scoring/Scoring.cpp
+  game/settlement/Settlement.cpp
 )
 
 add_a2_program(eos-modern

@@ -36,13 +36,7 @@ class NormalClock final : public Clock {
  public:
   explicit NormalClock(std::function<void(UiDuration)> wait = {})
       : wait_(std::move(wait)) {}
-  void pause(UiDuration duration) override {
-    if (wait_) {
-      wait_(duration);
-    } else if (duration.count() > 0) {
-      std::this_thread::sleep_for(duration);
-    }
-  }
+  void pause(UiDuration duration) override;
   [[nodiscard]] ClockNow now() const noexcept override {
     return std::chrono::duration_cast<ClockNow>(
         std::chrono::steady_clock::now() - started_);

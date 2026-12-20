@@ -27,13 +27,7 @@ class MemorySaveStorage final : public SaveStorage {
     blob_ = blob;
     return {true, {}};
   }
-  [[nodiscard]] SaveResult read(StateBlob &blob) const override {
-    if (blob_.empty()) {
-      return {false, "no saved state"};
-    }
-    blob = blob_;
-    return {true, {}};
-  }
+  [[nodiscard]] SaveResult read(StateBlob &blob) const override;
 
  private:
   StateBlob blob_;
