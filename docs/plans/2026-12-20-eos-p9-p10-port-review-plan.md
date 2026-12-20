@@ -1012,24 +1012,35 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
 
 ## Run state (coordinator)
 
-Updated 2026-12-20, after the user answered Q1-Q3 (folded into T13 step 3,
-T16 step 5, section 7; fix_task remap committed in $REV) and wave 3 launched.
+Updated 2026-12-20, after an OOM crash during wave 3: T9 and T12 checked and
+merged, T10 resumed from its partial diff, T14 launched beside it.
 
-Waves: wave 1 (T0-T7) and wave 2 (T8, T11) merged; suite Success!
-(`$WORK/wave1-suite.log`). Wave 3 (T9, T10, T12) running.
-Next: merge wave 3 reports (worktrees `../p9p10-wt/r-t9`, `r-t10`, `r-t12`,
-branches `p9p10-r-t<n>`), run the suite to `$WORK/wave3-suite.log`; then
-wave 4: T13, T14.
+Memory rules (from the user, mandatory, every resume): every build, check,
+emulator run inside `systemd-run --user --scope -q -p MemoryMax=<N>G -p
+MemorySwapMax=0`; at most 32 GB in all: 3 subagents at 10G each, 2 at 14G, 1
+at 28G; the per-wave suite runs alone at 28G; `ninja -j8` always; at most 3
+subagents at once; `free -g` before each wave (available >= 36 GB, else find
+what holds it). Rule 13 in section 2 carries this into every prompt; each
+task's facts file names its cap.
 
-| Task | State | Commit (on branch) | Facts for later tasks |
+Waves: wave 1 (T0-T7), wave 2 (T8, T11) merged, suite Success!. Wave 3: T9
+(984c293) and T12 (9baea35) merged, run-checks 12/12 on the merge; T10 running
+(cap 14G). T14 (wave 4) pulled forward beside T10 (cap 14G): needs only T9.
+Next: merge T10 and T14 (`../p9p10-wt/r-t10`, `r-t14`), run the suite to
+`$WORK/wave3-suite.log`; then T13 (needs T10, T12), then wave 5: T15, T16, T17.
+
+| Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
 | T0 | merged | 4292687 | run-checks.sh lists 12 names; startup-scene, gameplay-scene build but fail (T13 deletes/fixes) |
 | T1-T7 | merged | 3be9425..a917d0b | findings in $REV |
 | T8 | merged | 46859e8 | 384 rows; after remap: new 4 (COV-04, COV-08, COV-15, COV-16: out of phase, T21 list) |
 | T11 | merged | 0d2a133 | EOS_REQUIRE everywhere; run-checks 12/12 Debug and Release |
-| T9, T10, T12 | running (wave 3) | - | |
-| T13-T21 | not started | - | T14 also owns CNF-12 (interest truncation), GAM-08/09/10/21; T16 owns COV-05/06/18, GAM-03/04/05/19/20/22 |
+| T9 | merged | 984c293 | seedRandom = seed%65536 draws (ceiling 16) from 19 82 37 64 19; RandomSource in model/ |
+| T12 | merged | 9baea35 | ui_routes.hpp 274 rows |
+| T10 | running (resumed, cap 14G) | - | worktree moved onto 9baea35, conflicts resolved by coordinator |
+| T14 | running (cap 14G) | - | also owns CNF-12, GAM-08/09/10/21 |
+| T13, T15-T21 | not started | - | T16 owns COV-05/06/18, GAM-03/04/05/19/20/22 |
 
-Worktrees and scratch: `../p9p10-wt/r-t9`, `r-t10`, `r-t12`;
-`$WORK/baseline.txt`, `$WORK/facts/`, `$WORK/prompts/`.
+Worktrees and scratch: `../p9p10-wt/r-t9`, `r-t12` (merged, removable),
+`r-t10`, `r-t14`; `$WORK/baseline.txt`, `$WORK/facts/`, `$WORK/prompts/`.
 Haiku subagents put "Claude Haiku 5.5" in their commit trailers; accepted.
