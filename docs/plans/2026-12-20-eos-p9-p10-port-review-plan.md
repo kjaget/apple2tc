@@ -757,8 +757,12 @@ configure of the same targets.
    `GamePresenter` has today; `routeCount()` must not drop.
 2. Fix the Old Game index mismatch and add Escape as `back` where
    `ui-routes.tsv` has a `back` row.
-3. Port the three checks to `Application`/`Session`; keep their case lists
-   and `playthrough.tsv`. Delete `StartupPresenter.*` and remove it from CMake.
+3. Port `app_flow_check` and `playthrough_check` to `Application`/`Session`;
+   keep their case lists and `playthrough.tsv`. Delete `StartupPresenter.*`
+   and `startup_scene_check.cpp` (it tests the deleted presenter) and remove
+   both from CMake. Fix `gameplay_scene_check` against `Application` (today it
+   fails: `newGame` fails at gameplay_scene_check.cpp:41) and add it to
+   `run-checks.sh` as `gameplay-scene`. (Changed after the user review, Q2.)
 4. Remove `SceneCommand`, `SceneState`, `SelectionInput` and `ports::Scene`
    if no check uses them after step 3; otherwise list the users in the report.
 
@@ -826,6 +830,11 @@ section; `$KB/notes/port-gaps.md`.
    reported `implemented` while it changes no state in its unit case.
 4. Add one `port-gaps.md` row per non-implemented step, with the KB section.
    Do not implement rules.
+5. (Added after the user review, COV-18.) Add `port-gaps.md` rows, with
+   evidence, for the deferred P9/P10 items not yet listed there: the 228-step
+   opening animation, the computer player, operand input screens (amount, row,
+   column, partner), and the route-count comparison against `ui-routes.tsv`
+   if T13 did not add it.
 
 **Checks:** `run-checks.sh cmake-build-debug flow rules playthrough`.
 
@@ -972,6 +981,8 @@ is `open` without a reason.
 
 ## 7. Decisions for the user (asked after T8)
 
+D2-D7 accepted as written by the user on 2026-12-20 (Q3).
+
 * **D1.** (Done 2026-12-20: the user committed the 15 files as fdfb08f.) Commit or stash the 15 uncommitted files before wave 1 (T0 stops on
   a dirty tree). Suggested commit message: `eos: hi-res EA splash and timed
   startup holds`.
@@ -1033,7 +1044,7 @@ T13/T15; interest truncation -> T14; save/route rows -> T13; operand input
 screens stay out of phase per section 6); b) user marks the rows.
 Recommendation: a), with rows that need new screens (COV-08 operand input)
 left `new` and listed in T21's manual list.
-Answer:
+Answer: (user, 2026-12-20) a) accepted. Coordinator maps by theme: COV-01/02/03/09 -> T13/T15, CNF-12 -> T14, COV-08 stays out of phase on T21's manual list; other `new` rows mapped the same way, README updated.
 
 ### Q2: The two failing scene checks
 What happened: T0 built eos-startup-scene-check and eos-gameplay-scene-check;
@@ -1044,8 +1055,8 @@ Options: a) delete startup_scene_check with StartupPresenter (D4) in T13 and
 fix gameplay_scene_check in T13 against Application; b) add a small task now
 to fix both expectations.
 Recommendation: a) (startup-scene tests the presenter D4 deletes).
-Answer:
+Answer: (user, 2026-12-20) a) accepted: delete startup_scene_check with StartupPresenter (D4) in T13; fix gameplay_scene_check against Application in T13.
 
 ### Q3: Decisions D2-D7 of section 7
 See section 7. Recommendation: accept all as written.
-Answer:
+Answer: (user, 2026-12-20) D2-D7 accepted as written.
