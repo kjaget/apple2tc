@@ -1012,22 +1012,28 @@ them; `Presenter::present` already takes `ScreenView`. CHK-11: the verdict of
 `eos-scene-check` is tautological (it compares the scene model with itself).
 
 1. List every use (file:line) in the report.
-2. Delete `SceneCommand`, `SceneState`, `SelectionInput`, `ports::Scene` and
-   `ports/Scene.hpp`. In `ports/Input.hpp`, drop `PointerEvent.selection` if
-   no production code reads it; if production code does, stop and report.
+2. (Changed after Q3, decision D13.) Move `Selection`, `SlotId` and `CellId`
+   unchanged into `ports/Input.hpp`; keep `PointerEvent.selection` (read by
+   `ui/Application.cpp:540`). Delete `SceneCommand`, `SceneState`,
+   `SelectionInput` (and its body in `ports/Input.cpp`; drop that file from
+   CMake if it becomes empty), `ports::Scene` and `ports/Scene.hpp`.
 3. `visual_state_check`: drive it through `Application`/`ScreenView` (as T15
    left it) instead of any Scene type; its expected text rows and hashes do
    not change.
-4. `eos-scene-check`: for each case it checks, name the case in
-   `gameplay-scene`, `app-flow` or `visual` that covers the same transition.
-   If all are covered, delete the check, its CMake target and its
-   `run-checks.sh` line (`scene`), and say so in the report. If any case has
-   no equivalent, stop and report the list; do not write new checks.
+4. (Changed after Q4, decision D14.) `eos-scene-check`: move the 4 cases no
+   other check covers -- `checkIdleRun`, `checkHostInputReplay`,
+   `checkSaveLoadRestart`, `checkFileSaveVersion` -- with their assertions
+   and expected values unchanged into a new `checks/eos_host_check.cpp`,
+   target `eos-host-check`, `run-checks.sh` name `host` (replacing `scene`,
+   so still 14 names). Rewrite only what referred to Scene types; if a moved
+   case needs one, stop and report. Delete `checkSceneCases`,
+   `checkTimingParity`, `checkInputParity`, `checkAudioParity`, then
+   `eos_scene_check.cpp` and its CMake target. Do not write new cases.
 5. Set `status` of the rows above to `fixed:review-T22` and update the counts
    in `$REV/README.md`.
 
-**Checks:** `run-checks.sh cmake-build-debug` (all) prints `0 failed`;
-`grep -rn 'SceneCommand\|SceneState\|SelectionInput\|ports::Scene\|Scene.hpp'
+**Checks:** `run-checks.sh cmake-build-debug` (all, 14 names with `host`)
+prints `0 failed`; `host` passes; `grep -rn 'SceneCommand\|SceneState\|SelectionInput\|ports::Scene\|Scene.hpp'
 $PORT` prints nothing.
 
 **Commit:** the files above; `eos: remove the leftover Scene types
@@ -1252,6 +1258,11 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
   a new `kb/ui-titles.tsv`, generated like the route labels, by a new task
   T24 after T23 and before T21; same labelling rule as D11. T21 counts any
   remaining screen-title literal in `ui/` as a finding, expected zero.
+* **D13.** (User, 2026-12-20, after wave 10, Q3 a.) `Selection`, `SlotId`,
+  `CellId` move into `ports/Input.hpp`; `PointerEvent.selection` stays.
+* **D14.** (User, 2026-12-20, after wave 10, Q4 a.) The 4 uniquely covered
+  cases of `eos-scene-check` move unchanged into `eos-host-check` (`host`);
+  the rest of `eos-scene-check` is deleted.
 * **D9.** (User, 2026-12-20, after wave 4.) The leftover Scene types
   (`SceneCommand`, `SceneState`, `SelectionInput`, `ports::Scene`) are
   removed by a new task, T22, in its own final wave after every other task;
@@ -1275,8 +1286,7 @@ T20) at 8d79769, 8 (T24) at ca6708e, 9 (T21) at the commit `docs: P9-P10 review 
 (T21)` (`$WORK/wave9-suite.log`): suite Success!; run-checks 14/14 Debug and
 Release.
 Remaining: 10 T22 (D9), stopped at steps 2 and 4, no files changed.
-Next: settle Q3 and Q4; amend T22 steps 2 and 4 to the answers (and add a
-task if Q4 is a); relaunch T22 in ../p9p10-r-wt/t22 (clean; reset it to the
+Next: Q3, Q4 answered (a, a; D13, D14); relaunch T22 in ../p9p10-r-wt/t22 (clean; reset it to the
 working-branch tip first), 28G alone.
 
 | Task | State | Commit | Facts for later tasks |
@@ -1321,7 +1331,7 @@ b) Change `PointerEvent` to carry only a cell index (`std::size_t item`);
 Recommendation: a) — smallest change, keeps the pointer port able to name a
 slot later (the KB rows carry slot ids); b) is fine if the slot is never
 wanted.
-Answer:
+Answer: (a) (user, 2026-12-20). Folded in as D13, T22 step 2.
 
 ### Q4: T22 step 4: `eos-scene-check` asserts 4 things no other check does
 What happened: of the 8 cases in `checks/eos_scene_check.cpp`,
@@ -1357,4 +1367,4 @@ c) Keep `eos-scene-check` minus the Scene-only cases (same name); remove only
 Recommendation: a) — these are the only assertions on the C ABI, file save
 format and exact boot frames; moving them costs one sonnet run and no new
 logic. c) is the same with less churn but keeps a misleading name.
-Answer:
+Answer: (a) (user, 2026-12-20). Folded in as D14, T22 step 4 (check `eos-host-check`, name `host`).
