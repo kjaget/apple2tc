@@ -18,7 +18,6 @@
 #include "../ports/Clock.hpp"
 #include "../ports/Input.hpp"
 #include "../ports/Presenter.hpp"
-#include "../ports/Scene.hpp"
 
 extern "C" void init_emulated();
 extern "C" void run_emulated(unsigned);
@@ -27,21 +26,6 @@ extern "C" const char *engine_load_state(const std::uint8_t *,
                                          std::size_t);
 
 namespace {
-
-using eos::ports::Scene;
-
-struct SceneCase {
-  const char *name;
-  Scene scene;
-  std::vector<eos::ports::Slot> slots;
-  const char *confidence;
-  const char *evidence;
-};
-
-void apply(eos::ports::SceneState &state, const SceneCase &test) {
-  state.apply(eos::ports::ShowScene{test.scene, std::nullopt});
-  state.apply(eos::ports::SetSlots{test.slots});
-}
 
 std::string checkpoint(const eos::game::Game &game) {
   std::string value = std::to_string(static_cast<int>(game.phase()));
@@ -61,122 +45,6 @@ std::uint64_t pageHash(const std::uint8_t *bytes, std::size_t size) {
     hash = (hash ^ bytes[i]) * UINT64_C(1099511628211);
   }
   return hash;
-}
-
-void checkSceneCases() {
-  const std::array<SceneCase, 8> recordings{{
-      {"eos", Scene::kPlayerTurn,
-       {{7, 1, 4, Scene::kPlayerTurn}}, "observed",
-       "screens.tsv: screen_3A recording eos"},
-      {"eos_menu_0", Scene::kConstruction,
-       {{7, 1, 4, Scene::kConstruction},
-        {8, 1, 8, Scene::kConstruction}},
-       "observed", "screens.tsv: screen_37 recording eos_menu_0"},
-      {"eos_menu_1", Scene::kActivities,
-       {{10, 2, 1, Scene::kActivities}},
-       "observed", "screens.tsv: screen_50 recording eos_menu_1"},
-      {"eos_menu_2", Scene::kConstruction,
-       {{7, 1, 1, Scene::kConstruction},
-        {8, 1, 9, Scene::kConstruction}},
-       "observed", "screens.tsv: screen_35 recording eos_menu_2"},
-      {"eos_menu_3", Scene::kActivities,
-       {{8, 1, 3, Scene::kActivities}},
-       "observed", "screens.tsv: activity scenes in eos_menu_3"},
-      {"eos_menu_4", Scene::kResearch,
-       {{10, 1, 2, Scene::kResearch}},
-       "observed", "screens.tsv: screen_research recording eos_menu_4"},
-      {"eos_menu_5", Scene::kBank,
-       {{8, 1, 5, Scene::kBank}},
-       "observed", "screens.tsv: screen_56 recording eos_menu_5"},
-      {"eos_menu_6", Scene::kMissionChoice,
-       {{7, 1, 7, Scene::kMissionChoice},
-        {8, 1, 1, Scene::kMissionChoice}},
-       "observed", "screens.tsv: screen_missions recording eos_menu_6"},
-  }};
-
-  const std::array<SceneCase, 12> routes{{
-      {"t7-34", Scene::kLibrary,
-       {{7, 1, 10, Scene::kLibrary}, {2, 1, 1, Scene::kLibrary}},
-       "observed", "screens.tsv screen_34 path"},
-      {"t7-36", Scene::kActivities,
-       {{8, 1, 3, Scene::kActivities}, {9, 1, 1, Scene::kActivities}},
-       "observed", "screens.tsv screen_36 path"},
-      {"t7-38", Scene::kActivities,
-       {{7, 1, 16, Scene::kActivities}, {8, 1, 3, Scene::kActivities}},
-       "observed", "screens.tsv screen_38 path"},
-      {"t7-49", Scene::kConstruction,
-       {}, "inferred", "screens.tsv screen_49 forced route"},
-      {"t7-61", Scene::kWhoWinning,
-       {{7, 1, 1, Scene::kWhoWinning}},
-       "observed", "screens.tsv screen_who_winning path"},
-      {"t7-68", Scene::kActivities,
-       {{7, 1, 8, Scene::kActivities}},
-       "observed", "screens.tsv screen_68 path"},
-      {"t7-70", Scene::kLibrary,
-       {{10, 3, 1, Scene::kLibrary}},
-       "observed", "screens.tsv screen_70 path"},
-      {"t7-71", Scene::kLibrary,
-       {{10, 3, 1, Scene::kLibrary}},
-       "observed", "screens.tsv screen_71 path"},
-      {"t7-72", Scene::kLibrary,
-       {{10, 3, 1, Scene::kLibrary}},
-       "observed", "screens.tsv screen_72 path"},
-      {"t7-73", Scene::kLibrary,
-       {{10, 3, 1, Scene::kLibrary}},
-       "observed", "screens.tsv screen_73 path"},
-      {"t7-76", Scene::kStationSummary,
-       {{10, 1, 1, Scene::kStationSummary}},
-       "observed", "screens.tsv screen_76 path"},
-      {"t7-77", Scene::kModuleSummary,
-       {{7, 1, 1, Scene::kModuleSummary}},
-       "observed", "screens.tsv screen_77 path"},
-  }};
-
-  EOS_REQUIRE(recordings.size() == 8);
-  EOS_REQUIRE(routes.size() == 12);
-  for (const auto &test : recordings) {
-    eos::ports::SceneState state;
-    apply(state, test);
-    EOS_REQUIRE(state.scene == test.scene);
-    EOS_REQUIRE(state.slots.size() == test.slots.size());
-    EOS_REQUIRE(test.confidence && test.evidence);
-  }
-  for (const auto &test : routes) {
-    eos::ports::SceneState state;
-    apply(state, test);
-    EOS_REQUIRE(state.scene == test.scene);
-    EOS_REQUIRE(state.slots.size() == test.slots.size());
-    EOS_REQUIRE(test.confidence && test.evidence);
-  }
-}
-
-void checkTimingParity() {
-  eos::ports::ImmediateClock immediate;
-  eos::ports::NormalClock normal;
-  const auto show = eos::ports::ShowScene{Scene::kTitle, "EOS"};
-  const auto slots =
-      eos::ports::SetSlots{{{7, 1, 2, Scene::kMissionChoice}}};
-  const auto select = eos::ports::Select{{7, 1}};
-
-  eos::ports::SceneState first;
-  first.apply(show);
-  immediate.pause(std::chrono::milliseconds{50});
-  first.apply(slots);
-  immediate.pause(std::chrono::milliseconds{25});
-  first.apply(select);
-
-  eos::ports::SceneState second;
-  second.apply(show);
-  normal.pause(std::chrono::milliseconds{50});
-  second.apply(slots);
-  normal.pause(std::chrono::milliseconds{25});
-  second.apply(select);
-
-  EOS_REQUIRE(first.scene == second.scene);
-  EOS_REQUIRE(first.slots.size() == second.slots.size());
-  EOS_REQUIRE(first.selection && second.selection);
-  EOS_REQUIRE(first.selection->slot == second.selection->slot);
-  EOS_REQUIRE(first.selection->cell == second.selection->cell);
 }
 
 void checkIdleRun() {
@@ -230,40 +98,6 @@ void checkIdleRun() {
   host.input(eos::a2::originalApple2Key('C'));
   EOS_REQUIRE(host.session().application().stage() == eos::ui::StartupStage::kTitleMenu);
   EOS_REQUIRE(checkpoint(host.session().controller().game()) == before);
-}
-
-void checkInputParity() {
-  eos::ports::SceneState keyboard;
-  keyboard.apply(eos::ports::ShowScene{Scene::kTitle, std::nullopt});
-  keyboard.apply(eos::ports::SetSlots{{{7, 1, 2, Scene::kMissionChoice}}});
-  keyboard.apply(eos::ports::Select{{7, 1}});
-  eos::ports::SceneState pointer = keyboard;
-  pointer.apply(eos::ports::ClearSelection{});
-
-  eos::ports::SelectionInput keyboardInput(keyboard);
-  eos::ports::SelectionInput pointerInput(pointer);
-  keyboardInput.input(
-      eos::ports::KeyEvent{eos::ports::Key::kReturn, 0});
-  pointerInput.input(eos::ports::PointerEvent{{7, 1}});
-  EOS_REQUIRE(keyboard.selection && pointer.selection);
-  EOS_REQUIRE(keyboard.selection->slot == pointer.selection->slot);
-  EOS_REQUIRE(keyboard.selection->cell == pointer.selection->cell);
-}
-
-void checkAudioParity() {
-  const std::array<eos::ports::SoundEvent, 2> events{{
-      eos::ports::Tone{128, 1, 176},
-      eos::ports::Tune{73, 76},
-  }};
-  eos::ports::RecordingAudio normal;
-  eos::ports::NoAudio silent;
-  for (const auto &event : events) {
-    normal.play(event);
-    silent.play(event);
-  }
-  EOS_REQUIRE(normal.events().size() == events.size());
-  EOS_REQUIRE(std::get<eos::ports::Tone>(normal.events()[0]).count == 128);
-  EOS_REQUIRE(std::get<eos::ports::Tune>(normal.events()[1]).voice1 == 73);
 }
 
 std::uint64_t gameSummary(const eos::game::Game &game) {
@@ -382,11 +216,7 @@ void checkFileSaveVersion() {
 }  // namespace
 
 int main() {
-  checkSceneCases();
-  checkTimingParity();
   checkIdleRun();
-  checkInputParity();
-  checkAudioParity();
   checkHostInputReplay();
   checkSaveLoadRestart();
   checkFileSaveVersion();

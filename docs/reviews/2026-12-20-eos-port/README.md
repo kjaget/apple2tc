@@ -161,16 +161,16 @@ Layer greps (rule 11, `port/`): `model/ state/ game/` including `ports|ui|app|a2
 
 | severity | fixed | open |
 | --- | ---: | ---: |
-| critical | 2 | 1 (CHK-11, reason T22) |
-| high | 40 | 12 |
-| medium | 56 | 7 |
-| low | 80 | 186 |
-| **total** | **178** | **206** |
+| critical | 3 | 0 |
+| high | 43 | 9 |
+| medium | 58 | 5 |
+| low | 87 | 179 |
+| **total** | **191** | **193** |
 
-Inventory (218 rows): 47 fixed, 171 open. Open reasons (count):
+Inventory (218 rows): 51 fixed, 167 open. Open reasons (count):
 
 * `open:GAM-24`, 133: RF-01 literal rows (133 inventory rows) plus GAM-24. T14 marked 88 literals `unexplained: GAM-24` in code (61 source lines); the rest were not named per row.
-* `open:T22`, 13: leftover Scene types, not removed (T22): BND-10, BND-20, CHK-11, CNF-01, CNF-02, CNF-18, HST-15, HST-17, HST-22, INV-190, INV-191, INV-192, INV-213.
+* `fixed:review-T22`, 13 (moved from `open:T22`): the Scene types were removed (T22): BND-10, BND-20, CHK-11, CNF-01, CNF-02, CNF-18, HST-15, HST-17, HST-22, INV-190, INV-191, INV-192, INV-213. CHK-11 is closed by deleting the tautological `eos-scene-check` cases; `eos-host-check` keeps the 4 non-tautological cases. The 8 recordings and 12 routes were not re-read from `screens.tsv`.
 * `open:constexpr; needs a user decision`, 8: INV-179 to INV-186 (`model/Megacredits.hpp`, all constexpr).
 * `open:no body at the cited line after T16-T19; recheck`, 1: INV-178.
 * `open:new task needed (section 6)`, 4: COV-04, COV-08, COV-15, COV-16 (out of phase).

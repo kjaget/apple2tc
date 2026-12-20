@@ -6,7 +6,6 @@ add_library(eos-port-core STATIC
   app/Session.cpp
   ports/Clock.cpp
   ports/FileSaveStorage.cpp
-  ports/Input.cpp
   ports/SaveStorage.cpp
   ui/Application.cpp
   ui/GameplayMenus.cpp

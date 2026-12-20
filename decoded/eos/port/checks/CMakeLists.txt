@@ -28,16 +28,16 @@ add_executable(eos-flow-check
   eos_flow_check.cpp)
 target_link_libraries(eos-flow-check PRIVATE eos-port-core)
 
-add_executable(eos-scene-check
-  eos_scene_check.cpp
+add_executable(eos-host-check
+  eos_host_check.cpp
   ../a2/A2Host.cpp
   ../a2/A2HostAudio.cpp
   ../a2/A2HostInput.cpp
   ../a2/A2Presenter.cpp
   ../engine/EosEngine.cpp)
-target_include_directories(eos-scene-check PRIVATE
+target_include_directories(eos-host-check PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../../../../include)
-target_link_libraries(eos-scene-check PRIVATE a2host a2io eos-port-core)
+target_link_libraries(eos-host-check PRIVATE a2host a2io eos-port-core)
 
 add_executable(eos-playthrough-check
   playthrough_check.cpp)

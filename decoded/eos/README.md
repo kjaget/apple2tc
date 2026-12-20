@@ -9,7 +9,7 @@ the modern port and its focused checks:
 
 ```shell
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
-ninja -C build eos-modern eos-modern-run eos-data-check eos-vector-check eos-model-check eos-rules-check eos-flow-check eos-scene-check
+ninja -C build eos-modern eos-modern-run eos-data-check eos-vector-check eos-model-check eos-rules-check eos-flow-check eos-host-check
 ```
 
 The modern executable starts the host adapter; it does not require disk
@@ -135,7 +135,7 @@ build/decoded/eos/port/checks/eos-model-check
 build/decoded/eos/port/checks/eos-rules-check --filter finance
 build/decoded/eos/port/checks/eos-rules-check --filter construction
 build/decoded/eos/port/checks/eos-flow-check decoded/eos/port/checks/flows
-build/decoded/eos/port/checks/eos-scene-check
+build/decoded/eos/port/checks/eos-host-check
 python3 decoded/eos/port/checks/gate.py
 ```
 

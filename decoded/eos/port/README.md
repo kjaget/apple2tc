@@ -8,7 +8,7 @@ directories are:
 * `game/` and `services/`: domain rules, `Game`/`Controller` and the rule
   services (`services/Rules.hpp`).
 * `ports/`: host-independent input, presentation, audio, clock and save ports
-  (`Presenter`, `Scene`, `View`, `FileSaveStorage`).
+  (`Presenter`, `View`, `FileSaveStorage`).
 * `ui/`: the navigation model (`Application`, `GameplayMenus`, `ViewModel`);
   menu captions and screen titles come from `kb/ui-routes.tsv` and
   `kb/ui-titles.tsv` through `data/generated/`.
@@ -39,7 +39,7 @@ Run the checks (all 14 names, or the names given):
 ```sh
 cmake -G Ninja -B cmake-build-debug -DCMAKE_BUILD_TYPE=Debug
 ninja -j8 -C cmake-build-debug eos-modern eos-modern-run eos-data-check \
-  eos-vector-check eos-model-check eos-rules-check eos-flow-check eos-scene-check \
+  eos-vector-check eos-model-check eos-rules-check eos-flow-check eos-host-check \
   eos-playthrough-check eos-visual-state-check eos-app-flow-check \
   eos-playable-rules-check eos-gameplay-scene-check
 decoded/eos/port/checks/run-checks.sh cmake-build-debug

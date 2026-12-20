@@ -1,9 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <variant>
-
-#include "Scene.hpp"
 
 namespace eos::ports {
 
@@ -22,6 +21,14 @@ struct KeyEvent {
   std::uint8_t character{};
 };
 
+using SlotId = std::uint8_t;
+using CellId = std::size_t;
+
+struct Selection {
+  SlotId slot{};
+  CellId cell{};
+};
+
 struct PointerEvent {
   Selection selection;
 };
@@ -36,25 +43,6 @@ class Input {
  public:
   virtual ~Input() = default;
   virtual void input(const InputEvent &event) = 0;
-};
-
-class SelectionInput final : public Input {
- public:
-  explicit SelectionInput(SceneState &scene) : scene_(scene) {}
-
-  void input(const InputEvent &event) override {
-    std::visit(
-        [this](const auto &value) { accept(value); }, event);
-  }
-
- private:
-  void accept(const KeyEvent &event);
-  void accept(const PointerEvent &event) {
-    scene_.apply(Select{event.selection});
-  }
-  void accept(const ShortcutEvent &) {}
-
-  SceneState &scene_;
 };
 
 }  // namespace eos::ports

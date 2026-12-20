@@ -22,7 +22,7 @@ script_dir=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$script_dir/../../../.." && pwd)
 cd "$root" || exit 2
 
-all_names="data vector model rules flow scene playthrough visual app-flow playable-rules gameplay-scene startup gate embed"
+all_names="data vector model rules flow host playthrough visual app-flow playable-rules gameplay-scene startup gate embed"
 
 if [ $# -eq 0 ]; then
   set -- $all_names
@@ -40,7 +40,7 @@ run_check() {
     model) "$B/eos-model-check" ;;
     rules) "$B/eos-rules-check" --filter finance-construction-activities-settlement-opponents-events-scoring ;;
     flow) "$B/eos-flow-check" ;;
-    scene) "$B/eos-scene-check" ;;
+    host) "$B/eos-host-check" ;;
     playthrough) "$B/eos-playthrough-check" ;;
     visual) "$B/eos-visual-state-check" ;;
     app-flow) "$B/eos-app-flow-check" ;;
