@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../data/generated/ui_routes.hpp"
+#include "../data/generated/ui_titles.hpp"
 #include "../game/Game.hpp"
 #include "ViewModel.hpp"
 
@@ -117,6 +118,10 @@ struct GameplayMenu {
     const GameplayCatalog &catalog,
     std::size_t page);
 [[nodiscard]] std::string gameplayTitle(GameplayScreen screen);
+
+// The rows of kb/ui-titles.tsv for one screen key, indexed by `line` (0 is the
+// title).  A key with no row throws std::logic_error.
+[[nodiscard]] std::vector<std::string> uiTitleLines(std::string_view screen);
 [[nodiscard]] ScreenId gameplayScreenId(GameplayScreen screen, bool rejected);
 [[nodiscard]] std::string gameplaySummary(const game::Game &game);
 // The list a screen pages through, or nullptr.

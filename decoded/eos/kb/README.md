@@ -437,6 +437,20 @@ Rows are sorted by op and cover the start, construction, and activities groups.
 describe selection layouts and routes, and `sound` lists tone calls. Evidence
 and confidence explain how each hand-written row was established.
 
+### ui-titles.tsv (P10 T24, by hand)
+
+```
+screen	line	text	confidence	evidence
+```
+
+The title and text rows each screen of the port shows. `screen` is the port's
+key, `gameplay:<GameplayScreen enumerator>` (`gameplay:-` is the default) or
+`app:<ScreenId enumerator>`; `line` 0 is the title and 1.. the text rows in
+order. `inferred` rows quote a string from `strings.tsv` or a scene note
+(`evidence` names the row or section); `hypothesis` rows keep the port's own
+string (`evidence` names the port line). `port/data/embed_data.py` turns the
+file into `port/data/generated/ui_titles.hpp`.
+
 ### labels.tsv
 
 ```

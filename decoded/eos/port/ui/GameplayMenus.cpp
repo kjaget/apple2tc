@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
+#include <string_view>
 #include <utility>
 
 namespace eos::ui {
@@ -390,94 +392,87 @@ GameplayMenu gameplayMenu(
   return {};
 }
 
-std::string gameplayTitle(GameplayScreen screen) {
-  switch (screen) {
-  case S::kPlayers:
-    return "Players";
-  case S::kPlayerChoice:
-    return "Player Type?";
-  case S::kTools:
-    return "Tools";
-  case S::kStations:
-    return "What Space Station?";
-  case S::kStationGrid:
-    return "Station Grid";
-  case S::kStationClass:
-    return "Space Station";
-  case S::kStationLifePower:
-    return "Life / Galley / Power";
-  case S::kStationPlacement:
-    return "Place Module";
-  case S::kModuleList:
-    return "Select A New Module";
-  case S::kModuleAction:
-    return "Module";
-  case S::kModuleUse:
-    return "Use for";
-  case S::kCommerce:
-    return "Commerce";
-  case S::kResearch:
-    return "Research";
-  case S::kResearchGoal:
-    return "Research Goal";
-  case S::kCharge:
-    return "Charging";
-  case S::kProbes:
-    return "Probes";
-  case S::kWorldChoice:
-    return "Select World";
-  case S::kShuttle:
-    return "Shuttles";
-  case S::kShuttleLoad:
-    return "Shuttle Cargo";
-  case S::kGoodies:
-    return "Goodies";
-  case S::kBank:
-    return "EOS Bank";
-  case S::kLoan:
-    return "Make Loan";
-  case S::kTradeModules:
-    return "Trade Modules";
-  case S::kTradeTechnology:
-    return "Trade Technology";
-  case S::kTradeCash:
-    return "Trade Cash";
-  case S::kTradePartner:
-    return "Trade With";
-  case S::kTradeResult:
-    return "Trade";
-  case S::kView:
-    return "View";
-  case S::kMissionProfile:
-    return "Mission Profile";
-  case S::kClassLibrary:
-    return "Class Library";
-  case S::kOrbitLibrary:
-    return "Orbit Library";
-  case S::kModuleLibrary:
-    return "Module Library";
-  case S::kActivityLibrary:
-    return "Activity Library";
-  case S::kNews:
-    return "EOS News";
-  case S::kWhoWinning:
-    return "Who Winning";
-  case S::kStationSummary:
-    return "Station Summary";
-  case S::kModuleSummary:
-    return "Module Summary";
-  case S::kIncomeSummary:
-    return "Income Summary";
-  case S::kSettlement:
-    return "Settlement";
-  case S::kMissionEnd:
-    return "Mission Complete";
-  case S::kMessage:
-    return "Message";
-  case S::kTitle:
-    return "Start";
+namespace {
+
+struct GameplayKey {
+  GameplayScreen screen;
+  std::string_view key;
+};
+
+// Screen keys of kb/ui-titles.tsv.
+constexpr GameplayKey kGameplayKeys[] = {
+    {S::kPlayers, "gameplay:kPlayers"},
+    {S::kPlayerChoice, "gameplay:kPlayerChoice"},
+    {S::kTools, "gameplay:kTools"},
+    {S::kStations, "gameplay:kStations"},
+    {S::kStationGrid, "gameplay:kStationGrid"},
+    {S::kStationClass, "gameplay:kStationClass"},
+    {S::kStationLifePower, "gameplay:kStationLifePower"},
+    {S::kStationPlacement, "gameplay:kStationPlacement"},
+    {S::kModuleList, "gameplay:kModuleList"},
+    {S::kModuleAction, "gameplay:kModuleAction"},
+    {S::kModuleUse, "gameplay:kModuleUse"},
+    {S::kCommerce, "gameplay:kCommerce"},
+    {S::kResearch, "gameplay:kResearch"},
+    {S::kResearchGoal, "gameplay:kResearchGoal"},
+    {S::kCharge, "gameplay:kCharge"},
+    {S::kProbes, "gameplay:kProbes"},
+    {S::kWorldChoice, "gameplay:kWorldChoice"},
+    {S::kShuttle, "gameplay:kShuttle"},
+    {S::kShuttleLoad, "gameplay:kShuttleLoad"},
+    {S::kGoodies, "gameplay:kGoodies"},
+    {S::kBank, "gameplay:kBank"},
+    {S::kLoan, "gameplay:kLoan"},
+    {S::kTradeModules, "gameplay:kTradeModules"},
+    {S::kTradeTechnology, "gameplay:kTradeTechnology"},
+    {S::kTradeCash, "gameplay:kTradeCash"},
+    {S::kTradePartner, "gameplay:kTradePartner"},
+    {S::kTradeResult, "gameplay:kTradeResult"},
+    {S::kView, "gameplay:kView"},
+    {S::kMissionProfile, "gameplay:kMissionProfile"},
+    {S::kClassLibrary, "gameplay:kClassLibrary"},
+    {S::kOrbitLibrary, "gameplay:kOrbitLibrary"},
+    {S::kModuleLibrary, "gameplay:kModuleLibrary"},
+    {S::kActivityLibrary, "gameplay:kActivityLibrary"},
+    {S::kNews, "gameplay:kNews"},
+    {S::kWhoWinning, "gameplay:kWhoWinning"},
+    {S::kStationSummary, "gameplay:kStationSummary"},
+    {S::kModuleSummary, "gameplay:kModuleSummary"},
+    {S::kIncomeSummary, "gameplay:kIncomeSummary"},
+    {S::kSettlement, "gameplay:kSettlement"},
+    {S::kMissionEnd, "gameplay:kMissionEnd"},
+    {S::kMessage, "gameplay:kMessage"},
+    {S::kTitle, "gameplay:kTitle"},
+};
+
+} // namespace
+
+std::vector<std::string> uiTitleLines(std::string_view screen) {
+  std::vector<std::string> lines;
+  for (const auto &row : data::kUiTitles) {
+    if (row.screen != screen) {
+      continue;
+    }
+    if (lines.size() <= static_cast<std::size_t>(row.line)) {
+      lines.resize(static_cast<std::size_t>(row.line) + 1);
+    }
+    lines[static_cast<std::size_t>(row.line)] = std::string(row.text);
   }
-  return "Gameplay";
+  if (lines.empty()) {
+    throw std::logic_error("no ui-titles.tsv row for screen " + std::string(screen));
+  }
+  return lines;
+}
+
+std::string gameplayTitle(GameplayScreen screen) {
+  std::string_view key = "gameplay:-";
+  for (const auto &entry : kGameplayKeys) {
+    if (entry.screen == screen) {
+      key = entry.key;
+      break;
+    }
+  }
+  return uiTitleLines(key).front();
 }
 
 ScreenId gameplayScreenId(GameplayScreen screen, bool rejected) {

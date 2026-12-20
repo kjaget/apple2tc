@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -246,54 +247,61 @@ ScreenView makeScreenView(ScreenId screen, DisplayMode displayMode,
                           const std::vector<MenuItem>& items,
                           std::optional<std::size_t> activeItem,
                           const game::Game& game) {
-  const char* title = "";
-  std::vector<std::string> rows;
+  std::string_view key;
   std::optional<PictureId> view_picture;
   switch (screen) {
     case ScreenId::kBoot:
-      title = "EARTH ORBIT STATIONS";
+      key = "app:kBoot";
       view_picture = PictureId::kBootSplash;
       break;
     case ScreenId::kOpening:
-      title = "opening";
+      key = "app:kOpening";
       view_picture = PictureId::kTitle;
       break;
     case ScreenId::kDisplayMode:
-      title = "television-question";
-      rows = {"COLOR OR BLACK AND WHITE?", "PRESS C OR B"};
+      key = "app:kDisplayMode";
       break;
     case ScreenId::kTitleMenu:
-      title = "start";
+      key = "app:kTitleMenu";
       break;
     case ScreenId::kMissionChoice:
-      title = "missions";
+      key = "app:kMissionChoice";
       break;
     case ScreenId::kMissionLoading:
-      title = "loading";
+      key = "app:kMissionLoading";
       break;
     case ScreenId::kMissionProfile:
-      title = "mission-profile";
+      key = "app:kMissionProfile";
       break;
     case ScreenId::kPlayerSetup:
+      key = "app:kPlayerSetup";
+      break;
     case ScreenId::kPlayerType:
+      key = "app:kPlayerType";
+      break;
     case ScreenId::kPlayerTurn:
-      title = "players";
+      key = "app:kPlayerTurn";
       break;
     case ScreenId::kSettlement:
+      key = "app:kSettlement";
+      break;
     case ScreenId::kNews:
-      title = "news";
+      key = "app:kNews";
       break;
     case ScreenId::kMissionEnd:
-      title = "mission-end";
+      key = "app:kMissionEnd";
       break;
     case ScreenId::kBlocked:
-      title = "blocked";
+      key = "app:kBlocked";
       break;
   }
+  std::vector<std::string> rows = uiTitleLines(key);
+  std::string title = std::move(rows.front());
+  rows.erase(rows.begin());
   ScreenView view;
   view.screen = screen;
   view.displayMode = displayMode;
-  view.title = title;
+  view.title = std::move(title);
   view.textRows = std::move(rows);
   view.picture = view_picture;
   view.selectableItems = items;
