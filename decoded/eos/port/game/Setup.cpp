@@ -34,13 +34,13 @@ void initializeStations(eos::state::GameState &state) {
   for (std::size_t p = 0; p < state.players.size(); ++p) {
     eos::model::Station station;
     station.id = eos::model::StationId(static_cast<std::uint16_t>(p * 32));
-    station.planet = eos::model::PlanetId(2);
+    station.planet = eos::model::PlanetId::kEarth;
     station.metadata.resize(constants::kStationMetadataSize);
-    station.metadata[0x0d] = static_cast<std::uint8_t>(p); // unexplained: GAM-24
-    station.metadata[0x0f] = 2; // unexplained: GAM-24
+    station.set_owner(static_cast<std::uint8_t>(p));
+    station.set_planet_byte(eos::model::raw(station.planet));
     std::fill(
-        station.metadata.begin() + 0x20, // unexplained: GAM-24
-        station.metadata.begin() + 0xb0,
+        station.metadata.begin() + eos::model::Station::kModuleCellBase,
+        station.metadata.begin() + eos::model::Station::kStateCellBase,
         constants::kEmptyGridCell);
     state.stations.push_back(std::move(station));
   }
@@ -63,12 +63,18 @@ bool initializeFlights(eos::state::GameState &state) {
     eos::model::VehicleState vehicle;
     vehicle.definition = eos::model::VehicleDefinitionId(type);
     vehicle.owner = eos::model::PlayerId(4);
-    vehicle.opaque.resize(20); // unexplained: GAM-24
-    vehicle.opaque[0] = type;
-    vehicle.opaque[1] = static_cast<std::uint8_t>(i + 1);
-    vehicle.opaque[2] = static_cast<std::uint8_t>(
-        state.quarter + (i < 6 ? 1 : i == 6 ? 2 : 3));
-    std::fill(vehicle.opaque.begin() + 4, vehicle.opaque.begin() + 20, 0x64);
+    vehicle.opaque.resize(eos::model::VehicleState::kOpaqueSize);
+    vehicle.opaque[eos::model::VehicleState::kTypeOffset] = type;
+    vehicle.opaque[eos::model::VehicleState::kFlightOffset] = static_cast<std::uint8_t>(i + 1);
+    vehicle.opaque[eos::model::VehicleState::kLaunchQuarterOffset] = static_cast<std::uint8_t>(
+        state.quarter +
+        (i < 6        ? 1
+             : i == 6 ? 2
+                      : 3));
+    std::fill(
+        vehicle.opaque.begin() + eos::model::VehicleState::kCargoOffset,
+        vehicle.opaque.end(),
+        0x64);
     state.vehicles.push_back(std::move(vehicle));
   }
   return true;
@@ -140,7 +146,7 @@ bool Game::startNewGame(const NewGame &request) {
     auto &player = state.players[p];
     player.name.bytes.fill(0);
     std::copy(setup.name.begin(), setup.name.end(), player.name.bytes.begin());
-    player.pad_1a[eos::model::kPlayerTypeOffset] = eos::model::raw(
+    player.set_type(
         setup.kind == PlayerKind::kHuman ? eos::model::PlayerType::kHuman
                                          : eos::model::PlayerType::kComputer);
     state.play.kinds[p] = static_cast<std::uint8_t>(setup.kind);
@@ -194,7 +200,7 @@ eos::state::LoadResult Game::restore(const eos::state::Blob &checkpoint) {
     if (!validSetup(setups[p])) {
       return {eos::state::StateError::kInvalidEncoding};
     }
-    const auto type = restored.players[p].pad_1a[eos::model::kPlayerTypeOffset];
+    const auto type = eos::model::raw(restored.players[p].type());
     using eos::model::PlayerType;
     if ((setups[p].kind == PlayerKind::kHuman && type != eos::model::raw(PlayerType::kHuman) &&
          type != eos::model::raw(PlayerType::kHumanBeforeSettlement)) ||

@@ -109,8 +109,7 @@ int main() {
   require(static_cast<bool>(eos::state::load(fixture, before_invalid)),
           "load fixture");
   fixture.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(10000000);
-  fixture.players[0].pad_1a[174] = 0;
-  fixture.players[0].pad_1a[175] = 1;
+  fixture.players[0].set_ready_stock(0, 1);
   fixture.technologies[0].level_letter_opaque[0] = 'B';
   fixture.technologies[0].level_letter_opaque[1] = 'A';
   fixture.technologies[0].pad_34[0] = 0;
@@ -176,8 +175,9 @@ int main() {
   action.subject = 2;
   action.option = 1;
   require(game.acceptAction(action), "launch probe");
-  require(!game.state().probes.empty() && game.state().probes.back().opaque[0] == 1,
-          "probe field");
+  require(
+      !game.state().probes.empty() && game.state().probes.back().quarters_to_arrival() == 1,
+      "probe field");
   action.subject = 9;
   rejected(game, action);
 
@@ -188,10 +188,10 @@ int main() {
   action.column = 4;
   require(game.acceptAction(action), "place command");
   const std::size_t command_cell = 4 * 12 + 4;
-  require(game.state().stations[0].metadata[0x20 + command_cell] == 0 &&
-              game.state().stations[0].metadata[0x20 + command_cell + 1] ==
-                  0x6e + command_cell,
-          "station grid uses anchor-based continuation");
+  require(
+      game.state().stations[0].module_cell(command_cell) == 0 &&
+          game.state().stations[0].module_cell(command_cell + 1) == 0x6e + command_cell,
+      "station grid uses anchor-based continuation");
   std::size_t cell = 0;
   require(place(game, 1, cell), "place logistics");
   bool activated = false;
@@ -239,6 +239,6 @@ int main() {
   require(game.state().random.state() == restored.state().random.state() &&
               game.state().random.state() != before_quarter_rng,
           "deterministic rng advances");
-  require(game.state().probes[0].opaque[0] == 0, "probe advanced");
+  require(game.state().probes[0].quarters_to_arrival() == 0, "probe advanced");
   std::cout << "playable rules: " << checks << " checks passed\n";
 }

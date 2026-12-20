@@ -220,7 +220,7 @@ void write_state(Writer &writer, const GameState &state) {
   writer.bytes(mission.text_opaque);
   writer.bytes(mission.pad_cc);
   for (const auto &planet : state.planets) {
-    writer.u8(planet.id.value());
+    writer.u8(eos::model::raw(planet.id));
     writer.bytes(planet.name.bytes);
     writer.bytes(planet.pad_12);
     writer.u8(planet.index_opaque);
@@ -282,7 +282,7 @@ void write_state(Writer &writer, const GameState &state) {
     writer.u8(player.id.value());
     writer.bytes(player.name.bytes);
     writer.money(player.cash);
-    writer.money(player.value_18);
+    writer.money(player.last_quarter_cash);
     writer.bytes(player.pad_1a);
     writer.bytes(player.flags_opaque);
     writer.bytes(player.pad_1cc);
@@ -293,7 +293,7 @@ void write_state(Writer &writer, const GameState &state) {
   writer.u32(static_cast<std::uint32_t>(state.stations.size()));
   for (const auto &station : state.stations) {
     writer.u16(station.id.value());
-    writer.u8(station.planet.value());
+    writer.u8(eos::model::raw(station.planet));
     writer.bytes(station.metadata);
     writer.u32(static_cast<std::uint32_t>(station.modules.size()));
     for (const auto &module : station.modules) {
@@ -379,7 +379,7 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
     std::uint8_t id{};
     EOS_READ(reader.u8(id));
     EOS_READ(reader.bytes(planet.name.bytes));
-    planet.id = eos::model::PlanetId(id);
+    planet.id = static_cast<eos::model::PlanetId>(id);
     EOS_READ(reader.bytes(planet.pad_12));
     EOS_READ(reader.u8(planet.index_opaque));
     EOS_READ(reader.bytes(planet.pad_14));
@@ -452,7 +452,7 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
     player.id = eos::model::PlayerId(id);
     EOS_READ(reader.bytes(player.name.bytes));
     EOS_READ(reader.money(player.cash));
-    EOS_READ(reader.money(player.value_18));
+    EOS_READ(reader.money(player.last_quarter_cash));
     EOS_READ(reader.bytes(player.pad_1a));
     EOS_READ(reader.bytes(player.flags_opaque));
     EOS_READ(reader.bytes(player.pad_1cc));
@@ -469,7 +469,7 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
     EOS_READ(reader.u16(id));
     EOS_READ(reader.u8(planet));
     station.id = eos::model::StationId(id);
-    station.planet = eos::model::PlanetId(planet);
+    station.planet = static_cast<eos::model::PlanetId>(planet);
     EOS_READ(reader.bytes(station.metadata));
     std::size_t module_count{};
     EOS_READ(reader.count(module_count));

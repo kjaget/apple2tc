@@ -5,7 +5,9 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <type_traits>
@@ -146,11 +148,11 @@ void seed_zero_check() {
 
 void persistence_checks() {
   GameState original = eos::state::game_state_from_record(0);
-  original.stations.push_back({eos::model::StationId(3),
-                               eos::model::PlanetId(2),
-                               {0xAA, 0x55},
-                               {{eos::model::ModuleDefinitionId(4),
-                                 {0x01, 0xFE}}}});
+  original.stations.push_back(
+      {eos::model::StationId(3),
+       eos::model::PlanetId::kEarth,
+       {0xAA, 0x55},
+       {{eos::model::ModuleDefinitionId(4), {0x01, 0xFE}}}});
   original.accounts.push_back({eos::model::AccountId(7),
                                eos::model::PlayerId(1),
                                Megacredits::from_ticks_unchecked(123),
@@ -195,6 +197,58 @@ void persistence_checks() {
          "poisoned account field rejected");
 }
 
+// checks/vectors/save-before-t18.bin was saved before the record fields got names
+// (review T18). It must still load, read back through the named accessors, and save
+// to the same bytes.
+void legacy_blob_check() {
+  std::string path = __FILE__;
+  path = path.substr(0, path.find_last_of('/') + 1) + "vectors/save-before-t18.bin";
+  std::ifstream in(path, std::ios::binary);
+  eos::state::Blob blob((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  expect(!blob.empty(), "legacy save blob is present");
+  GameState state;
+  const auto load = eos::state::load(state, blob);
+  expect(static_cast<bool>(load), "legacy save blob loads");
+  const auto &player = state.players[1];
+  // Bytes written by the generator: pad_1a[i] = (i * 7 + 3) & 0xff, type byte 3.
+  expect(
+      player.cash.ticks() == 0x01020304U && player.last_quarter_cash.ticks() == 0x05060708U,
+      "legacy blob cash and last-quarter cash");
+  expect(
+      player.savings().ticks() == 0x030A1118U && player.loans().ticks() == 0x1F262D34U,
+      "legacy blob savings and loans");
+  expect(
+      player.tech_points() == 0x3B42 && player.mission_points() == 0x4950,
+      "legacy blob tech and mission points");
+  expect(player.type() == eos::model::PlayerType::kComputer, "legacy blob player type");
+  expect(
+      player.module_count(1) == 0x737A && player.ready_stock(0) == 0xC5CC &&
+          player.research_count(0) == 0x777E,
+      "legacy blob module tables");
+  expect(
+      state.mission.goal_a() == 0xA0A1 && state.mission.goal_b() == 0xA2A3,
+      "legacy blob mission goals");
+  const auto &station = state.stations.at(0);
+  expect(
+      station.owner() == 1 && station.planet_byte() == 2 &&
+          station.planet == eos::model::PlanetId::kEarth,
+      "legacy blob station owner and planet");
+  expect(
+      station.module_cell(0) == ((0x20 * 13 + 1) & 0xff) &&
+          station.state_cell(0) == ((0xB0 * 13 + 1) & 0xff),
+      "legacy blob station cells");
+  const auto &vehicle = state.vehicles.at(0);
+  expect(
+      vehicle.type() == 1 && vehicle.flight() == 0x31 && vehicle.launch_quarter() == 0x32 &&
+          vehicle.cargo(0) == 0x34 && vehicle.cargo_owner(0) == 0x3C,
+      "legacy blob vehicle record");
+  const auto &probe = state.probes.at(0);
+  expect(
+      probe.quarters_to_arrival() == 5 && probe.world() == 6 && probe.body() == 7,
+      "legacy blob probe record");
+  expect(eos::state::save(state).blob == blob, "legacy blob saves to the same bytes");
+}
+
 }  // namespace
 
 int main() {
@@ -202,6 +256,7 @@ int main() {
   seed_zero_check();
   money_checks();
   persistence_checks();
+  legacy_blob_check();
   if (failures != 0) {
     std::cerr << failures << " checks failed\n";
     return EXIT_FAILURE;

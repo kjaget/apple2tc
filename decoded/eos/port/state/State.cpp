@@ -41,7 +41,8 @@ StateError validate(const GameState &state) noexcept {
     }
   }
   for (std::size_t index = 0; index < state.planets.size(); ++index) {
-    if (state.planets[index].id.value() != index) return StateError::kDuplicateId;
+    if (static_cast<std::size_t>(state.planets[index].id) != index)
+      return StateError::kDuplicateId;
   }
   for (std::size_t index = 0; index < state.module_definitions.size(); ++index) {
     const auto &module = state.module_definitions[index];
@@ -84,7 +85,7 @@ StateError validate(const GameState &state) noexcept {
         return StateError::kDuplicateId;
       }
     }
-    if (station.planet.value() >= state.planets.size()) {
+    if (static_cast<std::size_t>(station.planet) >= state.planets.size()) {
       return StateError::kInvalidPrerequisite;
     }
     for (const auto &module : station.modules) {
@@ -145,10 +146,17 @@ GameState game_state_from_record(std::size_t mission_index) {
   for (std::size_t i = 0; i < state.planets.size(); ++i) {
     const auto &planet = source.planets[i];
     state.planets[i] = {
-        eos::model::PlanetId(static_cast<std::uint8_t>(i)),
-        decode_name(planet.name), planet.pad_12, planet.index_13,
-        planet.pad_14, planet.byte_17, planet.pad_18, planet.value_20,
-        planet.pad_30, planet.locations, planet.map_opaque};
+        static_cast<eos::model::PlanetId>(i),
+        decode_name(planet.name),
+        planet.pad_12,
+        planet.index_13,
+        planet.pad_14,
+        planet.byte_17,
+        planet.pad_18,
+        planet.value_20,
+        planet.pad_30,
+        planet.locations,
+        planet.map_opaque};
   }
   for (std::size_t i = 0; i < state.module_definitions.size(); ++i) {
     const auto &module = source.modules[i];

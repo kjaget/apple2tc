@@ -18,47 +18,14 @@ namespace {
 using eos::model::Megacredits;
 using eos::model::Player;
 using eos::state::GameState;
-constexpr std::size_t kSavings = 0;
-constexpr std::size_t kLoans = 4;
-constexpr std::size_t kTechPoints = 8;
-constexpr std::size_t kMissionPoints = 10; // unexplained: GAM-24
-constexpr std::size_t kType = eos::model::kPlayerTypeOffset;
-constexpr std::size_t kCounts = 14; // unexplained: GAM-24
-constexpr std::size_t kReady = 174; // unexplained: GAM-24
-constexpr std::size_t kResearch = 236; // unexplained: GAM-24
-
-std::uint16_t read16(const Player &p, std::size_t offset) {
-  return static_cast<std::uint16_t>((p.pad_1a[offset] << 8U) |
-                                    p.pad_1a[offset + 1]);
-}
-
-void write16(Player &p, std::size_t offset, std::uint16_t value) {
-  p.pad_1a[offset] = static_cast<std::uint8_t>(value >> 8U);
-  p.pad_1a[offset + 1] = static_cast<std::uint8_t>(value);
-}
-
-std::uint32_t read32(const Player &p, std::size_t offset) {
-  return (static_cast<std::uint32_t>(p.pad_1a[offset]) << 24U) | // unexplained: GAM-24
-      (static_cast<std::uint32_t>(p.pad_1a[offset + 1]) << 16U) | // unexplained: GAM-24
-      (static_cast<std::uint32_t>(p.pad_1a[offset + 2]) << 8U) | p.pad_1a[offset + 3];
-}
-
-void write32(Player &p, std::size_t offset, std::uint32_t value) {
-  p.pad_1a[offset] = static_cast<std::uint8_t>(value >> 24U); // unexplained: GAM-24
-  p.pad_1a[offset + 1] = static_cast<std::uint8_t>(value >> 16U); // unexplained: GAM-24
-  p.pad_1a[offset + 2] = static_cast<std::uint8_t>(value >> 8U);
-  p.pad_1a[offset + 3] = static_cast<std::uint8_t>(value);
-}
-
 finance::BankAccount account(const Player &p) {
-  return {p.cash, Megacredits::from_ticks_unchecked(read32(p, kSavings)),
-          Megacredits::from_ticks_unchecked(read32(p, kLoans))};
+  return {p.cash, p.savings(), p.loans()};
 }
 
 void putAccount(Player &p, const finance::BankAccount &value) {
   p.cash = value.cash;
-  write32(p, kSavings, value.savings.ticks());
-  write32(p, kLoans, value.loans.ticks());
+  p.set_savings(value.savings);
+  p.set_loans(value.loans);
 }
 
 class StateRng final : public eos::model::RandomSource {
@@ -99,17 +66,17 @@ construction::ModulePlan planFor(const GameState &state, std::size_t id) {
 // rotation and connection interpretation is shared by new and saved grids.
 bool stationFromState(const GameState &state, const eos::model::Station &saved,
                       construction::Station &station) {
-  if (saved.metadata.size() != constants::kStationMetadataSize || saved.metadata[0x0d] >= 4 ||
-      saved.metadata[0x0f] != saved.planet.value())
+  if (saved.metadata.size() != constants::kStationMetadataSize || saved.owner() >= 4 ||
+      saved.planet_byte() != eos::model::raw(saved.planet))
     return false; // unexplained: GAM-24
-  station.station_class = saved.metadata[0x0a]; // unexplained: GAM-24
-  station.complete = saved.metadata[0x0b] != 0; // unexplained: GAM-24
-  station.ore = saved.metadata[0x0f]; // unexplained: GAM-24
+  station.station_class = saved.station_class();
+  station.complete = saved.complete();
+  station.ore = saved.planet_byte(); // unexplained: GAM-24
   construction::ConstructionService service;
-  for (std::size_t cell = 0; cell < 144; ++cell) { // unexplained: GAM-24
-    const auto id = saved.metadata[0x20 + cell]; // unexplained: GAM-24
+  for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
+    const auto id = saved.module_cell(cell);
     if (id >= state.module_definitions.size()) continue;
-    const auto status = saved.metadata[0xb0 + cell]; // unexplained: GAM-24
+    const auto status = saved.state_cell(cell);
     if ((status & 0x0f) > 3 || (status >> 4U) > 2)
       return false; // unexplained: GAM-24
     auto plan = planFor(state, id);
@@ -126,17 +93,17 @@ bool stationFromState(const GameState &state, const eos::model::Station &saved,
     anchor.use = static_cast<construction::UseState>(status >> 4U);
     const auto index = station.anchors.size();
     station.anchors.push_back(anchor);
-    for (std::size_t j = 0; j < 144; ++j) { // unexplained: GAM-24
+    for (std::size_t j = 0; j < eos::model::Station::kCellCount; ++j) {
       if (!footprint.cells[j].placed) continue;
       if (station.cells[j].placed) return false;
       station.cells[j] = footprint.cells[j];
       station.cells[j].placed->anchor_index = index;
-      station.cells[j].station_byte = saved.metadata[0x20 + j]; // unexplained: GAM-24
-      station.cells[j].state_byte = saved.metadata[0xb0 + j]; // unexplained: GAM-24
+      station.cells[j].station_byte = saved.module_cell(j);
+      station.cells[j].state_byte = saved.state_cell(j);
     }
   }
-  for (std::size_t cell = 0; cell < 144; ++cell) { // unexplained: GAM-24
-    if ((saved.metadata[0x20 + cell] != constants::kEmptyGridCell) !=
+  for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
+    if ((saved.module_cell(cell) != constants::kEmptyGridCell) !=
         static_cast<bool>(station.cells[cell].placed))
       return false;
   }
@@ -145,9 +112,9 @@ bool stationFromState(const GameState &state, const eos::model::Station &saved,
 
 void stationToState(const construction::Station &station,
                     eos::model::Station &saved) {
-  for (std::size_t i = 0; i < 144; ++i) { // unexplained: GAM-24
-    saved.metadata[0x20 + i] = station.cells[i].station_byte; // unexplained: GAM-24
-    saved.metadata[0xb0 + i] = station.cells[i].state_byte; // unexplained: GAM-24
+  for (std::size_t i = 0; i < eos::model::Station::kCellCount; ++i) {
+    saved.module_cell(i) = station.cells[i].station_byte;
+    saved.state_cell(i) = station.cells[i].state_byte;
   }
   std::array<unsigned, 40> count{}; // unexplained: GAM-24
   for (const auto &anchor : station.anchors) {
@@ -156,7 +123,7 @@ void stationToState(const construction::Station &station,
     }
   }
   if (!station.anchors.empty() &&
-      (saved.metadata[0x0a] < 7 || saved.metadata[0x0a] >= 0x20)) { // unexplained: GAM-24
+      (saved.station_class() < 7 || saved.station_class() >= 0x20)) { // unexplained: GAM-24
     unsigned groups[construction::kClassGroupCount]{};
     for (const auto &row : construction::kModuleRoleTable) {
       if (row.class_group == 0)
@@ -169,7 +136,7 @@ void stationToState(const construction::Station &station,
     for (unsigned i = 0; i < construction::kClassGroupCount; ++i) {
       if (groups[i] >= 7) type = static_cast<std::uint8_t>(type | (1U << i));
     }
-    saved.metadata[0x0a] = type; // unexplained: GAM-24
+    saved.set_station_class(type);
   }
 }
 
@@ -178,7 +145,7 @@ bool updateCounts(GameState &state) {
   for (const auto &saved : state.stations) {
     construction::Station station;
     if (!stationFromState(state, saved, station)) return false;
-    const auto owner = saved.metadata[0x0d]; // unexplained: GAM-24
+    const auto owner = saved.owner();
     for (const auto &anchor : station.anchors) {
       if (anchor.use == construction::UseState::kInactive) continue;
       ++counts[owner][anchor.definition_id];
@@ -190,8 +157,8 @@ bool updateCounts(GameState &state) {
   }
   for (std::size_t p = 0; p < 4; ++p) {
     for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
-      write16(state.players[p], kCounts + 2 * m, counts[p][m]);
-      write16(state.players[p], kResearch + 2 * m, research[p][m]);
+      state.players[p].set_module_count(m, counts[p][m]);
+      state.players[p].set_research_count(m, research[p][m]);
     }
   }
   return true;
@@ -204,31 +171,41 @@ bool missionsFromState(
   for (std::size_t i = 0; i < state.vehicles.size(); ++i) {
     const auto &vehicle = state.vehicles[i];
     const auto type = vehicle.definition.value();
-    if (type >= state.vehicle_definitions.size() || vehicle.opaque.size() < 20 ||
-        vehicle.opaque[0] != type || vehicle.owner.value() > 8) return false;
+    if (type >= state.vehicle_definitions.size() ||
+        vehicle.opaque.size() < eos::model::VehicleState::kOpaqueSize || vehicle.type() != type ||
+        vehicle.owner.value() > 8)
+      return false;
     const auto slots = state.vehicle_definitions[type].value_opaque >> 8U;
     if (slots != 2 && slots != 4) return false;
     auto &mission = out[i];
     mission.occupied = true;
     mission.shuttle_type = type;
-    mission.flight_number = vehicle.opaque[1];
-    mission.launch_quarter = vehicle.opaque[2];
+    mission.flight_number = vehicle.flight();
+    mission.launch_quarter = vehicle.launch_quarter();
     mission.owner = vehicle.owner.value();
     mission.cargo_slots = slots;
-    std::copy_n(vehicle.opaque.begin() + 4, 8, mission.cargo.begin());
-    std::copy_n(vehicle.opaque.begin() + 12, 8, mission.cargo_owner.begin());
+    std::copy_n(
+        vehicle.opaque.begin() + eos::model::VehicleState::kCargoOffset,
+        eos::model::VehicleState::kCargoSlots,
+        mission.cargo.begin());
+    std::copy_n(
+        vehicle.opaque.begin() + eos::model::VehicleState::kCargoOwnerOffset,
+        eos::model::VehicleState::kCargoSlots,
+        mission.cargo_owner.begin());
   }
   return true;
 }
 
 void putMission(eos::model::VehicleState &vehicle,
                 const activities::ShuttleMission &mission) {
-  std::copy(mission.cargo.begin(), mission.cargo.end(),
-            vehicle.opaque.begin() + 4);
+  std::copy(
+      mission.cargo.begin(),
+      mission.cargo.end(),
+      vehicle.opaque.begin() + eos::model::VehicleState::kCargoOffset);
   std::copy(
       mission.cargo_owner.begin(),
       mission.cargo_owner.end(),
-      vehicle.opaque.begin() + 12); // unexplained: GAM-24
+      vehicle.opaque.begin() + eos::model::VehicleState::kCargoOwnerOffset);
 }
 
 bool technologyAvailable(const GameState &state, std::size_t player,
@@ -259,7 +236,7 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
       if (static_cast<unsigned>(command.operation) > 3 || action.amount_ticks == 0)
         return false;
       command.amount = Megacredits::from_ticks_unchecked(action.amount_ticks);
-      command.loan_limit = finances.loan_limit({player.cash, player.value_18});
+      command.loan_limit = finances.loan_limit({player.cash, player.last_quarter_cash});
       const auto result = finances.apply(account(player), command);
       if (!result) return false;
       putAccount(player, result.account);
@@ -282,12 +259,11 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
           action.module >= 40)
         return false; // unexplained: GAM-24
       auto &recipient = state.players[action.subject];
-      const auto offset = kReady + 2 * action.module;
-      const auto result = gifts.give_module(read16(player, offset),
-                                             read16(recipient, offset));
+      const auto result = gifts.give_module(
+          player.ready_stock(action.module), recipient.ready_stock(action.module));
       if (!result) return false;
-      write16(player, offset, result.donor_stock);
-      write16(recipient, offset, result.recipient_stock);
+      player.set_ready_stock(action.module, result.donor_stock);
+      recipient.set_ready_stock(action.module, result.recipient_stock);
       return true;
     }
     case LegalActionKind::kTradeTechnology: {
@@ -308,27 +284,26 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
     case LegalActionKind::kChangeModuleUse: {
       if (action.subject >= state.stations.size()) return false;
       auto &saved = state.stations[action.subject];
-      if (saved.metadata.size() != constants::kStationMetadataSize ||
-          saved.metadata[0x0d] != player_id)
+      if (saved.metadata.size() != constants::kStationMetadataSize || saved.owner() != player_id)
         return false;
       construction::Station station;
       if (!stationFromState(state, saved, station)) return false;
       construction::ConstructionService service;
       if (action.kind == LegalActionKind::kPlaceModule) {
         if (action.module >= 40 || static_cast<unsigned>(action.rotation) > 3 ||
-            !technologyAvailable(state, action.player, action.module)) return false;
-        const auto offset = kReady + 2 * action.module;
+            !technologyAvailable(state, action.player, action.module))
+          return false;
         construction::PlaceModuleCommand command;
         command.row = action.row;
         command.column = action.column;
         command.rotation = action.rotation;
         command.plan = planFor(state, action.module);
         command.use_ready_stock = action.flag;
-        const auto result = service.place(station, {player.cash, read16(player, offset)},
-                                          command);
+        const auto result =
+            service.place(station, {player.cash, player.ready_stock(action.module)}, command);
         if (!result) return false;
         player.cash = result.cash;
-        write16(player, offset, result.ready_stock);
+        player.set_ready_stock(action.module, result.ready_stock);
       } else {
         if (action.target >= 144 || static_cast<unsigned>(action.use) > 2 ||
             !station.cells[action.target].placed) return false;
@@ -348,9 +323,10 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
       for (const auto &probe : state.probes) {
         const auto index = probe.id.value();
         if (index >= probes.size() || probes[index].owner != activities::kFreeRecord ||
-            probe.owner.value() >= 4 || probe.opaque.size() < 3) return false;
-        probes[index] = {probe.owner.value(), probe.opaque[0], probe.opaque[1],
-                         probe.opaque[2]};
+            probe.owner.value() >= 4 || probe.opaque.size() < eos::model::Probe::kOpaqueMinSize)
+          return false;
+        probes[index] = {
+            probe.owner.value(), probe.quarters_to_arrival(), probe.world(), probe.body()};
       }
       const auto result = activities.launch_probe(
           probes, account(player), player_id, static_cast<std::uint8_t>(action.subject),
@@ -428,14 +404,14 @@ bool Game::runSettlement() {
     const auto &source = state_.players[p];
     auto &target = settlement.players[p];
     target.account = account(source);
-    target.last_quarter_cash = source.value_18;
-    target.tech_points = read16(source, kTechPoints);
-    target.mission_points = read16(source, kMissionPoints);
-    target.player_type = source.pad_1a[kType];
+    target.last_quarter_cash = source.last_quarter_cash;
+    target.tech_points = source.tech_points();
+    target.mission_points = source.mission_points();
+    target.player_type = eos::model::raw(source.type());
     target.research_goal = source.flags_opaque;
     for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
-      target.module_count[m] = read16(source, kCounts + 2 * m);
-      target.research_count[m] = read16(source, kResearch + 2 * m);
+      target.module_count[m] = source.module_count(m);
+      target.research_count[m] = source.research_count(m);
     }
   }
   StateRng rng(state_);
@@ -447,34 +423,36 @@ bool Game::runSettlement() {
     auto &target = state_.players[p];
     const auto &source = settlement.players[p];
     putAccount(target, source.account);
-    target.value_18 = source.last_quarter_cash;
-    write16(target, kTechPoints, source.tech_points);
-    write16(target, kMissionPoints, source.mission_points);
-    target.pad_1a[kType] = source.player_type;
+    target.last_quarter_cash = source.last_quarter_cash;
+    target.set_tech_points(source.tech_points);
+    target.set_mission_points(source.mission_points);
+    target.set_type(static_cast<eos::model::PlayerType>(source.player_type));
     target.flags_opaque = source.research_goal;
     for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
-      write16(target, kCounts + 2 * m, source.module_count[m]);
-      write16(target, kResearch + 2 * m, source.research_count[m]);
+      target.set_module_count(m, source.module_count[m]);
+      target.set_research_count(m, source.research_count[m]);
     }
   }
   for (auto &probe : state_.probes) {
-    if (probe.opaque.size() >= 3 && probe.opaque[0] != 0) --probe.opaque[0];
+    if (probe.opaque.size() >= eos::model::Probe::kOpaqueMinSize &&
+        probe.quarters_to_arrival() != 0)
+      --probe.opaque[eos::model::Probe::kQuartersToArrivalOffset];
   }
   for (auto it = state_.vehicles.begin(); it != state_.vehicles.end();) {
-    if (it->opaque.size() < 20 || it->opaque[2] > state_.quarter) { // unexplained: GAM-24
+    if (it->opaque.size() < eos::model::VehicleState::kOpaqueSize ||
+        it->launch_quarter() > state_.quarter) {
       ++it;
       continue;
     }
-    if (it->opaque[2] == state_.quarter) {
-      for (std::size_t i = 0; i < 8; ++i) {
-        const auto module = it->opaque[4 + i];
-        const auto owner = it->opaque[12 + i]; // unexplained: GAM-24
+    if (it->launch_quarter() == state_.quarter) {
+      for (std::size_t i = 0; i < eos::model::VehicleState::kCargoSlots; ++i) {
+        const auto module = it->cargo(i);
+        const auto owner = it->cargo_owner(i);
         if (module < 40 && owner < 4) { // unexplained: GAM-24
           auto &player = state_.players[owner];
-          const auto offset = kReady + 2 * module;
-          const auto previous = read16(player, offset);
+          const auto previous = player.ready_stock(module);
           if (previous != std::numeric_limits<std::uint16_t>::max()) {
-            write16(player, offset, static_cast<std::uint16_t>(previous + 1));
+            player.set_ready_stock(module, static_cast<std::uint16_t>(previous + 1));
           }
         }
       }
@@ -523,15 +501,12 @@ bool Game::nextQuarter() {
   std::array<scoring::Score, 4> scores{};
   std::uint32_t best = 0;
   for (std::size_t p = 0; p < 4; ++p) {
-    scores[p] = {read16(candidate.state_.players[p], kTechPoints),
-                 read16(candidate.state_.players[p], kMissionPoints)};
+    scores[p] = {
+        candidate.state_.players[p].tech_points(), candidate.state_.players[p].mission_points()};
     best = std::max(best, scores[p].total());
   }
-  const auto &goals = candidate.state_.mission.pad_3a;
-  const scoring::MissionGoal goal{
-      static_cast<std::uint16_t>((goals[0] << 8U) | goals[1]),
-      static_cast<std::uint16_t>((goals[2] << 8U) | goals[3]),
-      candidate.state_.mission.quarter_limit};
+  const auto &mission = candidate.state_.mission;
+  const scoring::MissionGoal goal{mission.goal_a(), mission.goal_b(), mission.quarter_limit};
   scoring::ScoringService scoring;
   auto winner = scoring.find_winner(scores, goal);
   if (best == 0) winner.bits = 0;

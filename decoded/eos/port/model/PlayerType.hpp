@@ -21,9 +21,4 @@ enum class PlayerType : std::uint8_t {
   return static_cast<std::uint8_t>(type);
 }
 
-// Offset of the type byte inside Player::pad_1a. Evidence: $F026 is player
-// record offset 0x26 (kb/notes/vars.md row player_type $F026); pad_1a starts
-// at record offset 0x1a (model/RecordTypes.hpp Player), so 0x26 - 0x1a = 12.
-inline constexpr std::size_t kPlayerTypeOffset = 12;
-
 } // namespace eos::model
