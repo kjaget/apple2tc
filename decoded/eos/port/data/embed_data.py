@@ -110,10 +110,19 @@ def pstr(data: bytes, width: int, where: str) -> None:
         raise ValueError(f"invalid Pascal string at {where}")
 
 
+def pstr_text(data: bytes, width: int, where: str) -> str:
+    """Text of a proven length-prefixed, zero-padded, printable ASCII field."""
+    pstr(data, width, where)
+    body, pad = data[1 : 1 + data[0]], data[1 + data[0] :]
+    if any(not 0x20 <= b < 0x7F for b in body) or any(pad):
+        raise ValueError(f"not a clean Pascal string at {where}")
+    return cpp_string(body.decode("ascii"))
+
+
 def emit_mission(data: bytes, indent: str) -> str:
-    pstr(data[0:18], 18, "mission")
+    text = pstr_text(data[0:18], 18, "mission")
     value = f"""{{
-{indent}{{{cpp_array(data[0:18], indent + '  ')}}}, 0x{be16(data,0x12):04X}U,
+{indent}{{{cpp_array(data[0:18], indent + '  ')}}}, {text}, 0x{be16(data,0x12):04X}U,
 {indent}0x{be32(data,0x14):08X}U,
 {indent}{{{cpp_array(data[0x18:0x1A], indent + '  ')}}},
 {indent}0x{be16(data,0x1A):04X}U,
@@ -131,10 +140,14 @@ def emit_mission(data: bytes, indent: str) -> str:
 
 
 def emit_planet(data: bytes) -> str:
-    pstr(data[0:18], 18, "planet")
+    text = pstr_text(data[0:18], 18, "planet")
+    slots = ", ".join(
+        pstr_text(data[0x40 + 10 * j : 0x4A + 10 * j], 10, f"planet location {j}")
+        for j in range(14)
+    )
     indent = "        "
     return f"""{{
-{indent}{{{cpp_array(data[0:18])}}},
+{indent}{{{cpp_array(data[0:18])}}}, {text},
 {indent}{{{cpp_array(data[0x12:0x13])}}}, 0x{data[0x13]:02X}U,
 {indent}{{{cpp_array(data[0x14:0x17])}}},
 {indent}{sext8(data[0x17])},
@@ -142,15 +155,16 @@ def emit_planet(data: bytes) -> str:
 {indent}{{{cpp_u32_array(data,0x20,4)}}},
 {indent}{{{cpp_array(data[0x30:0x40])}}},
 {indent}{{{cpp_bytes(data[0x40:0xCC])}}},
+{indent}{{{slots}}},
 {indent}{{{cpp_bytes(data[0xCC:0x200])}}}
       }}"""
 
 
 def emit_module(data: bytes) -> str:
-    pstr(data[0:18], 18, "module")
+    text = pstr_text(data[0:18], 18, "module")
     i = "        "
     return f"""{{
-{i}{{{cpp_array(data[0:18])}}}, 0x{data[0x12]:02X}U,
+{i}{{{cpp_array(data[0:18])}}}, {text}, 0x{data[0x12]:02X}U,
 {i}{sext8(data[0x13])}, {sext8(data[0x14])}, {sext8(data[0x15])},
 {i}0x{data[0x16]:02X}U, 0x{data[0x17]:02X}U, 0x{data[0x18]:02X}U,
 {i}0x{data[0x19]:02X}U, 0x{data[0x1A]:02X}U,
@@ -163,10 +177,10 @@ def emit_module(data: bytes) -> str:
 
 
 def emit_technology(data: bytes) -> str:
-    pstr(data[0:16], 16, "technology")
+    text = pstr_text(data[0:16], 16, "technology")
     i = "        "
     return f"""{{
-{i}{{{cpp_array(data[0:16])}}},
+{i}{{{cpp_array(data[0:16])}}}, {text},
 {i}0x{be32(data,0x10):08X}U, 0x{be32(data,0x14):08X}U,
 {i}{{{cpp_array(data[0x18:0x1A])}}}, 0x{be16(data,0x1A):04X}U,
 {i}0x{be32(data,0x1C):08X}U, 0x{be32(data,0x20):08X}U,
@@ -181,15 +195,15 @@ def emit_technology(data: bytes) -> str:
 
 
 def emit_shuttle(data: bytes) -> str:
-    pstr(data[0:14], 14, "shuttle")
-    return f"{{{{{cpp_array(data[0:14])}}}, 0x{be16(data,0x0E):04X}U}}"
+    text = pstr_text(data[0:14], 14, "shuttle")
+    return f"{{{{{cpp_array(data[0:14])}}}, {text}, 0x{be16(data,0x0E):04X}U}}"
 
 
 def emit_player(data: bytes) -> str:
-    pstr(data[0:18], 18, "player")
+    text = pstr_text(data[0:18], 18, "player")
     i = "        "
     return f"""{{
-{i}{{{cpp_array(data[0:18])}}}, 0x{be32(data,0x12):08X}U,
+{i}{{{cpp_array(data[0:18])}}}, {text}, 0x{be32(data,0x12):08X}U,
 {i}0x{be32(data,0x16):08X}U,
 {i}{{{cpp_array(data[0x1A:0x1B8])}}},
 {i}{{{cpp_array(data[0x1B8:0x1CC])}}},
@@ -240,11 +254,15 @@ def records_header(images: dict[str, bytes]) -> tuple[str, list[tuple[str, str, 
 #pragma once
 #include <array>
 #include <cstdint>
+#include <string_view>
 
 namespace eos::data {
 
+// name_text and location_names are the length-prefixed text of the byte arrays beside them
+// (the prefix gives the length; the rest is zero); data_parity checks that they agree.
 struct MissionRecord {
   std::array<std::uint8_t, 18> name;
+  std::string_view name_text;
   std::uint16_t const_07d0;
   std::uint32_t const_15;
   std::array<std::uint8_t, 2> target_opaque;
@@ -262,6 +280,7 @@ struct MissionRecord {
 
 struct PlanetRecord {
   std::array<std::uint8_t, 18> name;
+  std::string_view name_text;
   std::array<std::uint8_t, 1> pad_12;
   std::uint8_t index_13;
   std::array<std::uint8_t, 3> pad_14;
@@ -270,11 +289,13 @@ struct PlanetRecord {
   std::array<std::uint32_t, 4> value_20;
   std::array<std::uint8_t, 16> pad_30;
   std::array<std::uint8_t, 140> locations;
+  std::array<std::string_view, 14> location_names;
   std::array<std::uint8_t, 308> map_opaque;
 };
 
 struct ModuleRecord {
   std::array<std::uint8_t, 18> name;
+  std::string_view name_text;
   std::uint8_t crew;
   std::int8_t life;
   std::int8_t galley_gym;
@@ -295,6 +316,7 @@ struct ModuleRecord {
 
 struct TechnologyRecord {
   std::array<std::uint8_t, 16> name;
+  std::string_view name_text;
   std::uint32_t value_a_ticks;
   std::uint32_t value_b_ticks;
   std::array<std::uint8_t, 2> pad_18;
@@ -314,11 +336,13 @@ struct TechnologyRecord {
 
 struct ShuttleRecord {
   std::array<std::uint8_t, 14> name;
+  std::string_view name_text;
   std::uint16_t value_opaque;
 };
 
 struct PlayerRecord {
   std::array<std::uint8_t, 18> name;
+  std::string_view name_text;
   std::uint32_t cash_ticks;
   std::uint32_t value_18_ticks;
   std::array<std::uint8_t, 414> pad_1a;

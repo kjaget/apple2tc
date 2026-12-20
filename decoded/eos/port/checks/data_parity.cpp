@@ -11,6 +11,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -301,6 +302,36 @@ void check_ui_routes() {
   expect(eos::data::kUiRoutes.back().route == last, "last ui route differs from TSV");
 }
 
+template <std::size_t N>
+void expect_text(const std::array<std::uint8_t, N> &bytes, std::string_view text,
+                 const char *message) {
+  expect(bytes[0] < N && text.size() == bytes[0], message);
+  for (std::size_t i = 0; i < N - 1; ++i) {
+    const std::uint8_t expected = i < text.size() ? static_cast<std::uint8_t>(text[i]) : 0;
+    expect(bytes[1 + i] == expected, message);
+  }
+}
+
+void check_strings(const eos::data::GameState &state) {
+  expect_text(state.mission.name, state.mission.name_text, "mission name text differs");
+  for (const auto &planet : state.planets) {
+    expect_text(planet.name, planet.name_text, "planet name text differs");
+    for (std::size_t slot = 0; slot < planet.location_names.size(); ++slot) {
+      std::array<std::uint8_t, 10> bytes{};
+      for (std::size_t i = 0; i < bytes.size(); ++i) bytes[i] = planet.locations[slot * 10 + i];
+      expect_text(bytes, planet.location_names[slot], "planet location text differs");
+    }
+  }
+  for (const auto &module : state.modules)
+    expect_text(module.name, module.name_text, "module name text differs");
+  for (const auto &tech : state.technologies)
+    expect_text(tech.name, tech.name_text, "technology name text differs");
+  for (const auto &vehicle : state.vehicles)
+    expect_text(vehicle.name, vehicle.name_text, "vehicle name text differs");
+  for (const auto &player : state.players)
+    expect_text(player.name, player.name_text, "player name text differs");
+}
+
 }  // namespace
 
 int main() {
@@ -316,6 +347,7 @@ int main() {
   std::size_t round_trip_bytes = 0;
   for (const auto& state : kGameStates) {
     expect(round_trip(state) == state.source_bytes, "state round trip mismatch");
+    check_strings(state);
     round_trip_bytes += state.source_bytes.size();
   }
 
