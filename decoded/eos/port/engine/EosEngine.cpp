@@ -76,10 +76,9 @@ void init_emulated(void) {
 }
 
 void run_emulated(unsigned run_cycles) {
-  // The budget is deliberately not converted into CPU, polling, loader, or
-  // delay loops. It merely lets the event-driven host yield once per request.
-  (void)run_cycles;
+  // Advance host time without emulating CPU or loader loops.
   eos::a2::A2HostState::instance().runEvents();
+  eos::a2::advanceAdapterCycles(run_cycles);
 }
 
 void shutdown_emulated(void) {

@@ -11,6 +11,8 @@
 #include <variant>
 #include <vector>
 
+#include <apple2tc/a2host_api.h>
+
 #include "../a2/A2HostInternal.hpp"
 #include "../ports/Audio.hpp"
 #include "../ports/Clock.hpp"
@@ -51,6 +53,14 @@ std::string checkpoint(const eos::game::Game &game) {
     value += ':' + std::to_string(static_cast<int>(player.color));
   }
   return value;
+}
+
+std::uint64_t pageHash(const std::uint8_t *bytes, std::size_t size) {
+  std::uint64_t hash = UINT64_C(14695981039346656037);
+  for (std::size_t i = 0; i < size; ++i) {
+    hash = (hash ^ bytes[i]) * UINT64_C(1099511628211);
+  }
+  return hash;
 }
 
 void checkSceneCases() {
@@ -172,33 +182,54 @@ void checkTimingParity() {
 void checkIdleRun() {
   init_emulated();
   auto &host = eos::a2::A2HostState::instance();
+  auto clock = std::make_unique<eos::ports::ImmediateClock>();
+  auto *time = clock.get();
+  host.setClock(std::move(clock));
+  host.setAudio(std::make_unique<eos::ports::NoAudio>());
+  init_emulated();
   assert(host.scene().scene == eos::ports::Scene::kTitle);
   assert(host.scene().title == "EARTH ORBIT STATIONS");
-  const std::string title = "EARTH ORBIT STATIONS";
-  const auto titleColumn = (40u - title.size()) / 2;
-  for (unsigned page = 0; page != 2; ++page) {
-    const auto *text = host.textPage(page);
-    for (std::size_t row = 0; row < 24; ++row) {
-      for (std::size_t column = 0; column < 40; ++column) {
-        auto expected = eos::a2::kApple2TextSpace;
-        if (row == 10 && column >= titleColumn &&
-            column < titleColumn + title.size()) {
-          expected = static_cast<std::uint8_t>(
-              title[column - titleColumn] | 0x80);
-        }
-        const auto offset =
-            (row & 7u) * 0x80u + (row >> 3u) * 0x28u + column;
-        assert(text[offset] == expected);
-      }
+  assert(a2_io_get_vidmode(a2host_io()) == A2_VIDMODE_HGR);
+  assert(!a2_io_is_vidmode_mixed(a2host_io()));
+  // Original a2run snapshots: EA splash at frame 225 and shuttle at frame 900.
+  assert(pageHash(host.hiresPage(0), 0x2000) == UINT64_C(0x3b2d9358aa8fe0a3));
+  auto rendered = std::make_unique<a2_screen>();
+  apple2_render_hgr_screen_mode(host.hiresPage(0), host.textPage(0),
+                                rendered.get(), 0, false, A2_HGR_COLOR);
+  std::size_t blue = 0;
+  std::size_t white = 0;
+  for (std::size_t y = 0; y < A2_SCREEN_H; ++y) {
+    for (std::size_t x = 0; x < A2_SCREEN_W; ++x) {
+      const auto pixel = rendered->data[y * A2_SCREEN_W_POT + x];
+      blue += pixel.r == 20 && pixel.g == 207 && pixel.b == 253;
+      white += pixel.r == 255 && pixel.g == 255 && pixel.b == 255;
     }
-    assert(std::all_of(text + 0x03f8, text + 0x0400,
-                       [](std::uint8_t value) {
-                         return value == eos::a2::kApple2TextSpace;
-                       }));
   }
+  assert(blue > 0 && white > 0);
+  host.input(eos::a2::originalApple2Key('G'));
+  assert(host.application().stage() == eos::ui::StartupStage::kBoot);
   const auto before = checkpoint(host.controller().game());
   const auto events = host.events();
-  run_emulated(0x7fffffff);
+  run_emulated(17050);
+  time->pause(std::chrono::milliseconds{2999});
+  run_emulated(17050);
+  assert(host.application().stage() == eos::ui::StartupStage::kBoot);
+  assert(pageHash(host.hiresPage(0), 0x2000) == UINT64_C(0x3b2d9358aa8fe0a3));
+  time->pause(std::chrono::milliseconds{1});
+  run_emulated(17050);
+  assert(host.application().stage() == eos::ui::StartupStage::kOpening);
+  assert(a2_io_get_vidmode(a2host_io()) == A2_VIDMODE_HGR);
+  assert(!a2_io_is_vidmode_mixed(a2host_io()));
+  assert(pageHash(host.hiresPage(0), 0x2000) == UINT64_C(0x847c6931b14d2cb0));
+  time->pause(std::chrono::milliseconds{15999});
+  run_emulated(17050);
+  assert(host.application().stage() == eos::ui::StartupStage::kOpening);
+  time->pause(std::chrono::milliseconds{1});
+  run_emulated(17050);
+  assert(host.application().stage() == eos::ui::StartupStage::kDisplayMode);
+  assert(a2_io_get_vidmode(a2host_io()) == A2_VIDMODE_TEXT);
+  host.input(eos::a2::originalApple2Key('C'));
+  assert(host.application().stage() == eos::ui::StartupStage::kTitleMenu);
   assert(checkpoint(host.controller().game()) == before);
   assert(host.events() == events);
 }
@@ -249,10 +280,14 @@ std::uint64_t gameSummary(const eos::game::Game &game) {
 std::pair<std::uint64_t, eos::ui::ScreenId> replayLaunch() {
   init_emulated();
   auto &host = eos::a2::A2HostState::instance();
-  host.setClock(std::make_unique<eos::ports::ImmediateClock>());
+  auto clock = std::make_unique<eos::ports::ImmediateClock>();
+  auto *time = clock.get();
+  host.setClock(std::move(clock));
   host.setAudio(std::make_unique<eos::ports::NoAudio>());
   host.setSaveStorage(std::make_unique<eos::ports::MemorySaveStorage>());
   init_emulated();
+  run_emulated(0);
+  time->pause(std::chrono::milliseconds{3000});
   run_emulated(0);
   host.input(eos::a2::originalApple2Key('G'));
   host.input(eos::a2::originalApple2Key('C'));
@@ -310,7 +345,12 @@ void checkSaveLoadRestart() {
   const auto before = host.controller().save().blob;
   assert(engine_load_state(serialized, 3) != nullptr);
   assert(host.controller().save().blob == before);
+  auto clock = std::make_unique<eos::ports::ImmediateClock>();
+  auto *time = clock.get();
+  host.setClock(std::move(clock));
   init_emulated();
+  run_emulated(0);
+  time->pause(std::chrono::milliseconds{3000});
   run_emulated(0);
   host.input(eos::a2::originalApple2Key('G'));
   host.input(eos::a2::originalApple2Key('C'));

@@ -356,10 +356,11 @@ def asset_specs() -> list[tuple[str, str, list[tuple[int, int, str]], str]]:
     return [
         ("opaque-nonruntime-coded-main-data-with-menus", d1, t4000, "t4000"),
         ("plain-ui-fonts-menus", d1, coordinates(d1, 10, range(16)) + coordinates(d1, 11, range(16)), "identity"),
-        ("title-hires", d1, coordinates(d1, 20, range(16)) + coordinates(d1, 21, range(16)), "identity"),
+        ("title-hires", d1, coordinates(d1, 0x20, range(15, -1, -1)) + coordinates(d1, 0x21, range(15, -1, -1)), "identity"),
+        ("boot-hires", d1, coordinates(d1, 0x02, range(0x0F, 0x07, -1)), "identity"),
         ("eos-logo-lores", d1, coordinates(d1, 14, range(16)) + coordinates(d1, 31, range(16)), "identity"),
         ("opaque-nonruntime-ff-fill", d1, coordinates(d1, 1, range(3)), "identity"),
-        ("opaque-nonruntime-pattern", d1, coordinates(d1, 2, [5, 8, 9, 10, 11, 12, 13, 14, 15]), "identity"),
+        ("opaque-nonruntime-pattern", d1, coordinates(d1, 2, [5]), "identity"),
         ("opaque-nonruntime-track05", d1, coordinates(d1, 5, range(16)), "identity"),
         ("opaque-nonruntime-sound-data", d1, coordinates(d1, 24, [2, 3, 4, 5, 6, 8]), "identity"),
         ("opaque-nonruntime-raster-grid", d3,
@@ -462,9 +463,17 @@ def startup_assets_header(
             "hires",
             280,
             192,
-            "inferred",
-            "Observed hi-res title-page load and full-screen bounds 0..279 by "
-            "0..191; dimensions describe the page, not an animation crop.",
+            "observed",
+            "Hi-res page loaded from T20 and T21 in descending sector order.",
+        ),
+        (
+            "boot-hires",
+            "hires",
+            224,
+            64,
+            "observed",
+            "Eight interleaved pages of 32-byte rows; copied to x=28, y=64 "
+            "on a white hi-res page, matching the original boot frame.",
         ),
         (
             "plain-ui-fonts-menus",
@@ -540,8 +549,8 @@ struct StartupTimelineRecord {
 };
 
 inline constexpr StartupTimelineRecord kStartupTimeline[] = {
-  {"boot-hold", 392, 630, 1, "observed",
-   "Lo-res startup picture is displayed during frames 392-630."},
+  {"boot-hold", 225, 375, 1, "observed",
+   "Hi-res EA splash is displayed during frames 225-375."},
   {"title-animation", 916, 1845, 228, "observed",
    "The ttl hook reports 228 steps, counter E4 through 01, from frame 916 through 1845."},
   {"transition-allowance", 1845, 1900, 55, "observed",

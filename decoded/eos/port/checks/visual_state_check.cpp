@@ -66,16 +66,14 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  // Golden values are recorded once from the T1 renderer and T4/T5 semantic
-  // screen names. Assertions compare against these constants, never against a
-  // hash generated from the current binary at assertion time.
+  // Golden values cover the startup page and semantic text screens.
   constexpr std::array<Sentinel, 4> expected{{
-      {"boot", UINT64_C(0xf8c8d4024c37cd9), UINT64_C(0x9c1bda7f8c872325)},
-      {"title", UINT64_C(0x7ac2f85b2e20d835), UINT64_C(0x9c1bda7f8c872325)},
-      {"display-question", UINT64_C(0xd8bd48971806c325),
-       UINT64_C(0x9c1bda7f8c872325)},
-      {"Players/Main", UINT64_C(0xd8bd48971806c325),
-       UINT64_C(0x9c1bda7f8c872325)},
+      {"boot", UINT64_C(0xf8c8d4024c37cd9), UINT64_C(0x10ffb366714160a3)},
+      {"title", UINT64_C(0x7ac2f85b2e20d835), UINT64_C(0x10ffb366714160a3)},
+      {"display-question", UINT64_C(0x445e748eb8574389),
+       UINT64_C(0x10ffb366714160a3)},
+      {"Players/Main", UINT64_C(0x39a4e57b8db313f1),
+       UINT64_C(0x10ffb366714160a3)},
   }};
   for (std::size_t i = 0; i < expected.size(); ++i) {
     assert(std::strcmp(observed[i].name, expected[i].name) == 0);

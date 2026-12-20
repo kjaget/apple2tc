@@ -73,6 +73,7 @@ class A2HostState {
 
 void applySceneCommand(const ports::SceneCommand &command);
 void presentScene(const ports::SceneCommand &command);
+void presentStartup(ui::ScreenId screen);
 [[nodiscard]] ports::InputEvent originalApple2Key(std::uint8_t value);
 void playApple2Sound(const ports::SoundEvent &event);
 [[nodiscard]] std::unique_ptr<ports::Audio> makeApple2Audio();

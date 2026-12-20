@@ -90,6 +90,7 @@ void A2HostState::reset() {
   }
   applySceneCommand(
       ports::ShowScene{ports::Scene::kTitle, "EARTH ORBIT STATIONS"});
+  presentStartup(ui::ScreenId::kBoot);
 }
 
 void A2HostState::runEvents() {
@@ -134,6 +135,7 @@ void A2HostState::handleApplication(
                     const auto view = application_.view();
                     applySceneCommand(ports::ShowScene{
                         sceneFor(view.screen), view.title});
+                    presentStartup(view.screen);
                     if (event.screen == ui::ScreenId::kOpening) {
                       audio_->play(openingSound());
                     }

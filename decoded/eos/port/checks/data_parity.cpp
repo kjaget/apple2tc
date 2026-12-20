@@ -252,6 +252,7 @@ int main() {
   round_trip_bytes += round_trip_asset(kOpaqueNonruntimeCodedMainDataWithMenus);
   round_trip_bytes += round_trip_asset(kPlainUiFontsMenus);
   round_trip_bytes += round_trip_asset(kTitleHires);
+  round_trip_bytes += round_trip_asset(kBootHires);
   round_trip_bytes += round_trip_asset(kEosLogoLores);
   round_trip_bytes += round_trip_asset(kOpaqueNonruntimeFfFill);
   round_trip_bytes += round_trip_asset(kOpaqueNonruntimePattern);

@@ -15,6 +15,11 @@ The build adds focused check targets for each stage and the
 and generated C programs are differential oracles only; no generated C source
 is copied into or translated as the modern implementation.
 
+Startup displays the disk-derived hi-res EA splash for three seconds, then
+the hi-res shuttle picture for sixteen seconds. A key skips the shuttle hold;
+the following display question accepts C or B. The picture is static rather
+than reproducing the original animation.
+
 Run the closed P8/P9 input gate from the repository root:
 
 ```sh

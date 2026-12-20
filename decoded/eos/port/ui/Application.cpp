@@ -1,6 +1,5 @@
 #include "Application.hpp"
 
-#include <algorithm>
 #include <type_traits>
 #include <utility>
 
@@ -8,6 +7,8 @@ namespace eos::ui {
 namespace {
 
 constexpr Clock kPresentationHold = 80;
+constexpr Clock kBootHold = 3000;
+constexpr Clock kOpeningHold = 16000;
 
 ScreenId screenForStage(StartupStage stage) {
   switch (stage) {
@@ -245,7 +246,20 @@ ScreenView makeScreenView(ScreenId screen, DisplayMode displayMode,
 std::vector<UiCommand> Application::tick(Clock now) {
   std::vector<UiCommand> commands;
   if (stage_ == StartupStage::kBoot) {
-    setStage(StartupStage::kOpening, commands);
+    if (!hold_started_valid_) {
+      beginPresentationHold(now);
+    } else if (now >= hold_started_ && now - hold_started_ >= kBootHold) {
+      setStage(StartupStage::kOpening, commands);
+      beginPresentationHold(now);
+    }
+    return commands;
+  }
+  if (stage_ == StartupStage::kOpening) {
+    if (hold_started_valid_ && now >= hold_started_ &&
+        now - hold_started_ >= kOpeningHold) {
+      hold_started_valid_ = false;
+      setStage(StartupStage::kDisplayMode, commands);
+    }
     return commands;
   }
   if (stage_ == StartupStage::kMissionLoading) {

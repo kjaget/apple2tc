@@ -92,8 +92,8 @@ when the interpreter is not running. The code of every row was read in image
 | `42B8 42BB 42BE 42C1` | 8,192 | `$42B4`: fills `$0400-$07FF` with `$A0` and sets TEXT (`$C051`) | **drawing**: a blank text screen | text mode is on afterwards (frame 1900-2030, section 4.6 of data.md) | `txtclr` |
 | `43B4 43C2 43CE 43D3` | 392 | `$43B2`: builds a table of 16 x 3 bytes at `$0600-$062F` from `$F7` after the key of the television question | not drawing | a table; graphics mode is on (`$4259` `LDA $C050`) so the text page is not shown | - |
 | `94CE` (2 rows, d3 and d5) | 42,496 | op 10 (copy): `STA ($C2),Y` to `$0400-$05FF` | not drawing | a memory copy of the interpreter; the destination is the text page, which is not shown in graphics mode (hypothesis for what it holds: an off-screen buffer; not checked) | - |
-| `A8A4` | 8,192 | boot code `$A898`: zeroes `$0400-$07FF` | **drawing**: clears the lo-res screen (frame 386); lo-res graphics is on in frames 392-630 | boot picture | `lrclr` |
-| `ABAE` | 6,144 | boot interpreter op `$ABAA`: `LDA ($4C,X); STA ($4E,X)` copies bytes into `$0500-$07FF` | **drawing**: the lo-res start-up picture, copied from `$A300-$A5FF` (frames 573-583, inside 392-630) | observed with `lrcopy` | `lrcopy` |
+| `A8A4` | 8,192 | boot code `$A898`: zeroes `$0400-$07FF` | **drawing**: clears the lo-res screen (frame 386); lo-res graphics is on in frames 392-630 | loader display, not the splash | `lrclr` |
+| `ABAE` | 6,144 | boot interpreter op `$ABAA`: `LDA ($4C,X); STA ($4E,X)` copies bytes into `$0500-$07FF` | **drawing**: loader data copied from `$A300-$A5FF` (frames 573-583, inside 392-630) | observed with `lrcopy`; its colored squares are not the splash | `lrcopy` |
 | `BCD1` (2 rows) | 512 | early RWTS `$BC10`: last byte of each sector, `STA ($44),Y` with `Y = $55`; the sector goes to `$2000-$3FFF` (32 pages) | **drawing**: the title picture is read from disk straight onto the hi-res page (group B of data.md 3.1) | the sector reads into `$4000-$7FFF` (coded block, logo) use the same site and are not printed | `tpic` |
 | `EE9D EEA3` | 240 | overlay `$EE91`: stores pairs of bytes at `($58),Y`, `ea` `$04CC-$05FB`, only seen in `eos_menu_6`, op 5C | not drawing | `$58` is the text core's string pointer; this builds a string in the text page and the text is drawn by an op 18 (which gives a `T` line) | - |
 
@@ -124,6 +124,12 @@ the same counts) `lrclr` 1 (frame 386), `lrcopy` 3 (frames 573, 578, 583:
 loads of 32 sectors), `ttl` 228 (frames 916-1845, `n` from `E4` to `01`),
 `txtclr` 1 (frame 1900). With the hooks `eos` still gives hash files
 identical to the run without the probe (14,801 lines).
+
+The earlier hi-res EA splash is visible at frames 225-375. Its 64 rows of
+32 bytes come from d1 T02 S0F-S08, interleaved in eight 256-byte pages, and
+occupy byte columns 4-35 at y=64-127 on a white page. Reconstructing that
+page matches the frame 225 snapshot byte-for-byte. It is distinct from the
+later EOS bitmap at T14/T1F.
 
 ## 4. Sound
 

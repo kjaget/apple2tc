@@ -31,6 +31,8 @@ void assertEquivalentViews(const eos::game::Game& game) {
   Application second{game};
   first.tick(0);
   second.tick(0);
+  first.tick(3000);
+  second.tick(3000);
   const std::vector<eos::ports::InputEvent> events{
       key(eos::ports::Key::kReturn),
       key(eos::ports::Key::kCharacter, 'C'),
@@ -69,6 +71,7 @@ int main() {
   Application app{game};
   assert(app.stage() == StartupStage::kBoot);
   app.tick(0);
+  app.tick(3000);
   assert(app.stage() == StartupStage::kOpening);
   app.input(key(eos::ports::Key::kReturn));
   assert(app.stage() == StartupStage::kDisplayMode);
@@ -90,6 +93,7 @@ int main() {
 
   Application blockedOldGame{game};
   blockedOldGame.tick(0);
+  blockedOldGame.tick(3000);
   blockedOldGame.input(key(eos::ports::Key::kReturn));
   blockedOldGame.input(key(eos::ports::Key::kCharacter, 'B'));
   blockedOldGame.input(key(eos::ports::Key::kDown));
@@ -99,6 +103,7 @@ int main() {
 
   Application blockedMission{game};
   blockedMission.tick(0);
+  blockedMission.tick(3000);
   blockedMission.input(key(eos::ports::Key::kReturn));
   blockedMission.input(key(eos::ports::Key::kCharacter, 'B'));
   blockedMission.input(key(eos::ports::Key::kReturn));
@@ -111,6 +116,7 @@ int main() {
 
   Application missionZero{game};
   missionZero.tick(0);
+  missionZero.tick(3000);
   missionZero.input(key(eos::ports::Key::kReturn));
   missionZero.input(key(eos::ports::Key::kCharacter, 'B'));
   missionZero.input(key(eos::ports::Key::kReturn));
@@ -120,6 +126,7 @@ int main() {
 
   Application players{game};
   players.tick(0);
+  players.tick(3000);
   players.input(key(eos::ports::Key::kReturn));
   players.input(key(eos::ports::Key::kCharacter, 'B'));
   players.input(key(eos::ports::Key::kReturn));
