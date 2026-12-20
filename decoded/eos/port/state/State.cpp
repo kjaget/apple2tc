@@ -29,8 +29,7 @@ constexpr std::size_t kMaxDynamicRecords = 4096;
 
 StateError validate(const GameState &state) noexcept {
   if (state.play.version > 1 || state.play.ended > 1 ||
-      (state.play.version == 1 &&
-       state.play.mission >= eos::data::kGameStates.size())) {
+      state.play.mission >= eos::data::kGameStates.size()) {
     return StateError::kInvalidEncoding;
   }
   if (state.play.version == 1) {
@@ -174,7 +173,6 @@ GameState game_state_from_record(std::size_t mission_index) {
             module.base_charge_ticks),
         module.opaque_2c, module.tiles_opaque};
   }
-  state.source_gap_1e00 = source.gap_1e00;
   for (std::size_t i = 0; i < state.technologies.size(); ++i) {
     const auto &technology = source.technologies[i];
     state.technologies[i] = {
@@ -194,7 +192,6 @@ GameState game_state_from_record(std::size_t mission_index) {
         eos::model::VehicleDefinitionId(static_cast<std::uint8_t>(i)),
         decode_name(vehicle.name), vehicle.value_opaque};
   }
-  state.source_gap_2800 = source.gap_2800;
   for (std::size_t i = 0; i < state.players.size(); ++i) {
     const auto &player = source.players[i];
     state.players[i] = {
@@ -206,8 +203,6 @@ GameState game_state_from_record(std::size_t mission_index) {
         decode_money_array(player.charges_1_ticks),
         decode_money_array(player.charges_2_ticks)};
   }
-  state.source_tail_3c00 = source.tail_3c00;
-  state.source_opaque = source.source_bytes;
   state.quarter = 1;
   return state;
 }

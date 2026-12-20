@@ -41,9 +41,6 @@ struct GameState {
   std::array<eos::model::Technology, 16> technologies;
   std::array<eos::model::VehicleDefinition, 32> vehicle_definitions;
   std::array<eos::model::Player, 4> players;
-  std::array<std::uint8_t, 1024> source_gap_1e00{};
-  std::array<std::uint8_t, 2560> source_gap_2800{};
-  std::array<std::uint8_t, 1024> source_tail_3c00{};
   std::vector<eos::model::Station> stations;
   std::vector<eos::model::VehicleState> vehicles;
   std::vector<eos::model::Probe> probes;
@@ -55,7 +52,6 @@ struct GameState {
   std::int32_t score{};
   std::uint8_t quarter{};
   eos::model::Random random;
-  std::array<std::uint8_t, 16384> source_opaque{};
   PlayMetadata play;
 };
 

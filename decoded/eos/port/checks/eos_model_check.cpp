@@ -197,56 +197,68 @@ void persistence_checks() {
          "poisoned account field rejected");
 }
 
-// checks/vectors/save-before-t18.bin was saved before the record fields got names
-// (review T18). It must still load, read back through the named accessors, and save
-// to the same bytes.
+// checks/vectors/save-before-t18.bin is a version-1 save (it carried the definition
+// tables). Version 2 saves only canonical state, so version 1 must be rejected and
+// the target state left unchanged (review T19).
 void legacy_blob_check() {
   std::string path = __FILE__;
   path = path.substr(0, path.find_last_of('/') + 1) + "vectors/save-before-t18.bin";
   std::ifstream in(path, std::ios::binary);
   eos::state::Blob blob((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  expect(!blob.empty(), "legacy save blob is present");
-  GameState state;
+  expect(!blob.empty() && blob[4] == 1 && blob[5] == 0, "legacy save blob is version 1");
+  GameState state = eos::state::game_state_from_record(3);
+  state.quarter = 9;
+  const auto before = eos::state::save(state);
   const auto load = eos::state::load(state, blob);
-  expect(static_cast<bool>(load), "legacy save blob loads");
-  const auto &player = state.players[1];
-  // Bytes written by the generator: pad_1a[i] = (i * 7 + 3) & 0xff, type byte 3.
+  expect(load.error == StateError::kIncompatibleMajorVersion, "version-1 blob rejected");
   expect(
-      player.cash.ticks() == 0x01020304U && player.last_quarter_cash.ticks() == 0x05060708U,
-      "legacy blob cash and last-quarter cash");
+      eos::state::save(state).blob == before.blob && state.quarter == 9,
+      "version-1 blob leaves state unchanged");
+}
+
+// A version-2 blob holds mutable state only; definitions come from play.mission.
+void version2_blob_check() {
+  GameState state = eos::state::game_state_from_record(2);
+  state.play.mission = 2;
+  state.play.seed = 0x1122334455667788ULL;
+  state.quarter = 5;
+  state.players[1].cash = Megacredits::from_ticks_unchecked(0x01020304U);
+  state.players[1].set_savings(Megacredits::from_ticks_unchecked(0x030A1118U));
+  state.players[1].set_tech_points(0x3B42);
+  state.players[1].flags_opaque[3] = 2;
+  state.players[1].charges_1[4] = Megacredits::from_ticks_unchecked(77);
+  state.technologies[0].level_letter_opaque[1] = 'C';
+  state.technologies[0].pad_34[1] = 7;
+  state.mission.set_goal_a(0xA0A1); // a definition: not saved
+  const auto saved = eos::state::save(state);
   expect(
-      player.savings().ticks() == 0x030A1118U && player.loans().ticks() == 0x1F262D34U,
-      "legacy blob savings and loans");
+      static_cast<bool>(saved) && saved.blob[4] == 2 && saved.blob[5] == 0,
+      "saved blob is version 2");
+  GameState loaded;
+  expect(static_cast<bool>(eos::state::load(loaded, saved.blob)), "version-2 blob loads");
   expect(
-      player.tech_points() == 0x3B42 && player.mission_points() == 0x4950,
-      "legacy blob tech and mission points");
-  expect(player.type() == eos::model::PlayerType::kComputer, "legacy blob player type");
+      loaded.players[1].cash.ticks() == 0x01020304U &&
+          loaded.players[1].savings().ticks() == 0x030A1118U &&
+          loaded.players[1].tech_points() == 0x3B42 && loaded.players[1].flags_opaque[3] == 2 &&
+          loaded.players[1].charges_1[4].ticks() == 77 && loaded.quarter == 5 &&
+          loaded.play.seed == 0x1122334455667788ULL,
+      "version-2 blob keeps mutable state");
   expect(
-      player.module_count(1) == 0x737A && player.ready_stock(0) == 0xC5CC &&
-          player.research_count(0) == 0x777E,
-      "legacy blob module tables");
+      loaded.technologies[0].level_letter_opaque[1] == 'C' && loaded.technologies[0].pad_34[1] == 7,
+      "version-2 blob keeps technology levels");
+  const auto fresh = eos::state::game_state_from_record(2);
   expect(
-      state.mission.goal_a() == 0xA0A1 && state.mission.goal_b() == 0xA2A3,
-      "legacy blob mission goals");
-  const auto &station = state.stations.at(0);
+      loaded.mission.goal_a() == fresh.mission.goal_a() &&
+          loaded.module_definitions[5].purchase_price == fresh.module_definitions[5].purchase_price,
+      "version-2 blob resolves definitions from the mission");
+  expect(eos::state::save(loaded).blob == saved.blob, "definitions are not part of the stream");
+  auto bad_mission = saved.blob;
+  bad_mission[8 + 5 + 4] = 8; // play.mission: second field, after version (4-byte length + byte)
+  GameState untouched = loaded;
   expect(
-      station.owner() == 1 && station.planet_byte() == 2 &&
-          station.planet == eos::model::PlanetId::kEarth,
-      "legacy blob station owner and planet");
-  expect(
-      station.module_cell(0) == ((0x20 * 13 + 1) & 0xff) &&
-          station.state_cell(0) == ((0xB0 * 13 + 1) & 0xff),
-      "legacy blob station cells");
-  const auto &vehicle = state.vehicles.at(0);
-  expect(
-      vehicle.type() == 1 && vehicle.flight() == 0x31 && vehicle.launch_quarter() == 0x32 &&
-          vehicle.cargo(0) == 0x34 && vehicle.cargo_owner(0) == 0x3C,
-      "legacy blob vehicle record");
-  const auto &probe = state.probes.at(0);
-  expect(
-      probe.quarters_to_arrival() == 5 && probe.world() == 6 && probe.body() == 7,
-      "legacy blob probe record");
-  expect(eos::state::save(state).blob == blob, "legacy blob saves to the same bytes");
+      eos::state::load(untouched, bad_mission).error == StateError::kInvalidEncoding &&
+          eos::state::save(untouched).blob == eos::state::save(loaded).blob,
+      "unknown mission rejected without change");
 }
 
 }  // namespace
@@ -257,6 +269,7 @@ int main() {
   money_checks();
   persistence_checks();
   legacy_blob_check();
+  version2_blob_check();
   if (failures != 0) {
     std::cerr << failures << " checks failed\n";
     return EXIT_FAILURE;

@@ -3,11 +3,14 @@
 #include <algorithm>
 #include <cstring>
 
+#include "../data/generated/records.hpp"
+
 namespace eos::state {
 namespace {
 
-constexpr std::uint16_t kMajor = 1;
-constexpr std::uint16_t kMinor = 1;
+// Major 2: definitions, provenance bytes and ids are not saved (review T19).
+constexpr std::uint16_t kMajor = 2;
+constexpr std::uint16_t kMinor = 0;
 constexpr std::size_t kMaxBlobBytes = 2 * 1024 * 1024;
 constexpr std::size_t kMaxVariableCount = 4096;
 
@@ -203,93 +206,33 @@ StateError read_money_array(
   return StateError::kNone;
 }
 
+void write_play(Writer &writer, const GameState &state) {
+  writer.u8(state.play.version);
+  writer.u8(state.play.mission);
+  writer.u32(static_cast<std::uint32_t>(state.play.seed));
+  writer.u32(static_cast<std::uint32_t>(state.play.seed >> 32U));
+  writer.bytes(state.play.kinds);
+  writer.bytes(state.play.colors);
+  writer.u8(state.play.ended);
+  writer.u8(state.play.winners);
+}
+
+// Only canonical state is written: the definitions (mission, planets, module,
+// technology and vehicle tables, the player ids) come from play.mission on load.
 void write_state(Writer &writer, const GameState &state) {
-  const auto &mission = state.mission;
-  writer.bytes(mission.name.bytes);
-  writer.u16(mission.const_07d0);
-  writer.u32(mission.const_15);
-  writer.bytes(mission.target_opaque);
-  writer.u16(mission.flags);
-  writer.bytes(mission.pad_1c);
-  write_u32_array(writer, mission.value_20);
-  writer.bytes(mission.pad_30);
-  writer.u8(mission.flag_31);
-  writer.bytes(mission.pad_32);
-  writer.u8(mission.quarter_limit);
-  writer.bytes(mission.pad_3a);
-  writer.bytes(mission.text_opaque);
-  writer.bytes(mission.pad_cc);
-  for (const auto &planet : state.planets) {
-    writer.u8(eos::model::raw(planet.id));
-    writer.bytes(planet.name.bytes);
-    writer.bytes(planet.pad_12);
-    writer.u8(planet.index_opaque);
-    writer.bytes(planet.pad_14);
-    writer.u8(static_cast<std::uint8_t>(planet.byte_opaque));
-    writer.bytes(planet.pad_18);
-    write_u32_array(writer, planet.value_20);
-    writer.bytes(planet.pad_30);
-    writer.bytes(planet.locations);
-    writer.bytes(planet.map_opaque);
-  }
-  for (const auto &module : state.module_definitions) {
-    writer.u8(module.id.value());
-    writer.bytes(module.name.bytes);
-    writer.u8(module.crew);
-    writer.u8(static_cast<std::uint8_t>(module.life));
-    writer.u8(static_cast<std::uint8_t>(module.galley_gym));
-    writer.u8(static_cast<std::uint8_t>(module.power));
-    writer.u8(module.mass);
-    writer.u8(module.cargo_needed);
-    writer.u8(module.prerequisite_technology);
-    writer.u8(module.prerequisite_letter);
-    writer.u8(module.prerequisite_number);
-    writer.bytes(module.pad_1b);
-    writer.money(module.purchase_price);
-    writer.money(module.operating_cost);
-    writer.money(module.operating_cost_copy);
-    writer.money(module.base_charge);
-    writer.bytes(module.opaque_2c);
-    writer.bytes(module.tiles_opaque);
-  }
-  writer.bytes(state.source_gap_1e00);
+  write_play(writer, state);
   for (const auto &technology : state.technologies) {
-    writer.u8(technology.id.value());
-    writer.bytes(technology.name.bytes);
-    writer.u32(technology.value_a_opaque);
-    writer.u32(technology.value_b_opaque);
-    writer.bytes(technology.pad_18);
-    writer.u16(technology.varying_opaque);
-    writer.u32(technology.value_c_opaque);
-    writer.u32(technology.value_d_opaque);
-    writer.bytes(technology.pad_24);
-    writer.u8(technology.weight_placeholder_opaque);
-    writer.u8(technology.const_64);
-    writer.u8(technology.byte_2e_opaque);
-    writer.bytes(technology.pad_2f);
     writer.bytes(technology.level_letter_opaque);
     writer.bytes(technology.pad_34);
-    writer.bytes(technology.level_number_opaque);
-    writer.bytes(technology.ids_opaque);
   }
-  for (const auto &vehicle : state.vehicle_definitions) {
-    writer.u8(vehicle.id.value());
-    writer.bytes(vehicle.name.bytes);
-    writer.u16(vehicle.value_opaque);
-  }
-  writer.bytes(state.source_gap_2800);
   for (const auto &player : state.players) {
-    writer.u8(player.id.value());
     writer.bytes(player.name.bytes);
     writer.money(player.cash);
     writer.money(player.last_quarter_cash);
     writer.bytes(player.pad_1a);
     writer.bytes(player.flags_opaque);
-    writer.bytes(player.pad_1cc);
     write_money_array(writer, player.charges_1);
-    write_money_array(writer, player.charges_2);
   }
-  writer.bytes(state.source_tail_3c00);
   writer.u32(static_cast<std::uint32_t>(state.stations.size()));
   for (const auto &station : state.stations) {
     writer.u16(station.id.value());
@@ -342,15 +285,6 @@ void write_state(Writer &writer, const GameState &state) {
   writer.i32(state.score);
   writer.u8(state.quarter);
   writer.bytes(state.random.state());
-  writer.bytes(state.source_opaque);
-  writer.u8(state.play.version);
-  writer.u8(state.play.mission);
-  writer.u32(static_cast<std::uint32_t>(state.play.seed));
-  writer.u32(static_cast<std::uint32_t>(state.play.seed >> 32U));
-  writer.bytes(state.play.kinds);
-  writer.bytes(state.play.colors);
-  writer.u8(state.play.ended);
-  writer.u8(state.play.winners);
 }
 
 #define EOS_READ(expression)                         \
@@ -359,107 +293,39 @@ void write_state(Writer &writer, const GameState &state) {
     if (read_error != StateError::kNone) return read_error; \
   } while (false)
 
-StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
-  auto &mission = state.mission;
-  EOS_READ(reader.bytes(mission.name.bytes));
-  EOS_READ(reader.u16(mission.const_07d0));
-  EOS_READ(reader.u32(mission.const_15));
-  EOS_READ(reader.bytes(mission.target_opaque));
-  EOS_READ(reader.u16(mission.flags));
-  EOS_READ(reader.bytes(mission.pad_1c));
-  EOS_READ(read_u32_array(reader, mission.value_20));
-  EOS_READ(reader.bytes(mission.pad_30));
-  EOS_READ(reader.u8(mission.flag_31));
-  EOS_READ(reader.bytes(mission.pad_32));
-  EOS_READ(reader.u8(mission.quarter_limit));
-  EOS_READ(reader.bytes(mission.pad_3a));
-  EOS_READ(reader.bytes(mission.text_opaque));
-  EOS_READ(reader.bytes(mission.pad_cc));
-  for (auto &planet : state.planets) {
-    std::uint8_t id{};
-    EOS_READ(reader.u8(id));
-    EOS_READ(reader.bytes(planet.name.bytes));
-    planet.id = static_cast<eos::model::PlanetId>(id);
-    EOS_READ(reader.bytes(planet.pad_12));
-    EOS_READ(reader.u8(planet.index_opaque));
-    EOS_READ(reader.bytes(planet.pad_14));
-    EOS_READ(reader.u8(id));
-    planet.byte_opaque = static_cast<std::int8_t>(id);
-    EOS_READ(reader.bytes(planet.pad_18));
-    EOS_READ(read_u32_array(reader, planet.value_20));
-    EOS_READ(reader.bytes(planet.pad_30));
-    EOS_READ(reader.bytes(planet.locations));
-    EOS_READ(reader.bytes(planet.map_opaque));
-  }
-  for (auto &module : state.module_definitions) {
-    std::uint8_t id{};
-    EOS_READ(reader.u8(id));
-    module.id = eos::model::ModuleDefinitionId(id);
-    EOS_READ(reader.bytes(module.name.bytes));
-    EOS_READ(reader.u8(module.crew));
-    EOS_READ(reader.u8(id));
-    module.life = static_cast<std::int8_t>(id);
-    EOS_READ(reader.u8(id));
-    module.galley_gym = static_cast<std::int8_t>(id);
-    EOS_READ(reader.u8(id));
-    module.power = static_cast<std::int8_t>(id);
-    EOS_READ(reader.u8(module.mass));
-    EOS_READ(reader.u8(module.cargo_needed));
-    EOS_READ(reader.u8(module.prerequisite_technology));
-    EOS_READ(reader.u8(module.prerequisite_letter));
-    EOS_READ(reader.u8(module.prerequisite_number));
-    EOS_READ(reader.bytes(module.pad_1b));
-    EOS_READ(reader.money(module.purchase_price));
-    EOS_READ(reader.money(module.operating_cost));
-    EOS_READ(reader.money(module.operating_cost_copy));
-    EOS_READ(reader.money(module.base_charge));
-    EOS_READ(reader.bytes(module.opaque_2c));
-    EOS_READ(reader.bytes(module.tiles_opaque));
-  }
-  EOS_READ(reader.bytes(state.source_gap_1e00));
+StateError read_play(Reader &reader, GameState &state) {
+  std::uint32_t low{}, high{};
+  EOS_READ(reader.u8(state.play.version));
+  EOS_READ(reader.u8(state.play.mission));
+  EOS_READ(reader.u32(low));
+  EOS_READ(reader.u32(high));
+  state.play.seed = static_cast<std::uint64_t>(low) | (static_cast<std::uint64_t>(high) << 32U);
+  EOS_READ(reader.bytes(state.play.kinds));
+  EOS_READ(reader.bytes(state.play.colors));
+  EOS_READ(reader.u8(state.play.ended));
+  EOS_READ(reader.u8(state.play.winners));
+  return StateError::kNone;
+}
+
+StateError read_state(Reader &reader, GameState &state) {
+  GameState resolved;
+  EOS_READ(read_play(reader, resolved));
+  if (resolved.play.mission >= eos::data::kGameStates.size())
+    return StateError::kInvalidEncoding;
+  state = game_state_from_record(resolved.play.mission);
+  state.play = resolved.play;
   for (auto &technology : state.technologies) {
-    std::uint8_t id{};
-    EOS_READ(reader.u8(id));
-    technology.id = eos::model::TechnologyId(id);
-    EOS_READ(reader.bytes(technology.name.bytes));
-    EOS_READ(reader.u32(technology.value_a_opaque));
-    EOS_READ(reader.u32(technology.value_b_opaque));
-    EOS_READ(reader.bytes(technology.pad_18));
-    EOS_READ(reader.u16(technology.varying_opaque));
-    EOS_READ(reader.u32(technology.value_c_opaque));
-    EOS_READ(reader.u32(technology.value_d_opaque));
-    EOS_READ(reader.bytes(technology.pad_24));
-    EOS_READ(reader.u8(technology.weight_placeholder_opaque));
-    EOS_READ(reader.u8(technology.const_64));
-    EOS_READ(reader.u8(technology.byte_2e_opaque));
-    EOS_READ(reader.bytes(technology.pad_2f));
     EOS_READ(reader.bytes(technology.level_letter_opaque));
     EOS_READ(reader.bytes(technology.pad_34));
-    EOS_READ(reader.bytes(technology.level_number_opaque));
-    EOS_READ(reader.bytes(technology.ids_opaque));
   }
-  for (auto &vehicle : state.vehicle_definitions) {
-    std::uint8_t id{};
-    EOS_READ(reader.u8(id));
-    vehicle.id = eos::model::VehicleDefinitionId(id);
-    EOS_READ(reader.bytes(vehicle.name.bytes));
-    EOS_READ(reader.u16(vehicle.value_opaque));
-  }
-  EOS_READ(reader.bytes(state.source_gap_2800));
   for (auto &player : state.players) {
-    std::uint8_t id{};
-    EOS_READ(reader.u8(id));
-    player.id = eos::model::PlayerId(id);
     EOS_READ(reader.bytes(player.name.bytes));
     EOS_READ(reader.money(player.cash));
     EOS_READ(reader.money(player.last_quarter_cash));
     EOS_READ(reader.bytes(player.pad_1a));
     EOS_READ(reader.bytes(player.flags_opaque));
-    EOS_READ(reader.bytes(player.pad_1cc));
     EOS_READ(read_money_array(reader, player.charges_1));
-    EOS_READ(read_money_array(reader, player.charges_2));
   }
-  EOS_READ(reader.bytes(state.source_tail_3c00));
   std::size_t count{};
   EOS_READ(reader.count(count));
   state.stations.resize(count);
@@ -551,20 +417,6 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
   eos::model::RngState rng{};
   EOS_READ(reader.bytes(rng));
   state.random.restore(rng);
-  EOS_READ(reader.bytes(state.source_opaque));
-  if (minor >= 1) {
-    std::uint32_t low{}, high{};
-    EOS_READ(reader.u8(state.play.version));
-    EOS_READ(reader.u8(state.play.mission));
-    EOS_READ(reader.u32(low));
-    EOS_READ(reader.u32(high));
-    state.play.seed = static_cast<std::uint64_t>(low) |
-                      (static_cast<std::uint64_t>(high) << 32U);
-    EOS_READ(reader.bytes(state.play.kinds));
-    EOS_READ(reader.bytes(state.play.colors));
-    EOS_READ(reader.u8(state.play.ended));
-    EOS_READ(reader.u8(state.play.winners));
-  }
   if (!reader.complete()) return StateError::kInvalidEncoding;
   return validate(state);
 }
@@ -606,7 +458,7 @@ LoadResult load(GameState &state, const Blob &blob) {
   if (blob.size() > kMaxBlobBytes) return {StateError::kCountOutOfBounds};
   GameState decoded;
   Reader reader(blob, 8);
-  const StateError error = read_state(reader, decoded, minor);
+  const StateError error = read_state(reader, decoded);
   if (error != StateError::kNone) return {error};
   state = std::move(decoded);
   return {};
