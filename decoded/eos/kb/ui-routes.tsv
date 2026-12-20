@@ -46,6 +46,7 @@ route-35-8-5	35	8	5	return	class-list	station-class	submenu	-	observed	keys.tsv:
 route-35-8-6	35	8	6	return	class-list	station-class	submenu	-	observed	keys.tsv:35/s8/c6
 route-35-8-7	35	8	7	return	class-list	station-class	submenu	-	observed	keys.tsv:35/s8/c7
 route-35-8-8	35	8	8	return	class-list	station-class	submenu	-	observed	keys.tsv:35/s8/c8
+route-port-world-choice-0	-	-	-	-	world-choice	probes	launch-probe	World	hypothesis	port: GameplayMenus.cpp:308 (no original menu)
 route-37-7-0	37	7	0	return	module-list	module-list	page	More..	inferred	keys.tsv:37/s7/c0; label: scenes-construction.md#37
 route-37-8-0	37	8	0	return	module-list	module-action	submenu	-	observed	keys.tsv:37/s8/c0
 route-37-8-1	37	8	1	return	module-list	module-action	submenu	-	observed	keys.tsv:37/s8/c1
@@ -67,6 +68,10 @@ route-3A-8-0	3A	8	0	return	players	news	next-quarter	Next Quarter	observed	keys.
 route-3B-7-0	3B	7	0	return	player-type	players	configure-human	New Player	observed	keys.tsv:3B/s7/c0; label: scenes-start.md#2 3B
 route-3B-7-1	3B	7	1	return	player-type	players	configure-computer	Computer	observed	keys.tsv:3B/s7/c1; label: scenes-start.md#2 3B
 route-40-7-0	40	7	0	return	stations	station-detail	select-station	-	observed	keys.tsv:40/s7/c0
+route-port-station-grid-0	-	-	-	-	station-grid	station-class	submenu	Station Class	hypothesis	port: GameplayMenus.cpp:254 (no original menu)
+route-port-station-grid-1	-	-	-	-	station-grid	station-placement	submenu	Place Module	hypothesis	port: GameplayMenus.cpp:254 (no original menu)
+route-port-station-grid-2	-	-	-	-	station-grid	station-life-power	submenu	Life and Power	hypothesis	port: GameplayMenus.cpp:254 (no original menu)
+route-port-station-grid-3	-	-	-	-	station-grid	tools	submenu	Tools Menu	hypothesis	port: GameplayMenus.cpp:254 (no original menu)
 route-41-10-0	41	10	0	return	station-grid	station-placement	blocked:placement-outcome	-	hypothesis	keys.tsv:41/s10/c0
 route-41-10-1	41	10	1	return	station-grid	station-placement	blocked:placement-outcome	-	hypothesis	keys.tsv:41/s10/c1
 route-41-10-2	41	10	2	return	station-grid	station-placement	blocked:placement-outcome	-	hypothesis	keys.tsv:41/s10/c2
@@ -211,6 +216,11 @@ route-41-10-140	41	10	140	return	station-grid	station-placement	blocked:placemen
 route-41-10-141	41	10	141	return	station-grid	station-placement	blocked:placement-outcome	-	hypothesis	keys.tsv:41/s10/c141
 route-41-10-142	41	10	142	return	station-grid	station-placement	blocked:placement-outcome	-	hypothesis	keys.tsv:41/s10/c142
 route-41-10-143	41	10	143	return	station-grid	station-placement	blocked:placement-outcome	-	hypothesis	keys.tsv:41/s10/c143
+route-port-commerce-0	-	-	-	-	commerce	trade-modules	submenu	Trade Modules	hypothesis	port: GameplayMenus.cpp:292 (no original menu)
+route-port-commerce-1	-	-	-	-	commerce	trade-technology	submenu	Trade Technology	hypothesis	port: GameplayMenus.cpp:292 (no original menu)
+route-port-commerce-2	-	-	-	-	commerce	trade-cash	submenu	Trade Cash	hypothesis	port: GameplayMenus.cpp:292 (no original menu)
+route-port-commerce-3	-	-	-	-	commerce	bank	submenu	Bank	hypothesis	port: GameplayMenus.cpp:292 (no original menu)
+route-port-commerce-4	-	-	-	-	commerce	tools	submenu	Tools Menu	hypothesis	port: GameplayMenus.cpp:292 (no original menu)
 route-42-7-0	42	7	0	return	station-class	class-list	submenu	New Class	observed	keys.tsv:42/s7/c0; label: scenes-construction.md#42
 route-42-7-1	42	7	1	return	station-class	tools	back	Tools Menu	observed	keys.tsv:42/s7/c1; label: scenes-construction.md#42
 route-44-7-0	44	7	0	return	life-power	station-placement	back	Place Mod	observed	keys.tsv:44/s7/c0; label: scenes-construction.md#44
@@ -235,6 +245,7 @@ route-56-8-1	56	8	1	return	bank	bank	bank	Withdrawal	observed	keys.tsv:56/s8/c1;
 route-56-8-2	56	8	2	return	bank	bank	bank	Pay Loan	observed	keys.tsv:56/s8/c2; label: scenes-activities.md#56
 route-56-8-3	56	8	3	return	bank	loan	submenu	Make Loan	observed	keys.tsv:56/s8/c3; label: scenes-activities.md#56
 route-56-8-4	56	8	4	return	bank	tools	back	Leave Bank	observed	keys.tsv:56/s8/c4; label: scenes-activities.md#56
+route-57-10-0	57	10	0	return	income-summary	tools	submenu	Exit IncSum	inferred	scenes-start.md#2 57 (s10 c0 Exit IncSum -> 31 00, observed); label: scenes-start.md#2 57
 route-5B-7-0	5B	7	0	return	start	launch	new-game	New Game	observed	keys.tsv:5B/s7/c0; label: scenes-start.md#1 5B
 route-5B-7-1	5B	7	1	return	start	launch	old-game	Old Game	observed	keys.tsv:5B/s7/c1; label: scenes-start.md#1 5B
 route-5C-7-0	5C	7	0	return	missions	loading	choose-mission:0	Research	observed	keys.tsv:5C/s7/c0; label: scenes-start.md#1 5C
@@ -245,6 +256,7 @@ route-5C-7-4	5C	7	4	return	missions	loading	choose-mission:4	Lunar Base	observed
 route-5C-7-5	5C	7	5	return	missions	loading	choose-mission:5	Space Colony	observed	keys.tsv:5C/s7/c5; label: scenes-start.md#1 5C
 route-5C-7-6	5C	7	6	return	missions	loading	choose-mission:6	Search Life	observed	keys.tsv:5C/s7/c6; label: scenes-start.md#1 5C
 route-5C-8-0	5C	8	0	return	missions	missions	blocked:mission-disk-creation	Make M-Disk	inferred	keys.tsv:5C/s8/c0; label: scenes-start.md#1 5C
+route-69-10-32	69	10	32	return	news	players	submenu	Exit News	inferred	scenes-start.md#2 69 (s10 3x1 c20 Exit News not observed); label: scenes-start.md#2 69; note guesses Tools (scenes-start.md ### 69), revisit in playtest
 route-61-7-0	61	7	0	return	who-winning	tools	back	Leave WhoWin	inferred	keys.tsv:61/s7/c0; label: scenes-start.md#2 61
 route-64-7-0	64	7	0	return	probes	world-choice	launch-probe	Launch Probe	observed	keys.tsv:64/s7/c0; label: scenes-activities.md#64
 route-64-7-1	64	7	1	return	probes	probes	page-forward	List Forward	observed	keys.tsv:64/s7/c1; label: scenes-activities.md#64
@@ -263,13 +275,26 @@ route-66-7-1	66	7	1	return	shuttle-load	shuttle-load	page-forward	-	observed	key
 route-66-7-2	66	7	2	return	shuttle-load	shuttle-load	page-back	-	observed	keys.tsv:66/s7/c2
 route-66-7-3	66	7	3	return	shuttle-load	module-list	submenu	New Module	observed	keys.tsv:66/s7/c3; label: scenes-activities.md#66
 route-66-7-4	66	7	4	return	shuttle-load	tools	back	Tools Menu	observed	keys.tsv:66/s7/c4; label: scenes-activities.md#66
+route-70-10-32	70	10	32	return	class-library	view	submenu	Exit Lib	inferred	scenes-start.md#4 70 (s10 3x1 Exit Lib; keys not observed); label: scenes-start.md#4 70
+route-71-10-32	71	10	32	return	orbit-library	view	submenu	Exit Lib	inferred	scenes-start.md#4 71 (s10 3x1; keys not observed; buttons as 70); label: scenes-start.md#4 71
+route-72-10-32	72	10	32	return	module-library	view	submenu	Exit Lib	inferred	scenes-start.md#4 72 (s10 3x1; keys not observed; buttons as 70); label: scenes-start.md#4 72
+route-73-10-32	73	10	32	return	activity-library	view	submenu	Exit Lib	inferred	scenes-start.md#4 73 (s10 3x1; keys not observed; buttons as 70); label: scenes-start.md#4 73
+route-76-10-0	76	10	0	return	station-summary	tools	submenu	Exit StnSum	inferred	scenes-start.md#4 76 (s10 1x1 -> 76; keys not observed); label: scenes-start.md#4 76
+route-77-7-0	77	7	0	return	module-summary	tools	submenu	Leave ModSum	inferred	scenes-start.md#4 77 (s7 1x1 -> 77; keys not observed); label: scenes-start.md#4 77
 route-6A-7-0	6A	7	0	return	trade-modules	trade-modules	blocked:trade-module-choice	Trade Now	hypothesis	keys.tsv:6A/s7/c0; label: scenes-activities.md#6A
 route-6A-7-1	6A	7	1	return	trade-modules	trade-modules	blocked:trade-module-choice	Leave Trading	hypothesis	keys.tsv:6A/s7/c1; label: scenes-activities.md#6A
 route-6B-7-0	6B	7	0	return	trade-technology	trade-technology	trade-technology	Up	observed	keys.tsv:6B/s7/c0; label: scenes-activities.md#6B
 route-6B-7-16	6B	7	16	return	trade-technology	trade-technology	trade-technology	Down	observed	keys.tsv:6B/s7/c16; label: scenes-activities.md#6B
 route-6B-8-0	6B	8	0	return	trade-technology	trade-partner	submenu	Trade Now	observed	keys.tsv:6B/s8/c0; label: scenes-activities.md#6B
 route-6B-8-1	6B	8	1	return	trade-technology	commerce	back	Leave Trading	observed	keys.tsv:6B/s8/c1; label: scenes-activities.md#6B
+route-6C-8-0	6C	8	0	return	trade-cash	trade-partner	submenu	Trade Now	inferred	scenes-activities.md#6C (slot 8 1x2: Trade Now / Leave Trading; no keys.tsv row); label: scenes-activities.md#6C
+route-6C-8-1	6C	8	1	return	trade-cash	commerce	submenu	Leave Trading	inferred	scenes-activities.md#6C (slot 8 1x2: Trade Now / Leave Trading; no keys.tsv row); label: scenes-activities.md#6C
 route-6E-7-0	6E	7	0	return	trade-partner	trade-result	trade	Player 1	observed	keys.tsv:6E/s7/c0; label: scenes-activities.md#6E; scenes-start.md#2 3A
 route-6E-7-1	6E	7	1	return	trade-partner	trade-result	trade	Player 2	observed	keys.tsv:6E/s7/c1; label: scenes-activities.md#6E; scenes-start.md#2 3A
 route-6E-7-2	6E	7	2	return	trade-partner	trade-result	trade	Player 3	observed	keys.tsv:6E/s7/c2; label: scenes-activities.md#6E; scenes-start.md#2 3A
 route-6E-7-3	6E	7	3	return	trade-partner	trade-result	trade	Player 4	observed	keys.tsv:6E/s7/c3; label: scenes-activities.md#6E; scenes-start.md#2 3A
+route-6F-10-0	6F	10	0	return	mission-profile	tools	submenu	Exit Profile	inferred	scenes-start.md#1 6F (s10 c0 Exit Profile -> 31 00, observed); label: scenes-start.md#1 6F
+route-port-trade-result-0	-	-	-	-	trade-result	commerce	submenu	Commerce	hypothesis	port: GameplayMenus.cpp:341 (no original menu)
+route-port-settlement-0	-	-	-	-	settlement	news	submenu	News	hypothesis	port: GameplayMenus.cpp:366 (no original menu)
+route-port-mission-end-0	-	-	-	-	mission-end	players	restart	Restart	hypothesis	port: GameplayMenus.cpp:368 (no original menu)
+route-port-mission-end-1	-	-	-	-	mission-end	title	title	Title	hypothesis	port: GameplayMenus.cpp:368 (no original menu)

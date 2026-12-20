@@ -1,7 +1,7 @@
 #include "GameplayMenus.hpp"
 
 #include <algorithm>
-#include <initializer_list>
+#include <limits>
 #include <sstream>
 #include <utility>
 
@@ -61,6 +61,9 @@ constexpr SceneName kScenes[] = {
     {"module-summary", S::kModuleSummary},
     {"income-summary", S::kIncomeSummary},
     {"message", S::kMessage},
+    {"settlement", S::kSettlement},
+    {"mission-end", S::kMissionEnd},
+    {"title", S::kTitle},
 };
 
 std::optional<GameplayScreen> screenForScene(std::string_view name) {
@@ -75,15 +78,6 @@ std::optional<GameplayScreen> screenForScene(std::string_view name) {
 constexpr std::string_view kBlockedPrefix = "blocked:";
 constexpr std::string_view kSubmenu = "submenu";
 constexpr std::string_view kNoLabel = "-";
-
-std::vector<MenuItem> namedItems(std::initializer_list<const char *> names) {
-  std::vector<MenuItem> result;
-  result.reserve(names.size());
-  for (const char *name : names) {
-    result.push_back({name, true});
-  }
-  return result;
-}
 
 // The captions of rows [`first`, `last`) of the rows that leave `scene`.  A row
 // the menu shows is selectable here even where the route itself is blocked: the
@@ -108,14 +102,34 @@ GameplayMenu plain(
   return menu;
 }
 
-// A menu made of every kUiRoutes row that leaves `scene`.
-GameplayMenu routeMenu(std::string_view scene, GameplayScreen self) {
+MenuEffect routeEffect(const data::UiRoute &route) {
+  if (route.command == "save") {
+    return MenuEffect::kSave;
+  }
+  if (route.command == "restart") {
+    return MenuEffect::kRestart;
+  }
+  if (route.command == "title") {
+    return MenuEffect::kTitle;
+  }
+  return MenuEffect::kNavigate;
+}
+
+// A menu made of the kUiRoutes rows [`first`, `last`) that leave `scene`: each
+// item shows the row's label, leads to its `to_scene` and has its effect.
+GameplayMenu routeMenu(
+    std::string_view scene,
+    GameplayScreen self,
+    std::size_t first = 0,
+    std::size_t last = std::numeric_limits<std::size_t>::max()) {
   GameplayMenu menu;
-  for (const data::UiRoute *route : routesFrom(scene)) {
+  const auto rows = routesFrom(scene);
+  for (std::size_t i = first; i < last && i < rows.size(); ++i) {
+    const data::UiRoute *route = rows[i];
     menu.items.push_back({routeLabel(*route), !routeBlocked(*route)});
     menu.destinations.push_back(screenForScene(route->to_scene).value_or(self));
     menu.actions.push_back(kNoAction);
-    menu.effects.push_back(route->command == "save" ? MenuEffect::kSave : MenuEffect::kNavigate);
+    menu.effects.push_back(routeEffect(*route));
     menu.routes.push_back(route->route);
   }
   return menu;
@@ -132,11 +146,21 @@ std::vector<MenuItem> pageItems(const std::vector<std::string> &source, std::siz
   return result;
 }
 
-GameplayMenu library(const std::vector<std::string> &source, std::size_t page) {
+// The paged names of `source`, then the exit row of `scene` (the row's own
+// destination).  The page items lead to `pageDestination`.
+GameplayMenu pagedWithExit(
+    std::string_view scene,
+    GameplayScreen self,
+    const std::vector<std::string> &source,
+    std::size_t page,
+    GameplayScreen pageDestination) {
   GameplayMenu menu;
   menu.items = pageItems(source, page);
-  menu.items.push_back({"Exit Library", true});
-  menu.destinations.resize(menu.items.size(), S::kView);
+  menu.destinations.resize(menu.items.size(), pageDestination);
+  const GameplayMenu exit = routeMenu(scene, self, 0, 1);
+  menu.items.insert(menu.items.end(), exit.items.begin(), exit.items.end());
+  menu.destinations.insert(
+      menu.destinations.end(), exit.destinations.begin(), exit.destinations.end());
   return menu;
 }
 
@@ -250,9 +274,7 @@ GameplayMenu gameplayMenu(
   case S::kStations:
     return plain(rowItems("stations", 0, 1), {S::kStationGrid});
   case S::kStationGrid:
-    return plain(
-        namedItems({"Station Class", "Place Module", "Life and Power", "Tools Menu"}),
-        {S::kStationClass, S::kStationPlacement, S::kStationLifePower, S::kTools});
+    return routeMenu("station-grid", screen, 0, 4);
   case S::kStationClass: {
     auto menu = plain(pageItems(catalog.classes, page), {});
     if (menu.items.empty()) {
@@ -288,9 +310,7 @@ GameplayMenu gameplayMenu(
         {S::kStationPlacement, S::kStationPlacement, S::kStationPlacement},
         {A::kChangeModuleUse, A::kChangeModuleUse, A::kChangeModuleUse});
   case S::kCommerce:
-    return plain(
-        namedItems({"Trade Modules", "Trade Technology", "Trade Cash", "Bank", "Tools Menu"}),
-        {S::kTradeModules, S::kTradeTechnology, S::kTradeCash, S::kBank, S::kTools});
+    return routeMenu("commerce", screen);
   case S::kResearch:
   case S::kResearchGoal:
     return plain(
@@ -305,7 +325,7 @@ GameplayMenu gameplayMenu(
   case S::kWorldChoice: {
     auto menu = plain(pageItems(catalog.worlds, page), {});
     if (menu.items.empty()) {
-      menu.items = namedItems({"World"});
+      menu.items = rowItems("world-choice", 0, 1);
     }
     menu.destinations.resize(menu.items.size(), S::kProbes);
     menu.actions.resize(menu.items.size(), A::kLaunchProbe);
@@ -331,44 +351,39 @@ GameplayMenu gameplayMenu(
   case S::kTradeTechnology:
     return plain(rowItems("trade-technology", 2, 4), {S::kTradePartner, S::kCommerce});
   case S::kTradeCash:
-    // No kUiRoutes row leaves the trade-cash scene, so these captions have no route.
-    return plain(namedItems({"Trade Now", "Leave Trading"}), {S::kTradePartner, S::kCommerce});
+    return routeMenu("trade-cash", screen);
   case S::kTradePartner:
     return plain(
         rowItems("trade-partner", 0, 4),
         {S::kTradeResult, S::kTradeResult, S::kTradeResult, S::kTradeResult});
   case S::kTradeResult:
-    return plain(namedItems({"Commerce"}), {S::kCommerce});
+    return routeMenu("trade-result", screen);
   case S::kWhoWinning:
     return plain(rowItems("who-winning", 0, 1), {S::kTools});
   case S::kMessage:
     return plain(rowItems("message", 0, 1), {S::kTools});
   case S::kMissionProfile:
+    return routeMenu("mission-profile", screen);
   case S::kStationSummary:
+    return routeMenu("station-summary", screen);
   case S::kModuleSummary:
+    return routeMenu("module-summary", screen);
   case S::kIncomeSummary:
-    return plain(namedItems({"Tools Menu"}), {S::kTools});
+    return routeMenu("income-summary", screen);
   case S::kClassLibrary:
-    return library(catalog.classes, page);
+    return pagedWithExit("class-library", screen, catalog.classes, page, S::kView);
   case S::kModuleLibrary:
-    return library(catalog.modules, page);
+    return pagedWithExit("module-library", screen, catalog.modules, page, S::kView);
   case S::kOrbitLibrary:
-    return library(catalog.worlds, page);
+    return pagedWithExit("orbit-library", screen, catalog.worlds, page, S::kView);
   case S::kActivityLibrary:
-    return library(catalog.activities, page);
-  case S::kNews: {
-    auto menu = plain(pageItems(catalog.news, page), {});
-    menu.items.push_back({"Players", true});
-    menu.destinations.resize(menu.items.size(), S::kPlayers);
-    return menu;
-  }
+    return pagedWithExit("activity-library", screen, catalog.activities, page, S::kView);
+  case S::kNews:
+    return pagedWithExit("news", screen, catalog.news, page, S::kPlayers);
   case S::kSettlement:
-    return plain(namedItems({"News"}), {S::kNews});
-  case S::kMissionEnd: {
-    auto menu = plain(namedItems({"Restart", "Title"}), {S::kPlayers, S::kTitle});
-    menu.effects = {MenuEffect::kRestart, MenuEffect::kTitle};
-    return menu;
-  }
+    return routeMenu("settlement", screen);
+  case S::kMissionEnd:
+    return routeMenu("mission-end", screen);
   case S::kTitle:
     return plain(rowItems("start", 0, 1), {S::kPlayers});
   }
