@@ -145,8 +145,8 @@ change later work are in section 7 for the user.
    you need to edit a file your task does not list; a named check fails for a
    reason outside your files.
 9. Build: in your worktree, once `cmake -G Ninja -B cmake-build-debug
-   -DCMAKE_BUILD_TYPE=Debug`, then `ninja -C cmake-build-debug <targets your task
-   names>`. Test: run only the checks your task names, with
+   -DCMAKE_BUILD_TYPE=Debug`, then `ninja -j8 -C cmake-build-debug <targets your
+   task names>` (inside the rule 13 scope). Test: run only the checks your task names, with
    `decoded/eos/port/checks/run-checks.sh cmake-build-debug <names>` once it
    exists (section 3.4), then `git diff --check`. Never run
    `tests/run-tests.sh`; the coordinator runs it once per wave.
@@ -159,6 +159,16 @@ change later work are in section 7 for the user.
     `ports/`, `ui/`, `app/`, `a2/`, `engine/` or `apple2tc/` headers; `ui/` and
     `app/` include none of `a2/`, `engine/` or `apple2tc/`; only `a2/` and
     `engine/` include `apple2tc/` headers.
+13. Memory (added after the review, 2026-12-20, after an OOM crashed the
+    machine). Run every build, check, emulator or decompiler run inside a
+    capped scope: `systemd-run --user --scope -q -p MemoryMax=<cap>G -p
+    MemorySwapMax=0 <command>`, with the cap your task's facts give (10G when
+    3 tasks run at once, 14G with 2, 28G alone). Always `ninja -j8` (never bare
+    `ninja`); `-j8` / `-P8` at most for any other parallel tool. A command
+    that dies with no output has probably hit the cap: report it, never raise
+    the cap. Peak memory: `bash -c 'CMD; echo $(( $(cat
+    /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.peak) / 1048576 ))
+    MB'` inside the scope.
 12. Report (under 40 lines): files changed, the checks run with their result
     lines, the counts your task asks for, changed expected values with reasons,
     the commit hash, and anything blocked.
