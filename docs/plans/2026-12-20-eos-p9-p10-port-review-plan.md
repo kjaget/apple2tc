@@ -1012,8 +1012,8 @@ D2-D7 accepted as written by the user on 2026-12-20 (Q3).
 
 ## Run state (coordinator)
 
-Updated 2026-12-20, after an OOM crash during wave 3: T9 and T12 checked and
-merged, T10 resumed from its partial diff, T14 launched beside it.
+Updated 2026-12-20, after wave 3 (T9, T10, T12, plus T14 pulled forward)
+merged and wave 4 (T13, T16, T17) launched.
 
 Memory rules (from the user, mandatory, every resume): every build, check,
 emulator run inside `systemd-run --user --scope -q -p MemoryMax=<N>G -p
@@ -1023,11 +1023,12 @@ subagents at once; `free -g` before each wave (available >= 36 GB, else find
 what holds it). Rule 13 in section 2 carries this into every prompt; each
 task's facts file names its cap.
 
-Waves: wave 1 (T0-T7), wave 2 (T8, T11) merged, suite Success!. Wave 3: T9
-(984c293) and T12 (9baea35) merged, run-checks 12/12 on the merge; T10 running
-(cap 14G). T14 (wave 4) pulled forward beside T10 (cap 14G): needs only T9.
-Next: merge T10 and T14 (`../p9p10-wt/r-t10`, `r-t14`), run the suite to
-`$WORK/wave3-suite.log`; then T13 (needs T10, T12), then wave 5: T15, T16, T17.
+Waves: wave 1 (T0-T7), wave 2 (T8, T11) merged, suite Success!. Wave 3 (T9,
+T10, T12, T14) merged at d171967, run-checks 13/13, suite Success!
+(`$WORK/wave3-suite.log`, peak 1.1 GB). Wave 4 (T13, T16, T17) running at cap
+10G each (the plan's waves 4-5 regrouped: T16 needs only T14, T17 only T12).
+Next: merge T13, T16, T17 (`../p9p10-wt/r-t13`, `r-t16`, `r-t17`), suite to
+`$WORK/wave4-suite.log`; then wave 5: T15 (needs T13), T18 (needs T16, T17).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1037,10 +1038,11 @@ Next: merge T10 and T14 (`../p9p10-wt/r-t10`, `r-t14`), run the suite to
 | T11 | merged | 0d2a133 | EOS_REQUIRE everywhere; run-checks 12/12 Debug and Release |
 | T9 | merged | 984c293 | seedRandom = seed%65536 draws (ceiling 16) from 19 82 37 64 19; RandomSource in model/ |
 | T12 | merged | 9baea35 | ui_routes.hpp 274 rows |
-| T10 | running (resumed, cap 14G) | - | worktree moved onto 9baea35, conflicts resolved by coordinator |
-| T14 | running (cap 14G) | - | also owns CNF-12, GAM-08/09/10/21 |
-| T13, T15-T21 | not started | - | T16 owns COV-05/06/18, GAM-03/04/05/19/20/22 |
+| T10 | merged | 74ed5b4 | Session in app/; eos-port-core lib; run-checks 13 names (startup: 3 distinct hashes); not clang-formatted (agent said git clang-format reflowed whole files) |
+| T14 | merged | d171967 | GameConstants.hpp, model/PlayerType.hpp; settleQuarter returns MoneyError; 88 literals marked `unexplained: GAM-24` |
+| T13, T16, T17 | running (wave 4, cap 10G) | - | |
+| T15, T18-T21 | not started | - | |
 
-Worktrees and scratch: `../p9p10-wt/r-t9`, `r-t12` (merged, removable),
-`r-t10`, `r-t14`; `$WORK/baseline.txt`, `$WORK/facts/`, `$WORK/prompts/`.
+Worktrees and scratch: `../p9p10-wt/r-t13`, `r-t16`, `r-t17`;
+`$WORK/baseline.txt`, `$WORK/facts/`, `$WORK/prompts/`.
 Haiku subagents put "Claude Haiku 5.5" in their commit trailers; accepted.
