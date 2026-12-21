@@ -150,11 +150,33 @@ int matrix4x4(const std::array<MatrixCell, 16> &cells, int selected) {
     if (i == selected) {
       ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 2.0f);
     }
-    std::string caption = c.name + "\n" + c.value + "###cell";
-    if (ImGui::Button(caption.c_str(), size)) {
+    if (ImGui::Button("###cell", size)) {
       clicked = i;
     }
     recordLastItem(c.name, true);
+    {
+      // Two lines, each centred on its own in the tile (a multi-line button label would
+      // line the shorter line up with the longer one).
+      const ImVec2 lo = ImGui::GetItemRectMin();
+      const ImVec2 hi = ImGui::GetItemRectMax();
+      const float lineHeight = ImGui::GetTextLineHeight();
+      const float top = lo.y + ((hi.y - lo.y) - 2.0f * lineHeight) * 0.5f;
+      const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+      ImDrawList *draw = ImGui::GetWindowDrawList();
+      const ImVec2 nameSize = ImGui::CalcTextSize(c.name.c_str());
+      const ImVec2 valueSize = ImGui::CalcTextSize(c.value.c_str());
+      const ImVec2 namePos(lo.x + ((hi.x - lo.x) - nameSize.x) * 0.5f, top);
+      const ImVec2 valuePos(lo.x + ((hi.x - lo.x) - valueSize.x) * 0.5f, top + lineHeight);
+      draw->AddText(namePos, ink, c.name.c_str());
+      draw->AddText(valuePos, ink, c.value.c_str());
+      if (g_recorder) {
+        g_recorder->record(
+            c.value + "##value" + std::to_string(i),
+            valuePos,
+            ImVec2(valuePos.x + valueSize.x, valuePos.y + lineHeight),
+            false);
+      }
+    }
     if (c.highlight) {
       ImGui::GetWindowDrawList()->AddRect(
           ImGui::GetItemRectMin(),
@@ -171,6 +193,20 @@ int matrix4x4(const std::array<MatrixCell, 16> &cells, int selected) {
     ImGui::PopID();
   }
   return clicked;
+}
+
+void markTableRow(const std::string &label, bool marked) {
+  if (!marked)
+    return;
+  ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(255, 230, 0, 80));
+  const ImGuiTable *table = ImGui::GetCurrentTable();
+  if (g_recorder && table) {
+    g_recorder->record(
+        label + "##markedRow",
+        ImVec2(table->WorkRect.Min.x, table->RowPosY1),
+        ImVec2(table->WorkRect.Max.x, table->RowPosY2),
+        false);
+  }
 }
 
 std::string formatMoney(std::int64_t ticks) {

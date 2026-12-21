@@ -1,5 +1,6 @@
 // Checks the Research screen (P11 T12, 3.6 "F4 Research"), headless.
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -177,11 +178,40 @@ int main() {
     EOS_REQUIRE(f.ui.activity == 1);
     EOS_REQUIRE(f.headless.drawn(tile));
 
+    // Tile text: "<letter> <two digits>", centred within two pixels in every tile.
+    for (std::size_t i = 0; i < activities.size(); ++i) {
+      const auto &a = activities[i];
+      const std::string value = std::string(1, a.levelLetter) + " " +
+          (a.levelProgress < 10 ? "0" : "") + std::to_string(a.levelProgress);
+      ImVec2 tlo, thi, vlo, vhi;
+      EOS_REQUIRE(f.headless.bounds(a.name, tlo, thi));
+      EOS_REQUIRE(f.headless.bounds(value + "##value" + std::to_string(i), vlo, vhi));
+      EOS_REQUIRE(std::abs((vlo.x + vhi.x) - (tlo.x + thi.x)) <= 4.0f);
+    }
+
     // Cross-highlight, as in ui_commerce.cpp.
     {
       const auto marked = eos::frontend::makeActivityFocus(f.game(), f.ui, activities);
       EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Activity);
       EOS_REQUIRE(marked.modules == activities[1].modules && !marked.modules.empty());
+    }
+    // The marked modules' whole rows are highlighted (every column); others are not.
+    {
+      const auto marked = eos::frontend::makeActivityFocus(f.game(), f.ui, activities);
+      std::size_t rowsMarked = 0;
+      for (const auto &row : q::researchRows(f.game(), 0)) {
+        if (!marked.hasModule(row.id)) {
+          EOS_REQUIRE(!f.headless.drawn(row.name + "##markedRow"));
+          continue;
+        }
+        ++rowsMarked;
+        ImVec2 rlo, rhi, nlo, nhi;
+        EOS_REQUIRE(f.headless.bounds(row.name + "##markedRow", rlo, rhi));
+        EOS_REQUIRE(f.headless.bounds(row.name, nlo, nhi));
+        EOS_REQUIRE(rlo.x <= nlo.x && rhi.x - rlo.x >= 900.0f);
+        EOS_REQUIRE(rlo.y <= nlo.y && rhi.y >= nhi.y);
+      }
+      EOS_REQUIRE(rowsMarked > 0);
     }
     EOS_REQUIRE(f.click(tile));
     EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None);

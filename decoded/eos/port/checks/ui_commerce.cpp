@@ -1,5 +1,6 @@
 // Checks the Commerce screen (P11 T11, 3.6 "F3 Commerce"), headless.
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -191,12 +192,43 @@ int main() {
     EOS_REQUIRE(f.ui.activity == 1);
     EOS_REQUIRE(f.headless.drawn(tile));
 
+    // Tile numbers are centred in the tile, not lined up with the name (within two pixels).
+    for (std::size_t i = 0; i < activities.size(); ++i) {
+      const auto &a = activities[i];
+      const std::string demand = std::to_string(a.demand / 10) + "." + std::to_string(a.demand % 10);
+      const std::int64_t mag = a.change < 0 ? -a.change : a.change;
+      const std::string value = demand + "  " + (a.change < 0 ? "-" : "+") +
+          std::to_string(mag / 10) + "." + std::to_string(mag % 10);
+      ImVec2 tlo, thi, vlo, vhi;
+      EOS_REQUIRE(f.headless.bounds(a.name, tlo, thi));
+      EOS_REQUIRE(f.headless.bounds(value + "##value" + std::to_string(i), vlo, vhi));
+      EOS_REQUIRE(std::abs((vlo.x + vhi.x) - (tlo.x + thi.x)) <= 4.0f);
+    }
+
     // Cross-highlight: the clicked activity marks its module types ...
     {
       const auto marked = eos::frontend::makeActivityFocus(f.game(), f.ui, activities);
       EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Activity);
       EOS_REQUIRE(marked.modules == activities[1].modules && !marked.modules.empty());
       EOS_REQUIRE(marked.activities == std::vector<std::size_t>{1});
+    }
+    // The marked modules' whole rows are highlighted (every column); others are not.
+    {
+      const auto marked = eos::frontend::makeActivityFocus(f.game(), f.ui, activities);
+      std::size_t rowsMarked = 0;
+      for (const auto &row : q::commerceRows(f.game(), 0)) {
+        if (!marked.hasModule(row.id)) {
+          EOS_REQUIRE(!f.headless.drawn(row.name + "##markedRow"));
+          continue;
+        }
+        ++rowsMarked;
+        ImVec2 rlo, rhi, nlo, nhi;
+        EOS_REQUIRE(f.headless.bounds(row.name + "##markedRow", rlo, rhi));
+        EOS_REQUIRE(f.headless.bounds(row.name, nlo, nhi));
+        EOS_REQUIRE(rlo.x <= nlo.x && rhi.x - rlo.x >= 900.0f);
+        EOS_REQUIRE(rlo.y <= nlo.y && rhi.y >= nhi.y);
+      }
+      EOS_REQUIRE(rowsMarked > 0);
     }
     // ... and again clears it.
     EOS_REQUIRE(f.click(tile));

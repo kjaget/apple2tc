@@ -51,6 +51,10 @@ struct MatrixCell {
 // Returns the index of the clicked cell (row-major), or -1.
 int matrix4x4(const std::array<MatrixCell, 16> &cells, int selected);
 
+// Call after the last cell of a table row: when marked, the whole row (every column) gets
+// a highlight background. The row is recorded as "<label>##markedRow".
+void markTableRow(const std::string &label, bool marked);
+
 // Megacredits with one decimal; 1 tick = 0.1 mcr. Returns true when ticks changed.
 bool moneyInput(const std::string &label, std::int64_t &ticks);
 
