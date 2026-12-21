@@ -443,6 +443,18 @@ bool Game::runSettlement() {
       target.set_research_count(m, source.research_count[m]);
     }
   }
+  // Settlement steps 1 and 2 ($E133, $E1B0; turn.md 4.3): $920C = 1, then +1 per
+  // station of class >= $20 with bit 3 (TransBase), for every player.
+  state_.play.station_permits.fill(static_cast<std::uint8_t>(constants::kBasePermits));
+  for (const auto &station : state_.stations) {
+    if (station.metadata.size() != constants::kStationMetadataSize || station.owner() >= 4)
+      continue;
+    const auto code = station.station_class();
+    auto &permits = state_.play.station_permits[station.owner()];
+    if (code >= constants::kModularClassFlag && (code & constants::kTransBaseClassBit) != 0 &&
+        permits < 255)
+      ++permits;
+  }
   for (auto &probe : state_.probes) {
     if (probe.opaque.size() >= eos::model::Probe::kOpaqueMinSize &&
         probe.quarters_to_arrival() != 0)
@@ -539,19 +551,7 @@ std::optional<std::size_t> Game::nextFreeStationSlot(std::size_t player) const {
 }
 
 std::size_t Game::newStationPermits(std::size_t player) const {
-  std::size_t permits = constants::kBasePermits;
-  std::size_t opened = 0;
-  for (const auto &station : state_.stations) {
-    if (station.metadata.size() != constants::kStationMetadataSize || station.owner() != player)
-      continue;
-    const auto code = station.station_class();
-    if (code >= constants::kModularClassFlag && (code & constants::kTransBaseClassBit) != 0)
-      ++permits;
-    if (state_.quarter != 0 &&
-        station.metadata[constants::kStationStartQuarterOffset] == state_.quarter)
-      ++opened;
-  }
-  return permits > opened ? permits - opened : 0;
+  return player < state_.play.station_permits.size() ? state_.play.station_permits[player] : 0;
 }
 
 bool Game::newStation(const NewStation &command) {
@@ -576,6 +576,7 @@ bool Game::newStation(const NewStation &command) {
     return false;
   auto candidate = state_;
   candidate.players[command.player].cash = selected.cash;
+  candidate.play.station_permits[command.player] = selected.permits;
   candidate.stations.push_back(makeStationRecord(
       command.player,
       *slot,

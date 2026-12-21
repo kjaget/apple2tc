@@ -79,7 +79,14 @@ void check_first_station() {
   EOS_REQUIRE(station.location() == 0);
   EOS_REQUIRE(countStations(controller, 0) == 2);
 
-  // The permit is spent: a second station in the same quarter fails.
+  // The count survives a save and a load; the permit is spent by the station.
+  EOS_REQUIRE(game.newStationPermits(0) == 0);
+  {
+    Controller other;
+    EOS_REQUIRE(static_cast<bool>(other.load(controller.save().blob)));
+    EOS_REQUIRE(other.game().newStationPermits(0) == 0 && other.game().newStationPermits(1) == 1);
+  }
+  // A second station in the same quarter fails.
   edit(controller, [](auto &state) { state.players[0].cash = ticks(30000); });
   const auto after = eos::game::queries::newStationOffer(game, 0);
   EOS_REQUIRE(!after.canOpen && after.permits == 0 && !after.reason.empty());
@@ -100,6 +107,22 @@ void check_first_station() {
   // A new quarter gives a new permit.
   EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
   EOS_REQUIRE(eos::game::queries::newStationOffer(game, 0).permits == 1);
+}
+
+// Settlement sets the count to 1 + the player's TransBases; the count is saved.
+void check_permits_saved_and_settled() {
+  auto controller = start(3000);
+  EOS_REQUIRE(controller.game().newStationPermits(0) == 1);
+  edit(controller, [](auto &state) {
+    state.stations[0].set_station_class(0x28);
+    state.play.station_permits[0] = 0;
+  });
+  Controller other;
+  EOS_REQUIRE(static_cast<bool>(other.load(controller.save().blob)));
+  EOS_REQUIRE(other.game().newStationPermits(0) == 0);
+  EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
+  EOS_REQUIRE(controller.game().newStationPermits(0) == 2);
+  EOS_REQUIRE(controller.game().newStationPermits(1) == 1);
 }
 
 void check_refusals() {
@@ -137,6 +160,7 @@ void check_slots_full() {
       state.stations.push_back(eos::game::makeStationRecord(0, slot, 2, 0, 0));
     state.stations[0].set_station_class(0x28);
     state.stations.back().set_station_class(0x28);
+    state.play.station_permits[0] = 3; // as settlement would set it
   });
   EOS_REQUIRE(countStations(controller, 0) == 30);
   EOS_REQUIRE(eos::game::queries::newStationOffer(controller.game(), 0).permits == 3);
@@ -193,6 +217,7 @@ void check_locations() {
 
 int main() {
   check_first_station();
+  check_permits_saved_and_settled();
   check_refusals();
   check_slots_full();
   check_locations();

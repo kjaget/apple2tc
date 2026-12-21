@@ -9,7 +9,7 @@ namespace eos::state {
 namespace {
 
 // Major 2: definitions, provenance bytes and ids are not saved (review T19).
-constexpr std::uint16_t kMajor = 3;
+constexpr std::uint16_t kMajor = 4;
 constexpr std::uint16_t kMinor = 0;
 constexpr std::size_t kMaxBlobBytes = 2 * 1024 * 1024;
 constexpr std::size_t kMaxVariableCount = 4096;
@@ -218,6 +218,7 @@ void write_play(Writer &writer, const GameState &state) {
   writer.u8(state.play.shuttles ? 1 : 0);
   writer.u8(state.play.sponsors ? 1 : 0);
   writer.u8(state.play.ads ? 1 : 0);
+  writer.bytes(state.play.station_permits);
 }
 
 // Only canonical state is written: the definitions (mission, planets, module,
@@ -227,6 +228,7 @@ void write_state(Writer &writer, const GameState &state) {
   for (const auto &technology : state.technologies) {
     writer.bytes(technology.level_letter_opaque);
     writer.bytes(technology.pad_34);
+    writer.bytes(technology.level_number_opaque); // +$38+p, the ad byte of op 68
   }
   for (const auto &player : state.players) {
     writer.bytes(player.name.bytes);
@@ -316,6 +318,7 @@ StateError read_play(Reader &reader, GameState &state) {
   state.play.shuttles = flags[0] != 0;
   state.play.sponsors = flags[1] != 0;
   state.play.ads = flags[2] != 0;
+  EOS_READ(reader.bytes(state.play.station_permits));
   return StateError::kNone;
 }
 
@@ -329,6 +332,7 @@ StateError read_state(Reader &reader, GameState &state) {
   for (auto &technology : state.technologies) {
     EOS_READ(reader.bytes(technology.level_letter_opaque));
     EOS_READ(reader.bytes(technology.pad_34));
+    EOS_READ(reader.bytes(technology.level_number_opaque));
   }
   for (auto &player : state.players) {
     EOS_READ(reader.bytes(player.name.bytes));

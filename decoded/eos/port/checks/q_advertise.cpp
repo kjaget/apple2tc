@@ -74,9 +74,34 @@ void check_offers_and_purchase() {
   EOS_REQUIRE(game.state().quarter == 1);
 }
 
-// The ad bytes are not part of the saved state yet (state/serialization.cpp
-// writes only level letter and number of the technology records), so a check
-// cannot set them through a checkpoint; it reaches the clamps by buying.
+// The ad bytes are saved (major 4): the cap and floor are reached from a state
+// with player 0 at 198 and player 1 at 3, and the byte survives a save.
+void check_planned_cap_and_floor() {
+  Controller controller;
+  EOS_REQUIRE(controller.process(Command{makeSetup(true)}));
+  edit(controller, [](auto &state) {
+    state.players[0].cash = ticks(5000);
+    state.technologies[0].level_number_opaque = {198, 3, 50, 50};
+  });
+  const auto &bytes = controller.game().state().technologies[0].level_number_opaque;
+  EOS_REQUIRE(bytes[0] == 198 && bytes[1] == 3);
+  EOS_REQUIRE(controller.process(Command{Advertise{0, 0, 6}}));
+  EOS_REQUIRE(bytes[0] == 200 && bytes[1] == 0);
+}
+
+void check_save_keeps_ad_bytes() {
+  Controller controller;
+  EOS_REQUIRE(controller.process(Command{makeSetup(true)}));
+  edit(controller, [](auto &state) { state.players[0].cash = ticks(2000); });
+  EOS_REQUIRE(controller.process(Command{Advertise{0, 0, 4}}));
+  const auto expected = controller.game().state().technologies[0].level_number_opaque;
+  EOS_REQUIRE(expected[0] == 55 && expected[1] == 45);
+  Controller other;
+  EOS_REQUIRE(static_cast<bool>(other.load(controller.save().blob)));
+  EOS_REQUIRE(other.game().state().technologies[0].level_number_opaque == expected);
+  EOS_REQUIRE(other.game().state().technologies[1].level_number_opaque[0] == 50);
+}
+
 void check_cap_and_floor() {
   Controller controller;
   EOS_REQUIRE(controller.process(Command{makeSetup(true)}));
@@ -127,6 +152,8 @@ void check_refusals() {
 int main() {
   check_offers_and_purchase();
   check_cap_and_floor();
+  check_planned_cap_and_floor();
+  check_save_keeps_ad_bytes();
   check_refusals();
   std::cout << "q_advertise passed\n";
   return 0;

@@ -40,6 +40,11 @@ struct GameState {
     bool shuttles{true};
     bool sponsors{true};
     bool ads{true};
+    // Station permits ($920C[player]) a player may still spend on new stations.
+    // Evidence: kb/notes/turn.md 4.3 steps 1-2 (settlement sets 1, +1 per bit-3
+    // station of class >= $20), kb/notes/construction.md R1 (a new station
+    // decrements it; 0 refuses), inferred. Saved from major 4.
+    std::array<std::uint8_t, 4> station_permits{1, 1, 1, 1};
   };
 
   eos::model::Mission mission;

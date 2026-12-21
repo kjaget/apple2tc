@@ -209,9 +209,8 @@ class Game {
   [[nodiscard]] bool isPlayerTurn(std::size_t player) const noexcept;
   // The lowest free slot (0-31) of the player, or empty when all 32 are used.
   [[nodiscard]] std::optional<std::size_t> nextFreeStationSlot(std::size_t player) const;
-  // Station permits ($920C): 1 + stations of the player with the TransBase class
-  // bit, minus stations the player opened this quarter. The original sets the
-  // count at settlement; the port derives it from the records (no stored field).
+  // Station permits ($920C): the stored count (play.station_permits). Settlement
+  // sets it to 1 + the player's TransBase stations; NewStation takes one.
   [[nodiscard]] std::size_t newStationPermits(std::size_t player) const;
 
   [[nodiscard]] RuleFlags ruleFlags() const noexcept {

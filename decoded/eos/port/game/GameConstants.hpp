@@ -58,7 +58,7 @@ inline constexpr std::uint8_t kEmptyGridCell = 0x64;
 inline constexpr std::size_t kStationSlotsPerPlayer = 32;
 
 // Station permits ($920C) are set to 1 at each settlement, +1 per station whose
-// class has bit 3 (TransBase), -1 per new station. Evidence: kb/notes/turn.md
+// class has bit 3 (TransBase), -1 per new station (stored in play.station_permits). Evidence: kb/notes/turn.md
 // section 4.3 steps 1 and 2; kb/notes/construction.md R1 (inferred).
 inline constexpr std::size_t kBasePermits = 1;
 inline constexpr std::uint8_t kTransBaseClassBit = 0x08;

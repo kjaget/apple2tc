@@ -231,11 +231,12 @@ void version2_blob_check() {
   state.technologies[0].pad_34[1] = 7;
   state.mission.set_goal_a(0xA0A1); // a definition: not saved
   const auto saved = eos::state::save(state);
+  // Save major 4 (T19a): the ad bytes and station permits are now written.
   expect(
-      static_cast<bool>(saved) && saved.blob[4] == 3 && saved.blob[5] == 0,
-      "saved blob is version 3");
+      static_cast<bool>(saved) && saved.blob[4] == 4 && saved.blob[5] == 0,
+      "saved blob is version 4");
   GameState loaded;
-  expect(static_cast<bool>(eos::state::load(loaded, saved.blob)), "version-3 blob loads");
+  expect(static_cast<bool>(eos::state::load(loaded, saved.blob)), "version-4 blob loads");
   expect(
       loaded.players[1].cash.ticks() == 0x01020304U &&
           loaded.players[1].savings().ticks() == 0x030A1118U &&
