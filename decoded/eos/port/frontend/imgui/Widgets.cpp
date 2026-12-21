@@ -1,0 +1,182 @@
+#include "Widgets.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <stdexcept>
+
+#include "imgui_internal.h"
+
+namespace eos::imgui {
+
+namespace {
+Recorder *g_recorder = nullptr;
+
+void recordLastItem(const std::string &label, bool clickable) {
+  if (g_recorder) {
+    g_recorder->record(label, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), clickable);
+  }
+}
+} // namespace
+
+void assertFailed(const char *expr, const char *file, int line) {
+  throw std::logic_error(
+      std::string(file) + ":" + std::to_string(line) + ": ImGui assertion failed: " + expr);
+}
+
+void setRecorder(Recorder *recorder) {
+  g_recorder = recorder;
+}
+
+bool button(const std::string &label, bool enabled) {
+  if (!enabled) {
+    ImGui::BeginDisabled();
+  }
+  bool pressed = ImGui::Button(label.c_str());
+  recordLastItem(label, enabled);
+  if (!enabled) {
+    ImGui::EndDisabled();
+    return false;
+  }
+  return pressed;
+}
+
+bool selectable(const std::string &label, bool selected) {
+  bool pressed = ImGui::Selectable(label.c_str(), selected);
+  recordLastItem(label, true);
+  return pressed;
+}
+
+void text(const std::string &label) {
+  ImGui::TextUnformatted(label.c_str());
+  recordLastItem(label, false);
+}
+
+void valueRow(const std::string &label, const std::string &value) {
+  ImGui::TextUnformatted(label.c_str());
+  recordLastItem(label, false);
+  ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.5f);
+  ImGui::TextUnformatted(value.c_str());
+}
+
+void notPorted(const std::string &label) {
+  ImGui::TextUnformatted(label.c_str());
+  recordLastItem(label, false);
+  ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.5f);
+  ImGui::TextUnformatted("--");
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("not ported");
+  }
+}
+
+void splitColumns(float leftFraction) {
+  ImGui::Columns(2, nullptr, false);
+  ImGui::SetColumnWidth(0, ImGui::GetContentRegionAvail().x * leftFraction);
+}
+
+void nextColumn() {
+  ImGui::NextColumn();
+}
+
+void endColumns() {
+  ImGui::Columns(1);
+}
+
+int matrix4x4(const std::array<MatrixCell, 16> &cells, int selected) {
+  int clicked = -1;
+  const ImVec2 size(110.0f, 46.0f);
+  for (int i = 0; i < 16; ++i) {
+    const MatrixCell &c = cells[i];
+    if (i % 4 != 0) {
+      ImGui::SameLine();
+    }
+    ImGui::PushID(i);
+    ImGui::PushStyleColor(ImGuiCol_Button, c.colour);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, c.colour);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, c.colour);
+    if (i == selected) {
+      ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 2.0f);
+    }
+    std::string caption = c.name + "\n" + c.value + "###cell";
+    if (ImGui::Button(caption.c_str(), size)) {
+      clicked = i;
+    }
+    recordLastItem(c.name, true);
+    if (i == selected) {
+      ImGui::PopStyleVar();
+    }
+    ImGui::PopStyleColor(3);
+    ImGui::PopID();
+  }
+  return clicked;
+}
+
+std::string formatMoney(std::int64_t ticks) {
+  const bool neg = ticks < 0;
+  const std::uint64_t m =
+      neg ? static_cast<std::uint64_t>(-(ticks + 1)) + 1U : static_cast<std::uint64_t>(ticks);
+  char buf[32];
+  std::snprintf(
+      buf,
+      sizeof buf,
+      "%s%llu.%llu",
+      neg ? "-" : "",
+      static_cast<unsigned long long>(m / 10),
+      static_cast<unsigned long long>(m % 10));
+  return buf;
+}
+
+bool parseMoney(const std::string &s, std::int64_t &ticks) {
+  if (s.empty()) {
+    return false;
+  }
+  std::size_t i = 0;
+  bool neg = false;
+  if (s[0] == '-') {
+    neg = true;
+    i = 1;
+  }
+  std::int64_t whole = 0;
+  std::size_t digits = 0;
+  for (; i < s.size() && s[i] >= '0' && s[i] <= '9'; ++i, ++digits) {
+    if (whole > 100000000000LL) {
+      return false;
+    }
+    whole = whole * 10 + (s[i] - '0');
+  }
+  std::int64_t frac = 0;
+  if (i < s.size() && s[i] == '.') {
+    ++i;
+    if (i < s.size() && s[i] >= '0' && s[i] <= '9') {
+      frac = s[i] - '0';
+      ++i;
+      ++digits;
+    }
+  }
+  if (digits == 0 || i != s.size()) {
+    return false;
+  }
+  ticks = (whole * 10 + frac) * (neg ? -1 : 1);
+  return true;
+}
+
+bool moneyInput(const std::string &label, std::int64_t &ticks) {
+  char buf[32];
+  std::snprintf(buf, sizeof buf, "%s", formatMoney(ticks).c_str());
+  bool changed = false;
+  if (ImGui::InputText(
+          label.c_str(),
+          buf,
+          sizeof buf,
+          ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue |
+              ImGuiInputTextFlags_AutoSelectAll)) {
+    std::int64_t parsed = 0;
+    if (parseMoney(buf, parsed) && parsed != ticks) {
+      ticks = parsed;
+      changed = true;
+    }
+  }
+  recordLastItem(label, true);
+  return changed;
+}
+
+} // namespace eos::imgui

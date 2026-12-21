@@ -1,0 +1,48 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <string>
+
+#include "imgui.h"
+
+namespace eos::imgui {
+
+// Receives every labelled widget and text line a screen submits (used by Headless).
+class Recorder {
+public:
+  virtual ~Recorder() = default;
+  virtual void record(const std::string &label, ImVec2 min, ImVec2 max, bool clickable) = 0;
+};
+
+// The recorder that receives widget records, or nullptr. Not owned.
+void setRecorder(Recorder *recorder);
+
+bool button(const std::string &label, bool enabled = true);
+bool selectable(const std::string &label, bool selected);
+void text(const std::string &label);
+void valueRow(const std::string &label, const std::string &value);
+// A value that is not ported: draws "--" with the tooltip "not ported".
+void notPorted(const std::string &label);
+// Two columns; call once, then draw the left column, then call nextColumn().
+void splitColumns(float leftFraction);
+void nextColumn();
+void endColumns();
+
+struct MatrixCell {
+  std::string name;
+  std::string value;
+  ImU32 colour = 0;
+};
+// Returns the index of the clicked cell (row-major), or -1.
+int matrix4x4(const std::array<MatrixCell, 16> &cells, int selected);
+
+// Megacredits with one decimal; 1 tick = 0.1 mcr. Returns true when ticks changed.
+bool moneyInput(const std::string &label, std::int64_t &ticks);
+
+// Helpers shared with tests.
+std::string formatMoney(std::int64_t ticks);
+bool parseMoney(const std::string &text, std::int64_t &ticks);
+
+} // namespace eos::imgui
