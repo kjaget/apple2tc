@@ -134,18 +134,24 @@ void check_flag_effects() {
     if (!shuttles)
       EOS_REQUIRE(!accepted);
   }
-  // Sponsors off: the quarter draws fewer random numbers.
-  std::array<eos::model::RngState, 2> states{};
+  // Sponsors off: the quarter draws fewer random numbers. The quarter end's draw-until-hit
+  // loop (turn.md 4.3 step 15) can bring two streams one draw apart back in step, so the
+  // generator states are compared after each of several quarters, not after one.
+  std::array<Controller, 2> games;
   for (std::size_t i = 0; i < 2; ++i) {
-    Controller controller;
     auto setup =
         make({PlayerKind::kHuman, PlayerKind::kEmpty, PlayerKind::kEmpty, PlayerKind::kEmpty}, 2);
     setup.sponsors = i == 1;
-    EOS_REQUIRE(controller.process(Command{setup}));
-    EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
-    states[i] = controller.game().state().random.state();
+    EOS_REQUIRE(games[i].process(Command{setup}));
   }
-  EOS_REQUIRE(!(states[0] == states[1]));
+  bool differed = false;
+  for (int quarter = 0; quarter < 8 && !differed; ++quarter) {
+    EOS_REQUIRE(games[0].process(Command{NextQuarter{}}));
+    EOS_REQUIRE(games[1].process(Command{NextQuarter{}}));
+    differed = !(games[0].game().state().random.state() ==
+                 games[1].game().state().random.state());
+  }
+  EOS_REQUIRE(differed);
 }
 
 void check_defaults() {

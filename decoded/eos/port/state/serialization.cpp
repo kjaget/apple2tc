@@ -15,7 +15,9 @@ constexpr std::uint16_t kMajor = 5;
 // Minor 1 appends the economy block (write_economy): $6F and each technology's demand
 // index now and before, growth factor and sponsor. A minor-0 save loads with the
 // mission record's values (demand 200.0, factor 0: drawn at the next settlement).
-constexpr std::uint16_t kMinor = 1;
+// Minor 2 appends byte +$0F of the 32 shuttle-type records, which the quarter end's
+// topic news sets (turn.md 4.1 step 2); before minor 2 it is the mission record's.
+constexpr std::uint16_t kMinor = 2;
 constexpr std::size_t kMaxBlobBytes = 2 * 1024 * 1024;
 constexpr std::size_t kMaxVariableCount = 4096;
 
@@ -236,6 +238,10 @@ void write_economy(Writer &writer, const GameState &state) {
     writer.u32(technology.growth_factor());
     writer.u8(technology.const_64);
   }
+  std::array<std::uint8_t, 32> flags{};
+  for (std::size_t r = 0; r < flags.size(); ++r)
+    flags[r] = static_cast<std::uint8_t>(state.vehicle_definitions[r].value_opaque & 0xFFU);
+  writer.bytes(flags);
 }
 
 // Only canonical state is written: the definitions (mission, planets, module,
@@ -460,6 +466,14 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
       EOS_READ(reader.u32(factor));
       technology.set_growth_factor(factor);
       EOS_READ(reader.u8(technology.const_64));
+    }
+  }
+  if (minor >= 2) {
+    std::array<std::uint8_t, 32> flags{};
+    EOS_READ(reader.bytes(flags));
+    for (std::size_t r = 0; r < flags.size(); ++r) {
+      auto &value = state.vehicle_definitions[r].value_opaque;
+      value = static_cast<std::uint16_t>((value & 0xFF00U) | flags[r]);
     }
   }
   if (!reader.complete()) return StateError::kInvalidEncoding;

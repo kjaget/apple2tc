@@ -192,6 +192,10 @@ void SettlementService::technologies(SettlementState &state,
     auto &chosen = state.technologies[r & 15U];
     chosen.factor =
         drawGrowthFactor(chosen.spread, state.growth_base, state.growth_random, rng);
+    // turn.md writes the arguments after t as "...": the port passes 0s (no random field).
+    (void)events::EventService::queue_news(
+        state.news, events::kNewsTechnologyFactor, static_cast<std::uint8_t>(r & 15U), 0, 0, 0,
+        rng);
     if (r >= 89)
       state.growth_random = static_cast<std::uint8_t>(rng.next(90, "technologies:base"));
   }
@@ -232,8 +236,11 @@ void SettlementService::technologyLevels(SettlementState &state,
     }
     player.tech_points = static_cast<std::uint16_t>(std::min<std::uint32_t>(tech, 0xFFFF));
   }
-  (void)rng.next(16, "technology-levels:news-technology"); // unexplained: GAM-24
-  (void)rng.next(4, "technology-levels:news-player");
+  const auto technology = rng.next(16, "technology-levels:news-technology"); // unexplained: GAM-24
+  const auto player = rng.next(4, "technology-levels:news-player");
+  (void)events::EventService::queue_news(state.news, events::kNewsTechnology,
+                                         static_cast<std::uint8_t>(technology),
+                                         static_cast<std::uint8_t>(player), 0, 0, rng);
 }
 
 void SettlementService::sponsors(SettlementState &state,
@@ -252,8 +259,20 @@ void SettlementService::advanceAndDeliveries(SettlementState &state,
                                              eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kAdvanceAndDeliveries);
   ++state.quarter;
-  (void)rng.next(20, "deliveries:news-record"); // unexplained: GAM-24
-  (void)rng.next(10, "deliveries:news-topic"); // unexplained: GAM-24
+  // Step 15's topic news (turn.md 4.3 step 15): up to 100 tries of r = rand(20); the first
+  // kind-4 record r with its flag (+$0F) set queues `62 00 r rand(10)`. The deliveries
+  // themselves are done by game/Turn.cpp.
+  constexpr int kTries = 100;
+  for (int i = 0; i < kTries; ++i) {
+    const auto r = rng.next(20, "deliveries:news-record"); // unexplained: GAM-24
+    if (r < state.shuttle_flags.size() && state.shuttle_flags[r] != 0) {
+      const auto topic = rng.next(10, "deliveries:news-topic"); // unexplained: GAM-24
+      (void)events::EventService::queue_news(state.news, events::kNewsTopic,
+                                             static_cast<std::uint8_t>(r),
+                                             static_cast<std::uint8_t>(topic), 0, 0, rng);
+      break;
+    }
+  }
 }
 
 }  // namespace eos::game::settlement

@@ -1,6 +1,7 @@
 // The quarter end's economy, played through Next Quarter: research output (turn.md
 // 4.3 steps 9-10), the separate Enhancement and Breakthrough counts of the last
 // quarter and their save round trip.
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -10,6 +11,7 @@
 #include "../game/Controller.hpp"
 #include "../game/queries/Activities.hpp"
 #include "../game/queries/Research.hpp"
+#include "../game/queries/Standings.hpp"
 #include "Require.hpp"
 
 namespace {
@@ -236,21 +238,21 @@ void check_demand_changes() {
     before = after;
   }
 
-  // Saved (minor 1) and loaded: the same demand and change.
+  // Saved (minor 2) and loaded: the same demand and change.
   const auto saved = controller.save();
   EOS_REQUIRE(static_cast<bool>(saved));
-  EOS_REQUIRE(saved.blob[6] == 1 && saved.blob[7] == 0);
+  EOS_REQUIRE(saved.blob[6] == 2 && saved.blob[7] == 0);
   Controller reloaded;
   EOS_REQUIRE(static_cast<bool>(reloaded.load(saved.blob)));
   EOS_REQUIRE(demands(reloaded) == demands(controller));
   EOS_REQUIRE(q::activities(reloaded.game(), 0)[5].change ==
               q::activities(controller.game(), 0)[5].change);
 
-  // A minor-0 save: the same bytes without the economy block (every field has a 4-byte
-  // size header: a u8, then per technology three u32 and a u8).
+  // A minor-0 save: the same bytes without the minor-1 and minor-2 blocks (every field
+  // has a 4-byte size header: a u8, per technology three u32 and a u8; 32 flag bytes).
   auto old = saved.blob;
   old[6] = 0;
-  old.resize(old.size() - (5 + 16 * (3 * 8 + 5)));
+  old.resize(old.size() - (5 + 16 * (3 * 8 + 5)) - (4 + 32));
   Controller legacy;
   EOS_REQUIRE(static_cast<bool>(legacy.load(old)));
   for (const auto d : demands(legacy))
@@ -262,12 +264,64 @@ void check_demand_changes() {
     EOS_REQUIRE(technology.growth_factor() != 0);
 }
 
+// Item 4: every Next Quarter fills the news queue (turn.md 4.3 steps 5, 10, 15 and 4.1
+// step 2) and the News panel's query turns each entry into a line; the queue is the
+// last quarter's only, it is saved, and a shuttle type announced by the topic news stays
+// in service (its flag is saved).
+void check_news() {
+  auto controller = researchGame(0);
+  const auto &state = controller.game().state();
+  std::size_t debuts = 0;
+  for (int quarter = 0; quarter < 8; ++quarter) {
+    std::array<std::uint8_t, 32> flagsBefore{};
+    for (std::size_t r = 0; r < flagsBefore.size(); ++r)
+      flagsBefore[r] = state.vehicle_definitions[r].value_opaque & 0xFFU;
+    EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+    const auto lines = q::news(controller.game());
+    EOS_REQUIRE(lines.size() == state.news.size());
+    // Four factor events (step 5) and one technology item (step 10) every quarter.
+    std::size_t markets = 0;
+    std::size_t technology = 0;
+    for (const auto &line : lines) {
+      markets += line.rfind("Markets: ", 0) == 0 ? 1 : 0;
+      technology += line.rfind("Technology: ", 0) == 0 ? 1 : 0;
+      EOS_REQUIRE(line.find("--") == std::string::npos);
+    }
+    EOS_REQUIRE(markets == 4 && technology == 1);
+    for (const auto &item : state.news) {
+      EOS_REQUIRE(item.opaque.size() == 7);
+      if (item.opaque[1] == 0 && item.opaque[3] >= 10) { // op 30's topic news
+        const auto r = item.opaque[2];
+        EOS_REQUIRE(flagsBefore[r] == 0 && (state.vehicle_definitions[r].value_opaque & 0xFF) == 1);
+        EOS_REQUIRE(state.quarter % 2 == 0);
+        ++debuts;
+      }
+    }
+    std::cout << "quarter " << int(state.quarter) << ": " << lines.size() << " news, first \""
+              << lines.front() << "\", last \"" << lines.back() << "\"\n";
+  }
+  std::cout << "shuttle types entering service: " << debuts << '\n';
+  EOS_REQUIRE(debuts > 0);
+
+  // Saved and loaded: the same lines and the same shuttle flags.
+  const auto saved = controller.save();
+  EOS_REQUIRE(static_cast<bool>(saved));
+  Controller reloaded;
+  EOS_REQUIRE(static_cast<bool>(reloaded.load(saved.blob)));
+  EOS_REQUIRE(q::news(reloaded.game()) == q::news(controller.game()));
+  for (std::size_t r = 0; r < 32; ++r) {
+    EOS_REQUIRE(reloaded.game().state().vehicle_definitions[r].value_opaque ==
+                state.vehicle_definitions[r].value_opaque);
+  }
+}
+
 } // namespace
 
 int main() {
   check_research_output();
   check_separate_counts();
   check_demand_changes();
+  check_news();
   std::cout << "q_turn_economy passed\n";
   return 0;
 }

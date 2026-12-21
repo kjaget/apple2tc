@@ -72,6 +72,9 @@ struct SettlementState {
   // in step 5; turn.md 4.3 step 5, setup.md R1 step 6).
   std::uint16_t growth_base{kGrowthBase};
   std::uint8_t growth_random{};
+  // Byte +$0F of the 32 kind-4 records (the shuttle types, $6600 + 16r; activities.md
+  // R7/R9 `F44F`): step 15 picks a topic news among those that are not 0.
+  std::array<std::uint8_t, 32> shuttle_flags{};
   static constexpr std::uint16_t kGrowthBase = 9970;
   std::uint8_t quarter{};
   // Step 11 runs only when the Sponsors flag ($19) is set (turn.md 4.3 step 11).

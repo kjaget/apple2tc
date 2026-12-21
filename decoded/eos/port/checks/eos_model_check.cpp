@@ -152,7 +152,15 @@ void seed_zero_check() {
   }
   for (std::size_t t = 0; t < technologies.size(); ++t)
     settlement.technologies[t].spread = technologies[t].byte_2e_opaque;
+  // Step 15's topic news reads the shuttle types' flags (+$0F) as on the disk.
+  const auto disk = eos::state::game_state_from_record(game.state().play.mission);
+  for (std::size_t r = 0; r < settlement.shuttle_flags.size(); ++r)
+    settlement.shuttle_flags[r] =
+        static_cast<std::uint8_t>(disk.vehicle_definitions[r].value_opaque & 0xFFU);
   settlement_ns::SettlementService{}.settleQuarter(settlement, replay);
+  // Op 30 after the settlement (turn.md 4.1 step 2): rand(32); quarter 1 is odd, so no
+  // rand(5).
+  (void)replay.next(32, "end-quarter");
   expect(game.state().random.state() == replay.random.state(),
          "seed 0 starts the initial settlement from state 19 82 37 64 19");
 }
