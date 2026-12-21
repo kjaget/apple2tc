@@ -197,6 +197,39 @@ struct Technology {
   std::array<std::uint8_t, 4> pad_34{};
   std::array<std::uint8_t, 4> level_number_opaque{};
   std::array<std::uint8_t, 4> ids_opaque{};
+
+  // Named views of the fields above; the layout and the saved bytes do not change.
+  // Evidence: kb/notes/activities.md section 1 ("demand index" is the technology
+  // record's value_now at +$10, 200.0 at the start) and R6 (value_now F410,
+  // value_prev F414; inferred); section 3 (F430 level letters, F43C covered
+  // module types); kb/notes/services.md 4.6 (letter +$30+p, number +$34+p, observed
+  // by Tech Level); kb/notes/turn.md 4.3 step 10 (letter[p] and progress[p]).
+  // +$38+p (level_number_opaque) is the ad byte of op 68 (activities.md R10), not
+  // progress; it has no named view here.
+  static constexpr std::uint8_t kNoLinkedModule = 0x64; // activities.md R13: $64 = none
+  static constexpr std::size_t kLinkedModules = 4; // +$3C..+$3F
+
+  // Demand index in tenths (2000 = 200.0), now and at the last settlement ($F410,
+  // $F414).
+  [[nodiscard]] std::uint32_t demand_now() const noexcept {
+    return value_a_opaque;
+  }
+  [[nodiscard]] std::uint32_t demand_previous() const noexcept {
+    return value_b_opaque;
+  }
+  // The level letter of player p (+$30+p), stored as a byte and not clamped: the
+  // settlement step $EB64 adds to it with no compare against 'D' ($EC24-$EC2C).
+  [[nodiscard]] std::uint8_t level_letter(std::size_t player) const noexcept {
+    return level_letter_opaque[player];
+  }
+  // The level number of player p (+$34+p): the progress inside the letter.
+  [[nodiscard]] std::uint8_t level_progress(std::size_t player) const noexcept {
+    return pad_34[player];
+  }
+  // The module types that work for this technology ($3C..$3F, kNoLinkedModule = none).
+  [[nodiscard]] std::uint8_t linked_module(std::size_t index) const noexcept {
+    return ids_opaque[index];
+  }
 };
 
 struct VehicleDefinition {
@@ -281,6 +314,32 @@ struct Player {
   void set_research_count(std::size_t m, std::uint16_t value) noexcept {
     detail::write_be16(pad_1a, kResearchCountOffset + 2 * m, value);
   }
+
+  // The per-type tables of the commerce modules m = 9..28 start at record offsets
+  // +$1B8 (research goal), +$1CC (use percentage of last quarter), +$1E0 (charge now)
+  // and +$230 (charge last quarter); entry m - 9. Evidence: kb/notes/activities.md
+  // section 3 (F1B8 research_goal, F1CC use_percent_last_qtr, F1E0 charge_now, F230
+  // charge_last; "+$1AF+m", "+$1C3+m", "+$1BC+4m", "+$20C+4m") and R4, R5, R12
+  // (inferred). The accessors need has_commerce_tables(m).
+  static constexpr std::size_t kFirstCommerceType = 9;
+  static constexpr std::size_t kLastCommerceType = 28;
+  [[nodiscard]] static constexpr bool has_commerce_tables(std::size_t m) noexcept {
+    return m >= kFirstCommerceType && m <= kLastCommerceType;
+  }
+  // 1 Enhancements, 2 Breakthroughs (activities.md R12).
+  [[nodiscard]] std::uint8_t research_goal(std::size_t m) const noexcept {
+    return flags_opaque[m - kFirstCommerceType];
+  }
+  // Percent of the modules used last quarter ($8C of op 50, activities.md R4).
+  [[nodiscard]] std::uint8_t use_percent(std::size_t m) const noexcept {
+    return pad_1cc[m - kFirstCommerceType];
+  }
+  [[nodiscard]] Megacredits charge(std::size_t m) const noexcept {
+    return charges_1[m - kFirstCommerceType];
+  }
+  [[nodiscard]] Megacredits charge_last_quarter(std::size_t m) const noexcept {
+    return charges_2[m - kFirstCommerceType];
+  }
 };
 
 struct ModuleInstance {
@@ -329,6 +388,12 @@ struct Station {
     metadata[kPlanetOffset] = value;
   }
   [[nodiscard]] std::uint8_t location() const {
+    return metadata[kLocationOffset];
+  }
+  // The body inside the planet: the same byte as location() ($F470, "moon" in
+  // construction.md section 3; makeStationRecord and NewStation call it the body and
+  // index the planet record's location slots with it).
+  [[nodiscard]] std::uint8_t body() const {
     return metadata[kLocationOffset];
   }
   [[nodiscard]] std::uint8_t module_cell(std::size_t cell) const {

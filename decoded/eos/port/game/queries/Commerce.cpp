@@ -1,0 +1,51 @@
+#include "Commerce.hpp"
+
+#include <algorithm>
+#include <limits>
+
+#include "Calendar.hpp"
+#include "Modules.hpp"
+#include "Stations.hpp"
+
+namespace eos::game::queries {
+namespace {
+
+constexpr std::size_t kFirstType = 9;
+constexpr std::size_t kLastType = 27;
+
+} // namespace
+
+std::vector<std::size_t> commerceModuleTypes(const Game &game, std::size_t player) {
+  std::vector<std::size_t> result;
+  if (player >= game.state().players.size())
+    return result;
+  for (std::size_t m = kFirstType; m <= kLastType; ++m) {
+    if (moduleAvailable(game, player, m) || !stationsHolding(game, player, m).empty())
+      result.push_back(m);
+  }
+  return result;
+}
+
+std::vector<CommerceRow> commerceRows(const Game &game, std::size_t player) {
+  std::vector<CommerceRow> rows;
+  const auto &state = game.state();
+  for (const auto m : commerceModuleTypes(game, player)) {
+    const auto &record = state.players[player];
+    const auto &definition = state.module_definitions[m];
+    CommerceRow row;
+    row.id = m;
+    row.name = nameText(definition.name.bytes);
+    const std::size_t owned = record.module_count(m);
+    const std::size_t research = record.research_count(m);
+    row.count = owned > research ? owned - research : 0;
+    row.usePercent = record.use_percent(m);
+    row.charge = record.charge(m);
+    row.chargedLast = record.charge_last_quarter(m);
+    row.opCostEach = definition.operating_cost;
+    row.totalOp = timesCount(row.opCostEach, row.count);
+    rows.push_back(std::move(row));
+  }
+  return rows;
+}
+
+} // namespace eos::game::queries

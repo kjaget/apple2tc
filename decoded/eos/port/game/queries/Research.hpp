@@ -1,0 +1,38 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "../../model/Megacredits.hpp"
+#include "../Game.hpp"
+
+// Read side of the Research Goal (op 52) screen. Its module list is the commerce list.
+namespace eos::game::queries {
+
+struct ResearchRow {
+  std::size_t id{};
+  std::string name;
+  // Modules in research ($F106+2m, activities.md section 3). May be 0.
+  std::size_t count{};
+  eos::model::Megacredits opCostEach{}; // the module's operating cost now
+  // Modules in research x operating cost (the cost the next settlement charges,
+  // turn.md 4.3 step 12; a sponsored technology refunds it, which is not read here).
+  eos::model::Megacredits totalOp{};
+  // Enhancements and breakthroughs earned (+$156+2m, +$17E+2m) and the sponsor flag
+  // (technology byte +$2D, op 59): the port's settlement does not roll or assign them
+  // (research rolls and sponsors are not ported), so they are empty.
+  std::optional<std::uint16_t> enhancements;
+  std::optional<std::uint16_t> breakthroughs;
+  // The research goal of the player for the type: 1 Enhancements, 2 Breakthroughs
+  // (activities.md R12, stored at +$1B8 + m - 9).
+  std::uint8_t goal{};
+  std::optional<bool> sponsored;
+};
+
+// Exactly one row per id of commerceModuleTypes, in that order.
+[[nodiscard]] std::vector<ResearchRow> researchRows(const Game &game, std::size_t player);
+
+} // namespace eos::game::queries

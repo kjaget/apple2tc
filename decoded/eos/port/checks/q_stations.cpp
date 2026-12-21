@@ -1,0 +1,357 @@
+// Query layer B: stations, modules, commerce, research, activities and texts (P11 T3).
+#include <array>
+#include <cstddef>
+#include <iostream>
+#include <string>
+
+#include "../game/Controller.hpp"
+#include "../game/queries/Activities.hpp"
+#include "../game/queries/Commerce.hpp"
+#include "../game/queries/Modules.hpp"
+#include "../game/queries/Research.hpp"
+#include "../game/queries/Stations.hpp"
+#include "../game/queries/Texts.hpp"
+#include "Require.hpp"
+
+namespace {
+
+using eos::game::Command;
+using eos::game::Controller;
+using eos::game::LegalAction;
+using eos::game::LegalActionKind;
+using eos::game::PlayerKind;
+using eos::game::SetupGame;
+using eos::game::construction::Rotation;
+using eos::game::construction::UseState;
+namespace q = eos::game::queries;
+
+SetupGame makeSetup() {
+  SetupGame setup;
+  setup.mission = 2; // the mission of checks/flows/02-use.pkeys
+  setup.players[0] = {"Ann", PlayerKind::kHuman, {}};
+  setup.players[1] = {"Bob", PlayerKind::kComputer, {}};
+  setup.players[2] = {"", PlayerKind::kEmpty, {}};
+  setup.players[3] = {"", PlayerKind::kEmpty, {}};
+  return setup;
+}
+
+template <typename Edit>
+void edit(Controller &controller, Edit change) {
+  eos::state::GameState state;
+  EOS_REQUIRE(static_cast<bool>(eos::state::load(state, controller.save().blob)));
+  change(state);
+  const auto saved = eos::state::save(state);
+  EOS_REQUIRE(static_cast<bool>(saved));
+  EOS_REQUIRE(static_cast<bool>(controller.load(saved.blob)));
+}
+
+LegalAction place(std::size_t module, std::size_t row, std::size_t column, unsigned rotation) {
+  LegalAction action;
+  action.kind = LegalActionKind::kPlaceModule;
+  action.player = 0;
+  action.subject = 0;
+  action.module = module;
+  action.row = row;
+  action.column = column;
+  action.rotation = static_cast<Rotation>(rotation);
+  return action;
+}
+
+LegalAction use(std::size_t cell, UseState state) {
+  LegalAction action;
+  action.kind = LegalActionKind::kChangeModuleUse;
+  action.player = 0;
+  action.subject = 0;
+  action.target = cell;
+  action.use = state;
+  return action;
+}
+
+// The placements and the use change of checks/flows/02-use.pkeys.
+Controller flowGame() {
+  Controller controller;
+  EOS_REQUIRE(controller.process(Command{makeSetup()}));
+  EOS_REQUIRE(controller.process(Command{place(0, 4, 4, 0)}));
+  EOS_REQUIRE(controller.process(Command{place(1, 5, 5, 0)}));
+  EOS_REQUIRE(controller.process(Command{place(2, 0, 1, 2)}));
+  EOS_REQUIRE(controller.process(Command{use(1, UseState::kCommerce)}));
+  return controller;
+}
+
+std::size_t anchorsIn(const std::vector<q::GridCell> &cells) {
+  std::size_t count = 0;
+  for (std::size_t i = 0; i < cells.size(); ++i) {
+    if (cells[i].anchor && *cells[i].anchor == i)
+      ++count;
+  }
+  return count;
+}
+
+void check_grid_and_stations() {
+  auto controller = flowGame();
+  const auto &game = controller.game();
+  const auto cells = q::grid(game, 0);
+  EOS_REQUIRE(cells.size() == 144);
+  EOS_REQUIRE(anchorsIn(cells) == 3);
+  // The anchors are the cells the placements named: (4,4), (5,5) and (0,1).
+  EOS_REQUIRE(cells[4 * 12 + 4].module == 0 && cells[4 * 12 + 4].anchor == 4 * 12 + 4);
+  EOS_REQUIRE(cells[5 * 12 + 5].module == 1 && cells[5 * 12 + 5].anchor == 5 * 12 + 5);
+  EOS_REQUIRE(cells[1].module == 2 && cells[1].anchor == 1);
+  EOS_REQUIRE(cells[1].use == UseState::kCommerce);
+  // The cells a footprint covers point back to their anchor; the rest is empty.
+  std::size_t covered = 0;
+  for (std::size_t i = 0; i < cells.size(); ++i) {
+    EOS_REQUIRE(cells[i].module.has_value() == cells[i].anchor.has_value());
+    if (!cells[i].anchor)
+      continue;
+    ++covered;
+    EOS_REQUIRE(cells[*cells[i].anchor].anchor == *cells[i].anchor);
+    EOS_REQUIRE(cells[*cells[i].anchor].module == cells[i].module);
+  }
+  EOS_REQUIRE(covered > 3 && covered < 144);
+  EOS_REQUIRE(q::grid(game, 99).empty());
+
+  const auto list = q::stations(game, 0);
+  EOS_REQUIRE(!list.empty() && list[0].index == 0);
+  EOS_REQUIRE(list[0].classCode == game.state().stations[0].station_class());
+  // A station with modules and no class bit has the class byte $20, "Class 2" (R5).
+  EOS_REQUIRE(list[0].classCode == 0x20 && list[0].className == "Class 2");
+  EOS_REQUIRE(list[0].planet == game.state().stations[0].planet_byte());
+  EOS_REQUIRE(!list[0].planetName.empty() && !list[0].location.empty());
+  EOS_REQUIRE(!list[0].complete);
+  // Command (crew 5) and Logistics (crew 4) count: the state of a placed module that is
+  // not Inactive is the 0 the placement stored; Station Power (+35) is in Commerce.
+  EOS_REQUIRE(list[0].power.have >= 35);
+  EOS_REQUIRE(list[0].crew >= 9);
+  EOS_REQUIRE(q::stations(game, 1).size() >= 1);
+  EOS_REQUIRE(q::stations(game, 9).empty());
+
+  const auto classes = q::stationsByClass(game, 0);
+  EOS_REQUIRE(classes.size() == 18);
+  // 32 slots: the one station is Class 2, the 31 free slots count as Free Form.
+  EOS_REQUIRE(classes[0].className == "Free Form" && classes[0].count == 31);
+  EOS_REQUIRE(classes[1].className == "Class 2" && classes[1].count == 1);
+  for (std::size_t i = 2; i < classes.size(); ++i)
+    EOS_REQUIRE(classes[i].count == 0);
+  EOS_REQUIRE(q::stationClassName(0x20) == "Class 2");
+  EOS_REQUIRE(q::stationClassName(0x23) == "Class 1");
+  EOS_REQUIRE(q::stationClassName(0x28) == "TransBase");
+  EOS_REQUIRE(q::stationClassName(0x0E) == "Sp Colony");
+
+  const auto placed = q::placedModule(game, 0, 1);
+  EOS_REQUIRE(placed && placed->anchor == 1 && placed->id == 2);
+  EOS_REQUIRE(placed->allowedUses.size() == 2);
+  const auto command = q::placedModule(game, 0, 4 * 12 + 4);
+  EOS_REQUIRE(command && command->allowedUses.size() == 1);
+  EOS_REQUIRE(!q::placedModule(game, 0, 143));
+}
+
+void check_modules_and_activities() {
+  auto controller = flowGame();
+  const auto &game = controller.game();
+  const auto modules = q::catalogue(game, 0);
+  EOS_REQUIRE(modules.size() == 40);
+  EOS_REQUIRE(modules[0].id == 0 && modules[0].name == "Command" && modules[0].available);
+  EOS_REQUIRE(modules[0].group == q::ModuleGroup::kCommand);
+  EOS_REQUIRE(modules[1].group == q::ModuleGroup::kLogistics);
+  EOS_REQUIRE(modules[2].group == q::ModuleGroup::kSupport);
+  EOS_REQUIRE(modules[9].group == q::ModuleGroup::kEnergy && modules[9].name == "Solar Collector");
+  EOS_REQUIRE(modules[9].price.ticks() == 600 && modules[9].tons == 4);
+  EOS_REQUIRE(modules[9].baseCharge.ticks() == 200);
+  EOS_REQUIRE(modules[10].group == q::ModuleGroup::kEnergy && !modules[10].available);
+  EOS_REQUIRE(modules[16].group == q::ModuleGroup::kComm);
+  EOS_REQUIRE(modules[18].group == q::ModuleGroup::kResource);
+  EOS_REQUIRE(modules[22].group == q::ModuleGroup::kShuttle);
+  EOS_REQUIRE(modules[25].group == q::ModuleGroup::kFabrication);
+  EOS_REQUIRE(modules[29].group == q::ModuleGroup::kCargo);
+  EOS_REQUIRE(modules[38].group == q::ModuleGroup::kSupport);
+  EOS_REQUIRE(modules[27].group == q::ModuleGroup::kOther);
+  EOS_REQUIRE(!modules[39].available);
+  EOS_REQUIRE(modules[3].life == 4 && modules[3].power == -5);
+
+  const auto acts = q::activities(game, 0);
+  EOS_REQUIRE(acts.size() == 16);
+  for (const auto &a : acts) {
+    EOS_REQUIRE(a.demand == 2000 && a.change == 0); // 200.0 at the start (HA1)
+    EOS_REQUIRE(a.bucket == q::DemandBucket::kUpOrEven);
+    EOS_REQUIRE(a.levelLetter == 'A' && a.levelProgress == 0);
+    EOS_REQUIRE(!a.techPointsPerLevel && !a.modules.empty());
+  }
+  EOS_REQUIRE(acts[0].name == "Energy" && acts[0].modules.size() == 2);
+  EOS_REQUIRE(acts[0].modules[0] == 10 && acts[0].modules[1] == 9);
+
+  // The unclamped letter follows the stored byte. (Demand is not part of the saved
+  // state, so the buckets are checked on the pure function.)
+  edit(controller, [](auto &state) {
+    state.technologies[4].level_letter_opaque[0] = 'E';
+    state.technologies[4].pad_34[0] = 37;
+  });
+  const auto moved = q::activities(game, 0);
+  EOS_REQUIRE(moved[4].levelLetter == 'E' && moved[4].levelProgress == 37);
+  using Bucket = q::DemandBucket;
+  EOS_REQUIRE(q::demandBucket(2300, 2000) == Bucket::kUpOver10); // +15%
+  EOS_REQUIRE(q::demandBucket(2200, 2000) == Bucket::kUpOrEven); // +10% exactly
+  EOS_REQUIRE(q::demandBucket(2000, 2000) == Bucket::kUpOrEven);
+  EOS_REQUIRE(q::demandBucket(1900, 2000) == Bucket::kDown); // -5%
+  EOS_REQUIRE(q::demandBucket(1800, 2000) == Bucket::kDownOver10); // -200 is over 180
+  EOS_REQUIRE(q::demandBucket(1500, 2000) == Bucket::kDownOver10); // -25%
+  EOS_REQUIRE(q::activities(game, 1)[4].levelLetter == 'A');
+  EOS_REQUIRE(q::activities(game, 7).empty());
+}
+
+std::vector<std::size_t> ids(const std::vector<q::CommerceRow> &rows) {
+  std::vector<std::size_t> result;
+  for (const auto &row : rows)
+    result.push_back(row.id);
+  return result;
+}
+
+void check_commerce_and_research() {
+  auto controller = flowGame();
+  const auto &game = controller.game();
+  const std::vector<std::size_t> start{9, 11, 12, 13, 14, 15, 17, 21, 22, 26};
+  EOS_REQUIRE(q::commerceModuleTypes(game, 0) == start);
+  EOS_REQUIRE(q::commerceModuleTypes(game, 1) == start);
+  const auto commerce = q::commerceRows(game, 0);
+  const auto research = q::researchRows(game, 0);
+  EOS_REQUIRE(commerce.size() == 10 && research.size() == 10);
+  for (std::size_t i = 0; i < start.size(); ++i) {
+    EOS_REQUIRE(commerce[i].id == start[i] && research[i].id == start[i]);
+    EOS_REQUIRE(commerce[i].name == research[i].name && !commerce[i].name.empty());
+    EOS_REQUIRE(commerce[i].count == 0 && research[i].count == 0);
+    EOS_REQUIRE(commerce[i].totalOp.ticks() == 0 && research[i].totalOp.ticks() == 0);
+    EOS_REQUIRE(commerce[i].opCostEach == research[i].opCostEach);
+    EOS_REQUIRE(!commerce[i].expect && !commerce[i].receive && !commerce[i].profit);
+    EOS_REQUIRE(!research[i].enhancements && !research[i].breakthroughs && !research[i].sponsored);
+    EOS_REQUIRE(research[i].goal == 1);
+  }
+  EOS_REQUIRE(commerce[0].name == "Solar Collector");
+  EOS_REQUIRE(commerce[0].charge.ticks() == 200 && commerce[0].chargedLast.ticks() == 200);
+  EOS_REQUIRE(commerce[0].opCostEach.ticks() == 20);
+  EOS_REQUIRE(commerce[0].usePercent && *commerce[0].usePercent == 0);
+
+  // Player 0's Energy number at 50 opens the Energy Platform (10), second in the list.
+  edit(controller, [](auto &state) { state.technologies[0].pad_34[0] = 50; });
+  const std::vector<std::size_t> energy{9, 10, 11, 12, 13, 14, 15, 17, 21, 22, 26};
+  EOS_REQUIRE(q::commerceModuleTypes(game, 0) == energy);
+  EOS_REQUIRE(ids(q::commerceRows(game, 0)) == energy);
+  EOS_REQUIRE(q::researchRows(game, 0).size() == 11);
+  EOS_REQUIRE(q::researchRows(game, 0)[1].id == 10);
+  EOS_REQUIRE(q::commerceModuleTypes(game, 1) == start);
+
+  // Transport letter B opens the SpaceTug (23).
+  edit(controller, [](auto &state) { state.technologies[12].level_letter_opaque[0] = 'B'; });
+  auto with_tug = energy;
+  with_tug.insert(with_tug.begin() + 10, 23); // after 22
+  EOS_REQUIRE(q::commerceModuleTypes(game, 0) == with_tug);
+  EOS_REQUIRE(q::researchRows(game, 0).size() == 12);
+
+  // A placed module of a type the player lacks keeps its row (a traded module).
+  edit(controller, [](auto &state) {
+    state.technologies[0].pad_34[0] = 0;
+    state.technologies[12].level_letter_opaque[0] = 'A';
+  });
+  EOS_REQUIRE(q::commerceModuleTypes(game, 0) == start);
+}
+
+void check_placed_commerce_module() {
+  auto controller = flowGame();
+  const auto &game = controller.game();
+  // Find a place where the Solar Collector connects to the station.
+  edit(controller, [](auto &state) {
+    state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(30000);
+  });
+  bool placed = false;
+  std::size_t row = 0;
+  std::size_t column = 0;
+  for (row = 0; row < 12 && !placed; ++row) {
+    for (column = 0; column < 12 && !placed; ++column) {
+      for (unsigned rotation = 0; rotation < 4 && !placed; ++rotation)
+        placed = controller.process(Command{place(9, row, column, rotation)});
+    }
+  }
+  EOS_REQUIRE(placed);
+  --row;
+  --column;
+  std::cout << "solar collector at " << row << "," << column << '\n';
+  const auto cell = row * 12 + column;
+  EOS_REQUIRE(game.state().stations[0].module_cell(cell) == 9);
+  const auto cells = q::grid(game, 0);
+  EOS_REQUIRE(cells[cell].module == 9 && cells[cell].anchor == cell);
+  // The use is the stored high nibble of the state byte. (The port stores 0 for a new
+  // module; construction.md R2 says the original stores 2 for kind 2 modules.)
+  EOS_REQUIRE(
+      static_cast<unsigned>(cells[cell].use) ==
+      static_cast<unsigned>(game.state().stations[0].state_cell(cell) >> 4U));
+  const auto holding = q::stationsHolding(game, 0, 9);
+  EOS_REQUIRE(holding.size() == 1 && holding[0].station == 0 && holding[0].anchor == cell);
+  // Not in commerce yet: the module is placed and counts as research or inactive.
+  EOS_REQUIRE(q::commerceRows(game, 0)[0].count == 0);
+  const auto placed_module = q::placedModule(game, 0, cell);
+  EOS_REQUIRE(placed_module && placed_module->allowedUses.size() == 3);
+
+  EOS_REQUIRE(controller.process(Command{use(cell, UseState::kCommerce)}));
+  const auto commerce = q::commerceRows(game, 0);
+  for (const auto &row_info : commerce)
+    EOS_REQUIRE(row_info.count == (row_info.id == 9 ? 1U : 0U));
+  EOS_REQUIRE(commerce[0].totalOp.ticks() == 20);
+  EOS_REQUIRE(q::researchRows(game, 0)[0].count == 0);
+  EOS_REQUIRE(q::stationsHolding(game, 0, 9).size() == 1);
+  EOS_REQUIRE(q::stationsHolding(game, 0, 12).empty());
+  EOS_REQUIRE(q::stationsHolding(game, 1, 9).empty());
+
+  // Research instead: the count moves to the research row.
+  EOS_REQUIRE(controller.process(Command{use(cell, UseState::kResearch)}));
+  EOS_REQUIRE(q::commerceRows(game, 0)[0].count == 0);
+  EOS_REQUIRE(q::researchRows(game, 0)[0].count == 1);
+  EOS_REQUIRE(q::researchRows(game, 0)[0].totalOp.ticks() == 20);
+
+  // Inactive: the type stays listed, with count 0 in both.
+  EOS_REQUIRE(controller.process(Command{use(cell, UseState::kInactive)}));
+  EOS_REQUIRE(q::stationsHolding(game, 0, 9).size() == 1);
+  EOS_REQUIRE(q::researchRows(game, 0)[0].count == 0);
+
+  // A type the player lacks keeps its row once a module of it is placed.
+  edit(controller, [&](auto &state) {
+    auto &station = state.stations[0];
+    // Reuse the Solar Collector cell: turn it into an Energy Platform (10, needs a
+    // level the player lacks) with the cells around it unchanged.
+    station.module_cell(cell) = 10;
+  });
+  const auto kept = q::commerceModuleTypes(game, 0);
+  EOS_REQUIRE(kept.size() == 11);
+  bool has_10 = false;
+  for (const auto id : kept)
+    has_10 = has_10 || id == 10;
+  EOS_REQUIRE(has_10);
+}
+
+void check_texts() {
+  EOS_REQUIRE(q::briefingLetter().size() == 8);
+  EOS_REQUIRE(q::missionBriefing(0).size() == 3);
+  EOS_REQUIRE(q::missionBriefing(6).size() == 3);
+  EOS_REQUIRE(q::missionBriefing(7).empty());
+  const auto profile = q::missionProfile(0);
+  EOS_REQUIRE(profile.size() == 2);
+  EOS_REQUIRE(profile[0] == "You have started the Research Mission.");
+  EOS_REQUIRE(profile[1] == "Summary of the mission:");
+  EOS_REQUIRE(q::missionProfile(99).empty());
+  EOS_REQUIRE(q::libraryText("module", 9).size() == 1);
+  EOS_REQUIRE(q::libraryText("module", 10).size() == 1);
+  EOS_REQUIRE(q::libraryText("class", 0).size() == 2);
+  EOS_REQUIRE(q::libraryText("activity", 0).size() == 1);
+  EOS_REQUIRE(q::libraryText("activity", 5).empty());
+  EOS_REQUIRE(q::libraryText("module", 2)[0].find("solar panel") != std::string_view::npos);
+}
+
+} // namespace
+
+int main() {
+  check_grid_and_stations();
+  check_modules_and_activities();
+  check_commerce_and_research();
+  check_placed_commerce_module();
+  check_texts();
+  std::cout << "q_stations passed\n";
+  return 0;
+}
