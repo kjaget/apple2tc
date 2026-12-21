@@ -54,19 +54,19 @@ std::string hexClass(std::uint8_t code) {
 // The anchor cell of a cell value, or empty for an empty cell or a value that names no
 // module. A value below 40 is a module id at its own cell.
 std::optional<std::size_t> anchorOf(const eos::model::Station &station, std::size_t cell) {
-  const auto value = station.module_cell(cell);
+  const auto value = station.module_cells[cell];
   if (value < kModuleTypes)
     return cell;
   if (value >= kPointerBase) {
     const std::size_t anchor = value - kPointerBase;
-    if (anchor < kGridCells && station.module_cell(anchor) < kModuleTypes)
+    if (anchor < kGridCells && station.module_cells[anchor] < kModuleTypes)
       return anchor;
   }
   return std::nullopt;
 }
 
 UseState useOf(const eos::model::Station &station, std::size_t anchor) {
-  const auto nibble = static_cast<std::uint8_t>(station.state_cell(anchor) >> 4U);
+  const auto nibble = static_cast<std::uint8_t>(station.state_cells[anchor] >> 4U);
   return nibble <= 2 ? static_cast<UseState>(nibble) : UseState::kInactive;
 }
 
@@ -89,7 +89,7 @@ void sortBySlot(const Game &game, Rows &rows) {
 } // namespace
 
 bool isStationRecord(const eos::model::Station &station) {
-  return station.metadata.size() == constants::kStationMetadataSize && station.owner() < 4;
+  return station.owner < 4;
 }
 
 std::string bodyName(const eos::model::Planet &planet, std::size_t body) {
@@ -126,25 +126,25 @@ std::vector<StationInfo> stations(const Game &game, std::size_t player) {
     return result;
   for (std::size_t i = 0; i < state.stations.size(); ++i) {
     const auto &station = state.stations[i];
-    if (!isStationRecord(station) || station.owner() != player)
+    if (!isStationRecord(station) || station.owner != player)
       continue;
     StationInfo info;
     info.index = i;
-    info.classCode = station.station_class();
+    info.classCode = station.station_class;
     info.className = stationClassName(info.classCode);
-    info.planet = station.planet_byte();
-    info.body = station.body();
+    info.planet = eos::model::raw(station.planet);
+    info.body = station.location;
     if (info.planet < state.planets.size()) {
       info.planetName = nameText(state.planets[info.planet].name.bytes);
       info.location = bodyName(state.planets[info.planet], info.body);
     }
-    info.complete = station.complete();
+    info.complete = station.complete;
     for (std::size_t cell = 0; cell < kGridCells; ++cell) {
-      if (station.module_cell(cell) >= kModuleTypes)
+      if (station.module_cells[cell] >= kModuleTypes)
         continue; // only anchors carry a module id
       if (useOf(station, cell) == UseState::kInactive)
         continue;
-      const auto &definition = state.module_definitions[station.module_cell(cell)];
+      const auto &definition = state.module_definitions[station.module_cells[cell]];
       add(info.life, definition.life);
       add(info.galleyGym, definition.galley_gym);
       add(info.power, definition.power);
@@ -167,7 +167,7 @@ std::vector<GridCell> grid(const Game &game, std::size_t station_index) {
     const auto anchor = anchorOf(station, cell);
     if (!anchor)
       continue;
-    cells[cell].module = station.module_cell(*anchor);
+    cells[cell].module = station.module_cells[*anchor];
     cells[cell].anchor = *anchor;
     cells[cell].use = useOf(station, *anchor);
   }
@@ -176,7 +176,7 @@ std::vector<GridCell> grid(const Game &game, std::size_t station_index) {
   for (std::size_t anchor = 0; anchor < kGridCells; ++anchor) {
     if (!cells[anchor].anchor || *cells[anchor].anchor != anchor)
       continue;
-    const auto nibble = static_cast<unsigned>(station.state_cell(anchor) & 0x0FU);
+    const auto nibble = static_cast<unsigned>(station.state_cells[anchor] & 0x0FU);
     if (nibble > 3)
       continue;
     const auto rotation = static_cast<construction::Rotation>(nibble);
@@ -215,14 +215,14 @@ std::vector<ClassCount> stationsByClass(const Game &game, std::size_t player) {
   // Only built stations are tallied: a station opened but with no module placed yet is in
   // no class, and the unopened slots are not stations at all.
   for (const auto &station : state.stations) {
-    if (!isStationRecord(station) || station.owner() != player)
+    if (!isStationRecord(station) || station.owner != player)
       continue;
     bool built = false;
     for (std::size_t cell = 0; cell < kGridCells && !built; ++cell)
-      built = station.module_cell(cell) < kModuleTypes;
+      built = station.module_cells[cell] < kModuleTypes;
     if (!built)
       continue;
-    const auto code = station.station_class();
+    const auto code = station.station_class;
     auto found = std::find_if(
         result.begin(), result.end(), [&](const ClassCount &row) { return row.classCode == code; });
     if (found == result.end()) {
@@ -243,10 +243,10 @@ stationsHolding(const Game &game, std::size_t player, std::size_t module) {
     return result;
   for (std::size_t i = 0; i < state.stations.size(); ++i) {
     const auto &station = state.stations[i];
-    if (!isStationRecord(station) || station.owner() != player)
+    if (!isStationRecord(station) || station.owner != player)
       continue;
     for (std::size_t cell = 0; cell < kGridCells; ++cell) {
-      if (station.module_cell(cell) == module) {
+      if (station.module_cells[cell] == module) {
         result.push_back({i, cell});
         break;
       }

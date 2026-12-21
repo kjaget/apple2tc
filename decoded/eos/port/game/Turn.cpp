@@ -72,19 +72,18 @@ construction::ModulePlan planFor(const GameState &state, std::size_t id) {
 // rotation and connection interpretation is shared by new and saved grids.
 bool stationFromState(const GameState &state, const eos::model::Station &saved,
                       construction::Station &station) {
-  if (saved.metadata.size() != constants::kStationMetadataSize || saved.owner() >= 4 ||
-      saved.planet_byte() != eos::model::raw(saved.planet))
+  if (saved.owner >= 4)
     return false; // unexplained: GAM-24
-  station.station_class = saved.station_class();
-  station.complete = saved.complete();
-  station.ore = saved.ore(); // $F28F; port-chosen offset (RecordTypes.hpp)
+  station.station_class = saved.station_class;
+  station.complete = saved.complete;
+  station.ore = saved.ore_units; // $F28F
   for (std::size_t k = 0; k < eos::model::Station::kCounterCount; ++k)
-    station.counters[k] = saved.counter(k);
+    station.counters[k] = saved.delivery_counters[k];
   construction::ConstructionService service;
   for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
-    const auto id = saved.module_cell(cell);
+    const auto id = saved.module_cells[cell];
     if (id >= state.module_definitions.size()) continue;
-    const auto status = saved.state_cell(cell);
+    const auto status = saved.state_cells[cell];
     if ((status & 0x0f) > 3 || (status >> 4U) > 2)
       return false; // unexplained: GAM-24
     auto plan = planFor(state, id);
@@ -106,12 +105,12 @@ bool stationFromState(const GameState &state, const eos::model::Station &saved,
       if (station.cells[j].placed) return false;
       station.cells[j] = footprint.cells[j];
       station.cells[j].placed->anchor_index = index;
-      station.cells[j].station_byte = saved.module_cell(j);
-      station.cells[j].state_byte = saved.state_cell(j);
+      station.cells[j].station_byte = saved.module_cells[j];
+      station.cells[j].state_byte = saved.state_cells[j];
     }
   }
   for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
-    if ((saved.module_cell(cell) != constants::kEmptyGridCell) !=
+    if ((saved.module_cells[cell] != constants::kEmptyGridCell) !=
         static_cast<bool>(station.cells[cell].placed))
       return false;
   }
@@ -121,8 +120,8 @@ bool stationFromState(const GameState &state, const eos::model::Station &saved,
 void stationToState(const construction::Station &station,
                     eos::model::Station &saved) {
   for (std::size_t i = 0; i < eos::model::Station::kCellCount; ++i) {
-    saved.module_cell(i) = station.cells[i].station_byte;
-    saved.state_cell(i) = station.cells[i].state_byte;
+    saved.module_cells[i] = station.cells[i].station_byte;
+    saved.state_cells[i] = station.cells[i].state_byte;
   }
   std::array<unsigned, 40> count{}; // unexplained: GAM-24
   for (const auto &anchor : station.anchors) {
@@ -131,7 +130,7 @@ void stationToState(const construction::Station &station,
     }
   }
   if (!station.anchors.empty() &&
-      (saved.station_class() < 7 || saved.station_class() >= 0x20)) { // unexplained: GAM-24
+      (saved.station_class < 7 || saved.station_class >= 0x20)) { // unexplained: GAM-24
     unsigned groups[construction::kClassGroupCount]{};
     for (const auto &row : construction::kModuleRoleTable) {
       if (row.class_group == 0)
@@ -144,7 +143,7 @@ void stationToState(const construction::Station &station,
     for (unsigned i = 0; i < construction::kClassGroupCount; ++i) {
       if (groups[i] >= 7) type = static_cast<std::uint8_t>(type | (1U << i));
     }
-    saved.set_station_class(type);
+    saved.station_class = type;
   }
 }
 
@@ -159,7 +158,7 @@ bool updateCounts(GameState &state) {
   for (const auto &saved : state.stations) {
     construction::Station station;
     if (!stationFromState(state, saved, station)) return false;
-    const auto owner = saved.owner();
+    const auto owner = saved.owner;
     for (const auto &anchor : station.anchors) {
       if (anchor.use == construction::UseState::kInactive) continue;
       ++counts[owner][anchor.definition_id];
@@ -303,7 +302,7 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
     case LegalActionKind::kChangeModuleUse: {
       if (action.subject >= state.stations.size()) return false;
       auto &saved = state.stations[action.subject];
-      if (saved.metadata.size() != constants::kStationMetadataSize || saved.owner() != player_id)
+      if (saved.owner != player_id)
         return false;
       construction::Station station;
       if (!stationFromState(state, saved, station)) return false;
@@ -476,10 +475,10 @@ bool Game::runSettlement() {
     target.linked = source.ids_opaque;
   }
   for (const auto &station : state_.stations) {
-    if (station.metadata.size() != constants::kStationMetadataSize || station.owner() >= 4)
+    if (station.owner >= 4)
       continue;
     settlement.stations.push_back(
-        {station.owner(), station.station_class(), station.planet_byte()});
+        {station.owner, station.station_class, eos::model::raw(station.planet)});
   }
   for (std::size_t m = 0; m < settlement.base_charge.size() && m < state_.module_definitions.size();
        ++m)
@@ -565,10 +564,10 @@ bool Game::runSettlement() {
   // station of class >= $20 with bit 3 (TransBase), for every player.
   state_.play.station_permits.fill(static_cast<std::uint8_t>(constants::kBasePermits));
   for (const auto &station : state_.stations) {
-    if (station.metadata.size() != constants::kStationMetadataSize || station.owner() >= 4)
+    if (station.owner >= 4)
       continue;
-    const auto code = station.station_class();
-    auto &permits = state_.play.station_permits[station.owner()];
+    const auto code = station.station_class;
+    auto &permits = state_.play.station_permits[station.owner];
     if (code >= constants::kModularClassFlag && (code & constants::kTransBaseClassBit) != 0 &&
         permits < 255)
       ++permits;
@@ -639,11 +638,9 @@ bool edgeCell(ShiftStation::Direction direction, std::size_t row, std::size_t co
 } // namespace
 
 bool stationCanShift(const eos::model::Station &station, ShiftStation::Direction direction) {
-  if (station.metadata.size() != constants::kStationMetadataSize)
-    return false;
   for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
     if (edgeCell(direction, cell / kSide, cell % kSide) &&
-        station.module_cell(cell) != constants::kEmptyGridCell)
+        station.module_cells[cell] != constants::kEmptyGridCell)
       return false;
   }
   return true;
@@ -712,8 +709,7 @@ bool Game::shiftStation(const ShiftStation &command) {
   if (!isPlayerTurn(command.player) || command.station >= state_.stations.size())
     return false;
   auto &station = state_.stations[command.station];
-  if (station.metadata.size() != constants::kStationMetadataSize ||
-      station.owner() != command.player || !stationCanShift(station, command.direction))
+  if (station.owner != command.player || !stationCanShift(station, command.direction))
     return false;
   using Direction = ShiftStation::Direction;
   int row_step = 0;
@@ -734,17 +730,17 @@ bool Game::shiftStation(const ShiftStation &command) {
   }
   const int side = static_cast<int>(kSide);
   const int delta = row_step * side + column_step;
-  const auto modules = station.metadata;
+  const auto before = station;
   for (int cell = 0; cell < static_cast<int>(eos::model::Station::kCellCount); ++cell) {
     const int row = (cell / side + row_step + side) % side;
     const int column = (cell % side + column_step + side) % side;
     const auto to = static_cast<std::size_t>(row * side + column);
     // The edge in the direction is empty, so the wrap only moves empty cells.
-    auto module = modules[eos::model::Station::kModuleCellBase + cell];
+    auto module = before.module_cells[cell];
     if (module > constants::kEmptyGridCell)
       module = static_cast<std::uint8_t>(module + delta); // pointer to the anchor cell
-    station.module_cell(to) = module;
-    station.state_cell(to) = modules[eos::model::Station::kStateCellBase + cell];
+    station.module_cells[to] = module;
+    station.state_cells[to] = before.state_cells[cell];
   }
   return true;
 }
@@ -811,26 +807,23 @@ bool isAdvancedClass(std::uint8_t code) {
 }
 
 bool stationOf(const GameState &state, std::size_t player, std::size_t index) {
-  return index < state.stations.size() &&
-      state.stations[index].metadata.size() == constants::kStationMetadataSize &&
-      state.stations[index].owner() == player;
+  return index < state.stations.size() && state.stations[index].owner == player;
 }
 
 std::uint16_t counterTotal(const Station &station) {
   std::uint16_t total = 0;
   for (std::size_t k = 0; k < Station::kCounterCount; ++k)
-    total = static_cast<std::uint16_t>(total + station.counter(k));
+    total = static_cast<std::uint16_t>(total + station.delivery_counters[k]);
   return total;
 }
 
 bool hasDelivered(const Station &station) {
-  return station.complete() || counterTotal(station) > 0;
+  return station.complete || counterTotal(station) > 0;
 }
 
 bool ownsCompletedDryDock(const GameState &state, std::size_t player) {
   for (const auto &station : state.stations) {
-    if (station.metadata.size() == constants::kStationMetadataSize && station.owner() == player &&
-        station.station_class() == kDryDock && station.complete())
+    if (station.owner == player && station.station_class == kDryDock && station.complete)
       return true;
   }
   return false;
@@ -840,7 +833,7 @@ bool ownsCompletedDryDock(const GameState &state, std::size_t player) {
 std::size_t activePropulsionUnits(const Station &station) {
   std::size_t count = 0;
   for (std::size_t cell = 0; cell < Station::kCellCount; ++cell) {
-    if (station.module_cell(cell) == kPropulsionUnit && (station.state_cell(cell) >> 4U) != 2)
+    if (station.module_cells[cell] == kPropulsionUnit && (station.state_cells[cell] >> 4U) != 2)
       ++count;
   }
   return count;
@@ -881,13 +874,12 @@ bool isClassEntry(std::uint8_t code) {
 }
 
 bool atPlace(const Station &station, std::uint8_t planet, std::uint8_t body) {
-  return station.planet_byte() == planet && station.body() == body;
+  return eos::model::raw(station.planet) == planet && station.location == body;
 }
 
 void setPlace(Station &station, std::uint8_t planet, std::uint8_t body) {
   station.planet = static_cast<eos::model::PlanetId>(planet);
-  station.set_planet_byte(planet);
-  station.metadata[Station::kLocationOffset] = body;
+  station.location = body;
 }
 
 bool placeExists(const GameState &state, std::size_t planet, std::size_t body) {
@@ -898,9 +890,10 @@ bool placeExists(const GameState &state, std::size_t planet, std::size_t body) {
 // $E056[world] (stations-advanced.md S7): 5 10 10 5 15 15 10 10 5; 2 from any body but 0.
 std::uint8_t fuelCostAt(const Station &station) {
   static constexpr std::array<std::uint8_t, kWorlds> kCost{5, 10, 10, 5, 15, 15, 10, 10, 5};
-  if (station.body() != 0)
+  if (station.location != 0)
     return 2;
-  return station.planet_byte() < kWorlds ? kCost[station.planet_byte()] : kCost[0];
+  return eos::model::raw(station.planet) < kWorlds ? kCost[eos::model::raw(station.planet)]
+                                                   : kCost[0];
 }
 
 // $B059: |orbit(dest) - orbit(origin)|, 1 instead of 0 when the bodies differ.
@@ -909,10 +902,10 @@ std::uint8_t flightQuarters(
     const Station &station,
     std::size_t planet,
     std::size_t body) {
-  const int from = state.planets[station.planet_byte()].index_opaque;
+  const int from = state.planets[eos::model::raw(station.planet)].index_opaque;
   const int to = state.planets[planet].index_opaque;
   int quarters = from > to ? from - to : to - from;
-  if (quarters == 0 && body != station.body())
+  if (quarters == 0 && body != station.location)
     quarters = 1;
   return static_cast<std::uint8_t>(quarters);
 }
@@ -948,21 +941,20 @@ DeliveryPlan planDelivery(const GameState &state, bool turn, const Deliver &comm
   std::optional<std::size_t> open;
   for (const auto i : order) {
     const auto &candidate = state.stations[i];
-    if (candidate.metadata.size() != constants::kStationMetadataSize ||
-        candidate.owner() != command.player ||
-        !atPlace(candidate, named.planet_byte(), named.body()) ||
-        !construction::class_accepts_module(candidate.station_class(), module))
+    if (candidate.owner != command.player ||
+        !atPlace(candidate, eos::model::raw(named.planet), named.location) ||
+        !construction::class_accepts_module(candidate.station_class, module))
       continue;
     accepting = true;
-    if (!candidate.complete() && candidate.counter(k) < cap) {
+    if (!candidate.complete && candidate.delivery_counters[k] < cap) {
       open = i;
       break;
     }
   }
   if (!accepting) {
     plan.check = refuse(
-        isAdvancedClass(named.station_class())
-            ? "Bad Cargo for " + queries::stationClassName(named.station_class())
+        isAdvancedClass(named.station_class)
+            ? "Bad Cargo for " + queries::stationClassName(named.station_class)
             : std::string(kNoStation));
     return plan;
   }
@@ -990,7 +982,7 @@ CommandCheck Game::checkChooseClass(const ChooseClass &command) const {
   if (!stationOf(state_, command.player, command.station))
     return refuse(kNoStation);
   const auto &station = state_.stations[command.station];
-  const auto current = station.station_class();
+  const auto current = station.station_class;
   const auto code = command.classCode;
   if (!isClassEntry(code))
     return refuse(kNotOffered);
@@ -998,7 +990,7 @@ CommandCheck Game::checkChooseClass(const ChooseClass &command) const {
     return {};
   const bool modular = current >= constants::kModularClassFlag;
   const bool liner = current == kCargoliner;
-  if (liner && station.arrival() != 0)
+  if (liner && station.arrival != 0)
     return refuse(kInFlight);
   if (code == kCargoliner) {
     if (!modular && !liner)
@@ -1030,9 +1022,9 @@ bool Game::chooseClass(const ChooseClass &command) {
     return false;
   auto candidate = state_;
   auto &station = candidate.stations[command.station];
-  if (command.classCode == station.station_class())
+  if (command.classCode == station.station_class)
     return true;
-  station.set_station_class(command.classCode);
+  station.station_class = command.classCode;
   const auto body = command.classCode < constants::kModularClassFlag ? classBody(command.classCode)
                                                                      : std::nullopt;
   if (body)
@@ -1109,8 +1101,8 @@ bool Game::deliver(const Deliver &command) {
   player.cash = result.cash;
   player.set_ready_stock(module, result.ready_stock);
   for (std::size_t k = 0; k < Station::kCounterCount; ++k)
-    saved.set_counter(k, station.counters[k]);
-  saved.set_complete(station.complete);
+    saved.delivery_counters[k] = station.counters[k];
+  saved.complete = station.complete;
   if (eos::state::validate(candidate) != eos::state::StateError::kNone)
     return false;
   state_ = std::move(candidate);
@@ -1123,12 +1115,12 @@ CommandCheck Game::checkMoveStation(const MoveStation &command) const {
   if (!stationOf(state_, command.player, command.station))
     return refuse(kNoStation);
   const auto &station = state_.stations[command.station];
-  if (!isAdvancedClass(station.station_class()))
+  if (!isAdvancedClass(station.station_class))
     return refuse(kNeedsAdvanced);
   if (hasDelivered(station))
     return refuse("Cargo delivered: the place is fixed"); // port text
   const std::size_t planet =
-      command.planet == MoveStation::kSamePlanet ? station.planet_byte() : command.planet;
+      command.planet == MoveStation::kSamePlanet ? eos::model::raw(station.planet) : command.planet;
   if (!placeExists(state_, planet, command.location))
     return refuse(kNoPlace);
   if (atPlace(station, static_cast<std::uint8_t>(planet), command.location))
@@ -1142,7 +1134,7 @@ bool Game::moveStation(const MoveStation &command) {
   auto candidate = state_;
   auto &station = candidate.stations[command.station];
   const auto planet =
-      command.planet == MoveStation::kSamePlanet ? station.planet_byte() : command.planet;
+      command.planet == MoveStation::kSamePlanet ? eos::model::raw(station.planet) : command.planet;
   setPlace(station, planet, command.location);
   if (eos::state::validate(candidate) != eos::state::StateError::kNone)
     return false;
@@ -1170,7 +1162,7 @@ bool Game::renameStation(const RenameStation &command) {
   if (!checkRenameStation(command).allowed)
     return false;
   auto candidate = state_;
-  candidate.stations[command.station].set_name(command.name);
+  candidate.stations[command.station].name = command.name;
   if (eos::state::validate(candidate) != eos::state::StateError::kNone)
     return false;
   state_ = std::move(candidate);
@@ -1178,22 +1170,18 @@ bool Game::renameStation(const RenameStation &command) {
 }
 
 std::optional<std::uint8_t> Game::launchFuelCost(std::size_t station) const {
-  if (station >= state_.stations.size() ||
-      state_.stations[station].metadata.size() != constants::kStationMetadataSize ||
-      state_.stations[station].station_class() != kCargoliner)
+  if (station >= state_.stations.size() || state_.stations[station].station_class != kCargoliner)
     return std::nullopt;
   return fuelCostAt(state_.stations[station]);
 }
 
 std::optional<std::uint8_t>
 Game::launchQuarters(std::size_t station, std::size_t planet, std::size_t body) const {
-  if (station >= state_.stations.size() ||
-      state_.stations[station].metadata.size() != constants::kStationMetadataSize ||
-      !placeExists(state_, planet, body))
+  if (station >= state_.stations.size() || !placeExists(state_, planet, body))
     return std::nullopt;
   const auto &record = state_.stations[station];
-  const auto code = record.station_class();
-  const bool explorer = code == kExplorer && record.complete();
+  const auto code = record.station_class;
+  const bool explorer = code == kExplorer && record.complete;
   if (code != kCargoliner && !explorer)
     return std::nullopt;
   const auto quarters = flightQuarters(state_, record, planet, body);
@@ -1206,15 +1194,15 @@ CommandCheck Game::checkLaunchCargoliner(const LaunchCargoliner &command) const 
   if (!stationOf(state_, command.player, command.station))
     return refuse(kNoStation);
   const auto &station = state_.stations[command.station];
-  const auto code = station.station_class();
-  const bool explorer = code == kExplorer && station.complete();
+  const auto code = station.station_class;
+  const bool explorer = code == kExplorer && station.complete;
   if (code != kCargoliner && !explorer)
     return refuse(kNotLiner);
-  if (station.arrival() != 0)
+  if (station.arrival != 0)
     return refuse(kInFlight);
   if (!placeExists(state_, command.planet, command.body))
     return refuse(kNoPlace);
-  if (!explorer && station.fuel() < fuelCostAt(station))
+  if (!explorer && station.fuel < fuelCostAt(station))
     return refuse(kTrapped);
   return {};
 }
@@ -1225,14 +1213,14 @@ bool Game::launchCargoliner(const LaunchCargoliner &command) {
   auto candidate = state_;
   auto &station = candidate.stations[command.station];
   auto quarters = flightQuarters(candidate, station, command.planet, command.body);
-  if (station.station_class() == kCargoliner) {
-    station.set_fuel(static_cast<std::uint8_t>(station.fuel() - fuelCostAt(station)));
+  if (station.station_class == kCargoliner) {
+    station.fuel = static_cast<std::uint8_t>(station.fuel - fuelCostAt(station));
   } else if (quarters != 1) {
     quarters = static_cast<std::uint8_t>(quarters / 2); // halved, rounded down, unless 1
   }
   setPlace(
       station, static_cast<std::uint8_t>(command.planet), static_cast<std::uint8_t>(command.body));
-  station.set_arrival(quarters);
+  station.arrival = quarters;
   if (eos::state::validate(candidate) != eos::state::StateError::kNone)
     return false;
   state_ = std::move(candidate);
@@ -1241,25 +1229,24 @@ bool Game::launchCargoliner(const LaunchCargoliner &command) {
 
 void advanceCargoliners(GameState &state) {
   for (auto &station : state.stations) {
-    if (station.metadata.size() != constants::kStationMetadataSize || station.owner() >= 4)
+    if (station.owner >= 4)
       continue;
-    const auto code = station.station_class();
+    const auto code = station.station_class;
     if (code < 1 || code > 0x1F || (code & 7) != 7)
       continue;
-    if (station.arrival() != 0)
-      station.set_arrival(static_cast<std::uint8_t>(station.arrival() - 1));
+    if (station.arrival != 0)
+      station.arrival = static_cast<std::uint8_t>(station.arrival - 1);
     if (code != kCargoliner)
       continue;
-    bool refuel = station.planet_byte() == constants::kNewStationPlanet &&
-        station.body() == constants::kNewStationBody;
+    bool refuel = eos::model::raw(station.planet) == constants::kNewStationPlanet &&
+        station.location == constants::kNewStationBody;
     for (const auto &depot : state.stations) {
-      if (depot.metadata.size() == constants::kStationMetadataSize &&
-          depot.owner() == station.owner() && depot.station_class() == kFuelDepot &&
-          depot.complete() && atPlace(depot, station.planet_byte(), station.body()))
+      if (depot.owner == station.owner && depot.station_class == kFuelDepot && depot.complete &&
+          atPlace(depot, eos::model::raw(station.planet), station.location))
         refuel = true;
     }
     if (refuel)
-      station.set_fuel(constants::kStationFuelMax);
+      station.fuel = constants::kStationFuelMax;
   }
 }
 

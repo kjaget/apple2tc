@@ -254,6 +254,73 @@ void write_economy(Writer &writer, const GameState &state) {
 
 // Only canonical state is written: the definitions (mission, planets, module,
 // technology and vehicle tables, the player ids) come from play.mission on load.
+#define EOS_READ(expression)                    \
+  do {                                          \
+    const StateError read_error = (expression); \
+    if (read_error != StateError::kNone)        \
+      return read_error;                        \
+  } while (false)
+
+// Every field of a station; the grid and pads as their bytes.
+void write_station(Writer &writer, const eos::model::Station &station) {
+  writer.bytes(std::vector<std::uint8_t>(station.name.begin(), station.name.end()));
+  writer.u8(station.station_class);
+  writer.u8(station.complete ? 1 : 0);
+  writer.u8(station.start_quarter);
+  writer.u8(station.owner);
+  writer.u8(station.arrival);
+  writer.u8(station.location);
+  writer.u8(station.computer_plan);
+  writer.u8(station.computer_build_step);
+  writer.u16(station.crew);
+  for (const auto *totals : {&station.life, &station.galley_gym, &station.power}) {
+    writer.u16(totals->demand);
+    writer.u16(totals->supply);
+  }
+  writer.u8(station.fuel);
+  writer.u8(station.ore_units);
+  writer.bytes(station.delivery_counters);
+  writer.bytes(station.module_cells);
+  writer.bytes(station.state_cells);
+  writer.bytes(station.pad_header_06);
+  writer.bytes(station.pad_header_11);
+  writer.bytes(station.pad_body_14);
+}
+
+StateError read_station(Reader &reader, eos::model::Station &station) {
+  std::vector<std::uint8_t> name;
+  EOS_READ(reader.bytes(name));
+  if (name.size() > eos::model::Station::kNameMax)
+    return StateError::kInvalidEncoding;
+  station.name.assign(name.begin(), name.end());
+  EOS_READ(reader.u8(station.station_class));
+  std::uint8_t complete{};
+  EOS_READ(reader.u8(complete));
+  if (complete > 1)
+    return StateError::kInvalidEncoding;
+  station.complete = complete != 0;
+  EOS_READ(reader.u8(station.start_quarter));
+  EOS_READ(reader.u8(station.owner));
+  EOS_READ(reader.u8(station.arrival));
+  EOS_READ(reader.u8(station.location));
+  EOS_READ(reader.u8(station.computer_plan));
+  EOS_READ(reader.u8(station.computer_build_step));
+  EOS_READ(reader.u16(station.crew));
+  for (auto *totals : {&station.life, &station.galley_gym, &station.power}) {
+    EOS_READ(reader.u16(totals->demand));
+    EOS_READ(reader.u16(totals->supply));
+  }
+  EOS_READ(reader.u8(station.fuel));
+  EOS_READ(reader.u8(station.ore_units));
+  EOS_READ(reader.bytes(station.delivery_counters));
+  EOS_READ(reader.bytes(station.module_cells));
+  EOS_READ(reader.bytes(station.state_cells));
+  EOS_READ(reader.bytes(station.pad_header_06));
+  EOS_READ(reader.bytes(station.pad_header_11));
+  EOS_READ(reader.bytes(station.pad_body_14));
+  return StateError::kNone;
+}
+
 void write_state(Writer &writer, const GameState &state) {
   write_play(writer, state);
   for (const auto &technology : state.technologies) {
@@ -273,7 +340,7 @@ void write_state(Writer &writer, const GameState &state) {
   for (const auto &station : state.stations) {
     writer.u16(station.id.value());
     writer.u8(eos::model::raw(station.planet));
-    writer.bytes(station.metadata);
+    write_station(writer, station);
     writer.u32(static_cast<std::uint32_t>(station.modules.size()));
     for (const auto &module : station.modules) {
       writer.u8(module.definition.value());
@@ -323,12 +390,6 @@ void write_state(Writer &writer, const GameState &state) {
   writer.bytes(state.random.state());
   write_economy(writer, state);
 }
-
-#define EOS_READ(expression)                         \
-  do {                                              \
-    const StateError read_error = (expression);     \
-    if (read_error != StateError::kNone) return read_error; \
-  } while (false)
 
 StateError read_play(Reader &reader, GameState &state) {
   std::uint32_t low{}, high{};
@@ -384,7 +445,7 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
     EOS_READ(reader.u8(planet));
     station.id = eos::model::StationId(id);
     station.planet = static_cast<eos::model::PlanetId>(planet);
-    EOS_READ(reader.bytes(station.metadata));
+    EOS_READ(read_station(reader, station));
     std::size_t module_count{};
     EOS_READ(reader.count(module_count));
     if (module_count > state.module_definitions.size()) {

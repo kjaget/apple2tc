@@ -67,15 +67,15 @@ std::optional<ClassInfo> classInfo(const Game &game, std::size_t index) {
   if (index >= state.stations.size() || !isStationRecord(state.stations[index]))
     return std::nullopt;
   const auto &station = state.stations[index];
-  const auto player = station.owner();
-  const auto code = station.station_class();
+  const auto player = station.owner;
+  const auto code = station.station_class;
   ClassInfo info;
   info.classCode = code;
   info.className = stationClassName(code);
-  info.complete = station.complete();
-  info.startDate = dateOf(station.metadata[constants::kStationStartQuarterOffset]);
-  info.location.planet = station.planet_byte();
-  info.location.body = station.body();
+  info.complete = station.complete;
+  info.startDate = dateOf(station.start_quarter);
+  info.location.planet = eos::model::raw(station.planet);
+  info.location.body = station.location;
   if (info.location.planet < state.planets.size())
     info.location.name = bodyName(state.planets[info.location.planet], info.location.body);
 
@@ -92,14 +92,14 @@ std::optional<ClassInfo> classInfo(const Game &game, std::size_t index) {
         module = static_cast<std::size_t>(code) + 22;
     }
     info.cargo[k].module = module;
-    info.cargo[k].delivered = station.counter(k);
+    info.cargo[k].delivered = station.delivery_counters[k];
     if (isAdvanced(code) && code != 7 &&
         eos::game::construction::class_accepts_module(code, static_cast<std::uint8_t>(module)) &&
         module < state.module_definitions.size())
       info.cargo[k].needed = state.module_definitions[module].cargo_needed;
   }
   if (code == 0x0B || code == 0x0C || code == 0x0D || code == 0x0E || code == 0x14)
-    info.ore = station.ore();
+    info.ore = station.ore_units;
 
   for (const auto entry : kEntries) {
     ClassChoice choice;
@@ -122,14 +122,14 @@ std::optional<ClassInfo> classInfo(const Game &game, std::size_t index) {
     }
   }
 
-  const bool explorer = code == 0x0F && station.complete();
+  const bool explorer = code == 0x0F && station.complete;
   if (code == 7 || explorer) {
-    info.fuel = code == 7 ? std::optional<std::uint8_t>(station.fuel()) : std::nullopt;
+    info.fuel = code == 7 ? std::optional<std::uint8_t>(station.fuel) : std::nullopt;
     info.fuelCost = game.launchFuelCost(index);
     CargolinerInfo liner;
-    liner.state = station.arrival() != 0 ? LinerState::kInFlight : LinerState::kDocked;
-    if (station.arrival() != 0)
-      liner.arrival = station.arrival();
+    liner.state = station.arrival != 0 ? LinerState::kInFlight : LinerState::kDocked;
+    if (station.arrival != 0)
+      liner.arrival = station.arrival;
     for (std::size_t planet = 0; planet < state.planets.size(); ++planet) {
       for (std::size_t body = 0; body < kBodySlots; ++body) {
         auto name = bodyName(state.planets[planet], body);

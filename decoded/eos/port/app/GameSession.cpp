@@ -112,7 +112,7 @@ std::string stationLabel(const game::Game &game, std::size_t stationIndex) {
   const auto &stations = game.state().stations;
   if (stationIndex >= stations.size())
     return "E ?";
-  const auto name = stations[stationIndex].name();
+  const auto name = stations[stationIndex].name;
   if (!name.empty())
     return name;
   return "E " + std::to_string(100 + stations[stationIndex].id.value() % 32);

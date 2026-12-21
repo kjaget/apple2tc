@@ -69,6 +69,16 @@ Controller flowGame() {
   return controller;
 }
 
+// Gives every station of `state` the grids of the same station of `from`, so that two
+// saves compare equal when nothing but the grids differs.
+void restoreGrids(eos::state::GameState &state, const eos::state::GameState &from) {
+  EOS_REQUIRE(state.stations.size() == from.stations.size());
+  for (std::size_t i = 0; i < state.stations.size(); ++i) {
+    state.stations[i].module_cells = from.stations[i].module_cells;
+    state.stations[i].state_cells = from.stations[i].state_cells;
+  }
+}
+
 bool shift(Controller &controller, Direction direction) {
   return controller.process(Command{ShiftStation{0, 0, direction}});
 }
@@ -84,32 +94,34 @@ void check_shift_right() {
   std::size_t anchors = 0;
   std::size_t pointers = 0;
   for (std::size_t row = 0; row < 12; ++row) {
-    EOS_REQUIRE(after.module_cell(row * 12) == 0x64);
+    EOS_REQUIRE(after.module_cells[row * 12] == 0x64);
     for (std::size_t column = 0; column < 11; ++column) {
       const auto from = row * 12 + column;
       const auto to = from + 1;
-      const auto old = before.module_cell(from);
-      EOS_REQUIRE(after.state_cell(to) == before.state_cell(from));
+      const auto old = before.module_cells[from];
+      EOS_REQUIRE(after.state_cells[to] == before.state_cells[from]);
       if (old < 40) {
         ++anchors;
-        EOS_REQUIRE(after.module_cell(to) == old);
+        EOS_REQUIRE(after.module_cells[to] == old);
       } else if (old > 0x64) {
         ++pointers;
-        EOS_REQUIRE(after.module_cell(to) == old + 1);
+        EOS_REQUIRE(after.module_cells[to] == old + 1);
         // The pointer names an anchor cell that holds a module id.
-        EOS_REQUIRE(after.module_cell(after.module_cell(to) - 0x6E) < 40);
+        EOS_REQUIRE(after.module_cells[after.module_cells[to] - 0x6E] < 40);
       } else {
-        EOS_REQUIRE(after.module_cell(to) == 0x64);
+        EOS_REQUIRE(after.module_cells[to] == 0x64);
       }
     }
   }
   EOS_REQUIRE(anchors == 3 && pointers > 0);
-  // Nothing outside the two cell arrays changed.
-  for (std::size_t i = 0; i < eos::model::Station::kModuleCellBase; ++i)
-    EOS_REQUIRE(after.metadata[i] == before.metadata[i]);
+  // Nothing outside the two cell arrays changed, in this station or the others.
   EOS_REQUIRE(game.state().stations.size() == 4);
-  for (std::size_t i = 1; i < 4; ++i)
-    EOS_REQUIRE(game.state().stations[i].metadata.size() == 0x140);
+  eos::state::GameState original;
+  eos::state::GameState restored;
+  EOS_REQUIRE(static_cast<bool>(eos::state::load(original, saved)));
+  EOS_REQUIRE(static_cast<bool>(eos::state::load(restored, controller.save().blob)));
+  restoreGrids(restored, original);
+  EOS_REQUIRE(eos::state::save(restored).blob == eos::state::save(original).blob);
   EOS_REQUIRE(controller.save().blob != saved);
 
   // The shifted station is still a station: its grid loads and a use change works.
@@ -188,14 +200,11 @@ void check_settlement_unchanged() {
   EOS_REQUIRE(static_cast<bool>(eos::state::load(a, plain.save().blob)));
   EOS_REQUIRE(static_cast<bool>(eos::state::load(b, moved.save().blob)));
   EOS_REQUIRE(a.stations.size() == b.stations.size());
-  for (std::size_t i = 0; i < a.stations.size(); ++i) {
+  EOS_REQUIRE(a.stations[0].module_cells != b.stations[0].module_cells); // only the cells differ
+  for (std::size_t i = 0; i < a.stations.size(); ++i)
     EOS_REQUIRE(a.stations[i].id == b.stations[i].id);
-    for (std::size_t j = 0; j < eos::model::Station::kModuleCellBase; ++j)
-      EOS_REQUIRE(a.stations[i].metadata[j] == b.stations[i].metadata[j]);
-  }
-  EOS_REQUIRE(a.stations[0].metadata != b.stations[0].metadata); // only the cells differ
+  restoreGrids(b, a);
   EOS_REQUIRE(a.quarter == b.quarter && a.score == b.score);
-  b.stations = a.stations;
   EOS_REQUIRE(eos::state::save(a).blob == eos::state::save(b).blob);
 }
 

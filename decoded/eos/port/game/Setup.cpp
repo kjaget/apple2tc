@@ -20,16 +20,10 @@ eos::model::Station makeStationRecord(
   station.id = eos::model::StationId(
       static_cast<std::uint16_t>(player * constants::kStationSlotsPerPlayer + slot));
   station.planet = static_cast<eos::model::PlanetId>(planet);
-  station.metadata.resize(constants::kStationMetadataSize);
-  station.set_owner(static_cast<std::uint8_t>(player));
-  station.set_planet_byte(planet);
-  station.metadata[eos::model::Station::kLocationOffset] = body;
-  station.metadata[constants::kStationStartQuarterOffset] = quarter;
-  station.set_fuel(constants::kStationFuelMax);
-  std::fill(
-      station.metadata.begin() + eos::model::Station::kModuleCellBase,
-      station.metadata.begin() + eos::model::Station::kStateCellBase,
-      constants::kEmptyGridCell);
+  station.owner = static_cast<std::uint8_t>(player);
+  station.location = body;
+  station.start_quarter = quarter;
+  station.fuel = constants::kStationFuelMax;
   return station;
 }
 

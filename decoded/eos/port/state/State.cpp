@@ -78,6 +78,9 @@ StateError validate(const GameState &state) noexcept {
     if (station.modules.size() > state.module_definitions.size()) {
       return StateError::kInvalidModuleCount;
     }
+    if (station.name.size() > eos::model::Station::kNameMax) {
+      return StateError::kInvalidEncoding;
+    }
     std::unordered_set<std::uint16_t> station_ids;
     for (const auto &station : state.stations) {
       if (!station_ids.insert(station.id.value()).second) {

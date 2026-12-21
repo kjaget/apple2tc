@@ -46,7 +46,7 @@ Megacredits ticks(std::uint32_t value) {
 std::size_t countStations(const Controller &controller, std::size_t player) {
   std::size_t count = 0;
   for (const auto &station : controller.game().state().stations)
-    if (station.owner() == player)
+    if (station.owner == player)
       ++count;
   return count;
 }
@@ -74,9 +74,9 @@ void check_first_station() {
   EOS_REQUIRE(game.state().players[0].cash == ticks(500));
   EOS_REQUIRE(game.state().stations.size() == stations_before + 1);
   const auto &station = game.state().stations.back();
-  EOS_REQUIRE(station.id.value() == 1 && station.owner() == 0);
-  EOS_REQUIRE(eos::model::raw(station.planet) == 2 && station.planet_byte() == 2);
-  EOS_REQUIRE(station.location() == 0);
+  EOS_REQUIRE(station.id.value() == 1 && station.owner == 0);
+  EOS_REQUIRE(eos::model::raw(station.planet) == 2 && eos::model::raw(station.planet) == 2);
+  EOS_REQUIRE(station.location == 0);
   EOS_REQUIRE(countStations(controller, 0) == 2);
 
   // The count survives a save and a load; the permit is spent by the station.
@@ -114,7 +114,7 @@ void check_permits_saved_and_settled() {
   auto controller = start(3000);
   EOS_REQUIRE(controller.game().newStationPermits(0) == 1);
   edit(controller, [](auto &state) {
-    state.stations[0].set_station_class(0x28);
+    state.stations[0].station_class = 0x28;
     state.play.station_permits[0] = 0;
   });
   Controller other;
@@ -158,8 +158,8 @@ void check_slots_full() {
   edit(controller, [](auto &state) {
     for (std::size_t slot = 1; slot <= 29; ++slot)
       state.stations.push_back(eos::game::makeStationRecord(0, slot, 2, 0, 0));
-    state.stations[0].set_station_class(0x28);
-    state.stations.back().set_station_class(0x28);
+    state.stations[0].station_class = 0x28;
+    state.stations.back().station_class = 0x28;
     state.play.station_permits[0] = 3; // as settlement would set it
   });
   EOS_REQUIRE(countStations(controller, 0) == 30);

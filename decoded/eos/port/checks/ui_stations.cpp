@@ -729,7 +729,7 @@ void check_shift() {
   f.ui.gridFocused = false;
   f.ui.modal = fe::Modal::None;
   // A module in the right-hand column disables Shift Right.
-  f.edit([](eos::state::GameState &state) { state.stations[0].module_cell(11) = 2; });
+  f.edit([](eos::state::GameState &state) { state.stations[0].module_cells[11] = 2; });
   EOS_REQUIRE(!q::canShift(f.game(), 0, Direction::kRight));
   EOS_REQUIRE(f.headless.drawn("Shift Right") && !f.headless.click("Shift Right"));
   const auto before = f.session.save().blob;
@@ -872,7 +872,7 @@ void check_rename_popup() {
   selectAllAndType(f, "Hope");
   f.key(ImGuiKey_Enter);
   EOS_REQUIRE(!f.headless.drawn("Station name"));
-  EOS_REQUIRE(f.game().state().stations[0].name() == "Hope");
+  EOS_REQUIRE(f.game().state().stations[0].name == "Hope");
   f.frames(2);
   EOS_REQUIRE(f.headless.drawn(listLabel(f, 0)));
   EOS_REQUIRE(eos::app::stationLabel(f.game(), 0) == "Hope");
@@ -883,19 +883,19 @@ void check_rename_popup() {
   selectAllAndType(f, "ABCDEFGHIJKLM");
   EOS_REQUIRE(f.ui.renameText == "ABCDEFGHI");
   EOS_REQUIRE(f.click("OK##rename"));
-  EOS_REQUIRE(f.game().state().stations[0].name() == "ABCDEFGHI");
+  EOS_REQUIRE(f.game().state().stations[0].name == "ABCDEFGHI");
 
   // A blank name is refused: the name stays.
   f.rightClick(listLabel(f, 0));
   selectAllAndType(f, "   ");
   EOS_REQUIRE(f.click("OK##rename"));
-  EOS_REQUIRE(f.game().state().stations[0].name() == "ABCDEFGHI");
+  EOS_REQUIRE(f.game().state().stations[0].name == "ABCDEFGHI");
 
   // The name survives a save and a load.
   const auto saved = f.session.save();
   EOS_REQUIRE(f.session.load(saved.blob).accepted);
   f.frames(2);
-  EOS_REQUIRE(f.game().state().stations[0].name() == "ABCDEFGHI");
+  EOS_REQUIRE(f.game().state().stations[0].name == "ABCDEFGHI");
   EOS_REQUIRE(f.headless.drawn(listLabel(f, 0)));
 }
 

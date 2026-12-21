@@ -46,11 +46,9 @@ inline constexpr std::uint32_t kProbePriceTicks = 400;
 inline constexpr std::size_t kProbeCapacity = 256;
 inline constexpr std::uint8_t kFreeRecord = 0x64;
 
-// Station metadata is $140 bytes; the 12x12 grid holds $64 for an empty cell.
-// Evidence: kb/notes/setup.md section 4 (kind 8, index $07, $140 bytes to
-// $F280); kb/notes/subsystems.md section 2.9 ("12x12 grid $F2A0, value $64 empty").
-inline constexpr std::size_t kStationMetadataSize = 0x140;
-inline constexpr std::uint8_t kEmptyGridCell = 0x64;
+// The 12x12 grid holds $64 for an empty cell. Evidence: kb/notes/subsystems.md
+// section 2.9 ("12x12 grid $F2A0, value $64 empty").
+inline constexpr std::uint8_t kEmptyGridCell = eos::model::Station::kEmptyCell;
 
 // A player has 32 station slots; slot n of player p has station id 32 p + n.
 // Evidence: kb/notes/construction.md section 4 R1 ("$D004[player] = 0, 32, 64,
@@ -72,10 +70,6 @@ inline constexpr std::uint8_t kNewStationBody = 0;
 // A new station starts with 20 fuel ($F28E = 20 at $D2E3; stations-advanced.md S1, S9
 // observed/inferred); a Cargoliner is refuelled to 20 (R8).
 inline constexpr std::uint8_t kStationFuelMax = 20;
-// Station record offset of the start quarter ($F46C of the record at $F460).
-// Evidence: kb/notes/construction.md R1 ("$F46C = quarter_no"); stations-advanced.md S1.
-inline constexpr std::size_t kStationStartQuarterOffset = 0x0C;
-
 // The grid is 12 x 12. In its module cells $64 is empty, a module id is at the
 // anchor cell, and $6E + anchor cell number at the other cells of the
 // footprint, so a byte above $64 is a pointer. Evidence:

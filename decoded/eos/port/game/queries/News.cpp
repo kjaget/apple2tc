@@ -148,9 +148,9 @@ std::string playerName(const Game &game, std::size_t p) {
 // rest of the port shows for it (app/GameSession.cpp stationLabel).
 std::string stationName(const Game &game, std::size_t d) {
   for (const auto &station : game.state().stations) {
-    if (station.id.value() != d || station.metadata.size() <= eos::model::Station::kNameMax)
+    if (station.id.value() != d)
       continue;
-    const auto name = station.name();
+    const auto &name = station.name;
     return name.empty() ? "E " + std::to_string(100 + station.id.value() % 32) : name;
   }
   return {};

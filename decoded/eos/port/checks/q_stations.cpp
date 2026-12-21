@@ -120,10 +120,10 @@ void check_grid_and_stations() {
 
   const auto list = q::stations(game, 0);
   EOS_REQUIRE(!list.empty() && list[0].index == 0);
-  EOS_REQUIRE(list[0].classCode == game.state().stations[0].station_class());
+  EOS_REQUIRE(list[0].classCode == game.state().stations[0].station_class);
   // A station with modules and no class bit has the class byte $20, "Class 2" (R5).
   EOS_REQUIRE(list[0].classCode == 0x20 && list[0].className == "Class 2");
-  EOS_REQUIRE(list[0].planet == game.state().stations[0].planet_byte());
+  EOS_REQUIRE(list[0].planet == eos::model::raw(game.state().stations[0].planet));
   EOS_REQUIRE(!list[0].planetName.empty() && !list[0].location.empty());
   EOS_REQUIRE(!list[0].complete);
   // Command (crew 5) and Logistics (crew 4) count: the state of a placed module that is
@@ -361,16 +361,16 @@ void check_placed_commerce_module() {
   --column;
   std::cout << "solar collector at " << row << "," << column << '\n';
   const auto cell = row * 12 + column;
-  EOS_REQUIRE(game.state().stations[0].module_cell(cell) == 9);
+  EOS_REQUIRE(game.state().stations[0].module_cells[cell] == 9);
   const auto cells = q::grid(game, 0);
   EOS_REQUIRE(cells[cell].module == 9 && cells[cell].anchor == cell);
   // The use is the stored high nibble of the state byte; a new kind 2 module starts Inactive
   // (construction.md R2: $F330 state 2 for kind 1/2 modules).
-  EOS_REQUIRE(game.state().stations[0].state_cell(cell) >> 4U == 2U);
+  EOS_REQUIRE(game.state().stations[0].state_cells[cell] >> 4U == 2U);
   EOS_REQUIRE(cells[cell].use == UseState::kInactive);
   EOS_REQUIRE(
       static_cast<unsigned>(cells[cell].use) ==
-      static_cast<unsigned>(game.state().stations[0].state_cell(cell) >> 4U));
+      static_cast<unsigned>(game.state().stations[0].state_cells[cell] >> 4U));
   const auto holding = q::stationsHolding(game, 0, 9);
   EOS_REQUIRE(holding.size() == 1 && holding[0].station == 0 && holding[0].anchor == cell);
   // Not in commerce yet: the module is placed and counts as research or inactive.
@@ -408,7 +408,7 @@ void check_placed_commerce_module() {
     auto &station = state.stations[0];
     // Reuse the Solar Collector cell: turn it into an Energy Platform (10, needs a
     // level the player lacks) with the cells around it unchanged.
-    station.module_cell(cell) = 10;
+    station.module_cells[cell] = 10;
   });
   const auto kept = q::commerceModuleTypes(game, 0);
   EOS_REQUIRE(kept.size() == 11);
@@ -699,10 +699,10 @@ void renameCommand(Controller &controller, std::size_t station, const std::strin
 void check_rename_station() {
   auto controller = flowGame();
   EOS_REQUIRE(eos::app::stationLabel(controller.game(), 0) == "E 100"); // the default name
-  EOS_REQUIRE(controller.game().state().stations[0].name().empty());
+  EOS_REQUIRE(controller.game().state().stations[0].name.empty());
 
   renameCommand(controller, 0, "Hope", true);
-  EOS_REQUIRE(controller.game().state().stations[0].name() == "Hope");
+  EOS_REQUIRE(controller.game().state().stations[0].name == "Hope");
   EOS_REQUIRE(eos::app::stationLabel(controller.game(), 0) == "Hope");
   // The class and the grid are not touched by the name.
   EOS_REQUIRE(q::stations(controller.game(), 0)[0].classCode == 0x20);
@@ -711,15 +711,13 @@ void check_rename_station() {
   // Length limit: 9 characters fit (the record has room for them before the class byte),
   // 10 do not, a shorter name after a longer one leaves no stale characters.
   renameCommand(controller, 0, "Nine chrs", true);
-  EOS_REQUIRE(controller.game().state().stations[0].name() == "Nine chrs");
+  EOS_REQUIRE(controller.game().state().stations[0].name == "Nine chrs");
   renameCommand(controller, 0, "Ten chars!!", false);
   renameCommand(controller, 0, "0123456789", false);
-  EOS_REQUIRE(controller.game().state().stations[0].name() == "Nine chrs");
+  EOS_REQUIRE(controller.game().state().stations[0].name == "Nine chrs");
   renameCommand(controller, 0, "Ab", true);
-  EOS_REQUIRE(controller.game().state().stations[0].name() == "Ab");
-  const auto &metadata = controller.game().state().stations[0].metadata;
-  for (std::size_t i = 3; i < 10; ++i)
-    EOS_REQUIRE(metadata[i] == 0);
+  EOS_REQUIRE(controller.game().state().stations[0].name == "Ab");
+  EOS_REQUIRE(controller.game().state().stations[0].name.size() == 2); // no stale characters
 
   // Characters: printable ASCII only; an empty or blank name is refused.
   renameCommand(controller, 0, "", false);
@@ -727,7 +725,7 @@ void check_rename_station() {
   renameCommand(controller, 0, "Tab\there", false);
   renameCommand(controller, 0, std::string("Caf\xC3\xA9"), false);
   renameCommand(controller, 0, " a b ", true);
-  EOS_REQUIRE(controller.game().state().stations[0].name() == " a b ");
+  EOS_REQUIRE(controller.game().state().stations[0].name == " a b ");
   renameCommand(controller, 0, "A-1 (x)", true);
 
   // Not a station of the player, not a station at all, not the player's turn.
@@ -742,7 +740,7 @@ void check_rename_station() {
   EOS_REQUIRE(static_cast<bool>(saved));
   Controller loaded;
   EOS_REQUIRE(static_cast<bool>(loaded.load(saved.blob)));
-  EOS_REQUIRE(loaded.game().state().stations[0].name() == "Orbiter");
+  EOS_REQUIRE(loaded.game().state().stations[0].name == "Orbiter");
   EOS_REQUIRE(eos::app::stationLabel(loaded.game(), 0) == "Orbiter");
   EOS_REQUIRE(loaded.save().blob == saved.blob);
 }

@@ -167,11 +167,13 @@ void seed_zero_check() {
 
 void persistence_checks() {
   GameState original = eos::state::game_state_from_record(0);
-  original.stations.push_back(
-      {eos::model::StationId(3),
-       eos::model::PlanetId::kEarth,
-       {0xAA, 0x55},
-       {{eos::model::ModuleDefinitionId(4), {0x01, 0xFE}}}});
+  eos::model::Station filled;
+  filled.id = eos::model::StationId(3);
+  filled.planet = eos::model::PlanetId::kEarth;
+  filled.name = "E 103";
+  filled.pad_header_06 = {0xAA, 0x55};
+  filled.modules = {{eos::model::ModuleDefinitionId(4), {0x01, 0xFE}}};
+  original.stations.push_back(filled);
   original.accounts.push_back({eos::model::AccountId(7),
                                eos::model::PlayerId(1),
                                Megacredits::from_ticks_unchecked(123),
@@ -308,11 +310,9 @@ void accessor_round_trip_check() {
   eos::model::Station station;
   station.id = eos::model::StationId(0);
   station.planet = eos::model::PlanetId::kEarth;
-  station.metadata.resize(0x140);
-  station.set_owner(1);
-  station.set_planet_byte(2);
-  station.module_cell(0) = static_cast<std::uint8_t>(0x20 * 13 + 1);
-  station.state_cell(0) = static_cast<std::uint8_t>(0xB0 * 13 + 1);
+  station.owner = 1;
+  station.module_cells[0] = static_cast<std::uint8_t>(0x20 * 13 + 1);
+  station.state_cells[0] = static_cast<std::uint8_t>(0xB0 * 13 + 1);
   original.stations.push_back(station);
   eos::model::VehicleState vehicle;
   vehicle.definition = eos::model::VehicleDefinitionId(1);
@@ -357,10 +357,11 @@ void accessor_round_trip_check() {
       "v2 blob mission goals resolved from the mission");
   const auto &st = state.stations.at(0);
   expect(
-      st.owner() == 1 && st.planet_byte() == 2 && st.planet == eos::model::PlanetId::kEarth,
+      st.owner == 1 && eos::model::raw(st.planet) == 2 && st.planet == eos::model::PlanetId::kEarth,
       "v2 blob station owner and planet");
   expect(
-      st.module_cell(0) == ((0x20 * 13 + 1) & 0xff) && st.state_cell(0) == ((0xB0 * 13 + 1) & 0xff),
+      st.module_cells[0] == ((0x20 * 13 + 1) & 0xff) &&
+          st.state_cells[0] == ((0xB0 * 13 + 1) & 0xff),
       "v2 blob station cells");
   const auto &v = state.vehicles.at(0);
   expect(

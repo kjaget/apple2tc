@@ -317,8 +317,8 @@ int main() {
   require(game.acceptAction(action), "place command");
   const std::size_t command_cell = 4 * 12 + 4;
   require(
-      game.state().stations[0].module_cell(command_cell) == 0 &&
-          game.state().stations[0].module_cell(command_cell + 1) == 0x6e + command_cell,
+      game.state().stations[0].module_cells[command_cell] == 0 &&
+          game.state().stations[0].module_cells[command_cell + 1] == 0x6e + command_cell,
       "station grid uses anchor-based continuation");
   std::size_t cell = 0;
   require(place(game, 1, cell), "place logistics");

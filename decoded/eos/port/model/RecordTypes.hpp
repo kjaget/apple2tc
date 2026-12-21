@@ -388,131 +388,62 @@ struct ModuleInstance {
   OpaqueBytes opaque;
 };
 
+// One side of a station's supply totals. Evidence: kb/notes/settlement-detail.md 3.1
+// (body +$02-$0D, u16 demand and u16 supply), static.
+struct SupportTotals {
+  std::uint16_t demand{};
+  std::uint16_t supply{};
+};
+
+namespace detail {
+
+constexpr std::array<std::uint8_t, 144> filled_grid(std::uint8_t value) noexcept {
+  std::array<std::uint8_t, 144> grid{};
+  for (std::size_t cell = 0; cell < 144; ++cell)
+    grid[cell] = value;
+  return grid;
+}
+
+} // namespace detail
+
+// A station. The original splits it into a resident header and a paged body; the port
+// does not (no slot has a header without a body, and an unused or planned slot's body is
+// zero except the empty grid). Field evidence: kb/notes/settlement-detail.md 3.1
+// (static) and kb/notes/construction.md section 3 and R1, R9. Which original bytes each
+// field holds is the replay importer's table; only the pads say it here.
 struct Station {
-  StationId id;
-  PlanetId planet;
-  OpaqueBytes metadata;
-  std::vector<ModuleInstance> modules;
-
-  // metadata is a $140-byte station record. Evidence: kb/notes/construction.md
-  // section 3 (station record fields $F46A-$F470: class, complete, start quarter,
-  // owner, arrival, location, moon; record base $F460) and section 4 R-class rules.
-  // Accessors need metadata.size() == 0x140; callers check that first.
-  static constexpr std::size_t kClassOffset = 0x0A;
-  static constexpr std::size_t kCompleteOffset = 0x0B;
-  static constexpr std::size_t kOwnerOffset = 0x0D;
-  // Quarters to arrival ($F46E - $F460, construction.md section 3 and
-  // stations-advanced.md header; inferred from the record base used for the fields above).
-  static constexpr std::size_t kArrivalOffset = 0x0E;
-  static constexpr std::size_t kPlanetOffset = 0x0F;
-  static constexpr std::size_t kLocationOffset = 0x10;
-  // The five advanced-station values below have offsets chosen by the port, not from
-  // the original (the original keeps them in the working block at $F28E-$F293, whose
-  // layout is not the saved record's): fuel ($F28E), ore ($F28F) and the four delivery
-  // counters ($F290-$F293). stations-advanced.md S5, S9; construction.md R7, R8.
-  static constexpr std::size_t kFuelOffset = 0x14; // port-chosen offset, not from the original
-  static constexpr std::size_t kOreOffset = 0x15; // port-chosen offset, not from the original
-  static constexpr std::size_t kCounterBase = 0x16; // port-chosen offset, 0x16-0x19
-  static constexpr std::size_t kCounterCount = 4;
-  static constexpr std::size_t kModuleCellBase = 0x20; // 0x20-0xAF, 12x12 cells
-  static constexpr std::size_t kStateCellBase = 0xB0; // 0xB0-0x13F, 12x12 cells
-  static constexpr std::size_t kCellCount = 144;
-
-  // The station name is a Pascal string at the start of the record: a length byte and up
-  // to kNameMax characters, which end before the class byte at +$0A (kb/vars.tsv F460
-  // station_name, pstr "E 100"; kb/notes/storage.md 20-byte records; the room of 9
-  // characters follows from the class offset, inferred). Length 0 means no name was given.
-  static constexpr std::size_t kNameOffset = 0x00;
+  // A name is at most this long (the port's limit).
   static constexpr std::size_t kNameMax = 9;
-  [[nodiscard]] std::string name() const {
-    const std::size_t length = metadata[kNameOffset];
-    if (length == 0 || length > kNameMax)
-      return {};
-    return std::string(
-        reinterpret_cast<const char *>(&metadata[kNameOffset + 1]), length);
-  }
-  // `text` is at most kNameMax characters (callers check); the unused bytes are zeroed.
-  void set_name(const std::string &text) {
-    const std::size_t length = text.size() < kNameMax ? text.size() : kNameMax;
-    metadata[kNameOffset] = static_cast<std::uint8_t>(length);
-    for (std::size_t i = 0; i < kNameMax; ++i)
-      metadata[kNameOffset + 1 + i] = i < length ? static_cast<std::uint8_t>(text[i]) : 0;
-  }
-  [[nodiscard]] std::uint8_t station_class() const {
-    return metadata[kClassOffset];
-  }
-  void set_station_class(std::uint8_t value) {
-    metadata[kClassOffset] = value;
-  }
-  [[nodiscard]] bool complete() const {
-    return metadata[kCompleteOffset] != 0;
-  }
-  void set_complete(bool value) {
-    metadata[kCompleteOffset] = value ? 1 : 0;
-  }
-  [[nodiscard]] std::uint8_t arrival() const {
-    return metadata[kArrivalOffset];
-  }
-  void set_arrival(std::uint8_t value) {
-    metadata[kArrivalOffset] = value;
-  }
-  // port-chosen offset, not from the original
-  [[nodiscard]] std::uint8_t fuel() const {
-    return metadata[kFuelOffset];
-  }
-  // port-chosen offset, not from the original
-  void set_fuel(std::uint8_t value) {
-    metadata[kFuelOffset] = value;
-  }
-  // port-chosen offset, not from the original
-  [[nodiscard]] std::uint8_t ore() const {
-    return metadata[kOreOffset];
-  }
-  // port-chosen offset, not from the original
-  void set_ore(std::uint8_t value) {
-    metadata[kOreOffset] = value;
-  }
-  // Delivery counter k (0-3 = $F290-$F293); port-chosen offset, not from the original.
-  [[nodiscard]] std::uint8_t counter(std::size_t k) const {
-    return metadata[kCounterBase + k];
-  }
-  // port-chosen offset, not from the original
-  void set_counter(std::size_t k, std::uint8_t value) {
-    metadata[kCounterBase + k] = value;
-  }
-  [[nodiscard]] std::uint8_t owner() const {
-    return metadata[kOwnerOffset];
-  }
-  void set_owner(std::uint8_t value) {
-    metadata[kOwnerOffset] = value;
-  }
-  [[nodiscard]] std::uint8_t planet_byte() const {
-    return metadata[kPlanetOffset];
-  }
-  void set_planet_byte(std::uint8_t value) {
-    metadata[kPlanetOffset] = value;
-  }
-  [[nodiscard]] std::uint8_t location() const {
-    return metadata[kLocationOffset];
-  }
-  // The body inside the planet: the same byte as location() ($F470, "moon" in
-  // construction.md section 3; makeStationRecord and NewStation call it the body and
-  // index the planet record's location slots with it).
-  [[nodiscard]] std::uint8_t body() const {
-    return metadata[kLocationOffset];
-  }
-  [[nodiscard]] std::uint8_t module_cell(std::size_t cell) const {
-    return metadata[kModuleCellBase + cell];
-  }
-  [[nodiscard]] std::uint8_t &module_cell(std::size_t cell) {
-    return metadata[kModuleCellBase + cell];
-  }
-  [[nodiscard]] std::uint8_t state_cell(std::size_t cell) const {
-    return metadata[kStateCellBase + cell];
-  }
-  [[nodiscard]] std::uint8_t &state_cell(std::size_t cell) {
-    return metadata[kStateCellBase + cell];
-  }
+  static constexpr std::size_t kCellCount = 144; // 12 x 12, cell = 12 * row + column
+  static constexpr std::size_t kCounterCount = 4;
+  static constexpr std::uint8_t kEmptyCell = 0x64;
+
+  StationId id;
+  PlanetId planet{}; // 2 = Earth
+  std::string name; // empty: no name was given
+  std::uint8_t station_class{};
+  bool complete{};
+  std::uint8_t start_quarter{};
+  std::uint8_t owner{};
+  std::uint8_t arrival{}; // quarters to arrival
+  std::uint8_t location{}; // the body of the planet
+  std::uint8_t computer_plan{};
+  std::uint8_t computer_build_step{};
+  std::uint16_t crew{};
+  SupportTotals life;
+  SupportTotals galley_gym;
+  SupportTotals power;
+  std::uint8_t fuel{};
+  std::uint8_t ore_units{};
+  std::array<std::uint8_t, kCounterCount> delivery_counters{};
+  // Module cells: kEmptyCell, a module id at the anchor cell, or $6E + anchor cell.
+  std::array<std::uint8_t, kCellCount> module_cells = detail::filled_grid(kEmptyCell);
+  // State cells: the use in the high nibble, the rotation in the low one.
+  std::array<std::uint8_t, kCellCount> state_cells{};
+  std::array<std::uint8_t, 2> pad_header_06{}; // header +$06..+$07, no reference found
+  std::array<std::uint8_t, 3> pad_header_11{}; // header +$11..+$13, no reference found
+  std::array<std::uint8_t, 12> pad_body_14{}; // body +$14..+$1F, no reference found
+  std::vector<ModuleInstance> modules;
 };
 
 // 20-byte shuttle mission record. Evidence: kb/notes/activities.md section 3 row
