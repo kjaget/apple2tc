@@ -123,7 +123,7 @@ oracles only.
 Regenerate the embedded modern-port data with:
 
 ```shell
-python3 decoded/eos/port/data/embed_data.py
+python3 decoded/eos/kb/port-data/embed_data.py
 ```
 
 Then run the focused checks:
@@ -135,8 +135,7 @@ build/decoded/eos/port/checks/eos-model-check
 build/decoded/eos/port/checks/eos-rules-check --filter finance
 build/decoded/eos/port/checks/eos-rules-check --filter construction
 build/decoded/eos/port/checks/eos-flow-check decoded/eos/port/checks/flows
-build/decoded/eos/port/checks/eos-host-check
-python3 decoded/eos/port/checks/gate.py
+python3 decoded/eos/kb/port-data/gate.py
 ```
 
 ### Full Set of Earth Orbit Station Game Modes
