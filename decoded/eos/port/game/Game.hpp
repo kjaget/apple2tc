@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "../state/State.hpp"
@@ -128,6 +129,53 @@ struct LegalAction {
 
 struct NextQuarter {};
 
+// Opens a new station of the player in the next free slot, at planet and body.
+// Takes the 250.0 licence and one permit. Fails with the game unchanged unless
+// it is the player's turn, loans are 0, cash covers the licence, a permit is
+// left, a slot is free and newStationLocationAllowed(planet, body).
+struct NewStation {
+  std::size_t player{};
+  std::size_t planet{};
+  std::size_t body{};
+};
+
+// Op 6D (construction.md R9): moves every cell of the station one step. Fails
+// with the game unchanged when the edge row or column in that direction holds a
+// module, when the station is not the player's, or outside the player's turn.
+struct ShiftStation {
+  enum class Direction { kUp, kDown, kLeft, kRight };
+  std::size_t player{};
+  std::size_t station{};
+  Direction direction{Direction::kUp};
+};
+
+// Op 68 (activities.md R10, inferred): buys an ad of the kind (0-6) for the
+// activity (0-15). Fails with the game unchanged when Ads is off, it is not the
+// player's turn, the kind or activity is out of range or cash is below the price.
+struct Advertise {
+  std::size_t player{};
+  std::size_t activity{};
+  std::size_t kind{};
+};
+
+// The one place that decides where a new station may open. Only Earth (2) /
+// Low Earth (0) until a rule for others is evidenced (stations-advanced.md S1).
+[[nodiscard]] bool newStationLocationAllowed(std::size_t planet, std::size_t body) noexcept;
+
+// An empty station record in slot `slot` of the player: id 32 player + slot,
+// owner, planet, location (body) and start quarter; every module cell empty.
+[[nodiscard]] eos::model::Station makeStationRecord(
+    std::size_t player,
+    std::size_t slot,
+    std::uint8_t planet,
+    std::uint8_t body,
+    std::uint8_t quarter);
+
+// True when the station's edge row or column in the direction holds no module.
+[[nodiscard]] bool stationCanShift(
+    const eos::model::Station &station,
+    ShiftStation::Direction direction);
+
 class Game {
  public:
   Game();
@@ -153,6 +201,18 @@ class Game {
   [[nodiscard]] bool setupGame(const SetupGame &command);
   [[nodiscard]] bool acceptAction(const LegalAction &action);
   [[nodiscard]] bool nextQuarter();
+  [[nodiscard]] bool newStation(const NewStation &command);
+  [[nodiscard]] bool shiftStation(const ShiftStation &command);
+  [[nodiscard]] bool advertise(const Advertise &command);
+
+  // A player turn of a human player (the phase the original runs op 40, 6D, 68 in).
+  [[nodiscard]] bool isPlayerTurn(std::size_t player) const noexcept;
+  // The lowest free slot (0-31) of the player, or empty when all 32 are used.
+  [[nodiscard]] std::optional<std::size_t> nextFreeStationSlot(std::size_t player) const;
+  // Station permits ($920C): 1 + stations of the player with the TransBase class
+  // bit, minus stations the player opened this quarter. The original sets the
+  // count at settlement; the port derives it from the records (no stored field).
+  [[nodiscard]] std::size_t newStationPermits(std::size_t player) const;
 
   [[nodiscard]] RuleFlags ruleFlags() const noexcept {
     return {state_.play.shuttles, state_.play.sponsors, state_.play.ads};

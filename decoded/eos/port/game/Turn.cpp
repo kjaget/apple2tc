@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <utility>
 
 #include "GameConstants.hpp"
@@ -478,6 +479,176 @@ bool Game::acceptAction(const LegalAction &action) {
   if (!applyAction(candidate, action) ||
       eos::state::validate(candidate) != eos::state::StateError::kNone) return false;
   state_ = std::move(candidate);
+  return true;
+}
+
+bool newStationLocationAllowed(std::size_t planet, std::size_t body) noexcept {
+  return planet == constants::kNewStationPlanet && body == constants::kNewStationBody;
+}
+
+namespace {
+
+constexpr std::size_t kSide = constants::kStationGridSide;
+
+// The cells of the edge row or column in the direction (cell = row * 12 + column).
+bool edgeCell(ShiftStation::Direction direction, std::size_t row, std::size_t column) {
+  switch (direction) {
+  case ShiftStation::Direction::kUp:
+    return row == 0;
+  case ShiftStation::Direction::kDown:
+    return row == kSide - 1;
+  case ShiftStation::Direction::kLeft:
+    return column == 0;
+  case ShiftStation::Direction::kRight:
+    return column == kSide - 1;
+  }
+  return true;
+}
+
+} // namespace
+
+bool stationCanShift(const eos::model::Station &station, ShiftStation::Direction direction) {
+  if (station.metadata.size() != constants::kStationMetadataSize)
+    return false;
+  for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
+    if (edgeCell(direction, cell / kSide, cell % kSide) &&
+        station.module_cell(cell) != constants::kEmptyGridCell)
+      return false;
+  }
+  return true;
+}
+
+bool Game::isPlayerTurn(std::size_t player) const noexcept {
+  return phase_ == Phase::kPlayerTurn && player < players_.size() &&
+      players_[player].kind == PlayerKind::kHuman;
+}
+
+std::optional<std::size_t> Game::nextFreeStationSlot(std::size_t player) const {
+  constexpr auto kSlots = constants::kStationSlotsPerPlayer;
+  std::array<bool, kSlots> used{};
+  for (const auto &station : state_.stations) {
+    const auto id = station.id.value();
+    if (id / kSlots == player)
+      used[id % kSlots] = true;
+  }
+  for (std::size_t slot = 0; slot < kSlots; ++slot) {
+    if (!used[slot])
+      return slot;
+  }
+  return std::nullopt;
+}
+
+std::size_t Game::newStationPermits(std::size_t player) const {
+  std::size_t permits = constants::kBasePermits;
+  std::size_t opened = 0;
+  for (const auto &station : state_.stations) {
+    if (station.metadata.size() != constants::kStationMetadataSize || station.owner() != player)
+      continue;
+    const auto code = station.station_class();
+    if (code >= constants::kModularClassFlag && (code & constants::kTransBaseClassBit) != 0)
+      ++permits;
+    if (state_.quarter != 0 &&
+        station.metadata[constants::kStationStartQuarterOffset] == state_.quarter)
+      ++opened;
+  }
+  return permits > opened ? permits - opened : 0;
+}
+
+bool Game::newStation(const NewStation &command) {
+  if (!isPlayerTurn(command.player) || !newStationLocationAllowed(command.planet, command.body))
+    return false;
+  const auto slot = nextFreeStationSlot(command.player);
+  if (!slot)
+    return false;
+  const auto &player = state_.players[command.player];
+  // Slot 0 of the player is free of licence and tests (construction.md R1); the
+  // later slots need no loans, 250.0 and a permit.
+  if (*slot != 0 && player.loans().ticks() != 0)
+    return false;
+  construction::SelectionRequest request;
+  request.slot = *slot;
+  request.funds.cash = player.cash;
+  request.permits =
+      static_cast<std::uint8_t>(std::min<std::size_t>(newStationPermits(command.player), 255));
+  request.occupied = false;
+  const auto selected = construction::ConstructionService{}.select_station(request);
+  if (!selected)
+    return false;
+  auto candidate = state_;
+  candidate.players[command.player].cash = selected.cash;
+  candidate.stations.push_back(makeStationRecord(
+      command.player,
+      *slot,
+      static_cast<std::uint8_t>(command.planet),
+      static_cast<std::uint8_t>(command.body),
+      state_.quarter));
+  if (eos::state::validate(candidate) != eos::state::StateError::kNone)
+    return false;
+  state_ = std::move(candidate);
+  return true;
+}
+
+bool Game::shiftStation(const ShiftStation &command) {
+  if (!isPlayerTurn(command.player) || command.station >= state_.stations.size())
+    return false;
+  auto &station = state_.stations[command.station];
+  if (station.metadata.size() != constants::kStationMetadataSize ||
+      station.owner() != command.player || !stationCanShift(station, command.direction))
+    return false;
+  using Direction = ShiftStation::Direction;
+  int row_step = 0;
+  int column_step = 0;
+  switch (command.direction) {
+  case Direction::kUp:
+    row_step = -1;
+    break;
+  case Direction::kDown:
+    row_step = 1;
+    break;
+  case Direction::kLeft:
+    column_step = -1;
+    break;
+  case Direction::kRight:
+    column_step = 1;
+    break;
+  }
+  const int side = static_cast<int>(kSide);
+  const int delta = row_step * side + column_step;
+  const auto modules = station.metadata;
+  for (int cell = 0; cell < static_cast<int>(eos::model::Station::kCellCount); ++cell) {
+    const int row = (cell / side + row_step + side) % side;
+    const int column = (cell % side + column_step + side) % side;
+    const auto to = static_cast<std::size_t>(row * side + column);
+    // The edge in the direction is empty, so the wrap only moves empty cells.
+    auto module = modules[eos::model::Station::kModuleCellBase + cell];
+    if (module > constants::kEmptyGridCell)
+      module = static_cast<std::uint8_t>(module + delta); // pointer to the anchor cell
+    station.module_cell(to) = module;
+    station.state_cell(to) = modules[eos::model::Station::kStateCellBase + cell];
+  }
+  return true;
+}
+
+bool Game::advertise(const Advertise &command) {
+  if (!state_.play.ads || !isPlayerTurn(command.player) || command.kind >= constants::kAdKinds ||
+      command.activity >= state_.technologies.size())
+    return false;
+  const auto strength = static_cast<std::uint32_t>(command.kind + 1);
+  const auto price =
+      eos::model::Megacredits::from_ticks_unchecked(strength * constants::kAdPriceStepTicks);
+  const auto remaining = state_.players[command.player].cash.checked_subtract(price);
+  if (!remaining)
+    return false;
+  state_.players[command.player].cash = remaining.value;
+  auto &bytes = state_.technologies[command.activity].level_number_opaque;
+  for (std::size_t q = 0; q < bytes.size(); ++q) {
+    const unsigned value = bytes[q];
+    if (q == command.player)
+      bytes[q] =
+          static_cast<std::uint8_t>(std::min<unsigned>(value + strength, constants::kAdByteCap));
+    else
+      bytes[q] = static_cast<std::uint8_t>(value > strength ? value - strength : 0);
+  }
   return true;
 }
 

@@ -8,6 +8,29 @@
 #include "GameConstants.hpp"
 
 namespace eos::game {
+
+eos::model::Station makeStationRecord(
+    std::size_t player,
+    std::size_t slot,
+    std::uint8_t planet,
+    std::uint8_t body,
+    std::uint8_t quarter) {
+  eos::model::Station station;
+  station.id = eos::model::StationId(
+      static_cast<std::uint16_t>(player * constants::kStationSlotsPerPlayer + slot));
+  station.planet = static_cast<eos::model::PlanetId>(planet);
+  station.metadata.resize(constants::kStationMetadataSize);
+  station.set_owner(static_cast<std::uint8_t>(player));
+  station.set_planet_byte(planet);
+  station.metadata[eos::model::Station::kLocationOffset] = body;
+  station.metadata[constants::kStationStartQuarterOffset] = quarter;
+  std::fill(
+      station.metadata.begin() + eos::model::Station::kModuleCellBase,
+      station.metadata.begin() + eos::model::Station::kStateCellBase,
+      constants::kEmptyGridCell);
+  return station;
+}
+
 namespace {
 
 bool validName(const PlayerSetup &setup) {
@@ -47,17 +70,8 @@ void seedRandom(eos::state::GameState &state, std::uint64_t seed) {
 void initializeStations(eos::state::GameState &state) {
   state.stations.clear();
   for (std::size_t p = 0; p < state.players.size(); ++p) {
-    eos::model::Station station;
-    station.id = eos::model::StationId(static_cast<std::uint16_t>(p * 32));
-    station.planet = eos::model::PlanetId::kEarth;
-    station.metadata.resize(constants::kStationMetadataSize);
-    station.set_owner(static_cast<std::uint8_t>(p));
-    station.set_planet_byte(eos::model::raw(station.planet));
-    std::fill(
-        station.metadata.begin() + eos::model::Station::kModuleCellBase,
-        station.metadata.begin() + eos::model::Station::kStateCellBase,
-        constants::kEmptyGridCell);
-    state.stations.push_back(std::move(station));
+    state.stations.push_back(
+        makeStationRecord(p, 0, eos::model::raw(eos::model::PlanetId::kEarth), 0, 0));
   }
 }
 

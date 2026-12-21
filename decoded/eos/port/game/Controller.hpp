@@ -13,7 +13,10 @@ using Command = std::variant<
     ConfigurePlayer,
     SetupGame,
     LegalAction,
-    NextQuarter>;
+    NextQuarter,
+    NewStation,
+    ShiftStation,
+    Advertise>;
 
 class Controller {
  public:

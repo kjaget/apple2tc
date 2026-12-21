@@ -63,6 +63,12 @@ bool Controller::runOne(const Command &command) {
           return game_.setupGame(value);
         } else if constexpr (std::is_same_v<T, LegalAction>) {
           return game_.acceptAction(value);
+        } else if constexpr (std::is_same_v<T, NewStation>) {
+          return game_.newStation(value);
+        } else if constexpr (std::is_same_v<T, ShiftStation>) {
+          return game_.shiftStation(value);
+        } else if constexpr (std::is_same_v<T, Advertise>) {
+          return game_.advertise(value);
         } else {
           return game_.nextQuarter();
         }

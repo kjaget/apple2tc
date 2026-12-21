@@ -52,4 +52,41 @@ inline constexpr std::uint8_t kFreeRecord = 0x64;
 inline constexpr std::size_t kStationMetadataSize = 0x140;
 inline constexpr std::uint8_t kEmptyGridCell = 0x64;
 
+// A player has 32 station slots; slot n of player p has station id 32 p + n.
+// Evidence: kb/notes/construction.md section 4 R1 ("$D004[player] = 0, 32, 64,
+// 96; the record loops use AND #$1F"), observed.
+inline constexpr std::size_t kStationSlotsPerPlayer = 32;
+
+// Station permits ($920C) are set to 1 at each settlement, +1 per station whose
+// class has bit 3 (TransBase), -1 per new station. Evidence: kb/notes/turn.md
+// section 4.3 steps 1 and 2; kb/notes/construction.md R1 (inferred).
+inline constexpr std::size_t kBasePermits = 1;
+inline constexpr std::uint8_t kTransBaseClassBit = 0x08;
+inline constexpr std::uint8_t kModularClassFlag = 0x20;
+
+// New stations open at planet 2 (Earth), body 0 (Low Earth). Evidence:
+// kb/notes/construction.md R1 ($F46F = 2 at $D29C-$D2E5); kb/notes/stations-advanced.md
+// S1 (observed).
+inline constexpr std::uint8_t kNewStationPlanet = 2;
+inline constexpr std::uint8_t kNewStationBody = 0;
+// Station record offset of the start quarter ($F46C of the record at $F460).
+// Evidence: kb/notes/construction.md R1 ("$F46C = quarter_no"); stations-advanced.md S1.
+inline constexpr std::size_t kStationStartQuarterOffset = 0x0C;
+
+// The grid is 12 x 12. In its module cells $64 is empty, a module id is at the
+// anchor cell, and $6E + anchor cell number at the other cells of the
+// footprint, so a byte above $64 is a pointer. Evidence:
+// kb/notes/construction.md section 1 and R9 ("pointers $65+ adjusted by +-12
+// or +-1").
+inline constexpr std::size_t kStationGridSide = 12;
+
+// Advertising (op 68): 7 kinds, price (kind + 1) x 100 tenths (10.0 ... 70.0),
+// strength kind + 1; the buyer's byte +$38+player of the technology record
+// rises by the strength (cap $C8 = 200), each other player's falls (floor 0).
+// Evidence: kb/notes/activities.md section 4 R10 (inferred; code-read
+// $EA27-$EB45); manual-rules.md HA7-HA10.
+inline constexpr std::size_t kAdKinds = 7;
+inline constexpr std::uint32_t kAdPriceStepTicks = 100;
+inline constexpr std::uint8_t kAdByteCap = 200;
+
 } // namespace eos::game::constants
