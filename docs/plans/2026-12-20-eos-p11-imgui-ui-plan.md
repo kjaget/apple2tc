@@ -1652,7 +1652,7 @@ another build runs; subagent prompts use MemoryMax=8G and `ninja -j6` (the coord
 `MemoryMax=10G`->`8G`, `-j8`->`-j6` in each generated prompt and appends
 `/home/ubuntu/eos/p11b-work/memory-rules.md`); coordinator merges and suite only with no
 subagent running, MemoryMax=16G, `ninja -j8`; check `free -g` >= 30 GB available before each
-batch; never raise a cap. Worktrees `/home/ubuntu/eos/p11b-wt/t<n>`, branches `p11b-t<n>`;
+batch; never raise a cap. Added 2026-12-21 after a WSL crash (T23 ran a bare `ninja -j6` in a fresh build folder): never run `ninja` without explicit targets (the coordinator builds the `eos-*` phony targets in `$WORK/eos-targets.txt`); before each batch the Windows host must have >= 30 GB free (`powershell.exe -NoProfile -c "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB"`) and app.slice `memory.max` must be 30G (32212254720); if either fails, stop and ask, do not set it. Worktrees `/home/ubuntu/eos/p11b-wt/t<n>`, branches `p11b-t<n>`;
 `$WORK=/home/ubuntu/eos/p11b-work`. Old `/home/ubuntu/eos/p11-wt/*` worktrees are gone.
 
 Waves: wave 1 (T0, T1, T22, T4, T5) merged at e3f6279; suite Success!, run-checks 16 passed,
