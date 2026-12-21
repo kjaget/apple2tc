@@ -6,8 +6,7 @@ import sys
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[4]
-KB = ROOT / "decoded" / "eos" / "kb"
+KB = Path(__file__).resolve().parents[1]
 
 
 def read_tsv(name):

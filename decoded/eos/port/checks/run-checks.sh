@@ -21,7 +21,7 @@ esac
 script_dir=$(cd "$(dirname "$0")" && pwd)
 port=$(cd "$script_dir/.." && pwd)
 
-all_names="data vector model rules flow playable-rules gate embed queries ui"
+all_names="data vector model rules flow playable-rules queries ui"
 
 if [ $# -eq 0 ]; then
   set -- $all_names
@@ -46,13 +46,6 @@ run_check() {
     rules) "$B/eos-rules-check" --filter finance-construction-activities-settlement-opponents-events-scoring ;;
     flow) "$B/eos-flow-check" ;;
     playable-rules) "$B/eos-playable-rules-check" ;;
-    gate) python3 "$port/checks/gate.py" ;;
-    embed)
-      sha256sum "$port"/data/generated/* > "$logdir/embed.before" || return 1
-      python3 "$port/data/embed_data.py" || return 1
-      sha256sum "$port"/data/generated/* > "$logdir/embed.after" || return 1
-      cmp "$logdir/embed.before" "$logdir/embed.after"
-      ;;
     queries) run_group "$B"/eos-q_* ;;
     ui) run_group "$B"/eos-ui_* ;;
     *) echo "unknown check: $name" >&2; return 2 ;;

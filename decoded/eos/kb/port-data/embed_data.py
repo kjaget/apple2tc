@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import Iterable, Sequence
 
 
-IMAGE_DIR = Path("/home/ubuntu/eos/EOS_Crack")
-OUTPUT_DIR = Path(__file__).resolve().parent / "generated"
-GAME_TEXTS_TSV = Path(__file__).resolve().parents[2] / "kb" / "game-texts.tsv"
+DEFAULT_IMAGE_DIR = Path("/home/ubuntu/eos/EOS_Crack")
+DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "port" / "data" / "generated"
+GAME_TEXTS_TSV = Path(__file__).resolve().parents[1] / "game-texts.tsv"
 DISKS = {
     "d1": ("d1_boot.dsk", "df9b58ea21adb2c4c20ec5445bed92b0a1ce3e16cc7c968ce03bbbf7f0a83a4b"),
     "d2": ("d2_archive.dsk", "e8715dbcc0d687a49fe29600be19d82f1d310511d9d2bfe7cb5f3d7ec76b6134"),
@@ -644,7 +644,15 @@ struct GameText {
 
 
 def main() -> None:
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--image-dir", type=Path, default=DEFAULT_IMAGE_DIR,
+                        help="directory holding the fixed disk images")
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
+                        help="directory the generated headers and manifest are written to")
+    args = parser.parse_args()
+    global IMAGE_DIR, OUTPUT_DIR
+    IMAGE_DIR = args.image_dir
+    OUTPUT_DIR = args.output_dir
     images: dict[str, bytes] = {}
     for disk, (filename, expected) in DISKS.items():
         path = IMAGE_DIR / filename

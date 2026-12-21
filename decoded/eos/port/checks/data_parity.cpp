@@ -251,19 +251,14 @@ std::vector<std::string> split_tabs(const std::string &line) {
   }
 }
 
-// Opens a repository file: the check runs from the repository root, with the path of this
-// source as a fallback for other working directories.
-std::ifstream open_repo_file(const std::string &relative, const std::string &from_port) {
-  std::ifstream in(relative);
-  if (in) {
-    return in;
-  }
+// Opens a file under the port directory, found from the path of this source.
+std::ifstream open_port_file(const std::string &from_port) {
   const std::string here = __FILE__;
   const std::size_t slash = here.rfind("/checks/");
-  if (slash != std::string::npos) {
-    return std::ifstream(here.substr(0, slash) + "/" + from_port);
+  if (slash == std::string::npos) {
+    return std::ifstream();
   }
-  return in;
+  return std::ifstream(here.substr(0, slash) + "/" + from_port);
 }
 
 template <std::size_t N>
@@ -297,8 +292,7 @@ void check_strings(const eos::data::GameState &state) {
 }
 
 void check_game_texts() {
-  std::ifstream manifest =
-      open_repo_file("decoded/eos/port/data/generated/manifest.tsv", "data/generated/manifest.tsv");
+  std::ifstream manifest = open_port_file("data/generated/manifest.tsv");
   expect(static_cast<bool>(manifest), "cannot open manifest.tsv");
   std::string line;
   std::size_t manifest_rows = 0;
