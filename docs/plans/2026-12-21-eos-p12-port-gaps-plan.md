@@ -131,7 +131,7 @@ one of its fields; P12 does not rewrite records it does not touch.
 | T7 | Capture: station, Mission-point, delivery and computer-player scenarios | sonnet | T1, T2, T3, T5 | 2 |
 | T20 | KB + port: Search Life re-rolls its planet entries at mission load (`$EE06`); added after the review (Q2) | sonnet | T1 | 2 |
 | T8 | Port seed against the root states' generator | sonnet | T20 | 2 |
-| T9 | Operand inputs: every command operand has a widget | haiku | - | 2 |
+| T9 | Remove the four unused setup commands; every remaining command operand has a widget | sonnet | - | 2 |
 | T10 | Dropped (D2): the news modal stays; T18 closes the row | - | - | - |
 | T11 | Port: settlement plumbing (step files, full `SettlementState`, mapping) | sonnet | T1, T2, T4, T6 | 3 |
 | T12 | Port: `eos-settle-replay` (original state importer, step-by-step compare) | sonnet | T7, T11 | 4 |
@@ -817,23 +817,51 @@ path); `$PORT/model/Random.hpp`; `$KB/explore-roots.tsv` rows m00-m06;
 `checks/q_seed_roots.cpp`, `$KB/notes/rng.md`, `port-gaps.md`; `eos port:
 port seed reproduces the root states' generator (P12 T8)`.
 
-### T9 (haiku): every command operand has a widget
+### T9 (sonnet): remove the unused setup commands; every operand has a widget
 
-**Reads:** section 3.1; `$PORT/game/Game.hpp` (the command structs and `LegalAction`);
-`$PORT/frontend/Intents.hpp`; `grep` output over `$PORT/frontend/screens/`.
+(Changed after the review: user decision Q1 a, 2026-12-21.)
 
-1. List every field of every command struct and of `LegalAction` that is
-   not `player` (one line each).
-2. For each field: `grep -rn '<field>' $PORT/frontend/` and name the widget
-   (file:line) that sets it, or `none`.
-3. If any field is `none`, stop and report the list. Else replace the
-   `port-gaps.md` rows "operand input screens" and "route-count comparison"
-   by `out of scope` rows: "Out of scope: the original's stepped input and
-   menu tree are replaced by the ImGui screens (P11); every operand has a
-   widget: <count> fields, table in the commit message".
+**Reads:** section 3.1; `$PORT/game/Game.hpp`, `$PORT/game/Controller.hpp`,
+`$PORT/game/Controller.cpp`, `$PORT/game/Setup.cpp`; `$PORT/frontend/Intents.hpp`;
+`/home/ubuntu/eos/p12-work/t9/operand-audit.md` (the audit of the first run: 40
+fields, rows 1-4 have no widget); `grep` output over the rest of `$PORT`.
 
-**Checks:** `git diff --check`. **Commit:** `port-gaps.md`; `eos: operand
-inputs audited against the ImGui screens (P12 T9)`.
+The first run found that nothing sends the commands `ChooseTitle`,
+`ChooseMission`, `ChooseColor` and `ConfigurePlayer` (the original's stepped
+setup): the New Game form sets the same values in one `SetupGame`. The user
+decided to remove them.
+
+1. Confirm it again before deleting: `grep -rnE
+   'ChooseTitle|ChooseMission|ChooseColor|ConfigurePlayer|chooseTitle|chooseMission|chooseColor|configurePlayer|TitleChoice'
+   decoded/eos tests tools lib include` (skip `docs/`). Expected: hits only in
+   the four `$PORT/game` files above. Also look for a use that names no
+   command: an index into the `Command` variant (`.index()`,
+   `variant_alternative`, a number stored in a save, a replay or a check's
+   data), and flow files under `$PORT/checks/flows`. If a screen, a check, a
+   test, or save or replay code uses one of them, stop and report; delete
+   nothing.
+2. Remove the four structs, their `Game` methods, their entries in the
+   `Command` variant and their branches in `Controller.cpp`. Then remove what
+   only they used, each after a grep that shows no other use: candidates are
+   `TitleChoice`, `Game::completeSetup`, `configured_`, and the phases
+   `kMissionChoice` and `kPlayerSetup`. If `Phase` values are stored in a save or
+   compared as numbers anywhere, stop and report. Keep `startNewGame` and
+   `setupGame` with the same behaviour for every state that can still occur.
+3. Check the audit against the code after the removal: list every field of
+   every command struct and of `LegalAction` that is not `player`, and for each
+   the widget (file:line) that sets it. Expected: 36 fields, all with a widget.
+   A field without a widget, or another count, is a stop.
+4. Replace the `port-gaps.md` rows "operand input screens" and "route-count
+   comparison" by `out of scope` rows: "Out of scope: the original's stepped
+   input and menu tree are replaced by the ImGui screens (P11); every operand
+   has a widget: 36 fields, table in the commit message of P12 T9".
+
+**Checks:** build all `eos-*` targets; `run-checks.sh cmake-build-debug` (all
+names); the grep of step 1 gives no hit under `$PORT`; `git diff --check`. No
+file under `$PORT/checks` changes. **Commit:** the changed files of
+`$PORT/game`, `port-gaps.md`; `eos port: remove the unused stepped setup
+commands; operand audit (P12 T9)`, with the table of the 36 fields in the
+message body.
 
 ### Dropped: T10
 
@@ -1112,13 +1140,20 @@ code outside these step files. **Commit:** the step files changed,
    arrays): `git diff 29d8877 HEAD -- $PORT/game $PORT/frontend $PORT/model
    | grep -E '^\+.*(k[A-Za-z]+Offset|_opaque\[|pad_[0-9a-f]+\[|metadata\[)'`.
    Expect no line; list every line in the report (do not fix them).
+3b. T20 proved the Search Life re-roll by a run: in `$KB/routines.tsv` and
+   `$KB/labels.tsv` set the confidence of the rows `ram:EE06` (two in each
+   file, variants `34386ea9` and `b518d349`, which `mission-points.md` 6 says
+   differ only in self-modified bytes) from `inferred` to `observed`, and
+   append `; mission-points.md 6` to their evidence. Change no other row
+   (`git diff --stat`: 2 lines in each file).
 4. In `turn.md`, add one line under 4.2, 4.3 and 4.4: "Detail and port
    rules: `opponents.md` / `settlement-detail.md` / `mission-points.md`." In
    section 6, mark the bullets those notes answer with "(answered: <note>
    <Q>)".
 
 **Checks:** step 1 result line (9 names); the counts of steps 2-3a.
-**Commit:** `$KB/notes/port-gaps.md`, `$KB/notes/turn.md`; `eos: P12 close
+**Commit:** `$KB/notes/port-gaps.md`, `$KB/notes/turn.md`,
+`$KB/routines.tsv`, `$KB/labels.tsv`; `eos: P12 close
 (P12 T18)`.
 
 ### T19 (sonnet): capture Cargoliner and Explorer flights
@@ -1249,21 +1284,22 @@ Decisions (all made by the user, 2026-12-21):
   the odds after quarter 64 stay at the table's last value (70) instead of
   reading plan bytes. Computer stations keep only anchor cells in the grid,
   as in the original.
+* **D7 (T9). Decided (user, 2026-12-21).** The four unused setup commands
+  (`ChooseTitle`, `ChooseMission`, `ChooseColor`, `ConfigurePlayer`) and what only
+  they use are removed; T9 closes its rows with 36 fields.
 * **Q1 a, Q2 a (user, 2026-12-21).** T5, T7 and T19 capture by probe print
   (3.3); T20 ports Search Life's re-roll before T8.
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after wave 2 batch A (T5, T20 merged; T9 stopped: Q1).
+Updated 2026-12-21, after the answer to T9's question (D7).
 
 Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e, suite `Success!`;
 wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
 `Success!`.
-Next: act on the answer to Q1 (T9), then launch wave 2 batch B: T7, T8, T19
-(facts files are ready in `$WORK/facts`; T7 and T19 both append to
-`settle-scenarios.tsv` and `settlement-replay.tsv`: on the conflict keep both
-tails, T7's first, and rerun `settle_capture.py` with all cases to prove the
-result); then wave 3 (T11).
+Next: launch wave 2 batch B: T9 (again, sonnet), T7, T8; T19 when T7 is merged
+(both append to `settle-scenarios.tsv` and `settlement-replay.tsv`). Then wave 3
+(T11).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1273,8 +1309,8 @@ result); then wave 3 (T11).
 | T3 | merged | 115344b | `opponents.md`, `computer-plans.tsv` (830 + 894 rows). 6 corrections to `turn.md` 4.2/4.7 (class byte is set by the op 41 redraw; `rand(100)` for research cells too): T18 applies them. A computer station's grid holds only anchor cells |
 | T4 | merged | bcaad6d | `structs.tsv`: 413 of 414 player bytes named, only `+$27` open; `$3E-$3F` no reader or writer. Ready stock and research overlap only for m 0-8, never accessed: T11 may use separate tables. `module_count_prev` has no accessor in the port |
 | T5 | merged | 38bde0e | 4 cases, 2,653 rows. One run prints all points, equal to separate `--snapshot-at` dumps (plain-m00: 17 points, 383,381 bytes, 0 differences). s11 absent in `plain-m00` and `natural-x8713` (Sponsors off, step not called). Only `row:0` so far (no stations). Technology 0 is also in `$F400`, written back: poke both. Coordinator reran the script: byte-identical |
-| T20 | merged | afb36f0 | `mission-points.md` 6. `Planet::sites` = 14 `SiteEntries` (named fields), now saved. m06: 458 generator steps before `$EE06`, 120 in it, 740 in all. T15 rewrites the stale "not settled" text in the step 4 row; T18 sets `routines.tsv` and `labels.tsv` rows `ram:EE06` from `inferred` to `observed` |
-| T9 | stopped: Q1 | - | 40 fields, 36 have a widget; table in `$WORK/t9/operand-audit.md`; branch p12-t9 has no commit |
+| T20 | merged | afb36f0 | `mission-points.md` 6. `Planet::sites` = 14 `SiteEntries` (named fields), now saved. m06: 458 generator steps before `$EE06`, 120 in it, 740 in all. T15 rewrites the stale "not settled" text in the step 4 row |
+| T9 | not started (again) | - | First run's table: `$WORK/t9/operand-audit.md` |
 | T6 | merged | 11d68ea, 5c65b4e | `Station` is named fields incl. `computer_plan`, `computer_build_step`, `crew`, `SupportTotals`; grid empty = `$64`. Port names go up to 9 characters, the original's field is 6 bytes at `+$00-$05`: T12's importer reads 6, exporter must not need more. The vector check now skips `station-fields`, `settlement-replay`, `settlement-known`, `flight-launch` `.tsv` (coordinator fix) |
 | T7, T8, T11-T19 | not started | - | |
 
@@ -1284,21 +1320,3 @@ every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
 `$WORK/gapmerge.py <branch>` (row-wise resolution of a `port-gaps.md`
 conflict), `$WORK/suite.sh <name>` (full build, port checks, suite; 8G, -j6),
 `$WORK/t5/` (T5's test probes). At most 3 subagents at once.
-
-### Q1: T9 - four old setup commands have no widget: remove them?
-What happened: T9 found 40 operand fields; 36 have a widget. The other four
-belong to `ChooseTitle.choice`, `ChooseMission.mission`, `ChooseColor.color` and
-`ConfigurePlayer.setup`, the original's stepped setup. The New Game form sets
-the same values in one `SetupGame` command, so the player misses nothing. T9
-stopped because its task says to stop on any field without a widget.
-Evidence: `$WORK/t9/operand-audit.md`; `grep -rnE
-'ChooseTitle|ChooseMission|ChooseColor|ConfigurePlayer' decoded/eos/port` finds
-them only in `game/Game.hpp`, `game/Setup.cpp`, `game/Controller.{hpp,cpp}`: no
-screen and no check sends them (T9's report says checks use them; that is wrong).
-Options: a) Remove the four commands and what only they use (handlers, and
-phases or members if nothing else needs them), then T9 closes its two
-`port-gaps.md` rows with 36 fields. T9 becomes a sonnet task (it now edits game
-code). b) Keep them as unused code; T9 closes the rows and names the four as
-"values set through `SetupGame`". Later tasks do not depend on either.
-Recommendation: a. It is dead code that no check covers.
-Answer:
