@@ -1,5 +1,6 @@
 #include "assets.hpp"
 #include "records.hpp"
+#include "texts.hpp"
 #include "ui_routes.hpp"
 
 #include <algorithm>
@@ -332,6 +333,54 @@ void check_strings(const eos::data::GameState &state) {
     expect_text(player.name, player.name_text, "player name text differs");
 }
 
+void check_game_texts() {
+  std::ifstream manifest =
+      open_repo_file("decoded/eos/port/data/generated/manifest.tsv", "data/generated/manifest.tsv");
+  expect(static_cast<bool>(manifest), "cannot open manifest.tsv");
+  std::string line;
+  std::size_t manifest_rows = 0;
+  bool found = false;
+  while (std::getline(manifest, line)) {
+    const auto fields = split_tabs(line);
+    if (fields.size() == 6 && fields[0] == "game-texts") {
+      manifest_rows = static_cast<std::size_t>(std::stoul(fields[4]));
+      found = true;
+    }
+  }
+  expect(found, "manifest has no game-texts row");
+  expect(eos::data::kGameTexts.size() == manifest_rows, "game text count differs from manifest");
+
+  std::array<bool, 7> briefing{};
+  std::size_t letter_lines = 0;
+  std::size_t seasons = 0;
+  for (std::size_t i = 0; i < eos::data::kGameTexts.size(); ++i) {
+    const auto &row = eos::data::kGameTexts[i];
+    expect(!row.key.empty() && !row.text.empty(), "empty game text key or text");
+    expect(row.text.find('\t') == std::string_view::npos, "tab in game text");
+    if (i > 0) {
+      const auto &before = eos::data::kGameTexts[i - 1];
+      expect(
+          before.key < row.key || (before.key == row.key && before.line < row.line),
+          "game texts not sorted by key then line");
+    }
+    if (row.key == "briefing-letter")
+      ++letter_lines;
+    if (row.key.substr(0, 16) == "mission-briefing") {
+      const std::size_t mission = static_cast<std::size_t>(row.key.back() - '0');
+      expect(
+          row.key.size() == 18 && row.key[16] == ':' && mission < briefing.size(),
+          "bad mission-briefing key");
+      briefing[mission] = true;
+    }
+    if (row.key.substr(0, 7) == "season:")
+      ++seasons;
+  }
+  for (bool covered : briefing)
+    expect(covered, "mission briefing missing");
+  expect(letter_lines == 8, "briefing letter line count");
+  expect(seasons == 4, "season count");
+}
+
 }  // namespace
 
 int main() {
@@ -369,6 +418,7 @@ int main() {
   expect(round_trip_bytes == 249344, "manifest byte count mismatch");
 
   check_ui_routes();
+  check_game_texts();
 
   const std::uint64_t archive = semantic_checkpoint(kGameStates[0]);
   const std::uint64_t mission = semantic_checkpoint(kGameStates[7]);
