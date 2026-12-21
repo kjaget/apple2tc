@@ -69,19 +69,6 @@ const char *groupName(q::ModuleGroup group) {
   return "Other";
 }
 
-// State 0 is named Support for the modules that offer only Support and Inactive.
-const char *useName(UseState use, bool supportModule = false) {
-  switch (use) {
-  case UseState::kResearch:
-    return supportModule ? "Support" : "Research";
-  case UseState::kCommerce:
-    return "Commerce";
-  case UseState::kInactive:
-    break;
-  }
-  return "Inactive";
-}
-
 const char *rotationName(Rotation rotation) {
   switch (rotation) {
   case Rotation::kZero:
@@ -100,14 +87,17 @@ void rotate(UiState &ui) {
   ui.rotation = static_cast<Rotation>((static_cast<unsigned>(ui.rotation) + 1U) % 4U);
 }
 
-// Cell colours: Research, Commerce, Inactive, Support (a module with no use choice).
-ImU32 cellColour(const q::GridCell &cell, bool supportModule) {
+// Cell colours: Research, Commerce, Support, Inactive, and a module with no use choice.
+ImU32 cellColour(const q::GridCell &cell) {
   if (!cell.module)
     return IM_COL32(24, 28, 36, 255);
-  if (supportModule)
-    return IM_COL32(120, 110, 70, 255);
+  const auto uses = q::allowedUses(*cell.module);
+  if (uses.empty())
+    return IM_COL32(70, 78, 92, 255);
   switch (cell.use) {
   case UseState::kResearch:
+    if (uses.size() == 2) // Support
+      return IM_COL32(120, 110, 70, 255);
     return IM_COL32(50, 90, 160, 255);
   case UseState::kCommerce:
     return IM_COL32(40, 130, 90, 255);
@@ -156,6 +146,15 @@ void drawStationList(const game::Game &game, UiState &ui, const std::vector<q::S
   }
 }
 
+// The use a new module of the type is placed with: the "Place as" pick of its kind, or
+// Inactive (no use) for a module that takes none.
+UseState placeUseFor(const UiState &ui, std::size_t module) {
+  const auto uses = q::allowedUses(module);
+  if (uses.empty())
+    return UseState::kInactive;
+  return uses.size() == 2 ? ui.placeSupportUse : ui.placeUse;
+}
+
 void placeAt(
     const game::Game &game,
     UiState &ui,
@@ -165,9 +164,81 @@ void placeAt(
   if (!ui.module || *ui.module >= modules.size())
     return;
   const bool fromStock = modules[*ui.module].readyStock > 0;
-  add(out, place(ui.player, ui.station, cell / 12, cell % 12, *ui.module, ui.rotation, fromStock));
+  add(out,
+      place(
+          ui.player,
+          ui.station,
+          cell / 12,
+          cell % 12,
+          *ui.module,
+          ui.rotation,
+          fromStock,
+          placeUseFor(ui, *ui.module)));
   (void)game;
   ui.cell = cell;
+}
+
+// The use choices of the placed module whose anchor cell is `anchor`: for each use it can
+// take (op 47's rows), This module, every module of its type on this station (the
+// original's key G) and every module of its type on all the player's stations. Other
+// module types are never changed. The right-click menu ("menu") lists each choice with
+// the type name; the inspector ("pane") has a row of three short buttons per use, the full
+// text in their tooltips, so it fits the pane.
+void drawUseChoices(
+    const game::Game &game,
+    const UiState &ui,
+    Intents &out,
+    const std::vector<q::ModuleInfo> &modules,
+    std::size_t anchor,
+    const char *where) {
+  const auto placed = q::placedModule(game, ui.station, anchor);
+  if (!placed || placed->allowedUses.empty() || placed->id >= modules.size())
+    return;
+  const bool pane = std::string(where) == "pane";
+  const std::string &type = modules[placed->id].name;
+  struct Scope {
+    UseScope scope;
+    const char *shortLabel;
+    std::string label;
+  };
+  const Scope scopes[] = {
+      {UseScope::kModule, "This module", "This module"},
+      {UseScope::kStation, "This station", "All " + type + " modules on this station"},
+      {UseScope::kAllStations, "All stations", "All " + type + " modules (every station)"}};
+  for (const auto use : placed->allowedUses) {
+    imgui::text(q::useName(placed->id, use) + ":");
+    if (!pane)
+      ImGui::Indent();
+    for (const auto &scope : scopes) {
+      const std::string id =
+          "##" + std::string(where) + ":" + std::to_string(static_cast<unsigned>(use));
+      bool pressed = false;
+      if (pane) {
+        if (scope.scope != UseScope::kModule)
+          ImGui::SameLine();
+        else
+          ImGui::Indent();
+        pressed = imgui::button(scope.shortLabel + id);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("%s", scope.label.c_str());
+        if (scope.scope == UseScope::kAllStations)
+          ImGui::Unindent();
+      } else {
+        pressed = imgui::selectable(
+            scope.label + id, scope.scope == UseScope::kModule && placed->use == use);
+      }
+      if (!pressed)
+        continue;
+      std::vector<StationAnchor> holding;
+      if (scope.scope == UseScope::kAllStations) {
+        for (const auto &held : q::stationsHolding(game, ui.player, placed->id))
+          holding.push_back({held.station, held.anchor});
+      }
+      add(out, changeUse(ui.player, ui.station, anchor, use, scope.scope, holding));
+    }
+    if (!pane)
+      ImGui::Unindent();
+  }
 }
 
 struct CellRect {
@@ -223,6 +294,7 @@ void drawGrid(
   ImDrawList *draw = ImGui::GetWindowDrawList();
   std::array<CellRect, 144> rects{};
   std::optional<std::size_t> hoveredCell;
+  bool openUseMenu = false;
   if (ImGui::BeginTable("##grid", 12, ImGuiTableFlags_NoSavedSettings)) {
     for (int c = 0; c < 12; ++c)
       ImGui::TableSetupColumn(nullptr, ImGuiTableColumnFlags_WidthFixed, cellPx);
@@ -241,13 +313,8 @@ void drawGrid(
         const bool hovered = ImGui::IsItemHovered();
         const ImVec2 lo = ImGui::GetItemRectMin();
         const ImVec2 hi = ImGui::GetItemRectMax();
-        bool support = false;
-        if (cell.module) {
-          const auto placed = q::placedModule(game, ui.station, *cell.anchor);
-          support = placed && placed->allowedUses.size() != 3;
-        }
         draw->AddRectFilled(
-            ImVec2(lo.x + 1, lo.y + 1), ImVec2(hi.x - 1, hi.y - 1), cellColour(cell, support));
+            ImVec2(lo.x + 1, lo.y + 1), ImVec2(hi.x - 1, hi.y - 1), cellColour(cell));
         if (cell.module && cell.anchor && *cell.anchor == i && *cell.module < modules.size()) {
           draw->PushClipRect(lo, hi, true);
           draw->AddText(
@@ -264,7 +331,15 @@ void drawGrid(
         if (hovered)
           hoveredCell = i;
         if (right) {
-          rotate(ui);
+          // On a placed module that takes a use: select it and open its use menu.
+          if (cell.module && cell.anchor && !q::allowedUses(*cell.module).empty()) {
+            ui.cell = *cell.anchor;
+            ui.module = *cell.module;
+            ui.useMenuCell = *cell.anchor;
+            openUseMenu = true;
+          } else {
+            rotate(ui);
+          }
         } else if (pressed) {
           if (cell.module && cell.anchor) {
             ui.cell = *cell.anchor;
@@ -298,6 +373,13 @@ void drawGrid(
     }
   }
   ImGui::PopStyleVar(2);
+  if (openUseMenu)
+    ImGui::OpenPopup("##usemenu");
+  if (ImGui::BeginPopup("##usemenu")) {
+    if (ui.useMenuCell)
+      drawUseChoices(game, ui, out, modules, *ui.useMenuCell, "menu");
+    ImGui::EndPopup();
+  }
 }
 
 void shiftOnce(
@@ -386,6 +468,21 @@ void drawFootprintPreview(const game::Game &game, const UiState &ui) {
       static_cast<float>(maxRow - minRow + 1) * kPx));
 }
 
+// "Place as": the use a new module of the chosen type is placed with (placeUseFor), set
+// right after placing (LegalAction::use). Shown only for a type that takes a use.
+void drawPlaceAs(UiState &ui, std::size_t module) {
+  const auto uses = q::allowedUses(module);
+  if (uses.empty())
+    return;
+  UseState &pick = uses.size() == 2 ? ui.placeSupportUse : ui.placeUse;
+  imgui::text("Place as:");
+  for (const auto use : uses) {
+    ImGui::SameLine();
+    if (imgui::radio(q::useName(module, use) + "##placeas", pick == use))
+      pick = use;
+  }
+}
+
 void drawInspector(
     const game::Game &game,
     UiState &ui,
@@ -414,6 +511,7 @@ void drawInspector(
     imgui::notPorted("Needs");
   imgui::text(std::string("Rotation ") + rotationName(ui.rotation));
   drawFootprintPreview(game, ui);
+  drawPlaceAs(ui, info.id);
 
   // The placed module at ui.cell, when it is of this type.
   if (ui.cell >= cells.size() || !cells[ui.cell].module || cells[ui.cell].anchor != ui.cell ||
@@ -423,44 +521,13 @@ void drawInspector(
   if (!placed)
     return;
   ImGui::Separator();
-  const bool supportModule = placed->allowedUses.size() == 2;
-  imgui::text(std::string("Placed, ") + useName(placed->use, supportModule));
-  if (placed->allowedUses.size() < 2)
-    return; // Command, Logistics and the like have no use choice
-  for (const auto use : placed->allowedUses) {
-    const bool chosen = ui.use == use;
-    if (chosen)
-      ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    if (imgui::button(std::string("Use: ") + useName(use, supportModule)))
-      ui.use = use;
-    if (chosen)
-      ImGui::PopStyleColor();
-    ImGui::SameLine();
+  // A module with no use (Command, Logistics, connectors and the like) is just "Placed".
+  if (placed->allowedUses.empty()) {
+    imgui::text("Placed");
+    return;
   }
-  ImGui::NewLine();
-  struct Scope {
-    const char *label;
-    UseScope scope;
-    std::string caption;
-  };
-  const Scope scopes[] = {
-      {"Scope: module", UseScope::kModule, "This module"},
-      {"Scope: station", UseScope::kStation, "All " + info.name + " on this station"},
-      {"Scope: all stations", UseScope::kAllStations, "All " + info.name + " on all my stations"}};
-  for (const auto &scope : scopes) {
-    if (imgui::selectable(scope.label, ui.useScope == scope.scope))
-      ui.useScope = scope.scope;
-    ImGui::SameLine(150.0f);
-    imgui::text(scope.caption);
-  }
-  if (imgui::button("Apply")) {
-    std::vector<StationAnchor> holding;
-    if (ui.useScope == UseScope::kAllStations) {
-      for (const auto &held : q::stationsHolding(game, ui.player, info.id))
-        holding.push_back({held.station, held.anchor});
-    }
-    add(out, changeUse(ui.player, ui.station, ui.cell, ui.use, ui.useScope, holding));
-  }
+  imgui::text("Placed, " + q::useName(placed->id, placed->use));
+  drawUseChoices(game, ui, out, modules, ui.cell, "pane");
 }
 
 void drawNewStationModal(const game::Game &game, UiState &ui, Intents &out) {

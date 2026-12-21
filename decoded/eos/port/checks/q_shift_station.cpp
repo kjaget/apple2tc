@@ -118,7 +118,7 @@ void check_shift_right() {
   use.player = 0;
   use.subject = 0;
   use.target = 41; // the support anchored at (3, 4) is now at (3, 5)
-  use.use = eos::game::construction::UseState::kCommerce;
+  use.use = eos::game::construction::UseState::kResearch; // Support (state 0)
   EOS_REQUIRE(controller.process(Command{use}));
 
   // Save and load keep the shifted bytes.

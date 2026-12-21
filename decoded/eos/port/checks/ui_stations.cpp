@@ -1,9 +1,10 @@
 // Top bar, tab bar and Station Builder, headless (P11 T9).
 #include <algorithm>
 #include <cstddef>
-#include <iterator>
 #include <iostream>
+#include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../app/GameSession.hpp"
@@ -84,6 +85,19 @@ struct Fixture {
     frame();
     ImGui::GetIO().AddKeyEvent(key, false);
     frame();
+  }
+
+  // A right click on the widget drawn in the last frame: move, press, release, one frame each.
+  void rightClick(const std::string &label) {
+    ImVec2 lo, hi;
+    EOS_REQUIRE(headless.bounds(label, lo, hi));
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
+    frame();
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+    frame();
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+    frames(2);
   }
 
   template <typename Change>
@@ -217,26 +231,95 @@ void check_place_and_use() {
   EOS_REQUIRE(f.click("cell:52"));
   EOS_REQUIRE(f.ui.cell == 52 && f.ui.module == 0);
 
+  // The Command module has no use: just "Placed", no use choices.
+  EOS_REQUIRE(f.headless.drawn("Placed") && !f.headless.drawn("Placed, Research"));
+  EOS_REQUIRE(!f.headless.drawn("This module##pane:0") && !f.headless.drawn("Place as:"));
+
   // Support for the commerce use: Logistics and Station Power (the Command is placed).
   f.command(place(0, 1, 4, 6, 0));
   f.command(place(0, 2, 3, 4, 3));
-  // A commerce module placed the same way starts Inactive; Use: Commerce + Apply.
-  const auto spot = f.placeByClicks(9);
-  EOS_REQUIRE(f.ui.cell == spot);
-  grid = q::grid(f.game(), 0);
-  EOS_REQUIRE(grid[spot].use == UseState::kInactive);
-  EOS_REQUIRE(f.click("cell:" + std::to_string(spot)));
+  // A commerce module is placed with the "Place as" pick, Commerce by default: no Apply.
+  f.ui.module = 9;
+  f.frames(2);
+  EOS_REQUIRE(f.headless.drawn("Place as:"));
   EOS_REQUIRE(
-      f.headless.drawn("Use: Commerce") && f.headless.drawn("Use: Research") &&
-      f.headless.drawn("Use: Inactive"));
-  EOS_REQUIRE(f.click("Use: Commerce"));
-  EOS_REQUIRE(f.click("Apply"));
-  EOS_REQUIRE(f.ui.status.empty());
+      f.headless.drawn("Research##placeas") && f.headless.drawn("Commerce##placeas") &&
+      f.headless.drawn("Inactive##placeas"));
+  const auto spot = f.placeByClicks(9);
+  EOS_REQUIRE(f.ui.cell == spot && f.ui.status.empty());
   EOS_REQUIRE(q::grid(f.game(), 0)[spot].use == UseState::kCommerce);
   EOS_REQUIRE(q::commerceRows(f.game(), 0)[0].count == 1);
-  // The Command module has no use choice.
-  EOS_REQUIRE(f.click("cell:52"));
-  EOS_REQUIRE(!f.headless.drawn("Use: Commerce"));
+  EOS_REQUIRE(f.click("cell:" + std::to_string(spot)));
+  EOS_REQUIRE(f.headless.drawn("Placed, Commerce"));
+  // The inspector's choices for a placed module: use x scope.
+  EOS_REQUIRE(
+      f.headless.drawn("Research:") && f.headless.drawn("Commerce:") &&
+      f.headless.drawn("Inactive:"));
+  EOS_REQUIRE(f.headless.drawn("This station##pane:0"));
+  EOS_REQUIRE(f.headless.drawn("All stations##pane:2"));
+  EOS_REQUIRE(f.click("This module##pane:0"));
+  EOS_REQUIRE(f.ui.status.empty());
+  EOS_REQUIRE(q::grid(f.game(), 0)[spot].use == UseState::kResearch);
+  EOS_REQUIRE(f.headless.drawn("Placed, Research"));
+
+  // "Place as Inactive" places the original's way.
+  EOS_REQUIRE(f.click("Inactive##placeas"));
+  EOS_REQUIRE(f.ui.placeUse == UseState::kInactive);
+  const auto second = f.placeByClicks(9);
+  EOS_REQUIRE(q::grid(f.game(), 0)[second].use == UseState::kInactive);
+}
+
+// Playtest bug: Use: Support + Apply on a just-placed support module "did nothing". The
+// activation was refused (no Command and Logistics on the station, or too little supply,
+// construction.md R4) and the status line only said "The game refused this action." It
+// now gives op 48's reason, at placement and on a later change.
+void check_support_activation_reason() {
+  Fixture f(0);
+  f.edit(setCash);
+  // Station Power alone, placed as Support where kThreeCenters puts it.
+  EOS_REQUIRE(f.ui.placeSupportUse == UseState::kResearch);
+  const std::size_t power = 76;
+  f.ui.module = 2;
+  f.ui.rotation = eos::game::construction::Rotation::kQuarter;
+  EOS_REQUIRE(f.click("cell:76"));
+  EOS_REQUIRE(q::grid(f.game(), 0)[power].module == 2);
+  EOS_REQUIRE(q::grid(f.game(), 0)[power].use == UseState::kInactive);
+  EOS_REQUIRE(f.ui.status == "Placed; Did not activate.. Need to place Command and Logistic Mods");
+  EOS_REQUIRE(f.click("cell:" + std::to_string(power)));
+  EOS_REQUIRE(f.headless.drawn("Placed, Inactive"));
+  EOS_REQUIRE(f.headless.drawn("Support:") && !f.headless.drawn("Commerce:"));
+  EOS_REQUIRE(f.click("This module##pane:0"));
+  EOS_REQUIRE(
+      f.ui.status ==
+      "Not changed on E 100: Did not activate.. Need to place Command and Logistic Mods");
+  // With the Command and Logistics placed the same choice turns it on and shows Support.
+  f.command(place(0, 8, 5, 3, 0)); // Long Connector (5,3), down to the Station Power
+  f.command(place(0, 0, 5, 1, 0)); // Command
+  f.command(place(0, 1, 6, 3, 1)); // Logistics
+  EOS_REQUIRE(f.click("cell:76"));
+  EOS_REQUIRE(f.click("This module##pane:0"));
+  EOS_REQUIRE(f.ui.status.empty());
+  EOS_REQUIRE(q::grid(f.game(), 0)[power].use == UseState::kResearch);
+  EOS_REQUIRE(f.headless.drawn("Placed, Support"));
+  // A Life A (Pwr 5) placed as Support is now on at once, without an Apply step.
+  f.ui.module = 3;
+  f.ui.rotation = eos::game::construction::Rotation::kQuarter;
+  EOS_REQUIRE(f.click("cell:51"));
+  EOS_REQUIRE(q::grid(f.game(), 0)[51].module == 3);
+  EOS_REQUIRE(f.ui.status.empty());
+  EOS_REQUIRE(q::grid(f.game(), 0)[51].use == UseState::kResearch);
+  EOS_REQUIRE(f.headless.drawn("Placed, Support"));
+
+  // Playtest: the Long Connector showed "Placed, Research". It takes no use: "Placed" only.
+  EOS_REQUIRE(f.click("cell:63"));
+  EOS_REQUIRE(f.ui.module == 8 && f.ui.cell == 63);
+  EOS_REQUIRE(f.headless.drawn("Placed") && !f.headless.drawn("Placed, Research"));
+  EOS_REQUIRE(!f.headless.drawn("This module##pane:0") && !f.headless.drawn("Research:"));
+  EOS_REQUIRE(!f.headless.drawn("Place as:"));
+  // A right click on it opens no use menu (it rotates the placement instead).
+  const auto rotation = f.ui.rotation;
+  f.rightClick("cell:63");
+  EOS_REQUIRE(!f.headless.drawn("This module##menu:0") && f.ui.rotation != rotation);
 }
 
 // The grid draws one small triangle per connection point, inside the cell it leaves from,
@@ -500,29 +583,63 @@ void check_use_scopes() {
   auto research = [&] { return q::researchRows(f.game(), 0)[3].count; };
   EOS_REQUIRE(commerce() == 0 && research() == 0);
 
+  // The modules of other types, which no choice below may change.
+  auto others = [&](std::size_t station) {
+    std::vector<std::pair<std::size_t, UseState>> result;
+    const auto cells = q::grid(f.game(), station);
+    for (std::size_t i = 0; i < cells.size(); ++i) {
+      if (cells[i].module && *cells[i].module != 13 && cells[i].anchor == i)
+        result.emplace_back(i, cells[i].use);
+    }
+    return result;
+  };
+  const auto othersA = others(0);
+  const auto othersB = others(b);
+  EOS_REQUIRE(othersA.size() == 8 && othersB.size() == 7);
+
+  // Right click: the use menu, labelled with the type name.
   f.ui.station = 0;
-  EOS_REQUIRE(f.click("cell:" + std::to_string(anchors[0])));
+  f.frames(2);
+  f.rightClick("cell:" + std::to_string(anchors[0]));
   EOS_REQUIRE(f.ui.module && *f.ui.module == 13 && f.ui.cell == anchors[0]);
   EOS_REQUIRE(
-      f.headless.drawn("Scope: module") && f.headless.drawn("Scope: station") &&
-      f.headless.drawn("Scope: all stations"));
-
-  EOS_REQUIRE(f.click("Scope: module"));
-  EOS_REQUIRE(f.click("Use: Commerce"));
-  EOS_REQUIRE(f.click("Apply"));
+      f.headless.drawn("This module##menu:1") &&
+      f.headless.drawn("All Weather Center modules on this station##menu:1") &&
+      f.headless.drawn("All Weather Center modules (every station)##menu:1"));
+  EOS_REQUIRE(f.headless.drawn("This module##menu:0") && f.headless.drawn("This module##menu:2"));
+  EOS_REQUIRE(f.click("This module##menu:1"));
   EOS_REQUIRE(f.ui.status.empty());
   EOS_REQUIRE(commerce() == 1 && countUse(f, 0, UseState::kCommerce) == 1);
+  EOS_REQUIRE(q::grid(f.game(), 0)[anchors[0]].use == UseState::kCommerce);
+  EOS_REQUIRE(f.headless.drawn("Placed, Commerce")); // the inspector follows
+  EOS_REQUIRE(!f.headless.drawn("This module##menu:1")); // the menu closed
+  EOS_REQUIRE(others(0) == othersA && others(b) == othersB);
 
-  EOS_REQUIRE(f.click("Scope: station"));
-  EOS_REQUIRE(f.click("Apply"));
+  f.rightClick("cell:" + std::to_string(anchors[1]));
+  EOS_REQUIRE(f.ui.cell == anchors[1]);
+  EOS_REQUIRE(f.click("All Weather Center modules on this station##menu:1"));
   EOS_REQUIRE(commerce() == 3 && countUse(f, 0, UseState::kCommerce) == 3);
   EOS_REQUIRE(countUse(f, b, UseState::kInactive) == 1);
+  EOS_REQUIRE(others(0) == othersA && others(b) == othersB);
 
-  EOS_REQUIRE(f.click("Scope: all stations"));
-  EOS_REQUIRE(f.click("Use: Research"));
-  EOS_REQUIRE(f.click("Apply"));
+  // Left click: the same choices in the inspector pane.
+  EOS_REQUIRE(f.click("cell:" + std::to_string(anchors[2])));
+  EOS_REQUIRE(f.headless.drawn("Placed, Commerce"));
+  EOS_REQUIRE(f.click("All stations##pane:0"));
+  EOS_REQUIRE(f.ui.status.empty());
   EOS_REQUIRE(commerce() == 0 && research() == 4);
   EOS_REQUIRE(countUse(f, 0, UseState::kResearch) == 3 && countUse(f, b, UseState::kResearch) == 1);
+  EOS_REQUIRE(f.headless.drawn("Placed, Research"));
+  EOS_REQUIRE(others(0) == othersA && others(b) == othersB);
+
+  // The pane's last choice lies inside the pane (it is clickable without scrolling).
+  ImVec2 lo, hi;
+  EOS_REQUIRE(f.headless.bounds("This module##pane:2", lo, hi));
+  EOS_REQUIRE(hi.y <= ImGui::GetIO().DisplaySize.y - 28.0f);
+  EOS_REQUIRE(f.click("This module##pane:2"));
+  EOS_REQUIRE(countUse(f, 0, UseState::kInactive) == 1 && research() == 3);
+  EOS_REQUIRE(f.headless.drawn("Placed, Inactive"));
+  EOS_REQUIRE(others(0) == othersA && others(b) == othersB);
 }
 
 void check_shift() {
@@ -588,6 +705,7 @@ void check_next_quarter_and_tabs() {
 } // namespace
 
 int main() {
+  check_support_activation_reason();
   check_place_and_use();
   check_connection_triangles();
   check_preview_geometry();

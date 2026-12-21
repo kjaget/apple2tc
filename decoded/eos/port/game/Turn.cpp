@@ -309,11 +309,20 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
         command.rotation = action.rotation;
         command.plan = planFor(state, action.module);
         command.use_ready_stock = action.flag;
+        if (static_cast<unsigned>(action.use) > 2)
+          return false;
         const auto result =
             service.place(station, {player.cash, player.ready_stock(action.module)}, command);
         if (!result) return false;
         player.cash = result.cash;
         player.set_ready_stock(action.module, result.ready_stock);
+        // Op 41 places the module Inactive and op 47 ("Use for:") then sets the use the
+        // player picks; a refused activation (op 48, "Did not activate..") leaves it
+        // placed and Inactive (construction.md R2, R4; scenes-construction.md 47-48).
+        // `use` is that pick, made before placing; kInactive is the original's default.
+        if (action.use != construction::UseState::kInactive &&
+            construction::use_allowed(action.module, action.use))
+          (void)service.set_use_state(station, {result.placed_anchor, action.use, false});
       } else {
         if (action.target >= 144 || static_cast<unsigned>(action.use) > 2 ||
             !station.cells[action.target].placed) return false;
@@ -930,6 +939,47 @@ bool Game::chooseClass(const ChooseClass &command) {
 
 CommandCheck Game::checkDeliver(const Deliver &command) const {
   return planDelivery(state_, isPlayerTurn(command.player), command).check;
+}
+
+// The refusal texts are op 48's: "Did not " + verb ($6E: 2 activate, 3 deactivate) and the
+// lines of table $DE5A for the reason $6D (construction.md section 4: 3 "Need to place
+// Command and Logistic Mods", 6-8 "You need more Life/GGym/Pwr modules to activate it",
+// 9-11 "You need Life/GGym/Pwr modules in the station"; strings.tsv d1 0A 0E C9).
+CommandCheck Game::checkChangeUse(const LegalAction &action) const {
+  if (action.kind != LegalActionKind::kChangeModuleUse)
+    return refuse("Not a use change"); // port text
+  if (!isPlayerTurn(action.player))
+    return refuse(kNotYourTurn);
+  if (!stationOf(state_, action.player, action.subject))
+    return refuse(kNoStation);
+  construction::Station station;
+  if (!stationFromState(state_, state_.stations[action.subject], station) ||
+      action.target >= station.cells.size() || !station.cells[action.target].placed)
+    return refuse("No module there"); // port text
+  const auto anchor = station.cells[action.target].placed->anchor_index;
+  if (!construction::use_allowed(station.anchors[anchor].definition_id, action.use))
+    return refuse("This module has no such use"); // port text
+  const bool activate = action.use != construction::UseState::kInactive;
+  const std::string verb = activate ? "Did not activate.. " : "Did not deactivate.. ";
+  const auto result =
+      construction::ConstructionService{}.set_use_state(station, {anchor, action.use, action.flag});
+  switch (result.error) {
+  case construction::ConstructionError::kNone:
+    return {};
+  case construction::ConstructionError::kInactiveSupport:
+    return refuse(verb + "Need to place Command and Logistic Mods");
+  case construction::ConstructionError::kInsufficientSupply: {
+    const char *field = result.field == construction::SupportField::kPower ? "Pwr"
+        : result.field == construction::SupportField::kGalleyGym           ? "GGym"
+                                                                           : "Life";
+    return refuse(
+        verb +
+        (activate ? std::string("You need more ") + field + " modules to activate it"
+                  : std::string("You need ") + field + " modules in the station"));
+  }
+  default:
+    return refuse(verb.substr(0, verb.size() - 1));
+  }
 }
 
 bool Game::deliver(const Deliver &command) {

@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "../game/queries/Finance.hpp"
+#include "../game/queries/Modules.hpp"
 
 namespace eos::app {
 namespace {
@@ -69,8 +70,13 @@ std::string reasonFor(const game::Game &game, const game::Command &command) {
       reason = "It is not your turn.";
     else
       reason = kGenericReason;
-    if (action->kind == LegalActionKind::kChangeModuleUse)
+    if (action->kind == LegalActionKind::kChangeModuleUse) {
+      // The game state is unchanged by the refusal, so the check names its cause.
+      const auto check = game.checkChangeUse(*action);
+      if (game.isPlayerTurn(action->player) && !check.allowed)
+        reason = check.reason;
       return "Not changed on " + stationLabel(game, action->subject) + ": " + reason;
+    }
     return reason;
   }
   if (std::holds_alternative<game::NextQuarter>(command))
@@ -78,6 +84,26 @@ std::string reasonFor(const game::Game &game, const game::Command &command) {
   if (std::holds_alternative<game::SetupGame>(command))
     return "The game cannot start with these players.";
   return kGenericReason;
+}
+
+// After a module was placed with a use (LegalAction::use): empty when the module took it,
+// else why not, as a use change of the placed module now would be refused.
+std::string placementNote(const game::Game &game, const game::Command &command) {
+  const auto *action = std::get_if<LegalAction>(&command);
+  if (action == nullptr || action->kind != LegalActionKind::kPlaceModule ||
+      action->use == game::construction::UseState::kInactive ||
+      !game::construction::use_allowed(action->module, action->use))
+    return {};
+  const auto cell = action->row * game::construction::kGridWidth + action->column;
+  const auto placed = game::queries::placedModule(game, action->subject, cell);
+  if (!placed || placed->use == action->use)
+    return {};
+  LegalAction change = *action;
+  change.kind = LegalActionKind::kChangeModuleUse;
+  change.target = cell;
+  change.flag = false;
+  const auto check = game.checkChangeUse(change);
+  return "Placed; " + (check.allowed ? std::string(kGenericReason) : check.reason);
 }
 
 } // namespace
@@ -97,7 +123,7 @@ Outcome GameSession::apply(const Intent &intent) {
           if (controller_.process(value)) {
             return {
                 true,
-                {},
+                placementNote(game(), value),
                 std::holds_alternative<game::NextQuarter>(value) ? IntentKind::kNextQuarter
                                                                  : IntentKind::kCommand};
           }

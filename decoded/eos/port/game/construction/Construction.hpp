@@ -105,6 +105,23 @@ inline constexpr std::array<ModuleRoleRow, 15> kModuleRoleTable{{
   return 0;
 }
 
+// Whether a module of the type can be set to the use state (construction.md R4 and
+// scenes-construction.md section 47, the op 47 "Use for:" rows by $DA8A): kind 2 offers
+// Research (state 0), Commerce (1) and Inactive (2); kind 1 offers Support and Inactive,
+// Support being state 0 and Inactive cell 1 mapped to state 2 at $DC8D, so state 1 is never
+// stored for it; kind 0 (Command, Logistics, connectors, cargo and the rest) has no state
+// of its own: it keeps the 0 written at placement (R2), which counts as active, and op 47
+// offers it one row (slot 7 1x1) that selects state 0 again, a change with no effect.
+[[nodiscard]] inline bool use_allowed(std::size_t module, UseState state) noexcept {
+  switch (use_kind(module)) {
+  case 2:
+    return state == UseState::kResearch || state == UseState::kCommerce ||
+        state == UseState::kInactive;
+  default:
+    return state == UseState::kResearch || (use_kind(module) == 1 && state == UseState::kInactive);
+  }
+}
+
 struct ModulePlan {
   std::uint8_t id{};
   ModuleRole role{ModuleRole::kNone};
@@ -224,15 +241,23 @@ struct ConstructionFunds {
   [[nodiscard]] bool can_afford(eos::model::Megacredits price) const noexcept;
 };
 
+// A use change of the module `anchor`, or with `all_of_type` of every module of its type on
+// the station (the original's key G, construction.md R4). Refused (kInvalidModule) when the
+// type cannot take the state (use_allowed); the station is unchanged on any refusal.
 struct StateChangeCommand {
   std::size_t anchor{};
   UseState state{UseState::kInactive};
   bool all_of_type{};
 };
 
+// The support total a use change ran short of (construction.md R4: message 6 + field on
+// activation, 9 + field on deactivation; 0 Life, 1 GGym, 2 Power).
+enum class SupportField : std::uint8_t { kLife, kGalleyGym, kPower };
+
 struct StateChangeResult {
   ConstructionError error{ConstructionError::kNone};
   std::size_t changed{};
+  SupportField field{SupportField::kLife}; // set with kInsufficientSupply
   [[nodiscard]] explicit operator bool() const noexcept {
     return error == ConstructionError::kNone;
   }

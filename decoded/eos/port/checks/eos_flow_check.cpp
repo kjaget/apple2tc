@@ -23,7 +23,7 @@ using eos::game::PlayerSetup;
 
 // Each action spells out all operands used by its rule:
 // place player station module row column rotation ready-stock
-// use player station cell inactive|commerce|research all-of-type
+// use player station cell inactive|commerce|research|support all-of-type
 // bank player deposit|withdraw|pay-loan|make-loan ticks
 // trade player recipient ticks; probe player world body quarters
 // mission player flight module; charge player module ticks increase
@@ -51,7 +51,7 @@ bool readAction(std::istringstream &fields, LegalAction &action) {
       action.use = eos::game::construction::UseState::kInactive;
     else if (use == "commerce")
       action.use = eos::game::construction::UseState::kCommerce;
-    else if (use == "research")
+    else if (use == "research" || use == "support") // state 0 (construction.md R4)
       action.use = eos::game::construction::UseState::kResearch;
     else
       return false;
