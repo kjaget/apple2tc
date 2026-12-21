@@ -144,6 +144,32 @@ advertise(std::size_t player, std::size_t activity, std::size_t kind) {
   return game::Command{game::Advertise{player, activity, kind}};
 }
 
+[[nodiscard]] inline game::Command
+chooseClass(std::size_t player, std::size_t station, std::uint8_t classCode) {
+  return game::Command{game::ChooseClass{player, station, classCode}};
+}
+
+[[nodiscard]] inline game::Command
+deliver(std::size_t player, std::size_t station, std::size_t module, bool fromReadyStock) {
+  return game::Command{game::Deliver{player, station, module, fromReadyStock}};
+}
+
+// Moves an incomplete advanced station: `body` is the location slot, `planet` the world.
+[[nodiscard]] inline game::Command
+moveStation(std::size_t player, std::size_t station, std::size_t planet, std::uint8_t body) {
+  game::MoveStation move;
+  move.player = player;
+  move.station = station;
+  move.location = body;
+  move.planet = static_cast<std::uint8_t>(planet);
+  return game::Command{move};
+}
+
+[[nodiscard]] inline game::Command
+launchCargoliner(std::size_t player, std::size_t station, std::size_t planet, std::size_t body) {
+  return game::Command{game::LaunchCargoliner{player, station, planet, body}};
+}
+
 // `option` is LaunchTarget::option (the ETA).
 [[nodiscard]] inline game::Command
 launchProbe(std::size_t player, std::size_t planet, std::size_t body, std::uint8_t option) {
