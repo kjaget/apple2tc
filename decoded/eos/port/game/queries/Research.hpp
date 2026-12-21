@@ -21,9 +21,10 @@ struct ResearchRow {
   // Modules in research x operating cost (the cost the next settlement charges,
   // turn.md 4.3 step 12; a sponsored technology refunds it, which is not read here).
   eos::model::Megacredits totalOp{};
-  // Enhancements and breakthroughs earned (+$156+2m, +$17E+2m) and the sponsor flag
-  // (technology byte +$2D, op 59): the port's settlement does not roll or assign them
-  // (research rolls and sponsors are not ported), so they are empty.
+  // Enhancements and Breakthroughs rolled by the last settlement (+$156+2m, +$17E+2m;
+  // turn.md 4.3 step 9, activities.md R12 `$84`, `$86`). Always set; optional only for
+  // the screen's "--" convention. The sponsor flag (technology byte +$2D, op 59) is not
+  // assigned by the port's settlement (sponsors are not ported), so it is empty.
   std::optional<std::uint16_t> enhancements;
   std::optional<std::uint16_t> breakthroughs;
   // The research goal of the player for the type: 1 Enhancements, 2 Breakthroughs

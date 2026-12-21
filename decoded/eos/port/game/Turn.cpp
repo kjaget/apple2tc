@@ -166,7 +166,10 @@ bool updateCounts(GameState &state) {
   for (std::size_t p = 0; p < 4; ++p) {
     for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
       state.players[p].set_module_count(m, counts[p][m]);
-      state.players[p].set_research_count(m, research[p][m]);
+      // The research table holds the commerce types only; its other indexes alias the
+      // ready stock and the last-quarter research table (Player::kResearchCountOffset).
+      if (Player::has_commerce_tables(m))
+        state.players[p].set_research_count(m, research[p][m]);
     }
   }
   return true;
@@ -433,8 +436,33 @@ bool Game::runSettlement() {
     target.research_goal = source.flags_opaque;
     for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
       target.module_count[m] = source.module_count(m);
+      if (!Player::has_commerce_tables(m))
+        continue;
       target.research_count[m] = source.research_count(m);
+      target.research_count_prev[m] = source.research_count_prev(m);
+      target.enhancements[m] = source.enhancements(m);
+      target.breakthroughs[m] = source.breakthroughs(m);
     }
+  }
+  for (std::size_t t = 0; t < state_.technologies.size(); ++t) {
+    const auto &source = state_.technologies[t];
+    auto &target = settlement.technologies[t];
+    target.value_now = source.value_a_opaque;
+    target.value_prev = source.value_b_opaque;
+    target.factor = source.growth_factor();
+    target.weight = source.weight_placeholder_opaque;
+    target.sponsor = source.const_64;
+    target.spread = source.byte_2e_opaque;
+    target.letter = source.level_letter_opaque;
+    target.progress = source.pad_34;
+    target.level_number = source.level_number_opaque;
+    target.linked = source.ids_opaque;
+  }
+  for (const auto &station : state_.stations) {
+    if (station.metadata.size() != constants::kStationMetadataSize || station.owner() >= 4)
+      continue;
+    settlement.stations.push_back(
+        {station.owner(), station.station_class(), station.planet_byte()});
   }
   StateRng rng(state_);
   if (!settlement::SettlementService{}.settleQuarter(settlement, rng).ok()) {
@@ -452,8 +480,24 @@ bool Game::runSettlement() {
     target.flags_opaque = source.research_goal;
     for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
       target.set_module_count(m, source.module_count[m]);
+      if (!Player::has_commerce_tables(m))
+        continue;
       target.set_research_count(m, source.research_count[m]);
+      target.set_research_count_prev(m, source.research_count_prev[m]);
+      target.set_enhancements(m, source.enhancements[m]);
+      target.set_breakthroughs(m, source.breakthroughs[m]);
     }
+  }
+  for (std::size_t t = 0; t < state_.technologies.size(); ++t) {
+    const auto &source = settlement.technologies[t];
+    auto &target = state_.technologies[t];
+    target.value_a_opaque = source.value_now;
+    target.value_b_opaque = source.value_prev;
+    target.set_growth_factor(source.factor);
+    target.const_64 = source.sponsor;
+    target.level_letter_opaque = source.letter;
+    target.pad_34 = source.progress;
+    target.level_number_opaque = source.level_number;
   }
   // Settlement steps 1 and 2 ($E133, $E1B0; turn.md 4.3): $920C = 1, then +1 per
   // station of class >= $20 with bit 3 (TransBase), for every player.

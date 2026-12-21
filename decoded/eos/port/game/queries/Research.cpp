@@ -19,6 +19,10 @@ std::vector<ResearchRow> researchRows(const Game &game, std::size_t player) {
     row.opCostEach = definition.operating_cost;
     row.totalOp = timesCount(row.opCostEach, row.count);
     row.goal = record.research_goal(m);
+    if (eos::model::Player::has_commerce_tables(m)) {
+      row.enhancements = record.enhancements(m);
+      row.breakthroughs = record.breakthroughs(m);
+    }
     rows.push_back(std::move(row));
   }
   return rows;

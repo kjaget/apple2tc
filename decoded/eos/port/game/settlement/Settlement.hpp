@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 #include "../../model/Megacredits.hpp"
 #include "../../model/PlayerType.hpp"
@@ -20,6 +21,12 @@ struct PlayerSettlementState {
   std::uint16_t mission_points{};
   std::array<std::uint16_t, 40> module_count{}; // unexplained: GAM-24
   std::array<std::uint16_t, 40> research_count{}; // unexplained: GAM-24
+  // Commerce types only (m = 9..28; the other entries stay 0): modules in research at
+  // the last settlement and the Enhancements and Breakthroughs rolled by it (turn.md
+  // 4.3 step 9, player record +$12E/+$156/+$17E + 2m).
+  std::array<std::uint16_t, 40> research_count_prev{}; // unexplained: GAM-24
+  std::array<std::uint16_t, 40> enhancements{}; // unexplained: GAM-24
+  std::array<std::uint16_t, 40> breakthroughs{}; // unexplained: GAM-24
   std::array<std::uint8_t, 20> research_goal{}; // unexplained: GAM-24
   std::uint8_t player_type{};
   // An unused slot (player type 0 in a game with empty slots): no interest
@@ -27,8 +34,45 @@ struct PlayerSettlementState {
   bool empty{};
 };
 
+// The technology record fields the settlement reads and writes (turn.md section 3:
+// +$10 value_now, +$14 value_prev, +$18 growth factor, +$2C weight, +$2D sponsor,
+// +$2E spread of op 55, +$30+p letter, +$34+p progress, +$38+p level number, +$3C the
+// four linked module types, kNoLinkedModule = none).
+struct TechnologySettlementState {
+  std::uint32_t value_now{};
+  std::uint32_t value_prev{};
+  std::uint32_t factor{};
+  std::uint8_t weight{};
+  std::uint8_t sponsor{kNoSponsor};
+  std::uint8_t spread{};
+  std::array<std::uint8_t, 4> letter{'A', 'A', 'A', 'A'};
+  std::array<std::uint8_t, 4> progress{};
+  std::array<std::uint8_t, 4> level_number{};
+  std::array<std::uint8_t, 4> linked{kNoLinkedModule, kNoLinkedModule, kNoLinkedModule,
+                                     kNoLinkedModule};
+
+  static constexpr std::uint8_t kNoSponsor = 100; // turn.md section 3: "100 = none"
+  static constexpr std::uint8_t kNoLinkedModule = 0x64; // activities.md R13
+};
+
+// A station as step 2 sees it: owner, class byte and planet (station header +$0D,
+// +$0A, +$0F).
+struct StationBonusInput {
+  std::uint8_t owner{};
+  std::uint8_t station_class{};
+  std::uint8_t planet{};
+};
+
 struct SettlementState {
   std::array<PlayerSettlementState, 4> players{};
+  std::array<TechnologySettlementState, 16> technologies{};
+  std::vector<StationBonusInput> stations;
+  // $921A growth_base (vars.tsv: u16 added to every re-drawn growth factor, 9970 in
+  // state 271, hypothesis) and $6F (a number below 90, drawn at New Game and redrawn
+  // in step 5; turn.md 4.3 step 5, setup.md R1 step 6).
+  std::uint16_t growth_base{kGrowthBase};
+  std::uint8_t growth_random{};
+  static constexpr std::uint16_t kGrowthBase = 9970;
   std::uint8_t quarter{};
   // Step 11 runs only when the Sponsors flag ($19) is set (turn.md 4.3 step 11).
   bool sponsors_enabled{true};
@@ -73,19 +117,19 @@ inline constexpr std::size_t kSettlementStepCount = 14;
 [[nodiscard]] constexpr RuleStatus statusOf(SettlementStep step) noexcept {
   switch (step) {
   case SettlementStep::kAccounts:
+  case SettlementStep::kStationBonuses:
+  case SettlementStep::kResearchRolls:
+  case SettlementStep::kTechnologyLevels:
     return RuleStatus::kImplemented;
   case SettlementStep::kTechnologies:
-  case SettlementStep::kTechnologyLevels:
   case SettlementStep::kSponsors:
   case SettlementStep::kAdvanceAndDeliveries: // quarter += 1 and draws only
     return RuleStatus::kPlaceholder;
-  case SettlementStep::kStationBonuses:
   case SettlementStep::kColonySupply:
   case SettlementStep::kMissionPoints:
   case SettlementStep::kChargeRanking:
   case SettlementStep::kUsePercent:
   case SettlementStep::kIncome:
-  case SettlementStep::kResearchRolls:
   case SettlementStep::kUpkeep:
   case SettlementStep::kPriceRises:
     return RuleStatus::kBlocked;
@@ -136,9 +180,7 @@ class SettlementService {
   }
 
   [[nodiscard]] eos::model::MoneyError accounts(SettlementState &state);
-  void stationBonuses(SettlementState &) {
-    runMarker(SettlementStep::kStationBonuses);
-  }
+  void stationBonuses(SettlementState &state);
   void colonySupply(SettlementState &) {
     runMarker(SettlementStep::kColonySupply);
   }
@@ -153,9 +195,7 @@ class SettlementService {
     runMarker(SettlementStep::kUsePercent);
   }
   void income(SettlementState &) { runMarker(SettlementStep::kIncome); }
-  void researchRolls(SettlementState &, eos::model::RandomSource &) {
-    runMarker(SettlementStep::kResearchRolls);
-  }
+  void researchRolls(SettlementState &state, eos::model::RandomSource &rng);
   void technologyLevels(SettlementState &state, eos::model::RandomSource &rng);
   void sponsors(SettlementState &state, eos::model::RandomSource &rng);
   void upkeep(SettlementState &, eos::model::RandomSource &) {
