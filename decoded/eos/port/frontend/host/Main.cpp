@@ -1,7 +1,8 @@
 // The native application: SDL3 window, OpenGL 3.3 core, Dear ImGui (P11 T16).
 // Only this directory includes SDL. The loop forwards events to ImGui (F1-F7
 // and Esc are read by the screens), draws the UiState's screen, applies the
-// intents to the GameSession and runs the transition table.
+// intents to the GameSession and runs the transition table. Each frame is paced
+// (FramePacer below) so the loop never renders uncapped.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 
@@ -48,6 +49,56 @@ void loadFrom(eos::app::GameSession &session, fe::UiState &ui, const std::string
   fe::afterOutcome(ui, outcome, session.game());
 }
 
+// Frame pacing. Without it the loop renders as fast as the GPU accepts frames.
+// Under WSL2/WSLg the OpenGL driver is Mesa's d3d12 over the Windows driver,
+// where SDL_GL_SetSwapInterval fails (measured: interval 0, ~500 frames/s on
+// the Title screen), and a long uncapped run ended in a GPU timeout ("D3D12:
+// Removing device"). So the loop always caps itself: at the display refresh
+// rate when vsync is unavailable, and a little above it when vsync is on (a
+// guard for drivers that accept the interval but ignore it).
+class FramePacer {
+public:
+  explicit FramePacer(bool vsync) : vsync_(vsync) {}
+
+  void setRefreshRate(float hz) {
+    if (!(hz >= 30.0f && hz <= 500.0f))
+      hz = 60.0f;
+    const float cap = vsync_ ? hz * 1.25f : hz;
+    period_ = static_cast<Uint64>(1e9 / static_cast<double>(cap));
+  }
+
+  // Call once per frame, after the swap: sleeps until the next frame is due.
+  void wait() {
+    const Uint64 now = SDL_GetTicksNS();
+    if (next_ == 0 || now > next_ + period_) {
+      next_ = now + period_; // first frame, or far behind: start again from now
+      return;
+    }
+    if (now < next_)
+      SDL_DelayPrecise(next_ - now);
+    next_ += period_;
+  }
+
+private:
+  bool vsync_;
+  Uint64 period_ = 1000000000 / 60;
+  Uint64 next_ = 0;
+};
+
+float refreshRateOf(SDL_Window *window) {
+  const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+  return mode != nullptr ? mode->refresh_rate : 0.0f;
+}
+
+// Adaptive vsync first, then plain vsync. True if the driver accepted one.
+bool enableVsync() {
+  if (SDL_GL_SetSwapInterval(-1) || SDL_GL_SetSwapInterval(1))
+    return true;
+  std::fprintf(
+      stderr, "vsync unavailable (%s); capping the frame rate instead\n", SDL_GetError());
+  return false;
+}
+
 } // namespace
 
 int main() {
@@ -78,7 +129,13 @@ int main() {
     return 1;
   }
   SDL_GL_MakeCurrent(window, gl);
-  SDL_GL_SetSwapInterval(1);
+  FramePacer pacer(enableVsync());
+  pacer.setRefreshRate(refreshRateOf(window));
+  // EOS_FRAME_STATS=1 prints the frame rate and draw size once a second.
+  const char *statsEnv = SDL_getenv("EOS_FRAME_STATS");
+  const bool frameStats = statsEnv != nullptr && *statsEnv != '\0' && *statsEnv != '0';
+  Uint64 statsStart = SDL_GetTicksNS();
+  int statsFrames = 0;
 
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
@@ -102,6 +159,8 @@ int main() {
           (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
            event.window.windowID == SDL_GetWindowID(window)))
         running = false;
+      if (event.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED)
+        pacer.setRefreshRate(refreshRateOf(window));
     }
 
     // Files the dialogs chose since the last frame (the callback may run on another thread).
@@ -110,6 +169,13 @@ int main() {
         saveTo(session, ui, chosen->path);
       else
         loadFrom(session, ui, chosen->path);
+    }
+
+    // Minimised or hidden: draw nothing, and sleep until an event (or 100 ms,
+    // so files chosen in a dialog are still picked up).
+    if ((SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) != 0) {
+      SDL_WaitEventTimeout(nullptr, 100);
+      continue;
     }
 
     ImGui_ImplOpenGL3_NewFrame();
@@ -127,6 +193,22 @@ int main() {
     glClear(GL_COLOR_BUFFER_BIT);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     SDL_GL_SwapWindow(window);
+    if (frameStats) {
+      ++statsFrames;
+      const Uint64 now = SDL_GetTicksNS();
+      if (now - statsStart >= 1000000000) {
+        const ImDrawData *drawn = ImGui::GetDrawData();
+        std::fprintf(
+            stderr,
+            "frames/s %d  vertices %d  indices %d  draw lists %d\n",
+            statsFrames,
+            drawn->TotalVtxCount,
+            drawn->TotalIdxCount,
+            drawn->CmdListsCount);
+        statsFrames = 0;
+        statsStart = now;
+      }
+    }
 
     if (!out.list.empty()) {
       const auto outcomes = session.apply(out);
@@ -138,6 +220,7 @@ int main() {
       }
       fe::afterOutcomes(ui, outcomes, session.game());
     }
+    pacer.wait();
   }
 
   ImGui_ImplOpenGL3_Shutdown();
