@@ -1,0 +1,1078 @@
+# P12: close the EOS port gaps (`port-gaps.md`)
+
+Status (2026-12-21): proposal, for review. Not started.
+
+P9-P11 left a table of gaps between the port and the original in
+`decoded/eos/kb/notes/port-gaps.md` (22 rows). This phase closes every row that
+is still a real gap: the blocked and placeholder settlement steps, the computer
+player, the KB unknowns those need, a replay of the original's quarter end so
+the `inferred` steps can become `observed`, and the UI rows. Rows that are not
+worth doing, or that the user has ruled out, are marked out of scope with a
+reason (section 6).
+
+**This plan is for the coordinator and for review. Subagents do not read it.**
+The coordinator gives each subagent section 2, its own task section and the
+format sections its **Reads:** line names.
+
+## 0. What the previous phases found that shapes this one
+
+* The KB already holds most rules. `turn.md` 4.2 (op 5E), 4.3 (all 15 steps)
+  and 4.4 (Mission points) are written from the code; what is missing is
+  narrow: the 22-byte planet entry layout at `+$CC`, op 59's `JSR $DB52`,
+  the exact kind-5 delivery, and the two `computer_station_plans` tables
+  (`turn.md` section 6 "Open").
+* Steps 6 and 12 are no longer blocked by missing state. Since commit
+  57bef31 `SettlementState` has `charge`, `linked`, `sponsor`,
+  `module_prices.op_cost_last` and `module_count` (`Settlement.hpp`). Only
+  `module_count_prev` (+$78+2m, `setup.md` `F078`) is missing.
+* The port's station record is still an opaque byte array that mixes two of
+  the original's records. `model/RecordTypes.hpp` `Station::metadata` is one
+  `$140`-byte array, with the kind-7 header fields (class `+$0A`, owner
+  `+$0D`, arrival `+$0E`, planet `+$0F`, location `+$10`) at the same offsets
+  as the kind-8 body bytes (the original's body `+$0E` fuel, `+$0F`
+  ore/units, `+$10-$13` counters: `turn.md` 4.3 step 3, `storage.md` section
+  3: kind 7 = 20 bytes at `$7C00+20n`, kind 8 = 320 bytes at
+  `$8600+320(n&7)`, copied to `$F460` and `$F280`). T23 of P11 put fuel, ore
+  and counters at port-chosen offsets `0x14-0x19` to avoid the clash. The
+  original splits header and body only because 64K of RAM cannot hold all
+  128 bodies (about 40 KB): the 20-byte headers stay resident, and bodies are
+  paged in eight at a time by op `3F`. That is a hardware limit, not a
+  separation of concerns, so T6 replaces `metadata` with one `Station` struct
+  of named fields (section 3.8, principle 0.1). Step 3 cannot be ported
+  faithfully until then.
+* The kind-7 record index is already the port's station id: player p owns
+  records 32p..32p+31 (`turn.md` intro) and P11 T19 gives a new station the id
+  `32*player + slot` (lowest free slot). T1 confirms it for the news `d` byte.
+* The original's state block layout is fully known (`data/generated/records.hpp`,
+  generated from the disk: mission `$4000`, planets `$4200+$200i` with
+  `map_opaque` = `+$CC..+$1FF`, modules `$5400+$40m`, probes kind 2
+  `$5E00+4n`, technologies `$6200+$40t`, shuttle types kind 4 `$6600+16r`,
+  shuttle missions kind 5 `$6800+20n`, players `$7200+$280p`, station headers
+  `$7C00+20n`, bodies on disk and at `$8600+320(n&7)` when resident). So an
+  importer from an original RAM image is a parse, not a reverse-engineering
+  job (T12). Most of the port's records still follow that layout because
+  they were first written as mirrors of it, but the port model is not
+  required to keep it (principle 0.1): the importer maps each original
+  address to a named port field, and that table is the one place in the
+  port where original offsets live.
+* Root states exist for every mission: `kb/explore-roots.tsv` roots m00-m06
+  are nodes 2-8, `/home/ubuntu/eos/p6-work/x/states/<node>.a2st`, at the
+  Players screen 3A after the mission loads (player types still 0, `$7226` =
+  0, measured). `forces.tsv` rows `last_quarter_*` show that keys W, Return,
+  Return from such a state run a whole quarter end (`D 5E 30 60 62 3F`).
+  `x` run 8713 (states 271 -> 5087) is a natural quarter end with a computer
+  player (`turn.md` section 1).
+* Tools that make a replay possible without new tool code: `a2run --restore
+  --save-state --probe` (a probe `stop` ends the run), `statefile.py peek` and
+  `poke`, `--snapshot-at`. Step entry addresses are in `turn.md` section 2.
+  Op 5E's overlay (d3 `$13`) and op 60's (d3 `$10`) both load at `$E000`, so a
+  stop at a step address must test which part is loaded (T5).
+* The port has no sound and no Apple II drawing since P11 (T17 deleted
+  `app/Session.cpp`, `ui_routes.hpp`, the A2 front end). Rows that name them
+  are stale.
+* Port saves need no compatibility (user decision, 2026-12-21: the user is
+  the only user and saves come from test runs). A task that changes the save
+  layout just changes `state/serialization.cpp`: no major/minor bump, no
+  migration or old-format load path, and any check fixture holding a save
+  is regenerated. This holds until the port is released to others. Checks:
+  `run-checks.sh` names `data vector model rules flow playable-rules queries
+  ui`; `checks/q_*.cpp` and `ui_*.cpp` are globbed into targets.
+
+### 0.1 Principle: port the behaviour, not the 1980s storage
+
+The original's data layout is shaped by a 64K 6502 machine with two
+floppy drives. Many of its choices exist only to fit that machine: records
+split so a small part stays resident while the rest is paged from disk
+(station header and body); overlays loaded over each other at `$E000`;
+fixed-size arrays with free-slot sentinels; ids derived from storage
+position (`32*player + slot`); tables that overlap by index range to save
+bytes (the player's ready-stock and research tables); fields packed into
+bit masks or nibbles (`P<<4 | L`); big-endian or BCD numbers; values kept in
+scratch bytes shared by unrelated routines. The port does not carry these
+forward unless they change what the player sees.
+
+* **Port model records use named, typed fields.** No new offset constants
+  into opaque byte arrays in game, query or UI code. A task that needs a
+  field still inside a `pad_xx` / `*_opaque` array turns it into a named
+  member, splitting the pad around it; bytes nobody names yet stay as
+  `pad_xx` until they are, so imported state round-trips.
+* **Original addresses and offsets live in three places only:** KB notes and
+  rows (as evidence), the data generator (`embed_data.py`, `records.hpp`),
+  and the replay importer/exporter (`checks/replay/OriginalState.cpp`, with
+  its address-to-field table). Code comments may cite them as evidence.
+* **Keep a storage-driven behaviour only when it is observable:** a limit the
+  player can reach (61 news items, 32 stations per player), a value the
+  player sees that depends on the encoding (32-bit wrap, integer division
+  order), a random draw order, or an id the original's data or text uses
+  (the news `d` byte names a station by its record index). Write it as a
+  rule with its evidence, not as a layout. If a paging effect changes
+  results (a write to a body that is not resident is lost, say), the KB
+  records it as a quirk and the task stops and reports, so the user decides
+  whether the port reproduces it.
+* **When unsure whether a choice is behaviour or storage, stop and report**
+  (rule 2.10). Do not copy the layout "to be safe".
+
+Field order in the port's records does not matter. Where an existing port
+record still mirrors the original layout, it may stay so until a task needs
+one of its fields; P12 does not rewrite records it does not touch.
+
+## 1. Tasks at a glance
+
+| Task | What | Model | Needs | Wave |
+| --- | --- | --- | --- | --- |
+| T0 | Baseline: build, all checks, port-gaps row count, root states present | haiku | - | 1 |
+| T1 | KB: Mission points (planet entries at `+$CC`, probe countdown, kind-7 index, quotas) | sonnet | - | 1 |
+| T2 | KB: station header vs body; steps 3, 6, 12 (op 59), 14-15 exactly | sonnet | - | 1 |
+| T3 | KB: computer player op 5E exactly; `computer-plans.tsv` | sonnet | - | 1 |
+| T4 | KB: player record and mission `$3E-$3F` byte rows in `structs.tsv` | sonnet | - | 1 |
+| T5 | Capture of the original's quarter end: `settle_capture.py`, base scenarios, fixture | sonnet | - | 1 |
+| T6 | Port: `Station` as one struct of named fields (replaces `metadata`) | sonnet | T2 | 2 |
+| T7 | Capture: station, Mission-point, delivery and computer-player scenarios | sonnet | T1, T2, T3, T5 | 2 |
+| T8 | Port seed against the root states' generator | sonnet | - | 2 |
+| T9 | Operand inputs: every command operand has a widget | haiku | - | 2 |
+| T10 | Dropped (D2): the news modal stays; T18 closes the row | - | - | - |
+| T11 | Port: settlement plumbing (step files, full `SettlementState`, mapping) | sonnet | T1, T2, T4, T6 | 3 |
+| T12 | Port: `eos-settle-replay` (original state importer, step-by-step compare) | sonnet | T7, T11 | 4 |
+| T13 | Port: steps 6 and 12 with op 59 | sonnet | T12 | 5 (batch A) |
+| T14 | Port: steps 3 and 14-15 (colony supply, kind-5 deliveries); flight values checked against T19 | sonnet | T12, T19 | 5 (batch A) |
+| T15 | Port: step 4 Mission points, news types 3 and 4 | sonnet | T12 | 5 (batch A) |
+| T16 | Port: computer player op 5E | sonnet | T3, T12 | 5 (batch B) |
+| T17 | Port: replay the inferred steps (2, 5, 7-11, 13); fix or keep with reason | sonnet | T12 | 5 (batch B) |
+| T18 | Close: checks, row audit, pointers in `turn.md` | haiku | all | 6 |
+| T19 | Capture: Cargoliner and Explorer flights (launch fuel and quarters, in-flight quarter ends, refuel) | sonnet | T2, T5 | 2 |
+
+At most 3 tasks run at once (memory). Wave 1 runs as batch A (T0, T1, T2)
+and batch B (T3, T4, T5); wave 2 as batch A (T6, T7, T8) and batch B (T9, T19). After each batch the coordinator merges, builds the explicit `eos-*`
+targets, runs `run-checks.sh` (all names) and `tests/run-tests.sh` once.
+
+Shared files. Each task edits only its own rows of `port-gaps.md`, its own
+lines of `statusOf` in `Settlement.hpp` and its own rows of
+`checks/vectors/settlement-known.tsv`. These rows are adjacent, so git may
+report a conflict: the coordinator resolves it by keeping both tasks' lines;
+any other conflict is a stop.
+
+Why these models. T0, T9 and T18 run fixed commands and fill fixed tables:
+haiku. T1-T4 read 6502 code against fixed questions and judge what bytes
+mean; T5, T7 and T19 design emulator runs inside a fixed format (3.2-3.4); T6,
+T11 and T12 are port design inside fixed formats; T13-T17 port rules from
+notes and fix them against the replay; T8 needs judgement on small
+things: sonnet. No task needs opus: every question is fixed here, and an
+open answer leaves one row `blocked` with a reason, which does not change
+the plan.
+
+## 2. Rules (given to every subagent)
+
+1. Work only in your worktree. Stage only the files your task names. Never use
+   `git add -A`, `git add .` or `git commit -a`. Run `git status --short` before
+   committing.
+2. Change files only under `decoded/eos/`. Do not change `tools/`, `tests/`,
+   `lib/` or `include/`, and put no EOS fact there. If a general tool lacks
+   something you need, stop and report; do not work around it in EOS files.
+3. The port stays standalone: no file under `$PORT` may use a path outside
+   `$PORT` at build or check time. KB references in comments are text and
+   allowed. Port code is C++17, `.clang-format` (run `git clang-format` on
+   your staged files only), no `assert(`: checks use `EOS_REQUIRE`.
+4. Python is 3.10 standard library. A script that writes a file writes the
+   same bytes when run twice; run it twice and check `git status` shows no
+   change after the second run.
+5. Every EOS fact you write in code, a KB row or a note has evidence (a
+   `view.py dis` command, a run you made with its command line, a KB note and
+   section, or `file:line`) and a confidence (`observed`, `static`,
+   `inferred`, `hypothesis`). Do not guess a value: leave it out and say so.
+6. Every check your task names must pass after your change. Never delete or
+   weaken an assertion. An expected value may change only where your task
+   says so; give one line of reason per changed value.
+7. Read only the files and sections in your **Reads:** line. Never read
+   `docs/plans/`, `$PORT/UI.md` or `$KB/notes/port-gaps.md` beyond the rows
+   your task names. Facts from elsewhere are copied into your task.
+8. Memory: every cmake, ninja, compiler, check, emulator and generator
+   command runs inside `systemd-run --user --scope -q -p MemoryMax=8G -p
+   MemorySwapMax=0 <command>`. Configure once with `cmake -G Ninja -B
+   cmake-build-debug -DCMAKE_BUILD_TYPE=Debug`, then `ninja -j6 -C
+   cmake-build-debug <targets>` with explicit targets only (list them with
+   `ninja -C cmake-build-debug -t targets all | grep eos-`). Never bare
+   `ninja`. A command that dies with no output has hit the cap: report it,
+   never raise the cap.
+9. Run only the checks your task names: `$PORT/checks/run-checks.sh
+   cmake-build-debug <names>` and `git diff --check`. Never run
+   `tests/run-tests.sh`.
+10. Stop and report instead of improvising when: evidence is missing or
+    conflicts; a choice is not fixed by your task or a format section; you
+    need a file your task does not list; a named check fails for a reason
+    outside your files; a measured result is not what your task expects.
+11. Paths: `$ROOT=/home/ubuntu/eos/apple2tc` (in a worktree, the worktree
+    root); `$PORT=$ROOT/decoded/eos/port`; `$KB=$ROOT/decoded/eos/kb`;
+    `$WORK=/home/ubuntu/eos/p12-work` (scratch, never committed; use
+    `$WORK/t<n>/`); `$A2=/home/ubuntu/eos/apple2tc/cmake-build-release/tools/a2run/a2run`
+    (read-only; do not rebuild it); `$IMG=/home/ubuntu/eos/EOS_Crack` (the
+    three `.dsk` files); root states `/home/ubuntu/eos/p6-work/x/states/<node>.a2st`;
+    memory images for `view.py` in `/home/ubuntu/eos/p*-work/work/<image>.ram`.
+12. Port model, not memory image: records use named, typed fields; never add
+    an offset constant into an opaque byte array in game, query or UI code.
+    Need a field that is still inside a `pad_xx` / `*_opaque` array? Make it
+    a named member and split the pad around it. Original addresses appear
+    only in KB evidence, the data generator and the replay importer's
+    address-to-field table. Keep a layout-driven behaviour (a limit, a wrap,
+    a draw order, an id the original's text uses) only when the player can
+    see it, and write it as a rule with evidence. Old saves need not load:
+    change the save format freely, with no version bump or migration.
+13. Report (under 40 lines): files changed, checks run with their result
+    lines, the counts your task asks for, changed expected values with
+    reasons, the commit hash, anything blocked, and the new text of every
+    `port-gaps.md` row you changed.
+
+## 3. Formats
+
+### 3.1 `port-gaps.md` rows
+
+The table keeps its five columns `route | routine | confidence | evidence |
+gap`. `confidence` is one of `observed`, `inferred`, `hypothesis`,
+`placeholder`, `blocked`, `out of scope`. A task replaces only the rows its
+section names, in place, and keeps their order; a new row goes at the end.
+`gap` says what is still different from the original, or `None.` when
+nothing is. An `out of scope` row's gap starts with `Out of scope:` and
+gives the reason. A row may be `observed` only when `eos-settle-replay`
+(3.6) matches every case for that rule, or a run named in `evidence` shows
+it.
+
+### 3.2 `$KB/analysis/settle-scenarios.tsv` (T5 writes, T7 appends)
+
+Columns: `case	root	pokes	keys	purpose	confidence	evidence`.
+
+* `case`: `[a-z0-9-]+`, unique. Rows in the order they were added.
+* `root`: a root of `explore-roots.tsv` (`m00`..`m06`) or `x:<node>` (a
+  state of `/home/ubuntu/eos/p6-work/x/states`).
+* `pokes`: space-separated `ADDR=HEX` (main RAM, 4 hex digits, bytes in
+  memory order), applied with `statefile.py poke` to the root; `-` for none.
+* `keys`: the keys typed after the pokes, comma-separated names
+  (`W,Return,Return`).
+* `purpose`: which steps the case exercises and how (`steps 7-8: two players
+  with Solar Collectors in commerce at charges 150.0 and 250.0`).
+
+### 3.3 Capture points and ranges
+
+A point is the machine state when the PC first reaches an address, after the
+arming condition. Every step address is armed by the first arrival at
+`$E100` while the part `$10` signature (a byte range chosen by T5, written in
+the header comment of `settle-scenarios.tsv` with its evidence) is loaded.
+
+| point | address | meaning |
+| --- | --- | --- |
+| `nq` | - | the root after the pokes, before the keys |
+| `op30` | `$B7B8` | after the four `5E n` (computer turns) |
+| `s1` .. `s13` | `$E133 $E1B0 $E2E2 $E561 $E5CE $E69F $E794 $E939 $EA84 $EB64 $EC95 $ED46 $EDE7` | entry of step k |
+| `s14` | `$E12B` | `INC $0004` |
+| `s15` | `$EE7A` | entry of step 15 |
+| `end` | `$B74B` | after op 60 and op 30's topic news, before the winner test |
+| `row:<n>` | - | station body n (320 bytes) as the run first read it (op 3F) |
+
+Ranges captured at each point (main RAM, `$D000-$FFFF` from the bank the
+statefile reports in use): `$0000-$00FF`, `$4000-$85FF`, `$8600-$8FFF`,
+`$9200-$92FF`, `$A9B9-$A9BD`, `$E000-$E0FF`, `$F000-$F4FF`.
+
+### 3.4 `$PORT/checks/vectors/settlement-replay.tsv` (written by `settle_capture.py`)
+
+Columns: `case	point	addr	hex	confidence	evidence`.
+
+* Order: cases as in `settle-scenarios.tsv`; points in the order of 3.3
+  (`row:<n>` last, by n); `addr` ascending.
+* `addr`: 4 hex digits, upper case (for `row:<n>`, the offset in the body,
+  `0000-013F`). `hex`: lower case, at most 64 bytes per row.
+* Point `nq`: every nonzero byte of the ranges of 3.3; a run of 16 or more
+  zero bytes is left out, and a byte no row gives is 0.
+* Every other point: only the bytes that differ from the previous point, zero
+  bytes written out.
+* `confidence` is `observed`. `evidence` is the `a2run` command line (with
+  `$A2`, `$IMG` and `$WORK` written as such) on the first row of each
+  (case, point), `-` on the others.
+
+### 3.5 `$PORT/checks/vectors/settlement-known.tsv` (T12 writes; T13-T17 remove or keep rows)
+
+Columns: `case	from	to	addr	name	port	original	reason	owner`. One row
+per differing byte that is known and accepted for now. `owner` is the task
+that must remove it (`T13`..`T17`), or `kept` when the difference stays (the
+`reason` then says why and names the KB evidence). Sorted by case, from,
+addr. At the end of the phase only `kept` rows remain.
+
+### 3.6 `eos-settle-replay` (T12)
+
+`eos-settle-replay --vectors DIR [--case C] [--verbose]`, source
+`checks/settle_replay.cpp` with `checks/replay/OriginalState.{hpp,cpp}`;
+run-checks name `replay` (`"$B/eos-settle-replay" --vectors
+"$port/checks/vectors"`).
+
+For each case it rebuilds the RAM of each point (nq, then each later point's
+changes applied), imports each into a `state::GameState` plus the
+settlement scratch (`$E05C-$E06F` into `SettlementState`), and checks these
+pairs:
+
+| from -> to | port code run |
+| --- | --- |
+| `nq -> op30` | the computer turns (skipped, status `skip`, until T16) |
+| `op30 -> s1` | nothing (an importer check: no byte may differ) |
+| `s<k> -> s<k+1>`, `s14 -> s15` | `SettlementService::runStep(step k)` |
+| `s15 -> end` | step 15 and the op-30 topic news |
+
+It exports the port's result to the RAM layout and compares the addresses
+the importer reads (the "modelled" addresses: a table in
+`OriginalState.cpp`, each with a name like `player1.cash`). A difference is
+`known` if a `settlement-known.tsv` row matches (case, from, to, addr) with
+the same two values, `skip` if the step's `statusOf` is not
+`kImplemented`, else `mismatch`. Output: one line per difference `case from
+to $ADDR name port original status` (with `--verbose`), then `replay: C
+cases, P pairs, M match, K known, S skip, X mismatch`. Exit 1 if X > 0, or
+if a known row matched nothing (a stale row).
+
+### 3.7 Settlement files after T11
+
+`game/settlement/Settlement.{hpp,cpp}` keep the types, `settleQuarter`,
+`runStep` and `drawGrowth`. One file per step defines its
+`SettlementService` member: `Accounts.cpp` (1), `StationBonuses.cpp` (2),
+`ColonySupply.cpp` (3), `MissionPoints.cpp` (4), `Technologies.cpp` (5),
+`ChargeRanking.cpp` (6), `UsePercent.cpp` (7), `Income.cpp` (8),
+`ResearchRolls.cpp` (9), `TechnologyLevels.cpp` (10), `Sponsors.cpp` (11),
+`Upkeep.cpp` (12), `PriceRises.cpp` (13), `Deliveries.cpp` (14-15).
+`CMakeLists.txt` globs `game/settlement/*.cpp`. `game/SettlementMapping.{hpp,cpp}`
+(namespace `eos::game`) hold `toSettlementState(const state::GameState &)`,
+`applySettlement(state::GameState &, const settlement::SettlementState &)`
+and `quarterEndTopic(state::GameState &, settlement::SettlementState &,
+RandomSource &)` (op 30's topic news, moved from `Turn.cpp`).
+`Game::runSettlement` is these three calls around `settleQuarter`.
+
+`SettlementState` gains (all filled by `toSettlementState`, written back by
+`applySettlement`): per player `module_count_prev[40]` (+$78+2m),
+`ready_stock[40]` (+$C8+2m); `stations`, the `model::Station` records of
+3.8 for every station with a name (replacing `StationBonusInput`);
+`planet_sites[9]` (the planet entries at `+$CC` of the current state);
+`probes` (the kind-2 probe records); `shuttle_missions` (the kind-5 records,
+in record order); `station_permits[4]` (`$920C`). Each of these is a struct
+with the named fields that `mission-points.md` (T1) and
+`settlement-detail.md` (T2) give, plus `pad_xx` for bytes they leave
+unnamed (principle 0.1). Step code reads fields by name and never by
+offset; the KB evidence goes in a comment on the field.
+
+### 3.8 `Station` as one struct of named fields (T6)
+
+`model::Station` loses `metadata` and becomes one struct with a named,
+typed member per field: `id`, `planet`, `name`, `station_class`, `complete`,
+`owner`, `arrival`, `location` (from the original's kind-7 header), `fuel`,
+`ore_units`, `delivery_counters[4]`, the module grid and grid states (from
+the kind-8 body; the grid may stay the existing `modules` vector if it
+already holds the same information), plus every other field T2 section 3.1
+names. Header-versus-body is not a port concept (principle 0.1): the
+original split them only because 64K cannot hold all bodies. Field order
+is free.
+
+* Bytes T2 leaves unnamed stay in `pad_xx` members so an imported station
+  exports back to the same bytes; each pad's comment says which original
+  record and offsets it holds (`header +$11..+$13`, say).
+* If T2 finds a station can exist with a header and no body (planned or
+  under construction), the struct says so explicitly (a named flag or a
+  documented rule such as "body fields are 0 until `complete`"), not by an
+  absent array.
+* If T2 finds a paging side effect that changes results (a write to a body
+  that is not resident, a body not written back), T6 stops and reports; the
+  user decides whether the port reproduces it.
+* The mapping to the original's addresses (`$7C00+20n` + offset for header
+  fields, the body's `$F280`-relative offset for body fields) lives only in
+  T12's importer table, which also names each field's record and offset in
+  replay reports (`fuel (body +$0E)`).
+* The port-chosen offsets `0x14-0x19` and every `k*Offset` constant go away.
+  The save format changes with the struct; old saves are not loaded (section
+  0) and any fixture holding a save is regenerated.
+
+### 3.9 KB notes of wave 1
+
+Each note has: `## 1. Summary`; `## 2. Answers`, a table `| Q | answer |
+confidence | evidence |` with one row per question of the task (evidence is
+a command that was run); `## 3. Rules`, numbered steps written for the
+implementer, each step with its address; `## 4. Open`. Notes:
+`$KB/notes/mission-points.md` (T1, questions M1-M7), `$KB/notes/settlement-detail.md`
+(T2, D1-D7; its section 3 has subsections 3.1 station header and body, 3.2
+step 3, 3.3 step 6, 3.4 step 12 and op 59, 3.5 steps 14-15),
+`$KB/notes/opponents.md` (T3, C1-C8).
+
+`$KB/port-data/computer-plans.tsv` (T3): columns `table	t	step	module
+rotation	cell	disk	confidence	evidence`; `table` `a` (`d3:13:01:58`) or `b`
+(`d3:13:01:68`), `t` 0-15, `step` 0.. in plan order, `module` 0-39,
+`rotation` 0-3, `cell` 0-143, `disk` the `dN:TT:SS:OO` of the two bytes.
+Sorted by table, t, step. The `$FF` end mark has no row.
+
+## 4. Tasks
+
+### T0 (haiku): baseline
+
+**Reads:** `$PORT/checks/run-checks.sh`; `$KB/notes/port-gaps.md` (count only).
+
+1. Configure, then build the `eos-*` targets listed by `ninja -C
+   cmake-build-debug -t targets all | grep -o '^eos-[^:]*'`.
+2. `run-checks.sh cmake-build-debug` (all names).
+3. Counts: rows of `port-gaps.md` by `confidence` (`awk -F'|' 'NR>4{print
+   $4}' | sort | uniq -c`); `ls -l` of `/home/ubuntu/eos/p6-work/x/states/{2..8,271,5087}.a2st`;
+   `test -x $A2`; `free -g`.
+
+**Checks:** step 2 result line (expect 8 passed). **Commit:** none.
+
+### T1 (sonnet): KB note on Mission points
+
+**Reads:** sections 3.1, 3.9; `$KB/README.md`; `$KB/notes/turn.md` sections 3, 4.3
+steps 2 and 4, 4.4, 6; `$KB/notes/news.md` sections 2.3, 3.3.1;
+`$KB/notes/setup.md` rows `d3:10:05:61`, `F47C`; `$KB/notes/storage.md`
+section 3; `$KB/notes/construction.md` R1; `--help` of `tools/re/view.py`,
+`records.py`, `xref.py`. Images: d3 `$10` overlay `I00847f99`; port data
+`$PORT/data/generated/records.hpp` (`PlanetRecord` and `kGameStates`
+only, for the decoded bytes).
+
+Answer by reading `award_mission_points` (`$E465`) and
+`score_stations_and_probes` (`$E561`):
+
+* M1. The 22-byte entry per location at planet `+$CC`: every byte of entry
+  0 (`+0..+2`) and entries 1-3 (`+3`, `+9`, `+15`), and bytes 21. How many
+  locations per planet (308 / 22 = 14)? How the location index is chosen.
+* M2. The claimed bits: which bits per player, and where they are set.
+* M3. The station walk: order (127..0), "has a name" test, entry order
+  (3, 2, 1), class tests (>= 7 equal and `+$E` = 0 and complete or class 7;
+  < 7 bit (class-2) of a class >= `$20`), quotas `$E064`/`$E068`, `$E06C`
+  for planets >= 5.
+* M4. Probe records (kind 2, `$5E00+4n`): the countdown, when and where it
+  decrements, the order of records (0, 255, ..., 1), what is written when
+  it reaches 0 (freed `$64`?).
+* M5. The news call: bytes `62 03|04 (P<<4|L) n d pts`; `d` is `$06` (kind-7
+  index) for a station, the owner for a probe. Confirm the kind-7 index of
+  player p's slot k is `32p + k`.
+* M6. Points width (one byte?), `mission_points` add (u16, overflow).
+* M7. Decode every entry with a nonzero type for the 8 game states of
+  `kGameStates` (d3 and the 7 d2 missions) and compare with the points list
+  of `turn.md` 4.4.
+
+1. Write `$KB/notes/mission-points.md` per 3.9. Section 3 is the full paying
+   rule in order (stations, then probes), with every random draw (expected:
+   none). Add section 5, a table `| state | planet | location | entry |
+   class | type | points |` of M7.
+2. Check: rerun two of your `view.py dis` commands chosen with
+   `python3 -c "import random; random.seed(121); print(random.sample(range(1, 8), 2))"`
+   (question numbers) and confirm the addresses.
+3. Update the `port-gaps.md` rows "settlement step 4" (evidence: add the note;
+   gap: what is still not ported) and none other.
+
+**Checks:** `git diff --check`; M7 table matches `turn.md` 4.4 for every
+mission it names (count of matches / mismatches). **Commit:**
+`$KB/notes/mission-points.md`, `$KB/notes/port-gaps.md`; `eos: KB note on
+Mission points (P12 T1)`.
+
+### T2 (sonnet): KB note on station records and settlement steps 3, 6, 12, 14-15
+
+**Reads:** sections 3.1, 3.9; `$KB/README.md`; `$KB/notes/turn.md` sections 3,
+4.3, 6; `$KB/notes/storage.md` section 3 and op `3F`; `$KB/notes/construction.md`
+sections 3 and 4 (R1, R7, R8); `$KB/notes/stations-advanced.md` (rules R1-R10);
+`$KB/notes/activities.md` section 3 and the Shuttles rules (R7-R9);
+`$KB/notes/setup.md` rows `d3:10:02:34`, `ram:EE7A:-:335d7e75`, `F078`;
+`--help` of `tools/re/view.py`, `records.py`, `xref.py`. Images: d3 `$10`
+overlay `I00847f99`; op 59 in overlay `$0D` (find the image with
+`grep -l` over `$KB/routines.tsv` for `DB52`).
+
+* D1. Kind-7 header (20 bytes) and kind-8 body (320 bytes): every field of
+  each that any settlement step, op 40, op 35/`$AFFF` or the Cargoliner code
+  reads or writes, with its offset. Confirm body `+$0E` fuel, `+$0F`
+  ore/units, `+$10-$13` delivery counters, `+$00` (cargo x crew). Say which
+  port header fields clash with them. Also: (a) can a station have a header
+  but no body (planned, under construction), and what do its body bytes hold
+  then; (b) does any rule depend on which bodies are resident (`$3C`, op
+  `3F`): an update to a body that is not resident, a body not written back,
+  a read of stale data. Name each such effect as a quirk with its address,
+  or say none was found and with which command.
+* D2. Step 3 (`$E2E2`, `find_station_of_class` `$E234`): the loops (players,
+  planets 8..0, stations), every class code, the unit transfers with their
+  limits, "next to a Fuel Depot", the Low Earth refuel, the Space Colony
+  completion and what it writes, the counter `+$E` of classes with low bits
+  7.
+* D3. Step 6 (`$E69F`, `$E679`): the m range (9..27 or 9..28), who counts,
+  ties, level limits, `charge_prev`.
+* D4. Step 12 (`$ED46`) and op 59 (`$DB52`): order of the upkeep and the
+  refund (per m or after the loop), the sponsor test, which op_cost (+$20 or
+  +$24), 32-bit sign handling, `module_count_prev`.
+* D5. Steps 14-15 (`$E12B`, `$EE7A`): the kind-5 record layout (compare the
+  port's `VehicleState`: type 0, flight 1, launch quarter 2, cargo 4-11,
+  owner 12-19), what "+$C8 counts = 0" clears (the ready stock `$F0C8`?
+  then unused ready stock is lost each quarter), the slot order, how used
+  records are removed.
+* D6. Is anything else in op 60 between the steps (`$E100-$E132`)?
+* D7. Where the original decrements the probe countdown and moves a
+  Cargoliner (step 3 or 4?), so the port can do it in the same step.
+
+1. Write `$KB/notes/settlement-detail.md` per 3.9.
+2. Check as in T1 step 2 with seed 122 over 1..7.
+3. Update the `port-gaps.md` rows "settlement step 3", "settlement step 6",
+   "settlement step 12", "settlement steps 14-15" (evidence and gap only).
+
+**Checks:** `git diff --check`. Counts: D answered observed / static /
+inferred / open; port header fields that clash with body fields; paging
+quirks found.
+**Commit:** `$KB/notes/settlement-detail.md`, `$KB/notes/port-gaps.md`;
+`eos: KB note on station records and settlement steps 3, 6, 12, 15 (P12 T2)`.
+
+### T3 (sonnet): KB note on the computer player (op 5E)
+
+**Reads:** sections 3.1, 3.9; `$KB/README.md`; `$KB/notes/turn.md` sections 2,
+4.2, 4.7, 6; `$KB/notes/construction.md` sections 3 and 4 (grid cell and
+state encoding, rotation); `$KB/notes/storage.md` op `3F`; `--help` of
+`tools/re/view.py`, `records.py`, `tabfind.py`. Images: d3 `$13` overlay
+`I022a732b`; the disk `$IMG/d3_mission.dsk`.
+
+* C1. Decode both `computer_station_plans` tables (`d3:13:01:58`,
+  `d3:13:01:68`) and every `list_pointers_8` plan they point to.
+* C2. `computer_research_odds` (`d3:13:01:78`): where the table ends; what
+  a quarter past the end reads.
+* C3. The new station: every header and body byte written (name "E <n+1>0<k>",
+  planet 2, location, owner, build step `+9`, class not set), and how a plan
+  continues in a later quarter.
+* C4. Grid state byte `($10 if m >= 9) OR rotation`: compare with the
+  port's state encoding (`construction.md`) and say if they agree.
+* C5. Step 4 module switching: loop order (stations, cells 143..0), the
+  research_count updates, what happens for m outside 9..26.
+* C6. Step 5 charges: integer order of the operations, the (t, slot) pairs,
+  c = 0, `research_goal`.
+* C7. Cash: `+500` when `$0004` = 1, `x 107 / 100` at the end; widths and
+  overflow.
+* C8. Every `rand` of op 5E in order (for the port's draw order).
+
+1. Write `$KB/notes/opponents.md` per 3.9 and `$KB/port-data/computer-plans.tsv`
+   per 3.9. The screens of op 5E ("is building his station..", the Module
+   Summary) go in section 1 as one paragraph; they are not ported (section 6).
+2. Check: every plan's cells are inside 0-143 and no cell repeats in a plan
+   (count); rerun two `view.py dis` commands chosen with seed 123 over 1..8.
+3. Update the `port-gaps.md` row "computer player (op 5E)" (evidence only).
+
+**Checks:** `git diff --check`; plan rows per table; C answered
+observed/static/inferred/open. **Commit:** the two files and
+`port-gaps.md`; `eos: KB note on the computer player (P12 T3)`.
+
+### T4 (sonnet): KB rows for the player record and mission bytes `$3E-$3F`
+
+**Reads:** section 3.1; `$KB/README.md` (structs.tsv format); `$KB/structs.tsv` rows
+`player` and `mission`; `$KB/vars.tsv` rows `F0..`-`F2..` and `403A`-`403F`;
+`$KB/notes/turn.md` section 3; `$KB/notes/setup.md` section 3;
+`$KB/notes/construction.md` section 3; `$KB/notes/finance.md` section 3;
+`$KB/notes/activities.md` section 3; `$PORT/model/RecordTypes.hpp` (the
+`Player` and `Mission` structs only); `--help` of `tools/re/xref.py`,
+`view.py`, `kbquery.py`.
+
+1. Add a `structs.tsv` row for every player-record field that a note names
+   (offset from the record start, width, type, meaning, confidence, the note
+   and section as evidence). Replace the single `pad_1a` row by these rows
+   and `pad_<off>` rows for the gaps between them; keep the old row's
+   evidence in the gap rows.
+2. Mission `$3E-$3F`: find every reader and writer of `$403E`, `$403F` with
+   `xref.py` over the images (and of `+$3E` of the mission record through
+   op 11, if the mission is copied). Write the answer as a `structs.tsv`
+   mission row (`hypothesis` "no reader found" with the command, if none).
+3. Update the `port-gaps.md` rows "Mission header bytes" and "Player record
+   bytes": bytes named now (count) and what stays opaque. T4 changes no port
+   code: the tasks that use a field turn it into a named `Player` member,
+   splitting `pad_1a` around it (principle 0.1). Where two tables overlap by
+   index range (ready stock and research), say whether the overlap is only
+   byte-saving or whether a write to one is read as the other; only the
+   second is a behaviour the port must keep, and the rows say which.
+
+**Checks:** `python3 tools/re/kb.py check $KB` (or the check command its
+`--help` names); counts: player bytes named / 414; mission readers found.
+**Commit:** `$KB/structs.tsv`, `$KB/notes/port-gaps.md`; `eos: KB rows for
+the player record and mission bytes 3E-3F (P12 T4)`.
+
+### T5 (sonnet): capture the original's quarter end
+
+**Reads:** sections 3.2, 3.3, 3.4; `docs/probes.md` sections "install",
+"Statements" (`stop`, `key`), "Limits"; `--help` of `$A2`,
+`tools/re/statefile.py`, `explore.py` (`keys`, `path`), `checkpoint.py`,
+`view.py`; `$KB/explore-roots.tsv`; `$KB/forces.tsv` rows `last_quarter_*`;
+`$KB/notes/turn.md` sections 1-3; `$KB/notes/rng.md` section 2;
+`$KB/notes/storage.md` section 3 and op `3F`; `$KB/recordings.tsv`.
+
+The capture script is EOS-specific and lives in the KB:
+`$KB/analysis/settle_capture.py` (`--a2 PATH --images DIR --states DIR
+--work DIR --scenarios FILE --out FILE [--case C]`).
+
+1. Prove the method on root m00 (node 2) with keys W, Return, Return: a
+   probe that arms at `$E100` (part `$10` signature) and `stop`s at
+   `$E1B0`, run with `--restore`, `--save-state`, `--frames 20000`. Check
+   the saved state's PC is `$E1B0` (`statefile.py info`). If `stop` does not
+   leave the state at the address, or keys cannot be typed after a restore,
+   stop and report.
+2. Pick the signature: bytes in `$E100-$E1FF` that differ between the
+   overlays `I00847f99` (part `$10`) and `I022a732b` (part `$13`). Write it
+   with its evidence in the header comment of `settle-scenarios.tsv`.
+3. Pokes: a stored player record (`$7200+$280p`) is also in the work buffer
+   `$F000-$F27F` when it is the loaded one; poke both when the buffer's 640
+   bytes equal the record's. Note how you tell (evidence).
+4. Rows: for every station body the run reads (log the `n` of each op `3F`
+   call with a probe), capture `row:<n>` by a run that stops right after op
+   11 kind 8's copy (`storage.md`: `$9D22`) and peeks `$F280`, 320 bytes.
+5. Write `settle-scenarios.tsv` with these cases (players typed by poking
+   `+$26`: 1 human, 3 computer):
+   * `plain-m00`: m00, four human players, no other poke.
+   * `economy-m00`: m00, players 0 and 1 human with commerce modules of
+     types 9 and 12 (`module_count`, `research_count`), charges far apart,
+     research goals 1 and 2, cash 50.0 for player 1 so upkeep can make it
+     negative; Sponsors on (`$0019`).
+   * `sponsor-m00`: as `economy-m00` with player 0's letters high enough that
+     step 11 makes a sponsor (pick the letters from the formula of
+     `turn.md` 4.3 step 11 and say so).
+   * `natural-x8713`: `x:271` with the key of run 8713 (`runs.tsv` in
+     `/home/ubuntu/eos/p6-work/x`).
+6. Run the capture for every case and point; write the fixture (3.4). Run it
+   twice: no change.
+
+**Checks:** both runs identical; counts per case: points captured, rows,
+fixture bytes; the PC of every saved state equals its point's address.
+If any step point is missing in a case (the step was skipped), report which.
+**Commit:** `$KB/analysis/settle_capture.py`, `$KB/analysis/settle-scenarios.tsv`,
+`$PORT/checks/vectors/settlement-replay.tsv`; `eos: capture of the
+original quarter end for replay (P12 T5)`.
+
+### T6 (sonnet): `Station` as one struct of named fields
+
+**Reads:** sections 0.1, 3.8; `$KB/notes/settlement-detail.md` sections 2 (D1)
+and 3.1; `$PORT/model/RecordTypes.hpp`; `$PORT/state/State.{hpp,cpp}`,
+`$PORT/state/serialization.cpp`; `$PORT/game/GameConstants.hpp`; the files
+`grep -rln 'metadata' $PORT --include=*.cpp --include=*.hpp | grep -v
+external` lists (`Setup.cpp`, `Turn.cpp`, `queries/{News,Advanced,Stations}.cpp`,
+`checks/{q_advanced,eos_model_check,q_shift_station,q_stations}.cpp`).
+
+1. Before changing anything, write `checks/vectors/station-fields.tsv` from
+   the current code: a fixed-seed scripted game that builds stations of
+   several classes for two players and runs two quarters, then one row per
+   station with id, class, complete, owner, arrival, planet, location, fuel,
+   ore, counters and grid. Add `q_station_fields.cpp`, which replays the same
+   script and compares every row.
+2. Change `model::Station` per 3.8: one struct, named typed members, no
+   `metadata`, no `k*Offset` constants. Accessors whose only job was to read
+   an offset become plain member access; callers change with them.
+3. Update the users of `metadata` (`PlayMetadata` is not a station field;
+   leave it) and the save code. Do not bump the save version or keep an old
+   load path (section 0). Regenerate any fixture that holds a save, with one
+   line of reason each.
+4. If T2 reports a paging quirk or a header-only station, follow 3.8; if
+   3.8 does not settle the case, stop and report.
+
+**Checks:** `run-checks.sh cmake-build-debug model rules flow
+playable-rules queries ui`; `q_station_fields` matches every row; `git grep
+-n -E 'metadata\[|k[A-Za-z]*Offset' $PORT/model/RecordTypes.hpp` gives no
+station line. **Commit:** the files changed and the vector; `eos port:
+Station as one struct of named fields (P12 T6)`.
+
+### T7 (sonnet): capture scenarios for stations, Mission points, deliveries and the computer
+
+**Reads:** sections 3.2, 3.3, 3.4; `$KB/analysis/settle_capture.py`
+(`--help` and its header comment); `$KB/analysis/settle-scenarios.tsv`;
+`$KB/notes/mission-points.md` sections 3, 5; `$KB/notes/settlement-detail.md`
+section 3; `$KB/notes/opponents.md` section 3; `$KB/notes/turn.md` section 3;
+`$KB/notes/storage.md` op `3F`; `--help` of `tools/re/statefile.py`.
+
+Station bodies are poked through the resident block: at a root, poke `$3C`
+= 0 and `$8600-$8FFF` with rows 0-7 (player 0's stations); every block was
+written to the disk at New Game, so nothing is lost. Headers are at
+`$7C00+20n`.
+
+1. Append these cases (missions from `mission-points.md` section 5):
+   * `bonus-m00`: stations of class `$20` + each bit 0-4 for players 0 and
+     1, one at a planet >= 4 (steps 2, 4 quotas).
+   * `colony-<m>`: in the Space Colony mission, player 0 with completed Ore
+     Mine, Catcher, Mat Plant, Fab Plant and an unfinished Space Colony at
+     the planets the rule needs; a Cargoliner next to a Fuel Depot and one
+     in Low Earth (step 3).
+   * `points-<m>`: a completed station matching a paying entry, a station
+     matching an already claimed entry, a probe whose countdown is 1 (step 4,
+     news types 3 and 4).
+   * `delivery-m00`: two kind-5 records due at the next quarter with cargo for
+     players 0 and 2, one not due; ready stock left over (steps 14-15).
+   * `computer-q1-m00` and `computer-q6-m00`: player 1 a computer (type 3)
+     with cash 200.0, `$0004` = 1 and 6 (op 5E with and without research
+     switching).
+2. Run the capture (all cases), twice.
+
+**Checks:** as T5; every case reaches `end`; `computer-*` cases differ
+between `nq` and `op30`. **Commit:** `settle-scenarios.tsv`,
+`settlement-replay.tsv`; `eos: replay scenarios for stations, points,
+deliveries and computer players (P12 T7)`.
+
+### T8 (sonnet): port seed against the root states' generator
+
+**Reads:** section 3.1; `$KB/notes/rng.md` sections 1, 2, 4; `$KB/analysis/rng.py`
+(`--help` and `step`); `$PORT/game/Setup.cpp` (`seedRandom`, the New Game
+path); `$PORT/model/Random.hpp`; `$KB/explore-roots.tsv` rows m00-m06;
+`--help` of `tools/re/statefile.py`.
+
+1. For each root m00-m06 (nodes 2-8): peek `$A9B9` 5 bytes; count the
+   generator steps from the initial state `19 82 37 64 19` to it (stop at
+   1,000,000 and report).
+2. Write `checks/q_seed_roots.cpp`: for each root, a port New Game of that
+   mission whose seed is found by trying 0..count; it must give the root's
+   5 bytes. If the port's New Game draws differ from the original's so no
+   seed matches, the check records the nearest and you stop and report.
+3. Add the measured counts to `rng.md` as section 5 (a table root, count,
+   port seed). Update the `port-gaps.md` row "port seed".
+
+**Checks:** `run-checks.sh cmake-build-debug queries`. **Commit:**
+`checks/q_seed_roots.cpp`, `$KB/notes/rng.md`, `port-gaps.md`; `eos port:
+port seed reproduces the root states' generator (P12 T8)`.
+
+### T9 (haiku): every command operand has a widget
+
+**Reads:** section 3.1; `$PORT/game/Game.hpp` (the command structs and `LegalAction`);
+`$PORT/frontend/Intents.hpp`; `grep` output over `$PORT/frontend/screens/`.
+
+1. List every field of every command struct and of `LegalAction` that is
+   not `player` (one line each).
+2. For each field: `grep -rn '<field>' $PORT/frontend/` and name the widget
+   (file:line) that sets it, or `none`.
+3. If any field is `none`, stop and report the list. Else replace the
+   `port-gaps.md` rows "operand input screens" and "route-count comparison"
+   by `out of scope` rows: "Out of scope: the original's stepped input and
+   menu tree are replaced by the ImGui screens (P11); every operand has a
+   widget: <count> fields, table in the commit message".
+
+**Checks:** `git diff --check`. **Commit:** `port-gaps.md`; `eos: operand
+inputs audited against the ImGui screens (P12 T9)`.
+
+### T10: dropped
+
+D2 (user decision, 2026-12-21): the port keeps its EOS News modal with Exit
+News after Next Quarter, as a deliberate difference. The original leaves the
+news in the left panel with no Exit News (news.md 4.1-4.2); the port's modal
+is kept because the player can reopen it from the top bar's News and go back
+over the items. No code changes; T18 step 1b updates the row.
+
+### T11 (sonnet): settlement plumbing
+
+**Reads:** sections 0.1, 3.7; `$KB/notes/mission-points.md` section 3;
+`$KB/notes/settlement-detail.md` sections 3.1-3.5; `$KB/structs.tsv` rows
+`player`; `$PORT/game/settlement/Settlement.{hpp,cpp}`;
+`$PORT/game/Turn.cpp` (`runSettlement`, `advanceCargoliners`);
+`$PORT/game/Game.hpp`; `$PORT/model/RecordTypes.hpp`; `$PORT/CMakeLists.txt`;
+`$PORT/checks/eos_rules_check.cpp`.
+
+No rule changes in this task: every check gives the same values before and
+after.
+
+1. Split the steps into the files of 3.7; add the glob; add public
+   `SettlementService::runStep(SettlementStep, SettlementState &,
+   RandomSource &)`; `settleQuarter` calls it in order.
+2. Add the `SettlementState` fields of 3.7 and the `Player` accessors they
+   need (`module_count_prev`, ready stock exists).
+3. Write `game/SettlementMapping.{hpp,cpp}`; move the GameState <->
+   SettlementState code and op 30's topic news out of `runSettlement`. Move,
+   unchanged, the code that belongs to a step by `settlement-detail.md` D7:
+   the probe countdown, `advanceCargoliners`, the vehicle delivery and the
+   permit count go into the step file that the note names (the port's
+   placeholder behaviour stays). If a move changes any check value, stop
+   and report.
+
+**Checks:** `run-checks.sh cmake-build-debug rules flow playable-rules
+queries ui vector model`, all unchanged. **Commit:** the settlement files,
+`SettlementMapping.*`, `Turn.cpp`, `Game.hpp`, `RecordTypes.hpp`,
+`CMakeLists.txt`; `eos port: settlement steps in their own files, full
+settlement state (P12 T11)`.
+
+### T12 (sonnet): `eos-settle-replay`
+
+**Reads:** sections 0.1, 3.3, 3.4, 3.5, 3.6, 3.7; `$PORT/checks/vectors/settlement-replay.tsv`
+(head and the point names only); `$KB/port-data/embed_data.py` (the
+state-block layout it parses); `$PORT/data/generated/records.hpp` (struct
+definitions only); `$PORT/state/State.{hpp,cpp}`; `$PORT/game/SettlementMapping.hpp`;
+`$PORT/game/settlement/Settlement.hpp`; `$PORT/model/{RecordTypes,Random}.hpp`;
+`$PORT/checks/{CMakeLists.txt,run-checks.sh}`; `$KB/notes/turn.md` section 3;
+`$KB/notes/news.md` section 2.1; `$KB/notes/rng.md` section 2.
+
+1. `checks/replay/OriginalState.{hpp,cpp}`: RAM ranges -> `state::GameState`
+   (state block parsed as `embed_data.py` does; each `Station` built field
+   by field from its header at `$7C00+20n` and its body, resident at
+   `$8600+320(n&7)` or from the capture's `row:<n>`; kind-2, kind-5 records;
+   news queue `$4050`; `$0004`, `$0016`, `$0019`, `$001A`, `$006F`,
+   `$920C-$920F`, the generator `$A9B9-$A9BD`) and back, with the
+   modelled-address table. The import is a field mapping, not a memory copy:
+   the port's records need not follow the original's layout (principle
+   0.1). Each table entry names the port field and the original record and
+   offset (`station[n].fuel = body +$0E`), and replay reports use both. Add an overload
+   `game_state_from_record(const data::GameState &)` in `State.cpp` if it
+   saves code.
+2. `checks/settle_replay.cpp` per 3.6; target `eos-settle-replay`;
+   run-checks name `replay` (add it to `all_names`).
+3. Run it. Every `op30 -> s1` pair must match (an importer error otherwise:
+   fix it). Write each other difference into `settlement-known.tsv` with
+   `owner` the task of its step: steps 3, 14, 15 T14; 4 T15; 6, 12 T13;
+   2, 5, 7-11, 13 T17. Count rows per owner.
+
+**Checks:** `run-checks.sh cmake-build-debug replay rules`; the counts.
+Stop and report if more than 20 % of the modelled addresses of an
+implemented step differ in a case (the importer or the capture is probably
+wrong). **Commit:** the check files, `settlement-known.tsv`,
+`run-checks.sh`, `checks/CMakeLists.txt`, `State.*` if changed; `eos port:
+replay the original quarter end step by step (P12 T12)`.
+
+### T13 (sonnet): steps 6 and 12 with op 59
+
+**Reads:** sections 3.1, 3.5, 3.6; `$KB/notes/settlement-detail.md`
+sections 3.3, 3.4; `$KB/notes/turn.md` 4.3 steps 6 and 12; `$KB/notes/news.md`
+2.3 row 6; `$PORT/game/settlement/{Settlement.hpp,ChargeRanking.cpp,Upkeep.cpp}`;
+`settlement-known.tsv` rows with owner T13; `$PORT/checks/eos_rules_check.cpp`
+(settlement part).
+
+1. Port step 6 and step 12 (upkeep, op 59 refund, `module_count_prev`, the
+   existing negative-cash tail) as the note says. Set both to
+   `kImplemented` in `statusOf`.
+2. Run `eos-settle-replay`; fix until no T13 row is needed, or keep a row
+   as `kept` with its reason.
+3. Update the `port-gaps.md` rows "settlement step 6" and "settlement step
+   12": `observed` if every case matches. Also "settlement step 8": drop
+   "upkeep is still blocked".
+
+**Checks:** `run-checks.sh cmake-build-debug replay rules flow
+playable-rules`. Expected values of `eos_rules_check` may change where the
+upkeep now charges op costs; one line each. **Commit:** the two step files,
+`Settlement.hpp`, `settlement-known.tsv`, `port-gaps.md`, the rules check
+if changed; `eos port: settlement steps 6 and 12 (P12 T13)`.
+
+### T14 (sonnet): steps 3 and 14-15
+
+**Reads:** sections 3.1, 3.5, 3.6, 3.8; `$KB/notes/settlement-detail.md`
+sections 3.1, 3.2, 3.5; `$KB/notes/stations-advanced.md` rules R7-R9;
+`$PORT/game/settlement/{Settlement.hpp,ColonySupply.cpp,Deliveries.cpp}`;
+`settlement-known.tsv` rows with owner T14; `$PORT/checks/eos_rules_check.cpp`;
+`$PORT/checks/vectors/flight-launch.tsv` (T19); `$PORT/game/queries/Advanced.cpp`
+and the `Game` members `launchQuarters`, `checkLaunchCargoliner` and the
+Cargoliner launch command; `advanceCargoliners` in `$PORT/game/Turn.cpp`.
+
+1. Port step 3 (supply chain, counters, refuel, Space Colony completion) and
+   steps 14-15 (quarter, kind-5 deliveries as the note says, including what
+   is cleared, then the topic draws) in their files. Set both to
+   `kImplemented`. The in-flight countdown, arrival and Cargoliner refuel
+   belong to step 3 (`stations-advanced.md` S8, S9): move
+   `advanceCargoliners` out of `Turn.cpp` into `ColonySupply.cpp` so they
+   run in the original's order.
+2. Replay and fix as T13 step 2; T19's `flight-*` cases are among them.
+3. Add `checks/q_flight_launch.cpp` (in the `queries` name): for every row
+   of `flight-launch.tsv`, set up the same station, place and fuel in the
+   port, and check the launch's quarters, fuel after and trapped result
+   against the row. Fix the port where it differs; a difference you keep
+   needs a reason in the row.
+4. Update the rows "settlement step 3", "settlement steps 14-15" and
+   "Cargoliner and Explorer flight".
+
+**Checks:** as T13. **Commit:** the step files, `Settlement.hpp`,
+`settlement-known.tsv`, `port-gaps.md`, rules check if changed; `eos port:
+settlement steps 3, 14 and 15; observed flight values (P12 T14)`.
+
+### T15 (sonnet): step 4 Mission points and news types 3 and 4
+
+**Reads:** sections 3.1, 3.5, 3.6; `$KB/notes/mission-points.md` sections
+3, 5; `$KB/notes/news.md` sections 2.2, 2.3 rows 1-2, 3.3.1;
+`$PORT/game/settlement/{Settlement.hpp,MissionPoints.cpp}`;
+`$PORT/game/events/Events.hpp` (`queue_mission_points_news`);
+`$PORT/game/queries/News.cpp` (type 3 station name);
+`settlement-known.tsv` rows with owner T15.
+
+1. Port step 4 from `mission-points.md` section 3, reading the entries from
+   `planet_sites`, calling `queue_mission_points_news`. Set it to
+   `kImplemented`.
+2. A type-3 item names the station whose id is the kind-7 index `d`
+   (`mission-points.md` M5); fix `News.cpp` if it does otherwise.
+3. Add `checks/q_mission_points.cpp`: for each mission of
+   `mission-points.md` section 5 with a station entry, a state with a
+   matching station pays the points once (a second quarter pays nothing).
+4. Replay and fix as T13 step 2. Update the rows "settlement step 4" and
+   "news queue" (types 3 and 4 now queued).
+
+**Checks:** `run-checks.sh cmake-build-debug replay rules queries`.
+**Commit:** the step file, `Settlement.hpp`, `News.cpp` if changed, the new
+check, `settlement-known.tsv`, `port-gaps.md`; `eos port: Mission points at
+the quarter end (P12 T15)`.
+
+### T16 (sonnet): the computer player (op 5E)
+
+**Reads:** sections 3.1, 3.5, 3.6; `$KB/notes/opponents.md` sections 2, 3;
+`$KB/port-data/computer-plans.tsv`; `$KB/port-data/embed_data.py`,
+`$KB/port-data/check-embed.sh`; `$PORT/game/opponents/Opponents.{hpp,cpp}`;
+`$PORT/game/Turn.cpp` (`nextQuarter` and the opponent code near
+`OpponentPolicy`); `$PORT/game/construction/Construction.hpp`;
+`$PORT/checks/settle_replay.cpp`; `settlement-known.tsv`.
+
+1. Embed the two plan tables: `embed_data.py` reads them from the disk at
+   the `disk` coordinates of `computer-plans.tsv` and checks every row
+   (`data/generated/computer_plans.hpp`). Run `check-embed.sh`.
+2. Replace `OpponentPolicy` with `playComputerTurn(GameState &, player,
+   RandomSource &)` per `opponents.md` section 3 (steps 1-6, draws in the
+   order of C8); `Turn.cpp` calls it for players 0-3 before the settlement.
+   Remove `OpponentPolicy::kStatus`.
+3. In `settle_replay.cpp`, run `playComputerTurn` for `nq -> op30`
+   (no longer `skip`). Replay; fix or keep rows with owner T16.
+4. Update the row "computer player (op 5E)"; the screens stay out of scope
+   (section 6).
+
+**Checks:** `run-checks.sh cmake-build-debug replay rules flow
+playable-rules data`; `check-embed.sh` unchanged on a second run.
+**Commit:** opponents files, `Turn.cpp`, `embed_data.py`, the generated
+header, `settle_replay.cpp`, `settlement-known.tsv`, `port-gaps.md`;
+`eos port: computer player turn (op 5E) (P12 T16)`.
+
+### T17 (sonnet): replay the inferred steps
+
+**Reads:** sections 3.1, 3.5, 3.6; `$KB/notes/turn.md` section 4.3 steps 2,
+5, 7-11, 13; `$KB/notes/news.md` section 2.3; the step files
+`StationBonuses.cpp`, `Technologies.cpp`, `UsePercent.cpp`, `Income.cpp`,
+`ResearchRolls.cpp`, `TechnologyLevels.cpp`, `Sponsors.cpp`,
+`PriceRises.cpp`; `settlement-known.tsv` rows with owner T17; `--help` of
+`tools/re/view.py` and the d3 `$10` overlay `I00847f99`.
+
+1. For each row with owner T17: read the step's code at the address of the
+   difference, fix the port (the "port choices" of the row in `port-gaps.md`
+   are the first suspects), or keep the row with a reason and the
+   `view.py dis` command.
+2. Update the rows "settlement steps 2, 9 and 10", "settlement step 5",
+   "settlement step 7", "settlement step 8", "settlement step 11",
+   "settlement step 13" and "original operation replay": `observed` where
+   every case matches, with the replay as evidence; else `inferred` and the
+   kept difference.
+
+**Checks:** `run-checks.sh cmake-build-debug replay rules flow
+playable-rules`; counts: rows fixed / kept. Stop and report if a fix needs
+code outside these step files. **Commit:** the step files changed,
+`settlement-known.tsv`, `port-gaps.md`, the rules check if values changed;
+`eos port: inferred settlement steps checked against the original (P12 T17)`.
+
+### T18 (haiku): close
+
+**Reads:** section 3.1; `$KB/notes/port-gaps.md`; `$PORT/checks/vectors/settlement-known.tsv`;
+`$KB/notes/turn.md` sections 4.2, 4.3, 4.4, 6.
+
+1. Build all `eos-*` targets; `run-checks.sh cmake-build-debug` (all names).
+1a. Set three rows to `out of scope` (3.1): "228-step opening animation" and
+   "host sound parameters" with "Out of scope: replaced after the port (user
+   decision, 2026-12-21)."; "semantic scene capture" with "Out of scope: the
+   port no longer draws Apple II scenes (P11); the operation replay
+   (`eos-settle-replay`) checks the rules instead."
+1b. In the row "news queue and EOS News text", replace the sentences on the
+   modal and the wrap rule with: "Deliberate differences (user decision,
+   2026-12-21): after Next Quarter the port shows the news in its modal
+   with Exit News, where the original leaves it in the left panel of the
+   Players screen; the player can reopen it from the top bar's News to
+   review the items. The text wraps by ImGui, not by the pixel rule of
+   `news.md` 3.4, which says the port's own layout can stand in." Keep the
+   rest of the row as the earlier tasks left it.
+2. Row audit: every `port-gaps.md` row has a confidence from 3.1; no row is
+   `blocked` or `placeholder`; every `out of scope` row starts its gap with
+   "Out of scope:". Every `settlement-known.tsv` row has owner `kept`.
+3. `grep -c kImplemented` over `statusOf`: 14 steps.
+4. In `turn.md`, add one line under 4.2, 4.3 and 4.4: "Detail and port
+   rules: `opponents.md` / `settlement-detail.md` / `mission-points.md`." In
+   section 6, mark the bullets those notes answer with "(answered: <note>
+   <Q>)".
+
+**Checks:** step 1 result line (9 names); the counts of steps 2-3.
+**Commit:** `turn.md`; `eos: P12 close (P12 T18)`.
+
+### T19 (sonnet): capture Cargoliner and Explorer flights
+
+**Reads:** sections 3.1, 3.2, 3.3, 3.4; `$KB/analysis/settle_capture.py`
+(`--help` and its header comment); `$KB/analysis/settle-scenarios.tsv`;
+`$KB/notes/stations-advanced.md` rows S3, S6-S9 and rules R7-R9;
+`$KB/notes/settlement-detail.md` section 3.1; `$KB/notes/storage.md` op
+`3F`; `docs/probes.md` sections "Statements" and "Limits"; `docs/a2mcp-playing.md`;
+`--help` of `$A2`, `tools/re/statefile.py`, `view.py`.
+
+P11 ported the flight rules from a static reading (`stations-advanced.md`
+S7-S9, all `inferred`). This task records the original's values so T14 can
+check them. The fields: fuel body `+$0E` (`$F28E`), quarters left header
+`+$0E` (`$F46E`), place header `+$0F/+$10` (`$F46F/$F470`), class header
+`+$0A` (7 Cargoliner, `$0F` Explorer).
+
+1. Quarter-end cases (format 3.2, appended to `settle-scenarios.tsv` and
+   captured by `settle_capture.py` like T7's): `flight-m00` from root m00,
+   player 0 with a Cargoliner in flight with 2 quarters left, one with 1
+   left (arrival), a complete Jupiter Explorer with 1 left, a Cargoliner
+   bound for the place of a completed Fuel Depot with fuel 3, and one bound
+   for Low Earth with fuel 3 (step 3: countdown, arrival, both refuels).
+2. Launch cases. Op `4A` (`$E62D`) is not a quarter end, so these use their
+   own run: from a root with the station poked in, drive Tools menu,
+   Planet, then the world picker by keys (S3: slot 9 steps the world, slot 7
+   body 0, slot 8 cell c body c+1; find the key route with `a2mcp` and write
+   it down). Stop when op `4A` returns (find its exit with `view.py dis
+   --from E62D --to E6B7`) and peek the fields above. Cases: a Cargoliner
+   Earth orbit -> Mars orbit; Earth orbit -> a Jupiter moon; from a moon
+   (cost 2) to another world; same world, other body (0 quarters becomes 1);
+   same body (0 quarters, fuel still paid); fuel below the cost ("Trapped
+   in / Gravity Well", nothing changes); a complete Jupiter Explorer Earth
+   -> Jupiter and Earth -> Mars (quarters halved unless 1, no fuel). Write
+   `$KB/analysis/launch_capture.py` (EOS-specific, beside
+   `settle_capture.py`, reusing its run helpers) and
+   `$PORT/checks/vectors/flight-launch.tsv`, columns `case	vehicle	origin
+   dest	fuel_before	fuel_after	quarters	trapped	confidence	evidence`
+   (`origin`, `dest` as `world/body`; `confidence` `observed`; `evidence`
+   the command line). Run it twice: no change.
+3. If no key route reaches op `4A` from a root, stop and report with what
+   you tried; do not poke the picker's internal state instead.
+4. Add a row at the end of `port-gaps.md` (3.1): route "Cargoliner and
+   Explorer flight (launch fuel and quarters, countdown, refuel)",
+   routine `$E62D` op `4A`, `d3:10` `$E3D8`, `$E3F2`; confidence `inferred`;
+   evidence `stations-advanced.md` S7-S9, the two new files; gap "Captured
+   (P12 T19); the port is checked against it by T14."
+
+**Checks:** both runs identical; counts: launch cases captured, quarter-end
+points captured for `flight-m00`; every launch row agrees or disagrees
+with S7's rule (list the disagreements: they are findings, not errors).
+**Commit:** `launch_capture.py`, `settle-scenarios.tsv`,
+`settlement-replay.tsv`, `flight-launch.tsv`, `port-gaps.md`; `eos: capture
+of Cargoliner and Explorer flights (P12 T19)`.
+
+## 5. Exit criteria
+
+* `port-gaps.md`: no row `blocked` or `placeholder`; each row `observed`,
+  `inferred` (with the kept difference named), `hypothesis` (with the run
+  that would settle it) or `out of scope` (with a reason).
+* `statusOf` returns `kImplemented` for all 14 settlement steps.
+* `eos-settle-replay`: at least 10 cases, 0 mismatches, 0 stale known rows;
+  every known row is `kept` with a reason.
+* `run-checks.sh` passes all 9 names in Debug; the suite passes once per
+  batch.
+* `Station` has no `metadata` array or offset constants; `q_station_fields`
+  passes. No game, query or UI code added in P12 indexes an opaque array by
+  offset (principle 0.1).
+* `settle_capture.py`, `launch_capture.py` and `embed_data.py` run twice change nothing.
+* `q_flight_launch` passes: the port's launch quarters, fuel and trapped
+  result match every `flight-launch.tsv` row or the row says why not.
+* Three new KB notes and `computer-plans.tsv`, each answer with a command.
+
+## 6. Not in this phase
+
+| Row or item | Why |
+| --- | --- |
+| 228-step `ttl` opening animation | Out of scope: replaced after the port (user decision, 2026-12-21). Row set to `out of scope` by T18. |
+| Host sound parameters | Out of scope: replaced after the port (user decision, 2026-12-21); the port plays no sound since P11. Row set to `out of scope` by T18. |
+| Semantic scene capture | Out of scope: the port no longer draws Apple II scenes (P11 T17); the operation replay (T12) replaces the scene signature as the check of the rules. Row set by T18. |
+| Pixel wrap of the news text | Out of scope: `news.md` 3.4 says the port's text layout can stand in; the strings match. T18 writes this. |
+| News after Next Quarter in a modal with Exit News | Deliberate difference (D2): the port's modal can be reopened from the top bar's News to review the items. T18 writes this. |
+| Route count against `ui-routes.tsv` | Out of scope: the table is the Apple II menu tree that P11 replaced; T9 checks the operands instead. |
+| Stepped operand input | Out of scope: replaced by ImGui widgets; T9 checks each operand has one. |
+| Op 5E's own screens ("is building his station..", Module Summary) | Presentation; the port shows the results in its tabs. Named in T16's row. |
+
+T18 sets the first three rows (they belong to no other task); its row
+audit runs after.
+
+Decisions (all made by the user, 2026-12-21):
+
+* **D1 (T6). Decided (user, 2026-12-21).** `Station` becomes one struct of
+  named fields, not a header/body split: the original's split is a 64K
+  paging limit, not a design separation (principle 0.1). Saves need no
+  compatibility, so there is no version bump or migration.
+* **D2. Decided (user, 2026-12-21).** Keep the news modal with Exit News
+  after Next Quarter as a deliberate difference: the player can reopen it
+  from the top bar's News and review it. T10 is dropped; T18 updates the
+  row.
+* **D3 (T14). Decided (user, 2026-12-21).** If T2 confirms that step 15
+  clears every player's ready stock (`+$C8`), unused stock is lost each
+  quarter in the port too, as in the original.
+* **D4 (T12). Decided (user, 2026-12-21).** The suite passes with recorded
+  differences (`settlement-known.tsv`) between T12 and T17; at the end only
+  `kept` rows remain, each with a reason.
+* **D5. Decided (user, 2026-12-21).** The rows of the table above are out of
+  scope. Explorer and Cargoliner flight values are not: the port needs
+  them, so T19 captures them and T14 checks the port against them.
