@@ -85,7 +85,7 @@ fourth grep lists them.
 ## Saves
 
 The `.eos` file is the save format: a blob starting with the magic `EOSP` and
-the format version, major 4 (`state/serialization.cpp:12`). A blob of another
+the format version, major 5 (`state/serialization.cpp:14`). A blob of another
 major version is rejected without changing the state. The file dialog adds the
 `.eos` suffix when the name has none (`frontend/host/FileDialogs.cpp:30`).
 The `EOS_SAVE_DIR` environment variable is no longer read; the save location is

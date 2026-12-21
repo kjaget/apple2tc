@@ -62,7 +62,6 @@ construction::ModulePlan planFor(const GameState &state, std::size_t id) {
   plan.crew = definition.crew;
   plan.cargo_needed = definition.cargo_needed;
   plan.core_connection_bytes = definition.opaque_2c;
-  plan.core_cells = {{0, 1, 4, 5}};
   plan.definition_tail_opaque = definition.opaque_2c;
   plan.tiles_opaque = definition.tiles_opaque;
   plan.price = definition.purchase_price;

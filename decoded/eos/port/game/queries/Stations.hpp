@@ -47,16 +47,27 @@ struct StationInfo {
 // One cell of the 12x12 grid (row * 12 + column). `module` is the module type covering
 // the cell and `anchor` the cell holding that module's id, which is where it was placed
 // (the cell itself for the anchor, else the cell the pointer byte names); both are empty
-// for an empty cell. `use` is the state of the covering module.
+// for an empty cell. `use` is the state of the covering module. `connections` holds the
+// connection points that leave this cell, one bit per grid side in the order of
+// construction::kSideRowStep (bit 0 left, 1 up, 2 right, 3 down): the module record's
+// core byte for the tile, turned by the placed rotation (construction::footprint). A
+// module may have several points on one cell and points on several cells.
 struct GridCell {
   std::optional<std::uint8_t> module;
   std::optional<std::size_t> anchor;
   eos::game::construction::UseState use{eos::game::construction::UseState::kInactive};
+  std::uint8_t connections{};
 };
 
 // The 144 cells of the station (an index into game.state().stations); empty when the
 // index is out of range or the record is not a full station record.
 [[nodiscard]] std::vector<GridCell> grid(const Game &game, std::size_t station);
+
+// The footprint of a module type at a rotation (construction::footprint of its record):
+// the cells relative to the anchor cell where it is placed, with their connection points.
+// Empty for a module id outside the definitions.
+[[nodiscard]] std::vector<eos::game::construction::FootprintCell> moduleFootprint(
+    const Game &game, std::size_t module, eos::game::construction::Rotation rotation);
 
 // The class name of a class byte. Evidence: kb/notes/scenes-start.md section 76 (the
 // 18 names, observed) and construction.md R5, R6 (codes: 00 Free Form, 20 Class 2, one

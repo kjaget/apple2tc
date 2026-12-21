@@ -98,8 +98,9 @@ void check_round_trip() {
   EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
   const auto saved = controller.save();
   EOS_REQUIRE(static_cast<bool>(saved));
-  // Save major 4 (T19a): the ad bytes and station permits are now written.
-  EOS_REQUIRE(saved.blob.size() > 6 && saved.blob[4] == 4 && saved.blob[5] == 0);
+  // Save major 4 (T19a): the ad bytes and station permits are now written; major 5: the
+  // station grids use the original footprints.
+  EOS_REQUIRE(saved.blob.size() > 6 && saved.blob[4] == 5 && saved.blob[5] == 0);
   Controller other;
   EOS_REQUIRE(static_cast<bool>(other.load(saved.blob)));
   const auto &game = other.game();

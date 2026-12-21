@@ -56,27 +56,155 @@ bool place(Game &game, std::size_t module, std::size_t &cell) {
   return false;
 }
 
-void check_rotated_disk_connections(const eos::model::ModuleDefinition &source) {
-  namespace construction = eos::game::construction;
+namespace construction = eos::game::construction;
+using Definitions = std::array<eos::model::ModuleDefinition, 40>;
+
+// Disk module ids (records.hpp order).
+constexpr std::size_t kCommand = 0;
+constexpr std::size_t kLifeA = 3;
+constexpr std::size_t kShortConnector = 7;
+constexpr std::size_t kComputerLab = 14;
+
+// Side bits (construction::kSideRowStep order).
+constexpr std::uint8_t kLeft = 1, kUp = 2, kRight = 4, kDown = 8;
+
+construction::ModulePlan diskPlan(const Definitions &definitions, std::size_t id) {
   construction::ModulePlan plan;
-  plan.tiles_opaque = source.tiles_opaque;
-  plan.core_connection_bytes = source.opaque_2c;
-  plan.core_cells = {{0, 1, 4, 5}};
-  constexpr std::array<std::size_t, 4> core_cells{{4 * 12 + 4, 4 * 12 + 7,
-                                                  7 * 12 + 7, 7 * 12 + 4}};
-  std::uint8_t expected = source.opaque_2c[0] & 0x0f;
+  plan.id = static_cast<std::uint8_t>(id);
+  plan.tiles_opaque = definitions[id].tiles_opaque;
+  plan.core_connection_bytes = definitions[id].opaque_2c;
+  return plan;
+}
+
+std::uint8_t turned(std::uint8_t bits, unsigned rotation) {
+  for (unsigned i = 0; i < rotation; ++i)
+    bits = static_cast<std::uint8_t>(((bits << 1) & 0x0f) | (bits >> 3));
+  return bits;
+}
+
+construction::ConstructionError placeOn(
+    construction::Station &station, const Definitions &definitions, std::size_t id,
+    std::size_t row, std::size_t column, unsigned rotation = 0) {
+  return construction::ConstructionService{}
+      .place(station, {}, {row, column, static_cast<construction::Rotation>(rotation),
+                           diskPlan(definitions, id), false})
+      .error;
+}
+
+std::uint8_t sidesAt(const construction::Station &station, std::size_t row, std::size_t column) {
+  const auto &cell = station.cells[row * 12 + column];
+  return cell.placed ? cell.placed->connection_bits : 0xff;
+}
+
+// A second module next to a copy of `base`: accepted only when the two have facing
+// connection points.
+void expectJoin(const construction::Station &base, const Definitions &definitions,
+                std::size_t id, std::size_t row, std::size_t column, bool joins,
+                const char *what) {
+  auto station = base;
+  const auto error = placeOn(station, definitions, id, row, column);
+  require(error == (joins ? construction::ConstructionError::kNone
+                          : construction::ConstructionError::kBadConnection),
+          what);
+}
+
+// Modules with several connection points (construction.md R2, $D42D-$D4D3, $D555): every
+// core tile's byte (+$2C + 2r + c) gives points on several sides, the footprint turns
+// clockwise about tile (0,0) at the anchor, and placement accepts a join through any of
+// the points, of the placed module or of the new one.
+void check_multi_connection_modules(const Definitions &definitions) {
+  using construction::Rotation;
+  // The record bytes this check relies on.
+  require(definitions[kCommand].opaque_2c == std::array<std::uint8_t, 4>{{0x0B, 0x04, 0, 0}},
+          "Command core bytes");
+  require(definitions[kLifeA].opaque_2c[0] == 0x05, "Life A core byte");
+  require(definitions[kShortConnector].opaque_2c[0] == 0x0F, "Short Connector core byte");
+  require(definitions[kComputerLab].opaque_2c ==
+              std::array<std::uint8_t, 4>{{0x09, 0x00, 0x02, 0x00}},
+          "Computer Lab core bytes");
+
+  // Command (1x2): left, up and down on tile (0,0), right on tile (0,1), at every rotation.
+  constexpr std::array<std::array<int, 2>, 4> kSecond{{{0, 1}, {1, 0}, {0, -1}, {-1, 0}}};
   for (unsigned rotation = 0; rotation < 4; ++rotation) {
+    const auto parts = construction::footprint(definitions[kCommand].tiles_opaque,
+                                               definitions[kCommand].opaque_2c,
+                                               static_cast<Rotation>(rotation));
+    require(parts.size() == 2, "Command footprint has two cells");
+    require(parts[0].row == 0 && parts[0].column == 0 &&
+                parts[0].sides == turned(kLeft | kUp | kDown, rotation),
+            "Command tile (0,0) points turn with the module");
+    require(parts[1].row == kSecond[rotation][0] && parts[1].column == kSecond[rotation][1] &&
+                parts[1].sides == turned(kRight, rotation),
+            "Command tile (0,1) point turns with the module");
     construction::Station station;
-    const auto result = construction::ConstructionService{}.place(
-        station, {}, {4, 4, static_cast<construction::Rotation>(rotation),
-                      plan, false});
-    require(static_cast<bool>(result), "place rotated disk footprint");
-    const auto &cell = station.cells[core_cells[rotation]];
-    require(cell.placed && cell.placed->connection_bits == expected,
-            "disk core connection rotates with its tile");
-    expected = static_cast<std::uint8_t>(((expected << 1) & 0x0f) |
-                                         (expected >> 3));
+    require(placeOn(station, definitions, kCommand, 5, 5, rotation) ==
+                construction::ConstructionError::kNone,
+            "place Command");
+    require(sidesAt(station, 5, 5) == turned(kLeft | kUp | kDown, rotation),
+            "placed Command keeps all points of tile (0,0)");
+    require(sidesAt(station, static_cast<std::size_t>(5 + kSecond[rotation][0]),
+                    static_cast<std::size_t>(5 + kSecond[rotation][1])) ==
+                turned(kRight, rotation),
+            "placed Command keeps the point of tile (0,1)");
   }
+
+  // Every point of a placed Command (5,5)-(5,6) takes a module; its other sides do not.
+  construction::Station command;
+  require(placeOn(command, definitions, kCommand, 5, 5) == construction::ConstructionError::kNone,
+          "place Command at (5,5)");
+  expectJoin(command, definitions, kLifeA, 5, 7, true, "join Command's right point on (5,6)");
+  expectJoin(command, definitions, kLifeA, 5, 4, true, "join Command's left point on (5,5)");
+  expectJoin(command, definitions, kShortConnector, 4, 5, true, "join Command's up point");
+  expectJoin(command, definitions, kShortConnector, 6, 5, true, "join Command's down point");
+  expectJoin(command, definitions, kShortConnector, 4, 6, false, "(5,6) has no up point");
+  expectJoin(command, definitions, kShortConnector, 6, 6, false, "(5,6) has no down point");
+
+  // Computer Lab (2x2) at rotation 0 covers (6,6) (6,7) (5,6) (5,7): left and down on
+  // (6,6), up on (5,6), the second core tile.
+  construction::Station lab;
+  require(placeOn(lab, definitions, kComputerLab, 6, 6) == construction::ConstructionError::kNone,
+          "place Computer Lab");
+  require(sidesAt(lab, 6, 6) == (kLeft | kDown) && sidesAt(lab, 5, 6) == kUp &&
+              sidesAt(lab, 6, 7) == 0 && sidesAt(lab, 5, 7) == 0,
+          "Computer Lab points at rotation 0");
+  expectJoin(lab, definitions, kShortConnector, 6, 5, true, "join Computer Lab left point");
+  expectJoin(lab, definitions, kShortConnector, 7, 6, true, "join Computer Lab down point");
+  expectJoin(lab, definitions, kShortConnector, 4, 6, true, "join Computer Lab up point on (5,6)");
+  expectJoin(lab, definitions, kShortConnector, 4, 7, false, "(5,7) has no point");
+  expectJoin(lab, definitions, kShortConnector, 6, 8, false, "(6,7) has no point");
+  expectJoin(lab, definitions, kShortConnector, 5, 5, false, "(5,6) has no left point");
+
+  // At rotation 1 it covers (6,6) (7,6) (6,7) (7,7): up and left on (6,6), right on (6,7).
+  construction::Station turnedLab;
+  require(placeOn(turnedLab, definitions, kComputerLab, 6, 6, 1) ==
+              construction::ConstructionError::kNone,
+          "place turned Computer Lab");
+  require(sidesAt(turnedLab, 6, 6) == (kUp | kLeft) && sidesAt(turnedLab, 6, 7) == kRight &&
+              sidesAt(turnedLab, 7, 6) == 0 && sidesAt(turnedLab, 7, 7) == 0,
+          "Computer Lab points at rotation 1");
+  expectJoin(turnedLab, definitions, kShortConnector, 5, 6, true, "turned lab up point");
+  expectJoin(turnedLab, definitions, kShortConnector, 6, 5, true, "turned lab left point");
+  expectJoin(turnedLab, definitions, kShortConnector, 6, 8, true, "turned lab right point");
+  expectJoin(turnedLab, definitions, kShortConnector, 7, 8, false, "turned lab (7,7) no point");
+  expectJoin(turnedLab, definitions, kShortConnector, 8, 6, false, "turned lab (7,6) no point");
+
+  // The module being placed joins through its second core tile too: a Command at (5,6)
+  // reaches a Short Connector at (5,8) with the right point of (5,7).
+  construction::Station connector;
+  require(placeOn(connector, definitions, kShortConnector, 5, 8) ==
+              construction::ConstructionError::kNone,
+          "place Short Connector");
+  expectJoin(connector, definitions, kCommand, 5, 6, true, "new Command joins by tile (0,1)");
+  expectJoin(connector, definitions, kCommand, 4, 7, false, "Command tile (0,1) has no down");
+
+  // Tile (0,0) is the anchor, so a footprint that leaves the grid is refused.
+  construction::Station edge;
+  require(placeOn(edge, definitions, kComputerLab, 0, 0) ==
+              construction::ConstructionError::kOutsideGrid,
+          "Computer Lab at row 0 rotation 0 reaches row -1");
+  require(placeOn(edge, definitions, kComputerLab, 1, 0) ==
+              construction::ConstructionError::kNone,
+          "Computer Lab at row 1 rotation 0 fits");
 }
 
 }  // namespace
@@ -96,7 +224,7 @@ int main() {
   require(game.state().quarter == 1 && game.state().accounts.empty() &&
               game.state().stations.size() == 4,
           "initialized canonical state");
-  check_rotated_disk_connections(game.state().module_definitions[0]);
+  check_multi_connection_modules(game.state().module_definitions);
   const auto before_invalid = blob(game);
   auto incomplete = request;
   incomplete.players[3].name.clear();

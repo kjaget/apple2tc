@@ -1,5 +1,6 @@
 // Top bar, tab bar and Station Builder, headless (P11 T9).
 #include <cstddef>
+#include <iterator>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -144,49 +145,40 @@ eos::game::Command place(
       false);
 }
 
-// Stations with their support and Weather Centers (module 13), found by a search of the
-// game's connection rules (a Solar Collector, 4x2 cells with one joint, cannot be
-// repeated three times with the support in any sequence the search found). Each step
-// is {module, cell, rotation}. The first has three Weather Centers, the second one.
+// Stations with their support and Weather Centers (module 13). Each step is
+// {module, cell, rotation}. The first has three Weather Centers, the second one.
+//
+// A spine on row 5: Command (5,1)-(5,2), Long Connectors (5,3)-(5,4) and (5,5)-(5,6).
+// Their points: Command left, up and down on (5,1), right on (5,2); each Long Connector
+// left, up and down on its first cell, up, right and down on its second. The modules
+// with one left point hang off it: rotation 1 turns that point up (the module runs down
+// from its anchor on row 6), rotation 3 turns it down (on row 4); Life A (left and right)
+// at rotation 1 points up and down.
 struct Step {
   std::size_t module, cell;
   unsigned rotation;
 };
 const std::vector<Step> kThreeCenters = {
-    {13, 41, 1},
-    {7, 6, 2},
-    {7, 54, 1},
-    {7, 46, 0},
-    {13, 53, 1},
-    {3, 11, 3},
-    {3, 58, 0},
-    {0, 70, 0},
-    {1, 66, 1},
-    {8, 33, 0},
-    {7, 21, 0},
-    {8, 7, 1},
-    {2, 17, 1},
-    {7, 35, 0},
-    {8, 59, 3},
-    {6, 91, 1},
-    {7, 68, 2},
-    {13, 119, 0}};
+    {0, 61, 0}, // Command (5,1)
+    {8, 63, 0}, // Long Connector (5,3), left to the Command's right
+    {8, 65, 0}, // Long Connector (5,5)
+    {1, 75, 1}, // Logistics (6,3)-(7,3), up to (5,3)
+    {2, 76, 1}, // Station Power (6,4)-(7,4), up to (5,4)
+    {6, 77, 1}, // Galley & Gym (6,5)-(7,5), up to (5,5)
+    {3, 51, 1}, // Life A (4,3), down to (5,3)
+    {3, 52, 1}, // Life A (4,4), down to (5,4)
+    {13, 53, 3}, // Weather Center (4,5), down to (5,5)
+    {13, 54, 3}, // Weather Center (4,6), down to (5,6)
+    {13, 78, 1}}; // Weather Center (6,6), up to (5,6)
 const std::vector<Step> kOneCenter = {
-    {13, 62, 0},
-    {0, 49, 0},
-    {3, 12, 3},
-    {8, 36, 0},
-    {8, 38, 0},
-    {7, 26, 0},
-    {8, 2, 2},
-    {7, 24, 1},
-    {8, 14, 0},
-    {7, 6, 3},
-    {6, 51, 0},
-    {1, 54, 0},
-    {7, 53, 0},
-    {8, 28, 0},
-    {2, 7, 3}};
+    {0, 61, 0},
+    {8, 63, 0},
+    {8, 65, 0},
+    {1, 75, 1},
+    {2, 76, 1},
+    {6, 77, 1},
+    {3, 51, 1},
+    {13, 53, 3}};
 
 // Placed support modules start Inactive (T3a); the game's use state 0 turns them on.
 void buildStation(Fixture &f, std::size_t station, const std::vector<Step> &steps) {
@@ -224,8 +216,8 @@ void check_place_and_use() {
   EOS_REQUIRE(f.ui.cell == 52 && f.ui.module == 0);
 
   // Support for the commerce use: Logistics and Station Power (the Command is placed).
-  f.command(place(0, 1, 5, 5, 0));
-  f.command(place(0, 2, 0, 1, 2));
+  f.command(place(0, 1, 4, 6, 0));
+  f.command(place(0, 2, 3, 4, 3));
   // A commerce module placed the same way starts Inactive; Use: Commerce + Apply.
   const auto spot = f.placeByClicks(9);
   EOS_REQUIRE(f.ui.cell == spot);
@@ -243,6 +235,88 @@ void check_place_and_use() {
   // The Command module has no use choice.
   EOS_REQUIRE(f.click("cell:52"));
   EOS_REQUIRE(!f.headless.drawn("Use: Commerce"));
+}
+
+// The grid draws one small triangle per connection point, inside the cell it leaves from,
+// its tip on that cell's edge, pointing out; a module with several points shows all of
+// them. Triangles are found in the draw data by their colour (StationBuilder.cpp
+// kPointColour).
+struct Triangle {
+  ImVec2 tip;
+  int dx, dy; // the direction the tip points
+};
+
+std::vector<Triangle> connectionTriangles() {
+  const ImU32 colour = IM_COL32(255, 200, 40, 255);
+  std::vector<Triangle> result;
+  const ImDrawData *data = ImGui::GetDrawData();
+  EOS_REQUIRE(data != nullptr);
+  for (int l = 0; l < data->CmdListsCount; ++l) {
+    std::vector<ImVec2> points;
+    for (const auto &vertex : data->CmdLists[l]->VtxBuffer) {
+      if (vertex.col == colour)
+        points.push_back(vertex.pos);
+    }
+    EOS_REQUIRE(points.size() % 3 == 0);
+    for (std::size_t i = 0; i < points.size(); i += 3) {
+      const ImVec2 *p = &points[i];
+      // The base is axis-aligned; the tip is the vertex off the base's line.
+      for (int t = 0; t < 3; ++t) {
+        const ImVec2 &a = p[(t + 1) % 3];
+        const ImVec2 &b = p[(t + 2) % 3];
+        const ImVec2 &tip = p[t];
+        if (a.x == b.x && tip.x != a.x)
+          result.push_back({tip, tip.x < a.x ? -1 : 1, 0});
+        else if (a.y == b.y && tip.y != a.y)
+          result.push_back({tip, 0, tip.y < a.y ? -1 : 1});
+        else
+          continue;
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+void check_connection_triangles() {
+  Fixture f(0);
+  f.edit(setCash);
+  // Command at (4,4): left, up and down on (4,4), right on (4,5). Computer Lab at (4,6)
+  // joins that right point; it covers (4,6) (4,7) (3,6) (3,7), with left and down on
+  // (4,6) and up on (3,6).
+  f.command(place(0, 0, 4, 4, 0));
+  f.command(place(0, 14, 4, 6, 0));
+  f.ui.module.reset();
+  f.frames(2);
+  struct Expected {
+    std::size_t cell;
+    int dx, dy;
+  };
+  const Expected expected[] = {
+      {52, -1, 0}, {52, 0, -1}, {52, 0, 1}, {53, 1, 0},
+      {54, -1, 0}, {54, 0, 1}, {42, 0, -1}};
+  const auto triangles = connectionTriangles();
+  EOS_REQUIRE(triangles.size() == std::size(expected));
+  for (const auto &want : expected) {
+    ImVec2 lo, hi;
+    EOS_REQUIRE(f.headless.bounds("cell:" + std::to_string(want.cell), lo, hi));
+    std::size_t found = 0;
+    for (const auto &triangle : triangles) {
+      if (triangle.dx != want.dx || triangle.dy != want.dy)
+        continue;
+      const ImVec2 &tip = triangle.tip;
+      if (tip.x < lo.x || tip.x > hi.x || tip.y < lo.y || tip.y > hi.y)
+        continue;
+      // The tip is on the edge it points through.
+      const float edge = want.dx < 0 ? tip.x - lo.x
+          : want.dx > 0              ? hi.x - tip.x
+          : want.dy < 0              ? tip.y - lo.y
+                                     : hi.y - tip.y;
+      if (edge <= 2.0f)
+        ++found;
+    }
+    EOS_REQUIRE(found == 1);
+  }
 }
 
 void check_new_station_modal() {
@@ -393,6 +467,7 @@ void check_next_quarter_and_tabs() {
 
 int main() {
   check_place_and_use();
+  check_connection_triangles();
   check_new_station_modal();
   check_use_scopes();
   check_shift();
