@@ -163,6 +163,7 @@ carries its content, already changed to match the game.
 | T0 | Baseline: build, all checks, inventory and outside-dependency counts | haiku | - | 1 |
 | T1 | Standalone port CMake project; vendor ImGui v1.93.1; headless harness, widgets | sonnet | - | 1 |
 | T4 | `kb/game-texts.tsv` (briefing, profiles, library texts, seasons) and `texts.hpp` | sonnet | - | 1 |
+| T4a | `library-location:` rows (Earth's locations, moons) in `game-texts.tsv`; added after the wave-1 review (Q1) | sonnet | T4 | 2 |
 | T5 | Game: `SetupGame`, empty slots, fixed rule flags with mission defaults, save version 3 | sonnet | - | 1 |
 | T22 | KB note: new-station location, advanced classes, delivery, Cargoliner flight (code reading, S1-S10) | sonnet | - | 1 |
 | T2 | Queries A: calendar, top bar, finance, trading, probes, shuttles, standings, news | sonnet | T1, T4, T5 | 2 |
@@ -558,7 +559,8 @@ Changes against UI.md are marked **chg**. Every `--` is drawn with
   combo (available modules), tons and price, Load Module; Ready on shuttles
   list.
 * **Encyclopedia.** 70% x 75% centred modal; search field; topics: Planets and
-  Orbits (9 planets, bodies, Orbit Library text), Station Classes (Class
+  Orbits (9 planets, bodies, Orbit Library text; each body shows its
+  `library-location:` text, `--` where none), Station Classes (Class
   Library), Modules (40, stats and Module Library text), Activities (16,
   Activity Library text, Modules In Activity), Missions (7, profile and
   briefing). **chg** "16 Tech Areas" and "16 Commerce Categories" are one
@@ -569,7 +571,10 @@ Changes against UI.md are marked **chg**. Every `--` is drawn with
 Columns `key line text confidence evidence`, tab separated, sorted by `key`
 then `line` (integer). Keys: `briefing-letter`, `mission-briefing:<0-6>`,
 `mission-profile:<0-6>` (or `mission-profile:*` with `<name>`), `season:<1-4>`,
-`library-orbit:<planet 0-8>`, `library-class:<class>`,
+`library-orbit:<planet 0-8>`, `library-location:<planet 0-8>:<body>` (added after
+the wave-1 review, Q1: one row group per location or moon; `<body>` is the
+body's index within its planet in the original's order, 0-based),
+`library-class:<class>`,
 `library-module:<0-39>`, `library-activity:<0-15>`. `text` is one display
 line (the original's `*` breaks become new lines; no tab). Evidence is a
 `strings.tsv` row (`disk track sector offset`) or a KB note section. All
@@ -682,6 +687,28 @@ diff. Counts: rows per key kind; briefing-letter lines; missions 7/7.
 `data/generated/texts.hpp`, `data/generated/manifest.tsv`,
 `checks/data_parity.cpp`; `eos: game texts for the briefing, profiles and
 libraries (P11 T4)`.
+
+### T4a (sonnet): location and moon texts (added after the wave-1 review, Q1)
+
+**Reads:** section 3.7; `$KB/game-texts.tsv` (T4's rows); `$KB/strings.tsv`
+rows of d3 T18 S01 (offsets 00 and 4E and the rows that follow in that
+sector run); `$KB/notes/scenes-start.md` section 71; `$KB/README.md` (TSV
+rules); `$PORT/data/embed_data.py`; `$PORT/checks/data_parity.cpp`.
+
+1. Find the Orbit Library descriptions of Earth's four locations (Low Earth,
+   Lagrange 1, Lagrange 2, the Moon) and of the moons of the other planets.
+   Map each text to its planet and body by the name in the text or by the
+   order evidenced in `scenes-start.md` 71. Write `library-location:<planet>:<body>`
+   rows per 3.7. Do not guess an owner: a text whose owner is not evidenced
+   is left out and reported.
+2. Regenerate `texts.hpp` with `embed_data.py`; update the row-count check in
+   `checks/data_parity.cpp` (one line of reason per changed expected value).
+
+**Checks:** `run-checks.sh cmake-build-debug data embed`; generator twice, no
+diff. Counts: `library-location` rows and bodies per planet; texts left out.
+**Commit:** `kb/game-texts.tsv`, `data/generated/texts.hpp`,
+`data/generated/manifest.tsv`, `checks/data_parity.cpp`; `eos: Orbit Library
+texts for locations and moons (P11 T4a)`.
 
 ### T5 (sonnet): one-step setup, empty slots, fixed rule flags
 
@@ -1108,6 +1135,13 @@ your row; `eos: <screen> screen (P11 T<n>)`.
    `open`. Each is refused with the state unchanged and the original's
    message as the reason ("Bad Cargo for <class>", "Couldn't find that
    station in orbit", "Trapped in Gravity Well", ...).
+2a. (Added after the wave-1 review, Q2.) The Tools item "Planet" move
+   (op 43 -> 36 -> 4A; `stations-advanced.md` S1-S3, R1-R3): `struct
+   MoveStation { std::size_t player, station; std::uint8_t location; }`,
+   with the location rules and refusals the note gives; the move by class
+   choice (`$AE16` table) is part of `ChooseClass`. Add the case to
+   `q_advanced.cpp`: a valid move changes the station's location, a refused
+   one leaves the checkpoint bytes unchanged.
 3. Quarter-end movement of a Cargoliner (S8) only when S8 is not `open`,
    as a separate function called from the settlement step that T22 names;
    do not port the colony supply chain (settlement step 3 stays blocked).
@@ -1181,8 +1215,9 @@ T16)`.
 `game/queries/Advanced.hpp`, `Stations.hpp`, `Modules.hpp`;
 `app/GameSession.hpp`; `checks/q_advanced.cpp`, `checks/ui_stations.cpp`.
 
-1. Add `chooseClass`, `deliver`, `launchCargoliner` (the last only if T23
-   added the command) to `frontend/Intents.*`.
+1. Add `chooseClass`, `deliver`, `moveStation` (a `Move` button with a
+   location combo; added after the wave-1 review, Q2), `launchCargoliner`
+   (the last only if T23 added the command) to `frontend/Intents.*`.
 2. Replace the body of `drawStationPanel` with the Station panel of 3.6
    (labels `New Class`, `Deliver`, `Launch`; destination entries
    `dest:<planet>:<body>`); every empty optional through `notPorted`.
@@ -1520,7 +1555,7 @@ from the research for this plan:
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after wave 1 merged (second run; the first run crashed WSL by RAM during wave 1).
+Updated 2026-12-21, after Q1 and Q2 answered (both a) and folded into the plan.
 
 Memory rules (user, stricter than rule 9): at most 2 tasks at once; no task starts while
 another build runs; subagent prompts use MemoryMax=8G and `ninja -j6` (the coordinator seds
@@ -1528,14 +1563,12 @@ another build runs; subagent prompts use MemoryMax=8G and `ninja -j6` (the coord
 `/home/ubuntu/eos/p11b-work/memory-rules.md`); coordinator merges and suite only with no
 subagent running, MemoryMax=16G, `ninja -j8`; check `free -g` >= 30 GB available before each
 batch; never raise a cap. Worktrees `/home/ubuntu/eos/p11b-wt/t<n>`, branches `p11b-t<n>`;
-`$WORK=/home/ubuntu/eos/p11b-work`. Old worktrees `/home/ubuntu/eos/p11-wt/*` and branches
-`p11-t1,t4,t5,t22` from the crashed run are left alone (not used, not deleted).
+`$WORK=/home/ubuntu/eos/p11b-work`. Old `/home/ubuntu/eos/p11-wt/*` worktrees are gone.
 
 Waves: wave 1 (T0, T1, T22, T4, T5) merged at e3f6279; suite Success!, run-checks 16 passed,
-0 failed (log `$WORK/wave1-suite.log`). Peak memory not measured; `free -g` showed >= 42 GB
-available before each batch.
-Next: answer Q1 (and Q2 if wanted), then wave 2 in batches of 2: batch A T19 + T2, batch B T3,
-then T6 (T6 builds on T19's command shapes, section 1).
+0 failed (log `$WORK/wave1-suite.log`).
+Next: wave 2 in batches of 2: batch A T19 + T2, batch B T3 + T4a, batch C T6 (T6 builds on
+T19's command shapes, section 1).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1547,33 +1580,10 @@ then T6 (T6 builds on T19's command shapes, section 1).
 | T19 | not started | - | |
 | T2 | not started | - | |
 | T3 | not started | - | |
+| T4a | not started | - | added after review (Q1) |
 | T6 | not started | - | |
 
-Worktrees and scratch: `/home/ubuntu/eos/p11b-wt/t1`, `t22`, `t4`, `t5` (merged; remove at phase end).
-
-### Q1: key shape for location-level orbit texts in `kb/game-texts.tsv`
-What happened: T4 (dd120ff) wrote 85 rows. Format 3.7 keys orbit texts `library-orbit:<planet>`
-only, so the descriptions of Earth's four locations (Low Earth, Lagrange 1, Lagrange 2, the Moon)
-and about 40 moons have no key; T4 wrote only line 0 (the planet's own text) for planets
-0,1,3-8 and left the rest out (section 8 row "Encyclopedia, Orbit Lib").
-Evidence: `decoded/eos/kb/game-texts.tsv`; `strings.tsv` d3 18 01 00 and d3 18 01 4E;
-`kb/notes/scenes-start.md` section 71.
-Options: a) add a key `library-location:<planet>:<body>` (one row group per body), filled by a
-new small task T4a (sonnet) before T15 (wave 3); T15 shows the location text under each body.
-b) leave them out this phase; T15 shows `--` for every location/moon description.
-Recommendation: a); the texts exist on disk and the Encyclopedia's Orbit Lib is mostly moons.
-T4a can run in wave 2 beside T3 (it touches only the TSV, generator output and data check).
-Answer:
-
-### Q2 (optional): revisit Q15 (b) after T22
-What happened: T22 found no creation path other than Low Earth (op 40 writes only `$F46F`=2;
-a byte scan of 37,729 `.ram` images finds stores to `$F46F/$F470` only in ops 35, 40, 4A and
-the computer builder). In the original a station moves after creation by its class choice
-(`$AE16`: Hospital/Dry Dock/Explorer Low Earth; Mat Plant/Fab Plant/Space Colony Lagrange 1;
-Catcher Lagrange 2; Settlement/Fuel Depot/Ore Mine the Moon) or the Tools item "Planet".
-Evidence: `decoded/eos/kb/notes/stations-advanced.md` S1-S3, R1-R3.
-Options: a) keep Q15 (c) as answered (only Low Earth at creation; moves via class/Planet, ported
-by T23 as far as T22 settles). b) allow other creation locations as a port convenience.
-Recommendation: a); it matches the code and keeps the Cargoliner missions intact. No change
-to the plan unless b) is chosen. T23 should port the "Planet" move (op 36/4A) since T22 settles it.
-Answer:
+Worktrees and scratch: none in use (wave-1 worktrees and `p11b-t*` branches removed after merge check).
+Q1 answered a): `library-location:<planet>:<body>` key (3.7), task T4a (wave 2), 3.6 Encyclopedia.
+Q2 answered a): Low Earth only at creation; T23 step 2a ports the "Planet" move (`MoveStation`),
+T24 step 1 adds `moveStation`.
