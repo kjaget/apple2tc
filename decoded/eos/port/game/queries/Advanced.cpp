@@ -54,6 +54,10 @@ Check canMoveStation(const Game &game, const MoveStation &command) {
   return fromCheck(game.checkMoveStation(command));
 }
 
+Check canRenameStation(const Game &game, const RenameStation &command) {
+  return fromCheck(game.checkRenameStation(command));
+}
+
 Check canLaunchCargoliner(const Game &game, const LaunchCargoliner &command) {
   return fromCheck(game.checkLaunchCargoliner(command));
 }

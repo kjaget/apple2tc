@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "Megacredits.hpp"
@@ -417,6 +418,26 @@ struct Station {
   static constexpr std::size_t kStateCellBase = 0xB0; // 0xB0-0x13F, 12x12 cells
   static constexpr std::size_t kCellCount = 144;
 
+  // The station name is a Pascal string at the start of the record: a length byte and up
+  // to kNameMax characters, which end before the class byte at +$0A (kb/vars.tsv F460
+  // station_name, pstr "E 100"; kb/notes/storage.md 20-byte records; the room of 9
+  // characters follows from the class offset, inferred). Length 0 means no name was given.
+  static constexpr std::size_t kNameOffset = 0x00;
+  static constexpr std::size_t kNameMax = 9;
+  [[nodiscard]] std::string name() const {
+    const std::size_t length = metadata[kNameOffset];
+    if (length == 0 || length > kNameMax)
+      return {};
+    return std::string(
+        reinterpret_cast<const char *>(&metadata[kNameOffset + 1]), length);
+  }
+  // `text` is at most kNameMax characters (callers check); the unused bytes are zeroed.
+  void set_name(const std::string &text) {
+    const std::size_t length = text.size() < kNameMax ? text.size() : kNameMax;
+    metadata[kNameOffset] = static_cast<std::uint8_t>(length);
+    for (std::size_t i = 0; i < kNameMax; ++i)
+      metadata[kNameOffset + 1 + i] = i < length ? static_cast<std::uint8_t>(text[i]) : 0;
+  }
   [[nodiscard]] std::uint8_t station_class() const {
     return metadata[kClassOffset];
   }

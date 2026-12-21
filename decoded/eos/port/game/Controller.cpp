@@ -75,6 +75,8 @@ bool Controller::runOne(const Command &command) {
           return game_.deliver(value);
         } else if constexpr (std::is_same_v<T, MoveStation>) {
           return game_.moveStation(value);
+        } else if constexpr (std::is_same_v<T, RenameStation>) {
+          return game_.renameStation(value);
         } else if constexpr (std::is_same_v<T, LaunchCargoliner>) {
           return game_.launchCargoliner(value);
         } else {

@@ -186,6 +186,10 @@ struct UiState {
   std::size_t cargoBody{0};
   std::size_t movePlanet{2}; // Earth, as newStationPlanet
   std::size_t moveLocation{0}; // Low Earth, as newStationBody
+  // The Rename station popup of the station list: the station and the text being edited.
+  std::size_t renameStation{0};
+  std::string renameText;
+  bool renameFocus{false};
   std::size_t encyclopediaTopic{0};
   std::size_t encyclopediaEntry{0};
   std::string encyclopediaSearch; // keeps a topic's entries whose name contains it

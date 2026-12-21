@@ -7,7 +7,9 @@
 #include <utility>
 #include <vector>
 
+#include "../app/GameSession.hpp"
 #include "../game/Controller.hpp"
+#include "../game/queries/Advanced.hpp"
 #include "../game/queries/Activities.hpp"
 #include "../game/queries/Commerce.hpp"
 #include "../game/queries/Modules.hpp"
@@ -646,7 +648,107 @@ void check_place_with_use() {
   EOS_REQUIRE(q::grid(game2, 0)[54].use == UseState::kInactive);
 }
 
+// The support figures of a station are "used" (the demand of the active modules, their
+// negative fields) and "total" (the supply, their positive fields), each summed over the
+// modules that are not Inactive (kb/notes/scenes-construction.md section 44, construction.md
+// R4). The expected values are recomputed here from the grid and the definitions.
+void check_support_used_and_total() {
+  auto controller = flowGame();
+  const auto &game = controller.game();
+  const auto &state = game.state();
+  const auto cells = q::grid(game, 0);
+  q::SupportLine life, gym, power;
+  auto add = [](q::SupportLine &line, int value) {
+    (value >= 0 ? line.have : line.use) += value >= 0 ? value : -value;
+  };
+  std::size_t active = 0;
+  for (std::size_t i = 0; i < cells.size(); ++i) {
+    if (!cells[i].anchor || *cells[i].anchor != i || cells[i].use == UseState::kInactive)
+      continue;
+    ++active;
+    const auto &definition = state.module_definitions[*cells[i].module];
+    add(life, definition.life);
+    add(gym, definition.galley_gym);
+    add(power, definition.power);
+  }
+  EOS_REQUIRE(active >= 1);
+  const auto list = q::stations(game, 0);
+  EOS_REQUIRE(!list.empty());
+  EOS_REQUIRE(list[0].life.have == life.have && list[0].life.use == life.use);
+  EOS_REQUIRE(list[0].galleyGym.have == gym.have && list[0].galleyGym.use == gym.use);
+  EOS_REQUIRE(list[0].power.have == power.have && list[0].power.use == power.use);
+  // Station Power (+35) is active: the total is at least 35 and the demand is separate.
+  EOS_REQUIRE(power.have >= 35);
+  // Nothing active, nothing counted: inactive modules count for neither figure.
+  auto idle = flowGame();
+  EOS_REQUIRE(idle.process(Command{use(40, UseState::kInactive)}));
+  const auto after = q::stations(idle.game(), 0);
+  EOS_REQUIRE(after[0].power.have < list[0].power.have);
+}
+
+void renameCommand(Controller &controller, std::size_t station, const std::string &name, bool ok) {
+  const eos::game::RenameStation command{0, station, name};
+  EOS_REQUIRE(q::canRenameStation(controller.game(), command).allowed == ok);
+  const auto before = controller.save().blob;
+  EOS_REQUIRE(controller.process(Command{command}) == ok);
+  if (!ok)
+    EOS_REQUIRE(controller.save().blob == before); // refused: the game is unchanged
+}
+
+void check_rename_station() {
+  auto controller = flowGame();
+  EOS_REQUIRE(eos::app::stationLabel(controller.game(), 0) == "E 100"); // the default name
+  EOS_REQUIRE(controller.game().state().stations[0].name().empty());
+
+  renameCommand(controller, 0, "Hope", true);
+  EOS_REQUIRE(controller.game().state().stations[0].name() == "Hope");
+  EOS_REQUIRE(eos::app::stationLabel(controller.game(), 0) == "Hope");
+  // The class and the grid are not touched by the name.
+  EOS_REQUIRE(q::stations(controller.game(), 0)[0].classCode == 0x20);
+  EOS_REQUIRE(q::grid(controller.game(), 0)[40].module == 2);
+
+  // Length limit: 9 characters fit (the record has room for them before the class byte),
+  // 10 do not, a shorter name after a longer one leaves no stale characters.
+  renameCommand(controller, 0, "Nine chrs", true);
+  EOS_REQUIRE(controller.game().state().stations[0].name() == "Nine chrs");
+  renameCommand(controller, 0, "Ten chars!!", false);
+  renameCommand(controller, 0, "0123456789", false);
+  EOS_REQUIRE(controller.game().state().stations[0].name() == "Nine chrs");
+  renameCommand(controller, 0, "Ab", true);
+  EOS_REQUIRE(controller.game().state().stations[0].name() == "Ab");
+  const auto &metadata = controller.game().state().stations[0].metadata;
+  for (std::size_t i = 3; i < 10; ++i)
+    EOS_REQUIRE(metadata[i] == 0);
+
+  // Characters: printable ASCII only; an empty or blank name is refused.
+  renameCommand(controller, 0, "", false);
+  renameCommand(controller, 0, "   ", false);
+  renameCommand(controller, 0, "Tab\there", false);
+  renameCommand(controller, 0, std::string("Caf\xC3\xA9"), false);
+  renameCommand(controller, 0, " a b ", true);
+  EOS_REQUIRE(controller.game().state().stations[0].name() == " a b ");
+  renameCommand(controller, 0, "A-1 (x)", true);
+
+  // Not a station of the player, not a station at all, not the player's turn.
+  const std::size_t other = 32; // the first station slot of player 1
+  EOS_REQUIRE(!q::canRenameStation(controller.game(), {0, other, "Mine"}).allowed);
+  EOS_REQUIRE(!q::canRenameStation(controller.game(), {0, 9999, "Mine"}).allowed);
+  EOS_REQUIRE(!q::canRenameStation(controller.game(), {1, 0, "Mine"}).allowed);
+
+  // The name is part of the saved state: save, load into another controller, same name.
+  renameCommand(controller, 0, "Orbiter", true);
+  const auto saved = controller.save();
+  EOS_REQUIRE(static_cast<bool>(saved));
+  Controller loaded;
+  EOS_REQUIRE(static_cast<bool>(loaded.load(saved.blob)));
+  EOS_REQUIRE(loaded.game().state().stations[0].name() == "Orbiter");
+  EOS_REQUIRE(eos::app::stationLabel(loaded.game(), 0) == "Orbiter");
+  EOS_REQUIRE(loaded.save().blob == saved.blob);
+}
+
 int main() {
+  check_support_used_and_total();
+  check_rename_station();
   check_use_scopes_rules();
   check_place_with_use();
   check_grid_and_stations();
