@@ -220,17 +220,22 @@ void check_modules_and_activities() {
 
   const auto acts = q::activities(game, 0);
   EOS_REQUIRE(acts.size() == 16);
+  bool grown = false;
   for (const auto &a : acts) {
-    EOS_REQUIRE(a.demand == 2000 && a.change == 0); // 200.0 at the start (HA1)
-    EOS_REQUIRE(a.bucket == q::DemandBucket::kUpOrEven);
+    // 200.0 on the disk (HA1); New Game's own settlement (turn.md 4.1: op 05 runs 30 00)
+    // has moved it once (4.3 step 5), so the change is measured from 200.0.
+    EOS_REQUIRE(static_cast<std::int64_t>(a.demand) - a.change == 2000);
+    EOS_REQUIRE(a.bucket == q::demandBucket(a.demand, 2000));
+    grown = grown || a.change != 0;
     EOS_REQUIRE(a.levelLetter == 'A' && a.levelProgress == 0);
     EOS_REQUIRE(!a.techPointsPerLevel && !a.modules.empty());
   }
+  EOS_REQUIRE(grown);
   EOS_REQUIRE(acts[0].name == "Energy" && acts[0].modules.size() == 2);
   EOS_REQUIRE(acts[0].modules[0] == 10 && acts[0].modules[1] == 9);
 
-  // The unclamped letter follows the stored byte. (Demand is not part of the saved
-  // state, so the buckets are checked on the pure function.)
+  // The unclamped letter follows the stored byte. (The buckets are checked on the pure
+  // function.)
   edit(controller, [](auto &state) {
     state.technologies[4].level_letter_opaque[0] = 'E';
     state.technologies[4].pad_34[0] = 37;

@@ -127,8 +127,9 @@ struct ModelRandomSource final : eos::model::RandomSource {
 
 void seed_zero_check() {
   // Seed 0 means no idle key polls, so the initial settlement starts from
-  // state 19 82 37 64 19 (rng.md 2). Only the settlement's own draws follow:
-  // replay them from the initial state and compare.
+  // state 19 82 37 64 19 (rng.md 2). Only New Game's growth factor draws (setup.md R1
+  // step 6: rand(90), then op 55 for technologies 15..0) and the settlement's own draws
+  // follow: replay them from the initial state and compare.
   eos::game::Game game;
   eos::game::NewGame request;
   request.players[0] = {"one", eos::game::PlayerKind::kHuman};
@@ -140,8 +141,18 @@ void seed_zero_check() {
   ModelRandomSource replay;
   expect(replay.random.state() == eos::model::kInitialRngState,
          "initial RNG state is 19 82 37 64 19");
-  eos::game::settlement::SettlementState settlement;
-  eos::game::settlement::SettlementService{}.settleQuarter(settlement, replay);
+  namespace settlement_ns = eos::game::settlement;
+  settlement_ns::SettlementState settlement;
+  settlement.growth_random = static_cast<std::uint8_t>(replay.next(90, "setup"));
+  const auto &technologies = game.state().technologies;
+  for (std::size_t t = technologies.size(); t-- > 0;) {
+    (void)settlement_ns::drawGrowthFactor(technologies[t].byte_2e_opaque,
+                                          settlement.growth_base, settlement.growth_random,
+                                          replay);
+  }
+  for (std::size_t t = 0; t < technologies.size(); ++t)
+    settlement.technologies[t].spread = technologies[t].byte_2e_opaque;
+  settlement_ns::SettlementService{}.settleQuarter(settlement, replay);
   expect(game.state().random.state() == replay.random.state(),
          "seed 0 starts the initial settlement from state 19 82 37 64 19");
 }

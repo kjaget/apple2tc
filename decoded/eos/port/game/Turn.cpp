@@ -444,8 +444,15 @@ bool Game::runSettlement() {
       target.breakthroughs[m] = source.breakthroughs(m);
     }
   }
+  StateRng rng(state_);
+  settlement.growth_random = state_.play.growth_random;
   for (std::size_t t = 0; t < state_.technologies.size(); ++t) {
-    const auto &source = state_.technologies[t];
+    auto &source = state_.technologies[t];
+    // A save from before minor 1 has no growth factors (0 on the disk): draw them as New
+    // Game does (op 55, setup.md R1 step 6), so the demand index does not collapse.
+    if (source.growth_factor() == 0)
+      source.set_growth_factor(settlement::drawGrowthFactor(
+          source.byte_2e_opaque, settlement.growth_base, settlement.growth_random, rng));
     auto &target = settlement.technologies[t];
     target.value_now = source.value_a_opaque;
     target.value_prev = source.value_b_opaque;
@@ -464,7 +471,6 @@ bool Game::runSettlement() {
     settlement.stations.push_back(
         {station.owner(), station.station_class(), station.planet_byte()});
   }
-  StateRng rng(state_);
   if (!settlement::SettlementService{}.settleQuarter(settlement, rng).ok()) {
     return false;
   }
@@ -488,6 +494,7 @@ bool Game::runSettlement() {
       target.set_breakthroughs(m, source.breakthroughs[m]);
     }
   }
+  state_.play.growth_random = settlement.growth_random;
   for (std::size_t t = 0; t < state_.technologies.size(); ++t) {
     const auto &source = settlement.technologies[t];
     auto &target = state_.technologies[t];

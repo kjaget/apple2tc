@@ -201,11 +201,73 @@ void check_separate_counts() {
               solarRow(controller).count);
 }
 
+std::vector<std::uint32_t> demands(const Controller &controller) {
+  std::vector<std::uint32_t> out;
+  for (const auto &a : q::activities(controller.game(), 0))
+    out.push_back(a.demand);
+  return out;
+}
+
+// Item 3: the demand index (technology value_now, shown by Commerce and the Activities
+// list) moves every quarter (turn.md 4.3 step 5), its change is measured from the last
+// settlement, and it survives a save. A minor-0 save (no growth factors) still moves.
+void check_demand_changes() {
+  auto controller = researchGame(0);
+  for (const auto &technology : controller.game().state().technologies)
+    EOS_REQUIRE(technology.growth_factor() != 0); // drawn at New Game
+  auto before = demands(controller);
+  for (int quarter = 0; quarter < 6; ++quarter) {
+    EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+    const auto after = demands(controller);
+    EOS_REQUIRE(after != before);
+    std::size_t moved = 0;
+    const auto acts = q::activities(controller.game(), 0);
+    for (std::size_t t = 0; t < acts.size(); ++t) {
+      EOS_REQUIRE(acts[t].change ==
+                  static_cast<std::int64_t>(after[t]) - static_cast<std::int64_t>(before[t]));
+      EOS_REQUIRE(acts[t].bucket == q::demandBucket(after[t], before[t]));
+      moved += after[t] != before[t] ? 1 : 0;
+    }
+    std::cout << "quarter " << int(controller.game().state().quarter) << " demand "
+              << after[0] << ' ' << after[3] << ' ' << after[15] << ", " << moved
+              << " of 16 moved\n";
+    // Most move; a value can land on the same number after 13 passes of rise and fall.
+    EOS_REQUIRE(moved * 2 > acts.size());
+    before = after;
+  }
+
+  // Saved (minor 1) and loaded: the same demand and change.
+  const auto saved = controller.save();
+  EOS_REQUIRE(static_cast<bool>(saved));
+  EOS_REQUIRE(saved.blob[6] == 1 && saved.blob[7] == 0);
+  Controller reloaded;
+  EOS_REQUIRE(static_cast<bool>(reloaded.load(saved.blob)));
+  EOS_REQUIRE(demands(reloaded) == demands(controller));
+  EOS_REQUIRE(q::activities(reloaded.game(), 0)[5].change ==
+              q::activities(controller.game(), 0)[5].change);
+
+  // A minor-0 save: the same bytes without the economy block (every field has a 4-byte
+  // size header: a u8, then per technology three u32 and a u8).
+  auto old = saved.blob;
+  old[6] = 0;
+  old.resize(old.size() - (5 + 16 * (3 * 8 + 5)));
+  Controller legacy;
+  EOS_REQUIRE(static_cast<bool>(legacy.load(old)));
+  for (const auto d : demands(legacy))
+    EOS_REQUIRE(d == 2000); // the mission record's value
+  EOS_REQUIRE(legacy.process(Command{NextQuarter{}}));
+  for (const auto d : demands(legacy))
+    EOS_REQUIRE(d != 2000);
+  for (const auto &technology : legacy.game().state().technologies)
+    EOS_REQUIRE(technology.growth_factor() != 0);
+}
+
 } // namespace
 
 int main() {
   check_research_output();
   check_separate_counts();
+  check_demand_changes();
   std::cout << "q_turn_economy passed\n";
   return 0;
 }

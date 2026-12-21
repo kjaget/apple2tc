@@ -119,9 +119,9 @@ inline constexpr std::size_t kSettlementStepCount = 14;
   case SettlementStep::kAccounts:
   case SettlementStep::kStationBonuses:
   case SettlementStep::kResearchRolls:
+  case SettlementStep::kTechnologies:
   case SettlementStep::kTechnologyLevels:
     return RuleStatus::kImplemented;
-  case SettlementStep::kTechnologies:
   case SettlementStep::kSponsors:
   case SettlementStep::kAdvanceAndDeliveries: // quarter += 1 and draws only
     return RuleStatus::kPlaceholder;
@@ -162,6 +162,13 @@ struct SettlementObserver {
   virtual ~SettlementObserver() = default;
   virtual void settlementStep(SettlementStep) {}
 };
+
+// Op 55 ($D6E5, turn.md 4.3 step 5; setup.md R1 step 6): v = rand(spread) + spread / 3,
+// negated when odd; the factor is v + base ($921A) + random ($6F). A spread of 0 draws
+// nothing and gives v = 0 (port choice: rand(0) has no meaning).
+[[nodiscard]] std::uint32_t drawGrowthFactor(std::uint8_t spread, std::uint16_t base,
+                                             std::uint8_t random,
+                                             eos::model::RandomSource &rng);
 
 class SettlementService {
  public:

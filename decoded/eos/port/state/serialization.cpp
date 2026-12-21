@@ -12,7 +12,10 @@ namespace {
 // Major 5: station grids use the original footprint turn and connection sides
 // (construction::footprint); a major-4 grid means other cells.
 constexpr std::uint16_t kMajor = 5;
-constexpr std::uint16_t kMinor = 0;
+// Minor 1 appends the economy block (write_economy): $6F and each technology's demand
+// index now and before, growth factor and sponsor. A minor-0 save loads with the
+// mission record's values (demand 200.0, factor 0: drawn at the next settlement).
+constexpr std::uint16_t kMinor = 1;
 constexpr std::size_t kMaxBlobBytes = 2 * 1024 * 1024;
 constexpr std::size_t kMaxVariableCount = 4096;
 
@@ -223,6 +226,18 @@ void write_play(Writer &writer, const GameState &state) {
   writer.bytes(state.play.station_permits);
 }
 
+// Minor 1: the values the settlement changes in the technology records (turn.md 4.3
+// steps 5 and 11) and $6F.
+void write_economy(Writer &writer, const GameState &state) {
+  writer.u8(state.play.growth_random);
+  for (const auto &technology : state.technologies) {
+    writer.u32(technology.value_a_opaque);
+    writer.u32(technology.value_b_opaque);
+    writer.u32(technology.growth_factor());
+    writer.u8(technology.const_64);
+  }
+}
+
 // Only canonical state is written: the definitions (mission, planets, module,
 // technology and vehicle tables, the player ids) come from play.mission on load.
 void write_state(Writer &writer, const GameState &state) {
@@ -292,6 +307,7 @@ void write_state(Writer &writer, const GameState &state) {
   writer.i32(state.score);
   writer.u8(state.quarter);
   writer.bytes(state.random.state());
+  write_economy(writer, state);
 }
 
 #define EOS_READ(expression)                         \
@@ -324,7 +340,7 @@ StateError read_play(Reader &reader, GameState &state) {
   return StateError::kNone;
 }
 
-StateError read_state(Reader &reader, GameState &state) {
+StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
   GameState resolved;
   EOS_READ(read_play(reader, resolved));
   if (resolved.play.mission >= eos::data::kGameStates.size())
@@ -435,6 +451,17 @@ StateError read_state(Reader &reader, GameState &state) {
   eos::model::RngState rng{};
   EOS_READ(reader.bytes(rng));
   state.random.restore(rng);
+  if (minor >= 1) {
+    EOS_READ(reader.u8(state.play.growth_random));
+    for (auto &technology : state.technologies) {
+      std::uint32_t factor{};
+      EOS_READ(reader.u32(technology.value_a_opaque));
+      EOS_READ(reader.u32(technology.value_b_opaque));
+      EOS_READ(reader.u32(factor));
+      technology.set_growth_factor(factor);
+      EOS_READ(reader.u8(technology.const_64));
+    }
+  }
   if (!reader.complete()) return StateError::kInvalidEncoding;
   return validate(state);
 }
@@ -476,7 +503,7 @@ LoadResult load(GameState &state, const Blob &blob) {
   if (blob.size() > kMaxBlobBytes) return {StateError::kCountOutOfBounds};
   GameState decoded;
   Reader reader(blob, 8);
-  const StateError error = read_state(reader, decoded);
+  const StateError error = read_state(reader, decoded, minor);
   if (error != StateError::kNone) return {error};
   state = std::move(decoded);
   return {};

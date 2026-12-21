@@ -6,6 +6,7 @@
 #include "../data/generated/records.hpp"
 #include "../model/PlayerType.hpp"
 #include "GameConstants.hpp"
+#include "settlement/Settlement.hpp"
 
 namespace eos::game {
 
@@ -65,6 +66,25 @@ void seedRandom(eos::state::GameState &state, std::uint64_t seed) {
   state.random.restore(eos::model::kInitialRngState);
   for (std::uint64_t i = 0; i < seed % 65536U; ++i) { // unexplained: GAM-24
     (void)state.random.draw(16); // unexplained: GAM-24
+  }
+}
+
+// New Game step 6 (setup.md R1): $6F = rand(90), then op 55 for technologies 15..0 draws
+// each growth factor (0 on the disk), before the first settlement.
+void drawGrowthFactors(eos::state::GameState &state) {
+  struct StateRandom final : eos::model::RandomSource {
+    explicit StateRandom(eos::state::GameState &s) : state(s) {}
+    std::uint32_t next(std::uint32_t ceiling, const char *) override {
+      return state.random.draw(ceiling);
+    }
+    eos::state::GameState &state;
+  } rng(state);
+  state.play.growth_random = static_cast<std::uint8_t>(rng.next(90, "setup:growth-random"));
+  for (std::size_t t = state.technologies.size(); t-- > 0;) {
+    auto &technology = state.technologies[t];
+    technology.set_growth_factor(settlement::drawGrowthFactor(
+        technology.byte_2e_opaque, settlement::SettlementState::kGrowthBase,
+        state.play.growth_random, rng));
   }
 }
 
@@ -221,6 +241,7 @@ bool Game::startWithFlags(const NewGame &request_in, const RuleFlags &flags) {
   }
   initializeStations(state);
   seedRandom(state, request.rng_seed);
+  drawGrowthFactors(state);
   const bool settled = candidate.runInitialSettlement();
   if (!settled || !initializeFlights(state) ||
       eos::state::validate(state) != eos::state::StateError::kNone) {
