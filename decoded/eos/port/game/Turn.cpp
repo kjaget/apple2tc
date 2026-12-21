@@ -440,6 +440,8 @@ bool Game::runSettlement() {
     target.player_type = eos::model::raw(source.type());
     target.empty = isEmptySlot(state_, p);
     target.research_goal = source.flags_opaque;
+    target.charge = source.charges_1;
+    target.use_percent = source.pad_1cc;
     for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
       target.module_count[m] = source.module_count(m);
       if (!Player::has_commerce_tables(m))
@@ -462,6 +464,8 @@ bool Game::runSettlement() {
     auto &target = settlement.technologies[t];
     target.value_now = source.value_a_opaque;
     target.value_prev = source.value_b_opaque;
+    target.value_c = source.value_c_opaque;
+    target.value_d = source.value_d_opaque;
     target.factor = source.growth_factor();
     target.weight = source.weight_placeholder_opaque;
     target.sponsor = source.const_64;
@@ -477,6 +481,9 @@ bool Game::runSettlement() {
     settlement.stations.push_back(
         {station.owner(), station.station_class(), station.planet_byte()});
   }
+  for (std::size_t m = 0; m < settlement.base_charge.size() && m < state_.module_definitions.size();
+       ++m)
+    settlement.base_charge[m] = state_.module_definitions[m].base_charge;
   for (std::size_t r = 0; r < settlement.shuttle_flags.size(); ++r)
     settlement.shuttle_flags[r] = shuttleFlag(state_.vehicle_definitions[r]);
   if (!settlement::SettlementService{}.settleQuarter(settlement, rng).ok()) {
@@ -517,6 +524,7 @@ bool Game::runSettlement() {
     target.set_mission_points(source.mission_points);
     target.set_type(static_cast<eos::model::PlayerType>(source.player_type));
     target.flags_opaque = source.research_goal;
+    target.pad_1cc = source.use_percent;
     for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
       target.set_module_count(m, source.module_count[m]);
       if (!Player::has_commerce_tables(m))

@@ -315,9 +315,41 @@ void check_news() {
   }
 }
 
+// Commerce modules earn cash at the quarter end (turn.md 4.3 steps 7 and 8): with a
+// positive charge, cash goes up by more than the bank interest alone, and a module in
+// Research or a type nobody charges for earns nothing.
+void check_commerce_income() {
+  auto controller = researchGame(0);
+  const auto commerce = [&](std::size_t type) {
+    // Place the module wherever it fits and set it to Commerce.
+    for (std::size_t row = 0; row < 12; ++row)
+      for (std::size_t column = 0; column < 12; ++column)
+        for (unsigned rotation = 0; rotation < 4; ++rotation)
+          if (controller.process(Command{place(type, row, column, rotation)})) {
+            return controller.process(Command{use(row * 12 + column, UseState::kCommerce)});
+          }
+    return false;
+  };
+  std::size_t placed = 0;
+  for (std::size_t type : {std::size_t{9}, std::size_t{10}, std::size_t{11}})
+    placed += commerce(type) ? 1 : 0;
+  std::cout << "commerce modules in use: " << placed << '\n';
+  EOS_REQUIRE(placed > 0);
+  const auto &player = controller.game().state().players[0];
+  const auto before = player.cash.ticks();
+  const auto savings = player.savings().ticks();
+  const auto loans = player.loans().ticks();
+  EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+  std::cout << "cash " << before << " -> " << player.cash.ticks() << " (savings " << savings
+            << " -> " << player.savings().ticks() << ", loans " << loans << " -> "
+            << player.loans().ticks() << ")\n";
+  EOS_REQUIRE(player.cash.ticks() > before);
+}
+
 } // namespace
 
 int main() {
+  check_commerce_income();
   check_research_output();
   check_separate_counts();
   check_demand_changes();

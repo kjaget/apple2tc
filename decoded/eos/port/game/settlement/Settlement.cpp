@@ -99,6 +99,117 @@ void SettlementService::stationBonuses(SettlementState &state) {
   }
 }
 
+namespace {
+
+constexpr std::size_t kFirstCommerce = 9;
+constexpr std::size_t kLastCommerce = 27;
+
+std::int64_t commerceCount(const PlayerSettlementState &player, std::size_t m) {
+  return player.module_count[m] > player.research_count[m]
+      ? player.module_count[m] - player.research_count[m]
+      : 0;
+}
+
+bool links(const TechnologySettlementState &technology, std::size_t m) {
+  return std::find(technology.linked.begin(), technology.linked.end(),
+                   static_cast<std::uint8_t>(m)) != technology.linked.end();
+}
+
+} // namespace
+
+// Step 7 ($E794, turn.md 4.3 step 7), m = 9..27, each player. Port choices where the KB
+// is silent: averages are integer divisions over the c linked technologies, all
+// arithmetic is signed 64 bit, and a zero divisor (D, E48) gives slope 0, so the use
+// percent is then 50 + L clamped.
+void SettlementService::usePercent(SettlementState &state) {
+  runMarker(SettlementStep::kUsePercent);
+  for (std::size_t m = kFirstCommerce; m <= kLastCommerce; ++m) {
+    std::int64_t c = 0, sumD = 0, sumNow = 0;
+    for (const auto &technology : state.technologies) {
+      if (!links(technology, m))
+        continue;
+      ++c;
+      sumD += technology.value_d;
+      sumNow += technology.value_now;
+    }
+    for (std::size_t p = 0; p < state.players.size(); ++p) {
+      auto &player = state.players[p];
+      if (player.empty)
+        continue;
+      auto &use = player.use_percent[m - kFirstCommerce];
+      if (c == 0 || commerceCount(player, m) == 0) {
+        use = 1;
+        continue;
+      }
+      std::int64_t sumLevel = 0;
+      for (const auto &technology : state.technologies) {
+        if (links(technology, m))
+          sumLevel += technology.level_number[p];
+      }
+      const std::int64_t level = sumLevel / c;
+      const std::int64_t demandD = sumD / c * 100;
+      const std::int64_t value = sumNow / c * 1000 / 2000;
+      const std::int64_t fair = state.base_charge[m].ticks() * value / 1000;
+      const std::int64_t e44 = demandD != 0 ? fair * 100 / demandD : 0;
+      const std::int64_t e4c = e44 * value / 2000;
+      const std::int64_t e48 = e44 * 1050 / 100 - e4c;
+      const std::int64_t slope = e48 != 0 ? 100000 / e48 : 0;
+      const std::int64_t charge = player.charge[m - kFirstCommerce].ticks();
+      std::int64_t u = charge >= fair ? 50 + level - (charge - fair) * slope / 1000
+                                      : 50 + level + (fair - charge) * slope / 1000;
+      u = std::clamp<std::int64_t>(u, 0, 250);
+      use = static_cast<std::uint8_t>(u + 1);
+    }
+  }
+}
+
+// Step 8 ($E939, turn.md 4.3 step 8), m = 9..27. The demand is shared out by lowering
+// every nonzero use percent by 1 until the modules in use fit it; the cash is then
+// commerce_count * min(use, 100) * charge / 100. A type no technology links to has no
+// demand figure and pays nothing (port choice).
+void SettlementService::income(SettlementState &state) {
+  runMarker(SettlementStep::kIncome);
+  for (std::size_t m = kFirstCommerce; m <= kLastCommerce; ++m) {
+    std::int64_t c = 0, sumC = 0, sumNow = 0;
+    for (const auto &technology : state.technologies) {
+      if (!links(technology, m))
+        continue;
+      ++c;
+      sumC += technology.value_c;
+      sumNow += technology.value_now;
+    }
+    if (c == 0)
+      continue;
+    const std::int64_t demand = sumC * 220 / c + sumNow / c / 20;
+    const auto total = [&] {
+      std::int64_t sum = 0;
+      for (const auto &player : state.players) {
+        if (!player.empty)
+          sum += commerceCount(player, m) * player.use_percent[m - kFirstCommerce];
+      }
+      return sum;
+    };
+    while (total() > demand) {
+      for (auto &player : state.players) {
+        auto &use = player.use_percent[m - kFirstCommerce];
+        if (use > 0)
+          --use;
+      }
+    }
+    for (auto &player : state.players) {
+      if (player.empty)
+        continue;
+      auto &use = player.use_percent[m - kFirstCommerce];
+      use = std::min<std::uint8_t>(use, 100);
+      const std::int64_t earned =
+          commerceCount(player, m) * use * player.charge[m - kFirstCommerce].ticks() / 100;
+      const std::int64_t cash = static_cast<std::int64_t>(player.account.cash.ticks()) + earned;
+      player.account.cash = eos::model::Megacredits::from_ticks_unchecked(
+          static_cast<std::uint32_t>(std::min<std::int64_t>(cash, 0xFFFFFFFFLL)));
+    }
+  }
+}
+
 // Step 9 ($EA84, turn.md 4.3 step 9), m = 9..27, each player, each module of type m in
 // research: tries = $E05C[p] (+ $E060[p] for m 24-26). Goal 2 (Breakthroughs): up to
 // tries + 1 rolls at 20 % for one Breakthrough, else one roll at 10 % for an

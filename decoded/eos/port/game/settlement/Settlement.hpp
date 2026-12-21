@@ -28,6 +28,10 @@ struct PlayerSettlementState {
   std::array<std::uint16_t, 40> enhancements{}; // unexplained: GAM-24
   std::array<std::uint16_t, 40> breakthroughs{}; // unexplained: GAM-24
   std::array<std::uint8_t, 20> research_goal{}; // unexplained: GAM-24
+  // Commerce types m = 9..28 (entry m - 9): the price charged now and the use percent
+  // (turn.md 4.3 steps 7 and 8; player record +$1E0 and +$1CC).
+  std::array<eos::model::Megacredits, 20> charge{};
+  std::array<std::uint8_t, 20> use_percent{};
   std::uint8_t player_type{};
   // An unused slot (player type 0 in a game with empty slots): no interest
   // and no sponsor draw.
@@ -41,6 +45,8 @@ struct PlayerSettlementState {
 struct TechnologySettlementState {
   std::uint32_t value_now{};
   std::uint32_t value_prev{};
+  std::uint32_t value_c{}; // +$1C, demand input of step 8
+  std::uint32_t value_d{}; // +$20, price sensitivity input of step 7
   std::uint32_t factor{};
   std::uint8_t weight{};
   std::uint8_t sponsor{kNoSponsor};
@@ -67,6 +73,8 @@ struct SettlementState {
   std::array<PlayerSettlementState, 4> players{};
   std::array<TechnologySettlementState, 16> technologies{};
   std::vector<StationBonusInput> stations;
+  // Module record +$28 base_charge, per module type (step 7).
+  std::array<eos::model::Megacredits, 40> base_charge{}; // unexplained: GAM-24
   // $921A growth_base (vars.tsv: u16 added to every re-drawn growth factor, 9970 in
   // state 271, hypothesis) and $6F (a number below 90, drawn at New Game and redrawn
   // in step 5; turn.md 4.3 step 5, setup.md R1 step 6).
@@ -124,6 +132,8 @@ inline constexpr std::size_t kSettlementStepCount = 14;
   case SettlementStep::kResearchRolls:
   case SettlementStep::kTechnologies:
   case SettlementStep::kTechnologyLevels:
+  case SettlementStep::kUsePercent:
+  case SettlementStep::kIncome:
     return RuleStatus::kImplemented;
   case SettlementStep::kSponsors:
   case SettlementStep::kAdvanceAndDeliveries: // quarter += 1 and draws only
@@ -131,8 +141,6 @@ inline constexpr std::size_t kSettlementStepCount = 14;
   case SettlementStep::kColonySupply:
   case SettlementStep::kMissionPoints:
   case SettlementStep::kChargeRanking:
-  case SettlementStep::kUsePercent:
-  case SettlementStep::kIncome:
   case SettlementStep::kUpkeep:
   case SettlementStep::kPriceRises:
     return RuleStatus::kBlocked;
@@ -201,10 +209,8 @@ class SettlementService {
   void chargeRanking(SettlementState &) {
     runMarker(SettlementStep::kChargeRanking);
   }
-  void usePercent(SettlementState &) {
-    runMarker(SettlementStep::kUsePercent);
-  }
-  void income(SettlementState &) { runMarker(SettlementStep::kIncome); }
+  void usePercent(SettlementState &state);
+  void income(SettlementState &state);
   void researchRolls(SettlementState &state, eos::model::RandomSource &rng);
   void technologyLevels(SettlementState &state, eos::model::RandomSource &rng);
   void sponsors(SettlementState &state, eos::model::RandomSource &rng);

@@ -177,6 +177,7 @@ std::vector<std::uint64_t> fingerprint(const settlement::SettlementState &state)
     out.insert(out.end(), player.module_count.begin(), player.module_count.end());
     out.insert(out.end(), player.research_count.begin(), player.research_count.end());
     out.insert(out.end(), player.research_goal.begin(), player.research_goal.end());
+    out.insert(out.end(), player.use_percent.begin(), player.use_percent.end());
     out.insert(out.end(), player.research_count_prev.begin(), player.research_count_prev.end());
     out.insert(out.end(), player.enhancements.begin(), player.enhancements.end());
     out.insert(out.end(), player.breakthroughs.begin(), player.breakthroughs.end());
@@ -237,6 +238,15 @@ bool checkSettlementStatus(std::array<std::size_t, 3> &counts) {
   state.players[0].research_goal[0] = 1;
   state.technologies[0].linked[0] = 9;
   state.technologies[0].weight = 100;
+  // Three type-10 commerce modules at a charge of 100, linked to technology 1, for
+  // steps 7 and 8 (the demand of 200 * 220 lets all of them be used).
+  state.players[0].module_count[10] = 3;
+  state.players[0].charge[1] = eos::model::Megacredits::from_ticks_unchecked(100);
+  state.base_charge[10] = eos::model::Megacredits::from_ticks_unchecked(100);
+  state.technologies[1].linked[0] = 10;
+  state.technologies[1].value_now = 2000;
+  state.technologies[1].value_c = 200;
+  state.technologies[1].value_d = 100;
   state.station_quotas.fill(2);
   state.outer_planet_permission.fill(true);
   (void)state.news.append({});
