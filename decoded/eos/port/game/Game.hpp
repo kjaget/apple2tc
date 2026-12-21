@@ -205,6 +205,15 @@ struct MoveStation {
   std::uint8_t planet{kSamePlanet};
 };
 
+// Renames one of the player's stations (the name is the pstr at the start of the station
+// record, kb/vars.tsv F460 station_name). `name` is 1 to Station::kNameMax characters, each
+// printable ASCII ($20-$7E), and not all spaces. Fails with the game unchanged otherwise.
+struct RenameStation {
+  std::size_t player{};
+  std::size_t station{};
+  std::string name;
+};
+
 // Op 4A for a Cargoliner (class 7) at rest, or a complete Jupiter Explorer (stations-
 // advanced.md R7): pays the fuel (Cargoliner only), sets the place to the destination and
 // the quarters to arrival. Fails with the game unchanged when the fuel is short ("Trapped
@@ -270,6 +279,7 @@ class Game {
   [[nodiscard]] bool chooseClass(const ChooseClass &command);
   [[nodiscard]] bool deliver(const Deliver &command);
   [[nodiscard]] bool moveStation(const MoveStation &command);
+  [[nodiscard]] bool renameStation(const RenameStation &command);
   [[nodiscard]] bool launchCargoliner(const LaunchCargoliner &command);
 
   // The fuel op 4A takes from a Cargoliner leaving its place, and the quarters to arrival a
@@ -283,6 +293,7 @@ class Game {
   [[nodiscard]] CommandCheck checkChooseClass(const ChooseClass &command) const;
   [[nodiscard]] CommandCheck checkDeliver(const Deliver &command) const;
   [[nodiscard]] CommandCheck checkMoveStation(const MoveStation &command) const;
+  [[nodiscard]] CommandCheck checkRenameStation(const RenameStation &command) const;
   [[nodiscard]] CommandCheck checkLaunchCargoliner(const LaunchCargoliner &command) const;
   // Whether a kChangeModuleUse action (target = a cell of the module, flag = every module of
   // its type on the station) would be accepted, with op 48's "Did not activate.." /

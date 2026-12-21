@@ -43,8 +43,44 @@ const q::StationInfo *findStation(const std::vector<q::StationInfo> &list, std::
   return nullptr;
 }
 
+// "<used> / <total>": what the active modules draw on the station's support, against what
+// they supply (SupportLine::use / have; kb/notes/scenes-construction.md section 44, the
+// "Using" and "Have" columns of the Life/Galley/Power summary).
 std::string supportText(const char *name, const q::SupportLine &line) {
-  return std::string(name) + " " + std::to_string(line.have) + "/" + std::to_string(line.use);
+  return std::string(name) + " " + std::to_string(line.use) + " / " + std::to_string(line.have);
+}
+
+// A station's name may be changed with a right click on its list entry. The popup holds a
+// text field of at most Station::kNameMax characters.
+constexpr const char *kRenamePopup = "Rename station##rename";
+
+void drawRenamePopup(UiState &ui, Intents &out) {
+  if (!ImGui::BeginPopup(kRenamePopup))
+    return;
+  imgui::text("Station name");
+  std::array<char, eos::model::Station::kNameMax + 1> buffer{};
+  ui.renameText.copy(buffer.data(), eos::model::Station::kNameMax);
+  if (ui.renameFocus) {
+    ImGui::SetKeyboardFocusHere();
+    ui.renameFocus = false;
+  }
+  const bool entered = ImGui::InputText(
+      "##renamefield", buffer.data(), buffer.size(), ImGuiInputTextFlags_EnterReturnsTrue);
+  ui.renameText = buffer.data();
+  const bool ok = imgui::button("OK##rename");
+  ImGui::SameLine();
+  const bool cancel = imgui::button("Cancel##rename");
+  // Esc keeps the name. The popup is closed here rather than left to keyboard navigation,
+  // which an application may leave off.
+  if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    ImGui::CloseCurrentPopup();
+  } else if ((entered || ok) && !cancel) {
+    out.list.push_back(renameStation(ui.player, ui.renameStation, ui.renameText));
+    ImGui::CloseCurrentPopup();
+  } else if (cancel) {
+    ImGui::CloseCurrentPopup();
+  }
+  ImGui::EndPopup();
 }
 
 const char *groupName(q::ModuleGroup group) {
@@ -112,9 +148,11 @@ std::string shortName(const std::string &name) {
   return name.size() <= 5 ? name : name.substr(0, 5);
 }
 
-void drawStationList(const game::Game &game, UiState &ui, const std::vector<q::StationInfo> &list) {
+void drawStationList(
+    const game::Game &game, UiState &ui, Intents &out, const std::vector<q::StationInfo> &list) {
   if (imgui::button("New Station"))
     ui.modal = Modal::NewStation;
+  imgui::text("Life, GGym, Pwr: used / total   (right click a name to rename)");
   ImGui::BeginChild("##stationlist", ImVec2(0.0f, -150.0f), ImGuiChildFlags_Borders);
   for (const auto &info : list) {
     const std::string label = app::stationLabel(game, info.index) + "  " + info.className +
@@ -124,20 +162,27 @@ void drawStationList(const game::Game &game, UiState &ui, const std::vector<q::S
       ui.cell = 0;
       ui.module.reset();
     }
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+      ui.renameStation = info.index;
+      ui.renameText = app::stationLabel(game, info.index);
+      ui.renameFocus = true;
+      ImGui::OpenPopup(kRenamePopup);
+    }
     ImGui::Indent();
     ImGui::TextDisabled(
         "%s / %s%s",
         info.location.empty() ? "--" : info.location.c_str(),
         info.planetName.c_str(),
         info.complete ? "  complete" : "");
-    ImGui::TextDisabled(
-        "%s  %s  %s",
-        supportText("Life", info.life).c_str(),
-        supportText("GGym", info.galleyGym).c_str(),
-        supportText("Pwr", info.power).c_str());
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    imgui::text(
+        supportText("Life", info.life) + "   " + supportText("GGym", info.galleyGym) + "   " +
+        supportText("Pwr", info.power));
+    ImGui::PopStyleColor();
     ImGui::TextDisabled("Crew %zu", info.crew);
     ImGui::Unindent();
   }
+  drawRenamePopup(ui, out);
   ImGui::EndChild();
   ImGui::TextUnformatted("Stations by class");
   for (const auto &row : q::stationsByClass(game, ui.player)) {
@@ -639,7 +684,7 @@ void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
 
   const float width = ImGui::GetContentRegionAvail().x;
   ImGui::BeginChild("##left", ImVec2(width * 0.27f, 0.0f));
-  drawStationList(game, ui, list);
+  drawStationList(game, ui, out, list);
   ImGui::EndChild();
   ImGui::SameLine();
 

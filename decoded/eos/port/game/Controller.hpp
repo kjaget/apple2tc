@@ -20,6 +20,7 @@ using Command = std::variant<
     ChooseClass,
     Deliver,
     MoveStation,
+    RenameStation,
     LaunchCargoliner>;
 
 class Controller {

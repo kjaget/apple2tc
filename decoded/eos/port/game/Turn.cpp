@@ -1128,6 +1128,33 @@ bool Game::moveStation(const MoveStation &command) {
   return true;
 }
 
+CommandCheck Game::checkRenameStation(const RenameStation &command) const {
+  if (!isPlayerTurn(command.player))
+    return refuse(kNotYourTurn);
+  if (!stationOf(state_, command.player, command.station))
+    return refuse(kNoStation);
+  if (command.name.empty() || command.name.find_first_not_of(' ') == std::string::npos)
+    return refuse("The name is empty"); // port text
+  if (command.name.size() > Station::kNameMax)
+    return refuse("The name is longer than 9 characters"); // port text
+  for (const char c : command.name) {
+    if (c < ' ' || c > '~')
+      return refuse("The name has a character that cannot be shown"); // port text
+  }
+  return {};
+}
+
+bool Game::renameStation(const RenameStation &command) {
+  if (!checkRenameStation(command).allowed)
+    return false;
+  auto candidate = state_;
+  candidate.stations[command.station].set_name(command.name);
+  if (eos::state::validate(candidate) != eos::state::StateError::kNone)
+    return false;
+  state_ = std::move(candidate);
+  return true;
+}
+
 std::optional<std::uint8_t> Game::launchFuelCost(std::size_t station) const {
   if (station >= state_.stations.size() ||
       state_.stations[station].metadata.size() != constants::kStationMetadataSize ||

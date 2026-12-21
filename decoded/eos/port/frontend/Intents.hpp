@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -165,6 +166,18 @@ moveStation(std::size_t player, std::size_t station, std::size_t planet, std::ui
   move.location = body;
   move.planet = static_cast<std::uint8_t>(planet);
   return game::Command{move};
+}
+
+// The name is trimmed of surrounding spaces and cut to the longest the record holds.
+[[nodiscard]] inline game::Command
+renameStation(std::size_t player, std::size_t station, std::string name) {
+  const auto first = name.find_first_not_of(' ');
+  name = first == std::string::npos ? std::string() : name.substr(first);
+  while (!name.empty() && name.back() == ' ')
+    name.pop_back();
+  if (name.size() > eos::model::Station::kNameMax)
+    name.resize(eos::model::Station::kNameMax);
+  return game::Command{game::RenameStation{player, station, std::move(name)}};
 }
 
 [[nodiscard]] inline game::Command

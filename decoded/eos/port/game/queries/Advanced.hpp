@@ -27,6 +27,7 @@ struct Check {
 [[nodiscard]] Check canChooseClass(const Game &game, const ChooseClass &command);
 [[nodiscard]] Check canDeliver(const Game &game, const Deliver &command);
 [[nodiscard]] Check canMoveStation(const Game &game, const MoveStation &command);
+[[nodiscard]] Check canRenameStation(const Game &game, const RenameStation &command);
 [[nodiscard]] Check canLaunchCargoliner(const Game &game, const LaunchCargoliner &command);
 
 struct ClassChoice {

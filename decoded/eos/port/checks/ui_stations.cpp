@@ -781,9 +781,129 @@ void check_next_quarter_and_tabs() {
   EOS_REQUIRE(shuttles.ui.tab == fe::Tab::Shuttles);
 }
 
+// Playtest: the station list showed "Life 8/3" for what is 3 used of 8 supplied. It shows
+// "<used> / <total>" and a legend says so.
+void check_support_used_over_total() {
+  Fixture f(0);
+  f.edit(setCash);
+  f.ui.module = 2;
+  f.ui.rotation = eos::game::construction::Rotation::kQuarter;
+  EOS_REQUIRE(f.click("cell:76"));
+  f.command(place(0, 8, 5, 3, 0)); // Long Connector (5,3), down to the Station Power
+  f.command(place(0, 0, 5, 1, 0)); // Command
+  f.command(place(0, 1, 6, 3, 1)); // Logistics
+  EOS_REQUIRE(f.click("cell:76"));
+  EOS_REQUIRE(f.click("This module##pane:0"));
+  f.ui.module = 3;
+  f.ui.rotation = eos::game::construction::Rotation::kQuarter;
+  EOS_REQUIRE(f.click("cell:51")); // a Life A, on as Support: it draws power
+  const auto info = q::stations(f.game(), 0).front();
+  EOS_REQUIRE(info.power.use > 0 && info.power.have > info.power.use);
+  const auto text = [](const char *name, const q::SupportLine &line) {
+    return std::string(name) + " " + std::to_string(line.use) + " / " + std::to_string(line.have);
+  };
+  const std::string expected = text("Life", info.life) + "   " + text("GGym", info.galleyGym) +
+      "   " + text("Pwr", info.power);
+  f.frames(2);
+  EOS_REQUIRE(f.headless.drawn(expected));
+  EOS_REQUIRE(f.headless.drawn("Life, GGym, Pwr: used / total   (right click a name to rename)"));
+}
+
+std::string listLabel(Fixture &f, std::size_t station) {
+  for (const auto &info : q::stations(f.game(), 0)) {
+    if (info.index == station) {
+      return eos::app::stationLabel(f.game(), station) + "  " + info.className +
+          "###station:" + std::to_string(station);
+    }
+  }
+  EOS_REQUIRE(false);
+  return {};
+}
+
+void typeText(Fixture &f, const char *text) {
+  ImGui::GetIO().AddInputCharactersUTF8(text);
+  f.frames(2);
+}
+
+void selectAllAndType(Fixture &f, const char *text) {
+  ImGuiIO &io = ImGui::GetIO();
+  io.AddKeyEvent(ImGuiMod_Ctrl, true);
+  io.AddKeyEvent(ImGuiKey_A, true);
+  f.frame();
+  io.AddKeyEvent(ImGuiKey_A, false);
+  io.AddKeyEvent(ImGuiMod_Ctrl, false);
+  f.frame();
+  typeText(f, text);
+}
+
+// Playtest: "right-click the station name to rename it". The popup is prefilled with the
+// name; Enter or OK renames, Esc or Cancel keeps it; the name is at most 9 characters.
+void check_rename_popup() {
+  Fixture f(0);
+  EOS_REQUIRE(!f.headless.drawn("Station name"));
+  EOS_REQUIRE(eos::app::stationLabel(f.game(), 0) == "E 100");
+  // A left click only selects: no popup.
+  EOS_REQUIRE(f.click(listLabel(f, 0)));
+  EOS_REQUIRE(!f.headless.drawn("Station name"));
+
+  // Right click opens the popup with the current name in the field.
+  f.rightClick(listLabel(f, 0));
+  EOS_REQUIRE(f.headless.drawn("Station name"));
+  EOS_REQUIRE(f.headless.drawn("OK##rename") && f.headless.drawn("Cancel##rename"));
+  EOS_REQUIRE(f.ui.renameText == "E 100" && f.ui.renameStation == 0);
+
+  // Esc keeps the name.
+  selectAllAndType(f, "Discard");
+  EOS_REQUIRE(f.ui.renameText == "Discard");
+  f.key(ImGuiKey_Escape);
+  EOS_REQUIRE(!f.headless.drawn("Station name"));
+  EOS_REQUIRE(eos::app::stationLabel(f.game(), 0) == "E 100");
+
+  // Cancel keeps it too.
+  f.rightClick(listLabel(f, 0));
+  EOS_REQUIRE(f.headless.drawn("Station name"));
+  selectAllAndType(f, "Nope");
+  EOS_REQUIRE(f.click("Cancel##rename"));
+  EOS_REQUIRE(!f.headless.drawn("Station name"));
+  EOS_REQUIRE(eos::app::stationLabel(f.game(), 0) == "E 100");
+
+  // Enter renames; the list shows the new name.
+  f.rightClick(listLabel(f, 0));
+  selectAllAndType(f, "Hope");
+  f.key(ImGuiKey_Enter);
+  EOS_REQUIRE(!f.headless.drawn("Station name"));
+  EOS_REQUIRE(f.game().state().stations[0].name() == "Hope");
+  f.frames(2);
+  EOS_REQUIRE(f.headless.drawn(listLabel(f, 0)));
+  EOS_REQUIRE(eos::app::stationLabel(f.game(), 0) == "Hope");
+
+  // The field is prefilled with the new name; OK renames; the field holds at most 9 characters.
+  f.rightClick(listLabel(f, 0));
+  EOS_REQUIRE(f.ui.renameText == "Hope");
+  selectAllAndType(f, "ABCDEFGHIJKLM");
+  EOS_REQUIRE(f.ui.renameText == "ABCDEFGHI");
+  EOS_REQUIRE(f.click("OK##rename"));
+  EOS_REQUIRE(f.game().state().stations[0].name() == "ABCDEFGHI");
+
+  // A blank name is refused: the name stays.
+  f.rightClick(listLabel(f, 0));
+  selectAllAndType(f, "   ");
+  EOS_REQUIRE(f.click("OK##rename"));
+  EOS_REQUIRE(f.game().state().stations[0].name() == "ABCDEFGHI");
+
+  // The name survives a save and a load.
+  const auto saved = f.session.save();
+  EOS_REQUIRE(f.session.load(saved.blob).accepted);
+  f.frames(2);
+  EOS_REQUIRE(f.game().state().stations[0].name() == "ABCDEFGHI");
+  EOS_REQUIRE(f.headless.drawn(listLabel(f, 0)));
+}
+
 } // namespace
 
 int main() {
+  check_support_used_over_total();
+  check_rename_popup();
   check_support_activation_reason();
   check_place_and_use();
   check_connection_triangles();

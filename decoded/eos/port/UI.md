@@ -124,6 +124,7 @@ Skip existing logo and shuttle animation screens along with color/b&w check. The
 - **Batch Mode Switcher:** Selecting a module type in the right panel offers `[Batch Switch All (N)]` to quickly toggle all deployed instances of that module type across stations.
 - Placement logic - click on module from pallete to select that type.  Move mouse over 12x12 station grid, module icon is dragged and snapped to grid (no need to hold mouse button). Blend red color to show invalid placement, turn green when valid placement. LMB to place.
 - Note, support for multiple stations comes from scrolling left pane to pick a station
+- Each outliner entry shows `Life`, `GGym` and `Pwr` as `<used> / <total>` (the demand of the active modules against what they supply). Right-click a station name to rename it: a popup with a text field (at most 9 printable characters), Enter or OK renames, Esc or Cancel keeps the name; the name is stored in the station record and saved.
 - Need graphics for station modules
 - Add graphics background behind grid - stars, planets, etc?
 
