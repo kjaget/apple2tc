@@ -1,7 +1,7 @@
 # P12: close the EOS port gaps (`port-gaps.md`)
 
 Status (2026-12-21): approved by the user (decisions D1-D5, end of section 6);
-reviewed once. Not started.
+reviewed once. In progress: see Run state (last section).
 
 P9-P11 left a table of gaps between the port and the original in
 `decoded/eos/kb/notes/port-gaps.md` (22 rows). This phase closes every row that
@@ -1119,3 +1119,89 @@ Decisions (all made by the user, 2026-12-21):
 * **D5. Decided (user, 2026-12-21).** The rows of the table above are out of
   scope. Explorer and Cargoliner flight values are not: the port needs
   them, so T19 captures them and T14 checks the port against them.
+
+## Run state (coordinator)
+
+Updated 2026-12-21, after wave 1 (T5 stopped).
+
+Waves: wave 1 (T0-T4, plus T6 early: its only need, T2, was merged) merged at
+5c65b4e; `run-checks.sh` 8 passed, suite `Success!`. T5 stopped at its step 1.
+Next: act on the answers to Q1-Q3 (edit the task sections as each question
+says, commit), then launch T5 (rerun), T8 and T9; then T7 and T19 (both append
+to `settle-scenarios.tsv` and `settlement-replay.tsv`: run them one after the
+other, or expect a merge conflict); then wave 3 (T11).
+
+| Task | State | Commit | Facts for later tasks |
+| --- | --- | --- | --- |
+| T0 | done | - | 8 checks passed; port-gaps 22 rows: 3 blocked, 6 hypothesis, 9 inferred, 3 placeholder, 1 static/observed; root states present |
+| T1 | merged | 03d2ada | `mission-points.md`. An entry of class 0 or 1 never pays (`$E0A2` mask 0, checked by the coordinator). A probe at countdown 0 is not freed, claimed bits stop a second payment. Each payment's news draws `rand(4)`, plus `rand(16)` for station record 100 or `rand(8)` for 100 points, nothing if the queue is full. T15 keeps all of these |
+| T2 | merged | f9e23d0 | `settlement-detail.md`. No paging quirk. Op 59 is at `$DA2D` bank 2 (not `$DB52`), m 9-27 only (28 never refunded). Upkeep charges `+$20`, refunds with `+$24`. Step 15 zeroes all four players' ready stock first (D3 confirmed, checked by the coordinator). Kind-5 records are 16 bytes; slots 4-7 have no owner byte (3.5). `activities.md` R9 is wrong that op 67 purges flights (it only counts): T18 fixes it |
+| T3 | merged | 115344b | `opponents.md`, `computer-plans.tsv` (830 + 894 rows). 6 corrections to `turn.md` 4.2/4.7 (class byte is set by the op 41 redraw; `rand(100)` for research cells too): T18 applies them. A computer station's grid holds only anchor cells |
+| T4 | merged | bcaad6d | `structs.tsv`: 413 of 414 player bytes named, only `+$27` open; `$3E-$3F` no reader or writer. Ready stock and research overlap only for m 0-8, never accessed: T11 may use separate tables. `module_count_prev` has no accessor in the port |
+| T5 | stopped: Q1 | - | signature `$E100-$E102` = `20 33 E1` for part `$10` (part `$13`: `69 73 20`). Row capture address `$9D3C` (copy finished), not `$9D22`. Keys after `--restore` work with probe stamps from poll 414300 |
+| T6 | merged | 11d68ea, 5c65b4e | `Station` is named fields incl. `computer_plan`, `computer_build_step`, `crew`, `SupportTotals`; grid empty = `$64`. Port names go up to 9 characters, the original's field is 6 bytes at `+$00-$05`: T12's importer reads 6, exporter must not need more. The vector check now skips `station-fields`, `settlement-replay`, `settlement-known`, `flight-launch` `.tsv` (coordinator fix) |
+| T7-T9, T11-T19 | not started | - | |
+
+Worktrees: none. Scratch: `$WORK/facts/common.md` (memory limits, goes into
+every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
+`$WORK/facts/t<n>.extra.md`), `$WORK/merge.sh <n>..` (cherry-pick, trailer),
+`$WORK/gapmerge.py <branch>` (row-wise resolution of a `port-gaps.md`
+conflict), `$WORK/suite.sh <name>` (full build, port checks, suite; 8G, -j6),
+`$WORK/t5/` (T5's test probes). At most 3 subagents at once.
+
+### Q1: T5 - how to capture the state at a step address?
+What happened: the plan (T5 step 1, section 3.3) uses a probe `stop` and
+`--save-state`. T5 ran it on m00 (W, Return, Return): `stop` at `$E1B0` saved a
+state with PC `$9F0E`. `stop` only sets a flag; the host looks at it after the
+whole frame.
+Evidence: `lib/a2host/probe_vm.c` `OP_STOP` (comment and flag),
+`lib/a2host/a2host.c:1903-1913`; `$WORK/t5/a.probe`, `s1.a2st`.
+Tested instead: the probe itself prints the ranges of 3.3 when the PC first
+reaches the point. At `$E1B0` it printed 22,534 bytes, all equal to an
+`--snapshot-at=E1B0` dump of the same run (`$WORK/t5/d.probe`, `d.out`, `snap`).
+Options: a) Capture by probe print, one run per case with a first-arrival flag
+per point (this several-points run is not tested yet); only the KB script is
+involved. T5 step 1 and the check "PC of every saved state" change to "the pc
+the probe prints equals the point's address"; `row:<n>` is printed at `$9D3C`
+for every op `3F` from the start of the run. T7 and T19 use the same helper.
+b) Add an exact stop or save to the probe engine in `lib/a2host`: a general,
+opt-in tool change and a new task before T5; generated programs cannot unwind
+at that point, so it would work for the interpreter only.
+Recommendation: a. It is proven byte-exact and needs no tool change.
+Answer:
+
+### Q2: Search Life re-rolls its planet entries at mission load - port it?
+What happened: T1 found that loading the Search Life mission runs `$EE06`,
+which re-rolls the type (within the same group of ten) and the points of the
+planet entries with type `$0F-$2C`. The port does not do this (no mention in
+`$PORT`), so its Search Life always has the disk's points and event types, and
+its generator is out of step after the load. The exact arithmetic was only
+partly read. It is not a row of `port-gaps.md` and no P12 task covers it.
+Evidence: `notes/mission-points.md` section 4; `notes/setup.md` lines 102, 174
+(op `$EE06`, only when bit 3 of `$401A` is set).
+Options: a) Add a sonnet task T20 before T8: settle `$EE06` in the KB, port it
+in the New Game path, add its `port-gaps.md` row. T15's points and T8's seed
+match for the Search Life root then rest on the right entries. b) Out of
+scope: add a `port-gaps.md` row saying so; T8 is expected to fail for that one
+root and leaves it out with that reason.
+Recommendation: a. The player sees the points, and T8 probably stops on that
+root without it.
+Answer:
+
+### Q3: which quirks of the computer player does the port keep (T16)?
+What happened: T3 found three behaviours that come from the original's
+storage. (1) The build step is one byte; after 64 modules it looks "finished",
+so a station of plan 7 (69 modules) loses modules 64-68 unless they are paid
+in the same quarter as module 63. (2) The odds table covers quarters 0-64;
+from quarter 65 on the original reads bytes of the plan table as odds.
+(3) A computer station's grid holds each module at its anchor cell only, while
+the port fills whole footprints.
+Evidence: `notes/opponents.md` section 3 steps 3 and 4 ("Step byte quirk") and
+section 4.
+Options: a) Keep all three as rules (principle 0.1: the player can see 1 and
+2; 3 makes the replay compare byte for byte). For (2) the embedded odds table
+includes the bytes that follow it on the disk. b) Fix 1 and 2 (finish the
+station; hold the last odds value after quarter 64), keep 3. c) As a or b, but
+fill the footprints and convert in T12's importer.
+Recommendation: a. T16's replay then needs no accepted differences for it.
+Answer:
