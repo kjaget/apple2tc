@@ -69,6 +69,9 @@ inline constexpr std::uint8_t kModularClassFlag = 0x20;
 // S1 (observed).
 inline constexpr std::uint8_t kNewStationPlanet = 2;
 inline constexpr std::uint8_t kNewStationBody = 0;
+// A new station starts with 20 fuel ($F28E = 20 at $D2E3; stations-advanced.md S1, S9
+// observed/inferred); a Cargoliner is refuelled to 20 (R8).
+inline constexpr std::uint8_t kStationFuelMax = 20;
 // Station record offset of the start quarter ($F46C of the record at $F460).
 // Evidence: kb/notes/construction.md R1 ("$F46C = quarter_no"); stations-advanced.md S1.
 inline constexpr std::size_t kStationStartQuarterOffset = 0x0C;

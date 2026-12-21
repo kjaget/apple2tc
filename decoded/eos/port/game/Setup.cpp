@@ -24,6 +24,7 @@ eos::model::Station makeStationRecord(
   station.set_planet_byte(planet);
   station.metadata[eos::model::Station::kLocationOffset] = body;
   station.metadata[constants::kStationStartQuarterOffset] = quarter;
+  station.set_fuel(constants::kStationFuelMax);
   std::fill(
       station.metadata.begin() + eos::model::Station::kModuleCellBase,
       station.metadata.begin() + eos::model::Station::kStateCellBase,

@@ -158,6 +158,66 @@ struct Advertise {
   std::size_t kind{};
 };
 
+// The result of asking whether a command would be accepted: `reason` is the original's
+// text (or a port text where the original shows none) when it would be refused.
+struct CommandCheck {
+  bool allowed{true};
+  std::string reason;
+};
+
+// Op 35 (stations-advanced.md R2, R6): sets the class of one of the player's stations to
+// the class code of an entry the class list offers (Free Form 0, Class 2 0x20, one bit
+// class 0x21 0x22 0x24 0x28 0x30, Cargoliner 7, Hospital 8, Dry Dock 9, Settlement 0x0A,
+// Catcher 0x0B, Materials Plant 0x0C, Fabrication Plant 0x0D, Colony 0x0E, Explorer 0x0F,
+// Fuel Depot 0x13, Ore Mine 0x14). A class below 0x20 other than 7 also sets the place
+// from the $AE16 table. Choosing the current class is accepted and changes nothing.
+// Fails with the game unchanged when the entry is not offered or it is not the player's turn.
+struct ChooseClass {
+  std::size_t player{};
+  std::size_t station{};
+  std::uint8_t classCode{};
+};
+
+// Op 49 (stations-advanced.md R5 b, construction.md R7): delivers one module (27-37) to a
+// station of the player. The module is bought from ready stock or cash as for placing.
+// `station` is the station you are in; the target is that station when it takes the module
+// and has room, else the first station of the player (slot order) at the same planet and
+// body that does. Fails with the game unchanged when none takes it or the payment fails.
+struct Deliver {
+  std::size_t player{};
+  std::size_t station{};
+  std::size_t module{};
+  bool fromReadyStock{};
+};
+
+// The Tools item "Planet" (op 43 -> 36 -> 4A; stations-advanced.md R3): moves an incomplete
+// advanced station that has delivered nothing to another place at once. `location` is the
+// body of the destination (the planet's location slot, 0 = the world itself); `planet` is
+// the destination world, kSamePlanet meaning the station's own.
+struct MoveStation {
+  static constexpr std::uint8_t kSamePlanet = 0xFF;
+  std::size_t player{};
+  std::size_t station{};
+  std::uint8_t location{};
+  std::uint8_t planet{kSamePlanet};
+};
+
+// Op 4A for a Cargoliner (class 7) at rest, or a complete Jupiter Explorer (stations-
+// advanced.md R7): pays the fuel (Cargoliner only), sets the place to the destination and
+// the quarters to arrival. Fails with the game unchanged when the fuel is short ("Trapped
+// in Gravity Well"), the station is in flight or the destination does not exist.
+struct LaunchCargoliner {
+  std::size_t player{};
+  std::size_t station{};
+  std::size_t planet{};
+  std::size_t body{};
+};
+
+// Quarter step 3, the part stations-advanced.md R8 gives: counts the arrival of every
+// Cargoliner and Jupiter Explorer down and refuels each Cargoliner at Low Earth or at an
+// own completed Fuel Depot. The colony supply chain of step 3 is not ported.
+void advanceCargoliners(eos::state::GameState &state);
+
 // The one place that decides where a new station may open. Only Earth (2) /
 // Low Earth (0) until a rule for others is evidenced (stations-advanced.md S1).
 [[nodiscard]] bool newStationLocationAllowed(std::size_t planet, std::size_t body) noexcept;
@@ -204,6 +264,23 @@ class Game {
   [[nodiscard]] bool newStation(const NewStation &command);
   [[nodiscard]] bool shiftStation(const ShiftStation &command);
   [[nodiscard]] bool advertise(const Advertise &command);
+  [[nodiscard]] bool chooseClass(const ChooseClass &command);
+  [[nodiscard]] bool deliver(const Deliver &command);
+  [[nodiscard]] bool moveStation(const MoveStation &command);
+  [[nodiscard]] bool launchCargoliner(const LaunchCargoliner &command);
+
+  // The fuel op 4A takes from a Cargoliner leaving its place, and the quarters to arrival a
+  // launch to (planet, body) would set (R7: Jupiter Explorer halved); empty when the station
+  // is not a Cargoliner or complete Explorer, or the place does not exist.
+  [[nodiscard]] std::optional<std::uint8_t> launchFuelCost(std::size_t station) const;
+  [[nodiscard]] std::optional<std::uint8_t>
+  launchQuarters(std::size_t station, std::size_t planet, std::size_t body) const;
+
+  // What each of the four commands above would do now; the commands run these first.
+  [[nodiscard]] CommandCheck checkChooseClass(const ChooseClass &command) const;
+  [[nodiscard]] CommandCheck checkDeliver(const Deliver &command) const;
+  [[nodiscard]] CommandCheck checkMoveStation(const MoveStation &command) const;
+  [[nodiscard]] CommandCheck checkLaunchCargoliner(const LaunchCargoliner &command) const;
 
   // A player turn of a human player (the phase the original runs op 40, 6D, 68 in).
   [[nodiscard]] bool isPlayerTurn(std::size_t player) const noexcept;

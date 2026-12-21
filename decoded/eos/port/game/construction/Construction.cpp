@@ -330,45 +330,99 @@ StateChangeResult ConstructionService::set_use_state(
   return {ConstructionError::kNone, changed};
 }
 
+bool class_accepts_module(std::uint8_t station_class, std::uint8_t module) noexcept {
+  switch (module) {
+  case 27:
+    return station_class == 8;
+  case 28:
+    return station_class == 9;
+  case 29:
+  case 30:
+    return station_class == 10 || station_class == 19 || station_class == 20;
+  case 31:
+    return station_class == 19 || station_class == 20;
+  case 32:
+    return station_class == 20;
+  case 33:
+  case 34:
+  case 35:
+  case 36:
+  case 37:
+    return station_class == module - 22;
+  default:
+    return false;
+  }
+}
+
+std::size_t delivery_counter(std::uint8_t module) noexcept {
+  return module >= 29 && module <= 32 ? static_cast<std::size_t>(module - 29) : 0;
+}
+
+CompletionRule completion_rule(std::uint8_t station_class) noexcept {
+  switch (station_class) {
+  case 8:
+    return {12, 0};
+  case 9:
+    return {20, 0};
+  case 10:
+    return {12, 0};
+  case 11:
+    return {8, 0};
+  case 12:
+    return {32, 0};
+  case 13:
+    return {40, 0};
+  case 14:
+    return {100, 40};
+  case 15:
+    return {15, 0};
+  case 19:
+    return {20, 0};
+  case 20:
+    return {36, 0};
+  default:
+    return {};
+  }
+}
+
+std::uint16_t delivered_total(const Station &station) noexcept {
+  std::uint16_t total = 0;
+  for (const auto count : station.counters)
+    total = static_cast<std::uint16_t>(total + count);
+  return total;
+}
+
 DeliveryResult ConstructionService::deliver(
-    Station &station, std::uint16_t ready_stock,
+    Station &station,
+    ConstructionFunds funds,
     const DeliverCargoCommand &command) const noexcept {
-  if (ready_stock == 0) {
-    return {ConstructionError::kInsufficientStock, ready_stock};
+  const DeliveryResult unchanged{funds.cash, funds.ready_stock, ConstructionError::kNone};
+  auto refused = [&](ConstructionError error) {
+    auto result = unchanged;
+    result.error = error;
+    return result;
+  };
+  if (!class_accepts_module(station.station_class, command.module))
+    return refused(ConstructionError::kCargoMismatch);
+  const auto k = delivery_counter(command.module);
+  if (station.complete || station.counters[k] >= command.cargo_needed)
+    return refused(ConstructionError::kStationBuilt);
+  auto result = unchanged;
+  if (command.use_ready_stock) {
+    if (funds.ready_stock == 0)
+      return refused(ConstructionError::kInsufficientStock);
+    result.ready_stock = static_cast<std::uint16_t>(funds.ready_stock - 1);
+  } else {
+    const auto remaining = funds.cash.checked_subtract(command.price);
+    if (!remaining)
+      return refused(ConstructionError::kInsufficientCash);
+    result.cash = remaining.value;
   }
-  if (command.anchor >= station.anchors.size()) {
-    return {ConstructionError::kInvalidModule, ready_stock};
-  }
-  auto &module = station.anchors[command.anchor];
-  if (module.role != ModuleRole::kCargo ||
-      module.cargo_kind != command.kind) {
-    return {ConstructionError::kCargoMismatch, ready_stock};
-  }
-  auto *counter = &station.cargo;
-  switch (command.kind) {
-    case CargoKind::kSettlementLife:
-      counter = &station.settlement_life;
-      break;
-    case CargoKind::kSettlementPower:
-      counter = &station.settlement_power;
-      break;
-    case CargoKind::kOre:
-      counter = &station.ore;
-      break;
-    case CargoKind::kMassDriver:
-      counter = &station.mass_driver;
-      break;
-    case CargoKind::kGeneric:
-      counter = &station.cargo;
-      break;
-  }
-  *counter = std::min<std::uint8_t>(
-      module.cargo_needed,
-      static_cast<std::uint8_t>(std::min<std::size_t>(
-          255, static_cast<std::size_t>(*counter) + command.amount))); // unexplained: GAM-24
-  station.complete = station.cargo >= 100 && station.ore >= 40; // unexplained: GAM-24
-  return {ConstructionError::kNone,
-          static_cast<std::uint16_t>(ready_stock - 1)};
+  ++station.counters[k];
+  const auto rule = completion_rule(station.station_class);
+  if (delivered_total(station) >= rule.total && station.ore >= rule.ore)
+    station.complete = true;
+  return result;
 }
 
 SelectionResult ConstructionService::select_station(

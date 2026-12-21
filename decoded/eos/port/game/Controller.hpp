@@ -16,7 +16,11 @@ using Command = std::variant<
     NextQuarter,
     NewStation,
     ShiftStation,
-    Advertise>;
+    Advertise,
+    ChooseClass,
+    Deliver,
+    MoveStation,
+    LaunchCargoliner>;
 
 class Controller {
  public:

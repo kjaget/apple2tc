@@ -29,6 +29,7 @@ enum class ConstructionError {
   kNoPermit,
   kCargoMismatch,
   kOverflow,
+  kStationBuilt, // complete, or the module's counter is full (construction.md R7)
 };
 
 enum class Rotation : std::uint8_t { kZero, kQuarter, kHalf, kThreeQuarter };
@@ -165,11 +166,10 @@ struct Station {
   std::array<GridCell, kGridWidth * kGridHeight> cells;
   std::vector<AnchoredModule> anchors;
   std::uint8_t station_class{};
-  std::uint8_t cargo{};
+  // The four delivery counters $F290-$F293 (generic, settlement life, settlement power,
+  // mine, mass driver by delivery_counter) and the ore $F28F; construction.md R7.
+  std::array<std::uint8_t, 4> counters{};
   std::uint8_t ore{};
-  std::uint8_t settlement_life{};
-  std::uint8_t settlement_power{};
-  std::uint8_t mass_driver{};
   bool complete{};
 };
 
@@ -217,19 +217,44 @@ struct ClassRule {
   std::size_t required{7};
 };
 
+// A delivery of one module (construction.md R7, stations-advanced.md R5 b). `price` is
+// the module's price, `cargo_needed` its definition's cargo_needed (the cap of its
+// counter).
 struct DeliverCargoCommand {
-  std::size_t anchor{};
-  CargoKind kind{CargoKind::kGeneric};
-  std::uint8_t amount{1};
+  std::uint8_t module{};
+  std::uint8_t cargo_needed{};
+  eos::model::Megacredits price{};
+  bool use_ready_stock{};
 };
 
 struct DeliveryResult {
-  ConstructionError error{ConstructionError::kNone};
+  eos::model::Megacredits cash{};
   std::uint16_t ready_stock{};
+  ConstructionError error{ConstructionError::kNone};
   [[nodiscard]] explicit operator bool() const noexcept {
     return error == ConstructionError::kNone;
   }
 };
+
+// Whether a station of the class takes the module ($E020[module], stations-advanced.md
+// S5): 27 Hospital (8), 28 Dry Dock (9), 29-30 Settlement (10), Fuel Depot (19) and Ore
+// Mine (20), 31 Fuel Depot and Ore Mine, 32 Ore Mine, 33-37 classes 11-15.
+[[nodiscard]] bool class_accepts_module(std::uint8_t station_class, std::uint8_t module) noexcept;
+
+// The counter ($F290 + k) a module adds to: 29-32 -> 0-3, every other module 0
+// (construction.md R7).
+[[nodiscard]] std::size_t delivery_counter(std::uint8_t module) noexcept;
+
+// What completes a class (construction.md R7): the counter total T and, for the Space
+// Colony, the ore. A class that no module feeds has total 0.
+struct CompletionRule {
+  std::uint16_t total{};
+  std::uint8_t ore{};
+};
+[[nodiscard]] CompletionRule completion_rule(std::uint8_t station_class) noexcept;
+
+// The sum of the four counters.
+[[nodiscard]] std::uint16_t delivered_total(const Station &station) noexcept;
 
 struct SelectionRequest {
   std::size_t slot{};
@@ -259,8 +284,12 @@ class ConstructionService {
                                   const PlaceModuleCommand &command) const;
   [[nodiscard]] StateChangeResult set_use_state(
       Station &station, const StateChangeCommand &command) const noexcept;
+  // construction.md R7: refused (station unchanged) when the class does not take the
+  // module (kCargoMismatch), the station is complete or the counter is at the module's
+  // cargo_needed (kStationBuilt), or the payment fails (kInsufficientStock, kInsufficientCash).
   [[nodiscard]] DeliveryResult deliver(
-      Station &station, std::uint16_t ready_stock,
+      Station &station,
+      ConstructionFunds funds,
       const DeliverCargoCommand &command) const noexcept;
   [[nodiscard]] SelectionResult select_station(
       const SelectionRequest &request) const noexcept;

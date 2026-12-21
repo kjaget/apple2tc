@@ -360,8 +360,19 @@ struct Station {
   static constexpr std::size_t kClassOffset = 0x0A;
   static constexpr std::size_t kCompleteOffset = 0x0B;
   static constexpr std::size_t kOwnerOffset = 0x0D;
+  // Quarters to arrival ($F46E - $F460, construction.md section 3 and
+  // stations-advanced.md header; inferred from the record base used for the fields above).
+  static constexpr std::size_t kArrivalOffset = 0x0E;
   static constexpr std::size_t kPlanetOffset = 0x0F;
   static constexpr std::size_t kLocationOffset = 0x10;
+  // The five advanced-station values below have offsets chosen by the port, not from
+  // the original (the original keeps them in the working block at $F28E-$F293, whose
+  // layout is not the saved record's): fuel ($F28E), ore ($F28F) and the four delivery
+  // counters ($F290-$F293). stations-advanced.md S5, S9; construction.md R7, R8.
+  static constexpr std::size_t kFuelOffset = 0x14; // port-chosen offset, not from the original
+  static constexpr std::size_t kOreOffset = 0x15; // port-chosen offset, not from the original
+  static constexpr std::size_t kCounterBase = 0x16; // port-chosen offset, 0x16-0x19
+  static constexpr std::size_t kCounterCount = 4;
   static constexpr std::size_t kModuleCellBase = 0x20; // 0x20-0xAF, 12x12 cells
   static constexpr std::size_t kStateCellBase = 0xB0; // 0xB0-0x13F, 12x12 cells
   static constexpr std::size_t kCellCount = 144;
@@ -374,6 +385,39 @@ struct Station {
   }
   [[nodiscard]] bool complete() const {
     return metadata[kCompleteOffset] != 0;
+  }
+  void set_complete(bool value) {
+    metadata[kCompleteOffset] = value ? 1 : 0;
+  }
+  [[nodiscard]] std::uint8_t arrival() const {
+    return metadata[kArrivalOffset];
+  }
+  void set_arrival(std::uint8_t value) {
+    metadata[kArrivalOffset] = value;
+  }
+  // port-chosen offset, not from the original
+  [[nodiscard]] std::uint8_t fuel() const {
+    return metadata[kFuelOffset];
+  }
+  // port-chosen offset, not from the original
+  void set_fuel(std::uint8_t value) {
+    metadata[kFuelOffset] = value;
+  }
+  // port-chosen offset, not from the original
+  [[nodiscard]] std::uint8_t ore() const {
+    return metadata[kOreOffset];
+  }
+  // port-chosen offset, not from the original
+  void set_ore(std::uint8_t value) {
+    metadata[kOreOffset] = value;
+  }
+  // Delivery counter k (0-3 = $F290-$F293); port-chosen offset, not from the original.
+  [[nodiscard]] std::uint8_t counter(std::size_t k) const {
+    return metadata[kCounterBase + k];
+  }
+  // port-chosen offset, not from the original
+  void set_counter(std::size_t k, std::uint8_t value) {
+    metadata[kCounterBase + k] = value;
   }
   [[nodiscard]] std::uint8_t owner() const {
     return metadata[kOwnerOffset];

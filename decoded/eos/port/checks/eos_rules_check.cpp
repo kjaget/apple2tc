@@ -308,6 +308,11 @@ bool invariant_checks(std::string &failed_label) {
     failed_label = "d1:08:03:DD/complete-station-anchor-count";
     return false;
   }
+  // R7 (construction.md, stations-advanced.md R5): delivery is by class, not by the placed
+  // module's kind. A Space Colony (class 14) takes module 36 (cargo_needed 100) and
+  // completes at a counter total of 100 with 40 ore ($F28F, which no delivery adds).
+  // Changed expectation: the old test completed a class-0 station with a generic kind and
+  // an Ore kind; R7 refuses a module the class does not take and counts by module id.
   auto cargo = module_plan(0);
   cargo.id = 5;
   cargo.role = construction::ModuleRole::kCargo;
@@ -317,21 +322,43 @@ bool invariant_checks(std::string &failed_label) {
   ore.id = 6;
   ore.cargo_needed = 40;
   ore.cargo_kind = construction::CargoKind::kOre;
-  const auto cargo_placement =
-      service.place(station, {money(0), 1},
-                    {0, 4, construction::Rotation::kZero, cargo, true});
-  const auto ore_placement =
-      service.place(station, {money(0), 1},
-                    {0, 6, construction::Rotation::kZero, ore, true});
-  if (!cargo_placement || !ore_placement ||
-      !service.deliver(
-          station, 1,
-          {cargo_placement.placed_anchor, construction::CargoKind::kGeneric,
-           100}) ||
-      !service.deliver(
-          station, 1,
-          {ore_placement.placed_anchor, construction::CargoKind::kOre, 40}) ||
-      !station.complete || construction::count_anchors(station) != 4) {
+  if (!service.place(station, {money(0), 1}, {0, 4, construction::Rotation::kZero, cargo, true}) ||
+      !service.place(station, {money(0), 1}, {0, 6, construction::Rotation::kZero, ore, true})) {
+    failed_label = "d3:12:03:4D/complete-station-anchor-count";
+    return false;
+  }
+  station.station_class = 14;
+  const construction::DeliverCargoCommand colony{36, 100, money(0), true};
+  if (service.deliver(station, {money(0), 100}, {5, 100, money(0), true}) ||
+      service.deliver(station, {money(0), 0}, colony).error !=
+          construction::ConstructionError::kInsufficientStock) {
+    failed_label = "d3:12:03:4D/complete-station-anchor-count";
+    return false;
+  }
+  std::uint16_t stock = 100;
+  for (int i = 0; i < 100; ++i) {
+    const auto delivered = service.deliver(station, {money(0), stock}, colony);
+    if (!delivered || delivered.ready_stock != stock - 1) {
+      failed_label = "d3:12:03:4D/complete-station-anchor-count";
+      return false;
+    }
+    stock = delivered.ready_stock;
+  }
+  // Changed expectation: 100 modules alone no longer complete a Colony; the ore must be 40.
+  if (station.complete || construction::delivered_total(station) != 100) {
+    failed_label = "d3:12:03:4D/complete-station-anchor-count";
+    return false;
+  }
+  station.ore = 40;
+  station.counters[0] = 99;
+  const auto last = service.deliver(station, {money(0), 1}, colony);
+  if (!last || !station.complete || construction::count_anchors(station) != 4) {
+    failed_label = "d3:12:03:4D/complete-station-anchor-count";
+    return false;
+  }
+  // A complete station takes nothing more.
+  if (service.deliver(station, {money(0), 1}, colony).error !=
+      construction::ConstructionError::kStationBuilt) {
     failed_label = "d3:12:03:4D/complete-station-anchor-count";
     return false;
   }
