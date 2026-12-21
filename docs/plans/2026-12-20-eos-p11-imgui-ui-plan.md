@@ -1173,9 +1173,20 @@ Steps for each task:
    the produced intents and a query read.
 3. If 3.6 names content your queries do not provide, draw `--` and report it
    as a not-ported line; do not compute it in the screen.
+4. (T15 only; added after the wave-3 review, Q6 answer b).) Add to
+   `frontend/UiState.hpp`: `std::string encyclopediaSearch;` (the search field
+   of 3.6; the filter keeps a topic when an entry name contains the text) and
+   dedicated station-panel fields `cargoPlanet`, `cargoBody`, `moveLocation`.
+   Switch `frontend/screens/StationPanel.cpp` from `probePlanet`/`probeBody`
+   (Cargoliner destination) and `newStationPlanet`/`newStationBody` (Move
+   target) to the new fields, so choosing a Cargoliner destination or a move
+   no longer changes the Launch Probe or New Station selection. Adjust
+   `checks/ui_advanced.cpp` only if it sets those fields. All existing `ui`
+   checks must keep passing.
 
 **Checks:** `run-checks.sh cmake-build-debug ui`. **Commit:** the files of
-your row; `eos: <screen> screen (P11 T<n>)`.
+your row (T15 also `frontend/UiState.hpp`, `frontend/screens/StationPanel.cpp`
+and, if changed, `checks/ui_advanced.cpp`); `eos: <screen> screen (P11 T<n>)`.
 
 ### T23 (sonnet): advanced station, delivery and Cargoliner commands
 
@@ -1726,5 +1737,5 @@ b) As a), and also add `cargoPlanet, cargoBody, moveLocation` to `UiState.hpp` a
 c) No search: the search field becomes a not-ported line (section 8); T15 commits as is.
 Recommendation: b): one field per screen keeps state from leaking between Probes and the
 station panel; all are one-line header additions in a header-only struct.
-Answer:
+Answer: b) (user, 2026-12-21). Folded into T10-T15 step 4 (T15 only).
 
