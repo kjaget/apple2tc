@@ -242,7 +242,14 @@ int main(int argc, char **argv) {
       bool found = false;
       std::set<std::string> global_ids;
       for (const auto &entry : fs::directory_iterator(argv[2])) {
-        if (entry.is_regular_file() && entry.path().extension() == ".tsv") {
+        // These vectors have their own columns; other checks read them.
+        static const std::set<std::string> kOtherVectors{
+            "flight-launch.tsv",
+            "settlement-known.tsv",
+            "settlement-replay.tsv",
+            "station-fields.tsv"};
+        if (entry.is_regular_file() && entry.path().extension() == ".tsv" &&
+            !kOtherVectors.count(entry.path().filename().string())) {
           check_file(entry.path(), global_ids);
           std::cout << "checked " << entry.path().filename().string() << '\n';
           found = true;
