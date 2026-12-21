@@ -106,18 +106,20 @@ void drawNewGameSetup(const game::Game &, UiState &ui, Intents &out) {
   const float leftWidth = std::floor((avail.x - style.ItemSpacing.x) * 0.5f);
 
   if (ImGui::BeginChild("##setup-left", ImVec2(leftWidth, paneHeight), ImGuiChildFlags_Borders)) {
-    imgui::text("Players");
+    imgui::heading("Players");
     for (std::size_t slot = 0; slot < 4; ++slot)
       drawSlot(ui, slot);
     ImGui::Spacing();
-    imgui::text("Mission");
+    ImGui::Separator();
+    imgui::heading("Mission");
     for (std::size_t m = 0; m < kMissionCount; ++m) {
       const std::string name(eos::data::kGameStates[m].mission.name_text);
       if (imgui::selectable(name, ui.setup.mission == m) && ui.setup.mission != m)
         setMission(ui, m);
     }
     ImGui::Spacing();
-    imgui::text("Rules (fixed for the whole game once you press Start)");
+    ImGui::Separator();
+    imgui::heading("Rules (fixed for the whole game once you press Start)");
     tickBox("Shuttles", ui.setup.shuttles);
     tickBox("Sponsors", ui.setup.sponsors);
     tickBox("Ads", ui.setup.ads);

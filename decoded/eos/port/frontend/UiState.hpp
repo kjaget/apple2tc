@@ -30,7 +30,8 @@ enum class Modal {
   LaunchProbe,
   News,
   MissionEnd,
-  Encyclopedia
+  Encyclopedia,
+  ConfirmQuarter // "End this quarter?": Yes ends the turn, Cancel keeps it
 };
 
 enum class SlotType { Human, Computer, Off };

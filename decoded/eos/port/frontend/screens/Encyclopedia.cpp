@@ -36,6 +36,11 @@ const char *const kTopicNames[kTopicCount] = {
     "Missions",
 };
 
+// Height kept below the panes for the Close button and its spacing. Every pane takes the
+// same reserve: the group of panes is as tall as its tallest child, so one child with a
+// smaller reserve pushes Close past the window's bottom edge and a scrollbar appears.
+constexpr float kFooterReserve = 40.0f;
+
 // Records 0-6 are offered; record 7 is a duplicate from the saved mission disk (3.6).
 constexpr std::size_t kMissionCount = 7;
 
@@ -108,8 +113,9 @@ void drawLines(const std::vector<Line> &lines) {
     imgui::notPorted("");
     return;
   }
+  // Long texts wrap at the right edge of the detail pane.
   for (const auto &line : lines)
-    imgui::text(std::string(line));
+    imgui::wrappedText(std::string(line));
 }
 
 // The Orbit Library text of the planet and the Library text of each body.
@@ -165,7 +171,7 @@ void drawActivity(const game::Game &game, std::size_t player, const q::ActivityI
       names += ", ";
     names += found->name;
   }
-  imgui::text(names.empty() ? std::string("--") : names);
+  imgui::wrappedText(names.empty() ? std::string("--") : names);
 }
 
 // The profile and the briefing of a mission record.
@@ -201,7 +207,7 @@ void drawTopic(
       std::find(visible.begin(), visible.end(), ui.encyclopediaEntry) == visible.end())
     ui.encyclopediaEntry = visible.front();
 
-  ImGui::BeginChild("##entries", ImVec2(300.0f, -4.0f), ImGuiChildFlags_Borders);
+  ImGui::BeginChild("##entries", ImVec2(300.0f, -kFooterReserve), ImGuiChildFlags_Borders);
   for (const std::size_t i : visible) {
     if (imgui::selectable(names[i], ui.encyclopediaEntry == i))
       ui.encyclopediaEntry = i;
@@ -209,7 +215,7 @@ void drawTopic(
   ImGui::EndChild();
   ImGui::SameLine();
 
-  ImGui::BeginChild("##detail", ImVec2(0.0f, -4.0f), ImGuiChildFlags_Borders);
+  ImGui::BeginChild("##detail", ImVec2(0.0f, -kFooterReserve), ImGuiChildFlags_Borders);
   const std::size_t entry = ui.encyclopediaEntry;
   const bool shown = std::find(visible.begin(), visible.end(), entry) != visible.end();
   if (shown) {
@@ -264,7 +270,7 @@ void drawEncyclopedia(const game::Game &game, UiState &ui, Intents &out) {
   if (ImGui::InputText("Search##encyclopedia", search, sizeof search))
     ui.encyclopediaSearch = search;
 
-  ImGui::BeginChild("##topics", ImVec2(200.0f, -40.0f), ImGuiChildFlags_Borders);
+  ImGui::BeginChild("##topics", ImVec2(200.0f, -kFooterReserve), ImGuiChildFlags_Borders);
   for (std::size_t t = 0; t < kTopicCount; ++t) {
     if (imgui::selectable(kTopicNames[t], ui.encyclopediaTopic == t)) {
       ui.encyclopediaTopic = t;

@@ -69,7 +69,8 @@ struct Fixture {
     return true;
   }
 
-  // Next Quarter, the intent of the top bar button.
+  // The intent the top bar's Next Quarter confirmation sends on Yes (ui_stations checks
+  // the button and the confirmation).
   void nextQuarter() {
     fe::Intents in;
     in.list.push_back(fe::nextQuarter());

@@ -19,6 +19,7 @@
 #include "../game/queries/NewStation.hpp"
 #include "../game/queries/Research.hpp"
 #include "../game/queries/Stations.hpp"
+#include "../game/queries/TopBar.hpp"
 #include "Require.hpp"
 
 namespace {
@@ -754,9 +755,18 @@ void check_next_quarter_and_tabs() {
     EOS_REQUIRE(f.ui.tab == fe::Tab::Commerce);
     EOS_REQUIRE(f.click("Stations"));
     EOS_REQUIRE(f.ui.tab == fe::Tab::Stations);
-    // Next Quarter opens News.
+    // Next Quarter asks first. Cancel keeps the turn; Yes ends it and opens News.
+    const auto quarter = q::topBar(f.game(), 0).quarter;
     EOS_REQUIRE(f.click("Next Quarter"));
+    EOS_REQUIRE(f.ui.modal == fe::Modal::ConfirmQuarter);
+    EOS_REQUIRE(f.headless.drawn("End this quarter?"));
+    EOS_REQUIRE(f.click("Cancel"));
+    EOS_REQUIRE(f.ui.modal == fe::Modal::None);
+    EOS_REQUIRE(q::topBar(f.game(), 0).quarter == quarter);
+    EOS_REQUIRE(f.click("Next Quarter"));
+    EOS_REQUIRE(f.click("Yes"));
     EOS_REQUIRE(f.ui.modal == fe::Modal::News);
+    EOS_REQUIRE(q::topBar(f.game(), 0).quarter == quarter + 1);
     EOS_REQUIRE(fe::closeTopModal(f.ui));
     // Save Game emits SaveRequested; the session answers "host".
     EOS_REQUIRE(f.click("Save Game"));
