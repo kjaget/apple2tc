@@ -1657,10 +1657,18 @@ from the research for this plan:
 | Station panel | HC20 open docking ports | no such test in the code | `stations-advanced.md` S6, R6 | T22 |
 | Station panel | HA23 Com Base part | not read | `stations-advanced.md` 4 | T22 |
 | Planet move (op 36) | orbit numbers (`$13` of the world records) | read from d2 mission file record 0 only | `stations-advanced.md` 5 | T22 |
+| Balance Sheet | This Quarter Cash, Total Cash Available | earnings sum (`$D374`); `$D0FC` has no formula in the KB | `finance.md` 4.5 | T10 |
+| Research | Tech Points per Level; progress bar of part 2 | source of the number unknown (screen 73); progress scale not in the KB header | `activities.md` section 3, R12 | T12 |
+| Standings | activity cell progress bar | tech points per level unknown | `activities.md` | T14 |
+| News modal | news lines | news text not ported (`news()` empty) | `turn.md` 4.6 | T14 |
+| Encyclopedia | Class Library text; Module Library text of 1 of 40 modules; planets with no body slot absent from the list | no class-code to library-class mapping; text missing; `launchTargets` lists bodies only | `texts.hpp` `library-*`; `scenes-start.md` 70, 73 | T15 |
+| Advanced stations | op 4C picture; `$08` refresh at `$D71C` for the modular grid | not read by T22 | `stations-advanced.md` section 5 | T23 |
+| Advanced stations | ore for stations (a Space Colony cannot complete) | no rule adds ore | `construction.md` R7, HC27 | T23 |
+| Cargoliner / Explorer | ETA, arrival, fuel cost as observed values; in-flight arrival date in the panel | R7/R8 inferred, `classInfo.cargoliner.arrival` empty in flight | `stations-advanced.md` S7-S9, R8 | T23, T24 |
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after T18 stopped (Q8).
+Updated 2026-12-21, phase closed: T18 merged, final suite Success!.
 
 Memory rules (user, stricter than rule 9): at most 3 tasks at once (raised from 2 by the user
 2026-12-21; app.slice 40G backstop set); no task starts while
@@ -1698,8 +1706,12 @@ T17 merged at 929b24b; 35 eos-* targets, run-checks 10/0 (names now data vector 
 playable-rules gate embed queries ui), suite Success! (`$WORK/wave5-suite.log`).
 T20 merged at 18e3f81, follow-up 0fab13a (`decoded/eos/README.md` paths); 35 eos-* targets,
 run-checks 8/0, check-embed unchanged, gate OK, suite Success! (`$WORK/wave6-suite.log`).
-Next: answer Q8, fold it into T18, relaunch T18 in its worktree (steps 1 and 2 already ran; it
-reruns step 2 after the fix, then steps 3-4), merge, suite, close the phase.
+T18 merged at 9c8341c (Q8 a): `eos-rules-check --vectors`, default from `__FILE__`). Its standalone
+copy passed 8/8; Debug 8/0; Release `rules` rerun only (the other 7 passed in its first run).
+Final: 35 eos-* targets, run-checks 8/0, check-embed unchanged, gate OK, suite Success!
+(`$WORK/wave7-suite.log`). Section 8 has the not-ported rows reported by T10-T24.
+Next: none; P11 is closed. Open for the user: the SDL3 window opening was never confirmed by a
+task (first line of `$PORT/PLAYTEST.md`).
 T20 edit the same files. Build rule for T17/T18: "full build" means the explicit `eos-*` target
 list, never bare ninja (facts files say so).
 
@@ -1728,40 +1740,15 @@ list, never bare ninja (facts files say so).
 | T16 | merged | 2eecd55 | `eos-modern` = SDL3 app; `frontend/host/Frame.hpp` is the screen dispatcher (Main.cpp and `ui_playthrough`); Apple II target renamed `eos-modern-a2` (`-obj`, `-run`). SDL3 release-3.4.22 static, needs `libxtst-dev`. `timeout 5 eos-modern` ran 5 s, window not confirmed. `$PORT/README.md` still names `eos-modern-run` (T18 rewrites it) |
 | T17 | merged | 929b24b | 37 files, -4961 lines: `a2/`, `engine/`, `ui/`, `ports/`, `app/Session.*`, 5 old checks, `ui_routes.hpp`/`ui_titles.hpp` and their generator parts. `checks/vectors/save-before-t18.bin`, `checks/flows/*.pkeys` left (not in list). Apple II grep 0 lines |
 | T20 | merged | 18e3f81 | `embed_data.py` (`--image-dir`, `--output-dir`), `gate.py`, new `check-embed.sh` in `decoded/eos/kb/port-data/`; run-checks names 8; `data_parity.cpp` finds the manifest from `__FILE__`; 74 comment-only path lines in `$PORT` |
-| T18 | stopped: Q8 | - | worktree `/home/ubuntu/eos/p11b-wt/t18` clean. Step 1 Debug and Release: explicit targets built, run-checks 8/0 each. Step 2 standalone: 7/1 (`rules`). Layer greps G1, G2, G4, G5 = 0; G3 = 12, all `checks/ui_*.cpp` including `frontend/imgui/Headless.hpp` (rule 6 does not cover checks/). Facts for README: save kMajor 4 (`state/serialization.cpp:12`), `.eos` suffix `frontend/host/FileDialogs.cpp:30`, `EOS_SAVE_DIR` no longer read; logs `$WORK/t18-*-build.log` |
+| T18 | merged | 9c8341c | README rewritten, PLAYTEST.md (35 lines). Step 1 Debug and Release: explicit targets built, run-checks 8/0 each. Step 2 standalone: 7/1 (`rules`). Layer greps G1, G2, G4, G5 = 0; G3 = 12, all `checks/ui_*.cpp` including `frontend/imgui/Headless.hpp` (rule 6 does not cover checks/). Facts for README: save kMajor 4 (`state/serialization.cpp:12`), `.eos` suffix `frontend/host/FileDialogs.cpp:30`, `EOS_SAVE_DIR` no longer read; logs `$WORK/t18-*-build.log` |
 | T24 | merged | 37ddade | Intents `chooseClass`, `deliver`, `moveStation(player, station, planet, body)`, `launchCargoliner`. StationPanel: `New Class` button + popup (`<name>##class<code>`), Deliver (ready stock if > 0 else cash), Move (advanced classes only), Cargoliner destinations `##dest:<planet>:<body>`. Reuses UiState fields: `probePlanet/probeBody` (liner destination), `newStationPlanet/Body` (move target), `module` (deliver). Launch click not checked headless. Not ported: in-flight arrival date |
 | T6 | merged | a66264a | `Intent`, `Intents`, `Outcome{accepted,reason,kind}`, `SaveRequested`, `LoadRequested`, `RestartMission`, `BackToTitle`, `Quit` defined in `app/GameSession.hpp` (rule 6), re-exported by `frontend/Intents.hpp`; frontend `UiState`/`Intents`/`Format` header-only (q_* checks link only `eos-port-core`); `apply(const Intents&)` -> one Outcome per intent; `afterOutcome(s)`; `bankPreset(op, percent, Bank)`; `trade(TradeKind, player, partner, value)`; setup defaults slot 1 Human, 2-4 Off, colours Amber/Green/Violet/Cyan; UiState extras `useScope,use,adKind,probePlanet,probeBody,quit`. Station label `E <100+id%32>` is a hypothesis (vars.md `$F460`); refusal texts are design text |
 
-Worktrees and scratch: `/home/ubuntu/eos/p11b-wt/t18` (clean; `/tmp/eos-port-copy` deleted). Facts in `$WORK/facts/`; target lists `$WORK/eos-targets.txt`, `$WORK/tool-targets.txt`.
+Worktrees and scratch: none (all p11b worktrees removed; branches `p11b-t*` remain). `$WORK` logs kept.
 Q1 answered a): `library-location:<planet>:<body>` key (3.7), task T4a (wave 2), 3.6 Encyclopedia.
 Q2 answered a): Low Earth only at creation; T23 step 2a ports the "Planet" move (`MoveStation`),
 T24 step 1 adds `moveStation`.
 Q3 answered a): task T19a (save major 4, ad byte, stored permit counter). Q4 answered a):
 task T3a (new kind 1/2 modules Inactive). Q5 answered a): T23 step 1a (deliver to R7,
 metadata 0x14-0x19 port-chosen, `can<Command>` queries). Q6 answered b): T10-T15 step 4 (T15: `encyclopediaSearch`,
-dedicated station-panel fields). Q7 answered a): `libxtst-dev` installed, T16 merged unchanged.
-
-### Q8: the `rules` check reads its vectors by a repository-relative path, so it fails standalone
-What happened: T18 (haiku) step 1 passed (Debug and Release inside apple2tc, run-checks 8/0 each).
-Step 2 (copy of `$PORT` at `/tmp/eos-port-copy`, standalone configure, explicit targets, `-j6`)
-built, then run-checks gave 7 passed, 1 failed: `rules` exits 1 with "no selected vectors".
-`checks/eos_rules_check.cpp:64` opens `"decoded/eos/port/checks/vectors/core.tsv"` relative to the
-working directory, which exists only when run from the apple2tc root (rule 3: no path outside
-`$PORT`). The file is not in T18's list (rule 10), so it stopped before steps 3-4 (README,
-PLAYTEST.md); nothing committed. The coordinator checked line 64 and found no other
-`"decoded/eos...` literal in the port's .cpp/.hpp.
-Evidence: `decoded/eos/port/checks/eos_rules_check.cpp:63-64`; `checks/run-checks.sh:46` (rules
-invocation, no path argument); the vector check already takes `--check "$port/checks/vectors"`;
-T20 made `data_parity.cpp` find its manifest from `__FILE__`; logs
-`/home/ubuntu/eos/p11b-work/t18-standalone-build.log`.
-Options:
-a) T18 also edits `eos_rules_check.cpp`: a `--vectors <dir>` argument, default the directory of
-   `__FILE__` + `/vectors` (as `data_parity.cpp`), and `run-checks.sh:46` passes
-   `--vectors "$port/checks/vectors"`; then it reruns step 2 and does steps 3-4. One commit.
-b) As a), but in a separate small task T18a (haiku) before T18 resumes; two commits.
-c) Accept the standalone failure: README states `rules` runs only inside apple2tc; Exit
-   criterion "standalone checks pass" is relaxed.
-Recommendation: a): a two-line change of the same kind T20 made, and the standalone check then
-proves it.
-Answer: a) (user, 2026-12-21). Folded into T18 step 1a.
-
+dedicated station-panel fields). Q7 answered a): `libxtst-dev` installed, T16 merged unchanged. Q8 answered a): T18 step 1a.
