@@ -1511,7 +1511,7 @@ from the research for this plan:
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after T0 (second run; the first run crashed WSL by RAM during wave 1).
+Updated 2026-12-21, after wave 1 batch A merged (second run; the first run crashed WSL by RAM during wave 1).
 
 Memory rules (user, stricter than rule 9): at most 2 tasks at once; no task starts while
 another build runs; subagent prompts use MemoryMax=8G and `ninja -j6`, every build/check
@@ -1521,14 +1521,14 @@ New worktrees `/home/ubuntu/eos/p11b-wt/t<n>`, branches `p11b-t<n>`; `$WORK=/hom
 Old worktrees `/home/ubuntu/eos/p11-wt/*` and branches `p11-t1,t4,t5,t22` are left alone (not used, not deleted).
 
 Waves: wave 1 batch A: T1, T22; batch B: T4, T5.
-Next: launch wave 1 batch A (T1, T22).
+Next: wave 1 batch B (T4, T5) running; when both report, merge, then suite for wave 1.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
 | T0 | done | - | 13 targets build; `run-checks.sh` 14 passed, 0 failed; `apple2tc/` includes in 6 files (plan said 7: `a2/A2FrameClock.hpp`, `A2Host.cpp`, `A2HostAudio.cpp`, `A2Presenter.cpp`, `checks/eos_host_check.cpp`, `engine/EosEngine.cpp`); path lines all in 3.8 rows, none extra |
-| T1 | not started | - | |
-| T22 | not started | - | |
-| T4 | not started | - | |
-| T5 | not started | - | |
+| T1 | merged | 71baa47 | `Headless::click(label)`: pointer moves next frame, button down the frame after, reports pressed on the 3rd frame; run 3 frames before checking a click. `splitColumns` has `nextColumn()`/`endColumns()`. `moneyInput`: 1 tick = 0.1 mcr, commits on Enter. run-checks: names `queries` (fails "none" until wave 2) and `ui`; standalone build works |
+| T22 | merged | 56a0e8a | S1 observed, S2-S10 inferred, 0 open; R1-R10. New stations: only Low Earth (op 40 writes $F46F=2). Stations move after creation by class choice ($AE16 table by item) or Tools item "Planet" (op 43->36->4A). Class change blocked once cargo delivered. Cargoliner needs non-Inactive Propulsion Unit + own completed Dry Dock |
+| T4 | running | - | |
+| T5 | running | - | |
 
-Worktrees and scratch: none yet.
+Worktrees and scratch: /home/ubuntu/eos/p11b-wt/t1, t22 (merged, can be removed at phase end); t4, t5 running.
