@@ -33,9 +33,23 @@ bool tickBox(const std::string &name, bool &value) {
   return false;
 }
 
+// Swatch colours for the four player colours (display only; the game owns the real palette).
+constexpr ImU32 kColourRgb[4] = {IM_COL32(255, 176, 0, 255), IM_COL32(60, 200, 60, 255),
+                                 IM_COL32(170, 90, 230, 255), IM_COL32(40, 200, 220, 255)};
+
+// The slot may leave Human only while another slot is Human, or the table would have no
+// Human and Start could never be enabled.
+bool mayLeaveHuman(const UiState &ui, std::size_t slot) {
+  for (std::size_t other = 0; other < ui.setup.slots.size(); ++other)
+    if (other != slot && ui.setup.slots[other].type == SlotType::Human)
+      return true;
+  return false;
+}
+
+// Each type and colour is its own item sized to its content, so a hover or click can reach
+// only that item (a full-width Selectable per option overlapped its neighbours).
 void drawSlot(UiState &ui, std::size_t slot) {
   auto &s = ui.setup.slots[slot];
-  const bool off = s.type == SlotType::Off;
   const std::string id = std::to_string(slot + 1);
   ImGui::PushID(static_cast<int>(slot));
   imgui::text("Slot " + id);
@@ -44,30 +58,30 @@ void drawSlot(UiState &ui, std::size_t slot) {
     if (t != 0)
       ImGui::SameLine();
     const auto type = static_cast<SlotType>(t);
-    if (imgui::selectable(std::string(kTypeNames[t]) + "##type" + id, s.type == type) &&
+    const bool allowed = type == SlotType::Human || s.type != SlotType::Human ||
+                         mayLeaveHuman(ui, slot);
+    if (imgui::radio(std::string(kTypeNames[t]) + "##type" + id, s.type == type, allowed) &&
         s.type != type)
       setSlotType(ui.setup, slot, type);
   }
-  ImGui::Indent(70.0f);
-  ImGui::BeginDisabled(off);
-  if (off) {
-    imgui::text("New Player");
-  } else {
+  if (s.type != SlotType::Off) {
+    ImGui::Indent(70.0f);
     char buffer[kNameLimit + 1];
     std::strncpy(buffer, s.name.c_str(), sizeof buffer - 1);
     buffer[sizeof buffer - 1] = 0;
     ImGui::SetNextItemWidth(220.0f);
     if (ImGui::InputText("##name", buffer, sizeof buffer))
       s.name = sanitizeName(buffer);
+    for (std::size_t c = 0; c < 4; ++c) {
+      ImGui::SameLine();
+      const auto colour = static_cast<game::PlayerColor>(c);
+      if (imgui::swatch(std::string(kColourNames[c]) + "##colour" + id, kColourRgb[c],
+                        s.color == colour))
+        s.color = colour;
+    }
+    ImGui::Unindent(70.0f);
   }
-  for (std::size_t c = 0; c < 4; ++c) {
-    ImGui::SameLine();
-    const auto colour = static_cast<game::PlayerColor>(c);
-    if (imgui::selectable(std::string(kColourNames[c]) + "##colour" + id, s.color == colour))
-      s.color = colour;
-  }
-  ImGui::EndDisabled();
-  ImGui::Unindent(70.0f);
+  ImGui::Spacing();
   ImGui::PopID();
 }
 
