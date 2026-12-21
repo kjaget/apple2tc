@@ -170,6 +170,8 @@ carries its content, already changed to match the game.
 | T3 | Queries B: stations, grid, module catalogue, commerce and research lists by tech level, activities | sonnet | T1, T4, T5 | 2 |
 | T6 | Front-end core: `UiState`, intents, `GameSession` (bytes in, bytes out), format helpers | sonnet | T1, T5 | 2 |
 | T19 | Game: `NewStation` (licence, permit, location), `ShiftStation` and `Advertise` commands and their queries | sonnet | T1, T5 | 2 |
+| T19a | Save major 4: ad byte `+$38` per technology, stored permit counter reset at settlement; added after the wave-2 review (Q3) | sonnet | T19 | 3 (first batch) |
+| T3a | New kind 1/2 modules stored Inactive (use state 2) per construction.md R2; added after the wave-2 review (Q4) | sonnet | T3 | 3 (first batch) |
 | T8 | Title, New Game Setup, briefing and options modals | sonnet | wave 2 | 3 |
 | T9 | Top bar, tab bar, Station Builder with New Station (location), Shift, use scopes, basic station panel | sonnet | wave 2 | 3 |
 | T10 | Balance Sheet (income, bank, trading) | haiku | wave 2 | 3 |
@@ -1019,6 +1021,70 @@ playable-rules`. **Commit:** the files above and
 `game/queries/Advertising.*`, `checks/q_advertise.cpp`; `eos: new station,
 station shift and advertise commands (P11 T19)`.
 
+### T19a (sonnet): save the ad byte and the permit counter (added after the wave-2 review, Q3)
+
+**Reads:** `$PORT/state/State.hpp`, `state/serialization.cpp`; `model/RecordTypes.hpp`
+(`Technology`); `game/Game.hpp`, `Game.cpp`, `Turn.cpp` (`newStationPermits`, `NewStation`,
+`Advertise`), `Setup.cpp`; `game/GameConstants.hpp`; `game/settlement/Settlement.hpp`, `.cpp`
+(`station_quotas`); `$KB/notes/turn.md` section 4.3; `$KB/notes/construction.md` R1;
+`$KB/notes/activities.md` R10; `checks/q_advertise.cpp`, `q_new_station.cpp`, `q_setup.cpp`,
+`eos_model_check.cpp`.
+
+1. Save major 4 (`kMajor` 3 -> 4). Write and read the technology byte `+$38+p`
+   (`level_number_opaque`, the ad byte of op 68) for every technology and player, after
+   `pad_34`; load no longer rebuilds it from the mission record. A blob of major 3 is refused
+   as today (`kIncompatibleMajorVersion`); no migration.
+2. Permit counter `$920C`: add a per-player field to the saved state (in `PlayMetadata` or the
+   player record, your choice; give the evidence in a comment), saved in the same blob.
+   SetupGame sets it to 1 (`kBasePermits`); `NewStation` takes one (refused at 0, as now);
+   the settlement step that the original uses sets it to 1 + the player's TransBases (class
+   >= `$20`, bit 3), as `newStationPermits` counts them now. Find that step in `turn.md` 4.3
+   (or the settlement code) first; if the notes do not say when and how `$920C` is set (reset
+   or added to), stop and report what you found. `Game::newStationPermits` then returns the
+   stored value; the metadata 0x0C start quarter stays as it is.
+3. Update the version checks: `q_setup.cpp:101` and `eos_model_check.cpp` (lines that test
+   `blob[4] == 3`) to 4; one line of reason each.
+4. `checks/q_advertise.cpp`: add the planned case: set player 0's ad byte of activity 0 to 198
+   and player 1's to 3 in a state, save it and load the bytes into a fresh game (or set it
+   directly if `Game` allows), Advertise kind 6 gives 200 and 0. Add: after one Advertise,
+   `save` then `load` gives the same ad bytes (the byte survives a save). Keep the existing
+   21-times case.
+5. `checks/q_new_station.cpp`: add: the permit count survives `save`/`load`; after a
+   NewStation the count is 0 and a second NewStation in the same quarter is refused; after
+   NextQuarter (settlement) it is 1 + TransBases again.
+6. Do not save technology demand (`+$10`/`+$14`), use percent or charge-last (not asked).
+
+**Checks:** `run-checks.sh cmake-build-debug queries model rules flow vector playable-rules
+app-flow playthrough`. **Commit:** `state/State.hpp`, `state/serialization.cpp`, the
+`game/` files you changed from the Reads list, `checks/q_advertise.cpp`,
+`checks/q_new_station.cpp`, `checks/q_setup.cpp`, `checks/eos_model_check.cpp`; `eos: save
+ad bytes and station permits, save major 4 (P11 T19a)`.
+
+### T3a (sonnet): new modules start Inactive (added after the wave-2 review, Q4)
+
+**Reads:** `$KB/notes/construction.md` R2 (the `$F330` state at placement: 2 for kind 1/2
+modules, 0 otherwise) and section 3 (module kinds); `$PORT/game/construction/Construction.hpp`,
+`Construction.cpp` (placement, `set_use_state`, the `state_byte` writes); `game/Game.cpp`,
+`Turn.cpp` (where a placement reaches the model station); `model/RecordTypes.hpp`
+(`Station`, `state_cell`); `game/queries/Stations.cpp` (`useOf`); `checks/q_stations.cpp`.
+
+1. Today placement writes `state_byte = rotation` (use nibble 0 = Research) while the
+   service's anchor gets `UseState::kInactive`. Per R2, write use 2 (Inactive) in the high
+   nibble at placement for kind 1/2 modules and 0 for the others. Find which port field is
+   the R2 "kind" (evidence in a comment); if the notes do not tie kind 1/2 to a field the
+   port has, stop and report.
+2. Make the anchor's `use` and the stored nibble agree after placement for every module.
+3. Update expected values this changes (`q_stations.cpp` and any other named check), one line
+   of reason each in your report. A vector or flow check that fails for any reason other than
+   this nibble: stop and report (do not change vectors without saying which bytes and why).
+4. `q_stations.cpp`: add: a fresh Solar Collector (9) counts as research 0, commerce 0 in the
+   Research and Commerce rows, and its cell's use is Inactive.
+
+**Checks:** `run-checks.sh cmake-build-debug queries model rules flow vector playable-rules
+app-flow playthrough`. **Commit:** the `game/` files you changed, `checks/q_stations.cpp` and any
+check whose expected value you changed (named in the report); `eos: new modules start
+Inactive (P11 T3a)`.
+
 ### T8 (sonnet): Title, New Game Setup, briefing and options
 
 **Reads:** sections 3.3, 3.5, 3.6 (Title, New Game Setup);
@@ -1555,7 +1621,7 @@ from the research for this plan:
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after wave 2 merged (T19, T2, T3, T4a, T6); stopped for Q3, Q4.
+Updated 2026-12-21, after Q3/Q4 answered and folded in (T19a, T3a added); wave 3 starting.
 
 Memory rules (user, stricter than rule 9): at most 2 tasks at once; no task starts while
 another build runs; subagent prompts use MemoryMax=8G and `ninja -j6` (the coordinator seds
@@ -1570,9 +1636,8 @@ Waves: wave 1 (T0, T1, T22, T4, T5) merged at e3f6279; suite Success!, run-check
 run-checks 16 passed 0 failed, suite Success! (`$WORK/wave2a-suite.log`). Batch B (T3, T4a) merged at b918651; run-checks 16/0, suite
 Success! (`$WORK/wave2b-suite.log`).
 T6 merged at a66264a; run-checks 16/0, suite Success! (`$WORK/wave2c-suite.log`). Wave 2 done.
-Next: fold the answers to Q3 and Q4 into the plan (new tasks T19a/T3a if chosen), then wave 3 in
-batches of 2: suggested A T8 + T9, B T23 (+ T19a/T3a), C T10 + T11, D T12 + T13, E T14 + T15.
-T10-T12 depend on Q3/Q4; T8, T9, T13-T15, T23 do not.
+Next: wave 3 in batches of 2: A T19a + T3a (running), B T8 + T9, C T23 + T10,
+D T11 + T12, E T13 + T14, F T15.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1585,45 +1650,13 @@ T10-T12 depend on Q3/Q4; T8, T9, T13-T15, T23 do not.
 | T2 | merged | 6f0ea61 | Queries Calendar (`Date`, `nameText()`, `missionEnd` optional), TopBar, Finance (rates in percent), Trading, Probes, Shuttles, Standings. Probe ETA = abs(orbit index target - Earth), min 1: hypothesis (activities.md R3 table `$B05A` undecoded). Not ported: Expected/Actual Earnings, Operating Expenses, Profit/Loss, Total Cash Available; Standings news always empty |
 | T3 | merged | e6babc8 | Queries Stations, Modules (40), Commerce, Research, Activities (16; `demandBucket(now,prev)` exposed), Texts (lines). Accessors in `RecordTypes.hpp`. Class names a literal table in `Stations.cpp`. Demand, use percent, charge-last not saved (rebuilt from start records; see Q3). Port quirk: a new module is stored with use state 0, construction.md R2 says Inactive (Q4). Not ported: Commerce expect/receive/profit, Research enhancements/breakthroughs/sponsored, techPointsPerLevel |
 | T4a | merged | b918651 | 37 `library-location` rows (Earth 4 slots 0-3; other planets moons from slot 1, slot 0 = planet itself); bodies per planet 0,0,4,2,13,10,5,2,1; game-texts 122 rows; original spellings kept ("Almatheo", "Pasphae") |
+| T19a | not started | - | |
+| T3a | not started | - | |
 | T6 | merged | a66264a | `Intent`, `Intents`, `Outcome{accepted,reason,kind}`, `SaveRequested`, `LoadRequested`, `RestartMission`, `BackToTitle`, `Quit` defined in `app/GameSession.hpp` (rule 6), re-exported by `frontend/Intents.hpp`; frontend `UiState`/`Intents`/`Format` header-only (q_* checks link only `eos-port-core`); `apply(const Intents&)` -> one Outcome per intent; `afterOutcome(s)`; `bankPreset(op, percent, Bank)`; `trade(TradeKind, player, partner, value)`; setup defaults slot 1 Human, 2-4 Off, colours Amber/Green/Violet/Cyan; UiState extras `useScope,use,adKind,probePlanet,probeBody,quit`. Station label `E <100+id%32>` is a hypothesis (vars.md `$F460`); refusal texts are design text |
 
 Worktrees and scratch: none in use (wave-1 and wave-2 worktrees and `p11b-t*` branches removed after merge check). Facts files in `$WORK/facts/` (`common.md` reusable).
 Q1 answered a): `library-location:<planet>:<body>` key (3.7), task T4a (wave 2), 3.6 Encyclopedia.
 Q2 answered a): Low Earth only at creation; T23 step 2a ports the "Planet" move (`MoveStation`),
 T24 step 1 adds `moveStation`.
-
-### Q3: Advertise results and new-station permits are not kept in the save
-What happened: T19 (e374b0b) ported `Advertise`, which changes the per-player ad byte
-(technology record `+$38`, `level_number_opaque`). `state/serialization.cpp` saves only
-`level_letter_opaque` and `pad_34` per technology and rebuilds `+$38` from the mission record on
-load, so every Advertise result is lost on Save/Old Game. T19 could not fix it (`state/` was not
-in its file list). Its check `q_advertise.cpp` therefore buys kind 6 21 times (bytes 197 and 0,
-the 22nd gives 200 and 0) instead of the planned checkpoint with bytes 198 and 3. Also, the
-permit count `$920C` has no state field: `newStationPermits` = 1 + the player's TransBases
-(class >= $20, bit 3) - stations started this quarter (metadata 0x0C); the original counts
-TransBases only at settlement, the port counts them live.
-Evidence: `decoded/eos/port/state/serialization.cpp` (technology write); `game/Game.hpp`
-`newStationPermits`; `checks/q_advertise.cpp`; T19 section of this plan, check step (198/3).
-Options: a) add task T19a (sonnet, wave 3, before T11): save major 4 that stores `+$38` per
-technology and a per-player permit counter reset at settlement; update q_setup's version check
-(3->4) and add the 198/3 case to q_advertise. b) store only the ad byte (save 4), keep permits
-derived (document the live-count difference in section 8). c) leave both as is; list them in
-section 8 as not ported (ads lost on save).
-Addendum (T3, e6babc8): technology demand values (value_a/b, `+$10`/`+$14`), use percent and
-charge-last-quarter are not saved either (same serialization gap); the port's settlement never
-changes them, so today nothing is lost, but any later rule that changes them will be.
-Recommendation: b): the ad byte is game state the player paid for and is lost; the permit
-difference only matters for a TransBase built mid-quarter and is close to the original.
-Answer:
-
-### Q4: newly placed modules start in use state 0 (Research/Support), not Inactive
-What happened: T3 (e6babc8) found that the port stores a newly placed module with use state 0;
-`construction.md` R2 says kind 1/2 modules get state 2 (Inactive). A fresh Solar Collector
-therefore counts as research 1, commerce 0 in the Research/Commerce queries. `q_stations.cpp`
-asserts the stored nibble as the port has it. This predates P11 (port construction code).
-Evidence: `decoded/eos/kb/notes/construction.md` R2; `decoded/eos/port/game/construction/`
-(placement); `checks/q_stations.cpp`.
-Options: a) small task T3a (sonnet, wave 3) to set state 2 on placement per R2 and update the
-expected values it changes (one line of reason each). b) leave it; list it in section 8.
-Recommendation: a): it changes what Research and Commerce show from the first quarter.
-Answer:
+Q3 answered a): task T19a (save major 4, ad byte, stored permit counter). Q4 answered a):
+task T3a (new kind 1/2 modules Inactive).
