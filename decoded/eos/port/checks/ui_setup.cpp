@@ -1,6 +1,11 @@
 // Title, New Game Setup, Briefing and Options screens (P11 T8).
+#include <algorithm>
 #include <cmath>
 #include <string>
+#include <string_view>
+
+#include "imgui.h"
+#include "imgui_internal.h"
 
 #include "../app/GameSession.hpp"
 #include "../data/generated/records.hpp"
@@ -166,6 +171,32 @@ void check_start_and_briefing() {
   EOS_REQUIRE(!letter.empty());
   EOS_REQUIRE(r.gui.drawn(std::string(letter.front())));
   EOS_REQUIRE(r.gui.drawn("Begin"));
+
+  // The modal is no wider than its widest text line plus window padding, or
+  // than its title and Begin button need, and it is centred on the display.
+  ImGuiWindow *modal = ImGui::FindWindowByName("Message from EOS Central");
+  EOS_REQUIRE(modal != nullptr);
+  const ImGuiStyle &style = ImGui::GetStyle();
+  float widest = 0.0f;
+  const auto measure = [&widest](std::string_view line) {
+    widest = std::max(widest, ImGui::CalcTextSize(line.data(), line.data() + line.size()).x);
+  };
+  for (const auto line : letter)
+    measure(line);
+  for (const auto line : game::queries::missionBriefing(r.session.game().mission()))
+    measure(line);
+  const float chrome = std::max(ImGui::CalcTextSize("Message from EOS Central").x,
+                                ImGui::CalcTextSize("Begin").x) +
+                       style.FramePadding.x * 2.0f;
+  const float pad = style.WindowPadding.x * 2.0f;
+  EOS_REQUIRE(modal->SizeFull.x <= std::max(widest, chrome) + pad + 1.0f);
+  const float displayWidth = ImGui::GetIO().DisplaySize.x;
+  EOS_REQUIRE(std::fabs(modal->Pos.x + modal->SizeFull.x * 0.5f - displayWidth * 0.5f) < 1.0f);
+  ImVec2 textMin;
+  ImVec2 textMax;
+  EOS_REQUIRE(r.gui.bounds(std::string(letter.front()), textMin, textMax));
+  EOS_REQUIRE(textMax.x <= modal->Pos.x + modal->SizeFull.x);
+
   EOS_REQUIRE(r.click("Begin"));
   EOS_REQUIRE(r.ui.modal == Modal::None);
 }
