@@ -61,17 +61,25 @@ struct PlacedModule {
   std::size_t anchor{}; // the cell holding the module id
   std::size_t id{};
   eos::game::construction::UseState use{eos::game::construction::UseState::kInactive};
-  // The uses the Use For screen offers (construction.md R4 and scenes-construction.md
-  // section 47). UseState::kResearch is state 0, which the screen names Support for the
-  // support modules (2-6 and 38: Support, Inactive) and which is the only state of the
-  // modules with no use kind (Command, Logistics, connectors and the rest); the
-  // commerce modules (9-26) offer Research, Commerce and Inactive.
+  // allowedUses(id); empty for a module that takes no use.
   std::vector<eos::game::construction::UseState> allowedUses;
 };
 
 // The module covering the cell of the station, if any.
 [[nodiscard]] std::optional<PlacedModule>
 placedModule(const Game &game, std::size_t station, std::size_t cell);
+
+// The uses the Use For screen offers a module type (construction.md R4 and
+// scenes-construction.md section 47; construction::use_allowed), in its row order.
+// UseState::kResearch is state 0, which the screen names Support for the support modules
+// (2-6 and 38: Support, Inactive); the commerce modules (9-26) offer Research, Commerce
+// and Inactive. Empty for the modules with no use kind (Command, Logistics, connectors,
+// cargo and the rest): they keep state 0 and are always active.
+[[nodiscard]] std::vector<eos::game::construction::UseState> allowedUses(std::size_t module);
+
+// The op 47 name of a use for the module type: "Support" for state 0 of a support module,
+// else "Research", "Commerce" or "Inactive"; empty for a module with no use.
+[[nodiscard]] std::string useName(std::size_t module, eos::game::construction::UseState use);
 
 // True when the player's level reaches the module's technology need.
 [[nodiscard]] bool moduleAvailable(const Game &game, std::size_t player, std::size_t module);

@@ -158,8 +158,13 @@ struct UiState {
   std::size_t cell{0}; // 0-143
   std::optional<std::size_t> module; // palette module or the placed module's type
   game::construction::Rotation rotation{game::construction::Rotation::kZero};
-  game::construction::UseState use{game::construction::UseState::kResearch};
-  UseScope useScope{UseScope::kModule};
+  // The use a module is placed with (Station Builder "Place as"): one pick for the support
+  // modules (state 0 Support, so a new one adds its supply) and one for the commerce
+  // modules (Commerce, so a new one earns). Modules with no use take neither.
+  game::construction::UseState placeSupportUse{game::construction::UseState::kResearch};
+  game::construction::UseState placeUse{game::construction::UseState::kCommerce};
+  // The anchor cell the right-click use menu is open for.
+  std::optional<std::size_t> useMenuCell;
   std::size_t activity{0};
   std::size_t flight{0};
   std::size_t partner{0};
@@ -252,7 +257,7 @@ inline void afterOutcome(UiState &ui, const app::Outcome &outcome, const game::G
     ui.status = outcome.reason;
     return;
   }
-  ui.status.clear();
+  ui.status = outcome.reason; // empty, or a note such as a placed module not activated
   switch (outcome.kind) {
   case IntentKind::kSetup:
     detail::enterGameplay(ui, game, Modal::Briefing);

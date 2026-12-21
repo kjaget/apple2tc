@@ -1,6 +1,7 @@
 #include "Construction.hpp"
 
 #include <array>
+#include <optional>
 
 #include "../GameConstants.hpp"
 #include "../finance/Finance.hpp"
@@ -59,8 +60,16 @@ std::int32_t signed_value(std::int16_t value, UseState old,
                     : -static_cast<std::int32_t>(value);
 }
 
-bool supply_covers_demand(const SupportTotal &total) noexcept {
-  return total.life >= 0 && total.galley_gym >= 0 && total.power >= 0;
+// The first total whose supply is below its demand, in the order $DD0E adds and removes
+// them (Power, GGym, Life; construction.md R4), or nothing when all are covered.
+std::optional<SupportField> short_field(const SupportTotal &total) noexcept {
+  if (total.power < 0)
+    return SupportField::kPower;
+  if (total.galley_gym < 0)
+    return SupportField::kGalleyGym;
+  if (total.life < 0)
+    return SupportField::kLife;
+  return std::nullopt;
 }
 
 void apply_support(AnchoredModule &module, UseState state,
@@ -295,6 +304,9 @@ StateChangeResult ConstructionService::set_use_state(
     return {ConstructionError::kInvalidModule, 0};
   }
   const auto target = station.anchors[command.anchor].definition_id;
+  if (!use_allowed(target, command.state)) {
+    return {ConstructionError::kInvalidModule, 0};
+  }
   auto changed_anchors = station.anchors;
   SupportTotal totals = support(station);
   bool has_command = false;
@@ -304,10 +316,6 @@ StateChangeResult ConstructionService::set_use_state(
     has_logistics =
         has_logistics || module.role == ModuleRole::kLogistics;
   }
-  if (command.state != UseState::kInactive &&
-      (!has_command || !has_logistics)) {
-    return {ConstructionError::kInactiveSupport, 0};
-  }
   std::size_t changed = 0;
   for (std::size_t i = 0; i < changed_anchors.size(); ++i) {
     if (i != command.anchor &&
@@ -315,11 +323,17 @@ StateChangeResult ConstructionService::set_use_state(
          changed_anchors[i].definition_id != target)) {
       continue;
     }
+    // R4: only an activation (old state 2, new state not 2) needs the Command and
+    // Logistics modules ($D058, $D059); a change between active states does not.
+    if (changed_anchors[i].use == UseState::kInactive && command.state != UseState::kInactive &&
+        (!has_command || !has_logistics)) {
+      return {ConstructionError::kInactiveSupport, 0};
+    }
     apply_support(changed_anchors[i], command.state, totals);
     ++changed;
   }
-  if (!supply_covers_demand(totals)) {
-    return {ConstructionError::kInsufficientSupply, 0};
+  if (const auto field = short_field(totals)) {
+    return {ConstructionError::kInsufficientSupply, 0, *field};
   }
   station.anchors.swap(changed_anchors);
   for (std::size_t i = 0; i < station.cells.size(); ++i) {

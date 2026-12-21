@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <iostream>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "../game/Controller.hpp"
 #include "../game/queries/Activities.hpp"
@@ -74,7 +76,7 @@ Controller flowGame() {
   EOS_REQUIRE(controller.process(Command{place(0, 4, 4, 0)}));
   EOS_REQUIRE(controller.process(Command{place(1, 4, 6, 0)}));
   EOS_REQUIRE(controller.process(Command{place(2, 3, 4, 3)}));
-  EOS_REQUIRE(controller.process(Command{use(40, UseState::kCommerce)}));
+  EOS_REQUIRE(controller.process(Command{use(40, UseState::kResearch)}));
   return controller;
 }
 
@@ -97,7 +99,7 @@ void check_grid_and_stations() {
   EOS_REQUIRE(cells[4 * 12 + 4].module == 0 && cells[4 * 12 + 4].anchor == 4 * 12 + 4);
   EOS_REQUIRE(cells[4 * 12 + 6].module == 1 && cells[4 * 12 + 6].anchor == 4 * 12 + 6);
   EOS_REQUIRE(cells[40].module == 2 && cells[40].anchor == 40);
-  EOS_REQUIRE(cells[40].use == UseState::kCommerce);
+  EOS_REQUIRE(cells[40].use == UseState::kResearch); // Support (state 0)
   // Station Power at rotation 3 runs up from its anchor: (2,4) points to (3,4).
   EOS_REQUIRE(cells[2 * 12 + 4].module == 2 && cells[2 * 12 + 4].anchor == 40);
   // The cells a footprint covers point back to their anchor; the rest is empty.
@@ -144,7 +146,7 @@ void check_grid_and_stations() {
   EOS_REQUIRE(placed && placed->anchor == 40 && placed->id == 2);
   EOS_REQUIRE(placed->allowedUses.size() == 2);
   const auto command = q::placedModule(game, 0, 4 * 12 + 4);
-  EOS_REQUIRE(command && command->allowedUses.size() == 1);
+  EOS_REQUIRE(command && command->allowedUses.empty()); // no use kind
   EOS_REQUIRE(!q::placedModule(game, 0, 143));
 }
 
@@ -395,7 +397,220 @@ void check_texts() {
 
 } // namespace
 
+// Use changes by scope (construction.md R4): the layouts of checks/ui_stations.cpp
+// (kThreeCenters on station A, kOneCenter on station B), each step {module, cell, rotation}.
+struct Step {
+  std::size_t module, cell;
+  unsigned rotation;
+};
+const std::vector<Step> kStationA = {
+    {0, 61, 0},
+    {8, 63, 0},
+    {8, 65, 0},
+    {1, 75, 1},
+    {2, 76, 1},
+    {6, 77, 1},
+    {3, 51, 1},
+    {3, 52, 1},
+    {13, 53, 3},
+    {13, 54, 3},
+    {13, 78, 1}};
+const std::vector<Step> kStationB = {
+    {0, 61, 0},
+    {8, 63, 0},
+    {8, 65, 0},
+    {1, 75, 1},
+    {2, 76, 1},
+    {6, 77, 1},
+    {3, 51, 1},
+    {13, 53, 3}};
+
+LegalAction placeOn(std::size_t station, const Step &step, UseState state = UseState::kInactive) {
+  auto action = place(step.module, step.cell / 12, step.cell % 12, step.rotation);
+  action.subject = station;
+  action.use = state;
+  return action;
+}
+
+LegalAction useOn(std::size_t station, std::size_t cell, UseState state, bool allOfType) {
+  auto action = use(cell, state);
+  action.subject = station;
+  action.flag = allOfType;
+  return action;
+}
+
+Controller missionZero() {
+  Controller controller;
+  auto setup = makeSetup();
+  setup.mission = 0; // Weather Centers are available
+  EOS_REQUIRE(controller.process(Command{setup}));
+  edit(controller, [](auto &state) {
+    state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(200000);
+    state.players[0].set_loans(eos::model::Megacredits::from_ticks_unchecked(0));
+  });
+  return controller;
+}
+
+// The use of every anchor of the station, by anchor cell.
+std::vector<std::pair<std::size_t, UseState>> anchorUses(
+    const eos::game::Game &game,
+    std::size_t s) {
+  std::vector<std::pair<std::size_t, UseState>> result;
+  const auto cells = q::grid(game, s);
+  for (std::size_t i = 0; i < cells.size(); ++i) {
+    if (cells[i].module && cells[i].anchor == i)
+      result.emplace_back(i, cells[i].use);
+  }
+  return result;
+}
+
+// Every anchor of a type other than `module` keeps its use from `before`.
+void othersUnchanged(
+    const eos::game::Game &game,
+    std::size_t station,
+    std::size_t module,
+    const std::vector<std::pair<std::size_t, UseState>> &before) {
+  const auto cells = q::grid(game, station);
+  for (const auto &[cell, state] : before) {
+    if (*cells[cell].module != module)
+      EOS_REQUIRE(cells[cell].use == state);
+  }
+}
+
+std::size_t
+countOf(const eos::game::Game &game, std::size_t station, std::size_t module, UseState state) {
+  std::size_t count = 0;
+  const auto cells = q::grid(game, station);
+  for (std::size_t i = 0; i < cells.size(); ++i) {
+    if (cells[i].module == module && cells[i].anchor == i && cells[i].use == state)
+      ++count;
+  }
+  return count;
+}
+
+void check_use_scopes_rules() {
+  auto controller = missionZero();
+  const auto &game = controller.game();
+  for (const auto &step : kStationA)
+    EOS_REQUIRE(controller.process(Command{placeOn(0, step)}));
+
+  // Modules with no use kind (Command 61, Long Connector 63) take no use: Commerce and
+  // Inactive are refused, state 0 (op 47's one row for them) changes nothing; they stay
+  // at state 0 (active) and the query offers and names no use.
+  auto before = anchorUses(game, 0);
+  for (const auto state : {UseState::kCommerce, UseState::kInactive}) {
+    for (const std::size_t cell : {61U, 63U}) {
+      EOS_REQUIRE(!game.checkChangeUse(useOn(0, cell, state, false)).allowed);
+      EOS_REQUIRE(!controller.process(Command{useOn(0, cell, state, false)}));
+      EOS_REQUIRE(!controller.process(Command{useOn(0, cell, state, true)}));
+    }
+  }
+  EOS_REQUIRE(controller.process(Command{useOn(0, 63, UseState::kResearch, true)}));
+  EOS_REQUIRE(anchorUses(game, 0) == before);
+  EOS_REQUIRE(q::grid(game, 0)[63].use == UseState::kResearch);
+  EOS_REQUIRE(q::placedModule(game, 0, 63)->allowedUses.empty());
+  EOS_REQUIRE(
+      q::useName(8, UseState::kResearch).empty() && q::useName(0, UseState::kResearch).empty());
+  EOS_REQUIRE(q::useName(2, UseState::kResearch) == "Support");
+  EOS_REQUIRE(q::useName(13, UseState::kResearch) == "Research");
+  // A support module offers Support (state 0) and Inactive only: Commerce is refused.
+  EOS_REQUIRE(!controller.process(Command{useOn(0, 76, UseState::kCommerce, false)}));
+  EOS_REQUIRE(q::grid(game, 0)[76].use == UseState::kInactive);
+
+  // Op 48's texts: Life A needs power first.
+  auto check = game.checkChangeUse(useOn(0, 51, UseState::kResearch, false));
+  EOS_REQUIRE(!check.allowed);
+  EOS_REQUIRE(check.reason == "Did not activate.. You need more Pwr modules to activate it");
+  EOS_REQUIRE(controller.process(Command{useOn(0, 76, UseState::kResearch, false)}));
+  // Support scope "station": both Life A on, nothing else changes.
+  before = anchorUses(game, 0);
+  EOS_REQUIRE(controller.process(Command{useOn(0, 51, UseState::kResearch, true)}));
+  EOS_REQUIRE(countOf(game, 0, 3, UseState::kResearch) == 2);
+  othersUnchanged(game, 0, 3, before);
+  EOS_REQUIRE(controller.process(Command{useOn(0, 77, UseState::kResearch, false)}));
+  // Taking the power away now would leave Life A short.
+  check = game.checkChangeUse(useOn(0, 76, UseState::kInactive, false));
+  EOS_REQUIRE(!check.allowed);
+  EOS_REQUIRE(check.reason == "Did not deactivate.. You need Pwr modules in the station");
+
+  // Station B with its own Weather Center, support on.
+  EOS_REQUIRE(controller.process(Command{eos::game::NewStation{0, 2, 0}}));
+  const std::size_t b = q::stations(game, 0).back().index;
+  EOS_REQUIRE(b != 0);
+  for (const auto &step : kStationB)
+    EOS_REQUIRE(controller.process(Command{placeOn(b, step)}));
+  for (const std::size_t cell : {76U, 51U, 77U})
+    EOS_REQUIRE(controller.process(Command{useOn(b, cell, UseState::kResearch, false)}));
+  EOS_REQUIRE(countOf(game, 0, 13, UseState::kInactive) == 3);
+  EOS_REQUIRE(countOf(game, b, 13, UseState::kInactive) == 1);
+
+  // Scope "this module": one Weather Center.
+  before = anchorUses(game, 0);
+  auto beforeB = anchorUses(game, b);
+  EOS_REQUIRE(controller.process(Command{useOn(0, 53, UseState::kCommerce, false)}));
+  EOS_REQUIRE(q::grid(game, 0)[53].use == UseState::kCommerce);
+  EOS_REQUIRE(countOf(game, 0, 13, UseState::kInactive) == 2);
+  othersUnchanged(game, 0, 13, before);
+  EOS_REQUIRE(anchorUses(game, b) == beforeB);
+
+  // Scope "this station": every Weather Center of station A, none of B.
+  EOS_REQUIRE(controller.process(Command{useOn(0, 54, UseState::kResearch, true)}));
+  EOS_REQUIRE(countOf(game, 0, 13, UseState::kResearch) == 3);
+  othersUnchanged(game, 0, 13, before);
+  EOS_REQUIRE(anchorUses(game, b) == beforeB);
+
+  // Scope "every station": one station-wide command per station holding the type.
+  const auto holding = q::stationsHolding(game, 0, 13);
+  EOS_REQUIRE(holding.size() == 2);
+  for (const auto &held : holding)
+    EOS_REQUIRE(
+        controller.process(Command{useOn(held.station, held.anchor, UseState::kCommerce, true)}));
+  EOS_REQUIRE(countOf(game, 0, 13, UseState::kCommerce) == 3);
+  EOS_REQUIRE(countOf(game, b, 13, UseState::kCommerce) == 1);
+  othersUnchanged(game, 0, 13, before);
+  othersUnchanged(game, b, 13, beforeB);
+  EOS_REQUIRE(q::commerceRows(game, 0)[3].count == 4);
+
+  // Inactive by station scope.
+  EOS_REQUIRE(controller.process(Command{useOn(0, 78, UseState::kInactive, true)}));
+  EOS_REQUIRE(countOf(game, 0, 13, UseState::kInactive) == 3);
+  EOS_REQUIRE(countOf(game, b, 13, UseState::kCommerce) == 1);
+  othersUnchanged(game, 0, 13, before);
+}
+
+// Placing with a use (LegalAction::use) sets it right after placing; a refused activation
+// leaves the module placed and Inactive, as op 47 -> 48 does.
+void check_place_with_use() {
+  auto controller = missionZero();
+  const auto &game = controller.game();
+  // Alone, Station Power cannot be turned on: no Command and Logistics.
+  EOS_REQUIRE(controller.process(Command{placeOn(0, {2, 76, 1}, UseState::kResearch)}));
+  EOS_REQUIRE(q::grid(game, 0)[76].use == UseState::kInactive);
+  const auto check = game.checkChangeUse(useOn(0, 76, UseState::kResearch, false));
+  EOS_REQUIRE(!check.allowed);
+  EOS_REQUIRE(check.reason == "Did not activate.. Need to place Command and Logistic Mods");
+
+  auto other = missionZero();
+  const auto &game2 = other.game();
+  for (std::size_t i = 0; i < 4; ++i)
+    EOS_REQUIRE(other.process(Command{placeOn(0, kStationA[i], UseState::kResearch)}));
+  // The Command, connectors and Logistics take no use: state 0 as before.
+  for (const std::size_t cell : {61U, 63U, 65U, 75U})
+    EOS_REQUIRE(q::grid(game2, 0)[cell].use == UseState::kResearch);
+  EOS_REQUIRE(other.process(Command{placeOn(0, kStationA[4], UseState::kResearch)}));
+  EOS_REQUIRE(q::grid(game2, 0)[76].use == UseState::kResearch); // Support
+  EOS_REQUIRE(other.process(Command{placeOn(0, kStationA[5], UseState::kResearch)}));
+  EOS_REQUIRE(other.process(Command{placeOn(0, kStationA[6], UseState::kResearch)}));
+  EOS_REQUIRE(other.process(Command{placeOn(0, kStationA[8], UseState::kCommerce)}));
+  EOS_REQUIRE(q::grid(game2, 0)[53].use == UseState::kCommerce);
+  // The default (Inactive) places as the original does.
+  EOS_REQUIRE(other.process(Command{placeOn(0, kStationA[9])}));
+  EOS_REQUIRE(q::grid(game2, 0)[54].use == UseState::kInactive);
+}
+
 int main() {
+  check_use_scopes_rules();
+  check_place_with_use();
   check_grid_and_stations();
   check_connection_points();
   check_modules_and_activities();

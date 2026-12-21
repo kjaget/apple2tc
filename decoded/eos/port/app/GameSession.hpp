@@ -46,7 +46,8 @@ enum class IntentKind {
 struct Outcome {
   bool accepted{};
   // Empty when accepted, except "host" for save and load intents the host
-  // handles. When refused: the text the status line shows.
+  // handles, and a note for a module placed with a use it could not take
+  // ("Placed; Did not activate.. ..."). When refused: the text the status line shows.
   std::string reason;
   IntentKind kind{IntentKind::kCommand};
 };

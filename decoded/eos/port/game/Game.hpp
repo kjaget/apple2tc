@@ -120,6 +120,9 @@ struct LegalAction {
   std::size_t row{};
   std::size_t column{};
   construction::Rotation rotation{construction::Rotation::kZero};
+  // The new use for use changes. For placement, the use to set right after placing (op 47
+  // after op 41): kInactive, the original's placed state, sets none; a refused activation
+  // leaves the module placed and Inactive.
   construction::UseState use{construction::UseState::kInactive};
   finance::BankOperation bank_operation{finance::BankOperation::kDeposit};
   std::uint32_t amount_ticks{};
@@ -281,6 +284,10 @@ class Game {
   [[nodiscard]] CommandCheck checkDeliver(const Deliver &command) const;
   [[nodiscard]] CommandCheck checkMoveStation(const MoveStation &command) const;
   [[nodiscard]] CommandCheck checkLaunchCargoliner(const LaunchCargoliner &command) const;
+  // Whether a kChangeModuleUse action (target = a cell of the module, flag = every module of
+  // its type on the station) would be accepted, with op 48's "Did not activate.." /
+  // "Did not deactivate.." text when not (construction.md R4).
+  [[nodiscard]] CommandCheck checkChangeUse(const LegalAction &action) const;
 
   // A player turn of a human player (the phase the original runs op 40, 6D, 68 in).
   [[nodiscard]] bool isPlayerTurn(std::size_t player) const noexcept;

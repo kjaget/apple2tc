@@ -112,18 +112,35 @@ std::optional<PlacedModule> placedModule(const Game &game, std::size_t station, 
   placed.anchor = *cells[cell].anchor;
   placed.id = *cells[cell].module;
   placed.use = cells[cell].use;
-  switch (eos::game::construction::use_kind(placed.id)) {
-  case 2:
-    placed.allowedUses = {UseState::kResearch, UseState::kCommerce, UseState::kInactive};
-    break;
-  case 1:
-    placed.allowedUses = {UseState::kResearch, UseState::kInactive};
-    break;
-  default:
-    placed.allowedUses = {UseState::kResearch};
+  placed.allowedUses = allowedUses(placed.id);
+  return placed;
+}
+
+std::vector<UseState> allowedUses(std::size_t module) {
+  // In the order of the op 47 rows (scenes-construction.md section 47). A module with no
+  // use kind gets none: its one op 47 row re-selects state 0 and changes nothing.
+  std::vector<UseState> uses;
+  if (eos::game::construction::use_kind(module) == 0)
+    return uses;
+  for (const auto use : {UseState::kResearch, UseState::kCommerce, UseState::kInactive}) {
+    if (eos::game::construction::use_allowed(module, use))
+      uses.push_back(use);
+  }
+  return uses;
+}
+
+std::string useName(std::size_t module, UseState use) {
+  if (eos::game::construction::use_kind(module) == 0)
+    return {};
+  switch (use) {
+  case UseState::kResearch:
+    return eos::game::construction::use_kind(module) == 1 ? "Support" : "Research";
+  case UseState::kCommerce:
+    return "Commerce";
+  case UseState::kInactive:
     break;
   }
-  return placed;
+  return "Inactive";
 }
 
 } // namespace eos::game::queries

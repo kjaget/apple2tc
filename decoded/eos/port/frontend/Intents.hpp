@@ -71,7 +71,8 @@ bankCommand(std::size_t player, game::finance::BankOperation operation, std::uin
     std::size_t column,
     std::size_t module,
     game::construction::Rotation rotation,
-    bool useReadyStock) {
+    bool useReadyStock,
+    game::construction::UseState use = game::construction::UseState::kInactive) {
   game::LegalAction a;
   a.kind = game::LegalActionKind::kPlaceModule;
   a.player = player;
@@ -81,6 +82,7 @@ bankCommand(std::size_t player, game::finance::BankOperation operation, std::uin
   a.module = module;
   a.rotation = rotation;
   a.flag = useReadyStock;
+  a.use = use; // set right after placing (LegalAction::use)
   return detail::action(a);
 }
 

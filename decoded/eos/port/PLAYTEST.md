@@ -23,6 +23,15 @@ and where.
    rotation 0 a module two tiles tall runs up from it, and R turns it a quarter
    turn clockwise about that cell. A module is accepted only where one of its
    triangles meets a triangle of the station on the facing edge.
+   Module use: a support or commerce module is placed with the inspector's
+   "Place as" pick (Support/Inactive, or Research/Commerce/Inactive), with no
+   Apply step; if it cannot be turned on, it is placed Inactive and the status line
+   says why ("Did not activate.. Need to place Command and Logistic Mods", or
+   "You need more Pwr modules to activate it"). A right click on such a placed
+   module opens a menu of each use for This module, All <type> modules on this
+   station and All <type> modules (every station); a left click shows the same
+   choices in the inspector. Command, Logistics, connectors and cargo show just
+   "Placed", with no use and no menu.
 8. F2 Balance: the balance sheet shows the current cash, savings and loans, and
    updates after a turn.
 9. F3 Commerce: the Advertise action updates the screen and the balance.

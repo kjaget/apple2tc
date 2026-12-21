@@ -312,11 +312,13 @@ bool invariant_checks(std::string &failed_label) {
     failed_label = "d1:08:0C:38/complete-station-anchor-count";
     return false;
   }
+  // Changed expectation: ids 3 and 4 are support types ($DA8A kind 1), which offer Support
+  // (state 0) and Inactive only (construction.md R4), so they are turned on with state 0;
+  // Commerce (state 1) is refused for them.
   if (construction::count_anchors(station) != 2 ||
-      !service.set_use_state(
-          station, {0, construction::UseState::kCommerce, false}) ||
-      !service.set_use_state(
-          station, {1, construction::UseState::kCommerce, false})) {
+      service.set_use_state(station, {0, construction::UseState::kCommerce, false}) ||
+      !service.set_use_state(station, {0, construction::UseState::kResearch, false}) ||
+      !service.set_use_state(station, {1, construction::UseState::kResearch, false})) {
     failed_label = "d1:08:03:DD/complete-station-anchor-count";
     return false;
   }
