@@ -21,7 +21,7 @@ cmake -G Ninja -B cmake-build-release -DCMAKE_BUILD_TYPE=Release
 ninja -C cmake-build-release
 ```
 
-Linux dependencies: `libx11-dev libxi-dev libxcursor-dev libasound2-dev mesa-common-dev libglvnd-dev`
+Linux dependencies: `libx11-dev libxi-dev libxcursor-dev libxtst-dev libasound2-dev mesa-common-dev libglvnd-dev`
 
 Sanitizers can be enabled by uncommenting lines in the root `CMakeLists.txt`.
 

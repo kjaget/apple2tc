@@ -53,7 +53,7 @@ run_check() {
     gameplay-scene) "$B/eos-gameplay-scene-check" ;;
     startup)
       mkdir -p "$logdir/startup" || return 1
-      "$P/eos-modern-run" --headless --frames=2000 \
+      "$P/eos-modern-a2-run" --headless --frames=2000 \
         --hash-frames="$logdir/startup/hashes.txt" || return 1
       distinct=$(awk '{print $3}' "$logdir/startup/hashes.txt" | sort -u | wc -l)
       echo "distinct hashes: $distinct"

@@ -199,7 +199,7 @@ export CC=gcc-8
 
 The following dependencies are needed:
 ```shell
-sudo apt-get install libx11-dev libxi-dev libxcursor-dev \
+sudo apt-get install libx11-dev libxi-dev libxcursor-dev libxtst-dev \
   libasound2-dev mesa-common-dev libglvnd-dev
 ```
 
