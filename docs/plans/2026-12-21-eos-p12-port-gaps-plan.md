@@ -1292,14 +1292,15 @@ Decisions (all made by the user, 2026-12-21):
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after the answer to T9's question (D7).
+Updated 2026-12-21, after waves 2 and 3 were merged (T8 stopped: Q1-Q3 open).
 
 Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e, suite `Success!`;
 wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
-`Success!`.
-Next: launch wave 2 batch B: T9 (again, sonnet), T7, T8; T19 when T7 is merged
-(both append to `settle-scenarios.tsv` and `settlement-replay.tsv`). Then wave 3
-(T11).
+`Success!`; batch B (T9, T7) and wave 3 (T19, T11) merged at 38d5d3e, `run-checks.sh`
+8 passed, suite `Success!`.
+Next: fold the answers to Q1-Q3 into the plan (a new task T21 for Q1; T8's steps
+for Q2; T17's text for Q3), launch T8 again (and T21), then wave 4: T12. If Q1 is
+answered a, T21 is merged before T12 starts.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1310,13 +1311,75 @@ Next: launch wave 2 batch B: T9 (again, sonnet), T7, T8; T19 when T7 is merged
 | T4 | merged | bcaad6d | `structs.tsv`: 413 of 414 player bytes named, only `+$27` open; `$3E-$3F` no reader or writer. Ready stock and research overlap only for m 0-8, never accessed: T11 may use separate tables. `module_count_prev` has no accessor in the port |
 | T5 | merged | 38bde0e | 4 cases, 2,653 rows. One run prints all points, equal to separate `--snapshot-at` dumps (plain-m00: 17 points, 383,381 bytes, 0 differences). s11 absent in `plain-m00` and `natural-x8713` (Sponsors off, step not called). Only `row:0` so far (no stations). Technology 0 is also in `$F400`, written back: poke both. Coordinator reran the script: byte-identical |
 | T20 | merged | afb36f0 | `mission-points.md` 6. `Planet::sites` = 14 `SiteEntries` (named fields), now saved. m06: 458 generator steps before `$EE06`, 120 in it, 740 in all. T15 rewrites the stale "not settled" text in the step 4 row |
-| T9 | not started (again) | - | First run's table: `$WORK/t9/operand-audit.md` |
 | T6 | merged | 11d68ea, 5c65b4e | `Station` is named fields incl. `computer_plan`, `computer_build_step`, `crew`, `SupportTotals`; grid empty = `$64`. Port names go up to 9 characters, the original's field is 6 bytes at `+$00-$05`: T12's importer reads 6, exporter must not need more. The vector check now skips `station-fields`, `settlement-replay`, `settlement-known`, `flight-launch` `.tsv` (coordinator fix) |
-| T7, T8, T11-T19 | not started | - | |
+| T9 | merged | 44f07d9 | Four commands, `TitleChoice`, `completeSetup`, `configured_` and two phases removed; 36 fields, all with a widget |
+| T7 | merged | 24fae62, 55a71a3 | 8 cases, 6,088 rows. `computer-q1-m00` uses player 2 (index; slot 64), `computer-q6-m00` player 0 with q65's station (cells switch at quarter 6). Both D6 quirks seen (odds byte `$C8`; 64 modules). `end` of `computer-plan7-m00` and `computer-q1-m00` shows station bodies from the pristine disk (Q1): T12 skips them |
+| T19 | merged | 38d5d3e | 8 launch cases, all agree with S7; `flight-m00` 17 points, 621 rows; no block read back from disk |
+| T11 | merged | a705657 | Step files, `runStep`, `SettlementMapping`; no check value changed. `stations` holds every port station, not only named ones (3.7 says named): port New Game stations have no name; an original slot without a name is an unused slot. Steps 3 and 4 hold moved placeholder code, status still `kBlocked` |
+| T8 | stopped: Q2 | - | With `setupGame` and the mission's own flags the port gives the original's generator for all 7 roots, up to the last 2-3 key polls. Seeds m00-m06: 484, 487, 481, 475, 470, 464, 458; positions 627, 635, 630, 618, 618, 616, 738. Root m05 was saved inside the generator (`$A9B9` reads D8, is BB). `$WORK/t8/`; untracked check in `../p12-wt/t8` |
+| T12-T18 | not started | - | Facts files ready for T12, T14, T15 |
 
-Worktrees: none (T9 starts again from a new one). Scratch: `$WORK/facts/common.md` (memory limits, goes into
+Worktrees: `../p12-wt/t8` (its check file is untracked there). Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
 `$WORK/facts/t<n>.extra.md`), `$WORK/merge.sh <n>..` (cherry-pick, trailer),
 `$WORK/gapmerge.py <branch>` (row-wise resolution of a `port-gaps.md`
 conflict), `$WORK/suite.sh <name>` (full build, port checks, suite; 8G, -j6),
 `$WORK/t5/` (T5's test probes). At most 3 subagents at once.
+
+### Q1: the emulator loses what a program writes to disk: fix it now?
+What happened: T7's computer player built on modules nobody had placed. New
+Game clears all 128 station bodies on the mission disk, but in the emulator
+the disk stays as it was: 0 of its sectors change (`$WORK/dec.py`, coordinator).
+Evidence: `lib/a2io/disk2.c` `access_switch` case 0xC stores a byte only when
+`$C08C` is written; the game, like standard DOS, stores with `STA $C08D,X` and
+then reads `$C08C,X`. Real hardware shifts out on either access.
+Effect: in-game saves and station blocks 1-15 do not survive in `a2emu`, `a2run`
+and `a2mcp`. In P12 only point `end` of `computer-plan7-m00` and
+`computer-q1-m00` is wrong. Old root states hold left-over modules in station
+rows 0, 1 and 32.
+Options: a) New task T21 (sonnet) before T12: store on any access in write mode,
+with a general test in `tests/`; rebuild `$A2`; recapture, where only those two
+`end` points should change. It changes `lib/`, which rule 2.2 forbids, so it
+needs your approval. Runs of other programs that write to disk can change; the
+suite shows it for its own cases. Existing root states keep row 32's left-overs.
+b) Leave the emulator; T12 skips the station bodies at those two points; T18 records
+the bug in the KB. Nothing else in P12 is lost.
+Recommendation: a. It is a real fault, small, and hits every disk-writing program.
+Answer:
+
+### Q2: the port plays every new game with the same dice: seed it?
+What happened: T8 found that `SetupGame` has no seed and nothing in `app/` or
+`frontend/` sets one, so `rng_seed_` is always 0. Two games with the same setup and
+moves are identical. The original differs by how many key polls pass before
+New Game. T8's check also needs a way to set the seed.
+Evidence: `grep -rn seed decoded/eos/port/{app,frontend}` finds nothing;
+`game/Setup.cpp` `setupGame`; `$WORK/t8/diag.txt` (all 7 roots equal with a seed).
+Options: a) Add `seed` to `SetupGame`; the New Game form sends a random one
+(0-65535), checks send fixed ones. Saves and Restart keep the seed. T8's check
+asserts the 7 roots before the last key polls (the port makes none).
+b) Add the field, but the app keeps sending 0: the check works, every game stays the
+same. c) No change: the check can only use `startNewGame`, which turns all three rule
+flags on and so cannot match m00; row "port seed" stays `inferred`.
+Recommendation: a.
+Answer:
+
+### Q3: technology growth uses the previous technology's spread: copy that?
+What happened: op 55 draws a new growth factor f = 9970 + `$6F` (0-89) +/- v, with v =
+rand(X) + spread/3. The original takes X from the technology loaded before, not from
+the one being redrawn; the port uses the technology's own spread. The number of
+draws is the same.
+Evidence: `$D6E5-$D757` bank 2 of `I00847f99` (`$F42E` is read before `11 03` loads
+the technology); draw bounds in `$WORK/t8/b0..b6.txt`; `news.md` 2.3. Spreads: t0 20,
+t1-t5 50, t6-t11 250, t12-t15 50.
+Effect: in a quarter-end event X is always 20 (technology 0). For a spread-250
+technology v is 83-102 in the original and 83-332 in the port, so the port's
+swings are up to three times larger. Its market news is always "steady" in the
+original, and can also be rise or fall in the port. For spread 50: v 16-35
+against 16-65. At New Game only t15, t11, t5 and t0 get another X (0, 50, 250, 50).
+Options: a) Copy the original: T17 changes step 5 and also the New Game draw in
+`Setup.cpp` (outside its file list today). Growth and news match the original and
+step 5 can be replayed exactly. b) Keep the port's rule as a deliberate difference
+(as D6): livelier markets, more varied news; step 5 then has a `kept` difference in
+every case with an event, and the exit criterion on known rows gets a third reason.
+Recommendation: a. It affects every game's economy, not a rare case.
+Answer:
