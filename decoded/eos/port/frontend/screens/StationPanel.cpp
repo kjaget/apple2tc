@@ -101,7 +101,7 @@ void drawDeliver(const game::Game &game, UiState &ui, Intents &out, const q::Cla
   const auto targets = q::launchTargets(game, ui.player);
   const q::LaunchTarget *spot = nullptr;
   for (const auto &target : targets) {
-    if (target.planet == ui.newStationPlanet && target.body == ui.newStationBody)
+    if (target.planet == ui.movePlanet && target.body == ui.moveLocation)
       spot = &target;
   }
   ImGui::SetNextItemWidth(180.0f);
@@ -115,8 +115,8 @@ void drawDeliver(const game::Game &game, UiState &ui, Intents &out, const q::Cla
                ":" + std::to_string(target.body))
                   .c_str(),
               selected)) {
-        ui.newStationPlanet = target.planet;
-        ui.newStationBody = target.body;
+        ui.movePlanet = target.planet;
+        ui.moveLocation = target.body;
       }
     }
     ImGui::EndCombo();
@@ -125,11 +125,11 @@ void drawDeliver(const game::Game &game, UiState &ui, Intents &out, const q::Cla
   const game::MoveStation move{
       ui.player,
       ui.station,
-      static_cast<std::uint8_t>(ui.newStationBody),
-      static_cast<std::uint8_t>(ui.newStationPlanet)};
+      static_cast<std::uint8_t>(ui.moveLocation),
+      static_cast<std::uint8_t>(ui.movePlanet)};
   const auto moveCheck = q::canMoveStation(game, move);
   if (imgui::button("Move", spot != nullptr && moveCheck.allowed))
-    out.list.push_back(moveStation(ui.player, ui.station, ui.newStationPlanet, move.location));
+    out.list.push_back(moveStation(ui.player, ui.station, ui.movePlanet, move.location));
   tooltip(moveCheck.reason);
 }
 
@@ -172,7 +172,7 @@ void drawCargoliner(const game::Game &game, UiState &ui, Intents &out, const q::
           ImGuiTreeNodeFlags_DefaultOpen);
     }
     const bool isSelected =
-        ui.probePlanet == destination.planet && ui.probeBody == destination.body;
+        ui.cargoPlanet == destination.planet && ui.cargoBody == destination.body;
     if (isSelected)
       selected = &destination;
     if (!open)
@@ -188,19 +188,19 @@ void drawCargoliner(const game::Game &game, UiState &ui, Intents &out, const q::
     ImGui::EndDisabled();
     tooltip(destination.reason);
     if (pressed && destination.allowed) {
-      ui.probePlanet = destination.planet;
-      ui.probeBody = destination.body;
+      ui.cargoPlanet = destination.planet;
+      ui.cargoBody = destination.body;
       selected = &destination;
     }
   }
   if (open)
     ImGui::TreePop();
   ImGui::EndChild();
-  game::LaunchCargoliner command{ui.player, ui.station, ui.probePlanet, ui.probeBody};
+  game::LaunchCargoliner command{ui.player, ui.station, ui.cargoPlanet, ui.cargoBody};
   const auto check =
       selected ? q::canLaunchCargoliner(game, command) : q::Check{false, "Choose a destination"};
   if (imgui::button("Launch", check.allowed))
-    out.list.push_back(launchCargoliner(ui.player, ui.station, ui.probePlanet, ui.probeBody));
+    out.list.push_back(launchCargoliner(ui.player, ui.station, ui.cargoPlanet, ui.cargoBody));
   tooltip(check.reason);
 }
 

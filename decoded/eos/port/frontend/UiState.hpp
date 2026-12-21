@@ -168,8 +168,15 @@ struct UiState {
   std::size_t newStationBody{0}; // Low Earth
   std::size_t probePlanet{0};
   std::size_t probeBody{0};
+  // The station panel's own selections: a Cargoliner destination and a Move target
+  // (P11 T15 step 4), so they never change the probe or new-station selection.
+  std::size_t cargoPlanet{0};
+  std::size_t cargoBody{0};
+  std::size_t movePlanet{2}; // Earth, as newStationPlanet
+  std::size_t moveLocation{0}; // Low Earth, as newStationBody
   std::size_t encyclopediaTopic{0};
   std::size_t encyclopediaEntry{0};
+  std::string encyclopediaSearch; // keeps a topic's entries whose name contains it
 
   // Amount fields, in ticks (1 tick = 0.1 mcr).
   std::int64_t deposit{0};
