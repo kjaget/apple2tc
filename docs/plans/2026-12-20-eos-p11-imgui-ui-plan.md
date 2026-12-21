@@ -1655,7 +1655,7 @@ from the research for this plan:
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after T15 merged (wave 3 done); T16 launched (wave 4).
+Updated 2026-12-21, after T16 reported (not merged, Q7).
 
 Memory rules (user, stricter than rule 9): at most 3 tasks at once (raised from 2 by the user
 2026-12-21; app.slice 40G backstop set); no task starts while
@@ -1684,7 +1684,8 @@ Batch D: T14, T24 merged at 37ddade (T24 moved up from wave 4; it needed only T2
 targets, run-checks 16/0, suite Success! (`$WORK/wave3e-suite.log`). T15 stopped (Q6).
 T15 merged at 4279bc8 (Q6 b)); 40 eos-* targets, run-checks 16/0, suite Success!
 (`$WORK/wave3f-suite.log`). Wave 3 done.
-Next: wait for T16 (running alone, wave 4); merge, suite; then T17, T20, T18.
+Next: answer Q7; then merge T16 (branch `p11b-t16`, commit cbf3591) with the Q7 change, rename
+`eos-modern-run` -> `eos-modern-a2-run` in `checks/run-checks.sh` (startup check, line 56; T17 deletes it), suite; then T17, T20, T18.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1708,11 +1709,11 @@ Next: wait for T16 (running alone, wave 4); merge, suite; then T17, T20, T18.
 | T13 | merged | f2bd248 | Probes F5, Shuttles F7. No Intents helper for kLoadMission: `Shuttles.cpp` has a local `loadModule` (should move to `frontend/Intents.hpp` in a later task). Launch Probe modal closes on Esc/Launch. Not ported: none |
 | T14 | merged | 4695dff | Standings F6 + News, MissionEnd modals, drawn by `drawStandings` on every call whatever the tab (T16: call it every frame, not only on F6); MissionEnd set when phase is kMissionEnd and reopens until Restart/Title. `levelColour` copied from Research.cpp. Not ported: activity progress bar (techPointsPerLevel), news lines |
 | T15 | merged | 4279bc8 | Encyclopedia modal; `UiState::encyclopediaSearch` (case-sensitive substring filter); new UiState fields `cargoPlanet/cargoBody` (liner destination), `movePlanet/moveLocation` (Move target; movePlanet added beyond Q6's list since a move is planet+body); StationPanel switched to them. Not ported: Class Library text, missing library texts |
-| T16 | running | - | |
+| T16 | done, not merged: Q7 | cbf3591 (branch) | `eos-modern` = SDL3 app (`frontend/host/Main.cpp`, `FileDialogs.*`, new `Frame.hpp` screen dispatcher shared with `checks/ui_playthrough.cpp`); old target renamed `eos-modern-a2` (`-obj`, `-run` too). SDL3 release-3.4.22 SHA256 60311d7e...9427, static. ui+queries 2/0 in its worktree (configured with `-DSDL_X11_XTEST=OFF`). `timeout 5 eos-modern` ran 5 s (exit 124), window not confirmed |
 | T24 | merged | 37ddade | Intents `chooseClass`, `deliver`, `moveStation(player, station, planet, body)`, `launchCargoliner`. StationPanel: `New Class` button + popup (`<name>##class<code>`), Deliver (ready stock if > 0 else cash), Move (advanced classes only), Cargoliner destinations `##dest:<planet>:<body>`. Reuses UiState fields: `probePlanet/probeBody` (liner destination), `newStationPlanet/Body` (move target), `module` (deliver). Launch click not checked headless. Not ported: in-flight arrival date |
 | T6 | merged | a66264a | `Intent`, `Intents`, `Outcome{accepted,reason,kind}`, `SaveRequested`, `LoadRequested`, `RestartMission`, `BackToTitle`, `Quit` defined in `app/GameSession.hpp` (rule 6), re-exported by `frontend/Intents.hpp`; frontend `UiState`/`Intents`/`Format` header-only (q_* checks link only `eos-port-core`); `apply(const Intents&)` -> one Outcome per intent; `afterOutcome(s)`; `bankPreset(op, percent, Bank)`; `trade(TradeKind, player, partner, value)`; setup defaults slot 1 Human, 2-4 Off, colours Amber/Green/Violet/Cyan; UiState extras `useScope,use,adKind,probePlanet,probeBody,quit`. Station label `E <100+id%32>` is a hypothesis (vars.md `$F460`); refusal texts are design text |
 
-Worktrees and scratch: `/home/ubuntu/eos/p11b-wt/t16`. Facts in `$WORK/facts/`.
+Worktrees and scratch: `/home/ubuntu/eos/p11b-wt/t16` (T16 committed on its branch, not merged). Facts in `$WORK/facts/`.
 Q1 answered a): `library-location:<planet>:<body>` key (3.7), task T4a (wave 2), 3.6 Encyclopedia.
 Q2 answered a): Low Earth only at creation; T23 step 2a ports the "Planet" move (`MoveStation`),
 T24 step 1 adds `moveStation`.
@@ -1720,3 +1721,28 @@ Q3 answered a): task T19a (save major 4, ad byte, stored permit counter). Q4 ans
 task T3a (new kind 1/2 modules Inactive). Q5 answered a): T23 step 1a (deliver to R7,
 metadata 0x14-0x19 port-chosen, `can<Command>` queries). Q6 answered b): T10-T15 step 4 (T15: `encyclopediaSearch`,
 dedicated station-panel fields).
+
+### Q7: SDL3 configure needs `libxtst-dev`, which this machine lacks
+What happened: T16 (sonnet) found no installed SDL3, so `FetchContent` of `release-3.4.22` ran; its
+configure stopped on the missing system package `libxtst-dev` (only that one). T16 step 1 says to
+stop and report a missing package. T16 did not commit a workaround: it configured its own build
+with `-DSDL_X11_XTEST=OFF` on the command line, and with that `eos-modern`, all `eos-ui_*`,
+`eos-q_*` built and `run-checks ui queries` passed (2/0). Not merged: the repository's root
+`cmake-build-debug` has `EOS_BUILD_APP=ON` (CMakeCache line 222) and the port's option defaults to
+ON, so merging cbf3591 as is breaks the root configure and the suite. Separately, the `startup`
+check (`checks/run-checks.sh:56`) calls `eos-modern-run`, renamed by T16 to `eos-modern-a2-run`.
+Evidence: T16 report (this Run state); `git show cbf3591 -- decoded/eos/port/CMakeLists.txt`;
+`dpkg -l libxtst-dev` shows it not installed.
+Options:
+a) The user installs `libxtst-dev` (`sudo apt install libxtst-dev`; add it to the Linux dependency
+   line in CLAUDE.md); merge cbf3591 unchanged.
+b) The port CMake sets `SDL_X11_XTEST OFF` (cache default, before the SDL fetch); no new system
+   package. XTest in SDL's X11 backend serves global mouse warping, which the app does not use.
+   The coordinator makes this one-line change as a follow-up commit to T16 and merges.
+c) b) for now, and a) later when the package can be installed.
+In every option the coordinator also renames `eos-modern-run` to `eos-modern-a2-run` in the
+startup check (one line), so the suite passes until T17 deletes that check.
+Recommendation: b): it keeps the build free of a package the game does not need and works on
+machines like this one; nothing in the plan depends on XTest.
+Answer:
+
