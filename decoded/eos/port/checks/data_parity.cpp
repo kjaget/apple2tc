@@ -1,4 +1,5 @@
 #include "assets.hpp"
+#include "news_texts.hpp"
 #include "records.hpp"
 #include "texts.hpp"
 
@@ -12,6 +13,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -354,6 +356,47 @@ void check_game_texts() {
   expect(eos::data::kGameTexts.size() == 122, "game text row count");
 }
 
+// news_texts.hpp (kb/port-data/news-texts.tsv; kb/notes/news.md): the row count is the
+// manifest's, the keys are unique, and every family has the size news.md gives: list 6
+// items 0-103, 11 From entries, 16 x 4 technology, 16 x 5 market, 16 companies, 15 shuttle
+// and 85 mission sentences.
+void check_news_texts() {
+  std::ifstream manifest = open_port_file("data/generated/manifest.tsv");
+  expect(static_cast<bool>(manifest), "cannot open manifest.tsv");
+  std::string line;
+  std::size_t manifest_rows = 0;
+  while (std::getline(manifest, line)) {
+    const auto fields = split_tabs(line);
+    if (fields.size() == 6 && fields[0] == "news-texts")
+      manifest_rows = static_cast<std::size_t>(std::stoul(fields[4]));
+  }
+  expect(eos::data::kNewsTexts.size() == manifest_rows, "news text count differs from manifest");
+  const std::array<std::pair<std::string_view, std::size_t>, 7> families{{
+      {"list6:", 104},
+      {"from-by-type:", 11},
+      {"technology:", 64},
+      {"market:", 80},
+      {"company:", 16},
+      {"shuttle:", 15},
+      {"mission:", 85},
+  }};
+  std::size_t total = 0;
+  for (const auto &[prefix, count] : families) {
+    std::size_t found = 0;
+    for (const auto &row : eos::data::kNewsTexts) {
+      if (row.key.substr(0, prefix.size()) == prefix)
+        ++found;
+    }
+    expect(found == count, "news text family size");
+    total += found;
+  }
+  expect(total == eos::data::kNewsTexts.size(), "news text with an unknown key");
+  for (std::size_t i = 0; i < eos::data::kNewsTexts.size(); ++i) {
+    for (std::size_t j = i + 1; j < eos::data::kNewsTexts.size(); ++j)
+      expect(eos::data::kNewsTexts[i].key != eos::data::kNewsTexts[j].key, "duplicate news key");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -391,6 +434,7 @@ int main() {
   expect(round_trip_bytes == 249344, "manifest byte count mismatch");
 
   check_game_texts();
+  check_news_texts();
 
   const std::uint64_t archive = semantic_checkpoint(kGameStates[0]);
   const std::uint64_t mission = semantic_checkpoint(kGameStates[7]);

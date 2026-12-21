@@ -198,6 +198,11 @@ std::vector<std::uint64_t> fingerprint(const settlement::SettlementState &state)
   out.insert(out.end(), state.station_quotas.begin(), state.station_quotas.end());
   out.insert(out.end(), state.probe_quotas.begin(), state.probe_quotas.end());
   out.insert(out.end(), state.outer_planet_permission.begin(), state.outer_planet_permission.end());
+  for (const auto &prices : state.module_prices) {
+    out.push_back(prices.cost.ticks());
+    out.push_back(prices.op_cost.ticks());
+    out.push_back(prices.op_cost_last.ticks());
+  }
   out.push_back(state.news.size);
   return out;
 }
@@ -247,6 +252,12 @@ bool checkSettlementStatus(std::array<std::size_t, 3> &counts) {
   state.technologies[1].value_now = 2000;
   state.technologies[1].value_c = 200;
   state.technologies[1].value_d = 100;
+  // Step 11 (Sponsors on): with every draw 0, technology 0 at C 00 for player 0 is at or
+  // above the threshold and gets player 0 as sponsor. Step 12's tail: player 1's negative
+  // cash moves to the loan. Step 13 raises module 38's prices.
+  state.technologies[0].letter[0] = 'C';
+  state.players[1].account.cash = eos::model::Megacredits::from_ticks_unchecked(0xFFFFFF9CU);
+  state.module_prices[38].op_cost = eos::model::Megacredits::from_ticks_unchecked(30);
   state.station_quotas.fill(2);
   state.outer_planet_permission.fill(true);
   (void)state.news.append({});

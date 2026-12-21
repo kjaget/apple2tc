@@ -25,7 +25,7 @@ Date dateOf(std::uint8_t quarter) {
   date.quarter = static_cast<std::uint8_t>(index + 1U);
   date.seasonNumber = static_cast<std::uint8_t>(index % kSeasons + 1U);
   date.season = seasonName(date.seasonNumber);
-  date.year = kFirstYear + static_cast<int>(index / kSeasons);
+  date.year = kFirstYear + static_cast<int>(date.quarter / kSeasons);
   return date;
 }
 

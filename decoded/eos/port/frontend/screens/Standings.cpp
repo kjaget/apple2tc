@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "../../game/queries/Activities.hpp"
+#include "../../game/queries/News.hpp"
 #include "../../game/queries/Standings.hpp"
 #include "../../game/queries/TopBar.hpp"
 #include "../Format.hpp"
@@ -200,23 +201,53 @@ void drawPage(const game::Game &game, const std::vector<q::Standing> &rows) {
   ImGui::End();
 }
 
-// Modal News: "EOS News, <date>", the news lines, Close.
+// Modal News, the EOS News screen (op 69, kb/notes/news.md 4): "EOS NEWS" and "Via
+// Satellite", the quarter and item number, From, Topic, the sentence, and Next, Previous
+// (both wrap around) and Exit News. Every string is the disk's (queries/News.hpp). Exit
+// News is shown after Next Quarter too, where the original leaves its 2-cell slot without
+// it: the port's modal needs a way out.
 void drawNewsModal(const game::Game &game, UiState &ui) {
   if (ui.modal != Modal::News)
     return;
+  const auto labels = q::newsLabels();
+  const auto pages = q::newsPages(game);
+  if (ui.newsItem >= pages.size())
+    ui.newsItem = 0;
   const ImVec2 display = ImGui::GetIO().DisplaySize;
   ImGui::SetNextWindowPos(
       ImVec2(display.x * 0.5f, display.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(520.0f, 260.0f), ImGuiCond_Always);
+  ImGui::SetNextWindowSize(ImVec2(560.0f, 320.0f), ImGuiCond_Always);
   ImGui::SetNextWindowFocus();
-  ImGui::Begin("EOS News##news", nullptr, kModalFlags);
-  imgui::text("EOS News, " + date(q::topBar(game, ui.player).date));
-  const auto lines = q::news(game);
-  if (lines.empty())
-    imgui::notPorted("");
-  for (const auto &line : lines)
-    imgui::text(line);
-  if (imgui::button("Close"))
+  ImGui::Begin("EOS News##news", nullptr, kModalFlags | ImGuiWindowFlags_NoTitleBar);
+  // "EOS NEWS" on the left and "Via Satellite" on the right of one line (news.md 4.2).
+  const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+  imgui::heading(labels.title);
+  ImGui::SameLine(right - ImGui::CalcTextSize(labels.via.c_str()).x);
+  imgui::text(labels.via);
+  ImGui::Separator();
+
+  // The body between the rules; the buttons stay at the bottom.
+  const float buttonsHeight = ImGui::GetFrameHeightWithSpacing() + 8.0f;
+  ImGui::BeginChild("##newsBody", ImVec2(0.0f, -buttonsHeight));
+  if (!pages.empty()) {
+    const auto &page = pages[ui.newsItem];
+    imgui::text(page.quarter);
+    imgui::text(page.from);
+    imgui::text(page.topic);
+    ImGui::Spacing();
+    for (const auto &line : page.lines)
+      imgui::wrappedText(line);
+  }
+  ImGui::EndChild();
+  ImGui::Separator();
+
+  if (imgui::button(labels.next, !pages.empty()))
+    ui.newsItem = q::nextNewsItem(ui.newsItem, pages.size());
+  ImGui::SameLine();
+  if (imgui::button(labels.previous, !pages.empty()))
+    ui.newsItem = q::previousNewsItem(ui.newsItem, pages.size());
+  ImGui::SameLine();
+  if (imgui::button(labels.exit))
     ui.modal = Modal::None;
   ImGui::End();
 }

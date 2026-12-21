@@ -193,6 +193,8 @@ struct UiState {
   std::size_t encyclopediaTopic{0};
   std::size_t encyclopediaEntry{0};
   std::string encyclopediaSearch; // keeps a topic's entries whose name contains it
+  // The EOS News item shown (0-based); News opens at the first (op 69, news.md 4.1).
+  std::size_t newsItem{0};
 
   // Amount fields, in ticks (1 tick = 0.1 mcr).
   std::int64_t deposit{0};
@@ -333,7 +335,9 @@ inline void afterOutcome(UiState &ui, const app::Outcome &outcome, const game::G
     detail::enterGameplay(ui, game, Modal::Briefing);
     break;
   case IntentKind::kNextQuarter:
+    // 69 02 after Next Quarter (kb/notes/news.md 4.1): the news from item 1.
     ui.modal = game.phase() == game::Phase::kMissionEnd ? Modal::MissionEnd : Modal::News;
+    ui.newsItem = 0;
     if (game.phase() == game::Phase::kMissionEnd)
       ui.tab = Tab::Standings;
     break;

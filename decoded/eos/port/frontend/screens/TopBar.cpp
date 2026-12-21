@@ -152,8 +152,10 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
   ImGui::SameLine(0.0f, 24.0f);
   drawPlayerSelector(game, ui, bar);
   ImGui::SameLine(0.0f, 24.0f);
-  if (imgui::button("News"))
+  if (imgui::button("News")) { // the View menu's EOS News (69 00): from item 1
     ui.modal = Modal::News;
+    ui.newsItem = 0;
+  }
   ImGui::SameLine();
   if (imgui::button("Encyclopedia"))
     ui.modal = Modal::Encyclopedia;

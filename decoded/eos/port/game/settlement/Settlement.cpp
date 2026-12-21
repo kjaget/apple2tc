@@ -261,22 +261,34 @@ void SettlementService::researchRolls(SettlementState &state, eos::model::Random
   }
 }
 
-std::uint32_t drawGrowthFactor(std::uint8_t spread, std::uint16_t base, std::uint8_t random,
-                               eos::model::RandomSource &rng) {
-  std::int32_t v = spread == 0
+GrowthDraw drawGrowth(std::uint8_t spread, std::uint16_t base, std::uint8_t random,
+                      eos::model::RandomSource &rng) {
+  const std::int32_t drawn = spread == 0
       ? 0
       : static_cast<std::int32_t>(rng.next(spread, "technologies:factor")) + spread / 3;
-  if ((v & 1) != 0)
+  std::int32_t v = drawn;
+  std::int32_t q = spread == 0 ? 0 : 2 * drawn / spread;
+  if ((v & 1) != 0) {
     v = -v;
+    q = -q;
+  }
   const std::int32_t factor = v + base + random;
-  return static_cast<std::uint32_t>(std::max<std::int32_t>(factor, 0));
+  GrowthDraw result;
+  result.factor = static_cast<std::uint32_t>(std::max<std::int32_t>(factor, 0));
+  result.trend = static_cast<std::uint8_t>(q & 0xFF);
+  return result;
+}
+
+std::uint32_t drawGrowthFactor(std::uint8_t spread, std::uint16_t base, std::uint8_t random,
+                               eos::model::RandomSource &rng) {
+  return drawGrowth(spread, base, random, rng).factor;
 }
 
 // Step 5 ($E5CE, turn.md 4.3 step 5): value_prev = value_now; then 13 passes, each
 // growing every technology by value_now = value_now * f / 10000 + 1 and lowering f by
 // 20 while byte 2 of value_now (bits 8-15) is >= $2B. In each of the first 4 passes
 // r = rand(96) re-draws the factor of technology r AND 15 (op 55) and queues news
-// `62 08`; r >= 89 also re-draws $6F = rand(90).
+// `62 08 t (q+2) $64 $64` (news.md 2.3 row 3); r >= 89 also re-draws $6F = rand(90).
 // Port choices where the KB is silent: in a pass the growth comes before the event; a
 // factor is not lowered below 0; op 55's spread
 // is the re-drawn technology's own +$2E (the observed state pair of turn.md section 1,
@@ -301,12 +313,12 @@ void SettlementService::technologies(SettlementState &state,
       continue;
     const auto r = rng.next(96, "technologies:event"); // unexplained: GAM-24
     auto &chosen = state.technologies[r & 15U];
-    chosen.factor =
-        drawGrowthFactor(chosen.spread, state.growth_base, state.growth_random, rng);
-    // turn.md writes the arguments after t as "...": the port passes 0s (no random field).
+    const auto draw = drawGrowth(chosen.spread, state.growth_base, state.growth_random, rng);
+    chosen.factor = draw.factor;
     (void)events::EventService::queue_news(
-        state.news, events::kNewsTechnologyFactor, static_cast<std::uint8_t>(r & 15U), 0, 0, 0,
-        rng);
+        state.news, events::kNewsMarkets, static_cast<std::uint8_t>(r & 15U),
+        static_cast<std::uint8_t>(draw.trend + 2), events::kNewsRandomField,
+        events::kNewsRandomField, rng);
     if (r >= 89)
       state.growth_random = static_cast<std::uint8_t>(rng.next(90, "technologies:base"));
   }
@@ -316,7 +328,8 @@ void SettlementService::technologies(SettlementState &state,
 // Enhancement and 20 per Breakthrough of its linked module types (up to the first
 // kNoLinkedModule); P = ceil(points / linked) + progress; the letter rises by P / 100
 // and progress = P mod 100; tech points are the sum of ((letter - 'A') * 100 +
-// progress) * weight / 100. Then one news `62 01 rand(16) rand(4)`.
+// progress) * weight / 100. Then one news `62 01 t i $64 $64` with t = rand(16) and i =
+// rand(4), the index of the technology's sentence (news.md 2.3 row 4).
 void SettlementService::technologyLevels(SettlementState &state,
                                          eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kTechnologyLevels);
@@ -348,21 +361,109 @@ void SettlementService::technologyLevels(SettlementState &state,
     player.tech_points = static_cast<std::uint16_t>(std::min<std::uint32_t>(tech, 0xFFFF));
   }
   const auto technology = rng.next(16, "technology-levels:news-technology"); // unexplained: GAM-24
-  const auto player = rng.next(4, "technology-levels:news-player");
-  (void)events::EventService::queue_news(state.news, events::kNewsTechnology,
-                                         static_cast<std::uint8_t>(technology),
-                                         static_cast<std::uint8_t>(player), 0, 0, rng);
+  const auto sentence = rng.next(4, "technology-levels:news-sentence");
+  (void)events::EventService::queue_news(
+      state.news, events::kNewsTechnology, static_cast<std::uint8_t>(technology),
+      static_cast<std::uint8_t>(sentence), events::kNewsRandomField, events::kNewsRandomField,
+      rng);
 }
 
+// Step 11 ($EC95, turn.md 4.3 step 11; news.md 2.3 row 5), only when Sponsors ($0019) is
+// on, players p = 3..0: t = rand(16); S = ((sum of t's 4 letters - 260) * 100 + sum of its
+// 4 progress + 20) / 2; when (letter[p] - 'A') * 100 + progress[p] >= S, t's sponsor (+$2D)
+// = p and news `62 02 (16p + t) (t AND 3) $64 $64`. An empty slot is skipped (port choice,
+// as in the other steps).
 void SettlementService::sponsors(SettlementState &state,
                                  eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kSponsors);
   if (!state.sponsors_enabled)
     return;
-  for (std::size_t p = 0; p < state.players.size(); ++p) {
+  for (std::size_t p = state.players.size(); p-- > 0;) {
     if (state.players[p].empty)
       continue;
-    (void)rng.next(16, "sponsors:technology"); // unexplained: GAM-24
+    const auto t = rng.next(16, "sponsors:technology") & 15U; // unexplained: GAM-24
+    auto &technology = state.technologies[t];
+    std::int32_t letters = 0;
+    std::int32_t progress = 0;
+    for (std::size_t i = 0; i < 4; ++i) {
+      letters += technology.letter[i];
+      progress += technology.progress[i];
+    }
+    const std::int32_t threshold = ((letters - 260) * 100 + progress + 20) / 2;
+    const std::int32_t level =
+        (static_cast<std::int32_t>(technology.letter[p]) - 'A') * 100 + technology.progress[p];
+    if (level < threshold)
+      continue;
+    technology.sponsor = static_cast<std::uint8_t>(p);
+    (void)events::EventService::queue_news(
+        state.news, events::kNewsSponsor, static_cast<std::uint8_t>(16U * p + t),
+        static_cast<std::uint8_t>(t & 3U), events::kNewsRandomField, events::kNewsRandomField,
+        rng);
+  }
+}
+
+// Step 12 ($ED46, turn.md 4.3 step 12, HT8; news.md 2.3 row 6). Only the tail is ported:
+// players p = 3..0, when the 32-bit cash is negative, loan -= cash, news `62 09 p i $64 $64`
+// with i = rand(4), cash = 0. The upkeep before it (op_cost per module, op 59's sponsor
+// refunds, module_count_prev) is not ported (kb/notes/port-gaps.md), so the cash only goes
+// negative when it already was.
+void SettlementService::upkeep(SettlementState &state, eos::model::RandomSource &rng) {
+  runMarker(SettlementStep::kUpkeep);
+  for (std::size_t p = state.players.size(); p-- > 0;) {
+    auto &account = state.players[p].account;
+    if (state.players[p].empty || static_cast<std::int32_t>(account.cash.ticks()) >= 0)
+      continue;
+    const std::uint32_t owed = 0U - account.cash.ticks();
+    account.loans = eos::model::Megacredits::from_ticks_unchecked(account.loans.ticks() + owed);
+    const auto sentence = rng.next(4, "upkeep:news-sentence");
+    (void)events::EventService::queue_news(
+        state.news, events::kNewsLoan, static_cast<std::uint8_t>(p),
+        static_cast<std::uint8_t>(sentence), events::kNewsRandomField, events::kNewsRandomField,
+        rng);
+    account.cash = eos::model::Megacredits{};
+  }
+}
+
+namespace {
+
+// price * (base + rand(1000)) / 10000. The product is taken in 64 bits and the result
+// kept to 32 (port choice: the width of the original's product is not in the KB).
+eos::model::Megacredits raised(eos::model::Megacredits price, std::uint32_t base,
+                               eos::model::RandomSource &rng, const char *label) {
+  const std::uint64_t factor = base + rng.next(1000, label);
+  return eos::model::Megacredits::from_ticks_unchecked(
+      static_cast<std::uint32_t>(price.ticks() * factor / 10000U));
+}
+
+} // namespace
+
+// Step 13 ($EDE7, turn.md 4.3 step 13; news.md 2.3 row 7), modules m = 38..0: op_cost of
+// last quarter = op_cost; rand(100) < 5: op_cost = op_cost * (12000 + rand(1000)) / 10000,
+// i = rand(4), news `62 05 m i $64 $64`; then rand(100) < 5: cost = cost * (11000 +
+// rand(1000)) / 10000, i = rand(4), news `62 06 m i $64 $64`. Prices only rise.
+void SettlementService::priceRises(SettlementState &state, eos::model::RandomSource &rng) {
+  runMarker(SettlementStep::kPriceRises);
+  constexpr std::size_t kLastModule = 38;
+  constexpr std::uint32_t kChance = 5;
+  for (std::size_t m = kLastModule + 1; m-- > 0;) {
+    auto &prices = state.module_prices[m];
+    prices.op_cost_last = prices.op_cost;
+    if (rng.next(100, "price-rises:op-cost") < kChance) {
+      prices.op_cost = raised(prices.op_cost, 12000, rng, "price-rises:op-cost-factor");
+      const auto sentence = rng.next(4, "price-rises:op-cost-sentence");
+      (void)events::EventService::queue_news(
+          state.news, events::kNewsOpCostRise, static_cast<std::uint8_t>(m),
+          static_cast<std::uint8_t>(sentence), events::kNewsRandomField,
+          events::kNewsRandomField, rng);
+    }
+    if (rng.next(100, "price-rises:cost") < kChance) {
+      prices.cost = raised(prices.cost, 11000, rng, "price-rises:cost-factor");
+      const auto sentence = rng.next(4, "price-rises:cost-sentence");
+      (void)events::EventService::queue_news(
+          state.news, events::kNewsCostRise, static_cast<std::uint8_t>(m),
+          static_cast<std::uint8_t>(sentence), events::kNewsRandomField,
+          events::kNewsRandomField, rng);
+    }
   }
 }
 
@@ -370,17 +471,18 @@ void SettlementService::advanceAndDeliveries(SettlementState &state,
                                              eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kAdvanceAndDeliveries);
   ++state.quarter;
-  // Step 15's topic news (turn.md 4.3 step 15): up to 100 tries of r = rand(20); the first
-  // kind-4 record r with its flag (+$0F) set queues `62 00 r rand(10)`. The deliveries
-  // themselves are done by game/Turn.cpp.
+  // Step 15's shuttle news (turn.md 4.3 step 15; news.md 2.3 row 8): up to 100 tries of
+  // r = rand(20); the first kind-4 record r with its flag (+$0F) set queues `62 00 r i $64
+  // $64` with i = rand(10). The deliveries themselves are done by game/Turn.cpp.
   constexpr int kTries = 100;
   for (int i = 0; i < kTries; ++i) {
     const auto r = rng.next(20, "deliveries:news-record"); // unexplained: GAM-24
     if (r < state.shuttle_flags.size() && state.shuttle_flags[r] != 0) {
       const auto topic = rng.next(10, "deliveries:news-topic"); // unexplained: GAM-24
-      (void)events::EventService::queue_news(state.news, events::kNewsTopic,
-                                             static_cast<std::uint8_t>(r),
-                                             static_cast<std::uint8_t>(topic), 0, 0, rng);
+      (void)events::EventService::queue_news(
+          state.news, events::kNewsShuttle, static_cast<std::uint8_t>(r),
+          static_cast<std::uint8_t>(topic), events::kNewsRandomField, events::kNewsRandomField,
+          rng);
       break;
     }
   }

@@ -11,6 +11,7 @@
 #include "../frontend/imgui/Headless.hpp"
 #include "../frontend/screens/Standings.hpp"
 #include "../game/queries/Activities.hpp"
+#include "../game/queries/News.hpp"
 #include "../game/queries/Standings.hpp"
 #include "../game/queries/TopBar.hpp"
 #include "Require.hpp"
@@ -137,22 +138,49 @@ int main() {
     EOS_REQUIRE(f.ui.screen == fe::Screen::Title);
   }
 
-  // The News modal opens over any tab: date line, the news lines of the last quarter end,
-  // Close.
+  // EOS News (kb/notes/news.md 4): Next Quarter opens it at item 1 over any tab with the
+  // disk's labels, the quarter and item number, From, Topic and the sentence; Next and
+  // Previous wrap around; Exit News closes it.
   {
     Fixture f(0);
     f.ui.tab = fe::Tab::Stations;
+    f.nextQuarter();
+    EOS_REQUIRE(f.ui.modal == fe::Modal::News && f.ui.newsItem == 0);
+    const auto labels = q::newsLabels();
+    EOS_REQUIRE(labels.title == "EOS NEWS" && labels.via == "Via Satellite");
+    EOS_REQUIRE(labels.next == "Next" && labels.previous == "Previous" &&
+                labels.exit == "Exit News");
+    const auto pages = q::newsPages(f.game());
+    EOS_REQUIRE(pages.size() >= 5);
+    const auto shown = [&](std::size_t i) {
+      const auto &page = pages[i];
+      bool all = f.headless.drawn(page.quarter) && f.headless.drawn(page.from) &&
+          f.headless.drawn(page.topic);
+      for (const auto &line : page.lines)
+        all = all && f.headless.drawn(line);
+      return all;
+    };
+    f.frame();
+    for (const auto &label : {labels.title, labels.via, labels.next, labels.previous, labels.exit})
+      EOS_REQUIRE(f.headless.drawn(label));
+    // Quarter 2 after the first Next Quarter: "Summer 1996 - 1".
+    EOS_REQUIRE(pages[0].quarter == "Summer 1996 - 1");
+    EOS_REQUIRE(shown(0));
+    EOS_REQUIRE(f.click(labels.next));
+    EOS_REQUIRE(f.ui.newsItem == 1 && shown(1));
+    EOS_REQUIRE(f.click(labels.previous));
+    EOS_REQUIRE(f.click(labels.previous));
+    EOS_REQUIRE(f.ui.newsItem == pages.size() - 1 && shown(pages.size() - 1));
+    EOS_REQUIRE(f.click(labels.next));
+    EOS_REQUIRE(f.ui.newsItem == 0 && shown(0));
+    EOS_REQUIRE(!f.headless.drawn("Restart mission"));
+    EOS_REQUIRE(f.click(labels.exit));
+    EOS_REQUIRE(f.ui.modal == fe::Modal::None);
+    // The page shown is ui.newsItem.
+    f.ui.newsItem = 3;
     f.ui.modal = fe::Modal::News;
     f.frame();
-    EOS_REQUIRE(f.headless.drawn("EOS News, " + fe::date(q::topBar(f.game(), 0).date)));
-    const auto lines = q::news(f.game());
-    EOS_REQUIRE(!lines.empty());
-    for (const auto &line : lines)
-      EOS_REQUIRE(f.headless.drawn(line));
-    EOS_REQUIRE(f.headless.drawn("Close"));
-    EOS_REQUIRE(!f.headless.drawn("Restart mission"));
-    EOS_REQUIRE(f.click("Close"));
-    EOS_REQUIRE(f.ui.modal == fe::Modal::None);
+    EOS_REQUIRE(f.headless.drawn(pages[3].quarter));
   }
   return 0;
 }

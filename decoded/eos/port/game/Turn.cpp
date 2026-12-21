@@ -484,6 +484,13 @@ bool Game::runSettlement() {
   for (std::size_t m = 0; m < settlement.base_charge.size() && m < state_.module_definitions.size();
        ++m)
     settlement.base_charge[m] = state_.module_definitions[m].base_charge;
+  const std::size_t priced =
+      std::min(settlement.module_prices.size(), state_.module_definitions.size());
+  for (std::size_t m = 0; m < priced; ++m) {
+    const auto &definition = state_.module_definitions[m];
+    settlement.module_prices[m] = {
+        definition.purchase_price, definition.operating_cost, definition.operating_cost_copy};
+  }
   for (std::size_t r = 0; r < settlement.shuttle_flags.size(); ++r)
     settlement.shuttle_flags[r] = shuttleFlag(state_.vehicle_definitions[r]);
   if (!settlement::SettlementService{}.settleQuarter(settlement, rng).ok()) {
@@ -491,7 +498,7 @@ bool Game::runSettlement() {
   }
   // Op 30 after op 60 (turn.md 4.1 step 2): r = rand(32); in an even quarter k = rand(5)
   // and, when kind-4 record r has its flag (+$0F) clear, the flag is set and news
-  // `62 00 r (10+k)` is queued: a shuttle type enters service.
+  // `62 00 r (10+k) $64 $64` is queued: a shuttle type enters service (news.md 2.3 row 9).
   {
     const auto r = rng.next(32, "end-quarter:topic-record"); // unexplained: GAM-24
     if (settlement.quarter % 2 == 0) {
@@ -499,9 +506,10 @@ bool Game::runSettlement() {
       auto &definition = state_.vehicle_definitions[r];
       if (shuttleFlag(definition) == 0) {
         definition.value_opaque = static_cast<std::uint16_t>(definition.value_opaque | 1U);
-        (void)events::EventService::queue_news(settlement.news, events::kNewsTopic,
-                                               static_cast<std::uint8_t>(r),
-                                               static_cast<std::uint8_t>(10 + k), 0, 0, rng);
+        (void)events::EventService::queue_news(
+            settlement.news, events::kNewsShuttle, static_cast<std::uint8_t>(r),
+            static_cast<std::uint8_t>(10 + k), events::kNewsRandomField,
+            events::kNewsRandomField, rng);
       }
     }
   }
@@ -510,9 +518,15 @@ bool Game::runSettlement() {
     const auto &item = settlement.news.items[i];
     eos::model::NewsItem saved;
     saved.id = eos::model::NewsId(static_cast<std::uint16_t>(i));
-    saved.opaque = {item.variant,  item.type,     item.subject, item.detail_a,
-                    item.detail_b, item.detail_c, item.colour};
+    const auto bytes = item.bytes();
+    saved.opaque.assign(bytes.begin(), bytes.end());
     state_.news.push_back(std::move(saved));
+  }
+  for (std::size_t m = 0; m < priced; ++m) {
+    auto &definition = state_.module_definitions[m];
+    definition.purchase_price = settlement.module_prices[m].cost;
+    definition.operating_cost = settlement.module_prices[m].op_cost;
+    definition.operating_cost_copy = settlement.module_prices[m].op_cost_last;
   }
   state_.quarter = settlement.quarter;
   for (std::size_t p = 0; p < 4; ++p) {

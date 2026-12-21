@@ -17,7 +17,10 @@ constexpr std::uint16_t kMajor = 5;
 // mission record's values (demand 200.0, factor 0: drawn at the next settlement).
 // Minor 2 appends byte +$0F of the 32 shuttle-type records, which the quarter end's
 // topic news sets (turn.md 4.1 step 2); before minor 2 it is the mission record's.
-constexpr std::uint16_t kMinor = 2;
+// Minor 3 appends each module type's cost, op_cost and op_cost of last quarter (+$1C,
+// +$20, +$24), which settlement step 13 raises (turn.md 4.3 step 13); before minor 3
+// they are the mission record's.
+constexpr std::uint16_t kMinor = 3;
 constexpr std::size_t kMaxBlobBytes = 2 * 1024 * 1024;
 constexpr std::size_t kMaxVariableCount = 4096;
 
@@ -242,6 +245,11 @@ void write_economy(Writer &writer, const GameState &state) {
   for (std::size_t r = 0; r < flags.size(); ++r)
     flags[r] = static_cast<std::uint8_t>(state.vehicle_definitions[r].value_opaque & 0xFFU);
   writer.bytes(flags);
+  for (const auto &module : state.module_definitions) {
+    writer.money(module.purchase_price);
+    writer.money(module.operating_cost);
+    writer.money(module.operating_cost_copy);
+  }
 }
 
 // Only canonical state is written: the definitions (mission, planets, module,
@@ -474,6 +482,17 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
     for (std::size_t r = 0; r < flags.size(); ++r) {
       auto &value = state.vehicle_definitions[r].value_opaque;
       value = static_cast<std::uint16_t>((value & 0xFF00U) | flags[r]);
+    }
+  }
+  if (minor >= 3) {
+    for (auto &module : state.module_definitions) {
+      std::uint32_t cost{}, op_cost{}, op_cost_last{};
+      EOS_READ(reader.u32(cost));
+      EOS_READ(reader.u32(op_cost));
+      EOS_READ(reader.u32(op_cost_last));
+      module.purchase_price = eos::model::Megacredits::from_ticks_unchecked(cost);
+      module.operating_cost = eos::model::Megacredits::from_ticks_unchecked(op_cost);
+      module.operating_cost_copy = eos::model::Megacredits::from_ticks_unchecked(op_cost_last);
     }
   }
   if (!reader.complete()) return StateError::kInvalidEncoding;

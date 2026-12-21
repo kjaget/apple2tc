@@ -15,6 +15,7 @@
 #include "../game/queries/Advertising.hpp"
 #include "../game/queries/Finance.hpp"
 #include "../game/queries/NewStation.hpp"
+#include "../game/queries/News.hpp"
 #include "../game/queries/Probes.hpp"
 #include "../game/queries/Stations.hpp"
 #include "Require.hpp"
@@ -199,7 +200,7 @@ int main() {
   EOS_REQUIRE(r.ui.screen == fe::Screen::Gameplay && r.ui.modal == fe::Modal::None);
 
   // Next Quarter until the mission ends. Each press asks first; Yes ends the quarter. The
-  // News modal is closed with Esc's action.
+  // News modal is closed with Exit News the first time and with Esc's action after.
   int quarters = 0;
   while (r.session.game().phase() != game::Phase::kMissionEnd && quarters < 40) {
     EOS_REQUIRE(r.click("Next Quarter"));
@@ -207,8 +208,22 @@ int main() {
     EOS_REQUIRE(r.click("Yes"));
     ++quarters;
     if (r.session.game().phase() != game::Phase::kMissionEnd) {
+      // EOS News opens at item 1 over the tab, drawn by the same dispatcher as the app.
       EOS_REQUIRE(r.ui.modal == fe::Modal::News);
-      EOS_REQUIRE(fe::closeTopModal(r.ui));
+      const auto pages = q::newsPages(r.session.game());
+      EOS_REQUIRE(!pages.empty());
+      r.frames_(1);
+      EOS_REQUIRE(r.gui.drawn(pages[0].quarter) && r.gui.drawn(pages[0].topic));
+      for (const auto &line : pages[0].lines)
+        EOS_REQUIRE(r.gui.drawn(line));
+      if (quarters == 1) {
+        EOS_REQUIRE(r.click("Next"));
+        EOS_REQUIRE(r.ui.newsItem == (pages.size() > 1 ? 1U : 0U));
+        EOS_REQUIRE(r.click("Exit News"));
+        EOS_REQUIRE(r.ui.modal == fe::Modal::None);
+      } else {
+        EOS_REQUIRE(fe::closeTopModal(r.ui));
+      }
     }
     r.frames_(2);
   }

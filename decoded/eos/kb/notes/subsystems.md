@@ -138,7 +138,7 @@ again in section 5.1.
 | `d3:12:06:01` | - | 1 | text_sys: prints "/Orbiting:"-style location text (print_record_str of the location record, then the moon... |
 | `d3:15:0A:9E` | - | 1 | op 69 EOS News (text $F500, Next/Previous) |
 | `d3:15:0B:26` | `draw_news_item` | 1 | EOS News (69): header with "From:" and "Topic :", then the item chosen by the type $E006; EB57 copies the... |
-| `d3:15:0C:91` | `news_type_dispatch` | 1 | JMP ($ECA5) through the word table $ECA7 indexed by the news type $E006; handlers include $EE63 and $ECBD |
+| `d3:15:0C:91` | `news_type_dispatch` | 1 | JMP ($ECA5) through the word table $ECA7 indexed by the news type $E006; handlers include $EE63 and $ECBD; all handlers and the sentence rules: [`news.md`](news.md) |
 | `d3:15:0C:BD` | `news_text_a` | 1 | news item text: op 1F item list, load_record kind 4, op 3C print_str_wrap |
 | `d3:15:0E:63` | `news_text_b` | 1 | news item text: op 0F read_sectors then op 1F item |
 | `d3:1F:01:00` | `class_picture_load` | 1 | op 0F read_sectors of a bitmap into $E400 and op 26 blit; one of the per-class loaders |
@@ -473,6 +473,10 @@ rise, 6 cost rise, 8 technology factor, 9 loan), kind-4 news records
 
 Screens: 69 EOS News (`draw_news_item`, `news_type_dispatch`), the topic
 news after an even quarter.
+
+The full rules (queue layout, every generator with its draws, the sentence
+of each type and the screen) are in [`news.md`](news.md). The queue holds 61
+items (`$4050-$41FA`), not "stops at `$40FB`" (`news.md` 2.1).
 
 ### 2.12 opponents
 

@@ -297,6 +297,12 @@ types 0, 3, 4, 10), a, b, c, d (rand(16), +16 for types 5-9, when d = $64), e
 the quarter end: 0 topic (4.1 step 2, 4.3 step 15), 1 technology, 2 sponsor,
 3/4 Mission points, 5 op-cost rise, 6 cost rise, 8 technology factor, 9 loan.
 
+Correction (2026-12-21, [`news.md`](news.md) 2.1-2.3): the full test is on the
+low byte of `gen_ptr` only, so the queue stops at `$41FB` (61 items), not at
+`$40FB`; a full queue makes no draws. Every call of the quarter end passes
+`d = e = $64` (step 5: `62 08 t ($921C+2) $64 $64`; step 10: `62 01 t i $64
+$64`, i a sentence index); Mission points pass `62 03|04 (P<<4|L) n d points`.
+
 ### 4.7 Where the random generator enters (in order)
 
 5E per computer player: rand(16) per new station; rand(100) per commerce cell;

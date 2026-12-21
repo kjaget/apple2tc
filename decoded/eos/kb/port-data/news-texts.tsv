@@ -1,0 +1,377 @@
+key	disk	track	sector	offset	text	confidence	evidence
+# written by kb/analysis/news.py texts; rules in notes/news.md
+list6:0	d3	15	01	00	..	static	news.py texts
+list6:1	d3	15	01	03	EOS NEWS	static	news.py texts
+list6:2	d3	15	01	0C	Via Satellite	static	news.py texts
+list6:3	d3	15	01	1A	Next	static	news.py texts
+list6:4	d3	15	01	1F	Previous	static	news.py texts
+list6:5	d3	15	01	28	Exit News	static	news.py texts
+list6:6	d3	15	01	32	From: 	static	news.py texts
+list6:7	d3	15	01	39	EOS Central	static	news.py texts
+list6:8	d3	15	01	45	EarthPort	static	news.py texts
+list6:9	d3	15	01	4F	Wall Street	static	news.py texts
+list6:10	d3	15	01	5B	Space Center	static	news.py texts
+list6:11	d3	15	01	68	Topic : 	static	news.py texts
+list6:12	d3	15	01	71	Shuttles	static	news.py texts
+list6:13	d3	15	01	7A	Technology	static	news.py texts
+list6:14	d3	15	01	85	Sponsors	static	news.py texts
+list6:15	d3	15	01	8E	Missions	static	news.py texts
+list6:16	d3	15	01	97	Probes	static	news.py texts
+list6:17	d3	15	01	9E	Op Costs	static	news.py texts
+list6:18	d3	15	01	A7	Buy Modules	static	news.py texts
+list6:19	d3	15	01	B3	Economy	static	news.py texts
+list6:20	d3	15	01	BB	Markets	static	news.py texts
+list6:21	d3	15	01	C3	Em Loans	static	news.py texts
+list6:22	d3	15	01	CC	Disasters	static	news.py texts
+list6:23	d3	15	01	D6	General	static	news.py texts
+list6:24	d3	15	01	DE	Space Shuttle 	static	news.py texts
+list6:25	d3	15	01	ED	Space Station 	static	news.py texts
+list6:26	d3	15	01	FC	 for 	static	news.py texts
+list6:27	d3	15	02	02	, 	static	news.py texts
+list6:28	d3	15	02	05	.	static	news.py texts
+list6:29	d3	15	02	07	's probe	static	news.py texts
+list6:30	d3	15	02	10	 has reported.	static	news.py texts
+list6:31	d3	15	02	1F	  	static	news.py texts
+list6:32	d3	15	02	22	EOS Dir Robert Kann	static	news.py texts
+list6:33	d3	15	02	36	NASA Dir Dan Lokinar	static	news.py texts
+list6:34	d3	15	02	4B	Station Dir Robert Maxwell	static	news.py texts
+list6:35	d3	15	02	66	Station Dir Anne Baxter	static	news.py texts
+list6:36	d3	15	02	7E	KSC Director Jason Depard	static	news.py texts
+list6:37	d3	15	02	98	Mission Dir William Grager	static	news.py texts
+list6:38	d3	15	02	B3	Space Engineer Douglas Grayper	static	news.py texts
+list6:39	d3	15	02	D2	Space Researcher Rodney Pearson	static	news.py texts
+list6:40	d3	15	02	F2	EOS officials	static	news.py texts
+list6:41	d3	15	03	00	NASA officials	static	news.py texts
+list6:42	d3	15	03	0F	a group of Space Station Directors	static	news.py texts
+list6:43	d3	15	03	32	the Federation of Earth Orbit Stations	static	news.py texts
+list6:44	d3	15	03	59	the Nat Aeronautics and Space Admin	static	news.py texts
+list6:45	d3	15	03	7D	an exclusive EOS report	static	news.py texts
+list6:46	d3	15	03	95	a special EOS Committee	static	news.py texts
+list6:47	d3	15	03	AD	engineers at a IntraSol Aerospace	static	news.py texts
+list6:48	d3	15	03	CF	EOS Dir Robert Kann	static	news.py texts
+list6:49	d3	15	03	E3	NASA Dir Dan Lokinar	static	news.py texts
+list6:50	d3	15	03	F8	Sp Economist Dave Ward	static	news.py texts
+list6:51	d3	15	04	0F	Sp Economist Kevin Vetter	static	news.py texts
+list6:52	d3	15	04	29	Sp Economy Analyst Jeff Patton	static	news.py texts
+list6:53	d3	15	04	48	EOS Bank Chmn James Buchanon	static	news.py texts
+list6:54	d3	15	04	65	Wall Street analyst Jane Walters	static	news.py texts
+list6:55	d3	15	04	86	E&A Broker Stephanie Daniels	static	news.py texts
+list6:56	d3	15	04	A3	EOS officials	static	news.py texts
+list6:57	d3	15	04	B1	NASA officials	static	news.py texts
+list6:58	d3	15	04	C0	space economists	static	news.py texts
+list6:59	d3	15	04	D1	space industry insiders	static	news.py texts
+list6:60	d3	15	04	E9	top industry analysts	static	news.py texts
+list6:61	d3	15	04	FF	EOS Bank officials	static	news.py texts
+list6:62	d3	15	05	12	a Wall Street report	static	news.py texts
+list6:63	d3	15	05	27	E & A Broker analysts	static	news.py texts
+list6:64	d3	15	05	3D	said	static	news.py texts
+list6:65	d3	15	05	42	said	static	news.py texts
+list6:66	d3	15	05	47	said that	static	news.py texts
+list6:67	d3	15	05	51	stated	static	news.py texts
+list6:68	d3	15	05	58	stated that	static	news.py texts
+list6:69	d3	15	05	64	reported	static	news.py texts
+list6:70	d3	15	05	6D	reported that	static	news.py texts
+list6:71	d3	15	05	7B	announced	static	news.py texts
+list6:72	d3	15	05	85	in a news conference	static	news.py texts
+list6:73	d3	15	05	9A	in a prepared statement	static	news.py texts
+list6:74	d3	15	05	B2	in an interview	static	news.py texts
+list6:75	d3	15	05	C2	after a closed door meeting	static	news.py texts
+list6:76	d3	15	05	DE	last month	static	news.py texts
+list6:77	d3	15	05	E9	during the last quarter	static	news.py texts
+list6:78	d3	15	06	01	ending weeks of expectation	static	news.py texts
+list6:79	d3	15	06	1D	according to unnamed sources	static	news.py texts
+list6:80	d3	15	06	3A	will sponsor 	static	news.py texts
+list6:81	d3	15	06	48	has agreed to sponsor 	static	news.py texts
+list6:82	d3	15	06	5F	has decided to sponsor 	static	news.py texts
+list6:83	d3	15	06	77	announced it will sponsor 	static	news.py texts
+list6:84	d3	15	06	92	EOS Central raised the operating cost for the 	static	news.py texts
+list6:85	d3	15	06	C1	logistics expense has raised the operating cost for the 	static	news.py texts
+list6:86	d3	15	06	FA	higher supply charges drove up the operating cost for the 	static	news.py texts
+list6:87	d3	15	07	35	skyrocketing maintenance expenses increased the cost of the 	static	news.py texts
+list6:88	d3	15	07	72	EOS Central announced a price increase for the 	static	news.py texts
+list6:89	d3	15	07	A2	TMasters Inc, builders of station modules, increased the price for the 	static	news.py texts
+list6:90	d3	15	07	EA	higher raw material costs from Clipper Mill Alloys increased the price for the 	static	news.py texts
+list6:91	d3	15	08	3A	Hopkins Construction announced a price increase for the 	static	news.py texts
+list6:92	d3	15	08	73	received an emergency loan	static	news.py texts
+list6:93	d3	15	08	8E	was given an emergency loan	static	news.py texts
+list6:94	d3	15	08	AA	had major expenses, warranting an emergency loan	static	news.py texts
+list6:95	d3	15	08	DB	has been given an emergency loan by the EOS Bank	static	news.py texts
+list6:96	d3	15	09	0C	was destroyed as it passed through a meteor shower.  There were no survivors	static	news.py texts
+list6:97	d3	15	09	59	has been hit by large meteors and destroyed.  Inadequate warning is blamed	static	news.py texts
+list6:98	d3	15	09	A4	was hit by orbiting space debris.  The impact caused a fire that gutted the station	static	news.py texts
+list6:99	d3	15	09	F8	was destroyed by a fire.  The cause of the fire is unknown	static	news.py texts
+list6:100	d3	15	0A	33	exploded and was destroyed by resulting fire.  An investigation is underway	static	news.py texts
+list6:101	d3	15	0A	7F	(	static	news.py texts
+list6:102	d3	15	0A	81	 mission points)	static	news.py texts
+list6:103	d3	15	0A	92	 module to 	static	news.py texts
+from-by-type:0	d3	15	00	12	list6:8	static	news.py texts
+from-by-type:1	d3	15	00	13	list6:10	static	news.py texts
+from-by-type:2	d3	15	00	14	list6:7	static	news.py texts
+from-by-type:3	d3	15	00	15	list6:7	static	news.py texts
+from-by-type:4	d3	15	00	16	list6:7	static	news.py texts
+from-by-type:5	d3	15	00	17	list6:10	static	news.py texts
+from-by-type:6	d3	15	00	18	list6:10	static	news.py texts
+from-by-type:7	d3	15	00	19	list6:9	static	news.py texts
+from-by-type:8	d3	15	00	1A	list6:9	static	news.py texts
+from-by-type:9	d3	15	00	1B	list6:7	static	news.py texts
+from-by-type:10	d3	15	00	1C	list6:7	static	news.py texts
+technology:0:0	d3	19	00	00	engineers discovered the source of energies in exploding galaxies	static	news.py texts
+technology:0:1	d3	19	00	42	new panel designs are increasing power output of solar collectors	static	news.py texts
+technology:0:2	d3	19	00	84	highly efficient solar collectors are built using advanced superconductors	static	news.py texts
+technology:0:3	d3	19	00	CF	Valley Energy has developed stronger lightweight structures for collectors	static	news.py texts
+technology:1:0	d3	19	02	00	chemists identify missing matter that makes up 90% of the universe	static	news.py texts
+technology:1:1	d3	19	02	43	a new state of matter has been produced in a space chemical lab	static	news.py texts
+technology:1:2	d3	19	02	83	a new process has been developed to produce high quality fiber optics	static	news.py texts
+technology:1:3	d3	19	02	C9	Middle Fork Chemical produced highly pure compounds in space	static	news.py texts
+technology:2:0	d3	19	04	00	rim of black hole at the center of our galaxy has been imaged	static	news.py texts
+technology:2:1	d3	19	04	3E	 superconductor metals have been developed by physicists	static	news.py texts
+technology:2:2	d3	19	04	77	accurate time and locations of hurricanes can be predicted months ahead	static	news.py texts
+technology:2:3	d3	19	04	BF	Sierra Linear Motors developed a mass driver to be used for lunar mining	static	news.py texts
+technology:3:0	d3	19	06	00	pure gallium arsenide crystals have been produced in space	static	news.py texts
+technology:3:1	d3	19	06	3B	Apple Computer announced new products for its top-selling Apple // line	static	news.py texts
+technology:3:2	d3	19	06	83	space-age microprocessors have dramatically improved computer performance	static	news.py texts
+technology:3:3	d3	19	06	CD	a bold technology effort is being mounted by KedCom Computer	static	news.py texts
+technology:4:0	d3	19	08	00	intelligent signals have been received confirming extraterrestrial life	static	news.py texts
+technology:4:1	d3	19	08	48	a new direct broadcast satellite system has been proposed	static	news.py texts
+technology:4:2	d3	19	08	82	engineers built a prototype personal telephone network	static	news.py texts
+technology:4:3	d3	19	08	B9	Cascade Telephone developed a high capacity communications system	static	news.py texts
+technology:5:0	d3	19	0A	00	new interactive entertainment systems are being introduced	static	news.py texts
+technology:5:1	d3	19	0A	3B	new Electronic Arts games have taken computer entertainment one step farther	static	news.py texts
+technology:5:2	d3	19	0A	88	small, lowcost satellite dishes can now be used to receive broadcasts	static	news.py texts
+technology:5:3	d3	19	0A	CE	American Holovision developed a new system to transmit holographic images	static	news.py texts
+technology:6:0	d3	19	0C	00	new exploration technologies have resulted from resource research	static	news.py texts
+technology:6:1	d3	19	0C	42	an advanced imaging system has been developed for resource satellites	static	news.py texts
+technology:6:2	d3	19	0C	88	a new satellite system has been developed to moniter Earth's resources	static	news.py texts
+technology:6:3	d3	19	0C	CF	Alleghany Resources is advancing the understanding of Earth's resources	static	news.py texts
+technology:7:0	d3	19	0E	00	forestry satellites are ready to spot and help combat major forest fires	static	news.py texts
+technology:7:1	d3	19	0E	49	space satellites are alerting forestry officials to potential fire areas	static	news.py texts
+technology:7:2	d3	19	0E	92	the lumber industry reported higher yield by using space data	static	news.py texts
+technology:7:3	d3	19	0E	D0	satellite photos are aiding Pacific Lumber in forestry management	static	news.py texts
+technology:8:0	d3	1A	00	00	a colony design team has survived two years inside a man-made biosphere	static	news.py texts
+technology:8:1	d3	1A	00	48	advanced plant cell reproduction has improved crop yield in space	static	news.py texts
+technology:8:2	d3	1A	00	8A	agricultural engineers are creating crops that meet space colony food needs	static	news.py texts
+technology:8:3	d3	1A	00	D6	Spring Garden Farms reports higher crop yield by using space technology	static	news.py texts
+technology:9:0	d3	1A	02	00	cell material important to biology research has been produced in space	static	news.py texts
+technology:9:1	d3	1A	02	47	biologists report advances in protein crystal production in space	static	news.py texts
+technology:9:2	d3	1A	02	89	large quantities of pure hormones have been produced in biology experiments	static	news.py texts
+technology:9:3	d3	1A	02	D5	biomaterials are successfully produced in a new process by Western Biology	static	news.py texts
+technology:10:0	d3	1A	04	00	many diseases are now curable by using space pharmaceutics	static	news.py texts
+technology:10:1	d3	1A	04	3B	researchers report advances in protein crystal production	static	news.py texts
+technology:10:2	d3	1A	04	75	new vaccines have been produced in space station microgravity labs	static	news.py texts
+technology:10:3	d3	1A	04	B8	BlueMont has made advances in producing special vaccines in space	static	news.py texts
+technology:11:0	d3	1A	06	00	a prototype microgravity surgical unit has been successfully tested	static	news.py texts
+technology:11:1	d3	1A	06	44	space station life support technology is benefitting medical treatment	static	news.py texts
+technology:11:2	d3	1A	06	8B	treatments to halt bone thinning in astronauts has been developed	static	news.py texts
+technology:11:3	d3	1A	06	CD	Mooreville Medical has proposed a Space Hospital	static	news.py texts
+technology:12:0	d3	1A	08	00	research has advanced design of new transport systems	static	news.py texts
+technology:12:1	d3	1A	08	36	new spacetugs are breaking industry performance records	static	news.py texts
+technology:12:2	d3	1A	08	6E	lightweight alloys have made spacetugs more fuel-efficient	static	news.py texts
+technology:12:3	d3	1A	08	A9	Bailey Transport announced a new line of spacetugs	static	news.py texts
+technology:13:0	d3	1A	0A	00	fluid dynamics research is providing higher strength alloys	static	news.py texts
+technology:13:1	d3	1A	0A	3C	a large alloy processing furnace has been proposed	static	news.py texts
+technology:13:2	d3	1A	0A	6F	manufacture of self-lubricating metals are possible in the near future	static	news.py texts
+technology:13:3	d3	1A	0A	B6	a mockup space materials plant has been built by Clipper Mill Alloy	static	news.py texts
+technology:14:0	d3	1A	0C	00	researchers are making important advances in the fabrication technology	static	news.py texts
+technology:14:1	d3	1A	0C	48	test structures have been built from fabricated material	static	news.py texts
+technology:14:2	d3	1A	0C	81	technology has been developed to fabricate large space structures	static	news.py texts
+technology:14:3	d3	1A	0C	C3	 Wolf Fabrication has built a prototype fabrication plant	static	news.py texts
+technology:15:0	d3	1A	0E	00	structural research is making possible larger construction projects	static	news.py texts
+technology:15:1	d3	1A	0E	44	astronauts are experimenting with lightweight structural components	static	news.py texts
+technology:15:2	d3	1A	0E	88	new construction machinery has reduced the time needed to build projects	static	news.py texts
+technology:15:3	d3	1A	0E	D1	Hopkins Construction is testing a new building process	static	news.py texts
+market:0:0	d3	1B	00	00	solar panels are being inspected for structural cracks	static	news.py texts
+market:0:1	d3	1B	00	37	other sources of energy have weakened the solar energy industry	static	news.py texts
+market:0:2	d3	1B	00	77	energy consumption will remain steady during the next year	static	news.py texts
+market:0:3	d3	1B	00	B2	Valley Energy has predicted a strong upswing in the energy market	static	news.py texts
+market:0:4	d3	1B	00	F4	oil shortages have created strong demand in the solar energy industry	static	news.py texts
+market:1:0	d3	1B	02	00	lack of investments has resulted in little growth in the science industry	static	news.py texts
+market:1:1	d3	1B	02	4A	companies have been reluctant to enter the science market	static	news.py texts
+market:1:2	d3	1B	02	84	there is optimism about the future of the sciences industry	static	news.py texts
+market:1:3	d3	1B	02	C0	an article in a recent market journal reported a healthy science industry	static	news.py texts
+market:1:4	d3	1B	03	0A	profits from science research are expected to be large	static	news.py texts
+market:2:0	d3	1B	04	00	losses are expected in the physics industry	static	news.py texts
+market:2:1	d3	1B	04	2C	investors have been slow to invest money in the physics industry	static	news.py texts
+market:2:2	d3	1B	04	6D	new interest in high tech is expected to boost the physics industry	static	news.py texts
+market:2:3	d3	1B	04	B1	thirty-day weather forecasts from weather satellites now 90% accurate	static	news.py texts
+market:2:4	d3	1B	04	F7	many companies are planning to construct a mass driver	static	news.py texts
+market:3:0	d3	1B	06	00	consumer apathy caused by product delays downturned the information market	static	news.py texts
+market:3:1	d3	1B	06	4B	despite introduction of 5 new information products, markets remain sluggish	static	news.py texts
+market:3:2	d3	1B	06	97	the computer industry continues to grow at a steady rate	static	news.py texts
+market:3:3	d3	1B	06	D0	Apple Computer reported large profits last quarter	static	news.py texts
+market:3:4	d3	1B	07	03	KedCom Computer has forecasted steady growth in the next year	static	news.py texts
+market:4:0	d3	1B	08	00	faulty space communications are to blame for television network failures	static	news.py texts
+market:4:1	d3	1B	08	49	a communication industry shakeup will occur in the next months	static	news.py texts
+market:4:2	d3	1B	08	88	there is a demand for new communications satellites	static	news.py texts
+market:4:3	d3	1B	08	BC	experts foresee a major upswing in the communications market	static	news.py texts
+market:4:4	d3	1B	08	F9	space colonization is opening up new communication needs	static	news.py texts
+market:5:0	d3	1B	0A	00	declining movie popularity has caused massive layoffs in the industry	static	news.py texts
+market:5:1	d3	1B	0A	46	satellite dish sales are expected to decline in the coming months	static	news.py texts
+market:5:2	d3	1B	0A	88	the entertainment industry will have favorable growth	static	news.py texts
+market:5:3	d3	1B	0A	BE	sequels to a 1970's space fantasy movie are being released next month	static	news.py texts
+market:5:4	d3	1B	0B	04	Electronic Arts once again tops the best-selling software charts	static	news.py texts
+market:6:0	d3	1B	0C	00	technical constraints have delayed the introduction of new space alloys	static	news.py texts
+market:6:1	d3	1B	0C	48	mineral finds have decreased over the past year	static	news.py texts
+market:6:2	d3	1B	0C	78	Alleghany Resources forecasts steady growth	static	news.py texts
+market:6:3	d3	1B	0C	A4	a leading journal reports space data has improved resource management	static	news.py texts
+market:6:4	d3	1B	0C	EA	mineral discoveries have been reported by Alleghany Resources	static	news.py texts
+market:7:0	d3	1B	0E	00	forest management has not been improved by space station research	static	news.py texts
+market:7:1	d3	1B	0E	42	the use of synthetic materials have made lumber sales weak	static	news.py texts
+market:7:2	d3	1B	0E	7D	forestry satellites have improved forestry management	static	news.py texts
+market:7:3	d3	1B	0E	B3	renewed interest in wood products has boosted forestry profits	static	news.py texts
+market:7:4	d3	1B	0E	F2	ambitious use of space stations have increased Pacific Lumber's profits	static	news.py texts
+market:8:0	d3	1C	00	00	a new space agriculture project has been postponed indefinitely	static	news.py texts
+market:8:1	d3	1C	00	40	space agriculture production is down again this quarter	static	news.py texts
+market:8:2	d3	1C	00	78	agriculture analysts forecast slow growth in their industry	static	news.py texts
+market:8:3	d3	1C	00	B4	demand for agriculture products is proving profitable for most companies	static	news.py texts
+market:8:4	d3	1C	00	FD	crop productivity is on the upswing as space data improves management	static	news.py texts
+market:9:0	d3	1C	02	00	there is a downbeat attitude toward commercial biology efforts	static	news.py texts
+market:9:1	d3	1C	02	3F	advances in biomaterial production has been disappointing	static	news.py texts
+market:9:2	d3	1C	02	79	biological material production is expected to remain steady	static	news.py texts
+market:9:3	d3	1C	02	B5	Pure hormones produced in space are yielding profits for biomedical firms	static	news.py texts
+market:9:4	d3	1C	02	FF	Western Biology has been successful in producing protein crystals	static	news.py texts
+market:10:0	d3	1C	04	00	new Earth processes are decreasing the importance of space pharmaceutics	static	news.py texts
+market:10:1	d3	1C	04	49	pharmaceutical production has been disappointing	static	news.py texts
+market:10:2	d3	1C	04	7A	the profitability of space pharmaceutics has not yet been realized	static	news.py texts
+market:10:3	d3	1C	04	BD	analysts are upbeat about the future of the space pharmaceutics industry	static	news.py texts
+market:10:4	d3	1C	05	06	companies expressed enthusiam for production of pure space medicines	static	news.py texts
+market:11:0	d3	1C	06	00	space medical facilities will remain unprofitable for several more years	static	news.py texts
+market:11:1	d3	1C	06	49	administrative errors have caused cost overruns in the medical industry	static	news.py texts
+market:11:2	d3	1C	06	91	space medical facilities are treating more patients	static	news.py texts
+market:11:3	d3	1C	06	C5	medical research is opening up new uses for space medical facilities	static	news.py texts
+market:11:4	d3	1C	07	0A	Mooreville Medical reported that breakthroughs have increased business	static	news.py texts
+market:12:0	d3	1C	08	00	recent space tug accidents have been blamed on station mismanagement	static	news.py texts
+market:12:1	d3	1C	08	45	fewer space projects are causing a recession in the transport industry	static	news.py texts
+market:12:2	d3	1C	08	8C	the transport industry will continue to grow at a moderate rate	static	news.py texts
+market:12:3	d3	1C	08	CC	companies are making more frequent use of the space transport system	static	news.py texts
+market:12:4	d3	1C	09	11	Bailey Transport forecasts rapid growth in their space tug operations	static	news.py texts
+market:13:0	d3	1C	0A	00	negative articles on space processing is damaging the materials market	static	news.py texts
+market:13:1	d3	1C	0A	47	there have been concerns about power requirements for large furnaces	static	news.py texts
+market:13:2	d3	1C	0A	8C	analysts predict a healthy materials industry	static	news.py texts
+market:13:3	d3	1C	0A	BA	industry has been reaping benefits from high strength space alloys	static	news.py texts
+market:13:4	d3	1C	0A	FD	companies are announcing plans to build an materials plant in space	static	news.py texts
+market:14:0	d3	1C	0C	00	trade articles have been negative on the future of space fabrication	static	news.py texts
+market:14:1	d3	1C	0C	45	space fabrication is not expected to be profitable in the near future	static	news.py texts
+market:14:2	d3	1C	0C	8B	the fabrication industry is expected to grow over the next few years	static	news.py texts
+market:14:3	d3	1C	0C	D0	space fabrication is considered to be a promising industry	static	news.py texts
+market:14:4	d3	1C	0D	0B	many companies are planning to construct a fabrication plant in space	static	news.py texts
+market:15:0	d3	1C	0E	00	a recession in the construction industry is forcing many layoffs	static	news.py texts
+market:15:1	d3	1C	0E	41	engineering problems have forced delays in several construction projects	static	news.py texts
+market:15:2	d3	1C	0E	8A	moderate space construction is forecasted in the coming months	static	news.py texts
+market:15:3	d3	1C	0E	C9	new technology has improved the profitability of the construction industry	static	news.py texts
+market:15:4	d3	1C	0F	14	many new space projects have been announced by Hopkins Construction	static	news.py texts
+company:0	d3	1E	04	00	Valley Energy	static	news.py texts
+company:1	d3	1E	04	0E	Middle Fork Chemical	static	news.py texts
+company:2	d3	1E	04	23	Sierra Linear Motors	static	news.py texts
+company:3	d3	1E	04	38	KedCom Computer	static	news.py texts
+company:4	d3	1E	04	48	Cascade Telephone	static	news.py texts
+company:5	d3	1E	04	5A	American Holovision	static	news.py texts
+company:6	d3	1E	04	6E	Lunar Sea Mining	static	news.py texts
+company:7	d3	1E	04	7F	Pacific Lumber	static	news.py texts
+company:8	d3	1E	04	8E	Spring Garden Farms	static	news.py texts
+company:9	d3	1E	04	A2	Western Biology	static	news.py texts
+company:10	d3	1E	04	B2	BlueMont Pharms	static	news.py texts
+company:11	d3	1E	04	C2	Mooreville Medical	static	news.py texts
+company:12	d3	1E	04	D5	Bailey Transport	static	news.py texts
+company:13	d3	1E	04	E6	Clipper Mill Alloys	static	news.py texts
+company:14	d3	1E	04	FA	Wolf Fabrication	static	news.py texts
+company:15	d3	1E	05	0B	Hopkins Construction	static	news.py texts
+shuttle:0	d3	1E	0C	00	landed in the California desert at Edwards Air Force Base	static	news.py texts
+shuttle:1	d3	1E	0C	3A	touched down at dawn before a large crowd at Edwards AFB	static	news.py texts
+shuttle:2	d3	1E	0C	73	made a perfect landing at Edwards AFB exciting a large crowd	static	news.py texts
+shuttle:3	d3	1E	0C	B0	landed in the early morning in Florida	static	news.py texts
+shuttle:4	d3	1E	0C	D7	made a smooth landing at Kennedy Space Center in Florida	static	news.py texts
+shuttle:5	d3	1E	0D	10	made a spectacular night landing at Cape Canaveral	static	news.py texts
+shuttle:6	d3	1E	0D	43	made several bold advances in space science during its mission	static	news.py texts
+shuttle:7	d3	1E	0D	82	mission was one of the most commercially successful since the program began	static	news.py texts
+shuttle:8	d3	1E	0E	00	successfully deployed several space station modules during its mission	static	news.py texts
+shuttle:9	d3	1E	0E	47	completed its mission with the deployment of several space station modules	static	news.py texts
+shuttle:10	d3	1E	0E	92	was unveiled at a brief ceremony	static	news.py texts
+shuttle:11	d3	1E	0E	B3	 is being prepared for its maiden voyage in a few months	static	news.py texts
+shuttle:12	d3	1E	0E	EC	joined the Space Shuttle fleet last month	static	news.py texts
+shuttle:13	d3	1E	0F	16	is undergoing tests that will make it launch-ready next quarter	static	news.py texts
+shuttle:14	d3	1E	0F	56	is the newest Space Shuttle in a successful space transport system	static	news.py texts
+mission:0	d3	1D	00	00	Null	static	news.py texts
+mission:1	d3	1D	00	05	Carbon can be found on 	static	news.py texts
+mission:2	d3	1D	00	1D	Volcanoes spew hot sulfur into the atmosphere of 	static	news.py texts
+mission:3	d3	1D	00	4F	An ocean of liquid Hydrogen & Helium has been discovered on 	static	news.py texts
+mission:4	d3	1D	00	8C	A thick atmosphere of Nitrogen has been discovered on 	static	news.py texts
+mission:5	d3	1D	00	C3	Tidal forces affect the orbit of 	static	news.py texts
+mission:6	d3	1D	00	E5	Intense weather systems circle the world of 	static	news.py texts
+mission:7	d3	1D	01	12	A strong magnetic field has been discovered around 	static	news.py texts
+mission:8	d3	1D	02	00	Strong gravitational fields exist around 	static	news.py texts
+mission:9	d3	1D	02	2A	Liquid water has been erupted to the surface on\t	static	news.py texts
+mission:10	d3	1D	02	5B	Methane gases sublimed from frozen methane were discovered on 	static	news.py texts
+mission:11	d3	1D	02	9A	Methane volcanoes have been discovered on 	static	news.py texts
+mission:12	d3	1D	02	C5	'Plasma Torus' rings made from ionized sulfur dioxide circle 	static	news.py texts
+mission:13	d3	1D	03	03	Dust debris from a nearby moon coats the surface of 	static	news.py texts
+mission:14	d3	1D	03	38	Important science discoveries were made on 	static	news.py texts
+mission:15	d3	1D	04	00	No life has been discovered on the surface of 	static	news.py texts
+mission:16	d3	1D	04	2F	From scan data, life is not expected to be discovered on 	static	news.py texts
+mission:17	d3	1D	04	69	Latest data was insufficient to discover life on 	static	news.py texts
+mission:18	d3	1D	04	9B	Very Old fossils have been found on 	static	news.py texts
+mission:19	d3	1D	04	C0	Organic compounds have been found on 	static	news.py texts
+mission:20	d3	1D	04	E6	Chlorophyll has been discovered on the surface of 	static	news.py texts
+mission:21	d3	1D	05	19	Fungus has been discovered in rocks on 	static	news.py texts
+mission:22	d3	1D	05	41	Multicell life is living in the soil of\t	static	news.py texts
+mission:23	d3	1D	05	6A	Plantlife has been discovered in the soils of 	static	news.py texts
+mission:24	d3	1D	05	99	Molelike creatures are burrowing under the surface of 	static	news.py texts
+mission:25	d3	1D	06	00	Data indicates no evidence of life on 	static	news.py texts
+mission:26	d3	1D	06	27	Scientists do not expect to discover life on 	static	news.py texts
+mission:27	d3	1D	06	55	Furthur study may discover life in the icy seas of 	static	news.py texts
+mission:28	d3	1D	06	89	A water temperature is warm enough to support life on 	static	news.py texts
+mission:29	d3	1D	06	C0	Organic material has been found in waters on 	static	news.py texts
+mission:30	d3	1D	06	EE	Amino acids important to life have been found on 	static	news.py texts
+mission:31	d3	1D	07	20	Algae has been discovered in the seas of 	static	news.py texts
+mission:32	d3	1D	07	4A	Life similar to planctin has been found on 	static	news.py texts
+mission:33	d3	1D	07	76	Aquatic life has been discovered in the icy seas of 	static	news.py texts
+mission:34	d3	1D	07	AB	Huge, plantlike creatures are living under the surface of 	static	news.py texts
+mission:35	d3	1D	08	00	No life has been found in the atmosphere of 	static	news.py texts
+mission:36	d3	1D	08	2D	Analysis of the atmosphere did not discover life on 	static	news.py texts
+mission:37	d3	1D	08	62	Life could be supported in the atmosphere of 	static	news.py texts
+mission:38	d3	1D	08	90	Although conditions may support life, none was found on\t	static	news.py texts
+mission:39	d3	1D	08	C9	Warm air currents circulate through the atmosphere of 	static	news.py texts
+mission:40	d3	1D	09	00	Organic gases have been found in the clouds of 	static	news.py texts
+mission:41	d3	1D	09	30	Bacteria has been discovered in the air of 	static	news.py texts
+mission:42	d3	1D	09	5C	Single cell life fill the atmosphere of\t	static	news.py texts
+mission:43	d3	1D	09	85	Small air creatures have been discovered in the atmosphere of 	static	news.py texts
+mission:44	d3	1D	09	C4	Floaters and Gliders were discovered in the atmosphere of 	static	news.py texts
+mission:45	d3	1D	0A	00	There is no evidence of useful material on 	static	news.py texts
+mission:46	d3	1D	0A	2C	Officials have no plans to mine the surface of 	static	news.py texts
+mission:47	d3	1D	0A	5C	No usable space metals were found on 	static	news.py texts
+mission:48	d3	1D	0A	82	No new alloy materials were discovered on 	static	news.py texts
+mission:49	d3	1D	0A	AD	Further observations may discover useful minerals on 	static	news.py texts
+mission:50	d3	1D	0A	E3	Scientists analyzed soil samples and found useful minerals on 	static	news.py texts
+mission:51	d3	1D	0B	22	Important minerals have been found on 	static	news.py texts
+mission:52	d3	1D	0B	49	Researchers report iron-rich soil on 	static	news.py texts
+mission:53	d3	1D	0B	6F	Silica, Aluminum and Iron has been discovered on 	static	news.py texts
+mission:54	d3	1D	0B	A1	High strength alloys can be processed from soil on 	static	news.py texts
+mission:55	d3	1D	0C	00	Useful material is not expected to be found on 	static	news.py texts
+mission:56	d3	1D	0C	30	Useful fuel deposits have not been found on 	static	news.py texts
+mission:57	d3	1D	0C	5D	Continued study may find fuel reserves on 	static	news.py texts
+mission:58	d3	1D	0C	88	Fuel sources may be found on 	static	news.py texts
+mission:59	d3	1D	0C	A6	Carbonaceous material covers the surface of 	static	news.py texts
+mission:60	d3	1D	0C	D3	Water compounds can be found in the carbonaceous material of 	static	news.py texts
+mission:61	d3	1D	0D	11	Oxygen can be processed from material found on 	static	news.py texts
+mission:62	d3	1D	0D	41	Ore reserves can be converted into fuel on 	static	news.py texts
+mission:63	d3	1D	0D	6D	Extensive ore reserves composed of fuel material are on\t	static	news.py texts
+mission:64	d3	1D	0D	A6	Fuel sources from Carbon, Nitrogen and Hydrogen have been found on 	static	news.py texts
+mission:65	d3	1D	0E	00	A new space station has been built at 	static	news.py texts
+mission:66	d3	1D	0E	27	A modular space station is being constructed at\t	static	news.py texts
+mission:67	d3	1D	0E	58	Discoveries are expected from a new Science Lab orbiting 	static	news.py texts
+mission:68	d3	1D	0E	92	A Communication Base is improving communications around\t	static	news.py texts
+mission:69	d3	1D	0E	CB	Biology is to be studied from a new Life Science Lab orbiting 	static	news.py texts
+mission:70	d3	1D	0F	0A	A Shuttle Base will assist shuttle operations around 	static	news.py texts
+mission:71	d3	1D	0F	40	A Construction Platform is building large structures above 	static	news.py texts
+mission:72	d3	1D	0F	7C	A Cargoliner used to transport cargo is in orbit around\t	static	news.py texts
+mission:73	d3	1E	00	00	Medical treatment is available from a Space Hospital in orbit at 	static	news.py texts
+mission:74	d3	1E	00	42	Cargoliners can now be built in a Dry Dock at 	static	news.py texts
+mission:75	d3	1E	00	71	Colonists have settled in a new settlement on the surface of 	static	news.py texts
+mission:76	d3	1E	00	AF	Ore is being caught with a Catcher in orbit at 	static	news.py texts
+mission:77	d3	1E	00	DF	Ore is being processed into alloys in an Materials Plant at 	static	news.py texts
+mission:78	d3	1E	01	1C	Alloys are fabricated into components at a Fabrication Plant at\t	static	news.py texts
+mission:79	d3	1E	01	5D	A Stanford Torus Space Colony has been completed in orbit at 	static	news.py texts
+mission:80	d3	1E	01	9B	A Jupiter Explorer is now exploring 	static	news.py texts
+mission:81	d3	1E	02	00	Change your Cargoliner Station to Class 2 to make discoveries on 	static	news.py texts
+mission:82	d3	1E	02	42	A Settlement will make scientific discoveries on 	static	news.py texts
+mission:83	d3	1E	02	74	A Settlement has been built and will study life on 	static	news.py texts
+mission:84	d3	1E	02	A8	A Settlement has been built and will study materials on\t	static	news.py texts

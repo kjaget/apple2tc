@@ -6,6 +6,7 @@
 #include "../game/Controller.hpp"
 #include "../game/queries/Calendar.hpp"
 #include "../game/queries/Finance.hpp"
+#include "../game/queries/News.hpp"
 #include "../game/queries/Probes.hpp"
 #include "../game/queries/Shuttles.hpp"
 #include "../game/queries/Standings.hpp"
@@ -45,7 +46,9 @@ void check_calendar() {
   EOS_REQUIRE(first.season == "Spring" && first.year == 1996);
   EOS_REQUIRE(q::dateOf(2).season == "Summer" && q::dateOf(2).year == 1996);
   EOS_REQUIRE(q::dateOf(3).season == "Fall");
-  EOS_REQUIRE(q::dateOf(4).season == "Winter" && q::dateOf(4).year == 1996);
+  // print_quarter: the year is 1996 + (q >> 2), so Winter (q AND 3 = 0) starts the next
+  // year (kb/notes/news.md 3.1).
+  EOS_REQUIRE(q::dateOf(4).season == "Winter" && q::dateOf(4).year == 1997);
   const auto fifth = q::dateOf(5);
   EOS_REQUIRE(fifth.season == "Spring" && fifth.year == 1997);
   EOS_REQUIRE(q::dateOf(0).season == "Spring" && q::dateOf(0).year == 1996);
@@ -115,7 +118,7 @@ void check_standings_and_trading() {
   // Mission 0: "most technology points by Spring 1998" (texts mission-briefing:0).
   EOS_REQUIRE(goal.endDate && goal.endDate->season == "Spring" && goal.endDate->year == 1998);
   // New Game's own quarter end (turn.md 4.1: op 05 runs 30 00) already queued news.
-  EOS_REQUIRE(!q::news(game).empty());
+  EOS_REQUIRE(!q::newsPages(game).empty());
   EOS_REQUIRE(q::tradePartners(game, 0) == std::vector<std::size_t>{1});
   EOS_REQUIRE(q::tradePartners(game, 1) == std::vector<std::size_t>{0});
   EOS_REQUIRE(q::tradePartners(game, 2).empty());

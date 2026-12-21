@@ -61,6 +61,14 @@ struct TechnologySettlementState {
   static constexpr std::uint8_t kNoLinkedModule = 0x64; // activities.md R13
 };
 
+// The module record prices step 13 raises (turn.md section 3: +$1C cost, +$20 op_cost,
+// +$24 op_cost of last quarter), per module type.
+struct ModulePriceState {
+  eos::model::Megacredits cost{};
+  eos::model::Megacredits op_cost{};
+  eos::model::Megacredits op_cost_last{};
+};
+
 // A station as step 2 sees it: owner, class byte and planet (station header +$0D,
 // +$0A, +$0F).
 struct StationBonusInput {
@@ -75,6 +83,7 @@ struct SettlementState {
   std::vector<StationBonusInput> stations;
   // Module record +$28 base_charge, per module type (step 7).
   std::array<eos::model::Megacredits, 40> base_charge{}; // unexplained: GAM-24
+  std::array<ModulePriceState, 40> module_prices{}; // unexplained: GAM-24
   // $921A growth_base (vars.tsv: u16 added to every re-drawn growth factor, 9970 in
   // state 271, hypothesis) and $6F (a number below 90, drawn at New Game and redrawn
   // in step 5; turn.md 4.3 step 5, setup.md R1 step 6).
@@ -134,15 +143,15 @@ inline constexpr std::size_t kSettlementStepCount = 14;
   case SettlementStep::kTechnologyLevels:
   case SettlementStep::kUsePercent:
   case SettlementStep::kIncome:
-    return RuleStatus::kImplemented;
   case SettlementStep::kSponsors:
+  case SettlementStep::kPriceRises:
+    return RuleStatus::kImplemented;
+  case SettlementStep::kUpkeep: // only the negative-cash-to-loan tail and its news
   case SettlementStep::kAdvanceAndDeliveries: // quarter += 1 and draws only
     return RuleStatus::kPlaceholder;
   case SettlementStep::kColonySupply:
   case SettlementStep::kMissionPoints:
   case SettlementStep::kChargeRanking:
-  case SettlementStep::kUpkeep:
-  case SettlementStep::kPriceRises:
     return RuleStatus::kBlocked;
   }
   return RuleStatus::kBlocked;
@@ -177,6 +186,15 @@ struct SettlementObserver {
 // Op 55 ($D6E5, turn.md 4.3 step 5; setup.md R1 step 6): v = rand(spread) + spread / 3,
 // negated when odd; the factor is v + base ($921A) + random ($6F). A spread of 0 draws
 // nothing and gives v = 0 (port choice: rand(0) has no meaning).
+// trend is $921C (news.md 2.3 notes): q = (2v) / spread, the low byte, negated when v is
+// odd; step 5's market news takes c = q + 2 (0-1 falls, 2 steady, 3-4 rises). A spread of
+// 0 gives q = 0 (port choice: the division has no meaning).
+struct GrowthDraw {
+  std::uint32_t factor{};
+  std::uint8_t trend{};
+};
+[[nodiscard]] GrowthDraw drawGrowth(std::uint8_t spread, std::uint16_t base, std::uint8_t random,
+                                    eos::model::RandomSource &rng);
 [[nodiscard]] std::uint32_t drawGrowthFactor(std::uint8_t spread, std::uint16_t base,
                                              std::uint8_t random,
                                              eos::model::RandomSource &rng);
@@ -214,12 +232,8 @@ class SettlementService {
   void researchRolls(SettlementState &state, eos::model::RandomSource &rng);
   void technologyLevels(SettlementState &state, eos::model::RandomSource &rng);
   void sponsors(SettlementState &state, eos::model::RandomSource &rng);
-  void upkeep(SettlementState &, eos::model::RandomSource &) {
-    runMarker(SettlementStep::kUpkeep);
-  }
-  void priceRises(SettlementState &, eos::model::RandomSource &) {
-    runMarker(SettlementStep::kPriceRises);
-  }
+  void upkeep(SettlementState &state, eos::model::RandomSource &rng);
+  void priceRises(SettlementState &state, eos::model::RandomSource &rng);
   void advanceAndDeliveries(SettlementState &state, eos::model::RandomSource &rng);
 
   // amount * rate, floored; kOverflow when the result does not fit.

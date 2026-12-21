@@ -10,6 +10,7 @@
 
 #include "../game/Controller.hpp"
 #include "../game/queries/Activities.hpp"
+#include "../game/queries/News.hpp"
 #include "../game/queries/Research.hpp"
 #include "../game/queries/Standings.hpp"
 #include "Require.hpp"
@@ -238,36 +239,42 @@ void check_demand_changes() {
     before = after;
   }
 
-  // Saved (minor 2) and loaded: the same demand and change.
+  // Saved (minor 3) and loaded: the same demand and change.
   const auto saved = controller.save();
   EOS_REQUIRE(static_cast<bool>(saved));
-  EOS_REQUIRE(saved.blob[6] == 2 && saved.blob[7] == 0);
+  EOS_REQUIRE(saved.blob[6] == 3 && saved.blob[7] == 0);
   Controller reloaded;
   EOS_REQUIRE(static_cast<bool>(reloaded.load(saved.blob)));
   EOS_REQUIRE(demands(reloaded) == demands(controller));
   EOS_REQUIRE(q::activities(reloaded.game(), 0)[5].change ==
               q::activities(controller.game(), 0)[5].change);
 
-  // A minor-0 save: the same bytes without the minor-1 and minor-2 blocks (every field
-  // has a 4-byte size header: a u8, per technology three u32 and a u8; 32 flag bytes).
+  // A minor-0 save: the same bytes without the minor-1, minor-2 and minor-3 blocks (every
+  // field has a 4-byte size header: a u8, per technology three u32 and a u8; 32 flag
+  // bytes; per module type three u32).
   auto old = saved.blob;
   old[6] = 0;
-  old.resize(old.size() - (5 + 16 * (3 * 8 + 5)) - (4 + 32));
+  old.resize(old.size() - (5 + 16 * (3 * 8 + 5)) - (4 + 32) - 40 * 3 * 8);
   Controller legacy;
   EOS_REQUIRE(static_cast<bool>(legacy.load(old)));
   for (const auto d : demands(legacy))
     EOS_REQUIRE(d == 2000); // the mission record's value
   EOS_REQUIRE(legacy.process(Command{NextQuarter{}}));
+  // Most move. A drawn factor of 9995-9999 keeps 200.0 where it is (2000 * f / 10000 + 1 =
+  // 2000), so one may stay.
+  std::size_t unmoved = 0;
   for (const auto d : demands(legacy))
-    EOS_REQUIRE(d != 2000);
+    unmoved += d == 2000 ? 1 : 0;
+  std::cout << "minor-0 save: " << unmoved << " demand indexes still at 200.0\n";
+  EOS_REQUIRE(unmoved * 4 < demands(legacy).size());
   for (const auto &technology : legacy.game().state().technologies)
     EOS_REQUIRE(technology.growth_factor() != 0);
 }
 
-// Item 4: every Next Quarter fills the news queue (turn.md 4.3 steps 5, 10, 15 and 4.1
-// step 2) and the News panel's query turns each entry into a line; the queue is the
-// last quarter's only, it is saved, and a shuttle type announced by the topic news stays
-// in service (its flag is saved).
+// Item 4: every Next Quarter fills the news queue (kb/notes/news.md 2.3: steps 5, 10, 13,
+// 15 and op 30) and the News screen's query turns each entry into a page; the queue is the
+// last quarter's only, it is saved, and a shuttle type announced by op 30's news stays in
+// service (its flag is saved).
 void check_news() {
   auto controller = researchGame(0);
   const auto &state = controller.game().state();
@@ -277,38 +284,45 @@ void check_news() {
     for (std::size_t r = 0; r < flagsBefore.size(); ++r)
       flagsBefore[r] = state.vehicle_definitions[r].value_opaque & 0xFFU;
     EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
-    const auto lines = q::news(controller.game());
-    EOS_REQUIRE(lines.size() == state.news.size());
-    // Four factor events (step 5) and one technology item (step 10) every quarter.
-    std::size_t markets = 0;
-    std::size_t technology = 0;
-    for (const auto &line : lines) {
-      markets += line.rfind("Markets: ", 0) == 0 ? 1 : 0;
-      technology += line.rfind("Technology: ", 0) == 0 ? 1 : 0;
-      EOS_REQUIRE(line.find("--") == std::string::npos);
+    const auto pages = q::newsPages(controller.game());
+    EOS_REQUIRE(pages.size() == state.news.size());
+    // Four market items (step 5) first, then one technology item (step 10).
+    EOS_REQUIRE(pages.size() >= 5);
+    for (std::size_t i = 0; i < pages.size(); ++i) {
+      const auto &page = pages[i];
+      EOS_REQUIRE(page.number == i + 1);
+      EOS_REQUIRE(page.topic == (i < 4    ? "Topic : Markets"
+                                 : i == 4 ? "Topic : Technology"
+                                          : page.topic));
+      EOS_REQUIRE(!page.lines.empty() && page.lines.back().size() > 1);
+      EOS_REQUIRE(page.lines.back().back() == '.');
     }
-    EOS_REQUIRE(markets == 4 && technology == 1);
     for (const auto &item : state.news) {
       EOS_REQUIRE(item.opaque.size() == 7);
-      if (item.opaque[1] == 0 && item.opaque[3] >= 10) { // op 30's topic news
+      if (item.opaque[1] == 0 && item.opaque[3] >= 10) { // op 30's shuttle news
         const auto r = item.opaque[2];
         EOS_REQUIRE(flagsBefore[r] == 0 && (state.vehicle_definitions[r].value_opaque & 0xFF) == 1);
         EOS_REQUIRE(state.quarter % 2 == 0);
         ++debuts;
       }
     }
-    std::cout << "quarter " << int(state.quarter) << ": " << lines.size() << " news, first \""
-              << lines.front() << "\", last \"" << lines.back() << "\"\n";
+    std::cout << pages.front().quarter << ": " << pages.size() << " news, first \""
+              << pages.front().lines.front() << "\", last \"" << pages.back().topic << ": "
+              << pages.back().lines.back() << "\"\n";
   }
   std::cout << "shuttle types entering service: " << debuts << '\n';
   EOS_REQUIRE(debuts > 0);
 
-  // Saved and loaded: the same lines and the same shuttle flags.
+  // Saved and loaded: the same pages and the same shuttle flags.
   const auto saved = controller.save();
   EOS_REQUIRE(static_cast<bool>(saved));
   Controller reloaded;
   EOS_REQUIRE(static_cast<bool>(reloaded.load(saved.blob)));
-  EOS_REQUIRE(q::news(reloaded.game()) == q::news(controller.game()));
+  const auto before = q::newsPages(controller.game());
+  const auto after = q::newsPages(reloaded.game());
+  EOS_REQUIRE(before.size() == after.size());
+  for (std::size_t i = 0; i < before.size(); ++i)
+    EOS_REQUIRE(before[i].lines == after[i].lines && before[i].quarter == after[i].quarter);
   for (std::size_t r = 0; r < 32; ++r) {
     EOS_REQUIRE(reloaded.game().state().vehicle_definitions[r].value_opaque ==
                 state.vehicle_definitions[r].value_opaque);
