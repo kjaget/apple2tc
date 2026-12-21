@@ -132,11 +132,24 @@ void check_grid_and_stations() {
 
   const auto classes = q::stationsByClass(game, 0);
   EOS_REQUIRE(classes.size() == 18);
-  // 32 slots: the one station is Class 2, the 31 free slots count as Free Form.
-  EOS_REQUIRE(classes[0].className == "Free Form" && classes[0].count == 31);
+  // Only built stations are tallied: the one station with modules is Class 2, and the 31
+  // unopened slots are not counted as Free Form.
+  EOS_REQUIRE(classes[0].className == "Free Form" && classes[0].count == 0);
   EOS_REQUIRE(classes[1].className == "Class 2" && classes[1].count == 1);
   for (std::size_t i = 2; i < classes.size(); ++i)
     EOS_REQUIRE(classes[i].count == 0);
+  // A station opened with no module placed is not built and is in no class either.
+  edit(controller, [](auto &state) {
+    state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(30000);
+    state.players[0].set_loans(eos::model::Megacredits::from_ticks_unchecked(0));
+  });
+  EOS_REQUIRE(controller.process(Command{eos::game::NewStation{0, 2, 0}}));
+  EOS_REQUIRE(q::stations(game, 0).size() == 2);
+  const auto withEmpty = q::stationsByClass(game, 0);
+  std::size_t tallied = 0;
+  for (const auto &row : withEmpty)
+    tallied += row.count;
+  EOS_REQUIRE(tallied == 1 && withEmpty[0].count == 0 && withEmpty[1].count == 1);
   EOS_REQUIRE(q::stationClassName(0x20) == "Class 2");
   EOS_REQUIRE(q::stationClassName(0x23) == "Class 1");
   EOS_REQUIRE(q::stationClassName(0x28) == "TransBase");

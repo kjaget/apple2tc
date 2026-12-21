@@ -524,6 +524,75 @@ void check_preview_geometry() {
   EOS_REQUIRE(shapes == modules.size() * 4);
 }
 
+// A footprint with any tile off the grid is refused by placement, so the hover preview
+// shows nothing for it (never a partly visible module) and a click places nothing. Where it
+// fits entirely, the preview is one outline cell per footprint cell.
+void check_preview_off_grid() {
+  Fixture f(0);
+  f.edit(setCash);
+  f.command(place(0, 0, 4, 4, 0));
+  const auto modules = q::catalogue(f.game(), 0);
+  const ImU32 fill = IM_COL32(255, 255, 255, 50);
+  std::size_t offGrid = 0, onGrid = 0;
+  for (const std::size_t hover : {std::size_t{0}, std::size_t{11}, std::size_t{132}, std::size_t{143}}) {
+    EOS_REQUIRE(!q::grid(f.game(), 0)[hover].module);
+    for (std::size_t module = 0; module < modules.size(); ++module) {
+      for (unsigned r = 0; r < 4; ++r) {
+        const auto rotation = static_cast<eos::game::construction::Rotation>(r);
+        const auto parts = q::moduleFootprint(f.game(), module, rotation);
+        bool fits = true;
+        for (const auto &part : parts) {
+          const int row = int(hover / 12) + part.row, column = int(hover % 12) + part.column;
+          fits = fits && row >= 0 && row < 12 && column >= 0 && column < 12;
+        }
+        f.ui.module = module;
+        f.ui.rotation = rotation;
+        f.headless.frame([&] {});
+        f.frames(2);
+        ImVec2 lo, hi;
+        EOS_REQUIRE(f.headless.bounds("cell:" + std::to_string(hover), lo, hi));
+        ImGui::GetIO().AddMousePosEvent((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
+        f.frames(3);
+        EOS_REQUIRE(drawnWithColour(fill, 4).size() == (fits ? parts.size() : 0));
+        if (fits) {
+          ++onGrid;
+          continue;
+        }
+        ++offGrid;
+        // The same footprint on that cell is not placed either.
+        const auto before = q::grid(f.game(), 0);
+        f.click("cell:" + std::to_string(hover));
+        const auto after = q::grid(f.game(), 0);
+        EOS_REQUIRE(!after[hover].module);
+        std::size_t changed = 0;
+        for (std::size_t i = 0; i < after.size(); ++i)
+          changed += after[i].module != before[i].module;
+        EOS_REQUIRE(changed == 0);
+      }
+    }
+  }
+  EOS_REQUIRE(offGrid > 0 && onGrid > 0);
+}
+
+// Playtest: the Long Connector showed "Placed, Research" though it contributes nothing.
+// Every module type with no use kind shows just "Placed", with no use text or controls.
+void check_no_use_modules_just_placed() {
+  Fixture f(0);
+  f.edit(setCash);
+  f.command(place(0, 0, 5, 1, 0)); // Command
+  f.command(place(0, 8, 5, 3, 0)); // Long Connector, left point meets the Command's right
+  EOS_REQUIRE(q::allowedUses(8).empty());
+  f.ui.cell = 0;
+  f.ui.module = 8;
+  EOS_REQUIRE(f.click("cell:63"));
+  EOS_REQUIRE(f.ui.cell == 63 && f.ui.module && *f.ui.module == 8);
+  EOS_REQUIRE(f.headless.drawn("Placed"));
+  for (const char *text :
+       {"Placed, Research", "Placed, Commerce", "Placed, Support", "Placed, Inactive"})
+    EOS_REQUIRE(!f.headless.drawn(text));
+  EOS_REQUIRE(!f.headless.drawn("This module##pane:0") && !f.headless.drawn("Place as:"));
+}
+
 void check_new_station_modal() {
   Fixture f(0);
   f.edit(setCash);
@@ -709,6 +778,8 @@ int main() {
   check_place_and_use();
   check_connection_triangles();
   check_preview_geometry();
+  check_preview_off_grid();
+  check_no_use_modules_just_placed();
   check_new_station_modal();
   check_use_scopes();
   check_shift();

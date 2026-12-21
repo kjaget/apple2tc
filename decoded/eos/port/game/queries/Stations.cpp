@@ -212,11 +212,16 @@ std::vector<ClassCount> stationsByClass(const Game &game, std::size_t player) {
     return result;
   for (const auto &row : kClassRows)
     result.push_back({row.code, row.name, 0});
-  std::size_t used = 0;
+  // Only built stations are tallied: a station opened but with no module placed yet is in
+  // no class, and the unopened slots are not stations at all.
   for (const auto &station : state.stations) {
     if (!isStationRecord(station) || station.owner() != player)
       continue;
-    ++used;
+    bool built = false;
+    for (std::size_t cell = 0; cell < kGridCells && !built; ++cell)
+      built = station.module_cell(cell) < kModuleTypes;
+    if (!built)
+      continue;
     const auto code = station.station_class();
     auto found = std::find_if(
         result.begin(), result.end(), [&](const ClassCount &row) { return row.classCode == code; });
@@ -227,8 +232,6 @@ std::vector<ClassCount> stationsByClass(const Game &game, std::size_t player) {
     }
     ++found->count;
   }
-  if (used < constants::kStationSlotsPerPlayer)
-    result[0].count += constants::kStationSlotsPerPlayer - used; // free slots: Free Form
   return result;
 }
 
