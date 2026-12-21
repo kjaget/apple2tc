@@ -180,6 +180,7 @@ void drawCommerceTable(
         ImGui::TextUnformatted(delta(*row.profit).c_str());
       else
         imgui::notPorted("");
+      imgui::markTableRow(row.name, focus.hasModule(row.id));
     }
   }
   ImGui::EndTable();

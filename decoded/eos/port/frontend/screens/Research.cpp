@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdio>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -60,7 +61,9 @@ ImU32 levelColour(char letter) {
 
 // The letter as stored and its progress inside the level: "B 37".
 std::string levelText(const q::ActivityInfo &a) {
-  return std::string(1, a.levelLetter) + " " + std::to_string(a.levelProgress);
+  char digits[16];
+  std::snprintf(digits, sizeof digits, "%02u", static_cast<unsigned>(a.levelProgress));
+  return std::string(1, a.levelLetter) + " " + digits;
 }
 
 // An optional count: its text, or the not-ported "--".
@@ -148,6 +151,7 @@ void drawResearchTable(
         ImGui::TextUnformatted(*row.sponsored ? "Yes" : "No");
       else
         imgui::notPorted("");
+      imgui::markTableRow(row.name, focus.hasModule(row.id));
     }
   }
   ImGui::EndTable();
