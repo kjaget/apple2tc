@@ -1,4 +1,5 @@
 // Top bar, tab bar and Station Builder, headless (P11 T9).
+#include <algorithm>
 #include <cstddef>
 #include <iterator>
 #include <iostream>
@@ -13,6 +14,7 @@
 #include "../frontend/screens/StationBuilder.hpp"
 #include "../frontend/screens/TopBar.hpp"
 #include "../game/queries/Commerce.hpp"
+#include "../game/queries/Modules.hpp"
 #include "../game/queries/NewStation.hpp"
 #include "../game/queries/Research.hpp"
 #include "../game/queries/Stations.hpp"
@@ -319,6 +321,126 @@ void check_connection_triangles() {
   }
 }
 
+// Hovering an empty cell with a module chosen previews its footprint: the outline (the
+// translucent white fill) is exactly the union of the footprint cells, and every ghost
+// triangle lies inside the cell it leaves from, tip on the edge it points through.
+struct Poly {
+  std::vector<ImVec2> v;
+};
+
+std::vector<Poly> drawnWithColour(ImU32 colour, std::size_t perShape) {
+  std::vector<Poly> result;
+  const ImDrawData *data = ImGui::GetDrawData();
+  EOS_REQUIRE(data != nullptr);
+  for (int l = 0; l < data->CmdListsCount; ++l) {
+    std::vector<ImVec2> points;
+    for (const auto &vertex : data->CmdLists[l]->VtxBuffer) {
+      if (vertex.col == colour)
+        points.push_back(vertex.pos);
+    }
+    EOS_REQUIRE(points.size() % perShape == 0);
+    for (std::size_t i = 0; i < points.size(); i += perShape)
+      result.push_back({{points.begin() + i, points.begin() + i + perShape}});
+  }
+  return result;
+}
+
+bool near(float a, float b) {
+  return a - b <= 0.51f && b - a <= 0.51f; // AA fill insets 0.5
+}
+
+void check_preview_geometry() {
+  Fixture f(0);
+  f.edit(setCash);
+  f.command(place(0, 0, 4, 4, 0));
+  const auto modules = q::catalogue(f.game(), 0);
+  const std::size_t hover = 7 * 12 + 6; // empty; footprints of any rotation stay on the grid
+  EOS_REQUIRE(!q::grid(f.game(), 0)[hover].module);
+  const ImU32 ghost = IM_COL32(255, 200, 40, 170);
+  const ImU32 fill = IM_COL32(255, 255, 255, 50);
+  std::size_t shapes = 0;
+  for (std::size_t module = 0; module < modules.size(); ++module) {
+    for (unsigned r = 0; r < 4; ++r) {
+      const auto rotation = static_cast<eos::game::construction::Rotation>(r);
+      const auto parts = q::moduleFootprint(f.game(), module, rotation);
+      f.ui.module = module;
+      f.ui.rotation = rotation;
+      f.headless.frame([&] {});
+      f.frames(2);
+      ImVec2 hlo, hhi;
+      EOS_REQUIRE(f.headless.bounds("cell:" + std::to_string(hover), hlo, hhi));
+      ImGui::GetIO().AddMousePosEvent((hlo.x + hhi.x) * 0.5f, (hlo.y + hhi.y) * 0.5f);
+      f.frames(3);
+      const auto cellRect = [&](int row, int column, ImVec2 &lo, ImVec2 &hi) {
+        return f.headless.bounds("cell:" + std::to_string(row * 12 + column), lo, hi);
+      };
+      // The outline: one filled rectangle per footprint cell, exactly the cell.
+      const auto fills = drawnWithColour(fill, 4);
+      std::size_t onGrid = 0;
+      for (const auto &part : parts) {
+        const int row = int(hover / 12) + part.row, column = int(hover % 12) + part.column;
+        EOS_REQUIRE(row >= 0 && row < 12 && column >= 0 && column < 12);
+        ++onGrid;
+        ImVec2 lo, hi;
+        EOS_REQUIRE(cellRect(row, column, lo, hi));
+        std::size_t match = 0;
+        for (const auto &poly : fills) {
+          bool all = true;
+          for (const auto &p : poly.v)
+            all = all && (near(p.x, lo.x) || near(p.x, hi.x)) && (near(p.y, lo.y) || near(p.y, hi.y));
+          if (all)
+            ++match;
+        }
+        EOS_REQUIRE(match == 1);
+      }
+      EOS_REQUIRE(fills.size() == onGrid);
+      // The triangles: every vertex inside its cell, the tip on the edge it points through.
+      const auto triangles = drawnWithColour(ghost, 3);
+      std::size_t want = 0;
+      for (const auto &part : parts) {
+        const int row = int(hover / 12) + part.row, column = int(hover % 12) + part.column;
+        ImVec2 lo, hi;
+        EOS_REQUIRE(cellRect(row, column, lo, hi));
+        for (int side = 0; side < 4; ++side) {
+          if ((part.sides & (1U << side)) == 0)
+            continue;
+          ++want;
+          const int dx = eos::game::construction::kSideColumnStep[side];
+          const int dy = eos::game::construction::kSideRowStep[side];
+          std::size_t found = 0;
+          for (const auto &t : triangles) {
+            bool inside = true;
+            for (const auto &p : t.v)
+              inside = inside && p.x >= lo.x - 0.5f && p.x <= hi.x + 0.5f && p.y >= lo.y - 0.5f &&
+                  p.y <= hi.y + 0.5f;
+            if (!inside)
+              continue;
+            // The tip: the vertex nearest the edge it points through.
+            float best = 1e9f;
+            for (const auto &p : t.v) {
+              const float e = dx < 0 ? p.x - lo.x : dx > 0 ? hi.x - p.x : dy < 0 ? p.y - lo.y : hi.y - p.y;
+              best = std::min(best, e);
+            }
+            const ImVec2 &a = t.v[0], &b = t.v[1], &c = t.v[2];
+            // Direction: the triangle's centroid sits on the opposite side of the tip.
+            const float cx = (a.x + b.x + c.x) / 3, cy = (a.y + b.y + c.y) / 3;
+            const bool dir = dx != 0 ? (dx < 0 ? best <= 2.0f && cx - lo.x < (hi.x - lo.x) * 0.5f
+                                               : best <= 2.0f && hi.x - cx < (hi.x - lo.x) * 0.5f)
+                                     : (dy < 0 ? best <= 2.0f && cy - lo.y < (hi.y - lo.y) * 0.5f
+                                               : best <= 2.0f && hi.y - cy < (hi.y - lo.y) * 0.5f);
+            if (dir)
+              ++found;
+          }
+          EOS_REQUIRE(found >= 1);
+        }
+      }
+      EOS_REQUIRE(triangles.size() == want);
+      ++shapes;
+    }
+  }
+  EOS_REQUIRE(shapes == modules.size() * 4);
+}
+
 void check_new_station_modal() {
   Fixture f(0);
   f.edit(setCash);
@@ -468,6 +590,7 @@ void check_next_quarter_and_tabs() {
 int main() {
   check_place_and_use();
   check_connection_triangles();
+  check_preview_geometry();
   check_new_station_modal();
   check_use_scopes();
   check_shift();

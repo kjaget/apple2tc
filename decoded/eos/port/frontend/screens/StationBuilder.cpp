@@ -239,7 +239,7 @@ void drawGrid(
         const auto &cell = cells[i];
         const bool selected = cell.anchor && *cell.anchor == ui.cell;
         ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(0, 0, 0, 0));
-        const bool pressed = imgui::selectable("cell:" + std::to_string(i), false);
+        const bool pressed = imgui::selectable("cell:" + std::to_string(i), false, ImVec2(cellPx, 0.0f));
         ImGui::PopStyleColor();
         const bool right = ImGui::IsItemClicked(ImGuiMouseButton_Right);
         const bool hovered = ImGui::IsItemHovered();

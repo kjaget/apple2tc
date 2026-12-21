@@ -41,8 +41,8 @@ bool button(const std::string &label, bool enabled, float width) {
   return pressed;
 }
 
-bool selectable(const std::string &label, bool selected) {
-  bool pressed = ImGui::Selectable(label.c_str(), selected);
+bool selectable(const std::string &label, bool selected, ImVec2 size) {
+  bool pressed = ImGui::Selectable(label.c_str(), selected, 0, size);
   recordLastItem(label, true);
   return pressed;
 }

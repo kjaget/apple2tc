@@ -21,7 +21,8 @@ void setRecorder(Recorder *recorder);
 
 // width 0 sizes the button to its label; otherwise it is exactly width pixels wide.
 bool button(const std::string &label, bool enabled = true, float width = 0.0f);
-bool selectable(const std::string &label, bool selected);
+// size.x 0 spans the available width (in a table cell that can exceed the column).
+bool selectable(const std::string &label, bool selected, ImVec2 size = ImVec2(0.0f, 0.0f));
 // One option of a 1-of-N choice: a radio button sized to its label. Returns true when pressed.
 // A disabled option is drawn greyed and is not clickable.
 bool radio(const std::string &label, bool active, bool enabled = true);
