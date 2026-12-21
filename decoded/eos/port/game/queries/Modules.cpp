@@ -13,6 +13,8 @@ using eos::game::construction::UseState;
 
 constexpr std::size_t kModuleTypes = 40;
 constexpr std::size_t kLastListedModule = 38; // construction.md R3: op 37 lists 0..38
+constexpr std::size_t kShortConnector = 7;
+constexpr std::size_t kLongConnector = 8;
 constexpr std::uint8_t kNoTechnology = 0xFF; // construction.md R3: tech index 255
 
 } // namespace
@@ -20,16 +22,16 @@ constexpr std::uint8_t kNoTechnology = 0xFF; // construction.md R3: tech index 2
 ModuleGroup moduleGroup(std::size_t module) {
   if (module == 9)
     return ModuleGroup::kEnergy;
+  if (module == kShortConnector || module == kLongConnector)
+    return ModuleGroup::kCore; // no role row; the manual's basic-station parts (HC1)
   const auto *row = eos::game::construction::find_module_role(module);
   if (row == nullptr)
     return ModuleGroup::kOther;
   switch (row->role) {
   case ModuleRole::kCommand:
-    return ModuleGroup::kCommand;
   case ModuleRole::kLogistics:
-    return ModuleGroup::kLogistics;
   case ModuleRole::kSupport:
-    return ModuleGroup::kSupport;
+    return ModuleGroup::kCore;
   case ModuleRole::kCargo:
     return ModuleGroup::kCargo;
   case ModuleRole::kCommerce:

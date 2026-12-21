@@ -195,9 +195,13 @@ void check_modules_and_activities() {
   const auto modules = q::catalogue(game, 0);
   EOS_REQUIRE(modules.size() == 40);
   EOS_REQUIRE(modules[0].id == 0 && modules[0].name == "Command" && modules[0].available);
-  EOS_REQUIRE(modules[0].group == q::ModuleGroup::kCommand);
-  EOS_REQUIRE(modules[1].group == q::ModuleGroup::kLogistics);
-  EOS_REQUIRE(modules[2].group == q::ModuleGroup::kSupport);
+  EOS_REQUIRE(modules[0].group == q::ModuleGroup::kCore);
+  EOS_REQUIRE(modules[1].group == q::ModuleGroup::kCore);
+  EOS_REQUIRE(modules[2].group == q::ModuleGroup::kCore);
+  // Core: Command, Logistics, Support (2-6, 38) and both connectors, in id order.
+  EOS_REQUIRE(modules[7].name == "Short Connector" && modules[7].group == q::ModuleGroup::kCore);
+  EOS_REQUIRE(modules[8].name == "Long Connector" && modules[8].group == q::ModuleGroup::kCore);
+  EOS_REQUIRE(modules[6].group == q::ModuleGroup::kCore);
   EOS_REQUIRE(modules[9].group == q::ModuleGroup::kEnergy && modules[9].name == "Solar Collector");
   EOS_REQUIRE(modules[9].price.ticks() == 600 && modules[9].tons == 4);
   EOS_REQUIRE(modules[9].baseCharge.ticks() == 200);
@@ -207,7 +211,7 @@ void check_modules_and_activities() {
   EOS_REQUIRE(modules[22].group == q::ModuleGroup::kShuttle);
   EOS_REQUIRE(modules[25].group == q::ModuleGroup::kFabrication);
   EOS_REQUIRE(modules[29].group == q::ModuleGroup::kCargo);
-  EOS_REQUIRE(modules[38].group == q::ModuleGroup::kSupport);
+  EOS_REQUIRE(modules[38].group == q::ModuleGroup::kCore);
   EOS_REQUIRE(modules[27].group == q::ModuleGroup::kOther);
   EOS_REQUIRE(!modules[39].available);
   EOS_REQUIRE(modules[3].life == 4 && modules[3].power == -5);

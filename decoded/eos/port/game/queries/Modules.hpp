@@ -13,17 +13,16 @@
 // Read side of the module list (op 37) and of a placed module (screen 47).
 namespace eos::game::queries {
 
-// The module groups of the Select A New Module list. Command, Logistics, Support,
-// Cargo and the commerce groups come from construction::kModuleRoleTable (role, and the
+// The module groups of the Select A New Module list. Core (Command, Logistics, the
+// support modules 2-6 and 38, and the Short and Long Connectors 7 and 8: the modules a
+// basic station is built from, manual-rules HC1), Cargo and the commerce groups come from construction::kModuleRoleTable (role, and the
 // class_group of the commerce rows: 1 Energy, 2 Comm, 3 Resource, 4 Shuttle,
 // 5 Fabrication). Solar Collector (9) has the commerce role and no class group in the
 // table; it is put in Energy because the Energy activity lists it (scenes-start.md
 // section 73: Energy Platform, Solar Collector; the technology record's linked
 // module types +$3C). Every other module is Other.
 enum class ModuleGroup : std::uint8_t {
-  kCommand,
-  kLogistics,
-  kSupport,
+  kCore,
   kEnergy,
   kComm,
   kResource,

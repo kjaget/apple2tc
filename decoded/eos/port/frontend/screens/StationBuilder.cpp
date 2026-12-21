@@ -49,12 +49,8 @@ std::string supportText(const char *name, const q::SupportLine &line) {
 
 const char *groupName(q::ModuleGroup group) {
   switch (group) {
-  case q::ModuleGroup::kCommand:
-    return "Command";
-  case q::ModuleGroup::kLogistics:
-    return "Logistics";
-  case q::ModuleGroup::kSupport:
-    return "Support";
+  case q::ModuleGroup::kCore:
+    return "Core";
   case q::ModuleGroup::kEnergy:
     return "Energy";
   case q::ModuleGroup::kComm:
