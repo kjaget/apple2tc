@@ -1254,14 +1254,16 @@ Decisions (all made by the user, 2026-12-21):
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after the answers to Q1-Q3 were folded in (D6, T20).
+Updated 2026-12-21, after wave 2 batch A (T5, T20 merged; T9 stopped: Q1).
 
-Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e; `run-checks.sh` 8
-passed, suite `Success!`.
-Next: launch wave 2 batch A: T5 (rerun), T20, T9; merge, suite; then batch B:
-T7, T8, T19 (T7 and T19 both append to `settle-scenarios.tsv` and
-`settlement-replay.tsv`: keep both tails, T7's first, and rerun
-`settle_capture.py` to prove the result); then wave 3 (T11).
+Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e, suite `Success!`;
+wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
+`Success!`.
+Next: act on the answer to Q1 (T9), then launch wave 2 batch B: T7, T8, T19
+(facts files are ready in `$WORK/facts`; T7 and T19 both append to
+`settle-scenarios.tsv` and `settlement-replay.tsv`: on the conflict keep both
+tails, T7's first, and rerun `settle_capture.py` with all cases to prove the
+result); then wave 3 (T11).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1270,13 +1272,33 @@ T7, T8, T19 (T7 and T19 both append to `settle-scenarios.tsv` and
 | T2 | merged | f9e23d0 | `settlement-detail.md`. No paging quirk. Op 59 is at `$DA2D` bank 2 (not `$DB52`), m 9-27 only (28 never refunded). Upkeep charges `+$20`, refunds with `+$24`. Step 15 zeroes all four players' ready stock first (D3 confirmed, checked by the coordinator). Kind-5 records are 16 bytes; slots 4-7 have no owner byte (3.5). `activities.md` R9 is wrong that op 67 purges flights (it only counts): T18 fixes it |
 | T3 | merged | 115344b | `opponents.md`, `computer-plans.tsv` (830 + 894 rows). 6 corrections to `turn.md` 4.2/4.7 (class byte is set by the op 41 redraw; `rand(100)` for research cells too): T18 applies them. A computer station's grid holds only anchor cells |
 | T4 | merged | bcaad6d | `structs.tsv`: 413 of 414 player bytes named, only `+$27` open; `$3E-$3F` no reader or writer. Ready stock and research overlap only for m 0-8, never accessed: T11 may use separate tables. `module_count_prev` has no accessor in the port |
-| T5 | rerun: capture by print | - | signature `$E100-$E102` = `20 33 E1` for part `$10` (part `$13`: `69 73 20`). Row capture address `$9D3C` (copy finished), not `$9D22`. Keys after `--restore` work with probe stamps from poll 414300 |
+| T5 | merged | 38bde0e | 4 cases, 2,653 rows. One run prints all points, equal to separate `--snapshot-at` dumps (plain-m00: 17 points, 383,381 bytes, 0 differences). s11 absent in `plain-m00` and `natural-x8713` (Sponsors off, step not called). Only `row:0` so far (no stations). Technology 0 is also in `$F400`, written back: poke both. Coordinator reran the script: byte-identical |
+| T20 | merged | afb36f0 | `mission-points.md` 6. `Planet::sites` = 14 `SiteEntries` (named fields), now saved. m06: 458 generator steps before `$EE06`, 120 in it, 740 in all. T15 rewrites the stale "not settled" text in the step 4 row; T18 sets `routines.tsv` and `labels.tsv` rows `ram:EE06` from `inferred` to `observed` |
+| T9 | stopped: Q1 | - | 40 fields, 36 have a widget; table in `$WORK/t9/operand-audit.md`; branch p12-t9 has no commit |
 | T6 | merged | 11d68ea, 5c65b4e | `Station` is named fields incl. `computer_plan`, `computer_build_step`, `crew`, `SupportTotals`; grid empty = `$64`. Port names go up to 9 characters, the original's field is 6 bytes at `+$00-$05`: T12's importer reads 6, exporter must not need more. The vector check now skips `station-fields`, `settlement-replay`, `settlement-known`, `flight-launch` `.tsv` (coordinator fix) |
-| T7-T9, T11-T20 | not started | - | |
+| T7, T8, T11-T19 | not started | - | |
 
-Worktrees: none. Scratch: `$WORK/facts/common.md` (memory limits, goes into
+Worktrees: none (T9 starts again from a new one). Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
 `$WORK/facts/t<n>.extra.md`), `$WORK/merge.sh <n>..` (cherry-pick, trailer),
 `$WORK/gapmerge.py <branch>` (row-wise resolution of a `port-gaps.md`
 conflict), `$WORK/suite.sh <name>` (full build, port checks, suite; 8G, -j6),
 `$WORK/t5/` (T5's test probes). At most 3 subagents at once.
+
+### Q1: T9 - four old setup commands have no widget: remove them?
+What happened: T9 found 40 operand fields; 36 have a widget. The other four
+belong to `ChooseTitle.choice`, `ChooseMission.mission`, `ChooseColor.color` and
+`ConfigurePlayer.setup`, the original's stepped setup. The New Game form sets
+the same values in one `SetupGame` command, so the player misses nothing. T9
+stopped because its task says to stop on any field without a widget.
+Evidence: `$WORK/t9/operand-audit.md`; `grep -rnE
+'ChooseTitle|ChooseMission|ChooseColor|ConfigurePlayer' decoded/eos/port` finds
+them only in `game/Game.hpp`, `game/Setup.cpp`, `game/Controller.{hpp,cpp}`: no
+screen and no check sends them (T9's report says checks use them; that is wrong).
+Options: a) Remove the four commands and what only they use (handlers, and
+phases or members if nothing else needs them), then T9 closes its two
+`port-gaps.md` rows with 36 fields. T9 becomes a sonnet task (it now edits game
+code). b) Keep them as unused code; T9 closes the rows and names the four as
+"values set through `SetupGame`". Later tasks do not depend on either.
+Recommendation: a. It is dead code that no check covers.
+Answer:
