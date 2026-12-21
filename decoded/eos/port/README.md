@@ -27,6 +27,12 @@ Build explicit targets, as above. A bare `ninja` builds everything at once,
 which is slow and can exhaust memory on a small machine. The application is
 `build/eos-modern`. Its first build compiles SDL3 (about 470 steps).
 
+The application asks for vsync and also caps its own frame rate at the
+display's refresh rate, because vsync is unavailable under WSL2/WSLg (Mesa's
+d3d12 driver), where an uncapped loop ran at ~500 frames/s and ended in a GPU
+timeout. Set `EOS_FRAME_STATS=1` to print the frame rate and draw size once a
+second.
+
 ## Directories
 
 * `CMakeLists.txt`: the `eos_port` project; the `eos-port-core`, `eos-frontend`,
