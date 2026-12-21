@@ -1,0 +1,138 @@
+// Top bar, tab bar and the bottom status line (P11 T9, 3.6 "Top bar").
+#include "TopBar.hpp"
+
+#include <string>
+
+#include "../../app/GameSession.hpp"
+#include "../../game/queries/Stations.hpp"
+#include "../../game/queries/TopBar.hpp"
+#include "../Format.hpp"
+#include "../imgui/Widgets.hpp"
+#include "imgui.h"
+
+namespace eos::frontend {
+
+namespace {
+
+namespace q = eos::game::queries;
+
+constexpr float kTopBarHeight = 84.0f;
+constexpr float kStatusHeight = 28.0f;
+constexpr ImGuiWindowFlags kFixedWindow = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+    ImGuiWindowFlags_NoBringToFrontOnFocus;
+
+struct TabEntry {
+  Tab tab;
+  const char *name;
+};
+
+constexpr TabEntry kTabs[] = {
+    {Tab::Stations, "Stations"},
+    {Tab::Balance, "Balance"},
+    {Tab::Commerce, "Commerce"},
+    {Tab::Research, "Research"},
+    {Tab::Probes, "Probes"},
+    {Tab::Standings, "Standings"},
+    {Tab::Shuttles, "Shuttles"}};
+
+// F1-F7 select tabs, Esc closes the top modal (3.5 keys).
+void handleKeys(const game::Game &game, UiState &ui) {
+  if (ImGui::GetIO().WantTextInput)
+    return;
+  if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    closeTopModal(ui);
+    return;
+  }
+  if (ui.modal != Modal::None)
+    return;
+  for (std::size_t function = 0; function < 7; ++function) {
+    if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(ImGuiKey_F1 + function), false))
+      selectTab(ui, function, game);
+  }
+}
+
+void drawPlayerSelector(const game::Game &game, UiState &ui, const q::TopBar &bar) {
+  const auto &setups = game.playerSetups();
+  const std::string current = ui.player < setups.size() ? setups[ui.player].name : std::string();
+  ImGui::SetNextItemWidth(160.0f);
+  if (ImGui::BeginCombo("##player", current.c_str())) {
+    for (const auto player : bar.humanPlayers) {
+      const bool selected = player == ui.player;
+      if (ImGui::Selectable(
+              (setups[player].name + "##player" + std::to_string(player)).c_str(), selected) &&
+          !selected) {
+        ui.player = player;
+        const auto owned = q::stations(game, player);
+        ui.station = owned.empty() ? 0 : owned.front().index;
+        ui.cell = 0;
+        ui.module.reset();
+      }
+    }
+    ImGui::EndCombo();
+  }
+}
+
+} // namespace
+
+void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
+  const ImGuiIO &io = ImGui::GetIO();
+  const auto bar = q::topBar(game, ui.player);
+  if (ui.tab == Tab::Shuttles && !bar.rules.shuttles)
+    ui.tab = Tab::Stations;
+  handleKeys(game, ui);
+
+  ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, kTopBarHeight));
+  ImGui::Begin("##topbar", nullptr, kFixedWindow);
+  ImGui::BeginDisabled(ui.modal != Modal::None);
+
+  imgui::text("Cash " + money(bar.cash) + " mcr (" + delta(bar.cashDelta) + ")");
+  ImGui::SameLine(0.0f, 24.0f);
+  imgui::text("It is now " + date(bar.date));
+  ImGui::SameLine(0.0f, 24.0f);
+  imgui::text(
+      bar.quarterLimit == 0
+          ? "Quarter " + std::to_string(bar.quarter)
+          : "Quarter " + std::to_string(bar.quarter) + " of " + std::to_string(bar.quarterLimit));
+  ImGui::SameLine(0.0f, 24.0f);
+  drawPlayerSelector(game, ui, bar);
+  ImGui::SameLine(0.0f, 24.0f);
+  if (imgui::button("News"))
+    ui.modal = Modal::News;
+  ImGui::SameLine();
+  if (imgui::button("Encyclopedia"))
+    ui.modal = Modal::Encyclopedia;
+  ImGui::SameLine();
+  if (imgui::button("Save Game"))
+    out.list.push_back(SaveRequested{});
+  ImGui::SameLine();
+  if (imgui::button("Next Quarter", bar.phase == game::Phase::kPlayerTurn))
+    out.list.push_back(nextQuarter());
+
+  for (const auto &entry : kTabs) {
+    if (entry.tab == Tab::Shuttles && !bar.rules.shuttles)
+      continue;
+    if (entry.tab != Tab::Stations)
+      ImGui::SameLine();
+    const bool active = ui.tab == entry.tab;
+    if (active)
+      ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+    if (imgui::button(entry.name))
+      ui.tab = entry.tab;
+    if (active)
+      ImGui::PopStyleColor();
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("F%d", static_cast<int>(entry.tab) + 1);
+  }
+  ImGui::EndDisabled();
+  ImGui::End();
+
+  ImGui::SetNextWindowPos(ImVec2(0.0f, io.DisplaySize.y - kStatusHeight));
+  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, kStatusHeight));
+  ImGui::Begin("##statusbar", nullptr, kFixedWindow);
+  imgui::text(ui.status.empty() ? std::string(" ") : ui.status);
+  ImGui::End();
+}
+
+} // namespace eos::frontend

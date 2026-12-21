@@ -1,0 +1,529 @@
+// F1 Stations: station list, grid, palette, inspector, New Station modal (P11 T9, 3.6).
+#include "StationBuilder.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "../../app/GameSession.hpp"
+#include "../../game/queries/Modules.hpp"
+#include "../../game/queries/NewStation.hpp"
+#include "../../game/queries/Probes.hpp"
+#include "../../game/queries/Stations.hpp"
+#include "../Format.hpp"
+#include "../imgui/Widgets.hpp"
+#include "StationPanel.hpp"
+#include "imgui.h"
+
+namespace eos::frontend {
+
+namespace {
+
+namespace q = eos::game::queries;
+using game::ShiftStation;
+using game::construction::Rotation;
+using game::construction::UseState;
+
+constexpr float kBarsHeight = 84.0f + 28.0f; // TopBar.cpp: top bar and status line
+constexpr ImGuiWindowFlags kFixedWindow = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+    ImGuiWindowFlags_NoBringToFrontOnFocus;
+
+const q::StationInfo *findStation(const std::vector<q::StationInfo> &list, std::size_t index) {
+  for (const auto &info : list) {
+    if (info.index == index)
+      return &info;
+  }
+  return nullptr;
+}
+
+std::string supportText(const char *name, const q::SupportLine &line) {
+  return std::string(name) + " " + std::to_string(line.have) + "/" + std::to_string(line.use);
+}
+
+const char *groupName(q::ModuleGroup group) {
+  switch (group) {
+  case q::ModuleGroup::kCommand:
+    return "Command";
+  case q::ModuleGroup::kLogistics:
+    return "Logistics";
+  case q::ModuleGroup::kSupport:
+    return "Support";
+  case q::ModuleGroup::kEnergy:
+    return "Energy";
+  case q::ModuleGroup::kComm:
+    return "Comm";
+  case q::ModuleGroup::kResource:
+    return "Resource";
+  case q::ModuleGroup::kShuttle:
+    return "Shuttle";
+  case q::ModuleGroup::kFabrication:
+    return "Fabrication";
+  case q::ModuleGroup::kCargo:
+    return "Cargo";
+  case q::ModuleGroup::kOther:
+    break;
+  }
+  return "Other";
+}
+
+// State 0 is named Support for the modules that offer only Support and Inactive.
+const char *useName(UseState use, bool supportModule = false) {
+  switch (use) {
+  case UseState::kResearch:
+    return supportModule ? "Support" : "Research";
+  case UseState::kCommerce:
+    return "Commerce";
+  case UseState::kInactive:
+    break;
+  }
+  return "Inactive";
+}
+
+const char *rotationName(Rotation rotation) {
+  switch (rotation) {
+  case Rotation::kZero:
+    return "0";
+  case Rotation::kQuarter:
+    return "90";
+  case Rotation::kHalf:
+    return "180";
+  case Rotation::kThreeQuarter:
+    break;
+  }
+  return "270";
+}
+
+void rotate(UiState &ui) {
+  ui.rotation = static_cast<Rotation>((static_cast<unsigned>(ui.rotation) + 1U) % 4U);
+}
+
+// Cell colours: Research, Commerce, Inactive, Support (a module with no use choice).
+ImU32 cellColour(const q::GridCell &cell, bool supportModule) {
+  if (!cell.module)
+    return IM_COL32(24, 28, 36, 255);
+  if (supportModule)
+    return IM_COL32(120, 110, 70, 255);
+  switch (cell.use) {
+  case UseState::kResearch:
+    return IM_COL32(50, 90, 160, 255);
+  case UseState::kCommerce:
+    return IM_COL32(40, 130, 90, 255);
+  case UseState::kInactive:
+    break;
+  }
+  return IM_COL32(85, 85, 95, 255);
+}
+
+// A module name that fits a cell: at most five characters.
+std::string shortName(const std::string &name) {
+  return name.size() <= 5 ? name : name.substr(0, 5);
+}
+
+void drawStationList(const game::Game &game, UiState &ui, const std::vector<q::StationInfo> &list) {
+  if (imgui::button("New Station"))
+    ui.modal = Modal::NewStation;
+  ImGui::BeginChild("##stationlist", ImVec2(0.0f, -150.0f), ImGuiChildFlags_Borders);
+  for (const auto &info : list) {
+    const std::string label = app::stationLabel(game, info.index) + "  " + info.className +
+        "###station:" + std::to_string(info.index);
+    if (imgui::selectable(label, info.index == ui.station) && info.index != ui.station) {
+      ui.station = info.index;
+      ui.cell = 0;
+      ui.module.reset();
+    }
+    ImGui::Indent();
+    ImGui::TextDisabled(
+        "%s / %s%s",
+        info.location.empty() ? "--" : info.location.c_str(),
+        info.planetName.c_str(),
+        info.complete ? "  complete" : "");
+    ImGui::TextDisabled(
+        "%s  %s  %s",
+        supportText("Life", info.life).c_str(),
+        supportText("GGym", info.galleyGym).c_str(),
+        supportText("Pwr", info.power).c_str());
+    ImGui::TextDisabled("Crew %zu", info.crew);
+    ImGui::Unindent();
+  }
+  ImGui::EndChild();
+  ImGui::TextUnformatted("Stations by class");
+  for (const auto &row : q::stationsByClass(game, ui.player)) {
+    if (row.count != 0)
+      imgui::valueRow(row.className, std::to_string(row.count));
+  }
+}
+
+void placeAt(
+    const game::Game &game,
+    UiState &ui,
+    Intents &out,
+    const std::vector<q::ModuleInfo> &modules,
+    std::size_t cell) {
+  if (!ui.module || *ui.module >= modules.size())
+    return;
+  const bool fromStock = modules[*ui.module].readyStock > 0;
+  add(out, place(ui.player, ui.station, cell / 12, cell % 12, *ui.module, ui.rotation, fromStock));
+  (void)game;
+  ui.cell = cell;
+}
+
+// The 12x12 grid: one `cell:<index>` selectable per cell, drawn over with the draw list.
+void drawGrid(
+    const game::Game &game,
+    UiState &ui,
+    Intents &out,
+    const std::vector<q::GridCell> &cells,
+    const std::vector<q::ModuleInfo> &modules,
+    float cellPx) {
+  const float lineHeight = ImGui::GetTextLineHeight();
+  const float spacingY = std::max(0.0f, cellPx - lineHeight);
+  // Selectable boxes extend by half the item spacing up and down; the cursor moves
+  // down by that half so a box is exactly the cell.
+  const float offsetY = std::floor(spacingY * 0.5f);
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, spacingY));
+  ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 0.0f));
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  if (ImGui::BeginTable("##grid", 12, ImGuiTableFlags_NoSavedSettings)) {
+    for (int c = 0; c < 12; ++c)
+      ImGui::TableSetupColumn(nullptr, ImGuiTableColumnFlags_WidthFixed, cellPx);
+    for (std::size_t row = 0; row < 12; ++row) {
+      ImGui::TableNextRow(ImGuiTableRowFlags_None, cellPx);
+      for (std::size_t column = 0; column < 12; ++column) {
+        ImGui::TableSetColumnIndex(static_cast<int>(column));
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + offsetY);
+        const std::size_t i = row * 12 + column;
+        const auto &cell = cells[i];
+        const bool selected = cell.anchor && *cell.anchor == ui.cell;
+        ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(0, 0, 0, 0));
+        const bool pressed = imgui::selectable("cell:" + std::to_string(i), false);
+        ImGui::PopStyleColor();
+        const bool right = ImGui::IsItemClicked(ImGuiMouseButton_Right);
+        const bool hovered = ImGui::IsItemHovered();
+        const ImVec2 lo = ImGui::GetItemRectMin();
+        const ImVec2 hi = ImGui::GetItemRectMax();
+        bool support = false;
+        if (cell.module) {
+          const auto placed = q::placedModule(game, ui.station, *cell.anchor);
+          support = placed && placed->allowedUses.size() != 3;
+        }
+        draw->AddRectFilled(
+            ImVec2(lo.x + 1, lo.y + 1), ImVec2(hi.x - 1, hi.y - 1), cellColour(cell, support));
+        if (cell.module && cell.anchor && *cell.anchor == i && *cell.module < modules.size()) {
+          draw->PushClipRect(lo, hi, true);
+          draw->AddText(
+              ImVec2(lo.x + 3, lo.y + 3),
+              IM_COL32(240, 240, 240, 255),
+              shortName(modules[*cell.module].name).c_str());
+          draw->PopClipRect();
+        }
+        if (selected)
+          draw->AddRect(lo, hi, IM_COL32(255, 255, 255, 255), 0.0f, 0, 2.0f);
+        else if (hovered)
+          draw->AddRect(lo, hi, IM_COL32(200, 200, 120, 255));
+        if (right) {
+          rotate(ui);
+        } else if (pressed) {
+          if (cell.module && cell.anchor) {
+            ui.cell = *cell.anchor;
+            ui.module = *cell.module;
+          } else {
+            placeAt(game, ui, out, modules, i);
+          }
+        }
+      }
+    }
+    ImGui::EndTable();
+  }
+  ImGui::PopStyleVar(2);
+}
+
+void shiftOnce(
+    const game::Game &game,
+    UiState &ui,
+    Intents &out,
+    ShiftStation::Direction direction) {
+  if (q::canShift(game, ui.station, direction))
+    add(out, Intent{shiftStation(ui.player, ui.station, direction)});
+}
+
+void drawShiftButtons(const game::Game &game, UiState &ui, Intents &out) {
+  struct Entry {
+    const char *label;
+    ShiftStation::Direction direction;
+  };
+  static const Entry entries[] = {
+      {"Shift Up", ShiftStation::Direction::kUp},
+      {"Shift Down", ShiftStation::Direction::kDown},
+      {"Shift Left", ShiftStation::Direction::kLeft},
+      {"Shift Right", ShiftStation::Direction::kRight}};
+  for (std::size_t i = 0; i < 4; ++i) {
+    if (i != 0)
+      ImGui::SameLine();
+    if (imgui::button(entries[i].label, q::canShift(game, ui.station, entries[i].direction)))
+      shiftOnce(game, ui, out, entries[i].direction);
+  }
+}
+
+void drawPalette(const std::vector<q::ModuleInfo> &modules, UiState &ui) {
+  for (int g = 0; g <= static_cast<int>(q::ModuleGroup::kOther); ++g) {
+    const auto group = static_cast<q::ModuleGroup>(g);
+    std::vector<const q::ModuleInfo *> members;
+    for (const auto &info : modules) {
+      if (info.group == group)
+        members.push_back(&info);
+    }
+    if (members.empty())
+      continue;
+    const std::string header = std::string(groupName(group)) + "###group:" + std::to_string(g);
+    if (!ImGui::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+      continue;
+    for (const auto *info : members) {
+      if (!info->available)
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+      if (imgui::selectable(info->name, ui.module && *ui.module == info->id))
+        ui.module = info->id;
+      if (!info->available) {
+        ImGui::PopStyleColor();
+        // The module's prerequisite (technology, letter, number) is not in ModuleInfo.
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Technology level not reached");
+      }
+    }
+  }
+}
+
+void drawInspector(
+    const game::Game &game,
+    UiState &ui,
+    Intents &out,
+    const std::vector<q::GridCell> &cells,
+    const std::vector<q::ModuleInfo> &modules) {
+  if (!ui.module || *ui.module >= modules.size()) {
+    imgui::text("Select a module");
+    return;
+  }
+  const auto &info = modules[*ui.module];
+  ImGui::TextUnformatted(info.name.c_str());
+  ImGui::TextDisabled(
+      "Crew %u  Life %d  GGym %d  Pwr %d  Tons %u",
+      static_cast<unsigned>(info.crew),
+      static_cast<int>(info.life),
+      static_cast<int>(info.galleyGym),
+      static_cast<int>(info.power),
+      static_cast<unsigned>(info.tons));
+  imgui::valueRow("Buy", money(info.price));
+  imgui::valueRow("To Operate", money(info.opCost));
+  imgui::valueRow("Base Charge", money(info.baseCharge));
+  imgui::valueRow("Ready on shuttles", std::to_string(info.readyStock));
+  ImGui::TextDisabled(info.readyStock > 0 ? "Place from shuttle stock" : "Placing buys the module");
+  if (!info.available)
+    imgui::notPorted("Needs");
+  imgui::text(std::string("Rotation ") + rotationName(ui.rotation));
+
+  // The placed module at ui.cell, when it is of this type.
+  if (ui.cell >= cells.size() || !cells[ui.cell].module || cells[ui.cell].anchor != ui.cell ||
+      *cells[ui.cell].module != info.id)
+    return;
+  const auto placed = q::placedModule(game, ui.station, ui.cell);
+  if (!placed)
+    return;
+  ImGui::Separator();
+  const bool supportModule = placed->allowedUses.size() == 2;
+  imgui::text(std::string("Placed, ") + useName(placed->use, supportModule));
+  if (placed->allowedUses.size() < 2)
+    return; // Command, Logistics and the like have no use choice
+  for (const auto use : placed->allowedUses) {
+    const bool chosen = ui.use == use;
+    if (chosen)
+      ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+    if (imgui::button(std::string("Use: ") + useName(use, supportModule)))
+      ui.use = use;
+    if (chosen)
+      ImGui::PopStyleColor();
+    ImGui::SameLine();
+  }
+  ImGui::NewLine();
+  struct Scope {
+    const char *label;
+    UseScope scope;
+    std::string caption;
+  };
+  const Scope scopes[] = {
+      {"Scope: module", UseScope::kModule, "This module"},
+      {"Scope: station", UseScope::kStation, "All " + info.name + " on this station"},
+      {"Scope: all stations", UseScope::kAllStations, "All " + info.name + " on all my stations"}};
+  for (const auto &scope : scopes) {
+    if (imgui::selectable(scope.label, ui.useScope == scope.scope))
+      ui.useScope = scope.scope;
+    ImGui::SameLine(150.0f);
+    imgui::text(scope.caption);
+  }
+  if (imgui::button("Apply")) {
+    std::vector<StationAnchor> holding;
+    if (ui.useScope == UseScope::kAllStations) {
+      for (const auto &held : q::stationsHolding(game, ui.player, info.id))
+        holding.push_back({held.station, held.anchor});
+    }
+    add(out, changeUse(ui.player, ui.station, ui.cell, ui.use, ui.useScope, holding));
+  }
+}
+
+void drawNewStationModal(const game::Game &game, UiState &ui, Intents &out) {
+  const ImGuiIO &io = ImGui::GetIO();
+  const auto offer = q::newStationOffer(game, ui.player);
+  // Planet names come from the probe targets (one row per body); a planet
+  // without a row is "Planet n".
+  std::map<std::size_t, std::string> planetNames;
+  for (const auto &target : q::launchTargets(game, ui.player))
+    planetNames[target.planet] = target.planetName;
+
+  ImGui::SetNextWindowPos(
+      ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
+      ImGuiCond_Always,
+      ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(620.0f, 460.0f));
+  ImGui::Begin(
+      "New Station##modal",
+      nullptr,
+      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+          ImGuiWindowFlags_NoSavedSettings);
+  ImGui::BeginChild("##locations", ImVec2(300.0f, -40.0f), ImGuiChildFlags_Borders);
+  std::size_t shownPlanet = 99;
+  bool open = false;
+  for (const auto &location : offer.locations) {
+    if (location.planet != shownPlanet) {
+      if (open)
+        ImGui::TreePop();
+      shownPlanet = location.planet;
+      const auto found = planetNames.find(location.planet);
+      const std::string name =
+          found != planetNames.end() ? found->second : "Planet " + std::to_string(location.planet);
+      open = ImGui::TreeNodeEx(
+          (name + "###planet:" + std::to_string(location.planet)).c_str(),
+          ImGuiTreeNodeFlags_DefaultOpen);
+    }
+    if (!open)
+      continue;
+    const auto found = planetNames.find(location.planet);
+    const std::string planet =
+        found != planetNames.end() ? found->second : "Planet " + std::to_string(location.planet);
+    const bool chosen =
+        ui.newStationPlanet == location.planet && ui.newStationBody == location.body;
+    ImGui::BeginDisabled(!location.allowed);
+    if (imgui::selectable(planet + " / " + location.name, chosen) && location.allowed) {
+      ui.newStationPlanet = location.planet;
+      ui.newStationBody = location.body;
+    }
+    ImGui::EndDisabled();
+    if (!location.allowed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+      ImGui::SetTooltip("%s", location.reason.c_str());
+  }
+  if (open)
+    ImGui::TreePop();
+  ImGui::EndChild();
+  ImGui::SameLine();
+  ImGui::BeginGroup();
+  imgui::valueRow("Licence cost", money(offer.licence));
+  imgui::valueRow(
+      "Slots used", std::to_string(offer.slotsUsed) + " of " + std::to_string(offer.slotsMax));
+  imgui::valueRow("Permits", std::to_string(offer.permits));
+  imgui::valueRow("Loans must be 0", offer.loansClear ? "yes" : "no");
+  if (!offer.canOpen)
+    imgui::text(offer.reason);
+  ImGui::EndGroup();
+
+  bool chosenAllowed = false;
+  for (const auto &location : offer.locations) {
+    if (location.allowed && location.planet == ui.newStationPlanet &&
+        location.body == ui.newStationBody)
+      chosenAllowed = true;
+  }
+  ImGui::SetCursorPosY(ImGui::GetWindowHeight() - 36.0f);
+  if (imgui::button("Open", offer.canOpen && chosenAllowed)) {
+    add(out, Intent{newStation(ui.player, ui.newStationPlanet, ui.newStationBody)});
+    ui.modal = Modal::None;
+  }
+  ImGui::SameLine();
+  if (imgui::button("Cancel"))
+    ui.modal = Modal::None;
+  ImGui::End();
+}
+
+} // namespace
+
+void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
+  const ImGuiIO &io = ImGui::GetIO();
+  const auto list = q::stations(game, ui.player);
+  if (!list.empty() && findStation(list, ui.station) == nullptr) {
+    ui.station = list.front().index;
+    ui.cell = 0;
+    ui.module.reset();
+  }
+  const auto modules = q::catalogue(game, ui.player);
+  const auto cells = list.empty() ? std::vector<q::GridCell>() : q::grid(game, ui.station);
+
+  ImGui::SetNextWindowPos(ImVec2(0.0f, 84.0f));
+  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, io.DisplaySize.y - kBarsHeight));
+  ImGui::Begin("##stations", nullptr, kFixedWindow);
+  const bool modalOpen = ui.modal != Modal::None;
+  ImGui::BeginDisabled(modalOpen);
+
+  const float width = ImGui::GetContentRegionAvail().x;
+  ImGui::BeginChild("##left", ImVec2(width * 0.27f, 0.0f));
+  drawStationList(game, ui, list);
+  ImGui::EndChild();
+  ImGui::SameLine();
+
+  ImGui::BeginChild("##centre", ImVec2(width * 0.43f, 0.0f));
+  const ImVec2 areaMin = ImGui::GetCursorScreenPos();
+  const ImVec2 areaMax(
+      areaMin.x + ImGui::GetContentRegionAvail().x, areaMin.y + ImGui::GetContentRegionAvail().y);
+  const bool areaHovered = ImGui::IsMouseHoveringRect(areaMin, areaMax);
+  if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+    ui.gridFocused = areaHovered;
+  if (cells.size() == 144) {
+    drawStationPanel(game, ui, out);
+    const float roomY = ImGui::GetContentRegionAvail().y - 70.0f;
+    const float cellPx =
+        std::clamp(std::min(ImGui::GetContentRegionAvail().x / 12.0f, roomY / 12.0f), 18.0f, 44.0f);
+    drawGrid(game, ui, out, cells, modules, cellPx);
+    drawShiftButtons(game, ui, out);
+    if (!modalOpen && (ui.gridFocused || areaHovered)) {
+      if (ImGui::IsKeyPressed(ImGuiKey_R, false))
+        rotate(ui);
+      if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+        shiftOnce(game, ui, out, ShiftStation::Direction::kUp);
+      if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+        shiftOnce(game, ui, out, ShiftStation::Direction::kDown);
+      if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow))
+        shiftOnce(game, ui, out, ShiftStation::Direction::kLeft);
+      if (ImGui::IsKeyPressed(ImGuiKey_RightArrow))
+        shiftOnce(game, ui, out, ShiftStation::Direction::kRight);
+    }
+  } else {
+    imgui::text("No station");
+  }
+  ImGui::EndChild();
+  ImGui::SameLine();
+
+  ImGui::BeginChild("##right", ImVec2(0.0f, 0.0f));
+  ImGui::BeginChild(
+      "##palette", ImVec2(0.0f, ImGui::GetContentRegionAvail().y * 0.4f), ImGuiChildFlags_Borders);
+  drawPalette(modules, ui);
+  ImGui::EndChild();
+  ImGui::BeginChild("##inspector", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+  drawInspector(game, ui, out, cells, modules);
+  ImGui::EndChild();
+  ImGui::EndChild();
+
+  ImGui::EndDisabled();
+  ImGui::End();
+
+  if (ui.modal == Modal::NewStation)
+    drawNewStationModal(game, ui, out);
+}
+
+} // namespace eos::frontend
