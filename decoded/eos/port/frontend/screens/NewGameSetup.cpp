@@ -1,7 +1,9 @@
 #include "NewGameSetup.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <string>
+#include <string_view>
 
 #include "../../data/generated/records.hpp"
 #include "../../game/queries/Texts.hpp"
@@ -114,24 +116,63 @@ void drawNewGameSetup(const game::Game &, UiState &ui, Intents &out) {
   ImGui::End();
 }
 
+namespace {
+
+constexpr const char *kBriefingTitle = "Message from EOS Central";
+// Gap kept between the modal and the display edges when the text is too wide.
+constexpr float kBriefingMargin = 32.0f;
+
+// The widest line of the letter and the mission briefing, in pixels.
+float widestBriefingLine(const game::Game &game) {
+  float widest = 0.0f;
+  const auto measure = [&widest](std::string_view line) {
+    const ImVec2 size = ImGui::CalcTextSize(line.data(), line.data() + line.size());
+    widest = std::max(widest, size.x);
+  };
+  for (const auto line : game::queries::briefingLetter())
+    measure(line);
+  for (const auto line : game::queries::missionBriefing(game.mission()))
+    measure(line);
+  return widest;
+}
+
+} // namespace
+
 void drawBriefingModal(const game::Game &game, UiState &ui) {
   if (ui.modal != Modal::Briefing)
     return;
+  const ImGuiStyle &style = ImGui::GetStyle();
   const ImVec2 display = ImGui::GetIO().DisplaySize;
+  // Width fits the widest line (the text has its own line breaks), but never
+  // below what the title and the Begin button need, and never past the display
+  // minus the margin. Text wider than that wraps.
+  const float pad = style.WindowPadding.x * 2.0f;
+  const float titleWidth = ImGui::CalcTextSize(kBriefingTitle).x + style.FramePadding.x * 2.0f;
+  const float buttonWidth = ImGui::CalcTextSize("Begin").x + style.FramePadding.x * 2.0f;
+  const float minWidth = std::max(titleWidth, buttonWidth) + pad;
+  const float maxWidth = display.x - 2.0f * kBriefingMargin;
+  const float textWidth = widestBriefingLine(game) + pad;
+  const bool wraps = textWidth > maxWidth;
+  const float width = wraps ? maxWidth : std::max(textWidth, minWidth);
+
   ImGui::SetNextWindowPos(
       ImVec2(display.x * 0.5f, display.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(display.x * 0.7f, display.y * 0.75f), ImGuiCond_Always);
+  ImGui::SetNextWindowSize(ImVec2(width, display.y * 0.75f), ImGuiCond_Always);
   ImGui::SetNextWindowFocus();
   ImGui::Begin(
-      "Message from EOS Central",
+      kBriefingTitle,
       nullptr,
       ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
           ImGuiWindowFlags_NoSavedSettings);
+  if (wraps)
+    ImGui::PushTextWrapPos(0.0f);
   for (const auto line : game::queries::briefingLetter())
     imgui::text(std::string(line));
   ImGui::Separator();
   for (const auto line : game::queries::missionBriefing(game.mission()))
     imgui::text(std::string(line));
+  if (wraps)
+    ImGui::PopTextWrapPos();
   ImGui::Separator();
   if (imgui::button("Begin"))
     ui.modal = Modal::None;
