@@ -2,8 +2,10 @@
 
 Status (2026-12-20): revised with the user's answers to D1-D8 and Q1-Q12
 (section 7), then with the user's review of the Commerce, Research, tech level
-and Shuttles screens (D9-D12). Open: Q13, Q14 (each has a default the tasks
-follow, so the coordinator may start; Q13 must be answered before wave 2).
+and Shuttles screens (D9-D12), then with the answers to Q13, Q14 and the new
+Stations requirements (use scopes, station location, advanced stations and
+Cargoliners: D13, D14, T22-T24). Open: Q15 (T19 and T23 follow its default,
+so the coordinator may start).
 
 The port in `decoded/eos/port/` draws through an Apple II host: a 40x24 text
 page, two hi-res pages, the keyboard latch and the speaker of `a2host`/`a2io`.
@@ -75,7 +77,8 @@ carries its content, already changed to match the game.
     "Down", "Down over 10%" (`strings.tsv` d1 T0B S0E; `activities.md` R6).
   * Commerce and research work per module type: charge per type per player
     (`Player::charges_1/_2`), research goal per type (`flags_opaque`). The
-    user fixes the Commerce and Research lists to 10 types (D9): ids 9 Solar
+    Commerce and Research lists start with 10 types and grow with the
+    player's technology levels (D9): at the start ids 9 Solar
     Collector, 11 Chemical Lab, 12 Space Telescope, 13 Weather Center, 14
     Computer Lab, 15 Communications, 17 Resource Platform, 21 Pharmaceutic
     Lab, 22 ShuttlePort, 26 Building Platform. Measured 2026-12-20: these
@@ -84,9 +87,9 @@ carries its content, already changed to match the game.
     `structs.tsv` module `tech_index`), so they are the types the original's
     module list (op 37, from module 9 on the charging and research screens)
     shows at the start of a game (`construction.md` R3; every player's level
-    number `+$34` is 0 at start). The code-read income rule covers more
-    types (m = 9..27, `turn.md` 4.3 step 8; use kind 2 for 9-26,
-    `construction.md` section 3 `$DA8A`): Q13.
+    number `+$34` is 0 at start). The income rule covers m = 9..27
+    (`turn.md` 4.3 step 8; use kind 2 for 9-26, `construction.md` section 3
+    `$DA8A`), so other types join the list as levels rise (Q13 answered).
   * Advertising (op 68, `activities.md` R10, HA7-HA10): reached from the
     Activities menu of the commerce view only (not from the research view),
     offered only when the Ads flag `$1A` is on. Seven kinds; the game's
@@ -113,6 +116,16 @@ carries its content, already changed to match the game.
     mission test (HS6). Measured in `records.hpp` `flags_1a`: Research `CC`
     (all off), Shuttle! `DF` (all on), the other five `EF` (Shuttles off,
     Sponsors and Ads on). D12.
+  * Module use (op 47, `construction.md` R4): Research / Commerce / Inactive
+    (support modules: Support / Inactive) for one module, and key G for every
+    module of the type on the station; nothing spans stations. The port has
+    both (`kChangeModuleUse`, `flag`). D13.
+  * Station location (`construction.md` R1, R6-R8, section 6; HC20-HC35):
+    a new station always opens in Low Earth orbit; advanced classes and
+    delivery are code-read; where advanced stations go, class-change limits
+    and the Cargoliner flight, arrival and refuelling are open. The port has
+    class recomputation and a `deliver` service but no class choice,
+    delivery command or Cargoliner. D14, T22-T24.
   * Probes: the original table is Probe / Dir / Planet / Orbit / ETA; "Dir" is
     the Director (owner). Launch costs 40.0.
   * Money is megacredits with one decimal (ticks of 0.1); the date is "It is
@@ -123,8 +136,8 @@ carries its content, already changed to match the game.
   * The game has, UI.md lacks: trading, shuttle flights and "ready on
     shuttles" stock, EOS News, station classes, saving.
   * UI.md has, the game lacks: Scrap Module, profit/power overlays, mission
-    weights, inbound probes. (UI.md's "max 10 commerce types" is kept as the
-    fixed list of D9, not as a cap the player fills.)
+    weights, inbound probes, "max 10 commerce types" (the 10 are only the
+    starting list of D9).
 * **Playtest (2026-12-20, `docs/plans/2026-12-20-eos-port-playtest.md`):**
   `eos-modern` cannot get from the Players menu into the turn screens; empty
   slots stay "New Player", humans become "Player N", computers "Apple N" by
@@ -151,20 +164,23 @@ carries its content, already changed to match the game.
 | T1 | Standalone port CMake project; vendor ImGui v1.93.1; headless harness, widgets | sonnet | - | 1 |
 | T4 | `kb/game-texts.tsv` (briefing, profiles, library texts, seasons) and `texts.hpp` | sonnet | - | 1 |
 | T5 | Game: `SetupGame`, empty slots, fixed rule flags with mission defaults, save version 3 | sonnet | - | 1 |
+| T22 | KB note: new-station location, advanced classes, delivery, Cargoliner flight (code reading, S1-S10) | sonnet | - | 1 |
 | T2 | Queries A: calendar, top bar, finance, trading, probes, shuttles, standings, news | sonnet | T1, T4, T5 | 2 |
-| T3 | Queries B: stations, grid, module catalogue, commerce, research, activities | sonnet | T1, T4, T5 | 2 |
+| T3 | Queries B: stations, grid, module catalogue, commerce and research lists by tech level, activities | sonnet | T1, T4, T5 | 2 |
 | T6 | Front-end core: `UiState`, intents, `GameSession` (bytes in, bytes out), format helpers | sonnet | T1, T5 | 2 |
 | T19 | Game: `NewStation` (licence, permit, location), `ShiftStation` and `Advertise` commands and their queries | sonnet | T1, T5 | 2 |
 | T8 | Title, New Game Setup, briefing and options modals | sonnet | wave 2 | 3 |
-| T9 | Top bar, tab bar, Station Builder with New Station and Shift | sonnet | wave 2 | 3 |
+| T9 | Top bar, tab bar, Station Builder with New Station (location), Shift, use scopes, basic station panel | sonnet | wave 2 | 3 |
 | T10 | Balance Sheet (income, bank, trading) | haiku | wave 2 | 3 |
 | T11 | Commerce with Advertise | haiku | wave 2 | 3 |
 | T12 | Research | haiku | wave 2 | 3 |
 | T13 | Probes and launch modal; Shuttles tab | haiku | wave 2 | 3 |
 | T14 | Standings, News and Mission End modals | haiku | wave 2 | 3 |
 | T15 | Encyclopedia modal | haiku | wave 2 | 3 |
+| T23 | Game: `ChooseClass`, `Deliver`, `LaunchCargoliner` (as far as T22 settles), `Advanced` query | sonnet | wave 2, T22 | 3 |
 | T16 | Native app: SDL3 + ImGui backends, file dialogs, hotkeys; scripted UI playthrough check | sonnet | wave 3 | 4 |
-| T17 | Delete the Apple II front end, old UI, `ports/`, old checks | haiku | T16 | 5 |
+| T24 | Station panel: class info, New Class, Deliver, Cargoliner launch | sonnet | T9, T23 | 4 |
+| T17 | Delete the Apple II front end, old UI, `ports/`, old checks | haiku | T16, T24 | 5 |
 | T20 | Cut the KB and disk inputs out of the port (generator, gate, data check) | sonnet | T17 | 6 |
 | T18 | Close: standalone configure, Debug and Release checks, README, playtest list | haiku | T20 | 7 |
 
@@ -172,7 +188,9 @@ T7 (sound) is dropped: the user moves graphics and sound to a later phase
 (Q8), and nothing in this phase needs sound. The app plays none.
 
 Waves run in parallel, one worktree per task, **at most 3 tasks at once**
-(memory, rule 9); waves 2 and 3 run in batches. The coordinator merges each
+(memory, rule 9); waves 1, 2 and 3 run in batches. In wave 2, T19 is in the
+first batch and T6 in a later one (T6 builds T19's command shapes; see
+section 7). The coordinator merges each
 wave, then runs one debug build of all port targets, `run-checks.sh` (all
 names), the section 8 merge (rule 12) and `tests/run-tests.sh` once.
 
@@ -180,10 +198,12 @@ Why these models. T0, T17 and T18 are commands and file lists fixed here:
 haiku. T10-T15 draw one screen each from a fixed content table (3.6), query
 headers (3.4) and widgets (3.3): haiku. T1, T6, T16 and T20 are build and
 design work inside sections 3.2-3.5 and 3.8 that needs judgement; T2, T3, T4,
-T5 and T19 read KB notes and give bytes and rules meaning with evidence; T8
-and T9 are the screens with real interaction design: sonnet. No task needs
-opus: the architecture is fixed here and the choices are the user's
-(section 7).
+T5, T19 and T23 read KB notes and give bytes and rules meaning with
+evidence; T8, T9 and T24 are the screens with real interaction design:
+sonnet. T22 reads 6502 code against ten fixed questions (S1-S10) and leaves
+what it cannot settle open: sonnet. No task needs opus: the questions are
+fixed here, an open answer only removes a feature from T23 and T24 (it does
+not change the plan), and the choices are the user's (section 7).
 
 ## 2. Rules (given to every subagent)
 
@@ -267,7 +287,8 @@ opus: the architecture is fixed here and the choices are the user's
   `external/SDL/` or a pinned fetch (D8).
 * `model/`, `state/`, `game/`, `services/`, `data/`: as now, plus
   `game/queries/` (3.4), `SetupGame` and `missionRuleDefaults` (T5),
-  `NewStation`, `ShiftStation` and `Advertise` (T19).
+  `NewStation`, `ShiftStation` and `Advertise` (T19), `ChooseClass`,
+  `Deliver`, `LaunchCargoliner` (T23).
 * `app/GameSession.{hpp,cpp}`: owns `game::Controller`; applies intents;
   `save() -> state::SaveResult` (bytes), `load(const state::Blob &)`. No
   file I/O, no ImGui, no SDL.
@@ -336,14 +357,15 @@ the minimum, a task may add fields with evidence.
 | `Probes` (T2) | `probes` -> rows `{number, owner, planet, body, quartersLeft}`; `launchTargets` -> `{planet, body, name, eta}`; `probePrice` |
 | `Shuttles` (T2) | `flights` -> `{index, vehicleName, flight, launchDate, freeTons, ownCargo}`; `readyStock` -> `{module, count}` |
 | `Standings` (T2) | `standings` -> per non-empty player `{name, colour, kind, tech, mission, total, winner}`; `missionGoal` -> `{name, techGoal, missionGoal, endDate}`; `news` -> lines of the last quarter (same source as `ui/Application.cpp:583-587` today) |
-| `Stations` (T3) | `stations(player)` -> `{index, className, planet, location, complete, life{have,use}, galleyGym{have,use}, power{have,use}, crew}`; `grid(station)` -> 144 cells `{module or none, anchor, use}`; `stationsByClass(player)` |
+| `Stations` (T3) | `stations(player)` -> `{index, className, planet, location, complete, life{have,use}, galleyGym{have,use}, power{have,use}, crew}`; `grid(station)` -> 144 cells `{module or none, anchor, use}`; `stationsByClass(player)`; `stationsHolding(player, module)` -> `{station, anchor}` per station of the player with at least one placed module of that type (anchor = the first such anchor cell), in slot order (for the all-stations use scope, D13) |
 | `Modules` (T3) | `catalogue(player)` -> 40 `{id, name, group, available, price, opCost, baseCharge, crew, life, galleyGym, power, tons, readyStock}`; groups from `construction::kModuleRoleTable` (Command, Logistics, Support, Energy, Comm, Resource, Shuttle, Fabrication, Cargo, Other); `placedModule(station, cell)` -> `{anchor, id, use, allowedUses[]}` |
-| `Commerce` (T3) | `kCommerceModuleTypes` = `{9, 11, 12, 13, 14, 15, 17, 21, 22, 26}` (D9; one constant, used by `Research` too); `commerceRows(player)` -> exactly one row per id of `kCommerceModuleTypes`, in that order, also when the player has none `{id, name, count (in commerce, may be 0), usePercent opt, charge, chargedLast, opCostEach, totalOp, expect opt, receive opt, profit opt}` |
-| `Research` (T3) | `researchRows(player)` -> exactly one row per id of `kCommerceModuleTypes`, in that order `{id, name, count (in research, may be 0), opCostEach, totalOp, enhancements opt, breakthroughs opt, goal, sponsored opt}` |
+| `Commerce` (T3) | `commerceModuleTypes(player)` -> the ids m in 9..27 whose technology need the player meets (the module list rule R3, through `ConstructionService::technology_available`), plus any id in 9..27 of which the player has a placed module, in id order; at the start exactly `{9, 11, 12, 13, 14, 15, 17, 21, 22, 26}` (D9); used by `Research` too. `commerceRows(player)` -> exactly one row per id of `commerceModuleTypes(player)`, in that order, also when the player has none `{id, name, count (in commerce, may be 0), usePercent opt, charge, chargedLast, opCostEach, totalOp, expect opt, receive opt, profit opt}` |
+| `Research` (T3) | `researchRows(player)` -> exactly one row per id of `commerceModuleTypes(player)`, in that order `{id, name, count (in research, may be 0), opCostEach, totalOp, enhancements opt, breakthroughs opt, goal, sponsored opt}` |
 | `Activities` (T3) | `activities(player)` -> 16 `{index, name, demand, change, bucket (UpOver10, UpOrEven, Down, DownOver10), levelLetter, levelProgress, techPointsPerLevel opt, modules[]}`; `levelLetter` is the stored byte as a `char`, not clamped (E and above are possible, D11); `levelProgress` is `+$34+p` |
 | `Texts` (T3) | `missionProfile(mission)`, `missionBriefing(mission)`, `briefingLetter()`, `libraryText(kind, index)` |
 | `Advertising` (T19) | `adOffers(player)` -> `{enabled (Ads flag on and a player turn), cash, offers[7] {kind 0-6, price (kind+1) x 10.0, affordable}}`; no names (the screen's names are design text, 3.6) |
-| `NewStation` (T19) | `newStationOffer(player)` -> `{licence, slotsUsed, slotsMax, permits, loansClear, canOpen, reason, locations[] {planet, location, name, allowed, reason}}`; `canShift(station, direction)` -> bool (the edge row or column in that direction is empty) |
+| `NewStation` (T19) | `newStationOffer(player)` -> `{licence, slotsUsed, slotsMax, permits, loansClear, canOpen, reason, locations[] {planet, body, name, allowed, reason}}` (every planet and body of the planet records; `allowed` per D14: only Earth / Low Earth until T23 widens it); `canShift(station, direction)` -> bool (the edge row or column in that direction is empty) |
+| `Advanced` (T23) | `classInfo(station)` -> `{classCode, className, complete, startDate, location{planet, body, name}, fuel opt, fuelCost opt, cargo[4] {module, delivered, needed}, ore opt, classChoices[] {code, name, allowed, reason}, deliverable[] {module, readyStock, price}, cargoliner opt {state (docked, in flight), destinations[] {planet, body, name, allowed, reason, eta opt}, arrival opt}}`; a part that T22 leaves unsettled is an empty optional or `allowed = false` with reason "not ported" |
 
 ### 3.5 Front end: state, intents, transitions, keys (T6 writes)
 
@@ -360,8 +382,17 @@ the minimum, a task may add fields with evidence.
   game::SetupGame, SaveRequested, LoadRequested, RestartMission, BackToTitle,
   Quit>`; `struct Intents { std::vector<Intent> list; }`. Helpers:
   `bankPreset(op, fraction, bank)` (25%, 50%, max of the operation's limit),
-  `place`, `changeUse`, `newStation`, `shiftStation`, `advertise`, `launchProbe`, `setCharge`,
-  `setGoal`, `trade` build the commands.
+  `place`, `changeUse(player, station, cell, use, scope)`, `newStation`,
+  `shiftStation`, `advertise`, `launchProbe`, `setCharge`, `setGoal`, `trade`
+  build the commands. `changeUse` scope (D13): `kModule` -> one
+  `kChangeModuleUse` with `flag` false; `kStation` -> one with `flag` true
+  (the original's key G); `kAllStations` -> one `flag`-true command per
+  `{station, anchor}` pair the caller passes (the screen passes
+  `queries::stationsHolding(player, module)`), so `Intents` needs no query. T24 adds `chooseClass`,
+  `deliver`, `launchCargoliner` for the T23 commands. `GameSession` applies
+  every intent of the list in order and keeps going after a refusal; the
+  status line names the stations that refused ("Not changed on E 102:
+  <reason>").
 * Saves (D4). Suffix `.eos`; dialog filter "Earth Orbit Stations saved game
   (*.eos)". `SaveRequested`/`LoadRequested` are handled by the host
   (`frontend/host/FileDialogs`): it opens the native dialog, then writes
@@ -416,7 +447,8 @@ Changes against UI.md are marked **chg**. Every `--` is drawn with
   Ads, fixed for the whole game (**chg** text says so); choosing a mission
   sets the three boxes to `missionRuleDefaults(mission)` (D12: Shuttles on
   only for Shuttle!, Sponsors and Ads off only for Research); the player may
-  change them before Start (Q14). Mission combo: the 7
+  change them until Start; after Start they are fixed (D12, no in-game
+  toggle). Mission combo: the 7
   missions in menu order Research, Dry Dock, Shuttle!, Mars Rescue, Lunar Base,
   Space Colony, Search Life = records 0-6 (`ui-routes.tsv`
   `choose-mission:0..6`); under it the mission profile text (**chg** replaces
@@ -435,9 +467,22 @@ Changes against UI.md are marked **chg**. Every `--` is drawn with
   "Launch New Station"); per station: class name, "<location> / <planet>",
   complete, Life / Galley-Gym / Power have and using, crew (**chg** no
   Net/qtr); under the list, stations by class. New Station modal: location tree
-  planet -> locations (disallowed ones greyed with the reason), Licence cost,
-  slots used n of 32, permits, "loans must be 0", Open (disabled with the
-  reason when `canOpen` is false). Centre: 12x12 grid drawn with the draw
+  planet -> bodies from `newStationOffer.locations` (the player picks one;
+  disallowed ones greyed with the reason; D14: the original opens every new
+  station in Low Earth orbit, so only Earth / Low Earth is allowed until
+  T23 and Q15 widen it), Licence cost, slots used n of 32, permits, "loans
+  must be 0", Open (disabled with the reason when `canOpen` is false).
+  **Station panel** (above the grid, from `classInfo`, T24): the original's
+  class information (op 42): name, class, start date, "Orbiting: <body> /
+  <planet>", crew, and the progress line of an advanced class (cargo
+  delivered of needed per cargo module, ore, fuel); **New Class** combo from
+  `classChoices` (Free Form, Class 2, the earned classes, the advanced
+  classes, Cargoliner when offered; disallowed greyed with the reason);
+  **Deliver** for a selected cargo module of `deliverable` (price or ready
+  stock shown); for a Cargoliner: fuel, a destination tree planet -> bodies
+  with fuel cost and ETA, **Launch** (disabled with the reason), and "In
+  flight, arrives <date>" while flying. Every part T22 leaves unsettled is
+  drawn disabled with `notPorted` (**chg** added screen part, D14). Centre: 12x12 grid drawn with the draw
   list; cell colour by use (Research, Commerce, Inactive, Support), module
   short name in the cell; left click places the selected palette module at the
   cell with the current rotation, or selects a placed module; right click or R
@@ -451,8 +496,9 @@ Changes against UI.md are marked **chg**. Every `--` is drawn with
   greyed with the prerequisite; inspector: name, crew, Life/GGym/Pwr, tons,
   Buy, To Operate, Base Charge, Ready on shuttles, "Place from shuttle stock";
   for a placed module: Use [Research | Commerce | Inactive] (or the uses the
-  game allows), "Apply to all of this type on this station" (**chg** game
-  scope is one station). **chg** no Scrap Module, no Power/Profit overlays.
+  game allows) and a scope choice [This module | All <name> on this station |
+  All <name> on all my stations] (D13; the second is the original's key G,
+  the third is **chg** added), then Apply. **chg** no Scrap Module, no Power/Profit overlays.
 * **F2 Balance Sheet.** Part 1 Income Summary: the 10 rows of `Finance`, `--`
   where not ported. Part 2 EOS Bank: Cash On Hand, Savings (7% per quarter)
   with next-quarter interest, Loans (10% per quarter) with interest, Loan Limit
@@ -461,12 +507,16 @@ Changes against UI.md are marked **chg**. Every `--` is drawn with
   quarter, mcr). Part 3 Trading (**chg** added): partner combo; Trade Cash,
   Trade Module (ready-stock module), Trade Technology (activity with a higher
   level than the partner's).
-* **F3 Commerce.** Part 1: header "Commerce module types" (**chg** a fixed
-  list, D9). Exactly 10 rows, one per `kCommerceModuleTypes` id in id order
-  (Solar Collector, Chemical Lab, Space Telescope, Weather Center, Computer
-  Lab, Communications, Resource Platform, Pharmaceutic Lab, ShuttlePort,
-  Building Platform; names from the query, i.e. the game's records), also
-  when In Commerce is 0. Columns Module, In Commerce, % Use (last qtr),
+* **F3 Commerce.** Part 1: header "Commerce module types: n" (D9). One row
+  per id of `commerceModuleTypes(player)` in id order, also when In Commerce
+  is 0: at the start the 10 rows Solar Collector, Chemical Lab, Space
+  Telescope, Weather Center, Computer Lab, Communications, Resource
+  Platform, Pharmaceutic Lab, ShuttlePort, Building Platform (names from the
+  query, i.e. the game's records); a type joins the list when the player's
+  technology level allows it (the original's module list rule). The table
+  scrolls vertically with a frozen header row when it is taller than its
+  region (`ImGuiTableFlags_ScrollY`, a fixed outer height, rows through
+  `ImGuiListClipper` so rows out of view are not submitted). Columns Module, In Commerce, % Use (last qtr),
   Charging with [-1.0] [-0.1] [+0.1] [+1.0], Charged (last qtr), To Operate,
   Total Op, Expect, Receive, Profit. Part 2: 16 activities in a 4x4 grid
   with Demand (one decimal) and change; colours: Up over 10% green, Up or
@@ -480,8 +530,9 @@ Changes against UI.md are marked **chg**. Every `--` is drawn with
   `adOffers` (10.0 ... 70.0); entries not `affordable` greyed; button
   "Advertise" buys the selected kind for the selected activity. Not in F4.
 * **F4 Research.** Part 1: header "Modules in research: n" (**chg** no VP
-  estimate, no % Use). The same 10 rows as F3 (D9), also when In Research
-  is 0. Columns Module, In Research, To Operate, Total Op,
+  estimate, no % Use). The same rows as F3 (`commerceModuleTypes`, D9),
+  also when In Research is 0, in the same vertically scrolling table with a
+  frozen header. Columns Module, In Research, To Operate, Total Op,
   Enhancements and Breakthroughs last quarter, Goal [Enhncmnts | Breakthrus],
   Sponsored. Part 2: 16 activities in a 4x4 grid with the active player's
   level as letter and progress, e.g. "B 37" with a bar; the letter is shown
@@ -540,6 +591,20 @@ kGameTexts` in file order.
 | `kb/ui-routes.tsv` read by the data check | `checks/data_parity.cpp:286` | the route part goes with `ui_routes.hpp` (T17); any other KB read is replaced by the manifest | T17, T20 |
 | SDL3 (new) | T16 | `$PORT/external/SDL/` or pinned fetch (D8), built static | T16 |
 | KB references in evidence comments | many files | stay as text; see Q12 | - |
+
+### 3.9 `kb/notes/stations-advanced.md` (T22 writes; T23 reads)
+
+A KB note in the form of `kb/notes/construction.md`: a status line; `## 1.
+Summary`; `## 2. Answers`, a table `| id | question | answer | confidence |
+evidence |` with one row per question S1-S10 of T22 (confidence `observed`,
+`inferred` or `open`; evidence a `view.py dis --image <image> [--bank n]
+--from A --to B` command, a scene or a `file:line`); `## 3. Rules`, numbered
+`R1`, `R2`, ... in the style of `construction.md` section 4, each naming the
+command it would become in the port (`ChooseClass`, `Deliver`,
+`LaunchCargoliner`, `NewStation` location) and its refusal cases with the
+original's message; `## 4. Manual rows`, one line per HC id it settles, as
+`HCnn | new status | evidence` (a later task copies them into
+`manual-rules.md`); `## 5. Open`. No other KB file changes.
 
 ## 4. Tasks
 
@@ -661,6 +726,59 @@ are rejected; a save/load round trip in memory keeps flags and kinds;
 **Commit:** the files above; `eos: one-step setup with empty slots and rule
 flags (P11 T5)`.
 
+### T22 (sonnet): station location, advanced classes and Cargoliners (KB note)
+
+**Reads:** section 3.9; `$KB/README.md`; `$KB/notes/construction.md`
+sections 1, 4 (R1, R5-R8) and 6; `$KB/notes/scenes-construction.md`
+sections 35, 40, 42; `$KB/notes/scenes-activities.md` section 36;
+`$KB/notes/scenes-start.md` sections 31, 76; `$KB/notes/activities.md`
+section 4 (the probe launch and world menu rules); `$KB/notes/turn.md`
+section 4.3 steps 2, 3, 14; `$KB/notes/manual-rules.md` rows HC20-HC36,
+HA22, HA23; `--help` of `tools/re/view.py`, `scenelog.py`, `records.py`.
+Images: `ls /home/ubuntu/eos/p*-work/work/<image>.ram` (the image names in
+`construction.md` section 1 and its routine rows); symbols
+`/home/ubuntu/eos/p7-work/t10/syms/<image>.txt` where present; decoded scene
+logs `/home/ubuntu/eos/p8-work/t9/dec/*.tsv`.
+
+Answer each question by reading code (and scene logs where they exist). Do
+not run the emulator; a question that needs a run stays `open` with the run
+it needs.
+
+* S1. New station location: what `$D29C-$D2E5` (op 40) writes to `$F46F`
+  and `$F470`; is there any path that opens a station elsewhere?
+* S2. Class choice (op 35 `$AE30`, `$AFFF`): the items of both pages (the
+  "Advanced.." page included), the condition for each, the class codes
+  through `$9220`, and what `$AFFF` writes (`$AE16[class]` to `$F470`, 2 to
+  `$F46F`?). Read `$AE16` in every image that holds it and give the values.
+* S3. Does an advanced station get a destination chosen by the player (op
+  36 after 35? which `$60`)? Where do settlement classes go (HC30)?
+* S4. When is a class change refused (after a delivery, when complete:
+  HC29)?
+* S5. Delivery target and place (R7, HC28): the location test at
+  `$E1FB-$E209`; is Low Earth special?
+* S6. Cargoliner (HC20): the offer condition and what choosing it writes.
+* S7. Cargoliner flight: which menu item or op starts it; how the
+  destination is chosen; the fuel cost (`$E054`, `$E056`, 2 for a moon),
+  the gravity-well test, what `$E62D` does, the flight time and `$F46E`.
+* S8. Arrival and return (HC33-HC35): which quarter code moves a
+  Cargoliner, what happens to its cargo, and whether it becomes Class 2 at
+  Earth.
+* S9. Refuelling (HC31, HC32; `turn.md` 4.3 step 3).
+* S10. What op 42 shows for each class (the progress line fields), for the
+  screen.
+
+1. Write `$KB/notes/stations-advanced.md` per 3.9, one answer row per
+   question, `open` where the code read does not settle it.
+2. Check: every `inferred` or `observed` row has a `view.py dis` command or
+   scene reference that you ran; rerun two of them, chosen with
+   `python3 -c "import random; random.seed(22); print(random.sample(range(1, 11), 2))"`,
+   and confirm the cited addresses.
+
+**Checks:** `git diff --check`. Counts: questions answered `observed` /
+`inferred` / `open`; rules R written; HC rows settled. **Commit:**
+`$KB/notes/stations-advanced.md`; `eos: KB note on station location,
+advanced classes and Cargoliners (P11 T22)`.
+
 ### T2 (sonnet): queries A
 
 **Reads:** section 3.4; `$PORT/game/Game.hpp`, `GameConstants.hpp`,
@@ -717,26 +835,30 @@ flags (P11 T5)`.
    step `$EB64` adds to it with no compare against D (`EC24-EC2C`), so return
    the stored byte.
 2. Write `Stations`, `Modules`, `Commerce`, `Research`, `Activities`, `Texts`
-   of 3.4. `kCommerceModuleTypes` is the user's fixed list (ids 9 Solar
-   Collector, 11 Chemical Lab, 12 Space Telescope, 13 Weather Center, 14
-   Computer Lab, 15 Communications, 17 Resource Platform, 21 Pharmaceutic
-   Lab, 22 ShuttlePort, 26 Building Platform); its evidence comment: the
-   module records 9-28 with `tech_index` FF (no technology need), i.e. the
-   types the original's module list offers at the start (`construction.md`
-   R3). Rows for both screens come from this constant only. Allowed uses for a placed module: from `construction.md`; if the
+   of 3.4. `commerceModuleTypes(player)` = ids 9..27 for which
+   `ConstructionService::technology_available` holds with the player's
+   letter (`+$30+p`) and number (`+$34+p`) of the module's technology
+   (tech index FF: always), plus any id 9..27 the player has placed (a
+   traded or delivered module whose level the player lacks), in id order
+   (`construction.md` R3, the op 37
+   list; ids 28-38 are left out: Dry Dock and the cargo modules have no
+   commerce or research tables, `activities.md` section 3). At the start
+   this is ids 9, 11, 12, 13, 14, 15, 17, 21, 22, 26. Rows for both screens
+   come from this function only; no fixed list in code. Allowed uses for a placed module: from `construction.md`; if the
    notes do not say, allow all three and report it.
 3. Check `checks/q_stations.cpp`: from SetupGame, run the placements of
    `checks/flows/02-use.pkeys` through `Controller`; `grid` shows the anchors
    at the same cells; demand of all 16 activities is 200.0 at start (HA1)
-   with bucket UpOrEven; module 0 is available. `commerceRows` and
-   `researchRows` each have exactly 10 rows with the ids of
-   `kCommerceModuleTypes` in order; the set of module ids 9-28 whose record
-   has `tech_index` FF equals `kCommerceModuleTypes`; after placing a Solar
-   Collector (9) and setting it to Commerce through `Controller`, row 9 has
-   count 1 and the others 0; every `levelLetter` at start is `A`. Report
-   whether the port lets a player put a module of a type outside the list
-   into Commerce or Research (for example a type with a technology need, once
-   Trade Technology has raised the level): input for Q13.
+   with bucket UpOrEven; module 0 is available. At the start
+   `commerceModuleTypes` is exactly {9, 11, 12, 13, 14, 15, 17, 21, 22, 26}
+   and `commerceRows`, `researchRows` have those 10 rows in order; in a
+   state where player 0's Energy number (`+$34+0` of technology 0) is set to
+   50 by the check, player 0 gets 11 rows with Energy Platform (10) second
+   and player 1 still 10; with player 0's Transport letter set to `B`,
+   SpaceTug (23) joins. After placing a Solar Collector (9) and setting it
+   to Commerce through `Controller`, row 9 has count 1 and the others 0;
+   `stationsHolding(0, 9)` has that station and anchor; every `levelLetter`
+   at start is `A`.
 
 **Checks:** `run-checks.sh cmake-build-debug queries model rules flow vector`.
 **Commit:** `model/RecordTypes.hpp`, `game/queries/{Stations,Modules,Commerce,Research,Activities,Texts}.*`,
@@ -756,15 +878,23 @@ behaviour); `game/Controller.hpp`, `game/Game.hpp`; `state/State.hpp`
    Setup / Gameplay moves; the setup form defaults of 3.6. The three rule
    boxes of the form take `game::missionRuleDefaults(mission)` (T5) when the
    form opens and whenever its mission changes (a UiState helper
-   `setMission(ui, mission)`); the player may change them afterwards.
-3. Check `checks/q_session.cpp` (no ImGui): Title -> NewGameSetup -> SetupGame
+   `setMission(ui, mission)`); the player may change them afterwards and
+   until Start. After Start nothing in `UiState` or `Intents` can change
+   them (no toggle intent exists).
+3. `GameSession::apply(const Intents &)` applies every intent in order and
+   continues after a refusal; it returns one `Outcome` per intent, and the
+   status line names each refused station (3.5).
+4. Check `checks/q_session.cpp` (no ImGui): Title -> NewGameSetup -> SetupGame
    -> Gameplay with modal Briefing; a deposit accepted; a withdraw larger than
    savings rejected with a non-empty status; Next Quarter opens News;
    `save()` bytes loaded into a fresh session give the same checkpoint bytes;
    loading 10 garbage bytes fails and leaves the state unchanged;
    `bankPreset` 25% of 100.0 cash is 25.0; a new form has mission 0 and all
    three rule boxes off; `setMission(ui, 2)` turns all three on;
-   `setMission(ui, 1)` gives Shuttles off, Sponsors and Ads on.
+   `setMission(ui, 1)` gives Shuttles off, Sponsors and Ads on;
+   `changeUse` gives 1 command with `flag` false for `kModule`, 1 with
+   `flag` true for `kStation`, and one per pair for `kAllStations`; a list
+   of two commands whose first is refused still applies the second.
 
 **Checks:** `run-checks.sh cmake-build-debug queries ui`.
 **Commit:** the files above and `checks/q_session.cpp`; `eos: front-end state,
@@ -788,11 +918,17 @@ section 4.3 steps 2, 6, 7; `$KB/notes/data.md` (planet location slots);
 1. Find the evidence for each rule before coding it: licence 250.0
    (`kStationLicenceTicks`) with the first slot free; loans must be 0; permit
    count `$920C` (starts at 1, +1 per TransBase); at most 32 stations per
-   player (slot base 0/32/64/96); which locations a player may choose (planet
-   and location slot; outer planets). If any of these has no evidence, stop
-   and report what is missing; do not guess.
-2. Add `LegalActionKind::kNewStation` (or a `NewStation` command) with
-   planet and location; it creates the station record in the next free slot
+   player (slot base 0/32/64/96). If any of these has no evidence, stop and
+   report what is missing; do not guess. Location: the original opens every
+   new station at planet 2 (Earth), body 0 (Low Earth): `$F46F = 2` at
+   `$D29C-$D2E5` (`construction.md` R1) and op 42 shows "Orbiting: Low Earth
+   / Earth Sys" for a new station (`scenes-construction.md` 42, observed).
+   So the command takes a planet and body but accepts only Earth / Low Earth
+   now (reason for the others: "New stations open in Low Earth orbit");
+   keep the test in one function `newStationLocationAllowed` that T23 may
+   widen. Do not look for other location rules (T22 does).
+2. Add `struct NewStation { std::size_t player, planet, body; }` to
+   `game::Command` (this shape is fixed: T6 builds it); it creates the station record in the next free slot
    of the player as `initializeStations` does, sets owner, planet and
    location, takes the licence and a permit, and fails with the state
    unchanged otherwise. Use `ConstructionService::select_station` if it fits.
@@ -825,7 +961,10 @@ section 4.3 steps 2, 6, 7; `$KB/notes/data.md` (planet location slots);
 6. Write `game/queries/Advertising.{hpp,cpp}` per 3.4 (`adOffers`).
 7. Check `checks/q_new_station.cpp`: first new station with cash 300.0 and no
    loans succeeds and costs what the rule says; with a loan it fails; with no
-   permit it fails; the 33rd fails; the new station accepts a module placement.
+   permit it fails; the 33rd fails; the new station accepts a module placement;
+   it is at Earth / Low Earth; the same command for Mars / Phobos is refused
+   with the state unchanged; `newStationOffer.locations` lists every body of
+   the 9 planet records with only Earth / Low Earth allowed.
 8. Check `checks/q_shift_station.cpp`: from the placements of
    `checks/flows/02-use.pkeys`, shift right succeeds and every anchor moves by
    one column; `canShift` agrees with the command in all four directions;
@@ -876,7 +1015,7 @@ screen files and the check; `eos: title and new-game setup screens (P11 T8)`.
 `frontend/imgui/*.hpp`;
 `game/queries/{TopBar,Stations,Modules,NewStation,Calendar}.hpp`;
 `app/GameSession.hpp`; `checks/q_stations.cpp`, `checks/q_new_station.cpp`,
-`checks/q_shift_station.cpp`.
+`checks/q_shift_station.cpp`; `game/queries/Commerce.hpp`, `Research.hpp`.
 
 1. `frontend/screens/TopBar.cpp` (top bar, tab bar with the Shuttles tab only
    when `topBar.rules.shuttles`, bottom status line; Save Game emits
@@ -884,18 +1023,34 @@ screen files and the check; `eos: title and new-game setup screens (P11 T8)`.
    Station modal and the four Shift buttons (labels `Shift Up`, `Shift Down`,
    `Shift Left`, `Shift Right`; disabled by `canShift`; arrow keys do the same
    while `ui.gridFocused`). Grid cells are `eos::imgui::selectable`s labelled
-   `cell:<index>`.
+   `cell:<index>`. The inspector's use control: buttons `Use: Research`,
+   `Use: Commerce`, `Use: Inactive` (only the uses the module allows), scope
+   selectables `Scope: module`, `Scope: station`, `Scope: all stations`
+   (labels with the module name are drawn as text), button `Apply`, built
+   with `Intents::changeUse` (3.5; for all stations pass
+   `stationsHolding`). Also `screens/StationPanel.{hpp,cpp}`:
+   `drawStationPanel(game, ui, out)` above the grid, for now name, class,
+   start date, "Orbiting: <body> / <planet>" and crew from `stations`; T24
+   replaces its body.
 2. Check `checks/ui_stations.cpp`: select module 0, click `cell:52`; the grid
    query shows module 0 there; select it and click Commerce for a commerce
-   module placed the same way; the use changes; New Station, pick an allowed
-   location, Open: `stations` has one more row; click Shift Right: the module
+   module placed the same way; the use changes; New Station: Mars / Phobos
+   is drawn greyed and a click on it changes nothing; pick Earth / Low
+   Earth, Open: `stations` has one more row, at Low Earth. Use scopes, on a
+   station A with three Solar Collectors and a station B with one, all
+   Inactive and with enough support (place Command, Logistics, Station
+   Power first): `Scope: module` + `Use: Commerce` changes 1 in A;
+   `Scope: station` the other 2 in A and none in B; `Scope: all stations`
+   with `Use: Research` changes all 4 (counts from `commerceRows`,
+   `researchRows`); click Shift Right: the module
    is at `cell:53`; with a module in the right-hand column, Shift Right is
    disabled and a click changes nothing; Next Quarter opens News. With the
    Research defaults (Shuttles off) no "Shuttles" tab is drawn and F7 leaves
    the tab unchanged; in a game set up with Shuttles on the tab is drawn.
 
 **Checks:** `run-checks.sh cmake-build-debug ui queries`. **Commit:** the
-screen files and the check; `eos: top bar and station builder (P11 T9)`.
+screen files (with `StationPanel.*`) and the check; `eos: top bar and
+station builder (P11 T9)`.
 
 ### T10-T15 (haiku): gameplay screens
 
@@ -906,8 +1061,8 @@ screen files and the check; `eos: top bar and station builder (P11 T9)`.
 | Task | Files | 3.6 part | Queries | Check clicks (each must change the named query) |
 | --- | --- | --- | --- | --- |
 | T10 | `screens/BalanceSheet.cpp`, `checks/ui_balance.cpp` | F2 | Finance, Trading | 50% deposit then Deposit -> `bank.savings`; Borrow 10.0 -> `bank.loans` |
-| T11 | `screens/Commerce.cpp`, `checks/ui_commerce.cpp` | F3 | Commerce, Activities, Advertising, TopBar | game with Ads on; 10 rows drawn (Solar Collector .. Building Platform); `+1.0` on a commerce row -> `charge` +10 ticks; a grid tile -> detail shows its name; select Television, click Advertise -> `topBar.cash` 50.0 lower; in a game with Ads off "Advertise" is not drawn |
-| T12 | `screens/Research.cpp`, `checks/ui_research.cpp` | F4 | Research, Activities | 10 rows drawn; `Breakthrus` on a research row -> `goal` |
+| T11 | `screens/Commerce.cpp`, `checks/ui_commerce.cpp` | F3 | Commerce, Activities, Advertising, TopBar | game with Ads on; 10 rows drawn (Solar Collector .. Building Platform); with player 0's Energy number set to 50 in the state, 11 rows, Energy Platform drawn; with 11 rows and a display height at which the table region holds fewer rows (report the height) the last row is not `drawn` and is `drawn` after the check scrolls the table to its end (`ImGui::SetScrollY` inside the table, or a `UiState` scroll request); `+1.0` on a commerce row -> `charge` +10 ticks; a grid tile -> detail shows its name; select Television, click Advertise -> `topBar.cash` 50.0 lower; in a game with Ads off "Advertise" is not drawn |
+| T12 | `screens/Research.cpp`, `checks/ui_research.cpp` | F4 | Research, Activities | 10 rows drawn, 11 with Energy number 50 as in T11; `Breakthrus` on a research row -> `goal` |
 | T13 | `screens/Probes.cpp`, `screens/Shuttles.cpp`, `checks/ui_probes.cpp` | F5, F7 | Probes, Shuttles, Calendar | game with Shuttles on; Launch Probe, Earth / The Moon, Launch -> one more `probes` row; Load Module on the first flight -> `ownCargo` |
 | T14 | `screens/Standings.cpp`, `checks/ui_standings.cpp` | F6, modals News and MissionEnd | Standings, Activities, Calendar | 16 rows drawn; MissionEnd drawn when the phase is mission end (Research mission: Next Quarter until then, at most 12 times) |
 | T15 | `screens/Encyclopedia.cpp`, `checks/ui_encyclopedia.cpp` | Encyclopedia | Texts, Modules, Activities | each of the 5 topics opens; search "Mars" keeps the Planets topic with Mars |
@@ -925,6 +1080,52 @@ Steps for each task:
 
 **Checks:** `run-checks.sh cmake-build-debug ui`. **Commit:** the files of
 your row; `eos: <screen> screen (P11 T<n>)`.
+
+### T23 (sonnet): advanced station, delivery and Cargoliner commands
+
+**Reads:** sections 3.4 (`Advanced`, `NewStation` rows), 3.9;
+`$KB/notes/stations-advanced.md`; `$KB/notes/construction.md` section 4
+(R5-R8); `$PORT/game/Game.hpp`, `Controller.*`, `Turn.cpp`;
+`game/construction/Construction.{hpp,cpp}` (`deliver`,
+`DeliverCargoCommand`, `calculate_class`); `game/queries/NewStation.*`,
+`Stations.hpp`; `model/RecordTypes.hpp` (`Station`); `state/State.hpp`;
+`game/settlement/Settlement.hpp`.
+
+1. Port only the rules of `stations-advanced.md` and `construction.md` R6-R8
+   whose confidence is `observed` or `inferred`. A rule that is `open` is not
+   ported: its query part is empty or `allowed = false` with reason "not
+   ported", and it is a not-ported line (rule 12). If the note contradicts
+   the port's existing `deliver` or `calculate_class`, stop and report.
+2. Commands, shapes fixed (T24 builds them): `struct ChooseClass {
+   std::size_t player, station; std::uint8_t classCode; }` (R6, S2-S4);
+   `struct Deliver { std::size_t player, station, module; bool
+   fromReadyStock; }` (R7, S5; through `ConstructionService::deliver`; the
+   target station search of R7); `struct LaunchCargoliner { std::size_t
+   player, station, planet, body; }` (S7), added only when S7 is not
+   `open`. Each is refused with the state unchanged and the original's
+   message as the reason ("Bad Cargo for <class>", "Couldn't find that
+   station in orbit", "Trapped in Gravity Well", ...).
+3. Quarter-end movement of a Cargoliner (S8) only when S8 is not `open`,
+   as a separate function called from the settlement step that T22 names;
+   do not port the colony supply chain (settlement step 3 stays blocked).
+4. `newStationLocationAllowed` (T19): widen it only if S1 shows another
+   creation location; Q15 (b) is not done here.
+5. `game/queries/Advanced.{hpp,cpp}` per 3.4.
+6. Check `checks/q_advanced.cpp`: a station with Command and Logistics has
+   Class 2 among `classChoices`; Space Hospital is offered or refused as
+   R6/S2 say; with Space Hospital chosen, Deliver of module 27 from cash
+   adds 1 to the counter and takes its price; the 12th completes the station
+   (R7, HC21) and the 13th is refused; a Settlement Life module is refused
+   with "Bad Cargo"; Cargoliner is offered only with a Propulsion Unit placed
+   and a completed Dry Dock (R6); if `LaunchCargoliner` exists: a launch
+   with too little fuel is refused, a valid one takes the fuel cost of the
+   `$E056` table and arrives as S8 says after NextQuarter. Every refusal
+   leaves the checkpoint bytes unchanged.
+
+**Checks:** `run-checks.sh cmake-build-debug queries model rules flow vector
+playable-rules`. Counts: rules ported, rules left open. **Commit:** the files
+above, `game/queries/Advanced.*`, `checks/q_advanced.cpp`; `eos: advanced
+stations, delivery and Cargoliner commands (P11 T23)`.
 
 ### T16 (sonnet): the native app (SDL3)
 
@@ -968,6 +1169,30 @@ your row; `eos: <screen> screen (P11 T<n>)`.
 queries`. **Commit:** `frontend/host/*`, `$PORT/CMakeLists.txt`, SDL files if
 vendored, `checks/ui_playthrough.cpp`; `eos: native SDL3 Dear ImGui app (P11
 T16)`.
+
+### T24 (sonnet): station panel for advanced stations and Cargoliners
+
+**Reads:** sections 3.3, 3.5, 3.6 (F1 Stations); `frontend/*.hpp`;
+`frontend/imgui/*.hpp`; `frontend/screens/StationPanel.*`,
+`StationBuilder.cpp` (the call of `drawStationPanel` only);
+`game/queries/Advanced.hpp`, `Stations.hpp`, `Modules.hpp`;
+`app/GameSession.hpp`; `checks/q_advanced.cpp`, `checks/ui_stations.cpp`.
+
+1. Add `chooseClass`, `deliver`, `launchCargoliner` (the last only if T23
+   added the command) to `frontend/Intents.*`.
+2. Replace the body of `drawStationPanel` with the Station panel of 3.6
+   (labels `New Class`, `Deliver`, `Launch`; destination entries
+   `dest:<planet>:<body>`); every empty optional through `notPorted`.
+3. Check `checks/ui_advanced.cpp`: the New Class combo lists
+   `classChoices`; choose Space Hospital (if offered) -> `classInfo.className`
+   changes; select a Space Hospital module, click `Deliver` -> the progress
+   line shows 1 of 12; the Cargoliner part is drawn, or `--` when T23 left
+   it out.
+
+**Checks:** `run-checks.sh cmake-build-debug ui queries`. **Commit:**
+`frontend/Intents.*`, `frontend/screens/StationPanel.cpp`,
+`checks/ui_advanced.cpp`; `eos: station panel for advanced stations (P11
+T24)`.
 
 ### T17 (haiku): delete the Apple II front end
 
@@ -1046,11 +1271,19 @@ and gate to the KB (P11 T20)`.
   least one action and sees the game change through a query; the `ui` checks
   link no SDL.
 * `ui_playthrough` reaches MissionEnd from Title with no ImGui assert.
-* F3 and F4 list exactly the 10 types of `kCommerceModuleTypes` (T3, T11,
-  T12 checks); Advertise is drawn and charges 10.0-70.0 only with the Ads
+* F3 and F4 list `commerceModuleTypes`: the 10 starting types, more as
+  technology levels allow, in a vertically scrolling table (T3, T11, T12
+  checks); Advertise is drawn and charges 10.0-70.0 only with the Ads
   flag on (T19, T11); the Shuttles tab and F7 exist only with the Shuttles
   flag on, whose default comes from the mission (T5, T6, T9); a level letter
   is shown as stored, not clamped (T3).
+* A module's use can be set for the module, its station, or all the
+  player's stations (T6, T9 checks); New Station offers a location tree
+  with only the evidenced locations enabled (T19, T9).
+* `stations-advanced.md` answers S1-S10 or marks them open (T22); every
+  advanced-station or Cargoliner action it settles is a command with a check
+  (T23) and a panel control (T24); every one it leaves open is drawn
+  disabled with `--` and has a section 8 row.
 * `frontend/` contains no game rule (T10-T15 reports: no computed values).
 * Section 8 lists every `--` shown and every rule a task could not port.
 * `tests/run-tests.sh` passes at each wave end.
@@ -1063,12 +1296,16 @@ and gate to the KB (P11 T20)`.
   screen of a computer player's stations, as the original showed them being
   built. Later phase.
 * **Porting the blocked settlement rules** (section 8). Screens show `--`.
-* **Station classes chosen by the player, adding players after setup.**
+* **Adding players after setup.**
+* **Advanced-station and Cargoliner rules that T22 leaves open**, and the
+  colony supply chain (settlement step 3, blocked): drawn disabled, listed in
+  section 8, for a later phase with a run of the original.
 * **What an ad does to the market.** T19 ports the purchase (cash and the
   `+$38` bytes); the use-percent step that reads those bytes is blocked
   (section 8), so an ad changes nothing else yet.
 * **Changing the rule flags during a game** (the original's Goodies toggles,
-  HS6): flags stay fixed at setup (Q3, Q14).
+  HS6): flags stay fixed for the whole game once it starts (Q3, Q14
+  answered).
 * **The `imgui_impl_sdlgpu3` renderer**: OpenGL 3 first (D8).
 * **A headless replay of the native window.** `ui_playthrough` drives the same
   screens without a GPU; pixel hashes are not checked.
@@ -1140,15 +1377,22 @@ User answers of 2026-12-20:
 
 User review of 2026-12-20 (Commerce, Research, tech level, Shuttles):
 
-* **D9. Commerce and Research list 10 module types.** Ids 9 Solar Collector,
-  11 Chemical Lab, 12 Space Telescope, 13 Weather Center, 14 Computer Lab, 15
-  Communications, 17 Resource Platform, 21 Pharmaceutic Lab, 22 ShuttlePort,
-  26 Building Platform (the game's names; the user's short forms map one to
-  one). One constant `kCommerceModuleTypes` (T3) feeds F3 and F4; every row
-  is shown, also at count 0. Verified: the set equals the types 9-28 with no
-  technology need (`records.hpp` module records, `tech_index` FF), which is
-  what the original's module list shows at a game's start (`construction.md`
-  R3). Not verified: that only these earn commerce income (Q13).
+* **D9 (Q13 answered: the original's rule).** F3 and F4 show one row per
+  id of `commerceModuleTypes(player)`: the types 9..27 whose technology need
+  the player meets (the op 37 module-list rule, `construction.md` R3), plus
+  any type 9..27 the player has placed, in id order, every row also at count
+  0. At the start that is ids 9 Solar Collector, 11 Chemical Lab, 12 Space
+  Telescope, 13 Weather Center, 14 Computer Lab, 15 Communications, 17
+  Resource Platform, 21 Pharmaceutic Lab, 22 ShuttlePort, 26 Building
+  Platform (verified: the types 9-28 with `tech_index` FF in `records.hpp`;
+  every level number `+$34` is 0 at start). Then, e.g., Energy Platform,
+  Deep Space Relay, Forestry Lab, Agriculture Lab, Biology Lab join at A 50
+  in their technology; SpaceTug, Space Alloys Lab, Fabrication Lab at B;
+  Space Hospital at B 50. Why 9..27: the income step runs for m = 9..27
+  (`turn.md` 4.3 step 8) and all of them have a base charge; the original's
+  op 37 list on these screens also shows 28-38 (Dry Dock and cargo modules,
+  no commerce or research tables): left out (**chg**). The tables scroll
+  vertically with a frozen header (3.6).
 * **D10. Advertise on F3.** In the activity detail of F3 only (the original
   offers it from the commerce Activities view, not from research: op 38
   `$60 != $53`, HA10), and only with the Ads flag. Seven entries with full
@@ -1168,37 +1412,58 @@ User review of 2026-12-20 (Commerce, Research, tech level, Shuttles):
   (inferred); no recording has reached E (not observed). In this phase the
   port's settlement does not raise letters (`kTechnologyLevels` placeholder),
   so only a technology gift can change them.
-* **D12. Shuttles follow the mission through the Shuttles flag.** The
-  original gates the Shuttles menu entry on `$16`, whose start value is the
-  mission header bit (on only in Shuttle!); Sponsors and Ads likewise (off
-  only in Research). `missionRuleDefaults` (T5) gives these defaults; the
-  setup form applies them when a mission is chosen (T6, T8); the tab bar and
-  F7 show Shuttles only when the flag is on (T9). The F-key order is
-  unchanged (Shuttles is last, so hiding it moves no other key).
+* **D12 (Q14 answered). Rule flags: mission defaults, the player's choice at
+  setup, then fixed.** The original gates the Shuttles menu entry on `$16`,
+  whose start value is the mission header bit (`flags_1a`: Research all off,
+  Shuttle! all on, the other five Shuttles off with Sponsors and Ads on);
+  its Goodies can flip the flags at any time (HS6), which the port does not
+  copy. `missionRuleDefaults` (T5) gives the defaults; the setup form sets
+  the three boxes from it whenever a mission is chosen and the player may
+  change them until Start (T6, T8); after Start no intent or command changes
+  them (T5 stores them only in `SetupGame`, T6 has no toggle intent). The
+  tab bar and F7 show Shuttles only when the flag is on (T9); the F-key order
+  is unchanged (Shuttles is last).
+* **D13. Use scopes on the Stations screen.** The inspector sets Research,
+  Commerce or Inactive for (a) the selected module, (b) every module of its
+  type on this station, (c) every module of its type on all the player's
+  stations. The original offers (a) and (b): op 47 "Use for:" and key G,
+  which repeats the change for every cell of the type in the current
+  station until one fails (`construction.md` R4, HC9). (c) is **chg**, a UI
+  convenience with no command of its own: the front end sends one (b)
+  command per station from `stationsHolding` (3.4, 3.5), so the game rules
+  (Command and Logistics placed, support supply >= demand, R4) apply per
+  station; a station that refuses is named in the status line and the others
+  keep their change. Note: the port's (b) is all-or-nothing per station
+  (`Turn.cpp:308-316` writes the station back only on success), where the
+  original's key G keeps the changes made before the first failure; this
+  plan does not change that (section 8 row).
+* **D14. New Station location, advanced stations and Cargoliners.** The
+  original opens every new station in Low Earth orbit (`$F46F = 2`,
+  `construction.md` R1; op 42 shows "Orbiting: Low Earth / Earth Sys",
+  observed). Other places come from an advanced class (HC30: `$AFFF` stores
+  `$AE16[class]` and 2, values 0 in the image read) or from a Cargoliner
+  flight (fuel table `$E056`, `$E62D`; HC31-HC35 open). The class choice
+  (R6) and delivery (R7) are code-read; the location rules, class-change
+  limits and the whole Cargoliner flight are not (`construction.md`
+  section 6). So: the New Station modal has the location chooser, with only
+  Earth / Low Earth enabled (T19); T22 answers S1-S10 in a KB note; T23 ports
+  what T22 settles (class choice, delivery, launch, arrival) and leaves the
+  rest disabled and listed; T24 draws the panel. Q15 asks whether the port
+  should allow other creation locations anyway.
 
 Open:
 
-* **Q13. The commerce list: fixed 10, or the original's rule?** Evidence
-  against "only these 10 earn": the income step runs for m = 9..27 over the
-  technologies whose module list holds m (`turn.md` 4.3 step 8), all of 9-27
-  have a base charge (`records.hpp`), and the use kind marks 9-26 as
-  commerce/research (`construction.md` section 3 `$DA8A`). The original's
-  list (op 37 from module 9) grows as technology levels rise (Energy
-  Platform, Deep Space Relay, Forestry, Agriculture, Biology Lab need A 50;
-  SpaceTug, Space Alloys, Fabrication need B; Space Hospital, Dry Dock B 50).
-  (a) Fixed 10 as asked (the tasks do this now); (b) the original's rule:
-  types 9-27 the player's levels allow (the same 10 at the start), plus any
-  type the player owns. Recommend (b); it changes only `commerceRows` and
-  `researchRows` in T3 and the row count in the T3, T11, T12 checks. T3
-  reports whether the port can already put a type outside the 10 into use
-  (then (a) hides a module the player pays for). Answer before wave 2.
-* **Q14. May the player change the rule flags at setup?** The original lets
-  the player flip Shuttles, Sponsors and Ads in Goodies at any time in any
-  mission (HS6); this plan fixes them at setup (Q3) with mission defaults
-  (D12). (a) Defaults plus free choice at setup (the tasks do this now); (b)
-  flags locked to the mission (no boxes); (c) toggles during the game as in
-  the original (a later phase: `kLoadMission` and the sponsor step would
-  then see a flag change mid-game). Recommend (a).
+* **Q15. New Station anywhere?** The original has no creation location but
+  Low Earth (D14). (a) Follow the original: the chooser shows every body,
+  only Low Earth enabled, the others with the reason "New stations open in
+  Low Earth orbit" (the tasks do this now); (b) a port convenience like
+  Shift: allow any body (or any body of the inner planets) at creation, at
+  the same licence and permit cost; this skips the Cargoliner trips the
+  missions are built around (Lunar Base, Mars Rescue, Space Colony), so the
+  missions get easier; (c) as (a) now, decide after T22. Recommend (c).
+
+Answered in this revision: Q13 (D9, the original's rule), Q14 (D12,
+defaults then free choice at setup, fixed after Start).
 
 Not settled:
 
@@ -1220,9 +1485,12 @@ Not settled:
 * Turning the Sponsors flag off skips random draws, so some expected
   checkpoints change (T5 reports which).
 * T6 (wave 2) writes the `Intents` helpers `newStation`, `shiftStation` and
-  `advertise` for commands that T19 adds in the same wave. The coordinator
-  either gives T6 the command shapes of T19 steps 3 and 5 (fixed there) or
-  merges T19 before T6 starts.
+  `advertise` for commands that T19 adds in the same wave. The shapes are
+  fixed in T19 steps 2, 3 and 5; the coordinator puts T19 in the first batch
+  of wave 2 and T6 in a later one, after merging T19. The T23 commands get
+  their helpers from T24 (wave 4), so no other wave has this problem.
+* How much of S1-S10 T22 can settle by reading code; T23 and T24 shrink to
+  what it settles.
 
 ## 8. Not-ported values (results; tasks add rows)
 
@@ -1239,4 +1507,6 @@ from the research for this plan:
 | Research, Standings | level progress, Tech points | `kTechnologyLevels` (placeholder) | `turn.md` 4.3 step 10 | plan |
 | Standings | Mission points | `kMissionPoints`, `kStationBonuses` (blocked) | `turn.md` 4.4 | plan |
 | Research | Sponsored | `kSponsors` (placeholder) | `manual-rules.md` HA18; `turn.md` 4.3 step 11 | plan |
+| Stations | use change for a whole station keeps no partial result | the original's key G keeps the changes made before the first failure (R4); the port's `kChangeModuleUse` with `flag` is all-or-nothing | `construction.md` R4; `Turn.cpp:308-316` | plan |
+| Stations | colony supply, ore, Cargoliner refuelling at a Fuel Depot | settlement step 3 (blocked) | `turn.md` 4.3 step 3; `port-gaps.md` | plan |
 | Commerce | effect of an ad | the `+$38` ad bytes feed use percent (`kUsePercent`, blocked); the purchase itself is ported (T19) | `activities.md` R10; `turn.md` 4.3 steps 6-7; `manual-rules.md` HA7-HA9 | plan |
