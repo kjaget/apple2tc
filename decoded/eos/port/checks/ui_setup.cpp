@@ -118,6 +118,17 @@ void check_start_and_briefing() {
     EOS_REQUIRE(r.gui.drawn(std::string(eos::data::kGameStates[m].mission.name_text)));
   EOS_REQUIRE(r.gui.drawn("Research") && r.gui.drawn("Dry Dock") && r.gui.drawn("Shuttle!"));
 
+  // The section headings are headings, not choices: no clickable item has their label, and
+  // "Mission" lines up with "Players" (no indent).
+  {
+    ImVec2 players_lo, players_hi, mission_lo, mission_hi;
+    EOS_REQUIRE(r.gui.drawn("Mission") && !r.gui.click("Mission"));
+    EOS_REQUIRE(!r.gui.click("Players"));
+    EOS_REQUIRE(r.gui.bounds("Players", players_lo, players_hi));
+    EOS_REQUIRE(r.gui.bounds("Mission", mission_lo, mission_hi));
+    EOS_REQUIRE(std::fabs(mission_lo.x - players_lo.x) < 1.0f);
+  }
+
   // The mission list sits inside the window's content region (padding from the left edge)
   // and lines up with the other left-pane headings.
   {

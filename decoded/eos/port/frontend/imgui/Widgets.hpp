@@ -30,6 +30,8 @@ bool radio(const std::string &label, bool active, bool enabled = true);
 // (text before "##") is the tooltip; the full label identifies the widget.
 bool swatch(const std::string &label, ImU32 colour, bool chosen);
 void text(const std::string &label);
+// A section heading: text in the heading colour, never a selectable item.
+void heading(const std::string &label);
 // Like text, but wraps at the right edge of the current window or child.
 void wrappedText(const std::string &label);
 void valueRow(const std::string &label, const std::string &value);

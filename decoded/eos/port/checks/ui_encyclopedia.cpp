@@ -1,7 +1,10 @@
 // Checks the Encyclopedia modal (P11 T15, 3.6 "Encyclopedia"), headless.
+#include <cmath>
 #include <cstddef>
 #include <string>
 #include <vector>
+
+#include "imgui.h"
 
 #include "../app/GameSession.hpp"
 #include "../data/generated/records.hpp"
@@ -145,6 +148,41 @@ int main() {
     f.frame();
     EOS_REQUIRE(!f.headless.drawn("Mars"));
     EOS_REQUIRE(!f.headless.drawn(std::string(orbit.front())));
+  }
+
+  // Long texts wrap inside the detail pane: the widest mission briefing line (about 560 px,
+  // the pane is about 350 px) takes several lines and stays left of the pane's right edge.
+  {
+    Fixture f(720);
+    EOS_REQUIRE(f.click("Missions"));
+    f.frame();
+    std::string longest;
+    float widest = 0.0f;
+    for (const auto line : q::missionBriefing(0)) {
+      const float width = ImGui::CalcTextSize(std::string(line).c_str()).x;
+      if (width > widest) {
+        widest = width;
+        longest = std::string(line);
+      }
+    }
+    EOS_REQUIRE(widest > 400.0f);
+    ImVec2 lo, hi;
+    EOS_REQUIRE(f.headless.bounds(longest, lo, hi));
+    EOS_REQUIRE(hi.y - lo.y > 1.5f * ImGui::GetTextLineHeight());
+    // The detail pane ends short of 85% of the display width (window 70%, centred).
+    EOS_REQUIRE(hi.x <= 1280.0f * 0.85f);
+  }
+
+  // The window fits: Close lies inside the window's bottom padding, so no vertical scrollbar
+  // is needed, at the baseline size and at a larger one. The window is centred and spans
+  // 75% of the display height (Encyclopedia.cpp), so its bottom edge is at 87.5%.
+  for (const int height : {720, 1080}) {
+    Fixture f(height);
+    f.frame();
+    ImVec2 lo, hi;
+    EOS_REQUIRE(f.headless.bounds("Close##encyclopedia", lo, hi));
+    const float windowBottom = height * 0.875f;
+    EOS_REQUIRE(hi.y <= windowBottom - ImGui::GetStyle().WindowPadding.y);
   }
 
   // The Modules topic lists all 40 module types.

@@ -91,6 +91,13 @@ void text(const std::string &label) {
   recordLastItem(label, false);
 }
 
+void heading(const std::string &label) {
+  ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(140, 200, 255, 255));
+  ImGui::TextUnformatted(label.c_str());
+  ImGui::PopStyleColor();
+  recordLastItem(label, false);
+}
+
 void wrappedText(const std::string &label) {
   ImGui::PushTextWrapPos(0.0f);
   ImGui::TextUnformatted(label.c_str());

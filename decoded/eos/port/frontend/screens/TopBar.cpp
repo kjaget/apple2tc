@@ -52,6 +52,32 @@ void handleKeys(const game::Game &game, UiState &ui) {
   }
 }
 
+// Modal ConfirmQuarter: "End this quarter?" with Yes (ends the turn) and Cancel. Esc
+// closes it as Cancel. Every route to Next Quarter goes through here.
+void drawConfirmQuarterModal(UiState &ui, Intents &out) {
+  if (ui.modal != Modal::ConfirmQuarter)
+    return;
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  ImGui::SetNextWindowPos(
+      ImVec2(display.x * 0.5f, display.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(300.0f, 110.0f), ImGuiCond_Always);
+  ImGui::SetNextWindowFocus();
+  ImGui::Begin(
+      "Confirm##confirmQuarter",
+      nullptr,
+      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+          ImGuiWindowFlags_NoSavedSettings);
+  imgui::text("End this quarter?");
+  if (imgui::button("Yes")) {
+    ui.modal = Modal::None;
+    out.list.push_back(nextQuarter());
+  }
+  ImGui::SameLine();
+  if (imgui::button("Cancel"))
+    ui.modal = Modal::None;
+  ImGui::End();
+}
+
 void drawPlayerSelector(const game::Game &game, UiState &ui, const q::TopBar &bar) {
   const auto &setups = game.playerSetups();
   const std::string current = ui.player < setups.size() ? setups[ui.player].name : std::string();
@@ -107,8 +133,9 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
   if (imgui::button("Save Game"))
     out.list.push_back(SaveRequested{});
   ImGui::SameLine();
+  // The button asks first; only Yes in the confirmation ends the turn.
   if (imgui::button("Next Quarter", bar.phase == game::Phase::kPlayerTurn))
-    out.list.push_back(nextQuarter());
+    ui.modal = Modal::ConfirmQuarter;
 
   for (const auto &entry : kTabs) {
     if (entry.tab == Tab::Shuttles && !bar.rules.shuttles)
@@ -133,6 +160,8 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
   ImGui::Begin("##statusbar", nullptr, kFixedWindow);
   imgui::text(ui.status.empty() ? std::string(" ") : ui.status);
   ImGui::End();
+
+  drawConfirmQuarterModal(ui, out);
 }
 
 } // namespace eos::frontend

@@ -198,10 +198,13 @@ int main() {
   EOS_REQUIRE(r.session.save().blob == blob);
   EOS_REQUIRE(r.ui.screen == fe::Screen::Gameplay && r.ui.modal == fe::Modal::None);
 
-  // Next Quarter until the mission ends; the News modal is closed with Esc's action.
+  // Next Quarter until the mission ends. Each press asks first; Yes ends the quarter. The
+  // News modal is closed with Esc's action.
   int quarters = 0;
   while (r.session.game().phase() != game::Phase::kMissionEnd && quarters < 40) {
-    r.accept(fe::nextQuarter());
+    EOS_REQUIRE(r.click("Next Quarter"));
+    EOS_REQUIRE(r.ui.modal == fe::Modal::ConfirmQuarter);
+    EOS_REQUIRE(r.click("Yes"));
     ++quarters;
     if (r.session.game().phase() != game::Phase::kMissionEnd) {
       EOS_REQUIRE(r.ui.modal == fe::Modal::News);
