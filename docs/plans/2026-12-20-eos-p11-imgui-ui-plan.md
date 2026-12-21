@@ -4,8 +4,8 @@ Status (2026-12-20): revised with the user's answers to D1-D8 and Q1-Q12
 (section 7), then with the user's review of the Commerce, Research, tech level
 and Shuttles screens (D9-D12), then with the answers to Q13, Q14 and the new
 Stations requirements (use scopes, station location, advanced stations and
-Cargoliners: D13, D14, T22-T24). Open: Q15 (T19 and T23 follow its default,
-so the coordinator may start).
+Cargoliners: D13, D14, T22-T24), then with the answer to Q15 (D14: follow
+the original now, revisit after T22). No question is open.
 
 The port in `decoded/eos/port/` draws through an Apple II host: a 40x24 text
 page, two hi-res pages, the keyboard latch and the speaker of `a2host`/`a2io`.
@@ -470,8 +470,9 @@ Changes against UI.md are marked **chg**. Every `--` is drawn with
   planet -> bodies from `newStationOffer.locations` (the player picks one;
   disallowed ones greyed with the reason; D14: the original opens every new
   station in Low Earth orbit, so only Earth / Low Earth is allowed until
-  T23 and Q15 widen it), Licence cost, slots used n of 32, permits, "loans
-  must be 0", Open (disabled with the reason when `canOpen` is false).
+  T23 widens it from T22's S1; Q15 is revisited after T22), Licence cost,
+  slots used n of 32, permits, "loans must be 0", Open (disabled with the
+  reason when `canOpen` is false).
   **Station panel** (above the grid, from `classInfo`, T24): the original's
   class information (op 42): name, class, start date, "Orbiting: <body> /
   <planet>", crew, and the progress line of an advanced class (cargo
@@ -775,7 +776,9 @@ it needs.
    and confirm the cited addresses.
 
 **Checks:** `git diff --check`. Counts: questions answered `observed` /
-`inferred` / `open`; rules R written; HC rows settled. **Commit:**
+`inferred` / `open`; rules R written; HC rows settled. The report also says
+whether the KB shows any creation path other than Low Earth (S1), so the user
+can revisit Q15 (b). **Commit:**
 `$KB/notes/stations-advanced.md`; `eos: KB note on station location,
 advanced classes and Cargoliners (P11 T22)`.
 
@@ -1109,7 +1112,7 @@ your row; `eos: <screen> screen (P11 T<n>)`.
    as a separate function called from the settlement step that T22 names;
    do not port the colony supply chain (settlement step 3 stays blocked).
 4. `newStationLocationAllowed` (T19): widen it only if S1 shows another
-   creation location; Q15 (b) is not done here.
+   creation location; Q15 (b) is not done here (D14).
 5. `game/queries/Advanced.{hpp,cpp}` per 3.4.
 6. Check `checks/q_advanced.cpp`: a station with Command and Logistics has
    Class 2 among `classChoices`; Space Hospital is offered or refused as
@@ -1448,22 +1451,17 @@ User review of 2026-12-20 (Commerce, Research, tech level, Shuttles):
   section 6). So: the New Station modal has the location chooser, with only
   Earth / Low Earth enabled (T19); T22 answers S1-S10 in a KB note; T23 ports
   what T22 settles (class choice, delivery, launch, arrival) and leaves the
-  rest disabled and listed; T24 draws the panel. Q15 asks whether the port
-  should allow other creation locations anyway.
-
-Open:
-
-* **Q15. New Station anywhere?** The original has no creation location but
-  Low Earth (D14). (a) Follow the original: the chooser shows every body,
-  only Low Earth enabled, the others with the reason "New stations open in
-  Low Earth orbit" (the tasks do this now); (b) a port convenience like
-  Shift: allow any body (or any body of the inner planets) at creation, at
-  the same licence and permit cost; this skips the Cargoliner trips the
-  missions are built around (Lunar Base, Mars Rescue, Space Colony), so the
-  missions get easier; (c) as (a) now, decide after T22. Recommend (c).
+  rest disabled and listed; T24 draws the panel.
+  **Q15 answered (c):** the port follows the original now: the chooser shows
+  every body, only Earth / Low Earth enabled, the others disabled with the
+  reason "New stations open in Low Earth orbit". Whether to allow other
+  creation locations as a port convenience (Q15 (b)) is revisited after T22
+  reports; (b) would skip the Cargoliner trips the missions are built around
+  (Lunar Base, Mars Rescue, Space Colony) and make them easier.
 
 Answered in this revision: Q13 (D9, the original's rule), Q14 (D12,
-defaults then free choice at setup, fixed after Start).
+defaults then free choice at setup, fixed after Start), Q15 (D14, follow the
+original now, revisit after T22). No question is open.
 
 Not settled:
 
