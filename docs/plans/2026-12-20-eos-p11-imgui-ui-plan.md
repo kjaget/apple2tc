@@ -1621,9 +1621,10 @@ from the research for this plan:
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after Q3/Q4 answered and folded in (T19a, T3a added); wave 3 starting.
+Updated 2026-12-21, after wave 3 batch A (T19a, T3a) merged; batch B starting.
 
-Memory rules (user, stricter than rule 9): at most 2 tasks at once; no task starts while
+Memory rules (user, stricter than rule 9): at most 3 tasks at once (raised from 2 by the user
+2026-12-21; app.slice 40G backstop set); no task starts while
 another build runs; subagent prompts use MemoryMax=8G and `ninja -j6` (the coordinator seds
 `MemoryMax=10G`->`8G`, `-j8`->`-j6` in each generated prompt and appends
 `/home/ubuntu/eos/p11b-work/memory-rules.md`); coordinator merges and suite only with no
@@ -1636,8 +1637,10 @@ Waves: wave 1 (T0, T1, T22, T4, T5) merged at e3f6279; suite Success!, run-check
 run-checks 16 passed 0 failed, suite Success! (`$WORK/wave2a-suite.log`). Batch B (T3, T4a) merged at b918651; run-checks 16/0, suite
 Success! (`$WORK/wave2b-suite.log`).
 T6 merged at a66264a; run-checks 16/0, suite Success! (`$WORK/wave2c-suite.log`). Wave 2 done.
-Next: wave 3 in batches of 2: A T19a + T3a (running), B T8 + T9, C T23 + T10,
-D T11 + T12, E T13 + T14, F T15.
+Wave 3 batch A (T19a, T3a) merged at 06fe80e; run-checks 16/0, suite Success!
+(`$WORK/wave3a-suite.log`).
+Next: wave 3 batches of at most 3: B T8 + T9 + T23 (running), C T10 + T11 + T12,
+D T13 + T14 + T15. Then wave 4 (T16, T24) in a fresh session.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1650,8 +1653,8 @@ D T11 + T12, E T13 + T14, F T15.
 | T2 | merged | 6f0ea61 | Queries Calendar (`Date`, `nameText()`, `missionEnd` optional), TopBar, Finance (rates in percent), Trading, Probes, Shuttles, Standings. Probe ETA = abs(orbit index target - Earth), min 1: hypothesis (activities.md R3 table `$B05A` undecoded). Not ported: Expected/Actual Earnings, Operating Expenses, Profit/Loss, Total Cash Available; Standings news always empty |
 | T3 | merged | e6babc8 | Queries Stations, Modules (40), Commerce, Research, Activities (16; `demandBucket(now,prev)` exposed), Texts (lines). Accessors in `RecordTypes.hpp`. Class names a literal table in `Stations.cpp`. Demand, use percent, charge-last not saved (rebuilt from start records; see Q3). Port quirk: a new module is stored with use state 0, construction.md R2 says Inactive (Q4). Not ported: Commerce expect/receive/profit, Research enhancements/breakthroughs/sponsored, techPointsPerLevel |
 | T4a | merged | b918651 | 37 `library-location` rows (Earth 4 slots 0-3; other planets moons from slot 1, slot 0 = planet itself); bodies per planet 0,0,4,2,13,10,5,2,1; game-texts 122 rows; original spellings kept ("Almatheo", "Pasphae") |
-| T19a | not started | - | |
-| T3a | not started | - | |
+| T19a | merged | 9e70804 | save major 4: `level_number_opaque` (ad byte) saved per technology; `PlayMetadata::station_permits` (array of 4, default 1) saved after the rule flags, reset in `Game::runSettlement` to 1 + TransBases; `newStationPermits` returns it; NewStation slot 0 takes no permit |
+| T3a | merged | 06fe80e | `construction::use_kind(module)` ($DA8A) in `Construction.hpp`; placement stores use 2 (Inactive) for use kind 1/2, 0 otherwise, anchor and nibble agree; no vector bytes changed |
 | T6 | merged | a66264a | `Intent`, `Intents`, `Outcome{accepted,reason,kind}`, `SaveRequested`, `LoadRequested`, `RestartMission`, `BackToTitle`, `Quit` defined in `app/GameSession.hpp` (rule 6), re-exported by `frontend/Intents.hpp`; frontend `UiState`/`Intents`/`Format` header-only (q_* checks link only `eos-port-core`); `apply(const Intents&)` -> one Outcome per intent; `afterOutcome(s)`; `bankPreset(op, percent, Bank)`; `trade(TradeKind, player, partner, value)`; setup defaults slot 1 Human, 2-4 Off, colours Amber/Green/Violet/Cyan; UiState extras `useScope,use,adKind,probePlanet,probeBody,quit`. Station label `E <100+id%32>` is a hypothesis (vars.md `$F460`); refusal texts are design text |
 
 Worktrees and scratch: none in use (wave-1 and wave-2 worktrees and `p11b-t*` branches removed after merge check). Facts files in `$WORK/facts/` (`common.md` reusable).
