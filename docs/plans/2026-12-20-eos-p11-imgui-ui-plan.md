@@ -1508,27 +1508,72 @@ from the research for this plan:
 | Stations | use change for a whole station keeps no partial result | the original's key G keeps the changes made before the first failure (R4); the port's `kChangeModuleUse` with `flag` is all-or-nothing | `construction.md` R4; `Turn.cpp:308-316` | plan |
 | Stations | colony supply, ore, Cargoliner refuelling at a Fuel Depot | settlement step 3 (blocked) | `turn.md` 4.3 step 3; `port-gaps.md` | plan |
 | Commerce | effect of an ad | the `+$38` ad bytes feed use percent (`kUsePercent`, blocked); the purchase itself is ported (T19) | `activities.md` R10; `turn.md` 4.3 steps 6-7; `manual-rules.md` HA7-HA9 | plan |
+| Encyclopedia, Orbit Lib | descriptions of about 40 moons and Earth's four locations | 3.7 keys orbit texts by planet only (no key for a location; Q1) | `strings.tsv` d3 18 01 00, d3 18 01 4E; `scenes-start.md` 71 | T4 |
+| Encyclopedia, Class Lib | descriptions and requirements of classes 1-15 | d3 T17 description order not anchored to the class-name order (d1 `0F 06 EA`) | `strings.tsv` d3 17 01 75, d3 17 08 9D; `scenes-start.md` 70 | T4 |
+| Encyclopedia, Activity Lib | descriptions of activities 1-15 | activity-name order not evidenced | `strings.tsv` d3 17 01 00, 01 75; `scenes-start.md` 73 | T4 |
+| Station panel (op 42) | list-2 item texts for Cargoliner and advanced lines | needs a run opening op 42 on each class | `stations-advanced.md` 5; `strings.tsv` d1:0A:0D:46, d1:0A:0F:86 | T22 |
+| Station panel (op 35) | `$08` as a copy of `$F46A` for advanced stations | op 4C (`$D358`, d3 track `$1F` `$E140`) not read | `stations-advanced.md` 5 | T22 |
+| Cargoliner launch | ROM-id check `$E6B8` against `$9219` | not a game rule; always pass | `stations-advanced.md` S7, R7 | T22 |
+| Station panel | HC20 open docking ports | no such test in the code | `stations-advanced.md` S6, R6 | T22 |
+| Station panel | HA23 Com Base part | not read | `stations-advanced.md` 4 | T22 |
+| Planet move (op 36) | orbit numbers (`$13` of the world records) | read from d2 mission file record 0 only | `stations-advanced.md` 5 | T22 |
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after wave 1 batch A merged (second run; the first run crashed WSL by RAM during wave 1).
+Updated 2026-12-21, after wave 1 merged (second run; the first run crashed WSL by RAM during wave 1).
 
 Memory rules (user, stricter than rule 9): at most 2 tasks at once; no task starts while
-another build runs; subagent prompts use MemoryMax=8G and `ninja -j6`, every build/check
-command in a capped scope; coordinator merges and suite only with no subagent running,
-MemoryMax=16G, `ninja -j8`; check `free -g` >= 30 GB before each batch; never raise a cap.
-New worktrees `/home/ubuntu/eos/p11b-wt/t<n>`, branches `p11b-t<n>`; `$WORK=/home/ubuntu/eos/p11b-work`.
-Old worktrees `/home/ubuntu/eos/p11-wt/*` and branches `p11-t1,t4,t5,t22` are left alone (not used, not deleted).
+another build runs; subagent prompts use MemoryMax=8G and `ninja -j6` (the coordinator seds
+`MemoryMax=10G`->`8G`, `-j8`->`-j6` in each generated prompt and appends
+`/home/ubuntu/eos/p11b-work/memory-rules.md`); coordinator merges and suite only with no
+subagent running, MemoryMax=16G, `ninja -j8`; check `free -g` >= 30 GB available before each
+batch; never raise a cap. Worktrees `/home/ubuntu/eos/p11b-wt/t<n>`, branches `p11b-t<n>`;
+`$WORK=/home/ubuntu/eos/p11b-work`. Old worktrees `/home/ubuntu/eos/p11-wt/*` and branches
+`p11-t1,t4,t5,t22` from the crashed run are left alone (not used, not deleted).
 
-Waves: wave 1 batch A: T1, T22; batch B: T4, T5.
-Next: wave 1 batch B (T4, T5) running; when both report, merge, then suite for wave 1.
+Waves: wave 1 (T0, T1, T22, T4, T5) merged at e3f6279; suite Success!, run-checks 16 passed,
+0 failed (log `$WORK/wave1-suite.log`). Peak memory not measured; `free -g` showed >= 42 GB
+available before each batch.
+Next: answer Q1 (and Q2 if wanted), then wave 2 in batches of 2: batch A T19 + T2, batch B T3,
+then T6 (T6 builds on T19's command shapes, section 1).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
-| T0 | done | - | 13 targets build; `run-checks.sh` 14 passed, 0 failed; `apple2tc/` includes in 6 files (plan said 7: `a2/A2FrameClock.hpp`, `A2Host.cpp`, `A2HostAudio.cpp`, `A2Presenter.cpp`, `checks/eos_host_check.cpp`, `engine/EosEngine.cpp`); path lines all in 3.8 rows, none extra |
-| T1 | merged | 71baa47 | `Headless::click(label)`: pointer moves next frame, button down the frame after, reports pressed on the 3rd frame; run 3 frames before checking a click. `splitColumns` has `nextColumn()`/`endColumns()`. `moneyInput`: 1 tick = 0.1 mcr, commits on Enter. run-checks: names `queries` (fails "none" until wave 2) and `ui`; standalone build works |
-| T22 | merged | 56a0e8a | S1 observed, S2-S10 inferred, 0 open; R1-R10. New stations: only Low Earth (op 40 writes $F46F=2). Stations move after creation by class choice ($AE16 table by item) or Tools item "Planet" (op 43->36->4A). Class change blocked once cargo delivered. Cargoliner needs non-Inactive Propulsion Unit + own completed Dry Dock |
-| T4 | running | - | |
-| T5 | running | - | |
+| T0 | done | - | baseline 14 passed; `apple2tc/` includes in 6 files (plan said 7; `visual_state_check.cpp` has none directly); path lines all in 3.8 rows |
+| T1 | merged | 71baa47 | `Headless::click(label)`: pointer moves next frame, button down the frame after, reports pressed on the 3rd frame; run 3 frames before checking a click (3.3 said "next two frames"). `splitColumns` has `nextColumn()`/`endColumns()`. `moneyInput`: 1 tick = 0.1 mcr, commits on Enter. Font atlas built with `RendererHasTextures` unset. Glob builds `checks/q_*.cpp` as `eos-q_*`, `ui_*.cpp` as `eos-ui_*` |
+| T22 | merged | 56a0e8a | S1 observed, S2-S10 inferred, 0 open; R1-R10. New stations only in Low Earth (op 40 writes `$F46F`=2). Stations move after creation by class choice (`$AE16` table, indexed by item) or Tools item "Planet" (op 43->36->4A). Class change hidden once cargo delivered. Cargoliner needs non-Inactive Propulsion Unit + own completed Dry Dock |
+| T4 | merged | dd120ff | `kb/game-texts.tsv` 85 rows; `data/generated/texts.hpp` `kGameTexts`; keys sorted as plain strings (`library-module:10` before `:2`); letter 8 lines with trailing spaces; library: modules 0-38, orbit line 0 for planets 0,1,3-8, class 0, activity 0 only |
+| T5 | merged | e3f6279 | `PlayerKind::kEmpty`=2; `SetupGame` command accepted in Title, MissionChoice, PlayerSetup; `RuleFlags`, `missionRuleDefaults` in `Game.hpp`/`Setup.cpp`; `PlayMetadata.shuttles/sponsors/ads` (default true; `ads` stored only); save major 3, flags 3 bytes after `winners`. Also edited (outside its list, rule 10): `Settlement.hpp/.cpp` (`sponsors_enabled`, `empty`, defaults keep checks), `eos_model_check.cpp` version 2->3 |
+| T19 | not started | - | |
+| T2 | not started | - | |
+| T3 | not started | - | |
+| T6 | not started | - | |
 
-Worktrees and scratch: /home/ubuntu/eos/p11b-wt/t1, t22 (merged, can be removed at phase end); t4, t5 running.
+Worktrees and scratch: `/home/ubuntu/eos/p11b-wt/t1`, `t22`, `t4`, `t5` (merged; remove at phase end).
+
+### Q1: key shape for location-level orbit texts in `kb/game-texts.tsv`
+What happened: T4 (dd120ff) wrote 85 rows. Format 3.7 keys orbit texts `library-orbit:<planet>`
+only, so the descriptions of Earth's four locations (Low Earth, Lagrange 1, Lagrange 2, the Moon)
+and about 40 moons have no key; T4 wrote only line 0 (the planet's own text) for planets
+0,1,3-8 and left the rest out (section 8 row "Encyclopedia, Orbit Lib").
+Evidence: `decoded/eos/kb/game-texts.tsv`; `strings.tsv` d3 18 01 00 and d3 18 01 4E;
+`kb/notes/scenes-start.md` section 71.
+Options: a) add a key `library-location:<planet>:<body>` (one row group per body), filled by a
+new small task T4a (sonnet) before T15 (wave 3); T15 shows the location text under each body.
+b) leave them out this phase; T15 shows `--` for every location/moon description.
+Recommendation: a); the texts exist on disk and the Encyclopedia's Orbit Lib is mostly moons.
+T4a can run in wave 2 beside T3 (it touches only the TSV, generator output and data check).
+Answer:
+
+### Q2 (optional): revisit Q15 (b) after T22
+What happened: T22 found no creation path other than Low Earth (op 40 writes only `$F46F`=2;
+a byte scan of 37,729 `.ram` images finds stores to `$F46F/$F470` only in ops 35, 40, 4A and
+the computer builder). In the original a station moves after creation by its class choice
+(`$AE16`: Hospital/Dry Dock/Explorer Low Earth; Mat Plant/Fab Plant/Space Colony Lagrange 1;
+Catcher Lagrange 2; Settlement/Fuel Depot/Ore Mine the Moon) or the Tools item "Planet".
+Evidence: `decoded/eos/kb/notes/stations-advanced.md` S1-S3, R1-R3.
+Options: a) keep Q15 (c) as answered (only Low Earth at creation; moves via class/Planet, ported
+by T23 as far as T22 settles). b) allow other creation locations as a port convenience.
+Recommendation: a); it matches the code and keeps the Cargoliner missions intact. No change
+to the plan unless b) is chosen. T23 should port the "Planet" move (op 36/4A) since T22 settles it.
+Answer:
