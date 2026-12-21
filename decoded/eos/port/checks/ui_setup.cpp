@@ -240,9 +240,74 @@ void check_mission_rules() {
   EOS_REQUIRE(r.session.game().ruleFlags().shuttles);
 }
 
+void check_player_rows() {
+  Rig r;
+  openNewGame(r.ui);
+  r.frame();
+  const auto type = [](const char *n, int slot) { return std::string(n) + "##type" + std::to_string(slot); };
+  const auto colour = [](const char *n, int slot) {
+    return std::string(n) + "##colour" + std::to_string(slot);
+  };
+  const char *types[3] = {"Human", "Computer", "Off"};
+  const char *colours[4] = {"Amber", "Green", "Violet", "Cyan"};
+
+  // Every option of every row exists, and the options of one row do not overlap.
+  for (int slot = 1; slot <= 4; ++slot) {
+    ImVec2 lo, hi, prev_lo, prev_hi;
+    for (int t = 0; t < 3; ++t) {
+      EOS_REQUIRE(r.gui.bounds(type(types[t], slot), lo, hi));
+      if (t != 0)
+        EOS_REQUIRE(lo.x >= prev_hi.x);
+      prev_lo = lo;
+      prev_hi = hi;
+    }
+  }
+  // Slot 1 is Human with name and colours; slots 2-4 are Off with neither.
+  EOS_REQUIRE(r.gui.drawn(colour("Cyan", 1)) && r.gui.drawn("##name") == false);
+  EOS_REQUIRE(!r.gui.drawn(colour("Green", 2)));
+
+  // Turning slot 2 to Computer shows its colours; slots 1, 3 and 4 do not change.
+  EOS_REQUIRE(r.click(type("Computer", 2)));
+  EOS_REQUIRE(r.ui.setup.slots[1].type == SlotType::Computer);
+  EOS_REQUIRE(r.ui.setup.slots[0].type == SlotType::Human);
+  EOS_REQUIRE(r.ui.setup.slots[2].type == SlotType::Off && r.ui.setup.slots[3].type == SlotType::Off);
+  for (const char *c : colours)
+    EOS_REQUIRE(r.gui.drawn(colour(c, 2)));
+  EOS_REQUIRE(!r.gui.drawn(colour("Amber", 3)));
+
+  // Off on slot 2 takes effect and hides its colours, leaving slot 1 as it was.
+  EOS_REQUIRE(r.click(type("Off", 2)));
+  EOS_REQUIRE(r.ui.setup.slots[1].type == SlotType::Off);
+  EOS_REQUIRE(r.ui.setup.slots[0].type == SlotType::Human);
+  for (const char *c : colours) {
+    EOS_REQUIRE(!r.gui.drawn(colour(c, 2)));
+    EOS_REQUIRE(r.gui.drawn(colour(c, 1)));
+  }
+
+  // Colour: exactly one per row; a click changes only its own row.
+  EOS_REQUIRE(r.click(type("Human", 3)));
+  const auto before1 = r.ui.setup.slots[0].color;
+  EOS_REQUIRE(r.click(colour("Cyan", 3)));
+  EOS_REQUIRE(r.ui.setup.slots[2].color == game::PlayerColor::kCyan);
+  EOS_REQUIRE(r.ui.setup.slots[0].color == before1);
+  EOS_REQUIRE(r.click(colour("Green", 3)));
+  EOS_REQUIRE(r.ui.setup.slots[2].color == game::PlayerColor::kGreen);
+  EOS_REQUIRE(r.ui.setup.slots[0].color == before1);
+
+  // Slot 1 is now one of two Humans, so it may be turned Off; the last Human may not.
+  EOS_REQUIRE(r.click(type("Off", 1)));
+  EOS_REQUIRE(r.ui.setup.slots[0].type == SlotType::Off);
+  r.frame();
+  EOS_REQUIRE(!r.gui.click(type("Off", 3)));
+  EOS_REQUIRE(!r.gui.click(type("Computer", 3)));
+  EOS_REQUIRE(r.ui.setup.slots[2].type == SlotType::Human);
+  EOS_REQUIRE(setupStartable(r.ui.setup));
+}
+
 } // namespace
 
 int main() {
+  check_player_rows();
   check_title_and_options();
   check_start_and_briefing();
   check_start_disabled();

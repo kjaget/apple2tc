@@ -1,5 +1,6 @@
 #include "Widgets.hpp"
 
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
@@ -43,6 +44,45 @@ bool button(const std::string &label, bool enabled, float width) {
 bool selectable(const std::string &label, bool selected) {
   bool pressed = ImGui::Selectable(label.c_str(), selected);
   recordLastItem(label, true);
+  return pressed;
+}
+
+bool radio(const std::string &label, bool active, bool enabled) {
+  if (!enabled)
+    ImGui::BeginDisabled();
+  const bool pressed = ImGui::RadioButton(label.c_str(), active);
+  recordLastItem(label, enabled);
+  if (!enabled)
+    ImGui::EndDisabled();
+  return enabled && pressed;
+}
+
+bool swatch(const std::string &label, ImU32 colour, bool chosen) {
+  const float side = ImGui::GetFrameHeight();
+  const ImVec4 rgba = ImGui::ColorConvertU32ToFloat4(colour);
+  const bool pressed = ImGui::ColorButton(
+      label.c_str(), rgba, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_NoTooltip |
+                               ImGuiColorEditFlags_NoBorder,
+      ImVec2(side, side));
+  recordLastItem(label, true);
+  const ImVec2 lo = ImGui::GetItemRectMin();
+  const ImVec2 hi = ImGui::GetItemRectMax();
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  if (chosen) {
+    draw->AddRect(lo, hi, IM_COL32(255, 255, 255, 255), 0.0f, 0, 3.0f);
+    // A check mark so the choice does not rely on colour alone.
+    const float u = side / 10.0f;
+    const ImVec2 a(lo.x + 2.5f * u, lo.y + 5.5f * u);
+    const ImVec2 b(lo.x + 4.5f * u, lo.y + 7.5f * u);
+    const ImVec2 c(lo.x + 7.5f * u, lo.y + 2.5f * u);
+    draw->AddPolyline(std::array<ImVec2, 3>{a, b, c}.data(), 3, IM_COL32(0, 0, 0, 255), 0, 2.0f);
+  } else {
+    draw->AddRect(lo, hi, IM_COL32(90, 90, 90, 255), 0.0f, 0, 1.0f);
+  }
+  if (ImGui::IsItemHovered()) {
+    const auto hash = label.find("##");
+    ImGui::SetTooltip("%s", label.substr(0, hash).c_str());
+  }
   return pressed;
 }
 

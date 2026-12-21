@@ -22,6 +22,12 @@ void setRecorder(Recorder *recorder);
 // width 0 sizes the button to its label; otherwise it is exactly width pixels wide.
 bool button(const std::string &label, bool enabled = true, float width = 0.0f);
 bool selectable(const std::string &label, bool selected);
+// One option of a 1-of-N choice: a radio button sized to its label. Returns true when pressed.
+// A disabled option is drawn greyed and is not clickable.
+bool radio(const std::string &label, bool active, bool enabled = true);
+// One colour option of a 1-of-N choice: a square swatch, outlined when chosen. The label
+// (text before "##") is the tooltip; the full label identifies the widget.
+bool swatch(const std::string &label, ImU32 colour, bool chosen);
 void text(const std::string &label);
 // Like text, but wraps at the right edge of the current window or child.
 void wrappedText(const std::string &label);
