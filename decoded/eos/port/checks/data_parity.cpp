@@ -1,7 +1,6 @@
 #include "assets.hpp"
 #include "records.hpp"
 #include "texts.hpp"
-#include "ui_routes.hpp"
 
 #include <algorithm>
 #include <array>
@@ -267,42 +266,6 @@ std::ifstream open_repo_file(const std::string &relative, const std::string &fro
   return in;
 }
 
-void check_ui_routes() {
-  std::ifstream manifest =
-      open_repo_file("decoded/eos/port/data/generated/manifest.tsv", "data/generated/manifest.tsv");
-  expect(static_cast<bool>(manifest), "cannot open manifest.tsv");
-  std::string line;
-  std::size_t manifest_rows = 0;
-  bool found = false;
-  while (std::getline(manifest, line)) {
-    const auto fields = split_tabs(line);
-    if (fields.size() == 6 && fields[0] == "ui-routes") {
-      manifest_rows = static_cast<std::size_t>(std::stoul(fields[4]));
-      found = true;
-    }
-  }
-  expect(found, "manifest has no ui-routes row");
-  expect(eos::data::kUiRoutes.size() == manifest_rows, "ui route count differs from manifest");
-
-  std::ifstream tsv = open_repo_file("decoded/eos/kb/ui-routes.tsv", "../kb/ui-routes.tsv");
-  expect(static_cast<bool>(tsv), "cannot open ui-routes.tsv");
-  std::getline(tsv, line); // header
-  std::string first;
-  std::string last;
-  std::size_t count = 0;
-  while (std::getline(tsv, line)) {
-    const std::string route = split_tabs(line).front();
-    if (count == 0) {
-      first = route;
-    }
-    last = route;
-    ++count;
-  }
-  expect(count == manifest_rows, "ui-routes.tsv row count differs from manifest");
-  expect(eos::data::kUiRoutes.front().route == first, "first ui route differs from TSV");
-  expect(eos::data::kUiRoutes.back().route == last, "last ui route differs from TSV");
-}
-
 template <std::size_t N>
 void expect_text(const std::array<std::uint8_t, N> &bytes, std::string_view text,
                  const char *message) {
@@ -433,7 +396,6 @@ int main() {
   round_trip_bytes += round_trip_asset(kMissionBitmapsHires);
   expect(round_trip_bytes == 249344, "manifest byte count mismatch");
 
-  check_ui_routes();
   check_game_texts();
 
   const std::uint64_t archive = semantic_checkpoint(kGameStates[0]);

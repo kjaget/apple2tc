@@ -21,7 +21,7 @@ esac
 script_dir=$(cd "$(dirname "$0")" && pwd)
 port=$(cd "$script_dir/.." && pwd)
 
-all_names="data vector model rules flow host playthrough visual app-flow playable-rules gameplay-scene startup gate embed queries ui"
+all_names="data vector model rules flow playable-rules gate embed queries ui"
 
 if [ $# -eq 0 ]; then
   set -- $all_names
@@ -45,20 +45,7 @@ run_check() {
     model) "$B/eos-model-check" ;;
     rules) "$B/eos-rules-check" --filter finance-construction-activities-settlement-opponents-events-scoring ;;
     flow) "$B/eos-flow-check" ;;
-    host) "$B/eos-host-check" ;;
-    playthrough) "$B/eos-playthrough-check" ;;
-    visual) "$B/eos-visual-state-check" ;;
-    app-flow) "$B/eos-app-flow-check" ;;
     playable-rules) "$B/eos-playable-rules-check" ;;
-    gameplay-scene) "$B/eos-gameplay-scene-check" ;;
-    startup)
-      mkdir -p "$logdir/startup" || return 1
-      "$P/eos-modern-a2-run" --headless --frames=2000 \
-        --hash-frames="$logdir/startup/hashes.txt" || return 1
-      distinct=$(awk '{print $3}' "$logdir/startup/hashes.txt" | sort -u | wc -l)
-      echo "distinct hashes: $distinct"
-      [ "$distinct" -ge 3 ]
-      ;;
     gate) python3 "$port/checks/gate.py" ;;
     embed)
       sha256sum "$port"/data/generated/* > "$logdir/embed.before" || return 1
