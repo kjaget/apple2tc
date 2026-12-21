@@ -129,7 +129,8 @@ one of its fields; P12 does not rewrite records it does not touch.
 | T5 | Capture of the original's quarter end: `settle_capture.py`, base scenarios, fixture | sonnet | - | 1 |
 | T6 | Port: `Station` as one struct of named fields (replaces `metadata`) | sonnet | T2 | 2 |
 | T7 | Capture: station, Mission-point, delivery and computer-player scenarios | sonnet | T1, T2, T3, T5 | 2 |
-| T8 | Port seed against the root states' generator | sonnet | - | 2 |
+| T20 | KB + port: Search Life re-rolls its planet entries at mission load (`$EE06`); added after the review (Q2) | sonnet | T1 | 2 |
+| T8 | Port seed against the root states' generator | sonnet | T20 | 2 |
 | T9 | Operand inputs: every command operand has a widget | haiku | - | 2 |
 | T10 | Dropped (D2): the news modal stays; T18 closes the row | - | - | - |
 | T11 | Port: settlement plumbing (step files, full `SettlementState`, mapping) | sonnet | T1, T2, T4, T6 | 3 |
@@ -143,8 +144,8 @@ one of its fields; P12 does not rewrite records it does not touch.
 | T19 | Capture: Cargoliner and Explorer flights (launch fuel and quarters, in-flight quarter ends, refuel) | sonnet | T2, T5 | 2 |
 
 At most 3 tasks run at once (memory). Wave 1 runs as batch A (T0, T1, T2)
-and batch B (T3, T4, T5); wave 2 as batch A (T6, T7, T8) and batch B (T9,
-T19). After each batch the coordinator merges, builds the explicit `eos-*`
+and batch B (T3, T4, T5); wave 2 as batch A (T5 again, T20, T9) and batch B
+(T7, T8, T19; T6 ran early with wave 1). After each batch the coordinator merges, builds the explicit `eos-*`
 targets, runs `run-checks.sh` (all names) and `tests/run-tests.sh` once.
 
 Shared files. Each task edits only its own rows of `port-gaps.md`, its own
@@ -260,6 +261,12 @@ arming condition. Every step address is armed by the first arrival at
 `$E100` while the part `$10` signature (a byte range chosen by T5, written in
 the header comment of `settle-scenarios.tsv` with its evidence) is loaded.
 
+Capture is by print (user decision Q1, 2026-12-21): a probe `stop` only takes
+effect at the end of the frame, so a saved state is not at the address. The
+probe itself prints the PC and the ranges below when the PC first reaches the
+point (a first-arrival flag per point); several points may share one run once
+T5 step 1 has proved that this equals `--snapshot-at` dumps.
+
 | point | address | meaning |
 | --- | --- | --- |
 | `nq` | - | the root after the pokes, before the keys |
@@ -268,10 +275,10 @@ the header comment of `settle-scenarios.tsv` with its evidence) is loaded.
 | `s14` | `$E12B` | `INC $0004` |
 | `s15` | `$EE7A` | entry of step 15 |
 | `end` | `$B74B` | after op 60 and op 30's topic news, before the winner test |
-| `row:<n>` | - | station body n (320 bytes) as the run first read it (op 3F) |
+| `row:<n>` | `$9D3C` | station body n (320 bytes) as the run first read it: printed when op `3F`'s copy has finished, for every op `3F` from the start of the run |
 
-Ranges captured at each point (main RAM, `$D000-$FFFF` from the bank the
-statefile reports in use): `$0000-$00FF`, `$4000-$85FF`, `$8600-$8FFF`,
+Ranges captured at each point (main RAM, `$D000-$FFFF` as the
+CPU reads it at that moment): `$0000-$00FF`, `$4000-$85FF`, `$8600-$8FFF`,
 `$9200-$92FF`, `$A9B9-$A9BD`, `$E000-$E0FF`, `$F000-$F4FF`.
 
 ### 3.4 `$PORT/checks/vectors/settlement-replay.tsv` (written by `settle_capture.py`)
@@ -600,21 +607,29 @@ The capture script is EOS-specific and lives in the KB:
 `$KB/analysis/settle_capture.py` (`--a2 PATH --images DIR --states DIR
 --work DIR --scenarios FILE --out FILE [--case C]`).
 
-1. Prove the method on root m00 (node 2) with keys W, Return, Return: a
-   probe that arms at `$E100` (part `$10` signature) and `stop`s at
-   `$E1B0`, run with `--restore`, `--save-state`, `--frames 20000`. Check
-   the saved state's PC is `$E1B0` (`statefile.py info`). If `stop` does not
-   leave the state at the address, or keys cannot be typed after a restore,
-   stop and report.
+1. Prove the method on root m00 (node 2) with keys W, Return, Return
+   (`--restore`, `--frames 20000`). Known from an earlier attempt: a probe that
+   prints the ranges at the first arrival at one address (`$E1B0`) equals the
+   `--snapshot-at=E1B0` dump of the same run (22,534 bytes), and keys work after
+   a restore. Not yet tested, and to be proved here first: one run that prints
+   ALL points of 3.3, each with its own first-arrival flag. For every point of
+   m00 make a separate `--snapshot-at=<address>` run without the capture probe
+   (only what the keys need) and compare all ranges byte for byte; also check
+   that the last point of the capture run comes at the same machine time
+   as in the run without the print probe, or that every point's bytes are equal
+   (prints must not change the machine). If any byte differs, fall back to one
+   run per point if that is exact, and say so; if that is not exact either,
+   stop and report. If a probe is too large for the engine's limits, split the
+   ranges over runs in the same way and prove the result the same way.
 2. Pick the signature: bytes in `$E100-$E1FF` that differ between the
    overlays `I00847f99` (part `$10`) and `I022a732b` (part `$13`). Write it
    with its evidence in the header comment of `settle-scenarios.tsv`.
 3. Pokes: a stored player record (`$7200+$280p`) is also in the work buffer
    `$F000-$F27F` when it is the loaded one; poke both when the buffer's 640
    bytes equal the record's. Note how you tell (evidence).
-4. Rows: for every station body the run reads (log the `n` of each op `3F`
-   call with a probe), capture `row:<n>` by a run that stops right after op
-   11 kind 8's copy (`storage.md`: `$9D22`) and peeks `$F280`, 320 bytes.
+4. Rows: for every op `3F` call the run makes, from its start, the probe at
+   `$9D3C` (the copy has finished) prints n and `$F280`, 320 bytes; `row:<n>` is
+   the first print of each n.
 5. Write `settle-scenarios.tsv` with these cases (players typed by poking
    `+$26`: 1 human, 3 computer):
    * `plain-m00`: m00, four human players, no other poke.
@@ -631,7 +646,9 @@ The capture script is EOS-specific and lives in the KB:
    twice: no change.
 
 **Checks:** both runs identical; counts per case: points captured, rows,
-fixture bytes; the PC of every saved state equals its point's address.
+fixture bytes; the pc every point's print reports equals the point's address;
+the byte compare of step 1 (points compared, bytes, differences: 0), repeated
+for 3 points of each other case.
 If any step point is missing in a case (the step was skipped), report which.
 **Commit:** `$KB/analysis/settle_capture.py`, `$KB/analysis/settle-scenarios.tsv`,
 `$PORT/checks/vectors/settlement-replay.tsv`; `eos: capture of the
@@ -678,7 +695,8 @@ Station as one struct of named fields (P12 T6)`.
 **Reads:** sections 3.2, 3.3, 3.4; `$KB/analysis/settle_capture.py`
 (`--help` and its header comment); `$KB/analysis/settle-scenarios.tsv`;
 `$KB/notes/mission-points.md` sections 3, 5; `$KB/notes/settlement-detail.md`
-section 3; `$KB/notes/opponents.md` section 3; `$KB/notes/turn.md` section 3;
+section 3; `$KB/notes/opponents.md` sections 2, 3;
+`$KB/port-data/computer-plans.tsv` (the 69-module plan); `$KB/notes/turn.md` section 3;
 `$KB/notes/storage.md` op `3F`; `--help` of `tools/re/statefile.py`.
 
 Station bodies are poked through the resident block: at a root, poke `$3C`
@@ -705,12 +723,78 @@ players, stop and report.
    * `computer-q1-m00` and `computer-q6-m00`: player 1 a computer (type 3)
      with cash 200.0, `$0004` = 1 and 6 (op 5E with and without research
      switching).
-2. Run the capture (all cases), twice.
+   * Two cases for the original's storage quirks that the port deliberately
+     fixes (D6), so that the replay shows the difference and nothing else.
+     Player 0 is the computer here (type 3), because only its bodies can be
+     poked; keep the grid, `module_count`, `research_count` and class of the
+     poked station consistent. If the station buffers `$F460`/`$F280` hold the
+     poked station's old record, poke them too (as T5 step 3 does for players).
+     `computer-q65-m00`: `$0004` = 65, cash 0 (nothing can be bought), slot 0
+     a finished station (step byte `$FF`) with at least 12 modules of 9-26,
+     half in research and half in commerce.
+     `computer-plan7-m00`: quarter 1 or later with cash for five more modules,
+     slot 0 a station of the 69-module plan with its first 64 modules built
+     (step byte `$80`; the modules from `$KB/port-data/computer-plans.tsv`),
+     slots 1-31 step byte `$FF` so no new station starts.
+2. Run the capture (all cases), twice. For the two quirk cases report whether
+   the original behaved as `opponents.md` section 3 says: at quarter 65 the odds
+   byte is `$C8`; the station keeps 64 modules.
 
 **Checks:** as T5; every case reaches `end`; `computer-*` cases differ
 between `nq` and `op30`. **Commit:** `settle-scenarios.tsv`,
 `settlement-replay.tsv`; `eos: replay scenarios for stations, points,
 deliveries and computer players (P12 T7)`.
+
+### T20 (sonnet): Search Life re-rolls its planet entries at mission load
+
+Added after the review (user decision Q2, 2026-12-21).
+
+**Reads:** section 3.1; `$KB/notes/mission-points.md` sections 1, 4, 5;
+`$KB/notes/setup.md` the two `ram:EE06` rows and line 174 (the order of the
+mission load); `$KB/notes/rng.md` sections 1, 2, 4; `$KB/analysis/rng.py`
+(`--help` and `step`); `$KB/explore-roots.tsv` rows m00-m06; `--help` of
+`tools/re/view.py` and `tools/re/statefile.py`; `$PORT/game/Setup.cpp` (the New
+Game path); `$PORT/model/{Random,RecordTypes}.hpp`; `$PORT/state/State.{hpp,cpp}`;
+`$PORT/checks/q_setup.cpp` as a model for a check.
+
+When bit 3 of `$401A` is set (only the Search Life mission) the mission load
+runs `$EE06`, which re-rolls type and points of the planet entries whose type
+is `$0F-$2C`. The port does not do it.
+
+1. Read `$EE06-$EEA0` completely (`view.py dis --image
+   /home/ubuntu/eos/p6-work/work/I0b784e8d ...`; say how the variants
+   `b518d349` and `34386ea9` differ, if they do) with the subroutines and the
+   table at `$E040` it uses. Settle: planet and entry loop order; the test on
+   the type; bound and use of each `rand`; the new type; the exact points
+   arithmetic (width, order, truncation); any other byte written; the number
+   of draws; which draws of the mission load come before and after it.
+2. Prove it on a run: take the root of `explore-roots.tsv` whose `$401A` has
+   bit 3 set. Search the generator position from which your rule, applied to
+   the disk's entries, gives exactly the root state's entries (all planets),
+   and check that the load's remaining draws lead to the root's `$A9B9-$A9BD`.
+   Report the position, entries compared and entries that differ from the
+   disk. If no position matches, stop and report the nearest.
+3. KB: add `## 6. Search Life re-roll` to `mission-points.md` (numbered steps
+   with addresses, the draw order, evidence, confidence) and make its section 4
+   bullet point there; correct the confidence and text of the two `setup.md`
+   rows.
+4. Port it as a rule in the New Game path, at the place in the draw order
+   step 1 found, only for a mission with that flag; named fields only
+   (principle: no offsets into opaque arrays; split a pad if needed).
+5. `checks/q_search_life.cpp`: from the generator position of step 2 the port's
+   rule gives the root's entries (expected values in the check, with their
+   evidence) and the same generator state after it; a mission without the flag
+   keeps the disk's entries and draws nothing for this rule.
+6. Add a row at the end of `port-gaps.md` (3.1): route "Search Life mission load
+   (planet entry re-roll)", routine `$EE06`.
+
+**Checks:** `run-checks.sh cmake-build-debug rules flow playable-rules queries
+data`. If an expected value of an existing check changes only because a Search
+Life New Game now draws more, you may update it with one line of reason;
+anything else that fails is a stop.
+**Commit:** the port files changed, `checks/q_search_life.cpp`,
+`mission-points.md`, `setup.md`, `port-gaps.md`; `eos port: Search Life
+re-rolls its planet entries at mission load (P12 T20)`.
 
 ### T8 (sonnet): port seed against the root states' generator
 
@@ -887,7 +971,8 @@ settlement steps 3, 14 and 15; observed flight values (P12 T14)`.
 ### T15 (sonnet): step 4 Mission points and news types 3 and 4
 
 **Reads:** sections 3.1, 3.5, 3.6; `$KB/notes/mission-points.md` sections
-3, 5; `$KB/notes/news.md` sections 2.2, 2.3 rows 1-2, 3.3.1;
+3, 5, 6 (Search Life's entries are re-rolled at mission load, T20);
+`$KB/notes/news.md` sections 2.2, 2.3 rows 1-2, 3.3.1;
 `$PORT/game/settlement/{Settlement.hpp,MissionPoints.cpp}`;
 `$PORT/game/events/Events.hpp` (`queue_mission_points_news`);
 `$PORT/game/queries/News.cpp` (type 3 station name);
@@ -927,14 +1012,44 @@ the quarter end (P12 T15)`.
    RandomSource &)` per `opponents.md` section 3 (steps 1-6, draws in the
    order of C8); `Turn.cpp` calls it for players 0-3 before the settlement.
    Remove `OpponentPolicy::kStatus`.
+2a. Two deliberate differences from the original and one kept behaviour (user
+   decision Q3, 2026-12-21; D6):
+   * Finish long stations: a station is finished only when its step is the end
+     mark (`$FF` in the original's byte), not when bit 7 is set, so a
+     69-module station gets modules 64-68 in later quarters when they
+     could not be paid earlier.
+   * Odds after the table: the table has one entry per quarter 0-64; from
+     quarter 65 on use the entry of quarter 64 (70). Never read past the table.
+   * Kept: a computer station's grid holds each module at its anchor cell only,
+     as in the original. Do not fill footprints. If a port query or screen
+     reads such a grid wrongly, stop and report.
+   Write both differences as comments at the rule, with the original's
+   behaviour and `opponents.md` section 3 as evidence, and add to
+   `opponents.md` section 3, at each quirk, one line saying that the port
+   deliberately differs.
+2b. `checks/q_computer_player.cpp`: (i) a 69-module station with 64 modules
+   built and money is complete after the next turn, and is then marked
+   finished and never extended; (ii) the same over several quarters with money
+   for one module each; (iii) at quarters 64, 65 and 255 the odds are 70;
+   (iv) the grid holds anchors only.
 3. In `settle_replay.cpp`, run `playComputerTurn` for `nq -> op30`
-   (no longer `skip`). Replay; fix or keep rows with owner T16.
+   (no longer `skip`). Replay; fix or keep rows with owner T16. The two
+   differences of 2a may show only in the cases `computer-plan7-m00` and
+   `computer-q65-m00`, pair `nq -> op30`. There, list each differing byte as its own
+   `settlement-known.tsv` row (exact port and original values, owner `kept`,
+   reason starting `deliberate (D6): long station finished` or `deliberate (D6):
+   odds held after quarter 64`), and check that each row follows from the
+   quirk; a byte that does not is a bug to fix. No skip of a case, pair or
+   address range. Every other case must match with no such row.
 4. Update the row "computer player (op 5E)"; the screens stay out of scope
-   (section 6).
+   (section 6). Its gap names the two
+   deliberate differences of 2a (user decision, 2026-12-21) and the two replay
+   cases that show them.
 
 **Checks:** `run-checks.sh cmake-build-debug replay rules flow
-playable-rules data`; `check-embed.sh` unchanged on a second run.
-**Commit:** opponents files, `Turn.cpp`, `embed_data.py`, the generated
+playable-rules data queries`; `check-embed.sh` unchanged on a second run; counts of
+`kept` rows per case and reason.
+**Commit:** opponents files, `q_computer_player.cpp`, `opponents.md`, `Turn.cpp`, `embed_data.py`, the generated
 header, `settle_replay.cpp`, `settlement-known.tsv`, `port-gaps.md`;
 `eos port: computer player turn (op 5E) (P12 T16)`.
 
@@ -955,7 +1070,11 @@ header, `settle_replay.cpp`, `settlement-known.tsv`, `port-gaps.md`;
    "settlement step 7", "settlement step 8", "settlement step 11",
    "settlement step 13" and "original operation replay": `observed` where
    every case matches, with the replay as evidence; else `inferred` and the
-   kept difference.
+   kept difference. The rows of `settlement-known.tsv` whose reason starts with
+   `deliberate (D6)` are decided differences of the computer player: leave
+   them and the port code behind them alone, and name them (long station
+   finished; odds held after quarter 64) in the row "original operation
+   replay" as deliberate, not as mismatches.
 
 **Checks:** `run-checks.sh cmake-build-debug replay rules flow
 playable-rules`; counts: rows fixed / kept. Stop and report if a fix needs
@@ -985,6 +1104,9 @@ code outside these step files. **Commit:** the step files changed,
 2. Row audit: every `port-gaps.md` row has a confidence from 3.1; no row is
    `blocked` or `placeholder`; every `out of scope` row starts its gap with
    "Out of scope:". Every `settlement-known.tsv` row has owner `kept`.
+   Rows with the reason `deliberate (D6)` occur only in the cases
+   `computer-plan7-m00` and `computer-q65-m00`, pair `nq -> op30`; both reasons
+   occur.
 3. `grep -c kImplemented` over `statusOf`: 14 steps.
 3a. Offsets added in P12 (principle: named fields, no offsets into opaque
    arrays): `git diff 29d8877 HEAD -- $PORT/game $PORT/frontend $PORT/model
@@ -1038,8 +1160,9 @@ captured until that is settled.
    Planet, then the world picker by keys (S3: slot 9 steps the world, slot 7
    body 0, slot 8 cell c body c+1; find the key route with `$A2MCP` and
    write it down in the script's header comment; the captures themselves
-   replay that route with `$A2`). Stop when op `4A` returns (find its exit with `view.py dis
-   --from E62D --to E6B7`) and peek the fields above. Cases: a Cargoliner
+   replay that route with `$A2`). When op `4A` returns (find its exit with `view.py dis
+   --from E62D --to E6B7`), a probe prints the fields above and then stops the
+   run (`stop` acts only at the end of the frame, so do not peek a saved state). Cases: a Cargoliner
    Earth orbit -> Mars orbit; Earth orbit -> a Jupiter moon; from a moon
    (cost 2) to another world; same world, other body (0 quarters becomes 1);
    same body (0 quarters, fuel still paid); fuel below the cost ("Trapped
@@ -1073,7 +1196,8 @@ of Cargoliner and Explorer flights (P12 T19)`.
   that would settle it) or `out of scope` (with a reason).
 * `statusOf` returns `kImplemented` for all 14 settlement steps.
 * `eos-settle-replay`: at least 10 cases, 0 mismatches, 0 stale known rows;
-  every known row is `kept` with a reason.
+  every known row is `kept` with a reason; the two deliberate differences of D6
+  show in their two cases only.
 * `run-checks.sh` passes all 9 names in Debug; the suite passes once per
   batch.
 * `Station` has no `metadata` array or offset constants; `q_station_fields`
@@ -1120,16 +1244,24 @@ Decisions (all made by the user, 2026-12-21):
   scope. Explorer and Cargoliner flight values are not: the port needs
   them, so T19 captures them and T14 checks the port against them.
 
+* **D6 (T16). Decided (user, 2026-12-21, Q3 b).** The computer player's two
+  storage quirks are fixed in the port: a 69-module station is finished, and
+  the odds after quarter 64 stay at the table's last value (70) instead of
+  reading plan bytes. Computer stations keep only anchor cells in the grid,
+  as in the original.
+* **Q1 a, Q2 a (user, 2026-12-21).** T5, T7 and T19 capture by probe print
+  (3.3); T20 ports Search Life's re-roll before T8.
+
 ## Run state (coordinator)
 
-Updated 2026-12-21, after wave 1 (T5 stopped).
+Updated 2026-12-21, after the answers to Q1-Q3 were folded in (D6, T20).
 
-Waves: wave 1 (T0-T4, plus T6 early: its only need, T2, was merged) merged at
-5c65b4e; `run-checks.sh` 8 passed, suite `Success!`. T5 stopped at its step 1.
-Next: act on the answers to Q1-Q3 (edit the task sections as each question
-says, commit), then launch T5 (rerun), T8 and T9; then T7 and T19 (both append
-to `settle-scenarios.tsv` and `settlement-replay.tsv`: run them one after the
-other, or expect a merge conflict); then wave 3 (T11).
+Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e; `run-checks.sh` 8
+passed, suite `Success!`.
+Next: launch wave 2 batch A: T5 (rerun), T20, T9; merge, suite; then batch B:
+T7, T8, T19 (T7 and T19 both append to `settle-scenarios.tsv` and
+`settlement-replay.tsv`: keep both tails, T7's first, and rerun
+`settle_capture.py` to prove the result); then wave 3 (T11).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1138,9 +1270,9 @@ other, or expect a merge conflict); then wave 3 (T11).
 | T2 | merged | f9e23d0 | `settlement-detail.md`. No paging quirk. Op 59 is at `$DA2D` bank 2 (not `$DB52`), m 9-27 only (28 never refunded). Upkeep charges `+$20`, refunds with `+$24`. Step 15 zeroes all four players' ready stock first (D3 confirmed, checked by the coordinator). Kind-5 records are 16 bytes; slots 4-7 have no owner byte (3.5). `activities.md` R9 is wrong that op 67 purges flights (it only counts): T18 fixes it |
 | T3 | merged | 115344b | `opponents.md`, `computer-plans.tsv` (830 + 894 rows). 6 corrections to `turn.md` 4.2/4.7 (class byte is set by the op 41 redraw; `rand(100)` for research cells too): T18 applies them. A computer station's grid holds only anchor cells |
 | T4 | merged | bcaad6d | `structs.tsv`: 413 of 414 player bytes named, only `+$27` open; `$3E-$3F` no reader or writer. Ready stock and research overlap only for m 0-8, never accessed: T11 may use separate tables. `module_count_prev` has no accessor in the port |
-| T5 | stopped: Q1 | - | signature `$E100-$E102` = `20 33 E1` for part `$10` (part `$13`: `69 73 20`). Row capture address `$9D3C` (copy finished), not `$9D22`. Keys after `--restore` work with probe stamps from poll 414300 |
+| T5 | rerun: capture by print | - | signature `$E100-$E102` = `20 33 E1` for part `$10` (part `$13`: `69 73 20`). Row capture address `$9D3C` (copy finished), not `$9D22`. Keys after `--restore` work with probe stamps from poll 414300 |
 | T6 | merged | 11d68ea, 5c65b4e | `Station` is named fields incl. `computer_plan`, `computer_build_step`, `crew`, `SupportTotals`; grid empty = `$64`. Port names go up to 9 characters, the original's field is 6 bytes at `+$00-$05`: T12's importer reads 6, exporter must not need more. The vector check now skips `station-fields`, `settlement-replay`, `settlement-known`, `flight-launch` `.tsv` (coordinator fix) |
-| T7-T9, T11-T19 | not started | - | |
+| T7-T9, T11-T20 | not started | - | |
 
 Worktrees: none. Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
@@ -1148,60 +1280,3 @@ every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
 `$WORK/gapmerge.py <branch>` (row-wise resolution of a `port-gaps.md`
 conflict), `$WORK/suite.sh <name>` (full build, port checks, suite; 8G, -j6),
 `$WORK/t5/` (T5's test probes). At most 3 subagents at once.
-
-### Q1: T5 - how to capture the state at a step address?
-What happened: the plan (T5 step 1, section 3.3) uses a probe `stop` and
-`--save-state`. T5 ran it on m00 (W, Return, Return): `stop` at `$E1B0` saved a
-state with PC `$9F0E`. `stop` only sets a flag; the host looks at it after the
-whole frame.
-Evidence: `lib/a2host/probe_vm.c` `OP_STOP` (comment and flag),
-`lib/a2host/a2host.c:1903-1913`; `$WORK/t5/a.probe`, `s1.a2st`.
-Tested instead: the probe itself prints the ranges of 3.3 when the PC first
-reaches the point. At `$E1B0` it printed 22,534 bytes, all equal to an
-`--snapshot-at=E1B0` dump of the same run (`$WORK/t5/d.probe`, `d.out`, `snap`).
-Options: a) Capture by probe print, one run per case with a first-arrival flag
-per point (this several-points run is not tested yet); only the KB script is
-involved. T5 step 1 and the check "PC of every saved state" change to "the pc
-the probe prints equals the point's address"; `row:<n>` is printed at `$9D3C`
-for every op `3F` from the start of the run. T7 and T19 use the same helper.
-b) Add an exact stop or save to the probe engine in `lib/a2host`: a general,
-opt-in tool change and a new task before T5; generated programs cannot unwind
-at that point, so it would work for the interpreter only.
-Recommendation: a. It is proven byte-exact and needs no tool change.
-Answer:
-
-### Q2: Search Life re-rolls its planet entries at mission load - port it?
-What happened: T1 found that loading the Search Life mission runs `$EE06`,
-which re-rolls the type (within the same group of ten) and the points of the
-planet entries with type `$0F-$2C`. The port does not do this (no mention in
-`$PORT`), so its Search Life always has the disk's points and event types, and
-its generator is out of step after the load. The exact arithmetic was only
-partly read. It is not a row of `port-gaps.md` and no P12 task covers it.
-Evidence: `notes/mission-points.md` section 4; `notes/setup.md` lines 102, 174
-(op `$EE06`, only when bit 3 of `$401A` is set).
-Options: a) Add a sonnet task T20 before T8: settle `$EE06` in the KB, port it
-in the New Game path, add its `port-gaps.md` row. T15's points and T8's seed
-match for the Search Life root then rest on the right entries. b) Out of
-scope: add a `port-gaps.md` row saying so; T8 is expected to fail for that one
-root and leaves it out with that reason.
-Recommendation: a. The player sees the points, and T8 probably stops on that
-root without it.
-Answer:
-
-### Q3: which quirks of the computer player does the port keep (T16)?
-What happened: T3 found three behaviours that come from the original's
-storage. (1) The build step is one byte; after 64 modules it looks "finished",
-so a station of plan 7 (69 modules) loses modules 64-68 unless they are paid
-in the same quarter as module 63. (2) The odds table covers quarters 0-64;
-from quarter 65 on the original reads bytes of the plan table as odds.
-(3) A computer station's grid holds each module at its anchor cell only, while
-the port fills whole footprints.
-Evidence: `notes/opponents.md` section 3 steps 3 and 4 ("Step byte quirk") and
-section 4.
-Options: a) Keep all three as rules (principle 0.1: the player can see 1 and
-2; 3 makes the replay compare byte for byte). For (2) the embedded odds table
-includes the bytes that follow it on the disk. b) Fix 1 and 2 (finish the
-station; hold the last odds value after quarter 64), keep 3. c) As a or b, but
-fill the footprints and convert in T12's importer.
-Recommendation: a. T16's replay then needs no accepted differences for it.
-Answer:
