@@ -112,6 +112,46 @@ void check_start_and_briefing() {
   for (std::size_t m = 0; m < 7; ++m)
     EOS_REQUIRE(r.gui.drawn(std::string(eos::data::kGameStates[m].mission.name_text)));
   EOS_REQUIRE(r.gui.drawn("Research") && r.gui.drawn("Dry Dock") && r.gui.drawn("Shuttle!"));
+
+  // The mission list sits inside the window's content region (padding from the left edge)
+  // and lines up with the other left-pane headings.
+  {
+    const float padding = ImGui::GetStyle().WindowPadding.x;
+    ImVec2 players_lo, players_hi, lo, hi;
+    EOS_REQUIRE(r.gui.bounds("Players", players_lo, players_hi));
+    EOS_REQUIRE(players_lo.x >= padding);
+    for (std::size_t m = 0; m < 7; ++m) {
+      EOS_REQUIRE(r.gui.bounds(std::string(eos::data::kGameStates[m].mission.name_text), lo, hi));
+      EOS_REQUIRE(lo.x >= padding);
+      // A selectable reaches half the item spacing left of its text.
+      EOS_REQUIRE(std::fabs(lo.x - players_lo.x) <= ImGui::GetStyle().ItemSpacing.x * 0.5f + 1.0f);
+      EOS_REQUIRE(hi.x <= 640.0f); // inside the left pane
+    }
+  }
+
+  // The "You have started..." text and the empty summary lines are gone.
+  for (const auto &line : game::queries::missionProfile(r.ui.setup.mission))
+    EOS_REQUIRE(!r.gui.drawn(line));
+  EOS_REQUIRE(!r.gui.drawn("You have started the Research Mission."));
+
+  // The right pane shows the highlighted mission's briefing, right of the left pane, and
+  // follows the selection.
+  for (std::size_t m : {std::size_t(0), std::size_t(2), std::size_t(5)}) {
+    r.ui.setup.mission = m;
+    r.frame();
+    const std::string name(eos::data::kGameStates[m].mission.name_text);
+    EOS_REQUIRE(r.gui.drawn("Briefing: " + name));
+    const auto briefing = game::queries::missionBriefing(m);
+    EOS_REQUIRE(!briefing.empty());
+    ImVec2 lo, hi;
+    for (const auto line : briefing) {
+      EOS_REQUIRE(r.gui.drawn(std::string(line)));
+      EOS_REQUIRE(r.gui.bounds(std::string(line), lo, hi));
+      EOS_REQUIRE(lo.x >= 640.0f);
+    }
+  }
+  r.ui.setup.mission = 0;
+  r.frame();
   EOS_REQUIRE(r.gui.drawn("Start"));
 
   setSlotType(r.ui.setup, 1, SlotType::Computer);
