@@ -231,12 +231,20 @@ void version2_blob_check() {
   state.technologies[0].pad_34[1] = 7;
   state.mission.set_goal_a(0xA0A1); // a definition: not saved
   const auto saved = eos::state::save(state);
-  // Save major 4 (T19a): the ad bytes and station permits are now written.
+  // Save major 4 (T19a): the ad bytes and station permits are now written. Major 5: the
+  // station grids use the original footprint turn and connection sides.
   expect(
-      static_cast<bool>(saved) && saved.blob[4] == 4 && saved.blob[5] == 0,
-      "saved blob is version 4");
+      static_cast<bool>(saved) && saved.blob[4] == 5 && saved.blob[5] == 0,
+      "saved blob is version 5");
   GameState loaded;
-  expect(static_cast<bool>(eos::state::load(loaded, saved.blob)), "version-4 blob loads");
+  expect(static_cast<bool>(eos::state::load(loaded, saved.blob)), "version-5 blob loads");
+  {
+    auto older = saved.blob;
+    older[4] = 4;
+    GameState rejected;
+    expect(eos::state::load(rejected, older).error == StateError::kIncompatibleMajorVersion,
+           "version-4 blob rejected");
+  }
   expect(
       loaded.players[1].cash.ticks() == 0x01020304U &&
           loaded.players[1].savings().ticks() == 0x030A1118U &&

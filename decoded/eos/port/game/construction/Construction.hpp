@@ -120,13 +120,40 @@ struct ModulePlan {
   std::uint8_t class_group{};
   std::uint8_t class_mask{};
   CargoKind cargo_kind{CargoKind::kGeneric};
-  // Legacy synthetic plans use a centered core; disk records use {0,1,4,5}.
-  std::array<std::size_t, 4> core_cells{{5, 6, 9, 10}}; // unexplained: GAM-24
 };
+
+// Connection sides (construction.md R2, $D555): side 0 left, 1 up, 2 right, 3 down. Bit s
+// of a side mask is side s; the opposite side is (s + 2) % 4.
+inline constexpr std::array<int, 4> kSideRowStep{{0, -1, 0, 1}};
+inline constexpr std::array<int, 4> kSideColumnStep{{-1, 0, 1, 0}};
+
+// One cell of a module's footprint at a rotation: its row and column offset from the
+// anchor cell, its tile byte and its connection sides in grid directions.
+//
+// Evidence (construction.md R2, $D42D-$D4D3 and $D555; services.md 4.5, $D737): source
+// tile (r, c) of the 4x4 tile block (module record +$30 + 4r + c, $1E none) lies at
+// offset (-r, c) for rotation 0, (c, r) for 1, (r, -c) for 2 and (-c, -r) for 3, so tile
+// (0, 0) is always the anchor and each rotation turns the footprint a quarter turn
+// clockwise about it. Only the 2x2 core (r, c < 2) has connection points: byte
+// +$2C + 2r + c holds them, bit s on source side s, and grid side s of the placed tile
+// tests bit (s - rotation) & 3 (mask $D01A[(4 - rot + side) & 3]). A core byte may set
+// several sides and several core tiles may have points (Command: left, up and down on
+// tile (0,0), right on tile (0,1)).
+struct FootprintCell {
+  int row{};
+  int column{};
+  std::uint8_t tile{};
+  std::uint8_t sides{};
+};
+
+[[nodiscard]] std::vector<FootprintCell> footprint(
+    const std::array<std::uint8_t, 16> &tiles,
+    const std::array<std::uint8_t, 4> &core_connection_bytes,
+    Rotation rotation);
 
 struct PlacedTile {
   std::uint8_t tile_source_byte{};
-  std::uint8_t connection_bits{};
+  std::uint8_t connection_bits{}; // grid sides, kSideRowStep order
   std::size_t anchor_index{};
 };
 

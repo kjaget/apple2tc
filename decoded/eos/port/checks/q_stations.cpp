@@ -72,9 +72,9 @@ Controller flowGame() {
   Controller controller;
   EOS_REQUIRE(controller.process(Command{makeSetup()}));
   EOS_REQUIRE(controller.process(Command{place(0, 4, 4, 0)}));
-  EOS_REQUIRE(controller.process(Command{place(1, 5, 5, 0)}));
-  EOS_REQUIRE(controller.process(Command{place(2, 0, 1, 2)}));
-  EOS_REQUIRE(controller.process(Command{use(1, UseState::kCommerce)}));
+  EOS_REQUIRE(controller.process(Command{place(1, 4, 6, 0)}));
+  EOS_REQUIRE(controller.process(Command{place(2, 3, 4, 3)}));
+  EOS_REQUIRE(controller.process(Command{use(40, UseState::kCommerce)}));
   return controller;
 }
 
@@ -93,11 +93,13 @@ void check_grid_and_stations() {
   const auto cells = q::grid(game, 0);
   EOS_REQUIRE(cells.size() == 144);
   EOS_REQUIRE(anchorsIn(cells) == 3);
-  // The anchors are the cells the placements named: (4,4), (5,5) and (0,1).
+  // The anchors are the cells the placements named: (4,4), (4,6) and (3,4).
   EOS_REQUIRE(cells[4 * 12 + 4].module == 0 && cells[4 * 12 + 4].anchor == 4 * 12 + 4);
-  EOS_REQUIRE(cells[5 * 12 + 5].module == 1 && cells[5 * 12 + 5].anchor == 5 * 12 + 5);
-  EOS_REQUIRE(cells[1].module == 2 && cells[1].anchor == 1);
-  EOS_REQUIRE(cells[1].use == UseState::kCommerce);
+  EOS_REQUIRE(cells[4 * 12 + 6].module == 1 && cells[4 * 12 + 6].anchor == 4 * 12 + 6);
+  EOS_REQUIRE(cells[40].module == 2 && cells[40].anchor == 40);
+  EOS_REQUIRE(cells[40].use == UseState::kCommerce);
+  // Station Power at rotation 3 runs up from its anchor: (2,4) points to (3,4).
+  EOS_REQUIRE(cells[2 * 12 + 4].module == 2 && cells[2 * 12 + 4].anchor == 40);
   // The cells a footprint covers point back to their anchor; the rest is empty.
   std::size_t covered = 0;
   for (std::size_t i = 0; i < cells.size(); ++i) {
@@ -138,12 +140,53 @@ void check_grid_and_stations() {
   EOS_REQUIRE(q::stationClassName(0x28) == "TransBase");
   EOS_REQUIRE(q::stationClassName(0x0E) == "Sp Colony");
 
-  const auto placed = q::placedModule(game, 0, 1);
-  EOS_REQUIRE(placed && placed->anchor == 1 && placed->id == 2);
+  const auto placed = q::placedModule(game, 0, 40);
+  EOS_REQUIRE(placed && placed->anchor == 40 && placed->id == 2);
   EOS_REQUIRE(placed->allowedUses.size() == 2);
   const auto command = q::placedModule(game, 0, 4 * 12 + 4);
   EOS_REQUIRE(command && command->allowedUses.size() == 1);
   EOS_REQUIRE(!q::placedModule(game, 0, 143));
+}
+
+// GridCell::connections: every connection point of every placed module, on the cell it
+// leaves from, in grid directions (bit 0 left, 1 up, 2 right, 3 down).
+void check_connection_points() {
+  constexpr std::uint8_t kLeft = 1, kUp = 2, kRight = 4, kDown = 8;
+  auto controller = flowGame();
+  const auto &game = controller.game();
+  const auto cells = q::grid(game, 0);
+  // Command at (4,4), rotation 0: left, up and down on (4,4), right on (4,5).
+  EOS_REQUIRE(cells[4 * 12 + 4].connections == (kLeft | kUp | kDown));
+  EOS_REQUIRE(cells[4 * 12 + 5].connections == kRight);
+  // Logistics at (4,6), rotation 0: left on (4,6), which meets the Command's right.
+  EOS_REQUIRE(cells[4 * 12 + 6].connections == kLeft);
+  EOS_REQUIRE(cells[4 * 12 + 7].connections == 0);
+  // Station Power at (3,4), rotation 3: its left point turns to down and meets the
+  // Command's up point.
+  EOS_REQUIRE(cells[3 * 12 + 4].connections == kDown);
+  EOS_REQUIRE(cells[2 * 12 + 4].connections == 0);
+  for (std::size_t i = 0; i < cells.size(); ++i) {
+    if (!cells[i].module)
+      EOS_REQUIRE(cells[i].connections == 0);
+  }
+  // The footprint the frontend previews: Computer Lab (14) at rotation 1 covers its
+  // anchor, the cell below and the two to their right, with up and left on the anchor
+  // and right on (0,1).
+  const auto lab = q::moduleFootprint(game, 14, Rotation::kQuarter);
+  EOS_REQUIRE(lab.size() == 4);
+  std::size_t points = 0;
+  for (const auto &part : lab) {
+    EOS_REQUIRE(part.row >= 0 && part.row <= 1 && part.column >= 0 && part.column <= 1);
+    if (part.row == 0 && part.column == 0)
+      EOS_REQUIRE(part.sides == (kUp | kLeft));
+    else if (part.row == 0 && part.column == 1)
+      EOS_REQUIRE(part.sides == kRight);
+    else
+      EOS_REQUIRE(part.sides == 0);
+    points += part.sides != 0;
+  }
+  EOS_REQUIRE(points == 2);
+  EOS_REQUIRE(q::moduleFootprint(game, 99, Rotation::kZero).empty());
 }
 
 void check_modules_and_activities() {
@@ -354,6 +397,7 @@ void check_texts() {
 
 int main() {
   check_grid_and_stations();
+  check_connection_points();
   check_modules_and_activities();
   check_commerce_and_research();
   check_placed_commerce_module();

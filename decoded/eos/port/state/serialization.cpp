@@ -9,7 +9,9 @@ namespace eos::state {
 namespace {
 
 // Major 2: definitions, provenance bytes and ids are not saved (review T19).
-constexpr std::uint16_t kMajor = 4;
+// Major 5: station grids use the original footprint turn and connection sides
+// (construction::footprint); a major-4 grid means other cells.
+constexpr std::uint16_t kMajor = 5;
 constexpr std::uint16_t kMinor = 0;
 constexpr std::size_t kMaxBlobBytes = 2 * 1024 * 1024;
 constexpr std::size_t kMaxVariableCount = 4096;

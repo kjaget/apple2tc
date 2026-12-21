@@ -1,6 +1,5 @@
 #include "Construction.hpp"
 
-#include <algorithm>
 #include <array>
 
 #include "../GameConstants.hpp"
@@ -14,21 +13,28 @@ struct Coordinate {
   std::size_t column;
 };
 
-Coordinate rotate(Coordinate point, Rotation rotation) noexcept {
-  const auto n = kFootprintWidth - 1;
+struct Offset {
+  int row;
+  int column;
+};
+
+// The four formulas of $D43E-$D487 (construction.md R2): source tile (r, c) relative to
+// the anchor cell.
+Offset rotate(int r, int c, Rotation rotation) noexcept {
   switch (rotation) {
     case Rotation::kQuarter:
-      return {point.column, n - point.row};
+      return {c, r};
     case Rotation::kHalf:
-      return {n - point.row, n - point.column};
+      return {r, -c};
     case Rotation::kThreeQuarter:
-      return {n - point.column, point.row};
+      return {-c, -r};
     case Rotation::kZero:
-      return point;
+      break;
   }
-  return point;
+  return {-r, c};
 }
 
+// Source bit b shows on grid side (b + rotation) & 3 ($D01A[(4 - rot + side) & 3]).
 std::uint8_t rotate_bits(std::uint8_t bits, Rotation rotation) noexcept {
   for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(rotation); ++i) {
     bits = static_cast<std::uint8_t>(
@@ -71,32 +77,18 @@ void apply_support(AnchoredModule &module, UseState state,
   module.use = state;
 }
 
-std::uint8_t connection_at(const ModulePlan &plan, std::size_t tile_index,
-                           Rotation rotation) noexcept {
-  for (std::size_t core = 0; core < plan.core_cells.size(); ++core) {
-    // tile_index is in source coordinates; the placement loop rotates the
-    // coordinate separately.
-    if (plan.core_cells[core] == tile_index) {
-      return rotate_bits(
-          static_cast<std::uint8_t>(plan.core_connection_bytes[core] & 0x0F),
-          rotation);
-    }
-  }
-  return 0;
-}
-
+// $D555 for every core tile: true when one side of the module being placed has a
+// connection point and the neighbour on that side has one on the opposite side.
 bool joined(const Station &station, const std::vector<Coordinate> &coordinates,
             const std::vector<std::uint8_t> &connections) noexcept {
-  constexpr std::array<int, 4> kDr{{-1, 0, 1, 0}};
-  constexpr std::array<int, 4> kDc{{0, 1, 0, -1}};
   for (std::size_t i = 0; i < coordinates.size(); ++i) {
     for (std::size_t side = 0; side < 4; ++side) {
       if ((connections[i] & (1U << side)) == 0) {
         continue;
       }
-      const auto row = static_cast<std::int64_t>(coordinates[i].row) + kDr[side];
+      const auto row = static_cast<std::int64_t>(coordinates[i].row) + kSideRowStep[side];
       const auto column =
-          static_cast<std::int64_t>(coordinates[i].column) + kDc[side];
+          static_cast<std::int64_t>(coordinates[i].column) + kSideColumnStep[side];
       if (row < 0 || column < 0 || row >= static_cast<std::int64_t>(kGridHeight) ||
           column >= static_cast<std::int64_t>(kGridWidth)) {
         continue;
@@ -118,6 +110,33 @@ std::size_t grid_index(Coordinate coordinate) noexcept {
 }
 
 }  // namespace
+
+std::vector<FootprintCell> footprint(
+    const std::array<std::uint8_t, 16> &tiles,
+    const std::array<std::uint8_t, 4> &core_connection_bytes,
+    Rotation rotation) {
+  std::vector<FootprintCell> cells;
+  cells.reserve(tiles.size());
+  for (int r = 0; r < static_cast<int>(kFootprintWidth); ++r) {
+    for (int c = 0; c < static_cast<int>(kFootprintWidth); ++c) {
+      const auto tile = tiles[static_cast<std::size_t>(r) * kFootprintWidth +
+                              static_cast<std::size_t>(c)];
+      if (tile == kEmptyTile) {
+        continue;
+      }
+      const auto offset = rotate(r, c, rotation);
+      std::uint8_t sides = 0;
+      if (r < 2 && c < 2) {
+        sides = rotate_bits(
+            static_cast<std::uint8_t>(
+                core_connection_bytes[static_cast<std::size_t>(2 * r + c)] & 0x0F),
+            rotation);
+      }
+      cells.push_back({offset.row, offset.column, tile, sides});
+    }
+  }
+  return cells;
+}
 
 bool ConstructionFunds::can_afford(eos::model::Megacredits price) const noexcept {
   return cash >= price;
@@ -171,43 +190,29 @@ PlaceResult ConstructionService::place(
   tiles.reserve(16); // unexplained: GAM-24
   connections.reserve(16); // unexplained: GAM-24
 
-  for (std::size_t source_row = 0; source_row < kFootprintWidth; ++source_row) {
-    for (std::size_t source_column = 0; source_column < kFootprintWidth;
-         ++source_column) {
-      const auto source_index = source_row * kFootprintWidth + source_column;
-      const auto tile = command.plan.tiles_opaque[source_index];
-      if (tile == kEmptyTile) {
-        continue;
-      }
-      const auto offset = rotate({source_row, source_column}, command.rotation);
-      if (command.row > kGridHeight || command.column > kGridWidth ||
-          offset.row >= kGridHeight - std::min(kGridHeight, command.row) ||
-          offset.column >= kGridWidth -
-                               std::min(kGridWidth, command.column)) {
-        return {funds.cash, funds.ready_stock, 0,
-                ConstructionError::kOutsideGrid};
-      }
-      const Coordinate coordinate{command.row + offset.row,
-                                  command.column + offset.column};
-      const auto bits =
-          connection_at(command.plan, source_index, command.rotation);
-      coordinates.push_back(coordinate);
-      connections.push_back(bits);
-      tiles.push_back({tile, bits, station.anchors.size()});
-    }
+  const auto cells = footprint(command.plan.tiles_opaque,
+                               command.plan.core_connection_bytes,
+                               command.rotation);
+  if (command.row >= kGridHeight || command.column >= kGridWidth) {
+    return {funds.cash, funds.ready_stock, 0, ConstructionError::kOutsideGrid};
   }
-  bool has_anchor_cell = false;
-  for (const auto &coordinate : coordinates) {
-    if (coordinate.row == command.row && coordinate.column == command.column) {
-      has_anchor_cell = true;
-      break;
-    }
-  }
-  if (!has_anchor_cell) {
-    if (command.row >= kGridHeight || command.column >= kGridWidth) {
+  for (const auto &cell : cells) {
+    // construction.md R2: every tile must be inside 0-11 x 0-11 (message 0).
+    const auto row = static_cast<std::int64_t>(command.row) + cell.row;
+    const auto column = static_cast<std::int64_t>(command.column) + cell.column;
+    if (row < 0 || column < 0 || row >= static_cast<std::int64_t>(kGridHeight) ||
+        column >= static_cast<std::int64_t>(kGridWidth)) {
       return {funds.cash, funds.ready_stock, 0,
               ConstructionError::kOutsideGrid};
     }
+    coordinates.push_back(
+        {static_cast<std::size_t>(row), static_cast<std::size_t>(column)});
+    connections.push_back(cell.sides);
+    tiles.push_back({cell.tile, cell.sides, station.anchors.size()});
+  }
+  // Tile (0, 0) is the anchor at every rotation; the anchor cell holds the module even
+  // when that tile is $1E (construction.md R2).
+  if (command.plan.tiles_opaque[0] == kEmptyTile) {
     coordinates.push_back({command.row, command.column});
     tiles.push_back({command.plan.tiles_opaque[0], 0, station.anchors.size()});
     connections.push_back(0);

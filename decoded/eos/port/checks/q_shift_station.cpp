@@ -64,8 +64,8 @@ Controller flowGame() {
   Controller controller;
   EOS_REQUIRE(controller.newGame(request));
   EOS_REQUIRE(controller.process(Command{place(0, 4, 4, 0)}));
-  EOS_REQUIRE(controller.process(Command{place(1, 5, 5, 0)}));
-  EOS_REQUIRE(controller.process(Command{place(2, 0, 1, 2)}));
+  EOS_REQUIRE(controller.process(Command{place(1, 4, 6, 0)}));
+  EOS_REQUIRE(controller.process(Command{place(2, 3, 4, 3)}));
   return controller;
 }
 
@@ -117,7 +117,7 @@ void check_shift_right() {
   use.kind = LegalActionKind::kChangeModuleUse;
   use.player = 0;
   use.subject = 0;
-  use.target = 2; // the support anchored at (0, 1) is now at (0, 2)
+  use.target = 41; // the support anchored at (3, 4) is now at (3, 5)
   use.use = eos::game::construction::UseState::kCommerce;
   EOS_REQUIRE(controller.process(Command{use}));
 
@@ -147,8 +147,15 @@ void check_directions() {
       EOS_REQUIRE(copy.save().blob == before);
     }
   }
-  EOS_REQUIRE(refused >= 1); // the support at row 0 blocks Up
-  EOS_REQUIRE(!eos::game::queries::canShift(base.game(), 0, Direction::kUp));
+  EOS_REQUIRE(refused == 0); // no module is on an edge
+  // The support reaches up to row 2 (rotation 3 runs up from its anchor at (3, 4)): two
+  // shifts Up put it on row 0, which blocks Up.
+  auto top = base;
+  EOS_REQUIRE(shift(top, Direction::kUp) && shift(top, Direction::kUp));
+  EOS_REQUIRE(!eos::game::queries::canShift(top.game(), 0, Direction::kUp));
+  const auto atTop = top.save().blob;
+  EOS_REQUIRE(!shift(top, Direction::kUp));
+  EOS_REQUIRE(top.save().blob == atTop);
   // Left then right from the shifted position.
   auto copy = base;
   EOS_REQUIRE(shift(copy, Direction::kRight));

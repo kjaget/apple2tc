@@ -106,7 +106,7 @@ void check_modular_choices() {
       eos::game::PlayerSetup{"D", PlayerKind::kComputer}};
   EOS_REQUIRE(controller.newGame(request));
   for (const auto &[module, row, column] :
-       {std::array<std::size_t, 3>{0, 4, 4}, std::array<std::size_t, 3>{1, 5, 5}}) {
+       {std::array<std::size_t, 3>{0, 4, 4}, std::array<std::size_t, 3>{1, 4, 6}}) {
     eos::game::LegalAction place;
     place.kind = eos::game::LegalActionKind::kPlaceModule;
     place.player = 0;

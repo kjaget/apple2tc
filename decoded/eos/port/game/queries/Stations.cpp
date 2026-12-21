@@ -171,7 +171,38 @@ std::vector<GridCell> grid(const Game &game, std::size_t station_index) {
     cells[cell].anchor = *anchor;
     cells[cell].use = useOf(station, *anchor);
   }
+  // Each anchor's footprint at its rotation ($F330 low nibble) gives the connection
+  // points of the cells it covers.
+  for (std::size_t anchor = 0; anchor < kGridCells; ++anchor) {
+    if (!cells[anchor].anchor || *cells[anchor].anchor != anchor)
+      continue;
+    const auto nibble = static_cast<unsigned>(station.state_cell(anchor) & 0x0FU);
+    if (nibble > 3)
+      continue;
+    const auto rotation = static_cast<construction::Rotation>(nibble);
+    const int row = static_cast<int>(anchor / constants::kStationGridSide);
+    const int column = static_cast<int>(anchor % constants::kStationGridSide);
+    const int side = static_cast<int>(constants::kStationGridSide);
+    for (const auto &part : moduleFootprint(game, *cells[anchor].module, rotation)) {
+      const int r = row + part.row;
+      const int c = column + part.column;
+      if (r < 0 || c < 0 || r >= side || c >= side)
+        continue;
+      auto &target = cells[static_cast<std::size_t>(r * side + c)];
+      if (target.anchor == anchor)
+        target.connections = part.sides;
+    }
+  }
   return cells;
+}
+
+std::vector<construction::FootprintCell> moduleFootprint(
+    const Game &game, std::size_t module, construction::Rotation rotation) {
+  const auto &definitions = game.state().module_definitions;
+  if (module >= definitions.size())
+    return {};
+  const auto &definition = definitions[module];
+  return construction::footprint(definition.tiles_opaque, definition.opaque_2c, rotation);
 }
 
 std::vector<ClassCount> stationsByClass(const Game &game, std::size_t player) {

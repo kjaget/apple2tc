@@ -31,6 +31,9 @@ public:
   // True when a labelled widget or text line was submitted in the last frame.
   bool drawn(const std::string &label) const;
 
+  // The screen rectangle of a labelled widget drawn in the last frame; false when none.
+  bool rect(const std::string &label, ImVec2 &min, ImVec2 &max) const;
+
   int frameCount() const {
     return frames_;
   }

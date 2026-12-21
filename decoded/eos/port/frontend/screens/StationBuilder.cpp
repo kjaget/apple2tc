@@ -2,9 +2,13 @@
 #include "StationBuilder.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../app/GameSession.hpp"
@@ -170,7 +174,42 @@ void placeAt(
   ui.cell = cell;
 }
 
+struct CellRect {
+  ImVec2 lo, hi;
+};
+
+constexpr ImU32 kPointColour = IM_COL32(255, 200, 40, 255);
+constexpr ImU32 kGhostPointColour = IM_COL32(255, 200, 40, 170);
+
+// One small triangle per connection point of a cell: `sides` has bit 0 left, 1 up,
+// 2 right, 3 down (q::GridCell::connections). Each triangle lies inside the cell
+// against the middle of its edge, its tip on the edge, pointing out of the cell.
+void drawConnectionPoints(ImDrawList *draw, ImVec2 lo, ImVec2 hi, std::uint8_t sides, ImU32 colour) {
+  const float size = std::min(hi.x - lo.x, hi.y - lo.y);
+  const float depth = std::max(3.0f, size * 0.22f);
+  const float half = std::max(3.0f, size * 0.2f);
+  const ImVec2 mid((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
+  for (std::size_t side = 0; side < 4; ++side) {
+    if ((sides & (1U << side)) == 0)
+      continue;
+    const float dx = static_cast<float>(game::construction::kSideColumnStep[side]);
+    const float dy = static_cast<float>(game::construction::kSideRowStep[side]);
+    const ImVec2 tip(
+        dx < 0 ? lo.x + 1.0f : dx > 0 ? hi.x - 1.0f : mid.x,
+        dy < 0 ? lo.y + 1.0f : dy > 0 ? hi.y - 1.0f : mid.y);
+    const ImVec2 base(tip.x - dx * depth, tip.y - dy * depth);
+    ImVec2 a(base.x - dy * half, base.y + dx * half);
+    ImVec2 b(base.x + dy * half, base.y - dx * half);
+    // Clockwise on screen, as ImGui's anti-aliased fill expects.
+    if ((a.x - tip.x) * (b.y - tip.y) - (a.y - tip.y) * (b.x - tip.x) < 0.0f)
+      std::swap(a, b);
+    draw->AddTriangleFilled(tip, a, b, colour);
+  }
+}
+
 // The 12x12 grid: one `cell:<index>` selectable per cell, drawn over with the draw list.
+// Each module cell shows its connection points (drawConnectionPoints); hovering an empty
+// cell with a module chosen shows the footprint and points it would take there.
 void drawGrid(
     const game::Game &game,
     UiState &ui,
@@ -186,6 +225,8 @@ void drawGrid(
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, spacingY));
   ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 0.0f));
   ImDrawList *draw = ImGui::GetWindowDrawList();
+  std::array<CellRect, 144> rects{};
+  std::optional<std::size_t> hoveredCell;
   if (ImGui::BeginTable("##grid", 12, ImGuiTableFlags_NoSavedSettings)) {
     for (int c = 0; c < 12; ++c)
       ImGui::TableSetupColumn(nullptr, ImGuiTableColumnFlags_WidthFixed, cellPx);
@@ -222,7 +263,10 @@ void drawGrid(
         if (selected)
           draw->AddRect(lo, hi, IM_COL32(255, 255, 255, 255), 0.0f, 0, 2.0f);
         else if (hovered)
-          draw->AddRect(lo, hi, IM_COL32(200, 200, 120, 255));
+          draw->AddRectFilled(lo, hi, IM_COL32(255, 255, 255, 40));
+        rects[i] = {lo, hi};
+        if (hovered)
+          hoveredCell = i;
         if (right) {
           rotate(ui);
         } else if (pressed) {
@@ -236,6 +280,26 @@ void drawGrid(
       }
     }
     ImGui::EndTable();
+    // Drawn after the table so no later cell covers them.
+    for (std::size_t i = 0; i < rects.size(); ++i) {
+      if (cells[i].module)
+        drawConnectionPoints(draw, rects[i].lo, rects[i].hi, cells[i].connections, kPointColour);
+    }
+    // The footprint the selected module would take with its anchor at the hovered empty
+    // cell, at the current rotation, with its connection points.
+    if (hoveredCell && !cells[*hoveredCell].module && ui.module) {
+      const int row = static_cast<int>(*hoveredCell / 12);
+      const int column = static_cast<int>(*hoveredCell % 12);
+      for (const auto &part : q::moduleFootprint(game, *ui.module, ui.rotation)) {
+        const int r = row + part.row;
+        const int c = column + part.column;
+        if (r < 0 || c < 0 || r >= 12 || c >= 12)
+          continue;
+        const auto &rect = rects[static_cast<std::size_t>(r * 12 + c)];
+        draw->AddRectFilled(rect.lo, rect.hi, IM_COL32(255, 255, 255, 50));
+        drawConnectionPoints(draw, rect.lo, rect.hi, part.sides, kGhostPointColour);
+      }
+    }
   }
   ImGui::PopStyleVar(2);
 }
@@ -295,6 +359,37 @@ void drawPalette(const std::vector<q::ModuleInfo> &modules, UiState &ui) {
   }
 }
 
+// The chosen module's footprint at the current rotation with its connection points; the
+// anchor cell (where a click on the grid puts it) is outlined.
+void drawFootprintPreview(const game::Game &game, const UiState &ui) {
+  const auto parts = q::moduleFootprint(game, *ui.module, ui.rotation);
+  if (parts.empty())
+    return;
+  int minRow = 0, maxRow = 0, minColumn = 0, maxColumn = 0;
+  for (const auto &part : parts) {
+    minRow = std::min(minRow, part.row);
+    maxRow = std::max(maxRow, part.row);
+    minColumn = std::min(minColumn, part.column);
+    maxColumn = std::max(maxColumn, part.column);
+  }
+  constexpr float kPx = 20.0f;
+  const ImVec2 origin = ImGui::GetCursorScreenPos();
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  for (const auto &part : parts) {
+    const ImVec2 lo(
+        origin.x + static_cast<float>(part.column - minColumn) * kPx,
+        origin.y + static_cast<float>(part.row - minRow) * kPx);
+    const ImVec2 hi(lo.x + kPx, lo.y + kPx);
+    draw->AddRectFilled(ImVec2(lo.x + 1, lo.y + 1), ImVec2(hi.x - 1, hi.y - 1), IM_COL32(85, 85, 95, 255));
+    if (part.row == 0 && part.column == 0)
+      draw->AddRect(lo, hi, IM_COL32(255, 255, 255, 255));
+    drawConnectionPoints(draw, lo, hi, part.sides, kPointColour);
+  }
+  ImGui::Dummy(ImVec2(
+      static_cast<float>(maxColumn - minColumn + 1) * kPx,
+      static_cast<float>(maxRow - minRow + 1) * kPx));
+}
+
 void drawInspector(
     const game::Game &game,
     UiState &ui,
@@ -322,6 +417,7 @@ void drawInspector(
   if (!info.available)
     imgui::notPorted("Needs");
   imgui::text(std::string("Rotation ") + rotationName(ui.rotation));
+  drawFootprintPreview(game, ui);
 
   // The placed module at ui.cell, when it is of this type.
   if (ui.cell >= cells.size() || !cells[ui.cell].module || cells[ui.cell].anchor != ui.cell ||

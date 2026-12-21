@@ -1,6 +1,6 @@
 new 0 2
 action place 0 0 0 4 4 0 0
-action place 0 0 1 5 5 0 0
-action place 0 0 2 0 1 2 0
-action use 0 0 1 commerce 0
+action place 0 0 1 4 6 0 0
+action place 0 0 2 3 4 3 0
+action use 0 0 40 commerce 0
 next

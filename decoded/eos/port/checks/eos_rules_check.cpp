@@ -90,14 +90,16 @@ std::vector<Row> read_rows(const std::string &vectors_dir) {
   return result;
 }
 
+// A synthetic 1x2 module: tiles (0,0) and (0,1), the anchor cell and the cell to its right
+// at rotation 0, both core tiles with the given connection sides.
 construction::ModulePlan module_plan(std::uint32_t price,
                                      std::uint16_t connections = 0x000F) {
   construction::ModulePlan plan;
   plan.id = 1;
   plan.price = money(price);
   plan.tiles_opaque.fill(construction::kEmptyTile);
-  plan.tiles_opaque[5] = 0;
-  plan.tiles_opaque[6] = 1;
+  plan.tiles_opaque[0] = 0;
+  plan.tiles_opaque[1] = 1;
   plan.core_connection_bytes[0] = static_cast<std::uint8_t>(connections);
   plan.core_connection_bytes[1] = static_cast<std::uint8_t>(connections);
   return plan;
@@ -298,7 +300,7 @@ bool invariant_checks(std::string &failed_label) {
   auto command = module_plan(0);
   command.id = 3;
   command.role = construction::ModuleRole::kCommand;
-  command.core_connection_bytes.fill(0x0A);
+  command.core_connection_bytes.fill(0x05); // left and right (construction::kSideRowStep)
   auto logistics = command;
   logistics.id = 4;
   logistics.role = construction::ModuleRole::kLogistics;
