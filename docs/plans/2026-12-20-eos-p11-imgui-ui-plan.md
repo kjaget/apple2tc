@@ -1555,7 +1555,7 @@ from the research for this plan:
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after wave 2 batch A (T19, T2) merged; batch B (T3, T4a) launched.
+Updated 2026-12-21, after wave 2 batch B (T3, T4a) merged; batch C (T6) launched.
 
 Memory rules (user, stricter than rule 9): at most 2 tasks at once; no task starts while
 another build runs; subagent prompts use MemoryMax=8G and `ninja -j6` (the coordinator seds
@@ -1567,9 +1567,10 @@ batch; never raise a cap. Worktrees `/home/ubuntu/eos/p11b-wt/t<n>`, branches `p
 
 Waves: wave 1 (T0, T1, T22, T4, T5) merged at e3f6279; suite Success!, run-checks 16 passed,
 0 failed (log `$WORK/wave1-suite.log`). Wave 2 batch A (T19, T2) merged at 6f0ea61; build,
-run-checks 16 passed 0 failed, suite Success! (`$WORK/wave2a-suite.log`).
-Next: batch B T3 + T4a running (worktrees `/home/ubuntu/eos/p11b-wt/t3`, `t4a`); then batch C T6;
-Q3 open (does not block T3, T4a, T6).
+run-checks 16 passed 0 failed, suite Success! (`$WORK/wave2a-suite.log`). Batch B (T3, T4a) merged at b918651; run-checks 16/0, suite
+Success! (`$WORK/wave2b-suite.log`).
+Next: batch C T6 running (worktree `/home/ubuntu/eos/p11b-wt/t6`); then wave 3. Q3 open (blocks
+nothing before T11).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1580,9 +1581,9 @@ Q3 open (does not block T3, T4a, T6).
 | T5 | merged | e3f6279 | `PlayerKind::kEmpty`=2; `SetupGame` command accepted in Title, MissionChoice, PlayerSetup; `RuleFlags`, `missionRuleDefaults` in `Game.hpp`/`Setup.cpp`; `PlayMetadata.shuttles/sponsors/ads` (default true; `ads` stored only); save major 3, flags 3 bytes after `winners`. Also edited (outside its list, rule 10): `Settlement.hpp/.cpp` (`sponsors_enabled`, `empty`, defaults keep checks), `eos_model_check.cpp` version 2->3 |
 | T19 | merged | e374b0b | Commands `NewStation`, `ShiftStation`, `Advertise` appended after `NextQuarter`; `newStationLocationAllowed` (Earth/Low Earth only); queries `newStationOffer` (45 locations, 9 planets), `canShift`, `adOffers`; `Game::{isPlayerTurn,nextFreeStationSlot,newStationPermits}`; new station = lowest free slot, id 32*player+slot, appended to `state.stations`; writes start quarter at metadata 0x0C. Ad byte (+$38) not saved (Q3); permits derived, not stored (Q3) |
 | T2 | merged | 6f0ea61 | Queries Calendar (`Date`, `nameText()`, `missionEnd` optional), TopBar, Finance (rates in percent), Trading, Probes, Shuttles, Standings. Probe ETA = abs(orbit index target - Earth), min 1: hypothesis (activities.md R3 table `$B05A` undecoded). Not ported: Expected/Actual Earnings, Operating Expenses, Profit/Loss, Total Cash Available; Standings news always empty |
-| T3 | running | - | |
-| T4a | running | - | added after review (Q1) |
-| T6 | not started | - | |
+| T3 | merged | e6babc8 | Queries Stations, Modules (40), Commerce, Research, Activities (16; `demandBucket(now,prev)` exposed), Texts (lines). Accessors in `RecordTypes.hpp`. Class names a literal table in `Stations.cpp`. Demand, use percent, charge-last not saved (rebuilt from start records; see Q3). Port quirk: a new module is stored with use state 0, construction.md R2 says Inactive (Q4). Not ported: Commerce expect/receive/profit, Research enhancements/breakthroughs/sponsored, techPointsPerLevel |
+| T4a | merged | b918651 | 37 `library-location` rows (Earth 4 slots 0-3; other planets moons from slot 1, slot 0 = planet itself); bodies per planet 0,0,4,2,13,10,5,2,1; game-texts 122 rows; original spellings kept ("Almatheo", "Pasphae") |
+| T6 | running | - | |
 
 Worktrees and scratch: none in use (wave-1 worktrees and `p11b-t*` branches removed after merge check).
 Q1 answered a): `library-location:<planet>:<body>` key (3.7), task T4a (wave 2), 3.6 Encyclopedia.
@@ -1606,6 +1607,21 @@ technology and a per-player permit counter reset at settlement; update q_setup's
 (3->4) and add the 198/3 case to q_advertise. b) store only the ad byte (save 4), keep permits
 derived (document the live-count difference in section 8). c) leave both as is; list them in
 section 8 as not ported (ads lost on save).
+Addendum (T3, e6babc8): technology demand values (value_a/b, `+$10`/`+$14`), use percent and
+charge-last-quarter are not saved either (same serialization gap); the port's settlement never
+changes them, so today nothing is lost, but any later rule that changes them will be.
 Recommendation: b): the ad byte is game state the player paid for and is lost; the permit
 difference only matters for a TransBase built mid-quarter and is close to the original.
+Answer:
+
+### Q4: newly placed modules start in use state 0 (Research/Support), not Inactive
+What happened: T3 (e6babc8) found that the port stores a newly placed module with use state 0;
+`construction.md` R2 says kind 1/2 modules get state 2 (Inactive). A fresh Solar Collector
+therefore counts as research 1, commerce 0 in the Research/Commerce queries. `q_stations.cpp`
+asserts the stored nibble as the port has it. This predates P11 (port construction code).
+Evidence: `decoded/eos/kb/notes/construction.md` R2; `decoded/eos/port/game/construction/`
+(placement); `checks/q_stations.cpp`.
+Options: a) small task T3a (sonnet, wave 3) to set state 2 on placement per R2 and update the
+expected values it changes (one line of reason each). b) leave it; list it in section 8.
+Recommendation: a): it changes what Research and Commerce show from the first quarter.
 Answer:
