@@ -353,6 +353,9 @@ void check_game_texts() {
   std::array<bool, 7> briefing{};
   std::size_t letter_lines = 0;
   std::size_t seasons = 0;
+  // Orbit Library locations and moons (T4a): bodies per planet 0-8.
+  std::array<std::size_t, 9> location_bodies{};
+  std::size_t location_rows = 0;
   for (std::size_t i = 0; i < eos::data::kGameTexts.size(); ++i) {
     const auto &row = eos::data::kGameTexts[i];
     expect(!row.key.empty() && !row.text.empty(), "empty game text key or text");
@@ -362,6 +365,13 @@ void check_game_texts() {
       expect(
           before.key < row.key || (before.key == row.key && before.line < row.line),
           "game texts not sorted by key then line");
+    }
+    if (row.key.substr(0, 17) == "library-location:") {
+      expect(
+          row.key.size() >= 20 && row.key[18] == ':' && row.key[17] >= '0' && row.key[17] <= '8',
+          "bad library-location key");
+      ++location_bodies[static_cast<std::size_t>(row.key[17] - '0')];
+      ++location_rows;
     }
     if (row.key == "briefing-letter")
       ++letter_lines;
@@ -379,6 +389,12 @@ void check_game_texts() {
     expect(covered, "mission briefing missing");
   expect(letter_lines == 8, "briefing letter line count");
   expect(seasons == 4, "season count");
+  // Earth 4 sites; Mars 2, Jupiter 13, Saturn 10, Uranus 5, Neptune 2, Pluto 1 moons.
+  // The new rows raise the game text rows from 85 to 122 (37 location rows).
+  const std::array<std::size_t, 9> expected_bodies{0, 0, 4, 2, 13, 10, 5, 2, 1};
+  expect(location_rows == 37, "library-location row count");
+  expect(location_bodies == expected_bodies, "library-location bodies per planet");
+  expect(eos::data::kGameTexts.size() == 122, "game text row count");
 }
 
 }  // namespace
