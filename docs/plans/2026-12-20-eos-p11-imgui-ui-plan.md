@@ -1644,7 +1644,7 @@ from the research for this plan:
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after wave 3 batch C part 1: T10, T11 merged; T23 relaunched after the WSL crash.
+Updated 2026-12-21, after batch C2 (T23, T12, T13) merged; T14, T15, T24 launched.
 
 Memory rules (user, stricter than rule 9): at most 3 tasks at once (raised from 2 by the user
 2026-12-21; app.slice 40G backstop set); no task starts while
@@ -1667,7 +1667,10 @@ Batch C: T10, T11 merged at ca70ad2; eos-* targets, run-checks 16/0, suite Succe
 (`$WORK/wave3c-suite.log`). T23 (Q5 folded as step 1a) was cut off by a rate limit, then the
 machine crashed during its bare ninja; relaunched in its worktree to continue from its
 uncommitted work.
-Next: wait for T23 + T12 + T13 (running); merge; then T14 + T15; then wave 4 (T16, T24).
+Batch C2: T23, T12, T13 merged at f2bd248; 37 eos-* targets, run-checks 16/0, suite Success!
+(`$WORK/wave3d-suite.log`).
+Next: wait for T14 + T15 + T24 (running; T24 moved up from wave 4, it needs only T23); merge
+and suite; then T16 alone (wave 4); then T17, T20, T18.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1686,10 +1689,15 @@ Next: wait for T23 + T12 + T13 (running); merge; then T14 + T15; then wave 4 (T1
 | T9 | merged | bfaa04e | `TopBar.cpp` handles F1-F7, Esc (`selectTab`, `closeTopModal`); planet names for New Station from `queries::launchTargets`. Placement uses shuttle stock automatically when `readyStock > 0` (no UiState field for the choice). Scope check uses 3+1 Weather Centers (13), not Solar Collectors (no valid 3-collector layout found). Support modules start Inactive (T3a); inspector names state 0 "Use: Support" for support-only modules. Only one Headless context alive at a time. Not ported: station start date (`StationInfo` lacks it), palette "Needs" row (`ModuleInfo` lacks technology/letter/number) |
 | T10 | merged | 75c2c61 | Balance sheet F2. Not ported: Expected/Actual Earnings, Operating Expenses, Profit/Loss, This Quarter Cash, Total Cash Available (finance.md 4.5). Trade combos reuse `ui.module`/`ui.activity`; buttons use `##id` suffixes for unique Headless labels |
 | T11 | merged | ca70ad2 | Commerce F3. Check sets cash 200.0 before Advertise; scroll by ImGui wheel events (no UiState field); layout table left, detail+ads right, grid below (fits 720 px). Not ported: Expect, Receive, Profit (activities.md R4) |
-| T23 | running (relaunch) | - | worktree `/home/ubuntu/eos/p11b-wt/t23`, base ee8da7e, uncommitted work from the first run |
+| T23 | merged | 2cac7dc | Commands `ChooseClass`, `Deliver`, `MoveStation`, `LaunchCargoliner` after `Advertise`; `Game::check*` used by the command; queries `Advanced.hpp` `Check{allowed,reason}`, `can<Command>`, `classInfo`. `deliver` rewritten to R7; eos_rules_check 3 expectations changed (class-14 Colony, ore 40, `kStationBuilt`). Metadata: arrival 0x0E (= `$F46E-$F460`, inferred), fuel 0x14, ore 0x15, counters 0x16-0x19 (port-chosen). `kStationFuelMax`=20 (GameConstants, outside list), Setup gives new stations fuel 20; Turn.cpp reads ore from `saved.ore()` (was `planet_byte()`). `advanceCargoliners` called in `runSettlement`. Rules ported 8, open 0. Not ported: op 4C picture, `$08` refresh, ore source (Colony cannot complete), Cargoliner/Explorer ETA and fuel cost observed values |
+| T12 | merged | 6cce339 | Research F4. Goal choice as two buttons (selectables side by side mis-click in Headless). Header counts sum of `ResearchRow.count` (unconfirmed). Not ported: enhancements/breakthroughs last quarter, Sponsored, Tech Points per Level, progress bar |
+| T13 | merged | f2bd248 | Probes F5, Shuttles F7. No Intents helper for kLoadMission: `Shuttles.cpp` has a local `loadModule` (should move to `frontend/Intents.hpp` in a later task). Launch Probe modal closes on Esc/Launch. Not ported: none |
+| T14 | running | - | |
+| T15 | running | - | |
+| T24 | running | - | |
 | T6 | merged | a66264a | `Intent`, `Intents`, `Outcome{accepted,reason,kind}`, `SaveRequested`, `LoadRequested`, `RestartMission`, `BackToTitle`, `Quit` defined in `app/GameSession.hpp` (rule 6), re-exported by `frontend/Intents.hpp`; frontend `UiState`/`Intents`/`Format` header-only (q_* checks link only `eos-port-core`); `apply(const Intents&)` -> one Outcome per intent; `afterOutcome(s)`; `bankPreset(op, percent, Bank)`; `trade(TradeKind, player, partner, value)`; setup defaults slot 1 Human, 2-4 Off, colours Amber/Green/Violet/Cyan; UiState extras `useScope,use,adKind,probePlanet,probeBody,quit`. Station label `E <100+id%32>` is a hypothesis (vars.md `$F460`); refusal texts are design text |
 
-Worktrees and scratch: `/home/ubuntu/eos/p11b-wt/t{10,11}` (merged, removable), `t23`, `t12`, `t13`. T8/T9 worktrees removed. Facts files in `$WORK/facts/` (`common.md` reusable).
+Worktrees and scratch: `/home/ubuntu/eos/p11b-wt/t{14,15,24}`. Facts files in `$WORK/facts/` (`common.md` reusable).
 Q1 answered a): `library-location:<planet>:<body>` key (3.7), task T4a (wave 2), 3.6 Encyclopedia.
 Q2 answered a): Low Earth only at creation; T23 step 2a ports the "Planet" move (`MoveStation`),
 T24 step 1 adds `moveStation`.
