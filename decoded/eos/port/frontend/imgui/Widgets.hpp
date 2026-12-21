@@ -44,6 +44,7 @@ struct MatrixCell {
   std::string name;
   std::string value;
   ImU32 colour = 0;
+  bool highlight = false; // outlined: marked by the cross-highlight
 };
 // Returns the index of the clicked cell (row-major), or -1.
 int matrix4x4(const std::array<MatrixCell, 16> &cells, int selected);

@@ -17,6 +17,7 @@
 #include "../Format.hpp"
 #include "../Intents.hpp"
 #include "../imgui/Widgets.hpp"
+#include "ActivityFocus.hpp"
 #include "imgui.h"
 
 namespace eos::frontend {
@@ -28,7 +29,7 @@ namespace q = eos::game::queries;
 constexpr float kTopBarHeight = 84.0f;
 constexpr float kStatusHeight = 28.0f;
 // The table is left of the activity detail; the activity grid is below both.
-constexpr float kTableWidth = 880.0f;
+constexpr float kTableWidth = 960.0f;
 // Room kept under the table for the activity grid (4 rows) and its caption.
 constexpr float kGridReserve = 240.0f;
 constexpr ImGuiWindowFlags kPanelFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
@@ -70,16 +71,19 @@ void optionalText(const std::optional<std::string> &value) {
     imgui::notPorted("");
 }
 
-// The Goal column: one button per goal. The stored goal is shown as a disabled button.
+// The Goal column: a 1-of-2 radio, Enhancements first. A stored goal other than
+// Breakthroughs (2) shows as Enhancements, so exactly one is always selected.
 void drawGoal(std::size_t player, const q::ResearchRow &row, bool playerTurn, Intents &out) {
   const std::string id = std::to_string(row.id);
-  const std::string enhancements = "Enhncmnts##goal" + id + "-" + std::to_string(kGoalEnhancements);
-  if (imgui::button(enhancements, playerTurn && row.goal != 1))
+  const bool breakthroughs = row.goal == 2;
+  if (imgui::radio("Enhancements##goal" + id + "-" + std::to_string(kGoalEnhancements),
+          !breakthroughs, playerTurn) &&
+      breakthroughs)
     out.list.push_back(setGoal(player, row.id, kGoalEnhancements));
-  ImGui::SameLine(0.0f, 4.0f);
-  const std::string breakthroughs =
-      "Breakthrus##goal" + id + "-" + std::to_string(kGoalBreakthroughs);
-  if (imgui::button(breakthroughs, playerTurn && row.goal != 2))
+  ImGui::SameLine(0.0f, 8.0f);
+  if (imgui::radio("Breakthroughs##goal" + id + "-" + std::to_string(kGoalBreakthroughs),
+          breakthroughs, playerTurn) &&
+      !breakthroughs)
     out.list.push_back(setGoal(player, row.id, kGoalBreakthroughs));
 }
 
@@ -88,18 +92,24 @@ void drawResearchTable(
     Intents &out,
     const std::vector<q::ResearchRow> &rows,
     bool playerTurn,
-    float height) {
+    float height,
+    const ActivityFocus &focus) {
   constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_Borders |
       ImGuiTableFlags_RowBg | ImGuiTableFlags_NoSavedSettings;
   if (!ImGui::BeginTable("##researchTable", 7, kFlags, ImVec2(kTableWidth, height)))
     return;
   ImGui::TableSetupScrollFreeze(0, 1);
-  ImGui::TableSetupColumn("Module");
+  // The Module column is as wide as the longest module name (plus cell padding).
+  float nameWidth = ImGui::CalcTextSize("Module").x;
+  for (const auto &row : rows)
+    nameWidth = std::max(nameWidth, ImGui::CalcTextSize(row.name.c_str()).x);
+  ImGui::TableSetupColumn(
+      "Module", ImGuiTableColumnFlags_WidthFixed, nameWidth + 2.0f * ImGui::GetStyle().CellPadding.x + 4.0f);
   ImGui::TableSetupColumn("In Research");
   ImGui::TableSetupColumn("To Operate");
   ImGui::TableSetupColumn("Total Op");
   ImGui::TableSetupColumn("Enhancements and Breakthroughs (last qtr)");
-  ImGui::TableSetupColumn("Goal", ImGuiTableColumnFlags_WidthFixed, 240.0f);
+  ImGui::TableSetupColumn("Goal", ImGuiTableColumnFlags_WidthFixed, 320.0f);
   ImGui::TableSetupColumn("Sponsored");
   ImGui::TableHeadersRow();
 
@@ -111,7 +121,10 @@ void drawResearchTable(
       const auto &row = rows[static_cast<std::size_t>(i)];
       ImGui::TableNextRow();
       ImGui::TableSetColumnIndex(0);
-      imgui::text(row.name);
+      ImGui::PushID(static_cast<int>(row.id));
+      if (imgui::selectable(row.name, focus.hasModule(row.id)))
+        clickModule(ui, row.id);
+      ImGui::PopID();
       ImGui::TableSetColumnIndex(1);
       ImGui::TextUnformatted(std::to_string(row.count).c_str());
       ImGui::TableSetColumnIndex(2);
@@ -137,17 +150,19 @@ void drawResearchTable(
   ImGui::EndTable();
 }
 
-void drawActivityGrid(const std::vector<q::ActivityInfo> &activities, UiState &ui) {
+void drawActivityGrid(
+    const std::vector<q::ActivityInfo> &activities, UiState &ui, const ActivityFocus &focus) {
   std::array<imgui::MatrixCell, 16> cells{};
   for (std::size_t i = 0; i < activities.size() && i < cells.size(); ++i) {
     const auto &a = activities[i];
     cells[i].name = a.name;
     cells[i].value = levelText(a);
     cells[i].colour = levelColour(a.levelLetter);
+    cells[i].highlight = focus.hasActivity(i);
   }
   const int clicked = imgui::matrix4x4(cells, static_cast<int>(ui.activity));
   if (clicked >= 0 && static_cast<std::size_t>(clicked) < activities.size())
-    ui.activity = static_cast<std::size_t>(clicked);
+    clickActivity(ui, static_cast<std::size_t>(clicked));
 }
 
 // The detail of the selected activity.
@@ -199,10 +214,11 @@ void drawResearch(const game::Game &game, UiState &ui, Intents &out) {
   ImGui::Begin("##research", nullptr, kPanelFlags);
   ImGui::BeginDisabled(ui.modal != Modal::None);
 
-  imgui::text("Modules in research: " + std::to_string(inResearch));
+  const ActivityFocus focus = makeActivityFocus(game, ui, activities);
+  imgui::text(modulesInHeading("Research", inResearch));
   const float tableHeight = std::max(120.0f, ImGui::GetContentRegionAvail().y - kGridReserve);
   ImGui::BeginGroup();
-  drawResearchTable(ui, out, rows, playerTurn, tableHeight);
+  drawResearchTable(ui, out, rows, playerTurn, tableHeight, focus);
   ImGui::EndGroup();
   ImGui::SameLine(0.0f, 24.0f);
   ImGui::BeginGroup();
@@ -211,7 +227,8 @@ void drawResearch(const game::Game &game, UiState &ui, Intents &out) {
 
   ImGui::Separator();
   imgui::text("Activities");
-  drawActivityGrid(activities, ui);
+  drawActivityGrid(activities, ui, focus);
+  clearFocusOnEmptyClick(ui);
   ImGui::EndDisabled();
   ImGui::End();
 }

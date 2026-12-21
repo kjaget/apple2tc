@@ -1,4 +1,5 @@
 // Checks the Research screen (P11 T12, 3.6 "F4 Research"), headless.
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -9,6 +10,7 @@
 #include "../frontend/UiState.hpp"
 #include "../frontend/imgui/Headless.hpp"
 #include "../frontend/screens/Research.hpp"
+#include "../frontend/screens/ActivityFocus.hpp"
 #include "../game/queries/Activities.hpp"
 #include "../game/queries/Research.hpp"
 #include "Require.hpp"
@@ -81,6 +83,17 @@ struct Fixture {
     return true;
   }
 
+  // A press on empty space of the window: no widget is under (x, y).
+  void clickEmpty(float x, float y) {
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent(x, y);
+    frames(3);
+    io.AddMouseButtonEvent(0, true);
+    frame();
+    io.AddMouseButtonEvent(0, false);
+    frames(2);
+  }
+
   // Changes the state and reloads it, as ui_commerce.cpp does.
   template <typename Change>
   void edit(Change change) {
@@ -115,19 +128,45 @@ int main() {
     Fixture f(720);
     EOS_REQUIRE(q::researchRows(f.game(), 0).size() == 10);
     f.frame();
-    EOS_REQUIRE(f.headless.drawn("Modules in research: 0"));
+    // The heading is the sum of the modules in research (none at the start).
+    EOS_REQUIRE(f.headless.drawn("Modules in Research: 0"));
     for (const auto &name : kStartNames)
       EOS_REQUIRE(f.headless.drawn(name));
     EOS_REQUIRE(!f.headless.drawn("Energy Platform"));
 
-    // Goal: Breakthrus on Solar Collector (9) changes the stored goal from 1 to 2.
+    // Goal radios with the full words: Breakthroughs on Solar Collector (9) changes the
+    // stored goal from 1 to 2, Enhancements changes it back.
     const auto before = q::researchRows(f.game(), 0);
     const auto *solar = findRow(before, "Solar Collector");
     EOS_REQUIRE(solar != nullptr && solar->goal == 1);
-    EOS_REQUIRE(f.click("Breakthrus##goal9-1"));
+    EOS_REQUIRE(f.headless.drawn("Enhancements##goal9-0"));
+    EOS_REQUIRE(f.click("Breakthroughs##goal9-1"));
     const auto after = q::researchRows(f.game(), 0);
     const auto *solarAfter = findRow(after, "Solar Collector");
     EOS_REQUIRE(solarAfter != nullptr && solarAfter->goal == 2);
+    EOS_REQUIRE(f.click("Enhancements##goal9-0"));
+    EOS_REQUIRE(findRow(q::researchRows(f.game(), 0), "Solar Collector")->goal == 1);
+    // Pressing the selected radio leaves the goal alone.
+    EOS_REQUIRE(f.click("Enhancements##goal9-0"));
+    EOS_REQUIRE(findRow(q::researchRows(f.game(), 0), "Solar Collector")->goal == 1);
+
+    // The Module column is as wide as the longest module name.
+    float widest = 0.0f;
+    for (const auto &row : after)
+      widest = std::max(widest, ImGui::CalcTextSize(row.name.c_str()).x);
+    const auto tiles = q::activities(f.game(), 0);
+    for (const auto &name : kStartNames) {
+      // An activity tile of the same name ("Communications") owns that record.
+      bool isTile = false;
+      for (const auto &t : tiles)
+        isTile = isTile || t.name == name;
+      if (isTile)
+        continue;
+      ImVec2 lo;
+      ImVec2 hi;
+      EOS_REQUIRE(f.headless.bounds(name, lo, hi));
+      EOS_REQUIRE(hi.x - lo.x >= widest);
+    }
 
     // The activity grid: a tile selects its activity; the detail shows its name.
     const auto activities = q::activities(f.game(), 0);
@@ -136,6 +175,24 @@ int main() {
     EOS_REQUIRE(f.click(tile));
     EOS_REQUIRE(f.ui.activity == 1);
     EOS_REQUIRE(f.headless.drawn(tile));
+
+    // Cross-highlight, as in ui_commerce.cpp.
+    {
+      const auto marked = eos::frontend::makeActivityFocus(f.game(), f.ui, activities);
+      EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Activity);
+      EOS_REQUIRE(marked.modules == activities[1].modules && !marked.modules.empty());
+    }
+    EOS_REQUIRE(f.click(tile));
+    EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None);
+    EOS_REQUIRE(f.click("Solar Collector"));
+    {
+      const auto marked = eos::frontend::makeActivityFocus(f.game(), f.ui, activities);
+      EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Module);
+      EOS_REQUIRE(marked.activities == q::activitiesOfModule(f.game(), 9));
+      EOS_REQUIRE(!marked.activities.empty());
+    }
+    f.clickEmpty(1270.0f, 400.0f);
+    EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None);
   }
 
   // Energy Platform: eleven rows.

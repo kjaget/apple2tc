@@ -1,4 +1,5 @@
 // Query layer B: stations, modules, commerce, research, activities and texts (P11 T3).
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <iostream>
@@ -228,6 +229,19 @@ void check_modules_and_activities() {
   }
   EOS_REQUIRE(acts[0].name == "Energy" && acts[0].modules.size() == 2);
   EOS_REQUIRE(acts[0].modules[0] == 10 && acts[0].modules[1] == 9);
+
+  // The inverse query: every module an activity lists names that activity, and
+  // nothing else does.
+  for (std::size_t m = 0; m < 40; ++m) {
+    const auto of = q::activitiesOfModule(game, m);
+    for (const auto &a : acts) {
+      const bool listed = std::find(a.modules.begin(), a.modules.end(), m) != a.modules.end();
+      const bool named = std::find(of.begin(), of.end(), a.index) != of.end();
+      EOS_REQUIRE(listed == named);
+    }
+  }
+  const auto solar = q::activitiesOfModule(game, 9);
+  EOS_REQUIRE(!solar.empty() && solar[0] == 0); // Solar Collector feeds Energy
 
   // The unclamped letter follows the stored byte. (Demand is not part of the saved
   // state, so the buckets are checked on the pure function.)

@@ -1,14 +1,17 @@
 // Checks the Commerce screen (P11 T11, 3.6 "F3 Commerce"), headless.
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "../app/GameSession.hpp"
+#include "../frontend/Format.hpp"
 #include "../frontend/Intents.hpp"
 #include "../frontend/UiState.hpp"
 #include "../frontend/imgui/Headless.hpp"
 #include "../frontend/screens/Commerce.hpp"
+#include "../frontend/screens/ActivityFocus.hpp"
 #include "../game/queries/Activities.hpp"
 #include "../game/queries/Advertising.hpp"
 #include "../game/queries/Commerce.hpp"
@@ -94,6 +97,17 @@ struct Fixture {
     }
   }
 
+  // A press on empty space of the window: no widget is under (x, y).
+  void clickEmpty(float x, float y) {
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent(x, y);
+    frames(3);
+    io.AddMouseButtonEvent(0, true);
+    frame();
+    io.AddMouseButtonEvent(0, false);
+    frames(2);
+  }
+
   // Changes the state and reloads it, as ui_stations.cpp does.
   template <typename Change>
   void edit(Change change) {
@@ -132,10 +146,35 @@ int main() {
     });
     EOS_REQUIRE(q::commerceRows(f.game(), 0).size() == 10);
     f.frame();
-    EOS_REQUIRE(f.headless.drawn("Commerce module types: 10"));
+    std::size_t inCommerce = 0;
+    for (const auto &row : q::commerceRows(f.game(), 0))
+      inCommerce += row.count;
+    // The heading is the sum of the modules set to Commerce, not the types unlocked.
+    EOS_REQUIRE(f.headless.drawn("Modules in Commerce: " + std::to_string(inCommerce)));
     for (const auto &name : kStartNames)
       EOS_REQUIRE(f.headless.drawn(name));
     EOS_REQUIRE(!f.headless.drawn("Energy Platform"));
+
+    // The Module column is as wide as the longest module name.
+    float widest = 0.0f;
+    for (const auto &row : q::commerceRows(f.game(), 0))
+      widest = std::max(widest, ImGui::CalcTextSize(row.name.c_str()).x);
+    const auto tiles = q::activities(f.game(), 0);
+    for (const auto &name : kStartNames) {
+      // An activity tile of the same name ("Communications") owns that record.
+      bool isTile = false;
+      for (const auto &t : tiles)
+        isTile = isTile || t.name == name;
+      if (isTile)
+        continue;
+      ImVec2 lo;
+      ImVec2 hi;
+      EOS_REQUIRE(f.headless.bounds(name, lo, hi));
+      EOS_REQUIRE(hi.x - lo.x >= widest);
+    }
+    // The Price column shows the charge now.
+    for (const auto &row : q::commerceRows(f.game(), 0))
+      EOS_REQUIRE(f.headless.drawn(eos::frontend::money(row.charge)));
     EOS_REQUIRE(f.headless.drawn("Type of Ad"));
     EOS_REQUIRE(f.headless.drawn("Advertise"));
 
@@ -152,6 +191,28 @@ int main() {
     EOS_REQUIRE(f.ui.activity == 1);
     EOS_REQUIRE(f.headless.drawn(tile));
 
+    // Cross-highlight: the clicked activity marks its module types ...
+    {
+      const auto marked = eos::frontend::makeActivityFocus(f.game(), f.ui, activities);
+      EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Activity);
+      EOS_REQUIRE(marked.modules == activities[1].modules && !marked.modules.empty());
+      EOS_REQUIRE(marked.activities == std::vector<std::size_t>{1});
+    }
+    // ... and again clears it.
+    EOS_REQUIRE(f.click(tile));
+    EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None);
+    // A module type marks the activities it feeds (Solar Collector, id 9).
+    EOS_REQUIRE(f.click("Solar Collector"));
+    {
+      const auto marked = eos::frontend::makeActivityFocus(f.game(), f.ui, activities);
+      EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Module);
+      EOS_REQUIRE(marked.modules == std::vector<std::size_t>{9});
+      EOS_REQUIRE(marked.activities == q::activitiesOfModule(f.game(), 9));
+      EOS_REQUIRE(!marked.activities.empty());
+    }
+    EOS_REQUIRE(f.click("Solar Collector"));
+    EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None);
+
     // Advertise: Television (kind 4) costs 50.0 mcr.
     const std::int64_t cash = static_cast<std::int64_t>(q::topBar(f.game(), 0).cash.ticks());
     EOS_REQUIRE(f.click("Television  50.0 MCr##ad4"));
@@ -164,7 +225,6 @@ int main() {
     openEnergyPlatform(f);
     EOS_REQUIRE(q::commerceRows(f.game(), 0).size() == 11);
     f.frame();
-    EOS_REQUIRE(f.headless.drawn("Commerce module types: 11"));
     EOS_REQUIRE(f.headless.drawn("Energy Platform"));
   }
 
@@ -184,9 +244,13 @@ int main() {
   {
     Fixture f(false, 720);
     f.frame();
-    EOS_REQUIRE(f.headless.drawn("Commerce module types: 10"));
     EOS_REQUIRE(!f.headless.drawn("Advertise"));
     EOS_REQUIRE(!f.headless.drawn("Type of Ad"));
+    // A press on empty space clears the highlight.
+    EOS_REQUIRE(f.click("Solar Collector"));
+    EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Module);
+    f.clickEmpty(1270.0f, 400.0f);
+    EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None);
   }
   return 0;
 }

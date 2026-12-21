@@ -148,6 +148,15 @@ int matrix4x4(const std::array<MatrixCell, 16> &cells, int selected) {
       clicked = i;
     }
     recordLastItem(c.name, true);
+    if (c.highlight) {
+      ImGui::GetWindowDrawList()->AddRect(
+          ImGui::GetItemRectMin(),
+          ImGui::GetItemRectMax(),
+          IM_COL32(255, 230, 0, 255),
+          0.0f,
+          0,
+          4.0f);
+    }
     if (i == selected) {
       ImGui::PopStyleVar();
     }

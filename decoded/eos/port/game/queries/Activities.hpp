@@ -49,4 +49,8 @@ struct ActivityInfo {
 // The 16 activities with the player's level; empty for a player outside the players.
 [[nodiscard]] std::vector<ActivityInfo> activities(const Game &game, std::size_t player);
 
+// The activities (technology records, ascending) whose module list names the module type:
+// the inverse of ActivityInfo::modules, so a module contributes to exactly these.
+[[nodiscard]] std::vector<std::size_t> activitiesOfModule(const Game &game, std::size_t module);
+
 } // namespace eos::game::queries

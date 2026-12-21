@@ -11,6 +11,12 @@
 // Text forms of numbers the screens show. No ImGui.
 namespace eos::frontend {
 
+// The heading above the first table of Commerce and Research: the modules set to the
+// activity type, "Modules in Commerce: 12".
+inline std::string modulesInHeading(const std::string &activity, std::size_t count) {
+  return "Modules in " + activity + ": " + std::to_string(count);
+}
+
 namespace detail {
 
 // "1,234.5" for ticks of 0.1 mcr.

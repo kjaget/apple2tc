@@ -39,4 +39,17 @@ std::vector<ActivityInfo> activities(const Game &game, std::size_t player) {
   return result;
 }
 
+std::vector<std::size_t> activitiesOfModule(const Game &game, std::size_t module) {
+  std::vector<std::size_t> result;
+  for (const auto &info : activities(game, 0)) {
+    for (const auto id : info.modules) {
+      if (id == module) {
+        result.push_back(info.index);
+        break;
+      }
+    }
+  }
+  return result;
+}
+
 } // namespace eos::game::queries

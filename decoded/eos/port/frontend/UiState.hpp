@@ -166,6 +166,11 @@ struct UiState {
   // The anchor cell the right-click use menu is open for.
   std::optional<std::size_t> useMenuCell;
   std::size_t activity{0};
+  // The Commerce and Research cross-highlight: a clicked activity marks the module types
+  // that feed it, a clicked module type marks the activities it feeds. None when clear.
+  enum class Focus { None, Activity, Module };
+  Focus focus{Focus::None};
+  std::size_t focusIndex{0}; // an activity index or a module id, by focus
   std::size_t flight{0};
   std::size_t partner{0};
   std::size_t adKind{0};
