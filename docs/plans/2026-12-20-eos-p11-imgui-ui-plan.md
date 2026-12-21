@@ -1555,7 +1555,7 @@ from the research for this plan:
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after wave 2 batch B (T3, T4a) merged; batch C (T6) launched.
+Updated 2026-12-21, after wave 2 merged (T19, T2, T3, T4a, T6); stopped for Q3, Q4.
 
 Memory rules (user, stricter than rule 9): at most 2 tasks at once; no task starts while
 another build runs; subagent prompts use MemoryMax=8G and `ninja -j6` (the coordinator seds
@@ -1569,8 +1569,10 @@ Waves: wave 1 (T0, T1, T22, T4, T5) merged at e3f6279; suite Success!, run-check
 0 failed (log `$WORK/wave1-suite.log`). Wave 2 batch A (T19, T2) merged at 6f0ea61; build,
 run-checks 16 passed 0 failed, suite Success! (`$WORK/wave2a-suite.log`). Batch B (T3, T4a) merged at b918651; run-checks 16/0, suite
 Success! (`$WORK/wave2b-suite.log`).
-Next: batch C T6 running (worktree `/home/ubuntu/eos/p11b-wt/t6`); then wave 3. Q3 open (blocks
-nothing before T11).
+T6 merged at a66264a; run-checks 16/0, suite Success! (`$WORK/wave2c-suite.log`). Wave 2 done.
+Next: fold the answers to Q3 and Q4 into the plan (new tasks T19a/T3a if chosen), then wave 3 in
+batches of 2: suggested A T8 + T9, B T23 (+ T19a/T3a), C T10 + T11, D T12 + T13, E T14 + T15.
+T10-T12 depend on Q3/Q4; T8, T9, T13-T15, T23 do not.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1583,9 +1585,9 @@ nothing before T11).
 | T2 | merged | 6f0ea61 | Queries Calendar (`Date`, `nameText()`, `missionEnd` optional), TopBar, Finance (rates in percent), Trading, Probes, Shuttles, Standings. Probe ETA = abs(orbit index target - Earth), min 1: hypothesis (activities.md R3 table `$B05A` undecoded). Not ported: Expected/Actual Earnings, Operating Expenses, Profit/Loss, Total Cash Available; Standings news always empty |
 | T3 | merged | e6babc8 | Queries Stations, Modules (40), Commerce, Research, Activities (16; `demandBucket(now,prev)` exposed), Texts (lines). Accessors in `RecordTypes.hpp`. Class names a literal table in `Stations.cpp`. Demand, use percent, charge-last not saved (rebuilt from start records; see Q3). Port quirk: a new module is stored with use state 0, construction.md R2 says Inactive (Q4). Not ported: Commerce expect/receive/profit, Research enhancements/breakthroughs/sponsored, techPointsPerLevel |
 | T4a | merged | b918651 | 37 `library-location` rows (Earth 4 slots 0-3; other planets moons from slot 1, slot 0 = planet itself); bodies per planet 0,0,4,2,13,10,5,2,1; game-texts 122 rows; original spellings kept ("Almatheo", "Pasphae") |
-| T6 | running | - | |
+| T6 | merged | a66264a | `Intent`, `Intents`, `Outcome{accepted,reason,kind}`, `SaveRequested`, `LoadRequested`, `RestartMission`, `BackToTitle`, `Quit` defined in `app/GameSession.hpp` (rule 6), re-exported by `frontend/Intents.hpp`; frontend `UiState`/`Intents`/`Format` header-only (q_* checks link only `eos-port-core`); `apply(const Intents&)` -> one Outcome per intent; `afterOutcome(s)`; `bankPreset(op, percent, Bank)`; `trade(TradeKind, player, partner, value)`; setup defaults slot 1 Human, 2-4 Off, colours Amber/Green/Violet/Cyan; UiState extras `useScope,use,adKind,probePlanet,probeBody,quit`. Station label `E <100+id%32>` is a hypothesis (vars.md `$F460`); refusal texts are design text |
 
-Worktrees and scratch: none in use (wave-1 worktrees and `p11b-t*` branches removed after merge check).
+Worktrees and scratch: none in use (wave-1 and wave-2 worktrees and `p11b-t*` branches removed after merge check). Facts files in `$WORK/facts/` (`common.md` reusable).
 Q1 answered a): `library-location:<planet>:<body>` key (3.7), task T4a (wave 2), 3.6 Encyclopedia.
 Q2 answered a): Low Earth only at creation; T23 step 2a ports the "Planet" move (`MoveStation`),
 T24 step 1 adds `moveStation`.
