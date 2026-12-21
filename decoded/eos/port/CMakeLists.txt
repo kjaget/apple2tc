@@ -92,7 +92,8 @@ if(EOS_BUILD_APP)
 
   add_executable(eos-modern
     frontend/host/Main.cpp
-    frontend/host/FileDialogs.cpp)
+    frontend/host/FileDialogs.cpp
+    frontend/host/GlDevice.cpp)
   target_link_libraries(eos-modern PRIVATE eos-frontend eos-imgui-backends eos-port-core
     ${EOS_SDL3_TARGET} OpenGL::GL)
 endif()

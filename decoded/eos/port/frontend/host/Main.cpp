@@ -2,11 +2,14 @@
 // Only this directory includes SDL. The loop forwards events to ImGui (F1-F7
 // and Esc are read by the screens), draws the UiState's screen, applies the
 // intents to the GameSession and runs the transition table. Each frame is paced
-// (FramePacer below) so the loop never renders uncapped.
+// (FramePacer below) so the loop never renders uncapped. A lost GPU device
+// ends the program with a message (and a recovery save) instead of a crash
+// (GlDevice.hpp).
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -15,6 +18,7 @@
 #include "../UiState.hpp"
 #include "FileDialogs.hpp"
 #include "Frame.hpp"
+#include "GlDevice.hpp"
 #include "backends/imgui_impl_opengl3.h"
 #include "backends/imgui_impl_sdl3.h"
 #include "imgui.h"
@@ -49,11 +53,36 @@ void loadFrom(eos::app::GameSession &session, fe::UiState &ui, const std::string
   fe::afterOutcome(ui, outcome, session.game());
 }
 
+// The GPU device is gone (a driver reset): the context and everything in it
+// are unusable, and Mesa's d3d12 driver may crash on the next call into it.
+// Saves a game in progress next to SDL's preference path and exits at once,
+// without touching OpenGL again.
+[[noreturn]] void exitOnDeviceLost(
+    const eos::app::GameSession &session, const fe::UiState &ui, const char *why) {
+  std::fprintf(
+      stderr,
+      "eos-modern: stopping, the GPU device was lost (%s).\n"
+      "  Under WSL this is the d3d12 driver timing out: leave EOS_GL unset or set\n"
+      "  EOS_GL=software (see README).\n",
+      why);
+  if (ui.screen == fe::Screen::Gameplay) {
+    char *dir = SDL_GetPrefPath("EOS", "eos-modern");
+    const std::string path = std::string(dir != nullptr ? dir : "") + "recovery.eos";
+    SDL_free(dir);
+    fe::UiState scratch;
+    saveTo(session, scratch, path);
+    std::fprintf(stderr, "  %s\n", scratch.status.c_str());
+  }
+  std::fflush(stderr);
+  std::_Exit(3);
+}
+
 // Frame pacing. Without it the loop renders as fast as the GPU accepts frames.
 // Under WSL2/WSLg the OpenGL driver is Mesa's d3d12 over the Windows driver,
 // where SDL_GL_SetSwapInterval fails (measured: interval 0, ~500 frames/s on
 // the Title screen), and a long uncapped run ended in a GPU timeout ("D3D12:
-// Removing device"). So the loop always caps itself: at the display refresh
+// Removing device"). The cap alone did not stop that timeout (see GlDevice.hpp
+// for what did), but the loop still caps itself: at the display refresh
 // rate when vsync is unavailable, and a little above it when vsync is on (a
 // guard for drivers that accept the interval but ignore it).
 class FramePacer {
@@ -102,6 +131,7 @@ bool enableVsync() {
 } // namespace
 
 int main() {
+  eos::frontend::host::chooseGlDriver();
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
     return 1;
@@ -121,19 +151,31 @@ int main() {
     SDL_Quit();
     return 1;
   }
-  SDL_GLContext gl = SDL_GL_CreateContext(window);
+  SDL_GLContext gl = eos::frontend::host::createGlContext(window);
   if (gl == nullptr) {
     std::fprintf(stderr, "OpenGL 3.3 core context failed: %s\n", SDL_GetError());
     SDL_DestroyWindow(window);
     SDL_Quit();
     return 1;
   }
-  SDL_GL_MakeCurrent(window, gl);
   FramePacer pacer(enableVsync());
   pacer.setRefreshRate(refreshRateOf(window));
   // EOS_FRAME_STATS=1 prints the frame rate and draw size once a second.
   const char *statsEnv = SDL_getenv("EOS_FRAME_STATS");
   const bool frameStats = statsEnv != nullptr && *statsEnv != '\0' && *statsEnv != '0';
+  if (frameStats) {
+    GLint strategy = 0; // GL_RESET_NOTIFICATION_STRATEGY; GL_LOSE_CONTEXT_ON_RESET is 0x8252
+    glGetIntegerv(0x8256, &strategy);
+    glGetError();
+    std::fprintf(
+        stderr,
+        "video %s, OpenGL %s on %s, reset notification %s\n",
+        SDL_GetCurrentVideoDriver(),
+        reinterpret_cast<const char *>(glGetString(GL_VERSION)),
+        reinterpret_cast<const char *>(glGetString(GL_RENDERER)),
+        strategy == 0x8252 ? "on" : "off");
+  }
+  int statsGlErrors = 0;
   Uint64 statsStart = SDL_GetTicksNS();
   int statsFrames = 0;
 
@@ -150,6 +192,15 @@ int main() {
   fe::UiState ui;
   eos::frontend::host::FileDialogs dialogs;
 
+  // A fault inside the armed render-and-swap region lands here (GlDevice.hpp).
+  eos::frontend::host::installGlFaultGuard();
+#ifdef EOS_GL_FAULT_GUARD
+  if (const int sig = sigsetjmp(eos::frontend::host::gGlFaultJump, 1); sig != 0)
+    exitOnDeviceLost(
+        session, ui, sig == SIGBUS ? "SIGBUS inside the driver" : "SIGSEGV inside the driver");
+#endif
+
+  bool swapFailureLogged = false;
   bool running = true;
   while (running && !ui.quit) {
     SDL_Event event;
@@ -188,11 +239,23 @@ int main() {
     int width = 0;
     int height = 0;
     SDL_GetWindowSizeInPixels(window, &width, &height);
+    eos::frontend::host::gGlFaultArmed = 1;
     glViewport(0, 0, width, height);
     glClearColor(0.05f, 0.05f, 0.08f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    SDL_GL_SwapWindow(window);
+    if (frameStats)
+      while (glGetError() != GL_NO_ERROR)
+        ++statsGlErrors;
+    const bool swapped = SDL_GL_SwapWindow(window);
+    const unsigned reset = eos::frontend::host::graphicsResetStatus();
+    eos::frontend::host::gGlFaultArmed = 0;
+    if (reset != 0)
+      exitOnDeviceLost(session, ui, eos::frontend::host::resetStatusName(reset));
+    if (!swapped && !swapFailureLogged) {
+      std::fprintf(stderr, "SDL_GL_SwapWindow failed: %s\n", SDL_GetError());
+      swapFailureLogged = true;
+    }
     if (frameStats) {
       ++statsFrames;
       const Uint64 now = SDL_GetTicksNS();
@@ -200,12 +263,14 @@ int main() {
         const ImDrawData *drawn = ImGui::GetDrawData();
         std::fprintf(
             stderr,
-            "frames/s %d  vertices %d  indices %d  draw lists %d\n",
+            "frames/s %d  vertices %d  indices %d  draw lists %d  GL errors %d\n",
             statsFrames,
             drawn->TotalVtxCount,
             drawn->TotalIdxCount,
-            drawn->CmdListsCount);
+            drawn->CmdListsCount,
+            statsGlErrors);
         statsFrames = 0;
+        statsGlErrors = 0;
         statsStart = now;
       }
     }
