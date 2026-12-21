@@ -7,10 +7,6 @@
 namespace eos::game {
 
 using Command = std::variant<
-    ChooseTitle,
-    ChooseMission,
-    ChooseColor,
-    ConfigurePlayer,
     SetupGame,
     LegalAction,
     NextQuarter,

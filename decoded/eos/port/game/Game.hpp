@@ -14,8 +14,6 @@ namespace eos::game {
 
 enum class Phase {
   kTitle,
-  kMissionChoice,
-  kPlayerSetup,
   kPlayerTurn,
   kComputerTurn,
   kSettlement,
@@ -73,26 +71,6 @@ struct SetupGame {
   bool shuttles{};
   bool sponsors{};
   bool ads{};
-};
-
-enum class TitleChoice { kNewGame, kOldGame };
-
-struct ChooseTitle {
-  TitleChoice choice{TitleChoice::kNewGame};
-};
-
-struct ChooseMission {
-  std::size_t mission{};
-};
-
-struct ChooseColor {
-  std::size_t player{};
-  PlayerColor color{PlayerColor::kAmber};
-};
-
-struct ConfigurePlayer {
-  std::size_t player{};
-  PlayerSetup setup;
 };
 
 enum class LegalActionKind {
@@ -270,10 +248,6 @@ class Game {
     return state_;
   }
 
-  [[nodiscard]] bool chooseTitle(const ChooseTitle &command);
-  [[nodiscard]] bool chooseMission(const ChooseMission &command);
-  [[nodiscard]] bool chooseColor(const ChooseColor &command);
-  [[nodiscard]] bool configurePlayer(const ConfigurePlayer &command);
   [[nodiscard]] bool startNewGame(const NewGame &request);
   [[nodiscard]] bool setupGame(const SetupGame &command);
   [[nodiscard]] bool acceptAction(const LegalAction &action);
@@ -321,8 +295,7 @@ class Game {
   [[nodiscard]] eos::state::LoadResult restore(
       const eos::state::Blob &checkpoint);
 
- private:
-  [[nodiscard]] bool completeSetup();
+private:
   [[nodiscard]] bool startWithFlags(const NewGame &request, const RuleFlags &flags);
   [[nodiscard]] bool applyAction(eos::state::GameState &state,
                                  const LegalAction &action) const;
@@ -334,7 +307,6 @@ class Game {
   std::size_t mission_{};
   std::uint64_t rng_seed_{};
   std::array<PlayerSetup, 4> players_{};
-  std::array<bool, 4> configured_{};
 };
 
 }  // namespace eos::game

@@ -155,47 +155,6 @@ bool initializeFlights(eos::state::GameState &state) {
 
 }  // namespace
 
-bool Game::chooseTitle(const ChooseTitle &command) {
-  if (phase_ != Phase::kTitle || command.choice != TitleChoice::kNewGame) {
-    return false;
-  }
-  phase_ = Phase::kMissionChoice;
-  return true;
-}
-
-bool Game::chooseMission(const ChooseMission &command) {
-  if (phase_ != Phase::kMissionChoice ||
-      command.mission >= eos::data::kGameStates.size()) {
-    return false;
-  }
-  mission_ = command.mission;
-  configured_.fill(false);
-  phase_ = Phase::kPlayerSetup;
-  return true;
-}
-
-bool Game::chooseColor(const ChooseColor &command) {
-  if (phase_ != Phase::kPlayerSetup || command.player >= players_.size() ||
-      static_cast<unsigned>(command.color) > 3) {
-    return false;
-  }
-  players_[command.player].color = command.color;
-  return true;
-}
-
-bool Game::configurePlayer(const ConfigurePlayer &command) {
-  if (phase_ != Phase::kPlayerSetup || command.player >= players_.size() ||
-      !validSetup(normalized(command.setup))) {
-    return false;
-  }
-  Game candidate = *this;
-  candidate.players_[command.player] = normalized(command.setup);
-  candidate.configured_[command.player] = true;
-  if (!candidate.completeSetup()) return false;
-  *this = std::move(candidate);
-  return true;
-}
-
 RuleFlags missionRuleDefaults(std::size_t mission) {
   if (mission >= eos::data::kGameStates.size())
     return {};
@@ -208,9 +167,7 @@ bool Game::startNewGame(const NewGame &request) {
 }
 
 bool Game::setupGame(const SetupGame &command) {
-  if ((phase_ != Phase::kTitle && phase_ != Phase::kMissionChoice &&
-       phase_ != Phase::kPlayerSetup) ||
-      command.mission >= 7) {
+  if (phase_ != Phase::kTitle || command.mission >= 7) {
     return false;
   }
   NewGame request;
@@ -239,7 +196,6 @@ bool Game::startWithFlags(const NewGame &request_in, const RuleFlags &flags) {
   candidate.mission_ = request.mission;
   candidate.rng_seed_ = request.rng_seed;
   candidate.players_ = request.players;
-  candidate.configured_.fill(true);
   auto &state = candidate.state_;
   state.play.version = 1;
   state.play.mission = static_cast<std::uint8_t>(request.mission);
@@ -274,15 +230,6 @@ bool Game::startWithFlags(const NewGame &request_in, const RuleFlags &flags) {
   candidate.phase_ = Phase::kPlayerTurn;
   *this = std::move(candidate);
   return true;
-}
-
-bool Game::completeSetup() {
-  for (const bool configured : configured_) {
-    if (!configured) {
-      return true;
-    }
-  }
-  return startNewGame({mission_, rng_seed_, players_});
 }
 
 eos::state::SaveResult Game::checkpoint() const {
@@ -328,7 +275,6 @@ eos::state::LoadResult Game::restore(const eos::state::Blob &checkpoint) {
   mission_ = state_.play.mission;
   rng_seed_ = state_.play.seed;
   players_ = std::move(setups);
-  configured_.fill(true);
   phase_ = state_.play.ended ? Phase::kMissionEnd : Phase::kPlayerTurn;
   return result;
 }
