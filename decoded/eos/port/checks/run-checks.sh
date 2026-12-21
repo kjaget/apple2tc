@@ -43,7 +43,7 @@ run_check() {
     data) "$B/eos-data-check" ;;
     vector) "$B/eos-vector-check" --check "$port/checks/vectors" ;;
     model) "$B/eos-model-check" ;;
-    rules) "$B/eos-rules-check" --filter finance-construction-activities-settlement-opponents-events-scoring ;;
+    rules) "$B/eos-rules-check" --vectors "$port/checks/vectors" --filter finance-construction-activities-settlement-opponents-events-scoring ;;
     flow) "$B/eos-flow-check" ;;
     playable-rules) "$B/eos-playable-rules-check" ;;
     queries) run_group "$B"/eos-q_* ;;

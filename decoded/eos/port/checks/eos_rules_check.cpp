@@ -60,8 +60,18 @@ Megacredits money(std::uint32_t ticks) {
   return Megacredits::from_ticks_unchecked(ticks);
 }
 
-std::vector<Row> read_rows() {
-  std::ifstream in("decoded/eos/port/checks/vectors/core.tsv");
+// The vectors directory found from the path of this source, as data_parity.cpp does.
+std::string default_vectors_dir() {
+  const std::string here = __FILE__;
+  const std::size_t slash = here.rfind("/checks/");
+  if (slash == std::string::npos) {
+    return "checks/vectors";
+  }
+  return here.substr(0, slash) + "/checks/vectors";
+}
+
+std::vector<Row> read_rows(const std::string &vectors_dir) {
+  std::ifstream in(vectors_dir + "/core.tsv");
   std::vector<Row> result;
   std::string line;
   std::getline(in, line);
@@ -437,9 +447,12 @@ bool subsystem_checks(std::string &failed_label) {
 
 int main(int argc, char **argv) {
   std::string filter;
+  std::string vectors_dir = default_vectors_dir();
   for (int i = 1; i < argc; ++i) {
     if (std::string(argv[i]) == "--filter" && i + 1 < argc) {
       filter = argv[++i];
+    } else if (std::string(argv[i]) == "--vectors" && i + 1 < argc) {
+      vectors_dir = argv[++i];
     }
   }
   std::size_t passed = 0;
@@ -449,7 +462,7 @@ int main(int argc, char **argv) {
       filter.find("opponents") != std::string::npos ||
       filter.find("events") != std::string::npos ||
       filter.find("scoring") != std::string::npos;
-  for (const auto &row : read_rows()) {
+  for (const auto &row : read_rows(vectors_dir)) {
     const bool selected =
         (row.operation == "bank-deposit" &&
          filter.find("finance") != std::string::npos) ||
