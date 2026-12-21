@@ -34,7 +34,7 @@ StateError validate(const GameState &state) noexcept {
   }
   if (state.play.version == 1) {
     for (std::size_t p = 0; p < state.players.size(); ++p) {
-      if (state.play.kinds[p] > 1 || state.play.colors[p] > 3) {
+      if (state.play.kinds[p] > 2 || state.play.colors[p] > 3) {
         return StateError::kInvalidEncoding;
       }
     }

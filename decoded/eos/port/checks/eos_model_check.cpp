@@ -232,10 +232,10 @@ void version2_blob_check() {
   state.mission.set_goal_a(0xA0A1); // a definition: not saved
   const auto saved = eos::state::save(state);
   expect(
-      static_cast<bool>(saved) && saved.blob[4] == 2 && saved.blob[5] == 0,
-      "saved blob is version 2");
+      static_cast<bool>(saved) && saved.blob[4] == 3 && saved.blob[5] == 0,
+      "saved blob is version 3");
   GameState loaded;
-  expect(static_cast<bool>(eos::state::load(loaded, saved.blob)), "version-2 blob loads");
+  expect(static_cast<bool>(eos::state::load(loaded, saved.blob)), "version-3 blob loads");
   expect(
       loaded.players[1].cash.ticks() == 0x01020304U &&
           loaded.players[1].savings().ticks() == 0x030A1118U &&

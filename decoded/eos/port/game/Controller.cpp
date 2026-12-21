@@ -18,7 +18,8 @@ bool Controller::process(const Command &command, bool settle) {
   if (!runOne(command)) {
     return false;
   }
-  if (std::holds_alternative<ConfigurePlayer>(command) &&
+  if ((std::holds_alternative<ConfigurePlayer>(command) ||
+       std::holds_alternative<SetupGame>(command)) &&
       game_.phase() == Phase::kPlayerTurn) {
     const auto checkpoint = save();
     if (!checkpoint) {
@@ -58,6 +59,8 @@ bool Controller::runOne(const Command &command) {
           return game_.chooseColor(value);
         } else if constexpr (std::is_same_v<T, ConfigurePlayer>) {
           return game_.configurePlayer(value);
+        } else if constexpr (std::is_same_v<T, SetupGame>) {
+          return game_.setupGame(value);
         } else if constexpr (std::is_same_v<T, LegalAction>) {
           return game_.acceptAction(value);
         } else {

@@ -9,7 +9,7 @@ namespace eos::state {
 namespace {
 
 // Major 2: definitions, provenance bytes and ids are not saved (review T19).
-constexpr std::uint16_t kMajor = 2;
+constexpr std::uint16_t kMajor = 3;
 constexpr std::uint16_t kMinor = 0;
 constexpr std::size_t kMaxBlobBytes = 2 * 1024 * 1024;
 constexpr std::size_t kMaxVariableCount = 4096;
@@ -215,6 +215,9 @@ void write_play(Writer &writer, const GameState &state) {
   writer.bytes(state.play.colors);
   writer.u8(state.play.ended);
   writer.u8(state.play.winners);
+  writer.u8(state.play.shuttles ? 1 : 0);
+  writer.u8(state.play.sponsors ? 1 : 0);
+  writer.u8(state.play.ads ? 1 : 0);
 }
 
 // Only canonical state is written: the definitions (mission, planets, module,
@@ -304,6 +307,15 @@ StateError read_play(Reader &reader, GameState &state) {
   EOS_READ(reader.bytes(state.play.colors));
   EOS_READ(reader.u8(state.play.ended));
   EOS_READ(reader.u8(state.play.winners));
+  std::uint8_t flags[3]{};
+  for (auto &flag : flags) {
+    EOS_READ(reader.u8(flag));
+    if (flag > 1)
+      return StateError::kInvalidEncoding;
+  }
+  state.play.shuttles = flags[0] != 0;
+  state.play.sponsors = flags[1] != 0;
+  state.play.ads = flags[2] != 0;
   return StateError::kNone;
 }
 

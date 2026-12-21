@@ -24,6 +24,10 @@ enum class Phase {
 enum class PlayerKind : std::uint8_t {
   kHuman,
   kComputer,
+  // An unused slot: player type 0 (subsystems.md 2.6), no turn, no computer
+  // move, no settlement accounts, no score, no trade partner. No command
+  // fills it later.
+  kEmpty,
 };
 
 enum class PlayerColor : std::uint8_t {
@@ -43,6 +47,31 @@ struct NewGame {
   std::size_t mission{};
   std::uint64_t rng_seed{};
   std::array<PlayerSetup, 4> players{};
+};
+
+// The three Goodies toggles that change rules: Shuttles ($16), Sponsors ($19)
+// and Ads ($1A). Evidence: scenes-start.md section 33, turn.md 4.3 step 11.
+struct RuleFlags {
+  bool shuttles{};
+  bool sponsors{};
+  bool ads{};
+};
+
+// Start values of the flags for a mission, from the low byte of the mission
+// record's flags_1a: bit 4 Shuttles, bit 1 Sponsors, bit 0 Ads (setup.md
+// section 3 row 401A and section 4 R4, inferred). A mission index outside the
+// records gives all three off.
+[[nodiscard]] RuleFlags missionRuleDefaults(std::size_t mission);
+
+// Title, mission, colours and players in one step. Fails with the game
+// unchanged unless mission < 7, at least one player is Human and every
+// non-empty slot has a valid name.
+struct SetupGame {
+  std::size_t mission{};
+  std::array<PlayerSetup, 4> players{};
+  bool shuttles{};
+  bool sponsors{};
+  bool ads{};
 };
 
 enum class TitleChoice { kNewGame, kOldGame };
@@ -121,8 +150,13 @@ class Game {
   [[nodiscard]] bool chooseColor(const ChooseColor &command);
   [[nodiscard]] bool configurePlayer(const ConfigurePlayer &command);
   [[nodiscard]] bool startNewGame(const NewGame &request);
+  [[nodiscard]] bool setupGame(const SetupGame &command);
   [[nodiscard]] bool acceptAction(const LegalAction &action);
   [[nodiscard]] bool nextQuarter();
+
+  [[nodiscard]] RuleFlags ruleFlags() const noexcept {
+    return {state_.play.shuttles, state_.play.sponsors, state_.play.ads};
+  }
 
   [[nodiscard]] eos::state::SaveResult checkpoint() const;
   [[nodiscard]] eos::state::LoadResult restore(
@@ -130,6 +164,7 @@ class Game {
 
  private:
   [[nodiscard]] bool completeSetup();
+  [[nodiscard]] bool startWithFlags(const NewGame &request, const RuleFlags &flags);
   [[nodiscard]] bool applyAction(eos::state::GameState &state,
                                  const LegalAction &action) const;
   [[nodiscard]] bool runInitialSettlement();

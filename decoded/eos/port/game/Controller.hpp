@@ -6,9 +6,14 @@
 
 namespace eos::game {
 
-using Command =
-    std::variant<ChooseTitle, ChooseMission, ChooseColor, ConfigurePlayer,
-                 LegalAction, NextQuarter>;
+using Command = std::variant<
+    ChooseTitle,
+    ChooseMission,
+    ChooseColor,
+    ConfigurePlayer,
+    SetupGame,
+    LegalAction,
+    NextQuarter>;
 
 class Controller {
  public:

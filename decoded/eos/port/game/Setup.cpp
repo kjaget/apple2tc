@@ -10,7 +10,7 @@
 namespace eos::game {
 namespace {
 
-bool validSetup(const PlayerSetup &setup) {
+bool validName(const PlayerSetup &setup) {
   if (setup.name.empty() || setup.name.size() > constants::kPlayerNameLength ||
       static_cast<unsigned>(setup.kind) > 1 || static_cast<unsigned>(setup.color) > 3) {
     return false;
@@ -18,6 +18,21 @@ bool validSetup(const PlayerSetup &setup) {
   return std::all_of(setup.name.begin(), setup.name.end(), [](char c) {
     return c >= ' ' && c <= '~';
   });
+}
+
+// An empty slot keeps no name.
+bool validSetup(const PlayerSetup &setup) {
+  if (setup.kind == PlayerKind::kEmpty) {
+    return setup.name.empty() && static_cast<unsigned>(setup.color) <= 3;
+  }
+  return validName(setup);
+}
+
+// startNewGame and restore see names already cleared for empty slots.
+PlayerSetup normalized(PlayerSetup setup) {
+  if (setup.kind == PlayerKind::kEmpty)
+    setup.name.clear();
+  return setup;
 }
 
 // The EOS state is never reseeded; the only variety is how many key-poll
@@ -112,18 +127,51 @@ bool Game::chooseColor(const ChooseColor &command) {
 
 bool Game::configurePlayer(const ConfigurePlayer &command) {
   if (phase_ != Phase::kPlayerSetup || command.player >= players_.size() ||
-      !validSetup(command.setup)) {
+      !validSetup(normalized(command.setup))) {
     return false;
   }
   Game candidate = *this;
-  candidate.players_[command.player] = command.setup;
+  candidate.players_[command.player] = normalized(command.setup);
   candidate.configured_[command.player] = true;
   if (!candidate.completeSetup()) return false;
   *this = std::move(candidate);
   return true;
 }
 
+RuleFlags missionRuleDefaults(std::size_t mission) {
+  if (mission >= eos::data::kGameStates.size())
+    return {};
+  const auto low = static_cast<std::uint8_t>(eos::data::kGameStates[mission].mission.flags_1a);
+  return {(low & 0x10U) != 0, (low & 0x02U) != 0, (low & 0x01U) != 0};
+}
+
 bool Game::startNewGame(const NewGame &request) {
+  return startWithFlags(request, {true, true, true});
+}
+
+bool Game::setupGame(const SetupGame &command) {
+  if ((phase_ != Phase::kTitle && phase_ != Phase::kMissionChoice &&
+       phase_ != Phase::kPlayerSetup) ||
+      command.mission >= 7) {
+    return false;
+  }
+  NewGame request;
+  request.mission = command.mission;
+  request.rng_seed = rng_seed_;
+  bool human = false;
+  for (std::size_t p = 0; p < request.players.size(); ++p) {
+    request.players[p] = command.players[p];
+    human = human || command.players[p].kind == PlayerKind::kHuman;
+  }
+  if (!human)
+    return false;
+  return startWithFlags(request, {command.shuttles, command.sponsors, command.ads});
+}
+
+bool Game::startWithFlags(const NewGame &request_in, const RuleFlags &flags) {
+  NewGame request = request_in;
+  for (auto &setup : request.players)
+    setup = normalized(std::move(setup));
   if (request.mission >= eos::data::kGameStates.size() ||
       !std::all_of(request.players.begin(), request.players.end(), validSetup)) {
     return false;
@@ -138,6 +186,9 @@ bool Game::startNewGame(const NewGame &request) {
   state.play.version = 1;
   state.play.mission = static_cast<std::uint8_t>(request.mission);
   state.play.seed = request.rng_seed;
+  state.play.shuttles = flags.shuttles;
+  state.play.sponsors = flags.sponsors;
+  state.play.ads = flags.ads;
   state.quarter = 0;
   state.accounts.clear();
   state.progress = {};
@@ -147,8 +198,9 @@ bool Game::startNewGame(const NewGame &request) {
     player.name.bytes.fill(0);
     std::copy(setup.name.begin(), setup.name.end(), player.name.bytes.begin());
     player.set_type(
-        setup.kind == PlayerKind::kHuman ? eos::model::PlayerType::kHuman
-                                         : eos::model::PlayerType::kComputer);
+        setup.kind == PlayerKind::kHuman          ? eos::model::PlayerType::kHuman
+            : setup.kind == PlayerKind::kComputer ? eos::model::PlayerType::kComputer
+                                                  : eos::model::PlayerType::kEmpty);
     state.play.kinds[p] = static_cast<std::uint8_t>(setup.kind);
     state.play.colors[p] = static_cast<std::uint8_t>(setup.color);
   }
@@ -195,6 +247,8 @@ eos::state::LoadResult Game::restore(const eos::state::Blob &checkpoint) {
       return {eos::state::StateError::kInvalidEncoding};
     }
     setups[p].name.assign(bytes.begin(), end);
+    if (restored.play.kinds[p] > 2)
+      return {eos::state::StateError::kInvalidEncoding};
     setups[p].kind = static_cast<PlayerKind>(restored.play.kinds[p]);
     setups[p].color = static_cast<PlayerColor>(restored.play.colors[p]);
     if (!validSetup(setups[p])) {
@@ -205,7 +259,8 @@ eos::state::LoadResult Game::restore(const eos::state::Blob &checkpoint) {
     if ((setups[p].kind == PlayerKind::kHuman && type != eos::model::raw(PlayerType::kHuman) &&
          type != eos::model::raw(PlayerType::kHumanBeforeSettlement)) ||
         (setups[p].kind == PlayerKind::kComputer &&
-         type != eos::model::raw(PlayerType::kComputer))) {
+         type != eos::model::raw(PlayerType::kComputer)) ||
+        (setups[p].kind == PlayerKind::kEmpty && type != eos::model::raw(PlayerType::kEmpty))) {
       return {eos::state::StateError::kInvalidEncoding};
     }
   }

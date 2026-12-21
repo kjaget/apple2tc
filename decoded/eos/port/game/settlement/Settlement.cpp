@@ -34,6 +34,8 @@ eos::model::MoneyError SettlementService::accounts(SettlementState &state) {
   std::array<eos::model::Megacredits, 4> savings{};
   std::array<eos::model::Megacredits, 4> loans{};
   for (std::size_t i = 0; i < state.players.size(); ++i) {
+    if (state.players[i].empty)
+      continue;
     const auto &account = state.players[i].account;
     const auto grown_savings = interest(account.savings, constants::kSavingsInterest);
     if (!grown_savings)
@@ -46,6 +48,8 @@ eos::model::MoneyError SettlementService::accounts(SettlementState &state) {
   }
   for (std::size_t i = 0; i < state.players.size(); ++i) {
     auto &player = state.players[i];
+    if (player.empty)
+      continue;
     player.last_quarter_cash = player.account.cash;
     player.account.savings = savings[i];
     player.account.loans = loans[i];
@@ -82,7 +86,11 @@ void SettlementService::technologyLevels(SettlementState &state,
 void SettlementService::sponsors(SettlementState &state,
                                  eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kSponsors);
+  if (!state.sponsors_enabled)
+    return;
   for (std::size_t p = 0; p < state.players.size(); ++p) {
+    if (state.players[p].empty)
+      continue;
     (void)rng.next(16, "sponsors:technology"); // unexplained: GAM-24
   }
 }

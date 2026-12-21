@@ -33,6 +33,13 @@ struct GameState {
     std::array<std::uint8_t, 4> colors{};
     std::uint8_t ended{};
     std::uint8_t winners{};
+    // Rule flags: Shuttles ($16), Sponsors ($19), Ads ($1A). Evidence:
+    // kb/notes/scenes-start.md section 33, kb/notes/turn.md 4.3 step 11
+    // (observed for the names, inferred for the variables). Set only by
+    // game::SetupGame; a game started the old way has all three on.
+    bool shuttles{true};
+    bool sponsors{true};
+    bool ads{true};
   };
 
   eos::model::Mission mission;

@@ -22,11 +22,16 @@ struct PlayerSettlementState {
   std::array<std::uint16_t, 40> research_count{}; // unexplained: GAM-24
   std::array<std::uint8_t, 20> research_goal{}; // unexplained: GAM-24
   std::uint8_t player_type{};
+  // An unused slot (player type 0 in a game with empty slots): no interest
+  // and no sponsor draw.
+  bool empty{};
 };
 
 struct SettlementState {
   std::array<PlayerSettlementState, 4> players{};
   std::uint8_t quarter{};
+  // Step 11 runs only when the Sponsors flag ($19) is set (turn.md 4.3 step 11).
+  bool sponsors_enabled{true};
   std::array<std::uint8_t, 4> research_tries{};
   std::array<std::uint8_t, 4> advanced_research_tries{};
   std::array<std::uint8_t, 4> station_quotas{};

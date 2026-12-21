@@ -28,6 +28,10 @@ void putAccount(Player &p, const finance::BankAccount &value) {
   p.set_loans(value.loans);
 }
 
+bool isEmptySlot(const GameState &state, std::size_t player) {
+  return state.players[player].type() == eos::model::PlayerType::kEmpty;
+}
+
 class StateRng final : public eos::model::RandomSource {
  public:
   explicit StateRng(GameState &state) : state_(state) {}
@@ -244,7 +248,8 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
     }
     case LegalActionKind::kTradeCash: {
       if (action.subject >= state.players.size() || action.subject == action.player ||
-          action.amount_ticks == 0) return false;
+          action.amount_ticks == 0 || isEmptySlot(state, action.subject))
+        return false;
       auto &recipient = state.players[action.subject];
       const auto result = gifts.give(
           account(player), account(recipient),
@@ -256,7 +261,7 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
     }
     case LegalActionKind::kTradeModule: {
       if (action.subject >= state.players.size() || action.subject == action.player ||
-          action.module >= 40)
+          isEmptySlot(state, action.subject) || action.module >= 40)
         return false; // unexplained: GAM-24
       auto &recipient = state.players[action.subject];
       const auto result = gifts.give_module(
@@ -268,7 +273,8 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
     }
     case LegalActionKind::kTradeTechnology: {
       if (action.subject >= state.players.size() || action.subject == action.player ||
-          action.module >= state.technologies.size()) return false;
+          isEmptySlot(state, action.subject) || action.module >= state.technologies.size())
+        return false;
       auto &tech = state.technologies[action.module];
       const finance::TechnologyLevel offered{tech.level_letter_opaque[action.player],
                                               tech.pad_34[action.player]};
@@ -341,8 +347,9 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
       return true;
     }
     case LegalActionKind::kLoadMission: {
-      if (action.subject >= state.vehicles.size() || action.module >= 40 ||
-          !technologyAvailable(state, action.player, action.module)) return false;
+      if (!state.play.shuttles || action.subject >= state.vehicles.size() || action.module >= 40 ||
+          !technologyAvailable(state, action.player, action.module))
+        return false;
       std::array<activities::ShuttleMission, activities::kMissionCapacity> missions{};
       if (!missionsFromState(state, missions) ||
           missions[action.subject].launch_quarter <= state.quarter) return false;
@@ -400,6 +407,7 @@ bool Game::runInitialSettlement() {
 bool Game::runSettlement() {
   settlement::SettlementState settlement;
   settlement.quarter = state_.quarter;
+  settlement.sponsors_enabled = state_.play.sponsors;
   for (std::size_t p = 0; p < 4; ++p) {
     const auto &source = state_.players[p];
     auto &target = settlement.players[p];
@@ -408,6 +416,7 @@ bool Game::runSettlement() {
     target.tech_points = source.tech_points();
     target.mission_points = source.mission_points();
     target.player_type = eos::model::raw(source.type());
+    target.empty = isEmptySlot(state_, p);
     target.research_goal = source.flags_opaque;
     for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
       target.module_count[m] = source.module_count(m);
@@ -479,7 +488,8 @@ bool Game::nextQuarter() {
   StateRng rng(candidate.state_);
   opponents::OpponentPolicy policy;
   for (std::size_t p = 0; p < 4; ++p) {
-    if (candidate.players_[p].kind != PlayerKind::kComputer) continue;
+    if (candidate.players_[p].kind != PlayerKind::kComputer)
+      continue; // empty slots too
     const auto chosen = policy.choose_action(0, rng);
     LegalAction action;
     action.player = p;
@@ -501,6 +511,8 @@ bool Game::nextQuarter() {
   std::array<scoring::Score, 4> scores{};
   std::uint32_t best = 0;
   for (std::size_t p = 0; p < 4; ++p) {
+    if (candidate.players_[p].kind == PlayerKind::kEmpty)
+      continue; // score stays 0
     scores[p] = {
         candidate.state_.players[p].tech_points(), candidate.state_.players[p].mission_points()};
     best = std::max(best, scores[p].total());
@@ -510,6 +522,10 @@ bool Game::nextQuarter() {
   scoring::ScoringService scoring;
   auto winner = scoring.find_winner(scores, goal);
   if (best == 0) winner.bits = 0;
+  for (std::size_t p = 0; p < 4; ++p) {
+    if (candidate.players_[p].kind == PlayerKind::kEmpty)
+      winner.bits = static_cast<decltype(winner.bits)>(winner.bits & ~(1U << p));
+  }
   candidate.state_.play.winners = winner.bits;
   candidate.state_.score = static_cast<std::int32_t>(best);
   const auto result = scoring.mission_end(
