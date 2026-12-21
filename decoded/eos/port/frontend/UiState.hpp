@@ -1,0 +1,304 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "../app/GameSession.hpp"
+#include "../game/Game.hpp"
+#include "../game/construction/Construction.hpp"
+#include "../game/queries/TopBar.hpp"
+#include "Intents.hpp"
+
+// All widget state of the front end lives here, so checks set it directly.
+// No ImGui.
+namespace eos::frontend {
+
+enum class Screen { Title, NewGameSetup, Gameplay };
+
+// F1-F7 in this order.
+enum class Tab { Stations, Balance, Commerce, Research, Probes, Standings, Shuttles };
+
+enum class Modal {
+  None,
+  Options,
+  Briefing,
+  NewStation,
+  LaunchProbe,
+  News,
+  MissionEnd,
+  Encyclopedia
+};
+
+enum class SlotType { Human, Computer, Off };
+
+inline constexpr std::size_t kNameLimit = 18; // constants::kPlayerNameLength
+
+struct SetupSlot {
+  std::string name;
+  SlotType type{SlotType::Off};
+  game::PlayerColor color{game::PlayerColor::kAmber};
+};
+
+// The New Game form (P11 3.6). A new form has mission 0 and all three rule
+// boxes off, which is missionRuleDefaults(0).
+struct SetupForm {
+  std::size_t mission{0};
+  std::array<SetupSlot, 4> slots;
+  bool shuttles{false};
+  bool sponsors{false};
+  bool ads{false};
+};
+
+// "Player N" for Human, "Apple N" for Computer, by slot number (1-4); "New
+// Player" for Off (P11 3.6).
+[[nodiscard]] inline std::string defaultSlotName(std::size_t slot, SlotType type) {
+  const auto number = std::to_string(slot + 1);
+  switch (type) {
+  case SlotType::Human:
+    return "Player " + number;
+  case SlotType::Computer:
+    return "Apple " + number;
+  case SlotType::Off:
+    break;
+  }
+  return "New Player";
+}
+
+// Slot 1 Human, slots 2-4 Off; colours Amber, Green, Violet, Cyan by slot.
+[[nodiscard]] inline SetupForm newSetupForm() {
+  SetupForm form;
+  for (std::size_t s = 0; s < 4; ++s) {
+    form.slots[s].type = s == 0 ? SlotType::Human : SlotType::Off;
+    form.slots[s].name = defaultSlotName(s, form.slots[s].type);
+    form.slots[s].color = static_cast<game::PlayerColor>(s);
+  }
+  return form;
+}
+
+// Choosing a mission sets the three rule boxes to missionRuleDefaults (D12).
+inline void setMission(SetupForm &form, std::size_t mission) {
+  form.mission = mission;
+  const auto flags = game::missionRuleDefaults(mission);
+  form.shuttles = flags.shuttles;
+  form.sponsors = flags.sponsors;
+  form.ads = flags.ads;
+}
+
+// Changing the type renames a slot whose name is still the default of its old type.
+inline void setSlotType(SetupForm &form, std::size_t slot, SlotType type) {
+  auto &s = form.slots[slot];
+  if (s.name == defaultSlotName(slot, s.type))
+    s.name = defaultSlotName(slot, type);
+  s.type = type;
+}
+
+// Keeps printable ASCII, at most 18 characters.
+[[nodiscard]] inline std::string sanitizeName(const std::string &name) {
+  std::string out;
+  for (const char c : name) {
+    if (c >= ' ' && c <= '~' && out.size() < kNameLimit)
+      out.push_back(c);
+  }
+  return out;
+}
+
+// Start is enabled iff at least one slot is Human and every non-Off slot has a
+// name.
+[[nodiscard]] inline bool setupStartable(const SetupForm &form) {
+  bool human = false;
+  for (const auto &s : form.slots) {
+    if (s.type == SlotType::Off)
+      continue;
+    if (sanitizeName(s.name).empty())
+      return false;
+    human = human || s.type == SlotType::Human;
+  }
+  return human;
+}
+
+[[nodiscard]] inline game::SetupGame setupGameOf(const SetupForm &form) {
+  game::SetupGame setup;
+  setup.mission = form.mission;
+  for (std::size_t s = 0; s < 4; ++s) {
+    auto &p = setup.players[s];
+    p.color = form.slots[s].color;
+    switch (form.slots[s].type) {
+    case SlotType::Human:
+      p.kind = game::PlayerKind::kHuman;
+      p.name = sanitizeName(form.slots[s].name);
+      break;
+    case SlotType::Computer:
+      p.kind = game::PlayerKind::kComputer;
+      p.name = sanitizeName(form.slots[s].name);
+      break;
+    case SlotType::Off:
+      p.kind = game::PlayerKind::kEmpty;
+      break;
+    }
+  }
+  setup.shuttles = form.shuttles;
+  setup.sponsors = form.sponsors;
+  setup.ads = form.ads;
+  return setup;
+}
+
+struct UiState {
+  Screen screen{Screen::Title};
+  Tab tab{Tab::Stations};
+  Modal modal{Modal::None};
+  std::size_t player{0}; // the player the Gameplay screens show (a human slot)
+  SetupForm setup{newSetupForm()};
+
+  // Selections.
+  std::size_t station{0}; // an index into game.state().stations
+  std::size_t cell{0}; // 0-143
+  std::optional<std::size_t> module; // palette module or the placed module's type
+  game::construction::Rotation rotation{game::construction::Rotation::kZero};
+  game::construction::UseState use{game::construction::UseState::kResearch};
+  UseScope useScope{UseScope::kModule};
+  std::size_t activity{0};
+  std::size_t flight{0};
+  std::size_t partner{0};
+  std::size_t adKind{0};
+  std::size_t newStationPlanet{2}; // Earth (D14)
+  std::size_t newStationBody{0}; // Low Earth
+  std::size_t probePlanet{0};
+  std::size_t probeBody{0};
+  std::size_t encyclopediaTopic{0};
+  std::size_t encyclopediaEntry{0};
+
+  // Amount fields, in ticks (1 tick = 0.1 mcr).
+  std::int64_t deposit{0};
+  std::int64_t withdraw{0};
+  std::int64_t pay{0};
+  std::int64_t borrow{0};
+  std::int64_t tradeCash{0};
+  std::int64_t ticks{0}; // a free amount (module load tons, charge steps)
+
+  std::string status; // the bottom bar
+  bool gridFocused{false};
+  bool quit{false}; // set by the Quit intent; the host closes the window
+};
+
+inline void setMission(UiState &ui, std::size_t mission) {
+  setMission(ui.setup, mission);
+}
+
+// The Shuttles tab exists only when the game's Shuttles rule is on (D12).
+[[nodiscard]] inline bool shuttlesTabShown(const game::Game &game) {
+  return game.ruleFlags().shuttles;
+}
+
+// F1-F7 (index 0-6). F7 does nothing when the Shuttles tab is not shown.
+// Returns true when the tab changed.
+inline bool selectTab(UiState &ui, std::size_t function, const game::Game &game) {
+  if (function > 6 || (function == 6 && !shuttlesTabShown(game)))
+    return false;
+  ui.tab = static_cast<Tab>(function);
+  return true;
+}
+
+// Esc: closes the top (only) modal. Returns true when one was open.
+inline bool closeTopModal(UiState &ui) {
+  if (ui.modal == Modal::None)
+    return false;
+  ui.modal = Modal::None;
+  return true;
+}
+
+namespace detail {
+
+inline void enterGameplay(UiState &ui, const game::Game &game, Modal modal) {
+  const auto humans = game::queries::topBar(game, 0).humanPlayers;
+  ui.screen = Screen::Gameplay;
+  ui.tab = Tab::Stations;
+  ui.modal = modal;
+  ui.player = humans.empty() ? 0 : humans.front();
+  ui.station = 0;
+  ui.cell = 0;
+  ui.module.reset();
+  ui.partner = 0;
+}
+
+inline std::string joinStatus(const std::vector<std::string> &reasons) {
+  std::string text;
+  for (const auto &reason : reasons) {
+    if (!text.empty())
+      text += "; ";
+    text += reason;
+  }
+  return text;
+}
+
+} // namespace detail
+
+// The transition table of P11 3.5. `game` is the game after the intent.
+inline void afterOutcome(UiState &ui, const app::Outcome &outcome, const game::Game &game) {
+  using app::IntentKind;
+  if (outcome.reason == "host")
+    return; // save and load wait for the host
+  if (!outcome.accepted) {
+    ui.status = outcome.reason;
+    return;
+  }
+  ui.status.clear();
+  switch (outcome.kind) {
+  case IntentKind::kSetup:
+    detail::enterGameplay(ui, game, Modal::Briefing);
+    break;
+  case IntentKind::kLoad:
+    detail::enterGameplay(ui, game, Modal::None);
+    break;
+  case IntentKind::kRestart:
+    detail::enterGameplay(ui, game, Modal::Briefing);
+    break;
+  case IntentKind::kNextQuarter:
+    ui.modal = game.phase() == game::Phase::kMissionEnd ? Modal::MissionEnd : Modal::News;
+    if (game.phase() == game::Phase::kMissionEnd)
+      ui.tab = Tab::Standings;
+    break;
+  case IntentKind::kTitle:
+    ui.screen = Screen::Title;
+    ui.modal = Modal::None;
+    break;
+  case IntentKind::kQuit:
+    ui.quit = true;
+    break;
+  case IntentKind::kCommand:
+  case IntentKind::kSave:
+    break;
+  }
+}
+
+// Applies afterOutcome for every outcome of a list. The status line joins the
+// reasons of all refusals (each refused use change names its station).
+inline void
+afterOutcomes(UiState &ui, const std::vector<app::Outcome> &outcomes, const game::Game &game) {
+  std::vector<std::string> refused;
+  for (const auto &outcome : outcomes) {
+    afterOutcome(ui, outcome, game);
+    if (!outcome.accepted)
+      refused.push_back(outcome.reason);
+  }
+  if (!refused.empty())
+    ui.status = detail::joinStatus(refused);
+}
+
+// Title -> New Game: opens the form with the defaults.
+inline void openNewGame(UiState &ui) {
+  ui.setup = newSetupForm();
+  setMission(ui, 0);
+  ui.screen = Screen::NewGameSetup;
+  ui.status.clear();
+}
+
+// Title -> Options.
+inline void openOptions(UiState &ui) {
+  ui.modal = Modal::Options;
+}
+
+} // namespace eos::frontend
