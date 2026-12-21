@@ -13,6 +13,8 @@ const SDL_DialogFileFilter kFilters[] = {
 void onSave(void *userdata, const char *const *filelist, int) {
   if (filelist != nullptr && filelist[0] != nullptr)
     static_cast<FileDialogs *>(userdata)->push(ChosenFile::Kind::Save, filelist[0]);
+  else
+    static_cast<FileDialogs *>(userdata)->push(ChosenFile::Kind::SaveCancelled, "");
 }
 
 void onLoad(void *userdata, const char *const *filelist, int) {

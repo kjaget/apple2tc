@@ -27,11 +27,11 @@ namespace {
 
 namespace fe = eos::frontend;
 
-void saveTo(const eos::app::GameSession &session, fe::UiState &ui, const std::string &path) {
+bool saveTo(const eos::app::GameSession &session, fe::UiState &ui, const std::string &path) {
   const auto saved = session.save();
   if (!saved) {
     ui.status = "Save failed: the game could not be encoded";
-    return;
+    return false;
   }
   std::ofstream file(path, std::ios::binary | std::ios::trunc);
   file.write(
@@ -39,6 +39,7 @@ void saveTo(const eos::app::GameSession &session, fe::UiState &ui, const std::st
       static_cast<std::streamsize>(saved.blob.size()));
   file.flush();
   ui.status = file ? "Saved " + path : "Save failed: cannot write " + path;
+  return static_cast<bool>(file);
 }
 
 void loadFrom(eos::app::GameSession &session, fe::UiState &ui, const std::string &path) {
@@ -209,15 +210,20 @@ int main() {
       if (event.type == SDL_EVENT_QUIT ||
           (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
            event.window.windowID == SDL_GetWindowID(window)))
-        running = false;
+        fe::requestQuit(ui); // confirms first during a game; quits at once otherwise
       if (event.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED)
         pacer.setRefreshRate(refreshRateOf(window));
     }
 
     // Files the dialogs chose since the last frame (the callback may run on another thread).
     while (const auto chosen = dialogs.poll()) {
-      if (chosen->kind == eos::frontend::host::ChosenFile::Kind::Save)
-        saveTo(session, ui, chosen->path);
+      using Kind = eos::frontend::host::ChosenFile::Kind;
+      if (chosen->kind == Kind::Save)
+        fe::saveDialogDone(
+            ui,
+            saveTo(session, ui, chosen->path) ? fe::SaveDialog::Saved : fe::SaveDialog::Failed);
+      else if (chosen->kind == Kind::SaveCancelled)
+        fe::saveDialogDone(ui, fe::SaveDialog::Cancelled);
       else
         loadFrom(session, ui, chosen->path);
     }

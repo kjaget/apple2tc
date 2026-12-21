@@ -31,7 +31,8 @@ enum class Modal {
   News,
   MissionEnd,
   Encyclopedia,
-  ConfirmQuarter // "End this quarter?": Yes ends the turn, Cancel keeps it
+  ConfirmQuarter, // "End this quarter?": Yes ends the turn, Cancel keeps it
+  ConfirmQuit // "Quit Earth Orbit Stations?": Save and Quit, Quit without saving, Cancel
 };
 
 enum class SlotType { Human, Computer, Off };
@@ -200,6 +201,9 @@ struct UiState {
   std::string status; // the bottom bar
   bool gridFocused{false};
   bool quit{false}; // set by the Quit intent; the host closes the window
+  // Quit confirmation (requestQuit). Cancel and Esc bring back the modal that was open.
+  Modal modalBeforeQuit{Modal::None};
+  bool quitAfterSave{false}; // Save and Quit chosen; the save dialog is open
 };
 
 inline void setMission(UiState &ui, std::size_t mission) {
@@ -224,8 +228,58 @@ inline bool selectTab(UiState &ui, std::size_t function, const game::Game &game)
 inline bool closeTopModal(UiState &ui) {
   if (ui.modal == Modal::None)
     return false;
+  if (ui.modal == Modal::ConfirmQuit) {
+    ui.modal = ui.modalBeforeQuit;
+    ui.modalBeforeQuit = Modal::None;
+    return true;
+  }
   ui.modal = Modal::None;
   return true;
+}
+
+// Any exit path (window close, SDL quit, Alt+F4) calls this. With a game in progress (the
+// Gameplay screen) it opens the ConfirmQuit modal; on the Title and New Game screens there
+// is nothing to lose, so it quits at once. While a Save and Quit dialog is open it does
+// nothing, and an open ConfirmQuit stays as it is.
+inline void requestQuit(UiState &ui) {
+  if (ui.screen != Screen::Gameplay) {
+    ui.quit = true;
+    return;
+  }
+  if (ui.quitAfterSave || ui.modal == Modal::ConfirmQuit)
+    return;
+  ui.modalBeforeQuit = ui.modal;
+  ui.modal = Modal::ConfirmQuit;
+}
+
+// "Save and Quit" was pressed in the ConfirmQuit modal: the host opens the save dialog
+// (the caller pushes SaveRequested) and the quit waits for saveDialogDone.
+inline void beginSaveAndQuit(UiState &ui) {
+  ui.modal = Modal::None;
+  ui.modalBeforeQuit = Modal::None;
+  ui.quitAfterSave = true;
+}
+
+// "Quit without saving".
+inline void quitWithoutSaving(UiState &ui) {
+  ui.modal = Modal::None;
+  ui.modalBeforeQuit = Modal::None;
+  ui.quit = true;
+}
+
+// How a save dialog ended.
+enum class SaveDialog { Saved, Failed, Cancelled };
+
+// The host calls this when a save dialog ends. A pending Save and Quit quits only after
+// Saved; a cancelled dialog or a failed write returns to the game.
+inline void saveDialogDone(UiState &ui, SaveDialog result) {
+  if (!ui.quitAfterSave)
+    return;
+  ui.quitAfterSave = false;
+  if (result == SaveDialog::Saved)
+    ui.quit = true;
+  else if (result == SaveDialog::Cancelled)
+    ui.status = "Quit cancelled: the game was not saved";
 }
 
 namespace detail {

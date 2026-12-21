@@ -16,7 +16,7 @@ namespace eos::frontend::host {
 [[nodiscard]] std::string withEosSuffix(const std::string &path);
 
 struct ChosenFile {
-  enum class Kind { Save, Load };
+  enum class Kind { Save, Load, SaveCancelled }; // SaveCancelled has no path
   Kind kind{Kind::Save};
   std::string path;
 };
@@ -25,7 +25,7 @@ class FileDialogs {
 public:
   void requestSave(SDL_Window *window);
   void requestLoad(SDL_Window *window);
-  // The next chosen file, if any. Cancelled dialogs queue nothing. A save path
+  // The next chosen file, if any. A cancelled save dialog queues SaveCancelled; a cancelled load queues nothing. A save path
   // comes back with the ".eos" suffix added.
   [[nodiscard]] std::optional<ChosenFile> poll();
 

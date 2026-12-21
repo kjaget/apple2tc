@@ -78,6 +78,34 @@ void drawConfirmQuarterModal(UiState &ui, Intents &out) {
   ImGui::End();
 }
 
+// Modal ConfirmQuit: a quit request during a game (window close, Alt+F4). Esc is Cancel.
+void drawConfirmQuitModal(UiState &ui, Intents &out) {
+  if (ui.modal != Modal::ConfirmQuit)
+    return;
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  ImGui::SetNextWindowPos(
+      ImVec2(display.x * 0.5f, display.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(470.0f, 110.0f), ImGuiCond_Always);
+  ImGui::SetNextWindowFocus();
+  ImGui::Begin(
+      "Confirm##confirmQuit",
+      nullptr,
+      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+          ImGuiWindowFlags_NoSavedSettings);
+  imgui::text("Quit Earth Orbit Stations?");
+  if (imgui::button("Save and Quit")) {
+    beginSaveAndQuit(ui);
+    out.list.push_back(SaveRequested{});
+  }
+  ImGui::SameLine();
+  if (imgui::button("Quit without saving"))
+    quitWithoutSaving(ui);
+  ImGui::SameLine();
+  if (imgui::button("Cancel"))
+    closeTopModal(ui);
+  ImGui::End();
+}
+
 void drawPlayerSelector(const game::Game &game, UiState &ui, const q::TopBar &bar) {
   const auto &setups = game.playerSetups();
   const std::string current = ui.player < setups.size() ? setups[ui.player].name : std::string();
@@ -162,6 +190,7 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
   ImGui::End();
 
   drawConfirmQuarterModal(ui, out);
+  drawConfirmQuitModal(ui, out);
 }
 
 } // namespace eos::frontend
