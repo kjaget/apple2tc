@@ -19,7 +19,8 @@ public:
 // The recorder that receives widget records, or nullptr. Not owned.
 void setRecorder(Recorder *recorder);
 
-bool button(const std::string &label, bool enabled = true);
+// width 0 sizes the button to its label; otherwise it is exactly width pixels wide.
+bool button(const std::string &label, bool enabled = true, float width = 0.0f);
 bool selectable(const std::string &label, bool selected);
 void text(const std::string &label);
 void valueRow(const std::string &label, const std::string &value);

@@ -3,12 +3,34 @@
 #include "../imgui/Widgets.hpp"
 #include "imgui.h"
 
+#include <algorithm>
+#include <initializer_list>
+
 namespace eos::frontend {
 
 namespace {
 
 constexpr ImGuiWindowFlags kFullWindow = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
+
+// Width of the widest label plus frame padding: one width for a whole button column.
+float columnWidth(std::initializer_list<const char *> labels) {
+  float widest = 0.0f;
+  for (const char *label : labels)
+    widest = std::max(widest, ImGui::CalcTextSize(label).x);
+  return widest + ImGui::GetStyle().FramePadding.x * 2.0f;
+}
+
+// Moves the cursor so an item of this width is centered in the window's content area.
+void centerNext(float width) {
+  const float avail = ImGui::GetContentRegionAvail().x;
+  ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (avail - width) * 0.5f));
+}
+
+void centeredText(const char *label) {
+  centerNext(ImGui::CalcTextSize(label).x);
+  imgui::text(label);
+}
 
 } // namespace
 
@@ -25,8 +47,10 @@ void drawOptionsModal(UiState &ui) {
       nullptr,
       ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
           ImGuiWindowFlags_NoSavedSettings);
-  imgui::text("There are no options yet.");
-  if (imgui::button("Close"))
+  centeredText("There are no options yet.");
+  const float width = columnWidth({"Close"});
+  centerNext(width);
+  if (imgui::button("Close", true, width))
     ui.modal = Modal::None;
   ImGui::End();
 }
@@ -37,21 +61,27 @@ void drawTitle(const game::Game &, UiState &ui, Intents &out) {
   ImGui::SetNextWindowSize(display);
   ImGui::Begin("Title", nullptr, kFullWindow);
   ImGui::BeginDisabled(ui.modal != Modal::None);
-  ImGui::SetCursorPos(ImVec2(display.x * 0.5f - 120.0f, display.y * 0.25f));
+  ImGui::SetCursorPosY(display.y * 0.25f);
   ImGui::BeginGroup();
   ImGui::SetWindowFontScale(2.0f);
-  imgui::text("Earth Orbit Stations");
+  centeredText("Earth Orbit Stations");
   ImGui::SetWindowFontScale(1.0f);
-  imgui::text("Version 0.1 (port)");
+  centeredText("Version 0.1 (port)");
   ImGui::Spacing();
   ImGui::Spacing();
-  if (imgui::button("New Game"))
+  // One width for the column, the widest label plus padding, centered in the window.
+  const float width = columnWidth({"New Game", "Load Game", "Options", "Quit"});
+  centerNext(width);
+  if (imgui::button("New Game", true, width))
     openNewGame(ui);
-  if (imgui::button("Load Game"))
+  centerNext(width);
+  if (imgui::button("Load Game", true, width))
     out.list.push_back(LoadRequested{});
-  if (imgui::button("Options"))
+  centerNext(width);
+  if (imgui::button("Options", true, width))
     openOptions(ui);
-  if (imgui::button("Quit"))
+  centerNext(width);
+  if (imgui::button("Quit", true, width))
     out.list.push_back(Quit{});
   ImGui::EndGroup();
   ImGui::EndDisabled();

@@ -71,6 +71,15 @@ bool Headless::drawn(const std::string &label) const {
   return last_.count(label) != 0;
 }
 
+bool Headless::bounds(const std::string &label, ImVec2 &min, ImVec2 &max) const {
+  auto it = last_.find(label);
+  if (it == last_.end())
+    return false;
+  min = it->second.min;
+  max = it->second.max;
+  return true;
+}
+
 void Headless::record(const std::string &label, ImVec2 min, ImVec2 max, bool clickable) {
   current_[label] = Item{min, max, clickable};
 }

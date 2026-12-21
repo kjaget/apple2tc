@@ -27,11 +27,11 @@ void setRecorder(Recorder *recorder) {
   g_recorder = recorder;
 }
 
-bool button(const std::string &label, bool enabled) {
+bool button(const std::string &label, bool enabled, float width) {
   if (!enabled) {
     ImGui::BeginDisabled();
   }
-  bool pressed = ImGui::Button(label.c_str());
+  bool pressed = ImGui::Button(label.c_str(), ImVec2(width, 0.0f));
   recordLastItem(label, enabled);
   if (!enabled) {
     ImGui::EndDisabled();

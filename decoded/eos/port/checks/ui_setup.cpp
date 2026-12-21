@@ -1,4 +1,5 @@
 // Title, New Game Setup, Briefing and Options screens (P11 T8).
+#include <cmath>
 #include <string>
 
 #include "../app/GameSession.hpp"
@@ -68,11 +69,27 @@ void check_title_and_options() {
   for (const char *label : {"Earth Orbit Stations", "New Game", "Load Game", "Options", "Quit"})
     EOS_REQUIRE(r.gui.drawn(label));
 
+  // The buttons share one width (widest label plus padding) and are centered.
+  {
+    const float expect = ImGui::CalcTextSize("Load Game").x + ImGui::GetStyle().FramePadding.x * 2;
+    ImVec2 lo, hi;
+    for (const char *label : {"New Game", "Load Game", "Options", "Quit"}) {
+      EOS_REQUIRE(r.gui.bounds(label, lo, hi));
+      EOS_REQUIRE(std::fabs((hi.x - lo.x) - expect) < 1.0f);
+      EOS_REQUIRE(std::fabs((lo.x + hi.x) * 0.5f - 640.0f) < 1.0f);
+    }
+  }
+
   // Options opens the placeholder modal and Close closes it.
   EOS_REQUIRE(r.click("Options"));
   EOS_REQUIRE(r.ui.modal == Modal::Options);
   r.frame();
   EOS_REQUIRE(r.gui.drawn("Close"));
+  {
+    ImVec2 lo, hi;
+    EOS_REQUIRE(r.gui.bounds("Close", lo, hi));
+    EOS_REQUIRE(std::fabs((lo.x + hi.x) * 0.5f - 640.0f) < 1.0f);
+  }
   EOS_REQUIRE(r.click("Close"));
   EOS_REQUIRE(r.ui.modal == Modal::None);
 
