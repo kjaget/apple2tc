@@ -180,13 +180,14 @@ void drawBriefingModal(const game::Game &game, UiState &ui) {
 
   ImGui::SetNextWindowPos(
       ImVec2(display.x * 0.5f, display.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(width, display.y * 0.75f), ImGuiCond_Always);
+  // Width is fixed; height fits the content up to 90% of the display (then it scrolls).
+  ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, display.y * 0.9f));
   ImGui::SetNextWindowFocus();
   ImGui::Begin(
       kBriefingTitle,
       nullptr,
       ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-          ImGuiWindowFlags_NoSavedSettings);
+          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
   if (wraps)
     ImGui::PushTextWrapPos(0.0f);
   for (const auto line : game::queries::briefingLetter())

@@ -166,7 +166,8 @@ void check_start_and_briefing() {
   EOS_REQUIRE(count<game::SetupGame>(r.emitted) == 1);
   EOS_REQUIRE(r.ui.screen == Screen::Gameplay);
   EOS_REQUIRE(r.ui.modal == Modal::Briefing);
-  r.frame();
+  for (int i = 0; i < 3; ++i) // auto-resize settles over a frame or two
+    r.frame();
   const auto letter = game::queries::briefingLetter();
   EOS_REQUIRE(!letter.empty());
   EOS_REQUIRE(r.gui.drawn(std::string(letter.front())));
@@ -189,7 +190,16 @@ void check_start_and_briefing() {
                                 ImGui::CalcTextSize("Begin").x) +
                        style.FramePadding.x * 2.0f;
   const float pad = style.WindowPadding.x * 2.0f;
-  EOS_REQUIRE(modal->SizeFull.x <= std::max(widest, chrome) + pad + 1.0f);
+  EOS_REQUIRE(std::fabs(modal->SizeFull.x - (std::max(widest, chrome) + pad)) < 1.0f);
+  // Height fits the content: the Begin button's bottom plus the bottom padding.
+  ImVec2 beginMin;
+  ImVec2 beginMax;
+  EOS_REQUIRE(r.gui.bounds("Begin", beginMin, beginMax));
+  EOS_REQUIRE(std::fabs((modal->Pos.y + modal->SizeFull.y) - (beginMax.y + style.WindowPadding.y)) <
+              2.0f);
+  const float displayHeight = ImGui::GetIO().DisplaySize.y;
+  EOS_REQUIRE(modal->SizeFull.y < displayHeight * 0.9f + 1.0f);
+  EOS_REQUIRE(std::fabs(modal->Pos.y + modal->SizeFull.y * 0.5f - displayHeight * 0.5f) < 1.0f);
   const float displayWidth = ImGui::GetIO().DisplaySize.x;
   EOS_REQUIRE(std::fabs(modal->Pos.x + modal->SizeFull.x * 0.5f - displayWidth * 0.5f) < 1.0f);
   ImVec2 textMin;
