@@ -23,6 +23,8 @@ void setRecorder(Recorder *recorder);
 bool button(const std::string &label, bool enabled = true, float width = 0.0f);
 bool selectable(const std::string &label, bool selected);
 void text(const std::string &label);
+// Like text, but wraps at the right edge of the current window or child.
+void wrappedText(const std::string &label);
 void valueRow(const std::string &label, const std::string &value);
 // A value that is not ported: draws "--" with the tooltip "not ported".
 void notPorted(const std::string &label);

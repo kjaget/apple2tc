@@ -1,5 +1,7 @@
 #include "NewGameSetup.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <string>
 
@@ -79,27 +81,49 @@ void drawNewGameSetup(const game::Game &, UiState &ui, Intents &out) {
   imgui::text("New Game");
   ImGui::Separator();
 
-  imgui::splitColumns(0.5f);
-  imgui::text("Players");
-  for (std::size_t slot = 0; slot < 4; ++slot)
-    drawSlot(ui, slot);
-  imgui::nextColumn();
+  // Two panes side by side: setup on the left, the highlighted mission's briefing on the
+  // right. Child windows give each pane its own padding and scrolling; the legacy Columns
+  // API sized and clipped the list badly. The bottom row (Back / Start) stays outside.
+  const ImGuiStyle &style = ImGui::GetStyle();
+  const float footer = ImGui::GetFrameHeight() * 2.0f + style.ItemSpacing.y * 3.0f;
+  const ImVec2 avail = ImGui::GetContentRegionAvail();
+  const float paneHeight = std::max(avail.y - footer, 100.0f);
+  const float leftWidth = std::floor((avail.x - style.ItemSpacing.x) * 0.5f);
 
-  imgui::text("Mission");
-  for (std::size_t m = 0; m < kMissionCount; ++m) {
-    const std::string name(eos::data::kGameStates[m].mission.name_text);
-    if (imgui::selectable(name, ui.setup.mission == m) && ui.setup.mission != m)
-      setMission(ui, m);
+  if (ImGui::BeginChild("##setup-left", ImVec2(leftWidth, paneHeight), ImGuiChildFlags_Borders)) {
+    imgui::text("Players");
+    for (std::size_t slot = 0; slot < 4; ++slot)
+      drawSlot(ui, slot);
+    ImGui::Spacing();
+    imgui::text("Mission");
+    for (std::size_t m = 0; m < kMissionCount; ++m) {
+      const std::string name(eos::data::kGameStates[m].mission.name_text);
+      if (imgui::selectable(name, ui.setup.mission == m) && ui.setup.mission != m)
+        setMission(ui, m);
+    }
+    ImGui::Spacing();
+    imgui::text("Rules (fixed for the whole game once you press Start)");
+    tickBox("Shuttles", ui.setup.shuttles);
+    tickBox("Sponsors", ui.setup.sponsors);
+    tickBox("Ads", ui.setup.ads);
   }
-  ImGui::Spacing();
-  for (const auto &line : game::queries::missionProfile(ui.setup.mission))
-    imgui::text(line);
-  ImGui::Spacing();
-  imgui::text("Rules (fixed for the whole game once you press Start)");
-  tickBox("Shuttles", ui.setup.shuttles);
-  tickBox("Sponsors", ui.setup.sponsors);
-  tickBox("Ads", ui.setup.ads);
-  imgui::endColumns();
+  ImGui::EndChild();
+
+  ImGui::SameLine();
+  if (ImGui::BeginChild("##setup-right", ImVec2(0.0f, paneHeight), ImGuiChildFlags_Borders)) {
+    if (ui.setup.mission < kMissionCount) {
+      imgui::wrappedText(
+          "Briefing: " + std::string(eos::data::kGameStates[ui.setup.mission].mission.name_text));
+      ImGui::Separator();
+      // The briefing scrolls on its own when it is longer than the pane.
+      if (ImGui::BeginChild("##setup-briefing", ImVec2(0.0f, 0.0f))) {
+        for (const auto line : game::queries::missionBriefing(ui.setup.mission))
+          imgui::wrappedText(std::string(line));
+      }
+      ImGui::EndChild();
+    }
+  }
+  ImGui::EndChild();
 
   ImGui::Separator();
   if (imgui::button("Back"))

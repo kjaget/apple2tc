@@ -51,6 +51,13 @@ void text(const std::string &label) {
   recordLastItem(label, false);
 }
 
+void wrappedText(const std::string &label) {
+  ImGui::PushTextWrapPos(0.0f);
+  ImGui::TextUnformatted(label.c_str());
+  ImGui::PopTextWrapPos();
+  recordLastItem(label, false);
+}
+
 void valueRow(const std::string &label, const std::string &value) {
   ImGui::TextUnformatted(label.c_str());
   recordLastItem(label, false);
