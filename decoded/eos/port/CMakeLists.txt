@@ -63,9 +63,10 @@ file(GLOB EOS_FRONTEND_SOURCES CONFIGURE_DEPENDS
 add_library(eos-frontend STATIC ${EOS_FRONTEND_SOURCES})
 target_link_libraries(eos-frontend PUBLIC eos-imgui eos-port-core)
 
-# The Apple II host adapter exists only inside apple2tc (removed by T17).
+# The Apple II host adapter exists only inside apple2tc (removed by T17). Its
+# target is eos-modern-a2 while eos-modern is the SDL3 application.
 if(COMMAND add_a2_program)
-add_a2_program(eos-modern
+add_a2_program(eos-modern-a2
   engine/EosEngine.cpp
   a2/A2Host.cpp
   a2/A2HostAudio.cpp
@@ -74,14 +75,54 @@ add_a2_program(eos-modern
 )
 
 # The adapter and host applications share a2host/a2io.  Do not link the
-# 6502 engine: eos-modern is an ordinary C++17 implementation.
-target_link_libraries(eos-modern-obj PRIVATE a2host a2io eos-port-core)
-target_link_libraries(eos-modern PRIVATE a2host a2io eos-port-core)
-target_link_libraries(eos-modern-run PRIVATE a2host a2io eos-port-core)
+# 6502 engine: eos-modern-a2 (until T17) is an ordinary C++17 implementation.
+target_link_libraries(eos-modern-a2-obj PRIVATE a2host a2io eos-port-core)
+target_link_libraries(eos-modern-a2 PRIVATE a2host a2io eos-port-core)
+target_link_libraries(eos-modern-a2-run PRIVATE a2host a2io eos-port-core)
 
-target_include_directories(eos-modern-obj PRIVATE
+target_include_directories(eos-modern-a2-obj PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/../../../../include)
+endif()
+
+# The native SDL3 + Dear ImGui application (T16). SDL3 release-3.4.22 comes from
+# the system when version 3.4 or newer is installed, else from a pinned tarball
+# built static.
+if(EOS_BUILD_APP)
+  find_package(SDL3 3.4 CONFIG QUIET)
+  if(SDL3_FOUND)
+    set(EOS_SDL3_TARGET SDL3::SDL3)
+  else()
+    include(FetchContent)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+    set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
+    set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(SDL3
+      URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+      URL_HASH SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427)
+    FetchContent_MakeAvailable(SDL3)
+    set(EOS_SDL3_TARGET SDL3::SDL3)
+  endif()
+
+  find_package(OpenGL REQUIRED)
+
+  # Dear ImGui platform and renderer backends (OpenGL 3.3 core).
+  add_library(eos-imgui-backends STATIC
+    external/imgui/backends/imgui_impl_sdl3.cpp
+    external/imgui/backends/imgui_impl_opengl3.cpp)
+  target_include_directories(eos-imgui-backends PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/backends)
+  target_link_libraries(eos-imgui-backends PUBLIC eos-imgui ${EOS_SDL3_TARGET}
+    ${CMAKE_DL_LIBS})
+
+  add_executable(eos-modern
+    frontend/host/Main.cpp
+    frontend/host/FileDialogs.cpp)
+  target_link_libraries(eos-modern PRIVATE eos-frontend eos-imgui-backends eos-port-core
+    ${EOS_SDL3_TARGET} OpenGL::GL)
 endif()
 
 add_subdirectory(checks)
