@@ -93,6 +93,17 @@ inline constexpr std::array<ModuleRoleRow, 15> kModuleRoleTable{{
   return nullptr;
 }
 
+// $DA8A[module], the module's use kind: 0 none, 1 support (2-6, 38), 2 commerce/research
+// (9-26). Evidence: kb vars.tsv DA8A (inferred); notes/construction.md section 3, R2 ("$F330
+// holds $0C and state: 2 for kind 1/2 modules, 0 otherwise") and R4.
+[[nodiscard]] inline int use_kind(std::size_t module) noexcept {
+  if ((module >= 2 && module <= 6) || module == 38)
+    return 1;
+  if (module >= 9 && module <= 26)
+    return 2;
+  return 0;
+}
+
 struct ModulePlan {
   std::uint8_t id{};
   ModuleRole role{ModuleRole::kNone};

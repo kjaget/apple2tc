@@ -278,8 +278,10 @@ void check_placed_commerce_module() {
   EOS_REQUIRE(game.state().stations[0].module_cell(cell) == 9);
   const auto cells = q::grid(game, 0);
   EOS_REQUIRE(cells[cell].module == 9 && cells[cell].anchor == cell);
-  // The use is the stored high nibble of the state byte. (The port stores 0 for a new
-  // module; construction.md R2 says the original stores 2 for kind 2 modules.)
+  // The use is the stored high nibble of the state byte; a new kind 2 module starts Inactive
+  // (construction.md R2: $F330 state 2 for kind 1/2 modules).
+  EOS_REQUIRE(game.state().stations[0].state_cell(cell) >> 4U == 2U);
+  EOS_REQUIRE(cells[cell].use == UseState::kInactive);
   EOS_REQUIRE(
       static_cast<unsigned>(cells[cell].use) ==
       static_cast<unsigned>(game.state().stations[0].state_cell(cell) >> 4U));
@@ -287,6 +289,10 @@ void check_placed_commerce_module() {
   EOS_REQUIRE(holding.size() == 1 && holding[0].station == 0 && holding[0].anchor == cell);
   // Not in commerce yet: the module is placed and counts as research or inactive.
   EOS_REQUIRE(q::commerceRows(game, 0)[0].count == 0);
+  for (const auto &row_info : q::commerceRows(game, 0))
+    EOS_REQUIRE(row_info.count == 0);
+  for (const auto &row_info : q::researchRows(game, 0))
+    EOS_REQUIRE(row_info.count == 0);
   const auto placed_module = q::placedModule(game, 0, cell);
   EOS_REQUIRE(placed_module && placed_module->allowedUses.size() == 3);
 

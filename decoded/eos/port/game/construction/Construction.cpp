@@ -247,6 +247,10 @@ PlaceResult ConstructionService::place(
     funds.cash = cash.value;
   }
 
+  // construction.md R2: $F330 holds rotation and state at placement, the state being 2
+  // (Inactive) for use kind 1/2 modules ($DA8A) and 0 otherwise.
+  const UseState placed_use =
+      use_kind(command.plan.id) != 0 ? UseState::kInactive : UseState::kResearch;
   const std::size_t anchor_index = station.anchors.size();
   for (std::size_t i = 0; i < coordinates.size(); ++i) {
     auto &cell = station.cells[grid_index(coordinates[i])];
@@ -255,7 +259,8 @@ PlaceResult ConstructionService::place(
         : static_cast<std::uint8_t>(
               0x6E + // unexplained: GAM-24
               command.row * kGridWidth + command.column);
-    cell.state_byte = static_cast<std::uint8_t>(command.rotation);
+    cell.state_byte = static_cast<std::uint8_t>(
+        static_cast<std::uint8_t>(command.rotation) | (static_cast<std::uint8_t>(placed_use) << 4));
     cell.placed = tiles[i];
     cell.placed->anchor_index = anchor_index;
   }
@@ -264,7 +269,7 @@ PlaceResult ConstructionService::place(
        command.row,
        command.column,
        command.rotation,
-       UseState::kInactive,
+       placed_use,
        command.plan.class_group,
        command.plan.class_mask,
        command.plan.role,

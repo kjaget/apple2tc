@@ -15,16 +15,6 @@ constexpr std::size_t kModuleTypes = 40;
 constexpr std::size_t kLastListedModule = 38; // construction.md R3: op 37 lists 0..38
 constexpr std::uint8_t kNoTechnology = 0xFF; // construction.md R3: tech index 255
 
-// $DA8A[module]: 0 none, 1 support (2-6, 38), 2 commerce/research (9-26).
-// construction.md section 3.
-int useKind(std::size_t module) {
-  if ((module >= 2 && module <= 6) || module == 38)
-    return 1;
-  if (module >= 9 && module <= 26)
-    return 2;
-  return 0;
-}
-
 } // namespace
 
 ModuleGroup moduleGroup(std::size_t module) {
@@ -122,7 +112,7 @@ std::optional<PlacedModule> placedModule(const Game &game, std::size_t station, 
   placed.anchor = *cells[cell].anchor;
   placed.id = *cells[cell].module;
   placed.use = cells[cell].use;
-  switch (useKind(placed.id)) {
+  switch (eos::game::construction::use_kind(placed.id)) {
   case 2:
     placed.allowedUses = {UseState::kResearch, UseState::kCommerce, UseState::kInactive};
     break;
