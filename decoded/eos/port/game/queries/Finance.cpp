@@ -1,0 +1,70 @@
+#include "Finance.hpp"
+
+#include "../GameConstants.hpp"
+#include "../finance/Finance.hpp"
+
+namespace eos::game::queries {
+namespace {
+
+using eos::model::MegacreditDelta;
+using eos::model::Megacredits;
+
+MegacreditDelta delta(Megacredits value) {
+  return MegacreditDelta::from_ticks(static_cast<std::int64_t>(value.ticks()));
+}
+
+std::uint32_t percent(constants::Rate rate) {
+  return rate.numerator * 100U / rate.denominator - 100U;
+}
+
+std::optional<Megacredits> interestOf(Megacredits amount, constants::Rate rate) {
+  const auto grown = amount.multiply_rate(rate.numerator, rate.denominator);
+  if (!grown || grown.value < amount)
+    return std::nullopt;
+  return Megacredits::from_ticks_unchecked(grown.value.ticks() - amount.ticks());
+}
+
+} // namespace
+
+Bank bank(const Game &game, std::size_t player) {
+  Bank result;
+  result.savingsRate = percent(constants::kSavingsInterest);
+  result.loanRate = percent(constants::kLoanInterest);
+  if (player >= game.state().players.size())
+    return result;
+  const auto &record = game.state().players[player];
+  result.cash = record.cash;
+  result.savings = record.savings();
+  result.loans = record.loans();
+  result.savingsInterestNext = interestOf(result.savings, constants::kSavingsInterest);
+  result.loanInterestNext = interestOf(result.loans, constants::kLoanInterest);
+  result.loanLimit = finance::FinanceService{}.loan_limit({record.cash, record.last_quarter_cash});
+  result.loanRoom = finance::available_loan_room(result.loanLimit, result.loans);
+  return result;
+}
+
+std::array<IncomeRow, kIncomeRows> incomeStatement(const Game &game, std::size_t player) {
+  std::array<IncomeRow, kIncomeRows> rows{{
+      {"last-quarter-cash", std::nullopt},
+      {"expected-earnings", std::nullopt},
+      {"actual-earnings", std::nullopt},
+      {"operating-expenses", std::nullopt},
+      {"profit-loss", std::nullopt},
+      {"this-quarter-cash", std::nullopt},
+      {"cash-now", std::nullopt},
+      {"savings", std::nullopt},
+      {"cash-to-loan", std::nullopt},
+      {"total-cash-available", std::nullopt},
+  }};
+  if (player >= game.state().players.size())
+    return rows;
+  const auto &record = game.state().players[player];
+  const auto account = bank(game, player);
+  rows[0].value = delta(record.last_quarter_cash);
+  rows[6].value = delta(record.cash);
+  rows[7].value = delta(record.savings());
+  rows[8].value = delta(account.loanRoom);
+  return rows;
+}
+
+} // namespace eos::game::queries
