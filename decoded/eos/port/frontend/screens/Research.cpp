@@ -66,7 +66,7 @@ std::string levelText(const q::ActivityInfo &a) {
 // An optional count: its text, or the not-ported "--".
 void optionalText(const std::optional<std::string> &value) {
   if (value)
-    ImGui::TextUnformatted(value->c_str());
+    imgui::text(*value);
   else
     imgui::notPorted("");
 }
@@ -96,7 +96,7 @@ void drawResearchTable(
     const ActivityFocus &focus) {
   constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_Borders |
       ImGuiTableFlags_RowBg | ImGuiTableFlags_NoSavedSettings;
-  if (!ImGui::BeginTable("##researchTable", 7, kFlags, ImVec2(kTableWidth, height)))
+  if (!ImGui::BeginTable("##researchTable", 8, kFlags, ImVec2(kTableWidth, height)))
     return;
   ImGui::TableSetupScrollFreeze(0, 1);
   // The Module column is as wide as the longest module name (plus cell padding).
@@ -108,7 +108,10 @@ void drawResearchTable(
   ImGui::TableSetupColumn("In Research");
   ImGui::TableSetupColumn("To Operate");
   ImGui::TableSetupColumn("Total Op");
-  ImGui::TableSetupColumn("Enhancements and Breakthroughs (last qtr)");
+  // The last settlement's rolls, one column each (activities.md R12: Enhncmnts $84 and
+  // Breakthrus $86 are two figures; turn.md 4.3 step 9).
+  ImGui::TableSetupColumn("Enhancements (last qtr)");
+  ImGui::TableSetupColumn("Breakthroughs (last qtr)");
   ImGui::TableSetupColumn("Goal", ImGuiTableColumnFlags_WidthFixed, 320.0f);
   ImGui::TableSetupColumn("Sponsored");
   ImGui::TableHeadersRow();
@@ -132,15 +135,15 @@ void drawResearchTable(
       ImGui::TableSetColumnIndex(3);
       ImGui::TextUnformatted(money(row.totalOp).c_str());
       ImGui::TableSetColumnIndex(4);
-      if (row.enhancements && row.breakthroughs) {
-        optionalText(
-            std::to_string(*row.enhancements) + " / " + std::to_string(*row.breakthroughs));
-      } else {
-        optionalText(std::nullopt);
-      }
+      optionalText(row.enhancements ? std::optional<std::string>(std::to_string(*row.enhancements))
+                                    : std::nullopt);
       ImGui::TableSetColumnIndex(5);
-      drawGoal(ui.player, row, playerTurn, out);
+      optionalText(row.breakthroughs
+                       ? std::optional<std::string>(std::to_string(*row.breakthroughs))
+                       : std::nullopt);
       ImGui::TableSetColumnIndex(6);
+      drawGoal(ui.player, row, playerTurn, out);
+      ImGui::TableSetColumnIndex(7);
       if (row.sponsored)
         ImGui::TextUnformatted(*row.sponsored ? "Yes" : "No");
       else

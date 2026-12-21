@@ -1,0 +1,327 @@
+// The quarter end's economy, played through Next Quarter: research output (turn.md
+// 4.3 steps 9-10), the separate Enhancement and Breakthrough counts of the last
+// quarter and their save round trip.
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "../game/Controller.hpp"
+#include "../game/queries/Activities.hpp"
+#include "../game/queries/Research.hpp"
+#include "../game/queries/Standings.hpp"
+#include "Require.hpp"
+
+namespace {
+
+using eos::game::Command;
+using eos::game::Controller;
+using eos::game::LegalAction;
+using eos::game::LegalActionKind;
+using eos::game::NextQuarter;
+using eos::game::PlayerKind;
+using eos::game::SetupGame;
+using eos::game::construction::Rotation;
+using eos::game::construction::UseState;
+namespace q = eos::game::queries;
+
+constexpr std::size_t kSolarCollector = 9;
+
+SetupGame makeSetup() {
+  SetupGame setup;
+  setup.mission = 2; // the mission of checks/flows/02-use.pkeys
+  setup.players[0] = {"Ann", PlayerKind::kHuman, {}};
+  setup.players[1] = {"Bob", PlayerKind::kComputer, {}};
+  setup.players[2] = {"", PlayerKind::kEmpty, {}};
+  setup.players[3] = {"", PlayerKind::kEmpty, {}};
+  return setup;
+}
+
+template <typename Edit>
+void edit(Controller &controller, Edit change) {
+  eos::state::GameState state;
+  EOS_REQUIRE(static_cast<bool>(eos::state::load(state, controller.save().blob)));
+  change(state);
+  const auto saved = eos::state::save(state);
+  EOS_REQUIRE(static_cast<bool>(saved));
+  EOS_REQUIRE(static_cast<bool>(controller.load(saved.blob)));
+}
+
+LegalAction place(std::size_t module, std::size_t row, std::size_t column, unsigned rotation) {
+  LegalAction action;
+  action.kind = LegalActionKind::kPlaceModule;
+  action.player = 0;
+  action.subject = 0;
+  action.module = module;
+  action.row = row;
+  action.column = column;
+  action.rotation = static_cast<Rotation>(rotation);
+  return action;
+}
+
+LegalAction use(std::size_t cell, UseState state) {
+  LegalAction action;
+  action.kind = LegalActionKind::kChangeModuleUse;
+  action.player = 0;
+  action.subject = 0;
+  action.target = cell;
+  action.use = state;
+  return action;
+}
+
+// Places a Solar Collector wherever it first fits and returns its anchor cell.
+std::size_t placeSolarCollector(Controller &controller) {
+  for (std::size_t row = 0; row < 12; ++row) {
+    for (std::size_t column = 0; column < 12; ++column) {
+      for (unsigned rotation = 0; rotation < 4; ++rotation) {
+        if (controller.process(Command{place(kSolarCollector, row, column, rotation)}))
+          return row * 12 + column;
+      }
+    }
+  }
+  return 144; // fits nowhere
+}
+
+// The station of checks/flows/02-use.pkeys plus `collectors` Solar Collectors in Research.
+Controller researchGame(std::size_t collectors) {
+  Controller controller;
+  EOS_REQUIRE(controller.process(Command{makeSetup()}));
+  EOS_REQUIRE(controller.process(Command{place(0, 4, 4, 0)}));
+  EOS_REQUIRE(controller.process(Command{place(1, 4, 6, 0)}));
+  EOS_REQUIRE(controller.process(Command{place(2, 3, 4, 3)}));
+  edit(controller, [](auto &state) {
+    state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(90000);
+  });
+  for (std::size_t i = 0; i < collectors; ++i) {
+    const auto cell = placeSolarCollector(controller);
+    if (cell == 144 || !controller.process(Command{use(cell, UseState::kResearch)}))
+      break; // out of support: the modules placed so far are enough
+  }
+  return controller;
+}
+
+const q::ResearchRow &solarRow(const Controller &controller) {
+  static std::vector<q::ResearchRow> rows;
+  rows = q::researchRows(controller.game(), 0);
+  for (const auto &row : rows) {
+    if (row.id == kSolarCollector)
+      return row;
+  }
+  EOS_REQUIRE(false);
+  return rows.front();
+}
+
+// The first technology linked to the Solar Collector.
+std::size_t solarTechnology(const Controller &controller) {
+  const auto &technologies = controller.game().state().technologies;
+  for (std::size_t t = 0; t < technologies.size(); ++t) {
+    for (std::size_t i = 0; i < eos::model::Technology::kLinkedModules; ++i) {
+      if (technologies[t].linked_module(i) == kSolarCollector)
+        return t;
+    }
+  }
+  EOS_REQUIRE(false);
+  return 0;
+}
+
+// Item 1: modules in Research produce Enhancements/Breakthroughs each quarter, and those
+// move the linked technology's level and the player's Tech points.
+void check_research_output() {
+  auto controller = researchGame(3);
+  const auto inResearch = solarRow(controller).count;
+  std::cout << "solar collectors in research: " << inResearch << '\n';
+  EOS_REQUIRE(inResearch >= 1);
+  const auto t = solarTechnology(controller);
+  const auto &state = controller.game().state();
+  auto level = [&] {
+    return (state.technologies[t].level_letter(0) - 'A') * 100 +
+        state.technologies[t].level_progress(0);
+  };
+  const int levelBefore = level();
+  const auto techBefore = state.players[0].tech_points();
+  std::uint32_t produced = 0;
+  for (int quarter = 0; quarter < 4; ++quarter) {
+    EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+    const auto &row = solarRow(controller);
+    EOS_REQUIRE(row.enhancements && row.breakthroughs);
+    // Each module rolls at most one result (turn.md 4.3 step 9).
+    EOS_REQUIRE(*row.enhancements + *row.breakthroughs <= inResearch);
+    EOS_REQUIRE(state.players[0].research_count_prev(kSolarCollector) == inResearch);
+    produced += *row.enhancements + *row.breakthroughs;
+    std::cout << "quarter " << int(state.quarter) << ": enh " << *row.enhancements << " brk "
+              << *row.breakthroughs << " level " << level() << " tech "
+              << state.players[0].tech_points() << '\n';
+  }
+  EOS_REQUIRE(produced > 0);
+  EOS_REQUIRE(level() > levelBefore);
+  EOS_REQUIRE(state.players[0].tech_points() > techBefore);
+  // The Research screen's activity grid reads the same level.
+  const auto activities = q::activities(controller.game(), 0);
+  EOS_REQUIRE((activities[t].levelLetter - 'A') * 100 + activities[t].levelProgress == level());
+
+  // No module in research: nothing is rolled for that type.
+  auto idle = researchGame(0);
+  EOS_REQUIRE(idle.process(Command{NextQuarter{}}));
+  EOS_REQUIRE(*solarRow(idle).enhancements == 0 && *solarRow(idle).breakthroughs == 0);
+}
+
+// Item 2: Enhancements and Breakthroughs are separate per-quarter counts, both stored
+// in the player record (saved), and the Breakthroughs goal yields Breakthroughs.
+void check_separate_counts() {
+  auto controller = researchGame(3);
+  edit(controller, [](auto &state) {
+    state.players[0].flags_opaque[kSolarCollector - 9] = 2; // goal Breakthroughs
+  });
+  std::uint32_t enhancements = 0;
+  std::uint32_t breakthroughs = 0;
+  bool differed = false;
+  for (int quarter = 0; quarter < 8; ++quarter) {
+    EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+    const auto &row = solarRow(controller);
+    const auto &record = controller.game().state().players[0];
+    EOS_REQUIRE(*row.enhancements == record.enhancements(kSolarCollector));
+    EOS_REQUIRE(*row.breakthroughs == record.breakthroughs(kSolarCollector));
+    enhancements += *row.enhancements;
+    breakthroughs += *row.breakthroughs;
+    differed = differed || *row.enhancements != *row.breakthroughs;
+    // The counts survive a save and load unchanged.
+    const auto saved = controller.save();
+    EOS_REQUIRE(static_cast<bool>(saved));
+    Controller reloaded;
+    EOS_REQUIRE(static_cast<bool>(reloaded.load(saved.blob)));
+    EOS_REQUIRE(*solarRow(reloaded).enhancements == *row.enhancements);
+    EOS_REQUIRE(*solarRow(reloaded).breakthroughs == *row.breakthroughs);
+  }
+  std::cout << "goal Breakthroughs over 8 quarters: enh " << enhancements << " brk "
+            << breakthroughs << '\n';
+  EOS_REQUIRE(breakthroughs > 0);
+  EOS_REQUIRE(differed);
+  // Each quarter starts its own tally: the last quarter is not a running total.
+  EOS_REQUIRE(*solarRow(controller).enhancements + *solarRow(controller).breakthroughs <=
+              solarRow(controller).count);
+}
+
+std::vector<std::uint32_t> demands(const Controller &controller) {
+  std::vector<std::uint32_t> out;
+  for (const auto &a : q::activities(controller.game(), 0))
+    out.push_back(a.demand);
+  return out;
+}
+
+// Item 3: the demand index (technology value_now, shown by Commerce and the Activities
+// list) moves every quarter (turn.md 4.3 step 5), its change is measured from the last
+// settlement, and it survives a save. A minor-0 save (no growth factors) still moves.
+void check_demand_changes() {
+  auto controller = researchGame(0);
+  for (const auto &technology : controller.game().state().technologies)
+    EOS_REQUIRE(technology.growth_factor() != 0); // drawn at New Game
+  auto before = demands(controller);
+  for (int quarter = 0; quarter < 6; ++quarter) {
+    EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+    const auto after = demands(controller);
+    EOS_REQUIRE(after != before);
+    std::size_t moved = 0;
+    const auto acts = q::activities(controller.game(), 0);
+    for (std::size_t t = 0; t < acts.size(); ++t) {
+      EOS_REQUIRE(acts[t].change ==
+                  static_cast<std::int64_t>(after[t]) - static_cast<std::int64_t>(before[t]));
+      EOS_REQUIRE(acts[t].bucket == q::demandBucket(after[t], before[t]));
+      moved += after[t] != before[t] ? 1 : 0;
+    }
+    std::cout << "quarter " << int(controller.game().state().quarter) << " demand "
+              << after[0] << ' ' << after[3] << ' ' << after[15] << ", " << moved
+              << " of 16 moved\n";
+    // Most move; a value can land on the same number after 13 passes of rise and fall.
+    EOS_REQUIRE(moved * 2 > acts.size());
+    before = after;
+  }
+
+  // Saved (minor 2) and loaded: the same demand and change.
+  const auto saved = controller.save();
+  EOS_REQUIRE(static_cast<bool>(saved));
+  EOS_REQUIRE(saved.blob[6] == 2 && saved.blob[7] == 0);
+  Controller reloaded;
+  EOS_REQUIRE(static_cast<bool>(reloaded.load(saved.blob)));
+  EOS_REQUIRE(demands(reloaded) == demands(controller));
+  EOS_REQUIRE(q::activities(reloaded.game(), 0)[5].change ==
+              q::activities(controller.game(), 0)[5].change);
+
+  // A minor-0 save: the same bytes without the minor-1 and minor-2 blocks (every field
+  // has a 4-byte size header: a u8, per technology three u32 and a u8; 32 flag bytes).
+  auto old = saved.blob;
+  old[6] = 0;
+  old.resize(old.size() - (5 + 16 * (3 * 8 + 5)) - (4 + 32));
+  Controller legacy;
+  EOS_REQUIRE(static_cast<bool>(legacy.load(old)));
+  for (const auto d : demands(legacy))
+    EOS_REQUIRE(d == 2000); // the mission record's value
+  EOS_REQUIRE(legacy.process(Command{NextQuarter{}}));
+  for (const auto d : demands(legacy))
+    EOS_REQUIRE(d != 2000);
+  for (const auto &technology : legacy.game().state().technologies)
+    EOS_REQUIRE(technology.growth_factor() != 0);
+}
+
+// Item 4: every Next Quarter fills the news queue (turn.md 4.3 steps 5, 10, 15 and 4.1
+// step 2) and the News panel's query turns each entry into a line; the queue is the
+// last quarter's only, it is saved, and a shuttle type announced by the topic news stays
+// in service (its flag is saved).
+void check_news() {
+  auto controller = researchGame(0);
+  const auto &state = controller.game().state();
+  std::size_t debuts = 0;
+  for (int quarter = 0; quarter < 8; ++quarter) {
+    std::array<std::uint8_t, 32> flagsBefore{};
+    for (std::size_t r = 0; r < flagsBefore.size(); ++r)
+      flagsBefore[r] = state.vehicle_definitions[r].value_opaque & 0xFFU;
+    EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+    const auto lines = q::news(controller.game());
+    EOS_REQUIRE(lines.size() == state.news.size());
+    // Four factor events (step 5) and one technology item (step 10) every quarter.
+    std::size_t markets = 0;
+    std::size_t technology = 0;
+    for (const auto &line : lines) {
+      markets += line.rfind("Markets: ", 0) == 0 ? 1 : 0;
+      technology += line.rfind("Technology: ", 0) == 0 ? 1 : 0;
+      EOS_REQUIRE(line.find("--") == std::string::npos);
+    }
+    EOS_REQUIRE(markets == 4 && technology == 1);
+    for (const auto &item : state.news) {
+      EOS_REQUIRE(item.opaque.size() == 7);
+      if (item.opaque[1] == 0 && item.opaque[3] >= 10) { // op 30's topic news
+        const auto r = item.opaque[2];
+        EOS_REQUIRE(flagsBefore[r] == 0 && (state.vehicle_definitions[r].value_opaque & 0xFF) == 1);
+        EOS_REQUIRE(state.quarter % 2 == 0);
+        ++debuts;
+      }
+    }
+    std::cout << "quarter " << int(state.quarter) << ": " << lines.size() << " news, first \""
+              << lines.front() << "\", last \"" << lines.back() << "\"\n";
+  }
+  std::cout << "shuttle types entering service: " << debuts << '\n';
+  EOS_REQUIRE(debuts > 0);
+
+  // Saved and loaded: the same lines and the same shuttle flags.
+  const auto saved = controller.save();
+  EOS_REQUIRE(static_cast<bool>(saved));
+  Controller reloaded;
+  EOS_REQUIRE(static_cast<bool>(reloaded.load(saved.blob)));
+  EOS_REQUIRE(q::news(reloaded.game()) == q::news(controller.game()));
+  for (std::size_t r = 0; r < 32; ++r) {
+    EOS_REQUIRE(reloaded.game().state().vehicle_definitions[r].value_opaque ==
+                state.vehicle_definitions[r].value_opaque);
+  }
+}
+
+} // namespace
+
+int main() {
+  check_research_output();
+  check_separate_counts();
+  check_demand_changes();
+  check_news();
+  std::cout << "q_turn_economy passed\n";
+  return 0;
+}

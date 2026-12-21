@@ -137,13 +137,18 @@ int main() {
     EOS_REQUIRE(f.ui.screen == fe::Screen::Title);
   }
 
-  // The News modal opens over any tab: date line, the news lines (none ported, --), Close.
+  // The News modal opens over any tab: date line, the news lines of the last quarter end,
+  // Close.
   {
     Fixture f(0);
     f.ui.tab = fe::Tab::Stations;
     f.ui.modal = fe::Modal::News;
     f.frame();
     EOS_REQUIRE(f.headless.drawn("EOS News, " + fe::date(q::topBar(f.game(), 0).date)));
+    const auto lines = q::news(f.game());
+    EOS_REQUIRE(!lines.empty());
+    for (const auto &line : lines)
+      EOS_REQUIRE(f.headless.drawn(line));
     EOS_REQUIRE(f.headless.drawn("Close"));
     EOS_REQUIRE(!f.headless.drawn("Restart mission"));
     EOS_REQUIRE(f.click("Close"));

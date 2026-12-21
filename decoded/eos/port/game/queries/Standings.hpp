@@ -39,9 +39,12 @@ struct MissionGoal {
 
 [[nodiscard]] MissionGoal missionGoal(const Game &game);
 
-// The news lines of the last quarter. The port stores news only as opaque
-// records and no rule renders their text (turn.md 4.6 gives the byte layout,
-// not the wording), so this is empty until such a rule is ported.
+// The news lines of the last quarter: one per entry of the quarter end's news queue
+// (turn.md 4.6), "<Topic>: <sentence>". The topic names are the disk's (strings.tsv
+// d3 15 01 2F, "Topic : *Shuttles*Technology*..."); which topic and sentence the
+// original's op 69 (`news_type_dispatch`) picks for a type is not in the KB, so the
+// type-to-topic map and the sentences are the port's. Empty before the first quarter
+// end and when no rule queued news.
 [[nodiscard]] std::vector<std::string> news(const Game &game);
 
 } // namespace eos::game::queries

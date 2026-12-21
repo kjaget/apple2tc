@@ -127,8 +127,9 @@ struct ModelRandomSource final : eos::model::RandomSource {
 
 void seed_zero_check() {
   // Seed 0 means no idle key polls, so the initial settlement starts from
-  // state 19 82 37 64 19 (rng.md 2). Only the settlement's own draws follow:
-  // replay them from the initial state and compare.
+  // state 19 82 37 64 19 (rng.md 2). Only New Game's growth factor draws (setup.md R1
+  // step 6: rand(90), then op 55 for technologies 15..0) and the settlement's own draws
+  // follow: replay them from the initial state and compare.
   eos::game::Game game;
   eos::game::NewGame request;
   request.players[0] = {"one", eos::game::PlayerKind::kHuman};
@@ -140,8 +141,26 @@ void seed_zero_check() {
   ModelRandomSource replay;
   expect(replay.random.state() == eos::model::kInitialRngState,
          "initial RNG state is 19 82 37 64 19");
-  eos::game::settlement::SettlementState settlement;
-  eos::game::settlement::SettlementService{}.settleQuarter(settlement, replay);
+  namespace settlement_ns = eos::game::settlement;
+  settlement_ns::SettlementState settlement;
+  settlement.growth_random = static_cast<std::uint8_t>(replay.next(90, "setup"));
+  const auto &technologies = game.state().technologies;
+  for (std::size_t t = technologies.size(); t-- > 0;) {
+    (void)settlement_ns::drawGrowthFactor(technologies[t].byte_2e_opaque,
+                                          settlement.growth_base, settlement.growth_random,
+                                          replay);
+  }
+  for (std::size_t t = 0; t < technologies.size(); ++t)
+    settlement.technologies[t].spread = technologies[t].byte_2e_opaque;
+  // Step 15's topic news reads the shuttle types' flags (+$0F) as on the disk.
+  const auto disk = eos::state::game_state_from_record(game.state().play.mission);
+  for (std::size_t r = 0; r < settlement.shuttle_flags.size(); ++r)
+    settlement.shuttle_flags[r] =
+        static_cast<std::uint8_t>(disk.vehicle_definitions[r].value_opaque & 0xFFU);
+  settlement_ns::SettlementService{}.settleQuarter(settlement, replay);
+  // Op 30 after the settlement (turn.md 4.1 step 2): rand(32); quarter 1 is odd, so no
+  // rand(5).
+  (void)replay.next(32, "end-quarter");
   expect(game.state().random.state() == replay.random.state(),
          "seed 0 starts the initial settlement from state 19 82 37 64 19");
 }

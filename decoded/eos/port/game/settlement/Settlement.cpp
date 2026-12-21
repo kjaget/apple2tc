@@ -1,5 +1,7 @@
 #include "Settlement.hpp"
 
+#include <algorithm>
+
 namespace eos::game::settlement {
 
 SettlementReport SettlementService::settleQuarter(SettlementState &state,
@@ -66,21 +68,179 @@ eos::model::MoneyError SettlementService::accounts(SettlementState &state) {
   return eos::model::MoneyError::kNone;
 }
 
+// Step 2 ($E1B0, turn.md 4.3 step 2), for every station of class >= $20: bit 0 one
+// research try, bit 1 the scoring quotas (+3 stations, +7 probes) and the outer-planet
+// permission from planet 4 on, bit 2 +2 on every technology level number of the owner
+// (while < 199), bit 4 one research try for modules 24-26. Bit 3 (station permits) is
+// applied by game/Turn.cpp, which owns $920C.
+void SettlementService::stationBonuses(SettlementState &state) {
+  runMarker(SettlementStep::kStationBonuses);
+  for (const auto &station : state.stations) {
+    const auto o = station.owner;
+    if (o >= state.players.size() || station.station_class < 0x20)
+      continue;
+    const auto code = station.station_class;
+    if ((code & 0x01) != 0)
+      ++state.research_tries[o];
+    if ((code & 0x02) != 0) {
+      state.station_quotas[o] = static_cast<std::uint8_t>(state.station_quotas[o] + 3);
+      state.probe_quotas[o] = static_cast<std::uint8_t>(state.probe_quotas[o] + 7);
+      if (station.planet >= 4)
+        state.outer_planet_permission[o] = true;
+    }
+    if ((code & 0x04) != 0) {
+      for (auto &technology : state.technologies) {
+        if (technology.level_number[o] < 199)
+          technology.level_number[o] = static_cast<std::uint8_t>(technology.level_number[o] + 2);
+      }
+    }
+    if ((code & 0x10) != 0)
+      ++state.advanced_research_tries[o];
+  }
+}
+
+// Step 9 ($EA84, turn.md 4.3 step 9), m = 9..27, each player, each module of type m in
+// research: tries = $E05C[p] (+ $E060[p] for m 24-26). Goal 2 (Breakthroughs): up to
+// tries + 1 rolls at 20 % for one Breakthrough, else one roll at 10 % for an
+// Enhancement. Goal 1 (Enhancements): 80 % one Enhancement, else up to tries + 1 rolls
+// at 10 % for one Breakthrough. Then research_count_prev = research_count.
+// Port choices where the KB is silent: a roll "at n %" is rand(100) < n; the loop order
+// is m outer, players inner (as steps 6-8 read); a goal byte other than 2 is treated
+// as goal 1; the tallies of m = 9..27 are cleared before the rolls.
+void SettlementService::researchRolls(SettlementState &state, eos::model::RandomSource &rng) {
+  runMarker(SettlementStep::kResearchRolls);
+  constexpr std::size_t kFirst = 9;
+  constexpr std::size_t kLast = 27;
+  for (std::size_t m = kFirst; m <= kLast; ++m) {
+    for (std::size_t p = 0; p < state.players.size(); ++p) {
+      auto &player = state.players[p];
+      player.enhancements[m] = 0;
+      player.breakthroughs[m] = 0;
+      if (player.empty)
+        continue;
+      unsigned tries = state.research_tries[p];
+      if (m >= 24 && m <= 26)
+        tries += state.advanced_research_tries[p];
+      const bool breakthroughGoal = player.research_goal[m - kFirst] == 2;
+      for (std::uint16_t module = 0; module < player.research_count[m]; ++module) {
+        if (breakthroughGoal) {
+          bool found = false;
+          for (unsigned roll = 0; roll <= tries && !found; ++roll)
+            found = rng.next(100, "research:breakthrough") < 20;
+          if (found)
+            ++player.breakthroughs[m];
+          else if (rng.next(100, "research:enhancement") < 10)
+            ++player.enhancements[m];
+        } else if (rng.next(100, "research:enhancement") < 80) {
+          ++player.enhancements[m];
+        } else {
+          for (unsigned roll = 0; roll <= tries; ++roll) {
+            if (rng.next(100, "research:breakthrough") < 10) {
+              ++player.breakthroughs[m];
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+  for (auto &player : state.players) {
+    for (std::size_t m = kFirst; m <= 28; ++m)
+      player.research_count_prev[m] = player.research_count[m];
+  }
+}
+
+std::uint32_t drawGrowthFactor(std::uint8_t spread, std::uint16_t base, std::uint8_t random,
+                               eos::model::RandomSource &rng) {
+  std::int32_t v = spread == 0
+      ? 0
+      : static_cast<std::int32_t>(rng.next(spread, "technologies:factor")) + spread / 3;
+  if ((v & 1) != 0)
+    v = -v;
+  const std::int32_t factor = v + base + random;
+  return static_cast<std::uint32_t>(std::max<std::int32_t>(factor, 0));
+}
+
+// Step 5 ($E5CE, turn.md 4.3 step 5): value_prev = value_now; then 13 passes, each
+// growing every technology by value_now = value_now * f / 10000 + 1 and lowering f by
+// 20 while byte 2 of value_now (bits 8-15) is >= $2B. In each of the first 4 passes
+// r = rand(96) re-draws the factor of technology r AND 15 (op 55) and queues news
+// `62 08`; r >= 89 also re-draws $6F = rand(90).
+// Port choices where the KB is silent: in a pass the growth comes before the event; a
+// factor is not lowered below 0; op 55's spread
+// is the re-drawn technology's own +$2E (the observed state pair of turn.md section 1,
+// 2624 -> 3440 and 1418 -> 1007 in one quarter, needs a spread of about 200, which only
+// the +$2E = 250 records give).
 void SettlementService::technologies(SettlementState &state,
                                      eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kTechnologies);
-  for (std::size_t i = 0; i < 4; ++i) {
-    (void)rng.next(96, "technologies:event"); // unexplained: GAM-24
+  for (auto &technology : state.technologies)
+    technology.value_prev = technology.value_now;
+  constexpr int kPasses = 13;
+  constexpr int kEventPasses = 4;
+  for (int pass = 0; pass < kPasses; ++pass) {
+    for (auto &technology : state.technologies) {
+      const auto grown = static_cast<std::uint64_t>(technology.value_now) * technology.factor /
+              10000U + 1U;
+      technology.value_now = static_cast<std::uint32_t>(std::min<std::uint64_t>(grown, 0xFFFFFFFFU));
+      if (((technology.value_now >> 8U) & 0xFFU) >= 0x2BU && technology.factor >= 20)
+        technology.factor -= 20;
+    }
+    if (pass >= kEventPasses)
+      continue;
+    const auto r = rng.next(96, "technologies:event"); // unexplained: GAM-24
+    auto &chosen = state.technologies[r & 15U];
+    chosen.factor =
+        drawGrowthFactor(chosen.spread, state.growth_base, state.growth_random, rng);
+    // turn.md writes the arguments after t as "...": the port passes 0s (no random field).
+    (void)events::EventService::queue_news(
+        state.news, events::kNewsTechnologyFactor, static_cast<std::uint8_t>(r & 15U), 0, 0, 0,
+        rng);
+    if (r >= 89)
+      state.growth_random = static_cast<std::uint8_t>(rng.next(90, "technologies:base"));
   }
-  (void)state;
 }
 
+// Step 10 ($EB64, turn.md 4.3 step 10): per player, each technology's points are 5 per
+// Enhancement and 20 per Breakthrough of its linked module types (up to the first
+// kNoLinkedModule); P = ceil(points / linked) + progress; the letter rises by P / 100
+// and progress = P mod 100; tech points are the sum of ((letter - 'A') * 100 +
+// progress) * weight / 100. Then one news `62 01 rand(16) rand(4)`.
 void SettlementService::technologyLevels(SettlementState &state,
                                          eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kTechnologyLevels);
-  (void)rng.next(16, "technology-levels:news-technology"); // unexplained: GAM-24
-  (void)rng.next(4, "technology-levels:news-player");
-  (void)state;
+  for (std::size_t p = 0; p < state.players.size(); ++p) {
+    auto &player = state.players[p];
+    if (player.empty)
+      continue;
+    std::uint32_t tech = 0;
+    for (auto &technology : state.technologies) {
+      std::uint32_t points = 0;
+      std::uint32_t linked = 0;
+      for (const auto m : technology.linked) {
+        if (m == TechnologySettlementState::kNoLinkedModule)
+          break;
+        ++linked;
+        if (m < player.enhancements.size())
+          points += 5U * player.enhancements[m] + 20U * player.breakthroughs[m];
+      }
+      std::uint32_t total = technology.progress[p];
+      if (linked != 0)
+        total += (points + linked - 1) / linked;
+      technology.letter[p] = static_cast<std::uint8_t>(technology.letter[p] + total / 100);
+      technology.progress[p] = static_cast<std::uint8_t>(total % 100);
+      const std::int32_t level =
+          (static_cast<std::int32_t>(technology.letter[p]) - 'A') * 100 + technology.progress[p];
+      if (level > 0)
+        tech += static_cast<std::uint32_t>(level) * technology.weight / 100;
+    }
+    player.tech_points = static_cast<std::uint16_t>(std::min<std::uint32_t>(tech, 0xFFFF));
+  }
+  const auto technology = rng.next(16, "technology-levels:news-technology"); // unexplained: GAM-24
+  const auto player = rng.next(4, "technology-levels:news-player");
+  (void)events::EventService::queue_news(state.news, events::kNewsTechnology,
+                                         static_cast<std::uint8_t>(technology),
+                                         static_cast<std::uint8_t>(player), 0, 0, rng);
 }
 
 void SettlementService::sponsors(SettlementState &state,
@@ -99,8 +259,20 @@ void SettlementService::advanceAndDeliveries(SettlementState &state,
                                              eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kAdvanceAndDeliveries);
   ++state.quarter;
-  (void)rng.next(20, "deliveries:news-record"); // unexplained: GAM-24
-  (void)rng.next(10, "deliveries:news-topic"); // unexplained: GAM-24
+  // Step 15's topic news (turn.md 4.3 step 15): up to 100 tries of r = rand(20); the first
+  // kind-4 record r with its flag (+$0F) set queues `62 00 r rand(10)`. The deliveries
+  // themselves are done by game/Turn.cpp.
+  constexpr int kTries = 100;
+  for (int i = 0; i < kTries; ++i) {
+    const auto r = rng.next(20, "deliveries:news-record"); // unexplained: GAM-24
+    if (r < state.shuttle_flags.size() && state.shuttle_flags[r] != 0) {
+      const auto topic = rng.next(10, "deliveries:news-topic"); // unexplained: GAM-24
+      (void)events::EventService::queue_news(state.news, events::kNewsTopic,
+                                             static_cast<std::uint8_t>(r),
+                                             static_cast<std::uint8_t>(topic), 0, 0, rng);
+      break;
+    }
+  }
 }
 
 }  // namespace eos::game::settlement

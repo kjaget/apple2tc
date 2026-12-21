@@ -45,6 +45,10 @@ struct GameState {
     // station of class >= $20), kb/notes/construction.md R1 (a new station
     // decrements it; 0 refuses), inferred. Saved from major 4.
     std::array<std::uint8_t, 4> station_permits{1, 1, 1, 1};
+    // $6F: the number below 90 added to every drawn technology growth factor. Drawn at
+    // New Game and redrawn by settlement step 5. Evidence: kb/notes/setup.md R1 step 6,
+    // kb/notes/turn.md 4.3 step 5, kb/vars.tsv 006F (inferred). Saved from minor 1.
+    std::uint8_t growth_random{};
   };
 
   eos::model::Mission mission;

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -193,6 +194,31 @@ int main() {
     }
     f.clickEmpty(1270.0f, 400.0f);
     EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None);
+  }
+
+  // Last quarter's Enhancements and Breakthroughs are two columns with their own numbers
+  // (player record +$156+2m and +$17E+2m): 37 and 59 for the Solar Collector are drawn in
+  // one row, Breakthroughs right of Enhancements.
+  {
+    Fixture f(720);
+    f.edit([](auto &state) {
+      state.players[0].set_enhancements(9, 37);
+      state.players[0].set_breakthroughs(9, 59);
+    });
+    const auto rows = q::researchRows(f.game(), 0);
+    const auto *solar = findRow(rows, "Solar Collector");
+    EOS_REQUIRE(solar != nullptr && solar->enhancements == std::optional<std::uint16_t>(37) &&
+                solar->breakthroughs == std::optional<std::uint16_t>(59));
+    f.frame();
+    ImVec2 enhMin, enhMax, brkMin, brkMax, nameMin, nameMax;
+    EOS_REQUIRE(f.headless.bounds("37", enhMin, enhMax));
+    EOS_REQUIRE(f.headless.bounds("59", brkMin, brkMax));
+    EOS_REQUIRE(f.headless.bounds("Solar Collector", nameMin, nameMax));
+    // Same row: the module name is a selectable whose rect starts a little above its
+    // text, so compare against its vertical extent rather than its top.
+    EOS_REQUIRE(enhMin.y >= nameMin.y && enhMin.y < nameMax.y);
+    EOS_REQUIRE(brkMin.y >= nameMin.y && brkMin.y < nameMax.y);
+    EOS_REQUIRE(brkMin.x > enhMax.x && enhMin.x > nameMax.x);
   }
 
   // Energy Platform: eleven rows.

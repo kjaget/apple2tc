@@ -121,8 +121,12 @@ fourth grep lists them.
 ## Saves
 
 The `.eos` file is the save format: a blob starting with the magic `EOSP` and
-the format version, major 5 (`state/serialization.cpp:14`). A blob of another
-major version is rejected without changing the state. The file dialog adds the
+the format version, major 5, minor 2 (`state/serialization.cpp`). A blob of another
+major version is rejected without changing the state. Minor 1 appends the
+technologies' demand index, growth factor and sponsor and `$6F`; minor 2 the
+shuttle types' in-service flags. Older minors still load: a minor-0 save has the
+demand index at 200.0 and draws its growth factors at its next settlement, and
+before minor 2 the flags are the mission record's. The file dialog adds the
 `.eos` suffix when the name has none (`frontend/host/FileDialogs.cpp:30`).
 The `EOS_SAVE_DIR` environment variable is no longer read; the save location is
 whatever the file dialog chooses.

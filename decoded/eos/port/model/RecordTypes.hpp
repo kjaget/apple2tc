@@ -217,6 +217,18 @@ struct Technology {
   [[nodiscard]] std::uint32_t demand_previous() const noexcept {
     return value_b_opaque;
   }
+  // The u32 growth factor at +$18 (turn.md section 3, "the `varying` field, ~10000";
+  // 4.3 step 5): pad_18 holds its high bytes, varying_opaque its low 16 bits. 0 on the
+  // disk; New Game draws it (setup.md R1 step 6, op 55).
+  [[nodiscard]] std::uint32_t growth_factor() const noexcept {
+    return (static_cast<std::uint32_t>(pad_18[0]) << 24U) |
+        (static_cast<std::uint32_t>(pad_18[1]) << 16U) | varying_opaque;
+  }
+  void set_growth_factor(std::uint32_t value) noexcept {
+    pad_18[0] = static_cast<std::uint8_t>(value >> 24U);
+    pad_18[1] = static_cast<std::uint8_t>(value >> 16U);
+    varying_opaque = static_cast<std::uint16_t>(value);
+  }
   // The level letter of player p (+$30+p), stored as a byte and not clamped: the
   // settlement step $EB64 adds to it with no compare against 'D' ($EC24-$EC2C).
   [[nodiscard]] std::uint8_t level_letter(std::size_t player) const noexcept {
@@ -313,6 +325,34 @@ struct Player {
   }
   void set_research_count(std::size_t m, std::uint16_t value) noexcept {
     detail::write_be16(pad_1a, kResearchCountOffset + 2 * m, value);
+  }
+
+  // Research results of the commerce types m = 9..28 (u16 each): modules in research at
+  // the last settlement (+$12E+2m), Enhancements (+$156+2m) and Breakthroughs (+$17E+2m)
+  // rolled by the last settlement. Evidence: kb/notes/activities.md section 3 (F140,
+  // F168, F190; "+$12E+2m in research last quarter, +$156+2m enhancements, +$17E+2m
+  // breakthroughs") and kb/notes/turn.md section 3 and 4.3 step 9 (inferred). The
+  // tables are only 20 entries long: the accessors need has_commerce_tables(m).
+  static constexpr std::size_t kResearchCountPrevOffset = 276; // $F12E + 2m
+  static constexpr std::size_t kEnhancementsOffset = 316; // $F156 + 2m
+  static constexpr std::size_t kBreakthroughsOffset = 356; // $F17E + 2m
+  [[nodiscard]] std::uint16_t research_count_prev(std::size_t m) const noexcept {
+    return detail::read_be16(pad_1a, kResearchCountPrevOffset + 2 * m);
+  }
+  void set_research_count_prev(std::size_t m, std::uint16_t value) noexcept {
+    detail::write_be16(pad_1a, kResearchCountPrevOffset + 2 * m, value);
+  }
+  [[nodiscard]] std::uint16_t enhancements(std::size_t m) const noexcept {
+    return detail::read_be16(pad_1a, kEnhancementsOffset + 2 * m);
+  }
+  void set_enhancements(std::size_t m, std::uint16_t value) noexcept {
+    detail::write_be16(pad_1a, kEnhancementsOffset + 2 * m, value);
+  }
+  [[nodiscard]] std::uint16_t breakthroughs(std::size_t m) const noexcept {
+    return detail::read_be16(pad_1a, kBreakthroughsOffset + 2 * m);
+  }
+  void set_breakthroughs(std::size_t m, std::uint16_t value) noexcept {
+    detail::write_be16(pad_1a, kBreakthroughsOffset + 2 * m, value);
   }
 
   // The per-type tables of the commerce modules m = 9..28 start at record offsets

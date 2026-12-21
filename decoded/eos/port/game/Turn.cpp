@@ -148,6 +148,12 @@ void stationToState(const construction::Station &station,
   }
 }
 
+// Byte +$0F of a kind-4 record (shuttle type): the low byte of value_opaque, whose high
+// byte (+$0E) is the cargo slot count (activities.md section 3, F44E/F44F).
+std::uint8_t shuttleFlag(const eos::model::VehicleDefinition &definition) {
+  return static_cast<std::uint8_t>(definition.value_opaque & 0xFFU);
+}
+
 bool updateCounts(GameState &state) {
   std::array<std::array<std::uint16_t, 40>, 4> counts{}, research{}; // unexplained: GAM-24
   for (const auto &saved : state.stations) {
@@ -166,7 +172,10 @@ bool updateCounts(GameState &state) {
   for (std::size_t p = 0; p < 4; ++p) {
     for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
       state.players[p].set_module_count(m, counts[p][m]);
-      state.players[p].set_research_count(m, research[p][m]);
+      // The research table holds the commerce types only; its other indexes alias the
+      // ready stock and the last-quarter research table (Player::kResearchCountOffset).
+      if (Player::has_commerce_tables(m))
+        state.players[p].set_research_count(m, research[p][m]);
     }
   }
   return true;
@@ -433,12 +442,70 @@ bool Game::runSettlement() {
     target.research_goal = source.flags_opaque;
     for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
       target.module_count[m] = source.module_count(m);
+      if (!Player::has_commerce_tables(m))
+        continue;
       target.research_count[m] = source.research_count(m);
+      target.research_count_prev[m] = source.research_count_prev(m);
+      target.enhancements[m] = source.enhancements(m);
+      target.breakthroughs[m] = source.breakthroughs(m);
     }
   }
   StateRng rng(state_);
+  settlement.growth_random = state_.play.growth_random;
+  for (std::size_t t = 0; t < state_.technologies.size(); ++t) {
+    auto &source = state_.technologies[t];
+    // A save from before minor 1 has no growth factors (0 on the disk): draw them as New
+    // Game does (op 55, setup.md R1 step 6), so the demand index does not collapse.
+    if (source.growth_factor() == 0)
+      source.set_growth_factor(settlement::drawGrowthFactor(
+          source.byte_2e_opaque, settlement.growth_base, settlement.growth_random, rng));
+    auto &target = settlement.technologies[t];
+    target.value_now = source.value_a_opaque;
+    target.value_prev = source.value_b_opaque;
+    target.factor = source.growth_factor();
+    target.weight = source.weight_placeholder_opaque;
+    target.sponsor = source.const_64;
+    target.spread = source.byte_2e_opaque;
+    target.letter = source.level_letter_opaque;
+    target.progress = source.pad_34;
+    target.level_number = source.level_number_opaque;
+    target.linked = source.ids_opaque;
+  }
+  for (const auto &station : state_.stations) {
+    if (station.metadata.size() != constants::kStationMetadataSize || station.owner() >= 4)
+      continue;
+    settlement.stations.push_back(
+        {station.owner(), station.station_class(), station.planet_byte()});
+  }
+  for (std::size_t r = 0; r < settlement.shuttle_flags.size(); ++r)
+    settlement.shuttle_flags[r] = shuttleFlag(state_.vehicle_definitions[r]);
   if (!settlement::SettlementService{}.settleQuarter(settlement, rng).ok()) {
     return false;
+  }
+  // Op 30 after op 60 (turn.md 4.1 step 2): r = rand(32); in an even quarter k = rand(5)
+  // and, when kind-4 record r has its flag (+$0F) clear, the flag is set and news
+  // `62 00 r (10+k)` is queued: a shuttle type enters service.
+  {
+    const auto r = rng.next(32, "end-quarter:topic-record"); // unexplained: GAM-24
+    if (settlement.quarter % 2 == 0) {
+      const auto k = rng.next(5, "end-quarter:topic"); // unexplained: GAM-24
+      auto &definition = state_.vehicle_definitions[r];
+      if (shuttleFlag(definition) == 0) {
+        definition.value_opaque = static_cast<std::uint16_t>(definition.value_opaque | 1U);
+        (void)events::EventService::queue_news(settlement.news, events::kNewsTopic,
+                                               static_cast<std::uint8_t>(r),
+                                               static_cast<std::uint8_t>(10 + k), 0, 0, rng);
+      }
+    }
+  }
+  state_.news.clear();
+  for (std::size_t i = 0; i < settlement.news.size; ++i) {
+    const auto &item = settlement.news.items[i];
+    eos::model::NewsItem saved;
+    saved.id = eos::model::NewsId(static_cast<std::uint16_t>(i));
+    saved.opaque = {item.variant,  item.type,     item.subject, item.detail_a,
+                    item.detail_b, item.detail_c, item.colour};
+    state_.news.push_back(std::move(saved));
   }
   state_.quarter = settlement.quarter;
   for (std::size_t p = 0; p < 4; ++p) {
@@ -452,8 +519,25 @@ bool Game::runSettlement() {
     target.flags_opaque = source.research_goal;
     for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
       target.set_module_count(m, source.module_count[m]);
+      if (!Player::has_commerce_tables(m))
+        continue;
       target.set_research_count(m, source.research_count[m]);
+      target.set_research_count_prev(m, source.research_count_prev[m]);
+      target.set_enhancements(m, source.enhancements[m]);
+      target.set_breakthroughs(m, source.breakthroughs[m]);
     }
+  }
+  state_.play.growth_random = settlement.growth_random;
+  for (std::size_t t = 0; t < state_.technologies.size(); ++t) {
+    const auto &source = settlement.technologies[t];
+    auto &target = state_.technologies[t];
+    target.value_a_opaque = source.value_now;
+    target.value_b_opaque = source.value_prev;
+    target.set_growth_factor(source.factor);
+    target.const_64 = source.sponsor;
+    target.level_letter_opaque = source.letter;
+    target.pad_34 = source.progress;
+    target.level_number_opaque = source.level_number;
   }
   // Settlement steps 1 and 2 ($E133, $E1B0; turn.md 4.3): $920C = 1, then +1 per
   // station of class >= $20 with bit 3 (TransBase), for every player.

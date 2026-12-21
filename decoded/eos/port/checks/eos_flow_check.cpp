@@ -177,7 +177,20 @@ std::vector<std::uint64_t> fingerprint(const settlement::SettlementState &state)
     out.insert(out.end(), player.module_count.begin(), player.module_count.end());
     out.insert(out.end(), player.research_count.begin(), player.research_count.end());
     out.insert(out.end(), player.research_goal.begin(), player.research_goal.end());
+    out.insert(out.end(), player.research_count_prev.begin(), player.research_count_prev.end());
+    out.insert(out.end(), player.enhancements.begin(), player.enhancements.end());
+    out.insert(out.end(), player.breakthroughs.begin(), player.breakthroughs.end());
   }
+  for (const auto &technology : state.technologies) {
+    out.push_back(technology.value_now);
+    out.push_back(technology.value_prev);
+    out.push_back(technology.factor);
+    out.push_back(technology.sponsor);
+    out.insert(out.end(), technology.letter.begin(), technology.letter.end());
+    out.insert(out.end(), technology.progress.begin(), technology.progress.end());
+    out.insert(out.end(), technology.level_number.begin(), technology.level_number.end());
+  }
+  out.push_back(state.growth_random);
   out.push_back(state.quarter);
   out.insert(out.end(), state.research_tries.begin(), state.research_tries.end());
   out.insert(out.end(), state.advanced_research_tries.begin(), state.advanced_research_tries.end());
@@ -217,6 +230,13 @@ bool checkSettlementStatus(std::array<std::size_t, 3> &counts) {
   state.players[0].account.loans = eos::model::Megacredits::from_ticks_unchecked(30000);
   state.players[0].player_type = eos::model::raw(eos::model::PlayerType::kHumanBeforeSettlement);
   state.research_tries.fill(3);
+  // A class $21 station (research try bit) for step 2; two modules of type 9 in
+  // research for steps 9 and 10, linked to technology 0 (weight 100).
+  state.stations.push_back({0, 0x21, 2});
+  state.players[0].research_count[9] = 2;
+  state.players[0].research_goal[0] = 1;
+  state.technologies[0].linked[0] = 9;
+  state.technologies[0].weight = 100;
   state.station_quotas.fill(2);
   state.outer_planet_permission.fill(true);
   (void)state.news.append({});
