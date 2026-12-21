@@ -29,9 +29,45 @@ which is slow and can exhaust memory on a small machine. The application is
 
 The application asks for vsync and also caps its own frame rate at the
 display's refresh rate, because vsync is unavailable under WSL2/WSLg (Mesa's
-d3d12 driver), where an uncapped loop ran at ~500 frames/s and ended in a GPU
-timeout. Set `EOS_FRAME_STATS=1` to print the frame rate and draw size once a
-second.
+d3d12 driver). Set `EOS_FRAME_STATS=1` to print the video driver, the OpenGL
+renderer, and once a second the frame rate, draw size and OpenGL error count.
+
+### OpenGL under WSL2/WSLg
+
+Under WSL the only hardware OpenGL is Mesa's d3d12 driver, which forwards to
+the Windows GPU driver. On the development machine (Mesa 23.2.1, AMD Radeon)
+eos-modern on that driver ends in a GPU timeout ("D3D12: Removing Device.",
+the AMD bug report tool reports a driver timeout, Windows logs a
+`LiveKernelEvent 141`) within seconds of reaching the gameplay screens, at a
+capped 60 frames/s and a few thousand vertices; the Title screen alone lasted
+143 seconds once. Every other OpenGL client of the driver (VS Code's GPU
+process, for one) loses its device at the same moment. The OpenGL stream is
+valid: no OpenGL errors, and the draw data has no degenerate clip rectangle,
+non-finite vertex or out-of-range index. Uploading all windows in one buffer
+pair instead of one per window did not help, and a bare SDL3 + ImGui window
+on the same driver ran 240 seconds without a timeout. A timeout from valid
+OpenGL is a driver fault (Mesa 23.2 d3d12 or the Windows AMD driver), which
+the application can only avoid.
+
+So under WSL the application uses Mesa's software rasterizer (llvmpipe): it
+sets `GALLIUM_DRIVER=llvmpipe` before OpenGL is loaded and prints a line
+saying so. llvmpipe keeps 60 frames/s on every screen, at about one CPU core;
+a 240-second played session on it had no fault. `EOS_GL` overrides the choice
+on any system:
+
+* `EOS_GL=gpu`: the default (hardware) driver, also under WSL;
+* `EOS_GL=software`: llvmpipe everywhere.
+
+A `GALLIUM_DRIVER` or `LIBGL_ALWAYS_SOFTWARE` already set is left alone. A
+newer Mesa (for example from the kisak-mesa PPA) or AMD driver may fix the
+d3d12 path; try it with `EOS_GL=gpu EOS_FRAME_STATS=1`.
+
+If the GPU device is lost anyway, the d3d12 driver crashes inside
+`SDL_GL_SwapWindow` (SIGSEGV in `swrast_dri.so`). The application traps a
+fault there (and a device reset the context reports, on drivers that report
+one), prints why it stopped, writes a game in progress to `recovery.eos` in
+SDL's preference folder (`~/.local/share/EOS/eos-modern/` on Linux) and exits
+with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
 
 ## Directories
 
@@ -50,7 +86,7 @@ second.
 * `frontend/`: `UiState`, `Intents`, `Format` (no ImGui).
   `frontend/imgui/` holds the headless harness, the widgets and
   `eos_imconfig.h`. `frontend/screens/` holds one `<Name>.{hpp,cpp}` per screen.
-  `frontend/host/` holds `Main.cpp`, `FileDialogs.*` and `Frame.hpp`, the only
+  `frontend/host/` holds `Main.cpp`, `FileDialogs.*`, `GlDevice.*` and `Frame.hpp`, the only
   SDL users.
 * `data/generated/`: deterministic embedded game data (`texts.hpp`,
   `records.hpp`, `assets.hpp`, `startup_assets.hpp`) and `manifest.tsv`,
