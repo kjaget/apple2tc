@@ -234,6 +234,11 @@ void advanceCargoliners(eos::state::GameState &state);
 // Low Earth (0) until a rule for others is evidenced (stations-advanced.md S1).
 [[nodiscard]] bool newStationLocationAllowed(std::size_t planet, std::size_t body) noexcept;
 
+// The mission load's re-roll of the planets' location entries, run when mission flag
+// bit 11 is set (only Search Life); it draws nothing otherwise. Evidence:
+// kb/notes/mission-points.md section 6 ($EE06, observed on a replay of eos_menu_6).
+void rerollLocationEntries(eos::state::GameState &state);
+
 // An empty station record in slot `slot` of the player: id 32 player + slot,
 // owner, planet, location (body) and start quarter; every module cell empty.
 [[nodiscard]] eos::model::Station makeStationRecord(

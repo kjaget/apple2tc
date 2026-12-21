@@ -145,6 +145,26 @@ struct Mission {
   }
 };
 
+// One of the three station entries of a location (mission points). Evidence:
+// kb/notes/mission-points.md sections 2 (M1) and 3.2.
+struct SiteStationEntry {
+  std::uint8_t required_class{};
+  std::uint8_t type{};
+  std::uint8_t points{};
+  std::uint8_t claimed{};
+  std::array<std::uint8_t, 2> pad_04{};
+};
+
+// The 22 bytes a planet keeps per location: the probe entry, then station entries 1-3.
+struct SiteEntries {
+  std::uint8_t probe_type{};
+  std::uint8_t probe_points{};
+  std::uint8_t probe_claimed{};
+  std::array<SiteStationEntry, 3> stations{};
+  std::uint8_t pad_15{};
+};
+static_assert(sizeof(SiteEntries) == 22);
+
 struct Planet {
   PlanetId id;
   NameRecord<18> name;
@@ -156,7 +176,7 @@ struct Planet {
   std::array<std::uint32_t, 4> value_20{};
   std::array<std::uint8_t, 16> pad_30{};
   std::array<std::uint8_t, 140> locations;
-  std::array<std::uint8_t, 308> map_opaque;
+  std::array<SiteEntries, 14> sites{}; // one per name in `locations`
 };
 
 struct ModuleDefinition {

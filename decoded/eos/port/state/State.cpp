@@ -124,6 +124,31 @@ StateError validate(const GameState &state) noexcept {
   return StateError::kNone;
 }
 
+namespace {
+
+// The record's 14 location entries, field by field in record order.
+std::array<eos::model::SiteEntries, 14> decode_sites(const std::array<std::uint8_t, 308> &bytes) {
+  std::array<eos::model::SiteEntries, 14> sites{};
+  std::size_t at = 0;
+  for (auto &site : sites) {
+    site.probe_type = bytes[at++];
+    site.probe_points = bytes[at++];
+    site.probe_claimed = bytes[at++];
+    for (auto &entry : site.stations) {
+      entry.required_class = bytes[at++];
+      entry.type = bytes[at++];
+      entry.points = bytes[at++];
+      entry.claimed = bytes[at++];
+      for (auto &byte : entry.pad_04)
+        byte = bytes[at++];
+    }
+    site.pad_15 = bytes[at++];
+  }
+  return sites;
+}
+
+} // namespace
+
 GameState game_state_from_record(std::size_t mission_index) {
   if (mission_index >= eos::data::kGameStates.size()) {
     throw std::out_of_range("mission index");
@@ -158,7 +183,7 @@ GameState game_state_from_record(std::size_t mission_index) {
         planet.value_20,
         planet.pad_30,
         planet.locations,
-        planet.map_opaque};
+        decode_sites(planet.map_opaque)};
   }
   for (std::size_t i = 0; i < state.module_definitions.size(); ++i) {
     const auto &module = source.modules[i];

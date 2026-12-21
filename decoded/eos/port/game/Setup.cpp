@@ -27,6 +27,35 @@ eos::model::Station makeStationRecord(
   return station;
 }
 
+void rerollLocationEntries(eos::state::GameState &state) {
+  constexpr std::uint16_t kRerollFlag = 0x0800; // $401A bit 3 ($EADB)
+  constexpr unsigned kFirstType = 0x0F; // types $0F-$2C are re-rolled, in
+  constexpr unsigned kLastType = 0x2C; // three groups of ten ($E040, $E060)
+  constexpr unsigned kGroupSize = 10;
+  if ((state.mission.flags & kRerollFlag) == 0)
+    return;
+  // Planets Pluto to Mercury, locations 13 to 0, station entries 1-3, then the probe.
+  for (std::size_t p = state.planets.size(); p-- > 0;) {
+    auto &sites = state.planets[p].sites;
+    for (std::size_t l = sites.size(); l-- > 0;) {
+      // No draw at a location may exceed an earlier one there ($E0AC, 9 at the start).
+      std::uint32_t cap = kGroupSize - 1;
+      const auto reroll = [&](std::uint8_t &type, std::uint8_t &points) {
+        if (type < kFirstType || type > kLastType)
+          return;
+        const unsigned offset = type - kFirstType;
+        const unsigned step = offset % kGroupSize;
+        cap = std::min(state.random.draw(step + 1), cap);
+        type = static_cast<std::uint8_t>(type - step + cap);
+        points = static_cast<std::uint8_t>(points / 10U * (cap + 1));
+      };
+      for (auto &entry : sites[l].stations)
+        reroll(entry.type, entry.points);
+      reroll(sites[l].probe_type, sites[l].probe_points);
+    }
+  }
+}
+
 namespace {
 
 bool validName(const PlayerSetup &setup) {
@@ -235,6 +264,7 @@ bool Game::startWithFlags(const NewGame &request_in, const RuleFlags &flags) {
   }
   initializeStations(state);
   seedRandom(state, request.rng_seed);
+  rerollLocationEntries(state);
   drawGrowthFactors(state);
   const bool settled = candidate.runInitialSettlement();
   if (!settled || !initializeFlights(state) ||

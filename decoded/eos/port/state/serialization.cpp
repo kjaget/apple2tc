@@ -321,8 +321,48 @@ StateError read_station(Reader &reader, eos::model::Station &station) {
   return StateError::kNone;
 }
 
+// The planets' location entries: a Search Life New Game re-rolls them, so they are not
+// the mission record's.
+void write_sites(Writer &writer, const GameState &state) {
+  for (const auto &planet : state.planets) {
+    for (const auto &site : planet.sites) {
+      writer.u8(site.probe_type);
+      writer.u8(site.probe_points);
+      writer.u8(site.probe_claimed);
+      for (const auto &entry : site.stations) {
+        writer.u8(entry.required_class);
+        writer.u8(entry.type);
+        writer.u8(entry.points);
+        writer.u8(entry.claimed);
+        writer.bytes(entry.pad_04);
+      }
+      writer.u8(site.pad_15);
+    }
+  }
+}
+
+StateError read_sites(Reader &reader, GameState &state) {
+  for (auto &planet : state.planets) {
+    for (auto &site : planet.sites) {
+      EOS_READ(reader.u8(site.probe_type));
+      EOS_READ(reader.u8(site.probe_points));
+      EOS_READ(reader.u8(site.probe_claimed));
+      for (auto &entry : site.stations) {
+        EOS_READ(reader.u8(entry.required_class));
+        EOS_READ(reader.u8(entry.type));
+        EOS_READ(reader.u8(entry.points));
+        EOS_READ(reader.u8(entry.claimed));
+        EOS_READ(reader.bytes(entry.pad_04));
+      }
+      EOS_READ(reader.u8(site.pad_15));
+    }
+  }
+  return StateError::kNone;
+}
+
 void write_state(Writer &writer, const GameState &state) {
   write_play(writer, state);
+  write_sites(writer, state);
   for (const auto &technology : state.technologies) {
     writer.bytes(technology.level_letter_opaque);
     writer.bytes(technology.pad_34);
@@ -422,6 +462,7 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
     return StateError::kInvalidEncoding;
   state = game_state_from_record(resolved.play.mission);
   state.play = resolved.play;
+  EOS_READ(read_sites(reader, state));
   for (auto &technology : state.technologies) {
     EOS_READ(reader.bytes(technology.level_letter_opaque));
     EOS_READ(reader.bytes(technology.pad_34));

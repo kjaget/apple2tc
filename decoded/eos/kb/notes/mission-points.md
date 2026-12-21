@@ -19,7 +19,7 @@ Images: `$W` = `/home/ubuntu/eos/p6-work/work`; the settlement overlay is
 `python3 tools/re/view.py dis --image $W/I00847f99 --from A --to B`. Planet
 indexes are 0 Mercury, 1 Venus, 2 Earth, 3 Mars, 4 Jupiter, 5 Saturn, ... 8
 Pluto. Confidence is `static` for what was read in the listing or the data; no
-rule here was run.
+rule of sections 2-5 was run.
 
 ## 2. Answers
 
@@ -106,20 +106,15 @@ two cases the news item, not the score, shows the drawn value.
 * `+7,+8`, `+13,+14`, `+19,+20` of a location entry: `64 00` in empty entries,
   other pairs (for example `0B 32`, `0B 64`) on some Search Life entries with
   250 points. `+21`: 0, 1, 3 or 7. Neither `$E465` nor the part of `$EE06` read
-  here uses them; meaning unknown.
+  uses them; meaning unknown.
 * The Mercury record of every state holds the briefing text from `+$F8`, which
   is location 2 onwards of the entry table. Mercury has one named location, so
   the text is never scored; section 5 leaves out unnamed locations.
-* The table of section 5 is the disk data. With mission flag bit 3 (Search Life
-  only) the mission load runs `$EE06` (`setup.md`, `vars.tsv` `401A`), which
-  re-rolls type and points of entries whose type is `$0F-$2C`. From a partial
-  reading (`view.py dis --image /home/ubuntu/eos/p*-work/work/I0b784e8d --from
-  EE06 --to EEA0`; `inferred`): the new type is in the same group of ten, and
-  the points are scaled by the draw over 10. The exact arithmetic is not
-  settled here.
+* The table of section 5 is the disk data. A Search Life game starts with other
+  types and points: the mission load re-rolls them (section 6).
 * Whether anything other than the quarter end frees a probe record is not
   known. The op 64 list at `$E306-$E455` of image `I45621164` only reads them.
-* No run was made; none of the rules is `observed`.
+* No run was made for sections 1-5; none of those rules is `observed`.
 
 ## 5. Entries with a nonzero type (M7)
 
@@ -314,3 +309,57 @@ Entry 0 is the probe entry and has no class. Disk values (before any re-roll).
 | d2 T1E:S00 Search Life | Pluto | 1 Charon | 0 | - | 26 | 20 |
 | d2 T1E:S00 Search Life | Pluto | 1 Charon | 1 | 4 | 16 | 150 |
 | d2 T1E:S00 Search Life | Pluto | 1 Charon | 3 | 15 | 26 | 50 |
+
+## 6. Search Life re-roll (`$EE06`, P12 T20)
+
+Confidence `observed` for the rule, the order and the draw count: a replay and
+the root state m06 agree with it (evidence at the end). Listing: `python3
+tools/re/view.py dis --image /home/ubuntu/eos/p6-work/work/I0b784e8d --from
+EE06 --to EEC1 --ops decoded/eos/kb/ops.tsv`; tables: `view.py hex --image
+<same> --region hi --range 0040-00BF` (`$E040-$E0BF`). The listing of image
+`I2a3cfbf8` differs only in the self-modified bytes `$EE0E` and `$EE5F`.
+
+1. The mission load calls `$EE06` only if `$401A AND 8` is not 0
+   (`$EADB-$EAE2`); of the 7 d2 missions only Search Life has it (flags `0BEF`).
+2. Planet records 8..0 (Pluto first): `$EE0E` counts 9..1 as the operand of
+   `11 00` (`$EE06-$EE0F`, `$EEB9-$EEBE`); each record is stored with `12 00`
+   after its locations (`$EEB5-$EEB8`).
+3. In a planet, locations 13..0, named or not (`$EE10-$EE22`, pointer table
+   `$E080`, `$EEAD-$EEB2`).
+4. At each location the cap `$E0AC` is set to 9 (`$EE24-$EE26`).
+5. In a location, entries 1, 2, 3, then 0 (the probe entry): `$E0AA` counts 3..0
+   into the offsets `$E09C` = `00 0F 09 03`; an offset other than 0 is stepped
+   past the class byte (`$EE31-$EE36`).
+6. An entry is re-rolled only if `$0F <= type <= $2C` (`$EE42-$EE4B`). With x =
+   type - `$0F`: `v = rand($E040[x] + 1)` (`$EE4D-$EE60`); `$E040[x]` = x mod 10
+   for x = 0..29, so the bound is 1..10 (a bound of 1 still draws).
+7. `v = min(v, cap)`, then `cap = v` (`$EE61-$EE6D`): later entries of the same
+   location cannot draw above an earlier one.
+8. New type = `$E060[x] + v`; `$E060` holds `$0F`, `$19`, `$23` for the three
+   groups of ten, so the type stays in its group (`$EE76-$EE7A`).
+9. New points = the low byte of `(points / 10) * (v + 1)`: the points byte is
+   loaded, divided by 10 with the remainder dropped, then multiplied (`2C A2 E0
+   00`, `2B 0000000A`, `2D A6 E0 00 02`, `2E A2 E0 00`; `$E0A6` = v + 1,
+   `$EE70-$EE73`). 8 bits do not overflow for points up to 255.
+10. Only the type and points bytes are written (`$EE91-$EEA3`); class and
+    claimed bytes stay.
+
+Draws of the mission load: one per re-rolled entry (120 on the disk's records),
+with nothing between them. No draw of the load comes before; the generator
+there holds what the key polls and earlier screens left. The next draws are `$6F
+= rand(90)` (`$EAE9`) and the 16 of op 55, technologies 15..0.
+
+Evidence of the run: `rerun.py --kb decoded/eos/kb --a2run $A2
+d1=$IMG/d1_boot.dsk d2=$IMG/d2_archive.dsk d3=$IMG/d3_mission.dsk eos_menu_6 --
+--probe=/home/ubuntu/eos/p12-work/t20/load.probe --probe-out=OUT` (a probe at
+`$A9C5` printing the call number, `$E0/$E1`, `$A9B9-$A9BD` and the bound of
+every call but the key polls; scratch, not committed). Calls 459-578 are all at
+`$EE5B`, with the bounds in the order above; the state before call 459 is
+`94 69 87 D3 E3` (458 draws from the initial state), call 579 is at `$EAE9` with
+state `A8 8E 72 BB 5B`, and 580-595 are op 55. The root state m06 (p6
+`x/states/8.a2st`, `$A9B9-$A9BD` = `54 FF 5D 69 FD`, 740 draws) has `$6F` =
+`$0C`, which is that `rand(90)`; its planet records (`$4200 + $200n`) differ from
+the disk's in 203 bytes, all type or points bytes of re-rolled entries: 118 of
+the 504 entries differ. A search over generator positions 0-65999
+(`/home/ubuntu/eos/p12-work/t20/prove.py`) matches all entries at position 458
+only. The port's check is `checks/q_search_life.cpp`.
