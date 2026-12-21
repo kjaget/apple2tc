@@ -1,0 +1,15 @@
+# Scenarios of the original's quarter end, captured by settle_capture.py (EOS P12 T5).
+# Signature of part $10: $E100-$E102 = 20 33 E1 (JSR $E133; view.py dis --image I00847f99 --from E100
+# --to E132; observed). Part $13 (I022a732b) has 69 73 20 there.
+# The work buffer $F000 holds the record of player_index ($05 = 0 in both roots; vars.tsv $0005) and
+# equals record 0 byte for byte (statefile.py peek), so a poke of player 0 is made in both.
+# The technology work buffer $F400 holds technology 0 (64 bytes equal $6200; statefile.py peek of
+# node 2) and is written back at the quarter end, so a poke of technology 0 is made in both.
+# sponsor-m00: turn.md 4.3 step 11 sponsors t when (letter-'A')*100+progress >= S =
+# ((sum of 4 letters - 260)*100 + sum of 4 progress + 20) / 2; player 0 with letter C (43) in all 16
+# technologies has 200+ and S is near 110, so it passes for whichever t is drawn (inferred).
+case	root	pokes	keys	purpose	confidence	evidence
+plain-m00	m00	7226=01 F026=01 74A6=01 7726=01 79A6=01	W,Return,Return	every step but 11 (sponsors off), four human players with no modules	observed	view.py dis --image I00847f99 --from E100 --to E132; notes/turn.md 4.3
+economy-m00	m00	7226=01 F026=01 723A=0004 F03A=0004 7318=0002 F118=0002 73E0=00000096 F1E0=00000096 73B8=01 F1B8=01 7240=0003 F040=0003 731E=0001 F11E=0001 73EC=000000C8 F1EC=000000C8 73BB=01 F1BB=01 74A6=01 74BA=000A 7598=0009 7660=00000190 7638=02 74C0=000A 759E=0009 766C=000001F4 763B=02 7492=000001F4 0019=02	W,Return,Return	steps 1 and 6-13: players 0 and 1 human with commerce and research modules of types 9 and 12 (p0 4 and 3, 2 and 1 in research, charges 15.0 and 20.0, goal Enhancements; p1 10 and 10, 9 and 9 in research, charges 40.0 and 50.0, goal Breakthroughs, cash 50.0); sponsors on	observed	structs.tsv player; notes/turn.md 4.3; settle_capture.py run
+sponsor-m00	m00	7226=01 F026=01 723A=0004 F03A=0004 7318=0002 F118=0002 73E0=00000096 F1E0=00000096 73B8=01 F1B8=01 7240=0003 F040=0003 731E=0001 F11E=0001 73EC=000000C8 F1EC=000000C8 73BB=01 F1BB=01 74A6=01 74BA=000A 7598=0009 7660=00000190 7638=02 74C0=000A 759E=0009 766C=000001F4 763B=02 7492=000001F4 0019=02 6230=43 6270=43 62B0=43 62F0=43 6330=43 6370=43 63B0=43 63F0=43 6430=43 6470=43 64B0=43 64F0=43 6530=43 6570=43 65B0=43 65F0=43 F430=43	W,Return,Return	step 11 makes player 0 a sponsor: as economy-m00 with letter C for player 0 in all 16 technologies (and in the work buffer of technology 0)	observed	notes/turn.md 4.3 step 11; settle_capture.py run
+natural-x8713	x:271	-	Return	one computer player (player 0) from explore run 8713, no poke	observed	/home/ubuntu/eos/p6-work/x runs.tsv run 8713; notes/turn.md section 1
