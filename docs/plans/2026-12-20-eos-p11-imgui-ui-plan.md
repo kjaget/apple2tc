@@ -1621,7 +1621,7 @@ from the research for this plan:
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after wave 3 batch A (T19a, T3a) merged; batch B starting.
+Updated 2026-12-21, after wave 3 batch B: T8, T9 merged; T23 stopped (Q5).
 
 Memory rules (user, stricter than rule 9): at most 3 tasks at once (raised from 2 by the user
 2026-12-21; app.slice 40G backstop set); no task starts while
@@ -1639,8 +1639,11 @@ Success! (`$WORK/wave2b-suite.log`).
 T6 merged at a66264a; run-checks 16/0, suite Success! (`$WORK/wave2c-suite.log`). Wave 2 done.
 Wave 3 batch A (T19a, T3a) merged at 06fe80e; run-checks 16/0, suite Success!
 (`$WORK/wave3a-suite.log`).
-Next: wave 3 batches of at most 3: B T8 + T9 + T23 (running), C T10 + T11 + T12,
-D T13 + T14 + T15. Then wave 4 (T16, T24) in a fresh session.
+Batch B: T8, T9 merged at bfaa04e; run-checks 16/0, suite Success! (`$WORK/wave3b-suite.log`).
+T23 stopped before any change (Q5).
+Next: answer Q5, fold it into T23 (steps changed), relaunch T23 with batch C (T10 + T11 + T12
+are independent of Q5; at most 3 at once, so C = T10 + T11 + T23, then D = T12 + T13 + T14,
+E = T15). Wave 4 (T16, T24) needs T23.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1655,11 +1658,50 @@ D T13 + T14 + T15. Then wave 4 (T16, T24) in a fresh session.
 | T4a | merged | b918651 | 37 `library-location` rows (Earth 4 slots 0-3; other planets moons from slot 1, slot 0 = planet itself); bodies per planet 0,0,4,2,13,10,5,2,1; game-texts 122 rows; original spellings kept ("Almatheo", "Pasphae") |
 | T19a | merged | 9e70804 | save major 4: `level_number_opaque` (ad byte) saved per technology; `PlayMetadata::station_permits` (array of 4, default 1) saved after the rule flags, reset in `Game::runSettlement` to 1 + TransBases; `newStationPermits` returns it; NewStation slot 0 takes no permit |
 | T3a | merged | 06fe80e | `construction::use_kind(module)` ($DA8A) in `Construction.hpp`; placement stores use 2 (Inactive) for use kind 1/2, 0 otherwise, anchor and nibble agree; no vector bytes changed |
+| T8 | merged | 4c9c6b2 | `drawBriefingModal(game, ui)` in `NewGameSetup.hpp`, `drawOptionsModal(ui)` in `Title.hpp`; the Gameplay dispatcher (T16) must call `drawBriefingModal` when `ui.modal == Modal::Briefing`. Lists and rule boxes are `imgui::selectable` rows ("[x] Shuttles"); modals are plain windows that disable the main window. Mission names read from `records.hpp` `kGameStates[i].mission.name_text` (no query). Version line "Version 0.1 (port)" placeholder; Options title "Options - Placeholder" |
+| T9 | merged | bfaa04e | `TopBar.cpp` handles F1-F7, Esc (`selectTab`, `closeTopModal`); planet names for New Station from `queries::launchTargets`. Placement uses shuttle stock automatically when `readyStock > 0` (no UiState field for the choice). Scope check uses 3+1 Weather Centers (13), not Solar Collectors (no valid 3-collector layout found). Support modules start Inactive (T3a); inspector names state 0 "Use: Support" for support-only modules. Only one Headless context alive at a time. Not ported: station start date (`StationInfo` lacks it), palette "Needs" row (`ModuleInfo` lacks technology/letter/number) |
+| T23 | stopped: Q5 | - | worktree `/home/ubuntu/eos/p11b-wt/t23` clean, branch `p11b-t23` at bb1de8b |
 | T6 | merged | a66264a | `Intent`, `Intents`, `Outcome{accepted,reason,kind}`, `SaveRequested`, `LoadRequested`, `RestartMission`, `BackToTitle`, `Quit` defined in `app/GameSession.hpp` (rule 6), re-exported by `frontend/Intents.hpp`; frontend `UiState`/`Intents`/`Format` header-only (q_* checks link only `eos-port-core`); `apply(const Intents&)` -> one Outcome per intent; `afterOutcome(s)`; `bankPreset(op, percent, Bank)`; `trade(TradeKind, player, partner, value)`; setup defaults slot 1 Human, 2-4 Off, colours Amber/Green/Violet/Cyan; UiState extras `useScope,use,adKind,probePlanet,probeBody,quit`. Station label `E <100+id%32>` is a hypothesis (vars.md `$F460`); refusal texts are design text |
 
-Worktrees and scratch: none in use (wave-1 and wave-2 worktrees and `p11b-t*` branches removed after merge check). Facts files in `$WORK/facts/` (`common.md` reusable).
+Worktrees and scratch: `/home/ubuntu/eos/p11b-wt/t23` (branch `p11b-t23`, clean; rebase onto the tip or recreate before relaunch). T8/T9 worktrees removed. Facts files in `$WORK/facts/` (`common.md` reusable).
 Q1 answered a): `library-location:<planet>:<body>` key (3.7), task T4a (wave 2), 3.6 Encyclopedia.
 Q2 answered a): Low Earth only at creation; T23 step 2a ports the "Planet" move (`MoveStation`),
 T24 step 1 adds `moveStation`.
 Q3 answered a): task T19a (save major 4, ad byte, stored permit counter). Q4 answered a):
 task T3a (new kind 1/2 modules Inactive).
+
+### Q5: T23 cannot port delivery and Cargoliners on the current station record and `deliver`
+What happened: T23 (sonnet) read its notes and the port and stopped before any change (rules
+ported 0). Three blockers:
+1. `ConstructionService::deliver` (`game/construction/Construction.cpp:336-369`) contradicts R7
+   (`stations-advanced.md`, `construction.md` R7/HC21): completion is hard-coded
+   `cargo >= 100 && ore >= 40` (line 369, Space Colony only; R7 completes by class: Hospital
+   T >= 12, Dry Dock 20, Catcher 8, Materials Plant 32, Fabrication Plant 40, Explorer 15,
+   Settlement 12, Fuel Depot 20, Ore Mine 36, Colony 100 + 40 ore, T = sum of the four counters
+   `$F290-$F293`); it refuses when `ready_stock == 0` (no cash payment, R7 message 12); it
+   accepts only role `kCargo` (modules 29-32), so modules 27/28 give `kCargoMismatch`. It is
+   called only from `checks/eos_rules_check.cpp:327-331`, never from `Game`.
+2. `model::Station::metadata` (0x140 bytes) has no evidenced offset for fuel `$F28E`, ore
+   `$F28F`, counters `$F290-$F293`, arrival `$F46E`; the header accessors use 0x00-0x13
+   (class 0x0A, complete 0x0B, owner 0x0D, planet 0x0F, body 0x10); 0x14-0x1F appear unused.
+   `Turn.cpp` reads `station.ore` from `planet_byte()` ("unexplained").
+3. `Controller::process` returns `bool`; the plan wants the original's refusal texts ("Bad Cargo
+   for <class>", ...) and has no channel for them (queries return reasons, e.g.
+   `newStationOffer`).
+Evidence: T23 report (this Run state); the lines above.
+Options:
+a) Allow T23 to (1) rewrite `deliver` to R7 (class-based completion, four counters, cash or ready
+   stock, any module the class accepts) and update `eos_rules_check.cpp:327-331` expectations
+   with one line of reason each; (2) put fuel, ore, counters and arrival in station metadata
+   0x14-0x19 (port-chosen offsets, marked as such; metadata is already saved, so the save
+   format stays major 4); (3) give refusals through the query layer: each command has a
+   `can<Command>` query returning `{allowed, reason}` with the original's text, and the command
+   still returns `bool` (as T19 did). Model stays sonnet.
+b) As a), but leave `deliver` untouched and add a separate station-record delivery in `game/`
+   (two delivery rules in the port until a later cleanup).
+c) Narrow T23 to `ChooseClass` and `MoveStation` only; Deliver, LaunchCargoliner and the R8
+   quarter step become not-ported lines (section 8); T24 shows them disabled.
+Recommendation: a): the existing `deliver` is wrong against observed/inferred notes and is only
+used by one rules check; the metadata bytes are saved already; (3) matches how T19 reports
+reasons, so T24 needs no new pattern.
+Answer:
