@@ -1383,6 +1383,11 @@ and gate to the KB (P11 T20)`.
 
 1. Debug and Release inside apple2tc: build all port targets,
    `run-checks.sh` all names; both pass.
+1a. (Added after the T18 stop, Q8 answer a).) In `checks/eos_rules_check.cpp` add a
+   `--vectors <dir>` argument; its default is the `vectors` directory next to the source file,
+   found from `__FILE__` the same way `checks/data_parity.cpp` finds its manifest. Replace the
+   literal `"decoded/eos/port/checks/vectors/core.tsv"` (line 64) with `<dir>/core.tsv`. In
+   `checks/run-checks.sh` (the `rules)` line) pass `--vectors "$port/checks/vectors"`.
 2. Standalone: copy `$PORT` to `/tmp/eos-port-copy` (`cp -r`), `cmake -G
    Ninja -S /tmp/eos-port-copy -B /tmp/eos-port-copy/build
    -DCMAKE_BUILD_TYPE=Debug`, `ninja -j8`, `run-checks.sh build`; all pass.
@@ -1393,8 +1398,8 @@ and gate to the KB (P11 T20)`.
    (window, mouse, F-keys, save and load through the dialog, a full Research
    mission).
 
-**Checks:** steps 1-2 result lines; layer grep counts. **Commit:**
-`README.md`, `PLAYTEST.md`; `eos: close P11 (README, playtest list)`.
+**Checks:** steps 1-2 result lines (step 2: 8 of 8); layer grep counts. **Commit:**
+`README.md`, `PLAYTEST.md`, `checks/eos_rules_check.cpp`, `checks/run-checks.sh` (step 1a); `eos: close P11 (README, playtest list)`.
 
 ## 5. Exit criteria
 
@@ -1758,5 +1763,5 @@ c) Accept the standalone failure: README states `rules` runs only inside apple2t
    criterion "standalone checks pass" is relaxed.
 Recommendation: a): a two-line change of the same kind T20 made, and the standalone check then
 proves it.
-Answer:
+Answer: a) (user, 2026-12-21). Folded into T18 step 1a.
 
