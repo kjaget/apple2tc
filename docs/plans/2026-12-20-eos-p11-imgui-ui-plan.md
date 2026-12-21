@@ -1191,7 +1191,29 @@ your row; `eos: <screen> screen (P11 T<n>)`.
    whose confidence is `observed` or `inferred`. A rule that is `open` is not
    ported: its query part is empty or `allowed = false` with reason "not
    ported", and it is a not-ported line (rule 12). If the note contradicts
-   the port's existing `deliver` or `calculate_class`, stop and report.
+   the port's `calculate_class`, stop and report (`deliver`: step 1a).
+1a. (Added after the wave-3 review, Q5 answer a).) Known contradictions, settled:
+   - Rewrite `ConstructionService::deliver` (`game/construction/Construction.cpp`,
+     about lines 336-369) to R7: completion by class (Hospital T >= 12, Dry Dock 20,
+     Catcher 8, Materials Plant 32, Fabrication Plant 40, Explorer 15, Settlement 12,
+     Fuel Depot 20, Ore Mine 36, Colony 100 cargo + 40 ore; T = sum of the four
+     counters `$F290-$F293`); payment from ready stock or cash (R7 message 12); any
+     module the class accepts (27/28 included). Update the expectations in
+     `checks/eos_rules_check.cpp` (about lines 327-331) to R7, with a one-line
+     comment giving the reason for each changed expectation.
+   - Store fuel (`$F28E`), ore (`$F28F`), the four counters (`$F290-$F293`) and
+     arrival (`$F46E`) in `model::Station::metadata` bytes 0x14-0x19 (in this order:
+     0x14 fuel, 0x15 ore, 0x16-0x19 counters; arrival in 0x1A if it needs a byte of its
+     own, else report where it went). These offsets are port-chosen, not evidenced:
+     mark each accessor with a comment "port-chosen offset, not from the original".
+     Metadata is saved already: the save format stays major 4 (no version change).
+     `Turn.cpp` station ore may read the new accessor only if R7/R8 say so; otherwise
+     leave it and report.
+   - Refusal texts go through the query layer: for each command (`ChooseClass`,
+     `Deliver`, `MoveStation`, `LaunchCargoliner` if added) a `can<Command>` query in
+     `game/queries/Advanced.hpp` returns `{bool allowed; std::string reason;}` with the
+     original's text. Commands keep returning `bool` (as T19 did); `Controller::process`
+     is not changed in signature.
 2. Commands, shapes fixed (T24 builds them): `struct ChooseClass {
    std::size_t player, station; std::uint8_t classCode; }` (R6, S2-S4);
    `struct Deliver { std::size_t player, station, module; bool
@@ -1227,7 +1249,8 @@ your row; `eos: <screen> screen (P11 T<n>)`.
 
 **Checks:** `run-checks.sh cmake-build-debug queries model rules flow vector
 playable-rules`. Counts: rules ported, rules left open. **Commit:** the files
-above, `game/queries/Advanced.*`, `checks/q_advanced.cpp`; `eos: advanced
+above, `game/queries/Advanced.*`, `checks/q_advanced.cpp`,
+`checks/eos_rules_check.cpp` (step 1a); `eos: advanced
 stations, delivery and Cargoliner commands (P11 T23)`.
 
 ### T16 (sonnet): the native app (SDL3)
@@ -1704,4 +1727,4 @@ c) Narrow T23 to `ChooseClass` and `MoveStation` only; Deliver, LaunchCargoliner
 Recommendation: a): the existing `deliver` is wrong against observed/inferred notes and is only
 used by one rules check; the metadata bytes are saved already; (3) matches how T19 reports
 reasons, so T24 needs no new pattern.
-Answer:
+Answer: a) (user, 2026-12-21). Folded into T23 step 1a.
