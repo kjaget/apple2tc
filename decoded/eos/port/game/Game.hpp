@@ -203,11 +203,6 @@ struct LaunchCargoliner {
   std::size_t body{};
 };
 
-// Quarter step 3, the part stations-advanced.md R8 gives: counts the arrival of every
-// Cargoliner and Jupiter Explorer down and refuels each Cargoliner at Low Earth or at an
-// own completed Fuel Depot. The colony supply chain of step 3 is not ported.
-void advanceCargoliners(eos::state::GameState &state);
-
 // The one place that decides where a new station may open. Only Earth (2) /
 // Low Earth (0) until a rule for others is evidenced (stations-advanced.md S1).
 [[nodiscard]] bool newStationLocationAllowed(std::size_t planet, std::size_t body) noexcept;

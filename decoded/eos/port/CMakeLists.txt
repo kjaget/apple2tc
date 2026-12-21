@@ -27,6 +27,7 @@ target_compile_definitions(eos-imgui PUBLIC
 # game session. Hosts and checks link it.
 file(GLOB EOS_CORE_GLOB_SOURCES CONFIGURE_DEPENDS
   game/queries/*.cpp
+  game/settlement/*.cpp
   app/GameSession.cpp)
 
 add_library(eos-port-core STATIC
@@ -45,7 +46,7 @@ add_library(eos-port-core STATIC
   game/events/Events.cpp
   game/opponents/Opponents.cpp
   game/scoring/Scoring.cpp
-  game/settlement/Settlement.cpp
+  game/SettlementMapping.cpp
 )
 
 target_include_directories(eos-port-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

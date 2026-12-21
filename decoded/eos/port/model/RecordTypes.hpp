@@ -294,6 +294,7 @@ struct Player {
   static constexpr std::size_t kMissionPointsOffset = 10; // $F024 u16 (setup.md, hypothesis)
   static constexpr std::size_t kTypeOffset = 12; // $F026 player type
   static constexpr std::size_t kModuleCountOffset = 14; // $F028 + 2m, 40 u16
+  static constexpr std::size_t kModuleCountPrevOffset = 94; // $F078 + 2m, 40 u16
   static constexpr std::size_t kReadyStockOffset = 174; // $F0C8 + 2m, 40 u16
   static constexpr std::size_t kResearchCountOffset = 236; // $F106 + 2m, 40 u16
 
@@ -334,6 +335,13 @@ struct Player {
   }
   void set_module_count(std::size_t m, std::uint16_t value) noexcept {
     detail::write_be16(pad_1a, kModuleCountOffset + 2 * m, value);
+  }
+  // module_count as copied after the last upkeep (settlement-detail.md 3.4, static).
+  [[nodiscard]] std::uint16_t module_count_prev(std::size_t m) const noexcept {
+    return detail::read_be16(pad_1a, kModuleCountPrevOffset + 2 * m);
+  }
+  void set_module_count_prev(std::size_t m, std::uint16_t value) noexcept {
+    detail::write_be16(pad_1a, kModuleCountPrevOffset + 2 * m, value);
   }
   [[nodiscard]] std::uint16_t ready_stock(std::size_t m) const noexcept {
     return detail::read_be16(pad_1a, kReadyStockOffset + 2 * m);

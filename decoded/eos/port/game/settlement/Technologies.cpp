@@ -1,0 +1,51 @@
+#include "Settlement.hpp"
+
+#include <algorithm>
+
+namespace eos::game::settlement {
+
+// Step 5 ($E5CE, turn.md 4.3 step 5): value_prev = value_now; then 13 passes, each
+// growing every technology by value_now = value_now * f / 10000 + 1 and lowering f by
+// 20 while byte 2 of value_now (bits 8-15) is >= $2B. In each of the first 4 passes
+// r = rand(96) re-draws the factor of technology r AND 15 (op 55) and queues news
+// `62 08 t (q+2) $64 $64` (news.md 2.3 row 3); r >= 89 also re-draws $6F = rand(90).
+// Port choices where the KB is silent: in a pass the growth comes before the event; a
+// factor is not lowered below 0; op 55's spread
+// is the re-drawn technology's own +$2E (the observed state pair of turn.md section 1,
+// 2624 -> 3440 and 1418 -> 1007 in one quarter, needs a spread of about 200, which only
+// the +$2E = 250 records give).
+void SettlementService::technologies(SettlementState &state, eos::model::RandomSource &rng) {
+  runMarker(SettlementStep::kTechnologies);
+  for (auto &technology : state.technologies)
+    technology.value_prev = technology.value_now;
+  constexpr int kPasses = 13;
+  constexpr int kEventPasses = 4;
+  for (int pass = 0; pass < kPasses; ++pass) {
+    for (auto &technology : state.technologies) {
+      const auto grown =
+          static_cast<std::uint64_t>(technology.value_now) * technology.factor / 10000U + 1U;
+      technology.value_now =
+          static_cast<std::uint32_t>(std::min<std::uint64_t>(grown, 0xFFFFFFFFU));
+      if (((technology.value_now >> 8U) & 0xFFU) >= 0x2BU && technology.factor >= 20)
+        technology.factor -= 20;
+    }
+    if (pass >= kEventPasses)
+      continue;
+    const auto r = rng.next(96, "technologies:event"); // unexplained: GAM-24
+    auto &chosen = state.technologies[r & 15U];
+    const auto draw = drawGrowth(chosen.spread, state.growth_base, state.growth_random, rng);
+    chosen.factor = draw.factor;
+    (void)events::EventService::queue_news(
+        state.news,
+        events::kNewsMarkets,
+        static_cast<std::uint8_t>(r & 15U),
+        static_cast<std::uint8_t>(draw.trend + 2),
+        events::kNewsRandomField,
+        events::kNewsRandomField,
+        rng);
+    if (r >= 89)
+      state.growth_random = static_cast<std::uint8_t>(rng.next(90, "technologies:base"));
+  }
+}
+
+} // namespace eos::game::settlement

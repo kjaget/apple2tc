@@ -238,7 +238,10 @@ bool checkSettlementStatus(std::array<std::size_t, 3> &counts) {
   state.research_tries.fill(3);
   // A class $21 station (research try bit) for step 2; two modules of type 9 in
   // research for steps 9 and 10, linked to technology 0 (weight 100).
-  state.stations.push_back({0, 0x21, 2});
+  eos::model::Station bonus;
+  bonus.planet = eos::model::PlanetId::kEarth;
+  bonus.station_class = 0x21;
+  state.stations.push_back(bonus);
   state.players[0].research_count[9] = 2;
   state.players[0].research_goal[0] = 1;
   state.technologies[0].linked[0] = 9;

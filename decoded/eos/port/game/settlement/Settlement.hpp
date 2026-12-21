@@ -8,6 +8,7 @@
 #include "../../model/Megacredits.hpp"
 #include "../../model/PlayerType.hpp"
 #include "../../model/RandomSource.hpp"
+#include "../../model/RecordTypes.hpp"
 #include "../GameConstants.hpp"
 #include "../events/Events.hpp"
 #include "../finance/Finance.hpp"
@@ -20,6 +21,10 @@ struct PlayerSettlementState {
   std::uint16_t tech_points{};
   std::uint16_t mission_points{};
   std::array<std::uint16_t, 40> module_count{}; // unexplained: GAM-24
+  // The copy of module_count made after upkeep (+$78+2m, settlement-detail.md 3.4).
+  std::array<std::uint16_t, 40> module_count_prev{}; // unexplained: GAM-24
+  // Modules bought and waiting on shuttles (+$C8+2m, settlement-detail.md 3.5).
+  std::array<std::uint16_t, 40> ready_stock{}; // unexplained: GAM-24
   std::array<std::uint16_t, 40> research_count{}; // unexplained: GAM-24
   // Commerce types only (m = 9..28; the other entries stay 0): modules in research at
   // the last settlement and the Enhancements and Breakthroughs rolled by it (turn.md
@@ -69,18 +74,42 @@ struct ModulePriceState {
   eos::model::Megacredits op_cost_last{};
 };
 
-// A station as step 2 sees it: owner, class byte and planet (station header +$0D,
-// +$0A, +$0F).
-struct StationBonusInput {
+// A probe (kind-2 record; mission-points.md 3.3): owner (byte 0), countdown (byte 1),
+// planet (byte 2) and location (byte 3).
+struct ProbeSettlementState {
   std::uint8_t owner{};
-  std::uint8_t station_class{};
+  std::uint8_t quarters_to_arrival{};
   std::uint8_t planet{};
+  std::uint8_t location{};
+  std::size_t record{}; // port bookkeeping: index in GameState::probes
+};
+
+// A shuttle mission (kind-5 record; settlement-detail.md 3.5): type (+$00), flight
+// (+$01), launch quarter (+$02), cargo module per slot (+$04..+$0B) and owner per slot.
+// The original has owners for 4 slots (+$0C..+$0F); the port's record has 8.
+struct ShuttleMissionSettlementState {
+  std::uint8_t type{};
+  std::uint8_t flight{};
+  std::uint8_t launch_quarter{};
+  std::uint8_t pad_03{}; // +$03, not read by the settlement
+  std::array<std::uint8_t, eos::model::VehicleState::kCargoSlots> cargo{};
+  std::array<std::uint8_t, eos::model::VehicleState::kCargoSlots> cargo_owner{};
+  std::size_t record{}; // port bookkeeping: index in GameState::vehicles
 };
 
 struct SettlementState {
   std::array<PlayerSettlementState, 4> players{};
   std::array<TechnologySettlementState, 16> technologies{};
-  std::vector<StationBonusInput> stations;
+  // Every station of the game, in state order. An unused slot has no record in the
+  // port; a station without a name is still a station.
+  std::vector<eos::model::Station> stations;
+  // The location entries of the planets (+$CC of the planet record, mission-points.md
+  // 3.2).
+  std::array<std::array<eos::model::SiteEntries, 14>, 9> planet_sites{}; // unexplained: GAM-24
+  std::vector<ProbeSettlementState> probes;
+  std::vector<ShuttleMissionSettlementState> shuttle_missions; // in record order
+  // $920C: the stations each player may still open (turn.md 4.3 steps 1 and 2).
+  std::array<std::uint8_t, 4> station_permits{};
   // Module record +$28 base_charge, per module type (step 7).
   std::array<eos::model::Megacredits, 40> base_charge{}; // unexplained: GAM-24
   std::array<ModulePriceState, 40> module_prices{}; // unexplained: GAM-24
@@ -149,8 +178,8 @@ inline constexpr std::size_t kSettlementStepCount = 14;
   case SettlementStep::kUpkeep: // only the negative-cash-to-loan tail and its news
   case SettlementStep::kAdvanceAndDeliveries: // quarter += 1 and draws only
     return RuleStatus::kPlaceholder;
-  case SettlementStep::kColonySupply:
-  case SettlementStep::kMissionPoints:
+  case SettlementStep::kColonySupply: // only the liner arrival and refuel
+  case SettlementStep::kMissionPoints: // only the probe countdown
   case SettlementStep::kChargeRanking:
     return RuleStatus::kBlocked;
   }
@@ -208,7 +237,11 @@ class SettlementService {
   // then left as it was before the failing step) and the status of each step.
   SettlementReport settleQuarter(SettlementState &state, eos::model::RandomSource &rng);
 
- private:
+  // Runs one step. Only the accounts step can fail; it then leaves the state unchanged.
+  [[nodiscard]] eos::model::MoneyError
+  runStep(SettlementStep step, SettlementState &state, eos::model::RandomSource &rng);
+
+private:
   void runMarker(SettlementStep step) {
     if (observer_ != nullptr) {
       observer_->settlementStep(step);
@@ -217,16 +250,10 @@ class SettlementService {
 
   [[nodiscard]] eos::model::MoneyError accounts(SettlementState &state);
   void stationBonuses(SettlementState &state);
-  void colonySupply(SettlementState &) {
-    runMarker(SettlementStep::kColonySupply);
-  }
-  void missionPoints(SettlementState &) {
-    runMarker(SettlementStep::kMissionPoints);
-  }
+  void colonySupply(SettlementState &state);
+  void missionPoints(SettlementState &state);
   void technologies(SettlementState &state, eos::model::RandomSource &rng);
-  void chargeRanking(SettlementState &) {
-    runMarker(SettlementStep::kChargeRanking);
-  }
+  void chargeRanking(SettlementState &state);
   void usePercent(SettlementState &state);
   void income(SettlementState &state);
   void researchRolls(SettlementState &state, eos::model::RandomSource &rng);

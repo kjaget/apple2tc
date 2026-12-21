@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "GameConstants.hpp"
+#include "SettlementMapping.hpp"
 #include "activities/Activities.hpp"
 #include "opponents/Opponents.hpp"
 #include "queries/Stations.hpp"
@@ -145,12 +146,6 @@ void stationToState(const construction::Station &station,
     }
     saved.station_class = type;
   }
-}
-
-// Byte +$0F of a kind-4 record (shuttle type): the low byte of value_opaque, whose high
-// byte (+$0E) is the cargo slot count (activities.md section 3, F44E/F44F).
-std::uint8_t shuttleFlag(const eos::model::VehicleDefinition &definition) {
-  return static_cast<std::uint8_t>(definition.value_opaque & 0xFFU);
 }
 
 bool updateCounts(GameState &state) {
@@ -426,179 +421,23 @@ bool Game::runInitialSettlement() {
 }
 
 bool Game::runSettlement() {
-  settlement::SettlementState settlement;
-  settlement.quarter = state_.quarter;
-  settlement.sponsors_enabled = state_.play.sponsors;
-  for (std::size_t p = 0; p < 4; ++p) {
-    const auto &source = state_.players[p];
-    auto &target = settlement.players[p];
-    target.account = account(source);
-    target.last_quarter_cash = source.last_quarter_cash;
-    target.tech_points = source.tech_points();
-    target.mission_points = source.mission_points();
-    target.player_type = eos::model::raw(source.type());
-    target.empty = isEmptySlot(state_, p);
-    target.research_goal = source.flags_opaque;
-    target.charge = source.charges_1;
-    target.use_percent = source.pad_1cc;
-    for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
-      target.module_count[m] = source.module_count(m);
-      if (!Player::has_commerce_tables(m))
-        continue;
-      target.research_count[m] = source.research_count(m);
-      target.research_count_prev[m] = source.research_count_prev(m);
-      target.enhancements[m] = source.enhancements(m);
-      target.breakthroughs[m] = source.breakthroughs(m);
-    }
-  }
   StateRng rng(state_);
-  settlement.growth_random = state_.play.growth_random;
-  for (std::size_t t = 0; t < state_.technologies.size(); ++t) {
-    auto &source = state_.technologies[t];
-    // A save from before minor 1 has no growth factors (0 on the disk): draw them as New
-    // Game does (op 55, setup.md R1 step 6), so the demand index does not collapse.
-    if (source.growth_factor() == 0)
-      source.set_growth_factor(settlement::drawGrowthFactor(
-          source.byte_2e_opaque, settlement.growth_base, settlement.growth_random, rng));
-    auto &target = settlement.technologies[t];
-    target.value_now = source.value_a_opaque;
-    target.value_prev = source.value_b_opaque;
-    target.value_c = source.value_c_opaque;
-    target.value_d = source.value_d_opaque;
-    target.factor = source.growth_factor();
-    target.weight = source.weight_placeholder_opaque;
-    target.sponsor = source.const_64;
-    target.spread = source.byte_2e_opaque;
-    target.letter = source.level_letter_opaque;
-    target.progress = source.pad_34;
-    target.level_number = source.level_number_opaque;
-    target.linked = source.ids_opaque;
+  // A save from before minor 1 has no growth factors (0 on the disk): draw them as New
+  // Game does (op 55, setup.md R1 step 6), so the demand index does not collapse.
+  for (auto &technology : state_.technologies) {
+    if (technology.growth_factor() == 0)
+      technology.set_growth_factor(settlement::drawGrowthFactor(
+          technology.byte_2e_opaque,
+          settlement::SettlementState::kGrowthBase,
+          state_.play.growth_random,
+          rng));
   }
-  for (const auto &station : state_.stations) {
-    if (station.owner >= 4)
-      continue;
-    settlement.stations.push_back(
-        {station.owner, station.station_class, eos::model::raw(station.planet)});
-  }
-  for (std::size_t m = 0; m < settlement.base_charge.size() && m < state_.module_definitions.size();
-       ++m)
-    settlement.base_charge[m] = state_.module_definitions[m].base_charge;
-  const std::size_t priced =
-      std::min(settlement.module_prices.size(), state_.module_definitions.size());
-  for (std::size_t m = 0; m < priced; ++m) {
-    const auto &definition = state_.module_definitions[m];
-    settlement.module_prices[m] = {
-        definition.purchase_price, definition.operating_cost, definition.operating_cost_copy};
-  }
-  for (std::size_t r = 0; r < settlement.shuttle_flags.size(); ++r)
-    settlement.shuttle_flags[r] = shuttleFlag(state_.vehicle_definitions[r]);
+  auto settlement = toSettlementState(state_);
   if (!settlement::SettlementService{}.settleQuarter(settlement, rng).ok()) {
     return false;
   }
-  // Op 30 after op 60 (turn.md 4.1 step 2): r = rand(32); in an even quarter k = rand(5)
-  // and, when kind-4 record r has its flag (+$0F) clear, the flag is set and news
-  // `62 00 r (10+k) $64 $64` is queued: a shuttle type enters service (news.md 2.3 row 9).
-  {
-    const auto r = rng.next(32, "end-quarter:topic-record"); // unexplained: GAM-24
-    if (settlement.quarter % 2 == 0) {
-      const auto k = rng.next(5, "end-quarter:topic"); // unexplained: GAM-24
-      auto &definition = state_.vehicle_definitions[r];
-      if (shuttleFlag(definition) == 0) {
-        definition.value_opaque = static_cast<std::uint16_t>(definition.value_opaque | 1U);
-        (void)events::EventService::queue_news(
-            settlement.news, events::kNewsShuttle, static_cast<std::uint8_t>(r),
-            static_cast<std::uint8_t>(10 + k), events::kNewsRandomField,
-            events::kNewsRandomField, rng);
-      }
-    }
-  }
-  state_.news.clear();
-  for (std::size_t i = 0; i < settlement.news.size; ++i) {
-    const auto &item = settlement.news.items[i];
-    eos::model::NewsItem saved;
-    saved.id = eos::model::NewsId(static_cast<std::uint16_t>(i));
-    const auto bytes = item.bytes();
-    saved.opaque.assign(bytes.begin(), bytes.end());
-    state_.news.push_back(std::move(saved));
-  }
-  for (std::size_t m = 0; m < priced; ++m) {
-    auto &definition = state_.module_definitions[m];
-    definition.purchase_price = settlement.module_prices[m].cost;
-    definition.operating_cost = settlement.module_prices[m].op_cost;
-    definition.operating_cost_copy = settlement.module_prices[m].op_cost_last;
-  }
-  state_.quarter = settlement.quarter;
-  for (std::size_t p = 0; p < 4; ++p) {
-    auto &target = state_.players[p];
-    const auto &source = settlement.players[p];
-    putAccount(target, source.account);
-    target.last_quarter_cash = source.last_quarter_cash;
-    target.set_tech_points(source.tech_points);
-    target.set_mission_points(source.mission_points);
-    target.set_type(static_cast<eos::model::PlayerType>(source.player_type));
-    target.flags_opaque = source.research_goal;
-    target.pad_1cc = source.use_percent;
-    for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
-      target.set_module_count(m, source.module_count[m]);
-      if (!Player::has_commerce_tables(m))
-        continue;
-      target.set_research_count(m, source.research_count[m]);
-      target.set_research_count_prev(m, source.research_count_prev[m]);
-      target.set_enhancements(m, source.enhancements[m]);
-      target.set_breakthroughs(m, source.breakthroughs[m]);
-    }
-  }
-  state_.play.growth_random = settlement.growth_random;
-  for (std::size_t t = 0; t < state_.technologies.size(); ++t) {
-    const auto &source = settlement.technologies[t];
-    auto &target = state_.technologies[t];
-    target.value_a_opaque = source.value_now;
-    target.value_b_opaque = source.value_prev;
-    target.set_growth_factor(source.factor);
-    target.const_64 = source.sponsor;
-    target.level_letter_opaque = source.letter;
-    target.pad_34 = source.progress;
-    target.level_number_opaque = source.level_number;
-  }
-  // Settlement steps 1 and 2 ($E133, $E1B0; turn.md 4.3): $920C = 1, then +1 per
-  // station of class >= $20 with bit 3 (TransBase), for every player.
-  state_.play.station_permits.fill(static_cast<std::uint8_t>(constants::kBasePermits));
-  for (const auto &station : state_.stations) {
-    if (station.owner >= 4)
-      continue;
-    const auto code = station.station_class;
-    auto &permits = state_.play.station_permits[station.owner];
-    if (code >= constants::kModularClassFlag && (code & constants::kTransBaseClassBit) != 0 &&
-        permits < 255)
-      ++permits;
-  }
-  advanceCargoliners(state_);
-  for (auto &probe : state_.probes) {
-    if (probe.opaque.size() >= eos::model::Probe::kOpaqueMinSize &&
-        probe.quarters_to_arrival() != 0)
-      --probe.opaque[eos::model::Probe::kQuartersToArrivalOffset];
-  }
-  for (auto it = state_.vehicles.begin(); it != state_.vehicles.end();) {
-    if (it->opaque.size() < eos::model::VehicleState::kOpaqueSize ||
-        it->launch_quarter() > state_.quarter) {
-      ++it;
-      continue;
-    }
-    if (it->launch_quarter() == state_.quarter) {
-      for (std::size_t i = 0; i < eos::model::VehicleState::kCargoSlots; ++i) {
-        const auto module = it->cargo(i);
-        const auto owner = it->cargo_owner(i);
-        if (module < 40 && owner < 4) { // unexplained: GAM-24
-          auto &player = state_.players[owner];
-          const auto previous = player.ready_stock(module);
-          if (previous != std::numeric_limits<std::uint16_t>::max()) {
-            player.set_ready_stock(module, static_cast<std::uint16_t>(previous + 1));
-          }
-        }
-      }
-    }
-    it = state_.vehicles.erase(it);
-  }
+  quarterEndTopic(state_, settlement, rng);
+  applySettlement(state_, settlement);
   return true;
 }
 
@@ -1225,29 +1064,6 @@ bool Game::launchCargoliner(const LaunchCargoliner &command) {
     return false;
   state_ = std::move(candidate);
   return true;
-}
-
-void advanceCargoliners(GameState &state) {
-  for (auto &station : state.stations) {
-    if (station.owner >= 4)
-      continue;
-    const auto code = station.station_class;
-    if (code < 1 || code > 0x1F || (code & 7) != 7)
-      continue;
-    if (station.arrival != 0)
-      station.arrival = static_cast<std::uint8_t>(station.arrival - 1);
-    if (code != kCargoliner)
-      continue;
-    bool refuel = eos::model::raw(station.planet) == constants::kNewStationPlanet &&
-        station.location == constants::kNewStationBody;
-    for (const auto &depot : state.stations) {
-      if (depot.owner == station.owner && depot.station_class == kFuelDepot && depot.complete &&
-          atPlace(depot, eos::model::raw(station.planet), station.location))
-        refuel = true;
-    }
-    if (refuel)
-      station.fuel = constants::kStationFuelMax;
-  }
 }
 
 bool Game::nextQuarter() {
