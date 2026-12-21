@@ -361,12 +361,19 @@ void drawGrid(
     if (hoveredCell && !cells[*hoveredCell].module && ui.module) {
       const int row = static_cast<int>(*hoveredCell / 12);
       const int column = static_cast<int>(*hoveredCell % 12);
-      for (const auto &part : q::moduleFootprint(game, *ui.module, ui.rotation)) {
+      const auto parts = q::moduleFootprint(game, *ui.module, ui.rotation);
+      // Placement refuses a footprint with any tile off the grid (construction R2), so the
+      // preview is drawn only when every tile is on it: never a partly visible module.
+      const bool fits = std::all_of(parts.begin(), parts.end(), [&](const auto &part) {
         const int r = row + part.row;
         const int c = column + part.column;
-        if (r < 0 || c < 0 || r >= 12 || c >= 12)
-          continue;
-        const auto &rect = rects[static_cast<std::size_t>(r * 12 + c)];
+        return r >= 0 && c >= 0 && r < 12 && c < 12;
+      });
+      for (const auto &part : parts) {
+        if (!fits)
+          break;
+        const auto &rect =
+            rects[static_cast<std::size_t>((row + part.row) * 12 + column + part.column)];
         draw->AddRectFilled(rect.lo, rect.hi, IM_COL32(255, 255, 255, 50));
         drawConnectionPoints(draw, rect.lo, rect.hi, part.sides, kGhostPointColour);
       }
