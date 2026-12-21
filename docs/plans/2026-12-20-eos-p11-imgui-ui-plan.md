@@ -1555,7 +1555,7 @@ from the research for this plan:
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after Q1 and Q2 answered (both a) and folded into the plan.
+Updated 2026-12-21, after wave 2 batch A (T19, T2) merged; batch B (T3, T4a) launched.
 
 Memory rules (user, stricter than rule 9): at most 2 tasks at once; no task starts while
 another build runs; subagent prompts use MemoryMax=8G and `ninja -j6` (the coordinator seds
@@ -1566,9 +1566,10 @@ batch; never raise a cap. Worktrees `/home/ubuntu/eos/p11b-wt/t<n>`, branches `p
 `$WORK=/home/ubuntu/eos/p11b-work`. Old `/home/ubuntu/eos/p11-wt/*` worktrees are gone.
 
 Waves: wave 1 (T0, T1, T22, T4, T5) merged at e3f6279; suite Success!, run-checks 16 passed,
-0 failed (log `$WORK/wave1-suite.log`).
-Next: wave 2 in batches of 2: batch A T19 + T2, batch B T3 + T4a, batch C T6 (T6 builds on
-T19's command shapes, section 1).
+0 failed (log `$WORK/wave1-suite.log`). Wave 2 batch A (T19, T2) merged at 6f0ea61; build,
+run-checks 16 passed 0 failed, suite Success! (`$WORK/wave2a-suite.log`).
+Next: batch B T3 + T4a running (worktrees `/home/ubuntu/eos/p11b-wt/t3`, `t4a`); then batch C T6;
+Q3 open (does not block T3, T4a, T6).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1577,13 +1578,34 @@ T19's command shapes, section 1).
 | T22 | merged | 56a0e8a | S1 observed, S2-S10 inferred, 0 open; R1-R10. New stations only in Low Earth (op 40 writes `$F46F`=2). Stations move after creation by class choice (`$AE16` table, indexed by item) or Tools item "Planet" (op 43->36->4A). Class change hidden once cargo delivered. Cargoliner needs non-Inactive Propulsion Unit + own completed Dry Dock |
 | T4 | merged | dd120ff | `kb/game-texts.tsv` 85 rows; `data/generated/texts.hpp` `kGameTexts`; keys sorted as plain strings (`library-module:10` before `:2`); letter 8 lines with trailing spaces; library: modules 0-38, orbit line 0 for planets 0,1,3-8, class 0, activity 0 only |
 | T5 | merged | e3f6279 | `PlayerKind::kEmpty`=2; `SetupGame` command accepted in Title, MissionChoice, PlayerSetup; `RuleFlags`, `missionRuleDefaults` in `Game.hpp`/`Setup.cpp`; `PlayMetadata.shuttles/sponsors/ads` (default true; `ads` stored only); save major 3, flags 3 bytes after `winners`. Also edited (outside its list, rule 10): `Settlement.hpp/.cpp` (`sponsors_enabled`, `empty`, defaults keep checks), `eos_model_check.cpp` version 2->3 |
-| T19 | not started | - | |
-| T2 | not started | - | |
-| T3 | not started | - | |
-| T4a | not started | - | added after review (Q1) |
+| T19 | merged | e374b0b | Commands `NewStation`, `ShiftStation`, `Advertise` appended after `NextQuarter`; `newStationLocationAllowed` (Earth/Low Earth only); queries `newStationOffer` (45 locations, 9 planets), `canShift`, `adOffers`; `Game::{isPlayerTurn,nextFreeStationSlot,newStationPermits}`; new station = lowest free slot, id 32*player+slot, appended to `state.stations`; writes start quarter at metadata 0x0C. Ad byte (+$38) not saved (Q3); permits derived, not stored (Q3) |
+| T2 | merged | 6f0ea61 | Queries Calendar (`Date`, `nameText()`, `missionEnd` optional), TopBar, Finance (rates in percent), Trading, Probes, Shuttles, Standings. Probe ETA = abs(orbit index target - Earth), min 1: hypothesis (activities.md R3 table `$B05A` undecoded). Not ported: Expected/Actual Earnings, Operating Expenses, Profit/Loss, Total Cash Available; Standings news always empty |
+| T3 | running | - | |
+| T4a | running | - | added after review (Q1) |
 | T6 | not started | - | |
 
 Worktrees and scratch: none in use (wave-1 worktrees and `p11b-t*` branches removed after merge check).
 Q1 answered a): `library-location:<planet>:<body>` key (3.7), task T4a (wave 2), 3.6 Encyclopedia.
 Q2 answered a): Low Earth only at creation; T23 step 2a ports the "Planet" move (`MoveStation`),
 T24 step 1 adds `moveStation`.
+
+### Q3: Advertise results and new-station permits are not kept in the save
+What happened: T19 (e374b0b) ported `Advertise`, which changes the per-player ad byte
+(technology record `+$38`, `level_number_opaque`). `state/serialization.cpp` saves only
+`level_letter_opaque` and `pad_34` per technology and rebuilds `+$38` from the mission record on
+load, so every Advertise result is lost on Save/Old Game. T19 could not fix it (`state/` was not
+in its file list). Its check `q_advertise.cpp` therefore buys kind 6 21 times (bytes 197 and 0,
+the 22nd gives 200 and 0) instead of the planned checkpoint with bytes 198 and 3. Also, the
+permit count `$920C` has no state field: `newStationPermits` = 1 + the player's TransBases
+(class >= $20, bit 3) - stations started this quarter (metadata 0x0C); the original counts
+TransBases only at settlement, the port counts them live.
+Evidence: `decoded/eos/port/state/serialization.cpp` (technology write); `game/Game.hpp`
+`newStationPermits`; `checks/q_advertise.cpp`; T19 section of this plan, check step (198/3).
+Options: a) add task T19a (sonnet, wave 3, before T11): save major 4 that stores `+$38` per
+technology and a per-player permit counter reset at settlement; update q_setup's version check
+(3->4) and add the 198/3 case to q_advertise. b) store only the ad byte (save 4), keep permits
+derived (document the live-count difference in section 8). c) leave both as is; list them in
+section 8 as not ported (ads lost on save).
+Recommendation: b): the ad byte is game state the player paid for and is lost; the permit
+difference only matters for a TransBase built mid-quarter and is close to the original.
+Answer:
