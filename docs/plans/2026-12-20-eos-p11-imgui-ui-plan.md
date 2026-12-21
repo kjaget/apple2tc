@@ -1508,3 +1508,27 @@ from the research for this plan:
 | Stations | use change for a whole station keeps no partial result | the original's key G keeps the changes made before the first failure (R4); the port's `kChangeModuleUse` with `flag` is all-or-nothing | `construction.md` R4; `Turn.cpp:308-316` | plan |
 | Stations | colony supply, ore, Cargoliner refuelling at a Fuel Depot | settlement step 3 (blocked) | `turn.md` 4.3 step 3; `port-gaps.md` | plan |
 | Commerce | effect of an ad | the `+$38` ad bytes feed use percent (`kUsePercent`, blocked); the purchase itself is ported (T19) | `activities.md` R10; `turn.md` 4.3 steps 6-7; `manual-rules.md` HA7-HA9 | plan |
+
+## Run state (coordinator)
+
+Updated 2026-12-21, after T0 (second run; the first run crashed WSL by RAM during wave 1).
+
+Memory rules (user, stricter than rule 9): at most 2 tasks at once; no task starts while
+another build runs; subagent prompts use MemoryMax=8G and `ninja -j6`, every build/check
+command in a capped scope; coordinator merges and suite only with no subagent running,
+MemoryMax=16G, `ninja -j8`; check `free -g` >= 30 GB before each batch; never raise a cap.
+New worktrees `/home/ubuntu/eos/p11b-wt/t<n>`, branches `p11b-t<n>`; `$WORK=/home/ubuntu/eos/p11b-work`.
+Old worktrees `/home/ubuntu/eos/p11-wt/*` and branches `p11-t1,t4,t5,t22` are left alone (not used, not deleted).
+
+Waves: wave 1 batch A: T1, T22; batch B: T4, T5.
+Next: launch wave 1 batch A (T1, T22).
+
+| Task | State | Commit | Facts for later tasks |
+| --- | --- | --- | --- |
+| T0 | done | - | 13 targets build; `run-checks.sh` 14 passed, 0 failed; `apple2tc/` includes in 6 files (plan said 7: `a2/A2FrameClock.hpp`, `A2Host.cpp`, `A2HostAudio.cpp`, `A2Presenter.cpp`, `checks/eos_host_check.cpp`, `engine/EosEngine.cpp`); path lines all in 3.8 rows, none extra |
+| T1 | not started | - | |
+| T22 | not started | - | |
+| T4 | not started | - | |
+| T5 | not started | - | |
+
+Worktrees and scratch: none yet.
