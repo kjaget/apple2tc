@@ -1655,7 +1655,7 @@ from the research for this plan:
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after wave 4 (T16) merged; T17 launched.
+Updated 2026-12-21, after T17 merged; T20 launched.
 
 Memory rules (user, stricter than rule 9): at most 3 tasks at once (raised from 2 by the user
 2026-12-21; app.slice 40G backstop set); no task starts while
@@ -1689,7 +1689,9 @@ Wave 4: T16 merged at 2eecd55 unchanged (Q7 a), `libxtst-dev` installed); follow
 Root build reconfigured from an empty cache (cmake 3.22 has no `--fresh`; old cache in
 `$WORK/CMakeCache.before.txt`): SDL3 configured with XTest ON. Built tool + 43 eos-* targets
 (330 steps), run-checks 16/0, suite Success! (`$WORK/wave4-suite.log`).
-Next: T17 (running) -> merge, suite; T20 -> merge, suite; T18 -> merge, suite. Sequential: T17 and
+T17 merged at 929b24b; 35 eos-* targets, run-checks 10/0 (names now data vector model rules flow
+playable-rules gate embed queries ui), suite Success! (`$WORK/wave5-suite.log`).
+Next: T20 (running) -> merge, suite; T18 -> merge, suite.
 T20 edit the same files. Build rule for T17/T18: "full build" means the explicit `eos-*` target
 list, never bare ninja (facts files say so).
 
@@ -1716,11 +1718,12 @@ list, never bare ninja (facts files say so).
 | T14 | merged | 4695dff | Standings F6 + News, MissionEnd modals, drawn by `drawStandings` on every call whatever the tab (T16: call it every frame, not only on F6); MissionEnd set when phase is kMissionEnd and reopens until Restart/Title. `levelColour` copied from Research.cpp. Not ported: activity progress bar (techPointsPerLevel), news lines |
 | T15 | merged | 4279bc8 | Encyclopedia modal; `UiState::encyclopediaSearch` (case-sensitive substring filter); new UiState fields `cargoPlanet/cargoBody` (liner destination), `movePlanet/moveLocation` (Move target; movePlanet added beyond Q6's list since a move is planet+body); StationPanel switched to them. Not ported: Class Library text, missing library texts |
 | T16 | merged | 2eecd55 | `eos-modern` = SDL3 app; `frontend/host/Frame.hpp` is the screen dispatcher (Main.cpp and `ui_playthrough`); Apple II target renamed `eos-modern-a2` (`-obj`, `-run`). SDL3 release-3.4.22 static, needs `libxtst-dev`. `timeout 5 eos-modern` ran 5 s, window not confirmed. `$PORT/README.md` still names `eos-modern-run` (T18 rewrites it) |
-| T17 | running | - | |
+| T17 | merged | 929b24b | 37 files, -4961 lines: `a2/`, `engine/`, `ui/`, `ports/`, `app/Session.*`, 5 old checks, `ui_routes.hpp`/`ui_titles.hpp` and their generator parts. `checks/vectors/save-before-t18.bin`, `checks/flows/*.pkeys` left (not in list). Apple II grep 0 lines |
+| T20 | running | - | |
 | T24 | merged | 37ddade | Intents `chooseClass`, `deliver`, `moveStation(player, station, planet, body)`, `launchCargoliner`. StationPanel: `New Class` button + popup (`<name>##class<code>`), Deliver (ready stock if > 0 else cash), Move (advanced classes only), Cargoliner destinations `##dest:<planet>:<body>`. Reuses UiState fields: `probePlanet/probeBody` (liner destination), `newStationPlanet/Body` (move target), `module` (deliver). Launch click not checked headless. Not ported: in-flight arrival date |
 | T6 | merged | a66264a | `Intent`, `Intents`, `Outcome{accepted,reason,kind}`, `SaveRequested`, `LoadRequested`, `RestartMission`, `BackToTitle`, `Quit` defined in `app/GameSession.hpp` (rule 6), re-exported by `frontend/Intents.hpp`; frontend `UiState`/`Intents`/`Format` header-only (q_* checks link only `eos-port-core`); `apply(const Intents&)` -> one Outcome per intent; `afterOutcome(s)`; `bankPreset(op, percent, Bank)`; `trade(TradeKind, player, partner, value)`; setup defaults slot 1 Human, 2-4 Off, colours Amber/Green/Violet/Cyan; UiState extras `useScope,use,adKind,probePlanet,probeBody,quit`. Station label `E <100+id%32>` is a hypothesis (vars.md `$F460`); refusal texts are design text |
 
-Worktrees and scratch: `/home/ubuntu/eos/p11b-wt/t17`. Facts in `$WORK/facts/`; target lists `$WORK/eos-targets.txt`, `$WORK/tool-targets.txt`.
+Worktrees and scratch: `/home/ubuntu/eos/p11b-wt/t20`. Facts in `$WORK/facts/`; target lists `$WORK/eos-targets.txt`, `$WORK/tool-targets.txt`.
 Q1 answered a): `library-location:<planet>:<body>` key (3.7), task T4a (wave 2), 3.6 Encyclopedia.
 Q2 answered a): Low Earth only at creation; T23 step 2a ports the "Planet" move (`MoveStation`),
 T24 step 1 adds `moveStation`.
