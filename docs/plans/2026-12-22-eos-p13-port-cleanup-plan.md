@@ -733,8 +733,8 @@ Wave 5 (T10) merged at f937d42, suite Success! (`$WORK/wave5-suite.log`), 8 port
 Wave 6 (T11, T12) merged at a392f52. Its port tree is the one tested as `p13-w6-trial`: suite Success! (`$WORK/wave6-trial-suite.log`),
 8 port checks, replay line unchanged, `eos-modern` built.
 Wave 6b (T17, T18) merged at 30d048a, suite Success! (`$WORK/wave6b-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
-Next: launch wave 7: T13, with a new coordinator (approved; wave 8 too, again with a new one). First write `$WORK/facts/t13.extra.md`
-from the table, check `git status --short decoded/eos/port` and `$WORK/ram.sh` (30 or more), then `$WORK/launch.sh 13`.
+The user approved waves 7, 8, 9 and 10 (2026-12-22), one wave per session, each with a new coordinator.
+Next: wave 7 (T13) is running in `../p13-wt/t13`, branch `p13-t13`. When it reports: check, `$WORK/merge.sh 13`, `$WORK/suite.sh wave7`.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
