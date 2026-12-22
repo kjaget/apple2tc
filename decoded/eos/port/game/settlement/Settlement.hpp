@@ -71,7 +71,7 @@ struct SettlementObserver {
 // negated when odd; the factor is v + base ($921A) + random ($6F). spread is the redrawn
 // technology's own +$2E. drawSpread is, by the original's rule, the +$2E of the technology
 // loaded before it (op 55 reads it at $D6EA, before its op 11 load at $D6F1: observed), and
-// under the testing option the technology's own. rand(0) gives 0 and still steps the
+// under the technology growth option the technology's own. rand(0) gives 0 and still steps the
 // generator (rng.md 1), so both rules make the same number of steps.
 // trend is $921C (news.md 2.3 notes): q = (2v) / spread, the low byte, negated when v is
 // odd; step 5's market news takes c = q + 2 (0-1 falls, 2 steady, 3-4 rises). A spread of

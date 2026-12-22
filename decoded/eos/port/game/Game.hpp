@@ -68,8 +68,9 @@ struct SetupGame {
   bool ads{};
   // The port seed of the game's random generator (rng.md 5).
   std::uint16_t seed{};
-  // Testing option (P12 T22): each technology's growth factor is drawn from its own spread.
-  // False is the original's rule (turn.md 4.3 step 5).
+  // Technology growth option (P12 T22): each technology's growth factor is drawn from its own
+  // spread. False is the original's rule (turn.md 4.3 step 5). The New Game form ticks it by
+  // default; a plain SetupGame does not, so a caller that wants it sets it.
   bool ownTechnologySpread{};
 };
 
@@ -191,17 +192,17 @@ struct ShiftStation {
   Direction direction{Direction::kUp};
 };
 
-// Op 68 (activities.md R10, inferred): buys an ad of the kind (0-6) for the
-// activity (0-15). Fails with the game unchanged when Ads is off, it is not the
-// player's turn, the kind or activity is out of range or cash is below the price.
-// The player opens the Shuttles screen (op 65). The first time in a quarter makes flights.
-// The number of flights and the random stream depend on who opens the Shuttles screen and
-// when, so a comparison of two games with the same seed is valid only if the same players
-// open the tab at the same points of the same quarters.
+// Op 65 with argument 0 (activities.md R7): the player opens the Shuttles screen. The first
+// time in a quarter makes flights. The number of flights and the random stream depend on who
+// opens the Shuttles screen and when, so a comparison of two games with the same seed is valid
+// only if the same players open the tab at the same points of the same quarters.
 struct OpenShuttles {
   std::size_t player{};
 };
 
+// Op 68 (activities.md R10, inferred): buys an ad of the kind (0-6) for the
+// activity (0-15). Fails with the game unchanged when Ads is off, it is not the
+// player's turn, the kind or activity is out of range or cash is below the price.
 struct Advertise {
   std::size_t player{};
   std::size_t activity{};

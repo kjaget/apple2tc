@@ -1,4 +1,4 @@
-// Op 55's rand bound, by the original's rule and under the testing option (P12 T22,
+// Op 55's rand bound, by the original's rule and under the technology growth option (P12 T22,
 // kb/notes/turn.md 4.3 step 5).
 #include <array>
 #include <cstddef>

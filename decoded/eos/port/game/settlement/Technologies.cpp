@@ -12,7 +12,7 @@ namespace eos::game::settlement {
 // Op 55's rand bound is the spread of the technology loaded before the redrawn one. Each
 // growth pass loads 15..0 and comes before the event, so that is technology 0 at every
 // event, also after an earlier event of the same quarter ($E5FB-$E676, static; bounds
-// observed). The testing option takes the redrawn technology's own spread instead.
+// observed). The technology growth option takes the redrawn technology's own spread instead.
 // Port choices where the KB is silent: a factor is not lowered below 0.
 void SettlementService::technologies(
     eos::state::GameState &state,

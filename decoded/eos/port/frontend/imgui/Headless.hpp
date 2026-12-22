@@ -49,7 +49,9 @@ private:
   std::map<std::string, Item> last_;
   std::map<std::string, Item> current_;
   int frames_ = 0;
-  int clickStage_ = 0; // 0 idle, 1 press next, 2 release next
+  // 0 idle. A click sets 1; the frame that sees 1 only moves on, the frame that sees 2 presses
+  // the button and the frame that sees 3 releases it (Headless::frame).
+  int clickStage_ = 0;
 };
 
 } // namespace eos::imgui

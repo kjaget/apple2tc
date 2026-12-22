@@ -78,14 +78,14 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
 * `model/`: value types (`Megacredits`, `Rng`, `PlayerType`, record types).
 * `state/`: the game state (`State`) and its save format (`serialization.cpp`).
 * `game/`: the rules. `game/queries/` holds the read-only queries the frontend
-  calls; `Controller` applies `Command`s. Rule modules: `activities`,
-  `construction`, `events`, `finance`, `opponents`, `scoring`, `settlement`.
-* `services/`: `Rules.hpp`, the rule services used by `game/`.
+  calls; `game/commands/` holds the `Game` command handlers, one file per group;
+  `Controller` applies `Command`s. Rule modules: `activities`, `construction`,
+  `events`, `finance`, `opponents`, `scoring`, `settlement`.
 * `app/`: `GameSession` owns the `game::Controller`, applies intents, and
   provides `save()` (bytes) and `load(blob)`. It does no file I/O.
-* `frontend/`: `UiState`, `Intents`, `Format` (no ImGui).
-  `frontend/imgui/` holds the headless harness, the widgets and
-  `eos_imconfig.h`. `frontend/screens/` holds one `<Name>.{hpp,cpp}` per screen.
+* `frontend/`: `UiState`, `Intents`, `Format`, `MoneyEntry` (no ImGui).
+  `frontend/imgui/` holds the headless harness, the widgets, `Layout.*` (the one
+  layout of the windows and modals) and `eos_imconfig.h`. `frontend/screens/` holds one `<Name>.{hpp,cpp}` per screen.
   `frontend/art/` holds the module pictures (`module_art.png`, embedded in `eos-modern` at
   build time) and `ModuleArt.*`, which finds and draws them; `art/pack.py` writes the image
   and `ModuleArtTable.inc` (see `GRAPHICS.md`).
@@ -147,6 +147,7 @@ apple2tc and standalone.
 | `flow` | `eos-flow-check`: the `checks/flows` scripts |
 | `playable-rules` | `eos-playable-rules-check` |
 | `queries` | every `eos-q_*` program |
+| `replay` | `eos-settle-replay --vectors checks/vectors` |
 | `ui` | every `eos-ui_*` program |
 
 Before this phase the port's checks also included a startup check, a
