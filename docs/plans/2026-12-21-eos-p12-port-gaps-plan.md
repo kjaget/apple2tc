@@ -1567,7 +1567,7 @@ Decisions (all made by the user, 2026-12-21):
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after Q5 a and Q6 a were answered (D13, D14; T23 added).
+Updated 2026-12-22, after wave 5 batches A and B merged (Q5 a, Q6 a answered: D13, D14; T23 added).
 
 Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e, suite `Success!`;
 wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
@@ -1576,12 +1576,10 @@ wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
 T8 (78d7625) and T22 (63e7fbf) merged; in the clean worktree at 63e7fbf `run-checks.sh` 8 passed,
 suite `Success!`. Wave 4 (T12) merged at 7f2beee, `run-checks.sh` 9 passed (new name `replay`), suite `Success!`.
 The user's graphics commits 1b94934 (tested with wave 4) and d799604 (after it, not yet in a suite run) are legitimate (D12).
-Wave 5 batch A: T13's step 12 merged at 2a51c3c; in the clean worktree at that tip (first run with the graphics
-commits d799604 and 81e2e40) `run-checks.sh` 9 passed, suite `Success!`. The rest of the batch is joined and
-tested in `$WORK/wave5a.patch` (`run-checks.sh` 9 passed; suite not run on it).
-Next: check `git status`, apply `$WORK/wave5a.patch` with `git apply --index`, commit (`eos port: settlement
-steps 3, 4, 6, 14 and 15; observed flight values (P12 T13, T14, T15)`), `$WORK/suite.sh wave5a`, remove the worktrees t13, t14,
-t15, trial. Then batch B: `$WORK/launch.sh 16 17`; then batch C: `$WORK/launch.sh 23` (alone: it edits `Turn.cpp` like T16); then T18.
+Wave 5 batch A merged at 2a51c3c (step 12) and 9e1f0a1 (the rest, D13), `run-checks.sh` 9 passed, suite `Success!`.
+Batch B (T17, T16) merged at cda6afb, plus check fix d233a1a: 9 passed, suite `Success!`.
+Next: batch C, T23 alone (launched, worktree `../p12-wt/t23`): check, `$WORK/merge.sh 23`, `$WORK/suite.sh wave5c`.
+Then T18 (`$WORK/launch.sh 18`) and the exit criteria.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1600,10 +1598,13 @@ t15, trial. Then batch B: `$WORK/launch.sh 16 17`; then batch C: `$WORK/launch.s
 | T8 | merged | 78d7625 | `SetupGame.seed`, `SetupForm.seed`, random in `openNewGame`; 7 of 7 roots equal after the 2-3 last key polls. New Game makes a varying number of steps, so two seeds can end on one generator state (4000-4999: 311 states; reported by the task, not rerun) |
 | T22 | merged | 63e7fbf | Checked by the coordinator: diff, disassembly (`$D6EA` reads `$F42E` before the load at `$D6F1`), `queries` and `rules` rerun. `own_technology_spread` in `PlayMetadata` and `SettlementState`; `drawNewGameFactors` replaces `drawGrowthFactor`; `rand(0)` is now drawn as in the original; step 5 grows t15 to t0. No expected value changed; the `fixed-order` fixture of `eos_rules_check.cpp` got spread 30 (was 0) |
 | T12 | merged | 7f2beee | 13 cases, 212 pairs (143 without a difference), 1,601 known bytes, 456 skip (all computer turns), 0 mismatch; no `op30 -> s1` difference. Known by owner: T13 143, T14 186, T15 54, T17 1,218 (973 of them step 8, `use_percent` 1 for 0). Steps 1, 2, 5, 10, 13 match everywhere. The port has no separate step 15: T14 splits it. `bonus-m00` stations 32-36 have no captured body, not compared |
-| T13 | step 12 merged; step 6 waits for Q5 | 2a51c3c | Step 6 needed two lines in `SettlementMapping.cpp` (carry `charge_last_quarter`), a file the task did not list, so it stopped. No `kept` row. Diff read against `settlement-detail.md` 3.3, 3.4 by the coordinator. Upkeep runs for every player slot |
-| T14 | done, waits for Q5 | 860364a on p12-t14 | 186 rows removed, none kept. Combined step split: 15 steps. `flight-launch.tsv` 8 of 8 matched without a change. The delivery reads only the head of the list, so flights must stay sorted by launch quarter |
-| T15 | done, waits for Q5 | 84ccb4f on p12-t15 | 54 rows removed, none kept. `q_mission_points`: 139 entries paid once, 4 never pay (class 0 or 1). The plan did not make it run `flow`, which failed in the joined tree (its unit case had nothing for step 4): fixed there with one Earth entry |
-| T16-T18, T23 | not started | - | Facts files ready for all |
+| T13 | merged | 2a51c3c, 9e1f0a1 | No `kept` row. Diff read against `settlement-detail.md` 3.3, 3.4 by the coordinator. Upkeep runs for every player slot |
+| T14 | merged | 9e1f0a1 | 186 rows removed, none kept. Combined step split: 15 steps. `flight-launch.tsv` 8 of 8 matched without a change. The delivery reads only the head of the list, so flights must stay sorted by launch quarter |
+| T15 | merged | 9e1f0a1 | 54 rows removed, none kept. `q_mission_points`: 139 entries paid once, 4 never pay (class 0 or 1). The plan did not make it run `flow`, which failed in the joined tree (its unit case had nothing for step 4): fixed there with one Earth entry |
+| T16 | merged | cda6afb | Computer turn matches in all 13 cases; 55 `kept` rows, only D6: 38 `computer-plan7-m00`, 17 `computer-q65-m00`. `updateCounts` in `Turn.cpp` now counts at anchor cells (a human's build failed once a computer station held a large module). The replay applies 0, 2 or 3 key-poll steps of the generator per case before the turns (by case name). Unlisted file: `eos_flow_check.cpp` (use of the removed `kStatus`) |
+| T17 | merged | 4bfc067, d233a1a | 1,218 rows fixed, 0 kept. Fixed: step 7 (empty slots, averages per technology, one-byte level sum), step 8 (percent drops at least once), step 9 (draw order players 3..0 outer), step 11 (empty slots draw). Two `q_*` checks it was not told to run failed after the merge; coordinator fix d233a1a (`usePercent` 1 -> 0 as captured; Breakthroughs check over 4 seeds; measured over 200 seeds: 624 of 640 expected) |
+| T23 | running | - | |
+| T18 | not started | - | Facts file ready |
 
 Worktrees: `../p12-wt/suite` (D12, keep; detached at the last tested tip). Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
@@ -1611,6 +1612,4 @@ every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
 `$WORK/gapmerge.py <branch>` (row-wise resolution of a `port-gaps.md`
 conflict), `$WORK/suite.sh <name>` (full build, port checks, suite in the clean worktree
 `../p12-wt/suite`, kept with its build directory; 8G, -j6),
-`$WORK/t5/` (T5's test probes), `$WORK/wave5a.patch` (made by the coordinator from p12-t14, p12-t15 and T13's
-uncommitted step 6, on 2a51c3c), worktrees `../p12-wt/{t13,t14,t15,trial}` (`trial` holds the patch staged and built; t13 holds
-the uncommitted step 6). At most 3 subagents at once.
+`$WORK/t5/` (T5's test probes). At most 3 subagents at once.
