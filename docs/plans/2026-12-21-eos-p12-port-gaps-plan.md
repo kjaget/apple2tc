@@ -130,11 +130,12 @@ one of its fields; P12 does not rewrite records it does not touch.
 | T6 | Port: `Station` as one struct of named fields (replaces `metadata`) | sonnet | T2 | 2 |
 | T7 | Capture: station, Mission-point, delivery and computer-player scenarios | sonnet | T1, T2, T3, T5 | 2 |
 | T20 | KB + port: Search Life re-rolls its planet entries at mission load (`$EE06`); added after the review (Q2) | sonnet | T1 | 2 |
-| T8 | Port seed against the root states' generator | sonnet | T20 | 2 |
+| T8 | Port seed: `SetupGame` carries it, New Game form shows it, checked against the root states' generator | sonnet | T20 | 3b |
+| T22 | Port + KB: technology growth spread as in the original, with a test option for the own spread; added after the review (D10) | sonnet | T8 | 3c |
 | T9 | Remove the four unused setup commands; every remaining command operand has a widget | sonnet | - | 2 |
 | T10 | Dropped (D2): the news modal stays; T18 closes the row | - | - | - |
 | T11 | Port: settlement plumbing (step files, full `SettlementState`, mapping) | sonnet | T1, T2, T4, T6 | 3 |
-| T12 | Port: `eos-settle-replay` (original state importer, step-by-step compare) | sonnet | T7, T11 | 4 |
+| T12 | Port: `eos-settle-replay` (original state importer, step-by-step compare) | sonnet | T7, T11, T22 | 4 |
 | T13 | Port: steps 6 and 12 with op 59 | sonnet | T12 | 5 (batch A) |
 | T14 | Port: steps 3 and 14-15 (colony supply, kind-5 deliveries); flight values checked against T19 | sonnet | T12, T19 | 5 (batch A) |
 | T15 | Port: step 4 Mission points, news types 3 and 4 | sonnet | T12 | 5 (batch A) |
@@ -145,7 +146,8 @@ one of its fields; P12 does not rewrite records it does not touch.
 
 At most 3 tasks run at once (memory). Wave 1 runs as batch A (T0, T1, T2)
 and batch B (T3, T4, T5); wave 2 as batch A (T5 again, T20, T9) and batch B
-(T7, T8, T19; T6 ran early with wave 1). After each batch the coordinator merges, builds the explicit `eos-*`
+(T7, T19; T6 ran early with wave 1). T8 ran again after wave 3, then T22 alone, because both edit
+`SetupGame`, `Setup.cpp` and the New Game form. After each batch the coordinator merges, builds the explicit `eos-*`
 targets, runs `run-checks.sh` (all names) and `tests/run-tests.sh` once.
 
 Shared files. Each task edits only its own rows of `port-gaps.md`, its own
@@ -798,24 +800,135 @@ re-rolls its planet entries at mission load (P12 T20)`.
 
 ### T8 (sonnet): port seed against the root states' generator
 
-**Reads:** section 3.1; `$KB/notes/rng.md` sections 1, 2, 4; `$KB/analysis/rng.py`
-(`--help` and `step`); `$PORT/game/Setup.cpp` (`seedRandom`, the New Game
-path); `$PORT/model/Random.hpp`; `$KB/explore-roots.tsv` rows m00-m06;
-`--help` of `tools/re/statefile.py`.
+(Changed after the review: user decision D9, 2026-12-21. A first run did steps
+1-2 as far as a check could go without a seed in `SetupGame`; its numbers and
+its untracked check are in the facts.)
 
-1. For each root m00-m06 (nodes 2-8): peek `$A9B9` 5 bytes; count the
-   generator steps from the initial state `19 82 37 64 19` to it (stop at
-   1,000,000 and report).
-2. Write `checks/q_seed_roots.cpp`: for each root, a port New Game of that
-   mission whose seed is found by trying 0..count; it must give the root's
-   5 bytes. If the port's New Game draws differ from the original's so no
-   seed matches, the check records the nearest and you stop and report.
-3. Add the measured counts to `rng.md` as section 5 (a table root, count,
-   port seed). Update the `port-gaps.md` row "port seed".
+**Reads:** section 3.1; `$KB/notes/rng.md` sections 1, 2, 4;
+`$PORT/game/Setup.cpp`, `$PORT/game/Game.hpp` (`NewGame`, `SetupGame`, `Game`);
+`$PORT/model/Random.hpp`; `$PORT/state/State.hpp` (`PlayMetadata`);
+`$PORT/game/Controller.cpp`; `$PORT/app/GameSession.cpp`; `$PORT/frontend/UiState.hpp`,
+`$PORT/frontend/screens/{NewGameSetup,Title}.cpp` (find the screen whose button opens the
+New Game form); `$PORT/checks/{ui_setup,q_session,q_setup}.cpp`;
+`$KB/explore-roots.tsv` rows m00-m06; the first run's files in `$WORK/t8/`.
 
-**Checks:** `run-checks.sh cmake-build-debug queries`. **Commit:**
-`checks/q_seed_roots.cpp`, `$KB/notes/rng.md`, `port-gaps.md`; `eos port:
-port seed reproduces the root states' generator (P12 T8)`.
+1. `SetupGame` gets a field `seed` (16-bit, 0-65535, default 0). `Game::setupGame`
+   passes it on as `NewGame::rng_seed` instead of the member `rng_seed_`.
+   Saves and Restart must keep it: `state.play.seed` already holds it; prove it in a
+   check.
+2. The New Game form shows the seed as an editable whole number (0-65535; other
+   input is refused or clamped) in the existing style, one line, small, with a
+   short label ("Seed") in the left pane. Each time the player opens the form the
+   seed is a new random one. `newSetupForm()` stays deterministic (seed 0): the
+   random value is set where the form is opened, with `std::random_device` or
+   what the port already uses, in one function; `game/` and `state/` draw
+   nothing from the host. Two games started one after the other from the
+   Title get separate seeds; Back and a new opening draws again.
+3. Checks that open the form through the UI and then depend on dice set
+   `ui.setup.seed` themselves (0 where they had 0 until now). No expected value
+   changes.
+4. Finish `checks/q_seed_roots.cpp`: for each root m00-m06 a game started by
+   `setupGame` with the mission's own rule flags (`missionRuleDefaults`) and the seed
+   from the facts gives the generator state that the original has before
+   its last 2-3 key polls, for all 7 missions; from that state, the
+   remaining 2-3 generator steps give the root's 5 bytes (m05 was saved inside the
+   generator; keep the comment on it). Print one line per root. Write the 7
+   rows with fixed seeds, not a search.
+5. Add to a `q_` or `ui_` check that fits: the seed of the form reaches
+   `game.rngSeed()`; two seeds give two generator states and the same seed the
+   same whole state; save and load, and Restart, keep the seed and the state;
+   the form's seed edit is limited to 0-65535.
+6. Add the measured counts to `rng.md` as a new section 5 (root, count, port
+   seed, position before the last key polls), moving "How to see it again" to
+   section 6 (fix references to the old number: `grep -rn 'rng.md' decoded/eos`).
+   Update the `port-gaps.md` row "port seed" (`observed` for the draws; say
+   what a port seed stands for and that the app now picks a random one).
+7. Operand audit: in the `port-gaps.md` rows "operand input screens" and
+   "route-count comparison" change "36 fields, table in the commit message of
+   P12 T9" to "37 fields, table in the commit message of P12 T9 plus
+   `SetupGame.seed` (P12 T8)". Name the widget's file:line in your commit message.
+
+**Checks:** build all `eos-*` targets; `run-checks.sh cmake-build-debug` (all
+names); `git diff --check`. **Commit:** `checks/q_seed_roots.cpp`, the changed
+files of `$PORT/{game,app,frontend,checks}`, `$KB/notes/rng.md` (and notes with
+a changed reference), `port-gaps.md`; `eos port: seed on the New Game form,
+checked against the root states' generator (P12 T8)`.
+
+### T22 (sonnet): technology growth spread, original and own, as a test option
+
+(Added after the review: user decision D10, 2026-12-21. Runs alone, after T8.)
+
+**Reads:** section 3.1; `$KB/notes/turn.md` section 1 and 4.3 step 5;
+`$KB/notes/setup.md` R1 step 6; `$KB/notes/news.md` section 2.3; `$KB/notes/rng.md`
+sections 1, 2 (what `rand(n)` does, also for n = 0); `$PORT/game/settlement/{Settlement.hpp,
+Settlement.cpp,Technologies.cpp}`; `$PORT/game/{Setup.cpp,Game.hpp,SettlementMapping.hpp,
+SettlementMapping.cpp}`; `$PORT/state/{State.hpp,serialization.cpp}`;
+`$PORT/frontend/UiState.hpp`, `$PORT/frontend/screens/NewGameSetup.cpp`;
+`$PORT/checks/{q_news,q_setup,q_seed_roots,ui_setup,eos_model_check}.cpp`; `--help` of
+`tools/re/view.py`; image `I00847f99` and the op 55 code `$D6E5-$D757` bank 2;
+`$WORK/t8/b0.txt` to `b6.txt` (draw bounds of the original's New Game).
+
+Op 55 draws a new growth factor f = 9970 + `$6F` +/- v with v = rand(X) + spread/3.
+The original takes X from the technology record loaded before the redrawn one is loaded;
+the port takes X from the redrawn technology itself. The user wants both,
+to compare them (A/B): the original's rule is the default, the other is a test option.
+
+1. Read the code. Confirm or correct, with `view.py dis` output: where
+   `$F42E` is read for X, where op `11 03` loads the technology, where spread/3 and the
+   trend `q` read their spread; which record is in the buffer at New Game
+   (order of the technologies; X of the first one) and at each of the four events of a
+   quarter end, also after an earlier event in the same quarter; what
+   `rand(0)` does. Compare with the bounds in `b0..b6.txt`. A result that
+   contradicts "X = 20, technology 0, in every quarter-end event" or "X at New Game
+   differs only for t15, t11, t5 and t0 (0, 50, 250, 50)" is not a stop: use what the
+   code and the runs show and report it. Explain the observed pair of `turn.md` section 1
+   (2624 -> 3440, 1418 -> 1007) under the original's rule, or say it does not fit
+   and stop.
+2. Judge whether this is a mistake in the original: does the order of the code
+   (for example, a load placed after the read that needs its value), its other
+   uses of the same buffer, or the effect support it? Is another reading
+   possible (X on purpose from the record in the buffer)? Write facts, reading and
+   confidence apart, with the evidence, and do not claim more than the code
+   shows. It goes into `turn.md` 4.3 step 5 (short, with the formula), one
+   line each in `setup.md` R1 step 6 and `news.md` 2.3 that points there.
+3. Port the original's rule as the default. `drawGrowth` takes both spreads;
+   the state step 5 needs for X is a named value, not a copy of the
+   original's buffer (which technology was loaded last is the rule; write it as such).
+   New Game (`drawGrowthFactors` in `Setup.cpp`) uses the same function.
+4. The option: `SetupGame` field `ownTechnologySpread` (false by default), stored in
+   `PlayMetadata` next to the rule flags, saved, kept by Restart, passed to the
+   settlement state, used at every op 55 draw (New Game and step 5). `NewGame`
+   (the old entry point) gets the default. No save version bump.
+   Both modes make the same number of generator steps in New Game and in step 5.
+5. The form: one tick box as the others (`tickBox`), under a small heading or line
+   that says it is for testing, unchecked by default, with a label such as "Technology
+   growth uses each technology's own spread" (unchecked = as in the original).
+   Choosing a mission does not change it.
+6. New check `checks/q_technology_spread.cpp`: (a) default: at New Game of all 7 missions
+   each technology's factor lies in the bounds of the original's rule, and
+   equals the original's drawn bounds `b0..b6` as embedded constants; at a quarter
+   end's events, with a scripted random source, the bound asked for is that of step
+   1; (b) checked: the bound is the technology's own spread, at New Game and in step 5;
+   (c) same seed, both modes: the same generator state after New Game and after
+   one step 5, and at least one factor differs; (d) save, load and Restart keep the
+   option. In `ui_setup.cpp`: the box is unchecked in a new form, a click sets
+   `SetupGame::ownTechnologySpread`, choosing a mission keeps it.
+7. Expected values that follow from a technology's growth factor or value may
+   change because the default rule changed; one line of reason for each, or
+   one for a group with the same cause. No other expected value changes;
+   `q_seed_roots` passes unchanged.
+8. `port-gaps.md`: row "settlement step 5 technologies and op 55": rewrite the
+   part on the spread (stays `inferred`; T17 replays it) and name the option as a
+   test option by user decision, not a gap. Rows "operand input screens" and
+   "route-count comparison": 38 fields, adding `SetupGame.ownTechnologySpread`
+   (P12 T22). Name the widget's file:line in your commit message.
+
+**Checks:** build all `eos-*` targets; `run-checks.sh cmake-build-debug` (all names);
+`git diff --check`. Report also: the finding of step 2 with its evidence and
+confidence; v's range and the possible trends for a spread-250 and a spread-50 technology in
+both modes. **Commit:** the changed files of `$PORT/{game,state,frontend,checks}`,
+`$KB/notes/{turn,setup,news,port-gaps}.md`; `eos port: technology growth spread as
+in the original, own spread as a test option (P12 T22)`.
 
 ### T9 (sonnet): remove the unused setup commands; every operand has a widget
 
@@ -930,6 +1043,13 @@ definitions only); `$PORT/state/State.{hpp,cpp}`; `$PORT/game/SettlementMapping.
    fix it). Write each other difference into `settlement-known.tsv` with
    `owner` the task of its step: steps 3, 14, 15 T14; 4 T15; 6, 12 T13;
    2, 5, 7-11, 13 T17. Count rows per owner.
+4. (D8) At point `end` of the cases `computer-plan7-m00` and `computer-q1-m00`, and only
+   there, do not compare station bodies (`$8600-$8FFF`, `$F280`): the emulator
+   lost the game's disk writes, so those bytes come from the pristine
+   disk. Put the two cases and the reason in one named list in the code and
+   print a line for each skip; station headers and all else are compared.
+   The importer sets the test option `ownTechnologySpread` to false (T22): the original's
+   rule is the one replayed.
 
 **Checks:** `run-checks.sh cmake-build-debug replay rules`; the counts.
 Stop and report if more than 20 % of the modelled addresses of an
@@ -1103,6 +1223,10 @@ header, `settle_replay.cpp`, `settlement-known.tsv`, `port-gaps.md`;
    them and the port code behind them alone, and name them (long station
    finished; odds held after quarter 64) in the row "original operation
    replay" as deliberate, not as mismatches.
+3. Step 5 (D10): the default rule (`ownTechnologySpread` false) is the
+   original's, so step 5 has no `kept` row: every case must match exactly, or
+   stop and report. The option itself is a test option: name it in the row,
+   not as a difference.
 
 **Checks:** `run-checks.sh cmake-build-debug replay rules flow
 playable-rules`; counts: rows fixed / kept. Stop and report if a fix needs
@@ -1146,13 +1270,16 @@ code outside these step files. **Commit:** the step files changed,
    differ only in self-modified bytes) from `inferred` to `observed`, and
    append `; mission-points.md 6` to their evidence. Change no other row
    (`git diff --stat`: 2 lines in each file).
+3c. (D8) The emulator fault goes into `$KB/notes/storage.md` as a short section at
+   its end (reported by the coordinator, use the text of your facts file):
+   what is lost, which files and captures it touches, and that it is not fixed.
 4. In `turn.md`, add one line under 4.2, 4.3 and 4.4: "Detail and port
    rules: `opponents.md` / `settlement-detail.md` / `mission-points.md`." In
    section 6, mark the bullets those notes answer with "(answered: <note>
    <Q>)".
 
 **Checks:** step 1 result line (9 names); the counts of steps 2-3a.
-**Commit:** `$KB/notes/port-gaps.md`, `$KB/notes/turn.md`,
+**Commit:** `$KB/notes/port-gaps.md`, `$KB/notes/turn.md`, `$KB/notes/storage.md`,
 `$KB/routines.tsv`, `$KB/labels.tsv`; `eos: P12 close
 (P12 T18)`.
 
@@ -1241,6 +1368,8 @@ of Cargoliner and Explorer flights (P12 T19)`.
 * `settle_capture.py`, `launch_capture.py` and `embed_data.py` run twice change nothing.
 * `q_flight_launch` passes: the port's launch quarters, fuel and trapped
   result match every `flight-launch.tsv` row or the row says why not.
+* `q_seed_roots` passes for all 7 missions; `q_technology_spread` covers both
+  modes of the growth spread; the seed and the option have a widget.
 * Three new KB notes and `computer-plans.tsv`, each answer with a command.
 
 ## 6. Not in this phase
@@ -1287,20 +1416,29 @@ Decisions (all made by the user, 2026-12-21):
 * **D7 (T9). Decided (user, 2026-12-21).** The four unused setup commands
   (`ChooseTitle`, `ChooseMission`, `ChooseColor`, `ConfigurePlayer`) and what only
   they use are removed; T9 closes its rows with 36 fields.
+* **D8 (T7's Q1, b). Decided (user, 2026-12-21).** The emulator's lost disk writes
+  (`lib/a2io/disk2.c` stores only on a write to `$C08C`) are not fixed in P12. T12 skips
+  the station bodies at `end` of two cases; T18 records the fault in the KB.
+* **D9 (T8). Decided (user, 2026-12-21).** `SetupGame` has a seed; the app picks a
+  random one (0-65535) per new game, checks send fixed ones, saves and Restart keep
+  it. It is visible and editable on the form, so that one seed can be played in both modes of D10.
+* **D10 (T22). Decided (user, 2026-12-21).** Both rules for op 55's spread are in the
+  port, selected by a tick box on the New Game form for A/B tests. Unchecked (default):
+  the original's rule; replay and seed checks use it. Checked: each technology's own
+  spread.
 * **Q1 a, Q2 a (user, 2026-12-21).** T5, T7 and T19 capture by probe print
   (3.3); T20 ports Search Life's re-roll before T8.
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after waves 2 and 3 were merged (T8 stopped: Q1-Q3 open).
+Updated 2026-12-21, after the user answered Q1-Q3 (D8, D9, D10).
 
 Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e, suite `Success!`;
 wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
 `Success!`; batch B (T9, T7) and wave 3 (T19, T11) merged at 38d5d3e, `run-checks.sh`
 8 passed, suite `Success!`.
-Next: fold the answers to Q1-Q3 into the plan (a new task T21 for Q1; T8's steps
-for Q2; T17's text for Q3), launch T8 again (and T21), then wave 4: T12. If Q1 is
-answered a, T21 is merged before T12 starts.
+Next: launch T8 again (worktree exists, holds an untracked check), merge; then T22
+alone, merge, suite; then wave 4: T12.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1313,11 +1451,12 @@ answered a, T21 is merged before T12 starts.
 | T20 | merged | afb36f0 | `mission-points.md` 6. `Planet::sites` = 14 `SiteEntries` (named fields), now saved. m06: 458 generator steps before `$EE06`, 120 in it, 740 in all. T15 rewrites the stale "not settled" text in the step 4 row |
 | T6 | merged | 11d68ea, 5c65b4e | `Station` is named fields incl. `computer_plan`, `computer_build_step`, `crew`, `SupportTotals`; grid empty = `$64`. Port names go up to 9 characters, the original's field is 6 bytes at `+$00-$05`: T12's importer reads 6, exporter must not need more. The vector check now skips `station-fields`, `settlement-replay`, `settlement-known`, `flight-launch` `.tsv` (coordinator fix) |
 | T9 | merged | 44f07d9 | Four commands, `TitleChoice`, `completeSetup`, `configured_` and two phases removed; 36 fields, all with a widget |
-| T7 | merged | 24fae62, 55a71a3 | 8 cases, 6,088 rows. `computer-q1-m00` uses player 2 (index; slot 64), `computer-q6-m00` player 0 with q65's station (cells switch at quarter 6). Both D6 quirks seen (odds byte `$C8`; 64 modules). `end` of `computer-plan7-m00` and `computer-q1-m00` shows station bodies from the pristine disk (Q1): T12 skips them |
+| T7 | merged | 24fae62, 55a71a3 | 8 cases, 6,088 rows. `computer-q1-m00` uses player 2 (index; slot 64), `computer-q6-m00` player 0 with q65's station (cells switch at quarter 6). Both D6 quirks seen (odds byte `$C8`; 64 modules). `end` of `computer-plan7-m00` and `computer-q1-m00` shows station bodies from the pristine disk (D8): T12 skips them |
 | T19 | merged | 38d5d3e | 8 launch cases, all agree with S7; `flight-m00` 17 points, 621 rows; no block read back from disk |
 | T11 | merged | a705657 | Step files, `runStep`, `SettlementMapping`; no check value changed. `stations` holds every port station, not only named ones (3.7 says named): port New Game stations have no name; an original slot without a name is an unused slot. Steps 3 and 4 hold moved placeholder code, status still `kBlocked` |
-| T8 | stopped: Q2 | - | With `setupGame` and the mission's own flags the port gives the original's generator for all 7 roots, up to the last 2-3 key polls. Seeds m00-m06: 484, 487, 481, 475, 470, 464, 458; positions 627, 635, 630, 618, 618, 616, 738. Root m05 was saved inside the generator (`$A9B9` reads D8, is BB). `$WORK/t8/`; untracked check in `../p12-wt/t8` |
-| T12-T18 | not started | - | Facts files ready for T12, T14, T15 |
+| T8 | relaunch (D9) | - | With `setupGame` and the mission's own flags the port gives the original's generator for all 7 roots, up to the last 2-3 key polls. Seeds m00-m06: 484, 487, 481, 475, 470, 464, 458; positions 627, 635, 630, 618, 618, 616, 738. Root m05 was saved inside the generator (`$A9B9` reads D8, is BB). `$WORK/t8/`; untracked check in `../p12-wt/t8` |
+| T22 | not started | - | |
+| T12-T18 | not started | - | Facts files ready for T12, T14, T15, T18 |
 
 Worktrees: `../p12-wt/t8` (its check file is untracked there). Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
@@ -1325,61 +1464,3 @@ every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
 `$WORK/gapmerge.py <branch>` (row-wise resolution of a `port-gaps.md`
 conflict), `$WORK/suite.sh <name>` (full build, port checks, suite; 8G, -j6),
 `$WORK/t5/` (T5's test probes). At most 3 subagents at once.
-
-### Q1: the emulator loses what a program writes to disk: fix it now?
-What happened: T7's computer player built on modules nobody had placed. New
-Game clears all 128 station bodies on the mission disk, but in the emulator
-the disk stays as it was: 0 of its sectors change (`$WORK/dec.py`, coordinator).
-Evidence: `lib/a2io/disk2.c` `access_switch` case 0xC stores a byte only when
-`$C08C` is written; the game, like standard DOS, stores with `STA $C08D,X` and
-then reads `$C08C,X`. Real hardware shifts out on either access.
-Effect: in-game saves and station blocks 1-15 do not survive in `a2emu`, `a2run`
-and `a2mcp`. In P12 only point `end` of `computer-plan7-m00` and
-`computer-q1-m00` is wrong. Old root states hold left-over modules in station
-rows 0, 1 and 32.
-Options: a) New task T21 (sonnet) before T12: store on any access in write mode,
-with a general test in `tests/`; rebuild `$A2`; recapture, where only those two
-`end` points should change. It changes `lib/`, which rule 2.2 forbids, so it
-needs your approval. Runs of other programs that write to disk can change; the
-suite shows it for its own cases. Existing root states keep row 32's left-overs.
-b) Leave the emulator; T12 skips the station bodies at those two points; T18 records
-the bug in the KB. Nothing else in P12 is lost.
-Recommendation: a. It is a real fault, small, and hits every disk-writing program.
-Answer:
-
-### Q2: the port plays every new game with the same dice: seed it?
-What happened: T8 found that `SetupGame` has no seed and nothing in `app/` or
-`frontend/` sets one, so `rng_seed_` is always 0. Two games with the same setup and
-moves are identical. The original differs by how many key polls pass before
-New Game. T8's check also needs a way to set the seed.
-Evidence: `grep -rn seed decoded/eos/port/{app,frontend}` finds nothing;
-`game/Setup.cpp` `setupGame`; `$WORK/t8/diag.txt` (all 7 roots equal with a seed).
-Options: a) Add `seed` to `SetupGame`; the New Game form sends a random one
-(0-65535), checks send fixed ones. Saves and Restart keep the seed. T8's check
-asserts the 7 roots before the last key polls (the port makes none).
-b) Add the field, but the app keeps sending 0: the check works, every game stays the
-same. c) No change: the check can only use `startNewGame`, which turns all three rule
-flags on and so cannot match m00; row "port seed" stays `inferred`.
-Recommendation: a.
-Answer:
-
-### Q3: technology growth uses the previous technology's spread: copy that?
-What happened: op 55 draws a new growth factor f = 9970 + `$6F` (0-89) +/- v, with v =
-rand(X) + spread/3. The original takes X from the technology loaded before, not from
-the one being redrawn; the port uses the technology's own spread. The number of
-draws is the same.
-Evidence: `$D6E5-$D757` bank 2 of `I00847f99` (`$F42E` is read before `11 03` loads
-the technology); draw bounds in `$WORK/t8/b0..b6.txt`; `news.md` 2.3. Spreads: t0 20,
-t1-t5 50, t6-t11 250, t12-t15 50.
-Effect: in a quarter-end event X is always 20 (technology 0). For a spread-250
-technology v is 83-102 in the original and 83-332 in the port, so the port's
-swings are up to three times larger. Its market news is always "steady" in the
-original, and can also be rise or fall in the port. For spread 50: v 16-35
-against 16-65. At New Game only t15, t11, t5 and t0 get another X (0, 50, 250, 50).
-Options: a) Copy the original: T17 changes step 5 and also the New Game draw in
-`Setup.cpp` (outside its file list today). Growth and news match the original and
-step 5 can be replayed exactly. b) Keep the port's rule as a deliberate difference
-(as D6): livelier markets, more varied news; step 5 then has a `kept` difference in
-every case with an event, and the exit criterion on known rows gets a third reason.
-Recommendation: a. It affects every game's economy, not a rare case.
-Answer:
