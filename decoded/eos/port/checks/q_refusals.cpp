@@ -234,10 +234,10 @@ void check_use() {
   accepted(
       session,
       put(2, 3, 4, UseState::kResearch, 3),
-      "Placed; Did not activate.. Need to place Command and Logistic Mods");
+      "Placed; Did not activate.. Need to place Command and Logistics modules");
   bad(0,
       useOne(0, 40, UseState::kResearch),
-      "Did not activate.. Need to place Command and Logistic Mods");
+      "Did not activate.. Need to place Command and Logistics modules");
 }
 
 // Command at (4,4) and Logistics at (4,6), both Inactive.
@@ -258,8 +258,8 @@ void check_supply() {
   const auto I = UseState::kInactive;
   {
     auto session = core();
-    accepted(session, put(17, 5, 4, R, 1), "Placed; " + needMore("Pwr"));
-    refused(session, app::Intent{useOne(0, 64, R)}, label(session, 0) + needMore("Pwr"));
+    accepted(session, put(17, 5, 4, R, 1), "Placed; " + needMore("Power"));
+    refused(session, app::Intent{useOne(0, 64, R)}, label(session, 0) + needMore("Power"));
     refused(
         session,
         app::Intent{useOne(0, 52, UseState::kCommerce)},
@@ -269,15 +269,15 @@ void check_supply() {
     auto session = core();
     accepted(session, put(2, 4, 3, R, 2), "");
     accepted(session, put(3, 5, 4, R, 1), "");
-    accepted(session, put(17, 6, 4, R, 1), "Placed; " + needMore("GGym"));
-    refused(session, app::Intent{useOne(0, 76, R)}, label(session, 0) + needMore("GGym"));
+    accepted(session, put(17, 6, 4, R, 1), "Placed; " + needMore("Galley & Gym"));
+    refused(session, app::Intent{useOne(0, 76, R)}, label(session, 0) + needMore("Galley & Gym"));
   }
   {
     auto session = core();
     accepted(session, put(2, 4, 3, R, 2), "");
     accepted(session, put(6, 5, 4, R, 1), "");
-    accepted(session, put(17, 3, 4, R, 3), "Placed; " + needMore("Life"));
-    refused(session, app::Intent{useOne(0, 40, R)}, label(session, 0) + needMore("Life"));
+    accepted(session, put(17, 3, 4, R, 3), "Placed; " + needMore("Life Support"));
+    refused(session, app::Intent{useOne(0, 40, R)}, label(session, 0) + needMore("Life Support"));
   }
   auto session = core();
   accepted(session, put(2, 4, 3, R, 2), "");
@@ -290,9 +290,9 @@ void check_supply() {
         app::Intent{useOne(0, cell, I)},
         label(session, 0) + "Did not deactivate.. You need " + field + " modules in the station");
   };
-  cannot(51, "Pwr");
-  cannot(64, "Life");
-  cannot(88, "GGym");
+  cannot(51, "Power");
+  cannot(64, "Life Support");
+  cannot(88, "Galley & Gym");
 }
 
 } // namespace

@@ -207,7 +207,7 @@ void drawPage(const game::Game &game, const std::vector<q::Standing> &rows, Inte
 
 // Modal News, the EOS News screen (op 69, kb/notes/news.md 4): "EOS NEWS" and "Via
 // Satellite", the quarter and item number, From, Topic, the sentence, and Next, Previous
-// (both wrap around) and Exit News. Every string is the disk's (queries/News.hpp). Exit
+// (greyed at the last and the first item) and Exit News. Every string is the disk's (queries/News.hpp). Exit
 // News is shown after Next Quarter too, where the original leaves its 2-cell slot without
 // it: the port's modal needs a way out.
 void drawNewsModal(const game::Game &game, UiState &ui) {
@@ -243,10 +243,10 @@ void drawNewsModal(const game::Game &game, UiState &ui) {
   ImGui::EndChild();
   ImGui::Separator();
 
-  if (imgui::button(labels.next, !pages.empty()))
+  if (imgui::button(labels.next, ui.newsItem + 1 < pages.size()))
     ui.newsItem = q::nextNewsItem(ui.newsItem, pages.size());
   ImGui::SameLine();
-  if (imgui::button(labels.previous, !pages.empty()))
+  if (imgui::button(labels.previous, ui.newsItem > 0))
     ui.newsItem = q::previousNewsItem(ui.newsItem, pages.size());
   ImGui::SameLine();
   if (imgui::button(labels.exit))

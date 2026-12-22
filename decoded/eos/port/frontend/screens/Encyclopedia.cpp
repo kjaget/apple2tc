@@ -144,9 +144,9 @@ void drawClass(const q::ClassCount &cls) {
 void drawModule(const q::ModuleInfo &module) {
   imgui::valueRow("Module", module.name);
   imgui::valueRow("Crew", std::to_string(module.crew));
-  imgui::valueRow("Life", std::to_string(module.life));
-  imgui::valueRow("GGym", std::to_string(module.galleyGym));
-  imgui::valueRow("Pwr", std::to_string(module.power));
+  imgui::valueRow("Life Support", std::to_string(module.life));
+  imgui::valueRow("Galley & Gym", std::to_string(module.galleyGym));
+  imgui::valueRow("Power", std::to_string(module.power));
   imgui::valueRow("Tons", std::to_string(module.tons));
   imgui::valueRow("Price", money(module.price));
   imgui::valueRow("To Operate", money(module.opCost));

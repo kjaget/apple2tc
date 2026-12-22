@@ -8,6 +8,7 @@
 
 #include "../../model/Megacredits.hpp"
 #include "../Game.hpp"
+#include "../finance/ThisQuarter.hpp"
 
 // Read side of the Commerce (op 50) screen. The module list is shared with Research.
 namespace eos::game::queries {
@@ -28,6 +29,9 @@ struct CommerceRow {
   // Modules in commerce: the modules that are not Inactive minus those in Research
   // (activities.md R4: owned now minus in research now). May be 0.
   std::size_t count{};
+  // Count x charge now: the income of this quarter's end if all of it is used.
+  eos::model::Megacredits expectNow{};
+  std::size_t countLast{}; // modules in commerce last quarter
   // The stored use percentage of last quarter (activities.md R4, $8C).
   std::optional<std::uint8_t> usePercent;
   eos::model::Megacredits charge{}; // charge now, the figure the Chrg Up / Dn keys change
@@ -44,5 +48,8 @@ struct CommerceRow {
 // Exactly one row per id of commerceModuleTypes, in that order, also when the player has
 // none.
 [[nodiscard]] std::vector<CommerceRow> commerceRows(const Game &game, std::size_t player);
+
+// The player's income and expenses at the coming quarter end, all modules together.
+[[nodiscard]] finance::ThisQuarterFigures projection(const Game &game, std::size_t player);
 
 } // namespace eos::game::queries

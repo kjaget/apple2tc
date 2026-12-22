@@ -30,6 +30,7 @@ std::vector<CommerceRow> commerceRows(const Game &game, std::size_t player) {
   std::vector<CommerceRow> rows;
   const auto &state = game.state();
   const auto figures = finance::lastQuarter(state, player);
+  const auto now = finance::thisQuarter(state, player);
   for (const auto m : commerceModuleTypes(game, player)) {
     const auto &record = state.players[player];
     const auto &definition = state.module_definitions[m];
@@ -39,6 +40,11 @@ std::vector<CommerceRow> commerceRows(const Game &game, std::size_t player) {
     const std::size_t owned = record.module_count[m];
     const std::size_t research = record.research_count[m - eos::model::Player::kFirstCommerceType];
     row.count = owned > research ? owned - research : 0;
+    row.expectNow = now.expect[m - finance::kFirstFigureModule];
+    const std::size_t ownedLast = record.module_count_prev[m];
+    const std::size_t researchLast =
+        record.research_count_prev[m - eos::model::Player::kFirstCommerceType];
+    row.countLast = ownedLast > researchLast ? ownedLast - researchLast : 0;
     row.usePercent = record.use_percent[m - eos::model::Player::kFirstCommerceType];
     row.charge = record.charge[m - eos::model::Player::kFirstCommerceType];
     row.chargedLast = record.charge_last_quarter[m - eos::model::Player::kFirstCommerceType];
@@ -52,6 +58,10 @@ std::vector<CommerceRow> commerceRows(const Game &game, std::size_t player) {
     rows.push_back(std::move(row));
   }
   return rows;
+}
+
+finance::ThisQuarterFigures projection(const Game &game, std::size_t player) {
+  return finance::thisQuarter(game.state(), player);
 }
 
 } // namespace eos::game::queries

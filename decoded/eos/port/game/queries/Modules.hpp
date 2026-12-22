@@ -37,6 +37,17 @@ enum class ModuleGroup : std::uint8_t {
 // The name of a module type; empty for a module id outside the definitions.
 [[nodiscard]] std::string moduleName(const Game &game, std::size_t module);
 
+// The technology a module type needs (record bytes +$18 to +$1A; the manual's Tech Needed).
+struct TechnologyNeed {
+  std::size_t activity{}; // the technology record, 0-15: the activity to research
+  std::string name;
+  char letter{};
+  std::uint8_t number{};
+  // The player's level in the activity now.
+  char levelLetter{};
+  std::uint8_t levelProgress{};
+};
+
 struct ModuleInfo {
   std::size_t id{};
   std::string name;
@@ -45,6 +56,7 @@ struct ModuleInfo {
   // $FF) or the player's level letter and number reach the module's. Op 37 lists
   // modules 0 to 38 only (construction.md R3), so module 39 (Probe) is never available.
   bool available{};
+  std::optional<TechnologyNeed> need; // empty when no technology is needed
   eos::model::Megacredits price{};
   eos::model::Megacredits opCost{}; // the module's operating cost now
   eos::model::Megacredits baseCharge{};

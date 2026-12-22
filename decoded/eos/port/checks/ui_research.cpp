@@ -14,6 +14,7 @@
 #include "../frontend/screens/Research.hpp"
 #include "../frontend/screens/ActivityFocus.hpp"
 #include "../game/queries/Activities.hpp"
+#include "../game/queries/Modules.hpp"
 #include "../game/queries/Research.hpp"
 #include "Require.hpp"
 
@@ -326,6 +327,22 @@ int main() {
     EOS_REQUIRE(enhMin.y >= nameMin.y && enhMin.y < nameMax.y);
     EOS_REQUIRE(brkMin.y >= nameMin.y && brkMin.y < nameMax.y);
     EOS_REQUIRE(brkMin.x > enhMax.x && enhMin.x > nameMax.x);
+  }
+
+  // The modules of every activity stand one per line, inside the display.
+  {
+    Fixture f(720);
+    for (const auto &a : q::activities(f.game(), 0)) {
+      f.ui.activity = a.index;
+      f.frames(2);
+      float above = 0.0f;
+      for (const auto id : a.modules) {
+        ImVec2 lo, hi;
+        EOS_REQUIRE(f.headless.bounds("- " + q::moduleName(f.game(), id), lo, hi));
+        EOS_REQUIRE(lo.y >= above && hi.x <= 1280.0f);
+        above = hi.y;
+      }
+    }
   }
 
   // Sponsored: "No" in every row at the start; "Yes" once the player sponsors a technology

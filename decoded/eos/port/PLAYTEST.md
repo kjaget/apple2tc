@@ -27,19 +27,25 @@ and where.
    rotation 0 a module two tiles tall runs up from it, and R turns it a quarter
    turn clockwise about that cell. A module is accepted only where one of its
    connection points meets one of the station on the facing edge.
+   For a module that needs a technology, the inspector shows Needs (activity and level) and
+   your level; hovering a greyed name in the module list shows the same.
 8. F2 Balance: the balance sheet shows the current cash, savings and loans, and
    updates after a turn. A bad amount in a money field (two decimals, a minus sign, more than
    the limit) gets a red outline and a red message beside the row, and its button is greyed;
-   the text stays until you change it, and Esc brings back the last good amount.
-9. F3 Commerce: the Advertise action updates the screen and the balance. A price typed in the Price column applies on Enter or on a click elsewhere; the four buttons beside it step it; a bad price is red.
-10. F4 Research: research projects can be chosen and the progress updates.
+   the text stays until you change it, and Esc brings back the last good amount. After an action its
+   field is 0.0 again.
+9. F3 Commerce: the table has two groups, "This quarter" (modules, price, cost to operate, and
+   Expected = modules x price at 100% use) and "Last quarter's results". The Projected This Quarter
+   pane, right of the table, sets all expenses against the total income at 100% use and at last
+   quarter's use, and follows a change of price or of a module's use at once. With Ads on, the Advertising pane at the bottom right lists the ads for the selected activity, and Advertise updates the screen and the balance. The modules of the activity are listed one per line. A price typed in the Price column applies on Enter or on a click elsewhere; the four buttons beside it step it; a bad price is red.
+10. F4 Research: research projects can be chosen and the progress updates. The modules of the activity are listed one per line.
 11. F5 Probes: the launch modal opens, lists the probe options, and launches a
     probe.
 12. F6 Standings: the standings table shows all players. When a mission ends the game goes to this
     page, which then starts with the result: the winner and the margin, a ranking with each player's
     gap to the first, and Restart mission and Title. The other tabs can still be opened.
 13. F7 Shuttles: the shuttle list shows shuttles and their state.
-14. New Station modal: it places a new station and closes.
+14. New Station modal: Launch places a new station and closes it.
 15. Encyclopedia modal: the search box finds an entry and shows its text.
 16. Save through the dialog: Save opens the file dialog, a name without a suffix
     gets `.eos`, and the file is written.
@@ -50,11 +56,11 @@ and where.
     Standings.
 19. Money field, typed and not sent: in a Balance Sheet field type an amount and do not press
     its button: cash, savings and loans do not change. Press the button, without Enter: the
-    amount is applied once, the balances above change by it, and the field keeps the amount.
+    amount is applied once, the balances above change by it, and the field goes back to 0.0.
 20. Commerce price, typed and not sent: type a price in the Price column, do not press Enter or
     click elsewhere, then press one of the step buttons: the step counts from the typed price,
     and the price shown is the typed price plus or minus the step.
-21. Income figures: on F2 Balance and F3 Commerce, the "Last quarter" figures show a value
+21. Income figures: on F2 Balance and F3 Commerce, the last quarter's figures show a value
     wherever the original shows one; no row or column shows "--" for a figure the original
     shows. Last quarter's expenses never show below 0.
 22. Modal over a page: open a modal (for example Encyclopedia or the New Station modal) while
@@ -63,3 +69,4 @@ and where.
 23. Two-player win: start a two-player game (two Human players, or a Human and a computer
     player), play to the end of a mission that a player wins: Standings names one
     winner, the player who reached the mission's goals and leads in the points (both on a tie).
+24. EOS News: Previous is greyed on the first item and Next on the last.

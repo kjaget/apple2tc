@@ -339,13 +339,15 @@ std::vector<NewsPage> newsPages(const Game &game) {
 }
 
 std::size_t nextNewsItem(std::size_t index, std::size_t count) noexcept {
-  return count == 0 || index + 1 >= count ? 0 : index + 1;
+  if (count == 0)
+    return 0;
+  return index + 1 >= count ? count - 1 : index + 1;
 }
 
 std::size_t previousNewsItem(std::size_t index, std::size_t count) noexcept {
   if (count == 0)
     return 0;
-  return index == 0 || index >= count ? count - 1 : index - 1;
+  return index == 0 ? 0 : std::min(index, count) - 1;
 }
 
 } // namespace eos::game::queries

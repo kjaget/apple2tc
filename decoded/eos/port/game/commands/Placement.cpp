@@ -125,7 +125,8 @@ bool commands::technologyAvailable(const GameState &state, std::size_t player, s
 // The refusal texts are op 48's: "Did not " + verb ($6E: 2 activate, 3 deactivate) and the
 // lines of table $DE5A for the reason $6D (construction.md section 4: 3 "Need to place
 // Command and Logistic Mods", 6-8 "You need more Life/GGym/Pwr modules to activate it",
-// 9-11 "You need Life/GGym/Pwr modules in the station"; strings.tsv d1 0A 0E C9).
+// 9-11 "You need Life/GGym/Pwr modules in the station"; strings.tsv d1 0A 0E C9). The port
+// spells the abbreviations out (user, 2026-12-22).
 CommandCheck Game::checkChangeUse(const ChangeUse &action) const {
   if (!isPlayerTurn(action.player))
     return refuse(kNotYourTurn);
@@ -147,11 +148,11 @@ CommandCheck Game::checkChangeUse(const ChangeUse &action) const {
   case construction::ConstructionError::kNone:
     return {};
   case construction::ConstructionError::kInactiveSupport:
-    return refuse(verb + "Need to place Command and Logistic Mods");
+    return refuse(verb + "Need to place Command and Logistics modules");
   case construction::ConstructionError::kInsufficientSupply: {
-    const char *field = result.field == construction::SupportField::kPower ? "Pwr"
-        : result.field == construction::SupportField::kGalleyGym           ? "GGym"
-                                                                           : "Life";
+    const char *field = result.field == construction::SupportField::kPower ? "Power"
+        : result.field == construction::SupportField::kGalleyGym           ? "Galley & Gym"
+                                                                           : "Life Support";
     return refuse(
         verb +
         (activate ? std::string("You need more ") + field + " modules to activate it"

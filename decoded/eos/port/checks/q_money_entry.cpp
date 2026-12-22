@@ -94,12 +94,16 @@ int main() {
   untouched.restore();
   EOS_REQUIRE(untouched.text() == "0.0" && neutral(view(untouched)));
 
-  // Sent, then over the limit: disabled, not red, until the next edit.
+  // Sent: 0.0 again, disabled and not red until the next edit; Esc does not bring the sent
+  // amount back.
   auto sent = typed("50");
   sent.setActive(false);
   EOS_REQUIRE(view(sent).valid);
   sent.sent();
-  EOS_REQUIRE(neutral(sent.judge({false, kOver})));
+  EOS_REQUIRE(sent.text() == "0.0" && sent.amount().ticks() == 0 && !sent.edited());
+  EOS_REQUIRE(neutral(view(sent)));
+  sent.restore();
+  EOS_REQUIRE(sent.text() == "0.0");
   sent.type("500");
   EOS_REQUIRE(red(view(sent), kOver));
 
@@ -142,5 +146,9 @@ int main() {
   EOS_REQUIRE(shown.text() == "5" && shown.edited() && shown.judge({}).valid);
   shown.restore();
   EOS_REQUIRE(shown.text() == "4.0" && !shown.edited());
+  // A price that was sent stays in the field.
+  shown.type("6.5");
+  shown.sent();
+  EOS_REQUIRE(shown.text() == "6.5" && !shown.edited());
   return 0;
 }

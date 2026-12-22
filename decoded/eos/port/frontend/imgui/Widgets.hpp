@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "../MoneyEntry.hpp"
 #include "imgui.h"
@@ -53,10 +54,16 @@ int matrix4x4(const std::array<MatrixCell, 16> &cells, int selected);
 // a highlight background. The row is recorded as "<label>##markedRow".
 void markTableRow(const std::string &label, bool marked);
 
-// The two header rows of a table, instead of TableHeadersRow: the columns' names below and,
-// above columns `first` to `last`, the one text `group`. A name is recorded as
-// "<name>##header" with the room its column has for it.
-void groupedHeaders(const std::string &group, int first, int last);
+// A text over the names of a table's columns `first` to `last`.
+struct HeaderGroup {
+  std::string text;
+  int first;
+  int last;
+};
+// The two header rows of a table, instead of TableHeadersRow: the columns' names below and
+// the groups' texts above. A name is recorded as "<name>##header" with the room its column
+// has for it; what follows a "##" in the name itself is not drawn.
+void groupedHeaders(const std::vector<HeaderGroup> &groups);
 
 // The text field of a money amount. Typing and focus go to `entry`; Esc in the field gives it
 // its last good text again. Without `showLabel` no name is drawn beside the field.

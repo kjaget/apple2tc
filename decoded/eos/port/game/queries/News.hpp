@@ -55,8 +55,9 @@ struct NewsPage {
 // settlement (news.md 4.4: a type >= $20 in item 1 is an empty queue).
 [[nodiscard]] std::vector<NewsPage> newsPages(const Game &game);
 
-// Next and Previous (news.md 4.3): past the last item back to the first, before the first
-// to the last. `index` is 0-based; with no items both return 0.
+// Next and Previous: they stop at the last and at the first item. The original goes round
+// (news.md 4.3); the port stops on purpose (user, 2026-12-22). `index` is 0-based; with no
+// items both return 0.
 [[nodiscard]] std::size_t nextNewsItem(std::size_t index, std::size_t count) noexcept;
 [[nodiscard]] std::size_t previousNewsItem(std::size_t index, std::size_t count) noexcept;
 

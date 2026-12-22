@@ -469,10 +469,12 @@ void check_sentences() {
       station[0].size() > 14 && station[0].substr(station[0].size() - 14) == " has reported.");
   EOS_REQUIRE(station[1].rfind("NullMercury (25.0 mission points)", 0) == 0);
 
-  // Next and Previous wrap around (news.md 4.3).
-  EOS_REQUIRE(q::nextNewsItem(0, 3) == 1 && q::nextNewsItem(2, 3) == 0);
-  EOS_REQUIRE(q::previousNewsItem(0, 3) == 2 && q::previousNewsItem(2, 3) == 1);
+  // Next and Previous stop at the ends (the original goes round, news.md 4.3).
+  EOS_REQUIRE(q::nextNewsItem(0, 3) == 1 && q::nextNewsItem(2, 3) == 2);
+  EOS_REQUIRE(q::previousNewsItem(0, 3) == 0 && q::previousNewsItem(2, 3) == 1);
   EOS_REQUIRE(q::nextNewsItem(0, 1) == 0 && q::previousNewsItem(0, 1) == 0);
+  EOS_REQUIRE(q::nextNewsItem(0, 0) == 0 && q::previousNewsItem(0, 0) == 0);
+  EOS_REQUIRE(q::nextNewsItem(9, 3) == 2 && q::previousNewsItem(9, 3) == 2);
   // An empty queue (before the first settlement: a type >= $20 in item 1) has no page.
   edit(controller, [&](eos::state::GameState &state) {
     state.news[0].opaque = {0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00};

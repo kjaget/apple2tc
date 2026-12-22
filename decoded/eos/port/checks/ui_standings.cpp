@@ -224,7 +224,7 @@ int main() {
 
   // EOS News (kb/notes/news.md 4): Next Quarter opens it at item 1 over any tab with the
   // disk's labels, the quarter and item number, From, Topic and the sentence; Next and
-  // Previous wrap around; Exit News closes it.
+  // Previous stop at the ends, greyed; Exit News closes it.
   {
     Fixture f(0);
     f.ui.tab = fe::Tab::Stations;
@@ -250,13 +250,18 @@ int main() {
     // Quarter 2 after the first Next Quarter: "Summer 1996 - 1".
     EOS_REQUIRE(pages[0].quarter == "Summer 1996 - 1");
     EOS_REQUIRE(shown(0));
+    EOS_REQUIRE(!f.headless.click(labels.previous));
     EOS_REQUIRE(f.click(labels.next));
     EOS_REQUIRE(f.ui.newsItem == 1 && shown(1));
     EOS_REQUIRE(f.click(labels.previous));
-    EOS_REQUIRE(f.click(labels.previous));
-    EOS_REQUIRE(f.ui.newsItem == pages.size() - 1 && shown(pages.size() - 1));
-    EOS_REQUIRE(f.click(labels.next));
     EOS_REQUIRE(f.ui.newsItem == 0 && shown(0));
+    EOS_REQUIRE(!f.headless.click(labels.previous));
+    for (std::size_t i = 1; i < pages.size(); ++i)
+      EOS_REQUIRE(f.click(labels.next));
+    EOS_REQUIRE(f.ui.newsItem == pages.size() - 1 && shown(pages.size() - 1));
+    EOS_REQUIRE(!f.headless.click(labels.next));
+    EOS_REQUIRE(f.click(labels.previous));
+    EOS_REQUIRE(f.ui.newsItem == pages.size() - 2);
     EOS_REQUIRE(!f.headless.drawn("Restart mission"));
     EOS_REQUIRE(f.click(labels.exit));
     EOS_REQUIRE(f.ui.modal == fe::Modal::None);

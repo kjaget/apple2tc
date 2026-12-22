@@ -97,6 +97,12 @@ void MoneyEntry::preset(eos::model::Megacredits value) {
   edited_ = false;
 }
 
+void MoneyEntry::sent() {
+  if (kind_ == Kind::kAmount)
+    text_ = good_ = formatMoney(0);
+  edited_ = false;
+}
+
 void MoneyEntry::restore() {
   text_ = good_;
   edited_ = false;

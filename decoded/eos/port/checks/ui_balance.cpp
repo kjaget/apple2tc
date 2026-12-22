@@ -229,6 +229,8 @@ int main() {
   const auto afterDeposit = q::bank(f.game(), 0);
   EOS_REQUIRE(afterDeposit.savings.ticks() == before.savings.ticks() + deposit);
   EOS_REQUIRE(afterDeposit.cash.ticks() + deposit == before.cash.ticks());
+  // The field is 0.0 again, so a second press does nothing.
+  EOS_REQUIRE(f.ui.deposit.text() == "0.0" && !f.headless.click("Deposit"));
 
   // Borrow 10.0 (100 ticks), then Make Loan: loans grow by 10.0.
   EOS_REQUIRE(afterDeposit.loanRoom.ticks() >= 100);
@@ -246,6 +248,7 @@ int main() {
   EOS_REQUIRE(f.click("Make Loan"));
   const auto typedLoan = q::bank(f.game(), 0);
   EOS_REQUIRE(typedLoan.loans.ticks() == afterLoan.loans.ticks() + 125);
+  EOS_REQUIRE(f.ui.borrow.text() == "0.0" && !f.headless.click("Make Loan"));
 
   EOS_REQUIRE(typedLoan.cash.ticks() >= 125);
   EOS_REQUIRE(f.click("Amount##tradecash"));
@@ -253,6 +256,7 @@ int main() {
   EOS_REQUIRE(f.ui.tradeCash.amount().ticks() == 125);
   EOS_REQUIRE(f.click("Trade Cash"));
   EOS_REQUIRE(q::bank(f.game(), 0).cash.ticks() + 125 == typedLoan.cash.ticks());
+  EOS_REQUIRE(f.ui.tradeCash.text() == "0.0" && !f.headless.click("Trade Cash"));
 
   // A bad amount: the outline and the message at once, a disabled button, no intent.
   const auto untouched = q::bank(f.game(), 0);
@@ -295,7 +299,7 @@ int main() {
   EOS_REQUIRE(f.headless.drawn("The amount is more than your cash on hand."));
   EOS_REQUIRE(!f.headless.click("Trade Cash"));
 
-  // Deposit of Max leaves no cash: the sent amount no longer fits, yet is not red.
+  // Deposit of Max leaves no cash; the field is 0.0 and not red.
   EOS_REQUIRE(f.click("Max##deposit"));
   EOS_REQUIRE(f.click("Deposit"));
   EOS_REQUIRE(q::bank(f.game(), 0).cash.ticks() == 0);

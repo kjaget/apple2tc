@@ -20,6 +20,7 @@
 #include "../art/ModuleArt.hpp"
 #include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
+#include "ActivityPanel.hpp"
 #include "StationPanel.hpp"
 #include "imgui.h"
 
@@ -149,7 +150,7 @@ void drawStationList(
     const game::Game &game, UiState &ui, Intents &out, const std::vector<q::StationInfo> &list) {
   if (imgui::button("New Station"))
     ui.modal = Modal::NewStation;
-  imgui::text("Life, GGym, Pwr: used / total   (right click a name to rename)");
+  imgui::text("Used / total   (right click a name to rename)");
   ImGui::BeginChild("##stationlist", ImVec2(0.0f, -150.0f), ImGuiChildFlags_Borders);
   for (const auto &info : list) {
     const std::string label = app::stationLabel(game, info.index) + "  " + info.className +
@@ -172,11 +173,11 @@ void drawStationList(
         info.planetName.c_str(),
         info.complete ? "  complete" : "");
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    // Two lines: the full names do not fit the list on one.
+    imgui::text(supportText("Life Support", info.life) + "   " + supportText("Power", info.power));
     imgui::text(
-        supportText("Life", info.life) + "   " + supportText("GGym", info.galleyGym) + "   " +
-        supportText("Pwr", info.power));
+        supportText("Galley & Gym", info.galleyGym) + "   Crew " + std::to_string(info.crew));
     ImGui::PopStyleColor();
-    ImGui::TextDisabled("Crew %zu", info.crew);
     ImGui::Unindent();
   }
   drawRenamePopup(ui, out);
@@ -563,6 +564,11 @@ void drawShiftButtons(const game::Game &game, UiState &ui, Intents &out) {
   }
 }
 
+// The technology a module needs: "Energy A 50".
+std::string needText(const q::TechnologyNeed &need) {
+  return need.name + " " + levelText(need.letter, need.number);
+}
+
 void drawPalette(const std::vector<q::ModuleInfo> &modules, UiState &ui) {
   for (int g = 0; g <= static_cast<int>(q::ModuleGroup::kOther); ++g) {
     const auto group = static_cast<q::ModuleGroup>(g);
@@ -597,9 +603,11 @@ void drawPalette(const std::vector<q::ModuleInfo> &modules, UiState &ui) {
         ui.module = info->id;
       if (!info->available) {
         ImGui::PopStyleColor();
-        // The module's prerequisite (technology, letter, number) is not in ModuleInfo.
-        if (ImGui::IsItemHovered())
-          ImGui::SetTooltip("Technology level not reached");
+        if (info->need && ImGui::IsItemHovered())
+          ImGui::SetTooltip(
+              "Needs %s (your level: %s)",
+              needText(*info->need).c_str(),
+              levelText(info->need->levelLetter, info->need->levelProgress).c_str());
       }
     }
   }
@@ -683,19 +691,21 @@ void drawInspector(
   const auto &info = modules[*ui.module];
   ImGui::TextUnformatted(info.name.c_str());
   ImGui::TextDisabled(
-      "Crew %u  Life %d  GGym %d  Pwr %d  Tons %u",
-      static_cast<unsigned>(info.crew),
+      "Crew %u   Tons %u", static_cast<unsigned>(info.crew), static_cast<unsigned>(info.tons));
+  ImGui::TextDisabled(
+      "Life Support %d   Galley & Gym %d   Power %d",
       static_cast<int>(info.life),
       static_cast<int>(info.galleyGym),
-      static_cast<int>(info.power),
-      static_cast<unsigned>(info.tons));
+      static_cast<int>(info.power));
   imgui::valueRow("Buy", money(info.price));
   imgui::valueRow("To Operate", money(info.opCost));
   imgui::valueRow("Base Charge", money(info.baseCharge));
   imgui::valueRow("Ready on shuttles", std::to_string(info.readyStock));
   ImGui::TextDisabled(info.readyStock > 0 ? "Place from shuttle stock" : "Placing buys the module");
-  if (!info.available)
-    imgui::notPorted("Needs");
+  if (info.need) {
+    imgui::valueRow("Needs", needText(*info.need));
+    imgui::valueRow("Your level", levelText(info.need->levelLetter, info.need->levelProgress));
+  }
   imgui::text(std::string("Rotation ") + rotationName(ui.rotation));
   drawFootprintPreview(game, ui);
   drawPlaceAs(ui, info.id);
@@ -774,7 +784,7 @@ void drawNewStationModal(const game::Game &game, UiState &ui, Intents &out) {
       chosenAllowed = true;
   }
   ImGui::SetCursorPosY(ImGui::GetWindowHeight() - 36.0f);
-  if (imgui::button("Open", offer.canOpen && chosenAllowed)) {
+  if (imgui::button("Launch##newStation", offer.canOpen && chosenAllowed)) {
     add(out, Intent{newStation(ui.player, ui.newStationPlanet, ui.newStationBody)});
     ui.modal = Modal::None;
   }

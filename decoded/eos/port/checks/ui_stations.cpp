@@ -288,14 +288,14 @@ void check_support_activation_reason() {
   EOS_REQUIRE(f.click("cell:76"));
   EOS_REQUIRE(q::grid(f.game(), 0)[power].module == 2);
   EOS_REQUIRE(q::grid(f.game(), 0)[power].use == UseState::kInactive);
-  EOS_REQUIRE(f.ui.status == "Placed; Did not activate.. Need to place Command and Logistic Mods");
+  EOS_REQUIRE(f.ui.status == "Placed; Did not activate.. Need to place Command and Logistics modules");
   EOS_REQUIRE(f.click("cell:" + std::to_string(power)));
   EOS_REQUIRE(f.headless.drawn("Placed, Inactive"));
   EOS_REQUIRE(f.headless.drawn("Support:") && !f.headless.drawn("Commerce:"));
   EOS_REQUIRE(f.click("This module##pane:0"));
   EOS_REQUIRE(
       f.ui.status ==
-      "Not changed on E 100: Did not activate.. Need to place Command and Logistic Mods");
+      "Not changed on E 100: Did not activate.. Need to place Command and Logistics modules");
   // With the Command and Logistics placed the same choice turns it on and shows Support.
   f.command(place(0, 8, 5, 3, 0)); // Long Connector (5,3), down to the Station Power
   f.command(place(0, 0, 5, 1, 0)); // Command
@@ -608,6 +608,26 @@ void check_no_use_modules_just_placed() {
   EOS_REQUIRE(!f.headless.drawn("This module##pane:0") && !f.headless.drawn("Place as:"));
 }
 
+// The inspector names the technology a module needs, reached or not; a module with no need
+// has no such row.
+void check_needs() {
+  Fixture f(0);
+  const auto modules = q::catalogue(f.game(), 0);
+  for (const bool reached : {false, true}) {
+    f.edit([&](auto &state) {
+      state.technologies[0].level_progress[0] = static_cast<std::uint8_t>(reached ? 50 : 0);
+    });
+    f.ui.module = 10; // Energy Platform: Energy A 50
+    f.frames(2);
+    EOS_REQUIRE(q::catalogue(f.game(), 0)[10].available == reached);
+    EOS_REQUIRE(f.headless.drawn("Needs") && f.headless.drawn("Your level"));
+  }
+  f.ui.module = 9; // Solar Collector
+  f.frames(2);
+  EOS_REQUIRE(!modules[9].need);
+  EOS_REQUIRE(!f.headless.drawn("Needs") && !f.headless.drawn("Your level"));
+}
+
 // checkPlaceModule (the preview's tint) against the action itself: every cell and rotation, on
 // a station with free and blocked places, with and without the cash.
 void check_place_check_matches_action() {
@@ -649,21 +669,21 @@ void check_new_station_modal() {
   EOS_REQUIRE(f.click("New Station"));
   EOS_REQUIRE(f.ui.modal == fe::Modal::NewStation);
   EOS_REQUIRE(f.headless.drawn("Mars / Phobos") && f.headless.drawn("Earth / Low Earth"));
-  EOS_REQUIRE(f.headless.drawn("Open"));
+  EOS_REQUIRE(f.headless.drawn("Launch##newStation"));
   // A greyed location changes nothing.
   f.click("Mars / Phobos");
   EOS_REQUIRE(f.ui.newStationPlanet == 2 && f.ui.newStationBody == 0);
   EOS_REQUIRE(q::stations(f.game(), 0).size() == before);
   EOS_REQUIRE(f.click("Earth / Low Earth"));
-  EOS_REQUIRE(f.click("Open"));
+  EOS_REQUIRE(f.click("Launch##newStation"));
   EOS_REQUIRE(f.ui.modal == fe::Modal::None && f.ui.status.empty());
   const auto stations = q::stations(f.game(), 0);
   EOS_REQUIRE(stations.size() == before + 1);
   EOS_REQUIRE(stations.back().planet == 2 && stations.back().body == 0);
   EOS_REQUIRE(stations.back().location == "Low Earth");
-  // The permit is spent: Open is disabled with the reason.
+  // The permit is spent: Launch is disabled with the reason.
   EOS_REQUIRE(f.click("New Station"));
-  EOS_REQUIRE(!f.headless.click("Open"));
+  EOS_REQUIRE(!f.headless.click("Launch##newStation"));
   EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
 }
 
@@ -852,11 +872,11 @@ void check_support_used_over_total() {
   const auto text = [](const char *name, const q::SupportLine &line) {
     return std::string(name) + " " + std::to_string(line.use) + " / " + std::to_string(line.have);
   };
-  const std::string expected = text("Life", info.life) + "   " + text("GGym", info.galleyGym) +
-      "   " + text("Pwr", info.power);
   f.frames(2);
-  EOS_REQUIRE(f.headless.drawn(expected));
-  EOS_REQUIRE(f.headless.drawn("Life, GGym, Pwr: used / total   (right click a name to rename)"));
+  EOS_REQUIRE(f.headless.drawn(text("Life Support", info.life) + "   " + text("Power", info.power)));
+  EOS_REQUIRE(f.headless.drawn(
+      text("Galley & Gym", info.galleyGym) + "   Crew " + std::to_string(info.crew)));
+  EOS_REQUIRE(f.headless.drawn("Used / total   (right click a name to rename)"));
 }
 
 std::string listLabel(Fixture &f, std::size_t station) {
@@ -961,6 +981,7 @@ int main() {
   check_preview_off_grid();
   check_place_check_matches_action();
   check_no_use_modules_just_placed();
+  check_needs();
   check_new_station_modal();
   check_use_scopes();
   check_shift();

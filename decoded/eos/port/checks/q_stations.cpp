@@ -230,6 +230,19 @@ void check_modules_and_activities() {
   EOS_REQUIRE(modules[38].group == q::ModuleGroup::kCore);
   EOS_REQUIRE(modules[27].group == q::ModuleGroup::kOther);
   EOS_REQUIRE(!modules[39].available);
+  // The technology needed (record +$18..+$1A) and the player's level in it.
+  EOS_REQUIRE(!modules[0].need && !modules[9].need && !modules[39].need);
+  EOS_REQUIRE(modules[10].need && modules[10].need->activity == 0);
+  EOS_REQUIRE(modules[10].need->letter == 'A' && modules[10].need->number == 50);
+  EOS_REQUIRE(
+      modules[10].need->levelProgress == game.state().technologies[0].level_progress[0]);
+  std::size_t needing = 0;
+  for (const auto &m : modules) {
+    needing += m.need ? 1 : 0;
+    if (m.id <= 38 && !m.need)
+      EOS_REQUIRE(m.available);
+  }
+  EOS_REQUIRE(needing == 21); // structs.tsv tech_index: 21 of the 40 records
   EOS_REQUIRE(modules[3].life == 4 && modules[3].power == -5);
 
   const auto acts = q::activities(game, 0);
@@ -578,7 +591,7 @@ void check_use_scopes_rules() {
   // Op 48's texts: Life A needs power first.
   auto check = game.checkChangeUse(useOn(0, 51, UseState::kResearch, false));
   EOS_REQUIRE(!check.allowed);
-  EOS_REQUIRE(check.reason == "Did not activate.. You need more Pwr modules to activate it");
+  EOS_REQUIRE(check.reason == "Did not activate.. You need more Power modules to activate it");
   EOS_REQUIRE(controller.process(Command{useOn(0, 76, UseState::kResearch, false)}));
   // Support scope "station": both Life A on, nothing else changes.
   before = anchorUses(game, 0);
@@ -589,7 +602,7 @@ void check_use_scopes_rules() {
   // Taking the power away now would leave Life A short.
   check = game.checkChangeUse(useOn(0, 76, UseState::kInactive, false));
   EOS_REQUIRE(!check.allowed);
-  EOS_REQUIRE(check.reason == "Did not deactivate.. You need Pwr modules in the station");
+  EOS_REQUIRE(check.reason == "Did not deactivate.. You need Power modules in the station");
 
   // Station B with its own Weather Center, support on.
   EOS_REQUIRE(controller.process(Command{eos::game::NewStation{0, 2, 0}}));
@@ -646,7 +659,7 @@ void check_place_with_use() {
   EOS_REQUIRE(q::grid(game, 0)[76].use == UseState::kInactive);
   const auto check = game.checkChangeUse(useOn(0, 76, UseState::kResearch, false));
   EOS_REQUIRE(!check.allowed);
-  EOS_REQUIRE(check.reason == "Did not activate.. Need to place Command and Logistic Mods");
+  EOS_REQUIRE(check.reason == "Did not activate.. Need to place Command and Logistics modules");
 
   auto other = missionZero();
   const auto &game2 = other.game();

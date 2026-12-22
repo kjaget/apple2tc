@@ -91,7 +91,7 @@ void drawResearchTable(
     ImGui::TableSetColumnIndex(7);
     imgui::text(row.sponsored ? "Yes" : "No");
   };
-  drawModuleTable("##researchTable", 8, ui, rows, focus, setupColumns, drawCells, {4, 5});
+  drawModuleTable("##researchTable", 8, ui, rows, focus, setupColumns, drawCells, {{"Last quarter", 4, 5}});
 }
 
 } // namespace

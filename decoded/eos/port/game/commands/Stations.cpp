@@ -69,7 +69,8 @@ std::size_t Game::newStationPermits(std::size_t player) const {
 }
 
 // Original texts: construction.md R1 ("Pay loan and have 250$ for new station", "You need
-// more TransBases for new stations"). The slot text is port text.
+// more TransBases for new stations", whose class name the port spells out). The slot text is
+// port text.
 CommandCheck Game::checkNewStation(const NewStation &command) const {
   if (!isPlayerTurn(command.player))
     return refuse(kNotYourTurn);
@@ -84,7 +85,7 @@ CommandCheck Game::checkNewStation(const NewStation &command) const {
     if (player.loans.ticks() != 0 || player.cash < licence)
       return refuse("Pay loan and have 250$ for new station");
     if (newStationPermits(command.player) == 0)
-      return refuse("You need more TransBases for new stations");
+      return refuse("You need more Transportation Bases for new stations");
   }
   if (!newStationLocationAllowed(command.planet, command.body))
     return refuse(kNewStationPlaceText);
@@ -368,7 +369,8 @@ DeliveryPlan planDelivery(const GameState &state, bool turn, const Deliver &comm
     if (player.ready_stock[module] == 0)
       plan.check = refuse(kNoStock);
   } else if (!player.cash.checked_subtract(price)) {
-    plan.check = refuse("To buy, you need " + price.format() + " COH " + player.cash.format());
+    plan.check = refuse(
+        "To buy, you need " + price.format() + " mcr; cash on hand is " + player.cash.format());
   }
   plan.target = *open;
   return plan;

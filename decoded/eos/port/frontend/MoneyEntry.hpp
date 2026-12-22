@@ -55,10 +55,9 @@ public:
   [[nodiscard]] bool edited() const noexcept {
     return edited_;
   }
-  // The action button sent amount().
-  void sent() noexcept {
-    edited_ = false;
-  }
+  // The action button sent amount(): an amount field goes back to 0.0, so a second press
+  // cannot repeat the action. A price field keeps its text, which is the charge now.
+  void sent();
   // Esc: the last good text again.
   void restore();
 

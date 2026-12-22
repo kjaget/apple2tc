@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "../app/GameSession.hpp"
@@ -12,11 +13,13 @@
 #include "../frontend/UiState.hpp"
 #include "../frontend/host/Frame.hpp"
 #include "../frontend/imgui/Headless.hpp"
+#include "../frontend/imgui/Layout.hpp"
 #include "../frontend/screens/ActivityFocus.hpp"
 #include "../frontend/screens/Commerce.hpp"
 #include "../game/queries/Activities.hpp"
 #include "../game/queries/Advertising.hpp"
 #include "../game/queries/Commerce.hpp"
+#include "../game/queries/Modules.hpp"
 #include "../game/queries/TopBar.hpp"
 #include "Require.hpp"
 
@@ -416,13 +419,27 @@ struct CountingRecorder : eos::imgui::Recorder {
   }
 };
 
+using Columns = std::vector<std::pair<std::string, bool>>;
+// The columns, true for a money column: the first is the module, 1-4 are this quarter's and
+// 5-11 last quarter's.
+const Columns kColumns = {
+    {"Module", false},
+    {"Modules", false},
+    {"Price", false},
+    {"To Operate", true},
+    {"Expected", true},
+    {"Modules##last", false},
+    {"Charged", true},
+    {"Expected##last", true},
+    {"% Use", false},
+    {"Received", true},
+    {"Total Op", true},
+    {"Profit", true}};
+const std::string kLastQuarter = "Last quarter's results";
+
 // The column names stand left to right in this order, none is cut (a money column also
-// holds "+1,234.5"), and columns first..last lie under the one "Last quarter".
-void checkHeaders(
-    const eos::imgui::Headless &headless,
-    const std::vector<std::pair<std::string, bool>> &columns,
-    std::size_t first,
-    std::size_t last) {
+// holds "+1,234.5"), and each group's text lies over its own columns.
+void checkHeaders(const eos::imgui::Headless &headless, const Columns &columns) {
   float right = 0.0f;
   std::vector<std::pair<float, float>> spans;
   for (const auto &[name, money] : columns) {
@@ -431,20 +448,24 @@ void checkHeaders(
     EOS_REQUIRE(headless.bounds(name + "##header", lo, hi));
     EOS_REQUIRE(lo.x > right);
     right = hi.x;
-    float need = ImGui::CalcTextSize(name.c_str()).x;
+    float need = ImGui::CalcTextSize(name.c_str(), nullptr, true).x;
     if (money)
       need = std::max(need, ImGui::CalcTextSize("+1,234.5").x);
     EOS_REQUIRE(hi.x - lo.x >= need);
     spans.emplace_back(lo.x, hi.x);
   }
-  ImVec2 lo;
-  ImVec2 hi;
-  EOS_REQUIRE(headless.bounds("Last quarter", lo, hi));
-  EOS_REQUIRE(lo.x >= spans[first].first && hi.x <= spans[last].second);
-  ImVec2 nameLo;
-  ImVec2 nameHi;
-  EOS_REQUIRE(headless.bounds(columns[first].first + "##header", nameLo, nameHi));
-  EOS_REQUIRE(hi.y <= nameLo.y + 1.0f);
+  const std::tuple<std::string, std::size_t, std::size_t> groups[] = {
+      {"This quarter", 1, 4}, {kLastQuarter, 5, 11}};
+  for (const auto &[text, first, last] : groups) {
+    ImVec2 lo;
+    ImVec2 hi;
+    EOS_REQUIRE(headless.bounds(text, lo, hi));
+    EOS_REQUIRE(lo.x >= spans[first].first && hi.x <= spans[last].second);
+    ImVec2 nameLo;
+    ImVec2 nameHi;
+    EOS_REQUIRE(headless.bounds(columns[first].first + "##header", nameLo, nameHi));
+    EOS_REQUIRE(hi.y <= nameLo.y + 1.0f);
+  }
 }
 
 } // namespace
@@ -488,11 +509,11 @@ int main() {
       EOS_REQUIRE(f.headless.bounds(name, lo, hi));
       EOS_REQUIRE(hi.x - lo.x >= widest);
     }
-    // Two header rows: "Last quarter" drawn once, over last quarter's columns.
+    // Two header rows: each group's text drawn once, over its columns.
     {
       CountingRecorder counter;
       counter.next = &f.headless;
-      counter.label = "Last quarter";
+      counter.label = kLastQuarter;
       fe::Intents none;
       f.headless.frame([&] {
         eos::imgui::setRecorder(&counter);
@@ -501,19 +522,8 @@ int main() {
       EOS_REQUIRE(counter.count == 1);
       checkHeaders(
           f.headless,
-          {{"Module", false},
-           {"In Commerce", false},
-           {"Price", false},
-           {"To Operate", true},
-           {"% Use", false},
-           {"Charged", true},
-           {"Total Op", true},
-           {"Expect", true},
-           {"Receive", true},
-           {"Profit", true}},
-          4,
-          9);
-      // The field and the last button stay inside the Price column, the table is 960 wide.
+          kColumns);
+      // The field and the last button stay inside the Price column, the table is 1048 wide.
       ImVec2 lo, hi, flo, fhi, blo, bhi;
       EOS_REQUIRE(f.headless.bounds("Price##header", lo, hi));
       EOS_REQUIRE(f.headless.bounds("Price##9", flo, fhi));
@@ -522,7 +532,7 @@ int main() {
       ImVec2 mlo, mhi;
       EOS_REQUIRE(f.headless.bounds("Module##header", mlo, mhi));
       EOS_REQUIRE(f.headless.bounds("Profit##header", lo, hi));
-      EOS_REQUIRE(hi.x - mlo.x <= 960.0f);
+      EOS_REQUIRE(hi.x - mlo.x <= 1048.0f);
     }
 
     // The Price column shows the charge now.
@@ -532,6 +542,55 @@ int main() {
     }
     EOS_REQUIRE(f.headless.drawn("Type of Ad"));
     EOS_REQUIRE(f.headless.drawn("Advertise"));
+    // The Advertising pane: titled, in the bottom right of the page, right of the activity
+    // grid, with every ad and the button inside the page.
+    {
+      ImVec2 title, titleHi, grid, gridHi, lo, hi;
+      EOS_REQUIRE(f.headless.bounds("Advertising", title, titleHi));
+      EOS_REQUIRE(f.headless.bounds("Activities", grid, gridHi));
+      EOS_REQUIRE(title.x >= 640.0f && title.y >= grid.y);
+      for (const auto &t : tiles) {
+        EOS_REQUIRE(f.headless.bounds(t.name, lo, hi));
+        EOS_REQUIRE(hi.x < title.x);
+      }
+      float above = titleHi.y;
+      for (const char *label : {"Type of Ad", "Pamphlet  10.0 MCr##ad0", "Orbital  70.0 MCr##ad6"}) {
+        EOS_REQUIRE(f.headless.bounds(label, lo, hi));
+        EOS_REQUIRE(lo.y >= above - 4.0f);
+        above = hi.y;
+      }
+      EOS_REQUIRE(f.headless.bounds("Advertise", lo, hi));
+      EOS_REQUIRE(lo.y >= above - 4.0f && hi.y <= 720.0f - eos::imgui::kStatusBarHeight - 8.0f);
+      EOS_REQUIRE(f.headless.drawn("Activity: " + tiles[f.ui.activity].name));
+    }
+
+    // The Projected pane: right of the table, between the activity detail and Advertising,
+    // for the activities with the most modules too.
+    float paneY = 0.0f;
+    for (const auto &t : tiles) {
+      f.ui.activity = t.index;
+      f.frames(2);
+      ImVec2 title, titleHi, profit, profitHi, ads, adsHi, grid, gridHi, lo, hi;
+      EOS_REQUIRE(f.headless.bounds("Projected This Quarter", title, titleHi));
+      EOS_REQUIRE(f.headless.bounds("Profit##header", profit, profitHi));
+      EOS_REQUIRE(f.headless.bounds("Advertising", ads, adsHi));
+      EOS_REQUIRE(f.headless.bounds("Activities", grid, gridHi));
+      EOS_REQUIRE(title.x > profitHi.x && titleHi.x <= 1280.0f);
+      EOS_REQUIRE(paneY == 0.0f || title.y == paneY); // it does not move with the activity
+      paneY = title.y;
+      EOS_REQUIRE(f.headless.bounds("Modules In Activity", lo, hi));
+      EOS_REQUIRE(hi.y <= title.y);
+      for (const auto id : t.modules) {
+        EOS_REQUIRE(f.headless.bounds("- " + q::moduleName(f.game(), id), lo, hi));
+        EOS_REQUIRE(hi.y <= title.y);
+      }
+      for (const char *label : {"100% use", "Last use", "Income", "Expenses", "Net"}) {
+        EOS_REQUIRE(f.headless.bounds(label, lo, hi));
+        EOS_REQUIRE(lo.y >= titleHi.y && hi.y <= ads.y && hi.y <= grid.y && hi.x <= 1280.0f);
+      }
+    }
+    f.ui.activity = 0;
+    f.frames(2);
 
     // Charging: +1.0 on Solar Collector (9) raises its charge by 10 ticks.
     const std::int64_t charge = commerceCharge(f.game(), 9);
@@ -545,6 +604,22 @@ int main() {
     EOS_REQUIRE(f.click(tile));
     EOS_REQUIRE(f.ui.activity == 1);
     EOS_REQUIRE(f.headless.drawn(tile));
+    EOS_REQUIRE(f.headless.drawn("Activity: " + tile));
+
+    // The modules of every activity stand one per line, inside the display.
+    for (const auto &a : activities) {
+      f.ui.activity = a.index;
+      f.frames(2);
+      float above = 0.0f;
+      for (const auto id : a.modules) {
+        ImVec2 lo, hi;
+        EOS_REQUIRE(f.headless.bounds("- " + q::moduleName(f.game(), id), lo, hi));
+        EOS_REQUIRE(lo.y >= above && hi.x <= 1280.0f);
+        above = hi.y;
+      }
+    }
+    f.ui.activity = 1;
+    f.frames(2);
 
     // Tile numbers are centred in the tile, not lined up with the name (within two pixels).
     for (std::size_t i = 0; i < activities.size(); ++i) {
@@ -625,25 +700,39 @@ int main() {
     // With the scroll bar no column is cut either.
     checkHeaders(
         f.headless,
-        {{"Module", false},
-         {"In Commerce", false},
-         {"Price", false},
-         {"To Operate", true},
-         {"% Use", false},
-         {"Charged", true},
-         {"Total Op", true},
-         {"Expect", true},
-         {"Receive", true},
-         {"Profit", true}},
-        4,
-        9);
+        kColumns);
     ImVec2 topLo, topHi, lo, hi;
-    EOS_REQUIRE(f.headless.bounds("Last quarter", topLo, topHi));
+    EOS_REQUIRE(f.headless.bounds(kLastQuarter, topLo, topHi));
     f.scrollTable(300.0f, 170.0f);
     EOS_REQUIRE(f.headless.drawn("Building Platform"));
     // Both header rows stay in view.
-    EOS_REQUIRE(f.headless.bounds("Last quarter", lo, hi));
+    EOS_REQUIRE(f.headless.bounds(kLastQuarter, lo, hi));
     EOS_REQUIRE(lo.y == topLo.y && f.headless.drawn("Price##header"));
+  }
+
+  // The Projected pane's figures follow the price.
+  {
+    Fixture f(false, 720);
+    f.edit([](auto &state) {
+      auto &player = state.players[0];
+      player.module_count[9] = player.module_count_prev[9] = 3;
+      player.use_percent[0] = 50;
+      player.charge[0] = eos::model::Megacredits::from_ticks_unchecked(1000);
+      player.module_count[11] = 1; // new in commerce
+      player.charge[2] = eos::model::Megacredits::from_ticks_unchecked(110);
+    });
+    const auto figures = q::projection(f.game(), 0);
+    EOS_REQUIRE(figures.incomeAtFullUse.ticks() == 3110);
+    EOS_REQUIRE(figures.incomeAtLastUse.ticks() == 1500 && figures.typesWithoutUse == 1);
+    EOS_REQUIRE(f.headless.drawn("311.0") && f.headless.drawn("150.0"));
+    EOS_REQUIRE(f.headless.drawn(figures.expenses.format()));
+    EOS_REQUIRE(f.headless.drawn(fe::delta(
+        eos::model::MegacreditDelta::from_ticks(3110 - figures.expenses.ticks()))));
+    EOS_REQUIRE(f.headless.drawn(fe::delta(
+        eos::model::MegacreditDelta::from_ticks(1500 - figures.expenses.ticks()))));
+    EOS_REQUIRE(f.headless.drawn("New in commerce, counted as 0: 1 type"));
+    EOS_REQUIRE(f.click(plus(9)));
+    EOS_REQUIRE(f.headless.drawn("314.0") && f.headless.drawn("151.5"));
   }
 
   // Ads off: no Advertise panel.
@@ -652,6 +741,7 @@ int main() {
     f.frame();
     EOS_REQUIRE(!f.headless.drawn("Advertise"));
     EOS_REQUIRE(!f.headless.drawn("Type of Ad"));
+    EOS_REQUIRE(!f.headless.drawn("Advertising"));
     // A press on empty space clears the highlight.
     EOS_REQUIRE(f.click("Solar Collector"));
     EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Module);

@@ -16,6 +16,23 @@ constexpr std::size_t kLastListedModule = 38; // construction.md R3: op 37 lists
 constexpr std::size_t kShortConnector = 7;
 constexpr std::size_t kLongConnector = 8;
 
+std::optional<TechnologyNeed>
+technologyNeed(const Game &game, std::size_t player, const eos::model::ModuleDefinition &definition) {
+  const auto &technologies = game.state().technologies;
+  const std::size_t index = definition.prerequisite_technology;
+  if (index >= technologies.size()) // kNoTechnology
+    return std::nullopt;
+  const auto &tech = technologies[index];
+  TechnologyNeed need;
+  need.activity = index;
+  need.name = nameText(tech.name.bytes);
+  need.letter = static_cast<char>(definition.prerequisite_letter);
+  need.number = definition.prerequisite_number;
+  need.levelLetter = static_cast<char>(tech.level_letter[player]);
+  need.levelProgress = tech.level_progress[player];
+  return need;
+}
+
 } // namespace
 
 ModuleGroup moduleGroup(std::size_t module) {
@@ -96,6 +113,7 @@ std::vector<ModuleInfo> catalogue(const Game &game, std::size_t player) {
     info.name = moduleName(game, m);
     info.group = moduleGroup(m);
     info.available = moduleAvailable(game, player, m);
+    info.need = technologyNeed(game, player, definition);
     info.price = definition.purchase_price;
     info.opCost = definition.operating_cost;
     info.baseCharge = definition.base_charge;

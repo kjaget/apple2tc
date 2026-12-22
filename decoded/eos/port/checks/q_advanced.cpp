@@ -204,7 +204,7 @@ void check_hospital() {
     state.players[0].cash = ticks(500);
     state.players[0].ready_stock[27] = 0;
   });
-  refused(controller, Deliver{0, 0, 27, false}, "To buy, you need 60.0 COH 50.0");
+  refused(controller, Deliver{0, 0, 27, false}, "To buy, you need 60.0 mcr; cash on hand is 50.0");
   refused(controller, Deliver{0, 0, 27, true}, "No ready stock");
   // The counters survive a save and a load.
   const auto blob = controller.save().blob;
