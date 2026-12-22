@@ -332,27 +332,27 @@ void check_player_rows() {
   EOS_REQUIRE(setupStartable(r.ui.setup));
 }
 
-// The testing box (P12 T22): unticked in a new form, a click reaches SetupGame and the
-// game, and choosing a mission keeps it.
+// The technology growth box (P12 T22): ticked in a new form, a click unticks it, the value
+// reaches SetupGame and the game, and choosing a mission keeps it.
 void check_testing_box() {
   const std::string label = "Technology growth uses each technology's own spread";
-  EOS_REQUIRE(!newSetupForm().ownTechnologySpread);
-  EOS_REQUIRE(!setupGameOf(newSetupForm()).ownTechnologySpread);
+  EOS_REQUIRE(newSetupForm().ownTechnologySpread);
+  EOS_REQUIRE(setupGameOf(newSetupForm()).ownTechnologySpread);
   Rig r;
   openNewGame(r.ui);
   r.ui.setup.seed = 0;
   r.frame();
-  EOS_REQUIRE(r.gui.drawn("For testing (unticked is as in the original)"));
+  EOS_REQUIRE(r.gui.drawn("Changed from the original (untick to play as the original)"));
   EOS_REQUIRE(r.click(label));
-  EOS_REQUIRE(r.ui.setup.ownTechnologySpread);
+  EOS_REQUIRE(!r.ui.setup.ownTechnologySpread);
   EOS_REQUIRE(r.click("Shuttle!"));
-  EOS_REQUIRE(r.ui.setup.mission == 2 && r.ui.setup.ownTechnologySpread);
+  EOS_REQUIRE(r.ui.setup.mission == 2 && !r.ui.setup.ownTechnologySpread);
   EOS_REQUIRE(r.click("Research"));
-  EOS_REQUIRE(r.ui.setup.mission == 0 && r.ui.setup.ownTechnologySpread);
+  EOS_REQUIRE(r.ui.setup.mission == 0 && !r.ui.setup.ownTechnologySpread);
   EOS_REQUIRE(r.click("Start"));
   EOS_REQUIRE(count<game::SetupGame>(r.emitted) == 1);
-  EOS_REQUIRE(std::get<game::SetupGame>(r.emitted.back()).ownTechnologySpread);
-  EOS_REQUIRE(r.session.game().state().play.own_technology_spread);
+  EOS_REQUIRE(!std::get<game::SetupGame>(r.emitted.back()).ownTechnologySpread);
+  EOS_REQUIRE(!r.session.game().state().play.own_technology_spread);
 }
 
 // Clicks the seed field and types; AutoSelectAll makes the text replace the old value.

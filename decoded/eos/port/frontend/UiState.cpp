@@ -59,6 +59,9 @@ game::SetupGame newSetupForm() {
     p.name = defaultSlotName(s, p.kind);
     p.color = static_cast<game::PlayerColor>(s);
   }
+  // Changed from the original by default (user, 2026-12-22); SetupGame's own default is
+  // false, the original's rule.
+  form.ownTechnologySpread = true;
   return form;
 }
 

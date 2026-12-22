@@ -111,7 +111,7 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
     imgui::seedInput("Seed", ui.setup.seed);
     ImGui::Spacing();
     ImGui::Separator();
-    imgui::heading("For testing (unticked is as in the original)");
+    imgui::heading("Changed from the original (untick to play as the original)");
     imgui::checkbox(
         "Technology growth uses each technology's own spread", ui.setup.ownTechnologySpread);
   }
