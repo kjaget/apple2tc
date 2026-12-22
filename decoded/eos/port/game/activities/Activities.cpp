@@ -1,6 +1,7 @@
 #include "Activities.hpp"
 
 #include <algorithm>
+#include <bitset>
 
 namespace eos::game::activities {
 
@@ -27,16 +28,27 @@ ActivityError ActivityService::set_research_goal(
 }
 
 ProbeLaunchResult ActivityService::launch_probe(
-    std::array<Probe, kProbeCapacity> &probes, finance::BankAccount account,
-    std::uint8_t player, std::uint8_t world, std::uint8_t body,
-    std::uint8_t eta) const noexcept {
-  const auto found =
-      std::find_if(probes.begin(), probes.end(),
-                   [](const Probe &probe) {
-                     return probe.owner == kFreeRecord;
-                   });
-  if (found == probes.end()) {
+    std::vector<eos::model::Probe> &probes,
+    finance::BankAccount account,
+    std::uint8_t player,
+    std::uint8_t world,
+    std::uint8_t body,
+    std::uint8_t eta) const {
+  if (probes.size() >= kProbeCapacity) {
     return {account, 0, ActivityError::kNoFreeRecord};
+  }
+  std::bitset<kProbeCapacity> used;
+  for (const auto &probe : probes) {
+    const auto index = probe.id.value();
+    if (index >= kProbeCapacity || used[index] || probe.owner.value() >= constants::kPlayerCount) {
+      return {account, 0, ActivityError::kBadRecord};
+    }
+    used[index] = true;
+  }
+  // Fewer records than the capacity, all ids different: one is free.
+  std::size_t index = 0;
+  while (used[index]) {
+    ++index;
   }
   const finance::FinanceService finance_service;
   const auto payment =
@@ -45,26 +57,25 @@ ProbeLaunchResult ActivityService::launch_probe(
   if (!payment) {
     return {account, 0, ActivityError::kInsufficientCash};
   }
-  *found = {player, eta, world, body};
-  return {payment.account,
-          static_cast<std::size_t>(found - probes.begin()),
-          ActivityError::kNone};
+  probes.push_back(
+      {eos::model::ProbeId(static_cast<std::uint16_t>(index)),
+       eos::model::PlayerId(player),
+       eta,
+       world,
+       body});
+  return {payment.account, index, ActivityError::kNone};
 }
 
 LoadMissionResult ActivityService::load_mission(
-    std::array<ShuttleMission, kMissionCapacity> &missions,
-    finance::BankAccount account, const LoadMissionCommand &command) const
-    noexcept {
-  if (command.mission >= missions.size()) {
-    return {account, command.stock, ActivityError::kInvalidMission};
-  }
-  auto &mission = missions[command.mission];
-  if (!mission.occupied) {
+    eos::model::VehicleState &flight,
+    finance::BankAccount account,
+    const LoadMissionCommand &command) const noexcept {
+  if (command.cargo_slots > flight.cargo.size()) {
     return {account, command.stock, ActivityError::kInvalidMission};
   }
   std::size_t free = 0;
-  for (std::size_t i = 0; i < mission.cargo_slots; ++i) {
-    if (mission.cargo[i] == kFreeRecord) {
+  for (std::size_t i = 0; i < command.cargo_slots; ++i) {
+    if (flight.cargo[i] == kFreeRecord) {
       ++free;
     }
   }
@@ -77,13 +88,18 @@ LoadMissionResult ActivityService::load_mission(
     return {account, command.stock, ActivityError::kInsufficientCash};
   }
   std::size_t used = 0;
-  for (std::size_t i = 0; i < mission.cargo_slots && used < command.mass;
-       ++i) {
-    if (mission.cargo[i] == kFreeRecord) {
-      mission.cargo[i] =
-          used == 0 ? command.module : static_cast<std::uint8_t>(kFreeRecord);
-      mission.cargo_owner[i] = command.player;
+  for (std::size_t i = 0; i < command.cargo_slots && used < command.mass; ++i) {
+    if (flight.cargo[i] == kFreeRecord) {
+      flight.cargo[i] = used == 0 ? command.module : static_cast<std::uint8_t>(kFreeRecord);
+      flight.cargo_owner[i] = command.player;
       ++used;
+    }
+  }
+  // Each further ton of the load holds $28. A slot still free that belongs to the loading
+  // player is one of them.
+  for (std::size_t i = 0; i < command.cargo_slots; ++i) {
+    if (flight.cargo[i] == kFreeRecord && flight.cargo_owner[i] == command.player) {
+      flight.cargo[i] = constants::kContinuationCargo;
     }
   }
   return {payment.account, command.stock, ActivityError::kNone};

@@ -4,7 +4,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
+#include "../../model/RecordTypes.hpp"
 #include "../GameConstants.hpp"
 #include "../finance/Finance.hpp"
 
@@ -14,7 +16,6 @@ inline constexpr std::size_t kProbeCapacity = constants::kProbeCapacity;
 inline constexpr std::size_t kMissionCapacity = constants::kFlightCapacity;
 inline constexpr std::uint8_t kFreeRecord = constants::kFreeRecord;
 inline constexpr std::uint32_t kProbePriceTicks = constants::kProbePriceTicks;
-inline constexpr std::size_t kCargoSlots = 8;
 
 enum class ActivityError {
   kNone,
@@ -24,37 +25,20 @@ enum class ActivityError {
   kInsufficientCargo,
   kModuleUnavailable,
   kInvalidMission,
-};
-
-struct Probe {
-  std::uint8_t owner{kFreeRecord};
-  std::uint8_t quarters_left{};
-  std::uint8_t world{};
-  std::uint8_t body{};
+  kBadRecord, // a probe record with an id or owner that no probe can have
 };
 
 struct ProbeLaunchResult {
   finance::BankAccount account;
-  std::size_t probe_index{};
+  std::size_t probe_index{}; // the id of the new probe
   ActivityError error{ActivityError::kNone};
   [[nodiscard]] explicit operator bool() const noexcept {
     return error == ActivityError::kNone;
   }
 };
 
-struct ShuttleMission {
-  std::uint8_t shuttle_type{};
-  std::uint8_t flight_number{};
-  std::uint8_t launch_quarter{};
-  std::array<std::uint8_t, kCargoSlots> cargo{};
-  std::array<std::uint8_t, kCargoSlots> cargo_owner{};
-  std::uint8_t owner{};
-  std::uint16_t cargo_slots{};
-  bool occupied{};
-};
-
 struct LoadMissionCommand {
-  std::size_t mission{};
+  std::uint8_t cargo_slots{}; // of the flight's vehicle definition
   std::uint8_t module{};
   std::uint8_t mass{1};
   std::uint8_t player{};
@@ -80,13 +64,20 @@ class ActivityService {
   [[nodiscard]] ActivityError set_research_goal(
       std::uint8_t &goal, std::uint8_t selection) const noexcept;
 
+  // A probe record is free when no record has its id; the new probe takes the lowest free
+  // one. `probes` is unchanged on a refusal.
   [[nodiscard]] ProbeLaunchResult launch_probe(
-      std::array<Probe, kProbeCapacity> &probes, finance::BankAccount account,
-      std::uint8_t player, std::uint8_t world, std::uint8_t body,
-      std::uint8_t eta) const noexcept;
+      std::vector<eos::model::Probe> &probes,
+      finance::BankAccount account,
+      std::uint8_t player,
+      std::uint8_t world,
+      std::uint8_t body,
+      std::uint8_t eta) const;
 
+  // Loads `mass` tons into free cargo slots of the flight: the module in the first, a
+  // continuation ($28) in each further one.
   [[nodiscard]] LoadMissionResult load_mission(
-      std::array<ShuttleMission, kMissionCapacity> &missions,
+      eos::model::VehicleState &flight,
       finance::BankAccount account,
       const LoadMissionCommand &command) const noexcept;
 };

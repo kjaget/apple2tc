@@ -251,10 +251,7 @@ bool check_probe_row(const Row &row) {
   const auto input = bytes(row.inputs);
   const auto output = bytes(row.outputs);
   activities::ActivityService service;
-  std::array<activities::Probe, activities::kProbeCapacity> probes;
-  for (auto &probe : probes) {
-    probe.owner = activities::kFreeRecord;
-  }
+  std::vector<eos::model::Probe> probes;
   finance::BankAccount account;
   account.cash = money(little_u32(input, 2));
   const auto result = service.launch_probe(
@@ -433,6 +430,23 @@ bool invariant_checks(std::string &failed_label) {
   return true;
 }
 
+// A two-ton load into a flight with four free slots: the module, then $28 for the second ton.
+bool load_continuation_check() {
+  constexpr std::uint8_t kFree = activities::kFreeRecord;
+  eos::model::VehicleState flight;
+  flight.cargo.fill(kFree);
+  flight.cargo_owner.fill(kFree);
+  activities::LoadMissionCommand command;
+  command.cargo_slots = 4;
+  command.module = 5;
+  command.mass = 2;
+  command.player = 1;
+  const auto loaded = activities::ActivityService{}.load_mission(flight, {}, command);
+  return loaded && flight.cargo[0] == 5 &&
+      flight.cargo[1] == eos::game::constants::kContinuationCargo && flight.cargo[2] == kFree &&
+      flight.cargo[3] == kFree && flight.cargo_owner[1] == 1 && flight.cargo_owner[2] == kFree;
+}
+
 class TraceObserver final : public settlement::SettlementObserver {
  public:
   void settlementStep(settlement::SettlementStep step) override {
@@ -599,6 +613,10 @@ int main(int argc, char **argv) {
       std::cerr << failed << ": failed\n";
       return 1;
     }
+  }
+  if (filter.find("activities") != std::string::npos && !load_continuation_check()) {
+    std::cerr << "activities/load-continuation: failed\n";
+    return 1;
   }
   if (filter.find("finance") != std::string::npos) {
     std::string failed;

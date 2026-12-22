@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <array>
 #include <cstdint>
 
 #include "../GameConstants.hpp"
@@ -15,13 +14,12 @@ using eos::state::GameState;
 
 namespace {
 
-bool missionsFromState(
-    const GameState &state,
-    std::array<activities::ShuttleMission, activities::kMissionCapacity> &out) {
-  if (state.vehicles.size() > out.size())
+// Whether every flight record is one: a known vehicle type with 2 or 4 cargo slots and an
+// owner 0-8.
+bool flightsValid(const GameState &state) {
+  if (state.vehicles.size() > activities::kMissionCapacity)
     return false;
-  for (std::size_t i = 0; i < state.vehicles.size(); ++i) {
-    const auto &vehicle = state.vehicles[i];
+  for (const auto &vehicle : state.vehicles) {
     const auto type = vehicle.definition.value();
     if (type >= state.vehicle_definitions.size() || vehicle.type != type ||
         vehicle.owner.value() > 8)
@@ -29,22 +27,8 @@ bool missionsFromState(
     const auto slots = state.vehicle_definitions[type].cargo_slots;
     if (slots != 2 && slots != 4)
       return false;
-    auto &mission = out[i];
-    mission.occupied = true;
-    mission.shuttle_type = type;
-    mission.flight_number = vehicle.flight_number;
-    mission.launch_quarter = vehicle.launch_quarter;
-    mission.owner = vehicle.owner.value();
-    mission.cargo_slots = slots;
-    mission.cargo = vehicle.cargo;
-    mission.cargo_owner = vehicle.cargo_owner;
   }
   return true;
-}
-
-void putMission(eos::model::VehicleState &vehicle, const activities::ShuttleMission &mission) {
-  vehicle.cargo = mission.cargo;
-  vehicle.cargo_owner = mission.cargo_owner;
 }
 
 } // namespace
@@ -110,35 +94,17 @@ CommandCheck Game::launchProbe(const LaunchProbe &command) {
   return commit(command.player, [&](GameState &state) {
     if (command.planet >= state.planets.size() || command.body >= 14)
       return refuse(kNoPlace);
-    if (state.probes.size() >= activities::kProbeCapacity)
-      return refused();
-    std::array<activities::Probe, activities::kProbeCapacity> probes{};
-    for (const auto &probe : state.probes) {
-      const auto index = probe.id.value();
-      if (index >= probes.size() || probes[index].owner != activities::kFreeRecord ||
-          probe.owner.value() >= 4)
-        return refused();
-      probes[index] = {probe.owner.value(), probe.quarters_to_arrival, probe.world, probe.body};
-    }
     auto &player = state.players[command.player];
-    const auto player_id = static_cast<std::uint8_t>(command.player);
     const auto result = activities::ActivityService{}.launch_probe(
-        probes,
+        state.probes,
         account(player),
-        player_id,
+        static_cast<std::uint8_t>(command.player),
         static_cast<std::uint8_t>(command.planet),
         static_cast<std::uint8_t>(command.body),
         activities::probeQuarters(state.planets, command.planet));
     if (!result)
       return result.error == activities::ActivityError::kInsufficientCash ? refuse(kNotEnoughCash)
                                                                           : refused();
-    const auto &probe = probes[result.probe_index];
-    state.probes.push_back(
-        {eos::model::ProbeId(static_cast<std::uint16_t>(result.probe_index)),
-         eos::model::PlayerId(player_id),
-         probe.quarters_left,
-         probe.world,
-         probe.body});
     putAccount(player, result.account);
     return CommandCheck{};
   });
@@ -163,34 +129,22 @@ CommandCheck Game::loadShuttle(const LoadShuttle &command) {
       return refused();
     if (!technologyAvailable(state, command.player, command.module))
       return refuse("Technology level not reached"); // port text
-    std::array<activities::ShuttleMission, activities::kMissionCapacity> missions{};
-    if (!missionsFromState(state, missions) ||
-        missions[command.flight].launch_quarter <= state.quarter)
+    if (!flightsValid(state) || state.vehicles[command.flight].launch_quarter <= state.quarter)
       return refused();
-    const auto before = missions[command.flight];
+    auto &flight = state.vehicles[command.flight];
     const auto &definition = state.module_definitions[command.module];
     auto &player = state.players[command.player];
-    const auto player_id = static_cast<std::uint8_t>(command.player);
     activities::LoadMissionCommand request;
-    request.mission = command.flight;
+    request.cargo_slots = state.vehicle_definitions[flight.definition.value()].cargo_slots;
     request.module = static_cast<std::uint8_t>(command.module);
     request.mass = definition.mass;
-    request.player = player_id;
+    request.player = static_cast<std::uint8_t>(command.player);
     request.cost = definition.purchase_price;
     const auto result =
-        activities::ActivityService{}.load_mission(missions, account(player), request);
+        activities::ActivityService{}.load_mission(flight, account(player), request);
     if (!result)
       return result.error == activities::ActivityError::kInsufficientCash ? refuse(kNotEnoughCash)
                                                                           : refused();
-    auto &mission = missions[command.flight];
-    // The service leaves continuation slots as free; the canonical record
-    // uses $28 for each subsequent ton of the same load.
-    for (std::size_t i = 0; i < mission.cargo_slots; ++i) {
-      if (before.cargo[i] == constants::kFreeRecord && mission.cargo[i] == constants::kFreeRecord &&
-          mission.cargo_owner[i] == player_id)
-        mission.cargo[i] = constants::kContinuationCargo;
-    }
-    putMission(state.vehicles[command.flight], mission);
     putAccount(player, result.account);
     return CommandCheck{};
   });
