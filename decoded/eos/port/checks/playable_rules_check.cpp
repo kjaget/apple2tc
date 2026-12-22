@@ -221,9 +221,9 @@ int main() {
   require(game.startNewGame(request), "new game");
   require(duplicate.startNewGame(request), "duplicate new game");
   require(blob(game) == blob(duplicate), "deterministic initialization");
-  require(game.state().quarter == 1 && game.state().accounts.empty() &&
-              game.state().stations.size() == 4,
-          "initialized canonical state");
+  require(
+      game.state().quarter == 1 && game.state().stations.size() == 4,
+      "initialized canonical state");
   check_multi_connection_modules(game.state().module_definitions);
   const auto before_invalid = blob(game);
   auto incomplete = request;

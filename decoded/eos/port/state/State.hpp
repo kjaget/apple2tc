@@ -50,7 +50,7 @@ struct GameState {
     std::array<std::uint8_t, 4> station_permits{1, 1, 1, 1};
     // $6F: the number below 90 added to every drawn technology growth factor. Drawn at
     // New Game and redrawn by settlement step 5. Evidence: kb/notes/setup.md R1 step 6,
-    // kb/notes/turn.md 4.3 step 5, kb/vars.tsv 006F (inferred). Saved from minor 1.
+    // kb/notes/turn.md 4.3 step 5, kb/vars.tsv 006F (inferred).
     std::uint8_t growth_random{};
   };
 
@@ -63,10 +63,6 @@ struct GameState {
   std::vector<eos::model::Station> stations;
   std::vector<eos::model::VehicleState> vehicles;
   std::vector<eos::model::Probe> probes;
-  std::vector<eos::model::Account> accounts;
-  std::vector<eos::model::MarketValue> market_values;
-  eos::model::Progress progress;
-  std::vector<eos::model::Event> events;
   std::vector<eos::model::NewsItem> news;
   std::int32_t score{};
   std::uint8_t quarter{};

@@ -180,8 +180,6 @@ bool Game::startWithFlags(
   state.play.ads = flags.ads;
   state.play.own_technology_spread = ownTechnologySpread;
   state.quarter = 0;
-  state.accounts.clear();
-  state.progress = {};
   for (std::size_t p = 0; p < request.players.size(); ++p) {
     const auto &setup = request.players[p];
     auto &player = state.players[p];
@@ -217,7 +215,7 @@ eos::state::LoadResult Game::restore(const eos::state::Blob &checkpoint) {
   if (!result) {
     return result;
   }
-  if (restored.play.version != 1 || !restored.accounts.empty()) {
+  if (restored.play.version != 1) {
     return {eos::state::StateError::kInvalidEncoding};
   }
   std::array<PlayerSetup, 4> setups;

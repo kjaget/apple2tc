@@ -5,9 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
-#include <fstream>
 #include <iostream>
-#include <iterator>
 #include <limits>
 #include <string>
 #include <type_traits>
@@ -169,14 +167,7 @@ void persistence_checks() {
   filled.planet = eos::model::PlanetId::kEarth;
   filled.name = "E 103";
   filled.pad_header_06 = {0xAA, 0x55};
-  filled.modules = {{eos::model::ModuleDefinitionId(4), {0x01, 0xFE}}};
   original.stations.push_back(filled);
-  original.accounts.push_back({eos::model::AccountId(7),
-                               eos::model::PlayerId(1),
-                               Megacredits::from_ticks_unchecked(123),
-                               Megacredits::from_ticks_unchecked(456),
-                               Megacredits::from_ticks_unchecked(789),
-                               {0x80}});
   (void)original.random.draw(100);
   const auto save = eos::state::save(original);
   expect(static_cast<bool>(save), "canonical checkpoint saves");
@@ -199,39 +190,61 @@ void persistence_checks() {
   GameState poison = original;
   poison.module_definitions[0].prerequisite_technology = 16;
   expect(!eos::state::save(poison), "poisoned prerequisite rejected");
-  poison = original;
-  poison.stations.clear();
-  eos::model::Station too_many;
-  too_many.modules.resize(41);
-  poison.stations.push_back(too_many);
-  expect(eos::state::validate(poison) == StateError::kInvalidModuleCount &&
-             !eos::state::save(poison),
-         "poisoned module count rejected");
-  poison = original;
-  poison.accounts[0].owner = eos::model::PlayerId(4);
-  expect(eos::state::validate(poison) ==
-                 StateError::kInvalidPlayerReference &&
-             !eos::state::save(poison),
-         "poisoned account field rejected");
+  const auto refused = [&](StateError error, const auto &change, const char *name) {
+    GameState bad = original;
+    change(bad);
+    expect(eos::state::validate(bad) == error && !eos::state::save(bad), name);
+  };
+  refused(
+      StateError::kInvalidPlayerReference,
+      [](GameState &s) { s.stations[0].owner = 4; },
+      "poisoned station owner rejected");
+  refused(
+      StateError::kDuplicateId,
+      [](GameState &s) { s.stations.push_back(s.stations[0]); },
+      "duplicate station id rejected");
+  refused(
+      StateError::kInvalidPrerequisite,
+      [](GameState &s) {
+        s.probes.push_back({{}, eos::model::PlayerId(0), 1, 9, 0});
+      },
+      "poisoned probe world rejected");
+  refused(
+      StateError::kInvalidPrerequisite,
+      [](GameState &s) {
+        s.probes.push_back({{}, eos::model::PlayerId(0), 1, 2, 14});
+      },
+      "poisoned probe body rejected");
+  refused(
+      StateError::kInvalidPrerequisite,
+      [](GameState &s) {
+        eos::model::VehicleState flight;
+        flight.type = 32;
+        s.vehicles.push_back(flight);
+      },
+      "poisoned flight type rejected");
 }
 
-// checks/vectors/save-before-t18.bin is a version-1 save (it carried the definition
-// tables). Version 2 saves only canonical state, so version 1 must be rejected and
-// the target state left unchanged (review T19).
+// A save of another version is refused and the target state left unchanged: an older
+// major (1) and a newer or older minor of major 5.
 void legacy_blob_check() {
-  std::string path = __FILE__;
-  path = path.substr(0, path.find_last_of('/') + 1) + "vectors/save-before-t18.bin";
-  std::ifstream in(path, std::ios::binary);
-  eos::state::Blob blob((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  expect(!blob.empty() && blob[4] == 1 && blob[5] == 0, "legacy save blob is version 1");
   GameState state = eos::state::game_state_from_record(3);
   state.quarter = 9;
   const auto before = eos::state::save(state);
-  const auto load = eos::state::load(state, blob);
-  expect(load.error == StateError::kIncompatibleMajorVersion, "version-1 blob rejected");
+  auto old = before.blob;
+  old[4] = 1;
+  old[5] = 0;
+  expect(
+      eos::state::load(state, old).error == StateError::kIncompatibleMajorVersion,
+      "version-1 blob rejected");
+  auto minor = before.blob;
+  minor[6] = 3;
+  expect(
+      eos::state::load(state, minor).error == StateError::kInvalidEncoding,
+      "minor-3 blob rejected");
   expect(
       eos::state::save(state).blob == before.blob && state.quarter == 9,
-      "version-1 blob leaves state unchanged");
+      "refused blobs leave state unchanged");
 }
 
 // A version-2 blob holds mutable state only; definitions come from play.mission.

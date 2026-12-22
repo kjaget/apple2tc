@@ -225,7 +225,7 @@ std::vector<std::uint32_t> demands(const Controller &controller) {
 
 // Item 3: the demand index (technology value_now, shown by Commerce and the Activities
 // list) moves every quarter (turn.md 4.3 step 5), its change is measured from the last
-// settlement, and it survives a save. A minor-0 save (no growth factors) still moves.
+// settlement, and it survives a save.
 void check_demand_changes() {
   auto controller = researchGame(0);
   for (const auto &technology : controller.game().state().technologies)
@@ -251,36 +251,15 @@ void check_demand_changes() {
     before = after;
   }
 
-  // Saved (minor 3) and loaded: the same demand and change.
+  // Saved and loaded: the same demand and change.
   const auto saved = controller.save();
   EOS_REQUIRE(static_cast<bool>(saved));
-  EOS_REQUIRE(saved.blob[6] == 3 && saved.blob[7] == 0);
+  EOS_REQUIRE(saved.blob[6] == 0 && saved.blob[7] == 0);
   Controller reloaded;
   EOS_REQUIRE(static_cast<bool>(reloaded.load(saved.blob)));
   EOS_REQUIRE(demands(reloaded) == demands(controller));
-  EOS_REQUIRE(q::activities(reloaded.game(), 0)[5].change ==
-              q::activities(controller.game(), 0)[5].change);
-
-  // A minor-0 save: the same bytes without the minor-1, minor-2 and minor-3 blocks (every
-  // field has a 4-byte size header: a u8, per technology three u32 and a u8; 32 flag
-  // bytes; per module type three u32).
-  auto old = saved.blob;
-  old[6] = 0;
-  old.resize(old.size() - (5 + 16 * (3 * 8 + 5)) - (4 + 32) - 40 * 3 * 8);
-  Controller legacy;
-  EOS_REQUIRE(static_cast<bool>(legacy.load(old)));
-  for (const auto d : demands(legacy))
-    EOS_REQUIRE(d == 2000); // the mission record's value
-  EOS_REQUIRE(legacy.process(Command{NextQuarter{}}));
-  // Most move. A drawn factor of 9995-9999 keeps 200.0 where it is (2000 * f / 10000 + 1 =
-  // 2000), so one may stay.
-  std::size_t unmoved = 0;
-  for (const auto d : demands(legacy))
-    unmoved += d == 2000 ? 1 : 0;
-  std::cout << "minor-0 save: " << unmoved << " demand indexes still at 200.0\n";
-  EOS_REQUIRE(unmoved * 4 < demands(legacy).size());
-  for (const auto &technology : legacy.game().state().technologies)
-    EOS_REQUIRE(technology.growth_factor() != 0);
+  EOS_REQUIRE(
+      q::activities(reloaded.game(), 0)[5].change == q::activities(controller.game(), 0)[5].change);
 }
 
 // Item 4: every Next Quarter fills the news queue (kb/notes/news.md 2.3: steps 5, 10, 13,

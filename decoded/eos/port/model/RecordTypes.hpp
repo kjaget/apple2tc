@@ -35,8 +35,6 @@ struct VehicleDefinitionIdTag {};
 struct PlayerIdTag {};
 struct StationIdTag {};
 struct ProbeIdTag {};
-struct AccountIdTag {};
-struct EventIdTag {};
 struct NewsIdTag {};
 using MissionId = Id<MissionIdTag>;
 using ModuleDefinitionId = Id<ModuleDefinitionIdTag, std::uint8_t>;
@@ -45,8 +43,6 @@ using VehicleDefinitionId = Id<VehicleDefinitionIdTag, std::uint8_t>;
 using PlayerId = Id<PlayerIdTag, std::uint8_t>;
 using StationId = Id<StationIdTag>;
 using ProbeId = Id<ProbeIdTag>;
-using AccountId = Id<AccountIdTag>;
-using EventId = Id<EventIdTag>;
 using NewsId = Id<NewsIdTag>;
 
 // The nine planets, in table order. Evidence: the names of
@@ -410,11 +406,6 @@ struct Player {
   }
 };
 
-struct ModuleInstance {
-  ModuleDefinitionId definition;
-  OpaqueBytes opaque;
-};
-
 // One side of a station's supply totals. Evidence: kb/notes/settlement-detail.md 3.1
 // (body +$02-$0D, u16 demand and u16 supply), static.
 struct SupportTotals {
@@ -470,7 +461,6 @@ struct Station {
   std::array<std::uint8_t, 2> pad_header_06{}; // header +$06..+$07, no reference found
   std::array<std::uint8_t, 3> pad_header_11{}; // header +$11..+$13, no reference found
   std::array<std::uint8_t, 12> pad_body_14{}; // body +$14..+$1F, no reference found
-  std::vector<ModuleInstance> modules;
 };
 
 // 20-byte shuttle mission record. Evidence: kb/notes/activities.md section 3 row
@@ -497,30 +487,6 @@ struct Probe {
   std::uint8_t quarters_to_arrival{};
   std::uint8_t world{};
   std::uint8_t body{};
-};
-
-struct Account {
-  AccountId id;
-  PlayerId owner;
-  Megacredits cash{};
-  Megacredits savings{};
-  Megacredits loans{};
-  OpaqueBytes opaque;
-};
-
-struct MarketValue {
-  ModuleDefinitionId module;
-  Megacredits value{};
-};
-
-struct Progress {
-  std::uint16_t completed{};
-  OpaqueBytes opaque;
-};
-
-struct Event {
-  EventId id;
-  OpaqueBytes opaque;
 };
 
 struct NewsItem {

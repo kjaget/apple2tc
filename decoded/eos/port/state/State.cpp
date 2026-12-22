@@ -66,35 +66,25 @@ StateError validate(const GameState &state) noexcept {
   for (std::size_t index = 0; index < state.players.size(); ++index) {
     if (state.players[index].id.value() != index) return StateError::kDuplicateId;
   }
-  if (state.stations.size() > kMaxDynamicRecords ||
-      state.vehicles.size() > kMaxDynamicRecords ||
-      state.probes.size() > kMaxDynamicRecords ||
-      state.accounts.size() > kMaxDynamicRecords ||
-      state.market_values.size() > state.module_definitions.size() ||
-      state.events.size() > kMaxDynamicRecords ||
-      state.news.size() > kMaxDynamicRecords) {
+  if (state.stations.size() > kMaxDynamicRecords || state.vehicles.size() > kMaxDynamicRecords ||
+      state.probes.size() > kMaxDynamicRecords || state.news.size() > kMaxDynamicRecords) {
     return StateError::kCountOutOfBounds;
   }
+  std::unordered_set<std::uint16_t> station_ids;
   for (const auto &station : state.stations) {
-    if (station.modules.size() > state.module_definitions.size()) {
-      return StateError::kInvalidModuleCount;
+    if (!station_ids.insert(station.id.value()).second) {
+      return StateError::kDuplicateId;
     }
+  }
+  for (const auto &station : state.stations) {
     if (station.name.size() > eos::model::Station::kNameMax) {
       return StateError::kInvalidEncoding;
     }
-    std::unordered_set<std::uint16_t> station_ids;
-    for (const auto &station : state.stations) {
-      if (!station_ids.insert(station.id.value()).second) {
-        return StateError::kDuplicateId;
-      }
+    if (station.owner >= state.players.size()) {
+      return StateError::kInvalidPlayerReference;
     }
     if (static_cast<std::size_t>(station.planet) >= state.planets.size()) {
       return StateError::kInvalidPrerequisite;
-    }
-    for (const auto &module : station.modules) {
-      if (module.definition.value() >= state.module_definitions.size()) {
-        return StateError::kInvalidPrerequisite;
-      }
     }
   }
   for (const auto &vehicle : state.vehicles) {
@@ -102,23 +92,16 @@ StateError validate(const GameState &state) noexcept {
         vehicle.definition.value() >= state.vehicle_definitions.size()) {
       return StateError::kInvalidPlayerReference;
     }
+    if (vehicle.type >= state.vehicle_definitions.size()) {
+      return StateError::kInvalidPrerequisite;
+    }
   }
   for (const auto &probe : state.probes) {
     if (probe.owner.value() >= state.players.size()) {
       return StateError::kInvalidPlayerReference;
     }
-  }
-  std::unordered_set<std::uint16_t> account_ids;
-  for (const auto &account : state.accounts) {
-    if (account.owner.value() >= state.players.size()) {
-      return StateError::kInvalidPlayerReference;
-    }
-    if (!account_ids.insert(account.id.value()).second) {
-      return StateError::kDuplicateId;
-    }
-  }
-  for (const auto &market : state.market_values) {
-    if (market.module.value() >= state.module_definitions.size()) {
+    if (probe.world >= state.planets.size() ||
+        probe.body >= state.planets[probe.world].sites.size()) {
       return StateError::kInvalidPrerequisite;
     }
   }

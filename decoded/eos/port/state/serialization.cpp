@@ -11,16 +11,9 @@ namespace {
 // Major 2: definitions, provenance bytes and ids are not saved (review T19).
 // Major 5: station grids use the original footprint turn and connection sides
 // (construction::footprint); a major-4 grid means other cells.
+// There is one format: a blob of any other major or minor version is refused.
 constexpr std::uint16_t kMajor = 5;
-// Minor 1 appends the economy block (write_economy): $6F and each technology's demand
-// index now and before, growth factor and sponsor. A minor-0 save loads with the
-// mission record's values (demand 200.0, factor 0: drawn at the next settlement).
-// Minor 2 appends byte +$0F of the 32 shuttle-type records, which the quarter end's
-// topic news sets (turn.md 4.1 step 2); before minor 2 it is the mission record's.
-// Minor 3 appends each module type's cost, op_cost and op_cost of last quarter (+$1C,
-// +$20, +$24), which settlement step 13 raises (turn.md 4.3 step 13); before minor 3
-// they are the mission record's.
-constexpr std::uint16_t kMinor = 3;
+constexpr std::uint16_t kMinor = 0;
 constexpr std::size_t kMaxBlobBytes = 2 * 1024 * 1024;
 constexpr std::size_t kMaxVariableCount = 4096;
 
@@ -177,25 +170,6 @@ class Reader {
 };
 
 template <std::size_t N>
-void write_u32_array(Writer &writer, const std::array<std::uint32_t, N> &values) {
-  writer.u32(static_cast<std::uint32_t>(values.size()));
-  for (const auto value : values) writer.u32(value);
-}
-
-template <std::size_t N>
-StateError read_u32_array(Reader &reader, std::array<std::uint32_t, N> &values) {
-  std::size_t count{};
-  auto error = reader.count(count);
-  if (error != StateError::kNone) return error;
-  if (count != N) return StateError::kInvalidEncoding;
-  for (auto &value : values) {
-    error = reader.u32(value);
-    if (error != StateError::kNone) return error;
-  }
-  return StateError::kNone;
-}
-
-template <std::size_t N>
 void write_money_array(Writer &writer,
                        const std::array<eos::model::Megacredits, N> &values) {
   writer.u32(static_cast<std::uint32_t>(values.size()));
@@ -230,27 +204,7 @@ void write_play(Writer &writer, const GameState &state) {
   writer.u8(state.play.ads ? 1 : 0);
   writer.u8(state.play.own_technology_spread ? 1 : 0);
   writer.bytes(state.play.station_permits);
-}
-
-// Minor 1: the values the settlement changes in the technology records (turn.md 4.3
-// steps 5 and 11) and $6F.
-void write_economy(Writer &writer, const GameState &state) {
-  writer.u8(state.play.growth_random);
-  for (const auto &technology : state.technologies) {
-    writer.u32(technology.value_a_opaque);
-    writer.u32(technology.value_b_opaque);
-    writer.u32(technology.growth_factor());
-    writer.u8(technology.const_64);
-  }
-  std::array<std::uint8_t, 32> flags{};
-  for (std::size_t r = 0; r < flags.size(); ++r)
-    flags[r] = state.vehicle_definitions[r].flight_counter;
-  writer.bytes(flags);
-  for (const auto &module : state.module_definitions) {
-    writer.money(module.purchase_price);
-    writer.money(module.operating_cost);
-    writer.money(module.operating_cost_copy);
-  }
+  writer.u8(state.play.growth_random); // $6F
 }
 
 // Only canonical state is written: the definitions (mission, planets, module,
@@ -368,6 +322,23 @@ void write_state(Writer &writer, const GameState &state) {
     writer.bytes(technology.level_letter_opaque);
     writer.bytes(technology.pad_34);
     writer.bytes(technology.level_number_opaque); // +$38+p, the ad byte of op 68
+    // The demand index now and before, the growth factor and the sponsor, which the
+    // settlement changes (turn.md 4.3 steps 5 and 11).
+    writer.u32(technology.value_a_opaque);
+    writer.u32(technology.value_b_opaque);
+    writer.u32(technology.growth_factor());
+    writer.u8(technology.const_64);
+  }
+  // Byte +$0F of the shuttle-type records, which the quarter end's topic news sets
+  // (turn.md 4.1 step 2).
+  for (const auto &vehicle : state.vehicle_definitions)
+    writer.u8(vehicle.flight_counter);
+  // Settlement step 13 raises each module type's cost, op_cost and op_cost of last
+  // quarter (+$1C, +$20, +$24; turn.md 4.3 step 13).
+  for (const auto &module : state.module_definitions) {
+    writer.money(module.purchase_price);
+    writer.money(module.operating_cost);
+    writer.money(module.operating_cost_copy);
   }
   for (const auto &player : state.players) {
     writer.bytes(player.name.bytes);
@@ -378,18 +349,15 @@ void write_state(Writer &writer, const GameState &state) {
       writer.u16(count);
     writer.bytes(player.pad_c8);
     writer.bytes(player.research_goal);
+    writer.bytes(player.pad_1cc); // use percentage of last quarter
     write_money_array(writer, player.charges_1);
+    write_money_array(writer, player.charges_2); // charge of last quarter
   }
   writer.u32(static_cast<std::uint32_t>(state.stations.size()));
   for (const auto &station : state.stations) {
     writer.u16(station.id.value());
     writer.u8(eos::model::raw(station.planet));
     write_station(writer, station);
-    writer.u32(static_cast<std::uint32_t>(station.modules.size()));
-    for (const auto &module : station.modules) {
-      writer.u8(module.definition.value());
-      writer.bytes(module.opaque);
-    }
   }
   writer.u32(static_cast<std::uint32_t>(state.vehicles.size()));
   for (const auto &vehicle : state.vehicles) {
@@ -410,27 +378,6 @@ void write_state(Writer &writer, const GameState &state) {
     writer.u8(probe.world);
     writer.u8(probe.body);
   }
-  writer.u32(static_cast<std::uint32_t>(state.accounts.size()));
-  for (const auto &account : state.accounts) {
-    writer.u16(account.id.value());
-    writer.u8(account.owner.value());
-    writer.money(account.cash);
-    writer.money(account.savings);
-    writer.money(account.loans);
-    writer.bytes(account.opaque);
-  }
-  writer.u32(static_cast<std::uint32_t>(state.market_values.size()));
-  for (const auto &market : state.market_values) {
-    writer.u8(market.module.value());
-    writer.money(market.value);
-  }
-  writer.u16(state.progress.completed);
-  writer.bytes(state.progress.opaque);
-  writer.u32(static_cast<std::uint32_t>(state.events.size()));
-  for (const auto &event : state.events) {
-    writer.u16(event.id.value());
-    writer.bytes(event.opaque);
-  }
   writer.u32(static_cast<std::uint32_t>(state.news.size()));
   for (const auto &news : state.news) {
     writer.u16(news.id.value());
@@ -439,7 +386,6 @@ void write_state(Writer &writer, const GameState &state) {
   writer.i32(state.score);
   writer.u8(state.quarter);
   writer.bytes(state.random.state());
-  write_economy(writer, state);
 }
 
 StateError read_play(Reader &reader, GameState &state) {
@@ -464,10 +410,11 @@ StateError read_play(Reader &reader, GameState &state) {
   state.play.ads = flags[2] != 0;
   state.play.own_technology_spread = flags[3] != 0;
   EOS_READ(reader.bytes(state.play.station_permits));
+  EOS_READ(reader.u8(state.play.growth_random));
   return StateError::kNone;
 }
 
-StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
+StateError read_state(Reader &reader, GameState &state) {
   GameState resolved;
   EOS_READ(read_play(reader, resolved));
   if (resolved.play.mission >= eos::data::kGameStates.size())
@@ -479,6 +426,19 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
     EOS_READ(reader.bytes(technology.level_letter_opaque));
     EOS_READ(reader.bytes(technology.pad_34));
     EOS_READ(reader.bytes(technology.level_number_opaque));
+    std::uint32_t factor{};
+    EOS_READ(reader.u32(technology.value_a_opaque));
+    EOS_READ(reader.u32(technology.value_b_opaque));
+    EOS_READ(reader.u32(factor));
+    technology.set_growth_factor(factor);
+    EOS_READ(reader.u8(technology.const_64));
+  }
+  for (auto &vehicle : state.vehicle_definitions)
+    EOS_READ(reader.u8(vehicle.flight_counter));
+  for (auto &module : state.module_definitions) {
+    EOS_READ(reader.money(module.purchase_price));
+    EOS_READ(reader.money(module.operating_cost));
+    EOS_READ(reader.money(module.operating_cost_copy));
   }
   for (auto &player : state.players) {
     EOS_READ(reader.bytes(player.name.bytes));
@@ -489,7 +449,9 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
       EOS_READ(reader.u16(module_count));
     EOS_READ(reader.bytes(player.pad_c8));
     EOS_READ(reader.bytes(player.research_goal));
+    EOS_READ(reader.bytes(player.pad_1cc));
     EOS_READ(read_money_array(reader, player.charges_1));
+    EOS_READ(read_money_array(reader, player.charges_2));
   }
   std::size_t count{};
   EOS_READ(reader.count(count));
@@ -502,18 +464,6 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
     station.id = eos::model::StationId(id);
     station.planet = static_cast<eos::model::PlanetId>(planet);
     EOS_READ(read_station(reader, station));
-    std::size_t module_count{};
-    EOS_READ(reader.count(module_count));
-    if (module_count > state.module_definitions.size()) {
-      return StateError::kInvalidModuleCount;
-    }
-    station.modules.resize(module_count);
-    for (auto &module : station.modules) {
-      std::uint8_t definition{};
-      EOS_READ(reader.u8(definition));
-      module.definition = eos::model::ModuleDefinitionId(definition);
-      EOS_READ(reader.bytes(module.opaque));
-    }
   }
   EOS_READ(reader.count(count));
   state.vehicles.resize(count);
@@ -544,39 +494,6 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
     EOS_READ(reader.u8(probe.body));
   }
   EOS_READ(reader.count(count));
-  state.accounts.resize(count);
-  for (auto &account : state.accounts) {
-    std::uint16_t id{};
-    std::uint8_t owner{};
-    EOS_READ(reader.u16(id));
-    EOS_READ(reader.u8(owner));
-    account.id = eos::model::AccountId(id);
-    account.owner = eos::model::PlayerId(owner);
-    EOS_READ(reader.money(account.cash));
-    EOS_READ(reader.money(account.savings));
-    EOS_READ(reader.money(account.loans));
-    EOS_READ(reader.bytes(account.opaque));
-  }
-  EOS_READ(reader.count(count));
-  if (count > state.module_definitions.size()) return StateError::kCountOutOfBounds;
-  state.market_values.resize(count);
-  for (auto &market : state.market_values) {
-    std::uint8_t module{};
-    EOS_READ(reader.u8(module));
-    market.module = eos::model::ModuleDefinitionId(module);
-    EOS_READ(reader.money(market.value));
-  }
-  EOS_READ(reader.u16(state.progress.completed));
-  EOS_READ(reader.bytes(state.progress.opaque));
-  EOS_READ(reader.count(count));
-  state.events.resize(count);
-  for (auto &event : state.events) {
-    std::uint16_t id{};
-    EOS_READ(reader.u16(id));
-    event.id = eos::model::EventId(id);
-    EOS_READ(reader.bytes(event.opaque));
-  }
-  EOS_READ(reader.count(count));
   state.news.resize(count);
   for (auto &news : state.news) {
     std::uint16_t id{};
@@ -589,34 +506,6 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
   eos::model::RngState rng{};
   EOS_READ(reader.bytes(rng));
   state.random.restore(rng);
-  if (minor >= 1) {
-    EOS_READ(reader.u8(state.play.growth_random));
-    for (auto &technology : state.technologies) {
-      std::uint32_t factor{};
-      EOS_READ(reader.u32(technology.value_a_opaque));
-      EOS_READ(reader.u32(technology.value_b_opaque));
-      EOS_READ(reader.u32(factor));
-      technology.set_growth_factor(factor);
-      EOS_READ(reader.u8(technology.const_64));
-    }
-  }
-  if (minor >= 2) {
-    std::array<std::uint8_t, 32> flags{};
-    EOS_READ(reader.bytes(flags));
-    for (std::size_t r = 0; r < flags.size(); ++r)
-      state.vehicle_definitions[r].flight_counter = flags[r];
-  }
-  if (minor >= 3) {
-    for (auto &module : state.module_definitions) {
-      std::uint32_t cost{}, op_cost{}, op_cost_last{};
-      EOS_READ(reader.u32(cost));
-      EOS_READ(reader.u32(op_cost));
-      EOS_READ(reader.u32(op_cost_last));
-      module.purchase_price = eos::model::Megacredits::from_ticks_unchecked(cost);
-      module.operating_cost = eos::model::Megacredits::from_ticks_unchecked(op_cost);
-      module.operating_cost_copy = eos::model::Megacredits::from_ticks_unchecked(op_cost_last);
-    }
-  }
   if (!reader.complete()) return StateError::kInvalidEncoding;
   return validate(state);
 }
@@ -654,11 +543,12 @@ LoadResult load(GameState &state, const Blob &blob) {
   const std::uint16_t major = read_header_u16(blob, 4);
   if (major != kMajor) return {StateError::kIncompatibleMajorVersion};
   const std::uint16_t minor = read_header_u16(blob, 6);
-  if (minor > kMinor) return {StateError::kInvalidEncoding};
+  if (minor != kMinor)
+    return {StateError::kInvalidEncoding};
   if (blob.size() > kMaxBlobBytes) return {StateError::kCountOutOfBounds};
   GameState decoded;
   Reader reader(blob, 8);
-  const StateError error = read_state(reader, decoded, minor);
+  const StateError error = read_state(reader, decoded);
   if (error != StateError::kNone) return {error};
   state = std::move(decoded);
   return {};
