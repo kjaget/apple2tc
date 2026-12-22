@@ -847,7 +847,7 @@ Decisions for the user. The default holds unless changed before the start.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 8 (T14).
+Updated 2026-12-22, after wave 9 (T15, T19, T20).
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
 Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
@@ -860,10 +860,11 @@ Wave 6b (T17, T18) merged at 30d048a, suite Success! (`$WORK/wave6b-suite.log`),
 The user approved waves 7, 8, 9 and 10 (2026-12-22), one wave per session, each with a new coordinator.
 Wave 7 (T13) merged at 8e07067, suite Success! (`$WORK/wave7-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
 Wave 8 (T14) merged at 15dc916, suite Success! (`$WORK/wave8-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
-T19, T20 and T21 were added after wave 7 (user's decisions; plan text only, nothing started). O2 and O3 are answered (section 6); no question is open.
-Next: wave 9: T15, T19 and T20, with a new coordinator (approved). First write `$WORK/facts/t{15,19,20}.extra.md` from the table (T19 and T20 name line
-numbers of checks at 15dc916), check `git status --short decoded/eos/port` and `$WORK/ram.sh` (30 or more), then `$WORK/launch.sh 15 19 20`. Then wave 9b:
-T21. Then wave 10: T16, whose facts file `$WORK/facts/t16.extra.md` holds an older copy of the exit criteria: refresh it from section 5 first.
+Wave 9 (T15, T19, T20) merged at 1dc07b7, suite Success! (`$WORK/wave9-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
+Q1 below is open; it does not block T21 or T16 (the present names stay unless the user changes them).
+Next: wave 9b: T21, once the user approves it, with a new coordinator. First write `$WORK/facts/t21.extra.md` from the table (T15, T19, T20 rows), check
+`git status --short decoded/eos/port` and `$WORK/ram.sh` (30 or more), then `$WORK/launch.sh 21`. Then wave 10: T16, whose facts file
+`$WORK/facts/t16.extra.md` holds an older copy of the exit criteria: refresh it from section 5 first.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -884,7 +885,10 @@ T21. Then wave 10: T16, whose facts file `$WORK/facts/t16.extra.md` holds an old
 | T18 | merged | 30d048a | Six expected figures of case `sponsored` changed, all as step 2 lists. Step 5 done: `refund-over` is in `bank_capture.py` and `bank-figures.tsv` (no old row changed), the second named difference (expenses 40, profit -40, this_quarter_cash 1960). `q_bank_figures`: 12 cases, 100 figures, 9 different on purpose, 0 differing. `refund-over-big` rests on `$WORK/o1/run.py` alone |
 | T13 | merged | 75c1f00, 78ebab5, bc30e2e, 8e07067 | No expected value changed. `Player` members are plain arrays: `module_count`, `module_count_prev`, `ready_stock` have 40 entries (index m); `research_count`, `research_count_prev`, `enhancements`, `breakthroughs`, `research_goal`, `use_percent`, `charge`, `charge_last_quarter` have 20 (index `m - Player::kFirstCommerceType`, m 9-28 only; `has_commerce_tables(m)`). `PlayerSettlementState` still has 40 research entries, so `SettlementMapping.cpp` converts the index: T15 must keep that shift. The settlement's `level_number` is the record's `ad_strength`; its replay label is still `level_number`. `Mission` has `goal_a`, `goal_b`. The technology and module save blocks were already inside their record loops, only the order changed. Left: `pad_04`, `pad_15` of the site entries (saved and compared by the replay, no name in `structs.tsv`) and the pads of `Station` and `VehicleState`. |
 | T14 | merged | 353bde1, 6ef2b99, 15dc916 | No expected value or refusal text changed. `ConstructionService` takes a `ModuleCatalogue` (`commands::catalogueOf(state)`) and works on `model::Station`; `construction::stationGrid()` derives tiles and modules (nullopt: bad record). `set_use_state` and `PlaceResult` name a cell, not an anchor index, so one check argument changed (1 to 2, the same module). `launch_probe` takes the probe vector, `load_mission` one `VehicleState` and writes `$28` itself (new case `activities/load-continuation`). New `kBadRecord` errors, shown as the generic refusal. Kept: a free slot whose stale owner is the loading player also gets `$28`. `ShuttleMissionSettlementState` is left for T15. Port lines, T0's count: 15,805 (16,018 at T0) |
-| T15, T16, T19, T20, T21 | not started | - | |
+| T15 | merged | b782d33, 1c51d7c, c05ce5a, dbeb3cd, e7eae85, 1f20114 | No expected value changed. Each step takes `(GameState &, SettlementScratch &, RandomSource &)`. `events::NewsQueue` is the state's news list; `quarterEndTopic` is in `game/events/`; `kGrowthBase`, `kColonyModule`, `kNoSponsor` are in `Settlement.hpp`. New `checks/BlankQuarter.hpp`. The replay now compares the whole state, without the mapping's filter, so it is stricter. Extra gate: 336 games, 9,504 quarters, saved state byte for byte the same as before the task (`$WORK/t15/{harness.cpp,build.sh,base.txt}`; the coordinator ran it again; the 144 early stops are missions that ended). 1f20114 puts back an assertion of `q_technology_spread` that the task had dropped. `drawGrowth` and other comments still say "testing option" |
+| T19 | merged | 7d42100, c1703b7 | `resetMoneyEntries(ui)`: T21 adds the price fields there. `closeBriefing(ui, game)`; `closeTopModal` takes the game. A check that starts a game closes twice: briefing, then news. `ui_balance` picks the player with mouse events left of the News button (combos are not recorded), so it depends on the top bar's layout |
+| T20 | merged | 45ddb73, 393b74c, 5c197ad, 1dc07b7 | `tidyNewsLine` in `queries/News`. Longest class name 133 px; every place it is drawn has room, no width changed. In `q_news` one length went 15 to 14 because a space went. `Game.hpp` still calls `ownTechnologySpread` a "Testing option": T16 may reword it. 1dc07b7 restores the check's own output spacing |
+| T16, T21 | not started | - | |
 
 Worktrees and scratch: `../p13-wt/suite` (kept); no other worktree is left.
 `$WORK/suite.sh <name> [branch]` can now test another branch than the working one. `$WORK/o1/`: the capture for T18. `$WORK/facts/t<n>.extra.md` holds the facts per task.
@@ -892,3 +896,21 @@ The host had 30.6-33.9 GB free before the batches (limit 30); 27.4 after wave 6'
 trees were removed (the WSL page cache holds them).
 
 `run-checks.sh` does not print the replay line; run `eos-settle-replay --vectors decoded/eos/port/checks/vectors` in `../p13-wt/suite` after each suite.
+
+### Q1: which full names for five station classes?
+What happened: T20 wrote the class names out. The original only prints short forms. No source spells out "TransBase" or "ConstBase"; "Transportation Base" and
+"Construction Base" are readings (inferred). The news sentences of the five classes use other words, matched to the classes by their order (inferred).
+Evidence: `decoded/eos/kb/port-data/news-texts.tsv` mission:67-71; `kb/notes/manual-rules.md` HC16, HC19, HA20, HC22; `kb/game-texts.tsv` mission-briefing:6.
+
+| Short form | Now in the port | Other sources |
+| --- | --- | --- |
+| Sci Lab | Science Lab | news "Science Lab" |
+| Com Base | Communications Base | news "Communication Base"; manual notes "Communications Base" |
+| Life Sci | Life Science | news "Life Science Lab"; briefing of mission 6 "Life Science" |
+| TransBase | Transportation Base (inferred) | news "Shuttle Base"; manual notes "Trans Base" |
+| ConstBase | Construction Base (inferred) | news "Construction Platform"; manual notes "Const Base" |
+
+Options: a) keep the present names; b) as a, but "Life Science Lab"; c) the news' words for all five. Each is a change of `kClassRows` and up to two checks; no
+later task depends on it.
+Recommendation: a. The names stay close to the short forms, and to "You need more TransBases for new stations", which is a disk text and stays.
+Answer:
