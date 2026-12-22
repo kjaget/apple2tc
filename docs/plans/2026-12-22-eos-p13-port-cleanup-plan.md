@@ -1,7 +1,7 @@
 # P13: port review fixes and cleanup
 
 Status (2026-12-22): written from the review of the port commits P9-P12 (`decoded/eos/port`, up
-to 6dc8551). Not started. The defaults of the decisions D1-D9 (end of section 6) hold unless the
+to 6dc8551). In progress; see Run state at the end. The defaults of the decisions D1-D9 (end of section 6) hold unless the
 user changes them before the start.
 
 The review found eight bugs, code that only made sense for the old a2io screens, several
@@ -612,3 +612,20 @@ Decisions for the user. The default holds unless changed before the start.
 * **D8.** This phase runs beside the graphics work; the user commits open port changes before each wave up to 6.
   Default: yes. Best is to do waves 1-4 before starting the UI skin: T7 and T9 change every screen.
 * **D9.** The suite of `tests/` runs once per wave although only port files change. Default: keep, as in P12.
+
+## Run state (coordinator)
+
+Updated 2026-12-22, after wave 1.
+
+Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
+Next: launch wave 2: T4, T5.
+
+| Task | State | Commit | Facts for later tasks |
+| --- | --- | --- | --- |
+| T0 | done | - | 9 checks, replay 13/212/210/55/0/0. GAM-24 61, LegalAction 63, SettlementState 71, pad/opaque 120, SetNextWindowFocus 6, 16,018 lines (in `$WORK/facts/t16.extra.md`) |
+| T1 | merged | aa25125 | `q_winner` 10 cases (red before the fix), `q_probe_eta` 315 launches. Coordinator fix: the no-points case set mission goals that a load discards, so it proved nothing; it now plays mission 0 (goals 0) and fails without the `best == 0` line |
+| T2 | merged | 3682fad | 1,096 lines out, 120 in. `Research.cpp` and `Standings.cpp` lost the per-level points; Standings shows "--" there |
+| T3 | merged | 9939a63 | Only `pad_1cc`, `charges_2` were missing. Save header 5.0 only. `validate` refuses bad owner, probe target, flight type. Unused `kInvalidModuleCount`, `kNotRepresentable` removed by the coordinator |
+
+Worktrees and scratch: `../p13-wt/suite` (kept). `$WORK/facts/t<n>.extra.md` holds the facts per task.
+The host had 30.6-33.5 GB free before the batches (limit 30).
