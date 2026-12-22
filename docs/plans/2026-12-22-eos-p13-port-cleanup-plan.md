@@ -61,6 +61,9 @@ format sections its **Reads:** line names.
 | T13 | Named fields for the rest of the player, technology, planet and module records | sonnet | T17 | 7 |
 | T14 | One station, probe and flight record type | sonnet | T13 | 8 |
 | T15 | The quarter end runs on `GameState`; mapping copies out | sonnet | T14 | 9 |
+| T19 | Money fields reset on a new game, load, restart and change of player; News opens after the first briefing (added after wave 7) | sonnet | T14 | 9 |
+| T20 | Technology growth ticked by default; station class names in full; single spaces in the news (added after wave 7) | sonnet | T14 | 9 |
+| T21 | Commerce and Research tables: one highlight, an editable price, a "Last quarter" header (added after wave 7) | sonnet | T19, T20 | 9b |
 | T16 | Close: README, stale comments, review table, exit counts | haiku | all | 10 |
 
 Why these models. T0, T2 and T16 run fixed commands and make listed edits: haiku. T4 designs
@@ -82,7 +85,8 @@ For the coordinator:
   commit first if it lists a changed file. Commits of the other session are legitimate and never rewritten.
 * Files shared inside a wave, different functions or sections: T1, T2, T3 `Turn.cpp`; T2, T3
   `eos_model_check.cpp` and `README.md`; T1, T3 `playable_rules_check.cpp`; T6, T7 `ui_balance.cpp` and
-  `ui_commerce.cpp`; T11, T12 `Setup.cpp`. Keep both sides of a conflict there; any other is a stop.
+  `ui_commerce.cpp`; T11, T12 `Setup.cpp`; T15, T20 `q_news.cpp` (settlement cases, sentences); T19, T20 `UiState.cpp`,
+  `ui_setup.cpp`, `news.md`, `port-gaps.md`. Keep both sides of a conflict there; any other is a stop.
 * From T8 on, a report that changes an expected value is a stop unless the task allows it.
 
 ## 2. Rules (given to every subagent)
@@ -656,6 +660,117 @@ total port lines before and after. **Commit:** one per step; `eos port: one <typ
 diff in `settlement-known.tsv`. `grep -rn SettlementState $PORT --include=*.?pp --exclude-dir=build` prints nothing.
 **Commit:** `eos port: settlement <steps> on GameState (P13 T15)`.
 
+### T19 (sonnet): money fields reset; News after the first briefing
+
+Added after wave 7 (user's decisions, 2026-12-22; they settle the open items O2 and O3). Runs in wave 9 beside T15 and T20.
+
+**Reads:** `$PORT/frontend/UiState.{hpp,cpp}`; `frontend/MoneyEntry.hpp`; `frontend/screens/TopBar.cpp`; `drawBriefingModal` in
+`frontend/screens/NewGameSetup.cpp`; `drawNewsModal` in `frontend/screens/Standings.cpp`; `game/queries/News.hpp`; `checks/ui_balance.cpp`; in the
+other checks only the uses of `closeTopModal`, `Modal::Briefing` and `"Begin"`; `$KB/notes/news.md` 4.1; `$KB/notes/port-gaps.md`; `$KB/notes/opponents.md`
+lines 80-100 (the wording used for a deliberate difference).
+
+Commit 1, money fields. Today a field left edited and bad stays red for the next player or game.
+
+1. One function in `UiState` puts the five `MoneyEntry` (`deposit`, `withdraw`, `pay`, `borrow`, `tradeCash`) back to new ones. Call it in
+   `enterGameplay` (new game, load, restart) and where `TopBar.cpp` changes `ui.player`. Not at Next Quarter, and not on a
+   change of tab. T21 adds the price fields to the same function.
+2. New case in `ui_balance.cpp`: a bad amount in a bank field and in Trade Cash; after each of new game, load, restart and change
+   of player the text is "0.0", nothing is red and no message is drawn. After a change of tab and back the bad text is still there.
+
+Commit 2, News on the first turn. The first settlement, run when the game starts, already has news; the original shows it only from
+the View menu, and the port copies that.
+
+3. When the player closes the mission briefing, the News modal opens at item 1 (`newsItem` 0), as after Next Quarter. Without news
+   (`queries::newsPages` empty) nothing opens. The Begin button and Esc (`closeTopModal`) use the same function; `closeTopModal` may take
+   the game as a parameter.
+4. The briefing opens only for a new game and a restart (`afterOutcome`), never after a load, and no menu opens it again
+   (the Encyclopedia shows its text as a page). So no flag is needed; if you find another way to open it, that way must not lead to
+   the news.
+5. Quit and then Cancel over the briefing goes back to the briefing (`modalBeforeQuit`), and closing it then opens the news. Save and
+   Quit drops the open modal today, also when the save dialog is then cancelled: leave that.
+6. New cases: new game with Begin; new game with Esc; restart; load (no briefing, no news modal); a game whose news queue is empty; Quit
+   and Cancel over the briefing; the Encyclopedia's briefing page opens no news.
+7. KB: `news.md` 4.1 keeps the original's behaviour and adds the port's deliberate difference; one line in `port-gaps.md`.
+
+**Checks:** all names, `q_money_entry`; replay line unchanged; build the application once (rule 9). **Values that may change:** only the state
+after a briefing is closed, from no modal to News. Expected: `q_session.cpp` 43, `ui_playthrough.cpp` 125, `ui_setup.cpp` 223, and
+the fixture in `ui_quit.cpp` 52. The fixtures that close the briefing with `closeTopModal` need a second step for the news: `ui_module_art`,
+`ui_commerce`, `ui_encyclopedia`, `ui_shuttles`, `ui_advanced`, `ui_probes`, `ui_standings`, `ui_research`, `ui_stations`, `ui_balance`. List each line changed; any other
+changed value is a stop. **Files:** those above, `PLAYTEST.md` (one line). **Commit:** two; `eos port: money fields reset (P13 T19)` and `eos port: news on
+the first turn (P13 T19)`.
+
+### T20 (sonnet): growth default, class names, news spaces
+
+Added after wave 7 (user's notes on the running program, 2026-12-22). Runs in wave 9 beside T15 and T19.
+
+**Reads:** `$PORT/frontend/UiState.cpp` (`newSetupForm`, `openNewGame`); `frontend/screens/NewGameSetup.cpp`; `game/queries/Stations.cpp` (`kClassRows`);
+`game/queries/News.{hpp,cpp}`; the uses of `stationClassName` and `className` (`grep`); `checks/{ui_setup,q_stations,q_advanced,q_news}.cpp`; `$KB/notes/news.md` sections 3 and 5;
+`$KB/notes/port-gaps.md`; `$KB/notes/opponents.md` lines 80-100 (wording of a deliberate difference); for step 2 `grep` in `$KB/strings.tsv`,
+`$KB/game-texts.tsv` and `$KB/notes/{data,construction,manual-rules,manual-differences}.md`.
+
+1. **Technology growth.** `newSetupForm` ticks `ownTechnologySpread`; the default in `game::SetupGame` stays false, so checks and the replay that build it
+   directly do not change. The heading "For testing (unticked is as in the original)" becomes "Changed from the original (untick to play as the
+   original)". The box is still the player's choice and still reaches `SetupGame`.
+   A check that starts a game through the form and then pins a figure that moves with the technology levels gets
+   `ui.setup.ownTechnologySpread = false` in its fixture; its values stay.
+2. **Station class names.** `kClassRows` holds the full names: Science Lab (`$21`), Communications Base (`$22`), Life Science (`$24`), Transportation Base (`$28`),
+   Construction Base (`$30`), Space Hospital (`$08`), Settlement (`$0A`), Materials Plant (`$0C`), Fabrication Plant (`$0D`), Space Colony (`$0E`), Jupiter Explorer (`$0F`). The other
+   names are already full. Report for each of the eleven its source (KB row or note) or that it is a reading of the short form; "Life Science" and "Jupiter
+   Explorers" are in the briefing of mission 6 (`game-texts.tsv`). If a KB source gives another full name, use that one and say so.
+   The comment above the table says that the original prints the short forms (keep them in it) and that the port differs on purpose; one
+   line in `port-gaps.md`.
+3. The name is also part of the refusal "Bad Cargo for <class>" (`commands/Stations.cpp`): it becomes long there too. Look for the same short forms
+   in other texts the port builds (hints, refusals, the module and class pages) and list them; "You need more TransBases for new stations" is a
+   disk text (`d1:0A:0F`): do not change it or any other disk text.
+4. Check that the longest names fit where they are drawn: the station list row of the Station Builder, the station panel, the class choices, the Encyclopedia list.
+   Measure with `CalcTextSize` against the width available in a check or a scratch probe and give the numbers. Widen a fixed width only if one does not fit.
+5. **News.** `newsSentence` collapses a run of spaces to one, trims each line, and drops a space before "." and ")". So "(25.0  mission points)." becomes
+   "(25.0 mission points).", "module to 3.0 ." becomes "module to 3.0.". The disk texts in `data/generated/` and their typos ("Buchanon") stay.
+   The header, From and Topic are not touched. `news.md` section 5 item 5 told the implementer to keep the spaces: it now says that the original has them and
+   that the port removes them on purpose; one line in `port-gaps.md`.
+
+**Checks:** all names; replay line unchanged; build the application once (rule 9). **Values that may change**, one line of reason each:
+`ui_setup.cpp` 336, 337 and the heading at 342, and the click case after it (the box starts ticked, a click unticks it, the unticked value reaches `SetupGame`);
+`q_stations.cpp` 156, 157; `q_advanced.cpp` 165, 172-174, 221; in `q_news.cpp` the sentences from line 340 on, only their spaces: a diff that ignores spaces must be empty.
+Any other changed value is a stop. **Files:** those above. T19 edits other functions of `UiState.cpp` and `ui_setup.cpp` at the same time, T15 the settlement
+cases of `q_news.cpp`: keep to your parts. **Commit:** one per part; `eos port: <part> (P13 T20)`.
+
+### T21 (sonnet): Commerce and Research tables
+
+Added after wave 7 (user's notes on the running program, 2026-12-22). Runs alone in wave 9b, after T19 and T20.
+
+**Reads:** `$PORT/frontend/screens/{ActivityPanel.hpp,Commerce.cpp,Research.cpp}`; `frontend/imgui/Widgets.{hpp,cpp}` (`selectable`, `markTableRow`, `moneyInput`, `markBadField`, `errorText`);
+`frontend/MoneyEntry.{hpp,cpp}`; `frontend/Intents.hpp` (`setCharge`); `frontend/UiState.{hpp,cpp}`; `drawBankRow` in `frontend/screens/BalanceSheet.cpp`; `game/queries/{Commerce,Research}.hpp`; `Game::setCharge` in
+`game/commands/Activities.cpp`; `checks/{ui_commerce,ui_research,q_money_entry,ui_harness}.cpp`.
+
+1. **One highlight.** `drawModuleTable` passes `focus.hasModule(row.id)` to `imgui::selectable` (blue name) and to `markTableRow` (yellow row). Pass
+   `false` to the first: only the yellow row stays, for a clicked activity and for a clicked module.
+2. **Price.** In Commerce one column "Price" holds an editable money field and the buttons -1.0, -0.1, +0.1, +1.0; the column "Charging" goes. Labels of the buttons
+   stay (`+1.0##charge9+10`); the field is `Price##<module id>`. Field and buttons work only on the player's turn.
+   * No new command: `SetCharge` stays a direction and an amount. A helper in `Intents.hpp` turns a typed price into the difference to the charge
+     now, and gives no intent when they are equal. The frontend tests no game limit.
+   * One `MoneyEntry` per commerce module (ids 9-28) in `UiState`. While the user is not editing a field, it shows the charge now, so it follows the
+     buttons, the quarter end and a load.
+   * A good price is sent on Enter and when the field loses focus after an edit, never at each key. Clicking a button while editing first sends the
+     typed price, then the step.
+   * The rules of T17 hold: a bad or unfinished text stays as typed, is red with its message, and sends nothing; Esc restores the charge now. One
+     difference: 0 is a good price, because the buttons can reach it. That is an option of `MoneyEntry` for these fields only; the
+     five others keep 0 as unfinished. A price above the largest `Megacredits` is bad, not cut to the largest value.
+   * The message must not widen the table: draw it under the field in the same cell. The function of T19 resets these fields too.
+3. **Last quarter.** Both tables get two header rows. The upper one says "Last quarter" once, over the columns that hold last quarter's figures; the names below lose
+   "(last qtr)". The order in Commerce: Module, In Commerce, Price, To Operate, then % Use, Charged, Total Op, Expect, Receive, Profit under "Last quarter". In
+   Research: Module, In Research, To Operate, Total Op, then Enhancements, Breakthroughs under "Last quarter", then Goal, Sponsored. Research's Total Op stays outside: it is the cost now
+   times the modules now (`queries/Research.cpp`); Commerce's is last quarter's (`queries/Commerce.hpp`). ImGui tables have no cell that spans columns: draw the
+   upper text with the table's own draw list or clip rectangle over the group. Both rows stay in view when the table scrolls.
+4. The table is 960 pixels wide and must stay beside the activity detail. Give the width of each column and of its header text; no header and no figure of
+   seven characters ("1,234.5") may be cut. Make the buttons narrower before you widen the table.
+
+**Checks:** all names, `q_money_entry`; replay line unchanged; build the application once (rule 9). New cases in `ui_commerce.cpp`: a typed price with Enter; with loss of focus; 0; a bad
+text (red, message, charge unchanged) and its correction; Esc; a price followed by +1.0; not the player's turn; reset on a change of player; "Last quarter" is drawn once per table. In
+`q_money_entry.cpp` the option for 0 and the too large price. **Values that may change:** in `ui_commerce.cpp` the test that each charge is drawn as text (`drawn(money(row.charge))`), which now reads the
+field; column names and positions, if a check has them. Nothing else. The colours are seen by no check: say so.
+**Files:** those above, `PLAYTEST.md` (one line). **Commit:** one per step 1-3; `eos port: <part> (P13 T21)`.
+
 ### T16 (haiku): close
 
 **Reads:** `$PORT/README.md`; `$PORT/PLAYTEST.md`; `docs/reviews/2026-12-20-eos-port/checks.tsv` rows CHK-01, CHK-03, CHK-21.
@@ -679,6 +794,12 @@ diff in `settlement-known.tsv`. `grep -rn SettlementState $PORT --include=*.?pp 
   and the new cases in `ui_balance` pass.
 * `q_money_entry` passes: a bad amount keeps its text, is marked with a message, disables its button, and is never replaced
   silently by the last good amount (T17).
+* No money field keeps its text over a new game, a load, a restart or a change of player; closing the briefing of a new game or a restart
+  opens the News when there is any, and a load opens none (T19).
+* The New Game form ticks technology growth and `game::SetupGame` does not; `kClassRows` holds no short form; no news sentence has two spaces in a
+  row, a space at either end, or one before "." or ")" (T20).
+* Commerce sets a price by typing it, with the bad-value rules of T17; "(last qtr)" is gone from `frontend/`, and both tables have the
+  "Last quarter" header (T21).
 * Last quarter's expenses are never below 0: the port's own case in `q_bank_figures` passes, and `finance.md` 4.5 records the
   original's behaviour and the port's difference (T18).
 * No Balance Sheet row and no Commerce column shows "--" for a figure the original shows.
@@ -704,6 +825,9 @@ Open items:
 
 * **O1: can last quarter's expenses go below zero? Answered 2026-12-22: in the original, yes** (observed, `$WORK/o1/`; -60 shown as
   1677715.6). The user decided that the port shall not do this; T18 does it.
+* **O2: should the money fields reset on a new game, a load or a change of player? Answered 2026-12-22: yes**, and on a restart; T19 does it.
+* **O3: should News open on the first turn? Answered 2026-12-22: yes**, after the briefing of a new game or a restart; T19 does it. The original
+  shows this news only from the View menu.
 
 Decisions for the user. The default holds unless changed before the start.
 
@@ -723,7 +847,7 @@ Decisions for the user. The default holds unless changed before the start.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 7 (T13).
+Updated 2026-12-22, after wave 8 (T14).
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
 Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
@@ -735,8 +859,11 @@ Wave 6 (T11, T12) merged at a392f52. Its port tree is the one tested as `p13-w6-
 Wave 6b (T17, T18) merged at 30d048a, suite Success! (`$WORK/wave6b-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
 The user approved waves 7, 8, 9 and 10 (2026-12-22), one wave per session, each with a new coordinator.
 Wave 7 (T13) merged at 8e07067, suite Success! (`$WORK/wave7-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
-Next: launch wave 8: T14, with a new coordinator (approved). First write `$WORK/facts/t14.extra.md` from the table, check
-`git status --short decoded/eos/port` and `$WORK/ram.sh` (30 or more), then `$WORK/launch.sh 14`.
+Wave 8 (T14) merged at 15dc916, suite Success! (`$WORK/wave8-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
+T19, T20 and T21 were added after wave 7 (user's decisions; plan text only, nothing started). O2 and O3 are answered (section 6); no question is open.
+Next: wave 9: T15, T19 and T20, with a new coordinator (approved). First write `$WORK/facts/t{15,19,20}.extra.md` from the table (T19 and T20 name line
+numbers of checks at 15dc916), check `git status --short decoded/eos/port` and `$WORK/ram.sh` (30 or more), then `$WORK/launch.sh 15 19 20`. Then wave 9b:
+T21. Then wave 10: T16, whose facts file `$WORK/facts/t16.extra.md` holds an older copy of the exit criteria: refresh it from section 5 first.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -753,10 +880,11 @@ Next: launch wave 8: T14, with a new coordinator (approved). First write `$WORK/
 | T10 | merged | f937d42 | 21 expected values changed in `q_refusals`, all from the generic text to a text the port had; list with sources and the cases that stay generic in `$WORK/t10/texts.txt`. `GameSession.cpp` 186 to 76 lines. `kRefusedText`, `kNotYourTurnStatus` in `Game.hpp`; shared texts in `commands/Common.hpp`. `Game::bank` names a bad amount before the turn (`amountReason` in `Money.cpp`; there is no `checkBank` yet) |
 | T11 | merged | 0733d69, a392f52 | The user allowed two changed seeds in checks (they did not fit 16 bits): `eos_model_check.cpp` `0x1122334455667788` to `0x7788`, input in `playable_rules_check.cpp` `0x12345678` to `0x5678`. `NewGame`, `startNewGame`, `Controller::newGame`, `SetupForm`, `SlotType` gone; `ui.setup` is a `game::SetupGame` with `players[]`. `playerSetups()` returns by value: never bind a reference to one element of it. Edited outside its list because steps 3 and 4 need it: `state/{State.hpp,serialization.cpp}`, `model/PlayerType.hpp`, `game/{Game,Quarter}.cpp`, `settlement/Accounts.cpp`, one line each in `commands/Activities.cpp`, `queries/Shuttles.cpp`. The follow-up makes `seedRandom` take u16 without the modulo |
 | T12 | merged | 99a5591 | `model::Random` is a `RandomSource`; `q::moduleName` (`queries/Modules.hpp`), `q::bodyName` (`Stations.hpp`), `launchTargets(game)`, `probePrice()`. `$28` is `kContinuationCargo`. No value changed. Left: a fourth adapter `StateRandom` in `checks/q_computer_player.cpp`, own `moduleName`/`locationName` in `queries/News.cpp` (no trimming), literal sizes in `state/State.hpp` (`state/` includes no `game/`) |
-| T17 | merged | ad3c421 | `frontend/MoneyEntry.{hpp,cpp}` holds the field state and `parseMoney`/`formatMoney` (moved from `imgui/Widgets`); `UiState` holds five `MoneyEntry`. `Game::checkBank`, `checkTradeCash` run the command on a copy of the game. No expected value changed; new `q_money_entry`. Fields 90 px, bank column 55% of the window (was 50%). Not seen by any check: the red colour and the layout; the window was not run. Step 7 (flash) left out. Open item O2 |
+| T17 | merged | ad3c421 | `frontend/MoneyEntry.{hpp,cpp}` holds the field state and `parseMoney`/`formatMoney` (moved from `imgui/Widgets`); `UiState` holds five `MoneyEntry`. `Game::checkBank`, `checkTradeCash` run the command on a copy of the game. No expected value changed; new `q_money_entry`. Fields 90 px, bank column 55% of the window (was 50%). Not seen by any check: the red colour and the layout; the window was not run. Step 7 (flash) left out |
 | T18 | merged | 30d048a | Six expected figures of case `sponsored` changed, all as step 2 lists. Step 5 done: `refund-over` is in `bank_capture.py` and `bank-figures.tsv` (no old row changed), the second named difference (expenses 40, profit -40, this_quarter_cash 1960). `q_bank_figures`: 12 cases, 100 figures, 9 different on purpose, 0 differing. `refund-over-big` rests on `$WORK/o1/run.py` alone |
 | T13 | merged | 75c1f00, 78ebab5, bc30e2e, 8e07067 | No expected value changed. `Player` members are plain arrays: `module_count`, `module_count_prev`, `ready_stock` have 40 entries (index m); `research_count`, `research_count_prev`, `enhancements`, `breakthroughs`, `research_goal`, `use_percent`, `charge`, `charge_last_quarter` have 20 (index `m - Player::kFirstCommerceType`, m 9-28 only; `has_commerce_tables(m)`). `PlayerSettlementState` still has 40 research entries, so `SettlementMapping.cpp` converts the index: T15 must keep that shift. The settlement's `level_number` is the record's `ad_strength`; its replay label is still `level_number`. `Mission` has `goal_a`, `goal_b`. The technology and module save blocks were already inside their record loops, only the order changed. Left: `pad_04`, `pad_15` of the site entries (saved and compared by the replay, no name in `structs.tsv`) and the pads of `Station` and `VehicleState`. |
-| T14-T16 | not started | - | |
+| T14 | merged | 353bde1, 6ef2b99, 15dc916 | No expected value or refusal text changed. `ConstructionService` takes a `ModuleCatalogue` (`commands::catalogueOf(state)`) and works on `model::Station`; `construction::stationGrid()` derives tiles and modules (nullopt: bad record). `set_use_state` and `PlaceResult` name a cell, not an anchor index, so one check argument changed (1 to 2, the same module). `launch_probe` takes the probe vector, `load_mission` one `VehicleState` and writes `$28` itself (new case `activities/load-continuation`). New `kBadRecord` errors, shown as the generic refusal. Kept: a free slot whose stale owner is the loading player also gets `$28`. `ShuttleMissionSettlementState` is left for T15. Port lines, T0's count: 15,805 (16,018 at T0) |
+| T15, T16, T19, T20, T21 | not started | - | |
 
 Worktrees and scratch: `../p13-wt/suite` (kept); no other worktree is left.
 `$WORK/suite.sh <name> [branch]` can now test another branch than the working one. `$WORK/o1/`: the capture for T18. `$WORK/facts/t<n>.extra.md` holds the facts per task.
@@ -764,10 +892,3 @@ The host had 30.6-33.9 GB free before the batches (limit 30); 27.4 after wave 6'
 trees were removed (the WSL page cache holds them).
 
 `run-checks.sh` does not print the replay line; run `eos-settle-replay --vectors decoded/eos/port/checks/vectors` in `../p13-wt/suite` after each suite.
-
-### O2 (open item, blocks nothing): should the money fields reset on a new game, a load or a change of player?
-What happens: the five `MoneyEntry` of `UiState` keep their text there, as the amounts did before T17. A field left edited and bad
-stays red for the next player or game until it is edited or Esc is pressed in it. No wrong amount can be sent: the button is tested every frame.
-Options: a) reset the five in `enterGameplay` (a few lines and a case in `ui_balance.cpp`); b) leave it.
-Recommendation: a, as a small follow-up before or beside T13.
-Answer:
