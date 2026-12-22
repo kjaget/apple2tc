@@ -30,8 +30,9 @@ namespace q = eos::game::queries;
 
 constexpr std::size_t kSolarCollector = 9;
 
-SetupGame makeSetup() {
+SetupGame makeSetup(std::uint16_t seed) {
   SetupGame setup;
+  setup.seed = seed;
   setup.mission = 2; // the mission of checks/flows/02-use.pkeys
   setup.players[0] = {"Ann", PlayerKind::kHuman, {}};
   setup.players[1] = {"Bob", PlayerKind::kComputer, {}};
@@ -86,9 +87,9 @@ std::size_t placeSolarCollector(Controller &controller) {
 }
 
 // The station of checks/flows/02-use.pkeys plus `collectors` Solar Collectors in Research.
-Controller researchGame(std::size_t collectors) {
+Controller researchGame(std::size_t collectors, std::uint16_t seed = 0) {
   Controller controller;
-  EOS_REQUIRE(controller.process(Command{makeSetup()}));
+  EOS_REQUIRE(controller.process(Command{makeSetup(seed)}));
   EOS_REQUIRE(controller.process(Command{place(0, 4, 4, 0)}));
   EOS_REQUIRE(controller.process(Command{place(1, 4, 6, 0)}));
   EOS_REQUIRE(controller.process(Command{place(2, 3, 4, 3)}));
@@ -145,7 +146,7 @@ void check_research_output() {
   std::uint32_t produced = 0;
   for (int quarter = 0; quarter < 4; ++quarter) {
     EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
-    const auto &row = solarRow(controller);
+    const auto row = solarRow(controller); // a copy: the next call replaces the rows
     EOS_REQUIRE(row.enhancements && row.breakthroughs);
     // Each module rolls at most one result (turn.md 4.3 step 9).
     EOS_REQUIRE(*row.enhancements + *row.breakthroughs <= inResearch);
@@ -170,17 +171,18 @@ void check_research_output() {
 
 // Item 2: Enhancements and Breakthroughs are separate per-quarter counts, both stored
 // in the player record (saved), and the Breakthroughs goal yields Breakthroughs.
-void check_separate_counts() {
-  auto controller = researchGame(3);
+void playSeparateCounts(
+    std::uint16_t seed,
+    std::uint32_t &enhancements,
+    std::uint32_t &breakthroughs,
+    bool &differed) {
+  auto controller = researchGame(3, seed);
   edit(controller, [](auto &state) {
     state.players[0].flags_opaque[kSolarCollector - 9] = 2; // goal Breakthroughs
   });
-  std::uint32_t enhancements = 0;
-  std::uint32_t breakthroughs = 0;
-  bool differed = false;
   for (int quarter = 0; quarter < 8; ++quarter) {
     EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
-    const auto &row = solarRow(controller);
+    const auto row = solarRow(controller); // a copy: the next call replaces the rows
     const auto &record = controller.game().state().players[0];
     EOS_REQUIRE(*row.enhancements == record.enhancements(kSolarCollector));
     EOS_REQUIRE(*row.breakthroughs == record.breakthroughs(kSolarCollector));
@@ -195,13 +197,23 @@ void check_separate_counts() {
     EOS_REQUIRE(*solarRow(reloaded).enhancements == *row.enhancements);
     EOS_REQUIRE(*solarRow(reloaded).breakthroughs == *row.breakthroughs);
   }
-  std::cout << "goal Breakthroughs over 8 quarters: enh " << enhancements << " brk "
-            << breakthroughs << '\n';
-  EOS_REQUIRE(breakthroughs > 0);
-  EOS_REQUIRE(differed);
   // Each quarter starts its own tally: the last quarter is not a running total.
   EOS_REQUIRE(*solarRow(controller).enhancements + *solarRow(controller).breakthroughs <=
               solarRow(controller).count);
+}
+
+void check_separate_counts() {
+  std::uint32_t enhancements = 0;
+  std::uint32_t breakthroughs = 0;
+  bool differed = false;
+  // Four seeds: with two modules one game of 8 quarters has no Breakthrough in 0.8^16 = 3%
+  // of the seeds (seed 0 is one), four games in fewer than one in a million.
+  for (std::uint16_t seed = 0; seed < 4; ++seed)
+    playSeparateCounts(seed, enhancements, breakthroughs, differed);
+  std::cout << "goal Breakthroughs, 4 seeds, 8 quarters: enh " << enhancements << " brk "
+            << breakthroughs << '\n';
+  EOS_REQUIRE(breakthroughs > 0);
+  EOS_REQUIRE(differed);
 }
 
 std::vector<std::uint32_t> demands(const Controller &controller) {

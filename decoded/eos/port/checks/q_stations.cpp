@@ -313,8 +313,9 @@ void check_commerce_and_research() {
   EOS_REQUIRE(commerce[0].name == "Solar Collector");
   EOS_REQUIRE(commerce[0].charge.ticks() == 200 && commerce[0].chargedLast.ticks() == 200);
   EOS_REQUIRE(commerce[0].opCostEach.ticks() == 20);
-  // No module of the type: the settlement's step 7 gives 1 (turn.md 4.3 step 7).
-  EOS_REQUIRE(commerce[0].usePercent && *commerce[0].usePercent == 1);
+  // No module of the type: step 7 gives 1, which step 8 lowers once to 0 (turn.md 4.3;
+  // captured in settlement-replay.tsv).
+  EOS_REQUIRE(commerce[0].usePercent && *commerce[0].usePercent == 0);
 
   // Player 0's Energy number at 50 opens the Energy Platform (10), second in the list.
   edit(controller, [](auto &state) { state.technologies[0].pad_34[0] = 50; });
