@@ -1441,16 +1441,16 @@ Decisions (all made by the user, 2026-12-21):
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after Q4 was answered (D11, D12); T22 is being merged.
+Updated 2026-12-21, after T12 was merged and the suite passed (waves 3c and 4 merged in this session).
 
 Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e, suite `Success!`;
 wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
 `Success!`; batch B (T9, T7) and wave 3 (T19, T11) merged at 38d5d3e, `run-checks.sh`
 8 passed, suite `Success!`.
-T8 merged at 78d7625: port checks 8 passed in its worktree, the full suite has not
-run since (it is to run once for T8 and T22 together).
-Next: merge T22 (`$WORK/merge.sh 22`), remove its worktree, full build and
-suite (`$WORK/suite.sh wave3c`); then wave 4: `$WORK/launch.sh 12`.
+T8 (78d7625) and T22 (63e7fbf) merged; in the clean worktree at 63e7fbf `run-checks.sh` 8 passed,
+suite `Success!`. Wave 4 (T12) merged at 7f2beee, `run-checks.sh` 9 passed (new name `replay`), suite `Success!`.
+The user's graphics commits 1b94934 (tested with wave 4) and d799604 (after it, not yet in a suite run) are legitimate (D12).
+Next: wave 5 batch A: `$WORK/launch.sh 13 14 15`, then batch B: `$WORK/launch.sh 16 17`.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1467,10 +1467,11 @@ suite (`$WORK/suite.sh wave3c`); then wave 4: `$WORK/launch.sh 12`.
 | T19 | merged | 38d5d3e | 8 launch cases, all agree with S7; `flight-m00` 17 points, 621 rows; no block read back from disk |
 | T11 | merged | a705657 | Step files, `runStep`, `SettlementMapping`; no check value changed. `stations` holds every port station, not only named ones (3.7 says named): port New Game stations have no name; an original slot without a name is an unused slot. Steps 3 and 4 hold moved placeholder code, status still `kBlocked` |
 | T8 | merged | 78d7625 | `SetupGame.seed`, `SetupForm.seed`, random in `openNewGame`; 7 of 7 roots equal after the 2-3 last key polls. New Game makes a varying number of steps, so two seeds can end on one generator state (4000-4999: 311 states; reported by the task, not rerun) |
-| T22 | done, merging | ccdbb89 on `p12-t22` | Checked by the coordinator: diff, disassembly (`$D6EA` reads `$F42E` before the load at `$D6F1`), `queries` and `rules` rerun. `own_technology_spread` in `PlayMetadata` and `SettlementState`; `drawNewGameFactors` replaces `drawGrowthFactor`; `rand(0)` is now drawn as in the original; step 5 grows t15 to t0. No expected value changed; the `fixed-order` fixture of `eos_rules_check.cpp` got spread 30 (was 0) |
-| T12-T18 | not started | - | Facts files ready for T12, T14, T15, T18 |
+| T22 | merged | 63e7fbf | Checked by the coordinator: diff, disassembly (`$D6EA` reads `$F42E` before the load at `$D6F1`), `queries` and `rules` rerun. `own_technology_spread` in `PlayMetadata` and `SettlementState`; `drawNewGameFactors` replaces `drawGrowthFactor`; `rand(0)` is now drawn as in the original; step 5 grows t15 to t0. No expected value changed; the `fixed-order` fixture of `eos_rules_check.cpp` got spread 30 (was 0) |
+| T12 | merged | 7f2beee | 13 cases, 212 pairs (143 without a difference), 1,601 known bytes, 456 skip (all computer turns), 0 mismatch; no `op30 -> s1` difference. Known by owner: T13 143, T14 186, T15 54, T17 1,218 (973 of them step 8, `use_percent` 1 for 0). Steps 1, 2, 5, 10, 13 match everywhere. The port has no separate step 15: T14 splits it. `bonus-m00` stations 32-36 have no captured body, not compared |
+| T13-T18 | not started | - | Facts files ready for all |
 
-Worktrees: `../p12-wt/t22` (clean, commit ccdbb89). Scratch: `$WORK/facts/common.md` (memory limits, goes into
+Worktrees: `../p12-wt/suite` (D12, keep; detached at the last tested tip). Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
 `$WORK/facts/t<n>.extra.md`), `$WORK/merge.sh <n>..` (cherry-pick, trailer),
 `$WORK/gapmerge.py <branch>` (row-wise resolution of a `port-gaps.md`
