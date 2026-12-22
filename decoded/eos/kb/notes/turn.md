@@ -198,9 +198,33 @@ In this order (each step runs for all four players):
    each pass, for every t: value_now = value_now * f / 10000 + 1 (f = +$18);
    if byte 2 of value_now (bits 8-15) >= $2B: f -= 20. In the first 4 passes:
    r = rand(96), op `55 (r AND 15)` draws a new f for that technology (op 55
-   $D6E5: v = rand(+$2E of the record in the buffer before, technology 0) +
-   +$2E/3, negated when v is odd; f = v + $921A + $6F)
+   $D6E5: f = $921A + $6F +/- v, v = rand(X) + S/3, minus when v is odd; S =
+   +$2E of the redrawn technology t, X = +$2E of the record loaded **before** t)
    and queues news `62 08 t ...`; if r >= 89: `$6F` = rand(90).
+   * Facts (static, `view.py dis --image I00847f99 --bank 2 --from D6E5 --to
+     D757 --ops ../ops.tsv`): `$D6EA LDA $F42E` / `STA $D705` patches the
+     bound of `2F` before the list's `11 03 t` load at `$D6F1`; `S/3` (`$D6F4`)
+     and the divisor of q (`$D714`) read `$F42E` after the load. Each pass
+     loads 15..0 before its event (`--from E5CE --to E678`), so X = technology
+     0's 20 at every event, also after an earlier one. At New Game (15..0) X is
+     0 for t15, then the spread of t+1; it differs from S at t15, t11, t5, t0
+     (0, 50, 250, 50). rand(0) is 0 and still steps the generator (`rng.md` 1).
+     Spreads: t0 20, t1-t5 50, t6-t11 250, t12-t15 50. The New Game bounds are
+     observed in all seven missions (P12 T8, probe on op 2F at `$D701`).
+   * Effect (observed): in x state 271, t5 (S = 50) has f = 10209 with `$6F` =
+     89, so v = 150; S allows at most 65, X = 250 (t6) allows it. In quarter
+     events (X = 20) a spread-250 technology gets v = 83..102 and q = 0, so of
+     its five market sentences only "steady" can appear; spread 50 gets v =
+     16..35, q = -1..1, never the two extreme sentences.
+   * Reading (inferred): a mistake, a read placed above the load it needs. The
+     bound of `2F` is an immediate, so it has to be patched by 6502 code, which
+     sits with the patch of the load's own argument ahead of the list; reading
+     the new record needs the list split after `11 03`. The other two uses of
+     `+$2E` read the new record, `S/3` and `q = 2v/S` assume v < S + S/3, and
+     the result depends on record order. Another reading, a deliberate small
+     range taken from the neighbouring record, is not excluded by the code, but
+     nothing supports it. The port keeps the original rule by default; "own
+     spread" (X = S) is a testing option on the New Game form (P12 T22).
 6. Charge ranking ($E69F), m = 9..27: among the players with module_count[m]
    - research_count[m] > 0, the one with the lowest charge gets +2 on the level
    number (+$38+p, if < 199) of every technology linked to m, the one with the
@@ -332,8 +356,7 @@ rand(5). Every op 62 call draws 1 to 4 more numbers.
 * Meaning of the kind-4 records ($6600, 16 bytes, flag +$0F) and kind-5 records
   ($67EC+20(n+1); `deliver_scheduled_modules` is a guess: shuttle deliveries).
 * `$920C[p]` (1 + bit-3 stations) and `$E06C` are set here, used elsewhere.
-* `op 59`'s `JSR $DB52` and op 55's use of +$2E of the record loaded before
-  were not followed.
+* `op 59`'s `JSR $DB52` was not followed.
 * list5 item 59 on the Income Summary (text compressed on the disk).
 * The class-list mapping (class k = list0 item $5B+k) rests on the points
   tables (Dry Dock = 9 at 200, Sp Hsptal = 8 at Mars), not on the class code.

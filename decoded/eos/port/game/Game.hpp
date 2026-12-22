@@ -73,6 +73,9 @@ struct SetupGame {
   bool ads{};
   // The port seed of the game's random generator (NewGame::rng_seed, rng.md 5).
   std::uint16_t seed{};
+  // Testing option (P12 T22): each technology's growth factor is drawn from its own spread.
+  // False is the original's rule (turn.md 4.3 step 5).
+  bool ownTechnologySpread{};
 };
 
 enum class LegalActionKind {
@@ -293,7 +296,8 @@ class Game {
       const eos::state::Blob &checkpoint);
 
 private:
-  [[nodiscard]] bool startWithFlags(const NewGame &request, const RuleFlags &flags);
+  [[nodiscard]] bool
+  startWithFlags(const NewGame &request, const RuleFlags &flags, bool ownTechnologySpread);
   [[nodiscard]] bool applyAction(eos::state::GameState &state,
                                  const LegalAction &action) const;
   [[nodiscard]] bool runInitialSettlement();

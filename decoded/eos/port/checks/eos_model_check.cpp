@@ -145,13 +145,11 @@ void seed_zero_check() {
   settlement_ns::SettlementState settlement;
   settlement.growth_random = static_cast<std::uint8_t>(replay.next(90, "setup"));
   const auto &technologies = game.state().technologies;
-  for (std::size_t t = technologies.size(); t-- > 0;) {
-    (void)settlement_ns::drawGrowthFactor(technologies[t].byte_2e_opaque,
-                                          settlement.growth_base, settlement.growth_random,
-                                          replay);
-  }
+  std::array<std::uint8_t, 16> spreads{};
   for (std::size_t t = 0; t < technologies.size(); ++t)
-    settlement.technologies[t].spread = technologies[t].byte_2e_opaque;
+    spreads[t] = settlement.technologies[t].spread = technologies[t].byte_2e_opaque;
+  (void)settlement_ns::drawNewGameFactors(
+      spreads, false, settlement.growth_base, settlement.growth_random, replay);
   // Step 15's topic news reads the shuttle types' flags (+$0F) as on the disk.
   const auto disk = eos::state::game_state_from_record(game.state().play.mission);
   for (std::size_t r = 0; r < settlement.shuttle_flags.size(); ++r)

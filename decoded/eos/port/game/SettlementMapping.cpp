@@ -167,6 +167,7 @@ settlement::SettlementState toSettlementState(const GameState &state) {
   out.quarter = state.quarter;
   out.sponsors_enabled = state.play.sponsors;
   out.growth_random = state.play.growth_random;
+  out.own_technology_spread = state.play.own_technology_spread;
   out.station_permits = state.play.station_permits;
   playersTo(state, out);
   technologiesTo(state, out);

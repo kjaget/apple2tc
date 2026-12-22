@@ -118,6 +118,9 @@ struct SettlementState {
   // in step 5; turn.md 4.3 step 5, setup.md R1 step 6).
   std::uint16_t growth_base{kGrowthBase};
   std::uint8_t growth_random{};
+  // Testing option (PlayMetadata::own_technology_spread): op 55 draws from the redrawn
+  // technology's own spread, not from that of the technology loaded before it.
+  bool own_technology_spread{};
   // Byte +$0F of the 32 kind-4 records (the shuttle types, $6600 + 16r; activities.md
   // R7/R9 `F44F`): step 15 picks a topic news among those that are not 0.
   std::array<std::uint8_t, 32> shuttle_flags{};
@@ -212,9 +215,12 @@ struct SettlementObserver {
   virtual void settlementStep(SettlementStep) {}
 };
 
-// Op 55 ($D6E5, turn.md 4.3 step 5; setup.md R1 step 6): v = rand(spread) + spread / 3,
-// negated when odd; the factor is v + base ($921A) + random ($6F). A spread of 0 draws
-// nothing and gives v = 0 (port choice: rand(0) has no meaning).
+// Op 55 ($D6E5, turn.md 4.3 step 5; setup.md R1 step 6): v = rand(drawSpread) + spread / 3,
+// negated when odd; the factor is v + base ($921A) + random ($6F). spread is the redrawn
+// technology's own +$2E. drawSpread is, by the original's rule, the +$2E of the technology
+// loaded before it (op 55 reads it at $D6EA, before its op 11 load at $D6F1: observed), and
+// under the testing option the technology's own. rand(0) gives 0 and still steps the
+// generator (rng.md 1), so both rules make the same number of steps.
 // trend is $921C (news.md 2.3 notes): q = (2v) / spread, the low byte, negated when v is
 // odd; step 5's market news takes c = q + 2 (0-1 falls, 2 steady, 3-4 rises). A spread of
 // 0 gives q = 0 (port choice: the division has no meaning).
@@ -222,11 +228,22 @@ struct GrowthDraw {
   std::uint32_t factor{};
   std::uint8_t trend{};
 };
-[[nodiscard]] GrowthDraw drawGrowth(std::uint8_t spread, std::uint16_t base, std::uint8_t random,
-                                    eos::model::RandomSource &rng);
-[[nodiscard]] std::uint32_t drawGrowthFactor(std::uint8_t spread, std::uint16_t base,
-                                             std::uint8_t random,
-                                             eos::model::RandomSource &rng);
+[[nodiscard]] GrowthDraw drawGrowth(
+    std::uint8_t spread,
+    std::uint8_t drawSpread,
+    std::uint16_t base,
+    std::uint8_t random,
+    eos::model::RandomSource &rng);
+
+// New Game (setup.md R1 step 6): op 55 for technologies 15..0, indexed by technology. No
+// technology was loaded before the first, t15: its rand bound is 0 (observed in the seven
+// missions, P12 T8). Every other one takes the +$2E of the technology drawn just before.
+[[nodiscard]] std::array<std::uint32_t, 16> drawNewGameFactors(
+    const std::array<std::uint8_t, 16> &spreads,
+    bool ownSpread,
+    std::uint16_t base,
+    std::uint8_t random,
+    eos::model::RandomSource &rng);
 
 class SettlementService {
  public:

@@ -138,7 +138,7 @@ void check_trend() {
   for (const auto &test : std::vector<Case>{{30, 8, 3}, {30, 9, 1}, {30, 0, 2}, {30, 29, 0}}) {
     ScriptRng rng;
     rng.script = {test.drawn};
-    const auto draw = settlement::drawGrowth(test.spread, 9970, 0, rng);
+    const auto draw = settlement::drawGrowth(test.spread, test.spread, 9970, 0, rng);
     EOS_REQUIRE(static_cast<std::uint8_t>(draw.trend + 2) == test.c);
   }
 }

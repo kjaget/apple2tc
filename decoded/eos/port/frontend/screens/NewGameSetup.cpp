@@ -124,6 +124,10 @@ void drawNewGameSetup(const game::Game &, UiState &ui, Intents &out) {
     tickBox("Sponsors", ui.setup.sponsors);
     tickBox("Ads", ui.setup.ads);
     imgui::seedInput("Seed", ui.setup.seed);
+    ImGui::Spacing();
+    ImGui::Separator();
+    imgui::heading("For testing (unticked is as in the original)");
+    tickBox("Technology growth uses each technology's own spread", ui.setup.ownTechnologySpread);
   }
   ImGui::EndChild();
 

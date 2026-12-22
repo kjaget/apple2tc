@@ -103,12 +103,17 @@ void drawGrowthFactors(eos::state::GameState &state) {
     eos::state::GameState &state;
   } rng(state);
   state.play.growth_random = static_cast<std::uint8_t>(rng.next(90, "setup:growth-random"));
-  for (std::size_t t = state.technologies.size(); t-- > 0;) {
-    auto &technology = state.technologies[t];
-    technology.set_growth_factor(settlement::drawGrowthFactor(
-        technology.byte_2e_opaque, settlement::SettlementState::kGrowthBase,
-        state.play.growth_random, rng));
-  }
+  std::array<std::uint8_t, 16> spreads{};
+  for (std::size_t t = 0; t < spreads.size(); ++t)
+    spreads[t] = state.technologies[t].byte_2e_opaque;
+  const auto factors = settlement::drawNewGameFactors(
+      spreads,
+      state.play.own_technology_spread,
+      settlement::SettlementState::kGrowthBase,
+      state.play.growth_random,
+      rng);
+  for (std::size_t t = 0; t < factors.size(); ++t)
+    state.technologies[t].set_growth_factor(factors[t]);
 }
 
 void initializeStations(eos::state::GameState &state) {
@@ -163,7 +168,7 @@ RuleFlags missionRuleDefaults(std::size_t mission) {
 }
 
 bool Game::startNewGame(const NewGame &request) {
-  return startWithFlags(request, {true, true, true});
+  return startWithFlags(request, {true, true, true}, false);
 }
 
 bool Game::setupGame(const SetupGame &command) {
@@ -180,10 +185,14 @@ bool Game::setupGame(const SetupGame &command) {
   }
   if (!human)
     return false;
-  return startWithFlags(request, {command.shuttles, command.sponsors, command.ads});
+  return startWithFlags(
+      request, {command.shuttles, command.sponsors, command.ads}, command.ownTechnologySpread);
 }
 
-bool Game::startWithFlags(const NewGame &request_in, const RuleFlags &flags) {
+bool Game::startWithFlags(
+    const NewGame &request_in,
+    const RuleFlags &flags,
+    bool ownTechnologySpread) {
   NewGame request = request_in;
   for (auto &setup : request.players)
     setup = normalized(std::move(setup));
@@ -203,6 +212,7 @@ bool Game::startWithFlags(const NewGame &request_in, const RuleFlags &flags) {
   state.play.shuttles = flags.shuttles;
   state.play.sponsors = flags.sponsors;
   state.play.ads = flags.ads;
+  state.play.own_technology_spread = ownTechnologySpread;
   state.quarter = 0;
   state.accounts.clear();
   state.progress = {};

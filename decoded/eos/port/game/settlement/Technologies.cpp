@@ -9,11 +9,11 @@ namespace eos::game::settlement {
 // 20 while byte 2 of value_now (bits 8-15) is >= $2B. In each of the first 4 passes
 // r = rand(96) re-draws the factor of technology r AND 15 (op 55) and queues news
 // `62 08 t (q+2) $64 $64` (news.md 2.3 row 3); r >= 89 also re-draws $6F = rand(90).
-// Port choices where the KB is silent: in a pass the growth comes before the event; a
-// factor is not lowered below 0; op 55's spread
-// is the re-drawn technology's own +$2E (the observed state pair of turn.md section 1,
-// 2624 -> 3440 and 1418 -> 1007 in one quarter, needs a spread of about 200, which only
-// the +$2E = 250 records give).
+// Op 55's rand bound is the spread of the technology loaded before the redrawn one. Each
+// growth pass loads 15..0 and comes before the event, so that is technology 0 at every
+// event, also after an earlier event of the same quarter ($E5FB-$E676, static; bounds
+// observed). The testing option takes the redrawn technology's own spread instead.
+// Port choices where the KB is silent: a factor is not lowered below 0.
 void SettlementService::technologies(SettlementState &state, eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kTechnologies);
   for (auto &technology : state.technologies)
@@ -21,7 +21,10 @@ void SettlementService::technologies(SettlementState &state, eos::model::RandomS
   constexpr int kPasses = 13;
   constexpr int kEventPasses = 4;
   for (int pass = 0; pass < kPasses; ++pass) {
-    for (auto &technology : state.technologies) {
+    std::size_t loadedLast = 0;
+    for (std::size_t t = state.technologies.size(); t-- > 0;) {
+      auto &technology = state.technologies[t];
+      loadedLast = t;
       const auto grown =
           static_cast<std::uint64_t>(technology.value_now) * technology.factor / 10000U + 1U;
       technology.value_now =
@@ -33,7 +36,10 @@ void SettlementService::technologies(SettlementState &state, eos::model::RandomS
       continue;
     const auto r = rng.next(96, "technologies:event"); // unexplained: GAM-24
     auto &chosen = state.technologies[r & 15U];
-    const auto draw = drawGrowth(chosen.spread, state.growth_base, state.growth_random, rng);
+    const auto drawSpread =
+        state.own_technology_spread ? chosen.spread : state.technologies[loadedLast].spread;
+    const auto draw =
+        drawGrowth(chosen.spread, drawSpread, state.growth_base, state.growth_random, rng);
     chosen.factor = draw.factor;
     (void)events::EventService::queue_news(
         state.news,

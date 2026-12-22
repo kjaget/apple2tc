@@ -172,7 +172,7 @@ found (seven in d2). Selection of slot 7 cell c: (1) prints "Loading <name>" fro
 (2) `$04 = 0`, `$0B,$0D,$05,$07,$06 = $FF`; (3) reads track `5c` sector 0 (60 sectors to
 `$4000`) and track `5c+3` sector 12 (2 sectors to `$E400`); (4) EC06 loads the toggles;
 (5) EE06 only when bit 3 of `$401A` is set (only Search Life, flags `0BEF`); (6) `$6F` = random
-below 90; op 55 for 15..0; clears `$7C00-$8FFF`; (7) fills `$F2A0-$F32F` with `$64` and stores 8
+below 90; op 55 for 15..0 (its rand bound is the spread of the record loaded before: `turn.md` 4.3 step 5); clears `$7C00-$8FFF`; (7) fills `$F2A0-$F32F` with `$64` and stores 8
 rows with op 12 kind 8; (8) `$4043 = $4D`, asks for a disk (`5A 02`), shows the goal (`6F 00`),
 `$4031 = 1`, writes 70 sectors from `$4000` at track 0 sector 0 (first one by the RWTS,
 `$0B03 = 2`), part `$14` (16 sectors from `$E000`), clears `$4031`, compares `$920B`

@@ -228,6 +228,7 @@ void write_play(Writer &writer, const GameState &state) {
   writer.u8(state.play.shuttles ? 1 : 0);
   writer.u8(state.play.sponsors ? 1 : 0);
   writer.u8(state.play.ads ? 1 : 0);
+  writer.u8(state.play.own_technology_spread ? 1 : 0);
   writer.bytes(state.play.station_permits);
 }
 
@@ -442,7 +443,7 @@ StateError read_play(Reader &reader, GameState &state) {
   EOS_READ(reader.bytes(state.play.colors));
   EOS_READ(reader.u8(state.play.ended));
   EOS_READ(reader.u8(state.play.winners));
-  std::uint8_t flags[3]{};
+  std::uint8_t flags[4]{};
   for (auto &flag : flags) {
     EOS_READ(reader.u8(flag));
     if (flag > 1)
@@ -451,6 +452,7 @@ StateError read_play(Reader &reader, GameState &state) {
   state.play.shuttles = flags[0] != 0;
   state.play.sponsors = flags[1] != 0;
   state.play.ads = flags[2] != 0;
+  state.play.own_technology_spread = flags[3] != 0;
   EOS_READ(reader.bytes(state.play.station_permits));
   return StateError::kNone;
 }

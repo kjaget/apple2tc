@@ -405,6 +405,9 @@ bool subsystem_checks(std::string &failed_label) {
   TraceObserver trace;
   CheckingRng rng;
   settlement::SettlementState state;
+  // Op 55 asks rand(spread of technology 0); no disk has a technology with spread 0.
+  for (auto &technology : state.technologies)
+    technology.spread = 30;
   settlement::SettlementService service(&trace);
   service.settleQuarter(state, rng);
   constexpr std::array<settlement::SettlementStep, 14> expected{

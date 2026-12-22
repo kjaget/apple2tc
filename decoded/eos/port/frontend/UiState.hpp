@@ -55,6 +55,7 @@ struct SetupForm {
   bool sponsors{false};
   bool ads{false};
   std::uint16_t seed{0}; // openNewGame draws a new one; the form shows and edits it
+  bool ownTechnologySpread{false}; // testing option; no mission changes it
 };
 
 // "Player N" for Human, "Apple N" for Computer, by slot number (1-4); "New
@@ -148,6 +149,7 @@ inline void setSlotType(SetupForm &form, std::size_t slot, SlotType type) {
   setup.sponsors = form.sponsors;
   setup.ads = form.ads;
   setup.seed = form.seed;
+  setup.ownTechnologySpread = form.ownTechnologySpread;
   return setup;
 }
 

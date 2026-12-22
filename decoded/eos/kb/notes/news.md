@@ -128,6 +128,9 @@ Notes on the arguments:
   technology, section 3.3). A larger previous spread can give `q` = 3 and an
   unused item 5 (garbage: `$FF` fill). The port's `drawGrowthFactor` must also
   return q. (static: `view.py dis --image I00847f99 --bank 2 --from D6E5 --to D757`)
+* Step 5: at a quarter end the bound of op 55's `rand` is technology 0's spread
+  (20) at every event, which limits which sentences can appear: `turn.md` 4.3
+  step 5.
 * Step 5's 62 comes after op 55 and before the `r >= 89` test.
 * Steps 5, 10: one news per pass, one per quarter.
 

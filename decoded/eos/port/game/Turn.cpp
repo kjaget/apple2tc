@@ -424,13 +424,22 @@ bool Game::runSettlement() {
   StateRng rng(state_);
   // A save from before minor 1 has no growth factors (0 on the disk): draw them as New
   // Game does (op 55, setup.md R1 step 6), so the demand index does not collapse.
-  for (auto &technology : state_.technologies) {
-    if (technology.growth_factor() == 0)
-      technology.set_growth_factor(settlement::drawGrowthFactor(
-          technology.byte_2e_opaque,
-          settlement::SettlementState::kGrowthBase,
-          state_.play.growth_random,
-          rng));
+  auto &technologies = state_.technologies;
+  if (std::any_of(technologies.begin(), technologies.end(), [](const auto &technology) {
+        return technology.growth_factor() == 0;
+      })) {
+    std::array<std::uint8_t, 16> spreads{};
+    for (std::size_t t = 0; t < spreads.size(); ++t)
+      spreads[t] = technologies[t].byte_2e_opaque;
+    const auto factors = settlement::drawNewGameFactors(
+        spreads,
+        state_.play.own_technology_spread,
+        settlement::SettlementState::kGrowthBase,
+        state_.play.growth_random,
+        rng);
+    for (std::size_t t = 0; t < factors.size(); ++t)
+      if (technologies[t].growth_factor() == 0)
+        technologies[t].set_growth_factor(factors[t]);
   }
   auto settlement = toSettlementState(state_);
   if (!settlement::SettlementService{}.settleQuarter(settlement, rng).ok()) {

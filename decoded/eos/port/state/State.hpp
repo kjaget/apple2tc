@@ -40,6 +40,9 @@ struct GameState {
     bool shuttles{true};
     bool sponsors{true};
     bool ads{true};
+    // Testing option (P12 T22): op 55 draws from the redrawn technology's own spread. False
+    // is the original's rule. Evidence: kb/notes/turn.md 4.3 step 5.
+    bool own_technology_spread{};
     // Station permits ($920C[player]) a player may still spend on new stations.
     // Evidence: kb/notes/turn.md 4.3 steps 1-2 (settlement sets 1, +1 per bit-3
     // station of class >= $20), kb/notes/construction.md R1 (a new station
