@@ -52,7 +52,6 @@ add_library(eos-port-core STATIC
   game/events/Events.cpp
   game/opponents/Opponents.cpp
   game/scoring/Scoring.cpp
-  game/SettlementMapping.cpp
 )
 
 target_include_directories(eos-port-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

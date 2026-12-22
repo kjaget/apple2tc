@@ -2,8 +2,6 @@
 
 #include <algorithm>
 
-#include "../SettlementMapping.hpp"
-
 namespace eos::game::settlement {
 
 SettlementReport SettlementService::settleQuarter(
@@ -30,72 +28,47 @@ eos::model::MoneyError SettlementService::runStep(
     return accounts(state, scratch, rng);
   case SettlementStep::kStationBonuses:
     stationBonuses(state, scratch, rng);
-    return eos::model::MoneyError::kNone;
+    break;
   case SettlementStep::kColonySupply:
     colonySupply(state, scratch, rng);
-    return eos::model::MoneyError::kNone;
+    break;
   case SettlementStep::kMissionPoints:
     missionPoints(state, scratch, rng);
-    return eos::model::MoneyError::kNone;
+    break;
   case SettlementStep::kTechnologies:
     technologies(state, scratch, rng);
-    return eos::model::MoneyError::kNone;
+    break;
   case SettlementStep::kChargeRanking:
     chargeRanking(state, scratch, rng);
-    return eos::model::MoneyError::kNone;
+    break;
   case SettlementStep::kUsePercent:
     usePercent(state, scratch, rng);
-    return eos::model::MoneyError::kNone;
+    break;
   case SettlementStep::kIncome:
     income(state, scratch, rng);
-    return eos::model::MoneyError::kNone;
+    break;
   case SettlementStep::kResearchRolls:
     researchRolls(state, scratch, rng);
-    return eos::model::MoneyError::kNone;
+    break;
   case SettlementStep::kTechnologyLevels:
     technologyLevels(state, scratch, rng);
-    return eos::model::MoneyError::kNone;
+    break;
   case SettlementStep::kSponsors:
     sponsors(state, scratch, rng);
-    return eos::model::MoneyError::kNone;
+    break;
   case SettlementStep::kUpkeep:
     upkeep(state, scratch, rng);
-    return eos::model::MoneyError::kNone;
-  default:
-    return runMapped(step, state, scratch, rng);
-  }
-}
-
-eos::model::MoneyError SettlementService::runMapped(
-    SettlementStep step,
-    eos::state::GameState &game,
-    SettlementScratch &scratch,
-    eos::model::RandomSource &rng) {
-  auto state = toSettlementState(game);
-  state.research_tries = scratch.research_tries;
-  state.advanced_research_tries = scratch.advanced_research_tries;
-  state.station_quotas = scratch.station_quotas;
-  state.probe_quotas = scratch.probe_quotas;
-  state.outer_planet_permission = scratch.outer_planet_permission;
-  switch (step) {
+    break;
   case SettlementStep::kPriceRises:
-    priceRises(state, rng);
+    priceRises(state, scratch, rng);
     break;
   case SettlementStep::kAdvanceQuarter:
-    advanceQuarter(state);
+    advanceQuarter(state, scratch, rng);
     break;
   case SettlementStep::kDeliveries:
-    deliveries(state, rng);
-    break;
-  default: // converted: runStep calls it
+    deliveries(state, scratch, rng);
     break;
   }
-  applySettlement(game, state);
-  scratch.research_tries = state.research_tries;
-  scratch.advanced_research_tries = state.advanced_research_tries;
-  scratch.station_quotas = state.station_quotas;
-  scratch.probe_quotas = state.probe_quotas;
-  scratch.outer_planet_permission = state.outer_planet_permission;
   return eos::model::MoneyError::kNone;
 }
 

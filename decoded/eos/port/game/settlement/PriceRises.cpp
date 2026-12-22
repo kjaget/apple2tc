@@ -22,15 +22,19 @@ eos::model::Megacredits raised(
 // last quarter = op_cost; rand(100) < 5: op_cost = op_cost * (12000 + rand(1000)) / 10000,
 // i = rand(4), news `62 05 m i $64 $64`; then rand(100) < 5: cost = cost * (11000 +
 // rand(1000)) / 10000, i = rand(4), news `62 06 m i $64 $64`. Prices only rise.
-void SettlementService::priceRises(SettlementState &state, eos::model::RandomSource &rng) {
+void SettlementService::priceRises(
+    eos::state::GameState &state,
+    SettlementScratch &,
+    eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kPriceRises);
   constexpr std::size_t kLastModule = 38;
   constexpr std::uint32_t kChance = 5;
   for (std::size_t m = kLastModule + 1; m-- > 0;) {
-    auto &prices = state.module_prices[m];
-    prices.op_cost_last = prices.op_cost;
+    auto &prices = state.module_definitions[m];
+    prices.operating_cost_last = prices.operating_cost;
     if (rng.next(100, "price-rises:op-cost") < kChance) {
-      prices.op_cost = raised(prices.op_cost, 12000, rng, "price-rises:op-cost-factor");
+      prices.operating_cost =
+          raised(prices.operating_cost, 12000, rng, "price-rises:op-cost-factor");
       const auto sentence = rng.next(4, "price-rises:op-cost-sentence");
       (void)events::EventService::queue_news(
           state.news,
@@ -42,7 +46,7 @@ void SettlementService::priceRises(SettlementState &state, eos::model::RandomSou
           rng);
     }
     if (rng.next(100, "price-rises:cost") < kChance) {
-      prices.cost = raised(prices.cost, 11000, rng, "price-rises:cost-factor");
+      prices.purchase_price = raised(prices.purchase_price, 11000, rng, "price-rises:cost-factor");
       const auto sentence = rng.next(4, "price-rises:cost-sentence");
       (void)events::EventService::queue_news(
           state.news,
