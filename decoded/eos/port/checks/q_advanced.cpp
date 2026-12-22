@@ -67,13 +67,13 @@ void refused(Controller &controller, const C &command, const char *reason) {
   if (reason != nullptr) {
     const auto text = [&]() {
       if constexpr (std::is_same_v<C, ChooseClass>)
-        return queries::canChooseClass(controller.game(), command);
+        return controller.game().checkChooseClass(command);
       else if constexpr (std::is_same_v<C, Deliver>)
-        return queries::canDeliver(controller.game(), command);
+        return controller.game().checkDeliver(command);
       else if constexpr (std::is_same_v<C, MoveStation>)
-        return queries::canMoveStation(controller.game(), command);
+        return controller.game().checkMoveStation(command);
       else
-        return queries::canLaunchCargoliner(controller.game(), command);
+        return controller.game().checkLaunchCargoliner(command);
     }();
     EOS_REQUIRE(!text.allowed);
     if (text.reason != reason)
@@ -172,7 +172,7 @@ void check_hospital() {
   refused(controller, Deliver{0, 0, 28, false}, "Bad Cargo for Sp Hsptal");
   refused(controller, Deliver{0, 0, 5, false}, "Bad Cargo for Sp Hsptal");
   const auto cash = controller.game().state().players[0].cash;
-  EOS_REQUIRE(queries::canDeliver(controller.game(), Deliver{0, 0, 27, false}).allowed);
+  EOS_REQUIRE(controller.game().checkDeliver(Deliver{0, 0, 27, false}).allowed);
   EOS_REQUIRE(controller.process(Command{Deliver{0, 0, 27, false}}));
   EOS_REQUIRE(station(controller, 0).delivery_counters[0] == 1);
   EOS_REQUIRE(controller.game().state().players[0].cash == ticks(cash.ticks() - 600));
@@ -233,7 +233,7 @@ void check_move() {
   EOS_REQUIRE(controller.process(Command{ChooseClass{0, 0, 0x0E}})); // Space Colony
   EOS_REQUIRE(
       eos::model::raw(station(controller, 0).planet) == 2 && station(controller, 0).location == 1);
-  EOS_REQUIRE(queries::canMoveStation(controller.game(), MoveStation{0, 0, 2}).allowed);
+  EOS_REQUIRE(controller.game().checkMoveStation(MoveStation{0, 0, 2}).allowed);
   EOS_REQUIRE(controller.process(Command{MoveStation{0, 0, 2}}));
   EOS_REQUIRE(
       station(controller, 0).location == 2 && eos::model::raw(station(controller, 0).planet) == 2);

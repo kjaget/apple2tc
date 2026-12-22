@@ -7,14 +7,6 @@
 namespace eos::game::queries {
 namespace {
 
-// Original texts: construction.md R1 ("Pay loan and have 250$ for new station",
-// "You need more TransBases for new stations"). The other three are port text.
-constexpr const char *kReasonLoanOrCash = "Pay loan and have 250$ for new station";
-constexpr const char *kReasonPermit = "You need more TransBases for new stations";
-constexpr const char *kReasonFull = "All 32 station slots are in use";
-constexpr const char *kReasonTurn = "Not your turn";
-constexpr const char *kReasonPlace = "New stations open in Low Earth orbit";
-
 // A location slot of a planet record: a length byte and 9 characters; an empty
 // slot is nine spaces (data.md, planets).
 std::string bodyName(const std::array<std::uint8_t, 140> &slots, std::size_t body) {
@@ -38,8 +30,9 @@ NewStationOffer newStationOffer(const Game &game, std::size_t player) {
   offer.licence = eos::model::Megacredits::from_ticks_unchecked(constants::kStationLicenceTicks);
   offer.slotsMax = constants::kStationSlotsPerPlayer;
   const auto &state = game.state();
+  const NewStation anywhere{player, constants::kNewStationPlanet, constants::kNewStationBody};
   if (player >= state.players.size()) {
-    offer.reason = kReasonTurn;
+    offer.reason = game.checkNewStation(anywhere).reason;
     return offer;
   }
   const auto &record = state.players[player];
@@ -49,17 +42,7 @@ NewStationOffer newStationOffer(const Game &game, std::size_t player) {
   }
   offer.permits = game.newStationPermits(player);
   offer.loansClear = record.loans().ticks() == 0;
-  const bool free_first =
-      !game.nextFreeStationSlot(player) ? false : *game.nextFreeStationSlot(player) == 0;
-  if (!game.isPlayerTurn(player)) {
-    offer.reason = kReasonTurn;
-  } else if (!game.nextFreeStationSlot(player)) {
-    offer.reason = kReasonFull;
-  } else if (!free_first && (!offer.loansClear || record.cash < offer.licence)) {
-    offer.reason = kReasonLoanOrCash;
-  } else if (!free_first && offer.permits == 0) {
-    offer.reason = kReasonPermit;
-  }
+  offer.reason = game.checkNewStation(anywhere).reason;
   offer.canOpen = offer.reason.empty();
   for (std::size_t planet = 0; planet < state.planets.size(); ++planet) {
     const auto &slots = state.planets[planet].locations;
@@ -73,16 +56,11 @@ NewStationOffer newStationOffer(const Game &game, std::size_t player) {
       location.name = std::move(name);
       location.allowed = newStationLocationAllowed(planet, body);
       if (!location.allowed)
-        location.reason = kReasonPlace;
+        location.reason = kNewStationPlaceText;
       offer.locations.push_back(std::move(location));
     }
   }
   return offer;
-}
-
-bool canShift(const Game &game, std::size_t station, ShiftStation::Direction direction) {
-  return station < game.state().stations.size() &&
-      stationCanShift(game.state().stations[station], direction);
 }
 
 } // namespace eos::game::queries

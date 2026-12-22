@@ -35,16 +35,16 @@ class Controller {
   [[nodiscard]] const Game &game() const noexcept { return game_; }
 
   [[nodiscard]] bool newGame(const NewGame &request);
-  [[nodiscard]] bool process(const Command &command);
+  [[nodiscard]] CommandCheck process(const Command &command);
   [[nodiscard]] state::SaveResult save() const;
   [[nodiscard]] state::LoadResult load(const state::Blob &checkpoint);
   [[nodiscard]] bool restart();
 
  private:
-  [[nodiscard]] bool runOne(const Command &command);
+   [[nodiscard]] CommandCheck runOne(const Command &command);
 
-  Game game_;
-  state::Blob restart_checkpoint_;
+   Game game_;
+   state::Blob restart_checkpoint_;
 };
 
 }  // namespace eos::game

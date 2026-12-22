@@ -101,17 +101,17 @@ void check_bank() {
   refused(session, bank(0, Op::kPayLoan, 1), "The amount is more than your loans.");
   refused(
       session, bank(0, Op::kMakeLoan, 0xFFFFFF), "The amount is more than your loan limit allows.");
-  refused(session, bank(4, Op::kDeposit, 1), kGeneric);
+  refused(session, bank(4, Op::kDeposit, 1), kTurn);
   edit(session, [](auto &state) {
     state.players[0].cash = ticks(10);
     state.players[0].set_loans(ticks(100));
     state.players[1].cash = ticks(1000);
   });
   refused(session, bank(0, Op::kPayLoan, 50), "The amount is more than your cash on hand.");
-  refused(session, bank(1, Op::kDeposit, 1), kGeneric); // the computer's turn does not exist
+  refused(session, bank(1, Op::kDeposit, 1), kTurn); // the computer's turn does not exist
 }
 
-// Trades, probe, shuttle load, charge and goal: the turn text and the generic text.
+// Trades, probe, shuttle load, charge and goal: the turn text and the specific or generic text.
 void check_other_actions() {
   auto session = start();
   const auto cash = [](std::size_t p, std::size_t to, std::size_t v) {
@@ -120,31 +120,35 @@ void check_other_actions() {
   refused(session, cash(1, 0, 10), kTurn);
   refused(session, cash(0, 0, 10), kGeneric);
   refused(session, app::Intent{trade(TradeKind::kModule, 1, 0, 0)}, kTurn);
-  refused(session, app::Intent{trade(TradeKind::kModule, 0, 1, 39)}, kGeneric);
+  refused(session, app::Intent{trade(TradeKind::kModule, 0, 1, 39)}, "None ready on shuttles");
   refused(session, app::Intent{trade(TradeKind::kTechnology, 1, 0, 0)}, kTurn);
   refused(session, app::Intent{trade(TradeKind::kTechnology, 0, 0, 0)}, kGeneric);
   refused(session, app::Intent{launchProbe(1, 3, 0)}, kTurn);
-  refused(session, app::Intent{launchProbe(0, 99, 0)}, kGeneric);
+  refused(session, app::Intent{launchProbe(0, 99, 0)}, "No such place");
   refused(session, app::Intent{loadShuttle(1, 0, 0)}, kTurn);
   refused(session, app::Intent{loadShuttle(0, 999, 0)}, kGeneric);
   refused(session, app::Intent{setCharge(1, 9, true, 10)}, kTurn);
-  refused(session, app::Intent{setCharge(0, 9, true, 0)}, kGeneric);
+  refused(session, app::Intent{setCharge(0, 9, true, 0)}, "Enter an amount first.");
   refused(session, app::Intent{setGoal(1, 9, 0)}, kTurn);
   refused(session, app::Intent{setGoal(0, 9, 7)}, kGeneric);
 }
 
-// Every other command: the generic text.
+// Every other command.
 void check_commands() {
   auto session = start();
-  refused(session, app::Intent{newStation(0, 3, 0)}, kGeneric);
-  refused(session, app::Intent{shiftStation(0, 99, game::ShiftStation::Direction::kUp)}, kGeneric);
+  refused(session, app::Intent{newStation(0, 3, 0)}, "New stations open in Low Earth orbit");
+  refused(
+      session,
+      app::Intent{shiftStation(0, 99, game::ShiftStation::Direction::kUp)},
+      "Couldn't find that station in orbit");
   refused(session, app::Intent{advertise(0, 0, 99)}, kGeneric);
-  refused(session, app::Intent{openShuttles(1)}, kGeneric);
-  refused(session, app::Intent{chooseClass(0, 99, 0)}, kGeneric);
-  refused(session, app::Intent{deliver(0, 99, 27, false)}, kGeneric);
-  refused(session, app::Intent{moveStation(0, 99, 2, 0)}, kGeneric);
-  refused(session, app::Intent{renameStation(0, 0, "")}, kGeneric);
-  refused(session, app::Intent{launchCargoliner(0, 99, 2, 0)}, kGeneric);
+  refused(session, app::Intent{openShuttles(1)}, kTurn);
+  refused(session, app::Intent{chooseClass(0, 99, 0)}, "Couldn't find that station in orbit");
+  refused(session, app::Intent{deliver(0, 99, 27, false)}, "Couldn't find that station in orbit");
+  refused(session, app::Intent{moveStation(0, 99, 2, 0)}, "Couldn't find that station in orbit");
+  refused(session, app::Intent{renameStation(0, 0, "")}, "The name is empty");
+  refused(
+      session, app::Intent{launchCargoliner(0, 99, 2, 0)}, "Couldn't find that station in orbit");
 
   app::GameSession title;
   refused(title, nextQuarter(), "Next Quarter is not available now.");
@@ -193,17 +197,19 @@ void check_placement() {
   };
   bad(put(0, 4, 4, UseState::kInactive, 0, false, 1), kTurn, "Not your turn");
   bad(put(0, 4, 4, UseState::kInactive, 0, false, 0, 99),
-      kGeneric,
+      "Couldn't find that station in orbit",
       "Couldn't find that station in orbit");
-  bad(put(99, 4, 4), kGeneric, "This module cannot be placed");
-  bad(put(5, 4, 4), kGeneric, "Technology level not reached");
-  bad(put(0, 11, 11), kGeneric, "It does not fit on the grid");
-  bad(put(0, 4, 4, UseState::kInactive, 0, true), kGeneric, "None ready on shuttles");
+  bad(put(99, 4, 4), "This module cannot be placed", "This module cannot be placed");
+  bad(put(5, 4, 4), "Technology level not reached", "Technology level not reached");
+  bad(put(0, 11, 11), "It does not fit on the grid", "It does not fit on the grid");
+  bad(put(0, 4, 4, UseState::kInactive, 0, true),
+      "None ready on shuttles",
+      "None ready on shuttles");
   accepted(session, put(0, 4, 4), "");
-  bad(put(0, 4, 4), kGeneric, "Another module is in the way");
-  bad(put(1, 8, 8), kGeneric, "No docking port meets the station");
+  bad(put(0, 4, 4), "Another module is in the way", "Another module is in the way");
+  bad(put(1, 8, 8), "No docking port meets the station", "No docking port meets the station");
   edit(session, [](auto &state) { state.players[0].cash = ticks(0); });
-  bad(put(1, 4, 6), kGeneric, "Not enough cash");
+  bad(put(1, 4, 6), "Not enough cash", "Not enough cash");
 }
 
 std::string label(const app::GameSession &session, std::size_t station) {

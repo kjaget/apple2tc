@@ -38,34 +38,34 @@ eos::state::Blob blob(const Game &game) {
 }
 
 bool accept(Game &game, const PlaceModule &c) {
-  return game.placeModule(c);
+  return game.placeModule(c).allowed;
 }
 bool accept(Game &game, const ChangeUse &c) {
-  return game.changeUse(c);
+  return game.changeUse(c).allowed;
 }
 bool accept(Game &game, const Bank &c) {
-  return game.bank(c);
+  return game.bank(c).allowed;
 }
 bool accept(Game &game, const TradeCash &c) {
-  return game.tradeCash(c);
+  return game.tradeCash(c).allowed;
 }
 bool accept(Game &game, const TradeModule &c) {
-  return game.tradeModule(c);
+  return game.tradeModule(c).allowed;
 }
 bool accept(Game &game, const TradeTechnology &c) {
-  return game.tradeTechnology(c);
+  return game.tradeTechnology(c).allowed;
 }
 bool accept(Game &game, const LaunchProbe &c) {
-  return game.launchProbe(c);
+  return game.launchProbe(c).allowed;
 }
 bool accept(Game &game, const LoadShuttle &c) {
-  return game.loadShuttle(c);
+  return game.loadShuttle(c).allowed;
 }
 bool accept(Game &game, const SetCharge &c) {
-  return game.setCharge(c);
+  return game.setCharge(c).allowed;
 }
 bool accept(Game &game, const SetResearchGoal &c) {
-  return game.setResearchGoal(c);
+  return game.setResearchGoal(c).allowed;
 }
 
 eos::model::Megacredits ticks(std::uint32_t value) {
@@ -293,7 +293,7 @@ int main() {
   deposit.amount = ticks(10);
   const auto cash = game.state().players[0].cash.ticks();
   const auto before_deposit = blob(game);
-  require(game.bank(deposit), "deposit");
+  require(game.bank(deposit).allowed, "deposit");
   require(game.state().players[0].cash.ticks() == cash - 10, "deposit cash");
   require(blob(game) != before_deposit, "accepted action changes checkpoint");
   deposit.amount = ticks(0xffffffffU);
@@ -302,18 +302,18 @@ int main() {
   TradeCash gift;
   gift.recipient = 1;
   gift.amount = ticks(10);
-  require(game.tradeCash(gift), "cash gift");
+  require(game.tradeCash(gift).allowed, "cash gift");
   gift.recipient = 0;
   rejected(game, gift);
   TradeModule moduleGift;
   moduleGift.recipient = 1;
   moduleGift.module = 0;
-  require(game.tradeModule(moduleGift), "module gift");
+  require(game.tradeModule(moduleGift).allowed, "module gift");
   rejected(game, moduleGift);
   TradeTechnology technologyGift;
   technologyGift.recipient = 1;
   technologyGift.technology = 0;
-  require(game.tradeTechnology(technologyGift), "technology gift");
+  require(game.tradeTechnology(technologyGift).allowed, "technology gift");
   rejected(game, technologyGift);
 
   SetCharge charge;
@@ -321,7 +321,7 @@ int main() {
   charge.amount = ticks(1);
   charge.increase = true;
   const auto old_charge = game.state().players[0].charges_1[0].ticks();
-  require(game.setCharge(charge), "charge");
+  require(game.setCharge(charge).allowed, "charge");
   require(game.state().players[0].charges_1[0].ticks() == old_charge + 1,
           "charge field");
   charge.module = 8;
@@ -329,14 +329,14 @@ int main() {
   SetResearchGoal research;
   research.module = 9;
   research.goal = game.state().players[0].research_goal[0] == 1 ? 1 : 0;
-  require(game.setResearchGoal(research), "research goal");
+  require(game.setResearchGoal(research).allowed, "research goal");
   require(game.state().players[0].research_goal[0] == research.goal + 1, "goal field");
   research.goal = 2;
   rejected(game, research);
 
   LaunchProbe probe;
   probe.planet = 2;
-  require(game.launchProbe(probe), "launch probe");
+  require(game.launchProbe(probe).allowed, "launch probe");
   require(
       !game.state().probes.empty() && game.state().probes.back().quarters_to_arrival == 1,
       "probe field");
@@ -347,7 +347,7 @@ int main() {
   PlaceModule place_command;
   place_command.row = 4;
   place_command.column = 4;
-  require(game.placeModule(place_command), "place command");
+  require(game.placeModule(place_command).allowed, "place command");
   const std::size_t command_cell = 4 * 12 + 4;
   require(
       game.state().stations[0].module_cells[command_cell] == 0 &&
@@ -374,13 +374,13 @@ int main() {
   outside.row = 12;
   rejected(game, outside);
 
-  require(game.openShuttles({0}), "open shuttles"); // a new game has no flights
+  require(game.openShuttles({0}).allowed, "open shuttles"); // a new game has no flights
   bool loaded = false;
   LoadShuttle load;
   for (std::size_t module = 0; module < 40 && !loaded; ++module) {
     load = {};
     load.module = module;
-    loaded = game.loadShuttle(load);
+    loaded = game.loadShuttle(load).allowed;
   }
   require(loaded, "load shuttle");
   load.flight = 999;

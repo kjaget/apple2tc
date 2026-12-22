@@ -137,9 +137,10 @@ bool Game::startNewGame(const NewGame &request) {
   return startWithFlags(request, {true, true, true}, false);
 }
 
-bool Game::setupGame(const SetupGame &command) {
+CommandCheck Game::setupGame(const SetupGame &command) {
+  const CommandCheck cannot{false, kCannotStartText};
   if (phase_ != Phase::kTitle || command.mission >= 7) {
-    return false;
+    return cannot;
   }
   NewGame request;
   request.mission = command.mission;
@@ -150,9 +151,10 @@ bool Game::setupGame(const SetupGame &command) {
     human = human || command.players[p].kind == PlayerKind::kHuman;
   }
   if (!human)
-    return false;
-  return startWithFlags(
+    return cannot;
+  const bool started = startWithFlags(
       request, {command.shuttles, command.sponsors, command.ads}, command.ownTechnologySpread);
+  return started ? CommandCheck{} : cannot;
 }
 
 bool Game::startWithFlags(

@@ -79,6 +79,24 @@ struct SetupGame {
   bool ownTechnologySpread{};
 };
 
+// What every command and check returns. `allowed` false: `reason` is why, the text for the
+// status line or the tooltip. `allowed` true: `reason` is empty or a note ("Placed; ...").
+struct CommandCheck {
+  bool allowed{true};
+  std::string reason;
+  [[nodiscard]] explicit operator bool() const noexcept {
+    return allowed;
+  }
+};
+
+// A refusal for which the port has no text of its own.
+inline constexpr const char *kRefusedText = "The game refused this action.";
+// A command's refusal outside the player's turn; the checks' tooltips say "Not your turn".
+inline constexpr const char *kNotYourTurnStatus = "It is not your turn.";
+inline constexpr const char *kCannotStartText = "The game cannot start with these players.";
+// A place newStationLocationAllowed refuses (port text).
+inline constexpr const char *kNewStationPlaceText = "New stations open in Low Earth orbit";
+
 // The player commands. Game accepts one only in that player's turn; a refused command
 // leaves the game unchanged. `station`, `recipient`, `module`, `technology`, `planet`,
 // `body` and `flight` are indexes.
@@ -196,13 +214,6 @@ struct Advertise {
   std::size_t kind{};
 };
 
-// The result of asking whether a command would be accepted: `reason` is the original's
-// text (or a port text where the original shows none) when it would be refused.
-struct CommandCheck {
-  bool allowed{true};
-  std::string reason;
-};
-
 // Op 35 (stations-advanced.md R2, R6): sets the class of one of the player's stations to
 // the class code of an entry the class list offers (Free Form 0, Class 2 0x20, one bit
 // class 0x21 0x22 0x24 0x28 0x30, Cargoliner 7, Hospital 8, Dry Dock 9, Settlement 0x0A,
@@ -278,6 +289,13 @@ void rerollLocationEntries(eos::state::GameState &state);
     std::uint8_t body,
     std::uint8_t quarter);
 
+// "E 102" style label of a station record, for status lines: its name, else "E " and 100 +
+// the station's slot (id % 32). The original prints "E 100" for the first station
+// (kb/notes/vars.md, station_name $F460, hypothesis); the number is a hypothesis.
+[[nodiscard]] std::string stationLabel(
+    const eos::state::GameState &state,
+    std::size_t stationIndex);
+
 // True when the station's edge row or column in the direction holds no module.
 [[nodiscard]] bool stationCanShift(
     const eos::model::Station &station,
@@ -301,27 +319,27 @@ class Game {
   }
 
   [[nodiscard]] bool startNewGame(const NewGame &request);
-  [[nodiscard]] bool setupGame(const SetupGame &command);
-  [[nodiscard]] bool placeModule(const PlaceModule &command);
-  [[nodiscard]] bool changeUse(const ChangeUse &command);
-  [[nodiscard]] bool bank(const Bank &command);
-  [[nodiscard]] bool tradeCash(const TradeCash &command);
-  [[nodiscard]] bool tradeModule(const TradeModule &command);
-  [[nodiscard]] bool tradeTechnology(const TradeTechnology &command);
-  [[nodiscard]] bool launchProbe(const LaunchProbe &command);
-  [[nodiscard]] bool loadShuttle(const LoadShuttle &command);
-  [[nodiscard]] bool setCharge(const SetCharge &command);
-  [[nodiscard]] bool setResearchGoal(const SetResearchGoal &command);
-  [[nodiscard]] bool nextQuarter();
-  [[nodiscard]] bool newStation(const NewStation &command);
-  [[nodiscard]] bool shiftStation(const ShiftStation &command);
-  [[nodiscard]] bool advertise(const Advertise &command);
-  [[nodiscard]] bool openShuttles(const OpenShuttles &command);
-  [[nodiscard]] bool chooseClass(const ChooseClass &command);
-  [[nodiscard]] bool deliver(const Deliver &command);
-  [[nodiscard]] bool moveStation(const MoveStation &command);
-  [[nodiscard]] bool renameStation(const RenameStation &command);
-  [[nodiscard]] bool launchCargoliner(const LaunchCargoliner &command);
+  [[nodiscard]] CommandCheck setupGame(const SetupGame &command);
+  [[nodiscard]] CommandCheck placeModule(const PlaceModule &command);
+  [[nodiscard]] CommandCheck changeUse(const ChangeUse &command);
+  [[nodiscard]] CommandCheck bank(const Bank &command);
+  [[nodiscard]] CommandCheck tradeCash(const TradeCash &command);
+  [[nodiscard]] CommandCheck tradeModule(const TradeModule &command);
+  [[nodiscard]] CommandCheck tradeTechnology(const TradeTechnology &command);
+  [[nodiscard]] CommandCheck launchProbe(const LaunchProbe &command);
+  [[nodiscard]] CommandCheck loadShuttle(const LoadShuttle &command);
+  [[nodiscard]] CommandCheck setCharge(const SetCharge &command);
+  [[nodiscard]] CommandCheck setResearchGoal(const SetResearchGoal &command);
+  [[nodiscard]] CommandCheck nextQuarter();
+  [[nodiscard]] CommandCheck newStation(const NewStation &command);
+  [[nodiscard]] CommandCheck shiftStation(const ShiftStation &command);
+  [[nodiscard]] CommandCheck advertise(const Advertise &command);
+  [[nodiscard]] CommandCheck openShuttles(const OpenShuttles &command);
+  [[nodiscard]] CommandCheck chooseClass(const ChooseClass &command);
+  [[nodiscard]] CommandCheck deliver(const Deliver &command);
+  [[nodiscard]] CommandCheck moveStation(const MoveStation &command);
+  [[nodiscard]] CommandCheck renameStation(const RenameStation &command);
+  [[nodiscard]] CommandCheck launchCargoliner(const LaunchCargoliner &command);
 
   // The fuel op 4A takes from a Cargoliner leaving its place, and the quarters to arrival a
   // launch to (planet, body) would set (R7: Jupiter Explorer halved); empty when the station
@@ -330,12 +348,16 @@ class Game {
   [[nodiscard]] std::optional<std::uint8_t>
   launchQuarters(std::size_t station, std::size_t planet, std::size_t body) const;
 
-  // What each of the four commands above would do now; the commands run these first.
+  // Whether the command would be accepted now, with the reason when not. Outside the
+  // player's turn the reason is "Not your turn" (the commands say "It is not your turn.").
   [[nodiscard]] CommandCheck checkChooseClass(const ChooseClass &command) const;
   [[nodiscard]] CommandCheck checkDeliver(const Deliver &command) const;
   [[nodiscard]] CommandCheck checkMoveStation(const MoveStation &command) const;
   [[nodiscard]] CommandCheck checkRenameStation(const RenameStation &command) const;
   [[nodiscard]] CommandCheck checkLaunchCargoliner(const LaunchCargoliner &command) const;
+  // checkNewStation tests the place last, so for an allowed place it names what else blocks.
+  [[nodiscard]] CommandCheck checkNewStation(const NewStation &command) const;
+  [[nodiscard]] CommandCheck checkShiftStation(const ShiftStation &command) const;
   // Whether the use change would be accepted, with op 48's "Did not activate.." /
   // "Did not deactivate.." text when not (construction.md R4).
   [[nodiscard]] CommandCheck checkChangeUse(const ChangeUse &command) const;
@@ -365,14 +387,17 @@ private:
   // The steps every player command shares: it is the player's turn, `change` runs on a
   // copy of the state, and the copy is kept when `change` accepts and the result is valid.
   template <typename Change>
-  [[nodiscard]] bool commit(std::size_t player, Change change) {
+  [[nodiscard]] CommandCheck commit(std::size_t player, Change change) {
     if (!isPlayerTurn(player))
-      return false;
+      return {false, kNotYourTurnStatus};
     auto candidate = state_;
-    if (!change(candidate) || eos::state::validate(candidate) != eos::state::StateError::kNone)
-      return false;
+    CommandCheck result = change(candidate);
+    if (!result)
+      return result;
+    if (eos::state::validate(candidate) != eos::state::StateError::kNone)
+      return {false, kRefusedText};
     state_ = std::move(candidate);
-    return true;
+    return result;
   }
   [[nodiscard]] bool runInitialSettlement();
   [[nodiscard]] bool runSettlement();

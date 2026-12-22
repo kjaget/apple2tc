@@ -4,6 +4,7 @@
 
 #include "../GameConstants.hpp"
 #include "../opponents/Opponents.hpp"
+#include "../queries/Modules.hpp"
 #include "Common.hpp"
 
 namespace eos::game {
@@ -148,6 +149,16 @@ bool editStation(GameState &state, std::size_t player, std::size_t index, Change
 
 } // namespace
 
+std::string stationLabel(const GameState &state, std::size_t stationIndex) {
+  const auto &stations = state.stations;
+  if (stationIndex >= stations.size())
+    return "E ?";
+  const auto name = stations[stationIndex].name;
+  if (!name.empty())
+    return name;
+  return "E " + std::to_string(100 + stations[stationIndex].id.value() % 32);
+}
+
 bool commands::technologyAvailable(const GameState &state, std::size_t player, std::size_t module) {
   const auto &definition = state.module_definitions[module];
   if (definition.prerequisite_technology == 0xff)
@@ -160,54 +171,6 @@ bool commands::technologyAvailable(const GameState &state, std::size_t player, s
       tech.pad_34[player],
       definition.prerequisite_letter,
       definition.prerequisite_number);
-}
-
-bool Game::placeModule(const PlaceModule &command) {
-  return commit(command.player, [&](GameState &state) {
-    return editStation(state, command.player, command.station, [&](construction::Station &station) {
-      if (command.module >= 40 || static_cast<unsigned>(command.rotation) > 3 ||
-          !technologyAvailable(state, command.player, command.module))
-        return false;
-      construction::PlaceModuleCommand request;
-      request.row = command.row;
-      request.column = command.column;
-      request.rotation = command.rotation;
-      request.plan = planFor(state, command.module);
-      request.use_ready_stock = command.fromReadyStock;
-      if (static_cast<unsigned>(command.use) > 2)
-        return false;
-      auto &player = state.players[command.player];
-      construction::ConstructionService service;
-      const auto result =
-          service.place(station, {player.cash, player.ready_stock(command.module)}, request);
-      if (!result)
-        return false;
-      player.cash = result.cash;
-      player.set_ready_stock(command.module, result.ready_stock);
-      // Op 41 places the module Inactive and op 47 ("Use for:") then sets the use the
-      // player picks; a refused activation (op 48, "Did not activate..") leaves it
-      // placed and Inactive (construction.md R2, R4; scenes-construction.md 47-48).
-      // `use` is that pick, made before placing; kInactive is the original's default.
-      if (command.use != construction::UseState::kInactive &&
-          construction::use_allowed(command.module, command.use))
-        (void)service.set_use_state(station, {result.placed_anchor, command.use, false});
-      return true;
-    });
-  });
-}
-
-bool Game::changeUse(const ChangeUse &command) {
-  return commit(command.player, [&](GameState &state) {
-    return editStation(state, command.player, command.station, [&](construction::Station &station) {
-      if (command.cell >= 144 || static_cast<unsigned>(command.use) > 2 ||
-          !station.cells[command.cell].placed)
-        return false;
-      const auto result = construction::ConstructionService{}.set_use_state(
-          station,
-          {station.cells[command.cell].placed->anchor_index, command.use, command.allOfType});
-      return result && result.changed != 0;
-    });
-  });
 }
 
 // The refusal texts are op 48's: "Did not " + verb ($6E: 2 activate, 3 deactivate) and the
@@ -281,12 +244,92 @@ CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
   case ConstructionError::kBadConnection:
     return refuse("No docking port meets the station");
   case ConstructionError::kInsufficientCash:
-    return refuse("Not enough cash");
+    return refuse(kNotEnoughCash);
   case ConstructionError::kInsufficientStock:
-    return refuse("None ready on shuttles");
+    return refuse(kNoneReady);
   default:
     return refuse("This module cannot be placed");
   }
+}
+
+CommandCheck Game::placeModule(const PlaceModule &command) {
+  auto done = commit(command.player, [&](GameState &state) {
+    return acceptedIf(
+        editStation(state, command.player, command.station, [&](construction::Station &station) {
+          if (command.module >= 40 || static_cast<unsigned>(command.rotation) > 3 ||
+              !technologyAvailable(state, command.player, command.module))
+            return false;
+          construction::PlaceModuleCommand request;
+          request.row = command.row;
+          request.column = command.column;
+          request.rotation = command.rotation;
+          request.plan = planFor(state, command.module);
+          request.use_ready_stock = command.fromReadyStock;
+          if (static_cast<unsigned>(command.use) > 2)
+            return false;
+          auto &player = state.players[command.player];
+          construction::ConstructionService service;
+          const auto result =
+              service.place(station, {player.cash, player.ready_stock(command.module)}, request);
+          if (!result)
+            return false;
+          player.cash = result.cash;
+          player.set_ready_stock(command.module, result.ready_stock);
+          // Op 41 places the module Inactive and op 47 ("Use for:") then sets the use the
+          // player picks; a refused activation (op 48, "Did not activate..") leaves it
+          // placed and Inactive (construction.md R2, R4; scenes-construction.md 47-48).
+          // `use` is that pick, made before placing; kInactive is the original's default.
+          if (command.use != construction::UseState::kInactive &&
+              construction::use_allowed(command.module, command.use))
+            (void)service.set_use_state(station, {result.placed_anchor, command.use, false});
+          return true;
+        }));
+  });
+  if (!done) {
+    // The state is unchanged by the refusal, so the check names its cause.
+    if (isPlayerTurn(command.player)) {
+      const auto check = checkPlaceModule(command);
+      if (!check)
+        return check;
+    }
+    return done;
+  }
+  // A use the placed module could not take: why a use change of it now would be refused.
+  if (command.use != construction::UseState::kInactive &&
+      construction::use_allowed(command.module, command.use)) {
+    const auto cell = command.row * construction::kGridWidth + command.column;
+    const auto placed = queries::placedModule(*this, command.station, cell);
+    if (placed && placed->use != command.use) {
+      const auto check =
+          checkChangeUse({command.player, command.station, cell, command.use, false});
+      done.reason = "Placed; " + (check.allowed ? std::string(kRefusedText) : check.reason);
+    }
+  }
+  return done;
+}
+
+CommandCheck Game::changeUse(const ChangeUse &command) {
+  auto done = commit(command.player, [&](GameState &state) {
+    return acceptedIf(
+        editStation(state, command.player, command.station, [&](construction::Station &station) {
+          if (command.cell >= 144 || static_cast<unsigned>(command.use) > 2 ||
+              !station.cells[command.cell].placed)
+            return false;
+          const auto result = construction::ConstructionService{}.set_use_state(
+              station,
+              {station.cells[command.cell].placed->anchor_index, command.use, command.allOfType});
+          return result && result.changed != 0;
+        }));
+  });
+  if (!done) {
+    if (isPlayerTurn(command.player)) {
+      const auto check = checkChangeUse(command);
+      if (!check)
+        done.reason = check.reason;
+    }
+    done.reason = "Not changed on " + stationLabel(state_, command.station) + ": " + done.reason;
+  }
+  return done;
 }
 
 } // namespace eos::game

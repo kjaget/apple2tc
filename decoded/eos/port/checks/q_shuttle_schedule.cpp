@@ -122,7 +122,7 @@ std::size_t replay(Case &c, std::size_t &flightsMade) {
   const auto unchanged = controller.save().blob;
   const bool first = state.players[current].type() == PlayerType::kHuman;
   const auto flightsBefore = controller.game().state().vehicles.size();
-  EOS_REQUIRE(controller.process(Command{OpenShuttles{current}}) == first);
+  EOS_REQUIRE(controller.process(Command{OpenShuttles{current}}).allowed == first);
   if (!first)
     EOS_REQUIRE(controller.save().blob == unchanged);
   flightsMade = controller.game().state().vehicles.size() - flightsBefore;

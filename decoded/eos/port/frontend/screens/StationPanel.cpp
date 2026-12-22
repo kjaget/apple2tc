@@ -87,7 +87,7 @@ void drawDeliver(const game::Game &game, UiState &ui, Intents &out, const q::Cla
   }
   const bool fromStock = chosen->readyStock > 0;
   const game::Deliver command{ui.player, ui.station, chosen->module, fromStock};
-  const auto check = q::canDeliver(game, command);
+  const auto check = game.checkDeliver(command);
   if (imgui::button("Deliver", check.allowed))
     out.list.push_back(deliver(ui.player, ui.station, chosen->module, fromStock));
   tooltip(check.reason);
@@ -126,7 +126,7 @@ void drawDeliver(const game::Game &game, UiState &ui, Intents &out, const q::Cla
       ui.station,
       static_cast<std::uint8_t>(ui.moveLocation),
       static_cast<std::uint8_t>(ui.movePlanet)};
-  const auto moveCheck = q::canMoveStation(game, move);
+  const auto moveCheck = game.checkMoveStation(move);
   if (imgui::button("Move", spot != nullptr && moveCheck.allowed))
     out.list.push_back(moveStation(ui.player, ui.station, ui.movePlanet, move.location));
   tooltip(moveCheck.reason);
@@ -196,8 +196,8 @@ void drawCargoliner(const game::Game &game, UiState &ui, Intents &out, const q::
     ImGui::TreePop();
   ImGui::EndChild();
   game::LaunchCargoliner command{ui.player, ui.station, ui.cargoPlanet, ui.cargoBody};
-  const auto check =
-      selected ? q::canLaunchCargoliner(game, command) : q::Check{false, "Choose a destination"};
+  const auto check = selected ? game.checkLaunchCargoliner(command)
+                              : game::CommandCheck{false, "Choose a destination"};
   if (imgui::button("Launch", check.allowed))
     out.list.push_back(launchCargoliner(ui.player, ui.station, ui.cargoPlanet, ui.cargoBody));
   tooltip(check.reason);

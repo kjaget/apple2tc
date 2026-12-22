@@ -12,23 +12,8 @@
 #include "Calendar.hpp"
 
 // Read side of the advanced stations (op 35, 42, 43, 49; kb/notes/stations-advanced.md
-// R2-R8, construction.md R6-R8). Rules settled by T22 as `inferred` are ported; the
-// command checks below are the same functions the commands run, so a screen and a
-// command agree.
+// R2-R8, construction.md R6-R8). Rules settled by T22 as `inferred` are ported.
 namespace eos::game::queries {
-
-// The answer to "would this command be accepted": the original's text as `reason` (or a
-// port text where the original shows none).
-struct Check {
-  bool allowed{};
-  std::string reason; // empty when allowed
-};
-
-[[nodiscard]] Check canChooseClass(const Game &game, const ChooseClass &command);
-[[nodiscard]] Check canDeliver(const Game &game, const Deliver &command);
-[[nodiscard]] Check canMoveStation(const Game &game, const MoveStation &command);
-[[nodiscard]] Check canRenameStation(const Game &game, const RenameStation &command);
-[[nodiscard]] Check canLaunchCargoliner(const Game &game, const LaunchCargoliner &command);
 
 struct ClassChoice {
   std::uint8_t code{};

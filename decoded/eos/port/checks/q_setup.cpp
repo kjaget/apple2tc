@@ -126,7 +126,7 @@ void check_flag_effects() {
     load.player = 0;
     load.flight = 0;
     load.module = 0;
-    const bool accepted = controller.process(Command{load});
+    const bool accepted = controller.process(Command{load}).allowed;
     if (!shuttles)
       EOS_REQUIRE(!accepted);
   }

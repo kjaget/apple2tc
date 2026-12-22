@@ -19,6 +19,21 @@ inline CommandCheck refuse(std::string reason) {
   return {false, std::move(reason)};
 }
 
+// A refusal with no text of its own.
+inline CommandCheck refused() {
+  return refuse(kRefusedText);
+}
+
+inline CommandCheck acceptedIf(bool ok) {
+  return ok ? CommandCheck{} : refused();
+}
+
+inline constexpr const char *kNotEnoughCash = "Not enough cash"; // port text
+inline constexpr const char *kNoneReady = "None ready on shuttles"; // port text
+inline constexpr const char *kNoPlace = "No such place"; // port text
+inline constexpr const char *kEnterAmount = "Enter an amount first."; // port text
+inline constexpr const char *kCashShort = "The amount is more than your cash on hand."; // port text
+
 inline bool stationOf(const eos::state::GameState &state, std::size_t player, std::size_t index) {
   return index < state.stations.size() && state.stations[index].owner == player;
 }

@@ -84,10 +84,7 @@ private:
   game::Controller controller_;
 };
 
-// "E 102" style label of a station record, for status lines. The original
-// prints "E 100" for the first station (kb/notes/vars.md, station_name $F460,
-// hypothesis); the number is taken as 100 + the station's slot (id % 32)
-// (hypothesis).
+// game::stationLabel of the game's state: "E 102" style label of a station record.
 [[nodiscard]] std::string stationLabel(const game::Game &game, std::size_t stationIndex);
 
 } // namespace eos::app

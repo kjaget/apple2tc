@@ -777,12 +777,14 @@ void check_shift() {
   f.ui.modal = fe::Modal::None;
   // A module in the right-hand column disables Shift Right.
   f.edit([](eos::state::GameState &state) { state.stations[0].module_cells[11] = 2; });
-  EOS_REQUIRE(!q::canShift(f.game(), 0, Direction::kRight));
+  EOS_REQUIRE(!f.game().checkShiftStation({0, 0, Direction::kRight}).allowed);
   EOS_REQUIRE(f.headless.drawn("Shift Right") && !f.headless.click("Shift Right"));
   const auto before = f.session.save().blob;
   f.frames(4);
   EOS_REQUIRE(f.session.save().blob == before);
-  EOS_REQUIRE(f.headless.click("Shift Left") == q::canShift(f.game(), 0, Direction::kLeft));
+  EOS_REQUIRE(
+      f.headless.click("Shift Left") ==
+      f.game().checkShiftStation({0, 0, Direction::kLeft}).allowed);
   f.frames(4);
 }
 

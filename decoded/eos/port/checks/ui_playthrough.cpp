@@ -150,7 +150,7 @@ int main() {
         game::ShiftStation::Direction::kDown,
         game::ShiftStation::Direction::kLeft,
         game::ShiftStation::Direction::kRight}) {
-    if (!shifted && q::canShift(r.session.game(), 0, direction)) {
+    if (!shifted && r.session.game().checkShiftStation({player, 0, direction}).allowed) {
       r.accept(fe::shiftStation(player, 0, direction));
       shifted = true;
     }

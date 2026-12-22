@@ -68,18 +68,41 @@ std::size_t Game::newStationPermits(std::size_t player) const {
   return player < state_.play.station_permits.size() ? state_.play.station_permits[player] : 0;
 }
 
-bool Game::newStation(const NewStation &command) {
-  return commit(command.player, [&](GameState &state) {
+// Original texts: construction.md R1 ("Pay loan and have 250$ for new station", "You need
+// more TransBases for new stations"). The slot text is port text.
+CommandCheck Game::checkNewStation(const NewStation &command) const {
+  if (!isPlayerTurn(command.player))
+    return refuse(kNotYourTurn);
+  const auto slot = nextFreeStationSlot(command.player);
+  if (!slot)
+    return refuse("All 32 station slots are in use");
+  // Slot 0 of the player is free of licence and tests (construction.md R1).
+  if (*slot != 0) {
+    const auto &player = state_.players[command.player];
+    const auto licence =
+        eos::model::Megacredits::from_ticks_unchecked(constants::kStationLicenceTicks);
+    if (player.loans().ticks() != 0 || player.cash < licence)
+      return refuse("Pay loan and have 250$ for new station");
+    if (newStationPermits(command.player) == 0)
+      return refuse("You need more TransBases for new stations");
+  }
+  if (!newStationLocationAllowed(command.planet, command.body))
+    return refuse(kNewStationPlaceText);
+  return {};
+}
+
+CommandCheck Game::newStation(const NewStation &command) {
+  auto done = commit(command.player, [&](GameState &state) {
     if (!newStationLocationAllowed(command.planet, command.body))
-      return false;
+      return refused();
     const auto slot = nextFreeStationSlot(command.player);
     if (!slot)
-      return false;
+      return refused();
     const auto &player = state.players[command.player];
     // Slot 0 of the player is free of licence and tests (construction.md R1); the
     // later slots need no loans, 250.0 and a permit.
     if (*slot != 0 && player.loans().ticks() != 0)
-      return false;
+      return refused();
     construction::SelectionRequest request;
     request.slot = *slot;
     request.funds.cash = player.cash;
@@ -88,7 +111,7 @@ bool Game::newStation(const NewStation &command) {
     request.occupied = false;
     const auto selected = construction::ConstructionService{}.select_station(request);
     if (!selected)
-      return false;
+      return refused();
     state.players[command.player].cash = selected.cash;
     state.play.station_permits[command.player] = selected.permits;
     state.stations.push_back(makeStationRecord(
@@ -97,17 +120,31 @@ bool Game::newStation(const NewStation &command) {
         static_cast<std::uint8_t>(command.planet),
         static_cast<std::uint8_t>(command.body),
         state.quarter));
-    return true;
+    return CommandCheck{};
   });
+  if (!done && isPlayerTurn(command.player)) {
+    const auto check = checkNewStation(command);
+    if (!check)
+      return check;
+  }
+  return done;
 }
 
-bool Game::shiftStation(const ShiftStation &command) {
+CommandCheck Game::checkShiftStation(const ShiftStation &command) const {
+  if (!isPlayerTurn(command.player))
+    return refuse(kNotYourTurn);
+  if (!stationOf(state_, command.player, command.station))
+    return refuse(kNoStation);
+  // The port has no text for a module on the edge.
+  return acceptedIf(stationCanShift(state_.stations[command.station], command.direction));
+}
+
+CommandCheck Game::shiftStation(const ShiftStation &command) {
   return commit(command.player, [&](GameState &state) {
-    if (!stationOf(state, command.player, command.station))
-      return false;
+    const auto check = checkShiftStation(command);
+    if (!check)
+      return check;
     auto &station = state.stations[command.station];
-    if (!stationCanShift(station, command.direction))
-      return false;
     using Direction = ShiftStation::Direction;
     int row_step = 0;
     int column_step = 0;
@@ -139,7 +176,7 @@ bool Game::shiftStation(const ShiftStation &command) {
       station.module_cells[to] = module;
       station.state_cells[to] = before.state_cells[cell];
     }
-    return true;
+    return CommandCheck{};
   });
 }
 
@@ -163,7 +200,6 @@ constexpr const char *kNeedsLiner = "Needs a Propulsion Unit and a completed Dry
 constexpr const char *kNeedsDock = "Needs a completed Dry Dock"; // port text
 constexpr const char *kInFlight = "Cargoliner in flight"; // port text
 constexpr const char *kNoStock = "No ready stock"; // port text
-constexpr const char *kNoPlace = "No such place"; // port text
 constexpr const char *kAlreadyThere = "Already there"; // port text
 constexpr const char *kNeedsAdvanced = "Planet is for an advanced station with nothing delivered";
 constexpr const char *kNotLiner = "Not a Cargoliner or Explorer at rest"; // port text
@@ -381,20 +417,21 @@ CommandCheck Game::checkChooseClass(const ChooseClass &command) const {
   return {};
 }
 
-bool Game::chooseClass(const ChooseClass &command) {
+CommandCheck Game::chooseClass(const ChooseClass &command) {
   return commit(command.player, [&](GameState &state) {
-    if (!checkChooseClass(command).allowed)
-      return false;
+    const auto check = checkChooseClass(command);
+    if (!check)
+      return check;
     auto &station = state.stations[command.station];
     if (command.classCode == station.station_class)
-      return true;
+      return CommandCheck{};
     station.station_class = command.classCode;
     const auto body = command.classCode < constants::kModularClassFlag
         ? classBody(command.classCode)
         : std::nullopt;
     if (body)
       setPlace(station, constants::kNewStationPlanet, *body);
-    return true;
+    return CommandCheck{};
   });
 }
 
@@ -402,15 +439,15 @@ CommandCheck Game::checkDeliver(const Deliver &command) const {
   return planDelivery(state_, isPlayerTurn(command.player), command).check;
 }
 
-bool Game::deliver(const Deliver &command) {
+CommandCheck Game::deliver(const Deliver &command) {
   return commit(command.player, [&](GameState &state) {
     const auto plan = planDelivery(state, true, command);
-    if (!plan.check.allowed)
-      return false;
+    if (!plan.check)
+      return plan.check;
     auto &saved = state.stations[plan.target];
     construction::Station station;
     if (!stationFromState(state, saved, station))
-      return false;
+      return refused();
     auto &player = state.players[command.player];
     const auto module = static_cast<std::uint8_t>(command.module);
     const auto &definition = state.module_definitions[module];
@@ -419,13 +456,13 @@ bool Game::deliver(const Deliver &command) {
         {player.cash, player.ready_stock(module)},
         {module, definition.cargo_needed, definition.purchase_price, command.fromReadyStock});
     if (!result)
-      return false;
+      return refused();
     player.cash = result.cash;
     player.set_ready_stock(module, result.ready_stock);
     for (std::size_t k = 0; k < Station::kCounterCount; ++k)
       saved.delivery_counters[k] = station.counters[k];
     saved.complete = station.complete;
-    return true;
+    return CommandCheck{};
   });
 }
 
@@ -448,15 +485,16 @@ CommandCheck Game::checkMoveStation(const MoveStation &command) const {
   return {};
 }
 
-bool Game::moveStation(const MoveStation &command) {
+CommandCheck Game::moveStation(const MoveStation &command) {
   return commit(command.player, [&](GameState &state) {
-    if (!checkMoveStation(command).allowed)
-      return false;
+    const auto check = checkMoveStation(command);
+    if (!check)
+      return check;
     auto &station = state.stations[command.station];
     const auto planet = command.planet == MoveStation::kSamePlanet ? eos::model::raw(station.planet)
                                                                    : command.planet;
     setPlace(station, planet, command.location);
-    return true;
+    return CommandCheck{};
   });
 }
 
@@ -476,12 +514,13 @@ CommandCheck Game::checkRenameStation(const RenameStation &command) const {
   return {};
 }
 
-bool Game::renameStation(const RenameStation &command) {
+CommandCheck Game::renameStation(const RenameStation &command) {
   return commit(command.player, [&](GameState &state) {
-    if (!checkRenameStation(command).allowed)
-      return false;
+    const auto check = checkRenameStation(command);
+    if (!check)
+      return check;
     state.stations[command.station].name = command.name;
-    return true;
+    return CommandCheck{};
   });
 }
 
@@ -523,10 +562,11 @@ CommandCheck Game::checkLaunchCargoliner(const LaunchCargoliner &command) const 
   return {};
 }
 
-bool Game::launchCargoliner(const LaunchCargoliner &command) {
+CommandCheck Game::launchCargoliner(const LaunchCargoliner &command) {
   return commit(command.player, [&](GameState &state) {
-    if (!checkLaunchCargoliner(command).allowed)
-      return false;
+    const auto check = checkLaunchCargoliner(command);
+    if (!check)
+      return check;
     auto &station = state.stations[command.station];
     auto quarters = flightQuarters(state, station, command.planet, command.body);
     if (station.station_class == kCargoliner) {
@@ -539,7 +579,7 @@ bool Game::launchCargoliner(const LaunchCargoliner &command) {
         static_cast<std::uint8_t>(command.planet),
         static_cast<std::uint8_t>(command.body));
     station.arrival = quarters;
-    return true;
+    return CommandCheck{};
   });
 }
 

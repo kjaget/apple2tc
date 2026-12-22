@@ -49,43 +49,46 @@ void putMission(eos::model::VehicleState &vehicle, const activities::ShuttleMiss
 
 } // namespace
 
-bool Game::setCharge(const SetCharge &command) {
+CommandCheck Game::setCharge(const SetCharge &command) {
   return commit(command.player, [&](GameState &state) {
-    if (command.module < 9 || command.module > 28 || command.amount.ticks() == 0)
-      return false;
+    if (command.module < 9 || command.module > 28)
+      return refused();
+    if (command.amount.ticks() == 0)
+      return refuse(kEnterAmount);
     auto &charge = state.players[command.player].charges_1[command.module - 9];
     const auto updated = activities::ActivityService{}.change_charge(
         charge, command.increase, command.amount.ticks());
     if (updated.ticks() == charge.ticks())
-      return false;
+      return refused();
     charge = updated;
-    return true;
+    return CommandCheck{};
   });
 }
 
-bool Game::setResearchGoal(const SetResearchGoal &command) {
+CommandCheck Game::setResearchGoal(const SetResearchGoal &command) {
   return commit(command.player, [&](GameState &state) {
     if (command.module < 9 || command.module > 28)
-      return false; // unexplained: GAM-24
+      return refused(); // unexplained: GAM-24
     auto &goal = state.players[command.player].research_goal[command.module - 9];
     const auto before = goal;
-    return activities::ActivityService{}.set_research_goal(goal, command.goal) ==
-        activities::ActivityError::kNone &&
-        goal != before;
+    return acceptedIf(
+        activities::ActivityService{}.set_research_goal(goal, command.goal) ==
+            activities::ActivityError::kNone &&
+        goal != before);
   });
 }
 
-bool Game::advertise(const Advertise &command) {
+CommandCheck Game::advertise(const Advertise &command) {
   return commit(command.player, [&](GameState &state) {
     if (!state.play.ads || command.kind >= constants::kAdKinds ||
         command.activity >= state.technologies.size())
-      return false;
+      return refused();
     const auto strength = static_cast<std::uint32_t>(command.kind + 1);
     const auto price =
         eos::model::Megacredits::from_ticks_unchecked(strength * constants::kAdPriceStepTicks);
     const auto remaining = state.players[command.player].cash.checked_subtract(price);
     if (!remaining)
-      return false;
+      return refuse(kNotEnoughCash);
     state.players[command.player].cash = remaining.value;
     auto &bytes = state.technologies[command.activity].level_number_opaque;
     for (std::size_t q = 0; q < bytes.size(); ++q) {
@@ -96,21 +99,22 @@ bool Game::advertise(const Advertise &command) {
       else
         bytes[q] = static_cast<std::uint8_t>(value > strength ? value - strength : 0);
     }
-    return true;
+    return CommandCheck{};
   });
 }
 
-bool Game::launchProbe(const LaunchProbe &command) {
+CommandCheck Game::launchProbe(const LaunchProbe &command) {
   return commit(command.player, [&](GameState &state) {
-    if (command.planet >= state.planets.size() || command.body >= 14 ||
-        state.probes.size() >= activities::kProbeCapacity)
-      return false;
+    if (command.planet >= state.planets.size() || command.body >= 14)
+      return refuse(kNoPlace);
+    if (state.probes.size() >= activities::kProbeCapacity)
+      return refused();
     std::array<activities::Probe, activities::kProbeCapacity> probes{};
     for (const auto &probe : state.probes) {
       const auto index = probe.id.value();
       if (index >= probes.size() || probes[index].owner != activities::kFreeRecord ||
           probe.owner.value() >= 4)
-        return false;
+        return refused();
       probes[index] = {probe.owner.value(), probe.quarters_to_arrival, probe.world, probe.body};
     }
     auto &player = state.players[command.player];
@@ -123,7 +127,8 @@ bool Game::launchProbe(const LaunchProbe &command) {
         static_cast<std::uint8_t>(command.body),
         activities::probeQuarters(state.planets, command.planet));
     if (!result)
-      return false;
+      return result.error == activities::ActivityError::kInsufficientCash ? refuse(kNotEnoughCash)
+                                                                          : refused();
     const auto &probe = probes[result.probe_index];
     state.probes.push_back(
         {eos::model::ProbeId(static_cast<std::uint16_t>(result.probe_index)),
@@ -132,32 +137,33 @@ bool Game::launchProbe(const LaunchProbe &command) {
          probe.world,
          probe.body});
     putAccount(player, result.account);
-    return true;
+    return CommandCheck{};
   });
 }
 
 // Op 65 with argument 0 ($E4C7, activities.md R7). The player type is the only record of
 // the visit; the quarter end sets it back.
-bool Game::openShuttles(const OpenShuttles &command) {
+CommandCheck Game::openShuttles(const OpenShuttles &command) {
   return commit(command.player, [&](GameState &state) {
     using eos::model::PlayerType;
     if (!state.play.shuttles || state.players[command.player].type() != PlayerType::kHuman)
-      return false;
+      return refused();
     state.players[command.player].set_type(PlayerType::kHumanBeforeSettlement);
     activities::scheduleShuttleFlights(state);
-    return true;
+    return CommandCheck{};
   });
 }
 
-bool Game::loadShuttle(const LoadShuttle &command) {
+CommandCheck Game::loadShuttle(const LoadShuttle &command) {
   return commit(command.player, [&](GameState &state) {
-    if (!state.play.shuttles || command.flight >= state.vehicles.size() || command.module >= 40 ||
-        !technologyAvailable(state, command.player, command.module))
-      return false;
+    if (!state.play.shuttles || command.flight >= state.vehicles.size() || command.module >= 40)
+      return refused();
+    if (!technologyAvailable(state, command.player, command.module))
+      return refuse("Technology level not reached"); // port text
     std::array<activities::ShuttleMission, activities::kMissionCapacity> missions{};
     if (!missionsFromState(state, missions) ||
         missions[command.flight].launch_quarter <= state.quarter)
-      return false;
+      return refused();
     const auto before = missions[command.flight];
     const auto &definition = state.module_definitions[command.module];
     auto &player = state.players[command.player];
@@ -171,7 +177,8 @@ bool Game::loadShuttle(const LoadShuttle &command) {
     const auto result =
         activities::ActivityService{}.load_mission(missions, account(player), request);
     if (!result)
-      return false;
+      return result.error == activities::ActivityError::kInsufficientCash ? refuse(kNotEnoughCash)
+                                                                          : refused();
     auto &mission = missions[command.flight];
     // The service leaves continuation slots as free; the canonical record
     // uses $28 for each subsequent ton of the same load.
@@ -182,7 +189,7 @@ bool Game::loadShuttle(const LoadShuttle &command) {
     }
     putMission(state.vehicles[command.flight], mission);
     putAccount(player, result.account);
-    return true;
+    return CommandCheck{};
   });
 }
 

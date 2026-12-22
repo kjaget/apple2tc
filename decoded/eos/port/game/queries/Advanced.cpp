@@ -32,35 +32,11 @@ constexpr std::array<std::uint8_t, 18> kEntries{
 
 constexpr std::size_t kBodySlots = 14;
 
-Check fromCheck(const CommandCheck &check) {
-  return {check.allowed, check.reason};
-}
-
 bool isAdvanced(std::uint8_t code) {
   return code >= 8 && code < 0x20;
 }
 
 } // namespace
-
-Check canChooseClass(const Game &game, const ChooseClass &command) {
-  return fromCheck(game.checkChooseClass(command));
-}
-
-Check canDeliver(const Game &game, const Deliver &command) {
-  return fromCheck(game.checkDeliver(command));
-}
-
-Check canMoveStation(const Game &game, const MoveStation &command) {
-  return fromCheck(game.checkMoveStation(command));
-}
-
-Check canRenameStation(const Game &game, const RenameStation &command) {
-  return fromCheck(game.checkRenameStation(command));
-}
-
-Check canLaunchCargoliner(const Game &game, const LaunchCargoliner &command) {
-  return fromCheck(game.checkLaunchCargoliner(command));
-}
 
 std::optional<ClassInfo> classInfo(const Game &game, std::size_t index) {
   const auto &state = game.state();

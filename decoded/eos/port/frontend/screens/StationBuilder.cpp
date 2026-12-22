@@ -540,7 +540,7 @@ void shiftOnce(
     UiState &ui,
     Intents &out,
     ShiftStation::Direction direction) {
-  if (q::canShift(game, ui.station, direction))
+  if (game.checkShiftStation({ui.player, ui.station, direction}))
     add(out, Intent{shiftStation(ui.player, ui.station, direction)});
 }
 
@@ -557,7 +557,9 @@ void drawShiftButtons(const game::Game &game, UiState &ui, Intents &out) {
   for (std::size_t i = 0; i < 4; ++i) {
     if (i != 0)
       ImGui::SameLine();
-    if (imgui::button(entries[i].label, q::canShift(game, ui.station, entries[i].direction)))
+    if (imgui::button(
+            entries[i].label,
+            game.checkShiftStation({ui.player, ui.station, entries[i].direction}).allowed))
       shiftOnce(game, ui, out, entries[i].direction);
   }
 }

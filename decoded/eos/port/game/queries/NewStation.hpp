@@ -7,7 +7,7 @@
 #include "../../model/Megacredits.hpp"
 #include "../Game.hpp"
 
-// Read side of op 40 (new station) and op 6D (shift); kb/notes/construction.md R1, R9.
+// Read side of op 40 (new station); kb/notes/construction.md R1.
 namespace eos::game::queries {
 
 struct StationLocation {
@@ -31,10 +31,5 @@ struct NewStationOffer {
 };
 
 [[nodiscard]] NewStationOffer newStationOffer(const Game &game, std::size_t player);
-
-// True when the station (an index into the game's stations) can move one step in
-// the direction: the edge row or column in that direction is empty.
-[[nodiscard]] bool
-canShift(const Game &game, std::size_t station, ShiftStation::Direction direction);
 
 } // namespace eos::game::queries

@@ -295,7 +295,7 @@ bool placeInCommerce(Controller &controller, std::size_t module) {
         auto use = forPlayer0<eos::game::ChangeUse>();
         use.cell = row * 12 + column;
         use.use = UseState::kCommerce;
-        return controller.process(Command{use});
+        return controller.process(Command{use}).allowed;
       }
     }
   }

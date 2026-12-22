@@ -14,18 +14,19 @@ bool Controller::newGame(const NewGame &request) {
   return true;
 }
 
-bool Controller::process(const Command &command) {
-  if (!runOne(command)) {
-    return false;
+CommandCheck Controller::process(const Command &command) {
+  auto result = runOne(command);
+  if (!result) {
+    return result;
   }
   if (std::holds_alternative<SetupGame>(command) && game_.phase() == Phase::kPlayerTurn) {
     const auto checkpoint = save();
     if (!checkpoint) {
-      return false;
+      return {false, kCannotStartText};
     }
     restart_checkpoint_ = checkpoint.blob;
   }
-  return true;
+  return result;
 }
 
 state::SaveResult Controller::save() const { return game_.checkpoint(); }
@@ -42,9 +43,9 @@ bool Controller::restart() {
   return !restart_checkpoint_.empty() && game_.restore(restart_checkpoint_);
 }
 
-bool Controller::runOne(const Command &command) {
+CommandCheck Controller::runOne(const Command &command) {
   return std::visit(
-      [this](const auto &value) -> bool {
+      [this](const auto &value) -> CommandCheck {
         using T = std::decay_t<decltype(value)>;
         if constexpr (std::is_same_v<T, SetupGame>) {
           return game_.setupGame(value);

@@ -1,4 +1,4 @@
-// ShiftStation command and canShift (P11 T19; construction.md R9).
+// ShiftStation command and checkShiftStation (P11 T19; construction.md R9).
 #include <array>
 #include <cstddef>
 #include <iostream>
@@ -78,7 +78,7 @@ void restoreGrids(eos::state::GameState &state, const eos::state::GameState &fro
 }
 
 bool shift(Controller &controller, Direction direction) {
-  return controller.process(Command{ShiftStation{0, 0, direction}});
+  return controller.process(Command{ShiftStation{0, 0, direction}}).allowed;
 }
 
 void check_shift_right() {
@@ -86,7 +86,7 @@ void check_shift_right() {
   const auto &game = controller.game();
   const auto before = game.state().stations[0];
   const auto saved = controller.save().blob;
-  EOS_REQUIRE(eos::game::queries::canShift(game, 0, Direction::kRight));
+  EOS_REQUIRE(game.checkShiftStation({0, 0, Direction::kRight}).allowed);
   EOS_REQUIRE(shift(controller, Direction::kRight));
   const auto &after = game.state().stations[0];
   std::size_t anchors = 0;
@@ -143,7 +143,7 @@ void check_directions() {
   for (const auto direction : kDirections) {
     auto copy = base;
     const auto before = copy.save().blob;
-    const bool can = eos::game::queries::canShift(copy.game(), 0, direction);
+    const bool can = copy.game().checkShiftStation({0, 0, direction}).allowed;
     const bool done = shift(copy, direction);
     EOS_REQUIRE(can == done);
     if (!done) {
@@ -151,7 +151,7 @@ void check_directions() {
       EOS_REQUIRE(copy.save().blob == before);
     } else {
       // There and back restores the checkpoint bytes.
-      EOS_REQUIRE(eos::game::queries::canShift(copy.game(), 0, opposite(direction)));
+      EOS_REQUIRE(copy.game().checkShiftStation({0, 0, opposite(direction)}).allowed);
       EOS_REQUIRE(shift(copy, opposite(direction)));
       EOS_REQUIRE(copy.save().blob == before);
     }
@@ -161,7 +161,7 @@ void check_directions() {
   // shifts Up put it on row 0, which blocks Up.
   auto top = base;
   EOS_REQUIRE(shift(top, Direction::kUp) && shift(top, Direction::kUp));
-  EOS_REQUIRE(!eos::game::queries::canShift(top.game(), 0, Direction::kUp));
+  EOS_REQUIRE(!top.game().checkShiftStation({0, 0, Direction::kUp}).allowed);
   const auto atTop = top.save().blob;
   EOS_REQUIRE(!shift(top, Direction::kUp));
   EOS_REQUIRE(top.save().blob == atTop);
@@ -180,7 +180,7 @@ void check_directions() {
   EOS_REQUIRE(!other.process(Command{ShiftStation{2, 0, Direction::kRight}}));
   EOS_REQUIRE(!other.process(Command{ShiftStation{1, 1, Direction::kRight}}));
   EOS_REQUIRE(!other.process(Command{ShiftStation{0, 99, Direction::kRight}}));
-  EOS_REQUIRE(!eos::game::queries::canShift(other.game(), 99, Direction::kRight));
+  EOS_REQUIRE(!other.game().checkShiftStation({0, 99, Direction::kRight}).allowed);
   EOS_REQUIRE(other.save().blob == before);
 }
 

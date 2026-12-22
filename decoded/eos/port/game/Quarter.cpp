@@ -44,9 +44,10 @@ bool Game::runSettlement() {
   return true;
 }
 
-bool Game::nextQuarter() {
+CommandCheck Game::nextQuarter() {
+  const CommandCheck unavailable{false, "Next Quarter is not available now."};
   if (phase_ != Phase::kPlayerTurn || state_.quarter == 255)
-    return false;
+    return unavailable;
   Game candidate = *this;
   candidate.phase_ = Phase::kComputerTurn;
   StateRng rng(candidate.state_);
@@ -54,7 +55,7 @@ bool Game::nextQuarter() {
     opponents::playComputerTurn(candidate.state_, p, rng); // computer players only
   candidate.phase_ = Phase::kSettlement;
   if (!candidate.runSettlement())
-    return false;
+    return unavailable;
   std::array<scoring::Score, 4> scores{};
   std::uint32_t best = 0;
   for (std::size_t p = 0; p < 4; ++p) {
@@ -77,9 +78,9 @@ bool Game::nextQuarter() {
   candidate.state_.play.ended = result != scoring::MissionEnd::kContinue;
   candidate.phase_ = candidate.state_.play.ended ? Phase::kMissionEnd : Phase::kPlayerTurn;
   if (eos::state::validate(candidate.state_) != eos::state::StateError::kNone)
-    return false;
+    return unavailable;
   *this = std::move(candidate);
-  return true;
+  return {};
 }
 
 } // namespace eos::game

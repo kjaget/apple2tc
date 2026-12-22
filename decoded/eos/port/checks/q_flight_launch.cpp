@@ -82,14 +82,14 @@ void checkRow(const std::vector<std::string> &row) {
   EOS_REQUIRE(static_cast<bool>(controller.load(saved.blob)));
 
   const LaunchCargoliner command{0, 0, destination.planet, destination.body};
-  const auto check = queries::canLaunchCargoliner(controller.game(), command);
+  const auto check = controller.game().checkLaunchCargoliner(command);
   EOS_REQUIRE(check.allowed != trapped);
   if (trapped)
     EOS_REQUIRE(check.reason == "Trapped in Gravity Well");
   else
     EOS_REQUIRE(
         controller.game().launchQuarters(0, destination.planet, destination.body) == quarters);
-  EOS_REQUIRE(controller.process(Command{command}) != trapped);
+  EOS_REQUIRE(controller.process(Command{command}).allowed != trapped);
 
   const auto &result = controller.game().state().stations[0];
   EOS_REQUIRE(result.fuel == after);

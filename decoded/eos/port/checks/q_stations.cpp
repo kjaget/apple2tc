@@ -369,7 +369,7 @@ void check_placed_commerce_module() {
   for (row = 0; row < 12 && !placed; ++row) {
     for (column = 0; column < 12 && !placed; ++column) {
       for (unsigned rotation = 0; rotation < 4 && !placed; ++rotation)
-        placed = controller.process(Command{place(9, row, column, rotation)});
+        placed = controller.process(Command{place(9, row, column, rotation)}).allowed;
     }
   }
   EOS_REQUIRE(placed);
@@ -706,9 +706,9 @@ void check_support_used_and_total() {
 
 void renameCommand(Controller &controller, std::size_t station, const std::string &name, bool ok) {
   const eos::game::RenameStation command{0, station, name};
-  EOS_REQUIRE(q::canRenameStation(controller.game(), command).allowed == ok);
+  EOS_REQUIRE(controller.game().checkRenameStation(command).allowed == ok);
   const auto before = controller.save().blob;
-  EOS_REQUIRE(controller.process(Command{command}) == ok);
+  EOS_REQUIRE(controller.process(Command{command}).allowed == ok);
   if (!ok)
     EOS_REQUIRE(controller.save().blob == before); // refused: the game is unchanged
 }
@@ -747,9 +747,9 @@ void check_rename_station() {
 
   // Not a station of the player, not a station at all, not the player's turn.
   const std::size_t other = 32; // the first station slot of player 1
-  EOS_REQUIRE(!q::canRenameStation(controller.game(), {0, other, "Mine"}).allowed);
-  EOS_REQUIRE(!q::canRenameStation(controller.game(), {0, 9999, "Mine"}).allowed);
-  EOS_REQUIRE(!q::canRenameStation(controller.game(), {1, 0, "Mine"}).allowed);
+  EOS_REQUIRE(!controller.game().checkRenameStation({0, other, "Mine"}).allowed);
+  EOS_REQUIRE(!controller.game().checkRenameStation({0, 9999, "Mine"}).allowed);
+  EOS_REQUIRE(!controller.game().checkRenameStation({1, 0, "Mine"}).allowed);
 
   // The name is part of the saved state: save, load into another controller, same name.
   renameCommand(controller, 0, "Orbiter", true);

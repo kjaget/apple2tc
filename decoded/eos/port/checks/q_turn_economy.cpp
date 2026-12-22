@@ -330,7 +330,7 @@ void check_commerce_income() {
       for (std::size_t column = 0; column < 12; ++column)
         for (unsigned rotation = 0; rotation < 4; ++rotation)
           if (controller.process(Command{place(type, row, column, rotation)})) {
-            return controller.process(Command{use(row * 12 + column, UseState::kCommerce)});
+            return controller.process(Command{use(row * 12 + column, UseState::kCommerce)}).allowed;
           }
     return false;
   };
