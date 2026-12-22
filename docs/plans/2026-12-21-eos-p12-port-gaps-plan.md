@@ -1609,7 +1609,7 @@ Decisions (all made by the user, 2026-12-21):
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 5 merged (batches A, B, C) (Q5 a, Q6 a answered: D13, D14; T23 added).
+Updated 2026-12-22, after T24: all tasks are merged and the phase is closed. One optional question for later (Q7).
 
 Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e, suite `Success!`;
 wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
@@ -1620,8 +1620,14 @@ suite `Success!`. Wave 4 (T12) merged at 7f2beee, `run-checks.sh` 9 passed (new 
 The user's graphics commits 1b94934 (tested with wave 4) and d799604 (after it, not yet in a suite run) are legitimate (D12).
 Wave 5 batch A merged at 2a51c3c (step 12) and 9e1f0a1 (the rest, D13), `run-checks.sh` 9 passed, suite `Success!`.
 Batch B (T17, T16) merged at cda6afb, plus check fix d233a1a: 9 passed, suite `Success!`.
-Batch C (T23) merged at 0f7f8e2: 9 passed, suite: see `$WORK/wave5c-suite.log`.
-Next: T18 (`$WORK/launch.sh 18`; launched), then `$WORK/suite.sh close` and the exit criteria (section 5).
+Batch C (T23) merged at 0f7f8e2: 9 passed, suite `Success!`.
+Wave 6: T18 merged at c1ecca7 and 3323cd8, T24 at 4e830da: `run-checks.sh` 9 passed, suite `Success!`
+(`$WORK/close-suite.log`).
+Exit criteria, checked at 4e830da: `replay` 13 cases, 212 pairs, 210 match, 55 known (all `kept`, D6), 0 skip, 0 mismatch;
+no `port-gaps.md` row blocked or placeholder (16 observed, 3 inferred, 1 hypothesis, 5 out of scope); 15 steps implemented; step 3a's
+grep finds 0 lines in `game/` and `frontend/`; `settle_capture.py`, `launch_capture.py`, `schedule_capture.py`
+and `check-embed.sh` rerun: output byte-identical.
+Next: nothing in P12. Q7 can go into a later phase.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1646,13 +1652,28 @@ Next: T18 (`$WORK/launch.sh 18`; launched), then `$WORK/suite.sh close` and the 
 | T16 | merged | cda6afb | Computer turn matches in all 13 cases; 55 `kept` rows, only D6: 38 `computer-plan7-m00`, 17 `computer-q65-m00`. `updateCounts` in `Turn.cpp` now counts at anchor cells (a human's build failed once a computer station held a large module). The replay applies 0, 2 or 3 key-poll steps of the generator per case before the turns (by case name). Unlisted file: `eos_flow_check.cpp` (use of the removed `kStatus`) |
 | T17 | merged | 4bfc067, d233a1a | 1,218 rows fixed, 0 kept. Fixed: step 7 (empty slots, averages per technology, one-byte level sum), step 8 (percent drops at least once), step 9 (draw order players 3..0 outer), step 11 (empty slots draw). Two `q_*` checks it was not told to run failed after the merge; coordinator fix d233a1a (`usePercent` 1 -> 0 as captured; Breakthroughs check over 4 seeds; measured over 200 seeds: 624 of 640 expected) |
 | T23 | merged | 0f7f8e2 | 10 cases, 83,308 bytes equal. R9 was wrong: nothing is purged. A new game has no flights. The player record keeps type 2 after the player is left (`$7226` in `q1-second`, checked by the coordinator). A shuttle type whose flight counter wraps at `$FB` never flies again, as in the original |
-| T24 | running | - | |
+| T24 | merged | 4e830da | `VehicleState`, `Probe`, `research_goal`, `module_count_prev` are named; the other player accessors read `pad_1a` and `pad_c8` |
 | T18 | merged | c1ecca7 | Row audit: 24 rows, none blocked or placeholder. 15 steps implemented. Step 3a listed 12 lines: T24. The coordinator applied T3's corrections and the "answered" marks in `turn.md` itself (the notes were not in T18's Reads) |
 
-Worktrees: `../p12-wt/suite` (D12, keep; detached at the last tested tip). Scratch: `$WORK/facts/common.md` (memory limits, goes into
+Worktrees: `../p12-wt/suite` (D12; can be removed now). Task worktrees are removed, branches `p12-t*` are kept.
+Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
 `$WORK/facts/t<n>.extra.md`), `$WORK/merge.sh <n>..` (cherry-pick, trailer),
 `$WORK/gapmerge.py <branch>` (row-wise resolution of a `port-gaps.md`
 conflict), `$WORK/suite.sh <name>` (full build, port checks, suite in the clean worktree
 `../p12-wt/suite`, kept with its build directory; 8G, -j6),
 `$WORK/t5/` (T5's test probes). At most 3 subagents at once.
+
+Left over, no decision needed: `PlayerTurnService::act_computer` (`Opponents.hpp`) is used only by
+`eos_rules_check.cpp`; both can go when someone next edits them.
+
+### Q7: Should the Research table show sponsored module types?
+What happened: the Research table has a column "Sponsored" that always shows "--". Settlement step 11 now assigns sponsors
+(P12 T11, T17), but `game/queries/Research.cpp` never fills `ResearchRow::sponsored`. No game rule is affected, and the
+player still gets the news item when a sponsor is found. Found by the coordinator when closing; not in `port-gaps.md`.
+Evidence: `game/queries/Research.hpp` (comment at `enhancements`), `frontend/screens/Research.cpp` line 150. The original shows
+"No costs / Sponsored!" on this screen (`activities.md` R12, R13: the rule, op 59).
+Options: a) A small task: the query reads the sponsor of the technologies linked to the module type, the column shows Yes or No;
+a check covers both. b) Leave it: the column stays "--" for the whole game. c) Remove the column: the player learns of sponsors only from the news.
+Recommendation: a).
+Answer:
