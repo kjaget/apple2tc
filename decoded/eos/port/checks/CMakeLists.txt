@@ -25,6 +25,13 @@ add_executable(eos-playable-rules-check
   playable_rules_check.cpp)
 target_link_libraries(eos-playable-rules-check PRIVATE eos-port-core)
 
+add_executable(eos-settle-replay
+  settle_replay.cpp
+  replay/OriginalState.cpp)
+target_link_libraries(eos-settle-replay PRIVATE eos-port-core)
+target_include_directories(eos-settle-replay PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
 # checks/q_<name>.cpp -> eos-q_<name>; checks/ui_<name>.cpp -> eos-ui_<name>.
 # None links SDL.
 file(GLOB EOS_Q_CHECKS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/q_*.cpp)

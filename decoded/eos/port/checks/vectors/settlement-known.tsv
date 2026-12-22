@@ -1,0 +1,1602 @@
+case	from	to	addr	name	port	original	reason	owner
+bonus-m00	s8	s9	73CC	player[0].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73CE	player[0].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73CF	player[0].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73D1	player[0].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73D2	player[0].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73D8	player[0].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73DD	player[0].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	764F	player[1].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78CC	player[2].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78CE	player[2].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78CF	player[2].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+bonus-m00	s14	s15	4088	news[8].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+bonus-m00	s14	s15	4089	news[8].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+bonus-m00	s14	s15	408A	news[8].byte(news+$02)	04	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+bonus-m00	s14	s15	408B	news[8].byte(news+$03)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+bonus-m00	s14	s15	408C	news[8].byte(news+$04)	09	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+bonus-m00	s14	s15	408D	news[8].byte(news+$05)	05	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+bonus-m00	s14	s15	408E	news[8].byte(news+$06)	05	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+bonus-m00	s14	s15	A9B9	random[0].byte($A9B9+$00)	5b	bc	port steps 14-15 are one placeholder (no separate step 15)	T14
+bonus-m00	s14	s15	A9BA	random[1].byte($A9B9+$01)	f1	af	port steps 14-15 are one placeholder (no separate step 15)	T14
+bonus-m00	s14	s15	A9BB	random[2].byte($A9B9+$02)	5e	24	port steps 14-15 are one placeholder (no separate step 15)	T14
+bonus-m00	s14	s15	A9BC	random[3].byte($A9B9+$03)	12	f7	port steps 14-15 are one placeholder (no separate step 15)	T14
+bonus-m00	s14	s15	A9BD	random[4].byte($A9B9+$04)	14	0f	port steps 14-15 are one placeholder (no separate step 15)	T14
+colony-m05	s3	s4	7C5B	station[4].complete(header+$0B)	00	01	step 3 colony supply is not ported	T14
+colony-m05	s3	s4	860F	station[0].ore_units(body+$0F)	00	01	step 3 colony supply is not ported	T14
+colony-m05	s3	s4	874F	station[1].ore_units(body+$0F)	00	01	step 3 colony supply is not ported	T14
+colony-m05	s3	s4	888F	station[2].ore_units(body+$0F)	00	01	step 3 colony supply is not ported	T14
+colony-m05	s3	s4	89CF	station[3].ore_units(body+$0F)	00	01	step 3 colony supply is not ported	T14
+colony-m05	s3	s4	8B00	station[4].crew(body+$00)	00	09	step 3 colony supply is not ported	T14
+colony-m05	s3	s4	8B01	station[4].crew(body+$00)	00	c4	step 3 colony supply is not ported	T14
+colony-m05	s3	s4	8B0F	station[4].ore_units(body+$0F)	27	28	step 3 colony supply is not ported	T14
+colony-m05	s4	s5	4050	news[0].byte(news+$00)	ff	00	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4051	news[0].byte(news+$01)	ff	03	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4052	news[0].byte(news+$02)	ff	21	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4053	news[0].byte(news+$03)	ff	4f	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4054	news[0].byte(news+$04)	ff	04	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4055	news[0].byte(news+$05)	ff	fa	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4056	news[0].byte(news+$06)	ff	03	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4057	news[1].byte(news+$00)	ff	00	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4058	news[1].byte(news+$01)	ff	03	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4059	news[1].byte(news+$02)	ff	21	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	405A	news[1].byte(news+$03)	ff	4e	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	405B	news[1].byte(news+$04)	ff	03	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	405C	news[1].byte(news+$05)	ff	96	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	405D	news[1].byte(news+$06)	ff	00	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	405E	news[2].byte(news+$00)	ff	00	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	405F	news[2].byte(news+$01)	ff	03	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4060	news[2].byte(news+$02)	ff	21	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4061	news[2].byte(news+$03)	ff	4d	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4062	news[2].byte(news+$04)	ff	02	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4063	news[2].byte(news+$05)	ff	96	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	4064	news[2].byte(news+$06)	ff	02	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	46E8	planet[2].site.station.claimed(planet+$E8)	00	03	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	46EE	planet[2].site.station.claimed(planet+$EE)	00	03	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	46F4	planet[2].site.station.claimed(planet+$F4)	00	03	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	7224	player[0].mission_points(player+$24)	00	02	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	7225	player[0].mission_points(player+$24)	00	26	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	A9B9	random[0].byte($A9B9+$00)	0b	1f	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	A9BA	random[1].byte($A9B9+$01)	07	bd	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	A9BB	random[2].byte($A9B9+$02)	26	8f	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	A9BC	random[3].byte($A9B9+$03)	41	96	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s4	s5	A9BD	random[4].byte($A9B9+$04)	85	88	step 4 mission points are not ported (probe countdown only)	T15
+colony-m05	s8	s9	73CC	player[0].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73CE	player[0].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73CF	player[0].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73D1	player[0].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73D2	player[0].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73D8	player[0].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73DD	player[0].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	764F	player[1].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78CC	player[2].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78CE	player[2].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78CF	player[2].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+colony-m05	s14	s15	409D	news[11].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+colony-m05	s14	s15	409E	news[11].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+colony-m05	s14	s15	409F	news[11].byte(news+$02)	06	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+colony-m05	s14	s15	40A0	news[11].byte(news+$03)	04	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+colony-m05	s14	s15	40A1	news[11].byte(news+$04)	03	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+colony-m05	s14	s15	40A2	news[11].byte(news+$05)	06	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+colony-m05	s14	s15	40A3	news[11].byte(news+$06)	02	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+colony-m05	s14	s15	A9B9	random[0].byte($A9B9+$00)	3f	a4	port steps 14-15 are one placeholder (no separate step 15)	T14
+colony-m05	s14	s15	A9BA	random[1].byte($A9B9+$01)	ee	c6	port steps 14-15 are one placeholder (no separate step 15)	T14
+colony-m05	s14	s15	A9BB	random[2].byte($A9B9+$02)	5c	10	port steps 14-15 are one placeholder (no separate step 15)	T14
+colony-m05	s14	s15	A9BC	random[3].byte($A9B9+$03)	c8	1a	port steps 14-15 are one placeholder (no separate step 15)	T14
+colony-m05	s14	s15	A9BD	random[4].byte($A9B9+$04)	12	0c	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-plan7-m00	s6	s7	7433	player[0].charge_last_quarter[9](player+$230)	c8	e4	step 6 charge ranking is not ported	T13
+computer-plan7-m00	s6	s7	743B	player[0].charge_last_quarter[11](player+$238)	b4	c5	step 6 charge ranking is not ported	T13
+computer-plan7-m00	s6	s7	743F	player[0].charge_last_quarter[12](player+$23C)	0e	39	step 6 charge ranking is not ported	T13
+computer-plan7-m00	s6	s7	7443	player[0].charge_last_quarter[13](player+$240)	64	63	step 6 charge ranking is not ported	T13
+computer-plan7-m00	s6	s7	7447	player[0].charge_last_quarter[14](player+$244)	36	6b	step 6 charge ranking is not ported	T13
+computer-plan7-m00	s6	s7	744B	player[0].charge_last_quarter[15](player+$248)	a0	c2	step 6 charge ranking is not ported	T13
+computer-plan7-m00	s6	s7	7453	player[0].charge_last_quarter[17](player+$250)	64	57	step 6 charge ranking is not ported	T13
+computer-plan7-m00	s6	s7	7462	player[0].charge_last_quarter[21](player+$260)	00	01	step 6 charge ranking is not ported	T13
+computer-plan7-m00	s6	s7	7463	player[0].charge_last_quarter[21](player+$260)	c8	10	step 6 charge ranking is not ported	T13
+computer-plan7-m00	s6	s7	7477	player[0].charge_last_quarter[26](player+$274)	04	2e	step 6 charge ranking is not ported	T13
+computer-plan7-m00	s7	s8	73D8	player[0].use_percent[21](player+$1D8)	71	72	step 7 of the port differs from the original	T17
+computer-plan7-m00	s7	s8	7436	player[0].charge_last_quarter[10](player+$234)	00	01	step 7 of the port differs from the original	T17
+computer-plan7-m00	s7	s8	7437	player[0].charge_last_quarter[10](player+$234)	e6	0e	step 7 of the port differs from the original	T17
+computer-plan7-m00	s7	s8	744F	player[0].charge_last_quarter[16](player+$24C)	2c	41	step 7 of the port differs from the original	T17
+computer-plan7-m00	s7	s8	7457	player[0].charge_last_quarter[18](player+$254)	64	60	step 7 of the port differs from the original	T17
+computer-plan7-m00	s7	s8	745B	player[0].charge_last_quarter[19](player+$258)	90	28	step 7 of the port differs from the original	T17
+computer-plan7-m00	s7	s8	745F	player[0].charge_last_quarter[20](player+$25C)	04	41	step 7 of the port differs from the original	T17
+computer-plan7-m00	s7	s8	7466	player[0].charge_last_quarter[22](player+$264)	02	03	step 7 of the port differs from the original	T17
+computer-plan7-m00	s7	s8	7467	player[0].charge_last_quarter[22](player+$264)	e4	22	step 7 of the port differs from the original	T17
+computer-plan7-m00	s7	s8	746B	player[0].charge_last_quarter[23](player+$268)	be	c8	step 7 of the port differs from the original	T17
+computer-plan7-m00	s7	s8	746F	player[0].charge_last_quarter[24](player+$26C)	4a	91	step 7 of the port differs from the original	T17
+computer-plan7-m00	s7	s8	7473	player[0].charge_last_quarter[25](player+$270)	22	48	step 7 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7215	player[0].cash(player+$12)	d9	d0	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	5f	5e	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	63	62	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	764F	player[1].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78CC	player[2].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78CE	player[2].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78CF	player[2].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-plan7-m00	s12	s13	7214	player[0].cash(player+$12)	e7	e1	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	7215	player[0].cash(player+$12)	d0	d4	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	7279	player[0].module_count_prev[0](player+$78)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	727B	player[0].module_count_prev[1](player+$7A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	727D	player[0].module_count_prev[2](player+$7C)	00	09	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	727F	player[0].module_count_prev[3](player+$7E)	00	04	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	7281	player[0].module_count_prev[4](player+$80)	00	06	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	7285	player[0].module_count_prev[6](player+$84)	00	03	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	7287	player[0].module_count_prev[7](player+$86)	00	02	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	7289	player[0].module_count_prev[8](player+$88)	00	0b	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	728B	player[0].module_count_prev[9](player+$8A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	728F	player[0].module_count_prev[11](player+$8E)	00	04	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	7291	player[0].module_count_prev[12](player+$90)	00	02	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	7293	player[0].module_count_prev[13](player+$92)	00	05	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	7295	player[0].module_count_prev[14](player+$94)	00	02	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	7297	player[0].module_count_prev[15](player+$96)	00	02	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	729B	player[0].module_count_prev[17](player+$9A)	00	05	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	72A3	player[0].module_count_prev[21](player+$A2)	00	05	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s12	s13	72AD	player[0].module_count_prev[26](player+$AC)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-plan7-m00	s14	s15	4081	news[7].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-plan7-m00	s14	s15	4082	news[7].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-plan7-m00	s14	s15	4083	news[7].byte(news+$02)	06	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-plan7-m00	s14	s15	4084	news[7].byte(news+$03)	02	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-plan7-m00	s14	s15	4085	news[7].byte(news+$04)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-plan7-m00	s14	s15	4086	news[7].byte(news+$05)	01	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-plan7-m00	s14	s15	4087	news[7].byte(news+$06)	01	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-plan7-m00	s14	s15	A9B9	random[0].byte($A9B9+$00)	89	57	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-plan7-m00	s14	s15	A9BA	random[1].byte($A9B9+$01)	e9	bc	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-plan7-m00	s14	s15	A9BB	random[2].byte($A9B9+$02)	ff	97	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-plan7-m00	s14	s15	A9BC	random[3].byte($A9B9+$03)	8e	06	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-plan7-m00	s14	s15	A9BD	random[4].byte($A9B9+$04)	40	38	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q1-m00	s6	s7	7933	player[2].charge_last_quarter[9](player+$230)	c8	ef	step 6 charge ranking is not ported	T13
+computer-q1-m00	s6	s7	793B	player[2].charge_last_quarter[11](player+$238)	b4	cc	step 6 charge ranking is not ported	T13
+computer-q1-m00	s6	s7	793F	player[2].charge_last_quarter[12](player+$23C)	0e	33	step 6 charge ranking is not ported	T13
+computer-q1-m00	s7	s8	7936	player[2].charge_last_quarter[10](player+$234)	00	01	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	7937	player[2].charge_last_quarter[10](player+$234)	e6	13	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	7943	player[2].charge_last_quarter[13](player+$240)	64	62	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	7947	player[2].charge_last_quarter[14](player+$244)	36	68	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	794B	player[2].charge_last_quarter[15](player+$248)	a0	bb	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	794F	player[2].charge_last_quarter[16](player+$24C)	2c	3e	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	7953	player[2].charge_last_quarter[17](player+$250)	64	5d	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	7957	player[2].charge_last_quarter[18](player+$254)	64	66	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	795B	player[2].charge_last_quarter[19](player+$258)	90	1f	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	795F	player[2].charge_last_quarter[20](player+$25C)	04	35	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	7963	player[2].charge_last_quarter[21](player+$260)	c8	fa	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	7966	player[2].charge_last_quarter[22](player+$264)	02	03	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	7967	player[2].charge_last_quarter[22](player+$264)	e4	1a	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	796B	player[2].charge_last_quarter[23](player+$268)	be	c8	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	796F	player[2].charge_last_quarter[24](player+$26C)	4a	91	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	7973	player[2].charge_last_quarter[25](player+$270)	22	4b	step 7 of the port differs from the original	T17
+computer-q1-m00	s7	s8	7977	player[2].charge_last_quarter[26](player+$274)	04	34	step 7 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73CC	player[0].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73CE	player[0].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73CF	player[0].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73D1	player[0].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73D2	player[0].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73D8	player[0].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73DD	player[0].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	764F	player[1].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-q1-m00	s12	s13	7714	player[2].cash(player+$12)	03	02	step 12 upkeep is not ported (loan tail only)	T13
+computer-q1-m00	s12	s13	7715	player[2].cash(player+$12)	9a	6b	step 12 upkeep is not ported (loan tail only)	T13
+computer-q1-m00	s12	s13	7779	player[2].module_count_prev[0](player+$78)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q1-m00	s12	s13	777B	player[2].module_count_prev[1](player+$7A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q1-m00	s12	s13	777F	player[2].module_count_prev[3](player+$7E)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q1-m00	s12	s13	7781	player[2].module_count_prev[4](player+$80)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q1-m00	s12	s13	7785	player[2].module_count_prev[6](player+$84)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q1-m00	s12	s13	7789	player[2].module_count_prev[8](player+$88)	00	02	step 12 upkeep is not ported (loan tail only)	T13
+computer-q1-m00	s12	s13	778B	player[2].module_count_prev[9](player+$8A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q1-m00	s12	s13	778F	player[2].module_count_prev[11](player+$8E)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q1-m00	s12	s13	7791	player[2].module_count_prev[12](player+$90)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q1-m00	s14	s15	4081	news[7].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q1-m00	s14	s15	4082	news[7].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q1-m00	s14	s15	4083	news[7].byte(news+$02)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q1-m00	s14	s15	4084	news[7].byte(news+$03)	08	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q1-m00	s14	s15	4085	news[7].byte(news+$04)	09	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q1-m00	s14	s15	4086	news[7].byte(news+$05)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q1-m00	s14	s15	4087	news[7].byte(news+$06)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q1-m00	s14	s15	A9B9	random[0].byte($A9B9+$00)	e5	e2	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q1-m00	s14	s15	A9BA	random[1].byte($A9B9+$01)	b6	99	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q1-m00	s14	s15	A9BB	random[2].byte($A9B9+$02)	bb	21	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q1-m00	s14	s15	A9BC	random[3].byte($A9B9+$03)	21	2e	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q1-m00	s14	s15	A9BD	random[4].byte($A9B9+$04)	25	20	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q6-m00	s6	s7	743B	player[0].charge_last_quarter[11](player+$238)	b4	d0	step 6 charge ranking is not ported	T13
+computer-q6-m00	s6	s7	743F	player[0].charge_last_quarter[12](player+$23C)	0e	2a	step 6 charge ranking is not ported	T13
+computer-q6-m00	s6	s7	7453	player[0].charge_last_quarter[17](player+$250)	64	5c	step 6 charge ranking is not ported	T13
+computer-q6-m00	s7	s8	7433	player[0].charge_last_quarter[9](player+$230)	c8	e9	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	7436	player[0].charge_last_quarter[10](player+$234)	00	01	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	7437	player[0].charge_last_quarter[10](player+$234)	e6	07	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	7443	player[0].charge_last_quarter[13](player+$240)	64	62	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	7447	player[0].charge_last_quarter[14](player+$244)	36	79	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	744B	player[0].charge_last_quarter[15](player+$248)	a0	c4	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	744F	player[0].charge_last_quarter[16](player+$24C)	2c	51	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	7457	player[0].charge_last_quarter[18](player+$254)	64	65	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	745B	player[0].charge_last_quarter[19](player+$258)	90	25	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	745F	player[0].charge_last_quarter[20](player+$25C)	04	44	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	7463	player[0].charge_last_quarter[21](player+$260)	c8	ff	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	7466	player[0].charge_last_quarter[22](player+$264)	02	03	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	7467	player[0].charge_last_quarter[22](player+$264)	e4	22	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	746B	player[0].charge_last_quarter[23](player+$268)	be	cf	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	746F	player[0].charge_last_quarter[24](player+$26C)	4a	86	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	7473	player[0].charge_last_quarter[25](player+$270)	22	55	step 7 of the port differs from the original	T17
+computer-q6-m00	s7	s8	7477	player[0].charge_last_quarter[26](player+$274)	04	28	step 7 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7215	player[0].cash(player+$12)	06	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73CC	player[0].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73D1	player[0].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73D2	player[0].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	53	52	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73D8	player[0].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73DD	player[0].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	764F	player[1].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78CC	player[2].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78CE	player[2].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78CF	player[2].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-q6-m00	s12	s13	7214	player[0].cash(player+$12)	09	06	step 12 upkeep is not ported (loan tail only)	T13
+computer-q6-m00	s12	s13	7215	player[0].cash(player+$12)	00	e6	step 12 upkeep is not ported (loan tail only)	T13
+computer-q6-m00	s12	s13	7279	player[0].module_count_prev[0](player+$78)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q6-m00	s12	s13	727B	player[0].module_count_prev[1](player+$7A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q6-m00	s12	s13	7281	player[0].module_count_prev[4](player+$80)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q6-m00	s12	s13	7285	player[0].module_count_prev[6](player+$84)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q6-m00	s12	s13	7289	player[0].module_count_prev[8](player+$88)	00	02	step 12 upkeep is not ported (loan tail only)	T13
+computer-q6-m00	s12	s13	728B	player[0].module_count_prev[9](player+$8A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q6-m00	s12	s13	728F	player[0].module_count_prev[11](player+$8E)	00	07	step 12 upkeep is not ported (loan tail only)	T13
+computer-q6-m00	s12	s13	7291	player[0].module_count_prev[12](player+$90)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+computer-q6-m00	s12	s13	729B	player[0].module_count_prev[17](player+$9A)	00	07	step 12 upkeep is not ported (loan tail only)	T13
+computer-q6-m00	s14	s15	4081	news[7].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q6-m00	s14	s15	4082	news[7].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q6-m00	s14	s15	4083	news[7].byte(news+$02)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q6-m00	s14	s15	4084	news[7].byte(news+$03)	03	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q6-m00	s14	s15	4085	news[7].byte(news+$04)	01	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q6-m00	s14	s15	4086	news[7].byte(news+$05)	02	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q6-m00	s14	s15	4087	news[7].byte(news+$06)	01	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q6-m00	s14	s15	A9B9	random[0].byte($A9B9+$00)	5d	f7	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q6-m00	s14	s15	A9BA	random[1].byte($A9B9+$01)	49	13	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q6-m00	s14	s15	A9BB	random[2].byte($A9B9+$02)	bf	9c	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q6-m00	s14	s15	A9BC	random[3].byte($A9B9+$03)	63	d9	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q6-m00	s14	s15	A9BD	random[4].byte($A9B9+$04)	33	2d	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q65-m00	s6	s7	743B	player[0].charge_last_quarter[11](player+$238)	b4	cc	step 6 charge ranking is not ported	T13
+computer-q65-m00	s6	s7	7453	player[0].charge_last_quarter[17](player+$250)	64	5c	step 6 charge ranking is not ported	T13
+computer-q65-m00	s7	s8	7433	player[0].charge_last_quarter[9](player+$230)	c8	e0	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	7437	player[0].charge_last_quarter[10](player+$234)	e6	fd	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	743F	player[0].charge_last_quarter[12](player+$23C)	0e	30	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	7443	player[0].charge_last_quarter[13](player+$240)	64	63	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	7447	player[0].charge_last_quarter[14](player+$244)	36	61	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	744B	player[0].charge_last_quarter[15](player+$248)	a0	c4	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	744F	player[0].charge_last_quarter[16](player+$24C)	2c	58	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	7457	player[0].charge_last_quarter[18](player+$254)	64	66	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	745B	player[0].charge_last_quarter[19](player+$258)	90	2a	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	745F	player[0].charge_last_quarter[20](player+$25C)	04	3e	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	7462	player[0].charge_last_quarter[21](player+$260)	00	01	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	7463	player[0].charge_last_quarter[21](player+$260)	c8	04	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	7466	player[0].charge_last_quarter[22](player+$264)	02	03	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	7467	player[0].charge_last_quarter[22](player+$264)	e4	22	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	746B	player[0].charge_last_quarter[23](player+$268)	be	c4	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	746F	player[0].charge_last_quarter[24](player+$26C)	4a	8d	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	7473	player[0].charge_last_quarter[25](player+$270)	22	5f	step 7 of the port differs from the original	T17
+computer-q65-m00	s7	s8	7477	player[0].charge_last_quarter[26](player+$274)	04	31	step 7 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7215	player[0].cash(player+$12)	ad	a9	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73CC	player[0].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73CF	player[0].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73D1	player[0].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73D2	player[0].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	53	52	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73D8	player[0].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73DD	player[0].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	764F	player[1].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78CC	player[2].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78CE	player[2].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78CF	player[2].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+computer-q65-m00	s12	s13	7214	player[0].cash(player+$12)	04	03	step 12 upkeep is not ported (loan tail only)	T13
+computer-q65-m00	s12	s13	7215	player[0].cash(player+$12)	a9	91	step 12 upkeep is not ported (loan tail only)	T13
+computer-q65-m00	s12	s13	728F	player[0].module_count_prev[11](player+$8E)	00	07	step 12 upkeep is not ported (loan tail only)	T13
+computer-q65-m00	s12	s13	729B	player[0].module_count_prev[17](player+$9A)	00	07	step 12 upkeep is not ported (loan tail only)	T13
+computer-q65-m00	s14	s15	4081	news[7].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q65-m00	s14	s15	4082	news[7].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q65-m00	s14	s15	4083	news[7].byte(news+$02)	06	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q65-m00	s14	s15	4084	news[7].byte(news+$03)	02	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q65-m00	s14	s15	4085	news[7].byte(news+$04)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q65-m00	s14	s15	4086	news[7].byte(news+$05)	01	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q65-m00	s14	s15	4087	news[7].byte(news+$06)	01	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q65-m00	s14	s15	A9B9	random[0].byte($A9B9+$00)	89	a7	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q65-m00	s14	s15	A9BA	random[1].byte($A9B9+$01)	e9	c2	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q65-m00	s14	s15	A9BB	random[2].byte($A9B9+$02)	ff	b7	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q65-m00	s14	s15	A9BC	random[3].byte($A9B9+$03)	8e	94	port steps 14-15 are one placeholder (no separate step 15)	T14
+computer-q65-m00	s14	s15	A9BD	random[4].byte($A9B9+$04)	40	36	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s8	s9	73CC	player[0].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73CE	player[0].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73CF	player[0].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73D1	player[0].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73D2	player[0].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73D8	player[0].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73DD	player[0].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	764F	player[1].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78CC	player[2].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78CE	player[2].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78CF	player[2].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+delivery-m00	s14	s15	4088	news[8].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	4089	news[8].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	408A	news[8].byte(news+$02)	04	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	408B	news[8].byte(news+$03)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	408C	news[8].byte(news+$04)	09	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	408D	news[8].byte(news+$05)	05	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	408E	news[8].byte(news+$06)	05	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	6802	mission[0].launch_quarter(mission+$02)	03	02	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	6804	mission[0].cargo(mission+$04)	0e	01	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	6805	mission[0].cargo(mission+$05)	0f	03	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	6806	mission[0].cargo(mission+$06)	64	09	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	6807	mission[0].cargo(mission+$07)	64	0a	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	680E	mission[0].cargo_owner(mission+$0E)	64	00	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	680F	mission[0].cargo_owner(mission+$0F)	64	02	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	6814	mission[1].type(mission+$00)	64	00	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	6816	mission[1].launch_quarter(mission+$02)	00	02	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	6828	mission[2].type(mission+$00)	64	00	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	682A	mission[2].launch_quarter(mission+$02)	00	03	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	72CB	player[0].ready_stock[1](player+$CA)	04	03	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	72DB	player[0].ready_stock[9](player+$DA)	01	00	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	72E3	player[0].ready_stock[13](player+$E2)	01	00	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	77CF	player[2].ready_stock[3](player+$CE)	03	02	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	77DD	player[2].ready_stock[10](player+$DC)	01	00	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	77E1	player[2].ready_stock[12](player+$E0)	01	00	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	A9B9	random[0].byte($A9B9+$00)	5b	bc	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	A9BA	random[1].byte($A9B9+$01)	f1	af	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	A9BB	random[2].byte($A9B9+$02)	5e	24	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	A9BC	random[3].byte($A9B9+$03)	12	f7	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s14	s15	A9BD	random[4].byte($A9B9+$04)	14	0f	port steps 14-15 are one placeholder (no separate step 15)	T14
+delivery-m00	s15	end	72CB	player[0].ready_stock[1](player+$CA)	04	01	port steps 14-15 are a placeholder (ready stock not zeroed)	T14
+delivery-m00	s15	end	7553	player[1].ready_stock[5](player+$D2)	01	00	port steps 14-15 are a placeholder (ready stock not zeroed)	T14
+delivery-m00	s15	end	77CF	player[2].ready_stock[3](player+$CE)	03	01	port steps 14-15 are a placeholder (ready stock not zeroed)	T14
+economy-m00	s6	s7	6238	technology[0].level_number(technology+$38)	32	34	step 6 charge ranking is not ported	T13
+economy-m00	s6	s7	6239	technology[0].level_number(technology+$39)	32	30	step 6 charge ranking is not ported	T13
+economy-m00	s6	s7	6278	technology[1].level_number(technology+$38)	32	34	step 6 charge ranking is not ported	T13
+economy-m00	s6	s7	6279	technology[1].level_number(technology+$39)	32	30	step 6 charge ranking is not ported	T13
+economy-m00	s6	s7	62B8	technology[2].level_number(technology+$38)	32	34	step 6 charge ranking is not ported	T13
+economy-m00	s6	s7	62B9	technology[2].level_number(technology+$39)	32	30	step 6 charge ranking is not ported	T13
+economy-m00	s6	s7	7433	player[0].charge_last_quarter[9](player+$230)	c8	96	step 6 charge ranking is not ported	T13
+economy-m00	s6	s7	743E	player[0].charge_last_quarter[12](player+$23C)	01	00	step 6 charge ranking is not ported	T13
+economy-m00	s6	s7	743F	player[0].charge_last_quarter[12](player+$23C)	0e	c8	step 6 charge ranking is not ported	T13
+economy-m00	s6	s7	76B2	player[1].charge_last_quarter[9](player+$230)	00	01	step 6 charge ranking is not ported	T13
+economy-m00	s6	s7	76B3	player[1].charge_last_quarter[9](player+$230)	c8	90	step 6 charge ranking is not ported	T13
+economy-m00	s6	s7	76BF	player[1].charge_last_quarter[12](player+$23C)	0e	f4	step 6 charge ranking is not ported	T13
+economy-m00	s7	s8	78CC	player[2].use_percent[9](player+$1CC)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78CD	player[2].use_percent[10](player+$1CD)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78CE	player[2].use_percent[11](player+$1CE)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78CF	player[2].use_percent[12](player+$1CF)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78D0	player[2].use_percent[13](player+$1D0)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78D1	player[2].use_percent[14](player+$1D1)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78D2	player[2].use_percent[15](player+$1D2)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78D3	player[2].use_percent[16](player+$1D3)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78D4	player[2].use_percent[17](player+$1D4)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78D5	player[2].use_percent[18](player+$1D5)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78D6	player[2].use_percent[19](player+$1D6)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78D7	player[2].use_percent[20](player+$1D7)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78D8	player[2].use_percent[21](player+$1D8)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78D9	player[2].use_percent[22](player+$1D9)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78DA	player[2].use_percent[23](player+$1DA)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78DB	player[2].use_percent[24](player+$1DB)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78DC	player[2].use_percent[25](player+$1DC)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78DD	player[2].use_percent[26](player+$1DD)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	78DE	player[2].use_percent[27](player+$1DE)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B4C	player[3].use_percent[9](player+$1CC)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B4D	player[3].use_percent[10](player+$1CD)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B4E	player[3].use_percent[11](player+$1CE)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B4F	player[3].use_percent[12](player+$1CF)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B50	player[3].use_percent[13](player+$1D0)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B51	player[3].use_percent[14](player+$1D1)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B52	player[3].use_percent[15](player+$1D2)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B53	player[3].use_percent[16](player+$1D3)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B54	player[3].use_percent[17](player+$1D4)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B55	player[3].use_percent[18](player+$1D5)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B56	player[3].use_percent[19](player+$1D6)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B57	player[3].use_percent[20](player+$1D7)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B58	player[3].use_percent[21](player+$1D8)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B59	player[3].use_percent[22](player+$1D9)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B5A	player[3].use_percent[23](player+$1DA)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B5B	player[3].use_percent[24](player+$1DB)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B5C	player[3].use_percent[25](player+$1DC)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B5D	player[3].use_percent[26](player+$1DD)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s7	s8	7B5E	player[3].use_percent[27](player+$1DE)	00	01	step 7 of the port differs from the original	T17
+economy-m00	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73CE	player[0].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73D1	player[0].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73D2	player[0].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73D8	player[0].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73DD	player[0].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7495	player[1].cash(player+$12)	4d	44	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	764F	player[1].use_percent[12](player+$1CF)	11	10	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78CC	player[2].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78CE	player[2].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78CF	player[2].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+economy-m00	s9	s10	7369	player[0].enhancements[9](player+$168)	02	01	step 9 of the port differs from the original	T17
+economy-m00	s9	s10	A9B9	random[0].byte($A9B9+$00)	d1	c3	step 9 of the port differs from the original	T17
+economy-m00	s9	s10	A9BA	random[1].byte($A9B9+$01)	20	57	step 9 of the port differs from the original	T17
+economy-m00	s9	s10	A9BB	random[2].byte($A9B9+$02)	17	d3	step 9 of the port differs from the original	T17
+economy-m00	s9	s10	A9BC	random[3].byte($A9B9+$03)	5a	79	step 9 of the port differs from the original	T17
+economy-m00	s9	s10	A9BD	random[4].byte($A9B9+$04)	cc	cd	step 9 of the port differs from the original	T17
+economy-m00	s11	s12	A9B9	random[0].byte($A9B9+$00)	91	8a	step 11 of the port differs from the original	T17
+economy-m00	s11	s12	A9BA	random[1].byte($A9B9+$01)	0c	af	step 11 of the port differs from the original	T17
+economy-m00	s11	s12	A9BB	random[2].byte($A9B9+$02)	34	b8	step 11 of the port differs from the original	T17
+economy-m00	s11	s12	A9BC	random[3].byte($A9B9+$03)	71	bf	step 11 of the port differs from the original	T17
+economy-m00	s11	s12	A9BD	random[4].byte($A9B9+$04)	d5	d7	step 11 of the port differs from the original	T17
+economy-m00	s12	s13	4073	news[5].byte(news+$00)	ff	05	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	4074	news[5].byte(news+$01)	ff	09	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	4075	news[5].byte(news+$02)	ff	01	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	4076	news[5].byte(news+$03)	ff	00	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	4077	news[5].byte(news+$04)	ff	1d	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	4078	news[5].byte(news+$05)	ff	05	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	4079	news[5].byte(news+$06)	ff	07	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	7214	player[0].cash(player+$12)	0a	09	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	7215	player[0].cash(player+$12)	8c	c4	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	728B	player[0].module_count_prev[9](player+$8A)	00	04	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	7291	player[0].module_count_prev[12](player+$90)	00	03	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	7494	player[1].cash(player+$12)	02	00	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	7495	player[1].cash(player+$12)	44	00	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	74A1	player[1].loans(player+$1E)	00	14	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	750B	player[1].module_count_prev[9](player+$8A)	00	0a	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	7511	player[1].module_count_prev[12](player+$90)	00	0a	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	A9B9	random[0].byte($A9B9+$00)	8a	7a	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	A9BA	random[1].byte($A9B9+$01)	af	3c	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	A9BB	random[2].byte($A9B9+$02)	b8	8f	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	A9BC	random[3].byte($A9B9+$03)	bf	aa	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s12	s13	A9BD	random[4].byte($A9B9+$04)	d7	dc	step 12 upkeep is not ported (loan tail only)	T13
+economy-m00	s14	s15	4088	news[8].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+economy-m00	s14	s15	4089	news[8].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+economy-m00	s14	s15	408A	news[8].byte(news+$02)	06	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+economy-m00	s14	s15	408B	news[8].byte(news+$03)	02	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+economy-m00	s14	s15	408C	news[8].byte(news+$04)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+economy-m00	s14	s15	408D	news[8].byte(news+$05)	01	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+economy-m00	s14	s15	408E	news[8].byte(news+$06)	01	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+economy-m00	s14	s15	A9B9	random[0].byte($A9B9+$00)	89	a7	port steps 14-15 are one placeholder (no separate step 15)	T14
+economy-m00	s14	s15	A9BA	random[1].byte($A9B9+$01)	e9	c2	port steps 14-15 are one placeholder (no separate step 15)	T14
+economy-m00	s14	s15	A9BB	random[2].byte($A9B9+$02)	ff	b7	port steps 14-15 are one placeholder (no separate step 15)	T14
+economy-m00	s14	s15	A9BC	random[3].byte($A9B9+$03)	8e	94	port steps 14-15 are one placeholder (no separate step 15)	T14
+economy-m00	s14	s15	A9BD	random[4].byte($A9B9+$04)	40	36	port steps 14-15 are one placeholder (no separate step 15)	T14
+flight-m00	s8	s9	73CC	player[0].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73CE	player[0].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73CF	player[0].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73D1	player[0].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73D2	player[0].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73D8	player[0].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73DD	player[0].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	764F	player[1].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78CC	player[2].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78CE	player[2].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78CF	player[2].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+flight-m00	s14	s15	4088	news[8].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+flight-m00	s14	s15	4089	news[8].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+flight-m00	s14	s15	408A	news[8].byte(news+$02)	04	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+flight-m00	s14	s15	408B	news[8].byte(news+$03)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+flight-m00	s14	s15	408C	news[8].byte(news+$04)	09	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+flight-m00	s14	s15	408D	news[8].byte(news+$05)	05	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+flight-m00	s14	s15	408E	news[8].byte(news+$06)	05	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+flight-m00	s14	s15	A9B9	random[0].byte($A9B9+$00)	5b	bc	port steps 14-15 are one placeholder (no separate step 15)	T14
+flight-m00	s14	s15	A9BA	random[1].byte($A9B9+$01)	f1	af	port steps 14-15 are one placeholder (no separate step 15)	T14
+flight-m00	s14	s15	A9BB	random[2].byte($A9B9+$02)	5e	24	port steps 14-15 are one placeholder (no separate step 15)	T14
+flight-m00	s14	s15	A9BC	random[3].byte($A9B9+$03)	12	f7	port steps 14-15 are one placeholder (no separate step 15)	T14
+flight-m00	s14	s15	A9BD	random[4].byte($A9B9+$04)	14	0f	port steps 14-15 are one placeholder (no separate step 15)	T14
+natural-x8713	s6	s7	7433	player[0].charge_last_quarter[9](player+$230)	c8	eb	step 6 charge ranking is not ported	T13
+natural-x8713	s6	s7	743B	player[0].charge_last_quarter[11](player+$238)	b4	c5	step 6 charge ranking is not ported	T13
+natural-x8713	s6	s7	743F	player[0].charge_last_quarter[12](player+$23C)	0e	2a	step 6 charge ranking is not ported	T13
+natural-x8713	s7	s8	7436	player[0].charge_last_quarter[10](player+$234)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7437	player[0].charge_last_quarter[10](player+$234)	e6	0e	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7443	player[0].charge_last_quarter[13](player+$240)	64	5c	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7447	player[0].charge_last_quarter[14](player+$244)	36	6f	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	744B	player[0].charge_last_quarter[15](player+$248)	a0	c1	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	744F	player[0].charge_last_quarter[16](player+$24C)	2c	54	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7453	player[0].charge_last_quarter[17](player+$250)	64	59	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7457	player[0].charge_last_quarter[18](player+$254)	64	65	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	745B	player[0].charge_last_quarter[19](player+$258)	90	33	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	745F	player[0].charge_last_quarter[20](player+$25C)	04	41	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7462	player[0].charge_last_quarter[21](player+$260)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7463	player[0].charge_last_quarter[21](player+$260)	c8	0b	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7466	player[0].charge_last_quarter[22](player+$264)	02	03	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7467	player[0].charge_last_quarter[22](player+$264)	e4	1a	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	746B	player[0].charge_last_quarter[23](player+$268)	be	ca	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	746F	player[0].charge_last_quarter[24](player+$26C)	4a	82	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7473	player[0].charge_last_quarter[25](player+$270)	22	5b	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7477	player[0].charge_last_quarter[26](player+$274)	04	28	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	764C	player[1].use_percent[9](player+$1CC)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	764D	player[1].use_percent[10](player+$1CD)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	764E	player[1].use_percent[11](player+$1CE)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	764F	player[1].use_percent[12](player+$1CF)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7650	player[1].use_percent[13](player+$1D0)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7651	player[1].use_percent[14](player+$1D1)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7652	player[1].use_percent[15](player+$1D2)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7653	player[1].use_percent[16](player+$1D3)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7654	player[1].use_percent[17](player+$1D4)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7655	player[1].use_percent[18](player+$1D5)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7656	player[1].use_percent[19](player+$1D6)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7657	player[1].use_percent[20](player+$1D7)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7658	player[1].use_percent[21](player+$1D8)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7659	player[1].use_percent[22](player+$1D9)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	765A	player[1].use_percent[23](player+$1DA)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	765B	player[1].use_percent[24](player+$1DB)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	765C	player[1].use_percent[25](player+$1DC)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	765D	player[1].use_percent[26](player+$1DD)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	765E	player[1].use_percent[27](player+$1DE)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78CC	player[2].use_percent[9](player+$1CC)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78CD	player[2].use_percent[10](player+$1CD)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78CE	player[2].use_percent[11](player+$1CE)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78CF	player[2].use_percent[12](player+$1CF)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78D0	player[2].use_percent[13](player+$1D0)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78D1	player[2].use_percent[14](player+$1D1)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78D2	player[2].use_percent[15](player+$1D2)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78D3	player[2].use_percent[16](player+$1D3)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78D4	player[2].use_percent[17](player+$1D4)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78D5	player[2].use_percent[18](player+$1D5)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78D6	player[2].use_percent[19](player+$1D6)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78D7	player[2].use_percent[20](player+$1D7)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78D8	player[2].use_percent[21](player+$1D8)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78D9	player[2].use_percent[22](player+$1D9)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78DA	player[2].use_percent[23](player+$1DA)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78DB	player[2].use_percent[24](player+$1DB)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78DC	player[2].use_percent[25](player+$1DC)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78DD	player[2].use_percent[26](player+$1DD)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	78DE	player[2].use_percent[27](player+$1DE)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B4C	player[3].use_percent[9](player+$1CC)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B4D	player[3].use_percent[10](player+$1CD)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B4E	player[3].use_percent[11](player+$1CE)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B4F	player[3].use_percent[12](player+$1CF)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B50	player[3].use_percent[13](player+$1D0)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B51	player[3].use_percent[14](player+$1D1)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B52	player[3].use_percent[15](player+$1D2)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B53	player[3].use_percent[16](player+$1D3)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B54	player[3].use_percent[17](player+$1D4)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B55	player[3].use_percent[18](player+$1D5)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B56	player[3].use_percent[19](player+$1D6)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B57	player[3].use_percent[20](player+$1D7)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B58	player[3].use_percent[21](player+$1D8)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B59	player[3].use_percent[22](player+$1D9)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B5A	player[3].use_percent[23](player+$1DA)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B5B	player[3].use_percent[24](player+$1DB)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B5C	player[3].use_percent[25](player+$1DC)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B5D	player[3].use_percent[26](player+$1DD)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s7	s8	7B5E	player[3].use_percent[27](player+$1DE)	00	01	step 7 of the port differs from the original	T17
+natural-x8713	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73D1	player[0].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73D2	player[0].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73D8	player[0].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73DD	player[0].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	764F	player[1].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78CC	player[2].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78CE	player[2].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78CF	player[2].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+natural-x8713	s12	s13	7214	player[0].cash(player+$12)	03	02	step 12 upkeep is not ported (loan tail only)	T13
+natural-x8713	s12	s13	7215	player[0].cash(player+$12)	86	57	step 12 upkeep is not ported (loan tail only)	T13
+natural-x8713	s12	s13	7279	player[0].module_count_prev[0](player+$78)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+natural-x8713	s12	s13	727B	player[0].module_count_prev[1](player+$7A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+natural-x8713	s12	s13	727F	player[0].module_count_prev[3](player+$7E)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+natural-x8713	s12	s13	7281	player[0].module_count_prev[4](player+$80)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+natural-x8713	s12	s13	7285	player[0].module_count_prev[6](player+$84)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+natural-x8713	s12	s13	7289	player[0].module_count_prev[8](player+$88)	00	02	step 12 upkeep is not ported (loan tail only)	T13
+natural-x8713	s12	s13	728B	player[0].module_count_prev[9](player+$8A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+natural-x8713	s12	s13	728F	player[0].module_count_prev[11](player+$8E)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+natural-x8713	s12	s13	7291	player[0].module_count_prev[12](player+$90)	00	01	step 12 upkeep is not ported (loan tail only)	T13
+natural-x8713	s14	s15	4081	news[7].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+natural-x8713	s14	s15	4082	news[7].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+natural-x8713	s14	s15	4083	news[7].byte(news+$02)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+natural-x8713	s14	s15	4084	news[7].byte(news+$03)	03	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+natural-x8713	s14	s15	4085	news[7].byte(news+$04)	01	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+natural-x8713	s14	s15	4086	news[7].byte(news+$05)	02	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+natural-x8713	s14	s15	4087	news[7].byte(news+$06)	01	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+natural-x8713	s14	s15	A9B9	random[0].byte($A9B9+$00)	5d	dc	port steps 14-15 are one placeholder (no separate step 15)	T14
+natural-x8713	s14	s15	A9BA	random[1].byte($A9B9+$01)	49	f8	port steps 14-15 are one placeholder (no separate step 15)	T14
+natural-x8713	s14	s15	A9BB	random[2].byte($A9B9+$02)	bf	45	port steps 14-15 are one placeholder (no separate step 15)	T14
+natural-x8713	s14	s15	A9BC	random[3].byte($A9B9+$03)	63	ef	port steps 14-15 are one placeholder (no separate step 15)	T14
+natural-x8713	s14	s15	A9BD	random[4].byte($A9B9+$04)	33	27	port steps 14-15 are one placeholder (no separate step 15)	T14
+plain-m00	s8	s9	73CC	player[0].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73CE	player[0].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73CF	player[0].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73D1	player[0].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73D2	player[0].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73D8	player[0].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73DD	player[0].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	764F	player[1].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78CC	player[2].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78CE	player[2].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78CF	player[2].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+plain-m00	s14	s15	4088	news[8].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+plain-m00	s14	s15	4089	news[8].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+plain-m00	s14	s15	408A	news[8].byte(news+$02)	04	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+plain-m00	s14	s15	408B	news[8].byte(news+$03)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+plain-m00	s14	s15	408C	news[8].byte(news+$04)	09	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+plain-m00	s14	s15	408D	news[8].byte(news+$05)	05	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+plain-m00	s14	s15	408E	news[8].byte(news+$06)	05	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+plain-m00	s14	s15	A9B9	random[0].byte($A9B9+$00)	5b	bc	port steps 14-15 are one placeholder (no separate step 15)	T14
+plain-m00	s14	s15	A9BA	random[1].byte($A9B9+$01)	f1	af	port steps 14-15 are one placeholder (no separate step 15)	T14
+plain-m00	s14	s15	A9BB	random[2].byte($A9B9+$02)	5e	24	port steps 14-15 are one placeholder (no separate step 15)	T14
+plain-m00	s14	s15	A9BC	random[3].byte($A9B9+$03)	12	f7	port steps 14-15 are one placeholder (no separate step 15)	T14
+plain-m00	s14	s15	A9BD	random[4].byte($A9B9+$04)	14	0f	port steps 14-15 are one placeholder (no separate step 15)	T14
+points-m04	s3	s4	860F	station[0].ore_units(body+$0F)	00	01	step 3 colony supply is not ported	T14
+points-m04	s3	s4	874F	station[1].ore_units(body+$0F)	00	01	step 3 colony supply is not ported	T14
+points-m04	s4	s5	4050	news[0].byte(news+$00)	ff	00	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	4051	news[0].byte(news+$01)	ff	03	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	4052	news[0].byte(news+$02)	ff	23	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	4053	news[0].byte(news+$03)	ff	4b	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	4054	news[0].byte(news+$04)	ff	01	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	4055	news[0].byte(news+$05)	ff	fa	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	4056	news[0].byte(news+$06)	ff	02	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	4057	news[1].byte(news+$00)	ff	00	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	4058	news[1].byte(news+$01)	ff	04	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	4059	news[1].byte(news+$02)	ff	23	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	405A	news[1].byte(news+$03)	ff	35	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	405B	news[1].byte(news+$04)	ff	00	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	405C	news[1].byte(news+$05)	ff	14	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	405D	news[1].byte(news+$06)	ff	03	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	4710	planet[2].site.probe_claimed(planet+$110)	00	03	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	4714	planet[2].site.station.claimed(planet+$114)	00	03	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	7224	player[0].mission_points(player+$24)	00	01	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	7225	player[0].mission_points(player+$24)	00	0e	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	A9B9	random[0].byte($A9B9+$00)	63	fc	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	A9BA	random[1].byte($A9B9+$01)	59	f5	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	A9BB	random[2].byte($A9B9+$02)	0f	89	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	A9BC	random[3].byte($A9B9+$03)	8f	a5	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s4	s5	A9BD	random[4].byte($A9B9+$04)	87	89	step 4 mission points are not ported (probe countdown only)	T15
+points-m04	s8	s9	73CC	player[0].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73CE	player[0].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73CF	player[0].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73D1	player[0].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73D2	player[0].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73D8	player[0].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73DD	player[0].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	764F	player[1].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78CC	player[2].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78CE	player[2].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78CF	player[2].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+points-m04	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+points-m04	s14	s15	4096	news[10].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+points-m04	s14	s15	4097	news[10].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+points-m04	s14	s15	4098	news[10].byte(news+$02)	06	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+points-m04	s14	s15	4099	news[10].byte(news+$03)	04	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+points-m04	s14	s15	409A	news[10].byte(news+$04)	03	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+points-m04	s14	s15	409B	news[10].byte(news+$05)	06	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+points-m04	s14	s15	409C	news[10].byte(news+$06)	02	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+points-m04	s14	s15	A9B9	random[0].byte($A9B9+$00)	3f	a4	port steps 14-15 are one placeholder (no separate step 15)	T14
+points-m04	s14	s15	A9BA	random[1].byte($A9B9+$01)	ee	c6	port steps 14-15 are one placeholder (no separate step 15)	T14
+points-m04	s14	s15	A9BB	random[2].byte($A9B9+$02)	5c	10	port steps 14-15 are one placeholder (no separate step 15)	T14
+points-m04	s14	s15	A9BC	random[3].byte($A9B9+$03)	c8	1a	port steps 14-15 are one placeholder (no separate step 15)	T14
+points-m04	s14	s15	A9BD	random[4].byte($A9B9+$04)	12	0c	port steps 14-15 are one placeholder (no separate step 15)	T14
+sponsor-m00	s6	s7	6238	technology[0].level_number(technology+$38)	32	34	step 6 charge ranking is not ported	T13
+sponsor-m00	s6	s7	6239	technology[0].level_number(technology+$39)	32	30	step 6 charge ranking is not ported	T13
+sponsor-m00	s6	s7	6278	technology[1].level_number(technology+$38)	32	34	step 6 charge ranking is not ported	T13
+sponsor-m00	s6	s7	6279	technology[1].level_number(technology+$39)	32	30	step 6 charge ranking is not ported	T13
+sponsor-m00	s6	s7	62B8	technology[2].level_number(technology+$38)	32	34	step 6 charge ranking is not ported	T13
+sponsor-m00	s6	s7	62B9	technology[2].level_number(technology+$39)	32	30	step 6 charge ranking is not ported	T13
+sponsor-m00	s6	s7	7433	player[0].charge_last_quarter[9](player+$230)	c8	96	step 6 charge ranking is not ported	T13
+sponsor-m00	s6	s7	743E	player[0].charge_last_quarter[12](player+$23C)	01	00	step 6 charge ranking is not ported	T13
+sponsor-m00	s6	s7	743F	player[0].charge_last_quarter[12](player+$23C)	0e	c8	step 6 charge ranking is not ported	T13
+sponsor-m00	s6	s7	76B2	player[1].charge_last_quarter[9](player+$230)	00	01	step 6 charge ranking is not ported	T13
+sponsor-m00	s6	s7	76B3	player[1].charge_last_quarter[9](player+$230)	c8	90	step 6 charge ranking is not ported	T13
+sponsor-m00	s6	s7	76BF	player[1].charge_last_quarter[12](player+$23C)	0e	f4	step 6 charge ranking is not ported	T13
+sponsor-m00	s7	s8	78CC	player[2].use_percent[9](player+$1CC)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78CD	player[2].use_percent[10](player+$1CD)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78CE	player[2].use_percent[11](player+$1CE)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78CF	player[2].use_percent[12](player+$1CF)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78D0	player[2].use_percent[13](player+$1D0)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78D1	player[2].use_percent[14](player+$1D1)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78D2	player[2].use_percent[15](player+$1D2)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78D3	player[2].use_percent[16](player+$1D3)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78D4	player[2].use_percent[17](player+$1D4)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78D5	player[2].use_percent[18](player+$1D5)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78D6	player[2].use_percent[19](player+$1D6)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78D7	player[2].use_percent[20](player+$1D7)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78D8	player[2].use_percent[21](player+$1D8)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78D9	player[2].use_percent[22](player+$1D9)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78DA	player[2].use_percent[23](player+$1DA)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78DB	player[2].use_percent[24](player+$1DB)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78DC	player[2].use_percent[25](player+$1DC)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78DD	player[2].use_percent[26](player+$1DD)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	78DE	player[2].use_percent[27](player+$1DE)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B4C	player[3].use_percent[9](player+$1CC)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B4D	player[3].use_percent[10](player+$1CD)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B4E	player[3].use_percent[11](player+$1CE)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B4F	player[3].use_percent[12](player+$1CF)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B50	player[3].use_percent[13](player+$1D0)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B51	player[3].use_percent[14](player+$1D1)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B52	player[3].use_percent[15](player+$1D2)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B53	player[3].use_percent[16](player+$1D3)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B54	player[3].use_percent[17](player+$1D4)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B55	player[3].use_percent[18](player+$1D5)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B56	player[3].use_percent[19](player+$1D6)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B57	player[3].use_percent[20](player+$1D7)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B58	player[3].use_percent[21](player+$1D8)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B59	player[3].use_percent[22](player+$1D9)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B5A	player[3].use_percent[23](player+$1DA)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B5B	player[3].use_percent[24](player+$1DB)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B5C	player[3].use_percent[25](player+$1DC)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B5D	player[3].use_percent[26](player+$1DD)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s7	s8	7B5E	player[3].use_percent[27](player+$1DE)	00	01	step 7 of the port differs from the original	T17
+sponsor-m00	s8	s9	73CD	player[0].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73CE	player[0].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73D0	player[0].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73D1	player[0].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73D2	player[0].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73D3	player[0].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73D4	player[0].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73D5	player[0].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73D6	player[0].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73D7	player[0].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73D8	player[0].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73D9	player[0].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73DA	player[0].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73DB	player[0].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73DC	player[0].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73DD	player[0].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	73DE	player[0].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7495	player[1].cash(player+$12)	4d	44	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	764C	player[1].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	764D	player[1].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	764E	player[1].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	764F	player[1].use_percent[12](player+$1CF)	11	10	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7650	player[1].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7651	player[1].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7652	player[1].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7653	player[1].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7654	player[1].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7655	player[1].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7656	player[1].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7657	player[1].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7658	player[1].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7659	player[1].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	765A	player[1].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	765B	player[1].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	765C	player[1].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	765D	player[1].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	765E	player[1].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78CC	player[2].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78CD	player[2].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78CE	player[2].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78CF	player[2].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78D0	player[2].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78D1	player[2].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78D2	player[2].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78D3	player[2].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78D4	player[2].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78D5	player[2].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78D6	player[2].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78D7	player[2].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78D8	player[2].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78D9	player[2].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78DA	player[2].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78DB	player[2].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78DC	player[2].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78DD	player[2].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	78DE	player[2].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B4C	player[3].use_percent[9](player+$1CC)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B4D	player[3].use_percent[10](player+$1CD)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B4E	player[3].use_percent[11](player+$1CE)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B4F	player[3].use_percent[12](player+$1CF)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B50	player[3].use_percent[13](player+$1D0)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B51	player[3].use_percent[14](player+$1D1)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B52	player[3].use_percent[15](player+$1D2)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B53	player[3].use_percent[16](player+$1D3)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B54	player[3].use_percent[17](player+$1D4)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B55	player[3].use_percent[18](player+$1D5)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B56	player[3].use_percent[19](player+$1D6)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B57	player[3].use_percent[20](player+$1D7)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B58	player[3].use_percent[21](player+$1D8)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B59	player[3].use_percent[22](player+$1D9)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B5A	player[3].use_percent[23](player+$1DA)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
+sponsor-m00	s9	s10	7369	player[0].enhancements[9](player+$168)	02	01	step 9 of the port differs from the original	T17
+sponsor-m00	s9	s10	A9B9	random[0].byte($A9B9+$00)	d1	c3	step 9 of the port differs from the original	T17
+sponsor-m00	s9	s10	A9BA	random[1].byte($A9B9+$01)	20	57	step 9 of the port differs from the original	T17
+sponsor-m00	s9	s10	A9BB	random[2].byte($A9B9+$02)	17	d3	step 9 of the port differs from the original	T17
+sponsor-m00	s9	s10	A9BC	random[3].byte($A9B9+$03)	5a	79	step 9 of the port differs from the original	T17
+sponsor-m00	s9	s10	A9BD	random[4].byte($A9B9+$04)	cc	cd	step 9 of the port differs from the original	T17
+sponsor-m00	s11	s12	4073	news[5].byte(news+$00)	03	00	step 11 of the port differs from the original	T17
+sponsor-m00	s11	s12	4075	news[5].byte(news+$02)	09	03	step 11 of the port differs from the original	T17
+sponsor-m00	s11	s12	4076	news[5].byte(news+$03)	01	03	step 11 of the port differs from the original	T17
+sponsor-m00	s11	s12	4077	news[5].byte(news+$04)	03	0e	step 11 of the port differs from the original	T17
+sponsor-m00	s11	s12	4078	news[5].byte(news+$05)	00	06	step 11 of the port differs from the original	T17
+sponsor-m00	s11	s12	4079	news[5].byte(news+$06)	03	06	step 11 of the port differs from the original	T17
+sponsor-m00	s11	s12	62ED	technology[3].sponsor(technology+$2D)	64	00	step 11 of the port differs from the original	T17
+sponsor-m00	s11	s12	646D	technology[9].sponsor(technology+$2D)	00	64	step 11 of the port differs from the original	T17
+sponsor-m00	s11	s12	A9B9	random[0].byte($A9B9+$00)	72	07	step 11 of the port differs from the original	T17
+sponsor-m00	s11	s12	A9BA	random[1].byte($A9B9+$01)	7e	6c	step 11 of the port differs from the original	T17
+sponsor-m00	s11	s12	A9BB	random[2].byte($A9B9+$02)	bf	e5	step 11 of the port differs from the original	T17
+sponsor-m00	s11	s12	A9BC	random[3].byte($A9B9+$03)	95	3b	step 11 of the port differs from the original	T17
+sponsor-m00	s11	s12	A9BD	random[4].byte($A9B9+$04)	d9	db	step 11 of the port differs from the original	T17
+sponsor-m00	s12	s13	407A	news[6].byte(news+$00)	ff	02	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	407B	news[6].byte(news+$01)	ff	09	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	407C	news[6].byte(news+$02)	ff	01	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	407D	news[6].byte(news+$03)	ff	03	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	407E	news[6].byte(news+$04)	ff	14	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	407F	news[6].byte(news+$05)	ff	03	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	4080	news[6].byte(news+$06)	ff	01	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	7214	player[0].cash(player+$12)	0a	09	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	7215	player[0].cash(player+$12)	8c	c4	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	728B	player[0].module_count_prev[9](player+$8A)	00	04	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	7291	player[0].module_count_prev[12](player+$90)	00	03	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	7494	player[1].cash(player+$12)	02	00	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	7495	player[1].cash(player+$12)	44	00	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	74A1	player[1].loans(player+$1E)	00	14	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	750B	player[1].module_count_prev[9](player+$8A)	00	0a	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	7511	player[1].module_count_prev[12](player+$90)	00	0a	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	A9B9	random[0].byte($A9B9+$00)	07	eb	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	A9BA	random[1].byte($A9B9+$01)	6c	5d	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	A9BB	random[2].byte($A9B9+$02)	e5	a5	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	A9BC	random[3].byte($A9B9+$03)	3b	6e	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s12	s13	A9BD	random[4].byte($A9B9+$04)	db	e0	step 12 upkeep is not ported (loan tail only)	T13
+sponsor-m00	s14	s15	408F	news[9].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+sponsor-m00	s14	s15	4090	news[9].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+sponsor-m00	s14	s15	4091	news[9].byte(news+$02)	06	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+sponsor-m00	s14	s15	4092	news[9].byte(news+$03)	02	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+sponsor-m00	s14	s15	4093	news[9].byte(news+$04)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+sponsor-m00	s14	s15	4094	news[9].byte(news+$05)	01	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+sponsor-m00	s14	s15	4095	news[9].byte(news+$06)	01	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
+sponsor-m00	s14	s15	A9B9	random[0].byte($A9B9+$00)	89	c5	port steps 14-15 are one placeholder (no separate step 15)	T14
+sponsor-m00	s14	s15	A9BA	random[1].byte($A9B9+$01)	e9	f5	port steps 14-15 are one placeholder (no separate step 15)	T14
+sponsor-m00	s14	s15	A9BB	random[2].byte($A9B9+$02)	ff	1a	port steps 14-15 are one placeholder (no separate step 15)	T14
+sponsor-m00	s14	s15	A9BC	random[3].byte($A9B9+$03)	8e	50	port steps 14-15 are one placeholder (no separate step 15)	T14
+sponsor-m00	s14	s15	A9BD	random[4].byte($A9B9+$04)	40	3a	port steps 14-15 are one placeholder (no separate step 15)	T14

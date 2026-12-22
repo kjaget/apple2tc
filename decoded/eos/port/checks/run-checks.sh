@@ -21,7 +21,7 @@ esac
 script_dir=$(cd "$(dirname "$0")" && pwd)
 port=$(cd "$script_dir/.." && pwd)
 
-all_names="data vector model rules flow playable-rules queries ui"
+all_names="data vector model rules flow playable-rules replay queries ui"
 
 if [ $# -eq 0 ]; then
   set -- $all_names
@@ -46,6 +46,7 @@ run_check() {
     rules) "$B/eos-rules-check" --vectors "$port/checks/vectors" --filter finance-construction-activities-settlement-opponents-events-scoring ;;
     flow) "$B/eos-flow-check" ;;
     playable-rules) "$B/eos-playable-rules-check" ;;
+    replay) "$B/eos-settle-replay" --vectors "$port/checks/vectors" ;;
     queries) run_group "$B"/eos-q_* ;;
     ui) run_group "$B"/eos-ui_* ;;
     *) echo "unknown check: $name" >&2; return 2 ;;
