@@ -177,8 +177,8 @@ inline constexpr std::size_t kSettlementStepCount = 14;
   case SettlementStep::kIncome:
   case SettlementStep::kSponsors:
   case SettlementStep::kPriceRises:
+  case SettlementStep::kUpkeep:
     return RuleStatus::kImplemented;
-  case SettlementStep::kUpkeep: // only the negative-cash-to-loan tail and its news
   case SettlementStep::kAdvanceAndDeliveries: // quarter += 1 and draws only
     return RuleStatus::kPlaceholder;
   case SettlementStep::kColonySupply: // only the liner arrival and refuel

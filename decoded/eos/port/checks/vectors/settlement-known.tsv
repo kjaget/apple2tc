@@ -306,25 +306,6 @@ computer-plan7-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 
 computer-plan7-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
 computer-plan7-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
 computer-plan7-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
-computer-plan7-m00	s12	s13	7214	player[0].cash(player+$12)	e7	e1	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	7215	player[0].cash(player+$12)	d0	d4	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	7279	player[0].module_count_prev[0](player+$78)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	727B	player[0].module_count_prev[1](player+$7A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	727D	player[0].module_count_prev[2](player+$7C)	00	09	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	727F	player[0].module_count_prev[3](player+$7E)	00	04	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	7281	player[0].module_count_prev[4](player+$80)	00	06	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	7285	player[0].module_count_prev[6](player+$84)	00	03	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	7287	player[0].module_count_prev[7](player+$86)	00	02	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	7289	player[0].module_count_prev[8](player+$88)	00	0b	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	728B	player[0].module_count_prev[9](player+$8A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	728F	player[0].module_count_prev[11](player+$8E)	00	04	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	7291	player[0].module_count_prev[12](player+$90)	00	02	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	7293	player[0].module_count_prev[13](player+$92)	00	05	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	7295	player[0].module_count_prev[14](player+$94)	00	02	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	7297	player[0].module_count_prev[15](player+$96)	00	02	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	729B	player[0].module_count_prev[17](player+$9A)	00	05	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	72A3	player[0].module_count_prev[21](player+$A2)	00	05	step 12 upkeep is not ported (loan tail only)	T13
-computer-plan7-m00	s12	s13	72AD	player[0].module_count_prev[26](player+$AC)	00	01	step 12 upkeep is not ported (loan tail only)	T13
 computer-plan7-m00	s14	s15	4081	news[7].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 computer-plan7-m00	s14	s15	4082	news[7].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 computer-plan7-m00	s14	s15	4083	news[7].byte(news+$02)	06	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
@@ -430,17 +411,6 @@ computer-q1-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 o
 computer-q1-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
 computer-q1-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
 computer-q1-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
-computer-q1-m00	s12	s13	7714	player[2].cash(player+$12)	03	02	step 12 upkeep is not ported (loan tail only)	T13
-computer-q1-m00	s12	s13	7715	player[2].cash(player+$12)	9a	6b	step 12 upkeep is not ported (loan tail only)	T13
-computer-q1-m00	s12	s13	7779	player[2].module_count_prev[0](player+$78)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q1-m00	s12	s13	777B	player[2].module_count_prev[1](player+$7A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q1-m00	s12	s13	777F	player[2].module_count_prev[3](player+$7E)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q1-m00	s12	s13	7781	player[2].module_count_prev[4](player+$80)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q1-m00	s12	s13	7785	player[2].module_count_prev[6](player+$84)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q1-m00	s12	s13	7789	player[2].module_count_prev[8](player+$88)	00	02	step 12 upkeep is not ported (loan tail only)	T13
-computer-q1-m00	s12	s13	778B	player[2].module_count_prev[9](player+$8A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q1-m00	s12	s13	778F	player[2].module_count_prev[11](player+$8E)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q1-m00	s12	s13	7791	player[2].module_count_prev[12](player+$90)	00	01	step 12 upkeep is not ported (loan tail only)	T13
 computer-q1-m00	s14	s15	4081	news[7].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 computer-q1-m00	s14	s15	4082	news[7].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 computer-q1-m00	s14	s15	4083	news[7].byte(news+$02)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
@@ -548,17 +518,6 @@ computer-q6-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 o
 computer-q6-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
 computer-q6-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
 computer-q6-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
-computer-q6-m00	s12	s13	7214	player[0].cash(player+$12)	09	06	step 12 upkeep is not ported (loan tail only)	T13
-computer-q6-m00	s12	s13	7215	player[0].cash(player+$12)	00	e6	step 12 upkeep is not ported (loan tail only)	T13
-computer-q6-m00	s12	s13	7279	player[0].module_count_prev[0](player+$78)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q6-m00	s12	s13	727B	player[0].module_count_prev[1](player+$7A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q6-m00	s12	s13	7281	player[0].module_count_prev[4](player+$80)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q6-m00	s12	s13	7285	player[0].module_count_prev[6](player+$84)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q6-m00	s12	s13	7289	player[0].module_count_prev[8](player+$88)	00	02	step 12 upkeep is not ported (loan tail only)	T13
-computer-q6-m00	s12	s13	728B	player[0].module_count_prev[9](player+$8A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q6-m00	s12	s13	728F	player[0].module_count_prev[11](player+$8E)	00	07	step 12 upkeep is not ported (loan tail only)	T13
-computer-q6-m00	s12	s13	7291	player[0].module_count_prev[12](player+$90)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-computer-q6-m00	s12	s13	729B	player[0].module_count_prev[17](player+$9A)	00	07	step 12 upkeep is not ported (loan tail only)	T13
 computer-q6-m00	s14	s15	4081	news[7].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 computer-q6-m00	s14	s15	4082	news[7].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 computer-q6-m00	s14	s15	4083	news[7].byte(news+$02)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
@@ -667,10 +626,6 @@ computer-q65-m00	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 
 computer-q65-m00	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
 computer-q65-m00	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
 computer-q65-m00	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
-computer-q65-m00	s12	s13	7214	player[0].cash(player+$12)	04	03	step 12 upkeep is not ported (loan tail only)	T13
-computer-q65-m00	s12	s13	7215	player[0].cash(player+$12)	a9	91	step 12 upkeep is not ported (loan tail only)	T13
-computer-q65-m00	s12	s13	728F	player[0].module_count_prev[11](player+$8E)	00	07	step 12 upkeep is not ported (loan tail only)	T13
-computer-q65-m00	s12	s13	729B	player[0].module_count_prev[17](player+$9A)	00	07	step 12 upkeep is not ported (loan tail only)	T13
 computer-q65-m00	s14	s15	4081	news[7].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 computer-q65-m00	s14	s15	4082	news[7].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 computer-q65-m00	s14	s15	4083	news[7].byte(news+$02)	06	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
@@ -927,27 +882,6 @@ economy-m00	s11	s12	A9BA	random[1].byte($A9B9+$01)	0c	af	step 11 of the port dif
 economy-m00	s11	s12	A9BB	random[2].byte($A9B9+$02)	34	b8	step 11 of the port differs from the original	T17
 economy-m00	s11	s12	A9BC	random[3].byte($A9B9+$03)	71	bf	step 11 of the port differs from the original	T17
 economy-m00	s11	s12	A9BD	random[4].byte($A9B9+$04)	d5	d7	step 11 of the port differs from the original	T17
-economy-m00	s12	s13	4073	news[5].byte(news+$00)	ff	05	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	4074	news[5].byte(news+$01)	ff	09	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	4075	news[5].byte(news+$02)	ff	01	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	4076	news[5].byte(news+$03)	ff	00	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	4077	news[5].byte(news+$04)	ff	1d	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	4078	news[5].byte(news+$05)	ff	05	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	4079	news[5].byte(news+$06)	ff	07	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	7214	player[0].cash(player+$12)	0a	09	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	7215	player[0].cash(player+$12)	8c	c4	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	728B	player[0].module_count_prev[9](player+$8A)	00	04	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	7291	player[0].module_count_prev[12](player+$90)	00	03	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	7494	player[1].cash(player+$12)	02	00	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	7495	player[1].cash(player+$12)	44	00	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	74A1	player[1].loans(player+$1E)	00	14	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	750B	player[1].module_count_prev[9](player+$8A)	00	0a	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	7511	player[1].module_count_prev[12](player+$90)	00	0a	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	A9B9	random[0].byte($A9B9+$00)	8a	7a	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	A9BA	random[1].byte($A9B9+$01)	af	3c	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	A9BB	random[2].byte($A9B9+$02)	b8	8f	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	A9BC	random[3].byte($A9B9+$03)	bf	aa	step 12 upkeep is not ported (loan tail only)	T13
-economy-m00	s12	s13	A9BD	random[4].byte($A9B9+$04)	d7	dc	step 12 upkeep is not ported (loan tail only)	T13
 economy-m00	s14	s15	4088	news[8].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 economy-m00	s14	s15	4089	news[8].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 economy-m00	s14	s15	408A	news[8].byte(news+$02)	06	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
@@ -1199,17 +1133,6 @@ natural-x8713	s8	s9	7B5B	player[3].use_percent[24](player+$1DB)	01	00	step 8 of 
 natural-x8713	s8	s9	7B5C	player[3].use_percent[25](player+$1DC)	01	00	step 8 of the port differs from the original	T17
 natural-x8713	s8	s9	7B5D	player[3].use_percent[26](player+$1DD)	01	00	step 8 of the port differs from the original	T17
 natural-x8713	s8	s9	7B5E	player[3].use_percent[27](player+$1DE)	01	00	step 8 of the port differs from the original	T17
-natural-x8713	s12	s13	7214	player[0].cash(player+$12)	03	02	step 12 upkeep is not ported (loan tail only)	T13
-natural-x8713	s12	s13	7215	player[0].cash(player+$12)	86	57	step 12 upkeep is not ported (loan tail only)	T13
-natural-x8713	s12	s13	7279	player[0].module_count_prev[0](player+$78)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-natural-x8713	s12	s13	727B	player[0].module_count_prev[1](player+$7A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-natural-x8713	s12	s13	727F	player[0].module_count_prev[3](player+$7E)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-natural-x8713	s12	s13	7281	player[0].module_count_prev[4](player+$80)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-natural-x8713	s12	s13	7285	player[0].module_count_prev[6](player+$84)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-natural-x8713	s12	s13	7289	player[0].module_count_prev[8](player+$88)	00	02	step 12 upkeep is not ported (loan tail only)	T13
-natural-x8713	s12	s13	728B	player[0].module_count_prev[9](player+$8A)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-natural-x8713	s12	s13	728F	player[0].module_count_prev[11](player+$8E)	00	01	step 12 upkeep is not ported (loan tail only)	T13
-natural-x8713	s12	s13	7291	player[0].module_count_prev[12](player+$90)	00	01	step 12 upkeep is not ported (loan tail only)	T13
 natural-x8713	s14	s15	4081	news[7].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 natural-x8713	s14	s15	4082	news[7].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 natural-x8713	s14	s15	4083	news[7].byte(news+$02)	07	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
@@ -1567,27 +1490,6 @@ sponsor-m00	s11	s12	A9BA	random[1].byte($A9B9+$01)	7e	6c	step 11 of the port dif
 sponsor-m00	s11	s12	A9BB	random[2].byte($A9B9+$02)	bf	e5	step 11 of the port differs from the original	T17
 sponsor-m00	s11	s12	A9BC	random[3].byte($A9B9+$03)	95	3b	step 11 of the port differs from the original	T17
 sponsor-m00	s11	s12	A9BD	random[4].byte($A9B9+$04)	d9	db	step 11 of the port differs from the original	T17
-sponsor-m00	s12	s13	407A	news[6].byte(news+$00)	ff	02	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	407B	news[6].byte(news+$01)	ff	09	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	407C	news[6].byte(news+$02)	ff	01	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	407D	news[6].byte(news+$03)	ff	03	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	407E	news[6].byte(news+$04)	ff	14	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	407F	news[6].byte(news+$05)	ff	03	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	4080	news[6].byte(news+$06)	ff	01	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	7214	player[0].cash(player+$12)	0a	09	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	7215	player[0].cash(player+$12)	8c	c4	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	728B	player[0].module_count_prev[9](player+$8A)	00	04	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	7291	player[0].module_count_prev[12](player+$90)	00	03	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	7494	player[1].cash(player+$12)	02	00	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	7495	player[1].cash(player+$12)	44	00	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	74A1	player[1].loans(player+$1E)	00	14	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	750B	player[1].module_count_prev[9](player+$8A)	00	0a	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	7511	player[1].module_count_prev[12](player+$90)	00	0a	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	A9B9	random[0].byte($A9B9+$00)	07	eb	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	A9BA	random[1].byte($A9B9+$01)	6c	5d	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	A9BB	random[2].byte($A9B9+$02)	e5	a5	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	A9BC	random[3].byte($A9B9+$03)	3b	6e	step 12 upkeep is not ported (loan tail only)	T13
-sponsor-m00	s12	s13	A9BD	random[4].byte($A9B9+$04)	db	e0	step 12 upkeep is not ported (loan tail only)	T13
 sponsor-m00	s14	s15	408F	news[9].byte(news+$00)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 sponsor-m00	s14	s15	4090	news[9].byte(news+$01)	00	ff	port steps 14-15 are one placeholder (no separate step 15)	T14
 sponsor-m00	s14	s15	4091	news[9].byte(news+$02)	06	ff	port steps 14-15 are one placeholder (no separate step 15)	T14

@@ -1,20 +1,47 @@
 #include "Settlement.hpp"
 
-namespace eos::game::settlement {
+#include <algorithm>
 
-// Step 12 ($ED46, turn.md 4.3 step 12, HT8; news.md 2.3 row 6). Only the tail is ported:
-// players p = 3..0, when the 32-bit cash is negative, loan -= cash, news `62 09 p i $64 $64`
-// with i = rand(4), cash = 0. The upkeep before it (op_cost per module, op 59's sponsor
-// refunds, module_count_prev) is not ported (kb/notes/port-gaps.md), so the cash only goes
-// negative when it already was.
+namespace eos::game::settlement {
+namespace {
+
+// Op 59 ($DA2D, settlement-detail.md 3.4 2b, static) refunds only these module types.
+constexpr std::size_t kFirstRefundedType = 9;
+constexpr std::size_t kLastRefundedType = 27;
+
+bool sponsorsTechnologyOf(const SettlementState &state, std::size_t player, std::size_t module) {
+  return std::any_of(state.technologies.begin(), state.technologies.end(), [&](const auto &t) {
+    return t.sponsor == player &&
+        std::find(t.linked.begin(), t.linked.end(), module) != t.linked.end();
+  });
+}
+
+} // namespace
+
+// Step 12 ($ED46, settlement-detail.md 3.4, static; news.md 2.3 row 6), players p = 3..0 of
+// every type:
+// - for m = 39..0, cash -= module_count x op_cost (32 bit, wrapping); then, for m = 9..27,
+//   when p sponsors a technology linked to m, cash += research_count x op_cost of last
+//   quarter (op 59, once per module);
+// - module_count_prev = module_count;
+// - when bit 31 of cash is set: loan -= cash, news `62 09 p i $64 $64` with i = rand(4),
+//   cash = 0.
 void SettlementService::upkeep(SettlementState &state, eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kUpkeep);
   for (std::size_t p = state.players.size(); p-- > 0;) {
-    auto &account = state.players[p].account;
-    if (state.players[p].empty || static_cast<std::int32_t>(account.cash.ticks()) >= 0)
+    auto &player = state.players[p];
+    auto &account = player.account;
+    std::uint32_t cash = account.cash.ticks();
+    for (std::size_t m = player.module_count.size(); m-- > 0;) {
+      cash -= player.module_count[m] * state.module_prices[m].op_cost.ticks();
+      if (m >= kFirstRefundedType && m <= kLastRefundedType && sponsorsTechnologyOf(state, p, m))
+        cash += player.research_count[m] * state.module_prices[m].op_cost_last.ticks();
+    }
+    account.cash = eos::model::Megacredits::from_ticks_unchecked(cash);
+    player.module_count_prev = player.module_count;
+    if (static_cast<std::int32_t>(cash) >= 0)
       continue;
-    const std::uint32_t owed = 0U - account.cash.ticks();
-    account.loans = eos::model::Megacredits::from_ticks_unchecked(account.loans.ticks() + owed);
+    account.loans = eos::model::Megacredits::from_ticks_unchecked(account.loans.ticks() - cash);
     const auto sentence = rng.next(4, "upkeep:news-sentence");
     (void)events::EventService::queue_news(
         state.news,
