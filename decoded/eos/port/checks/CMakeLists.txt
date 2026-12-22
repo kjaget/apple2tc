@@ -35,9 +35,11 @@ foreach(src ${EOS_Q_CHECKS})
   target_link_libraries(eos-${name} PRIVATE eos-port-core)
 endforeach()
 
-# q_session and q_winner drive the front end state (frontend/UiState.cpp).
+# q_session and q_winner drive the front end state (frontend/UiState.cpp);
+# q_money_entry drives frontend/MoneyEntry.cpp.
 target_link_libraries(eos-q_session PRIVATE eos-frontend)
 target_link_libraries(eos-q_winner PRIVATE eos-frontend)
+target_link_libraries(eos-q_money_entry PRIVATE eos-frontend)
 
 # q_shuttle_schedule imports the original's RAM.
 target_sources(eos-q_shuttle_schedule PRIVATE replay/OriginalState.cpp)

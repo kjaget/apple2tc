@@ -54,8 +54,8 @@ int main() {
   EOS_REQUIRE(ui.frameCount() == before + 100);
 
   std::int64_t t = 0;
-  EOS_REQUIRE(eos::imgui::parseMoney("12.3", t) && t == 123);
-  EOS_REQUIRE(eos::imgui::formatMoney(123) == "12.3");
-  EOS_REQUIRE(!eos::imgui::parseMoney("1.2.3", t));
+  EOS_REQUIRE(eos::frontend::parseMoney("12.3", t) && t == 123);
+  EOS_REQUIRE(eos::frontend::formatMoney(123) == "12.3");
+  EOS_REQUIRE(!eos::frontend::parseMoney("1.2.3", t));
   return 0;
 }

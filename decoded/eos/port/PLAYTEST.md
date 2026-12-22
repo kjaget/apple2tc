@@ -28,7 +28,9 @@ and where.
    turn clockwise about that cell. A module is accepted only where one of its
    connection points meets one of the station on the facing edge.
 8. F2 Balance: the balance sheet shows the current cash, savings and loans, and
-   updates after a turn.
+   updates after a turn. A bad amount in a money field (two decimals, a minus sign, more than
+   the limit) gets a red outline and a red message beside the row, and its button is greyed;
+   the text stays until you change it, and Esc brings back the last good amount.
 9. F3 Commerce: the Advertise action updates the screen and the balance.
 10. F4 Research: research projects can be chosen and the progress updates.
 11. F5 Probes: the launch modal opens, lists the probe options, and launches a

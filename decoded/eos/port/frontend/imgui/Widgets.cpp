@@ -6,7 +6,6 @@
 #include <cstdlib>
 #include <stdexcept>
 
-#include "../../model/Megacredits.hpp"
 #include "imgui_internal.h"
 
 namespace eos::imgui {
@@ -204,66 +203,44 @@ void markTableRow(const std::string &label, bool marked) {
   }
 }
 
-std::string formatMoney(std::int64_t ticks) {
-  return eos::model::MegacreditDelta::from_ticks(ticks).format();
-}
+namespace {
+constexpr float kMoneyFieldWidth = 90.0f;
+constexpr ImU32 kErrorColour = IM_COL32(255, 90, 90, 255);
+} // namespace
 
-bool parseMoney(const std::string &s, std::int64_t &ticks) {
-  if (s.empty()) {
-    return false;
-  }
-  std::size_t i = 0;
-  bool neg = false;
-  if (s[0] == '-') {
-    neg = true;
-    i = 1;
-  }
-  std::int64_t whole = 0;
-  std::size_t digits = 0;
-  for (; i < s.size() && ((s[i] >= '0' && s[i] <= '9') || (s[i] == ',' && digits > 0)); ++i) {
-    if (s[i] == ',')
-      continue; // the thousands separators formatMoney writes
-    ++digits;
-    if (whole > 100000000000LL) {
-      return false;
-    }
-    whole = whole * 10 + (s[i] - '0');
-  }
-  std::int64_t frac = 0;
-  if (i < s.size() && s[i] == '.') {
-    ++i;
-    if (i < s.size() && s[i] >= '0' && s[i] <= '9') {
-      frac = s[i] - '0';
-      ++i;
-      ++digits;
-    }
-  }
-  if (digits == 0 || i != s.size()) {
-    return false;
-  }
-  ticks = (whole * 10 + frac) * (neg ? -1 : 1);
-  return true;
-}
-
-bool moneyInput(const std::string &label, std::int64_t &ticks) {
+void moneyInput(const std::string &label, frontend::MoneyEntry &entry) {
   char buf[32];
-  std::snprintf(buf, sizeof buf, "%s", formatMoney(ticks).c_str());
-  bool changed = false;
+  std::snprintf(buf, sizeof buf, "%s", entry.text().c_str());
+  ImGui::SetNextItemWidth(kMoneyFieldWidth);
   // While the field is active ImGui shows its own copy of the text, so what is typed stays
-  // as typed ("12." is not reformatted) and the value follows every edit.
-  if (ImGui::InputText(
-          label.c_str(),
-          buf,
-          sizeof buf,
-          ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_AutoSelectAll)) {
-    std::int64_t parsed = 0;
-    if (parseMoney(buf, parsed) && parsed != ticks) {
-      ticks = parsed;
-      changed = true;
-    }
-  }
+  // as typed ("12." is not reformatted) and the entry follows every edit.
+  ImGui::InputText(
+      label.c_str(),
+      buf,
+      sizeof buf,
+      ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_AutoSelectAll);
   recordLastItem(label, true);
-  return changed;
+  // Esc ends the edit in this frame; ImGui's own revert is to the text at focus, so it is
+  // overwritten. The key does nothing else: the pages ignore it while a field has the input.
+  if (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    entry.restore();
+  else if (entry.text() != buf)
+    entry.type(buf);
+  entry.setActive(ImGui::IsItemActive());
+}
+
+void markBadField(const std::string &label, ImVec2 at) {
+  const ImVec2 end(at.x + kMoneyFieldWidth, at.y + ImGui::GetFrameHeight());
+  ImGui::GetWindowDrawList()->AddRect(at, end, kErrorColour, 0.0f, 0, 2.0f);
+  if (g_recorder)
+    g_recorder->record(label + "##bad", at, end, false);
+}
+
+void errorText(const std::string &label) {
+  ImGui::PushStyleColor(ImGuiCol_Text, kErrorColour);
+  ImGui::TextUnformatted(label.c_str());
+  ImGui::PopStyleColor();
+  recordLastItem(label, false);
 }
 
 std::uint16_t parseSeed(const std::string &text) {

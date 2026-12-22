@@ -12,6 +12,7 @@
 #include "../game/construction/Construction.hpp"
 #include "../game/queries/TopBar.hpp"
 #include "Intents.hpp"
+#include "MoneyEntry.hpp"
 
 // All widget state of the front end lives here, so checks set it directly.
 // No ImGui. The functions are in UiState.cpp.
@@ -116,12 +117,12 @@ struct UiState {
   // The EOS News item shown (0-based); News opens at the first (op 69, news.md 4.1).
   std::size_t newsItem{0};
 
-  // Amount fields, in ticks (1 tick = 0.1 mcr).
-  std::int64_t deposit{0};
-  std::int64_t withdraw{0};
-  std::int64_t pay{0};
-  std::int64_t borrow{0};
-  std::int64_t tradeCash{0};
+  // Money fields: the four bank rows and Trade Cash.
+  MoneyEntry deposit;
+  MoneyEntry withdraw;
+  MoneyEntry pay;
+  MoneyEntry borrow;
+  MoneyEntry tradeCash;
 
   std::string status; // the bottom bar
   bool gridFocused{false};

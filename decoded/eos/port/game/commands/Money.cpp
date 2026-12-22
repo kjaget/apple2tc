@@ -51,7 +51,24 @@ std::string amountReason(const Game &game, const Bank &command) {
   return {};
 }
 
+// A command's answer as a check's: outside the turn the checks say "Not your turn".
+CommandCheck asCheck(CommandCheck result) {
+  if (result.reason == kNotYourTurnStatus)
+    return refuse(kNotYourTurn);
+  return result;
+}
+
 } // namespace
+
+CommandCheck Game::checkBank(const Bank &command) const {
+  Game trial = *this;
+  return asCheck(trial.bank(command));
+}
+
+CommandCheck Game::checkTradeCash(const TradeCash &command) const {
+  Game trial = *this;
+  return asCheck(trial.tradeCash(command));
+}
 
 // A refused amount is named before the turn.
 CommandCheck Game::bank(const Bank &command) {

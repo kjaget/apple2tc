@@ -344,6 +344,10 @@ class Game {
   [[nodiscard]] std::optional<std::uint8_t>
   launchQuarters(std::size_t station, std::size_t planet, std::size_t body) const;
 
+  // checkBank and checkTradeCash run the command on a copy of the game, so their reasons are
+  // the command's: an amount that cannot be moved is named before the turn (checkBank).
+  [[nodiscard]] CommandCheck checkBank(const Bank &command) const;
+  [[nodiscard]] CommandCheck checkTradeCash(const TradeCash &command) const;
   // Whether the command would be accepted now, with the reason when not. Outside the
   // player's turn the reason is "Not your turn" (the commands say "It is not your turn.").
   [[nodiscard]] CommandCheck checkChooseClass(const ChooseClass &command) const;

@@ -64,32 +64,43 @@ void interestRow(const std::string &label, const std::optional<Megacredits> &int
     imgui::notPorted(label);
 }
 
+// The message of a red field, beside the row's action button.
+void fieldError(const MoneyEntry::View &view) {
+  if (!view.red)
+    return;
+  ImGui::SameLine();
+  imgui::errorText(view.message);
+}
+
 // One bank operation: the amount field, [25%] [50%] [Max] and the action button.
 // Labels after "##" are ids, hidden from the screen, so the rows stay apart.
 void drawBankRow(
+    const game::Game &game,
     UiState &ui,
     Intents &out,
     const q::Bank &bank,
     Op operation,
     const std::string &id,
     const char *action,
-    std::int64_t &amount) {
-  imgui::moneyInput("Amount##" + id, amount);
+    MoneyEntry &entry) {
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  imgui::moneyInput("Amount##" + id, entry);
   const std::array<unsigned, 3> presets = {25, 50, 100};
   const std::array<const char *, 3> labels = {"25%", "50%", "Max"};
   for (std::size_t i = 0; i < presets.size(); ++i) {
     ImGui::SameLine();
-    if (imgui::button(std::string(labels[i]) + "##" + id)) {
-      amount = static_cast<std::int64_t>(bankPreset(operation, presets[i], bank).ticks());
-    }
+    if (imgui::button(std::string(labels[i]) + "##" + id))
+      entry.preset(bankPreset(operation, presets[i], bank));
   }
+  const auto view = entry.judge(game.checkBank({ui.player, operation, entry.amount()}));
+  if (view.red)
+    imgui::markBadField("Amount##" + id, at);
   ImGui::SameLine();
-  if (imgui::button(action)) {
-    if (amount > 0)
-      out.list.push_back(bankCommand(ui.player, operation, static_cast<std::uint32_t>(amount)));
-    else
-      ui.status = "Enter an amount first.";
+  if (imgui::button(action, view.valid)) {
+    out.list.push_back(bankCommand(ui.player, operation, entry.amount().ticks()));
+    entry.sent();
   }
+  fieldError(view);
 }
 
 void drawBank(const game::Game &game, UiState &ui, Intents &out) {
@@ -104,10 +115,10 @@ void drawBank(const game::Game &game, UiState &ui, Intents &out) {
   imgui::valueRow("Loan Limit", money(bank.loanLimit));
   imgui::valueRow("Loan Room", money(bank.loanRoom));
 
-  drawBankRow(ui, out, bank, Op::kDeposit, "deposit", "Deposit", ui.deposit);
-  drawBankRow(ui, out, bank, Op::kWithdraw, "withdraw", "Withdraw", ui.withdraw);
-  drawBankRow(ui, out, bank, Op::kPayLoan, "payloan", "Pay Loan", ui.pay);
-  drawBankRow(ui, out, bank, Op::kMakeLoan, "makeloan", "Make Loan", ui.borrow);
+  drawBankRow(game, ui, out, bank, Op::kDeposit, "deposit", "Deposit", ui.deposit);
+  drawBankRow(game, ui, out, bank, Op::kWithdraw, "withdraw", "Withdraw", ui.withdraw);
+  drawBankRow(game, ui, out, bank, Op::kPayLoan, "payloan", "Pay Loan", ui.pay);
+  drawBankRow(game, ui, out, bank, Op::kMakeLoan, "makeloan", "Make Loan", ui.borrow);
 }
 
 std::string moduleLabel(const game::Game &game, std::size_t module) {
@@ -139,15 +150,19 @@ void drawTrading(const game::Game &game, UiState &ui, Intents &out) {
   }
 
   // Trade Cash: the amount field, then the button.
+  const ImVec2 at = ImGui::GetCursorScreenPos();
   imgui::moneyInput("Amount##tradecash", ui.tradeCash);
+  const auto view =
+      ui.tradeCash.judge(game.checkTradeCash({ui.player, ui.partner, ui.tradeCash.amount()}));
+  if (view.red)
+    imgui::markBadField("Amount##tradecash", at);
   ImGui::SameLine();
-  if (imgui::button("Trade Cash")) {
-    if (ui.tradeCash > 0)
-      out.list.push_back(
-          trade(TradeKind::kCash, ui.player, ui.partner, static_cast<std::size_t>(ui.tradeCash)));
-    else
-      ui.status = "Enter an amount first.";
+  if (imgui::button("Trade Cash", view.valid)) {
+    out.list.push_back(
+        trade(TradeKind::kCash, ui.player, ui.partner, ui.tradeCash.amount().ticks()));
+    ui.tradeCash.sent();
   }
+  fieldError(view);
 
   // Trade Module: one of the ready-stock modules.
   const auto modules = q::tradableModules(game, ui.player);
@@ -200,7 +215,8 @@ void drawBalanceSheet(const game::Game &game, UiState &ui, Intents &out) {
   const ImGuiIO &io = ImGui::GetIO();
   imgui::beginPage("##balance");
 
-  ImGui::BeginChild("##balanceleft", ImVec2(io.DisplaySize.x * 0.5f - 8.0f, 0.0f));
+  // The wider half: a bank row also holds the message of a bad amount.
+  ImGui::BeginChild("##balanceleft", ImVec2(io.DisplaySize.x * 0.55f - 8.0f, 0.0f));
   drawIncome(game, ui.player);
   ImGui::Separator();
   drawBank(game, ui, out);

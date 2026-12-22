@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 
+#include "../MoneyEntry.hpp"
 #include "imgui.h"
 
 namespace eos::imgui {
@@ -52,8 +53,14 @@ int matrix4x4(const std::array<MatrixCell, 16> &cells, int selected);
 // a highlight background. The row is recorded as "<label>##markedRow".
 void markTableRow(const std::string &label, bool marked);
 
-// Megacredits with one decimal; 1 tick = 0.1 mcr. Returns true when ticks changed.
-bool moneyInput(const std::string &label, std::int64_t &ticks);
+// The text field of a money amount. Typing and focus go to `entry`; Esc in the field gives it
+// its last good text again.
+void moneyInput(const std::string &label, frontend::MoneyEntry &entry);
+// The red outline round the money field `label` drawn at screen position `at`; recorded as
+// "<label>##bad".
+void markBadField(const std::string &label, ImVec2 at);
+// A text line in the colour of an error.
+void errorText(const std::string &label);
 
 // A game seed, a whole number 0-65535: only digits can be typed and a larger number
 // becomes 65535, so the field never shows another value than seed (empty while being
@@ -63,7 +70,5 @@ bool seedInput(const std::string &label, std::uint16_t &seed);
 // Helpers shared with tests.
 // The value of a string of digits, at most 65535; 0 when empty.
 std::uint16_t parseSeed(const std::string &text);
-std::string formatMoney(std::int64_t ticks);
-bool parseMoney(const std::string &text, std::int64_t &ticks);
 
 } // namespace eos::imgui
