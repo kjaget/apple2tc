@@ -28,16 +28,16 @@ Perhaps first step is to extract original module graphics for reference, then co
 
 # Status: module graphics (updated 2026-12-21)
 
-Sixteen modules have pictures in the game, in the round 3 style, which is settled. The other 24
-still show plain coloured cells. **To resume:** play with the sixteen, note what
+Twenty-six modules have pictures in the game, in the round 3 style, which is settled. The other 14
+still show plain coloured cells. **To resume:** play with them, note what
 doesn't work, then draw the rest (see "Adding a module").
 
 ## Images
 
 Round 3, the chosen style (view the station images at 100% zoom):
 
-* [In the game, 1920x1080](art/round3/in-game-1080p.png)
-* [All sixteen modules, original next to each state](art/round3/modules.png)
+* [In the game, 1920x1080](art/round3/in-game-1080p.png), and [the cargo modules](art/round3/in-game-cargo-1080p.png)
+* [All 26 modules, original next to each state](art/round3/modules.png)
 * [Full 12x12 station, 64 px cells](art/round3/station-64px.png), the size at 1080p
 * [Full 12x12 station, 44 px cells](art/round3/station-44px.png), for smaller windows
 * `art/round3/sprites/` (transparent, 128 px per cell, every state and rotation) and
@@ -108,10 +108,19 @@ On round 3:
   fabrication purple (24-26). Round 1's blue band on the Space Telescope was a mistake; the
   game has it in Energy.
 
-Drawn: Command, Logistics, Station Power, Life A, Life B, Galley & Gym, Short Connector, Long Connector, Solar Collector, Chemical Lab, Space Telescope, Agriculture
-Lab, Biology Lab, Pharmaceutic Lab, ShuttlePort, Space Colony. The other 24 are not. The
-original uses nearly the same crate for all 11 cargo modules (27-37), so they could share
-the Space Colony's frame with different contents.
+Drawn (26): Command, Logistics, Station Power, Life A, Life B, Galley & Gym, Short Connector, Long
+Connector, Solar Collector, Chemical Lab, Space Telescope, Agriculture Lab, Biology Lab,
+Pharmaceutic Lab, ShuttlePort and the 11 cargo modules (27-37).
+
+Not drawn (14): modules 5, 10, 13-18, 23-26, 38 and 39. Module 39 (Probe) is never in the list, so
+it needs no picture.
+
+The original uses the same crate for all cargo modules, with different letters on it. Here
+`carrier()` draws the shared crate and the load tells them apart: Space Hospital a ward with a blue
+cross, Dry Dock girders and a folded crane, Settlement Life two domes, Settlement Power a reactor
+and folded panels, Mine/Ore a drill and ore bins, Mass Driver copper coils on a rail, Catcher a net
+in a hoop, Materials Plant two smelting pots, Fabrication Plant a gear and a robot arm, Space Colony
+habitat drums, Jupiter Explorer a dish and an engine.
 
 ## In the game
 
@@ -152,7 +161,7 @@ Python 3 with numpy and Pillow, run from this directory:
   `art/round1/render.py` as a library, so keep that file.
 * `python3 art/pack.py` writes the image and table the game uses, in about 25 seconds.
 * `python3 art/check_ports.py RAM art/round3/sprites` checks that docking faces appear only
-  where the game has connections. Last run: 136 sprites, 0 bad.
+  where the game has connections. Last run: 176 sprites, 0 bad.
 * `python3 art/round1/extract_original.py RAM OUT.png` redraws the original pictures.
 
 `RAM` is a 64 KB memory image of the running game. The one used is

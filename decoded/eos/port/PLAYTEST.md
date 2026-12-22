@@ -15,7 +15,7 @@ and where.
 6. Briefing modal: it shows at the start of a new game and closes.
 7. F1 Stations: the station builder places and removes a module; the station
    panel shows the station's data; the advanced classes screen opens from it.
-   Sixteen module types show a picture (`GRAPHICS.md` lists them): cyan lights for Research,
+   26 module types show a picture (`GRAPHICS.md` lists them): cyan lights for Research,
    green for Commerce, dark when Inactive, and a docking port at each connection
    point (Command: three on its first cell, one on its second). Hovering one shows its
    name and use. The other types show coloured cells, with a small yellow triangle at

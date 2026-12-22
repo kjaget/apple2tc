@@ -509,12 +509,28 @@ def shuttleport(st):
     return b
 
 
-def colony(st):
-    """Cargo carrier holding packed habitat drums. The carrier is the frame every cargo module shares."""
+def carrier(st):
+    """The open frame all cargo modules share. The load goes in x .48-1.76, y .19-.81, below z .40."""
     b = Buf(2, 1, st.S)
     port(b, st, .5, .5, 'L')
     rev(b, 'x', can(.24, .42, .36, .03), .5, skin(st, st.white, bands=[(.29, .36, st.cargo)]))
-    # payload: rolled habitat sections and one glazed garden end
+    for y0 in (.08, .83):
+        box(b, .38, 1.90, y0, y0 + .09, .30, st.slate, bev=.02)
+        truss(b, st, .42, 1.78, y0 + .045, .03, 14, .30)
+        for x in (.62, 1.05, 1.48):
+            box(b, x, x + .07, y0, y0 + .09, .31, st.cargo, bev=.01)
+    rev(b, 'x', can(1.78, 1.92, .40, .03), .5, skin(st, st.mid))
+    return b
+
+
+def bed(b, st, z=.02):
+    """Pallet under loads that don't fill the frame."""
+    box(b, .44, 1.80, .16, .84, z, tiles(b, st.dark * 1.6, .085, .6, 90), bev=.01)
+
+
+def colony(st):
+    """Packed habitat drums: rolled sections and one glazed garden end."""
+    b = carrier(st)
     for i, x in enumerate((.50, .78, 1.06)):
         rev(b, 'x', can(x, x + .26, .29, .07), .5,
             skin(st, st.white if i != 1 else st.foil, seed=60 + i, wins=[(x + .13, 0, .05, .13)]))
@@ -524,13 +540,213 @@ def colony(st):
     for x in (1.42, 1.54, 1.66):
         rev(b, 'x', [(x - .013, .293), (x + .013, .293)], .5, plain(st.white))
     rev(b, 'x', [(1.33, .30), (1.38, .30)], .5, plain(st.slate))
-    # carrier frame
-    for y0 in (.08, .83):
-        box(b, .38, 1.90, y0, y0 + .09, .30, st.slate, bev=.02)
-        truss(b, st, .42, 1.78, y0 + .045, .03, 14, .30)
-        for x in (.62, 1.05, 1.48):
-            box(b, x, x + .07, y0, y0 + .09, .31, st.cargo, bev=.01)
-    rev(b, 'x', can(1.78, 1.92, .40, .03), .5, skin(st, st.mid))
+    return b
+
+
+def hospital(st):
+    """Ward capsule with a blue cross on the roof, and two oxygen bottles."""
+    b = carrier(st)
+    bed(b, st)
+    rev(b, 'x', can(.50, 1.42, .30, .10), .5,
+        skin(st, st.white, su=(.66, 1.26), nv=4, seed=91,
+             wins=[(x, v, .035, .075) for x in (.60, 1.33) for v in (-.42, .42)]))
+    box(b, .72, 1.20, .27, .73, .312, tiles(b, st.white, .12, .75, 103), bev=.02)
+    blue = rgb('2558b0')
+    box(b, .91, 1.01, .30, .70, .326, blue, bev=.008)
+    box(b, .76, 1.16, .45, .55, .328, blue, bev=.008)
+    for y in (.33, .67):
+        rev(b, 'x', can(1.48, 1.75, .125, .07), y, skin(st, rgb('7fb4c8'), nv=2, seed=92, gloss=.7), .06)
+        rev(b, 'x', [(1.59, .131), (1.63, .131)], y, plain(st.slate), .06)
+    return b
+
+
+def drydock(st):
+    """Girders for the dock, with a folded crane arm on top."""
+    b = carrier(st)
+    bed(b, st)
+    for y in (.27, .50, .73):
+        for d in (-.075, .075):
+            rod(b, .50, y + d, 1.74, y + d, .020, .12, st.white)
+        truss(b, st, .52, 1.72, y, .065, 12, .10)
+        for x in (.50, 1.70):
+            box(b, x, x + .06, y - .10, y + .10, .16, st.slate, bev=.012)
+    for x0, y0, x1, y1 in ((.72, .32, 1.44, .40), (1.44, .40, .86, .66)):
+        rod(b, x0, y0, x1, y1, .040, .24, st.amber)
+    for x, y, r in ((.72, .32, .085), (1.44, .40, .075)):
+        disc(b, x, y, r, .30, st.slate)
+        disc(b, x, y, r * .55, .32, st.white, bev=.01)
+    for dx, dy in ((-.11, .07), (-.13, -.03)):                   # grab
+        rod(b, .86, .66, .86 + dx, .66 + dy, .022, .26, st.white)
+    ball(b, .86, .66, .055, plain(st.slate), .25)
+    return b
+
+
+def dome(b, st, cx, cy, r, z, col, seed):
+    """Glazed ribbed dome, seen from above."""
+    dx, dy = b.X - cx, b.Y - cy
+    q = np.hypot(dx, dy) / r
+    h = np.sqrt(np.maximum(1 - q * q, .02))
+    ang = (np.arctan2(dy, dx) / (2 * np.pi) + .5) * 8
+    rib = (np.abs(ang - np.round(ang)) * q * r * np.pi / 4 < .009) | (np.abs(q - .45) * r < .009) | (q > .92)
+    a = np.asarray(col, F) * (.7 + .5 * R.fbm(b.X * 12, b.Y * 12, seed))[..., None]
+    em = a * (.16 if st.glow else 0)
+    a[rib], em[rib] = st.white, 0
+    b.put(q < 1, z + r * .7 * h, (dx / r, dy / r, h), a, np.where(rib, 0, .2), np.where(rib, .4, 1.), em)
+
+
+def settlement_life(st):
+    """Two surface domes, one for living and one for planting."""
+    b = carrier(st)
+    bed(b, st)
+    box(b, .74, 1.50, .43, .57, .14, st.mid, bev=.03)
+    dome(b, st, .80, .5, .30, .06, rgb('c9a860'), 93)
+    dome(b, st, 1.45, .5, .30, .06, rgb('5a9a58'), 94)
+    box(b, 1.07, 1.18, .38, .62, .22, st.white, bev=.02)
+    lamps(b, st, 1.10, 1.15, .43, .57, .225)
+    return b
+
+
+def settlement_power(st):
+    """Reactor sphere, and folded solar sheets standing in a rack."""
+    b = carrier(st)
+    bed(b, st)
+    ball(b, .76, .5, .26, skin(st, st.foil, su=(.64, .88), nv=3, seed=95, metal=.3, gloss=.6), .06)
+    rev(b, 'x', [(.735, .275), (.785, .275)], .5, plain(st.slate), .06)
+    disc(b, .76, .5, .06, .345, st.window * .5, bev=.01, em=st.window * st.glow)
+    box(b, 1.02, 1.08, .20, .80, .20, st.slate, bev=.01)
+    for i in range(3):                                           # stacked sheets, each set back
+        panel(b, st, (71 + 15 * i) / 64, 13 / 64, 13, 38, (.10 - .05 * i, 0))
+    for x in (1.10, 1.335, 1.57):
+        rod(b, x, .19, x, .81, .012, .05, st.white)
+    return b
+
+
+def mine(st):
+    """Auger and two bins of ore."""
+    b = carrier(st)
+    bed(b, st)
+    prof = []                                                    # drill, point to the left
+    for k in range(7):
+        x = .50 + k * .085
+        prof += [(x, .03 + .030 * k), (x + .055, .075 + .032 * k), (x + .060, .03 + .030 * k)]
+    rev(b, 'x', prof, .5, plain(st.tube, .35, .7), .05)
+    rev(b, 'x', can(1.08, 1.20, .24, .03), .5, skin(st, st.amber, seed=96), .05)
+    for y0 in (.19, .515):
+        box(b, 1.24, 1.76, y0, y0 + .295, .20, st.mid, bev=.02)
+        X, Y = b.X, b.Y
+        k = (X > 1.28) & (X < 1.72) & (Y > y0 + .04) & (Y < y0 + .255)
+        z = .10 + .22 * R.noise(X * 17, Y * 17, 97 + y0) + .06 * R.noise(X * 40, Y * 40, 98)
+        gy, gx = np.gradient(z)
+        ore = rgb('8a5a3a') if y0 < .5 else rgb('6d7078')
+        b.put(k, z + .10, (-gx * b.S * .28, gy * b.S * .28, np.ones_like(X)),
+              ore * (.6 + .6 * R.noise(X * 17, Y * 17, 97 + y0))[..., None], .1, .3)
+    return b
+
+
+def massdriver(st):
+    """A length of launch rail inside copper coils, with a bucket on it."""
+    b = carrier(st)
+    bed(b, st)
+    for y in (.41, .59):
+        rod(b, .47, y, 1.77, y, .024, .16, st.white)
+    rev(b, 'x', [(.47, .10), (1.77, .10)], .5, plain(st.dark))
+    copper = rgb('b8693a')
+    for x in np.arange(.56, 1.75, .165):
+        rev(b, 'x', [(x - .036, .27), (x + .036, .27)], .5, plain(st.slate))
+        rev(b, 'x', can(x - .026, x + .026, .295, .012), .5, plain(copper, .45, .7))
+        box(b, x - .04, x + .04, .17, .22, .20, st.mid, bev=.01)
+        box(b, x - .04, x + .04, .78, .83, .20, st.mid, bev=.01)
+    return b
+
+
+def catcher(st):
+    """The catching net: a wide hoop and mesh, with its closing arms folded beside it."""
+    b = carrier(st)
+    bed(b, st)
+    cx, cy, r = .86, .5, .31
+    dx, dy = b.X - cx, b.Y - cy
+    q = np.hypot(dx, dy) / r
+    a = np.broadcast_to(st.dark * .55, dx.shape + (3,)).copy()
+    ang = (np.arctan2(dy, dx) / (2 * np.pi) + .5) * 12
+    net = (np.abs(ang - np.round(ang)) * q * r * np.pi / 6 < .008) | (np.abs(q * 4 - np.round(q * 4)) * r / 4 < .008)
+    a[net] = st.white
+    b.put(q < .9, .05 + .16 * q * q, (-.7 * dx / r, -.7 * dy / r, np.ones_like(q)), a, 0., .3)
+    h = np.sqrt(np.maximum(1 - ((q - .92) / .10) ** 2, 0))
+    b.put(np.abs(q - .92) < .10, .20 + .035 * h, (dx / r * (q - .92) / .10, dy / r * (q - .92) / .10, h + .05), st.amber, .1, .6)
+    for t in np.arange(4) * np.pi / 2 + np.pi / 4:
+        box(b, cx + .92 * r * np.cos(t) - .035, cx + .92 * r * np.cos(t) + .035,
+            cy + .92 * r * np.sin(t) - .035, cy + .92 * r * np.sin(t) + .035, .26, st.white, bev=.012)
+    for i, y in enumerate((.26, .42, .58, .74)):
+        rod(b, 1.27, y, 1.70, y, .032, .14, st.white if i % 2 else st.mid)
+        ball(b, 1.27, y, .050, plain(st.amber), .14)
+    box(b, 1.66, 1.75, .19, .81, .19, st.slate, bev=.015)
+    return b
+
+
+def materials(st):
+    """Two smelting pots at work, and a stack of ingots."""
+    b = carrier(st)
+    bed(b, st)
+    hot = rgb('ff7a1e')
+    for cx in (.72, 1.20):
+        disc(b, cx, .5, .235, .20, st.mid, bev=.04)
+        disc(b, cx, .5, .175, .22, st.dark, bev=.02)
+        q = np.hypot(b.X - cx, b.Y - .5) / .145
+        t = R.fbm(b.X * 11, b.Y * 11, 99)
+        crust = np.clip((t - .42) * 7, 0, 1) * np.clip(1.25 - q, .25, 1)    # cooling skin on the melt
+        glow = hot * (.06 + .75 * crust)[..., None]
+        b.put(q < 1, np.full_like(q, .225), (0 * q, 0 * q, np.ones_like(q)), hot * .12, 0., .3, glow * (1. if st.glow else 0))
+        for s in (-1, 1):
+            box(b, cx - .05, cx + .05, .5 + s * .255 - .035, .5 + s * .255 + .035, .21, st.slate, bev=.012)
+    box(b, .93, .99, .45, .55, .24, st.slate, bev=.01)
+    for i in range(3):
+        for j in range(4):
+            x0, y0 = 1.49 + .088 * i, .20 + .152 * j
+            box(b, x0, x0 + .076, y0, y0 + .138, .14 + .03 * ((i + j) % 2), st.tube * 1.1, bev=.016, metal=.35, gloss=.8)
+    return b
+
+
+def fabrication(st):
+    """Machine shop: a big gear, rollers with sheet stock, and a robot arm."""
+    b = carrier(st)
+    bed(b, st)
+    cx, cy = .78, .5
+    dx, dy = b.X - cx, b.Y - cy
+    q, ang = np.hypot(dx, dy), np.arctan2(dy, dx)
+    tooth = .255 + .022 * np.clip(np.cos(ang * 22) * 3, -1, 1)
+    b.put(q < tooth, np.full_like(q, .18), (dx * (q > tooth - .02) * 4, dy * (q > tooth - .02) * 4, np.ones_like(q)),
+          st.mid, .35, .7)
+    disc(b, cx, cy, .185, .19, st.fabrication, bev=.02)
+    disc(b, cx, cy, .155, .20, st.grey, bev=.02)
+    for t in np.arange(6) * np.pi / 3:
+        disc(b, cx + .115 * np.cos(t), cy + .115 * np.sin(t), .024, .205, st.dark, bev=.005)
+    disc(b, cx, cy, .075, .21, st.slate)
+    disc(b, cx, cy, .035, .23, st.white, bev=.01)
+    for i, y in enumerate((.25, .36, .64, .75)):
+        rev(b, 'x', can(1.14, 1.76, .050, .015), y, plain(st.white if i in (0, 3) else st.mid, .2, .6), .10)
+    box(b, 1.20, 1.70, .27, .73, .13, tiles(b, st.tube, .10, .6, 100), bev=.01, metal=.15)
+    box(b, 1.60, 1.66, .27, .73, .135, st.fabrication, bev=.006)
+    rod(b, 1.20, .5, 1.42, .62, .030, .22, st.amber)
+    rod(b, 1.42, .62, 1.58, .47, .026, .22, st.amber)
+    for x, y in ((1.20, .5), (1.42, .62)):
+        ball(b, x, y, .050, plain(st.slate), .22)
+    ball(b, 1.58, .47, .035, plain(st.window * .5), .22)
+    return b
+
+
+def explorer(st):
+    """The probe ship: antenna dish, gold-wrapped body, two tanks and an engine."""
+    b = carrier(st)
+    bed(b, st)
+    dish(b, st, .77, .5, .285, .16, st.white)
+    rev(b, 'x', [(1.02, .07), (1.12, .07)], .5, plain(st.slate), .06)
+    box(b, 1.10, 1.36, .30, .70, .24, tiles(b, st.foil, .065, .7, 101), bev=.03, metal=.35, gloss=.7)
+    lamps(b, st, 1.17, 1.29, .46, .54, .245)
+    for y in (.29, .71):
+        rev(b, 'x', can(1.16, 1.56, .085, .06), y, skin(st, st.mid, nv=2, seed=102), .05)
+    rev(b, 'x', [(1.36, .10), (1.46, .10), (1.50, .07), (1.74, .22)], .5, plain(st.dark * 2.2, .3, .6), .05)
+    for y in (.29, .71):
+        rod(b, 1.56, y, 1.72, y, .014, .08, st.white)
     return b
 
 
@@ -661,7 +877,17 @@ MODULES = {
     'biology': (20, 'Biology Lab', biology, LAB),
     'pharma': (21, 'Pharmaceutic Lab', pharma, LAB),
     'shuttleport': (22, 'ShuttlePort', shuttleport, LAB),
+    'hospital': (27, 'Space Hospital', hospital, FIX),
+    'drydock': (28, 'Dry Dock', drydock, FIX),
+    'settlement_life': (29, 'Settlement Life', settlement_life, FIX),
+    'settlement_power': (30, 'Settlement Power', settlement_power, FIX),
+    'mine': (31, 'Mine/Ore Benef', mine, FIX),
+    'massdriver': (32, 'Mass Driver', massdriver, FIX),
+    'catcher': (33, 'Catcher', catcher, FIX),
+    'materials': (34, 'Materials Plant', materials, FIX),
+    'fabrication': (35, 'Fabrication Plant', fabrication, FIX),
     'colony': (36, 'Space Colony', colony, FIX),
+    'explorer': (37, 'Jupiter Explorer', explorer, FIX),
 }
 
 
@@ -696,7 +922,7 @@ def scale(img, cov, S, px):
 
 
 def slug(key):
-    return f"{MODULES[key][0]:02d}-{MODULES[key][1].lower().replace(' & ', '-').replace(' ', '-')}"
+    return f"{MODULES[key][0]:02d}-{MODULES[key][1].lower().replace(' & ', '-').replace(' ', '-').replace('/', '-')}"
 
 
 def sprites(key, state, out):

@@ -98,7 +98,7 @@ int main() {
   apply(start);
   EOS_REQUIRE(fe::closeTopModal(ui));
 
-  EOS_REQUIRE(check_footprints(session.game()) >= 16);
+  EOS_REQUIRE(check_footprints(session.game()) >= 26);
 
   // Command (has a picture) and the Computer Lab (14, has none yet).
   fe::Intents build;
