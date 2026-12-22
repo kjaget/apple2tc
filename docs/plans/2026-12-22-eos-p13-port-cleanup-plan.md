@@ -752,7 +752,9 @@ Added after wave 7 (user's notes on the running program, 2026-12-22). Runs alone
    * One `MoneyEntry` per commerce module (ids 9-28) in `UiState`. While the user is not editing a field, it shows the charge now, so it follows the
      buttons, the quarter end and a load.
    * A good price is sent on Enter and when the field loses focus after an edit, never at each key. Clicking a button while editing first sends the
-     typed price, then the step.
+     typed price, then the step: the step counts from the typed price (charge 3.0, typed 5.0, click +1.0 gives 6.0; never 4.0, 5.0 or 8.0), and the field shows it.
+     While the text is bad or unfinished the four buttons of that row are off, so no step works on a price the field does not show
+     (added by the coordinator before the launch).
    * The rules of T17 hold: a bad or unfinished text stays as typed, is red with its message, and sends nothing; Esc restores the charge now. One
      difference: 0 is a good price, because the buttons can reach it. That is an option of `MoneyEntry` for these fields only; the
      five others keep 0 as unfinished. A price above the largest `Megacredits` is bad, not cut to the largest value.
@@ -861,10 +863,9 @@ The user approved waves 7, 8, 9 and 10 (2026-12-22), one wave per session, each 
 Wave 7 (T13) merged at 8e07067, suite Success! (`$WORK/wave7-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
 Wave 8 (T14) merged at 15dc916, suite Success! (`$WORK/wave8-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
 Wave 9 (T15, T19, T20) merged at 1dc07b7, suite Success! (`$WORK/wave9-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
-Q1 below is open; it does not block T21 or T16 (the present names stay unless the user changes them).
-Next: wave 9b: T21, once the user approves it, with a new coordinator. First write `$WORK/facts/t21.extra.md` from the table (T15, T19, T20 rows), check
-`git status --short decoded/eos/port` and `$WORK/ram.sh` (30 or more), then `$WORK/launch.sh 21`. Then wave 10: T16, whose facts file
-`$WORK/facts/t16.extra.md` holds an older copy of the exit criteria: refresh it from section 5 first.
+The user settled the class names: the present names stay (Science Lab, Communications Base, Life Science, Transportation Base, Construction Base).
+The user approved wave 9b (T21) with its details as written, and wave 10 (T16) after it, with a new coordinator.
+Next: wave 9b, T21 (launched; branch `p13-t21`, worktree `../p13-wt/t21`).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -888,7 +889,8 @@ Next: wave 9b: T21, once the user approves it, with a new coordinator. First wri
 | T15 | merged | b782d33, 1c51d7c, c05ce5a, dbeb3cd, e7eae85, 1f20114 | No expected value changed. Each step takes `(GameState &, SettlementScratch &, RandomSource &)`. `events::NewsQueue` is the state's news list; `quarterEndTopic` is in `game/events/`; `kGrowthBase`, `kColonyModule`, `kNoSponsor` are in `Settlement.hpp`. New `checks/BlankQuarter.hpp`. The replay now compares the whole state, without the mapping's filter, so it is stricter. Extra gate: 336 games, 9,504 quarters, saved state byte for byte the same as before the task (`$WORK/t15/{harness.cpp,build.sh,base.txt}`; the coordinator ran it again; the 144 early stops are missions that ended). 1f20114 puts back an assertion of `q_technology_spread` that the task had dropped. `drawGrowth` and other comments still say "testing option" |
 | T19 | merged | 7d42100, c1703b7 | `resetMoneyEntries(ui)`: T21 adds the price fields there. `closeBriefing(ui, game)`; `closeTopModal` takes the game. A check that starts a game closes twice: briefing, then news. `ui_balance` picks the player with mouse events left of the News button (combos are not recorded), so it depends on the top bar's layout |
 | T20 | merged | 45ddb73, 393b74c, 5c197ad, 1dc07b7 | `tidyNewsLine` in `queries/News`. Longest class name 133 px; every place it is drawn has room, no width changed. In `q_news` one length went 15 to 14 because a space went. `Game.hpp` still calls `ownTechnologySpread` a "Testing option": T16 may reword it. 1dc07b7 restores the check's own output spacing |
-| T16, T21 | not started | - | |
+| T21 | launched | - | |
+| T16 | not started | - | |
 
 Worktrees and scratch: `../p13-wt/suite` (kept); no other worktree is left.
 `$WORK/suite.sh <name> [branch]` can now test another branch than the working one. `$WORK/o1/`: the capture for T18. `$WORK/facts/t<n>.extra.md` holds the facts per task.
@@ -896,21 +898,3 @@ The host had 30.6-33.9 GB free before the batches (limit 30); 27.4 after wave 6'
 trees were removed (the WSL page cache holds them).
 
 `run-checks.sh` does not print the replay line; run `eos-settle-replay --vectors decoded/eos/port/checks/vectors` in `../p13-wt/suite` after each suite.
-
-### Q1: which full names for five station classes?
-What happened: T20 wrote the class names out. The original only prints short forms. No source spells out "TransBase" or "ConstBase"; "Transportation Base" and
-"Construction Base" are readings (inferred). The news sentences of the five classes use other words, matched to the classes by their order (inferred).
-Evidence: `decoded/eos/kb/port-data/news-texts.tsv` mission:67-71; `kb/notes/manual-rules.md` HC16, HC19, HA20, HC22; `kb/game-texts.tsv` mission-briefing:6.
-
-| Short form | Now in the port | Other sources |
-| --- | --- | --- |
-| Sci Lab | Science Lab | news "Science Lab" |
-| Com Base | Communications Base | news "Communication Base"; manual notes "Communications Base" |
-| Life Sci | Life Science | news "Life Science Lab"; briefing of mission 6 "Life Science" |
-| TransBase | Transportation Base (inferred) | news "Shuttle Base"; manual notes "Trans Base" |
-| ConstBase | Construction Base (inferred) | news "Construction Platform"; manual notes "Const Base" |
-
-Options: a) keep the present names; b) as a, but "Life Science Lab"; c) the news' words for all five. Each is a change of `kClassRows` and up to two checks; no
-later task depends on it.
-Recommendation: a. The names stay close to the short forms, and to "You need more TransBases for new stations", which is a disk text and stays.
-Answer:
