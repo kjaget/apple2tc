@@ -93,7 +93,7 @@ CommandCheck Game::advertise(const Advertise &command) {
     if (!remaining)
       return refuse(kNotEnoughCash);
     state.players[command.player].cash = remaining.value;
-    auto &bytes = state.technologies[command.activity].level_number_opaque;
+    auto &bytes = state.technologies[command.activity].ad_strength;
     for (std::size_t q = 0; q < bytes.size(); ++q) {
       const unsigned value = bytes[q];
       if (q == command.player)

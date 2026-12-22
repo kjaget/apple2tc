@@ -70,8 +70,8 @@ bool moduleAvailable(const Game &game, std::size_t player, std::size_t module) {
     return false;
   const auto &tech = state.technologies[definition.prerequisite_technology];
   return eos::game::construction::ConstructionService{}.technology_available(
-      tech.level_letter(player),
-      tech.level_progress(player),
+      tech.level_letter[player],
+      tech.level_progress[player],
       definition.prerequisite_letter,
       definition.prerequisite_number);
 }

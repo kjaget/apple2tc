@@ -125,7 +125,7 @@ struct Fixture {
 
 // Player 0's Energy number at 50 opens the Energy Platform (10), second in the list.
 void openEnergyPlatform(Fixture &f) {
-  f.edit([](auto &state) { state.technologies[0].pad_34[0] = 50; });
+  f.edit([](auto &state) { state.technologies[0].level_progress[0] = 50; });
 }
 
 std::int64_t commerceCharge(const eos::game::Game &game, std::size_t module) {

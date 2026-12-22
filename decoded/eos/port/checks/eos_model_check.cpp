@@ -135,7 +135,7 @@ void seed_zero_check() {
   const auto &technologies = game.state().technologies;
   std::array<std::uint8_t, 16> spreads{};
   for (std::size_t t = 0; t < technologies.size(); ++t)
-    spreads[t] = settlement.technologies[t].spread = technologies[t].byte_2e_opaque;
+    spreads[t] = settlement.technologies[t].spread = technologies[t].spread;
   (void)settlement_ns::drawNewGameFactors(
       spreads, false, settlement.growth_base, settlement.growth_random, replay);
   // Step 15's topic news reads the shuttle types' flags (+$0F) as on the disk.
@@ -248,8 +248,8 @@ void version2_blob_check() {
   state.players[1].tech_points = 0x3B42;
   state.players[1].research_goal[3] = 2;
   state.players[1].charge[4] = Megacredits::from_ticks_unchecked(77);
-  state.technologies[0].level_letter_opaque[1] = 'C';
-  state.technologies[0].pad_34[1] = 7;
+  state.technologies[0].level_letter[1] = 'C';
+  state.technologies[0].level_progress[1] = 7;
   state.mission.set_goal_a(0xA0A1); // a definition: not saved
   const auto saved = eos::state::save(state);
   // Save major 4 (T19a): the ad bytes and station permits are now written. Major 5: the
@@ -274,7 +274,8 @@ void version2_blob_check() {
           loaded.play.seed == 0x7788U,
       "version-2 blob keeps mutable state");
   expect(
-      loaded.technologies[0].level_letter_opaque[1] == 'C' && loaded.technologies[0].pad_34[1] == 7,
+      loaded.technologies[0].level_letter[1] == 'C' &&
+          loaded.technologies[0].level_progress[1] == 7,
       "version-2 blob keeps technology levels");
   const auto fresh = eos::state::game_state_from_record(2);
   expect(

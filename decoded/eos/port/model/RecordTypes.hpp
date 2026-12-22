@@ -193,69 +193,37 @@ struct ModuleDefinition {
   std::array<std::uint8_t, 16> tiles_opaque{};
 };
 
+// Technology record. Evidence: kb/structs.tsv rows of `technology`; kb/notes/activities.md
+// section 1 ("demand index" is the record's value_now at +$10, 200.0 at the start) and R6
+// (value_now F410, value_prev F414; inferred), section 3 (F430 level letters, F43C covered
+// module types); kb/notes/services.md 4.6 (letter +$30+p, number +$34+p, observed by Tech
+// Level); kb/notes/turn.md 4.3 steps 5 and 10.
 struct Technology {
-  TechnologyId id;
-  NameRecord<16> name;
-  std::uint32_t value_a_opaque{};
-  std::uint32_t value_b_opaque{};
-  std::array<std::uint8_t, 2> pad_18{};
-  std::uint16_t varying_opaque{};
-  std::uint32_t value_c_opaque{};
-  std::uint32_t value_d_opaque{};
-  std::array<std::uint8_t, 8> pad_24{};
-  std::uint8_t weight_placeholder_opaque{};
-  std::uint8_t const_64{};
-  std::uint8_t byte_2e_opaque{};
-  std::array<std::uint8_t, 1> pad_2f{};
-  std::array<std::uint8_t, 4> level_letter_opaque{};
-  std::array<std::uint8_t, 4> pad_34{};
-  std::array<std::uint8_t, 4> level_number_opaque{};
-  std::array<std::uint8_t, 4> ids_opaque{};
-
-  // Named views of the fields above; the layout and the saved bytes do not change.
-  // Evidence: kb/notes/activities.md section 1 ("demand index" is the technology
-  // record's value_now at +$10, 200.0 at the start) and R6 (value_now F410,
-  // value_prev F414; inferred); section 3 (F430 level letters, F43C covered
-  // module types); kb/notes/services.md 4.6 (letter +$30+p, number +$34+p, observed
-  // by Tech Level); kb/notes/turn.md 4.3 step 10 (letter[p] and progress[p]).
-  // +$38+p (level_number_opaque) is the ad byte of op 68 (activities.md R10), not
-  // progress; it has no named view here.
   static constexpr std::uint8_t kNoLinkedModule = 0x64; // activities.md R13: $64 = none
   static constexpr std::size_t kLinkedModules = 4; // +$3C..+$3F
 
-  // Demand index in tenths (2000 = 200.0), now and at the last settlement ($F410,
-  // $F414).
-  [[nodiscard]] std::uint32_t demand_now() const noexcept {
-    return value_a_opaque;
-  }
-  [[nodiscard]] std::uint32_t demand_previous() const noexcept {
-    return value_b_opaque;
-  }
-  // The u32 growth factor at +$18 (turn.md section 3, "the `varying` field, ~10000";
-  // 4.3 step 5): pad_18 holds its high bytes, varying_opaque its low 16 bits. 0 on the
-  // disk; New Game draws it (setup.md R1 step 6, op 55).
-  [[nodiscard]] std::uint32_t growth_factor() const noexcept {
-    return (static_cast<std::uint32_t>(pad_18[0]) << 24U) |
-        (static_cast<std::uint32_t>(pad_18[1]) << 16U) | varying_opaque;
-  }
-  void set_growth_factor(std::uint32_t value) noexcept {
-    pad_18[0] = static_cast<std::uint8_t>(value >> 24U);
-    pad_18[1] = static_cast<std::uint8_t>(value >> 16U);
-    varying_opaque = static_cast<std::uint16_t>(value);
-  }
+  TechnologyId id;
+  NameRecord<16> name;
+  // Demand index in tenths (2000 = 200.0), now and at the last settlement ($F410, $F414).
+  std::uint32_t demand{};
+  std::uint32_t demand_previous{};
+  // +$18 (turn.md section 3, "the `varying` field, ~10000"; 4.3 step 5). 0 on the disk;
+  // New Game draws it (setup.md R1 step 6, op 55).
+  std::uint32_t growth_factor{};
+  std::uint32_t value_c{}; // +$1C
+  std::uint32_t value_d{}; // +$20
+  std::uint8_t weight{}; // +$2C
+  std::uint8_t sponsor{}; // +$2D
+  std::uint8_t spread{}; // +$2E
   // The level letter of player p (+$30+p), stored as a byte and not clamped: the
   // settlement step $EB64 adds to it with no compare against 'D' ($EC24-$EC2C).
-  [[nodiscard]] std::uint8_t level_letter(std::size_t player) const noexcept {
-    return level_letter_opaque[player];
-  }
+  std::array<std::uint8_t, 4> level_letter{};
   // The level number of player p (+$34+p): the progress inside the letter.
-  [[nodiscard]] std::uint8_t level_progress(std::size_t player) const noexcept {
-    return pad_34[player];
-  }
+  std::array<std::uint8_t, 4> level_progress{};
+  // +$38+p, the ad byte of op 68 (activities.md R10), not progress.
+  std::array<std::uint8_t, 4> ad_strength{};
   // The module types that work for this technology ($3C..$3F, kNoLinkedModule = none).
-  [[nodiscard]] std::uint8_t linked_module(std::size_t index) const noexcept {
-    return ids_opaque[index];
-  }
+  std::array<std::uint8_t, kLinkedModules> modules{};
 };
 
 struct VehicleDefinition {

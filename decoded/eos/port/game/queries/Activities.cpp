@@ -23,14 +23,14 @@ std::vector<ActivityInfo> activities(const Game &game, std::size_t player) {
     ActivityInfo info;
     info.index = t;
     info.name = nameText(tech.name.bytes);
-    info.demand = tech.demand_now();
-    info.change = static_cast<std::int64_t>(tech.demand_now()) -
-        static_cast<std::int64_t>(tech.demand_previous());
-    info.bucket = demandBucket(tech.demand_now(), tech.demand_previous());
-    info.levelLetter = static_cast<char>(tech.level_letter(player));
-    info.levelProgress = tech.level_progress(player);
+    info.demand = tech.demand;
+    info.change =
+        static_cast<std::int64_t>(tech.demand) - static_cast<std::int64_t>(tech.demand_previous);
+    info.bucket = demandBucket(tech.demand, tech.demand_previous);
+    info.levelLetter = static_cast<char>(tech.level_letter[player]);
+    info.levelProgress = tech.level_progress[player];
     for (std::size_t i = 0; i < eos::model::Technology::kLinkedModules; ++i) {
-      const auto id = tech.linked_module(i);
+      const auto id = tech.modules[i];
       if (id != eos::model::Technology::kNoLinkedModule)
         info.modules.push_back(id);
     }

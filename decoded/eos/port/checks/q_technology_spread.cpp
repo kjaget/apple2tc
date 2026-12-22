@@ -48,7 +48,7 @@ std::array<std::uint8_t, 16> spreadsOf(std::size_t mission) {
   const auto state = eos::state::game_state_from_record(mission);
   std::array<std::uint8_t, 16> spreads{};
   for (std::size_t t = 0; t < spreads.size(); ++t)
-    spreads[t] = state.technologies[t].byte_2e_opaque;
+    spreads[t] = state.technologies[t].spread;
   return spreads;
 }
 
@@ -117,7 +117,7 @@ SetupGame make(std::size_t mission, bool own) {
 
 bool sameFactors(const eos::state::GameState &a, const eos::state::GameState &b) {
   for (std::size_t t = 0; t < 16; ++t)
-    if (a.technologies[t].growth_factor() != b.technologies[t].growth_factor())
+    if (a.technologies[t].growth_factor != b.technologies[t].growth_factor)
       return false;
   return true;
 }

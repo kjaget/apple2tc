@@ -80,9 +80,9 @@ void apply(eos::state::GameState &state, const Case &test) {
   }
   // Every module type open, so that Commerce lists each of 9..27.
   for (auto &technology : state.technologies) {
-    technology.level_letter_opaque[0] = 'Z';
-    technology.pad_34[0] = 255;
-    technology.const_64 = 100;
+    technology.level_letter[0] = 'Z';
+    technology.level_progress[0] = 255;
+    technology.sponsor = 100;
   }
   // The sponsored types as the linked types of one technology of player 0.
   auto &sponsored = state.technologies[0];
@@ -115,11 +115,11 @@ void apply(eos::state::GameState &state, const Case &test) {
       state.module_definitions[m].operating_cost_copy = ticks(row.value);
     else if (row.name == "sponsored") {
       if (linked == 0) {
-        sponsored.const_64 = 0;
-        sponsored.ids_opaque.fill(eos::model::Technology::kNoLinkedModule);
+        sponsored.sponsor = 0;
+        sponsored.modules.fill(eos::model::Technology::kNoLinkedModule);
       }
-      EOS_REQUIRE(linked < sponsored.ids_opaque.size());
-      sponsored.ids_opaque[linked++] = static_cast<std::uint8_t>(m);
+      EOS_REQUIRE(linked < sponsored.modules.size());
+      sponsored.modules[linked++] = static_cast<std::uint8_t>(m);
     } else
       EOS_REQUIRE(!"unknown in row");
   }

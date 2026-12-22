@@ -59,18 +59,18 @@ void check_offers_and_purchase() {
   EOS_REQUIRE(eos::game::queries::adOffers(game, 1).enabled);
   EOS_REQUIRE(!eos::game::queries::adOffers(game, 2).enabled); // empty slot
 
-  const auto start = game.state().technologies[0].level_number_opaque;
+  const auto start = game.state().technologies[0].ad_strength;
   std::cout << "start ad bytes of activity 0: " << int(start[0]) << ' ' << int(start[1]) << ' '
             << int(start[2]) << ' ' << int(start[3]) << '\n';
   EOS_REQUIRE(start[0] == 50 && start[1] == 50);
 
   EOS_REQUIRE(controller.process(Command{Advertise{0, 0, 4}}));
-  const auto &bytes = game.state().technologies[0].level_number_opaque;
+  const auto &bytes = game.state().technologies[0].ad_strength;
   EOS_REQUIRE(game.state().players[0].cash == ticks(1500));
   EOS_REQUIRE(bytes[0] == 55 && bytes[1] == 45);
   EOS_REQUIRE(bytes[2] == 45 && bytes[3] == 45);
   // Nothing else changed: another activity keeps its bytes.
-  EOS_REQUIRE(game.state().technologies[1].level_number_opaque == start);
+  EOS_REQUIRE(game.state().technologies[1].ad_strength == start);
   EOS_REQUIRE(game.state().quarter == 1);
 }
 
@@ -81,9 +81,9 @@ void check_planned_cap_and_floor() {
   EOS_REQUIRE(controller.process(Command{makeSetup(true)}));
   edit(controller, [](auto &state) {
     state.players[0].cash = ticks(5000);
-    state.technologies[0].level_number_opaque = {198, 3, 50, 50};
+    state.technologies[0].ad_strength = {198, 3, 50, 50};
   });
-  const auto &bytes = controller.game().state().technologies[0].level_number_opaque;
+  const auto &bytes = controller.game().state().technologies[0].ad_strength;
   EOS_REQUIRE(bytes[0] == 198 && bytes[1] == 3);
   EOS_REQUIRE(controller.process(Command{Advertise{0, 0, 6}}));
   EOS_REQUIRE(bytes[0] == 200 && bytes[1] == 0);
@@ -94,19 +94,19 @@ void check_save_keeps_ad_bytes() {
   EOS_REQUIRE(controller.process(Command{makeSetup(true)}));
   edit(controller, [](auto &state) { state.players[0].cash = ticks(2000); });
   EOS_REQUIRE(controller.process(Command{Advertise{0, 0, 4}}));
-  const auto expected = controller.game().state().technologies[0].level_number_opaque;
+  const auto expected = controller.game().state().technologies[0].ad_strength;
   EOS_REQUIRE(expected[0] == 55 && expected[1] == 45);
   Controller other;
   EOS_REQUIRE(static_cast<bool>(other.load(controller.save().blob)));
-  EOS_REQUIRE(other.game().state().technologies[0].level_number_opaque == expected);
-  EOS_REQUIRE(other.game().state().technologies[1].level_number_opaque[0] == 50);
+  EOS_REQUIRE(other.game().state().technologies[0].ad_strength == expected);
+  EOS_REQUIRE(other.game().state().technologies[1].ad_strength[0] == 50);
 }
 
 void check_cap_and_floor() {
   Controller controller;
   EOS_REQUIRE(controller.process(Command{makeSetup(true)}));
   edit(controller, [](auto &state) { state.players[0].cash = ticks(20000); });
-  const auto &bytes = controller.game().state().technologies[0].level_number_opaque;
+  const auto &bytes = controller.game().state().technologies[0].ad_strength;
   // Kind 6 has strength 7: 50 + 7 x 21 = 197 for the buyer; the other floors at 0.
   for (int i = 0; i < 21; ++i)
     EOS_REQUIRE(controller.process(Command{Advertise{0, 0, 6}}));
@@ -118,7 +118,7 @@ void check_cap_and_floor() {
   EOS_REQUIRE(controller.process(Command{Advertise{0, 0, 0}}));
   EOS_REQUIRE(bytes[0] == 200 && bytes[1] == 0);
   // Other activities were not touched.
-  EOS_REQUIRE(controller.game().state().technologies[15].level_number_opaque[0] == 50);
+  EOS_REQUIRE(controller.game().state().technologies[15].ad_strength[0] == 50);
 }
 
 void check_refusals() {

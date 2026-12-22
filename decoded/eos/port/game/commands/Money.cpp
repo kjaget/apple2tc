@@ -136,14 +136,14 @@ CommandCheck Game::tradeTechnology(const TradeTechnology &command) {
       return refused();
     auto &tech = state.technologies[command.technology];
     const finance::TechnologyLevel offered{
-        tech.level_letter_opaque[command.player], tech.pad_34[command.player]};
+        tech.level_letter[command.player], tech.level_progress[command.player]};
     const finance::TechnologyLevel before{
-        tech.level_letter_opaque[command.recipient], tech.pad_34[command.recipient]};
+        tech.level_letter[command.recipient], tech.level_progress[command.recipient]};
     const auto after = finance::GiftService{}.give_technology(before, offered);
     if (after.letter == before.letter && after.number == before.number)
       return refused();
-    tech.level_letter_opaque[command.recipient] = after.letter;
-    tech.pad_34[command.recipient] = after.number;
+    tech.level_letter[command.recipient] = after.letter;
+    tech.level_progress[command.recipient] = after.number;
     return CommandCheck{};
   });
 }

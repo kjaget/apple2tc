@@ -264,8 +264,8 @@ void check_modules_and_activities() {
   // The unclamped letter follows the stored byte. (The buckets are checked on the pure
   // function.)
   edit(controller, [](auto &state) {
-    state.technologies[4].level_letter_opaque[0] = 'E';
-    state.technologies[4].pad_34[0] = 37;
+    state.technologies[4].level_letter[0] = 'E';
+    state.technologies[4].level_progress[0] = 37;
   });
   const auto moved = q::activities(game, 0);
   EOS_REQUIRE(moved[4].levelLetter == 'E' && moved[4].levelProgress == 37);
@@ -318,7 +318,7 @@ void check_commerce_and_research() {
   EOS_REQUIRE(commerce[0].usePercent && *commerce[0].usePercent == 0);
 
   // Player 0's Energy number at 50 opens the Energy Platform (10), second in the list.
-  edit(controller, [](auto &state) { state.technologies[0].pad_34[0] = 50; });
+  edit(controller, [](auto &state) { state.technologies[0].level_progress[0] = 50; });
   const std::vector<std::size_t> energy{9, 10, 11, 12, 13, 14, 15, 17, 21, 22, 26};
   EOS_REQUIRE(q::commerceModuleTypes(game, 0) == energy);
   EOS_REQUIRE(ids(q::commerceRows(game, 0)) == energy);
@@ -328,8 +328,8 @@ void check_commerce_and_research() {
 
   // A sponsor (op 59, activities.md R13) covers every type linked to its technology, for
   // that player only.
-  edit(controller, [](auto &state) { state.technologies[0].const_64 = 0; });
-  const auto linked = game.state().technologies[0].ids_opaque;
+  edit(controller, [](auto &state) { state.technologies[0].sponsor = 0; });
+  const auto linked = game.state().technologies[0].modules;
   std::size_t sponsored = 0;
   for (const auto &row : q::researchRows(game, 0)) {
     const bool expected = std::find(linked.begin(), linked.end(), row.id) != linked.end();
@@ -339,10 +339,10 @@ void check_commerce_and_research() {
   EOS_REQUIRE(sponsored > 0 && sponsored < 11);
   for (const auto &row : q::researchRows(game, 1))
     EOS_REQUIRE(!row.sponsored);
-  edit(controller, [](auto &state) { state.technologies[0].const_64 = 100; });
+  edit(controller, [](auto &state) { state.technologies[0].sponsor = 100; });
 
   // Transport letter B opens the SpaceTug (23).
-  edit(controller, [](auto &state) { state.technologies[12].level_letter_opaque[0] = 'B'; });
+  edit(controller, [](auto &state) { state.technologies[12].level_letter[0] = 'B'; });
   auto with_tug = energy;
   with_tug.insert(with_tug.begin() + 10, 23); // after 22
   EOS_REQUIRE(q::commerceModuleTypes(game, 0) == with_tug);
@@ -350,8 +350,8 @@ void check_commerce_and_research() {
 
   // A placed module of a type the player lacks keeps its row (a traded module).
   edit(controller, [](auto &state) {
-    state.technologies[0].pad_34[0] = 0;
-    state.technologies[12].level_letter_opaque[0] = 'A';
+    state.technologies[0].level_progress[0] = 0;
+    state.technologies[12].level_letter[0] = 'A';
   });
   EOS_REQUIRE(q::commerceModuleTypes(game, 0) == start);
 }

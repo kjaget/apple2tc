@@ -55,8 +55,8 @@ std::uint8_t choosePlan(const eos::state::GameState &state, eos::model::RandomSo
   for (std::size_t n = 0; n < kTechnologyCount; ++n) {
     const std::size_t t = (first + n) % kTechnologyCount;
     const auto &technology = state.technologies[t];
-    change = technology.demand_now() - technology.demand_previous();
-    if (!negative(change) && !negative(technology.demand_now() - 2100U)) {
+    change = technology.demand - technology.demand_previous;
+    if (!negative(change) && !negative(technology.demand - 2100U)) {
       chosen = t;
       break;
     }
@@ -167,9 +167,9 @@ void setCharges(eos::state::GameState &state, std::size_t player, eos::model::Ra
     for (std::size_t t = kTechnologyCount; t-- > 0;) {
       const auto &technology = state.technologies[t];
       for (std::size_t i = eos::model::Technology::kLinkedModules; i-- > 0;) {
-        if (technology.linked_module(i) != m)
+        if (technology.modules[i] != m)
           continue;
-        sum += technology.demand_now() * 1000U / 2000U;
+        sum += technology.demand * 1000U / 2000U;
         ++count;
       }
     }

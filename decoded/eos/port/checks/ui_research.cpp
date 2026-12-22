@@ -112,7 +112,7 @@ struct Fixture {
 
 // Player 0's Energy number at 50 opens the Energy Platform (10), as in ui_commerce.cpp.
 void openEnergyPlatform(Fixture &f) {
-  f.edit([](auto &state) { state.technologies[0].pad_34[0] = 50; });
+  f.edit([](auto &state) { state.technologies[0].level_progress[0] = 50; });
 }
 
 const q::ResearchRow *findRow(const std::vector<q::ResearchRow> &rows, const std::string &name) {
@@ -258,10 +258,10 @@ int main() {
     Fixture f(720);
     f.frame();
     EOS_REQUIRE(f.headless.drawn("No") && !f.headless.drawn("Yes"));
-    f.edit([](auto &state) { state.technologies[0].const_64 = 1; });
+    f.edit([](auto &state) { state.technologies[0].sponsor = 1; });
     f.frame();
     EOS_REQUIRE(!f.headless.drawn("Yes"));
-    f.edit([](auto &state) { state.technologies[0].const_64 = 0; });
+    f.edit([](auto &state) { state.technologies[0].sponsor = 0; });
     f.frame();
     EOS_REQUIRE(f.headless.drawn("Yes") && f.headless.drawn("No"));
     ImVec2 yesMin, yesMax, nameMin, nameMax;

@@ -100,7 +100,7 @@ void drawGrowthFactors(eos::state::GameState &state) {
   state.play.growth_random = static_cast<std::uint8_t>(rng.next(90, "setup:growth-random"));
   std::array<std::uint8_t, constants::kTechnologyCount> spreads{};
   for (std::size_t t = 0; t < spreads.size(); ++t)
-    spreads[t] = state.technologies[t].byte_2e_opaque;
+    spreads[t] = state.technologies[t].spread;
   const auto factors = settlement::drawNewGameFactors(
       spreads,
       state.play.own_technology_spread,
@@ -108,7 +108,7 @@ void drawGrowthFactors(eos::state::GameState &state) {
       state.play.growth_random,
       rng);
   for (std::size_t t = 0; t < factors.size(); ++t)
-    state.technologies[t].set_growth_factor(factors[t]);
+    state.technologies[t].growth_factor = factors[t];
 }
 
 void initializeStations(eos::state::GameState &state) {

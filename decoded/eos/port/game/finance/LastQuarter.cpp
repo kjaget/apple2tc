@@ -25,8 +25,8 @@ bool isSponsored(const eos::state::GameState &state, std::size_t player, std::si
   if (module < kFirstFigureModule || module > kLastFigureModule)
     return false;
   return std::any_of(state.technologies.begin(), state.technologies.end(), [&](const auto &t) {
-    return t.const_64 == player &&
-        std::find(t.ids_opaque.begin(), t.ids_opaque.end(), module) != t.ids_opaque.end();
+    return t.sponsor == player &&
+        std::find(t.modules.begin(), t.modules.end(), module) != t.modules.end();
   });
 }
 

@@ -170,8 +170,8 @@ bool commands::technologyAvailable(const GameState &state, std::size_t player, s
     return false;
   const auto &tech = state.technologies[definition.prerequisite_technology];
   return construction::ConstructionService{}.technology_available(
-      tech.level_letter_opaque[player],
-      tech.pad_34[player],
+      tech.level_letter[player],
+      tech.level_progress[player],
       definition.prerequisite_letter,
       definition.prerequisite_number);
 }

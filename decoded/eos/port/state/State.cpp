@@ -212,16 +212,24 @@ GameState game_state_from_record(std::size_t mission_index) {
   }
   for (std::size_t i = 0; i < state.technologies.size(); ++i) {
     const auto &technology = source.technologies[i];
-    state.technologies[i] = {
-        eos::model::TechnologyId(static_cast<std::uint8_t>(i)),
-        decode_name(technology.name),
-        technology.value_a_ticks, technology.value_b_ticks,
-        technology.pad_18, technology.varying, technology.value_c,
-        technology.value_d, technology.pad_24,
-        technology.weight_placeholder, technology.const_64,
-        technology.byte_2e, technology.pad_2f,
-        technology.level_letter_opaque, technology.pad_34,
-        technology.level_number_opaque, technology.ids_opaque};
+    auto &target = state.technologies[i];
+    target.id = eos::model::TechnologyId(static_cast<std::uint8_t>(i));
+    target.name = decode_name(technology.name);
+    target.demand = technology.value_a_ticks;
+    target.demand_previous = technology.value_b_ticks;
+    // +$18: a big-endian u32 whose halves the generated record keeps apart.
+    target.growth_factor =
+        (static_cast<std::uint32_t>(eos::model::detail::read_be16(technology.pad_18, 0)) << 16U) |
+        technology.varying;
+    target.value_c = technology.value_c;
+    target.value_d = technology.value_d;
+    target.weight = technology.weight_placeholder;
+    target.sponsor = technology.const_64;
+    target.spread = technology.byte_2e;
+    target.level_letter = technology.level_letter_opaque;
+    target.level_progress = technology.pad_34;
+    target.ad_strength = technology.level_number_opaque;
+    target.modules = technology.ids_opaque;
   }
   for (std::size_t i = 0; i < state.vehicle_definitions.size(); ++i) {
     const auto &vehicle = source.vehicles[i];

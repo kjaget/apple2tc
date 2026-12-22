@@ -118,7 +118,7 @@ std::size_t solarTechnology(const Controller &controller) {
   const auto &technologies = controller.game().state().technologies;
   for (std::size_t t = 0; t < technologies.size(); ++t) {
     for (std::size_t i = 0; i < eos::model::Technology::kLinkedModules; ++i) {
-      if (technologies[t].linked_module(i) == kSolarCollector)
+      if (technologies[t].modules[i] == kSolarCollector)
         return t;
     }
   }
@@ -136,8 +136,8 @@ void check_research_output() {
   const auto t = solarTechnology(controller);
   const auto &state = controller.game().state();
   auto level = [&] {
-    return (state.technologies[t].level_letter(0) - 'A') * 100 +
-        state.technologies[t].level_progress(0);
+    return (state.technologies[t].level_letter[0] - 'A') * 100 +
+        state.technologies[t].level_progress[0];
   };
   const int levelBefore = level();
   const auto techBefore = state.players[0].tech_points;
@@ -234,7 +234,7 @@ std::vector<std::uint32_t> demands(const Controller &controller) {
 void check_demand_changes() {
   auto controller = researchGame(0);
   for (const auto &technology : controller.game().state().technologies)
-    EOS_REQUIRE(technology.growth_factor() != 0); // drawn at New Game
+    EOS_REQUIRE(technology.growth_factor != 0); // drawn at New Game
   auto before = demands(controller);
   for (int quarter = 0; quarter < 6; ++quarter) {
     EOS_REQUIRE(controller.process(Command{NextQuarter{}}));

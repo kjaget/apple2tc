@@ -81,18 +81,18 @@ void technologiesTo(const GameState &state, settlement::SettlementState &out) {
   for (std::size_t t = 0; t < state.technologies.size(); ++t) {
     const auto &source = state.technologies[t];
     auto &target = out.technologies[t];
-    target.value_now = source.value_a_opaque;
-    target.value_prev = source.value_b_opaque;
-    target.value_c = source.value_c_opaque;
-    target.value_d = source.value_d_opaque;
-    target.factor = source.growth_factor();
-    target.weight = source.weight_placeholder_opaque;
-    target.sponsor = source.const_64;
-    target.spread = source.byte_2e_opaque;
-    target.letter = source.level_letter_opaque;
-    target.progress = source.pad_34;
-    target.level_number = source.level_number_opaque;
-    target.linked = source.ids_opaque;
+    target.value_now = source.demand;
+    target.value_prev = source.demand_previous;
+    target.value_c = source.value_c;
+    target.value_d = source.value_d;
+    target.factor = source.growth_factor;
+    target.weight = source.weight;
+    target.sponsor = source.sponsor;
+    target.spread = source.spread;
+    target.letter = source.level_letter;
+    target.progress = source.level_progress;
+    target.level_number = source.ad_strength;
+    target.linked = source.modules;
   }
 }
 
@@ -100,13 +100,13 @@ void technologiesFrom(GameState &state, const settlement::SettlementState &in) {
   for (std::size_t t = 0; t < state.technologies.size(); ++t) {
     const auto &source = in.technologies[t];
     auto &target = state.technologies[t];
-    target.value_a_opaque = source.value_now;
-    target.value_b_opaque = source.value_prev;
-    target.set_growth_factor(source.factor);
-    target.const_64 = source.sponsor;
-    target.level_letter_opaque = source.letter;
-    target.pad_34 = source.progress;
-    target.level_number_opaque = source.level_number;
+    target.demand = source.value_now;
+    target.demand_previous = source.value_prev;
+    target.growth_factor = source.factor;
+    target.sponsor = source.sponsor;
+    target.level_letter = source.letter;
+    target.level_progress = source.progress;
+    target.ad_strength = source.level_number;
   }
 }
 

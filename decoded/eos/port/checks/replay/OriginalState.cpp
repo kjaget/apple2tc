@@ -306,27 +306,19 @@ void technologies(const Io &io, eos::state::GameState &state) {
     const std::size_t base = kTechnologies + 0x40 * t;
     const auto name = [&](const char *field) { return indexed("technology", t, field); };
     const auto rec = [](std::size_t at) { return offset("technology", at); };
-    io.u32(base + 0x10, name("demand_now"), rec(0x10), technology.value_a_opaque);
-    io.u32(base + 0x14, name("demand_previous"), rec(0x14), technology.value_b_opaque);
-    via<std::uint32_t>(
-        io,
-        base + 0x18,
-        name("growth_factor"),
-        rec(0x18),
-        [&] { return technology.growth_factor(); },
-        [&](std::uint32_t v) { technology.set_growth_factor(v); });
-    io.u32(base + 0x1C, name("value_c"), rec(0x1C), technology.value_c_opaque);
-    io.u32(base + 0x20, name("value_d"), rec(0x20), technology.value_d_opaque);
-    io.u8(base + 0x2C, name("weight"), rec(0x2C), technology.weight_placeholder_opaque);
-    io.u8(base + 0x2D, name("sponsor"), rec(0x2D), technology.const_64);
-    io.u8(base + 0x2E, name("spread"), rec(0x2E), technology.byte_2e_opaque);
+    io.u32(base + 0x10, name("demand_now"), rec(0x10), technology.demand);
+    io.u32(base + 0x14, name("demand_previous"), rec(0x14), technology.demand_previous);
+    io.u32(base + 0x18, name("growth_factor"), rec(0x18), technology.growth_factor);
+    io.u32(base + 0x1C, name("value_c"), rec(0x1C), technology.value_c);
+    io.u32(base + 0x20, name("value_d"), rec(0x20), technology.value_d);
+    io.u8(base + 0x2C, name("weight"), rec(0x2C), technology.weight);
+    io.u8(base + 0x2D, name("sponsor"), rec(0x2D), technology.sponsor);
+    io.u8(base + 0x2E, name("spread"), rec(0x2E), technology.spread);
     for (std::size_t p = 0; p < 4; ++p) {
-      io.u8(
-          base + 0x30 + p, name("level_letter"), rec(0x30 + p), technology.level_letter_opaque[p]);
-      io.u8(base + 0x34 + p, name("level_progress"), rec(0x34 + p), technology.pad_34[p]);
-      io.u8(
-          base + 0x38 + p, name("level_number"), rec(0x38 + p), technology.level_number_opaque[p]);
-      io.u8(base + 0x3C + p, name("linked_module"), rec(0x3C + p), technology.ids_opaque[p]);
+      io.u8(base + 0x30 + p, name("level_letter"), rec(0x30 + p), technology.level_letter[p]);
+      io.u8(base + 0x34 + p, name("level_progress"), rec(0x34 + p), technology.level_progress[p]);
+      io.u8(base + 0x38 + p, name("level_number"), rec(0x38 + p), technology.ad_strength[p]);
+      io.u8(base + 0x3C + p, name("linked_module"), rec(0x3C + p), technology.modules[p]);
     }
   }
 }

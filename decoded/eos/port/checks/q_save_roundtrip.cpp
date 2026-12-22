@@ -107,21 +107,18 @@ void compare(const GameState &a, const GameState &b) {
 #define FIELD(member)          \
   if (!(x.member == y.member)) \
   differ(prefix + #member)
-    FIELD(value_a_opaque);
-    FIELD(value_b_opaque);
-    FIELD(pad_18);
-    FIELD(varying_opaque);
-    FIELD(value_c_opaque);
-    FIELD(value_d_opaque);
-    FIELD(pad_24);
-    FIELD(weight_placeholder_opaque);
-    FIELD(const_64);
-    FIELD(byte_2e_opaque);
-    FIELD(pad_2f);
-    FIELD(level_letter_opaque);
-    FIELD(pad_34);
-    FIELD(level_number_opaque);
-    FIELD(ids_opaque);
+    FIELD(demand);
+    FIELD(demand_previous);
+    FIELD(growth_factor);
+    FIELD(value_c);
+    FIELD(value_d);
+    FIELD(weight);
+    FIELD(sponsor);
+    FIELD(spread);
+    FIELD(level_letter);
+    FIELD(level_progress);
+    FIELD(ad_strength);
+    FIELD(modules);
   }
   for (std::size_t i = 0; i < a.vehicle_definitions.size(); ++i) {
     prefix = "vehicle_definitions[" + std::to_string(i) + "].";

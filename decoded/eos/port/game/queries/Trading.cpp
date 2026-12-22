@@ -43,8 +43,8 @@ tradableTechnologies(const Game &game, std::size_t player, std::size_t partner) 
   const auto &technologies = game.state().technologies;
   for (std::size_t t = 0; t < technologies.size(); ++t) {
     const auto &tech = technologies[t];
-    const finance::TechnologyLevel offered{tech.level_letter_opaque[player], tech.pad_34[player]};
-    const finance::TechnologyLevel theirs{tech.level_letter_opaque[partner], tech.pad_34[partner]};
+    const finance::TechnologyLevel offered{tech.level_letter[player], tech.level_progress[player]};
+    const finance::TechnologyLevel theirs{tech.level_letter[partner], tech.level_progress[partner]};
     if (theirs.lower_than(offered))
       result.push_back({t, nameText(tech.name.bytes), offered, theirs});
   }

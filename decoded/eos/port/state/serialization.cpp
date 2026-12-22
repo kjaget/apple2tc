@@ -334,15 +334,14 @@ void write_state(Writer &writer, const GameState &state) {
   write_play(writer, state);
   write_sites(writer, state);
   for (const auto &technology : state.technologies) {
-    writer.bytes(technology.level_letter_opaque);
-    writer.bytes(technology.pad_34);
-    writer.bytes(technology.level_number_opaque); // +$38+p, the ad byte of op 68
-    // The demand index now and before, the growth factor and the sponsor, which the
-    // settlement changes (turn.md 4.3 steps 5 and 11).
-    writer.u32(technology.value_a_opaque);
-    writer.u32(technology.value_b_opaque);
-    writer.u32(technology.growth_factor());
-    writer.u8(technology.const_64);
+    // The fields the settlement changes (turn.md 4.3 steps 5 and 11), in record order.
+    writer.u32(technology.demand);
+    writer.u32(technology.demand_previous);
+    writer.u32(technology.growth_factor);
+    writer.u8(technology.sponsor);
+    writer.bytes(technology.level_letter);
+    writer.bytes(technology.level_progress);
+    writer.bytes(technology.ad_strength); // the ad byte of op 68
   }
   // Byte +$0F of the shuttle-type records, which the quarter end's topic news sets
   // (turn.md 4.1 step 2).
@@ -443,15 +442,13 @@ StateError read_state(Reader &reader, GameState &state) {
   state.play = resolved.play;
   EOS_READ(read_sites(reader, state));
   for (auto &technology : state.technologies) {
-    EOS_READ(reader.bytes(technology.level_letter_opaque));
-    EOS_READ(reader.bytes(technology.pad_34));
-    EOS_READ(reader.bytes(technology.level_number_opaque));
-    std::uint32_t factor{};
-    EOS_READ(reader.u32(technology.value_a_opaque));
-    EOS_READ(reader.u32(technology.value_b_opaque));
-    EOS_READ(reader.u32(factor));
-    technology.set_growth_factor(factor);
-    EOS_READ(reader.u8(technology.const_64));
+    EOS_READ(reader.u32(technology.demand));
+    EOS_READ(reader.u32(technology.demand_previous));
+    EOS_READ(reader.u32(technology.growth_factor));
+    EOS_READ(reader.u8(technology.sponsor));
+    EOS_READ(reader.bytes(technology.level_letter));
+    EOS_READ(reader.bytes(technology.level_progress));
+    EOS_READ(reader.bytes(technology.ad_strength));
   }
   for (auto &vehicle : state.vehicle_definitions)
     EOS_READ(reader.u8(vehicle.flight_counter));

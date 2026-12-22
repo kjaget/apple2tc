@@ -288,10 +288,10 @@ int main() {
           "load fixture");
   fixture.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(10000000);
   fixture.players[0].ready_stock[0] = 1;
-  fixture.technologies[0].level_letter_opaque[0] = 'B';
-  fixture.technologies[0].level_letter_opaque[1] = 'A';
-  fixture.technologies[0].pad_34[0] = 0;
-  fixture.technologies[0].pad_34[1] = 0;
+  fixture.technologies[0].level_letter[0] = 'B';
+  fixture.technologies[0].level_letter[1] = 'A';
+  fixture.technologies[0].level_progress[0] = 0;
+  fixture.technologies[0].level_progress[1] = 0;
   const auto prepared = eos::state::save(fixture);
   require(static_cast<bool>(prepared), "save fixture");
   require(static_cast<bool>(game.restore(prepared.blob)), "restore fixture");
