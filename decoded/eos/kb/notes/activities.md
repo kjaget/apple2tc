@@ -166,7 +166,9 @@ same player in a quarter changes nothing (case `q1-again`, 2 -> 2), another huma
 player's first look adds its own flights (case `q1-second`, 1 -> 2). Op 60 sets 2
 back to 1 at the quarter end (`$E169-$E174`). Op 65 writes the type only in the
 work buffer `$F000`; the record at `$7200+$280p` still has the old byte when op 65
-goes on. A new game has no flight before the first look (the 128 records are free;
+goes on. The record gets the 2 when the player is left (observed: case `q1-second`,
+`$7226` = 2 at point `before`), so coming back in the same quarter makes no flights.
+A new game has no flight before the first look (the 128 records are free;
 case `q1`). The Shuttles item of the Tools Menu (op 31) is there only when `$16`
 (the Shuttles rule) is nonzero (observed: screenshots of roots `m00`, `$16 = 0`, and
 `m02`, `$16 = $10`), so with the rule off no player reaches op 65.

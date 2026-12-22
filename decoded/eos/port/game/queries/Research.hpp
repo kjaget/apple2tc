@@ -23,8 +23,9 @@ struct ResearchRow {
   eos::model::Megacredits totalOp{};
   // Enhancements and Breakthroughs rolled by the last settlement (+$156+2m, +$17E+2m;
   // turn.md 4.3 step 9, activities.md R12 `$84`, `$86`). Always set; optional only for
-  // the screen's "--" convention. The sponsor flag (technology byte +$2D, op 59) is not
-  // assigned by the port's settlement (sponsors are not ported), so it is empty.
+  // the screen's "--" convention. The sponsor flag (technology byte +$2D, op 59) is
+  // assigned by settlement step 11 (turn.md 4.3 step 11), but this query does not read it
+  // yet, so the Research table shows "--".
   std::optional<std::uint16_t> enhancements;
   std::optional<std::uint16_t> breakthroughs;
   // The research goal of the player for the type: 1 Enhancements, 2 Breakthroughs

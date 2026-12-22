@@ -142,6 +142,8 @@ that use the technology (100 = none). Module fields: +$1C cost, +$20 op_cost,
 
 ### 4.2 Computer player turn (op 5E n, $E5C4) - HT9
 
+Detail and port rules: `opponents.md`.
+
 1. Store records 1 3 6 7 8; load player n. If its type (+$26) < 3: return.
 2. If `$0004 = 1`: cash += 500 (50.0).
 3. "is building his station..": take the first of the player's 32 stations
@@ -170,6 +172,8 @@ that use the technology (100 = none). Module fields: +$1C cost, +$20 op_cost,
 6. Module summary screen, delay 8; cash = cash * 107 / 100; store player.
 
 ### 4.3 The settlement (op 60, $E100) - HT7, HT8
+
+Detail and port rules: `settlement-detail.md`.
 
 In this order (each step runs for all four players):
 
@@ -280,6 +284,8 @@ Research modules pay op_cost each quarter; only Commerce earns income; only
 Research rolls for technology (HT7).
 
 ### 4.4 Mission points (`award_mission_points`, $E465) - HT12, HT13
+
+Detail and port rules: `mission-points.md`.
 
 A planet record (kind 0, loaded to $0400) holds at +$CC one 22-byte entry per
 location: entry 0 at +0 (news type, points, claimed bits), entries 1-3 at +3,

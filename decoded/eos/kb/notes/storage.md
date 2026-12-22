@@ -167,3 +167,17 @@ the span of op 7A). Why (hypothesis): the page is hidden from the code of op
 * Op 3E: a probe `pre`/`post` on `$9D52` and `$9D60` printing
   `peek8($EF00..$EF07)` and `hash($EF00,$EFFF)` (`--frames=6000`).
 * Checksum: `--snapshot-at=43EC` (8000 frames of `eos`) and the sum above.
+
+## 9. Limit of the emulator: disk writes are lost (observed for the effect, static for the code)
+
+* Code (static): `lib/a2io/disk2.c` `access_switch` case 0xC stores a byte only when
+  `$C08C` is written. The game, like standard DOS, stores with `STA $C08D,X` and then
+  reads `$C08C,X`, and real hardware shifts out on either access.
+* Effect (observed): in `a2emu`, `a2run` and `a2mcp` nothing the game writes to disk
+  survives. A New Game that clears all 128 station bodies on the mission disk changes
+  0 of its sectors (P12 T7 and its check). In-game saves and station body blocks that
+  are not resident come back as they were on the disk image.
+* Files and captures it touches: point `end` of the captures `computer-plan7-m00` and
+  `computer-q1-m00` shows station bodies of the pristine disk (`eos-settle-replay`
+  skips them there). Old root states hold left-over modules in station rows 0, 1 and 32.
+* Not fixed in P12 (user decision, 2026-12-21). A fix would store on any access in write mode.
