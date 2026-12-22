@@ -320,12 +320,20 @@ void planetsAndModules(const Io &io, eos::state::GameState &state) {
     io.money(base + 0x24, name("operating_cost_copy"), rec(0x24), module.operating_cost_copy);
     io.money(base + 0x28, name("base_charge"), rec(0x28), module.base_charge);
   }
-  for (std::size_t r = 0; r < state.vehicle_definitions.size(); ++r)
-    io.u16(
-        kShuttleTypes + 0x10 * r + 0x0E,
-        indexed("vehicle_definition", r, "value_opaque"),
+  for (std::size_t r = 0; r < state.vehicle_definitions.size(); ++r) {
+    auto &definition = state.vehicle_definitions[r];
+    const std::size_t base = kShuttleTypes + 0x10 * r;
+    io.u8(
+        base + 0x0E,
+        indexed("vehicle_definition", r, "cargo_slots"),
         offset("shuttle", 0x0E),
-        state.vehicle_definitions[r].value_opaque);
+        definition.cargo_slots);
+    io.u8(
+        base + 0x0F,
+        indexed("vehicle_definition", r, "flight_counter"),
+        offset("shuttle", 0x0F),
+        definition.flight_counter);
+  }
 }
 
 void technologies(const Io &io, eos::state::GameState &state) {
@@ -534,7 +542,8 @@ Imported importState(const Ram &ram, const Bodies &bodies) {
         entry.opaque.end(),
         kFree);
     entry.definition = eos::model::VehicleDefinitionId(entry.type());
-    entry.owner = eos::model::PlayerId(entry.cargo_owner(0) < 4 ? entry.cargo_owner(0) : 0);
+    // 0-3 a player, 4 EOS, 5-8 an outside user (activities.md R9).
+    entry.owner = eos::model::PlayerId(entry.cargo_owner(0) <= 8 ? entry.cargo_owner(0) : 0);
     state.vehicles.push_back(std::move(entry));
   }
   for (std::size_t k = 0;

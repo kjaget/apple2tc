@@ -15,12 +15,6 @@ namespace {
 using eos::model::Player;
 using eos::state::GameState;
 
-// Byte +$0F of a kind-4 record (shuttle type): the low byte of value_opaque, whose high
-// byte (+$0E) is the cargo slot count (activities.md section 3, F44E/F44F).
-std::uint8_t shuttleFlag(const eos::model::VehicleDefinition &definition) {
-  return static_cast<std::uint8_t>(definition.value_opaque & 0xFFU);
-}
-
 std::size_t pricedModules(const GameState &state, const settlement::SettlementState &settlement) {
   return std::min(settlement.module_prices.size(), state.module_definitions.size());
 }
@@ -190,7 +184,7 @@ settlement::SettlementState toSettlementState(const GameState &state) {
         definition.purchase_price, definition.operating_cost, definition.operating_cost_copy};
   }
   for (std::size_t r = 0; r < out.shuttle_flags.size(); ++r)
-    out.shuttle_flags[r] = shuttleFlag(state.vehicle_definitions[r]);
+    out.shuttle_flags[r] = state.vehicle_definitions[r].flight_counter;
   return out;
 }
 
@@ -233,9 +227,9 @@ void quarterEndTopic(
     return;
   const auto k = rng.next(5, "end-quarter:topic"); // unexplained: GAM-24
   auto &definition = state.vehicle_definitions[r];
-  if (shuttleFlag(definition) != 0)
+  if (definition.flight_counter != 0)
     return;
-  definition.value_opaque = static_cast<std::uint16_t>(definition.value_opaque | 1U);
+  definition.flight_counter = 1;
   (void)events::EventService::queue_news(
       settlement.news,
       events::kNewsShuttle,

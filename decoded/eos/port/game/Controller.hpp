@@ -13,6 +13,7 @@ using Command = std::variant<
     NewStation,
     ShiftStation,
     Advertise,
+    OpenShuttles,
     ChooseClass,
     Deliver,
     MoveStation,

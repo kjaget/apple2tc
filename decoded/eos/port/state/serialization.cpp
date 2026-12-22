@@ -244,7 +244,7 @@ void write_economy(Writer &writer, const GameState &state) {
   }
   std::array<std::uint8_t, 32> flags{};
   for (std::size_t r = 0; r < flags.size(); ++r)
-    flags[r] = static_cast<std::uint8_t>(state.vehicle_definitions[r].value_opaque & 0xFFU);
+    flags[r] = state.vehicle_definitions[r].flight_counter;
   writer.bytes(flags);
   for (const auto &module : state.module_definitions) {
     writer.money(module.purchase_price);
@@ -583,10 +583,8 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
   if (minor >= 2) {
     std::array<std::uint8_t, 32> flags{};
     EOS_READ(reader.bytes(flags));
-    for (std::size_t r = 0; r < flags.size(); ++r) {
-      auto &value = state.vehicle_definitions[r].value_opaque;
-      value = static_cast<std::uint16_t>((value & 0xFF00U) | flags[r]);
-    }
+    for (std::size_t r = 0; r < flags.size(); ++r)
+      state.vehicle_definitions[r].flight_counter = flags[r];
   }
   if (minor >= 3) {
     for (auto &module : state.module_definitions) {

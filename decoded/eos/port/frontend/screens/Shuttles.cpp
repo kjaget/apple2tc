@@ -140,6 +140,13 @@ void drawShuttles(const game::Game &game, UiState &ui, Intents &out) {
   ImGui::Begin("##shuttles", nullptr, kFixedWindow);
   ImGui::BeginDisabled(ui.modal != Modal::None);
 
+  // The first look of the quarter makes flights (activities.md R7). The command is applied
+  // after the frame, so this frame still shows the list without them. A tab under a modal
+  // has not been looked at yet.
+  if (ui.modal == Modal::None && game.isPlayerTurn(ui.player) &&
+      !q::shuttlesOpened(game, ui.player))
+    add(out, openShuttles(ui.player));
+
   const auto flights = q::flights(game, ui.player);
   if (ui.flight >= flights.size())
     ui.flight = 0;

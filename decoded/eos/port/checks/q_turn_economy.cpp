@@ -294,7 +294,7 @@ void check_news() {
   for (int quarter = 0; quarter < 8; ++quarter) {
     std::array<std::uint8_t, 32> flagsBefore{};
     for (std::size_t r = 0; r < flagsBefore.size(); ++r)
-      flagsBefore[r] = state.vehicle_definitions[r].value_opaque & 0xFFU;
+      flagsBefore[r] = state.vehicle_definitions[r].flight_counter;
     EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
     const auto pages = q::newsPages(controller.game());
     EOS_REQUIRE(pages.size() == state.news.size());
@@ -313,7 +313,7 @@ void check_news() {
       EOS_REQUIRE(item.opaque.size() == 7);
       if (item.opaque[1] == 0 && item.opaque[3] >= 10) { // op 30's shuttle news
         const auto r = item.opaque[2];
-        EOS_REQUIRE(flagsBefore[r] == 0 && (state.vehicle_definitions[r].value_opaque & 0xFF) == 1);
+        EOS_REQUIRE(flagsBefore[r] == 0 && state.vehicle_definitions[r].flight_counter == 1);
         EOS_REQUIRE(state.quarter % 2 == 0);
         ++debuts;
       }
@@ -336,8 +336,9 @@ void check_news() {
   for (std::size_t i = 0; i < before.size(); ++i)
     EOS_REQUIRE(before[i].lines == after[i].lines && before[i].quarter == after[i].quarter);
   for (std::size_t r = 0; r < 32; ++r) {
-    EOS_REQUIRE(reloaded.game().state().vehicle_definitions[r].value_opaque ==
-                state.vehicle_definitions[r].value_opaque);
+    EOS_REQUIRE(
+        reloaded.game().state().vehicle_definitions[r].flight_counter ==
+        state.vehicle_definitions[r].flight_counter);
   }
 }
 

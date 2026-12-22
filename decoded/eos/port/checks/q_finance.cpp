@@ -167,7 +167,10 @@ void check_probes_and_shuttles() {
     farthest = std::max(farthest, target.eta);
   EOS_REQUIRE(farthest > 1);
 
+  EOS_REQUIRE(q::flights(game, 0).empty());
+  EOS_REQUIRE(controller.process(Command{eos::game::OpenShuttles{0}}));
   const auto flights = q::flights(game, 0);
+  EOS_REQUIRE(!flights.empty());
   EOS_REQUIRE(flights.size() == game.state().vehicles.size());
   for (const auto &flight : flights) {
     EOS_REQUIRE(!flight.vehicleName.empty());

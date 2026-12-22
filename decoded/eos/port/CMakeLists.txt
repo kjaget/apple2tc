@@ -43,6 +43,7 @@ add_library(eos-port-core STATIC
   game/finance/Finance.cpp
   game/construction/Construction.cpp
   game/activities/Activities.cpp
+  game/activities/ShuttleSchedule.cpp
   game/events/Events.cpp
   game/opponents/Opponents.cpp
   game/scoring/Scoring.cpp

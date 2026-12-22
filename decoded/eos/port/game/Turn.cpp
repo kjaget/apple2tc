@@ -11,6 +11,7 @@
 #include "GameConstants.hpp"
 #include "SettlementMapping.hpp"
 #include "activities/Activities.hpp"
+#include "activities/ShuttleSchedule.hpp"
 #include "opponents/Opponents.hpp"
 #include "queries/Stations.hpp"
 #include "scoring/Scoring.hpp"
@@ -172,7 +173,7 @@ bool missionsFromState(
         vehicle.opaque.size() < eos::model::VehicleState::kOpaqueSize || vehicle.type() != type ||
         vehicle.owner.value() > 8)
       return false;
-    const auto slots = state.vehicle_definitions[type].value_opaque >> 8U;
+    const auto slots = state.vehicle_definitions[type].cargo_slots;
     if (slots != 2 && slots != 4) return false;
     auto &mission = out[i];
     mission.occupied = true;
@@ -576,6 +577,18 @@ bool Game::shiftStation(const ShiftStation &command) {
     station.module_cells[to] = module;
     station.state_cells[to] = before.state_cells[cell];
   }
+  return true;
+}
+
+// Op 65 with argument 0 ($E4C7, activities.md R7). The player type is the only record of
+// the visit; the quarter end sets it back.
+bool Game::openShuttles(const OpenShuttles &command) {
+  using eos::model::PlayerType;
+  if (!state_.play.shuttles || !isPlayerTurn(command.player) ||
+      state_.players[command.player].type() != PlayerType::kHuman)
+    return false;
+  state_.players[command.player].set_type(PlayerType::kHumanBeforeSettlement);
+  activities::scheduleShuttleFlights(state_);
   return true;
 }
 

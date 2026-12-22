@@ -16,10 +16,9 @@ std::vector<Flight> flights(const Game &game, std::size_t player) {
         vehicle.opaque.size() < eos::model::VehicleState::kOpaqueSize)
       continue;
     const auto &definition = state.vehicle_definitions[type];
-    // The slot count is the high byte of the definition value, as the turn
-    // code reads it (activities.md R7: "the type's slot count F44E").
+    // The type's slot count (activities.md R7, $F44E).
     const std::size_t slots =
-        std::min<std::size_t>(definition.value_opaque >> 8U, eos::model::VehicleState::kCargoSlots);
+        std::min<std::size_t>(definition.cargo_slots, eos::model::VehicleState::kCargoSlots);
     Flight flight;
     flight.index = i;
     flight.vehicleName = nameText(definition.name.bytes);
@@ -36,6 +35,11 @@ std::vector<Flight> flights(const Game &game, std::size_t player) {
     result.push_back(std::move(flight));
   }
   return result;
+}
+
+bool shuttlesOpened(const Game &game, std::size_t player) {
+  return player < game.state().players.size() &&
+      game.state().players[player].type() == eos::model::PlayerType::kHumanBeforeSettlement;
 }
 
 std::vector<ReadyStock> readyStock(const Game &game, std::size_t player) {

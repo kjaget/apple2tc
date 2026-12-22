@@ -147,6 +147,10 @@ advertise(std::size_t player, std::size_t activity, std::size_t kind) {
   return game::Command{game::Advertise{player, activity, kind}};
 }
 
+[[nodiscard]] inline game::Command openShuttles(std::size_t player) {
+  return game::Command{game::OpenShuttles{player}};
+}
+
 [[nodiscard]] inline game::Command
 chooseClass(std::size_t player, std::size_t station, std::uint8_t classCode) {
   return game::Command{game::ChooseClass{player, station, classCode}};

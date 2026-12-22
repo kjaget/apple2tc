@@ -247,6 +247,7 @@ int main(int argc, char **argv) {
             "flight-launch.tsv",
             "settlement-known.tsv",
             "settlement-replay.tsv",
+            "shuttle-schedule.tsv",
             "station-fields.tsv"};
         if (entry.is_regular_file() && entry.path().extension() == ".tsv" &&
             !kOtherVectors.count(entry.path().filename().string())) {

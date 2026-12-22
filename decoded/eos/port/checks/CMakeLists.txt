@@ -41,6 +41,10 @@ foreach(src ${EOS_Q_CHECKS})
   target_link_libraries(eos-${name} PRIVATE eos-port-core)
 endforeach()
 
+# q_shuttle_schedule imports the original's RAM.
+target_sources(eos-q_shuttle_schedule PRIVATE replay/OriginalState.cpp)
+target_include_directories(eos-q_shuttle_schedule PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
 file(GLOB EOS_UI_CHECKS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ui_*.cpp)
 foreach(src ${EOS_UI_CHECKS})
   get_filename_component(name ${src} NAME_WE)

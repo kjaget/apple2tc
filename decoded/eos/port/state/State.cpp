@@ -218,7 +218,9 @@ GameState game_state_from_record(std::size_t mission_index) {
     const auto &vehicle = source.vehicles[i];
     state.vehicle_definitions[i] = {
         eos::model::VehicleDefinitionId(static_cast<std::uint8_t>(i)),
-        decode_name(vehicle.name), vehicle.value_opaque};
+        decode_name(vehicle.name),
+        static_cast<std::uint8_t>(vehicle.value_opaque >> 8U),
+        static_cast<std::uint8_t>(vehicle.value_opaque & 0xFFU)};
   }
   for (std::size_t i = 0; i < state.players.size(); ++i) {
     const auto &player = source.players[i];

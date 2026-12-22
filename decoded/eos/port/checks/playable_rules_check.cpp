@@ -342,6 +342,7 @@ int main() {
   action.row = 12;
   rejected(game, action);
 
+  require(game.openShuttles({0}), "open shuttles"); // a new game has no flights
   bool loaded = false;
   for (std::size_t module = 0; module < 40 && !loaded; ++module) {
     action = {};

@@ -124,40 +124,6 @@ void initializeStations(eos::state::GameState &state) {
   }
 }
 
-bool initializeFlights(eos::state::GameState &state) {
-  std::vector<std::uint8_t> types;
-  for (const auto &definition : state.vehicle_definitions) {
-    const auto capacity = definition.value_opaque >> 8U;
-    if (capacity == 2 || capacity == 4) {
-      types.push_back(definition.id.value());
-    }
-  }
-  if (types.empty()) return false;
-  state.vehicles.clear();
-  // Quarter-one schedule: six flights next quarter, then one in each of
-  // the following two quarters.
-  for (std::size_t i = 0; i < 8; ++i) {
-    const auto type = types[i % types.size()];
-    eos::model::VehicleState vehicle;
-    vehicle.definition = eos::model::VehicleDefinitionId(type);
-    vehicle.owner = eos::model::PlayerId(4);
-    vehicle.opaque.resize(eos::model::VehicleState::kOpaqueSize);
-    vehicle.opaque[eos::model::VehicleState::kTypeOffset] = type;
-    vehicle.opaque[eos::model::VehicleState::kFlightOffset] = static_cast<std::uint8_t>(i + 1);
-    vehicle.opaque[eos::model::VehicleState::kLaunchQuarterOffset] = static_cast<std::uint8_t>(
-        state.quarter +
-        (i < 6        ? 1
-             : i == 6 ? 2
-                      : 3));
-    std::fill(
-        vehicle.opaque.begin() + eos::model::VehicleState::kCargoOffset,
-        vehicle.opaque.end(),
-        0x64);
-    state.vehicles.push_back(std::move(vehicle));
-  }
-  return true;
-}
-
 }  // namespace
 
 RuleFlags missionRuleDefaults(std::size_t mission) {
@@ -233,8 +199,7 @@ bool Game::startWithFlags(
   rerollLocationEntries(state);
   drawGrowthFactors(state);
   const bool settled = candidate.runInitialSettlement();
-  if (!settled || !initializeFlights(state) ||
-      eos::state::validate(state) != eos::state::StateError::kNone) {
+  if (!settled || eos::state::validate(state) != eos::state::StateError::kNone) {
     return false;
   }
   candidate.phase_ = Phase::kPlayerTurn;

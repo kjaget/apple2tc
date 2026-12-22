@@ -268,7 +268,10 @@ struct Technology {
 struct VehicleDefinition {
   VehicleDefinitionId id;
   NameRecord<14> name;
-  std::uint16_t value_opaque{};
+  std::uint8_t cargo_slots{}; // $F44E: 2 or 4
+  // $F44F: the number the type's next flight gets (op 67); 0 = the type gets no flights
+  // (activities.md R9). Saved with the game.
+  std::uint8_t flight_counter{};
 };
 
 // Player record. The bytes of pad_1a start at record offset 0x1A ($F01A in the

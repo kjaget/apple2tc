@@ -142,6 +142,13 @@ bool replay(const std::filesystem::path &path) {
         return false;
       }
       acted = true;
+    } else if (command == "shuttles") {
+      std::size_t player = 0;
+      if (!started || !(fields >> player))
+        return false;
+      fields >> std::ws;
+      if (!fields.eof() || !controller.process(eos::game::OpenShuttles{player}))
+        return false;
     } else if (command == "next") {
       fields >> std::ws;
       if (!started || !fields.eof()) return false;

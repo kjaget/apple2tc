@@ -28,6 +28,9 @@ struct Flight {
 
 [[nodiscard]] std::vector<Flight> flights(const Game &game, std::size_t player);
 
+// The player has already had this quarter's first look at the flights (Game::openShuttles).
+[[nodiscard]] bool shuttlesOpened(const Game &game, std::size_t player);
+
 struct ReadyStock {
   std::size_t module{};
   std::uint16_t count{};
