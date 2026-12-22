@@ -723,7 +723,7 @@ Decisions for the user. The default holds unless changed before the start.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 6 (T11, T12 merged; Q1 answered: a).
+Updated 2026-12-22, after wave 6b (T17, T18).
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
 Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
@@ -732,7 +732,9 @@ Wave 4 (T8, T9) merged at be13b97, suite Success!, 8 port checks, replay line un
 Wave 5 (T10) merged at f937d42, suite Success! (`$WORK/wave5-suite.log`), 8 port checks, replay line unchanged.
 Wave 6 (T11, T12) merged at a392f52. Its port tree is the one tested as `p13-w6-trial`: suite Success! (`$WORK/wave6-trial-suite.log`),
 8 port checks, replay line unchanged, `eos-modern` built.
-Next: wave 6b, T17 and T18 (running): merge with `$WORK/merge.sh 17 18`, then the suite. Then stop; waves 7 and 8 are approved, each with a new coordinator.
+Wave 6b (T17, T18) merged at 30d048a, suite Success! (`$WORK/wave6b-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
+Next: launch wave 7: T13, with a new coordinator (approved; wave 8 too, again with a new one). First write `$WORK/facts/t13.extra.md`
+from the table, check `git status --short decoded/eos/port` and `$WORK/ram.sh` (30 or more), then `$WORK/launch.sh 13`.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -749,12 +751,20 @@ Next: wave 6b, T17 and T18 (running): merge with `$WORK/merge.sh 17 18`, then th
 | T10 | merged | f937d42 | 21 expected values changed in `q_refusals`, all from the generic text to a text the port had; list with sources and the cases that stay generic in `$WORK/t10/texts.txt`. `GameSession.cpp` 186 to 76 lines. `kRefusedText`, `kNotYourTurnStatus` in `Game.hpp`; shared texts in `commands/Common.hpp`. `Game::bank` names a bad amount before the turn (`amountReason` in `Money.cpp`; there is no `checkBank` yet) |
 | T11 | merged | 0733d69, a392f52 | The user allowed two changed seeds in checks (they did not fit 16 bits): `eos_model_check.cpp` `0x1122334455667788` to `0x7788`, input in `playable_rules_check.cpp` `0x12345678` to `0x5678`. `NewGame`, `startNewGame`, `Controller::newGame`, `SetupForm`, `SlotType` gone; `ui.setup` is a `game::SetupGame` with `players[]`. `playerSetups()` returns by value: never bind a reference to one element of it. Edited outside its list because steps 3 and 4 need it: `state/{State.hpp,serialization.cpp}`, `model/PlayerType.hpp`, `game/{Game,Quarter}.cpp`, `settlement/Accounts.cpp`, one line each in `commands/Activities.cpp`, `queries/Shuttles.cpp`. The follow-up makes `seedRandom` take u16 without the modulo |
 | T12 | merged | 99a5591 | `model::Random` is a `RandomSource`; `q::moduleName` (`queries/Modules.hpp`), `q::bodyName` (`Stations.hpp`), `launchTargets(game)`, `probePrice()`. `$28` is `kContinuationCargo`. No value changed. Left: a fourth adapter `StateRandom` in `checks/q_computer_player.cpp`, own `moduleName`/`locationName` in `queries/News.cpp` (no trimming), literal sizes in `state/State.hpp` (`state/` includes no `game/`) |
-| T17, T18 | running | `p13-t17`, `p13-t18` | wave 6b |
+| T17 | merged | ad3c421 | `frontend/MoneyEntry.{hpp,cpp}` holds the field state and `parseMoney`/`formatMoney` (moved from `imgui/Widgets`); `UiState` holds five `MoneyEntry`. `Game::checkBank`, `checkTradeCash` run the command on a copy of the game. No expected value changed; new `q_money_entry`. Fields 90 px, bank column 55% of the window (was 50%). Not seen by any check: the red colour and the layout; the window was not run. Step 7 (flash) left out. Open item O2 |
+| T18 | merged | 30d048a | Six expected figures of case `sponsored` changed, all as step 2 lists. Step 5 done: `refund-over` is in `bank_capture.py` and `bank-figures.tsv` (no old row changed), the second named difference (expenses 40, profit -40, this_quarter_cash 1960). `q_bank_figures`: 12 cases, 100 figures, 9 different on purpose, 0 differing. `refund-over-big` rests on `$WORK/o1/run.py` alone |
 | T13-T16 | not started | - | |
 
-Worktrees and scratch: `../p13-wt/suite` (kept), `../p13-wt/t17`, `../p13-wt/t18` (wave 6b).
+Worktrees and scratch: `../p13-wt/suite` (kept); no other worktree is left.
 `$WORK/suite.sh <name> [branch]` can now test another branch than the working one. `$WORK/o1/`: the capture for T18. `$WORK/facts/t<n>.extra.md` holds the facts per task.
 The host had 30.6-33.9 GB free before the batches (limit 30); 27.4 after wave 6's builds, 39.9 once their build
 trees were removed (the WSL page cache holds them).
 
 `run-checks.sh` does not print the replay line; run `eos-settle-replay --vectors decoded/eos/port/checks/vectors` in `../p13-wt/suite` after each suite.
+
+### O2 (open item, blocks nothing): should the money fields reset on a new game, a load or a change of player?
+What happens: the five `MoneyEntry` of `UiState` keep their text there, as the amounts did before T17. A field left edited and bad
+stays red for the next player or game until it is edited or Esc is pressed in it. No wrong amount can be sent: the button is tested every frame.
+Options: a) reset the five in `enterGameplay` (a few lines and a case in `ui_balance.cpp`); b) leave it.
+Recommendation: a, as a small follow-up before or beside T13.
+Answer:
