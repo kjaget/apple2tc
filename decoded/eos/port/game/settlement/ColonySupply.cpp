@@ -104,8 +104,12 @@ bool refuels(const Fleet &fleet, const Station &liner) {
 // chain, then the player's stations of classes 1-$1F in slot order: the arrival count of
 // Cargoliners and Jupiter Explorers, the Cargoliner's refuel, the Space Colony's total and
 // completion, and every other class's unit count.
-void SettlementService::colonySupply(SettlementState &state) {
+void SettlementService::colonySupply(
+    eos::state::GameState &state,
+    SettlementScratch &,
+    eos::model::RandomSource &) {
   runMarker(SettlementStep::kColonySupply);
+  const auto &colony = state.module_definitions[kColonyModule];
   for (std::size_t p = state.players.size(); p-- > 0;) {
     Fleet fleet;
     for (auto &station : state.stations) {
@@ -131,10 +135,10 @@ void SettlementService::colonySupply(SettlementState &state) {
       // The total wraps at 256; this also runs again for a complete colony.
       station->ore_units = static_cast<std::uint8_t>(station->ore_units + fleet.units[i]);
       if (station->ore_units >= kColonyUnits &&
-          station->delivery_counters[0] >= state.colony_cargo_needed) {
+          station->delivery_counters[0] >= colony.cargo_needed) {
         station->ore_units = kColonyUnits;
         station->complete = true;
-        station->crew = static_cast<std::uint16_t>(state.colony_cargo_needed * state.colony_crew);
+        station->crew = static_cast<std::uint16_t>(colony.cargo_needed * colony.crew);
       }
     }
   }

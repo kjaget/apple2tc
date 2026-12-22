@@ -258,10 +258,20 @@ private:
     }
   }
 
-  [[nodiscard]] eos::model::MoneyError accounts(SettlementState &state);
-  void stationBonuses(SettlementState &state);
-  void colonySupply(SettlementState &state);
-  void missionPoints(SettlementState &state, eos::model::RandomSource &rng);
+  [[nodiscard]] eos::model::MoneyError
+  accounts(eos::state::GameState &state, SettlementScratch &scratch, eos::model::RandomSource &rng);
+  void stationBonuses(
+      eos::state::GameState &state,
+      SettlementScratch &scratch,
+      eos::model::RandomSource &rng);
+  void colonySupply(
+      eos::state::GameState &state,
+      SettlementScratch &scratch,
+      eos::model::RandomSource &rng);
+  void missionPoints(
+      eos::state::GameState &state,
+      SettlementScratch &scratch,
+      eos::model::RandomSource &rng);
   void technologies(SettlementState &state, eos::model::RandomSource &rng);
   void chargeRanking(SettlementState &state);
   void usePercent(SettlementState &state);

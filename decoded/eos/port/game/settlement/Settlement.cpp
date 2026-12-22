@@ -25,7 +25,21 @@ eos::model::MoneyError SettlementService::runStep(
     eos::state::GameState &state,
     SettlementScratch &scratch,
     eos::model::RandomSource &rng) {
-  return runMapped(step, state, scratch, rng);
+  switch (step) {
+  case SettlementStep::kAccounts:
+    return accounts(state, scratch, rng);
+  case SettlementStep::kStationBonuses:
+    stationBonuses(state, scratch, rng);
+    return eos::model::MoneyError::kNone;
+  case SettlementStep::kColonySupply:
+    colonySupply(state, scratch, rng);
+    return eos::model::MoneyError::kNone;
+  case SettlementStep::kMissionPoints:
+    missionPoints(state, scratch, rng);
+    return eos::model::MoneyError::kNone;
+  default:
+    return runMapped(step, state, scratch, rng);
+  }
 }
 
 eos::model::MoneyError SettlementService::runMapped(
@@ -40,19 +54,6 @@ eos::model::MoneyError SettlementService::runMapped(
   state.probe_quotas = scratch.probe_quotas;
   state.outer_planet_permission = scratch.outer_planet_permission;
   switch (step) {
-  case SettlementStep::kAccounts:
-    if (const auto error = accounts(state); error != eos::model::MoneyError::kNone)
-      return error;
-    break;
-  case SettlementStep::kStationBonuses:
-    stationBonuses(state);
-    break;
-  case SettlementStep::kColonySupply:
-    colonySupply(state);
-    break;
-  case SettlementStep::kMissionPoints:
-    missionPoints(state, rng);
-    break;
   case SettlementStep::kTechnologies:
     technologies(state, rng);
     break;
@@ -85,6 +86,8 @@ eos::model::MoneyError SettlementService::runMapped(
     break;
   case SettlementStep::kDeliveries:
     deliveries(state, rng);
+    break;
+  default: // converted: runStep calls it
     break;
   }
   applySettlement(game, state);

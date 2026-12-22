@@ -31,7 +31,8 @@ bool stationQualifies(const eos::model::Station &station, std::uint8_t required)
 // award ($E465, mission-points.md 3.2) after the class test: one entry pays `owner`
 // once. A quota is used only by a payment.
 void award(
-    SettlementState &state,
+    eos::state::GameState &state,
+    const SettlementScratch &scratch,
     const Place &place,
     std::uint8_t type,
     std::uint8_t points,
@@ -43,7 +44,7 @@ void award(
   const auto mask = kClaimedMask[place.owner];
   if ((claimed & mask) != 0)
     return;
-  if (place.planet >= kFirstOuterPlanet && !state.outer_planet_permission[place.owner])
+  if (place.planet >= kFirstOuterPlanet && !scratch.outer_planet_permission[place.owner])
     return;
   if (place.planet != kEarth) {
     if (quota == 0)
@@ -57,17 +58,20 @@ void award(
       state.news, probe, place.planet, place.location, type, who, points, rng);
 }
 
-eos::model::SiteEntries *siteAt(SettlementState &state, const Place &place) {
-  if (place.owner >= state.players.size() || place.planet >= state.planet_sites.size() ||
-      place.location >= state.planet_sites[place.planet].size())
+eos::model::SiteEntries *siteAt(eos::state::GameState &state, const Place &place) {
+  if (place.owner >= state.players.size() || place.planet >= state.planets.size() ||
+      place.location >= state.planets[place.planet].sites.size())
     return nullptr;
-  return &state.planet_sites[place.planet][place.location];
+  return &state.planets[place.planet].sites[place.location];
 }
 
 } // namespace
 
 // Step 4 ($E561, turn.md 4.3 step 4, mission-points.md 3.3).
-void SettlementService::missionPoints(SettlementState &state, eos::model::RandomSource &rng) {
+void SettlementService::missionPoints(
+    eos::state::GameState &state,
+    SettlementScratch &scratch,
+    eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kMissionPoints);
   // Stations by record index (the station's id) 127..0, entries 3, 2, 1. An entry of
   // type 0 is not used.
@@ -88,11 +92,12 @@ void SettlementService::missionPoints(SettlementState &state, eos::model::Random
         continue;
       award(
           state,
+          scratch,
           place,
           entry.type,
           entry.points,
           entry.claimed,
-          state.station_quotas[place.owner],
+          scratch.station_quotas[place.owner],
           false,
           static_cast<std::uint8_t>(station.id.value()),
           rng);
@@ -103,21 +108,23 @@ void SettlementService::missionPoints(SettlementState &state, eos::model::Random
   const auto count = state.probes.size();
   for (std::size_t n = 0; n < count; ++n) {
     auto &probe = state.probes[n == 0 ? 0 : count - n];
-    if (probe.owner == constants::kFreeRecord)
+    const auto owner = probe.owner.value();
+    if (owner == constants::kFreeRecord)
       continue;
     if (probe.quarters_to_arrival != 0 && --probe.quarters_to_arrival != 0)
       continue;
-    const Place place{probe.planet, probe.location, probe.owner};
+    const Place place{probe.world, probe.body, owner};
     auto *site = siteAt(state, place);
     if (site == nullptr || site->probe_type == 0)
       continue;
     award(
         state,
+        scratch,
         place,
         site->probe_type,
         site->probe_points,
         site->probe_claimed,
-        state.probe_quotas[place.owner],
+        scratch.probe_quotas[place.owner],
         true,
         place.owner,
         rng);
