@@ -1426,12 +1426,22 @@ Decisions (all made by the user, 2026-12-21):
   port, selected by a tick box on the New Game form for A/B tests. Unchecked (default):
   the original's rule; replay and seed checks use it. Checked: each technology's own
   spread.
+* **D11 (T22's box). Decided (user, 2026-12-21).** The technology-spread box can be set
+  only at game start: it stands on the New Game form with the Shuttle, Sponsors and Ads
+  boxes, and like them it is fixed once the game has started (Restart and saves keep it).
+  No later task adds it, or a command that changes it, to another screen.
+* **D12 (Q4 a). Decided (user, 2026-12-21).** P12 goes on beside the user's port graphics
+  work in the main tree. A P12 commit is merged only if it touches no file with
+  uncommitted changes there (`$WORK/merge.sh` checks; otherwise stop). Full build, port
+  checks and suite run in the clean worktree `../p12-wt/suite`, never in the main tree.
+  Commits of the other session on this branch are legitimate: never rewritten; stop only
+  if they conflict with a task or break a check.
 * **Q1 a, Q2 a (user, 2026-12-21).** T5, T7 and T19 capture by probe print
   (3.3); T20 ports Search Life's re-roll before T8.
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after T8 was merged and T22 was done and checked but not merged (stopped: Q4).
+Updated 2026-12-21, after Q4 was answered (D11, D12); T22 is being merged.
 
 Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e, suite `Success!`;
 wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
@@ -1439,7 +1449,7 @@ wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
 8 passed, suite `Success!`.
 T8 merged at 78d7625: port checks 8 passed in its worktree, the full suite has not
 run since (it is to run once for T8 and T22 together).
-Next: settle Q4; merge T22 (`$WORK/merge.sh 22`), remove its worktree, full build and
+Next: merge T22 (`$WORK/merge.sh 22`), remove its worktree, full build and
 suite (`$WORK/suite.sh wave3c`); then wave 4: `$WORK/launch.sh 12`.
 
 | Task | State | Commit | Facts for later tasks |
@@ -1457,29 +1467,13 @@ suite (`$WORK/suite.sh wave3c`); then wave 4: `$WORK/launch.sh 12`.
 | T19 | merged | 38d5d3e | 8 launch cases, all agree with S7; `flight-m00` 17 points, 621 rows; no block read back from disk |
 | T11 | merged | a705657 | Step files, `runStep`, `SettlementMapping`; no check value changed. `stations` holds every port station, not only named ones (3.7 says named): port New Game stations have no name; an original slot without a name is an unused slot. Steps 3 and 4 hold moved placeholder code, status still `kBlocked` |
 | T8 | merged | 78d7625 | `SetupGame.seed`, `SetupForm.seed`, random in `openNewGame`; 7 of 7 roots equal after the 2-3 last key polls. New Game makes a varying number of steps, so two seeds can end on one generator state (4000-4999: 311 states; reported by the task, not rerun) |
-| T22 | done, not merged: Q4 | ccdbb89 on `p12-t22` | Checked by the coordinator: diff, disassembly (`$D6EA` reads `$F42E` before the load at `$D6F1`), `queries` and `rules` rerun. `own_technology_spread` in `PlayMetadata` and `SettlementState`; `drawNewGameFactors` replaces `drawGrowthFactor`; `rand(0)` is now drawn as in the original; step 5 grows t15 to t0. No expected value changed; the `fixed-order` fixture of `eos_rules_check.cpp` got spread 30 (was 0) |
+| T22 | done, merging | ccdbb89 on `p12-t22` | Checked by the coordinator: diff, disassembly (`$D6EA` reads `$F42E` before the load at `$D6F1`), `queries` and `rules` rerun. `own_technology_spread` in `PlayMetadata` and `SettlementState`; `drawNewGameFactors` replaces `drawGrowthFactor`; `rand(0)` is now drawn as in the original; step 5 grows t15 to t0. No expected value changed; the `fixed-order` fixture of `eos_rules_check.cpp` got spread 30 (was 0) |
 | T12-T18 | not started | - | Facts files ready for T12, T14, T15, T18 |
 
 Worktrees: `../p12-wt/t22` (clean, commit ccdbb89). Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
 `$WORK/facts/t<n>.extra.md`), `$WORK/merge.sh <n>..` (cherry-pick, trailer),
 `$WORK/gapmerge.py <branch>` (row-wise resolution of a `port-gaps.md`
-conflict), `$WORK/suite.sh <name>` (full build, port checks, suite; 8G, -j6),
+conflict), `$WORK/suite.sh <name>` (full build, port checks, suite in the clean worktree
+`../p12-wt/suite`, kept with its build directory; 8G, -j6),
 `$WORK/t5/` (T5's test probes). At most 3 subagents at once.
-
-### Q4: another session edits the same working tree: how do we go on?
-What happened: at 20:04 on 2026-12-21, during T22, the tracked file
-`decoded/eos/port/frontend/screens/StationBuilder.cpp` changed in the main working
-tree (line 702: largest grid cell 44 -> 64 pixels). No P12 task did it; it looks like the
-user's port graphics work. It is uncommitted and was left alone.
-Evidence: `git diff decoded/eos/port/frontend/screens/StationBuilder.cpp`; the file is
-in neither task's commit (`git show --stat 78d7625 ccdbb89`).
-Effect: T22 does not touch that file, so merging would not overwrite it. But the
-suite in the main tree would build and test P12 plus that unfinished work, and a
-later task that needs the file would conflict.
-Options: a) Go on beside it: merge as before while no merged commit touches a file
-that has uncommitted changes (stop if one does), and run the build and suite in a
-separate clean worktree. Needs a second full build (disk, time). b) The user commits or
-moves that work first; then go on as before in the main tree. P12 waits.
-Recommendation: a.
-Answer:
