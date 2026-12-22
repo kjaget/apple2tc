@@ -17,11 +17,11 @@ namespace fe = eos::frontend;
 namespace game = eos::game;
 namespace q = eos::game::queries;
 
-void start(app::GameSession &session, std::size_t players) {
+void start(app::GameSession &session, std::size_t mission, std::size_t players) {
   fe::UiState ui;
   fe::openNewGame(ui);
   ui.setup.seed = 0;
-  fe::setMission(ui, 1);
+  fe::setMission(ui, mission);
   for (std::size_t p = 1; p < 4; ++p)
     fe::setSlotType(ui.setup, p, p < players ? fe::SlotType::Human : fe::SlotType::Off);
   EOS_REQUIRE(session.apply(fe::setupGameOf(ui.setup)).accepted);
@@ -45,7 +45,7 @@ void runQuarter(app::GameSession &session, const eos::state::GameState &state) {
 
 void checkLeader(std::size_t players, std::size_t leader) {
   app::GameSession session;
-  start(session, players);
+  start(session, 1, players);
   auto state = savedState(session);
   state.players[leader].set_tech_points(60000);
   state.players[leader].set_mission_points(60000);
@@ -63,14 +63,14 @@ void checkLeader(std::size_t players, std::size_t leader) {
   EOS_REQUIRE(winners == 1);
 }
 
-// With the goals at 0 every slot passes them, so only the lack of points rules a winner out.
+// Mission 0 has both goals at 0: every slot passes them, so only the lack of points rules
+// a winner out.
 void checkNoPoints(std::size_t players) {
   app::GameSession session;
-  start(session, players);
-  auto state = savedState(session);
-  state.mission.set_goal_a(0);
-  state.mission.set_goal_b(0);
-  runQuarter(session, state);
+  start(session, 0, players);
+  const auto &goals = session.game().state().mission;
+  EOS_REQUIRE(goals.goal_a() == 0 && goals.goal_b() == 0);
+  runQuarter(session, savedState(session));
 
   for (const auto &row : q::standings(session.game()))
     EOS_REQUIRE(row.total == 0 && !row.winner);
