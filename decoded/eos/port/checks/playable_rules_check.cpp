@@ -11,12 +11,12 @@ using eos::game::ChangeUse;
 using eos::game::Game;
 using eos::game::LaunchProbe;
 using eos::game::LoadShuttle;
-using eos::game::NewGame;
 using eos::game::PlaceModule;
 using eos::game::PlayerColor;
 using eos::game::PlayerKind;
 using eos::game::SetCharge;
 using eos::game::SetResearchGoal;
+using eos::game::SetupGame;
 using eos::game::TradeCash;
 using eos::game::TradeModule;
 using eos::game::TradeTechnology;
@@ -253,16 +253,17 @@ void check_multi_connection_modules(const Definitions &definitions) {
 }  // namespace
 
 int main() {
-  NewGame request;
+  SetupGame request;
+  request.shuttles = request.sponsors = request.ads = true;
   request.mission = 0;
-  request.rng_seed = 0x12345678;
+  request.seed = 0x5678;
   for (std::size_t p = 0; p < 4; ++p) {
     request.players[p] = {"Player " + std::to_string(p + 1), PlayerKind::kHuman,
                           static_cast<PlayerColor>(p)};
   }
   Game game, duplicate;
-  require(game.startNewGame(request), "new game");
-  require(duplicate.startNewGame(request), "duplicate new game");
+  require(static_cast<bool>(game.setupGame(request)), "new game");
+  require(static_cast<bool>(duplicate.setupGame(request)), "duplicate new game");
   require(blob(game) == blob(duplicate), "deterministic initialization");
   require(
       game.state().quarter == 1 && game.state().stations.size() == 4,
@@ -271,7 +272,13 @@ int main() {
   const auto before_invalid = blob(game);
   auto incomplete = request;
   incomplete.players[3].name.clear();
-  require(!game.startNewGame(incomplete), "incomplete setup rejected");
+  require(!game.setupGame(incomplete), "incomplete setup rejected");
+  // A started game refuses every SetupGame, so the title screen's refusal is tested too.
+  Game title;
+  require(!title.setupGame(incomplete), "incomplete setup rejected at the title");
+  require(
+      title.phase() == eos::game::Phase::kTitle && title.state().stations.empty(),
+      "title setup rejection is atomic");
   require(blob(game) == before_invalid, "setup rejection is atomic");
 
   // Give the fixture sufficiently distinct resources to exercise gifts and

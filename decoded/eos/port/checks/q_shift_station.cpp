@@ -11,9 +11,9 @@ namespace {
 
 using eos::game::Command;
 using eos::game::Controller;
-using eos::game::NewGame;
 using eos::game::PlayerKind;
 using eos::game::PlayerSetup;
+using eos::game::SetupGame;
 using eos::game::ShiftStation;
 using Direction = ShiftStation::Direction;
 
@@ -51,16 +51,17 @@ place(std::size_t module, std::size_t row, std::size_t column, unsigned rotation
 
 // The placements of checks/flows/02-use.pkeys (mission 2, seed 0).
 Controller flowGame() {
-  NewGame request;
+  SetupGame request;
+  request.shuttles = request.sponsors = request.ads = true;
   request.mission = 2;
-  request.rng_seed = 0;
+  request.seed = 0;
   request.players = {
       PlayerSetup{"A", PlayerKind::kHuman},
       PlayerSetup{"B", PlayerKind::kComputer},
       PlayerSetup{"C", PlayerKind::kHuman},
       PlayerSetup{"D", PlayerKind::kComputer}};
   Controller controller;
-  EOS_REQUIRE(controller.newGame(request));
+  EOS_REQUIRE(controller.process(Command{request}));
   EOS_REQUIRE(controller.process(Command{place(0, 4, 4, 0)}));
   EOS_REQUIRE(controller.process(Command{place(1, 4, 6, 0)}));
   EOS_REQUIRE(controller.process(Command{place(2, 3, 4, 3)}));

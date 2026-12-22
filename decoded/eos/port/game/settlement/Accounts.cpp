@@ -26,7 +26,7 @@ eos::model::MoneyError SettlementService::accounts(SettlementState &state) {
     player.last_quarter_cash = player.account.cash;
     player.account.savings = savings[i];
     player.account.loans = loans[i];
-    if (player.player_type == eos::model::raw(eos::model::PlayerType::kHumanBeforeSettlement)) {
+    if (player.player_type == eos::model::raw(eos::model::PlayerType::kHumanOpenedShuttles)) {
       player.player_type = eos::model::raw(eos::model::PlayerType::kHuman);
     }
   }

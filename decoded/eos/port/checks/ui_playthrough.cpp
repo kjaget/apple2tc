@@ -111,7 +111,7 @@ int main() {
   r.ui.setup.seed = 0;
   r.frames_(2);
   EOS_REQUIRE(r.click("Research"));
-  fe::setSlotType(r.ui.setup, 1, fe::SlotType::Computer);
+  fe::setSlotType(r.ui.setup, 1, eos::game::PlayerKind::kComputer);
   r.frames_(2);
   EOS_REQUIRE(r.click("Shuttles"));
   EOS_REQUIRE(r.click("Ads"));

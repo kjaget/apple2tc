@@ -118,13 +118,14 @@ void seed_zero_check() {
   // step 6: rand(90), then op 55 for technologies 15..0) and the settlement's own draws
   // follow: replay them from the initial state and compare.
   eos::game::Game game;
-  eos::game::NewGame request;
+  eos::game::SetupGame request;
+  request.shuttles = request.sponsors = request.ads = true;
   request.players[0] = {"one", eos::game::PlayerKind::kHuman};
   request.players[1] = {"two", eos::game::PlayerKind::kComputer};
   request.players[2] = {"three", eos::game::PlayerKind::kHuman};
   request.players[3] = {"four", eos::game::PlayerKind::kComputer};
-  request.rng_seed = 0;
-  expect(game.startNewGame(request), "new game with seed 0 starts");
+  request.seed = 0;
+  expect(static_cast<bool>(game.setupGame(request)), "new game with seed 0 starts");
   ModelRandomSource replay;
   expect(replay.random.state() == eos::model::kInitialRngState,
          "initial RNG state is 19 82 37 64 19");
@@ -240,7 +241,7 @@ void legacy_blob_check() {
 void version2_blob_check() {
   GameState state = eos::state::game_state_from_record(2);
   state.play.mission = 2;
-  state.play.seed = 0x1122334455667788ULL;
+  state.play.seed = 0x7788U;
   state.quarter = 5;
   state.players[1].cash = Megacredits::from_ticks_unchecked(0x01020304U);
   state.players[1].set_savings(Megacredits::from_ticks_unchecked(0x030A1118U));
@@ -270,7 +271,7 @@ void version2_blob_check() {
           loaded.players[1].savings().ticks() == 0x030A1118U &&
           loaded.players[1].tech_points() == 0x3B42 && loaded.players[1].research_goal[3] == 2 &&
           loaded.players[1].charges_1[4].ticks() == 77 && loaded.quarter == 5 &&
-          loaded.play.seed == 0x1122334455667788ULL,
+          loaded.play.seed == 0x7788U,
       "version-2 blob keeps mutable state");
   expect(
       loaded.technologies[0].level_letter_opaque[1] == 'C' && loaded.technologies[0].pad_34[1] == 7,

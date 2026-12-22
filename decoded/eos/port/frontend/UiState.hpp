@@ -35,56 +35,39 @@ enum class Modal {
   ConfirmQuit // "Quit Earth Orbit Stations?": Save and Quit, Quit without saving, Cancel
 };
 
-enum class SlotType { Human, Computer, Off };
-
-inline constexpr std::size_t kNameLimit = 18; // constants::kPlayerNameLength
-
-struct SetupSlot {
-  std::string name;
-  SlotType type{SlotType::Off};
-  game::PlayerColor color{game::PlayerColor::kAmber};
-};
-
-// The New Game form (P11 3.6). A new form has mission 0 and all three rule
-// boxes off, which is missionRuleDefaults(0).
-struct SetupForm {
-  std::size_t mission{0};
-  std::array<SetupSlot, 4> slots;
-  bool shuttles{false};
-  bool sponsors{false};
-  bool ads{false};
-  std::uint16_t seed{0}; // openNewGame draws a new one; the form shows and edits it
-  bool ownTechnologySpread{false}; // testing option; no mission changes it
-};
+// The New Game form is the game::SetupGame that Start sends (P11 3.6); an Off
+// slot is PlayerKind::kEmpty. A new form has mission 0 and all three rule boxes
+// off, which is missionRuleDefaults(0).
 
 // "Player N" for Human, "Apple N" for Computer, by slot number (1-4); "New
 // Player" for Off (P11 3.6).
-[[nodiscard]] std::string defaultSlotName(std::size_t slot, SlotType type);
+[[nodiscard]] std::string defaultSlotName(std::size_t slot, game::PlayerKind kind);
 
 // Slot 1 Human, slots 2-4 Off; colours Amber, Green, Violet, Cyan by slot.
-[[nodiscard]] SetupForm newSetupForm();
+[[nodiscard]] game::SetupGame newSetupForm();
 
 // Choosing a mission sets the three rule boxes to missionRuleDefaults (D12).
-void setMission(SetupForm &form, std::size_t mission);
+void setMission(game::SetupGame &form, std::size_t mission);
 
-// Changing the type renames a slot whose name is still the default of its old type.
-void setSlotType(SetupForm &form, std::size_t slot, SlotType type);
+// Changing the kind renames a slot whose name is still the default of its old kind.
+void setSlotType(game::SetupGame &form, std::size_t slot, game::PlayerKind kind);
 
 // Keeps printable ASCII, at most 18 characters.
 [[nodiscard]] std::string sanitizeName(const std::string &name);
 
 // Start is enabled iff at least one slot is Human and every non-Off slot has a
 // name.
-[[nodiscard]] bool setupStartable(const SetupForm &form);
+[[nodiscard]] bool setupStartable(const game::SetupGame &form);
 
-[[nodiscard]] game::SetupGame setupGameOf(const SetupForm &form);
+// The form as Start sends it: names sanitized, Off slots without a name.
+[[nodiscard]] game::SetupGame setupGameOf(const game::SetupGame &form);
 
 struct UiState {
   Screen screen{Screen::Title};
   Tab tab{Tab::Stations};
   Modal modal{Modal::None};
   std::size_t player{0}; // the player the Gameplay screens show (a human slot)
-  SetupForm setup{newSetupForm()};
+  game::SetupGame setup{newSetupForm()}; // openNewGame draws a new seed
 
   // Selections.
   std::size_t station{0}; // an index into game.state().stations

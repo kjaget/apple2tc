@@ -151,7 +151,7 @@ CommandCheck Game::openShuttles(const OpenShuttles &command) {
     using eos::model::PlayerType;
     if (!state.play.shuttles || state.players[command.player].type() != PlayerType::kHuman)
       return refused();
-    state.players[command.player].set_type(PlayerType::kHumanBeforeSettlement);
+    state.players[command.player].set_type(PlayerType::kHumanOpenedShuttles);
     activities::scheduleShuttleFlights(state);
     return CommandCheck{};
   });

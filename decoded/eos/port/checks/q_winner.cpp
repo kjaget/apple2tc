@@ -23,7 +23,8 @@ void start(app::GameSession &session, std::size_t mission, std::size_t players) 
   ui.setup.seed = 0;
   fe::setMission(ui, mission);
   for (std::size_t p = 1; p < 4; ++p)
-    fe::setSlotType(ui.setup, p, p < players ? fe::SlotType::Human : fe::SlotType::Off);
+    fe::setSlotType(
+        ui.setup, p, p < players ? eos::game::PlayerKind::kHuman : eos::game::PlayerKind::kEmpty);
   EOS_REQUIRE(session.apply(fe::setupGameOf(ui.setup)).accepted);
 }
 

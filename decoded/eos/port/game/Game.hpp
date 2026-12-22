@@ -43,12 +43,6 @@ struct PlayerSetup {
   PlayerColor color{PlayerColor::kAmber};
 };
 
-struct NewGame {
-  std::size_t mission{};
-  std::uint64_t rng_seed{};
-  std::array<PlayerSetup, 4> players{};
-};
-
 // The three Goodies toggles that change rules: Shuttles ($16), Sponsors ($19)
 // and Ads ($1A). Evidence: scenes-start.md section 33, turn.md 4.3 step 11.
 struct RuleFlags {
@@ -72,7 +66,7 @@ struct SetupGame {
   bool shuttles{};
   bool sponsors{};
   bool ads{};
-  // The port seed of the game's random generator (NewGame::rng_seed, rng.md 5).
+  // The port seed of the game's random generator (rng.md 5).
   std::uint16_t seed{};
   // Testing option (P12 T22): each technology's growth factor is drawn from its own spread.
   // False is the original's rule (turn.md 4.3 step 5).
@@ -306,19 +300,21 @@ class Game {
   Game();
 
   [[nodiscard]] Phase phase() const noexcept { return phase_; }
-  [[nodiscard]] std::size_t mission() const noexcept { return mission_; }
-  [[nodiscard]] std::uint64_t rngSeed() const noexcept { return rng_seed_; }
+  [[nodiscard]] std::size_t mission() const noexcept {
+    return state_.play.mission;
+  }
+  [[nodiscard]] std::uint16_t rngSeed() const noexcept {
+    return state_.play.seed;
+  }
   [[nodiscard]] std::uint8_t winnerBits() const noexcept {
     return state_.play.winners;
   }
-  [[nodiscard]] const std::array<PlayerSetup, 4> &playerSetups() const noexcept {
-    return players_;
-  }
+  // Name, kind and colour of the four slots, built from the state.
+  [[nodiscard]] std::array<PlayerSetup, 4> playerSetups() const;
   [[nodiscard]] const eos::state::GameState &state() const noexcept {
     return state_;
   }
 
-  [[nodiscard]] bool startNewGame(const NewGame &request);
   [[nodiscard]] CommandCheck setupGame(const SetupGame &command);
   [[nodiscard]] CommandCheck placeModule(const PlaceModule &command);
   [[nodiscard]] CommandCheck changeUse(const ChangeUse &command);
@@ -382,8 +378,6 @@ class Game {
       const eos::state::Blob &checkpoint);
 
 private:
-  [[nodiscard]] bool
-  startWithFlags(const NewGame &request, const RuleFlags &flags, bool ownTechnologySpread);
   // The steps every player command shares: it is the player's turn, `change` runs on a
   // copy of the state, and the copy is kept when `change` accepts and the result is valid.
   template <typename Change>
@@ -404,9 +398,6 @@ private:
 
   eos::state::GameState state_{};
   Phase phase_{Phase::kTitle};
-  std::size_t mission_{};
-  std::uint64_t rng_seed_{};
-  std::array<PlayerSetup, 4> players_{};
 };
 
 }  // namespace eos::game

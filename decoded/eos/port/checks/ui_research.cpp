@@ -46,7 +46,7 @@ struct Fixture {
     fe::openNewGame(ui);
     ui.setup.seed = 0;
     fe::setMission(ui, 0);
-    fe::setSlotType(ui.setup, 1, fe::SlotType::Computer);
+    fe::setSlotType(ui.setup, 1, eos::game::PlayerKind::kComputer);
     fe::Intents start;
     start.list.push_back(fe::setupGameOf(ui.setup));
     apply(start);

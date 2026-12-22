@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "../../data/generated/records.hpp"
+#include "../../game/GameConstants.hpp"
 #include "../../game/queries/Texts.hpp"
 #include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
@@ -28,8 +29,8 @@ constexpr ImU32 kColourRgb[4] = {IM_COL32(255, 176, 0, 255), IM_COL32(60, 200, 6
 // The slot may leave Human only while another slot is Human, or the table would have no
 // Human and Start could never be enabled.
 bool mayLeaveHuman(const UiState &ui, std::size_t slot) {
-  for (std::size_t other = 0; other < ui.setup.slots.size(); ++other)
-    if (other != slot && ui.setup.slots[other].type == SlotType::Human)
+  for (std::size_t other = 0; other < ui.setup.players.size(); ++other)
+    if (other != slot && ui.setup.players[other].kind == game::PlayerKind::kHuman)
       return true;
   return false;
 }
@@ -37,7 +38,7 @@ bool mayLeaveHuman(const UiState &ui, std::size_t slot) {
 // Each type and colour is its own item sized to its content, so a hover or click can reach
 // only that item (a full-width Selectable per option overlapped its neighbours).
 void drawSlot(UiState &ui, std::size_t slot) {
-  auto &s = ui.setup.slots[slot];
+  auto &s = ui.setup.players[slot];
   const std::string id = std::to_string(slot + 1);
   ImGui::PushID(static_cast<int>(slot));
   imgui::text("Slot " + id);
@@ -45,16 +46,16 @@ void drawSlot(UiState &ui, std::size_t slot) {
   for (std::size_t t = 0; t < 3; ++t) {
     if (t != 0)
       ImGui::SameLine();
-    const auto type = static_cast<SlotType>(t);
-    const bool allowed = type == SlotType::Human || s.type != SlotType::Human ||
-                         mayLeaveHuman(ui, slot);
-    if (imgui::radio(std::string(kTypeNames[t]) + "##type" + id, s.type == type, allowed) &&
-        s.type != type)
-      setSlotType(ui.setup, slot, type);
+    const auto kind = static_cast<game::PlayerKind>(t);
+    const bool allowed = kind == game::PlayerKind::kHuman || s.kind != game::PlayerKind::kHuman ||
+        mayLeaveHuman(ui, slot);
+    if (imgui::radio(std::string(kTypeNames[t]) + "##type" + id, s.kind == kind, allowed) &&
+        s.kind != kind)
+      setSlotType(ui.setup, slot, kind);
   }
-  if (s.type != SlotType::Off) {
+  if (s.kind != game::PlayerKind::kEmpty) {
     ImGui::Indent(70.0f);
-    char buffer[kNameLimit + 1];
+    char buffer[game::constants::kPlayerNameLength + 1];
     std::strncpy(buffer, s.name.c_str(), sizeof buffer - 1);
     buffer[sizeof buffer - 1] = 0;
     ImGui::SetNextItemWidth(220.0f);

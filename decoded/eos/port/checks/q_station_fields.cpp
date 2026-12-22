@@ -23,11 +23,11 @@ using eos::game::Controller;
 using eos::game::Deliver;
 using eos::game::LaunchCargoliner;
 using eos::game::MoveStation;
-using eos::game::NewGame;
 using eos::game::NewStation;
 using eos::game::PlayerKind;
 using eos::game::PlayerSetup;
 using eos::game::RenameStation;
+using eos::game::SetupGame;
 using eos::model::Megacredits;
 namespace queries = eos::game::queries;
 
@@ -89,16 +89,17 @@ std::uint8_t firstBody(const Controller &controller, std::size_t planet) {
 
 // Two human players, five stations each, several classes.
 Controller script() {
-  NewGame request;
+  SetupGame request;
+  request.shuttles = request.sponsors = request.ads = true;
   request.mission = 2;
-  request.rng_seed = 7;
+  request.seed = 7;
   request.players = {
       PlayerSetup{"A", PlayerKind::kHuman},
       PlayerSetup{"B", PlayerKind::kHuman},
       PlayerSetup{"C", PlayerKind::kComputer},
       PlayerSetup{"D", PlayerKind::kComputer}};
   Controller controller;
-  EOS_REQUIRE(controller.newGame(request));
+  EOS_REQUIRE(controller.process(Command{request}));
   edit(controller, [](auto &state) {
     state.quarter = 5; // the new stations start with a start quarter that is not 0
     for (std::size_t p = 0; p < 2; ++p) {

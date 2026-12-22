@@ -2,6 +2,8 @@
 
 #include <random>
 
+#include "../game/GameConstants.hpp"
+
 namespace eos::frontend {
 
 namespace {
@@ -34,30 +36,31 @@ std::string joinStatus(const std::vector<std::string> &reasons) {
 
 } // namespace
 
-std::string defaultSlotName(std::size_t slot, SlotType type) {
+std::string defaultSlotName(std::size_t slot, game::PlayerKind kind) {
   const auto number = std::to_string(slot + 1);
-  switch (type) {
-  case SlotType::Human:
+  switch (kind) {
+  case game::PlayerKind::kHuman:
     return "Player " + number;
-  case SlotType::Computer:
+  case game::PlayerKind::kComputer:
     return "Apple " + number;
-  case SlotType::Off:
+  case game::PlayerKind::kEmpty:
     break;
   }
   return "New Player";
 }
 
-SetupForm newSetupForm() {
-  SetupForm form;
+game::SetupGame newSetupForm() {
+  game::SetupGame form;
   for (std::size_t s = 0; s < 4; ++s) {
-    form.slots[s].type = s == 0 ? SlotType::Human : SlotType::Off;
-    form.slots[s].name = defaultSlotName(s, form.slots[s].type);
-    form.slots[s].color = static_cast<game::PlayerColor>(s);
+    auto &p = form.players[s];
+    p.kind = s == 0 ? game::PlayerKind::kHuman : game::PlayerKind::kEmpty;
+    p.name = defaultSlotName(s, p.kind);
+    p.color = static_cast<game::PlayerColor>(s);
   }
   return form;
 }
 
-void setMission(SetupForm &form, std::size_t mission) {
+void setMission(game::SetupGame &form, std::size_t mission) {
   form.mission = mission;
   const auto flags = game::missionRuleDefaults(mission);
   form.shuttles = flags.shuttles;
@@ -65,59 +68,38 @@ void setMission(SetupForm &form, std::size_t mission) {
   form.ads = flags.ads;
 }
 
-void setSlotType(SetupForm &form, std::size_t slot, SlotType type) {
-  auto &s = form.slots[slot];
-  if (s.name == defaultSlotName(slot, s.type))
-    s.name = defaultSlotName(slot, type);
-  s.type = type;
+void setSlotType(game::SetupGame &form, std::size_t slot, game::PlayerKind kind) {
+  auto &p = form.players[slot];
+  if (p.name == defaultSlotName(slot, p.kind))
+    p.name = defaultSlotName(slot, kind);
+  p.kind = kind;
 }
 
 std::string sanitizeName(const std::string &name) {
   std::string out;
   for (const char c : name) {
-    if (c >= ' ' && c <= '~' && out.size() < kNameLimit)
+    if (c >= ' ' && c <= '~' && out.size() < game::constants::kPlayerNameLength)
       out.push_back(c);
   }
   return out;
 }
 
-bool setupStartable(const SetupForm &form) {
+bool setupStartable(const game::SetupGame &form) {
   bool human = false;
-  for (const auto &s : form.slots) {
-    if (s.type == SlotType::Off)
+  for (const auto &p : form.players) {
+    if (p.kind == game::PlayerKind::kEmpty)
       continue;
-    if (sanitizeName(s.name).empty())
+    if (sanitizeName(p.name).empty())
       return false;
-    human = human || s.type == SlotType::Human;
+    human = human || p.kind == game::PlayerKind::kHuman;
   }
   return human;
 }
 
-game::SetupGame setupGameOf(const SetupForm &form) {
-  game::SetupGame setup;
-  setup.mission = form.mission;
-  for (std::size_t s = 0; s < 4; ++s) {
-    auto &p = setup.players[s];
-    p.color = form.slots[s].color;
-    switch (form.slots[s].type) {
-    case SlotType::Human:
-      p.kind = game::PlayerKind::kHuman;
-      p.name = sanitizeName(form.slots[s].name);
-      break;
-    case SlotType::Computer:
-      p.kind = game::PlayerKind::kComputer;
-      p.name = sanitizeName(form.slots[s].name);
-      break;
-    case SlotType::Off:
-      p.kind = game::PlayerKind::kEmpty;
-      break;
-    }
-  }
-  setup.shuttles = form.shuttles;
-  setup.sponsors = form.sponsors;
-  setup.ads = form.ads;
-  setup.seed = form.seed;
-  setup.ownTechnologySpread = form.ownTechnologySpread;
+game::SetupGame setupGameOf(const game::SetupGame &form) {
+  game::SetupGame setup = form;
+  for (auto &p : setup.players)
+    p.name = p.kind == game::PlayerKind::kEmpty ? std::string() : sanitizeName(p.name);
   return setup;
 }
 

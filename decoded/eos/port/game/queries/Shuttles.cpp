@@ -38,7 +38,7 @@ std::vector<Flight> flights(const Game &game, std::size_t player) {
 
 bool shuttlesOpened(const Game &game, std::size_t player) {
   return player < game.state().players.size() &&
-      game.state().players[player].type() == eos::model::PlayerType::kHumanBeforeSettlement;
+      game.state().players[player].type() == eos::model::PlayerType::kHumanOpenedShuttles;
 }
 
 std::vector<ReadyStock> readyStock(const Game &game, std::size_t player) {

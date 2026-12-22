@@ -34,7 +34,6 @@ class Controller {
   [[nodiscard]] Game &game() noexcept { return game_; }
   [[nodiscard]] const Game &game() const noexcept { return game_; }
 
-  [[nodiscard]] bool newGame(const NewGame &request);
   [[nodiscard]] CommandCheck process(const Command &command);
   [[nodiscard]] state::SaveResult save() const;
   [[nodiscard]] state::LoadResult load(const state::Blob &checkpoint);

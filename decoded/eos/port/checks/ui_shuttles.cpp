@@ -34,8 +34,8 @@ struct Fixture {
     ui.setup.seed = 0;
     fe::setMission(ui, 0);
     ui.setup.shuttles = true;
-    fe::setSlotType(ui.setup, 1, fe::SlotType::Computer);
-    fe::setSlotType(ui.setup, 2, fe::SlotType::Human);
+    fe::setSlotType(ui.setup, 1, eos::game::PlayerKind::kComputer);
+    fe::setSlotType(ui.setup, 2, eos::game::PlayerKind::kHuman);
     fe::Intents start;
     start.list.push_back(fe::setupGameOf(ui.setup));
     apply(start);

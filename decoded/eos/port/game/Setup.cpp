@@ -128,8 +128,24 @@ RuleFlags missionRuleDefaults(std::size_t mission) {
   return {(low & 0x10U) != 0, (low & 0x02U) != 0, (low & 0x01U) != 0};
 }
 
-bool Game::startNewGame(const NewGame &request) {
-  return startWithFlags(request, {true, true, true}, false);
+namespace {
+
+// The slot as the state stores it; the name ends at the first 0 byte.
+PlayerSetup storedSetup(const eos::state::GameState &state, std::size_t player) {
+  const auto &bytes = state.players[player].name.bytes;
+  return {
+      std::string(bytes.begin(), std::find(bytes.begin(), bytes.end(), 0)),
+      static_cast<PlayerKind>(state.play.kinds[player]),
+      static_cast<PlayerColor>(state.play.colors[player])};
+}
+
+} // namespace
+
+std::array<PlayerSetup, 4> Game::playerSetups() const {
+  std::array<PlayerSetup, 4> setups;
+  for (std::size_t p = 0; p < setups.size(); ++p)
+    setups[p] = storedSetup(state_, p);
+  return setups;
 }
 
 CommandCheck Game::setupGame(const SetupGame &command) {
@@ -137,48 +153,27 @@ CommandCheck Game::setupGame(const SetupGame &command) {
   if (phase_ != Phase::kTitle || command.mission >= 7) {
     return cannot;
   }
-  NewGame request;
-  request.mission = command.mission;
-  request.rng_seed = command.seed;
+  auto players = command.players;
   bool human = false;
-  for (std::size_t p = 0; p < request.players.size(); ++p) {
-    request.players[p] = command.players[p];
-    human = human || command.players[p].kind == PlayerKind::kHuman;
-  }
-  if (!human)
-    return cannot;
-  const bool started = startWithFlags(
-      request, {command.shuttles, command.sponsors, command.ads}, command.ownTechnologySpread);
-  return started ? CommandCheck{} : cannot;
-}
-
-bool Game::startWithFlags(
-    const NewGame &request_in,
-    const RuleFlags &flags,
-    bool ownTechnologySpread) {
-  NewGame request = request_in;
-  for (auto &setup : request.players)
+  for (auto &setup : players) {
+    human = human || setup.kind == PlayerKind::kHuman;
     setup = normalized(std::move(setup));
-  if (request.mission >= eos::data::kGameStates.size() ||
-      !std::all_of(request.players.begin(), request.players.end(), validSetup)) {
-    return false;
   }
+  if (!human || !std::all_of(players.begin(), players.end(), validSetup))
+    return cannot;
   Game candidate = *this;
-  candidate.state_ = eos::state::game_state_from_record(request.mission);
-  candidate.mission_ = request.mission;
-  candidate.rng_seed_ = request.rng_seed;
-  candidate.players_ = request.players;
+  candidate.state_ = eos::state::game_state_from_record(command.mission);
   auto &state = candidate.state_;
   state.play.version = 1;
-  state.play.mission = static_cast<std::uint8_t>(request.mission);
-  state.play.seed = request.rng_seed;
-  state.play.shuttles = flags.shuttles;
-  state.play.sponsors = flags.sponsors;
-  state.play.ads = flags.ads;
-  state.play.own_technology_spread = ownTechnologySpread;
+  state.play.mission = static_cast<std::uint8_t>(command.mission);
+  state.play.seed = command.seed;
+  state.play.shuttles = command.shuttles;
+  state.play.sponsors = command.sponsors;
+  state.play.ads = command.ads;
+  state.play.own_technology_spread = command.ownTechnologySpread;
   state.quarter = 0;
-  for (std::size_t p = 0; p < request.players.size(); ++p) {
-    const auto &setup = request.players[p];
+  for (std::size_t p = 0; p < players.size(); ++p) {
+    const auto &setup = players[p];
     auto &player = state.players[p];
     player.name.bytes.fill(0);
     std::copy(setup.name.begin(), setup.name.end(), player.name.bytes.begin());
@@ -190,16 +185,16 @@ bool Game::startWithFlags(
     state.play.colors[p] = static_cast<std::uint8_t>(setup.color);
   }
   initializeStations(state);
-  seedRandom(state, request.rng_seed);
+  seedRandom(state, command.seed);
   rerollLocationEntries(state);
   drawGrowthFactors(state);
   const bool settled = candidate.runInitialSettlement();
   if (!settled || eos::state::validate(state) != eos::state::StateError::kNone) {
-    return false;
+    return cannot;
   }
   candidate.phase_ = Phase::kPlayerTurn;
   *this = std::move(candidate);
-  return true;
+  return {};
 }
 
 eos::state::SaveResult Game::checkpoint() const {
@@ -215,36 +210,29 @@ eos::state::LoadResult Game::restore(const eos::state::Blob &checkpoint) {
   if (restored.play.version != 1) {
     return {eos::state::StateError::kInvalidEncoding};
   }
-  std::array<PlayerSetup, 4> setups;
-  for (std::size_t p = 0; p < setups.size(); ++p) {
+  for (std::size_t p = 0; p < restored.players.size(); ++p) {
     const auto &bytes = restored.players[p].name.bytes;
     const auto end = std::find(bytes.begin(), bytes.end(), 0);
     if (std::find_if(end, bytes.end(), [](std::uint8_t b) { return b != 0; }) !=
         bytes.end()) {
       return {eos::state::StateError::kInvalidEncoding};
     }
-    setups[p].name.assign(bytes.begin(), end);
     if (restored.play.kinds[p] > 2)
       return {eos::state::StateError::kInvalidEncoding};
-    setups[p].kind = static_cast<PlayerKind>(restored.play.kinds[p]);
-    setups[p].color = static_cast<PlayerColor>(restored.play.colors[p]);
-    if (!validSetup(setups[p])) {
+    const PlayerSetup setup = storedSetup(restored, p);
+    if (!validSetup(setup)) {
       return {eos::state::StateError::kInvalidEncoding};
     }
     const auto type = eos::model::raw(restored.players[p].type());
     using eos::model::PlayerType;
-    if ((setups[p].kind == PlayerKind::kHuman && type != eos::model::raw(PlayerType::kHuman) &&
-         type != eos::model::raw(PlayerType::kHumanBeforeSettlement)) ||
-        (setups[p].kind == PlayerKind::kComputer &&
-         type != eos::model::raw(PlayerType::kComputer)) ||
-        (setups[p].kind == PlayerKind::kEmpty && type != eos::model::raw(PlayerType::kEmpty))) {
+    if ((setup.kind == PlayerKind::kHuman && type != eos::model::raw(PlayerType::kHuman) &&
+         type != eos::model::raw(PlayerType::kHumanOpenedShuttles)) ||
+        (setup.kind == PlayerKind::kComputer && type != eos::model::raw(PlayerType::kComputer)) ||
+        (setup.kind == PlayerKind::kEmpty && type != eos::model::raw(PlayerType::kEmpty))) {
       return {eos::state::StateError::kInvalidEncoding};
     }
   }
   state_ = std::move(restored);
-  mission_ = state_.play.mission;
-  rng_seed_ = state_.play.seed;
-  players_ = std::move(setups);
   phase_ = state_.play.ended ? Phase::kMissionEnd : Phase::kPlayerTurn;
   return result;
 }

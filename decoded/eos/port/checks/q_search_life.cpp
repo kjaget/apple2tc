@@ -17,7 +17,7 @@ constexpr std::size_t kSearchLife = 6;
 // Observed: a replay of eos_menu_6 with a probe on the generator ($A9C5). The first of
 // the 120 draws of $EE06 is call 459, so 458 draws precede it; the next call ($6F,
 // $EAE9) sees kAfter. The port's seed is the number of draws before New Game.
-constexpr std::uint64_t kPosition = 458;
+constexpr std::uint16_t kPosition = 458;
 constexpr RngState kBefore{{0x94, 0x69, 0x87, 0xD3, 0xE3}};
 constexpr RngState kAfter{{0xA8, 0x8E, 0x72, 0xBB, 0x5B}};
 constexpr std::uint8_t kGrowthRandom = 0x0C; // $6F in the root state
@@ -121,7 +121,7 @@ void check_new_game_and_save() {
   const char *names[4] = {"Ann", "Bob", "Cy", "Di"};
   for (std::size_t p = 0; p < players.size(); ++p)
     players[p].name = names[p];
-  EOS_REQUIRE(game.startNewGame({kSearchLife, kPosition, players}));
+  EOS_REQUIRE(game.setupGame({kSearchLife, players, true, true, true, kPosition}));
   EOS_REQUIRE(game.state().play.growth_random == kGrowthRandom);
   require_root_entries(game.state());
 

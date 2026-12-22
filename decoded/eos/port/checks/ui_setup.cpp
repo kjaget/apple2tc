@@ -171,8 +171,8 @@ void check_start_and_briefing() {
   r.frame();
   EOS_REQUIRE(r.gui.drawn("Start"));
 
-  setSlotType(r.ui.setup, 1, SlotType::Computer);
-  EOS_REQUIRE(r.ui.setup.slots[1].name == "Apple 2");
+  setSlotType(r.ui.setup, 1, eos::game::PlayerKind::kComputer);
+  EOS_REQUIRE(r.ui.setup.players[1].name == "Apple 2");
   r.frame();
   EOS_REQUIRE(r.click("Start"));
   EOS_REQUIRE(count<game::SetupGame>(r.emitted) == 1);
@@ -226,13 +226,13 @@ void check_start_and_briefing() {
 void check_start_disabled() {
   Rig r;
   openNewGame(r.ui);
-  setSlotType(r.ui.setup, 0, SlotType::Off);
+  setSlotType(r.ui.setup, 0, eos::game::PlayerKind::kEmpty);
   r.frame();
   EOS_REQUIRE(r.gui.drawn("Start"));
   EOS_REQUIRE(!r.gui.click("Start"));
   EOS_REQUIRE(!setupStartable(r.ui.setup));
   // A computer-only table is not startable either.
-  setSlotType(r.ui.setup, 1, SlotType::Computer);
+  setSlotType(r.ui.setup, 1, eos::game::PlayerKind::kComputer);
   r.frame();
   EOS_REQUIRE(!r.gui.click("Start"));
   for (int i = 0; i < 4; ++i)
@@ -291,17 +291,19 @@ void check_player_rows() {
 
   // Turning slot 2 to Computer shows its colours; slots 1, 3 and 4 do not change.
   EOS_REQUIRE(r.click(type("Computer", 2)));
-  EOS_REQUIRE(r.ui.setup.slots[1].type == SlotType::Computer);
-  EOS_REQUIRE(r.ui.setup.slots[0].type == SlotType::Human);
-  EOS_REQUIRE(r.ui.setup.slots[2].type == SlotType::Off && r.ui.setup.slots[3].type == SlotType::Off);
+  EOS_REQUIRE(r.ui.setup.players[1].kind == eos::game::PlayerKind::kComputer);
+  EOS_REQUIRE(r.ui.setup.players[0].kind == eos::game::PlayerKind::kHuman);
+  EOS_REQUIRE(
+      r.ui.setup.players[2].kind == eos::game::PlayerKind::kEmpty &&
+      r.ui.setup.players[3].kind == eos::game::PlayerKind::kEmpty);
   for (const char *c : colours)
     EOS_REQUIRE(r.gui.drawn(colour(c, 2)));
   EOS_REQUIRE(!r.gui.drawn(colour("Amber", 3)));
 
   // Off on slot 2 takes effect and hides its colours, leaving slot 1 as it was.
   EOS_REQUIRE(r.click(type("Off", 2)));
-  EOS_REQUIRE(r.ui.setup.slots[1].type == SlotType::Off);
-  EOS_REQUIRE(r.ui.setup.slots[0].type == SlotType::Human);
+  EOS_REQUIRE(r.ui.setup.players[1].kind == eos::game::PlayerKind::kEmpty);
+  EOS_REQUIRE(r.ui.setup.players[0].kind == eos::game::PlayerKind::kHuman);
   for (const char *c : colours) {
     EOS_REQUIRE(!r.gui.drawn(colour(c, 2)));
     EOS_REQUIRE(r.gui.drawn(colour(c, 1)));
@@ -309,21 +311,21 @@ void check_player_rows() {
 
   // Colour: exactly one per row; a click changes only its own row.
   EOS_REQUIRE(r.click(type("Human", 3)));
-  const auto before1 = r.ui.setup.slots[0].color;
+  const auto before1 = r.ui.setup.players[0].color;
   EOS_REQUIRE(r.click(colour("Cyan", 3)));
-  EOS_REQUIRE(r.ui.setup.slots[2].color == game::PlayerColor::kCyan);
-  EOS_REQUIRE(r.ui.setup.slots[0].color == before1);
+  EOS_REQUIRE(r.ui.setup.players[2].color == game::PlayerColor::kCyan);
+  EOS_REQUIRE(r.ui.setup.players[0].color == before1);
   EOS_REQUIRE(r.click(colour("Green", 3)));
-  EOS_REQUIRE(r.ui.setup.slots[2].color == game::PlayerColor::kGreen);
-  EOS_REQUIRE(r.ui.setup.slots[0].color == before1);
+  EOS_REQUIRE(r.ui.setup.players[2].color == game::PlayerColor::kGreen);
+  EOS_REQUIRE(r.ui.setup.players[0].color == before1);
 
   // Slot 1 is now one of two Humans, so it may be turned Off; the last Human may not.
   EOS_REQUIRE(r.click(type("Off", 1)));
-  EOS_REQUIRE(r.ui.setup.slots[0].type == SlotType::Off);
+  EOS_REQUIRE(r.ui.setup.players[0].kind == eos::game::PlayerKind::kEmpty);
   r.frame();
   EOS_REQUIRE(!r.gui.click(type("Off", 3)));
   EOS_REQUIRE(!r.gui.click(type("Computer", 3)));
-  EOS_REQUIRE(r.ui.setup.slots[2].type == SlotType::Human);
+  EOS_REQUIRE(r.ui.setup.players[2].kind == eos::game::PlayerKind::kHuman);
   EOS_REQUIRE(setupStartable(r.ui.setup));
 }
 
@@ -408,7 +410,7 @@ void check_seed_game() {
     UiState ui;
     openNewGame(ui);
     ui.setup.seed = seed;
-    setSlotType(ui.setup, 1, SlotType::Computer);
+    setSlotType(ui.setup, 1, eos::game::PlayerKind::kComputer);
     Intents out;
     out.list.push_back(setupGameOf(ui.setup));
     const auto outcomes = session.apply(out);

@@ -2,18 +2,6 @@
 
 namespace eos::game {
 
-bool Controller::newGame(const NewGame &request) {
-  if (!game_.startNewGame(request)) {
-    return false;
-  }
-  const auto saved = save();
-  if (!saved) {
-    return false;
-  }
-  restart_checkpoint_ = saved.blob;
-  return true;
-}
-
 CommandCheck Controller::process(const Command &command) {
   auto result = runOne(command);
   if (!result) {

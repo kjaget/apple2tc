@@ -96,15 +96,16 @@ const eos::model::Station &station(const Controller &controller, std::size_t ind
 // A station with Command and Logistics has Class 2, and no advanced class or Cargoliner.
 void check_modular_choices() {
   Controller controller;
-  eos::game::NewGame request;
+  SetupGame request;
+  request.shuttles = request.sponsors = request.ads = true;
   request.mission = 2;
-  request.rng_seed = 0;
+  request.seed = 0;
   request.players = {
       eos::game::PlayerSetup{"A", PlayerKind::kHuman},
       eos::game::PlayerSetup{"B", PlayerKind::kComputer},
       eos::game::PlayerSetup{"C", PlayerKind::kHuman},
       eos::game::PlayerSetup{"D", PlayerKind::kComputer}};
-  EOS_REQUIRE(controller.newGame(request));
+  EOS_REQUIRE(controller.process(Command{request}));
   for (const auto &[module, row, column] :
        {std::array<std::size_t, 3>{0, 4, 4}, std::array<std::size_t, 3>{1, 4, 6}}) {
     eos::game::PlaceModule place;

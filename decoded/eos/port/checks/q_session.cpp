@@ -23,7 +23,7 @@ void start(app::GameSession &session, UiState &ui, std::size_t mission = 0) {
   EOS_REQUIRE(ui.screen == Screen::NewGameSetup);
   ui.setup.seed = 0;
   setMission(ui, mission);
-  setSlotType(ui.setup, 1, SlotType::Computer);
+  setSlotType(ui.setup, 1, eos::game::PlayerKind::kComputer);
   EOS_REQUIRE(setupStartable(ui.setup));
   Intents out;
   out.list.push_back(setupGameOf(ui.setup));
@@ -137,10 +137,12 @@ void check_helpers() {
   EOS_REQUIRE(!ui.setup.shuttles && ui.setup.sponsors && ui.setup.ads);
   setMission(ui, 0);
   EOS_REQUIRE(!ui.setup.shuttles && !ui.setup.sponsors && !ui.setup.ads);
-  EOS_REQUIRE(ui.setup.slots[0].name == "Player 1" && ui.setup.slots[0].type == SlotType::Human);
-  setSlotType(ui.setup, 1, SlotType::Computer);
-  EOS_REQUIRE(ui.setup.slots[1].name == "Apple 2");
-  setSlotType(ui.setup, 0, SlotType::Off);
+  EOS_REQUIRE(
+      ui.setup.players[0].name == "Player 1" &&
+      ui.setup.players[0].kind == eos::game::PlayerKind::kHuman);
+  setSlotType(ui.setup, 1, eos::game::PlayerKind::kComputer);
+  EOS_REQUIRE(ui.setup.players[1].name == "Apple 2");
+  setSlotType(ui.setup, 0, eos::game::PlayerKind::kEmpty);
   EOS_REQUIRE(!setupStartable(ui.setup)); // no Human
 
   // changeUse scopes (D13).

@@ -193,8 +193,7 @@ StateError read_money_array(
 void write_play(Writer &writer, const GameState &state) {
   writer.u8(state.play.version);
   writer.u8(state.play.mission);
-  writer.u32(static_cast<std::uint32_t>(state.play.seed));
-  writer.u32(static_cast<std::uint32_t>(state.play.seed >> 32U));
+  writer.u16(state.play.seed);
   writer.bytes(state.play.kinds);
   writer.bytes(state.play.colors);
   writer.u8(state.play.ended);
@@ -389,12 +388,9 @@ void write_state(Writer &writer, const GameState &state) {
 }
 
 StateError read_play(Reader &reader, GameState &state) {
-  std::uint32_t low{}, high{};
   EOS_READ(reader.u8(state.play.version));
   EOS_READ(reader.u8(state.play.mission));
-  EOS_READ(reader.u32(low));
-  EOS_READ(reader.u32(high));
-  state.play.seed = static_cast<std::uint64_t>(low) | (static_cast<std::uint64_t>(high) << 32U);
+  EOS_READ(reader.u16(state.play.seed));
   EOS_READ(reader.bytes(state.play.kinds));
   EOS_READ(reader.bytes(state.play.colors));
   EOS_READ(reader.u8(state.play.ended));

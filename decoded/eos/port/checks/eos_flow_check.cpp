@@ -15,9 +15,9 @@ namespace {
 
 using eos::game::Command;
 using eos::game::Controller;
-using eos::game::NewGame;
 using eos::game::PlayerKind;
 using eos::game::PlayerSetup;
+using eos::game::SetupGame;
 
 // Each action spells out all operands used by its rule:
 // place player station module row column rotation ready-stock
@@ -139,8 +139,9 @@ bool replay(const std::filesystem::path &path) {
     std::string command;
     fields >> command;
     if (command == "new") {
-      NewGame request;
-      if (started || !(fields >> request.mission >> request.rng_seed))
+      SetupGame request;
+      request.shuttles = request.sponsors = request.ads = true;
+      if (started || !(fields >> request.mission >> request.seed))
         return false;
       fields >> std::ws;
       if (!fields.eof()) return false;
@@ -148,7 +149,7 @@ bool replay(const std::filesystem::path &path) {
                          PlayerSetup{"B", PlayerKind::kComputer},
                          PlayerSetup{"C", PlayerKind::kHuman},
                          PlayerSetup{"D", PlayerKind::kComputer}};
-      if (!controller.newGame(request) || !controller.save()) {
+      if (!controller.process(Command{request}) || !controller.save()) {
         return false;
       }
       started = true;
@@ -273,7 +274,7 @@ bool checkSettlementStatus(std::array<std::size_t, 3> &counts) {
   state.players[0].account.cash = eos::model::Megacredits::from_ticks_unchecked(10000);
   state.players[0].account.savings = eos::model::Megacredits::from_ticks_unchecked(20000);
   state.players[0].account.loans = eos::model::Megacredits::from_ticks_unchecked(30000);
-  state.players[0].player_type = eos::model::raw(eos::model::PlayerType::kHumanBeforeSettlement);
+  state.players[0].player_type = eos::model::raw(eos::model::PlayerType::kHumanOpenedShuttles);
   state.research_tries.fill(3);
   // A class $21 station (research try bit) for step 2; two modules of type 9 in
   // research for steps 9 and 10, linked to technology 0 (weight 100).
@@ -387,15 +388,16 @@ int main(int argc, char **argv) {
     }
   }
 
-  NewGame request;
+  SetupGame request;
+  request.shuttles = request.sponsors = request.ads = true;
   request.players[0] = PlayerSetup{"one", PlayerKind::kHuman};
   request.players[1] = PlayerSetup{"two", PlayerKind::kComputer};
   request.players[2] = PlayerSetup{"three", PlayerKind::kHuman};
   request.players[3] = PlayerSetup{"four", PlayerKind::kComputer};
-  request.rng_seed = 0x1234ULL;
+  request.seed = 0x1234U;
   Controller first;
   Controller second;
-  if (!first.newGame(request) || !second.newGame(request) ||
+  if (!first.process(Command{request}) || !second.process(Command{request}) ||
       first.save().blob != second.save().blob) {
     std::cerr << "deterministic checkpoint mismatch\n";
     return 1;

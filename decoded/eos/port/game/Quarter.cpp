@@ -44,7 +44,7 @@ CommandCheck Game::nextQuarter() {
   std::array<scoring::Score, 4> scores{};
   std::uint32_t best = 0;
   for (std::size_t p = 0; p < 4; ++p) {
-    if (candidate.players_[p].kind == PlayerKind::kEmpty)
+    if (candidate.state_.play.kinds[p] == static_cast<std::uint8_t>(PlayerKind::kEmpty))
       continue; // score stays 0
     scores[p] = {
         candidate.state_.players[p].tech_points(), candidate.state_.players[p].mission_points()};
