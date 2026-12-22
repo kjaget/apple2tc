@@ -615,10 +615,11 @@ Decisions for the user. The default holds unless changed before the start.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 1.
+Updated 2026-12-22, after wave 2.
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
-Next: launch wave 2: T4, T5.
+Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
+Next: launch wave 3: T6, T7 (`$WORK/ram.sh`, then `$WORK/launch.sh 6 7`; their facts files are written). No open questions.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -626,6 +627,9 @@ Next: launch wave 2: T4, T5.
 | T1 | merged | aa25125 | `q_winner` 10 cases (red before the fix), `q_probe_eta` 315 launches. Coordinator fix: the no-points case set mission goals that a load discards, so it proved nothing; it now plays mission 0 (goals 0) and fails without the `best == 0` line |
 | T2 | merged | 3682fad | 1,096 lines out, 120 in. `Research.cpp` and `Standings.cpp` lost the per-level points; Standings shows "--" there |
 | T3 | merged | 9939a63 | Only `pad_1cc`, `charges_2` were missing. Save header 5.0 only. `validate` refuses bad owner, probe target, flight type. Unused `kInvalidModuleCount`, `kNotRepresentable` removed by the coordinator |
+| T4 | merged | af37847 | 11 cases, 0 figures differ from 3.1, the sponsor term included (expenses 140 for 200). `bank-figures.tsv` 825 lines. Two stale notes fixed by the coordinator (d8d00c3) |
+| T5 | merged | 245571d | `IntentKind::kLoadRequested` added; own selections, also reset in `TopBar.cpp`. `q_session`: reason `"host"` is now empty. The dialog error path is not covered by a check. A cleared or unparsable money field keeps the last amount that parsed |
+| T6-T16 | not started | - | |
 
 Worktrees and scratch: `../p13-wt/suite` (kept). `$WORK/facts/t<n>.extra.md` holds the facts per task.
 The host had 30.6-33.5 GB free before the batches (limit 30).
