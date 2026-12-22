@@ -54,9 +54,10 @@ LastQuarterFigures lastQuarter(const eos::state::GameState &state, std::size_t p
   for (std::size_t m = 0; m < types; ++m) {
     const std::int64_t cost = state.module_definitions[m].operating_cost_copy.ticks();
     expenses += record.module_count_prev[m] * cost;
-    // The research count of now with the cost of last quarter.
+    // Differs from the original on purpose (LastQuarter.hpp): it takes the research count of
+    // now, so its refund can exceed the cost (kb/notes/finance.md 4.5).
     if (isSponsored(state, player, m))
-      expenses -= record.research_count(m) * cost;
+      expenses -= record.research_count_prev(m) * cost;
   }
   result.expected = money(expected);
   result.actual = money(actual);

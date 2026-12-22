@@ -1,10 +1,12 @@
 // Last quarter's figures against the original (P13 T6): every case of
 // vectors/bank-figures.tsv (kb/analysis/bank_capture.py, finance.md 4.5), and the loan
-// room as the limit of Make Loan.
+// room as the limit of Make Loan. The port differs on purpose in the sponsor part of the
+// expenses (game/finance/LastQuarter.hpp); those figures have their own values here.
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -164,6 +166,28 @@ std::int64_t figure(const eos::game::Game &game, const Row &row) {
   return 0;
 }
 
+// A figure where the port differs on purpose from the original: it takes the sponsor part of
+// the expenses from the modules in research last quarter, not now (kb/notes/finance.md 4.5).
+struct Difference {
+  const char *test;
+  const char *name;
+  std::int64_t value; // the port's
+};
+
+constexpr Difference kDifferences[] = {
+    // First: 3 in research now, 2 last quarter.
+    {"sponsored", "expenses", 160},
+    {"sponsored", "profit", 19040},
+    {"sponsored", "this_quarter_cash", 21040},
+    {"sponsored", "loan_limit", 3808},
+    {"sponsored", "loan_room", 3608},
+    {"sponsored", "total_cash", 9608},
+    // Second: 5 in research now, none last quarter; the original's expenses are below 0.
+    {"refund-over", "expenses", 40},
+    {"refund-over", "profit", -40},
+    {"refund-over", "this_quarter_cash", 1960},
+};
+
 Controller start(const Case &test) {
   SetupGame setup;
   setup.mission = 0;
@@ -196,9 +220,10 @@ eos::game::Bank borrow(std::uint32_t amount) {
 
 int main() {
   const auto cases = readCases();
-  EOS_REQUIRE(cases.size() == 11);
+  EOS_REQUIRE(cases.size() == 12);
   std::size_t compared = 0;
   std::size_t differing = 0;
+  std::size_t onPurpose = 0;
   for (const auto &test : cases) {
     auto controller = start(test);
     const auto &game = controller.game();
@@ -207,10 +232,18 @@ int main() {
         continue;
       ++compared;
       const auto value = figure(game, row);
-      if (value != row.value) {
+      auto wanted = row.value;
+      for (const auto &difference : kDifferences) {
+        if (test.name == difference.test && row.name == difference.name) {
+          EOS_REQUIRE(difference.value != row.value);
+          wanted = difference.value;
+          ++onPurpose;
+        }
+      }
+      if (value != wanted) {
         ++differing;
-        std::cout << test.name << ' ' << row.name << ": port " << value << ", original "
-                  << row.value << '\n';
+        std::cout << test.name << ' ' << row.name << ": port " << value << ", expected " << wanted
+                  << ", original " << row.value << '\n';
       }
     }
     const auto before = q::bank(game, 0);
@@ -221,8 +254,25 @@ int main() {
       EOS_REQUIRE(q::bank(game, 0).loans.ticks() == before.loans.ticks() + room);
     }
   }
-  std::cout << cases.size() << " cases, " << compared << " figures, " << differing
-            << " differing\n";
+  std::cout << cases.size() << " cases, " << compared << " figures, " << onPurpose
+            << " different on purpose, " << differing << " differing\n";
+  EOS_REQUIRE(onPurpose == std::size(kDifferences));
   EOS_REQUIRE(differing == 0);
+
+  // The port's own case: 2 sponsored modules owned last quarter, none of them in research
+  // then, 5 in research now. The expenses stay at the cost of the 2.
+  const Case own{
+      "own-refund-over",
+      {{"in", "cash", 0, 5000},
+       {"in", "last_quarter_cash", 0, 2000},
+       {"in", "savings", 0, 1000},
+       {"in", "loans", 0, 200},
+       {"in", "count_prev", 9, 2},
+       {"in", "research_now", 9, 5},
+       {"in", "op_last", 9, 20},
+       {"in", "sponsored", 9, 1}}};
+  const auto controller = start(own);
+  EOS_REQUIRE(figure(controller.game(), {"out", "expenses", 0, 0}) == 40);
+  EOS_REQUIRE(figure(controller.game(), {"out", "loan_limit", 0, 0}) == 500);
   return 0;
 }

@@ -64,6 +64,8 @@ CASES = [
     # Technology 0 lists modules 10 and 9 (+$3C-$3D of $6200 in m00).
     ('sponsored', money(), {9: module(10, 2, 3000, 80, 3)}, {}, {0: 0}),
     ('last-module', money(), {27: module(3, 1, 5000, 75)}, {}, {}),
+    # More in research now than owned last quarter: the sponsor part passes the cost.
+    ('refund-over', money(), {9: module(2, 0, 0, 0, 5)}, {}, {0: 0}),
 ]
 
 # name -> (offset of module 0 in the player record, stride, width, modules)
@@ -182,6 +184,9 @@ def main():
         peek, seen = capture(args, name, *pokes)
         inputs = read_inputs(peek, pokes[3])
         outputs = {(key, None): peek(0xD0E0 + 4 * i, 4) for i, key in enumerate(OUT)}
+        # $D0E8 is signed: the sponsor part may pass the cost.
+        if outputs['expenses', None] >= 1 << 31:
+            outputs['expenses', None] -= 1 << 32
         # $D0EC holds the absolute value; $DE44 is the label item, $3B Profit or $3C Loss.
         label = peek(0xDE44, 1)
         if label not in (0x3B, 0x3C):

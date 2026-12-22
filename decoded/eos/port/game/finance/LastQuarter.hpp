@@ -8,7 +8,13 @@
 
 // Last quarter's figures as the original computes them on each draw of the bank screen
 // ($DEF6, $D374, op 59 $DA2D/$D75B; kb/notes/finance.md 4.5, observed:
-// checks/vectors/bank-figures.tsv; the Loss side of expenses below zero is not captured).
+// checks/vectors/bank-figures.tsv).
+//
+// The port differs on purpose in one place: the sponsor part of expenses. The original takes
+// off the sponsored modules in research now, with no clamp, so the refund can exceed the cost:
+// expenses then wrap below zero, the profit grows and so may the loan limit. The port takes off
+// those in research last quarter, the quarter whose cost it is. The original's behaviour is
+// recorded in kb/notes/finance.md 4.5.
 namespace eos::game::finance {
 
 inline constexpr std::size_t kFirstFigureModule = 9;
@@ -27,7 +33,7 @@ struct LastQuarterFigures {
   eos::model::Megacredits expected{}; // sum of expect ($D0E0)
   eos::model::Megacredits actual{}; // sum of receive ($D0E4)
   // Every module of last quarter at last quarter's cost, less the sponsored modules in
-  // research now ($D0E8). Signed: the subtraction may pass zero.
+  // research then (not now, as in the original's $D0E8; see above).
   eos::model::MegacreditDelta expenses{};
   eos::model::MegacreditDelta profit{}; // actual - expenses ($D0EC)
   eos::model::Megacredits thisQuarterCash{}; // last quarter cash + profit, at least 0

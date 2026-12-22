@@ -117,9 +117,29 @@ made positive on a loss). Then:
 * total cash `$D0FC` = cash (`$F012`) + savings (`$F01A`) + loan room.
 
 Settles: **HF3** (the limit depends on last quarter's income; it never goes
-below 50.0 credits). `observed`: `analysis/bank_capture.py`, 11 cases, 0
-differing figures (`port/checks/vectors/bank-figures.tsv`); case `sponsored`
-shows the sponsor part.
+below 50.0 credits). `observed`: `analysis/bank_capture.py`, 12 cases, 0
+differing figures (`port/checks/vectors/bank-figures.tsv`); cases `sponsored`
+and `refund-over` show the sponsor part.
+
+The sponsor part can exceed the cost: it has no clamp, and `$D0E8` wraps below
+zero (`observed`, module 9, operating cost 20 ticks, all its modules
+sponsored):
+
+| Case | Owned last quarter | In research now | `$D0E8` | Profit | Loan limit |
+| --- | --- | --- | --- | --- | --- |
+| `refund-over` | 2 | 5 | 4294967236 (-60) | 60 | 500 |
+| `refund-over-big` | 1 | 200 | 4294963316 (-3980) | 3980 | 796 instead of 500 |
+
+The Income Summary then prints "Operating Expenses 1677715.6". Command:
+`python3 /home/ubuntu/eos/p13-work/o1/run.py --a2 <a2run> --images <EOS_Crack>
+--states <root states> --work <dir> --out <file>` (a scratch script outside the
+repository that runs its own cases through `analysis/bank_capture.py`;
+`refund-over` is also a case of `bank_capture.py`).
+
+The port deliberately differs here (user decision 2026-12-22): it subtracts
+`research_prev[m] x op_last(m)`, so the refund never exceeds the cost
+(`port/game/finance/LastQuarter.cpp`, `port/checks/q_bank_figures.cpp`). The
+cash at the quarter end (`settlement/Upkeep.cpp`) is not affected.
 
 4.6 **Trade cash (6C).** Draw: amount `$E020` = 0, `$E004` = `$6C`. Up/Dn: step
 as in 4.3 on `$E020`; negative becomes 0; refused if `$F012 - candidate` is
