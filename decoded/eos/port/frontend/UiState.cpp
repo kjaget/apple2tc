@@ -118,6 +118,7 @@ void resetMoneyEntries(UiState &ui) {
   ui.pay = MoneyEntry();
   ui.borrow = MoneyEntry();
   ui.tradeCash = MoneyEntry();
+  ui.price = {};
 }
 
 bool shuttlesTabShown(const game::Game &game) {

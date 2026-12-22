@@ -208,14 +208,15 @@ constexpr float kMoneyFieldWidth = 90.0f;
 constexpr ImU32 kErrorColour = IM_COL32(255, 90, 90, 255);
 } // namespace
 
-void moneyInput(const std::string &label, frontend::MoneyEntry &entry) {
+void moneyInput(const std::string &label, frontend::MoneyEntry &entry, bool showLabel) {
   char buf[32];
   std::snprintf(buf, sizeof buf, "%s", entry.text().c_str());
   ImGui::SetNextItemWidth(kMoneyFieldWidth);
   // While the field is active ImGui shows its own copy of the text, so what is typed stays
   // as typed ("12." is not reformatted) and the entry follows every edit.
+  const std::string shown = showLabel ? label : "##" + label;
   ImGui::InputText(
-      label.c_str(),
+      shown.c_str(),
       buf,
       sizeof buf,
       ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_AutoSelectAll);

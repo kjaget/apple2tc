@@ -27,7 +27,7 @@ namespace {
 
 namespace q = eos::game::queries;
 
-// The Charging buttons. One tick is 0.1 mcr, so 1.0 mcr is 10 ticks.
+// The step buttons of the Price column. One tick is 0.1 mcr, so 1.0 mcr is 10 ticks.
 struct ChargeStep {
   const char *caption;
   bool increase;
@@ -87,18 +87,48 @@ void optionalMoney(const std::optional<eos::model::Megacredits> &value) {
     imgui::notPorted("");
 }
 
-// The Charging column: four steps for one module type. Labels carry the module id
-// and the step so each button is unique to the headless harness.
-void drawCharging(std::size_t player, const q::CommerceRow &row, bool playerTurn, Intents &out) {
-  for (std::size_t step = 0; step < std::size(kChargeSteps); ++step) {
-    const auto &s = kChargeSteps[step];
-    if (step > 0)
-      ImGui::SameLine(0.0f, 4.0f);
-    const std::string label = std::string(s.caption) + "##charge" + std::to_string(row.id) +
-        (s.increase ? "+" : "-") + std::to_string(s.ticks);
-    if (imgui::button(label, playerTurn))
-      out.list.push_back(setCharge(player, row.id, s.increase, s.ticks));
+// The Price column: a field for the charge and four steps for one module type. Labels carry
+// the module id (and the step) so each widget is unique to the headless harness. A typed
+// price is sent once the field has lost the input (Enter, or a click anywhere else); a click
+// on a step button takes the input first, so the step counts from the typed price.
+void drawPrice(UiState &ui, const q::CommerceRow &row, bool playerTurn, Intents &out) {
+  auto &entry = ui.price[row.id - eos::model::Player::kFirstCommerceType];
+  if (!playerTurn)
+    entry = PriceEntry();
+  entry.show(row.charge);
+
+  const std::string label = "Price##" + std::to_string(row.id);
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  ImGui::PushID(static_cast<int>(row.id));
+  ImGui::BeginDisabled(!playerTurn);
+  // The column header names the field, so no label is drawn beside it.
+  imgui::moneyInput(label, entry, false);
+  ImGui::EndDisabled();
+  const auto view = entry.judge(game::CommandCheck{});
+  if (view.red)
+    imgui::markBadField(label, at);
+  if (view.valid && entry.edited() && !entry.active()) {
+    if (const auto command = chargeTo(ui.player, row.id, row.charge, entry.amount()))
+      out.list.push_back(*command);
+    entry.sent();
   }
+
+  // Off while the field holds a text that is not a price: no step works on a price the
+  // field does not show.
+  const bool stepsOn = playerTurn && (!entry.edited() || view.valid);
+  for (const auto &s : kChargeSteps) {
+    ImGui::SameLine(0.0f, 4.0f);
+    const std::string step = std::string(s.caption) + "##charge" + std::to_string(row.id) +
+        (s.increase ? "+" : "-") + std::to_string(s.ticks);
+    if (imgui::button(step, stepsOn))
+      out.list.push_back(setCharge(ui.player, row.id, s.increase, s.ticks));
+  }
+  if (view.red) {
+    ImGui::PushTextWrapPos(0.0f);
+    imgui::errorText(view.message);
+    ImGui::PopTextWrapPos();
+  }
+  ImGui::PopID();
 }
 
 void drawCommerceTable(
@@ -107,11 +137,15 @@ void drawCommerceTable(
     const std::vector<q::CommerceRow> &rows,
     bool playerTurn,
     const ActivityFocus &focus) {
+  // An edited field can carry a message, which makes its row taller than the others; the
+  // table's clipper assumes rows of one height.
+  bool allRows = false;
+  for (const auto &entry : ui.price)
+    allRows = allRows || entry.edited();
   const auto setupColumns = [] {
     ImGui::TableSetupColumn("In Commerce");
     ImGui::TableSetupColumn("% Use (last qtr)");
-    ImGui::TableSetupColumn("Price");
-    ImGui::TableSetupColumn("Charging", ImGuiTableColumnFlags_WidthFixed, 240.0f);
+    ImGui::TableSetupColumn("Price", ImGuiTableColumnFlags_WidthFixed, 250.0f);
     ImGui::TableSetupColumn("Charged (last qtr)");
     ImGui::TableSetupColumn("To Operate");
     ImGui::TableSetupColumn("Total Op");
@@ -128,26 +162,24 @@ void drawCommerceTable(
     else
       imgui::notPorted("");
     ImGui::TableSetColumnIndex(3);
-    imgui::text(money(row.charge));
+    drawPrice(ui, row, playerTurn, out);
     ImGui::TableSetColumnIndex(4);
-    drawCharging(ui.player, row, playerTurn, out);
-    ImGui::TableSetColumnIndex(5);
     ImGui::TextUnformatted(money(row.chargedLast).c_str());
-    ImGui::TableSetColumnIndex(6);
+    ImGui::TableSetColumnIndex(5);
     ImGui::TextUnformatted(money(row.opCostEach).c_str());
-    ImGui::TableSetColumnIndex(7);
+    ImGui::TableSetColumnIndex(6);
     ImGui::TextUnformatted(money(row.totalOp).c_str());
-    ImGui::TableSetColumnIndex(8);
+    ImGui::TableSetColumnIndex(7);
     optionalMoney(row.expect);
-    ImGui::TableSetColumnIndex(9);
+    ImGui::TableSetColumnIndex(8);
     optionalMoney(row.receive);
-    ImGui::TableSetColumnIndex(10);
+    ImGui::TableSetColumnIndex(9);
     if (row.profit)
       ImGui::TextUnformatted(delta(*row.profit).c_str());
     else
       imgui::notPorted("");
   };
-  drawModuleTable("##commerceTable", 11, ui, rows, focus, setupColumns, drawCells);
+  drawModuleTable("##commerceTable", 10, ui, rows, focus, setupColumns, drawCells, allRows);
 }
 
 // The detail of the selected activity and, when Ads are on, the Advertise panel.

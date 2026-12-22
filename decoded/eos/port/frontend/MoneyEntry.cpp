@@ -10,6 +10,9 @@ namespace eos::frontend {
 namespace {
 
 constexpr const char *kFormText = "Use one decimal place, like 12.5";
+constexpr const char *kTooLargeText = "The amount is too large.";
+constexpr const char *kNoPriceText = "Enter a price.";
+constexpr std::int64_t kLargest = std::numeric_limits<std::uint32_t>::max();
 // Larger whole parts stop growing: far above every amount of the game.
 constexpr std::int64_t kWholeCap = 100000000000LL;
 
@@ -74,7 +77,6 @@ eos::model::Megacredits MoneyEntry::amount() const {
   std::int64_t ticks = 0;
   if (!amountTicks(text_, ticks))
     ticks = 0;
-  constexpr std::int64_t kLargest = std::numeric_limits<std::uint32_t>::max();
   return eos::model::Megacredits::from_ticks_unchecked(
       static_cast<std::uint32_t>(std::min(ticks, kLargest)));
 }
@@ -82,6 +84,12 @@ eos::model::Megacredits MoneyEntry::amount() const {
 void MoneyEntry::type(const std::string &text) {
   text_ = text;
   edited_ = true;
+}
+
+void MoneyEntry::show(eos::model::Megacredits value) {
+  good_ = formatMoney(value.ticks());
+  if (!edited_ && !active_)
+    text_ = good_;
 }
 
 void MoneyEntry::preset(eos::model::Megacredits value) {
@@ -98,15 +106,26 @@ MoneyEntry::View MoneyEntry::judge(const game::CommandCheck &answer) {
   View view;
   std::int64_t ticks = 0;
   const bool isAmount = amountTicks(text_, ticks);
-  const bool unfinished = endsInPoint(text_) || (isAmount && ticks == 0);
-  view.valid = isAmount && ticks != 0 && answer.allowed;
+  const bool price = kind_ == Kind::kPrice;
+  // No amount yet: an empty text, and 0 except for a price.
+  const bool none = isAmount && (price ? text_.empty() : ticks == 0);
+  const bool tooLarge = price && isAmount && ticks > kLargest;
+  const bool unfinished = endsInPoint(text_) || none;
+  view.valid = isAmount && !none && !tooLarge && answer.allowed;
   if (view.valid) {
-    good_ = text_;
+    if (!price)
+      good_ = text_; // a price field goes back to the value of show()
     return view;
   }
   view.red = edited_ && !(unfinished && active_);
-  if (view.red)
-    view.message = isAmount ? answer.reason : kFormText;
+  if (view.red) {
+    if (!isAmount)
+      view.message = kFormText;
+    else if (tooLarge)
+      view.message = kTooLargeText;
+    else
+      view.message = price && none ? kNoPriceText : answer.reason;
+  }
   return view;
 }
 

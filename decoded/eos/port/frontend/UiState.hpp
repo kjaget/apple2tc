@@ -9,6 +9,7 @@
 
 #include "../app/GameSession.hpp"
 #include "../game/Game.hpp"
+#include "../game/GameConstants.hpp"
 #include "../game/construction/Construction.hpp"
 #include "../game/queries/TopBar.hpp"
 #include "Intents.hpp"
@@ -62,6 +63,12 @@ void setSlotType(game::SetupGame &form, std::size_t slot, game::PlayerKind kind)
 
 // The form as Start sends it: names sanitized, Off slots without a name.
 [[nodiscard]] game::SetupGame setupGameOf(const game::SetupGame &form);
+
+// The price field of one commerce module.
+class PriceEntry : public MoneyEntry {
+public:
+  PriceEntry() noexcept : MoneyEntry(Kind::kPrice) {}
+};
 
 struct UiState {
   Screen screen{Screen::Title};
@@ -123,6 +130,8 @@ struct UiState {
   MoneyEntry pay;
   MoneyEntry borrow;
   MoneyEntry tradeCash;
+  // Commerce: one price field per module id, from Player::kFirstCommerceType.
+  std::array<PriceEntry, game::constants::kCommerceTypeCount> price;
 
   std::string status; // the bottom bar
   bool gridFocused{false};
@@ -134,7 +143,7 @@ struct UiState {
 
 void setMission(UiState &ui, std::size_t mission);
 
-// Puts the five money fields back to new ones, so no typed or bad text reaches another
+// Puts the money and price fields back to new ones, so no typed or bad text reaches another
 // game or player.
 void resetMoneyEntries(UiState &ui);
 

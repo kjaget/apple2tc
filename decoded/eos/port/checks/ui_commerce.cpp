@@ -10,9 +10,10 @@
 #include "../frontend/Format.hpp"
 #include "../frontend/Intents.hpp"
 #include "../frontend/UiState.hpp"
+#include "../frontend/host/Frame.hpp"
 #include "../frontend/imgui/Headless.hpp"
-#include "../frontend/screens/Commerce.hpp"
 #include "../frontend/screens/ActivityFocus.hpp"
+#include "../frontend/screens/Commerce.hpp"
 #include "../game/queries/Activities.hpp"
 #include "../game/queries/Advertising.hpp"
 #include "../game/queries/Commerce.hpp"
@@ -42,6 +43,8 @@ struct Fixture {
   eos::app::GameSession session;
   fe::UiState ui;
   eos::imgui::Headless headless;
+  std::vector<fe::Intent> sent; // every intent of every frame
+  bool wholeFrame = false; // draw the whole front end, not the Commerce screen alone
 
   // A game from SetupGame: mission 0, slot 1 Human, slot 2 Computer, Ads as given.
   Fixture(bool ads, int height) : headless(1280, height) {
@@ -73,7 +76,13 @@ struct Fixture {
   // One frame of the Commerce screen; its intents are applied.
   void frame() {
     fe::Intents out;
-    headless.frame([&] { fe::drawCommerce(game(), ui, out); });
+    headless.frame([&] {
+      if (wholeFrame)
+        fe::host::drawFrame(game(), ui, out);
+      else
+        fe::drawCommerce(game(), ui, out);
+    });
+    sent.insert(sent.end(), out.list.begin(), out.list.end());
     apply(out);
   }
 
@@ -111,6 +120,53 @@ struct Fixture {
     frames(2);
   }
 
+  // Replaces the text of the focused (or the clicked) price field, without leaving it.
+  void type(std::size_t module, const std::string &text) {
+    EOS_REQUIRE(click("Price##" + std::to_string(module)));
+    ImGui::GetIO().AddInputCharactersUTF8(text.c_str());
+    frames(3);
+    EOS_REQUIRE(field(module) == text);
+  }
+
+  void key(ImGuiKey which) {
+    ImGui::GetIO().AddKeyEvent(which, true);
+    frames(2);
+    ImGui::GetIO().AddKeyEvent(which, false);
+    frames(2);
+  }
+
+  // A real press on the widget's place, also when it is off.
+  void press(const std::string &label) {
+    ImVec2 lo;
+    ImVec2 hi;
+    EOS_REQUIRE(headless.bounds(label, lo, hi));
+    clickEmpty((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
+  }
+
+  // Leaves a field by a press on empty space.
+  void blur() {
+    clickEmpty(1270.0f, 400.0f);
+  }
+
+  const std::string &field(std::size_t module) const {
+    return ui.price[module - eos::model::Player::kFirstCommerceType].text();
+  }
+
+  // The SetCharge intents since the last call, as signed steps of one module.
+  std::vector<std::pair<std::size_t, std::int64_t>> steps() {
+    std::vector<std::pair<std::size_t, std::int64_t>> out;
+    for (const auto &intent : sent) {
+      const auto *command = std::get_if<eos::game::Command>(&intent);
+      EOS_REQUIRE(command != nullptr);
+      const auto *charge = std::get_if<eos::game::SetCharge>(command);
+      EOS_REQUIRE(charge != nullptr);
+      const auto ticks = static_cast<std::int64_t>(charge->amount.ticks());
+      out.emplace_back(charge->module, charge->increase ? ticks : -ticks);
+    }
+    sent.clear();
+    return out;
+  }
+
   // Changes the state and reloads it, as ui_stations.cpp does.
   template <typename Change>
   void edit(Change change) {
@@ -137,9 +193,223 @@ std::int64_t commerceCharge(const eos::game::Game &game, std::size_t module) {
   return -1;
 }
 
+using Steps = std::vector<std::pair<std::size_t, std::int64_t>>;
+
+std::string shownMoney(std::int64_t ticks) {
+  return fe::money(
+      eos::model::Megacredits::from_ticks_unchecked(static_cast<std::uint32_t>(ticks)));
+}
+
+// The charge in the game and the text of the field are both `ticks`.
+bool priceIs(const Fixture &f, std::size_t module, std::int64_t ticks) {
+  return commerceCharge(f.game(), module) == ticks && f.field(module) == shownMoney(ticks);
+}
+
+std::string plus(std::size_t module) {
+  return "+1.0##charge" + std::to_string(module) + "+10";
+}
+
+std::string minusTenth(std::size_t module) {
+  return "-0.1##charge" + std::to_string(module) + "-1";
+}
+
+// Makes the charge of `module` (player 0) `ticks`.
+void setStartCharge(Fixture &f, std::size_t module, std::uint32_t ticks) {
+  f.edit([&](auto &state) {
+    state.players[0].charge[module - eos::model::Player::kFirstCommerceType] =
+        eos::model::Megacredits::from_ticks_unchecked(ticks);
+  });
+}
+
+// The typed price of the Price column (P13 T21). Modules 9 (Solar Collector, first row) and
+// 11 (second row).
+void checkPriceField() {
+  Fixture f(false, 720);
+  setStartCharge(f, 9, 30);
+  setStartCharge(f, 11, 30);
+  EOS_REQUIRE(priceIs(f, 9, 30) && f.headless.drawn("Price##9"));
+  f.sent.clear();
+
+  // Enter sends once; a later loss of focus sends nothing. Nothing is sent at a key.
+  f.type(9, "5.0");
+  EOS_REQUIRE(f.steps().empty() && commerceCharge(f.game(), 9) == 30);
+  f.key(ImGuiKey_Enter);
+  EOS_REQUIRE((f.steps() == Steps{{9, 20}}) && priceIs(f, 9, 50));
+  f.blur();
+  EOS_REQUIRE(f.steps().empty() && priceIs(f, 9, 50));
+
+  // Loss of focus sends.
+  f.type(9, "4.5");
+  f.blur();
+  EOS_REQUIRE((f.steps() == Steps{{9, -5}}) && priceIs(f, 9, 45));
+
+  // 0 is a price.
+  f.type(9, "0");
+  f.blur();
+  EOS_REQUIRE((f.steps() == Steps{{9, -45}}) && priceIs(f, 9, 0));
+  EOS_REQUIRE(!f.headless.drawn("Price##9##bad"));
+
+  // Not editing: each of the four buttons changes the price shown.
+  setStartCharge(f, 9, 30);
+  const std::pair<const char *, std::int64_t> buttons[] = {
+      {"+1.0##charge9+10", 10},
+      {"+0.1##charge9+1", 1},
+      {"-0.1##charge9-1", -1},
+      {"-1.0##charge9-10", -10}};
+  std::int64_t now = 30;
+  for (const auto &[label, step] : buttons) {
+    EOS_REQUIRE(f.click(label));
+    now += step;
+    EOS_REQUIRE((f.steps() == Steps{{9, step}}) && priceIs(f, 9, now));
+  }
+
+  // A typed price not yet sent, then a step: the step counts from the typed price.
+  f.type(9, "5.0");
+  EOS_REQUIRE(f.click(plus(9)));
+  EOS_REQUIRE((f.steps() == Steps{{9, 20}, {9, 10}}) && priceIs(f, 9, 60));
+  f.type(9, "5.0");
+  EOS_REQUIRE(f.click(minusTenth(9)));
+  EOS_REQUIRE((f.steps() == Steps{{9, -10}, {9, -1}}) && priceIs(f, 9, 49));
+
+  // The same with the button down and up queued before one frame. (ImGui hands them to two
+  // frames; with that trickling off it sees no click at all.)
+  f.type(9, "2.0");
+  {
+    ImGuiIO &io = ImGui::GetIO();
+    ImVec2 lo, hi;
+    EOS_REQUIRE(f.headless.bounds(plus(9), lo, hi));
+    io.AddMousePosEvent((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
+    f.frames(2);
+    EOS_REQUIRE(f.steps().empty());
+    io.AddMouseButtonEvent(0, true);
+    io.AddMouseButtonEvent(0, false);
+    f.frames(4);
+  }
+  EOS_REQUIRE((f.steps() == Steps{{9, -29}, {9, 10}}) && priceIs(f, 9, 30));
+
+  // A bad text: red with its message, nothing sent, the row's buttons off, other rows work.
+  f.type(9, "1.25");
+  EOS_REQUIRE(f.headless.drawn("Price##9##bad"));
+  EOS_REQUIRE(f.headless.drawn("Use one decimal place, like 12.5"));
+  for (const char *label :
+       {"-1.0##charge9-10", "-0.1##charge9-1", "+0.1##charge9+1", "+1.0##charge9+10"})
+    EOS_REQUIRE(!f.headless.click(label));
+  f.press(plus(9));
+  EOS_REQUIRE(f.steps().empty() && commerceCharge(f.game(), 9) == 30 && f.field(9) == "1.25");
+  EOS_REQUIRE(f.headless.drawn("Price##9##bad"));
+  EOS_REQUIRE(f.headless.drawn("Use one decimal place, like 12.5"));
+  EOS_REQUIRE(f.click(plus(11)));
+  EOS_REQUIRE((f.steps() == Steps{{11, 10}}) && priceIs(f, 11, 40));
+  // Its correction.
+  f.type(9, "1.5");
+  f.blur();
+  EOS_REQUIRE((f.steps() == Steps{{9, -15}}) && priceIs(f, 9, 15));
+  EOS_REQUIRE(!f.headless.drawn("Price##9##bad"));
+  EOS_REQUIRE(!f.headless.drawn("Use one decimal place, like 12.5"));
+
+  // Too large is bad, and unfinished turns the buttons off.
+  f.type(9, "999999999999");
+  EOS_REQUIRE(f.headless.drawn("The amount is too large."));
+  f.key(ImGuiKey_Escape);
+  EOS_REQUIRE(f.steps().empty() && priceIs(f, 9, 15));
+  f.type(9, "7.");
+  EOS_REQUIRE(!f.headless.click(plus(9)));
+  f.press(plus(9));
+  EOS_REQUIRE(f.steps().empty() && commerceCharge(f.game(), 9) == 15 && f.field(9) == "7.");
+  EOS_REQUIRE(f.headless.drawn("Price##9##bad"));
+
+  // Esc restores the charge now; only the step counts after it.
+  f.type(9, "9.0");
+  f.key(ImGuiKey_Escape);
+  EOS_REQUIRE(f.steps().empty() && priceIs(f, 9, 15));
+  EOS_REQUIRE(!f.headless.drawn("Price##9##bad"));
+  EOS_REQUIRE(f.click(plus(9)));
+  EOS_REQUIRE((f.steps() == Steps{{9, 10}}) && priceIs(f, 9, 25));
+
+  // The typed price equals the charge: nothing sent, then a step works. Focus in and out
+  // without typing sends nothing.
+  f.type(9, "2.5");
+  f.blur();
+  EOS_REQUIRE(f.steps().empty() && priceIs(f, 9, 25));
+  EOS_REQUIRE(f.click(plus(9)));
+  EOS_REQUIRE((f.steps() == Steps{{9, 10}}) && priceIs(f, 9, 35));
+  EOS_REQUIRE(f.click("Price##9"));
+  f.blur();
+  EOS_REQUIRE(f.steps().empty() && priceIs(f, 9, 35));
+
+  // A typed price in one row and a button of another row, below and above.
+  f.type(9, "5.0");
+  EOS_REQUIRE(f.click(plus(11)));
+  EOS_REQUIRE(priceIs(f, 9, 50) && priceIs(f, 11, 50));
+  EOS_REQUIRE(f.steps().size() == 2);
+  f.type(11, "7.0");
+  EOS_REQUIRE(f.click(plus(9)));
+  EOS_REQUIRE(priceIs(f, 9, 60) && priceIs(f, 11, 70));
+  EOS_REQUIRE(f.steps().size() == 2);
+
+  // A change of player, a new game or a load empties the fields.
+  f.type(9, "1.25");
+  f.blur();
+  EOS_REQUIRE(f.field(9) == "1.25");
+  fe::resetMoneyEntries(f.ui);
+  f.frame();
+  EOS_REQUIRE(priceIs(f, 9, 60) && !f.headless.drawn("Price##9##bad"));
+
+  // The typed price is sent when the user leaves by a click on a tab or on Next Quarter.
+  f.wholeFrame = true;
+  f.frames(2);
+  f.sent.clear();
+  f.type(9, "3.0");
+  EOS_REQUIRE(f.click("Research"));
+  EOS_REQUIRE(f.ui.tab == fe::Tab::Research);
+  EOS_REQUIRE((f.steps() == Steps{{9, -30}}) && commerceCharge(f.game(), 9) == 30);
+  f.ui.tab = fe::Tab::Commerce;
+  f.frames(2);
+  f.type(9, "4.0");
+  EOS_REQUIRE(f.click("Next Quarter"));
+  EOS_REQUIRE(f.ui.modal == fe::Modal::ConfirmQuarter);
+  EOS_REQUIRE((f.steps() == Steps{{9, 10}}) && priceIs(f, 9, 40));
+}
+
+// A field edited and then scrolled out of view still sends.
+void checkScrolledField() {
+  Fixture f(false, 420);
+  setStartCharge(f, 9, 30);
+  f.sent.clear();
+  f.type(9, "5.0");
+  f.scrollTable(300.0f, 170.0f);
+  f.blur();
+  EOS_REQUIRE((f.steps() == Steps{{9, 20}}) && commerceCharge(f.game(), 9) == 50);
+}
+
+// After the mission's end it is not the player's turn: field and buttons do nothing.
+void checkNotPlayersTurn() {
+  Fixture f(false, 720);
+  for (int i = 0; i < 60 && f.game().phase() != eos::game::Phase::kMissionEnd; ++i) {
+    fe::Intents next;
+    next.list.push_back(fe::nextQuarter());
+    f.apply(next);
+  }
+  EOS_REQUIRE(f.game().phase() == eos::game::Phase::kMissionEnd);
+  f.ui.modal = fe::Modal::None;
+  f.ui.tab = fe::Tab::Commerce;
+  f.frames(2);
+  const std::int64_t charge = commerceCharge(f.game(), 9);
+  EOS_REQUIRE(priceIs(f, 9, charge));
+  EOS_REQUIRE(f.click("Price##9"));
+  ImGui::GetIO().AddInputCharactersUTF8("5");
+  f.frames(3);
+  EOS_REQUIRE(!f.headless.click(plus(9)));
+  f.press(plus(9));
+  EOS_REQUIRE(f.steps().empty() && priceIs(f, 9, charge));
+}
+
 } // namespace
 
 int main() {
+  checkPriceField();
+  checkScrolledField();
+  checkNotPlayersTurn();
   // Ads on: the ten start rows, the Advertise panel.
   {
     Fixture f(true, 720);
@@ -176,8 +446,10 @@ int main() {
       EOS_REQUIRE(hi.x - lo.x >= widest);
     }
     // The Price column shows the charge now.
-    for (const auto &row : q::commerceRows(f.game(), 0))
-      EOS_REQUIRE(f.headless.drawn(eos::frontend::money(row.charge)));
+    for (const auto &row : q::commerceRows(f.game(), 0)) {
+      EOS_REQUIRE(f.headless.drawn("Price##" + std::to_string(row.id)));
+      EOS_REQUIRE(f.field(row.id) == eos::frontend::money(row.charge));
+    }
     EOS_REQUIRE(f.headless.drawn("Type of Ad"));
     EOS_REQUIRE(f.headless.drawn("Advertise"));
 

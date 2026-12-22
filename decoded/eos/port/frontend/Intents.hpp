@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -180,6 +181,20 @@ loadShuttle(std::size_t player, std::size_t flight, std::size_t module) {
 setCharge(std::size_t player, std::size_t moduleType, bool increase, std::uint32_t stepTicks) {
   return game::Command{game::SetCharge{
       player, moduleType, increase, eos::model::Megacredits::from_ticks_unchecked(stepTicks)}};
+}
+
+// The charge command that takes the charge `now` to the typed price; none when they are
+// equal. The game judges the step.
+[[nodiscard]] inline std::optional<game::Command> chargeTo(
+    std::size_t player,
+    std::size_t moduleType,
+    eos::model::Megacredits now,
+    eos::model::Megacredits typed) {
+  if (typed == now)
+    return std::nullopt;
+  const bool increase = typed > now;
+  const std::uint32_t step = increase ? typed.ticks() - now.ticks() : now.ticks() - typed.ticks();
+  return setCharge(player, moduleType, increase, step);
 }
 
 // goal 0 Enhancements, 1 Breakthroughs.

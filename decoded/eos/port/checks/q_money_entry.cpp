@@ -110,5 +110,37 @@ int main() {
   EOS_REQUIRE(neutral(view(preset)));
   preset.preset(Megacredits{});
   EOS_REQUIRE(neutral(view(preset)));
+
+  // A price field: 0 is good.
+  for (const char *text : {"0", "0.0", "12.5"}) {
+    MoneyEntry price(MoneyEntry::Kind::kPrice);
+    price.type(text);
+    EOS_REQUIRE(price.judge({}).valid);
+  }
+  // No price yet: neutral while active, then red.
+  MoneyEntry empty(MoneyEntry::Kind::kPrice);
+  empty.setActive(true);
+  empty.type("");
+  EOS_REQUIRE(neutral(empty.judge({})));
+  empty.setActive(false);
+  EOS_REQUIRE(red(empty.judge({}), "Enter a price."));
+  // Above the largest Megacredits: bad at once, not cut to the largest.
+  MoneyEntry large(MoneyEntry::Kind::kPrice);
+  large.setActive(true);
+  large.type("429496729.5");
+  EOS_REQUIRE(large.judge({}).valid && large.amount().ticks() == 4294967295u);
+  large.type("429496729.6");
+  EOS_REQUIRE(red(large.judge({}), "The amount is too large."));
+
+  // show(): an untouched field follows the value, an edited one keeps its text, and Esc
+  // goes back to the value shown last.
+  MoneyEntry shown(MoneyEntry::Kind::kPrice);
+  shown.show(Megacredits::from_ticks_unchecked(30));
+  EOS_REQUIRE(shown.text() == "3.0" && !shown.edited());
+  shown.type("5");
+  shown.show(Megacredits::from_ticks_unchecked(40));
+  EOS_REQUIRE(shown.text() == "5" && shown.edited() && shown.judge({}).valid);
+  shown.restore();
+  EOS_REQUIRE(shown.text() == "4.0" && !shown.edited());
   return 0;
 }

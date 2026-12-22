@@ -31,7 +31,7 @@ and where.
    updates after a turn. A bad amount in a money field (two decimals, a minus sign, more than
    the limit) gets a red outline and a red message beside the row, and its button is greyed;
    the text stays until you change it, and Esc brings back the last good amount.
-9. F3 Commerce: the Advertise action updates the screen and the balance.
+9. F3 Commerce: the Advertise action updates the screen and the balance. A price typed in the Price column applies on Enter or on a click elsewhere; the four buttons beside it step it; a bad price is red.
 10. F4 Research: research projects can be chosen and the progress updates.
 11. F5 Probes: the launch modal opens, lists the probe options, and launches a
     probe.

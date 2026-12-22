@@ -28,7 +28,8 @@ std::string moduleNames(const game::Game &game, const game::queries::ActivityInf
 
 // The table of module types above the activity grid. The first column, "Module", selects
 // and highlights rows. `columns` counts it; `setupColumns` sets up the others and
-// `drawCells(row)` fills them. Row has `id` and `name`.
+// `drawCells(row)` fills them. Row has `id` and `name`. `allRows` submits the rows out of
+// view too, for a table whose rows differ in height.
 template <typename Row, typename SetupColumns, typename DrawCells>
 void drawModuleTable(
     const char *tableId,
@@ -37,7 +38,8 @@ void drawModuleTable(
     const std::vector<Row> &rows,
     const ActivityFocus &focus,
     const SetupColumns &setupColumns,
-    const DrawCells &drawCells) {
+    const DrawCells &drawCells,
+    bool allRows = false) {
   // The table is left of the activity detail; room is kept under it for the activity grid
   // (4 rows) and its caption.
   constexpr float kTableWidth = 960.0f;
@@ -62,6 +64,8 @@ void drawModuleTable(
   // Rows out of view are not submitted.
   ImGuiListClipper clipper;
   clipper.Begin(static_cast<int>(rows.size()));
+  if (allRows)
+    clipper.IncludeItemsByIndex(0, static_cast<int>(rows.size()));
   while (clipper.Step()) {
     for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
       const auto &row = rows[static_cast<std::size_t>(i)];
