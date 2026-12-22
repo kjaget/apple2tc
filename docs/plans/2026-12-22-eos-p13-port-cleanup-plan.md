@@ -615,12 +615,13 @@ Decisions for the user. The default holds unless changed before the start.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 3.
+Updated 2026-12-22, after wave 4.
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
 Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
 Wave 3 (T6, T7) merged at d516ad1, suite Success!, 8 port checks. All bugs of the review are fixed.
-Next: launch wave 4: T8, T9 (`$WORK/ram.sh`, then `$WORK/launch.sh 8 9`; their facts files are written). No open questions.
+Wave 4 (T8, T9) merged at be13b97, suite Success!, 8 port checks, replay line unchanged.
+Next: get the answer to Q1, write it into T10 (and 3.4), then launch wave 5: T10 alone (`$WORK/ram.sh`, `$WORK/launch.sh 10`; `$WORK/facts/t10.extra.md` is written).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -632,7 +633,29 @@ Next: launch wave 4: T8, T9 (`$WORK/ram.sh`, then `$WORK/launch.sh 8 9`; their f
 | T5 | merged | 245571d | `IntentKind::kLoadRequested` added; own selections, also reset in `TopBar.cpp`. `q_session`: reason `"host"` is now empty. The dialog error path is not covered by a check. A cleared or unparsable money field keeps the last amount that parsed |
 | T6 | merged | 530fbef | `game/finance/LastQuarter.{hpp,cpp}`. `q_bank_figures`: 11 cases, 92 figures (every `out` row), 0 differ. New game: limit 50.0, all figures 0. Expenses are signed (below 0 if the sponsor part exceeds the rest: not captured, hypothesis) |
 | T7 | merged | d516ad1 | `frontend/imgui/Layout.{hpp,cpp}`. Pages also close a modal whose screen is gone (uses `imgui_internal.h`); only a scratch probe covers that (`$WORK/t7/probe.cpp`), no committed check. `eos-modern` built, window not run |
-| T8-T16 | not started | - | |
+| T8 | merged | fa5ea76, dde084c, a4f9739 | `q_refusals` 83 texts. `Game::commit` now runs `validate` for every player command. `game/commands/Common.hpp` holds the shared parts. Coordinator follow-up be13b97: clang-format of the split files, two stale comments |
+| T9 | merged | 1d1538f | Commerce 279 to 217, Research 226 to 131, Standings 273 to 251, Encyclopedia 283 to 273 lines. `Megacredits::format` (not in the task's file list) now writes thousands separators, so money input fields and the "To buy, you need" text show "1,234.5"; `parseMoney` skips commas. In the search a space means and, a comma means or. `q_session` and `q_winner` link `eos-frontend`. No check asserts "B 07" in Standings |
+| T10 | not started: Q1 | - | |
+| T11-T16 | not started | - | |
 
 Worktrees and scratch: `../p13-wt/suite` (kept). `$WORK/facts/t<n>.extra.md` holds the facts per task.
 The host had 30.6-33.5 GB free before the batches (limit 30).
+
+`run-checks.sh` does not print the replay line; run `eos-settle-replay --vectors decoded/eos/port/checks/vectors` in `../p13-wt/suite` after each suite.
+
+### Q1: may T10 replace the generic refusal text by the specific reason?
+
+What happened: T8 wrote `checks/q_refusals.cpp` (83 texts). It pins "The game refused this action." (`kGeneric`) as the status
+text of 26 refusals: new, shift, class, deliver, move, rename and cargoliner commands, advertise, shuttles, trades, probe,
+load, charge, goal, two bank cases and every refused placement. The game knows the specific reason for many of them: for
+a placement the same check also pins the tooltip ("Not enough cash", "Technology level not reached"). Section 3.4
+says `GameSession` passes the command's reason on, so these texts would change. T10 step 3 says "No text changes" and its
+check says `q_refusals.cpp` has no diff. Both cannot hold.
+Evidence: `decoded/eos/port/checks/q_refusals.cpp` lines 104-147 and 194-206; `decoded/eos/port/app/GameSession.cpp`
+`reasonFor` (drops the reason and returns `kGenericReason`); section 3.4; T10 steps 1-3.
+Options: a) the status line shows the specific reason where the game has one. In `q_refusals` only `kGeneric` values may change,
+each listed in the report; every other text stays. b) No text changes: the commands return their reason, but `GameSession` keeps
+a list of commands whose reason it hides, against 3.4, and the player goes on seeing the generic text.
+Recommendation: a). It is the purpose of T10, removes the special cases from `GameSession`, and helps the player. T11-T16 do not
+depend on the texts.
+Answer:
