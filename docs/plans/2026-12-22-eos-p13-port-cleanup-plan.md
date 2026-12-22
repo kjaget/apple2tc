@@ -781,7 +781,13 @@ field; column names and positions, if a check has them. Nothing else. The colour
    directory list (`services/` gone, `game/commands/`, `Layout`); the layer greps still print what they say.
 2. Stale comments: `Game.hpp` (the `Advertise` comment above `OpenShuttles`), `queries/Stations.hpp` (Free Form slots:
    follow the code), `Headless.hpp` `clickStage_`. Then `grep -rniE "not ported|T18|minor [0-9]|LegalAction"` in
-   `$PORT/{game,state,app,frontend}`: fix a comment that no longer holds, list the rest.
+   `$PORT/{game,state,app,frontend}`: fix a comment that no longer holds, list the rest. "not ported" is also the
+   tooltip of `imgui::notPorted`, which stays.
+   Added after wave 9b: the option for the technology growth is ticked by default in the New Game form (T20), so it is no "testing option"
+   any more. Call it the "technology growth option" in the comments of `game/Game.hpp` (`ownTechnologySpread`), `state/State.hpp`
+   (`own_technology_spread`), `game/settlement/Settlement.hpp` (above op 55's rule), `game/settlement/Technologies.cpp` (above
+   `technologies`) and the first line of `checks/q_technology_spread.cpp`. In `Game.hpp` say too that the form ticks it and a plain
+   `SetupGame` does not. Comments only: the field names, the defaults and the original's rule for false stay.
 3. `checks.tsv`: the three rows get the P13 commit that settled them. PLAYTEST: lines for a typed amount without
    Enter, the income figures, a modal over a page, a two-player win.
 4. Run T0's counts again and print them beside T0's (in your facts). Run each grep and check of the exit criteria
@@ -800,7 +806,8 @@ field; column names and positions, if a check has them. Nothing else. The colour
   opens the News when there is any, and a load opens none (T19).
 * The New Game form ticks technology growth and `game::SetupGame` does not; `kClassRows` holds no short form; no news sentence has two spaces in a
   row, a space at either end, or one before "." or ")" (T20).
-* Commerce sets a price by typing it, with the bad-value rules of T17; "(last qtr)" is gone from `frontend/`, and both tables have the
+* Commerce sets a price by typing it, with the bad-value rules of T17; a step button clicked while a typed price is not sent yet counts from the
+  typed price; "(last qtr)" is gone from `frontend/`, and both tables have the
   "Last quarter" header (T21).
 * Last quarter's expenses are never below 0: the port's own case in `q_bank_figures` passes, and `finance.md` 4.5 records the
   original's behaviour and the port's difference (T18).
@@ -809,7 +816,9 @@ field; column names and positions, if a check has them. Nothing else. The colour
 * The replay line is unchanged: 13 cases, 212 pairs, 210 match, 55 known (all `kept`), 0 skip, 0 mismatch.
 * `eos-modern` builds in the suite's full build.
 * In `$PORT` (without `build/`, `external/`, `data/generated/`) these are gone: `LegalAction`, `SettlementState`,
-  `pad_1a`, `pad_c8`, `pad_1cc`, `GAM-24`, `SetNextWindowFocus`, `eos-vector-check`, `NewGame` as a type.
+  `pad_1a`, `pad_c8`, `pad_1cc`, `GAM-24`, `SetNextWindowFocus`, `eos-vector-check`, `NewGame` as a type. Allowed: the two reads of
+  `player.pad_1a` and `player.pad_1cc` in `state/State.cpp` and the two in `checks/data_parity.cpp`; they are members of the generated records.
+* No comment in `$PORT` calls the technology growth option a "testing option" (T16).
 * `Turn.cpp` and `SettlementMapping.*` do not exist; the port has fewer lines than at T0 although it has more checks.
 * `bank_capture.py` run twice changes nothing.
 
@@ -849,7 +858,7 @@ Decisions for the user. The default holds unless changed before the start.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 9 (T15, T19, T20).
+Updated 2026-12-22, after wave 9b (T21).
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
 Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
@@ -865,7 +874,9 @@ Wave 8 (T14) merged at 15dc916, suite Success! (`$WORK/wave8-suite.log`), 8 port
 Wave 9 (T15, T19, T20) merged at 1dc07b7, suite Success! (`$WORK/wave9-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
 The user settled the class names: the present names stay (Science Lab, Communications Base, Life Science, Transportation Base, Construction Base).
 The user approved wave 9b (T21) with its details as written, and wave 10 (T16) after it, with a new coordinator.
-Next: wave 9b, T21 (launched; branch `p13-t21`, worktree `../p13-wt/t21`).
+Wave 9b (T21) merged at 1fbe666, suite Success! (`$WORK/wave9b-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
+Next: wave 10, T16 (approved), with a new coordinator. `$WORK/facts/t16.extra.md` is fresh (exit criteria of section 5 and the counts at 1fbe666).
+Check `git status --short decoded/eos/port` and `$WORK/ram.sh` (30 or more), then `$WORK/launch.sh 16`.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -889,7 +900,7 @@ Next: wave 9b, T21 (launched; branch `p13-t21`, worktree `../p13-wt/t21`).
 | T15 | merged | b782d33, 1c51d7c, c05ce5a, dbeb3cd, e7eae85, 1f20114 | No expected value changed. Each step takes `(GameState &, SettlementScratch &, RandomSource &)`. `events::NewsQueue` is the state's news list; `quarterEndTopic` is in `game/events/`; `kGrowthBase`, `kColonyModule`, `kNoSponsor` are in `Settlement.hpp`. New `checks/BlankQuarter.hpp`. The replay now compares the whole state, without the mapping's filter, so it is stricter. Extra gate: 336 games, 9,504 quarters, saved state byte for byte the same as before the task (`$WORK/t15/{harness.cpp,build.sh,base.txt}`; the coordinator ran it again; the 144 early stops are missions that ended). 1f20114 puts back an assertion of `q_technology_spread` that the task had dropped. `drawGrowth` and other comments still say "testing option" |
 | T19 | merged | 7d42100, c1703b7 | `resetMoneyEntries(ui)`: T21 adds the price fields there. `closeBriefing(ui, game)`; `closeTopModal` takes the game. A check that starts a game closes twice: briefing, then news. `ui_balance` picks the player with mouse events left of the News button (combos are not recorded), so it depends on the top bar's layout |
 | T20 | merged | 45ddb73, 393b74c, 5c197ad, 1dc07b7 | `tidyNewsLine` in `queries/News`. Longest class name 133 px; every place it is drawn has room, no width changed. In `q_news` one length went 15 to 14 because a space went. `Game.hpp` still calls `ownTechnologySpread` a "Testing option": T16 may reword it. 1dc07b7 restores the check's own output spacing |
-| T21 | launched | - | |
+| T21 | merged | 2d07405, 1f7343f, 1fbe666 | One expected value changed in `ui_commerce`: the charge is read from the field, not from a text. `MoneyEntry::Kind::kPrice`, `PriceEntry`, `ui.price`, `chargeTo` (`Intents.hpp`), `imgui::groupedHeaders`. A typed price is sent on Enter or loss of focus, then a clicked step counts from it (two intents); bad or unfinished text turns the row's four buttons off. New texts "Enter a price." and "The amount is too large.". Table still 960 px, no name or figure cut. Not seen by any check: colours, the look of the "Last quarter" header and of a row with a message; the window was not run |
 | T16 | not started | - | |
 
 Worktrees and scratch: `../p13-wt/suite` (kept); no other worktree is left.
