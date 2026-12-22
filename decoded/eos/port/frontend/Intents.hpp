@@ -199,6 +199,17 @@ launchProbe(std::size_t player, std::size_t planet, std::size_t body) {
   return detail::action(a);
 }
 
+// Loads one module onto the shuttle flight `flight` (the index in state.vehicles).
+[[nodiscard]] inline game::Command
+loadShuttle(std::size_t player, std::size_t flight, std::size_t module) {
+  game::LegalAction a;
+  a.kind = game::LegalActionKind::kLoadMission;
+  a.player = player;
+  a.subject = flight;
+  a.module = module;
+  return detail::action(a);
+}
+
 // Module type id (9-28 for the charged activities), up or down by `stepTicks`.
 [[nodiscard]] inline game::Command
 setCharge(std::size_t player, std::size_t moduleType, bool increase, std::uint32_t stepTicks) {

@@ -21,18 +21,6 @@ namespace {
 
 namespace q = eos::game::queries;
 
-// A load of one module type onto a shuttle mission (LegalActionKind::kLoadMission:
-// subject = the vehicle record, module = the module type). The Intents helper list of
-// P11 3.5 has no such helper; this builds the same kind of command.
-game::Command loadModule(std::size_t player, std::size_t vehicle, std::size_t module) {
-  game::LegalAction a;
-  a.kind = game::LegalActionKind::kLoadMission;
-  a.player = player;
-  a.subject = vehicle;
-  a.module = module;
-  return game::Command{a};
-}
-
 const q::ModuleInfo *findModule(const std::vector<q::ModuleInfo> &modules, std::size_t id) {
   for (const auto &info : modules) {
     if (info.id == id)
@@ -108,7 +96,7 @@ void drawLoad(
   // The load needs a module and a flight that has not left yet (the same test the game uses).
   const bool flightOk = ui.flight < flights.size() && flights[ui.flight].loadable;
   if (imgui::button("Load Module", selected != nullptr && flightOk)) {
-    add(out, loadModule(ui.player, flights[ui.flight].index, *ui.loadModule));
+    add(out, loadShuttle(ui.player, flights[ui.flight].index, *ui.loadModule));
   }
 }
 
