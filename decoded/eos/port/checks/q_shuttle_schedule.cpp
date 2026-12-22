@@ -202,7 +202,7 @@ void check_command() {
   EOS_REQUIRE(state.vehicles.size() == 16);
   EOS_REQUIRE(std::is_sorted(
       state.vehicles.begin(), state.vehicles.end(), [](const auto &a, const auto &b) {
-        return a.launch_quarter() < b.launch_quarter();
+        return a.launch_quarter < b.launch_quarter;
       }));
 
   // Saved after opening and loaded: no second creation.

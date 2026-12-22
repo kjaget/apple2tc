@@ -178,7 +178,7 @@ void playSeparateCounts(
     bool &differed) {
   auto controller = researchGame(3, seed);
   edit(controller, [](auto &state) {
-    state.players[0].flags_opaque[kSolarCollector - 9] = 2; // goal Breakthroughs
+    state.players[0].research_goal[kSolarCollector - 9] = 2; // goal Breakthroughs
   });
   for (int quarter = 0; quarter < 8; ++quarter) {
     EOS_REQUIRE(controller.process(Command{NextQuarter{}}));

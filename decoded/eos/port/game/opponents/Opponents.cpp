@@ -175,7 +175,7 @@ void setCharges(eos::state::GameState &state, std::size_t player, eos::model::Ra
         mean * state.module_definitions[m].base_charge.ticks() * scale / 100000U;
     const std::size_t entry = m - Player::kFirstCommerceType;
     owner.charges_1[entry] = Megacredits::from_ticks_unchecked(charge);
-    owner.flags_opaque[entry] = (owner.research_count(m) & 0xFFU) < 5 ? 1 : 2; // research goal
+    owner.research_goal[entry] = (owner.research_count(m) & 0xFFU) < 5 ? 1 : 2;
   }
 }
 

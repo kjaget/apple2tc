@@ -169,8 +169,7 @@ bool missionsFromState(
   for (std::size_t i = 0; i < state.vehicles.size(); ++i) {
     const auto &vehicle = state.vehicles[i];
     const auto type = vehicle.definition.value();
-    if (type >= state.vehicle_definitions.size() ||
-        vehicle.opaque.size() < eos::model::VehicleState::kOpaqueSize || vehicle.type() != type ||
+    if (type >= state.vehicle_definitions.size() || vehicle.type != type ||
         vehicle.owner.value() > 8)
       return false;
     const auto slots = state.vehicle_definitions[type].cargo_slots;
@@ -178,32 +177,20 @@ bool missionsFromState(
     auto &mission = out[i];
     mission.occupied = true;
     mission.shuttle_type = type;
-    mission.flight_number = vehicle.flight();
-    mission.launch_quarter = vehicle.launch_quarter();
+    mission.flight_number = vehicle.flight_number;
+    mission.launch_quarter = vehicle.launch_quarter;
     mission.owner = vehicle.owner.value();
     mission.cargo_slots = slots;
-    std::copy_n(
-        vehicle.opaque.begin() + eos::model::VehicleState::kCargoOffset,
-        eos::model::VehicleState::kCargoSlots,
-        mission.cargo.begin());
-    std::copy_n(
-        vehicle.opaque.begin() + eos::model::VehicleState::kCargoOwnerOffset,
-        eos::model::VehicleState::kCargoSlots,
-        mission.cargo_owner.begin());
+    mission.cargo = vehicle.cargo;
+    mission.cargo_owner = vehicle.cargo_owner;
   }
   return true;
 }
 
 void putMission(eos::model::VehicleState &vehicle,
                 const activities::ShuttleMission &mission) {
-  std::copy(
-      mission.cargo.begin(),
-      mission.cargo.end(),
-      vehicle.opaque.begin() + eos::model::VehicleState::kCargoOffset);
-  std::copy(
-      mission.cargo_owner.begin(),
-      mission.cargo_owner.end(),
-      vehicle.opaque.begin() + eos::model::VehicleState::kCargoOwnerOffset);
+  vehicle.cargo = mission.cargo;
+  vehicle.cargo_owner = mission.cargo_owner;
 }
 
 bool technologyAvailable(const GameState &state, std::size_t player,
@@ -332,20 +319,21 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
       for (const auto &probe : state.probes) {
         const auto index = probe.id.value();
         if (index >= probes.size() || probes[index].owner != activities::kFreeRecord ||
-            probe.owner.value() >= 4 || probe.opaque.size() < eos::model::Probe::kOpaqueMinSize)
+            probe.owner.value() >= 4)
           return false;
-        probes[index] = {
-            probe.owner.value(), probe.quarters_to_arrival(), probe.world(), probe.body()};
+        probes[index] = {probe.owner.value(), probe.quarters_to_arrival, probe.world, probe.body};
       }
       const auto result = activities.launch_probe(
           probes, account(player), player_id, static_cast<std::uint8_t>(action.subject),
           static_cast<std::uint8_t>(action.target), action.option);
       if (!result) return false;
       const auto &probe = probes[result.probe_index];
-      state.probes.push_back({eos::model::ProbeId(
-                                  static_cast<std::uint16_t>(result.probe_index)),
-                              eos::model::PlayerId(player_id),
-                              {probe.quarters_left, probe.world, probe.body}});
+      state.probes.push_back(
+          {eos::model::ProbeId(static_cast<std::uint16_t>(result.probe_index)),
+           eos::model::PlayerId(player_id),
+           probe.quarters_left,
+           probe.world,
+           probe.body});
       putAccount(player, result.account);
       return true;
     }
@@ -391,7 +379,7 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
     case LegalActionKind::kSetResearchGoal: {
       if (action.subject < 9 || action.subject > 28)
         return false; // unexplained: GAM-24
-      auto &goal = player.flags_opaque[action.subject - 9];
+      auto &goal = player.research_goal[action.subject - 9];
       const auto before = goal;
       if (activities.set_research_goal(goal, action.option) !=
               activities::ActivityError::kNone ||

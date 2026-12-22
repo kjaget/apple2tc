@@ -29,13 +29,13 @@ void playersTo(const GameState &state, settlement::SettlementState &out) {
     target.mission_points = source.mission_points();
     target.player_type = eos::model::raw(source.type());
     target.empty = source.type() == eos::model::PlayerType::kEmpty;
-    target.research_goal = source.flags_opaque;
+    target.research_goal = source.research_goal;
     target.charge = source.charges_1;
     target.charge_last_quarter = source.charges_2;
     target.use_percent = source.pad_1cc;
     for (std::size_t m = 0; m < target.module_count.size(); ++m) {
       target.module_count[m] = source.module_count(m);
-      target.module_count_prev[m] = source.module_count_prev(m);
+      target.module_count_prev[m] = source.module_count_prev[m];
       target.ready_stock[m] = source.ready_stock(m);
       if (!Player::has_commerce_tables(m))
         continue;
@@ -58,12 +58,12 @@ void playersFrom(GameState &state, const settlement::SettlementState &in) {
     target.set_tech_points(source.tech_points);
     target.set_mission_points(source.mission_points);
     target.set_type(static_cast<eos::model::PlayerType>(source.player_type));
-    target.flags_opaque = source.research_goal;
+    target.research_goal = source.research_goal;
     target.charges_2 = source.charge_last_quarter;
     target.pad_1cc = source.use_percent;
     for (std::size_t m = 0; m < source.module_count.size(); ++m) {
       target.set_module_count(m, source.module_count[m]);
-      target.set_module_count_prev(m, source.module_count_prev[m]);
+      target.module_count_prev[m] = source.module_count_prev[m];
       // Entries 31-39 share their bytes with research entries 0-8, which are not
       // written below.
       target.set_ready_stock(m, source.ready_stock[m]);
@@ -110,28 +110,21 @@ void technologiesFrom(GameState &state, const settlement::SettlementState &in) {
   }
 }
 
-// Probes and missions too short to read are not handed to the settlement and stay.
 void flightsTo(const GameState &state, settlement::SettlementState &out) {
   for (std::size_t i = 0; i < state.probes.size(); ++i) {
     const auto &probe = state.probes[i];
-    if (probe.opaque.size() < eos::model::Probe::kOpaqueMinSize)
-      continue;
     out.probes.push_back(
-        {probe.owner.value(), probe.quarters_to_arrival(), probe.world(), probe.body(), i});
+        {probe.owner.value(), probe.quarters_to_arrival, probe.world, probe.body, i});
   }
   for (std::size_t i = 0; i < state.vehicles.size(); ++i) {
     const auto &vehicle = state.vehicles[i];
-    if (vehicle.opaque.size() < eos::model::VehicleState::kOpaqueSize)
-      continue;
     settlement::ShuttleMissionSettlementState mission;
-    mission.type = vehicle.type();
-    mission.flight = vehicle.flight();
-    mission.launch_quarter = vehicle.launch_quarter();
-    mission.pad_03 = vehicle.opaque[eos::model::VehicleState::kLaunchQuarterOffset + 1];
-    for (std::size_t s = 0; s < mission.cargo.size(); ++s) {
-      mission.cargo[s] = vehicle.cargo(s);
-      mission.cargo_owner[s] = vehicle.cargo_owner(s);
-    }
+    mission.type = vehicle.type;
+    mission.flight = vehicle.flight_number;
+    mission.launch_quarter = vehicle.launch_quarter;
+    mission.pad_03 = vehicle.pad_03;
+    mission.cargo = vehicle.cargo;
+    mission.cargo_owner = vehicle.cargo_owner;
     mission.record = i;
     out.shuttle_missions.push_back(mission);
   }
@@ -139,19 +132,17 @@ void flightsTo(const GameState &state, settlement::SettlementState &out) {
 
 void flightsFrom(GameState &state, const settlement::SettlementState &in) {
   for (const auto &probe : in.probes) {
-    state.probes[probe.record].opaque[eos::model::Probe::kQuartersToArrivalOffset] =
-        probe.quarters_to_arrival;
+    state.probes[probe.record].quarters_to_arrival = probe.quarters_to_arrival;
   }
   // The steps only remove missions, and keep their order.
   std::vector<eos::model::VehicleState> kept;
   auto next = in.shuttle_missions.begin();
   for (std::size_t i = 0; i < state.vehicles.size(); ++i) {
-    auto &vehicle = state.vehicles[i];
     const bool listed = next != in.shuttle_missions.end() && next->record == i;
-    if (listed)
+    if (listed) {
       ++next;
-    if (listed || vehicle.opaque.size() < eos::model::VehicleState::kOpaqueSize)
-      kept.push_back(std::move(vehicle));
+      kept.push_back(std::move(state.vehicles[i]));
+    }
   }
   state.vehicles = std::move(kept);
 }

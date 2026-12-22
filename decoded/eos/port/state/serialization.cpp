@@ -374,7 +374,10 @@ void write_state(Writer &writer, const GameState &state) {
     writer.money(player.cash);
     writer.money(player.last_quarter_cash);
     writer.bytes(player.pad_1a);
-    writer.bytes(player.flags_opaque);
+    for (const auto count : player.module_count_prev)
+      writer.u16(count);
+    writer.bytes(player.pad_c8);
+    writer.bytes(player.research_goal);
     write_money_array(writer, player.charges_1);
   }
   writer.u32(static_cast<std::uint32_t>(state.stations.size()));
@@ -392,13 +395,20 @@ void write_state(Writer &writer, const GameState &state) {
   for (const auto &vehicle : state.vehicles) {
     writer.u8(vehicle.definition.value());
     writer.u8(vehicle.owner.value());
-    writer.bytes(vehicle.opaque);
+    writer.u8(vehicle.type);
+    writer.u8(vehicle.flight_number);
+    writer.u8(vehicle.launch_quarter);
+    writer.u8(vehicle.pad_03);
+    writer.bytes(vehicle.cargo);
+    writer.bytes(vehicle.cargo_owner);
   }
   writer.u32(static_cast<std::uint32_t>(state.probes.size()));
   for (const auto &probe : state.probes) {
     writer.u16(probe.id.value());
     writer.u8(probe.owner.value());
-    writer.bytes(probe.opaque);
+    writer.u8(probe.quarters_to_arrival);
+    writer.u8(probe.world);
+    writer.u8(probe.body);
   }
   writer.u32(static_cast<std::uint32_t>(state.accounts.size()));
   for (const auto &account : state.accounts) {
@@ -475,7 +485,10 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
     EOS_READ(reader.money(player.cash));
     EOS_READ(reader.money(player.last_quarter_cash));
     EOS_READ(reader.bytes(player.pad_1a));
-    EOS_READ(reader.bytes(player.flags_opaque));
+    for (auto &module_count : player.module_count_prev)
+      EOS_READ(reader.u16(module_count));
+    EOS_READ(reader.bytes(player.pad_c8));
+    EOS_READ(reader.bytes(player.research_goal));
     EOS_READ(read_money_array(reader, player.charges_1));
   }
   std::size_t count{};
@@ -510,7 +523,12 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
     EOS_READ(reader.u8(owner));
     vehicle.definition = eos::model::VehicleDefinitionId(definition);
     vehicle.owner = eos::model::PlayerId(owner);
-    EOS_READ(reader.bytes(vehicle.opaque));
+    EOS_READ(reader.u8(vehicle.type));
+    EOS_READ(reader.u8(vehicle.flight_number));
+    EOS_READ(reader.u8(vehicle.launch_quarter));
+    EOS_READ(reader.u8(vehicle.pad_03));
+    EOS_READ(reader.bytes(vehicle.cargo));
+    EOS_READ(reader.bytes(vehicle.cargo_owner));
   }
   EOS_READ(reader.count(count));
   state.probes.resize(count);
@@ -521,7 +539,9 @@ StateError read_state(Reader &reader, GameState &state, std::uint16_t minor) {
     EOS_READ(reader.u8(owner));
     probe.id = eos::model::ProbeId(id);
     probe.owner = eos::model::PlayerId(owner);
-    EOS_READ(reader.bytes(probe.opaque));
+    EOS_READ(reader.u8(probe.quarters_to_arrival));
+    EOS_READ(reader.u8(probe.world));
+    EOS_READ(reader.u8(probe.body));
   }
   EOS_READ(reader.count(count));
   state.accounts.resize(count);

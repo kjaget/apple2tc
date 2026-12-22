@@ -2,6 +2,7 @@
 
 #include "../data/generated/records.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
@@ -224,12 +225,24 @@ GameState game_state_from_record(std::size_t mission_index) {
   }
   for (std::size_t i = 0; i < state.players.size(); ++i) {
     const auto &player = source.players[i];
+    // The record bytes +$1A..+$1B7 hold module_count_prev (big-endian) at +$78.
+    std::array<std::uint8_t, 94> pad_1a{};
+    std::array<std::uint16_t, 40> module_count_prev{};
+    std::array<std::uint8_t, 240> pad_c8{};
+    std::copy_n(player.pad_1a.begin(), pad_1a.size(), pad_1a.begin());
+    for (std::size_t m = 0; m < module_count_prev.size(); ++m)
+      module_count_prev[m] = eos::model::detail::read_be16(player.pad_1a, pad_1a.size() + 2 * m);
+    std::copy_n(player.pad_1a.end() - pad_c8.size(), pad_c8.size(), pad_c8.begin());
     state.players[i] = {
         eos::model::PlayerId(static_cast<std::uint8_t>(i)),
         decode_name(player.name),
         eos::model::Megacredits::from_ticks_unchecked(player.cash_ticks),
         eos::model::Megacredits::from_ticks_unchecked(player.value_18_ticks),
-        player.pad_1a, player.flags_1b8, player.pad_1cc,
+        pad_1a,
+        module_count_prev,
+        pad_c8,
+        player.flags_1b8,
+        player.pad_1cc,
         decode_money_array(player.charges_1_ticks),
         decode_money_array(player.charges_2_ticks)};
   }

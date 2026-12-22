@@ -52,7 +52,7 @@ std::optional<std::uint8_t> flightType(eos::state::GameState &state, std::size_t
 void addFlights(eos::state::GameState &state, std::uint8_t launch, std::size_t count) {
   auto &flights = state.vehicles;
   std::size_t at = 0;
-  while (at < flights.size() && flights[at].launch_quarter() <= launch)
+  while (at < flights.size() && flights[at].launch_quarter <= launch)
     ++at;
   if (flights.size() >= kMissionCapacity)
     return;
@@ -64,23 +64,18 @@ void addFlights(eos::state::GameState &state, std::uint8_t launch, std::size_t c
     auto &counter = state.vehicle_definitions[*type].flight_counter;
     VehicleState flight;
     flight.definition = eos::model::VehicleDefinitionId(*type);
-    flight.opaque.assign(VehicleState::kOpaqueSize, 0);
-    flight.opaque[VehicleState::kTypeOffset] = *type;
-    flight.opaque[VehicleState::kFlightOffset] = counter;
-    flight.opaque[VehicleState::kLaunchQuarterOffset] = launch;
-    std::fill(
-        flight.opaque.begin() + VehicleState::kCargoOffset,
-        flight.opaque.end(),
-        constants::kFreeRecord);
+    flight.type = *type;
+    flight.flight_number = counter;
+    flight.launch_quarter = launch;
+    flight.cargo.fill(constants::kFreeRecord);
+    flight.cargo_owner.fill(constants::kFreeRecord);
     std::uint8_t owner = kEosMission;
     if (state.quarter != 1 && state.random.draw(100) < kOutsidePercent) {
       owner = static_cast<std::uint8_t>(kFirstOutsideUser + state.random.draw(kOutsideUsers));
       std::fill_n(
-          flight.opaque.begin() + VehicleState::kCargoOffset,
-          kOwnedSlots,
-          static_cast<std::uint8_t>(owner + kOutsideCargoBase));
+          flight.cargo.begin(), kOwnedSlots, static_cast<std::uint8_t>(owner + kOutsideCargoBase));
     }
-    flight.opaque[VehicleState::kCargoOwnerOffset] = owner;
+    flight.cargo_owner[0] = owner;
     flight.owner = eos::model::PlayerId(owner);
     counter = static_cast<std::uint8_t>(counter + 1);
     if (counter >= kCounterWrap)

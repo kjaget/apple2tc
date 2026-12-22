@@ -221,8 +221,8 @@ void players(const Io &io, eos::state::GameState &state) {
           base + 0x78 + 2 * m,
           name("module_count_prev") + module,
           rec(0x78 + 2 * m),
-          [&] { return player.module_count_prev(m); },
-          [&](std::uint16_t v) { player.set_module_count_prev(m, v); });
+          [&] { return player.module_count_prev[m]; },
+          [&](std::uint16_t v) { player.module_count_prev[m] = v; });
       // Entries 31-39 lie on research_count entries 0-8, which are not commerce types.
       via<std::uint16_t>(
           io,
@@ -263,7 +263,10 @@ void players(const Io &io, eos::state::GameState &state) {
           [&](std::uint16_t v) { player.set_breakthroughs(m, v); });
       const std::size_t c = m - Player::kFirstCommerceType;
       io.u8(
-          base + 0x1B8 + c, name("research_goal") + module, rec(0x1B8 + c), player.flags_opaque[c]);
+          base + 0x1B8 + c,
+          name("research_goal") + module,
+          rec(0x1B8 + c),
+          player.research_goal[c]);
       io.u8(base + 0x1CC + c, name("use_percent") + module, rec(0x1CC + c), player.pad_1cc[c]);
       io.money(
           base + 0x1E0 + 4 * c, name("charge") + module, rec(0x1E0 + 4 * c), player.charges_1[c]);
@@ -431,23 +434,27 @@ void probe(const Io &io, eos::model::Probe &probe) {
   io.u8(base, indexed("probe", n, "owner"), offset("probe", 0), owner);
   probe.owner = eos::model::PlayerId(owner);
   static const char *const fields[] = {"quarters_to_arrival", "planet", "location"};
-  for (std::size_t i = 0; i < eos::model::Probe::kOpaqueMinSize; ++i)
-    io.u8(base + 1 + i, indexed("probe", n, fields[i]), offset("probe", 1 + i), probe.opaque[i]);
+  std::uint8_t *const values[] = {&probe.quarters_to_arrival, &probe.world, &probe.body};
+  for (std::size_t i = 0; i < std::size(values); ++i)
+    io.u8(base + 1 + i, indexed("probe", n, fields[i]), offset("probe", 1 + i), *values[i]);
 }
+
+constexpr std::size_t kMissionOwners = 4;
 
 // The original record has 16 bytes: owners for cargo slots 0-3 only (+$0C..+$0F).
 void mission(const Io &io, std::size_t n, eos::model::VehicleState &vehicle) {
-  using Vehicle = eos::model::VehicleState;
   const std::size_t base = kMissions + 20 * n;
-  for (std::size_t i = 0; i < Vehicle::kCargoOwnerOffset + 4; ++i) {
-    const char *field = i == 0 ? "type"
-        : i == 1               ? "flight"
-        : i == 2               ? "launch_quarter"
-        : i == 3               ? "pad_03"
-        : i < 12               ? "cargo"
-                               : "cargo_owner";
-    io.u8(base + i, indexed("mission", n, field), offset("mission", i), vehicle.opaque[i]);
-  }
+  const auto field = [&](std::size_t i, const char *what, std::uint8_t &value) {
+    io.u8(base + i, indexed("mission", n, what), offset("mission", i), value);
+  };
+  field(0, "type", vehicle.type);
+  field(1, "flight", vehicle.flight_number);
+  field(2, "launch_quarter", vehicle.launch_quarter);
+  field(3, "pad_03", vehicle.pad_03);
+  for (std::size_t slot = 0; slot < vehicle.cargo.size(); ++slot)
+    field(4 + slot, "cargo", vehicle.cargo[slot]);
+  for (std::size_t slot = 0; slot < kMissionOwners; ++slot)
+    field(12 + slot, "cargo_owner", vehicle.cargo_owner[slot]);
 }
 
 void newsItem(const Io &io, std::size_t k, eos::model::NewsItem &item) {
@@ -528,22 +535,17 @@ Imported importState(const Ram &ram, const Bodies &bodies) {
       continue;
     eos::model::Probe entry;
     entry.id = eos::model::ProbeId(static_cast<std::uint16_t>(n));
-    entry.opaque.assign(eos::model::Probe::kOpaqueMinSize, 0);
     probe(io, entry);
     state.probes.push_back(std::move(entry));
   }
   for (std::size_t n = 0; n < kMissionSlots && ram[kMissions + 20 * n] != kFree; ++n) {
     eos::model::VehicleState entry;
-    entry.opaque.assign(eos::model::VehicleState::kOpaqueSize, 0);
     mission(io, n, entry);
     // Slots 4-7 have no owner in the original record: none.
-    std::fill(
-        entry.opaque.begin() + eos::model::VehicleState::kCargoOwnerOffset + 4,
-        entry.opaque.end(),
-        kFree);
-    entry.definition = eos::model::VehicleDefinitionId(entry.type());
+    std::fill(entry.cargo_owner.begin() + kMissionOwners, entry.cargo_owner.end(), kFree);
+    entry.definition = eos::model::VehicleDefinitionId(entry.type);
     // 0-3 a player, 4 EOS, 5-8 an outside user (activities.md R9).
-    entry.owner = eos::model::PlayerId(entry.cargo_owner(0) <= 8 ? entry.cargo_owner(0) : 0);
+    entry.owner = eos::model::PlayerId(entry.cargo_owner[0] <= 8 ? entry.cargo_owner[0] : 0);
     state.vehicles.push_back(std::move(entry));
   }
   for (std::size_t k = 0;

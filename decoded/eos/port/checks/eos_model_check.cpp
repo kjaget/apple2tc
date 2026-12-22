@@ -243,7 +243,7 @@ void version2_blob_check() {
   state.players[1].cash = Megacredits::from_ticks_unchecked(0x01020304U);
   state.players[1].set_savings(Megacredits::from_ticks_unchecked(0x030A1118U));
   state.players[1].set_tech_points(0x3B42);
-  state.players[1].flags_opaque[3] = 2;
+  state.players[1].research_goal[3] = 2;
   state.players[1].charges_1[4] = Megacredits::from_ticks_unchecked(77);
   state.technologies[0].level_letter_opaque[1] = 'C';
   state.technologies[0].pad_34[1] = 7;
@@ -266,7 +266,7 @@ void version2_blob_check() {
   expect(
       loaded.players[1].cash.ticks() == 0x01020304U &&
           loaded.players[1].savings().ticks() == 0x030A1118U &&
-          loaded.players[1].tech_points() == 0x3B42 && loaded.players[1].flags_opaque[3] == 2 &&
+          loaded.players[1].tech_points() == 0x3B42 && loaded.players[1].research_goal[3] == 2 &&
           loaded.players[1].charges_1[4].ticks() == 77 && loaded.quarter == 5 &&
           loaded.play.seed == 0x1122334455667788ULL,
       "version-2 blob keeps mutable state");
@@ -314,17 +314,18 @@ void accessor_round_trip_check() {
   eos::model::VehicleState vehicle;
   vehicle.definition = eos::model::VehicleDefinitionId(1);
   vehicle.owner = eos::model::PlayerId(4);
-  vehicle.opaque.resize(eos::model::VehicleState::kOpaqueSize);
-  vehicle.opaque[eos::model::VehicleState::kTypeOffset] = 1;
-  vehicle.opaque[eos::model::VehicleState::kFlightOffset] = 0x31;
-  vehicle.opaque[eos::model::VehicleState::kLaunchQuarterOffset] = 0x32;
-  vehicle.opaque[eos::model::VehicleState::kCargoOffset] = 0x34;
-  vehicle.opaque[eos::model::VehicleState::kCargoOwnerOffset] = 0x3C;
+  vehicle.type = 1;
+  vehicle.flight_number = 0x31;
+  vehicle.launch_quarter = 0x32;
+  vehicle.cargo[0] = 0x34;
+  vehicle.cargo_owner[0] = 0x3C;
   original.vehicles.push_back(vehicle);
   eos::model::Probe probe;
   probe.id = eos::model::ProbeId(0);
   probe.owner = eos::model::PlayerId(1);
-  probe.opaque = {5, 6, 7};
+  probe.quarters_to_arrival = 5;
+  probe.world = 6;
+  probe.body = 7;
   original.probes.push_back(probe);
   const auto saved = eos::state::save(original);
   expect(static_cast<bool>(saved), "accessor state saves");
@@ -362,12 +363,11 @@ void accessor_round_trip_check() {
       "v2 blob station cells");
   const auto &v = state.vehicles.at(0);
   expect(
-      v.type() == 1 && v.flight() == 0x31 && v.launch_quarter() == 0x32 && v.cargo(0) == 0x34 &&
-          v.cargo_owner(0) == 0x3C,
+      v.type == 1 && v.flight_number == 0x31 && v.launch_quarter == 0x32 && v.cargo[0] == 0x34 &&
+          v.cargo_owner[0] == 0x3C,
       "v2 blob vehicle record");
   const auto &pr = state.probes.at(0);
-  expect(
-      pr.quarters_to_arrival() == 5 && pr.world() == 6 && pr.body() == 7, "v2 blob probe record");
+  expect(pr.quarters_to_arrival == 5 && pr.world == 6 && pr.body == 7, "v2 blob probe record");
   expect(eos::state::save(state).blob == saved.blob, "v2 blob saves to the same bytes");
 }
 

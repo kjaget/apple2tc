@@ -30,18 +30,16 @@ std::vector<ProbeRow> probes(const Game &game) {
   std::vector<ProbeRow> rows;
   const auto &state = game.state();
   for (const auto &probe : state.probes) {
-    if (probe.opaque.size() < eos::model::Probe::kOpaqueMinSize)
-      continue;
     ProbeRow row;
     row.number = probe.id.value() + std::size_t{1};
     row.owner = probe.owner.value();
-    row.planet = probe.world();
-    row.body = probe.body();
+    row.planet = probe.world;
+    row.body = probe.body;
     if (row.planet < state.planets.size()) {
       row.planetName = nameText(state.planets[row.planet].name.bytes);
       row.bodyName = bodyNameOf(state.planets[row.planet], row.body);
     }
-    row.quartersLeft = probe.quarters_to_arrival();
+    row.quartersLeft = probe.quarters_to_arrival;
     rows.push_back(std::move(row));
   }
   std::sort(rows.begin(), rows.end(), [](const ProbeRow &a, const ProbeRow &b) {

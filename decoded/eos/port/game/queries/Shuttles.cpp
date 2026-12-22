@@ -12,8 +12,7 @@ std::vector<Flight> flights(const Game &game, std::size_t player) {
   for (std::size_t i = 0; i < state.vehicles.size(); ++i) {
     const auto &vehicle = state.vehicles[i];
     const auto type = vehicle.definition.value();
-    if (type >= state.vehicle_definitions.size() ||
-        vehicle.opaque.size() < eos::model::VehicleState::kOpaqueSize)
+    if (type >= state.vehicle_definitions.size())
       continue;
     const auto &definition = state.vehicle_definitions[type];
     // The type's slot count (activities.md R7, $F44E).
@@ -22,16 +21,16 @@ std::vector<Flight> flights(const Game &game, std::size_t player) {
     Flight flight;
     flight.index = i;
     flight.vehicleName = nameText(definition.name.bytes);
-    flight.flight = vehicle.flight();
-    flight.launchDate = dateOf(vehicle.launch_quarter());
+    flight.flight = vehicle.flight_number;
+    flight.launchDate = dateOf(vehicle.launch_quarter);
     for (std::size_t slot = 0; slot < slots; ++slot) {
-      if (vehicle.cargo(slot) == constants::kFreeRecord) {
+      if (vehicle.cargo[slot] == constants::kFreeRecord) {
         ++flight.freeTons;
-      } else if (vehicle.cargo_owner(slot) == player) {
+      } else if (vehicle.cargo_owner[slot] == player) {
         ++flight.ownCargo;
       }
     }
-    flight.loadable = state.play.shuttles && vehicle.launch_quarter() > state.quarter;
+    flight.loadable = state.play.shuttles && vehicle.launch_quarter > state.quarter;
     result.push_back(std::move(flight));
   }
   return result;

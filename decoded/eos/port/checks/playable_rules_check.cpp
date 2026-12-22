@@ -291,10 +291,9 @@ int main() {
   action = {};
   action.kind = LegalActionKind::kSetResearchGoal;
   action.subject = 9;
-  action.option = game.state().players[0].flags_opaque[0] == 1 ? 1 : 0;
+  action.option = game.state().players[0].research_goal[0] == 1 ? 1 : 0;
   require(game.acceptAction(action), "research goal");
-  require(game.state().players[0].flags_opaque[0] == action.option + 1,
-          "goal field");
+  require(game.state().players[0].research_goal[0] == action.option + 1, "goal field");
   action.option = 2;
   rejected(game, action);
 
@@ -304,7 +303,7 @@ int main() {
   action.option = 1;
   require(game.acceptAction(action), "launch probe");
   require(
-      !game.state().probes.empty() && game.state().probes.back().quarters_to_arrival() == 1,
+      !game.state().probes.empty() && game.state().probes.back().quarters_to_arrival == 1,
       "probe field");
   action.subject = 9;
   rejected(game, action);
@@ -368,6 +367,6 @@ int main() {
   require(game.state().random.state() == restored.state().random.state() &&
               game.state().random.state() != before_quarter_rng,
           "deterministic rng advances");
-  require(game.state().probes[0].quarters_to_arrival() == 0, "probe advanced");
+  require(game.state().probes[0].quarters_to_arrival == 0, "probe advanced");
   std::cout << "playable rules: " << checks << " checks passed\n";
 }

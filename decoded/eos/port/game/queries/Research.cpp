@@ -18,7 +18,7 @@ std::vector<ResearchRow> researchRows(const Game &game, std::size_t player) {
     row.count = record.research_count(m);
     row.opCostEach = definition.operating_cost;
     row.totalOp = timesCount(row.opCostEach, row.count);
-    row.goal = record.research_goal(m);
+    row.goal = record.research_goal[m - eos::model::Player::kFirstCommerceType];
     if (eos::model::Player::has_commerce_tables(m)) {
       row.enhancements = record.enhancements(m);
       row.breakthroughs = record.breakthroughs(m);
