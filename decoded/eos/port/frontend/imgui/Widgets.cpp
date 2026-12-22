@@ -48,6 +48,12 @@ bool selectable(const std::string &label, bool selected, ImVec2 size) {
   return pressed;
 }
 
+bool checkbox(const std::string &label, bool &value) {
+  const bool changed = ImGui::Checkbox(label.c_str(), &value);
+  recordLastItem(label, true);
+  return changed;
+}
+
 bool radio(const std::string &label, bool active, bool enabled) {
   if (!enabled)
     ImGui::BeginDisabled();

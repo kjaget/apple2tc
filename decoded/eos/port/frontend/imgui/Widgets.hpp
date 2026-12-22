@@ -22,6 +22,8 @@ void setRecorder(Recorder *recorder);
 bool button(const std::string &label, bool enabled = true, float width = 0.0f);
 // size.x 0 spans the available width (in a table cell that can exceed the column).
 bool selectable(const std::string &label, bool selected, ImVec2 size = ImVec2(0.0f, 0.0f));
+// A check box. Returns true when value changed.
+bool checkbox(const std::string &label, bool &value);
 // One option of a 1-of-N choice: a radio button sized to its label. Returns true when pressed.
 // A disabled option is drawn greyed and is not clickable.
 bool radio(const std::string &label, bool active, bool enabled = true);

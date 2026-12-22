@@ -1,11 +1,10 @@
 #pragma once
 
 #include "../../game/Game.hpp"
-#include "../Intents.hpp"
 #include "../UiState.hpp"
 
 namespace eos::frontend {
 
-void drawEncyclopedia(const game::Game &game, UiState &ui, Intents &out);
+void drawEncyclopedia(const game::Game &game, UiState &ui);
 
 } // namespace eos::frontend

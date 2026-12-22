@@ -11,6 +11,7 @@
 #include "../../game/queries/Shuttles.hpp"
 #include "../Format.hpp"
 #include "../Intents.hpp"
+#include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "imgui.h"
 
@@ -19,11 +20,6 @@ namespace eos::frontend {
 namespace {
 
 namespace q = eos::game::queries;
-
-constexpr float kBarsHeight = 84.0f + 28.0f; // TopBar.cpp: top bar and status line
-constexpr ImGuiWindowFlags kFixedWindow = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-    ImGuiWindowFlags_NoBringToFrontOnFocus;
 
 // A load of one module type onto a shuttle mission (LegalActionKind::kLoadMission:
 // subject = the vehicle record, module = the module type). The Intents helper list of
@@ -135,10 +131,7 @@ void drawShuttles(const game::Game &game, UiState &ui, Intents &out) {
   if (!shuttlesTabShown(game))
     return;
   const ImGuiIO &io = ImGui::GetIO();
-  ImGui::SetNextWindowPos(ImVec2(0.0f, 84.0f));
-  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, io.DisplaySize.y - kBarsHeight));
-  ImGui::Begin("##shuttles", nullptr, kFixedWindow);
-  ImGui::BeginDisabled(ui.modal != Modal::None);
+  imgui::beginPage("##shuttles");
 
   // The first look of the quarter makes flights (activities.md R7). The command is applied
   // after the frame, so this frame still shows the list without them. A tab under a modal
@@ -161,8 +154,7 @@ void drawShuttles(const game::Game &game, UiState &ui, Intents &out) {
   drawLoad(game, ui, out, flights);
   ImGui::EndChild();
 
-  ImGui::EndDisabled();
-  ImGui::End();
+  imgui::endPage();
 }
 
 } // namespace eos::frontend

@@ -15,6 +15,7 @@
 #include "../../game/queries/TopBar.hpp"
 #include "../Format.hpp"
 #include "../Intents.hpp"
+#include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "imgui.h"
 
@@ -23,14 +24,6 @@ namespace eos::frontend {
 namespace {
 
 namespace q = eos::game::queries;
-
-constexpr float kTopBarHeight = 84.0f;
-constexpr float kStatusHeight = 28.0f;
-constexpr ImGuiWindowFlags kPanelFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-    ImGuiWindowFlags_NoBringToFrontOnFocus;
-constexpr ImGuiWindowFlags kModalFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
-    ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings;
 
 // The per-player activity levels, one list per player in standing order.
 using Levels = std::vector<std::vector<q::ActivityInfo>>;
@@ -177,10 +170,7 @@ void drawRanking(std::vector<q::Standing> rows) {
 // The F6 page: part 1 the activity levels, part 2 the mission and the ranking.
 void drawPage(const game::Game &game, const std::vector<q::Standing> &rows) {
   const ImGuiIO &io = ImGui::GetIO();
-  ImGui::SetNextWindowPos(ImVec2(0.0f, kTopBarHeight));
-  ImGui::SetNextWindowSize(
-      ImVec2(io.DisplaySize.x, io.DisplaySize.y - kTopBarHeight - kStatusHeight));
-  ImGui::Begin("##standings", nullptr, kPanelFlags);
+  imgui::beginPage("##standings");
 
   Levels levels;
   for (const auto &row : rows)
@@ -191,7 +181,7 @@ void drawPage(const game::Game &game, const std::vector<q::Standing> &rows) {
   ImGui::Separator();
   drawMission(game);
   drawRanking(rows);
-  ImGui::End();
+  imgui::endPage();
 }
 
 // Modal News, the EOS News screen (op 69, kb/notes/news.md 4): "EOS NEWS" and "Via
@@ -200,18 +190,16 @@ void drawPage(const game::Game &game, const std::vector<q::Standing> &rows) {
 // News is shown after Next Quarter too, where the original leaves its 2-cell slot without
 // it: the port's modal needs a way out.
 void drawNewsModal(const game::Game &game, UiState &ui) {
-  if (ui.modal != Modal::News)
+  if (!imgui::beginModal(
+          "EOS News##news",
+          ImVec2(560.0f, 320.0f),
+          ui.modal == Modal::News,
+          ImGuiWindowFlags_NoTitleBar))
     return;
   const auto labels = q::newsLabels();
   const auto pages = q::newsPages(game);
   if (ui.newsItem >= pages.size())
     ui.newsItem = 0;
-  const ImVec2 display = ImGui::GetIO().DisplaySize;
-  ImGui::SetNextWindowPos(
-      ImVec2(display.x * 0.5f, display.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(560.0f, 320.0f), ImGuiCond_Always);
-  ImGui::SetNextWindowFocus();
-  ImGui::Begin("EOS News##news", nullptr, kModalFlags | ImGuiWindowFlags_NoTitleBar);
   // "EOS NEWS" on the left and "Via Satellite" on the right of one line (news.md 4.2).
   const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
   imgui::heading(labels.title);
@@ -242,19 +230,14 @@ void drawNewsModal(const game::Game &game, UiState &ui) {
   ImGui::SameLine();
   if (imgui::button(labels.exit))
     ui.modal = Modal::None;
-  ImGui::End();
+  imgui::endModal();
 }
 
 // Modal MissionEnd: the winners or "No Winner", Restart mission, Title.
 void drawMissionEndModal(UiState &ui, Intents &out, const std::vector<q::Standing> &rows) {
-  if (ui.modal != Modal::MissionEnd)
+  if (!imgui::beginModal(
+          "Mission End##missionEnd", ImVec2(420.0f, 160.0f), ui.modal == Modal::MissionEnd))
     return;
-  const ImVec2 display = ImGui::GetIO().DisplaySize;
-  ImGui::SetNextWindowPos(
-      ImVec2(display.x * 0.5f, display.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(420.0f, 160.0f), ImGuiCond_Always);
-  ImGui::SetNextWindowFocus();
-  ImGui::Begin("Mission End##missionEnd", nullptr, kModalFlags);
   std::string winners;
   for (const auto &row : rows) {
     if (!row.winner)
@@ -269,7 +252,7 @@ void drawMissionEndModal(UiState &ui, Intents &out, const std::vector<q::Standin
   ImGui::SameLine();
   if (imgui::button("Title"))
     out.list.push_back(BackToTitle{});
-  ImGui::End();
+  imgui::endModal();
 }
 
 } // namespace

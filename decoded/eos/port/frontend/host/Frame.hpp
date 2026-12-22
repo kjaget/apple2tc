@@ -28,12 +28,12 @@ inline void drawFrame(const game::Game &game, UiState &ui, Intents &out) {
     // The top bar handles Esc during gameplay (3.5); the other screens do it here.
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput)
       closeTopModal(ui);
-    drawTitle(game, ui, out);
+    drawTitle(ui, out);
     break;
   case Screen::NewGameSetup:
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput)
       closeTopModal(ui);
-    drawNewGameSetup(game, ui, out);
+    drawNewGameSetup(ui, out);
     break;
   case Screen::Gameplay:
     drawTopBar(game, ui, out);
@@ -62,7 +62,7 @@ inline void drawFrame(const game::Game &game, UiState &ui, Intents &out) {
     // Draws its body on the Standings tab only, but its News and MissionEnd
     // modals on every tab (T14), so it is called every frame.
     drawStandings(game, ui, out);
-    drawEncyclopedia(game, ui, out);
+    drawEncyclopedia(game, ui);
     drawBriefingModal(game, ui);
     break;
   }

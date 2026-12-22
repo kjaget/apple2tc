@@ -1,5 +1,6 @@
 #include "Title.hpp"
 
+#include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "imgui.h"
 
@@ -9,9 +10,6 @@
 namespace eos::frontend {
 
 namespace {
-
-constexpr ImGuiWindowFlags kFullWindow = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
 
 // Width of the widest label plus frame padding: one width for a whole button column.
 float columnWidth(std::initializer_list<const char *> labels) {
@@ -35,32 +33,20 @@ void centeredText(const char *label) {
 } // namespace
 
 void drawOptionsModal(UiState &ui) {
-  if (ui.modal != Modal::Options)
+  if (!imgui::beginModal(
+          "Options - Placeholder", ImVec2(360.0f, 140.0f), ui.modal == Modal::Options))
     return;
-  const ImVec2 display = ImGui::GetIO().DisplaySize;
-  ImGui::SetNextWindowPos(
-      ImVec2(display.x * 0.5f, display.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(360.0f, 140.0f), ImGuiCond_Always);
-  ImGui::SetNextWindowFocus();
-  ImGui::Begin(
-      "Options - Placeholder",
-      nullptr,
-      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-          ImGuiWindowFlags_NoSavedSettings);
   centeredText("There are no options yet.");
   const float width = columnWidth({"Close"});
   centerNext(width);
   if (imgui::button("Close", true, width))
     ui.modal = Modal::None;
-  ImGui::End();
+  imgui::endModal();
 }
 
-void drawTitle(const game::Game &, UiState &ui, Intents &out) {
+void drawTitle(UiState &ui, Intents &out) {
   const ImVec2 display = ImGui::GetIO().DisplaySize;
-  ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-  ImGui::SetNextWindowSize(display);
-  ImGui::Begin("Title", nullptr, kFullWindow);
-  ImGui::BeginDisabled(ui.modal != Modal::None);
+  imgui::beginFullWindow("Title");
   ImGui::SetCursorPosY(display.y * 0.25f);
   ImGui::BeginGroup();
   ImGui::SetWindowFontScale(2.0f);
@@ -84,8 +70,7 @@ void drawTitle(const game::Game &, UiState &ui, Intents &out) {
   if (imgui::button("Quit", true, width))
     out.list.push_back(Quit{});
   ImGui::EndGroup();
-  ImGui::EndDisabled();
-  ImGui::End();
+  imgui::endPage();
   drawOptionsModal(ui);
 }
 

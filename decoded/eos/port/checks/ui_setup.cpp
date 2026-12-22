@@ -33,10 +33,10 @@ struct Rig {
     gui.frame([&] {
       switch (ui.screen) {
       case Screen::Title:
-        drawTitle(session.game(), ui, out);
+        drawTitle(ui, out);
         break;
       case Screen::NewGameSetup:
-        drawNewGameSetup(session.game(), ui, out);
+        drawNewGameSetup(ui, out);
         break;
       case Screen::Gameplay:
         drawBriefingModal(session.game(), ui);
@@ -254,7 +254,7 @@ void check_mission_rules() {
   EOS_REQUIRE(!r.ui.setup.shuttles && !r.ui.setup.sponsors && !r.ui.setup.ads);
 
   // A box the player ticks reaches SetupGame, and the game keeps it.
-  EOS_REQUIRE(r.click("[ ] Shuttles"));
+  EOS_REQUIRE(r.click("Shuttles"));
   EOS_REQUIRE(r.ui.setup.shuttles && !r.ui.setup.ads);
   EOS_REQUIRE(r.click("Start"));
   EOS_REQUIRE(count<game::SetupGame>(r.emitted) == 1);
@@ -338,7 +338,7 @@ void check_testing_box() {
   r.ui.setup.seed = 0;
   r.frame();
   EOS_REQUIRE(r.gui.drawn("For testing (unticked is as in the original)"));
-  EOS_REQUIRE(r.click("[ ] " + label));
+  EOS_REQUIRE(r.click(label));
   EOS_REQUIRE(r.ui.setup.ownTechnologySpread);
   EOS_REQUIRE(r.click("Shuttle!"));
   EOS_REQUIRE(r.ui.setup.mission == 2 && r.ui.setup.ownTechnologySpread);

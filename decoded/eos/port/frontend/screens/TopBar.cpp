@@ -7,6 +7,7 @@
 #include "../../game/queries/Stations.hpp"
 #include "../../game/queries/TopBar.hpp"
 #include "../Format.hpp"
+#include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "imgui.h"
 
@@ -15,12 +16,6 @@ namespace eos::frontend {
 namespace {
 
 namespace q = eos::game::queries;
-
-constexpr float kTopBarHeight = 84.0f;
-constexpr float kStatusHeight = 28.0f;
-constexpr ImGuiWindowFlags kFixedWindow = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-    ImGuiWindowFlags_NoBringToFrontOnFocus;
 
 struct TabEntry {
   Tab tab;
@@ -55,18 +50,9 @@ void handleKeys(const game::Game &game, UiState &ui) {
 // Modal ConfirmQuarter: "End this quarter?" with Yes (ends the turn) and Cancel. Esc
 // closes it as Cancel. Every route to Next Quarter goes through here.
 void drawConfirmQuarterModal(UiState &ui, Intents &out) {
-  if (ui.modal != Modal::ConfirmQuarter)
+  if (!imgui::beginModal(
+          "Confirm##confirmQuarter", ImVec2(300.0f, 110.0f), ui.modal == Modal::ConfirmQuarter))
     return;
-  const ImVec2 display = ImGui::GetIO().DisplaySize;
-  ImGui::SetNextWindowPos(
-      ImVec2(display.x * 0.5f, display.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(300.0f, 110.0f), ImGuiCond_Always);
-  ImGui::SetNextWindowFocus();
-  ImGui::Begin(
-      "Confirm##confirmQuarter",
-      nullptr,
-      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-          ImGuiWindowFlags_NoSavedSettings);
   imgui::text("End this quarter?");
   if (imgui::button("Yes")) {
     ui.modal = Modal::None;
@@ -75,23 +61,14 @@ void drawConfirmQuarterModal(UiState &ui, Intents &out) {
   ImGui::SameLine();
   if (imgui::button("Cancel"))
     ui.modal = Modal::None;
-  ImGui::End();
+  imgui::endModal();
 }
 
 // Modal ConfirmQuit: a quit request during a game (window close, Alt+F4). Esc is Cancel.
 void drawConfirmQuitModal(UiState &ui, Intents &out) {
-  if (ui.modal != Modal::ConfirmQuit)
+  if (!imgui::beginModal(
+          "Confirm##confirmQuit", ImVec2(470.0f, 110.0f), ui.modal == Modal::ConfirmQuit))
     return;
-  const ImVec2 display = ImGui::GetIO().DisplaySize;
-  ImGui::SetNextWindowPos(
-      ImVec2(display.x * 0.5f, display.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(470.0f, 110.0f), ImGuiCond_Always);
-  ImGui::SetNextWindowFocus();
-  ImGui::Begin(
-      "Confirm##confirmQuit",
-      nullptr,
-      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-          ImGuiWindowFlags_NoSavedSettings);
   imgui::text("Quit Earth Orbit Stations?");
   if (imgui::button("Save and Quit")) {
     beginSaveAndQuit(ui);
@@ -103,7 +80,7 @@ void drawConfirmQuitModal(UiState &ui, Intents &out) {
   ImGui::SameLine();
   if (imgui::button("Cancel"))
     closeTopModal(ui);
-  ImGui::End();
+  imgui::endModal();
 }
 
 void drawPlayerSelector(const game::Game &game, UiState &ui, const q::TopBar &bar) {
@@ -140,9 +117,8 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
   handleKeys(game, ui);
 
   ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, kTopBarHeight));
-  ImGui::Begin("##topbar", nullptr, kFixedWindow);
-  ImGui::BeginDisabled(ui.modal != Modal::None);
+  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, imgui::kTopBarHeight));
+  ImGui::Begin("##topbar", nullptr, imgui::kFixedWindowFlags);
 
   imgui::text("Cash " + money(bar.cash) + " mcr (" + delta(bar.cashDelta) + ")");
   ImGui::SameLine(0.0f, 24.0f);
@@ -185,12 +161,11 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("F%d", static_cast<int>(entry.tab) + 1);
   }
-  ImGui::EndDisabled();
   ImGui::End();
 
-  ImGui::SetNextWindowPos(ImVec2(0.0f, io.DisplaySize.y - kStatusHeight));
-  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, kStatusHeight));
-  ImGui::Begin("##statusbar", nullptr, kFixedWindow);
+  ImGui::SetNextWindowPos(ImVec2(0.0f, io.DisplaySize.y - imgui::kStatusBarHeight));
+  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, imgui::kStatusBarHeight));
+  ImGui::Begin("##statusbar", nullptr, imgui::kFixedWindowFlags);
   imgui::text(ui.status.empty() ? std::string(" ") : ui.status);
   ImGui::End();
 

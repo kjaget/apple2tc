@@ -16,6 +16,7 @@
 #include "../../game/queries/Stations.hpp"
 #include "../../game/queries/Texts.hpp"
 #include "../Format.hpp"
+#include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "imgui.h"
 
@@ -244,22 +245,12 @@ void drawTopic(
 
 } // namespace
 
-void drawEncyclopedia(const game::Game &game, UiState &ui, Intents &out) {
-  // The encyclopedia changes no game state, so it submits no intents.
-  (void)out;
-  if (ui.modal != Modal::Encyclopedia)
-    return;
+// The encyclopedia changes no game state, so it submits no intents.
+void drawEncyclopedia(const game::Game &game, UiState &ui) {
   const ImGuiIO &io = ImGui::GetIO();
-  ImGui::SetNextWindowPos(
-      ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
-      ImGuiCond_Always,
-      ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x * 0.70f, io.DisplaySize.y * 0.75f));
-  ImGui::Begin(
-      "Encyclopedia##modal",
-      nullptr,
-      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-          ImGuiWindowFlags_NoSavedSettings);
+  const ImVec2 size(io.DisplaySize.x * 0.70f, io.DisplaySize.y * 0.75f);
+  if (!imgui::beginModal("Encyclopedia##modal", size, ui.modal == Modal::Encyclopedia))
+    return;
 
   const Lists lists = readLists(game, ui.player);
 
@@ -286,7 +277,7 @@ void drawEncyclopedia(const game::Game &game, UiState &ui, Intents &out) {
 
   if (imgui::button("Close##encyclopedia"))
     ui.modal = Modal::None;
-  ImGui::End();
+  imgui::endModal();
 }
 
 } // namespace eos::frontend

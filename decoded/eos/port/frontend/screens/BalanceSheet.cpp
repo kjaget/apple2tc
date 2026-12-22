@@ -12,6 +12,7 @@
 #include "../../game/queries/Modules.hpp"
 #include "../../game/queries/Trading.hpp"
 #include "../Format.hpp"
+#include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "imgui.h"
 
@@ -23,11 +24,6 @@ namespace q = eos::game::queries;
 using Op = eos::game::finance::BankOperation;
 using eos::model::MegacreditDelta;
 using eos::model::Megacredits;
-
-constexpr float kBarsHeight = 84.0f + 28.0f; // TopBar.cpp: top bar and status line
-constexpr ImGuiWindowFlags kFixedWindow = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-    ImGuiWindowFlags_NoBringToFrontOnFocus;
 
 // Design captions of the Income Summary rows, in the order of queries::incomeStatement.
 constexpr std::array<const char *, q::kIncomeRows> kIncomeCaptions = {
@@ -208,10 +204,7 @@ void drawTrading(const game::Game &game, UiState &ui, Intents &out) {
 
 void drawBalanceSheet(const game::Game &game, UiState &ui, Intents &out) {
   const ImGuiIO &io = ImGui::GetIO();
-  ImGui::SetNextWindowPos(ImVec2(0.0f, 84.0f));
-  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, io.DisplaySize.y - kBarsHeight));
-  ImGui::Begin("##balance", nullptr, kFixedWindow);
-  ImGui::BeginDisabled(ui.modal != Modal::None);
+  imgui::beginPage("##balance");
 
   ImGui::BeginChild("##balanceleft", ImVec2(io.DisplaySize.x * 0.5f - 8.0f, 0.0f));
   drawIncome(game, ui.player);
@@ -223,8 +216,7 @@ void drawBalanceSheet(const game::Game &game, UiState &ui, Intents &out) {
   drawTrading(game, ui, out);
   ImGui::EndChild();
 
-  ImGui::EndDisabled();
-  ImGui::End();
+  imgui::endPage();
 }
 
 } // namespace eos::frontend

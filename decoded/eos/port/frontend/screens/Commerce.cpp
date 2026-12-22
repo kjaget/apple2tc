@@ -18,6 +18,7 @@
 #include "../../game/queries/TopBar.hpp"
 #include "../Format.hpp"
 #include "../Intents.hpp"
+#include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "ActivityFocus.hpp"
 #include "imgui.h"
@@ -28,15 +29,10 @@ namespace {
 
 namespace q = eos::game::queries;
 
-constexpr float kTopBarHeight = 84.0f;
-constexpr float kStatusHeight = 28.0f;
 // The table is left of the activity detail; the activity grid is below both.
 constexpr float kTableWidth = 960.0f;
 // Room kept under the table for the activity grid (4 rows) and its caption.
 constexpr float kGridReserve = 240.0f;
-constexpr ImGuiWindowFlags kPanelFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-    ImGuiWindowFlags_NoBringToFrontOnFocus;
 
 // The Charging buttons. One tick is 0.1 mcr, so 1.0 mcr is 10 ticks.
 struct ChargeStep {
@@ -257,11 +253,7 @@ void drawCommerce(const game::Game &game, UiState &ui, Intents &out) {
   const auto activities = q::activities(game, ui.player);
   const bool playerTurn = q::topBar(game, ui.player).phase == game::Phase::kPlayerTurn;
 
-  ImGui::SetNextWindowPos(ImVec2(0.0f, kTopBarHeight));
-  ImGui::SetNextWindowSize(
-      ImVec2(io.DisplaySize.x, io.DisplaySize.y - kTopBarHeight - kStatusHeight));
-  ImGui::Begin("##commerce", nullptr, kPanelFlags);
-  ImGui::BeginDisabled(ui.modal != Modal::None);
+  imgui::beginPage("##commerce");
 
   std::size_t inCommerce = 0;
   for (const auto &row : rows)
@@ -281,8 +273,7 @@ void drawCommerce(const game::Game &game, UiState &ui, Intents &out) {
   imgui::text("Activities");
   drawActivityGrid(activities, ui, focus);
   clearFocusOnEmptyClick(ui);
-  ImGui::EndDisabled();
-  ImGui::End();
+  imgui::endPage();
 }
 
 } // namespace eos::frontend

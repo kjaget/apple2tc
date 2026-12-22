@@ -17,6 +17,7 @@
 #include "../../game/queries/TopBar.hpp"
 #include "../Format.hpp"
 #include "../Intents.hpp"
+#include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "ActivityFocus.hpp"
 #include "imgui.h"
@@ -27,15 +28,10 @@ namespace {
 
 namespace q = eos::game::queries;
 
-constexpr float kTopBarHeight = 84.0f;
-constexpr float kStatusHeight = 28.0f;
 // The table is left of the activity detail; the activity grid is below both.
 constexpr float kTableWidth = 960.0f;
 // Room kept under the table for the activity grid (4 rows) and its caption.
 constexpr float kGridReserve = 240.0f;
-constexpr ImGuiWindowFlags kPanelFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-    ImGuiWindowFlags_NoBringToFrontOnFocus;
 
 // The research goal values of the Intents helper setGoal: 0 Enhancements (stored 1),
 // 1 Breakthroughs (stored 2) (activities.md R12, Turn.cpp kSetResearchGoal).
@@ -207,11 +203,7 @@ void drawResearch(const game::Game &game, UiState &ui, Intents &out) {
   for (const auto &row : rows)
     inResearch += row.count;
 
-  ImGui::SetNextWindowPos(ImVec2(0.0f, kTopBarHeight));
-  ImGui::SetNextWindowSize(
-      ImVec2(io.DisplaySize.x, io.DisplaySize.y - kTopBarHeight - kStatusHeight));
-  ImGui::Begin("##research", nullptr, kPanelFlags);
-  ImGui::BeginDisabled(ui.modal != Modal::None);
+  imgui::beginPage("##research");
 
   const ActivityFocus focus = makeActivityFocus(game, ui, activities);
   imgui::text(modulesInHeading("Research", inResearch));
@@ -228,8 +220,7 @@ void drawResearch(const game::Game &game, UiState &ui, Intents &out) {
   imgui::text("Activities");
   drawActivityGrid(activities, ui, focus);
   clearFocusOnEmptyClick(ui);
-  ImGui::EndDisabled();
-  ImGui::End();
+  imgui::endPage();
 }
 
 } // namespace eos::frontend

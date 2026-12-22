@@ -113,8 +113,8 @@ int main() {
   EOS_REQUIRE(r.click("Research"));
   fe::setSlotType(r.ui.setup, 1, fe::SlotType::Computer);
   r.frames_(2);
-  EOS_REQUIRE(r.click("[ ] Shuttles"));
-  EOS_REQUIRE(r.click("[ ] Ads"));
+  EOS_REQUIRE(r.click("Shuttles"));
+  EOS_REQUIRE(r.click("Ads"));
   EOS_REQUIRE(r.ui.setup.shuttles && r.ui.setup.ads && r.ui.setup.mission == 0);
   EOS_REQUIRE(r.click("Start"));
   EOS_REQUIRE(r.ui.screen == fe::Screen::Gameplay && r.ui.modal == fe::Modal::Briefing);

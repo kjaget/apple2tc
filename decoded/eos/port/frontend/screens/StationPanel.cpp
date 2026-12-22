@@ -47,7 +47,7 @@ void drawProgress(const game::Game &game, const UiState &ui, const q::ClassInfo 
     imgui::text("Fuel: " + std::to_string(*info.fuel));
 }
 
-void drawClassChooser(const game::Game &game, UiState &ui, Intents &out, const q::ClassInfo &info) {
+void drawClassChooser(UiState &ui, Intents &out, const q::ClassInfo &info) {
   if (imgui::button("New Class"))
     ImGui::OpenPopup("##newclass");
   ImGui::SameLine();
@@ -66,7 +66,6 @@ void drawClassChooser(const game::Game &game, UiState &ui, Intents &out, const q
     }
   }
   ImGui::EndPopup();
-  (void)game;
 }
 
 // Deliver: the selected cargo module (ui.deliverModule when the class takes it, else the first).
@@ -235,7 +234,7 @@ void drawStationPanel(const game::Game &game, UiState &ui, Intents &out) {
       info->planetName);
   imgui::valueRow("Crew", std::to_string(info->crew));
   drawProgress(game, ui, *cls);
-  drawClassChooser(game, ui, out, *cls);
+  drawClassChooser(ui, out, *cls);
   drawDeliver(game, ui, out, *cls);
   drawCargoliner(game, ui, out, *cls);
 }

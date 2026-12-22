@@ -8,6 +8,7 @@
 
 #include "../../data/generated/records.hpp"
 #include "../../game/queries/Texts.hpp"
+#include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "imgui.h"
 
@@ -15,23 +16,10 @@ namespace eos::frontend {
 
 namespace {
 
-constexpr ImGuiWindowFlags kFullWindow = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
-
 constexpr std::size_t kMissionCount = 7; // records 0-6; record 7 is not offered
 
 const char *const kTypeNames[3] = {"Human", "Computer", "Off"};
 const char *const kColourNames[4] = {"Amber", "Green", "Violet", "Cyan"};
-
-// A tick box drawn as a selectable so the headless harness can click it.
-bool tickBox(const std::string &name, bool &value) {
-  const std::string label = std::string(value ? "[x] " : "[ ] ") + name;
-  if (imgui::selectable(label, false)) {
-    value = !value;
-    return true;
-  }
-  return false;
-}
 
 // Swatch colours for the four player colours (display only; the game owns the real palette).
 constexpr ImU32 kColourRgb[4] = {IM_COL32(255, 176, 0, 255), IM_COL32(60, 200, 60, 255),
@@ -87,12 +75,8 @@ void drawSlot(UiState &ui, std::size_t slot) {
 
 } // namespace
 
-void drawNewGameSetup(const game::Game &, UiState &ui, Intents &out) {
-  const ImVec2 display = ImGui::GetIO().DisplaySize;
-  ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-  ImGui::SetNextWindowSize(display);
-  ImGui::Begin("New Game Setup", nullptr, kFullWindow);
-  ImGui::BeginDisabled(ui.modal != Modal::None);
+void drawNewGameSetup(UiState &ui, Intents &out) {
+  imgui::beginFullWindow("New Game Setup");
   imgui::text("New Game");
   ImGui::Separator();
 
@@ -120,14 +104,15 @@ void drawNewGameSetup(const game::Game &, UiState &ui, Intents &out) {
     ImGui::Spacing();
     ImGui::Separator();
     imgui::heading("Rules (fixed for the whole game once you press Start)");
-    tickBox("Shuttles", ui.setup.shuttles);
-    tickBox("Sponsors", ui.setup.sponsors);
-    tickBox("Ads", ui.setup.ads);
+    imgui::checkbox("Shuttles", ui.setup.shuttles);
+    imgui::checkbox("Sponsors", ui.setup.sponsors);
+    imgui::checkbox("Ads", ui.setup.ads);
     imgui::seedInput("Seed", ui.setup.seed);
     ImGui::Spacing();
     ImGui::Separator();
     imgui::heading("For testing (unticked is as in the original)");
-    tickBox("Technology growth uses each technology's own spread", ui.setup.ownTechnologySpread);
+    imgui::checkbox(
+        "Technology growth uses each technology's own spread", ui.setup.ownTechnologySpread);
   }
   ImGui::EndChild();
 
@@ -156,8 +141,7 @@ void drawNewGameSetup(const game::Game &, UiState &ui, Intents &out) {
     out.list.push_back(setupGameOf(ui.setup));
   if (!startable)
     imgui::text("At least one player must be Human.");
-  ImGui::EndDisabled();
-  ImGui::End();
+  imgui::endPage();
 }
 
 namespace {
@@ -183,8 +167,10 @@ float widestBriefingLine(const game::Game &game) {
 } // namespace
 
 void drawBriefingModal(const game::Game &game, UiState &ui) {
-  if (ui.modal != Modal::Briefing)
+  if (ui.modal != Modal::Briefing) {
+    imgui::beginModal(kBriefingTitle, ImVec2(), false);
     return;
+  }
   const ImGuiStyle &style = ImGui::GetStyle();
   const ImVec2 display = ImGui::GetIO().DisplaySize;
   // Width fits the widest line (the text has its own line breaks), but never
@@ -199,16 +185,9 @@ void drawBriefingModal(const game::Game &game, UiState &ui) {
   const bool wraps = textWidth > maxWidth;
   const float width = wraps ? maxWidth : std::max(textWidth, minWidth);
 
-  ImGui::SetNextWindowPos(
-      ImVec2(display.x * 0.5f, display.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
   // Width is fixed; height fits the content up to 90% of the display (then it scrolls).
-  ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, display.y * 0.9f));
-  ImGui::SetNextWindowFocus();
-  ImGui::Begin(
-      kBriefingTitle,
-      nullptr,
-      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+  if (!imgui::beginModal(kBriefingTitle, ImVec2(width, 0.0f), true))
+    return;
   if (wraps)
     ImGui::PushTextWrapPos(0.0f);
   for (const auto line : game::queries::briefingLetter())
@@ -221,7 +200,7 @@ void drawBriefingModal(const game::Game &game, UiState &ui) {
   ImGui::Separator();
   if (imgui::button("Begin"))
     ui.modal = Modal::None;
-  ImGui::End();
+  imgui::endModal();
 }
 
 } // namespace eos::frontend

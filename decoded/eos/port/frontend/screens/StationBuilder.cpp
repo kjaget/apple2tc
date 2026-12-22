@@ -19,6 +19,7 @@
 #include "../../game/queries/Stations.hpp"
 #include "../Format.hpp"
 #include "../art/ModuleArt.hpp"
+#include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "StationPanel.hpp"
 #include "imgui.h"
@@ -31,11 +32,6 @@ namespace q = eos::game::queries;
 using game::ShiftStation;
 using game::construction::Rotation;
 using game::construction::UseState;
-
-constexpr float kBarsHeight = 84.0f + 28.0f; // TopBar.cpp: top bar and status line
-constexpr ImGuiWindowFlags kFixedWindow = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-    ImGuiWindowFlags_NoBringToFrontOnFocus;
 
 const q::StationInfo *findStation(const std::vector<q::StationInfo> &list, std::size_t index) {
   for (const auto &info : list) {
@@ -721,7 +717,9 @@ void drawInspector(
 }
 
 void drawNewStationModal(const game::Game &game, UiState &ui, Intents &out) {
-  const ImGuiIO &io = ImGui::GetIO();
+  if (!imgui::beginModal(
+          "New Station##modal", ImVec2(620.0f, 460.0f), ui.modal == Modal::NewStation))
+    return;
   const auto offer = q::newStationOffer(game, ui.player);
   // Planet names come from the probe targets (one row per body); a planet
   // without a row is "Planet n".
@@ -729,16 +727,6 @@ void drawNewStationModal(const game::Game &game, UiState &ui, Intents &out) {
   for (const auto &target : q::launchTargets(game, ui.player))
     planetNames[target.planet] = target.planetName;
 
-  ImGui::SetNextWindowPos(
-      ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
-      ImGuiCond_Always,
-      ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(620.0f, 460.0f));
-  ImGui::Begin(
-      "New Station##modal",
-      nullptr,
-      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-          ImGuiWindowFlags_NoSavedSettings);
   ImGui::BeginChild("##locations", ImVec2(300.0f, -40.0f), ImGuiChildFlags_Borders);
   std::size_t shownPlanet = 99;
   bool open = false;
@@ -798,7 +786,7 @@ void drawNewStationModal(const game::Game &game, UiState &ui, Intents &out) {
   ImGui::SameLine();
   if (imgui::button("Cancel"))
     ui.modal = Modal::None;
-  ImGui::End();
+  imgui::endModal();
 }
 
 } // namespace
@@ -814,11 +802,7 @@ void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
   const auto modules = q::catalogue(game, ui.player);
   const auto cells = list.empty() ? std::vector<q::GridCell>() : q::grid(game, ui.station);
 
-  ImGui::SetNextWindowPos(ImVec2(0.0f, 84.0f));
-  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, io.DisplaySize.y - kBarsHeight));
-  ImGui::Begin("##stations", nullptr, kFixedWindow);
-  const bool modalOpen = ui.modal != Modal::None;
-  ImGui::BeginDisabled(modalOpen);
+  imgui::beginPage("##stations");
 
   const float width = ImGui::GetContentRegionAvail().x;
   ImGui::BeginChild("##left", ImVec2(width * 0.27f, 0.0f));
@@ -840,7 +824,8 @@ void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
         std::clamp(std::min(ImGui::GetContentRegionAvail().x / 12.0f, roomY / 12.0f), 18.0f, 64.0f);
     drawGrid(game, ui, out, cells, modules, cellPx);
     drawShiftButtons(game, ui, out);
-    if (!modalOpen && (ui.gridFocused || areaHovered)) {
+    // The popup blocks the mouse, not the keys.
+    if (ui.modal == Modal::None && (ui.gridFocused || areaHovered)) {
       if (ImGui::IsKeyPressed(ImGuiKey_R, false))
         rotate(ui);
       if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
@@ -868,11 +853,9 @@ void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
   ImGui::EndChild();
   ImGui::EndChild();
 
-  ImGui::EndDisabled();
-  ImGui::End();
+  imgui::endPage();
 
-  if (ui.modal == Modal::NewStation)
-    drawNewStationModal(game, ui, out);
+  drawNewStationModal(game, ui, out);
 }
 
 } // namespace eos::frontend

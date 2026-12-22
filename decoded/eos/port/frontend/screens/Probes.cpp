@@ -12,6 +12,7 @@
 #include "../../game/queries/Probes.hpp"
 #include "../Format.hpp"
 #include "../Intents.hpp"
+#include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "imgui.h"
 
@@ -22,11 +23,6 @@ namespace {
 namespace q = eos::game::queries;
 using eos::model::MegacreditDelta;
 using eos::model::Megacredits;
-
-constexpr float kBarsHeight = 84.0f + 28.0f; // TopBar.cpp: top bar and status line
-constexpr ImGuiWindowFlags kFixedWindow = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-    ImGuiWindowFlags_NoBringToFrontOnFocus;
 
 // "In orbit" for a probe that has arrived, else "n Q".
 std::string etaText(std::uint8_t quarters) {
@@ -76,7 +72,9 @@ void drawProbeTable(const game::Game &game, const std::vector<q::ProbeRow> &rows
 // Launch Probe modal: a tree of planets and their bodies on the left; Cost, ETA, Cash
 // after and Launch on the right. Opened by the Launch Probe button of this screen.
 void drawLaunchModal(const game::Game &game, UiState &ui, Intents &out) {
-  const ImGuiIO &io = ImGui::GetIO();
+  if (!imgui::beginModal(
+          "Launch Probe##modal", ImVec2(620.0f, 460.0f), ui.modal == Modal::LaunchProbe))
+    return;
   const auto targets = q::launchTargets(game, ui.player);
   const auto price = q::probePrice(game);
   const auto cash = q::bank(game, ui.player).cash;
@@ -90,17 +88,6 @@ void drawLaunchModal(const game::Game &game, UiState &ui, Intents &out) {
     if (target.planet == ui.probePlanet && target.body == ui.probeBody)
       chosen = &target;
   }
-
-  ImGui::SetNextWindowPos(
-      ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
-      ImGuiCond_Always,
-      ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(620.0f, 460.0f));
-  ImGui::Begin(
-      "Launch Probe##modal",
-      nullptr,
-      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-          ImGuiWindowFlags_NoSavedSettings);
 
   ImGui::BeginChild("##targets", ImVec2(300.0f, -4.0f), ImGuiChildFlags_Borders);
   for (const auto &[planet, bodies] : byPlanet) {
@@ -134,17 +121,14 @@ void drawLaunchModal(const game::Game &game, UiState &ui, Intents &out) {
     ui.modal = Modal::None;
   }
   ImGui::EndGroup();
-  ImGui::End();
+  imgui::endModal();
 }
 
 } // namespace
 
 void drawProbes(const game::Game &game, UiState &ui, Intents &out) {
   const ImGuiIO &io = ImGui::GetIO();
-  ImGui::SetNextWindowPos(ImVec2(0.0f, 84.0f));
-  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, io.DisplaySize.y - kBarsHeight));
-  ImGui::Begin("##probes", nullptr, kFixedWindow);
-  ImGui::BeginDisabled(ui.modal != Modal::None);
+  imgui::beginPage("##probes");
 
   const auto rows = q::probes(game);
   imgui::text("Probes (" + std::to_string(rows.size()) + ")");
@@ -153,11 +137,9 @@ void drawProbes(const game::Game &game, UiState &ui, Intents &out) {
     ui.modal = Modal::LaunchProbe;
   drawProbeTable(game, rows);
 
-  ImGui::EndDisabled();
-  ImGui::End();
+  imgui::endPage();
 
-  if (ui.modal == Modal::LaunchProbe)
-    drawLaunchModal(game, ui, out);
+  drawLaunchModal(game, ui, out);
 }
 
 } // namespace eos::frontend

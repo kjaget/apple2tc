@@ -62,11 +62,9 @@ struct Fixture {
     fe::afterOutcomes(ui, session.apply(intents), session.game());
   }
 
-  // One frame of the Encyclopedia modal; its intents are applied.
+  // One frame of the Encyclopedia modal.
   void frame() {
-    fe::Intents out;
-    headless.frame([&] { fe::drawEncyclopedia(game(), ui, out); });
-    apply(out);
+    headless.frame([&] { fe::drawEncyclopedia(game(), ui); });
   }
 
   void frames(int count) {
