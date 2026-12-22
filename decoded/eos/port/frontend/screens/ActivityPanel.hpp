@@ -68,7 +68,7 @@ void drawModuleTable(
       ImGui::TableNextRow();
       ImGui::TableSetColumnIndex(0);
       ImGui::PushID(static_cast<int>(row.id));
-      if (imgui::selectable(row.name, focus.hasModule(row.id)))
+      if (imgui::selectable(row.name, false))
         clickModule(ui, row.id);
       ImGui::PopID();
       drawCells(row);
