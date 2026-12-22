@@ -37,7 +37,8 @@ enum class IntentKind {
   kSetup,
   kNextQuarter,
   kSave,
-  kLoad,
+  kLoad, // a finished load (GameSession::load)
+  kLoadRequested, // the host has yet to choose the file
   kRestart,
   kTitle,
   kQuit,
@@ -45,8 +46,7 @@ enum class IntentKind {
 
 struct Outcome {
   bool accepted{};
-  // Empty when accepted, except "host" for save and load intents the host
-  // handles, and a note for a module placed with a use it could not take
+  // Empty when accepted, except a note for a module placed with a use it could not take
   // ("Placed; Did not activate.. ..."). When refused: the text the status line shows.
   std::string reason;
   IntentKind kind{IntentKind::kCommand};
@@ -58,7 +58,8 @@ class GameSession {
 public:
   GameSession() = default;
 
-  // Applies one intent. Save and load intents return {true, "host"}.
+  // Applies one intent. Save and load intents are the host's: they return accepted, kind
+  // kSave or kLoadRequested, and change nothing.
   [[nodiscard]] Outcome apply(const Intent &intent);
   // Applies every intent in order and keeps going after a refusal; one
   // Outcome per intent.

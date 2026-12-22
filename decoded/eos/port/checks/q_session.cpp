@@ -91,8 +91,16 @@ void check_save_load() {
   EOS_REQUIRE(b.save().blob == saved.blob);
 
   // Save and load intents are the host's.
-  EOS_REQUIRE(a.apply(app::Intent{app::SaveRequested{}}).reason == "host");
-  EOS_REQUIRE(a.apply(app::Intent{app::LoadRequested{}}).reason == "host");
+  {
+    const auto request = a.apply(app::Intent{app::SaveRequested{}});
+    EOS_REQUIRE(request.accepted && request.reason.empty());
+    EOS_REQUIRE(request.kind == app::IntentKind::kSave);
+  }
+  {
+    const auto request = a.apply(app::Intent{app::LoadRequested{}});
+    EOS_REQUIRE(request.accepted && request.reason.empty());
+    EOS_REQUIRE(request.kind == app::IntentKind::kLoadRequested);
+  }
 
   // Garbage: the load fails and the state is unchanged.
   const eos::state::Blob garbage(10, 0xAB);

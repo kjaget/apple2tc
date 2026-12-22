@@ -16,17 +16,18 @@ namespace eos::frontend::host {
 [[nodiscard]] std::string withEosSuffix(const std::string &path);
 
 struct ChosenFile {
-  enum class Kind { Save, Load, SaveCancelled }; // SaveCancelled has no path
+  enum class Kind { Save, Load, SaveCancelled, Error }; // SaveCancelled has no path
   Kind kind{Kind::Save};
-  std::string path;
+  std::string path; // for Error, the SDL error text
 };
 
 class FileDialogs {
 public:
   void requestSave(SDL_Window *window);
   void requestLoad(SDL_Window *window);
-  // The next chosen file, if any. A cancelled save dialog queues SaveCancelled; a cancelled load queues nothing. A save path
-  // comes back with the ".eos" suffix added.
+  // The next chosen file, if any. A cancelled save dialog queues SaveCancelled; a cancelled
+  // load queues nothing; a dialog that failed queues Error. A save path comes back with the
+  // ".eos" suffix added.
   [[nodiscard]] std::optional<ChosenFile> poll();
 
   // Called by the SDL callbacks.

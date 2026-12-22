@@ -121,6 +121,9 @@ void drawPlayerSelector(const game::Game &game, UiState &ui, const q::TopBar &ba
         ui.station = owned.empty() ? 0 : owned.front().index;
         ui.cell = 0;
         ui.module.reset();
+        ui.tradeModule.reset();
+        ui.loadModule.reset();
+        ui.deliverModule.reset();
       }
     }
     ImGui::EndCombo();

@@ -85,19 +85,19 @@ void drawLoad(
     if (info.available)
       available.push_back(info);
   }
-  if (ui.module && !findModule(available, *ui.module))
-    ui.module.reset();
+  if (ui.loadModule && !findModule(available, *ui.loadModule))
+    ui.loadModule.reset();
 
-  const auto *selected = ui.module ? findModule(available, *ui.module) : nullptr;
+  const auto *selected = ui.loadModule ? findModule(available, *ui.loadModule) : nullptr;
   imgui::text("Module");
   ImGui::SameLine();
   ImGui::SetNextItemWidth(200.0f);
   const std::string caption = selected ? selected->name : std::string("None");
   if (ImGui::BeginCombo("##loadmodule", caption.c_str())) {
     for (const auto &info : available) {
-      const bool chosen = ui.module && *ui.module == info.id;
+      const bool chosen = ui.loadModule && *ui.loadModule == info.id;
       if (ImGui::Selectable((info.name + "##loadmodule" + std::to_string(info.id)).c_str(), chosen))
-        ui.module = info.id;
+        ui.loadModule = info.id;
     }
     ImGui::EndCombo();
   }
@@ -112,7 +112,7 @@ void drawLoad(
   // The load needs a module and a flight that has not left yet (the same test the game uses).
   const bool flightOk = ui.flight < flights.size() && flights[ui.flight].loadable;
   if (imgui::button("Load Module", selected != nullptr && flightOk)) {
-    add(out, loadModule(ui.player, flights[ui.flight].index, *ui.module));
+    add(out, loadModule(ui.player, flights[ui.flight].index, *ui.loadModule));
   }
 }
 

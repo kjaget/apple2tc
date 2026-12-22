@@ -250,12 +250,13 @@ bool moneyInput(const std::string &label, std::int64_t &ticks) {
   char buf[32];
   std::snprintf(buf, sizeof buf, "%s", formatMoney(ticks).c_str());
   bool changed = false;
+  // While the field is active ImGui shows its own copy of the text, so what is typed stays
+  // as typed ("12." is not reformatted) and the value follows every edit.
   if (ImGui::InputText(
           label.c_str(),
           buf,
           sizeof buf,
-          ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue |
-              ImGuiInputTextFlags_AutoSelectAll)) {
+          ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_AutoSelectAll)) {
     std::int64_t parsed = 0;
     if (parseMoney(buf, parsed) && parsed != ticks) {
       ticks = parsed;

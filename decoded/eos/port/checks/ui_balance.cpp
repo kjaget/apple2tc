@@ -10,6 +10,7 @@
 #include "../frontend/screens/TopBar.hpp"
 #include "../game/queries/Finance.hpp"
 #include "Require.hpp"
+#include "imgui.h"
 
 namespace {
 
@@ -69,6 +70,15 @@ struct Fixture {
     frames(4);
     return true;
   }
+
+  // Types into the focused field one character at a time; no Enter.
+  void type(const std::string &characters) {
+    for (const char c : characters) {
+      const char one[2] = {c, '\0'};
+      ImGui::GetIO().AddInputCharactersUTF8(one);
+      frames(2);
+    }
+  }
 };
 
 } // namespace
@@ -113,5 +123,21 @@ int main() {
   EOS_REQUIRE(f.click("Make Loan"));
   const auto afterLoan = q::bank(f.game(), 0);
   EOS_REQUIRE(afterLoan.loans.ticks() == afterDeposit.loans.ticks() + 100);
+
+  // A typed amount counts without Enter: 12.5 (125 ticks), then the button.
+  EOS_REQUIRE(afterLoan.loanRoom.ticks() >= 125);
+  EOS_REQUIRE(f.click("Amount##makeloan"));
+  f.type("12.5");
+  EOS_REQUIRE(f.ui.borrow == 125);
+  EOS_REQUIRE(f.click("Make Loan"));
+  const auto typedLoan = q::bank(f.game(), 0);
+  EOS_REQUIRE(typedLoan.loans.ticks() == afterLoan.loans.ticks() + 125);
+
+  EOS_REQUIRE(typedLoan.cash.ticks() >= 125);
+  EOS_REQUIRE(f.click("Amount##tradecash"));
+  f.type("12.5");
+  EOS_REQUIRE(f.ui.tradeCash == 125);
+  EOS_REQUIRE(f.click("Trade Cash"));
+  EOS_REQUIRE(q::bank(f.game(), 0).cash.ticks() + 125 == typedLoan.cash.ticks());
   return 0;
 }

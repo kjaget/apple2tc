@@ -9,6 +9,7 @@
 #include "../frontend/Intents.hpp"
 #include "../frontend/UiState.hpp"
 #include "../frontend/imgui/Headless.hpp"
+#include "../frontend/screens/BalanceSheet.hpp"
 #include "../frontend/screens/Shuttles.hpp"
 #include "../frontend/screens/TopBar.hpp"
 #include "../game/queries/Shuttles.hpp"
@@ -72,6 +73,8 @@ struct Fixture {
         fe::drawTopBar(game(), ui, out);
         if (ui.tab == fe::Tab::Shuttles)
           fe::drawShuttles(game(), ui, out);
+        if (ui.tab == fe::Tab::Balance)
+          fe::drawBalanceSheet(game(), ui, out);
       });
       apply(out);
     }
@@ -135,6 +138,16 @@ int main() {
     EOS_REQUIRE(fe::closeTopModal(f.ui));
     f.frames(20);
     f.openedOnce(3, count);
+  }
+
+  // The Station Builder's module stays chosen while Balance and Shuttles are drawn.
+  {
+    Fixture f;
+    f.ui.module = 0;
+    f.click("Balance");
+    EOS_REQUIRE(f.ui.tab == fe::Tab::Balance && f.ui.module == 0);
+    f.click("Shuttles");
+    EOS_REQUIRE(f.ui.tab == fe::Tab::Shuttles && f.ui.module == 0);
   }
 
   // The tab by F7, and after loading a save.

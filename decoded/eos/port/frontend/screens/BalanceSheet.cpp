@@ -159,30 +159,32 @@ void drawTrading(const game::Game &game, UiState &ui, Intents &out) {
 
   // Trade Module: one of the ready-stock modules.
   const auto modules = q::tradableModules(game, ui.player);
-  if (ui.module && std::find(modules.begin(), modules.end(), *ui.module) == modules.end())
-    ui.module.reset();
+  if (ui.tradeModule && std::find(modules.begin(), modules.end(), *ui.tradeModule) == modules.end())
+    ui.tradeModule.reset();
   imgui::text("Module");
   ImGui::SameLine();
   ImGui::SetNextItemWidth(160.0f);
-  const std::string moduleCaption = ui.module ? moduleName(game, ui.player, *ui.module) : "None";
+  const std::string moduleCaption =
+      ui.tradeModule ? moduleName(game, ui.player, *ui.tradeModule) : "None";
   if (ImGui::BeginCombo("##trademodule", moduleCaption.c_str())) {
     for (const auto m : modules) {
-      const bool selected = ui.module && *ui.module == m;
+      const bool selected = ui.tradeModule && *ui.tradeModule == m;
       if (ImGui::Selectable(
               (moduleName(game, ui.player, m) + "##trademodule" + std::to_string(m)).c_str(),
               selected))
-        ui.module = m;
+        ui.tradeModule = m;
     }
     ImGui::EndCombo();
   }
   ImGui::SameLine();
-  if (imgui::button("Trade Module", ui.module.has_value()))
-    out.list.push_back(trade(TradeKind::kModule, ui.player, ui.partner, *ui.module));
+  if (imgui::button("Trade Module", ui.tradeModule.has_value()))
+    out.list.push_back(trade(TradeKind::kModule, ui.player, ui.partner, *ui.tradeModule));
 
   // Trade Technology: an activity the player leads the partner in.
   const auto techs = q::tradableTechnologies(game, ui.player, ui.partner);
-  const auto selectedTech = std::find_if(
-      techs.begin(), techs.end(), [&](const auto &tech) { return tech.technology == ui.activity; });
+  const auto selectedTech = std::find_if(techs.begin(), techs.end(), [&](const auto &tech) {
+    return tech.technology == ui.tradeTechnology;
+  });
   imgui::text("Technology");
   ImGui::SameLine();
   ImGui::SetNextItemWidth(160.0f);
@@ -190,16 +192,16 @@ void drawTrading(const game::Game &game, UiState &ui, Intents &out) {
       selectedTech != techs.end() ? selectedTech->name : std::string("None");
   if (ImGui::BeginCombo("##tradetech", techCaption.c_str())) {
     for (const auto &tech : techs) {
-      const bool selected = tech.technology == ui.activity;
+      const bool selected = tech.technology == ui.tradeTechnology;
       if (ImGui::Selectable(
               (tech.name + "##tradetech" + std::to_string(tech.technology)).c_str(), selected))
-        ui.activity = tech.technology;
+        ui.tradeTechnology = tech.technology;
     }
     ImGui::EndCombo();
   }
   ImGui::SameLine();
   if (imgui::button("Trade Technology", selectedTech != techs.end()))
-    out.list.push_back(trade(TradeKind::kTechnology, ui.player, ui.partner, ui.activity));
+    out.list.push_back(trade(TradeKind::kTechnology, ui.player, ui.partner, ui.tradeTechnology));
 }
 
 } // namespace

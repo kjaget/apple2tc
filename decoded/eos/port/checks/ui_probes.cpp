@@ -120,7 +120,7 @@ int main() {
   }
   EOS_REQUIRE(found);
   f.ui.flight = 0;
-  f.ui.module = module;
+  f.ui.loadModule = module;
   f.frames(1); // the Load Module button is enabled by the frame that sees the selection
   EOS_REQUIRE(f.click("Load Module"));
   const auto after = q::flights(f.game(), 0);

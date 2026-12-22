@@ -69,13 +69,13 @@ void drawClassChooser(const game::Game &game, UiState &ui, Intents &out, const q
   (void)game;
 }
 
-// Deliver: the selected cargo module (ui.module when the class takes it, else the first).
+// Deliver: the selected cargo module (ui.deliverModule when the class takes it, else the first).
 void drawDeliver(const game::Game &game, UiState &ui, Intents &out, const q::ClassInfo &info) {
   if (info.deliverable.empty())
     return;
   const q::DeliverableModule *chosen = &info.deliverable.front();
   for (const auto &candidate : info.deliverable) {
-    if (ui.module && *ui.module == candidate.module)
+    if (ui.deliverModule && *ui.deliverModule == candidate.module)
       chosen = &candidate;
   }
   imgui::text("Deliver to this station:");
@@ -84,7 +84,7 @@ void drawDeliver(const game::Game &game, UiState &ui, Intents &out, const q::Cla
         money(candidate.price) + " MCr, ready " + std::to_string(candidate.readyStock) +
         "##deliver" + std::to_string(candidate.module);
     if (imgui::selectable(label, &candidate == chosen))
-      ui.module = candidate.module;
+      ui.deliverModule = candidate.module;
   }
   const bool fromStock = chosen->readyStock > 0;
   const game::Deliver command{ui.player, ui.station, chosen->module, fromStock};

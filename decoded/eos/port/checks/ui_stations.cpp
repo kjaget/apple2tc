@@ -817,7 +817,7 @@ void check_next_quarter_and_tabs() {
     EOS_REQUIRE(f.ui.modal == fe::Modal::News);
     EOS_REQUIRE(q::topBar(f.game(), 0).quarter == quarter + 1);
     EOS_REQUIRE(fe::closeTopModal(f.ui));
-    // Save Game emits SaveRequested; the session answers "host".
+    // Save Game emits SaveRequested; the host handles it.
     EOS_REQUIRE(f.click("Save Game"));
     EOS_REQUIRE(f.ui.status.empty());
   }

@@ -103,7 +103,7 @@ int main() {
 
   // Select the Space Hospital module (27) and deliver one.
   EOS_REQUIRE(!after->deliverable.empty() && after->deliverable[0].module == 27);
-  f.ui.module = 27;
+  f.ui.deliverModule = 27;
   f.frames(2);
   EOS_REQUIRE(f.headless.drawn("Deliver"));
   EOS_REQUIRE(f.click("Deliver"));

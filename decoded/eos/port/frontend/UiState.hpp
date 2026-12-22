@@ -163,7 +163,7 @@ struct UiState {
   // Selections.
   std::size_t station{0}; // an index into game.state().stations
   std::size_t cell{0}; // 0-143
-  std::optional<std::size_t> module; // palette module or the placed module's type
+  std::optional<std::size_t> module; // Station Builder: palette module or placed module's type
   game::construction::Rotation rotation{game::construction::Rotation::kZero};
   // The use a module is placed with (Station Builder "Place as"): one pick for the support
   // modules (state 0 Support, so a new one adds its supply) and one for the commerce
@@ -180,6 +180,12 @@ struct UiState {
   std::size_t focusIndex{0}; // an activity index or a module id, by focus
   std::size_t flight{0};
   std::size_t partner{0};
+  // Each screen's own picks; `module` is the Station Builder's, `activity` is Commerce and
+  // Research's.
+  std::optional<std::size_t> tradeModule; // Balance Sheet, Trade Module
+  std::size_t tradeTechnology{0}; // Balance Sheet, Trade Technology
+  std::optional<std::size_t> loadModule; // Shuttles, Load Module
+  std::optional<std::size_t> deliverModule; // station panel, Deliver
   std::size_t adKind{0};
   std::size_t newStationPlanet{2}; // Earth (D14)
   std::size_t newStationBody{0}; // Low Earth
@@ -303,6 +309,10 @@ inline void enterGameplay(UiState &ui, const game::Game &game, Modal modal) {
   ui.station = 0;
   ui.cell = 0;
   ui.module.reset();
+  ui.tradeModule.reset();
+  ui.tradeTechnology = 0;
+  ui.loadModule.reset();
+  ui.deliverModule.reset();
   ui.partner = 0;
 }
 
@@ -321,7 +331,7 @@ inline std::string joinStatus(const std::vector<std::string> &reasons) {
 // The transition table of P11 3.5. `game` is the game after the intent.
 inline void afterOutcome(UiState &ui, const app::Outcome &outcome, const game::Game &game) {
   using app::IntentKind;
-  if (outcome.reason == "host")
+  if (outcome.kind == IntentKind::kSave || outcome.kind == IntentKind::kLoadRequested)
     return; // save and load wait for the host
   if (!outcome.accepted) {
     ui.status = outcome.reason;
@@ -354,6 +364,7 @@ inline void afterOutcome(UiState &ui, const app::Outcome &outcome, const game::G
     break;
   case IntentKind::kCommand:
   case IntentKind::kSave:
+  case IntentKind::kLoadRequested:
     break;
   }
 }

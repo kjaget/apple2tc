@@ -98,7 +98,7 @@ void check_title_and_options() {
   EOS_REQUIRE(r.click("Close"));
   EOS_REQUIRE(r.ui.modal == Modal::None);
 
-  // Load Game emits LoadRequested; the session answers "host".
+  // Load Game emits LoadRequested; the host handles it.
   EOS_REQUIRE(r.click("Load Game"));
   EOS_REQUIRE(count<LoadRequested>(r.emitted) == 1);
   EOS_REQUIRE(r.ui.screen == Screen::Title);

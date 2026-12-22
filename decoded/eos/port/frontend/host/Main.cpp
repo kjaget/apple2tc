@@ -226,8 +226,12 @@ int main() {
             saveTo(session, ui, chosen->path) ? fe::SaveDialog::Saved : fe::SaveDialog::Failed);
       else if (chosen->kind == Kind::SaveCancelled)
         fe::saveDialogDone(ui, fe::SaveDialog::Cancelled);
-      else
+      else if (chosen->kind == Kind::Load)
         loadFrom(session, ui, chosen->path);
+      else {
+        fe::saveDialogDone(ui, fe::SaveDialog::Failed);
+        ui.status = "The file dialog failed: " + chosen->path;
+      }
     }
 
     // Minimised or hidden: draw nothing, and sleep until an event (or 100 ms,

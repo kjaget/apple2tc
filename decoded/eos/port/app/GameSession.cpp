@@ -140,9 +140,9 @@ Outcome GameSession::apply(const Intent &intent) {
             return {true, {}, IntentKind::kSetup};
           return {false, reasonFor(game(), game::Command{value}), IntentKind::kSetup};
         } else if constexpr (std::is_same_v<T, SaveRequested>) {
-          return {true, "host", IntentKind::kSave};
+          return {true, {}, IntentKind::kSave};
         } else if constexpr (std::is_same_v<T, LoadRequested>) {
-          return {true, "host", IntentKind::kLoad};
+          return {true, {}, IntentKind::kLoadRequested};
         } else if constexpr (std::is_same_v<T, RestartMission>) {
           if (controller_.restart())
             return {true, {}, IntentKind::kRestart};
