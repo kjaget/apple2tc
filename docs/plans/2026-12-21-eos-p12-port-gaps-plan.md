@@ -1431,14 +1431,16 @@ Decisions (all made by the user, 2026-12-21):
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after the user answered Q1-Q3 (D8, D9, D10).
+Updated 2026-12-21, after T8 was merged and T22 was done and checked but not merged (stopped: Q4).
 
 Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e, suite `Success!`;
 wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
 `Success!`; batch B (T9, T7) and wave 3 (T19, T11) merged at 38d5d3e, `run-checks.sh`
 8 passed, suite `Success!`.
-Next: launch T8 again (worktree exists, holds an untracked check), merge; then T22
-alone, merge, suite; then wave 4: T12.
+T8 merged at 78d7625: port checks 8 passed in its worktree, the full suite has not
+run since (it is to run once for T8 and T22 together).
+Next: settle Q4; merge T22 (`$WORK/merge.sh 22`), remove its worktree, full build and
+suite (`$WORK/suite.sh wave3c`); then wave 4: `$WORK/launch.sh 12`.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1454,13 +1456,30 @@ alone, merge, suite; then wave 4: T12.
 | T7 | merged | 24fae62, 55a71a3 | 8 cases, 6,088 rows. `computer-q1-m00` uses player 2 (index; slot 64), `computer-q6-m00` player 0 with q65's station (cells switch at quarter 6). Both D6 quirks seen (odds byte `$C8`; 64 modules). `end` of `computer-plan7-m00` and `computer-q1-m00` shows station bodies from the pristine disk (D8): T12 skips them |
 | T19 | merged | 38d5d3e | 8 launch cases, all agree with S7; `flight-m00` 17 points, 621 rows; no block read back from disk |
 | T11 | merged | a705657 | Step files, `runStep`, `SettlementMapping`; no check value changed. `stations` holds every port station, not only named ones (3.7 says named): port New Game stations have no name; an original slot without a name is an unused slot. Steps 3 and 4 hold moved placeholder code, status still `kBlocked` |
-| T8 | relaunch (D9) | - | With `setupGame` and the mission's own flags the port gives the original's generator for all 7 roots, up to the last 2-3 key polls. Seeds m00-m06: 484, 487, 481, 475, 470, 464, 458; positions 627, 635, 630, 618, 618, 616, 738. Root m05 was saved inside the generator (`$A9B9` reads D8, is BB). `$WORK/t8/`; untracked check in `../p12-wt/t8` |
-| T22 | not started | - | |
+| T8 | merged | 78d7625 | `SetupGame.seed`, `SetupForm.seed`, random in `openNewGame`; 7 of 7 roots equal after the 2-3 last key polls. New Game makes a varying number of steps, so two seeds can end on one generator state (4000-4999: 311 states; reported by the task, not rerun) |
+| T22 | done, not merged: Q4 | ccdbb89 on `p12-t22` | Checked by the coordinator: diff, disassembly (`$D6EA` reads `$F42E` before the load at `$D6F1`), `queries` and `rules` rerun. `own_technology_spread` in `PlayMetadata` and `SettlementState`; `drawNewGameFactors` replaces `drawGrowthFactor`; `rand(0)` is now drawn as in the original; step 5 grows t15 to t0. No expected value changed; the `fixed-order` fixture of `eos_rules_check.cpp` got spread 30 (was 0) |
 | T12-T18 | not started | - | Facts files ready for T12, T14, T15, T18 |
 
-Worktrees: `../p12-wt/t8` (its check file is untracked there). Scratch: `$WORK/facts/common.md` (memory limits, goes into
+Worktrees: `../p12-wt/t22` (clean, commit ccdbb89). Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
 `$WORK/facts/t<n>.extra.md`), `$WORK/merge.sh <n>..` (cherry-pick, trailer),
 `$WORK/gapmerge.py <branch>` (row-wise resolution of a `port-gaps.md`
 conflict), `$WORK/suite.sh <name>` (full build, port checks, suite; 8G, -j6),
 `$WORK/t5/` (T5's test probes). At most 3 subagents at once.
+
+### Q4: another session edits the same working tree: how do we go on?
+What happened: at 20:04 on 2026-12-21, during T22, the tracked file
+`decoded/eos/port/frontend/screens/StationBuilder.cpp` changed in the main working
+tree (line 702: largest grid cell 44 -> 64 pixels). No P12 task did it; it looks like the
+user's port graphics work. It is uncommitted and was left alone.
+Evidence: `git diff decoded/eos/port/frontend/screens/StationBuilder.cpp`; the file is
+in neither task's commit (`git show --stat 78d7625 ccdbb89`).
+Effect: T22 does not touch that file, so merging would not overwrite it. But the
+suite in the main tree would build and test P12 plus that unfinished work, and a
+later task that needs the file would conflict.
+Options: a) Go on beside it: merge as before while no merged commit touches a file
+that has uncommitted changes (stop if one does), and run the build and suite in a
+separate clean worktree. Needs a second full build (disk, time). b) The user commits or
+moves that work first; then go on as before in the main tree. P12 waits.
+Recommendation: a.
+Answer:
