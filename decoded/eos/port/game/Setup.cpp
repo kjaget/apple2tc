@@ -76,7 +76,7 @@ bool validSetup(const PlayerSetup &setup) {
   return validName(setup);
 }
 
-// startNewGame and restore see names already cleared for empty slots.
+// setupGame and restore see names already cleared for empty slots.
 PlayerSetup normalized(PlayerSetup setup) {
   if (setup.kind == PlayerKind::kEmpty)
     setup.name.clear();
@@ -85,10 +85,10 @@ PlayerSetup normalized(PlayerSetup setup) {
 
 // The EOS state is never reseeded; the only variety is how many key-poll
 // draws (ceiling 16, rng.md 3) happen before a rule draws.
-// unexplained: why the port takes that number from the low 16 bits of the seed.
-void seedRandom(eos::state::GameState &state, std::uint64_t seed) {
+// The seed is that number.
+void seedRandom(eos::state::GameState &state, std::uint16_t seed) {
   state.random.restore(eos::model::kInitialRngState);
-  for (std::uint64_t i = 0; i < seed % 65536U; ++i) {
+  for (std::uint32_t i = 0; i < seed; ++i) {
     (void)state.random.draw(16);
   }
 }
