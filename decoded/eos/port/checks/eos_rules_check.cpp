@@ -12,6 +12,7 @@
 #include "../game/finance/Finance.hpp"
 #include "../game/scoring/Scoring.hpp"
 #include "../game/settlement/Settlement.hpp"
+#include "BlankQuarter.hpp"
 
 namespace {
 
@@ -271,20 +272,21 @@ bool check_probe_row(const Row &row) {
 bool check_settlement_row(const Row &row) {
   const auto input = bytes(row.inputs);
   const auto output = bytes(row.outputs);
-  settlement::SettlementState state;
+  auto state = eos::checks::blankQuarterState();
+  settlement::SettlementScratch scratch;
   auto &player = state.players[0];
-  player.account.cash = money(little_u32(input, 1));
-  player.account.savings = money(little_u32(input, 5));
-  player.account.loans = money(little_u32(input, 9));
+  player.cash = money(little_u32(input, 1));
+  player.savings = money(little_u32(input, 5));
+  player.loans = money(little_u32(input, 9));
   struct NoDrawRng final : eos::model::RandomSource {
     std::uint32_t next(std::uint32_t, const char *) override { return 0; }
   } rng;
   settlement::SettlementService service;
-  service.settleQuarter(state, rng);
-  return player.account.cash.ticks() == little_u32(output, 0) &&
-         player.account.savings.ticks() == little_u32(output, 4) &&
-         player.account.loans.ticks() == little_u32(output, 8) &&
-         player.last_quarter_cash.ticks() == little_u32(output, 12);
+  service.settleQuarter(state, scratch, rng);
+  return player.cash.ticks() == little_u32(output, 0) &&
+      player.savings.ticks() == little_u32(output, 4) &&
+      player.loans.ticks() == little_u32(output, 8) &&
+      player.last_quarter_cash.ticks() == little_u32(output, 12);
 }
 
 bool check_scoring_row(const Row &row) {
@@ -479,12 +481,13 @@ struct CheckingRng final : public eos::model::RandomSource {
 bool subsystem_checks(std::string &failed_label) {
   TraceObserver trace;
   CheckingRng rng;
-  settlement::SettlementState state;
+  auto state = eos::checks::blankQuarterState();
+  settlement::SettlementScratch scratch;
   // Op 55 asks rand(spread of technology 0); no disk has a technology with spread 0.
   for (auto &technology : state.technologies)
     technology.spread = 30;
   settlement::SettlementService service(&trace);
-  service.settleQuarter(state, rng);
+  service.settleQuarter(state, scratch, rng);
   constexpr std::array<settlement::SettlementStep, 15> expected{
       settlement::SettlementStep::kAccounts,
       settlement::SettlementStep::kStationBonuses,

@@ -2,16 +2,17 @@
 
 #include <algorithm>
 
+#include "../SettlementMapping.hpp"
+
 namespace eos::game::settlement {
 
-SettlementReport SettlementService::settleQuarter(SettlementState &state,
-                                                  eos::model::RandomSource &rng) {
+SettlementReport SettlementService::settleQuarter(
+    eos::state::GameState &state,
+    SettlementScratch &scratch,
+    eos::model::RandomSource &rng) {
   SettlementReport report;
   for (std::size_t i = 0; i < kSettlementStepCount; ++i) {
-    report.status[i] = statusOf(static_cast<SettlementStep>(i));
-  }
-  for (std::size_t i = 0; i < kSettlementStepCount; ++i) {
-    report.error = runStep(static_cast<SettlementStep>(i), state, rng);
+    report.error = runStep(static_cast<SettlementStep>(i), state, scratch, rng);
     if (report.error != eos::model::MoneyError::kNone)
       return report;
     ++report.steps_run;
@@ -21,11 +22,28 @@ SettlementReport SettlementService::settleQuarter(SettlementState &state,
 
 eos::model::MoneyError SettlementService::runStep(
     SettlementStep step,
-    SettlementState &state,
+    eos::state::GameState &state,
+    SettlementScratch &scratch,
     eos::model::RandomSource &rng) {
+  return runMapped(step, state, scratch, rng);
+}
+
+eos::model::MoneyError SettlementService::runMapped(
+    SettlementStep step,
+    eos::state::GameState &game,
+    SettlementScratch &scratch,
+    eos::model::RandomSource &rng) {
+  auto state = toSettlementState(game);
+  state.research_tries = scratch.research_tries;
+  state.advanced_research_tries = scratch.advanced_research_tries;
+  state.station_quotas = scratch.station_quotas;
+  state.probe_quotas = scratch.probe_quotas;
+  state.outer_planet_permission = scratch.outer_planet_permission;
   switch (step) {
   case SettlementStep::kAccounts:
-    return accounts(state);
+    if (const auto error = accounts(state); error != eos::model::MoneyError::kNone)
+      return error;
+    break;
   case SettlementStep::kStationBonuses:
     stationBonuses(state);
     break;
@@ -69,6 +87,12 @@ eos::model::MoneyError SettlementService::runStep(
     deliveries(state, rng);
     break;
   }
+  applySettlement(game, state);
+  scratch.research_tries = state.research_tries;
+  scratch.advanced_research_tries = state.advanced_research_tries;
+  scratch.station_quotas = state.station_quotas;
+  scratch.probe_quotas = state.probe_quotas;
+  scratch.outer_planet_permission = state.outer_planet_permission;
   return eos::model::MoneyError::kNone;
 }
 

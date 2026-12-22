@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "../game/Controller.hpp"
-#include "../game/SettlementMapping.hpp"
 #include "../game/settlement/Settlement.hpp"
+#include "BlankQuarter.hpp"
 #include "Require.hpp"
 
 namespace {
@@ -53,7 +53,7 @@ std::array<std::uint8_t, 16> spreadsOf(std::size_t mission) {
 }
 
 void check_new_game_bounds() {
-  constexpr std::uint16_t kBase = settlement::SettlementState::kGrowthBase;
+  constexpr std::uint16_t kBase = settlement::kGrowthBase;
   constexpr std::uint8_t kRandom = 41;
   for (std::size_t mission = 0; mission < 7; ++mission) {
     const auto spreads = spreadsOf(mission);
@@ -82,14 +82,15 @@ void check_quarter_bounds() {
   for (std::size_t mission = 0; mission < 7; ++mission) {
     const auto spreads = spreadsOf(mission);
     for (const bool own : {false, true}) {
-      settlement::SettlementState state;
-      state.own_technology_spread = own;
+      auto state = eos::checks::blankQuarterState();
+      settlement::SettlementScratch scratch;
+      state.play.own_technology_spread = own;
       for (std::size_t t = 0; t < 16; ++t)
         state.technologies[t].spread = spreads[t];
       Recorder rng;
       rng.events = {6, 16 + 5, 15, 0};
       (void)settlement::SettlementService{}.runStep(
-          settlement::SettlementStep::kTechnologies, state, rng);
+          settlement::SettlementStep::kTechnologies, state, scratch, rng);
       const std::vector<std::uint32_t> expected = own
           ? std::vector<std::uint32_t>{spreads[6], spreads[5], spreads[15], spreads[0]}
           : std::vector<std::uint32_t>(4, spreads[0]); // technology 0, loaded last
@@ -141,12 +142,12 @@ void check_same_draws() {
       }
       eos::model::Random random;
     } rngA(a.random), rngB(b.random);
-    auto stateA = eos::game::toSettlementState(a);
-    auto stateB = eos::game::toSettlementState(b);
-    EOS_REQUIRE(!stateA.own_technology_spread && stateB.own_technology_spread);
+    auto stateA = a;
+    auto stateB = b;
+    settlement::SettlementScratch scratchA, scratchB;
     settlement::SettlementService service;
-    (void)service.runStep(settlement::SettlementStep::kTechnologies, stateA, rngA);
-    (void)service.runStep(settlement::SettlementStep::kTechnologies, stateB, rngB);
+    (void)service.runStep(settlement::SettlementStep::kTechnologies, stateA, scratchA, rngA);
+    (void)service.runStep(settlement::SettlementStep::kTechnologies, stateB, scratchB, rngB);
     EOS_REQUIRE(rngA.random.state() == rngB.random.state());
   }
 }

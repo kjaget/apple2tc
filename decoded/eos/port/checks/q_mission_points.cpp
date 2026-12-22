@@ -7,7 +7,6 @@
 
 #include "../data/generated/records.hpp"
 #include "../game/Game.hpp"
-#include "../game/SettlementMapping.hpp"
 #include "../game/settlement/Settlement.hpp"
 #include "Require.hpp"
 
@@ -41,9 +40,10 @@ bool matchingStation(std::uint8_t required, eos::model::Station &station) {
 
 // One quarter's step 4 on `state`; returns the number of news items.
 std::size_t stepFour(GameState &state) {
-  auto work = eos::game::toSettlementState(state);
-  work.station_quotas.fill(3);
-  work.outer_planet_permission.fill(true);
+  settlement::SettlementScratch scratch;
+  scratch.station_quotas.fill(3);
+  scratch.outer_planet_permission.fill(true);
+  state.news.clear(); // step 1's part
   eos::model::Random random;
   struct Source final : eos::model::RandomSource {
     eos::model::Random &random;
@@ -54,10 +54,9 @@ std::size_t stepFour(GameState &state) {
   } rng(random);
   settlement::SettlementService service;
   EOS_REQUIRE(
-      service.runStep(settlement::SettlementStep::kMissionPoints, work, rng) ==
+      service.runStep(settlement::SettlementStep::kMissionPoints, state, scratch, rng) ==
       eos::model::MoneyError::kNone);
-  eos::game::applySettlement(state, work);
-  return work.news.size;
+  return state.news.size();
 }
 
 } // namespace

@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "GameConstants.hpp"
-#include "events/Events.hpp"
 
 namespace eos::game {
 namespace {
@@ -151,6 +150,7 @@ void flightsFrom(GameState &state, const settlement::SettlementState &in) {
 
 settlement::SettlementState toSettlementState(const GameState &state) {
   settlement::SettlementState out;
+  out.news = state.news;
   out.quarter = state.quarter;
   out.sponsors_enabled = state.play.sponsors;
   out.growth_random = state.play.growth_random;
@@ -162,8 +162,8 @@ settlement::SettlementState toSettlementState(const GameState &state) {
   for (std::size_t p = 0; p < out.planet_sites.size(); ++p)
     out.planet_sites[p] = state.planets[p].sites;
   flightsTo(state, out);
-  if (state.module_definitions.size() > settlement::SettlementState::kColonyModule) {
-    const auto &colony = state.module_definitions[settlement::SettlementState::kColonyModule];
+  if (state.module_definitions.size() > settlement::kColonyModule) {
+    const auto &colony = state.module_definitions[settlement::kColonyModule];
     out.colony_cargo_needed = colony.cargo_needed;
     out.colony_crew = colony.crew;
   }
@@ -180,15 +180,7 @@ settlement::SettlementState toSettlementState(const GameState &state) {
 }
 
 void applySettlement(GameState &state, const settlement::SettlementState &in) {
-  state.news.clear();
-  for (std::size_t i = 0; i < in.news.size; ++i) {
-    const auto &item = in.news.items[i];
-    eos::model::NewsItem saved;
-    saved.id = eos::model::NewsId(static_cast<std::uint16_t>(i));
-    const auto bytes = item.bytes();
-    saved.opaque.assign(bytes.begin(), bytes.end());
-    state.news.push_back(std::move(saved));
-  }
+  state.news = in.news;
   for (std::size_t m = 0; m < pricedModules(state, in); ++m) {
     auto &definition = state.module_definitions[m];
     definition.purchase_price = in.module_prices[m].cost;
@@ -204,33 +196,6 @@ void applySettlement(GameState &state, const settlement::SettlementState &in) {
   for (std::size_t p = 0; p < in.planet_sites.size(); ++p)
     state.planets[p].sites = in.planet_sites[p];
   flightsFrom(state, in);
-}
-
-// Op 30 after op 60: r = rand(32); in an even quarter k = rand(5) and, when kind-4 record
-// r has its flag (+$0F) clear, the flag is set and news `62 00 r (10+k) $64 $64` is
-// queued: a shuttle type enters service (news.md 2.3 row 9).
-void quarterEndTopic(
-    GameState &state,
-    settlement::SettlementState &settlement,
-    eos::model::RandomSource &rng) {
-  // turn.md 4.1 step 2: r = rand(32), a kind-4 record.
-  const auto r = rng.next(32, "end-quarter:topic-record");
-  if (settlement.quarter % 2 != 0)
-    return;
-  // turn.md 4.1 step 2: k = rand(5).
-  const auto k = rng.next(5, "end-quarter:topic");
-  auto &definition = state.vehicle_definitions[r];
-  if (definition.flight_counter != 0)
-    return;
-  definition.flight_counter = 1;
-  (void)events::EventService::queue_news(
-      settlement.news,
-      events::kNewsShuttle,
-      static_cast<std::uint8_t>(r),
-      static_cast<std::uint8_t>(10 + k),
-      events::kNewsRandomField,
-      events::kNewsRandomField,
-      rng);
 }
 
 } // namespace eos::game

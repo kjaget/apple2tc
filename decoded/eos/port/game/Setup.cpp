@@ -104,7 +104,7 @@ void drawGrowthFactors(eos::state::GameState &state) {
   const auto factors = settlement::drawNewGameFactors(
       spreads,
       state.play.own_technology_spread,
-      settlement::SettlementState::kGrowthBase,
+      settlement::kGrowthBase,
       state.play.growth_random,
       rng);
   for (std::size_t t = 0; t < factors.size(); ++t)

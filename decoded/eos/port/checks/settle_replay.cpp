@@ -16,8 +16,9 @@
 #include <vector>
 
 #include "Require.hpp"
-#include "game/SettlementMapping.hpp"
+#include "game/events/Events.hpp"
 #include "game/opponents/Opponents.hpp"
+#include "game/settlement/Settlement.hpp"
 #include "replay/OriginalState.hpp"
 
 namespace {
@@ -153,41 +154,35 @@ Imported runPort(const std::string &name, const std::string &from, Imported impo
     return imported; // op30: nothing lies between
   auto &state = imported.state;
   auto &scratch = imported.scratch;
-  auto work = eos::game::toSettlementState(state);
-  work.research_tries = scratch.research_tries;
-  work.advanced_research_tries = scratch.advanced_research_tries;
-  work.station_quotas = scratch.station_quotas;
-  work.probe_quotas = scratch.probe_quotas;
-  work.outer_planet_permission = scratch.outer_planet_permission;
-  work.growth_base = scratch.growth_base;
-  for (const auto &item : state.news) {
-    const auto &b = item.opaque;
-    EOS_REQUIRE(work.news.append({b[0], b[1], b[2], b[3], b[4], b[5], b[6]}));
-  }
+  // Step 5 adds the constant; the captured $921A must agree.
+  EOS_REQUIRE(scratch.growth_base == settlement::kGrowthBase);
+  settlement::SettlementScratch work{
+      scratch.research_tries,
+      scratch.advanced_research_tries,
+      scratch.station_quotas,
+      scratch.probe_quotas,
+      scratch.outer_planet_permission};
   auto &rng = state.random;
   settlement::SettlementService service;
   EOS_REQUIRE(
-      service.runStep(static_cast<settlement::SettlementStep>(k - 1), work, rng) ==
+      service.runStep(static_cast<settlement::SettlementStep>(k - 1), state, work, rng) ==
       eos::model::MoneyError::kNone);
   if (k == 15)
-    eos::game::quarterEndTopic(state, work, rng); // op 30's topic news, after step 15
-  eos::game::applySettlement(state, work);
+    eos::game::events::quarterEndTopic(state, rng); // op 30's topic news, after step 15
   scratch.research_tries = work.research_tries;
   scratch.advanced_research_tries = work.advanced_research_tries;
   scratch.station_quotas = work.station_quotas;
   scratch.probe_quotas = work.probe_quotas;
   scratch.outer_planet_permission = work.outer_planet_permission;
-  scratch.growth_base = work.growth_base;
   return imported;
 }
 
+// Steps whose differences count as skipped rather than as mismatches: none.
+constexpr std::array<int, 0> kSkippedSteps{};
+
 // Whether a difference that no known row covers counts as skipped.
 bool skipped(const std::string &from) {
-  const int k = stepOf(from);
-  if (k == 0)
-    return false;
-  const auto step = static_cast<settlement::SettlementStep>(k - 1);
-  return settlement::statusOf(step) != settlement::RuleStatus::kImplemented;
+  return std::find(kSkippedSteps.begin(), kSkippedSteps.end(), stepOf(from)) != kSkippedSteps.end();
 }
 
 struct Totals {

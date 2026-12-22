@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "Game.hpp"
-#include "SettlementMapping.hpp"
+#include "events/Events.hpp"
 #include "opponents/Opponents.hpp"
 #include "scoring/Scoring.hpp"
 #include "settlement/Settlement.hpp"
@@ -20,12 +20,11 @@ bool Game::runInitialSettlement() {
 
 bool Game::runSettlement() {
   auto &rng = state_.random;
-  auto settlement = toSettlementState(state_);
-  if (!settlement::SettlementService{}.settleQuarter(settlement, rng).ok()) {
+  settlement::SettlementScratch scratch;
+  if (!settlement::SettlementService{}.settleQuarter(state_, scratch, rng).ok()) {
     return false;
   }
-  quarterEndTopic(state_, settlement, rng);
-  applySettlement(state_, settlement);
+  events::quarterEndTopic(state_, rng);
   return true;
 }
 

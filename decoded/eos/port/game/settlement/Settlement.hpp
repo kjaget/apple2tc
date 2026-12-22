@@ -9,11 +9,30 @@
 #include "../../model/PlayerType.hpp"
 #include "../../model/RandomSource.hpp"
 #include "../../model/RecordTypes.hpp"
+#include "../../state/State.hpp"
 #include "../GameConstants.hpp"
 #include "../events/Events.hpp"
 #include "../finance/Finance.hpp"
 
 namespace eos::game::settlement {
+
+// $921A growth_base (vars.tsv: u16 added to every re-drawn growth factor, 9970 in state
+// 271, hypothesis; every capture of settlement-replay.tsv holds 9970).
+inline constexpr std::uint16_t kGrowthBase = 9970;
+// Module 36, the Space Colony's cargo: step 3 completes a colony with its cargo_needed and
+// crew (settlement-detail.md 3.2).
+inline constexpr std::size_t kColonyModule = 36;
+// A technology's sponsor byte when it has none (turn.md section 3: "100 = none").
+inline constexpr std::uint8_t kNoSponsor = 100;
+
+// What lives during one quarter end only ($E05C-$E06F, mission-points.md 3.1).
+struct SettlementScratch {
+  std::array<std::uint8_t, 4> research_tries{};
+  std::array<std::uint8_t, 4> advanced_research_tries{};
+  std::array<std::uint8_t, 4> station_quotas{};
+  std::array<std::uint8_t, 4> probe_quotas{};
+  std::array<bool, 4> outer_planet_permission{};
+};
 
 struct PlayerSettlementState {
   finance::BankAccount account;
@@ -56,7 +75,7 @@ struct TechnologySettlementState {
   std::uint32_t value_d{}; // +$20, price sensitivity input of step 7
   std::uint32_t factor{};
   std::uint8_t weight{};
-  std::uint8_t sponsor{kNoSponsor};
+  std::uint8_t sponsor{eos::game::settlement::kNoSponsor};
   std::uint8_t spread{};
   std::array<std::uint8_t, 4> letter{'A', 'A', 'A', 'A'};
   std::array<std::uint8_t, 4> progress{};
@@ -64,7 +83,6 @@ struct TechnologySettlementState {
   std::array<std::uint8_t, 4> linked{kNoLinkedModule, kNoLinkedModule, kNoLinkedModule,
                                      kNoLinkedModule};
 
-  static constexpr std::uint8_t kNoSponsor = 100; // turn.md section 3: "100 = none"
   static constexpr std::uint8_t kNoLinkedModule = 0x64; // activities.md R13
 };
 
@@ -127,11 +145,8 @@ struct SettlementState {
   // Byte +$0F of the 32 kind-4 records (the shuttle types, $6600 + 16r; activities.md
   // R7/R9 `F44F`): step 15 picks a topic news among those that are not 0.
   std::array<std::uint8_t, 32> shuttle_flags{};
-  static constexpr std::uint16_t kGrowthBase = 9970;
   std::uint8_t quarter{};
-  // Module 36, the Space Colony's cargo: its cargo_needed and crew. Step 3 completes a
-  // colony with them (settlement-detail.md 3.2).
-  static constexpr std::size_t kColonyModule = 36;
+  // Module kColonyModule's cargo_needed and crew.
   std::uint8_t colony_cargo_needed{};
   std::uint8_t colony_crew{};
   // Step 11 runs only when the Sponsors flag ($19) is set (turn.md 4.3 step 11).
@@ -162,59 +177,16 @@ enum class SettlementStep : std::uint8_t {
   kDeliveries,
 };
 
-// How far a rule is ported. implemented: the rule changes state as the KB
-// describes. placeholder: the rule only makes its random draws (or a part of
-// it), so the generator state stays in step with the original. blocked: the
-// rule is not ported and does nothing. Each non-implemented step has a row in
-// kb/notes/port-gaps.md.
-enum class RuleStatus : std::uint8_t {
-  kImplemented,
-  kPlaceholder,
-  kBlocked,
-};
-
 inline constexpr std::size_t kSettlementStepCount = 15;
-
-[[nodiscard]] constexpr RuleStatus statusOf(SettlementStep step) noexcept {
-  switch (step) {
-  case SettlementStep::kAccounts:
-  case SettlementStep::kStationBonuses:
-  case SettlementStep::kColonySupply:
-  case SettlementStep::kMissionPoints:
-  case SettlementStep::kTechnologies:
-  case SettlementStep::kChargeRanking:
-  case SettlementStep::kUsePercent:
-  case SettlementStep::kIncome:
-  case SettlementStep::kResearchRolls:
-  case SettlementStep::kTechnologyLevels:
-  case SettlementStep::kSponsors:
-  case SettlementStep::kUpkeep:
-  case SettlementStep::kPriceRises:
-  case SettlementStep::kAdvanceQuarter:
-  case SettlementStep::kDeliveries:
-    return RuleStatus::kImplemented;
-  }
-  return RuleStatus::kBlocked;
-}
 
 struct SettlementReport {
   // The first money error; kNone when the settlement completes.
   eos::model::MoneyError error{eos::model::MoneyError::kNone};
   // Number of steps that ran (all of them when error is kNone).
   std::size_t steps_run{};
-  // Status of each step, indexed by SettlementStep.
-  std::array<RuleStatus, kSettlementStepCount> status{};
 
   [[nodiscard]] bool ok() const noexcept {
     return error == eos::model::MoneyError::kNone;
-  }
-  [[nodiscard]] std::size_t count(RuleStatus wanted) const noexcept {
-    std::size_t total = 0;
-    for (const auto entry : status) {
-      if (entry == wanted)
-        ++total;
-    }
-    return total;
   }
 };
 
@@ -259,14 +231,27 @@ class SettlementService {
       : observer_(observer) {}
 
   // Runs the quarter. The report carries the first money error (the state is
-  // then left as it was before the failing step) and the status of each step.
-  SettlementReport settleQuarter(SettlementState &state, eos::model::RandomSource &rng);
+  // then left as it was before the failing step).
+  SettlementReport settleQuarter(
+      eos::state::GameState &state,
+      SettlementScratch &scratch,
+      eos::model::RandomSource &rng);
 
   // Runs one step. Only the accounts step can fail; it then leaves the state unchanged.
-  [[nodiscard]] eos::model::MoneyError
-  runStep(SettlementStep step, SettlementState &state, eos::model::RandomSource &rng);
+  [[nodiscard]] eos::model::MoneyError runStep(
+      SettlementStep step,
+      eos::state::GameState &state,
+      SettlementScratch &scratch,
+      eos::model::RandomSource &rng);
 
 private:
+  // A step not yet on GameState: runs on a SettlementState mapped out of and back into it.
+  [[nodiscard]] eos::model::MoneyError runMapped(
+      SettlementStep step,
+      eos::state::GameState &state,
+      SettlementScratch &scratch,
+      eos::model::RandomSource &rng);
+
   void runMarker(SettlementStep step) {
     if (observer_ != nullptr) {
       observer_->settlementStep(step);

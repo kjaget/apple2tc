@@ -14,6 +14,7 @@
 #include "../game/events/Events.hpp"
 #include "../game/queries/News.hpp"
 #include "../game/settlement/Settlement.hpp"
+#include "BlankQuarter.hpp"
 #include "Require.hpp"
 
 namespace {
@@ -44,9 +45,16 @@ struct ScriptRng final : eos::model::RandomSource {
   }
 };
 
+Bytes bytesOf(const eos::model::NewsItem &item) {
+  Bytes bytes{};
+  EOS_REQUIRE(item.opaque.size() == bytes.size());
+  std::copy(item.opaque.begin(), item.opaque.end(), bytes.begin());
+  return bytes;
+}
+
 Bytes last(const events::NewsQueue &queue) {
-  EOS_REQUIRE(queue.size > 0);
-  return queue.items[queue.size - 1].bytes();
+  EOS_REQUIRE(!queue.empty());
+  return bytesOf(queue.back());
 }
 
 // news.md 2.2: draws and bytes, against items of the observed queue (section 6).
@@ -116,12 +124,12 @@ void check_queue_news() {
     ScriptRng rng;
     for (std::size_t i = 0; i < 61; ++i)
       EOS_REQUIRE(events::EventService::queue_news(queue, 8, 0, 0, 0x64, 0x64, rng));
-    EOS_REQUIRE(queue.size == 61 && events::kNewsCapacity == 61);
+    EOS_REQUIRE(queue.size() == 61 && events::kNewsCapacity == 61);
     const auto draws = rng.ceilings.size();
     EOS_REQUIRE(draws == 61 * 4);
     EOS_REQUIRE(!events::EventService::queue_news(queue, 8, 0, 0, 0x64, 0x64, rng));
     EOS_REQUIRE(!events::EventService::queue_news(queue, 0, 0, 0, 0x64, 0x64, rng));
-    EOS_REQUIRE(rng.ceilings.size() == draws && queue.size == 61);
+    EOS_REQUIRE(rng.ceilings.size() == draws && queue.size() == 61);
   }
   std::cout << "queue_news: draw order and bytes of " << cases.size()
             << " items, capacity 61 with no draws when full\n";
@@ -144,8 +152,8 @@ void check_trend() {
 }
 
 // A settlement with every draw 0 except the named labels: the queue order and the draws.
-settlement::SettlementState baseState() {
-  settlement::SettlementState state;
+eos::state::GameState baseState() {
+  auto state = eos::checks::blankQuarterState();
   for (auto &technology : state.technologies)
     technology.spread = 30;
   return state;
@@ -153,8 +161,8 @@ settlement::SettlementState baseState() {
 
 std::vector<std::uint8_t> types(const events::NewsQueue &queue) {
   std::vector<std::uint8_t> out;
-  for (std::size_t i = 0; i < queue.size; ++i)
-    out.push_back(queue.items[i].type);
+  for (std::size_t i = 0; i < queue.size(); ++i)
+    out.push_back(queue[i].opaque[1]);
   return out;
 }
 
@@ -164,8 +172,10 @@ void check_settlement_order() {
   {
     auto state = baseState();
     for (std::size_t m = 0; m < 40; ++m) {
-      state.module_prices[m].cost = eos::model::Megacredits::from_ticks_unchecked(700);
-      state.module_prices[m].op_cost = eos::model::Megacredits::from_ticks_unchecked(30);
+      state.module_definitions[m].purchase_price =
+          eos::model::Megacredits::from_ticks_unchecked(700);
+      state.module_definitions[m].operating_cost =
+          eos::model::Megacredits::from_ticks_unchecked(30);
     }
     ScriptRng rng;
     struct Marks final : settlement::SettlementObserver {
@@ -176,16 +186,17 @@ void check_settlement_order() {
       }
     } marks;
     marks.rng = &rng;
-    settlement::SettlementService(&marks).settleQuarter(state, rng);
-    EOS_REQUIRE(state.news.size == 61);
+    settlement::SettlementScratch scratch;
+    settlement::SettlementService(&marks).settleQuarter(state, scratch, rng);
+    EOS_REQUIRE(state.news.size() == 61);
     const auto t = types(state.news);
     for (std::size_t i = 0; i < 4; ++i)
       EOS_REQUIRE(t[i] == 8);
     EOS_REQUIRE(t[4] == 1);
     for (std::size_t i = 5; i < 61; ++i)
       EOS_REQUIRE(t[i] == (i % 2 == 1 ? 5 : 6));
-    EOS_REQUIRE(state.news.items[5].b == 38 && state.news.items[6].b == 38);
-    EOS_REQUIRE(state.news.items[60].b == 11 && state.news.items[60].type == 6);
+    EOS_REQUIRE(state.news[5].opaque[2] == 38 && state.news[6].opaque[2] == 38);
+    EOS_REQUIRE(state.news[60].opaque[2] == 11 && state.news[60].opaque[1] == 6);
     // Step 5: rand(96), op 55's rand(spread), the four news draws; four passes.
     std::size_t begin = 0, end = 0;
     for (std::size_t i = 0; i < marks.at.size(); ++i) {
@@ -220,10 +231,10 @@ void check_settlement_order() {
     }
     EOS_REQUIRE(step13 == expected13);
     // The rises with rand(1000) = 0: op_cost x 1.2, cost x 1.1; op_cost_last is the old one.
-    EOS_REQUIRE(state.module_prices[38].op_cost.ticks() == 36);
-    EOS_REQUIRE(state.module_prices[38].op_cost_last.ticks() == 30);
-    EOS_REQUIRE(state.module_prices[38].cost.ticks() == 770);
-    EOS_REQUIRE(state.module_prices[39].cost.ticks() == 700); // m = 38..0 only
+    EOS_REQUIRE(state.module_definitions[38].operating_cost.ticks() == 36);
+    EOS_REQUIRE(state.module_definitions[38].operating_cost_last.ticks() == 30);
+    EOS_REQUIRE(state.module_definitions[38].purchase_price.ticks() == 770);
+    EOS_REQUIRE(state.module_definitions[39].purchase_price.ticks() == 700); // m = 38..0 only
     std::cout << "settlement: " << step5.size() << " step-5 draws, " << step13.size()
               << " step-13 draws, queue full at 61\n";
   }
@@ -232,7 +243,8 @@ void check_settlement_order() {
   // (70.0 -> 82.1 with rand(1000) = 730).
   {
     auto state = baseState();
-    state.module_prices[36].cost = eos::model::Megacredits::from_ticks_unchecked(700);
+    state.module_definitions[36].purchase_price =
+        eos::model::Megacredits::from_ticks_unchecked(700);
     ScriptRng rng;
     std::size_t module = 39;
     rng.rule = [&](std::uint32_t ceiling, const std::string &label) -> std::uint32_t {
@@ -248,37 +260,37 @@ void check_settlement_order() {
         return 3;
       return ceiling == 96 ? 95 : 0; // step 5: technology 15
     };
-    settlement::SettlementService{}.settleQuarter(state, rng);
-    EOS_REQUIRE(state.module_prices[36].cost.ticks() == 821);
+    settlement::SettlementScratch scratch;
+    settlement::SettlementService{}.settleQuarter(state, scratch, rng);
+    EOS_REQUIRE(state.module_definitions[36].purchase_price.ticks() == 821);
     const auto t = types(state.news);
     EOS_REQUIRE(t == (std::vector<std::uint8_t>{8, 8, 8, 8, 1, 6}));
-    EOS_REQUIRE(state.news.items[5].b == 36 && state.news.items[5].c == 3);
+    EOS_REQUIRE(state.news[5].opaque[2] == 36 && state.news[5].opaque[3] == 3);
   }
 
   // Step 11 (Sponsors on), players 3..0: t = rand(16); player 0 at C 00 against S =
   // ((C + 3 x A - 260) x 100 + 0 + 20) / 2 = 110 sponsors t = 3: `62 02 03 03 $64 $64`.
   for (const bool on : {true, false}) {
     auto state = baseState();
-    state.sponsors_enabled = on;
-    state.technologies[3].letter = {'C', 'A', 'A', 'A'};
+    state.play.sponsors = on;
+    state.technologies[3].level_letter = {'C', 'A', 'A', 'A'};
     ScriptRng rng;
     rng.rule = [](std::uint32_t, const std::string &label) -> std::uint32_t {
       if (label == "price-rises:op-cost" || label == "price-rises:cost")
         return 99; // no price rise
       return label == "sponsors:technology" ? 3 : 0;
     };
-    settlement::SettlementService{}.settleQuarter(state, rng);
+    settlement::SettlementScratch scratch;
+    settlement::SettlementService{}.settleQuarter(state, scratch, rng);
     std::size_t sponsorDraws = 0;
     for (const auto &label : rng.labels)
       sponsorDraws += label == "sponsors:technology" ? 1 : 0;
     EOS_REQUIRE(sponsorDraws == (on ? 4U : 0U));
-    EOS_REQUIRE(
-        state.technologies[3].sponsor ==
-        (on ? 0 : settlement::TechnologySettlementState::kNoSponsor));
+    EOS_REQUIRE(state.technologies[3].sponsor == (on ? 0 : settlement::kNoSponsor));
     const auto t = types(state.news);
     if (on) {
       EOS_REQUIRE(t.size() >= 6 && t[5] == 2);
-      EOS_REQUIRE(state.news.items[5].bytes() == (Bytes{0, 2, 3, 3, 0, 0, 0}));
+      EOS_REQUIRE(bytesOf(state.news[5]) == (Bytes{0, 2, 3, 3, 0, 0, 0}));
     } else {
       EOS_REQUIRE(t.size() == 5);
     }
@@ -288,18 +300,19 @@ void check_settlement_order() {
   // cash 0. The loan has had step 1's 10 % first.
   {
     auto state = baseState();
-    state.players[1].account.cash = eos::model::Megacredits::from_ticks_unchecked(0xFFFFFF9CU);
-    state.players[1].account.loans = eos::model::Megacredits::from_ticks_unchecked(500);
+    state.players[1].cash = eos::model::Megacredits::from_ticks_unchecked(0xFFFFFF9CU);
+    state.players[1].loans = eos::model::Megacredits::from_ticks_unchecked(500);
     ScriptRng rng;
     rng.rule = [](std::uint32_t, const std::string &label) -> std::uint32_t {
       return label == "upkeep:news-sentence" ? 2 : 0;
     };
-    settlement::SettlementService{}.settleQuarter(state, rng);
-    EOS_REQUIRE(state.players[1].account.cash.ticks() == 0);
-    EOS_REQUIRE(state.players[1].account.loans.ticks() == 650);
+    settlement::SettlementScratch scratch;
+    settlement::SettlementService{}.settleQuarter(state, scratch, rng);
+    EOS_REQUIRE(state.players[1].cash.ticks() == 0);
+    EOS_REQUIRE(state.players[1].loans.ticks() == 650);
     const auto t = types(state.news);
     EOS_REQUIRE(t.size() >= 6 && t[5] == 9);
-    EOS_REQUIRE(state.news.items[5].b == 1 && state.news.items[5].c == 2);
+    EOS_REQUIRE(state.news[5].opaque[2] == 1 && state.news[5].opaque[3] == 2);
   }
   std::cout << "settlement: price rises, sponsors and loans queue their news\n";
 }

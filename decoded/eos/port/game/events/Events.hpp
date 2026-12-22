@@ -3,8 +3,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 #include "../../model/RandomSource.hpp"
+#include "../../state/State.hpp"
 
 namespace eos::game::events {
 
@@ -48,20 +50,8 @@ struct NewsItem {
   }
 };
 
-struct NewsQueue {
-  std::array<NewsItem, kNewsCapacity> items{};
-  std::size_t size{};
-
-  void clear() noexcept {
-    size = 0;
-    items = {};
-  }
-  [[nodiscard]] bool full() const noexcept {
-    return size == items.size();
-  }
-
-  bool append(const NewsItem &item) noexcept;
-};
+// The queue is the game state's news list: item k has id k and the 7 bytes as its data.
+using NewsQueue = std::vector<eos::model::NewsItem>;
 
 class EventService {
 public:
@@ -93,5 +83,9 @@ public:
       std::uint8_t points,
       eos::model::RandomSource &rng);
 };
+
+// Op 30's topic news, after the settlement (turn.md 4.1 step 2; news.md 2.3 row 9): may
+// put a shuttle type into service (its flight counter) and queue the news about it.
+void quarterEndTopic(eos::state::GameState &state, eos::model::RandomSource &rng);
 
 } // namespace eos::game::events

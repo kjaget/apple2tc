@@ -1,6 +1,7 @@
 #include "../game/Game.hpp"
 #include "../game/settlement/Settlement.hpp"
 #include "../state/State.hpp"
+#include "BlankQuarter.hpp"
 
 #include <array>
 #include <cstdint>
@@ -130,19 +131,20 @@ void seed_zero_check() {
   expect(replay.random.state() == eos::model::kInitialRngState,
          "initial RNG state is 19 82 37 64 19");
   namespace settlement_ns = eos::game::settlement;
-  settlement_ns::SettlementState settlement;
-  settlement.growth_random = static_cast<std::uint8_t>(replay.next(90, "setup"));
+  auto settlement = eos::checks::blankQuarterState();
+  settlement_ns::SettlementScratch scratch;
+  settlement.play.growth_random = static_cast<std::uint8_t>(replay.next(90, "setup"));
   const auto &technologies = game.state().technologies;
   std::array<std::uint8_t, 16> spreads{};
   for (std::size_t t = 0; t < technologies.size(); ++t)
     spreads[t] = settlement.technologies[t].spread = technologies[t].spread;
   (void)settlement_ns::drawNewGameFactors(
-      spreads, false, settlement.growth_base, settlement.growth_random, replay);
+      spreads, false, settlement_ns::kGrowthBase, settlement.play.growth_random, replay);
   // Step 15's topic news reads the shuttle types' flags (+$0F) as on the disk.
   const auto disk = eos::state::game_state_from_record(game.state().play.mission);
-  for (std::size_t r = 0; r < settlement.shuttle_flags.size(); ++r)
-    settlement.shuttle_flags[r] = disk.vehicle_definitions[r].flight_counter;
-  settlement_ns::SettlementService{}.settleQuarter(settlement, replay);
+  for (std::size_t r = 0; r < settlement.vehicle_definitions.size(); ++r)
+    settlement.vehicle_definitions[r].flight_counter = disk.vehicle_definitions[r].flight_counter;
+  settlement_ns::SettlementService{}.settleQuarter(settlement, scratch, replay);
   // Op 30 after the settlement (turn.md 4.1 step 2): rand(32); quarter 1 is odd, so no
   // rand(5).
   (void)replay.next(32, "end-quarter");

@@ -10,6 +10,7 @@
 
 #include "../game/Controller.hpp"
 #include "../game/settlement/Settlement.hpp"
+#include "BlankQuarter.hpp"
 
 namespace {
 
@@ -198,16 +199,18 @@ bool replay(const std::filesystem::path &path) {
 namespace settlement = eos::game::settlement;
 
 // Every field a settlement step could change, as one comparable list.
-std::vector<std::uint64_t> fingerprint(const settlement::SettlementState &state) {
+std::vector<std::uint64_t> fingerprint(
+    const eos::state::GameState &state,
+    const settlement::SettlementScratch &scratch) {
   std::vector<std::uint64_t> out;
   for (const auto &player : state.players) {
-    out.push_back(player.account.cash.ticks());
-    out.push_back(player.account.savings.ticks());
-    out.push_back(player.account.loans.ticks());
+    out.push_back(player.cash.ticks());
+    out.push_back(player.savings.ticks());
+    out.push_back(player.loans.ticks());
     out.push_back(player.last_quarter_cash.ticks());
     out.push_back(player.tech_points);
     out.push_back(player.mission_points);
-    out.push_back(player.player_type);
+    out.push_back(eos::model::raw(player.type));
     out.insert(out.end(), player.module_count.begin(), player.module_count.end());
     out.insert(out.end(), player.ready_stock.begin(), player.ready_stock.end());
     out.insert(out.end(), player.research_count.begin(), player.research_count.end());
@@ -218,44 +221,47 @@ std::vector<std::uint64_t> fingerprint(const settlement::SettlementState &state)
     out.insert(out.end(), player.breakthroughs.begin(), player.breakthroughs.end());
   }
   for (const auto &technology : state.technologies) {
-    out.push_back(technology.value_now);
-    out.push_back(technology.value_prev);
-    out.push_back(technology.factor);
+    out.push_back(technology.demand);
+    out.push_back(technology.demand_previous);
+    out.push_back(technology.growth_factor);
     out.push_back(technology.sponsor);
-    out.insert(out.end(), technology.letter.begin(), technology.letter.end());
-    out.insert(out.end(), technology.progress.begin(), technology.progress.end());
-    out.insert(out.end(), technology.level_number.begin(), technology.level_number.end());
+    out.insert(out.end(), technology.level_letter.begin(), technology.level_letter.end());
+    out.insert(out.end(), technology.level_progress.begin(), technology.level_progress.end());
+    out.insert(out.end(), technology.ad_strength.begin(), technology.ad_strength.end());
   }
   for (const auto &station : state.stations) {
     out.push_back(station.arrival);
     out.push_back(station.fuel);
     out.push_back(station.ore_units);
   }
-  out.push_back(state.growth_random);
+  out.push_back(state.play.growth_random);
   out.push_back(state.quarter);
-  out.insert(out.end(), state.research_tries.begin(), state.research_tries.end());
-  out.insert(out.end(), state.advanced_research_tries.begin(), state.advanced_research_tries.end());
-  out.insert(out.end(), state.station_quotas.begin(), state.station_quotas.end());
-  out.insert(out.end(), state.probe_quotas.begin(), state.probe_quotas.end());
-  out.insert(out.end(), state.outer_planet_permission.begin(), state.outer_planet_permission.end());
-  for (const auto &prices : state.module_prices) {
-    out.push_back(prices.cost.ticks());
-    out.push_back(prices.op_cost.ticks());
-    out.push_back(prices.op_cost_last.ticks());
+  out.insert(out.end(), scratch.research_tries.begin(), scratch.research_tries.end());
+  out.insert(
+      out.end(), scratch.advanced_research_tries.begin(), scratch.advanced_research_tries.end());
+  out.insert(out.end(), scratch.station_quotas.begin(), scratch.station_quotas.end());
+  out.insert(out.end(), scratch.probe_quotas.begin(), scratch.probe_quotas.end());
+  out.insert(
+      out.end(), scratch.outer_planet_permission.begin(), scratch.outer_planet_permission.end());
+  for (const auto &definition : state.module_definitions) {
+    out.push_back(definition.purchase_price.ticks());
+    out.push_back(definition.operating_cost.ticks());
+    out.push_back(definition.operating_cost_last.ticks());
   }
-  out.push_back(state.news.size);
+  out.push_back(state.news.size());
   return out;
 }
 
 // Records, for each step, the fingerprint when the step starts; the next
 // marker (or the end of the run) closes the previous step.
 struct StepProbe final : settlement::SettlementObserver {
-  const settlement::SettlementState *state{};
+  const eos::state::GameState *state{};
+  const settlement::SettlementScratch *scratch{};
   std::vector<settlement::SettlementStep> order;
   std::vector<std::vector<std::uint64_t>> starts;
   void settlementStep(settlement::SettlementStep step) override {
     order.push_back(step);
-    starts.push_back(fingerprint(*state));
+    starts.push_back(fingerprint(*state, *scratch));
   }
 };
 
@@ -267,15 +273,15 @@ struct CountingRng final : eos::model::RandomSource {
   std::size_t draws{};
 };
 
-// A step reported implemented must change state in the unit case; a
-// placeholder must draw; a blocked step must do neither.
-bool checkSettlementStatus(std::array<std::size_t, 3> &counts) {
-  settlement::SettlementState state;
-  state.players[0].account.cash = eos::model::Megacredits::from_ticks_unchecked(10000);
-  state.players[0].account.savings = eos::model::Megacredits::from_ticks_unchecked(20000);
-  state.players[0].account.loans = eos::model::Megacredits::from_ticks_unchecked(30000);
-  state.players[0].player_type = eos::model::raw(eos::model::PlayerType::kHumanOpenedShuttles);
-  state.research_tries.fill(3);
+// Every step must change state in the unit case.
+bool checkSettlementSteps(std::size_t &changing) {
+  auto state = eos::checks::blankQuarterState();
+  settlement::SettlementScratch scratch;
+  state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(10000);
+  state.players[0].savings = eos::model::Megacredits::from_ticks_unchecked(20000);
+  state.players[0].loans = eos::model::Megacredits::from_ticks_unchecked(30000);
+  state.players[0].type = eos::model::PlayerType::kHumanOpenedShuttles;
+  scratch.research_tries.fill(3);
   // A class $21 station (research try bit) for step 2; two modules of type 9 in
   // research for steps 9 and 10, linked to technology 0 (weight 100).
   eos::model::Station bonus;
@@ -283,7 +289,7 @@ bool checkSettlementStatus(std::array<std::size_t, 3> &counts) {
   bonus.station_class = 0x21;
   state.stations.push_back(bonus);
   // An Earth entry that the class $21 station meets (required class 2) for step 4.
-  auto &entry = state.planet_sites[eos::model::raw(bonus.planet)][bonus.location].stations[0];
+  auto &entry = state.planets[eos::model::raw(bonus.planet)].sites[bonus.location].stations[0];
   entry.required_class = 2;
   entry.type = 1;
   entry.points = 5;
@@ -294,30 +300,31 @@ bool checkSettlementStatus(std::array<std::size_t, 3> &counts) {
   liner.arrival = 2;
   state.stations.push_back(liner);
   state.players[0].ready_stock[1] = 1;
-  state.players[0].research_count[9] = 2;
+  state.players[0].research_count[0] = 2;
   state.players[0].research_goal[0] = 1;
-  state.technologies[0].linked[0] = 9;
+  state.technologies[0].modules[0] = 9;
   state.technologies[0].weight = 100;
   // Three type-10 commerce modules at a charge of 100, linked to technology 1, for
   // steps 7 and 8 (the demand of 200 * 220 lets all of them be used).
   state.players[0].module_count[10] = 3;
   state.players[0].charge[1] = eos::model::Megacredits::from_ticks_unchecked(100);
-  state.base_charge[10] = eos::model::Megacredits::from_ticks_unchecked(100);
-  state.technologies[1].linked[0] = 10;
-  state.technologies[1].value_now = 2000;
+  state.module_definitions[10].base_charge = eos::model::Megacredits::from_ticks_unchecked(100);
+  state.technologies[1].modules[0] = 10;
+  state.technologies[1].demand = 2000;
   state.technologies[1].value_c = 200;
   state.technologies[1].value_d = 100;
   // Step 11 (Sponsors on): with every draw 0, technology 0 at C 00 for player 0 is at or
   // above the threshold and gets player 0 as sponsor. Step 12's tail: player 1's negative
   // cash moves to the loan. Step 13 raises module 38's prices.
-  state.technologies[0].letter[0] = 'C';
-  state.players[1].account.cash = eos::model::Megacredits::from_ticks_unchecked(0xFFFFFF9CU);
-  state.module_prices[38].op_cost = eos::model::Megacredits::from_ticks_unchecked(30);
-  state.station_quotas.fill(2);
-  state.outer_planet_permission.fill(true);
-  (void)state.news.append({});
+  state.technologies[0].level_letter[0] = 'C';
+  state.players[1].cash = eos::model::Megacredits::from_ticks_unchecked(0xFFFFFF9CU);
+  state.module_definitions[38].operating_cost = eos::model::Megacredits::from_ticks_unchecked(30);
+  scratch.station_quotas.fill(2);
+  scratch.outer_planet_permission.fill(true);
+  state.news.push_back({});
   StepProbe probe;
   probe.state = &state;
+  probe.scratch = &scratch;
   CountingRng rng;
   std::vector<std::size_t> draws_at_start;
   struct DrawProbe final : settlement::SettlementObserver {
@@ -332,31 +339,23 @@ bool checkSettlementStatus(std::array<std::size_t, 3> &counts) {
   observer.inner = &probe;
   observer.rng = &rng;
   observer.draws = &draws_at_start;
-  const auto report = settlement::SettlementService(&observer).settleQuarter(state, rng);
+  const auto report = settlement::SettlementService(&observer).settleQuarter(state, scratch, rng);
   if (!report.ok() || report.steps_run != settlement::kSettlementStepCount ||
       probe.order.size() != settlement::kSettlementStepCount) {
     std::cerr << "settlement unit case did not run all steps\n";
     return false;
   }
-  probe.starts.push_back(fingerprint(state));
+  probe.starts.push_back(fingerprint(state, scratch));
   draws_at_start.push_back(rng.draws);
   bool ok = true;
   for (std::size_t i = 0; i < probe.order.size(); ++i) {
-    const auto status = report.status[static_cast<std::size_t>(probe.order[i])];
-    const bool changed = probe.starts[i] != probe.starts[i + 1];
-    const bool drew = draws_at_start[i + 1] != draws_at_start[i];
-    ++counts[static_cast<std::size_t>(status)];
-    const auto fail = [&](const char *why) {
-      std::cerr << "settlement step " << static_cast<unsigned>(probe.order[i]) << ' ' << why
-                << '\n';
-      ok = false;
-    };
-    if (status == settlement::RuleStatus::kImplemented && !changed)
-      fail("is implemented but changes no state");
-    if (status == settlement::RuleStatus::kPlaceholder && !drew)
-      fail("is a placeholder but draws nothing");
-    if (status == settlement::RuleStatus::kBlocked && (changed || drew))
-      fail("is blocked but acts");
+    if (probe.starts[i] != probe.starts[i + 1]) {
+      ++changing;
+      continue;
+    }
+    std::cerr << "settlement step " << static_cast<unsigned>(probe.order[i])
+              << " changes no state\n";
+    ok = false;
   }
   return ok;
 }
@@ -409,11 +408,10 @@ int main(int argc, char **argv) {
     std::cerr << "restart mismatch\n";
     return 1;
   }
-  std::array<std::size_t, 3> counts{};
-  if (!checkSettlementStatus(counts))
+  std::size_t changing = 0;
+  if (!checkSettlementSteps(changing))
     return 1;
-  std::cout << "settlement steps: implemented " << counts[0] << ", placeholder " << counts[1]
-            << ", blocked " << counts[2] << '\n';
+  std::cout << "settlement steps: " << changing << " change state\n";
   std::cout << "8 semantic flows and deterministic checkpoints passed\n";
   return 0;
 }
