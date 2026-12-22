@@ -5,38 +5,41 @@
 
 namespace eos::game::settlement {
 
-// Step 7 ($E794, turn.md 4.3 step 7), m = 9..27, each player. Port choices where the KB
-// is silent: averages are integer divisions over the c linked technologies, all
+// Step 7 ($E794, turn.md 4.3 step 7), m = 9..27, each player, empty slots too. Each
+// player's charge is copied to charge_last_quarter ($E7A8 JSR $E679, static). A player
+// with no commerce module of the type gets 1. Over the c linked technologies, value_d *
+// 100 and value_now * 1000 / 2000 are taken per technology, summed and divided by c; the
+// sum of the player's level numbers is one byte, so it wraps at 256, before it is
+// divided by c ($E7C0-$E845, static). Port choices where the KB is silent: the
 // arithmetic is signed 64 bit, and a zero divisor (D, E48) gives slope 0, so the use
 // percent is then 50 + L clamped.
 void SettlementService::usePercent(SettlementState &state) {
   runMarker(SettlementStep::kUsePercent);
   for (std::size_t m = kFirstCommerce; m <= kLastCommerce; ++m) {
-    std::int64_t c = 0, sumD = 0, sumNow = 0;
+    std::int64_t c = 0, sumDemand = 0, sumValue = 0;
     for (const auto &technology : state.technologies) {
       if (!links(technology, m))
         continue;
       ++c;
-      sumD += technology.value_d;
-      sumNow += technology.value_now;
+      sumDemand += static_cast<std::int64_t>(technology.value_d) * 100;
+      sumValue += static_cast<std::int64_t>(technology.value_now) * 1000 / 2000;
     }
     for (std::size_t p = 0; p < state.players.size(); ++p) {
       auto &player = state.players[p];
-      if (player.empty)
-        continue;
+      player.charge_last_quarter[m - kFirstCommerce] = player.charge[m - kFirstCommerce];
       auto &use = player.use_percent[m - kFirstCommerce];
       if (c == 0 || commerceCount(player, m) == 0) {
         use = 1;
         continue;
       }
-      std::int64_t sumLevel = 0;
+      std::uint8_t sumLevel = 0;
       for (const auto &technology : state.technologies) {
         if (links(technology, m))
-          sumLevel += technology.level_number[p];
+          sumLevel = static_cast<std::uint8_t>(sumLevel + technology.level_number[p]);
       }
       const std::int64_t level = sumLevel / c;
-      const std::int64_t demandD = sumD / c * 100;
-      const std::int64_t value = sumNow / c * 1000 / 2000;
+      const std::int64_t demandD = sumDemand / c;
+      const std::int64_t value = sumValue / c;
       const std::int64_t fair = state.base_charge[m].ticks() * value / 1000;
       const std::int64_t e44 = demandD != 0 ? fair * 100 / demandD : 0;
       const std::int64_t e4c = e44 * value / 2000;

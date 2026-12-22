@@ -6,7 +6,8 @@
 namespace eos::game::settlement {
 
 // Step 8 ($E939, turn.md 4.3 step 8), m = 9..27. The demand is shared out by lowering
-// every nonzero use percent by 1 until the modules in use fit it; the cash is then
+// every nonzero use percent by 1, at least once, until the modules in use fit it (the
+// decrement at $E9C3-$E9CD comes before the test at $EA05-$EA13, static); the cash is then
 // commerce_count * min(use, 100) * charge / 100. A type no technology links to has no
 // demand figure and pays nothing (port choice).
 void SettlementService::income(SettlementState &state) {
@@ -25,22 +26,18 @@ void SettlementService::income(SettlementState &state) {
     const std::int64_t demand = sumC * 220 / c + sumNow / c / 20;
     const auto total = [&] {
       std::int64_t sum = 0;
-      for (const auto &player : state.players) {
-        if (!player.empty)
-          sum += commerceCount(player, m) * player.use_percent[m - kFirstCommerce];
-      }
+      for (const auto &player : state.players)
+        sum += commerceCount(player, m) * player.use_percent[m - kFirstCommerce];
       return sum;
     };
-    while (total() > demand) {
+    do {
       for (auto &player : state.players) {
         auto &use = player.use_percent[m - kFirstCommerce];
         if (use > 0)
           --use;
       }
-    }
+    } while (total() > demand);
     for (auto &player : state.players) {
-      if (player.empty)
-        continue;
       auto &use = player.use_percent[m - kFirstCommerce];
       use = std::min<std::uint8_t>(use, 100);
       const std::int64_t earned =
