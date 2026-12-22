@@ -44,8 +44,8 @@ std::uint8_t rotate_bits(std::uint8_t bits, Rotation rotation) noexcept {
   return static_cast<std::uint8_t>(bits & constants::kConnectionMask);
 }
 
-bool board_has_module(const Station &station) noexcept {
-  return !station.anchors.empty();
+bool board_has_module(const StationGrid &grid) noexcept {
+  return !grid.anchors.empty();
 }
 
 std::int32_t signed_value(std::int16_t value, UseState old,
@@ -87,8 +87,10 @@ void apply_support(AnchoredModule &module, UseState state,
 
 // $D555 for every core tile: true when one side of the module being placed has a
 // connection point and the neighbour on that side has one on the opposite side.
-bool joined(const Station &station, const std::vector<Coordinate> &coordinates,
-            const std::vector<std::uint8_t> &connections) noexcept {
+bool joined(
+    const StationGrid &grid,
+    const std::vector<Coordinate> &coordinates,
+    const std::vector<std::uint8_t> &connections) noexcept {
   for (std::size_t i = 0; i < coordinates.size(); ++i) {
     for (std::size_t side = 0; side < 4; ++side) {
       if ((connections[i] & (1U << side)) == 0) {
@@ -102,10 +104,8 @@ bool joined(const Station &station, const std::vector<Coordinate> &coordinates,
         continue;
       }
       const auto &neighbour =
-          station.cells[static_cast<std::size_t>(row) * kGridWidth +
-                        static_cast<std::size_t>(column)];
-      if (neighbour.placed &&
-          (neighbour.placed->connection_bits & (1U << ((side + 2) % 4)))) {
+          grid.cells[static_cast<std::size_t>(row) * kGridWidth + static_cast<std::size_t>(column)];
+      if (neighbour && (neighbour->connection_bits & (1U << ((side + 2) % 4)))) {
         return true;
       }
     }
@@ -115,6 +115,90 @@ bool joined(const Station &station, const std::vector<Coordinate> &coordinates,
 
 std::size_t grid_index(Coordinate coordinate) noexcept {
   return coordinate.row * kGridWidth + coordinate.column;
+}
+
+// The cells a module covers: the grid index and the tile of each.
+struct Footprint {
+  std::vector<Coordinate> coordinates;
+  std::vector<PlacedTile> tiles;
+  std::vector<std::uint8_t> connections;
+};
+
+ConstructionError footprintAt(
+    const ModulePlan &plan,
+    std::size_t row,
+    std::size_t column,
+    Rotation rotation,
+    Footprint &result) {
+  if (row >= kGridHeight || column >= kGridWidth)
+    return ConstructionError::kOutsideGrid;
+  const std::size_t anchor = row * kGridWidth + column;
+  for (const auto &cell : footprint(plan.tiles, plan.core_connection_bytes, rotation)) {
+    // construction.md R2: every tile must be inside 0-11 x 0-11 (message 0).
+    const auto r = static_cast<std::int64_t>(row) + cell.row;
+    const auto c = static_cast<std::int64_t>(column) + cell.column;
+    if (r < 0 || c < 0 || r >= static_cast<std::int64_t>(kGridHeight) ||
+        c >= static_cast<std::int64_t>(kGridWidth))
+      return ConstructionError::kOutsideGrid;
+    result.coordinates.push_back({static_cast<std::size_t>(r), static_cast<std::size_t>(c)});
+    result.connections.push_back(cell.sides);
+    result.tiles.push_back({cell.tile, cell.sides, anchor});
+  }
+  // Tile (0, 0) is the anchor at every rotation; the anchor cell holds the module even
+  // when that tile is $1E (construction.md R2).
+  if (plan.tiles[0] == kEmptyTile) {
+    result.coordinates.push_back({row, column});
+    result.tiles.push_back({plan.tiles[0], 0, anchor});
+    result.connections.push_back(0);
+  }
+  return result.tiles.empty() ? ConstructionError::kInvalidModule : ConstructionError::kNone;
+}
+
+AnchoredModule anchoredModule(
+    const ModulePlan &plan,
+    std::size_t row,
+    std::size_t column,
+    Rotation rotation,
+    UseState use) {
+  return {
+      plan.id,
+      row,
+      column,
+      rotation,
+      use,
+      plan.class_group,
+      plan.class_mask,
+      plan.role,
+      plan.life,
+      plan.galley_gym,
+      plan.power,
+      plan.crew,
+      plan.cargo_needed,
+      plan.cargo_kind,
+      plan.tiles};
+}
+
+// PlacedTile::anchor_index holds the anchor cell while a grid is built; this turns it into
+// the module's index in `anchors`.
+void indexAnchors(StationGrid &grid) noexcept {
+  for (auto &cell : grid.cells) {
+    if (!cell)
+      continue;
+    for (std::size_t i = 0; i < grid.anchors.size(); ++i) {
+      if (grid.anchors[i].row * kGridWidth + grid.anchors[i].column == cell->anchor_index) {
+        cell->anchor_index = i;
+        break;
+      }
+    }
+  }
+}
+
+// The original's construction grid keeps no state on a cell without a module.
+void clearEmptyStates(eos::model::Station &station) noexcept {
+  for (std::size_t i = 0; i < eos::model::Station::kCellCount; ++i) {
+    if (station.module_cells[i] == constants::kEmptyGridCell)
+      station.state_cells[i] = 0;
+  }
 }
 
 }  // namespace
@@ -146,9 +230,9 @@ std::vector<FootprintCell> footprint(
   return cells;
 }
 
-SupportTotal support(const Station &station) noexcept {
+SupportTotal support(const StationGrid &grid) noexcept {
   SupportTotal result;
-  for (const auto &module : station.anchors) {
+  for (const auto &module : grid.anchors) {
     if (module.use == UseState::kInactive) {
       continue;
     }
@@ -160,128 +244,124 @@ SupportTotal support(const Station &station) noexcept {
   return result;
 }
 
-std::size_t count_anchors(const Station &station) noexcept {
-  return station.anchors.size();
+std::size_t count_anchors(const eos::model::Station &station) noexcept {
+  std::size_t count = 0;
+  for (const auto id : station.module_cells) {
+    if (id < constants::kModuleTypeCount)
+      ++count;
+  }
+  return count;
+}
+
+std::optional<StationGrid> stationGrid(
+    const ModuleCatalogue &modules,
+    const eos::model::Station &station) {
+  if (station.owner >= constants::kPlayerCount)
+    return std::nullopt;
+  StationGrid grid;
+  for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
+    const auto id = station.module_cells[cell];
+    if (id >= modules.size())
+      continue;
+    const auto status = station.state_cells[cell];
+    if ((status & 0x0f) > static_cast<int>(Rotation::kThreeQuarter) ||
+        (status >> 4U) > static_cast<int>(UseState::kInactive))
+      return std::nullopt;
+    const auto rotation = static_cast<Rotation>(status & 0x0f);
+    const std::size_t row = cell / kGridWidth;
+    const std::size_t column = cell % kGridWidth;
+    Footprint covered;
+    if (footprintAt(modules[id], row, column, rotation, covered) != ConstructionError::kNone)
+      return std::nullopt;
+    for (std::size_t i = 0; i < covered.coordinates.size(); ++i) {
+      auto &target = grid.cells[grid_index(covered.coordinates[i])];
+      if (target)
+        return std::nullopt;
+      target = covered.tiles[i];
+    }
+    grid.anchors.push_back(
+        anchoredModule(modules[id], row, column, rotation, static_cast<UseState>(status >> 4U)));
+  }
+  for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
+    if ((station.module_cells[cell] != constants::kEmptyGridCell) !=
+        static_cast<bool>(grid.cells[cell]))
+      return std::nullopt;
+  }
+  indexAnchors(grid);
+  return grid;
 }
 
 PlaceResult ConstructionService::place(
-    Station &station, ConstructionFunds funds,
+    const ModuleCatalogue &modules,
+    eos::model::Station &station,
+    ConstructionFunds funds,
     const PlaceModuleCommand &command) const {
-  std::vector<Coordinate> coordinates;
-  std::vector<PlacedTile> tiles;
-  std::vector<std::uint8_t> connections;
-  coordinates.reserve(kTileCount);
-  tiles.reserve(kTileCount);
-  connections.reserve(kTileCount);
-
-  const auto cells =
-      footprint(command.plan.tiles, command.plan.core_connection_bytes, command.rotation);
-  if (command.row >= kGridHeight || command.column >= kGridWidth) {
-    return {funds.cash, funds.ready_stock, 0, ConstructionError::kOutsideGrid};
+  auto refused = [&](ConstructionError error) {
+    return PlaceResult{funds.cash, funds.ready_stock, 0, error};
+  };
+  const auto grid = stationGrid(modules, station);
+  if (!grid)
+    return refused(ConstructionError::kBadRecord);
+  if (command.module >= modules.size())
+    return refused(ConstructionError::kInvalidModule);
+  const auto &plan = modules[command.module];
+  Footprint covered;
+  const auto shape = footprintAt(plan, command.row, command.column, command.rotation, covered);
+  if (shape != ConstructionError::kNone)
+    return refused(shape);
+  for (const auto &coordinate : covered.coordinates) {
+    if (grid->cells[grid_index(coordinate)])
+      return refused(ConstructionError::kOccupied);
   }
-  for (const auto &cell : cells) {
-    // construction.md R2: every tile must be inside 0-11 x 0-11 (message 0).
-    const auto row = static_cast<std::int64_t>(command.row) + cell.row;
-    const auto column = static_cast<std::int64_t>(command.column) + cell.column;
-    if (row < 0 || column < 0 || row >= static_cast<std::int64_t>(kGridHeight) ||
-        column >= static_cast<std::int64_t>(kGridWidth)) {
-      return {funds.cash, funds.ready_stock, 0,
-              ConstructionError::kOutsideGrid};
-    }
-    coordinates.push_back(
-        {static_cast<std::size_t>(row), static_cast<std::size_t>(column)});
-    connections.push_back(cell.sides);
-    tiles.push_back({cell.tile, cell.sides, station.anchors.size()});
-  }
-  // Tile (0, 0) is the anchor at every rotation; the anchor cell holds the module even
-  // when that tile is $1E (construction.md R2).
-  if (command.plan.tiles[0] == kEmptyTile) {
-    coordinates.push_back({command.row, command.column});
-    tiles.push_back({command.plan.tiles[0], 0, station.anchors.size()});
-    connections.push_back(0);
-  }
-  if (tiles.empty()) {
-    return {funds.cash, funds.ready_stock, 0,
-            ConstructionError::kInvalidModule};
-  }
-
-  for (const auto &coordinate : coordinates) {
-    if (!station.cells[grid_index(coordinate)].empty()) {
-      return {funds.cash, funds.ready_stock, 0,
-              ConstructionError::kOccupied};
-    }
-  }
-  if (board_has_module(station) && !joined(station, coordinates, connections)) {
-    return {funds.cash, funds.ready_stock, 0,
-            ConstructionError::kBadConnection};
-  }
+  if (board_has_module(*grid) && !joined(*grid, covered.coordinates, covered.connections))
+    return refused(ConstructionError::kBadConnection);
   if (command.use_ready_stock) {
-    if (funds.ready_stock == 0) {
-      return {funds.cash, funds.ready_stock, 0,
-              ConstructionError::kInsufficientStock};
-    }
+    if (funds.ready_stock == 0)
+      return refused(ConstructionError::kInsufficientStock);
     --funds.ready_stock;
   } else {
-    if (eos::game::finance::affordability(funds.cash, command.plan.price) !=
-        eos::game::finance::FinanceError::kNone) {
-      return {funds.cash, funds.ready_stock, 0,
-              ConstructionError::kInsufficientCash};
-    }
-    const auto cash = funds.cash.checked_subtract(command.plan.price);
-    if (!cash) {
-      return {funds.cash, funds.ready_stock, 0,
-              ConstructionError::kOverflow};
-    }
+    if (eos::game::finance::affordability(funds.cash, plan.price) !=
+        eos::game::finance::FinanceError::kNone)
+      return refused(ConstructionError::kInsufficientCash);
+    const auto cash = funds.cash.checked_subtract(plan.price);
+    if (!cash)
+      return refused(ConstructionError::kOverflow);
     funds.cash = cash.value;
   }
 
   // construction.md R2: $F330 holds rotation and state at placement, the state being 2
   // (Inactive) for use kind 1/2 modules ($DA8A) and 0 otherwise.
-  const UseState placed_use =
-      use_kind(command.plan.id) != 0 ? UseState::kInactive : UseState::kResearch;
-  const std::size_t anchor_index = station.anchors.size();
-  for (std::size_t i = 0; i < coordinates.size(); ++i) {
-    auto &cell = station.cells[grid_index(coordinates[i])];
-    cell.station_byte = coordinates[i].row == command.row && coordinates[i].column == command.column
-        ? command.plan.id
-        : static_cast<std::uint8_t>(
-              constants::kPointerBase + command.row * kGridWidth + command.column);
-    cell.state_byte = static_cast<std::uint8_t>(
+  const UseState placed_use = use_kind(plan.id) != 0 ? UseState::kInactive : UseState::kResearch;
+  const std::size_t anchor = command.row * kGridWidth + command.column;
+  for (const auto &coordinate : covered.coordinates) {
+    const auto cell = grid_index(coordinate);
+    station.module_cells[cell] =
+        cell == anchor ? plan.id : static_cast<std::uint8_t>(constants::kPointerBase + anchor);
+    station.state_cells[cell] = static_cast<std::uint8_t>(
         static_cast<std::uint8_t>(command.rotation) | (static_cast<std::uint8_t>(placed_use) << 4));
-    cell.placed = tiles[i];
-    cell.placed->anchor_index = anchor_index;
   }
-  station.anchors.push_back(
-      {command.plan.id,
-       command.row,
-       command.column,
-       command.rotation,
-       placed_use,
-       command.plan.class_group,
-       command.plan.class_mask,
-       command.plan.role,
-       command.plan.life,
-       command.plan.galley_gym,
-       command.plan.power,
-       command.plan.crew,
-       command.plan.cargo_needed,
-       command.plan.cargo_kind,
-       command.plan.tiles});
-  return {funds.cash, funds.ready_stock, anchor_index,
-          ConstructionError::kNone};
+  clearEmptyStates(station);
+  return {funds.cash, funds.ready_stock, anchor, ConstructionError::kNone};
 }
 
 StateChangeResult ConstructionService::set_use_state(
-    Station &station, const StateChangeCommand &command) const noexcept {
-  if (command.anchor >= station.anchors.size()) {
+    const ModuleCatalogue &modules,
+    eos::model::Station &station,
+    const StateChangeCommand &command) const {
+  const auto grid = stationGrid(modules, station);
+  if (!grid) {
+    return {ConstructionError::kBadRecord, 0};
+  }
+  if (command.cell >= grid->cells.size() || !grid->cells[command.cell]) {
     return {ConstructionError::kInvalidModule, 0};
   }
-  const auto target = station.anchors[command.anchor].definition_id;
+  const std::size_t anchor = grid->cells[command.cell]->anchor_index;
+  const auto target = grid->anchors[anchor].definition_id;
   if (!use_allowed(target, command.state)) {
     return {ConstructionError::kInvalidModule, 0};
   }
-  auto changed_anchors = station.anchors;
-  SupportTotal totals = support(station);
+  auto changed_anchors = grid->anchors;
+  SupportTotal totals = support(*grid);
   bool has_command = false;
   bool has_logistics = false;
   for (const auto &module : changed_anchors) {
@@ -291,9 +371,7 @@ StateChangeResult ConstructionService::set_use_state(
   }
   std::size_t changed = 0;
   for (std::size_t i = 0; i < changed_anchors.size(); ++i) {
-    if (i != command.anchor &&
-        (!command.all_of_type ||
-         changed_anchors[i].definition_id != target)) {
+    if (i != anchor && (!command.all_of_type || changed_anchors[i].definition_id != target)) {
       continue;
     }
     // R4: only an activation (old state 2, new state not 2) needs the Command and
@@ -308,17 +386,16 @@ StateChangeResult ConstructionService::set_use_state(
   if (const auto field = short_field(totals)) {
     return {ConstructionError::kInsufficientSupply, 0, *field};
   }
-  station.anchors.swap(changed_anchors);
-  for (std::size_t i = 0; i < station.cells.size(); ++i) {
-    auto &cell = station.cells[i];
-    if (!cell.placed) {
+  for (std::size_t i = 0; i < grid->cells.size(); ++i) {
+    const auto &cell = grid->cells[i];
+    if (!cell) {
       continue;
     }
-    const auto &module = station.anchors[cell.placed->anchor_index];
-    cell.state_byte = static_cast<std::uint8_t>(
-        static_cast<std::uint8_t>(module.rotation) |
-        (static_cast<std::uint8_t>(module.use) << 4));
+    const auto &module = changed_anchors[cell->anchor_index];
+    station.state_cells[i] = static_cast<std::uint8_t>(
+        static_cast<std::uint8_t>(module.rotation) | (static_cast<std::uint8_t>(module.use) << 4));
   }
+  clearEmptyStates(station);
   return {ConstructionError::kNone, changed};
 }
 
@@ -377,15 +454,15 @@ CompletionRule completion_rule(std::uint8_t station_class) noexcept {
   }
 }
 
-std::uint16_t delivered_total(const Station &station) noexcept {
+std::uint16_t delivered_total(const eos::model::Station &station) noexcept {
   std::uint16_t total = 0;
-  for (const auto count : station.counters)
+  for (const auto count : station.delivery_counters)
     total = static_cast<std::uint16_t>(total + count);
   return total;
 }
 
 DeliveryResult ConstructionService::deliver(
-    Station &station,
+    eos::model::Station &station,
     ConstructionFunds funds,
     const DeliverCargoCommand &command) const noexcept {
   const DeliveryResult unchanged{funds.cash, funds.ready_stock, ConstructionError::kNone};
@@ -397,7 +474,7 @@ DeliveryResult ConstructionService::deliver(
   if (!class_accepts_module(station.station_class, command.module))
     return refused(ConstructionError::kCargoMismatch);
   const auto k = delivery_counter(command.module);
-  if (station.complete || station.counters[k] >= command.cargo_needed)
+  if (station.complete || station.delivery_counters[k] >= command.cargo_needed)
     return refused(ConstructionError::kStationBuilt);
   auto result = unchanged;
   if (command.use_ready_stock) {
@@ -410,9 +487,9 @@ DeliveryResult ConstructionService::deliver(
       return refused(ConstructionError::kInsufficientCash);
     result.cash = remaining.value;
   }
-  ++station.counters[k];
+  ++station.delivery_counters[k];
   const auto rule = completion_rule(station.station_class);
-  if (delivered_total(station) >= rule.total && station.ore >= rule.ore)
+  if (delivered_total(station) >= rule.total && station.ore_units >= rule.ore)
     station.complete = true;
   return result;
 }

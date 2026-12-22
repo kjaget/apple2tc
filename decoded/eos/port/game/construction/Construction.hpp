@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../../model/Megacredits.hpp"
+#include "../../model/RecordTypes.hpp"
 #include "../GameConstants.hpp"
 
 namespace eos::game::construction {
@@ -33,6 +34,7 @@ enum class ConstructionError {
   kCargoMismatch,
   kOverflow,
   kStationBuilt, // complete, or the module's counter is full (construction.md R7)
+  kBadRecord, // stationGrid finds no grid in the station record
 };
 
 enum class Rotation : std::uint8_t { kZero, kQuarter, kHalf, kThreeQuarter };
@@ -54,7 +56,7 @@ enum class CargoKind : std::uint8_t {
 };
 
 // Module roles, cargo kinds and station-class groups by module id, in one
-// table used by commands/Placement.cpp planFor and stationToState. A module id with no row
+// table used by commands/Placement.cpp planFor and updateCounts. A module id with no row
 // has role kNone. class_weight is how much one active module adds to its
 // class group count. Rows: construction.md R4 (Command, Logistics; use kinds: support
 // 2-6 and 38, commerce 9-26), R5 (the class groups of types 10-26, their class bits
@@ -176,13 +178,6 @@ struct PlacedTile {
   std::size_t anchor_index{};
 };
 
-struct GridCell {
-  std::uint8_t station_byte{constants::kEmptyGridCell};
-  std::uint8_t state_byte{0};
-  std::optional<PlacedTile> placed;
-  [[nodiscard]] bool empty() const noexcept { return !placed; }
-};
-
 struct AnchoredModule {
   std::uint8_t definition_id{};
   std::size_t row{};
@@ -208,29 +203,37 @@ struct SupportTotal {
   std::size_t crew{};
 };
 
-struct Station {
-  std::array<GridCell, kGridWidth * kGridHeight> cells;
+// The plan of every module type, by module id: what the service needs of the modules a
+// station already holds.
+using ModuleCatalogue = std::array<ModulePlan, constants::kModuleTypeCount>;
+
+// What a station record's cells stand for: the footprint tile of each occupied cell and the
+// modules, in the order of their anchor cells.
+struct StationGrid {
+  std::array<std::optional<PlacedTile>, kGridWidth * kGridHeight> cells;
   std::vector<AnchoredModule> anchors;
-  std::uint8_t station_class{};
-  // The four delivery counters $F290-$F293 (generic, settlement life, settlement power,
-  // mine, mass driver by delivery_counter) and the ore $F28F; construction.md R7.
-  std::array<std::uint8_t, 4> counters{};
-  std::uint8_t ore{};
-  bool complete{};
 };
+
+// The grid of a station record, each footprint turned as place() turns it. Nothing when the
+// record cannot be one: no such owner, a state byte out of range, a footprint that leaves
+// the grid or overlaps another, or cells that no module's footprint accounts for (a computer
+// station holds its anchor cells only).
+[[nodiscard]] std::optional<StationGrid> stationGrid(
+    const ModuleCatalogue &modules,
+    const eos::model::Station &station);
 
 struct PlaceModuleCommand {
   std::size_t row{};
   std::size_t column{};
   Rotation rotation{Rotation::kZero};
-  ModulePlan plan;
+  std::uint8_t module{};
   bool use_ready_stock{};
 };
 
 struct PlaceResult {
   eos::model::Megacredits cash{};
   std::uint16_t ready_stock{};
-  std::size_t placed_anchor{};
+  std::size_t placed_cell{}; // the anchor cell of the new module
   ConstructionError error{ConstructionError::kNone};
   [[nodiscard]] explicit operator bool() const noexcept {
     return error == ConstructionError::kNone;
@@ -242,11 +245,11 @@ struct ConstructionFunds {
   std::uint16_t ready_stock{};
 };
 
-// A use change of the module `anchor`, or with `all_of_type` of every module of its type on
-// the station (the original's key G, construction.md R4). Refused (kInvalidModule) when the
-// type cannot take the state (use_allowed); the station is unchanged on any refusal.
+// A use change of the module that covers `cell`, or with `all_of_type` of every module of its type
+// on the station (the original's key G, construction.md R4). Refused (kInvalidModule) when the type
+// cannot take the state (use_allowed); the station is unchanged on any refusal.
 struct StateChangeCommand {
-  std::size_t anchor{};
+  std::size_t cell{};
   UseState state{UseState::kInactive};
   bool all_of_type{};
 };
@@ -301,7 +304,7 @@ struct CompletionRule {
 [[nodiscard]] CompletionRule completion_rule(std::uint8_t station_class) noexcept;
 
 // The sum of the four counters.
-[[nodiscard]] std::uint16_t delivered_total(const Station &station) noexcept;
+[[nodiscard]] std::uint16_t delivered_total(const eos::model::Station &station) noexcept;
 
 struct SelectionRequest {
   std::size_t slot{};
@@ -320,27 +323,35 @@ struct SelectionResult {
   }
 };
 
-[[nodiscard]] SupportTotal support(const Station &station) noexcept;
-[[nodiscard]] std::size_t count_anchors(const Station &station) noexcept;
+[[nodiscard]] SupportTotal support(const StationGrid &grid) noexcept;
+[[nodiscard]] std::size_t count_anchors(const eos::model::Station &station) noexcept;
 
 class ConstructionService {
  public:
-  [[nodiscard]] PlaceResult place(Station &station, ConstructionFunds funds,
-                                  const PlaceModuleCommand &command) const;
-  [[nodiscard]] StateChangeResult set_use_state(
-      Station &station, const StateChangeCommand &command) const noexcept;
-  // construction.md R7: refused (station unchanged) when the class does not take the
-  // module (kCargoMismatch), the station is complete or the counter is at the module's
-  // cargo_needed (kStationBuilt), or the payment fails (kInsufficientStock, kInsufficientCash).
-  [[nodiscard]] DeliveryResult deliver(
-      Station &station,
-      ConstructionFunds funds,
-      const DeliverCargoCommand &command) const noexcept;
-  [[nodiscard]] SelectionResult select_station(
-      const SelectionRequest &request) const noexcept;
-  [[nodiscard]] bool technology_available(
-      std::uint8_t level_letter, std::uint8_t level_number,
-      std::uint8_t required_letter, std::uint8_t required_number) const noexcept;
+   // place() and set_use_state() leave the station unchanged on a refusal. After a change the
+   // state byte of every empty cell is 0.
+   [[nodiscard]] PlaceResult place(
+       const ModuleCatalogue &modules,
+       eos::model::Station &station,
+       ConstructionFunds funds,
+       const PlaceModuleCommand &command) const;
+   [[nodiscard]] StateChangeResult set_use_state(
+       const ModuleCatalogue &modules,
+       eos::model::Station &station,
+       const StateChangeCommand &command) const;
+   // construction.md R7: refused (station unchanged) when the class does not take the
+   // module (kCargoMismatch), the station is complete or the counter is at the module's
+   // cargo_needed (kStationBuilt), or the payment fails (kInsufficientStock, kInsufficientCash).
+   [[nodiscard]] DeliveryResult deliver(
+       eos::model::Station &station,
+       ConstructionFunds funds,
+       const DeliverCargoCommand &command) const noexcept;
+   [[nodiscard]] SelectionResult select_station(const SelectionRequest &request) const noexcept;
+   [[nodiscard]] bool technology_available(
+       std::uint8_t level_letter,
+       std::uint8_t level_number,
+       std::uint8_t required_letter,
+       std::uint8_t required_number) const noexcept;
 };
 
 }  // namespace eos::game::construction

@@ -103,13 +103,23 @@ construction::ModulePlan module_plan(std::uint32_t price,
   return plan;
 }
 
-bool seed_station(construction::Station &station,
-                  const construction::ModulePlan &plan,
-                  std::size_t row, std::size_t column) {
+// A catalogue that holds the synthetic plans of a case.
+void add_module(construction::ModuleCatalogue &modules, const construction::ModulePlan &plan) {
+  modules[plan.id] = plan;
+}
+
+bool seed_station(
+    const construction::ModuleCatalogue &modules,
+    eos::model::Station &station,
+    std::uint8_t module,
+    std::size_t row,
+    std::size_t column) {
   construction::ConstructionService service;
   const auto result = service.place(
-      station, {money(10000), 0},
-      {row, column, construction::Rotation::kZero, plan, false});
+      modules,
+      station,
+      {money(10000), 0},
+      {row, column, construction::Rotation::kZero, module, false});
   return static_cast<bool>(result);
 }
 
@@ -170,20 +180,22 @@ bool check_construction_row(const Row &row) {
     return actual == expected;
   }
 
-  construction::Station station;
+  eos::model::Station station;
   const auto plan = module_plan(little_u16(input, 10));
+  construction::ModuleCatalogue modules;
+  add_module(modules, plan);
   const bool ready = input[14] != 0;
   const std::uint16_t stock = little_u16(input, 15);
   if (row.name == "construction_bad_connection") {
-    if (!seed_station(station, plan, 8, 8)) {
+    if (!seed_station(modules, station, plan.id, 8, 8)) {
       return false;
     }
   } else if (row.name == "construction_cash_accept") {
-    if (!seed_station(station, plan, 0, 2)) {
+    if (!seed_station(modules, station, plan.id, 0, 2)) {
       return false;
     }
   } else if (row.name == "construction_occupied") {
-    if (!seed_station(station, plan, input[0], input[1])) {
+    if (!seed_station(modules, station, plan.id, input[0], input[1])) {
       return false;
     }
   }
@@ -192,12 +204,12 @@ bool check_construction_row(const Row &row) {
       input[2] == 0 ? 12 : static_cast<std::size_t>(input[0]),
       input[2] == 0 ? 12 : static_cast<std::size_t>(input[1]),
       construction::Rotation::kZero,
-      plan,
+      plan.id,
       ready};
   construction::ConstructionFunds funds{money(little_u32(input, 6)), stock};
   const auto before_cash = funds.cash;
-  const auto before_count = station.anchors.size();
-  const auto result = service.place(station, funds, command);
+  const auto before_count = construction::count_anchors(station);
+  const auto result = service.place(modules, station, funds, command);
   const bool success = static_cast<bool>(result);
   const auto expected_error = static_cast<std::uint8_t>(output[1]);
   std::uint8_t actual_error = 0;
@@ -229,10 +241,10 @@ bool check_construction_row(const Row &row) {
     return false;
   }
   if (!success &&
-      (result.cash != before_cash || station.anchors.size() != before_count)) {
+      (result.cash != before_cash || construction::count_anchors(station) != before_count)) {
     return false;
   }
-  return success ? station.anchors.size() == before_count + 1 : true;
+  return success ? construction::count_anchors(station) == before_count + 1 : true;
 }
 
 bool check_probe_row(const Row &row) {
@@ -303,14 +315,15 @@ bool run_row(const Row &row) {
 
 bool invariant_checks(std::string &failed_label) {
   construction::ConstructionService service;
-  construction::Station station;
+  eos::model::Station station;
+  construction::ModuleCatalogue modules;
   auto supplier = module_plan(0);
   supplier.id = 2;
   supplier.role = construction::ModuleRole::kCommerce;
   supplier.life = 1;
+  add_module(modules, supplier);
   const auto placed = service.place(
-      station, {money(0), 1},
-      {0, 0, construction::Rotation::kZero, supplier, true});
+      modules, station, {money(0), 1}, {0, 0, construction::Rotation::kZero, supplier.id, true});
   if (!placed) {
     failed_label = "d1:08:0C:38/place-module-multi-cell-anchor";
     return false;
@@ -319,9 +332,10 @@ bool invariant_checks(std::string &failed_label) {
     failed_label = "d1:08:0C:38/place-module-multi-cell-anchor";
     return false;
   }
-  const auto blocked = service.set_use_state(
-      station, {0, construction::UseState::kResearch, false});
-  if (blocked || station.anchors[0].use != construction::UseState::kInactive) {
+  const auto blocked =
+      service.set_use_state(modules, station, {0, construction::UseState::kResearch, false});
+  const auto grid = construction::stationGrid(modules, station);
+  if (blocked || !grid || grid->anchors[0].use != construction::UseState::kInactive) {
     failed_label = "d1:08:02:0E/blocked-prerequisite-atomic";
     return false;
   }
@@ -333,10 +347,18 @@ bool invariant_checks(std::string &failed_label) {
   logistics.id = 4;
   logistics.role = construction::ModuleRole::kLogistics;
   station = {};
-  if (!service.place(station, {money(0), 1},
-                     {0, 0, construction::Rotation::kZero, command, true}) ||
-      !service.place(station, {money(0), 1},
-                     {0, 2, construction::Rotation::kZero, logistics, true})) {
+  add_module(modules, command);
+  add_module(modules, logistics);
+  if (!service.place(
+          modules,
+          station,
+          {money(0), 1},
+          {0, 0, construction::Rotation::kZero, command.id, true}) ||
+      !service.place(
+          modules,
+          station,
+          {money(0), 1},
+          {0, 2, construction::Rotation::kZero, logistics.id, true})) {
     failed_label = "d1:08:0C:38/complete-station-anchor-count";
     return false;
   }
@@ -344,9 +366,9 @@ bool invariant_checks(std::string &failed_label) {
   // (state 0) and Inactive only (construction.md R4), so they are turned on with state 0;
   // Commerce (state 1) is refused for them.
   if (construction::count_anchors(station) != 2 ||
-      service.set_use_state(station, {0, construction::UseState::kCommerce, false}) ||
-      !service.set_use_state(station, {0, construction::UseState::kResearch, false}) ||
-      !service.set_use_state(station, {1, construction::UseState::kResearch, false})) {
+      service.set_use_state(modules, station, {0, construction::UseState::kCommerce, false}) ||
+      !service.set_use_state(modules, station, {0, construction::UseState::kResearch, false}) ||
+      !service.set_use_state(modules, station, {2, construction::UseState::kResearch, false})) {
     failed_label = "d1:08:03:DD/complete-station-anchor-count";
     return false;
   }
@@ -364,8 +386,12 @@ bool invariant_checks(std::string &failed_label) {
   ore.id = 6;
   ore.cargo_needed = 40;
   ore.cargo_kind = construction::CargoKind::kOre;
-  if (!service.place(station, {money(0), 1}, {0, 4, construction::Rotation::kZero, cargo, true}) ||
-      !service.place(station, {money(0), 1}, {0, 6, construction::Rotation::kZero, ore, true})) {
+  add_module(modules, cargo);
+  add_module(modules, ore);
+  if (!service.place(
+          modules, station, {money(0), 1}, {0, 4, construction::Rotation::kZero, cargo.id, true}) ||
+      !service.place(
+          modules, station, {money(0), 1}, {0, 6, construction::Rotation::kZero, ore.id, true})) {
     failed_label = "d3:12:03:4D/complete-station-anchor-count";
     return false;
   }
@@ -391,8 +417,8 @@ bool invariant_checks(std::string &failed_label) {
     failed_label = "d3:12:03:4D/complete-station-anchor-count";
     return false;
   }
-  station.ore = 40;
-  station.counters[0] = 99;
+  station.ore_units = 40;
+  station.delivery_counters[0] = 99;
   const auto last = service.deliver(station, {money(0), 1}, colony);
   if (!last || !station.complete || construction::count_anchors(station) != 4) {
     failed_label = "d3:12:03:4D/complete-station-anchor-count";

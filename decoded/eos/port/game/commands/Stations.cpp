@@ -444,9 +444,9 @@ CommandCheck Game::deliver(const Deliver &command) {
     const auto plan = planDelivery(state, true, command);
     if (!plan.check)
       return plan.check;
-    auto &saved = state.stations[plan.target];
-    construction::Station station;
-    if (!stationFromState(state, saved, station))
+    auto &station = state.stations[plan.target];
+    // Only a station whose cells make a construction grid takes a delivery.
+    if (!construction::stationGrid(catalogueOf(state), station))
       return refused();
     auto &player = state.players[command.player];
     const auto module = static_cast<std::uint8_t>(command.module);
@@ -459,9 +459,6 @@ CommandCheck Game::deliver(const Deliver &command) {
       return refused();
     player.cash = result.cash;
     player.ready_stock[module] = result.ready_stock;
-    for (std::size_t k = 0; k < Station::kCounterCount; ++k)
-      saved.delivery_counters[k] = station.counters[k];
-    saved.complete = station.complete;
     return CommandCheck{};
   });
 }

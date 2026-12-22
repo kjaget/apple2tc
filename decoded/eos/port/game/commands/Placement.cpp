@@ -13,7 +13,9 @@ using namespace commands;
 using eos::model::Player;
 using eos::state::GameState;
 
-construction::ModulePlan commands::planFor(const GameState &state, std::size_t id) {
+namespace {
+
+construction::ModulePlan planFor(const GameState &state, std::size_t id) {
   const auto &definition = state.module_definitions[id];
   construction::ModulePlan plan;
   plan.id = static_cast<std::uint8_t>(id);
@@ -34,71 +36,16 @@ construction::ModulePlan commands::planFor(const GameState &state, std::size_t i
   return plan;
 }
 
-// Recreate each footprint with the construction service itself, so its
-// rotation and connection interpretation is shared by new and saved grids.
-bool commands::stationFromState(
-    const GameState &state,
-    const eos::model::Station &saved,
-    construction::Station &station) {
-  if (saved.owner >= constants::kPlayerCount)
-    return false;
-  station.station_class = saved.station_class;
-  station.complete = saved.complete;
-  station.ore = saved.ore_units; // $F28F
-  for (std::size_t k = 0; k < eos::model::Station::kCounterCount; ++k)
-    station.counters[k] = saved.delivery_counters[k];
-  construction::ConstructionService service;
-  for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
-    const auto id = saved.module_cells[cell];
-    if (id >= state.module_definitions.size())
-      continue;
-    const auto status = saved.state_cells[cell];
-    if ((status & 0x0f) > static_cast<int>(construction::Rotation::kThreeQuarter) ||
-        (status >> 4U) > static_cast<int>(construction::UseState::kInactive))
-      return false;
-    auto plan = planFor(state, id);
-    plan.price = {};
-    construction::Station footprint;
-    construction::PlaceModuleCommand command;
-    command.row = cell / constants::kStationGridSide;
-    command.column = cell % constants::kStationGridSide;
-    command.rotation = static_cast<construction::Rotation>(status & 0x0f);
-    command.plan = plan;
-    const auto result = service.place(footprint, {{}, 0}, command);
-    if (!result || footprint.anchors.size() != 1)
-      return false;
-    auto anchor = footprint.anchors[0];
-    anchor.use = static_cast<construction::UseState>(status >> 4U);
-    const auto index = station.anchors.size();
-    station.anchors.push_back(anchor);
-    for (std::size_t j = 0; j < eos::model::Station::kCellCount; ++j) {
-      if (!footprint.cells[j].placed)
-        continue;
-      if (station.cells[j].placed)
-        return false;
-      station.cells[j] = footprint.cells[j];
-      station.cells[j].placed->anchor_index = index;
-      station.cells[j].station_byte = saved.module_cells[j];
-      station.cells[j].state_byte = saved.state_cells[j];
-    }
-  }
-  for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
-    if ((saved.module_cells[cell] != constants::kEmptyGridCell) !=
-        static_cast<bool>(station.cells[cell].placed))
-      return false;
-  }
-  return true;
+} // namespace
+
+construction::ModuleCatalogue commands::catalogueOf(const GameState &state) {
+  construction::ModuleCatalogue catalogue;
+  for (std::size_t id = 0; id < catalogue.size(); ++id)
+    catalogue[id] = planFor(state, id);
+  return catalogue;
 }
 
 namespace {
-
-void stationToState(const construction::Station &station, eos::model::Station &saved) {
-  for (std::size_t i = 0; i < eos::model::Station::kCellCount; ++i) {
-    saved.module_cells[i] = station.cells[i].station_byte;
-    saved.state_cells[i] = station.cells[i].state_byte;
-  }
-  opponents::recomputeStationClass(saved);
-}
 
 bool updateCounts(GameState &state) {
   std::array<std::array<std::uint16_t, constants::kModuleTypeCount>, constants::kPlayerCount>
@@ -135,17 +82,17 @@ bool updateCounts(GameState &state) {
   return true;
 }
 
-// Runs `change` on the construction grid of the player's station, then stores the grid
-// and the module counts.
+// Runs `change` on the player's station, then sets the station's class and the module
+// counts.
 template <typename Change>
 bool editStation(GameState &state, std::size_t player, std::size_t index, Change change) {
   if (!stationOf(state, player, index))
     return false;
-  auto &saved = state.stations[index];
-  construction::Station station;
-  if (!stationFromState(state, saved, station) || !change(station))
+  auto &station = state.stations[index];
+  const auto modules = catalogueOf(state);
+  if (!construction::stationGrid(modules, station) || !change(modules, station))
     return false;
-  stationToState(station, saved);
+  opponents::recomputeStationClass(station);
   return updateCounts(state);
 }
 
@@ -184,17 +131,18 @@ CommandCheck Game::checkChangeUse(const ChangeUse &action) const {
     return refuse(kNotYourTurn);
   if (!stationOf(state_, action.player, action.station))
     return refuse(kNoStation);
-  construction::Station station;
-  if (!stationFromState(state_, state_.stations[action.station], station) ||
-      action.cell >= station.cells.size() || !station.cells[action.cell].placed)
+  const auto modules = catalogueOf(state_);
+  auto station = state_.stations[action.station];
+  const auto grid = construction::stationGrid(modules, station);
+  if (!grid || action.cell >= grid->cells.size() || !grid->cells[action.cell])
     return refuse("No module there"); // port text
-  const auto anchor = station.cells[action.cell].placed->anchor_index;
-  if (!construction::use_allowed(station.anchors[anchor].definition_id, action.use))
+  const auto anchor = grid->cells[action.cell]->anchor_index;
+  if (!construction::use_allowed(grid->anchors[anchor].definition_id, action.use))
     return refuse("This module has no such use"); // port text
   const bool activate = action.use != construction::UseState::kInactive;
   const std::string verb = activate ? "Did not activate.. " : "Did not deactivate.. ";
   const auto result = construction::ConstructionService{}.set_use_state(
-      station, {anchor, action.use, action.allOfType});
+      modules, station, {action.cell, action.use, action.allOfType});
   switch (result.error) {
   case construction::ConstructionError::kNone:
     return {};
@@ -221,8 +169,9 @@ CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
     return refuse(kNotYourTurn);
   if (!stationOf(state_, action.player, action.station))
     return refuse(kNoStation);
-  construction::Station station;
-  if (!stationFromState(state_, state_.stations[action.station], station) || action.module >= 40 ||
+  const auto modules = catalogueOf(state_);
+  auto station = state_.stations[action.station];
+  if (!construction::stationGrid(modules, station) || action.module >= 40 ||
       static_cast<unsigned>(action.rotation) > 3 || static_cast<unsigned>(action.use) > 2)
     return refuse("This module cannot be placed");
   if (!technologyAvailable(state_, action.player, action.module))
@@ -231,11 +180,11 @@ CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
   command.row = action.row;
   command.column = action.column;
   command.rotation = action.rotation;
-  command.plan = planFor(state_, action.module);
+  command.module = static_cast<std::uint8_t>(action.module);
   command.use_ready_stock = action.fromReadyStock;
   const auto &player = state_.players[action.player];
   const auto result = construction::ConstructionService{}.place(
-      station, {player.cash, player.ready_stock[action.module]}, command);
+      modules, station, {player.cash, player.ready_stock[action.module]}, command);
   switch (result.error) {
   case ConstructionError::kNone:
     return {};
@@ -256,8 +205,8 @@ CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
 
 CommandCheck Game::placeModule(const PlaceModule &command) {
   auto done = commit(command.player, [&](GameState &state) {
-    return acceptedIf(
-        editStation(state, command.player, command.station, [&](construction::Station &station) {
+    return acceptedIf(editStation(
+        state, command.player, command.station, [&](const auto &modules, auto &station) {
           if (command.module >= 40 || static_cast<unsigned>(command.rotation) > 3 ||
               !technologyAvailable(state, command.player, command.module))
             return false;
@@ -265,14 +214,14 @@ CommandCheck Game::placeModule(const PlaceModule &command) {
           request.row = command.row;
           request.column = command.column;
           request.rotation = command.rotation;
-          request.plan = planFor(state, command.module);
+          request.module = static_cast<std::uint8_t>(command.module);
           request.use_ready_stock = command.fromReadyStock;
           if (static_cast<unsigned>(command.use) > 2)
             return false;
           auto &player = state.players[command.player];
           construction::ConstructionService service;
-          const auto result =
-              service.place(station, {player.cash, player.ready_stock[command.module]}, request);
+          const auto result = service.place(
+              modules, station, {player.cash, player.ready_stock[command.module]}, request);
           if (!result)
             return false;
           player.cash = result.cash;
@@ -283,7 +232,7 @@ CommandCheck Game::placeModule(const PlaceModule &command) {
           // `use` is that pick, made before placing; kInactive is the original's default.
           if (command.use != construction::UseState::kInactive &&
               construction::use_allowed(command.module, command.use))
-            (void)service.set_use_state(station, {result.placed_anchor, command.use, false});
+            (void)service.set_use_state(modules, station, {result.placed_cell, command.use, false});
           return true;
         }));
   });
@@ -312,14 +261,12 @@ CommandCheck Game::placeModule(const PlaceModule &command) {
 
 CommandCheck Game::changeUse(const ChangeUse &command) {
   auto done = commit(command.player, [&](GameState &state) {
-    return acceptedIf(
-        editStation(state, command.player, command.station, [&](construction::Station &station) {
-          if (command.cell >= 144 || static_cast<unsigned>(command.use) > 2 ||
-              !station.cells[command.cell].placed)
+    return acceptedIf(editStation(
+        state, command.player, command.station, [&](const auto &modules, auto &station) {
+          if (command.cell >= 144 || static_cast<unsigned>(command.use) > 2)
             return false;
           const auto result = construction::ConstructionService{}.set_use_state(
-              station,
-              {station.cells[command.cell].placed->anchor_index, command.use, command.allOfType});
+              modules, station, {command.cell, command.use, command.allOfType});
           return result && result.changed != 0;
         }));
   });

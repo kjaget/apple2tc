@@ -48,13 +48,8 @@ inline void putAccount(eos::model::Player &p, const finance::BankAccount &value)
   p.loans = value.loans;
 }
 
-[[nodiscard]] construction::ModulePlan planFor(const eos::state::GameState &state, std::size_t id);
-
-// The construction grid of a saved station; false when the record cannot be one.
-[[nodiscard]] bool stationFromState(
-    const eos::state::GameState &state,
-    const eos::model::Station &saved,
-    construction::Station &station);
+// The construction plans of the state's module definitions.
+[[nodiscard]] construction::ModuleCatalogue catalogueOf(const eos::state::GameState &state);
 
 [[nodiscard]] bool
 technologyAvailable(const eos::state::GameState &state, std::size_t player, std::size_t module);

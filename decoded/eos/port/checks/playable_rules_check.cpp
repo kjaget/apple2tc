@@ -125,25 +125,54 @@ std::uint8_t turned(std::uint8_t bits, unsigned rotation) {
   return bits;
 }
 
+construction::ModuleCatalogue diskCatalogue(const Definitions &definitions) {
+  construction::ModuleCatalogue modules;
+  for (std::size_t id = 0; id < modules.size(); ++id)
+    modules[id] = diskPlan(definitions, id);
+  return modules;
+}
+
 construction::ConstructionError placeOn(
-    construction::Station &station, const Definitions &definitions, std::size_t id,
-    std::size_t row, std::size_t column, unsigned rotation = 0) {
+    eos::model::Station &station,
+    const Definitions &definitions,
+    std::size_t id,
+    std::size_t row,
+    std::size_t column,
+    unsigned rotation = 0) {
   return construction::ConstructionService{}
-      .place(station, {}, {row, column, static_cast<construction::Rotation>(rotation),
-                           diskPlan(definitions, id), false})
+      .place(
+          diskCatalogue(definitions),
+          station,
+          {},
+          {row,
+           column,
+           static_cast<construction::Rotation>(rotation),
+           static_cast<std::uint8_t>(id),
+           false})
       .error;
 }
 
-std::uint8_t sidesAt(const construction::Station &station, std::size_t row, std::size_t column) {
-  const auto &cell = station.cells[row * 12 + column];
-  return cell.placed ? cell.placed->connection_bits : 0xff;
+std::uint8_t sidesAt(
+    const eos::model::Station &station,
+    const Definitions &definitions,
+    std::size_t row,
+    std::size_t column) {
+  const auto grid = construction::stationGrid(diskCatalogue(definitions), station);
+  require(static_cast<bool>(grid), "station grid");
+  const auto &cell = grid->cells[row * 12 + column];
+  return cell ? cell->connection_bits : 0xff;
 }
 
 // A second module next to a copy of `base`: accepted only when the two have facing
 // connection points.
-void expectJoin(const construction::Station &base, const Definitions &definitions,
-                std::size_t id, std::size_t row, std::size_t column, bool joins,
-                const char *what) {
+void expectJoin(
+    const eos::model::Station &base,
+    const Definitions &definitions,
+    std::size_t id,
+    std::size_t row,
+    std::size_t column,
+    bool joins,
+    const char *what) {
   auto station = base;
   const auto error = placeOn(station, definitions, id, row, column);
   require(error == (joins ? construction::ConstructionError::kNone
@@ -182,20 +211,24 @@ void check_multi_connection_modules(const Definitions &definitions) {
     require(parts[1].row == kSecond[rotation][0] && parts[1].column == kSecond[rotation][1] &&
                 parts[1].sides == turned(kRight, rotation),
             "Command tile (0,1) point turns with the module");
-    construction::Station station;
+    eos::model::Station station;
     require(placeOn(station, definitions, kCommand, 5, 5, rotation) ==
                 construction::ConstructionError::kNone,
             "place Command");
-    require(sidesAt(station, 5, 5) == turned(kLeft | kUp | kDown, rotation),
-            "placed Command keeps all points of tile (0,0)");
-    require(sidesAt(station, static_cast<std::size_t>(5 + kSecond[rotation][0]),
-                    static_cast<std::size_t>(5 + kSecond[rotation][1])) ==
-                turned(kRight, rotation),
-            "placed Command keeps the point of tile (0,1)");
+    require(
+        sidesAt(station, definitions, 5, 5) == turned(kLeft | kUp | kDown, rotation),
+        "placed Command keeps all points of tile (0,0)");
+    require(
+        sidesAt(
+            station,
+            definitions,
+            static_cast<std::size_t>(5 + kSecond[rotation][0]),
+            static_cast<std::size_t>(5 + kSecond[rotation][1])) == turned(kRight, rotation),
+        "placed Command keeps the point of tile (0,1)");
   }
 
   // Every point of a placed Command (5,5)-(5,6) takes a module; its other sides do not.
-  construction::Station command;
+  eos::model::Station command;
   require(placeOn(command, definitions, kCommand, 5, 5) == construction::ConstructionError::kNone,
           "place Command at (5,5)");
   expectJoin(command, definitions, kLifeA, 5, 7, true, "join Command's right point on (5,6)");
@@ -207,12 +240,14 @@ void check_multi_connection_modules(const Definitions &definitions) {
 
   // Computer Lab (2x2) at rotation 0 covers (6,6) (6,7) (5,6) (5,7): left and down on
   // (6,6), up on (5,6), the second core tile.
-  construction::Station lab;
+  eos::model::Station lab;
   require(placeOn(lab, definitions, kComputerLab, 6, 6) == construction::ConstructionError::kNone,
           "place Computer Lab");
-  require(sidesAt(lab, 6, 6) == (kLeft | kDown) && sidesAt(lab, 5, 6) == kUp &&
-              sidesAt(lab, 6, 7) == 0 && sidesAt(lab, 5, 7) == 0,
-          "Computer Lab points at rotation 0");
+  require(
+      sidesAt(lab, definitions, 6, 6) == (kLeft | kDown) &&
+          sidesAt(lab, definitions, 5, 6) == kUp && sidesAt(lab, definitions, 6, 7) == 0 &&
+          sidesAt(lab, definitions, 5, 7) == 0,
+      "Computer Lab points at rotation 0");
   expectJoin(lab, definitions, kShortConnector, 6, 5, true, "join Computer Lab left point");
   expectJoin(lab, definitions, kShortConnector, 7, 6, true, "join Computer Lab down point");
   expectJoin(lab, definitions, kShortConnector, 4, 6, true, "join Computer Lab up point on (5,6)");
@@ -221,13 +256,15 @@ void check_multi_connection_modules(const Definitions &definitions) {
   expectJoin(lab, definitions, kShortConnector, 5, 5, false, "(5,6) has no left point");
 
   // At rotation 1 it covers (6,6) (7,6) (6,7) (7,7): up and left on (6,6), right on (6,7).
-  construction::Station turnedLab;
+  eos::model::Station turnedLab;
   require(placeOn(turnedLab, definitions, kComputerLab, 6, 6, 1) ==
               construction::ConstructionError::kNone,
           "place turned Computer Lab");
-  require(sidesAt(turnedLab, 6, 6) == (kUp | kLeft) && sidesAt(turnedLab, 6, 7) == kRight &&
-              sidesAt(turnedLab, 7, 6) == 0 && sidesAt(turnedLab, 7, 7) == 0,
-          "Computer Lab points at rotation 1");
+  require(
+      sidesAt(turnedLab, definitions, 6, 6) == (kUp | kLeft) &&
+          sidesAt(turnedLab, definitions, 6, 7) == kRight &&
+          sidesAt(turnedLab, definitions, 7, 6) == 0 && sidesAt(turnedLab, definitions, 7, 7) == 0,
+      "Computer Lab points at rotation 1");
   expectJoin(turnedLab, definitions, kShortConnector, 5, 6, true, "turned lab up point");
   expectJoin(turnedLab, definitions, kShortConnector, 6, 5, true, "turned lab left point");
   expectJoin(turnedLab, definitions, kShortConnector, 6, 8, true, "turned lab right point");
@@ -236,7 +273,7 @@ void check_multi_connection_modules(const Definitions &definitions) {
 
   // The module being placed joins through its second core tile too: a Command at (5,6)
   // reaches a Short Connector at (5,8) with the right point of (5,7).
-  construction::Station connector;
+  eos::model::Station connector;
   require(placeOn(connector, definitions, kShortConnector, 5, 8) ==
               construction::ConstructionError::kNone,
           "place Short Connector");
@@ -244,7 +281,7 @@ void check_multi_connection_modules(const Definitions &definitions) {
   expectJoin(connector, definitions, kCommand, 4, 7, false, "Command tile (0,1) has no down");
 
   // Tile (0,0) is the anchor, so a footprint that leaves the grid is refused.
-  construction::Station edge;
+  eos::model::Station edge;
   require(placeOn(edge, definitions, kComputerLab, 0, 0) ==
               construction::ConstructionError::kOutsideGrid,
           "Computer Lab at row 0 rotation 0 reaches row -1");
