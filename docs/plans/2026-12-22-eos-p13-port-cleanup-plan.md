@@ -202,6 +202,10 @@ screen that greys a button calls the matching `check<Command>(...) const`, which
 test without changing the game. `app/GameSession.cpp` passes the reason on and holds only texts about
 loading, restarting and the host.
 
+The status line shows the specific reason where the game has one (user's decision, 2026-12-22). "Has one" means
+a text that exists in the port already, such as the reason of a `check...` function or "It is not your turn.". Where
+none exists the command returns "The game refused this action.", one constant in `game/`; no new wording is made up.
+
 ### 3.5 Record names
 
 Members replace the raw arrays; an accessor that only read or wrote raw bytes goes, and its member takes its name.
@@ -461,10 +465,18 @@ screen pieces (P13 T9)`.
    placement note and the "Not changed on <station>:" prefix move from `GameSession.cpp` to the commands.
 2. `queries/NewStation.cpp` gets its reasons from `checkNewStation`. `queries/Advanced.hpp`: `q::Check`, `fromCheck` and the five
    `can...` wrappers go; the screens call `game.check...`. `canShift` becomes `checkShiftStation`.
-3. No text changes. `CommandCheck` converts to `bool` explicitly, so checks need few edits.
+3. Texts (changed after the review, user's decision on Q1). A command that refused with "The game refused this action."
+   returns the specific reason of 3.4 where the game has one. In `checks/q_refusals.cpp` only an expected value that is
+   `kGeneric` may change, and only to a text the port already has; every other expected text stays, also the two
+   turn texts (status "It is not your turn.", placement tooltip "Not your turn": the command tests the turn first).
+   Accepting or refusing itself never changes. `CommandCheck` converts to `bool` explicitly, so checks need few edits.
+4. The report lists each changed text: the command and its cause, old text, new text, and where the new text comes
+   from (`file:line` before your change); and each case that stays generic.
 
-**Checks:** all names; `q_refusals.cpp` has no diff. `GameSession.cpp`: report lines before and after (now 175).
-**Commit:** those files; `eos port: commands return their reason (P13 T10)`.
+**Checks:** all names; the diff of `q_refusals.cpp` changes only `kGeneric` values. `GameSession.cpp`: report lines before and
+after (now 186).
+**Files:** those of the Reads line, and where a call or a type name must follow: `frontend/screens/*.cpp`, `frontend/UiState.*`,
+`checks/*.cpp`, `game/Quarter.cpp`, `game/Setup.cpp`, the CMake lists. **Commit:** those files; `eos port: commands return their reason (P13 T10)`.
 
 ### T11 (sonnet): one way to start a game
 
@@ -597,6 +609,17 @@ diff in `settlement-known.tsv`. `grep -rn SettlementState $PORT --include=*.?pp 
 | Splitting `StationBuilder.cpp` (878 lines) | One screen with one job; T7 and T12 shrink it. Look again after the skin. |
 | Port checks in `tests/run-tests.sh`; the emulator's lost disk writes; the WSL OpenGL fault | Not part of the review; the last two are recorded in P12 and the README. |
 
+Open items, to look at after this phase:
+
+* **O1: can last quarter's expenses go below zero? (from T6; unconfirmed.)** By the rule in 3.1 the sponsor part uses
+  `research_now[m]` while the cost sum uses `count_prev[m]`, so expenses go negative when the sponsor part exceeds the rest,
+  and the port keeps them signed. The user doubts this: by its description a sponsor only offsets existing costs, so the
+  result should not fall below zero. The only captured case with a sponsor (`sponsored`, 140 where the sum is 200) stays
+  above zero, so neither reading is proved. Needed: a deeper check against the original, best a new case of
+  `$KB/analysis/bank_capture.py` in which the sponsor part exceeds the other costs, read at `$D0E8`-`$D0F4`; and a second
+  reading of op 59 `$DA2D`/`$D75B` for a clamp and for which counter it really uses. Port code: `game/finance/LastQuarter.cpp`.
+  No task of this phase covers it.
+
 Decisions for the user. The default holds unless changed before the start.
 
 * **D1 (T2).** Delete `eos-vector-check`. It compares a model of the checks with itself. Default: delete.
@@ -615,13 +638,13 @@ Decisions for the user. The default holds unless changed before the start.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 4.
+Updated 2026-12-22, Q1 answered, wave 5 starting.
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
 Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
 Wave 3 (T6, T7) merged at d516ad1, suite Success!, 8 port checks. All bugs of the review are fixed.
 Wave 4 (T8, T9) merged at be13b97, suite Success!, 8 port checks, replay line unchanged.
-Next: get the answer to Q1, write it into T10 (and 3.4), then launch wave 5: T10 alone (`$WORK/ram.sh`, `$WORK/launch.sh 10`; `$WORK/facts/t10.extra.md` is written).
+Next: wave 5, T10 alone (`$WORK/ram.sh`, `$WORK/launch.sh 10`). Open item O1 (section 6) is recorded, not to be fixed here.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -635,7 +658,7 @@ Next: get the answer to Q1, write it into T10 (and 3.4), then launch wave 5: T10
 | T7 | merged | d516ad1 | `frontend/imgui/Layout.{hpp,cpp}`. Pages also close a modal whose screen is gone (uses `imgui_internal.h`); only a scratch probe covers that (`$WORK/t7/probe.cpp`), no committed check. `eos-modern` built, window not run |
 | T8 | merged | fa5ea76, dde084c, a4f9739 | `q_refusals` 83 texts. `Game::commit` now runs `validate` for every player command. `game/commands/Common.hpp` holds the shared parts. Coordinator follow-up be13b97: clang-format of the split files, two stale comments |
 | T9 | merged | 1d1538f | Commerce 279 to 217, Research 226 to 131, Standings 273 to 251, Encyclopedia 283 to 273 lines. `Megacredits::format` (not in the task's file list) now writes thousands separators, so money input fields and the "To buy, you need" text show "1,234.5"; `parseMoney` skips commas. In the search a space means and, a comma means or. `q_session` and `q_winner` link `eos-frontend`. No check asserts "B 07" in Standings |
-| T10 | not started: Q1 | - | |
+| T10 | launched | - | |
 | T11-T16 | not started | - | |
 
 Worktrees and scratch: `../p13-wt/suite` (kept). `$WORK/facts/t<n>.extra.md` holds the facts per task.
@@ -658,4 +681,4 @@ each listed in the report; every other text stays. b) No text changes: the comma
 a list of commands whose reason it hides, against 3.4, and the player goes on seeing the generic text.
 Recommendation: a). It is the purpose of T10, removes the special cases from `GameSession`, and helps the player. T11-T16 do not
 depend on the texts.
-Answer:
+Answer (user, 2026-12-22): a), show the specific reason where the game has one. Written into 3.4 and T10 step 3.
