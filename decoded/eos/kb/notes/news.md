@@ -314,9 +314,10 @@ This happens only before the first settlement of a mission (2.1).
 5. `queries/Standings.cpp` `news`: build the header and sentence by section 3
    from `news-texts.tsv` (or from the disk at the same coordinates through
    `embed_data.py`), the current module, player, station, shuttle and planet
-   records. Keep the double spaces, the space before the final `.` after a
-   number, and the strings' own typos ("Buchanon", "moniter", "Furthur").
-   Strip or ignore tabs (no glyph, no width).
+   records. The original has double spaces and a space before the final `.`
+   after a number; the port removes them on purpose (user decision, 2026-12-22:
+   `queries/News.cpp` `tidyNewsLine`). Keep the strings' own typos ("Buchanon",
+   "moniter", "Furthur"). Strip or ignore tabs (no glyph, no width).
 6. The screen: the header line, From/Topic, body; Next/Previous wrap around;
    Exit News only from the View menu.
 

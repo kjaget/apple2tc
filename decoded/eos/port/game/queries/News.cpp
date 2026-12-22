@@ -266,6 +266,22 @@ NewsLabels newsLabels() {
       std::string(l6(5))};
 }
 
+std::string tidyNewsLine(std::string_view line) {
+  std::string out;
+  bool space = false;
+  for (const char ch : line) {
+    if (ch == ' ') {
+      space = !out.empty();
+      continue;
+    }
+    if (space && ch != '.' && ch != ')')
+      out += ' ';
+    space = false;
+    out += ch;
+  }
+  return out;
+}
+
 std::vector<std::string> newsSentence(const Game &game, const std::array<std::uint8_t, 7> &item) {
   const std::uint8_t form = item[0];
   const std::uint8_t d = item[4];
@@ -292,6 +308,9 @@ std::vector<std::string> newsSentence(const Game &game, const std::array<std::ui
     else if (ch != '\t')
       lines.back() += ch;
   }
+  // On the finished lines, so that what is between two parts is covered.
+  for (auto &line : lines)
+    line = tidyNewsLine(line);
   return lines;
 }
 

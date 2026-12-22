@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "../Game.hpp"
@@ -38,6 +39,11 @@ struct NewsPage {
   std::vector<std::string> lines;
   std::array<std::uint8_t, 7> bytes{};
 };
+
+// A line of a sentence as the port shows it: a run of spaces is one space, none at either
+// end, none before "." or ")". The original prints the spaces as its parts have them
+// (news.md 3.4); the port removes them on purpose (user, 2026-12-22).
+[[nodiscard]] std::string tidyNewsLine(std::string_view line);
 
 // The sentence of one 7-byte item (form, type, b, c, d, e, last), from the names and
 // prices in the game state now (news.md 3.2, 3.3).

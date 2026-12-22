@@ -1,6 +1,7 @@
 // The news queue and the EOS News text (kb/notes/news.md): queue_news's draws and their
 // order, the 61-item capacity, the generators of the settlement in queue order, and the
 // sentence of each type against the outputs the original produced (news.md section 6).
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -352,48 +353,48 @@ void check_sentences() {
   EOS_REQUIRE(controller.process(Command{setup()}));
   const std::vector<std::pair<Bytes, std::string>> items{
       {{0x05, 0x08, 0x06, 0x02, 0x15, 0x05, 0x01},
-       "in a prepared statement, EOS Bank Chmn James Buchanon  reported  Alleghany Resources "
+       "in a prepared statement, EOS Bank Chmn James Buchanon reported Alleghany Resources "
        "forecasts steady growth."},
       {{0x03, 0x08, 0x05, 0x03, 0x11, 0x04, 0x00},
-       "NASA Dir Dan Lokinar  stated that  sequels to a 1970's space fantasy movie are being "
+       "NASA Dir Dan Lokinar stated that sequels to a 1970's space fantasy movie are being "
        "released next month."},
       {{0x05, 0x08, 0x0F, 0x03, 0x10, 0x00, 0x01},
-       "in a prepared statement, EOS Dir Robert Kann  said  new technology has improved the "
+       "in a prepared statement, EOS Dir Robert Kann said new technology has improved the "
        "profitability of the construction industry."},
       {{0x01, 0x08, 0x09, 0x02, 0x1F, 0x00, 0x05},
        "biological material production is expected to remain steady."},
       {{0x00, 0x01, 0x04, 0x02, 0x04, 0x04, 0x00},
        "engineers built a prototype personal telephone network."},
       {{0x03, 0x05, 0x1A, 0x02, 0x1B, 0x06, 0x06},
-       "space industry insiders  reported that  higher supply charges drove up the operating "
-       "cost for the Building Platform module to 3.0 ."},
+       "space industry insiders reported that higher supply charges drove up the operating "
+       "cost for the Building Platform module to 3.0."},
       {{0x00, 0x05, 0x18, 0x02, 0x1D, 0x04, 0x07},
        "higher supply charges drove up the operating cost for the Space Alloys Lab module to "
-       "5.1 ."},
+       "5.1."},
       {{0x00, 0x05, 0x16, 0x03, 0x1E, 0x06, 0x04},
-       "skyrocketing maintenance expenses increased the cost of the ShuttlePort module to 11.7 ."},
+       "skyrocketing maintenance expenses increased the cost of the ShuttlePort module to 11.7."},
       {{0x00, 0x00, 0x05, 0x08, 0x09, 0x07, 0x05},
-       "Space Shuttle America  successfully deployed several space station modules during its "
+       "Space Shuttle America successfully deployed several space station modules during its "
        "mission."},
       {{0x00, 0x00, 0x11, 0x0E, 0x0B, 0x03, 0x06},
-       "Space Shuttle Plymouth  is the newest Space Shuttle in a successful space transport "
+       "Space Shuttle Plymouth is the newest Space Shuttle in a successful space transport "
        "system."},
       // Poked items: type 6 form 4, type 4 (two lines).
       {{0x04, 0x06, 0x1A, 0x03, 0x0A, 0x05, 0x04},
-       "last month, a group of Space Station Directors  reported  Hopkins Construction "
-       "announced a price increase for the Building Platform module to 34.0 ."},
+       "last month, a group of Space Station Directors reported Hopkins Construction "
+       "announced a price increase for the Building Platform module to 34.0."},
       {{0x00, 0x04, 0x23, 0x49, 0x00, 0x19, 0x00},
        "Player 1's probe has reported.|Medical treatment is available from a Space Hospital "
-       "in orbit at The Moon  (25.0  mission points)."},
+       "in orbit at The Moon (25.0 mission points)."},
       // Type 9 form 5: the rule (news.md 3.2) with when 7, who 0, verb 0, sentence 2.
       {{0x05, 0x09, 0x00, 0x02, 0x10, 0x00, 0x07},
-       "according to unnamed sources, EOS Dir Robert Kann  said  Player 1  had major "
+       "according to unnamed sources, EOS Dir Robert Kann said Player 1 had major "
        "expenses, warranting an emergency loan."},
       // Type 2 form 2: KedCom Computer (t 3), "has agreed to sponsor " (c 1), player 0.
       // news.md 6 quotes it with one space after "said"; the rule gives two, as for every
       // other who/verb pair.
       {{0x02, 0x02, 0x03, 0x01, 0x00, 0x00, 0x00},
-       "EOS Dir Robert Kann  said  KedCom Computer  has agreed to sponsor Player 1."},
+       "EOS Dir Robert Kann said KedCom Computer has agreed to sponsor Player 1."},
       // The captures: type 8 t 0 c 3, type 1 t 3 c 3, type 6 m 36 at 82.1 (form 4, when 4,
       // who 26, verb 5). The disk has "a bold": the capture's "A" is a transcription (the
       // text is printed as stored, news.md 1).
@@ -402,8 +403,8 @@ void check_sentences() {
       {{0x00, 0x01, 0x03, 0x03, 0x00, 0x00, 0x00},
        "a bold technology effort is being mounted by KedCom Computer."},
       {{0x04, 0x06, 0x24, 0x03, 0x1A, 0x05, 0x04},
-       "last month, space economists  reported  Hopkins Construction announced a price "
-       "increase for the Space Colony module to 82.1 ."},
+       "last month, space economists reported Hopkins Construction announced a price "
+       "increase for the Space Colony module to 82.1."},
       // Types 7 and 10: no body, only ".".
       {{0x00, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00}, "."},
       {{0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00}, "."},
@@ -430,7 +431,7 @@ void check_sentences() {
   for (std::size_t i = 0; i < items.size(); ++i) {
     const auto text = joined(pages[i].lines);
     if (text != items[i].second) {
-      std::cerr << "item " << i + 1 << ":\n  got  \"" << text << "\"\n  want \"" << items[i].second
+      std::cerr << "item " << i + 1 << ":\n got \"" << text << "\"\n want \"" << items[i].second
                 << "\"\n";
       EOS_REQUIRE(false);
     }
@@ -446,7 +447,7 @@ void check_sentences() {
   EOS_REQUIRE(pages[18].topic == "Topic : Disasters");
   std::cout << pages[0].quarter << " / " << pages[0].from << " / " << pages[0].topic << '\n';
   for (std::size_t i = 0; i < pages.size(); ++i)
-    std::cout << "  " << i + 1 << ": " << joined(pages[i].lines) << '\n';
+    std::cout << " " << i + 1 << ": " << joined(pages[i].lines) << '\n';
 
   // The header names the quarter after the increment: quarter 2 is "Summer 1996", quarter
   // 4 "Winter 1997" (1996 + (q >> 2)).
@@ -455,7 +456,7 @@ void check_sentences() {
     edit(controller, [&](eos::state::GameState &state) { state.quarter = quarter; });
     EOS_REQUIRE(q::newsPages(controller.game()).front().quarter == header);
   }
-  // A station item: "Space Station <name>  has reported." and the mission sentence at
+  // A station item: "Space Station <name> has reported." and the mission sentence at
   // location b of planet P (Mercury's first location for b = 0).
   edit(controller, [&](eos::state::GameState &state) {
     state.news.resize(1);
@@ -465,8 +466,8 @@ void check_sentences() {
   EOS_REQUIRE(station.size() == 2);
   EOS_REQUIRE(station[0].rfind("Space Station ", 0) == 0);
   EOS_REQUIRE(
-      station[0].size() > 15 && station[0].substr(station[0].size() - 15) == "  has reported.");
-  EOS_REQUIRE(station[1].rfind("NullMercury  (25.0  mission points)", 0) == 0);
+      station[0].size() > 14 && station[0].substr(station[0].size() - 14) == " has reported.");
+  EOS_REQUIRE(station[1].rfind("NullMercury (25.0 mission points)", 0) == 0);
 
   // Next and Previous wrap around (news.md 4.3).
   EOS_REQUIRE(q::nextNewsItem(0, 3) == 1 && q::nextNewsItem(2, 3) == 0);
@@ -479,6 +480,45 @@ void check_sentences() {
   EOS_REQUIRE(q::newsPages(controller.game()).empty());
 }
 
+// Every template with every field value: no double space, no space at either end of a line
+// and none before "." or ")". tidyNewsLine changes spaces only.
+void check_spacing() {
+  Controller controller;
+  EOS_REQUIRE(controller.process(Command{setup()}));
+  std::size_t sentences = 0;
+  const auto scan = [&](const Bytes &bytes) {
+    std::array<std::uint8_t, 7> item{};
+    std::copy(bytes.begin(), bytes.end(), item.begin());
+    for (const auto &line : q::newsSentence(controller.game(), item)) {
+      EOS_REQUIRE(line.find("  ") == std::string::npos);
+      EOS_REQUIRE(line.find(" .") == std::string::npos && line.find(" )") == std::string::npos);
+      EOS_REQUIRE(line.empty() || (line.front() != ' ' && line.back() != ' '));
+    }
+    ++sentences;
+  };
+  // Bodies: types 0-10, every b and the c range of the longest table (85 mission sentences).
+  for (std::uint8_t type = 0; type <= 10; ++type)
+    for (int b = 0; b < 256; ++b)
+      for (int c = 0; c < 85; ++c)
+        scan({0, type, static_cast<std::uint8_t>(b), static_cast<std::uint8_t>(c), 1, 4, 0});
+  // Openings: forms 0-5 with every who, verb and when.
+  for (std::uint8_t form = 0; form <= 5; ++form)
+    for (std::uint8_t d = 0; d < 32; ++d)
+      for (std::uint8_t e = 0; e < 8; ++e)
+        for (std::uint8_t last = 0; last < 8; ++last)
+          scan({form, 8, 0, 0, d, e, last});
+  for (const std::string raw :
+       {"  a  .", "b  )  c ", "  ", " . ) ", "3.0 .", "(25.0  mission points).", "x\ty  z"}) {
+    const auto tidy = q::tidyNewsLine(raw);
+    const auto letters = [](std::string text) {
+      text.erase(std::remove(text.begin(), text.end(), ' '), text.end());
+      return text;
+    };
+    EOS_REQUIRE(letters(tidy) == letters(raw));
+  }
+  std::cout << "news spacing: " << sentences << " sentences\n";
+}
+
 } // namespace
 
 int main() {
@@ -486,6 +526,7 @@ int main() {
   check_trend();
   check_settlement_order();
   check_sentences();
+  check_spacing();
   std::cout << "news checks passed\n";
   return 0;
 }
