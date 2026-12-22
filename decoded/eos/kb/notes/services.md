@@ -194,7 +194,7 @@ that a screen prints.
 | `D0CC` | 4 | `commerce_profit` | bank2: u32be Receive - Total Op; when negative it is replaced by Total Op - Receive and the label "Loss" is shown | inferred |
 | `D0E0` | 4 | `income_expect_sum` | bank2: sum of commerce_expect over the commerce modules 9-27 (income summary feed) | inferred |
 | `D0E4` | 4 | `income_receive_sum` | bank2: sum of commerce_receive over the commerce modules 9-27 | inferred |
-| `D0E8` | 4 | `income_op_sum` | bank2: sum over all 40 module types of u16 $F078+2m x op_cost_copy ($F3E4) (loop $DF30-$DF68; op 59 in the loop returns at once because $0B is $1C) | inferred |
+| `D0E8` | 4 | `income_op_sum` | bank2: sum over all 40 module types of u16 $F078+2m x op_cost_copy ($F3E4) (loop $DF30-$DF68; less the research modules of sponsored technologies, op 59: finance.md 4.5, `bank_capture.py` case `sponsored`) | observed |
 | `D0EC` | 4 | `income_profit` | bank2: $D0E4 - $D0E8 (profit of the last quarter); when negative the Loss label is used and it becomes $D0E8 - $D0E4 | inferred |
 | `D0F4` | 4 | `loan_limit` | bank2: u32be loan limit: max(500, $D0EC / 5), and 500 (50.0) when the quarter was a loss; shown as "Loan Limit.." on the EOS Bank screen (inside fin_summary) | inferred |
 | `D0F8` | 4 | `loan_room` | bank2: u32be max(0, loan_limit - loans $F01E): how much more may be borrowed (inside fin_summary) | inferred |
