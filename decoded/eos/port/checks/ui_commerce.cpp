@@ -404,6 +404,49 @@ void checkNotPlayersTurn() {
   EOS_REQUIRE(f.steps().empty() && priceIs(f, 9, charge));
 }
 
+// Passes every record on and counts those with one label.
+struct CountingRecorder : eos::imgui::Recorder {
+  eos::imgui::Recorder *next{};
+  std::string label;
+  int count{};
+
+  void record(const std::string &name, ImVec2 min, ImVec2 max, bool clickable) override {
+    count += name == label ? 1 : 0;
+    next->record(name, min, max, clickable);
+  }
+};
+
+// The column names stand left to right in this order, none is cut (a money column also
+// holds "+1,234.5"), and columns first..last lie under the one "Last quarter".
+void checkHeaders(
+    const eos::imgui::Headless &headless,
+    const std::vector<std::pair<std::string, bool>> &columns,
+    std::size_t first,
+    std::size_t last) {
+  float right = 0.0f;
+  std::vector<std::pair<float, float>> spans;
+  for (const auto &[name, money] : columns) {
+    ImVec2 lo;
+    ImVec2 hi;
+    EOS_REQUIRE(headless.bounds(name + "##header", lo, hi));
+    EOS_REQUIRE(lo.x > right);
+    right = hi.x;
+    float need = ImGui::CalcTextSize(name.c_str()).x;
+    if (money)
+      need = std::max(need, ImGui::CalcTextSize("+1,234.5").x);
+    EOS_REQUIRE(hi.x - lo.x >= need);
+    spans.emplace_back(lo.x, hi.x);
+  }
+  ImVec2 lo;
+  ImVec2 hi;
+  EOS_REQUIRE(headless.bounds("Last quarter", lo, hi));
+  EOS_REQUIRE(lo.x >= spans[first].first && hi.x <= spans[last].second);
+  ImVec2 nameLo;
+  ImVec2 nameHi;
+  EOS_REQUIRE(headless.bounds(columns[first].first + "##header", nameLo, nameHi));
+  EOS_REQUIRE(hi.y <= nameLo.y + 1.0f);
+}
+
 } // namespace
 
 int main() {
@@ -445,6 +488,43 @@ int main() {
       EOS_REQUIRE(f.headless.bounds(name, lo, hi));
       EOS_REQUIRE(hi.x - lo.x >= widest);
     }
+    // Two header rows: "Last quarter" drawn once, over last quarter's columns.
+    {
+      CountingRecorder counter;
+      counter.next = &f.headless;
+      counter.label = "Last quarter";
+      fe::Intents none;
+      f.headless.frame([&] {
+        eos::imgui::setRecorder(&counter);
+        fe::drawCommerce(f.game(), f.ui, none);
+      });
+      EOS_REQUIRE(counter.count == 1);
+      checkHeaders(
+          f.headless,
+          {{"Module", false},
+           {"In Commerce", false},
+           {"Price", false},
+           {"To Operate", true},
+           {"% Use", false},
+           {"Charged", true},
+           {"Total Op", true},
+           {"Expect", true},
+           {"Receive", true},
+           {"Profit", true}},
+          4,
+          9);
+      // The field and the last button stay inside the Price column, the table is 960 wide.
+      ImVec2 lo, hi, flo, fhi, blo, bhi;
+      EOS_REQUIRE(f.headless.bounds("Price##header", lo, hi));
+      EOS_REQUIRE(f.headless.bounds("Price##9", flo, fhi));
+      EOS_REQUIRE(f.headless.bounds("+1.0##charge9+10", blo, bhi));
+      EOS_REQUIRE(flo.x >= lo.x && bhi.x <= hi.x);
+      ImVec2 mlo, mhi;
+      EOS_REQUIRE(f.headless.bounds("Module##header", mlo, mhi));
+      EOS_REQUIRE(f.headless.bounds("Profit##header", lo, hi));
+      EOS_REQUIRE(hi.x - mlo.x <= 960.0f);
+    }
+
     // The Price column shows the charge now.
     for (const auto &row : q::commerceRows(f.game(), 0)) {
       EOS_REQUIRE(f.headless.drawn("Price##" + std::to_string(row.id)));
@@ -542,8 +622,28 @@ int main() {
     f.frame();
     EOS_REQUIRE(q::commerceRows(f.game(), 0).size() == 11);
     EOS_REQUIRE(!f.headless.drawn("Building Platform"));
+    // With the scroll bar no column is cut either.
+    checkHeaders(
+        f.headless,
+        {{"Module", false},
+         {"In Commerce", false},
+         {"Price", false},
+         {"To Operate", true},
+         {"% Use", false},
+         {"Charged", true},
+         {"Total Op", true},
+         {"Expect", true},
+         {"Receive", true},
+         {"Profit", true}},
+        4,
+        9);
+    ImVec2 topLo, topHi, lo, hi;
+    EOS_REQUIRE(f.headless.bounds("Last quarter", topLo, topHi));
     f.scrollTable(300.0f, 170.0f);
     EOS_REQUIRE(f.headless.drawn("Building Platform"));
+    // Both header rows stay in view.
+    EOS_REQUIRE(f.headless.bounds("Last quarter", lo, hi));
+    EOS_REQUIRE(lo.y == topLo.y && f.headless.drawn("Price##header"));
   }
 
   // Ads off: no Advertise panel.

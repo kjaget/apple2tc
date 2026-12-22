@@ -26,6 +26,21 @@ ImU32 levelColour(char letter);
 // The names of the activity's module types, comma separated; "--" when there are none.
 std::string moduleNames(const game::Game &game, const game::queries::ActivityInfo &activity);
 
+// The columns of a module table that hold last quarter's figures.
+struct LastQuarterColumns {
+  int first;
+  int last;
+};
+
+// A table column with a share of the table's spare width. It is at least as wide as its
+// name and, for a money column, as a signed figure of seven characters.
+inline void figureColumn(const char *name, bool money = false) {
+  float width = ImGui::CalcTextSize(name).x;
+  if (money)
+    width = std::max(width, ImGui::CalcTextSize("+1,234.5").x);
+  ImGui::TableSetupColumn(name, ImGuiTableColumnFlags_WidthStretch, width);
+}
+
 // The table of module types above the activity grid. The first column, "Module", selects
 // and highlights rows. `columns` counts it; `setupColumns` sets up the others and
 // `drawCells(row)` fills them. Row has `id` and `name`. `allRows` submits the rows out of
@@ -39,6 +54,7 @@ void drawModuleTable(
     const ActivityFocus &focus,
     const SetupColumns &setupColumns,
     const DrawCells &drawCells,
+    LastQuarterColumns lastQuarter,
     bool allRows = false) {
   // The table is left of the activity detail; room is kept under it for the activity grid
   // (4 rows) and its caption.
@@ -49,7 +65,7 @@ void drawModuleTable(
       ImGuiTableFlags_RowBg | ImGuiTableFlags_NoSavedSettings;
   if (!ImGui::BeginTable(tableId, columns, kFlags, ImVec2(kTableWidth, height)))
     return;
-  ImGui::TableSetupScrollFreeze(0, 1);
+  ImGui::TableSetupScrollFreeze(0, 2);
   // The Module column is as wide as the longest module name (plus cell padding).
   float nameWidth = ImGui::CalcTextSize("Module").x;
   for (const auto &row : rows)
@@ -59,7 +75,7 @@ void drawModuleTable(
       ImGuiTableColumnFlags_WidthFixed,
       nameWidth + 2.0f * ImGui::GetStyle().CellPadding.x + 4.0f);
   setupColumns();
-  ImGui::TableHeadersRow();
+  imgui::groupedHeaders("Last quarter", lastQuarter.first, lastQuarter.last);
 
   // Rows out of view are not submitted.
   ImGuiListClipper clipper;

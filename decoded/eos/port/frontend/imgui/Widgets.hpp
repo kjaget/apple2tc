@@ -53,6 +53,11 @@ int matrix4x4(const std::array<MatrixCell, 16> &cells, int selected);
 // a highlight background. The row is recorded as "<label>##markedRow".
 void markTableRow(const std::string &label, bool marked);
 
+// The two header rows of a table, instead of TableHeadersRow: the columns' names below and,
+// above columns `first` to `last`, the one text `group`. A name is recorded as
+// "<name>##header" with the room its column has for it.
+void groupedHeaders(const std::string &group, int first, int last);
+
 // The text field of a money amount. Typing and focus go to `entry`; Esc in the field gives it
 // its last good text again. Without `showLabel` no name is drawn beside the field.
 void moneyInput(const std::string &label, frontend::MoneyEntry &entry, bool showLabel = true);

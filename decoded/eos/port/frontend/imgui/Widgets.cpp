@@ -203,6 +203,46 @@ void markTableRow(const std::string &label, bool marked) {
   }
 }
 
+void groupedHeaders(const std::string &group, int first, int last) {
+  ImGuiTable *table = ImGui::GetCurrentTable();
+  IM_ASSERT(table && first >= 0 && first <= last && last < table->ColumnsCount);
+  const float height = ImGui::GetTextLineHeight() + 2.0f * ImGui::GetStyle().CellPadding.y;
+  ImGui::TableNextRow(ImGuiTableRowFlags_Headers, height);
+  // A table cell cannot span columns: the text is drawn over the group from its first
+  // cell, on a fill that hides the borders between the group's columns.
+  ImGui::TableSetColumnIndex(first);
+  const ImVec2 lo(table->Columns[first].MinX, table->RowPosY1);
+  const ImVec2 hi(table->Columns[last].MaxX, table->RowPosY1 + height);
+  const ImVec2 size = ImGui::CalcTextSize(group.c_str());
+  const ImVec2 at((lo.x + hi.x - size.x) * 0.5f, lo.y + ImGui::GetStyle().CellPadding.y);
+  ImGui::PushClipRect(
+      ImVec2(std::max(lo.x, table->InnerClipRect.Min.x), table->InnerClipRect.Min.y),
+      ImVec2(std::min(hi.x, table->InnerClipRect.Max.x), table->InnerClipRect.Max.y),
+      false);
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  draw->AddRectFilled(ImVec2(lo.x - 1.0f, lo.y), hi, ImGui::GetColorU32(ImGuiCol_TableHeaderBg));
+  draw->AddText(at, ImGui::GetColorU32(ImGuiCol_Text), group.c_str());
+  ImGui::PopClipRect();
+  if (g_recorder)
+    g_recorder->record(group, at, ImVec2(at.x + size.x, at.y + size.y), false);
+
+  ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+  for (int column = 0; column < table->ColumnsCount; ++column) {
+    if (!ImGui::TableSetColumnIndex(column))
+      continue;
+    const char *name = ImGui::TableGetColumnName(column);
+    ImGui::TableHeader(name);
+    if (g_recorder) {
+      const ImGuiTableColumn &c = table->Columns[column];
+      g_recorder->record(
+          std::string(name) + "##header",
+          ImVec2(c.WorkMinX, table->RowPosY1),
+          ImVec2(c.WorkMaxX, table->RowPosY1 + height),
+          false);
+    }
+  }
+}
+
 namespace {
 constexpr float kMoneyFieldWidth = 90.0f;
 constexpr ImU32 kErrorColour = IM_COL32(255, 90, 90, 255);

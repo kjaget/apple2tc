@@ -60,15 +60,16 @@ void drawResearchTable(
     bool playerTurn,
     const ActivityFocus &focus) {
   const auto setupColumns = [] {
-    ImGui::TableSetupColumn("In Research");
-    ImGui::TableSetupColumn("To Operate");
-    ImGui::TableSetupColumn("Total Op");
+    figureColumn("In Research");
+    figureColumn("To Operate", true);
+    // The cost now times the modules now (queries/Research.cpp): not last quarter's.
+    figureColumn("Total Op", true);
     // The last settlement's rolls, one column each (activities.md R12: Enhncmnts $84 and
     // Breakthrus $86 are two figures; turn.md 4.3 step 9).
-    ImGui::TableSetupColumn("Enhancements (last qtr)");
-    ImGui::TableSetupColumn("Breakthroughs (last qtr)");
-    ImGui::TableSetupColumn("Goal", ImGuiTableColumnFlags_WidthFixed, 320.0f);
-    ImGui::TableSetupColumn("Sponsored");
+    figureColumn("Enhancements");
+    figureColumn("Breakthroughs");
+    ImGui::TableSetupColumn("Goal", ImGuiTableColumnFlags_WidthFixed, 232.0f);
+    figureColumn("Sponsored");
   };
   const auto drawCells = [&](const q::ResearchRow &row) {
     ImGui::TableSetColumnIndex(1);
@@ -90,7 +91,7 @@ void drawResearchTable(
     ImGui::TableSetColumnIndex(7);
     imgui::text(row.sponsored ? "Yes" : "No");
   };
-  drawModuleTable("##researchTable", 8, ui, rows, focus, setupColumns, drawCells);
+  drawModuleTable("##researchTable", 8, ui, rows, focus, setupColumns, drawCells, {4, 5});
 }
 
 } // namespace

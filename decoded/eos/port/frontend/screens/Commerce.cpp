@@ -143,30 +143,30 @@ void drawCommerceTable(
   for (const auto &entry : ui.price)
     allRows = allRows || entry.edited();
   const auto setupColumns = [] {
-    ImGui::TableSetupColumn("In Commerce");
-    ImGui::TableSetupColumn("% Use (last qtr)");
+    figureColumn("In Commerce");
     ImGui::TableSetupColumn("Price", ImGuiTableColumnFlags_WidthFixed, 250.0f);
-    ImGui::TableSetupColumn("Charged (last qtr)");
-    ImGui::TableSetupColumn("To Operate");
-    ImGui::TableSetupColumn("Total Op");
-    ImGui::TableSetupColumn("Expect");
-    ImGui::TableSetupColumn("Receive");
-    ImGui::TableSetupColumn("Profit");
+    figureColumn("To Operate", true);
+    figureColumn("% Use");
+    figureColumn("Charged", true);
+    figureColumn("Total Op", true);
+    figureColumn("Expect", true);
+    figureColumn("Receive", true);
+    figureColumn("Profit", true);
   };
   const auto drawCells = [&](const q::CommerceRow &row) {
     ImGui::TableSetColumnIndex(1);
     ImGui::TextUnformatted(std::to_string(row.count).c_str());
     ImGui::TableSetColumnIndex(2);
+    drawPrice(ui, row, playerTurn, out);
+    ImGui::TableSetColumnIndex(3);
+    ImGui::TextUnformatted(money(row.opCostEach).c_str());
+    ImGui::TableSetColumnIndex(4);
     if (row.usePercent)
       ImGui::TextUnformatted((std::to_string(*row.usePercent) + "%").c_str());
     else
       imgui::notPorted("");
-    ImGui::TableSetColumnIndex(3);
-    drawPrice(ui, row, playerTurn, out);
-    ImGui::TableSetColumnIndex(4);
-    ImGui::TextUnformatted(money(row.chargedLast).c_str());
     ImGui::TableSetColumnIndex(5);
-    ImGui::TextUnformatted(money(row.opCostEach).c_str());
+    ImGui::TextUnformatted(money(row.chargedLast).c_str());
     ImGui::TableSetColumnIndex(6);
     ImGui::TextUnformatted(money(row.totalOp).c_str());
     ImGui::TableSetColumnIndex(7);
@@ -179,7 +179,7 @@ void drawCommerceTable(
     else
       imgui::notPorted("");
   };
-  drawModuleTable("##commerceTable", 10, ui, rows, focus, setupColumns, drawCells, allRows);
+  drawModuleTable("##commerceTable", 10, ui, rows, focus, setupColumns, drawCells, {4, 9}, allRows);
 }
 
 // The detail of the selected activity and, when Ads are on, the Advertise panel.
