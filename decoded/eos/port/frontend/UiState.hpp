@@ -145,8 +145,14 @@ void resetMoneyEntries(UiState &ui);
 // Returns true when the tab changed.
 bool selectTab(UiState &ui, std::size_t function, const game::Game &game);
 
-// Esc: closes the top (only) modal. Returns true when one was open.
-bool closeTopModal(UiState &ui);
+// Closes the mission briefing (the Begin button and Esc): the News modal opens at item 1,
+// as after Next Quarter. Without news nothing opens. The original shows the first
+// settlement's news only from the View menu (kb/notes/news.md 4.1).
+void closeBriefing(UiState &ui, const game::Game &game);
+
+// Esc: closes the top (only) modal. Returns true when one was open. Closing the briefing
+// is closeBriefing, so it leaves the News modal open.
+bool closeTopModal(UiState &ui, const game::Game &game);
 
 // Any exit path (window close, SDL quit, Alt+F4) calls this. With a game in progress (the
 // Gameplay screen) it opens the ConfirmQuit modal; on the Title and New Game screens there

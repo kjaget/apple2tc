@@ -49,7 +49,9 @@ struct Rig {
     EOS_REQUIRE(click("Start"));
     EOS_REQUIRE(ui.screen == fe::Screen::Gameplay);
     EOS_REQUIRE(click("Begin"));
-    EOS_REQUIRE(ui.modal == fe::Modal::None);
+    EOS_REQUIRE(ui.modal == fe::Modal::News);
+    EOS_REQUIRE(fe::closeTopModal(ui, session.game()));
+    frames(2);
   }
   void openQuit() {
     fe::requestQuit(ui);
@@ -83,7 +85,7 @@ int main() {
     EOS_REQUIRE(r.ui.modal == fe::Modal::None && !r.ui.quit);
     r.ui.modal = fe::Modal::News;
     r.openQuit();
-    EOS_REQUIRE(fe::closeTopModal(r.ui)); // what Esc does
+    EOS_REQUIRE(fe::closeTopModal(r.ui, r.session.game())); // what Esc does
     EOS_REQUIRE(r.ui.modal == fe::Modal::News && !r.ui.quit);
     r.ui.modal = fe::Modal::None;
     // A second request while the modal is open changes nothing.

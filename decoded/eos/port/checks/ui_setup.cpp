@@ -10,10 +10,13 @@
 #include "../app/GameSession.hpp"
 #include "../data/generated/records.hpp"
 #include "../frontend/UiState.hpp"
+#include "../frontend/host/Frame.hpp"
 #include "../frontend/imgui/Headless.hpp"
 #include "../frontend/screens/NewGameSetup.hpp"
 #include "../frontend/screens/Title.hpp"
+#include "../game/queries/News.hpp"
 #include "../game/queries/Texts.hpp"
+#include "../state/State.hpp"
 #include "Require.hpp"
 
 namespace {
@@ -220,7 +223,7 @@ void check_start_and_briefing() {
   EOS_REQUIRE(textMax.x <= modal->Pos.x + modal->SizeFull.x);
 
   EOS_REQUIRE(r.click("Begin"));
-  EOS_REQUIRE(r.ui.modal == Modal::None);
+  EOS_REQUIRE(r.ui.modal == Modal::News);
 }
 
 void check_start_disabled() {
@@ -442,7 +445,144 @@ void check_seed_game() {
 
 } // namespace
 
+// The whole front end, so that the News modal is drawn and Esc is the real key.
+struct App {
+  eos::imgui::Headless gui{1280, 720};
+  app::GameSession session;
+  UiState ui;
+
+  void frames(int n) {
+    for (int i = 0; i < n; ++i) {
+      Intents out;
+      gui.frame([&] { host::drawFrame(session.game(), ui, out); });
+      if (!out.list.empty())
+        afterOutcomes(ui, session.apply(out), session.game());
+    }
+  }
+
+  bool click(const std::string &label) {
+    frames(1);
+    if (!gui.click(label))
+      return false;
+    frames(4);
+    return true;
+  }
+
+  void esc() {
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+    frames(1);
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+    frames(3);
+  }
+
+  void newGame() {
+    openNewGame(ui);
+    ui.setup.seed = 0;
+    frames(2);
+    EOS_REQUIRE(click("Start"));
+    EOS_REQUIRE(ui.screen == Screen::Gameplay && ui.modal == Modal::Briefing);
+    frames(2);
+  }
+
+  // The News modal is open at item 1 and drawn.
+  void requireNews() {
+    frames(2);
+    EOS_REQUIRE(ui.modal == Modal::News && ui.newsItem == 0);
+    const auto pages = game::queries::newsPages(session.game());
+    EOS_REQUIRE(!pages.empty());
+    EOS_REQUIRE(gui.drawn(pages.front().quarter) && gui.drawn(pages.front().topic));
+    EOS_REQUIRE(!gui.drawn("Begin"));
+  }
+
+  void requireNoModal() {
+    frames(3);
+    EOS_REQUIRE(ui.modal == Modal::None);
+    EOS_REQUIRE(!gui.drawn("Exit News") && !gui.drawn("Begin"));
+  }
+};
+
+// Closing the mission briefing opens the first settlement's news (kb/notes/news.md 4.1).
+void check_news_after_briefing() {
+  { // a new game: Begin; then a restart
+    App a;
+    a.newGame();
+    a.ui.newsItem = 3;
+    EOS_REQUIRE(a.click("Begin"));
+    a.requireNews();
+    EOS_REQUIRE(a.click("Exit News"));
+    a.requireNoModal();
+
+    Intents restart;
+    restart.list.push_back(RestartMission{});
+    afterOutcomes(a.ui, a.session.apply(restart), a.session.game());
+    a.frames(2);
+    EOS_REQUIRE(a.ui.modal == Modal::Briefing);
+    a.ui.newsItem = 3;
+    EOS_REQUIRE(a.click("Begin"));
+    a.requireNews();
+  }
+  { // a new game: Esc
+    App a;
+    a.newGame();
+    a.ui.newsItem = 3;
+    a.esc();
+    a.requireNews();
+    a.esc();
+    a.requireNoModal();
+  }
+  { // a load has no briefing and no news
+    App a;
+    a.newGame();
+    afterOutcome(a.ui, a.session.load(a.session.save().blob), a.session.game());
+    a.requireNoModal();
+  }
+  { // an empty news queue: nothing opens
+    App a;
+    a.newGame();
+    eos::state::GameState state;
+    EOS_REQUIRE(static_cast<bool>(eos::state::load(state, a.session.save().blob)));
+    state.news.clear();
+    const auto saved = eos::state::save(state);
+    EOS_REQUIRE(static_cast<bool>(saved));
+    EOS_REQUIRE(a.session.load(saved.blob).accepted);
+    EOS_REQUIRE(game::queries::newsPages(a.session.game()).empty());
+    a.ui.modal = Modal::Briefing;
+    a.frames(2);
+    EOS_REQUIRE(a.click("Begin"));
+    a.requireNoModal();
+    a.ui.modal = Modal::Briefing;
+    a.frames(2);
+    a.esc();
+    a.requireNoModal();
+  }
+  { // Quit and then Cancel goes back to the briefing, and closing it opens the news
+    App a;
+    a.newGame();
+    requestQuit(a.ui);
+    a.frames(2);
+    EOS_REQUIRE(a.ui.modal == Modal::ConfirmQuit);
+    EOS_REQUIRE(a.click("Cancel"));
+    EOS_REQUIRE(a.ui.modal == Modal::Briefing);
+    a.frames(2);
+    EOS_REQUIRE(a.click("Begin"));
+    a.requireNews();
+  }
+  { // the Encyclopedia's briefing page opens no news
+    App a;
+    a.newGame();
+    EOS_REQUIRE(a.click("Begin"));
+    EOS_REQUIRE(a.click("Exit News"));
+    EOS_REQUIRE(a.click("Encyclopedia"));
+    a.frames(2);
+    EOS_REQUIRE(a.click("Missions"));
+    EOS_REQUIRE(a.gui.drawn("Briefing"));
+    a.esc();
+    a.requireNoModal();
+  }
+}
+
 int main() {
+  check_news_after_briefing();
   check_seed_field();
   check_seed_game();
   check_player_rows();

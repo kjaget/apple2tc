@@ -96,7 +96,8 @@ int main() {
   fe::Intents start;
   start.list.push_back(fe::setupGameOf(ui.setup));
   apply(start);
-  EOS_REQUIRE(fe::closeTopModal(ui));
+  EOS_REQUIRE(fe::closeTopModal(ui, session.game()));
+  EOS_REQUIRE(fe::closeTopModal(ui, session.game()));
 
   EOS_REQUIRE(check_footprints(session.game()) == 39); // all but the Probe, never placed
 

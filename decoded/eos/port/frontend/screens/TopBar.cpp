@@ -36,7 +36,7 @@ void handleKeys(const game::Game &game, UiState &ui) {
   if (ImGui::GetIO().WantTextInput)
     return;
   if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-    closeTopModal(ui);
+    closeTopModal(ui, game);
     return;
   }
   if (ui.modal != Modal::None)
@@ -65,7 +65,7 @@ void drawConfirmQuarterModal(UiState &ui, Intents &out) {
 }
 
 // Modal ConfirmQuit: a quit request during a game (window close, Alt+F4). Esc is Cancel.
-void drawConfirmQuitModal(UiState &ui, Intents &out) {
+void drawConfirmQuitModal(const game::Game &game, UiState &ui, Intents &out) {
   if (!imgui::beginModal(
           "Confirm##confirmQuit", ImVec2(470.0f, 110.0f), ui.modal == Modal::ConfirmQuit))
     return;
@@ -79,7 +79,7 @@ void drawConfirmQuitModal(UiState &ui, Intents &out) {
     quitWithoutSaving(ui);
   ImGui::SameLine();
   if (imgui::button("Cancel"))
-    closeTopModal(ui);
+    closeTopModal(ui, game);
   imgui::endModal();
 }
 
@@ -171,7 +171,7 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
   ImGui::End();
 
   drawConfirmQuarterModal(ui, out);
-  drawConfirmQuitModal(ui, out);
+  drawConfirmQuitModal(game, ui, out);
 }
 
 } // namespace eos::frontend

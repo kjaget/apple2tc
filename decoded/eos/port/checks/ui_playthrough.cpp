@@ -122,7 +122,9 @@ int main() {
   r.frames_(2);
   EOS_REQUIRE(r.gui.drawn("Begin"));
   EOS_REQUIRE(r.click("Begin"));
-  EOS_REQUIRE(r.ui.modal == fe::Modal::None);
+  EOS_REQUIRE(r.ui.modal == fe::Modal::News);
+  EOS_REQUIRE(fe::closeTopModal(r.ui, r.session.game()));
+  r.frames_(2);
 
   // F1-F7: every tab, drawn.
   for (std::size_t function = 0; function < 7; ++function) {
@@ -222,7 +224,7 @@ int main() {
         EOS_REQUIRE(r.click("Exit News"));
         EOS_REQUIRE(r.ui.modal == fe::Modal::None);
       } else {
-        EOS_REQUIRE(fe::closeTopModal(r.ui));
+        EOS_REQUIRE(fe::closeTopModal(r.ui, r.session.game()));
       }
     }
     r.frames_(2);

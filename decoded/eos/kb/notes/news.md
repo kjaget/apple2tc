@@ -261,6 +261,11 @@ the strings are what must match.
 
 `69 02` and `69 00` draw the same; both start at item 1.
 
+The settlement run when the game starts already queues news, and the original
+shows it only from the View menu (observed: the two routes above are the only
+ones). The port deliberately differs here (user decision 2026-12-22): closing
+the mission briefing of a new or restarted game opens EOS News at item 1.
+
 ### 4.2 Frame (static, observed)
 
 Panels c and d cleared; rule `(8,31)-(188,32)`; `EOS NEWS` (14,21) (l6[1]),

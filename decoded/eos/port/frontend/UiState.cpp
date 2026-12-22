@@ -3,6 +3,7 @@
 #include <random>
 
 #include "../game/GameConstants.hpp"
+#include "../game/queries/News.hpp"
 
 namespace eos::frontend {
 
@@ -127,12 +128,21 @@ bool selectTab(UiState &ui, std::size_t function, const game::Game &game) {
   return true;
 }
 
-bool closeTopModal(UiState &ui) {
+void closeBriefing(UiState &ui, const game::Game &game) {
+  ui.modal = game::queries::newsPages(game).empty() ? Modal::None : Modal::News;
+  ui.newsItem = 0;
+}
+
+bool closeTopModal(UiState &ui, const game::Game &game) {
   if (ui.modal == Modal::None)
     return false;
   if (ui.modal == Modal::ConfirmQuit) {
     ui.modal = ui.modalBeforeQuit;
     ui.modalBeforeQuit = Modal::None;
+    return true;
+  }
+  if (ui.modal == Modal::Briefing) {
+    closeBriefing(ui, game);
     return true;
   }
   ui.modal = Modal::None;

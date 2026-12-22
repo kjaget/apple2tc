@@ -44,7 +44,8 @@ struct Fixture {
     start.list.push_back(fe::setupGameOf(ui.setup));
     apply(start);
     EOS_REQUIRE(ui.screen == fe::Screen::Gameplay && ui.modal == fe::Modal::Briefing);
-    EOS_REQUIRE(fe::closeTopModal(ui));
+    EOS_REQUIRE(fe::closeTopModal(ui, game()));
+    EOS_REQUIRE(fe::closeTopModal(ui, game()));
     frames(2);
   }
 
@@ -663,7 +664,7 @@ void check_new_station_modal() {
   // The permit is spent: Open is disabled with the reason.
   EOS_REQUIRE(f.click("New Station"));
   EOS_REQUIRE(!f.headless.click("Open"));
-  EOS_REQUIRE(fe::closeTopModal(f.ui));
+  EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
 }
 
 std::size_t countUse(const Fixture &f, std::size_t station, UseState use) {
@@ -816,7 +817,7 @@ void check_next_quarter_and_tabs() {
     EOS_REQUIRE(f.click("Yes"));
     EOS_REQUIRE(f.ui.modal == fe::Modal::News);
     EOS_REQUIRE(q::topBar(f.game(), 0).quarter == quarter + 1);
-    EOS_REQUIRE(fe::closeTopModal(f.ui));
+    EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
     // Save Game emits SaveRequested; the host handles it.
     EOS_REQUIRE(f.click("Save Game"));
     EOS_REQUIRE(f.ui.status.empty());

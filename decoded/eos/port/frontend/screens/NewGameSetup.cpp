@@ -200,7 +200,7 @@ void drawBriefingModal(const game::Game &game, UiState &ui) {
     ImGui::PopTextWrapPos();
   ImGui::Separator();
   if (imgui::button("Begin"))
-    ui.modal = Modal::None;
+    closeBriefing(ui, game);
   imgui::endModal();
 }
 

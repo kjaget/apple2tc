@@ -34,7 +34,8 @@ struct Fixture {
     start.list.push_back(fe::setupGameOf(ui.setup));
     apply(start);
     EOS_REQUIRE(ui.screen == fe::Screen::Gameplay && ui.modal == fe::Modal::Briefing);
-    EOS_REQUIRE(fe::closeTopModal(ui));
+    EOS_REQUIRE(fe::closeTopModal(ui, game()));
+    EOS_REQUIRE(fe::closeTopModal(ui, game()));
     frames(2);
   }
 
@@ -153,7 +154,8 @@ void checkMoneyFieldsReset() {
     fe::Intents in;
     in.list.push_back(fe::setupGameOf(f.ui.setup));
     f.apply(in);
-    EOS_REQUIRE(fe::closeTopModal(f.ui));
+    EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
+    EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
     f.frames(2);
   };
   start();
@@ -178,7 +180,8 @@ void checkMoneyFieldsReset() {
   fe::Intents restart;
   restart.list.push_back(fe::RestartMission{});
   f.apply(restart);
-  EOS_REQUIRE(fe::closeTopModal(f.ui));
+  EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
+  EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
   f.frames(2);
   requireNewFields(f);
 

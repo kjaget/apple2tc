@@ -36,7 +36,8 @@ struct Fixture {
     start.list.push_back(fe::setupGameOf(ui.setup));
     apply(start);
     EOS_REQUIRE(ui.screen == fe::Screen::Gameplay && ui.modal == fe::Modal::Briefing);
-    EOS_REQUIRE(fe::closeTopModal(ui));
+    EOS_REQUIRE(fe::closeTopModal(ui, game()));
+    EOS_REQUIRE(fe::closeTopModal(ui, game()));
     frames(2);
   }
 

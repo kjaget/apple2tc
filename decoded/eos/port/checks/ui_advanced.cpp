@@ -31,7 +31,8 @@ struct Fixture {
     fe::Intents start;
     start.list.push_back(fe::setupGameOf(ui.setup));
     apply(start);
-    EOS_REQUIRE(fe::closeTopModal(ui));
+    EOS_REQUIRE(fe::closeTopModal(ui, game()));
+    EOS_REQUIRE(fe::closeTopModal(ui, game()));
     eos::state::GameState state;
     EOS_REQUIRE(static_cast<bool>(eos::state::load(state, session.save().blob)));
     state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(100000);

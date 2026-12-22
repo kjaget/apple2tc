@@ -12,7 +12,7 @@ and where.
 4. Title/Options modal: New, Load and Options open and close.
 5. New Game Setup modal: it starts a game with the chosen player type and
    options.
-6. Briefing modal: it shows at the start of a new game and closes.
+6. Briefing modal: it shows at the start of a new game and closes (Begin or Esc), and EOS News opens at item 1; after a load neither shows.
 7. F1 Stations: the station builder places and removes a module; the station
    panel shows the station's data; the advanced classes screen opens from it.
    Every module type shows a picture: cyan lights for Research,

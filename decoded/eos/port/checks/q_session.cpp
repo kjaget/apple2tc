@@ -40,7 +40,8 @@ void check_flow() {
   EOS_REQUIRE(ui.modal == Modal::Briefing);
   EOS_REQUIRE(ui.tab == Tab::Stations);
   EOS_REQUIRE(session.game().phase() == game::Phase::kPlayerTurn);
-  EOS_REQUIRE(closeTopModal(ui) && ui.modal == Modal::None);
+  EOS_REQUIRE(closeTopModal(ui, session.game()) && ui.modal == Modal::News);
+  EOS_REQUIRE(closeTopModal(ui, session.game()) && ui.modal == Modal::None);
 
   // A deposit is accepted.
   const auto bank0 = game::queries::bank(session.game(), ui.player);

@@ -27,12 +27,12 @@ inline void drawFrame(const game::Game &game, UiState &ui, Intents &out) {
   case Screen::Title:
     // The top bar handles Esc during gameplay (3.5); the other screens do it here.
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput)
-      closeTopModal(ui);
+      closeTopModal(ui, game);
     drawTitle(ui, out);
     break;
   case Screen::NewGameSetup:
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput)
-      closeTopModal(ui);
+      closeTopModal(ui, game);
     drawNewGameSetup(ui, out);
     break;
   case Screen::Gameplay:

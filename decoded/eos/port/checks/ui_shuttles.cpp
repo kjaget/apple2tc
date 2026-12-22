@@ -40,7 +40,8 @@ struct Fixture {
     start.list.push_back(fe::setupGameOf(ui.setup));
     apply(start);
     EOS_REQUIRE(ui.screen == fe::Screen::Gameplay && ui.modal == fe::Modal::Briefing);
-    EOS_REQUIRE(fe::closeTopModal(ui));
+    EOS_REQUIRE(fe::closeTopModal(ui, game()));
+    EOS_REQUIRE(fe::closeTopModal(ui, game()));
     frames(2);
   }
 
@@ -135,7 +136,7 @@ int main() {
     EOS_REQUIRE(f.ui.modal == fe::Modal::News && f.ui.tab == fe::Tab::Shuttles);
     count = f.flightCount(); // the quarter end removes the flights that left
     f.nothingNew(2, count);
-    EOS_REQUIRE(fe::closeTopModal(f.ui));
+    EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
     f.frames(20);
     f.openedOnce(3, count);
   }
