@@ -136,9 +136,6 @@ struct Mission {
   void set_goal_a(std::uint16_t value) noexcept {
     detail::write_be16(pad_3a, kGoalAOffset, value);
   }
-  void set_goal_b(std::uint16_t value) noexcept {
-    detail::write_be16(pad_3a, kGoalBOffset, value);
-  }
 };
 
 // One of the three station entries of a location (mission points). Evidence:

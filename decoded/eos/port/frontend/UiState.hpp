@@ -207,7 +207,6 @@ struct UiState {
   std::int64_t pay{0};
   std::int64_t borrow{0};
   std::int64_t tradeCash{0};
-  std::int64_t ticks{0}; // a free amount (module load tons, charge steps)
 
   std::string status; // the bottom bar
   bool gridFocused{false};

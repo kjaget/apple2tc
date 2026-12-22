@@ -141,24 +141,15 @@ FinanceResult FinanceService::apply_charge(
           {}, {}, FinanceError::kNone};
 }
 
-FinanceResult FinanceService::purchase(
-    BankAccount account, eos::model::Megacredits price) const noexcept {
-  if (affordability(account.cash, price) != FinanceError::kNone) {
-    return rejected(account, FinanceError::kInsufficientCash);
-  }
-  return apply_charge(account, price);
-}
-
 eos::model::Megacredits FinanceService::loan_limit(
     const Income &income) const noexcept {
   return loan_limit_for(profit(income));
 }
 
-CashGiftResult GiftService::give(BankAccount donor, BankAccount recipient,
-                                const TradeCashCommand &command) const noexcept {
-  if (command.recipient_is_donor) {
-    return {donor, donor, FinanceError::kNone};
-  }
+CashGiftResult GiftService::give(
+    BankAccount donor,
+    BankAccount recipient,
+    const TradeCashCommand &command) const noexcept {
   if (affordability(donor.cash, command.amount) != FinanceError::kNone) {
     return {donor, recipient, FinanceError::kInsufficientCash};
   }

@@ -3,7 +3,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,9 +38,6 @@ struct ActivityInfo {
   char levelLetter{};
   // The level number inside the letter (+$34+p).
   std::uint8_t levelProgress{};
-  // "n Tech Points per Level" of the library screen (screen 73): the source of the
-  // number is not known, so it is empty.
-  std::optional<std::uint8_t> techPointsPerLevel;
   // The module types of the activity (technology bytes +$3C..+$3F, $64 = none).
   std::vector<std::size_t> modules;
 };

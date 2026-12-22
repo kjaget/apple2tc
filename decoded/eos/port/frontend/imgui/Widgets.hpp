@@ -2,7 +2,6 @@
 
 #include <array>
 #include <cstdint>
-#include <functional>
 #include <string>
 
 #include "imgui.h"
@@ -37,10 +36,6 @@ void wrappedText(const std::string &label);
 void valueRow(const std::string &label, const std::string &value);
 // A value that is not ported: draws "--" with the tooltip "not ported".
 void notPorted(const std::string &label);
-// Two columns; call once, then draw the left column, then call nextColumn().
-void splitColumns(float leftFraction);
-void nextColumn();
-void endColumns();
 
 struct MatrixCell {
   std::string name;

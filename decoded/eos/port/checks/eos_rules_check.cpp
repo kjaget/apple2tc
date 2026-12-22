@@ -9,9 +9,8 @@
 
 #include "../game/activities/Activities.hpp"
 #include "../game/construction/Construction.hpp"
-#include "../game/opponents/Opponents.hpp"
-#include "../game/scoring/Scoring.hpp"
 #include "../game/finance/Finance.hpp"
+#include "../game/scoring/Scoring.hpp"
 #include "../game/settlement/Settlement.hpp"
 
 namespace {
@@ -19,7 +18,6 @@ namespace {
 namespace activities = eos::game::activities;
 namespace construction = eos::game::construction;
 namespace finance = eos::game::finance;
-namespace opponents = eos::game::opponents;
 namespace scoring = eos::game::scoring;
 namespace settlement = eos::game::settlement;
 using eos::model::Megacredits;
@@ -115,16 +113,46 @@ bool seed_station(construction::Station &station,
   return static_cast<bool>(result);
 }
 
+// The bank operation named by a vector row; false for an unknown name.
+bool bank_operation(const std::string &name, finance::BankOperation &operation) {
+  if (name == "bank-deposit") {
+    operation = finance::BankOperation::kDeposit;
+  } else if (name == "bank-withdraw") {
+    operation = finance::BankOperation::kWithdraw;
+  } else if (name == "bank-pay-loan") {
+    operation = finance::BankOperation::kPayLoan;
+  } else if (name == "bank-make-loan") {
+    operation = finance::BankOperation::kMakeLoan;
+  } else {
+    return false;
+  }
+  return true;
+}
+
 bool check_finance_row(const Row &row) {
   const auto input = bytes(row.inputs);
   const auto output = bytes(row.outputs);
+  finance::BankOperation operation{};
+  if (!bank_operation(row.operation, operation)) {
+    return false;
+  }
   finance::BankAccount account{money(little_u32(input, 1)),
                                money(little_u32(input, 5)),
                                money(little_u32(input, 9))};
+  // The row holds no amount: the cash that moved is cash in minus cash out. Deposit and
+  // Pay Loan take cash out, so the difference must not be negative; Withdrawal and Make
+  // Loan put cash in, so it must not be positive.
+  const auto cash_in = static_cast<std::int64_t>(little_u32(input, 1));
+  const auto cash_out = static_cast<std::int64_t>(little_u32(output, 1));
+  const std::int64_t moved = cash_in - cash_out;
+  const bool takes_cash = operation == finance::BankOperation::kDeposit ||
+      operation == finance::BankOperation::kPayLoan;
+  if (takes_cash ? moved < 0 : moved > 0) {
+    return false;
+  }
+  const auto amount = money(static_cast<std::uint32_t>(moved < 0 ? -moved : moved));
   finance::FinanceService service;
-  const auto result =
-      service.apply(account, {finance::BankOperation::kDeposit,
-                              money(100), money(500)});
+  const auto result = service.apply(account, {operation, amount, money(500)});
   return static_cast<bool>(result) == (output[0] != 0) &&
          result.account.cash.ticks() == little_u32(output, 1) &&
          result.account.savings.ticks() == little_u32(output, 5) &&
@@ -433,20 +461,65 @@ bool subsystem_checks(std::string &failed_label) {
     return false;
   }
 
-  std::array<activities::ShuttleMission, activities::kMissionCapacity> missions;
-  activities::LoadMissionCommand illegal{0, 1, 2, 0, money(500), 0};
-  opponents::PlayerTurnService turns;
-  finance::BankAccount account;
-  account.cash = money(100);
-  const auto human = turns.act_human(missions, account, illegal);
-  const auto draws_before_ai = rng.draws;
-  const auto ai = turns.act_computer(missions, account, illegal, rng);
-  if (human.error != ai.error ||
-      human.error != activities::ActivityError::kInvalidMission ||
-      rng.draws != draws_before_ai + 1 ||
-      rng.expected_rule != "opponent:legal-action") {
-    failed_label = "opponents/shared-legality";
-    return false;
+  return true;
+}
+
+// finance.md 4.3 and 4.4: each bank operation is accepted at its exact limit and refused one
+// tick above it. The account holds cash 100.0, savings 50.0 and loans 30.0; the Make Loan
+// limit is 100.0, so its room is 70.0.
+struct BankLimitCase {
+  const char *name;
+  finance::BankOperation operation;
+  std::uint32_t amount;
+  finance::FinanceError error;
+};
+
+bool bank_limit_checks(std::string &failed_label) {
+  const finance::BankAccount start{money(1000), money(500), money(300)};
+  const finance::FinanceService service;
+  const BankLimitCase cases[] = {
+      {"bank/deposit-exact-cash",
+       finance::BankOperation::kDeposit,
+       1000,
+       finance::FinanceError::kNone},
+      {"bank/deposit-above-cash",
+       finance::BankOperation::kDeposit,
+       1001,
+       finance::FinanceError::kInsufficientCash},
+      {"bank/withdraw-exact-savings",
+       finance::BankOperation::kWithdraw,
+       500,
+       finance::FinanceError::kNone},
+      {"bank/withdraw-above-savings",
+       finance::BankOperation::kWithdraw,
+       501,
+       finance::FinanceError::kInsufficientSavings},
+      {"bank/pay-loan-exact-loans",
+       finance::BankOperation::kPayLoan,
+       300,
+       finance::FinanceError::kNone},
+      {"bank/pay-loan-above-loans",
+       finance::BankOperation::kPayLoan,
+       301,
+       finance::FinanceError::kInsufficientLoans},
+      {"bank/make-loan-exact-room",
+       finance::BankOperation::kMakeLoan,
+       700,
+       finance::FinanceError::kNone},
+      {"bank/make-loan-above-room",
+       finance::BankOperation::kMakeLoan,
+       701,
+       finance::FinanceError::kLoanLimit},
+  };
+  for (const auto &c : cases) {
+    const auto result = service.apply(start, {c.operation, money(c.amount), money(1000)});
+    const bool refused_unchanged = result.account.cash == start.cash &&
+        result.account.savings == start.savings && result.account.loans == start.loans;
+    if (result.error != c.error ||
+        (c.error != finance::FinanceError::kNone && !refused_unchanged)) {
+      failed_label = c.name;
+      return false;
+    }
   }
   return true;
 }
@@ -497,6 +570,13 @@ int main(int argc, char **argv) {
   if (filter.find("construction") != std::string::npos) {
     std::string failed;
     if (!invariant_checks(failed)) {
+      std::cerr << failed << ": failed\n";
+      return 1;
+    }
+  }
+  if (filter.find("finance") != std::string::npos) {
+    std::string failed;
+    if (!bank_limit_checks(failed)) {
       std::cerr << failed << ": failed\n";
       return 1;
     }

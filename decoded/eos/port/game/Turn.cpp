@@ -65,7 +65,6 @@ construction::ModulePlan planFor(const GameState &state, std::size_t id) {
   plan.crew = definition.crew;
   plan.cargo_needed = definition.cargo_needed;
   plan.core_connection_bytes = definition.opaque_2c;
-  plan.definition_tail_opaque = definition.opaque_2c;
   plan.tiles_opaque = definition.tiles_opaque;
   plan.price = definition.purchase_price;
   return plan;
@@ -234,8 +233,9 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
         return false;
       auto &recipient = state.players[action.subject];
       const auto result = gifts.give(
-          account(player), account(recipient),
-          {Megacredits::from_ticks_unchecked(action.amount_ticks), false});
+          account(player),
+          account(recipient),
+          {Megacredits::from_ticks_unchecked(action.amount_ticks)});
       if (!result) return false;
       putAccount(player, result.donor);
       putAccount(recipient, result.recipient);

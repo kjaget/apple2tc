@@ -55,11 +55,7 @@ void money_checks() {
   expect(amount.ticks() == 2000 && amount.format() == "200.0",
          "tenth-mcr formatting round trip");
   const auto product = amount.multiply_rate(3, 4);
-  expect(product && product.value.ticks() == 1500,
-         "checked rate multiplication");
-  const auto quotient = amount.divide_rate(4, 3);
-  expect(quotient && quotient.value.ticks() == 1500,
-         "checked rate division");
+  expect(product && product.value.ticks() == 1500, "checked rate multiplication");
   const auto max = Megacredits::from_ticks_unchecked(
       std::numeric_limits<std::uint32_t>::max());
   expect(max.checked_add(Megacredits::from_ticks_unchecked(1)).error ==
@@ -72,15 +68,8 @@ void money_checks() {
   expect(amount.multiply_rate(1, 0).error == MoneyError::kDivisionByZero,
          "rate zero division rejected");
 
-  const auto positive = MegacreditDelta::from_ticks(4'294'967'295LL)
-                            .positive_amount();
   const auto negative = MegacreditDelta::from_ticks(-4'294'967'295LL);
-  expect(positive && positive.value.ticks() == 4'294'967'295U,
-         "largest positive delta represented");
-  expect(negative.ticks() == -4'294'967'295LL &&
-             negative.positive_amount().error ==
-                 MoneyError::kNotRepresentable,
-         "negative delta represented and rejected as amount");
+  expect(negative.ticks() == -4'294'967'295LL, "negative delta represented");
   expect((Megacredits::from_ticks_unchecked(1) -
           Megacredits::from_ticks_unchecked(2)).ticks() == -1,
          "money subtraction produces signed delta");

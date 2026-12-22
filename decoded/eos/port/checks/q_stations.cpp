@@ -244,7 +244,7 @@ void check_modules_and_activities() {
     EOS_REQUIRE(a.bucket == q::demandBucket(a.demand, 2000));
     grown = grown || a.change != 0;
     EOS_REQUIRE(a.levelLetter == 'A' && a.levelProgress == 0);
-    EOS_REQUIRE(!a.techPointsPerLevel && !a.modules.empty());
+    EOS_REQUIRE(!a.modules.empty());
   }
   EOS_REQUIRE(grown);
   EOS_REQUIRE(acts[0].name == "Energy" && acts[0].modules.size() == 2);

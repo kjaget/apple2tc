@@ -51,39 +51,6 @@ ProbeLaunchResult ActivityService::launch_probe(
           ActivityError::kNone};
 }
 
-void ActivityService::purge_missions_before(
-    std::array<ShuttleMission, kMissionCapacity> &missions,
-    std::uint8_t quarter) const noexcept {
-  for (auto &mission : missions) {
-    if (mission.occupied && mission.launch_quarter < quarter) {
-      mission = {};
-      mission.owner = 4;
-      mission.cargo.fill(kFreeRecord);
-      mission.cargo_owner.fill(kFreeRecord);
-    }
-  }
-}
-
-ActivityError ActivityService::construct_mission(
-    ShuttleMission &mission, std::uint8_t shuttle_type,
-    std::uint8_t flight_number, std::uint8_t launch_quarter,
-    std::uint8_t owner, std::uint16_t cargo_slots) const noexcept {
-  if (mission.occupied || cargo_slots > kCargoSlots) {
-    return mission.occupied ? ActivityError::kInvalidMission
-                            : ActivityError::kInsufficientCargo;
-  }
-  mission = {};
-  mission.shuttle_type = shuttle_type;
-  mission.flight_number = flight_number;
-  mission.launch_quarter = launch_quarter;
-  mission.owner = owner;
-  mission.cargo_slots = cargo_slots;
-  mission.occupied = true;
-  mission.cargo.fill(kFreeRecord);
-  mission.cargo_owner.fill(kFreeRecord);
-  return ActivityError::kNone;
-}
-
 LoadMissionResult ActivityService::load_mission(
     std::array<ShuttleMission, kMissionCapacity> &missions,
     finance::BankAccount account, const LoadMissionCommand &command) const
@@ -105,7 +72,7 @@ LoadMissionResult ActivityService::load_mission(
     return {account, command.stock, ActivityError::kInsufficientCargo};
   }
   const finance::FinanceService finances;
-  const auto payment = finances.purchase(account, command.cost);
+  const auto payment = finances.apply_charge(account, command.cost);
   if (!payment) {
     return {account, command.stock, ActivityError::kInsufficientCash};
   }
@@ -120,36 +87,6 @@ LoadMissionResult ActivityService::load_mission(
     }
   }
   return {payment.account, command.stock, ActivityError::kNone};
-}
-
-std::vector<Delivery> ActivityService::deliver_and_remove(
-    std::array<ShuttleMission, kMissionCapacity> &missions,
-    std::uint8_t quarter) const {
-  std::vector<Delivery> deliveries;
-  for (std::size_t i = 0; i < missions.size(); ++i) {
-    auto &mission = missions[i];
-    if (!mission.occupied || mission.launch_quarter != quarter) {
-      continue;
-    }
-    for (std::size_t slot = 0; slot < mission.cargo_slots; ++slot) {
-      if (mission.cargo[slot] < kFreeRecord) {
-        deliveries.push_back(
-            {i, mission.cargo_owner[slot], mission.cargo[slot], 1});
-      }
-    }
-    mission = {};
-  }
-  return deliveries;
-}
-
-bool ActivityService::lose_mission(
-    std::array<ShuttleMission, kMissionCapacity> &missions,
-    std::size_t index) const noexcept {
-  if (index >= missions.size() || !missions[index].occupied) {
-    return false;
-  }
-  missions[index] = {};
-  return true;
 }
 
 }  // namespace eos::game::activities

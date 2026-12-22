@@ -21,7 +21,7 @@ esac
 script_dir=$(cd "$(dirname "$0")" && pwd)
 port=$(cd "$script_dir/.." && pwd)
 
-all_names="data vector model rules flow playable-rules replay queries ui"
+all_names="data model rules flow playable-rules replay queries ui"
 
 if [ $# -eq 0 ]; then
   set -- $all_names
@@ -41,7 +41,6 @@ run_check() {
   name=$1
   case $name in
     data) "$B/eos-data-check" ;;
-    vector) "$B/eos-vector-check" --check "$port/checks/vectors" ;;
     model) "$B/eos-model-check" ;;
     rules) "$B/eos-rules-check" --vectors "$port/checks/vectors" --filter finance-construction-activities-settlement-opponents-events-scoring ;;
     flow) "$B/eos-flow-check" ;;

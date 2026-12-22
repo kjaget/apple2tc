@@ -142,7 +142,6 @@ apple2tc and standalone.
 | Name | Runs |
 | --- | --- |
 | `data` | `eos-data-check`: embedded data against `manifest.tsv` |
-| `vector` | `eos-vector-check --check checks/vectors` |
 | `model` | `eos-model-check` |
 | `rules` | `eos-rules-check --vectors checks/vectors --filter ...` (core vectors) |
 | `flow` | `eos-flow-check`: the `checks/flows` scripts |

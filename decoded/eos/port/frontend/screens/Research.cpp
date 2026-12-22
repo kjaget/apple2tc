@@ -179,11 +179,6 @@ void drawActivityDetail(
   const auto &a = activities[std::min(ui.activity, activities.size() - 1)];
   imgui::text(a.name);
   imgui::valueRow("Tech Level", levelText(a));
-  imgui::text("Tech Points per Level");
-  if (a.techPointsPerLevel)
-    imgui::text(std::to_string(*a.techPointsPerLevel));
-  else
-    imgui::notPorted("");
 
   const auto modules = q::catalogue(game, ui.player);
   std::string names;

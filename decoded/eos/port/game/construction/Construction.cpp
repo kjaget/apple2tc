@@ -147,10 +147,6 @@ std::vector<FootprintCell> footprint(
   return cells;
 }
 
-bool ConstructionFunds::can_afford(eos::model::Megacredits price) const noexcept {
-  return cash >= price;
-}
-
 SupportTotal support(const Station &station) noexcept {
   SupportTotal result;
   for (const auto &module : station.anchors) {
@@ -167,26 +163,6 @@ SupportTotal support(const Station &station) noexcept {
 
 std::size_t count_anchors(const Station &station) noexcept {
   return station.anchors.size();
-}
-
-std::uint8_t calculate_class(
-    const Station &station, const std::vector<ClassRule> &rules) noexcept {
-  std::uint8_t mask = 0;
-  std::array<std::size_t, 256> counts{}; // unexplained: GAM-24
-  for (const auto &module : station.anchors) {
-    if (module.use != UseState::kInactive) {
-      ++counts[module.class_group];
-    }
-  }
-  for (const auto &rule : rules) {
-    if (counts[rule.group] >= rule.required) {
-      mask = static_cast<std::uint8_t>(mask | rule.mask);
-    }
-  }
-  if (mask == 0 && !station.anchors.empty()) {
-    mask = 2;
-  }
-  return mask ? static_cast<std::uint8_t>(0x20 | mask) : 0; // unexplained: GAM-24
 }
 
 PlaceResult ConstructionService::place(

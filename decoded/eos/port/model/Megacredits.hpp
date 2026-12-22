@@ -30,10 +30,9 @@ class Megacredits {
 
   [[nodiscard]] constexpr MoneyResult checked_add(Megacredits other) const noexcept;
   [[nodiscard]] constexpr MoneyResult checked_subtract(Megacredits other) const noexcept;
-  [[nodiscard]] constexpr MoneyResult multiply_rate(std::uint32_t numerator,
-                                                     std::uint32_t denominator) const noexcept;
-  [[nodiscard]] constexpr MoneyResult divide_rate(std::uint32_t numerator,
-                                                  std::uint32_t denominator) const noexcept;
+  [[nodiscard]] constexpr MoneyResult multiply_rate(
+      std::uint32_t numerator,
+      std::uint32_t denominator) const noexcept;
 
   friend constexpr bool operator==(Megacredits a, Megacredits b) noexcept {
     return a.ticks_ == b.ticks_;
@@ -69,7 +68,6 @@ class MegacreditDelta {
   [[nodiscard]] constexpr DeltaResult checked_add(MegacreditDelta other) const noexcept;
   [[nodiscard]] constexpr DeltaResult checked_subtract(MegacreditDelta other) const noexcept;
   [[nodiscard]] constexpr DeltaResult checked_negate() const noexcept;
-  [[nodiscard]] constexpr MoneyResult positive_amount() const noexcept;
   [[nodiscard]] std::string format() const;
 
   friend constexpr MegacreditDelta operator-(Megacredits a, Megacredits b) noexcept;
@@ -145,21 +143,6 @@ inline constexpr MoneyResult Megacredits::multiply_rate(
   return {Megacredits(static_cast<std::uint32_t>(result)), MoneyError::kNone};
 }
 
-inline constexpr MoneyResult Megacredits::divide_rate(
-    std::uint32_t numerator, std::uint32_t denominator) const noexcept {
-  if (numerator == 0) {
-    return {{}, MoneyError::kDivisionByZero};
-  }
-  const std::uint64_t product =
-      static_cast<std::uint64_t>(ticks_) * static_cast<std::uint64_t>(denominator);
-  // A rate division is floor-division, matching the original integer rules.
-  const std::uint64_t result = product / numerator;
-  if (result > std::numeric_limits<std::uint32_t>::max()) {
-    return {{}, MoneyError::kOverflow};
-  }
-  return {Megacredits(static_cast<std::uint32_t>(result)), MoneyError::kNone};
-}
-
 inline constexpr DeltaResult MegacreditDelta::checked_add(
     MegacreditDelta other) const noexcept {
   if ((other.ticks_ > 0 &&
@@ -185,16 +168,6 @@ inline constexpr DeltaResult MegacreditDelta::checked_negate() const noexcept {
     return {{}, MoneyError::kOverflow};
   }
   return {MegacreditDelta(-ticks_), MoneyError::kNone};
-}
-
-inline constexpr MoneyResult MegacreditDelta::positive_amount() const noexcept {
-  if (ticks_ < 0 ||
-      static_cast<std::uint64_t>(ticks_) >
-          std::numeric_limits<std::uint32_t>::max()) {
-    return {{}, MoneyError::kNotRepresentable};
-  }
-  return {Megacredits::from_ticks_unchecked(static_cast<std::uint32_t>(ticks_)),
-          MoneyError::kNone};
 }
 
 inline constexpr MegacreditDelta operator-(Megacredits a,

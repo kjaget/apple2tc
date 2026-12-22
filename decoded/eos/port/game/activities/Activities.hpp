@@ -4,7 +4,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
 #include "../GameConstants.hpp"
 #include "../finance/Finance.hpp"
@@ -72,13 +71,6 @@ struct LoadMissionResult {
   }
 };
 
-struct Delivery {
-  std::size_t mission{};
-  std::uint8_t player{};
-  std::uint8_t module{};
-  std::uint8_t amount{};
-};
-
 class ActivityService {
  public:
   [[nodiscard]] eos::model::Megacredits change_charge(
@@ -93,26 +85,10 @@ class ActivityService {
       std::uint8_t player, std::uint8_t world, std::uint8_t body,
       std::uint8_t eta) const noexcept;
 
-  void purge_missions_before(
-      std::array<ShuttleMission, kMissionCapacity> &missions,
-      std::uint8_t quarter) const noexcept;
-
-  [[nodiscard]] ActivityError construct_mission(
-      ShuttleMission &mission, std::uint8_t shuttle_type,
-      std::uint8_t flight_number, std::uint8_t launch_quarter,
-      std::uint8_t owner, std::uint16_t cargo_slots) const noexcept;
-
   [[nodiscard]] LoadMissionResult load_mission(
       std::array<ShuttleMission, kMissionCapacity> &missions,
-      finance::BankAccount account, const LoadMissionCommand &command) const
-      noexcept;
-
-  [[nodiscard]] std::vector<Delivery> deliver_and_remove(
-      std::array<ShuttleMission, kMissionCapacity> &missions,
-      std::uint8_t quarter) const;
-
-  bool lose_mission(std::array<ShuttleMission, kMissionCapacity> &missions,
-                    std::size_t index) const noexcept;
+      finance::BankAccount account,
+      const LoadMissionCommand &command) const noexcept;
 };
 
 }  // namespace eos::game::activities

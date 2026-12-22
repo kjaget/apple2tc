@@ -123,19 +123,6 @@ void notPorted(const std::string &label) {
   }
 }
 
-void splitColumns(float leftFraction) {
-  ImGui::Columns(2, nullptr, false);
-  ImGui::SetColumnWidth(0, ImGui::GetContentRegionAvail().x * leftFraction);
-}
-
-void nextColumn() {
-  ImGui::NextColumn();
-}
-
-void endColumns() {
-  ImGui::Columns(1);
-}
-
 int matrix4x4(const std::array<MatrixCell, 16> &cells, int selected) {
   int clicked = -1;
   const ImVec2 size(110.0f, 46.0f);

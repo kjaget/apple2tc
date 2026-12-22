@@ -132,7 +132,6 @@ struct ModulePlan {
   std::uint8_t cargo_needed{};
   std::array<std::uint8_t, 4> core_connection_bytes{};
   std::array<std::uint8_t, 16> tiles_opaque{}; // unexplained: GAM-24
-  std::array<std::uint8_t, 4> definition_tail_opaque{};
   eos::model::Megacredits price{};
   std::uint8_t class_group{};
   std::uint8_t class_mask{};
@@ -238,7 +237,6 @@ struct PlaceResult {
 struct ConstructionFunds {
   eos::model::Megacredits cash{};
   std::uint16_t ready_stock{};
-  [[nodiscard]] bool can_afford(eos::model::Megacredits price) const noexcept;
 };
 
 // A use change of the module `anchor`, or with `all_of_type` of every module of its type on
@@ -261,12 +259,6 @@ struct StateChangeResult {
   [[nodiscard]] explicit operator bool() const noexcept {
     return error == ConstructionError::kNone;
   }
-};
-
-struct ClassRule {
-  std::uint8_t group{};
-  std::uint8_t mask{};
-  std::size_t required{7};
 };
 
 // A delivery of one module (construction.md R7, stations-advanced.md R5 b). `price` is
@@ -327,8 +319,6 @@ struct SelectionResult {
 
 [[nodiscard]] SupportTotal support(const Station &station) noexcept;
 [[nodiscard]] std::size_t count_anchors(const Station &station) noexcept;
-[[nodiscard]] std::uint8_t calculate_class(
-    const Station &station, const std::vector<ClassRule> &rules) noexcept;
 
 class ConstructionService {
  public:

@@ -71,19 +71,14 @@ class FinanceService {
  public:
   [[nodiscard]] FinanceResult apply(BankAccount account,
                                     const BankCommand &command) const noexcept;
-  [[nodiscard]] FinanceResult apply_charge(BankAccount account,
-                                           eos::model::Megacredits price) const
-      noexcept;
-  [[nodiscard]] FinanceResult purchase(BankAccount account,
-                                       eos::model::Megacredits price) const
-      noexcept;
+  [[nodiscard]] FinanceResult apply_charge(BankAccount account, eos::model::Megacredits price)
+      const noexcept;
   [[nodiscard]] eos::model::Megacredits loan_limit(
       const Income &income) const noexcept;
 };
 
 struct TradeCashCommand {
   eos::model::Megacredits amount{};
-  bool recipient_is_donor{};
 };
 
 struct CashGiftResult {

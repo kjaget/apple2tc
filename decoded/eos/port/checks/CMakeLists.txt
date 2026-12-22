@@ -3,12 +3,6 @@ add_executable(eos-data-check
 target_include_directories(eos-data-check PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../data/generated)
 
-add_executable(eos-vector-check
-  state_trace.cpp
-  vector_codec.cpp
-  eos_probe_adapter.cpp)
-target_include_directories(eos-vector-check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-
 add_executable(eos-model-check
   eos_model_check.cpp)
 target_link_libraries(eos-model-check PRIVATE eos-port-core)

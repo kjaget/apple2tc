@@ -112,14 +112,7 @@ void drawLevelTable(const std::vector<q::Standing> &players, const Levels &level
       ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, levelColour(info.levelLetter));
       imgui::text(levelText(info));
       // The progress bar needs the tech points per level, which is not ported yet (--).
-      if (info.techPointsPerLevel && *info.techPointsPerLevel > 0) {
-        const float fraction = std::min(
-            1.0f,
-            static_cast<float>(info.levelProgress) / static_cast<float>(*info.techPointsPerLevel));
-        ImGui::ProgressBar(fraction, ImVec2(-1.0f, 0.0f));
-      } else {
-        imgui::notPorted("");
-      }
+      imgui::notPorted("");
     }
   }
   ImGui::EndTable();
