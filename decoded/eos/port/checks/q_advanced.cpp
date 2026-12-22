@@ -162,16 +162,16 @@ void check_hospital() {
   EOS_REQUIRE(
       eos::model::raw(station(controller, 0).planet) == 2 && station(controller, 0).location == 0);
   auto info = queries::classInfo(controller.game(), 0);
-  EOS_REQUIRE(info && info->className == "Sp Hsptal" && !info->complete);
+  EOS_REQUIRE(info && info->className == "Space Hospital" && !info->complete);
   EOS_REQUIRE(info->cargo[0].module == 27 && info->cargo[0].needed == 12);
   EOS_REQUIRE(info->deliverable.size() == 1 && info->deliverable[0].module == 27);
   EOS_REQUIRE(info->deliverable[0].price == ticks(600));
   EOS_REQUIRE(!info->cargoliner && !info->fuel);
 
   // A module the class does not take: Bad Cargo.
-  refused(controller, Deliver{0, 0, 29, false}, "Bad Cargo for Sp Hsptal");
-  refused(controller, Deliver{0, 0, 28, false}, "Bad Cargo for Sp Hsptal");
-  refused(controller, Deliver{0, 0, 5, false}, "Bad Cargo for Sp Hsptal");
+  refused(controller, Deliver{0, 0, 29, false}, "Bad Cargo for Space Hospital");
+  refused(controller, Deliver{0, 0, 28, false}, "Bad Cargo for Space Hospital");
+  refused(controller, Deliver{0, 0, 5, false}, "Bad Cargo for Space Hospital");
   const auto cash = controller.game().state().players[0].cash;
   EOS_REQUIRE(controller.game().checkDeliver(Deliver{0, 0, 27, false}).allowed);
   EOS_REQUIRE(controller.process(Command{Deliver{0, 0, 27, false}}));
@@ -218,7 +218,7 @@ void check_settlement_chain() {
   auto controller = start();
   EOS_REQUIRE(controller.process(Command{ChooseClass{0, 0, 0x0A}}));
   EOS_REQUIRE(station(controller, 0).location == 3); // The Moon
-  refused(controller, Deliver{0, 0, 31, false}, "Bad Cargo for Settlmnt");
+  refused(controller, Deliver{0, 0, 31, false}, "Bad Cargo for Settlement");
   for (int i = 0; i < 4; ++i)
     EOS_REQUIRE(controller.process(Command{Deliver{0, 0, 29, false}}));
   refused(controller, Deliver{0, 0, 29, false}, "stations all built in this orbit"); // cap 4

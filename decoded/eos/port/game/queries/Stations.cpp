@@ -21,25 +21,35 @@ struct ClassRow {
   const char *name;
 };
 
-// Screen 76 order. Names: scenes-start.md section 76 (observed). Codes: see
-// stationClassName.
+// Screen 76 order and codes (see stationClassName). The original prints short forms
+// (scenes-start.md section 76, observed): Sci Lab, Com Base, Life Sci, TransBase, ConstBase,
+// Sp Hsptal, Settlmnt, Mat Plant, Fab Plant, Sp Colony, Explorer. The port differs on
+// purpose and shows the full names (user, 2026-12-22). Sources:
+// - Science Lab: news-texts.tsv mission:67; Life Science: game-texts.tsv mission-briefing:6;
+// - Communications Base: manual-rules.md HA20 (news-texts.tsv mission:68 has "Communication
+//   Base");
+// - Transportation Base, Construction Base: a reading of the short form (inferred; no
+//   source spells them out; the news of those classes says "Shuttle Base" and
+//   "Construction Platform", mission:70 and 71);
+// - Space Hospital, Materials Plant, Fabrication Plant, Space Colony, Jupiter Explorer: the
+//   disk's module names (strings.tsv d2 01 0A-0D); Settlement: its "Settlement Life".
 constexpr std::array<ClassRow, 18> kClassRows{{
     {0x00, "Free Form"},
     {0x20, "Class 2"},
-    {0x21, "Sci Lab"},
-    {0x22, "Com Base"},
-    {0x24, "Life Sci"},
-    {0x28, "TransBase"},
-    {0x30, "ConstBase"},
+    {0x21, "Science Lab"},
+    {0x22, "Communications Base"},
+    {0x24, "Life Science"},
+    {0x28, "Transportation Base"},
+    {0x30, "Construction Base"},
     {0x07, "Cargoliner"},
-    {0x08, "Sp Hsptal"},
+    {0x08, "Space Hospital"},
     {0x09, "Dry Dock"},
-    {0x0A, "Settlmnt"},
+    {0x0A, "Settlement"},
     {0x0B, "Catcher"},
-    {0x0C, "Mat Plant"},
-    {0x0D, "Fab Plant"},
-    {0x0E, "Sp Colony"},
-    {0x0F, "Explorer"},
+    {0x0C, "Materials Plant"},
+    {0x0D, "Fabrication Plant"},
+    {0x0E, "Space Colony"},
+    {0x0F, "Jupiter Explorer"},
     {0x13, "Fuel Depot"},
     {0x14, "Ore Mine"},
 }};

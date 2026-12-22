@@ -153,8 +153,8 @@ void check_grid_and_stations() {
   EOS_REQUIRE(tallied == 1 && withEmpty[0].count == 0 && withEmpty[1].count == 1);
   EOS_REQUIRE(q::stationClassName(0x20) == "Class 2");
   EOS_REQUIRE(q::stationClassName(0x23) == "Class 1");
-  EOS_REQUIRE(q::stationClassName(0x28) == "TransBase");
-  EOS_REQUIRE(q::stationClassName(0x0E) == "Sp Colony");
+  EOS_REQUIRE(q::stationClassName(0x28) == "Transportation Base");
+  EOS_REQUIRE(q::stationClassName(0x0E) == "Space Colony");
 
   const auto placed = q::placedModule(game, 0, 40);
   EOS_REQUIRE(placed && placed->anchor == 40 && placed->id == 2);
