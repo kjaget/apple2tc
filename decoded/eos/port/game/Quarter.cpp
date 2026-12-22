@@ -1,0 +1,85 @@
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <utility>
+
+#include "Game.hpp"
+#include "SettlementMapping.hpp"
+#include "opponents/Opponents.hpp"
+#include "scoring/Scoring.hpp"
+#include "settlement/Settlement.hpp"
+
+namespace eos::game {
+
+using eos::state::GameState;
+
+namespace {
+
+class StateRng final : public eos::model::RandomSource {
+ public:
+  explicit StateRng(GameState &state) : state_(state) {}
+  std::uint32_t next(std::uint32_t ceiling, const char *) override {
+    return state_.random.draw(ceiling);
+  }
+
+ private:
+  GameState &state_;
+};
+
+} // namespace
+
+bool Game::runInitialSettlement() {
+  phase_ = Phase::kSettlement;
+  return runSettlement();
+}
+
+bool Game::runSettlement() {
+  StateRng rng(state_);
+  auto settlement = toSettlementState(state_);
+  if (!settlement::SettlementService{}.settleQuarter(settlement, rng).ok()) {
+    return false;
+  }
+  quarterEndTopic(state_, settlement, rng);
+  applySettlement(state_, settlement);
+  return true;
+}
+
+bool Game::nextQuarter() {
+  if (phase_ != Phase::kPlayerTurn || state_.quarter == 255) return false;
+  Game candidate = *this;
+  candidate.phase_ = Phase::kComputerTurn;
+  StateRng rng(candidate.state_);
+  for (std::size_t p = 0; p < 4; ++p)
+    opponents::playComputerTurn(candidate.state_, p, rng); // computer players only
+  candidate.phase_ = Phase::kSettlement;
+  if (!candidate.runSettlement())
+    return false;
+  std::array<scoring::Score, 4> scores{};
+  std::uint32_t best = 0;
+  for (std::size_t p = 0; p < 4; ++p) {
+    if (candidate.players_[p].kind == PlayerKind::kEmpty)
+      continue; // score stays 0
+    scores[p] = {
+        candidate.state_.players[p].tech_points(), candidate.state_.players[p].mission_points()};
+    best = std::max(best, scores[p].total());
+  }
+  const auto &mission = candidate.state_.mission;
+  const scoring::MissionGoal goal{mission.goal_a(), mission.goal_b(), mission.quarter_limit};
+  scoring::ScoringService scoring;
+  auto winner = scoring.find_winner(scores, goal);
+  if (best == 0)
+    winner.bits = 0;
+  candidate.state_.play.winners = winner.bits;
+  candidate.state_.score = static_cast<std::int32_t>(best);
+  const auto result = scoring.mission_end(
+      static_cast<std::uint8_t>(candidate.state_.quarter - 1), goal, winner);
+  candidate.state_.play.ended = result != scoring::MissionEnd::kContinue;
+  candidate.phase_ = candidate.state_.play.ended ? Phase::kMissionEnd
+                                                 : Phase::kPlayerTurn;
+  if (eos::state::validate(candidate.state_) != eos::state::StateError::kNone)
+    return false;
+  *this = std::move(candidate);
+  return true;
+}
+
+} // namespace eos::game
