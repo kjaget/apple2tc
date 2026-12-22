@@ -889,7 +889,7 @@ the red colour, the look of the "Last quarter" header and of a row with a messag
 list to go through (items 6, 8, 9 and 19-23 are the ones this phase changed). The failed-dialog path (T5) has no check, and
 closing a modal whose screen is gone (T7) was seen only by a scratch probe.
 
-Seen in T16, not decided: the original's Station Summary shows 32 Free Form with no station placed (observed, `kb/notes/scenes-start.md`,
+Seen in T16, decided (user, 2026-12-22: keep the port at 0, a deliberate difference): the original's Station Summary shows 32 Free Form with no station placed (observed, `kb/notes/scenes-start.md`,
 screen 76); the port shows 0, because `stationsByClass` counts built stations only, and `q_stations` asserts that. T16 changed the comment, not the code.
 
 | Task | State | Commit | Facts for later tasks |
