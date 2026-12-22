@@ -101,6 +101,7 @@ void drawPlayerSelector(const game::Game &game, UiState &ui, const q::TopBar &ba
         ui.tradeModule.reset();
         ui.loadModule.reset();
         ui.deliverModule.reset();
+        resetMoneyEntries(ui);
       }
     }
     ImGui::EndCombo();

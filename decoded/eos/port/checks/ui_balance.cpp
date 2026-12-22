@@ -11,6 +11,7 @@
 #include "../game/queries/Finance.hpp"
 #include "Require.hpp"
 #include "imgui.h"
+#include "imgui_internal.h"
 
 namespace {
 
@@ -88,9 +89,111 @@ struct Fixture {
   }
 };
 
+// A bad amount in a bank field and in Trade Cash, typed on the Balance tab.
+void typeBadAmounts(Fixture &f) {
+  EOS_REQUIRE(f.click("Amount##deposit"));
+  f.type("12.55");
+  EOS_REQUIRE(f.click("Amount##tradecash"));
+  f.type("1.55");
+  EOS_REQUIRE(f.headless.drawn("Amount##deposit##bad"));
+  EOS_REQUIRE(f.headless.drawn("Amount##tradecash##bad"));
+}
+
+void requireNewFields(Fixture &f) {
+  EOS_REQUIRE(f.click("Balance"));
+  for (const auto *entry :
+       {&f.ui.deposit, &f.ui.withdraw, &f.ui.pay, &f.ui.borrow, &f.ui.tradeCash})
+    EOS_REQUIRE(entry->text() == "0.0");
+  for (const char *field : {"deposit", "withdraw", "payloan", "makeloan", "tradecash"})
+    EOS_REQUIRE(!f.headless.drawn("Amount##" + std::string(field) + "##bad"));
+  EOS_REQUIRE(!f.headless.drawn("Use one decimal place, like 12.5"));
+}
+
+// Clicks a point of the display with the mouse.
+void clickAt(Fixture &f, ImVec2 at) {
+  ImGui::GetIO().AddMousePosEvent(at.x, at.y);
+  f.frames(2);
+  ImGui::GetIO().AddMouseButtonEvent(0, true);
+  f.frames(2);
+  ImGui::GetIO().AddMouseButtonEvent(0, false);
+  f.frames(3);
+}
+
+// Picks entry `row` (0-based) of the top bar's player list. A combo is not recorded, so it
+// is found by its place: 24 pixels left of the News button.
+void choosePlayer(Fixture &f, int row) {
+  ImVec2 newsMin;
+  ImVec2 newsMax;
+  EOS_REQUIRE(f.headless.bounds("News", newsMin, newsMax));
+  clickAt(f, ImVec2(newsMin.x - 24.0f - 40.0f, (newsMin.y + newsMax.y) * 0.5f));
+  const auto &popups = ImGui::GetCurrentContext()->OpenPopupStack;
+  EOS_REQUIRE(popups.Size == 1 && popups[0].Window != nullptr);
+  const ImGuiWindow *list = popups[0].Window;
+  clickAt(
+      f,
+      ImVec2(
+          list->Pos.x + list->Size.x * 0.5f,
+          list->Pos.y + ImGui::GetStyle().WindowPadding.y +
+              static_cast<float>(row) * ImGui::GetTextLineHeightWithSpacing() +
+              ImGui::GetTextLineHeight() * 0.5f));
+}
+
+// The money fields are new after a new game, a load, a restart and a change of player, and
+// keep their text over a change of tab.
+void checkMoneyFieldsReset() {
+  Fixture f;
+  // Back to the Title and New Game again, with two Human players.
+  const auto start = [&] {
+    fe::Intents title;
+    title.list.push_back(fe::BackToTitle{});
+    f.apply(title);
+    fe::openNewGame(f.ui);
+    f.ui.setup.seed = 0;
+    fe::setSlotType(f.ui.setup, 1, eos::game::PlayerKind::kHuman);
+    fe::Intents in;
+    in.list.push_back(fe::setupGameOf(f.ui.setup));
+    f.apply(in);
+    EOS_REQUIRE(fe::closeTopModal(f.ui));
+    f.frames(2);
+  };
+  start();
+  EOS_REQUIRE(f.click("Balance"));
+
+  typeBadAmounts(f);
+  EOS_REQUIRE(f.click("Stations"));
+  EOS_REQUIRE(f.click("Balance"));
+  EOS_REQUIRE(f.ui.deposit.text() == "12.55" && f.ui.tradeCash.text() == "1.55");
+  EOS_REQUIRE(f.headless.drawn("Amount##deposit##bad"));
+  EOS_REQUIRE(f.headless.drawn("Amount##tradecash##bad"));
+
+  start(); // new game
+  requireNewFields(f);
+
+  typeBadAmounts(f);
+  fe::afterOutcome(f.ui, f.session.load(f.session.save().blob), f.game());
+  f.frames(2);
+  requireNewFields(f);
+
+  typeBadAmounts(f);
+  fe::Intents restart;
+  restart.list.push_back(fe::RestartMission{});
+  f.apply(restart);
+  EOS_REQUIRE(fe::closeTopModal(f.ui));
+  f.frames(2);
+  requireNewFields(f);
+
+  typeBadAmounts(f);
+  EOS_REQUIRE(f.ui.player == 0);
+  choosePlayer(f, 1);
+  EOS_REQUIRE(f.ui.player == 1);
+  requireNewFields(f);
+}
+
 } // namespace
 
 int main() {
+  checkMoneyFieldsReset();
+
   Fixture f;
   EOS_REQUIRE(f.click("Balance"));
   EOS_REQUIRE(f.ui.tab == fe::Tab::Balance);

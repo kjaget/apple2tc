@@ -134,6 +134,10 @@ struct UiState {
 
 void setMission(UiState &ui, std::size_t mission);
 
+// Puts the five money fields back to new ones, so no typed or bad text reaches another
+// game or player.
+void resetMoneyEntries(UiState &ui);
+
 // The Shuttles tab exists only when the game's Shuttles rule is on (D12).
 [[nodiscard]] bool shuttlesTabShown(const game::Game &game);
 

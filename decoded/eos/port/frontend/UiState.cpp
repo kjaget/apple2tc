@@ -22,6 +22,7 @@ void enterGameplay(UiState &ui, const game::Game &game, Modal modal) {
   ui.loadModule.reset();
   ui.deliverModule.reset();
   ui.partner = 0;
+  resetMoneyEntries(ui);
 }
 
 std::string joinStatus(const std::vector<std::string> &reasons) {
@@ -105,6 +106,14 @@ game::SetupGame setupGameOf(const game::SetupGame &form) {
 
 void setMission(UiState &ui, std::size_t mission) {
   setMission(ui.setup, mission);
+}
+
+void resetMoneyEntries(UiState &ui) {
+  ui.deposit = MoneyEntry();
+  ui.withdraw = MoneyEntry();
+  ui.pay = MoneyEntry();
+  ui.borrow = MoneyEntry();
+  ui.tradeCash = MoneyEntry();
 }
 
 bool shuttlesTabShown(const game::Game &game) {
