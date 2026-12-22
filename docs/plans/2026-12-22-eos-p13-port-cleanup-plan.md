@@ -1,7 +1,7 @@
 # P13: port review fixes and cleanup
 
 Status (2026-12-22): written from the review of the port commits P9-P12 (`decoded/eos/port`, up
-to 6dc8551). In progress; see Run state at the end. The defaults of the decisions D1-D9 (end of section 6) hold unless the
+to 6dc8551). Closed 2026-12-22 after wave 10; see Run state at the end. The defaults of the decisions D1-D9 (end of section 6) hold unless the
 user changes them before the start.
 
 The review found eight bugs, code that only made sense for the old a2io screens, several
@@ -858,7 +858,7 @@ Decisions for the user. The default holds unless changed before the start.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 9b (T21).
+Updated 2026-12-22, after wave 10 (T16). **The phase is closed: every exit criterion of section 5 is met.**
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
 Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
@@ -875,8 +875,22 @@ Wave 9 (T15, T19, T20) merged at 1dc07b7, suite Success! (`$WORK/wave9-suite.log
 The user settled the class names: the present names stay (Science Lab, Communications Base, Life Science, Transportation Base, Construction Base).
 The user approved wave 9b (T21) with its details as written, and wave 10 (T16) after it, with a new coordinator.
 Wave 9b (T21) merged at 1fbe666, suite Success! (`$WORK/wave9b-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
-Next: wave 10, T16 (approved), with a new coordinator. `$WORK/facts/t16.extra.md` is fresh (exit criteria of section 5 and the counts at 1fbe666).
-Check `git status --short decoded/eos/port` and `$WORK/ram.sh` (30 or more), then `$WORK/launch.sh 16`.
+Wave 10 (T16) merged at 0054cb2, suite Success! (`$WORK/wave10-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
+Next: nothing in this phase. The user looks at the window (below) and decides what to do with the leftovers.
+
+Lines (`*.cpp`, `*.hpp` in `game model state app frontend services`): 16,018 at T0, 15,739 now. `checks/`: 11,882 then, 13,510 now
+(42 to 45 `.cpp` files).
+
+Answered 2026-12-22, no code change: in Commerce a typed price is applied first and a clicked step button then counts from it (keep);
+the texts "Enter a price." and "The amount is too large." (keep).
+
+Not verified: nobody has reported looking at the window since waves 9 and 9b, and no agent ran it. The checks test positions and texts, not looks:
+the red colour, the look of the "Last quarter" header and of a row with a message, and a modal over a page are unseen. `PLAYTEST.md` has the
+list to go through (items 6, 8, 9 and 19-23 are the ones this phase changed). The failed-dialog path (T5) has no check, and
+closing a modal whose screen is gone (T7) was seen only by a scratch probe.
+
+Seen in T16, not decided: the original's Station Summary shows 32 Free Form with no station placed (observed, `kb/notes/scenes-start.md`,
+screen 76); the port shows 0, because `stationsByClass` counts built stations only, and `q_stations` asserts that. T16 changed the comment, not the code.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -901,11 +915,8 @@ Check `git status --short decoded/eos/port` and `$WORK/ram.sh` (30 or more), the
 | T19 | merged | 7d42100, c1703b7 | `resetMoneyEntries(ui)`: T21 adds the price fields there. `closeBriefing(ui, game)`; `closeTopModal` takes the game. A check that starts a game closes twice: briefing, then news. `ui_balance` picks the player with mouse events left of the News button (combos are not recorded), so it depends on the top bar's layout |
 | T20 | merged | 45ddb73, 393b74c, 5c197ad, 1dc07b7 | `tidyNewsLine` in `queries/News`. Longest class name 133 px; every place it is drawn has room, no width changed. In `q_news` one length went 15 to 14 because a space went. `Game.hpp` still calls `ownTechnologySpread` a "Testing option": T16 may reword it. 1dc07b7 restores the check's own output spacing |
 | T21 | merged | 2d07405, 1f7343f, 1fbe666 | One expected value changed in `ui_commerce`: the charge is read from the field, not from a text. `MoneyEntry::Kind::kPrice`, `PriceEntry`, `ui.price`, `chargeTo` (`Intents.hpp`), `imgui::groupedHeaders`. A typed price is sent on Enter or loss of focus, then a clicked step counts from it (two intents); bad or unfinished text turns the row's four buttons off. New texts "Enter a price." and "The amount is too large.". Table still 960 px, no name or figure cut. Not seen by any check: colours, the look of the "Last quarter" header and of a row with a message; the window was not run |
-| T16 | not started | - | |
+| T16 | merged | 8000c28, 0054cb2 | Text only. Coordinator follow-up 0054cb2: PLAYTEST 19 said the money field shows the new balance; it keeps the amount. Item 23 now states the winner rule |
 
-Worktrees and scratch: `../p13-wt/suite` (kept); no other worktree is left.
-`$WORK/suite.sh <name> [branch]` can now test another branch than the working one. `$WORK/o1/`: the capture for T18. `$WORK/facts/t<n>.extra.md` holds the facts per task.
-The host had 30.6-33.9 GB free before the batches (limit 30); 27.4 after wave 6's builds, 39.9 once their build
-trees were removed (the WSL page cache holds them).
-
-`run-checks.sh` does not print the replay line; run `eos-settle-replay --vectors decoded/eos/port/checks/vectors` in `../p13-wt/suite` after each suite.
+Left on disk, for the user to keep or delete: the worktree `../p13-wt/suite` (1.6 GB, with a built `eos-modern`), `$WORK` (122 MB),
+the branches `p13-t0` to `p13-t9`, `p13-t11`, `p13-t12`, `p13-t16`, `p13-t17`, `p13-t18` and `p13-w6-trial` (what they hold is merged by cherry-pick).
+Nothing was pushed.
