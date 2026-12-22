@@ -143,19 +143,11 @@ Imported runPort(const std::string &from, Imported imported) {
   }
   StateRandom rng(state.random);
   settlement::SettlementService service;
-  if (k == 15) {
-    // Step 15 and op 30's topic news. The port has no step 15 of its own: its last step
-    // also advances the quarter, so take one off first.
-    --work.quarter;
-    EOS_REQUIRE(
-        service.runStep(settlement::SettlementStep::kAdvanceAndDeliveries, work, rng) ==
-        eos::model::MoneyError::kNone);
-    eos::game::quarterEndTopic(state, work, rng);
-  } else {
-    EOS_REQUIRE(
-        service.runStep(static_cast<settlement::SettlementStep>(k - 1), work, rng) ==
-        eos::model::MoneyError::kNone);
-  }
+  EOS_REQUIRE(
+      service.runStep(static_cast<settlement::SettlementStep>(k - 1), work, rng) ==
+      eos::model::MoneyError::kNone);
+  if (k == 15)
+    eos::game::quarterEndTopic(state, work, rng); // op 30's topic news, after step 15
   eos::game::applySettlement(state, work);
   scratch.research_tries = work.research_tries;
   scratch.advanced_research_tries = work.advanced_research_tries;
@@ -173,7 +165,7 @@ bool skipped(const std::string &from) {
   const int k = stepOf(from);
   if (k == 0)
     return false;
-  const auto step = static_cast<settlement::SettlementStep>(std::min(k, 14) - 1);
+  const auto step = static_cast<settlement::SettlementStep>(k - 1);
   return settlement::statusOf(step) != settlement::RuleStatus::kImplemented;
 }
 

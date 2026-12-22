@@ -1,44 +1,45 @@
-#include "Settlement.hpp"
-
 #include <limits>
+
+#include "Settlement.hpp"
 
 namespace eos::game::settlement {
 
 namespace {
 
+// $EE9A-$EF0E: the records at the head of the list, which is sorted by launch quarter,
+// whose quarter is the new one deliver their cargo and are removed. Each slot whose owner
+// is a player and that holds a module adds one ready module to that player.
 void deliverCargo(SettlementState &state) {
   auto &missions = state.shuttle_missions;
-  for (auto it = missions.begin(); it != missions.end();) {
-    if (it->launch_quarter > state.quarter) {
-      ++it;
-      continue;
+  auto it = missions.begin();
+  for (; it != missions.end() && it->launch_quarter == state.quarter; ++it) {
+    for (std::size_t i = it->cargo.size(); i-- > 0;) {
+      const auto module = it->cargo[i];
+      const auto owner = it->cargo_owner[i];
+      if (owner >= state.players.size())
+        continue;
+      auto &stock = state.players[owner].ready_stock;
+      if (module < stock.size() && stock[module] != std::numeric_limits<std::uint16_t>::max())
+        ++stock[module];
     }
-    if (it->launch_quarter == state.quarter) {
-      for (std::size_t i = 0; i < it->cargo.size(); ++i) {
-        const auto module = it->cargo[i];
-        const auto owner = it->cargo_owner[i];
-        if (owner >= state.players.size())
-          continue;
-        auto &stock = state.players[owner].ready_stock;
-        if (module < stock.size() && stock[module] != std::numeric_limits<std::uint16_t>::max())
-          ++stock[module];
-      }
-    }
-    it = missions.erase(it);
   }
+  missions.erase(missions.begin(), it);
 }
 
 } // namespace
 
-// Steps 14 and 15 ($E12B, $EE7A, turn.md 4.3 steps 14-15). The vehicle deliveries are
-// the port's placeholder: every mission of the new quarter adds its cargo to the owners'
-// ready stock, and every mission of that quarter or earlier is removed. The ready stock
-// is not zeroed first (kb/notes/port-gaps.md).
-void SettlementService::advanceAndDeliveries(
-    SettlementState &state,
-    eos::model::RandomSource &rng) {
-  runMarker(SettlementStep::kAdvanceAndDeliveries);
+// Step 14 ($E12B, settlement-detail.md 3.5).
+void SettlementService::advanceQuarter(SettlementState &state) {
+  runMarker(SettlementStep::kAdvanceQuarter);
   ++state.quarter;
+}
+
+// Step 15 ($EE7A, settlement-detail.md 3.5): every player's ready modules are cleared
+// (unused ones are lost), the new quarter's flights deliver, then the topic draws.
+void SettlementService::deliveries(SettlementState &state, eos::model::RandomSource &rng) {
+  runMarker(SettlementStep::kDeliveries);
+  for (auto &player : state.players)
+    player.ready_stock.fill(0);
   deliverCargo(state);
   // Step 15's shuttle news (turn.md 4.3 step 15; news.md 2.3 row 8): up to 100 tries of
   // r = rand(20); the first kind-4 record r with its flag (+$0F) set queues `62 00 r i $64

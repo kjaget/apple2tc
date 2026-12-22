@@ -37,6 +37,7 @@ void playersTo(const GameState &state, settlement::SettlementState &out) {
     target.empty = source.type() == eos::model::PlayerType::kEmpty;
     target.research_goal = source.flags_opaque;
     target.charge = source.charges_1;
+    target.charge_last_quarter = source.charges_2;
     target.use_percent = source.pad_1cc;
     for (std::size_t m = 0; m < target.module_count.size(); ++m) {
       target.module_count[m] = source.module_count(m);
@@ -64,6 +65,7 @@ void playersFrom(GameState &state, const settlement::SettlementState &in) {
     target.set_mission_points(source.mission_points);
     target.set_type(static_cast<eos::model::PlayerType>(source.player_type));
     target.flags_opaque = source.research_goal;
+    target.charges_2 = source.charge_last_quarter;
     target.pad_1cc = source.use_percent;
     for (std::size_t m = 0; m < source.module_count.size(); ++m) {
       target.set_module_count(m, source.module_count[m]);
@@ -175,6 +177,11 @@ settlement::SettlementState toSettlementState(const GameState &state) {
   for (std::size_t p = 0; p < out.planet_sites.size(); ++p)
     out.planet_sites[p] = state.planets[p].sites;
   flightsTo(state, out);
+  if (state.module_definitions.size() > settlement::SettlementState::kColonyModule) {
+    const auto &colony = state.module_definitions[settlement::SettlementState::kColonyModule];
+    out.colony_cargo_needed = colony.cargo_needed;
+    out.colony_crew = colony.crew;
+  }
   for (std::size_t m = 0; m < out.base_charge.size() && m < state.module_definitions.size(); ++m)
     out.base_charge[m] = state.module_definitions[m].base_charge;
   for (std::size_t m = 0; m < pricedModules(state, out); ++m) {

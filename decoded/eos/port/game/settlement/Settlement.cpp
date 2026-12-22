@@ -33,7 +33,7 @@ eos::model::MoneyError SettlementService::runStep(
     colonySupply(state);
     break;
   case SettlementStep::kMissionPoints:
-    missionPoints(state);
+    missionPoints(state, rng);
     break;
   case SettlementStep::kTechnologies:
     technologies(state, rng);
@@ -62,8 +62,11 @@ eos::model::MoneyError SettlementService::runStep(
   case SettlementStep::kPriceRises:
     priceRises(state, rng);
     break;
-  case SettlementStep::kAdvanceAndDeliveries:
-    advanceAndDeliveries(state, rng);
+  case SettlementStep::kAdvanceQuarter:
+    advanceQuarter(state);
+    break;
+  case SettlementStep::kDeliveries:
+    deliveries(state, rng);
     break;
   }
   return eos::model::MoneyError::kNone;

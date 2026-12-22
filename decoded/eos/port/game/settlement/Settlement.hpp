@@ -34,8 +34,10 @@ struct PlayerSettlementState {
   std::array<std::uint16_t, 40> breakthroughs{}; // unexplained: GAM-24
   std::array<std::uint8_t, 20> research_goal{}; // unexplained: GAM-24
   // Commerce types m = 9..28 (entry m - 9): the price charged now and the use percent
-  // (turn.md 4.3 steps 7 and 8; player record +$1E0 and +$1CC).
+  // (turn.md 4.3 steps 7 and 8; player record +$1E0 and +$1CC), and the charge of the last
+  // quarter the player took part in step 6 (settlement-detail.md 3.3; +$230).
   std::array<eos::model::Megacredits, 20> charge{};
+  std::array<eos::model::Megacredits, 20> charge_last_quarter{};
   std::array<std::uint8_t, 20> use_percent{};
   std::uint8_t player_type{};
   // An unused slot (player type 0 in a game with empty slots): no interest
@@ -126,6 +128,11 @@ struct SettlementState {
   std::array<std::uint8_t, 32> shuttle_flags{};
   static constexpr std::uint16_t kGrowthBase = 9970;
   std::uint8_t quarter{};
+  // Module 36, the Space Colony's cargo: its cargo_needed and crew. Step 3 completes a
+  // colony with them (settlement-detail.md 3.2).
+  static constexpr std::size_t kColonyModule = 36;
+  std::uint8_t colony_cargo_needed{};
+  std::uint8_t colony_crew{};
   // Step 11 runs only when the Sponsors flag ($19) is set (turn.md 4.3 step 11).
   bool sponsors_enabled{true};
   std::array<std::uint8_t, 4> research_tries{};
@@ -150,7 +157,8 @@ enum class SettlementStep : std::uint8_t {
   kSponsors,
   kUpkeep,
   kPriceRises,
-  kAdvanceAndDeliveries,
+  kAdvanceQuarter,
+  kDeliveries,
 };
 
 // How far a rule is ported. implemented: the rule changes state as the KB
@@ -164,27 +172,26 @@ enum class RuleStatus : std::uint8_t {
   kBlocked,
 };
 
-inline constexpr std::size_t kSettlementStepCount = 14;
+inline constexpr std::size_t kSettlementStepCount = 15;
 
 [[nodiscard]] constexpr RuleStatus statusOf(SettlementStep step) noexcept {
   switch (step) {
   case SettlementStep::kAccounts:
   case SettlementStep::kStationBonuses:
-  case SettlementStep::kResearchRolls:
+  case SettlementStep::kColonySupply:
+  case SettlementStep::kMissionPoints:
   case SettlementStep::kTechnologies:
-  case SettlementStep::kTechnologyLevels:
+  case SettlementStep::kChargeRanking:
   case SettlementStep::kUsePercent:
   case SettlementStep::kIncome:
+  case SettlementStep::kResearchRolls:
+  case SettlementStep::kTechnologyLevels:
   case SettlementStep::kSponsors:
-  case SettlementStep::kPriceRises:
   case SettlementStep::kUpkeep:
+  case SettlementStep::kPriceRises:
+  case SettlementStep::kAdvanceQuarter:
+  case SettlementStep::kDeliveries:
     return RuleStatus::kImplemented;
-  case SettlementStep::kAdvanceAndDeliveries: // quarter += 1 and draws only
-    return RuleStatus::kPlaceholder;
-  case SettlementStep::kColonySupply: // only the liner arrival and refuel
-  case SettlementStep::kMissionPoints: // only the probe countdown
-  case SettlementStep::kChargeRanking:
-    return RuleStatus::kBlocked;
   }
   return RuleStatus::kBlocked;
 }
@@ -268,7 +275,7 @@ private:
   [[nodiscard]] eos::model::MoneyError accounts(SettlementState &state);
   void stationBonuses(SettlementState &state);
   void colonySupply(SettlementState &state);
-  void missionPoints(SettlementState &state);
+  void missionPoints(SettlementState &state, eos::model::RandomSource &rng);
   void technologies(SettlementState &state, eos::model::RandomSource &rng);
   void chargeRanking(SettlementState &state);
   void usePercent(SettlementState &state);
@@ -278,7 +285,8 @@ private:
   void sponsors(SettlementState &state, eos::model::RandomSource &rng);
   void upkeep(SettlementState &state, eos::model::RandomSource &rng);
   void priceRises(SettlementState &state, eos::model::RandomSource &rng);
-  void advanceAndDeliveries(SettlementState &state, eos::model::RandomSource &rng);
+  void advanceQuarter(SettlementState &state);
+  void deliveries(SettlementState &state, eos::model::RandomSource &rng);
 
   // amount * rate, floored; kOverflow when the result does not fit.
   [[nodiscard]] static eos::model::MoneyResult interest(

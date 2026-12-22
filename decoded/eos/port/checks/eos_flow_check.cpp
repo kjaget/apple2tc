@@ -175,6 +175,7 @@ std::vector<std::uint64_t> fingerprint(const settlement::SettlementState &state)
     out.push_back(player.mission_points);
     out.push_back(player.player_type);
     out.insert(out.end(), player.module_count.begin(), player.module_count.end());
+    out.insert(out.end(), player.ready_stock.begin(), player.ready_stock.end());
     out.insert(out.end(), player.research_count.begin(), player.research_count.end());
     out.insert(out.end(), player.research_goal.begin(), player.research_goal.end());
     out.insert(out.end(), player.use_percent.begin(), player.use_percent.end());
@@ -190,6 +191,11 @@ std::vector<std::uint64_t> fingerprint(const settlement::SettlementState &state)
     out.insert(out.end(), technology.letter.begin(), technology.letter.end());
     out.insert(out.end(), technology.progress.begin(), technology.progress.end());
     out.insert(out.end(), technology.level_number.begin(), technology.level_number.end());
+  }
+  for (const auto &station : state.stations) {
+    out.push_back(station.arrival);
+    out.push_back(station.fuel);
+    out.push_back(station.ore_units);
   }
   out.push_back(state.growth_random);
   out.push_back(state.quarter);
@@ -242,6 +248,18 @@ bool checkSettlementStatus(std::array<std::size_t, 3> &counts) {
   bonus.planet = eos::model::PlanetId::kEarth;
   bonus.station_class = 0x21;
   state.stations.push_back(bonus);
+  // An Earth entry that the class $21 station meets (required class 2) for step 4.
+  auto &entry = state.planet_sites[eos::model::raw(bonus.planet)][bonus.location].stations[0];
+  entry.required_class = 2;
+  entry.type = 1;
+  entry.points = 5;
+  // A Cargoliner in flight for step 3, and an unused ready module for step 15.
+  eos::model::Station liner;
+  liner.id = eos::model::StationId(1);
+  liner.station_class = 0x07;
+  liner.arrival = 2;
+  state.stations.push_back(liner);
+  state.players[0].ready_stock[1] = 1;
   state.players[0].research_count[9] = 2;
   state.players[0].research_goal[0] = 1;
   state.technologies[0].linked[0] = 9;

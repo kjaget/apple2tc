@@ -83,8 +83,6 @@ public:
   // Step 4's call when a planet entry pays (news.md 2.3 rows 1 and 2): `62 03 (P<<4 | L) n
   // s pts` for station record s, or `62 04 (P<<4 | L) n owner pts` for a probe; n is the
   // entry's "news type" byte (the Mission-points sentence index). No draws before it.
-  // Settlement step 4 itself is not ported (kb/notes/port-gaps.md), so nothing calls
-  // this yet.
   static bool queue_mission_points_news(
       NewsQueue &queue,
       bool probe,

@@ -410,7 +410,7 @@ bool subsystem_checks(std::string &failed_label) {
     technology.spread = 30;
   settlement::SettlementService service(&trace);
   service.settleQuarter(state, rng);
-  constexpr std::array<settlement::SettlementStep, 14> expected{
+  constexpr std::array<settlement::SettlementStep, 15> expected{
       settlement::SettlementStep::kAccounts,
       settlement::SettlementStep::kStationBonuses,
       settlement::SettlementStep::kColonySupply,
@@ -424,7 +424,8 @@ bool subsystem_checks(std::string &failed_label) {
       settlement::SettlementStep::kSponsors,
       settlement::SettlementStep::kUpkeep,
       settlement::SettlementStep::kPriceRises,
-      settlement::SettlementStep::kAdvanceAndDeliveries};
+      settlement::SettlementStep::kAdvanceQuarter,
+      settlement::SettlementStep::kDeliveries};
   if (trace.steps != std::vector<settlement::SettlementStep>(
                          expected.begin(), expected.end()) ||
       state.quarter != 1 || !rng.valid) {
