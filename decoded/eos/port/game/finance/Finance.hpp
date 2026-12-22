@@ -53,11 +53,6 @@ struct FinanceResult {
   }
 };
 
-struct Income {
-  eos::model::Megacredits revenue{};
-  eos::model::Megacredits expenses{};
-};
-
 [[nodiscard]] eos::model::Megacredits loan_limit_for(
     eos::model::MegacreditDelta profit) noexcept;
 [[nodiscard]] eos::model::Megacredits available_loan_room(
@@ -65,7 +60,6 @@ struct Income {
 [[nodiscard]] FinanceError affordability(
     eos::model::Megacredits available,
     eos::model::Megacredits required) noexcept;
-[[nodiscard]] eos::model::MegacreditDelta profit(const Income &income) noexcept;
 
 class FinanceService {
  public:
@@ -73,8 +67,6 @@ class FinanceService {
                                     const BankCommand &command) const noexcept;
   [[nodiscard]] FinanceResult apply_charge(BankAccount account, eos::model::Megacredits price)
       const noexcept;
-  [[nodiscard]] eos::model::Megacredits loan_limit(
-      const Income &income) const noexcept;
 };
 
 struct TradeCashCommand {

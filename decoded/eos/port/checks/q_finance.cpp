@@ -85,8 +85,18 @@ void check_bank_and_bar() {
   EOS_REQUIRE(rows.size() == 10);
   EOS_REQUIRE(rows[7].value && rows[7].value->ticks() == 100);
   EOS_REQUIRE(rows[6].value && rows[6].value->ticks() == after.cash.ticks());
-  EOS_REQUIRE(rows[0].value && !rows[1].value && !rows[2].value && !rows[3].value);
-  EOS_REQUIRE(!rows[4].value && !rows[5].value && rows[8].value && !rows[9].value);
+  for (const auto &row : rows)
+    EOS_REQUIRE(row.value);
+
+  // Withdrawing savings does not change the loan limit: it comes from last quarter's
+  // profit alone (finance.md 4.5).
+  LegalAction withdraw = deposit;
+  withdraw.bank_operation = eos::game::finance::BankOperation::kWithdraw;
+  EOS_REQUIRE(controller.process(Command{withdraw}));
+  EOS_REQUIRE(q::bank(game, 0).savings.ticks() == 0);
+  EOS_REQUIRE(q::bank(game, 0).loanLimit == after.loanLimit);
+  EOS_REQUIRE(after.loanLimit == before.loanLimit);
+  EOS_REQUIRE(controller.process(Command{deposit}));
 
   EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
   EOS_REQUIRE(q::bank(game, 0).savings.ticks() == 107); // 10.7

@@ -33,12 +33,9 @@ struct CommerceRow {
   eos::model::Megacredits charge{}; // charge now, the figure the Chrg Up / Dn keys change
   eos::model::Megacredits chargedLast{}; // charge of last quarter
   eos::model::Megacredits opCostEach{}; // the module's operating cost now
-  // Modules in commerce x operating cost: what the next settlement charges for them
-  // (turn.md 4.3 step 12). The screen's own Total Op is last quarter's count x
-  // last quarter's cost; those stored values are not read (see expect).
+  // Last quarter's figures (finance::lastQuarter), set in every row: totalOp is last
+  // quarter's modules in commerce x last quarter's cost, so receive - totalOp = profit.
   eos::model::Megacredits totalOp{};
-  // Expect, Receive and Profit need last quarter's module counts ($F078+2m,
-  // $F12E+2m, activities.md R4), which the port's settlement does not keep: empty.
   std::optional<eos::model::Megacredits> expect;
   std::optional<eos::model::Megacredits> receive;
   std::optional<eos::model::MegacreditDelta> profit;

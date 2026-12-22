@@ -41,6 +41,7 @@ add_library(eos-port-core STATIC
   game/Setup.cpp
   game/Turn.cpp
   game/finance/Finance.cpp
+  game/finance/LastQuarter.cpp
   game/construction/Construction.cpp
   game/activities/Activities.cpp
   game/activities/ShuttleSchedule.cpp

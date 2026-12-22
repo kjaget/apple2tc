@@ -304,7 +304,9 @@ void check_commerce_and_research() {
     EOS_REQUIRE(commerce[i].count == 0 && research[i].count == 0);
     EOS_REQUIRE(commerce[i].totalOp.ticks() == 0 && research[i].totalOp.ticks() == 0);
     EOS_REQUIRE(commerce[i].opCostEach == research[i].opCostEach);
-    EOS_REQUIRE(!commerce[i].expect && !commerce[i].receive && !commerce[i].profit);
+    EOS_REQUIRE(commerce[i].expect && commerce[i].expect->ticks() == 0);
+    EOS_REQUIRE(commerce[i].receive && commerce[i].receive->ticks() == 0);
+    EOS_REQUIRE(commerce[i].profit && commerce[i].profit->ticks() == 0);
     // Rolled by the settlement (turn.md 4.3 step 9): none yet, with nothing in research.
     EOS_REQUIRE(research[i].enhancements == std::optional<std::uint16_t>(0) &&
                 research[i].breakthroughs == std::optional<std::uint16_t>(0) && !research[i].sponsored);
@@ -402,7 +404,8 @@ void check_placed_commerce_module() {
   const auto commerce = q::commerceRows(game, 0);
   for (const auto &row_info : commerce)
     EOS_REQUIRE(row_info.count == (row_info.id == 9 ? 1U : 0U));
-  EOS_REQUIRE(commerce[0].totalOp.ticks() == 20);
+  // Total Op is last quarter's: the module was not there.
+  EOS_REQUIRE(commerce[0].totalOp.ticks() == 0);
   EOS_REQUIRE(q::researchRows(game, 0)[0].count == 0);
   EOS_REQUIRE(q::stationsHolding(game, 0, 9).size() == 1);
   EOS_REQUIRE(q::stationsHolding(game, 0, 12).empty());

@@ -13,6 +13,7 @@
 #include "activities/Activities.hpp"
 #include "activities/ProbeFlight.hpp"
 #include "activities/ShuttleSchedule.hpp"
+#include "finance/LastQuarter.hpp"
 #include "opponents/Opponents.hpp"
 #include "queries/Stations.hpp"
 #include "scoring/Scoring.hpp"
@@ -221,7 +222,7 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
       if (static_cast<unsigned>(command.operation) > 3 || action.amount_ticks == 0)
         return false;
       command.amount = Megacredits::from_ticks_unchecked(action.amount_ticks);
-      command.loan_limit = finances.loan_limit({player.cash, player.last_quarter_cash});
+      command.loan_limit = finance::lastQuarter(state, action.player).loanLimit;
       const auto result = finances.apply(account(player), command);
       if (!result) return false;
       putAccount(player, result.account);

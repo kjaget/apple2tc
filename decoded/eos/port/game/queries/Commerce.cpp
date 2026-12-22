@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <limits>
 
+#include "../finance/LastQuarter.hpp"
 #include "Calendar.hpp"
 #include "Modules.hpp"
 #include "Stations.hpp"
@@ -29,6 +30,7 @@ std::vector<std::size_t> commerceModuleTypes(const Game &game, std::size_t playe
 std::vector<CommerceRow> commerceRows(const Game &game, std::size_t player) {
   std::vector<CommerceRow> rows;
   const auto &state = game.state();
+  const auto figures = finance::lastQuarter(state, player);
   for (const auto m : commerceModuleTypes(game, player)) {
     const auto &record = state.players[player];
     const auto &definition = state.module_definitions[m];
@@ -42,7 +44,12 @@ std::vector<CommerceRow> commerceRows(const Game &game, std::size_t player) {
     row.charge = record.charge(m);
     row.chargedLast = record.charge_last_quarter(m);
     row.opCostEach = definition.operating_cost;
-    row.totalOp = timesCount(row.opCostEach, row.count);
+    // Every listed id is within the figure modules.
+    const auto &last = figures.modules[m - finance::kFirstFigureModule];
+    row.totalOp = last.totalOp;
+    row.expect = last.expect;
+    row.receive = last.receive;
+    row.profit = last.profit;
     rows.push_back(std::move(row));
   }
   return rows;

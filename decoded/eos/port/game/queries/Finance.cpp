@@ -2,6 +2,7 @@
 
 #include "../GameConstants.hpp"
 #include "../finance/Finance.hpp"
+#include "../finance/LastQuarter.hpp"
 
 namespace eos::game::queries {
 namespace {
@@ -38,8 +39,9 @@ Bank bank(const Game &game, std::size_t player) {
   result.loans = record.loans();
   result.savingsInterestNext = interestOf(result.savings, constants::kSavingsInterest);
   result.loanInterestNext = interestOf(result.loans, constants::kLoanInterest);
-  result.loanLimit = finance::FinanceService{}.loan_limit({record.cash, record.last_quarter_cash});
-  result.loanRoom = finance::available_loan_room(result.loanLimit, result.loans);
+  const auto figures = finance::lastQuarter(game.state(), player);
+  result.loanLimit = figures.loanLimit;
+  result.loanRoom = figures.loanRoom;
   return result;
 }
 
@@ -59,11 +61,17 @@ std::array<IncomeRow, kIncomeRows> incomeStatement(const Game &game, std::size_t
   if (player >= game.state().players.size())
     return rows;
   const auto &record = game.state().players[player];
-  const auto account = bank(game, player);
+  const auto figures = finance::lastQuarter(game.state(), player);
   rows[0].value = delta(record.last_quarter_cash);
+  rows[1].value = delta(figures.expected);
+  rows[2].value = delta(figures.actual);
+  rows[3].value = figures.expenses;
+  rows[4].value = figures.profit;
+  rows[5].value = delta(figures.thisQuarterCash);
   rows[6].value = delta(record.cash);
   rows[7].value = delta(record.savings());
-  rows[8].value = delta(account.loanRoom);
+  rows[8].value = delta(figures.loanRoom);
+  rows[9].value = delta(figures.totalCash);
   return rows;
 }
 

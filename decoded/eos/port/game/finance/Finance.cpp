@@ -35,10 +35,6 @@ FinanceError affordability(eos::model::Megacredits available,
                                : FinanceError::kInsufficientCash;
 }
 
-eos::model::MegacreditDelta profit(const Income &income) noexcept {
-  return income.revenue - income.expenses;
-}
-
 FinanceResult FinanceService::apply(BankAccount account,
                                     const BankCommand &command) const noexcept {
   switch (command.operation) {
@@ -139,11 +135,6 @@ FinanceResult FinanceService::apply_charge(
           eos::model::MegacreditDelta::from_ticks(
               -static_cast<std::int64_t>(price.ticks())),
           {}, {}, FinanceError::kNone};
-}
-
-eos::model::Megacredits FinanceService::loan_limit(
-    const Income &income) const noexcept {
-  return loan_limit_for(profit(income));
 }
 
 CashGiftResult GiftService::give(
