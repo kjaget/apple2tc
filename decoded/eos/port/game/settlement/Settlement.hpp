@@ -286,10 +286,18 @@ private:
       eos::model::RandomSource &rng);
   void
   income(eos::state::GameState &state, SettlementScratch &scratch, eos::model::RandomSource &rng);
-  void researchRolls(SettlementState &state, eos::model::RandomSource &rng);
-  void technologyLevels(SettlementState &state, eos::model::RandomSource &rng);
-  void sponsors(SettlementState &state, eos::model::RandomSource &rng);
-  void upkeep(SettlementState &state, eos::model::RandomSource &rng);
+  void researchRolls(
+      eos::state::GameState &state,
+      SettlementScratch &scratch,
+      eos::model::RandomSource &rng);
+  void technologyLevels(
+      eos::state::GameState &state,
+      SettlementScratch &scratch,
+      eos::model::RandomSource &rng);
+  void
+  sponsors(eos::state::GameState &state, SettlementScratch &scratch, eos::model::RandomSource &rng);
+  void
+  upkeep(eos::state::GameState &state, SettlementScratch &scratch, eos::model::RandomSource &rng);
   void priceRises(SettlementState &state, eos::model::RandomSource &rng);
   void advanceQuarter(SettlementState &state);
   void deliveries(SettlementState &state, eos::model::RandomSource &rng);

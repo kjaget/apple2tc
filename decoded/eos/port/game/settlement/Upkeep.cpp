@@ -9,10 +9,13 @@ namespace {
 constexpr std::size_t kFirstRefundedType = 9;
 constexpr std::size_t kLastRefundedType = 27;
 
-bool sponsorsTechnologyOf(const SettlementState &state, std::size_t player, std::size_t module) {
+bool sponsorsTechnologyOf(
+    const eos::state::GameState &state,
+    std::size_t player,
+    std::size_t module) {
   return std::any_of(state.technologies.begin(), state.technologies.end(), [&](const auto &t) {
     return t.sponsor == player &&
-        std::find(t.linked.begin(), t.linked.end(), module) != t.linked.end();
+        std::find(t.modules.begin(), t.modules.end(), module) != t.modules.end();
   });
 }
 
@@ -26,22 +29,25 @@ bool sponsorsTechnologyOf(const SettlementState &state, std::size_t player, std:
 // - module_count_prev = module_count;
 // - when bit 31 of cash is set: loan -= cash, news `62 09 p i $64 $64` with i = rand(4),
 //   cash = 0.
-void SettlementService::upkeep(SettlementState &state, eos::model::RandomSource &rng) {
+void SettlementService::upkeep(
+    eos::state::GameState &state,
+    SettlementScratch &,
+    eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kUpkeep);
   for (std::size_t p = state.players.size(); p-- > 0;) {
     auto &player = state.players[p];
-    auto &account = player.account;
-    std::uint32_t cash = account.cash.ticks();
+    std::uint32_t cash = player.cash.ticks();
     for (std::size_t m = player.module_count.size(); m-- > 0;) {
-      cash -= player.module_count[m] * state.module_prices[m].op_cost.ticks();
+      cash -= player.module_count[m] * state.module_definitions[m].operating_cost.ticks();
       if (m >= kFirstRefundedType && m <= kLastRefundedType && sponsorsTechnologyOf(state, p, m))
-        cash += player.research_count[m] * state.module_prices[m].op_cost_last.ticks();
+        cash += player.research_count[m - eos::model::Player::kFirstCommerceType] *
+            state.module_definitions[m].operating_cost_last.ticks();
     }
-    account.cash = eos::model::Megacredits::from_ticks_unchecked(cash);
+    player.cash = eos::model::Megacredits::from_ticks_unchecked(cash);
     player.module_count_prev = player.module_count;
     if (static_cast<std::int32_t>(cash) >= 0)
       continue;
-    account.loans = eos::model::Megacredits::from_ticks_unchecked(account.loans.ticks() - cash);
+    player.loans = eos::model::Megacredits::from_ticks_unchecked(player.loans.ticks() - cash);
     const auto sentence = rng.next(4, "upkeep:news-sentence");
     (void)events::EventService::queue_news(
         state.news,
@@ -51,7 +57,7 @@ void SettlementService::upkeep(SettlementState &state, eos::model::RandomSource 
         events::kNewsRandomField,
         events::kNewsRandomField,
         rng);
-    account.cash = eos::model::Megacredits{};
+    player.cash = eos::model::Megacredits{};
   }
 }
 
