@@ -126,8 +126,7 @@ bool updateCounts(GameState &state) {
   for (std::size_t p = 0; p < constants::kPlayerCount; ++p) {
     for (std::size_t m = 0; m < constants::kModuleTypeCount; ++m) {
       state.players[p].module_count[m] = counts[p][m];
-      // The research table holds the commerce types only; its other indexes alias the
-      // ready stock and the last-quarter research table (Player::kResearchCountOffset).
+      // The research table holds the commerce types only.
       if (Player::has_commerce_tables(m))
         state.players[p].research_count[m - eos::model::Player::kFirstCommerceType] =
             research[p][m];
