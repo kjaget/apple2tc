@@ -56,7 +56,8 @@ format sections its **Reads:** line names.
 | T10 | Every command returns `CommandCheck`; refusal texts live in the game | sonnet | T8 | 5 |
 | T11 | One way to start a game; one form type; player identity stored once | sonnet | T9, T10 | 6 |
 | T12 | One random adapter, shared name lookups, named size constants | sonnet | T10 | 6 |
-| T13 | Named fields for the rest of the player, technology, planet and module records | sonnet | T11, T12 | 7 |
+| T17 | Money fields show a bad value: red outline, message, button off (added after T10) | sonnet | T11, T12 | 6b, alone |
+| T13 | Named fields for the rest of the player, technology, planet and module records | sonnet | T17 | 7 |
 | T14 | One station, probe and flight record type | sonnet | T13 | 8 |
 | T15 | The quarter end runs on `GameState`; mapping copies out | sonnet | T14 | 9 |
 | T16 | Close: README, stale comments, review table, exit counts | haiku | all | 10 |
@@ -75,7 +76,7 @@ For the coordinator:
   `$WORK/facts/common.md` and `t<n>.extra.md`), `$WORK/merge.sh <n>..` (cherry-pick; stops when a
   commit touches a file with uncommitted changes in the main tree), `$WORK/suite.sh <name>` (full build,
   `run-checks.sh` and the suite in the clean worktree `../p13-wt/suite`).
-* The user's graphics work goes on in the same tree, and every wave up to 6 edits something in
+* The user's graphics work goes on in the same tree, and every wave up to 6b edits something in
   `frontend/`: before each of them check `git status --short decoded/eos/port`, and ask the user to
   commit first if it lists a changed file. Commits of the other session are legitimate and never rewritten.
 * Files shared inside a wave, different functions or sections: T1, T2, T3 `Turn.cpp`; T2, T3
@@ -354,7 +355,7 @@ differing figures (expected: 11 and 0). **Commit:** the script, the `.tsv`, the 
 `/home/ubuntu/eos/p13-work/plan/s2.cpp` (trials of the money field).
 
 1. `moneyInput`: without `EnterReturnsTrue`; the value follows every edit. While the field is being edited keep the
-   text as typed ("12." must not become "12.0"); text that does not parse leaves the value alone. New
+   text as typed ("12." must not become "12.0"); text that does not parse leaves the value alone (this last rule is replaced by T17). New
    case in `ui_balance.cpp`: click the field, send the characters `12.5` through `ImGuiIO`, click Borrow
    without Enter, expect loans of 125 ticks. The same for Trade Cash. (`InputText` without the flag gave 125 in a trial.)
 2. Own selections in `UiState`: `tradeModule`, `tradeTechnology`, `loadModule`, `deliverModule`. Balance Sheet, Shuttles and
@@ -518,6 +519,49 @@ Do not edit `Game.hpp`, `Controller.*`, `UiState.*` or `NewGameSetup.cpp` (anoth
 **Checks:** all names, no changed value; `grep -rn "GAM-[0-9]" $PORT/game` prints nothing. **Commit:** those files;
 `eos port: one random source, shared names, named sizes (P13 T12)`.
 
+### T17 (sonnet): money fields show a bad value
+
+Added after T10 (user's decision, 2026-12-22). It runs alone in wave 6b, after T11 (`UiState`, `Game.hpp`) and T12
+(`BalanceSheet.cpp`, `commands/`) and before T13, which renames across all of these files.
+
+**Reads:** section 3.4; `$PORT/frontend/imgui/Widgets.{hpp,cpp}` (`moneyInput`, `parseMoney`, `button`); `frontend/UiState.{hpp,cpp}`;
+`frontend/screens/BalanceSheet.cpp` (`drawBankRow`, Trade Cash); `game/commands/{Common.hpp,Money.cpp}`; `game/Game.hpp`;
+`checks/{ui_balance,ui_harness,q_refusals}.cpp`; `checks/CMakeLists.txt`.
+
+Replaces the rule of T5 that a field which does not parse keeps the last valid amount. The five money fields are the four
+bank rows and Trade Cash.
+
+1. The state logic is a plain type without ImGui in `frontend/MoneyEntry.{hpp,cpp}`: the typed text, the last good value, and
+   whether the field is active and edited. From these and the game's answer it gives: valid or not, red or not, the message.
+   `UiState` holds one per field instead of the `std::int64_t` amounts. The presets (25%, 50%, Max) set text and value.
+2. Three states, tested again every frame:
+   * *Good*: the text parses and the game would accept the amount. No outline; the button is enabled.
+   * *Unfinished*: empty, 0, or ending in a point ("12."). The button is disabled. Not red while the field is active; red when
+     it loses focus like that after an edit.
+   * *Bad*: anything else, as "12.55", "1.2.3", a minus sign, or an amount over the limit. Red at once, button disabled.
+3. A bad or unfinished text stays as typed, also when the field loses focus; it is never reset to the last good value and
+   never reformatted. Esc in the field restores the last good value and its text, and only that (it must not also close or
+   leave the page).
+4. Red: an outline round the field for as long as the value is bad, and the message in red beside the field. Messages: for a form
+   error "Use one decimal place, like 12.5"; for an amount the game's own reason ("Enter an amount first.", "The amount is
+   more than your savings.", ...). For that add `checkBank` and `checkTradeCash` as `const` functions beside the commands (3.4);
+   the commands and their texts do not change. No limit is computed in `frontend/`.
+5. The last good value is used only by Esc. No button ever sends it while the text says something else.
+6. A field the user has not edited, or whose amount was just sent by its button, is not red even when the amount no longer fits
+   (after a deposit of Max the cash is 0); its button is disabled. The next edit makes it an edited field again.
+7. Optional: a brief flash of the outline when Enter is pressed on a bad value. Leave it out if it needs a timer the harness
+   cannot drive.
+
+New check `checks/q_money_entry.cpp`, without a window or ImGui: each state of step 2, the change of "12." from neutral to red on
+loss of focus, text kept after loss of focus, Esc, step 6, and each message. New cases in `ui_balance.cpp`: a bad amount
+draws the message and its button does nothing (no intent, state unchanged); after correcting one digit the button sends the
+corrected amount; "12.5" and the button without Enter still works. Where an old case expects "Enter an amount first." in the
+status line after a click on a button that is now disabled, it may expect the disabled button instead: one line of reason each.
+
+**Checks:** all names, no other changed value, `q_refusals.cpp` no diff; build the application once (rule 9). The colour itself is
+seen by no check: say so. **Files:** those of the Reads line, the two new files with their CMake lists, `PLAYTEST.md` (a line on bad
+amounts). **Commit:** those files; `eos port: money fields show a bad value (P13 T17)`.
+
 ### T13 (sonnet): named record fields
 
 **Reads:** section 3.5; `$PORT/model/RecordTypes.hpp`; `state/{State,serialization}.cpp`; `game/SettlementMapping.cpp`;
@@ -590,6 +634,8 @@ diff in `settlement-known.tsv`. `grep -rn SettlementState $PORT --include=*.?pp 
 
 * `q_winner` (10 cases), `q_probe_eta`, `q_save_roundtrip`, `q_bank_figures` (every row of `bank-figures.tsv`), `q_refusals`
   and the new cases in `ui_balance` pass.
+* `q_money_entry` passes: a bad amount keeps its text, is marked with a message, disables its button, and is never replaced
+  silently by the last good amount (T17).
 * No Balance Sheet row and no Commerce column shows "--" for a figure the original shows.
 * `run-checks.sh`: 8 names, 0 failed. The suite ends in `Success!` once per wave.
 * The replay line is unchanged: 13 cases, 212 pairs, 210 match, 55 known (all `kept`), 0 skip, 0 mismatch.
@@ -632,19 +678,22 @@ Decisions for the user. The default holds unless changed before the start.
 * **D7 (T13-T15).** The three deepest refactors run in this phase. They fix no bug; they remove the double records behind
   several P12 slips. Default: run them, last. Leaving them out changes nothing before them; then T16 drops
   the exit lines on `SettlementState`, `SettlementMapping.*` and `pad_*`.
-* **D8.** This phase runs beside the graphics work; the user commits open port changes before each wave up to 6.
+* **D8.** This phase runs beside the graphics work; the user commits open port changes before each wave up to 6b.
   Default: yes. Best is to do waves 1-4 before starting the UI skin: T7 and T9 change every screen.
 * **D9.** The suite of `tests/` runs once per wave although only port files change. Default: keep, as in P12.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, Q1 answered, wave 5 starting.
+Updated 2026-12-22, after wave 5.
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
 Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
 Wave 3 (T6, T7) merged at d516ad1, suite Success!, 8 port checks. All bugs of the review are fixed.
 Wave 4 (T8, T9) merged at be13b97, suite Success!, 8 port checks, replay line unchanged.
-Next: wave 5, T10 alone (`$WORK/ram.sh`, `$WORK/launch.sh 10`). Open item O1 (section 6) is recorded, not to be fixed here.
+Wave 5 (T10) merged at f937d42, suite Success! (`$WORK/wave5-suite.log`), 8 port checks, replay line unchanged.
+Next: wave 6, T11 and T12 (approved by the user): `$WORK/ram.sh`, `$WORK/launch.sh 11 12`; `$WORK/facts/t11.extra.md` and
+`t12.extra.md` are written. Then wave 6b, T17 alone. T17 must be merged before T16. Open item O1 (section 6): the user wants
+a separate capture run on the original; it is not a task of this plan.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -653,32 +702,15 @@ Next: wave 5, T10 alone (`$WORK/ram.sh`, `$WORK/launch.sh 10`). Open item O1 (se
 | T2 | merged | 3682fad | 1,096 lines out, 120 in. `Research.cpp` and `Standings.cpp` lost the per-level points; Standings shows "--" there |
 | T3 | merged | 9939a63 | Only `pad_1cc`, `charges_2` were missing. Save header 5.0 only. `validate` refuses bad owner, probe target, flight type. Unused `kInvalidModuleCount`, `kNotRepresentable` removed by the coordinator |
 | T4 | merged | af37847 | 11 cases, 0 figures differ from 3.1, the sponsor term included (expenses 140 for 200). `bank-figures.tsv` 825 lines. Two stale notes fixed by the coordinator (d8d00c3) |
-| T5 | merged | 245571d | `IntentKind::kLoadRequested` added; own selections, also reset in `TopBar.cpp`. `q_session`: reason `"host"` is now empty. The dialog error path is not covered by a check. A cleared or unparsable money field keeps the last amount that parsed |
+| T5 | merged | 245571d | `IntentKind::kLoadRequested` added; own selections, also reset in `TopBar.cpp`. `q_session`: reason `"host"` is now empty. The dialog error path is not covered by a check. A cleared or unparsable money field keeps the last amount that parsed (until T17) |
 | T6 | merged | 530fbef | `game/finance/LastQuarter.{hpp,cpp}`. `q_bank_figures`: 11 cases, 92 figures (every `out` row), 0 differ. New game: limit 50.0, all figures 0. Expenses are signed (below 0 if the sponsor part exceeds the rest: not captured, hypothesis) |
 | T7 | merged | d516ad1 | `frontend/imgui/Layout.{hpp,cpp}`. Pages also close a modal whose screen is gone (uses `imgui_internal.h`); only a scratch probe covers that (`$WORK/t7/probe.cpp`), no committed check. `eos-modern` built, window not run |
 | T8 | merged | fa5ea76, dde084c, a4f9739 | `q_refusals` 83 texts. `Game::commit` now runs `validate` for every player command. `game/commands/Common.hpp` holds the shared parts. Coordinator follow-up be13b97: clang-format of the split files, two stale comments |
 | T9 | merged | 1d1538f | Commerce 279 to 217, Research 226 to 131, Standings 273 to 251, Encyclopedia 283 to 273 lines. `Megacredits::format` (not in the task's file list) now writes thousands separators, so money input fields and the "To buy, you need" text show "1,234.5"; `parseMoney` skips commas. In the search a space means and, a comma means or. `q_session` and `q_winner` link `eos-frontend`. No check asserts "B 07" in Standings |
-| T10 | launched | - | |
-| T11-T16 | not started | - | |
+| T10 | merged | f937d42 | 21 expected values changed in `q_refusals`, all from the generic text to a text the port had; list with sources and the cases that stay generic in `$WORK/t10/texts.txt`. `GameSession.cpp` 186 to 76 lines. `kRefusedText`, `kNotYourTurnStatus` in `Game.hpp`; shared texts in `commands/Common.hpp`. `Game::bank` names a bad amount before the turn (`amountReason` in `Money.cpp`; there is no `checkBank` yet) |
+| T11-T16, T17 | not started | - | T17 is new (bad money input), wave 6b |
 
 Worktrees and scratch: `../p13-wt/suite` (kept). `$WORK/facts/t<n>.extra.md` holds the facts per task.
 The host had 30.6-33.5 GB free before the batches (limit 30).
 
 `run-checks.sh` does not print the replay line; run `eos-settle-replay --vectors decoded/eos/port/checks/vectors` in `../p13-wt/suite` after each suite.
-
-### Q1: may T10 replace the generic refusal text by the specific reason?
-
-What happened: T8 wrote `checks/q_refusals.cpp` (83 texts). It pins "The game refused this action." (`kGeneric`) as the status
-text of 26 refusals: new, shift, class, deliver, move, rename and cargoliner commands, advertise, shuttles, trades, probe,
-load, charge, goal, two bank cases and every refused placement. The game knows the specific reason for many of them: for
-a placement the same check also pins the tooltip ("Not enough cash", "Technology level not reached"). Section 3.4
-says `GameSession` passes the command's reason on, so these texts would change. T10 step 3 says "No text changes" and its
-check says `q_refusals.cpp` has no diff. Both cannot hold.
-Evidence: `decoded/eos/port/checks/q_refusals.cpp` lines 104-147 and 194-206; `decoded/eos/port/app/GameSession.cpp`
-`reasonFor` (drops the reason and returns `kGenericReason`); section 3.4; T10 steps 1-3.
-Options: a) the status line shows the specific reason where the game has one. In `q_refusals` only `kGeneric` values may change,
-each listed in the report; every other text stays. b) No text changes: the commands return their reason, but `GameSession` keeps
-a list of commands whose reason it hides, against 3.4, and the player goes on seeing the generic text.
-Recommendation: a). It is the purpose of T10, removes the special cases from `GameSession`, and helps the player. T11-T16 do not
-depend on the texts.
-Answer (user, 2026-12-22): a), show the specific reason where the game has one. Written into 3.4 and T10 step 3.
