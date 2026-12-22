@@ -141,6 +141,7 @@ one of its fields; P12 does not rewrite records it does not touch.
 | T15 | Port: step 4 Mission points, news types 3 and 4 | sonnet | T12 | 5 (batch A) |
 | T16 | Port: computer player op 5E | sonnet | T3, T12 | 5 (batch B) |
 | T17 | Port: replay the inferred steps (2, 5, 7-11, 13); fix or keep with reason | sonnet | T12 | 5 (batch B) |
+| T23 | Capture + port: shuttle flights are created when a player first opens the Shuttles tab in a quarter (op 67); added after the review (Q6) | sonnet | T14, T16 | 5 (batch C) |
 | T18 | Close: checks, row audit, pointers in `turn.md` | haiku | all | 6 |
 | T19 | Capture: Cargoliner and Explorer flights (launch fuel and quarters, in-flight quarter ends, refuel) | sonnet | T2, T5 | 2 |
 
@@ -1234,6 +1235,123 @@ code outside these step files. **Commit:** the step files changed,
 `settlement-known.tsv`, `port-gaps.md`, the rules check if values changed;
 `eos port: inferred settlement steps checked against the original (P12 T17)`.
 
+### T23 (sonnet): shuttle flights are created on the first look (op 67)
+
+Added after the review (user decision Q6 a, 2026-12-22; D14).
+
+**Reads:** sections 3.1, 3.3, 3.4; `$KB/notes/activities.md` rules R7, R9 and
+the bullets on them near its end; `$KB/notes/settlement-detail.md` section
+3.5; `$KB/analysis/launch_capture.py` (the model for the capture script) and
+`settle_capture.py` (`--help`, header comment); `docs/probes.md` sections
+"Statements" and "Limits"; `docs/a2mcp.md`; `--help` of `$A2`,
+`tools/re/statefile.py`, `view.py`; `$PORT/game/Setup.cpp`
+(`initializeFlights`, `startWithFlags`); `$PORT/game/{Game.hpp,
+Controller.hpp,Controller.cpp}` and `Game::advertise` in `Turn.cpp` (the
+model for a command); `$PORT/model/{PlayerType.hpp,RecordTypes.hpp}`
+(`VehicleDefinition`, `VehicleState`); `$PORT/game/settlement/{Accounts.cpp,
+Deliveries.cpp}`; `$PORT/game/queries/Shuttles.{hpp,cpp}`;
+`$PORT/frontend/{Intents.hpp,UiState.hpp}`,
+`$PORT/frontend/screens/{Shuttles.cpp,TopBar.cpp}`;
+`$PORT/checks/replay/OriginalState.{hpp,cpp}`; `$PORT/checks/{q_advertise,
+q_flight_launch,ui_probes}.cpp`.
+
+The port makes 8 fixed flights at New Game and never another one. In the
+original, op 65 with argument 0 (`$E4C7`) tests the current player's type byte
+`$F026`: below 2, it stores 2 and runs op 67 (`$E895`) three times, for the
+quarters q+1, q+2 and q+3; op 60 sets 2 back to 1 at every quarter end
+(`$E169-$E174`; the port's `Accounts.cpp` already does). So each human
+player's first look in a quarter adds flights. This was read from the
+code only: capture first, port second. **If the capture disagrees with R7 or
+R9, the capture wins: correct the note and say so in the report.**
+
+1. Read op 67 to its end (`view.py dis --image
+   /home/ubuntu/eos/p6-work/work/I321771a4 --from E895 --to EA30`; op 65 from
+   `E4C7`). `BRK nn` with its operands is an inline op, the disassembler shows them as
+   instructions. Settle, for the note: which records the first scan counts
+   (R9 says "purged", which is wrong: they are counted), where new records are
+   inserted (after flights of the same quarter?), what happens when fewer than
+   `b` records of the 128 are free, the order and bound of every random draw
+   (type, retry, owner, outside user), the quarter-1 special cases, and how the
+   type's counter `$F44F` advances.
+2. Capture: `$KB/analysis/schedule_capture.py`, beside `launch_capture.py`,
+   reusing its helpers. Find the key route from a root to the
+   Shuttles screen with `$A2MCP`, write it in the header comment, replay it with
+   `$A2`. A probe prints the ranges of 3.3 when op 65 is entered (`$E4C7`,
+   argument 0) and when its three op 67 have returned (`$E51C`; also
+   reached when they are skipped). Write `$PORT/checks/vectors/shuttle-schedule.tsv`
+   in the format of 3.4, points `before` (coded like `nq`) and `after` (only the
+   changed bytes). Cases, at least:
+   (i) `q1`: first quarter, first look; (ii) `q1-again`: the same player opens
+   the screen a second time in the same quarter: no op 67, nothing changes;
+   (iii) `q1-second`: a second human player opens it in the same quarter;
+   (iv) `q2`, `q5`, `q8` and `q17`: later quarters (poke the quarter `$04` and
+   wherever else it is kept, with flights left from before), so that all
+   three counts and the 80/20 owner rule show; (v) `table-full`: fewer free
+   records than new flights; (vi) `counter-wrap`: a type counter `$F44F` at the wrap
+   value; (vii) `other-seed`: case `q1` or `q5` with another generator state.
+   For (ii) and (iii), also say what the player type byte is before and after.
+   Also find out whether any flight exists before the first look (point
+   `before` of `q1`), and whether the original lets a player reach the
+   screen when the Shuttles rule is off. If a case cannot be reached by keys and
+   pokes, stop and report what you tried.
+3. Port the rule, as captured, in a new file
+   `$PORT/game/activities/ShuttleSchedule.{hpp,cpp}`: a function over the game state
+   and the state's random source. The type's flight counter becomes a named field
+   of the record that holds it, saved with the game (save layout may change
+   freely). Records stay sorted by launch quarter: the delivery step reads only
+   the head of the list.
+4. New command `OpenShuttles { player }` through the normal command path
+   (`game::Command`, `Controller`), so that saves and checks see it. The first
+   one of a player in a quarter sets the player's type to
+   `kHumanBeforeSettlement` and makes the flights; a second one, one outside
+   the player's turn, for a player that is not human, or with the Shuttles rule off
+   fails with the game unchanged. No other state records the visit.
+5. Remove `initializeFlights` and the 8 fixed flights: a new game starts with
+   the flights the capture shows (expected: none).
+6. Front end: when the Shuttles tab is showing for the current human player and
+   the player has not opened it this quarter (a const query, e.g.
+   `queries::shuttlesOpened`), the screen sends `OpenShuttles` once
+   through `Intents`. This must work for every way the tab can come up: click,
+   F key, tab still selected when the next player's turn or the next quarter
+   starts, and after loading a save. Redrawing, leaving and reopening
+   the tab in the same quarter must send nothing more. The first frame may show an
+   empty list; no other look or layout change.
+7. Checks. `q_shuttle_schedule.cpp`: for every case of the fixture, import
+   `before` with `OriginalState`, run the command, and compare every modelled
+   address with `after` (flight records, counters, player type, generator);
+   no skip and no accepted difference. Then in the port alone: second command
+   refused and state equal; two players; next quarter allows it again; save after opening,
+   load, no second creation; the same seed with and without opening gives different
+   generator states, and with the same openings equal states; flights exist
+   again in quarter 10 when the tab is opened every quarter. `ui_probes.cpp`
+   (or a new `ui_shuttles.cpp`): click the tab, draw many frames, switch away and
+   back: exactly one `OpenShuttles` is accepted and the flight count changes once;
+   the same with the F key and with the tab left open over Next Quarter.
+8. KB: in `activities.md` correct R7 and R9 to what was captured (confidence
+   `observed` for captured parts), and add the rule in one place: **the
+   number of flights and the random stream depend on who opens the Shuttles
+   screen and when, so a comparison of two games with the same seed is valid only if
+   the same players open the tab at the same points of the same quarters.** Add
+   the same sentence as a comment at `OpenShuttles`. New last row of
+   `port-gaps.md`: route "shuttle flight creation (first look in a quarter)",
+   routine `$E4C7` op 65, `$E895` op 67.
+
+**Checks:** `run-checks.sh cmake-build-debug` (all names); `schedule_capture.py`
+twice, no change; `$KB/check-disks.sh` if you touch a `.tsv` in `$KB`. Expected values
+of a check that used the 8 fixed flights may change (one line of
+reason each); a check that needs flights opens the tab with the command.
+The settlement replay must stay as it is (`replay` counts unchanged).
+Report: cases captured, bytes compared, every place where capture
+and R7/R9 disagree.
+**Commit:** `schedule_capture.py`, `shuttle-schedule.tsv`,
+`ShuttleSchedule.{hpp,cpp}`, `Game.hpp`, `Controller.{hpp,cpp}`, `Turn.cpp`,
+`Setup.cpp`, `RecordTypes.hpp`, the state and serialization files, `OriginalState.{hpp,cpp}`,
+`queries/Shuttles.{hpp,cpp}`, `Intents.hpp`, `screens/Shuttles.cpp`, the CMake
+file that lists port sources, the checks named or whose values changed (including
+`run-checks.sh` or `data_parity.cpp` if the new fixture or field needs it),
+`activities.md`, `port-gaps.md`; `eos port: shuttle flights made on the first
+look, as in the original (P12 T23)`.
+
 ### T18 (haiku): close
 
 **Reads:** section 3.1; `$KB/notes/port-gaps.md`; `$PORT/checks/vectors/settlement-known.tsv`;
@@ -1253,13 +1371,13 @@ code outside these step files. **Commit:** the step files changed,
    review the items. The text wraps by ImGui, not by the pixel rule of
    `news.md` 3.4, which says the port's own layout can stand in." Keep the
    rest of the row as the earlier tasks left it.
-2. Row audit: every `port-gaps.md` row has a confidence from 3.1; no row is
+2. Row audit (T23's new row included): every `port-gaps.md` row has a confidence from 3.1; no row is
    `blocked` or `placeholder`; every `out of scope` row starts its gap with
    "Out of scope:". Every `settlement-known.tsv` row has owner `kept`.
    Rows with the reason `deliberate (D6)` occur only in the cases
    `computer-plan7-m00` and `computer-q65-m00`, pair `nq -> op30`; both reasons
    occur.
-3. `grep -c kImplemented` over `statusOf`: 14 steps.
+3. `statusOf` returns `kImplemented` for all 15 steps.
 3a. Offsets added in P12 (principle: named fields, no offsets into opaque
    arrays): `git diff 29d8877 HEAD -- $PORT/game $PORT/frontend $PORT/model
    | grep -E '^\+.*(k[A-Za-z]+Offset|_opaque\[|pad_[0-9a-f]+\[|metadata\[)'`.
@@ -1368,6 +1486,7 @@ of Cargoliner and Explorer flights (P12 T19)`.
 * `settle_capture.py`, `launch_capture.py` and `embed_data.py` run twice change nothing.
 * `q_flight_launch` passes: the port's launch quarters, fuel and trapped
   result match every `flight-launch.tsv` row or the row says why not.
+* `q_shuttle_schedule` matches every case of `shuttle-schedule.tsv` (T23).
 * `q_seed_roots` passes for all 7 missions; `q_technology_spread` covers both
   modes of the growth spread; the seed and the option have a widget.
 * Three new KB notes and `computer-plans.tsv`, each answer with a command.
@@ -1436,12 +1555,19 @@ Decisions (all made by the user, 2026-12-21):
   checks and suite run in the clean worktree `../p12-wt/suite`, never in the main tree.
   Commits of the other session on this branch are legitimate: never rewritten; stop only
   if they conflict with a task or break a check.
+* **D13 (Q5 a). Decided (user, 2026-12-22).** Wave 5 batch A is committed as one joined commit
+  with the files its tasks did not list (`SettlementMapping.cpp`, `Settlement.cpp`) and the
+  coordinator's two follow-ups (`eos_flow_check.cpp`, `Events.hpp`).
+* **D14 (Q6 a). Decided (user, 2026-12-22).** The port creates shuttle flights as the
+  original does (op 67), when a player first opens the Shuttles tab in a quarter, also in the first
+  quarter instead of the fixed 8 (T23). Known consequence: flights and the random stream depend
+  on who opens the tab; the KB says so.
 * **Q1 a, Q2 a (user, 2026-12-21).** T5, T7 and T19 capture by probe print
   (3.3); T20 ports Search Life's re-roll before T8.
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after wave 5 batch A ran (T13, T14, T15): only T13's step 12 is merged; stopped: Q5, Q6.
+Updated 2026-12-22, after Q5 a and Q6 a were answered (D13, D14; T23 added).
 
 Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e, suite `Success!`;
 wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
@@ -1451,11 +1577,11 @@ T8 (78d7625) and T22 (63e7fbf) merged; in the clean worktree at 63e7fbf `run-che
 suite `Success!`. Wave 4 (T12) merged at 7f2beee, `run-checks.sh` 9 passed (new name `replay`), suite `Success!`.
 The user's graphics commits 1b94934 (tested with wave 4) and d799604 (after it, not yet in a suite run) are legitimate (D12).
 Wave 5 batch A: T13's step 12 merged at 2a51c3c; in the clean worktree at that tip (first run with the graphics
-commits d799604 and 81e2e40) `run-checks.sh` 9 passed, suite `Success!`. The rest of the batch waits for Q5: it is joined and
+commits d799604 and 81e2e40) `run-checks.sh` 9 passed, suite `Success!`. The rest of the batch is joined and
 tested in `$WORK/wave5a.patch` (`run-checks.sh` 9 passed; suite not run on it).
-Next: Q5 yes: check `git status`, apply `$WORK/wave5a.patch` with `git apply --index`, commit (`eos port: settlement
+Next: check `git status`, apply `$WORK/wave5a.patch` with `git apply --index`, commit (`eos port: settlement
 steps 3, 4, 6, 14 and 15; observed flight values (P12 T13, T14, T15)`), `$WORK/suite.sh wave5a`, remove the worktrees t13, t14,
-t15, trial. Q6: write the new task into the plan if chosen. Then batch B: `$WORK/launch.sh 16 17`.
+t15, trial. Then batch B: `$WORK/launch.sh 16 17`; then batch C: `$WORK/launch.sh 23` (alone: it edits `Turn.cpp` like T16); then T18.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1477,7 +1603,7 @@ t15, trial. Q6: write the new task into the plan if chosen. Then batch B: `$WORK
 | T13 | step 12 merged; step 6 waits for Q5 | 2a51c3c | Step 6 needed two lines in `SettlementMapping.cpp` (carry `charge_last_quarter`), a file the task did not list, so it stopped. No `kept` row. Diff read against `settlement-detail.md` 3.3, 3.4 by the coordinator. Upkeep runs for every player slot |
 | T14 | done, waits for Q5 | 860364a on p12-t14 | 186 rows removed, none kept. Combined step split: 15 steps. `flight-launch.tsv` 8 of 8 matched without a change. The delivery reads only the head of the list, so flights must stay sorted by launch quarter |
 | T15 | done, waits for Q5 | 84ccb4f on p12-t15 | 54 rows removed, none kept. `q_mission_points`: 139 entries paid once, 4 never pay (class 0 or 1). The plan did not make it run `flow`, which failed in the joined tree (its unit case had nothing for step 4): fixed there with one Earth entry |
-| T16-T18 | not started | - | Facts files ready for all |
+| T16-T18, T23 | not started | - | Facts files ready for all |
 
 Worktrees: `../p12-wt/suite` (D12, keep; detached at the last tested tip). Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
@@ -1488,40 +1614,3 @@ conflict), `$WORK/suite.sh <name>` (full build, port checks, suite in the clean 
 `$WORK/t5/` (T5's test probes), `$WORK/wave5a.patch` (made by the coordinator from p12-t14, p12-t15 and T13's
 uncommitted step 6, on 2a51c3c), worktrees `../p12-wt/{t13,t14,t15,trial}` (`trial` holds the patch staged and built; t13 holds
 the uncommitted step 6). At most 3 subagents at once.
-
-### Q5: May wave 5 batch A be committed with files its tasks did not list?
-What happened: all three tasks match the original in every replay case, but each needed a P12 port file that its
-**Commit:** line does not name. T13: `game/SettlementMapping.cpp` (2 lines: `charge_last_quarter` in and out). T14: the same file (5
-lines: `cargo_needed` and `crew` of module 36 in). T15: `game/settlement/Settlement.cpp` (1 line: passes the random
-source to step 4). The coordinator added two follow-ups when joining them: `checks/eos_flow_check.cpp` (one Earth entry in the unit
-case, 5 lines, so that step 4 has something to pay; no assertion changed) and `game/events/Events.hpp` (a stale two-line
-comment removed).
-Evidence: section 3.7 already makes `SettlementMapping.cpp` the place that fills and writes back every `SettlementState` field; the
-task lists missed it. `$WORK/wave5a.patch`; `$WORK/wave5a-trial.log` (the run before the fixture fix: 8 passed, `flow` failed).
-After it: 9 passed; replay 13 cases, 212 pairs, 175 match, 1,218 known (all T17), 456 skip, 0 mismatch; all 15 steps implemented. No
-file in the patch has uncommitted changes in the main tree.
-Options: a) Commit the patch as it is. Steps 3, 4, 6, 14 and 15 go live and batch B can start. b) Do not commit those files: step 6 cannot
-keep last quarter's charge and step 3 cannot complete colonies, so 45 rows of T13 and part of T14's stay as differences,
-and the exit criteria (every step implemented, only `kept` rows) cannot be met; T14 and T15 must be reworked.
-Recommendation: a).
-Answer:
-
-### Q6: The port never makes new shuttle flights after the first 8. Add a task?
-What happened: found while checking T14; not in `port-gaps.md` and not in this plan. The port creates flights only at the
-start of a game: 6, 1 and 1 for the next three quarters. After those have flown, the Shuttles tab is empty for the rest of the game,
-and modules can only be bought directly.
-Evidence: `game/Setup.cpp` `initializeFlights` holds the only `vehicles.push_back` in `game/` and `state/`. In the original
-(`activities.md` R7, R9), the first time a player opens the shuttle screen in a quarter q, op 67 adds (q>>2)+3 flights for q+1 (6 if
-q = 1), (q>>2)+1 for q+2 and (q>>3)+1 for q+3, with a random shuttle type; from quarter 2 on, 20% are already filled by outside
-users (NASA, ESA, DoD, Sat). Code: `$E4D8-$E51B` (type 2 marks the visit; read by the coordinator with `view.py dis --image
-/home/ubuntu/eos/p6-work/work/I321771a4 --from E4C7 --to E530`), and `$E172-$E17A` in op 60 sets 2 back to 1 every
-quarter. Read from code only, no emulator run.
-Options: a) New task T23 in P12 (sonnet, after T14 is merged, with batch B): port op 67 as in the original, run when a player first opens the
-Shuttles tab in a quarter, also in the first quarter instead of the fixed 8; captured against the original first. Consequence: as in the
-original, how many flights exist depends on who opened the tab, and opening it uses random numbers, so two games with the same seed differ if
-the tabs were opened differently. b) The same task, but the flights are made at the start of each human player's turn. Consequence: the
-count no longer depends on opening a tab and a seed replays more simply; a deliberate difference to record, and always as many flights as
-when every player looks. c) Only a `port-gaps.md` row (T18), port it in a later phase. Consequence: shuttles stay unusable from
-about the fourth quarter on, and the exit criterion "no row blocked or placeholder" needs an exception.
-Recommendation: a), because the port's default is the original's rule and shuttles are a main part of the game.
-Answer:
