@@ -19,19 +19,19 @@ struct ResearchRow {
   std::size_t count{};
   eos::model::Megacredits opCostEach{}; // the module's operating cost now
   // Modules in research x operating cost (the cost the next settlement charges,
-  // turn.md 4.3 step 12; a sponsored technology refunds it, which is not read here).
+  // turn.md 4.3 step 12). Not lowered when `sponsored`, though the settlement refunds it.
   eos::model::Megacredits totalOp{};
   // Enhancements and Breakthroughs rolled by the last settlement (+$156+2m, +$17E+2m;
   // turn.md 4.3 step 9, activities.md R12 `$84`, `$86`). Always set; optional only for
-  // the screen's "--" convention. The sponsor flag (technology byte +$2D, op 59) is
-  // assigned by settlement step 11 (turn.md 4.3 step 11), but this query does not read it
-  // yet, so the Research table shows "--".
+  // the screen's "--" convention.
   std::optional<std::uint16_t> enhancements;
   std::optional<std::uint16_t> breakthroughs;
   // The research goal of the player for the type: 1 Enhancements, 2 Breakthroughs
   // (activities.md R12, stored at +$1B8 + m - 9).
   std::uint8_t goal{};
-  std::optional<bool> sponsored;
+  // The player sponsors a technology linked to the type (op 59, activities.md R13): the
+  // settlement refunds the operating cost of the modules in research.
+  bool sponsored{};
 };
 
 // Exactly one row per id of commerceModuleTypes, in that order.

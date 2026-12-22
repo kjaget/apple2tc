@@ -252,6 +252,29 @@ int main() {
     EOS_REQUIRE(brkMin.x > enhMax.x && enhMin.x > nameMax.x);
   }
 
+  // Sponsored: "No" in every row at the start; "Yes" once the player sponsors a technology
+  // linked to the type; another player's sponsor does not count.
+  {
+    Fixture f(720);
+    f.frame();
+    EOS_REQUIRE(f.headless.drawn("No") && !f.headless.drawn("Yes"));
+    f.edit([](auto &state) { state.technologies[0].const_64 = 1; });
+    f.frame();
+    EOS_REQUIRE(!f.headless.drawn("Yes"));
+    f.edit([](auto &state) { state.technologies[0].const_64 = 0; });
+    f.frame();
+    EOS_REQUIRE(f.headless.drawn("Yes") && f.headless.drawn("No"));
+    ImVec2 yesMin, yesMax, nameMin, nameMax;
+    EOS_REQUIRE(f.headless.bounds("Yes", yesMin, yesMax));
+    bool besideSponsored = false;
+    for (const auto &row : q::researchRows(f.game(), 0)) {
+      EOS_REQUIRE(f.headless.bounds(row.name, nameMin, nameMax));
+      if (yesMin.y >= nameMin.y && yesMin.y < nameMax.y)
+        besideSponsored = row.sponsored;
+    }
+    EOS_REQUIRE(besideSponsored);
+  }
+
   // Energy Platform: eleven rows.
   {
     Fixture f(720);

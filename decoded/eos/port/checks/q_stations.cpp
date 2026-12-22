@@ -326,6 +326,21 @@ void check_commerce_and_research() {
   EOS_REQUIRE(q::researchRows(game, 0)[1].id == 10);
   EOS_REQUIRE(q::commerceModuleTypes(game, 1) == start);
 
+  // A sponsor (op 59, activities.md R13) covers every type linked to its technology, for
+  // that player only.
+  edit(controller, [](auto &state) { state.technologies[0].const_64 = 0; });
+  const auto linked = game.state().technologies[0].ids_opaque;
+  std::size_t sponsored = 0;
+  for (const auto &row : q::researchRows(game, 0)) {
+    const bool expected = std::find(linked.begin(), linked.end(), row.id) != linked.end();
+    EOS_REQUIRE(row.sponsored == expected);
+    sponsored += expected ? 1 : 0;
+  }
+  EOS_REQUIRE(sponsored > 0 && sponsored < 11);
+  for (const auto &row : q::researchRows(game, 1))
+    EOS_REQUIRE(!row.sponsored);
+  edit(controller, [](auto &state) { state.technologies[0].const_64 = 100; });
+
   // Transport letter B opens the SpaceTug (23).
   edit(controller, [](auto &state) { state.technologies[12].level_letter_opaque[0] = 'B'; });
   auto with_tug = energy;

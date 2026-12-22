@@ -1676,4 +1676,4 @@ Evidence: `game/queries/Research.hpp` (comment at `enhancements`), `frontend/scr
 Options: a) A small task: the query reads the sponsor of the technologies linked to the module type, the column shows Yes or No;
 a check covers both. b) Leave it: the column stays "--" for the whole game. c) Remove the column: the player learns of sponsors only from the news.
 Recommendation: a).
-Answer:
+Answer: a). Done after the phase closed, outside a coordinator run.

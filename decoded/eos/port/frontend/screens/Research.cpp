@@ -147,10 +147,7 @@ void drawResearchTable(
       ImGui::TableSetColumnIndex(6);
       drawGoal(ui.player, row, playerTurn, out);
       ImGui::TableSetColumnIndex(7);
-      if (row.sponsored)
-        ImGui::TextUnformatted(*row.sponsored ? "Yes" : "No");
-      else
-        imgui::notPorted("");
+      imgui::text(row.sponsored ? "Yes" : "No");
       imgui::markTableRow(row.name, focus.hasModule(row.id));
     }
   }
