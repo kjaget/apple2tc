@@ -40,11 +40,14 @@ LastQuarterFigures lastQuarter(const eos::state::GameState &state, std::size_t p
   std::int64_t expenses = 0;
   for (std::size_t m = kFirstFigureModule; m <= kLastFigureModule; ++m) {
     const std::int64_t owned = record.module_count_prev[m];
-    const std::int64_t research = record.research_count_prev(m);
+    const std::int64_t research =
+        record.research_count_prev[m - eos::model::Player::kFirstCommerceType];
     const std::int64_t count = std::max<std::int64_t>(owned - research, 0);
-    const auto expect = money(count * record.charge_last_quarter(m).ticks());
-    const auto receive =
-        money(static_cast<std::int64_t>(expect.ticks()) * record.use_percent(m) / 100);
+    const auto expect = money(
+        count * record.charge_last_quarter[m - eos::model::Player::kFirstCommerceType].ticks());
+    const auto receive = money(
+        static_cast<std::int64_t>(expect.ticks()) *
+        record.use_percent[m - eos::model::Player::kFirstCommerceType] / 100);
     const auto totalOp = money(count * state.module_definitions[m].operating_cost_copy.ticks());
     result.modules[m - kFirstFigureModule] = {expect, receive, totalOp, receive - totalOp};
     expected += expect.ticks();
@@ -57,7 +60,7 @@ LastQuarterFigures lastQuarter(const eos::state::GameState &state, std::size_t p
     // Differs from the original on purpose (LastQuarter.hpp): it takes the research count of
     // now, so its refund can exceed the cost (kb/notes/finance.md 4.5).
     if (isSponsored(state, player, m))
-      expenses -= record.research_count_prev(m) * cost;
+      expenses -= record.research_count_prev[m - eos::model::Player::kFirstCommerceType] * cost;
   }
   result.expected = money(expected);
   result.actual = money(actual);
@@ -66,9 +69,9 @@ LastQuarterFigures lastQuarter(const eos::state::GameState &state, std::size_t p
   result.thisQuarterCash =
       money(static_cast<std::int64_t>(record.last_quarter_cash.ticks()) + result.profit.ticks());
   result.loanLimit = loan_limit_for(result.profit);
-  result.loanRoom = available_loan_room(result.loanLimit, record.loans());
+  result.loanRoom = available_loan_room(result.loanLimit, record.loans);
   result.totalCash = money(
-      static_cast<std::int64_t>(record.cash.ticks()) + record.savings().ticks() +
+      static_cast<std::int64_t>(record.cash.ticks()) + record.savings.ticks() +
       result.loanRoom.ticks());
   return result;
 }

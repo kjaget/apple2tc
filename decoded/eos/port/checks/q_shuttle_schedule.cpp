@@ -106,7 +106,7 @@ std::size_t replay(Case &c, std::size_t &flightsMade) {
   for (std::size_t p = 0; p < 4; ++p) {
     auto &player = state.players[p];
     names[p] = player.name;
-    const auto type = player.type();
+    const auto type = player.type;
     const auto kind = type == PlayerType::kEmpty ? PlayerKind::kEmpty
         : type == PlayerType::kComputer          ? PlayerKind::kComputer
                                                  : PlayerKind::kHuman;
@@ -120,7 +120,7 @@ std::size_t replay(Case &c, std::size_t &flightsMade) {
 
   const std::size_t current = c.before[kPlayerIndex];
   const auto unchanged = controller.save().blob;
-  const bool first = state.players[current].type() == PlayerType::kHuman;
+  const bool first = state.players[current].type == PlayerType::kHuman;
   const auto flightsBefore = controller.game().state().vehicles.size();
   EOS_REQUIRE(controller.process(Command{OpenShuttles{current}}).allowed == first);
   if (!first)

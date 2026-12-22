@@ -14,8 +14,8 @@ std::vector<Standing> standings(const Game &game) {
     row.name = setups[p].name;
     row.colour = setups[p].color;
     row.kind = setups[p].kind;
-    row.tech = record.tech_points();
-    row.mission = record.mission_points();
+    row.tech = record.tech_points;
+    row.mission = record.mission_points;
     row.total = static_cast<std::uint32_t>(row.tech) + row.mission;
     row.winner = ((game.winnerBits() >> (2U * p)) & 0x03U) != 0; // 2 bits per player
     rows.push_back(std::move(row));

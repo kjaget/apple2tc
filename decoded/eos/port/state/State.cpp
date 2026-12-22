@@ -2,7 +2,6 @@
 
 #include "../data/generated/records.hpp"
 
-#include <algorithm>
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
@@ -25,6 +24,32 @@ std::array<eos::model::Megacredits, 20> decode_money_array(
 }
 
 constexpr std::size_t kMaxDynamicRecords = 4096;
+
+// The player record's bytes +$1A..+$1B7 as the disk holds them, big-endian; offsets are
+// the record offset minus $1A (kb/structs.tsv rows of `player`).
+void decode_player_fields(const std::array<std::uint8_t, 414> &bytes, eos::model::Player &player) {
+  using eos::model::detail::read_be16;
+  using eos::model::detail::read_be32;
+  const auto money = [&](std::size_t at) {
+    return eos::model::Megacredits::from_ticks_unchecked(read_be32(bytes, at));
+  };
+  const auto words = [&](std::size_t at, auto &table) {
+    for (std::size_t i = 0; i < table.size(); ++i)
+      table[i] = read_be16(bytes, at + 2 * i);
+  };
+  player.savings = money(0x1A - 0x1A);
+  player.loans = money(0x1E - 0x1A);
+  player.tech_points = read_be16(bytes, 0x22 - 0x1A);
+  player.mission_points = read_be16(bytes, 0x24 - 0x1A);
+  player.type = static_cast<eos::model::PlayerType>(bytes[0x26 - 0x1A]);
+  words(0x28 - 0x1A, player.module_count);
+  words(0x78 - 0x1A, player.module_count_prev);
+  words(0xC8 - 0x1A, player.ready_stock);
+  words(0x118 - 0x1A, player.research_count);
+  words(0x140 - 0x1A, player.research_count_prev);
+  words(0x168 - 0x1A, player.enhancements);
+  words(0x190 - 0x1A, player.breakthroughs);
+}
 
 }  // namespace
 
@@ -208,26 +233,16 @@ GameState game_state_from_record(std::size_t mission_index) {
   }
   for (std::size_t i = 0; i < state.players.size(); ++i) {
     const auto &player = source.players[i];
-    // The record bytes +$1A..+$1B7 hold module_count_prev (big-endian) at +$78.
-    std::array<std::uint8_t, 94> pad_1a{};
-    std::array<std::uint16_t, 40> module_count_prev{};
-    std::array<std::uint8_t, 240> pad_c8{};
-    std::copy_n(player.pad_1a.begin(), pad_1a.size(), pad_1a.begin());
-    for (std::size_t m = 0; m < module_count_prev.size(); ++m)
-      module_count_prev[m] = eos::model::detail::read_be16(player.pad_1a, pad_1a.size() + 2 * m);
-    std::copy_n(player.pad_1a.end() - pad_c8.size(), pad_c8.size(), pad_c8.begin());
-    state.players[i] = {
-        eos::model::PlayerId(static_cast<std::uint8_t>(i)),
-        decode_name(player.name),
-        eos::model::Megacredits::from_ticks_unchecked(player.cash_ticks),
-        eos::model::Megacredits::from_ticks_unchecked(player.value_18_ticks),
-        pad_1a,
-        module_count_prev,
-        pad_c8,
-        player.flags_1b8,
-        player.pad_1cc,
-        decode_money_array(player.charges_1_ticks),
-        decode_money_array(player.charges_2_ticks)};
+    auto &target = state.players[i];
+    target.id = eos::model::PlayerId(static_cast<std::uint8_t>(i));
+    target.name = decode_name(player.name);
+    target.cash = eos::model::Megacredits::from_ticks_unchecked(player.cash_ticks);
+    target.last_quarter_cash = eos::model::Megacredits::from_ticks_unchecked(player.value_18_ticks);
+    decode_player_fields(player.pad_1a, target);
+    target.research_goal = player.flags_1b8;
+    target.use_percent = player.pad_1cc;
+    target.charge = decode_money_array(player.charges_1_ticks);
+    target.charge_last_quarter = decode_money_array(player.charges_2_ticks);
   }
   state.quarter = 1;
   return state;

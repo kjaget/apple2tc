@@ -35,7 +35,7 @@ struct Fixture {
     eos::state::GameState state;
     EOS_REQUIRE(static_cast<bool>(eos::state::load(state, session.save().blob)));
     state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(100000);
-    state.players[0].set_loans(eos::model::Megacredits::from_ticks_unchecked(0));
+    state.players[0].loans = eos::model::Megacredits::from_ticks_unchecked(0);
     const auto saved = eos::state::save(state);
     EOS_REQUIRE(static_cast<bool>(saved));
     EOS_REQUIRE(session.load(saved.blob).accepted);

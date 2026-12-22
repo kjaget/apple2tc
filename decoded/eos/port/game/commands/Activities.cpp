@@ -56,7 +56,7 @@ CommandCheck Game::setCharge(const SetCharge &command) {
     if (command.amount.ticks() == 0)
       return refuse(kEnterAmount);
     auto &charge = state.players[command.player]
-                       .charges_1[command.module - eos::model::Player::kFirstCommerceType];
+                       .charge[command.module - eos::model::Player::kFirstCommerceType];
     const auto updated = activities::ActivityService{}.change_charge(
         charge, command.increase, command.amount.ticks());
     if (updated.ticks() == charge.ticks())
@@ -149,9 +149,9 @@ CommandCheck Game::launchProbe(const LaunchProbe &command) {
 CommandCheck Game::openShuttles(const OpenShuttles &command) {
   return commit(command.player, [&](GameState &state) {
     using eos::model::PlayerType;
-    if (!state.play.shuttles || state.players[command.player].type() != PlayerType::kHuman)
+    if (!state.play.shuttles || state.players[command.player].type != PlayerType::kHuman)
       return refused();
-    state.players[command.player].set_type(PlayerType::kHumanOpenedShuttles);
+    state.players[command.player].type = PlayerType::kHumanOpenedShuttles;
     activities::scheduleShuttleFlights(state);
     return CommandCheck{};
   });

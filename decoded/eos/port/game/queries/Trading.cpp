@@ -29,7 +29,7 @@ std::vector<std::size_t> tradableModules(const Game &game, std::size_t player) {
     return result;
   const auto &record = game.state().players[player];
   for (std::size_t m = 0; m < game.state().module_definitions.size(); ++m) {
-    if (record.ready_stock(m) > 0)
+    if (record.ready_stock[m] > 0)
       result.push_back(m);
   }
   return result;

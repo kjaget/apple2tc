@@ -130,7 +130,7 @@ void check_standings_and_trading() {
   EOS_REQUIRE(q::tradePartners(game, 1) == std::vector<std::size_t>{0});
   EOS_REQUIRE(q::tradePartners(game, 2).empty());
   for (const auto module : q::tradableModules(game, 0))
-    EOS_REQUIRE(game.state().players[0].ready_stock(module) > 0);
+    EOS_REQUIRE(game.state().players[0].ready_stock[module] > 0);
   EOS_REQUIRE(q::readyStock(game, 0).size() == q::tradableModules(game, 0).size());
   for (const auto &tech : q::tradableTechnologies(game, 0, 1))
     EOS_REQUIRE(tech.partner.lower_than(tech.offered));

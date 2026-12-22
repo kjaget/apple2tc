@@ -23,26 +23,27 @@ void playersTo(const GameState &state, settlement::SettlementState &out) {
   for (std::size_t p = 0; p < out.players.size(); ++p) {
     const auto &source = state.players[p];
     auto &target = out.players[p];
-    target.account = {source.cash, source.savings(), source.loans()};
+    target.account = {source.cash, source.savings, source.loans};
     target.last_quarter_cash = source.last_quarter_cash;
-    target.tech_points = source.tech_points();
-    target.mission_points = source.mission_points();
-    target.player_type = eos::model::raw(source.type());
-    target.empty = source.type() == eos::model::PlayerType::kEmpty;
+    target.tech_points = source.tech_points;
+    target.mission_points = source.mission_points;
+    target.player_type = eos::model::raw(source.type);
+    target.empty = source.type == eos::model::PlayerType::kEmpty;
     target.research_goal = source.research_goal;
-    target.charge = source.charges_1;
-    target.charge_last_quarter = source.charges_2;
-    target.use_percent = source.pad_1cc;
+    target.charge = source.charge;
+    target.charge_last_quarter = source.charge_last_quarter;
+    target.use_percent = source.use_percent;
     for (std::size_t m = 0; m < target.module_count.size(); ++m) {
-      target.module_count[m] = source.module_count(m);
+      target.module_count[m] = source.module_count[m];
       target.module_count_prev[m] = source.module_count_prev[m];
-      target.ready_stock[m] = source.ready_stock(m);
+      target.ready_stock[m] = source.ready_stock[m];
       if (!Player::has_commerce_tables(m))
         continue;
-      target.research_count[m] = source.research_count(m);
-      target.research_count_prev[m] = source.research_count_prev(m);
-      target.enhancements[m] = source.enhancements(m);
-      target.breakthroughs[m] = source.breakthroughs(m);
+      const std::size_t c = m - Player::kFirstCommerceType;
+      target.research_count[m] = source.research_count[c];
+      target.research_count_prev[m] = source.research_count_prev[c];
+      target.enhancements[m] = source.enhancements[c];
+      target.breakthroughs[m] = source.breakthroughs[c];
     }
   }
 }
@@ -52,27 +53,26 @@ void playersFrom(GameState &state, const settlement::SettlementState &in) {
     auto &target = state.players[p];
     const auto &source = in.players[p];
     target.cash = source.account.cash;
-    target.set_savings(source.account.savings);
-    target.set_loans(source.account.loans);
+    target.savings = source.account.savings;
+    target.loans = source.account.loans;
     target.last_quarter_cash = source.last_quarter_cash;
-    target.set_tech_points(source.tech_points);
-    target.set_mission_points(source.mission_points);
-    target.set_type(static_cast<eos::model::PlayerType>(source.player_type));
+    target.tech_points = source.tech_points;
+    target.mission_points = source.mission_points;
+    target.type = static_cast<eos::model::PlayerType>(source.player_type);
     target.research_goal = source.research_goal;
-    target.charges_2 = source.charge_last_quarter;
-    target.pad_1cc = source.use_percent;
+    target.charge_last_quarter = source.charge_last_quarter;
+    target.use_percent = source.use_percent;
     for (std::size_t m = 0; m < source.module_count.size(); ++m) {
-      target.set_module_count(m, source.module_count[m]);
+      target.module_count[m] = source.module_count[m];
       target.module_count_prev[m] = source.module_count_prev[m];
-      // Entries 31-39 share their bytes with research entries 0-8, which are not
-      // written below.
-      target.set_ready_stock(m, source.ready_stock[m]);
+      target.ready_stock[m] = source.ready_stock[m];
       if (!Player::has_commerce_tables(m))
         continue;
-      target.set_research_count(m, source.research_count[m]);
-      target.set_research_count_prev(m, source.research_count_prev[m]);
-      target.set_enhancements(m, source.enhancements[m]);
-      target.set_breakthroughs(m, source.breakthroughs[m]);
+      const std::size_t c = m - Player::kFirstCommerceType;
+      target.research_count[c] = source.research_count[m];
+      target.research_count_prev[c] = source.research_count_prev[m];
+      target.enhancements[c] = source.enhancements[m];
+      target.breakthroughs[c] = source.breakthroughs[m];
     }
   }
 }

@@ -54,7 +54,7 @@ Controller start(std::uint32_t cash_ticks) {
   EOS_REQUIRE(controller.process(Command{makeSetup()}));
   edit(controller, [&](auto &state) {
     state.players[0].cash = ticks(cash_ticks);
-    state.players[0].set_loans(ticks(0));
+    state.players[0].loans = ticks(0);
   });
   return controller;
 }
@@ -125,7 +125,7 @@ void check_permits_saved_and_settled() {
 void check_refusals() {
   { // loan
     auto controller = start(30000);
-    edit(controller, [](auto &state) { state.players[0].set_loans(ticks(100)); });
+    edit(controller, [](auto &state) { state.players[0].loans = ticks(100); });
     const auto offer = eos::game::queries::newStationOffer(controller.game(), 0);
     EOS_REQUIRE(!offer.loansClear && !offer.canOpen && !offer.reason.empty());
     const auto before = controller.save().blob;

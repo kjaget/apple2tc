@@ -38,13 +38,13 @@ void check_start_and_quarters() {
   EOS_REQUIRE(controller.process(Command{setup}));
   const auto &game = controller.game();
   EOS_REQUIRE(game.phase() == eos::game::Phase::kPlayerTurn);
-  EOS_REQUIRE(eos::model::raw(game.state().players[1].type()) == 0);
-  EOS_REQUIRE(eos::model::raw(game.state().players[3].type()) == 0);
-  EOS_REQUIRE(eos::model::raw(game.state().players[0].type()) != 0);
+  EOS_REQUIRE(eos::model::raw(game.state().players[1].type) == 0);
+  EOS_REQUIRE(eos::model::raw(game.state().players[3].type) == 0);
+  EOS_REQUIRE(eos::model::raw(game.state().players[0].type) != 0);
   EOS_REQUIRE(game.state().play.shuttles && game.state().play.sponsors && game.state().play.ads);
   for (int i = 0; i < 3; ++i) {
     EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
-    EOS_REQUIRE(eos::model::raw(game.state().players[1].type()) == 0);
+    EOS_REQUIRE(eos::model::raw(game.state().players[1].type) == 0);
   }
   // An empty slot takes no turn and is no trade partner.
   eos::game::TradeCash action;

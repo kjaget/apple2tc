@@ -104,7 +104,7 @@ Controller script() {
     state.quarter = 5; // the new stations start with a start quarter that is not 0
     for (std::size_t p = 0; p < 2; ++p) {
       state.players[p].cash = Megacredits::from_ticks_unchecked(10000000);
-      state.players[p].set_loans(Megacredits::from_ticks_unchecked(0));
+      state.players[p].loans = Megacredits::from_ticks_unchecked(0);
       state.play.station_permits[p] = 10;
     }
   });

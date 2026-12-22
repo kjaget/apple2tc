@@ -145,7 +145,7 @@ struct Fixture {
 
 void setCash(eos::state::GameState &state) {
   state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(200000);
-  state.players[0].set_loans(eos::model::Megacredits::from_ticks_unchecked(0));
+  state.players[0].loans = eos::model::Megacredits::from_ticks_unchecked(0);
 }
 
 eos::game::Command place(

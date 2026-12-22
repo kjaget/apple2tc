@@ -190,6 +190,22 @@ StateError read_money_array(
   return StateError::kNone;
 }
 
+template <std::size_t N>
+void write_words(Writer &writer, const std::array<std::uint16_t, N> &values) {
+  for (const auto value : values)
+    writer.u16(value);
+}
+
+template <std::size_t N>
+StateError read_words(Reader &reader, std::array<std::uint16_t, N> &values) {
+  for (auto &value : values) {
+    const auto error = reader.u16(value);
+    if (error != StateError::kNone)
+      return error;
+  }
+  return StateError::kNone;
+}
+
 void write_play(Writer &writer, const GameState &state) {
   writer.u8(state.play.version);
   writer.u8(state.play.mission);
@@ -343,14 +359,22 @@ void write_state(Writer &writer, const GameState &state) {
     writer.bytes(player.name.bytes);
     writer.money(player.cash);
     writer.money(player.last_quarter_cash);
-    writer.bytes(player.pad_1a);
-    for (const auto count : player.module_count_prev)
-      writer.u16(count);
-    writer.bytes(player.pad_c8);
+    writer.money(player.savings);
+    writer.money(player.loans);
+    writer.u16(player.tech_points);
+    writer.u16(player.mission_points);
+    writer.u8(eos::model::raw(player.type));
+    write_words(writer, player.module_count);
+    write_words(writer, player.module_count_prev);
+    write_words(writer, player.ready_stock);
+    write_words(writer, player.research_count);
+    write_words(writer, player.research_count_prev);
+    write_words(writer, player.enhancements);
+    write_words(writer, player.breakthroughs);
     writer.bytes(player.research_goal);
-    writer.bytes(player.pad_1cc); // use percentage of last quarter
-    write_money_array(writer, player.charges_1);
-    write_money_array(writer, player.charges_2); // charge of last quarter
+    writer.bytes(player.use_percent);
+    write_money_array(writer, player.charge);
+    write_money_array(writer, player.charge_last_quarter);
   }
   writer.u32(static_cast<std::uint32_t>(state.stations.size()));
   for (const auto &station : state.stations) {
@@ -440,14 +464,24 @@ StateError read_state(Reader &reader, GameState &state) {
     EOS_READ(reader.bytes(player.name.bytes));
     EOS_READ(reader.money(player.cash));
     EOS_READ(reader.money(player.last_quarter_cash));
-    EOS_READ(reader.bytes(player.pad_1a));
-    for (auto &module_count : player.module_count_prev)
-      EOS_READ(reader.u16(module_count));
-    EOS_READ(reader.bytes(player.pad_c8));
+    EOS_READ(reader.money(player.savings));
+    EOS_READ(reader.money(player.loans));
+    EOS_READ(reader.u16(player.tech_points));
+    EOS_READ(reader.u16(player.mission_points));
+    std::uint8_t type{};
+    EOS_READ(reader.u8(type));
+    player.type = static_cast<eos::model::PlayerType>(type);
+    EOS_READ(read_words(reader, player.module_count));
+    EOS_READ(read_words(reader, player.module_count_prev));
+    EOS_READ(read_words(reader, player.ready_stock));
+    EOS_READ(read_words(reader, player.research_count));
+    EOS_READ(read_words(reader, player.research_count_prev));
+    EOS_READ(read_words(reader, player.enhancements));
+    EOS_READ(read_words(reader, player.breakthroughs));
     EOS_READ(reader.bytes(player.research_goal));
-    EOS_READ(reader.bytes(player.pad_1cc));
-    EOS_READ(read_money_array(reader, player.charges_1));
-    EOS_READ(read_money_array(reader, player.charges_2));
+    EOS_READ(reader.bytes(player.use_percent));
+    EOS_READ(read_money_array(reader, player.charge));
+    EOS_READ(read_money_array(reader, player.charge_last_quarter));
   }
   std::size_t count{};
   EOS_READ(reader.count(count));

@@ -141,13 +141,22 @@ void compare(const GameState &a, const GameState &b) {
     FIELD(name.bytes);
     FIELD(cash);
     FIELD(last_quarter_cash);
-    FIELD(pad_1a);
+    FIELD(savings);
+    FIELD(loans);
+    FIELD(tech_points);
+    FIELD(mission_points);
+    FIELD(type);
+    FIELD(module_count);
     FIELD(module_count_prev);
-    FIELD(pad_c8);
+    FIELD(ready_stock);
+    FIELD(research_count);
+    FIELD(research_count_prev);
+    FIELD(enhancements);
+    FIELD(breakthroughs);
     FIELD(research_goal);
-    FIELD(pad_1cc);
-    FIELD(charges_1);
-    FIELD(charges_2);
+    FIELD(use_percent);
+    FIELD(charge);
+    FIELD(charge_last_quarter);
   }
   if (a.stations.size() != b.stations.size())
     differ("stations.size");
@@ -353,9 +362,9 @@ int main() {
   const auto &ann = controller.game().state().players[0];
   bool used = false;
   for (std::size_t m = 9; m <= 28; ++m)
-    used = used || ann.use_percent(m) != 0;
+    used = used || ann.use_percent[m - eos::model::Player::kFirstCommerceType] != 0;
   EOS_REQUIRE(used);
-  EOS_REQUIRE(ann.charge_last_quarter(9).ticks() != 0);
+  EOS_REQUIRE(ann.charge_last_quarter[0].ticks() != 0);
 
   const auto saved = controller.save();
   EOS_REQUIRE(static_cast<bool>(saved));

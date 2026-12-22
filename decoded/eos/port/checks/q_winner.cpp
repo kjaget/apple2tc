@@ -48,8 +48,8 @@ void checkLeader(std::size_t players, std::size_t leader) {
   app::GameSession session;
   start(session, 1, players);
   auto state = savedState(session);
-  state.players[leader].set_tech_points(60000);
-  state.players[leader].set_mission_points(60000);
+  state.players[leader].tech_points = 60000;
+  state.players[leader].mission_points = 60000;
   runQuarter(session, state);
 
   EOS_REQUIRE(session.game().phase() == game::Phase::kMissionEnd);

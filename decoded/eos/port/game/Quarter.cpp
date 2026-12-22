@@ -47,7 +47,7 @@ CommandCheck Game::nextQuarter() {
     if (candidate.state_.play.kinds[p] == static_cast<std::uint8_t>(PlayerKind::kEmpty))
       continue; // score stays 0
     scores[p] = {
-        candidate.state_.players[p].tech_points(), candidate.state_.players[p].mission_points()};
+        candidate.state_.players[p].tech_points, candidate.state_.players[p].mission_points};
     best = std::max(best, scores[p].total());
   }
   const auto &mission = candidate.state_.mission;

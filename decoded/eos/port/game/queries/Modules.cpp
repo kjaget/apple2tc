@@ -104,7 +104,7 @@ std::vector<ModuleInfo> catalogue(const Game &game, std::size_t player) {
     info.galleyGym = definition.galley_gym;
     info.power = definition.power;
     info.tons = definition.mass;
-    info.readyStock = record.ready_stock(m);
+    info.readyStock = record.ready_stock[m];
     result.push_back(std::move(info));
   }
   return result;

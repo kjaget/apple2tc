@@ -125,11 +125,12 @@ bool updateCounts(GameState &state) {
   }
   for (std::size_t p = 0; p < constants::kPlayerCount; ++p) {
     for (std::size_t m = 0; m < constants::kModuleTypeCount; ++m) {
-      state.players[p].set_module_count(m, counts[p][m]);
+      state.players[p].module_count[m] = counts[p][m];
       // The research table holds the commerce types only; its other indexes alias the
       // ready stock and the last-quarter research table (Player::kResearchCountOffset).
       if (Player::has_commerce_tables(m))
-        state.players[p].set_research_count(m, research[p][m]);
+        state.players[p].research_count[m - eos::model::Player::kFirstCommerceType] =
+            research[p][m];
     }
   }
   return true;
@@ -235,7 +236,7 @@ CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
   command.use_ready_stock = action.fromReadyStock;
   const auto &player = state_.players[action.player];
   const auto result = construction::ConstructionService{}.place(
-      station, {player.cash, player.ready_stock(action.module)}, command);
+      station, {player.cash, player.ready_stock[action.module]}, command);
   switch (result.error) {
   case ConstructionError::kNone:
     return {};
@@ -272,11 +273,11 @@ CommandCheck Game::placeModule(const PlaceModule &command) {
           auto &player = state.players[command.player];
           construction::ConstructionService service;
           const auto result =
-              service.place(station, {player.cash, player.ready_stock(command.module)}, request);
+              service.place(station, {player.cash, player.ready_stock[command.module]}, request);
           if (!result)
             return false;
           player.cash = result.cash;
-          player.set_ready_stock(command.module, result.ready_stock);
+          player.ready_stock[command.module] = result.ready_stock;
           // Op 41 places the module Inactive and op 47 ("Use for:") then sets the use the
           // player picks; a refused activation (op 48, "Did not activate..") leaves it
           // placed and Inactive (construction.md R2, R4; scenes-construction.md 47-48).

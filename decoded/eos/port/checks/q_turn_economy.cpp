@@ -140,7 +140,7 @@ void check_research_output() {
         state.technologies[t].level_progress(0);
   };
   const int levelBefore = level();
-  const auto techBefore = state.players[0].tech_points();
+  const auto techBefore = state.players[0].tech_points;
   std::uint32_t produced = 0;
   for (int quarter = 0; quarter < 4; ++quarter) {
     EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
@@ -148,15 +148,18 @@ void check_research_output() {
     EOS_REQUIRE(row.enhancements && row.breakthroughs);
     // Each module rolls at most one result (turn.md 4.3 step 9).
     EOS_REQUIRE(*row.enhancements + *row.breakthroughs <= inResearch);
-    EOS_REQUIRE(state.players[0].research_count_prev(kSolarCollector) == inResearch);
+    EOS_REQUIRE(
+        state.players[0]
+            .research_count_prev[kSolarCollector - eos::model::Player::kFirstCommerceType] ==
+        inResearch);
     produced += *row.enhancements + *row.breakthroughs;
     std::cout << "quarter " << int(state.quarter) << ": enh " << *row.enhancements << " brk "
               << *row.breakthroughs << " level " << level() << " tech "
-              << state.players[0].tech_points() << '\n';
+              << state.players[0].tech_points << '\n';
   }
   EOS_REQUIRE(produced > 0);
   EOS_REQUIRE(level() > levelBefore);
-  EOS_REQUIRE(state.players[0].tech_points() > techBefore);
+  EOS_REQUIRE(state.players[0].tech_points > techBefore);
   // The Research screen's activity grid reads the same level.
   const auto activities = q::activities(controller.game(), 0);
   EOS_REQUIRE((activities[t].levelLetter - 'A') * 100 + activities[t].levelProgress == level());
@@ -182,8 +185,12 @@ void playSeparateCounts(
     EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
     const auto row = solarRow(controller); // a copy: the next call replaces the rows
     const auto &record = controller.game().state().players[0];
-    EOS_REQUIRE(*row.enhancements == record.enhancements(kSolarCollector));
-    EOS_REQUIRE(*row.breakthroughs == record.breakthroughs(kSolarCollector));
+    EOS_REQUIRE(
+        *row.enhancements ==
+        record.enhancements[kSolarCollector - eos::model::Player::kFirstCommerceType]);
+    EOS_REQUIRE(
+        *row.breakthroughs ==
+        record.breakthroughs[kSolarCollector - eos::model::Player::kFirstCommerceType]);
     enhancements += *row.enhancements;
     breakthroughs += *row.breakthroughs;
     differed = differed || *row.enhancements != *row.breakthroughs;
@@ -341,12 +348,12 @@ void check_commerce_income() {
   EOS_REQUIRE(placed > 0);
   const auto &player = controller.game().state().players[0];
   const auto before = player.cash.ticks();
-  const auto savings = player.savings().ticks();
-  const auto loans = player.loans().ticks();
+  const auto savings = player.savings.ticks();
+  const auto loans = player.loans.ticks();
   EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
   std::cout << "cash " << before << " -> " << player.cash.ticks() << " (savings " << savings
-            << " -> " << player.savings().ticks() << ", loans " << loans << " -> "
-            << player.loans().ticks() << ")\n";
+            << " -> " << player.savings.ticks() << ", loans " << loans << " -> "
+            << player.loans.ticks() << ")\n";
   EOS_REQUIRE(player.cash.ticks() > before);
 }
 

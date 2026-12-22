@@ -53,7 +53,7 @@ Controller start() {
   EOS_REQUIRE(controller.process(Command{makeSetup()}));
   edit(controller, [](auto &state) {
     state.players[0].cash = ticks(100000);
-    state.players[0].set_loans(ticks(0));
+    state.players[0].loans = ticks(0);
   });
   return controller;
 }
@@ -182,11 +182,11 @@ void check_hospital() {
   refused(controller, ChooseClass{0, 0, 9}, "Cargo delivered: the class is fixed");
   refused(controller, MoveStation{0, 0, 1}, "Cargo delivered: the place is fixed");
   // From ready stock: no cash.
-  edit(controller, [](auto &state) { state.players[0].set_ready_stock(27, 2); });
+  edit(controller, [](auto &state) { state.players[0].ready_stock[27] = 2; });
   const auto before_stock = controller.game().state().players[0].cash;
   EOS_REQUIRE(controller.process(Command{Deliver{0, 0, 27, true}}));
   EOS_REQUIRE(controller.game().state().players[0].cash == before_stock);
-  EOS_REQUIRE(controller.game().state().players[0].ready_stock(27) == 1);
+  EOS_REQUIRE(controller.game().state().players[0].ready_stock[27] == 1);
   EOS_REQUIRE(station(controller, 0).delivery_counters[0] == 2);
   for (int i = 2; i < 11; ++i)
     EOS_REQUIRE(controller.process(Command{Deliver{0, 0, 27, false}}));
@@ -202,7 +202,7 @@ void check_hospital() {
     state.stations[0].complete = false;
     state.stations[0].delivery_counters[0] = 0;
     state.players[0].cash = ticks(500);
-    state.players[0].set_ready_stock(27, 0);
+    state.players[0].ready_stock[27] = 0;
   });
   refused(controller, Deliver{0, 0, 27, false}, "To buy, you need 60.0 COH 50.0");
   refused(controller, Deliver{0, 0, 27, true}, "No ready stock");

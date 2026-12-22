@@ -267,140 +267,55 @@ struct VehicleDefinition {
   std::uint8_t flight_counter{};
 };
 
-// Player record. The bytes of pad_1a start at record offset 0x1A ($F01A in the
-// player buffer) and those of pad_c8 at +$C8, after module_count_prev; every named
-// accessor below is an offset into one of the two. Evidence for each: kb/notes/setup.md section 3
-// (player fields), kb/notes/construction.md section 3 ($F028 counts, $F0C8 ready stock, $F106
-// research counts), kb/notes/finance.md section 3.
+// Player record. Evidence for each field: kb/structs.tsv rows of `player`, kb/notes/setup.md
+// section 3 (player fields), kb/notes/construction.md section 3 ($F028 counts, $F0C8 ready
+// stock, $F106 research counts), kb/notes/finance.md section 3.
 struct Player {
+  static constexpr std::size_t kModuleTypes = 40;
+  // The commerce module types m = 9..28. Their tables below hold 20 entries, entry
+  // m - kFirstCommerceType; index them only when has_commerce_tables(m).
+  static constexpr std::size_t kFirstCommerceType = 9;
+  static constexpr std::size_t kLastCommerceType = 28;
+  static constexpr std::size_t kCommerceTypes = kLastCommerceType - kFirstCommerceType + 1;
+  [[nodiscard]] static constexpr bool has_commerce_tables(std::size_t m) noexcept {
+    return m >= kFirstCommerceType && m <= kLastCommerceType;
+  }
+
   PlayerId id;
   NameRecord<18> name;
   Megacredits cash{}; // $F012
   Megacredits last_quarter_cash{}; // $F016, copied from cash at quarter settlement
-  std::array<std::uint8_t, 94> pad_1a{};
+  Megacredits savings{}; // $F01A
+  Megacredits loans{}; // $F01E
+  std::uint16_t tech_points{}; // $F022 (setup.md, hypothesis)
+  std::uint16_t mission_points{}; // $F024 (setup.md, hypothesis)
+  // $F026. A byte read from a loaded save may lie outside the named values.
+  PlayerType type{};
+  // Per module type m (0-39): modules not Inactive ($F028 + 2m).
+  std::array<std::uint16_t, kModuleTypes> module_count{};
   // Per module type: module_count as copied after the last upkeep ($F078 + 2m;
   // settlement-detail.md 3.4, static).
-  std::array<std::uint16_t, 40> module_count_prev{};
-  std::array<std::uint8_t, 240> pad_c8{};
-  // Research goal of the commerce types m = 9..28, entry m - 9 (+$1B8): 1 Enhancements,
-  // 2 Breakthroughs (activities.md section 3 F1B8 and R12, inferred).
-  std::array<std::uint8_t, 20> research_goal{};
-  std::array<std::uint8_t, 20> pad_1cc{};
-  std::array<Megacredits, 20> charges_1;
-  std::array<Megacredits, 20> charges_2;
-
-  // Offsets into pad_1a (record offset minus 0x1A).
-  static constexpr std::size_t kSavingsOffset = 0; // $F01A u32 tenth-mcr
-  static constexpr std::size_t kLoansOffset = 4; // $F01E u32 tenth-mcr
-  static constexpr std::size_t kTechPointsOffset = 8; // $F022 u16 (setup.md, hypothesis)
-  static constexpr std::size_t kMissionPointsOffset = 10; // $F024 u16 (setup.md, hypothesis)
-  static constexpr std::size_t kTypeOffset = 12; // $F026 player type
-  static constexpr std::size_t kModuleCountOffset = 14; // $F028 + 2m, 40 u16
-  // Offsets into pad_c8 (record offset minus 0xC8).
-  static constexpr std::size_t kReadyStockOffset = 0; // $F0C8 + 2m, 40 u16
-  static constexpr std::size_t kResearchCountOffset = 62; // $F106 + 2m, 40 u16
-
-  [[nodiscard]] Megacredits savings() const noexcept {
-    return Megacredits::from_ticks_unchecked(detail::read_be32(pad_1a, kSavingsOffset));
-  }
-  void set_savings(Megacredits value) noexcept {
-    detail::write_be32(pad_1a, kSavingsOffset, value.ticks());
-  }
-  [[nodiscard]] Megacredits loans() const noexcept {
-    return Megacredits::from_ticks_unchecked(detail::read_be32(pad_1a, kLoansOffset));
-  }
-  void set_loans(Megacredits value) noexcept {
-    detail::write_be32(pad_1a, kLoansOffset, value.ticks());
-  }
-  [[nodiscard]] std::uint16_t tech_points() const noexcept {
-    return detail::read_be16(pad_1a, kTechPointsOffset);
-  }
-  void set_tech_points(std::uint16_t value) noexcept {
-    detail::write_be16(pad_1a, kTechPointsOffset, value);
-  }
-  [[nodiscard]] std::uint16_t mission_points() const noexcept {
-    return detail::read_be16(pad_1a, kMissionPointsOffset);
-  }
-  void set_mission_points(std::uint16_t value) noexcept {
-    detail::write_be16(pad_1a, kMissionPointsOffset, value);
-  }
-  // A byte read from a loaded save may lie outside the named values.
-  [[nodiscard]] PlayerType type() const noexcept {
-    return static_cast<PlayerType>(pad_1a[kTypeOffset]);
-  }
-  void set_type(PlayerType value) noexcept {
-    pad_1a[kTypeOffset] = raw(value);
-  }
-  // Per module type m (0-39).
-  [[nodiscard]] std::uint16_t module_count(std::size_t m) const noexcept {
-    return detail::read_be16(pad_1a, kModuleCountOffset + 2 * m);
-  }
-  void set_module_count(std::size_t m, std::uint16_t value) noexcept {
-    detail::write_be16(pad_1a, kModuleCountOffset + 2 * m, value);
-  }
-  [[nodiscard]] std::uint16_t ready_stock(std::size_t m) const noexcept {
-    return detail::read_be16(pad_c8, kReadyStockOffset + 2 * m);
-  }
-  void set_ready_stock(std::size_t m, std::uint16_t value) noexcept {
-    detail::write_be16(pad_c8, kReadyStockOffset + 2 * m, value);
-  }
-  [[nodiscard]] std::uint16_t research_count(std::size_t m) const noexcept {
-    return detail::read_be16(pad_c8, kResearchCountOffset + 2 * m);
-  }
-  void set_research_count(std::size_t m, std::uint16_t value) noexcept {
-    detail::write_be16(pad_c8, kResearchCountOffset + 2 * m, value);
-  }
-
-  // Research results of the commerce types m = 9..28 (u16 each): modules in research at
-  // the last settlement (+$12E+2m), Enhancements (+$156+2m) and Breakthroughs (+$17E+2m)
-  // rolled by the last settlement. Evidence: kb/notes/activities.md section 3 (F140,
-  // F168, F190; "+$12E+2m in research last quarter, +$156+2m enhancements, +$17E+2m
-  // breakthroughs") and kb/notes/turn.md section 3 and 4.3 step 9 (inferred). The
-  // tables are only 20 entries long: the accessors need has_commerce_tables(m). The
-  // offsets are into pad_c8.
-  static constexpr std::size_t kResearchCountPrevOffset = 102; // $F12E + 2m
-  static constexpr std::size_t kEnhancementsOffset = 142; // $F156 + 2m
-  static constexpr std::size_t kBreakthroughsOffset = 182; // $F17E + 2m
-  [[nodiscard]] std::uint16_t research_count_prev(std::size_t m) const noexcept {
-    return detail::read_be16(pad_c8, kResearchCountPrevOffset + 2 * m);
-  }
-  void set_research_count_prev(std::size_t m, std::uint16_t value) noexcept {
-    detail::write_be16(pad_c8, kResearchCountPrevOffset + 2 * m, value);
-  }
-  [[nodiscard]] std::uint16_t enhancements(std::size_t m) const noexcept {
-    return detail::read_be16(pad_c8, kEnhancementsOffset + 2 * m);
-  }
-  void set_enhancements(std::size_t m, std::uint16_t value) noexcept {
-    detail::write_be16(pad_c8, kEnhancementsOffset + 2 * m, value);
-  }
-  [[nodiscard]] std::uint16_t breakthroughs(std::size_t m) const noexcept {
-    return detail::read_be16(pad_c8, kBreakthroughsOffset + 2 * m);
-  }
-  void set_breakthroughs(std::size_t m, std::uint16_t value) noexcept {
-    detail::write_be16(pad_c8, kBreakthroughsOffset + 2 * m, value);
-  }
-
-  // The per-type tables of the commerce modules m = 9..28 start at record offsets
-  // +$1B8 (research_goal above), +$1CC (use percentage of last quarter), +$1E0 (charge now)
-  // and +$230 (charge last quarter); entry m - 9. Evidence: kb/notes/activities.md
-  // section 3 (F1B8 research_goal, F1CC use_percent_last_qtr, F1E0 charge_now, F230
-  // charge_last; "+$1AF+m", "+$1C3+m", "+$1BC+4m", "+$20C+4m") and R4, R5, R12
-  // (inferred). The accessors need has_commerce_tables(m).
-  static constexpr std::size_t kFirstCommerceType = 9;
-  static constexpr std::size_t kLastCommerceType = 28;
-  [[nodiscard]] static constexpr bool has_commerce_tables(std::size_t m) noexcept {
-    return m >= kFirstCommerceType && m <= kLastCommerceType;
-  }
-  // Percent of the modules used last quarter ($8C of op 50, activities.md R4).
-  [[nodiscard]] std::uint8_t use_percent(std::size_t m) const noexcept {
-    return pad_1cc[m - kFirstCommerceType];
-  }
-  [[nodiscard]] Megacredits charge(std::size_t m) const noexcept {
-    return charges_1[m - kFirstCommerceType];
-  }
-  [[nodiscard]] Megacredits charge_last_quarter(std::size_t m) const noexcept {
-    return charges_2[m - kFirstCommerceType];
-  }
+  std::array<std::uint16_t, kModuleTypes> module_count_prev{};
+  // Per module type: modules bought and waiting on shuttles ($F0C8 + 2m).
+  std::array<std::uint16_t, kModuleTypes> ready_stock{};
+  // Research of the commerce types (entry m - 9): modules in research now (+$106+2m)
+  // and at the last settlement (+$12E+2m), and the Enhancements (+$156+2m) and
+  // Breakthroughs (+$17E+2m) rolled by the last settlement. Evidence:
+  // kb/notes/activities.md section 3 (F140, F168, F190) and kb/notes/turn.md section 3
+  // and 4.3 step 9 (inferred).
+  std::array<std::uint16_t, kCommerceTypes> research_count{};
+  std::array<std::uint16_t, kCommerceTypes> research_count_prev{};
+  std::array<std::uint16_t, kCommerceTypes> enhancements{};
+  std::array<std::uint16_t, kCommerceTypes> breakthroughs{};
+  // Entry m - 9 (+$1B8): research goal, 1 Enhancements, 2 Breakthroughs (activities.md
+  // section 3 F1B8 and R12, inferred).
+  std::array<std::uint8_t, kCommerceTypes> research_goal{};
+  // Entry m - 9: the percent of the modules used last quarter (+$1CC, $8C of op 50), the
+  // charge now (+$1E0) and last quarter (+$230). Evidence: kb/notes/activities.md
+  // section 3 (F1CC, F1E0, F230) and R4, R5, R12 (inferred).
+  std::array<std::uint8_t, kCommerceTypes> use_percent{};
+  std::array<Megacredits, kCommerceTypes> charge{};
+  std::array<Megacredits, kCommerceTypes> charge_last_quarter{};
 };
 
 // One side of a station's supply totals. Evidence: kb/notes/settlement-detail.md 3.1

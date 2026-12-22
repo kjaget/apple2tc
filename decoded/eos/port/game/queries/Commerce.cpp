@@ -36,12 +36,12 @@ std::vector<CommerceRow> commerceRows(const Game &game, std::size_t player) {
     CommerceRow row;
     row.id = m;
     row.name = moduleName(game, m);
-    const std::size_t owned = record.module_count(m);
-    const std::size_t research = record.research_count(m);
+    const std::size_t owned = record.module_count[m];
+    const std::size_t research = record.research_count[m - eos::model::Player::kFirstCommerceType];
     row.count = owned > research ? owned - research : 0;
-    row.usePercent = record.use_percent(m);
-    row.charge = record.charge(m);
-    row.chargedLast = record.charge_last_quarter(m);
+    row.usePercent = record.use_percent[m - eos::model::Player::kFirstCommerceType];
+    row.charge = record.charge[m - eos::model::Player::kFirstCommerceType];
+    row.chargedLast = record.charge_last_quarter[m - eos::model::Player::kFirstCommerceType];
     row.opCostEach = definition.operating_cost;
     // Every listed id is within the figure modules.
     const auto &last = figures.modules[m - finance::kFirstFigureModule];

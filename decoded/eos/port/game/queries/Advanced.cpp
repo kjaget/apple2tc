@@ -93,7 +93,7 @@ std::optional<ClassInfo> classInfo(const Game &game, std::size_t index) {
         continue;
       info.deliverable.push_back(
           {module,
-           state.players[player].ready_stock(module),
+           state.players[player].ready_stock[module],
            state.module_definitions[module].purchase_price});
     }
   }

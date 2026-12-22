@@ -177,10 +177,9 @@ CommandCheck Game::setupGame(const SetupGame &command) {
     auto &player = state.players[p];
     player.name.bytes.fill(0);
     std::copy(setup.name.begin(), setup.name.end(), player.name.bytes.begin());
-    player.set_type(
-        setup.kind == PlayerKind::kHuman          ? eos::model::PlayerType::kHuman
-            : setup.kind == PlayerKind::kComputer ? eos::model::PlayerType::kComputer
-                                                  : eos::model::PlayerType::kEmpty);
+    player.type = setup.kind == PlayerKind::kHuman ? eos::model::PlayerType::kHuman
+        : setup.kind == PlayerKind::kComputer      ? eos::model::PlayerType::kComputer
+                                                   : eos::model::PlayerType::kEmpty;
     state.play.kinds[p] = static_cast<std::uint8_t>(setup.kind);
     state.play.colors[p] = static_cast<std::uint8_t>(setup.color);
   }
@@ -223,7 +222,7 @@ eos::state::LoadResult Game::restore(const eos::state::Blob &checkpoint) {
     if (!validSetup(setup)) {
       return {eos::state::StateError::kInvalidEncoding};
     }
-    const auto type = eos::model::raw(restored.players[p].type());
+    const auto type = eos::model::raw(restored.players[p].type);
     using eos::model::PlayerType;
     if ((setup.kind == PlayerKind::kHuman && type != eos::model::raw(PlayerType::kHuman) &&
          type != eos::model::raw(PlayerType::kHumanOpenedShuttles)) ||

@@ -38,7 +38,7 @@ std::vector<Flight> flights(const Game &game, std::size_t player) {
 
 bool shuttlesOpened(const Game &game, std::size_t player) {
   return player < game.state().players.size() &&
-      game.state().players[player].type() == eos::model::PlayerType::kHumanOpenedShuttles;
+      game.state().players[player].type == eos::model::PlayerType::kHumanOpenedShuttles;
 }
 
 std::vector<ReadyStock> readyStock(const Game &game, std::size_t player) {
@@ -47,8 +47,8 @@ std::vector<ReadyStock> readyStock(const Game &game, std::size_t player) {
     return result;
   const auto &record = game.state().players[player];
   for (std::size_t m = 0; m < game.state().module_definitions.size(); ++m) {
-    if (record.ready_stock(m) > 0)
-      result.push_back({m, record.ready_stock(m)});
+    if (record.ready_stock[m] > 0)
+      result.push_back({m, record.ready_stock[m]});
   }
   return result;
 }

@@ -142,7 +142,7 @@ void check_grid_and_stations() {
   // A station opened with no module placed is not built and is in no class either.
   edit(controller, [](auto &state) {
     state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(30000);
-    state.players[0].set_loans(eos::model::Megacredits::from_ticks_unchecked(0));
+    state.players[0].loans = eos::model::Megacredits::from_ticks_unchecked(0);
   });
   EOS_REQUIRE(controller.process(Command{eos::game::NewStation{0, 2, 0}}));
   EOS_REQUIRE(q::stations(game, 0).size() == 2);
@@ -504,7 +504,7 @@ Controller missionZero() {
   EOS_REQUIRE(controller.process(Command{setup}));
   edit(controller, [](auto &state) {
     state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(200000);
-    state.players[0].set_loans(eos::model::Megacredits::from_ticks_unchecked(0));
+    state.players[0].loans = eos::model::Megacredits::from_ticks_unchecked(0);
   });
   return controller;
 }

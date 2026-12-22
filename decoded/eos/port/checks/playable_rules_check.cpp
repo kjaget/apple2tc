@@ -287,7 +287,7 @@ int main() {
   require(static_cast<bool>(eos::state::load(fixture, before_invalid)),
           "load fixture");
   fixture.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(10000000);
-  fixture.players[0].set_ready_stock(0, 1);
+  fixture.players[0].ready_stock[0] = 1;
   fixture.technologies[0].level_letter_opaque[0] = 'B';
   fixture.technologies[0].level_letter_opaque[1] = 'A';
   fixture.technologies[0].pad_34[0] = 0;
@@ -327,10 +327,9 @@ int main() {
   charge.module = 9;
   charge.amount = ticks(1);
   charge.increase = true;
-  const auto old_charge = game.state().players[0].charges_1[0].ticks();
+  const auto old_charge = game.state().players[0].charge[0].ticks();
   require(game.setCharge(charge).allowed, "charge");
-  require(game.state().players[0].charges_1[0].ticks() == old_charge + 1,
-          "charge field");
+  require(game.state().players[0].charge[0].ticks() == old_charge + 1, "charge field");
   charge.module = 8;
   rejected(game, charge);
   SetResearchGoal research;

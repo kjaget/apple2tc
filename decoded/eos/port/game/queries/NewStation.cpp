@@ -20,7 +20,7 @@ NewStationOffer newStationOffer(const Game &game, std::size_t player) {
       ++offer.slotsUsed;
   }
   offer.permits = game.newStationPermits(player);
-  offer.loansClear = record.loans().ticks() == 0;
+  offer.loansClear = record.loans.ticks() == 0;
   offer.reason = game.checkNewStation(anywhere).reason;
   offer.canOpen = offer.reason.empty();
   for (std::size_t planet = 0; planet < state.planets.size(); ++planet) {

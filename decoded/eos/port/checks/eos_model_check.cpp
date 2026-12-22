@@ -244,10 +244,10 @@ void version2_blob_check() {
   state.play.seed = 0x7788U;
   state.quarter = 5;
   state.players[1].cash = Megacredits::from_ticks_unchecked(0x01020304U);
-  state.players[1].set_savings(Megacredits::from_ticks_unchecked(0x030A1118U));
-  state.players[1].set_tech_points(0x3B42);
+  state.players[1].savings = Megacredits::from_ticks_unchecked(0x030A1118U);
+  state.players[1].tech_points = 0x3B42;
   state.players[1].research_goal[3] = 2;
-  state.players[1].charges_1[4] = Megacredits::from_ticks_unchecked(77);
+  state.players[1].charge[4] = Megacredits::from_ticks_unchecked(77);
   state.technologies[0].level_letter_opaque[1] = 'C';
   state.technologies[0].pad_34[1] = 7;
   state.mission.set_goal_a(0xA0A1); // a definition: not saved
@@ -268,9 +268,9 @@ void version2_blob_check() {
   }
   expect(
       loaded.players[1].cash.ticks() == 0x01020304U &&
-          loaded.players[1].savings().ticks() == 0x030A1118U &&
-          loaded.players[1].tech_points() == 0x3B42 && loaded.players[1].research_goal[3] == 2 &&
-          loaded.players[1].charges_1[4].ticks() == 77 && loaded.quarter == 5 &&
+          loaded.players[1].savings.ticks() == 0x030A1118U &&
+          loaded.players[1].tech_points == 0x3B42 && loaded.players[1].research_goal[3] == 2 &&
+          loaded.players[1].charge[4].ticks() == 77 && loaded.quarter == 5 &&
           loaded.play.seed == 0x7788U,
       "version-2 blob keeps mutable state");
   expect(
@@ -299,14 +299,14 @@ void accessor_round_trip_check() {
   auto &p1 = original.players[1];
   p1.cash = Megacredits::from_ticks_unchecked(0x01020304U);
   p1.last_quarter_cash = Megacredits::from_ticks_unchecked(0x05060708U);
-  p1.set_savings(Megacredits::from_ticks_unchecked(0x030A1118U));
-  p1.set_loans(Megacredits::from_ticks_unchecked(0x1F262D34U));
-  p1.set_tech_points(0x3B42);
-  p1.set_mission_points(0x4950);
-  p1.set_type(eos::model::PlayerType::kComputer);
-  p1.set_module_count(1, 0x737A);
-  p1.set_ready_stock(0, 0xC5CC);
-  p1.set_research_count(0, 0x777E);
+  p1.savings = Megacredits::from_ticks_unchecked(0x030A1118U);
+  p1.loans = Megacredits::from_ticks_unchecked(0x1F262D34U);
+  p1.tech_points = 0x3B42;
+  p1.mission_points = 0x4950;
+  p1.type = eos::model::PlayerType::kComputer;
+  p1.module_count[1] = 0x737A;
+  p1.ready_stock[0] = 0xC5CC;
+  p1.research_count[0] = 0x777E;
   eos::model::Station station;
   station.id = eos::model::StationId(0);
   station.planet = eos::model::PlanetId::kEarth;
@@ -340,15 +340,15 @@ void accessor_round_trip_check() {
       player.cash.ticks() == 0x01020304U && player.last_quarter_cash.ticks() == 0x05060708U,
       "v2 blob cash and last-quarter cash");
   expect(
-      player.savings().ticks() == 0x030A1118U && player.loans().ticks() == 0x1F262D34U,
+      player.savings.ticks() == 0x030A1118U && player.loans.ticks() == 0x1F262D34U,
       "v2 blob savings and loans");
   expect(
-      player.tech_points() == 0x3B42 && player.mission_points() == 0x4950,
+      player.tech_points == 0x3B42 && player.mission_points == 0x4950,
       "v2 blob tech and mission points");
-  expect(player.type() == eos::model::PlayerType::kComputer, "v2 blob player type");
+  expect(player.type == eos::model::PlayerType::kComputer, "v2 blob player type");
   expect(
-      player.module_count(1) == 0x737A && player.ready_stock(0) == 0xC5CC &&
-          player.research_count(0) == 0x777E,
+      player.module_count[1] == 0x737A && player.ready_stock[0] == 0xC5CC &&
+          player.research_count[0] == 0x777E,
       "v2 blob module tables");
   // Mission goals are definitions: resolved from play.mission, not saved.
   const auto fresh = eos::state::game_state_from_record(0);

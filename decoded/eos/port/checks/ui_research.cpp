@@ -233,8 +233,8 @@ int main() {
   {
     Fixture f(720);
     f.edit([](auto &state) {
-      state.players[0].set_enhancements(9, 37);
-      state.players[0].set_breakthroughs(9, 59);
+      state.players[0].enhancements[0] = 37;
+      state.players[0].breakthroughs[0] = 59;
     });
     const auto rows = q::researchRows(f.game(), 0);
     const auto *solar = findRow(rows, "Solar Collector");

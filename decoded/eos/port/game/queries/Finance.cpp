@@ -35,8 +35,8 @@ Bank bank(const Game &game, std::size_t player) {
     return result;
   const auto &record = game.state().players[player];
   result.cash = record.cash;
-  result.savings = record.savings();
-  result.loans = record.loans();
+  result.savings = record.savings;
+  result.loans = record.loans;
   result.savingsInterestNext = interestOf(result.savings, constants::kSavingsInterest);
   result.loanInterestNext = interestOf(result.loans, constants::kLoanInterest);
   const auto figures = finance::lastQuarter(game.state(), player);
@@ -69,7 +69,7 @@ std::array<IncomeRow, kIncomeRows> incomeStatement(const Game &game, std::size_t
   rows[4].value = figures.profit;
   rows[5].value = delta(figures.thisQuarterCash);
   rows[6].value = delta(record.cash);
-  rows[7].value = delta(record.savings());
+  rows[7].value = delta(record.savings);
   rows[8].value = delta(figures.loanRoom);
   rows[9].value = delta(figures.totalCash);
   return rows;

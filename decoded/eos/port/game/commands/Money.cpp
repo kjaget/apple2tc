@@ -13,7 +13,7 @@ using eos::state::GameState;
 namespace {
 
 bool isEmptySlot(const GameState &state, std::size_t player) {
-  return state.players[player].type() == eos::model::PlayerType::kEmpty;
+  return state.players[player].type == eos::model::PlayerType::kEmpty;
 }
 
 bool recipientOf(const GameState &state, std::size_t player, std::size_t recipient) {
@@ -120,11 +120,11 @@ CommandCheck Game::tradeModule(const TradeModule &command) {
     auto &player = state.players[command.player];
     auto &recipient = state.players[command.recipient];
     const auto result = finance::GiftService{}.give_module(
-        player.ready_stock(command.module), recipient.ready_stock(command.module));
+        player.ready_stock[command.module], recipient.ready_stock[command.module]);
     if (!result)
-      return player.ready_stock(command.module) == 0 ? refuse(kNoneReady) : refused();
-    player.set_ready_stock(command.module, result.donor_stock);
-    recipient.set_ready_stock(command.module, result.recipient_stock);
+      return player.ready_stock[command.module] == 0 ? refuse(kNoneReady) : refused();
+    player.ready_stock[command.module] = result.donor_stock;
+    recipient.ready_stock[command.module] = result.recipient_stock;
     return CommandCheck{};
   });
 }

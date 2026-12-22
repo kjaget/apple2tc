@@ -172,109 +172,70 @@ void players(const Io &io, eos::state::GameState &state) {
       io.u8(base + i, name("name"), rec(i), player.name.bytes[i]);
     io.money(base + 0x12, name("cash"), rec(0x12), player.cash);
     io.money(base + 0x16, name("last_quarter_cash"), rec(0x16), player.last_quarter_cash);
-    via<std::uint32_t>(
-        io,
-        base + 0x1A,
-        name("savings"),
-        rec(0x1A),
-        [&] { return player.savings().ticks(); },
-        [&](std::uint32_t v) { player.set_savings(Megacredits::from_ticks_unchecked(v)); });
-    via<std::uint32_t>(
-        io,
-        base + 0x1E,
-        name("loans"),
-        rec(0x1E),
-        [&] { return player.loans().ticks(); },
-        [&](std::uint32_t v) { player.set_loans(Megacredits::from_ticks_unchecked(v)); });
-    via<std::uint16_t>(
-        io,
-        base + 0x22,
-        name("tech_points"),
-        rec(0x22),
-        [&] { return player.tech_points(); },
-        [&](std::uint16_t v) { player.set_tech_points(v); });
-    via<std::uint16_t>(
-        io,
-        base + 0x24,
-        name("mission_points"),
-        rec(0x24),
-        [&] { return player.mission_points(); },
-        [&](std::uint16_t v) { player.set_mission_points(v); });
+    io.money(base + 0x1A, name("savings"), rec(0x1A), player.savings);
+    io.money(base + 0x1E, name("loans"), rec(0x1E), player.loans);
+    io.u16(base + 0x22, name("tech_points"), rec(0x22), player.tech_points);
+    io.u16(base + 0x24, name("mission_points"), rec(0x24), player.mission_points);
     via<std::uint8_t>(
         io,
         base + 0x26,
         name("type"),
         rec(0x26),
-        [&] { return eos::model::raw(player.type()); },
-        [&](std::uint8_t v) { player.set_type(static_cast<eos::model::PlayerType>(v)); });
+        [&] { return eos::model::raw(player.type); },
+        [&](std::uint8_t v) { player.type = static_cast<eos::model::PlayerType>(v); });
     for (std::size_t m = 0; m < 40; ++m) {
       const auto module = "[" + std::to_string(m) + "]";
-      via<std::uint16_t>(
-          io,
+      io.u16(
           base + 0x28 + 2 * m,
           name("module_count") + module,
           rec(0x28 + 2 * m),
-          [&] { return player.module_count(m); },
-          [&](std::uint16_t v) { player.set_module_count(m, v); });
-      via<std::uint16_t>(
-          io,
+          player.module_count[m]);
+      io.u16(
           base + 0x78 + 2 * m,
           name("module_count_prev") + module,
           rec(0x78 + 2 * m),
-          [&] { return player.module_count_prev[m]; },
-          [&](std::uint16_t v) { player.module_count_prev[m] = v; });
+          player.module_count_prev[m]);
       // Entries 31-39 lie on research_count entries 0-8, which are not commerce types.
-      via<std::uint16_t>(
-          io,
+      io.u16(
           base + 0xC8 + 2 * m,
           name("ready_stock") + module,
           rec(0xC8 + 2 * m),
-          [&] { return player.ready_stock(m); },
-          [&](std::uint16_t v) { player.set_ready_stock(m, v); });
+          player.ready_stock[m]);
       if (!Player::has_commerce_tables(m))
         continue;
-      via<std::uint16_t>(
-          io,
+      const std::size_t c = m - Player::kFirstCommerceType;
+      io.u16(
           base + 0x106 + 2 * m,
           name("research_count") + module,
           rec(0x106 + 2 * m),
-          [&] { return player.research_count(m); },
-          [&](std::uint16_t v) { player.set_research_count(m, v); });
-      via<std::uint16_t>(
-          io,
+          player.research_count[c]);
+      io.u16(
           base + 0x12E + 2 * m,
           name("research_count_prev") + module,
           rec(0x12E + 2 * m),
-          [&] { return player.research_count_prev(m); },
-          [&](std::uint16_t v) { player.set_research_count_prev(m, v); });
-      via<std::uint16_t>(
-          io,
+          player.research_count_prev[c]);
+      io.u16(
           base + 0x156 + 2 * m,
           name("enhancements") + module,
           rec(0x156 + 2 * m),
-          [&] { return player.enhancements(m); },
-          [&](std::uint16_t v) { player.set_enhancements(m, v); });
-      via<std::uint16_t>(
-          io,
+          player.enhancements[c]);
+      io.u16(
           base + 0x17E + 2 * m,
           name("breakthroughs") + module,
           rec(0x17E + 2 * m),
-          [&] { return player.breakthroughs(m); },
-          [&](std::uint16_t v) { player.set_breakthroughs(m, v); });
-      const std::size_t c = m - Player::kFirstCommerceType;
+          player.breakthroughs[c]);
       io.u8(
           base + 0x1B8 + c,
           name("research_goal") + module,
           rec(0x1B8 + c),
           player.research_goal[c]);
-      io.u8(base + 0x1CC + c, name("use_percent") + module, rec(0x1CC + c), player.pad_1cc[c]);
-      io.money(
-          base + 0x1E0 + 4 * c, name("charge") + module, rec(0x1E0 + 4 * c), player.charges_1[c]);
+      io.u8(base + 0x1CC + c, name("use_percent") + module, rec(0x1CC + c), player.use_percent[c]);
+      io.money(base + 0x1E0 + 4 * c, name("charge") + module, rec(0x1E0 + 4 * c), player.charge[c]);
       io.money(
           base + 0x230 + 4 * c,
           name("charge_last_quarter") + module,
           rec(0x230 + 4 * c),
-          player.charges_2[c]);
+          player.charge_last_quarter[c]);
     }
   }
 }

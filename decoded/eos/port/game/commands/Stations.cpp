@@ -81,7 +81,7 @@ CommandCheck Game::checkNewStation(const NewStation &command) const {
     const auto &player = state_.players[command.player];
     const auto licence =
         eos::model::Megacredits::from_ticks_unchecked(constants::kStationLicenceTicks);
-    if (player.loans().ticks() != 0 || player.cash < licence)
+    if (player.loans.ticks() != 0 || player.cash < licence)
       return refuse("Pay loan and have 250$ for new station");
     if (newStationPermits(command.player) == 0)
       return refuse("You need more TransBases for new stations");
@@ -101,7 +101,7 @@ CommandCheck Game::newStation(const NewStation &command) {
     const auto &player = state.players[command.player];
     // Slot 0 of the player is free of licence and tests (construction.md R1); the
     // later slots need no loans, 250.0 and a permit.
-    if (*slot != 0 && player.loans().ticks() != 0)
+    if (*slot != 0 && player.loans.ticks() != 0)
       return refused();
     construction::SelectionRequest request;
     request.slot = *slot;
@@ -365,7 +365,7 @@ DeliveryPlan planDelivery(const GameState &state, bool turn, const Deliver &comm
   const auto &player = state.players[command.player];
   const auto price = state.module_definitions[module].purchase_price;
   if (command.fromReadyStock) {
-    if (player.ready_stock(module) == 0)
+    if (player.ready_stock[module] == 0)
       plan.check = refuse(kNoStock);
   } else if (!player.cash.checked_subtract(price)) {
     plan.check = refuse("To buy, you need " + price.format() + " COH " + player.cash.format());
@@ -453,12 +453,12 @@ CommandCheck Game::deliver(const Deliver &command) {
     const auto &definition = state.module_definitions[module];
     const auto result = construction::ConstructionService{}.deliver(
         station,
-        {player.cash, player.ready_stock(module)},
+        {player.cash, player.ready_stock[module]},
         {module, definition.cargo_needed, definition.purchase_price, command.fromReadyStock});
     if (!result)
       return refused();
     player.cash = result.cash;
-    player.set_ready_stock(module, result.ready_stock);
+    player.ready_stock[module] = result.ready_stock;
     for (std::size_t k = 0; k < Station::kCounterCount; ++k)
       saved.delivery_counters[k] = station.counters[k];
     saved.complete = station.complete;

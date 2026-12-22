@@ -95,12 +95,12 @@ int main() {
           if (!passes)
             station.station_class = 0x3F;
           state.stations = {station};
-          const auto before = state.players[kOwner].mission_points();
+          const auto before = state.players[kOwner].mission_points;
           const auto expected = static_cast<std::uint16_t>(before + (passes ? entry.points : 0));
           EOS_REQUIRE(stepFour(state) == (passes ? 1U : 0U));
-          EOS_REQUIRE(state.players[kOwner].mission_points() == expected);
+          EOS_REQUIRE(state.players[kOwner].mission_points == expected);
           EOS_REQUIRE(stepFour(state) == 0U);
-          EOS_REQUIRE(state.players[kOwner].mission_points() == expected);
+          EOS_REQUIRE(state.players[kOwner].mission_points == expected);
           ++(passes ? paid : never);
         }
       }

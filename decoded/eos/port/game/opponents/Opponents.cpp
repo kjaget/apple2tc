@@ -115,8 +115,8 @@ void buildStation(eos::state::GameState &state, std::size_t player, eos::model::
     station.module_cells[part.cell] = part.module;
     station.state_cells[part.cell] = static_cast<std::uint8_t>(
         (part.module >= kFirstResearchModule ? 0x10U : 0U) | part.rotation);
-    owner.set_module_count(
-        part.module, static_cast<std::uint16_t>(owner.module_count(part.module) + 1));
+    owner.module_count[part.module] =
+        static_cast<std::uint16_t>(owner.module_count[part.module] + 1);
     station.computer_build_step = static_cast<std::uint8_t>(station.computer_build_step + 2);
     placed = true;
   }
@@ -143,10 +143,14 @@ void changeStatus(eos::state::GameState &state, std::size_t player, eos::model::
       auto &use = station.state_cells[cell];
       if (hit && (use & 0xF0U) != 0) {
         use = static_cast<std::uint8_t>(use & 0x0FU);
-        owner.set_research_count(m, static_cast<std::uint16_t>(owner.research_count(m) + 1));
+        owner.research_count[m - eos::model::Player::kFirstCommerceType] =
+            static_cast<std::uint16_t>(
+                owner.research_count[m - eos::model::Player::kFirstCommerceType] + 1);
       } else if (!hit && (use & 0xF0U) == 0) {
         use = static_cast<std::uint8_t>(use | 0x10U);
-        owner.set_research_count(m, static_cast<std::uint16_t>(owner.research_count(m) - 1));
+        owner.research_count[m - eos::model::Player::kFirstCommerceType] =
+            static_cast<std::uint16_t>(
+                owner.research_count[m - eos::model::Player::kFirstCommerceType] - 1);
       }
     }
     recomputeStationClass(station);
@@ -174,8 +178,9 @@ void setCharges(eos::state::GameState &state, std::size_t player, eos::model::Ra
     const std::uint32_t charge =
         mean * state.module_definitions[m].base_charge.ticks() * scale / 100000U;
     const std::size_t entry = m - Player::kFirstCommerceType;
-    owner.charges_1[entry] = Megacredits::from_ticks_unchecked(charge);
-    owner.research_goal[entry] = (owner.research_count(m) & 0xFFU) < 5 ? 1 : 2;
+    owner.charge[entry] = Megacredits::from_ticks_unchecked(charge);
+    owner.research_goal[entry] =
+        (owner.research_count[m - eos::model::Player::kFirstCommerceType] & 0xFFU) < 5 ? 1 : 2;
   }
 }
 
@@ -221,7 +226,7 @@ void playComputerTurn(
   if (player >= state.players.size())
     return;
   auto &owner = state.players[player];
-  if (eos::model::raw(owner.type()) < eos::model::raw(eos::model::PlayerType::kComputer))
+  if (eos::model::raw(owner.type) < eos::model::raw(eos::model::PlayerType::kComputer))
     return;
   if (state.quarter == 1)
     setCash(owner, cashOf(owner) + 500U); // `$E5E8`

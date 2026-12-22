@@ -67,16 +67,16 @@ Megacredits ticks(std::int64_t value) {
 void apply(eos::state::GameState &state, const Case &test) {
   auto &player = state.players[0];
   player.cash = player.last_quarter_cash = Megacredits{};
-  player.set_savings({});
-  player.set_loans({});
+  player.savings = {};
+  player.loans = {};
   player.module_count_prev.fill(0);
-  player.charges_2.fill({});
-  player.pad_1cc.fill(0);
+  player.charge_last_quarter.fill({});
+  player.use_percent.fill(0);
   for (std::size_t m = 0; m < 40; ++m)
     state.module_definitions[m].operating_cost_copy = {};
   for (std::size_t m = 9; m <= 28; ++m) {
-    player.set_research_count(m, 0);
-    player.set_research_count_prev(m, 0);
+    player.research_count[m - eos::model::Player::kFirstCommerceType] = 0;
+    player.research_count_prev[m - eos::model::Player::kFirstCommerceType] = 0;
   }
   // Every module type open, so that Commerce lists each of 9..27.
   for (auto &technology : state.technologies) {
@@ -98,19 +98,19 @@ void apply(eos::state::GameState &state, const Case &test) {
     else if (row.name == "last_quarter_cash")
       player.last_quarter_cash = ticks(row.value);
     else if (row.name == "savings")
-      player.set_savings(ticks(row.value));
+      player.savings = ticks(row.value);
     else if (row.name == "loans")
-      player.set_loans(ticks(row.value));
+      player.loans = ticks(row.value);
     else if (row.name == "count_prev")
       player.module_count_prev[m] = count;
     else if (row.name == "research_prev")
-      player.set_research_count_prev(m, count);
+      player.research_count_prev[m - eos::model::Player::kFirstCommerceType] = count;
     else if (row.name == "research_now")
-      player.set_research_count(m, count);
+      player.research_count[m - eos::model::Player::kFirstCommerceType] = count;
     else if (row.name == "charge_last")
-      player.charges_2[m - 9] = ticks(row.value);
+      player.charge_last_quarter[m - 9] = ticks(row.value);
     else if (row.name == "use_percent")
-      player.pad_1cc[m - 9] = static_cast<std::uint8_t>(row.value);
+      player.use_percent[m - 9] = static_cast<std::uint8_t>(row.value);
     else if (row.name == "op_last")
       state.module_definitions[m].operating_cost_copy = ticks(row.value);
     else if (row.name == "sponsored") {

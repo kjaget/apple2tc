@@ -39,13 +39,13 @@ inline bool stationOf(const eos::state::GameState &state, std::size_t player, st
 }
 
 inline finance::BankAccount account(const eos::model::Player &p) {
-  return {p.cash, p.savings(), p.loans()};
+  return {p.cash, p.savings, p.loans};
 }
 
 inline void putAccount(eos::model::Player &p, const finance::BankAccount &value) {
   p.cash = value.cash;
-  p.set_savings(value.savings);
-  p.set_loans(value.loans);
+  p.savings = value.savings;
+  p.loans = value.loans;
 }
 
 [[nodiscard]] construction::ModulePlan planFor(const eos::state::GameState &state, std::size_t id);

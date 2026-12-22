@@ -14,14 +14,14 @@ std::vector<ResearchRow> researchRows(const Game &game, std::size_t player) {
     ResearchRow row;
     row.id = m;
     row.name = moduleName(game, m);
-    row.count = record.research_count(m);
+    row.count = record.research_count[m - eos::model::Player::kFirstCommerceType];
     row.opCostEach = definition.operating_cost;
     row.totalOp = timesCount(row.opCostEach, row.count);
     row.goal = record.research_goal[m - eos::model::Player::kFirstCommerceType];
     row.sponsored = finance::isSponsored(state, player, m);
     if (eos::model::Player::has_commerce_tables(m)) {
-      row.enhancements = record.enhancements(m);
-      row.breakthroughs = record.breakthroughs(m);
+      row.enhancements = record.enhancements[m - eos::model::Player::kFirstCommerceType];
+      row.breakthroughs = record.breakthroughs[m - eos::model::Player::kFirstCommerceType];
     }
     rows.push_back(std::move(row));
   }

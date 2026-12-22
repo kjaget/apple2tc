@@ -63,8 +63,8 @@ app::GameSession start() {
   EOS_REQUIRE(session.apply(app::Intent{makeSetup()}).accepted);
   edit(session, [](auto &state) {
     state.players[0].cash = ticks(100000);
-    state.players[0].set_savings(ticks(0));
-    state.players[0].set_loans(ticks(0));
+    state.players[0].savings = ticks(0);
+    state.players[0].loans = ticks(0);
   });
   return session;
 }
@@ -104,7 +104,7 @@ void check_bank() {
   refused(session, bank(4, Op::kDeposit, 1), kTurn);
   edit(session, [](auto &state) {
     state.players[0].cash = ticks(10);
-    state.players[0].set_loans(ticks(100));
+    state.players[0].loans = ticks(100);
     state.players[1].cash = ticks(1000);
   });
   refused(session, bank(0, Op::kPayLoan, 50), "The amount is more than your cash on hand.");
