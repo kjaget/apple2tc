@@ -31,7 +31,6 @@ enum class Modal {
   NewStation,
   LaunchProbe,
   News,
-  MissionEnd,
   Encyclopedia,
   ConfirmQuarter, // "End this quarter?": Yes ends the turn, Cancel keeps it
   ConfirmQuit // "Quit Earth Orbit Stations?": Save and Quit, Quit without saving, Cancel

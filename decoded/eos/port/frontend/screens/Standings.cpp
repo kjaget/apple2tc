@@ -1,6 +1,6 @@
-// Standings screen and its modals News and MissionEnd (P11 T14, 3.6 "F6 Standings" and the
-// modals of the same section). Every number comes from game::queries; restart and title are
-// Intents.
+// Standings screen, which is also the result of a finished mission, and the News modal (P11
+// T14, 3.6 "F6 Standings" and the modals of the same section). Every number comes from
+// game::queries; restart and title are Intents.
 #include "Standings.hpp"
 
 #include <algorithm>
@@ -44,6 +44,13 @@ ImU32 playerColour(game::PlayerColor colour) {
   return IM_COL32(200, 200, 200, 255);
 }
 
+// A player's name in the player's colour.
+void playerName(const q::Standing &player) {
+  ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(playerColour(player.colour)));
+  imgui::text(player.name);
+  ImGui::PopStyleColor();
+}
+
 // Part 1: the 16 activities as rows, one column per player. The header row holds the player
 // names in the player colour.
 void drawLevelTable(const std::vector<q::Standing> &players, const Levels &levels) {
@@ -68,10 +75,7 @@ void drawLevelTable(const std::vector<q::Standing> &players, const Levels &level
   imgui::text("Activity");
   for (std::size_t p = 0; p < players.size(); ++p) {
     ImGui::TableSetColumnIndex(static_cast<int>(p) + 1);
-    ImGui::PushStyleColor(
-        ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(playerColour(players[p].colour)));
-    imgui::text(players[p].name);
-    ImGui::PopStyleColor();
+    playerName(players[p]);
   }
 
   for (std::size_t a = 0; a < rows; ++a) {
@@ -111,44 +115,81 @@ void drawMission(const game::Game &game) {
   if (!text.empty())
     imgui::text("Goal: " + text);
   if (goal.endDate)
-    imgui::text("Mission ends " + date(*goal.endDate));
+    imgui::text(
+        (game.phase() == game::Phase::kMissionEnd ? "Mission ended " : "Mission ends ") +
+        date(*goal.endDate));
 }
 
-// Part 2, the players ranked by total; VICTORY! for the winners.
-void drawRanking(std::vector<q::Standing> rows) {
-  std::stable_sort(rows.begin(), rows.end(), [](const q::Standing &a, const q::Standing &b) {
-    return a.total > b.total;
-  });
+// Part 2, the ranking; VICTORY! for the winners. The Goals column is there only when the
+// mission has goals.
+void drawRanking(const game::Game &game) {
+  const auto goal = q::missionGoal(game);
+  const bool goals = goal.techGoal != 0 || goal.missionGoal != 0;
   constexpr ImGuiTableFlags kFlags =
       ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_NoSavedSettings;
-  if (!ImGui::BeginTable("##rankTable", 5, kFlags))
+  if (!ImGui::BeginTable("##rankTable", goals ? 8 : 7, kFlags))
     return;
+  ImGui::TableSetupColumn("Place", ImGuiTableColumnFlags_WidthFixed, 50.0f);
   ImGui::TableSetupColumn("Player");
   ImGui::TableSetupColumn("Tech");
   ImGui::TableSetupColumn("Mission");
   ImGui::TableSetupColumn("Total");
+  ImGui::TableSetupColumn("Gap");
+  if (goals)
+    ImGui::TableSetupColumn("Goals");
   ImGui::TableSetupColumn("Result");
   ImGui::TableHeadersRow();
-  for (const auto &row : rows) {
+  for (const auto &entry : q::ranking(game)) {
+    const auto &row = entry.standing;
     ImGui::TableNextRow();
-    ImGui::TableSetColumnIndex(0);
-    imgui::text(row.name);
-    ImGui::TableSetColumnIndex(1);
+    ImGui::TableNextColumn();
+    ImGui::TextUnformatted(std::to_string(entry.place).c_str());
+    ImGui::TableNextColumn();
+    playerName(row);
+    ImGui::TableNextColumn();
     ImGui::TextUnformatted(std::to_string(row.tech).c_str());
-    ImGui::TableSetColumnIndex(2);
+    ImGui::TableNextColumn();
     ImGui::TextUnformatted(std::to_string(row.mission).c_str());
-    ImGui::TableSetColumnIndex(3);
+    ImGui::TableNextColumn();
     ImGui::TextUnformatted(std::to_string(row.total).c_str());
-    ImGui::TableSetColumnIndex(4);
+    ImGui::TableNextColumn();
+    if (entry.gap != 0)
+      ImGui::TextUnformatted(((entry.gap > 0 ? "+" : "") + std::to_string(entry.gap)).c_str());
+    if (goals) {
+      ImGui::TableNextColumn();
+      ImGui::TextUnformatted(entry.goalsReached ? "Reached" : "Missed");
+    }
+    ImGui::TableNextColumn();
     if (row.winner)
       imgui::text("VICTORY!");
   }
   ImGui::EndTable();
 }
 
-// The F6 page: part 1 the activity levels, part 2 the mission and the ranking.
-void drawPage(const game::Game &game, const std::vector<q::Standing> &rows) {
+// The result of a finished mission: who won and by how much, the ranking, and the ways on.
+void drawMissionResult(const game::Game &game, Intents &out) {
+  imgui::heading("Mission result");
+  drawMission(game);
+  ImGui::Spacing();
+  imgui::heading(missionResultText(q::ranking(game), q::missionGoal(game)));
+  drawRanking(game);
+  ImGui::Spacing();
+  if (imgui::button("Restart mission"))
+    out.list.push_back(RestartMission{});
+  ImGui::SameLine();
+  if (imgui::button("Title"))
+    out.list.push_back(BackToTitle{});
+}
+
+// The F6 page: part 1 the activity levels, part 2 the mission and the ranking. After the
+// mission's end the result comes first.
+void drawPage(const game::Game &game, const std::vector<q::Standing> &rows, Intents &out) {
   imgui::beginPage("##standings");
+  const bool ended = game.phase() == game::Phase::kMissionEnd;
+  if (ended) {
+    drawMissionResult(game, out);
+    ImGui::Separator();
+  }
 
   Levels levels;
   for (const auto &row : rows)
@@ -156,9 +197,11 @@ void drawPage(const game::Game &game, const std::vector<q::Standing> &rows) {
   drawLevelTable(rows, levels);
   imgui::text("Legend: A-D, E+ as D");
 
-  ImGui::Separator();
-  drawMission(game);
-  drawRanking(rows);
+  if (!ended) {
+    ImGui::Separator();
+    drawMission(game);
+    drawRanking(game);
+  }
   imgui::endPage();
 }
 
@@ -211,41 +254,45 @@ void drawNewsModal(const game::Game &game, UiState &ui) {
   imgui::endModal();
 }
 
-// Modal MissionEnd: the winners or "No Winner", Restart mission, Title.
-void drawMissionEndModal(UiState &ui, Intents &out, const std::vector<q::Standing> &rows) {
-  if (!imgui::beginModal(
-          "Mission End##missionEnd", ImVec2(420.0f, 160.0f), ui.modal == Modal::MissionEnd))
-    return;
-  std::string winners;
-  for (const auto &row : rows) {
-    if (!row.winner)
-      continue;
-    if (!winners.empty())
-      winners += ", ";
-    winners += row.name;
-  }
-  imgui::text(winners.empty() ? std::string("No Winner") : winners);
-  if (imgui::button("Restart mission"))
-    out.list.push_back(RestartMission{});
-  ImGui::SameLine();
-  if (imgui::button("Title"))
-    out.list.push_back(BackToTitle{});
-  imgui::endModal();
-}
-
 } // namespace
 
-void drawStandings(const game::Game &game, UiState &ui, Intents &out) {
-  // A finished mission shows its modal until the player restarts or leaves (P11 3.5).
-  if (game.phase() == game::Phase::kMissionEnd && ui.modal == Modal::None)
-    ui.modal = Modal::MissionEnd;
+std::string missionResultText(const std::vector<q::Ranked> &ranking, const q::MissionGoal &goal) {
+  if (ranking.empty() || !ranking.front().standing.winner) {
+    const bool points = std::any_of(ranking.begin(), ranking.end(), [](const q::Ranked &entry) {
+      return entry.standing.total != 0;
+    });
+    if (!points)
+      return "No Winner: nobody has any points";
+    return "No Winner: nobody reached the goal (" + goalText(goal) + ")";
+  }
 
-  const auto rows = q::standings(game);
+  std::string winners;
+  std::size_t count = 0;
+  while (count < ranking.size() && ranking[count].standing.winner) {
+    if (count != 0)
+      winners += count + 1 < ranking.size() && ranking[count + 1].standing.winner ? ", " : " and ";
+    winners += ranking[count++].standing.name;
+  }
+  const std::string total = std::to_string(ranking.front().standing.total);
+  if (count > 1)
+    return "VICTORY! " + winners + " tie with " + total + " points";
+  if (count == ranking.size())
+    return "VICTORY! " + winners + " finishes with " + total + " points";
+  const auto &second = ranking[count];
+  const std::string score = total + " to " + std::to_string(second.standing.total);
+  // Only a player who missed the goals can have as many points as the winner.
+  if (second.gap >= 0)
+    return "VICTORY! " + winners + " wins (" + score + "): " + second.standing.name +
+        " missed the goal";
+  return "VICTORY! " + winners + " wins by " + std::to_string(-second.gap) + " over " +
+      second.standing.name + " (" + score + ")";
+}
+
+void drawStandings(const game::Game &game, UiState &ui, Intents &out) {
   if (ui.tab == Tab::Standings)
-    drawPage(game, rows);
-  // The News modal opens from the top bar on any tab, so the modals are drawn here always.
+    drawPage(game, q::standings(game), out);
+  // The News modal opens from the top bar on any tab, so it is drawn here always.
   drawNewsModal(game, ui);
-  drawMissionEndModal(ui, out, rows);
 }
 
 } // namespace eos::frontend

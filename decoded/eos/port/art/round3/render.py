@@ -23,7 +23,7 @@ R = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(R)
 F, rgb, rev, ball, box, rod, can, plain, Buf = R.F, R.rgb, R.rev, R.ball, R.box, R.rod, R.can, R.plain, R.Buf
 
-LAMP = {'research': rgb('58d8ff'), 'commerce': rgb('4fe070'), 'on': rgb('fff0c4'), 'off': rgb('141a2a')}
+LAMP = {'research': rgb('ff4fc8'), 'commerce': rgb('4fe070'), 'on': rgb('fff0c4'), 'off': rgb('141a2a')}
 
 
 def style(state, S=256):

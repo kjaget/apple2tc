@@ -12,7 +12,8 @@ namespace {
 void enterGameplay(UiState &ui, const game::Game &game, Modal modal) {
   const auto humans = game::queries::topBar(game, 0).humanPlayers;
   ui.screen = Screen::Gameplay;
-  ui.tab = Tab::Stations;
+  // A saved game can be a finished one: its result is on Standings.
+  ui.tab = game.phase() == game::Phase::kMissionEnd ? Tab::Standings : Tab::Stations;
   ui.modal = modal;
   ui.player = humans.empty() ? 0 : humans.front();
   ui.station = 0;
@@ -206,8 +207,9 @@ void afterOutcome(UiState &ui, const app::Outcome &outcome, const game::Game &ga
     enterGameplay(ui, game, Modal::Briefing);
     break;
   case IntentKind::kNextQuarter:
-    // 69 02 after Next Quarter (kb/notes/news.md 4.1): the news from item 1.
-    ui.modal = game.phase() == game::Phase::kMissionEnd ? Modal::MissionEnd : Modal::News;
+    // 69 02 after Next Quarter (kb/notes/news.md 4.1): the news from item 1. A finished
+    // mission shows its result on Standings instead.
+    ui.modal = game.phase() == game::Phase::kMissionEnd ? Modal::None : Modal::News;
     ui.newsItem = 0;
     if (game.phase() == game::Phase::kMissionEnd)
       ui.tab = Tab::Standings;

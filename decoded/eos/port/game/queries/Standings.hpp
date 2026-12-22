@@ -28,6 +28,21 @@ struct Standing {
 // One entry per non-empty player, in slot order.
 [[nodiscard]] std::vector<Standing> standings(const Game &game);
 
+// One row of the ranking.
+struct Ranked {
+  Standing standing;
+  // From 1; players level with each other share a place.
+  std::size_t place{};
+  // Total minus the first row's: 0 or less, but above 0 for a player who has more points than
+  // the winner and missed the mission's goals.
+  std::int64_t gap{};
+  // tech and mission are at least the mission's goals.
+  bool goalsReached{};
+};
+
+// The winners first, then the others, each by total.
+[[nodiscard]] std::vector<Ranked> ranking(const Game &game);
+
 struct MissionGoal {
   std::string name;
   // A player counts for the winner only at tech >= techGoal and mission >=

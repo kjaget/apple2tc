@@ -125,8 +125,11 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
   ImGui::SameLine(0.0f, 24.0f);
   imgui::text("It is now " + date(bar.date));
   ImGui::SameLine(0.0f, 24.0f);
+  // The settlement has already stepped the quarter past the last one played.
   imgui::text(
-      bar.quarterLimit == 0
+      bar.phase == game::Phase::kMissionEnd
+          ? "Mission ended after " + std::to_string(bar.quarter - 1) + " quarters"
+          : bar.quarterLimit == 0
           ? "Quarter " + std::to_string(bar.quarter)
           : "Quarter " + std::to_string(bar.quarter) + " of " + std::to_string(bar.quarterLimit));
   ImGui::SameLine(0.0f, 24.0f);

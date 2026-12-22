@@ -84,6 +84,11 @@ On round 3:
 * Put these ten in the game and play with them before drawing the rest. Keep everything needed to
   generate the rest.
 
+On the lights, after a playtest (2026-12-22):
+
+* Cyan for Research and green for Commerce are hard to tell apart. Research is now magenta;
+  Commerce stays green.
+
 ## Round 3 changes
 
 * Less cartoony: much lighter outlines, quieter colours, less blue in the shadows, big lights
@@ -103,7 +108,7 @@ On round 3:
   amber collar behind it.
 * The sun stays at the upper left, so each rotation is rendered separately instead of
   turning one image. Rotation K is K clockwise quarter turns, as in the game.
-* States: Research has cyan lights, Commerce green lights (amber in round 2), Inactive no lights and the whole
+* States: Research has magenta lights (cyan until 2026-12-22), Commerce green lights (amber in round 2), Inactive no lights and the whole
   module dimmed and greyed.
 * Bands follow the game's module groups: core orange, energy yellow (modules 9-14), resource
   green (17-21), shuttle red (22-23), cargo tan (27-37). Also comm blue (15-16)

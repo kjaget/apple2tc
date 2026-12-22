@@ -230,7 +230,7 @@ int main() {
     r.frames_(2);
   }
   EOS_REQUIRE(r.session.game().phase() == game::Phase::kMissionEnd);
-  EOS_REQUIRE(r.ui.modal == fe::Modal::MissionEnd && r.ui.tab == fe::Tab::Standings);
+  EOS_REQUIRE(r.ui.modal == fe::Modal::None && r.ui.tab == fe::Tab::Standings);
   r.frames_(2);
   EOS_REQUIRE(r.gui.drawn("Restart mission") && r.gui.drawn("Title"));
 

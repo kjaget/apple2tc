@@ -1,6 +1,9 @@
-// Checks the Standings screen and its News and MissionEnd modals (P11 T14, 3.6 "F6
-// Standings"), headless.
+// Checks the Standings screen, the result it shows after a mission, and the News modal (P11
+// T14, 3.6 "F6 Standings"), headless.
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -14,6 +17,7 @@
 #include "../game/queries/News.hpp"
 #include "../game/queries/Standings.hpp"
 #include "../game/queries/TopBar.hpp"
+#include "../state/State.hpp"
 #include "Require.hpp"
 
 namespace {
@@ -89,9 +93,65 @@ void playToMissionEnd(Fixture &f) {
   EOS_REQUIRE(f.game().phase() == eos::game::Phase::kMissionEnd);
 }
 
+// A game of mission 1 (Dry Dock, goal Mission >= 200) with a player for each score, ranked
+// after the quarter that ends the mission.
+struct Score {
+  std::uint16_t tech, mission;
+};
+std::string resultOf(const std::vector<Score> &scores) {
+  constexpr std::uint16_t kGoal = 200;
+  std::uint32_t best = 0;
+  for (const auto &score : scores) {
+    if (score.mission >= kGoal)
+      best = std::max<std::uint32_t>(best, score.tech + score.mission);
+  }
+  eos::state::GameState state;
+  {
+    eos::app::GameSession session;
+    fe::UiState ui;
+    fe::openNewGame(ui);
+    fe::setMission(ui, 1);
+    for (std::size_t p = 1; p < scores.size(); ++p)
+      fe::setSlotType(ui.setup, p, eos::game::PlayerKind::kHuman);
+    EOS_REQUIRE(session.apply(fe::setupGameOf(ui.setup)).accepted);
+    EOS_REQUIRE(static_cast<bool>(eos::state::load(state, session.save().blob)));
+  }
+  state.play.winners = 0;
+  for (std::size_t p = 0; p < scores.size(); ++p) {
+    state.players[p].tech_points = scores[p].tech;
+    state.players[p].mission_points = scores[p].mission;
+    if (best != 0 && scores[p].mission >= kGoal &&
+        static_cast<std::uint32_t>(scores[p].tech + scores[p].mission) == best)
+      state.play.winners = static_cast<std::uint8_t>(state.play.winners | (3U << (2 * p)));
+  }
+  eos::app::GameSession session;
+  EOS_REQUIRE(session.load(eos::state::save(state).blob).accepted);
+  EOS_REQUIRE(q::missionGoal(session.game()).missionGoal == kGoal);
+  return fe::missionResultText(q::ranking(session.game()), q::missionGoal(session.game()));
+}
+
+void checkResultTexts() {
+  const auto is = [](const std::vector<Score> &scores, const std::string &expected) {
+    const auto text = resultOf(scores);
+    if (text != expected)
+      std::cerr << "got: " << text << "\nexpected: " << expected << "\n";
+    EOS_REQUIRE(text == expected);
+  };
+  is({{12, 200}}, "VICTORY! Player 1 finishes with 212 points");
+  is({{40, 220}, {95, 200}, {10, 0}}, "VICTORY! Player 2 wins by 35 over Player 1 (295 to 260)");
+  is({{50, 200}, {0, 250}, {9, 0}}, "VICTORY! Player 1 and Player 2 tie with 250 points");
+  is({{50, 200}, {0, 250}, {30, 220}},
+     "VICTORY! Player 1, Player 2 and Player 3 tie with 250 points");
+  is({{10, 200}, {300, 0}}, "VICTORY! Player 1 wins (210 to 300): Player 2 missed the goal");
+  is({{10, 100}, {300, 0}}, "No Winner: nobody reached the goal (Mission >= 200)");
+  is({{0, 0}, {0, 0}}, "No Winner: nobody has any points");
+}
+
 } // namespace
 
 int main() {
+  checkResultTexts();
+
   // The page: 16 activity rows, both players, the mission; no modal before the end.
   {
     Fixture f(0);
@@ -114,21 +174,43 @@ int main() {
     EOS_REQUIRE(f.ui.modal == fe::Modal::None);
   }
 
-  // The mission end: the MissionEnd modal, then Restart mission starts the briefing.
+  // The mission end: the result on the Standings page with no modal over it, the other tabs
+  // still open; then Restart mission starts the briefing.
   {
     Fixture f(0);
     playToMissionEnd(f);
-    EOS_REQUIRE(f.ui.modal == fe::Modal::MissionEnd && f.ui.tab == fe::Tab::Standings);
+    EOS_REQUIRE(f.ui.modal == fe::Modal::None && f.ui.tab == fe::Tab::Standings);
+    f.frame();
+    EOS_REQUIRE(f.headless.drawn("Mission result"));
+    const auto result = fe::missionResultText(q::ranking(f.game()), q::missionGoal(f.game()));
+    EOS_REQUIRE(f.headless.drawn(result));
+    EOS_REQUIRE(f.headless.drawn("Legend: A-D, E+ as D"));
+    f.ui.tab = fe::Tab::Commerce;
+    f.frames(2);
+    EOS_REQUIRE(f.ui.modal == fe::Modal::None && !f.headless.drawn("Restart mission"));
+    f.ui.tab = fe::Tab::Standings;
     f.frame();
     EOS_REQUIRE(f.headless.drawn("Restart mission"));
     EOS_REQUIRE(f.headless.drawn("Title"));
     bool anyWinner = false;
     for (const auto &row : q::standings(f.game()))
       anyWinner = anyWinner || row.winner;
-    EOS_REQUIRE(f.headless.drawn(anyWinner ? "VICTORY!" : "No Winner"));
+    EOS_REQUIRE(f.headless.drawn("VICTORY!") == anyWinner);
+    EOS_REQUIRE(result.rfind(anyWinner ? "VICTORY! " : "No Winner: ", 0) == 0);
     EOS_REQUIRE(f.click("Restart mission"));
     EOS_REQUIRE(f.ui.modal == fe::Modal::Briefing);
     EOS_REQUIRE(f.game().phase() != eos::game::Phase::kMissionEnd);
+  }
+
+  // A loaded finished game opens on its result.
+  {
+    Fixture f(0);
+    playToMissionEnd(f);
+    f.ui.tab = fe::Tab::Stations;
+    fe::afterOutcome(f.ui, f.session.load(f.session.save().blob), f.game());
+    EOS_REQUIRE(f.ui.modal == fe::Modal::None && f.ui.tab == fe::Tab::Standings);
+    f.frame();
+    EOS_REQUIRE(f.headless.drawn("Mission result"));
   }
 
   // The mission end: Title leaves the game for the title screen.
@@ -150,8 +232,8 @@ int main() {
     EOS_REQUIRE(f.ui.modal == fe::Modal::News && f.ui.newsItem == 0);
     const auto labels = q::newsLabels();
     EOS_REQUIRE(labels.title == "EOS NEWS" && labels.via == "Via Satellite");
-    EOS_REQUIRE(labels.next == "Next" && labels.previous == "Previous" &&
-                labels.exit == "Exit News");
+    EOS_REQUIRE(
+        labels.next == "Next" && labels.previous == "Previous" && labels.exit == "Exit News");
     const auto pages = q::newsPages(f.game());
     EOS_REQUIRE(pages.size() >= 5);
     const auto shown = [&](std::size_t i) {

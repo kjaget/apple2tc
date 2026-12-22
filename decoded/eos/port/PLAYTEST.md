@@ -15,7 +15,7 @@ and where.
 6. Briefing modal: it shows at the start of a new game and closes (Begin or Esc), and EOS News opens at item 1; after a load neither shows.
 7. F1 Stations: the station builder places and removes a module; the station
    panel shows the station's data; the advanced classes screen opens from it.
-   Every module type shows a picture: cyan lights for Research,
+   Every module type shows a picture: magenta lights for Research,
    green for Commerce, dark when Inactive, and a docking port at each connection
    point (Command: three on its first cell, one on its second). Hovering one shows its
    name and use. If the pictures cannot be loaded, the program says so on standard error
@@ -35,8 +35,9 @@ and where.
 10. F4 Research: research projects can be chosen and the progress updates.
 11. F5 Probes: the launch modal opens, lists the probe options, and launches a
     probe.
-12. F6 Standings: the standings table shows all players; the News panel and
-    the MissionEnd panel show after a mission ends.
+12. F6 Standings: the standings table shows all players. When a mission ends the game goes to this
+    page, which then starts with the result: the winner and the margin, a ranking with each player's
+    gap to the first, and Restart mission and Title. The other tabs can still be opened.
 13. F7 Shuttles: the shuttle list shows shuttles and their state.
 14. New Station modal: it places a new station and closes.
 15. Encyclopedia modal: the search box finds an entry and shows its text.
@@ -45,7 +46,7 @@ and where.
 17. Load through the dialog: Load opens the file dialog, the saved `.eos` file
     loads, and the screen matches the save.
 18. Full Research mission: start a game, play turns until a Research mission
-    runs from launch to its end, then check the MissionEnd result and the
+    runs from launch to its end, then check the result on
     Standings.
 19. Money field, typed and not sent: in a Balance Sheet field type an amount and do not press
     its button: cash, savings and loans do not change. Press the button, without Enter: the
@@ -60,5 +61,5 @@ and where.
     an F-key page is shown: the page stays drawn behind it, clicks and keys reach only the
     modal, and closing it returns to the same page with its values unchanged.
 23. Two-player win: start a two-player game (two Human players, or a Human and a computer
-    player), play to the end of a mission that a player wins: MissionEnd and Standings name one
+    player), play to the end of a mission that a player wins: Standings names one
     winner, the player who reached the mission's goals and leads in the points (both on a tie).

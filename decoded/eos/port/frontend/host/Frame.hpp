@@ -59,8 +59,8 @@ inline void drawFrame(const game::Game &game, UiState &ui, Intents &out) {
     case Tab::Standings:
       break;
     }
-    // Draws its body on the Standings tab only, but its News and MissionEnd
-    // modals on every tab (T14), so it is called every frame.
+    // Draws its body on the Standings tab only, but its News
+    // modal on every tab (T14), so it is called every frame.
     drawStandings(game, ui, out);
     drawEncyclopedia(game, ui);
     drawBriefingModal(game, ui);
