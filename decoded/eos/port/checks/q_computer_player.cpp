@@ -154,10 +154,9 @@ void humanBuildsBesideComputer() {
   std::size_t mine = 0;
   while (built.stations[mine].owner != 0)
     ++mine;
-  eos::game::LegalAction place;
-  place.kind = eos::game::LegalActionKind::kPlaceModule;
+  eos::game::PlaceModule place;
   place.player = 0;
-  place.subject = mine;
+  place.station = mine;
   place.module = 0;
   place.row = 5;
   place.column = 5;

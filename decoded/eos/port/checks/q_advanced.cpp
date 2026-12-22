@@ -107,10 +107,9 @@ void check_modular_choices() {
   EOS_REQUIRE(controller.newGame(request));
   for (const auto &[module, row, column] :
        {std::array<std::size_t, 3>{0, 4, 4}, std::array<std::size_t, 3>{1, 4, 6}}) {
-    eos::game::LegalAction place;
-    place.kind = eos::game::LegalActionKind::kPlaceModule;
+    eos::game::PlaceModule place;
     place.player = 0;
-    place.subject = 0;
+    place.station = 0;
     place.module = module;
     place.row = row;
     place.column = column;

@@ -11,8 +11,6 @@ namespace {
 
 using eos::game::Command;
 using eos::game::Controller;
-using eos::game::LegalAction;
-using eos::game::LegalActionKind;
 using eos::game::NewGame;
 using eos::game::PlayerKind;
 using eos::game::PlayerSetup;
@@ -39,11 +37,11 @@ Direction opposite(Direction direction) {
   return direction;
 }
 
-LegalAction place(std::size_t module, std::size_t row, std::size_t column, unsigned rotation) {
-  LegalAction action;
-  action.kind = LegalActionKind::kPlaceModule;
+eos::game::PlaceModule
+place(std::size_t module, std::size_t row, std::size_t column, unsigned rotation) {
+  eos::game::PlaceModule action;
   action.player = 0;
-  action.subject = 0;
+  action.station = 0;
   action.module = module;
   action.row = row;
   action.column = column;
@@ -125,11 +123,10 @@ void check_shift_right() {
   EOS_REQUIRE(controller.save().blob != saved);
 
   // The shifted station is still a station: its grid loads and a use change works.
-  LegalAction use;
-  use.kind = LegalActionKind::kChangeModuleUse;
+  eos::game::ChangeUse use;
   use.player = 0;
-  use.subject = 0;
-  use.target = 41; // the support anchored at (3, 4) is now at (3, 5)
+  use.station = 0;
+  use.cell = 41; // the support anchored at (3, 4) is now at (3, 5)
   use.use = eos::game::construction::UseState::kResearch; // Support (state 0)
   EOS_REQUIRE(controller.process(Command{use}));
 

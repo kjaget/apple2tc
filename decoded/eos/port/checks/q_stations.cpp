@@ -20,10 +20,10 @@
 
 namespace {
 
+using eos::game::ChangeUse;
 using eos::game::Command;
 using eos::game::Controller;
-using eos::game::LegalAction;
-using eos::game::LegalActionKind;
+using eos::game::PlaceModule;
 using eos::game::PlayerKind;
 using eos::game::SetupGame;
 using eos::game::construction::Rotation;
@@ -50,11 +50,10 @@ void edit(Controller &controller, Edit change) {
   EOS_REQUIRE(static_cast<bool>(controller.load(saved.blob)));
 }
 
-LegalAction place(std::size_t module, std::size_t row, std::size_t column, unsigned rotation) {
-  LegalAction action;
-  action.kind = LegalActionKind::kPlaceModule;
+PlaceModule place(std::size_t module, std::size_t row, std::size_t column, unsigned rotation) {
+  PlaceModule action;
   action.player = 0;
-  action.subject = 0;
+  action.station = 0;
   action.module = module;
   action.row = row;
   action.column = column;
@@ -62,12 +61,11 @@ LegalAction place(std::size_t module, std::size_t row, std::size_t column, unsig
   return action;
 }
 
-LegalAction use(std::size_t cell, UseState state) {
-  LegalAction action;
-  action.kind = LegalActionKind::kChangeModuleUse;
+ChangeUse use(std::size_t cell, UseState state) {
+  ChangeUse action;
   action.player = 0;
-  action.subject = 0;
-  action.target = cell;
+  action.station = 0;
+  action.cell = cell;
   action.use = state;
   return action;
 }
@@ -485,17 +483,17 @@ const std::vector<Step> kStationB = {
     {3, 51, 1},
     {13, 53, 3}};
 
-LegalAction placeOn(std::size_t station, const Step &step, UseState state = UseState::kInactive) {
+PlaceModule placeOn(std::size_t station, const Step &step, UseState state = UseState::kInactive) {
   auto action = place(step.module, step.cell / 12, step.cell % 12, step.rotation);
-  action.subject = station;
+  action.station = station;
   action.use = state;
   return action;
 }
 
-LegalAction useOn(std::size_t station, std::size_t cell, UseState state, bool allOfType) {
+ChangeUse useOn(std::size_t station, std::size_t cell, UseState state, bool allOfType) {
   auto action = use(cell, state);
-  action.subject = station;
-  action.flag = allOfType;
+  action.station = station;
+  action.allOfType = allOfType;
   return action;
 }
 
@@ -638,7 +636,7 @@ void check_use_scopes_rules() {
   othersUnchanged(game, 0, 13, before);
 }
 
-// Placing with a use (LegalAction::use) sets it right after placing; a refused activation
+// Placing with a use (PlaceModule::use) sets it right after placing; a refused activation
 // leaves the module placed and Inactive, as op 47 -> 48 does.
 void check_place_with_use() {
   auto controller = missionZero();

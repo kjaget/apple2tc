@@ -1,6 +1,7 @@
 #include "GameSession.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <type_traits>
 #include <utility>
 
@@ -9,9 +10,6 @@
 
 namespace eos::app {
 namespace {
-
-using game::LegalAction;
-using game::LegalActionKind;
 
 constexpr const char *kGenericReason = "The game refused this action.";
 
@@ -30,15 +28,15 @@ const char *loadErrorText(state::StateError error) {
 
 // Design text. The KB records no rejection texts; the original printed
 // "REJECTED <route>" (replaced by P11 3.5).
-std::string bankReason(const game::Game &game, const LegalAction &action) {
-  if (action.player >= 4)
+std::string bankReason(const game::Game &game, const game::Bank &command) {
+  if (command.player >= 4)
     return kGenericReason;
-  if (action.amount_ticks == 0)
+  const auto amount = command.amount.ticks();
+  if (amount == 0)
     return "Enter an amount first.";
-  const auto bank = game::queries::bank(game, action.player);
-  const auto amount = action.amount_ticks;
+  const auto bank = game::queries::bank(game, command.player);
   using Op = game::finance::BankOperation;
-  switch (action.bank_operation) {
+  switch (command.operation) {
   case Op::kDeposit:
     if (amount > bank.cash.ticks())
       return "The amount is more than your cash on hand.";
@@ -61,24 +59,42 @@ std::string bankReason(const game::Game &game, const LegalAction &action) {
   return kGenericReason;
 }
 
+// The player of a command that is one of `Commands`.
+template <typename... Commands>
+std::optional<std::size_t> playerOf(const game::Command &command) {
+  std::optional<std::size_t> player;
+  const auto take = [&](const auto *value) {
+    if (value != nullptr)
+      player = value->player;
+  };
+  (take(std::get_if<Commands>(&command)), ...);
+  return player;
+}
+
 std::string reasonFor(const game::Game &game, const game::Command &command) {
-  if (const auto *action = std::get_if<LegalAction>(&command)) {
-    std::string reason;
-    if (action->kind == LegalActionKind::kBank)
-      reason = bankReason(game, *action);
-    else if (!game.isPlayerTurn(action->player))
-      reason = "It is not your turn.";
-    else
-      reason = kGenericReason;
-    if (action->kind == LegalActionKind::kChangeModuleUse) {
+  if (const auto *bank = std::get_if<game::Bank>(&command))
+    return bankReason(game, *bank);
+  if (const auto *change = std::get_if<game::ChangeUse>(&command)) {
+    std::string reason = "It is not your turn.";
+    if (game.isPlayerTurn(change->player)) {
       // The game state is unchanged by the refusal, so the check names its cause.
-      const auto check = game.checkChangeUse(*action);
-      if (game.isPlayerTurn(action->player) && !check.allowed)
-        reason = check.reason;
-      return "Not changed on " + stationLabel(game, action->subject) + ": " + reason;
+      const auto check = game.checkChangeUse(*change);
+      reason = check.allowed ? std::string(kGenericReason) : check.reason;
     }
-    return reason;
+    return "Not changed on " + stationLabel(game, change->station) + ": " + reason;
   }
+  // The other commands whose refusal says whether it is the player's turn.
+  const auto player = playerOf<
+      game::PlaceModule,
+      game::TradeCash,
+      game::TradeModule,
+      game::TradeTechnology,
+      game::LaunchProbe,
+      game::LoadShuttle,
+      game::SetCharge,
+      game::SetResearchGoal>(command);
+  if (player)
+    return game.isPlayerTurn(*player) ? kGenericReason : "It is not your turn.";
   if (std::holds_alternative<game::NextQuarter>(command))
     return "Next Quarter is not available now.";
   if (std::holds_alternative<game::SetupGame>(command))
@@ -86,23 +102,18 @@ std::string reasonFor(const game::Game &game, const game::Command &command) {
   return kGenericReason;
 }
 
-// After a module was placed with a use (LegalAction::use): empty when the module took it,
+// After a module was placed with a use (PlaceModule::use): empty when the module took it,
 // else why not, as a use change of the placed module now would be refused.
 std::string placementNote(const game::Game &game, const game::Command &command) {
-  const auto *action = std::get_if<LegalAction>(&command);
-  if (action == nullptr || action->kind != LegalActionKind::kPlaceModule ||
-      action->use == game::construction::UseState::kInactive ||
-      !game::construction::use_allowed(action->module, action->use))
+  const auto *place = std::get_if<game::PlaceModule>(&command);
+  if (place == nullptr || place->use == game::construction::UseState::kInactive ||
+      !game::construction::use_allowed(place->module, place->use))
     return {};
-  const auto cell = action->row * game::construction::kGridWidth + action->column;
-  const auto placed = game::queries::placedModule(game, action->subject, cell);
-  if (!placed || placed->use == action->use)
+  const auto cell = place->row * game::construction::kGridWidth + place->column;
+  const auto placed = game::queries::placedModule(game, place->station, cell);
+  if (!placed || placed->use == place->use)
     return {};
-  LegalAction change = *action;
-  change.kind = LegalActionKind::kChangeModuleUse;
-  change.target = cell;
-  change.flag = false;
-  const auto check = game.checkChangeUse(change);
+  const auto check = game.checkChangeUse({place->player, place->station, cell, place->use, false});
   return "Placed; " + (check.allowed ? std::string(kGenericReason) : check.reason);
 }
 

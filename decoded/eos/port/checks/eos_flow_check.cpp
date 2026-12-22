@@ -13,9 +13,8 @@
 
 namespace {
 
+using eos::game::Command;
 using eos::game::Controller;
-using eos::game::LegalAction;
-using eos::game::LegalActionKind;
 using eos::game::NewGame;
 using eos::game::PlayerKind;
 using eos::game::PlayerSetup;
@@ -29,22 +28,28 @@ using eos::game::PlayerSetup;
 // research player module goal
 // In 02-use, logistics (5,5) joins command (4,5); the rotated support
 // anchored at (0,1) has a connection at (3,4), above command (4,4).
-bool readAction(std::istringstream &fields, LegalAction &action) {
+bool readAction(std::istringstream &fields, Command &command) {
   std::string name;
-  if (!(fields >> name >> action.player)) return false;
+  std::size_t player = 0;
+  if (!(fields >> name >> player))
+    return false;
   unsigned value = 0;
   unsigned flag = 0;
   if (name == "place") {
-    action.kind = LegalActionKind::kPlaceModule;
-    if (!(fields >> action.subject >> action.module >> action.row >>
-          action.column >> value >> flag) ||
-        value > 3 || flag > 1) return false;
+    eos::game::PlaceModule action;
+    action.player = player;
+    if (!(fields >> action.station >> action.module >> action.row >> action.column >> value >>
+          flag) ||
+        value > 3 || flag > 1)
+      return false;
     action.rotation = static_cast<eos::game::construction::Rotation>(value);
-    action.flag = flag != 0;
+    action.fromReadyStock = flag != 0;
+    command = action;
   } else if (name == "use") {
-    action.kind = LegalActionKind::kChangeModuleUse;
+    eos::game::ChangeUse action;
+    action.player = player;
     std::string use;
-    if (!(fields >> action.subject >> action.target >> use >> flag) || flag > 1)
+    if (!(fields >> action.station >> action.cell >> use >> flag) || flag > 1)
       return false;
     if (use == "inactive")
       action.use = eos::game::construction::UseState::kInactive;
@@ -54,39 +59,62 @@ bool readAction(std::istringstream &fields, LegalAction &action) {
       action.use = eos::game::construction::UseState::kResearch;
     else
       return false;
-    action.flag = flag != 0;
+    action.allOfType = flag != 0;
+    command = action;
   } else if (name == "bank") {
-    action.kind = LegalActionKind::kBank;
+    eos::game::Bank action;
+    action.player = player;
     std::string operation;
-    if (!(fields >> operation >> action.amount_ticks)) return false;
+    std::uint32_t ticks = 0;
+    if (!(fields >> operation >> ticks))
+      return false;
+    action.amount = eos::model::Megacredits::from_ticks_unchecked(ticks);
     if (operation == "deposit")
-      action.bank_operation = eos::game::finance::BankOperation::kDeposit;
+      action.operation = eos::game::finance::BankOperation::kDeposit;
     else if (operation == "withdraw")
-      action.bank_operation = eos::game::finance::BankOperation::kWithdraw;
+      action.operation = eos::game::finance::BankOperation::kWithdraw;
     else if (operation == "pay-loan")
-      action.bank_operation = eos::game::finance::BankOperation::kPayLoan;
+      action.operation = eos::game::finance::BankOperation::kPayLoan;
     else if (operation == "make-loan")
-      action.bank_operation = eos::game::finance::BankOperation::kMakeLoan;
+      action.operation = eos::game::finance::BankOperation::kMakeLoan;
     else return false;
+    command = action;
   } else if (name == "trade") {
-    action.kind = LegalActionKind::kTradeCash;
-    if (!(fields >> action.subject >> action.amount_ticks)) return false;
+    eos::game::TradeCash action;
+    action.player = player;
+    std::uint32_t ticks = 0;
+    if (!(fields >> action.recipient >> ticks))
+      return false;
+    action.amount = eos::model::Megacredits::from_ticks_unchecked(ticks);
+    command = action;
   } else if (name == "probe") {
-    action.kind = LegalActionKind::kLaunchProbe;
-    if (!(fields >> action.subject >> action.target))
+    eos::game::LaunchProbe action;
+    action.player = player;
+    if (!(fields >> action.planet >> action.body))
       return false;
+    command = action;
   } else if (name == "mission") {
-    action.kind = LegalActionKind::kLoadMission;
-    if (!(fields >> action.subject >> action.module)) return false;
-  } else if (name == "charge") {
-    action.kind = LegalActionKind::kSetCharge;
-    if (!(fields >> action.subject >> action.amount_ticks >> flag) || flag > 1)
+    eos::game::LoadShuttle action;
+    action.player = player;
+    if (!(fields >> action.flight >> action.module))
       return false;
-    action.flag = flag != 0;
+    command = action;
+  } else if (name == "charge") {
+    eos::game::SetCharge action;
+    action.player = player;
+    std::uint32_t ticks = 0;
+    if (!(fields >> action.module >> ticks >> flag) || flag > 1)
+      return false;
+    action.amount = eos::model::Megacredits::from_ticks_unchecked(ticks);
+    action.increase = flag != 0;
+    command = action;
   } else if (name == "research") {
-    action.kind = LegalActionKind::kSetResearchGoal;
-    if (!(fields >> action.subject >> value) || value > 255) return false;
-    action.option = static_cast<std::uint8_t>(value);
+    eos::game::SetResearchGoal action;
+    action.player = player;
+    if (!(fields >> action.module >> value) || value > 255)
+      return false;
+    action.goal = static_cast<std::uint8_t>(value);
+    command = action;
   } else {
     return false;
   }
@@ -125,7 +153,7 @@ bool replay(const std::filesystem::path &path) {
       }
       started = true;
     } else if (command == "action") {
-      LegalAction action;
+      Command action;
       if (!started || !readAction(fields, action)) {
         std::cerr << "invalid action at line " << line_number << '\n';
         return false;

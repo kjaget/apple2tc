@@ -14,7 +14,7 @@ bool Controller::newGame(const NewGame &request) {
   return true;
 }
 
-bool Controller::process(const Command &command, bool settle) {
+bool Controller::process(const Command &command) {
   if (!runOne(command)) {
     return false;
   }
@@ -24,9 +24,6 @@ bool Controller::process(const Command &command, bool settle) {
       return false;
     }
     restart_checkpoint_ = checkpoint.blob;
-  }
-  if (settle && game_.phase() == Phase::kPlayerTurn) {
-    return game_.nextQuarter();
   }
   return true;
 }
@@ -51,8 +48,26 @@ bool Controller::runOne(const Command &command) {
         using T = std::decay_t<decltype(value)>;
         if constexpr (std::is_same_v<T, SetupGame>) {
           return game_.setupGame(value);
-        } else if constexpr (std::is_same_v<T, LegalAction>) {
-          return game_.acceptAction(value);
+        } else if constexpr (std::is_same_v<T, PlaceModule>) {
+          return game_.placeModule(value);
+        } else if constexpr (std::is_same_v<T, ChangeUse>) {
+          return game_.changeUse(value);
+        } else if constexpr (std::is_same_v<T, Bank>) {
+          return game_.bank(value);
+        } else if constexpr (std::is_same_v<T, TradeCash>) {
+          return game_.tradeCash(value);
+        } else if constexpr (std::is_same_v<T, TradeModule>) {
+          return game_.tradeModule(value);
+        } else if constexpr (std::is_same_v<T, TradeTechnology>) {
+          return game_.tradeTechnology(value);
+        } else if constexpr (std::is_same_v<T, LaunchProbe>) {
+          return game_.launchProbe(value);
+        } else if constexpr (std::is_same_v<T, LoadShuttle>) {
+          return game_.loadShuttle(value);
+        } else if constexpr (std::is_same_v<T, SetCharge>) {
+          return game_.setCharge(value);
+        } else if constexpr (std::is_same_v<T, SetResearchGoal>) {
+          return game_.setResearchGoal(value);
         } else if constexpr (std::is_same_v<T, NewStation>) {
           return game_.newStation(value);
         } else if constexpr (std::is_same_v<T, ShiftStation>) {

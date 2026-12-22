@@ -18,8 +18,6 @@ namespace {
 
 using eos::game::Command;
 using eos::game::Controller;
-using eos::game::LegalAction;
-using eos::game::LegalActionKind;
 using eos::game::PlayerKind;
 using eos::game::SetupGame;
 using eos::model::Megacredits;
@@ -189,13 +187,9 @@ Controller start(const Case &test) {
   return controller;
 }
 
-LegalAction borrow(std::uint32_t amount) {
-  LegalAction action;
-  action.kind = LegalActionKind::kBank;
-  action.player = 0;
-  action.bank_operation = eos::game::finance::BankOperation::kMakeLoan;
-  action.amount_ticks = amount;
-  return action;
+eos::game::Bank borrow(std::uint32_t amount) {
+  return {
+      0, eos::game::finance::BankOperation::kMakeLoan, Megacredits::from_ticks_unchecked(amount)};
 }
 
 } // namespace

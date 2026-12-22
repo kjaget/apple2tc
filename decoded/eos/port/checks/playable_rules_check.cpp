@@ -6,12 +6,20 @@
 
 namespace {
 
+using eos::game::Bank;
+using eos::game::ChangeUse;
 using eos::game::Game;
-using eos::game::LegalAction;
-using eos::game::LegalActionKind;
+using eos::game::LaunchProbe;
+using eos::game::LoadShuttle;
 using eos::game::NewGame;
+using eos::game::PlaceModule;
 using eos::game::PlayerColor;
 using eos::game::PlayerKind;
+using eos::game::SetCharge;
+using eos::game::SetResearchGoal;
+using eos::game::TradeCash;
+using eos::game::TradeModule;
+using eos::game::TradeTechnology;
 
 unsigned checks = 0;
 
@@ -29,9 +37,45 @@ eos::state::Blob blob(const Game &game) {
   return saved.blob;
 }
 
-void rejected(Game &game, const LegalAction &action) {
+bool accept(Game &game, const PlaceModule &c) {
+  return game.placeModule(c);
+}
+bool accept(Game &game, const ChangeUse &c) {
+  return game.changeUse(c);
+}
+bool accept(Game &game, const Bank &c) {
+  return game.bank(c);
+}
+bool accept(Game &game, const TradeCash &c) {
+  return game.tradeCash(c);
+}
+bool accept(Game &game, const TradeModule &c) {
+  return game.tradeModule(c);
+}
+bool accept(Game &game, const TradeTechnology &c) {
+  return game.tradeTechnology(c);
+}
+bool accept(Game &game, const LaunchProbe &c) {
+  return game.launchProbe(c);
+}
+bool accept(Game &game, const LoadShuttle &c) {
+  return game.loadShuttle(c);
+}
+bool accept(Game &game, const SetCharge &c) {
+  return game.setCharge(c);
+}
+bool accept(Game &game, const SetResearchGoal &c) {
+  return game.setResearchGoal(c);
+}
+
+eos::model::Megacredits ticks(std::uint32_t value) {
+  return eos::model::Megacredits::from_ticks_unchecked(value);
+}
+
+template <typename C>
+void rejected(Game &game, const C &action) {
   const auto before = blob(game);
-  require(!game.acceptAction(action), "reject action");
+  require(!accept(game, action), "reject action");
   require(blob(game) == before, "rejection is atomic");
 }
 
@@ -39,14 +83,13 @@ bool place(Game &game, std::size_t module, std::size_t &cell) {
   for (std::size_t row = 0; row < 12; ++row) {
     for (std::size_t column = 0; column < 12; ++column) {
       for (unsigned rotation = 0; rotation < 4; ++rotation) {
-        LegalAction action;
-        action.kind = LegalActionKind::kPlaceModule;
-        action.subject = 0;
+        PlaceModule action;
+        action.station = 0;
         action.module = module;
         action.row = row;
         action.column = column;
         action.rotation = static_cast<eos::game::construction::Rotation>(rotation);
-        if (game.acceptAction(action)) {
+        if (game.placeModule(action)) {
           cell = row * 12 + column;
           return true;
         }
@@ -246,73 +289,65 @@ int main() {
   require(static_cast<bool>(prepared), "save fixture");
   require(static_cast<bool>(game.restore(prepared.blob)), "restore fixture");
 
-  LegalAction action;
-  action.kind = LegalActionKind::kBank;
-  action.amount_ticks = 10;
+  Bank deposit;
+  deposit.amount = ticks(10);
   const auto cash = game.state().players[0].cash.ticks();
   const auto before_deposit = blob(game);
-  require(game.acceptAction(action), "deposit");
+  require(game.bank(deposit), "deposit");
   require(game.state().players[0].cash.ticks() == cash - 10, "deposit cash");
   require(blob(game) != before_deposit, "accepted action changes checkpoint");
-  action.amount_ticks = 0xffffffffU;
-  rejected(game, action);
+  deposit.amount = ticks(0xffffffffU);
+  rejected(game, deposit);
 
-  action = {};
-  action.kind = LegalActionKind::kTradeCash;
-  action.subject = 1;
-  action.amount_ticks = 10;
-  require(game.acceptAction(action), "cash gift");
-  action.subject = 0;
-  rejected(game, action);
-  action = {};
-  action.kind = LegalActionKind::kTradeModule;
-  action.subject = 1;
-  action.module = 0;
-  require(game.acceptAction(action), "module gift");
-  rejected(game, action);
-  action = {};
-  action.kind = LegalActionKind::kTradeTechnology;
-  action.subject = 1;
-  action.module = 0;
-  require(game.acceptAction(action), "technology gift");
-  rejected(game, action);
+  TradeCash gift;
+  gift.recipient = 1;
+  gift.amount = ticks(10);
+  require(game.tradeCash(gift), "cash gift");
+  gift.recipient = 0;
+  rejected(game, gift);
+  TradeModule moduleGift;
+  moduleGift.recipient = 1;
+  moduleGift.module = 0;
+  require(game.tradeModule(moduleGift), "module gift");
+  rejected(game, moduleGift);
+  TradeTechnology technologyGift;
+  technologyGift.recipient = 1;
+  technologyGift.technology = 0;
+  require(game.tradeTechnology(technologyGift), "technology gift");
+  rejected(game, technologyGift);
 
-  action = {};
-  action.kind = LegalActionKind::kSetCharge;
-  action.subject = 9;
-  action.amount_ticks = 1;
-  action.flag = true;
+  SetCharge charge;
+  charge.module = 9;
+  charge.amount = ticks(1);
+  charge.increase = true;
   const auto old_charge = game.state().players[0].charges_1[0].ticks();
-  require(game.acceptAction(action), "charge");
+  require(game.setCharge(charge), "charge");
   require(game.state().players[0].charges_1[0].ticks() == old_charge + 1,
           "charge field");
-  action.subject = 8;
-  rejected(game, action);
-  action = {};
-  action.kind = LegalActionKind::kSetResearchGoal;
-  action.subject = 9;
-  action.option = game.state().players[0].research_goal[0] == 1 ? 1 : 0;
-  require(game.acceptAction(action), "research goal");
-  require(game.state().players[0].research_goal[0] == action.option + 1, "goal field");
-  action.option = 2;
-  rejected(game, action);
+  charge.module = 8;
+  rejected(game, charge);
+  SetResearchGoal research;
+  research.module = 9;
+  research.goal = game.state().players[0].research_goal[0] == 1 ? 1 : 0;
+  require(game.setResearchGoal(research), "research goal");
+  require(game.state().players[0].research_goal[0] == research.goal + 1, "goal field");
+  research.goal = 2;
+  rejected(game, research);
 
-  action = {};
-  action.kind = LegalActionKind::kLaunchProbe;
-  action.subject = 2;
-  require(game.acceptAction(action), "launch probe");
+  LaunchProbe probe;
+  probe.planet = 2;
+  require(game.launchProbe(probe), "launch probe");
   require(
       !game.state().probes.empty() && game.state().probes.back().quarters_to_arrival == 1,
       "probe field");
-  action.subject = 9;
-  rejected(game, action);
+  probe.planet = 9;
+  rejected(game, probe);
 
   // Leave room on all sides for the command module's limited connections.
-  action = {};
-  action.kind = LegalActionKind::kPlaceModule;
-  action.row = 4;
-  action.column = 4;
-  require(game.acceptAction(action), "place command");
+  PlaceModule place_command;
+  place_command.row = 4;
+  place_command.column = 4;
+  require(game.placeModule(place_command), "place command");
   const std::size_t command_cell = 4 * 12 + 4;
   require(
       game.state().stations[0].module_cells[command_cell] == 0 &&
@@ -321,36 +356,35 @@ int main() {
   std::size_t cell = 0;
   require(place(game, 1, cell), "place logistics");
   bool activated = false;
+  ChangeUse change;
   for (const auto module : std::array<std::size_t, 6>{2, 3, 4, 5, 6, 38}) {
     if (!place(game, module, cell)) continue;
-    action = {};
-    action.kind = LegalActionKind::kChangeModuleUse;
-    action.target = cell;
-    action.use = eos::game::construction::UseState::kResearch;
-    if (game.acceptAction(action)) {
+    change = {};
+    change.cell = cell;
+    change.use = eos::game::construction::UseState::kResearch;
+    if (game.changeUse(change)) {
       activated = true;
       break;
     }
   }
   require(activated, "activate support");
-  action.target = 144;
-  rejected(game, action);
-  action = {};
-  action.kind = LegalActionKind::kPlaceModule;
-  action.row = 12;
-  rejected(game, action);
+  change.cell = 144;
+  rejected(game, change);
+  PlaceModule outside;
+  outside.row = 12;
+  rejected(game, outside);
 
   require(game.openShuttles({0}), "open shuttles"); // a new game has no flights
   bool loaded = false;
+  LoadShuttle load;
   for (std::size_t module = 0; module < 40 && !loaded; ++module) {
-    action = {};
-    action.kind = LegalActionKind::kLoadMission;
-    action.module = module;
-    loaded = game.acceptAction(action);
+    load = {};
+    load.module = module;
+    loaded = game.loadShuttle(load);
   }
   require(loaded, "load shuttle");
-  action.subject = 999;
-  rejected(game, action);
+  load.flight = 999;
+  rejected(game, load);
 
   const auto saved = blob(game);
   Game restored;

@@ -11,8 +11,6 @@ namespace {
 
 using eos::game::Command;
 using eos::game::Controller;
-using eos::game::LegalAction;
-using eos::game::LegalActionKind;
 using eos::game::PlayerKind;
 using eos::game::SetupGame;
 namespace q = eos::game::queries;
@@ -34,11 +32,10 @@ int main() {
     for (const auto &target : targets) {
       // Each launch starts from the new game: cash and free records are limited.
       Controller controller = start;
-      LegalAction launch;
-      launch.kind = LegalActionKind::kLaunchProbe;
+      eos::game::LaunchProbe launch;
       launch.player = 0;
-      launch.subject = target.planet;
-      launch.target = target.body;
+      launch.planet = target.planet;
+      launch.body = target.body;
       EOS_REQUIRE(controller.process(Command{launch}));
       const auto &probes = controller.game().state().probes;
       EOS_REQUIRE(probes.size() == 1);

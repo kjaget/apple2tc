@@ -437,8 +437,7 @@ std::vector<Poly> previewCells(const Fixture &f, std::size_t cell) {
   const auto info = q::catalogue(f.game(), 0)[*f.ui.module];
   const auto command =
       fe::place(0, 0, cell / 12, cell % 12, info.id, f.ui.rotation, info.readyStock > 0);
-  const bool allowed =
-      f.game().checkPlaceModule(std::get<eos::game::LegalAction>(command)).allowed;
+  const bool allowed = f.game().checkPlaceModule(std::get<eos::game::PlaceModule>(command)).allowed;
   const auto green = drawnWithColour(IM_COL32(60, 220, 100, 80), 4);
   const auto red = drawnWithColour(IM_COL32(235, 50, 45, 110), 4);
   EOS_REQUIRE((allowed ? red : green).empty());
@@ -627,8 +626,7 @@ void check_place_check_matches_action() {
       for (std::size_t cell = 0; cell < 144; ++cell) {
         for (unsigned rotation = 0; rotation < 4; ++rotation) {
           const auto command = place(0, module, cell / 12, cell % 12, rotation);
-          const auto check =
-              f.game().checkPlaceModule(std::get<eos::game::LegalAction>(command));
+          const auto check = f.game().checkPlaceModule(std::get<eos::game::PlaceModule>(command));
           auto session = f.session;
           fe::Intents intents;
           intents.list.push_back(command);

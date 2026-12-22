@@ -16,8 +16,6 @@ namespace {
 
 using eos::game::Command;
 using eos::game::Controller;
-using eos::game::LegalAction;
-using eos::game::LegalActionKind;
 using eos::game::NextQuarter;
 using eos::game::PlayerKind;
 using eos::game::SetupGame;
@@ -275,9 +273,9 @@ void compareRows(const Controller &a, const Controller &b) {
   }
 }
 
-LegalAction action(LegalActionKind kind) {
-  LegalAction out;
-  out.kind = kind;
+template <typename C>
+C forPlayer0() {
+  C out;
   out.player = 0;
   return out;
 }
@@ -287,15 +285,15 @@ bool placeInCommerce(Controller &controller, std::size_t module) {
   for (std::size_t row = 0; row < 12; ++row) {
     for (std::size_t column = 0; column < 12; ++column) {
       for (unsigned rotation = 0; rotation < 4; ++rotation) {
-        auto place = action(LegalActionKind::kPlaceModule);
+        auto place = forPlayer0<eos::game::PlaceModule>();
         place.module = module;
         place.row = row;
         place.column = column;
         place.rotation = static_cast<Rotation>(rotation);
         if (!controller.process(Command{place}))
           continue;
-        auto use = action(LegalActionKind::kChangeModuleUse);
-        use.target = row * 12 + column;
+        auto use = forPlayer0<eos::game::ChangeUse>();
+        use.cell = row * 12 + column;
         use.use = UseState::kCommerce;
         return controller.process(Command{use});
       }
@@ -320,7 +318,7 @@ int main() {
   EOS_REQUIRE(controller.process(Command{setup}));
   for (const auto &[module, row, column, rotation] :
        {std::array<unsigned, 4>{0, 4, 4, 0}, {1, 4, 6, 0}, {2, 3, 4, 3}}) {
-    auto place = action(LegalActionKind::kPlaceModule);
+    auto place = forPlayer0<eos::game::PlaceModule>();
     place.module = module;
     place.row = row;
     place.column = column;
@@ -342,10 +340,10 @@ int main() {
   EOS_REQUIRE(placed > 0);
   for (int quarter = 0; quarter < 3; ++quarter) {
     for (std::size_t module : {std::size_t{9}, std::size_t{11}, std::size_t{12}}) {
-      auto charge = action(LegalActionKind::kSetCharge);
-      charge.subject = module;
-      charge.flag = true;
-      charge.amount_ticks = 10;
+      auto charge = forPlayer0<eos::game::SetCharge>();
+      charge.module = module;
+      charge.increase = true;
+      charge.amount = eos::model::Megacredits::from_ticks_unchecked(10);
       EOS_REQUIRE(controller.process(Command{charge}));
     }
     EOS_REQUIRE(controller.process(Command{NextQuarter{}}));

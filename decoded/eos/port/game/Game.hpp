@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "../state/State.hpp"
 #include "construction/Construction.hpp"
@@ -78,39 +79,82 @@ struct SetupGame {
   bool ownTechnologySpread{};
 };
 
-enum class LegalActionKind {
-  kPlaceModule,
-  kChangeModuleUse,
-  kBank,
-  kTradeCash,
-  kTradeModule,
-  kTradeTechnology,
-  kLaunchProbe,
-  kLoadMission,
-  kSetCharge,
-  kSetResearchGoal,
-};
+// The player commands. Game accepts one only in that player's turn; a refused command
+// leaves the game unchanged. `station`, `recipient`, `module`, `technology`, `planet`,
+// `body` and `flight` are indexes.
 
-struct LegalAction {
-  LegalActionKind kind{LegalActionKind::kPlaceModule};
+// Ops 41 and 47: places a module with its anchor at (row, column).
+struct PlaceModule {
   std::size_t player{};
-  // Station index for construction, recipient for gifts, mission index for
-  // loading, world for probes, or module/technology index for other actions.
-  std::size_t subject{};
-  // Anchor cell for use changes; body for probes.
-  std::size_t target{};
-  std::size_t module{};
+  std::size_t station{};
   std::size_t row{};
   std::size_t column{};
+  std::size_t module{};
   construction::Rotation rotation{construction::Rotation::kZero};
-  // The new use for use changes. For placement, the use to set right after placing (op 47
-  // after op 41): kInactive, the original's placed state, sets none; a refused activation
-  // leaves the module placed and Inactive.
+  // The use to set right after placing (op 47 after op 41): kInactive, the original's
+  // placed state, sets none; a refused activation leaves the module placed and Inactive.
   construction::UseState use{construction::UseState::kInactive};
-  finance::BankOperation bank_operation{finance::BankOperation::kDeposit};
-  std::uint32_t amount_ticks{};
-  std::uint8_t option{};
-  bool flag{};
+  bool fromReadyStock{};
+};
+
+// Op 48: the new use of the module at `cell`, or of every module of its type.
+struct ChangeUse {
+  std::size_t player{};
+  std::size_t station{};
+  std::size_t cell{};
+  construction::UseState use{construction::UseState::kInactive};
+  bool allOfType{};
+};
+
+struct Bank {
+  std::size_t player{};
+  finance::BankOperation operation{finance::BankOperation::kDeposit};
+  eos::model::Megacredits amount{};
+};
+
+struct TradeCash {
+  std::size_t player{};
+  std::size_t recipient{};
+  eos::model::Megacredits amount{};
+};
+
+struct TradeModule {
+  std::size_t player{};
+  std::size_t recipient{};
+  std::size_t module{};
+};
+
+struct TradeTechnology {
+  std::size_t player{};
+  std::size_t recipient{};
+  std::size_t technology{};
+};
+
+struct LaunchProbe {
+  std::size_t player{};
+  std::size_t planet{};
+  std::size_t body{};
+};
+
+// `flight` is the index in state.vehicles.
+struct LoadShuttle {
+  std::size_t player{};
+  std::size_t flight{};
+  std::size_t module{};
+};
+
+struct SetCharge {
+  std::size_t player{};
+  std::size_t module{};
+  bool increase{};
+  eos::model::Megacredits amount{};
+};
+
+// goal 0 Enhancements, 1 Breakthroughs.
+struct SetResearchGoal {
+  std::size_t player{};
+  std::size_t module{};
+  std::uint8_t goal{};
 };
 
 struct NextQuarter {};
@@ -258,7 +302,16 @@ class Game {
 
   [[nodiscard]] bool startNewGame(const NewGame &request);
   [[nodiscard]] bool setupGame(const SetupGame &command);
-  [[nodiscard]] bool acceptAction(const LegalAction &action);
+  [[nodiscard]] bool placeModule(const PlaceModule &command);
+  [[nodiscard]] bool changeUse(const ChangeUse &command);
+  [[nodiscard]] bool bank(const Bank &command);
+  [[nodiscard]] bool tradeCash(const TradeCash &command);
+  [[nodiscard]] bool tradeModule(const TradeModule &command);
+  [[nodiscard]] bool tradeTechnology(const TradeTechnology &command);
+  [[nodiscard]] bool launchProbe(const LaunchProbe &command);
+  [[nodiscard]] bool loadShuttle(const LoadShuttle &command);
+  [[nodiscard]] bool setCharge(const SetCharge &command);
+  [[nodiscard]] bool setResearchGoal(const SetResearchGoal &command);
   [[nodiscard]] bool nextQuarter();
   [[nodiscard]] bool newStation(const NewStation &command);
   [[nodiscard]] bool shiftStation(const ShiftStation &command);
@@ -283,13 +336,12 @@ class Game {
   [[nodiscard]] CommandCheck checkMoveStation(const MoveStation &command) const;
   [[nodiscard]] CommandCheck checkRenameStation(const RenameStation &command) const;
   [[nodiscard]] CommandCheck checkLaunchCargoliner(const LaunchCargoliner &command) const;
-  // Whether a kChangeModuleUse action (target = a cell of the module, flag = every module of
-  // its type on the station) would be accepted, with op 48's "Did not activate.." /
+  // Whether the use change would be accepted, with op 48's "Did not activate.." /
   // "Did not deactivate.." text when not (construction.md R4).
-  [[nodiscard]] CommandCheck checkChangeUse(const LegalAction &action) const;
-  // Whether a kPlaceModule action would be accepted, with the reason when not. Its use is
-  // not checked: a refused activation leaves the module placed and Inactive.
-  [[nodiscard]] CommandCheck checkPlaceModule(const LegalAction &action) const;
+  [[nodiscard]] CommandCheck checkChangeUse(const ChangeUse &command) const;
+  // Whether the placement would be accepted, with the reason when not. Its use is not
+  // checked: a refused activation leaves the module placed and Inactive.
+  [[nodiscard]] CommandCheck checkPlaceModule(const PlaceModule &command) const;
 
   // A player turn of a human player (the phase the original runs op 40, 6D, 68 in).
   [[nodiscard]] bool isPlayerTurn(std::size_t player) const noexcept;
@@ -310,8 +362,18 @@ class Game {
 private:
   [[nodiscard]] bool
   startWithFlags(const NewGame &request, const RuleFlags &flags, bool ownTechnologySpread);
-  [[nodiscard]] bool applyAction(eos::state::GameState &state,
-                                 const LegalAction &action) const;
+  // The steps every player command shares: it is the player's turn, `change` runs on a
+  // copy of the state, and the copy is kept when `change` accepts and the result is valid.
+  template <typename Change>
+  [[nodiscard]] bool commit(std::size_t player, Change change) {
+    if (!isPlayerTurn(player))
+      return false;
+    auto candidate = state_;
+    if (!change(candidate) || eos::state::validate(candidate) != eos::state::StateError::kNone)
+      return false;
+    state_ = std::move(candidate);
+    return true;
+  }
   [[nodiscard]] bool runInitialSettlement();
   [[nodiscard]] bool runSettlement();
 

@@ -18,8 +18,6 @@ namespace {
 
 using eos::game::Command;
 using eos::game::Controller;
-using eos::game::LegalAction;
-using eos::game::LegalActionKind;
 using eos::game::NextQuarter;
 using eos::game::PlayerKind;
 using eos::game::SetupGame;
@@ -69,11 +67,10 @@ void check_bank_and_bar() {
   EOS_REQUIRE(bar0.phase == eos::game::Phase::kPlayerTurn);
   EOS_REQUIRE(bar0.cash.ticks() == before.cash.ticks());
 
-  LegalAction deposit;
-  deposit.kind = LegalActionKind::kBank;
+  eos::game::Bank deposit;
   deposit.player = 0;
-  deposit.bank_operation = eos::game::finance::BankOperation::kDeposit;
-  deposit.amount_ticks = 100; // 10.0
+  deposit.operation = eos::game::finance::BankOperation::kDeposit;
+  deposit.amount = eos::model::Megacredits::from_ticks_unchecked(100); // 10.0
   EOS_REQUIRE(controller.process(Command{deposit}));
   const auto after = q::bank(game, 0);
   EOS_REQUIRE(after.savings.ticks() == 100);
@@ -90,8 +87,8 @@ void check_bank_and_bar() {
 
   // Withdrawing savings does not change the loan limit: it comes from last quarter's
   // profit alone (finance.md 4.5).
-  LegalAction withdraw = deposit;
-  withdraw.bank_operation = eos::game::finance::BankOperation::kWithdraw;
+  eos::game::Bank withdraw = deposit;
+  withdraw.operation = eos::game::finance::BankOperation::kWithdraw;
   EOS_REQUIRE(controller.process(Command{withdraw}));
   EOS_REQUIRE(q::bank(game, 0).savings.ticks() == 0);
   EOS_REQUIRE(q::bank(game, 0).loanLimit == after.loanLimit);
@@ -156,11 +153,10 @@ void check_probes_and_shuttles() {
   EOS_REQUIRE(moon->eta == 1);
 
   const auto cash = q::bank(game, 0).cash.ticks();
-  LegalAction launch;
-  launch.kind = LegalActionKind::kLaunchProbe;
+  eos::game::LaunchProbe launch;
   launch.player = 0;
-  launch.subject = moon->planet;
-  launch.target = moon->body;
+  launch.planet = moon->planet;
+  launch.body = moon->body;
   EOS_REQUIRE(controller.process(Command{launch}));
   EOS_REQUIRE(q::bank(game, 0).cash.ticks() + 400 == cash);
   const auto rows = q::probes(game);

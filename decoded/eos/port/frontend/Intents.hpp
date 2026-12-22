@@ -22,12 +22,6 @@ using eos::app::Quit;
 using eos::app::RestartMission;
 using eos::app::SaveRequested;
 
-namespace detail {
-inline game::Command action(const game::LegalAction &value) {
-  return game::Command{value};
-}
-} // namespace detail
-
 // The 25%, 50% and Max buttons: `percent` (25, 50 or 100) of the operation's
 // limit. Limits: Deposit = cash, Withdraw = savings, Pay Loan = the smaller of
 // loans and cash, Make Loan = the loan room (queries::Bank).
@@ -57,12 +51,8 @@ inline game::Command action(const game::LegalAction &value) {
 
 [[nodiscard]] inline game::Command
 bankCommand(std::size_t player, game::finance::BankOperation operation, std::uint32_t amountTicks) {
-  game::LegalAction a;
-  a.kind = game::LegalActionKind::kBank;
-  a.player = player;
-  a.bank_operation = operation;
-  a.amount_ticks = amountTicks;
-  return detail::action(a);
+  return game::Command{
+      game::Bank{player, operation, eos::model::Megacredits::from_ticks_unchecked(amountTicks)}};
 }
 
 [[nodiscard]] inline game::Command place(
@@ -74,17 +64,9 @@ bankCommand(std::size_t player, game::finance::BankOperation operation, std::uin
     game::construction::Rotation rotation,
     bool useReadyStock,
     game::construction::UseState use = game::construction::UseState::kInactive) {
-  game::LegalAction a;
-  a.kind = game::LegalActionKind::kPlaceModule;
-  a.player = player;
-  a.subject = station;
-  a.row = row;
-  a.column = column;
-  a.module = module;
-  a.rotation = rotation;
-  a.flag = useReadyStock;
-  a.use = use; // set right after placing (LegalAction::use)
-  return detail::action(a);
+  // `use` is set right after placing (PlaceModule::use).
+  return game::Command{
+      game::PlaceModule{player, station, row, column, module, rotation, use, useReadyStock}};
 }
 
 // D13: where a use change applies.
@@ -96,8 +78,8 @@ struct StationAnchor {
   std::size_t anchor{};
 };
 
-// kModule: one command with `flag` false for (station, cell). kStation: one with
-// `flag` true (the original's key G). kAllStations: one `flag`-true command per
+// kModule: one command with `allOfType` false for (station, cell). kStation: one with
+// `allOfType` true (the original's key G). kAllStations: one `allOfType` command per
 // pair of `holding`, which the caller takes from queries::stationsHolding.
 [[nodiscard]] inline std::vector<game::Command> changeUse(
     std::size_t player,
@@ -106,15 +88,8 @@ struct StationAnchor {
     game::construction::UseState use,
     UseScope scope,
     const std::vector<StationAnchor> &holding = {}) {
-  auto make = [&](std::size_t s, std::size_t c, bool flag) {
-    game::LegalAction a;
-    a.kind = game::LegalActionKind::kChangeModuleUse;
-    a.player = player;
-    a.subject = s;
-    a.target = c;
-    a.use = use;
-    a.flag = flag;
-    return detail::action(a);
+  auto make = [&](std::size_t s, std::size_t c, bool allOfType) {
+    return game::Command{game::ChangeUse{player, s, c, use, allOfType}};
   };
   std::vector<game::Command> commands;
   switch (scope) {
@@ -191,46 +166,26 @@ launchCargoliner(std::size_t player, std::size_t station, std::size_t planet, st
 
 [[nodiscard]] inline game::Command
 launchProbe(std::size_t player, std::size_t planet, std::size_t body) {
-  game::LegalAction a;
-  a.kind = game::LegalActionKind::kLaunchProbe;
-  a.player = player;
-  a.subject = planet;
-  a.target = body;
-  return detail::action(a);
+  return game::Command{game::LaunchProbe{player, planet, body}};
 }
 
 // Loads one module onto the shuttle flight `flight` (the index in state.vehicles).
 [[nodiscard]] inline game::Command
 loadShuttle(std::size_t player, std::size_t flight, std::size_t module) {
-  game::LegalAction a;
-  a.kind = game::LegalActionKind::kLoadMission;
-  a.player = player;
-  a.subject = flight;
-  a.module = module;
-  return detail::action(a);
+  return game::Command{game::LoadShuttle{player, flight, module}};
 }
 
 // Module type id (9-28 for the charged activities), up or down by `stepTicks`.
 [[nodiscard]] inline game::Command
 setCharge(std::size_t player, std::size_t moduleType, bool increase, std::uint32_t stepTicks) {
-  game::LegalAction a;
-  a.kind = game::LegalActionKind::kSetCharge;
-  a.player = player;
-  a.subject = moduleType;
-  a.flag = increase;
-  a.amount_ticks = stepTicks;
-  return detail::action(a);
+  return game::Command{game::SetCharge{
+      player, moduleType, increase, eos::model::Megacredits::from_ticks_unchecked(stepTicks)}};
 }
 
 // goal 0 Enhancements, 1 Breakthroughs.
 [[nodiscard]] inline game::Command
 setGoal(std::size_t player, std::size_t moduleType, std::uint8_t goal) {
-  game::LegalAction a;
-  a.kind = game::LegalActionKind::kSetResearchGoal;
-  a.player = player;
-  a.subject = moduleType;
-  a.option = goal;
-  return detail::action(a);
+  return game::Command{game::SetResearchGoal{player, moduleType, goal}};
 }
 
 enum class TradeKind { kCash, kModule, kTechnology };
@@ -239,24 +194,18 @@ enum class TradeKind { kCash, kModule, kTechnology };
 // for a technology.
 [[nodiscard]] inline game::Command
 trade(TradeKind kind, std::size_t player, std::size_t partner, std::size_t value) {
-  game::LegalAction a;
-  a.player = player;
-  a.subject = partner;
   switch (kind) {
   case TradeKind::kCash:
-    a.kind = game::LegalActionKind::kTradeCash;
-    a.amount_ticks = static_cast<std::uint32_t>(value);
     break;
   case TradeKind::kModule:
-    a.kind = game::LegalActionKind::kTradeModule;
-    a.module = value;
-    break;
+    return game::Command{game::TradeModule{player, partner, value}};
   case TradeKind::kTechnology:
-    a.kind = game::LegalActionKind::kTradeTechnology;
-    a.module = value;
-    break;
+    return game::Command{game::TradeTechnology{player, partner, value}};
   }
-  return detail::action(a);
+  return game::Command{game::TradeCash{
+      player,
+      partner,
+      eos::model::Megacredits::from_ticks_unchecked(static_cast<std::uint32_t>(value))}};
 }
 
 [[nodiscard]] inline Intent nextQuarter() {

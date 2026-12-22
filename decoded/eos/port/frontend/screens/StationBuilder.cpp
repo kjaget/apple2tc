@@ -498,8 +498,8 @@ void drawGrid(
         const int c = column + part.column;
         return r >= 0 && c >= 0 && r < 12 && c < 12;
       });
-      const auto check = game.checkPlaceModule(
-          std::get<game::LegalAction>(placement(ui, modules, *hoveredCell)));
+      const auto check =
+          game.checkPlaceModule(std::get<game::PlaceModule>(placement(ui, modules, *hoveredCell)));
       if (!check.allowed)
         ImGui::SetTooltip("%s", check.reason.c_str());
       const bool picture = fits &&
@@ -655,7 +655,7 @@ void drawFootprintPreview(const game::Game &game, const UiState &ui) {
 }
 
 // "Place as": the use a new module of the chosen type is placed with (placeUseFor), set
-// right after placing (LegalAction::use). Shown only for a type that takes a use.
+// right after placing (PlaceModule::use). Shown only for a type that takes a use.
 void drawPlaceAs(UiState &ui, std::size_t module) {
   const auto uses = q::allowedUses(module);
   if (uses.empty())

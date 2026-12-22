@@ -146,15 +146,15 @@ void check_helpers() {
   // changeUse scopes (D13).
   auto one = changeUse(0, 3, 40, UseState::kCommerce, UseScope::kModule);
   EOS_REQUIRE(one.size() == 1);
-  EOS_REQUIRE(!std::get<game::LegalAction>(one[0]).flag);
+  EOS_REQUIRE(!std::get<game::ChangeUse>(one[0]).allOfType);
   one = changeUse(0, 3, 40, UseState::kCommerce, UseScope::kStation);
-  EOS_REQUIRE(one.size() == 1 && std::get<game::LegalAction>(one[0]).flag);
+  EOS_REQUIRE(one.size() == 1 && std::get<game::ChangeUse>(one[0]).allOfType);
   const std::vector<StationAnchor> pairs{{0, 5}, {1, 7}, {4, 9}};
   const auto all = changeUse(0, 3, 40, UseState::kCommerce, UseScope::kAllStations, pairs);
   EOS_REQUIRE(all.size() == 3);
   for (std::size_t i = 0; i < 3; ++i) {
-    const auto &a = std::get<game::LegalAction>(all[i]);
-    EOS_REQUIRE(a.flag && a.subject == pairs[i].station && a.target == pairs[i].anchor);
+    const auto &a = std::get<game::ChangeUse>(all[i]);
+    EOS_REQUIRE(a.allOfType && a.station == pairs[i].station && a.cell == pairs[i].anchor);
   }
 }
 

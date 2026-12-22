@@ -12,8 +12,6 @@ namespace {
 
 using eos::game::Command;
 using eos::game::Controller;
-using eos::game::LegalAction;
-using eos::game::LegalActionKind;
 using eos::game::NewStation;
 using eos::game::PlayerKind;
 using eos::game::SetupGame;
@@ -95,10 +93,9 @@ void check_first_station() {
   EOS_REQUIRE(controller.save().blob == before);
 
   // The new station accepts a module placement.
-  LegalAction place;
-  place.kind = LegalActionKind::kPlaceModule;
+  eos::game::PlaceModule place;
   place.player = 0;
-  place.subject = game.state().stations.size() - 1;
+  place.station = game.state().stations.size() - 1;
   place.module = 0;
   place.row = 4;
   place.column = 4;

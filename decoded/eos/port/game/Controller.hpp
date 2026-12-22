@@ -8,7 +8,16 @@ namespace eos::game {
 
 using Command = std::variant<
     SetupGame,
-    LegalAction,
+    PlaceModule,
+    ChangeUse,
+    Bank,
+    TradeCash,
+    TradeModule,
+    TradeTechnology,
+    LaunchProbe,
+    LoadShuttle,
+    SetCharge,
+    SetResearchGoal,
     NextQuarter,
     NewStation,
     ShiftStation,
@@ -26,7 +35,7 @@ class Controller {
   [[nodiscard]] const Game &game() const noexcept { return game_; }
 
   [[nodiscard]] bool newGame(const NewGame &request);
-  [[nodiscard]] bool process(const Command &command, bool settle = false);
+  [[nodiscard]] bool process(const Command &command);
   [[nodiscard]] state::SaveResult save() const;
   [[nodiscard]] state::LoadResult load(const state::Blob &checkpoint);
   [[nodiscard]] bool restart();

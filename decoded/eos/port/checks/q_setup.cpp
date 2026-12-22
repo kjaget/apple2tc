@@ -10,8 +10,6 @@ namespace {
 
 using eos::game::Command;
 using eos::game::Controller;
-using eos::game::LegalAction;
-using eos::game::LegalActionKind;
 using eos::game::NextQuarter;
 using eos::game::PlayerKind;
 using eos::game::PlayerSetup;
@@ -49,14 +47,13 @@ void check_start_and_quarters() {
     EOS_REQUIRE(eos::model::raw(game.state().players[1].type()) == 0);
   }
   // An empty slot takes no turn and is no trade partner.
-  LegalAction action;
-  action.kind = LegalActionKind::kTradeCash;
+  eos::game::TradeCash action;
   action.player = 1;
-  action.subject = 0;
-  action.amount_ticks = 1;
+  action.recipient = 0;
+  action.amount = eos::model::Megacredits::from_ticks_unchecked(1);
   EOS_REQUIRE(!controller.process(Command{action}));
   action.player = 0;
-  action.subject = 1;
+  action.recipient = 1;
   EOS_REQUIRE(!controller.process(Command{action}));
 }
 
@@ -125,10 +122,9 @@ void check_flag_effects() {
         make({PlayerKind::kHuman, PlayerKind::kEmpty, PlayerKind::kEmpty, PlayerKind::kEmpty}, 2);
     setup.shuttles = shuttles;
     EOS_REQUIRE(controller.process(Command{setup}));
-    LegalAction load;
-    load.kind = LegalActionKind::kLoadMission;
+    eos::game::LoadShuttle load;
     load.player = 0;
-    load.subject = 0;
+    load.flight = 0;
     load.module = 0;
     const bool accepted = controller.process(Command{load});
     if (!shuttles)

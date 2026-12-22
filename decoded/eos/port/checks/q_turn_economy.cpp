@@ -17,11 +17,11 @@
 
 namespace {
 
+using eos::game::ChangeUse;
 using eos::game::Command;
 using eos::game::Controller;
-using eos::game::LegalAction;
-using eos::game::LegalActionKind;
 using eos::game::NextQuarter;
+using eos::game::PlaceModule;
 using eos::game::PlayerKind;
 using eos::game::SetupGame;
 using eos::game::construction::Rotation;
@@ -51,11 +51,10 @@ void edit(Controller &controller, Edit change) {
   EOS_REQUIRE(static_cast<bool>(controller.load(saved.blob)));
 }
 
-LegalAction place(std::size_t module, std::size_t row, std::size_t column, unsigned rotation) {
-  LegalAction action;
-  action.kind = LegalActionKind::kPlaceModule;
+PlaceModule place(std::size_t module, std::size_t row, std::size_t column, unsigned rotation) {
+  PlaceModule action;
   action.player = 0;
-  action.subject = 0;
+  action.station = 0;
   action.module = module;
   action.row = row;
   action.column = column;
@@ -63,12 +62,11 @@ LegalAction place(std::size_t module, std::size_t row, std::size_t column, unsig
   return action;
 }
 
-LegalAction use(std::size_t cell, UseState state) {
-  LegalAction action;
-  action.kind = LegalActionKind::kChangeModuleUse;
+ChangeUse use(std::size_t cell, UseState state) {
+  ChangeUse action;
   action.player = 0;
-  action.subject = 0;
-  action.target = cell;
+  action.station = 0;
+  action.cell = cell;
   action.use = state;
   return action;
 }

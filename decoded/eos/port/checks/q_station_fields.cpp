@@ -22,8 +22,6 @@ using eos::game::Command;
 using eos::game::Controller;
 using eos::game::Deliver;
 using eos::game::LaunchCargoliner;
-using eos::game::LegalAction;
-using eos::game::LegalActionKind;
 using eos::game::MoveStation;
 using eos::game::NewGame;
 using eos::game::NewStation;
@@ -61,10 +59,9 @@ void place(
     std::size_t row,
     std::size_t column,
     unsigned rotation) {
-  LegalAction action;
-  action.kind = LegalActionKind::kPlaceModule;
+  eos::game::PlaceModule action;
   action.player = player;
-  action.subject = station;
+  action.station = station;
   action.module = module;
   action.row = row;
   action.column = column;

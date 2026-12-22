@@ -13,6 +13,7 @@
 #include "activities/Activities.hpp"
 #include "activities/ProbeFlight.hpp"
 #include "activities/ShuttleSchedule.hpp"
+#include "commands/Common.hpp"
 #include "finance/LastQuarter.hpp"
 #include "opponents/Opponents.hpp"
 #include "queries/Stations.hpp"
@@ -20,20 +21,13 @@
 #include "settlement/Settlement.hpp"
 
 namespace eos::game {
-namespace {
 
+using namespace commands;
 using eos::model::Megacredits;
 using eos::model::Player;
 using eos::state::GameState;
-finance::BankAccount account(const Player &p) {
-  return {p.cash, p.savings(), p.loans()};
-}
 
-void putAccount(Player &p, const finance::BankAccount &value) {
-  p.cash = value.cash;
-  p.set_savings(value.savings);
-  p.set_loans(value.loans);
-}
+namespace {
 
 bool isEmptySlot(const GameState &state, std::size_t player) {
   return state.players[player].type() == eos::model::PlayerType::kEmpty;
@@ -50,7 +44,9 @@ class StateRng final : public eos::model::RandomSource {
   GameState &state_;
 };
 
-construction::ModulePlan planFor(const GameState &state, std::size_t id) {
+} // namespace
+
+construction::ModulePlan commands::planFor(const GameState &state, std::size_t id) {
   const auto &definition = state.module_definitions[id];
   construction::ModulePlan plan;
   plan.id = static_cast<std::uint8_t>(id);
@@ -73,8 +69,10 @@ construction::ModulePlan planFor(const GameState &state, std::size_t id) {
 
 // Recreate each footprint with the construction service itself, so its
 // rotation and connection interpretation is shared by new and saved grids.
-bool stationFromState(const GameState &state, const eos::model::Station &saved,
-                      construction::Station &station) {
+bool commands::stationFromState(
+    const GameState &state,
+    const eos::model::Station &saved,
+    construction::Station &station) {
   if (saved.owner >= 4)
     return false; // unexplained: GAM-24
   station.station_class = saved.station_class;
@@ -119,6 +117,8 @@ bool stationFromState(const GameState &state, const eos::model::Station &saved,
   }
   return true;
 }
+
+namespace {
 
 void stationToState(const construction::Station &station,
                     eos::model::Station &saved) {
@@ -194,8 +194,27 @@ void putMission(eos::model::VehicleState &vehicle,
   vehicle.cargo_owner = mission.cargo_owner;
 }
 
-bool technologyAvailable(const GameState &state, std::size_t player,
-                         std::size_t module) {
+bool recipientOf(const GameState &state, std::size_t player, std::size_t recipient) {
+  return recipient < state.players.size() && recipient != player && !isEmptySlot(state, recipient);
+}
+
+// Runs `change` on the construction grid of the player's station, then stores the grid
+// and the module counts.
+template <typename Change>
+bool editStation(GameState &state, std::size_t player, std::size_t index, Change change) {
+  if (!stationOf(state, player, index))
+    return false;
+  auto &saved = state.stations[index];
+  construction::Station station;
+  if (!stationFromState(state, saved, station) || !change(station))
+    return false;
+  stationToState(station, saved);
+  return updateCounts(state);
+}
+
+} // namespace
+
+bool commands::technologyAvailable(const GameState &state, std::size_t player, std::size_t module) {
   const auto &definition = state.module_definitions[module];
   if (definition.prerequisite_technology == 0xff)
     return true; // unexplained: GAM-24
@@ -206,194 +225,219 @@ bool technologyAvailable(const GameState &state, std::size_t player,
       definition.prerequisite_letter, definition.prerequisite_number);
 }
 
-}  // namespace
+bool Game::bank(const Bank &command) {
+  return commit(command.player, [&](GameState &state) {
+    finance::BankCommand request;
+    request.operation = command.operation;
+    if (static_cast<unsigned>(request.operation) > 3 || command.amount.ticks() == 0)
+      return false;
+    request.amount = command.amount;
+    request.loan_limit = finance::lastQuarter(state, command.player).loanLimit;
+    auto &player = state.players[command.player];
+    const auto result = finance::FinanceService{}.apply(account(player), request);
+    if (!result)
+      return false;
+    putAccount(player, result.account);
+    return true;
+  });
+}
 
-bool Game::applyAction(GameState &state, const LegalAction &action) const {
-  if (action.player >= state.players.size()) return false;
-  auto &player = state.players[action.player];
-  const auto player_id = static_cast<std::uint8_t>(action.player);
-  const finance::FinanceService finances;
-  const finance::GiftService gifts;
-  const activities::ActivityService activities;
-  switch (action.kind) {
-    case LegalActionKind::kBank: {
-      finance::BankCommand command;
-      command.operation = action.bank_operation;
-      if (static_cast<unsigned>(command.operation) > 3 || action.amount_ticks == 0)
+bool Game::tradeCash(const TradeCash &command) {
+  return commit(command.player, [&](GameState &state) {
+    if (!recipientOf(state, command.player, command.recipient) || command.amount.ticks() == 0)
+      return false;
+    auto &player = state.players[command.player];
+    auto &recipient = state.players[command.recipient];
+    const auto result =
+        finance::GiftService{}.give(account(player), account(recipient), {command.amount});
+    if (!result)
+      return false;
+    putAccount(player, result.donor);
+    putAccount(recipient, result.recipient);
+    return true;
+  });
+}
+
+bool Game::tradeModule(const TradeModule &command) {
+  return commit(command.player, [&](GameState &state) {
+    if (!recipientOf(state, command.player, command.recipient) || command.module >= 40)
+      return false; // unexplained: GAM-24
+    auto &player = state.players[command.player];
+    auto &recipient = state.players[command.recipient];
+    const auto result = finance::GiftService{}.give_module(
+        player.ready_stock(command.module), recipient.ready_stock(command.module));
+    if (!result)
+      return false;
+    player.set_ready_stock(command.module, result.donor_stock);
+    recipient.set_ready_stock(command.module, result.recipient_stock);
+    return true;
+  });
+}
+
+bool Game::tradeTechnology(const TradeTechnology &command) {
+  return commit(command.player, [&](GameState &state) {
+    if (!recipientOf(state, command.player, command.recipient) ||
+        command.technology >= state.technologies.size())
+      return false;
+    auto &tech = state.technologies[command.technology];
+    const finance::TechnologyLevel offered{
+        tech.level_letter_opaque[command.player], tech.pad_34[command.player]};
+    const finance::TechnologyLevel before{
+        tech.level_letter_opaque[command.recipient], tech.pad_34[command.recipient]};
+    const auto after = finance::GiftService{}.give_technology(before, offered);
+    if (after.letter == before.letter && after.number == before.number)
+      return false;
+    tech.level_letter_opaque[command.recipient] = after.letter;
+    tech.pad_34[command.recipient] = after.number;
+    return true;
+  });
+}
+
+bool Game::placeModule(const PlaceModule &command) {
+  return commit(command.player, [&](GameState &state) {
+    return editStation(state, command.player, command.station, [&](construction::Station &station) {
+      if (command.module >= 40 || static_cast<unsigned>(command.rotation) > 3 ||
+          !technologyAvailable(state, command.player, command.module))
         return false;
-      command.amount = Megacredits::from_ticks_unchecked(action.amount_ticks);
-      command.loan_limit = finance::lastQuarter(state, action.player).loanLimit;
-      const auto result = finances.apply(account(player), command);
-      if (!result) return false;
-      putAccount(player, result.account);
-      return true;
-    }
-    case LegalActionKind::kTradeCash: {
-      if (action.subject >= state.players.size() || action.subject == action.player ||
-          action.amount_ticks == 0 || isEmptySlot(state, action.subject))
+      construction::PlaceModuleCommand request;
+      request.row = command.row;
+      request.column = command.column;
+      request.rotation = command.rotation;
+      request.plan = planFor(state, command.module);
+      request.use_ready_stock = command.fromReadyStock;
+      if (static_cast<unsigned>(command.use) > 2)
         return false;
-      auto &recipient = state.players[action.subject];
-      const auto result = gifts.give(
-          account(player),
-          account(recipient),
-          {Megacredits::from_ticks_unchecked(action.amount_ticks)});
-      if (!result) return false;
-      putAccount(player, result.donor);
-      putAccount(recipient, result.recipient);
-      return true;
-    }
-    case LegalActionKind::kTradeModule: {
-      if (action.subject >= state.players.size() || action.subject == action.player ||
-          isEmptySlot(state, action.subject) || action.module >= 40)
-        return false; // unexplained: GAM-24
-      auto &recipient = state.players[action.subject];
-      const auto result = gifts.give_module(
-          player.ready_stock(action.module), recipient.ready_stock(action.module));
-      if (!result) return false;
-      player.set_ready_stock(action.module, result.donor_stock);
-      recipient.set_ready_stock(action.module, result.recipient_stock);
-      return true;
-    }
-    case LegalActionKind::kTradeTechnology: {
-      if (action.subject >= state.players.size() || action.subject == action.player ||
-          isEmptySlot(state, action.subject) || action.module >= state.technologies.size())
-        return false;
-      auto &tech = state.technologies[action.module];
-      const finance::TechnologyLevel offered{tech.level_letter_opaque[action.player],
-                                              tech.pad_34[action.player]};
-      const finance::TechnologyLevel before{tech.level_letter_opaque[action.subject],
-                                             tech.pad_34[action.subject]};
-      const auto after = gifts.give_technology(before, offered);
-      if (after.letter == before.letter && after.number == before.number) return false;
-      tech.level_letter_opaque[action.subject] = after.letter;
-      tech.pad_34[action.subject] = after.number;
-      return true;
-    }
-    case LegalActionKind::kPlaceModule:
-    case LegalActionKind::kChangeModuleUse: {
-      if (action.subject >= state.stations.size()) return false;
-      auto &saved = state.stations[action.subject];
-      if (saved.owner != player_id)
-        return false;
-      construction::Station station;
-      if (!stationFromState(state, saved, station)) return false;
+      auto &player = state.players[command.player];
       construction::ConstructionService service;
-      if (action.kind == LegalActionKind::kPlaceModule) {
-        if (action.module >= 40 || static_cast<unsigned>(action.rotation) > 3 ||
-            !technologyAvailable(state, action.player, action.module))
-          return false;
-        construction::PlaceModuleCommand command;
-        command.row = action.row;
-        command.column = action.column;
-        command.rotation = action.rotation;
-        command.plan = planFor(state, action.module);
-        command.use_ready_stock = action.flag;
-        if (static_cast<unsigned>(action.use) > 2)
-          return false;
-        const auto result =
-            service.place(station, {player.cash, player.ready_stock(action.module)}, command);
-        if (!result) return false;
-        player.cash = result.cash;
-        player.set_ready_stock(action.module, result.ready_stock);
-        // Op 41 places the module Inactive and op 47 ("Use for:") then sets the use the
-        // player picks; a refused activation (op 48, "Did not activate..") leaves it
-        // placed and Inactive (construction.md R2, R4; scenes-construction.md 47-48).
-        // `use` is that pick, made before placing; kInactive is the original's default.
-        if (action.use != construction::UseState::kInactive &&
-            construction::use_allowed(action.module, action.use))
-          (void)service.set_use_state(station, {result.placed_anchor, action.use, false});
-      } else {
-        if (action.target >= 144 || static_cast<unsigned>(action.use) > 2 ||
-            !station.cells[action.target].placed) return false;
-        const auto result = service.set_use_state(
-            station, {station.cells[action.target].placed->anchor_index,
-                      action.use, action.flag});
-        if (!result || result.changed == 0) return false;
-      }
-      stationToState(station, saved);
-      return updateCounts(state);
-    }
-    case LegalActionKind::kLaunchProbe: {
-      if (action.subject >= state.planets.size() || action.target >= 14 ||
-          state.probes.size() >= activities::kProbeCapacity)
+      const auto result =
+          service.place(station, {player.cash, player.ready_stock(command.module)}, request);
+      if (!result)
         return false;
-      std::array<activities::Probe, activities::kProbeCapacity> probes{};
-      for (const auto &probe : state.probes) {
-        const auto index = probe.id.value();
-        if (index >= probes.size() || probes[index].owner != activities::kFreeRecord ||
-            probe.owner.value() >= 4)
-          return false;
-        probes[index] = {probe.owner.value(), probe.quarters_to_arrival, probe.world, probe.body};
-      }
-      const auto result = activities.launch_probe(
-          probes,
-          account(player),
-          player_id,
-          static_cast<std::uint8_t>(action.subject),
-          static_cast<std::uint8_t>(action.target),
-          activities::probeQuarters(state.planets, action.subject));
-      if (!result) return false;
-      const auto &probe = probes[result.probe_index];
-      state.probes.push_back(
-          {eos::model::ProbeId(static_cast<std::uint16_t>(result.probe_index)),
-           eos::model::PlayerId(player_id),
-           probe.quarters_left,
-           probe.world,
-           probe.body});
-      putAccount(player, result.account);
+      player.cash = result.cash;
+      player.set_ready_stock(command.module, result.ready_stock);
+      // Op 41 places the module Inactive and op 47 ("Use for:") then sets the use the
+      // player picks; a refused activation (op 48, "Did not activate..") leaves it
+      // placed and Inactive (construction.md R2, R4; scenes-construction.md 47-48).
+      // `use` is that pick, made before placing; kInactive is the original's default.
+      if (command.use != construction::UseState::kInactive &&
+          construction::use_allowed(command.module, command.use))
+        (void)service.set_use_state(station, {result.placed_anchor, command.use, false});
       return true;
-    }
-    case LegalActionKind::kLoadMission: {
-      if (!state.play.shuttles || action.subject >= state.vehicles.size() || action.module >= 40 ||
-          !technologyAvailable(state, action.player, action.module))
+    });
+  });
+}
+
+bool Game::changeUse(const ChangeUse &command) {
+  return commit(command.player, [&](GameState &state) {
+    return editStation(state, command.player, command.station, [&](construction::Station &station) {
+      if (command.cell >= 144 || static_cast<unsigned>(command.use) > 2 ||
+          !station.cells[command.cell].placed)
         return false;
-      std::array<activities::ShuttleMission, activities::kMissionCapacity> missions{};
-      if (!missionsFromState(state, missions) ||
-          missions[action.subject].launch_quarter <= state.quarter) return false;
-      const auto before = missions[action.subject];
-      const auto &definition = state.module_definitions[action.module];
-      activities::LoadMissionCommand command;
-      command.mission = action.subject;
-      command.module = static_cast<std::uint8_t>(action.module);
-      command.mass = definition.mass;
-      command.player = player_id;
-      command.cost = definition.purchase_price;
-      const auto result = activities.load_mission(missions, account(player), command);
-      if (!result) return false;
-      auto &mission = missions[action.subject];
-      // The service leaves continuation slots as free; the canonical record
-      // uses $28 for each subsequent ton of the same load.
-      for (std::size_t i = 0; i < mission.cargo_slots; ++i) {
-        if (before.cargo[i] == constants::kFreeRecord &&
-            mission.cargo[i] == constants::kFreeRecord && mission.cargo_owner[i] == player_id)
-          mission.cargo[i] = 0x28; // unexplained: GAM-24
-      }
-      putMission(state.vehicles[action.subject], mission);
-      putAccount(player, result.account);
-      return true;
-    }
-    case LegalActionKind::kSetCharge: {
-      if (action.subject < 9 || action.subject > 28 || action.amount_ticks == 0)
+      const auto result = construction::ConstructionService{}.set_use_state(
+          station,
+          {station.cells[command.cell].placed->anchor_index, command.use, command.allOfType});
+      return result && result.changed != 0;
+    });
+  });
+}
+
+bool Game::launchProbe(const LaunchProbe &command) {
+  return commit(command.player, [&](GameState &state) {
+    if (command.planet >= state.planets.size() || command.body >= 14 ||
+        state.probes.size() >= activities::kProbeCapacity)
+      return false;
+    std::array<activities::Probe, activities::kProbeCapacity> probes{};
+    for (const auto &probe : state.probes) {
+      const auto index = probe.id.value();
+      if (index >= probes.size() || probes[index].owner != activities::kFreeRecord ||
+          probe.owner.value() >= 4)
         return false;
-      auto &charge = player.charges_1[action.subject - 9];
-      const auto updated = activities.change_charge(charge, action.flag,
-                                                     action.amount_ticks);
-      if (updated.ticks() == charge.ticks()) return false;
-      charge = updated;
-      return true;
+      probes[index] = {probe.owner.value(), probe.quarters_to_arrival, probe.world, probe.body};
     }
-    case LegalActionKind::kSetResearchGoal: {
-      if (action.subject < 9 || action.subject > 28)
-        return false; // unexplained: GAM-24
-      auto &goal = player.research_goal[action.subject - 9];
-      const auto before = goal;
-      if (activities.set_research_goal(goal, action.option) !=
-              activities::ActivityError::kNone ||
-          goal == before) return false;
-      return true;
+    auto &player = state.players[command.player];
+    const auto player_id = static_cast<std::uint8_t>(command.player);
+    const auto result = activities::ActivityService{}.launch_probe(
+        probes,
+        account(player),
+        player_id,
+        static_cast<std::uint8_t>(command.planet),
+        static_cast<std::uint8_t>(command.body),
+        activities::probeQuarters(state.planets, command.planet));
+    if (!result)
+      return false;
+    const auto &probe = probes[result.probe_index];
+    state.probes.push_back(
+        {eos::model::ProbeId(static_cast<std::uint16_t>(result.probe_index)),
+         eos::model::PlayerId(player_id),
+         probe.quarters_left,
+         probe.world,
+         probe.body});
+    putAccount(player, result.account);
+    return true;
+  });
+}
+
+bool Game::loadShuttle(const LoadShuttle &command) {
+  return commit(command.player, [&](GameState &state) {
+    if (!state.play.shuttles || command.flight >= state.vehicles.size() || command.module >= 40 ||
+        !technologyAvailable(state, command.player, command.module))
+      return false;
+    std::array<activities::ShuttleMission, activities::kMissionCapacity> missions{};
+    if (!missionsFromState(state, missions) ||
+        missions[command.flight].launch_quarter <= state.quarter)
+      return false;
+    const auto before = missions[command.flight];
+    const auto &definition = state.module_definitions[command.module];
+    auto &player = state.players[command.player];
+    const auto player_id = static_cast<std::uint8_t>(command.player);
+    activities::LoadMissionCommand request;
+    request.mission = command.flight;
+    request.module = static_cast<std::uint8_t>(command.module);
+    request.mass = definition.mass;
+    request.player = player_id;
+    request.cost = definition.purchase_price;
+    const auto result =
+        activities::ActivityService{}.load_mission(missions, account(player), request);
+    if (!result)
+      return false;
+    auto &mission = missions[command.flight];
+    // The service leaves continuation slots as free; the canonical record
+    // uses $28 for each subsequent ton of the same load.
+    for (std::size_t i = 0; i < mission.cargo_slots; ++i) {
+      if (before.cargo[i] == constants::kFreeRecord && mission.cargo[i] == constants::kFreeRecord &&
+          mission.cargo_owner[i] == player_id)
+        mission.cargo[i] = 0x28; // unexplained: GAM-24
     }
-  }
-  return false;
+    putMission(state.vehicles[command.flight], mission);
+    putAccount(player, result.account);
+    return true;
+  });
+}
+
+bool Game::setCharge(const SetCharge &command) {
+  return commit(command.player, [&](GameState &state) {
+    if (command.module < 9 || command.module > 28 || command.amount.ticks() == 0)
+      return false;
+    auto &charge = state.players[command.player].charges_1[command.module - 9];
+    const auto updated = activities::ActivityService{}.change_charge(
+        charge, command.increase, command.amount.ticks());
+    if (updated.ticks() == charge.ticks())
+      return false;
+    charge = updated;
+    return true;
+  });
+}
+
+bool Game::setResearchGoal(const SetResearchGoal &command) {
+  return commit(command.player, [&](GameState &state) {
+    if (command.module < 9 || command.module > 28)
+      return false; // unexplained: GAM-24
+    auto &goal = state.players[command.player].research_goal[command.module - 9];
+    const auto before = goal;
+    return activities::ActivityService{}.set_research_goal(goal, command.goal) ==
+        activities::ActivityError::kNone &&
+        goal != before;
+  });
 }
 
 bool Game::runInitialSettlement() {
@@ -409,16 +453,6 @@ bool Game::runSettlement() {
   }
   quarterEndTopic(state_, settlement, rng);
   applySettlement(state_, settlement);
-  return true;
-}
-
-bool Game::acceptAction(const LegalAction &action) {
-  if (phase_ != Phase::kPlayerTurn || action.player >= players_.size() ||
-      players_[action.player].kind != PlayerKind::kHuman) return false;
-  auto candidate = state_;
-  if (!applyAction(candidate, action) ||
-      eos::state::validate(candidate) != eos::state::StateError::kNone) return false;
-  state_ = std::move(candidate);
   return true;
 }
 
@@ -481,113 +515,116 @@ std::size_t Game::newStationPermits(std::size_t player) const {
 }
 
 bool Game::newStation(const NewStation &command) {
-  if (!isPlayerTurn(command.player) || !newStationLocationAllowed(command.planet, command.body))
-    return false;
-  const auto slot = nextFreeStationSlot(command.player);
-  if (!slot)
-    return false;
-  const auto &player = state_.players[command.player];
-  // Slot 0 of the player is free of licence and tests (construction.md R1); the
-  // later slots need no loans, 250.0 and a permit.
-  if (*slot != 0 && player.loans().ticks() != 0)
-    return false;
-  construction::SelectionRequest request;
-  request.slot = *slot;
-  request.funds.cash = player.cash;
-  request.permits =
-      static_cast<std::uint8_t>(std::min<std::size_t>(newStationPermits(command.player), 255));
-  request.occupied = false;
-  const auto selected = construction::ConstructionService{}.select_station(request);
-  if (!selected)
-    return false;
-  auto candidate = state_;
-  candidate.players[command.player].cash = selected.cash;
-  candidate.play.station_permits[command.player] = selected.permits;
-  candidate.stations.push_back(makeStationRecord(
-      command.player,
-      *slot,
-      static_cast<std::uint8_t>(command.planet),
-      static_cast<std::uint8_t>(command.body),
-      state_.quarter));
-  if (eos::state::validate(candidate) != eos::state::StateError::kNone)
-    return false;
-  state_ = std::move(candidate);
-  return true;
+  return commit(command.player, [&](GameState &state) {
+    if (!newStationLocationAllowed(command.planet, command.body))
+      return false;
+    const auto slot = nextFreeStationSlot(command.player);
+    if (!slot)
+      return false;
+    const auto &player = state.players[command.player];
+    // Slot 0 of the player is free of licence and tests (construction.md R1); the
+    // later slots need no loans, 250.0 and a permit.
+    if (*slot != 0 && player.loans().ticks() != 0)
+      return false;
+    construction::SelectionRequest request;
+    request.slot = *slot;
+    request.funds.cash = player.cash;
+    request.permits =
+        static_cast<std::uint8_t>(std::min<std::size_t>(newStationPermits(command.player), 255));
+    request.occupied = false;
+    const auto selected = construction::ConstructionService{}.select_station(request);
+    if (!selected)
+      return false;
+    state.players[command.player].cash = selected.cash;
+    state.play.station_permits[command.player] = selected.permits;
+    state.stations.push_back(makeStationRecord(
+        command.player,
+        *slot,
+        static_cast<std::uint8_t>(command.planet),
+        static_cast<std::uint8_t>(command.body),
+        state.quarter));
+    return true;
+  });
 }
 
 bool Game::shiftStation(const ShiftStation &command) {
-  if (!isPlayerTurn(command.player) || command.station >= state_.stations.size())
-    return false;
-  auto &station = state_.stations[command.station];
-  if (station.owner != command.player || !stationCanShift(station, command.direction))
-    return false;
-  using Direction = ShiftStation::Direction;
-  int row_step = 0;
-  int column_step = 0;
-  switch (command.direction) {
-  case Direction::kUp:
-    row_step = -1;
-    break;
-  case Direction::kDown:
-    row_step = 1;
-    break;
-  case Direction::kLeft:
-    column_step = -1;
-    break;
-  case Direction::kRight:
-    column_step = 1;
-    break;
-  }
-  const int side = static_cast<int>(kSide);
-  const int delta = row_step * side + column_step;
-  const auto before = station;
-  for (int cell = 0; cell < static_cast<int>(eos::model::Station::kCellCount); ++cell) {
-    const int row = (cell / side + row_step + side) % side;
-    const int column = (cell % side + column_step + side) % side;
-    const auto to = static_cast<std::size_t>(row * side + column);
-    // The edge in the direction is empty, so the wrap only moves empty cells.
-    auto module = before.module_cells[cell];
-    if (module > constants::kEmptyGridCell)
-      module = static_cast<std::uint8_t>(module + delta); // pointer to the anchor cell
-    station.module_cells[to] = module;
-    station.state_cells[to] = before.state_cells[cell];
-  }
-  return true;
+  return commit(command.player, [&](GameState &state) {
+    if (!stationOf(state, command.player, command.station))
+      return false;
+    auto &station = state.stations[command.station];
+    if (!stationCanShift(station, command.direction))
+      return false;
+    using Direction = ShiftStation::Direction;
+    int row_step = 0;
+    int column_step = 0;
+    switch (command.direction) {
+    case Direction::kUp:
+      row_step = -1;
+      break;
+    case Direction::kDown:
+      row_step = 1;
+      break;
+    case Direction::kLeft:
+      column_step = -1;
+      break;
+    case Direction::kRight:
+      column_step = 1;
+      break;
+    }
+    const int side = static_cast<int>(kSide);
+    const int delta = row_step * side + column_step;
+    const auto before = station;
+    for (int cell = 0; cell < static_cast<int>(eos::model::Station::kCellCount); ++cell) {
+      const int row = (cell / side + row_step + side) % side;
+      const int column = (cell % side + column_step + side) % side;
+      const auto to = static_cast<std::size_t>(row * side + column);
+      // The edge in the direction is empty, so the wrap only moves empty cells.
+      auto module = before.module_cells[cell];
+      if (module > constants::kEmptyGridCell)
+        module = static_cast<std::uint8_t>(module + delta); // pointer to the anchor cell
+      station.module_cells[to] = module;
+      station.state_cells[to] = before.state_cells[cell];
+    }
+    return true;
+  });
 }
 
 // Op 65 with argument 0 ($E4C7, activities.md R7). The player type is the only record of
 // the visit; the quarter end sets it back.
 bool Game::openShuttles(const OpenShuttles &command) {
-  using eos::model::PlayerType;
-  if (!state_.play.shuttles || !isPlayerTurn(command.player) ||
-      state_.players[command.player].type() != PlayerType::kHuman)
-    return false;
-  state_.players[command.player].set_type(PlayerType::kHumanBeforeSettlement);
-  activities::scheduleShuttleFlights(state_);
-  return true;
+  return commit(command.player, [&](GameState &state) {
+    using eos::model::PlayerType;
+    if (!state.play.shuttles || state.players[command.player].type() != PlayerType::kHuman)
+      return false;
+    state.players[command.player].set_type(PlayerType::kHumanBeforeSettlement);
+    activities::scheduleShuttleFlights(state);
+    return true;
+  });
 }
 
 bool Game::advertise(const Advertise &command) {
-  if (!state_.play.ads || !isPlayerTurn(command.player) || command.kind >= constants::kAdKinds ||
-      command.activity >= state_.technologies.size())
-    return false;
-  const auto strength = static_cast<std::uint32_t>(command.kind + 1);
-  const auto price =
-      eos::model::Megacredits::from_ticks_unchecked(strength * constants::kAdPriceStepTicks);
-  const auto remaining = state_.players[command.player].cash.checked_subtract(price);
-  if (!remaining)
-    return false;
-  state_.players[command.player].cash = remaining.value;
-  auto &bytes = state_.technologies[command.activity].level_number_opaque;
-  for (std::size_t q = 0; q < bytes.size(); ++q) {
-    const unsigned value = bytes[q];
-    if (q == command.player)
-      bytes[q] =
-          static_cast<std::uint8_t>(std::min<unsigned>(value + strength, constants::kAdByteCap));
-    else
-      bytes[q] = static_cast<std::uint8_t>(value > strength ? value - strength : 0);
-  }
-  return true;
+  return commit(command.player, [&](GameState &state) {
+    if (!state.play.ads || command.kind >= constants::kAdKinds ||
+        command.activity >= state.technologies.size())
+      return false;
+    const auto strength = static_cast<std::uint32_t>(command.kind + 1);
+    const auto price =
+        eos::model::Megacredits::from_ticks_unchecked(strength * constants::kAdPriceStepTicks);
+    const auto remaining = state.players[command.player].cash.checked_subtract(price);
+    if (!remaining)
+      return false;
+    state.players[command.player].cash = remaining.value;
+    auto &bytes = state.technologies[command.activity].level_number_opaque;
+    for (std::size_t q = 0; q < bytes.size(); ++q) {
+      const unsigned value = bytes[q];
+      if (q == command.player)
+        bytes[q] =
+            static_cast<std::uint8_t>(std::min<unsigned>(value + strength, constants::kAdByteCap));
+      else
+        bytes[q] = static_cast<std::uint8_t>(value > strength ? value - strength : 0);
+    }
+    return true;
+  });
 }
 
 namespace {
@@ -603,9 +640,6 @@ constexpr std::uint8_t kPropulsionUnit = 38;
 constexpr std::size_t kWorlds = 9;
 constexpr std::size_t kBodySlots = 14;
 
-constexpr const char *kNotYourTurn = "Not your turn";
-constexpr const char *kNoStation =
-    "Couldn't find that station in orbit"; // observed (screens.tsv 49)
 constexpr const char *kAllBuilt = "stations all built in this orbit"; // construction.md section 4
 constexpr const char *kNotOffered = "Not offered for this station"; // port text
 constexpr const char *kCargoFixed = "Cargo delivered: the class is fixed"; // port text
@@ -620,16 +654,8 @@ constexpr const char *kNotLiner = "Not a Cargoliner or Explorer at rest"; // por
 constexpr const char *kTrapped =
     "Trapped in Gravity Well"; // $E55B list 2 items 24-25 (oplists.tsv)
 
-CommandCheck refuse(std::string reason) {
-  return {false, std::move(reason)};
-}
-
 bool isAdvancedClass(std::uint8_t code) {
   return code >= 8 && code < 0x20 && code != kCargoliner;
-}
-
-bool stationOf(const GameState &state, std::size_t player, std::size_t index) {
-  return index < state.stations.size() && state.stations[index].owner == player;
 }
 
 std::uint16_t counterTotal(const Station &station) {
@@ -840,21 +866,20 @@ CommandCheck Game::checkChooseClass(const ChooseClass &command) const {
 }
 
 bool Game::chooseClass(const ChooseClass &command) {
-  if (!checkChooseClass(command).allowed)
-    return false;
-  auto candidate = state_;
-  auto &station = candidate.stations[command.station];
-  if (command.classCode == station.station_class)
+  return commit(command.player, [&](GameState &state) {
+    if (!checkChooseClass(command).allowed)
+      return false;
+    auto &station = state.stations[command.station];
+    if (command.classCode == station.station_class)
+      return true;
+    station.station_class = command.classCode;
+    const auto body = command.classCode < constants::kModularClassFlag
+        ? classBody(command.classCode)
+        : std::nullopt;
+    if (body)
+      setPlace(station, constants::kNewStationPlanet, *body);
     return true;
-  station.station_class = command.classCode;
-  const auto body = command.classCode < constants::kModularClassFlag ? classBody(command.classCode)
-                                                                     : std::nullopt;
-  if (body)
-    setPlace(station, constants::kNewStationPlanet, *body);
-  if (eos::state::validate(candidate) != eos::state::StateError::kNone)
-    return false;
-  state_ = std::move(candidate);
-  return true;
+  });
 }
 
 CommandCheck Game::checkDeliver(const Deliver &command) const {
@@ -865,24 +890,22 @@ CommandCheck Game::checkDeliver(const Deliver &command) const {
 // lines of table $DE5A for the reason $6D (construction.md section 4: 3 "Need to place
 // Command and Logistic Mods", 6-8 "You need more Life/GGym/Pwr modules to activate it",
 // 9-11 "You need Life/GGym/Pwr modules in the station"; strings.tsv d1 0A 0E C9).
-CommandCheck Game::checkChangeUse(const LegalAction &action) const {
-  if (action.kind != LegalActionKind::kChangeModuleUse)
-    return refuse("Not a use change"); // port text
+CommandCheck Game::checkChangeUse(const ChangeUse &action) const {
   if (!isPlayerTurn(action.player))
     return refuse(kNotYourTurn);
-  if (!stationOf(state_, action.player, action.subject))
+  if (!stationOf(state_, action.player, action.station))
     return refuse(kNoStation);
   construction::Station station;
-  if (!stationFromState(state_, state_.stations[action.subject], station) ||
-      action.target >= station.cells.size() || !station.cells[action.target].placed)
+  if (!stationFromState(state_, state_.stations[action.station], station) ||
+      action.cell >= station.cells.size() || !station.cells[action.cell].placed)
     return refuse("No module there"); // port text
-  const auto anchor = station.cells[action.target].placed->anchor_index;
+  const auto anchor = station.cells[action.cell].placed->anchor_index;
   if (!construction::use_allowed(station.anchors[anchor].definition_id, action.use))
     return refuse("This module has no such use"); // port text
   const bool activate = action.use != construction::UseState::kInactive;
   const std::string verb = activate ? "Did not activate.. " : "Did not deactivate.. ";
-  const auto result =
-      construction::ConstructionService{}.set_use_state(station, {anchor, action.use, action.flag});
+  const auto result = construction::ConstructionService{}.set_use_state(
+      station, {anchor, action.use, action.allOfType});
   switch (result.error) {
   case construction::ConstructionError::kNone:
     return {};
@@ -902,19 +925,16 @@ CommandCheck Game::checkChangeUse(const LegalAction &action) const {
   }
 }
 
-// The conditions of the kPlaceModule action, in its order. All texts are port text.
-CommandCheck Game::checkPlaceModule(const LegalAction &action) const {
+// The conditions of placeModule, in its order. All texts are port text.
+CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
   using construction::ConstructionError;
-  if (action.kind != LegalActionKind::kPlaceModule)
-    return refuse("Not a placement");
   if (!isPlayerTurn(action.player))
     return refuse(kNotYourTurn);
-  if (!stationOf(state_, action.player, action.subject))
+  if (!stationOf(state_, action.player, action.station))
     return refuse(kNoStation);
   construction::Station station;
-  if (!stationFromState(state_, state_.stations[action.subject], station) ||
-      action.module >= 40 || static_cast<unsigned>(action.rotation) > 3 ||
-      static_cast<unsigned>(action.use) > 2)
+  if (!stationFromState(state_, state_.stations[action.station], station) || action.module >= 40 ||
+      static_cast<unsigned>(action.rotation) > 3 || static_cast<unsigned>(action.use) > 2)
     return refuse("This module cannot be placed");
   if (!technologyAvailable(state_, action.player, action.module))
     return refuse("Technology level not reached");
@@ -923,7 +943,7 @@ CommandCheck Game::checkPlaceModule(const LegalAction &action) const {
   command.column = action.column;
   command.rotation = action.rotation;
   command.plan = planFor(state_, action.module);
-  command.use_ready_stock = action.flag;
+  command.use_ready_stock = action.fromReadyStock;
   const auto &player = state_.players[action.player];
   const auto result = construction::ConstructionService{}.place(
       station, {player.cash, player.ready_stock(action.module)}, command);
@@ -946,32 +966,30 @@ CommandCheck Game::checkPlaceModule(const LegalAction &action) const {
 }
 
 bool Game::deliver(const Deliver &command) {
-  const auto plan = planDelivery(state_, isPlayerTurn(command.player), command);
-  if (!plan.check.allowed)
-    return false;
-  auto candidate = state_;
-  auto &saved = candidate.stations[plan.target];
-  construction::Station station;
-  if (!stationFromState(candidate, saved, station))
-    return false;
-  auto &player = candidate.players[command.player];
-  const auto module = static_cast<std::uint8_t>(command.module);
-  const auto &definition = candidate.module_definitions[module];
-  const auto result = construction::ConstructionService{}.deliver(
-      station,
-      {player.cash, player.ready_stock(module)},
-      {module, definition.cargo_needed, definition.purchase_price, command.fromReadyStock});
-  if (!result)
-    return false;
-  player.cash = result.cash;
-  player.set_ready_stock(module, result.ready_stock);
-  for (std::size_t k = 0; k < Station::kCounterCount; ++k)
-    saved.delivery_counters[k] = station.counters[k];
-  saved.complete = station.complete;
-  if (eos::state::validate(candidate) != eos::state::StateError::kNone)
-    return false;
-  state_ = std::move(candidate);
-  return true;
+  return commit(command.player, [&](GameState &state) {
+    const auto plan = planDelivery(state, true, command);
+    if (!plan.check.allowed)
+      return false;
+    auto &saved = state.stations[plan.target];
+    construction::Station station;
+    if (!stationFromState(state, saved, station))
+      return false;
+    auto &player = state.players[command.player];
+    const auto module = static_cast<std::uint8_t>(command.module);
+    const auto &definition = state.module_definitions[module];
+    const auto result = construction::ConstructionService{}.deliver(
+        station,
+        {player.cash, player.ready_stock(module)},
+        {module, definition.cargo_needed, definition.purchase_price, command.fromReadyStock});
+    if (!result)
+      return false;
+    player.cash = result.cash;
+    player.set_ready_stock(module, result.ready_stock);
+    for (std::size_t k = 0; k < Station::kCounterCount; ++k)
+      saved.delivery_counters[k] = station.counters[k];
+    saved.complete = station.complete;
+    return true;
+  });
 }
 
 CommandCheck Game::checkMoveStation(const MoveStation &command) const {
@@ -994,17 +1012,15 @@ CommandCheck Game::checkMoveStation(const MoveStation &command) const {
 }
 
 bool Game::moveStation(const MoveStation &command) {
-  if (!checkMoveStation(command).allowed)
-    return false;
-  auto candidate = state_;
-  auto &station = candidate.stations[command.station];
-  const auto planet =
-      command.planet == MoveStation::kSamePlanet ? eos::model::raw(station.planet) : command.planet;
-  setPlace(station, planet, command.location);
-  if (eos::state::validate(candidate) != eos::state::StateError::kNone)
-    return false;
-  state_ = std::move(candidate);
-  return true;
+  return commit(command.player, [&](GameState &state) {
+    if (!checkMoveStation(command).allowed)
+      return false;
+    auto &station = state.stations[command.station];
+    const auto planet = command.planet == MoveStation::kSamePlanet ? eos::model::raw(station.planet)
+                                                                   : command.planet;
+    setPlace(station, planet, command.location);
+    return true;
+  });
 }
 
 CommandCheck Game::checkRenameStation(const RenameStation &command) const {
@@ -1024,14 +1040,12 @@ CommandCheck Game::checkRenameStation(const RenameStation &command) const {
 }
 
 bool Game::renameStation(const RenameStation &command) {
-  if (!checkRenameStation(command).allowed)
-    return false;
-  auto candidate = state_;
-  candidate.stations[command.station].name = command.name;
-  if (eos::state::validate(candidate) != eos::state::StateError::kNone)
-    return false;
-  state_ = std::move(candidate);
-  return true;
+  return commit(command.player, [&](GameState &state) {
+    if (!checkRenameStation(command).allowed)
+      return false;
+    state.stations[command.station].name = command.name;
+    return true;
+  });
 }
 
 std::optional<std::uint8_t> Game::launchFuelCost(std::size_t station) const {
@@ -1073,23 +1087,23 @@ CommandCheck Game::checkLaunchCargoliner(const LaunchCargoliner &command) const 
 }
 
 bool Game::launchCargoliner(const LaunchCargoliner &command) {
-  if (!checkLaunchCargoliner(command).allowed)
-    return false;
-  auto candidate = state_;
-  auto &station = candidate.stations[command.station];
-  auto quarters = flightQuarters(candidate, station, command.planet, command.body);
-  if (station.station_class == kCargoliner) {
-    station.fuel = static_cast<std::uint8_t>(station.fuel - fuelCostAt(station));
-  } else if (quarters != 1) {
-    quarters = static_cast<std::uint8_t>(quarters / 2); // halved, rounded down, unless 1
-  }
-  setPlace(
-      station, static_cast<std::uint8_t>(command.planet), static_cast<std::uint8_t>(command.body));
-  station.arrival = quarters;
-  if (eos::state::validate(candidate) != eos::state::StateError::kNone)
-    return false;
-  state_ = std::move(candidate);
-  return true;
+  return commit(command.player, [&](GameState &state) {
+    if (!checkLaunchCargoliner(command).allowed)
+      return false;
+    auto &station = state.stations[command.station];
+    auto quarters = flightQuarters(state, station, command.planet, command.body);
+    if (station.station_class == kCargoliner) {
+      station.fuel = static_cast<std::uint8_t>(station.fuel - fuelCostAt(station));
+    } else if (quarters != 1) {
+      quarters = static_cast<std::uint8_t>(quarters / 2); // halved, rounded down, unless 1
+    }
+    setPlace(
+        station,
+        static_cast<std::uint8_t>(command.planet),
+        static_cast<std::uint8_t>(command.body));
+    station.arrival = quarters;
+    return true;
+  });
 }
 
 bool Game::nextQuarter() {
@@ -1130,4 +1144,4 @@ bool Game::nextQuarter() {
   return true;
 }
 
-}  // namespace eos::game
+} // namespace eos::game
