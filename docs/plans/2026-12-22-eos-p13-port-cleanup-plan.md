@@ -615,11 +615,12 @@ Decisions for the user. The default holds unless changed before the start.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 2.
+Updated 2026-12-22, after wave 3.
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
 Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
-Next: launch wave 3: T6, T7 (`$WORK/ram.sh`, then `$WORK/launch.sh 6 7`; their facts files are written). No open questions.
+Wave 3 (T6, T7) merged at d516ad1, suite Success!, 8 port checks. All bugs of the review are fixed.
+Next: launch wave 4: T8, T9 (`$WORK/ram.sh`, then `$WORK/launch.sh 8 9`; their facts files are written). No open questions.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -629,7 +630,9 @@ Next: launch wave 3: T6, T7 (`$WORK/ram.sh`, then `$WORK/launch.sh 6 7`; their f
 | T3 | merged | 9939a63 | Only `pad_1cc`, `charges_2` were missing. Save header 5.0 only. `validate` refuses bad owner, probe target, flight type. Unused `kInvalidModuleCount`, `kNotRepresentable` removed by the coordinator |
 | T4 | merged | af37847 | 11 cases, 0 figures differ from 3.1, the sponsor term included (expenses 140 for 200). `bank-figures.tsv` 825 lines. Two stale notes fixed by the coordinator (d8d00c3) |
 | T5 | merged | 245571d | `IntentKind::kLoadRequested` added; own selections, also reset in `TopBar.cpp`. `q_session`: reason `"host"` is now empty. The dialog error path is not covered by a check. A cleared or unparsable money field keeps the last amount that parsed |
-| T6-T16 | not started | - | |
+| T6 | merged | 530fbef | `game/finance/LastQuarter.{hpp,cpp}`. `q_bank_figures`: 11 cases, 92 figures (every `out` row), 0 differ. New game: limit 50.0, all figures 0. Expenses are signed (below 0 if the sponsor part exceeds the rest: not captured, hypothesis) |
+| T7 | merged | d516ad1 | `frontend/imgui/Layout.{hpp,cpp}`. Pages also close a modal whose screen is gone (uses `imgui_internal.h`); only a scratch probe covers that (`$WORK/t7/probe.cpp`), no committed check. `eos-modern` built, window not run |
+| T8-T16 | not started | - | |
 
 Worktrees and scratch: `../p13-wt/suite` (kept). `$WORK/facts/t<n>.extra.md` holds the facts per task.
 The host had 30.6-33.5 GB free before the batches (limit 30).
