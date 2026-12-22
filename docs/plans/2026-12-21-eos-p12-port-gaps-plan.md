@@ -1396,9 +1396,18 @@ look, as in the original (P12 T23)`.
    section 6, mark the bullets those notes answer with "(answered: <note>
    <Q>)".
 
+5. Comments only (added after T17 and T23): `$PORT/model/PlayerType.hpp`: type 2 means "a human
+   player who has had this quarter's first look at the Shuttles screen" (`activities.md` R7),
+   not "before the first settlement"; keep the enumerator's name. `$PORT/game/queries/Research.hpp`: the
+   comment that sponsors are not ported is stale: write that settlement step 11 assigns
+   the flag, but that this query does not read it yet, so the Research table shows "--". In `activities.md` R7, after the sentence on the work
+   buffer, add: "The record gets the 2 when the player is left (observed: case `q1-second`,
+   `$7226` = 2 at point `before`), so coming back in the same quarter makes no flights."
+
 **Checks:** step 1 result line (9 names); the counts of steps 2-3a.
 **Commit:** `$KB/notes/port-gaps.md`, `$KB/notes/turn.md`, `$KB/notes/storage.md`,
-`$KB/routines.tsv`, `$KB/labels.tsv`; `eos: P12 close
+`$KB/notes/activities.md`, `$KB/routines.tsv`, `$KB/labels.tsv`, `PlayerType.hpp`,
+`Research.hpp`; `eos: P12 close
 (P12 T18)`.
 
 ### T19 (sonnet): capture Cargoliner and Explorer flights
@@ -1567,7 +1576,7 @@ Decisions (all made by the user, 2026-12-21):
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 5 batches A and B merged (Q5 a, Q6 a answered: D13, D14; T23 added).
+Updated 2026-12-22, after wave 5 merged (batches A, B, C) (Q5 a, Q6 a answered: D13, D14; T23 added).
 
 Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e, suite `Success!`;
 wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
@@ -1578,8 +1587,8 @@ suite `Success!`. Wave 4 (T12) merged at 7f2beee, `run-checks.sh` 9 passed (new 
 The user's graphics commits 1b94934 (tested with wave 4) and d799604 (after it, not yet in a suite run) are legitimate (D12).
 Wave 5 batch A merged at 2a51c3c (step 12) and 9e1f0a1 (the rest, D13), `run-checks.sh` 9 passed, suite `Success!`.
 Batch B (T17, T16) merged at cda6afb, plus check fix d233a1a: 9 passed, suite `Success!`.
-Next: batch C, T23 alone (launched, worktree `../p12-wt/t23`): check, `$WORK/merge.sh 23`, `$WORK/suite.sh wave5c`.
-Then T18 (`$WORK/launch.sh 18`) and the exit criteria.
+Batch C (T23) merged at 0f7f8e2: 9 passed, suite: see `$WORK/wave5c-suite.log`.
+Next: T18 (`$WORK/launch.sh 18`; launched), then `$WORK/suite.sh close` and the exit criteria (section 5).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1603,8 +1612,8 @@ Then T18 (`$WORK/launch.sh 18`) and the exit criteria.
 | T15 | merged | 9e1f0a1 | 54 rows removed, none kept. `q_mission_points`: 139 entries paid once, 4 never pay (class 0 or 1). The plan did not make it run `flow`, which failed in the joined tree (its unit case had nothing for step 4): fixed there with one Earth entry |
 | T16 | merged | cda6afb | Computer turn matches in all 13 cases; 55 `kept` rows, only D6: 38 `computer-plan7-m00`, 17 `computer-q65-m00`. `updateCounts` in `Turn.cpp` now counts at anchor cells (a human's build failed once a computer station held a large module). The replay applies 0, 2 or 3 key-poll steps of the generator per case before the turns (by case name). Unlisted file: `eos_flow_check.cpp` (use of the removed `kStatus`) |
 | T17 | merged | 4bfc067, d233a1a | 1,218 rows fixed, 0 kept. Fixed: step 7 (empty slots, averages per technology, one-byte level sum), step 8 (percent drops at least once), step 9 (draw order players 3..0 outer), step 11 (empty slots draw). Two `q_*` checks it was not told to run failed after the merge; coordinator fix d233a1a (`usePercent` 1 -> 0 as captured; Breakthroughs check over 4 seeds; measured over 200 seeds: 624 of 640 expected) |
-| T23 | running | - | |
-| T18 | not started | - | Facts file ready |
+| T23 | merged | 0f7f8e2 | 10 cases, 83,308 bytes equal. R9 was wrong: nothing is purged. A new game has no flights. The player record keeps type 2 after the player is left (`$7226` in `q1-second`, checked by the coordinator). A shuttle type whose flight counter wraps at `$FB` never flies again, as in the original |
+| T18 | running | - | Facts file ready |
 
 Worktrees: `../p12-wt/suite` (D12, keep; detached at the last tested tip). Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
