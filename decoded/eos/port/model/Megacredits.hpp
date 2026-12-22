@@ -11,7 +11,6 @@ enum class MoneyError {
   kOverflow,
   kUnderflow,
   kDivisionByZero,
-  kNotRepresentable,
 };
 
 class Megacredits;

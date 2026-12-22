@@ -18,7 +18,6 @@ enum class StateError {
   kInvalidEncoding,
   kCountOutOfBounds,
   kInvalidPrerequisite,
-  kInvalidModuleCount,
   kInvalidPlayerReference,
   kDuplicateId,
 };
