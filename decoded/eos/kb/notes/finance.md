@@ -87,15 +87,39 @@ panel is redrawn. No interest, fee or limit other than 4.3 applies here.
 Settles: HF5 (the bank does nothing per turn or per quarter); HF1 and HF2 are
 not touched.
 
-4.5 **Income figures (`$DEF6`, run on each draw of op 56).** Clears
-`$D0E0-$D0FF`. `$D0E0` and `$D0E4` sum `$D0C0` and `$D0C4` over `$0B` = 9..`$1B`
-(filled by routine D374, not read). `$D0E8` (operating expenses) sums, over
-module index 0-39, the player's count `$F078+2i` times the module record's
-`$F3E4` (op_cost_copy). Profit `= $D0E4 - $D0E8`. `$D0F0 = $F016 + profit`
-(left 0 if negative). **Loan limit `$D0F4 = max(500, profit / 5)`** (a negative
-profit gives 500; the profit is shown with the label of list5 item 59 Profit or
-60 Loss). `$D0F8 = $D0F4 - $F01E`, 0 if negative. Settles: **HF3** (the limit
-depends on last quarter's income; it never goes below 50.0 credits).
+4.5 **Income figures (`$DEF6`, run on each draw of op 56).** Amounts are
+ticks (1 tick = 0.1 mcr). For player P and module type m, counts are u16 and
+money u32, big-endian. Clears `$D0E0-$D0FF`. For `$0B` = 9..27 it calls `$D374`
+(activities R4):
+
+* `n(m) = count_prev[m] - research_prev[m]` (`P+$78+2m`, `P+$12E+2m`), the
+  modules in commerce last quarter;
+* `expect(m) = n(m) x charge_last(m)` (`P+$20C+4m`);
+* `receive(m) = expect(m) x use%(m) / 100` (`P+$1C3+m`, integer division per
+  module);
+* `total_op(m) = n(m) x op_last(m)` (module record `$5400+$40m+$24`);
+* `profit(m) = receive(m) - total_op(m)`.
+
+`$D0C0-$D0CC` hold these four for the last module of the loop (27; `$D0CC` is
+made positive on a loss). Then:
+
+* expected `$D0E0` = sum of `expect`; actual `$D0E4` = sum of `receive`;
+* expenses `$D0E8` = sum over m = 0..39 of `count_prev[m] x op_last(m)`, minus,
+  for each m = 9..27 of a technology P sponsors (op 59, activities R13, which
+  sets `$8C`), `research_now[m] x op_last(m)` (`P+$106+2m`; `$88`, computed by
+  `$D75B`). The current research count is used with last quarter's cost;
+* profit = actual - expenses (`$D0EC` holds the absolute value; the label item
+  at `$DE44` is Profit `$3B` or Loss `$3C`);
+* this quarter's cash `$D0F0` = last_quarter_cash (`$F016`) + profit, 0 when
+  negative;
+* **loan limit `$D0F4` = max(500, profit / 5)**, 500 on a loss;
+* loan room `$D0F8` = loan limit - loans (`$F01E`), 0 when negative;
+* total cash `$D0FC` = cash (`$F012`) + savings (`$F01A`) + loan room.
+
+Settles: **HF3** (the limit depends on last quarter's income; it never goes
+below 50.0 credits). `observed`: `analysis/bank_capture.py`, 11 cases, 0
+differing figures (`port/checks/vectors/bank-figures.tsv`); case `sponsored`
+shows the sponsor part.
 
 4.6 **Trade cash (6C).** Draw: amount `$E020` = 0, `$E004` = `$6C`. Up/Dn: step
 as in 4.3 on `$E020`; negative becomes 0; refused if `$F012 - candidate` is
@@ -135,8 +159,5 @@ donor's own) and copies it only if it is higher. Differences with
 * HF7, HF8: the caller of ops 6A/6B (`d1:10:03:4A`, listed as `screen_33`)
   sets `$0B` and the record in `record_buf`; whether `$0B` is the New Module
   choice, and which record op 6B uses, were not read.
-* `$DEF6` subtracts the u32 at `$88` from the expenses when `$8C` is nonzero
-  after op 59 (routine DA2D); the meaning (sponsored or in research?) is not known.
-* Routine D374, which fills `$D0C0`/`$D0C4` (earnings per module), was not read.
 * The effect of the modes 1-3 (Withdrawal, Pay Loan, Make Loan) was not probed;
   4.4 is read from the patch bytes (`$DD28`, `$DD2E`, `$DD35`, `$DD37`) only.

@@ -137,11 +137,12 @@ m (`$0B`): `$8C = use% last quarter = P[$1C3+m]`; `$80 = owned now - in research
 now`; `$82 = owned last quarter - in research last quarter` (both with the tables
 of section 3); `$84 = charge now = P[$1BC+4m]`; `$88 = charge last quarter =
 P[$20C+4m]`. Then `D0C0 = $82 x $88` ("Expect"), `D0C4 = D0C0 x $8C / 100`
-("Receive"), `D0C8 = $82 x F3E4` ("Total Op", `F3E4` the module's current operating
-cost), `D0CC = D0C4 - D0C8` (profit; `D0C8 - D0C4` with the text "Loss" when
+("Receive"), `D0C8 = $82 x F3E4` ("Total Op", `F3E4`, module record `+$24`, the last
+quarter's operating cost), `D0CC = D0C4 - D0C8` (profit; `D0C8 - D0C4` with the text "Loss" when
 negative). Drawn: use % ("% Use L Qtr"), modules in commerce, `F3E0` cost to
 operate, Charging `$84`, Charged `$88`, then Expect, Receive, Total Op, Profit,
-and a bar of height `(160 - use%) / 2`. HA5.
+and a bar of height `(160 - use%) / 2`. HA5. The four figures are `observed` for
+module 27 (`analysis/bank_capture.py`, case `last-module`).
 
 **R5. Charge change (op 50, arg != 0, `$D593`).** Cell 0 (Chrg Up) patches the op
 at `$D5B8` to 28 (add), cell 1 (Chrg Dn) to 29 (subtract); the constant is 10 (1.0)
