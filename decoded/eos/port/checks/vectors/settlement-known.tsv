@@ -1,1 +1,56 @@
 case	from	to	addr	name	port	original	reason	owner
+computer-plan7-m00	nq	op30	7214	player[0].cash(player+$12)	cf	d3	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	7215	player[0].cash(player+$12)	f0	13	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	722D	player[0].module_count[2](player+$2C)	0a	09	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	722F	player[0].module_count[3](player+$2E)	05	04	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	7243	player[0].module_count[13](player+$42)	07	05	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	724B	player[0].module_count[17](player+$4A)	06	05	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	73E3	player[0].charge[9](player+$1E0)	eb	e4	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	73E7	player[0].charge[10](player+$1E4)	11	0e	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	73EB	player[0].charge[11](player+$1E8)	ca	c5	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	73EF	player[0].charge[12](player+$1EC)	33	39	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	73F3	player[0].charge[13](player+$1F0)	5e	63	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	73F7	player[0].charge[14](player+$1F4)	5a	6b	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	73FB	player[0].charge[15](player+$1F8)	b9	c2	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	73FF	player[0].charge[16](player+$1FC)	4b	41	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	7403	player[0].charge[17](player+$200)	5c	57	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	7407	player[0].charge[18](player+$204)	68	60	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	740B	player[0].charge[19](player+$208)	2d	28	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	740F	player[0].charge[20](player+$20C)	3b	41	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	7413	player[0].charge[21](player+$210)	0e	10	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	7416	player[0].charge[22](player+$214)	02	03	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	7417	player[0].charge[22](player+$214)	f5	22	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	741F	player[0].charge[24](player+$21C)	95	91	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	7423	player[0].charge[25](player+$220)	45	48	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	7427	player[0].charge[26](player+$224)	34	2e	deliberate (D6): long station finished (charge draws shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	7C09	station[0].computer_build_step(header+$09)	ff	80	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	868F	station[0].module_cells(body+$8F)	0d	64	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	8698	station[0].module_cells(body+$98)	0d	64	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	8699	station[0].module_cells(body+$99)	03	64	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	86A5	station[0].module_cells(body+$A5)	11	64	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	86A7	station[0].module_cells(body+$A7)	02	64	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	871F	station[0].state_cells(body+$11F)	10	00	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	8728	station[0].state_cells(body+$128)	12	00	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	8735	station[0].state_cells(body+$135)	12	00	deliberate (D6): long station finished	kept
+computer-plan7-m00	nq	op30	A9B9	random[0].byte($A9B9+$00)	5a	26	deliberate (D6): long station finished (RNG shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	A9BA	random[1].byte($A9B9+$01)	ea	3b	deliberate (D6): long station finished (RNG shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	A9BB	random[2].byte($A9B9+$02)	07	d2	deliberate (D6): long station finished (RNG shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	A9BC	random[3].byte($A9B9+$03)	dd	ec	deliberate (D6): long station finished (RNG shifted by the rand(100) of modules 64-68)	kept
+computer-plan7-m00	nq	op30	A9BD	random[4].byte($A9B9+$04)	c1	be	deliberate (D6): long station finished (RNG shifted by the rand(100) of modules 64-68)	kept
+computer-q65-m00	nq	op30	731D	player[0].research_count[11](player+$11C)	04	03	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	7329	player[0].research_count[17](player+$128)	05	02	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	73C0	player[0].research_goal[17](player+$1C0)	02	01	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86B0	station[0].state_cells(body+$B0)	00	10	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86B1	station[0].state_cells(body+$B1)	10	00	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86B2	station[0].state_cells(body+$B2)	10	00	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86B3	station[0].state_cells(body+$B3)	00	10	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86B4	station[0].state_cells(body+$B4)	00	10	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86B5	station[0].state_cells(body+$B5)	00	10	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86B6	station[0].state_cells(body+$B6)	10	00	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86B7	station[0].state_cells(body+$B7)	00	10	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86B8	station[0].state_cells(body+$B8)	00	10	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86B9	station[0].state_cells(body+$B9)	10	00	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86BA	station[0].state_cells(body+$BA)	10	00	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86BB	station[0].state_cells(body+$BB)	00	10	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86BC	station[0].state_cells(body+$BC)	00	10	deliberate (D6): odds held after quarter 64	kept
+computer-q65-m00	nq	op30	86BD	station[0].state_cells(body+$BD)	00	10	deliberate (D6): odds held after quarter 64	kept

@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "../game/Controller.hpp"
-#include "../game/opponents/Opponents.hpp"
 #include "../game/settlement/Settlement.hpp"
 
 namespace {
@@ -378,12 +377,7 @@ int main(int argc, char **argv) {
   if (!checkSettlementStatus(counts))
     return 1;
   std::cout << "settlement steps: implemented " << counts[0] << ", placeholder " << counts[1]
-            << ", blocked " << counts[2] << "; opponent policy "
-            << (eos::game::opponents::OpponentPolicy::kStatus ==
-                        settlement::RuleStatus::kPlaceholder
-                    ? "placeholder"
-                    : "not placeholder")
-            << '\n';
+            << ", blocked " << counts[2] << '\n';
   std::cout << "8 semantic flows and deterministic checkpoints passed\n";
   return 0;
 }

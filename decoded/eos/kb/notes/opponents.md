@@ -82,6 +82,9 @@ All arithmetic is unsigned 32-bit integer with truncating division unless said.
    Step byte quirk (`$E61B`, BPL): after 64 modules step is >= `$80`, so the station is
    skipped from the next quarter on. Only plan 7 (69 modules) is long enough: its
    modules 64-68 are built only if paid in the same quarter as module 63 or before.
+
+   The port deliberately differs here (user decision 2026-12-21, D6): only the `$FF` end
+   mark finishes a station, so modules 64-68 can be built in later quarters.
 4. Status change (`$E761-$E815`): for slots 0, 1, .. while step != 0 (at most 32). Load
    the station; for cell = 143 down to 0 with m = grid[cell] in 9..26: r = `rand(100)`;
    v = byte at `$E178 + quarter_no`; "hit" = bit 7 of ((r - v) AND $FF) is set (for
@@ -91,6 +94,9 @@ All arithmetic is unsigned 32-bit integer with truncating division unless said.
 
    research_count is u16be (+$106 + 2m). Then store player, header, body and redraw
    (class recompute). A station built this quarter is included.
+
+   The port deliberately differs here (user decision 2026-12-21, D6): the table has
+   quarters 0-64, and from quarter 65 on the port uses the entry of quarter 64 (70).
 5. Charges (`$E818-$E8CF`): for m = 9..26:
    * S = 0, c = 0. For t = 15 down to 0, for each of the four ids at technology +$3C
      equal to m (from the last id to the first): S += value_now(t) * 1000 / 2000, c += 1.

@@ -17,6 +17,7 @@
 
 #include "Require.hpp"
 #include "game/SettlementMapping.hpp"
+#include "game/opponents/Opponents.hpp"
 #include "replay/OriginalState.hpp"
 
 namespace {
@@ -123,11 +124,44 @@ int stepOf(const std::string &point) {
   return point.size() > 1 && point[0] == 's' ? std::atoi(point.c_str() + 1) : 0;
 }
 
+// What the original does between `nq` and `op30` besides the computer turns, none of it
+// port code. Each key poll steps the generator once before the turns (kb/notes/rng.md
+// sections 4 and 5): three for the keys W, Return, Return of settle-scenarios.tsv from root
+// m00 and two from roots m04 and m05 (the generator bytes at `op30` of the cases with no
+// computer player show both counts); none in natural-x8713, whose root is the P6 state 271:
+// its 22 draws are all op 5E's (kb/notes/opponents.md C8). Root m05 was saved inside the generator,
+// before it stored its first state byte (rng.md section 5), so that byte is completed first. Op
+// 5E's overlay also lies over the settlement's scratch and holds zeros there (the `E0xx` changes of
+// settlement-replay.tsv); step 1 clears the scratch again.
+void beforeComputerTurns(const std::string &name, Imported &imported) {
+  const auto growth_base = imported.scratch.growth_base;
+  imported.scratch = {};
+  imported.scratch.growth_base = growth_base;
+  auto rng = imported.state.random.state();
+  std::size_t polls = 3;
+  if (name == "natural-x8713")
+    polls = 0;
+  else if (name == "colony-m05" || name == "points-m04")
+    polls = 2;
+  if (name == "colony-m05")
+    rng[0] = 0xBB;
+  imported.state.random.restore(rng);
+  while (polls-- > 0)
+    (void)imported.state.random.draw(16);
+}
+
 // Runs the port's code between the point `from` and the next one.
-Imported runPort(const std::string &from, Imported imported) {
+Imported runPort(const std::string &name, const std::string &from, Imported imported) {
   const int k = stepOf(from);
+  if (from == "nq") {
+    beforeComputerTurns(name, imported);
+    StateRandom rng(imported.state.random);
+    for (std::size_t p = 0; p < 4; ++p)
+      eos::game::opponents::playComputerTurn(imported.state, p, rng);
+    return imported;
+  }
   if (k == 0)
-    return imported; // nq (computer turns, T16) and op30 (nothing lies between)
+    return imported; // op30: nothing lies between
   auto &state = imported.state;
   auto &scratch = imported.scratch;
   auto work = eos::game::toSettlementState(state);
@@ -160,8 +194,6 @@ Imported runPort(const std::string &from, Imported imported) {
 
 // Whether a difference that no known row covers counts as skipped.
 bool skipped(const std::string &from) {
-  if (from == "nq")
-    return true; // the computer turns are not replayed yet (T16)
   const int k = stepOf(from);
   if (k == 0)
     return false;
@@ -196,7 +228,7 @@ void replay(const Case &current, std::map<KnownKey, Known> &known, bool verbose,
   for (std::size_t i = 0; i + 1 < current.points.size(); ++i) {
     const auto &from = current.points[i].first;
     const auto &to = current.points[i + 1].first;
-    const auto result = runPort(from, importState(*ram, bodies));
+    const auto result = runPort(current.name, from, importState(*ram, bodies));
     apply(current.points[i + 1].second);
     ++totals.pairs;
 

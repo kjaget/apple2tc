@@ -124,43 +124,29 @@ void stationToState(const construction::Station &station,
     saved.module_cells[i] = station.cells[i].station_byte;
     saved.state_cells[i] = station.cells[i].state_byte;
   }
-  std::array<unsigned, 40> count{}; // unexplained: GAM-24
-  for (const auto &anchor : station.anchors) {
-    if (anchor.use != construction::UseState::kInactive) {
-      ++count[anchor.definition_id];
-    }
-  }
-  if (!station.anchors.empty() &&
-      (saved.station_class < 7 || saved.station_class >= 0x20)) { // unexplained: GAM-24
-    unsigned groups[construction::kClassGroupCount]{};
-    for (const auto &row : construction::kModuleRoleTable) {
-      if (row.class_group == 0)
-        continue;
-      for (unsigned i = row.first; i <= row.last; ++i) {
-        groups[row.class_group - 1] += row.class_weight * count[i];
-      }
-    }
-    std::uint8_t type = 0x20; // unexplained: GAM-24
-    for (unsigned i = 0; i < construction::kClassGroupCount; ++i) {
-      if (groups[i] >= 7) type = static_cast<std::uint8_t>(type | (1U << i));
-    }
-    saved.station_class = type;
-  }
+  opponents::recomputeStationClass(saved);
 }
 
 bool updateCounts(GameState &state) {
   std::array<std::array<std::uint16_t, 40>, 4> counts{}, research{}; // unexplained: GAM-24
+  // Counted at the anchor cells: a computer station's grid holds nothing else
+  // (kb/notes/opponents.md section 4), so its footprints cannot be rebuilt.
   for (const auto &saved : state.stations) {
-    construction::Station station;
-    if (!stationFromState(state, saved, station)) return false;
     const auto owner = saved.owner;
-    for (const auto &anchor : station.anchors) {
-      if (anchor.use == construction::UseState::kInactive) continue;
-      ++counts[owner][anchor.definition_id];
-      if (anchor.role == construction::ModuleRole::kCommerce &&
-          anchor.use == construction::UseState::kResearch) {
-        ++research[owner][anchor.definition_id];
-      }
+    if (owner >= 4)
+      return false; // unexplained: GAM-24
+    for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
+      const auto id = saved.module_cells[cell];
+      if (id >= state.module_definitions.size())
+        continue;
+      const auto use = static_cast<construction::UseState>(saved.state_cells[cell] >> 4U);
+      if (use == construction::UseState::kInactive)
+        continue;
+      ++counts[owner][id];
+      const auto *row = construction::find_module_role(id);
+      if (row != nullptr && row->role == construction::ModuleRole::kCommerce &&
+          use == construction::UseState::kResearch)
+        ++research[owner][id];
     }
   }
   for (std::size_t p = 0; p < 4; ++p) {
@@ -1123,25 +1109,8 @@ bool Game::nextQuarter() {
   Game candidate = *this;
   candidate.phase_ = Phase::kComputerTurn;
   StateRng rng(candidate.state_);
-  opponents::OpponentPolicy policy;
-  for (std::size_t p = 0; p < 4; ++p) {
-    if (candidate.players_[p].kind != PlayerKind::kComputer)
-      continue; // empty slots too
-    const auto chosen = policy.choose_action(0, rng);
-    LegalAction action;
-    action.player = p;
-    if (chosen.kind == opponents::ActionKind::kPlaceModule) {
-      action.kind = LegalActionKind::kPlaceModule;
-      action.subject = p;
-      action.module = 0;
-    } else {
-      action.kind = LegalActionKind::kLoadMission;
-      action.subject = 0;
-      action.module = 0;
-    }
-    auto trial = candidate.state_;
-    if (candidate.applyAction(trial, action)) candidate.state_ = std::move(trial);
-  }
+  for (std::size_t p = 0; p < 4; ++p)
+    opponents::playComputerTurn(candidate.state_, p, rng); // computer players only
   candidate.phase_ = Phase::kSettlement;
   if (!candidate.runSettlement())
     return false;

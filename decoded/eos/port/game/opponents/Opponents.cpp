@@ -1,17 +1,234 @@
 #include "Opponents.hpp"
 
-namespace eos::game::opponents {
+#include <algorithm>
+#include <array>
+#include <string>
 
-PlayerAction OpponentPolicy::choose_action(
-    std::size_t affordable_module, eos::model::RandomSource &rng) const {
-  PlayerAction action;
-  if (rng.next(2, "opponent:legal-action") == 0) {
-    action.kind = ActionKind::kPlaceModule;
-    action.placement.column = affordable_module;
-  } else {
-    action.kind = ActionKind::kLoadMission;
+#include "../../data/generated/computer_plans.hpp"
+
+namespace eos::game::opponents {
+namespace {
+
+using eos::model::Megacredits;
+using eos::model::Player;
+using eos::model::Station;
+
+constexpr std::size_t kStationsPerPlayer = 32;
+constexpr std::size_t kFirstResearchModule = 9; // the Commerce modules, 9-26
+constexpr std::size_t kLastResearchModule = 26;
+constexpr std::size_t kTechnologyCount = 16;
+constexpr std::uint8_t kPlanEnd = 0xFF; // the end mark, also the finished step
+constexpr std::uint8_t kEarth = 2;
+constexpr std::uint8_t kInactiveUse = 2;
+constexpr std::uint8_t kCargolinerClass = 7;
+constexpr std::uint8_t kModularClass = 0x20;
+
+// Signed test of an unsigned difference, as the original's bit 31.
+bool negative(std::uint32_t value) {
+  return (value & 0x80000000U) != 0;
+}
+
+std::uint32_t cashOf(const Player &player) {
+  return player.cash.ticks();
+}
+
+void setCash(Player &player, std::uint32_t ticks) {
+  player.cash = Megacredits::from_ticks_unchecked(ticks);
+}
+
+// The index in state.stations of the station in the player's slot, or size() if the slot
+// is unused.
+std::size_t findStation(const eos::state::GameState &state, std::size_t id) {
+  std::size_t i = 0;
+  while (i < state.stations.size() && state.stations[i].id.value() != id)
+    ++i;
+  return i;
+}
+
+// The plan for a new station (opponents.md section 3, step 3c-3d, `$E643-$E685`): from a
+// drawn technology on, the first whose demand did not fall and is at least 210.0; with
+// none, the drawn one, but with the demand change of the last one tested.
+std::uint8_t choosePlan(const eos::state::GameState &state, eos::model::RandomSource &rng) {
+  const std::size_t first = rng.next(kTechnologyCount, "computer:technology");
+  std::size_t chosen = first;
+  std::uint32_t change = 0;
+  for (std::size_t n = 0; n < kTechnologyCount; ++n) {
+    const std::size_t t = (first + n) % kTechnologyCount;
+    const auto &technology = state.technologies[t];
+    change = technology.demand_now() - technology.demand_previous();
+    if (!negative(change) && !negative(technology.demand_now() - 2100U)) {
+      chosen = t;
+      break;
+    }
   }
-  return action;
+  return (change & 1U) == 0 ? eos::data::kComputerPlanEven[chosen]
+                            : eos::data::kComputerPlanOdd[chosen];
+}
+
+// Steps 2 and 3: at most one station is worked on.
+void buildStation(eos::state::GameState &state, std::size_t player, eos::model::RandomSource &rng) {
+  std::size_t slot = 0;
+  std::size_t index = state.stations.size();
+  for (; slot < kStationsPerPlayer; ++slot) {
+    index = findStation(state, player * kStationsPerPlayer + slot);
+    // Deliberate difference (D6): a station is finished only at the end mark. The
+    // original skips every step byte with bit 7 set (`$E61B` BPL; opponents.md section 3,
+    // "Step byte quirk"), so a 69-module station never gets modules 64-68 later.
+    if (index == state.stations.size() || state.stations[index].computer_build_step != kPlanEnd)
+      break;
+  }
+  if (slot == kStationsPerPlayer)
+    return;
+
+  if (index == state.stations.size()) {
+    Station record;
+    record.id =
+        eos::model::StationId(static_cast<std::uint16_t>(player * kStationsPerPlayer + slot));
+    state.stations.push_back(std::move(record));
+  }
+  auto &station = state.stations[index];
+  if (station.computer_build_step == 0) {
+    // A new station, or one whose first module was never paid (`$E643-$E6BE`).
+    station.computer_plan = choosePlan(state, rng);
+    station.owner = static_cast<std::uint8_t>(player);
+    station.planet = static_cast<eos::model::PlanetId>(kEarth);
+    station.name = {'E', ' ', static_cast<char>('1' + player), '0', static_cast<char>('0' + slot)};
+  }
+
+  if (station.computer_plan >= eos::data::kComputerPlans.size())
+    return; // a loaded state with no such plan
+  const auto &plan = eos::data::kComputerPlans[station.computer_plan];
+  auto &owner = state.players[player];
+  bool placed = false;
+  // Step 3e (`$E6C0-$E73E`): no technology, connection, crew or support test.
+  while (station.computer_build_step != kPlanEnd) {
+    const std::size_t entry = station.computer_build_step / 2U;
+    if (entry >= plan.count) {
+      station.computer_build_step = kPlanEnd;
+      break;
+    }
+    const auto &part = eos::data::kComputerPlanModules[plan.first + entry];
+    const auto rest = cashOf(owner) - state.module_definitions[part.module].purchase_price.ticks();
+    if (negative(rest))
+      break;
+    setCash(owner, rest);
+    station.module_cells[part.cell] = part.module;
+    station.state_cells[part.cell] = static_cast<std::uint8_t>(
+        (part.module >= kFirstResearchModule ? 0x10U : 0U) | part.rotation);
+    owner.set_module_count(
+        part.module, static_cast<std::uint16_t>(owner.module_count(part.module) + 1));
+    station.computer_build_step = static_cast<std::uint8_t>(station.computer_build_step + 2);
+    placed = true;
+  }
+  if (placed)
+    recomputeStationClass(station);
+}
+
+// Step 4 (`$E761-$E815`): stations in slot order up to the first with step 0, cells from
+// the last down, modules 9-26 move between research and commerce.
+void changeStatus(eos::state::GameState &state, std::size_t player, eos::model::RandomSource &rng) {
+  auto &owner = state.players[player];
+  const auto odds = computerStatusOdds(state.quarter);
+  for (std::size_t slot = 0; slot < kStationsPerPlayer; ++slot) {
+    const auto index = findStation(state, player * kStationsPerPlayer + slot);
+    if (index == state.stations.size() || state.stations[index].computer_build_step == 0)
+      break;
+    auto &station = state.stations[index];
+    for (std::size_t cell = Station::kCellCount; cell-- > 0;) {
+      const std::size_t m = station.module_cells[cell];
+      if (m < kFirstResearchModule || m > kLastResearchModule)
+        continue;
+      const auto roll = rng.next(100, "computer:status");
+      const bool hit = (static_cast<std::uint8_t>(roll - odds) & 0x80U) != 0;
+      auto &use = station.state_cells[cell];
+      if (hit && (use & 0xF0U) != 0) {
+        use = static_cast<std::uint8_t>(use & 0x0FU);
+        owner.set_research_count(m, static_cast<std::uint16_t>(owner.research_count(m) + 1));
+      } else if (!hit && (use & 0xF0U) == 0) {
+        use = static_cast<std::uint8_t>(use | 0x10U);
+        owner.set_research_count(m, static_cast<std::uint16_t>(owner.research_count(m) - 1));
+      }
+    }
+    recomputeStationClass(station);
+  }
+}
+
+// Step 5 (`$E818-$E8CF`): the charge from the mean demand of the technologies the module
+// works for, and the research goal.
+void setCharges(eos::state::GameState &state, std::size_t player, eos::model::RandomSource &rng) {
+  auto &owner = state.players[player];
+  for (std::size_t m = kFirstResearchModule; m <= kLastResearchModule; ++m) {
+    std::uint32_t sum = 0;
+    std::uint32_t count = 0;
+    for (std::size_t t = kTechnologyCount; t-- > 0;) {
+      const auto &technology = state.technologies[t];
+      for (std::size_t i = eos::model::Technology::kLinkedModules; i-- > 0;) {
+        if (technology.linked_module(i) != m)
+          continue;
+        sum += technology.demand_now() * 1000U / 2000U;
+        ++count;
+      }
+    }
+    const std::uint32_t mean = count == 0 ? 0xFFFFFFFFU : sum / count;
+    const std::uint32_t scale = 100U + rng.next(10, "computer:charge");
+    const std::uint32_t charge =
+        mean * state.module_definitions[m].base_charge.ticks() * scale / 100000U;
+    const std::size_t entry = m - Player::kFirstCommerceType;
+    owner.charges_1[entry] = Megacredits::from_ticks_unchecked(charge);
+    owner.flags_opaque[entry] = (owner.research_count(m) & 0xFFU) < 5 ? 1 : 2; // research goal
+  }
+}
+
+} // namespace
+
+std::uint8_t computerStatusOdds(std::uint8_t quarter) noexcept {
+  // Deliberate difference (D6): the table has quarters 0-64 and the port holds the last
+  // entry afterwards. The original indexes on into the plan bytes that follow it (`$E178 +
+  // quarter_no`; opponents.md section 2, C2).
+  const std::size_t last = eos::data::kComputerStatusOdds.size() - 1;
+  return eos::data::kComputerStatusOdds[std::min<std::size_t>(quarter, last)];
+}
+
+void recomputeStationClass(Station &station) noexcept {
+  if (station.station_class >= kCargolinerClass && station.station_class < kModularClass)
+    return;
+  std::array<unsigned, construction::kClassGroupCount> groups{};
+  bool any = false;
+  for (std::size_t cell = 0; cell < Station::kCellCount; ++cell) {
+    const auto *row = construction::find_module_role(station.module_cells[cell]);
+    // Fillers and empty cells are above every module id.
+    if (station.module_cells[cell] >= Station::kEmptyCell)
+      continue;
+    any = true;
+    if (row != nullptr && row->class_group != 0 &&
+        (station.state_cells[cell] >> 4U) != kInactiveUse)
+      groups[row->class_group - 1U] += row->class_weight;
+  }
+  if (!any)
+    return;
+  std::uint8_t type = kModularClass;
+  for (std::size_t i = 0; i < groups.size(); ++i) {
+    if (groups[i] >= 7)
+      type = static_cast<std::uint8_t>(type | (1U << i));
+  }
+  station.station_class = type;
+}
+
+void playComputerTurn(
+    eos::state::GameState &state,
+    std::size_t player,
+    eos::model::RandomSource &rng) {
+  if (player >= state.players.size())
+    return;
+  auto &owner = state.players[player];
+  if (eos::model::raw(owner.type()) < eos::model::raw(eos::model::PlayerType::kComputer))
+    return;
+  if (state.quarter == 1)
+    setCash(owner, cashOf(owner) + 500U); // `$E5E8`
+  buildStation(state, player, rng);
+  changeStatus(state, player, rng);
+  setCharges(state, player, rng);
+  setCash(owner, cashOf(owner) * 107U / 100U); // `$E8D2-$E8F6`
 }
 
 }  // namespace eos::game::opponents
