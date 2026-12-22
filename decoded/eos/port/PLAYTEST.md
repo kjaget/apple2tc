@@ -48,8 +48,8 @@ and where.
     runs from launch to its end, then check the MissionEnd result and the
     Standings.
 19. Money field, typed and not sent: in a Balance Sheet field type an amount and do not press
-    its button: cash, savings and loans do not change. Press the button: the amount is sent once,
-    and the field shows the new balance.
+    its button: cash, savings and loans do not change. Press the button, without Enter: the
+    amount is applied once, the balances above change by it, and the field keeps the amount.
 20. Commerce price, typed and not sent: type a price in the Price column, do not press Enter or
     click elsewhere, then press one of the step buttons: the step counts from the typed price,
     and the price shown is the typed price plus or minus the step.
@@ -60,5 +60,5 @@ and where.
     an F-key page is shown: the page stays drawn behind it, clicks and keys reach only the
     modal, and closing it returns to the same page with its values unchanged.
 23. Two-player win: start a two-player game (two Human players, or a Human and a computer
-    player), play to the end of a mission that a player wins: the winner named in MissionEnd
-    and in Standings is the player the rule in `checks/q_winner.cpp` gives.
+    player), play to the end of a mission that a player wins: MissionEnd and Standings name one
+    winner, the player who reached the mission's goals and leads in the points (both on a tie).
