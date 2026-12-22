@@ -5,6 +5,7 @@
 #include <iterator>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../app/GameSession.hpp"
@@ -407,7 +408,7 @@ void check_connection_triangles() {
 }
 
 // Hovering an empty cell with a module chosen previews its footprint: the outline (the
-// translucent white fill) is exactly the union of the footprint cells, and every ghost
+// translucent green or red fill) is exactly the union of the footprint cells, and every ghost
 // triangle lies inside the cell it leaves from, tip on the edge it points through.
 struct Poly {
   std::vector<ImVec2> v;
@@ -430,6 +431,20 @@ std::vector<Poly> drawnWithColour(ImU32 colour, std::size_t perShape) {
   return result;
 }
 
+// The preview's cells. They are green when the chosen module can be placed at `cell` and red
+// when not, never both.
+std::vector<Poly> previewCells(const Fixture &f, std::size_t cell) {
+  const auto info = q::catalogue(f.game(), 0)[*f.ui.module];
+  const auto command =
+      fe::place(0, 0, cell / 12, cell % 12, info.id, f.ui.rotation, info.readyStock > 0);
+  const bool allowed =
+      f.game().checkPlaceModule(std::get<eos::game::LegalAction>(command)).allowed;
+  const auto green = drawnWithColour(IM_COL32(60, 220, 100, 80), 4);
+  const auto red = drawnWithColour(IM_COL32(235, 50, 45, 110), 4);
+  EOS_REQUIRE((allowed ? red : green).empty());
+  return allowed ? green : red;
+}
+
 bool near(float a, float b) {
   return a - b <= 0.51f && b - a <= 0.51f; // AA fill insets 0.5
 }
@@ -442,7 +457,6 @@ void check_preview_geometry() {
   const std::size_t hover = 7 * 12 + 6; // empty; footprints of any rotation stay on the grid
   EOS_REQUIRE(!q::grid(f.game(), 0)[hover].module);
   const ImU32 ghost = IM_COL32(255, 200, 40, 170);
-  const ImU32 fill = IM_COL32(255, 255, 255, 50);
   std::size_t shapes = 0;
   for (std::size_t module = 0; module < modules.size(); ++module) {
     for (unsigned r = 0; r < 4; ++r) {
@@ -460,7 +474,7 @@ void check_preview_geometry() {
         return f.headless.bounds("cell:" + std::to_string(row * 12 + column), lo, hi);
       };
       // The outline: one filled rectangle per footprint cell, exactly the cell.
-      const auto fills = drawnWithColour(fill, 4);
+      const auto fills = previewCells(f, hover);
       std::size_t onGrid = 0;
       for (const auto &part : parts) {
         const int row = int(hover / 12) + part.row, column = int(hover % 12) + part.column;
@@ -534,7 +548,6 @@ void check_preview_off_grid() {
   f.edit(setCash);
   f.command(place(0, 0, 4, 4, 0));
   const auto modules = q::catalogue(f.game(), 0);
-  const ImU32 fill = IM_COL32(255, 255, 255, 50);
   std::size_t offGrid = 0, onGrid = 0;
   for (const std::size_t hover : {std::size_t{0}, std::size_t{11}, std::size_t{132}, std::size_t{143}}) {
     EOS_REQUIRE(!q::grid(f.game(), 0)[hover].module);
@@ -555,7 +568,7 @@ void check_preview_off_grid() {
         EOS_REQUIRE(f.headless.bounds("cell:" + std::to_string(hover), lo, hi));
         ImGui::GetIO().AddMousePosEvent((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
         f.frames(3);
-        EOS_REQUIRE(drawnWithColour(fill, 4).size() == (fits ? parts.size() : 0));
+        EOS_REQUIRE(previewCells(f, hover).size() == (fits ? parts.size() : 0));
         if (fits) {
           ++onGrid;
           continue;
@@ -593,6 +606,41 @@ void check_no_use_modules_just_placed() {
        {"Placed, Research", "Placed, Commerce", "Placed, Support", "Placed, Inactive"})
     EOS_REQUIRE(!f.headless.drawn(text));
   EOS_REQUIRE(!f.headless.drawn("This module##pane:0") && !f.headless.drawn("Place as:"));
+}
+
+// checkPlaceModule (the preview's tint) against the action itself: every cell and rotation, on
+// a station with free and blocked places, with and without the cash.
+void check_place_check_matches_action() {
+  Fixture f(0);
+  f.edit(setCash);
+  f.command(place(0, 0, 5, 4, 0));
+  f.command(place(0, 8, 5, 6, 0));
+  std::size_t allowed = 0, refused = 0, unaffordable = 0;
+  for (const bool rich : {true, false}) {
+    if (!rich) {
+      f.edit([](eos::state::GameState &state) {
+        state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(0);
+      });
+    }
+    // Short Connector, Life A, Solar Collector, ShuttlePort, and Life LH2 (no technology yet).
+    for (const std::size_t module : {7U, 3U, 9U, 22U, 5U}) {
+      for (std::size_t cell = 0; cell < 144; ++cell) {
+        for (unsigned rotation = 0; rotation < 4; ++rotation) {
+          const auto command = place(0, module, cell / 12, cell % 12, rotation);
+          const auto check =
+              f.game().checkPlaceModule(std::get<eos::game::LegalAction>(command));
+          auto session = f.session;
+          fe::Intents intents;
+          intents.list.push_back(command);
+          EOS_REQUIRE(session.apply(intents)[0].accepted == check.allowed);
+          EOS_REQUIRE(check.allowed == check.reason.empty());
+          ++(check.allowed ? allowed : refused);
+          unaffordable += check.reason == "Not enough cash";
+        }
+      }
+    }
+  }
+  EOS_REQUIRE(allowed > 0 && refused > 0 && unaffordable > 0);
 }
 
 void check_new_station_modal() {
@@ -910,6 +958,7 @@ int main() {
   check_connection_triangles();
   check_preview_geometry();
   check_preview_off_grid();
+  check_place_check_matches_action();
   check_no_use_modules_just_placed();
   check_new_station_modal();
   check_use_scopes();

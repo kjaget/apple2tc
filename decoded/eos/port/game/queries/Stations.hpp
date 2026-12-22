@@ -57,6 +57,8 @@ struct GridCell {
   std::optional<std::size_t> anchor;
   eos::game::construction::UseState use{eos::game::construction::UseState::kInactive};
   std::uint8_t connections{};
+  // The rotation of the module; empty when its state byte holds none.
+  std::optional<eos::game::construction::Rotation> rotation;
 };
 
 // The 144 cells of the station (an index into game.state().stations); empty when the

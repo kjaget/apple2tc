@@ -189,8 +189,10 @@ std::vector<GridCell> grid(const Game &game, std::size_t station_index) {
       if (r < 0 || c < 0 || r >= side || c >= side)
         continue;
       auto &target = cells[static_cast<std::size_t>(r * side + c)];
-      if (target.anchor == anchor)
+      if (target.anchor == anchor) {
         target.connections = part.sides;
+        target.rotation = rotation;
+      }
     }
   }
   return cells;

@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../../app/GameSession.hpp"
@@ -17,6 +18,7 @@
 #include "../../game/queries/Probes.hpp"
 #include "../../game/queries/Stations.hpp"
 #include "../Format.hpp"
+#include "../art/ModuleArt.hpp"
 #include "../imgui/Widgets.hpp"
 #include "StationPanel.hpp"
 #include "imgui.h"
@@ -200,26 +202,28 @@ UseState placeUseFor(const UiState &ui, std::size_t module) {
   return uses.size() == 2 ? ui.placeSupportUse : ui.placeUse;
 }
 
+// The action a click on the empty `cell` takes: place the chosen module there.
+game::Command placement(
+    const UiState &ui, const std::vector<q::ModuleInfo> &modules, std::size_t cell) {
+  return place(
+      ui.player,
+      ui.station,
+      cell / 12,
+      cell % 12,
+      *ui.module,
+      ui.rotation,
+      modules[*ui.module].readyStock > 0,
+      placeUseFor(ui, *ui.module));
+}
+
 void placeAt(
-    const game::Game &game,
     UiState &ui,
     Intents &out,
     const std::vector<q::ModuleInfo> &modules,
     std::size_t cell) {
   if (!ui.module || *ui.module >= modules.size())
     return;
-  const bool fromStock = modules[*ui.module].readyStock > 0;
-  add(out,
-      place(
-          ui.player,
-          ui.station,
-          cell / 12,
-          cell % 12,
-          *ui.module,
-          ui.rotation,
-          fromStock,
-          placeUseFor(ui, *ui.module)));
-  (void)game;
+  add(out, placement(ui, modules, cell));
   ui.cell = cell;
 }
 
@@ -292,6 +296,9 @@ struct CellRect {
 
 constexpr ImU32 kPointColour = IM_COL32(255, 200, 40, 255);
 constexpr ImU32 kGhostPointColour = IM_COL32(255, 200, 40, 170);
+// The tint of the preview: the module can, or cannot, be placed there.
+constexpr ImU32 kAllowedTint = IM_COL32(60, 220, 100, 80);
+constexpr ImU32 kRefusedTint = IM_COL32(235, 50, 45, 110);
 
 // One small triangle per connection point of a cell: `sides` has bit 0 left, 1 up,
 // 2 right, 3 down (q::GridCell::connections). Each triangle lies inside the cell
@@ -319,9 +326,35 @@ void drawConnectionPoints(ImDrawList *draw, ImVec2 lo, ImVec2 hi, std::uint8_t s
   }
 }
 
+// A module's picture over the footprint cells `parts`; rectOf gives the screen rectangle of a
+// part. False, with nothing drawn, when there is no picture for it.
+template <typename RectOf>
+bool drawPicture(
+    ImDrawList *draw,
+    std::size_t module,
+    UseState use,
+    Rotation rotation,
+    const std::vector<game::construction::FootprintCell> &parts,
+    float alpha,
+    RectOf rectOf) {
+  const auto *sprite = moduleArtLoaded() ? moduleSprite(module, use, rotation) : nullptr;
+  if (sprite == nullptr || parts.empty())
+    return false;
+  CellRect all = rectOf(parts.front());
+  for (const auto &part : parts) {
+    const CellRect rect = rectOf(part);
+    all.lo = ImVec2(std::min(all.lo.x, rect.lo.x), std::min(all.lo.y, rect.lo.y));
+    all.hi = ImVec2(std::max(all.hi.x, rect.hi.x), std::max(all.hi.y, rect.hi.y));
+  }
+  drawModuleSprite(draw, *sprite, all.lo, all.hi, alpha);
+  return true;
+}
+
 // The 12x12 grid: one `cell:<index>` selectable per cell, drawn over with the draw list.
-// Each module cell shows its connection points (drawConnectionPoints); hovering an empty
-// cell with a module chosen shows the footprint and points it would take there.
+// A module with a picture shows it, its docking ports being the connection points. Another
+// module shows coloured cells with its connection points (drawConnectionPoints). Hovering an empty
+// cell with a module chosen shows where it would go, tinted green when it can be placed there
+// and red when not, with the reason in a tooltip.
 void drawGrid(
     const game::Game &game,
     UiState &ui,
@@ -358,9 +391,13 @@ void drawGrid(
         const bool hovered = ImGui::IsItemHovered();
         const ImVec2 lo = ImGui::GetItemRectMin();
         const ImVec2 hi = ImGui::GetItemRectMax();
+        const bool picture = moduleArtLoaded() && cell.module && cell.rotation &&
+            moduleSprite(*cell.module, cell.use, *cell.rotation) != nullptr;
         draw->AddRectFilled(
-            ImVec2(lo.x + 1, lo.y + 1), ImVec2(hi.x - 1, hi.y - 1), cellColour(cell));
-        if (cell.module && cell.anchor && *cell.anchor == i && *cell.module < modules.size()) {
+            ImVec2(lo.x + 1, lo.y + 1),
+            ImVec2(hi.x - 1, hi.y - 1),
+            picture ? cellColour(q::GridCell{}) : cellColour(cell));
+        if (!picture && cell.module && cell.anchor && *cell.anchor == i && *cell.module < modules.size()) {
           draw->PushClipRect(lo, hi, true);
           draw->AddText(
               ImVec2(lo.x + 3, lo.y + 3),
@@ -368,10 +405,16 @@ void drawGrid(
               shortName(modules[*cell.module].name).c_str());
           draw->PopClipRect();
         }
-        if (selected)
+        if (selected && !picture)
           draw->AddRect(lo, hi, IM_COL32(255, 255, 255, 255), 0.0f, 0, 2.0f);
-        else if (hovered)
+        else if (hovered && !selected)
           draw->AddRectFilled(lo, hi, IM_COL32(255, 255, 255, 40));
+        // The picture has no name on it, so the pointer shows it.
+        if (hovered && picture && *cell.module < modules.size()) {
+          const auto use = q::useName(*cell.module, cell.use);
+          const auto &name = modules[*cell.module].name;
+          ImGui::SetTooltip("%s", (use.empty() ? name : name + ", " + use).c_str());
+        }
         rects[i] = {lo, hi};
         if (hovered)
           hoveredCell = i;
@@ -390,20 +433,65 @@ void drawGrid(
             ui.cell = *cell.anchor;
             ui.module = *cell.module;
           } else {
-            placeAt(game, ui, out, modules, i);
+            placeAt(ui, out, modules, i);
           }
         }
       }
     }
     ImGui::EndTable();
     // Drawn after the table so no later cell covers them.
+    std::array<bool, 144> pictured{}; // by anchor cell
     for (std::size_t i = 0; i < rects.size(); ++i) {
-      if (cells[i].module)
+      const auto &cell = cells[i];
+      if (!cell.module || !cell.rotation || cell.anchor != i)
+        continue;
+      const int row = static_cast<int>(i / 12);
+      const int column = static_cast<int>(i % 12);
+      auto parts = q::moduleFootprint(game, *cell.module, *cell.rotation);
+      parts.erase(
+          std::remove_if(
+              parts.begin(),
+              parts.end(),
+              [&](const auto &part) {
+                const int r = row + part.row;
+                const int c = column + part.column;
+                return r < 0 || c < 0 || r >= 12 || c >= 12;
+              }),
+          parts.end());
+      pictured[i] = drawPicture(
+          draw, *cell.module, cell.use, *cell.rotation, parts, 1.0f, [&](const auto &part) {
+            return rects[static_cast<std::size_t>((row + part.row) * 12 + column + part.column)];
+          });
+    }
+    for (std::size_t i = 0; i < rects.size(); ++i) {
+      if (!cells[i].module)
+        continue;
+      if (!cells[i].anchor || !pictured[*cells[i].anchor]) {
         drawConnectionPoints(draw, rects[i].lo, rects[i].hi, cells[i].connections, kPointColour);
+        continue;
+      }
+      if (*cells[i].anchor != ui.cell)
+        continue;
+      // The selected module: a line around the outside of its footprint.
+      const auto same = [&](bool inside, std::size_t other) {
+        return inside && cells[other].anchor == cells[i].anchor;
+      };
+      const ImU32 white = IM_COL32(255, 255, 255, 255);
+      const ImVec2 lo = rects[i].lo;
+      const ImVec2 hi = rects[i].hi;
+      if (!same(i % 12 != 0, i - 1))
+        draw->AddLine(lo, ImVec2(lo.x, hi.y), white, 2.0f);
+      if (!same(i % 12 != 11, i + 1))
+        draw->AddLine(ImVec2(hi.x, lo.y), hi, white, 2.0f);
+      if (!same(i >= 12, i - 12))
+        draw->AddLine(lo, ImVec2(hi.x, lo.y), white, 2.0f);
+      if (!same(i < 132, i + 12))
+        draw->AddLine(ImVec2(lo.x, hi.y), hi, white, 2.0f);
     }
     // The footprint the selected module would take with its anchor at the hovered empty
     // cell, at the current rotation, with its connection points.
-    if (hoveredCell && !cells[*hoveredCell].module && ui.module) {
+    if (hoveredCell && !cells[*hoveredCell].module && ui.module &&
+        *ui.module < modules.size()) {
       const int row = static_cast<int>(*hoveredCell / 12);
       const int column = static_cast<int>(*hoveredCell % 12);
       const auto parts = q::moduleFootprint(game, *ui.module, ui.rotation);
@@ -414,13 +502,30 @@ void drawGrid(
         const int c = column + part.column;
         return r >= 0 && c >= 0 && r < 12 && c < 12;
       });
+      const auto check = game.checkPlaceModule(
+          std::get<game::LegalAction>(placement(ui, modules, *hoveredCell)));
+      if (!check.allowed)
+        ImGui::SetTooltip("%s", check.reason.c_str());
+      const bool picture = fits &&
+          drawPicture(
+              draw,
+              *ui.module,
+              placeUseFor(ui, *ui.module),
+              ui.rotation,
+              parts,
+              0.7f,
+              [&](const auto &part) {
+                return rects[static_cast<std::size_t>(
+                    (row + part.row) * 12 + column + part.column)];
+              });
       for (const auto &part : parts) {
         if (!fits)
           break;
         const auto &rect =
             rects[static_cast<std::size_t>((row + part.row) * 12 + column + part.column)];
-        draw->AddRectFilled(rect.lo, rect.hi, IM_COL32(255, 255, 255, 50));
-        drawConnectionPoints(draw, rect.lo, rect.hi, part.sides, kGhostPointColour);
+        draw->AddRectFilled(rect.lo, rect.hi, check.allowed ? kAllowedTint : kRefusedTint);
+        if (!picture)
+          drawConnectionPoints(draw, rect.lo, rect.hi, part.sides, kGhostPointColour);
       }
     }
   }
@@ -472,7 +577,21 @@ void drawPalette(const std::vector<q::ModuleInfo> &modules, UiState &ui) {
     if (members.empty())
       continue;
     const std::string header = std::string(groupName(group)) + "###group:" + std::to_string(g);
-    if (!ImGui::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+    // The heading has the colour of the band on the group's modules: a strip in full colour
+    // and a darker bar, so the white text stays readable.
+    const ImVec4 colour = ImGui::ColorConvertU32ToFloat4(groupColour(group));
+    const auto shade = [&](float k) {
+      return ImVec4(colour.x * k, colour.y * k, colour.z * k, 1.0f);
+    };
+    ImGui::PushStyleColor(ImGuiCol_Header, shade(0.42f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, shade(0.55f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, shade(0.65f));
+    const bool open = ImGui::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+    ImGui::PopStyleColor(3);
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    ImGui::GetWindowDrawList()->AddRectFilled(
+        lo, ImVec2(lo.x + 5.0f, ImGui::GetItemRectMax().y), groupColour(group));
+    if (!open)
       continue;
     for (const auto *info : members) {
       if (!info->available)
@@ -502,22 +621,41 @@ void drawFootprintPreview(const game::Game &game, const UiState &ui) {
     minColumn = std::min(minColumn, part.column);
     maxColumn = std::max(maxColumn, part.column);
   }
-  constexpr float kPx = 20.0f;
+  const bool picture =
+      moduleArtLoaded() && moduleSprite(*ui.module, UseState::kResearch, ui.rotation) != nullptr;
+  const float px = picture ? 32.0f : 20.0f; // a cell
   const ImVec2 origin = ImGui::GetCursorScreenPos();
   ImDrawList *draw = ImGui::GetWindowDrawList();
   for (const auto &part : parts) {
     const ImVec2 lo(
-        origin.x + static_cast<float>(part.column - minColumn) * kPx,
-        origin.y + static_cast<float>(part.row - minRow) * kPx);
-    const ImVec2 hi(lo.x + kPx, lo.y + kPx);
-    draw->AddRectFilled(ImVec2(lo.x + 1, lo.y + 1), ImVec2(hi.x - 1, hi.y - 1), IM_COL32(85, 85, 95, 255));
+        origin.x + static_cast<float>(part.column - minColumn) * px,
+        origin.y + static_cast<float>(part.row - minRow) * px);
+    const ImVec2 hi(lo.x + px, lo.y + px);
+    draw->AddRectFilled(
+        ImVec2(lo.x + 1, lo.y + 1),
+        ImVec2(hi.x - 1, hi.y - 1),
+        picture ? cellColour(q::GridCell{}) : IM_COL32(85, 85, 95, 255));
     if (part.row == 0 && part.column == 0)
       draw->AddRect(lo, hi, IM_COL32(255, 255, 255, 255));
-    drawConnectionPoints(draw, lo, hi, part.sides, kPointColour);
+    if (!picture)
+      drawConnectionPoints(draw, lo, hi, part.sides, kPointColour);
   }
+  drawPicture(
+      draw,
+      *ui.module,
+      placeUseFor(ui, *ui.module),
+      ui.rotation,
+      parts,
+      1.0f,
+      [&](const auto &part) {
+        const ImVec2 lo(
+            origin.x + static_cast<float>(part.column - minColumn) * px,
+            origin.y + static_cast<float>(part.row - minRow) * px);
+        return CellRect{lo, ImVec2(lo.x + px, lo.y + px)};
+      });
   ImGui::Dummy(ImVec2(
-      static_cast<float>(maxColumn - minColumn + 1) * kPx,
-      static_cast<float>(maxRow - minRow + 1) * kPx));
+      static_cast<float>(maxColumn - minColumn + 1) * px,
+      static_cast<float>(maxRow - minRow + 1) * px));
 }
 
 // "Place as": the use a new module of the chosen type is placed with (placeUseFor), set
@@ -699,7 +837,7 @@ void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
     drawStationPanel(game, ui, out);
     const float roomY = ImGui::GetContentRegionAvail().y - 70.0f;
     const float cellPx =
-        std::clamp(std::min(ImGui::GetContentRegionAvail().x / 12.0f, roomY / 12.0f), 18.0f, 44.0f);
+        std::clamp(std::min(ImGui::GetContentRegionAvail().x / 12.0f, roomY / 12.0f), 18.0f, 64.0f);
     drawGrid(game, ui, out, cells, modules, cellPx);
     drawShiftButtons(game, ui, out);
     if (!modalOpen && (ui.gridFocused || areaHovered)) {

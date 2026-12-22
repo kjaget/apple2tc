@@ -16,6 +16,7 @@
 
 #include "../../app/GameSession.hpp"
 #include "../UiState.hpp"
+#include "ArtTexture.hpp"
 #include "FileDialogs.hpp"
 #include "Frame.hpp"
 #include "GlDevice.hpp"
@@ -188,6 +189,7 @@ int main() {
   ImGui::StyleColorsDark();
   ImGui_ImplSDL3_InitForOpenGL(window, gl);
   ImGui_ImplOpenGL3_Init("#version 330 core");
+  eos::frontend::host::loadModuleArt();
 
   eos::app::GameSession session;
   fe::UiState ui;

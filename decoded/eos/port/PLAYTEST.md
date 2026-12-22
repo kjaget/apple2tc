@@ -15,14 +15,18 @@ and where.
 6. Briefing modal: it shows at the start of a new game and closes.
 7. F1 Stations: the station builder places and removes a module; the station
    panel shows the station's data; the advanced classes screen opens from it.
-   Every connection point of a placed module shows as a small yellow triangle on
-   the edge of the cell it leaves from, pointing out (Command: three on its first
-   cell, one on its second). With a module chosen, the inspector shows its
-   footprint and points at the current rotation, and hovering an empty cell
-   shows where it would go. The clicked cell is the module's first tile; at
+   Sixteen module types show a picture (`GRAPHICS.md` lists them): cyan lights for Research,
+   green for Commerce, dark when Inactive, and a docking port at each connection
+   point (Command: three on its first cell, one on its second). Hovering one shows its
+   name and use. The other types show coloured cells, with a small yellow triangle at
+   each connection point, on the edge of the cell it leaves from, pointing out. The
+   headings of the module list have the colour of the band on the group's modules.
+   With a module chosen, the inspector shows its footprint and points at the
+   current rotation, and hovering an empty cell shows where it would go: green when it can be placed there, red when not, with the
+   reason in a tooltip. The clicked cell is the module's first tile; at
    rotation 0 a module two tiles tall runs up from it, and R turns it a quarter
    turn clockwise about that cell. A module is accepted only where one of its
-   triangles meets a triangle of the station on the facing edge.
+   connection points meets one of the station on the facing edge.
 8. F2 Balance: the balance sheet shows the current cash, savings and loans, and
    updates after a turn.
 9. F3 Commerce: the Advertise action updates the screen and the balance.

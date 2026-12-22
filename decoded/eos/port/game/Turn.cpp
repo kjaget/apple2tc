@@ -928,6 +928,49 @@ CommandCheck Game::checkChangeUse(const LegalAction &action) const {
   }
 }
 
+// The conditions of the kPlaceModule action, in its order. All texts are port text.
+CommandCheck Game::checkPlaceModule(const LegalAction &action) const {
+  using construction::ConstructionError;
+  if (action.kind != LegalActionKind::kPlaceModule)
+    return refuse("Not a placement");
+  if (!isPlayerTurn(action.player))
+    return refuse(kNotYourTurn);
+  if (!stationOf(state_, action.player, action.subject))
+    return refuse(kNoStation);
+  construction::Station station;
+  if (!stationFromState(state_, state_.stations[action.subject], station) ||
+      action.module >= 40 || static_cast<unsigned>(action.rotation) > 3 ||
+      static_cast<unsigned>(action.use) > 2)
+    return refuse("This module cannot be placed");
+  if (!technologyAvailable(state_, action.player, action.module))
+    return refuse("Technology level not reached");
+  construction::PlaceModuleCommand command;
+  command.row = action.row;
+  command.column = action.column;
+  command.rotation = action.rotation;
+  command.plan = planFor(state_, action.module);
+  command.use_ready_stock = action.flag;
+  const auto &player = state_.players[action.player];
+  const auto result = construction::ConstructionService{}.place(
+      station, {player.cash, player.ready_stock(action.module)}, command);
+  switch (result.error) {
+  case ConstructionError::kNone:
+    return {};
+  case ConstructionError::kOutsideGrid:
+    return refuse("It does not fit on the grid");
+  case ConstructionError::kOccupied:
+    return refuse("Another module is in the way");
+  case ConstructionError::kBadConnection:
+    return refuse("No docking port meets the station");
+  case ConstructionError::kInsufficientCash:
+    return refuse("Not enough cash");
+  case ConstructionError::kInsufficientStock:
+    return refuse("None ready on shuttles");
+  default:
+    return refuse("This module cannot be placed");
+  }
+}
+
 bool Game::deliver(const Deliver &command) {
   const auto plan = planDelivery(state_, isPlayerTurn(command.player), command);
   if (!plan.check.allowed)

@@ -53,6 +53,7 @@ target_include_directories(eos-port-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 file(GLOB EOS_FRONTEND_SOURCES CONFIGURE_DEPENDS
   frontend/*.cpp
+  frontend/art/*.cpp
   frontend/imgui/*.cpp
   frontend/screens/*.cpp)
 add_library(eos-frontend STATIC ${EOS_FRONTEND_SOURCES})
@@ -91,7 +92,18 @@ if(EOS_BUILD_APP)
   target_link_libraries(eos-imgui-backends PUBLIC eos-imgui ${EOS_SDL3_TARGET}
     ${CMAKE_DL_LIBS})
 
+  # The module pictures, embedded in the program.
+  set(EOS_ART_DIR ${CMAKE_CURRENT_SOURCE_DIR}/frontend/art)
+  set(EOS_ART_CPP ${CMAKE_CURRENT_BINARY_DIR}/module_art.cpp)
+  add_custom_command(OUTPUT ${EOS_ART_CPP}
+    COMMAND ${CMAKE_COMMAND} -DIN=${EOS_ART_DIR}/module_art.png -DOUT=${EOS_ART_CPP}
+      -P ${EOS_ART_DIR}/embed.cmake
+    DEPENDS ${EOS_ART_DIR}/module_art.png ${EOS_ART_DIR}/embed.cmake
+    VERBATIM)
+
   add_executable(eos-modern
+    ${EOS_ART_CPP}
+    frontend/host/ArtTexture.cpp
     frontend/host/Main.cpp
     frontend/host/FileDialogs.cpp
     frontend/host/GlDevice.cpp)

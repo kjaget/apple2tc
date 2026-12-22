@@ -86,7 +86,10 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
 * `frontend/`: `UiState`, `Intents`, `Format` (no ImGui).
   `frontend/imgui/` holds the headless harness, the widgets and
   `eos_imconfig.h`. `frontend/screens/` holds one `<Name>.{hpp,cpp}` per screen.
-  `frontend/host/` holds `Main.cpp`, `FileDialogs.*`, `GlDevice.*` and `Frame.hpp`, the only
+  `frontend/art/` holds the module pictures (`module_art.png`, embedded in `eos-modern` at
+  build time) and `ModuleArt.*`, which finds and draws them; `art/pack.py` writes the image
+  and `ModuleArtTable.inc` (see `GRAPHICS.md`).
+  `frontend/host/` holds `ArtTexture.*`, `Main.cpp`, `FileDialogs.*`, `GlDevice.*` and `Frame.hpp`, the only
   SDL users.
 * `data/generated/`: deterministic embedded game data (`texts.hpp`,
   `records.hpp`, `assets.hpp`, `startup_assets.hpp`) and `manifest.tsv`,

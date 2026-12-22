@@ -278,6 +278,9 @@ class Game {
   // its type on the station) would be accepted, with op 48's "Did not activate.." /
   // "Did not deactivate.." text when not (construction.md R4).
   [[nodiscard]] CommandCheck checkChangeUse(const LegalAction &action) const;
+  // Whether a kPlaceModule action would be accepted, with the reason when not. Its use is
+  // not checked: a refused activation leaves the module placed and Inactive.
+  [[nodiscard]] CommandCheck checkPlaceModule(const LegalAction &action) const;
 
   // A player turn of a human player (the phase the original runs op 40, 6D, 68 in).
   [[nodiscard]] bool isPlayerTurn(std::size_t player) const noexcept;
