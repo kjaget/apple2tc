@@ -142,6 +142,7 @@ one of its fields; P12 does not rewrite records it does not touch.
 | T16 | Port: computer player op 5E | sonnet | T3, T12 | 5 (batch B) |
 | T17 | Port: replay the inferred steps (2, 5, 7-11, 13); fix or keep with reason | sonnet | T12 | 5 (batch B) |
 | T23 | Capture + port: shuttle flights are created when a player first opens the Shuttles tab in a quarter (op 67); added after the review (Q6) | sonnet | T14, T16 | 5 (batch C) |
+| T24 | Port: flight, probe and research-goal bytes as named fields; added after T18 step 3a | sonnet | T18 | 6 |
 | T18 | Close: checks, row audit, pointers in `turn.md` | haiku | all | 6 |
 | T19 | Capture: Cargoliner and Explorer flights (launch fuel and quarters, in-flight quarter ends, refuel) | sonnet | T2, T5 | 2 |
 
@@ -1410,6 +1411,38 @@ look, as in the original (P12 T23)`.
 `Research.hpp`; `eos: P12 close
 (P12 T18)`.
 
+### T24 (sonnet): flight, probe and research-goal bytes as named fields
+
+Added after the review: T18 step 3a found 12 lines of P12 that still use
+offsets into opaque arrays (exit criteria, principle 0.1).
+
+**Reads:** `$PORT/model/RecordTypes.hpp` (`Player`, `VehicleState`, `Probe`, `detail`);
+`$PORT/state/{State.cpp,serialization.cpp}`; `$PORT/game/{SettlementMapping.cpp,Turn.cpp}`;
+`$PORT/game/activities/ShuttleSchedule.cpp`; `$PORT/game/opponents/Opponents.cpp`;
+`$PORT/game/settlement/Settlement.hpp`; `$PORT/game/queries/{Probes,Shuttles}.cpp`;
+`$PORT/checks/replay/OriginalState.cpp`; every other file under `$PORT` that
+`grep -rnE 'VehicleState::k|Probe::k|flags_opaque|ModuleCountPrev'` names.
+
+A pure refactoring: no behaviour, no random draw and no expected value changes.
+
+1. `VehicleState`: replace `opaque` with named members: `type`, `flight_number`,
+   `launch_quarter`, `pad_03` (byte +3, nobody names it), `cargo` (8), `cargo_owner` (8). Keep
+   `definition` and `owner`. Remove the offset constants and `kOpaqueSize`; size tests on
+   `opaque` go away with it. Keep or drop the accessors, but only one way to read a field.
+2. `Probe`: the same: `quarters_to_arrival`, `world`, `body`; remove `opaque` and its constants (if
+   saves or the importer carry more bytes than these three, stop and report).
+3. `Player::flags_opaque` becomes `research_goal` (20 bytes, index m - 9), and
+   `module_count_prev` a named member `std::array<std::uint16_t, 40>`: split `pad_1a` around it and
+   adjust the constants of the accessors behind it. Leave the other accessors of `pad_1a` as they are.
+4. Saves may change layout freely (no version bump); regenerate a check fixture that holds a save.
+
+**Checks:** `run-checks.sh cmake-build-debug` (all names); the `replay:` line is unchanged
+(13 cases, 212 pairs, 210 match, 55 known, 0 skip, 0 mismatch); `git diff 29d8877 -- $PORT/game $PORT/frontend
+$PORT/model | grep -E '^\+.*(k[A-Za-z]+Offset|_opaque\[|pad_[0-9a-f]+\[|metadata\[)'` prints only accessors of
+`pad_1a` inside `struct Player` whose constant had to be adjusted: list them.
+**Commit:** the files above that changed, and the checks that name the old members;
+`eos port: flight, probe and research goal as named fields (P12 T24)`.
+
 ### T19 (sonnet): capture Cargoliner and Explorer flights
 
 **Reads:** sections 3.1, 3.2, 3.3, 3.4; `$KB/analysis/settle_capture.py`
@@ -1613,7 +1646,8 @@ Next: T18 (`$WORK/launch.sh 18`; launched), then `$WORK/suite.sh close` and the 
 | T16 | merged | cda6afb | Computer turn matches in all 13 cases; 55 `kept` rows, only D6: 38 `computer-plan7-m00`, 17 `computer-q65-m00`. `updateCounts` in `Turn.cpp` now counts at anchor cells (a human's build failed once a computer station held a large module). The replay applies 0, 2 or 3 key-poll steps of the generator per case before the turns (by case name). Unlisted file: `eos_flow_check.cpp` (use of the removed `kStatus`) |
 | T17 | merged | 4bfc067, d233a1a | 1,218 rows fixed, 0 kept. Fixed: step 7 (empty slots, averages per technology, one-byte level sum), step 8 (percent drops at least once), step 9 (draw order players 3..0 outer), step 11 (empty slots draw). Two `q_*` checks it was not told to run failed after the merge; coordinator fix d233a1a (`usePercent` 1 -> 0 as captured; Breakthroughs check over 4 seeds; measured over 200 seeds: 624 of 640 expected) |
 | T23 | merged | 0f7f8e2 | 10 cases, 83,308 bytes equal. R9 was wrong: nothing is purged. A new game has no flights. The player record keeps type 2 after the player is left (`$7226` in `q1-second`, checked by the coordinator). A shuttle type whose flight counter wraps at `$FB` never flies again, as in the original |
-| T18 | running | - | Facts file ready |
+| T24 | running | - | |
+| T18 | merged | c1ecca7 | Row audit: 24 rows, none blocked or placeholder. 15 steps implemented. Step 3a listed 12 lines: T24. The coordinator applied T3's corrections and the "answered" marks in `turn.md` itself (the notes were not in T18's Reads) |
 
 Worktrees: `../p12-wt/suite` (D12, keep; detached at the last tested tip). Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
