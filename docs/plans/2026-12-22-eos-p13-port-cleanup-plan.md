@@ -56,7 +56,8 @@ format sections its **Reads:** line names.
 | T10 | Every command returns `CommandCheck`; refusal texts live in the game | sonnet | T8 | 5 |
 | T11 | One way to start a game; one form type; player identity stored once | sonnet | T9, T10 | 6 |
 | T12 | One random adapter, shared name lookups, named size constants | sonnet | T10 | 6 |
-| T17 | Money fields show a bad value: red outline, message, button off (added after T10) | sonnet | T11, T12 | 6b, alone |
+| T17 | Money fields show a bad value: red outline, message, button off (added after T10) | sonnet | T11, T12 | 6b |
+| T18 | The sponsor refund uses last quarter's research count, so expenses stay at 0 or above (added after wave 5) | sonnet | T11, T12 | 6b |
 | T13 | Named fields for the rest of the player, technology, planet and module records | sonnet | T17 | 7 |
 | T14 | One station, probe and flight record type | sonnet | T13 | 8 |
 | T15 | The quarter end runs on `GameState`; mapping copies out | sonnet | T14 | 9 |
@@ -142,7 +143,9 @@ ticks (1 tick = 0.1 mcr). For player P and module type m, all counts u16 and mon
 * `expected` `$D0E0` = sum of `expect`; `actual` `$D0E4` = sum of `receive`.
 * `expenses` `$D0E8` = sum over m = 0..39 of `count_prev[m] x op_last(m)`, minus, for each m = 9..27 of a
   technology P sponsors (op 59), `research_now[m] x op_last(m)` (`P+$106+2m`). The minus part is read
-  from the code, not yet seen in a run.
+  from the code and was seen in runs on 2026-12-22, also with a result below 0 (no clamp).
+  **The port differs on purpose from T18 on:** it subtracts `research_prev[m] x op_last(m)` (`P+$12E+2m`), so the refund never
+  exceeds the cost. The file keeps the original's figures.
 * `profit` `$D0EC` = actual - expenses (the original stores the absolute value and a Profit or Loss label).
 * `this_quarter_cash` `$D0F0` = last_quarter_cash (`P+$16`) + profit, 0 when negative.
 * `loan_limit` `$D0F4` = the larger of 500 and profit / 5; 500 on a loss.
@@ -512,7 +515,7 @@ Do not edit `Game.hpp`, `Controller.*`, `UiState.*` or `NewGameSetup.cpp` (anoth
    three body-name functions in `queries/`. Remove the unused parameters of `launchTargets` and `probePrice`.
 3. Every `unexplained: GAM-24` and `GAM-08` line: a size or special value becomes a constant in `GameConstants.hpp` (module
    types 40, technologies 16, planets 9, bodies 14, commerce types 20, stations per player 32, flights 128,
-   grid 12, connection mask `0x0F`, empty cargo `0x28`, winner mask); a random range gets the KB step it comes
+   grid 12, connection mask `0x0F`, cargo `0x28` (the second and later tons of one load, not "empty"; activities.md R8), winner mask); a random range gets the KB step it comes
    from as its comment. The words `unexplained: GAM-..` go. A value with no source: keep it, write
    `unexplained: <what is unknown>`, and list it in the report.
 
@@ -521,7 +524,8 @@ Do not edit `Game.hpp`, `Controller.*`, `UiState.*` or `NewGameSetup.cpp` (anoth
 
 ### T17 (sonnet): money fields show a bad value
 
-Added after T10 (user's decision, 2026-12-22). It runs alone in wave 6b, after T11 (`UiState`, `Game.hpp`) and T12
+Added after T10 (user's decision, 2026-12-22; steps 2 and 6, an amount of 0 is unfinished and no red after a successful
+action, approved the same day). It runs in wave 6b beside T18, which shares no file with it, after T11 (`UiState`, `Game.hpp`) and T12
 (`BalanceSheet.cpp`, `commands/`) and before T13, which renames across all of these files.
 
 **Reads:** section 3.4; `$PORT/frontend/imgui/Widgets.{hpp,cpp}` (`moneyInput`, `parseMoney`, `button`); `frontend/UiState.{hpp,cpp}`;
@@ -561,6 +565,44 @@ status line after a click on a button that is now disabled, it may expect the di
 **Checks:** all names, no other changed value, `q_refusals.cpp` no diff; build the application once (rule 9). The colour itself is
 seen by no check: say so. **Files:** those of the Reads line, the two new files with their CMake lists, `PLAYTEST.md` (a line on bad
 amounts). **Commit:** those files; `eos port: money fields show a bad value (P13 T17)`.
+
+### T18 (sonnet): the sponsor refund of last quarter
+
+Added after wave 5 (user's decision, 2026-12-22; it settles open item O1). It runs in wave 6b beside T17, or directly after it,
+and before T13 and T16.
+
+**Reads:** section 3.1; `$PORT/game/finance/LastQuarter.{hpp,cpp}`; `checks/q_bank_figures.cpp`; the rows of case `sponsored` in
+`checks/vectors/bank-figures.tsv`; `$KB/notes/finance.md` 4.5; `$KB/notes/port-gaps.md`; `$KB/notes/opponents.md` lines 80-100 (the
+wording used for a deliberate difference); `$WORK/o1/run.py` and the `out` rows of `$WORK/o1/out.tsv`.
+
+The original takes the sponsor part of last quarter's expenses from the modules in research *now*, with no clamp. Observed
+(`$WORK/o1/run.py`, cases of `bank_capture.py`; module 9, operating cost 20 ticks, all its modules sponsored):
+
+| Case | Owned last quarter | In research now | `$D0E8` | Profit | Loan limit |
+| --- | --- | --- | --- | --- | --- |
+| `refund-over` | 2 | 5 | 4294967236 (-60) | 60 | 500 |
+| `refund-over-big` | 1 | 200 | 4294963316 (-3980) | 3980 | 796 instead of 500 |
+
+The Income Summary then prints "Operating Expenses 1677715.6". The port shall not copy this.
+
+1. `lastQuarter` subtracts `research_count_prev(m) x cost` for a sponsored module, not `research_count(m)`. The comments in
+   `LastQuarter.{hpp,cpp}` say that the port differs here on purpose, why, and where the original's behaviour is recorded; the
+   words "not captured" go. `expenses` keeps its signed type. `settlement/Upkeep.cpp` (cash at the quarter end) does not change.
+2. `bank-figures.tsv` stays as the original gave it. In `q_bank_figures.cpp` the case `sponsored` is a named, commented difference
+   with its own expected values: `expenses` 160 (original 140), `profit` 19040 (19060), `this_quarter_cash` 21040 (21060), `loan_limit`
+   3808 (3812), `loan_room` 3608 (3612), `total_cash` 9608 (9612). `expected` and `actual` stay. If a figure comes out
+   different, stop and report. Every other case still matches the file.
+3. New case of the port's own in `q_bank_figures.cpp`: the values of `refund-over` (2 owned last quarter, 0 of them in research then,
+   5 in research now); `expenses` is 40, not below 0, and the loan limit is 500.
+4. KB: `finance.md` 4.5 gives the original's behaviour as observed, with the two rows above and the command, and the port's
+   difference in the wording of `opponents.md`; one row or line in `port-gaps.md` points to it.
+5. Optional: the case `refund-over` in `bank_capture.py`, with `$D0E8` read as signed. Then the file gains that case, no old row
+   changes, a second run writes the same bytes, and `q_bank_figures.cpp` names it as the second difference. Leave it out if
+   more than the script and the file would have to change.
+
+**Checks:** all names; changed values only those of step 2; replay line unchanged. Write no task id in a code comment.
+**Files:** those named in steps 1-5; none in `frontend/` or `game/commands/`. **Commit:** those files; `eos port: sponsor refund from
+last quarter's research (P13 T18)`.
 
 ### T13 (sonnet): named record fields
 
@@ -632,10 +674,13 @@ diff in `settlement-known.tsv`. `grep -rn SettlementState $PORT --include=*.?pp 
 
 ## 5. Exit criteria
 
-* `q_winner` (10 cases), `q_probe_eta`, `q_save_roundtrip`, `q_bank_figures` (every row of `bank-figures.tsv`), `q_refusals`
+* `q_winner` (10 cases), `q_probe_eta`, `q_save_roundtrip`, `q_bank_figures` (every row of `bank-figures.tsv`, except the
+  named differences of T18), `q_refusals`
   and the new cases in `ui_balance` pass.
 * `q_money_entry` passes: a bad amount keeps its text, is marked with a message, disables its button, and is never replaced
   silently by the last good amount (T17).
+* Last quarter's expenses are never below 0: the port's own case in `q_bank_figures` passes, and `finance.md` 4.5 records the
+  original's behaviour and the port's difference (T18).
 * No Balance Sheet row and no Commerce column shows "--" for a figure the original shows.
 * `run-checks.sh`: 8 names, 0 failed. The suite ends in `Success!` once per wave.
 * The replay line is unchanged: 13 cases, 212 pairs, 210 match, 55 known (all `kept`), 0 skip, 0 mismatch.
@@ -655,16 +700,10 @@ diff in `settlement-known.tsv`. `grep -rn SettlementState $PORT --include=*.?pp 
 | Splitting `StationBuilder.cpp` (878 lines) | One screen with one job; T7 and T12 shrink it. Look again after the skin. |
 | Port checks in `tests/run-tests.sh`; the emulator's lost disk writes; the WSL OpenGL fault | Not part of the review; the last two are recorded in P12 and the README. |
 
-Open items, to look at after this phase:
+Open items:
 
-* **O1: can last quarter's expenses go below zero? (from T6; unconfirmed.)** By the rule in 3.1 the sponsor part uses
-  `research_now[m]` while the cost sum uses `count_prev[m]`, so expenses go negative when the sponsor part exceeds the rest,
-  and the port keeps them signed. The user doubts this: by its description a sponsor only offsets existing costs, so the
-  result should not fall below zero. The only captured case with a sponsor (`sponsored`, 140 where the sum is 200) stays
-  above zero, so neither reading is proved. Needed: a deeper check against the original, best a new case of
-  `$KB/analysis/bank_capture.py` in which the sponsor part exceeds the other costs, read at `$D0E8`-`$D0F4`; and a second
-  reading of op 59 `$DA2D`/`$D75B` for a clamp and for which counter it really uses. Port code: `game/finance/LastQuarter.cpp`.
-  No task of this phase covers it.
+* **O1: can last quarter's expenses go below zero? Answered 2026-12-22: in the original, yes** (observed, `$WORK/o1/`; -60 shown as
+  1677715.6). The user decided that the port shall not do this; T18 does it.
 
 Decisions for the user. The default holds unless changed before the start.
 
@@ -684,16 +723,18 @@ Decisions for the user. The default holds unless changed before the start.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 5.
+Updated 2026-12-22, after wave 6 (T12 merged, T11 waits for Q1).
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
 Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
 Wave 3 (T6, T7) merged at d516ad1, suite Success!, 8 port checks. All bugs of the review are fixed.
 Wave 4 (T8, T9) merged at be13b97, suite Success!, 8 port checks, replay line unchanged.
 Wave 5 (T10) merged at f937d42, suite Success! (`$WORK/wave5-suite.log`), 8 port checks, replay line unchanged.
-Next: wave 6, T11 and T12 (approved by the user): `$WORK/ram.sh`, `$WORK/launch.sh 11 12`; `$WORK/facts/t11.extra.md` and
-`t12.extra.md` are written. Then wave 6b, T17 alone. T17 must be merged before T16. Open item O1 (section 6): the user wants
-a separate capture run on the original; it is not a task of this plan.
+Wave 6: T12 merged at 99a5591. T11 is done but not merged (Q1). T12 + T11 + a small follow-up together are branch `p13-w6-trial`
+(tip fbc96d9): suite Success! (`$WORK/wave6-trial-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
+Next: answer Q1. If yes: `git cherry-pick 1221fc2 fbc96d9` (T11, follow-up; set the attribution trailer of the first); the
+port tree is then the tested one, so the suite need not run again. Then wave 6b, T17 and T18 (approved by the user, T17's two
+details as written): write `$WORK/facts/t17.extra.md` and `t18.extra.md` from the table, `$WORK/ram.sh`, `$WORK/launch.sh 17 18`.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -708,9 +749,24 @@ a separate capture run on the original; it is not a task of this plan.
 | T8 | merged | fa5ea76, dde084c, a4f9739 | `q_refusals` 83 texts. `Game::commit` now runs `validate` for every player command. `game/commands/Common.hpp` holds the shared parts. Coordinator follow-up be13b97: clang-format of the split files, two stale comments |
 | T9 | merged | 1d1538f | Commerce 279 to 217, Research 226 to 131, Standings 273 to 251, Encyclopedia 283 to 273 lines. `Megacredits::format` (not in the task's file list) now writes thousands separators, so money input fields and the "To buy, you need" text show "1,234.5"; `parseMoney` skips commas. In the search a space means and, a comma means or. `q_session` and `q_winner` link `eos-frontend`. No check asserts "B 07" in Standings |
 | T10 | merged | f937d42 | 21 expected values changed in `q_refusals`, all from the generic text to a text the port had; list with sources and the cases that stay generic in `$WORK/t10/texts.txt`. `GameSession.cpp` 186 to 76 lines. `kRefusedText`, `kNotYourTurnStatus` in `Game.hpp`; shared texts in `commands/Common.hpp`. `Game::bank` names a bad amount before the turn (`amountReason` in `Money.cpp`; there is no `checkBank` yet) |
-| T11-T16, T17 | not started | - | T17 is new (bad money input), wave 6b |
+| T11 | done, waits for Q1 | 1ac0b34 on `p13-t11`; 1221fc2, fbc96d9 on `p13-w6-trial` | `NewGame`, `startNewGame`, `Controller::newGame`, `SetupForm`, `SlotType` gone; `ui.setup` is a `game::SetupGame` with `players[]`. `playerSetups()` returns by value: never bind a reference to one element of it. Edited outside its list because steps 3 and 4 need it: `state/{State.hpp,serialization.cpp}`, `model/PlayerType.hpp`, `game/{Game,Quarter}.cpp`, `settlement/Accounts.cpp`, one line each in `commands/Activities.cpp`, `queries/Shuttles.cpp`. The follow-up makes `seedRandom` take u16 without the modulo |
+| T12 | merged | 99a5591 | `model::Random` is a `RandomSource`; `q::moduleName` (`queries/Modules.hpp`), `q::bodyName` (`Stations.hpp`), `launchTargets(game)`, `probePrice()`. `$28` is `kContinuationCargo`. No value changed. Left: a fourth adapter `StateRandom` in `checks/q_computer_player.cpp`, own `moduleName`/`locationName` in `queries/News.cpp` (no trimming), literal sizes in `state/State.hpp` (`state/` includes no `game/`) |
+| T13-T16, T17, T18 | not started | - | T17 (bad money input) and T18 (sponsor refund) are wave 6b |
 
-Worktrees and scratch: `../p13-wt/suite` (kept). `$WORK/facts/t<n>.extra.md` holds the facts per task.
-The host had 30.6-33.5 GB free before the batches (limit 30).
+Worktrees and scratch: `../p13-wt/suite` (kept), `../p13-wt/t11` and `../p13-wt/trial` (until Q1 is settled; no build in `t11`).
+`$WORK/suite.sh <name> [branch]` can now test another branch than the working one. `$WORK/o1/`: the capture for T18. `$WORK/facts/t<n>.extra.md` holds the facts per task.
+The host had 30.6-33.9 GB free before the batches (limit 30); 27.4 after wave 6's builds, 39.9 once their build
+trees were removed (the WSL page cache holds them).
 
 `run-checks.sh` does not print the replay line; run `eos-settle-replay --vectors decoded/eos/port/checks/vectors` in `../p13-wt/suite` after each suite.
+
+### Q1: may T11 change one expected value, the seed in the save round trip?
+What happened: T11 makes the seed `std::uint16_t` everywhere (its step 3), but its Checks line says "no changed value", and from T8
+on such a change is a stop. `version2_blob_check` in `checks/eos_model_check.cpp` stored and expected the seed
+`0x1122334455667788`, which does not fit 16 bits; it now stores and expects `0x7788`. In `playable_rules_check.cpp` the input seed
+`0x12345678` became `0x5678`: the same game, since only the low 16 bits were ever used. No other expected value changed.
+Evidence: `git show 1ac0b34 -- decoded/eos/port/checks`; `$WORK/wave6-trial-suite.log`.
+Options: a) allow both and merge T11 with the follow-up; b) keep the 64-bit seed in the state and the save and send T11 back
+for step 3, which leaves two seed types.
+Recommendation: a. The old value cannot exist with the type the plan asks for, and the setup screen only accepts 0-65535.
+Answer:
