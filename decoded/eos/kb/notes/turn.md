@@ -147,12 +147,14 @@ Detail and port rules: `opponents.md`.
 1. Store records 1 3 6 7 8; load player n. If its type (+$26) < 3: return.
 2. If `$0004 = 1`: cash += 500 (50.0).
 3. "is building his station..": take the first of the player's 32 stations
-   whose build step (+9) is not negative. If the step is 0 (new station): t0 =
+   whose build step (+9) has bit 7 clear (so not one with 64 modules or more). If the step is 0 (new station): t0 =
    rand(16); t = the first of t0, t0+1, .. (mod 16) with value_now >= value_prev
    and value_now >= 2100, else t0; plan = `computer_station_plans`[t]
    (d3:13:01:58) if value_now - value_prev is even, else the second table
-   (d3:13:01:68); build step 0, owner n, planet 2 (Earth), name "E <n+1>0<k>"
-   (k = station index AND 31, as a digit character); the class byte is not set.
+   (d3:13:01:68); with no t accepted, the difference is that of the last one
+   tested (t0 - 1 mod 16); build step 0, owner n, planet 2 (Earth), name "E <n+1>0<k>"
+   (k = station index AND 31, as a digit character); the class byte is set
+   by op 41's redraw after each module.
    Then walk the plan (`list_pointers_8`, 2 bytes per module: module m =
    b0 AND $3F, rotation = b0 >> 6, cell = b1; $FF = done, step := $FF): if
    cash - cost(m) < 0 stop; else cash -= cost, grid[cell] = m, state[cell] =
@@ -162,7 +164,8 @@ Detail and port rules: `opponents.md`.
    player until the first with step 0, for each cell 143..0 with 9 <= m <= 26:
    r = rand(100); if r < `computer_research_odds`[`$0004`] (d3:13:01:78: 0 for
    quarters 1-5, 10, 30, 101 for 6-8, 0 for 9-12, 10, 30, 50, 101 for 13-16, 30
-   for 17-20, 40 from 21): a commerce cell goes to research (state AND $0F,
+   for 17-20, 40
+   for 21-48, 70 for 49-64): a commerce cell goes to research (state AND $0F,
    research_count[m] += 1); else a research cell goes to commerce (state OR
    $10, research_count[m] -= 1). Wait (delay 4) per station.
 5. For m = 9..26: S = sum of value_now*1000/2000 over the (t, slot) pairs whose
@@ -335,8 +338,9 @@ $64`, i a sentence index); Mission points pass `62 03|04 (P<<4|L) n d points`.
 
 ### 4.7 Where the random generator enters (in order)
 
-5E per computer player: rand(16) per new station; rand(100) per commerce cell;
-rand(10) per module 9-26. Op 60: step 5 (4 x rand(96), op 55 rand(+$2E) and
+5E per computer player: rand(16) per new station; rand(100) per cell with a module
+9-26, in commerce or in research;
+rand(10) per module 9-26 (18 draws). Op 60: step 5 (4 x rand(96), op 55 rand(+$2E) and
 rand(20) inside, op 62 fields, rand(90) when r >= 89); step 9 (rand(100) per
 roll); step 10 (rand(16), rand(4) and op 62 fields); step 11 rand(16) per
 player; step 12 rand(4) per indebted player; step 13 two rand(100) per module
@@ -361,11 +365,12 @@ rand(5). Every op 62 call draws 1 to 4 more numbers.
   quarter end.
 * Meaning of the kind-4 records ($6600, 16 bytes, flag +$0F) and kind-5 records
   ($67EC+20(n+1); `deliver_scheduled_modules` is a guess: shuttle deliveries).
+  (answered: `settlement-detail.md` D5, 3.5; `activities.md` R7, R9)
 * `$920C[p]` (1 + bit-3 stations) and `$E06C` are set here, used elsewhere.
-* `op 59`'s `JSR $DB52` was not followed.
+* `op 59`'s `JSR $DB52` was not followed. (answered: `settlement-detail.md` D4)
 * list5 item 59 on the Income Summary (text compressed on the disk).
 * The class-list mapping (class k = list0 item $5B+k) rests on the points
   tables (Dry Dock = 9 at 200, Sp Hsptal = 8 at Mars), not on the class code.
 * `computer_research_odds` was read for quarters 0-47 (40 is the longest
-  mission); where the table ends was not checked.
+  mission); where the table ends was not checked. (answered: `opponents.md` C2)
 * Ui/util rows (section 2) have no names, as the task asks.
