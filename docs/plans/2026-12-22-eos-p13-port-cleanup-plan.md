@@ -723,7 +723,7 @@ Decisions for the user. The default holds unless changed before the start.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 6b (T17, T18).
+Updated 2026-12-22, after wave 7 (T13).
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
 Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
@@ -734,7 +734,9 @@ Wave 6 (T11, T12) merged at a392f52. Its port tree is the one tested as `p13-w6-
 8 port checks, replay line unchanged, `eos-modern` built.
 Wave 6b (T17, T18) merged at 30d048a, suite Success! (`$WORK/wave6b-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
 The user approved waves 7, 8, 9 and 10 (2026-12-22), one wave per session, each with a new coordinator.
-Next: wave 7 (T13) is running in `../p13-wt/t13`, branch `p13-t13`. When it reports: check, `$WORK/merge.sh 13`, `$WORK/suite.sh wave7`.
+Wave 7 (T13) merged at 8e07067, suite Success! (`$WORK/wave7-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
+Next: launch wave 8: T14, with a new coordinator (approved). First write `$WORK/facts/t14.extra.md` from the table, check
+`git status --short decoded/eos/port` and `$WORK/ram.sh` (30 or more), then `$WORK/launch.sh 14`.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -753,7 +755,8 @@ Next: wave 7 (T13) is running in `../p13-wt/t13`, branch `p13-t13`. When it repo
 | T12 | merged | 99a5591 | `model::Random` is a `RandomSource`; `q::moduleName` (`queries/Modules.hpp`), `q::bodyName` (`Stations.hpp`), `launchTargets(game)`, `probePrice()`. `$28` is `kContinuationCargo`. No value changed. Left: a fourth adapter `StateRandom` in `checks/q_computer_player.cpp`, own `moduleName`/`locationName` in `queries/News.cpp` (no trimming), literal sizes in `state/State.hpp` (`state/` includes no `game/`) |
 | T17 | merged | ad3c421 | `frontend/MoneyEntry.{hpp,cpp}` holds the field state and `parseMoney`/`formatMoney` (moved from `imgui/Widgets`); `UiState` holds five `MoneyEntry`. `Game::checkBank`, `checkTradeCash` run the command on a copy of the game. No expected value changed; new `q_money_entry`. Fields 90 px, bank column 55% of the window (was 50%). Not seen by any check: the red colour and the layout; the window was not run. Step 7 (flash) left out. Open item O2 |
 | T18 | merged | 30d048a | Six expected figures of case `sponsored` changed, all as step 2 lists. Step 5 done: `refund-over` is in `bank_capture.py` and `bank-figures.tsv` (no old row changed), the second named difference (expenses 40, profit -40, this_quarter_cash 1960). `q_bank_figures`: 12 cases, 100 figures, 9 different on purpose, 0 differing. `refund-over-big` rests on `$WORK/o1/run.py` alone |
-| T13-T16 | not started | - | |
+| T13 | merged | 75c1f00, 78ebab5, bc30e2e, 8e07067 | No expected value changed. `Player` members are plain arrays: `module_count`, `module_count_prev`, `ready_stock` have 40 entries (index m); `research_count`, `research_count_prev`, `enhancements`, `breakthroughs`, `research_goal`, `use_percent`, `charge`, `charge_last_quarter` have 20 (index `m - Player::kFirstCommerceType`, m 9-28 only; `has_commerce_tables(m)`). `PlayerSettlementState` still has 40 research entries, so `SettlementMapping.cpp` converts the index: T15 must keep that shift. The settlement's `level_number` is the record's `ad_strength`; its replay label is still `level_number`. `Mission` has `goal_a`, `goal_b`. The technology and module save blocks were already inside their record loops, only the order changed. Left: `pad_04`, `pad_15` of the site entries (saved and compared by the replay, no name in `structs.tsv`) and the pads of `Station` and `VehicleState`. |
+| T14-T16 | not started | - | |
 
 Worktrees and scratch: `../p13-wt/suite` (kept); no other worktree is left.
 `$WORK/suite.sh <name> [branch]` can now test another branch than the working one. `$WORK/o1/`: the capture for T18. `$WORK/facts/t<n>.extra.md` holds the facts per task.
