@@ -14,10 +14,13 @@ namespace eos::game::settlement {
 // event, also after an earlier event of the same quarter ($E5FB-$E676, static; bounds
 // observed). The testing option takes the redrawn technology's own spread instead.
 // Port choices where the KB is silent: a factor is not lowered below 0.
-void SettlementService::technologies(SettlementState &state, eos::model::RandomSource &rng) {
+void SettlementService::technologies(
+    eos::state::GameState &state,
+    SettlementScratch &,
+    eos::model::RandomSource &rng) {
   runMarker(SettlementStep::kTechnologies);
   for (auto &technology : state.technologies)
-    technology.value_prev = technology.value_now;
+    technology.demand_previous = technology.demand;
   constexpr int kPasses = 13;
   constexpr int kEventPasses = 4;
   for (int pass = 0; pass < kPasses; ++pass) {
@@ -26,11 +29,10 @@ void SettlementService::technologies(SettlementState &state, eos::model::RandomS
       auto &technology = state.technologies[t];
       loadedLast = t;
       const auto grown =
-          static_cast<std::uint64_t>(technology.value_now) * technology.factor / 10000U + 1U;
-      technology.value_now =
-          static_cast<std::uint32_t>(std::min<std::uint64_t>(grown, 0xFFFFFFFFU));
-      if (((technology.value_now >> 8U) & 0xFFU) >= 0x2BU && technology.factor >= 20)
-        technology.factor -= 20;
+          static_cast<std::uint64_t>(technology.demand) * technology.growth_factor / 10000U + 1U;
+      technology.demand = static_cast<std::uint32_t>(std::min<std::uint64_t>(grown, 0xFFFFFFFFU));
+      if (((technology.demand >> 8U) & 0xFFU) >= 0x2BU && technology.growth_factor >= 20)
+        technology.growth_factor -= 20;
     }
     if (pass >= kEventPasses)
       continue;
@@ -38,10 +40,10 @@ void SettlementService::technologies(SettlementState &state, eos::model::RandomS
     const auto r = rng.next(96, "technologies:event");
     auto &chosen = state.technologies[r & 15U];
     const auto drawSpread =
-        state.own_technology_spread ? chosen.spread : state.technologies[loadedLast].spread;
+        state.play.own_technology_spread ? chosen.spread : state.technologies[loadedLast].spread;
     const auto draw =
-        drawGrowth(chosen.spread, drawSpread, state.growth_base, state.growth_random, rng);
-    chosen.factor = draw.factor;
+        drawGrowth(chosen.spread, drawSpread, kGrowthBase, state.play.growth_random, rng);
+    chosen.growth_factor = draw.factor;
     (void)events::EventService::queue_news(
         state.news,
         events::kNewsMarkets,
@@ -51,7 +53,7 @@ void SettlementService::technologies(SettlementState &state, eos::model::RandomS
         events::kNewsRandomField,
         rng);
     if (r >= 89)
-      state.growth_random = static_cast<std::uint8_t>(rng.next(90, "technologies:base"));
+      state.play.growth_random = static_cast<std::uint8_t>(rng.next(90, "technologies:base"));
   }
 }
 

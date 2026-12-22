@@ -19,7 +19,10 @@ constexpr std::uint32_t kLowestStart = 0x7FFFFFFF;
 // (lowest), an equal one leaves it without a holder. Then, per technology and linked id
 // equal to m, the lowest holder's level number rises by 2 and the highest holder's falls
 // by 2.
-void SettlementService::chargeRanking(SettlementState &state) {
+void SettlementService::chargeRanking(
+    eos::state::GameState &state,
+    SettlementScratch &,
+    eos::model::RandomSource &) {
   runMarker(SettlementStep::kChargeRanking);
   constexpr std::size_t kNone = 4;
   for (std::size_t m = kFirstRankedType; m <= kLastRankedType; ++m) {
@@ -30,7 +33,7 @@ void SettlementService::chargeRanking(SettlementState &state) {
     std::size_t lowestHolder = kNone;
     for (std::size_t p = state.players.size(); p-- > 0;) {
       auto &player = state.players[p];
-      if (player.module_count[m] == player.research_count[m])
+      if (player.module_count[m] == player.research_count[c])
         continue;
       player.charge_last_quarter[c] = player.charge[c];
       const std::uint32_t charge = player.charge[c].ticks();
@@ -49,12 +52,12 @@ void SettlementService::chargeRanking(SettlementState &state) {
     }
     for (std::size_t t = state.technologies.size(); t-- > 0;) {
       auto &technology = state.technologies[t];
-      const auto links = std::count(technology.linked.begin(), technology.linked.end(), m);
+      const auto links = std::count(technology.modules.begin(), technology.modules.end(), m);
       for (std::ptrdiff_t i = 0; i < links; ++i) {
-        if (lowestHolder != kNone && technology.level_number[lowestHolder] < kLevelRaiseLimit)
-          technology.level_number[lowestHolder] += kLevelStep;
-        if (highestHolder != kNone && technology.level_number[highestHolder] >= kLevelStep)
-          technology.level_number[highestHolder] -= kLevelStep;
+        if (lowestHolder != kNone && technology.ad_strength[lowestHolder] < kLevelRaiseLimit)
+          technology.ad_strength[lowestHolder] += kLevelStep;
+        if (highestHolder != kNone && technology.ad_strength[highestHolder] >= kLevelStep)
+          technology.ad_strength[highestHolder] -= kLevelStep;
       }
     }
   }

@@ -37,6 +37,18 @@ eos::model::MoneyError SettlementService::runStep(
   case SettlementStep::kMissionPoints:
     missionPoints(state, scratch, rng);
     return eos::model::MoneyError::kNone;
+  case SettlementStep::kTechnologies:
+    technologies(state, scratch, rng);
+    return eos::model::MoneyError::kNone;
+  case SettlementStep::kChargeRanking:
+    chargeRanking(state, scratch, rng);
+    return eos::model::MoneyError::kNone;
+  case SettlementStep::kUsePercent:
+    usePercent(state, scratch, rng);
+    return eos::model::MoneyError::kNone;
+  case SettlementStep::kIncome:
+    income(state, scratch, rng);
+    return eos::model::MoneyError::kNone;
   default:
     return runMapped(step, state, scratch, rng);
   }
@@ -54,18 +66,6 @@ eos::model::MoneyError SettlementService::runMapped(
   state.probe_quotas = scratch.probe_quotas;
   state.outer_planet_permission = scratch.outer_planet_permission;
   switch (step) {
-  case SettlementStep::kTechnologies:
-    technologies(state, rng);
-    break;
-  case SettlementStep::kChargeRanking:
-    chargeRanking(state);
-    break;
-  case SettlementStep::kUsePercent:
-    usePercent(state);
-    break;
-  case SettlementStep::kIncome:
-    income(state);
-    break;
   case SettlementStep::kResearchRolls:
     researchRolls(state, rng);
     break;

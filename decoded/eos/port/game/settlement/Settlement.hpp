@@ -272,10 +272,20 @@ private:
       eos::state::GameState &state,
       SettlementScratch &scratch,
       eos::model::RandomSource &rng);
-  void technologies(SettlementState &state, eos::model::RandomSource &rng);
-  void chargeRanking(SettlementState &state);
-  void usePercent(SettlementState &state);
-  void income(SettlementState &state);
+  void technologies(
+      eos::state::GameState &state,
+      SettlementScratch &scratch,
+      eos::model::RandomSource &rng);
+  void chargeRanking(
+      eos::state::GameState &state,
+      SettlementScratch &scratch,
+      eos::model::RandomSource &rng);
+  void usePercent(
+      eos::state::GameState &state,
+      SettlementScratch &scratch,
+      eos::model::RandomSource &rng);
+  void
+  income(eos::state::GameState &state, SettlementScratch &scratch, eos::model::RandomSource &rng);
   void researchRolls(SettlementState &state, eos::model::RandomSource &rng);
   void technologyLevels(SettlementState &state, eos::model::RandomSource &rng);
   void sponsors(SettlementState &state, eos::model::RandomSource &rng);

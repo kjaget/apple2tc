@@ -13,7 +13,10 @@ namespace eos::game::settlement {
 // divided by c ($E7C0-$E845, static). Port choices where the KB is silent: the
 // arithmetic is signed 64 bit, and a zero divisor (D, E48) gives slope 0, so the use
 // percent is then 50 + L clamped.
-void SettlementService::usePercent(SettlementState &state) {
+void SettlementService::usePercent(
+    eos::state::GameState &state,
+    SettlementScratch &,
+    eos::model::RandomSource &) {
   runMarker(SettlementStep::kUsePercent);
   for (std::size_t m = kFirstCommerce; m <= kLastCommerce; ++m) {
     std::int64_t c = 0, sumDemand = 0, sumValue = 0;
@@ -22,7 +25,7 @@ void SettlementService::usePercent(SettlementState &state) {
         continue;
       ++c;
       sumDemand += static_cast<std::int64_t>(technology.value_d) * 100;
-      sumValue += static_cast<std::int64_t>(technology.value_now) * 1000 / 2000;
+      sumValue += static_cast<std::int64_t>(technology.demand) * 1000 / 2000;
     }
     for (std::size_t p = 0; p < state.players.size(); ++p) {
       auto &player = state.players[p];
@@ -35,12 +38,12 @@ void SettlementService::usePercent(SettlementState &state) {
       std::uint8_t sumLevel = 0;
       for (const auto &technology : state.technologies) {
         if (links(technology, m))
-          sumLevel = static_cast<std::uint8_t>(sumLevel + technology.level_number[p]);
+          sumLevel = static_cast<std::uint8_t>(sumLevel + technology.ad_strength[p]);
       }
       const std::int64_t level = sumLevel / c;
       const std::int64_t demandD = sumDemand / c;
       const std::int64_t value = sumValue / c;
-      const std::int64_t fair = state.base_charge[m].ticks() * value / 1000;
+      const std::int64_t fair = state.module_definitions[m].base_charge.ticks() * value / 1000;
       const std::int64_t e44 = demandD != 0 ? fair * 100 / demandD : 0;
       const std::int64_t e4c = e44 * value / 2000;
       const std::int64_t e48 = e44 * 1050 / 100 - e4c;
