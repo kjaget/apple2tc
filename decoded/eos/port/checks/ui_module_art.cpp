@@ -98,9 +98,9 @@ int main() {
   apply(start);
   EOS_REQUIRE(fe::closeTopModal(ui));
 
-  EOS_REQUIRE(check_footprints(session.game()) >= 26);
+  EOS_REQUIRE(check_footprints(session.game()) == 39); // all but the Probe, never placed
 
-  // Command (has a picture) and the Computer Lab (14, has none yet).
+  // Command and the Computer Lab.
   fe::Intents build;
   build.list.push_back(fe::place(0, 0, 4, 4, 0, Rotation::kZero, false));
   build.list.push_back(fe::place(0, 0, 4, 6, 14, Rotation::kZero, false));
@@ -120,11 +120,11 @@ int main() {
   ui.module.reset();
   EOS_REQUIRE(!fe::moduleArtLoaded() && draw() == 0);
   fe::setModuleArtTexture(kTexture);
-  EOS_REQUIRE(draw() == 1); // the placed Command
+  EOS_REQUIRE(draw() == 2);
   ui.module = 9;
-  EOS_REQUIRE(draw() == 2); // and the inspector's Solar Collector
-  ui.module = 14;
-  EOS_REQUIRE(draw() == 1);
+  EOS_REQUIRE(draw() == 3); // and the inspector's Solar Collector
+  ui.module = 39; // the Probe has no picture
+  EOS_REQUIRE(draw() == 2);
   fe::setModuleArtTexture(0);
   std::cout << "ui_module_art passed\n";
   return 0;

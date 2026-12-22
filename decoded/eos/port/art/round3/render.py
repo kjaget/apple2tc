@@ -859,6 +859,348 @@ def short_connector(st):
     return b
 
 
+# ---------------------------------------------------------------- the remaining modules
+def wheel(b, st, cx, cy, r, z, col, holes=6):
+    """Round machine housing with bolts."""
+    disc(b, cx, cy, r, z, st.slate, bev=.03)
+    disc(b, cx, cy, r - .03, z + .03, col, bev=.03)
+    for t in np.arange(holes) * 2 * np.pi / holes:
+        disc(b, cx + (r - .07) * np.cos(t), cy + (r - .07) * np.sin(t), .016, z + .035, st.dark, bev=.005)
+
+
+def life_lh2(st):
+    """A long insulated hydrogen tank behind a small lock."""
+    b = Buf(3, 1, st.S)
+    port(b, st, .5, .5, 'L')
+    rev(b, 'x', [(.55, .20), (.90, .20)], .5, plain(st.slate))
+    rev(b, 'x', can(.24, .66, .30, .05), .5,
+        skin(st, st.white, nv=4, seed=110, bands=[(.29, .36, st.core)],
+             wins=[(.46, -.42, .036, .09), (.56, -.42, .036, .09)]))
+    kit(b, st, 'x', .5, .30, .42, .60, -.02, .16, 111, .6)
+    rev(b, 'x', can(.76, 2.93, .40, .20), .5, skin(st, st.white, su=(1.10, 1.62, 2.14, 2.62), nv=6, seed=112))
+    for x in (1.04, 1.56, 2.08, 2.56):
+        rev(b, 'x', [(x, .408), (x + .07, .408)], .5, plain(st.grey))
+    for y in (.26, .33):                                         # feed lines
+        rod(b, .62, y, 2.62, y, .017, .325 if y < .3 else .37, st.foil)
+    box(b, 1.68, 2.02, .44, .70, .405, st.mid, bev=.02)
+    lamps(b, st, 1.73, 1.97, .50, .56, .41, 4)
+    box(b, 1.73, 1.97, .61, .66, .415, st.slate, bev=.01)
+    disc(b, 2.36, .55, .115, .40, st.slate)
+    disc(b, 2.36, .55, .085, .41, st.white, bev=.03)
+    return b
+
+
+def energy_platform(st):
+    """Beamed power: a receiving panel, a transmitting dish and a converter drum."""
+    b = Buf(2, 2, st.S)
+    port(b, st, .5, .5, 'L')
+    rev(b, 'x', [(.7, .22), (1.0, .22)], .5, plain(st.slate))
+    node(b, st, .5, .5, 113)
+    rev(b, 'x', can(.94, 1.92, .36, .05), .5,
+        skin(st, st.white, su=(1.24, 1.58), nv=4, seed=114, bands=[(1.0, 1.08, st.energy)],
+             patches=[(1.24, 1.58, -1, 1, st.mid)]))
+    for y in (.36, .57):
+        lamps(b, st, 1.29, 1.53, y, y + .07, .365, 3)
+    kit(b, st, 'x', .5, .36, 1.64, 1.84, -.18, .18, 115, .55)
+    rev(b, 'y', [(.78, .10), (1.15, .10)], .5, plain(st.slate), .02)
+    panel(b, st, 6 / 64, 70 / 64, 51, 51, (.05, .05))
+    for x in (.30, .70):
+        rod(b, x, 1.10, x, 1.88, .014, .05, st.white)
+    rod(b, 1.42, .78, 1.42, 1.40, .045, .08, st.slate)
+    dish(b, st, 1.45, 1.46, .39, .12, st.foil)
+    return b
+
+
+def weather(st):
+    """One cell: a big Earth-watching lens, with a scanner bar above."""
+    b = Buf(1, 1, st.S)
+    port(b, st, .5, .5, 'L')
+    box(b, .26, .93, .14, .80, .24, tiles(b, st.white, .11, .7, 116), bev=.05)
+    box(b, .29, .355, .145, .795, .245, st.energy, bev=.008)
+    disc(b, .65, .47, .235, .26, st.slate, bev=.03)
+    disc(b, .65, .47, .190, .29, st.white, bev=.03)
+    disc(b, .65, .47, .150, .295, st.dark, bev=.01)
+    dx, dy = b.X - .65, b.Y - .47
+    q = np.hypot(dx, dy) / .13
+    h = np.sqrt(np.maximum(1 - (q * .8) ** 2, .05))
+    g = (st.window * .5)[None, None] * np.ones(q.shape + (1,), F)
+    b.put(q < 1, .30 + .05 * h, (dx / .13 * .7, dy / .13 * .7, h), np.where((q < .45)[..., None], g, rgb('1b3a62')), .35, .95,
+          np.where((q < .45)[..., None], st.window * st.glow, 0))
+    rod(b, .60, .78, .60, .88, .025, .20, st.slate)
+    box(b, .32, .88, .855, .93, .26, st.mid, bev=.02)
+    for x in (.40, .52, .68, .80):
+        box(b, x, x + .025, .855, .93, .265, st.slate, bev=.005)
+    return b
+
+
+def computer(st):
+    """Trunk with ports on three sides, and racks of machines on the right."""
+    b = Buf(2, 2, st.S)
+    port(b, st, .5, .5, 'L')
+    port(b, st, .5, .5, 'D')
+    port(b, st, .5, 1.5, 'U')
+    rev(b, 'y', can(.24, 1.76, .32, .06), .5,
+        skin(st, st.white, su=(.62, 1.10, 1.50), nv=4, seed=117, bands=[(1.52, 1.60, st.energy)],
+             patches=[(.62, 1.10, -1, 1, st.mid)]))
+    kit(b, st, 'y', .5, .32, .68, 1.04, -.16, .16, 118, .55)
+    cupola(b, st, .5, 1.29, .13, .335)
+    lamps(b, st, .37, .63, .40, .47, .325, 3)
+    box(b, .78, .96, .24, 1.80, .14, st.slate, bev=.02)
+    for y0, n in ((.13, 0), (.45, 1), (.77, 2)):                  # cabinets
+        box(b, .92, 1.92, y0, y0 + .27, .26, tiles(b, st.white, .125, .65, 119 + n), bev=.025)
+        lamps(b, st, 1.00, 1.60, y0 + .155, y0 + .205, .265, 8)
+        box(b, 1.00, 1.60, y0 + .06, y0 + .105, .268, st.slate, bev=.008)
+        box(b, 1.68, 1.84, y0 + .06, y0 + .21, .275, st.mid, bev=.015)
+    for y in (1.28, 1.64):                                       # coolant tubes
+        rev(b, 'x', can(.90, 1.92, .135, .06), y, skin(st, st.tube, su=(1.2, 1.6), seed=122), .03)
+        for x in (1.05, 1.38, 1.72):
+            rev(b, 'x', [(x, .142), (x + .035, .142)], y, plain(st.slate), .03)
+    return b
+
+
+def communications(st):
+    """A long yagi boom across the module, and a dish."""
+    b = Buf(2, 2, st.S)
+    port(b, st, .5, .5, 'L')
+    rev(b, 'x', can(.24, .92, .36, .06), .5,
+        skin(st, st.white, su=(.42, .72), nv=4, seed=123, bands=[(.30, .38, st.comm)],
+             patches=[(.42, .72, -1, 1, st.mid)], wins=[(x, -.42, .036, .085) for x in (.49, .58, .67)]))
+    kit(b, st, 'x', .5, .36, .46, .68, 0., .18, 124, .55)
+    rod(b, .70, .70, 1.0, 1.0, .06, .10, st.slate)
+    rod(b, .13, 1.87, 1.87, .13, .026, .36, st.white)
+    for k in range(9):
+        t = -.80 + k * .20
+        L = .16 - .008 * k
+        if abs(t) > .1:
+            x, y = 1 + t, 1 - t
+            rod(b, x - L * .7, y - L * .7, x + L * .7, y + L * .7, .012, .37, st.tube)
+    ball(b, 1.0, 1.0, .12, skin(st, st.comm, seed=125, gloss=.6), .28)
+    rod(b, 1.0, 1.0, 1.40, 1.40, .040, .14, st.slate)
+    dish(b, st, 1.46, 1.46, .40, .16, st.white)
+    return b
+
+
+def relay(st):
+    """The big oval mesh antenna, on a receiver drum."""
+    b = Buf(2, 2, st.S)
+    port(b, st, .5, .5, 'L')
+    rev(b, 'x', can(.24, 1.80, .30, .06), .47,
+        skin(st, st.white, su=(.60, 1.02, 1.42), nv=4, seed=126, bands=[(.30, .38, st.comm)],
+             patches=[(1.02, 1.42, -1, 1, st.mid)],
+             wins=[(x, -.40, .036, .10) for x in (.67, .77, .87, 1.52, 1.62)]))
+    kit(b, st, 'x', .47, .30, 1.06, 1.38, -.15, .10, 127, .55)
+    rev(b, 'y', [(.60, .13), (1.05, .09)], 1.0, plain(st.slate), .10)
+    rx, ry = .92, .47
+    dx, dy = (b.X - 1.0) / rx, (b.Y - 1.43) / ry
+    q = np.hypot(dx, dy)
+    a = np.broadcast_to(st.mid * .62, dx.shape + (3,)).copy()
+    grid = (np.abs(np.mod(b.X + .0525, .105) - .0525) < .010) | (np.abs(np.mod(b.Y - 1.43 + .0525, .105) - .0525) < .010)
+    a[grid] = st.white
+    a[(np.abs(dx) * rx < .022)] = st.tube
+    b.put(q < 1, .22 + .16 * q * q, (-.65 * dx, -.65 * dy, np.ones_like(q)), a, .15, .5)
+    b.put((q < 1) & (q > .945), np.full_like(q, .39), (dx, dy, np.full_like(q, .8)), st.white)
+    for x, y in ((.45, 1.62), (1.55, 1.62), (1.0, 1.05)):
+        rod(b, x, y, 1.0, 1.43, .012, .46, st.slate)
+    ball(b, 1.0, 1.43, .062, plain(st.comm), .46)
+    return b
+
+
+def resource_platform(st):
+    """Survey deck: three ground scanners in a row."""
+    b = Buf(2, 1, st.S)
+    port(b, st, .5, .5, 'L')
+    rev(b, 'x', [(.7, .2), (1.0, .2)], .5, plain(st.slate))
+    node(b, st, .5, .5, 128)
+    rev(b, 'x', [(.80, .225), (.87, .225)], .5, plain(st.resource, 0, .4))
+    box(b, .91, 1.93, .16, .72, .20, tiles(b, st.white, .128, .65, 129), bev=.03)
+    for i, x in enumerate((1.09, 1.42, 1.75)):
+        wheel(b, st, x, .43, .15, .21, st.mid)
+        disc(b, x, .43, .072, .25, st.dark, bev=.01)
+        disc(b, x, .43, .050, .255, st.window * .5, bev=.01, em=st.window * st.glow)
+    box(b, .96, 1.88, .19, .235, .21, st.slate, bev=.008)
+    for x, h in ((1.06, .90), (1.42, .86), (1.72, .91)):         # antennas
+        rod(b, x, .70, x, h, .016, .16, st.white)
+        box(b, x - .07, x + .07, h - .05, h, .20, st.mid, bev=.012)
+    return b
+
+
+def forestry(st):
+    """One cell: a glasshouse of young trees."""
+    b = Buf(1, 1, st.S)
+    port(b, st, .5, .5, 'L')
+    box(b, .25, .93, .10, .90, .20, tiles(b, st.white, .11, .7, 130), bev=.05)
+    box(b, .28, .335, .105, .895, .205, st.resource, bev=.008)
+    X, Y = b.X, b.Y
+    k = (X > .40) & (X < .89) & (Y > .29) & (Y < .86)
+    box(b, .38, .91, .27, .88, .22, st.slate, bev=.015)
+    a = np.broadcast_to(rgb('3a2f22'), X.shape + (3,)).copy()
+    nx, ny = np.zeros_like(X), np.zeros_like(X)
+    for i in range(3):                                           # crowns
+        for j in range(4):
+            cx, cy = .485 + .16 * i, .365 + .142 * j
+            r = .066 + .014 * float(R.hash2(np.float32(i), np.float32(j), 131))
+            q = np.hypot(X - cx, Y - cy) / r
+            c = q < .85 + .25 * R.noise(X * 45, Y * 45, 132)
+            t = R.noise(X * 45, Y * 45, 133)[..., None]
+            a[c] = (rgb('1f4a28') * (1 - t) + rgb('5f8f48') * t)[c]
+            nx[c], ny[c] = ((X - cx) / r)[c] * .8, ((Y - cy) / r)[c] * .8
+    em = a * (.12 if st.glow else 0)
+    bar = (np.abs(X - .565) < .007) | (np.abs(X - .725) < .007) | (np.abs(Y - .575) < .010)
+    a[bar], em[bar], nx[bar], ny[bar] = st.white, 0, 0, 0
+    b.put(k, np.full_like(X, .225), (nx, ny, np.ones_like(X)), a, .08, .9, em)
+    lamps(b, st, .43, .86, .155, .215, .205, 4)
+    return b
+
+
+def spacetug(st):
+    """A tug parked in its open berth."""
+    b = Buf(2, 1, st.S)
+    port(b, st, .5, .5, 'L')
+    box(b, .24, 1.93, .07, .93, .02, tiles(b, st.dark * 1.7, .12, .6, 134), bev=.01)
+    for y0 in (.06, .85):
+        box(b, .24, 1.94, y0, y0 + .09, .22, st.mid, bev=.02)
+        box(b, .52, 1.80, y0 + .03, y0 + .06, .225, st.slate, bev=.006)
+    box(b, 1.86, 1.94, .06, .94, .22, st.mid, bev=.02)
+    box(b, .24, .44, .06, .94, .24, tiles(b, st.white, .11, .7, 135), bev=.03)
+    box(b, .36, .42, .065, .935, .245, st.shuttle, bev=.008)
+    lamps(b, st, .285, .335, .25, .75, .245)
+    rod(b, .44, .5, .62, .5, .05, .12, st.slate)                  # clamp
+    rev(b, 'x', can(.62, 1.24, .25, .09), .5,
+        skin(st, st.white, su=(.86, 1.10), nv=4, seed=136, bands=[(1.12, 1.18, st.shuttle)],
+             patches=[(.86, 1.10, -1, 1, st.mid)]), .06)
+    cupola(b, st, .77, .5, .11, .30)
+    lamps(b, st, .90, 1.06, .47, .53, .315, 2)
+    for y in (.27, .73):
+        rev(b, 'x', can(.80, 1.26, .070, .05), y, plain(st.foil, .3, .6), .08)
+        rod(b, .66, .5 + (y - .5) * .6, .52, y, .022, .16, st.amber)
+    rev(b, 'x', [(1.22, .14), (1.36, .14), (1.40, .09), (1.72, .23)], .5, plain(st.dark * 2.2, .3, .6), .06)
+    return b
+
+
+def alloys(st):
+    """Corner module: two drums at right angles around a zero-g furnace."""
+    b = Buf(2, 2, st.S)
+    port(b, st, .5, .5, 'L')
+    port(b, st, 1.5, .5, 'R')
+    port(b, st, .5, 1.5, 'U')
+    rev(b, 'x', [(.7, .22), (1.0, .22)], .5, plain(st.slate))
+    rev(b, 'y', [(.7, .22), (1.0, .22)], .5, plain(st.slate))
+    node(b, st, .5, .5, 137)
+    rev(b, 'x', can(.94, 1.76, .31, .05), .5,
+        skin(st, st.white, su=(1.16, 1.56), nv=4, seed=138, bands=[(1.0, 1.08, st.fabrication)],
+             patches=[(1.16, 1.56, -1, 1, st.mid)], wins=[(x, -.42, .036, .09) for x in (1.24, 1.36, 1.48)]))
+    kit(b, st, 'x', .5, .31, 1.18, 1.54, -.04, .13, 139, .55)
+    rev(b, 'y', can(.94, 1.76, .31, .05), .5,
+        skin(st, st.white, su=(1.16, 1.56), nv=4, seed=140, bands=[(1.0, 1.08, st.fabrication)],
+             patches=[(1.16, 1.56, -1, 1, st.mid)]))
+    lamps(b, st, .47, .53, 1.20, 1.52, .315)
+    for x0, y0, x1, y1 in ((.80, 1.36, 1.2, 1.36), (1.36, .78, 1.36, 1.2)):
+        rod(b, x0, y0, x1, y1, .055, .08, st.foil)
+    ball(b, 1.38, 1.38, .36, skin(st, st.mid, su=(1.2, 1.56), nv=4, seed=141, metal=.25, gloss=.6), .02)
+    dx, dy = b.X - 1.38, b.Y - 1.38                              # field coil
+    q = np.hypot(dx, dy)
+    e = (q - .40) / .055
+    turn = np.mod(np.arctan2(dy, dx) * 36 / np.pi, 1) < .3
+    b.put(np.abs(e) < 1, .20 + .055 * np.sqrt(np.maximum(1 - e * e, 0)),
+          (dx / np.maximum(q, .01) * e, dy / np.maximum(q, .01) * e, np.sqrt(np.maximum(1 - e * e, .02))),
+          rgb('b8693a') * np.where(turn, .5, 1.)[..., None], .4, .7)
+    for t in np.arange(4) * np.pi / 2 + np.pi / 4:
+        x, y = 1.38 + .40 * np.cos(t), 1.38 + .40 * np.sin(t)
+        box(b, x - .055, x + .055, y - .055, y + .055, .275, st.white, bev=.02)
+    disc(b, 1.38, 1.38, .22, .375, st.slate, bev=.02)
+    disc(b, 1.38, 1.38, .175, .385, st.dark, bev=.02)
+    disc(b, 1.38, 1.38, .115, .39, st.window * .5, bev=.01, em=st.window * st.glow)
+    return b
+
+
+def fabrication_lab(st):
+    """Work drum below, two long assembly bays above."""
+    b = Buf(2, 2, st.S)
+    port(b, st, .5, .5, 'L')
+    port(b, st, 1.5, .5, 'R')
+    rev(b, 'x', can(.24, 1.76, .35, .06), .5,
+        skin(st, st.white, su=(.46, .92, 1.10), nv=4, seed=142, bands=[(.31, .39, st.fabrication)],
+             patches=[(.92, 1.10, -1, 1, st.grey)], wins=[(x, -.42, .036, .085) for x in (.54, .64, .74, .84)]))
+    kit(b, st, 'x', .5, .35, .52, .86, -.02, .17, 143, .55)
+    wheel(b, st, 1.42, .5, .25, .362, st.white, 8)
+    disc(b, 1.42, .5, .10, .40, st.slate, bev=.02)
+    disc(b, 1.42, .5, .062, .405, st.window * .5, bev=.01, em=st.window * st.glow)
+    for x in (.52, 1.48):
+        rev(b, 'y', [(.75, .13), (1.12, .13)], x, plain(st.slate), .02)
+        for y in (.90, .98):
+            rev(b, 'y', [(y, .145), (y + .035, .145)], x, plain(st.tube), .02)
+    for x0 in (.08, 1.02):
+        box(b, x0, x0 + .90, 1.08, 1.92, .20, st.white, bev=.03)
+        box(b, x0 + .06, x0 + .84, 1.27, 1.86, .21, st.dark, bev=.01)
+        for i in range(8):                                       # rollers
+            x = x0 + .115 + i * .096
+            rev(b, 'y', can(1.29, 1.84, .032, .01), x, plain(st.tube, .25, .6), .19)
+        lamps(b, st, x0 + .12, x0 + .78, 1.145, 1.205, .205, 6)
+    box(b, .28, .70, 1.44, 1.70, .235, tiles(b, st.mid, .07, .65, 144), bev=.015, metal=.25, gloss=.7)
+    box(b, 1.20, 1.78, 1.52, 1.62, .235, st.fabrication, bev=.015)
+    return b
+
+
+def building(st):
+    """Construction deck: a frame going up, and the crane that builds it."""
+    b = Buf(2, 2, st.S)
+    port(b, st, .5, .5, 'L')
+    rev(b, 'x', [(.7, .2), (1.0, .2)], .5, plain(st.slate))
+    node(b, st, .5, .5, 145)
+    rev(b, 'x', [(.80, .225), (.88, .225)], .5, plain(st.fabrication, 0, .4))
+    box(b, .93, 1.93, .12, .74, .14, tiles(b, st.mid, .125, .6, 146), bev=.02)
+    for i, y in enumerate((.21, .32, .43)):                      # girder stock
+        rev(b, 'x', can(1.02, 1.80 - .10 * i, .045, .01), y, plain(st.white, .2, .5), .13)
+    lamps(b, st, 1.02, 1.80, .60, .665, .15, 6)
+    g = [(1.10, 1.02), (1.86, 1.02), (1.10, 1.44), (1.86, 1.44), (1.10, 1.86), (1.86, 1.86)]
+    for i, j in ((0, 1), (2, 3), (4, 5), (0, 2), (1, 3), (2, 4), (3, 5), (0, 3), (2, 5)):
+        rod(b, *g[i], *g[j], .022, .10, st.white)
+    for x, y in g:
+        ball(b, x, y, .050, plain(st.fabrication, 0, .5), .09)
+    for x in (1.14, 1.82):
+        rod(b, x, .72, x, 1.02, .022, .08, st.slate)
+    box(b, 1.13, 1.46, 1.05, 1.41, .115, tiles(b, st.tube, .09, .65, 147), bev=.015, metal=.15)
+    rev(b, 'y', [(.78, .15), (1.20, .12)], .42, plain(st.slate), .02)
+    wheel(b, st, .42, 1.30, .20, .24, st.white, 6)               # crane
+    rod(b, .42, 1.30, .78, 1.78, .046, .32, st.amber)
+    rod(b, .78, 1.78, 1.40, 1.64, .036, .34, st.amber)
+    ball(b, .78, 1.78, .068, plain(st.slate), .32)
+    ball(b, 1.40, 1.64, .048, plain(st.slate), .33)
+    rod(b, 1.40, 1.64, 1.48, 1.55, .018, .33, st.white)
+    rod(b, .42, 1.30, .20, 1.10, .050, .28, st.grey)
+    box(b, .10, .27, 1.00, 1.17, .34, st.slate, bev=.03)
+    return b
+
+
+def propulsion(st):
+    """Three engines behind a tall propellant tank."""
+    b = Buf(2, 3, st.S)
+    port(b, st, .5, 1.5, 'L', .27)
+    rev(b, 'y', can(.08, 2.92, .33, .22), .54,
+        skin(st, st.white, su=(.46, .90, 1.24, 1.76, 2.10, 2.54), nv=4, seed=148, bands=[(1.80, 1.88, st.core)],
+             patches=[(1.24, 1.76, -1, 1, st.mid)]))
+    for y in (.66, 1.12, 2.30):
+        rev(b, 'y', [(y, .337), (y + .05, .337)], .54, plain(st.grey))
+    kit(b, st, 'y', .54, .33, 1.28, 1.72, -.16, .06, 149, .5)
+    lamps(b, st, .62, .69, 1.32, 1.68, .325, 1)
+    rail(b, st, 'y', .54, .33, .30, 1.10, -.18)
+    for i, y in enumerate((.5, 1.5, 2.5)):
+        box(b, .84, 1.44, y - .42, y + .42, .22, tiles(b, st.white, .14, .7, 150 + i), bev=.03)
+        box(b, .92, 1.36, y - .34, y + .34, .23, st.slate, bev=.015)
+        for k in range(7):                                       # cooling fins
+            yy = y - .30 + k * .10
+            if abs(yy - y) > .06:
+                box(b, .95, 1.33, yy - .028, yy + .028, .25, st.tube, bev=.012)
+        lamps(b, st, .98, 1.30, y - .030, y + .030, .25, 3)
+        rev(b, 'x', [(1.42, .13), (1.53, .13), (1.57, .09), (1.92, .29)], y, plain(st.dark * 2.4, .3, .6), .02)
+        for x in (1.68, 1.80):
+            r = .09 + (x - 1.57) / .35 * .20
+            rev(b, 'x', [(x, r + .010), (x + .022, r + .022)], y, plain(st.grey), .02)
+    for y in (1.0, 2.0):
+        rod(b, .84, y, 1.40, y, .035, .10, st.foil)
+    return b
+
+
 #  id  name                 build        states
 LAB, SUP, FIX = ('research', 'commerce', 'off'), ('on', 'off'), ('on',)
 MODULES = {
@@ -867,16 +1209,28 @@ MODULES = {
     'power': (2, 'Station Power', power, SUP),
     'life_a': (3, 'Life A', life_a, SUP),
     'life_b': (4, 'Life B', life_b, SUP),
+    'life_lh2': (5, 'Life LH2', life_lh2, SUP),
     'galley': (6, 'Galley & Gym', galley, SUP),
     'short': (7, 'Short Connector', short_connector, FIX),
     'connector': (8, 'Long Connector', connector, FIX),
     'solar': (9, 'Solar Collector', solar, LAB),
+    'energy_platform': (10, 'Energy Platform', energy_platform, LAB),
     'chemical': (11, 'Chemical Lab', chemical, LAB),
     'telescope': (12, 'Space Telescope', telescope, LAB),
+    'weather': (13, 'Weather Center', weather, LAB),
+    'computer': (14, 'Computer Lab', computer, LAB),
+    'communications': (15, 'Communications', communications, LAB),
+    'relay': (16, 'Deep Space Relay', relay, LAB),
+    'resource_platform': (17, 'Resource Platform', resource_platform, LAB),
+    'forestry': (18, 'Forestry Lab', forestry, LAB),
     'agriculture': (19, 'Agriculture Lab', agriculture, LAB),
     'biology': (20, 'Biology Lab', biology, LAB),
     'pharma': (21, 'Pharmaceutic Lab', pharma, LAB),
     'shuttleport': (22, 'ShuttlePort', shuttleport, LAB),
+    'spacetug': (23, 'SpaceTug', spacetug, LAB),
+    'alloys': (24, 'Space Alloys Lab', alloys, LAB),
+    'fabrication_lab': (25, 'Fabrication Lab', fabrication_lab, LAB),
+    'building': (26, 'Building Platform', building, LAB),
     'hospital': (27, 'Space Hospital', hospital, FIX),
     'drydock': (28, 'Dry Dock', drydock, FIX),
     'settlement_life': (29, 'Settlement Life', settlement_life, FIX),
@@ -888,6 +1242,7 @@ MODULES = {
     'fabrication': (35, 'Fabrication Plant', fabrication, FIX),
     'colony': (36, 'Space Colony', colony, FIX),
     'explorer': (37, 'Jupiter Explorer', explorer, FIX),
+    'propulsion': (38, 'Propulsion Unit', propulsion, SUP),
 }
 
 
@@ -979,7 +1334,7 @@ def sheet(out):
     C, pad = 96, 26
     colw = [4 * C + pad] * 4
     rows = [(k, *[s // 128 for s in Image.open(out / 'sprites' / f'{slug(k)}-{MODULES[k][3][0]}-r0.png').size]) for k in keys]
-    W = pad + sum(colw) + 4 * 64 + 40 + pad
+    W = pad + sum(colw) + 4 * 64 + 100 + pad
     sh = Image.new('RGB', (W, 64 + sum(h * C + 34 + pad for _, _, h in rows)), (14, 17, 27))
     d = ImageDraw.Draw(sh)
     x0 = pad

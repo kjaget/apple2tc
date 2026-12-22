@@ -28,16 +28,18 @@ Perhaps first step is to extract original module graphics for reference, then co
 
 # Status: module graphics (updated 2026-12-21)
 
-Twenty-six modules have pictures in the game, in the round 3 style, which is settled. The other 14
-still show plain coloured cells. **To resume:** play with them, note what
-doesn't work, then draw the rest (see "Adding a module").
+All 39 modules that can be placed have pictures in the game, in the round 3 style, which is settled.
+**To resume:** play with them and note what doesn't work (see "To watch while playing"), or start on
+one of the parts listed as not started.
 
 ## Images
 
 Round 3, the chosen style (view the station images at 100% zoom):
 
-* [In the game, 1920x1080](art/round3/in-game-1080p.png), and [the cargo modules](art/round3/in-game-cargo-1080p.png)
-* [All 26 modules, original next to each state](art/round3/modules.png)
+* [In the game, 1920x1080](art/round3/in-game-1080p.png),
+  [the cargo modules](art/round3/in-game-cargo-1080p.png) and
+  [the last 13](art/round3/in-game-others-1080p.png)
+* [All 39 modules, original next to each state](art/round3/modules.png)
 * [Full 12x12 station, 64 px cells](art/round3/station-64px.png), the size at 1080p
 * [Full 12x12 station, 44 px cells](art/round3/station-44px.png), for smaller windows
 * `art/round3/sprites/` (transparent, 128 px per cell, every state and rotation) and
@@ -104,16 +106,12 @@ On round 3:
 * States: Research has cyan lights, Commerce green lights (amber in round 2), Inactive no lights and the whole
   module dimmed and greyed.
 * Bands follow the game's module groups: core orange, energy yellow (modules 9-14), resource
-  green (17-21), shuttle red (22-23), cargo tan (27-37). Not drawn yet: comm blue (15-16),
-  fabrication purple (24-26). Round 1's blue band on the Space Telescope was a mistake; the
+  green (17-21), shuttle red (22-23), cargo tan (27-37). Also comm blue (15-16)
+  and fabrication purple (24-26). Round 1's blue band on the Space Telescope was a mistake; the
   game has it in Energy.
 
-Drawn (26): Command, Logistics, Station Power, Life A, Life B, Galley & Gym, Short Connector, Long
-Connector, Solar Collector, Chemical Lab, Space Telescope, Agriculture Lab, Biology Lab,
-Pharmaceutic Lab, ShuttlePort and the 11 cargo modules (27-37).
-
-Not drawn (14): modules 5, 10, 13-18, 23-26, 38 and 39. Module 39 (Probe) is never in the list, so
-it needs no picture.
+Drawn: all 39 module types that can be placed. Module 39 (Probe) is never in the list, so it has no
+picture.
 
 The original uses the same crate for all cargo modules, with different letters on it. Here
 `carrier()` draws the shared crate and the load tells them apart: Space Hospital a ward with a blue
@@ -134,9 +132,9 @@ habitat drums, Jupiter Explorer a dish and an engine.
 * Cells are 18-64 px: 64 px at 1920x1080, about 34 px at 1280x720, where the pictures are scaled
   down.
 
-### Adding a module
+### Changing or adding a module
 
-1. In `art/round3/render.py`, write its function and add it to `MODULES`.
+1. In `art/round3/render.py`, edit its function, or write one and add it to `MODULES`.
 2. Run `python3 art/round3/render.py` and look at `modules.png`, then run `art/check_ports.py`.
 3. Run `python3 art/pack.py` and rebuild, `eos-modern` included: it holds the image, and an old
    one with the new table shows scrambled pictures. No C++ change is needed.
@@ -161,7 +159,7 @@ Python 3 with numpy and Pillow, run from this directory:
   `art/round1/render.py` as a library, so keep that file.
 * `python3 art/pack.py` writes the image and table the game uses, in about 25 seconds.
 * `python3 art/check_ports.py RAM art/round3/sprites` checks that docking faces appear only
-  where the game has connections. Last run: 176 sprites, 0 bad.
+  where the game has connections. Last run: 324 sprites, 0 bad.
 * `python3 art/round1/extract_original.py RAM OUT.png` redraws the original pictures.
 
 `RAM` is a 64 KB memory image of the running game. The one used is
