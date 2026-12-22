@@ -324,7 +324,6 @@ struct SelectionResult {
 };
 
 [[nodiscard]] SupportTotal support(const StationGrid &grid) noexcept;
-[[nodiscard]] std::size_t count_anchors(const eos::model::Station &station) noexcept;
 
 class ConstructionService {
  public:

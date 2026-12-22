@@ -103,6 +103,14 @@ construction::ModulePlan module_plan(std::uint32_t price,
   return plan;
 }
 
+// The modules of a station: its cells that hold a module id.
+std::size_t count_anchors(const eos::model::Station &station) {
+  return static_cast<std::size_t>(std::count_if(
+      station.module_cells.begin(), station.module_cells.end(), [](std::uint8_t cell) {
+        return cell < eos::game::constants::kModuleTypeCount;
+      }));
+}
+
 // A catalogue that holds the synthetic plans of a case.
 void add_module(construction::ModuleCatalogue &modules, const construction::ModulePlan &plan) {
   modules[plan.id] = plan;
@@ -208,7 +216,7 @@ bool check_construction_row(const Row &row) {
       ready};
   construction::ConstructionFunds funds{money(little_u32(input, 6)), stock};
   const auto before_cash = funds.cash;
-  const auto before_count = construction::count_anchors(station);
+  const auto before_count = count_anchors(station);
   const auto result = service.place(modules, station, funds, command);
   const bool success = static_cast<bool>(result);
   const auto expected_error = static_cast<std::uint8_t>(output[1]);
@@ -240,11 +248,10 @@ bool check_construction_row(const Row &row) {
       result.cash.ticks() != little_u32(output, 2)) {
     return false;
   }
-  if (!success &&
-      (result.cash != before_cash || construction::count_anchors(station) != before_count)) {
+  if (!success && (result.cash != before_cash || count_anchors(station) != before_count)) {
     return false;
   }
-  return success ? construction::count_anchors(station) == before_count + 1 : true;
+  return success ? count_anchors(station) == before_count + 1 : true;
 }
 
 bool check_probe_row(const Row &row) {
@@ -325,7 +332,7 @@ bool invariant_checks(std::string &failed_label) {
     failed_label = "d1:08:0C:38/place-module-multi-cell-anchor";
     return false;
   }
-  if (construction::count_anchors(station) != 1) {
+  if (count_anchors(station) != 1) {
     failed_label = "d1:08:0C:38/place-module-multi-cell-anchor";
     return false;
   }
@@ -362,7 +369,7 @@ bool invariant_checks(std::string &failed_label) {
   // Changed expectation: ids 3 and 4 are support types ($DA8A kind 1), which offer Support
   // (state 0) and Inactive only (construction.md R4), so they are turned on with state 0;
   // Commerce (state 1) is refused for them.
-  if (construction::count_anchors(station) != 2 ||
+  if (count_anchors(station) != 2 ||
       service.set_use_state(modules, station, {0, construction::UseState::kCommerce, false}) ||
       !service.set_use_state(modules, station, {0, construction::UseState::kResearch, false}) ||
       !service.set_use_state(modules, station, {2, construction::UseState::kResearch, false})) {
@@ -417,7 +424,7 @@ bool invariant_checks(std::string &failed_label) {
   station.ore_units = 40;
   station.delivery_counters[0] = 99;
   const auto last = service.deliver(station, {money(0), 1}, colony);
-  if (!last || !station.complete || construction::count_anchors(station) != 4) {
+  if (!last || !station.complete || count_anchors(station) != 4) {
     failed_label = "d3:12:03:4D/complete-station-anchor-count";
     return false;
   }

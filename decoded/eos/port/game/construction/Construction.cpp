@@ -244,15 +244,6 @@ SupportTotal support(const StationGrid &grid) noexcept {
   return result;
 }
 
-std::size_t count_anchors(const eos::model::Station &station) noexcept {
-  std::size_t count = 0;
-  for (const auto id : station.module_cells) {
-    if (id < constants::kModuleTypeCount)
-      ++count;
-  }
-  return count;
-}
-
 std::optional<StationGrid> stationGrid(
     const ModuleCatalogue &modules,
     const eos::model::Station &station) {
