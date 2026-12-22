@@ -18,7 +18,8 @@ namespace {
 bool missionsFromState(
     const GameState &state,
     std::array<activities::ShuttleMission, activities::kMissionCapacity> &out) {
-  if (state.vehicles.size() > out.size()) return false;
+  if (state.vehicles.size() > out.size())
+    return false;
   for (std::size_t i = 0; i < state.vehicles.size(); ++i) {
     const auto &vehicle = state.vehicles[i];
     const auto type = vehicle.definition.value();
@@ -26,7 +27,8 @@ bool missionsFromState(
         vehicle.owner.value() > 8)
       return false;
     const auto slots = state.vehicle_definitions[type].cargo_slots;
-    if (slots != 2 && slots != 4) return false;
+    if (slots != 2 && slots != 4)
+      return false;
     auto &mission = out[i];
     mission.occupied = true;
     mission.shuttle_type = type;
@@ -40,8 +42,7 @@ bool missionsFromState(
   return true;
 }
 
-void putMission(eos::model::VehicleState &vehicle,
-                const activities::ShuttleMission &mission) {
+void putMission(eos::model::VehicleState &vehicle, const activities::ShuttleMission &mission) {
   vehicle.cargo = mission.cargo;
   vehicle.cargo_owner = mission.cargo_owner;
 }

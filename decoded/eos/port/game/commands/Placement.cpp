@@ -49,7 +49,8 @@ bool commands::stationFromState(
   construction::ConstructionService service;
   for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
     const auto id = saved.module_cells[cell];
-    if (id >= state.module_definitions.size()) continue;
+    if (id >= state.module_definitions.size())
+      continue;
     const auto status = saved.state_cells[cell];
     if ((status & 0x0f) > 3 || (status >> 4U) > 2)
       return false; // unexplained: GAM-24
@@ -62,14 +63,17 @@ bool commands::stationFromState(
     command.rotation = static_cast<construction::Rotation>(status & 0x0f);
     command.plan = plan;
     const auto result = service.place(footprint, {{}, 0}, command);
-    if (!result || footprint.anchors.size() != 1) return false;
+    if (!result || footprint.anchors.size() != 1)
+      return false;
     auto anchor = footprint.anchors[0];
     anchor.use = static_cast<construction::UseState>(status >> 4U);
     const auto index = station.anchors.size();
     station.anchors.push_back(anchor);
     for (std::size_t j = 0; j < eos::model::Station::kCellCount; ++j) {
-      if (!footprint.cells[j].placed) continue;
-      if (station.cells[j].placed) return false;
+      if (!footprint.cells[j].placed)
+        continue;
+      if (station.cells[j].placed)
+        return false;
       station.cells[j] = footprint.cells[j];
       station.cells[j].placed->anchor_index = index;
       station.cells[j].station_byte = saved.module_cells[j];
@@ -86,8 +90,7 @@ bool commands::stationFromState(
 
 namespace {
 
-void stationToState(const construction::Station &station,
-                    eos::model::Station &saved) {
+void stationToState(const construction::Station &station, eos::model::Station &saved) {
   for (std::size_t i = 0; i < eos::model::Station::kCellCount; ++i) {
     saved.module_cells[i] = station.cells[i].station_byte;
     saved.state_cells[i] = station.cells[i].state_byte;
@@ -149,11 +152,14 @@ bool commands::technologyAvailable(const GameState &state, std::size_t player, s
   const auto &definition = state.module_definitions[module];
   if (definition.prerequisite_technology == 0xff)
     return true; // unexplained: GAM-24
-  if (definition.prerequisite_technology >= state.technologies.size()) return false;
+  if (definition.prerequisite_technology >= state.technologies.size())
+    return false;
   const auto &tech = state.technologies[definition.prerequisite_technology];
   return construction::ConstructionService{}.technology_available(
-      tech.level_letter_opaque[player], tech.pad_34[player],
-      definition.prerequisite_letter, definition.prerequisite_number);
+      tech.level_letter_opaque[player],
+      tech.pad_34[player],
+      definition.prerequisite_letter,
+      definition.prerequisite_number);
 }
 
 bool Game::placeModule(const PlaceModule &command) {

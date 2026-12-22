@@ -25,7 +25,7 @@ namespace {
 namespace q = eos::game::queries;
 
 // The research goal values of the Intents helper setGoal: 0 Enhancements (stored 1),
-// 1 Breakthroughs (stored 2) (activities.md R12, Turn.cpp kSetResearchGoal).
+// 1 Breakthroughs (stored 2) (activities.md R12, Game::setResearchGoal).
 constexpr std::uint8_t kGoalEnhancements = 0;
 constexpr std::uint8_t kGoalBreakthroughs = 1;
 

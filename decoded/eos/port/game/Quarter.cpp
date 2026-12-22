@@ -16,13 +16,13 @@ using eos::state::GameState;
 namespace {
 
 class StateRng final : public eos::model::RandomSource {
- public:
+public:
   explicit StateRng(GameState &state) : state_(state) {}
   std::uint32_t next(std::uint32_t ceiling, const char *) override {
     return state_.random.draw(ceiling);
   }
 
- private:
+private:
   GameState &state_;
 };
 
@@ -45,7 +45,8 @@ bool Game::runSettlement() {
 }
 
 bool Game::nextQuarter() {
-  if (phase_ != Phase::kPlayerTurn || state_.quarter == 255) return false;
+  if (phase_ != Phase::kPlayerTurn || state_.quarter == 255)
+    return false;
   Game candidate = *this;
   candidate.phase_ = Phase::kComputerTurn;
   StateRng rng(candidate.state_);
@@ -71,11 +72,10 @@ bool Game::nextQuarter() {
     winner.bits = 0;
   candidate.state_.play.winners = winner.bits;
   candidate.state_.score = static_cast<std::int32_t>(best);
-  const auto result = scoring.mission_end(
-      static_cast<std::uint8_t>(candidate.state_.quarter - 1), goal, winner);
+  const auto result =
+      scoring.mission_end(static_cast<std::uint8_t>(candidate.state_.quarter - 1), goal, winner);
   candidate.state_.play.ended = result != scoring::MissionEnd::kContinue;
-  candidate.phase_ = candidate.state_.play.ended ? Phase::kMissionEnd
-                                                 : Phase::kPlayerTurn;
+  candidate.phase_ = candidate.state_.play.ended ? Phase::kMissionEnd : Phase::kPlayerTurn;
   if (eos::state::validate(candidate.state_) != eos::state::StateError::kNone)
     return false;
   *this = std::move(candidate);

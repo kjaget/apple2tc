@@ -54,7 +54,7 @@ enum class CargoKind : std::uint8_t {
 // table used by commands/Placement.cpp planFor and stationToState. A module id with no row
 // has role kNone. class_weight is how much one active module adds to its
 // class group count. Rows and weights: unexplained: GAM-08 (the original
-// Turn.cpp (now commands/Placement.cpp) literals carried no KB citation).
+// Placement.cpp literals carried no KB citation).
 struct ModuleRoleRow {
   std::uint8_t first;
   std::uint8_t last;
