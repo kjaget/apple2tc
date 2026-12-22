@@ -12,7 +12,8 @@ void SettlementService::sponsors(SettlementState &state, eos::model::RandomSourc
   if (!state.sponsors_enabled)
     return;
   for (std::size_t p = state.players.size(); p-- > 0;) {
-    const auto t = rng.next(16, "sponsors:technology") & 15U; // unexplained: GAM-24
+    // turn.md 4.3 step 11: t = rand(16).
+    const auto t = rng.next(16, "sponsors:technology") & 15U;
     auto &technology = state.technologies[t];
     std::int32_t letters = 0;
     std::int32_t progress = 0;

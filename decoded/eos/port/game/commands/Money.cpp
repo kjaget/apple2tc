@@ -1,5 +1,6 @@
 #include <cstddef>
 
+#include "../GameConstants.hpp"
 #include "../finance/LastQuarter.hpp"
 #include "../queries/Finance.hpp"
 #include "Common.hpp"
@@ -96,8 +97,9 @@ CommandCheck Game::tradeCash(const TradeCash &command) {
 
 CommandCheck Game::tradeModule(const TradeModule &command) {
   return commit(command.player, [&](GameState &state) {
-    if (!recipientOf(state, command.player, command.recipient) || command.module >= 40)
-      return refused(); // unexplained: GAM-24
+    if (!recipientOf(state, command.player, command.recipient) ||
+        command.module >= constants::kModuleTypeCount)
+      return refused();
     auto &player = state.players[command.player];
     auto &recipient = state.players[command.recipient];
     const auto result = finance::GiftService{}.give_module(

@@ -174,7 +174,7 @@ int main() {
   EOS_REQUIRE(deposit > 0);
   r.accept(fe::bankCommand(player, game::finance::BankOperation::kDeposit, deposit));
 
-  const auto targets = q::launchTargets(r.session.game(), player);
+  const auto targets = q::launchTargets(r.session.game());
   EOS_REQUIRE(!targets.empty());
   const auto probesBefore = q::probes(r.session.game()).size();
   r.accept(fe::launchProbe(player, targets.front().planet, targets.front().body));

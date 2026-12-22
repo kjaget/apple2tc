@@ -39,7 +39,8 @@ void SettlementService::technologyLevels(SettlementState &state, eos::model::Ran
     }
     player.tech_points = static_cast<std::uint16_t>(std::min<std::uint32_t>(tech, 0xFFFF));
   }
-  const auto technology = rng.next(16, "technology-levels:news-technology"); // unexplained: GAM-24
+  // turn.md 4.3 step 10: news 62 01 rand(16) rand(4).
+  const auto technology = rng.next(16, "technology-levels:news-technology");
   const auto sentence = rng.next(4, "technology-levels:news-sentence");
   (void)events::EventService::queue_news(
       state.news,

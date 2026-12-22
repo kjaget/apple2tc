@@ -108,17 +108,6 @@ std::vector<Case> readCases(const std::string &path) {
   return cases;
 }
 
-class StateRandom : public eos::model::RandomSource {
-public:
-  explicit StateRandom(eos::model::Random &random) : random_(random) {}
-  std::uint32_t next(std::uint32_t ceiling, const char *) override {
-    return random_.draw(ceiling);
-  }
-
-private:
-  eos::model::Random &random_;
-};
-
 // k for the point `s<k>`, else 0.
 int stepOf(const std::string &point) {
   return point.size() > 1 && point[0] == 's' ? std::atoi(point.c_str() + 1) : 0;
@@ -155,7 +144,7 @@ Imported runPort(const std::string &name, const std::string &from, Imported impo
   const int k = stepOf(from);
   if (from == "nq") {
     beforeComputerTurns(name, imported);
-    StateRandom rng(imported.state.random);
+    auto &rng = imported.state.random;
     for (std::size_t p = 0; p < 4; ++p)
       eos::game::opponents::playComputerTurn(imported.state, p, rng);
     return imported;
@@ -175,7 +164,7 @@ Imported runPort(const std::string &name, const std::string &from, Imported impo
     const auto &b = item.opaque;
     EOS_REQUIRE(work.news.append({b[0], b[1], b[2], b[3], b[4], b[5], b[6]}));
   }
-  StateRandom rng(state.random);
+  auto &rng = state.random;
   settlement::SettlementService service;
   EOS_REQUIRE(
       service.runStep(static_cast<settlement::SettlementStep>(k - 1), work, rng) ==

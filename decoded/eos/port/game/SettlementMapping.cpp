@@ -213,10 +213,12 @@ void quarterEndTopic(
     GameState &state,
     settlement::SettlementState &settlement,
     eos::model::RandomSource &rng) {
-  const auto r = rng.next(32, "end-quarter:topic-record"); // unexplained: GAM-24
+  // turn.md 4.1 step 2: r = rand(32), a kind-4 record.
+  const auto r = rng.next(32, "end-quarter:topic-record");
   if (settlement.quarter % 2 != 0)
     return;
-  const auto k = rng.next(5, "end-quarter:topic"); // unexplained: GAM-24
+  // turn.md 4.1 step 2: k = rand(5).
+  const auto k = rng.next(5, "end-quarter:topic");
   auto &definition = state.vehicle_definitions[r];
   if (definition.flight_counter != 0)
     return;

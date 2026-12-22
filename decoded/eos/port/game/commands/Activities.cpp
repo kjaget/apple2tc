@@ -55,7 +55,8 @@ CommandCheck Game::setCharge(const SetCharge &command) {
       return refused();
     if (command.amount.ticks() == 0)
       return refuse(kEnterAmount);
-    auto &charge = state.players[command.player].charges_1[command.module - 9];
+    auto &charge = state.players[command.player]
+                       .charges_1[command.module - eos::model::Player::kFirstCommerceType];
     const auto updated = activities::ActivityService{}.change_charge(
         charge, command.increase, command.amount.ticks());
     if (updated.ticks() == charge.ticks())
@@ -67,9 +68,11 @@ CommandCheck Game::setCharge(const SetCharge &command) {
 
 CommandCheck Game::setResearchGoal(const SetResearchGoal &command) {
   return commit(command.player, [&](GameState &state) {
-    if (command.module < 9 || command.module > 28)
-      return refused(); // unexplained: GAM-24
-    auto &goal = state.players[command.player].research_goal[command.module - 9];
+    if (command.module < eos::model::Player::kFirstCommerceType ||
+        command.module >= eos::model::Player::kFirstCommerceType + constants::kCommerceTypeCount)
+      return refused();
+    auto &goal = state.players[command.player]
+                     .research_goal[command.module - eos::model::Player::kFirstCommerceType];
     const auto before = goal;
     return acceptedIf(
         activities::ActivityService{}.set_research_goal(goal, command.goal) ==
@@ -185,7 +188,7 @@ CommandCheck Game::loadShuttle(const LoadShuttle &command) {
     for (std::size_t i = 0; i < mission.cargo_slots; ++i) {
       if (before.cargo[i] == constants::kFreeRecord && mission.cargo[i] == constants::kFreeRecord &&
           mission.cargo_owner[i] == player_id)
-        mission.cargo[i] = 0x28; // unexplained: GAM-24
+        mission.cargo[i] = constants::kContinuationCargo;
     }
     putMission(state.vehicles[command.flight], mission);
     putAccount(player, result.account);

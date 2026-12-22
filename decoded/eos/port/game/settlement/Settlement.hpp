@@ -20,25 +20,25 @@ struct PlayerSettlementState {
   eos::model::Megacredits last_quarter_cash{};
   std::uint16_t tech_points{};
   std::uint16_t mission_points{};
-  std::array<std::uint16_t, 40> module_count{}; // unexplained: GAM-24
+  std::array<std::uint16_t, constants::kModuleTypeCount> module_count{};
   // The copy of module_count made after upkeep (+$78+2m, settlement-detail.md 3.4).
-  std::array<std::uint16_t, 40> module_count_prev{}; // unexplained: GAM-24
+  std::array<std::uint16_t, constants::kModuleTypeCount> module_count_prev{};
   // Modules bought and waiting on shuttles (+$C8+2m, settlement-detail.md 3.5).
-  std::array<std::uint16_t, 40> ready_stock{}; // unexplained: GAM-24
-  std::array<std::uint16_t, 40> research_count{}; // unexplained: GAM-24
+  std::array<std::uint16_t, constants::kModuleTypeCount> ready_stock{};
+  std::array<std::uint16_t, constants::kModuleTypeCount> research_count{};
   // Commerce types only (m = 9..28; the other entries stay 0): modules in research at
   // the last settlement and the Enhancements and Breakthroughs rolled by it (turn.md
   // 4.3 step 9, player record +$12E/+$156/+$17E + 2m).
-  std::array<std::uint16_t, 40> research_count_prev{}; // unexplained: GAM-24
-  std::array<std::uint16_t, 40> enhancements{}; // unexplained: GAM-24
-  std::array<std::uint16_t, 40> breakthroughs{}; // unexplained: GAM-24
-  std::array<std::uint8_t, 20> research_goal{}; // unexplained: GAM-24
+  std::array<std::uint16_t, constants::kModuleTypeCount> research_count_prev{};
+  std::array<std::uint16_t, constants::kModuleTypeCount> enhancements{};
+  std::array<std::uint16_t, constants::kModuleTypeCount> breakthroughs{};
+  std::array<std::uint8_t, constants::kCommerceTypeCount> research_goal{};
   // Commerce types m = 9..28 (entry m - 9): the price charged now and the use percent
   // (turn.md 4.3 steps 7 and 8; player record +$1E0 and +$1CC), and the charge of the last
   // quarter the player took part in step 6 (settlement-detail.md 3.3; +$230).
-  std::array<eos::model::Megacredits, 20> charge{};
-  std::array<eos::model::Megacredits, 20> charge_last_quarter{};
-  std::array<std::uint8_t, 20> use_percent{};
+  std::array<eos::model::Megacredits, constants::kCommerceTypeCount> charge{};
+  std::array<eos::model::Megacredits, constants::kCommerceTypeCount> charge_last_quarter{};
+  std::array<std::uint8_t, constants::kCommerceTypeCount> use_percent{};
   std::uint8_t player_type{};
   // An unused slot (player type 0 in a game with empty slots): no interest
   // and no sponsor draw.
@@ -100,21 +100,22 @@ struct ShuttleMissionSettlementState {
 };
 
 struct SettlementState {
-  std::array<PlayerSettlementState, 4> players{};
-  std::array<TechnologySettlementState, 16> technologies{};
+  std::array<PlayerSettlementState, constants::kPlayerCount> players{};
+  std::array<TechnologySettlementState, constants::kTechnologyCount> technologies{};
   // Every station of the game, in state order. An unused slot has no record in the
   // port; a station without a name is still a station.
   std::vector<eos::model::Station> stations;
   // The location entries of the planets (+$CC of the planet record, mission-points.md
   // 3.2).
-  std::array<std::array<eos::model::SiteEntries, 14>, 9> planet_sites{}; // unexplained: GAM-24
+  std::array<std::array<eos::model::SiteEntries, constants::kBodyCount>, constants::kPlanetCount>
+      planet_sites{};
   std::vector<ProbeSettlementState> probes;
   std::vector<ShuttleMissionSettlementState> shuttle_missions; // in record order
   // $920C: the stations each player may still open (turn.md 4.3 steps 1 and 2).
   std::array<std::uint8_t, 4> station_permits{};
   // Module record +$28 base_charge, per module type (step 7).
-  std::array<eos::model::Megacredits, 40> base_charge{}; // unexplained: GAM-24
-  std::array<ModulePriceState, 40> module_prices{}; // unexplained: GAM-24
+  std::array<eos::model::Megacredits, constants::kModuleTypeCount> base_charge{};
+  std::array<ModulePriceState, constants::kModuleTypeCount> module_prices{};
   // $921A growth_base (vars.tsv: u16 added to every re-drawn growth factor, 9970 in
   // state 271, hypothesis) and $6F (a number below 90, drawn at New Game and redrawn
   // in step 5; turn.md 4.3 step 5, setup.md R1 step 6).

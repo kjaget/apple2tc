@@ -2,6 +2,7 @@
 
 #include <limits>
 
+#include "../GameConstants.hpp"
 #include "Calendar.hpp"
 #include "Stations.hpp"
 
@@ -11,11 +12,9 @@ namespace {
 using eos::game::construction::ModuleRole;
 using eos::game::construction::UseState;
 
-constexpr std::size_t kModuleTypes = 40;
 constexpr std::size_t kLastListedModule = 38; // construction.md R3: op 37 lists 0..38
 constexpr std::size_t kShortConnector = 7;
 constexpr std::size_t kLongConnector = 8;
-constexpr std::uint8_t kNoTechnology = 0xFF; // construction.md R3: tech index 255
 
 } // namespace
 
@@ -55,12 +54,17 @@ ModuleGroup moduleGroup(std::size_t module) {
   return ModuleGroup::kOther;
 }
 
+std::string moduleName(const Game &game, std::size_t module) {
+  const auto &definitions = game.state().module_definitions;
+  return module < definitions.size() ? nameText(definitions[module].name.bytes) : std::string{};
+}
+
 bool moduleAvailable(const Game &game, std::size_t player, std::size_t module) {
   const auto &state = game.state();
   if (player >= state.players.size() || module > kLastListedModule)
     return false;
   const auto &definition = state.module_definitions[module];
-  if (definition.prerequisite_technology == kNoTechnology)
+  if (definition.prerequisite_technology == constants::kNoTechnology)
     return true;
   if (definition.prerequisite_technology >= state.technologies.size())
     return false;
@@ -85,11 +89,11 @@ std::vector<ModuleInfo> catalogue(const Game &game, std::size_t player) {
   if (player >= state.players.size())
     return result;
   const auto &record = state.players[player];
-  for (std::size_t m = 0; m < kModuleTypes; ++m) {
+  for (std::size_t m = 0; m < constants::kModuleTypeCount; ++m) {
     const auto &definition = state.module_definitions[m];
     ModuleInfo info;
     info.id = m;
-    info.name = nameText(definition.name.bytes);
+    info.name = moduleName(game, m);
     info.group = moduleGroup(m);
     info.available = moduleAvailable(game, player, m);
     info.price = definition.purchase_price;

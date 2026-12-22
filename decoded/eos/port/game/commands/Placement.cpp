@@ -40,8 +40,8 @@ bool commands::stationFromState(
     const GameState &state,
     const eos::model::Station &saved,
     construction::Station &station) {
-  if (saved.owner >= 4)
-    return false; // unexplained: GAM-24
+  if (saved.owner >= constants::kPlayerCount)
+    return false;
   station.station_class = saved.station_class;
   station.complete = saved.complete;
   station.ore = saved.ore_units; // $F28F
@@ -53,14 +53,15 @@ bool commands::stationFromState(
     if (id >= state.module_definitions.size())
       continue;
     const auto status = saved.state_cells[cell];
-    if ((status & 0x0f) > 3 || (status >> 4U) > 2)
-      return false; // unexplained: GAM-24
+    if ((status & 0x0f) > static_cast<int>(construction::Rotation::kThreeQuarter) ||
+        (status >> 4U) > static_cast<int>(construction::UseState::kInactive))
+      return false;
     auto plan = planFor(state, id);
     plan.price = {};
     construction::Station footprint;
     construction::PlaceModuleCommand command;
-    command.row = cell / 12; // unexplained: GAM-24
-    command.column = cell % 12; // unexplained: GAM-24
+    command.row = cell / constants::kStationGridSide;
+    command.column = cell % constants::kStationGridSide;
     command.rotation = static_cast<construction::Rotation>(status & 0x0f);
     command.plan = plan;
     const auto result = service.place(footprint, {{}, 0}, command);
@@ -100,13 +101,14 @@ void stationToState(const construction::Station &station, eos::model::Station &s
 }
 
 bool updateCounts(GameState &state) {
-  std::array<std::array<std::uint16_t, 40>, 4> counts{}, research{}; // unexplained: GAM-24
+  std::array<std::array<std::uint16_t, constants::kModuleTypeCount>, constants::kPlayerCount>
+      counts{}, research{};
   // Counted at the anchor cells: a computer station's grid holds nothing else
   // (kb/notes/opponents.md section 4), so its footprints cannot be rebuilt.
   for (const auto &saved : state.stations) {
     const auto owner = saved.owner;
-    if (owner >= 4)
-      return false; // unexplained: GAM-24
+    if (owner >= constants::kPlayerCount)
+      return false;
     for (std::size_t cell = 0; cell < eos::model::Station::kCellCount; ++cell) {
       const auto id = saved.module_cells[cell];
       if (id >= state.module_definitions.size())
@@ -121,8 +123,8 @@ bool updateCounts(GameState &state) {
         ++research[owner][id];
     }
   }
-  for (std::size_t p = 0; p < 4; ++p) {
-    for (std::size_t m = 0; m < 40; ++m) { // unexplained: GAM-24
+  for (std::size_t p = 0; p < constants::kPlayerCount; ++p) {
+    for (std::size_t m = 0; m < constants::kModuleTypeCount; ++m) {
       state.players[p].set_module_count(m, counts[p][m]);
       // The research table holds the commerce types only; its other indexes alias the
       // ready stock and the last-quarter research table (Player::kResearchCountOffset).
@@ -161,8 +163,8 @@ std::string stationLabel(const GameState &state, std::size_t stationIndex) {
 
 bool commands::technologyAvailable(const GameState &state, std::size_t player, std::size_t module) {
   const auto &definition = state.module_definitions[module];
-  if (definition.prerequisite_technology == 0xff)
-    return true; // unexplained: GAM-24
+  if (definition.prerequisite_technology == constants::kNoTechnology)
+    return true;
   if (definition.prerequisite_technology >= state.technologies.size())
     return false;
   const auto &tech = state.technologies[definition.prerequisite_technology];

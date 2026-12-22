@@ -75,8 +75,8 @@ void drawLaunchModal(const game::Game &game, UiState &ui, Intents &out) {
   if (!imgui::beginModal(
           "Launch Probe##modal", ImVec2(620.0f, 460.0f), ui.modal == Modal::LaunchProbe))
     return;
-  const auto targets = q::launchTargets(game, ui.player);
-  const auto price = q::probePrice(game);
+  const auto targets = q::launchTargets(game);
+  const auto price = q::probePrice();
   const auto cash = q::bank(game, ui.player).cash;
 
   std::map<std::size_t, std::vector<q::LaunchTarget>> byPlanet;
@@ -132,7 +132,7 @@ void drawProbes(const game::Game &game, UiState &ui, Intents &out) {
 
   const auto rows = q::probes(game);
   imgui::text("Probes (" + std::to_string(rows.size()) + ")");
-  imgui::text("To launch a probe you need " + money(q::probePrice(game)) + " Cash On Hand");
+  imgui::text("To launch a probe you need " + money(q::probePrice()) + " Cash On Hand");
   if (imgui::button("Launch Probe"))
     ui.modal = Modal::LaunchProbe;
   drawProbeTable(game, rows);

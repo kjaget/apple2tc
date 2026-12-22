@@ -38,11 +38,10 @@ Offset rotate(int r, int c, Rotation rotation) noexcept {
 // Source bit b shows on grid side (b + rotation) & 3 ($D01A[(4 - rot + side) & 3]).
 std::uint8_t rotate_bits(std::uint8_t bits, Rotation rotation) noexcept {
   for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(rotation); ++i) {
-    bits = static_cast<std::uint8_t>(
-        ((bits << 1) & 0x0F) | // unexplained: GAM-24
-        ((bits >> 3) & 1));
+    bits =
+        static_cast<std::uint8_t>(((bits << 1) & constants::kConnectionMask) | ((bits >> 3) & 1));
   }
-  return static_cast<std::uint8_t>(bits & 0x0F); // unexplained: GAM-24
+  return static_cast<std::uint8_t>(bits & constants::kConnectionMask);
 }
 
 bool board_has_module(const Station &station) noexcept {
@@ -121,7 +120,7 @@ std::size_t grid_index(Coordinate coordinate) noexcept {
 }  // namespace
 
 std::vector<FootprintCell> footprint(
-    const std::array<std::uint8_t, 16> &tiles,
+    const std::array<std::uint8_t, kTileCount> &tiles,
     const std::array<std::uint8_t, 4> &core_connection_bytes,
     Rotation rotation) {
   std::vector<FootprintCell> cells;
@@ -171,9 +170,9 @@ PlaceResult ConstructionService::place(
   std::vector<Coordinate> coordinates;
   std::vector<PlacedTile> tiles;
   std::vector<std::uint8_t> connections;
-  coordinates.reserve(16); // unexplained: GAM-24
-  tiles.reserve(16); // unexplained: GAM-24
-  connections.reserve(16); // unexplained: GAM-24
+  coordinates.reserve(kTileCount);
+  tiles.reserve(kTileCount);
+  connections.reserve(kTileCount);
 
   const auto cells = footprint(command.plan.tiles_opaque,
                                command.plan.core_connection_bytes,
@@ -247,8 +246,7 @@ PlaceResult ConstructionService::place(
     cell.station_byte = coordinates[i].row == command.row && coordinates[i].column == command.column
         ? command.plan.id
         : static_cast<std::uint8_t>(
-              0x6E + // unexplained: GAM-24
-              command.row * kGridWidth + command.column);
+              constants::kPointerBase + command.row * kGridWidth + command.column);
     cell.state_byte = static_cast<std::uint8_t>(
         static_cast<std::uint8_t>(command.rotation) | (static_cast<std::uint8_t>(placed_use) << 4));
     cell.placed = tiles[i];
@@ -422,7 +420,7 @@ DeliveryResult ConstructionService::deliver(
 
 SelectionResult ConstructionService::select_station(
     const SelectionRequest &request) const noexcept {
-  if (request.slot >= 32 || request.occupied) { // unexplained: GAM-24
+  if (request.slot >= constants::kStationSlotsPerPlayer || request.occupied) {
     return {request.slot, request.funds.cash, request.permits,
             ConstructionError::kInvalidStationSlot};
   }

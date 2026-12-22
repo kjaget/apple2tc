@@ -34,6 +34,9 @@ enum class ModuleGroup : std::uint8_t {
 
 [[nodiscard]] ModuleGroup moduleGroup(std::size_t module);
 
+// The name of a module type; empty for a module id outside the definitions.
+[[nodiscard]] std::string moduleName(const Game &game, std::size_t module);
+
 struct ModuleInfo {
   std::size_t id{};
   std::string name;

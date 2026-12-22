@@ -110,13 +110,9 @@ void drawBank(const game::Game &game, UiState &ui, Intents &out) {
   drawBankRow(ui, out, bank, Op::kMakeLoan, "makeloan", "Make Loan", ui.borrow);
 }
 
-// Name of a module type in the player's catalogue.
-std::string moduleName(const game::Game &game, std::size_t player, std::size_t module) {
-  for (const auto &info : q::catalogue(game, player)) {
-    if (info.id == module)
-      return info.name;
-  }
-  return "--";
+std::string moduleLabel(const game::Game &game, std::size_t module) {
+  const auto name = q::moduleName(game, module);
+  return name.empty() ? "--" : name;
 }
 
 void drawTrading(const game::Game &game, UiState &ui, Intents &out) {
@@ -160,14 +156,12 @@ void drawTrading(const game::Game &game, UiState &ui, Intents &out) {
   imgui::text("Module");
   ImGui::SameLine();
   ImGui::SetNextItemWidth(160.0f);
-  const std::string moduleCaption =
-      ui.tradeModule ? moduleName(game, ui.player, *ui.tradeModule) : "None";
+  const std::string moduleCaption = ui.tradeModule ? moduleLabel(game, *ui.tradeModule) : "None";
   if (ImGui::BeginCombo("##trademodule", moduleCaption.c_str())) {
     for (const auto m : modules) {
       const bool selected = ui.tradeModule && *ui.tradeModule == m;
       if (ImGui::Selectable(
-              (moduleName(game, ui.player, m) + "##trademodule" + std::to_string(m)).c_str(),
-              selected))
+              (moduleLabel(game, m) + "##trademodule" + std::to_string(m)).c_str(), selected))
         ui.tradeModule = m;
     }
     ImGui::EndCombo();

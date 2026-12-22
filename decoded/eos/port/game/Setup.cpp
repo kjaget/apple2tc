@@ -85,25 +85,20 @@ PlayerSetup normalized(PlayerSetup setup) {
 
 // The EOS state is never reseeded; the only variety is how many key-poll
 // draws (ceiling 16, rng.md 3) happen before a rule draws.
+// unexplained: why the port takes that number from the low 16 bits of the seed.
 void seedRandom(eos::state::GameState &state, std::uint64_t seed) {
   state.random.restore(eos::model::kInitialRngState);
-  for (std::uint64_t i = 0; i < seed % 65536U; ++i) { // unexplained: GAM-24
-    (void)state.random.draw(16); // unexplained: GAM-24
+  for (std::uint64_t i = 0; i < seed % 65536U; ++i) {
+    (void)state.random.draw(16);
   }
 }
 
 // New Game step 6 (setup.md R1): $6F = rand(90), then op 55 for technologies 15..0 draws
 // each growth factor (0 on the disk), before the first settlement.
 void drawGrowthFactors(eos::state::GameState &state) {
-  struct StateRandom final : eos::model::RandomSource {
-    explicit StateRandom(eos::state::GameState &s) : state(s) {}
-    std::uint32_t next(std::uint32_t ceiling, const char *) override {
-      return state.random.draw(ceiling);
-    }
-    eos::state::GameState &state;
-  } rng(state);
+  auto &rng = state.random;
   state.play.growth_random = static_cast<std::uint8_t>(rng.next(90, "setup:growth-random"));
-  std::array<std::uint8_t, 16> spreads{};
+  std::array<std::uint8_t, constants::kTechnologyCount> spreads{};
   for (std::size_t t = 0; t < spreads.size(); ++t)
     spreads[t] = state.technologies[t].byte_2e_opaque;
   const auto factors = settlement::drawNewGameFactors(

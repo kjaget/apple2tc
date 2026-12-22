@@ -13,28 +13,13 @@ namespace eos::game {
 
 using eos::state::GameState;
 
-namespace {
-
-class StateRng final : public eos::model::RandomSource {
-public:
-  explicit StateRng(GameState &state) : state_(state) {}
-  std::uint32_t next(std::uint32_t ceiling, const char *) override {
-    return state_.random.draw(ceiling);
-  }
-
-private:
-  GameState &state_;
-};
-
-} // namespace
-
 bool Game::runInitialSettlement() {
   phase_ = Phase::kSettlement;
   return runSettlement();
 }
 
 bool Game::runSettlement() {
-  StateRng rng(state_);
+  auto &rng = state_.random;
   auto settlement = toSettlementState(state_);
   if (!settlement::SettlementService{}.settleQuarter(settlement, rng).ok()) {
     return false;
@@ -50,7 +35,7 @@ CommandCheck Game::nextQuarter() {
     return unavailable;
   Game candidate = *this;
   candidate.phase_ = Phase::kComputerTurn;
-  StateRng rng(candidate.state_);
+  auto &rng = candidate.state_.random;
   for (std::size_t p = 0; p < 4; ++p)
     opponents::playComputerTurn(candidate.state_, p, rng); // computer players only
   candidate.phase_ = Phase::kSettlement;

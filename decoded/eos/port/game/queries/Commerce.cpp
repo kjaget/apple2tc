@@ -4,7 +4,6 @@
 #include <limits>
 
 #include "../finance/LastQuarter.hpp"
-#include "Calendar.hpp"
 #include "Modules.hpp"
 #include "Stations.hpp"
 
@@ -36,7 +35,7 @@ std::vector<CommerceRow> commerceRows(const Game &game, std::size_t player) {
     const auto &definition = state.module_definitions[m];
     CommerceRow row;
     row.id = m;
-    row.name = nameText(definition.name.bytes);
+    row.name = moduleName(game, m);
     const std::size_t owned = record.module_count(m);
     const std::size_t research = record.research_count(m);
     row.count = owned > research ? owned - research : 0;

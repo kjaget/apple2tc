@@ -62,7 +62,7 @@ struct Lists {
 
 Lists readLists(const game::Game &game, std::size_t player) {
   Lists lists;
-  for (const auto &target : q::launchTargets(game, player)) {
+  for (const auto &target : q::launchTargets(game)) {
     auto found = std::find_if(lists.planets.begin(), lists.planets.end(), [&](const auto &p) {
       return p.planet == target.planet;
     });
@@ -161,7 +161,7 @@ void drawActivity(const game::Game &game, std::size_t player, const q::ActivityI
   imgui::text("Activity Library");
   drawLines(q::libraryText("activity", activity.index));
   imgui::text("Modules In Activity");
-  imgui::wrappedText(moduleNames(game, player, activity));
+  imgui::wrappedText(moduleNames(game, activity));
 }
 
 // The profile and the briefing of a mission record.

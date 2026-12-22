@@ -103,11 +103,10 @@ void drawLoad(
 // Ready on shuttles: each module type with stock waiting for the player.
 void drawReadyStock(const game::Game &game, UiState &ui) {
   imgui::text("Ready on shuttles");
-  const auto modules = q::catalogue(game, ui.player);
   for (const auto &stock : q::readyStock(game, ui.player)) {
-    const auto *info = findModule(modules, stock.module);
-    if (info)
-      imgui::valueRow(info->name, std::to_string(stock.count));
+    const auto name = q::moduleName(game, stock.module);
+    if (!name.empty())
+      imgui::valueRow(name, std::to_string(stock.count));
     else
       imgui::notPorted("Module " + std::to_string(stock.module));
   }

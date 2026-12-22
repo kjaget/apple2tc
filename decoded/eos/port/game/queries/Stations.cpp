@@ -14,8 +14,7 @@ using eos::game::construction::UseState;
 constexpr std::uint8_t kEmptyCell = constants::kEmptyGridCell; // $64
 // A cell value at or above this is a pointer: anchor cell + $6E (construction.md R2,
 // services.md 4.5, observed in checks/q_shift_station.cpp: the byte names an anchor).
-constexpr std::size_t kPointerBase = 0x6E;
-constexpr std::size_t kModuleTypes = 40;
+constexpr std::size_t kPointerBase = constants::kPointerBase;
 
 struct ClassRow {
   std::uint8_t code;
@@ -55,11 +54,11 @@ std::string hexClass(std::uint8_t code) {
 // module. A value below 40 is a module id at its own cell.
 std::optional<std::size_t> anchorOf(const eos::model::Station &station, std::size_t cell) {
   const auto value = station.module_cells[cell];
-  if (value < kModuleTypes)
+  if (value < constants::kModuleTypeCount)
     return cell;
   if (value >= kPointerBase) {
     const std::size_t anchor = value - kPointerBase;
-    if (anchor < kGridCells && station.module_cells[anchor] < kModuleTypes)
+    if (anchor < kGridCells && station.module_cells[anchor] < constants::kModuleTypeCount)
       return anchor;
   }
   return std::nullopt;
@@ -109,6 +108,13 @@ std::string bodyName(const eos::model::Planet &planet, std::size_t body) {
   return name.substr(first, name.find_last_not_of(' ') - first + 1);
 }
 
+std::vector<std::string> planetNames(const Game &game) {
+  std::vector<std::string> names;
+  for (const auto &planet : game.state().planets)
+    names.push_back(nameText(planet.name.bytes));
+  return names;
+}
+
 std::string stationClassName(std::uint8_t code) {
   for (const auto &row : kClassRows) {
     if (row.code == code)
@@ -140,7 +146,7 @@ std::vector<StationInfo> stations(const Game &game, std::size_t player) {
     }
     info.complete = station.complete;
     for (std::size_t cell = 0; cell < kGridCells; ++cell) {
-      if (station.module_cells[cell] >= kModuleTypes)
+      if (station.module_cells[cell] >= constants::kModuleTypeCount)
         continue; // only anchors carry a module id
       if (useOf(station, cell) == UseState::kInactive)
         continue;
@@ -221,7 +227,7 @@ std::vector<ClassCount> stationsByClass(const Game &game, std::size_t player) {
       continue;
     bool built = false;
     for (std::size_t cell = 0; cell < kGridCells && !built; ++cell)
-      built = station.module_cells[cell] < kModuleTypes;
+      built = station.module_cells[cell] < constants::kModuleTypeCount;
     if (!built)
       continue;
     const auto code = station.station_class;
@@ -241,7 +247,7 @@ std::vector<StationHolding>
 stationsHolding(const Game &game, std::size_t player, std::size_t module) {
   std::vector<StationHolding> result;
   const auto &state = game.state();
-  if (player >= state.players.size() || module >= kModuleTypes)
+  if (player >= state.players.size() || module >= constants::kModuleTypeCount)
     return result;
   for (std::size_t i = 0; i < state.stations.size(); ++i) {
     const auto &station = state.stations[i];

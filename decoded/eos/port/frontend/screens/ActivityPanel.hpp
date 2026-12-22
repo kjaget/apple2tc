@@ -24,10 +24,7 @@ std::string levelText(const game::queries::ActivityInfo &activity);
 ImU32 levelColour(char letter);
 
 // The names of the activity's module types, comma separated; "--" when there are none.
-std::string moduleNames(
-    const game::Game &game,
-    std::size_t player,
-    const game::queries::ActivityInfo &activity);
+std::string moduleNames(const game::Game &game, const game::queries::ActivityInfo &activity);
 
 // The table of module types above the activity grid. The first column, "Module", selects
 // and highlights rows. `columns` counts it; `setupColumns` sets up the others and
@@ -98,7 +95,7 @@ const game::queries::ActivityInfo *drawActivityDetail(
   imgui::text(activity.name);
   drawFigures(activity);
   imgui::text("Modules In Activity");
-  imgui::text(moduleNames(game, ui.player, activity));
+  imgui::text(moduleNames(game, activity));
   return &activity;
 }
 

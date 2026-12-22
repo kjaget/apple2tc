@@ -27,7 +27,7 @@ int main() {
     setup.players[0] = {"One", PlayerKind::kHuman};
     Controller start;
     EOS_REQUIRE(start.process(Command{setup}));
-    const auto targets = q::launchTargets(start.game(), 0);
+    const auto targets = q::launchTargets(start.game());
     EOS_REQUIRE(!targets.empty());
     for (const auto &target : targets) {
       // Each launch starts from the new game: cash and free records are limited.

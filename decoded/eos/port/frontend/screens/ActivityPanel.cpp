@@ -30,18 +30,15 @@ ImU32 levelColour(char letter) {
   return IM_COL32(80, 80, 80, 255);
 }
 
-std::string
-moduleNames(const game::Game &game, std::size_t player, const q::ActivityInfo &activity) {
-  const auto modules = q::catalogue(game, player);
+std::string moduleNames(const game::Game &game, const q::ActivityInfo &activity) {
   std::string names;
   for (const auto id : activity.modules) {
-    const auto found =
-        std::find_if(modules.begin(), modules.end(), [&](const auto &m) { return m.id == id; });
-    if (found == modules.end())
+    const auto name = q::moduleName(game, id);
+    if (name.empty())
       continue;
     if (!names.empty())
       names += ", ";
-    names += found->name;
+    names += name;
   }
   return names.empty() ? std::string("--") : names;
 }

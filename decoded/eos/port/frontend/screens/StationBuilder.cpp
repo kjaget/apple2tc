@@ -5,7 +5,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -723,11 +722,10 @@ void drawNewStationModal(const game::Game &game, UiState &ui, Intents &out) {
           "New Station##modal", ImVec2(620.0f, 460.0f), ui.modal == Modal::NewStation))
     return;
   const auto offer = q::newStationOffer(game, ui.player);
-  // Planet names come from the probe targets (one row per body); a planet
-  // without a row is "Planet n".
-  std::map<std::size_t, std::string> planetNames;
-  for (const auto &target : q::launchTargets(game, ui.player))
-    planetNames[target.planet] = target.planetName;
+  const auto planetNames = q::planetNames(game);
+  const auto planetLabel = [&](std::size_t planet) {
+    return planet < planetNames.size() ? planetNames[planet] : "Planet " + std::to_string(planet);
+  };
 
   ImGui::BeginChild("##locations", ImVec2(300.0f, -40.0f), ImGuiChildFlags_Borders);
   std::size_t shownPlanet = 99;
@@ -737,18 +735,13 @@ void drawNewStationModal(const game::Game &game, UiState &ui, Intents &out) {
       if (open)
         ImGui::TreePop();
       shownPlanet = location.planet;
-      const auto found = planetNames.find(location.planet);
-      const std::string name =
-          found != planetNames.end() ? found->second : "Planet " + std::to_string(location.planet);
       open = ImGui::TreeNodeEx(
-          (name + "###planet:" + std::to_string(location.planet)).c_str(),
+          (planetLabel(location.planet) + "###planet:" + std::to_string(location.planet)).c_str(),
           ImGuiTreeNodeFlags_DefaultOpen);
     }
     if (!open)
       continue;
-    const auto found = planetNames.find(location.planet);
-    const std::string planet =
-        found != planetNames.end() ? found->second : "Planet " + std::to_string(location.planet);
+    const std::string planet = planetLabel(location.planet);
     const bool chosen =
         ui.newStationPlanet == location.planet && ui.newStationBody == location.body;
     ImGui::BeginDisabled(!location.allowed);

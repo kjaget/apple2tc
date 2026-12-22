@@ -96,7 +96,7 @@ int main() {
     const auto modules = q::catalogue(f.game(), 0);
     const auto activities = q::activities(f.game(), 0);
     EOS_REQUIRE(!classes.empty() && modules.size() == 40 && activities.size() == 16);
-    const auto targets = q::launchTargets(f.game(), 0);
+    const auto targets = q::launchTargets(f.game());
     EOS_REQUIRE(!targets.empty());
     const std::vector<std::string> firstEntry = {
         targets.front().planetName,

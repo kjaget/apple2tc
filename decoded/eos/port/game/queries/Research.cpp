@@ -1,7 +1,6 @@
 #include "Research.hpp"
 
 #include "../finance/LastQuarter.hpp"
-#include "Calendar.hpp"
 #include "Commerce.hpp"
 #include "Modules.hpp"
 
@@ -14,7 +13,7 @@ std::vector<ResearchRow> researchRows(const Game &game, std::size_t player) {
     const auto &definition = state.module_definitions[m];
     ResearchRow row;
     row.id = m;
-    row.name = nameText(definition.name.bytes);
+    row.name = moduleName(game, m);
     row.count = record.research_count(m);
     row.opCostEach = definition.operating_cost;
     row.totalOp = timesCount(row.opCostEach, row.count);

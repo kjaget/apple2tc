@@ -108,4 +108,7 @@ stationsHolding(const Game &game, std::size_t player, std::size_t module);
 // characters; a blank slot gives an empty name). Evidence: kb/notes/data.md, planets.
 [[nodiscard]] std::string bodyName(const eos::model::Planet &planet, std::size_t body);
 
+// The planet names, indexed by planet.
+[[nodiscard]] std::vector<std::string> planetNames(const Game &game);
+
 } // namespace eos::game::queries

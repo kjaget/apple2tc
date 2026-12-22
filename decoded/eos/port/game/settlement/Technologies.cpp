@@ -34,7 +34,8 @@ void SettlementService::technologies(SettlementState &state, eos::model::RandomS
     }
     if (pass >= kEventPasses)
       continue;
-    const auto r = rng.next(96, "technologies:event"); // unexplained: GAM-24
+    // turn.md 4.3 step 5: r = rand(96), technology r AND 15.
+    const auto r = rng.next(96, "technologies:event");
     auto &chosen = state.technologies[r & 15U];
     const auto drawSpread =
         state.own_technology_spread ? chosen.spread : state.technologies[loadedLast].spread;

@@ -7,13 +7,16 @@
 #include <vector>
 
 #include "../../model/Megacredits.hpp"
+#include "../GameConstants.hpp"
 
 namespace eos::game::construction {
 
-inline constexpr std::size_t kGridWidth = 12; // unexplained: GAM-24
-inline constexpr std::size_t kGridHeight = 12; // unexplained: GAM-24
+inline constexpr std::size_t kGridWidth = constants::kStationGridSide;
+inline constexpr std::size_t kGridHeight = constants::kStationGridSide;
 inline constexpr std::size_t kFootprintWidth = 4;
-inline constexpr std::uint8_t kEmptyTile = 0x1E; // unexplained: GAM-24
+inline constexpr std::size_t kTileCount = kFootprintWidth * kFootprintWidth;
+// A tile byte of a footprint with no cell (construction.md R2).
+inline constexpr std::uint8_t kEmptyTile = 0x1E;
 
 enum class ConstructionError {
   kNone,
@@ -53,8 +56,9 @@ enum class CargoKind : std::uint8_t {
 // Module roles, cargo kinds and station-class groups by module id, in one
 // table used by commands/Placement.cpp planFor and stationToState. A module id with no row
 // has role kNone. class_weight is how much one active module adds to its
-// class group count. Rows and weights: unexplained: GAM-08 (the original
-// Placement.cpp literals carried no KB citation).
+// class group count. Rows: construction.md R4 (Command, Logistics; use kinds: support
+// 2-6 and 38, commerce 9-26), R5 (the class groups of types 10-26, their class bits
+// and the 3 x ShuttlePort + SpaceTug weights) and R7 (cargo modules 29-32).
 struct ModuleRoleRow {
   std::uint8_t first;
   std::uint8_t last;
@@ -67,22 +71,21 @@ struct ModuleRoleRow {
 
 inline constexpr std::size_t kClassGroupCount = 5;
 inline constexpr std::array<ModuleRoleRow, 15> kModuleRoleTable{{
-    // unexplained: GAM-24
     {0, 0, ModuleRole::kCommand, CargoKind::kGeneric, 0, 0, 0},
     {1, 1, ModuleRole::kLogistics, CargoKind::kGeneric, 0, 0, 0},
     {2, 6, ModuleRole::kSupport, CargoKind::kGeneric, 0, 0, 0},
-    {38, 38, ModuleRole::kSupport, CargoKind::kGeneric, 0, 0, 0}, // unexplained: GAM-24
+    {38, 38, ModuleRole::kSupport, CargoKind::kGeneric, 0, 0, 0},
     {9, 9, ModuleRole::kCommerce, CargoKind::kGeneric, 0, 0, 0},
-    {10, 14, ModuleRole::kCommerce, CargoKind::kGeneric, 1, 1, 1}, // unexplained: GAM-24
-    {15, 16, ModuleRole::kCommerce, CargoKind::kGeneric, 2, 2, 1}, // unexplained: GAM-24
-    {17, 21, ModuleRole::kCommerce, CargoKind::kGeneric, 3, 4, 1}, // unexplained: GAM-24
-    {22, 22, ModuleRole::kCommerce, CargoKind::kGeneric, 4, 8, 3}, // unexplained: GAM-24
-    {23, 23, ModuleRole::kCommerce, CargoKind::kGeneric, 4, 8, 1}, // unexplained: GAM-24
-    {24, 26, ModuleRole::kCommerce, CargoKind::kGeneric, 5, 16, 1}, // unexplained: GAM-24
-    {29, 29, ModuleRole::kCargo, CargoKind::kSettlementLife, 0, 0, 0}, // unexplained: GAM-24
-    {30, 30, ModuleRole::kCargo, CargoKind::kSettlementPower, 0, 0, 0}, // unexplained: GAM-24
-    {31, 31, ModuleRole::kCargo, CargoKind::kOre, 0, 0, 0}, // unexplained: GAM-24
-    {32, 32, ModuleRole::kCargo, CargoKind::kMassDriver, 0, 0, 0}, // unexplained: GAM-24
+    {10, 14, ModuleRole::kCommerce, CargoKind::kGeneric, 1, 1, 1},
+    {15, 16, ModuleRole::kCommerce, CargoKind::kGeneric, 2, 2, 1},
+    {17, 21, ModuleRole::kCommerce, CargoKind::kGeneric, 3, 4, 1},
+    {22, 22, ModuleRole::kCommerce, CargoKind::kGeneric, 4, 8, 3},
+    {23, 23, ModuleRole::kCommerce, CargoKind::kGeneric, 4, 8, 1},
+    {24, 26, ModuleRole::kCommerce, CargoKind::kGeneric, 5, 16, 1},
+    {29, 29, ModuleRole::kCargo, CargoKind::kSettlementLife, 0, 0, 0},
+    {30, 30, ModuleRole::kCargo, CargoKind::kSettlementPower, 0, 0, 0},
+    {31, 31, ModuleRole::kCargo, CargoKind::kOre, 0, 0, 0},
+    {32, 32, ModuleRole::kCargo, CargoKind::kMassDriver, 0, 0, 0},
 }};
 
 // The row for a module id, or nullptr when the id has no role.
@@ -131,7 +134,7 @@ struct ModulePlan {
   std::uint8_t crew{};
   std::uint8_t cargo_needed{};
   std::array<std::uint8_t, 4> core_connection_bytes{};
-  std::array<std::uint8_t, 16> tiles_opaque{}; // unexplained: GAM-24
+  std::array<std::uint8_t, kTileCount> tiles_opaque{};
   eos::model::Megacredits price{};
   std::uint8_t class_group{};
   std::uint8_t class_mask{};
@@ -163,7 +166,7 @@ struct FootprintCell {
 };
 
 [[nodiscard]] std::vector<FootprintCell> footprint(
-    const std::array<std::uint8_t, 16> &tiles,
+    const std::array<std::uint8_t, kTileCount> &tiles,
     const std::array<std::uint8_t, 4> &core_connection_bytes,
     Rotation rotation);
 
@@ -174,7 +177,7 @@ struct PlacedTile {
 };
 
 struct GridCell {
-  std::uint8_t station_byte{100}; // unexplained: GAM-24
+  std::uint8_t station_byte{constants::kEmptyGridCell};
   std::uint8_t state_byte{0};
   std::optional<PlacedTile> placed;
   [[nodiscard]] bool empty() const noexcept { return !placed; }
@@ -195,7 +198,7 @@ struct AnchoredModule {
   std::uint8_t crew{};
   std::uint8_t cargo_needed{};
   CargoKind cargo_kind{CargoKind::kGeneric};
-  std::array<std::uint8_t, 16> tiles_opaque{}; // unexplained: GAM-24
+  std::array<std::uint8_t, kTileCount> tiles_opaque{};
 };
 
 struct SupportTotal {

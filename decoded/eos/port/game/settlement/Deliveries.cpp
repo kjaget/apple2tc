@@ -46,9 +46,11 @@ void SettlementService::deliveries(SettlementState &state, eos::model::RandomSou
   // $64` with i = rand(10).
   constexpr int kTries = 100;
   for (int i = 0; i < kTries; ++i) {
-    const auto r = rng.next(20, "deliveries:news-record"); // unexplained: GAM-24
+    // turn.md 4.3 step 15: up to 100 tries of r = rand(20).
+    const auto r = rng.next(20, "deliveries:news-record");
     if (r < state.shuttle_flags.size() && state.shuttle_flags[r] != 0) {
-      const auto topic = rng.next(10, "deliveries:news-topic"); // unexplained: GAM-24
+      // turn.md 4.3 step 15: news 62 00 r rand(10).
+      const auto topic = rng.next(10, "deliveries:news-topic");
       (void)events::EventService::queue_news(
           state.news,
           events::kNewsShuttle,

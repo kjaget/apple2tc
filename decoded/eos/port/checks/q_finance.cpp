@@ -141,8 +141,8 @@ void check_probes_and_shuttles() {
   EOS_REQUIRE(controller.process(Command{make(true, true, true)}));
   const auto &game = controller.game();
   EOS_REQUIRE(q::probes(game).empty());
-  EOS_REQUIRE(q::probePrice(game).ticks() == 400);
-  const auto targets = q::launchTargets(game, 0);
+  EOS_REQUIRE(q::probePrice().ticks() == 400);
+  const auto targets = q::launchTargets(game);
   const q::LaunchTarget *moon = nullptr;
   for (const auto &target : targets) {
     EOS_REQUIRE(target.eta >= 1);

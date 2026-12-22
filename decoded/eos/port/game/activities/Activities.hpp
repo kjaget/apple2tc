@@ -11,7 +11,7 @@
 namespace eos::game::activities {
 
 inline constexpr std::size_t kProbeCapacity = constants::kProbeCapacity;
-inline constexpr std::size_t kMissionCapacity = 128; // unexplained: GAM-24
+inline constexpr std::size_t kMissionCapacity = constants::kFlightCapacity;
 inline constexpr std::uint8_t kFreeRecord = constants::kFreeRecord;
 inline constexpr std::uint32_t kProbePriceTicks = constants::kProbePriceTicks;
 inline constexpr std::size_t kCargoSlots = 8;

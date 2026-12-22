@@ -1,7 +1,6 @@
 // Station information above the grid (P11 T9; T24: advanced stations and Cargoliners).
 #include "StationPanel.hpp"
 
-#include <map>
 #include <string>
 
 #include "../../app/GameSession.hpp"
@@ -19,12 +18,9 @@ namespace {
 
 namespace q = eos::game::queries;
 
-std::string moduleNameOf(const game::Game &game, std::size_t player, std::size_t module) {
-  for (const auto &info : q::catalogue(game, player)) {
-    if (info.id == module)
-      return info.name;
-  }
-  return "Module " + std::to_string(module);
+std::string moduleLabel(const game::Game &game, std::size_t module) {
+  const auto name = q::moduleName(game, module);
+  return name.empty() ? "Module " + std::to_string(module) : name;
 }
 
 void tooltip(const std::string &reason) {
@@ -38,8 +34,8 @@ void drawProgress(const game::Game &game, const UiState &ui, const q::ClassInfo 
     if (line.needed == 0)
       continue;
     imgui::text(
-        "Delivered: " + moduleNameOf(game, ui.player, line.module) + " " +
-        std::to_string(line.delivered) + " of " + std::to_string(line.needed));
+        "Delivered: " + moduleLabel(game, line.module) + " " + std::to_string(line.delivered) +
+        " of " + std::to_string(line.needed));
   }
   if (info.ore)
     imgui::text("Ore: " + std::to_string(*info.ore));
@@ -79,9 +75,9 @@ void drawDeliver(const game::Game &game, UiState &ui, Intents &out, const q::Cla
   }
   imgui::text("Deliver to this station:");
   for (const auto &candidate : info.deliverable) {
-    const std::string label = moduleNameOf(game, ui.player, candidate.module) + "  " +
-        money(candidate.price) + " MCr, ready " + std::to_string(candidate.readyStock) +
-        "##deliver" + std::to_string(candidate.module);
+    const std::string label = moduleLabel(game, candidate.module) + "  " + money(candidate.price) +
+        " MCr, ready " + std::to_string(candidate.readyStock) + "##deliver" +
+        std::to_string(candidate.module);
     if (imgui::selectable(label, &candidate == chosen))
       ui.deliverModule = candidate.module;
   }
@@ -97,7 +93,7 @@ void drawDeliver(const game::Game &game, UiState &ui, Intents &out, const q::Cla
                 : "price " + money(chosen->price) + " MCr");
 
   // Move: an incomplete advanced station with nothing delivered changes place.
-  const auto targets = q::launchTargets(game, ui.player);
+  const auto targets = q::launchTargets(game);
   const q::LaunchTarget *spot = nullptr;
   for (const auto &target : targets) {
     if (target.planet == ui.movePlanet && target.body == ui.moveLocation)
@@ -149,9 +145,7 @@ void drawCargoliner(const game::Game &game, UiState &ui, Intents &out, const q::
     }
     return;
   }
-  std::map<std::size_t, std::string> planetNames;
-  for (const auto &target : q::launchTargets(game, ui.player))
-    planetNames[target.planet] = target.planetName;
+  const auto planetNames = q::planetNames(game);
   const q::FlightDestination *selected = nullptr;
   imgui::text("Destination");
   ImGui::BeginChild("##destinations", ImVec2(0.0f, 110.0f), ImGuiChildFlags_Borders);
@@ -162,10 +156,10 @@ void drawCargoliner(const game::Game &game, UiState &ui, Intents &out, const q::
       if (open)
         ImGui::TreePop();
       shown = destination.planet;
-      const auto found = planetNames.find(destination.planet);
       open = ImGui::TreeNodeEx(
-          ((found != planetNames.end() ? found->second
-                                       : "Planet " + std::to_string(destination.planet)) +
+          ((destination.planet < planetNames.size()
+                ? planetNames[destination.planet]
+                : "Planet " + std::to_string(destination.planet)) +
            "###destplanet" + std::to_string(destination.planet))
               .c_str(),
           ImGuiTreeNodeFlags_DefaultOpen);

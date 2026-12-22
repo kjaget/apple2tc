@@ -10,7 +10,7 @@
 // credit); counts are plain integers; rates are numerator/denominator.
 // Every value carries its evidence: a KB note (decoded/eos/kb/notes) and
 // section, or the generated record it is read from. A value without evidence
-// stays a literal at its use, marked "unexplained: <review row id>".
+// stays a literal at its use, marked "unexplained: <what is unknown>".
 namespace eos::game::constants {
 
 struct Rate {
@@ -50,6 +50,30 @@ inline constexpr std::uint8_t kFreeRecord = 0x64;
 // section 2.9 ("12x12 grid $F2A0, value $64 empty").
 inline constexpr std::uint8_t kEmptyGridCell = eos::model::Station::kEmptyCell;
 
+// Table sizes. Module types 0-39 (kb/notes/construction.md R3: op 37 lists 0-38,
+// 39 is the probe); 16 technologies (kb/notes/turn.md 4.3 step 5, "r AND 15");
+// planets 0-8, each with 14 body slots (kb/notes/data.md, planets); 4 players
+// (kb/notes/turn.md 4.1); the commerce tables cover module types 9-28
+// (kb/notes/turn.md section 3, research_count).
+inline constexpr std::size_t kPlayerCount = 4;
+inline constexpr std::size_t kModuleTypeCount = 40;
+inline constexpr std::size_t kTechnologyCount = 16;
+inline constexpr std::size_t kPlanetCount = 9;
+inline constexpr std::size_t kBodyCount = 14;
+inline constexpr std::size_t kCommerceTypeCount = 20;
+// 128 shuttle flight records (kb/notes/activities.md section 1, kind-5 records).
+inline constexpr std::size_t kFlightCapacity = 128;
+// The technology index of a module with no technology need (construction.md R3).
+inline constexpr std::uint8_t kNoTechnology = 0xFF;
+// The four connection sides of a tile, one bit each (construction.md R2, $D555).
+inline constexpr std::uint8_t kConnectionMask = 0x0F;
+// The cargo byte of the second and later tons of one load (kb/notes/activities.md
+// section 4 R8: "for mass slots ... the byte $28 is stored").
+inline constexpr std::uint8_t kContinuationCargo = 0x28;
+// winner_bits has 2 bits per player: 03 0C 30 C0 (kb/notes/turn.md section 3, $0012).
+inline constexpr unsigned kWinnerBitsPerPlayer = 2;
+inline constexpr std::uint8_t kWinnerMask = 0x03;
+
 // A player has 32 station slots; slot n of player p has station id 32 p + n.
 // Evidence: kb/notes/construction.md section 4 R1 ("$D004[player] = 0, 32, 64,
 // 96; the record loops use AND #$1F"), observed.
@@ -76,6 +100,9 @@ inline constexpr std::uint8_t kStationFuelMax = 20;
 // kb/notes/construction.md section 1 and R9 ("pointers $65+ adjusted by +-12
 // or +-1").
 inline constexpr std::size_t kStationGridSide = 12;
+// A cell value at or above this points to its anchor: $6E + anchor cell number
+// (construction.md section 1 and R2).
+inline constexpr std::uint8_t kPointerBase = 0x6E;
 
 // Advertising (op 68): 7 kinds, price (kind + 1) x 100 tenths (10.0 ... 70.0),
 // strength kind + 1; the buyer's byte +$38+player of the technology record

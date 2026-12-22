@@ -36,9 +36,9 @@ struct LaunchTarget {
 
 // Every non-empty body slot of every planet record (up to 14 per planet).
 // ETA: activities::probeQuarters.
-[[nodiscard]] std::vector<LaunchTarget> launchTargets(const Game &game, std::size_t player);
+[[nodiscard]] std::vector<LaunchTarget> launchTargets(const Game &game);
 
 // 40.0 (activities.md section 1, observed).
-[[nodiscard]] eos::model::Megacredits probePrice(const Game &game);
+[[nodiscard]] eos::model::Megacredits probePrice();
 
 } // namespace eos::game::queries
