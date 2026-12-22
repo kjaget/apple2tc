@@ -143,6 +143,13 @@ int main() {
     EOS_REQUIRE(orbit.size() == 1);
     EOS_REQUIRE(f.headless.drawn(std::string(orbit.front())));
 
+    // Case does not matter.
+    f.ui.encyclopediaSearch = "mARS";
+    f.frame();
+    EOS_REQUIRE(f.headless.drawn("Mars"));
+    EOS_REQUIRE(!f.headless.drawn("Earth"));
+    EOS_REQUIRE(f.headless.drawn(std::string(orbit.front())));
+
     f.ui.encyclopediaSearch = "Zzz";
     f.frame();
     EOS_REQUIRE(!f.headless.drawn("Mars"));

@@ -1,27 +1,28 @@
 #include "Megacredits.hpp"
 
-#include <sstream>
-
 namespace eos::model {
 
+namespace {
+
+// "1,234.5" for ticks of 0.1 mcr.
+std::string tickText(std::uint64_t ticks) {
+  std::string whole = std::to_string(ticks / 10);
+  for (std::size_t at = whole.size(); at > 3; at -= 3)
+    whole.insert(at - 3, ",");
+  return whole + "." + static_cast<char>('0' + ticks % 10);
+}
+
+} // namespace
+
 std::string Megacredits::format() const {
-  std::ostringstream stream;
-  stream << (ticks_ / 10U) << '.' << (ticks_ % 10U);
-  return stream.str();
+  return tickText(ticks_);
 }
 
 std::string MegacreditDelta::format() const {
-  std::ostringstream stream;
-  std::uint64_t magnitude;
-  if (ticks_ < 0) {
-    stream << '-';
-    magnitude =
-        static_cast<std::uint64_t>(-(ticks_ + 1)) + 1U;
-  } else {
-    magnitude = static_cast<std::uint64_t>(ticks_);
+  if (ticks_ >= 0) {
+    return tickText(static_cast<std::uint64_t>(ticks_));
   }
-  stream << (magnitude / 10) << '.' << (magnitude % 10);
-  return stream.str();
+  return "-" + tickText(static_cast<std::uint64_t>(-(ticks_ + 1)) + 1U);
 }
 
 }  // namespace eos::model

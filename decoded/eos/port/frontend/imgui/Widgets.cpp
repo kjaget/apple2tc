@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <stdexcept>
 
+#include "../../model/Megacredits.hpp"
 #include "imgui_internal.h"
 
 namespace eos::imgui {
@@ -204,18 +205,7 @@ void markTableRow(const std::string &label, bool marked) {
 }
 
 std::string formatMoney(std::int64_t ticks) {
-  const bool neg = ticks < 0;
-  const std::uint64_t m =
-      neg ? static_cast<std::uint64_t>(-(ticks + 1)) + 1U : static_cast<std::uint64_t>(ticks);
-  char buf[32];
-  std::snprintf(
-      buf,
-      sizeof buf,
-      "%s%llu.%llu",
-      neg ? "-" : "",
-      static_cast<unsigned long long>(m / 10),
-      static_cast<unsigned long long>(m % 10));
-  return buf;
+  return eos::model::MegacreditDelta::from_ticks(ticks).format();
 }
 
 bool parseMoney(const std::string &s, std::int64_t &ticks) {
@@ -230,7 +220,10 @@ bool parseMoney(const std::string &s, std::int64_t &ticks) {
   }
   std::int64_t whole = 0;
   std::size_t digits = 0;
-  for (; i < s.size() && s[i] >= '0' && s[i] <= '9'; ++i, ++digits) {
+  for (; i < s.size() && ((s[i] >= '0' && s[i] <= '9') || (s[i] == ',' && digits > 0)); ++i) {
+    if (s[i] == ',')
+      continue; // the thousands separators formatMoney writes
+    ++digits;
     if (whole > 100000000000LL) {
       return false;
     }

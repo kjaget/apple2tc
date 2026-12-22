@@ -17,6 +17,7 @@
 #include "../Intents.hpp"
 #include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
+#include "ActivityPanel.hpp"
 #include "imgui.h"
 
 namespace eos::frontend {
@@ -27,23 +28,6 @@ namespace q = eos::game::queries;
 
 // The per-player activity levels, one list per player in standing order.
 using Levels = std::vector<std::vector<q::ActivityInfo>>;
-
-// Design colours of the letter cells (P11 3.6: letters A-D, E and above in D's colour).
-ImU32 levelColour(char letter) {
-  switch (letter) {
-  case 'A':
-    return IM_COL32(60, 80, 110, 255);
-  case 'B':
-    return IM_COL32(40, 120, 120, 255);
-  case 'C':
-    return IM_COL32(60, 130, 70, 255);
-  default:
-    break;
-  }
-  if (letter >= 'D')
-    return IM_COL32(150, 120, 30, 255); // D, and E and above in D's colour
-  return IM_COL32(80, 80, 80, 255);
-}
 
 // Design colours of the four players (P11 3.6 colour names).
 ImU32 playerColour(game::PlayerColor colour) {
@@ -58,11 +42,6 @@ ImU32 playerColour(game::PlayerColor colour) {
     return IM_COL32(70, 210, 220, 255);
   }
   return IM_COL32(200, 200, 200, 255);
-}
-
-// The letter as stored and its progress inside the level: "B 37".
-std::string levelText(const q::ActivityInfo &a) {
-  return std::string(1, a.levelLetter) + " " + std::to_string(a.levelProgress);
 }
 
 // Part 1: the 16 activities as rows, one column per player. The header row holds the player
@@ -169,7 +148,6 @@ void drawRanking(std::vector<q::Standing> rows) {
 
 // The F6 page: part 1 the activity levels, part 2 the mission and the ranking.
 void drawPage(const game::Game &game, const std::vector<q::Standing> &rows) {
-  const ImGuiIO &io = ImGui::GetIO();
   imgui::beginPage("##standings");
 
   Levels levels;

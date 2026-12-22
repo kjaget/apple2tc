@@ -3,7 +3,6 @@
 #include "Commerce.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -14,13 +13,12 @@
 #include "../../game/queries/Activities.hpp"
 #include "../../game/queries/Advertising.hpp"
 #include "../../game/queries/Commerce.hpp"
-#include "../../game/queries/Modules.hpp"
 #include "../../game/queries/TopBar.hpp"
 #include "../Format.hpp"
 #include "../Intents.hpp"
 #include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
-#include "ActivityFocus.hpp"
+#include "ActivityPanel.hpp"
 #include "imgui.h"
 
 namespace eos::frontend {
@@ -28,11 +26,6 @@ namespace eos::frontend {
 namespace {
 
 namespace q = eos::game::queries;
-
-// The table is left of the activity detail; the activity grid is below both.
-constexpr float kTableWidth = 960.0f;
-// Room kept under the table for the activity grid (4 rows) and its caption.
-constexpr float kGridReserve = 240.0f;
 
 // The Charging buttons. One tick is 0.1 mcr, so 1.0 mcr is 10 ticks.
 struct ChargeStep {
@@ -113,119 +106,62 @@ void drawCommerceTable(
     Intents &out,
     const std::vector<q::CommerceRow> &rows,
     bool playerTurn,
-    float height,
     const ActivityFocus &focus) {
-  constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_Borders |
-      ImGuiTableFlags_RowBg | ImGuiTableFlags_NoSavedSettings;
-  if (!ImGui::BeginTable("##commerceTable", 11, kFlags, ImVec2(kTableWidth, height)))
-    return;
-  ImGui::TableSetupScrollFreeze(0, 1);
-  // The Module column is as wide as the longest module name (plus cell padding).
-  float nameWidth = ImGui::CalcTextSize("Module").x;
-  for (const auto &row : rows)
-    nameWidth = std::max(nameWidth, ImGui::CalcTextSize(row.name.c_str()).x);
-  ImGui::TableSetupColumn(
-      "Module", ImGuiTableColumnFlags_WidthFixed, nameWidth + 2.0f * ImGui::GetStyle().CellPadding.x + 4.0f);
-  ImGui::TableSetupColumn("In Commerce");
-  ImGui::TableSetupColumn("% Use (last qtr)");
-  ImGui::TableSetupColumn("Price");
-  ImGui::TableSetupColumn("Charging", ImGuiTableColumnFlags_WidthFixed, 240.0f);
-  ImGui::TableSetupColumn("Charged (last qtr)");
-  ImGui::TableSetupColumn("To Operate");
-  ImGui::TableSetupColumn("Total Op");
-  ImGui::TableSetupColumn("Expect");
-  ImGui::TableSetupColumn("Receive");
-  ImGui::TableSetupColumn("Profit");
-  ImGui::TableHeadersRow();
-
-  // Rows out of view are not submitted.
-  ImGuiListClipper clipper;
-  clipper.Begin(static_cast<int>(rows.size()));
-  while (clipper.Step()) {
-    for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
-      const auto &row = rows[static_cast<std::size_t>(i)];
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      ImGui::PushID(static_cast<int>(row.id));
-      if (imgui::selectable(row.name, focus.hasModule(row.id)))
-        clickModule(ui, row.id);
-      ImGui::PopID();
-      ImGui::TableSetColumnIndex(1);
-      ImGui::TextUnformatted(std::to_string(row.count).c_str());
-      ImGui::TableSetColumnIndex(2);
-      if (row.usePercent)
-        ImGui::TextUnformatted((std::to_string(*row.usePercent) + "%").c_str());
-      else
-        imgui::notPorted("");
-      ImGui::TableSetColumnIndex(3);
-      imgui::text(money(row.charge));
-      ImGui::TableSetColumnIndex(4);
-      drawCharging(ui.player, row, playerTurn, out);
-      ImGui::TableSetColumnIndex(5);
-      ImGui::TextUnformatted(money(row.chargedLast).c_str());
-      ImGui::TableSetColumnIndex(6);
-      ImGui::TextUnformatted(money(row.opCostEach).c_str());
-      ImGui::TableSetColumnIndex(7);
-      ImGui::TextUnformatted(money(row.totalOp).c_str());
-      ImGui::TableSetColumnIndex(8);
-      optionalMoney(row.expect);
-      ImGui::TableSetColumnIndex(9);
-      optionalMoney(row.receive);
-      ImGui::TableSetColumnIndex(10);
-      if (row.profit)
-        ImGui::TextUnformatted(delta(*row.profit).c_str());
-      else
-        imgui::notPorted("");
-      imgui::markTableRow(row.name, focus.hasModule(row.id));
-    }
-  }
-  ImGui::EndTable();
-}
-
-void drawActivityGrid(
-    const std::vector<q::ActivityInfo> &activities, UiState &ui, const ActivityFocus &focus) {
-  std::array<imgui::MatrixCell, 16> cells{};
-  for (std::size_t i = 0; i < activities.size() && i < cells.size(); ++i) {
-    const auto &a = activities[i];
-    cells[i].name = a.name;
-    cells[i].value =
-        tenthsText(static_cast<std::int64_t>(a.demand), false) + "  " + tenthsText(a.change, true);
-    cells[i].colour = bucketColour(a.bucket);
-    cells[i].highlight = focus.hasActivity(i);
-  }
-  const int clicked = imgui::matrix4x4(cells, static_cast<int>(ui.activity));
-  if (clicked >= 0 && static_cast<std::size_t>(clicked) < activities.size())
-    clickActivity(ui, static_cast<std::size_t>(clicked));
+  const auto setupColumns = [] {
+    ImGui::TableSetupColumn("In Commerce");
+    ImGui::TableSetupColumn("% Use (last qtr)");
+    ImGui::TableSetupColumn("Price");
+    ImGui::TableSetupColumn("Charging", ImGuiTableColumnFlags_WidthFixed, 240.0f);
+    ImGui::TableSetupColumn("Charged (last qtr)");
+    ImGui::TableSetupColumn("To Operate");
+    ImGui::TableSetupColumn("Total Op");
+    ImGui::TableSetupColumn("Expect");
+    ImGui::TableSetupColumn("Receive");
+    ImGui::TableSetupColumn("Profit");
+  };
+  const auto drawCells = [&](const q::CommerceRow &row) {
+    ImGui::TableSetColumnIndex(1);
+    ImGui::TextUnformatted(std::to_string(row.count).c_str());
+    ImGui::TableSetColumnIndex(2);
+    if (row.usePercent)
+      ImGui::TextUnformatted((std::to_string(*row.usePercent) + "%").c_str());
+    else
+      imgui::notPorted("");
+    ImGui::TableSetColumnIndex(3);
+    imgui::text(money(row.charge));
+    ImGui::TableSetColumnIndex(4);
+    drawCharging(ui.player, row, playerTurn, out);
+    ImGui::TableSetColumnIndex(5);
+    ImGui::TextUnformatted(money(row.chargedLast).c_str());
+    ImGui::TableSetColumnIndex(6);
+    ImGui::TextUnformatted(money(row.opCostEach).c_str());
+    ImGui::TableSetColumnIndex(7);
+    ImGui::TextUnformatted(money(row.totalOp).c_str());
+    ImGui::TableSetColumnIndex(8);
+    optionalMoney(row.expect);
+    ImGui::TableSetColumnIndex(9);
+    optionalMoney(row.receive);
+    ImGui::TableSetColumnIndex(10);
+    if (row.profit)
+      ImGui::TextUnformatted(delta(*row.profit).c_str());
+    else
+      imgui::notPorted("");
+  };
+  drawModuleTable("##commerceTable", 11, ui, rows, focus, setupColumns, drawCells);
 }
 
 // The detail of the selected activity and, when Ads are on, the Advertise panel.
-void drawActivityDetail(
+void drawCommerceDetail(
     const game::Game &game,
     UiState &ui,
     Intents &out,
     const std::vector<q::ActivityInfo> &activities) {
-  if (activities.empty())
+  const auto *shown = drawActivityDetail(game, ui, activities, [](const q::ActivityInfo &a) {
+    imgui::valueRow("Demand", tenthsText(static_cast<std::int64_t>(a.demand), false));
+    imgui::valueRow("Index", tenthsText(a.change, true));
+  });
+  if (!shown)
     return;
-  if (ui.activity >= activities.size())
-    ui.activity = 0;
-  const auto &a = activities[ui.activity];
-  imgui::text(a.name);
-  imgui::valueRow("Demand", tenthsText(static_cast<std::int64_t>(a.demand), false));
-  imgui::valueRow("Index", tenthsText(a.change, true));
-
-  const auto modules = q::catalogue(game, ui.player);
-  std::string names;
-  for (const auto id : a.modules) {
-    const auto found =
-        std::find_if(modules.begin(), modules.end(), [&](const auto &m) { return m.id == id; });
-    if (found == modules.end())
-      continue;
-    if (!names.empty())
-      names += ", ";
-    names += found->name;
-  }
-  imgui::text("Modules In Activity");
-  imgui::text(names.empty() ? std::string("--") : names);
 
   const auto offers = q::adOffers(game, ui.player);
   if (!offers.enabled)
@@ -248,7 +184,6 @@ void drawActivityDetail(
 } // namespace
 
 void drawCommerce(const game::Game &game, UiState &ui, Intents &out) {
-  const ImGuiIO &io = ImGui::GetIO();
   const auto rows = q::commerceRows(game, ui.player);
   const auto activities = q::activities(game, ui.player);
   const bool playerTurn = q::topBar(game, ui.player).phase == game::Phase::kPlayerTurn;
@@ -260,18 +195,21 @@ void drawCommerce(const game::Game &game, UiState &ui, Intents &out) {
     inCommerce += row.count;
   const ActivityFocus focus = makeActivityFocus(game, ui, activities);
   imgui::text(modulesInHeading("Commerce", inCommerce));
-  const float tableHeight = std::max(120.0f, ImGui::GetContentRegionAvail().y - kGridReserve);
   ImGui::BeginGroup();
-  drawCommerceTable(ui, out, rows, playerTurn, tableHeight, focus);
+  drawCommerceTable(ui, out, rows, playerTurn, focus);
   ImGui::EndGroup();
   ImGui::SameLine(0.0f, 24.0f);
   ImGui::BeginGroup();
-  drawActivityDetail(game, ui, out, activities);
+  drawCommerceDetail(game, ui, out, activities);
   ImGui::EndGroup();
 
   ImGui::Separator();
   imgui::text("Activities");
-  drawActivityGrid(activities, ui, focus);
+  drawActivityGrid(ui, activities, focus, [](const q::ActivityInfo &a, imgui::MatrixCell &cell) {
+    cell.value =
+        tenthsText(static_cast<std::int64_t>(a.demand), false) + "  " + tenthsText(a.change, true);
+    cell.colour = bucketColour(a.bucket);
+  });
   clearFocusOnEmptyClick(ui);
   imgui::endPage();
 }

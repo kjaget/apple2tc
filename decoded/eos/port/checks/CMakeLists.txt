@@ -35,6 +35,10 @@ foreach(src ${EOS_Q_CHECKS})
   target_link_libraries(eos-${name} PRIVATE eos-port-core)
 endforeach()
 
+# q_session and q_winner drive the front end state (frontend/UiState.cpp).
+target_link_libraries(eos-q_session PRIVATE eos-frontend)
+target_link_libraries(eos-q_winner PRIVATE eos-frontend)
+
 # q_shuttle_schedule imports the original's RAM.
 target_sources(eos-q_shuttle_schedule PRIVATE replay/OriginalState.cpp)
 target_include_directories(eos-q_shuttle_schedule PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)

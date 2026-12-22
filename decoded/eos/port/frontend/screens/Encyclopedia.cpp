@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdio>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -18,6 +17,7 @@
 #include "../Format.hpp"
 #include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
+#include "ActivityPanel.hpp"
 #include "imgui.h"
 
 namespace eos::frontend {
@@ -161,18 +161,7 @@ void drawActivity(const game::Game &game, std::size_t player, const q::ActivityI
   imgui::text("Activity Library");
   drawLines(q::libraryText("activity", activity.index));
   imgui::text("Modules In Activity");
-  const auto modules = q::catalogue(game, player);
-  std::string names;
-  for (const auto id : activity.modules) {
-    const auto found =
-        std::find_if(modules.begin(), modules.end(), [&](const auto &m) { return m.id == id; });
-    if (found == modules.end())
-      continue;
-    if (!names.empty())
-      names += ", ";
-    names += found->name;
-  }
-  imgui::wrappedText(names.empty() ? std::string("--") : names);
+  imgui::wrappedText(moduleNames(game, player, activity));
 }
 
 // The profile and the briefing of a mission record.
@@ -184,13 +173,15 @@ void drawMission(std::size_t mission) {
   drawLines(q::missionBriefing(mission));
 }
 
-// The indices of the entries whose name contains the search text (all when it is empty).
+// The indices of the entries whose name passes the search (all when it is empty): case
+// does not matter and "-word" excludes (ImGuiTextFilter).
 std::vector<std::size_t> visibleEntries(
     const std::vector<std::string> &names,
     const std::string &search) {
+  const ImGuiTextFilter filter(search.c_str());
   std::vector<std::size_t> visible;
   for (std::size_t i = 0; i < names.size(); ++i) {
-    if (search.empty() || names[i].find(search) != std::string::npos)
+    if (filter.PassFilter(names[i].c_str()))
       visible.push_back(i);
   }
   return visible;
@@ -255,11 +246,10 @@ void drawEncyclopedia(const game::Game &game, UiState &ui) {
   const Lists lists = readLists(game, ui.player);
 
   // The search field edits a copy of the text; the state keeps the text between frames.
-  char search[128] = {};
-  std::snprintf(search, sizeof search, "%s", ui.encyclopediaSearch.c_str());
+  ImGuiTextFilter filter(ui.encyclopediaSearch.c_str());
   ImGui::SetNextItemWidth(300.0f);
-  if (ImGui::InputText("Search##encyclopedia", search, sizeof search))
-    ui.encyclopediaSearch = search;
+  if (filter.Draw("Search##encyclopedia"))
+    ui.encyclopediaSearch = filter.InputBuf;
 
   ImGui::BeginChild("##topics", ImVec2(200.0f, -kFooterReserve), ImGuiChildFlags_Borders);
   for (std::size_t t = 0; t < kTopicCount; ++t) {

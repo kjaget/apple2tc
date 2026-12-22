@@ -17,29 +17,14 @@ inline std::string modulesInHeading(const std::string &activity, std::size_t cou
   return "Modules in " + activity + ": " + std::to_string(count);
 }
 
-namespace detail {
-
-// "1,234.5" for ticks of 0.1 mcr.
-inline std::string tickText(std::uint64_t ticks) {
-  std::string whole = std::to_string(ticks / 10);
-  for (std::size_t at = whole.size(); at > 3; at -= 3)
-    whole.insert(at - 3, ",");
-  return whole + "." + static_cast<char>('0' + ticks % 10);
-}
-
-} // namespace detail
-
-// 1 tick = 0.1 mcr: "1,234.5".
+// 1 tick = 0.1 mcr: "1,234.5". The one money formatter is Megacredits::format.
 [[nodiscard]] inline std::string money(eos::model::Megacredits value) {
-  return detail::tickText(value.ticks());
+  return value.format();
 }
 
 // "+12.0", "-3.5", "+0.0".
 [[nodiscard]] inline std::string delta(eos::model::MegacreditDelta value) {
-  const auto ticks = value.ticks();
-  const std::uint64_t magnitude =
-      ticks < 0 ? static_cast<std::uint64_t>(-(ticks + 1)) + 1 : static_cast<std::uint64_t>(ticks);
-  return std::string(ticks < 0 ? "-" : "+") + detail::tickText(magnitude);
+  return (value.ticks() < 0 ? "" : "+") + value.format();
 }
 
 // "Spring 1996".
