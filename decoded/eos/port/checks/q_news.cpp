@@ -431,7 +431,7 @@ void check_sentences() {
   for (std::size_t i = 0; i < items.size(); ++i) {
     const auto text = joined(pages[i].lines);
     if (text != items[i].second) {
-      std::cerr << "item " << i + 1 << ":\n got \"" << text << "\"\n want \"" << items[i].second
+      std::cerr << "item " << i + 1 << ":\n  got  \"" << text << "\"\n  want \"" << items[i].second
                 << "\"\n";
       EOS_REQUIRE(false);
     }
@@ -447,7 +447,7 @@ void check_sentences() {
   EOS_REQUIRE(pages[18].topic == "Topic : Disasters");
   std::cout << pages[0].quarter << " / " << pages[0].from << " / " << pages[0].topic << '\n';
   for (std::size_t i = 0; i < pages.size(); ++i)
-    std::cout << " " << i + 1 << ": " << joined(pages[i].lines) << '\n';
+    std::cout << "  " << i + 1 << ": " << joined(pages[i].lines) << '\n';
 
   // The header names the quarter after the increment: quarter 2 is "Summer 1996", quarter
   // 4 "Winter 1997" (1996 + (q >> 2)).
