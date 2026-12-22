@@ -164,33 +164,24 @@ GameState game_state_from_record(std::size_t mission_index) {
   }
   const auto &source = eos::data::kGameStates[mission_index];
   GameState state;
+  // The mission goals are the big-endian u16 at +$3A and +$3C of the record.
   state.mission = {
       decode_name(source.mission.name),
       source.mission.const_07d0,
       source.mission.const_15,
-      source.mission.target_opaque,
       source.mission.flags_1a,
-      source.mission.pad_1c,
       source.mission.value_20,
-      source.mission.pad_30,
       source.mission.flag_31,
-      source.mission.pad_32,
       source.mission.quarters,
-      source.mission.pad_3a,
-      source.mission.text_40,
-      source.mission.pad_cc};
+      eos::model::detail::read_be16(source.mission.pad_3a, 0),
+      eos::model::detail::read_be16(source.mission.pad_3a, 2)};
   for (std::size_t i = 0; i < state.planets.size(); ++i) {
     const auto &planet = source.planets[i];
     state.planets[i] = {
         static_cast<eos::model::PlanetId>(i),
         decode_name(planet.name),
-        planet.pad_12,
         planet.index_13,
-        planet.pad_14,
-        planet.byte_17,
-        planet.pad_18,
         planet.value_20,
-        planet.pad_30,
         planet.locations,
         decode_sites(planet.map_opaque)};
   }
@@ -199,16 +190,21 @@ GameState game_state_from_record(std::size_t mission_index) {
     state.module_definitions[i] = {
         eos::model::ModuleDefinitionId(static_cast<std::uint8_t>(i)),
         decode_name(module.name),
-        module.crew, module.life, module.galley_gym, module.power, module.mass,
-        module.cargo_needed, module.tech_index, module.tech_letter,
-        module.tech_number, module.pad_1b,
+        module.crew,
+        module.life,
+        module.galley_gym,
+        module.power,
+        module.mass,
+        module.cargo_needed,
+        module.tech_index,
+        module.tech_letter,
+        module.tech_number,
         eos::model::Megacredits::from_ticks_unchecked(module.cost_ticks),
         eos::model::Megacredits::from_ticks_unchecked(module.op_cost_ticks),
-        eos::model::Megacredits::from_ticks_unchecked(
-            module.op_cost_copy_ticks),
-        eos::model::Megacredits::from_ticks_unchecked(
-            module.base_charge_ticks),
-        module.opaque_2c, module.tiles_opaque};
+        eos::model::Megacredits::from_ticks_unchecked(module.op_cost_copy_ticks),
+        eos::model::Megacredits::from_ticks_unchecked(module.base_charge_ticks),
+        module.opaque_2c,
+        module.tiles_opaque};
   }
   for (std::size_t i = 0; i < state.technologies.size(); ++i) {
     const auto &technology = source.technologies[i];

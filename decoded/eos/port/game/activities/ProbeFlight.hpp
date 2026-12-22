@@ -23,8 +23,7 @@ template <std::size_t N>
     std::size_t planet) {
   constexpr std::size_t kLaunchWorld = 2; // Earth
   const int difference = std::abs(
-      static_cast<int>(planets[planet].index_opaque) -
-      static_cast<int>(planets[kLaunchWorld].index_opaque));
+      static_cast<int>(planets[planet].orbit) - static_cast<int>(planets[kLaunchWorld].orbit));
   return static_cast<std::uint8_t>(std::clamp(difference, 1, 255));
 }
 

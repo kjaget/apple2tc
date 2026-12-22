@@ -28,8 +28,8 @@ construction::ModulePlan commands::planFor(const GameState &state, std::size_t i
   plan.power = definition.power;
   plan.crew = definition.crew;
   plan.cargo_needed = definition.cargo_needed;
-  plan.core_connection_bytes = definition.opaque_2c;
-  plan.tiles_opaque = definition.tiles_opaque;
+  plan.core_connection_bytes = definition.connections;
+  plan.tiles = definition.tiles;
   plan.price = definition.purchase_price;
   return plan;
 }

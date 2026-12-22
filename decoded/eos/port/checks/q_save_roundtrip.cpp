@@ -42,25 +42,18 @@ void compare(const GameState &a, const GameState &b) {
   SAME(mission.name.bytes);
   SAME(mission.const_07d0);
   SAME(mission.const_15);
-  SAME(mission.target_opaque);
   SAME(mission.flags);
-  SAME(mission.pad_1c);
   SAME(mission.value_20);
-  SAME(mission.pad_30);
   SAME(mission.flag_31);
-  SAME(mission.pad_32);
   SAME(mission.quarter_limit);
-  SAME(mission.pad_3a);
-  SAME(mission.text_opaque);
-  SAME(mission.pad_cc);
+  SAME(mission.goal_a);
+  SAME(mission.goal_b);
   for (std::size_t i = 0; i < a.planets.size(); ++i) {
     prefix = "planets[" + std::to_string(i) + "].";
     const auto &x = a.planets[i];
     const auto &y = b.planets[i];
-    if (x.id != y.id || x.name.bytes != y.name.bytes || x.pad_12 != y.pad_12 ||
-        x.index_opaque != y.index_opaque || x.pad_14 != y.pad_14 ||
-        x.byte_opaque != y.byte_opaque || x.pad_18 != y.pad_18 || x.value_20 != y.value_20 ||
-        x.pad_30 != y.pad_30 || x.locations != y.locations)
+    if (x.id != y.id || x.name.bytes != y.name.bytes || x.orbit != y.orbit ||
+        x.value_20 != y.value_20 || x.locations != y.locations)
       differ(prefix + "record");
     for (std::size_t l = 0; l < x.sites.size(); ++l) {
       const auto &s = x.sites[l];
@@ -86,15 +79,15 @@ void compare(const GameState &a, const GameState &b) {
         x.cargo_needed != y.cargo_needed ||
         x.prerequisite_technology != y.prerequisite_technology ||
         x.prerequisite_letter != y.prerequisite_letter ||
-        x.prerequisite_number != y.prerequisite_number || x.pad_1b != y.pad_1b ||
-        x.opaque_2c != y.opaque_2c || x.tiles_opaque != y.tiles_opaque)
+        x.prerequisite_number != y.prerequisite_number || x.connections != y.connections ||
+        x.tiles != y.tiles)
       differ(prefix + "record");
     if (x.purchase_price != y.purchase_price)
       differ(prefix + "purchase_price");
     if (x.operating_cost != y.operating_cost)
       differ(prefix + "operating_cost");
-    if (x.operating_cost_copy != y.operating_cost_copy)
-      differ(prefix + "operating_cost_copy");
+    if (x.operating_cost_last != y.operating_cost_last)
+      differ(prefix + "operating_cost_last");
     if (x.base_charge != y.base_charge)
       differ(prefix + "base_charge");
   }

@@ -134,7 +134,7 @@ struct ModulePlan {
   std::uint8_t crew{};
   std::uint8_t cargo_needed{};
   std::array<std::uint8_t, 4> core_connection_bytes{};
-  std::array<std::uint8_t, kTileCount> tiles_opaque{};
+  std::array<std::uint8_t, kTileCount> tiles{};
   eos::model::Megacredits price{};
   std::uint8_t class_group{};
   std::uint8_t class_mask{};
@@ -198,7 +198,7 @@ struct AnchoredModule {
   std::uint8_t crew{};
   std::uint8_t cargo_needed{};
   CargoKind cargo_kind{CargoKind::kGeneric};
-  std::array<std::uint8_t, kTileCount> tiles_opaque{};
+  std::array<std::uint8_t, kTileCount> tiles{};
 };
 
 struct SupportTotal {

@@ -295,8 +295,8 @@ void check_cargoliner() {
   EOS_REQUIRE(!info->cargoliner->arrival);
 
   const auto &planets = controller.game().state().planets;
-  const int earth = planets[2].index_opaque;
-  const int mars = planets[3].index_opaque;
+  const int earth = planets[2].orbit;
+  const int mars = planets[3].orbit;
   std::uint8_t mars_body = 0;
   while (queries::bodyName(planets[3], mars_body).empty())
     ++mars_body;
@@ -358,8 +358,8 @@ void check_explorer() {
     state.stations[0].complete = true;
   });
   const auto &planets = controller.game().state().planets;
-  const int jupiter = planets[4].index_opaque;
-  const int earth = planets[2].index_opaque;
+  const int jupiter = planets[4].orbit;
+  const int earth = planets[2].orbit;
   std::uint8_t body = 0;
   while (queries::bodyName(planets[4], body).empty())
     ++body;

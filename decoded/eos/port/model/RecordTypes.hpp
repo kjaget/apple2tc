@@ -76,24 +76,10 @@ template <typename Bytes>
 }
 
 template <typename Bytes>
-constexpr void write_be16(Bytes &bytes, std::size_t offset, std::uint16_t value) noexcept {
-  bytes[offset] = static_cast<std::uint8_t>(value >> 8U);
-  bytes[offset + 1] = static_cast<std::uint8_t>(value);
-}
-
-template <typename Bytes>
 [[nodiscard]] constexpr std::uint32_t read_be32(const Bytes &bytes, std::size_t offset) noexcept {
   return (static_cast<std::uint32_t>(bytes[offset]) << 24U) |
       (static_cast<std::uint32_t>(bytes[offset + 1]) << 16U) |
       (static_cast<std::uint32_t>(bytes[offset + 2]) << 8U) | bytes[offset + 3];
-}
-
-template <typename Bytes>
-constexpr void write_be32(Bytes &bytes, std::size_t offset, std::uint32_t value) noexcept {
-  bytes[offset] = static_cast<std::uint8_t>(value >> 24U);
-  bytes[offset + 1] = static_cast<std::uint8_t>(value >> 16U);
-  bytes[offset + 2] = static_cast<std::uint8_t>(value >> 8U);
-  bytes[offset + 3] = static_cast<std::uint8_t>(value);
 }
 
 } // namespace detail
@@ -107,35 +93,16 @@ struct Mission {
   NameRecord<18> name;
   std::uint16_t const_07d0{};
   std::uint32_t const_15{};
-  std::array<std::uint8_t, 2> target_opaque{};
   std::uint16_t flags{};
-  std::array<std::uint8_t, 4> pad_1c{};
   std::array<std::uint32_t, 4> value_20{};
-  std::array<std::uint8_t, 1> pad_30{};
   std::uint8_t flag_31{};
-  std::array<std::uint8_t, 7> pad_32{};
   std::uint8_t quarter_limit{};
-  // Bytes 0-1 are goal_a and 2-3 goal_b (big-endian u16, see the accessors);
-  // bytes 4-5 have no KB row and stay opaque (kb/notes/port-gaps.md).
-  std::array<std::uint8_t, 6> pad_3a{};
-  std::array<std::uint8_t, 140> text_opaque{};
-  std::array<std::uint8_t, 308> pad_cc{};
-
-  // Mission goal thresholds: header u16 at $3A and $3C, big-endian. A player counts
-  // for the winner only when its tech points >= goal_a and mission points >= goal_b.
-  // Evidence: kb/notes/setup.md section 3 rows mission_goal_a ($403A), mission_goal_b
-  // ($403C) and section 4 R5.
-  static constexpr std::size_t kGoalAOffset = 0;
-  static constexpr std::size_t kGoalBOffset = 2;
-  [[nodiscard]] std::uint16_t goal_a() const noexcept {
-    return detail::read_be16(pad_3a, kGoalAOffset);
-  }
-  [[nodiscard]] std::uint16_t goal_b() const noexcept {
-    return detail::read_be16(pad_3a, kGoalBOffset);
-  }
-  void set_goal_a(std::uint16_t value) noexcept {
-    detail::write_be16(pad_3a, kGoalAOffset, value);
-  }
+  // Mission goal thresholds: header u16 at $3A and $3C. A player counts for the winner
+  // only when its tech points >= goal_a and mission points >= goal_b. Evidence:
+  // kb/notes/setup.md section 3 rows mission_goal_a ($403A), mission_goal_b ($403C) and
+  // section 4 R5.
+  std::uint16_t goal_a{};
+  std::uint16_t goal_b{};
 };
 
 // One of the three station entries of a location (mission points). Evidence:
@@ -161,13 +128,8 @@ static_assert(sizeof(SiteEntries) == 22);
 struct Planet {
   PlanetId id;
   NameRecord<18> name;
-  std::array<std::uint8_t, 1> pad_12{};
-  std::uint8_t index_opaque{};
-  std::array<std::uint8_t, 3> pad_14{};
-  std::int8_t byte_opaque{};
-  std::array<std::uint8_t, 8> pad_18{};
+  std::uint8_t orbit{}; // +$13 (kb/structs.tsv planet index_13)
   std::array<std::uint32_t, 4> value_20{};
-  std::array<std::uint8_t, 16> pad_30{};
   std::array<std::uint8_t, 140> locations;
   std::array<SiteEntries, 14> sites{}; // one per name in `locations`
 };
@@ -184,13 +146,13 @@ struct ModuleDefinition {
   std::uint8_t prerequisite_technology{0xFF};
   std::uint8_t prerequisite_letter{};
   std::uint8_t prerequisite_number{};
-  std::array<std::uint8_t, 1> pad_1b{};
   Megacredits purchase_price{};
   Megacredits operating_cost{};
-  Megacredits operating_cost_copy{};
+  Megacredits operating_cost_last{}; // +$24, op_cost of last quarter (turn.md 4.3 step 13)
   Megacredits base_charge{};
-  std::array<std::uint8_t, 4> opaque_2c{};
-  std::array<std::uint8_t, 16> tiles_opaque{};
+  // +$2C..+$2F: the connection sides of the 2x2 core tiles (construction.md R2).
+  std::array<std::uint8_t, 4> connections{};
+  std::array<std::uint8_t, 16> tiles{}; // +$30, the 4x4 tile block, $1E = none
 };
 
 // Technology record. Evidence: kb/structs.tsv rows of `technology`; kb/notes/activities.md

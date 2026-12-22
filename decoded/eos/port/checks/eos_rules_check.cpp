@@ -95,9 +95,9 @@ construction::ModulePlan module_plan(std::uint32_t price,
   construction::ModulePlan plan;
   plan.id = 1;
   plan.price = money(price);
-  plan.tiles_opaque.fill(construction::kEmptyTile);
-  plan.tiles_opaque[0] = 0;
-  plan.tiles_opaque[1] = 1;
+  plan.tiles.fill(construction::kEmptyTile);
+  plan.tiles[0] = 0;
+  plan.tiles[1] = 1;
   plan.core_connection_bytes[0] = static_cast<std::uint8_t>(connections);
   plan.core_connection_bytes[1] = static_cast<std::uint8_t>(connections);
   return plan;

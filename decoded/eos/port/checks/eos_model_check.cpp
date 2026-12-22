@@ -250,7 +250,7 @@ void version2_blob_check() {
   state.players[1].charge[4] = Megacredits::from_ticks_unchecked(77);
   state.technologies[0].level_letter[1] = 'C';
   state.technologies[0].level_progress[1] = 7;
-  state.mission.set_goal_a(0xA0A1); // a definition: not saved
+  state.mission.goal_a = 0xA0A1; // a definition: not saved
   const auto saved = eos::state::save(state);
   // Save major 4 (T19a): the ad bytes and station permits are now written. Major 5: the
   // station grids use the original footprint turn and connection sides.
@@ -279,7 +279,7 @@ void version2_blob_check() {
       "version-2 blob keeps technology levels");
   const auto fresh = eos::state::game_state_from_record(2);
   expect(
-      loaded.mission.goal_a() == fresh.mission.goal_a() &&
+      loaded.mission.goal_a == fresh.mission.goal_a &&
           loaded.module_definitions[5].purchase_price == fresh.module_definitions[5].purchase_price,
       "version-2 blob resolves definitions from the mission");
   expect(eos::state::save(loaded).blob == saved.blob, "definitions are not part of the stream");
@@ -354,8 +354,7 @@ void accessor_round_trip_check() {
   // Mission goals are definitions: resolved from play.mission, not saved.
   const auto fresh = eos::state::game_state_from_record(0);
   expect(
-      state.mission.goal_a() == fresh.mission.goal_a() &&
-          state.mission.goal_b() == fresh.mission.goal_b(),
+      state.mission.goal_a == fresh.mission.goal_a && state.mission.goal_b == fresh.mission.goal_b,
       "v2 blob mission goals resolved from the mission");
   const auto &st = state.stations.at(0);
   expect(

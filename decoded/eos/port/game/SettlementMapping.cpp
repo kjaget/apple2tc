@@ -172,7 +172,7 @@ settlement::SettlementState toSettlementState(const GameState &state) {
   for (std::size_t m = 0; m < pricedModules(state, out); ++m) {
     const auto &definition = state.module_definitions[m];
     out.module_prices[m] = {
-        definition.purchase_price, definition.operating_cost, definition.operating_cost_copy};
+        definition.purchase_price, definition.operating_cost, definition.operating_cost_last};
   }
   for (std::size_t r = 0; r < out.shuttle_flags.size(); ++r)
     out.shuttle_flags[r] = state.vehicle_definitions[r].flight_counter;
@@ -193,7 +193,7 @@ void applySettlement(GameState &state, const settlement::SettlementState &in) {
     auto &definition = state.module_definitions[m];
     definition.purchase_price = in.module_prices[m].cost;
     definition.operating_cost = in.module_prices[m].op_cost;
-    definition.operating_cost_copy = in.module_prices[m].op_cost_last;
+    definition.operating_cost_last = in.module_prices[m].op_cost_last;
   }
   state.quarter = in.quarter;
   playersFrom(state, in);

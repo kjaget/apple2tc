@@ -114,8 +114,8 @@ constexpr std::uint8_t kLeft = 1, kUp = 2, kRight = 4, kDown = 8;
 construction::ModulePlan diskPlan(const Definitions &definitions, std::size_t id) {
   construction::ModulePlan plan;
   plan.id = static_cast<std::uint8_t>(id);
-  plan.tiles_opaque = definitions[id].tiles_opaque;
-  plan.core_connection_bytes = definitions[id].opaque_2c;
+  plan.tiles = definitions[id].tiles;
+  plan.core_connection_bytes = definitions[id].connections;
   return plan;
 }
 
@@ -158,20 +158,23 @@ void expectJoin(const construction::Station &base, const Definitions &definition
 void check_multi_connection_modules(const Definitions &definitions) {
   using construction::Rotation;
   // The record bytes this check relies on.
-  require(definitions[kCommand].opaque_2c == std::array<std::uint8_t, 4>{{0x0B, 0x04, 0, 0}},
-          "Command core bytes");
-  require(definitions[kLifeA].opaque_2c[0] == 0x05, "Life A core byte");
-  require(definitions[kShortConnector].opaque_2c[0] == 0x0F, "Short Connector core byte");
-  require(definitions[kComputerLab].opaque_2c ==
-              std::array<std::uint8_t, 4>{{0x09, 0x00, 0x02, 0x00}},
-          "Computer Lab core bytes");
+  require(
+      definitions[kCommand].connections == std::array<std::uint8_t, 4>{{0x0B, 0x04, 0, 0}},
+      "Command core bytes");
+  require(definitions[kLifeA].connections[0] == 0x05, "Life A core byte");
+  require(definitions[kShortConnector].connections[0] == 0x0F, "Short Connector core byte");
+  require(
+      definitions[kComputerLab].connections ==
+          std::array<std::uint8_t, 4>{{0x09, 0x00, 0x02, 0x00}},
+      "Computer Lab core bytes");
 
   // Command (1x2): left, up and down on tile (0,0), right on tile (0,1), at every rotation.
   constexpr std::array<std::array<int, 2>, 4> kSecond{{{0, 1}, {1, 0}, {0, -1}, {-1, 0}}};
   for (unsigned rotation = 0; rotation < 4; ++rotation) {
-    const auto parts = construction::footprint(definitions[kCommand].tiles_opaque,
-                                               definitions[kCommand].opaque_2c,
-                                               static_cast<Rotation>(rotation));
+    const auto parts = construction::footprint(
+        definitions[kCommand].tiles,
+        definitions[kCommand].connections,
+        static_cast<Rotation>(rotation));
     require(parts.size() == 2, "Command footprint has two cells");
     require(parts[0].row == 0 && parts[0].column == 0 &&
                 parts[0].sides == turned(kLeft | kUp | kDown, rotation),

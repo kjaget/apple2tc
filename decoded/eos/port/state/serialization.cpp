@@ -352,7 +352,7 @@ void write_state(Writer &writer, const GameState &state) {
   for (const auto &module : state.module_definitions) {
     writer.money(module.purchase_price);
     writer.money(module.operating_cost);
-    writer.money(module.operating_cost_copy);
+    writer.money(module.operating_cost_last);
   }
   for (const auto &player : state.players) {
     writer.bytes(player.name.bytes);
@@ -455,7 +455,7 @@ StateError read_state(Reader &reader, GameState &state) {
   for (auto &module : state.module_definitions) {
     EOS_READ(reader.money(module.purchase_price));
     EOS_READ(reader.money(module.operating_cost));
-    EOS_READ(reader.money(module.operating_cost_copy));
+    EOS_READ(reader.money(module.operating_cost_last));
   }
   for (auto &player : state.players) {
     EOS_READ(reader.bytes(player.name.bytes));

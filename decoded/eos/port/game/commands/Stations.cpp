@@ -302,8 +302,8 @@ std::uint8_t flightQuarters(
     const Station &station,
     std::size_t planet,
     std::size_t body) {
-  const int from = state.planets[eos::model::raw(station.planet)].index_opaque;
-  const int to = state.planets[planet].index_opaque;
+  const int from = state.planets[eos::model::raw(station.planet)].orbit;
+  const int to = state.planets[planet].orbit;
   int quarters = from > to ? from - to : to - from;
   if (quarters == 0 && body != station.location)
     quarters = 1;

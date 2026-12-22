@@ -281,7 +281,7 @@ void planetsAndModules(const Io &io, eos::state::GameState &state) {
     io.u8(base + 0x17, name("cargo_needed"), rec(0x17), module.cargo_needed);
     io.money(base + 0x1C, name("purchase_price"), rec(0x1C), module.purchase_price);
     io.money(base + 0x20, name("operating_cost"), rec(0x20), module.operating_cost);
-    io.money(base + 0x24, name("operating_cost_copy"), rec(0x24), module.operating_cost_copy);
+    io.money(base + 0x24, name("operating_cost_copy"), rec(0x24), module.operating_cost_last);
     io.money(base + 0x28, name("base_charge"), rec(0x28), module.base_charge);
   }
   for (std::size_t r = 0; r < state.vehicle_definitions.size(); ++r) {

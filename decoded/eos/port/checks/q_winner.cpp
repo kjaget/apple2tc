@@ -70,7 +70,7 @@ void checkNoPoints(std::size_t players) {
   app::GameSession session;
   start(session, 0, players);
   const auto &goals = session.game().state().mission;
-  EOS_REQUIRE(goals.goal_a() == 0 && goals.goal_b() == 0);
+  EOS_REQUIRE(goals.goal_a == 0 && goals.goal_b == 0);
   runQuarter(session, savedState(session));
 
   for (const auto &row : q::standings(session.game()))

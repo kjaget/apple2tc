@@ -174,9 +174,8 @@ PlaceResult ConstructionService::place(
   tiles.reserve(kTileCount);
   connections.reserve(kTileCount);
 
-  const auto cells = footprint(command.plan.tiles_opaque,
-                               command.plan.core_connection_bytes,
-                               command.rotation);
+  const auto cells =
+      footprint(command.plan.tiles, command.plan.core_connection_bytes, command.rotation);
   if (command.row >= kGridHeight || command.column >= kGridWidth) {
     return {funds.cash, funds.ready_stock, 0, ConstructionError::kOutsideGrid};
   }
@@ -196,9 +195,9 @@ PlaceResult ConstructionService::place(
   }
   // Tile (0, 0) is the anchor at every rotation; the anchor cell holds the module even
   // when that tile is $1E (construction.md R2).
-  if (command.plan.tiles_opaque[0] == kEmptyTile) {
+  if (command.plan.tiles[0] == kEmptyTile) {
     coordinates.push_back({command.row, command.column});
-    tiles.push_back({command.plan.tiles_opaque[0], 0, station.anchors.size()});
+    tiles.push_back({command.plan.tiles[0], 0, station.anchors.size()});
     connections.push_back(0);
   }
   if (tiles.empty()) {
@@ -267,7 +266,7 @@ PlaceResult ConstructionService::place(
        command.plan.crew,
        command.plan.cargo_needed,
        command.plan.cargo_kind,
-       command.plan.tiles_opaque});
+       command.plan.tiles});
   return {funds.cash, funds.ready_stock, anchor_index,
           ConstructionError::kNone};
 }

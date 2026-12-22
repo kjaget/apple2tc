@@ -210,7 +210,7 @@ std::vector<construction::FootprintCell> moduleFootprint(
   if (module >= definitions.size())
     return {};
   const auto &definition = definitions[module];
-  return construction::footprint(definition.tiles_opaque, definition.opaque_2c, rotation);
+  return construction::footprint(definition.tiles, definition.connections, rotation);
 }
 
 std::vector<ClassCount> stationsByClass(const Game &game, std::size_t player) {

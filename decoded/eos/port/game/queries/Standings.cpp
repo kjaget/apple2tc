@@ -27,8 +27,8 @@ MissionGoal missionGoal(const Game &game) {
   const auto &mission = game.state().mission;
   MissionGoal goal;
   goal.name = nameText(mission.name.bytes);
-  goal.techGoal = mission.goal_a();
-  goal.missionGoal = mission.goal_b();
+  goal.techGoal = mission.goal_a;
+  goal.missionGoal = mission.goal_b;
   goal.endDate = missionEnd(game);
   return goal;
 }

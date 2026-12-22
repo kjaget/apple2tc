@@ -48,14 +48,14 @@ LastQuarterFigures lastQuarter(const eos::state::GameState &state, std::size_t p
     const auto receive = money(
         static_cast<std::int64_t>(expect.ticks()) *
         record.use_percent[m - eos::model::Player::kFirstCommerceType] / 100);
-    const auto totalOp = money(count * state.module_definitions[m].operating_cost_copy.ticks());
+    const auto totalOp = money(count * state.module_definitions[m].operating_cost_last.ticks());
     result.modules[m - kFirstFigureModule] = {expect, receive, totalOp, receive - totalOp};
     expected += expect.ticks();
     actual += receive.ticks();
   }
   const auto types = std::min(record.module_count_prev.size(), state.module_definitions.size());
   for (std::size_t m = 0; m < types; ++m) {
-    const std::int64_t cost = state.module_definitions[m].operating_cost_copy.ticks();
+    const std::int64_t cost = state.module_definitions[m].operating_cost_last.ticks();
     expenses += record.module_count_prev[m] * cost;
     // Differs from the original on purpose (LastQuarter.hpp): it takes the research count of
     // now, so its refund can exceed the cost (kb/notes/finance.md 4.5).

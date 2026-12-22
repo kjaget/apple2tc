@@ -51,7 +51,7 @@ CommandCheck Game::nextQuarter() {
     best = std::max(best, scores[p].total());
   }
   const auto &mission = candidate.state_.mission;
-  const scoring::MissionGoal goal{mission.goal_a(), mission.goal_b(), mission.quarter_limit};
+  const scoring::MissionGoal goal{mission.goal_a, mission.goal_b, mission.quarter_limit};
   scoring::ScoringService scoring;
   auto winner = scoring.find_winner(scores, goal);
   if (best == 0)

@@ -73,7 +73,7 @@ void apply(eos::state::GameState &state, const Case &test) {
   player.charge_last_quarter.fill({});
   player.use_percent.fill(0);
   for (std::size_t m = 0; m < 40; ++m)
-    state.module_definitions[m].operating_cost_copy = {};
+    state.module_definitions[m].operating_cost_last = {};
   for (std::size_t m = 9; m <= 28; ++m) {
     player.research_count[m - eos::model::Player::kFirstCommerceType] = 0;
     player.research_count_prev[m - eos::model::Player::kFirstCommerceType] = 0;
@@ -112,7 +112,7 @@ void apply(eos::state::GameState &state, const Case &test) {
     else if (row.name == "use_percent")
       player.use_percent[m - 9] = static_cast<std::uint8_t>(row.value);
     else if (row.name == "op_last")
-      state.module_definitions[m].operating_cost_copy = ticks(row.value);
+      state.module_definitions[m].operating_cost_last = ticks(row.value);
     else if (row.name == "sponsored") {
       if (linked == 0) {
         sponsored.sponsor = 0;
