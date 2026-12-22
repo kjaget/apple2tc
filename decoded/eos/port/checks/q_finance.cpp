@@ -138,7 +138,7 @@ void check_probes_and_shuttles() {
   const auto targets = q::launchTargets(game, 0);
   const q::LaunchTarget *moon = nullptr;
   for (const auto &target : targets) {
-    EOS_REQUIRE(target.eta >= 1 && target.option == target.eta);
+    EOS_REQUIRE(target.eta >= 1);
     if (target.planetName == "Earth" && target.name == "The Moon")
       moon = &target;
   }
@@ -151,7 +151,6 @@ void check_probes_and_shuttles() {
   launch.player = 0;
   launch.subject = moon->planet;
   launch.target = moon->body;
-  launch.option = moon->option;
   EOS_REQUIRE(controller.process(Command{launch}));
   EOS_REQUIRE(q::bank(game, 0).cash.ticks() + 400 == cash);
   const auto rows = q::probes(game);

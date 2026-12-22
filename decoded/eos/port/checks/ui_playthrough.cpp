@@ -177,8 +177,7 @@ int main() {
   const auto targets = q::launchTargets(r.session.game(), player);
   EOS_REQUIRE(!targets.empty());
   const auto probesBefore = q::probes(r.session.game()).size();
-  r.accept(fe::launchProbe(
-      player, targets.front().planet, targets.front().body, targets.front().option));
+  r.accept(fe::launchProbe(player, targets.front().planet, targets.front().body));
   EOS_REQUIRE(q::probes(r.session.game()).size() == probesBefore + 1);
   for (std::size_t function = 0; function < 7; ++function) {
     fe::selectTab(r.ui, function, r.session.game());

@@ -24,7 +24,7 @@ using eos::game::PlayerSetup;
 // place player station module row column rotation ready-stock
 // use player station cell inactive|commerce|research|support all-of-type
 // bank player deposit|withdraw|pay-loan|make-loan ticks
-// trade player recipient ticks; probe player world body quarters
+// trade player recipient ticks; probe player world body
 // mission player flight module; charge player module ticks increase
 // research player module goal
 // In 02-use, logistics (5,5) joins command (4,5); the rotated support
@@ -73,9 +73,8 @@ bool readAction(std::istringstream &fields, LegalAction &action) {
     if (!(fields >> action.subject >> action.amount_ticks)) return false;
   } else if (name == "probe") {
     action.kind = LegalActionKind::kLaunchProbe;
-    if (!(fields >> action.subject >> action.target >> value) || value > 255)
+    if (!(fields >> action.subject >> action.target))
       return false;
-    action.option = static_cast<std::uint8_t>(value);
   } else if (name == "mission") {
     action.kind = LegalActionKind::kLoadMission;
     if (!(fields >> action.subject >> action.module)) return false;

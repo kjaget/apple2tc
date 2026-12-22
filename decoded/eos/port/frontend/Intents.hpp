@@ -189,15 +189,13 @@ launchCargoliner(std::size_t player, std::size_t station, std::size_t planet, st
   return game::Command{game::LaunchCargoliner{player, station, planet, body}};
 }
 
-// `option` is LaunchTarget::option (the ETA).
 [[nodiscard]] inline game::Command
-launchProbe(std::size_t player, std::size_t planet, std::size_t body, std::uint8_t option) {
+launchProbe(std::size_t player, std::size_t planet, std::size_t body) {
   game::LegalAction a;
   a.kind = game::LegalActionKind::kLaunchProbe;
   a.player = player;
   a.subject = planet;
   a.target = body;
-  a.option = option;
   return detail::action(a);
 }
 

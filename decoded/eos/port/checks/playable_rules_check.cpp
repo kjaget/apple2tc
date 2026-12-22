@@ -300,7 +300,6 @@ int main() {
   action = {};
   action.kind = LegalActionKind::kLaunchProbe;
   action.subject = 2;
-  action.option = 1;
   require(game.acceptAction(action), "launch probe");
   require(
       !game.state().probes.empty() && game.state().probes.back().quarters_to_arrival == 1,

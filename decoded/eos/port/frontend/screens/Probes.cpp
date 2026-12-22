@@ -130,7 +130,7 @@ void drawLaunchModal(const game::Game &game, UiState &ui, Intents &out) {
   // Launch needs a chosen body and the price in cash on hand.
   const bool canLaunch = chosen != nullptr && cash.ticks() >= price.ticks();
   if (imgui::button("Launch", canLaunch)) {
-    add(out, launchProbe(ui.player, chosen->planet, chosen->body, chosen->option));
+    add(out, launchProbe(ui.player, chosen->planet, chosen->body));
     ui.modal = Modal::None;
   }
   ImGui::EndGroup();

@@ -11,6 +11,7 @@
 #include "GameConstants.hpp"
 #include "SettlementMapping.hpp"
 #include "activities/Activities.hpp"
+#include "activities/ProbeFlight.hpp"
 #include "activities/ShuttleSchedule.hpp"
 #include "opponents/Opponents.hpp"
 #include "queries/Stations.hpp"
@@ -313,7 +314,7 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
     }
     case LegalActionKind::kLaunchProbe: {
       if (action.subject >= state.planets.size() || action.target >= 14 ||
-          action.option == 0 || state.probes.size() >= activities::kProbeCapacity)
+          state.probes.size() >= activities::kProbeCapacity)
         return false;
       std::array<activities::Probe, activities::kProbeCapacity> probes{};
       for (const auto &probe : state.probes) {
@@ -324,8 +325,12 @@ bool Game::applyAction(GameState &state, const LegalAction &action) const {
         probes[index] = {probe.owner.value(), probe.quarters_to_arrival, probe.world, probe.body};
       }
       const auto result = activities.launch_probe(
-          probes, account(player), player_id, static_cast<std::uint8_t>(action.subject),
-          static_cast<std::uint8_t>(action.target), action.option);
+          probes,
+          account(player),
+          player_id,
+          static_cast<std::uint8_t>(action.subject),
+          static_cast<std::uint8_t>(action.target),
+          activities::probeQuarters(state.planets, action.subject));
       if (!result) return false;
       const auto &probe = probes[result.probe_index];
       state.probes.push_back(
@@ -1128,11 +1133,8 @@ bool Game::nextQuarter() {
   const scoring::MissionGoal goal{mission.goal_a(), mission.goal_b(), mission.quarter_limit};
   scoring::ScoringService scoring;
   auto winner = scoring.find_winner(scores, goal);
-  if (best == 0) winner.bits = 0;
-  for (std::size_t p = 0; p < 4; ++p) {
-    if (candidate.players_[p].kind == PlayerKind::kEmpty)
-      winner.bits = static_cast<decltype(winner.bits)>(winner.bits & ~(1U << p));
-  }
+  if (best == 0)
+    winner.bits = 0;
   candidate.state_.play.winners = winner.bits;
   candidate.state_.score = static_cast<std::int32_t>(best);
   const auto result = scoring.mission_end(
