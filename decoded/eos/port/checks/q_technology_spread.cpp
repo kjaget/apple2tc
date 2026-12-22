@@ -144,6 +144,7 @@ void check_same_draws() {
     } rngA(a.random), rngB(b.random);
     auto stateA = a;
     auto stateB = b;
+    EOS_REQUIRE(!stateA.play.own_technology_spread && stateB.play.own_technology_spread);
     settlement::SettlementScratch scratchA, scratchB;
     settlement::SettlementService service;
     (void)service.runStep(settlement::SettlementStep::kTechnologies, stateA, scratchA, rngA);
