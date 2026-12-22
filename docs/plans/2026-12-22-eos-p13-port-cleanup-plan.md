@@ -723,18 +723,16 @@ Decisions for the user. The default holds unless changed before the start.
 
 ## Run state (coordinator)
 
-Updated 2026-12-22, after wave 6 (T12 merged, T11 waits for Q1).
+Updated 2026-12-22, after wave 6 (T11, T12 merged; Q1 answered: a).
 
 Waves: 1 (T0-T3) merged at 6a67d9b, suite Success!, 8 port checks.
 Wave 2 (T4, T5) merged at d8d00c3, suite Success!, 8 port checks.
 Wave 3 (T6, T7) merged at d516ad1, suite Success!, 8 port checks. All bugs of the review are fixed.
 Wave 4 (T8, T9) merged at be13b97, suite Success!, 8 port checks, replay line unchanged.
 Wave 5 (T10) merged at f937d42, suite Success! (`$WORK/wave5-suite.log`), 8 port checks, replay line unchanged.
-Wave 6: T12 merged at 99a5591. T11 is done but not merged (Q1). T12 + T11 + a small follow-up together are branch `p13-w6-trial`
-(tip fbc96d9): suite Success! (`$WORK/wave6-trial-suite.log`), 8 port checks, replay line unchanged, `eos-modern` built.
-Next: answer Q1. If yes: `git cherry-pick 1221fc2 fbc96d9` (T11, follow-up; set the attribution trailer of the first); the
-port tree is then the tested one, so the suite need not run again. Then wave 6b, T17 and T18 (approved by the user, T17's two
-details as written): write `$WORK/facts/t17.extra.md` and `t18.extra.md` from the table, `$WORK/ram.sh`, `$WORK/launch.sh 17 18`.
+Wave 6 (T11, T12) merged at a392f52. Its port tree is the one tested as `p13-w6-trial`: suite Success! (`$WORK/wave6-trial-suite.log`),
+8 port checks, replay line unchanged, `eos-modern` built.
+Next: wave 6b, T17 and T18 (running): merge with `$WORK/merge.sh 17 18`, then the suite. Then stop; waves 7 and 8 are approved, each with a new coordinator.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -749,24 +747,14 @@ details as written): write `$WORK/facts/t17.extra.md` and `t18.extra.md` from th
 | T8 | merged | fa5ea76, dde084c, a4f9739 | `q_refusals` 83 texts. `Game::commit` now runs `validate` for every player command. `game/commands/Common.hpp` holds the shared parts. Coordinator follow-up be13b97: clang-format of the split files, two stale comments |
 | T9 | merged | 1d1538f | Commerce 279 to 217, Research 226 to 131, Standings 273 to 251, Encyclopedia 283 to 273 lines. `Megacredits::format` (not in the task's file list) now writes thousands separators, so money input fields and the "To buy, you need" text show "1,234.5"; `parseMoney` skips commas. In the search a space means and, a comma means or. `q_session` and `q_winner` link `eos-frontend`. No check asserts "B 07" in Standings |
 | T10 | merged | f937d42 | 21 expected values changed in `q_refusals`, all from the generic text to a text the port had; list with sources and the cases that stay generic in `$WORK/t10/texts.txt`. `GameSession.cpp` 186 to 76 lines. `kRefusedText`, `kNotYourTurnStatus` in `Game.hpp`; shared texts in `commands/Common.hpp`. `Game::bank` names a bad amount before the turn (`amountReason` in `Money.cpp`; there is no `checkBank` yet) |
-| T11 | done, waits for Q1 | 1ac0b34 on `p13-t11`; 1221fc2, fbc96d9 on `p13-w6-trial` | `NewGame`, `startNewGame`, `Controller::newGame`, `SetupForm`, `SlotType` gone; `ui.setup` is a `game::SetupGame` with `players[]`. `playerSetups()` returns by value: never bind a reference to one element of it. Edited outside its list because steps 3 and 4 need it: `state/{State.hpp,serialization.cpp}`, `model/PlayerType.hpp`, `game/{Game,Quarter}.cpp`, `settlement/Accounts.cpp`, one line each in `commands/Activities.cpp`, `queries/Shuttles.cpp`. The follow-up makes `seedRandom` take u16 without the modulo |
+| T11 | merged | 0733d69, a392f52 | The user allowed two changed seeds in checks (they did not fit 16 bits): `eos_model_check.cpp` `0x1122334455667788` to `0x7788`, input in `playable_rules_check.cpp` `0x12345678` to `0x5678`. `NewGame`, `startNewGame`, `Controller::newGame`, `SetupForm`, `SlotType` gone; `ui.setup` is a `game::SetupGame` with `players[]`. `playerSetups()` returns by value: never bind a reference to one element of it. Edited outside its list because steps 3 and 4 need it: `state/{State.hpp,serialization.cpp}`, `model/PlayerType.hpp`, `game/{Game,Quarter}.cpp`, `settlement/Accounts.cpp`, one line each in `commands/Activities.cpp`, `queries/Shuttles.cpp`. The follow-up makes `seedRandom` take u16 without the modulo |
 | T12 | merged | 99a5591 | `model::Random` is a `RandomSource`; `q::moduleName` (`queries/Modules.hpp`), `q::bodyName` (`Stations.hpp`), `launchTargets(game)`, `probePrice()`. `$28` is `kContinuationCargo`. No value changed. Left: a fourth adapter `StateRandom` in `checks/q_computer_player.cpp`, own `moduleName`/`locationName` in `queries/News.cpp` (no trimming), literal sizes in `state/State.hpp` (`state/` includes no `game/`) |
-| T13-T16, T17, T18 | not started | - | T17 (bad money input) and T18 (sponsor refund) are wave 6b |
+| T17, T18 | running | `p13-t17`, `p13-t18` | wave 6b |
+| T13-T16 | not started | - | |
 
-Worktrees and scratch: `../p13-wt/suite` (kept), `../p13-wt/t11` and `../p13-wt/trial` (until Q1 is settled; no build in `t11`).
+Worktrees and scratch: `../p13-wt/suite` (kept), `../p13-wt/t17`, `../p13-wt/t18` (wave 6b).
 `$WORK/suite.sh <name> [branch]` can now test another branch than the working one. `$WORK/o1/`: the capture for T18. `$WORK/facts/t<n>.extra.md` holds the facts per task.
 The host had 30.6-33.9 GB free before the batches (limit 30); 27.4 after wave 6's builds, 39.9 once their build
 trees were removed (the WSL page cache holds them).
 
 `run-checks.sh` does not print the replay line; run `eos-settle-replay --vectors decoded/eos/port/checks/vectors` in `../p13-wt/suite` after each suite.
-
-### Q1: may T11 change one expected value, the seed in the save round trip?
-What happened: T11 makes the seed `std::uint16_t` everywhere (its step 3), but its Checks line says "no changed value", and from T8
-on such a change is a stop. `version2_blob_check` in `checks/eos_model_check.cpp` stored and expected the seed
-`0x1122334455667788`, which does not fit 16 bits; it now stores and expects `0x7788`. In `playable_rules_check.cpp` the input seed
-`0x12345678` became `0x5678`: the same game, since only the low 16 bits were ever used. No other expected value changed.
-Evidence: `git show 1ac0b34 -- decoded/eos/port/checks`; `$WORK/wave6-trial-suite.log`.
-Options: a) allow both and merge T11 with the follow-up; b) keep the 64-bit seed in the state and the save and send T11 back
-for step 3, which leaves two seed types.
-Recommendation: a. The old value cannot exist with the type the plan asks for, and the setup screen only accepts 0-65535.
-Answer:
