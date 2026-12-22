@@ -44,6 +44,7 @@ struct Rig {
   }
   void startGame() {
     fe::openNewGame(ui);
+    ui.setup.seed = 0;
     frames(2);
     EOS_REQUIRE(click("Start"));
     EOS_REQUIRE(ui.screen == fe::Screen::Gameplay);

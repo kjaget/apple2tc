@@ -71,6 +71,8 @@ struct SetupGame {
   bool shuttles{};
   bool sponsors{};
   bool ads{};
+  // The port seed of the game's random generator (NewGame::rng_seed, rng.md 5).
+  std::uint16_t seed{};
 };
 
 enum class LegalActionKind {

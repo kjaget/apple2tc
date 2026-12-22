@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,7 @@ struct SetupForm {
   bool shuttles{false};
   bool sponsors{false};
   bool ads{false};
+  std::uint16_t seed{0}; // openNewGame draws a new one; the form shows and edits it
 };
 
 // "Player N" for Human, "Apple N" for Computer, by slot number (1-4); "New
@@ -145,6 +147,7 @@ inline void setSlotType(SetupForm &form, std::size_t slot, SlotType type) {
   setup.shuttles = form.shuttles;
   setup.sponsors = form.sponsors;
   setup.ads = form.ads;
+  setup.seed = form.seed;
   return setup;
 }
 
@@ -368,10 +371,17 @@ afterOutcomes(UiState &ui, const std::vector<app::Outcome> &outcomes, const game
     ui.status = detail::joinStatus(refused);
 }
 
-// Title -> New Game: opens the form with the defaults.
+// A seed from the host, the only random value the port takes from outside the game.
+[[nodiscard]] inline std::uint16_t hostSeed() {
+  std::random_device device;
+  return static_cast<std::uint16_t>(device());
+}
+
+// Title -> New Game: opens the form with the defaults and a new random seed.
 inline void openNewGame(UiState &ui) {
   ui.setup = newSetupForm();
   setMission(ui, 0);
+  ui.setup.seed = hostSeed();
   ui.screen = Screen::NewGameSetup;
   ui.status.clear();
 }

@@ -58,7 +58,14 @@ void markTableRow(const std::string &label, bool marked);
 // Megacredits with one decimal; 1 tick = 0.1 mcr. Returns true when ticks changed.
 bool moneyInput(const std::string &label, std::int64_t &ticks);
 
+// A game seed, a whole number 0-65535: only digits can be typed and a larger number
+// becomes 65535, so the field never shows another value than seed (empty while being
+// edited counts as 0). Returns true when seed changed.
+bool seedInput(const std::string &label, std::uint16_t &seed);
+
 // Helpers shared with tests.
+// The value of a string of digits, at most 65535; 0 when empty.
+std::uint16_t parseSeed(const std::string &text);
 std::string formatMoney(std::int64_t ticks);
 bool parseMoney(const std::string &text, std::int64_t &ticks);
 

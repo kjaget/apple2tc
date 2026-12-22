@@ -36,6 +36,7 @@ struct Fixture {
 
   explicit Fixture(std::size_t mission) {
     fe::openNewGame(ui);
+    ui.setup.seed = 0;
     fe::setMission(ui, mission);
     fe::setSlotType(ui.setup, 1, fe::SlotType::Computer);
     fe::Intents start;

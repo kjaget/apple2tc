@@ -25,6 +25,7 @@ struct Fixture {
   // Mission 0, slot 1 Human, slot 2 Computer, rule flags off.
   Fixture() {
     fe::openNewGame(ui);
+    ui.setup.seed = 0;
     fe::setMission(ui, 0);
     fe::setSlotType(ui.setup, 1, fe::SlotType::Computer);
     fe::Intents start;

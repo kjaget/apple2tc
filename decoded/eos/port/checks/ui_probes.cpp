@@ -28,6 +28,7 @@ struct Fixture {
   // Mission 0 with the Shuttles rule on, slot 1 Human, slot 2 Computer.
   Fixture() {
     fe::openNewGame(ui);
+    ui.setup.seed = 0;
     fe::setMission(ui, 0);
     ui.setup.shuttles = true;
     fe::setSlotType(ui.setup, 1, fe::SlotType::Computer);

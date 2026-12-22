@@ -172,7 +172,7 @@ bool Game::setupGame(const SetupGame &command) {
   }
   NewGame request;
   request.mission = command.mission;
-  request.rng_seed = rng_seed_;
+  request.rng_seed = command.seed;
   bool human = false;
   for (std::size_t p = 0; p < request.players.size(); ++p) {
     request.players[p] = command.players[p];

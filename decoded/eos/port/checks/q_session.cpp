@@ -21,6 +21,7 @@ void start(app::GameSession &session, UiState &ui, std::size_t mission = 0) {
   EOS_REQUIRE(ui.screen == Screen::Title);
   openNewGame(ui);
   EOS_REQUIRE(ui.screen == Screen::NewGameSetup);
+  ui.setup.seed = 0;
   setMission(ui, mission);
   setSlotType(ui.setup, 1, SlotType::Computer);
   EOS_REQUIRE(setupStartable(ui.setup));

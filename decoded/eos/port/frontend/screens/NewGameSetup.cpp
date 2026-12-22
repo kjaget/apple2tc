@@ -123,6 +123,7 @@ void drawNewGameSetup(const game::Game &, UiState &ui, Intents &out) {
     tickBox("Shuttles", ui.setup.shuttles);
     tickBox("Sponsors", ui.setup.sponsors);
     tickBox("Ads", ui.setup.ads);
+    imgui::seedInput("Seed", ui.setup.seed);
   }
   ImGui::EndChild();
 

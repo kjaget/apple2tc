@@ -1,5 +1,6 @@
 #include "Widgets.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -273,6 +274,53 @@ bool moneyInput(const std::string &label, std::int64_t &ticks) {
       ticks = parsed;
       changed = true;
     }
+  }
+  recordLastItem(label, true);
+  return changed;
+}
+
+std::uint16_t parseSeed(const std::string &text) {
+  std::uint32_t value = 0;
+  for (const char c : text) {
+    if (c < '0' || c > '9')
+      break;
+    value = std::min<std::uint32_t>(value * 10 + static_cast<std::uint32_t>(c - '0'), 0xFFFF);
+  }
+  return static_cast<std::uint16_t>(value);
+}
+
+namespace {
+
+// Refuses every character but a digit, and rewrites a number above 65535.
+int seedCallback(ImGuiInputTextCallbackData *data) {
+  if (data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter)
+    return data->EventChar >= '0' && data->EventChar <= '9' ? 0 : 1;
+  const std::string text(data->Buf, static_cast<std::size_t>(data->BufTextLen));
+  const auto value = parseSeed(text);
+  if (value == 0xFFFF && text != "65535") {
+    data->DeleteChars(0, data->BufTextLen);
+    data->InsertChars(0, "65535");
+  }
+  return 0;
+}
+
+} // namespace
+
+bool seedInput(const std::string &label, std::uint16_t &seed) {
+  char buf[12];
+  std::snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(seed));
+  bool changed = false;
+  ImGui::SetNextItemWidth(ImGui::CalcTextSize("000000000").x);
+  if (ImGui::InputText(
+          label.c_str(),
+          buf,
+          sizeof buf,
+          ImGuiInputTextFlags_CallbackCharFilter | ImGuiInputTextFlags_CallbackEdit |
+              ImGuiInputTextFlags_AutoSelectAll,
+          seedCallback)) {
+    const auto parsed = parseSeed(buf);
+    changed = parsed != seed;
+    seed = parsed;
   }
   recordLastItem(label, true);
   return changed;

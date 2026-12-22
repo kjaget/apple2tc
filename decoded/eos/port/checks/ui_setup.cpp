@@ -113,6 +113,7 @@ void check_start_and_briefing() {
   r.frame();
   EOS_REQUIRE(r.click("New Game"));
   EOS_REQUIRE(r.ui.screen == Screen::NewGameSetup);
+  r.ui.setup.seed = 0;
   r.frame();
   for (std::size_t m = 0; m < 7; ++m)
     EOS_REQUIRE(r.gui.drawn(std::string(eos::data::kGameStates[m].mission.name_text)));
@@ -243,6 +244,7 @@ void check_start_disabled() {
 void check_mission_rules() {
   Rig r;
   openNewGame(r.ui);
+  r.ui.setup.seed = 0;
   r.frame();
   EOS_REQUIRE(r.click("Shuttle!"));
   EOS_REQUIRE(r.ui.setup.mission == 2);
@@ -325,9 +327,99 @@ void check_player_rows() {
   EOS_REQUIRE(setupStartable(r.ui.setup));
 }
 
+// Clicks the seed field and types; AutoSelectAll makes the text replace the old value.
+void typeSeed(Rig &r, const char *text) {
+  EOS_REQUIRE(r.click("Seed"));
+  ImGui::GetIO().AddInputCharactersUTF8(text);
+  for (int i = 0; i < 3; ++i)
+    r.frame();
+}
+
+void check_seed_field() {
+  // Each opening from the Title draws a new seed (all 8 equal has probability 2^-112).
+  Rig r;
+  bool differ = false;
+  r.frame();
+  EOS_REQUIRE(r.click("New Game"));
+  const auto first = r.ui.setup.seed;
+  for (int i = 0; i < 7; ++i) {
+    EOS_REQUIRE(r.click("Back"));
+    EOS_REQUIRE(r.click("New Game"));
+    differ = differ || r.ui.setup.seed != first;
+  }
+  EOS_REQUIRE(differ);
+  EOS_REQUIRE(newSetupForm().seed == 0);
+
+  // The field takes digits only and stops at 65535.
+  r.frame();
+  EOS_REQUIRE(r.gui.drawn("Seed"));
+  typeSeed(r, "1234");
+  EOS_REQUIRE(r.ui.setup.seed == 1234);
+  EOS_REQUIRE(r.click("Research")); // leaves the field
+  typeSeed(r, "-4x2");
+  EOS_REQUIRE(r.ui.setup.seed == 42);
+  EOS_REQUIRE(r.click("Research"));
+  typeSeed(r, "65535");
+  EOS_REQUIRE(r.ui.setup.seed == 65535);
+  EOS_REQUIRE(r.click("Research"));
+  typeSeed(r, "70000");
+  EOS_REQUIRE(r.ui.setup.seed == 65535);
+  EOS_REQUIRE(r.click("Research"));
+  typeSeed(r, "99999999999999");
+  EOS_REQUIRE(r.ui.setup.seed == 65535);
+  EOS_REQUIRE(eos::imgui::parseSeed("") == 0 && eos::imgui::parseSeed("65536") == 65535);
+  EOS_REQUIRE(r.click("Research"));
+  typeSeed(r, "4711");
+
+  // The form's seed is the game's.
+  EOS_REQUIRE(r.click("Start"));
+  EOS_REQUIRE(r.ui.screen == Screen::Gameplay);
+  EOS_REQUIRE(r.session.game().rngSeed() == 4711);
+  EOS_REQUIRE(r.session.game().state().play.seed == 4711);
+}
+
+// The same seed gives the same whole game, another seed other dice; save, load and
+// Restart keep the seed and the state.
+void check_seed_game() {
+  const auto start = [](app::GameSession &session, std::uint16_t seed) {
+    UiState ui;
+    openNewGame(ui);
+    ui.setup.seed = seed;
+    setSlotType(ui.setup, 1, SlotType::Computer);
+    Intents out;
+    out.list.push_back(setupGameOf(ui.setup));
+    const auto outcomes = session.apply(out);
+    EOS_REQUIRE(outcomes.size() == 1 && outcomes[0].accepted);
+  };
+  // Not every pair of seeds ends New Game on different generator states: it draws a
+  // varying number of times, so neighbouring seeds often meet (4711 and 4712 do).
+  app::GameSession a, same, other;
+  start(a, 4711);
+  start(same, 4711);
+  start(other, 100);
+  const auto initial = a.save();
+  EOS_REQUIRE(static_cast<bool>(initial));
+  EOS_REQUIRE(same.save().blob == initial.blob);
+  EOS_REQUIRE(a.game().state().random.state() == same.game().state().random.state());
+  EOS_REQUIRE(a.game().state().random.state() != other.game().state().random.state());
+
+  app::GameSession loaded;
+  EOS_REQUIRE(loaded.load(initial.blob).accepted);
+  EOS_REQUIRE(loaded.game().rngSeed() == 4711);
+  EOS_REQUIRE(loaded.save().blob == initial.blob);
+
+  EOS_REQUIRE(a.apply(app::Intent{nextQuarter()}).accepted);
+  EOS_REQUIRE(a.save().blob != initial.blob);
+  EOS_REQUIRE(a.apply(app::Intent{app::RestartMission{}}).accepted);
+  EOS_REQUIRE(a.game().rngSeed() == 4711);
+  EOS_REQUIRE(a.save().blob == initial.blob);
+}
+
 } // namespace
 
 int main() {
+  check_seed_field();
+  check_seed_game();
   check_player_rows();
   check_title_and_options();
   check_start_and_briefing();

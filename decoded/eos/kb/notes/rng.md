@@ -144,7 +144,40 @@ routine runs between two keys is not established here.
   of the checkpoint.
 * No reseed is needed: the initial value is the constant above.
 
-## 5. How to see it again
+## 5. The root states and port seeds (observed, P12 T8)
+
+A port seed `n` (0-65535) is `n` draws of 16 from the initial state before New
+Game's own draws: it stands for the key polls before New Game. For each root
+state of `explore-roots.tsv` (m00-m06), a game started by the port's
+`setupGame` with the mission's default rule flags and the seed below has the
+generator state that the original has 2-3 steps (key polls) before the root's
+5 bytes, and those steps then give the root's bytes
+(`port/checks/q_seed_roots.cpp`, `run-checks.sh <build> queries`; four human
+players). Count and position are generator steps from the initial state.
+
+| root | count | port seed | position before the last key polls |
+|---|---|---|---|
+| m00 | 629 | 484 | 627 |
+| m01 | 637 | 487 | 635 |
+| m02 | 632 | 481 | 630 |
+| m03 | 621 | 475 | 618 |
+| m04 | 620 | 470 | 618 |
+| m05 | 618 | 464 | 616 |
+| m06 | 740 | 458 | 738 |
+
+The m05 snapshot was saved inside the generator (at `$A9FF`, before S9 is
+stored: it reads `D8 DD DB F3 83`); the count is that of the completed step
+(`BB DD DB F3 83`). This fixes the number of draws of New Game, not every
+bound: the port passes other bounds than the original to some technology
+factor draws (`$D701`), which does not change the state.
+
+New Game draws a varying number of times, so two port seeds can leave the
+generator in the same state afterwards (of the seeds 4000-4999 with one human
+and one computer player on m00, 311 distinct states), though all 1,000 games
+differ in their saved state apart from the stored seed (observed in the port,
+P12 T8).
+
+## 6. How to see it again
 
 ```
 rerun.py --kb decoded/eos/kb --a2run $A2 $IMG eos_menu_1 -- \

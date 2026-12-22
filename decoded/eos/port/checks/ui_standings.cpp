@@ -29,6 +29,7 @@ struct Fixture {
   // A game from SetupGame: the mission, slot 1 Human, slot 2 Computer, rule flags off.
   explicit Fixture(std::size_t mission) : headless(1280, 720) {
     fe::openNewGame(ui);
+    ui.setup.seed = 0;
     fe::setMission(ui, mission);
     fe::setSlotType(ui.setup, 1, fe::SlotType::Computer);
     fe::Intents start;

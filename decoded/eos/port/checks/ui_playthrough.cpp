@@ -108,6 +108,7 @@ int main() {
   // Setup: Human, Computer, Off, Off on Research with the Shuttles box ticked.
   EOS_REQUIRE(r.click("New Game"));
   EOS_REQUIRE(r.ui.screen == fe::Screen::NewGameSetup);
+  r.ui.setup.seed = 0;
   r.frames_(2);
   EOS_REQUIRE(r.click("Research"));
   fe::setSlotType(r.ui.setup, 1, fe::SlotType::Computer);
