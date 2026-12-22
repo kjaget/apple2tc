@@ -1356,7 +1356,7 @@ of Cargoliner and Explorer flights (P12 T19)`.
 * `port-gaps.md`: no row `blocked` or `placeholder`; each row `observed`,
   `inferred` (with the kept difference named), `hypothesis` (with the run
   that would settle it) or `out of scope` (with a reason).
-* `statusOf` returns `kImplemented` for all 14 settlement steps.
+* `statusOf` returns `kImplemented` for all 15 settlement steps (14 and 15 were one until T14).
 * `eos-settle-replay`: at least 10 cases, 0 mismatches, 0 stale known rows;
   every known row is `kept` with a reason; the two deliberate differences of D6
   show in their two cases only.
@@ -1441,7 +1441,7 @@ Decisions (all made by the user, 2026-12-21):
 
 ## Run state (coordinator)
 
-Updated 2026-12-21, after T12 was merged and the suite passed (waves 3c and 4 merged in this session).
+Updated 2026-12-21, after wave 5 batch A ran (T13, T14, T15): only T13's step 12 is merged; stopped: Q5, Q6.
 
 Waves: wave 1 (T0-T4, plus T6 early) merged at 5c65b4e, suite `Success!`;
 wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
@@ -1450,7 +1450,12 @@ wave 2 batch A (T20, T5) merged at 38bde0e, `run-checks.sh` 8 passed, suite
 T8 (78d7625) and T22 (63e7fbf) merged; in the clean worktree at 63e7fbf `run-checks.sh` 8 passed,
 suite `Success!`. Wave 4 (T12) merged at 7f2beee, `run-checks.sh` 9 passed (new name `replay`), suite `Success!`.
 The user's graphics commits 1b94934 (tested with wave 4) and d799604 (after it, not yet in a suite run) are legitimate (D12).
-Next: wave 5 batch A: `$WORK/launch.sh 13 14 15`, then batch B: `$WORK/launch.sh 16 17`.
+Wave 5 batch A: T13's step 12 merged at 2a51c3c; in the clean worktree at that tip (first run with the graphics
+commits d799604 and 81e2e40) `run-checks.sh` 9 passed, suite `Success!`. The rest of the batch waits for Q5: it is joined and
+tested in `$WORK/wave5a.patch` (`run-checks.sh` 9 passed; suite not run on it).
+Next: Q5 yes: check `git status`, apply `$WORK/wave5a.patch` with `git apply --index`, commit (`eos port: settlement
+steps 3, 4, 6, 14 and 15; observed flight values (P12 T13, T14, T15)`), `$WORK/suite.sh wave5a`, remove the worktrees t13, t14,
+t15, trial. Q6: write the new task into the plan if chosen. Then batch B: `$WORK/launch.sh 16 17`.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -1469,7 +1474,10 @@ Next: wave 5 batch A: `$WORK/launch.sh 13 14 15`, then batch B: `$WORK/launch.sh
 | T8 | merged | 78d7625 | `SetupGame.seed`, `SetupForm.seed`, random in `openNewGame`; 7 of 7 roots equal after the 2-3 last key polls. New Game makes a varying number of steps, so two seeds can end on one generator state (4000-4999: 311 states; reported by the task, not rerun) |
 | T22 | merged | 63e7fbf | Checked by the coordinator: diff, disassembly (`$D6EA` reads `$F42E` before the load at `$D6F1`), `queries` and `rules` rerun. `own_technology_spread` in `PlayMetadata` and `SettlementState`; `drawNewGameFactors` replaces `drawGrowthFactor`; `rand(0)` is now drawn as in the original; step 5 grows t15 to t0. No expected value changed; the `fixed-order` fixture of `eos_rules_check.cpp` got spread 30 (was 0) |
 | T12 | merged | 7f2beee | 13 cases, 212 pairs (143 without a difference), 1,601 known bytes, 456 skip (all computer turns), 0 mismatch; no `op30 -> s1` difference. Known by owner: T13 143, T14 186, T15 54, T17 1,218 (973 of them step 8, `use_percent` 1 for 0). Steps 1, 2, 5, 10, 13 match everywhere. The port has no separate step 15: T14 splits it. `bonus-m00` stations 32-36 have no captured body, not compared |
-| T13-T18 | not started | - | Facts files ready for all |
+| T13 | step 12 merged; step 6 waits for Q5 | 2a51c3c | Step 6 needed two lines in `SettlementMapping.cpp` (carry `charge_last_quarter`), a file the task did not list, so it stopped. No `kept` row. Diff read against `settlement-detail.md` 3.3, 3.4 by the coordinator. Upkeep runs for every player slot |
+| T14 | done, waits for Q5 | 860364a on p12-t14 | 186 rows removed, none kept. Combined step split: 15 steps. `flight-launch.tsv` 8 of 8 matched without a change. The delivery reads only the head of the list, so flights must stay sorted by launch quarter |
+| T15 | done, waits for Q5 | 84ccb4f on p12-t15 | 54 rows removed, none kept. `q_mission_points`: 139 entries paid once, 4 never pay (class 0 or 1). The plan did not make it run `flow`, which failed in the joined tree (its unit case had nothing for step 4): fixed there with one Earth entry |
+| T16-T18 | not started | - | Facts files ready for all |
 
 Worktrees: `../p12-wt/suite` (D12, keep; detached at the last tested tip). Scratch: `$WORK/facts/common.md` (memory limits, goes into
 every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
@@ -1477,4 +1485,43 @@ every facts file), `$WORK/launch.sh <n>..` (worktree + prompt; task extras in
 `$WORK/gapmerge.py <branch>` (row-wise resolution of a `port-gaps.md`
 conflict), `$WORK/suite.sh <name>` (full build, port checks, suite in the clean worktree
 `../p12-wt/suite`, kept with its build directory; 8G, -j6),
-`$WORK/t5/` (T5's test probes). At most 3 subagents at once.
+`$WORK/t5/` (T5's test probes), `$WORK/wave5a.patch` (made by the coordinator from p12-t14, p12-t15 and T13's
+uncommitted step 6, on 2a51c3c), worktrees `../p12-wt/{t13,t14,t15,trial}` (`trial` holds the patch staged and built; t13 holds
+the uncommitted step 6). At most 3 subagents at once.
+
+### Q5: May wave 5 batch A be committed with files its tasks did not list?
+What happened: all three tasks match the original in every replay case, but each needed a P12 port file that its
+**Commit:** line does not name. T13: `game/SettlementMapping.cpp` (2 lines: `charge_last_quarter` in and out). T14: the same file (5
+lines: `cargo_needed` and `crew` of module 36 in). T15: `game/settlement/Settlement.cpp` (1 line: passes the random
+source to step 4). The coordinator added two follow-ups when joining them: `checks/eos_flow_check.cpp` (one Earth entry in the unit
+case, 5 lines, so that step 4 has something to pay; no assertion changed) and `game/events/Events.hpp` (a stale two-line
+comment removed).
+Evidence: section 3.7 already makes `SettlementMapping.cpp` the place that fills and writes back every `SettlementState` field; the
+task lists missed it. `$WORK/wave5a.patch`; `$WORK/wave5a-trial.log` (the run before the fixture fix: 8 passed, `flow` failed).
+After it: 9 passed; replay 13 cases, 212 pairs, 175 match, 1,218 known (all T17), 456 skip, 0 mismatch; all 15 steps implemented. No
+file in the patch has uncommitted changes in the main tree.
+Options: a) Commit the patch as it is. Steps 3, 4, 6, 14 and 15 go live and batch B can start. b) Do not commit those files: step 6 cannot
+keep last quarter's charge and step 3 cannot complete colonies, so 45 rows of T13 and part of T14's stay as differences,
+and the exit criteria (every step implemented, only `kept` rows) cannot be met; T14 and T15 must be reworked.
+Recommendation: a).
+Answer:
+
+### Q6: The port never makes new shuttle flights after the first 8. Add a task?
+What happened: found while checking T14; not in `port-gaps.md` and not in this plan. The port creates flights only at the
+start of a game: 6, 1 and 1 for the next three quarters. After those have flown, the Shuttles tab is empty for the rest of the game,
+and modules can only be bought directly.
+Evidence: `game/Setup.cpp` `initializeFlights` holds the only `vehicles.push_back` in `game/` and `state/`. In the original
+(`activities.md` R7, R9), the first time a player opens the shuttle screen in a quarter q, op 67 adds (q>>2)+3 flights for q+1 (6 if
+q = 1), (q>>2)+1 for q+2 and (q>>3)+1 for q+3, with a random shuttle type; from quarter 2 on, 20% are already filled by outside
+users (NASA, ESA, DoD, Sat). Code: `$E4D8-$E51B` (type 2 marks the visit; read by the coordinator with `view.py dis --image
+/home/ubuntu/eos/p6-work/work/I321771a4 --from E4C7 --to E530`), and `$E172-$E17A` in op 60 sets 2 back to 1 every
+quarter. Read from code only, no emulator run.
+Options: a) New task T23 in P12 (sonnet, after T14 is merged, with batch B): port op 67 as in the original, run when a player first opens the
+Shuttles tab in a quarter, also in the first quarter instead of the fixed 8; captured against the original first. Consequence: as in the
+original, how many flights exist depends on who opened the tab, and opening it uses random numbers, so two games with the same seed differ if
+the tabs were opened differently. b) The same task, but the flights are made at the start of each human player's turn. Consequence: the
+count no longer depends on opening a tab and a seed replays more simply; a deliberate difference to record, and always as many flights as
+when every player looks. c) Only a `port-gaps.md` row (T18), port it in a later phase. Consequence: shuttles stay unusable from
+about the fourth quarter on, and the exit criterion "no row blocked or placeholder" needs an exception.
+Recommendation: a), because the port's default is the original's rule and shuttles are a main part of the game.
+Answer:
