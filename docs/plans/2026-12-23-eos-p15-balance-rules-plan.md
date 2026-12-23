@@ -708,23 +708,48 @@ Open, not built in this phase, for the same review:
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 1.
+Updated 2026-12-23, after wave 2.
 
-Waves: T0 done. Wave 1 (T1, T2) merged at 14f6067, suite `Success!` (`$WORK/wave1-suite.log`), lines a-h with the rules off = T0's.
-Next: launch wave 2: T3, T4, T5 (`launch.sh 3 4 5`; the facts are written).
+Waves: T0 done. Wave 1 (T1, T2) merged at 14f6067, suite `Success!`. Wave 2 (T3, T4, T5) merged at b405048, suite `Success!`
+(`$WORK/wave2-suite.log`), replay line unchanged, `verify` PASS with 90 games, 1764 quarters, 79085 commands, lines a-h with the rules off
+= T0's (`$WORK/wave2-gate.txt`).
+Next: the main session writes the user's two answers (section 6, "Asked on 2026-12-23": yes to both) into the plan; then launch wave 3:
+T6, T7, T8. `facts/common.md` and `t6/t7/t8.extra.md` are up to date for the code of b405048.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
-| T0 | done | - | `$WORK/t0/baseline.md`; checksums `t0-gate.txt`, with the tool's models `t0/together-checksums.txt` (line i 194b5788); reference for levels: see below |
-| T1 | merged | 5c9418c | `play.rules`; the expected values are one table, `checks/ExpectedRules.hpp` (new); tool: `toolModels` drops a model whose field is on |
+| T0 | done | - | `$WORK/t0/baseline.md`; checksums `t0-gate.txt`, with the tool's models `t0/together-checksums.txt` |
+| T1 | merged | 5c9418c | `play.rules`; the expected values are one table, `checks/ExpectedRules.hpp`; the tool's `toolModels` drops a model whose field is on |
 | T2 | merged | 14f6067 | 49 new text rows (171); `q::oreChain`, `q_ore_chain` |
-| T3, T4, T5 | not started | - | |
-| T6-T12 | not started | - | |
+| T3 | merged | 19957f9, be6a30a, 2fe1cac, b405048 | game = the tool's model within 0.2 %; `settlement::levelCost`, `Technology::level_part` |
+| T4 | merged | 5bedc0e | gate missed after 8 quarters, accepted (see T4 step 4); `first_operating_cost`, `first_purchase_price` |
+| T5 | merged | a3c9e54 | lines a-i exactly the tool's models, also after the merge; `settleAds`, `Technology::ads_bought` |
+| T6, T7, T8 | not started | - | |
+| T9-T12 | not started | - | |
 
-Worktrees and scratch: `../p14-wt/suite` (suite.sh). `$WORK/t0/expert-knows/` (scratch tool, may go after T10).
+Worktrees and scratch: `../p14-wt/suite` (suite.sh). `$WORK/wave2/sim-repay` is the balance tool of b405048; `$WORK/keep-sides.py` resolves the
+conflicts of the shared places (it keeps both sides and refuses everything else). `$WORK/t0/expert-knows/` may go after T10.
 
 **The levels table for T9 and T10** is `$WORK/t0/expert-knows/table.txt` (four seeds: 960, 560 and 160 games for 8, 16 and 40 quarters, 480
 for the goals, 240 for Space Colony), not the first table T0 measured. T0's tool played the models of the rules while the game's Experts still
 planned with the old rules, so a good player won 34 % against them in 16 quarters instead of 17 %. With Experts that know the rules, as
 in the finished game, it is 14 %, and 82 of 84 cells are within the margins of 3.9. Outside: 40 quarters, Hard, random modules 86 instead of
 95 %; Space Colony, Hard, without loans 58 instead of 72 %. Both are about two standard errors of the plan's 40 and 60 games.
+The code of b405048 with one seed (`$WORK/wave2/levels.repay.txt`): all cells within 8 points of that table (Space Colony 12).
+
+**Normal repays before it buys** in every game, also without Shuttles and with "Rebalanced" off (user decision, 2026-12-23; section 5). It
+moves the columns without loans and Normal's by about 1 point against numbers measured before b405048.
+
+**The Expert check** (`q_expert_player`) takes 31 s since it plays 20 games in every row. On the merged code the Expert reaches its goals in
+35, 35, 38, 34, 39 and 40 of 40 games (rows in the order of the file): compare with these when a later rule makes it fail.
+
+### Q1: what does the panel of a second Space Colony at the same planet say? (blocks nothing)
+What happened: T2 built the texts of 3.7 as they stand. All ore of a planet goes to the player's first incomplete colony there. When a
+player builds two at one planet, the panel of the second also says "It collects ore while it is being built." and "The colony gets 1 unit per
+quarter; ...", but that is the first one's supply; the second gets nothing until the first has its 40.
+Evidence: `frontend/screens/StationPanel.cpp` `drawOre`; `game/settlement/ColonySupply.cpp`; `queries/Advanced.cpp` `oreChain` returns the
+first incomplete colony in slot order.
+Options: a) the second colony's panel says "Ore 0 of 40. Another Space Colony here gets the ore first." instead of the two sentences; b)
+leave it, because it is rare.
+Recommendation: a, a few lines and one case in `ui_stations`, in T9 or as a small task beside wave 3 (it shares no file with T6-T8).
+Answer:
