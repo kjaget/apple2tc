@@ -585,6 +585,15 @@ short. Wins of one player with its own length against three with another, %, no 
 checksum of the whole file (no Expert plays in it). **Files:** `Strategist.cpp`, `balance.py`, `balance/README.md`, `q_expert_player.cpp`,
 `port-gaps.md`. **Commit:** `eos port: Experts research longer with Shuttles (P15 T6b)`.
 
+Result: the gate is met. The best other length wins 31 % after 8 quarters, 36 % after 16 and 38 % after 24; before it was 75 % after 16 and
+90 % after 24. A person with `research=5` wins 21.1 % of 800 games of 16 quarters against three real Experts (47 before T6, 55 before T6b).
+One Expert against three Hard computers in 16 quarters wins 93.8 % without a habit and 91.8 to 94.2 % with one, except "researches earlier"
+with 88.5 %: the habit stays, because a habit may cost something and 88 % is still an Expert. Without Shuttles nothing changed (levels of
+seed 1 byte for byte), and there no length wins more than 18 % of 16 quarters against three Experts.
+Search For Life (40 quarters) keeps 16 with Shuttles too. A person that researches 18 wins 45 % there against three real Experts, but 18 is
+no better length: one Expert with 16 wins 48 % against three with 18. Whoever differs from the others has the markets alone, and the
+habits move the length by one quarter only, which is little in 40. T10 puts this into FINDINGS.
+
 ### T7 (sonnet): gifts, probes, no seat matters
 
 **Reads:** section 3.4; section 3.5; `$PORT/game/commands/Money.cpp`, `Activities.cpp` (`launchProbe`) and `Common.hpp`;
@@ -828,14 +837,14 @@ Open, not built in this phase, for the same review:
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 4.
+Updated 2026-12-23, after wave 4 with T6b.
 
 Waves: T0 done. Wave 1 (T1, T2) merged at 14f6067, wave 2 (T3, T4, T5) at b405048, wave 3 (T6, T7, T8, T2b) at 957be88, wave 4 (T9, T8b)
-at 33aae2f; all four suites `Success!` (`$WORK/wave<k>-suite.log`). On 33aae2f: `verify` PASS with 90 games, 1904 quarters, 85615
-commands; lines a-f and h with the rules off = T0's (`$WORK/wave4-gate.txt`, g and i are new since T9); replay line unchanged;
-`balance.py --seed 1 levels` byte for byte `$WORK/wave2/levels.repay.txt`, so nothing of waves 3 and 4 moved a game without Shuttles.
-Next: T6b (sonnet), launched from the commit of this Run state; merge it, then the 8 checks, `verify`, the gate lines and the suite on the
-final tip. After that wave 5: `$WORK/launch.sh 10`, T10 (sonnet) alone.
+at 33aae2f and T6b at ced0719; all five suites `Success!` (`$WORK/wave<k>-suite.log`, `wave4final-suite.log`). On ced0719: `verify` PASS
+with 90 games, 1904 quarters, 85394 commands; lines a-f and h with the rules off = T0's (`$WORK/wave4final-gate.txt`, g and i are new since
+T9); replay line unchanged; `balance.py --seed 1 levels` byte for byte `$WORK/wave2/levels.repay.txt`, so nothing of waves 3 and 4 moved a
+game without Shuttles.
+Next: wave 5: `$WORK/ram.sh`, then `$WORK/launch.sh 10` and T10 (sonnet) alone. No question is open.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -846,19 +855,20 @@ final tip. After that wave 5: `$WORK/launch.sh 10`, T10 (sonnet) alone.
 | T4 | merged | 5bedc0e | gate missed after 8 quarters, accepted (see T4 step 4); `first_operating_cost`, `first_purchase_price` |
 | T5 | merged | a3c9e54 | lines a-i exactly the tool's models, also after the merge; `settleAds`, `Technology::ads_bought` |
 | T6 | merged | 4f5cc7b, b3df186 | seats 24-29 % each at every level; also changed `balance/Sim.cpp` (3 lines: the tool's own New Game and Next Quarter make the flights); `freeTons`, `cargoOf`, `missionLoad`, `startShuttleQuarter` |
-| T6b | started | - | Experts research longer with Shuttles |
+| T6b | merged | ced0719 | `researchLast` 4 / 6 / 9 of 8 / 16 / 24 quarters with Shuttles, `GOOD_SHUTTLES` in `balance.py`; every number is in its section |
 | T7 | merged | 85e9320 | no order of the moves mattered, no extra rule needed; also changed `checks/q_research_rules.cpp` (one case plays with the option off) and one argument in `expert/Board.cpp`; `GameState::gifts`, `q_gifts`, `q_same_time` |
 | T8 | merged | aca279c | money gate 100 / 92.5 / 64.6 % met; Mars Rescue misses its gate after the merge with T6, settled by T8b (section 3.6); also changed the port's `README.md`, `PLAYTEST.md` (items 32, 37), `Encyclopedia.cpp`, `balance.py` (one key); `state/Difficulty.hpp` |
 | T2b | merged | 3507ab7 | `OreColony::station` |
 | T8b | merged | 33aae2f | one gate number missed by one game of 240, accepted (T8b step 3); `policy.slack` 8 in Mars Rescue with Shuttles |
 | T9 | merged | babf6ff, acf87f6 | levels with four seeds inside every margin (`$WORK/t9/levels-table.txt`); score 223.7 / 3140 / 6267, module types 6.3 / 10.4 / 10.7; `rulesOf` and `toolModels` are gone (3.1); also changed the use sites in `Strategist.{hpp,cpp}` and one line of `Opponents.cpp`; `measure-all.sh` changed and not yet run whole |
-| T10-T12 | not started | - | |
+| T10-T12 | not started | - | their facts are written: `$WORK/facts/{common,t10.extra,t11.extra,t12.extra}.md`; add T10's results to those of T11 and T12 |
 
-Worktrees and scratch: `../p14-wt/suite` (suite.sh). `$WORK/wave4/sim-merged` is the balance tool of 33aae2f, `wave3/sim-merged` that of
-957be88; `sim-t6`, `sim-t7`, `sim-t8` there are the tasks' own. The scripts of the Mars Rescue gate and of a person's wins there are
-`$WORK/wave3/{goal,person}.py`, of the seats `$WORK/wave4/seats.py`. `$WORK/keep-sides.py` resolves the conflicts of the shared places.
-`$WORK/t0/expert-knows/` may go after T10. Subagents write scratch files only into `$WORK/t<n>/`: in the session's scratchpad two of them
-ran each other's scripts.
+Worktrees and scratch: `../p14-wt/suite` (suite.sh). `$WORK/wave4/sim-final` is the balance tool of ced0719, `sim-merged` there that of
+33aae2f, `wave3/sim-merged` that of 957be88; `sim-t6`, `sim-t7`, `sim-t8` there are the tasks' own. The scripts of the Mars Rescue gate and
+of a person's wins there are `$WORK/wave3/{goal,person}.py`, of the seats `$WORK/wave4/seats.py`, of research lengths
+`$WORK/wave4/research.py`; `$WORK/wave4/balance-p14-persons.py` is the balance tool's script with P14's persons, for the comparison of the
+levels with Shuttles. `$WORK/keep-sides.py` resolves the conflicts of the shared places. `$WORK/t0/expert-knows/` may go after T10.
+Subagents write scratch files only into `$WORK/t<n>/`: in the session's scratchpad two of them ran each other's scripts.
 
 **The numbers of 3.9** are since wave 2 those of `$WORK/t0/expert-knows/table.txt`. T0's tool had played the models of the rules while the
 game's Experts still planned with the old rules, so a good player won 34 % against them in 16 quarters; with Experts that know the rules,
@@ -871,8 +881,16 @@ moves the columns without loans and Normal's by about 1 point against numbers me
 **Seats of four equal good players** in 16 quarters, 2,400 games: with ads 25.3 / 28.3 / 25.8 / 23.3 %, without 26.4 / 26.6 / 25.9 / 25.0 %
 (ties count for each). Inside 25 ± 5, but with ads the last seat was low in all four seeds: T10 measures more games (its facts say how).
 
-**The playtest lines** of T6 to T9 are in `$WORK/facts/t11.extra.md`; those of T1 to T5 are only in the report of the session of waves 1 and
-2 and must be added there before T11.
+**The levels with Shuttles** on ced0719, seed 1, a good player against Normal / Hard / Expert, % (P14's table in brackets; there the person
+sat in the first seat and took the room on the flights): 8 quarters 92 / 83 / 23 (84 / 69 / 25), 16 quarters 96 / 94 / 27 (93 / 84 / 8), 40
+quarters 100 / 100 / 40 (100 / 100 / 10), Dry Dock 81 / 64 / 39 (89 / 71 / 42), Lunar Base 62 / 46 / 24 (88 / 63 / 31), Space Colony 60 /
+44 / 36 (84 / 78 / 62), Mars Rescue in 32 quarters 22 / 27 / 22. P14's person, who researches 4 of 16 quarters, wins only 57 / 44 / 1 there
+now. So two things are for T10 and the review: Lunar Base and Space Colony are harder with Shuttles than without against Normal and Hard
+(3.9: 91 / 82 and 86 / 82), and in Mars Rescue with Shuttles Normal computers are as hard to beat as Experts. Files:
+`$WORK/wave4/levels-shuttles.{final,p14-persons}.seed1.txt`.
+
+**The playtest lines** of T6 to T9, T2b, T6b and T8b are in `$WORK/facts/t11.extra.md`; those of T1 to T5 are only in the report of the
+session of waves 1 and 2 and must be added there before T11.
 
 **The Expert check** (`q_expert_player`) takes 31 s since it plays 20 games in every row. On the code of wave 2 the Expert reaches its goals
 in 35, 35, 38, 34, 39 and 40 of 40 games (rows in the order of the file): compare with these when a later rule makes it fail.
