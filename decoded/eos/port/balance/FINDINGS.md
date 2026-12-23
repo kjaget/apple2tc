@@ -223,7 +223,7 @@ Plan, in the order of gain for effort:
 3. **Expert: the simulated good player.** `Strategist` needs only the game's rules and one to two
    milliseconds per turn. Section 9.8 has the measurements of all four levels.
 4. **Missions with advanced stations.** Computers never build one, so they cannot win Dry Dock, Mars
-   Rescue, Lunar Base or Space Colony. `Missions.cpp` plays all four, so the expert could. A cheap
+   Rescue, Lunar Base or Space Colony. `MissionGoals.cpp` plays all four, so the expert could. A cheap
    first step is a computer that works towards the Dry Dock only: Building Platforms, then research
    (section 7).
 

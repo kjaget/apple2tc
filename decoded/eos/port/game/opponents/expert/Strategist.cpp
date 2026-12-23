@@ -6,11 +6,11 @@
 #include <stdexcept>
 #include <utility>
 
-#include "../game/finance/LastQuarter.hpp"
-#include "../game/opponents/Opponents.hpp"
-#include "../game/settlement/Settlement.hpp"
+#include "../../finance/LastQuarter.hpp"
+#include "../../settlement/Settlement.hpp"
+#include "../Opponents.hpp"
 
-namespace eos::balance {
+namespace eos::game::opponents::expert {
 
 namespace settlement = game::settlement;
 using game::construction::UseState;
@@ -407,12 +407,12 @@ bool ResearchValue::breakthroughsBetter(std::size_t module, std::size_t tries) c
 // --- Market ---
 
 Market::Market(const Board &board, std::size_t player, bool trend)
-    : experiment_(board.experiment()), player_(player) {
+    : rules_(board.rules()), player_(player) {
   const auto &state = board.state();
   probe_.players = state.players;
   probe_.technologies = state.technologies;
   probe_.module_definitions = state.module_definitions;
-  if (experiment_.together != 0) { // what the last quarter end left of the others
+  if (rules_.together != 0) { // what the last quarter end left of the others
     for (std::size_t p = 0; p < kPlayers; ++p) {
       if (p == player)
         continue;
@@ -496,7 +496,7 @@ void Market::run(
   settlement::SettlementScratch scratch;
   StreamRandom rng(0);
   settlement::SettlementService service;
-  usePercentStep(probe_, experiment_);
+  usePercentStep(probe_, rules_);
   (void)service.runStep(SettlementStep::kIncome, probe_, scratch, rng);
   for (std::size_t m = kFirstCommerce; m <= kHospital; ++m) {
     const double income = static_cast<double>(counts[m]) * player.use_percent[entry(m)] *
@@ -930,7 +930,7 @@ Strategist::Tries Strategist::triesOf(const Board &board) const {
     tries.bases += (code & 16U) != 0 ? 1 : 0;
   }
   tries.labs = std::min<std::size_t>(
-      tries.labs, static_cast<std::size_t>(std::max(board.experiment().triesCap, 0)));
+      tries.labs, static_cast<std::size_t>(std::max(board.rules().triesCap, 0)));
   return tries;
 }
 
@@ -939,8 +939,8 @@ ResearchValue::Scale Strategist::scaleLeft(
     const Market::Counts &counts,
     const Tries &tries,
     unsigned quartersLeft) const {
-  const auto &experiment = board.experiment();
-  const double end = experiment.levelCap > 0 ? experiment.levelCap : kLastLevel;
+  const auto &rules = board.rules();
+  const double end = rules.levelCap > 0 ? rules.levelCap : kLastLevel;
   // With no fixed research phase nobody knows how long the modules will research.
   const double quarters =
       policy_.researchLast < 0 ? 1 : std::min<double>(quartersLeft, policy_.researchLast);
@@ -952,8 +952,8 @@ ResearchValue::Scale Strategist::scaleLeft(
       if (m >= kFirstCommerce && m <= kLastCommerce && counts[m] > 0)
         found += quarters * counts[m] * research_->levels(m, t, tries.of(m));
     }
-    const double level = climb(experiment, technologyLevel(board.state(), t, player_), found);
-    scale[t] = std::clamp((end - level) / (kNear * end), 0.0, 1.0) / levelCost(experiment, level);
+    const double level = climb(rules, technologyLevel(board.state(), t, player_), found);
+    scale[t] = std::clamp((end - level) / (kNear * end), 0.0, 1.0) / levelCost(rules, level);
   }
   return scale;
 }
@@ -964,7 +964,7 @@ void Strategist::leaveFullTechnologies(
     Market::Counts &selling) const {
   const auto &state = board.state();
   const auto tries = triesOf(board);
-  const int cap = board.experiment().levelCap;
+  const int cap = board.rules().levelCap;
   ResearchValue::Scale open;
   for (std::size_t t = 0; t < kTechnologies; ++t)
     open[t] = technologyLevel(state, t, player_) < (cap > 0 ? cap : kLastLevel) ? 1 : 0;
@@ -972,7 +972,7 @@ void Strategist::leaveFullTechnologies(
     if (research_->points(m, tries.of(m), open) == 0)
       selling[m] = owned[m];
   }
-  if (cap > 0 || board.experiment().levelGrowth > 0)
+  if (cap > 0 || board.rules().levelGrowth > 0)
     return; // more levels do no harm, or are out of reach
   constexpr double kMargin = 1.15; // against good luck
   for (std::size_t t = 0; t < kTechnologies; ++t) {
@@ -1200,13 +1200,13 @@ void Strategist::playTurn(Board &board, unsigned lastQuarter, model::RandomSourc
     recall(board.state(), policy_.forget == 1 ? memory() : Memory{});
   board.startTurn(cargo_);
   act(board, lastQuarter, choice);
-  if (board.experiment().shuttles == 0)
+  if (board.rules().shuttles == 0)
     return;
   if (cargo_.money != 0)
     reinvested_ = 1 - static_cast<double>(board.cargo().money) / cargo_.money;
   const auto added = board.scheduleShuttles();
   const auto &owner = board.state().players[player_];
-  cargo_.tons = static_cast<int>(board.experiment().shuttles * (laterTons_[0] + added[0]));
+  cargo_.tons = static_cast<int>(board.rules().shuttles * (laterTons_[0] + added[0]));
   cargo_.money = owner.cash.add_held(owner.savings).ticks();
   laterTons_ = {laterTons_[1] + added[1], added[2]};
 }
@@ -1215,7 +1215,7 @@ void Strategist::act(Board &board, unsigned lastQuarter, model::RandomSource &ch
   const auto &state = board.state();
   const auto &player = state.players[player_];
   if (!research_)
-    research_.emplace(state, board.experiment().fairGoals, policy_.finds);
+    research_.emplace(state, board.rules().fairGoals, policy_.finds);
   if (sites_.empty()) {
     Site site;
     while (state.stations[site.station].owner != player_)
@@ -1258,7 +1258,7 @@ void Strategist::act(Board &board, unsigned lastQuarter, model::RandomSource &ch
   } else {
     const double money = std::max(player.cash.ticks(), 1U);
     const double nextHold = invest(board, market, counts, quartersLeft, 0, {}, choice);
-    if (board.experiment().shuttles == 0)
+    if (board.rules().shuttles == 0)
       reinvested_ = std::clamp(1 - player.cash.ticks() / money, 0.0, 1.0);
     board.finishBuilding(player_);
     assignUses(board, market, nextHold, quartersLeft);
@@ -1299,7 +1299,7 @@ double Strategist::invest(
   std::array<double, kTechnologies> adIncome{};
   const auto valueAd = [&](std::size_t t) {
     const int strength = market.strength(t);
-    const int cap = std::min<int>(game::constants::kAdByteCap, board.experiment().adCap);
+    const int cap = std::min<int>(game::constants::kAdByteCap, board.rules().adCap);
     const int raised = std::min(strength + static_cast<int>(kAdKind) + 1, cap);
     adIncome[t] = 0;
     if (raised <= strength)
@@ -1422,7 +1422,7 @@ double Strategist::invest(
     // scarcer of the two decides.
     const double cash = std::max<double>(player.cash.ticks(), 1);
     const double cells = freeCells(state);
-    const bool shipped = board.experiment().shuttles != 0;
+    const bool shipped = board.rules().shuttles != 0;
     const double money = shipped ? std::clamp<double>(board.cargo().money, 1, cash) : cash;
     const double tons = std::max(board.cargo().tons, 1);
     for (auto &c : candidates)
@@ -1461,7 +1461,7 @@ double Strategist::invest(
       }
       if (c.id >= kModules) {
         const auto t = c.id - kModules;
-        const int cap = std::min<int>(game::constants::kAdByteCap, board.experiment().adCap);
+        const int cap = std::min<int>(game::constants::kAdByteCap, board.rules().adCap);
         const int raised = std::min(market.strength(t) + static_cast<int>(kAdKind) + 1, cap);
         bought = board.advertise(player_, t, kAdKind);
         if (bought) {
@@ -1498,4 +1498,4 @@ double Strategist::invest(
   return nextHold;
 }
 
-} // namespace eos::balance
+} // namespace eos::game::opponents::expert

@@ -1,19 +1,19 @@
-// How Strategist plays the missions that are won with advanced stations. It grows for some
-// quarters, and from then on every purchase must bring the win nearer: quartersToGoal()
-// estimates the time from the technology levels and the money that are still missing, with the
-// same modules selling and researching in turn. Research starts as late as that allows,
-// because money earned early grows.
+// How Strategist, the Expert computer player, plays the missions that are won with advanced
+// stations. It grows for some quarters, and from then on every purchase must bring the win nearer:
+// quartersToGoal() estimates the time from the technology levels and the money that are still
+// missing, with the same modules selling and researching in turn. Research starts as late as that
+// allows, because money earned early grows.
 
 #include <algorithm>
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
 
-#include "../game/finance/LastQuarter.hpp"
-#include "../game/opponents/Opponents.hpp"
+#include "../../finance/LastQuarter.hpp"
+#include "../Opponents.hpp"
 #include "Strategist.hpp"
 
-namespace eos::balance {
+namespace eos::game::opponents::expert {
 
 namespace construction = game::construction;
 using game::finance::BankOperation;
@@ -924,4 +924,4 @@ void Strategist::playGoalTurn(
   observe(state, state.quarter);
 }
 
-} // namespace eos::balance
+} // namespace eos::game::opponents::expert

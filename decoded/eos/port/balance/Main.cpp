@@ -21,8 +21,9 @@
 #include <vector>
 
 #include "../game/finance/LastQuarter.hpp"
+#include "../game/opponents/expert/Strategist.hpp"
 #include "../game/scoring/Scoring.hpp"
-#include "Strategist.hpp"
+#include "Sim.hpp"
 
 namespace {
 

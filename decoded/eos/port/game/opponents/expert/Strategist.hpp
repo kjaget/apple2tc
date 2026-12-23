@@ -1,9 +1,10 @@
 #pragma once
 
-// A simulated player that adapts to the values of the game instead of following a build
-// order, so that it stays a fair judge after the values change. It asks the settlement steps
-// themselves what a module would earn or research (Market, ResearchValue), and puts its money
-// where the score at the end of the mission gains most.
+// The Expert computer player, and the simulated person of the balance tool: a player that adapts
+// to the values of the game instead of following a build order, so that it stays a fair judge
+// after the values change. It asks the settlement steps themselves what a module would earn or
+// research (Market, ResearchValue), and puts its money where the score at the end of the mission
+// gains most.
 
 #include <array>
 #include <cstddef>
@@ -12,9 +13,12 @@
 #include <string>
 #include <vector>
 
-#include "Sim.hpp"
+#include "Board.hpp"
+#include "Layout.hpp"
+#include "Rules.hpp"
+#include "StreamRandom.hpp"
 
-namespace eos::balance {
+namespace eos::game::opponents::expert {
 
 // An advanced station to complete, or a class one of the modular stations must have.
 struct Project {
@@ -59,7 +63,7 @@ struct Policy {
   std::vector<unsigned> plan;
   bool repeatPlan{};
   std::array<double, kModules> bias{}; // factor on the value of each module; 0 = never buys it
-  // Stations to complete as soon as possible (Missions.cpp). Until they are, the score does
+  // Stations to complete as soon as possible (MissionGoals.cpp). Until they are, the score does
   // not matter.
   std::vector<Project> goal;
   bool missionGoal{}; // the stations of missionGoal()
@@ -115,7 +119,7 @@ public:
   };
   // The share of what is found in each technology that still counts.
   using Scale = std::array<double, kTechnologies>;
-  // `fairGoals`: see Experiment; `only`: Policy::finds.
+  // `fairGoals`: see Rules; `only`: Policy::finds.
   explicit ResearchValue(const state::GameState &state, bool fairGoals = false, int only = 0);
   // The better goal's points.
   [[nodiscard]] double points(std::size_t module, std::size_t tries) const;
@@ -167,7 +171,7 @@ private:
   [[nodiscard]] double incomeAt(std::size_t level, std::size_t module);
   void run(const Counts &counts, const std::array<std::uint32_t, kModules> &charges, Offers &best);
   state::GameState probe_;
-  const Experiment &experiment_;
+  const Rules &rules_;
   std::size_t player_;
   std::array<std::uint32_t, kModules> fair_{};
   Counts start_{};
@@ -342,7 +346,7 @@ private:
   // In Low Earth, not a Cargoliner: modules can be placed on it.
   [[nodiscard]] bool isHome(const state::GameState &state, const Site &site) const;
 
-  // --- Missions.cpp ---
+  // --- MissionGoals.cpp ---
   struct Target {
     Project project;
     std::optional<std::size_t> station; // once it is open
@@ -427,7 +431,7 @@ private:
   // The share of the money that found a use in the last turn. Late in a long game, or with little
   // cargo space, there is more of it than the stations have room for.
   double reinvested_{1};
-  // Used with Experiment::shuttles only: what the shuttles bring in the next turn, and the free
+  // Used with Rules::shuttles only: what the shuttles bring in the next turn, and the free
   // tons of the player's flights in the two quarters after it.
   Board::Cargo cargo_;
   std::array<int, 2> laterTons_{};
@@ -439,4 +443,4 @@ private:
   std::array<std::size_t, 3> unitModule_{};
 };
 
-} // namespace eos::balance
+} // namespace eos::game::opponents::expert

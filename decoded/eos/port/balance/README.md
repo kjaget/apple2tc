@@ -178,10 +178,13 @@ by the rule there too.
 ## Files
 
 * `balance.py`: the commands and all statistics.
-* `Sim.*`: a game without a screen: New Game, Next Quarter, a player's moves, the changes above.
-* `Strategist.*`: the simulated player. It asks the game's settlement what a module would earn or
-  find and buys what adds most to the score at the end. `Missions.cpp`: how it works towards
-  advanced stations. `Layout.*`: how it packs modules on a station.
+* `Sim.*`: a game without a screen: New Game, Next Quarter, the computer players, the changes above.
+* `../game/opponents/expert/`: the simulated player, which is the game's Expert computer player
+  (namespace `eos::game::opponents::expert`); the tool has no copy of its own. `Strategist.*` asks
+  the game's settlement what a module would earn or find and buys what adds most to the score at
+  the end. `MissionGoals.cpp`: how it works towards advanced stations. `Layout.*`: how it packs
+  modules on a station. `Board.*`: a player's moves. `Rules.*`: the rule switches it reads (those
+  of the changes above that it plans with).
 * `Main.cpp`: the program `eos-balance-sim`. `play` reads scenarios from the standard input and
   prints one row per game and player, tab-separated (`G`, with a header); with `trace=1` also one
   per quarter (`Q`), the demand indices (`D`) and the progress towards a goal (`T`). `tables` prints

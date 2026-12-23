@@ -1,6 +1,6 @@
 #include "Layout.hpp"
 
-namespace eos::balance {
+namespace eos::game::opponents::expert {
 
 using game::construction::FootprintCell;
 using game::construction::kSideColumnStep;
@@ -156,4 +156,4 @@ void Layout::remove(const Shapes &shapes, std::size_t module, Spot spot) {
   }
 }
 
-} // namespace eos::balance
+} // namespace eos::game::opponents::expert

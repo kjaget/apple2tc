@@ -1,8 +1,8 @@
 #pragma once
 
-// Finds places for modules on a station grid, so that a simulated player can build any mix of
-// modules. The rules' own ConstructionService still places every module: this only proposes
-// the cell and the rotation.
+// Finds places for modules on a station grid, so that the Expert computer player (the simulated
+// person of the balance tool) can build any mix of modules. The rules' own ConstructionService
+// still places every module: this only proposes the cell and the rotation.
 //
 // The plan is the one the original's designers used for the computer's stations
 // (data/generated/computer_plans.hpp): two spines of long connectors in columns 4 and 9,
@@ -15,10 +15,10 @@
 #include <optional>
 #include <vector>
 
-#include "../game/construction/Construction.hpp"
-#include "../state/State.hpp"
+#include "../../../state/State.hpp"
+#include "../../construction/Construction.hpp"
 
-namespace eos::balance {
+namespace eos::game::opponents::expert {
 
 inline constexpr std::size_t kCommand = 0;
 inline constexpr std::size_t kLogistics = 1;
@@ -81,4 +81,4 @@ private:
   std::size_t used_{};
 };
 
-} // namespace eos::balance
+} // namespace eos::game::opponents::expert

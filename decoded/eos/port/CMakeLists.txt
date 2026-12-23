@@ -53,6 +53,12 @@ add_library(eos-port-core STATIC
   game/activities/ShuttleSchedule.cpp
   game/events/Events.cpp
   game/opponents/Opponents.cpp
+  game/opponents/expert/Board.cpp
+  game/opponents/expert/Layout.cpp
+  game/opponents/expert/MissionGoals.cpp
+  game/opponents/expert/Rules.cpp
+  game/opponents/expert/Strategist.cpp
+  game/opponents/expert/StreamRandom.cpp
   game/scoring/Scoring.cpp
 )
 
