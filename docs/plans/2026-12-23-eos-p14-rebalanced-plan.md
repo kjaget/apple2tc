@@ -50,10 +50,11 @@ The coordinator gives each subagent section 2, its own task section and the form
 | T5 | Computer levels Easy, Normal, Hard; a level for each computer on New Game | sonnet | T3 | 2 |
 | T6 | Move the strategist into `game/opponents/expert/`, shared with the tool | sonnet | T3 | 2 |
 | T7 | Computers obey the shuttle rule (Rebalanced and Shuttles on) | sonnet | T4, T5 | 3 |
+| T7b | Each computer looks at the shuttle schedule itself (added after wave 3) | sonnet | T7, T8 | 4 |
 | T8 | The balance tool plays the new rules, options and levels | sonnet | T5, T6 | 3 |
 | T9 | Expert computer players in the game | opus | T6, T8 | 4 |
 | T12 | Normal and Hard work towards the goal in missions 1, 3, 4 and 5 (added after wave 2) | sonnet | T9 | 5 |
-| T10 | Expert with Shuttles on | opus | T7, T12 | 6 |
+| T10 | Expert with Shuttles on | opus | T7b, T12 | 6 |
 | T11 | Close: README, PLAYTEST, KB rows, tool docs, exit counts | haiku | all | 7 |
 
 Why these models. T0 and T11 run fixed commands and make listed edits: haiku. T1-T8 and T12 change
@@ -159,7 +160,9 @@ With Shuttles on (`state.play.shuttles`), a module can only be placed or deliver
 shuttle brought this quarter (`Player::ready_stock`, filled by `settlement/Deliveries.cpp` from flights loaded a
 quarter earlier, emptied at each quarter end). Refusal when none is ready: `kNoneReady` ("None ready on
 shuttles"). Nothing can be placed in quarter 1 of a new game. A module left unplaced at the quarter end is lost,
-as today. With Shuttles off nothing changes: buying places at once. Original: op 65 and 66 pay at loading time
+as today. A computer that loads looks at the schedule once in its turn, and that look adds its own flights, as
+each person's first look in a quarter does (`$KB/notes/activities.md` R7; T7b, added after wave 3).
+With Shuttles off nothing changes: buying places at once. Original: op 65 and 66 pay at loading time
 (`$KB/notes/activities.md` R7, R8), and the module list shows "0 Ready on shuttles" (`$D8AE-$D8E8`, `$D902`,
 images `I0039ceb5`, `I00980901`).
 
@@ -266,7 +269,9 @@ Measured after wave 1 with scratch builds (added after the review): the floor ch
 the left column and d, e the values of T1 alone. With the values of 3.4 (and line h without `rule.market_floor:100`) a, b, c, f, g, h have
 the right column, d 863d765ffa46931250bb461ea5eeb4d1 and e 6a9bca5e63e32e553851197541214adc;
 without the Hospital count too, all eight have it. T2 and the delivery and building rules change no line. The whole file gives
-487e86fd2ab155f3137ba2db799e0bfb. Wave 2 (91a8ffe) changed no line. The values with the option are in
+487e86fd2ab155f3137ba2db799e0bfb. Wave 2 (91a8ffe) changed no line. After wave 3 (e22b41f) the tool plays with Rebalanced: a, b, c, g, h have
+the right column, d and e the values just named, f (now `shuttles=1`) 62036a3bcb49c3c7e7bfe97ee6418bf8, the whole file
+a4758b47c5e4c9dadd1e704e64717d01. The values with the option are in
 `/home/ubuntu/eos/p14-work/wave1-v2-rebalanced-gate.txt`; T8 meets them when `rebalanced=1` becomes the tool's default.
 
 ## 4. Tasks
@@ -449,6 +454,31 @@ a quarter ahead. In every other game it ignores the shuttles, as in the original
 **Checks:** all 8 names; replay line unchanged. **Files:** those of the Reads line and the new check. **Commit:** `eos port: with Rebalanced, computers
 use the shuttles too (P14 T7)`.
 
+### T7b (sonnet): each computer looks at the shuttle schedule (added after wave 3)
+
+**Reads:** section 3.2; `$PORT/game/opponents/Opponents.{hpp,cpp}` (`loadPlan`, `buildFromShuttles`); `$PORT/game/activities/ShuttleSchedule.{hpp,cpp}`;
+`$PORT/checks/q_computer_shuttles.cpp`; `$KB/notes/activities.md` R7; `$PORT/balance/FINDINGS.md` sections 6.1 and 10; `$PORT/balance/scenarios/same.txt`.
+
+T7 lets a computer make flights only when nobody has looked at the schedule in the quarter. A person who opens Shuttles has
+looked, so three computers share what one person's flights have left, and a person wins 96 to 100 % against every level. In the original
+every person's first look in a quarter adds that person's own flights (R7, observed). A computer that loads now does the same.
+
+1. `loadPlan` always calls `scheduleShuttleFlights` (it runs at most once in a turn); a computer with nothing left to build makes no
+   flights. The comments there and in `Opponents.hpp` say so. Nothing else in a turn changes, and in a game without
+   Rebalanced or without Shuttles no draw and no byte changes.
+2. `q_computer_shuttles` also requires that each computer that loads adds flights while the list has room (`kMissionCapacity`). A trial on
+   2026-12-23 printed 4.45 modules per computer and quarter, and loading stopped by cargo space 208, cash 695 and plan end 57 times.
+3. The row "the computer players obey the shuttle rule" of `port-gaps.md` and T7's sentence in `opponents.md` section 3 say that each computer
+   looks once in its turn.
+4. New checksum of `same.txt` in its comment: line f changes, and with it the whole file, no other line. In `FINDINGS.md` section 10, first
+   point, replace the part from "Measured before the computers" to "(600 games each)" with a new measurement, `balance.py play
+   @$WORK/wave3/three-persons.txt`. The trial gave the good player 99, 95 and 91 % against Easy, Normal and Hard, without loans 94,
+   81 and 69 %, with random modules 90, 66 and 50 %.
+
+**Checks:** all 8 names; replay line unchanged; `verify` with 0 refusals; lines a-e, g and h of `same.txt` unchanged. **Files:** `game/opponents/Opponents.{hpp,cpp}`,
+`checks/q_computer_shuttles.cpp`, `$KB/notes/{port-gaps,opponents}.md`, `balance/FINDINGS.md`, `balance/scenarios/same.txt`. **Commit:** `eos port: each computer
+looks at the shuttle schedule (P14 T7b)`.
+
 ### T8 (sonnet): the balance tool follows the game
 
 **Reads:** `$PORT/balance/{README,FINDINGS,RESUME}.md`; `$PORT/balance/balance.py`; `$PORT/balance/{Main,Sim}.{cpp,hpp}`; `$PORT/balance/scenarios/*`,
@@ -597,34 +627,47 @@ Decisions the plan makes; the user may change them before a wave starts:
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 2.
+Updated 2026-12-23, after wave 3.
 
 Waves: wave 1 (T1, T2, T3) merged at 6d6a752, suite Success!. Wave 2 (T4, T5, T6) merged at 106c710 with the follow-up 91a8ffe, suite
-Success! at 91a8ffe. Both times: 8 checks, replay line unchanged, `eos-modern` builds.
-Next: wave 3, T7 and T8 at once: `ram.sh` (30 or more), then `launch.sh 7 8`; their facts are written. After merging both, T7's computers
-change line f of `same.txt` (`shuttles=1`): recompute the whole-file checksum and commit that line (section 1).
+Success!. Wave 3 (T7, T8) merged at da201b4, checksum fadba3b, tool docs e22b41f; suite Success! at e22b41f. Each time: 8 checks, replay line
+unchanged, `eos-modern` builds.
+Next: wave 4, T7b (section 4, from question Q1) and T9 at once: `ram.sh` (30 or more), then `launch.sh 7b 9`; their facts are written. Both
+edit `Opponents.cpp`, in different functions. After the merge only line f and the whole-file checksum of `same.txt` may change against
+`$WORK/wave3-gate.txt`; anything else is a stop. Then measure `$WORK/wave3/three-persons.txt` again on the merged tree.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
 | T0 | done, no commit | - | baseline of eea76b5 in `$WORK/t0/baseline.md`; `verify` 30 games, 604 quarters, 36448 commands |
 | T1 | merged | 1ba802c | `buildSite`, `useSite`, `countModules` in `Placement.cpp`, technology and Low Earth in `planDelivery`; new check `q_building_rules`; the Hospital count changes lines d and e of `same.txt` |
 | T2 | merged | 3df80a0 | `Megacredits::max`, `add_held`, `multiply_rate_held`; a level stops at letter 255, progress 99; new check `ui_limits` |
-| T3 | merged | 6d6a752 | `SetupGame.rebalanced`, `PlayMetadata.rebalanced`, `state/Rebalanced.cpp`; for T8: `balance/Main.cpp` `lastQuarterOf` must apply the option too |
-| T4 | merged | e80863c, 91a8ffe | with Shuttles on, commands take from `ready_stock` whatever `fromReadyStock` says; 91a8ffe: the tool plays every mission with Shuttles off until T8 adds the key |
-| T5 | merged | c7124e3 | `ComputerLevel`, `PlayerSetup.level`, `PlayMetadata.levels`, `opponents::playComputerLevel`; the four checksums of its step 4 are met; bounds that T9 must raise are in `facts/t9.extra.md` |
+| T3 | merged | 6d6a752 | `SetupGame.rebalanced`, `PlayMetadata.rebalanced`, `state/Rebalanced.cpp` |
+| T4 | merged | e80863c, 91a8ffe | with Shuttles on, commands take from `ready_stock` whatever `fromReadyStock` says |
+| T5 | merged | c7124e3 | `ComputerLevel`, `PlayerSetup.level`, `PlayMetadata.levels`, `opponents::playComputerLevel`; bounds that T9 must raise are in `facts/t9.extra.md` |
 | T6 | merged | 106c710 | `game/opponents/expert/`: `Strategist`, `MissionGoals`, `Layout`, `Board`, `Rules`, `StreamRandom`; `Experiment` derives from `Rules`; `Board::rules()` |
-| T7-T12 | not started | - | |
+| T7 | merged; T7b changes its look at the schedule (Q1) | d22f659 | `buildFromShuttles`, `loadPlan` in `Opponents.cpp`; new check `q_computer_shuttles`; not Rebalanced: the same saves as before (20 games, 16 quarters, Shuttles off and on) |
+| T8 | merged | da201b4 | keys `rebalanced=` (1), `shuttles=` (0), players `computer:easy`, `:normal`, `:hard`; `Strategist::setCargo`; `playShuttleTurn` in `balance/Sim.cpp`; Mars Rescue policy in `GOALS` (77.7 % against 76.6 %) |
+| T7b | not started | - | a trial is measured under Q1 |
+| T9-T12 | not started | - | |
 
-Balance gate after wave 2: lines a-h, the whole file and `verify` (PASS, 30 games, 600 quarters, 35882 commands) are the same as after wave
-1 (`$WORK/wave2b-gate.txt`). With T4 alone `verify` failed in its games of mission 2 ("None ready on shuttles"): the simulated person buys
-and places in one quarter, and the tool took the mission's Shuttles flag. 91a8ffe sets the flag off, the default that T8 step 1 names.
+Balance gate after wave 3 (`$WORK/wave3-gate.txt`, values in 3.6): `verify` PASS, 51 games, 1111 quarters, 67865 commands, 0 refused. Lines a,
+b, c, g and h have the right column of 3.6 and d and e its values with the Hospital count, because Rebalanced is now the tool's default
+(h also lost the word `rule.market_floor:100`); f is played with `shuttles=1`, and T7's computers changed it once more after T8.
+With `rebalanced=0` lines a-e and g had the values of wave 2 (T8, on its branch).
+
+What T8 found (`FINDINGS.md` section 10): with real flights a good person wins 17 % against Easy computers that ignore the shuttles (the review's
+average cargo: 35 %); Mars Rescue in 16 quarters is easier than the trials said (random modules 38 %, was 10 %); smaller spreads no longer
+spoil it; the Solar Collector is no longer the must-buy. For T10: with Shuttles the simulated person is weak in the missions with a
+goal (Space Colony 100 -> 0 %, Lunar Base 94 -> 71 %, Dry Dock 94 -> 80 %, Mars Rescue 0 %) and weaker than a simple policy in mission 2;
+numbers in `facts/t10.extra.md`.
 
 Changed in the plan after the review: `python3 .../balance.py build` (the file is not executable); 3.6 names the floor and line d as
-expected changes and has the values after wave 1; T4 reads `checks/flows/`; T5 step 4 and T6 compare with checksums measured after wave
-1; T5 adds a row to `port-gaps.md` (rule 6); e12de26 (the user's decisions: T12, P15).
+expected changes and has the values after waves 1 and 3; T4 reads `checks/flows/`; T5 step 4 and T6 compare with checksums measured after
+wave 1; T5 adds a row to `port-gaps.md` (rule 6); e12de26 (the user's decisions: T12, P15).
 
 Not seen by anybody yet, for the playtest: the New Game form with its second check box, the levels and the notes (only `ui_setup` runs
-it), the hints of T4 and the greyed use buttons of T1. The playtest lines of T1-T5 are in `facts/t11.extra.md`.
+it), the hints of T4, the greyed use buttons of T1, computers on the Shuttles screen (T7). The playtest lines of T1-T8 are in
+`facts/t11.extra.md`.
 
 Left as they are, no decision needed now: an amount of cash of 214.7 million mcr or more (bit 31) reads as negative in the upkeep
 step, as in the original (T2 covers debts and savings); Deposit and Make Loan refuse an amount that would overflow.
@@ -635,6 +678,41 @@ merged worktrees before measuring.
 Scratch in `$WORK` = `/home/ubuntu/eos/p14-work`: `ram.sh`, `launch.sh <n>..`, `merge.sh <n>..`, `keep-both.sh` (finishes a merge whose only
 conflict is rows added to `port-gaps.md`), `suite.sh <name>`, `gate.sh <name> [tree]` (`verify` and the lines of `same.txt`, one at a
 time, into `<name>-gate.txt`; build the tool first), `facts/common.md` (names the baseline of the current wave: update it after each
-wave) and `facts/t<n>.extra.md` (facts; written for T7, T8, T9; `t11` collects the playtest lines), `goal-levels/` (for T12),
-`t0/eos-balance-sim-eea76b5` and `wave2/eos-balance-sim-91a8ffe` (balance tools to compare with). Worktrees:
+wave) and `facts/t<n>.extra.md` (facts; written for T7b, T9 and T10; `t11` collects the playtest lines), `goal-levels/` (for T12),
+`t0/eos-balance-sim-eea76b5` and `wave3/eos-balance-sim-da201b4` (balance tools to compare with), `wave3/` (measurements of Q1). Worktrees:
 `/home/ubuntu/eos/p14-wt/suite` (suite only); those of merged tasks are removed, their branches `p14-t<n>` stay.
+
+### Q1: With Shuttles on in a Rebalanced game, may each computer look at the shuttle schedule itself?
+
+What happened: T7 built its step 2 as written: a computer makes new flights only "if nobody has looked at them yet". A person who
+opens Shuttles has looked, so the three computers get what the person left on one player's flights, and they are no opponents at any
+level. Wins of one person against three computers of a level, mission 2, 16 quarters, `shuttles=1`, 600 games each:
+
+| Person | As merged: Easy, Normal, Hard | Own look (trial): Easy, Normal, Hard | The review (`FINDINGS.md` 6.1): computers as they were, improved |
+| --- | --- | --- | --- |
+| good player | 100, 100, 100 % | 99, 95, 91 % | 100, 98 % |
+| no loans | 99, 97, 96 % | 94, 81, 69 % | 98, 82 % |
+| random modules | 99, 97, 96 % | 90, 66, 50 % | 94, 55 % |
+| score of the best computer | 9 to 37 | 77 to 239 | - |
+
+T7's check counts 2.17 modules per computer and quarter as merged, 4.45 with an own look, 12.05 without the rule. As merged, loading stops for
+lack of cargo space 655 times and of cash 288 times; with an own look 208 and 695 times.
+
+Evidence: `$KB/notes/activities.md` R7 (observed, case `q1-second`): in the original every person's first look in a quarter adds that
+person's own flights. The review's trial, on which the decision "computers obey it too" rests, gave each computer the cargo of one
+person's look (`ComputerTweaks::shuttles` in `balance/Sim.hpp` at 91a8ffe: "what the shuttles would bring for one more person"). Measurements:
+`$WORK/wave3/three-persons-{da201b4,ownlook}.tsv` (scenarios in `three-persons.txt`), `strength-{shuttles,ownlook}.tsv`; the trial is
+`$WORK/wave3/own-look.diff`, built as `eos-balance-sim-ownlook`.
+
+Options:
+* a) Each computer that loads looks once in its turn, as each person does. `verify` and T7's check pass with it as they are. Line f and the
+  whole-file checksum of `same.txt` change. T10's Expert would look for itself too.
+* b) Keep the shared look. Then the levels mean nothing with Shuttles on in a Rebalanced game.
+* c) Computers ignore the shuttles in a Rebalanced game too, as in the original (T7 taken back). A good player wins 17 % against Easy and 4 %
+  against improved computers (T8, 120 games each): a rule that binds only people.
+
+Recommendation: a). It is the original's rule for a person and what the review measured when the user decided.
+
+Answer: a). Decided by the main session on 2026-12-23, not by the user: step 2 of T7 ("if nobody has looked at them yet") was the main session's
+wording, and it does not do what the user decided on, computers that obey the rule with the cargo of one person's look, as the review
+measured it. So this corrects the plan. The main session tells the user in its next report; the user can still change it. Built as T7b.
