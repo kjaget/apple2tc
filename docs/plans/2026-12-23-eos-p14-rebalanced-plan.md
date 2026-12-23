@@ -266,7 +266,8 @@ Measured after wave 1 with scratch builds (added after the review): the floor ch
 the left column and d, e the values of T1 alone. With the values of 3.4 (and line h without `rule.market_floor:100`) a, b, c, f, g, h have
 the right column, d 863d765ffa46931250bb461ea5eeb4d1 and e 6a9bca5e63e32e553851197541214adc;
 without the Hospital count too, all eight have it. T2 and the delivery and building rules change no line. The whole file gives
-487e86fd2ab155f3137ba2db799e0bfb.
+487e86fd2ab155f3137ba2db799e0bfb. Wave 2 (91a8ffe) changed no line. The values with the option are in
+`/home/ubuntu/eos/p14-work/wave1-v2-rebalanced-gate.txt`; T8 meets them when `rebalanced=1` becomes the tool's default.
 
 ## 4. Tasks
 
@@ -596,31 +597,44 @@ Decisions the plan makes; the user may change them before a wave starts:
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 1.
+Updated 2026-12-23, after wave 2.
 
-Waves: wave 1 (T1, T2, T3) merged at 6d6a752, suite Success!, 8 checks, replay line unchanged, `eos-modern` builds.
-Next: wave 2, T4, T5 and T6 at once (`launch.sh 4 5 6`).
+Waves: wave 1 (T1, T2, T3) merged at 6d6a752, suite Success!. Wave 2 (T4, T5, T6) merged at 106c710 with the follow-up 91a8ffe, suite
+Success! at 91a8ffe. Both times: 8 checks, replay line unchanged, `eos-modern` builds.
+Next: wave 3, T7 and T8 at once: `ram.sh` (30 or more), then `launch.sh 7 8`; their facts are written. After merging both, T7's computers
+change line f of `same.txt` (`shuttles=1`): recompute the whole-file checksum and commit that line (section 1).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
 | T0 | done, no commit | - | baseline of eea76b5 in `$WORK/t0/baseline.md`; `verify` 30 games, 604 quarters, 36448 commands |
 | T1 | merged | 1ba802c | `buildSite`, `useSite`, `countModules` in `Placement.cpp`, technology and Low Earth in `planDelivery`; new check `q_building_rules`; the Hospital count changes lines d and e of `same.txt` |
-| T2 | merged | 3df80a0 | `Megacredits::max`, `add_held`, `multiply_rate_held`; new check `ui_limits`; also edits `balance/Strategist.cpp` and `Main.cpp` (sums only) |
-| T3 | merged | 6d6a752 | `SetupGame.rebalanced`, `PlayMetadata.rebalanced`, `state/Rebalanced.cpp`; for T8: `balance/Main.cpp` `lastQuarterOf` must apply the option too (in `facts/t8.extra.md`) |
-| T4-T11 | not started | - | |
+| T2 | merged | 3df80a0 | `Megacredits::max`, `add_held`, `multiply_rate_held`; a level stops at letter 255, progress 99; new check `ui_limits` |
+| T3 | merged | 6d6a752 | `SetupGame.rebalanced`, `PlayMetadata.rebalanced`, `state/Rebalanced.cpp`; for T8: `balance/Main.cpp` `lastQuarterOf` must apply the option too |
+| T4 | merged | e80863c, 91a8ffe | with Shuttles on, commands take from `ready_stock` whatever `fromReadyStock` says; 91a8ffe: the tool plays every mission with Shuttles off until T8 adds the key |
+| T5 | merged | c7124e3 | `ComputerLevel`, `PlayerSetup.level`, `PlayMetadata.levels`, `opponents::playComputerLevel`; the four checksums of its step 4 are met; bounds that T9 must raise are in `facts/t9.extra.md` |
+| T6 | merged | 106c710 | `game/opponents/expert/`: `Strategist`, `MissionGoals`, `Layout`, `Board`, `Rules`, `StreamRandom`; `Experiment` derives from `Rules`; `Board::rules()` |
+| T7-T12 | not started | - | |
 
-Balance gate after wave 1: table of 3.6, fourth column; `verify` PASS with 30 games, 600 quarters, 35882 commands. Every changed line is
-explained there by scratch builds (`$WORK/wave1-v1..v3*-gate.txt`).
+Balance gate after wave 2: lines a-h, the whole file and `verify` (PASS, 30 games, 600 quarters, 35882 commands) are the same as after wave
+1 (`$WORK/wave2b-gate.txt`). With T4 alone `verify` failed in its games of mission 2 ("None ready on shuttles"): the simulated person buys
+and places in one quarter, and the tool took the mission's Shuttles flag. 91a8ffe sets the flag off, the default that T8 step 1 names.
 
 Changed in the plan after the review: `python3 .../balance.py build` (the file is not executable); 3.6 names the floor and line d as
 expected changes and has the values after wave 1; T4 reads `checks/flows/`; T5 step 4 and T6 compare with checksums measured after wave
-1; T5 adds a row to `port-gaps.md` (rule 6).
+1; T5 adds a row to `port-gaps.md` (rule 6); e12de26 (the user's decisions: T12, P15).
+
+Not seen by anybody yet, for the playtest: the New Game form with its second check box, the levels and the notes (only `ui_setup` runs
+it), the hints of T4 and the greyed use buttons of T1. The playtest lines of T1-T5 are in `facts/t11.extra.md`.
 
 Left as they are, no decision needed now: an amount of cash of 214.7 million mcr or more (bit 31) reads as negative in the upkeep
 step, as in the original (T2 covers debts and savings); Deposit and Make Loan refuse an amount that would overflow.
 
+Memory: with three finished worktrees the host fell to 27.6 GB; it came back above 30 a few minutes after they were removed. Remove
+merged worktrees before measuring.
+
 Scratch in `$WORK` = `/home/ubuntu/eos/p14-work`: `ram.sh`, `launch.sh <n>..`, `merge.sh <n>..`, `keep-both.sh` (finishes a merge whose only
 conflict is rows added to `port-gaps.md`), `suite.sh <name>`, `gate.sh <name> [tree]` (`verify` and the lines of `same.txt`, one at a
-time, into `<name>-gate.txt`; build the tool first), `facts/common.md` and `facts/t<n>.extra.md` (facts; `t8` and `t11`
-collect for later), `t0/eos-balance-sim-eea76b5` and `wave1/eos-balance-sim-6d6a752` (balance tools to compare with). Worktrees:
+time, into `<name>-gate.txt`; build the tool first), `facts/common.md` (names the baseline of the current wave: update it after each
+wave) and `facts/t<n>.extra.md` (facts; written for T7, T8, T9; `t11` collects the playtest lines), `goal-levels/` (for T12),
+`t0/eos-balance-sim-eea76b5` and `wave2/eos-balance-sim-91a8ffe` (balance tools to compare with). Worktrees:
 `/home/ubuntu/eos/p14-wt/suite` (suite only); those of merged tasks are removed, their branches `p14-t<n>` stay.
