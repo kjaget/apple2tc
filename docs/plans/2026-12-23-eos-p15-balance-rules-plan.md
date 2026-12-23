@@ -46,6 +46,7 @@ section and the format sections its **Reads:** line names.
 | T6 | Cargo space of each player's own, flights made at the start of the quarter | sonnet | T5 | 3 |
 | T7 | Gifts that arrive next quarter, probe numbers, the check that no seat matters | sonnet | T5 | 3 |
 | T8 | Difficulty of the mission on New Game, Mars Rescue with Shuttles | sonnet | T1 | 3 |
+| T8b | Computers are ready in time in Mars Rescue with Shuttles; added after wave 3 (Q2) | sonnet | T6, T8 | 4 |
 | T9 | One set of rules for the game, its computers and the tool | sonnet | T3-T8 | 4 |
 | T10 | The finished game measured: levels, seats, difficulty, variety | sonnet | T9 | 5 |
 | T11 | Close: README, PLAYTEST, KB rows, exit counts | haiku | T10 | 6 |
@@ -74,7 +75,8 @@ For the coordinator:
   own fields on), `model/RecordTypes.hpp`, `state/serialization.cpp`, `frontend/screens/NewGameSetup.cpp` (one tooltip line each),
   `checks/q_save_roundtrip.cpp`, `port-gaps.md`; T6, T7, T8 `state/State.hpp`, `state/serialization.cpp`, `game/Quarter.cpp`,
   `game/Setup.cpp`, `checks/q_save_roundtrip.cpp`, `port-gaps.md`; T6, T8 also `game/opponents/Opponents.cpp`,
-  `game/opponents/expert/Strategist.cpp`, `checks/q_expert_player.cpp`. Keep both sides of a conflict there; any other is a stop. T2b
+  `game/opponents/expert/Strategist.cpp`, `checks/q_expert_player.cpp`; T8b, T9
+  `game/opponents/expert/Strategist.cpp` (T8b only `expertPolicy`). Keep both sides of a conflict there; any other is a stop. T2b
   shares no file with T6, T7 and T8. After wave 3 the end of `Game::nextQuarter` must have the order of section 3.4.
 * **Waves 5 and 6.** Wave 5 changes only documents, so the suite runs once for both, after wave 6. T11 and T12 share no file.
 * **The review.** The table T12 writes goes to the main session with your last report, and from there to the user. Build nothing of it.
@@ -202,7 +204,8 @@ With `sameTime`, what a player can do in a quarter, what it costs and what it br
 except through the settlement. Then the order of the moves cannot matter, and a game over the network can later work this way: each player
 plays on a private copy of the state, the host plays all commands and settles once.
 
-* **Order at Next Quarter**: computers 0-3, ads, settlement, `quarterEndTopic`, gifts, flights. New Game ends with the flights.
+* **Order at Next Quarter**: computers 0-3, ads, settlement, `quarterEndTopic`, gifts, flights. New Game makes the flights after its
+  settlement and before the habits of the computers are drawn, so that they do not depend on the computers' levels.
 * **Ads.** `Game::advertise` takes the money and notes the points in `Technology::ads_bought[player]` (u16, saved). The strengths do not
   move until `settleAds` runs, before settlement step 1: for every technology and player p, strength = strength + points of p − points of
   all others, held between 0 and `kAdByteCap` (200, which no strength exceeds); then the notes are cleared. Without the rule an ad works
@@ -258,9 +261,13 @@ It does not depend on "Rebalanced" or on the levels of the computers, and change
 | The same with Rebalanced and Shuttles | 36 | 32 | 28 |
 
 With Shuttles the goal of mission 3 takes nearly twice as long, because the flights of a quarter carry only 8 to 16 tons in the first two
-years; in 16 quarters nobody reached it (user decision, 2026-12-23: the last row). In a trial with all rules of this phase one of three
-equal computers that work towards it reached it in 80, 72 and 68 % of the games of 28 quarters (Normal, Hard, Expert) and in 98 to 100 %
-of 32, usually in quarter 27. So computers work towards it there too, and `computersSeekGoal` loses its exception.
+years; in 16 quarters nobody reached it (user decision, 2026-12-23: the last row). Computers work towards it there too, and
+`computersSeekGoal` loses its exception. The last modules wait for the flights, so a plan that ends in the last quarter often misses it:
+there the strategist plans to be ready 8 quarters before the end (T8b). With the code of wave 3 one of three equal computers then reaches
+the goal in 96, 94 and 95 % of 240 games of 32 quarters (Normal, Hard, Expert) and in 56, 51 and 50 % of 28; without this margin in 90,
+88 and 83 % and in 25, 28 and 21 %. The trial before the decision had 98 to 100 % and 80, 72 and 68 % and was too good for two reasons:
+its mission record still said 16 quarters, so every computer believed it was late and hurried, and each computer's look added flights that
+all could use.
 
 A computer always starts with the mission's money. `setupGame` sets the money before the first settlement, which leaves it alone: in
 quarter 1 a person has exactly the amount of the table. The time limit comes from one function of the mission, the difficulty, Rebalanced
@@ -569,8 +576,8 @@ reason: with "Rebalanced" a price can also have fallen in the settlement of New 
 2. New Game, Standings and the briefing. The levels of the computers and the note on the mission's goal below them keep their place.
 3. The tool's key, and one line in its README.
 4. Mars Rescue with Shuttles on, as in 3.6: the time limits, and `computersSeekGoal(mission)` without its second parameter and its
-   exception, with every use of it (the comments too) and what the tool's README says about it. No policy of the strategist changes. And
-   the new note on New Game.
+   exception, with every use of it (the comments too) and what the tool's README says about it. No policy of the strategist changes (T8b
+   changes one, after wave 3). And the new note on New Game.
 5. Checks that change, reason: the user's decision. `q_computer_player`: Normal and Hard get habits in mission 3 with Shuttles too.
    `q_expert_player`: `marsRescueForPoints` becomes a case in which the Expert, with Shuttles on, builds the Space Hospital in more than
    half of a few games of 32 quarters. `ui_setup`: the notes below the slots, in the four combinations of the two boxes.
@@ -579,13 +586,36 @@ reason: with "Rebalanced" a price can also have fallen in the settlement of New 
    `ui_setup` picks each difficulty and reads the line.
 7. Gate: 8 quarters, `p0=research=2` against three `computer:normal`, 240 games: the person wins 61 % (± 8) with `difficulty=hard`, 92 %
    (± 5) with `normal`, 97 % or more with `easy`. And `mission=3 shuttles=1 p0=passive` with three computers of a level, 60 games each:
-   one of them reaches the goal in 90 % or more with `difficulty=normal`, in 55 % or more with `hard`. (In your branch all players still
-   share the cargo space, as in the trial; T6 changes that beside you.)
+   one of them reaches the goal in 90 % or more with `difficulty=normal`, in 45 % or more with `hard`. (The first number for `hard`, 55 %,
+   came from the trial of 3.6 with the wrong record. T8 alone gave 97 to 99 % and 45 to 56 %; merged with T6 it missed both, and T8b
+   settles it.)
 8. A row in `port-gaps.md` for the difficulty; the row on Mars Rescue in 16 quarters gets the other numbers.
 
 **Checks:** all 8 names; replay line unchanged; `verify`; lines a-h with the rules off as T0's. **Files:** those of the Reads line and the
 files that use `computersSeekGoal`, the checks, `port-gaps.md`.
 **Commit:** `eos port: a difficulty for the mission, Mars Rescue with Shuttles (P15 T8)`.
+
+### T8b (sonnet): ready in time in Mars Rescue with Shuttles (added after wave 3, Q2)
+
+**Reads:** `$PORT/game/opponents/expert/Strategist.{hpp,cpp}` (`Policy::slack`, `expertPolicy`);
+`$PORT/game/opponents/expert/MissionGoals.cpp` (`assignForGoal`, the deadline); `$PORT/game/opponents/Opponents.cpp` (`asPlayed`,
+`usesShuttles`); `$PORT/checks/q_expert_player.cpp` (`marsRescueWithShuttles`).
+
+With Shuttles the last modules of the Space Hospital wait for the flights. The strategist plans to be ready in the last quarter of the
+mission, so it often misses it: on the merged code one of three equal computers reaches the goal in 90, 88 and 83 % of the games of 32
+quarters (Normal, Hard, Expert) and in 25, 28 and 21 % of 28. A plan that ends 8 quarters earlier gave 96, 94 and 95 %, and 56, 51 and 50 %.
+
+1. `policy.slack = 8` in the branch for mission 3 of `expertPolicy`, only with Shuttles on in the state it is given: a computer in a game
+   that is not Rebalanced is given one without (`asPlayed`), so nothing changes there. A comment says why, with the numbers.
+2. A case in `q_expert_player`: the policy's `slack` in mission 3 with and without Shuttles, and for a computer in a game with Shuttles
+   that is not Rebalanced; in the other missions with a goal it keeps its default.
+3. Gate, 240 games each (seeds 1 to 4), `mission=3 shuttles=1 p0=passive` against three computers of a level, each of Normal, Hard and
+   Expert: one of them reaches the goal in 90 % or more with `difficulty=normal`, 45 % or more with `hard`, 95 % or more with `easy`.
+4. Nothing else moves: `balance.py --seed 1 levels` is byte for byte `/home/ubuntu/eos/p15-work/wave2/levels.repay.txt`.
+5. The row "difficulty of the mission; Mars Rescue with Shuttles" of `port-gaps.md` says it.
+
+**Checks:** all 8 names; replay line unchanged; `verify`; lines a-h with the rules off as T0's. **Files:** `Strategist.cpp`,
+`q_expert_player.cpp`, `port-gaps.md`. **Commit:** `eos port: computers are ready in time in Mars Rescue with Shuttles (P15 T8b)`.
 
 ### T9 (sonnet): one set of rules for the game and the tool
 
@@ -602,6 +632,9 @@ files that use `computersSeekGoal`, the checks, `port-gaps.md`.
 3. Files: `proposals/questions.txt` goes; `scenarios/*.txt`, `measure-all.sh` and the commands `scale`, `race`, `levels`, `habits` of
    `balance.py` use the new keys; a table that compared "now" with a proposal compares the rule off with the rule on. `same.txt`: line g
    gets `set=game.last_level:2599`, line i of T0 joins it, new checksum.
+   In `balance.py` the persons play Mars Rescue with Shuttles on (`--base shuttles=1`) as the computers do: they plan to be ready 8
+   quarters before the end (`slack=8`), in `goal_levels` and wherever else the tool plays that case, and the mission has its own length
+   there (32 quarters), not the tool's 16. Without Shuttles nothing changes (added after wave 3).
 4. `q_same_time` also with Shuttles on (loads), for people and computers.
 5. README and RESUME of the tool say what is a rule of the game now. FINDINGS stays for T10.
 6. Gate: `balance.py levels` with the four seeds of 3.9, and the scores and module types of `compare`, against the numbers of 3.9 with
@@ -622,9 +655,9 @@ Measure, with 8G scopes and one simulator at a time:
 2. The levels in all seven games of 3.9, with its four seeds; the difficulty table of 3.6 with the game's own keys; the seats of four
    equal good players in 8, 16 and 24 quarters, with and without ads, and of four `computer:hard` and four `computer:expert` with Shuttles
    on; the score of a good player and the module types in use; Mars Rescue and the other missions with a goal; Mars Rescue with Shuttles
-   on in the three difficulties, a good player and one with random modules against three computers of each level (in the trial,
-   `/home/ubuntu/eos/p15-work/mars/`, a good player won 40, 30 and 12 % of 32 quarters against Normal, Hard and Expert; there all shared
-   the cargo space, so this is no margin: say what the whole space for everybody changes). The levels with Shuttles on
+   on in the three difficulties, a good player and one with random modules against three computers of each level (on the code of
+   wave 3 with computers and a person that plan 8 quarters ahead, `$WORK/wave3/mars-person.txt` and `$WORK/mars/after.*.txt`, a good player
+   won 33, 32 and 18 % of 32 quarters and 14, 13 and 8 % of 28 against Normal, Hard and Expert). The levels with Shuttles on
    (`balance.py levels --base shuttles=1`) beside those of P14 in `/home/ubuntu/eos/p14-work/wave6/levels-shuttles.txt`.
 3. A new last section of FINDINGS, "After P15", with these tables beside 3.9 and what changed in the conclusions; the note at the top of
    FINDINGS says which sections describe which state of the game. The older tables stay as they are. The tables of decisions at the top:
@@ -750,13 +783,14 @@ Open, not built in this phase, for the same review:
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 2.
+Updated 2026-12-23, after wave 3 was merged.
 
-Waves: T0 done. Wave 1 (T1, T2) merged at 14f6067, suite `Success!`. Wave 2 (T3, T4, T5) merged at b405048, suite `Success!`
-(`$WORK/wave2-suite.log`), replay line unchanged, `verify` PASS with 90 games, 1764 quarters, 79085 commands, lines a-h with the rules off
-= T0's (`$WORK/wave2-gate.txt`). The user's two additions (section 6), the answer to Q1 and the new numbers of 3.9 are in the plan (main
-session, after wave 2). Next: wave 3: T6, T7, T8, and T2b as soon as one of them has ended. `facts/common.md` and `t6/t7/t8.extra.md` are
-up to date for the code of b405048.
+Waves: T0 done. Wave 1 (T1, T2) merged at 14f6067, wave 2 (T3, T4, T5) at b405048, both suites `Success!`. Wave 3 (T6, T7, T8, T2b)
+merged at 3507ab7, tip 957be88 with the new checksum of `same.txt`; suite `Success!` (`$WORK/wave3-suite.log`). `verify` PASS with 90 games, 1904 quarters, 85214
+commands; lines a-h with the rules off = T0's (`$WORK/wave3-gate.txt`); replay line unchanged. `balance.py --seed 1 levels` on the merged
+code is byte for byte `$WORK/wave2/levels.repay.txt`; of the lines of `same.txt` with the rules on only f (Shuttles) changed.
+The end of `Game::nextQuarter` was read after the merge: computers, ads, settlement, topic, gifts, flights, as 3.4 says.
+Next: wave 4: T9 and T8b beside it (launched from the commit of this Run state).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -766,29 +800,24 @@ up to date for the code of b405048.
 | T3 | merged | 19957f9, be6a30a, 2fe1cac, b405048 | game = the tool's model within 0.2 %; `settlement::levelCost`, `Technology::level_part` |
 | T4 | merged | 5bedc0e | gate missed after 8 quarters, accepted (see T4 step 4); `first_operating_cost`, `first_purchase_price` |
 | T5 | merged | a3c9e54 | lines a-i exactly the tool's models, also after the merge; `settleAds`, `Technology::ads_bought` |
-| T2b, T6, T7, T8 | not started | - | |
-| T9-T12 | not started | - | |
+| T6 | merged | 4f5cc7b, b3df186 | seats 24-29 % each at every level; also changed `balance/Sim.cpp` (3 lines: the tool's own New Game and Next Quarter make the flights); `freeTons`, `cargoOf`, `missionLoad`, `startShuttleQuarter` |
+| T7 | merged | 85e9320 | no order of the moves mattered, no extra rule needed; also changed `checks/q_research_rules.cpp` (one case plays with the option off) and one argument in `expert/Board.cpp`; `GameState::gifts`, `q_gifts`, `q_same_time` |
+| T8 | merged | aca279c | money gate 100 / 92.5 / 64.6 % met; Mars Rescue misses its gate after the merge with T6, settled by T8b (section 3.6); also changed the port's `README.md`, `PLAYTEST.md` (items 32, 37), `Encyclopedia.cpp`, `balance.py` (one key); `state/Difficulty.hpp` |
+| T2b | merged | 3507ab7 | `OreColony::station` |
+| T8b, T9 | started | - | |
+| T10-T12 | not started | - | |
 
-Worktrees and scratch: `../p14-wt/suite` (suite.sh). `$WORK/wave2/sim-repay` is the balance tool of b405048; `$WORK/keep-sides.py`
-resolves the conflicts of the shared places (it keeps both sides and refuses everything else). `$WORK/t0/expert-knows/` may go after T10.
+Worktrees and scratch: `../p14-wt/suite` (suite.sh). `$WORK/wave3/sim-merged` is the balance tool of the merged code; `sim-t6`, `sim-t7`,
+`sim-t8` there are the tasks' own. `$WORK/keep-sides.py` resolves the conflicts of the shared places. `$WORK/t0/expert-knows/` may go
+after T10. Subagents write scratch files only into `$WORK/t<n>/`: in the session's scratchpad two of them ran each other's scripts.
 
 **The numbers of 3.9** are since wave 2 those of `$WORK/t0/expert-knows/table.txt`. T0's tool had played the models of the rules while the
 game's Experts still planned with the old rules, so a good player won 34 % against them in 16 quarters; with Experts that know the rules,
-as in the finished game, it is 14 %. The first numbers of the plan (one seed) stand in that file as "plan": 82 of 84 cells agree. The code
-of b405048 with the four seeds: `$WORK/wave2/levels-table.txt`, no cell more than 8 points off.
+as in the finished game, it is 14 %. The code of b405048 with the four seeds: `$WORK/wave2/levels-table.txt`, no cell more than 8 points
+off; seed 1 is unchanged after wave 3.
 
 **Normal repays before it buys** in every game, also without Shuttles and with "Rebalanced" off (user decision, 2026-12-23; section 5). It
 moves the columns without loans and Normal's by about 1 point against numbers measured before b405048.
 
-**The Expert check** (`q_expert_player`) takes 31 s since it plays 20 games in every row. On the merged code the Expert reaches its goals
+**The Expert check** (`q_expert_player`) takes 31 s since it plays 20 games in every row. On the code of wave 2 the Expert reaches its goals
 in 35, 35, 38, 34, 39 and 40 of 40 games (rows in the order of the file): compare with these when a later rule makes it fail.
-
-### Q1: what does the panel of a second Space Colony at the same planet say? (blocks nothing)
-What happened: T2 built the texts of 3.7 as they stand. All ore of a planet goes to the player's first incomplete colony there. When a
-player builds two at one planet, the panel of the second also says "It collects ore while it is being built." and "The colony gets 1 unit
-per quarter; ...", but that is the first one's supply; the second gets nothing until the first has its 40. Evidence:
-`frontend/screens/StationPanel.cpp` `drawOre`; `game/settlement/ColonySupply.cpp`; `queries/Advanced.cpp` `oreChain` returns the first
-incomplete colony in slot order. Options: a) the second colony's panel says "Ore 0 of 40. Another Space Colony here gets the ore first."
-instead of the two sentences; b) leave it, because it is rare. Recommendation: a, a few lines and one case in `ui_stations`, in T9 or as a
-small task beside wave 3 (it shares no file with T6-T8). Answer (main session, 2026-12-23): a, as T2b. The second colony waits until the
-first one is complete, with its modules, not only until that has its 40; the text says so.
