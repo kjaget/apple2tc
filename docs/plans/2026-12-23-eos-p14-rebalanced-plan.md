@@ -239,20 +239,26 @@ levelFree, shuttles, together, triesCap`); the tool's `Experiment` extends it. I
 `$PORT/balance/scenarios/same.txt`. Left: the port as at eea76b5. Right: with the values of 3.4, the floor
 and 16 quarters for mission 3, as the tool's own rule changes gave them on 2026-12-23.
 
-| Line | At eea76b5 | With the values of 3.4 |
-| --- | --- | --- |
-| a | e58d7fc367289831ad8a95aff5d6f4c0 | 360700b7eed100388a53f1af9ddfea3f |
-| b | a71ff42d5266b9373fa618a9ad0a5d05 | 631bbc75e01bf0401735f86841525aed |
-| c | 0d0101ef073761e47323fa36c86d9ea8 | 1079d241ec1c566ba1da9064906ec848 |
-| d | 0a1556f3c2621b9c02f222603e7d29c2 | 55cc695d3985efe76f7c6684132896de |
-| e | 200711f264683b0cbd104b50dc3a418e | 45cab874f76a914a12be46afd496740b |
-| f | dd1e77f608b0acc39ec5bb71cbce6e1a | a70f03420c251656f66e0d3a0383e9b2 |
-| g | c8621fafd6ce63e4e4b3c3157ce64d39 | 99dc78884a787211435036893aff8336 |
-| h | f17931564061d2c7875728d0a6786376 | d3702193b2249d245e44e5bc78a90630 |
+| Line | At eea76b5 | With the values of 3.4 | After wave 1 (6d6a752) |
+| --- | --- | --- | --- |
+| a | e58d7fc367289831ad8a95aff5d6f4c0 | 360700b7eed100388a53f1af9ddfea3f | 1f1971c0af41419b5e307afdab311303 |
+| b | a71ff42d5266b9373fa618a9ad0a5d05 | 631bbc75e01bf0401735f86841525aed | 00ab459cd21b25bec40d6473da31696e |
+| c | 0d0101ef073761e47323fa36c86d9ea8 | 1079d241ec1c566ba1da9064906ec848 | a1ba5c4a8c7dfeeaf24082a7bc76c1a8 |
+| d | 0a1556f3c2621b9c02f222603e7d29c2 | 55cc695d3985efe76f7c6684132896de | 35d342cab620c8d56125cf1a9d9a7d78 |
+| e | 200711f264683b0cbd104b50dc3a418e | 45cab874f76a914a12be46afd496740b | 7295e329e772f7c5e42a08cf517431f4 |
+| f | dd1e77f608b0acc39ec5bb71cbce6e1a | a70f03420c251656f66e0d3a0383e9b2 | 588a50f8b3a1196ed537a85f0effd653 |
+| g | c8621fafd6ce63e4e4b3c3157ce64d39 | 99dc78884a787211435036893aff8336 | a5ae281d2a12b4cbb6ee0486dbf907df |
+| h | f17931564061d2c7875728d0a6786376 | d3702193b2249d245e44e5bc78a90630 | c719a99aeedcd420fe2523907ad51eb9 |
 
-Expected changes by this phase: the Hospital count of T1 can change only line e, the level limit of T2 only line h,
-the delivery and building rules of T1 any line whose simulated player broke them. The tool sets every mission to
-Shuttles off, so T4 changes no line.
+Expected changes by this phase: the floor of 3.4 any line (the tool plays with the growth option on), the Hospital count of T1 lines d and e
+(Mars Rescue is won with a Space Hospital), the level limit of T2 only line h, the delivery and building rules of T1 any line whose simulated
+player broke them. The tool sets every mission to Shuttles off, so T4 changes no line.
+
+Measured after wave 1 with scratch builds (added after the review): the floor changes all eight lines; without it a, b, c, f, g, h have
+the left column and d, e the values of T1 alone. With the values of 3.4 (and line h without `rule.market_floor:100`) a, b, c, f, g, h have
+the right column, d 863d765ffa46931250bb461ea5eeb4d1 and e 6a9bca5e63e32e553851197541214adc;
+without the Hospital count too, all eight have it. T2 and the delivery and building rules change no line. The whole file gives
+487e86fd2ab155f3137ba2db799e0bfb.
 
 ## 4. Tasks
 
@@ -342,7 +348,7 @@ module values (P14 T3)`.
 
 **Reads:** section 3.2; `$PORT/game/commands/{Placement,Stations,Activities}.cpp` and `Common.hpp`; `$PORT/game/settlement/Deliveries.cpp`;
 `$PORT/frontend/screens/StationBuilder.cpp` (lines 200-230, 750-790), `StationPanel.cpp` (`drawDeliver`), `Shuttles.cpp`;
-`$PORT/checks/flow/{01-place,05-mission}.pkeys` and `eos_flow_check.cpp` (how a flow sets Shuttles); the failing
+`$PORT/checks/flows/{01-place,05-mission}.pkeys` and `eos_flow_check.cpp` (how a flow sets Shuttles); the failing
 places of `playable_rules_check.cpp`, `q_advanced.cpp`, `q_refusals.cpp`, `q_save_roundtrip.cpp`, `q_shift_station.cpp`,
 `q_station_fields.cpp`, `ui_playthrough.cpp`; `$KB/notes/manual-rules.md` rows HA24, HA26, HA27.
 
@@ -376,16 +382,16 @@ and `screens/NewGameSetup.cpp` (`drawSlot`); `$PORT/checks/{q_setup,q_save_round
 3. The checks call `playComputerTurn` as the replay does; it must not change.
 4. Gate, in your worktree only and not committed: build the balance tool with `playComputer` calling the game's level turn for
    `computer+last=N` and `computer+loans+last=N`; `play 30 | md5sum` for each of these lines must give the value of
-   the unchanged tool (in brackets, from eea76b5):
-   `name=n8 mission=0 games=60 p0=research=2 p1=computer+last=2 p2=computer+loans+last=2 p3=computer` (4a9a943caddb0879f34d9eb3c1521324),
-   `name=n16 mission=2 games=60 quarters=16 p0=research=4,plan=0/8 p1=computer+loans+last=5 p2=computer+last=5 p3=computer+loans+last=5` (bfcb90bd6bf2f8a50490c4c483d62364),
-   `name=mars mission=3 games=20 p0=goal=mission,grow=3 p1=computer+loans+last=4 p2=computer+last=4 p3=computer+last=4` (1d40f1e22ef781c570d22b1167d8c525),
-   `name=life mission=6 games=20 quarters=40 p0=research=22,plan=0/8 p1=computer+loans+last=14 p2=computer+last=14 p3=computer+loans+last=14` (ab4c6237205c74445afb618770d10ae9).
+   the unchanged tool (in brackets, from 6d6a752, after wave 1):
+   `name=n8 mission=0 games=60 p0=research=2 p1=computer+last=2 p2=computer+loans+last=2 p3=computer` (d51c4d7d3ff2e7410c9285da40512760),
+   `name=n16 mission=2 games=60 quarters=16 p0=research=4,plan=0/8 p1=computer+loans+last=5 p2=computer+last=5 p3=computer+loans+last=5` (11cea2e09fc8b90c4052c220b47436b9),
+   `name=mars mission=3 games=20 p0=goal=mission,grow=3 p1=computer+loans+last=4 p2=computer+last=4 p3=computer+last=4` (641dbfcc7e2ceb914dadd981b8cca5c7),
+   `name=life mission=6 games=20 quarters=40 p0=research=22,plan=0/8 p1=computer+loans+last=14 p2=computer+last=14 p3=computer+loans+last=14` (93dadbfe5f044226d8e345cd7b5ead9e).
 5. Checks: the level survives a save; New Game sets Normal for a Computer; a Hard computer takes the loan room before the last
    three quarters and not after; a game without a limit: Normal and Hard give the Easy state.
 
 **Checks:** all 8 names, no other changed value; replay line unchanged; the gate of step 4 (give the four checksums).
-**Files:** those of the Reads line except `balance/`. **Commit:** `eos port: computer players Easy, Normal and Hard (P14 T5)`.
+**Files:** those of the Reads line except `balance/`, and a row in `port-gaps.md`. **Commit:** `eos port: computer players Easy, Normal and Hard (P14 T5)`.
 
 ### T6 (sonnet): one copy of the strategist
 
@@ -401,7 +407,8 @@ and `screens/NewGameSetup.cpp` (`drawSlot`); `$PORT/checks/{q_setup,q_save_round
    T9 decides how the game uses it, so change no more of its interface than the move needs.
 3. Comments say what the code is for in the game ("the Expert computer player") and in the tool ("the simulated person").
 
-**Checks:** all 8 names, no changed value; `verify`; `play 30 < same.txt` gives the checksum the file names today (e7e89a3a18405b1f4e57586f4efc9580);
+**Checks:** all 8 names, no changed value; `verify`; `play 30 < same.txt` gives the checksum of the unchanged tool, 487e86fd2ab155f3137ba2db799e0bfb
+(the comment in the file still names the one of eea76b5; T8 rewrites it);
 `git diff --stat` shows moves (`git diff -M`).
 **Files:** `game/opponents/expert/*`, `balance/*.{hpp,cpp}`, the two CMake files. **Commit:** `eos port: the strategist moves to game/opponents/expert (P14 T6)`.
 
@@ -558,23 +565,31 @@ Decisions the plan makes; the user may change them before a wave starts:
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after T0.
+Updated 2026-12-23, after wave 1.
 
-Waves: none merged yet.
-Next: wave 1, T1, T2 and T3 at once (their prompts build from this file with `launch.sh 1 2 3`).
+Waves: wave 1 (T1, T2, T3) merged at 6d6a752, suite Success!, 8 checks, replay line unchanged, `eos-modern` builds.
+Next: wave 2, T4, T5 and T6 at once (`launch.sh 4 5 6`).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
-| T0 | done, no commit | - | all 8 checks pass; replay line as expected; `verify` 30 games, 604 quarters, 36448 commands; `same.txt` lines a-h equal the left column of 3.6, whole file e7e89a3a18405b1f4e57586f4efc9580 |
-| T1 | not started | - | |
-| T2 | not started | - | |
-| T3 | not started | - | |
+| T0 | done, no commit | - | baseline of eea76b5 in `$WORK/t0/baseline.md`; `verify` 30 games, 604 quarters, 36448 commands |
+| T1 | merged | 1ba802c | `buildSite`, `useSite`, `countModules` in `Placement.cpp`, technology and Low Earth in `planDelivery`; new check `q_building_rules`; the Hospital count changes lines d and e of `same.txt` |
+| T2 | merged | 3df80a0 | `Megacredits::max`, `add_held`, `multiply_rate_held`; new check `ui_limits`; also edits `balance/Strategist.cpp` and `Main.cpp` (sums only) |
+| T3 | merged | 6d6a752 | `SetupGame.rebalanced`, `PlayMetadata.rebalanced`, `state/Rebalanced.cpp`; for T8: `balance/Main.cpp` `lastQuarterOf` must apply the option too (in `facts/t8.extra.md`) |
 | T4-T11 | not started | - | |
 
-Changed in the plan after the review: `balance.py` is not executable in git, so every call is `python3 .../balance.py build` (rule 9, the
-gate bullet of section 1, T0).
+Balance gate after wave 1: table of 3.6, fourth column; `verify` PASS with 30 games, 600 quarters, 35882 commands. Every changed line is
+explained there by scratch builds (`$WORK/wave1-v1..v3*-gate.txt`).
 
-Scratch in `$WORK` = `/home/ubuntu/eos/p14-work`: `ram.sh`, `launch.sh <n>..`, `merge.sh <n>..`, `suite.sh <name>`, `gate.sh <name> [tree]`
-(verify and the eight lines of `same.txt`, one at a time, into `<name>-gate.txt`; build the tool first), `facts/common.md` and
-`facts/t<n>.extra.md` (facts), `t0/baseline.md` (T0's numbers and line counts), `t0/eos-balance-sim-eea76b5` (the balance tool from before the
-phase), `t0/targets.txt` (the check targets of T0). Main tree: `cmake-build-debug` is configured for the checks. No worktrees yet.
+Changed in the plan after the review: `python3 .../balance.py build` (the file is not executable); 3.6 names the floor and line d as
+expected changes and has the values after wave 1; T4 reads `checks/flows/`; T5 step 4 and T6 compare with checksums measured after wave
+1; T5 adds a row to `port-gaps.md` (rule 6).
+
+Left as they are, no decision needed now: an amount of cash of 214.7 million mcr or more (bit 31) reads as negative in the upkeep
+step, as in the original (T2 covers debts and savings); Deposit and Make Loan refuse an amount that would overflow.
+
+Scratch in `$WORK` = `/home/ubuntu/eos/p14-work`: `ram.sh`, `launch.sh <n>..`, `merge.sh <n>..`, `keep-both.sh` (finishes a merge whose only
+conflict is rows added to `port-gaps.md`), `suite.sh <name>`, `gate.sh <name> [tree]` (`verify` and the lines of `same.txt`, one at a
+time, into `<name>-gate.txt`; build the tool first), `facts/common.md` and `facts/t<n>.extra.md` (facts; `t8` and `t11`
+collect for later), `t0/eos-balance-sim-eea76b5` and `wave1/eos-balance-sim-6d6a752` (balance tools to compare with). Worktrees:
+`/home/ubuntu/eos/p14-wt/suite` (suite only); those of merged tasks are removed, their branches `p14-t<n>` stay.
