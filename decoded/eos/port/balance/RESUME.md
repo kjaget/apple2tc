@@ -23,7 +23,7 @@ cargo space empty. The game and the tool share one set of rules: the tool has no
 more; the `game.` keys switch them (`README.md`).
 
 **Still open:** the last table at the top of `FINDINGS.md` (unpaid loans in the score, a fifth level
-between Hard and Expert, the research length of Experts in 40 quarters).
+between Hard and Expert).
 
 **Next use of "all move at the same time": a network game.** Each player works on a copy of the state
 at the start of the quarter and sends its commands, and the host plays them all and settles once. The

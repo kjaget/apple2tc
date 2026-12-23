@@ -211,7 +211,9 @@ was loaded but not what for.
 
 * A module that finds no place when it arrives is lost, as in the game. The Expert loses about 1 in 200,
   and 1 in 80 where freighters carry them on (Space Colony).
-* Whoever loads first gets the room, so measure one player against three in all four seats.
+* In a Rebalanced game everybody has the whole room on the flights, so the seat does not matter. With
+  `rebalanced=0` or `game.same_time=0` whoever loads first gets the room: measure one player against
+  three in all four seats there.
 * The goals take longer with Shuttles. With three `computer:hard` and a player who does nothing, the
   median of the first quarter in which any of the three reaches the goal is 18 instead of 11 for Dry
   Dock, 30 instead of 17 for Lunar Base and 53 instead of 31 for Space Colony (60 games each). In Mars

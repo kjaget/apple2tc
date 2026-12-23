@@ -84,7 +84,6 @@ rules belong to "Rebalanced", so that an unticked game still plays the original:
 | --- | --- |
 | Count unpaid loans at the end? | Worth a try: 1 point less per 10 mcr (6.3). |
 | A fifth level between Hard and Expert in the missions won by points? | Worth a try: a computer that spends three quarters of its money per quarter (9.10). |
-| Should an Expert of a 40 quarter game without Shuttles research in the last 12 quarters, not 16? | Worth a look: a good player that does so wins 32 % against three Experts instead of 14 % (11.1). Not urgent. |
 
 ## 1. Modules
 
@@ -880,8 +879,21 @@ each) the 40 quarter row is
 | --- | ---: | ---: | ---: | ---: |
 | 40 quarters, research in the last 12 | 100 / 100 / 98 | 100 / 98 / 95 | 99 / 98 / 88 | 32 / 15 / 0 |
 
-So the Expert column of 40 quarters is lower with 16 than a player who knows this would have it. In 16
-quarters no length wins more than 18 % against three Experts (400 games each, measured earlier in
+So the Expert column of 40 quarters is lower with 16 than a player who knows this would have it. That is
+no reason to change the Experts: whoever researches for another length than the other three has the
+markets alone. A person against three Experts that research in the last 12, in the last 14 or as the
+game's own do (`play`, for example `mission=6 quarters=40 p0=research=12,plan=0/8,unlock=20,from=8
+p1=expert:research=14 p2=expert:research=14 p3=expert:research=14`; seeds 1 to 4, 800 games each, 25 %
+is even):
+
+| The person researches in the last | 10 | 12 | 14 | 16 | 18 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Experts with 12 | 23 | 18 | 29 | 27 | 25 |
+| Experts with 14 | 22 | 29 | 18 | 23 | 20 |
+| the game's Experts (16, with some habits 15 or 17) | 13 | 32 | 29 | 16 | 16 |
+
+With 12 or 14 the best other length would still win 29 % instead of 32 %. So the Experts stay at 16. In
+16 quarters no length wins more than 18 % against three Experts (400 games each, measured earlier in
 P15, Shuttles off), so theirs is right there.
 
 With Shuttles on (`balance.py --base shuttles=1 levels`), in the missions with a goal, the mean of the
@@ -914,9 +926,9 @@ seed can be 14 points off):
 | Space Colony | P14 | 96 / 98 / 100 | 84 / 82 / 70 | 78 / 54 / 44 | 62 / 20 / 26 |
 | | now | 98 / 98 / 100 | 94 / 82 / 96 | 62 / 38 / 44 | 36 / 26 / 18 |
 
-The persons differ: P14's researched in the last 5 of 16 quarters, today's in the last 4, 6 and 9 of
-8, 16 and 24 (`GOOD_SHUTTLES`). In P14 the person sat in the first seat and took the room on the
-flights first; now everybody has the whole room.
+The persons differ in the two short games: P14's researched in the last 2 of 8 and 4 of 16 quarters, as
+without Shuttles, today's in the last 4 and 6 (`GOOD_SHUTTLES`). In P14 the person sat in the first
+seat and took the room on the flights first; now everybody has the whole room.
 
 ### 11.2 The difficulty of the mission
 
@@ -1013,8 +1025,8 @@ The ore count of an unfinished Space Colony starts again from 0 at 256, as in th
 ### 11.5 What changed in the conclusions
 
 * **The last to move has no advantage any more** (11.3). Sections 6.2 and 9.1 are settled. With all
-  rules of P15 off, the last of four good players wins 66 % in 16 quarters, with them 20 %
-  (`compare`, 200 games).
+  rules of P15 off, the last of four good players wins 66 % in 16 quarters (`compare`, 200 games,
+  nobody advertises). With them it is 25 % (4,800 games; the 200 of `compare` alone say 20).
 * **The rules of P15 together** (`compare`, rules off and on): the score of a good player is 12 % higher
   in 8 quarters and 38 and 67 % lower in 16 and 24. Module types in use rise from 8.0 to 10.4 in 16
   quarters. A good player now has 2.3 times the score of one with random modules there, instead of 3.5
@@ -1036,10 +1048,10 @@ The ore count of an unfinished Space Colony starts again from 0 at 256, as in th
   against three Experts who research in the last 16 (200 games; 12, 14, 16 and 20 win 10, 18, 18 and
   36 %). 18 is no better length for the Experts: one Expert with 16 wins 48 % against three with 18. The
   habits of the Experts move the length by one quarter only. Decided: it stays at 16.
-* **Some habits make an Expert much stronger against three Experts without one** (`habits`). Where
-  25 % is even, in 16 and 24 quarters: advertising wins 68 and 92 %, ignoring the trend 67 and 81 %,
-  researching the Biology Lab early 76 and 99 %.
 * **Unchanged:** loans and research at the end are still what makes a computer strong (with both, one
-  computer wins 64, 87 and 97 % against three of today's in 8, 16 and 24 quarters). The modern random
+  computer wins 64, 87 and 97 % against three of today's in 8, 16 and 24 quarters). Most habits still
+  make an Expert stronger against three Experts without one, because those three crowd the same markets
+  (`habits`, 25 % is even): in 16 and 24 quarters advertising wins 68 and 92 %, ignoring the trend 67
+  and 81 %, researching the Biology Lab early 76 and 99 %. The modern random
   generator still makes no difference. The end of the technology scale with 10 % per letter still does
   what section 9.3 said.
