@@ -1,8 +1,8 @@
 # Balance review: where the work stands
 
 For the next session. State of 2026-12-23: the review, the tool and the answers to the questions of
-that day are finished. What the user decided is being built as phase P14; the rest waits for
-decisions. `FINDINGS.md` lists both at its top.
+that day are finished. What the user decided is being built as phase P14 and planned as P15.
+`FINDINGS.md` lists all of it at its top.
 
 ## What was asked
 
@@ -25,7 +25,7 @@ decisions. `FINDINGS.md` lists both at its top.
 | `FINDINGS.md` | The results: "In short", what is decided and open, then the details. Read this first. |
 | `README.md` | How to use the tool: commands, all keys for changes and players |
 | `balance.py`, `*.cpp`, `*.hpp` | The tool. It plays the port's own rules (`eos-port-core`) without a screen. |
-| `proposals/*.txt` | `modules.txt` and `market.txt` are decided, `questions.txt` is open |
+| `proposals/*.txt` | `modules.txt` and `market.txt` are in P14, `questions.txt` is in P15 |
 | `scenarios/*.txt` | The games behind single numbers in `FINDINGS.md`; `same.txt` tests a cleanup of the simulator |
 | `measure-all.sh` | Measures every table of `FINDINGS.md` again, 10 minutes |
 | `../../../../docs/plans/2026-12-23-eos-p14-rebalanced-plan.md` | Phase P14: tasks, rules, and at its end the run state |
@@ -42,8 +42,9 @@ python3 balance.py compare @proposals/modules.txt                  # about 8 sec
 
 1. **P14** builds the decided rules. The eos-coordinator agent runs it; its section "Run state" says
    which tasks are merged and what comes next.
-2. **The user decides** the open questions (second table in `FINDINGS.md`). Nothing of them is in
-   P14. The working models of all of them are in `Sim.cpp` (`Experiment`):
+2. **P15** builds the rest of the decisions after it
+   (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`). The working models of its rules are in
+   `Sim.cpp` (`Experiment`):
    * all move at the same time, with the ads added up before their limits: `rule.together`,
      `Board::settleAds`. Until this is in the game the experts there do not advertise;
    * equal research goals: `rule.fair_goals`; harder scale and its end: `rule.level_growth`,

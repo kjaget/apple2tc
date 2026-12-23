@@ -45,7 +45,7 @@ quarters; that length stands for long games.
 
 ### Decided on 2026-12-23
 
-Phase P14 builds these (`docs/plans/2026-12-23-eos-p14-rebalanced-plan.md`).
+**Phase P14** builds these (`docs/plans/2026-12-23-eos-p14-rebalanced-plan.md`):
 
 | Question | Decision |
 | --- | --- |
@@ -56,19 +56,27 @@ Phase P14 builds these (`docs/plans/2026-12-23-eos-p14-rebalanced-plan.md`).
 | Time limit of Mars Rescue | 16 instead of 14 quarters, with "Rebalanced" |
 | A floor for commodity prices | Yes, with the checkbox of the own spread |
 | Stronger computer players | Yes: Easy (today's), Normal, Hard or Expert for each computer on New Game (9.8) |
+| Normal and Hard in the missions with a goal | They work towards the goal as the Expert does, but spend only half of their money per quarter; Normal also takes no loans (9.10) |
+
+**Phase P15** builds these after it (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`). The
+rules belong to "Rebalanced", so that an unticked game still plays the original:
+
+| Question | Decision |
+| --- | --- |
+| Shall all players move at the same time? | Yes, and their ads are added up before the limits apply (9.1) |
+| Make Enhancements as good as Breakthroughs? | Yes: four chances, each like the one for a Breakthrough (9.2) |
+| Make high technology levels harder? | Yes: from D on 10 % more finds per letter, and an end at Z 99 (9.3) |
+| Let prices and upkeep fall too? | Yes: as often as they rise, never below half of their start (9.4) |
+| Add the ad strengths in 16 bits? | Yes (9.5) |
+| A difficulty for the mission? | Yes, separate from the level of the computers and from "Rebalanced" (9.6) |
+| Show how the ore chain of Space Colony works? | Yes: what each station makes, and which one holds up the rest (9.7) |
 
 ### Still open
 
 | Question | My recommendation |
 | --- | --- |
-| Shall all players move at the same time? | Yes, and add up their ads before the limits apply (9.1). Then nobody needs to begin in turn. |
-| Make Enhancements as good as Breakthroughs? | Yes: four small chances instead of one large one (9.2). |
-| Make high technology levels harder? | Yes: from D on 10 % more finds per letter, and an end at Z 99 (9.3). |
-| Let prices and upkeep fall too? | Yes: as often as they rise, never below half of their start (9.4). |
-| Add the ad strengths in 16 bits? | Yes (9.5). |
-| A difficulty for the mission? | Yes, separate from the level of the computers: more starting money, and for Mars Rescue another limit (9.6). |
-| Show how the ore chain of Space Colony works? | Yes: what each station makes, and which one holds up the rest (9.7). |
 | Count unpaid loans at the end? | Worth a try: 1 point less per 10 mcr (6.3). |
+| A fifth level between Hard and Expert in the missions won by points? | Worth a try: a computer that spends three quarters of its money per quarter (9.10). |
 
 ## 1. Modules
 
@@ -707,17 +715,82 @@ it is not the same opponent every time.
 * **"When?" has no fixed answer among good players.** In 8 quarters it is the last 2. In longer
   games whoever sells one or two quarters longer than three equal others has the markets alone and
   usually wins, until only about 3 of 16 or 4 of 24 quarters are left for research.
-* **Of the computers only the Expert can win a mission with advanced stations:** Dry Dock 100 %,
-  Mars Rescue 77 % (16 quarters), Lunar Base 98 %, Space Colony 88 % of the games.
+* **Of these computers only the Expert can win a mission with advanced stations:** Dry Dock 100 %,
+  Mars Rescue 77 % (16 quarters), Lunar Base 98 %, Space Colony 88 % of the games. That would leave
+  only two real levels in four missions, so there Normal and Hard get the goal too (9.10).
 
 ### 9.9 All together
 
 `balance.py compare @proposals/modules.txt @proposals/market.txt`, and the same two as `--base` with
 `compare @proposals/questions.txt`
 
-| | Now | Decided | Decided and open |
+| | Now | P14 | P14 and P15 |
 | --- | ---: | ---: | ---: |
 | score of a good player, 8 / 16 / 24 quarters | 228 / 5,175 / 18,641 | 200 / 5,026 / 18,729 | 212 / 3,079 / 6,228 |
 | module types in use | 5.9 / 8.2 / 8.2 | 6.1 / 8.0 / 8.3 | 6.3 / 10.4 / 10.9 |
 | Mars Rescue won in 14 quarters | 42 % | 53 % | 56 % |
 | Lunar Base, quarter of the win (mean) | 17.7 | 16.2 | 15.7 |
+
+### 9.10 Normal and Hard in the missions with a goal
+
+The Expert alone would leave only two real levels in Dry Dock, Mars Rescue, Lunar Base and Space
+Colony. **Decided:** there Normal and Hard play as the Expert does, with one or two habits, but from
+the second quarter on they use only half of their money per quarter and leave the rest in the bank.
+Normal also takes no loans, so Hard differs from Normal as in the other missions.
+
+Measured with a trial copy of the tool (policy key `spend`), which P14 brings into it: 120 games per
+number, 50 for Space Colony; allow 5 to 10 points either way. Shuttles off.
+
+| Wins of a person against three computers, %: good player / good player without loans / random useful modules / random, no loans | Easy | Normal | Hard | Expert |
+| --- | ---: | ---: | ---: | ---: |
+| Dry Dock | 100 / 98 / 98 / 97 | 92 / 80 / 62 / 52 | 74 / 42 / 37 / 20 | 39 / 13 / 12 / 7 |
+| Mars Rescue, 16 quarters | 72 / 72 / 42 / 41 | 60 / 53 / 19 / 15 | 48 / 48 / 19 / 13 | 17 / 11 / 7 / 8 |
+| Lunar Base | 98 / 98 / 96 / 96 | 93 / 83 / 68 / 52 | 82 / 49 / 30 / 20 | 31 / 9 / 11 / 3 |
+| Space Colony | 88 / 92 / 96 / 92 | 88 / 74 / 64 / 50 | 68 / 60 / 38 / 20 | 22 / 8 / 4 / 2 |
+
+The person's time limit is the first of the three computers to reach the goal:
+
+| Quarter in which it does, median (10-90 % of games) | Normal | Hard | Expert |
+| --- | ---: | ---: | ---: |
+| Dry Dock | 14 (10-20) | 12 (10-15) | 10 (9-13) |
+| Lunar Base | 20 (16-25) | 17 (14-22) | 15 (13-20) |
+| Space Colony | 33 (29-46) | 32 (28-37) | 30 (27-43) |
+| Mars Rescue: share of games in which one does | 79 % | 82 % | 87 % |
+
+* **Even steps in all four missions** with one setting. In Mars Rescue Normal and Hard are close,
+  because the 1,000 mcr of the start leave little for loans to add.
+* **The dial is smooth, if a level should move.** Normal with 35 % of its money: a good player wins
+  98 / 63 / 98 / 90 % (Dry Dock, Mars, Lunar, Colony). Hard with 60 %: 68 / 45 / 67 / 62 %.
+* **It is no hidden penalty.** The money stays the computer's own, and the person can see it.
+
+Other ways to hold a computer back, one player against three Easy ones, median quarter of the goal
+(share of games for Mars Rescue):
+
+| | Dry Dock | Lunar Base | Space Colony | Mars Rescue |
+| --- | ---: | ---: | ---: | ---: |
+| nothing (the Expert without habits) | 11 | 16 | 30 | 72 % |
+| no loans | 12 | 17 | 30 | 70 % |
+| random useful modules, no loans | 14 | 20 | 34 | 38 % |
+| **half of its money, no loans** | 16 | 21 | 35 | 52 % |
+| 35 % of its money, no loans | 19 | 25 | 37 | 32 % |
+| does nothing in half of the quarters | 14 | 24 | 45 | 11 % |
+| loses half of its profits | 17 | 28 | 45 | 9 % |
+| plays as the original until quarter 12, then for the goal | 16 | 20 | 34 | 0 % |
+| plays as the original until quarter 16, then for the goal | 19 | 23 | 37 | 0 % |
+
+* **Worse choices hardly slow it down.** Random modules, fixed charges or no loans cost 1 to 4
+  quarters.
+* **Skipped quarters and lost profits work, but unevenly:** both nearly rule out Mars Rescue.
+  Skipped quarters also look odd, and lost profits are a penalty nobody sees.
+* **A late start is the most predictable** (10-90 %: quarter 17-22 in Dry Dock), but the quarter
+  would have to be set for each mission, and Mars Rescue is over before it begins.
+
+**In the missions won by points** the half-spending player is about as strong as Normal and Hard
+there, so those stay as planned. Three quarters of its money would fill the large step from Hard to
+Expert:
+
+| Wins of a person against three computers, %: good player / without loans / random modules / random, no loans | Hard | half of its money | three quarters | Expert |
+| --- | ---: | ---: | ---: | ---: |
+| 8 quarters | 81 / 42 / 22 / 6 | 88 / 50 / 25 / 11 | 72 / 21 / 11 / 5 | 37 / 6 / 5 / 1 |
+| 16 quarters | 92 / 72 / 25 / 13 | 98 / 81 / 32 / 13 | 93 / 22 / 4 / 1 | 19 / 2 / 1 / 0 |
+| 40 quarters | 100 / 93 / 87 / 77 | 100 / 83 / 30 / 17 | 93 / 27 / 7 / 3 | 17 / 3 / 3 / 0 |
