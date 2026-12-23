@@ -212,8 +212,10 @@ With `sameTime`:
   the outside users only. Free tons for p = slots free of outside users − tons of p's loads. `load_mission`, `Deliveries.cpp`,
   `queries/Shuttles.cpp` and the computers' loading use one function for this. The Shuttles page shows a player only what that player
   loaded and may still load.
-* **Flights** are made once when a quarter begins (`scheduleShuttleFlights` at the end of New Game and of Next Quarter), so that no look
-  draws random numbers. `openShuttles` then only marks the look. Only with Shuttles on.
+* **Flights** are made once when a quarter begins (`scheduleShuttleFlights` at the end of New Game and of Next Quarter, with Shuttles on).
+  Without the rule each person's first look in a quarter makes flights, and since P14 each computer's too; with it no look makes flights
+  or draws random numbers, and `openShuttles` only marks the look. A player then has the cargo space of one look, as a person alone has
+  today.
 * **Gifts.** `tradeCash`, `tradeModule` and `tradeTechnology` take the gift at once and note it in `GameState::gifts` (saved, sorted by
   giver). They arrive after the settlement and before the flights: cash is added and held at its largest value; a module joins the ready
   stock of the new quarter; a technology raises the receiver's level to the giver's at the time of the gift, if it is still lower. The
@@ -466,8 +468,8 @@ those of the Reads line, `NewGameSetup.cpp` (one line), the checks, `port-gaps.m
    an outside user has the same free tons for everybody; looking at the Shuttles page changes nothing but the mark of the look; a game
    saved before and after the load plays on the same; the total of a player's loads never passes the free tons (also in `validate`);
    without the rule the captured schedule still matches.
-4. Report, for 100 games of `mission=2 quarters=16 shuttles=1`: the mean tons that a computer of each level loads per quarter, before and
-   after.
+4. Report, for 200 games of `mission=2 quarters=16 shuttles=1`, before and after: the mean tons that a computer of each level loads per
+   quarter, and the wins of `p0=research=5` against three computers of one level. The computers must not get weaker by more than 5 points.
 5. A row in `port-gaps.md`; the tooltip line of 3.1 gets its part on the cargo.
 
 **Checks:** all 8 names; replay line unchanged; `verify`; lines a-h with the rules off as T0's. **Files:** those of the Reads line,
