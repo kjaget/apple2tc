@@ -938,7 +938,7 @@ Next: the main session shows the user the review of the open decisions (`balance
 
 | Decision | Recommendation | Main number |
 | --- | --- | --- |
-| A computer level between Hard and Expert | Yes: 3/4 of the money, with Shuttles in the missions with a goal also 95 % of the cargo space | a good player wins 73 / 67 / 37 % in 8 / 16 / 40 quarters; Hard 80 / 92 / 99, Expert 38 / 16 / 14 |
+| A computer level between Hard and Expert | Yes: 3/4 of the money, with Shuttles also 95 % of the cargo space | a good player wins 73 / 67 / 37 % in 8 / 16 / 40 quarters; Hard 80 / 92 / 99, Expert 38 / 16 / 14 |
 | Unpaid loans in the score, 1 point per 10 mcr | No | a good player with loans ends 40 quarters at -11,421 instead of 2,512; loans raise the score by 62 % in 8 quarters and 0 % in 40 |
 | D1: take "Rebalanced" off New Game | Yes, together with the growth box, after the playtest; a start option for the comparison | three checks set the field and stay, `ui_setup` clicks the boxes and changes |
 | D5: research left over counts | Keep | losing it costs less than 0.1 % of the score |

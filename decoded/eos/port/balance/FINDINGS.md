@@ -84,8 +84,8 @@ The numbers and what each would take to build are in 11.6.
 
 | Question | My recommendation |
 | --- | --- |
-| A computer level between Hard and Expert? | Yes: an Expert that spends three quarters of its money per quarter and, with Shuttles in the missions with a goal, fills 95 % of its cargo space. A clear step in every game but Mars Rescue with Shuttles. |
-| Count unpaid loans in the score (1 point per 10 mcr)? | No. In long games most scores fall to nothing, and the computers do not know the rule. |
+| A computer level between Hard and Expert? | Yes: an Expert that spends three quarters of its money per quarter and, with Shuttles, fills 95 % of its cargo space. A step in every game but Mars Rescue with Shuttles. |
+| Count unpaid loans in the score (1 point per 10 mcr)? | No. No rate fits every length: borrowing stops paying at 1 point per 3 mcr in 8 quarters, but already at 1 per 10 most scores of 40 quarters fall to nothing. |
 | Keep all new rules under one "Rebalanced" box, and take the box away later? | Yes. Move the comparison with the original to a start option, which also switches the growth box. |
 | Research beyond a full level counts for the next one? | Keep it: losing it changes a score by less than 0.1 %. |
 | One draw per cost, so a cost never rises and falls in one quarter? | Keep it. |
@@ -1131,9 +1131,24 @@ Now it is a step in three of the four missions: in Dry Dock and Lunar Base the g
 points or more from both, in Space Colony the one with random modules 10 and 14. In Mars Rescue it
 plays as Hard does. There Hard and Expert themselves are only 8 to 13 points apart.
 
-* **Recommendation:** add the level, with three quarters of the money and, with Shuttles on in the
-  missions with a goal, 95 % of the cargo space as Hard has it. It fills the large step from Hard to
-  Expert in every game without Shuttles and in three of the four missions with them.
+With Shuttles on in the games won by points (seeds 1 to 4, 1,200, 640 and 120 games, the persons of
+`balance.py --base shuttles=1 levels`), with three quarters of the money and three shares of the cargo
+space:
+
+| Good / no loans / random, % | Hard | **95 %** | 90 % | 85 % | Expert (game) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8 quarters | 84 / 51 / 61 | **35 / 6 / 14** | 39 / 8 / 16 | 56 / 19 / 26 | 26 / 3 / 11 |
+| 16 quarters | 94 / 69 / 69 | **50 / 5 / 7** | 64 / 11 / 8 | 85 / 33 / 25 | 26 / 2 / 4 |
+| 40 quarters | 100 / 99 / 100 | **60 / 46 / 0** | 80 / 58 / 0 | 89 / 75 / 4 | 37 / 26 / 0 |
+
+So the same 95 % does here too: in 16 and 40 quarters the good player lies 23 points or more from both.
+In 8 quarters the level is close to the Expert, 9 points easier. 85 % would be a better step there, but
+hardly one from Hard in the longer games.
+
+* **Recommendation:** add the level, with three quarters of the money and, with Shuttles on, 95 % of the
+  cargo space, the same in every mission. It fills the large step from Hard to Expert in every game
+  without Shuttles, and with them in the games won by points and in three of the four missions with a
+  goal.
 * **To build:** a fifth computer level (`ComputerLevel`, saved), played by the Expert's code with
   `spend` 0.75 and `cargo` 0.95 (`playExpert` in `game/opponents/Opponents.cpp`), a name and a button for
   it on New Game, its name in the balance tool, cases in `q_computer_player`, `q_save_roundtrip` and
@@ -1189,6 +1204,9 @@ shows a negative score.
   scores of a few thousand points and debts of 29,000 to 139,000 mcr. A much lighter rate was not
   played. By the loans above, 1 point per 100 mcr would still cost the good player 5, 66, 290 and
   1,390 points, the last more than half of its score.
+* **No rate fits every length.** In the table above, loans add 80, 654, 443 and 11 points for 240,
+  2,592, 14,209 and 135,335 mcr of further debts. So borrowing stops paying at 1 point per 3 mcr in 8
+  quarters, per 4 in 16, per 32 in 24 and per 12,000 in 40.
 * **To build, if wanted:** the score at the quarter end with a floor of 0 (`game/Quarter.cpp`,
   `scoring::Score`), the figure on Standings, Hard and Expert computers that repay before the end, the
   persons of the tool likewise, checks, and a row in the port gaps note.
@@ -1280,5 +1298,5 @@ Hard computers, and a random one 54 % against Normal computers on Easy and on No
 
 * **Recommendation:** keep Normal selected. With the form's own choice of Normal computers, a player
   who chooses modules badly wins between a quarter and seven tenths of the games, and a player who
-  plays well can turn up both the difficulty and the computers. A real person was not measured. Changing the default would
-  be one line in the form and `ui_setup`.
+  plays well can turn up both the difficulty and the computers. A real person was not measured.
+  Changing the default would be one line in the form and `ui_setup`.
