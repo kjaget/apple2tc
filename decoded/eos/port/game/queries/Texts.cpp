@@ -5,6 +5,7 @@
 
 #include "../../data/generated/records.hpp"
 #include "../../data/generated/texts.hpp"
+#include "../../state/Difficulty.hpp"
 #include "../../state/Rebalanced.hpp"
 #include "Calendar.hpp"
 
@@ -28,6 +29,28 @@ std::string dateText(const Date &date) {
   return text + " " + std::to_string(date.year);
 }
 
+// The record of a mission below kGameStates.size() with the options of New Game that change it.
+eos::state::GameState optionsState(
+    std::size_t mission,
+    bool rebalanced,
+    state::MissionDifficulty difficulty,
+    bool shuttles) {
+  auto state = eos::state::game_state_from_record(mission);
+  state.play.mission = static_cast<std::uint8_t>(mission);
+  state.play.rebalanced = rebalanced;
+  state.play.difficulty = difficulty;
+  state.play.shuttles = shuttles;
+  if (rebalanced)
+    eos::state::applyRebalanced(state);
+  eos::state::setTimeLimit(state);
+  return state;
+}
+
+// "200.0"
+std::string moneyText(model::Megacredits money) {
+  return std::to_string(money.ticks() / 10) + "." + std::to_string(money.ticks() % 10);
+}
+
 } // namespace
 
 std::vector<std::string> missionProfile(std::size_t mission) {
@@ -45,17 +68,18 @@ std::vector<std::string> missionProfile(std::size_t mission) {
   return result;
 }
 
-std::vector<std::string> missionBriefing(std::size_t mission, bool rebalanced) {
+std::vector<std::string> missionBriefing(
+    std::size_t mission,
+    bool rebalanced,
+    state::MissionDifficulty difficulty,
+    bool shuttles) {
   std::vector<std::string> result;
   for (const auto line : lines("mission-briefing:" + std::to_string(mission)))
     result.emplace_back(line);
-  if (!rebalanced || mission >= eos::data::kGameStates.size())
+  if (mission >= eos::data::kGameStates.size())
     return result;
-  auto state = eos::state::game_state_from_record(mission);
-  const auto printed = missionEnd(state.mission);
-  state.play.mission = static_cast<std::uint8_t>(mission);
-  eos::state::applyRebalanced(state);
-  const auto real = missionEnd(state.mission);
+  const auto printed = missionEnd(eos::state::game_state_from_record(mission).mission);
+  const auto real = missionEnd(optionsState(mission, rebalanced, difficulty, shuttles).mission);
   if (!printed || !real)
     return result;
   const std::string from = dateText(*printed);
@@ -66,6 +90,29 @@ std::vector<std::string> missionBriefing(std::size_t mission, bool rebalanced) {
       line.replace(at, from.size(), to);
   }
   return result;
+}
+
+const char *difficultyName(state::MissionDifficulty difficulty) {
+  constexpr const char *kNames[] = {"Easy", "Normal", "Hard"};
+  return kNames[static_cast<std::size_t>(difficulty)];
+}
+
+std::string difficultyLine(
+    std::size_t mission,
+    state::MissionDifficulty difficulty,
+    bool rebalanced,
+    bool shuttles) {
+  if (mission >= eos::data::kGameStates.size())
+    return {};
+  const auto state = optionsState(mission, rebalanced, difficulty, shuttles);
+  const auto computers = state.players[0].cash;
+  const auto people = eos::state::personStartMoney(mission, difficulty, computers);
+  std::string line = people == computers
+      ? "Everybody starts with " + moneyText(people) + "."
+      : "People start with " + moneyText(people) + ", computers with " + moneyText(computers) + ".";
+  if (mission == eos::state::kMarsRescueMission)
+    line += " The mission lasts " + std::to_string(state.mission.quarter_limit) + " quarters.";
+  return line;
 }
 
 std::vector<std::string_view> briefingLetter() {

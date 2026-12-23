@@ -97,6 +97,7 @@ mcr. `values` and `eos-balance-sim tables` print today's values.
 | `mission.cash`, `.quarters`, `.goal` | money at the start, time limit, mission points to win |
 | `growth=own`, `growth=original` | the checkbox on New Game; `own` is the default, and with it falling markets have a floor at index 100 |
 | `rebalanced=1` (or 0) | the "Rebalanced" box on New Game; 1 is the default |
+| `difficulty=easy` (or `normal`, `hard`) | the difficulty on New Game: the money of the simulated persons and the time limit of Mars Rescue (`state/Difficulty.hpp`); `normal` is the default |
 | `game.equal_goals=0` (or 1) | the game's own rule fields (`BalanceRules`, `state/State.hpp`), set after what `rebalanced` sets and before the first settlement: Enhancements are found as often as Breakthroughs |
 | `game.level_growth=10`, `game.last_level=2599` | percent that each letter from D on is harder than the one before; the last level (0 = no end) |
 | `game.fall_chance=5`, `game.least_cost=50` | percent chance per quarter that upkeep or price falls, and the least percent of the value at New Game |
@@ -133,18 +134,16 @@ python3 balance.py play @scenarios/shuttles.txt
 ```
 
 The words are `mission` (0 Research, 1 Dry Dock, 2 Shuttle!, 3 Mars Rescue, 4 Lunar Base, 5 Space
-Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `rebalanced`, `shuttles`, `ads`, `sponsors`,
+Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `rebalanced`, `difficulty`, `shuttles`, `ads`, `sponsors`,
 `set=KEY:VALUE` for every other change, and the players `p0` to `p3`. A player is
 
 * `computer:easy`, `computer:normal`, `computer:hard`, `computer:expert`: the game's levels. `computer` (the default
   of `p1` to `p3`) is Easy. With `quarters=` the levels take it as the time limit.
   In the missions with a goal Normal and Hard play as the Expert does, with half of their money,
-  Normal without loans. In Mars Rescue with `shuttles=1` in a Rebalanced game, where nobody
-  reaches the goal in time, all play as in a mission without one;
+  Normal without loans;
 * an improved computer, for trials: `computer+loans+last=5` takes every loan and researches only
   in the last 5 quarters; `+plan` picks the station plan with the best return;
-* `expert`: the best known play for the mission and its length (for points in Mars Rescue with
-  `shuttles=1`), with one or two habits drawn by chance. `expert+` has none, `expert+3+7` has these
+* `expert`: the best known play for the mission and its length, with one or two habits drawn by chance. `expert+` has none, `expert+3+7` has these
   two (the names are `HABITS` in `balance.py`);
 * `expert:KEY=VALUE,...`: that player with a changed policy, e.g. `expert:spend=.5,borrow=0`
   (also after `expert+...`);
@@ -203,7 +202,7 @@ was loaded but not what for.
 * Whoever loads first gets the room, so measure one player against three in all four seats.
 * The goals take longer with Shuttles: with three `computer:hard`, Dry Dock 17 quarters instead of 12,
   Lunar Base 29 instead of 17, Space Colony 52 instead of 32. In Mars Rescue nobody reaches the goal
-  in 16 quarters.
+  in 16 quarters, so a Rebalanced game gives it 32 with Shuttles (on Normal).
 
 In a Rebalanced game, the default, all computer players of the game obey the rule. With `rebalanced=0`
 they all ignore it and build at once, as the original's do; the Expert, and whoever plays as it does, takes

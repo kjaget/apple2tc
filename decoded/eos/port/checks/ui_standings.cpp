@@ -170,8 +170,23 @@ int main() {
           " and Mission >= " + std::to_string(goal.missionGoal)));
     }
     EOS_REQUIRE(f.headless.drawn("Legend: A-D, E+ as D"));
+    EOS_REQUIRE(f.headless.drawn("Difficulty: Normal"));
     EOS_REQUIRE(!f.headless.drawn("Restart mission"));
     EOS_REQUIRE(f.ui.modal == fe::Modal::None);
+  }
+
+  // The Mission part names the difficulty of the game.
+  {
+    Fixture f(0);
+    fe::openNewGame(f.ui);
+    f.ui.setup.difficulty = eos::game::MissionDifficulty::kHard;
+    eos::app::GameSession session;
+    EOS_REQUIRE(session.apply(fe::setupGameOf(f.ui.setup)).accepted);
+    fe::UiState ui;
+    ui.tab = fe::Tab::Standings;
+    fe::Intents out;
+    f.headless.frame([&] { fe::drawStandings(session.game(), ui, out); });
+    EOS_REQUIRE(f.headless.drawn("Difficulty: Hard"));
   }
 
   // The mission end: the result on the Standings page with no modal over it, the other tabs

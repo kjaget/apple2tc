@@ -5,6 +5,7 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "../../data/generated/records.hpp"
 #include "../../game/GameConstants.hpp"
@@ -106,11 +107,14 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
     for (std::size_t slot = 0; slot < 4; ++slot)
       drawSlot(ui, slot);
     const std::size_t mission = ui.setup.mission;
-    if (game::opponents::computersSeekGoal(mission, false)) // it has a goal
-      imgui::wrappedText(
-          game::opponents::computersSeekGoal(mission, ui.setup.rebalanced && ui.setup.shuttles)
-              ? "Normal, Hard and Expert computers work towards this mission's goal."
-              : "With Shuttles on, computers do not work towards this mission's goal.");
+    if (game::opponents::computersSeekGoal(mission))
+      imgui::wrappedText("Normal, Hard and Expert computers work towards this mission's goal.");
+    const bool computers = std::any_of(
+        ui.setup.players.begin(), ui.setup.players.end(), [](const game::PlayerSetup &p) {
+          return p.kind == game::PlayerKind::kComputer;
+        });
+    if (computers && ui.setup.shuttles && !ui.setup.rebalanced)
+      imgui::wrappedText("Computers ignore the shuttles and build at once, as in the original.");
     ImGui::Spacing();
     ImGui::Separator();
     imgui::heading("Mission");
@@ -119,6 +123,18 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
       if (imgui::selectable(name, ui.setup.mission == m) && ui.setup.mission != m)
         setMission(ui, m);
     }
+    imgui::text("Difficulty");
+    for (std::size_t d = 0; d < 3; ++d) {
+      ImGui::SameLine();
+      const auto difficulty = static_cast<game::MissionDifficulty>(d);
+      if (imgui::radio(
+              std::string(game::queries::difficultyName(difficulty)) + "##difficulty",
+              ui.setup.difficulty == difficulty,
+              true))
+        ui.setup.difficulty = difficulty;
+    }
+    imgui::wrappedText(game::queries::difficultyLine(
+        ui.setup.mission, ui.setup.difficulty, ui.setup.rebalanced, ui.setup.shuttles));
     ImGui::Spacing();
     ImGui::Separator();
     imgui::heading("Rules (fixed for the whole game once you press Start)");
@@ -138,9 +154,9 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
           "Enhancements find as much as Breakthroughs.\n"
           "Technology levels get harder from D on and end at Z 99.\n"
           "Upkeep and prices can fall as well as rise.\n"
-          "All players move at the same time: ads and gifts take effect at the end of the quarter.\n"
-          "Every player has the whole cargo space of a shuttle flight.\n"
-          "Mars Rescue lasts 16 quarters.");
+          "All players move at the same time: ads and gifts take effect at the end of the quarter, "
+          "and everybody has the whole cargo space.\n"
+          "Mars Rescue lasts 16 quarters, with Shuttles 32.");
   }
   ImGui::EndChild();
 
@@ -152,8 +168,8 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
       ImGui::Separator();
       // The briefing scrolls on its own when it is longer than the pane.
       if (ImGui::BeginChild("##setup-briefing", ImVec2(0.0f, 0.0f))) {
-        for (const auto &line :
-             game::queries::missionBriefing(ui.setup.mission, ui.setup.rebalanced))
+        for (const auto &line : game::queries::missionBriefing(
+                 ui.setup.mission, ui.setup.rebalanced, ui.setup.difficulty, ui.setup.shuttles))
           imgui::wrappedText(line);
       }
       ImGui::EndChild();
@@ -179,6 +195,13 @@ constexpr const char *kBriefingTitle = "Message from EOS Central";
 // Gap kept between the modal and the display edges when the text is too wide.
 constexpr float kBriefingMargin = 32.0f;
 
+// The briefing of the game's own mission.
+std::vector<std::string> gameBriefing(const game::Game &game) {
+  const auto &play = game.state().play;
+  return game::queries::missionBriefing(
+      game.mission(), play.rebalanced, play.difficulty, play.shuttles);
+}
+
 // The widest line of the letter and the mission briefing, in pixels.
 float widestBriefingLine(const game::Game &game) {
   float widest = 0.0f;
@@ -188,8 +211,7 @@ float widestBriefingLine(const game::Game &game) {
   };
   for (const auto line : game::queries::briefingLetter())
     measure(line);
-  for (const auto &line :
-       game::queries::missionBriefing(game.mission(), game.state().play.rebalanced))
+  for (const auto &line : gameBriefing(game))
     measure(line);
   return widest;
 }
@@ -223,8 +245,7 @@ void drawBriefingModal(const game::Game &game, UiState &ui) {
   for (const auto line : game::queries::briefingLetter())
     imgui::text(std::string(line));
   ImGui::Separator();
-  for (const auto &line :
-       game::queries::missionBriefing(game.mission(), game.state().play.rebalanced))
+  for (const auto &line : gameBriefing(game))
     imgui::text(line);
   if (wraps)
     ImGui::PopTextWrapPos();

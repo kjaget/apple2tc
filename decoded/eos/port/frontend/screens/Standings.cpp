@@ -12,6 +12,7 @@
 #include "../../game/queries/Activities.hpp"
 #include "../../game/queries/News.hpp"
 #include "../../game/queries/Standings.hpp"
+#include "../../game/queries/Texts.hpp"
 #include "../../game/queries/TopBar.hpp"
 #include "../Format.hpp"
 #include "../Intents.hpp"
@@ -111,6 +112,7 @@ std::string goalText(const q::MissionGoal &goal) {
 void drawMission(const game::Game &game) {
   const auto goal = q::missionGoal(game);
   imgui::text(goal.name);
+  imgui::text(std::string("Difficulty: ") + q::difficultyName(goal.difficulty));
   const auto text = goalText(goal);
   if (!text.empty())
     imgui::text("Goal: " + text);

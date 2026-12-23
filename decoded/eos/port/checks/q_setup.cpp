@@ -1,6 +1,8 @@
 // One-step setup, empty slots and rule flags (P11 T5).
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <string>
 
 #include "../game/Controller.hpp"
 #include "../game/queries/Texts.hpp"
@@ -242,9 +244,78 @@ void check_rebalanced() {
   EOS_REQUIRE(q::missionBriefing(3, true)[1].find("by Spring 2000.") != std::string::npos);
 }
 
+// The difficulty (P15 T8): the money of people and computers in quarter 1 and the time limit, for
+// each mission with "Rebalanced" and Shuttles on and off, also after a load and after Restart
+// mission; Mars Rescue's briefing names the end.
+void check_difficulty() {
+  namespace q = eos::game::queries;
+  using eos::game::MissionDifficulty;
+  constexpr std::size_t kMarsRescue = 3;
+  struct Want {
+    MissionDifficulty difficulty;
+    std::uint32_t money, marsMoney; // of a person, ticks; 0: the mission's
+    int plain, rebalanced, shuttles; // quarters of Mars Rescue
+    const char *plainEnd, *rebalancedEnd, *shuttlesEnd;
+  };
+  constexpr Want kWant[] = {
+      {MissionDifficulty::kEasy, 4000, 20000, 18, 18, 36, "Fall 2000", "Fall 2000", "Spring 2005"},
+      {MissionDifficulty::kNormal, 0, 0, 14, 16, 32, "Fall 1999", "Spring 2000", "Spring 2004"},
+      {MissionDifficulty::kHard, 1500, 10000, 14, 14, 28, "Fall 1999", "Fall 1999", "Spring 2003"}};
+  EOS_REQUIRE(SetupGame{}.difficulty == MissionDifficulty::kNormal);
+  for (std::size_t mission = 0; mission < 7; ++mission) {
+    const auto record = eos::state::game_state_from_record(mission);
+    const auto missionMoney = record.players[0].cash.ticks();
+    EOS_REQUIRE(missionMoney == (mission == kMarsRescue ? 10000U : 2000U));
+    for (const auto &want : kWant) {
+      for (const bool rebalanced : {false, true}) {
+        for (const bool shuttles : {false, true}) {
+          auto setup = make(
+              {PlayerKind::kHuman, PlayerKind::kComputer, PlayerKind::kHuman, PlayerKind::kEmpty},
+              mission);
+          setup.rebalanced = rebalanced;
+          setup.shuttles = shuttles;
+          setup.difficulty = want.difficulty;
+          const auto person = mission == kMarsRescue ? want.marsMoney : want.money;
+          const int limit = mission != kMarsRescue ? record.mission.quarter_limit
+              : !rebalanced                        ? want.plain
+              : shuttles                           ? want.shuttles
+                                                   : want.rebalanced;
+          const auto holds = [&](const Controller &controller) {
+            const auto &state = controller.game().state();
+            EOS_REQUIRE(state.quarter == 1);
+            EOS_REQUIRE(state.play.difficulty == want.difficulty);
+            EOS_REQUIRE(state.players[0].cash.ticks() == (person != 0 ? person : missionMoney));
+            EOS_REQUIRE(state.players[2].cash.ticks() == state.players[0].cash.ticks());
+            EOS_REQUIRE(state.players[1].cash.ticks() == missionMoney);
+            EOS_REQUIRE(state.mission.quarter_limit == limit);
+          };
+          Controller controller;
+          EOS_REQUIRE(controller.process(Command{setup}));
+          holds(controller);
+          Controller loaded;
+          EOS_REQUIRE(static_cast<bool>(loaded.load(controller.save().blob)));
+          holds(loaded);
+          EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+          EOS_REQUIRE(controller.restart());
+          holds(controller);
+          if (mission == kMarsRescue) {
+            const std::string end = !rebalanced ? want.plainEnd
+                : shuttles                      ? want.shuttlesEnd
+                                                : want.rebalancedEnd;
+            const auto briefing =
+                q::missionBriefing(mission, rebalanced, want.difficulty, shuttles);
+            EOS_REQUIRE(briefing[1].find("by " + end + ".") != std::string::npos);
+          }
+        }
+      }
+    }
+  }
+}
+
 } // namespace
 
 int main() {
+  check_difficulty();
   check_rebalanced();
   check_start_and_quarters();
   check_rejections();

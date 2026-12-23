@@ -348,40 +348,84 @@ void check_player_rows() {
   EOS_REQUIRE(setupStartable(r.ui.setup));
 }
 
-// An Expert computer (P14 T9, T10): the note about the mission's goal, which is another one for
-// Mars Rescue only, with Shuttles and Rebalanced both ticked, and the level reaches the game.
+// The notes below the slots (P14 T9, T10; P15, user decision, 2026-12-23): the mission's goal where
+// it has one, in all four combinations of Shuttles and Rebalanced, and with a computer in a slot,
+// Shuttles ticked and Rebalanced not, that computers ignore the shuttles. The level reaches the
+// game.
 void check_expert_notes() {
-  constexpr std::size_t kMarsRescue = 3;
   const std::string towards = "Normal, Hard and Expert computers work towards this mission's goal.";
-  const std::string notThere =
-      "With Shuttles on, computers do not work towards this mission's goal.";
+  const std::string ignore = "Computers ignore the shuttles and build at once, as in the original.";
   Rig r;
   openNewGame(r.ui);
   r.frame();
-  for (std::size_t mission = 0; mission < 7; ++mission) {
-    const bool goal = mission == 1 || (mission >= 3 && mission <= 5);
-    EOS_REQUIRE(r.click(std::string(eos::data::kGameStates[mission].mission.name_text)));
-    EOS_REQUIRE(r.ui.setup.mission == mission);
-    // Each box alone, both and neither: one box changes per step, and four steps end as begun.
-    for (int i = 0; i < 4; ++i) {
-      r.frame(); // the notes are above the box
-      const bool shuttles = r.ui.setup.shuttles;
-      const bool rebalanced = r.ui.setup.rebalanced;
-      const bool out = shuttles && rebalanced && mission == kMarsRescue;
-      EOS_REQUIRE(r.gui.drawn(towards) == (goal && !out));
-      EOS_REQUIRE(r.gui.drawn(notThere) == out);
-      EOS_REQUIRE(!r.gui.drawn("Computers do not work towards this mission's goal."));
-      EOS_REQUIRE(!r.gui.drawn("With Shuttles on, Expert plays as Hard."));
-      EOS_REQUIRE(!r.gui.drawn("Without a time limit, Normal and Hard play as Easy."));
-      EOS_REQUIRE(r.click(i % 2 == 0 ? "Shuttles" : "Rebalanced rules and modules"));
-      EOS_REQUIRE(r.ui.setup.shuttles != shuttles || r.ui.setup.rebalanced != rebalanced);
+  for (const bool computer : {false, true}) {
+    if (computer)
+      EOS_REQUIRE(r.click("Computer##type2"));
+    for (std::size_t mission = 0; mission < 7; ++mission) {
+      const bool goal = mission == 1 || (mission >= 3 && mission <= 5);
+      EOS_REQUIRE(r.click(std::string(eos::data::kGameStates[mission].mission.name_text)));
+      EOS_REQUIRE(r.ui.setup.mission == mission);
+      // Each box alone, both and neither: one box changes per step, and four steps end as begun.
+      for (int i = 0; i < 4; ++i) {
+        r.frame(); // the notes are above the box
+        const bool shuttles = r.ui.setup.shuttles;
+        const bool rebalanced = r.ui.setup.rebalanced;
+        EOS_REQUIRE(r.gui.drawn(towards) == goal);
+        EOS_REQUIRE(r.gui.drawn(ignore) == (computer && shuttles && !rebalanced));
+        EOS_REQUIRE(
+            !r.gui.drawn("With Shuttles on, computers do not work towards this mission's goal."));
+        EOS_REQUIRE(!r.gui.drawn("Computers do not work towards this mission's goal."));
+        EOS_REQUIRE(!r.gui.drawn("With Shuttles on, Expert plays as Hard."));
+        EOS_REQUIRE(!r.gui.drawn("Without a time limit, Normal and Hard play as Easy."));
+        EOS_REQUIRE(r.click(i % 2 == 0 ? "Shuttles" : "Rebalanced rules and modules"));
+        EOS_REQUIRE(r.ui.setup.shuttles != shuttles || r.ui.setup.rebalanced != rebalanced);
+      }
     }
   }
-  EOS_REQUIRE(r.click("Computer##type2"));
   EOS_REQUIRE(r.click("Expert##level2"));
   EOS_REQUIRE(r.click("Start"));
   EOS_REQUIRE(r.session.game().playerSetups()[1].level == game::ComputerLevel::kExpert);
   EOS_REQUIRE(r.session.game().state().play.experts[1].habits != 0);
+}
+
+// The difficulty (P15 T8): Normal in a new form, a button picks another, the line below says what
+// it changes, choosing a mission keeps it, and it reaches the game.
+void check_difficulty() {
+  struct Case {
+    const char *button;
+    game::MissionDifficulty difficulty;
+    const char *research;
+    const char *marsRescue;
+  };
+  const Case cases[] = {
+      {"Easy##difficulty",
+       game::MissionDifficulty::kEasy,
+       "People start with 400.0, computers with 200.0.",
+       "People start with 2000.0, computers with 1000.0. The mission lasts 18 quarters."},
+      {"Normal##difficulty",
+       game::MissionDifficulty::kNormal,
+       "Everybody starts with 200.0.",
+       "Everybody starts with 1000.0. The mission lasts 16 quarters."},
+      {"Hard##difficulty",
+       game::MissionDifficulty::kHard,
+       "People start with 150.0, computers with 200.0.",
+       "Everybody starts with 1000.0. The mission lasts 14 quarters."}};
+  EOS_REQUIRE(newSetupForm().difficulty == game::MissionDifficulty::kNormal);
+  for (const auto &c : cases) {
+    Rig r;
+    openNewGame(r.ui);
+    r.ui.setup.seed = 0;
+    r.frame();
+    EOS_REQUIRE(r.click("Hard##difficulty")); // so that Normal is a change too
+    EOS_REQUIRE(r.click(c.button));
+    EOS_REQUIRE(r.ui.setup.difficulty == c.difficulty);
+    EOS_REQUIRE(r.gui.drawn(c.research));
+    EOS_REQUIRE(r.click("Mars Rescue"));
+    EOS_REQUIRE(r.ui.setup.difficulty == c.difficulty);
+    EOS_REQUIRE(r.gui.drawn(c.marsRescue));
+    EOS_REQUIRE(r.click("Start"));
+    EOS_REQUIRE(r.session.game().state().play.difficulty == c.difficulty);
+  }
 }
 
 // The technology growth box (P12 T22): ticked in a new form, a click unticks it, the value
@@ -643,6 +687,7 @@ int main() {
   check_start_disabled();
   check_mission_rules();
   check_expert_notes();
+  check_difficulty();
   check_testing_box();
   return 0;
 }

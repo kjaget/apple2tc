@@ -107,10 +107,10 @@ and where.
     won by points (Research, Shuttle!, Search Life) a Hard computer has loans from the first quarters,
     and Normal and Hard computers switch their modules to research near the end.
 32. New Game in Dry Dock, Mars Rescue, Lunar Base and Space Colony: a note below the slots says "Normal,
-    Hard and Expert computers work towards this mission's goal." With Mars Rescue and both Shuttles and
-    Rebalanced ticked it says "With Shuttles on, computers do not work towards this mission's goal.";
-    untick either box and the first text is back. In these missions computers build the goal's
-    stations: an Expert has its Dry Dock by about quarter 10, with Shuttles on by about quarter 16.
+    Hard and Expert computers work towards this mission's goal.", whatever the two boxes say. In these
+    missions computers build the goal's stations: an Expert has its Dry Dock by about quarter 10, with
+    Shuttles on by about quarter 16. With a computer in a slot, Shuttles ticked and Rebalanced
+    unticked, a second note says "Computers ignore the shuttles and build at once, as in the original."
 33. An Expert builds stations of its own layout, not the ones the other computers build, and Next
     Quarter answers within about a second.
 34. Shuttle! (Shuttles and Rebalanced ticked): computer stations are still empty at the end of quarter
@@ -120,3 +120,8 @@ and where.
     the Lunar Settlement around quarter 28 to 30.
 36. Shuttle! with Shuttles ticked and Rebalanced unticked: computers at every level build at once from
     quarter 1 and put nothing on the shuttles, as the original's do, while you wait for your shuttles.
+37. Difficulty: below the mission list on New Game, Easy, Normal (selected) and Hard, and a line such as
+    "People start with 150.0, computers with 200.0." (Mars Rescue adds "The mission lasts 14
+    quarters."). The money of quarter 1 is as the line says, the briefing names the real end date of
+    Mars Rescue (Rebalanced with Shuttles on Normal: Spring 2004), Standings shows "Difficulty: ..."
+    under the mission's name, and Restart mission keeps it.

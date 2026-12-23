@@ -23,6 +23,7 @@
 #include "../game/finance/LastQuarter.hpp"
 #include "../game/opponents/expert/Strategist.hpp"
 #include "../game/scoring/Scoring.hpp"
+#include "../state/Difficulty.hpp"
 #include "../state/Rebalanced.hpp"
 #include "Sim.hpp"
 
@@ -77,6 +78,10 @@ unsigned lastQuarterOf(const Scenario &scenario) {
   state.play.mission = static_cast<std::uint8_t>(scenario.setup.mission);
   if (scenario.setup.rebalanced)
     state::applyRebalanced(state);
+  state.play.rebalanced = scenario.setup.rebalanced;
+  state.play.shuttles = scenario.setup.flags.shuttles;
+  state.play.difficulty = scenario.setup.difficulty;
+  state::setTimeLimit(state);
   Experiment experiment;
   for (const auto &change : scenario.changes)
     applyChange(state, experiment, change);
@@ -144,7 +149,14 @@ Scenario parseScenario(const std::string &line) {
       scenario.setup.flags.shuttles = value != "0";
     else if (key == "rebalanced")
       scenario.setup.rebalanced = value != "0";
-    else if (key == "rng")
+    else if (key == "difficulty") {
+      using state::MissionDifficulty;
+      if (value != "easy" && value != "normal" && value != "hard")
+        throw std::invalid_argument("the difficulties are easy, normal and hard: " + value);
+      scenario.setup.difficulty = value == "easy" ? MissionDifficulty::kEasy
+          : value == "hard"                       ? MissionDifficulty::kHard
+                                                  : MissionDifficulty::kNormal;
+    } else if (key == "rng")
       scenario.originalRandom = value == "original";
     else if (key == "trace")
       scenario.trace = value != "0";
@@ -519,6 +531,7 @@ int verify(unsigned games) {
       setup.ads = scenario.setup.flags.ads;
       setup.ownTechnologySpread = scenario.setup.ownSpread;
       setup.rebalanced = scenario.setup.rebalanced;
+      setup.difficulty = scenario.setup.difficulty;
       setup.seed = table.state.play.seed;
       for (std::size_t p = 0; p < kPlayers; ++p) {
         const auto kind = scenario.setup.kinds[p];
@@ -590,6 +603,9 @@ int tables(std::size_t mission, const std::vector<Change> &changes) {
       std::find(changes.begin(), changes.end(), Change{"rebalanced", "0"}) != changes.end();
   if (!original)
     state::applyRebalanced(state);
+  state.play.rebalanced = !original;
+  state.play.shuttles = false;
+  state::setTimeLimit(state);
   for (const auto &change : changes) {
     if (change.first != "rebalanced")
       applyChange(state, experiment, change);

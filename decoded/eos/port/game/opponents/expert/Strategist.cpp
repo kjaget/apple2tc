@@ -178,7 +178,7 @@ std::vector<Habit> habitsFor(const state::GameState &state, unsigned lastQuarter
       Habit::kLikesCommunications,
       Habit::kPharmaceuticsFirst,
       Habit::kFillsStations};
-  if (computersSeekGoal(state.play.mission, state.play.shuttles))
+  if (computersSeekGoal(state.play.mission))
     return habits;
   habits.push_back(Habit::kResearchesLater);
   habits.push_back(Habit::kResearchesEarlier);
@@ -227,7 +227,7 @@ Policy expertPolicy(
   constexpr unsigned kTransportationBase = 8;
   constexpr unsigned kLifeSciences = 4;
   Policy policy;
-  const bool goal = computersSeekGoal(state.play.mission, state.play.shuttles);
+  const bool goal = computersSeekGoal(state.play.mission);
   if (goal && state.play.mission == 3) {
     policy = parsePolicy(
         "goal=mission,grow=4,plan=1,margin=1.25,patience=0.95,hospital=1,"

@@ -270,6 +270,7 @@ void compare(const GameState &a, const GameState &b) {
   SAME(play.rebalanced);
   SAME(play.station_permits);
   SAME(play.growth_random);
+  SAME(play.difficulty);
 }
 
 #undef SAME
@@ -340,6 +341,8 @@ void roundTrip(bool rebalanced) {
   Controller controller;
   SetupGame setup;
   setup.rebalanced = rebalanced;
+  if (rebalanced)
+    setup.difficulty = eos::game::MissionDifficulty::kHard;
   setup.mission = 1;
   using eos::game::ComputerLevel;
   // A person's level is ignored and saved as Easy.

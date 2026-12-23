@@ -379,7 +379,7 @@ void remember(ExpertMemory &saved, const expert::Strategist::Memory &memory) {
 // Hard where computers work towards the mission's goal.
 bool playsAsExpert(const eos::state::GameState &state, ComputerLevel level) {
   return level == ComputerLevel::kExpert ||
-      (level != ComputerLevel::kEasy && computersSeekGoal(state.play.mission, usesShuttles(state)));
+      (level != ComputerLevel::kEasy && computersSeekGoal(state.play.mission));
 }
 
 // The game as a computer that takes the Expert's turn plays it: where it does not play by the
@@ -440,9 +440,8 @@ void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel 
 
 } // namespace
 
-bool computersSeekGoal(std::size_t mission, bool shuttles) {
-  constexpr std::size_t kMarsRescue = 3;
-  return !expert::missionGoal(mission).empty() && !(shuttles && mission == kMarsRescue);
+bool computersSeekGoal(std::size_t mission) {
+  return !expert::missionGoal(mission).empty();
 }
 
 std::uint8_t computerStatusOdds(std::uint8_t quarter) noexcept {

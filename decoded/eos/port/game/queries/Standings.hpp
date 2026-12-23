@@ -50,6 +50,7 @@ struct MissionGoal {
   std::uint16_t techGoal{};
   std::uint16_t missionGoal{};
   std::optional<Date> endDate;
+  MissionDifficulty difficulty{MissionDifficulty::kNormal};
 };
 
 [[nodiscard]] MissionGoal missionGoal(const Game &game);

@@ -39,6 +39,7 @@ enum class PlayerColor : std::uint8_t {
 };
 
 using opponents::ComputerLevel;
+using state::MissionDifficulty;
 
 struct PlayerSetup {
   std::string name;
@@ -77,9 +78,11 @@ struct SetupGame {
   // spread. False is the original's rule (turn.md 4.3 step 5). The New Game form ticks it by
   // default; a plain SetupGame does not, so a caller that wants it sets it.
   bool ownTechnologySpread{};
-  // "Rebalanced" option (P14): new module values and 16 quarters for Mars Rescue
-  // (state/Rebalanced.hpp). Ticked by default in the New Game form, not here.
+  // "Rebalanced" option (P14): new module values and rules (state/Rebalanced.hpp), and a later
+  // end of Mars Rescue (state/Difficulty.hpp). Ticked by default in the New Game form, not here.
   bool rebalanced{};
+  // Difficulty of the mission (state/Difficulty.hpp).
+  MissionDifficulty difficulty{MissionDifficulty::kNormal};
 };
 
 // What every command and check returns. `allowed` false: `reason` is why, the text for the

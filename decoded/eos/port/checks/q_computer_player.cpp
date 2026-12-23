@@ -265,12 +265,11 @@ eos::state::Blob blobOf(const eos::state::GameState &state) {
 }
 
 // In a mission with a goal Normal and Hard get one or two habits, as an Expert does; Easy and
-// the other missions get none, and with Shuttles on Mars Rescue neither (P14 T10).
+// the other missions get none; with Shuttles on as without (user decision, 2026-12-23).
 void habitsInGoalMissions(bool shuttles) {
   for (std::size_t mission = 0; mission < 7; ++mission) {
-    const bool goal =
-        mission == 1 || mission == 4 || mission == 5 || (mission == kMarsRescue && !shuttles);
-    EOS_REQUIRE(opponents::computersSeekGoal(mission, shuttles) == goal);
+    const bool goal = mission == 1 || (mission >= kMarsRescue && mission <= 5);
+    EOS_REQUIRE(opponents::computersSeekGoal(mission) == goal);
     for (const auto level : {ComputerLevel::kEasy, ComputerLevel::kNormal, ComputerLevel::kHard}) {
       const auto state = startLevel(mission, 2, level, shuttles).game().state();
       std::size_t habits = 0;
@@ -344,7 +343,8 @@ struct GoalGame {
 constexpr std::array kGoalGames{
     GoalGame{kDryDockMission, false},
     GoalGame{kMarsRescue, false},
-    GoalGame{kDryDockMission, true}};
+    GoalGame{kDryDockMission, true},
+    GoalGame{kMarsRescue, true}};
 
 // A game that is saved and loaded before every Next Quarter goes on as one that is not.
 void savedGameGoesOn() {
@@ -392,9 +392,9 @@ void failedGoalTurn() {
   }
 }
 
-// With Shuttles on nobody reaches the goal of Mars Rescue in time (P14 T10), so Normal and Hard
-// take their own turn there, the one of the missions without a goal, and nothing is counted as
-// failed.
+// With Shuttles on Mars Rescue lasts 32 quarters, so Normal and Hard work towards its goal there
+// too (user decision, 2026-12-23): their turn is not the one of the missions without a goal, and
+// nothing is counted as failed.
 void marsRescueWithShuttles() {
   for (const auto level : {ComputerLevel::kNormal, ComputerLevel::kHard}) {
     auto controller = startLevel(kMarsRescue, 4, level, true);
@@ -406,7 +406,7 @@ void marsRescueWithShuttles() {
       levelTurn(own, level);
       own.play.mission = kMarsRescue;
       EOS_REQUIRE(state.play.experts[kComputer].failed_turns == 0);
-      EOS_REQUIRE(blobOf(state) == blobOf(own));
+      EOS_REQUIRE(blobOf(state) != blobOf(own));
       EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
     }
   }

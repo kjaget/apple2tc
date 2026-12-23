@@ -5,6 +5,7 @@
 
 #include "../data/generated/records.hpp"
 #include "../model/PlayerType.hpp"
+#include "../state/Difficulty.hpp"
 #include "../state/Rebalanced.hpp"
 #include "GameConstants.hpp"
 #include "activities/ShuttleSchedule.hpp"
@@ -156,7 +157,8 @@ std::array<PlayerSetup, 4> Game::playerSetups() const {
 
 CommandCheck Game::setupGame(const SetupGame &command) {
   const CommandCheck cannot{false, kCannotStartText};
-  if (phase_ != Phase::kTitle || command.mission >= 7) {
+  if (phase_ != Phase::kTitle || command.mission >= 7 ||
+      static_cast<unsigned>(command.difficulty) > static_cast<unsigned>(MissionDifficulty::kHard)) {
     return cannot;
   }
   auto players = command.players;
@@ -180,6 +182,8 @@ CommandCheck Game::setupGame(const SetupGame &command) {
   state.play.rebalanced = command.rebalanced;
   if (state.play.rebalanced)
     eos::state::applyRebalanced(state);
+  state.play.difficulty = command.difficulty;
+  eos::state::setTimeLimit(state);
   state.quarter = 0;
   for (std::size_t p = 0; p < players.size(); ++p) {
     const auto &setup = players[p];
@@ -189,6 +193,8 @@ CommandCheck Game::setupGame(const SetupGame &command) {
     player.type = setup.kind == PlayerKind::kHuman ? eos::model::PlayerType::kHuman
         : setup.kind == PlayerKind::kComputer      ? eos::model::PlayerType::kComputer
                                                    : eos::model::PlayerType::kEmpty;
+    if (setup.kind == PlayerKind::kHuman)
+      player.cash = eos::state::personStartMoney(command.mission, command.difficulty, player.cash);
     state.play.kinds[p] = static_cast<std::uint8_t>(setup.kind);
     state.play.colors[p] = static_cast<std::uint8_t>(setup.color);
     state.play.levels[p] = static_cast<std::uint8_t>(setup.level);

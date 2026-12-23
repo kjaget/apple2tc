@@ -59,6 +59,7 @@ struct GameSetup {
   game::RuleFlags flags{};
   bool ownSpread{true}; // as the New Game form offers it
   bool rebalanced{true}; // the same
+  state::MissionDifficulty difficulty{state::MissionDifficulty::kNormal}; // the same
   std::array<game::opponents::ComputerLevel, kPlayers> levels{}; // of the computer players
   unsigned quarters{}; // the scenario's quarters=, see ComputerTweaks::limit
   std::uint16_t portSeed{}; // used with the original generator only

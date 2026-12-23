@@ -44,11 +44,9 @@ enum class ComputerLevel : std::uint8_t {
 };
 
 // Whether Normal, Hard and Expert computers work towards the goal of the mission: it has one
-// (expert::missionGoal), and they can reach it in time. `shuttles` says whether they play by the
-// shuttle rule (a Rebalanced game with Shuttles on); by it they cannot reach that of
-// Mars Rescue: it takes three Experts about 30 quarters, and the mission has 16 (balance tool,
-// 2026-12-23: in none of 100 games at any level, in the other missions in 99 or 100).
-[[nodiscard]] bool computersSeekGoal(std::size_t mission, bool shuttles);
+// (expert::missionGoal). With the shuttle rule that of Mars Rescue takes about 30 quarters, which
+// its time limit allows for (state/Difficulty.hpp).
+[[nodiscard]] bool computersSeekGoal(std::size_t mission);
 
 // New Game for the players that will take an Expert's turn (playComputerLevel): draws the habits of
 // each, one or two (expert/Strategist.hpp). Clears what every player remembers.

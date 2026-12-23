@@ -1,3 +1,4 @@
+#include "Difficulty.hpp"
 #include "Rebalanced.hpp"
 #include "State.hpp"
 
@@ -231,6 +232,7 @@ void write_play(Writer &writer, const GameState &state) {
   writer.u8(state.play.rebalanced ? 1 : 0);
   writer.bytes(state.play.station_permits);
   writer.u8(state.play.growth_random); // $6F
+  writer.u8(static_cast<std::uint8_t>(state.play.difficulty));
 }
 
 // Only canonical state is written: the definitions (mission, planets, module,
@@ -474,6 +476,11 @@ StateError read_play(Reader &reader, GameState &state) {
   state.play.rebalanced = flags[4] != 0;
   EOS_READ(reader.bytes(state.play.station_permits));
   EOS_READ(reader.u8(state.play.growth_random));
+  std::uint8_t difficulty{};
+  EOS_READ(reader.u8(difficulty));
+  if (difficulty > static_cast<std::uint8_t>(MissionDifficulty::kHard))
+    return StateError::kInvalidEncoding;
+  state.play.difficulty = static_cast<MissionDifficulty>(difficulty);
   return StateError::kNone;
 }
 
@@ -486,6 +493,7 @@ StateError read_state(Reader &reader, GameState &state) {
   state.play = resolved.play;
   if (state.play.rebalanced)
     applyRebalanced(state); // before the saved prices are read
+  setTimeLimit(state);
   EOS_READ(read_sites(reader, state));
   for (auto &technology : state.technologies) {
     EOS_READ(reader.u32(technology.demand));

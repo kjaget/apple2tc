@@ -175,12 +175,13 @@ void drawActivity(const game::Game &game, std::size_t player, const q::ActivityI
 }
 
 // The profile and the briefing of a mission record.
-void drawMission(std::size_t mission, bool rebalanced) {
+void drawMission(std::size_t mission, const state::GameState &game) {
   imgui::valueRow("Mission", std::string(eos::data::kGameStates[mission].mission.name_text));
   imgui::text("Mission profile");
   drawLines(q::missionProfile(mission));
   imgui::text("Briefing");
-  drawLines(q::missionBriefing(mission, rebalanced));
+  drawLines(
+      q::missionBriefing(mission, game.play.rebalanced, game.play.difficulty, game.play.shuttles));
 }
 
 // The indices of the entries whose name passes the search (all when it is empty): case
@@ -235,7 +236,7 @@ void drawTopic(
       drawActivity(game, ui.player, lists.activities[entry]);
       break;
     case 4:
-      drawMission(entry, game.state().play.rebalanced);
+      drawMission(entry, game.state());
       break;
     default:
       break;

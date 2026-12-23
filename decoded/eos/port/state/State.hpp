@@ -35,6 +35,9 @@ struct BalanceRules {
   bool sameTime{}; // all players move at the same time
 };
 
+// Difficulty of the mission (Difficulty.hpp).
+enum class MissionDifficulty : std::uint8_t { kEasy, kNormal, kHard };
+
 // With BalanceRules::sameTime: a gift of this quarter, taken from the giver at once and given to
 // the recipient after the settlement (deliberate difference, user decision, 2026-12-23).
 struct Gift {
@@ -91,6 +94,8 @@ struct GameState {
     bool rebalanced{};
     // The rules that option switches on. Not saved: applyRebalanced sets them again on load.
     BalanceRules rules{};
+    // Difficulty of the mission (deliberate difference, user decision, 2026-12-23).
+    MissionDifficulty difficulty{MissionDifficulty::kNormal};
     // Station permits ($920C[player]) a player may still spend on new stations.
     // Evidence: kb/notes/turn.md 4.3 steps 1-2 (settlement sets 1, +1 per bit-3
     // station of class >= $20), kb/notes/construction.md R1 (a new station

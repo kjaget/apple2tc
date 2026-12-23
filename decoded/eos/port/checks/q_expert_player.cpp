@@ -479,31 +479,26 @@ void ignoresShuttlesUnlessRebalanced() {
   });
 }
 
-// In a Rebalanced game with Shuttles on nobody reaches the goal of Mars Rescue in time, so it plays
-// there for points, as in a mission without a goal: the same turns, and more points than Hard at
-// the end.
-void marsRescueForPoints() {
-  constexpr unsigned kGames = 4;
-  eos::checks::inParallel(kGames, [](unsigned index) {
+// In a Rebalanced game with Shuttles on Mars Rescue lasts 32 quarters on Normal, in which the
+// Expert works towards its goal: in most games it builds the Space Hospital.
+void marsRescueWithShuttles() {
+  constexpr unsigned kGames = 6;
+  std::atomic<unsigned> built{};
+  eos::checks::inParallel(kGames, [&](unsigned index) {
     auto controller = start(
         setupOf(kMarsRescue, 1 + index, {ComputerLevel::kExpert, ComputerLevel::kHard}, true));
     const auto &game = controller.game();
+    EOS_REQUIRE(game.state().mission.quarter_limit == 32);
     EOS_REQUIRE(game.state().play.experts[kSlot].habits != 0);
     while (game.phase() == eos::game::Phase::kPlayerTurn) {
-      auto state = game.state();
-      auto points = state;
-      points.play.mission = 2;
-      levelTurn(state, ComputerLevel::kExpert);
-      levelTurn(points, ComputerLevel::kExpert);
-      points.play.mission = kMarsRescue;
-      EOS_REQUIRE(state.play.experts[kSlot].failed_turns == 0);
-      EOS_REQUIRE(blobOf(state) == blobOf(points));
       EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+      EOS_REQUIRE(game.state().play.experts[kSlot].failed_turns == 0);
     }
-    const auto &players = game.state().players;
-    EOS_REQUIRE(players[kSlot].tech_points > players[kSlot + 1].tech_points);
-    EOS_REQUIRE(!hasStation(game.state(), kSpaceHospital));
+    if (hasStation(game.state(), kSpaceHospital))
+      ++built;
   });
+  std::cout << "Mars Rescue with Shuttles: Space Hospital in " << built << " of " << kGames << '\n';
+  EOS_REQUIRE(2 * built > kGames);
 }
 
 } // namespace
@@ -521,7 +516,7 @@ int main() {
       placesWhatShuttlesBring,
       ignoresShuttlesUnlessRebalanced,
       savedGameGoesOn,
-      marsRescueForPoints};
+      marsRescueWithShuttles};
   eos::checks::inParallel(kParts.size(), [&](unsigned part) { kParts[part](); });
   std::cout << "q_expert_player: 8 cases passed\n";
   return 0;

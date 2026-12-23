@@ -153,12 +153,17 @@ The New Game form has these options:
   below 100.0 whose growth factor is below 10100 gets 260 added, at most up to
   10100, so a falling technology turns upward again. Off, both are as in the
   original.
-* **Rebalanced modules and Mars Rescue in 16 quarters** (on by default, with a
-  tooltip, independent of the growth box). It gives 19 module types new prices,
-  charges, life, gym, power or technology needs, and Mars Rescue 16 quarters
-  instead of 14; its briefing then says "by Spring 2000" where the original says
-  "by Fall 1999". Operating costs do not change. Off, the game plays the original
-  values.
+* **Rebalanced rules and modules** (on by default, with a tooltip, independent
+  of the growth box). It gives 19 module types new prices, charges, life, gym,
+  power or technology needs, and Mars Rescue 16 quarters instead of 14, or 32
+  with Shuttles; its briefing then names that end (at 16 quarters "by Spring
+  2000" where the original says "by Fall 1999"). Operating costs do not change.
+  Off, the game plays the original values.
+* **Difficulty** of the mission: Easy, Normal or Hard, with Normal selected and
+  independent of the other choices. A person starts with 400.0, the mission's
+  200.0 or 150.0 (Mars Rescue: 2000.0, 1000.0, 1000.0); a computer always with
+  the mission's. Mars Rescue lasts 18, 16 or 14 quarters (with Shuttles 36, 32
+  or 28); without Rebalanced 18, 14 or 14.
 * **Shuttles**: the shuttle rule, below.
 * **A level for each computer slot**: Easy, Normal, Hard or Expert, with Normal
   selected.
@@ -170,9 +175,8 @@ The New Game form has these options:
     their money a quarter. Normal takes no loans. A note below the slots says so.
   * Expert plays by the rules for a person.
 
-  In Mars Rescue, with Shuttles and Rebalanced both ticked, computers do not work
-  towards the goal (the note says so): Normal and Hard keep their turns as in a
-  mission without a goal, and the Expert plays for points.
+  With a computer in a slot, Shuttles ticked and Rebalanced not, a note says that
+  computers ignore the shuttles and build at once, as in the original.
 
 ## The shuttle rule
 

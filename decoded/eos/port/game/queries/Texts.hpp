@@ -7,6 +7,8 @@
 #include <string_view>
 #include <vector>
 
+#include "../../state/State.hpp"
+
 // Game texts from data/generated/texts.hpp as lines. A text that is not in the data
 // gives no lines.
 namespace eos::game::queries {
@@ -16,12 +18,25 @@ namespace eos::game::queries {
 // start.md section 6F). Empty for a mission index outside the mission records.
 [[nodiscard]] std::vector<std::string> missionProfile(std::size_t mission);
 
-// The briefing lines of the mission (key mission-briefing:<n>). `rebalanced` is the game's or
-// the New Game form's option: a date the text takes from the mission record's quarter limit is
-// then that of the mission's real end.
+// The briefing lines of the mission (key mission-briefing:<n>). `rebalanced`, `difficulty` and
+// `shuttles` are the game's or the New Game form's options: a date the text takes from the mission
+// record's quarter limit is that of the mission's real end.
 [[nodiscard]] std::vector<std::string> missionBriefing(
     std::size_t mission,
-    bool rebalanced = false);
+    bool rebalanced = false,
+    state::MissionDifficulty difficulty = state::MissionDifficulty::kNormal,
+    bool shuttles = false);
+
+// "Easy", "Normal" or "Hard".
+[[nodiscard]] const char *difficultyName(state::MissionDifficulty difficulty);
+
+// What the difficulty changes, for New Game (port text): the money at the start and, in Mars
+// Rescue, the time limit. Empty for a mission index outside the mission records.
+[[nodiscard]] std::string difficultyLine(
+    std::size_t mission,
+    state::MissionDifficulty difficulty,
+    bool rebalanced,
+    bool shuttles);
 
 // The letter of the Federation (key briefing-letter).
 [[nodiscard]] std::vector<std::string_view> briefingLetter();

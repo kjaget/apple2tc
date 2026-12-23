@@ -43,8 +43,6 @@ constexpr Change kChanges[] = {
     {26, 30, _, _, _, _, _}, // Building Platform
 };
 
-constexpr std::size_t kMarsRescue = 3;
-constexpr std::uint8_t kMarsRescueQuarters = 16; // the record has 14
 constexpr std::uint32_t kTicksPerMcr = 10;
 
 eos::model::Megacredits mcr(std::uint32_t value) {
@@ -73,8 +71,6 @@ void applyRebalanced(GameState &state) {
   }
   state.play.rules.wideAdSum = true;
   state.play.rules.sameTime = true;
-  if (state.play.mission == kMarsRescue)
-    state.mission.quarter_limit = kMarsRescueQuarters;
   state.play.rules.equalGoals = true;
   state.play.rules.levelGrowth = 10;
   state.play.rules.lastLevel = 2599; // Z 99

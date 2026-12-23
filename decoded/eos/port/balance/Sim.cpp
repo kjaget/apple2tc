@@ -13,6 +13,7 @@
 #include "../game/finance/LastQuarter.hpp"
 #include "../game/opponents/Opponents.hpp"
 #include "../game/settlement/Settlement.hpp"
+#include "../state/Difficulty.hpp"
 #include "../state/Rebalanced.hpp"
 
 namespace eos::balance {
@@ -93,8 +94,7 @@ void withLimit(
   // Whoever plays as an Expert plans without a time limit as in the game.
   const bool asExpert = level == game::opponents::ComputerLevel::kExpert ||
       (level != game::opponents::ComputerLevel::kEasy &&
-       game::opponents::computersSeekGoal(
-           state.play.mission, state.play.rebalanced && state.play.shuttles));
+       game::opponents::computersSeekGoal(state.play.mission));
   if (quarters != 0 && (limit != 0 || !asExpert))
     state.mission.quarter_limit = static_cast<std::uint8_t>(quarters);
   play();
@@ -240,6 +240,8 @@ state::GameState newGame(
   state.play.rebalanced = setup.rebalanced;
   if (state.play.rebalanced)
     state::applyRebalanced(state);
+  state.play.difficulty = setup.difficulty;
+  state::setTimeLimit(state);
   state.quarter = 0;
   for (std::size_t p = 0; p < kPlayers; ++p) {
     auto &player = state.players[p];
@@ -250,6 +252,8 @@ state::GameState newGame(
     player.type = kind == game::PlayerKind::kHuman ? model::PlayerType::kHuman
         : kind == game::PlayerKind::kComputer      ? model::PlayerType::kComputer
                                                    : model::PlayerType::kEmpty;
+    if (kind == game::PlayerKind::kHuman)
+      player.cash = state::personStartMoney(setup.mission, setup.difficulty, player.cash);
     state.play.kinds[p] = static_cast<std::uint8_t>(kind);
     state.play.colors[p] = static_cast<std::uint8_t>(p);
     state.play.levels[p] = static_cast<std::uint8_t>(setup.levels[p]);

@@ -56,6 +56,7 @@ MissionGoal missionGoal(const Game &game) {
   goal.techGoal = mission.goal_a;
   goal.missionGoal = mission.goal_b;
   goal.endDate = missionEnd(game);
+  goal.difficulty = game.state().play.difficulty;
   return goal;
 }
 

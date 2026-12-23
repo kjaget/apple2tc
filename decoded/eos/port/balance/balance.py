@@ -44,7 +44,7 @@ HERE = Path(__file__).resolve().parent
 SIM = HERE / 'build' / 'balance' / 'eos-balance-sim'
 
 FIRST, LAST = 9, 26  # the module types that sell and research
-SCENARIO_KEYS = ('growth', 'rebalanced', 'shuttles', 'ads', 'sponsors')
+SCENARIO_KEYS = ('growth', 'rebalanced', 'difficulty', 'shuttles', 'ads', 'sponsors')
 COMPUTERS = ('computer',) * 3
 
 # The strongest known policy for each length of a score mission: quarters -> (mission, policy).
