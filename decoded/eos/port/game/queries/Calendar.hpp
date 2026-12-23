@@ -35,6 +35,7 @@ struct Date {
 // game ends when the quarter counter reaches limit + 1 (turn.md section 4.1
 // step 4, observed). Empty when the mission has no quarter limit (limit 0).
 [[nodiscard]] std::optional<Date> missionEnd(const Game &game);
+[[nodiscard]] std::optional<Date> missionEnd(const model::Mission &mission);
 
 // The text of a length-prefixed name record (byte 0 is the length, then the
 // characters; trailing spaces dropped). Evidence: checks/data_parity.cpp

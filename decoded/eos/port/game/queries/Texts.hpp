@@ -14,8 +14,12 @@ namespace eos::game::queries {
 // start.md section 6F). Empty for a mission index outside the mission records.
 [[nodiscard]] std::vector<std::string> missionProfile(std::size_t mission);
 
-// The briefing lines of the mission (key mission-briefing:<n>).
-[[nodiscard]] std::vector<std::string_view> missionBriefing(std::size_t mission);
+// The briefing lines of the mission (key mission-briefing:<n>). `rebalanced` is the game's or
+// the New Game form's option: a date the text takes from the mission record's quarter limit is
+// then that of the mission's real end.
+[[nodiscard]] std::vector<std::string> missionBriefing(
+    std::size_t mission,
+    bool rebalanced = false);
 
 // The letter of the Federation (key briefing-letter).
 [[nodiscard]] std::vector<std::string_view> briefingLetter();

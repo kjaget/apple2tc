@@ -172,9 +172,57 @@ void check_option_kept() {
   }
 }
 
+// The floor of the growth option. A factor of 10000 adds 0.1 per growth pass, 1.3 per quarter.
+void check_floor() {
+  // demand and factor before the step, the factor after it with the option
+  struct Case {
+    std::uint32_t demand, factor, floored;
+  };
+  constexpr std::array<Case, 6> kCases{{
+      {500, 9000, 9260}, // falling, below 100.0
+      {500, 9900, 10100}, // capped
+      {500, 10200, 10200}, // above the cap: unchanged
+      {986, 10000, 10100}, // ends at 99.9
+      {987, 10000, 10000}, // ends at 100.0
+      {8000, 9000, 9000}, // falling, ends far above 100.0
+  }};
+  for (const bool own : {false, true}) {
+    for (const auto &test : kCases) {
+      auto state = eos::checks::blankQuarterState();
+      state.play.own_technology_spread = own;
+      auto &technology = state.technologies[1]; // the scripted events redraw technology 0
+      technology.demand = test.demand;
+      technology.growth_factor = test.factor;
+      settlement::SettlementScratch scratch;
+      Recorder rng;
+      (void)settlement::SettlementService{}.runStep(
+          settlement::SettlementStep::kTechnologies, state, scratch, rng);
+      // A rising technology is braked by the original's rule too; these stay below that.
+      EOS_REQUIRE(technology.growth_factor == (own ? test.floored : test.factor));
+    }
+
+    // A falling technology turns upward under the option and keeps falling without it.
+    auto state = eos::checks::blankQuarterState();
+    state.play.own_technology_spread = own;
+    auto &technology = state.technologies[1];
+    technology.demand = 900;
+    technology.growth_factor = 9000;
+    std::uint32_t before = 0;
+    for (int quarter = 0; quarter < 6; ++quarter) {
+      before = technology.demand;
+      settlement::SettlementScratch scratch;
+      Recorder rng;
+      (void)settlement::SettlementService{}.runStep(
+          settlement::SettlementStep::kTechnologies, state, scratch, rng);
+    }
+    EOS_REQUIRE((technology.demand > before) == own);
+  }
+}
+
 } // namespace
 
 int main() {
+  check_floor();
   check_new_game_bounds();
   check_quarter_bounds();
   check_same_draws();

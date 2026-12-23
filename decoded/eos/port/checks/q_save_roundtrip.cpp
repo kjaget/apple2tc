@@ -10,6 +10,7 @@
 #include "../game/Controller.hpp"
 #include "../game/queries/Commerce.hpp"
 #include "../game/queries/Research.hpp"
+#include "../state/Rebalanced.hpp"
 #include "Require.hpp"
 
 namespace {
@@ -233,6 +234,7 @@ void compare(const GameState &a, const GameState &b) {
   SAME(play.sponsors);
   SAME(play.ads);
   SAME(play.own_technology_spread);
+  SAME(play.rebalanced);
   SAME(play.station_permits);
   SAME(play.growth_random);
 }
@@ -301,11 +303,10 @@ bool placeInCommerce(Controller &controller, std::size_t module) {
   return false;
 }
 
-} // namespace
-
-int main() {
+void roundTrip(bool rebalanced) {
   Controller controller;
   SetupGame setup;
+  setup.rebalanced = rebalanced;
   setup.mission = 1;
   setup.players[0] = {"Ann", PlayerKind::kHuman, {}};
   setup.players[1] = {"Bob", PlayerKind::kComputer, {}};
@@ -369,6 +370,29 @@ int main() {
     differ("save after the next quarter");
   compare(controller.game().state(), loaded.game().state());
   compareRows(controller, loaded);
+
+  if (rebalanced) {
+    // Not vacuous: a price the option set has risen since, and the load kept the rise.
+    auto table = eos::state::game_state_from_record(setup.mission);
+    table.play.mission = static_cast<std::uint8_t>(setup.mission);
+    eos::state::applyRebalanced(table);
+    const auto rose = [&table](const GameState &state) {
+      std::size_t count = 0;
+      for (std::size_t m = 9; m <= 26; ++m)
+        count += state.module_definitions[m].purchase_price.ticks() >
+            table.module_definitions[m].purchase_price.ticks();
+      return count;
+    };
+    EOS_REQUIRE(rose(controller.game().state()) != 0);
+    EOS_REQUIRE(rose(loaded.game().state()) == rose(controller.game().state()));
+  }
+}
+
+} // namespace
+
+int main() {
+  roundTrip(false);
+  roundTrip(true);
 
   if (differences != 0) {
     std::cerr << differences << " differences\n";

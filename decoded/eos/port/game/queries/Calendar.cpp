@@ -30,7 +30,11 @@ Date dateOf(std::uint8_t quarter) {
 }
 
 std::optional<Date> missionEnd(const Game &game) {
-  const unsigned limit = game.state().mission.quarter_limit;
+  return missionEnd(game.state().mission);
+}
+
+std::optional<Date> missionEnd(const model::Mission &mission) {
+  const unsigned limit = mission.quarter_limit;
   if (limit == 0)
     return std::nullopt;
   return dateOf(static_cast<std::uint8_t>(limit + 1U));

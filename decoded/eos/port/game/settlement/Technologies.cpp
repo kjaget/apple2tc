@@ -1,6 +1,7 @@
 #include "Settlement.hpp"
 
 #include <algorithm>
+#include <cstdint>
 
 namespace eos::game::settlement {
 
@@ -14,6 +15,9 @@ namespace eos::game::settlement {
 // event, also after an earlier event of the same quarter ($E5FB-$E676, static; bounds
 // observed). The technology growth option takes the redrawn technology's own spread instead.
 // Port choices where the KB is silent: a factor is not lowered below 0.
+// The technology growth option also has a floor (deliberate difference, user decision,
+// 2026-12-23): at the end of the step a technology below 100.0 gets its factor raised, up to
+// 10100. It mirrors the original's brake at $2B00 and turns a falling technology upward.
 void SettlementService::technologies(
     eos::state::GameState &state,
     SettlementScratch &,
@@ -54,6 +58,15 @@ void SettlementService::technologies(
         rng);
     if (r >= 89)
       state.play.growth_random = static_cast<std::uint8_t>(rng.next(90, "technologies:base"));
+  }
+  if (!state.play.own_technology_spread)
+    return;
+  constexpr std::uint32_t kFloorDemand = 1000; // 100.0
+  constexpr std::uint32_t kFloorStep = 13 * 20; // the brake of the 13 growth passes
+  constexpr std::uint32_t kFloorFactor = 10100;
+  for (auto &technology : state.technologies) {
+    if (technology.demand < kFloorDemand && technology.growth_factor < kFloorFactor)
+      technology.growth_factor = std::min(technology.growth_factor + kFloorStep, kFloorFactor);
   }
 }
 

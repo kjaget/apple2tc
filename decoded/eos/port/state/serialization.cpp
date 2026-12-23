@@ -1,3 +1,4 @@
+#include "Rebalanced.hpp"
 #include "State.hpp"
 
 #include <algorithm>
@@ -218,6 +219,7 @@ void write_play(Writer &writer, const GameState &state) {
   writer.u8(state.play.sponsors ? 1 : 0);
   writer.u8(state.play.ads ? 1 : 0);
   writer.u8(state.play.own_technology_spread ? 1 : 0);
+  writer.u8(state.play.rebalanced ? 1 : 0);
   writer.bytes(state.play.station_permits);
   writer.u8(state.play.growth_random); // $6F
 }
@@ -418,7 +420,7 @@ StateError read_play(Reader &reader, GameState &state) {
   EOS_READ(reader.bytes(state.play.colors));
   EOS_READ(reader.u8(state.play.ended));
   EOS_READ(reader.u8(state.play.winners));
-  std::uint8_t flags[4]{};
+  std::uint8_t flags[5]{};
   for (auto &flag : flags) {
     EOS_READ(reader.u8(flag));
     if (flag > 1)
@@ -428,6 +430,7 @@ StateError read_play(Reader &reader, GameState &state) {
   state.play.sponsors = flags[1] != 0;
   state.play.ads = flags[2] != 0;
   state.play.own_technology_spread = flags[3] != 0;
+  state.play.rebalanced = flags[4] != 0;
   EOS_READ(reader.bytes(state.play.station_permits));
   EOS_READ(reader.u8(state.play.growth_random));
   return StateError::kNone;
@@ -440,6 +443,8 @@ StateError read_state(Reader &reader, GameState &state) {
     return StateError::kInvalidEncoding;
   state = game_state_from_record(resolved.play.mission);
   state.play = resolved.play;
+  if (state.play.rebalanced)
+    applyRebalanced(state); // before the saved prices are read
   EOS_READ(read_sites(reader, state));
   for (auto &technology : state.technologies) {
     EOS_READ(reader.u32(technology.demand));

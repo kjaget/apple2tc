@@ -64,6 +64,7 @@ game::SetupGame newSetupForm() {
   // Changed from the original by default (user, 2026-12-22); SetupGame's own default is
   // false, the original's rule.
   form.ownTechnologySpread = true;
+  form.rebalanced = true;
   return form;
 }
 

@@ -3,6 +3,7 @@
 #include <cstddef>
 
 #include "../game/Controller.hpp"
+#include "../game/queries/Texts.hpp"
 #include "../model/PlayerType.hpp"
 #include "Require.hpp"
 
@@ -161,9 +162,80 @@ void check_defaults() {
   }
 }
 
+// The "Rebalanced" option changes these values and Mars Rescue's quarters, nothing else.
+void check_rebalanced() {
+  constexpr int kKeep = 1000;
+  struct Expected {
+    std::size_t module;
+    int price, charge, life, gym, power, need;
+  };
+  constexpr int K = kKeep;
+  constexpr std::array<Expected, 19> kExpected{{
+      {5, K, K, K, K, K, 30},      {9, K, K, K, K, 60, K},     {10, 260, 260, K, K, K, 30},
+      {11, 220, K, -2, -2, K, K},  {12, 300, K, -3, -3, K, K}, {13, 190, K, K, K, K, K},
+      {14, 350, K, -3, -3, K, K},  {15, 380, 180, K, K, K, K}, {16, 360, 330, K, K, K, 30},
+      {17, 220, K, K, K, K, K},    {18, K, 110, K, K, K, 30},  {19, 480, 440, -3, -3, -25, 30},
+      {20, K, K, K, K, K, 30},     {21, 340, K, K, K, K, K},   {22, 740, K, K, K, K, K},
+      {23, 200, 210, K, K, K, 50}, {24, K, K, K, K, K, 60},    {25, 350, 330, -3, -3, K, 50},
+      {26, 300, K, K, K, K, K},
+  }};
+  for (std::size_t mission = 0; mission < 7; ++mission) {
+    for (const bool rebalanced : {false, true}) {
+      auto setup = make(
+          {PlayerKind::kHuman, PlayerKind::kEmpty, PlayerKind::kEmpty, PlayerKind::kEmpty},
+          mission);
+      setup.rebalanced = rebalanced;
+      Controller controller;
+      EOS_REQUIRE(controller.process(Command{setup}));
+      const auto &state = controller.game().state();
+      const auto record = eos::state::game_state_from_record(mission);
+      EOS_REQUIRE(state.play.rebalanced == rebalanced);
+      EOS_REQUIRE(
+          state.mission.quarter_limit ==
+          (rebalanced && mission == 3 ? 16 : record.mission.quarter_limit));
+      for (std::size_t m = 0; m < state.module_definitions.size(); ++m) {
+        Expected want{m, K, K, K, K, K, K};
+        for (const auto &row : kExpected)
+          if (rebalanced && row.module == m)
+            want = row;
+        const auto &got = state.module_definitions[m];
+        const auto &was = record.module_definitions[m];
+        const auto or_record = [](int value, int fallback) {
+          return value == kKeep ? fallback : value;
+        };
+        const auto ticks = [](eos::model::Megacredits money) {
+          return static_cast<int>(money.ticks());
+        };
+        // The initial settlement may already raise a price once, by 10-20 % (step 13).
+        const int price = or_record(want.price, ticks(was.purchase_price));
+        const int now = ticks(got.purchase_price);
+        EOS_REQUIRE(now == price || (now >= price * 11 / 10 && now < price * 12 / 10));
+        EOS_REQUIRE(ticks(got.base_charge) == or_record(want.charge, ticks(was.base_charge)));
+        EOS_REQUIRE(got.life == or_record(want.life, was.life));
+        EOS_REQUIRE(got.galley_gym == or_record(want.gym, was.galley_gym));
+        EOS_REQUIRE(got.power == or_record(want.power, was.power));
+        EOS_REQUIRE(got.prerequisite_technology == was.prerequisite_technology);
+        EOS_REQUIRE(got.prerequisite_letter == (want.need == K ? was.prerequisite_letter : 'A'));
+        EOS_REQUIRE(got.prerequisite_number == or_record(want.need, was.prerequisite_number));
+      }
+    }
+  }
+
+  // The briefing names the mission's real end; only Mars Rescue's moves.
+  namespace q = eos::game::queries;
+  for (std::size_t mission = 0; mission < 7; ++mission) {
+    const auto plain = q::missionBriefing(mission);
+    const auto changed = q::missionBriefing(mission, true);
+    EOS_REQUIRE((plain == changed) == (mission != 3));
+  }
+  EOS_REQUIRE(q::missionBriefing(3)[1].find("by Fall 1999.") != std::string::npos);
+  EOS_REQUIRE(q::missionBriefing(3, true)[1].find("by Spring 2000.") != std::string::npos);
+}
+
 } // namespace
 
 int main() {
+  check_rebalanced();
   check_start_and_quarters();
   check_rejections();
   check_round_trip();

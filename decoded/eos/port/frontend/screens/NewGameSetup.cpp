@@ -114,6 +114,9 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
     imgui::heading("Changed from the original (untick to play as the original)");
     imgui::checkbox(
         "Technology growth uses each technology's own spread", ui.setup.ownTechnologySpread);
+    imgui::checkbox("Rebalanced modules and Mars Rescue in 16 quarters", ui.setup.rebalanced);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("New values for some modules; Mars Rescue lasts two quarters longer.");
   }
   ImGui::EndChild();
 
@@ -125,8 +128,9 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
       ImGui::Separator();
       // The briefing scrolls on its own when it is longer than the pane.
       if (ImGui::BeginChild("##setup-briefing", ImVec2(0.0f, 0.0f))) {
-        for (const auto line : game::queries::missionBriefing(ui.setup.mission))
-          imgui::wrappedText(std::string(line));
+        for (const auto &line :
+             game::queries::missionBriefing(ui.setup.mission, ui.setup.rebalanced))
+          imgui::wrappedText(line);
       }
       ImGui::EndChild();
     }
@@ -160,7 +164,8 @@ float widestBriefingLine(const game::Game &game) {
   };
   for (const auto line : game::queries::briefingLetter())
     measure(line);
-  for (const auto line : game::queries::missionBriefing(game.mission()))
+  for (const auto &line :
+       game::queries::missionBriefing(game.mission(), game.state().play.rebalanced))
     measure(line);
   return widest;
 }
@@ -194,8 +199,9 @@ void drawBriefingModal(const game::Game &game, UiState &ui) {
   for (const auto line : game::queries::briefingLetter())
     imgui::text(std::string(line));
   ImGui::Separator();
-  for (const auto line : game::queries::missionBriefing(game.mission()))
-    imgui::text(std::string(line));
+  for (const auto &line :
+       game::queries::missionBriefing(game.mission(), game.state().play.rebalanced))
+    imgui::text(line);
   if (wraps)
     ImGui::PopTextWrapPos();
   ImGui::Separator();

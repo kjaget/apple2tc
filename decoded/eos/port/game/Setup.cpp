@@ -5,6 +5,7 @@
 
 #include "../data/generated/records.hpp"
 #include "../model/PlayerType.hpp"
+#include "../state/Rebalanced.hpp"
 #include "GameConstants.hpp"
 #include "settlement/Settlement.hpp"
 
@@ -171,6 +172,9 @@ CommandCheck Game::setupGame(const SetupGame &command) {
   state.play.sponsors = command.sponsors;
   state.play.ads = command.ads;
   state.play.own_technology_spread = command.ownTechnologySpread;
+  state.play.rebalanced = command.rebalanced;
+  if (state.play.rebalanced)
+    eos::state::applyRebalanced(state);
   state.quarter = 0;
   for (std::size_t p = 0; p < players.size(); ++p) {
     const auto &setup = players[p];

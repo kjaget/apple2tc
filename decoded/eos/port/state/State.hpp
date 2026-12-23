@@ -42,6 +42,8 @@ struct GameState {
     // Technology growth option (P12 T22): op 55 draws from the redrawn technology's own
     // spread. False is the original's rule. Evidence: kb/notes/turn.md 4.3 step 5.
     bool own_technology_spread{};
+    // "Rebalanced" option (P14): the values of state/Rebalanced.cpp replace the record's.
+    bool rebalanced{};
     // Station permits ($920C[player]) a player may still spend on new stations.
     // Evidence: kb/notes/turn.md 4.3 steps 1-2 (settlement sets 1, +1 per bit-3
     // station of class >= $20), kb/notes/construction.md R1 (a new station

@@ -34,6 +34,7 @@ add_library(eos-port-core STATIC
   ${EOS_CORE_GLOB_SOURCES}
   model/Megacredits.cpp
   model/Rng.cpp
+  state/Rebalanced.cpp
   state/State.cpp
   state/serialization.cpp
   game/Controller.cpp
