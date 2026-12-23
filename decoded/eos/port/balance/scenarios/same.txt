@@ -3,7 +3,7 @@
 #   build/balance/eos-balance-sim play 30 < scenarios/same.txt | md5sum
 # It does not depend on the number of threads. A change of the port's rules or of the simulated
 # player gives another one: then `verify` is the test, and this line gets the new value.
-# md5sum: a40b88f20e9f5acf980055354763b4f2
+# md5sum: ae35ccd6f892f6e0005c30b38da0cf52
 name=a mission=0 games=60 p0=research=2
 name=b mission=2 games=60 quarters=16 p0=research=4,plan=0/8 ads=1
 name=c mission=2 games=40 quarters=24 p0=research=8,plan=0/8,ads=1 ads=1
