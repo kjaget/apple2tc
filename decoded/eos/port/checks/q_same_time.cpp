@@ -322,9 +322,10 @@ int main() {
       std::cout << ' ' << kind << ':' << n;
     std::cout << '\n';
     EOS_REQUIRE((all[Command{LoadShuttle{}}.index()] > 0) == shuttles);
-    std::array<std::size_t, 4 * kSeeds> loads{};
-    eos::checks::inParallel(4 * kSeeds, [&](unsigned i) {
-      loads[i] = playComputers(i / 4, static_cast<ComputerLevel>(i % 4), shuttles);
+    constexpr unsigned kLevels = static_cast<unsigned>(ComputerLevel::kExpert) + 1;
+    std::array<std::size_t, kLevels * kSeeds> loads{};
+    eos::checks::inParallel(kLevels * kSeeds, [&](unsigned i) {
+      loads[i] = playComputers(i / kLevels, static_cast<ComputerLevel>(i % kLevels), shuttles);
     });
     std::size_t made = 0;
     for (const auto n : loads)

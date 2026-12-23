@@ -9,7 +9,7 @@
   balance.py sizes [CHANGE ...]        the same for the station cells a module covers
   balance.py strategies [CHANGE ...]   the known strategies against computers and each other
   balance.py computers [CHANGE ...]    improvements of the computer players, one by one
-  balance.py levels [CHANGE ...]       four levels of computer players against several people
+  balance.py levels [CHANGE ...]       the five levels of computer players against several people
   balance.py habits [CHANGE ...]       what makes one expert different from the next
   balance.py race [CHANGE ...]         when to start researching, by when the others do
   balance.py scale [CHANGE ...]        a technology scale that gets harder, or ends
@@ -85,9 +85,10 @@ MARS_RESCUE = 3
 MARS_SHUTTLE_QUARTERS = {'easy': 36, 'normal': 32, 'hard': 28}
 MARS_SHUTTLE_SLACK = 'slack=8'
 
-# The levels of the computer players. {}: the quarters of research at the end, see SELL_UNTIL.
-LEVELS = {'Easy': 'computer:easy', 'Normal': 'computer:normal', 'Hard': 'computer:hard',
-          'Expert': 'computer:expert'}
+# The levels of the computer players.
+LEVELS = {'Novice': 'computer:novice', 'Average': 'computer:average', 'Skilled': 'computer:skilled',
+          'Advanced': 'computer:advanced', 'Expert': 'computer:expert'}
+# The quarters of research at the end that `computers` tries, by the length of the game.
 SELL_UNTIL = {8: 2, 16: 5, 24: 7, 40: 14}
 # The habits of the experts, in the order of `Habit` in Strategist.hpp.
 HABITS = ('advertises', 'ignores the trend', 'researches later', 'researches earlier',
@@ -585,14 +586,14 @@ def levels(sim, _options, changes):
              for i, extra in enumerate(people.values()) for level, text in LEVELS.items()]
     results = sim.results(lines)
     for q in lengths:
-        print(f'{f"{q} quarters: wins of the person, %":36}' + ''.join(f'{x:>8}' for x in LEVELS) +
+        print(f'{f"{q} quarters: wins of the person, %":36}' + ''.join(f'{x:>9}' for x in LEVELS) +
               '    score of the best computer')
         for i, name in enumerate(people):
             row, best = f'  {name:34}', ''
             for level in LEVELS:
                 person, *three = (results[f'{q}.{i}.{level}'][p] for p in range(4))
-                row += f'{wins(person):8.0f}'
-                best += f'{mean([max(scores(games)) for games in zip(*three)]):8.0f}'
+                row += f'{wins(person):9.0f}'
+                best += f'{mean([max(scores(games)) for games in zip(*three)]):9.0f}'
             print(row + '    ' + best)
     goal_levels(sim, changes)
 
@@ -608,12 +609,12 @@ def goal_levels(sim, changes):
              for i, extra in enumerate(people.values()) for level, text in LEVELS.items()]
     results = sim.results(lines)
     print(f'\n{"missions with a goal: wins of the person, %":44}' +
-          ''.join(f'{x:>8}' for x in LEVELS))
+          ''.join(f'{x:>9}' for x in LEVELS))
     for m in GOAL_LEVELS:
         print(GOALS[m][0])
         for i, name in enumerate(people):
             print(f'  {name:42}' +
-                  ''.join(f'{wins(results[f"{m}.{i}.{level}"][0]):8.0f}' for level in LEVELS))
+                  ''.join(f'{wins(results[f"{m}.{i}.{level}"][0]):9.0f}' for level in LEVELS))
 
 
 def habits(sim, _options, changes):

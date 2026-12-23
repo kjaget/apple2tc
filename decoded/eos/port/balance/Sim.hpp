@@ -67,7 +67,7 @@ struct GameSetup {
     Experiment &experiment,
     model::RandomSource *rng); // null: the state's own generator, as in the game
 
-// A computer player: one of the game's levels ("computer:hard"), or changes to try that the
+// A computer player: one of the game's levels ("computer:skilled"), or changes to try that the
 // game does not have, as "computer+loans+last=4+plan".
 struct ComputerTweaks {
   std::optional<game::opponents::ComputerLevel> level; // the game's own turn at this level

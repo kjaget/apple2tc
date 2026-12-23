@@ -46,7 +46,7 @@ struct PlayerSetup {
   PlayerKind kind{PlayerKind::kHuman};
   PlayerColor color{PlayerColor::kAmber};
   // Of a computer player; ignored for a person or an empty slot.
-  ComputerLevel level{ComputerLevel::kEasy};
+  ComputerLevel level{ComputerLevel::kNovice};
 };
 
 // The three Goodies toggles that change rules: Shuttles ($16), Sponsors ($19)

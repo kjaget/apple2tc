@@ -62,7 +62,7 @@ struct GameState {
     std::uint32_t expected{}; // quarters to the win, by the estimate of its last turn
     std::uint32_t reinvested{kOne}; // share of its money that found a use in its last turn
     std::uint8_t opening{}; // how many of the modules that a habit buys first it has bought
-    std::uint16_t failed_turns{}; // turns it could not play, which were played as Hard
+    std::uint16_t failed_turns{}; // turns it could not play, which were played as Skilled
   };
 
   // Version 0 denotes a state without playable-session metadata.
@@ -72,11 +72,11 @@ struct GameState {
     std::uint16_t seed{};
     std::array<std::uint8_t, 4> kinds{};
     std::array<std::uint8_t, 4> colors{};
-    // Level of each computer player (game::ComputerLevel: 0 Easy, 1 Normal, 2 Hard, 3 Expert);
-    // 0 for a person or an empty slot.
+    // Level of each computer player (game::ComputerLevel: 0 Novice, 1 Average, 2 Skilled,
+    // 3 Advanced, 4 Expert); 0 for a person or an empty slot.
     std::array<std::uint8_t, 4> levels{};
-    // Used by a computer whose turn is the Expert's: at level 3, and at levels 1 and 2 in the
-    // missions with a goal.
+    // Used by a computer whose turn is the Expert's: at levels 3 and 4, and at levels 1 and 2 in
+    // the missions with a goal.
     std::array<ExpertMemory, 4> experts{};
     std::uint8_t ended{};
     std::uint8_t winners{};

@@ -88,20 +88,23 @@ unsigned lastQuarterOf(const Scenario &scenario) {
   return state.mission.quarter_limit != 0 ? state.mission.quarter_limit : 40;
 }
 
-// "computer:easy", "computer:normal", "computer:hard", "computer:expert": the game's levels.
+// The game's levels: "computer:novice", "computer:average", "computer:skilled",
+// "computer:advanced" and "computer:expert".
 game::opponents::ComputerLevel parseLevel(const std::string &player) {
   using game::opponents::ComputerLevel;
   const auto name = player.substr(player.find(':') + 1);
-  if (name == "easy")
-    return ComputerLevel::kEasy;
-  if (name == "normal")
-    return ComputerLevel::kNormal;
-  if (name == "hard")
-    return ComputerLevel::kHard;
+  if (name == "novice")
+    return ComputerLevel::kNovice;
+  if (name == "average")
+    return ComputerLevel::kAverage;
+  if (name == "skilled")
+    return ComputerLevel::kSkilled;
+  if (name == "advanced")
+    return ComputerLevel::kAdvanced;
   if (name == "expert")
     return ComputerLevel::kExpert;
   throw std::invalid_argument(
-      "the levels are computer:easy, :normal, :hard and :expert: " + player);
+      "the levels are computer:novice, :average, :skilled, :advanced and :expert: " + player);
 }
 
 // "key=value" words. set=KEY:VALUE changes a game value and may repeat; p0-p3 are computer
@@ -298,7 +301,7 @@ private:
   std::unique_ptr<Shapes> shapes_;
 };
 
-// The turns of the game's Expert computers that failed and were played as Hard; there should be
+// The turns of the game's Expert computers that failed and were played as Skilled; there should be
 // none.
 unsigned failedTurns(const state::GameState &state) {
   unsigned turns = 0;
@@ -454,7 +457,7 @@ int play(unsigned threads) {
     return 1;
   }
   if (failed != 0)
-    std::cerr << failed << " turns of Expert computers failed and were played as Hard\n";
+    std::cerr << failed << " turns of Expert computers failed and were played as Skilled\n";
   std::fputs(kHeader, stdout);
   for (const auto &result : results)
     std::fputs(result.c_str(), stdout);
@@ -473,14 +476,14 @@ int verify(unsigned games) {
       "mission=6 quarters=40 growth=original p0=ads=1,share=0.1 p1=computer p2=computer"
       " p3=computer",
       // The game's levels; their time limit is the mission's, so no quarters=.
-      "mission=2 p0=ads=1 p1=computer:easy p2=computer:normal p3=computer:hard",
-      "mission=0 rebalanced=0 p0=research=2 p1=computer:hard p2=computer:normal p3=computer",
+      "mission=2 p0=ads=1 p1=computer:novice p2=computer:average p3=computer:skilled",
+      "mission=0 rebalanced=0 p0=research=2 p1=computer:skilled p2=computer:average p3=computer",
       "mission=2 rebalanced=0 growth=original p0=research=4,plan=0/8 p1=computer",
       // Shuttles: what a turn places was loaded in the one before.
-      "mission=2 shuttles=1 p0=research=5,plan=0/8 p1=research=3,ads=1 p2=computer:hard",
+      "mission=2 shuttles=1 p0=research=5,plan=0/8 p1=research=3,ads=1 p2=computer:skilled",
       "mission=2 shuttles=1 rebalanced=0 quarters=24 p0=research=8,plan=0/8 p1=random=1"
       " p2=computer p3=computer",
-      "mission=3 shuttles=1 p0=goal=mission,grow=3,plan=1 p1=goal=mission p2=computer:normal",
+      "mission=3 shuttles=1 p0=goal=mission,grow=3,plan=1 p1=goal=mission p2=computer:average",
       "mission=5 shuttles=1 quarters=60 p0=goal=mission,grow=8 p1=computer p2=empty p3=empty",
       "mission=1 quarters=30 growth=original p0=goal=mission p1=goal=mission,grow=0 p2=computer"
       " p3=empty",
@@ -494,26 +497,32 @@ int verify(unsigned games) {
       "mission=5 quarters=70 growth=original p0=goal=mission,grow=8 p1=computer p2=empty p3=empty",
       // The game's Experts, who play inside Next Quarter; none of their turns may fail. Where the
       // mission has no time limit, quarters= only ends the game: they plan for 100, as in the game.
-      "mission=2 p0=ads=1 p1=computer:expert p2=computer:expert p3=computer:hard",
+      "mission=2 p0=ads=1 p1=computer:expert p2=computer:expert p3=computer:skilled",
       "mission=2 rebalanced=0 growth=original p0=passive p1=computer:expert p2=computer:expert"
       " p3=computer:expert",
       "mission=3 p0=expert+ p1=computer:expert p2=computer:expert p3=computer",
-      "mission=6 p0=expert+ p1=computer:expert p2=computer:normal p3=empty",
+      "mission=6 p0=expert+ p1=computer:expert p2=computer:average p3=empty",
       "mission=1 quarters=30 p0=passive p1=computer:expert p2=computer:expert p3=computer:expert",
       "mission=4 quarters=40 growth=original p0=goal=mission p1=computer:expert p2=computer:expert"
       " p3=empty",
       "mission=5 quarters=70 p0=passive p1=computer:expert p2=computer p3=empty",
-      // With Shuttles they load for the coming quarters, and so do Normal and Hard where they work
-      // towards a goal; in Mars Rescue all play as in a mission without one.
-      "mission=2 shuttles=1 p0=research=5,plan=0/8 p1=computer:expert p2=computer:hard",
+      // With Shuttles they load for the coming quarters, and so do Average and Skilled where they
+      // work towards a goal.
+      "mission=2 shuttles=1 p0=research=5,plan=0/8 p1=computer:expert p2=computer:skilled",
       "mission=2 shuttles=1 rebalanced=0 p0=expert+ p1=computer:expert p2=computer:expert"
-      " p3=computer:hard",
+      " p3=computer:skilled",
       "mission=0 shuttles=1 growth=original p0=expert+3 p1=computer:expert p2=computer:expert",
-      "mission=1 shuttles=1 quarters=30 p0=expert+ p1=computer:expert p2=computer:normal"
-      " p3=computer:hard",
-      "mission=4 shuttles=1 quarters=40 p0=passive p1=computer:expert p2=computer:normal"
-      " p3=computer:hard",
-      "mission=3 shuttles=1 p0=expert+ p1=computer:expert p2=computer:normal p3=computer:hard",
+      "mission=1 shuttles=1 quarters=30 p0=expert+ p1=computer:expert p2=computer:average"
+      " p3=computer:skilled",
+      "mission=4 shuttles=1 quarters=40 p0=passive p1=computer:expert p2=computer:average"
+      " p3=computer:skilled",
+      "mission=3 shuttles=1 p0=expert+ p1=computer:expert p2=computer:average p3=computer:skilled",
+      // Advanced plays as they do, with less money and cargo space.
+      "mission=2 p0=ads=1 p1=computer:advanced p2=computer:expert p3=computer:skilled",
+      "mission=2 shuttles=1 p0=expert+ p1=computer:advanced p2=computer:advanced"
+      " p3=computer:average",
+      "mission=4 shuttles=1 quarters=40 p0=passive p1=computer:advanced p2=computer:expert"
+      " p3=computer:skilled",
   };
   unsigned quarters = 0;
   std::size_t commands = 0;

@@ -1,6 +1,6 @@
 // The computer player's turn (P12 T16; kb/notes/opponents.md section 3): the two deliberate
 // differences from the original (D6) and the anchor-only grid. And the levels the port adds
-// (P14), with Normal and Hard in the missions with a goal (P14 T12, with Shuttles on T10).
+// (P14), with Average to Advanced in the missions with a goal (P14 T12, with Shuttles on T10).
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -176,19 +176,20 @@ void levelTurn(eos::state::GameState &state, ComputerLevel level) {
   opponents::playComputerLevel(state, kComputer, level, rng);
 }
 
-// Hard takes the whole loan room before the last three quarters, not after.
-void hardBorrows() {
+// Skilled takes the whole loan room before the last three quarters, not after.
+void skilledBorrows() {
   auto state = stateOf(start());
   EOS_REQUIRE(state.mission.quarter_limit == 8);
   for (const std::uint8_t quarter : {5, 6}) {
-    for (const auto level : {ComputerLevel::kEasy, ComputerLevel::kNormal, ComputerLevel::kHard}) {
+    for (const auto level :
+         {ComputerLevel::kNovice, ComputerLevel::kAverage, ComputerLevel::kSkilled}) {
       auto copy = state;
       copy.quarter = quarter;
       const auto room = eos::game::finance::lastQuarter(copy, kComputer).loanRoom.ticks();
       const auto before = copy.players[kComputer].loans.ticks();
       EOS_REQUIRE(room > 0);
       levelTurn(copy, level);
-      const bool borrows = level == ComputerLevel::kHard && quarter == 5;
+      const bool borrows = level == ComputerLevel::kSkilled && quarter == 5;
       EOS_REQUIRE(copy.players[kComputer].loans.ticks() == before + (borrows ? room : 0));
     }
   }
@@ -201,7 +202,7 @@ void researchAtTheEnd() {
     state.mission.quarter_limit = 8;
     state.quarter = quarter;
     state.players[kComputer].cash = Megacredits::from_ticks_unchecked(1000000);
-    levelTurn(state, ComputerLevel::kNormal);
+    levelTurn(state, ComputerLevel::kAverage);
     const auto &station = *stationAt(state, 0);
     std::size_t modules = 0;
     for (std::size_t cell = 0; cell < Station::kCellCount; ++cell) {
@@ -215,21 +216,22 @@ void researchAtTheEnd() {
   }
 }
 
-// Without a time limit Normal and Hard give the Easy state (here in a mission without a goal).
-void noLimitIsEasy() {
-  auto easy = stateOf(start());
-  easy.mission.quarter_limit = 0;
-  auto normal = easy;
-  auto hard = easy;
+// Without a time limit Average and Skilled give the Novice state (here in a mission without a
+// goal).
+void noLimitIsNovice() {
+  auto novice = stateOf(start());
+  novice.mission.quarter_limit = 0;
+  auto average = novice;
+  auto skilled = novice;
   for (int quarter = 1; quarter <= 4; ++quarter) {
-    easy.quarter = normal.quarter = hard.quarter = static_cast<std::uint8_t>(quarter);
-    levelTurn(easy, ComputerLevel::kEasy);
-    levelTurn(normal, ComputerLevel::kNormal);
-    levelTurn(hard, ComputerLevel::kHard);
-    const auto expected = eos::state::save(easy);
+    novice.quarter = average.quarter = skilled.quarter = static_cast<std::uint8_t>(quarter);
+    levelTurn(novice, ComputerLevel::kNovice);
+    levelTurn(average, ComputerLevel::kAverage);
+    levelTurn(skilled, ComputerLevel::kSkilled);
+    const auto expected = eos::state::save(novice);
     EOS_REQUIRE(static_cast<bool>(expected));
-    EOS_REQUIRE(eos::state::save(normal).blob == expected.blob);
-    EOS_REQUIRE(eos::state::save(hard).blob == expected.blob);
+    EOS_REQUIRE(eos::state::save(average).blob == expected.blob);
+    EOS_REQUIRE(eos::state::save(skilled).blob == expected.blob);
   }
 }
 
@@ -265,18 +267,23 @@ eos::state::Blob blobOf(const eos::state::GameState &state) {
   return saved.blob;
 }
 
-// In a mission with a goal Normal and Hard get one or two habits, as an Expert does; Easy and
-// the other missions get none; with Shuttles on as without (user decision, 2026-12-23).
-void habitsInGoalMissions(bool shuttles) {
+// In a mission with a goal Average and Skilled get one or two habits, as an Expert does, and none
+// in the other missions; Advanced gets them in every mission and Novice in none; with Shuttles on
+// as without (user decision, 2026-12-23).
+void habitsAtNewGame(bool shuttles) {
   for (std::size_t mission = 0; mission < 7; ++mission) {
     const bool goal = mission == 1 || (mission >= kMarsRescue && mission <= 5);
     EOS_REQUIRE(opponents::computersSeekGoal(mission) == goal);
-    for (const auto level : {ComputerLevel::kEasy, ComputerLevel::kNormal, ComputerLevel::kHard}) {
+    for (const auto level :
+         {ComputerLevel::kNovice,
+          ComputerLevel::kAverage,
+          ComputerLevel::kSkilled,
+          ComputerLevel::kAdvanced}) {
       const auto state = startLevel(mission, 2, level, shuttles).game().state();
       std::size_t habits = 0;
       for (unsigned mask = state.play.experts[kComputer].habits; mask != 0; mask >>= 1U)
         habits += mask & 1U;
-      if (goal && level != ComputerLevel::kEasy)
+      if (level == ComputerLevel::kAdvanced || (goal && level != ComputerLevel::kNovice))
         EOS_REQUIRE(habits == 1 || habits == 2);
       else
         EOS_REQUIRE(habits == 0);
@@ -284,10 +291,10 @@ void habitsInGoalMissions(bool shuttles) {
   }
 }
 
-// With Shuttles on Normal fills at most 85 % of its cargo space of each coming quarter and Hard
-// 95 %, rounded up to a ton. Whether a turn filled one up to there and left space.
+// With Shuttles on Average fills at most 85 % of its cargo space of each coming quarter, Skilled
+// and Advanced 95 %, rounded up to a ton. Whether a turn filled one up to there and left space.
 bool leavesCargoSpace(const eos::state::GameState &state, ComputerLevel level) {
-  const std::size_t percent = level == ComputerLevel::kHard ? 95 : 85;
+  const std::size_t percent = level == ComputerLevel::kAverage ? 85 : 95;
   bool limited = false;
   for (int quarter = state.quarter + 1; quarter <= state.quarter + 3; ++quarter) {
     std::size_t loaded = 0;
@@ -307,12 +314,15 @@ bool leavesCargoSpace(const eos::state::GameState &state, ComputerLevel level) {
   return limited;
 }
 
+constexpr std::array kLevelNames{"Novice", "Average", "Skilled", "Advanced", "Expert"};
+
 // Whole games of 40 quarters in the Dry Dock mission: most build the Dry Dock and no turn fails.
-// Normal takes no loan, and before it buys anything it repays what the settlement lent it when the
+// Average takes no loan, and before it buys anything it repays what the settlement lent it when the
 // operating costs exceeded its cash: it owes nothing after any of its turns, unless that is more
 // than the half of its money that it spends, and then the whole half goes to the loan. From quarter
-// 2 on, a turn leaves at least half of the money that the computer had before it in its savings;
-// with Shuttles on, where the money of the start lasts for two quarters, from quarter 3 on.
+// 2 on, a turn leaves at least half of the money that the computer had before it in its savings,
+// at Advanced a fourth; with Shuttles on, where the money of the start lasts for two quarters, from
+// quarter 3 on.
 void workTowardsTheGoal() {
   constexpr unsigned kGames = 10;
   struct Case {
@@ -320,10 +330,12 @@ void workTowardsTheGoal() {
     bool shuttles;
   };
   static constexpr std::array cases{
-      Case{ComputerLevel::kNormal, true},
-      Case{ComputerLevel::kHard, true},
-      Case{ComputerLevel::kNormal, false},
-      Case{ComputerLevel::kHard, false}};
+      Case{ComputerLevel::kAverage, true},
+      Case{ComputerLevel::kSkilled, true},
+      Case{ComputerLevel::kAdvanced, true},
+      Case{ComputerLevel::kAverage, false},
+      Case{ComputerLevel::kSkilled, false},
+      Case{ComputerLevel::kAdvanced, false}};
   std::array<std::atomic<unsigned>, cases.size()> built{};
   std::array<std::atomic<unsigned>, cases.size()> limited{};
   eos::checks::inParallel(cases.size() * kGames, [&](unsigned index) {
@@ -335,12 +347,13 @@ void workTowardsTheGoal() {
       const auto &owner = state.players[kComputer];
       const std::uint64_t money = std::uint64_t{owner.cash.ticks()} + owner.savings.ticks();
       const std::uint64_t half = money / 2;
+      const std::uint64_t kept = level == ComputerLevel::kAdvanced ? money / 4 : half;
       const std::uint64_t loans = owner.loans.ticks();
       levelTurn(state, level);
       EOS_REQUIRE(state.play.experts[kComputer].failed_turns == 0);
       if (state.quarter >= (shuttles ? 3 : 2))
-        EOS_REQUIRE(owner.savings.ticks() >= half);
-      if (level == ComputerLevel::kNormal)
+        EOS_REQUIRE(owner.savings.ticks() >= kept);
+      if (level == ComputerLevel::kAverage)
         EOS_REQUIRE(owner.loans.ticks() == (loans > money - half ? loans - (money - half) : 0));
       if (shuttles && leavesCargoSpace(state, level))
         ++limited[index / kGames];
@@ -356,7 +369,7 @@ void workTowardsTheGoal() {
     }
   });
   for (std::size_t i = 0; i < cases.size(); ++i) {
-    std::cout << (cases[i].level == ComputerLevel::kNormal ? "Normal" : "Hard")
+    std::cout << kLevelNames[static_cast<std::size_t>(cases[i].level)]
               << (cases[i].shuttles ? " with Shuttles" : "") << " builds the Dry Dock in "
               << built[i] << " of " << kGames << " games";
     if (cases[i].shuttles)
@@ -380,7 +393,8 @@ constexpr std::array kGoalGames{
 // A game that is saved and loaded before every Next Quarter goes on as one that is not.
 void savedGameGoesOn() {
   for (const auto &[mission, shuttles] : kGoalGames) {
-    for (const auto level : {ComputerLevel::kNormal, ComputerLevel::kHard}) {
+    for (const auto level :
+         {ComputerLevel::kAverage, ComputerLevel::kSkilled, ComputerLevel::kAdvanced}) {
       auto kept = startLevel(mission, 5, level, shuttles);
       auto loaded = kept;
       for (int quarter = 1; quarter <= 8; ++quarter) {
@@ -396,12 +410,13 @@ void savedGameGoesOn() {
   }
 }
 
-// A turn that cannot be played is the level's own turn, the one of the missions without a goal,
-// and is counted.
+// A turn that cannot be played is the level's own turn, the one of the missions without a goal, for
+// Advanced that of Skilled, and is counted.
 void failedGoalTurn() {
   constexpr std::size_t kCorner = Station::kCellCount - 1;
   for (const auto &[mission, shuttles] : kGoalGames) {
-    for (const auto level : {ComputerLevel::kNormal, ComputerLevel::kHard}) {
+    for (const auto level :
+         {ComputerLevel::kAverage, ComputerLevel::kSkilled, ComputerLevel::kAdvanced}) {
       auto controller = startLevel(mission, 4, level, shuttles);
       for (int quarter = 1; quarter <= 3; ++quarter)
         EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
@@ -415,7 +430,7 @@ void failedGoalTurn() {
       auto own = state;
       own.play.mission = 2;
       levelTurn(state, level);
-      levelTurn(own, level);
+      levelTurn(own, level == ComputerLevel::kAdvanced ? ComputerLevel::kSkilled : level);
       own.play.mission = static_cast<std::uint8_t>(mission);
       ++own.play.experts[kComputer].failed_turns;
       EOS_REQUIRE(blobOf(state) == blobOf(own));
@@ -423,11 +438,11 @@ void failedGoalTurn() {
   }
 }
 
-// With Shuttles on Mars Rescue lasts 32 quarters, so Normal and Hard work towards its goal there
-// too (user decision, 2026-12-23): their turn is not the one of the missions without a goal, and
-// nothing is counted as failed.
+// With Shuttles on Mars Rescue lasts 32 quarters, so Average and Skilled work towards its goal
+// there too (user decision, 2026-12-23): their turn is not the one of the missions without a goal,
+// and nothing is counted as failed.
 void marsRescueWithShuttles() {
-  for (const auto level : {ComputerLevel::kNormal, ComputerLevel::kHard}) {
+  for (const auto level : {ComputerLevel::kAverage, ComputerLevel::kSkilled}) {
     auto controller = startLevel(kMarsRescue, 4, level, true);
     for (int quarter = 1; quarter <= 5; ++quarter) {
       auto state = controller.game().state();
@@ -443,24 +458,24 @@ void marsRescueWithShuttles() {
   }
 }
 
-// In the missions without a goal Normal stays the Easy turn with the same draws, then the uses:
+// In the missions without a goal Average stays the Novice turn with the same draws, then the uses:
 // same modules, same cash and same random numbers, and nothing remembered.
 void noGoalAsBefore() {
   for (const std::size_t mission : {0, 2, 6}) {
-    auto controller = startLevel(mission, 3, ComputerLevel::kNormal);
+    auto controller = startLevel(mission, 3, ComputerLevel::kAverage);
     for (int quarter = 1; quarter <= 4; ++quarter) {
-      auto easy = controller.game().state();
-      auto normal = easy;
-      levelTurn(easy, ComputerLevel::kEasy);
-      levelTurn(normal, ComputerLevel::kNormal);
-      EOS_REQUIRE(normal.random.state() == easy.random.state());
-      EOS_REQUIRE(normal.players[kComputer].cash == easy.players[kComputer].cash);
-      EOS_REQUIRE(normal.players[kComputer].savings == easy.players[kComputer].savings);
-      EOS_REQUIRE(normal.stations.size() == easy.stations.size());
-      for (std::size_t i = 0; i < easy.stations.size(); ++i)
-        EOS_REQUIRE(normal.stations[i].module_cells == easy.stations[i].module_cells);
-      EOS_REQUIRE(normal.play.experts[kComputer].expected == 0);
-      EOS_REQUIRE(normal.play.experts[kComputer].habits == 0);
+      auto novice = controller.game().state();
+      auto average = novice;
+      levelTurn(novice, ComputerLevel::kNovice);
+      levelTurn(average, ComputerLevel::kAverage);
+      EOS_REQUIRE(average.random.state() == novice.random.state());
+      EOS_REQUIRE(average.players[kComputer].cash == novice.players[kComputer].cash);
+      EOS_REQUIRE(average.players[kComputer].savings == novice.players[kComputer].savings);
+      EOS_REQUIRE(average.stations.size() == novice.stations.size());
+      for (std::size_t i = 0; i < novice.stations.size(); ++i)
+        EOS_REQUIRE(average.stations[i].module_cells == novice.stations[i].module_cells);
+      EOS_REQUIRE(average.play.experts[kComputer].expected == 0);
+      EOS_REQUIRE(average.play.experts[kComputer].habits == 0);
       EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
     }
   }
@@ -473,11 +488,11 @@ int main() {
   finishedOverQuarters();
   oddsHeld();
   humanBuildsBesideComputer();
-  hardBorrows();
+  skilledBorrows();
   researchAtTheEnd();
-  noLimitIsEasy();
-  habitsInGoalMissions(false);
-  habitsInGoalMissions(true);
+  noLimitIsNovice();
+  habitsAtNewGame(false);
+  habitsAtNewGame(true);
   workTowardsTheGoal();
   savedGameGoesOn();
   failedGoalTurn();

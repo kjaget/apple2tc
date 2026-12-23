@@ -186,7 +186,7 @@ std::vector<Habit> habitsFor(const state::GameState &state, unsigned lastQuarter
   habits.push_back(Habit::kResearchesEarlier);
   constexpr unsigned kLong = 16; // quarters; in shorter games neither has any effect
   if (state.play.shuttles) {
-    // One Expert against three at Hard in 16 quarters (balance tool, 400 games, 2026-12-23): it
+    // One Expert against three at Skilled in 16 quarters (balance tool, 400 games, 2026-12-23): it
     // wins 94 % of the games without a habit and 92-94 % with each of these, but 88 % when it
     // researches earlier, 90 % when it ignores the trend, 81 % as a Biologist and 76 % when it
     // advertises. There is no station plan to change.
@@ -237,7 +237,7 @@ Policy expertPolicy(
         "bias.9=1.3,bias.16=0,bias.18=1.3,bias.20=2,bias.21=1.6");
     // With Shuttles the last modules of the Space Hospital wait for the flights, and a plan
     // that is ready in the last quarter often misses it. In 240 games each of three equal
-    // computers (Normal, Hard, Expert) one of them reached the goal in 90, 88 and 83 % of the
+    // computers (Average, Skilled, Expert) one of them reached the goal in 90, 88 and 83 % of the
     // games of 32 quarters and in 25, 28 and 21 % of 28; planned to be ready 8 quarters before
     // the end, in 95, 95 and 92 %, and 59, 45 and 48 %. A computer in a game that is not
     // Rebalanced is given a state without Shuttles.

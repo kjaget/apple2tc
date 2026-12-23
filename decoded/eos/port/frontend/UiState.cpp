@@ -60,7 +60,7 @@ game::SetupGame newSetupForm() {
     p.kind = s == 0 ? game::PlayerKind::kHuman : game::PlayerKind::kEmpty;
     p.name = defaultSlotName(s, p.kind);
     p.color = static_cast<game::PlayerColor>(s);
-    p.level = game::ComputerLevel::kNormal; // shown once the slot is a Computer
+    p.level = game::ComputerLevel::kAverage; // shown once the slot is a Computer
   }
   // Changed from the original by default (user, 2026-12-22); SetupGame's own default is
   // false, the original's rule.

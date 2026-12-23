@@ -296,7 +296,7 @@ void setCharges(eos::state::GameState &state, std::size_t player, eos::model::Ra
   }
 }
 
-// Hard: a loan of the whole loan room, under the same finance rule as a person's.
+// Skilled: a loan of the whole loan room, under the same finance rule as a person's.
 void borrowAll(eos::state::GameState &state, std::size_t player) {
   const auto figures = finance::lastQuarter(state, player);
   if (figures.loanRoom.ticks() == 0)
@@ -315,7 +315,7 @@ void borrowAll(eos::state::GameState &state, std::size_t player) {
   owner.loans = result.account.loans;
 }
 
-// Normal and Hard: all modules of types 9-26 in research or all in commerce, then the goals.
+// Average and Skilled: all modules of types 9-26 in research or all in commerce, then the goals.
 void setUses(eos::state::GameState &state, std::size_t player, bool research) {
   auto &owner = state.players[player];
   for (auto &station : state.stations) {
@@ -375,11 +375,11 @@ void remember(ExpertMemory &saved, const expert::Strategist::Memory &memory) {
   saved.opening = static_cast<std::uint8_t>(memory.opening);
 }
 
-// Whether a computer at this level takes an Expert's turn: an Expert in every mission, Normal and
-// Hard where computers work towards the mission's goal.
+// Whether a computer at this level takes an Expert's turn: Advanced and Expert in every mission,
+// Average and Skilled where computers work towards the mission's goal.
 bool playsAsExpert(const eos::state::GameState &state, ComputerLevel level) {
-  return level == ComputerLevel::kExpert ||
-      (level != ComputerLevel::kEasy && computersSeekGoal(state.play.mission));
+  return level >= ComputerLevel::kAdvanced ||
+      (level != ComputerLevel::kNovice && computersSeekGoal(state.play.mission));
 }
 
 // The game as a computer that takes the Expert's turn plays it: where it does not play by the
@@ -390,18 +390,36 @@ eos::state::GameState asPlayed(const eos::state::GameState &state) {
   return seen;
 }
 
-// Normal and Hard, where they play as an Expert does: the share of their cash for one quarter, and
-// with Shuttles on the share of their cargo space. There the space limits a player more than the
-// money does, so with half of the money alone both were about as hard to beat as an Expert.
-constexpr double kLevelSpend = 0.5;
-constexpr double kNormalCargo = 0.85;
-constexpr double kHardCargo = 0.95;
+// What a level has where it plays as an Expert does: the share of its cash for one quarter, with
+// Shuttles on the share of its cargo space, and loans or not. With Shuttles the space limits a
+// player more than the money does: with half of the money alone Average and Skilled were about as
+// hard to beat as an Expert. Measured with the balance tool, 2026-12-23 (balance/FINDINGS.md 11).
+struct Means {
+  double spend;
+  double cargo;
+  bool borrow;
+};
 
-// The turn of an Expert, and of Normal and Hard in a mission with a goal. The strategist plans it
-// on a copy of the state, where its board notes the commands; then the game's own commands play it
-// on a copy of the game in which the player is on turn. So the game decides what an Expert may do,
-// as it does for a person. Both copies are of the game asPlayed. Throws, with `state` as it was,
-// when the plan fails or the game refuses a part of it.
+Means meansOf(ComputerLevel level) {
+  switch (level) {
+  case ComputerLevel::kAverage:
+    return {0.5, 0.85, false};
+  case ComputerLevel::kSkilled:
+    return {0.5, 0.95, true};
+  case ComputerLevel::kAdvanced:
+    return {0.75, 0.95, true};
+  case ComputerLevel::kNovice: // never plays so
+  case ComputerLevel::kExpert:
+    break;
+  }
+  return {1, 1, true};
+}
+
+// The turn of Advanced and Expert, and of Average and Skilled in a mission with a goal. The
+// strategist plans it on a copy of the state, where its board notes the commands; then the game's
+// own commands play it on a copy of the game in which the player is on turn. So the game decides
+// what an Expert may do, as it does for a person. Both copies are of the game asPlayed. Throws,
+// with `state` as it was, when the plan fails or the game refuses a part of it.
 void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel level) {
   const auto &saved = state.play.experts[player];
   const auto last = lastQuarterFor(state);
@@ -416,11 +434,10 @@ void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel 
   expert::Board board(plan, rules, &commands);
   const expert::Shapes shapes(plan);
   auto policy = expert::expertPolicy(plan, last, habitsOf(saved));
-  if (level != ComputerLevel::kExpert) {
-    policy.spend = kLevelSpend;
-    policy.cargo = level == ComputerLevel::kHard ? kHardCargo : kNormalCargo;
-    policy.borrow = level == ComputerLevel::kHard;
-  }
+  const auto means = meansOf(level);
+  policy.spend = means.spend;
+  policy.cargo = means.cargo;
+  policy.borrow = means.borrow;
   expert::Strategist strategist(policy, player, shapes);
   strategist.recall(plan, memoryOf(saved));
   expert::StreamRandom none(0); // an expert policy makes no choice by chance
@@ -512,7 +529,7 @@ void startExperts(eos::state::GameState &state, eos::model::RandomSource &rng) {
   for (std::size_t p = 0; p < state.players.size(); ++p) {
     auto &memory = state.play.experts[p];
     memory = {};
-    // A person and an empty slot have level Easy.
+    // A person and an empty slot have level Novice.
     if (!playsAsExpert(state, static_cast<ComputerLevel>(state.play.levels[p])))
       continue;
     for (const auto habit : expert::drawHabits(asPlayed(state), lastQuarterFor(state), rng))
@@ -538,13 +555,13 @@ void playComputerLevel(
       failed = static_cast<std::uint16_t>(std::min(failed + 1, 0xFFFF));
     }
   }
-  if (level == ComputerLevel::kExpert)
-    level = ComputerLevel::kHard;
-  if (level == ComputerLevel::kEasy || limit == 0 || !computer) {
+  if (level >= ComputerLevel::kAdvanced)
+    level = ComputerLevel::kSkilled;
+  if (level == ComputerLevel::kNovice || limit == 0 || !computer) {
     playComputerTurn(state, player, rng);
     return;
   }
-  if (level == ComputerLevel::kHard && state.quarter + 2U < limit)
+  if (level == ComputerLevel::kSkilled && state.quarter + 2U < limit)
     borrowAll(state, player);
   playComputerTurn(state, player, rng);
   setUses(state, player, limit < state.quarter + limit * 35U / 100U);

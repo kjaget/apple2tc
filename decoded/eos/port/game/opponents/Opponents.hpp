@@ -35,15 +35,17 @@ void playComputerTurn(
     std::size_t player,
     eos::model::RandomSource &rng);
 
-// The level of a computer player, a rule the port adds (P14). Saved per player.
+// The level of a computer player, from the weakest to the strongest, a rule the port adds (P14).
+// Saved per player.
 enum class ComputerLevel : std::uint8_t {
-  kEasy,
-  kNormal,
-  kHard,
+  kNovice,
+  kAverage,
+  kSkilled,
+  kAdvanced,
   kExpert,
 };
 
-// Whether Normal, Hard and Expert computers work towards the goal of the mission: it has one
+// Whether computers of every level but Novice work towards the goal of the mission: it has one
 // (expert::missionGoal). With the shuttle rule that of Mars Rescue takes about 30 quarters, which
 // its time limit allows for (state/Difficulty.hpp).
 [[nodiscard]] bool computersSeekGoal(std::size_t mission);
@@ -52,10 +54,10 @@ enum class ComputerLevel : std::uint8_t {
 // each, one or two (expert/Strategist.hpp). Clears what every player remembers.
 void startExperts(eos::state::GameState &state, eos::model::RandomSource &rng);
 
-// The turn at a level. Easy and any player that is not of type computer are playComputerTurn, and
-// so are Normal and Hard without a time limit (mission.quarter_limit 0). With L the limit,
-// Hard borrows the whole loan room first while quarter + 2 < L. Normal and Hard then take
-// the Easy turn with the same draws, set every module of types 9-26 on their stations to
+// The turn at a level. Novice and any player that is not of type computer are playComputerTurn, and
+// so are Average and Skilled without a time limit (mission.quarter_limit 0). With L the limit,
+// Skilled borrows the whole loan room first while quarter + 2 < L. Average and Skilled then take
+// the Novice turn with the same draws, set every module of types 9-26 on their stations to
 // research in the last L * 35 / 100 quarters and to commerce before, and set every research
 // goal to Enhancements below 5 modules in research, else Breakthroughs.
 //
@@ -66,15 +68,20 @@ void startExperts(eos::state::GameState &state, eos::model::RandomSource &rng);
 // a loaded game goes on in the same way. In a Rebalanced game with Shuttles on it looks at the
 // schedule as a person does (the flights that adds are drawn from state.random), places what they
 // brought and loads for the coming quarters; in any other game with Shuttles on its turn is that of
-// the game with Shuttles off. A turn that fails is played as Hard and counted
+// the game with Shuttles off. A turn that fails is played as Skilled and counted
 // (ExpertMemory::failed_turns).
 //
-// Where computersSeekGoal, Normal and Hard play as Expert does, with its habits and memory, but
-// from quarter 2 on, or 3 where the shuttle rule binds, with half of their cash, the rest staying
-// in savings (expert::Policy::spend), and Normal without loans. With Shuttles on Normal also fills
-// at most 85 % of its cargo space on the flights of each coming quarter, and Hard 95 %, rounded up
-// to a ton (expert::Policy::cargo): there the space limits a player more than the money does. A
-// turn that fails is played as the level's turn above and counted in the same way.
+// Advanced plays as Expert does, with its habits and memory, and so do Average and Skilled where
+// computersSeekGoal, but each with less:
+//                                       Average  Skilled  Advanced
+//   share of the cash for one quarter    50 %     50 %     75 %
+//   share of the cargo space             85 %     95 %     95 %
+//   takes loans                          no       yes      yes
+// The rest of the cash stays in savings (expert::Policy::spend, from quarter 2 on, or 3 where the
+// shuttle rule binds). The cargo space is that on the flights of each coming quarter, with
+// Shuttles on, rounded up to a ton (expert::Policy::cargo): there it limits a player more than the
+// money does. A turn that fails is played as the level's turn above, for Advanced as Skilled, and
+// counted in the same way.
 void playComputerLevel(
     eos::state::GameState &state,
     std::size_t player,

@@ -1,21 +1,25 @@
-# The games behind single numbers in FINDINGS.md 11.6, "The open decisions" (seed 1; the tables
+# The games behind single numbers in FINDINGS.md 11.6, "The decisions after P15" (seed 1; the tables
 # there are means of several seeds).
 #   balance.py play @scenarios/open.txt
 
-# A level between Hard and Expert: the good player against three of the tool's Experts that spend
-# three quarters of their money, and against the game's Hard and Expert computers.
+# The level between Skilled and Expert: the good player against three of the tool's Experts that spend
+# three quarters of their money, as it was tried, and against the game's Skilled, Advanced (the level
+# as it was built) and Expert computers.
 $short = mission=0 quarters=8 games=300
 $middle = mission=2 quarters=16 games=160
 $good8 = p0=research=2
 $good16 = p0=research=4,plan=0/8
 $three = p1=expert:spend=.75 p2=expert:spend=.75 p3=expert:spend=.75
-$hard = p1=computer:hard p2=computer:hard p3=computer:hard
+$skilled = p1=computer:skilled p2=computer:skilled p3=computer:skilled
+$advanced = p1=computer:advanced p2=computer:advanced p3=computer:advanced
 $expert = p1=computer:expert p2=computer:expert p3=computer:expert
 name=8.spend75 $short $good8 $three
-name=8.hard $short $good8 $hard
+name=8.skilled $short $good8 $skilled
+name=8.advanced $short $good8 $advanced
 name=8.expert $short $good8 $expert
 name=16.spend75 $middle $good16 $three
-name=16.hard $middle $good16 $hard
+name=16.skilled $middle $good16 $skilled
+name=16.advanced $middle $good16 $advanced
 name=16.expert $middle $good16 $expert
 
 # The same level with Shuttles on, in Lunar Base: only the money, and also at most 95 % of the cargo space.
@@ -23,21 +27,23 @@ $goal = mission=4 shuttles=1 quarters=100 games=120 p0=goal=mission,grow=6,forge
 name=lunar.spend75 $goal $three
 $three95 = p1=expert:spend=.75,cargo=.95 p2=expert:spend=.75,cargo=.95 p3=expert:spend=.75,cargo=.95
 name=lunar.spend75.cargo95 $goal $three95
-name=lunar.hard $goal $hard
+name=lunar.skilled $goal $skilled
+name=lunar.advanced $goal $advanced
 name=lunar.expert $goal $expert
 
 # The same with Shuttles on in a game won by points.
 $cargo = mission=2 shuttles=1 quarters=16 games=160 p0=research=6
 name=16.shuttles.spend75.cargo95 $cargo $three95
-name=16.shuttles.hard $cargo $hard
+name=16.shuttles.skilled $cargo $skilled
+name=16.shuttles.advanced $cargo $advanced
 name=16.shuttles.expert $cargo $expert
 
 # Unpaid loans in the score.
 $long = mission=2 quarters=24 games=160
 $good24 = p0=research=8,plan=0/8
-name=16.debt $middle set=rule.debt_score:10 $good16 $hard
-name=24.debt $long set=rule.debt_score:10 $good24 $hard
-name=24.debt.noloans $long set=rule.debt_score:10 p0=research=8,plan=0/8,borrow=0 $hard
+name=16.debt $middle set=rule.debt_score:10 $good16 $skilled
+name=24.debt $long set=rule.debt_score:10 $good24 $skilled
+name=24.debt.noloans $long set=rule.debt_score:10 p0=research=8,plan=0/8,borrow=0 $skilled
 
 # Research beyond the last full level is lost.
 $easy = p1=computer p2=computer p3=computer

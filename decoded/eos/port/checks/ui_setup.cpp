@@ -181,9 +181,9 @@ void check_start_and_briefing() {
   EOS_REQUIRE(count<game::SetupGame>(r.emitted) == 1);
   EOS_REQUIRE(r.ui.screen == Screen::Gameplay);
   EOS_REQUIRE(r.ui.modal == Modal::Briefing);
-  // The computer starts at Normal; the person's level is saved as Easy.
-  EOS_REQUIRE(r.session.game().playerSetups()[1].level == game::ComputerLevel::kNormal);
-  EOS_REQUIRE(r.session.game().playerSetups()[0].level == game::ComputerLevel::kEasy);
+  // The computer starts at Average; the person's level is saved as Novice.
+  EOS_REQUIRE(r.session.game().playerSetups()[1].level == game::ComputerLevel::kAverage);
+  EOS_REQUIRE(r.session.game().playerSetups()[0].level == game::ComputerLevel::kNovice);
   for (int i = 0; i < 3; ++i) // auto-resize settles over a frame or two
     r.frame();
   const auto letter = game::queries::briefingLetter();
@@ -306,18 +306,28 @@ void check_player_rows() {
     EOS_REQUIRE(r.gui.drawn(colour(c, 2)));
   EOS_REQUIRE(!r.gui.drawn(colour("Amber", 3)));
 
-  // A Computer slot shows its level and starts at Normal; other slots show none.
-  EOS_REQUIRE(r.ui.setup.players[1].level == game::ComputerLevel::kNormal);
-  EOS_REQUIRE(r.gui.drawn("Easy##level2") && r.gui.drawn("Normal##level2"));
-  EOS_REQUIRE(!r.gui.drawn("Hard##level1") && !r.gui.drawn("Hard##level3"));
-  EOS_REQUIRE(r.click("Hard##level2"));
-  EOS_REQUIRE(r.ui.setup.players[1].level == game::ComputerLevel::kHard);
-  ImVec2 hardMin, hardMax, expertMin, expertMax;
-  EOS_REQUIRE(r.gui.bounds("Hard##level2", hardMin, hardMax));
-  EOS_REQUIRE(r.gui.bounds("Expert##level2", expertMin, expertMax));
-  EOS_REQUIRE(expertMin.x >= hardMax.x && expertMin.y == hardMin.y);
-  EOS_REQUIRE(r.click("Expert##level2"));
-  EOS_REQUIRE(r.ui.setup.players[1].level == game::ComputerLevel::kExpert);
+  // A Computer slot shows its level and starts at Average; other slots show none.
+  EOS_REQUIRE(r.ui.setup.players[1].level == game::ComputerLevel::kAverage);
+  EOS_REQUIRE(!r.gui.drawn("Skilled##level1") && !r.gui.drawn("Skilled##level3"));
+  // The five levels stand in one row, from the weakest to the strongest, within the left pane.
+  const std::pair<const char *, game::ComputerLevel> levels[] = {
+      {"Novice##level2", game::ComputerLevel::kNovice},
+      {"Average##level2", game::ComputerLevel::kAverage},
+      {"Skilled##level2", game::ComputerLevel::kSkilled},
+      {"Advanced##level2", game::ComputerLevel::kAdvanced},
+      {"Expert##level2", game::ComputerLevel::kExpert}};
+  ImVec2 before, end;
+  for (const auto &[button, level] : levels) {
+    EOS_REQUIRE(r.click(button));
+    EOS_REQUIRE(r.ui.setup.players[1].level == level);
+    ImVec2 min, max;
+    EOS_REQUIRE(r.gui.bounds(button, min, max));
+    if (level != game::ComputerLevel::kNovice)
+      EOS_REQUIRE(min.x >= end.x && min.y == before.y);
+    before = min;
+    end = max;
+  }
+  EOS_REQUIRE(end.x < 640.0f);
 
   // Off on slot 2 takes effect and hides its colours, leaving slot 1 as it was.
   EOS_REQUIRE(r.click(type("Off", 2)));
@@ -353,7 +363,7 @@ void check_player_rows() {
 // Shuttles ticked and Rebalanced not, that computers ignore the shuttles. The level reaches the
 // game.
 void check_expert_notes() {
-  const std::string towards = "Normal, Hard and Expert computers work towards this mission's goal.";
+  const std::string towards = "Computers from Average to Expert work towards this mission's goal.";
   const std::string ignore = "Computers ignore the shuttles and build at once, as in the original.";
   Rig r;
   openNewGame(r.ui);
@@ -375,8 +385,6 @@ void check_expert_notes() {
         EOS_REQUIRE(
             !r.gui.drawn("With Shuttles on, computers do not work towards this mission's goal."));
         EOS_REQUIRE(!r.gui.drawn("Computers do not work towards this mission's goal."));
-        EOS_REQUIRE(!r.gui.drawn("With Shuttles on, Expert plays as Hard."));
-        EOS_REQUIRE(!r.gui.drawn("Without a time limit, Normal and Hard play as Easy."));
         EOS_REQUIRE(r.click(i % 2 == 0 ? "Shuttles" : "Rebalanced rules and modules"));
         EOS_REQUIRE(r.ui.setup.shuttles != shuttles || r.ui.setup.rebalanced != rebalanced);
       }

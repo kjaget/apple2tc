@@ -22,7 +22,7 @@ namespace {
 constexpr std::size_t kMissionCount = 7; // records 0-6; record 7 is not offered
 
 const char *const kTypeNames[3] = {"Human", "Computer", "Off"};
-const char *const kLevelNames[4] = {"Easy", "Normal", "Hard", "Expert"};
+const char *const kLevelNames[] = {"Novice", "Average", "Skilled", "Advanced", "Expert"};
 const char *const kColourNames[4] = {"Amber", "Green", "Violet", "Cyan"};
 
 // Swatch colours for the four player colours (display only; the game owns the real palette).
@@ -72,7 +72,7 @@ void drawSlot(UiState &ui, std::size_t slot) {
         s.color = colour;
     }
     if (s.kind == game::PlayerKind::kComputer) {
-      for (std::size_t l = 0; l < 4; ++l) {
+      for (std::size_t l = 0; l < std::size(kLevelNames); ++l) {
         if (l != 0)
           ImGui::SameLine();
         const auto level = static_cast<game::ComputerLevel>(l);
@@ -108,7 +108,7 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
       drawSlot(ui, slot);
     const std::size_t mission = ui.setup.mission;
     if (game::opponents::computersSeekGoal(mission))
-      imgui::wrappedText("Normal, Hard and Expert computers work towards this mission's goal.");
+      imgui::wrappedText("Computers from Average to Expert work towards this mission's goal.");
     const bool computers = std::any_of(
         ui.setup.players.begin(), ui.setup.players.end(), [](const game::PlayerSetup &p) {
           return p.kind == game::PlayerKind::kComputer;

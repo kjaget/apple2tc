@@ -36,9 +36,9 @@ eos::state::GameState start(std::uint16_t seed, bool rebalanced, bool shuttles) 
   setup.rebalanced = rebalanced;
   setup.shuttles = shuttles;
   const std::array<opponents::ComputerLevel, kComputers> levels{
-      opponents::ComputerLevel::kEasy,
-      opponents::ComputerLevel::kNormal,
-      opponents::ComputerLevel::kHard};
+      opponents::ComputerLevel::kNovice,
+      opponents::ComputerLevel::kAverage,
+      opponents::ComputerLevel::kSkilled};
   const std::array<const char *, kComputers> names{"Ann", "Bob", "Cat"};
   for (std::size_t p = 0; p < kComputers; ++p)
     setup.players[p] = {names[p], eos::game::PlayerKind::kComputer, {}, levels[p]};

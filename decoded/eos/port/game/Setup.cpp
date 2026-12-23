@@ -85,7 +85,7 @@ PlayerSetup normalized(PlayerSetup setup) {
   if (setup.kind == PlayerKind::kEmpty)
     setup.name.clear();
   if (setup.kind != PlayerKind::kComputer)
-    setup.level = ComputerLevel::kEasy;
+    setup.level = ComputerLevel::kNovice;
   return setup;
 }
 
@@ -239,7 +239,7 @@ eos::state::LoadResult Game::restore(const eos::state::Blob &checkpoint) {
       return {eos::state::StateError::kInvalidEncoding};
     const PlayerSetup setup = storedSetup(restored, p);
     if (!validSetup(setup) ||
-        (setup.kind != PlayerKind::kComputer && setup.level != ComputerLevel::kEasy)) {
+        (setup.kind != PlayerKind::kComputer && setup.level != ComputerLevel::kNovice)) {
       return {eos::state::StateError::kInvalidEncoding};
     }
     const auto type = eos::model::raw(restored.players[p].type);

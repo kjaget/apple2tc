@@ -450,7 +450,7 @@ StateError read_play(Reader &reader, GameState &state) {
   EOS_READ(reader.bytes(state.play.colors));
   EOS_READ(reader.bytes(state.play.levels));
   for (const auto level : state.play.levels) {
-    if (level > 3)
+    if (level > 4)
       return StateError::kInvalidEncoding;
   }
   for (auto &expert : state.play.experts) {

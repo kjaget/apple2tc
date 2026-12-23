@@ -345,11 +345,11 @@ void roundTrip(bool rebalanced) {
     setup.difficulty = eos::game::MissionDifficulty::kHard;
   setup.mission = 1;
   using eos::game::ComputerLevel;
-  // A person's level is ignored and saved as Easy.
-  setup.players[0] = {"Ann", PlayerKind::kHuman, {}, ComputerLevel::kHard};
-  setup.players[1] = {"Bob", PlayerKind::kComputer, {}, ComputerLevel::kNormal};
-  setup.players[2] = {"Cid", PlayerKind::kComputer, {}, ComputerLevel::kHard};
-  setup.players[3] = {"Dee", PlayerKind::kComputer, {}};
+  // A person's level is ignored and saved as Novice.
+  setup.players[0] = {"Ann", PlayerKind::kHuman, {}, ComputerLevel::kSkilled};
+  setup.players[1] = {"Bob", PlayerKind::kComputer, {}, ComputerLevel::kAverage};
+  setup.players[2] = {"Cid", PlayerKind::kComputer, {}, ComputerLevel::kAdvanced};
+  setup.players[3] = {"Dee", PlayerKind::kComputer, {}, ComputerLevel::kExpert};
   setup.shuttles = false; // modules are bought on the spot
   setup.sponsors = true;
   setup.ads = true;
@@ -367,7 +367,7 @@ void roundTrip(bool rebalanced) {
     GameState state;
     EOS_REQUIRE(static_cast<bool>(eos::state::load(state, controller.save().blob)));
     state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(90000);
-    // What an Expert remembers, and Normal and Hard in a mission with a goal.
+    // What an Expert remembers, and Average to Advanced in a mission with a goal.
     state.play.experts[2] = {0x0802, 14250000, 3750000, 812500, 1, 2};
     const auto saved = eos::state::save(state);
     EOS_REQUIRE(static_cast<bool>(saved));
@@ -406,8 +406,8 @@ void roundTrip(bool rebalanced) {
   compareRows(controller, loaded);
   requireRules(controller.game().state().play.rules, rebalanced);
   requireRules(loaded.game().state().play.rules, rebalanced);
-  EOS_REQUIRE((loaded.game().state().play.levels == std::array<std::uint8_t, 4>{0, 1, 2, 0}));
-  EOS_REQUIRE(loaded.game().playerSetups()[2].level == ComputerLevel::kHard);
+  EOS_REQUIRE((loaded.game().state().play.levels == std::array<std::uint8_t, 4>{0, 1, 3, 4}));
+  EOS_REQUIRE(loaded.game().playerSetups()[2].level == ComputerLevel::kAdvanced);
 
   EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
   EOS_REQUIRE(loaded.process(Command{NextQuarter{}}));
