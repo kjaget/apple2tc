@@ -1,0 +1,428 @@
+# P16: the art review fixes, done twice (Opus and Fable), for a comparison
+
+Status (2026-12-23): written at Kevin's request after the art review of the same day. Not started. Kevin asked for the fixes to be
+done once by Opus at effort xhigh and once by Fable at effort xhigh, and to compare the two results, for the modules and for the
+cargo-built stations.
+
+The review is in `decoded/eos/port/GRAPHICS.md`, section "Review of the pictures in the game (2026-12-23)": each finding with a
+recommended fix. This phase gives the same tasks, with the same words, to two arms. Each arm works on its own branch and never sees
+the other. A last task draws both results beside today's pictures. Kevin chooses; one more task takes the choice into the working
+branch.
+
+**This plan is for the coordinator and for review. Subagents do not read it.** The coordinator gives each subagent section 2, its own
+task section and the format sections its **Reads:** line names.
+
+Kevin's answers of 2026-12-23:
+
+* **The scale target** of section 3.4 is approximate: about 12 to 15 m for each cell, for the six pictures in orbit. "This is a game,
+  not hard scifi": a picture should be plausible, and a stretch for artistic reasons is no great matter. It goes against "much larger"
+  of 2026-12-22; the comparison shows today's pictures beside both arms, so "base" stays a choice.
+* **The Jupiter Explorer stays as it is:** an homage to Discovery.
+* **Colours** can be revised in a separate step, if needed. This phase is a first pass over the overall scale and the faults of the
+  review. It changes no colour of `style()` and leaves the review's finding "Colours that can be confused" alone.
+
+Still open, **when it starts.** The plan assumes: after P15 is closed, because the machine's limit is 3 subagents at once and P14 and
+P15 use it. Earlier only if Kevin stops the other run for the time.
+
+## 0. What shapes this phase
+
+* **All the art is code.** `art/round3/render.py` (1,383 lines) draws the 39 modules; `art/stations/render.py` (1,962 lines) draws the
+  ten stations and uses the modules' parts (`port`, `kit`, `lamps`, `cupola`, `dish`). So in each arm the module tasks come first.
+  `art/round1/render.py` is the renderer under both; no task changes it.
+* **Measured on 2026-12-23**, each in a scope: all modules 23 s and 1.5 GB; one station by name (four stages) 3.0 GB; all ten stations
+  61 s and 8.9 GB, which is over the usual 8G scope. `art/round3/render.py` with an OUTDIR fails in its last step (`sheet()` looks for
+  `round1/` beside OUTDIR), after it has written the sprites.
+* **Checks that exist.** `art/check_ports.py RAM art/round3/sprites` prints `324 sprites, 2376 edges, 0 bad` today. `art/pack.py`
+  records the cells each sprite draws on (alpha over .05 at 64 px), and the check `ui_module_art` compares them with the module's
+  footprint in the game.
+* **The generated pictures are in git** and weigh 28 MB for each version (`frontend/art/*.png`). The arms therefore commit code only.
+  Their pictures are made again from the code for the comparison, outside git. Only the chosen result is committed, once.
+* **Both arms can be compared only if they are equal in everything but the model:** the same base commit, the same task text, the same
+  checks, no word from one arm to the other.
+
+## 1. Tasks at a glance
+
+| Task | What | Model | Needs | Wave |
+| --- | --- | --- | --- | --- |
+| T1 | The comparison tool, the cell check, today's pictures as the base | sonnet | T0 | 1, alone |
+| T2, T3 | Modules: faces, dishes, state lights | A: opus, xhigh; B: fable, xhigh | T1 | 2 |
+| T4, T5 | Modules: the redraws (two labs, four cargo modules) | as above | T2, T3 | 3 |
+| T6, T7 | Stations: scale and shared parts | as above | T4, T5 | 4 |
+| T8, T9 | Stations: Catcher and Space Colony | as above | T6, T7 | 5 |
+| T10, T11 | Stations: the other six | as above | T8, T9 | 6 |
+| T12 | Both arms rendered, checked, built, and laid beside the base | sonnet | T10, T11 | 7, alone |
+| | **Stop: Kevin compares and chooses (section 3.5)** | | | |
+| T13 | The choice taken into the working branch, GRAPHICS.md | sonnet | Kevin's answer | 8 |
+
+The odd task of each pair is arm A, the even one arm B.
+
+Why these models. T2-T11 are the subject of the phase: Kevin asked on 2026-12-23 for Opus at xhigh and Fable at xhigh, so pass both the
+model and `effort: xhigh` in the Agent call (Fable costs more than the coordinator's own model; that is asked for too). T1 designs a
+small tool inside a fixed format, T12 runs fixed commands but must judge a failed build, T13 edits a document from reports: sonnet.
+
+For the coordinator:
+
+* **T0, yours.** Check that this plan and the review in `GRAPHICS.md` are committed on the working branch; if `git status` shows either
+  as changed, stop and ask. No other coordinator's wave may be running. Make `$WORK` = `/home/ubuntu/eos/p16-work` with `ram.sh` and
+  `suite.sh` copied from the last phase's work directory. `$WORK/ram.sh` must print 30 or more.
+* **Places** are in section 3.1. T1 runs in the base worktree: `git worktree add -b p16-base /home/ubuntu/eos/p16-wt/base HEAD`. After
+  T1, cherry-pick its commit onto the working branch, then make the arms from it:
+  `git worktree add -b p16-a /home/ubuntu/eos/p16-wt/a p16-base` and the same for `b`.
+* **An arm's tasks all run in the arm's worktree, one after the other, and commit on its branch.** No worktree for each task, no
+  cherry-pick, no merge into the working branch before T13. Call the prompt script with `--worktree /home/ubuntu/eos/p16-wt/a --branch
+  p16-a` (or `b`).
+* **Pair headings carry no model**, so the script prints `unknown`: take model and effort from the table above.
+* **Equal prompts.** Build both prompts of a pair from the same section. The facts file of a task holds three lines and nothing else:
+  the task number, `arm = a` (or `b`) and `$WORK/<arm>/t<n>`. Give the attribution line of the model that does the task. Pass nothing
+  from one arm to the other, and no hint of your own. Launch both tasks of a pair in one message.
+* **Checking a report.** The commit changes only the one `render.py` the task names. Run `check_ports.py` and `check_cells.py` yourself
+  after a module task (seconds). Do not judge the pictures and do not ask for a better one: Kevin compares what each arm made.
+* **When a task stops or fails.** Start it once more with the same prompt, after `git reset --hard` of the arm to its last good commit,
+  and note it in Run state. If it fails again, mark it failed for that arm and go on with the arm's next task: the comparison then shows
+  what is missing. A stop of one arm never holds the other arm back for more than its own wave.
+* **Memory.** At most 3 subagents at once; this plan never needs more than 2. Run `$WORK/ram.sh` before each wave. T12 runs alone: it
+  uses a 12G scope for the full station render.
+* **No suite in waves 1 to 7:** the working branch gets nothing but T1's two Python tools. After T13 run the suite once, as usual.
+* **The stop after T12.** End with the path of `$WORK/compare/index.html`, the two lines of numbers T12 reports, any task marked failed
+  or run twice, and the answer form of section 3.5.
+* **After T13:** remove the three worktrees. Keep the branches `p16-a` and `p16-b` until Kevin says they can go.
+
+## 2. Rules (given to every subagent)
+
+1. Work only in your worktree. Stage only the files your task names. Never use `git add -A`, `git add .` or `git commit -a`. Run
+   `git status --short` before committing. Commit messages: `eos art: <what> (P16 T<n>)`.
+2. Change only the file or files your task names, all under `decoded/eos/port/art/`. Never change `art/round1/render.py`, `art/pack.py`,
+   `art/pack_stations.py`, `art/check_ports.py` or any C++ file. If a finding cannot be fixed without one of these, leave the finding
+   and say so in your report.
+3. Every pixel comes from the code. Python 3 with numpy and Pillow, as the art tools use. No file from outside, no network, no image
+   model. A render gives the same bytes when run twice: any random number has a fixed seed.
+4. The style is settled (`GRAPHICS.md`, "Round 2 style" and "Round 3 changes"). Do not change `style()`, `LAMP`, the band colours, the
+   docking port or the sun at the upper left, unless your task names it.
+5. What must stay as it is. Modules: the keys and numbers in `MODULES`, the states, the 324 sprites and their names, the cells each
+   sprite draws on, the place of every docking port. Stations: the keys and classes in `STATIONS`, four stages each, 768 x 768 px, the
+   file names, and the `step()` order unless your task changes a stage.
+6. Memory: run every Python command inside `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 <command>`, one at a time.
+   Modules: `python3 art/round3/render.py` with no argument, from `$PORT` (23 s; with an OUTDIR it fails). Stations: one station for each
+   run, into your scratch directory: `python3 art/stations/render.py $WORK/art/stations <name>` (3 GB); `$WORK/art` is then an art
+   directory for `compare.py`. Never the station render without a name:
+   it needs 8.9 GB. A command that dies with no output has hit the cap: report it, never raise the cap.
+7. Look at what you draw. Read the PNG files with the Read tool, at 2x or more (cut and enlarge with Pillow into `$WORK`): a module at
+   128 px for each cell, then at 64 and 34 px, the sizes in the game, in every state and in two rotations; a station at 768 px, all four
+   stages. For each finding of your task, see that it is gone. Then look for new faults of the same kinds: a face (two round things side
+   by side, an eye over a row of lights), a thing that cannot work in a vacuum or in free fall, two viewpoints in one picture, a detail
+   that says the wrong size.
+8. Read only the files and sections in your **Reads:** line, the functions you change and the ones they call. Never read `docs/plans/`.
+   Another agent does the same task in another worktree. Do not look at its work: under `/home/ubuntu/eos/p16-wt/` read only your own
+   worktree and `base`; under `/home/ubuntu/eos/p16-work/` only your own directory and `base`; and no other `p16-` branch.
+9. Rendering rewrites pictures that are in git (`art/round3/modules.png`, `art/round3/station-*.png`, `art/stations/stations.png`,
+   `art/stations/stages.png`). Leave them changed in the worktree. Never stage a PNG file, unless you are T13.
+10. The "Fix:" text of a finding is a recommendation. Another way is fine when it removes the finding and the checks pass; say what you
+    did. Fix what your task lists and nothing else. Do not launch subagents. Do not build the program, unless you are T12 or T13.
+11. Stop and report instead of improvising when a named check fails for a reason outside your change, or when you would have to change a
+    file rule 2 forbids for more than one finding.
+12. Paths: `$ROOT` = your worktree root; `$PORT` = `$ROOT/decoded/eos/port`; `$WORK` = your scratch directory from the facts (never
+    committed); `RAM` = `/home/ubuntu/eos/p6-work/work/I00249dee.ram`; base pictures: section 3.1 where your task reads it. In your
+    report give one line for each finding (fixed as recommended, fixed another way and how, or left and why), the result line of each
+    check, the path of your before-and-after sheets, and the commit.
+
+## 3. Formats
+
+### 3.1 Places
+
+| What | Where |
+| --- | --- |
+| Base: today's code with the tools of T1, branch `p16-base` | `/home/ubuntu/eos/p16-wt/base` |
+| Base pictures (written by T1, never changed after) | `/home/ubuntu/eos/p16-wt/base/decoded/eos/port/art`, called `$BASE` |
+| Arm A, branch `p16-a`; arm B, branch `p16-b` | `/home/ubuntu/eos/p16-wt/a`, `/home/ubuntu/eos/p16-wt/b` |
+| Scratch of a task | `/home/ubuntu/eos/p16-work/<arm>/t<n>` (`base/t1`, `a/t2`, ...) |
+| The comparison (T12) | `/home/ubuntu/eos/p16-work/compare` |
+
+An "art directory" is a port's `art` directory after both renders: it holds `round3/sprites/*.png` (128 px for each cell, 324 files),
+`round3/small/*.png`, `round3/station-64px.png` and `stations/pictures/*.png` (40 files).
+
+### 3.2 `art/compare.py`
+
+`python3 art/compare.py --out DIR --label NAME=ARTDIR [--label NAME=ARTDIR ...] [--only modules|stations]`
+
+Two or three labels; the first is the reference. Each picture is laid on the game's background (14, 18, 30), with the label over its
+column. A picture missing in one art directory gives an empty place with "missing". It writes into DIR, the same bytes on each run:
+
+* `modules-<nn>.png`: pages at most 1,800 px wide. A block for each module in the order of its number, with its name; in the block a row
+  for each state; in the row, for each label, the unturned sprite at 128 px for each cell, and beside it the same at 64 px (the file in
+  `round3/small/`) and at 34 px (Lanczos from the 64 px file).
+* `rotations-<nn>.png`: for each module, its first state: the four rotations at 64 px for each cell (Lanczos), for each label.
+* `grid.png`: `round3/station-64px.png` of each label, side by side.
+* `station-<key>-<stage>.png`, 40 files, stage `25`, `50`, `75` or `100`: the labels' pictures side by side at 768 px.
+* `stations.png`: a row for each station: the complete picture of each label at 384 px.
+* `diff.tsv`: a header, then a row for each sprite and each station picture, sorted by name: `picture`, then for each label after the
+  first the mean absolute difference from the reference over all four channels, 0 to 255 with two decimals; `missing` if a file is.
+* `index.html`: every PNG above in this order under a heading, by relative path, at its own size.
+
+### 3.3 `art/check_cells.py`
+
+`python3 art/check_cells.py BASE_SPRITES SPRITES` compares two `round3/sprites` directories. For each `*-r[0-3].png` it finds the cells
+(128 px squares) that hold a pixel with alpha over 12 of 255. It prints `BAD <file> <what>` for a file that is missing, extra, of
+another size or with other cells, then `<n> sprites, <k> changed`, and exits 1 if k is not 0.
+
+### 3.4 The size the stations are drawn at
+
+The module grid is about 10 m for each cell: the Shuttle (37 m) is 3.8 cells long. In a station picture a cell is 64 px, as on the grid.
+
+* **The three Moon pictures and the Jupiter Explorer keep their scale:** about 10 m for each cell (the lander is 9 m).
+* **The six pictures in orbit** (Space Hospital, Dry Dock, Catcher, Materials Plant, Fabrication Plant, Space Colony) are drawn today
+  at 20 to 30 m for each cell. The target is about 12 to 15 m. The numbers below are a guide, not a rule: this is a game, not hard
+  science fiction (Kevin, 2026-12-23). A picture must be plausible. Where it has to stretch a little to look right, let it, and say
+  in your report where and why.
+
+| Thing | Today | Target, about |
+| --- | --- | --- |
+| A lit window (`decked()`: `hw`, `hh` are half sizes) | .034 x .048 cells | about .065 x .09 cells (4 x 6 px) |
+| Rows of windows, one deck apart (3.5 m) | .15 cells apart | .25 cells apart or more |
+| Rows of windows on one hull | up to 12 | about half of today's, in bands of at most two |
+| The scale tug, an 11 m craft (`tug()`) | .3 to .6 cells long | .75 to .9 cells long |
+| Craft in a hangar | 4 m pods | the same craft as the tug |
+| Tanks, silos, girders, nets, mast ends | some have windows | no windows: nobody lives there |
+
+The Space Hospital has its own windows, already near the target size: there only the rows change. After the change the Fabrication
+Plant's sphere reads as about 100 to 130 m and the hospital's rock as about 140 to 175 m.
+
+### 3.5 Kevin's answer after the comparison
+
+Written under **Answer:** in Run state, or in the start message of the next session:
+
+```
+modules:  a | b | base
+stations: a | b | base
+notes:    <anything to change or to record, in free text>
+```
+
+`base` keeps today's pictures for that set. `modules` chooses `art/round3/render.py`, `stations` chooses `art/stations/render.py`.
+
+## 4. Tasks
+
+### T1 (sonnet): the comparison tool, the cell check, today's pictures as the base
+
+**Reads:** sections 3.1, 3.2, 3.3; `$PORT/GRAPHICS.md` section "Tools"; `$PORT/art/pack.py` (how it finds a sprite's cells);
+`$PORT/art/check_ports.py` (as the model of a small check); the last 60 lines of `$PORT/art/round3/render.py` and of
+`$PORT/art/stations/render.py` (what the renders write and where).
+
+1. Render today's pictures in your worktree (it is the base): `python3 art/round3/render.py` in an 8G scope, then
+   `python3 art/stations/render.py` with no name in a scope of `MemoryMax=12G` (this once; you run alone). 324 sprites, 40 pictures.
+2. Write `art/check_cells.py` (section 3.3) and `art/compare.py` (section 3.2). numpy and Pillow only.
+3. Try them: `check_cells.py` of the base sprites against themselves prints `324 sprites, 0 changed`; against a copy in `$WORK` with one
+   sprite's corner cell cleared it prints one `BAD` line and exits 1. `compare.py` with the labels `base`, `x`, `y`, all three the base
+   art directory, into `$WORK/try`: every number in `diff.tsv` is `0.00`; a second run into `$WORK/try2` gives the same bytes
+   (`diff -r`). Look at one page of each kind with the Read tool: nothing cut off, the labels readable.
+4. `python3 art/check_ports.py RAM art/round3/sprites` prints `324 sprites, 2376 edges, 0 bad`.
+5. Add both tools to the section "Tools" of `$PORT/GRAPHICS.md`, two lines each.
+
+**Checks:** steps 3 and 4 as written; `diff.tsv` has 365 lines. **Commit:** `art/check_cells.py`, `art/compare.py`,
+`GRAPHICS.md`; `eos art: tools to compare two sets of pictures (P16 T1)`. Rule 9 holds: no PNG.
+
+### T2-T3: Modules: faces, dishes, state lights
+
+| Task | Arm |
+| --- | --- |
+| T2 | A |
+| T3 | B |
+
+**Reads:** section 3.1; `$PORT/GRAPHICS.md` sections "Round 2 style (still the base)", "Round 3 changes", and in "Review of the pictures
+in the game" the part "Modules", the findings "Faces", "Dishes read as three-bladed fans" and "State lights on things that cannot
+glow"; in `$PORT/art/round3/render.py`: `style`, `skin`, `cupola`, `lamps`, `dish`, `node`, `telescope`, `weather`, `logistics`,
+`life_a`, `materials`, and every function `grep` shows calling `node(`, `dish(` or `cupola(`.
+
+1. Look at the base sprites of the modules named in the three findings (`$BASE/round3/sprites`), so that you see each fault yourself.
+2. Faces: the two slanted panes of `node()`; the porthole over a row of panes on Logistics and Life A; the two pots of the Materials
+   Plant cargo module.
+3. Dishes: `dish()`, used by many modules and by the stations. It must still read as a dish at 64 px.
+4. State lights: the Space Telescope's opening and the Weather Center's lens stay dark; Research, Commerce and Inactive must still be
+   told apart at 64 px, by lights on the body.
+5. Render. Look as rule 7 says at every module whose picture changed; `node()` and `dish()` change many, so use step 6 to find them.
+6. `python3 art/compare.py --out $WORK/sheets --only modules --label base=$BASE --label new=$PORT/art`; `diff.tsv` lists what changed.
+   A module that changed and is in none of the three findings must have changed only through `node()`, `dish()` or `cupola()`.
+
+**Checks:** `check_ports.py RAM art/round3/sprites`: `324 sprites, 2376 edges, 0 bad`. `check_cells.py $BASE/round3/sprites
+art/round3/sprites`: `324 sprites, 0 changed`. No face left in any module, in any rotation (say which you looked at).
+**Commit:** `art/round3/render.py`; `eos art: module faces, dishes, state lights (P16 T<n>)`.
+
+### T4-T5: Modules: the redraws
+
+| Task | Arm |
+| --- | --- |
+| T4 | A |
+| T5 | B |
+
+**Reads:** section 3.1; `$PORT/GRAPHICS.md` sections "Round 2 style (still the base)", "Round 3 changes", and in "Review of the pictures
+in the game" the findings "Two pictures do not match the game's own text", "Some modules are icons, not hardware" and "Small windows";
+in `$PORT/art/round3/render.py`: `style`, `skin`, `kit`, `lamps`, `carrier`, `bed`, `forestry`, `computer`, `chemical`, `fabrication`,
+`mine`, `explorer`, and for the look of the settled set `command`, `life_b`, `resource_platform`.
+
+0. Before you change anything: render, and copy `art/round3/sprites` and `art/round3/small` to `$WORK/before/round3/`.
+1. Forestry Lab: equipment that studies Earth's forests from orbit, not trees in a box. It keeps its one cell, its port and the green
+   band, and must not be taken for the Resource Platform or the Weather Center at 64 px.
+2. Computer Lab: a laboratory for semiconductor research, not computer racks. Same cells, same ports, the yellow band.
+3. Chemical Lab: hardware of the size of the module, not three bottles in three colours.
+4. Cargo modules (the load inside `carrier()`; the crate itself stays): Fabrication Plant without the cog, Mine/Ore without the cone
+   drill. Each must still say what it is for.
+5. At 34 px the Fabrication Plant and Jupiter Explorer cargo modules turn to mud. Give each one large shape and one colour, and then lay
+   all eleven cargo modules side by side at 34 px: each can be told from the other ten.
+6. Render, look as rule 7 says, and run `python3 art/compare.py --out $WORK/sheets --only modules --label base=$BASE
+   --label before=$WORK/before --label new=$PORT/art`.
+
+**Checks:** `check_ports.py`: `324 sprites, 2376 edges, 0 bad`. `check_cells.py`: `324 sprites, 0 changed`. Only sprites of modules 11, 14, 18, 31, 35
+and 37 differ between `before` and `new`: check it with a second run of `compare.py` that has `before` as its first label.
+**Commit:** `art/round3/render.py`; `eos art: Forestry, Computer and Chemical Lab, cargo modules redrawn (P16 T<n>)`.
+
+### T6-T7: Stations: scale and shared parts
+
+| Task | Arm |
+| --- | --- |
+| T6 | A |
+| T7 | B |
+
+**Reads:** sections 3.1, 3.4; `$PORT/GRAPHICS.md` section "Cargo-built stations", and in "Review of the pictures in the game" the part
+"Scale of the cargo-built stations" and the findings "Hangars have floors", "Work lamps in the bare frames read as lit windows",
+"Plating goes on at random" and "Equipment patches are noise at this size"; in `$PORT/art/stations/render.py`: the head of the file up
+to and with `hangar()`, and in each station's function the calls of `decked(`, `tug(`, `hangar(`, `kit(` and `plates(` with `wins=`.
+
+1. Bring the six pictures in orbit to about the size of section 3.4: windows, rows, tugs, hangar craft, and no windows on tanks, silos and
+   mast ends. The Moon pictures and the Jupiter Explorer keep their scale. Later tasks of your arm replace the ship in the Dry Dock and
+   the land of the Space Colony: leave those two as they are.
+2. `hangar()`: no floor with craft standing on it and no lane lines; the craft are held at a port or in arms.
+3. `bare()`: the lamps in an unplated frame do not read as lit windows; the plates go on in courses with a ragged edge, not as a
+   checkerboard.
+4. The patches of `kit()` on large hulls (the Materials Plant's tower, the Fabrication Plant's neck) read as fittings, not as noise.
+5. Render each of the ten stations (rule 6), look at all four stages of the six (rule 7), and at the complete picture of the other four
+   to see that they did not change in size.
+6. `python3 art/compare.py --out $WORK/sheets --only stations --label base=$BASE --label new=$WORK/art`.
+
+**Checks:** all 40 pictures render, with the names of the base. A table in the report, a row for each of the six: rows of windows before
+and after, the tug's length in px before and after. No row of lit windows on a tank or a silo.
+**Commit:** `art/stations/render.py`; `eos art: the orbital stations at 12 to 15 m a cell, hangars, bare frames (P16 T<n>)`.
+
+### T8-T9: Stations: Catcher and Space Colony
+
+| Task | Arm |
+| --- | --- |
+| T8 | A |
+| T9 | B |
+
+**Reads:** sections 3.1, 3.4; `$PORT/GRAPHICS.md` section "Cargo-built stations", and in "Review of the pictures in the game" the
+findings "Catcher: the net is turned to us and the rest is not (Kevin)", "Catcher: the right power wing is the same at 50%, 75% and
+100% (Kevin)" and "Space Colony: the land faces us like a map"; in `$PORT/art/stations/render.py`: `step`, `by_stage`, `array`, `lift`,
+`girder`, `catcher`, `colony`, and `agriculture` of `$PORT/art/round3/render.py` for the look of crops under glass.
+
+1. Catcher: one viewpoint for the whole picture. The net keeps its open mouth.
+2. Catcher: the power wings change from stage to stage until they are complete, and are complete before 100%. Kevin named two ways: the
+   panels fill in bit by bit, or a bare truss at one stage and all panels at the next.
+3. Space Colony: no land laid out like a map on the face of the wheel. What is seen through the glass must be possible with the ground
+   on the inside of the outer rim, and must say about the size of section 3.4, not kilometres.
+4. Render both stations, all four stages; look as rule 7 says; then
+   `python3 art/compare.py --out $WORK/sheets --only stations --label base=$BASE --label new=$WORK/art`.
+
+**Checks:** both render at all four stages. Catcher: the pictures at 50% and at 75% differ in the area of the wings, and the pictures
+at 75% and 100% show the same wings. Say in one line each how the collar, the drum and the carrier now agree with the net, and what
+the colony's rim now shows. **Commit:** `art/stations/render.py`; `eos art: Catcher in one view, its wings by stage, the colony's rim
+(P16 T<n>)`.
+
+### T10-T11: Stations: the other six
+
+| Task | Arm |
+| --- | --- |
+| T10 | A |
+| T11 | B |
+
+**Reads:** sections 3.1, 3.4; `$PORT/GRAPHICS.md` section "Cargo-built stations", and in "Review of the pictures in the game" the part
+"Scale of the cargo-built stations" (the line on the Dry Dock) and the findings "Fuel Depot: fans on the Moon", "Fabrication Plant at
+25%: three hoops float under the dome", "Materials Plant tanks: odd shadows" and "Jupiter Explorer: the engine nozzles nearly
+vanish"; in `$PORT/art/stations/render.py`: `step`, `by_stage`, `girder`,
+`drydock`, `depot`, `materials`, `fabrication`, `explorer`, `hospital`.
+
+1. Dry Dock: the ship in the cradle is one the game says a Dry Dock builds: a Jupiter Explorer, or a module station with a Propulsion
+   Unit. It is about as large as the Explorer in the Explorer's own picture, and it grows with the stages as today's ship does.
+2. Fabrication Plant: at 25% nothing floats unjoined; the great door is one that could close a hull in space.
+3. Materials Plant: the three tanks read as round, with no arch-shaped shadow under the walkways.
+4. Fuel Depot: no fans.
+5. Jupiter Explorer: the engine nozzles can be seen against the background.
+6. Space Hospital: look at all four stages after your arm's earlier changes, and mend what no longer fits.
+7. Render the six, all four stages; look as rule 7 says; then
+   `python3 art/compare.py --out $WORK/sheets --only stations --label base=$BASE --label new=$WORK/art`.
+
+**Checks:** the six render at all four stages; the report says for each numbered step what the picture now shows.
+**Commit:** `art/stations/render.py`; `eos art: Dry Dock's ship, Fabrication and Materials Plant, Fuel Depot, Explorer (P16 T<n>)`.
+
+### T12 (sonnet): both arms rendered, checked, built, and laid beside the base
+
+**Reads:** sections 3.1, 3.2, 3.3; `$PORT/GRAPHICS.md` sections "In the game" and "Tools"; `$PORT/README.md` (how to build).
+
+You work in the base worktree, and you run commands in the worktrees `a` and `b` too; rule 8's ban on the other arm is not for you.
+You change no file that is in git. You run alone, so the station render with no name is allowed, in a scope of `MemoryMax=12G`.
+
+1. For each arm, in its `$PORT`: `git status --short` shows no changed `.py` file. Then `python3 art/round3/render.py`,
+   `python3 art/stations/render.py` (12G), `python3 art/pack.py`, `python3 art/pack_stations.py`; then
+   `python3 art/check_ports.py RAM art/round3/sprites` and `python3 art/check_cells.py $BASE/round3/sprites art/round3/sprites`.
+2. `python3 art/compare.py --out /home/ubuntu/eos/p16-work/compare --label base=$BASE --label A-opus=<a's art> --label B-fable=<b's art>`.
+3. The program, three times, in the base worktree. Configure once in an 8G scope: `cmake -G Ninja -B cmake-build-app
+   -DCMAKE_BUILD_TYPE=Debug -DFETCHCONTENT_SOURCE_DIR_SDL3=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`. Find the
+   target of the check with `ninja -C cmake-build-app -t targets all | grep ui_module_art`. Then for base, a and b in turn: copy that
+   tree's `frontend/art/*.png` and `frontend/art/*.inc` into the base worktree's `frontend/art/` (for base: `git checkout --
+   decoded/eos/port/frontend/art`); `ninja -j6 -C cmake-build-app eos-modern <the check's target>` in an 8G scope, never bare `ninja`;
+   run the check's program, which must print `ui_module_art passed`; copy `eos-modern` to
+   `/home/ubuntu/eos/p16-work/compare/eos-modern-base`, `-A-opus`, `-B-fable`. At the end restore `frontend/art` with the same
+   `git checkout`. The arms change only pictures, so one build tree serves all three.
+4. If the program does not build, report why and go on: the sheets are the result, the three programs an extra.
+5. From `diff.tsv`, for each arm: the number of sprites (of 324) and of station pictures (of 40) that differ from the base.
+
+**Checks:** for each arm `324 sprites, 2376 edges, 0 bad`, `324 sprites, 0 changed`, `ui_module_art passed`; if one fails, stop and
+report, with the `BAD` lines. The comparison holds `grid.png`, `stations.png`, 40 `station-*.png`, `diff.tsv` with 365 lines,
+`index.html`, and pages of modules and rotations. **Commit:** none.
+
+### T13 (sonnet): the choice taken into the working branch
+
+**Reads:** sections 3.1, 3.5; `$PORT/GRAPHICS.md` in full; `$PORT/README.md` (the lines on the pictures). The facts give Kevin's answer
+and, for each chosen arm, the lines of its reports that say which findings were fixed, fixed another way or left.
+
+1. If both lines of the answer say `base`, go to step 5.
+2. Take `art/round3/render.py` from the branch the answer names for `modules` (`git show p16-a:decoded/eos/port/art/round3/render.py`)
+   and `art/stations/render.py` from the one it names for `stations`; `base` leaves the file as it is.
+3. Render both (the stations in a 12G scope; ask the coordinator to let you run alone), `python3 art/pack.py`,
+   `python3 art/pack_stations.py`, `check_ports.py` (`324 sprites, 2376 edges, 0 bad`), `check_cells.py` against `$BASE` (`324 sprites,
+   0 changed`). Build the `ui` checks in `cmake-build-debug` (`-DEOS_BUILD_APP=OFF`, explicit targets, `-j6`, 8G scope) and run
+   `$PORT/checks/run-checks.sh cmake-build-debug ui`.
+4. If modules and stations come from different arms, the stations are now drawn with the other arm's parts. Run `compare.py --only
+   stations` with the stations' own arm as the reference and your pictures as the second label; list the pictures that differ and look
+   at each. One that looks wrong is a stop.
+5. `GRAPHICS.md`: the date of the status; in the review section, each finding marked `fixed (P16)` or `open`, and its first paragraph
+   brought up to date; a short part "Round 4 (P16)" on what changed and whose arm it came from; Kevin's notes under "Feedback so far";
+   in "Cargo-built stations" the sentence on small windows changed to the size of section 3.4, if the stations are not `base`.
+
+**Checks:** the three result lines of step 3; the `ui` checks pass. **Commit:** the two `render.py`, `frontend/art/*.png` and `*.inc`,
+`art/round3/modules.png`, `art/round3/station-64px.png`, `art/round3/station-44px.png`, `art/stations/stations.png`,
+`art/stations/stages.png`, `GRAPHICS.md`; `eos art: the review fixes, modules of <arm>, stations of <arm> (P16 T13)`. This task stages
+PNG files.
+
+## 5. Exit criteria
+
+1. `p16-a` and `p16-b` each hold five commits over `p16-base`, and each changes one `render.py` only. A missing one has its reason in
+   Run state.
+2. For each arm: `324 sprites, 2376 edges, 0 bad`; `324 sprites, 0 changed`; `ui_module_art passed`.
+3. `/home/ubuntu/eos/p16-work/compare/` holds the files of section 3.2 for three labels, and the three programs or the reason they are
+   missing.
+4. Kevin's answer is in Run state. The working branch holds what it names; the `ui` checks pass and the suite ends in `Success!`.
+5. Every finding of the review in `GRAPHICS.md` is marked fixed or open.
+6. Outside `decoded/eos/port/art/`, `decoded/eos/port/frontend/art/` (pictures and tables), `GRAPHICS.md` and this plan, nothing
+   changed. The worktrees are removed.
+
+## 6. Not in this phase
+
+* **Memory of the pictures** (all five images decoded at the start, 190 MB). It is a change in C++, the same for both arms, so it
+  compares nothing. A single small task later.
+* **Film likeness.** The Jupiter Explorer stays close to Discovery: an homage (Kevin, 2026-12-23). The Fabrication Plant loses most of
+  its likeness to the Death Star through the scale change.
+* **Colours.** The purple Fabrication band beside magenta Research lights, and the green light on the Fuel Depot's hub (the review's
+  finding "Colours that can be confused"). A separate step, if needed, after this first pass (Kevin, 2026-12-23).
+* **New screenshots of the game** for `GRAPHICS.md`: no tool for them is written down.
+* **Mixing single pictures of the two arms** (the Catcher of one, the rest of the other). The shared parts differ between the arms, so
+  it is more than a copy. If Kevin asks for it in his notes, it is a new task after T13.
+* **A blind comparison, a third model, other efforts.** Not asked for.
+* **UI skin, splash screen, backgrounds, encyclopedia pictures, icons:** still "not started" in `GRAPHICS.md`.
