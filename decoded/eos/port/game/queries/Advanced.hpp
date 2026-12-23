@@ -102,6 +102,7 @@ struct OreStage {
 
 // The player's first incomplete Space Colony at the planet, in slot order.
 struct OreColony {
+  eos::model::StationId station{}; // all ore of the planet goes to this one
   std::uint8_t ore{};
   std::uint8_t needed{};
   std::optional<unsigned> quartersLeft; // rounded up; empty when the chain passes nothing on

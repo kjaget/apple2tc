@@ -79,7 +79,7 @@ OreChain oreChain(const Game &game, std::size_t player, std::size_t planet) {
   }
 
   if (colony != nullptr) {
-    OreColony info{colony->ore_units, kColonyOre, std::nullopt};
+    OreColony info{colony->id, colony->ore_units, kColonyOre, std::nullopt};
     const std::size_t left = info.ore < kColonyOre ? kColonyOre - info.ore : 0;
     if (least != 0)
       info.quartersLeft = static_cast<unsigned>((left + least - 1) / least);

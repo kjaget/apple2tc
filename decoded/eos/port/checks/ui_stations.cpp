@@ -1049,5 +1049,49 @@ int main() {
     EOS_REQUIRE(f.headless.drawn("Ore 12 of 40. It collects ore while it is being built."));
     EOS_REQUIRE(f.headless.drawn("The colony gets 0 units per quarter."));
   }
+  // Two unfinished Space Colonies at one planet: the first in slot order gets the ore, the
+  // other says that it waits. A full one without its modules says so.
+  {
+    const std::string collects = "Ore 12 of 40. It collects ore while it is being built.";
+    const std::string another =
+        "Ore 0 of 40. Another Space Colony here gets all the ore until it is complete.";
+    const std::string gets = "The colony gets 0 units per quarter.";
+    Fixture f(0);
+    f.ui.tab = fe::Tab::Stations;
+    f.edit([](eos::state::GameState &state) {
+      auto &first = state.stations.front();
+      first.station_class = 0x0E;
+      first.complete = false;
+      first.ore_units = 12;
+      auto second = first;
+      second.id = eos::model::StationId(1);
+      second.name = "Second";
+      second.ore_units = 0;
+      state.stations.push_back(second);
+    });
+    const std::size_t second = f.game().state().stations.size() - 1;
+    EOS_REQUIRE(f.ui.station == 0);
+    EOS_REQUIRE(f.headless.drawn(collects) && f.headless.drawn(gets));
+    f.ui.station = second;
+    f.frames(2);
+    EOS_REQUIRE(f.headless.drawn(another));
+    EOS_REQUIRE(!f.headless.drawn(gets));
+    EOS_REQUIRE(!f.headless.drawn("No Space Colony is being built here: the ore is lost."));
+    f.edit([](eos::state::GameState &state) { state.stations.front().complete = true; });
+    f.ui.station = second;
+    f.frames(2);
+    EOS_REQUIRE(f.headless.drawn("Ore 0 of 40. It collects ore while it is being built."));
+    EOS_REQUIRE(f.headless.drawn(gets) && !f.headless.drawn(another));
+
+    f.edit([](eos::state::GameState &state) {
+      auto &station = state.stations.back();
+      station.ore_units = 52;
+      station.delivery_counters = {};
+    });
+    f.ui.station = second;
+    f.frames(2);
+    EOS_REQUIRE(f.headless.drawn("Ore 40 of 40. It still needs modules."));
+    EOS_REQUIRE(!f.headless.drawn(gets) && !f.headless.drawn("The colony has its 40 units."));
+  }
   return 0;
 }

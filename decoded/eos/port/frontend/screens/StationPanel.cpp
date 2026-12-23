@@ -40,14 +40,30 @@ std::string oreStations(std::uint8_t code, std::size_t count) {
 void drawOre(
     const game::Game &game,
     std::size_t player,
+    std::size_t station,
     const std::string &planetName,
     const q::ClassInfo &info) {
   if (!info.ore)
     return;
+  const auto chain = q::oreChain(game, player, info.location.planet);
   const std::string held = std::to_string(*info.ore);
+  // A Space Colony that needs modules only, or waits for another, gets no forecast below.
+  bool waits = false;
   if (info.classCode == 0x0E) {
-    if (!info.complete)
-      imgui::wrappedText("Ore " + held + " of 40. It collects ore while it is being built.");
+    if (!info.complete && chain.colony) {
+      // The state counts on past what a colony needs; the panel does not.
+      const auto needed = chain.colony->needed;
+      const std::string of = "Ore " + std::to_string(std::min(*info.ore, needed)) + " of " +
+          std::to_string(needed) + ". ";
+      const bool full = *info.ore >= needed;
+      const bool first = chain.colony->station == game.state().stations[station].id;
+      waits = full || !first;
+      imgui::wrappedText(
+          of +
+          (full        ? "It still needs modules."
+               : first ? "It collects ore while it is being built."
+                       : "Another Space Colony here gets all the ore until it is complete."));
+    }
   } else {
     imgui::text(
         info.classCode == 0x14       ? "Digs 1 unit of ore per quarter."
@@ -56,7 +72,6 @@ void drawOre(
     imgui::text("Last quarter: " + held);
   }
 
-  const auto chain = q::oreChain(game, player, info.location.planet);
   std::string stages;
   for (const auto &stage : chain.stages)
     stages += (stages.empty() ? "" : ", ") + std::to_string(stage.stations) + " " +
@@ -65,7 +80,7 @@ void drawOre(
   imgui::wrappedText("Ore chain at " + planetName + ": " + stages);
   if (!chain.colony) {
     imgui::wrappedText("No Space Colony is being built here: the ore is lost.");
-  } else {
+  } else if (!waits) {
     const auto &colony = *chain.colony;
     const std::string needed = std::to_string(colony.needed);
     std::string text = "The colony gets " + std::to_string(chain.perQuarter) +
@@ -322,7 +337,7 @@ void drawStationPanel(const game::Game &game, UiState &ui, Intents &out) {
       info->planetName);
   imgui::valueRow("Crew", std::to_string(info->crew));
   drawProgress(game, ui, *cls);
-  drawOre(game, ui.player, info->planetName, *cls);
+  drawOre(game, ui.player, ui.station, info->planetName, *cls);
   drawType(ui, out, *cls);
   drawDeliver(game, ui, out, *cls);
   drawCargoliner(game, ui, out, *cls);

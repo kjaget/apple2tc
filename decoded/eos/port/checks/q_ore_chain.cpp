@@ -1,5 +1,6 @@
 // The ore chain query against the settlement step it describes (P15 T2): 200 random fleets
-// of the five classes on two planets, complete and not.
+// of the five classes on two planets, complete and not. The colony it names is the one the step
+// fills.
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -97,10 +98,19 @@ int main() {
         ++lost;
         continue;
       }
+      EOS_REQUIRE(chain.colony->station == before->id);
       EOS_REQUIRE(chain.colony->ore == before->ore_units);
       auto after = state;
       runSupply(after);
-      EOS_REQUIRE(colonyAt(after, planet)->ore_units == before->ore_units + chain.perQuarter);
+      // Of the planet's unfinished colonies only the named one is filled.
+      for (std::size_t i = 0; i < state.stations.size(); ++i) {
+        const auto &station = state.stations[i];
+        if (station.station_class != 0x0E || station.complete ||
+            eos::model::raw(station.planet) != planet)
+          continue;
+        const auto added = station.id == chain.colony->station ? chain.perQuarter : 0;
+        EOS_REQUIRE(after.stations[i].ore_units == station.ore_units + added);
+      }
       EOS_REQUIRE(chain.colony->quartersLeft.has_value() == (chain.perQuarter != 0));
       if (!chain.colony->quartersLeft) {
         ++stalled;
