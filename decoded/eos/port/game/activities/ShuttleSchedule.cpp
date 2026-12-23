@@ -94,4 +94,14 @@ void scheduleShuttleFlights(eos::state::GameState &state) {
   addFlights(state, in(3), (quarter >> 3U) + 1);
 }
 
+void lookAtShuttleSchedule(eos::state::GameState &state) {
+  if (!state.play.rules.sameTime)
+    scheduleShuttleFlights(state);
+}
+
+void startShuttleQuarter(eos::state::GameState &state) {
+  if (state.play.shuttles && state.play.rules.sameTime)
+    scheduleShuttleFlights(state);
+}
+
 } // namespace eos::game::activities

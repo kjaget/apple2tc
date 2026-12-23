@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../../model/RecordTypes.hpp"
+#include "../../state/State.hpp"
 #include "../GameConstants.hpp"
 #include "../finance/Finance.hpp"
 
@@ -44,7 +45,29 @@ struct LoadMissionCommand {
   std::uint8_t player{};
   eos::model::Megacredits cost{};
   std::uint16_t stock{0};
+  bool own_space{}; // BalanceRules::sameTime: the load goes to VehicleState::loads
+  std::size_t free_tons{}; // with own_space: the player's, by freeTons
 };
+
+// The tons the player can still load on the flight: the slots that no one has taken. With
+// BalanceRules::sameTime the slots that no outside user took, less the player's own loads.
+[[nodiscard]] std::size_t freeTons(
+    const eos::state::GameState &state,
+    const eos::model::VehicleState &flight,
+    std::size_t player) noexcept;
+
+// The modules of the player on the flight, one entry for each.
+[[nodiscard]] std::vector<std::uint8_t> cargoOf(
+    const eos::model::VehicleState &flight,
+    std::size_t player);
+
+// The command that loads the module onto the flight for the player; flight and module are ones
+// that the state has.
+[[nodiscard]] LoadMissionCommand missionLoad(
+    const eos::state::GameState &state,
+    const eos::model::VehicleState &flight,
+    std::size_t player,
+    std::size_t module) noexcept;
 
 struct LoadMissionResult {
   finance::BankAccount account;
@@ -75,7 +98,7 @@ class ActivityService {
       std::uint8_t eta) const;
 
   // Loads `mass` tons into free cargo slots of the flight: the module in the first, a
-  // continuation ($28) in each further one.
+  // continuation ($28) in each further one. With own_space it notes the load instead.
   [[nodiscard]] LoadMissionResult load_mission(
       eos::model::VehicleState &flight,
       finance::BankAccount account,

@@ -1,5 +1,6 @@
 #include <limits>
 
+#include "../activities/Activities.hpp"
 #include "Settlement.hpp"
 
 namespace eos::game::settlement {
@@ -8,19 +9,18 @@ namespace {
 
 // $EE9A-$EF0E: the records at the head of the list, which is sorted by launch quarter,
 // whose quarter is the new one deliver their cargo and are removed. Each slot whose owner
-// is a player and that holds a module adds one ready module to that player.
+// is a player and that holds a module, and each load (BalanceRules::sameTime), adds one ready
+// module to that player.
 void deliverCargo(eos::state::GameState &state) {
   auto &missions = state.vehicles;
   auto it = missions.begin();
   for (; it != missions.end() && it->launch_quarter == state.quarter; ++it) {
-    for (std::size_t i = it->cargo.size(); i-- > 0;) {
-      const auto module = it->cargo[i];
-      const auto owner = it->cargo_owner[i];
-      if (owner >= state.players.size())
-        continue;
-      auto &stock = state.players[owner].ready_stock;
-      if (module < stock.size() && stock[module] != std::numeric_limits<std::uint16_t>::max())
-        ++stock[module];
+    for (std::size_t p = 0; p < state.players.size(); ++p) {
+      auto &stock = state.players[p].ready_stock;
+      for (const auto module : activities::cargoOf(*it, p)) {
+        if (module < stock.size() && stock[module] != std::numeric_limits<std::uint16_t>::max())
+          ++stock[module];
+      }
     }
   }
   missions.erase(missions.begin(), it);

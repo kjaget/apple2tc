@@ -202,6 +202,7 @@ void compare(const GameState &a, const GameState &b) {
     FIELD(pad_03);
     FIELD(cargo);
     FIELD(cargo_owner);
+    FIELD(loads);
   }
   if (a.probes.size() != b.probes.size())
     differ("probes.size");

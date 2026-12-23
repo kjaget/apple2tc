@@ -121,7 +121,8 @@ void drawShuttles(const game::Game &game, UiState &ui, Intents &out) {
   const ImGuiIO &io = ImGui::GetIO();
   imgui::beginPage("##shuttles");
 
-  // The first look of the quarter makes flights (activities.md R7). The command is applied
+  // The first look of the quarter makes flights (activities.md R7), unless all players move at
+  // the same time: then they are there since the quarter began. The command is applied
   // after the frame, so this frame still shows the list without them. A tab under a modal
   // has not been looked at yet.
   if (ui.modal == Modal::None && game.isPlayerTurn(ui.player) &&

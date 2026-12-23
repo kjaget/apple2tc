@@ -318,6 +318,16 @@ struct Station {
 // 20-byte shuttle mission record. Evidence: kb/notes/activities.md section 3 row
 // F450 (shuttle type, flight no., launch quarter, 8 cargo slots, owner) and section
 // 4 (cargo slot F44E+..., owner byte F45C+X = record offset 12 + slot).
+// A module that a player loaded onto a flight when all players move at the same time
+// (state::BalanceRules::sameTime).
+struct CargoLoad {
+  std::uint8_t player{};
+  std::uint8_t module{};
+  [[nodiscard]] bool operator==(const CargoLoad &other) const noexcept {
+    return player == other.player && module == other.module;
+  }
+};
+
 struct VehicleState {
   static constexpr std::size_t kCargoSlots = 8;
 
@@ -329,6 +339,9 @@ struct VehicleState {
   std::uint8_t pad_03{}; // +$03, no reference found
   std::array<std::uint8_t, kCargoSlots> cargo{}; // module per slot
   std::array<std::uint8_t, kCargoSlots> cargo_owner{}; // owner per slot
+  // With the rule the players' cargo is here, sorted by player, and the slots keep the outside
+  // users only: every player has the space of its own.
+  std::vector<CargoLoad> loads{};
 };
 
 // Probe record. Evidence: kb/notes/activities.md section 3 row F47C (owner, quarters

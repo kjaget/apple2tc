@@ -7,6 +7,7 @@
 #include "../model/PlayerType.hpp"
 #include "../state/Rebalanced.hpp"
 #include "GameConstants.hpp"
+#include "activities/ShuttleSchedule.hpp"
 #include "settlement/Settlement.hpp"
 
 namespace eos::game {
@@ -197,6 +198,7 @@ CommandCheck Game::setupGame(const SetupGame &command) {
   rerollLocationEntries(state);
   drawGrowthFactors(state);
   const bool settled = candidate.runInitialSettlement();
+  activities::startShuttleQuarter(state); // the first quarter's flights, if all move at once
   // After every other draw, so a game without an Expert is the same as before there were any.
   opponents::startExperts(state, state.random);
   if (!settled || eos::state::validate(state) != eos::state::StateError::kNone) {

@@ -12,6 +12,8 @@
 #include <vector>
 
 #include "../game/Controller.hpp"
+#include "../game/activities/Activities.hpp"
+#include "../game/activities/ShuttleSchedule.hpp"
 #include "../game/construction/Construction.hpp"
 #include "../game/events/Events.hpp"
 #include "../game/finance/LastQuarter.hpp"
@@ -100,6 +102,7 @@ void settle(GameState &state) {
   EOS_REQUIRE(
       eos::game::settlement::SettlementService{}.settleQuarter(state, scratch, state.random).ok());
   eos::game::events::quarterEndTopic(state, state.random);
+  eos::game::activities::startShuttleQuarter(state);
 }
 
 std::size_t bitsOf(unsigned mask) {
@@ -156,8 +159,7 @@ Counts builtOf(const GameState &state) {
 int loadedBy(const GameState &state) {
   int count = 0;
   for (const auto &flight : state.vehicles) {
-    for (std::size_t i = 0; i < flight.cargo.size(); ++i)
-      count += flight.cargo_owner[i] == kSlot && flight.cargo[i] < kModules ? 1 : 0;
+    count += static_cast<int>(eos::game::activities::cargoOf(flight, kSlot).size());
   }
   return count;
 }

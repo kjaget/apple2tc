@@ -139,6 +139,7 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
           "Technology levels get harder from D on and end at Z 99.\n"
           "Upkeep and prices can fall as well as rise.\n"
           "All players move at the same time: ads take effect at the end of the quarter.\n"
+          "Every player has the whole cargo space of a shuttle flight.\n"
           "Mars Rescue lasts 16 quarters.");
   }
   ImGui::EndChild();

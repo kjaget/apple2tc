@@ -2,6 +2,7 @@
 
 #include "../data/generated/records.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
@@ -49,6 +50,28 @@ void decode_player_fields(const std::array<std::uint8_t, 414> &bytes, eos::model
   words(0x140 - 0x1A, player.research_count_prev);
   words(0x168 - 0x1A, player.enhancements);
   words(0x190 - 0x1A, player.breakthroughs);
+}
+
+// The loads are sorted by player, and no player's pass the space that outside users left.
+bool loadsValid(const GameState &state, const eos::model::VehicleState &vehicle) noexcept {
+  const std::size_t slots = std::min<std::size_t>(
+      state.vehicle_definitions[vehicle.definition.value()].cargo_slots, vehicle.cargo.size());
+  const auto free = static_cast<std::size_t>(
+      std::count(vehicle.cargo.begin(), vehicle.cargo.begin() + slots, std::uint8_t{0x64}));
+  std::size_t tons = 0;
+  std::size_t player = 0;
+  for (const auto &load : vehicle.loads) {
+    if (load.player < player || load.player >= state.players.size() ||
+        load.module >= state.module_definitions.size())
+      return false;
+    if (load.player != player)
+      tons = 0;
+    player = load.player;
+    tons += state.module_definitions[load.module].mass;
+    if (tons > free)
+      return false;
+  }
+  return true;
 }
 
 }  // namespace
@@ -119,6 +142,9 @@ StateError validate(const GameState &state) noexcept {
     }
     if (vehicle.type >= state.vehicle_definitions.size()) {
       return StateError::kInvalidPrerequisite;
+    }
+    if (!loadsValid(state, vehicle)) {
+      return StateError::kInvalidEncoding;
     }
   }
   for (const auto &probe : state.probes) {

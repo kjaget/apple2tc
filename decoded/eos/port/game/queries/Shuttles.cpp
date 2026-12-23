@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "../GameConstants.hpp"
+#include "../activities/Activities.hpp"
 
 namespace eos::game::queries {
 
@@ -24,12 +25,14 @@ std::vector<Flight> flights(const Game &game, std::size_t player) {
     flight.flight = vehicle.flight_number;
     flight.launchDate = dateOf(vehicle.launch_quarter);
     for (std::size_t slot = 0; slot < slots; ++slot) {
-      if (vehicle.cargo[slot] == constants::kFreeRecord) {
-        ++flight.freeTons;
-      } else if (vehicle.cargo_owner[slot] == player) {
+      if (vehicle.cargo[slot] != constants::kFreeRecord && vehicle.cargo_owner[slot] == player)
         ++flight.ownCargo;
-      }
     }
+    for (const auto &load : vehicle.loads) {
+      if (load.player == player && load.module < state.module_definitions.size())
+        flight.ownCargo += state.module_definitions[load.module].mass;
+    }
+    flight.freeTons = activities::freeTons(state, vehicle, player);
     flight.loadable = state.play.shuttles && vehicle.launch_quarter > state.quarter;
     result.push_back(std::move(flight));
   }

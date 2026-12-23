@@ -17,9 +17,9 @@ struct Flight {
   std::string vehicleName;
   std::uint8_t flight{};
   Date launchDate;
-  // Cargo slots still free (byte $64), within the vehicle's slot count.
+  // Tons the asking player can still load (activities::freeTons).
   std::size_t freeTons{};
-  // Slots loaded by the asking player (owner byte = player, not free).
+  // Tons loaded by the asking player.
   std::size_t ownCargo{};
   // Shuttles rule on and the launch quarter not yet reached: the same test
   // kLoadMission applies.

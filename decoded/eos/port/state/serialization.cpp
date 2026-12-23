@@ -406,6 +406,11 @@ void write_state(Writer &writer, const GameState &state) {
     writer.u8(vehicle.pad_03);
     writer.bytes(vehicle.cargo);
     writer.bytes(vehicle.cargo_owner);
+    writer.u32(static_cast<std::uint32_t>(vehicle.loads.size()));
+    for (const auto &load : vehicle.loads) {
+      writer.u8(load.player);
+      writer.u8(load.module);
+    }
   }
   writer.u32(static_cast<std::uint32_t>(state.probes.size()));
   for (const auto &probe : state.probes) {
@@ -541,6 +546,13 @@ StateError read_state(Reader &reader, GameState &state) {
     EOS_READ(reader.u8(vehicle.pad_03));
     EOS_READ(reader.bytes(vehicle.cargo));
     EOS_READ(reader.bytes(vehicle.cargo_owner));
+    std::size_t loads{};
+    EOS_READ(reader.count(loads));
+    vehicle.loads.resize(loads);
+    for (auto &load : vehicle.loads) {
+      EOS_READ(reader.u8(load.player));
+      EOS_READ(reader.u8(load.module));
+    }
   }
   EOS_READ(reader.count(count));
   state.probes.resize(count);

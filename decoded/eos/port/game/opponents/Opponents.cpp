@@ -135,18 +135,17 @@ void placeNext(Player &owner, Station &station, const eos::data::PlanModule &par
 }
 
 // The flight of the quarter with the least free space that still takes `mass` tons.
-eos::model::VehicleState *
-tightestFlight(eos::state::GameState &state, std::uint8_t quarter, std::size_t mass) {
+eos::model::VehicleState *tightestFlight(
+    eos::state::GameState &state,
+    std::uint8_t quarter,
+    std::size_t player,
+    std::size_t mass) {
   eos::model::VehicleState *best = nullptr;
   std::size_t bestFree = 0;
   for (auto &flight : state.vehicles) {
-    const std::size_t type = flight.definition.value();
-    if (flight.launch_quarter != quarter || type >= state.vehicle_definitions.size())
+    if (flight.launch_quarter != quarter)
       continue;
-    const std::size_t slots =
-        std::min<std::size_t>(state.vehicle_definitions[type].cargo_slots, flight.cargo.size());
-    const auto free = static_cast<std::size_t>(
-        std::count(flight.cargo.begin(), flight.cargo.begin() + slots, activities::kFreeRecord));
+    const auto free = activities::freeTons(state, flight, player);
     if (free >= mass && (best == nullptr || free < bestFree)) {
       best = &flight;
       bestFree = free;
@@ -162,22 +161,17 @@ void loadPlan(eos::state::GameState &state, std::size_t player, const Station &s
   // The computer's one look at the schedule in its turn: it adds its own flights, as each
   // person's first look in a quarter does (activities.md R7). Runs at most once in a turn; a
   // computer with nothing left to build does not get here and makes no flights.
-  activities::scheduleShuttleFlights(state);
+  activities::lookAtShuttleSchedule(state);
   const auto next = static_cast<std::uint8_t>(state.quarter + 1U);
   const auto &plan = eos::data::kComputerPlans[station.computer_plan];
   auto &owner = state.players[player];
   for (std::size_t entry = station.computer_build_step / 2U; entry < plan.count; ++entry) {
     const auto module = eos::data::kComputerPlanModules[plan.first + entry].module;
     const auto &definition = state.module_definitions[module];
-    auto *flight = tightestFlight(state, next, definition.mass);
+    auto *flight = tightestFlight(state, next, player, definition.mass);
     if (flight == nullptr)
       break;
-    activities::LoadMissionCommand request;
-    request.cargo_slots = state.vehicle_definitions[flight->definition.value()].cargo_slots;
-    request.module = module;
-    request.mass = definition.mass;
-    request.player = static_cast<std::uint8_t>(player);
-    request.cost = definition.purchase_price;
+    const auto request = activities::missionLoad(state, *flight, player, module);
     const auto result =
         activities::ActivityService{}.load_mission(*flight, commands::account(owner), request);
     if (!result)

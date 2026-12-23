@@ -7,6 +7,7 @@
 
 #include "../data/generated/computer_plans.hpp"
 #include "../game/activities/Activities.hpp"
+#include "../game/activities/ShuttleSchedule.hpp"
 #include "../game/commands/Common.hpp"
 #include "../game/events/Events.hpp"
 #include "../game/finance/LastQuarter.hpp"
@@ -293,6 +294,7 @@ state::GameState newGame(
   settlement::SettlementScratch scratch;
   (void)settlement::SettlementService{}.settleQuarter(state, scratch, source);
   game::events::quarterEndTopic(state, source);
+  game::activities::startShuttleQuarter(state); // as Setup
   withLimit(state, game::opponents::ComputerLevel::kExpert, setup.quarters, [&] {
     game::opponents::startExperts(state, source);
   });
@@ -584,6 +586,7 @@ void nextQuarter(
     }
   }
   game::events::quarterEndTopic(state, rng);
+  game::activities::startShuttleQuarter(state); // as Game::nextQuarter
 }
 
 } // namespace eos::balance

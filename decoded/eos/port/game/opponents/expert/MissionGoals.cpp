@@ -9,6 +9,7 @@
 #include <numeric>
 #include <stdexcept>
 
+#include "../../activities/Activities.hpp"
 #include "../../finance/LastQuarter.hpp"
 #include "../Opponents.hpp"
 #include "Strategist.hpp"
@@ -151,9 +152,9 @@ std::vector<std::array<int, kModules>> Strategist::missingCargo(
   for (const auto &flight : state.vehicles) {
     if (!loaded || !state.play.shuttles || flight.launch_quarter <= state.quarter)
       continue;
-    for (std::size_t i = 0; i < flight.cargo.size(); ++i) {
-      if (flight.cargo_owner[i] == player_ && flight.cargo[i] < kModules)
-        ++aboard[flight.cargo[i]];
+    for (const auto module : game::activities::cargoOf(flight, player_)) {
+      if (module < kModules)
+        ++aboard[module];
     }
   }
   std::vector<std::array<int, kModules>> missing(targets_.size());

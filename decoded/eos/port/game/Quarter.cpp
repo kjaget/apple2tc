@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "Game.hpp"
+#include "activities/ShuttleSchedule.hpp"
 #include "events/Events.hpp"
 #include "opponents/Opponents.hpp"
 #include "scoring/Scoring.hpp"
@@ -54,6 +55,7 @@ CommandCheck Game::nextQuarter() {
   candidate.phase_ = Phase::kSettlement;
   if (!candidate.runSettlement())
     return unavailable;
+  activities::startShuttleQuarter(candidate.state_);
   std::array<scoring::Score, 4> scores{};
   std::uint32_t best = 0;
   for (std::size_t p = 0; p < 4; ++p) {

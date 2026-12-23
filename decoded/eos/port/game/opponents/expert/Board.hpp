@@ -86,8 +86,9 @@ public:
   bool provide(std::size_t player, const std::vector<std::size_t> &modules);
   // Loads the module onto the flight, by its index in state().vehicles.
   bool load(std::size_t player, std::size_t flight, std::size_t module);
-  // The free tons on the flights of the board's quarter that have room for so heavy a module.
-  [[nodiscard]] int freeTons(int mass = 1) const;
+  // The player's free tons on the flights of the board's quarter that have room for so heavy a
+  // module.
+  [[nodiscard]] int freeTons(std::size_t player, int mass = 1) const;
 
   // Call after the last placement or use change of a turn: sets the station classes and the
   // module counts, as the game does after every command.
@@ -137,7 +138,6 @@ private:
   [[nodiscard]] std::optional<std::vector<Berth>> berthsFor(
       std::size_t player,
       const std::vector<std::size_t> &modules) const;
-  [[nodiscard]] int freeTonsOf(const model::VehicleState &flight) const;
   void record(game::Command command) {
     if (log_ != nullptr)
       log_->push_back(std::move(command));

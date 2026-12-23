@@ -24,7 +24,7 @@ void Board::startTurn() {
 }
 
 void Board::openShuttles(std::size_t player) {
-  game::activities::scheduleShuttleFlights(state_);
+  game::activities::lookAtShuttleSchedule(state_);
   // As the command does it; a computer's type stays.
   auto &type = state_.players[player].type;
   if (type == model::PlayerType::kHuman)
@@ -39,26 +39,19 @@ void Board::unloadShuttles(std::size_t player) {
   for (const auto &flight : state_.vehicles) {
     if (flight.launch_quarter != state_.quarter)
       continue;
-    for (std::size_t i = 0; i < flight.cargo.size(); ++i) {
-      if (flight.cargo_owner[i] == player && flight.cargo[i] < stock.size())
-        ++stock[flight.cargo[i]];
+    for (const auto module : game::activities::cargoOf(flight, player)) {
+      if (module < stock.size())
+        ++stock[module];
     }
   }
 }
 
-int Board::freeTonsOf(const model::VehicleState &flight) const {
-  const auto slots = std::min<std::size_t>(
-      state_.vehicle_definitions[flight.definition.value()].cargo_slots, flight.cargo.size());
-  return static_cast<int>(std::count(
-      flight.cargo.begin(),
-      flight.cargo.begin() + static_cast<std::ptrdiff_t>(slots),
-      game::constants::kFreeRecord));
-}
-
-int Board::freeTons(int mass) const {
+int Board::freeTons(std::size_t player, int mass) const {
   int tons = 0;
   for (const auto &flight : state_.vehicles) {
-    const int free = flight.launch_quarter == state_.quarter ? freeTonsOf(flight) : 0;
+    const int free = flight.launch_quarter == state_.quarter
+        ? static_cast<int>(game::activities::freeTons(state_, flight, player))
+        : 0;
     tons += free >= mass ? free / mass * mass : 0;
   }
   return tons;
@@ -93,7 +86,8 @@ std::optional<std::vector<Board::Berth>> Board::berthsFor(
   std::vector<std::pair<std::size_t, int>> room;
   for (std::size_t f = 0; f < state_.vehicles.size(); ++f) {
     if (state_.vehicles[f].launch_quarter == state_.quarter)
-      room.emplace_back(f, freeTonsOf(state_.vehicles[f]));
+      room.emplace_back(
+          f, static_cast<int>(game::activities::freeTons(state_, state_.vehicles[f], player)));
   }
   for (auto &berth : berths) {
     auto best = room.end();
@@ -137,14 +131,8 @@ bool Board::load(std::size_t player, std::size_t flight, std::size_t module) {
   if (flight >= state_.vehicles.size() || !technologyReached(player, module))
     return false;
   auto &owner = state_.players[player];
-  const auto &definition = state_.module_definitions[module];
   auto &carrier = state_.vehicles[flight];
-  game::activities::LoadMissionCommand request;
-  request.cargo_slots = state_.vehicle_definitions[carrier.definition.value()].cargo_slots;
-  request.module = static_cast<std::uint8_t>(module);
-  request.mass = definition.mass;
-  request.player = static_cast<std::uint8_t>(player);
-  request.cost = definition.purchase_price;
+  const auto request = game::activities::missionLoad(state_, carrier, player, module);
   const auto result = game::activities::ActivityService{}.load_mission(
       carrier, game::commands::account(owner), request);
   if (!result)

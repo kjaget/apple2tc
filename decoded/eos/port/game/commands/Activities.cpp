@@ -123,7 +123,7 @@ CommandCheck Game::openShuttles(const OpenShuttles &command) {
     if (!state.play.shuttles || state.players[command.player].type != PlayerType::kHuman)
       return refused();
     state.players[command.player].type = PlayerType::kHumanOpenedShuttles;
-    activities::scheduleShuttleFlights(state);
+    activities::lookAtShuttleSchedule(state);
     return CommandCheck{};
   });
 }
@@ -137,14 +137,8 @@ CommandCheck Game::loadShuttle(const LoadShuttle &command) {
     if (!flightsValid(state) || state.vehicles[command.flight].launch_quarter <= state.quarter)
       return refused();
     auto &flight = state.vehicles[command.flight];
-    const auto &definition = state.module_definitions[command.module];
     auto &player = state.players[command.player];
-    activities::LoadMissionCommand request;
-    request.cargo_slots = state.vehicle_definitions[flight.definition.value()].cargo_slots;
-    request.module = static_cast<std::uint8_t>(command.module);
-    request.mass = definition.mass;
-    request.player = static_cast<std::uint8_t>(command.player);
-    request.cost = definition.purchase_price;
+    const auto request = activities::missionLoad(state, flight, command.player, command.module);
     const auto result =
         activities::ActivityService{}.load_mission(flight, account(player), request);
     if (!result)

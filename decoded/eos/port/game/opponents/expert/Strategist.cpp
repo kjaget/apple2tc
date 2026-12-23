@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "../../activities/Activities.hpp"
 #include "../../finance/LastQuarter.hpp"
 #include "../../settlement/Settlement.hpp"
 #include "../Opponents.hpp"
@@ -1333,8 +1334,8 @@ void Strategist::startWaiting(Board &board) {
     for (const auto &flight : board.state().vehicles) {
       if (flight.launch_quarter <= board.state().quarter)
         continue;
-      for (std::size_t i = 0; i < flight.cargo.size(); ++i)
-        later += flight.cargo_owner[i] == player_ && flight.cargo[i] == kCommand ? 1 : 0;
+      for (const auto module : game::activities::cargoOf(flight, player_))
+        later += module == kCommand ? 1 : 0;
     }
   }
   while (waiting_.size() > later) {
@@ -1792,7 +1793,7 @@ double Strategist::invest(
     // The room on the flights for modules of 1 to 4 tons.
     std::array<double, 5> tons{};
     for (std::size_t mass = 1; mass < tons.size() && board.loading(); ++mass)
-      tons[mass] = std::max(board.freeTons(static_cast<int>(mass)), 1);
+      tons[mass] = std::max(board.freeTons(player_, static_cast<int>(mass)), 1);
     for (auto &c : candidates) {
       const std::size_t mass = state.module_definitions[c.id < kModules ? c.id : c.module].mass;
       const double shipped = board.loading() && c.tons > 0

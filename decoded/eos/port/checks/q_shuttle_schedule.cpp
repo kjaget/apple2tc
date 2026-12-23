@@ -250,9 +250,117 @@ void check_later_quarters() {
   std::cout << "quarter " << int(state.quarter) << ": " << flights.size() << " flights\n";
 }
 
+// Four persons of a Rebalanced game, in which all move at the same time.
+SetupGame makeSameTime(std::uint16_t seed) {
+  auto setup = makeSetup(true, seed);
+  setup.players[2].kind = PlayerKind::kHuman;
+  setup.players[3] = {"Dee", PlayerKind::kHuman, {}};
+  setup.rebalanced = true;
+  return setup;
+}
+
+eos::state::GameState loadedState(const Controller &controller) {
+  eos::state::GameState state;
+  EOS_REQUIRE(static_cast<bool>(eos::state::load(state, controller.save().blob)));
+  return state;
+}
+
+// The player loads the module onto the flight until the game refuses; how many loads it took.
+std::size_t
+fill(Controller &controller, std::size_t player, std::size_t flight, std::size_t module) {
+  std::size_t loads = 0;
+  while (controller.process(Command{eos::game::LoadShuttle{player, flight, module}}))
+    ++loads;
+  return loads;
+}
+
+// Every player has the whole cargo space of a flight, less what an outside user took.
+void check_own_space() {
+  namespace queries = eos::game::queries;
+  Controller controller;
+  EOS_REQUIRE(controller.process(Command{makeSameTime(3)}));
+  const auto &state = controller.game().state();
+  EOS_REQUIRE(state.quarter == 1 && state.vehicles.size() == 8);
+
+  // A look marks itself and changes nothing else: no flight, no random number.
+  for (std::size_t p = 0; p < 4; ++p) {
+    auto expected = loadedState(controller);
+    expected.players[p].type = PlayerType::kHumanOpenedShuttles;
+    open(controller, p);
+    const auto blob = eos::state::save(expected);
+    EOS_REQUIRE(static_cast<bool>(blob) && controller.save().blob == blob.blob);
+  }
+
+  // The cheapest module of one ton that needs no technology: all four fill the first flight.
+  std::size_t kModule = state.module_definitions.size();
+  for (std::size_t m = 0; m < state.module_definitions.size(); ++m) {
+    const auto &module = state.module_definitions[m];
+    if (module.mass == 1 && module.prerequisite_technology == 0xFF &&
+        (kModule == state.module_definitions.size() ||
+         module.purchase_price.ticks() < state.module_definitions[kModule].purchase_price.ticks()))
+      kModule = m;
+  }
+  EOS_REQUIRE(kModule < state.module_definitions.size());
+  const auto space = queries::flights(controller.game(), 0).front().freeTons;
+  EOS_REQUIRE(space == state.vehicle_definitions[state.vehicles[0].type].cargo_slots);
+  const auto before = controller.save().blob;
+  for (std::size_t p = 0; p < 4; ++p) {
+    EOS_REQUIRE(queries::flights(controller.game(), p).front().freeTons == space);
+    EOS_REQUIRE(fill(controller, p, 0, kModule) == space);
+    const auto flight = queries::flights(controller.game(), p).front();
+    EOS_REQUIRE(flight.freeTons == 0 && flight.ownCargo == space);
+  }
+  EOS_REQUIRE(state.vehicles[0].loads.size() == 4 * space);
+
+  // Saved before and after the loads the game plays on the same.
+  Controller early, late;
+  EOS_REQUIRE(static_cast<bool>(early.load(before)));
+  EOS_REQUIRE(static_cast<bool>(late.load(controller.save().blob)));
+  EOS_REQUIRE(late.save().blob == controller.save().blob);
+  for (std::size_t p = 0; p < 4; ++p)
+    EOS_REQUIRE(fill(early, p, 0, kModule) == space);
+  EOS_REQUIRE(early.save().blob == controller.save().blob);
+
+  // No state holds more for a player than the free tons.
+  auto over = loadedState(controller);
+  over.vehicles[0].loads.push_back({3, static_cast<std::uint8_t>(kModule)});
+  EOS_REQUIRE(eos::state::validate(over) != eos::state::StateError::kNone);
+
+  for (auto *game : {&controller, &late})
+    EOS_REQUIRE(game->process(Command{NextQuarter{}}));
+  EOS_REQUIRE(late.save().blob == controller.save().blob);
+  for (std::size_t p = 0; p < 4; ++p)
+    EOS_REQUIRE(state.players[p].ready_stock[kModule] == space);
+  // The new quarter's flights were made with it.
+  EOS_REQUIRE(std::any_of(state.vehicles.begin(), state.vehicles.end(), [&](const auto &flight) {
+    return flight.launch_quarter == state.quarter + 3;
+  }));
+
+  // A flight that an outside user took has as much room for everybody.
+  std::size_t taken = 0;
+  for (unsigned quarter = 0; quarter < 6 && taken == 0; ++quarter) {
+    for (const auto &flight : queries::flights(controller.game(), 0)) {
+      if (!flight.loadable || state.vehicles[flight.index].cargo_owner[0] < 5)
+        continue;
+      for (std::size_t p = 0; p < 4; ++p) {
+        const auto seen = queries::flights(controller.game(), p)[flight.index];
+        EOS_REQUIRE(seen.freeTons == flight.freeTons && seen.ownCargo == 0);
+        EOS_REQUIRE(
+            seen.freeTons <
+            state.vehicle_definitions[state.vehicles[flight.index].type].cargo_slots);
+      }
+      ++taken;
+    }
+    if (taken == 0)
+      EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+  }
+  EOS_REQUIRE(taken != 0);
+}
+
 } // namespace
 
 int main() {
+  check_own_space();
   check_fixture();
   check_command();
   check_seed();

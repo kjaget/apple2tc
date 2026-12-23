@@ -29,8 +29,10 @@ struct Fixture {
   std::size_t accepted = 0;
 
   // Mission 0 with the Shuttles rule on, slots 1 and 3 Human, slot 2 Computer.
-  Fixture() {
+  explicit Fixture(bool rebalanced = false) {
     fe::openNewGame(ui);
+    // The original's rule: the first look makes flights.
+    ui.setup.rebalanced = rebalanced;
     ui.setup.seed = 0;
     fe::setMission(ui, 0);
     ui.setup.shuttles = true;
@@ -139,6 +141,21 @@ int main() {
     EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
     f.frames(20);
     f.openedOnce(3, count);
+  }
+
+  // Rebalanced: the flights are there since the quarter began, and a look only marks itself.
+  {
+    Fixture f(true);
+    const std::size_t count = f.flightCount();
+    EOS_REQUIRE(count == 8 && f.sent == 0);
+    auto before = f.game().state();
+    f.click("Shuttles");
+    f.nothingNew(1, count);
+    before.players[0].type = eos::model::PlayerType::kHumanOpenedShuttles;
+    const auto expected = eos::state::save(before);
+    const auto saved = f.session.save();
+    EOS_REQUIRE(static_cast<bool>(expected) && static_cast<bool>(saved));
+    EOS_REQUIRE(saved.blob == expected.blob);
   }
 
   // The Station Builder's module stays chosen while Balance and Shuttles are drawn.

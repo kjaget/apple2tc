@@ -11,6 +11,7 @@
 #include "../data/generated/computer_plans.hpp"
 #include "../game/Controller.hpp"
 #include "../game/activities/Activities.hpp"
+#include "../game/activities/ShuttleSchedule.hpp"
 #include "../game/events/Events.hpp"
 #include "../game/opponents/Opponents.hpp"
 #include "../game/settlement/Settlement.hpp"
@@ -62,6 +63,7 @@ void settle(eos::state::GameState &state) {
   EOS_REQUIRE(
       eos::game::settlement::SettlementService{}.settleQuarter(state, scratch, state.random).ok());
   eos::game::events::quarterEndTopic(state, state.random);
+  eos::game::activities::startShuttleQuarter(state);
 }
 
 std::size_t occupied(const eos::state::GameState &state, std::size_t player, std::size_t module) {
@@ -109,15 +111,12 @@ void requireLoaded(const eos::state::GameState &state, std::size_t player, Total
     if (flight.launch_quarter != state.quarter + 1U)
       continue;
     const auto slots = state.vehicle_definitions[flight.definition.value()].cargo_slots;
-    std::size_t free = 0;
-    for (std::size_t i = 0; i < slots; ++i) {
-      free += flight.cargo[i] == eos::game::activities::kFreeRecord ? 1 : 0;
-      if (flight.cargo_owner[i] == player && flight.cargo[i] < kModules) {
-        ++loaded[flight.cargo[i]];
-        ++count;
-      }
+    EOS_REQUIRE(slots <= flight.cargo.size());
+    for (const auto module : eos::game::activities::cargoOf(flight, player)) {
+      ++loaded[module];
+      ++count;
     }
-    mostFree = std::max(mostFree, free);
+    mostFree = std::max(mostFree, eos::game::activities::freeTons(state, flight, player));
   }
   const auto &plan = eos::data::kComputerPlans[station->computer_plan];
   std::size_t entry = station->computer_build_step / 2U;
@@ -166,8 +165,7 @@ void play(std::uint16_t seed, bool rule, Totals &totals) {
       }
       if (rule) {
         requireLoaded(state, p, totals); // it loads, so it has looked at the schedule
-        EOS_REQUIRE(
-            state.vehicles.size() > flights || flights >= eos::game::activities::kMissionCapacity);
+        EOS_REQUIRE(state.vehicles.size() == flights); // and the quarter's flights were there
       }
     }
     settle(state);
