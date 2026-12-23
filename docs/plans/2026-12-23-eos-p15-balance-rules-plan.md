@@ -1,8 +1,8 @@
 # P15: the balance rules behind "Rebalanced", mission difficulty, the ore chain on screen
 
 Status (2026-12-23): written from the user's decisions of 2026-12-23 and the measurements in `decoded/eos/port/balance/FINDINGS.md`
-section 9, while P14 was running. Not started. It starts when P14 is closed; the user agreed to that on 2026-12-23, so nobody needs to ask
-again. The phase ends with a review of the open decisions with the user (section 6, T12).
+section 9. P14 is closed (code 08d5e2d, documents 8c04bf2), and this plan was corrected to what it left. The user agreed on 2026-12-23
+that the phase starts without another question. It ends with a review of the open decisions with the user (section 6, T12).
 
 The balance review found that ads and moves favour the last seat, that Breakthroughs always beat Enhancements, that the technology scale
 has no end, that costs only rise, and that ad strengths overflow. This phase changes these rules behind the "Rebalanced" check box, so
@@ -55,10 +55,11 @@ need judgement only about code and about which old check a rule touches: sonnet.
 
 For the coordinator:
 
-* **Before T0:** P14 is closed (its Run state says so). Make `$WORK` = `/home/ubuntu/eos/p15-work` from the scripts of
-  `/home/ubuntu/eos/p14-work` (`ram.sh launch.sh merge.sh keep-both.sh suite.sh gate.sh`, `facts/common.md`), with p14 replaced by p15 and
-  this plan's file name in `launch.sh`. Read the points P14 left in its Run state.
-* **After T0:** it lists the names of this plan that the code after P14 does not have. Correct the plan before wave 1.
+* **Ready before T0** (the main session, 2026-12-23): `$WORK` = `/home/ubuntu/eos/p15-work` with
+  `ram.sh launch.sh merge.sh keep-both.sh suite.sh gate.sh` and `facts/common.md`. `suite.sh` uses P14's clean worktree
+  `/home/ubuntu/eos/p14-wt/suite`, which is already built. Write what a task needs from an earlier one into `facts/t<n>.extra.md`, then
+  `launch.sh <n>..`. Every name of sections 3 and 4 was compared with the code of 8c04bf2 (`t0/names.py`): what is missing there is what
+  this phase adds.
 * **Memory.** Parallel worktrees have crashed this machine three times; the Windows host's free RAM is the real limit. At most 3 subagents
   at once. T0 runs alone. Before each batch and each suite run `$WORK/ram.sh`; under 30 (GB), remove finished worktrees, wait and measure
   again; if it stays below, do not start: ask the user. The suite runs alone.
@@ -67,6 +68,8 @@ For the coordinator:
   set=game.level_growth:0 set=game.last_level:0 set=game.fall_chance:0 set=game.wide_ad_sum:0 set=game.same_time:0` (from T1 on; before,
   the lines as they are). Each checksum must equal T0's: a rule that is off changes nothing. A difference is a stop. Line g uses
   `rule.level_cap`, which T9 removes: from then on compare lines a-f and h.
+* **Answers of the user** that come while the phase runs (section 6, "Asked on 2026-12-23") reach you as a message of the main session.
+  Put them into the facts of the task named there.
 * Files shared inside a wave, different functions or lines: T1, T2 `port-gaps.md`; T3, T4, T5 `state/Rebalanced.cpp` (each switches its
   own fields on), `model/RecordTypes.hpp`, `state/serialization.cpp`, `frontend/screens/NewGameSetup.cpp` (one tooltip line each),
   `checks/q_save_roundtrip.cpp`, `port-gaps.md`; T6, T7, T8 `state/State.hpp`, `state/serialization.cpp`, `game/Quarter.cpp`,
@@ -215,13 +218,15 @@ With `sameTime`:
 
 * **Cargo.** Every player has the whole cargo space of a flight, less what an outside user took. `VehicleState::loads` is a list of
   {player, module}, saved, kept sorted by player (a player's own loads in the order made); the slot bytes `cargo` and `cargo_owner` keep
-  the outside users only. Free tons for p = slots free of outside users − tons of p's loads. `load_mission`, `Deliveries.cpp`,
-  `queries/Shuttles.cpp` and the computers' loading use one function for this. The Shuttles page shows a player only what that player
-  loaded and may still load.
+  the outside users only. Free tons for p = slots free of outside users − tons of p's loads. One function counts them, for the four places
+  that count today: `load_mission`, `queries/Shuttles.cpp`, `tightestFlight` in `game/opponents/Opponents.cpp`, `Board::freeTonsOf` in
+  `game/opponents/expert/Board.cpp`. What arrives is read in `settlement/Deliveries.cpp` and in its copy `Board::unloadShuttles`. The
+  Shuttles page shows a player only what that player loaded and may still load.
 * **Flights** are made once when a quarter begins (`scheduleShuttleFlights` at the end of New Game and of Next Quarter, with Shuttles on).
-  Without the rule each person's first look in a quarter makes flights, and since P14 each computer's too; with it no look makes flights
-  or draws random numbers, and `openShuttles` only marks the look. A player then has the cargo space of one look, as a person alone has
-  today.
+  Without the rule each person's first look in a quarter makes flights, and each computer's too; with it no look makes flights or draws
+  random numbers, and the command `OpenShuttles` only marks the look. Three places make them today: `Game::openShuttles`
+  (`game/commands/Activities.cpp`), `loadPlan` in `Opponents.cpp`, `Board::openShuttles`. A player then has the cargo space of one look,
+  as a person alone has today.
 * **Gifts.** `tradeCash`, `tradeModule` and `tradeTechnology` take the gift at once and note it in `GameState::gifts` (saved, sorted by
   giver). They arrive after the settlement and before the flights: cash is added and held at its largest value; a module joins the ready
   stock of the new quarter; a technology raises the receiver's level to the giver's at the time of the gift, if it is still lower. The
@@ -247,6 +252,10 @@ It does not depend on "Rebalanced" or on the levels of the computers, and change
 | Money of a person at the start, missions 0, 1, 2, 4, 5, 6 | 400.0 | 200.0, the mission's | 150.0 |
 | Money of a person at the start, mission 3 (Mars Rescue) | 2000.0 | 1000.0, the mission's | 1000.0 |
 | Time limit of mission 3, quarters | 18 | 16 with Rebalanced, else 14 | 14 |
+
+With Shuttles and Rebalanced on nobody can reach the goal of mission 3 in these times: a good player alone does it in 27, 73 and 85 of 100
+games of 28, 32 and 36 quarters (P14). Computers then play for points (`computersSeekGoal`). Both stay so, unless your facts say
+otherwise.
 
 A computer always starts with the mission's money. `setupGame` sets the money before the first settlement, which leaves it alone: in
 quarter 1 a person has exactly the amount of the table. The time limit is set after `applyRebalanced`, by one function that `read_state`
@@ -315,7 +324,8 @@ Op 70 (EOS Library) on `/home/ubuntu/eos/EOS_Crack/d3_mission.dsk`, track $17 (o
 Wins of a person against three computers of one level, %: a good player / the same without loans / one with random useful modules.
 Measured on 2026-12-23 with the tool's models of all rules (`compare @proposals/questions.txt` and `rule.together=1`) on the values of
 P14, Shuttles off; 240, 140 and 40 games for 8, 16 and 40 quarters, 120 for the missions with a goal, 60 for Space Colony. Allow 8 points,
-for Space Colony 12. T0 measures the table again on the code that P14 leaves, into `$WORK/t0/`; later tasks compare with T0's numbers.
+for Space Colony 12. T0 measures the table again on the code that P14 left, into `$WORK/t0/`; later tasks compare with T0's numbers.
+Without the rules of this phase the game of P14 gives 96, 93 and 22 % for the good player in 16 quarters against Normal, Hard and Expert.
 
 | | Easy | Normal | Hard | Expert |
 | --- | --- | --- | --- | --- |
@@ -336,19 +346,18 @@ A good player's score after 8 / 16 / 24 quarters: 212 / 3,079 / 6,228 (± 5 %); 
 
 **Reads:** `$PORT/README.md` (the checks); `$PORT/balance/README.md` (commands); section 3.4; section 3.9.
 
-1. In the main tree: configure and build the check targets and `eos-balance-sim` (`python3 balance.py build`), each in an 8G scope. Run
-   the 8 checks, `verify`, and lines a-h of `$PORT/balance/scenarios/same.txt` one at a time.
+1. In the main tree build `eos-balance-sim` (`python3 $PORT/balance/balance.py build`, in an 8G scope) and run
+   `$WORK/gate.sh t0 /home/ubuntu/eos/apple2tc asis`: `verify` and lines a-h of `$PORT/balance/scenarios/same.txt`. They must equal
+   `/home/ubuntu/eos/p14-work/wave6-gate.txt`; the code has not changed since. The 8 checks passed on this code at the end of P14: take
+   their lines from `/home/ubuntu/eos/p14-wt/suite/cmake-build-debug/eos-check-logs/`.
 2. Line i, for T5: `name=i mission=2 games=60 quarters=16 ads=1 set=rule.together:1 set=rule.ad_sum:65535` with
    `p0=research=4,plan=0/8,ads=1`, and the same for p1, p2 and p3. Its checksum, and those of lines a-h with the same two `set=` words
    added.
 3. The tool's models: `python3 balance.py compare @proposals/questions.txt rule.together=1`,
    `python3 balance.py levels @proposals/questions.txt rule.together=1`, and `play @scenarios/questions.txt`, each into a file of its own.
    Copy the simulator to `$WORK/t0/eos-balance-sim-p14`.
-4. Names: a script lists every file name, function, field and key in backticks in sections 3 and 4 of this plan (the coordinator gives you
-   a copy) that `grep -rn` does not find under `$PORT` or `$KB`. The plan was written before P14 ended; names that this phase adds are
-   expected.
-5. `$WORK/t0/baseline.md`: the 8 check lines, the replay line, the `verify` line, all checksums, the `levels` table beside section 3.9,
-   the list of step 4, and the number of lines of `*.cpp` and `*.hpp` in `game model state app frontend` and in `balance`.
+4. `$WORK/t0/baseline.md`: the 8 check lines, the replay line, the `verify` line, all checksums, the `levels` table beside section 3.9,
+   and the number of lines of `*.cpp` and `*.hpp` in `game model state app frontend` and in `balance`.
 
 **Checks:** all 8 pass; replay `13 cases, 212 pairs, 210 match, 55 known, 0 skip, 0 mismatch`; the numbers are within the margins of 3.9,
 else stop. **Commit:** none.
@@ -446,8 +455,9 @@ those of the Reads line, `NewGameSetup.cpp` (one line), the checks, `port-gaps.m
 1. The rule of 3.4, `settleAds` in its place in Next Quarter, both fields switched on, the pane, the tooltip line of 3.1 (without "and
    gifts" and the cargo until T6 and T7 add theirs).
 2. The strategist's hand as in 3.4. What the strategist sees of its own ads within its turn must stay as with `rule.together=1`.
-3. The tool's Next Quarter settles the state's notes where the game does. If the Experts of the game do not advertise because their ads
-   would work at once (P14), let them in games with the rule: the habit is drawn already.
+3. The tool's Next Quarter settles the state's notes where the game does. The game's Experts advertise by habit since P14, not with
+   Shuttles on, where it costs them wins; that stays. The comment in `playExpert` (`Opponents.cpp`) that the ad strengths are an exception
+   "until P15 settles how ads work" holds only without the rule now: say so there.
 4. Checks, in `q_advertise` and `ui_commerce`: four players' ads on two technologies give the same strengths in all 24 orders of the
    purchases, also where the strengths meet 0 and 200; the strengths do not move before Next Quarter; the notes are saved and cleared; a
    sum of 600 gives the use percent of 600, not of 88; without the rule everything as today.
@@ -463,21 +473,23 @@ those of the Reads line, `NewGameSetup.cpp` (one line), the checks, `port-gaps.m
 **Reads:** section 3.4; section 3.5; `$PORT/model/RecordTypes.hpp` (`VehicleState`);
 `$PORT/game/activities/{Activities,ShuttleSchedule}.{hpp,cpp}`; `$PORT/game/commands/Activities.cpp` (`openShuttles`, `loadShuttle`);
 `$PORT/game/settlement/Deliveries.cpp`; `$PORT/game/queries/Shuttles.{hpp,cpp}`; `$PORT/game/{Quarter,Setup}.cpp`;
-`$PORT/state/{State.hpp,State.cpp,serialization.cpp}`; `$PORT/game/opponents/Opponents.cpp` (loading) and the Expert's loading in
-`game/opponents/expert/`; `$PORT/frontend/screens/Shuttles.cpp`;
-`$PORT/checks/{q_shuttle_schedule,q_flight_launch,q_computer_shuttles,ui_shuttles}.cpp`; `$PORT/balance/Sim.cpp` (`playShuttleTurn`);
-`$KB/notes/activities.md` R7-R9.
+`$PORT/state/{State.hpp,State.cpp,serialization.cpp}`; `$PORT/game/opponents/Opponents.cpp` (`tightestFlight`, `loadPlan`,
+`buildFromShuttles`); `$PORT/game/opponents/expert/Board.{hpp,cpp}` (the part "Shuttles") and, in that directory, `loadShuttles` and
+`receive` (`Strategist.cpp`) and `shipCargo` (`MissionGoals.cpp`); `$PORT/frontend/screens/Shuttles.cpp`;
+`$PORT/checks/{q_shuttle_schedule,q_flight_launch,q_computer_shuttles,q_expert_player,ui_shuttles}.cpp`; `$KB/notes/activities.md` R7-R9.
 
 1. Cargo and flights as in 3.5, with the field `sameTime`; without it every byte as today.
-2. One function gives a player's free tons; the command, the query, the computers and the tool's shuttle turn use it.
+2. One function gives a player's free tons; the command, the query, the computers' plan and the strategist's board use it. The tool's
+   simulated persons play on that board too, so the tool needs nothing of its own.
 3. Checks: four players fill the same flight with the tons it has free, and each gets what that player loaded next quarter; a flight with
    an outside user has the same free tons for everybody; looking at the Shuttles page changes nothing but the mark of the look; a game
    saved before and after the load plays on the same; the total of a player's loads never passes the free tons (also in `validate`);
    without the rule the captured schedule still matches.
 4. Report, for 200 games of `mission=2 quarters=16 shuttles=1`, before and after: the mean tons that a computer of each level loads per
-   quarter, and the wins of `p0=research=5` against three computers of one level. The computers must not get weaker by more than 5 points.
-   And the seats of four `computer:hard` there, 400 games: before the rule they win 59, 25, 8 and 9 % (2026-12-23), because the first to
-   load takes the space; with it each wins 25 % (± 5).
+   quarter, and the wins of `p0=research=5` against three computers of one level (before: 99, 97, 94 and 48 % against Easy, Normal, Hard
+   and Expert). The computers must not get weaker by more than 5 points. And the seats of four equal computers there, 400 games: before
+   the rule they win 59, 25, 8 and 9 % at Hard and 34, 26, 20 and 22 % at Expert (2026-12-23), because the first to load takes the space;
+   with it each wins 25 % (± 5).
 5. A row in `port-gaps.md`; the tooltip line of 3.1 gets its part on the cargo.
 
 **Checks:** all 8 names; replay line unchanged; `verify`; lines a-h with the rules off as T0's. **Files:** those of the Reads line,
@@ -512,7 +524,7 @@ those of the Reads line, `NewGameSetup.cpp` (one line), the checks, `port-gaps.m
 `README.md`; `$PORT/checks/{q_setup,q_save_roundtrip,ui_setup,ui_standings}.cpp`.
 
 1. The difficulty as in 3.6, with one table of its values in `state/`; the screens get their numbers from a query.
-2. New Game, Standings and the briefing. The levels of the computers keep their place.
+2. New Game, Standings and the briefing. The levels of the computers and the note on the mission's goal below them keep their place.
 3. The tool's key, and one line in its README.
 4. Checks: for each mission and difficulty, with the option on and off, the money of people and computers in quarter 1 and the time limit,
    also after a load; the briefing's date for Mars Rescue in the four cases; Restart mission keeps the difficulty; `ui_setup` picks each
@@ -557,8 +569,9 @@ Measure, with 8G scopes and one simulator at a time:
 
 1. `measure-all.sh` once in full (about 10 minutes) into `$WORK/t10/`.
 2. The levels in all seven games of 3.9; the difficulty table of 3.6 with the game's own keys; the seats of four equal good players in 8,
-   16 and 24 quarters, with and without ads, and of four `computer:hard` with Shuttles on; the score of a good player and the module types
-   in use; Mars Rescue and the other missions with a goal.
+   16 and 24 quarters, with and without ads, and of four `computer:hard` and four `computer:expert` with Shuttles on; the score of a good
+   player and the module types in use; Mars Rescue and the other missions with a goal. The levels with Shuttles on
+   (`balance.py levels --base shuttles=1`) beside those of P14 in `/home/ubuntu/eos/p14-work/wave6/levels-shuttles.txt`.
 3. A new last section of FINDINGS, "After P15", with these tables beside 3.9 and what changed in the conclusions; the note at the top of
    FINDINGS says which sections describe which state of the game. The older tables stay as they are. The tables of decisions at the top:
    P15 is built.
@@ -611,7 +624,10 @@ what follows on the finished game. A person is one of the three of 3.9.
 7. **D9: the difficulty depends neither on "Rebalanced" nor on the computers' levels; its default is Normal.** From T10's table: which
    pairs of difficulty and level give a good player, and which one with random modules, a chance of 40 to 60 %; whether Normal is the
    right default.
-8. FINDINGS: a subsection "The open decisions" at the end of "After P15" with, for each of these points, the numbers, a recommendation
+8. **What was asked after P14 and not built** (your facts say which): Mars Rescue with Shuttles on, a good player alone and one of three,
+   in 16, 24, 28, 32 and 36 quarters, 100 games each; Shuttle! with Shuttles on and `rebalanced=0`, a good player against three computers
+   of each level.
+9. FINDINGS: a subsection "The open decisions" at the end of "After P15" with, for each of these points, the numbers, a recommendation
    with its reason, and what it would take to build. "Still open" at the top names each point with its recommendation. RESUME points
    there. The scenarios go into `scenarios/open.txt`.
 
@@ -639,7 +655,15 @@ Build nothing of it in the game.
 * The network game itself. This phase makes the rules fit it: private copies of the state, all commands played by the host, one
   settlement. How players could trade there is in `2026-12-23-eos-network-play-notes.md`; it builds on the gifts of 3.5.
 * Hiding the moves of a second person at the same screen (the user plays alone against computers, or later over a network).
-* A simulated person that plays the missions with a goal well with Shuttles on; sound; the UI skin.
+* Sound; the UI skin; the art of the modules and stations (P16).
+
+Asked on 2026-12-23, after P14; T8 builds them if the user agrees before wave 3, otherwise they go into the review (T12):
+
+* **Mars Rescue with Shuttles and Rebalanced on cannot be won in 16 quarters.** Recommended: 32 quarters there, 36 with Easy and 28 with
+  Hard, measured again with the rules of this phase; from then on computers work towards the goal there too.
+* **A game with Shuttles on that is not Rebalanced** has computers that build at once while people wait for the shuttles, as in the
+  original; a good player wins 23, 10, 4 and 0 % of Shuttle! against Easy, Normal, Hard and Expert. Recommended: a line on New Game that
+  says so.
 
 Confirmed by the user on 2026-12-23:
 
@@ -667,4 +691,4 @@ Open, not built in this phase, for the same review:
 
 ## Run state (coordinator)
 
-Not started. P14 must be closed first; then it may start without another question to the user.
+Not started. P14 is closed; the phase may start without another question to the user. Next: T0, then wave 1 (T1, T2).
