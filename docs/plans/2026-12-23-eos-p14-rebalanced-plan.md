@@ -55,6 +55,7 @@ The coordinator gives each subagent section 2, its own task section and the form
 | T9 | Expert computer players in the game | opus | T6, T8 | 4 |
 | T12 | Normal and Hard work towards the goal in missions 1, 3, 4 and 5 (added after wave 2) | sonnet | T9 | 5 |
 | T10 | Expert with Shuttles on | opus | T7b, T12 | 6 |
+| T10b | Computers that take the Expert's turn build at once in a game that is not Rebalanced (D2; added after T10) | sonnet | T10 | 6 |
 | T11 | Close: README, PLAYTEST, KB rows, tool docs, exit counts | haiku | all | 7 |
 
 Why these models. T0 and T11 run fixed commands and make listed edits: haiku. T1-T8 and T12 change
@@ -162,6 +163,8 @@ quarter earlier, emptied at each quarter end). Refusal when none is ready: `kNon
 shuttles"). Nothing can be placed in quarter 1 of a new game. A module left unplaced at the quarter end is lost,
 as today. A computer that loads looks at the schedule once in its turn, and that look adds its own flights, as
 each person's first look in a quarter does (`$KB/notes/activities.md` R7; T7b, added after wave 3).
+For computers, at every level, the rule holds in a Rebalanced game only (D2). In any other game with Shuttles on they build at once, as the
+original's do; so does a computer that takes the Expert's turn (T10b), although it otherwise plays by the rules for a person.
 With Shuttles off nothing changes: buying places at once. Original: op 65 and 66 pay at loading time
 (`$KB/notes/activities.md` R7, R8), and the module list shows "0 Ready on shuttles" (`$D8AE-$D8E8`, `$D902`,
 images `I0039ceb5`, `I00980901`).
@@ -232,7 +235,7 @@ technology turn upward again.
 The strategist (`Strategist`, `Missions`, `Layout`, `Board`, today in `$PORT/balance`) is the only copy of the code,
 in `$PORT/game/opponents/expert/`, namespace `eos::game::opponents::expert`; the balance tool uses it from there. A
 struct `Rules` holds the rule switches it reads (`adCap, adCost, adSum, fairGoals, levelCap, levelGrowth,
-levelFree, shuttles, together, triesCap`); the tool's `Experiment` extends it. In the game:
+levelFree, together, triesCap`; T10 removed `shuttles`, the board reads `state.play.shuttles`); the tool's `Experiment` extends it. In the game:
 
 * Habits are drawn when a game with an Expert starts, after every draw New Game makes today, and are saved per
   player together with the three memory numbers (deadline, expected, reinvested; fixed-point integers).
@@ -248,6 +251,11 @@ levelFree, shuttles, together, triesCap`); the tool's `Experiment` extends it. I
   is a failed turn. The Hard turn that replaces it leaves the Expert's stations alone, so that the next turn can be the Expert's again.
   `GameState::ExpertMemory` (`state.play.experts`) holds the habits, the three numbers in millionths, the count of a habit's opening
   purchases and of the failed turns. `startExperts` draws the habits at New Game.
+* With Shuttles on, as built by T10 (4ddb236): the turn looks at the schedule, places what the shuttles brought (`receive`), then plays the next one to
+  three quarters ahead on copies of the game with the free room of their flights as the limit, and loads what those turns bought and could place
+  (`loadShuttles`; policy key `ahead`). The state holds what was loaded, not what for: the places are found again when it arrives. In the missions with
+  a goal freighters gather the cargo (`shipCargo`). `computersSeekGoal(mission, shuttles)` says where computers work towards the goal: not in
+  Mars Rescue with Shuttles on. The tool's simulated persons play the same turn.
 
 ### 3.6 The balance gate
 
@@ -567,6 +575,38 @@ steps 1 and 5 change what these say or test: `$PORT/game/opponents/Opponents.hpp
 change in `ui_setup` (the notes) and in `q_expert_player` (`shuttlesAreHard`: Shuttles on is no longer Hard). **Commit:** `eos port: Experts plan their
 shuttle loads (P14 T10)`.
 
+### T10b (sonnet): no shuttle rule for computers in a game that is not Rebalanced
+
+Added after T10 was merged. By D2 the shuttle rule holds for computers in a Rebalanced game only. T10 was told, by mistake of the coordinator, that it binds
+the Expert in every game. There an Expert wins 3 % of the games against three Hard computers, who build at once, and 95 % when it builds at once too
+(mission 2, 16 quarters, 400 games in each seat): the highest level would be the weakest player.
+
+**Reads:** section 3.2; `$PORT/game/opponents/Opponents.{hpp,cpp}` (`usesShuttles`, `playsAsExpert`, `playExpert`, `computersSeekGoal`, `startExperts`);
+`$PORT/game/opponents/expert/Strategist.cpp` only `habitsFor` and `expertPolicy`; `withLimit` in `$PORT/balance/Sim.cpp`; `$PORT/frontend/screens/NewGameSetup.cpp`;
+`$PORT/checks/{q_expert_player,q_computer_player,ui_setup}.cpp`; `$PORT/balance/README.md` (the list of players, "Shuttles"); in `$KB/notes/port-gaps.md` the
+rows on the levels, on the Expert and on computers and the shuttle rule.
+
+1. A computer that takes the Expert's turn (Expert; Normal and Hard where computers work towards the goal) obeys the shuttle rule where `usesShuttles(state)`.
+   In a game with Shuttles on that is not Rebalanced its turn is the turn of the same game with Shuttles off: it builds at once, does not look at
+   the schedule and loads nothing. `state.play.shuttles` is the same before and after the turn. Suggested: `playExpert` clears the flag on the copies it
+   plans and plays on and sets it again; no change in the strategist.
+2. The same condition decides which habits New Game draws (`startExperts`), where computers work towards the goal (Mars Rescue: not with Shuttles in a
+   Rebalanced game; yes in any other) and, in the tool, `withLimit`. The tool's simulated persons (`expert`, `research=5`) stay bound: they are persons.
+3. New Game says "With Shuttles on, computers do not work towards this mission's goal." only with both boxes ticked, else "Normal, Hard and Expert
+   computers work towards this mission's goal."
+4. Checks. `q_expert_player`: the case "not Rebalanced" of `placesWhatShuttlesBring` goes, and a new case takes its place: in a game with Shuttles on that is not
+   Rebalanced every turn gives the state of the same turn with the flag off, but for the flag, with nothing of the player's on any flight, over whole games,
+   for an Expert in missions 2 and 3 and for Normal and Hard in missions 1 and 3; 0 failed turns; a game saved and loaded goes on the same.
+   `wholeGames` with Shuttles plays half of its points games not Rebalanced again, as it does without. `ui_setup`: the note with either box
+   ticked and with both. These are the only expected values that change, each because of steps 1 to 3.
+5. Measure in all four seats with `$WORK/wave6/seats.sh <tool> 4242 400 "mission=2 quarters=16 shuttles=1 rebalanced=0" computer:expert`: about 95 % (it
+   was 3 %). With `rebalanced=1`: exactly the numbers of `$WORK/wave6/seats-t10.txt`. `$WORK/wave6/goals.sh <tool> 4242 60 1 0` beside `... 60 0 0`: the same
+   numbers for missions 1, 3, 4 and 5, for all three levels.
+6. `Opponents.hpp`, the README of the tool and the rows of `port-gaps.md` say what holds now.
+
+**Checks:** all 8 names; replay line unchanged; `verify` with 0 refusals; every line of `same.txt` unchanged. **Files:** those of the Reads line but
+`Strategist.cpp`. **Commit:** `eos port: computers ignore the shuttles unless Rebalanced, the Expert too (P14 T10b)`.
+
 ### T12 (sonnet): Normal and Hard work towards the goal
 
 Added after wave 2 (user's decision, 2026-12-23). It runs after T9, whose turn it uses, and before T10, which changes the same files.
@@ -596,7 +636,7 @@ folder `goal-levels`, `$PORT/balance/measure-all.sh`, `$KB/notes/port-gaps.md`. 
 
 ### T11 (haiku): close
 
-**Reads:** `$PORT/README.md`; `$PORT/PLAYTEST.md`; `$PORT/balance/{README,RESUME}.md`; `$KB/notes/port-gaps.md`; `$KB/notes/manual-rules.md` rows
+**Reads:** `$PORT/README.md`; `$PORT/PLAYTEST.md`; `$PORT/balance/{README,RESUME}.md`; section 10 of `$PORT/balance/FINDINGS.md`; `$KB/notes/port-gaps.md`; `$KB/notes/manual-rules.md` rows
 HA24, HA26, HA27; section 3.4; your facts (the playtest lines and counts of the tasks).
 
 1. README: the New Game options (Rebalanced, technology growth with its floor, levels and what Normal and Hard do in a mission with a goal), the shuttle rule, `game/opponents/expert/` in the
@@ -604,7 +644,9 @@ HA24, HA26, HA27; section 3.4; your facts (the playtest lines and counts of the 
 2. PLAYTEST: one item per playtest line in your facts, in the words of the file; renumber nothing old.
 3. `port-gaps.md` has one row for each deliberate difference of this phase; no row says something the code no longer does
    (`grep -n "Shuttles\|computer player" $KB/notes/port-gaps.md`).
-4. Run each exit criterion of your facts and give one line per criterion.
+4. `balance/RESUME.md` and section 10 of `balance/FINDINGS.md` say what your facts say about T12, T10 and T10b, and nothing that no longer holds (added
+   after wave 6).
+5. Run each exit criterion of your facts and give one line per criterion.
 
 **Checks:** all 8 names; `git diff --check`. **Files:** those of the Reads line. **Commit:** `eos port: P14 close (P14 T11)`.
 
