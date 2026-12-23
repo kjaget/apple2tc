@@ -46,7 +46,8 @@ struct GameState {
     // Level of each computer player (game::ComputerLevel: 0 Easy, 1 Normal, 2 Hard, 3 Expert);
     // 0 for a person or an empty slot.
     std::array<std::uint8_t, 4> levels{};
-    // Used at level 3 only.
+    // Used by a computer whose turn is the Expert's: at level 3, and at levels 1 and 2 in the
+    // missions with a goal.
     std::array<ExpertMemory, 4> experts{};
     std::uint8_t ended{};
     std::uint8_t winners{};
