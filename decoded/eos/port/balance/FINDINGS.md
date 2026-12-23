@@ -84,7 +84,7 @@ The numbers and what each would take to build are in 11.6.
 
 | Question | My recommendation |
 | --- | --- |
-| A computer level between Hard and Expert? | Yes: an Expert that spends three quarters of its money per quarter. Without Shuttles it is a clear step; with them only in some missions. |
+| A computer level between Hard and Expert? | Yes: an Expert that spends three quarters of its money per quarter and, with Shuttles in the missions with a goal, fills 95 % of its cargo space. A clear step in every game but Mars Rescue with Shuttles. |
 | Count unpaid loans in the score (1 point per 10 mcr)? | No. In long games most scores fall to nothing, and the computers do not know the rule. |
 | Keep all new rules under one "Rebalanced" box, and take the box away later? | Yes. Move the comparison with the original to a start option, which also switches the growth box. |
 | Research beyond a full level counts for the next one? | Keep it: losing it changes a score by less than 0.1 %. |
@@ -1077,7 +1077,7 @@ For a player: in the games won by points and in the missions with a goal, Hard i
 is very hard. The new level would be an Expert that spends only part of its money per quarter.
 
 The computers here are the tool's own Experts with habits (`expert:spend=.75`). Without the limit they
-give the same results as the game's Expert (second column beside the fourth). Shuttles off.
+give the same results as the game's Expert, within the noise (the last two columns). Shuttles off.
 
 | Good / no loans / random, % | Hard | **three quarters** | Expert (game) | Expert (tool) |
 | --- | ---: | ---: | ---: | ---: |
@@ -1117,16 +1117,27 @@ There it is no clear step. Beside the tool's Expert, the same kind of player, th
 9 points more in three missions and 6 fewer in Space Colony, about the size of the noise (6 to 10
 points). Beside the game's Expert the differences are +12, +3, +11 and -10. In Mars Rescue and Space
 Colony no person lies 10 points from both Hard and Expert. The cargo space counts there more than the
-money.
+money. So the level was tried there with a share of its cargo space too: at most 95 %, which is Hard's
+share (`expert:spend=.75,cargo=.95`, the same games and seeds):
 
-* **Recommendation:** add the level, with three quarters of the money. It fills the large step from
-  Hard to Expert in every game without Shuttles. With Shuttles on in the missions with a goal it is not
-  a reliable step: in Mars Rescue and Space Colony it plays about as the Expert. A separate share of the cargo space would be needed there; no such share
-  was measured for this level.
+| Good / no loans / random, % | Hard | **three quarters, 95 % of the cargo space** | Expert (game) |
+| --- | ---: | ---: | ---: |
+| Dry Dock | 70 / 43 / 54 | **52 / 29 / 40** | 36 / 21 / 32 |
+| Mars Rescue, 32 quarters | 35 / 42 / 24 | **37 / 40 / 22** | 25 / 29 / 16 |
+| Lunar Base | 55 / 31 / 43 | **41 / 22 / 30** | 24 / 17 / 22 |
+| Space Colony | 58 / 44 / 45 | **52 / 37 / 35** | 34 / 22 / 21 |
+
+Now it is a step in three of the four missions: in Dry Dock and Lunar Base the good player lies 14
+points or more from both, in Space Colony the one with random modules 10 and 14. In Mars Rescue it
+plays as Hard does. There Hard and Expert themselves are only 8 to 13 points apart.
+
+* **Recommendation:** add the level, with three quarters of the money and, with Shuttles on in the
+  missions with a goal, 95 % of the cargo space as Hard has it. It fills the large step from Hard to
+  Expert in every game without Shuttles and in three of the four missions with them.
 * **To build:** a fifth computer level (`ComputerLevel`, saved), played by the Expert's code with
-  `spend` 0.75 (`playExpert` in `game/opponents/Opponents.cpp`), a name and a button for it on New
-  Game, its name in the balance tool, cases in `q_computer_player`, `q_save_roundtrip` and `ui_setup`,
-  a row in the port gaps note.
+  `spend` 0.75 and `cargo` 0.95 (`playExpert` in `game/opponents/Opponents.cpp`), a name and a button for
+  it on New Game, its name in the balance tool, cases in `q_computer_player`, `q_save_roundtrip` and
+  `ui_setup`, a row in the port gaps note.
 
 #### Unpaid loans in the score
 
@@ -1169,8 +1180,11 @@ shows a negative score.
   much, although it takes no loans: the game turns unpaid costs into debts.
 * **Does Hard stay between Normal and Expert?** Yes, in all four lengths, for each person who can win at
   all.
-* **Borrowing no longer always pays.** In 24 quarters against Easy computers the player without loans
-  scores more (4,363 against 3,385). This differs from 6.3, which was measured on the older game.
+* **With the rule borrowing no longer always pays.** In 24 quarters against Easy computers the player
+  without loans then scores more (4,363 against 3,385). This differs from 6.3, which was measured on the
+  older game.
+* **Without the rule loans already matter less in long games.** They raise the good player's score by
+  62 % in 8 quarters (129 to 209), 28 % in 16, 8 % in 24 and 0 % in 40.
 * **Recommendation:** do not count loans at this rate. The technology scale now ends, so long games have
   scores of a few thousand points and debts of 29,000 to 139,000 mcr. A much lighter rate was not
   played. By the loans above, 1 point per 100 mcr would still cost the good player 5, 66, 290 and
@@ -1202,7 +1216,8 @@ Game:
   unticking it lowers the good player's score by 23, 12 and 6 % in 8, 16 and 24 quarters and Mars
   Rescue's wins from 84 to 75 % (`compare growth=original`). The news can then only call the six
   commodities "steady", and commodities have no floor (section 4).
-* **Recommendation:** as decided; remove both boxes together and add the start option.
+* **Recommendation:** as decided; remove both boxes together and add the start option. When: after the
+  playtest of the new rules, because until then the box is the quickest way to compare.
 
 #### Research left over after a full level
 
@@ -1264,6 +1279,6 @@ against Hard. Across the difficulties of Mars Rescue (11.4), a good player gets 
 Hard computers, and a random one 54 % against Normal computers on Easy and on Normal.
 
 * **Recommendation:** keep Normal selected. With the form's own choice of Normal computers, a player
-  who chooses modules badly wins between a quarter and seven tenths of the games, and a player who plays well can turn
-  up both the difficulty and the computers. A real person was not measured. Changing the default would
+  who chooses modules badly wins between a quarter and seven tenths of the games, and a player who
+  plays well can turn up both the difficulty and the computers. A real person was not measured. Changing the default would
   be one line in the form and `ui_setup`.

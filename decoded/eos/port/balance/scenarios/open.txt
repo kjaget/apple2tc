@@ -18,6 +18,13 @@ name=16.spend75 $middle $good16 $three
 name=16.hard $middle $good16 $hard
 name=16.expert $middle $good16 $expert
 
+# The same level with Shuttles on, in Lunar Base: only the money, and also at most 95 % of the cargo space.
+$goal = mission=4 shuttles=1 quarters=100 games=120 p0=goal=mission,grow=6,forget=1
+name=lunar.spend75 $goal $three
+name=lunar.spend75.cargo95 $goal p1=expert:spend=.75,cargo=.95 p2=expert:spend=.75,cargo=.95 p3=expert:spend=.75,cargo=.95
+name=lunar.hard $goal $hard
+name=lunar.expert $goal $expert
+
 # Unpaid loans in the score.
 $long = mission=2 quarters=24 games=160
 $good24 = p0=research=8,plan=0/8
