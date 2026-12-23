@@ -28,6 +28,25 @@ void playComputerTurn(
     std::size_t player,
     eos::model::RandomSource &rng);
 
+// The level of a computer player, a rule the port adds (P14). Saved per player.
+enum class ComputerLevel : std::uint8_t {
+  kEasy,
+  kNormal,
+  kHard,
+};
+
+// The turn at a level. Easy, any player that is not of type computer, and a mission without a
+// time limit (mission.quarter_limit 0) are playComputerTurn. Otherwise, with L the limit:
+// Hard borrows the whole loan room first while quarter + 2 < L. Normal and Hard then take
+// the Easy turn with the same draws, set every module of types 9-26 on their stations to
+// research in the last L * 35 / 100 quarters and to commerce before, and set every research
+// goal to Enhancements below 5 modules in research, else Breakthroughs.
+void playComputerLevel(
+    eos::state::GameState &state,
+    std::size_t player,
+    ComputerLevel level,
+    eos::model::RandomSource &rng);
+
 // The percentage of a quarter for the status changes of the computer's stations.
 [[nodiscard]] std::uint8_t computerStatusOdds(std::uint8_t quarter) noexcept;
 

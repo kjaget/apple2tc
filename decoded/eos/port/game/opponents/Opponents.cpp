@@ -5,6 +5,8 @@
 #include <string>
 
 #include "../../data/generated/computer_plans.hpp"
+#include "../commands/Common.hpp"
+#include "../finance/LastQuarter.hpp"
 
 namespace eos::game::opponents {
 namespace {
@@ -184,6 +186,44 @@ void setCharges(eos::state::GameState &state, std::size_t player, eos::model::Ra
   }
 }
 
+// Hard: a loan of the whole loan room, under the same finance rule as a person's.
+void borrowAll(eos::state::GameState &state, std::size_t player) {
+  const auto figures = finance::lastQuarter(state, player);
+  if (figures.loanRoom.ticks() == 0)
+    return;
+  auto &owner = state.players[player];
+  finance::BankCommand request;
+  request.operation = finance::BankOperation::kMakeLoan;
+  request.amount = figures.loanRoom;
+  request.loan_limit = figures.loanLimit;
+  const auto result =
+      finance::FinanceService{}.apply({owner.cash, owner.savings, owner.loans}, request);
+  if (!result)
+    return;
+  owner.cash = result.account.cash;
+  owner.savings = result.account.savings;
+  owner.loans = result.account.loans;
+}
+
+// Normal and Hard: all modules of types 9-26 in research or all in commerce, then the goals.
+void setUses(eos::state::GameState &state, std::size_t player, bool research) {
+  auto &owner = state.players[player];
+  for (auto &station : state.stations) {
+    if (station.owner != player)
+      continue;
+    for (std::size_t cell = 0; cell < Station::kCellCount; ++cell) {
+      const std::size_t m = station.module_cells[cell];
+      if (m < kFirstResearchModule || m > kLastResearchModule)
+        continue;
+      auto &use = station.state_cells[cell];
+      use = static_cast<std::uint8_t>((use & 0x0FU) | (research ? 0U : 0x10U));
+    }
+    (void)commands::gridChanged(state, station); // recounts the modules
+  }
+  for (std::size_t i = 0; i < owner.research_goal.size(); ++i)
+    owner.research_goal[i] = owner.research_count[i] < 5 ? 1 : 2;
+}
+
 } // namespace
 
 std::uint8_t computerStatusOdds(std::uint8_t quarter) noexcept {
@@ -240,6 +280,23 @@ void playComputerTurn(
   changeStatus(state, player, rng);
   setCharges(state, player, rng);
   setCash(owner, cashOf(owner) * 107U / 100U); // `$E8D2-$E8F6`
+}
+
+void playComputerLevel(
+    eos::state::GameState &state,
+    std::size_t player,
+    ComputerLevel level,
+    eos::model::RandomSource &rng) {
+  const unsigned limit = state.mission.quarter_limit;
+  if (level == ComputerLevel::kEasy || limit == 0 || player >= state.players.size() ||
+      state.players[player].type != eos::model::PlayerType::kComputer) {
+    playComputerTurn(state, player, rng);
+    return;
+  }
+  if (level == ComputerLevel::kHard && state.quarter + 2U < limit)
+    borrowAll(state, player);
+  playComputerTurn(state, player, rng);
+  setUses(state, player, limit < state.quarter + limit * 35U / 100U);
 }
 
 }  // namespace eos::game::opponents

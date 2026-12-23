@@ -228,6 +228,7 @@ void compare(const GameState &a, const GameState &b) {
   SAME(play.seed);
   SAME(play.kinds);
   SAME(play.colors);
+  SAME(play.levels);
   SAME(play.ended);
   SAME(play.winners);
   SAME(play.shuttles);
@@ -308,9 +309,11 @@ void roundTrip(bool rebalanced) {
   SetupGame setup;
   setup.rebalanced = rebalanced;
   setup.mission = 1;
-  setup.players[0] = {"Ann", PlayerKind::kHuman, {}};
-  setup.players[1] = {"Bob", PlayerKind::kComputer, {}};
-  setup.players[2] = {"Cid", PlayerKind::kComputer, {}};
+  using eos::game::ComputerLevel;
+  // A person's level is ignored and saved as Easy.
+  setup.players[0] = {"Ann", PlayerKind::kHuman, {}, ComputerLevel::kHard};
+  setup.players[1] = {"Bob", PlayerKind::kComputer, {}, ComputerLevel::kNormal};
+  setup.players[2] = {"Cid", PlayerKind::kComputer, {}, ComputerLevel::kHard};
   setup.players[3] = {"Dee", PlayerKind::kComputer, {}};
   setup.shuttles = false; // modules are bought on the spot
   setup.sponsors = true;
@@ -363,6 +366,8 @@ void roundTrip(bool rebalanced) {
   EOS_REQUIRE(static_cast<bool>(loaded.load(saved.blob)));
   compare(controller.game().state(), loaded.game().state());
   compareRows(controller, loaded);
+  EOS_REQUIRE((loaded.game().state().play.levels == std::array<std::uint8_t, 4>{0, 1, 2, 0}));
+  EOS_REQUIRE(loaded.game().playerSetups()[2].level == ComputerLevel::kHard);
 
   EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
   EOS_REQUIRE(loaded.process(Command{NextQuarter{}}));

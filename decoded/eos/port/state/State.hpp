@@ -30,6 +30,9 @@ struct GameState {
     std::uint16_t seed{};
     std::array<std::uint8_t, 4> kinds{};
     std::array<std::uint8_t, 4> colors{};
+    // Level of each computer player (game::ComputerLevel: 0 Easy, 1 Normal, 2 Hard);
+    // 0 for a person or an empty slot.
+    std::array<std::uint8_t, 4> levels{};
     std::uint8_t ended{};
     std::uint8_t winners{};
     // Rule flags: Shuttles ($16), Sponsors ($19), Ads ($1A). Evidence:

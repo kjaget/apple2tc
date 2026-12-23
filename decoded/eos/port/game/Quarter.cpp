@@ -36,7 +36,11 @@ CommandCheck Game::nextQuarter() {
   candidate.phase_ = Phase::kComputerTurn;
   auto &rng = candidate.state_.random;
   for (std::size_t p = 0; p < 4; ++p)
-    opponents::playComputerTurn(candidate.state_, p, rng); // computer players only
+    opponents::playComputerLevel( // computer players only
+        candidate.state_,
+        p,
+        static_cast<ComputerLevel>(candidate.state_.play.levels[p]),
+        rng);
   candidate.phase_ = Phase::kSettlement;
   if (!candidate.runSettlement())
     return unavailable;

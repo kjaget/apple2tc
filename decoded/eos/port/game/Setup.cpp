@@ -61,7 +61,8 @@ namespace {
 
 bool validName(const PlayerSetup &setup) {
   if (setup.name.empty() || setup.name.size() > constants::kPlayerNameLength ||
-      static_cast<unsigned>(setup.kind) > 1 || static_cast<unsigned>(setup.color) > 3) {
+      static_cast<unsigned>(setup.kind) > 1 || static_cast<unsigned>(setup.color) > 3 ||
+      static_cast<unsigned>(setup.level) > static_cast<unsigned>(ComputerLevel::kHard)) {
     return false;
   }
   return std::all_of(setup.name.begin(), setup.name.end(), [](char c) {
@@ -81,6 +82,8 @@ bool validSetup(const PlayerSetup &setup) {
 PlayerSetup normalized(PlayerSetup setup) {
   if (setup.kind == PlayerKind::kEmpty)
     setup.name.clear();
+  if (setup.kind != PlayerKind::kComputer)
+    setup.level = ComputerLevel::kEasy;
   return setup;
 }
 
@@ -137,7 +140,8 @@ PlayerSetup storedSetup(const eos::state::GameState &state, std::size_t player) 
   return {
       std::string(bytes.begin(), std::find(bytes.begin(), bytes.end(), 0)),
       static_cast<PlayerKind>(state.play.kinds[player]),
-      static_cast<PlayerColor>(state.play.colors[player])};
+      static_cast<PlayerColor>(state.play.colors[player]),
+      static_cast<ComputerLevel>(state.play.levels[player])};
 }
 
 } // namespace
@@ -186,6 +190,7 @@ CommandCheck Game::setupGame(const SetupGame &command) {
                                                    : eos::model::PlayerType::kEmpty;
     state.play.kinds[p] = static_cast<std::uint8_t>(setup.kind);
     state.play.colors[p] = static_cast<std::uint8_t>(setup.color);
+    state.play.levels[p] = static_cast<std::uint8_t>(setup.level);
   }
   initializeStations(state);
   seedRandom(state, command.seed);
@@ -223,7 +228,8 @@ eos::state::LoadResult Game::restore(const eos::state::Blob &checkpoint) {
     if (restored.play.kinds[p] > 2)
       return {eos::state::StateError::kInvalidEncoding};
     const PlayerSetup setup = storedSetup(restored, p);
-    if (!validSetup(setup)) {
+    if (!validSetup(setup) ||
+        (setup.kind != PlayerKind::kComputer && setup.level != ComputerLevel::kEasy)) {
       return {eos::state::StateError::kInvalidEncoding};
     }
     const auto type = eos::model::raw(restored.players[p].type);

@@ -20,6 +20,7 @@ namespace {
 constexpr std::size_t kMissionCount = 7; // records 0-6; record 7 is not offered
 
 const char *const kTypeNames[3] = {"Human", "Computer", "Off"};
+const char *const kLevelNames[3] = {"Easy", "Normal", "Hard"};
 const char *const kColourNames[4] = {"Amber", "Green", "Violet", "Cyan"};
 
 // Swatch colours for the four player colours (display only; the game owns the real palette).
@@ -68,6 +69,15 @@ void drawSlot(UiState &ui, std::size_t slot) {
                         s.color == colour))
         s.color = colour;
     }
+    if (s.kind == game::PlayerKind::kComputer) {
+      for (std::size_t l = 0; l < 3; ++l) {
+        if (l != 0)
+          ImGui::SameLine();
+        const auto level = static_cast<game::ComputerLevel>(l);
+        if (imgui::radio(std::string(kLevelNames[l]) + "##level" + id, s.level == level, true))
+          s.level = level;
+      }
+    }
     ImGui::Unindent(70.0f);
   }
   ImGui::Spacing();
@@ -94,6 +104,11 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
     imgui::heading("Players");
     for (std::size_t slot = 0; slot < 4; ++slot)
       drawSlot(ui, slot);
+    const std::size_t mission = ui.setup.mission;
+    if (mission == 1 || (mission >= 3 && mission <= 5))
+      imgui::wrappedText("Computers do not work towards this mission's goal.");
+    if (mission < kMissionCount && eos::data::kGameStates[mission].mission.quarters == 0)
+      imgui::wrappedText("Without a time limit, Normal and Hard play as Easy.");
     ImGui::Spacing();
     ImGui::Separator();
     imgui::heading("Mission");

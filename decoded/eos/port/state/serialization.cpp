@@ -213,6 +213,7 @@ void write_play(Writer &writer, const GameState &state) {
   writer.u16(state.play.seed);
   writer.bytes(state.play.kinds);
   writer.bytes(state.play.colors);
+  writer.bytes(state.play.levels);
   writer.u8(state.play.ended);
   writer.u8(state.play.winners);
   writer.u8(state.play.shuttles ? 1 : 0);
@@ -418,6 +419,11 @@ StateError read_play(Reader &reader, GameState &state) {
   EOS_READ(reader.u16(state.play.seed));
   EOS_READ(reader.bytes(state.play.kinds));
   EOS_READ(reader.bytes(state.play.colors));
+  EOS_READ(reader.bytes(state.play.levels));
+  for (const auto level : state.play.levels) {
+    if (level > 2)
+      return StateError::kInvalidEncoding;
+  }
   EOS_READ(reader.u8(state.play.ended));
   EOS_READ(reader.u8(state.play.winners));
   std::uint8_t flags[5]{};

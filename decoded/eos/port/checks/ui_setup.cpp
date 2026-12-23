@@ -181,6 +181,9 @@ void check_start_and_briefing() {
   EOS_REQUIRE(count<game::SetupGame>(r.emitted) == 1);
   EOS_REQUIRE(r.ui.screen == Screen::Gameplay);
   EOS_REQUIRE(r.ui.modal == Modal::Briefing);
+  // The computer starts at Normal; the person's level is saved as Easy.
+  EOS_REQUIRE(r.session.game().playerSetups()[1].level == game::ComputerLevel::kNormal);
+  EOS_REQUIRE(r.session.game().playerSetups()[0].level == game::ComputerLevel::kEasy);
   for (int i = 0; i < 3; ++i) // auto-resize settles over a frame or two
     r.frame();
   const auto letter = game::queries::briefingLetter();
@@ -302,6 +305,13 @@ void check_player_rows() {
   for (const char *c : colours)
     EOS_REQUIRE(r.gui.drawn(colour(c, 2)));
   EOS_REQUIRE(!r.gui.drawn(colour("Amber", 3)));
+
+  // A Computer slot shows its level and starts at Normal; other slots show none.
+  EOS_REQUIRE(r.ui.setup.players[1].level == game::ComputerLevel::kNormal);
+  EOS_REQUIRE(r.gui.drawn("Easy##level2") && r.gui.drawn("Normal##level2"));
+  EOS_REQUIRE(!r.gui.drawn("Hard##level1") && !r.gui.drawn("Hard##level3"));
+  EOS_REQUIRE(r.click("Hard##level2"));
+  EOS_REQUIRE(r.ui.setup.players[1].level == game::ComputerLevel::kHard);
 
   // Off on slot 2 takes effect and hides its colours, leaving slot 1 as it was.
   EOS_REQUIRE(r.click(type("Off", 2)));

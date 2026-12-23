@@ -10,6 +10,7 @@
 #include "../state/State.hpp"
 #include "construction/Construction.hpp"
 #include "finance/Finance.hpp"
+#include "opponents/Opponents.hpp"
 
 namespace eos::game {
 
@@ -37,10 +38,14 @@ enum class PlayerColor : std::uint8_t {
   kCyan,
 };
 
+using opponents::ComputerLevel;
+
 struct PlayerSetup {
   std::string name;
   PlayerKind kind{PlayerKind::kHuman};
   PlayerColor color{PlayerColor::kAmber};
+  // Of a computer player; ignored for a person or an empty slot.
+  ComputerLevel level{ComputerLevel::kEasy};
 };
 
 // The three Goodies toggles that change rules: Shuttles ($16), Sponsors ($19)

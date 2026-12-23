@@ -6,6 +6,7 @@
 
 #include "../data/generated/computer_plans.hpp"
 #include "../game/Controller.hpp"
+#include "../game/finance/LastQuarter.hpp"
 #include "../game/opponents/Opponents.hpp"
 #include "Require.hpp"
 
@@ -163,6 +164,70 @@ void humanBuildsBesideComputer() {
   EOS_REQUIRE(controller.process(Command{place}));
 }
 
+using opponents::ComputerLevel;
+
+void levelTurn(eos::state::GameState &state, ComputerLevel level) {
+  StateRandom rng(state);
+  opponents::playComputerLevel(state, kComputer, level, rng);
+}
+
+// Hard takes the whole loan room before the last three quarters, not after.
+void hardBorrows() {
+  auto state = stateOf(start());
+  EOS_REQUIRE(state.mission.quarter_limit == 8);
+  for (const std::uint8_t quarter : {5, 6}) {
+    for (const auto level : {ComputerLevel::kEasy, ComputerLevel::kNormal, ComputerLevel::kHard}) {
+      auto copy = state;
+      copy.quarter = quarter;
+      const auto room = eos::game::finance::lastQuarter(copy, kComputer).loanRoom.ticks();
+      const auto before = copy.players[kComputer].loans.ticks();
+      EOS_REQUIRE(room > 0);
+      levelTurn(copy, level);
+      const bool borrows = level == ComputerLevel::kHard && quarter == 5;
+      EOS_REQUIRE(copy.players[kComputer].loans.ticks() == before + (borrows ? room : 0));
+    }
+  }
+}
+
+// 8 quarters: commerce up to quarter 6, research (the last 8 * 35 / 100 = 2) from quarter 7.
+void researchAtTheEnd() {
+  for (const std::uint8_t quarter : {6, 7}) {
+    auto state = longStation();
+    state.mission.quarter_limit = 8;
+    state.quarter = quarter;
+    state.players[kComputer].cash = Megacredits::from_ticks_unchecked(1000000);
+    levelTurn(state, ComputerLevel::kNormal);
+    const auto &station = *stationAt(state, 0);
+    std::size_t modules = 0;
+    for (std::size_t cell = 0; cell < Station::kCellCount; ++cell) {
+      const std::size_t m = station.module_cells[cell];
+      if (m < 9 || m > 26)
+        continue;
+      ++modules;
+      EOS_REQUIRE((station.state_cells[cell] >> 4U) == (quarter == 7 ? 0 : 1));
+    }
+    EOS_REQUIRE(modules > 0);
+  }
+}
+
+// Without a time limit Normal and Hard give the Easy state.
+void noLimitIsEasy() {
+  auto easy = stateOf(start());
+  easy.mission.quarter_limit = 0;
+  auto normal = easy;
+  auto hard = easy;
+  for (int quarter = 1; quarter <= 4; ++quarter) {
+    easy.quarter = normal.quarter = hard.quarter = static_cast<std::uint8_t>(quarter);
+    levelTurn(easy, ComputerLevel::kEasy);
+    levelTurn(normal, ComputerLevel::kNormal);
+    levelTurn(hard, ComputerLevel::kHard);
+    const auto expected = eos::state::save(easy);
+    EOS_REQUIRE(static_cast<bool>(expected));
+    EOS_REQUIRE(eos::state::save(normal).blob == expected.blob);
+    EOS_REQUIRE(eos::state::save(hard).blob == expected.blob);
+  }
+}
+
 } // namespace
 
 int main() {
@@ -170,6 +235,9 @@ int main() {
   finishedOverQuarters();
   oddsHeld();
   humanBuildsBesideComputer();
-  std::cout << "q_computer_player: 4 cases passed\n";
+  hardBorrows();
+  researchAtTheEnd();
+  noLimitIsEasy();
+  std::cout << "q_computer_player: 7 cases passed\n";
   return 0;
 }
