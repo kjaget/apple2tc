@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -29,6 +30,12 @@ void playComputerTurn(
 
 // The percentage of a quarter for the status changes of the computer's stations.
 [[nodiscard]] std::uint8_t computerStatusOdds(std::uint8_t quarter) noexcept;
+
+// The weight of the modules that are not Inactive in each class group (bit 0 Science Lab to
+// bit 4 Construction Base); a group of kClassWeightNeeded sets its bit in the class.
+inline constexpr unsigned kClassWeightNeeded = 7;
+[[nodiscard]] std::array<unsigned, construction::kClassGroupCount>
+classGroupWeights(const eos::model::Station &station) noexcept;
 
 // The class of a modular station from its modules that are not Inactive, as op 41's redraw
 // sets it (kb/notes/construction.md R5). Leaves a station with no module, a Cargoliner and

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../GameConstants.hpp"
+#include "../opponents/Opponents.hpp"
 #include "../queries/Stations.hpp"
 #include "Common.hpp"
 
@@ -14,6 +15,30 @@ namespace eos::game {
 
 using namespace commands;
 using eos::state::GameState;
+
+// $AE16[item] (stations-advanced.md S2): the body a class starts in; classes 7, 0x20+ and
+// the classes with no row leave the place alone.
+std::optional<std::uint8_t> classBody(std::uint8_t code) {
+  switch (code) {
+  case 0:
+  case 8:
+  case 9:
+  case 0x0F: // Jupiter Explorer
+    return 0;
+  case 0x0C:
+  case 0x0D:
+  case 0x0E:
+    return 1;
+  case 0x0B:
+    return 2;
+  case 0x0A:
+  case 0x13:
+  case 0x14:
+    return 3;
+  default:
+    return std::nullopt;
+  }
+}
 
 bool newStationLocationAllowed(std::size_t planet, std::size_t body) noexcept {
   return planet == constants::kNewStationPlanet && body == constants::kNewStationBody;
@@ -66,69 +91,6 @@ std::optional<std::size_t> Game::nextFreeStationSlot(std::size_t player) const {
 
 std::size_t Game::newStationPermits(std::size_t player) const {
   return player < state_.play.station_permits.size() ? state_.play.station_permits[player] : 0;
-}
-
-// Original texts: construction.md R1 ("Pay loan and have 250$ for new station", "You need
-// more TransBases for new stations", whose class name the port spells out). The slot text is
-// port text.
-CommandCheck Game::checkNewStation(const NewStation &command) const {
-  if (!isPlayerTurn(command.player))
-    return refuse(kNotYourTurn);
-  const auto slot = nextFreeStationSlot(command.player);
-  if (!slot)
-    return refuse("All 32 station slots are in use");
-  // Slot 0 of the player is free of licence and tests (construction.md R1).
-  if (*slot != 0) {
-    const auto &player = state_.players[command.player];
-    const auto licence =
-        eos::model::Megacredits::from_ticks_unchecked(constants::kStationLicenceTicks);
-    if (player.loans.ticks() != 0 || player.cash < licence)
-      return refuse("Pay loan and have 250$ for new station");
-    if (newStationPermits(command.player) == 0)
-      return refuse("You need more Transportation Bases for new stations");
-  }
-  if (!newStationLocationAllowed(command.planet, command.body))
-    return refuse(kNewStationPlaceText);
-  return {};
-}
-
-CommandCheck Game::newStation(const NewStation &command) {
-  auto done = commit(command.player, [&](GameState &state) {
-    if (!newStationLocationAllowed(command.planet, command.body))
-      return refused();
-    const auto slot = nextFreeStationSlot(command.player);
-    if (!slot)
-      return refused();
-    const auto &player = state.players[command.player];
-    // Slot 0 of the player is free of licence and tests (construction.md R1); the
-    // later slots need no loans, 250.0 and a permit.
-    if (*slot != 0 && player.loans.ticks() != 0)
-      return refused();
-    construction::SelectionRequest request;
-    request.slot = *slot;
-    request.funds.cash = player.cash;
-    request.permits =
-        static_cast<std::uint8_t>(std::min<std::size_t>(newStationPermits(command.player), 255));
-    request.occupied = false;
-    const auto selected = construction::ConstructionService{}.select_station(request);
-    if (!selected)
-      return refused();
-    state.players[command.player].cash = selected.cash;
-    state.play.station_permits[command.player] = selected.permits;
-    state.stations.push_back(makeStationRecord(
-        command.player,
-        *slot,
-        static_cast<std::uint8_t>(command.planet),
-        static_cast<std::uint8_t>(command.body),
-        state.quarter));
-    return CommandCheck{};
-  });
-  if (!done && isPlayerTurn(command.player)) {
-    const auto check = checkNewStation(command);
-    if (!check)
-      return check;
-  }
-  return done;
 }
 
 CommandCheck Game::checkShiftStation(const ShiftStation &command) const {
@@ -196,6 +158,9 @@ constexpr std::size_t kBodySlots = 14;
 
 constexpr const char *kAllBuilt = "stations all built in this orbit"; // construction.md section 4
 constexpr const char *kNotOffered = "Not offered for this station"; // port text
+constexpr const char *kNeedsFreeForm = // port text
+    "This station has modules, so it cannot become one. Open a New Station of this type, "
+    "then deliver the modules to it";
 constexpr const char *kCargoFixed = "Cargo delivered: the class is fixed"; // port text
 constexpr const char *kNeedsLiner = "Needs a Propulsion Unit and a completed Dry Dock"; // port text
 constexpr const char *kNeedsDock = "Needs a completed Dry Dock"; // port text
@@ -206,10 +171,6 @@ constexpr const char *kNeedsAdvanced = "Planet is for an advanced station with n
 constexpr const char *kNotLiner = "Not a Cargoliner or Explorer at rest"; // port text
 constexpr const char *kTrapped =
     "Trapped in Gravity Well"; // $E55B list 2 items 24-25 (oplists.tsv)
-
-bool isAdvancedClass(std::uint8_t code) {
-  return code >= 8 && code < 0x20 && code != kCargoliner;
-}
 
 std::uint16_t counterTotal(const Station &station) {
   std::uint16_t total = 0;
@@ -244,30 +205,6 @@ bool linerAllowed(const GameState &state, std::size_t player, const Station &sta
   return activePropulsionUnits(station) != 0 && ownsCompletedDryDock(state, player);
 }
 
-// $AE16[item] (stations-advanced.md S2): the body a class starts in; classes 7, 0x20+ and
-// the classes with no row leave the place alone.
-std::optional<std::uint8_t> classBody(std::uint8_t code) {
-  switch (code) {
-  case 0:
-  case 8:
-  case 9:
-  case 0x0F:
-    return 0;
-  case 0x0C:
-  case 0x0D:
-  case 0x0E:
-    return 1;
-  case 0x0B:
-    return 2;
-  case 0x0A:
-  case 0x13:
-  case 0x14:
-    return 3;
-  default:
-    return std::nullopt;
-  }
-}
-
 bool isClassEntry(std::uint8_t code) {
   return code == 0 || code == kClass2 || code == 0x21 || code == 0x22 || code == 0x24 ||
       code == 0x28 || code == 0x30 || code == kCargoliner || (code >= 8 && code <= 0x0F) ||
@@ -286,6 +223,20 @@ void setPlace(Station &station, std::uint8_t planet, std::uint8_t body) {
 bool placeExists(const GameState &state, std::size_t planet, std::size_t body) {
   return planet < kWorlds && planet < state.planets.size() && body < kBodySlots &&
       !queries::bodyName(state.planets[planet], body).empty();
+}
+
+// The class of a new station, and whether it may open at the place.
+CommandCheck checkNewStationClass(const GameState &state, const NewStation &command) {
+  if (command.classCode == 0)
+    return newStationLocationAllowed(command.planet, command.body) ? CommandCheck{}
+                                                                   : refuse(kNewStationPlaceText);
+  if (!construction::built_from_cargo(command.classCode) || !isClassEntry(command.classCode))
+    return refuse(kNotOffered);
+  if (command.classCode == kExplorer && !ownsCompletedDryDock(state, command.player))
+    return refuse(kNeedsDock);
+  if (!placeExists(state, command.planet, command.body))
+    return refuse(kNoPlace);
+  return {};
 }
 
 // $E056[world] (stations-advanced.md S7): 5 10 10 5 15 15 10 10 5; 2 from any body but 0.
@@ -354,7 +305,7 @@ DeliveryPlan planDelivery(const GameState &state, bool turn, const Deliver &comm
   }
   if (!accepting) {
     plan.check = refuse(
-        isAdvancedClass(named.station_class)
+        construction::built_from_cargo(named.station_class)
             ? "Bad Cargo for " + queries::stationClassName(named.station_class)
             : std::string(kNoStation));
     return plan;
@@ -376,7 +327,179 @@ DeliveryPlan planDelivery(const GameState &state, bool turn, const Deliver &comm
   return plan;
 }
 
+// The first station of the player at the place of `source` that takes the cargo module and
+// has room for it (`$E1BD-$E214`).
+std::optional<std::size_t>
+cargoTarget(const GameState &state, const Station &source, std::uint8_t module) {
+  const auto k = construction::delivery_counter(module);
+  for (std::size_t i = 0; i < state.stations.size(); ++i) {
+    const auto &candidate = state.stations[i];
+    if (candidate.owner == source.owner &&
+        atPlace(candidate, eos::model::raw(source.planet), source.location) &&
+        construction::class_accepts_module(candidate.station_class, module) &&
+        !candidate.complete &&
+        candidate.delivery_counters[k] < state.module_definitions[module].cargo_needed)
+      return i;
+  }
+  return std::nullopt;
+}
+
+// Why no station takes the module: the class to build and where. Port text; the original
+// prints kNoStation.
+std::string noCargoTarget(const GameState &state, const Station &source, std::uint8_t module) {
+  std::string names;
+  std::uint8_t first = 0;
+  for (std::uint8_t code = 8; code < kClass2; ++code) {
+    if (!construction::class_accepts_module(code, module))
+      continue;
+    if (names.empty())
+      first = code;
+    names += (names.empty() ? "" : " or ") + queries::stationClassName(code);
+  }
+  const auto place =
+      queries::bodyName(state.planets[eos::model::raw(source.planet)], source.location);
+  const std::string text = "Needs an unfinished " + names + " of yours at " + place;
+  // Suggest a new station only for a class whose usual place is Low Earth.
+  if (atPlace(source, constants::kNewStationPlanet, constants::kNewStationBody) &&
+      classBody(first) == constants::kNewStationBody)
+    return text + ". Open a New Station of that type";
+  return text + ". A Cargoliner takes cargo to another place";
+}
+
+// The anchor of the cargo module that covers `cell`.
+std::optional<std::size_t>
+cargoAnchor(const GameState &state, const Station &station, std::size_t cell) {
+  if (cell >= Station::kCellCount)
+    return std::nullopt;
+  const auto grid = construction::stationGrid(catalogueOf(state), station);
+  if (!grid || !grid->cells[cell])
+    return std::nullopt;
+  const auto &module = grid->anchors[grid->cells[cell]->anchor_index];
+  if (module.definition_id < 27 || module.definition_id > 37)
+    return std::nullopt;
+  return module.row * constants::kStationGridSide + module.column;
+}
+
 } // namespace
+
+CommandCheck Game::checkDeliverPlaced(const DeliverPlaced &command) const {
+  if (!isPlayerTurn(command.player))
+    return refuse(kNotYourTurn);
+  if (!stationOf(state_, command.player, command.station))
+    return refuse(kNoStation);
+  const auto &source = state_.stations[command.station];
+  if (source.arrival != 0)
+    return refuse(kInFlight); // no cell can be selected in flight (R5 a)
+  const auto anchor = cargoAnchor(state_, source, command.cell);
+  if (!anchor)
+    return refuse("No cargo module there"); // port text
+  const auto module = source.module_cells[*anchor];
+  if (!cargoTarget(state_, source, module))
+    return refuse(noCargoTarget(state_, source, module));
+  return {};
+}
+
+CommandCheck Game::deliverPlaced(const DeliverPlaced &command) {
+  return commit(command.player, [&](GameState &state) {
+    const auto check = checkDeliverPlaced(command);
+    if (!check)
+      return check;
+    auto &source = state.stations[command.station];
+    const auto selected = *cargoAnchor(state, source, command.cell);
+    const auto module = source.module_cells[selected];
+    // The selected module first, then the others from the last cell back (`$E244-$E28B`).
+    std::vector<std::size_t> anchors{selected};
+    for (std::size_t cell = Station::kCellCount; command.allOfType && cell-- > 0;) {
+      if (cell != selected && source.module_cells[cell] == module)
+        anchors.push_back(cell);
+    }
+    const auto modules = catalogueOf(state);
+    const auto needed = state.module_definitions[module].cargo_needed;
+    std::size_t delivered = 0;
+    std::string completed;
+    for (const auto anchor : anchors) {
+      const auto to = cargoTarget(state, source, module);
+      if (!to)
+        break;
+      auto &target = state.stations[*to];
+      // Bought when it was placed, so the price is 0.
+      if (!construction::ConstructionService{}.deliver(target, {}, {module, needed, {}, false}) ||
+          !construction::remove_module(modules, source, anchor))
+        return refused();
+      ++delivered;
+      if (target.complete)
+        completed += "; " + stationLabel(state, *to) + " is complete";
+    }
+    if (!gridChanged(state, source))
+      return refused();
+    return CommandCheck{
+        true,
+        "Delivered " + std::to_string(delivered) + " of " + std::to_string(anchors.size()) +
+            completed};
+  });
+}
+
+// Original texts: construction.md R1 ("Pay loan and have 250$ for new station", "You need
+// more TransBases for new stations", whose class name the port spells out). The slot text is
+// port text.
+CommandCheck Game::checkNewStation(const NewStation &command) const {
+  if (!isPlayerTurn(command.player))
+    return refuse(kNotYourTurn);
+  const auto slot = nextFreeStationSlot(command.player);
+  if (!slot)
+    return refuse("All 32 station slots are in use");
+  // Slot 0 of the player is free of licence and tests (construction.md R1).
+  if (*slot != 0) {
+    const auto &player = state_.players[command.player];
+    const auto licence =
+        eos::model::Megacredits::from_ticks_unchecked(constants::kStationLicenceTicks);
+    if (player.loans.ticks() != 0 || player.cash < licence)
+      return refuse("Pay loan and have 250$ for new station");
+    if (newStationPermits(command.player) == 0)
+      return refuse("You need more Transportation Bases for new stations");
+  }
+  return checkNewStationClass(state_, command);
+}
+
+CommandCheck Game::newStation(const NewStation &command) {
+  auto done = commit(command.player, [&](GameState &state) {
+    if (!checkNewStationClass(state, command))
+      return refused();
+    const auto slot = nextFreeStationSlot(command.player);
+    if (!slot)
+      return refused();
+    const auto &player = state.players[command.player];
+    // Slot 0 of the player is free of licence and tests (construction.md R1); the
+    // later slots need no loans, 250.0 and a permit.
+    if (*slot != 0 && player.loans.ticks() != 0)
+      return refused();
+    construction::SelectionRequest request;
+    request.slot = *slot;
+    request.funds.cash = player.cash;
+    request.permits =
+        static_cast<std::uint8_t>(std::min<std::size_t>(newStationPermits(command.player), 255));
+    request.occupied = false;
+    const auto selected = construction::ConstructionService{}.select_station(request);
+    if (!selected)
+      return refused();
+    state.players[command.player].cash = selected.cash;
+    state.play.station_permits[command.player] = selected.permits;
+    state.stations.push_back(makeStationRecord(
+        command.player,
+        *slot,
+        static_cast<std::uint8_t>(command.planet),
+        static_cast<std::uint8_t>(command.body),
+        state.quarter));
+    state.stations.back().station_class = command.classCode;
+    return CommandCheck{};
+  });
+  if (!done && isPlayerTurn(command.player)) {
+    const auto check = checkNewStation(command);
+    if (!check)
+      return check;
+  }
+  return done;
+}
 
 CommandCheck Game::checkChooseClass(const ChooseClass &command) const {
   if (!isPlayerTurn(command.player))
@@ -410,8 +533,8 @@ CommandCheck Game::checkChooseClass(const ChooseClass &command) const {
   }
   // Free Form and the ten advanced classes: only from Free Form, or from an advanced class
   // with nothing delivered (R2).
-  if (current != 0 && !isAdvancedClass(current))
-    return refuse(kNotOffered);
+  if (current != 0 && !construction::built_from_cargo(current))
+    return refuse(code == 0 ? kNotOffered : kNeedsFreeForm);
   if (hasDelivered(station))
     return refuse(kCargoFixed);
   if (code == kExplorer && !ownsCompletedDryDock(state_, command.player))
@@ -433,6 +556,8 @@ CommandCheck Game::chooseClass(const ChooseClass &command) {
         : std::nullopt;
     if (body)
       setPlace(station, constants::kNewStationPlanet, *body);
+    if (command.classCode >= constants::kModularClassFlag)
+      opponents::recomputeStationClass(station); // the modules decide (S4 d)
     return CommandCheck{};
   });
 }
@@ -471,7 +596,7 @@ CommandCheck Game::checkMoveStation(const MoveStation &command) const {
   if (!stationOf(state_, command.player, command.station))
     return refuse(kNoStation);
   const auto &station = state_.stations[command.station];
-  if (!isAdvancedClass(station.station_class))
+  if (!construction::built_from_cargo(station.station_class))
     return refuse(kNeedsAdvanced);
   if (hasDelivered(station))
     return refuse("Cargo delivered: the place is fixed"); // port text

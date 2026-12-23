@@ -45,12 +45,19 @@ and where.
     page, which then starts with the result: the winner and the margin, a ranking with each player's
     gap to the first, and Restart mission and Title. The other tabs can still be opened.
 13. F7 Shuttles: the shuttle list shows shuttles and their state.
-14. New Station modal: Launch places a new station and closes it.
+14. New Station modal: Launch places a new station, selects it and closes the modal. Free Form is
+    a station of modules on a grid. Advanced opens a menu of the ten cargo-built types; choosing
+    one also picks its usual place (the Catcher: Lagrange 2), and another place may be clicked.
+    On the station's page, Change Type is there until a module is placed or cargo is delivered. A
+    station with modules has no type to choose: the page counts its active modules towards Science
+    Lab and the others, and has a button for the Cargoliner, greyed with a reason.
 15. Encyclopedia modal: the search box finds an entry and shows its text.
 16. Save through the dialog: Save opens the file dialog, a name without a suffix
     gets `.eos`, and the file is written.
 17. Load through the dialog: Load opens the file dialog, the saved `.eos` file
-    loads, and the screen matches the save.
+    loads, and the screen matches the save. Without a system file dialog (no zenity and no
+    desktop portal) Save and Load open the game's own prompt: it lists the saved games of its
+    folder, and the button says Overwrite for a name that exists.
 18. Full Research mission: start a game, play turns until a Research mission
     runs from launch to its end, then check the result on
     Standings.
@@ -70,3 +77,14 @@ and where.
     player), play to the end of a mission that a player wins: Standings names one
     winner, the player who reached the mission's goals and leads in the points (both on a tie).
 24. EOS News: Previous is greyed on the first item and Next on the last.
+25. Cargo from the grid: place Dry Dock modules on a modular station, open a New Station
+    with Advanced and Dry Dock. Select a placed Dry Dock module on the first station: the
+    inspector's "All N" delivers up to 20 of them, they leave the grid, no cash is paid, and
+    the Dry Dock is complete at 20. Before the new station exists the buttons are greyed and
+    the text below them says what is needed.
+26. Cargo-built stations: a station whose class is Space Hospital, Dry Dock, Settlement, Fuel
+    Depot, Ore Mine, Catcher, Materials Plant, Fabrication Plant, Space Colony or Jupiter
+    Explorer shows its picture in place of the grid, with a line such as "Dry Dock 7 of 20" and
+    a bar. The picture is a dim blue plan at first, then shows the station a quarter, half and
+    three quarters built, and complete. It has no Shift buttons, takes no module from the
+    list, and is counted in Stations by class.

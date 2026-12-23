@@ -286,6 +286,11 @@ struct DeliveryResult {
   }
 };
 
+// Takes the module whose anchor is `anchor` off the grid. False, with the station unchanged,
+// when the cells make no grid or no module has its anchor there.
+[[nodiscard]] bool
+remove_module(const ModuleCatalogue &modules, eos::model::Station &station, std::size_t anchor);
+
 // Whether a station of the class takes the module ($E020[module], stations-advanced.md
 // S5): 27 Hospital (8), 28 Dry Dock (9), 29-30 Settlement (10), Fuel Depot (19) and Ore
 // Mine (20), 31 Fuel Depot and Ore Mine, 32 Ore Mine, 33-37 classes 11-15.
@@ -294,6 +299,10 @@ struct DeliveryResult {
 // The counter ($F290 + k) a module adds to: 29-32 -> 0-3, every other module 0
 // (construction.md R7).
 [[nodiscard]] std::size_t delivery_counter(std::uint8_t module) noexcept;
+
+// The classes built from delivered cargo, 8 (Space Hospital) to $1F: such a station has no
+// construction grid (op 41 shows its picture instead, op 4C).
+[[nodiscard]] bool built_from_cargo(std::uint8_t station_class) noexcept;
 
 // What completes a class (construction.md R7): the counter total T and, for the Space
 // Colony, the ore. A class that no module feeds has total 0.

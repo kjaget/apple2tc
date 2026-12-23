@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -18,18 +19,32 @@ struct StationLocation {
   std::string reason; // empty when allowed
 };
 
+// Free Form (code 0) or one of the ten advanced classes.
+struct StationType {
+  std::uint8_t code{};
+  std::string name;
+  bool allowed{};
+  std::string reason; // empty when allowed
+  std::size_t planet{}; // where the class usually goes
+  std::size_t body{};
+  std::uint16_t cargo{}; // the cargo modules that complete it, and the ore
+  std::uint8_t ore{};
+};
+
 struct NewStationOffer {
   eos::model::Megacredits licence{};
   std::size_t slotsUsed{};
   std::size_t slotsMax{};
   std::size_t permits{};
   bool loansClear{};
-  // Every blocking reason except the place (a place has its own reason).
+  // Every blocking reason except the class and the place (they have their own reasons).
   bool canOpen{};
   std::string reason; // empty when canOpen
-  std::vector<StationLocation> locations;
+  std::vector<StationType> types; // Free Form first
+  std::vector<StationLocation> locations; // `allowed` for the class asked about
 };
 
-[[nodiscard]] NewStationOffer newStationOffer(const Game &game, std::size_t player);
+[[nodiscard]] NewStationOffer
+newStationOffer(const Game &game, std::size_t player, std::uint8_t classCode = 0);
 
 } // namespace eos::game::queries

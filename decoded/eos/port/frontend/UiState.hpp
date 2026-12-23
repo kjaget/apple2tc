@@ -33,7 +33,8 @@ enum class Modal {
   News,
   Encyclopedia,
   ConfirmQuarter, // "End this quarter?": Yes ends the turn, Cancel keeps it
-  ConfirmQuit // "Quit Earth Orbit Stations?": Save and Quit, Quit without saving, Cancel
+  ConfirmQuit, // "Quit Earth Orbit Stations?": Save and Quit, Quit without saving, Cancel
+  FilePrompt // the game's own save and load prompt, when the system has no file dialog
 };
 
 // The New Game form is the game::SetupGame that Start sends (P11 3.6); an Off
@@ -67,6 +68,17 @@ void setSlotType(game::SetupGame &form, std::size_t slot, game::PlayerKind kind)
 class PriceEntry : public MoneyEntry {
 public:
   PriceEntry() noexcept : MoneyEntry(Kind::kPrice) {}
+};
+
+// Modal::FilePrompt. The host fills it (openFilePrompt) and does the file I/O.
+struct FilePromptState {
+  bool saving{false};
+  std::string folder;
+  std::vector<std::string> files; // the saved games in the folder, by name
+  std::string name; // the field; kept for the next prompt
+  std::string error; // why the last choice failed
+  bool focus{false}; // put the keyboard in the field
+  std::optional<std::string> chosen; // the name to save or load; the host takes it
 };
 
 struct UiState {
@@ -105,6 +117,9 @@ struct UiState {
   std::size_t adKind{0};
   std::size_t newStationPlanet{2}; // Earth (D14)
   std::size_t newStationBody{0}; // Low Earth
+  std::uint8_t newStationClass{0}; // Free Form, or an advanced class
+  // Set by Launch: the number of stations before it, so that the new one is shown.
+  std::optional<std::size_t> stationsBeforeLaunch;
   std::size_t probePlanet{0};
   std::size_t probeBody{0};
   // The station panel's own selections: a Cargoliner destination and a Move target
@@ -138,6 +153,7 @@ struct UiState {
   // Quit confirmation (requestQuit). Cancel and Esc bring back the modal that was open.
   Modal modalBeforeQuit{Modal::None};
   bool quitAfterSave{false}; // Save and Quit chosen; the save dialog is open
+  FilePromptState filePrompt;
 };
 
 void setMission(UiState &ui, std::size_t mission);
@@ -181,6 +197,12 @@ enum class SaveDialog { Saved, Failed, Cancelled };
 // The host calls this when a save dialog ends. A pending Save and Quit quits only after
 // Saved; a cancelled dialog or a failed write returns to the game.
 void saveDialogDone(UiState &ui, SaveDialog result);
+
+// Opens the FilePrompt modal, for a save or a load.
+void openFilePrompt(UiState &ui, bool saving, std::string folder, std::vector<std::string> files);
+
+// Cancel and Esc in the prompt; a pending Save and Quit is cancelled too.
+void cancelFilePrompt(UiState &ui);
 
 // The transition table of P11 3.5. `game` is the game after the intent.
 void afterOutcome(UiState &ui, const app::Outcome &outcome, const game::Game &game);

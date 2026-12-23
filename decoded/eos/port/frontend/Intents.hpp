@@ -109,8 +109,9 @@ struct StationAnchor {
 }
 
 [[nodiscard]] inline game::Command
-newStation(std::size_t player, std::size_t planet, std::size_t body) {
-  return game::Command{game::NewStation{player, planet, body}};
+newStation(
+    std::size_t player, std::size_t planet, std::size_t body, std::uint8_t classCode = 0) {
+  return game::Command{game::NewStation{player, planet, body, classCode}};
 }
 
 [[nodiscard]] inline game::Command
@@ -135,6 +136,12 @@ chooseClass(std::size_t player, std::size_t station, std::uint8_t classCode) {
 [[nodiscard]] inline game::Command
 deliver(std::size_t player, std::size_t station, std::size_t module, bool fromReadyStock) {
   return game::Command{game::Deliver{player, station, module, fromReadyStock}};
+}
+
+// Delivers the placed cargo module at `cell`, or every one of its type on the station.
+[[nodiscard]] inline game::Command
+deliverPlaced(std::size_t player, std::size_t station, std::size_t cell, bool allOfType) {
+  return game::Command{game::DeliverPlaced{player, station, cell, allOfType}};
 }
 
 // Moves an incomplete advanced station: `body` is the location slot, `planet` the world.

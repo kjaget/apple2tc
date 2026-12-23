@@ -82,6 +82,15 @@ bool updateCounts(GameState &state) {
   return true;
 }
 
+} // namespace
+
+bool commands::gridChanged(GameState &state, eos::model::Station &station) {
+  opponents::recomputeStationClass(station);
+  return updateCounts(state);
+}
+
+namespace {
+
 // Runs `change` on the player's station, then sets the station's class and the module
 // counts.
 template <typename Change>
@@ -92,8 +101,7 @@ bool editStation(GameState &state, std::size_t player, std::size_t index, Change
   const auto modules = catalogueOf(state);
   if (!construction::stationGrid(modules, station) || !change(modules, station))
     return false;
-  opponents::recomputeStationClass(station);
-  return updateCounts(state);
+  return gridChanged(state, station);
 }
 
 } // namespace
@@ -172,6 +180,8 @@ CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
     return refuse(kNoStation);
   const auto modules = catalogueOf(state_);
   auto station = state_.stations[action.station];
+  if (construction::built_from_cargo(station.station_class))
+    return refuse(kTakesCargoOnly);
   if (!construction::stationGrid(modules, station) || action.module >= 40 ||
       static_cast<unsigned>(action.rotation) > 3 || static_cast<unsigned>(action.use) > 2)
     return refuse("This module cannot be placed");
@@ -208,7 +218,8 @@ CommandCheck Game::placeModule(const PlaceModule &command) {
   auto done = commit(command.player, [&](GameState &state) {
     return acceptedIf(editStation(
         state, command.player, command.station, [&](const auto &modules, auto &station) {
-          if (command.module >= 40 || static_cast<unsigned>(command.rotation) > 3 ||
+          if (construction::built_from_cargo(station.station_class) || command.module >= 40 ||
+              static_cast<unsigned>(command.rotation) > 3 ||
               !technologyAvailable(state, command.player, command.module))
             return false;
           construction::PlaceModuleCommand request;

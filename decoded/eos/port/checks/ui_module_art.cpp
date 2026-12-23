@@ -1,16 +1,19 @@
-// The module pictures (frontend/art) against the game's footprints, and their use on the
-// station screen.
+// The module pictures (frontend/art) against the game's footprints, and the use of the module
+// and station pictures on the station screen.
 #include <algorithm>
 #include <cstddef>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #include "../app/GameSession.hpp"
 #include "../frontend/Intents.hpp"
 #include "../frontend/UiState.hpp"
 #include "../frontend/art/ModuleArt.hpp"
+#include "../frontend/art/StationArt.hpp"
 #include "../frontend/imgui/Headless.hpp"
 #include "../frontend/screens/StationBuilder.hpp"
+#include "../game/construction/Construction.hpp"
 #include "../game/queries/Modules.hpp"
 #include "../game/queries/Stations.hpp"
 #include "Require.hpp"
@@ -23,6 +26,7 @@ using eos::game::construction::Rotation;
 using eos::game::construction::UseState;
 
 constexpr ImTextureID kTexture = 77;
+constexpr ImTextureID kStageTexture = 100; // and the stage
 
 // Each picture is as large as the footprint and draws only on cells the module takes.
 std::size_t check_footprints(const eos::game::Game &game) {
@@ -66,12 +70,12 @@ std::size_t check_footprints(const eos::game::Game &game) {
   return modules;
 }
 
-std::size_t picturesDrawn() {
+std::size_t picturesDrawn(ImTextureID texture = kTexture) {
   std::size_t count = 0;
   const ImDrawData *data = ImGui::GetDrawData();
   for (int l = 0; l < data->CmdListsCount; ++l) {
     for (const auto &command : data->CmdLists[l]->CmdBuffer) {
-      if (command.GetTexID() == kTexture)
+      if (command.GetTexID() == texture)
         count += command.ElemCount / 6;
     }
   }
@@ -127,6 +131,65 @@ int main() {
   ui.module = 39; // the Probe has no picture
   EOS_REQUIRE(draw() == 2);
   fe::setModuleArtTexture(0);
+
+  // Every class built from cargo has a picture for each stage of building, drawn in place of the
+  // grid: the plan (the complete picture) below a quarter, then one more at each quarter.
+  const auto setTextures = [](bool on) {
+    for (int stage = 1; stage <= fe::kStationArtStages; ++stage)
+      fe::setStationArtTexture(stage, on ? kStageTexture + static_cast<ImTextureID>(stage) : 0);
+  };
+  EOS_REQUIRE(fe::stationArtStage(0, 0, false) == 0 && fe::stationArtStage(0, 0, true) == 4);
+  EOS_REQUIRE(fe::stationArtStage(20, 20, false) == 3); // complete only when the game says so
+  ui.module.reset();
+  ui.station = 1;
+  for (const int code : {8, 9, 10, 11, 12, 13, 14, 15, 19, 20}) {
+    const auto stationClass = static_cast<std::uint8_t>(code);
+    const auto rule = eos::game::construction::completion_rule(stationClass);
+    const int needed = rule.total + rule.ore;
+    EOS_REQUIRE(needed != 0);
+    // Just under and at each quarter, and complete.
+    struct Case {
+      int have, stage;
+    };
+    std::vector<Case> cases{{0, 0}};
+    for (int quarter = 1; quarter <= 4; ++quarter) {
+      const int at = (needed * quarter + 3) / 4;
+      cases.push_back({at - 1, quarter - 1});
+      cases.push_back({at, quarter});
+    }
+    for (const auto &[have, stage] : cases) {
+      eos::state::GameState state;
+      EOS_REQUIRE(static_cast<bool>(eos::state::load(state, session.save().blob)));
+      if (state.stations.size() < 2 || state.stations[1].owner != 0)
+        state.stations.insert(
+            state.stations.begin() + 1, eos::game::makeStationRecord(0, 1, 2, 0, 0));
+      auto &station = state.stations[1];
+      station.station_class = stationClass;
+      station.complete = stage == 4;
+      const int cargo = std::min<int>(have, rule.total);
+      station.delivery_counters = {static_cast<std::uint8_t>(cargo), 0, 0, 0};
+      station.ore_units = static_cast<std::uint8_t>(have - cargo);
+      const auto saved = eos::state::save(state);
+      EOS_REQUIRE(static_cast<bool>(saved) && session.load(saved.blob).accepted);
+      setTextures(false);
+      EOS_REQUIRE(!fe::hasStationPicture(stationClass) && draw() == 0);
+      setTextures(true);
+      EOS_REQUIRE(fe::hasStationPicture(stationClass));
+      draw();
+      for (int other = 1; other <= fe::kStationArtStages; ++other) {
+        const std::size_t want = other == (stage == 0 ? 4 : stage) ? 1 : 0;
+        const auto drawn = picturesDrawn(kStageTexture + static_cast<ImTextureID>(other));
+        if (drawn != want) {
+          std::cerr << "class " << code << ", " << have << " of " << needed << ": stage " << other
+                    << " drawn " << drawn << " times\n";
+          EOS_REQUIRE(false);
+        }
+      }
+    }
+  }
+  EOS_REQUIRE(
+      !fe::hasStationPicture(0) && !fe::hasStationPicture(7) && !fe::hasStationPicture(0x20));
+  setTextures(false);
   std::cout << "ui_module_art passed\n";
   return 0;
 }

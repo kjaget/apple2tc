@@ -231,11 +231,12 @@ std::vector<ClassCount> stationsByClass(const Game &game, std::size_t player) {
   for (const auto &row : kClassRows)
     result.push_back({row.code, row.name, 0});
   // Only built stations are tallied: a station opened but with no module placed yet is in
-  // no class, and the unopened slots are not stations at all.
+  // no class, and the unopened slots are not stations at all. A station built from cargo has
+  // its class from the start and never a module on the grid.
   for (const auto &station : state.stations) {
     if (!isStationRecord(station) || station.owner != player)
       continue;
-    bool built = false;
+    bool built = construction::built_from_cargo(station.station_class);
     for (std::size_t cell = 0; cell < kGridCells && !built; ++cell)
       built = station.module_cells[cell] < constants::kModuleTypeCount;
     if (!built)

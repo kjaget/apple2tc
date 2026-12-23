@@ -390,6 +390,23 @@ StateChangeResult ConstructionService::set_use_state(
   return {ConstructionError::kNone, changed};
 }
 
+bool remove_module(
+    const ModuleCatalogue &modules,
+    eos::model::Station &station,
+    std::size_t anchor) {
+  const auto grid = stationGrid(modules, station);
+  if (!grid || anchor >= eos::model::Station::kCellCount ||
+      station.module_cells[anchor] >= modules.size())
+    return false;
+  const auto index = grid->cells[anchor]->anchor_index;
+  for (std::size_t i = 0; i < grid->cells.size(); ++i) {
+    if (grid->cells[i] && grid->cells[i]->anchor_index == index)
+      station.module_cells[i] = constants::kEmptyGridCell;
+  }
+  clearEmptyStates(station);
+  return true;
+}
+
 bool class_accepts_module(std::uint8_t station_class, std::uint8_t module) noexcept {
   switch (module) {
   case 27:
@@ -416,6 +433,10 @@ bool class_accepts_module(std::uint8_t station_class, std::uint8_t module) noexc
 
 std::size_t delivery_counter(std::uint8_t module) noexcept {
   return module >= 29 && module <= 32 ? static_cast<std::size_t>(module - 29) : 0;
+}
+
+bool built_from_cargo(std::uint8_t station_class) noexcept {
+  return station_class >= 8 && station_class < constants::kModularClassFlag;
 }
 
 CompletionRule completion_rule(std::uint8_t station_class) noexcept {

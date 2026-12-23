@@ -1,6 +1,7 @@
 #include "Advanced.hpp"
 
 #include "../GameConstants.hpp"
+#include "../opponents/Opponents.hpp"
 #include "Stations.hpp"
 
 namespace eos::game::queries {
@@ -31,10 +32,6 @@ constexpr std::array<std::uint8_t, 18> kEntries{
     0x0F};
 
 constexpr std::size_t kBodySlots = 14;
-
-bool isAdvanced(std::uint8_t code) {
-  return code >= 8 && code < 0x20;
-}
 
 } // namespace
 
@@ -69,13 +66,29 @@ std::optional<ClassInfo> classInfo(const Game &game, std::size_t index) {
     }
     info.cargo[k].module = module;
     info.cargo[k].delivered = station.delivery_counters[k];
-    if (isAdvanced(code) && code != 7 &&
+    if (eos::game::construction::built_from_cargo(code) &&
         eos::game::construction::class_accepts_module(code, static_cast<std::uint8_t>(module)) &&
         module < state.module_definitions.size())
       info.cargo[k].needed = state.module_definitions[module].cargo_needed;
   }
+  if (eos::game::construction::built_from_cargo(code)) {
+    const auto rule = eos::game::construction::completion_rule(code);
+    info.build =
+        BuildProgress{eos::game::construction::delivered_total(station), rule.total, rule.ore};
+  }
   if (code == 0x0B || code == 0x0C || code == 0x0D || code == 0x0E || code == 0x14)
     info.ore = station.ore_units;
+
+  if (code >= constants::kModularClassFlag) {
+    const auto weights = opponents::classGroupWeights(station);
+    for (std::size_t i = 0; i < weights.size(); ++i) {
+      if (weights[i] != 0)
+        info.types.push_back(
+            {stationClassName(static_cast<std::uint8_t>(constants::kModularClassFlag | 1U << i)),
+             weights[i],
+             opponents::kClassWeightNeeded});
+    }
+  }
 
   for (const auto entry : kEntries) {
     ClassChoice choice;
@@ -87,7 +100,7 @@ std::optional<ClassInfo> classInfo(const Game &game, std::size_t index) {
     info.classChoices.push_back(std::move(choice));
   }
 
-  if (isAdvanced(code) && code != 7) {
+  if (eos::game::construction::built_from_cargo(code)) {
     for (std::size_t module = 27; module <= 37; ++module) {
       if (!eos::game::construction::class_accepts_module(code, static_cast<std::uint8_t>(module)))
         continue;

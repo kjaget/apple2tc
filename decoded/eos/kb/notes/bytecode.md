@@ -287,10 +287,10 @@ in the traces (count 0; `evidence` is `code:<routine>`; lengths from the
 The classes of ops that ran come from reading the routine (what it reads and
 writes); the `confidence` column says how sure the name and class are.
 
-Ops whose routine was not found or not read to the end (see `comment`): 4C (part
-$1F, only the start read), 5D (no length found), 5E (purpose not known), 7A (the
-table entry points at data in part $14), 4A (purpose not known); 4B has a table
-entry in no part (its overlay number is 0E but its part is $00).
+Ops whose routine was not found or not read to the end (see `comment`): 5D (no
+length found), 5E (purpose not known), 7A (the table entry points at data in part
+$14), 4A (purpose not known); 4B has a table entry in no part (its overlay number
+is 0E but its part is $00).
 
 ## 8. Zero page
 

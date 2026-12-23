@@ -26,9 +26,11 @@ Perhaps first step is to extract original module graphics for reference, then co
 
 ---
 
-# Status: module graphics (updated 2026-12-21)
+# Status: module graphics (updated 2026-12-22)
 
 All 39 modules that can be placed have pictures in the game, in the round 3 style, which is settled.
+The ten stations built from delivered cargo have pictures in the same style (see "Cargo-built
+stations"), after one round of feedback.
 **To resume:** play with them and note what doesn't work (see "To watch while playing"), or start on
 one of the parts listed as not started.
 
@@ -145,6 +147,82 @@ habitat drums, Jupiter Explorer a dish and an engine.
    one with the new table shows scrambled pictures. No C++ change is needed.
 4. Run the `ui` checks: `eos-ui_module_art` compares each picture with the module's footprint.
 
+## Cargo-built stations
+
+A Space Hospital, Dry Dock, Settlement, Fuel Depot, Ore Mine, Catcher, Materials Plant, Fabrication
+Plant, Space Colony or Jupiter Explorer is built from delivered cargo and never has a module on its
+grid. The original shows a picture of it in place of the grid, and so does the port, with a line and
+a bar for how far it is ("Dry Dock 20 of 20, complete"). Each station has four pictures: a quarter,
+half and three quarters built, and complete. Below a quarter the complete picture is shown as a plan,
+dim and blue.
+
+* [The new pictures](art/stations/stations.png) and
+  [the original ones](art/stations/original-stations.png)
+
+![Cargo-built stations](art/stations/stations.png)
+
+![The stages of building](art/stations/stages.png)
+
+* They are made with round 3's parts, sun, colours and docking port. The picture is 12 x 12 cells of
+  64 px.
+* Each follows the idea of its original. The Space Hospital is an asteroid with wards sunk into it:
+  domes break the surface and a hangar opens on it. The Dry Dock is a cradle of two
+  girders and five bowed ribs round a great ship, half plated and half bare frames. The Catcher is a
+  vast net, seen a little from the front, with ore flying in and gathering at the neck; the works
+  there load a carrier, and a mast holds the power wings and the silos. The Materials
+  Plant has a tower, a works drum, three green-banded tanks and a melting hall that eats an asteroid. The Fabrication Plant is a vast sphere
+  with a great roller door, partly raised. The Space Colony is a wheel with four spokes and a
+  land of fields, woods, rivers and towns under its glass. The Jupiter
+  Explorer is a long thin ship after Discovery in 2001, with a round head and a segmented spine.
+* The Settlement, Fuel Depot and Ore Mine share the Moon and one set of parts, but each has its own
+  layout: a town; a ring of tanks with tanker pads and a fuel plant; an open pit with ore works and a
+  mass driver. The original only added parts to the Settlement's picture, probably to save disk space.
+* These stations are much larger than a module. Small windows, close hull lines and a tiny ship or
+  truck show that; big portholes and machines make them look small. `decked()` adds decks of small
+  windows to a hull, `girder()` draws light trusses along any curve, `arm()` a small crane and `tug()`
+  a craft for scale.
+* Fittings on a sphere go through `wrap()`, which lays them along its meridians, so that their sides
+  curve with the hull. Avoid two round things side by side over a row of windows: the first drafts of
+  the hospital and the Materials Plant looked like faces.
+
+Feedback on the first version (Kevin, 2026-12-22), all applied:
+
+* The hospital looked like a ship attached to an asteroid; the spheres belong in and under the
+  surface, and the rectangle is a hangar. Then: a slightly smaller hangar, for scale.
+* The Jupiter Explorer should be closer to Discovery: longer and thinner, but not too much.
+* The Fabrication Plant's large window should curve with the sphere, and the scale should be much
+  larger. Then: it is a giant hangar door, not a window.
+* The Fuel Depot and Ore Mine may differ from the Settlement: same theme, other arrangements.
+* No craters on the lunar roads: they are plowed through, and the rest of a crater stays on both
+  sides (`terrain()` does this for any road and crater). The mine's spoil heaps stay clear of the
+  roads.
+* An empty landing pad shows an alignment target, not a helicopter's H; a pad in use shows only the
+  amber pointers.
+* The Dry Dock was too close a copy of the original and looked cartoony, all rectangles; the Space
+  Colony and the Materials Plant less so. All three should look much larger, like the hospital and
+  the Fabrication Plant.
+* The Catcher, redrawn at the same larger scale as the rest. Then: its top looked like an
+  Escher drawing, and a net with an opaque back cannot have an open front. Now both sides are the same
+  open mesh, the back dimmer; it is drawn strictly from the back to the front. Then: a
+  real girder would not wrap round the top like a ribbon. The ring is now a square girder placed in
+  space and projected, with only the faces turned to us drawn. `girder()` keeps one width along its
+  line, so do not use it for a ring seen on the slant. Then: at a quarter built, long girders with no
+  support looked unstable, so that picture has only the hoop next to the works and its braces.
+
+The stages come from the same code as the complete picture. In a station's function, `step(first,
+done)` says that what is drawn from there on arrives at stage `first` (1 to 4) and is plated by stage
+`done`: until then its round hulls and big boxes are bare frames with some of their plates.
+`step(1, until=4)` is for cranes, stores and tugs that leave when the station is complete, and
+`by_stage(a, b, c, d)` picks a value. The order follows how each could be built: the hospital's pits
+are dug first, the mine's pit grows and its mass driver is laid from the loader up, the colony's rim
+grows from the ends of its spokes, the Fabrication Plant's frames grow down from its neck, the
+Catcher starts with the braced hoop next to its works and its net is made from the neck out, and
+the Jupiter Explorer lies in a cradle.
+
+To change one: edit its function in `art/stations/render.py`, run
+`python3 art/stations/render.py` and look at `stations.png` and `stages.png`, then run `python3 art/pack_stations.py`
+and rebuild, `eos-modern` included. `frontend/art/StationArt.cpp` draws them.
+
 ## To watch while playing
 
 * Yellow still marks both the docking collars and the Energy band.
@@ -163,6 +241,13 @@ Python 3 with numpy and Pillow, run from this directory:
   function; colours are in `style()` and `LAMP`, the mock-up layout in `STATION`. It uses
   `art/round1/render.py` as a library, so keep that file.
 * `python3 art/pack.py` writes the image and table the game uses, in about 25 seconds.
+* `python3 art/stations/render.py [OUTDIR] [NAME ...]` draws the cargo-built stations at all four
+  stages in about a minute: `stations.png`, `stages.png`, and `pictures/` (768 x 768, transparent, not
+  in git). With names it draws only those; give another OUTDIR then, as the sheets show only them too.
+  `python3 art/pack_stations.py` packs `pictures/` into the four images (one for each stage, 24 MB
+  together) and the table the game uses, in about 5 seconds.
+* `python3 art/stations/extract_original.py d3_mission.dsk OUT.png` draws the original station
+  pictures from disk 3.
 * `python3 art/check_ports.py RAM art/round3/sprites` checks that docking faces appear only
   where the game has connections. Last run: 324 sprites, 0 bad.
 * `python3 art/round1/extract_original.py RAM OUT.png` redraws the original pictures.

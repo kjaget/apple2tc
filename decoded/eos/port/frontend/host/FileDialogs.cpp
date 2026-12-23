@@ -13,7 +13,7 @@ const SDL_DialogFileFilter kFilters[] = {
 void onSave(void *userdata, const char *const *filelist, int) {
   // SDL_dialog.h: a null list is an error, an empty one means the user cancelled.
   if (filelist == nullptr)
-    static_cast<FileDialogs *>(userdata)->push(ChosenFile::Kind::Error, SDL_GetError());
+    static_cast<FileDialogs *>(userdata)->push(ChosenFile::Kind::SaveFailed, SDL_GetError());
   else if (filelist[0] != nullptr)
     static_cast<FileDialogs *>(userdata)->push(ChosenFile::Kind::Save, filelist[0]);
   else
@@ -22,7 +22,7 @@ void onSave(void *userdata, const char *const *filelist, int) {
 
 void onLoad(void *userdata, const char *const *filelist, int) {
   if (filelist == nullptr)
-    static_cast<FileDialogs *>(userdata)->push(ChosenFile::Kind::Error, SDL_GetError());
+    static_cast<FileDialogs *>(userdata)->push(ChosenFile::Kind::LoadFailed, SDL_GetError());
   else if (filelist[0] != nullptr)
     static_cast<FileDialogs *>(userdata)->push(ChosenFile::Kind::Load, filelist[0]);
 }

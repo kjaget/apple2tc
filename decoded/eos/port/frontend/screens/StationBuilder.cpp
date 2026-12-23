@@ -12,12 +12,15 @@
 #include <vector>
 
 #include "../../app/GameSession.hpp"
+#include "../../game/GameConstants.hpp"
+#include "../../game/queries/Advanced.hpp"
 #include "../../game/queries/Modules.hpp"
 #include "../../game/queries/NewStation.hpp"
 #include "../../game/queries/Probes.hpp"
 #include "../../game/queries/Stations.hpp"
 #include "../Format.hpp"
 #include "../art/ModuleArt.hpp"
+#include "../art/StationArt.hpp"
 #include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "ActivityPanel.hpp"
@@ -148,8 +151,12 @@ std::string shortName(const std::string &name) {
 
 void drawStationList(
     const game::Game &game, UiState &ui, Intents &out, const std::vector<q::StationInfo> &list) {
-  if (imgui::button("New Station"))
+  if (imgui::button("New Station")) {
     ui.modal = Modal::NewStation;
+    ui.newStationClass = 0;
+    ui.newStationPlanet = game::constants::kNewStationPlanet;
+    ui.newStationBody = game::constants::kNewStationBody;
+  }
   imgui::text("Used / total   (right click a name to rename)");
   ImGui::BeginChild("##stationlist", ImVec2(0.0f, -150.0f), ImGuiChildFlags_Borders);
   for (const auto &info : list) {
@@ -564,6 +571,40 @@ void drawShiftButtons(const game::Game &game, UiState &ui, Intents &out) {
   }
 }
 
+// A station built from cargo has no grid: its picture (op 4C of the original), which follows the
+// building in four stages, and how far it is.
+void drawCargoStation(const q::ClassInfo &info) {
+  const auto &build = *info.build;
+  std::string caption = info.className + " " + std::to_string(build.delivered) + " of " +
+      std::to_string(build.needed);
+  const int ore = info.ore ? *info.ore : 0;
+  if (build.oreNeeded != 0)
+    caption += ", ore " + std::to_string(ore) + " of " + std::to_string(build.oreNeeded);
+  if (info.complete)
+    caption += ", complete";
+  imgui::text(caption);
+  const int total = build.needed + build.oreNeeded;
+  const int have =
+      std::min<int>(build.delivered, build.needed) + std::min<int>(ore, build.oreNeeded);
+  const float part =
+      info.complete || total == 0 ? 1.0f : static_cast<float>(have) / static_cast<float>(total);
+  const ImVec2 room = ImGui::GetContentRegionAvail();
+  const float bar = ImGui::GetTextLineHeight() * 0.6f;
+  const float side = std::clamp(
+      std::min(room.x, room.y - bar - 2.0f * ImGui::GetStyle().ItemSpacing.y), 216.0f, 768.0f);
+  ImGui::ProgressBar(part, ImVec2(std::min(side, room.x), bar), "");
+  if (!hasStationPicture(info.classCode))
+    return;
+  const ImVec2 lo = ImGui::GetCursorScreenPos();
+  const ImVec2 hi(lo.x + side, lo.y + side);
+  ImGui::Dummy(ImVec2(side, side));
+  auto *draw = ImGui::GetWindowDrawList();
+  draw->AddRectFilled(lo, hi, IM_COL32(10, 12, 20, 255));
+  drawStationPicture(
+      draw, info.classCode, stationArtStage(have, total, info.complete), lo, side);
+  draw->AddRect(lo, hi, IM_COL32(85, 85, 95, 255));
+}
+
 // The technology a module needs: "Energy A 50".
 std::string needText(const q::TechnologyNeed &need) {
   return need.name + " " + levelText(need.letter, need.number);
@@ -678,12 +719,35 @@ void drawPlaceAs(UiState &ui, std::size_t module) {
   }
 }
 
+// Deliver (op 47 for a cargo module): the placed module, or all of its type on this station,
+// to the player's station at this place that takes them.
+void drawDeliverPlaced(
+    const game::Game &game,
+    const UiState &ui,
+    Intents &out,
+    const std::vector<q::GridCell> &cells) {
+  const auto module = *cells[ui.cell].module;
+  std::size_t count = 0;
+  for (std::size_t i = 0; i < cells.size(); ++i)
+    count += cells[i].anchor == i && cells[i].module == module ? 1 : 0;
+  const auto check = game.checkDeliverPlaced({ui.player, ui.station, ui.cell, false});
+  imgui::text("Deliver to its station:");
+  if (imgui::button("This module##deliverPlaced", check.allowed))
+    add(out, Intent{deliverPlaced(ui.player, ui.station, ui.cell, false)});
+  ImGui::SameLine();
+  if (imgui::button("All " + std::to_string(count) + "##deliverPlacedAll", check.allowed))
+    add(out, Intent{deliverPlaced(ui.player, ui.station, ui.cell, true)});
+  if (!check.allowed)
+    imgui::wrappedText(check.reason);
+}
+
 void drawInspector(
     const game::Game &game,
     UiState &ui,
     Intents &out,
     const std::vector<q::GridCell> &cells,
-    const std::vector<q::ModuleInfo> &modules) {
+    const std::vector<q::ModuleInfo> &modules,
+    bool cargoStation) {
   if (!ui.module || *ui.module >= modules.size()) {
     imgui::text("Select a module");
     return;
@@ -701,10 +765,16 @@ void drawInspector(
   imgui::valueRow("To Operate", money(info.opCost));
   imgui::valueRow("Base Charge", money(info.baseCharge));
   imgui::valueRow("Ready on shuttles", std::to_string(info.readyStock));
-  ImGui::TextDisabled(info.readyStock > 0 ? "Place from shuttle stock" : "Placing buys the module");
+  if (!cargoStation)
+    ImGui::TextDisabled(
+        info.readyStock > 0 ? "Place from shuttle stock" : "Placing buys the module");
   if (info.need) {
     imgui::valueRow("Needs", needText(*info.need));
     imgui::valueRow("Your level", levelText(info.need->levelLetter, info.need->levelProgress));
+  }
+  if (cargoStation) {
+    imgui::wrappedText("This station takes only delivered cargo; no module is placed on it");
+    return;
   }
   imgui::text(std::string("Rotation ") + rotationName(ui.rotation));
   drawFootprintPreview(game, ui);
@@ -721,17 +791,78 @@ void drawInspector(
   // A module with no use (Command, Logistics, connectors and the like) is just "Placed".
   if (placed->allowedUses.empty()) {
     imgui::text("Placed");
+    if (placed->id >= 27 && placed->id <= 37)
+      drawDeliverPlaced(game, ui, out, cells);
     return;
   }
   imgui::text("Placed, " + q::useName(placed->id, placed->use));
   drawUseChoices(game, ui, out, modules, ui.cell, "pane");
 }
 
+// Free Form or Advanced, and which of the advanced types. A type brings its usual place.
+void drawStationType(UiState &ui, const q::NewStationOffer &offer) {
+  const auto choose = [&](const q::StationType &type) {
+    ui.newStationClass = type.code;
+    ui.newStationPlanet = type.planet;
+    ui.newStationBody = type.body;
+  };
+  const q::StationType *chosen = &offer.types.front();
+  const q::StationType *firstAdvanced = nullptr;
+  for (const auto &type : offer.types) {
+    if (type.code == ui.newStationClass)
+      chosen = &type;
+    if (type.code != 0 && firstAdvanced == nullptr)
+      firstAdvanced = &type;
+  }
+  imgui::heading("Station type");
+  if (imgui::radio("Free Form##stationtype", chosen->code == 0))
+    choose(offer.types.front());
+  ImGui::SameLine();
+  if (imgui::radio("Advanced##stationtype", chosen->code != 0) && chosen->code == 0)
+    choose(*firstAdvanced);
+  if (ui.newStationClass == 0) {
+    imgui::wrappedText(
+        "Built from modules you place on its grid. Enough active modules of one kind make it a "
+        "Science Lab, Communications Base, Life Science, Transportation Base or Construction "
+        "Base.");
+    return;
+  }
+  if (chosen->code == 0)
+    chosen = firstAdvanced; // Advanced was pressed in this frame
+  ImGui::SetNextItemWidth(-1.0f);
+  if (ImGui::BeginCombo("##advancedtype", chosen->name.c_str(), ImGuiComboFlags_HeightLargest)) {
+    for (const auto &type : offer.types) {
+      if (type.code == 0)
+        continue;
+      ImGui::BeginDisabled(!type.allowed);
+      if (imgui::selectable(
+              type.name + "##type" + std::to_string(type.code), type.code == chosen->code) &&
+          type.allowed)
+        choose(type);
+      ImGui::EndDisabled();
+      if (!type.allowed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", type.reason.c_str());
+    }
+    ImGui::EndCombo();
+  }
+  std::string needs = "Built from " + std::to_string(chosen->cargo) + " delivered cargo modules";
+  if (chosen->ore != 0)
+    needs += " and " + std::to_string(chosen->ore) + " ore";
+  std::string place;
+  for (const auto &location : offer.locations) {
+    if (location.planet == chosen->planet && location.body == chosen->body)
+      place = location.name;
+  }
+  imgui::wrappedText(
+      needs + "; it has no grid. Its usual place is " + place +
+      ". The type and the place are fixed by the first delivery.");
+}
+
 void drawNewStationModal(const game::Game &game, UiState &ui, Intents &out) {
   if (!imgui::beginModal(
-          "New Station##modal", ImVec2(620.0f, 460.0f), ui.modal == Modal::NewStation))
+          "New Station##modal", ImVec2(700.0f, 480.0f), ui.modal == Modal::NewStation))
     return;
-  const auto offer = q::newStationOffer(game, ui.player);
+  const auto offer = q::newStationOffer(game, ui.player, ui.newStationClass);
   const auto planetNames = q::planetNames(game);
   const auto planetLabel = [&](std::size_t planet) {
     return planet < planetNames.size() ? planetNames[planet] : "Planet " + std::to_string(planet);
@@ -767,25 +898,26 @@ void drawNewStationModal(const game::Game &game, UiState &ui, Intents &out) {
     ImGui::TreePop();
   ImGui::EndChild();
   ImGui::SameLine();
-  ImGui::BeginGroup();
+  ImGui::BeginChild("##newstationtype", ImVec2(0.0f, -40.0f));
+  drawStationType(ui, offer);
+  ImGui::Separator();
   imgui::valueRow("Licence cost", money(offer.licence));
   imgui::valueRow(
       "Slots used", std::to_string(offer.slotsUsed) + " of " + std::to_string(offer.slotsMax));
   imgui::valueRow("Permits", std::to_string(offer.permits));
   imgui::valueRow("Loans must be 0", offer.loansClear ? "yes" : "no");
   if (!offer.canOpen)
-    imgui::text(offer.reason);
-  ImGui::EndGroup();
+    imgui::wrappedText(offer.reason);
+  ImGui::EndChild();
 
-  bool chosenAllowed = false;
-  for (const auto &location : offer.locations) {
-    if (location.allowed && location.planet == ui.newStationPlanet &&
-        location.body == ui.newStationBody)
-      chosenAllowed = true;
-  }
+  const auto check = game.checkNewStation(
+      {ui.player, ui.newStationPlanet, ui.newStationBody, ui.newStationClass});
   ImGui::SetCursorPosY(ImGui::GetWindowHeight() - 36.0f);
-  if (imgui::button("Launch##newStation", offer.canOpen && chosenAllowed)) {
-    add(out, Intent{newStation(ui.player, ui.newStationPlanet, ui.newStationBody)});
+  if (imgui::button("Launch##newStation", check.allowed)) {
+    add(out,
+        Intent{newStation(
+            ui.player, ui.newStationPlanet, ui.newStationBody, ui.newStationClass)});
+    ui.stationsBeforeLaunch = game.state().stations.size();
     ui.modal = Modal::None;
   }
   ImGui::SameLine();
@@ -799,6 +931,14 @@ void drawNewStationModal(const game::Game &game, UiState &ui, Intents &out) {
 void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
   const ImGuiIO &io = ImGui::GetIO();
   const auto list = q::stations(game, ui.player);
+  if (ui.stationsBeforeLaunch) {
+    if (game.state().stations.size() > *ui.stationsBeforeLaunch) {
+      ui.station = game.state().stations.size() - 1;
+      ui.cell = 0;
+      ui.module.reset();
+    }
+    ui.stationsBeforeLaunch.reset();
+  }
   if (!list.empty() && findStation(list, ui.station) == nullptr) {
     ui.station = list.front().index;
     ui.cell = 0;
@@ -806,6 +946,11 @@ void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
   }
   const auto modules = q::catalogue(game, ui.player);
   const auto cells = list.empty() ? std::vector<q::GridCell>() : q::grid(game, ui.station);
+
+  const auto info = list.empty() ? std::nullopt : q::classInfo(game, ui.station);
+  // Modules that an older game placed on such a station stay within reach on the grid.
+  const bool cargoStation = info && info->build &&
+      std::none_of(cells.begin(), cells.end(), [](const auto &cell) { return !!cell.module; });
 
   imgui::beginPage("##stations");
 
@@ -822,7 +967,10 @@ void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
   const bool areaHovered = ImGui::IsMouseHoveringRect(areaMin, areaMax);
   if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
     ui.gridFocused = areaHovered;
-  if (cells.size() == 144) {
+  if (cargoStation) {
+    drawStationPanel(game, ui, out);
+    drawCargoStation(*info);
+  } else if (cells.size() == 144) {
     drawStationPanel(game, ui, out);
     const float roomY = ImGui::GetContentRegionAvail().y - 70.0f;
     const float cellPx =
@@ -854,7 +1002,7 @@ void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
   drawPalette(modules, ui);
   ImGui::EndChild();
   ImGui::BeginChild("##inspector", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-  drawInspector(game, ui, out, cells, modules);
+  drawInspector(game, ui, out, cells, modules, cargoStation);
   ImGui::EndChild();
   ImGui::EndChild();
 

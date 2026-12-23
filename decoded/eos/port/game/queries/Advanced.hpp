@@ -22,6 +22,13 @@ struct ClassChoice {
   std::string reason; // empty when allowed
 };
 
+// How near the modules of a modular station bring it to one of the five types.
+struct TypeProgress {
+  std::string name;
+  unsigned have{};
+  unsigned needed{};
+};
+
 // One delivery counter ($F290 + k) of the station and the module that feeds it. `needed`
 // is that module's cargo_needed when the station's class takes the module, else 0.
 struct CargoLine {
@@ -60,6 +67,13 @@ struct CargolinerInfo {
   std::optional<std::uint8_t> arrival; // quarters left, while in flight
 };
 
+// What completes a station built from cargo (construction::completion_rule).
+struct BuildProgress {
+  std::uint16_t delivered{}; // the four counters together
+  std::uint16_t needed{};
+  std::uint8_t oreNeeded{}; // 0 when the class needs no ore; the ore held is ClassInfo::ore
+};
+
 struct ClassInfo {
   std::uint8_t classCode{};
   std::string className;
@@ -69,9 +83,11 @@ struct ClassInfo {
   std::optional<std::uint8_t> fuel; // a Cargoliner's $F28E
   std::optional<std::uint8_t> fuelCost; // a Cargoliner's cost of leaving this place
   std::array<CargoLine, 4> cargo{};
+  std::optional<BuildProgress> build; // a station built from cargo (codes 8-$1F)
   // $F28F, for the classes whose line shows it (Catcher, Materials Plant, Fabrication
-  // Plant, Space Colony, Ore Mine). No rule of the port adds ore (R7 gives none).
+  // Plant, Space Colony, Ore Mine). The quarter's end sets it (settlement/ColonySupply.cpp).
   std::optional<std::uint8_t> ore;
+  std::vector<TypeProgress> types; // a modular station: the types it has modules for
   std::vector<ClassChoice> classChoices; // all 18 entries of the class list, in item order
   std::vector<DeliverableModule> deliverable; // empty unless the class is an advanced one
   std::optional<CargolinerInfo> cargoliner; // a Cargoliner or a complete Jupiter Explorer

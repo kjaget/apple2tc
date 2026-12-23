@@ -98,8 +98,10 @@ not 7 (Free Form and the advanced classes) `$F46F` = 2 and `$F470` = `$AE16[item
 Refusals: none; an unavailable choice is simply not listed (no message), and op 42 shows
 New Class only while the cargo total is 0 (S10). Choosing the
 current class changes nothing. In the original the modular choices are overwritten by the
-recompute; the port may keep Class 2 and the bit classes as computed (see C6 in
-`construction.md`).
+recompute. The port offers no modular class: it recomputes Class 2 and the bit classes at
+once (see C6 in `construction.md`), and only the Cargoliner is a choice there. Its New Station
+command also takes a class, 0 (Free Form) or an advanced one, with any place that exists, which is
+the same as New Station, New Class and Planet in the original.
 
 **R3 Advanced station destination (command `ChooseClass` follow-up / new command `Move`
 if the port keeps it; S3).** Item "Planet" opens the world picker; the pick sets `$F46F`
@@ -178,10 +180,10 @@ Copy into `manual-rules.md` (`status`, evidence in the form of its evidence colu
 
 ## 5. Open
 
-* Op 4C (`$D358`, picture of an advanced station, `d3` track `$1F` `$E140`) was not read.
+* Op 4C (`$D358`, picture of an advanced station, `d3` track `$1F` `$E140`) is read (section 6).
   `$08` (the copy of `$F46A` that op 35 reads) is refreshed at `$D71C` by the modular grid
-  draw; whether op 4C refreshes it for advanced stations is not known; the note takes
-  `$08` = `$F46A`.
+  draw; op 4C reads `$F46A` and does not write `$08`, so what refreshes it for advanced
+  stations is not known; the note takes `$08` = `$F46A`.
 * Texts of list 2 for the op 42 lines (`$0C`-`$19`) are matched to `strings.tsv` rows
   (`d1:0A:0D:46`, `d1:0A:0F:86`) only by order and the two rows do not agree on item
   numbers (the second is `refuted`); the observed scenes show no Cargoliner or advanced
@@ -192,3 +194,27 @@ Copy into `manual-rules.md` (`status`, evidence in the form of its evidence colu
   `d3` track 4 sectors 0-5 are zero on disk) was read, not checked after loading a
   mission with stations.
 * HC19 (TransBase per quarter), HC22-HC25 and HC36 are not touched here.
+
+## 6. The pictures (op 4C)
+
+Op 41 (`$D349-$D35A`, image `I0039ceb5` bank 1) draws no construction grid for a class 8-`$1F`:
+it sets `$D014` = 1 and runs op 4C. That op (`$E100-$E1DB`, image `I0a3158e5`) branches on
+`$F46A` - 8 to one op list per class. Each list reads a bitmap with op 0F (track, sector, 1,
+count, page `$E4`) and copies it to the hi-res screen with op 26 (x byte, y, w bytes, h rows).
+All on `d3`, values in hex:
+
+| class | track, sector | x byte, y | w bytes, h |
+|---|---|---|---|
+| 08 Hospital | 20, 00 | 02, 2F | 18, 69 |
+| 09 Dry Dock | 20, 0A | 03, 34 | 16, 61 |
+| 0A Settlement | 1F, 04 | 03, 1F | 16, 8B |
+| 0B Catcher | 21, 03 | 04, 2C | 14, 71 |
+| 0C Materials Plant | 21, 0C | 03, 20 | 17, 85 |
+| 0D Fabrication Plant | 0E, 07 | 04, 28 | 14, 6E |
+| 0E Space Colony | 22, 08 | 05, 29 | 11, 77 |
+| 0F Jupiter Explorer | 1E, 06 | 03, 5A | 16, 16 |
+| 13 Fuel Depot | the Settlement, then 1E, 08 | 0F, 79 | 0A, 2C |
+| 14 Ore Mine | the Fuel Depot, then 1E, 0A | 03, 52 | 16, 17 |
+
+`port/art/stations/extract_original.py` draws all ten from the disk
+(`port/art/stations/original-stations.png`); each comes out whole, which confirms the table.

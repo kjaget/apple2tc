@@ -212,7 +212,56 @@ void check_locations() {
 
 } // namespace
 
+// An advanced class in one step: at its usual place or any other, never without its needs.
+void check_advanced() {
+  auto controller = start(30000);
+  const auto &game = controller.game();
+  const auto offer = eos::game::queries::newStationOffer(game, 0, 0x0B);
+  EOS_REQUIRE(offer.types.size() == 11 && offer.types[0].code == 0 && offer.types[0].allowed);
+  for (const auto &type : offer.types) {
+    EOS_REQUIRE(type.allowed == (type.code != 0x0F) && type.allowed == type.reason.empty());
+    EOS_REQUIRE((type.cargo != 0) == (type.code != 0) && type.planet == 2);
+    if (type.code == 0x0B)
+      EOS_REQUIRE(type.body == 2 && type.cargo == 8); // the Catcher at Lagrange 2
+    if (type.code == 0x0F)
+      EOS_REQUIRE(type.reason == "Needs a completed Dry Dock");
+  }
+  EOS_REQUIRE(std::all_of(offer.locations.begin(), offer.locations.end(), [](const auto &place) {
+    return place.allowed;
+  }));
+
+  // Refused with the game unchanged: no such class, a class modules decide, a Cargoliner, the
+  // Explorer without a Dry Dock, no such place, Free Form away from Low Earth.
+  const auto before = controller.save().blob;
+  for (const auto &command :
+       {NewStation{0, 2, 0, 0x99},
+        NewStation{0, 2, 0, 0x10},
+        NewStation{0, 2, 0, 0x21},
+        NewStation{0, 2, 0, 7},
+        NewStation{0, 2, 0, 0x0F},
+        NewStation{0, 9, 0, 9},
+        NewStation{0, 2, 13, 9},
+        NewStation{0, 2, 2, 0}}) {
+    EOS_REQUIRE(!game.checkNewStation(command).allowed);
+    EOS_REQUIRE(!controller.process(Command{command}));
+    EOS_REQUIRE(controller.save().blob == before);
+  }
+
+  EOS_REQUIRE(controller.process(Command{NewStation{0, 2, 2, 0x0B}}));
+  const auto &station = game.state().stations.back();
+  EOS_REQUIRE(station.station_class == 0x0B && station.location == 2 && !station.complete);
+  EOS_REQUIRE(game.state().players[0].cash == ticks(27500) && game.newStationPermits(0) == 0);
+
+  // The same station as opening it Free Form and choosing its class afterwards.
+  auto other = start(30000);
+  EOS_REQUIRE(other.process(Command{NewStation{0, 2, 0}}));
+  const std::size_t index = other.game().state().stations.size() - 1;
+  EOS_REQUIRE(other.process(Command{eos::game::ChooseClass{0, index, 0x0B}}));
+  EOS_REQUIRE(other.save().blob == controller.save().blob);
+}
+
 int main() {
+  check_advanced();
   check_first_station();
   check_permits_saved_and_settled();
   check_refusals();

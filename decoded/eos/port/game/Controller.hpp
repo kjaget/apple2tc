@@ -25,6 +25,7 @@ using Command = std::variant<
     OpenShuttles,
     ChooseClass,
     Deliver,
+    DeliverPlaced,
     MoveStation,
     RenameStation,
     LaunchCargoliner>;

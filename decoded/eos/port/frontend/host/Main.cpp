@@ -8,11 +8,15 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <system_error>
+#include <vector>
 
 #include "../../app/GameSession.hpp"
 #include "../UiState.hpp"
@@ -43,16 +47,53 @@ bool saveTo(const eos::app::GameSession &session, fe::UiState &ui, const std::st
   return static_cast<bool>(file);
 }
 
-void loadFrom(eos::app::GameSession &session, fe::UiState &ui, const std::string &path) {
+bool loadFrom(eos::app::GameSession &session, fe::UiState &ui, const std::string &path) {
   std::ifstream file(path, std::ios::binary);
   if (!file) {
     ui.status = "Load failed: cannot read " + path;
-    return;
+    return false;
   }
   const eos::state::Blob blob(
       (std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
   const auto outcome = session.load(blob);
   fe::afterOutcome(ui, outcome, session.game());
+  return outcome.accepted;
+}
+
+// The game's own save and load prompt, when the system's file dialog cannot be shown. The
+// files are in SDL's preference folder, where recovery.eos goes too.
+void promptForFile(fe::UiState &ui, bool saving) {
+  namespace fs = std::filesystem;
+  std::error_code error;
+  char *dir = SDL_GetPrefPath("EOS", "eos-modern");
+  const fs::path folder = dir != nullptr ? fs::path(dir) : fs::current_path(error);
+  SDL_free(dir);
+  std::vector<std::string> files;
+  for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+    if (it->path().extension() == ".eos")
+      files.push_back(it->path().filename().string());
+  }
+  std::sort(files.begin(), files.end());
+  fe::openFilePrompt(ui, saving, folder.string(), std::move(files));
+}
+
+// Saves or loads the file chosen in the prompt. A failure keeps the prompt open and says why.
+void takePromptChoice(eos::app::GameSession &session, fe::UiState &ui) {
+  auto &prompt = ui.filePrompt;
+  if (!prompt.chosen)
+    return;
+  const std::string name = eos::frontend::host::withEosSuffix(*prompt.chosen);
+  prompt.chosen.reset();
+  const std::string path = (std::filesystem::path(prompt.folder) / name).string();
+  if (!(prompt.saving ? saveTo(session, ui, path) : loadFrom(session, ui, path))) {
+    prompt.error = ui.status;
+    return;
+  }
+  // A loaded game has set its own modal (afterOutcome).
+  if (prompt.saving) {
+    ui.modal = fe::Modal::None;
+    fe::saveDialogDone(ui, fe::SaveDialog::Saved);
+  }
 }
 
 // The GPU device is gone (a driver reset): the context and everything in it
@@ -189,7 +230,7 @@ int main() {
   ImGui::StyleColorsDark();
   ImGui_ImplSDL3_InitForOpenGL(window, gl);
   ImGui_ImplOpenGL3_Init("#version 330 core");
-  eos::frontend::host::loadModuleArt();
+  eos::frontend::host::loadArt();
 
   eos::app::GameSession session;
   fe::UiState ui;
@@ -229,10 +270,11 @@ int main() {
       else if (chosen->kind == Kind::Load)
         loadFrom(session, ui, chosen->path);
       else {
-        fe::saveDialogDone(ui, fe::SaveDialog::Failed);
-        ui.status = "The file dialog failed: " + chosen->path;
+        std::fprintf(stderr, "no system file dialog: %s\n", chosen->path.c_str());
+        promptForFile(ui, chosen->kind == Kind::SaveFailed);
       }
     }
+    takePromptChoice(session, ui);
 
     // Minimised or hidden: draw nothing, and sleep until an event (or 100 ms,
     // so files chosen in a dialog are still picked up).

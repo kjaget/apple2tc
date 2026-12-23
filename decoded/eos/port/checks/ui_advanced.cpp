@@ -79,14 +79,20 @@ struct Fixture {
 
 int main() {
   Fixture f;
-  EOS_REQUIRE(f.headless.drawn("New Class"));
+  EOS_REQUIRE(f.headless.drawn("Change Type"));
   const auto before = q::classInfo(f.game(), 0);
   EOS_REQUIRE(before && before->classChoices.size() == 18);
 
-  // The New Class combo lists classChoices.
-  EOS_REQUIRE(f.click("New Class"));
-  for (const auto &choice : before->classChoices)
-    EOS_REQUIRE(f.headless.drawn(choice.name + "##class" + std::to_string(choice.code)));
+  // Change Type lists Free Form and the ten advanced types, not what modules decide.
+  EOS_REQUIRE(f.click("Change Type"));
+  std::size_t listed = 0;
+  for (const auto &choice : before->classChoices) {
+    const bool offered = choice.code != 7 && choice.code < 0x20;
+    EOS_REQUIRE(
+        f.headless.drawn(choice.name + "##class" + std::to_string(choice.code)) == offered);
+    listed += offered ? 1 : 0;
+  }
+  EOS_REQUIRE(listed == 11);
 
   // Space Hospital (code 8) if offered.
   const q::ClassChoice *hospital = nullptr;
@@ -118,8 +124,63 @@ int main() {
   }
   EOS_REQUIRE(progress);
 
+  // The first delivery fixes the type.
+  EOS_REQUIRE(!f.headless.drawn("Change Type"));
+
+  // No grid and no Shift for it, but how far it is; and the inspector offers no placing.
+  EOS_REQUIRE(f.headless.drawn("Space Hospital 1 of 12"));
+  EOS_REQUIRE(!f.headless.drawn("Shift Up") && !f.headless.drawn("cell:0"));
+  f.ui.module = 0;
+  f.frames(2);
+  EOS_REQUIRE(
+      f.headless.drawn("This station takes only delivered cargo; no module is placed on it"));
+
   // The Cargoliner part is drawn only for a Cargoliner; this station has none.
   EOS_REQUIRE(!delivered->cargoliner && !f.headless.drawn("Launch"));
+
+  // A Space Hospital module placed on another station: the inspector delivers it here.
+  {
+    eos::state::GameState state;
+    EOS_REQUIRE(static_cast<bool>(eos::state::load(state, f.session.save().blob)));
+    state.stations.push_back(eos::game::makeStationRecord(0, 1, 2, 0, 0));
+    for (auto &tech : state.technologies)
+      tech.level_letter[0] = 'Z';
+    const auto saved = eos::state::save(state);
+    EOS_REQUIRE(static_cast<bool>(saved) && f.session.load(saved.blob).accepted);
+  }
+  const std::size_t source = f.game().state().stations.size() - 1;
+  fe::Intents place;
+  place.list.push_back(
+      fe::place(0, source, 5, 5, 27, eos::game::construction::Rotation::kZero, false));
+  f.apply(place);
+  EOS_REQUIRE(f.game().state().stations[source].module_cells[65] == 27);
+  // A modular station has no type to choose, only the Cargoliner, greyed without its needs.
+  f.ui.station = source;
+  f.frames(2);
+  EOS_REQUIRE(f.headless.drawn("Make it a Cargoliner") && !f.headless.drawn("Change Type"));
+  EOS_REQUIRE(!f.headless.click("Make it a Cargoliner"));
+  f.ui.station = source;
+  f.ui.cell = 65;
+  f.ui.module = 27;
+  f.frames(2);
+  EOS_REQUIRE(f.headless.drawn("This module##deliverPlaced"));
+  EOS_REQUIRE(f.click("All 1##deliverPlacedAll"));
+  EOS_REQUIRE(f.ui.status == "Delivered 1 of 1");
+  EOS_REQUIRE(q::classInfo(f.game(), 0)->cargo[0].delivered == 2);
+  EOS_REQUIRE(!f.headless.drawn("This module##deliverPlaced"));
+  EOS_REQUIRE(f.headless.drawn("Shift Up"));
+  // Complete.
+  {
+    eos::state::GameState state;
+    EOS_REQUIRE(static_cast<bool>(eos::state::load(state, f.session.save().blob)));
+    state.stations[0].delivery_counters[0] = 12;
+    state.stations[0].complete = true;
+    const auto saved = eos::state::save(state);
+    EOS_REQUIRE(static_cast<bool>(saved) && f.session.load(saved.blob).accepted);
+  }
+  f.ui.station = 0;
+  f.frames(2);
+  EOS_REQUIRE(f.headless.drawn("Space Hospital 12 of 12, complete"));
   std::cout << "ui_advanced passed\n";
   return 0;
 }

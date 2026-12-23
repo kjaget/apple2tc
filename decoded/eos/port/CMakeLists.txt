@@ -98,14 +98,23 @@ if(EOS_BUILD_APP)
   target_link_libraries(eos-imgui-backends PUBLIC eos-imgui ${EOS_SDL3_TARGET}
     ${CMAKE_DL_LIBS})
 
-  # The module pictures, embedded in the program.
+  # The module and station pictures, embedded in the program.
   set(EOS_ART_DIR ${CMAKE_CURRENT_SOURCE_DIR}/frontend/art)
-  set(EOS_ART_CPP ${CMAKE_CURRENT_BINARY_DIR}/module_art.cpp)
-  add_custom_command(OUTPUT ${EOS_ART_CPP}
-    COMMAND ${CMAKE_COMMAND} -DIN=${EOS_ART_DIR}/module_art.png -DOUT=${EOS_ART_CPP}
-      -P ${EOS_ART_DIR}/embed.cmake
-    DEPENDS ${EOS_ART_DIR}/module_art.png ${EOS_ART_DIR}/embed.cmake
-    VERBATIM)
+  set(EOS_ART_CPP)
+  foreach(art module_art:kModuleArtPng station_art_25:kStationArt25Png
+      station_art_50:kStationArt50Png station_art_75:kStationArt75Png
+      station_art_100:kStationArt100Png)
+    string(REPLACE ":" ";" art ${art})
+    list(GET art 0 file)
+    list(GET art 1 name)
+    set(cpp ${CMAKE_CURRENT_BINARY_DIR}/${file}.cpp)
+    add_custom_command(OUTPUT ${cpp}
+      COMMAND ${CMAKE_COMMAND} -DIN=${EOS_ART_DIR}/${file}.png -DOUT=${cpp} -DNAME=${name}
+        -P ${EOS_ART_DIR}/embed.cmake
+      DEPENDS ${EOS_ART_DIR}/${file}.png ${EOS_ART_DIR}/embed.cmake
+      VERBATIM)
+    list(APPEND EOS_ART_CPP ${cpp})
+  endforeach()
 
   add_executable(eos-modern
     ${EOS_ART_CPP}

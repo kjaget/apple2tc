@@ -86,7 +86,8 @@ struct ClassCount {
   std::size_t count{};
 };
 
-// Only the player's built stations are counted (a station with at least one module cell);
+// Only the player's built stations are counted (a station with at least one module cell, or of
+// a class built from delivered cargo, which has none);
 // an unopened slot or a station with no module is in no class. So with no station built
 // every count is 0. The original's screen 76 shows 32 Free Form in a state with no station
 // placed (observed); the port does not count the empty slots as Free Form. Empty for a player

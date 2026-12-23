@@ -1,9 +1,12 @@
 // Station information above the grid (P11 T9; T24: advanced stations and Cargoliners).
 #include "StationPanel.hpp"
 
+#include <algorithm>
+#include <cstdint>
 #include <string>
 
 #include "../../app/GameSession.hpp"
+#include "../../game/GameConstants.hpp"
 #include "../../game/queries/Advanced.hpp"
 #include "../../game/queries/Modules.hpp"
 #include "../../game/queries/Probes.hpp"
@@ -43,21 +46,58 @@ void drawProgress(const game::Game &game, const UiState &ui, const q::ClassInfo 
     imgui::text("Fuel: " + std::to_string(*info.fuel));
 }
 
-void drawClassChooser(UiState &ui, Intents &out, const q::ClassInfo &info) {
-  if (imgui::button("New Class"))
-    ImGui::OpenPopup("##newclass");
-  ImGui::SameLine();
-  imgui::text(info.className);
-  if (!ImGui::BeginPopup("##newclass"))
+// The type of the station. The modules decide it on a modular station, which can only become a
+// Cargoliner (and back). An empty station, or an advanced one with nothing delivered, can still
+// change between Free Form and the advanced types.
+void drawType(UiState &ui, Intents &out, const q::ClassInfo &info) {
+  const auto choose = [&](std::uint8_t code) {
+    out.list.push_back(chooseClass(ui.player, ui.station, code));
+  };
+  const auto choiceOf = [&](std::uint8_t code) {
+    return std::find_if(info.classChoices.begin(), info.classChoices.end(), [&](const auto &c) {
+      return c.code == code;
+    });
+  };
+  constexpr std::uint8_t kLiner = 7, kModular = game::constants::kModularClassFlag;
+  if (info.classCode >= kModular || info.classCode == kLiner) {
+    std::string types;
+    for (const auto &type : info.types)
+      types += (types.empty() ? "" : ",  ") + type.name + " " + std::to_string(type.have) +
+          " of " + std::to_string(type.needed);
+    if (!types.empty())
+      imgui::wrappedText("Active modules: " + types);
+    const bool liner = info.classCode == kLiner;
+    const auto choice = choiceOf(liner ? kModular : kLiner);
+    if (choice == info.classChoices.end())
+      return;
+    if (imgui::button(liner ? "Stop being a Cargoliner" : "Make it a Cargoliner", choice->allowed))
+      choose(choice->code);
+    tooltip(choice->reason);
+    return;
+  }
+  const auto offered = [&](const q::ClassChoice &choice) {
+    return choice.code != kLiner && choice.code < kModular;
+  };
+  if (std::none_of(info.classChoices.begin(), info.classChoices.end(), [&](const auto &choice) {
+        return offered(choice) && choice.allowed && choice.code != info.classCode;
+      }))
+    return; // fixed
+  if (imgui::button("Change Type"))
+    ImGui::OpenPopup("##changetype");
+  if (!ImGui::BeginPopup("##changetype"))
     return;
   for (const auto &choice : info.classChoices) {
-    const std::string label = choice.name + "##class" + std::to_string(choice.code);
+    if (!offered(choice))
+      continue;
+    if (choice.code == 8)
+      imgui::heading("Advanced");
     ImGui::BeginDisabled(!choice.allowed);
-    const bool pressed = imgui::selectable(label, choice.code == info.classCode);
+    const bool pressed = imgui::selectable(
+        choice.name + "##class" + std::to_string(choice.code), choice.code == info.classCode);
     ImGui::EndDisabled();
     tooltip(choice.reason);
     if (pressed && choice.allowed) {
-      out.list.push_back(chooseClass(ui.player, ui.station, choice.code));
+      choose(choice.code);
       ImGui::CloseCurrentPopup();
     }
   }
@@ -213,7 +253,7 @@ void drawStationPanel(const game::Game &game, UiState &ui, Intents &out) {
   imgui::valueRow("Station", app::stationLabel(game, info->index));
   const auto cls = q::classInfo(game, info->index);
   if (!cls) {
-    imgui::valueRow("Class", info->className);
+    imgui::valueRow("Type", info->className);
     imgui::notPorted("Start date");
     imgui::text(
         "Orbiting: " + (info->location.empty() ? std::string("--") : info->location) + " / " +
@@ -221,14 +261,14 @@ void drawStationPanel(const game::Game &game, UiState &ui, Intents &out) {
     imgui::valueRow("Crew", std::to_string(info->crew));
     return;
   }
-  imgui::valueRow("Class", cls->className + (cls->complete ? " (complete)" : ""));
+  imgui::valueRow("Type", cls->className + (cls->complete ? " (complete)" : ""));
   imgui::valueRow("Start date", date(cls->startDate));
   imgui::text(
       "Orbiting: " + (cls->location.name.empty() ? std::string("--") : cls->location.name) + " / " +
       info->planetName);
   imgui::valueRow("Crew", std::to_string(info->crew));
   drawProgress(game, ui, *cls);
-  drawClassChooser(ui, out, *cls);
+  drawType(ui, out, *cls);
   drawDeliver(game, ui, out, *cls);
   drawCargoliner(game, ui, out, *cls);
 }

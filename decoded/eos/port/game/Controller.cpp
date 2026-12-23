@@ -69,6 +69,8 @@ CommandCheck Controller::runOne(const Command &command) {
           return game_.chooseClass(value);
         } else if constexpr (std::is_same_v<T, Deliver>) {
           return game_.deliver(value);
+        } else if constexpr (std::is_same_v<T, DeliverPlaced>) {
+          return game_.deliverPlaced(value);
         } else if constexpr (std::is_same_v<T, MoveStation>) {
           return game_.moveStation(value);
         } else if constexpr (std::is_same_v<T, RenameStation>) {

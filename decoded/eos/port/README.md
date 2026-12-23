@@ -86,9 +86,10 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
 * `frontend/`: `UiState`, `Intents`, `Format`, `MoneyEntry` (no ImGui).
   `frontend/imgui/` holds the headless harness, the widgets, `Layout.*` (the one
   layout of the windows and modals) and `eos_imconfig.h`. `frontend/screens/` holds one `<Name>.{hpp,cpp}` per screen.
-  `frontend/art/` holds the module pictures (`module_art.png`, embedded in `eos-modern` at
-  build time) and `ModuleArt.*`, which finds and draws them; `art/pack.py` writes the image
-  and `ModuleArtTable.inc` (see `GRAPHICS.md`).
+  `frontend/art/` holds the pictures of the modules and of the cargo-built stations
+  (`module_art.png`, `station_art_25.png` to `station_art_100.png`, embedded in `eos-modern` at build time) and
+  `ModuleArt.*` and `StationArt.*`, which find and draw them; `art/pack.py` and
+  `art/pack_stations.py` write the images and their `.inc` tables (see `GRAPHICS.md`).
   `frontend/host/` holds `ArtTexture.*`, `Main.cpp`, `FileDialogs.*`, `GlDevice.*` and `Frame.hpp`, the only
   SDL users.
 * `data/generated/`: deterministic embedded game data (`texts.hpp`,
@@ -127,8 +128,14 @@ The `.eos` file is the save format: a blob starting with the magic `EOSP` and
 the format version, major 5, minor 0 (`state/serialization.cpp`). There is one
 format: a blob of any other version is rejected without changing the state, so
 older saves do not load. The file dialog adds the `.eos` suffix when the name
-has none (`frontend/host/FileDialogs.cpp:30`); the save location is whatever
-the file dialog chooses.
+has none (`withEosSuffix` in `frontend/host/FileDialogs.cpp`); the save location
+is whatever the file dialog chooses.
+
+On Linux SDL shows the file dialog through a desktop portal or `zenity`. With
+neither (a plain WSL install), the game opens its own prompt instead
+(`frontend/screens/FilePrompt.cpp`), which saves to and loads from SDL's
+preference folder, `~/.local/share/EOS/eos-modern/`. `sudo apt install zenity`
+gives the system dialog; the game finds it without a restart.
 
 ## Checks
 

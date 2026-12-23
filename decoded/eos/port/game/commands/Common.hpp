@@ -30,6 +30,8 @@ inline CommandCheck acceptedIf(bool ok) {
 
 inline constexpr const char *kNotEnoughCash = "Not enough cash"; // port text
 inline constexpr const char *kNoneReady = "None ready on shuttles"; // port text
+inline constexpr const char *kTakesCargoOnly = // port text
+    "This station takes only delivered cargo";
 inline constexpr const char *kNoPlace = "No such place"; // port text
 inline constexpr const char *kEnterAmount = "Enter an amount first."; // port text
 inline constexpr const char *kCashShort = "The amount is more than your cash on hand."; // port text
@@ -50,6 +52,10 @@ inline void putAccount(eos::model::Player &p, const finance::BankAccount &value)
 
 // The construction plans of the state's module definitions.
 [[nodiscard]] construction::ModuleCatalogue catalogueOf(const eos::state::GameState &state);
+
+// After a change of the station's grid: sets its class and the players' module counts. False
+// when a station has no owner.
+[[nodiscard]] bool gridChanged(eos::state::GameState &state, eos::model::Station &station);
 
 [[nodiscard]] bool
 technologyAvailable(const eos::state::GameState &state, std::size_t player, std::size_t module);

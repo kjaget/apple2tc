@@ -175,11 +175,15 @@ struct NextQuarter {};
 // Opens a new station of the player in the next free slot, at planet and body.
 // Takes the 250.0 licence and one permit. Fails with the game unchanged unless
 // it is the player's turn, loans are 0, cash covers the licence, a permit is
-// left, a slot is free and newStationLocationAllowed(planet, body).
+// left, a slot is free and the class may open at the place. classCode is 0 for Free Form
+// (built from modules; newStationLocationAllowed(planet, body)) or an advanced class, which
+// may open at any place: this is the original's new station, New Class and Planet in one
+// step (R1-R3 of stations-advanced.md).
 struct NewStation {
   std::size_t player{};
   std::size_t planet{};
   std::size_t body{};
+  std::uint8_t classCode{};
 };
 
 // Op 6D (construction.md R9): moves every cell of the station one step. Fails
@@ -215,6 +219,8 @@ struct Advertise {
 // Catcher 0x0B, Materials Plant 0x0C, Fabrication Plant 0x0D, Colony 0x0E, Explorer 0x0F,
 // Fuel Depot 0x13, Ore Mine 0x14). A class below 0x20 other than 7 also sets the place
 // from the $AE16 table. Choosing the current class is accepted and changes nothing.
+// The modules decide the class of a modular station: a choice of 0x20 or more is set by
+// recomputeStationClass at once, as the original's next redraw does (S4 d).
 // Fails with the game unchanged when the entry is not offered or it is not the player's turn.
 struct ChooseClass {
   std::size_t player{};
@@ -232,6 +238,19 @@ struct Deliver {
   std::size_t station{};
   std::size_t module{};
   bool fromReadyStock{};
+};
+
+// Op 49 from a grid cell (stations-advanced.md R5 a; `$E17A-$E28D`): the cargo module
+// (27-37) at `cell` of the player's station goes to the first station of the player at the
+// same planet and body whose class takes it, that is not complete and has room. Nothing is
+// paid: the module was bought when it was placed, and it leaves the grid. `allOfType` (key
+// G) delivers every module of its type, as many as there is room for; the reason of the
+// accepted command says how many went. Fails with the game unchanged when none can go.
+struct DeliverPlaced {
+  std::size_t player{};
+  std::size_t station{};
+  std::size_t cell{};
+  bool allOfType{};
 };
 
 // The Tools item "Planet" (op 43 -> 36 -> 4A; stations-advanced.md R3): moves an incomplete
@@ -266,9 +285,13 @@ struct LaunchCargoliner {
   std::size_t body{};
 };
 
-// The one place that decides where a new station may open. Only Earth (2) /
+// The one place that decides where a new Free Form station may open. Only Earth (2) /
 // Low Earth (0) until a rule for others is evidenced (stations-advanced.md S1).
 [[nodiscard]] bool newStationLocationAllowed(std::size_t planet, std::size_t body) noexcept;
+
+// $AE16[item] (stations-advanced.md S2): the body near Earth a class starts at; empty for
+// the classes that leave the place alone.
+[[nodiscard]] std::optional<std::uint8_t> classBody(std::uint8_t code);
 
 // The mission load's re-roll of the planets' location entries, run when mission flag
 // bit 11 is set (only Search Life); it draws nothing otherwise. Evidence:
@@ -334,6 +357,7 @@ class Game {
   [[nodiscard]] CommandCheck openShuttles(const OpenShuttles &command);
   [[nodiscard]] CommandCheck chooseClass(const ChooseClass &command);
   [[nodiscard]] CommandCheck deliver(const Deliver &command);
+  [[nodiscard]] CommandCheck deliverPlaced(const DeliverPlaced &command);
   [[nodiscard]] CommandCheck moveStation(const MoveStation &command);
   [[nodiscard]] CommandCheck renameStation(const RenameStation &command);
   [[nodiscard]] CommandCheck launchCargoliner(const LaunchCargoliner &command);
@@ -353,10 +377,12 @@ class Game {
   // player's turn the reason is "Not your turn" (the commands say "It is not your turn.").
   [[nodiscard]] CommandCheck checkChooseClass(const ChooseClass &command) const;
   [[nodiscard]] CommandCheck checkDeliver(const Deliver &command) const;
+  [[nodiscard]] CommandCheck checkDeliverPlaced(const DeliverPlaced &command) const;
   [[nodiscard]] CommandCheck checkMoveStation(const MoveStation &command) const;
   [[nodiscard]] CommandCheck checkRenameStation(const RenameStation &command) const;
   [[nodiscard]] CommandCheck checkLaunchCargoliner(const LaunchCargoliner &command) const;
-  // checkNewStation tests the place last, so for an allowed place it names what else blocks.
+  // checkNewStation tests the class and then the place last, so for an allowed class and
+  // place it names what else blocks.
   [[nodiscard]] CommandCheck checkNewStation(const NewStation &command) const;
   [[nodiscard]] CommandCheck checkShiftStation(const ShiftStation &command) const;
   // Whether the use change would be accepted, with op 48's "Did not activate.." /

@@ -1,6 +1,7 @@
 #include "UiState.hpp"
 
 #include <random>
+#include <utility>
 
 #include "../game/GameConstants.hpp"
 #include "../game/queries/News.hpp"
@@ -146,6 +147,10 @@ bool closeTopModal(UiState &ui, const game::Game &game) {
     ui.modalBeforeQuit = Modal::None;
     return true;
   }
+  if (ui.modal == Modal::FilePrompt) {
+    cancelFilePrompt(ui);
+    return true;
+  }
   if (ui.modal == Modal::Briefing) {
     closeBriefing(ui, game);
     return true;
@@ -185,6 +190,26 @@ void saveDialogDone(UiState &ui, SaveDialog result) {
     ui.quit = true;
   else if (result == SaveDialog::Cancelled)
     ui.status = "Quit cancelled: the game was not saved";
+}
+
+void openFilePrompt(UiState &ui, bool saving, std::string folder, std::vector<std::string> files) {
+  auto &prompt = ui.filePrompt;
+  prompt.saving = saving;
+  prompt.folder = std::move(folder);
+  prompt.files = std::move(files);
+  if (prompt.name.empty() && saving)
+    prompt.name = "game.eos";
+  prompt.error.clear();
+  prompt.focus = true;
+  prompt.chosen.reset();
+  ui.modal = Modal::FilePrompt;
+}
+
+void cancelFilePrompt(UiState &ui) {
+  ui.modal = Modal::None;
+  ui.filePrompt.chosen.reset();
+  if (ui.filePrompt.saving)
+    saveDialogDone(ui, SaveDialog::Cancelled);
 }
 
 void afterOutcome(UiState &ui, const app::Outcome &outcome, const game::Game &game) {

@@ -194,26 +194,32 @@ std::uint8_t computerStatusOdds(std::uint8_t quarter) noexcept {
   return eos::data::kComputerStatusOdds[std::min<std::size_t>(quarter, last)];
 }
 
-void recomputeStationClass(Station &station) noexcept {
-  if (station.station_class >= kCargolinerClass && station.station_class < kModularClass)
-    return;
+std::array<unsigned, construction::kClassGroupCount>
+classGroupWeights(const Station &station) noexcept {
   std::array<unsigned, construction::kClassGroupCount> groups{};
-  bool any = false;
   for (std::size_t cell = 0; cell < Station::kCellCount; ++cell) {
-    const auto *row = construction::find_module_role(station.module_cells[cell]);
     // Fillers and empty cells are above every module id.
     if (station.module_cells[cell] >= Station::kEmptyCell)
       continue;
-    any = true;
+    const auto *row = construction::find_module_role(station.module_cells[cell]);
     if (row != nullptr && row->class_group != 0 &&
         (station.state_cells[cell] >> 4U) != kInactiveUse)
       groups[row->class_group - 1U] += row->class_weight;
   }
-  if (!any)
+  return groups;
+}
+
+void recomputeStationClass(Station &station) noexcept {
+  if (station.station_class >= kCargolinerClass && station.station_class < kModularClass)
+    return;
+  if (std::all_of(station.module_cells.begin(), station.module_cells.end(), [](auto module) {
+        return module >= Station::kEmptyCell;
+      }))
     return;
   std::uint8_t type = kModularClass;
+  const auto groups = classGroupWeights(station);
   for (std::size_t i = 0; i < groups.size(); ++i) {
-    if (groups[i] >= 7)
+    if (groups[i] >= kClassWeightNeeded)
       type = static_cast<std::uint8_t>(type | (1U << i));
   }
   station.station_class = type;

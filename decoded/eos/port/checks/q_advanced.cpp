@@ -17,8 +17,10 @@ using eos::game::ChooseClass;
 using eos::game::Command;
 using eos::game::Controller;
 using eos::game::Deliver;
+using eos::game::DeliverPlaced;
 using eos::game::LaunchCargoliner;
 using eos::game::MoveStation;
+using eos::game::PlaceModule;
 using eos::game::PlayerKind;
 using eos::game::SetupGame;
 using eos::model::Megacredits;
@@ -70,6 +72,10 @@ void refused(Controller &controller, const C &command, const char *reason) {
         return controller.game().checkChooseClass(command);
       else if constexpr (std::is_same_v<C, Deliver>)
         return controller.game().checkDeliver(command);
+      else if constexpr (std::is_same_v<C, DeliverPlaced>)
+        return controller.game().checkDeliverPlaced(command);
+      else if constexpr (std::is_same_v<C, PlaceModule>)
+        return controller.game().checkPlaceModule(command);
       else if constexpr (std::is_same_v<C, MoveStation>)
         return controller.game().checkMoveStation(command);
       else
@@ -130,7 +136,12 @@ void check_modular_choices() {
       liner->reason == "Needs a Propulsion Unit and a completed Dry Dock");
   EOS_REQUIRE(!choice(*info, 0x21)->allowed); // no bit set
   EOS_REQUIRE(!info->cargoliner && info->deliverable.empty());
-  refused(controller, ChooseClass{0, 0, 8}, "Not offered for this station");
+  refused(
+      controller,
+      ChooseClass{0, 0, 8},
+      "This station has modules, so it cannot become one. Open a New Station of this type, "
+      "then deliver the modules to it");
+  refused(controller, ChooseClass{0, 0, 0}, "Not offered for this station");
   refused(controller, ChooseClass{0, 0, 0x99}, nullptr);
   refused(controller, ChooseClass{0, 0, 7}, "Needs a Propulsion Unit and a completed Dry Dock");
   refused(controller, MoveStation{0, 0, 1}, nullptr);
@@ -141,6 +152,39 @@ void check_modular_choices() {
   // Not the player's station or turn.
   refused(controller, ChooseClass{1, 0, 0x20}, nullptr);
   refused(controller, ChooseClass{0, 9, 0x20}, nullptr);
+}
+
+// The modules decide the class of a modular station: the info counts them for each type, and
+// choosing one of a station's two types, or leaving the Cargoliner class, does not drop a type.
+void check_types_from_modules() {
+  auto controller = start();
+  const auto fill = [&](std::uint8_t stationClass, std::size_t weather, std::size_t relays) {
+    edit(controller, [&](auto &state) {
+      auto &target = state.stations[0];
+      target.station_class = stationClass;
+      target.module_cells.fill(eos::game::constants::kEmptyGridCell);
+      target.state_cells.fill(0);
+      for (std::size_t i = 0; i < weather; ++i)
+        target.module_cells[i] = 13; // Weather Center
+      for (std::size_t i = 0; i < relays; ++i)
+        target.module_cells[24 + i] = 16; // Deep Space Relay
+    });
+  };
+  fill(0x20, 5, 0);
+  auto info = queries::classInfo(controller.game(), 0);
+  EOS_REQUIRE(info && info->types.size() == 1 && info->types[0].name == "Science Lab");
+  EOS_REQUIRE(info->types[0].have == 5 && info->types[0].needed == 7);
+  // Two types: choosing one keeps both.
+  fill(0x23, 7, 8);
+  info = queries::classInfo(controller.game(), 0);
+  EOS_REQUIRE(info && info->types.size() == 2 && info->types[1].have == 8);
+  EOS_REQUIRE(controller.process(Command{ChooseClass{0, 0, 0x21}}));
+  EOS_REQUIRE(station(controller, 0).station_class == 0x23);
+  // A Cargoliner that stops being one gets the type of its modules back.
+  fill(7, 7, 0);
+  EOS_REQUIRE(queries::classInfo(controller.game(), 0)->types.empty());
+  EOS_REQUIRE(controller.process(Command{ChooseClass{0, 0, 0x20}}));
+  EOS_REQUIRE(station(controller, 0).station_class == 0x21);
 }
 
 // Free Form to Space Hospital, delivery from cash, the 12th completes, the 13th is refused.
@@ -213,7 +257,121 @@ void check_hospital() {
   EOS_REQUIRE(other.save().blob == blob);
 }
 
+// Cargo modules placed on a modular station go to a Dry Dock at the same place, for nothing
+// (stations-advanced.md R5 a).
+void check_deliver_placed() {
+  auto controller = start();
+  // Station 0: a Command module and 24 Dry Dock modules (two cells each) placed by hand.
+  edit(controller, [](auto &state) {
+    auto &source = state.stations[0];
+    source.station_class = 0x20;
+    source.module_cells.fill(eos::game::constants::kEmptyGridCell);
+    source.state_cells.fill(0);
+    const auto put = [&](std::uint8_t module, std::size_t row, std::size_t column) {
+      const auto anchor = row * 12 + column;
+      for (const auto &part : eos::game::construction::footprint(
+               state.module_definitions[module].tiles,
+               state.module_definitions[module].connections,
+               eos::game::construction::Rotation::kZero)) {
+        const auto cell = static_cast<std::size_t>(
+            (static_cast<int>(row) + part.row) * 12 + static_cast<int>(column) + part.column);
+        source.module_cells[cell] = cell == anchor
+            ? module
+            : static_cast<std::uint8_t>(eos::game::constants::kPointerBase + anchor);
+      }
+    };
+    put(0, 11, 0);
+    for (std::size_t i = 0; i < 24; ++i)
+      put(28, 1 + 2 * (i / 6), 2 * (i % 6));
+  });
+  const auto docks = [&] {
+    std::size_t count = 0;
+    for (const auto cell : station(controller, 0).module_cells)
+      count += cell == 28 ? 1 : 0;
+    return count;
+  };
+  EOS_REQUIRE(docks() == 24);
+  const std::size_t cell = 12; // the first Dry Dock module
+  const char *needs =
+      "Needs an unfinished Dry Dock of yours at Low Earth. Open a New Station of that type";
+  refused(controller, DeliverPlaced{0, 0, cell, true}, needs);
+  refused(controller, DeliverPlaced{0, 0, 11 * 12, false}, "No cargo module there"); // Command
+  refused(controller, DeliverPlaced{0, 0, 143, false}, "No cargo module there"); // empty
+  refused(controller, DeliverPlaced{1, 0, cell, false}, nullptr);
+
+  // The new station: another place does not do, Low Earth does.
+  edit(controller, [](auto &state) {
+    state.stations.push_back(eos::game::makeStationRecord(0, 1, 2, 0, 0));
+  });
+  const std::size_t dock = controller.game().state().stations.size() - 1;
+  EOS_REQUIRE(controller.process(Command{ChooseClass{0, dock, 9}}));
+  EOS_REQUIRE(controller.process(Command{MoveStation{0, dock, 1}}));
+  refused(controller, DeliverPlaced{0, 0, cell, false}, needs);
+  EOS_REQUIRE(controller.process(Command{MoveStation{0, dock, 0}}));
+  edit(controller, [](auto &state) { state.stations[0].arrival = 1; });
+  refused(controller, DeliverPlaced{0, 0, cell, false}, "Cargoliner in flight");
+  edit(controller, [](auto &state) { state.stations[0].arrival = 0; });
+
+  // One, then all: 20 complete the Dry Dock and 4 stay. No cash is paid.
+  const auto cash = controller.game().state().players[0].cash;
+  auto done = controller.process(Command{DeliverPlaced{0, 0, cell, false}});
+  EOS_REQUIRE(done && done.reason == "Delivered 1 of 1");
+  EOS_REQUIRE(docks() == 23 && station(controller, dock).delivery_counters[0] == 1);
+  EOS_REQUIRE(station(controller, 0).module_cells[cell] == eos::game::constants::kEmptyGridCell);
+  EOS_REQUIRE(queries::grid(controller.game(), 0).size() == 144); // still a valid grid
+  done = controller.process(Command{DeliverPlaced{0, 0, cell + 2, true}});
+  EOS_REQUIRE(done && done.reason.rfind("Delivered 19 of 23; ", 0) == 0);
+  EOS_REQUIRE(docks() == 4 && station(controller, dock).delivery_counters[0] == 20);
+  EOS_REQUIRE(station(controller, dock).complete && station(controller, 0).station_class == 0x20);
+  EOS_REQUIRE(controller.game().state().players[0].cash == cash);
+  EOS_REQUIRE(controller.game().state().players[0].module_count[28] == 4);
+}
+
 // Settlement chain: counters by module, caps and class totals (R7).
+// A station built from cargo: no module goes on its grid, it is counted in its class, and the
+// class info says what completes it.
+void check_built_from_cargo() {
+  auto controller = start();
+  const auto count = [&](std::uint8_t code) {
+    for (const auto &row : queries::stationsByClass(controller.game(), 0)) {
+      if (row.classCode == code)
+        return row.count;
+    }
+    return std::size_t{99};
+  };
+  PlaceModule place;
+  place.row = place.column = 4; // a Command module of player 0 on station 0
+  EOS_REQUIRE(controller.game().checkPlaceModule(place));
+  EOS_REQUIRE(!queries::classInfo(controller.game(), 0)->build);
+  EOS_REQUIRE(count(9) == 0);
+  struct Row {
+    std::uint8_t code;
+    unsigned needed, ore;
+  };
+  // stations-advanced.md R4
+  for (const Row row :
+       {Row{8, 12, 0},
+        {9, 20, 0},
+        {10, 12, 0},
+        {11, 8, 0},
+        {12, 32, 0},
+        {13, 40, 0},
+        {14, 100, 40},
+        {15, 15, 0},
+        {19, 20, 0},
+        {20, 36, 0}}) {
+    edit(controller, [&](auto &state) { state.stations[0].station_class = row.code; });
+    EOS_REQUIRE(count(row.code) == 1 && count(0) == 0);
+    const auto info = queries::classInfo(controller.game(), 0);
+    EOS_REQUIRE(info->build && info->build->delivered == 0);
+    EOS_REQUIRE(info->build->needed == row.needed && info->build->oreNeeded == row.ore);
+    refused(controller, place, "This station takes only delivered cargo");
+  }
+  edit(controller, [](auto &state) { state.stations[0].station_class = 9; });
+  EOS_REQUIRE(controller.process(Command{Deliver{0, 0, 28, false}}));
+  EOS_REQUIRE(queries::classInfo(controller.game(), 0)->build->delivered == 1);
+}
+
 void check_settlement_chain() {
   auto controller = start();
   EOS_REQUIRE(controller.process(Command{ChooseClass{0, 0, 0x0A}}));
@@ -394,7 +552,10 @@ void check_fuel_depot() {
 
 int main() {
   check_modular_choices();
+  check_types_from_modules();
   check_hospital();
+  check_deliver_placed();
+  check_built_from_cargo();
   check_settlement_chain();
   check_move();
   check_cargoliner();

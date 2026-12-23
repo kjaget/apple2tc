@@ -7,20 +7,32 @@
 #include <cstdio>
 
 #include "../art/ModuleArt.hpp"
+#include "../art/StationArt.hpp"
 
-// module_art.png, written by embed.cmake.
+// module_art.png and station_art_25.png to _100.png, written by embed.cmake.
 extern const unsigned char kModuleArtPng[];
 extern const std::size_t kModuleArtPngSize;
+extern const unsigned char kStationArt25Png[];
+extern const std::size_t kStationArt25PngSize;
+extern const unsigned char kStationArt50Png[];
+extern const std::size_t kStationArt50PngSize;
+extern const unsigned char kStationArt75Png[];
+extern const std::size_t kStationArt75PngSize;
+extern const unsigned char kStationArt100Png[];
+extern const std::size_t kStationArt100PngSize;
 
 namespace eos::frontend::host {
 
-void loadModuleArt() {
-  SDL_Surface *png = SDL_LoadPNG_IO(SDL_IOFromConstMem(kModuleArtPng, kModuleArtPngSize), true);
+namespace {
+
+// 0 on failure.
+ImTextureID loadTexture(const char *what, const unsigned char *data, std::size_t size) {
+  SDL_Surface *png = SDL_LoadPNG_IO(SDL_IOFromConstMem(data, size), true);
   SDL_Surface *image = png != nullptr ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : nullptr;
   SDL_DestroySurface(png);
   if (image == nullptr) {
-    std::fprintf(stderr, "module pictures are off: %s\n", SDL_GetError());
-    return;
+    std::fprintf(stderr, "%s pictures are off: %s\n", what, SDL_GetError());
+    return 0;
   }
   GLuint texture = 0;
   glGenTextures(1, &texture);
@@ -32,11 +44,11 @@ void loadModuleArt() {
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
   SDL_DestroySurface(image);
   if (error != GL_NO_ERROR) {
-    std::fprintf(stderr, "module pictures are off: OpenGL error 0x%x\n", error);
+    std::fprintf(stderr, "%s pictures are off: OpenGL error 0x%x\n", what, error);
     glDeleteTextures(1, &texture);
-    return;
+    return 0;
   }
-  // Half-size images for small cells. The sprites have 8 px of border, enough for two levels.
+  // Half-size images for small cells. The pictures have 8 px of border, enough for two levels.
   using GenerateMipmap = void(APIENTRY *)(GLenum);
   const auto generate = reinterpret_cast<GenerateMipmap>(SDL_GL_GetProcAddress("glGenerateMipmap"));
   if (generate != nullptr) {
@@ -50,7 +62,17 @@ void loadModuleArt() {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  setModuleArtTexture(static_cast<ImTextureID>(texture));
+  return static_cast<ImTextureID>(texture);
+}
+
+} // namespace
+
+void loadArt() {
+  setModuleArtTexture(loadTexture("module", kModuleArtPng, kModuleArtPngSize));
+  setStationArtTexture(1, loadTexture("station", kStationArt25Png, kStationArt25PngSize));
+  setStationArtTexture(2, loadTexture("station", kStationArt50Png, kStationArt50PngSize));
+  setStationArtTexture(3, loadTexture("station", kStationArt75Png, kStationArt75PngSize));
+  setStationArtTexture(4, loadTexture("station", kStationArt100Png, kStationArt100PngSize));
 }
 
 } // namespace eos::frontend::host

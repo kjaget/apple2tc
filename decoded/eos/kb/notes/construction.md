@@ -214,7 +214,8 @@ address in the named image; "code" = read, not run).
   `I15c160cf`); merge it with the same name.
 * Ops `6D` (`$E6C1`) and `49` (`$E10F`) have no key in `routines.tsv` (they sit in code
   that the table folds into other routines); they are read above (R7, R9) but have no
-  `subsys.add.tsv` row. Op `4C` (class graphics?, `$D358`) was not read.
+  `subsys.add.tsv` row. Op `4C` (`$D358`) draws the
+  picture of a station of class 8-`$1F` (stations-advanced.md section 6).
 * C6: after a class choice in op 35 the grid draw recomputes `$F46A` (`$D6CA-$D72F`);
   whether the choice survives was not run. The quarter routine at `$E1B0` (setup group)
   reads the bits of `$F46A` one by one, so a Class 1 station probably gets all its classes.

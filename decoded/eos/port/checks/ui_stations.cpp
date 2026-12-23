@@ -680,11 +680,47 @@ void check_new_station_modal() {
   const auto stations = q::stations(f.game(), 0);
   EOS_REQUIRE(stations.size() == before + 1);
   EOS_REQUIRE(stations.back().planet == 2 && stations.back().body == 0);
-  EOS_REQUIRE(stations.back().location == "Low Earth");
+  EOS_REQUIRE(stations.back().location == "Low Earth" && stations.back().classCode == 0);
+  EOS_REQUIRE(f.ui.station == stations.back().index); // the new station is shown
   // The permit is spent: Launch is disabled with the reason.
   EOS_REQUIRE(f.click("New Station"));
   EOS_REQUIRE(!f.headless.click("Launch##newStation"));
   EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
+}
+
+// Advanced in the New Station window: a type brings its usual place, any place can be chosen,
+// and going back to Free Form goes back to Low Earth.
+void check_new_advanced_station() {
+  Fixture f(0);
+  f.edit(setCash);
+  const std::size_t before = q::stations(f.game(), 0).size();
+  EOS_REQUIRE(f.click("New Station"));
+  EOS_REQUIRE(!f.headless.drawn("##advancedtype") && f.ui.newStationClass == 0);
+  EOS_REQUIRE(f.click("Advanced##stationtype"));
+  EOS_REQUIRE(f.ui.newStationClass == 8 && f.ui.newStationBody == 0);
+  // The Catcher from the menu, with its usual place.
+  ImVec2 min, max;
+  EOS_REQUIRE(f.headless.bounds("Free Form##stationtype", min, max));
+  ImGui::GetIO().AddMousePosEvent(min.x + 40.0f, max.y + 12.0f);
+  f.frame();
+  ImGui::GetIO().AddMouseButtonEvent(0, true);
+  f.frame();
+  ImGui::GetIO().AddMouseButtonEvent(0, false);
+  f.frames(2);
+  EOS_REQUIRE(f.click("Catcher##type11"));
+  EOS_REQUIRE(
+      f.ui.newStationClass == 0x0B && f.ui.newStationPlanet == 2 && f.ui.newStationBody != 0);
+  EOS_REQUIRE(f.click("Mars / Phobos"));
+  EOS_REQUIRE(f.ui.newStationPlanet == 3 && f.ui.newStationBody != 0);
+  EOS_REQUIRE(f.click("Free Form##stationtype"));
+  EOS_REQUIRE(
+      f.ui.newStationClass == 0 && f.ui.newStationPlanet == 2 && f.ui.newStationBody == 0);
+  EOS_REQUIRE(f.click("Advanced##stationtype"));
+  EOS_REQUIRE(f.click("Launch##newStation"));
+  EOS_REQUIRE(f.ui.modal == fe::Modal::None && f.ui.status.empty());
+  const auto stations = q::stations(f.game(), 0);
+  EOS_REQUIRE(stations.size() == before + 1 && stations.back().classCode == 8);
+  EOS_REQUIRE(f.ui.station == stations.back().index);
 }
 
 std::size_t countUse(const Fixture &f, std::size_t station, UseState use) {
@@ -983,6 +1019,7 @@ int main() {
   check_no_use_modules_just_placed();
   check_needs();
   check_new_station_modal();
+  check_new_advanced_station();
   check_use_scopes();
   check_shift();
   check_next_quarter_and_tabs();

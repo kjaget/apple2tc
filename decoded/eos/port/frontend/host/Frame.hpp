@@ -9,6 +9,7 @@
 #include "../screens/BalanceSheet.hpp"
 #include "../screens/Commerce.hpp"
 #include "../screens/Encyclopedia.hpp"
+#include "../screens/FilePrompt.hpp"
 #include "../screens/NewGameSetup.hpp"
 #include "../screens/Probes.hpp"
 #include "../screens/Research.hpp"
@@ -66,6 +67,7 @@ inline void drawFrame(const game::Game &game, UiState &ui, Intents &out) {
     drawBriefingModal(game, ui);
     break;
   }
+  drawFilePrompt(ui);
 }
 
 } // namespace eos::frontend::host
