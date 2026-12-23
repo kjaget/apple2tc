@@ -1,7 +1,7 @@
 # P14: missing rules, the "Rebalanced" option, stronger computer players
 
 Status (2026-12-23): written from the balance review in `decoded/eos/port/balance` (up to
-eea76b5) and the user's decisions of 2026-12-23. In progress: see Run state at the end.
+eea76b5) and the user's decisions of 2026-12-23. Closed on 2026-12-23: see Run state at the end.
 
 The review played thousands of games on the port's own rules. It found three rules the port left
 out, module values that make one opening best in 99 % of the games, and computer players that a
@@ -688,13 +688,10 @@ Decisions the plan makes; the user may change them before a wave starts:
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after T10 and T10b (wave 6).
+**P14 closed** on 2026-12-23. Tip of the code 08d5e2d, of the documents 1f01c59; the suite ended in Success! at 1f01c59. No open question. Next is P15.
 
-Waves: wave 1 (T1, T2, T3) merged at 6d6a752; wave 2 (T4, T5, T6) at 106c710, follow-up 91a8ffe; wave 3 (T7, T8) at da201b4, follow-ups fadba3b and
-e22b41f; wave 4 (T7b, T9) at 22b4d1c, follow-up c2e8d16, a9a9d21 (the Expert's check on several threads); wave 5 (T12) at 62efc92, follow-up 3b3e6d7 (a
-comment). The suite ended in Success! each time (last at 3b3e6d7), with 8 checks passed, the replay line unchanged and `eos-modern` built.
-Wave 6 (T10, T10b) is merged at 08d5e2d, its gate is right; its suite runs together with wave 7's.
-Next: wave 7, T11 (`launch.sh 11`, facts written), merge, `suite.sh wave7`, then check section 5 and close. No open question.
+Waves: 1 (T1, T2, T3) merged at 6d6a752; 2 (T4, T5, T6) at 91a8ffe; 3 (T7, T8) at e22b41f; 4 (T7b, T9) at c2e8d16, then a9a9d21; 5 (T12) at 62efc92, 3b3e6d7;
+6 (T10, T10b) at 08d5e2d; 7 (T11) at 267928a, 1f01c59. The suite ended in Success! once per wave (6 and 7 together).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -712,85 +709,68 @@ Next: wave 7, T11 (`launch.sh 11`, facts written), merge, `suite.sh wave7`, then
 | T12 | merged | 62efc92, 3b3e6d7 | `playsAsExpert`, `playExpert(state, player, level)`, `Policy::spend` (key `spend`), `applyPolicy`; the player `expert:KEY=VALUE`; `balance.py levels` prints the missions with a goal; habits also for Normal and Hard there; `q_computer_player` 12 cases |
 | T10 | merged | 4ddb236 | with Shuttles the Expert's turn loads up to 3 quarters ahead (`receive`, `loadShuttles`, `shipCargo`, key `ahead`); `computersSeekGoal(mission, shuttles)`; `Rules::shuttles` and `playShuttleTurn` are gone, the tool's persons take the same turn; 90 games in `verify` |
 | T10b | merged | 08d5e2d | a coordinator's mistake put right (D2): in a game that is not Rebalanced a computer on the Expert's turn ignores the shuttles too (`asPlayed`) |
-| T11 | started | - | facts in `facts/t11.extra.md` |
+| T11 | merged | 267928a, 1f01c59 | README, PLAYTEST 27-36, RESUME, FINDINGS section 10; the follow-up corrects what the README said about the growth option |
 
-Balance gate after wave 5 (`$WORK/wave5-gate.txt`): `verify` PASS, 75 games, 1615 quarters, 86025 commands (85819 before), 0 refused, 0 failed turns. No
-line of `same.txt` changed (the values in 3.6). The 206 commands come from one of the 25 scenarios of `verify`, mission 3 with Shuttles and a Normal
-computer: New Game now draws its habits, which moves the game's own random numbers (`$WORK/wave5/verify-lines.txt`, each line played with
-`rng=original` by the tools of waves 4 and 5: 24 the same). Missions 0, 2 and 6 and everything with Shuttles on play as before T12 (100 games a line).
+**Exit criteria** (section 5), each checked by the coordinator on the final code:
+1. 8 checks passed; `replay: 13 cases, 212 pairs, 210 match, 55 known, 0 skip, 0 mismatch`; the suite Success!; `eos-modern` built.
+2. With `growth=original rebalanced=0` the lines a, b, c, g and h of `same.txt` play the same games as the tool of eea76b5. d and e differ by the Hospital count
+   (T1), f because it plays with Shuttles on (3.2; before, the tool's own `rule.shuttles`).
+3. 19 modules, 42 values of 3.4 compared with the game: 0 differ; Mars Rescue has 16 quarters in a new game and after a save and a load.
+4. A probe of its own (`$WORK/wave6/shuttlerule.cpp`): 168 Rebalanced games with Shuttles on, all missions and levels, 13,656 computer turns, 158,477 modules
+   placed or delivered: 0 of them not from that quarter's shuttles, 0 in quarter 1. For persons `playable-rules`, `q_refusals`, `q_advanced`.
+5. `ui_setup`, `q_save_roundtrip`, `q_expert_player`, `q_computer_player`.
+6. 0 failed turns in the checks, in the probe and in 864 games of all missions, Shuttles and Rebalanced on and off, Normal, Hard and Expert.
+7. T12's table is within 4.5 (Normal) and 3.8 points (Hard) of 9.10 on average, the largest difference 16.
+8. `verify` PASS: 90 games, 1829 quarters, 90011 commands, 0 refused; `same.txt` names a40b88f20e9f5acf980055354763b4f2, its line `whole`.
+9. `ui_limits`: a debt, savings or a level at the limit stays there, and Next Quarter works.
 
-What T12 measured, wins of a person against three computers of a level, %: good player / without loans / random modules / random, no loans, 120
-games a number, 50 for Space Colony (`$WORK/t12/levels.txt`); in brackets `FINDINGS.md` 9.10:
+**Balance gate** (`$WORK/wave6-gate.txt`): a, b, c, g, h the right column of 3.6; d 863d765ffa46931250bb461ea5eeb4d1 and e 6a9bca5e63e32e553851197541214adc as after
+wave 3; f be5f20c007f0ca803bb98803e9fa3f10 (T10: the simulated person takes the same shuttle turn as the game's Expert). T12 changed no line, T10b neither.
+`verify`: 85819 commands after wave 4; 86025 with T12 (New Game draws habits for a Normal computer in one of its lines, which moves the game's random
+numbers); 90276 with T10 (five more lines, 75 -> 90 games); 90011 with T10b (one line, not Rebalanced with Shuttles).
 
-| | Normal | Hard |
-| --- | --- | --- |
-| Dry Dock | 89 / 80 / 65 / 59 (92 / 80 / 62 / 52) | 76 / 47 / 29 / 22 (74 / 42 / 37 / 20) |
-| Mars Rescue | 53 / 54 / 21 / 18 (60 / 53 / 19 / 15) | 52 / 52 / 18 / 21 (48 / 48 / 19 / 13) |
-| Lunar Base | 94 / 88 / 63 / 49 (93 / 83 / 68 / 52) | 82 / 48 / 35 / 16 (82 / 49 / 30 / 20) |
-| Space Colony | 82 / 90 / 70 / 46 (88 / 74 / 64 / 50) | 72 / 48 / 38 / 20 (68 / 60 / 38 / 20) |
+**T10's target**, one Expert against three Hard, `rule.together:2`, 400 games in each of the four seats, wins in %:
 
-Mean difference over the 16 numbers, without sign: Normal 4.5, Hard 3.8 points (with sign +1.0 and +0.5); the largest 16. Normal can owe a small loan
-after Next Quarter: the settlement lends what the operating costs exceed the cash by, also when there is money in savings; its next turn repays it.
+| | target | seats 0-3, seed 9 | mean | seed 4242 |
+| --- | --- | --- | --- | --- |
+| mission 2, 16 quarters, Shuttles | 84 | 93, 88, 79, 87 | 86.8 | 89.5 |
+| mission 2, 16 quarters, without | 90 | 91, 91, 91, 92 | 90.9 | 91.6 |
+| mission 0, 8 quarters, Shuttles | 65 | 84, 75, 76, 83 | 79.3 | 80.6 |
+| mission 0, 8 quarters, without | 74 | 74, 76, 77, 75 | 75.6 | 75.7 |
 
-What T9 measured, mission 2, 16 quarters, wins by seat:
-* One `expert+` (no habits) against three `computer:expert`, 200 games: 24.5, 19.5, 28.5, 28.5 %. The reverse: 20.5, 9.0, 18.0, 52.5 %, because the tool
-  lets a later `expert+` see the moves of the same quarter; with `rule.together:2` 44.5, 19.0, 16.0, 21.0 %, because three players without
-  habits play alike and crowd each other.
-* Everybody with drawn habits and `rule.together:2`, 1000 games (coordinator, `$WORK/wave4/experts.tsv`): one `computer:expert` among three `expert` 26.3 %,
-  one `expert` among three `computer:expert` 24.8 %; four `computer:expert` 25.3, 25.3, 25.6, 24.1 %. With the same habits both play the
-  same games in missions 0 to 4 (100 or 200 games each), and in mission 6 86 of 100, because the saved numbers are rounded to millionths.
-  Mission 5 was compared by result only: won in 86.7 % (game) and 88.3 % (tool) of 60 games.
-* The good person wins 19 % against three Experts, 92.5 % against three Hard computers (600 games).
-* 0 turns failed in the checks and in 742 games of a stress run (up to quarter 255). Hospital in 16 of 20 games, Dry Dock in 20 of 20; over 1000
-  games 72 and 99.7 % (`expert+` 73 and 99.2 % in the same runs). Longest turn in Debug 0.51 s, longest Next Quarter 0.69 s (three Experts, 40 games
-  of 16 quarters); in mission 6, 40 quarters, 0.73 and 0.77 s.
+It loses 0.5 to 1.2 modules a game in mission 2 (of 154 to 191 that arrive), at most 0.1 in mission 0. With Shuttles on, one of three equal computers reaches the goal in
+100, 100 and 100 of 100 games of Dry Dock (Normal, Hard, Expert; median quarter 20, 17, 16), 99, 100 and 100 of Lunar Base (29, 29, 28), 99, 100 and 100 of
+Space Colony (52, 52, 52), and in 0 of Mars Rescue: there all levels play as in a mission without a goal, and New Game says so (`$WORK/t10/tables.txt`).
 
-For later phases: the Expert plans with floating point, so two different builds could come to different turns from the same state. In network
-play one machine should play the computers and send their moves (T9). The Expert takes the ad strengths as they stand in its turn (P15).
+**What P15 has to know**
+* Gone: `playShuttleTurn` (named in the P15 plan), `rehearse`, `loadOrder`, `receiveOrder` in `balance/Sim.cpp`, `Strategist::setCargo`, `Board::Cargo`, `Rules::shuttles`. Instead:
+  `Strategist::receive`, `loadShuttles`, `shipCargo` (policy key `ahead`, 1 to 3), used by the game's Expert and by the tool's persons.
+* Three places make flights with `scheduleShuttleFlights`: `game/commands/Activities.cpp`, `loadPlan` in `Opponents.cpp`, `Board::openShuttles` in
+  `expert/Board.cpp`. `Board::freeTonsOf` and `berthsFor` count the free slots of a flight that all players share. Both matter when flights are made
+  once a quarter and every player gets the whole space.
+* Who plays how: `playsAsExpert`, `usesShuttles` (Shuttles and Rebalanced), `asPlayed`, `computersSeekGoal(mission, shuttles)`. The last one names Mars Rescue: when the
+  mission's length changes, measure again (next line but one).
+* The seats with Shuttles on, four equal computers, mission 2, 16 quarters: Hard 59, 25, 8, 9 %; Expert 34, 26, 20, 22 % (`$WORK/wave6/seats-equal.txt`).
+* Mars Rescue with Shuttles on (off by default) cannot be won in 16 quarters by anybody the tool knows. A good player alone reaches the goal in 27, 73
+  and 85 of 100 games of 28, 32 and 36 quarters (`$WORK/wave6/mars-table.txt`); without Shuttles in 86 of 100 of 16.
+* In a game that is not Rebalanced, with Shuttles on, computers build at once and persons wait: a good player wins 23, 10, 4 and 0 % against three Easy, Normal, Hard
+  and Expert in Shuttle!, where Shuttles is on by default (`$WORK/wave6/unticked-table.txt`).
+* Numbers beside `FINDINGS.md`: 9.8 holds for Easy, Normal and Hard; against Experts a good player wins 33, 22 and 17 % (9.8: 35, 24, 17) in 8, 16 and 40
+  quarters. 9.10: T12's table (`$WORK/t12/levels.txt`), Expert 36, 12, 33 and 22 % for a good player (39, 17, 31, 22). With Shuttles on:
+  `$WORK/wave6/levels-shuttles.txt` and section 10. Section 3.9 of the P15 plan has P15's rules in it; its T0 measures again.
+* The P15 plan leaves out "a simulated person that plays the missions with a goal well with Shuttles on": P14 has it, but for Mars Rescue.
+* `q_expert_player` takes 24 s in Debug on 8 threads (5.5 s before T10; it plays whole games with Shuttles).
+* The Expert plans with floating point: in network play one machine plays the computers and sends their moves. It takes the ad strengths as they stand in
+  its turn. Settlement lends what a player's operating costs exceed the cash by, also with money in savings, so Normal can owe a little after Next Quarter.
 
-What T8 found (`FINDINGS.md` section 10): Mars Rescue in 16 quarters is easier than the trials said (random modules 38 %, was 10 %); smaller
-spreads no longer spoil it; the Solar Collector is no longer the must-buy. For T10: with Shuttles the simulated person is weak in the missions
-with a goal (Space Colony 100 -> 0 %, Lunar Base 94 -> 71 %, Dry Dock 94 -> 80 %, Mars Rescue 0 %) and weaker than a simple policy in mission 2;
-numbers in `facts/t10.extra.md`.
+Settled: Q1, each computer that loads looks at the shuttle schedule itself (T7b, 3.2; the main session's decision, the user can change it; P15 makes flights once
+a quarter instead). T10b corrects a mistake of the coordinator, who had told T10 to bind the Expert to the shuttle rule in every game, against D2.
 
-Changed in the plan after the review: `python3 .../balance.py build` (the file is not executable); 3.6 names the floor and line d as
-expected changes and has the values after waves 1, 3 and 4; T4 reads `checks/flows/`; T5 step 4 and T6 compare with checksums measured after
-wave 1; T5 adds a row to `port-gaps.md` (rule 6); e12de26 (the user's decisions: T12, P15); T7b and its sentence in 3.2 (Q1); 3.5 says what T9 built.
+Not seen by anybody yet: `PLAYTEST.md` items 27 to 36 (only the headless checks ran them).
 
-Not seen by anybody yet, for the playtest: the New Game form with its second check box, the levels with Expert and the notes (only `ui_setup`
-runs it), the hints of T4, the greyed use buttons of T1, computers on the Shuttles screen (T7, T7b). The playtest lines of T1-T9 and T12 are in
-`facts/t11.extra.md`.
+Left as they are: an amount of cash of 214.7 million mcr or more (bit 31) reads as negative in the upkeep step, as in the original; Deposit and Make Loan
+refuse an amount that would overflow.
 
-Left as they are, no decision needed now: an amount of cash of 214.7 million mcr or more (bit 31) reads as negative in the upkeep
-step, as in the original (T2 covers debts and savings); Deposit and Make Loan refuse an amount that would overflow.
-
-Memory: with three finished worktrees the host fell to 27.6 GB; it came back above 30 a few minutes after they were removed. Remove
-merged worktrees before measuring.
-
-Scratch in `$WORK` = `/home/ubuntu/eos/p14-work`: `ram.sh`, `launch.sh <n>..`, `merge.sh <n>..`, `keep-both.sh` (finishes a merge whose only
-conflict is rows added to `port-gaps.md`), `suite.sh <name>`, `gate.sh <name> [tree]` (`verify` and the lines of `same.txt`, one at a
-time, into `<name>-gate.txt`; build the tool first), `facts/common.md` (names the baseline of the current wave, now wave 5: update it after each
-wave) and `facts/t<n>.extra.md` (facts; written for T10, T11, T12), `goal-levels/` (for T12), `t0/eos-balance-sim-eea76b5` and
-`wave4/eos-balance-sim-wave4`, `wave5/eos-balance-sim-t12` (balance tools to compare with), `wave3/` (measurements of Q1), `wave4/`, `t9/results.txt` (T9's tables). Worktrees:
-`/home/ubuntu/eos/p14-wt/suite` (suite only); those of merged tasks are removed, their branches `p14-t<n>` stay.
-
-### Q1 (settled, built as T7b): With Shuttles on in a Rebalanced game, may each computer look at the shuttle schedule itself?
-
-T7 built its step 2 as written: a computer made new flights only "if nobody has looked at them yet". A person who opens Shuttles has looked, so the
-three computers got what the person left on one player's flights. Wins of one person against three computers of a level, mission 2, 16
-quarters, `shuttles=1`, 600 games each:
-
-| Person | T7: Easy, Normal, Hard | T7b, on the merged tree: Easy, Normal, Hard | The review (`FINDINGS.md` 6.1): computers as they were, improved |
-| --- | --- | --- | --- |
-| good player | 100, 100, 100 % | 99, 95, 91 % | 100, 98 % |
-| no loans | 99, 97, 96 % | 94, 81, 69 % | 98, 82 % |
-| random modules | 99, 97, 96 % | 90, 66, 50 % | 94, 55 % |
-| score of the best computer | 9 to 37 | 77 to 239 | - |
-
-Evidence: `$KB/notes/activities.md` R7 (observed, case `q1-second`): in the original every person's first look in a quarter adds that
-person's own flights. The review's trial gave each computer the cargo of one person's look (`ComputerTweaks::shuttles` in `balance/Sim.hpp` at
-91a8ffe). Tables: `$WORK/wave3/three-persons-da201b4.tsv`, `$WORK/wave4/three-persons-22b4d1c.tsv`.
-
-Answer: each computer that loads looks once in its turn, as each person does. Decided by the main session on 2026-12-23, not by the user: step 2 of T7
-was the main session's wording, and it did not do what the user decided on, computers that obey the rule with the cargo of one person's
-look, as the review measured it. The main session tells the user in its next report; the user can still change it.
+Scratch in `$WORK` = `/home/ubuntu/eos/p14-work`: the scripts named in section 1, `gate.sh`, `wave6/{seats,goals}.sh` (wins by seat, goals reached), `t0/`, `wave4/`,
+`wave5/`, `wave6/` (balance tools of each state), `goal-levels/`, `t10-target/`. Worktree `/home/ubuntu/eos/p14-wt/suite` (suite only) can go or serve P15; the
+branches `p14-t<n>` stay.
