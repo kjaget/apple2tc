@@ -1,6 +1,7 @@
 // The Expert computer player (P14 T9): it plays by the game's commands and from the state alone,
 // reaches the goals of the missions, and a turn that fails is played as Hard.
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -9,6 +10,7 @@
 #include "../game/Controller.hpp"
 #include "../game/finance/LastQuarter.hpp"
 #include "../game/opponents/Opponents.hpp"
+#include "Parallel.hpp"
 #include "Require.hpp"
 
 namespace {
@@ -138,8 +140,10 @@ void habitsAtNewGame() {
 
 // A game that is saved and loaded before every Next Quarter goes on as one that is not.
 void savedGameGoesOn() {
-  for (const std::size_t mission : {std::size_t{2}, kMarsRescue}) {
-    const auto setup = setupOf(mission, 5, {ComputerLevel::kExpert, ComputerLevel::kExpert});
+  static constexpr std::array<std::size_t, 2> missions{2, kMarsRescue};
+  eos::checks::inParallel(missions.size(), [](unsigned index) {
+    const auto setup =
+        setupOf(missions[index], 5, {ComputerLevel::kExpert, ComputerLevel::kExpert});
     auto kept = start(setup);
     auto loaded = start(setup);
     for (int quarter = 1; quarter <= 12; ++quarter) {
@@ -153,7 +157,7 @@ void savedGameGoesOn() {
     EOS_REQUIRE(kept.game().state().quarter == 13);
     for (const auto &expert : kept.game().state().play.experts)
       EOS_REQUIRE(expert.failed_turns == 0);
-  }
+  });
 }
 
 // Whole games: no turn fails and every state is valid. In most games of a mission with a goal
@@ -167,36 +171,38 @@ void wholeGames() {
     std::uint8_t goal; // station class, 0 for none
     const char *success;
   };
-  for (const auto &[mission, quarters, goal, success] :
-       {Case{2, 16, 0, "has more points than Easy and Hard"},
-        Case{kMarsRescue, 16, kSpaceHospital, "builds the Hospital"},
-        Case{1, 40, kDryDock, "builds the Dry Dock"}}) {
-    unsigned reached = 0;
-    for (unsigned seed = 1; seed <= kGames; ++seed) {
-      auto setup = setupOf(
-          mission, seed, {ComputerLevel::kExpert, ComputerLevel::kEasy, ComputerLevel::kHard});
-      if (goal == 0 && seed % 2 == 0) // half of them by the original's rules
-        setup.ownTechnologySpread = setup.rebalanced = false;
-      auto controller = start(setup);
-      const auto &game = controller.game();
-      while (game.phase() == eos::game::Phase::kPlayerTurn && game.state().quarter <= quarters) {
-        EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
-        EOS_REQUIRE(eos::state::validate(game.state()) == eos::state::StateError::kNone);
-        EOS_REQUIRE(game.state().play.experts[kSlot].failed_turns == 0);
-      }
-      const auto &state = game.state();
-      const auto points = [&](std::size_t p) {
-        return state.players[p].tech_points + state.players[p].mission_points;
-      };
-      if (goal != 0)
-        reached += hasStation(state, goal) ? 1 : 0;
-      else
-        reached += points(1) > points(2) && points(1) > points(3) ? 1 : 0;
-      EOS_REQUIRE(goal != 0 || state.quarter == quarters + 1);
+  // The longest games come first, so that no thread is left alone with them at the end.
+  static constexpr std::array cases{
+      Case{1, 40, kDryDock, "builds the Dry Dock"},
+      Case{kMarsRescue, 16, kSpaceHospital, "builds the Hospital"},
+      Case{2, 16, 0, "has more points than Easy and Hard"}};
+  std::array<std::atomic<unsigned>, cases.size()> reached{};
+  eos::checks::inParallel(cases.size() * kGames, [&](unsigned index) {
+    const auto &[mission, quarters, goal, success] = cases[index / kGames];
+    const unsigned seed = 1 + index % kGames;
+    auto setup = setupOf(
+        mission, seed, {ComputerLevel::kExpert, ComputerLevel::kEasy, ComputerLevel::kHard});
+    if (goal == 0 && seed % 2 == 0) // half of them by the original's rules
+      setup.ownTechnologySpread = setup.rebalanced = false;
+    auto controller = start(setup);
+    const auto &game = controller.game();
+    while (game.phase() == eos::game::Phase::kPlayerTurn && game.state().quarter <= quarters) {
+      EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+      EOS_REQUIRE(eos::state::validate(game.state()) == eos::state::StateError::kNone);
+      EOS_REQUIRE(game.state().play.experts[kSlot].failed_turns == 0);
     }
-    std::cout << "mission " << mission << ": the Expert " << success << " in " << reached << " of "
-              << kGames << " games\n";
-    EOS_REQUIRE(reached > kGames / 2);
+    const auto &state = game.state();
+    const auto points = [&](std::size_t p) {
+      return state.players[p].tech_points + state.players[p].mission_points;
+    };
+    EOS_REQUIRE(goal != 0 || state.quarter == quarters + 1);
+    if (goal != 0 ? hasStation(state, goal) : points(1) > points(2) && points(1) > points(3))
+      ++reached[index / kGames];
+  });
+  for (std::size_t i = 0; i < cases.size(); ++i) {
+    std::cout << "mission " << cases[i].mission << ": the Expert " << cases[i].success << " in "
+              << reached[i] << " of " << kGames << " games\n";
+    EOS_REQUIRE(reached[i] > kGames / 2);
   }
 }
 

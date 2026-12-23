@@ -35,6 +35,10 @@ foreach(src ${EOS_Q_CHECKS})
   target_link_libraries(eos-${name} PRIVATE eos-port-core)
 endforeach()
 
+# q_expert_player plays its games on several threads (Parallel.hpp).
+find_package(Threads REQUIRED)
+target_link_libraries(eos-q_expert_player PRIVATE Threads::Threads)
+
 # q_session and q_winner drive the front end state (frontend/UiState.cpp);
 # q_money_entry drives frontend/MoneyEntry.cpp.
 target_link_libraries(eos-q_session PRIVATE eos-frontend)
