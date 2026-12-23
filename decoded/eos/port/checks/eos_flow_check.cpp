@@ -145,6 +145,13 @@ bool replay(const std::filesystem::path &path) {
       if (started || !(fields >> request.mission >> request.seed))
         return false;
       fields >> std::ws;
+      // "no-shuttles": a flow that only needs modules on a station buys them on the spot.
+      if (std::string option; fields >> option) {
+        if (option != "no-shuttles")
+          return false;
+        request.shuttles = false;
+        fields >> std::ws;
+      }
       if (!fields.eof()) return false;
       request.players = {PlayerSetup{"A", PlayerKind::kHuman},
                          PlayerSetup{"B", PlayerKind::kComputer},

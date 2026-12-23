@@ -207,7 +207,10 @@ UseState placeUseFor(const UiState &ui, std::size_t module) {
 
 // The action a click on the empty `cell` takes: place the chosen module there.
 game::Command placement(
-    const UiState &ui, const std::vector<q::ModuleInfo> &modules, std::size_t cell) {
+    const game::Game &game,
+    const UiState &ui,
+    const std::vector<q::ModuleInfo> &modules,
+    std::size_t cell) {
   return place(
       ui.player,
       ui.station,
@@ -215,18 +218,19 @@ game::Command placement(
       cell % 12,
       *ui.module,
       ui.rotation,
-      modules[*ui.module].readyStock > 0,
+      game.ruleFlags().shuttles || modules[*ui.module].readyStock > 0,
       placeUseFor(ui, *ui.module));
 }
 
 void placeAt(
+    const game::Game &game,
     UiState &ui,
     Intents &out,
     const std::vector<q::ModuleInfo> &modules,
     std::size_t cell) {
   if (!ui.module || *ui.module >= modules.size())
     return;
-  add(out, placement(ui, modules, cell));
+  add(out, placement(game, ui, modules, cell));
   ui.cell = cell;
 }
 
@@ -448,7 +452,7 @@ void drawGrid(
             ui.cell = *cell.anchor;
             ui.module = *cell.module;
           } else {
-            placeAt(ui, out, modules, i);
+            placeAt(game, ui, out, modules, i);
           }
         }
       }
@@ -517,8 +521,8 @@ void drawGrid(
         const int c = column + part.column;
         return r >= 0 && c >= 0 && r < 12 && c < 12;
       });
-      const auto check =
-          game.checkPlaceModule(std::get<game::PlaceModule>(placement(ui, modules, *hoveredCell)));
+      const auto check = game.checkPlaceModule(
+          std::get<game::PlaceModule>(placement(game, ui, modules, *hoveredCell)));
       if (!check.allowed)
         ImGui::SetTooltip("%s", check.reason.c_str());
       const bool picture = fits &&
@@ -777,9 +781,14 @@ void drawInspector(
   imgui::valueRow("To Operate", money(info.opCost));
   imgui::valueRow("Base Charge", money(info.baseCharge));
   imgui::valueRow("Ready on shuttles", std::to_string(info.readyStock));
-  if (!cargoStation)
-    ImGui::TextDisabled(
-        info.readyStock > 0 ? "Place from shuttle stock" : "Placing buys the module");
+  if (!cargoStation) {
+    if (info.readyStock > 0)
+      ImGui::TextDisabled("Place from shuttle stock");
+    else if (game.ruleFlags().shuttles)
+      imgui::wrappedText(kShuttleSourceHint);
+    else
+      ImGui::TextDisabled("Placing buys the module");
+  }
   if (info.need) {
     imgui::valueRow("Needs", needText(*info.need));
     imgui::valueRow("Your level", levelText(info.need->levelLetter, info.need->levelProgress));

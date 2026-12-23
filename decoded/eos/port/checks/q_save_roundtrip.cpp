@@ -312,7 +312,7 @@ void roundTrip(bool rebalanced) {
   setup.players[1] = {"Bob", PlayerKind::kComputer, {}};
   setup.players[2] = {"Cid", PlayerKind::kComputer, {}};
   setup.players[3] = {"Dee", PlayerKind::kComputer, {}};
-  setup.shuttles = true;
+  setup.shuttles = false; // modules are bought on the spot
   setup.sponsors = true;
   setup.ads = true;
   EOS_REQUIRE(controller.process(Command{setup}));

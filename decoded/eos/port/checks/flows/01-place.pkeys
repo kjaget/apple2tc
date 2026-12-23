@@ -1,3 +1,3 @@
-new 0 1
+new 0 1 no-shuttles
 action place 0 0 0 4 4 0 0
 next

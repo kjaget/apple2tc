@@ -58,9 +58,11 @@ void edit(app::GameSession &session, Change change) {
 }
 
 // A game with 10000.0 cash, no savings and no loans for the human player 0.
-app::GameSession start() {
+app::GameSession start(bool shuttles = true) {
   app::GameSession session;
-  EOS_REQUIRE(session.apply(app::Intent{makeSetup()}).accepted);
+  auto setup = makeSetup();
+  setup.shuttles = shuttles;
+  EOS_REQUIRE(session.apply(app::Intent{setup}).accepted);
   edit(session, [](auto &state) {
     state.players[0].cash = ticks(100000);
     state.players[0].savings = ticks(0);
@@ -190,7 +192,7 @@ game::Command put(
 }
 
 void check_placement() {
-  auto session = start();
+  auto session = start(false); // Shuttles off: modules are bought on the spot
   auto bad = [&](const game::Command &command, const std::string &status, const std::string &tip) {
     expect(preview(session, command), tip);
     refused(session, app::Intent{command}, status);
@@ -222,7 +224,7 @@ game::Command useOne(std::size_t station, std::size_t cell, UseState use, std::s
 
 // Use changes, and the notes of accepted placements with a use.
 void check_use() {
-  auto session = start();
+  auto session = start(false);
   auto bad = [&](std::size_t station, const game::Command &command, const std::string &why) {
     refused(session, app::Intent{command}, label(session, station) + why);
   };
@@ -242,7 +244,7 @@ void check_use() {
 
 // Command at (4,4) and Logistics at (4,6), both Inactive.
 app::GameSession core() {
-  auto session = start();
+  auto session = start(false);
   accepted(session, put(0, 4, 4), "");
   accepted(session, put(1, 4, 6), "");
   return session;

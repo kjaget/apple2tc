@@ -105,7 +105,7 @@ const eos::model::Station &station(const Controller &controller, std::size_t ind
 void check_modular_choices() {
   Controller controller;
   SetupGame request;
-  request.shuttles = request.sponsors = request.ads = true;
+  request.sponsors = request.ads = true; // Shuttles off: modules are bought on the spot
   request.mission = 2;
   request.seed = 0;
   request.players = {
@@ -252,6 +252,18 @@ void check_hospital() {
   });
   refused(controller, Deliver{0, 0, 27, false}, "To buy, you need 60.0 mcr; cash on hand is 50.0");
   refused(controller, Deliver{0, 0, 27, true}, "No ready stock");
+  // With Shuttles on a module comes by shuttle only: none ready refuses the delivery, and
+  // a delivery not marked as from ready stock still takes it from there.
+  edit(controller, [](auto &state) {
+    state.play.shuttles = true;
+    state.players[0].cash = ticks(100000);
+  });
+  refused(controller, Deliver{0, 0, 27, false}, "None ready on shuttles");
+  refused(controller, Deliver{0, 0, 27, true}, "None ready on shuttles");
+  edit(controller, [](auto &state) { state.players[0].ready_stock[27] = 1; });
+  EOS_REQUIRE(controller.process(Command{Deliver{0, 0, 27, false}}));
+  EOS_REQUIRE(controller.game().state().players[0].cash == ticks(100000));
+  EOS_REQUIRE(controller.game().state().players[0].ready_stock[27] == 0);
   // The counters survive a save and a load.
   const auto blob = controller.save().blob;
   Controller other;

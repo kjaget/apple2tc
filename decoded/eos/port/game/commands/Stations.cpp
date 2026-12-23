@@ -328,7 +328,11 @@ DeliveryPlan planDelivery(const GameState &state, bool turn, const Deliver &comm
   }
   const auto &player = state.players[command.player];
   const auto price = state.module_definitions[module].purchase_price;
-  if (command.fromReadyStock) {
+  // With Shuttles on a module comes by shuttle only, as in placeModule.
+  if (state.play.shuttles) {
+    if (player.ready_stock[module] == 0)
+      plan.check = refuse(kNoneReady);
+  } else if (command.fromReadyStock) {
     if (player.ready_stock[module] == 0)
       plan.check = refuse(kNoStock);
   } else if (!player.cash.checked_subtract(price)) {
@@ -593,7 +597,10 @@ CommandCheck Game::deliver(const Deliver &command) {
     const auto result = construction::ConstructionService{}.deliver(
         station,
         {player.cash, player.ready_stock[module]},
-        {module, definition.cargo_needed, definition.purchase_price, command.fromReadyStock});
+        {module,
+         definition.cargo_needed,
+         definition.purchase_price,
+         command.fromReadyStock || state.play.shuttles});
     if (!result)
       return refused();
     player.cash = result.cash;

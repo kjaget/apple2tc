@@ -52,7 +52,7 @@ place(std::size_t module, std::size_t row, std::size_t column, unsigned rotation
 // The placements of checks/flows/02-use.pkeys (mission 2, seed 0).
 Controller flowGame() {
   SetupGame request;
-  request.shuttles = request.sponsors = request.ads = true;
+  request.sponsors = request.ads = true; // Shuttles off: modules are bought on the spot
   request.mission = 2;
   request.seed = 0;
   request.players = {

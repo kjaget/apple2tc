@@ -17,6 +17,7 @@
 #include "../game/queries/NewStation.hpp"
 #include "../game/queries/News.hpp"
 #include "../game/queries/Probes.hpp"
+#include "../game/queries/Shuttles.hpp"
 #include "../game/queries/Stations.hpp"
 #include "Require.hpp"
 
@@ -142,7 +143,21 @@ int main() {
   EOS_REQUIRE(adOffers.enabled && adOffers.offers[0].affordable);
   r.accept(fe::advertise(player, 0, 0));
 
-  r.accept(fe::place(player, 0, 4, 4, 0, eos::game::construction::Rotation::kZero, false));
+  // Shuttles is on: nothing to place in quarter 1. Load a Command module (the F7 tab made
+  // the flights), end the quarter, and place what arrived.
+  EOS_REQUIRE(!r.session.game()
+                   .checkPlaceModule(
+                       {player, 0, 4, 4, 0, eos::game::construction::Rotation::kZero, {}, true})
+                   .allowed);
+  const auto flights = q::flights(r.session.game(), player);
+  EOS_REQUIRE(!flights.empty() && flights.front().loadable);
+  r.accept(fe::loadShuttle(player, flights.front().index, 0));
+  EOS_REQUIRE(r.click("Next Quarter"));
+  EOS_REQUIRE(r.click("Yes"));
+  EOS_REQUIRE(r.ui.modal == fe::Modal::News);
+  EOS_REQUIRE(fe::closeTopModal(r.ui, r.session.game()));
+  r.frames_(2);
+  r.accept(fe::place(player, 0, 4, 4, 0, eos::game::construction::Rotation::kZero, true));
   const auto grid = q::grid(r.session.game(), 0);
   EOS_REQUIRE(grid[52].module && *grid[52].module == 0);
 

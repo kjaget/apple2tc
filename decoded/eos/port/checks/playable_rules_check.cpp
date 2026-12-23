@@ -290,6 +290,53 @@ void check_multi_connection_modules(const Definitions &definitions) {
           "Computer Lab at row 1 rotation 0 fits");
 }
 
+// With Shuttles on a module comes by shuttle: loaded in one quarter, placed in the next,
+// lost if it is not placed then.
+void check_shuttle_rule() {
+  SetupGame request;
+  request.shuttles = request.sponsors = request.ads = true;
+  request.mission = 0;
+  request.seed = 0x5678;
+  for (std::size_t p = 0; p < 4; ++p) {
+    request.players[p] = {
+        "Player " + std::to_string(p + 1), PlayerKind::kHuman, static_cast<PlayerColor>(p)};
+  }
+  Game game;
+  require(static_cast<bool>(game.setupGame(request)), "shuttle rule: new game");
+  PlaceModule command; // a Command module, bought on the spot
+  command.row = 4;
+  command.column = 4;
+  const auto none_ready = [&](Game &g) {
+    for (const bool from_stock : {false, true}) {
+      auto action = command;
+      action.fromReadyStock = from_stock;
+      require(
+          g.checkPlaceModule(action).reason == "None ready on shuttles",
+          "shuttle rule: none ready");
+      rejected(g, action);
+    }
+  };
+  none_ready(game); // quarter 1
+  require(game.openShuttles({0}).allowed, "shuttle rule: open shuttles");
+  require(game.loadShuttle(LoadShuttle{}).allowed, "shuttle rule: load");
+  none_ready(game); // loaded, not yet arrived
+  require(static_cast<bool>(game.nextQuarter()), "shuttle rule: next quarter");
+  require(game.state().players[0].ready_stock[0] == 1, "shuttle rule: arrived");
+  require(game.checkPlaceModule(command).allowed, "shuttle rule: ready to place");
+
+  Game late;
+  require(static_cast<bool>(late.restore(blob(game))), "shuttle rule: copy");
+  require(static_cast<bool>(late.nextQuarter()), "shuttle rule: quarter without placing");
+  require(late.state().players[0].ready_stock[0] == 0, "shuttle rule: unplaced module lost");
+  none_ready(late);
+
+  const auto cash = game.state().players[0].cash.ticks();
+  require(game.placeModule(command).allowed, "shuttle rule: place");
+  require(
+      game.state().players[0].cash.ticks() == cash && game.state().players[0].ready_stock[0] == 0,
+      "shuttle rule: placed from ready stock, no cash");
+}
+
 }  // namespace
 
 int main() {
@@ -389,6 +436,15 @@ int main() {
   probe.planet = 9;
   rejected(game, probe);
 
+  // Shuttles stay on for the load below, so the modules placed here are ready on shuttles.
+  eos::state::GameState stocked;
+  require(static_cast<bool>(eos::state::load(stocked, blob(game))), "load stock fixture");
+  for (const std::size_t module : {0, 1, 2, 3, 4, 5, 6, 38})
+    stocked.players[0].ready_stock[module] = 1;
+  const auto stock = eos::state::save(stocked);
+  require(static_cast<bool>(stock), "save stock fixture");
+  require(static_cast<bool>(game.restore(stock.blob)), "restore stock fixture");
+
   // Leave room on all sides for the command module's limited connections.
   PlaceModule place_command;
   place_command.row = 4;
@@ -447,5 +503,6 @@ int main() {
               game.state().random.state() != before_quarter_rng,
           "deterministic rng advances");
   require(game.state().probes[0].quarters_to_arrival == 0, "probe advanced");
+  check_shuttle_rule();
   std::cout << "playable rules: " << checks << " checks passed\n";
 }

@@ -103,6 +103,7 @@ void drawLoad(
 // Ready on shuttles: each module type with stock waiting for the player.
 void drawReadyStock(const game::Game &game, UiState &ui) {
   imgui::text("Ready on shuttles");
+  imgui::wrappedText("What a shuttle brings must be placed in the quarter it arrives.");
   for (const auto &stock : q::readyStock(game, ui.player)) {
     const auto name = q::moduleName(game, stock.module);
     if (!name.empty())

@@ -90,7 +90,7 @@ std::uint8_t firstBody(const Controller &controller, std::size_t planet) {
 // Two human players, five stations each, several classes.
 Controller script() {
   SetupGame request;
-  request.shuttles = request.sponsors = request.ads = true;
+  request.sponsors = request.ads = true; // Shuttles off: modules are bought on the spot
   request.mission = 2;
   request.seed = 7;
   request.players = {

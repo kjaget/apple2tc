@@ -224,7 +224,8 @@ CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
   command.column = action.column;
   command.rotation = action.rotation;
   command.module = static_cast<std::uint8_t>(action.module);
-  command.use_ready_stock = action.fromReadyStock;
+  // With Shuttles on a module comes by shuttle only: it is never bought on the spot.
+  command.use_ready_stock = action.fromReadyStock || state_.play.shuttles;
   const auto &player = state_.players[action.player];
   const auto result = construction::ConstructionService{}.place(
       modules, station, {player.cash, player.ready_stock[action.module]}, command);
@@ -259,7 +260,7 @@ CommandCheck Game::placeModule(const PlaceModule &command) {
           request.column = command.column;
           request.rotation = command.rotation;
           request.module = static_cast<std::uint8_t>(command.module);
-          request.use_ready_stock = command.fromReadyStock;
+          request.use_ready_stock = command.fromReadyStock || state.play.shuttles;
           if (static_cast<unsigned>(command.use) > 2)
             return false;
           auto &player = state.players[command.player];

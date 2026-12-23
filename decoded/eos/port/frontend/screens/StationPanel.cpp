@@ -121,7 +121,8 @@ void drawDeliver(const game::Game &game, UiState &ui, Intents &out, const q::Cla
     if (imgui::selectable(label, &candidate == chosen))
       ui.deliverModule = candidate.module;
   }
-  const bool fromStock = chosen->readyStock > 0;
+  const bool shuttles = game.ruleFlags().shuttles;
+  const bool fromStock = shuttles || chosen->readyStock > 0;
   const game::Deliver command{ui.player, ui.station, chosen->module, fromStock};
   const auto check = game.checkDeliver(command);
   if (imgui::button("Deliver", check.allowed))
@@ -131,6 +132,8 @@ void drawDeliver(const game::Game &game, UiState &ui, Intents &out, const q::Cla
   imgui::text(
       fromStock ? "from ready stock (" + std::to_string(chosen->readyStock) + ")"
                 : "price " + money(chosen->price) + " MCr");
+  if (shuttles && chosen->readyStock == 0)
+    imgui::wrappedText(kShuttleSourceHint);
 
   // Move: an incomplete advanced station with nothing delivered changes place.
   const auto targets = q::launchTargets(game);
