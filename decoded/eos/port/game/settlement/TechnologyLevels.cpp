@@ -35,9 +35,16 @@ void SettlementService::technologyLevels(
       std::uint32_t total = technology.level_progress[p];
       if (linked != 0)
         total += (points + linked - 1) / linked;
-      technology.level_letter[p] =
-          static_cast<std::uint8_t>(technology.level_letter[p] + total / 100);
-      technology.level_progress[p] = static_cast<std::uint8_t>(total % 100);
+      std::uint32_t letter = technology.level_letter[p] + total / 100;
+      std::uint32_t progress = total % 100;
+      // A deliberate difference: the original does not stop the level here ($EC24-$EC57),
+      // and its one-byte letter wraps.
+      if (letter > 0xFF) {
+        letter = 0xFF;
+        progress = 99;
+      }
+      technology.level_letter[p] = static_cast<std::uint8_t>(letter);
+      technology.level_progress[p] = static_cast<std::uint8_t>(progress);
       const std::int32_t level =
           (static_cast<std::int32_t>(technology.level_letter[p]) - 'A') * 100 +
           technology.level_progress[p];

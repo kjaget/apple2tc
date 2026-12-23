@@ -109,7 +109,7 @@ class SettlementService {
       SettlementScratch &scratch,
       eos::model::RandomSource &rng);
 
-  // Runs one step. Only the accounts step can fail; it then leaves the state unchanged.
+  // Runs one step. No step fails at present.
   [[nodiscard]] eos::model::MoneyError runStep(
       SettlementStep step,
       eos::state::GameState &state,
@@ -175,13 +175,6 @@ private:
       eos::state::GameState &state,
       SettlementScratch &scratch,
       eos::model::RandomSource &rng);
-
-  // amount * rate, floored; kOverflow when the result does not fit.
-  [[nodiscard]] static eos::model::MoneyResult interest(
-      eos::model::Megacredits amount,
-      constants::Rate rate) noexcept {
-    return amount.multiply_rate(rate.numerator, rate.denominator);
-  }
 
   SettlementObserver *observer_{};
 };

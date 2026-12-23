@@ -28,7 +28,7 @@ bool sponsorsTechnologyOf(
 //   quarter (op 59, once per module);
 // - module_count_prev = module_count;
 // - when bit 31 of cash is set: loan -= cash, news `62 09 p i $64 $64` with i = rand(4),
-//   cash = 0.
+//   cash = 0. The loan is held at Megacredits::max(), where the original's 32 bits wrap.
 void SettlementService::upkeep(
     eos::state::GameState &state,
     SettlementScratch &,
@@ -47,7 +47,8 @@ void SettlementService::upkeep(
     player.module_count_prev = player.module_count;
     if (static_cast<std::int32_t>(cash) >= 0)
       continue;
-    player.loans = eos::model::Megacredits::from_ticks_unchecked(player.loans.ticks() - cash);
+    // cash is negative here: 0 - cash is what is missing.
+    player.loans = player.loans.add_held(eos::model::Megacredits::from_ticks_unchecked(0U - cash));
     const auto sentence = rng.next(4, "upkeep:news-sentence");
     (void)events::EventService::queue_news(
         state.news,

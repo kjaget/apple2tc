@@ -36,7 +36,7 @@ struct Bank {
   // each settlement (setup.md section 2, subsystems.md section 4 step 1).
   std::uint32_t savingsRate{};
   std::uint32_t loanRate{};
-  // The interest the next settlement adds; empty when the product overflows.
+  // The interest the next settlement adds (less at the money limit). Always set.
   std::optional<eos::model::Megacredits> savingsInterestNext;
   std::optional<eos::model::Megacredits> loanInterestNext;
   // loanLimit and loanRoom of finance::lastQuarter, the values the bank command uses.

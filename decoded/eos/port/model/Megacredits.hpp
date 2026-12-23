@@ -24,12 +24,22 @@ class Megacredits {
   static constexpr Megacredits from_ticks_unchecked(std::uint32_t ticks) noexcept {
     return Megacredits(ticks);
   }
+  // The largest amount held. Debts and savings that would pass it stay at it (a deliberate
+  // difference, kb/notes/port-gaps.md).
+  [[nodiscard]] static constexpr Megacredits max() noexcept {
+    return Megacredits(std::numeric_limits<std::uint32_t>::max());
+  }
   [[nodiscard]] constexpr std::uint32_t ticks() const noexcept { return ticks_; }
   [[nodiscard]] std::string format() const;
 
   [[nodiscard]] constexpr MoneyResult checked_add(Megacredits other) const noexcept;
   [[nodiscard]] constexpr MoneyResult checked_subtract(Megacredits other) const noexcept;
   [[nodiscard]] constexpr MoneyResult multiply_rate(
+      std::uint32_t numerator,
+      std::uint32_t denominator) const noexcept;
+  // checked_add and multiply_rate (denominator not 0), held at max() instead of failing.
+  [[nodiscard]] constexpr Megacredits add_held(Megacredits other) const noexcept;
+  [[nodiscard]] constexpr Megacredits multiply_rate_held(
       std::uint32_t numerator,
       std::uint32_t denominator) const noexcept;
 
@@ -140,6 +150,18 @@ inline constexpr MoneyResult Megacredits::multiply_rate(
     return {{}, MoneyError::kOverflow};
   }
   return {Megacredits(static_cast<std::uint32_t>(result)), MoneyError::kNone};
+}
+
+inline constexpr Megacredits Megacredits::add_held(Megacredits other) const noexcept {
+  const auto sum = checked_add(other);
+  return sum.error == MoneyError::kNone ? sum.value : max();
+}
+
+inline constexpr Megacredits Megacredits::multiply_rate_held(
+    std::uint32_t numerator,
+    std::uint32_t denominator) const noexcept {
+  const auto result = multiply_rate(numerator, denominator);
+  return result.error == MoneyError::kOverflow ? max() : result.value;
 }
 
 inline constexpr DeltaResult MegacreditDelta::checked_add(

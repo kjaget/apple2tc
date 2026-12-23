@@ -282,8 +282,8 @@ std::string playGame(const Scenario &scenario, unsigned game) {
       start('Q') << static_cast<int>(state.quarter) - 1 << '\t' << p << '\t' << table.score(p)
                  << '\t' << figures.actual.ticks() / 10.0 << '\t'
                  << static_cast<double>(figures.expenses.ticks()) / 10.0 << '\t'
-                 << (player.cash.ticks() + player.savings.ticks()) / 10.0 << '\t' << modules << '\t'
-                 << research << '\n';
+                 << (static_cast<double>(player.cash.ticks()) + player.savings.ticks()) / 10.0
+                 << '\t' << modules << '\t' << research << '\n';
       if (table.players[p] && !table.players[p]->milestones().empty()) {
         const auto &progress = table.players[p]->progress();
         start('T') << static_cast<int>(state.quarter) - 1 << '\t' << p << '\t' << progress.quarters

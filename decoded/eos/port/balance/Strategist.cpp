@@ -1207,7 +1207,7 @@ void Strategist::playTurn(Board &board, unsigned lastQuarter, model::RandomSourc
   const auto added = board.scheduleShuttles();
   const auto &owner = board.state().players[player_];
   cargo_.tons = static_cast<int>(board.experiment().shuttles * (laterTons_[0] + added[0]));
-  cargo_.money = owner.cash.ticks() + owner.savings.ticks();
+  cargo_.money = owner.cash.add_held(owner.savings).ticks();
   laterTons_ = {laterTons_[1] + added[1], added[2]};
 }
 

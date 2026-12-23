@@ -17,7 +17,8 @@
 
 namespace eos::frontend {
 
-// The level letter as stored and its progress inside the level: "B 07".
+// The level letter as stored and its progress inside the level: "B 07". A letter past 'Z'
+// is written as the letters past Z: "Z+3 45".
 std::string levelText(char letter, unsigned progress);
 std::string levelText(const game::queries::ActivityInfo &activity);
 

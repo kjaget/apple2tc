@@ -18,11 +18,11 @@ std::uint32_t percent(constants::Rate rate) {
   return rate.numerator * 100U / rate.denominator - 100U;
 }
 
-std::optional<Megacredits> interestOf(Megacredits amount, constants::Rate rate) {
-  const auto grown = amount.multiply_rate(rate.numerator, rate.denominator);
-  if (!grown || grown.value < amount)
-    return std::nullopt;
-  return Megacredits::from_ticks_unchecked(grown.value.ticks() - amount.ticks());
+// What the next settlement adds: less than the rate gives when the amount would pass
+// Megacredits::max().
+Megacredits interestOf(Megacredits amount, constants::Rate rate) {
+  const auto grown = amount.multiply_rate_held(rate.numerator, rate.denominator);
+  return Megacredits::from_ticks_unchecked(grown.ticks() - amount.ticks());
 }
 
 } // namespace

@@ -10,9 +10,13 @@ namespace eos::frontend {
 namespace q = eos::game::queries;
 
 std::string levelText(char letter, unsigned progress) {
-  char digits[16];
-  std::snprintf(digits, sizeof digits, "%02u", progress);
-  return std::string(1, letter) + " " + digits;
+  const unsigned code = static_cast<unsigned char>(letter);
+  char text[32];
+  if (code > 'Z')
+    std::snprintf(text, sizeof text, "Z+%u %02u", code - 'Z', progress);
+  else
+    std::snprintf(text, sizeof text, "%c %02u", letter, progress);
+  return text;
 }
 
 std::string levelText(const q::ActivityInfo &activity) {
@@ -30,7 +34,7 @@ ImU32 levelColour(char letter) {
   default:
     break;
   }
-  if (letter >= 'D')
+  if (static_cast<unsigned char>(letter) >= 'D')
     return IM_COL32(150, 120, 30, 255); // D, and E and above in D's colour
   return IM_COL32(80, 80, 80, 255);
 }
