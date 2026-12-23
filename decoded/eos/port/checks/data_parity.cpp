@@ -353,7 +353,7 @@ void check_game_texts() {
   const std::array<std::size_t, 9> expected_bodies{0, 0, 4, 2, 13, 10, 5, 2, 1};
   expect(location_rows == 37, "library-location row count");
   expect(location_bodies == expected_bodies, "library-location bodies per planet");
-  expect(eos::data::kGameTexts.size() == 122, "game text row count");
+  expect(eos::data::kGameTexts.size() == 171, "game text row count");
 }
 
 // news_texts.hpp (kb/port-data/news-texts.tsv; kb/notes/news.md): the row count is the

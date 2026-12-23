@@ -1,5 +1,8 @@
 #include "Advanced.hpp"
 
+#include <algorithm>
+#include <utility>
+
 #include "../GameConstants.hpp"
 #include "../opponents/Opponents.hpp"
 #include "Stations.hpp"
@@ -33,7 +36,57 @@ constexpr std::array<std::uint8_t, 18> kEntries{
 
 constexpr std::size_t kBodySlots = 14;
 
+// The classes of the ore chain in its order, and what one station passes on per quarter.
+constexpr std::array<std::pair<std::uint8_t, std::size_t>, 4> kOreStages{
+    {{0x14, 1}, {0x0B, 1}, {0x0C, 4}, {0x0D, 4}}};
+constexpr std::uint8_t kSpaceColony = 0x0E;
+constexpr std::uint8_t kColonyOre = 40; // $E427
+constexpr std::size_t kSlotsPerPlayer = 32;
+
 } // namespace
+
+OreChain oreChain(const Game &game, std::size_t player, std::size_t planet) {
+  OreChain chain;
+  for (std::size_t k = 0; k < kOreStages.size(); ++k)
+    chain.stages[k].classCode = kOreStages[k].first;
+  const Station *colony = nullptr;
+  for (const auto &station : game.state().stations) {
+    if (station.owner != player || eos::model::raw(station.planet) != planet)
+      continue;
+    if (station.station_class == kSpaceColony && !station.complete &&
+        (colony == nullptr ||
+         station.id.value() % kSlotsPerPlayer < colony->id.value() % kSlotsPerPlayer))
+      colony = &station;
+    for (std::size_t k = 0; k < kOreStages.size(); ++k) {
+      if (!station.complete || station.station_class != kOreStages[k].first)
+        continue;
+      ++chain.stages[k].stations;
+      chain.stages[k].perQuarter += kOreStages[k].second;
+    }
+  }
+
+  std::size_t least = chain.stages[0].perQuarter, most = least;
+  for (const auto &stage : chain.stages) {
+    least = std::min(least, stage.perQuarter);
+    most = std::max(most, stage.perQuarter);
+  }
+  chain.perQuarter = least;
+  if (least != most) {
+    for (const auto &stage : chain.stages) {
+      if (stage.perQuarter == least)
+        chain.bottleneck.push_back(stage.classCode);
+    }
+  }
+
+  if (colony != nullptr) {
+    OreColony info{colony->ore_units, kColonyOre, std::nullopt};
+    const std::size_t left = info.ore < kColonyOre ? kColonyOre - info.ore : 0;
+    if (least != 0)
+      info.quartersLeft = static_cast<unsigned>((left + least - 1) / least);
+    chain.colony = info;
+  }
+  return chain;
+}
 
 std::optional<ClassInfo> classInfo(const Game &game, std::size_t index) {
   const auto &state = game.state();

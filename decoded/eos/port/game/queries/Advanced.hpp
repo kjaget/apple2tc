@@ -93,6 +93,32 @@ struct ClassInfo {
   std::optional<CargolinerInfo> cargoliner; // a Cargoliner or a complete Jupiter Explorer
 };
 
+// The complete stations of one class of the ore chain at a planet.
+struct OreStage {
+  std::uint8_t classCode{};
+  std::size_t stations{};
+  std::size_t perQuarter{}; // what they can pass on together
+};
+
+// The player's first incomplete Space Colony at the planet, in slot order.
+struct OreColony {
+  std::uint8_t ore{};
+  std::uint8_t needed{};
+  std::optional<unsigned> quartersLeft; // rounded up; empty when the chain passes nothing on
+};
+
+// The supply of a player's Space Colony at a planet (settlement/ColonySupply.cpp, $E2E2):
+// Ore Mines dig, Catchers pass on, the two plants work up to 4 units each, per quarter.
+struct OreChain {
+  std::array<OreStage, 4> stages{}; // Ore Mine, Catcher, Materials Plant, Fabrication Plant
+  std::size_t perQuarter{}; // the least of the four
+  std::vector<std::uint8_t> bottleneck; // the classes with that least; empty when all are equal
+  std::optional<OreColony> colony; // empty: the ore is lost
+};
+
+// The chain of the player's complete stations at the planet, whatever the body.
+[[nodiscard]] OreChain oreChain(const Game &game, std::size_t player, std::size_t planet);
+
 // The class info of a station (an index into game.state().stations); empty when the
 // index is out of range or the record is not a full station record.
 [[nodiscard]] std::optional<ClassInfo> classInfo(const Game &game, std::size_t station);

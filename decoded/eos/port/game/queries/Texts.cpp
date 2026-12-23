@@ -1,5 +1,6 @@
 #include "Texts.hpp"
 
+#include <iterator>
 #include <string_view>
 
 #include "../../data/generated/records.hpp"
@@ -73,6 +74,22 @@ std::vector<std::string_view> briefingLetter() {
 
 std::vector<std::string_view> libraryText(std::string_view kind, std::size_t index) {
   return lines("library-" + std::string(kind) + ":" + std::to_string(index));
+}
+
+std::optional<std::size_t> classLibraryEntry(std::uint8_t classCode) {
+  if (classCode == 0)
+    return 0;
+  if (classCode >= 0x07 && classCode <= 0x0F)
+    return classCode;
+  if (classCode == 0x13 || classCode == 0x14)
+    return classCode; // 19 Fuel Depot, 20 Ore Mine
+  // The basic modular class, then the five classes of one bit or two.
+  constexpr std::uint8_t kModular[] = {0x20, 0x21, 0x22, 0x24, 0x28, 0x30};
+  for (std::size_t i = 0; i < std::size(kModular); ++i) {
+    if (classCode == kModular[i])
+      return i + 1;
+  }
+  return std::nullopt;
 }
 
 } // namespace eos::game::queries

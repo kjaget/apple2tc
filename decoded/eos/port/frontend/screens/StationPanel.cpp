@@ -31,7 +31,60 @@ void tooltip(const std::string &reason) {
     ImGui::SetTooltip("%s", reason.c_str());
 }
 
-// The class progress lines: one per cargo module the class takes, and the ore.
+// The name of a class of the ore chain, for a count of its stations.
+std::string oreStations(std::uint8_t code, std::size_t count) {
+  return q::stationClassName(code) + (count == 1 ? "" : "s");
+}
+
+// What this station does with ore, and the chain of its planet.
+void drawOre(
+    const game::Game &game,
+    std::size_t player,
+    const std::string &planetName,
+    const q::ClassInfo &info) {
+  if (!info.ore)
+    return;
+  const std::string held = std::to_string(*info.ore);
+  if (info.classCode == 0x0E) {
+    if (!info.complete)
+      imgui::wrappedText("Ore " + held + " of 40. It collects ore while it is being built.");
+  } else {
+    imgui::text(
+        info.classCode == 0x14       ? "Digs 1 unit of ore per quarter."
+            : info.classCode == 0x0B ? "Catches 1 unit per quarter."
+                                     : "Works up to 4 units per quarter.");
+    imgui::text("Last quarter: " + held);
+  }
+
+  const auto chain = q::oreChain(game, player, info.location.planet);
+  std::string stages;
+  for (const auto &stage : chain.stages)
+    stages += (stages.empty() ? "" : ", ") + std::to_string(stage.stations) + " " +
+        oreStations(stage.classCode, stage.stations) + " (" + std::to_string(stage.perQuarter) +
+        ")";
+  imgui::wrappedText("Ore chain at " + planetName + ": " + stages);
+  if (!chain.colony) {
+    imgui::wrappedText("No Space Colony is being built here: the ore is lost.");
+  } else {
+    const auto &colony = *chain.colony;
+    const std::string needed = std::to_string(colony.needed);
+    std::string text = "The colony gets " + std::to_string(chain.perQuarter) +
+        (chain.perQuarter == 1 ? " unit" : " units") + " per quarter";
+    if (colony.ore >= colony.needed)
+      text = "The colony has its " + needed + " units";
+    else if (colony.quartersLeft)
+      text += "; " + std::to_string(*colony.quartersLeft) + " more " +
+          (*colony.quartersLeft == 1 ? "quarter" : "quarters") + " to " + needed;
+    imgui::wrappedText(text + ".");
+  }
+  std::string held_up;
+  for (const auto code : chain.bottleneck)
+    held_up += (held_up.empty() ? "" : ", ") + q::stationClassName(code);
+  if (!held_up.empty())
+    imgui::wrappedText("Held up by: " + held_up);
+}
+
+// The class progress lines: one per cargo module the class takes.
 void drawProgress(const game::Game &game, const UiState &ui, const q::ClassInfo &info) {
   for (const auto &line : info.cargo) {
     if (line.needed == 0)
@@ -40,8 +93,6 @@ void drawProgress(const game::Game &game, const UiState &ui, const q::ClassInfo 
         "Delivered: " + moduleLabel(game, line.module) + " " + std::to_string(line.delivered) +
         " of " + std::to_string(line.needed));
   }
-  if (info.ore)
-    imgui::text("Ore: " + std::to_string(*info.ore));
   if (info.fuel)
     imgui::text("Fuel: " + std::to_string(*info.fuel));
 }
@@ -271,6 +322,7 @@ void drawStationPanel(const game::Game &game, UiState &ui, Intents &out) {
       info->planetName);
   imgui::valueRow("Crew", std::to_string(info->crew));
   drawProgress(game, ui, *cls);
+  drawOre(game, ui.player, info->planetName, *cls);
   drawType(ui, out, *cls);
   drawDeliver(game, ui, out, *cls);
   drawCargoliner(game, ui, out, *cls);

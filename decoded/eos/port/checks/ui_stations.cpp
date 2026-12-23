@@ -1024,5 +1024,30 @@ int main() {
   check_shift();
   check_next_quarter_and_tabs();
   std::cout << "ui_stations passed\n";
+  // The station panel tells what an Ore Mine does and how the chain of its planet stands.
+  {
+    Fixture f(0);
+    f.ui.tab = fe::Tab::Stations;
+    f.edit([](eos::state::GameState &state) {
+      auto &station = state.stations.front();
+      station.station_class = 0x14;
+      station.complete = true;
+    });
+    EOS_REQUIRE(f.headless.drawn("Digs 1 unit of ore per quarter."));
+    EOS_REQUIRE(f.headless.drawn("Last quarter: 0"));
+    EOS_REQUIRE(f.headless.drawn(
+        "Ore chain at Earth: 1 Ore Mine (1), 0 Catchers (0), 0 Materials Plants (0), "
+        "0 Fabrication Plants (0)"));
+    EOS_REQUIRE(f.headless.drawn("No Space Colony is being built here: the ore is lost."));
+    EOS_REQUIRE(f.headless.drawn("Held up by: Catcher, Materials Plant, Fabrication Plant"));
+    f.edit([](eos::state::GameState &state) {
+      auto &station = state.stations.front();
+      station.station_class = 0x0E;
+      station.complete = false;
+      station.ore_units = 12;
+    });
+    EOS_REQUIRE(f.headless.drawn("Ore 12 of 40. It collects ore while it is being built."));
+    EOS_REQUIRE(f.headless.drawn("The colony gets 0 units per quarter."));
+  }
   return 0;
 }

@@ -131,13 +131,20 @@ void drawPlanet(const PlanetEntry &planet) {
   }
 }
 
-// The class name and its station count. The Class Library text is not ported: the
-// data holds two class texts and no rule maps a class to its text index.
+// The class name, its station count, its Library description and requirements.
 void drawClass(const q::ClassCount &cls) {
   imgui::valueRow("Class", cls.className);
   imgui::valueRow("Stations", std::to_string(cls.count));
   imgui::text("Class Library");
-  imgui::notPorted("");
+  const auto entry = q::classLibraryEntry(cls.classCode);
+  const auto lines = entry ? q::libraryText("class", *entry) : std::vector<std::string_view>{};
+  if (lines.size() < 2) {
+    imgui::notPorted("");
+    return;
+  }
+  imgui::wrappedText(std::string(lines[0]));
+  imgui::text("Requirements:");
+  imgui::wrappedText(std::string(lines[1]));
 }
 
 // Name, the stats of the module record, its Library text.
@@ -159,7 +166,10 @@ void drawModule(const q::ModuleInfo &module) {
 void drawActivity(const game::Game &game, std::size_t player, const q::ActivityInfo &activity) {
   imgui::valueRow("Activity", activity.name);
   imgui::text("Activity Library");
-  drawLines(q::libraryText("activity", activity.index));
+  auto lines = std::vector<std::string>{};
+  for (const auto text : q::libraryText("activity", activity.index))
+    lines.push_back(activity.name + " activities involve " + std::string(text) + ".");
+  drawLines(lines);
   imgui::text("Modules In Activity");
   imgui::wrappedText(moduleNames(game, activity));
 }

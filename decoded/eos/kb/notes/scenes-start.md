@@ -372,6 +372,21 @@ Scene `01f1fd7f4cd9` (`t7-70` seg 19), reached `path`.
   classes, Exit Lib leaves; not read.)
 * Sound: none.
 
+Item numbers of the library text list (static; `d3_mission.dsk` track `$17`, loaded at
+`$E000`; the list starts at `$E100`, bit 7 off, items separated by `*`, 58 items 0-57):
+
+* With n the class entry number (`$08`), the description of class n is item 16 + n and its
+  requirements item 37 + n (`$EF44-$EF53`: `LDA $08; STA $EF6E; CLC; ADC #$10; STA $EF80;
+  CLC; ADC #$15; STA $EF93`; `$EF80` and `$EF93` are operands of the wrapped-text commands
+  `1F 06 nn`, `$EF6E` that of the class name, list 1: `14 01 nn`).
+* The entry numbers: 0 Free Form (class byte 0), 1 the basic modular class (`$20`), 2-6 the
+  classes `$21 $22 $24 $28 $30`, 7-15 the class bytes `$07-$0F`, 19 the Fuel Depot (`$13`),
+  20 the Ore Mine (`$14`). Next and Previous skip 16-18 and wrap after 20 (`$EFC3-$EFEC`).
+  Items 32-34 and 53-55 are blank.
+* With n the activity number (`$0D`, 0-15), item n is the activity text of screen 73
+  (`$EE00-$EE05`: `LDA $0D; STA $EE35; STA $EE79`), drawn as name + item 63
+  (" activities involve ") + item n + item 66 (".").
+
 ### 71  Orbit Lib (`screen_71`)
 
 Scene `158c06d9f460` (`t7-71` seg 20), reached `path`.

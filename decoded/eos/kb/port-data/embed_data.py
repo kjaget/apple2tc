@@ -613,7 +613,7 @@ def game_texts_header(tsv: bytes) -> tuple[str, int]:
             raise ValueError(f"game-texts.tsv line {number}: expected {len(expected)} fields")
         if "*/" in fields[3] + fields[4] or not fields[1].isdigit() or not fields[0]:
             raise ValueError(f"game-texts.tsv line {number}: bad field")
-        if fields[3] not in ("observed", "inferred", "hypothesis"):
+        if fields[3] not in ("observed", "static", "inferred", "hypothesis"):
             raise ValueError(f"game-texts.tsv line {number}: bad confidence")
         order = (fields[0], int(fields[1]))
         if previous is not None and order <= previous:

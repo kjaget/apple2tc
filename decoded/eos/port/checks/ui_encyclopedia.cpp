@@ -192,6 +192,39 @@ int main() {
     EOS_REQUIRE(hi.y <= windowBottom - ImGui::GetStyle().WindowPadding.y);
   }
 
+  // Every class shows its description and requirements, every activity its sentence.
+  {
+    Fixture f(720);
+    EOS_REQUIRE(f.click("Station Classes"));
+    const auto classes = q::stationsByClass(f.game(), 0);
+    EOS_REQUIRE(classes.size() == 18);
+    for (std::size_t i = 0; i < classes.size(); ++i) {
+      f.ui.encyclopediaEntry = i;
+      f.frames(2);
+      const auto entry = q::classLibraryEntry(classes[i].classCode);
+      EOS_REQUIRE(entry);
+      const auto lines = q::libraryText("class", *entry);
+      EOS_REQUIRE(lines.size() == 2);
+      EOS_REQUIRE(f.headless.drawn(std::string(lines[0])));
+      EOS_REQUIRE(f.headless.drawn(std::string(lines[1])));
+    }
+    EOS_REQUIRE(f.click("Activities"));
+    const auto activities = q::activities(f.game(), 0);
+    for (std::size_t i = 0; i < activities.size(); ++i) {
+      f.ui.encyclopediaEntry = i;
+      f.frames(2);
+      const auto lines = q::libraryText("activity", activities[i].index);
+      EOS_REQUIRE(lines.size() == 1);
+      EOS_REQUIRE(f.headless.drawn(
+          activities[i].name + " activities involve " + std::string(lines[0]) + "."));
+    }
+    f.ui.encyclopediaEntry = 10;
+    f.frames(2);
+    EOS_REQUIRE(
+        f.headless.drawn("Pharmaceutics activities involve the development and production of new "
+                         "pharmaceutic products in space."));
+  }
+
   // The Modules topic lists all 40 module types.
   {
     Fixture f(720);

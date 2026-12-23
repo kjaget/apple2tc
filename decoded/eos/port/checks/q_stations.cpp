@@ -462,7 +462,7 @@ void check_texts() {
   EOS_REQUIRE(q::libraryText("module", 10).size() == 1);
   EOS_REQUIRE(q::libraryText("class", 0).size() == 2);
   EOS_REQUIRE(q::libraryText("activity", 0).size() == 1);
-  EOS_REQUIRE(q::libraryText("activity", 5).empty());
+  EOS_REQUIRE(q::libraryText("activity", 5).size() == 1);
   EOS_REQUIRE(q::libraryText("module", 2)[0].find("solar panel") != std::string_view::npos);
 }
 
