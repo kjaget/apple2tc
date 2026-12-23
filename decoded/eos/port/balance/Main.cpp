@@ -98,6 +98,9 @@ Scenario parseScenario(const std::string &line) {
   if (scenario.setup.mission >= 7)
     throw std::invalid_argument("missions are 0-6");
   scenario.setup.flags = game::missionRuleDefaults(scenario.setup.mission);
+  // With Shuttles on the game places only what a shuttle brought. The simulated person does not
+  // plan its cargo a quarter ahead, so every mission is played without.
+  scenario.setup.flags.shuttles = false;
   for (const auto &item : items) {
     const auto &key = item.first;
     const auto &value = item.second;

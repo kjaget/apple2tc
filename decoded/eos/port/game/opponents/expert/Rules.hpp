@@ -18,8 +18,8 @@ inline constexpr std::size_t kModules = 40;
 inline constexpr std::size_t kFirstCommerce = 9;
 inline constexpr std::size_t kLastCommerce = 26; // the types a player can switch to research
 inline constexpr std::size_t kHospital = 27;
-// The end of a technology's scale: its letter is one byte. One level more and the letter starts
-// again at 0, below A, where the technology counts nothing and unlocks nothing.
+// The end of a technology's scale: its letter is one byte, and the settlement holds a level that
+// would pass it there.
 inline constexpr int kLastLevel = (0xFF - 'A') * 100 + 99;
 
 // The rule switches that the Expert computer player plans with. The defaults are the rules of the
