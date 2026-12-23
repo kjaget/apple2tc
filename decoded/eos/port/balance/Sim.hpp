@@ -93,20 +93,4 @@ void nextQuarter(
     const Computers &computers = {},
     unsigned lastQuarter = 0);
 
-// The turn of a simulated person in a game with Shuttles, where a module is loaded a quarter
-// before it is placed. `order` holds what was loaded in the last turn: it is placed from the
-// ready stock first. Then the player takes its turn, in which it can buy no module, and loads
-// what a rehearsal of the next turn on a copy of the game would buy; that is the new `order`.
-void playShuttleTurn(
-    game::opponents::expert::Strategist &player,
-    std::size_t p,
-    std::vector<game::Command> &order,
-    state::GameState &state,
-    const Experiment &experiment,
-    Board &board,
-    std::vector<game::Command> *log,
-    unsigned lastQuarter,
-    const StreamRandom &choice,
-    model::RandomSource &turnChoice);
-
 } // namespace eos::balance

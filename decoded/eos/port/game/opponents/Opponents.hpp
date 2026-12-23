@@ -43,9 +43,14 @@ enum class ComputerLevel : std::uint8_t {
   kExpert,
 };
 
-// New Game for the players at level Expert, and in a mission with a goal for those at Normal
-// and Hard: draws the habits of each, one or two
-// (expert/Strategist.hpp), and clears what it remembers.
+// Whether Normal, Hard and Expert computers work towards the goal of the mission: it has one
+// (expert::missionGoal), and they can reach it in time. With Shuttles on they cannot reach that of
+// Mars Rescue: it takes three Experts about 30 quarters, and the mission has 16 (balance tool,
+// 2026-12-23: in none of 100 games at any level, in the other missions in 99 or 100).
+[[nodiscard]] bool computersSeekGoal(std::size_t mission, bool shuttles);
+
+// New Game for the players that will take an Expert's turn (playComputerLevel): draws the habits of
+// each, one or two (expert/Strategist.hpp). Clears what every player remembers.
 void startExperts(eos::state::GameState &state, eos::model::RandomSource &rng);
 
 // The turn at a level. Easy and any player that is not of type computer are playComputerTurn, and
@@ -57,15 +62,17 @@ void startExperts(eos::state::GameState &state, eos::model::RandomSource &rng);
 //
 // Expert plays as a person would (expert/Strategist.hpp), through the game's commands: with no
 // quarter-one bonus, no 7 % on its cash and no draw from `rng`, towards the mission's goal where
-// there is one, up to its time limit or else for 100 quarters. It knows the others' modules and
-// charges of the last quarter end. It plays from the state alone, so a loaded game goes on in
-// the same way.
-// With Shuttles on it plays as Hard, and so does a turn that fails (ExpertMemory::failed_turns).
+// computersSeekGoal, else for points, up to the time limit or, without one, for 100 quarters. It
+// knows the others' modules and charges of the last quarter end. It plays from the state alone, so
+// a loaded game goes on in the same way. With Shuttles on, Rebalanced or not, it looks at the
+// schedule as a person does (the flights that adds are drawn from state.random), places what they
+// brought and loads for the coming quarters. A turn that fails is played as Hard and counted
+// (ExpertMemory::failed_turns).
 //
-// In a mission with a goal (expert::missionGoal) and without Shuttles, Normal and Hard play as
-// Expert does, with its habits and memory, but from quarter 2 on with half of their cash, the
-// rest staying in savings (expert::Policy::spend), and Normal without loans. A turn that fails
-// is played as the level's turn above and counted in the same way.
+// Where computersSeekGoal, Normal and Hard play as Expert does, with its habits and memory, but
+// from quarter 2 on, or 3 with Shuttles, with half of their cash, the rest staying in savings
+// (expert::Policy::spend), and Normal without loans. A turn that fails is played as the level's
+// turn above and counted in the same way.
 void playComputerLevel(
     eos::state::GameState &state,
     std::size_t player,

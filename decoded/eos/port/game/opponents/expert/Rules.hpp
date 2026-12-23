@@ -36,10 +36,6 @@ struct Rules {
   // letter before it. Below, a level costs one point as today: no module needs more than D00.
   double levelGrowth{};
   int levelFree{300};
-  // The original's Shuttles rule: a player can place only what a shuttle brought this quarter, and
-  // paid for it a quarter ahead. The number is the cargo space as a multiple of the original's;
-  // 0 = the board does not apply it.
-  double shuttles{};
   // All players move at the same time. 1: nobody sees what the others do in this quarter, so a
   // player plans with the modules, charges and ad strengths of the last quarter end, and the ads
   // of all players are added up before the limits apply. 2: only the first of the two.

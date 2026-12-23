@@ -213,9 +213,6 @@ public:
           applyPolicy(policy, player.substr(colon + 1));
         policy.forget = 1; // as in the game, where a saved state is all it has
       }
-      // With Shuttles a turn places what the last one loaded, so it starts from the state.
-      if (setup.flags.shuttles && policy.forget == 0)
-        policy.forget = 1;
       players[p].emplace(policy, p, *shapes_);
       state.players[p].cash = model::Megacredits::from_ticks_unchecked(
           state.players[p].cash.ticks() + static_cast<std::uint32_t>(policy.cash * 10));
@@ -239,20 +236,7 @@ public:
       auto &player = players[p];
       if (!player)
         continue;
-      if (state.play.shuttles)
-        playShuttleTurn(
-            *player,
-            p,
-            orders_[p],
-            state,
-            experiment_,
-            board,
-            logging_ ? &commands : nullptr,
-            last_,
-            choice_,
-            choice_);
-      else
-        player->playTurn(board, last_, choice_);
+      player->playTurn(board, last_, choice_);
     }
     if (experiment_.together == 1)
       board.settleAds();
@@ -302,7 +286,6 @@ private:
   unsigned last_;
   Computers computers_;
   std::unique_ptr<Shapes> shapes_;
-  std::array<std::vector<game::Command>, kPlayers> orders_; // loaded onto shuttles
 };
 
 // The turns of the game's Expert computers that failed and were played as Hard; there should be
@@ -510,8 +493,17 @@ int verify(unsigned games) {
       "mission=4 quarters=40 growth=original p0=goal=mission p1=computer:expert p2=computer:expert"
       " p3=empty",
       "mission=5 quarters=70 p0=passive p1=computer:expert p2=computer p3=empty",
-      // With Shuttles they play as Hard.
+      // With Shuttles they load for the coming quarters, and so do Normal and Hard where they work
+      // towards a goal; in Mars Rescue all play as in a mission without one.
       "mission=2 shuttles=1 p0=research=5,plan=0/8 p1=computer:expert p2=computer:hard",
+      "mission=2 shuttles=1 rebalanced=0 p0=expert+ p1=computer:expert p2=computer:expert"
+      " p3=computer:hard",
+      "mission=0 shuttles=1 growth=original p0=expert+3 p1=computer:expert p2=computer:expert",
+      "mission=1 shuttles=1 quarters=30 p0=expert+ p1=computer:expert p2=computer:normal"
+      " p3=computer:hard",
+      "mission=4 shuttles=1 quarters=40 p0=passive p1=computer:expert p2=computer:normal"
+      " p3=computer:hard",
+      "mission=3 shuttles=1 p0=expert+ p1=computer:expert p2=computer:normal p3=computer:hard",
   };
   unsigned quarters = 0;
   std::size_t commands = 0;

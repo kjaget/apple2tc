@@ -1,6 +1,6 @@
 // The computer player's turn (P12 T16; kb/notes/opponents.md section 3): the two deliberate
 // differences from the original (D6) and the anchor-only grid. And the levels the port adds
-// (P14), with Normal and Hard in the missions with a goal (P14 T12).
+// (P14), with Normal and Hard in the missions with a goal (P14 T12, with Shuttles on T10).
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -238,12 +238,13 @@ constexpr std::uint8_t kDryDock = 9; // station class
 
 // A person who does nothing and one computer at the level, the options as the New Game form
 // offers them.
-Controller startLevel(std::size_t mission, unsigned seed, ComputerLevel level) {
+Controller
+startLevel(std::size_t mission, unsigned seed, ComputerLevel level, bool shuttles = false) {
   SetupGame setup;
   setup.mission = mission;
   setup.seed = static_cast<std::uint16_t>(seed);
   const auto flags = eos::game::missionRuleDefaults(mission);
-  setup.shuttles = false;
+  setup.shuttles = shuttles;
   setup.sponsors = flags.sponsors;
   setup.ads = flags.ads;
   setup.ownTechnologySpread = true;
@@ -264,12 +265,14 @@ eos::state::Blob blobOf(const eos::state::GameState &state) {
 }
 
 // In a mission with a goal Normal and Hard get one or two habits, as an Expert does; Easy and
-// the other missions get none.
-void habitsInGoalMissions() {
+// the other missions get none, and with Shuttles on Mars Rescue neither (P14 T10).
+void habitsInGoalMissions(bool shuttles) {
   for (std::size_t mission = 0; mission < 7; ++mission) {
-    const bool goal = mission == 1 || (mission >= 3 && mission <= 5);
+    const bool goal =
+        mission == 1 || mission == 4 || mission == 5 || (mission == kMarsRescue && !shuttles);
+    EOS_REQUIRE(opponents::computersSeekGoal(mission, shuttles) == goal);
     for (const auto level : {ComputerLevel::kEasy, ComputerLevel::kNormal, ComputerLevel::kHard}) {
-      const auto state = startLevel(mission, 2, level).game().state();
+      const auto state = startLevel(mission, 2, level, shuttles).game().state();
       std::size_t habits = 0;
       for (unsigned mask = state.play.experts[kComputer].habits; mask != 0; mask >>= 1U)
         habits += mask & 1U;
@@ -285,24 +288,37 @@ void habitsInGoalMissions() {
 // Normal owes nothing after any of its turns: it takes no loan, and it repays what the settlement
 // lends it when the operating costs exceed its cash. From quarter 2 on, a turn leaves at least half
 // of the money that the computer had before it in its savings.
+// With Shuttles on the money of the start lasts for two quarters, so that is so from quarter 3 on,
+// and the settlement can lend Normal more than the other half repays: that half goes to the loan.
 void workTowardsTheGoal() {
   constexpr unsigned kGames = 10;
-  static constexpr std::array levels{ComputerLevel::kNormal, ComputerLevel::kHard};
-  std::array<std::atomic<unsigned>, levels.size()> built{};
-  eos::checks::inParallel(levels.size() * kGames, [&](unsigned index) {
-    const auto level = levels[index / kGames];
-    auto controller = startLevel(kDryDockMission, 1 + index % kGames, level);
+  struct Case {
+    ComputerLevel level;
+    bool shuttles;
+  };
+  static constexpr std::array cases{
+      Case{ComputerLevel::kNormal, true},
+      Case{ComputerLevel::kHard, true},
+      Case{ComputerLevel::kNormal, false},
+      Case{ComputerLevel::kHard, false}};
+  std::array<std::atomic<unsigned>, cases.size()> built{};
+  eos::checks::inParallel(cases.size() * kGames, [&](unsigned index) {
+    const auto [level, shuttles] = cases[index / kGames];
+    auto controller = startLevel(kDryDockMission, 1 + index % kGames, level, shuttles);
     const auto &game = controller.game();
     while (game.phase() == eos::game::Phase::kPlayerTurn && game.state().quarter <= 40) {
       auto state = game.state();
       const auto &owner = state.players[kComputer];
       const std::uint64_t money = std::uint64_t{owner.cash.ticks()} + owner.savings.ticks();
+      const std::uint64_t half = money / 2;
+      const std::uint64_t loans = owner.loans.ticks();
       levelTurn(state, level);
       EOS_REQUIRE(state.play.experts[kComputer].failed_turns == 0);
-      if (state.quarter >= 2)
-        EOS_REQUIRE(owner.savings.ticks() >= money / 2);
+      if (state.quarter >= (shuttles ? 3 : 2))
+        EOS_REQUIRE(owner.savings.ticks() >= half);
       if (level == ComputerLevel::kNormal)
-        EOS_REQUIRE(owner.loans.ticks() == 0);
+        EOS_REQUIRE(
+            owner.loans.ticks() == (shuttles && loans > money - half ? loans - (money - half) : 0));
       EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
       EOS_REQUIRE(eos::state::validate(game.state()) == eos::state::StateError::kNone);
       EOS_REQUIRE(game.state().play.experts[kComputer].failed_turns == 0);
@@ -314,18 +330,28 @@ void workTowardsTheGoal() {
       }
     }
   });
-  for (std::size_t i = 0; i < levels.size(); ++i) {
-    std::cout << (levels[i] == ComputerLevel::kNormal ? "Normal" : "Hard")
-              << " builds the Dry Dock in " << built[i] << " of " << kGames << " games\n";
+  for (std::size_t i = 0; i < cases.size(); ++i) {
+    std::cout << (cases[i].level == ComputerLevel::kNormal ? "Normal" : "Hard")
+              << (cases[i].shuttles ? " with Shuttles" : "") << " builds the Dry Dock in "
+              << built[i] << " of " << kGames << " games\n";
     EOS_REQUIRE(built[i] > kGames / 2);
   }
 }
 
+struct GoalGame {
+  std::size_t mission;
+  bool shuttles;
+};
+constexpr std::array kGoalGames{
+    GoalGame{kDryDockMission, false},
+    GoalGame{kMarsRescue, false},
+    GoalGame{kDryDockMission, true}};
+
 // A game that is saved and loaded before every Next Quarter goes on as one that is not.
 void savedGameGoesOn() {
-  for (const std::size_t mission : {kDryDockMission, kMarsRescue}) {
+  for (const auto &[mission, shuttles] : kGoalGames) {
     for (const auto level : {ComputerLevel::kNormal, ComputerLevel::kHard}) {
-      auto kept = startLevel(mission, 5, level);
+      auto kept = startLevel(mission, 5, level, shuttles);
       auto loaded = kept;
       for (int quarter = 1; quarter <= 8; ++quarter) {
         Controller fresh;
@@ -344,9 +370,9 @@ void savedGameGoesOn() {
 // and is counted.
 void failedGoalTurn() {
   constexpr std::size_t kCorner = Station::kCellCount - 1;
-  for (const std::size_t mission : {kDryDockMission, kMarsRescue}) {
+  for (const auto &[mission, shuttles] : kGoalGames) {
     for (const auto level : {ComputerLevel::kNormal, ComputerLevel::kHard}) {
-      auto controller = startLevel(mission, 4, level);
+      auto controller = startLevel(mission, 4, level, shuttles);
       for (int quarter = 1; quarter <= 3; ++quarter)
         EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
       auto state = controller.game().state();
@@ -363,6 +389,26 @@ void failedGoalTurn() {
       own.play.mission = static_cast<std::uint8_t>(mission);
       ++own.play.experts[kComputer].failed_turns;
       EOS_REQUIRE(blobOf(state) == blobOf(own));
+    }
+  }
+}
+
+// With Shuttles on nobody reaches the goal of Mars Rescue in time (P14 T10), so Normal and Hard
+// take their own turn there, the one of the missions without a goal, and nothing is counted as
+// failed.
+void marsRescueWithShuttles() {
+  for (const auto level : {ComputerLevel::kNormal, ComputerLevel::kHard}) {
+    auto controller = startLevel(kMarsRescue, 4, level, true);
+    for (int quarter = 1; quarter <= 5; ++quarter) {
+      auto state = controller.game().state();
+      auto own = state;
+      own.play.mission = 2;
+      levelTurn(state, level);
+      levelTurn(own, level);
+      own.play.mission = kMarsRescue;
+      EOS_REQUIRE(state.play.experts[kComputer].failed_turns == 0);
+      EOS_REQUIRE(blobOf(state) == blobOf(own));
+      EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
     }
   }
 }
@@ -400,11 +446,13 @@ int main() {
   hardBorrows();
   researchAtTheEnd();
   noLimitIsEasy();
-  habitsInGoalMissions();
+  habitsInGoalMissions(false);
+  habitsInGoalMissions(true);
   workTowardsTheGoal();
   savedGameGoesOn();
   failedGoalTurn();
+  marsRescueWithShuttles();
   noGoalAsBefore();
-  std::cout << "q_computer_player: 12 cases passed\n";
+  std::cout << "q_computer_player: 13 cases passed\n";
   return 0;
 }

@@ -22,6 +22,7 @@ namespace eos::game::opponents::expert {
 
 inline constexpr std::size_t kCommand = 0;
 inline constexpr std::size_t kLogistics = 1;
+inline constexpr std::size_t kStationPower = 2;
 inline constexpr std::size_t kLifeB = 4;
 inline constexpr std::size_t kLongConnector = 8;
 

@@ -4,7 +4,6 @@
 #include <cmath>
 #include <stdexcept>
 #include <string_view>
-#include <variant>
 
 #include "../data/generated/computer_plans.hpp"
 #include "../game/activities/Activities.hpp"
@@ -17,7 +16,6 @@
 
 namespace eos::balance {
 
-namespace construction = game::construction;
 namespace settlement = game::settlement;
 using game::Command;
 using model::Megacredits;
@@ -93,8 +91,8 @@ void withLimit(
   const auto limit = state.mission.quarter_limit;
   // Whoever plays as an Expert plans without a time limit as in the game.
   const bool asExpert = level == game::opponents::ComputerLevel::kExpert ||
-      (level != game::opponents::ComputerLevel::kEasy && !state.play.shuttles &&
-       !game::opponents::expert::missionGoal(state.play.mission).empty());
+      (level != game::opponents::ComputerLevel::kEasy &&
+       game::opponents::computersSeekGoal(state.play.mission, state.play.shuttles));
   if (quarters != 0 && (limit != 0 || !asExpert))
     state.mission.quarter_limit = static_cast<std::uint8_t>(quarters);
   play();
@@ -217,7 +215,6 @@ state::GameState newGame(
   state.play.rebalanced = setup.rebalanced;
   if (state.play.rebalanced)
     state::applyRebalanced(state);
-  experiment.shuttles = setup.flags.shuttles ? 1 : 0;
   state.quarter = 0;
   for (std::size_t p = 0; p < kPlayers; ++p) {
     auto &player = state.players[p];
@@ -483,258 +480,6 @@ void priceFalls(state::GameState &state, const Experiment &experiment, model::Ra
 }
 
 } // namespace
-
-namespace {
-
-// The flight that the game would take the module on, loaded and paid; false when none has the
-// room or the money is short (Game::loadShuttle).
-bool loadModule(
-    state::GameState &state,
-    std::size_t p,
-    std::size_t module,
-    std::vector<game::Command> *log) {
-  if (!game::commands::technologyAvailable(state, p, module))
-    return false;
-  auto &owner = state.players[p];
-  const auto &definition = state.module_definitions[module];
-  for (std::size_t f = 0; f < state.vehicles.size(); ++f) {
-    auto &flight = state.vehicles[f];
-    if (flight.launch_quarter != state.quarter + 1U)
-      continue;
-    game::activities::LoadMissionCommand request;
-    request.cargo_slots = state.vehicle_definitions[flight.definition.value()].cargo_slots;
-    request.module = static_cast<std::uint8_t>(module);
-    request.mass = definition.mass;
-    request.player = static_cast<std::uint8_t>(p);
-    request.cost = definition.purchase_price;
-    const auto result = game::activities::ActivityService{}.load_mission(
-        flight, game::commands::account(owner), request);
-    if (!result)
-      continue;
-    game::commands::putAccount(owner, result.account);
-    if (log != nullptr)
-      log->push_back(game::LoadShuttle{p, f, module});
-    return true;
-  }
-  return false;
-}
-
-// What the next turn would buy if it could place all that the player's next flights can carry
-// and its money can pay: the player's own rules on a copy of the game.
-std::vector<Command> rehearse(
-    Strategist &player,
-    std::size_t p,
-    const state::GameState &state,
-    const Experiment &experiment,
-    unsigned lastQuarter,
-    StreamRandom choice) {
-  Board::Cargo cargo;
-  for (const auto &flight : state.vehicles) {
-    if (flight.launch_quarter != state.quarter + 1U)
-      continue;
-    const auto slots = state.vehicle_definitions[flight.definition.value()].cargo_slots;
-    for (std::size_t i = 0; i < slots; ++i)
-      cargo.tons += flight.cargo[i] == game::constants::kFreeRecord ? 1 : 0;
-  }
-  const auto &owner = state.players[p];
-  cargo.money = owner.cash.add_held(owner.savings).ticks();
-  auto copy = state;
-  ++copy.quarter;
-  std::vector<Command> log;
-  Board board(copy, experiment, &log);
-  player.setCargo(cargo);
-  player.playTurn(board, lastQuarter, choice);
-  return log;
-}
-
-// The module that a command buys.
-std::optional<std::size_t> boughtBy(const Command &command) {
-  if (const auto *place = std::get_if<game::PlaceModule>(&command))
-    return place->module;
-  if (const auto *deliver = std::get_if<game::Deliver>(&command))
-    return deliver->module;
-  return std::nullopt;
-}
-
-// The station of a command that an order holds.
-std::size_t &stationOf(Command &command) {
-  if (auto *place = std::get_if<game::PlaceModule>(&command))
-    return place->station;
-  if (auto *deliver = std::get_if<game::Deliver>(&command))
-    return deliver->station;
-  if (auto *convert = std::get_if<game::ChooseClass>(&command))
-    return convert->station;
-  return std::get<game::LaunchCargoliner>(command).station;
-}
-
-// Loads what the rehearsal bought, in its order, and returns what was loaded. A new station is
-// opened now, and only when the modules it starts with find room.
-std::vector<Command> loadOrder(
-    const std::vector<Command> &wanted,
-    state::GameState &state,
-    std::size_t p,
-    Board &board,
-    std::vector<game::Command> *log) {
-  std::vector<Command> order;
-  const std::size_t stations = state.stations.size();
-  // Stations that only the copy has: the rehearsal's index and the game's.
-  std::vector<std::pair<std::size_t, std::size_t>> opened;
-  std::size_t fresh = stations;
-  for (std::size_t i = 0; i < wanted.size(); ++i) {
-    if (const auto *open = std::get_if<game::NewStation>(&wanted[i])) {
-      const std::size_t theirs = fresh++;
-      if (open->classCode != 0)
-        continue; // an advanced station needs no cargo to be opened: the player's turn does it
-      // Command and Logistics, as Strategist::firstModules().
-      auto trial = state;
-      unsigned found = 0;
-      for (std::size_t j = i + 1; j < wanted.size() && found < 2; ++j) {
-        const auto module = boughtBy(wanted[j]);
-        if (!module)
-          continue;
-        Command command = wanted[j];
-        if (stationOf(command) != theirs)
-          continue;
-        if (!loadModule(trial, p, *module, nullptr))
-          break;
-        ++found;
-      }
-      if (found < 2)
-        continue;
-      // As in the rehearsal, the loans are repaid first: with loans there is no second station.
-      const auto loans = state.players[p].loans.ticks();
-      if (loans != 0 && !board.bank(p, game::finance::BankOperation::kPayLoan, loans))
-        continue;
-      if (const auto mine = board.openStation(p))
-        opened.emplace_back(theirs, *mine);
-      continue;
-    }
-    const auto module = boughtBy(wanted[i]);
-    const auto *convert = std::get_if<game::ChooseClass>(&wanted[i]);
-    const auto *launch = std::get_if<game::LaunchCargoliner>(&wanted[i]);
-    // A freighter is loaded, made a Cargoliner and sent off in one turn.
-    if (!module && !(convert && convert->classCode == kCargolinerClass) && !launch)
-      continue;
-    Command command = wanted[i];
-    std::size_t station = stationOf(command);
-    if (station >= stations) {
-      const auto found = std::find_if(
-          opened.begin(), opened.end(), [&](const auto &pair) { return pair.first == station; });
-      if (found == opened.end())
-        continue;
-      station = found->second;
-    }
-    stationOf(command) = station;
-    if (!module || loadModule(state, p, *module, log))
-      order.push_back(std::move(command));
-  }
-  return order;
-}
-
-// Places or delivers from the ready stock what was loaded a quarter ago. A module that no
-// longer fits stays in stock and is lost.
-void receiveOrder(
-    const std::vector<Command> &order,
-    state::GameState &state,
-    std::size_t p,
-    Board &board,
-    std::vector<game::Command> *log) {
-  auto &owner = state.players[p];
-  const auto catalogue = game::commands::catalogueOf(state);
-  const construction::ConstructionService service;
-  for (auto command : order) {
-    const std::size_t index = stationOf(command);
-    if (const auto *convert = std::get_if<game::ChooseClass>(&command)) {
-      (void)board.setCargoliner(p, index, convert->classCode == kCargolinerClass);
-      continue;
-    }
-    if (const auto *launch = std::get_if<game::LaunchCargoliner>(&command)) {
-      (void)board.launch(
-          p,
-          index,
-          {static_cast<std::uint8_t>(launch->planet), static_cast<std::uint8_t>(launch->body)});
-      continue;
-    }
-    const std::size_t module = *boughtBy(command);
-    auto &station = state.stations[index];
-    if (!game::commands::technologyAvailable(state, p, module) ||
-        !(game::opponents::expert::placeOf(station) == game::opponents::expert::Place{}))
-      continue;
-    const construction::ConstructionFunds funds{owner.cash, owner.ready_stock[module]};
-    if (const auto *place = std::get_if<game::PlaceModule>(&command)) {
-      if (station.arrival != 0 ||
-          station.station_class == game::opponents::expert::kCargolinerClass)
-        continue;
-      construction::PlaceModuleCommand request;
-      request.row = place->row;
-      request.column = place->column;
-      request.rotation = place->rotation;
-      request.module = static_cast<std::uint8_t>(module);
-      request.use_ready_stock = true;
-      const auto placed = service.place(catalogue, station, funds, request);
-      if (!placed)
-        continue;
-      owner.ready_stock[module] = placed.ready_stock;
-      if (place->use != construction::UseState::kInactive &&
-          construction::use_allowed(module, place->use))
-        (void)service.set_use_state(catalogue, station, {placed.placed_cell, place->use, false});
-    } else {
-      const auto &definition = state.module_definitions[module];
-      const auto result = service.deliver(
-          station,
-          funds,
-          {static_cast<std::uint8_t>(module),
-           definition.cargo_needed,
-           definition.purchase_price,
-           true});
-      if (!result)
-        continue;
-      owner.ready_stock[module] = result.ready_stock;
-    }
-    if (log != nullptr)
-      log->push_back(command);
-  }
-}
-
-} // namespace
-
-void playShuttleTurn(
-    Strategist &player,
-    std::size_t p,
-    std::vector<game::Command> &order,
-    state::GameState &state,
-    const Experiment &experiment,
-    Board &board,
-    std::vector<game::Command> *log,
-    unsigned lastQuarter,
-    const StreamRandom &choice,
-    model::RandomSource &turnChoice) {
-  using game::finance::BankOperation;
-  receiveOrder(order, state, p, board, log);
-  board.finishBuilding(p);
-  player.setCargo({}); // nothing is bought on the spot
-  player.playTurn(board, lastQuarter, turnChoice);
-  // The turn ends with a look at the shuttle schedule, as the command does it.
-  auto &owner = state.players[p];
-  if (owner.type == model::PlayerType::kHuman) {
-    owner.type = model::PlayerType::kHumanOpenedShuttles;
-    if (log != nullptr)
-      log->push_back(game::OpenShuttles{p});
-  }
-  order.clear();
-  if (state.quarter >= lastQuarter)
-    return;
-  Strategist next = player;
-  const auto wanted = rehearse(next, p, state, experiment, lastQuarter, choice);
-  const auto saved = owner.savings.ticks();
-  if (saved != 0)
-    (void)board.bank(p, BankOperation::kWithdraw, saved);
-  order = loadOrder(wanted, state, p, board, log);
-  if (saved != 0)
-    (void)board.bank(p, BankOperation::kDeposit, state.players[p].cash.ticks());
-  // What the rehearsal learnt about the way ahead is what the next turn remembers.
-  player.recall(state, next.memory());
-}
 
 void nextQuarter(
     state::GameState &state,

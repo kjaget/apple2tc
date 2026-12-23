@@ -36,6 +36,8 @@ inline constexpr std::uint8_t kCargolinerClass = 7;
 inline constexpr std::uint8_t kDryDockClass = 9;
 inline constexpr std::uint8_t kExplorerClass = 0x0F;
 inline constexpr std::size_t kPropulsionUnit = 38;
+// Whether a Propulsion Unit stands on the station.
+[[nodiscard]] bool hasDrive(const model::Station &station) noexcept;
 
 // What a human player can do in a turn; the Expert computer player plays through it. Every call
 // obeys the rules and does nothing when it returns false. With a log, the equivalent commands are
@@ -56,25 +58,37 @@ public:
   [[nodiscard]] const AdStrengths &strengthsAtStart() const noexcept {
     return strengths_;
   }
-  // What shuttles bring for one player in one quarter. The player chooses the modules when it
-  // places them, not when it loads them, so this is a little kinder than the rule.
-  struct Cargo {
-    int tons{};
-    std::uint32_t money{}; // ticks there were to pay for it
-  };
-  // Call at the start of a turn: the module prices may have changed. With Rules::shuttles
-  // the turn cannot place more than `cargo`.
-  void startTurn(Cargo cargo);
-  // What of it is left, and whether so much more can be placed; without shuttles, always.
-  [[nodiscard]] const Cargo &cargo() const noexcept {
-    return cargo_;
+  // Call at the start of a turn: the module prices may have changed.
+  void startTurn();
+
+  // --- Shuttles ---
+  // With Shuttles on a module is placed or delivered from what the shuttles brought this quarter
+  // (Player::ready_stock). On a board that loads, what is missing there is first loaded onto the
+  // flights of the board's quarter and paid. So a player plans its loads: it plays a coming turn
+  // on a copy of the game, on such a board, and then loads what that turn loaded.
+  [[nodiscard]] bool shuttles() const noexcept {
+    return state_.play.shuttles;
   }
-  [[nodiscard]] bool carries(int tons, std::uint32_t price) const noexcept {
-    return rules_.shuttles == 0 || (tons <= cargo_.tons && price <= cargo_.money);
+  void setLoading(bool loading) noexcept {
+    loading_ = loading;
   }
-  // A look at the shuttle schedule, once per player and quarter, makes new flights: their free
-  // tons by launch, 1, 2 and 3 quarters ahead.
-  std::array<int, 3> scheduleShuttles();
+  [[nodiscard]] bool loading() const noexcept {
+    return loading_;
+  }
+  // The first look at the schedule in a quarter, which adds flights.
+  void openShuttles(std::size_t player);
+  // On a copy of the game: what the player has on the flights of the board's quarter has arrived.
+  void unloadShuttles(std::size_t player);
+  // Whether the modules can be placed together: there is money for them, and with Shuttles they
+  // are in stock or, on a board that loads, there is room for the rest.
+  [[nodiscard]] bool canProvide(std::size_t player, const std::vector<std::size_t> &modules) const;
+  // The same, and loads what is missing; does nothing when it returns false.
+  bool provide(std::size_t player, const std::vector<std::size_t> &modules);
+  // Loads the module onto the flight, by its index in state().vehicles.
+  bool load(std::size_t player, std::size_t flight, std::size_t module);
+  // The free tons on the flights of the board's quarter that have room for so heavy a module.
+  [[nodiscard]] int freeTons(int mass = 1) const;
+
   // Call after the last placement or use change of a turn: sets the station classes and the
   // module counts, as the game does after every command.
   void finishBuilding(std::size_t player);
@@ -114,12 +128,15 @@ public:
   bool launchProbe(std::size_t player, std::size_t planet, std::size_t body);
 
 private:
-  void unloadFrom(const model::ModuleDefinition &module) noexcept {
-    if (rules_.shuttles == 0)
-      return;
-    cargo_.tons -= module.mass;
-    cargo_.money -= module.purchase_price.ticks();
-  }
+  struct Berth {
+    std::size_t flight{};
+    std::size_t module{};
+  };
+  // Where the modules that are missing in stock could be loaded; none when that is not possible.
+  [[nodiscard]] std::optional<std::vector<Berth>> berthsFor(
+      std::size_t player,
+      const std::vector<std::size_t> &modules) const;
+  [[nodiscard]] int freeTonsOf(const model::VehicleState &flight) const;
   void record(game::Command command) {
     if (log_ != nullptr)
       log_->push_back(std::move(command));
@@ -132,7 +149,7 @@ private:
   // With Rules::together: the points each player bought this quarter.
   std::array<std::array<int, kPlayers>, kTechnologies> ads_{};
   game::construction::ModuleCatalogue catalogue_{};
-  Cargo cargo_;
+  bool loading_{};
 };
 
 } // namespace eos::game::opponents::expert

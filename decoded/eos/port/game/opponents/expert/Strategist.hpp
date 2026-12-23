@@ -42,8 +42,9 @@ struct Policy {
   bool ads{};
   bool bank{true}; // keeps spare cash in savings
   bool borrow{true}; // takes the loans the bank allows, repays them to open a station
-  // From quarter 2 on, the share of its cash that it may use in a quarter, once it has taken its
-  // savings out; the rest goes back into savings and stays there until the next quarter.
+  // From quarter 2 on, with Shuttles from quarter 3 on, the share of its cash that it may use in a
+  // quarter, once it has taken its savings out; the rest goes back into savings and stays there
+  // until the next quarter.
   double spend{1.0};
   bool hospital{}; // may put Space Hospital modules on a grid
   bool labs{true}; // completes Science Labs and Construction Bases for the research phase
@@ -74,6 +75,7 @@ struct Policy {
   int horizon{6}; // quarters ahead for which growth is planned
   double margin{1.1}; // levels researched for each one that is needed, against bad luck
   int slack{1}; // quarters before the end of the mission by which the goal should be reached
+  int ahead{3}; // with Shuttles: loads the flights of so many coming quarters, at most 3
 
   Policy() {
     bias.fill(1.0);
@@ -100,12 +102,13 @@ enum class Habit : std::uint8_t {
   kFillsStations, // opens a new one late
 };
 inline constexpr std::size_t kHabits = 12;
-// Those that fit the game: in a mission with a goal, nothing that changes the plan.
+// Those that fit the game: on the way to a goal, nothing that changes the plan.
 [[nodiscard]] std::vector<Habit> habitsFor(const state::GameState &state, unsigned lastQuarter);
 // One or two of them.
 [[nodiscard]] std::vector<Habit>
 drawHabits(const state::GameState &state, unsigned lastQuarter, model::RandomSource &rng);
-// The best known play for the mission and its length, with the habits.
+// The best known play for the mission and its length, with the habits: towards its goal where
+// computersSeekGoal, else for points.
 [[nodiscard]] Policy
 expertPolicy(const state::GameState &state, unsigned lastQuarter, const std::vector<Habit> &habits);
 
@@ -189,12 +192,10 @@ class Strategist {
 public:
   Strategist(Policy policy, std::size_t player, const Shapes &shapes);
 
-  // Plays one turn. `lastQuarter` is the number of the last quarter of the game.
+  // Plays one turn. `lastQuarter` is the number of the last quarter of the game. With Shuttles on
+  // the turn places what the shuttles brought, and loads what the next turns will place; it starts
+  // from the state, as with Policy::forget 1.
   void playTurn(Board &board, unsigned lastQuarter, model::RandomSource &choice);
-  // With Rules::shuttles: what the next turn may place, instead of what this player expects.
-  void setCargo(Board::Cargo cargo) noexcept {
-    cargo_ = cargo;
-  }
   // Notes which stations of the goal are complete; `quarter` is the one in progress.
   void observe(const state::GameState &state, unsigned quarter);
   // The goal's stations: the quarter in which each was completed, 0 for not yet.
@@ -240,6 +241,8 @@ public:
 
 private:
   void act(Board &board, unsigned lastQuarter, model::RandomSource &choice);
+  // Whether a station of the goal is missing.
+  [[nodiscard]] bool seeking() const;
   // Lists the stations of the goal, once per object.
   void nameTargets(const state::GameState &state);
   struct Totals {
@@ -283,16 +286,25 @@ private:
     double rank{};
   };
 
-  // Cargo is there to be unloaded: what it supplies does not count.
+  // What is left of the modules that the shuttles brought.
+  using Stock = std::array<std::uint16_t, kModules>;
+  // What the module adds to the supply of its station.
+  [[nodiscard]] Totals supplyOf(const state::GameState &state, std::size_t module, bool cargo)
+      const;
+  // With `stock` the support and the connectors come from there, and there is no bundle when it
+  // lacks one.
   [[nodiscard]] std::optional<Bundle> bundleFor(
       const state::GameState &state,
       const Site &site,
       std::size_t module,
-      bool cargo = false) const;
+      bool cargo = false,
+      const Stock *stock = nullptr) const;
   bool build(Board &board, Site &site, const Bundle &bundle);
   // The modules every station starts with.
-  [[nodiscard]] std::vector<std::size_t> firstModules() const;
+  [[nodiscard]] std::vector<std::size_t> firstModules(const Board &board) const;
   bool startStation(Board &board, Site &site);
+  // Gives a site that was started its part of Policy::plan and adds it to the sites.
+  void addSite(Site site);
   // What a new station costs before anything useful stands on it: the licence, Command,
   // Logistics and the Life module that joins the connectors.
   [[nodiscard]] double newStationPrice(const state::GameState &state) const;
@@ -356,6 +368,26 @@ private:
       const Board &board,
       const Market::Counts &owned,
       Market::Counts &selling) const;
+  // Withdraws the savings, and puts back what Policy::spend leaves out.
+  void takeMoney(Board &board);
+  // The end of a turn: repays, and puts the rest of the cash into savings.
+  void saveMoney(Board &board);
+  // What a player that takes no loans owes: the settlement lent it for the operating costs.
+  void repayAll(Board &board);
+
+  // --- Shuttles ---
+  // Starts the stations that were opened for a module on the way.
+  void startWaiting(Board &board);
+  // Places what the shuttles brought.
+  void receive(Board &board);
+  // The same with one of several orders of the modules.
+  static constexpr std::size_t kOrders = 4;
+  void placeStock(Board &board, std::size_t order);
+  // Places one module of the type, with the support it needs, all from stock.
+  bool placeReady(Board &board, std::size_t module);
+  // Loads what the next turns will place.
+  void loadShuttles(Board &board, unsigned lastQuarter, model::RandomSource &choice);
+
   // In Low Earth, not a Cargoliner: modules can be placed on it.
   [[nodiscard]] bool isHome(const state::GameState &state, const Site &site) const;
 
@@ -387,8 +419,11 @@ private:
   class IncomeTable;
   void
   playGoalTurn(Board &board, Market &market, Market::Counts &counts, model::RandomSource &choice);
+  void supplyGoal(Board &board);
+  void repayForGoal(Board &board);
   [[nodiscard]] std::vector<std::array<int, kModules>> missingCargo(
-      const state::GameState &state) const;
+      const state::GameState &state,
+      bool loaded = true) const;
   [[nodiscard]] int levelsMissing(const state::GameState &state, std::size_t module) const;
   [[nodiscard]] bool cargoKnown(const Board &board, const Project &project) const;
   [[nodiscard]] Outlook outlook(const Board &board, const Tries &tries) const;
@@ -397,6 +432,10 @@ private:
   void unloadCargo(Board &board);
   void loadCargo(Board &board);
   void loadShip(Board &board, Site &site, std::array<int, kModules> &missing);
+  void shipCargo(Board &board);
+  [[nodiscard]] Site *shipFor(Board &board, Place place, std::size_t module);
+  // Where the goal needs a cargo module.
+  [[nodiscard]] Place placeFor(std::size_t module) const;
   struct Load {
     int modules{};
     double price{}; // with the drive and the support it takes
@@ -445,10 +484,8 @@ private:
   // The share of the money that found a use in the last turn. Late in a long game, or with little
   // cargo space, there is more of it than the stations have room for.
   double reinvested_{1};
-  // Used with Rules::shuttles only: what the shuttles bring in the next turn, and the free
-  // tons of the player's flights in the two quarters after it.
-  Board::Cargo cargo_;
-  std::array<int, 2> laterTons_{};
+  // With Shuttles: the stations without a module, by index in state.stations.
+  std::vector<std::size_t> waiting_;
   // Price, upkeep, cells and tons of one unit of life, gym and power.
   std::array<double, 3> unitPrice_{};
   std::array<double, 3> unitUpkeep_{};

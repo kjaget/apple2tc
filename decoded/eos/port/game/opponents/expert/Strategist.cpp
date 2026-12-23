@@ -157,6 +157,8 @@ void applyPolicy(Policy &policy, const std::string &text) {
       policy.margin = std::stod(value);
     } else if (key == "slack") {
       policy.slack = std::stoi(value);
+    } else if (key == "ahead") {
+      policy.ahead = std::stoi(value);
     } else if (key.rfind("bias.", 0) == 0) {
       policy.bias.at(std::stoul(key.substr(5))) = std::stod(value);
     } else {
@@ -175,18 +177,22 @@ std::vector<Habit> habitsFor(const state::GameState &state, unsigned lastQuarter
       Habit::kLikesCommunications,
       Habit::kPharmaceuticsFirst,
       Habit::kFillsStations};
-  if (!missionGoal(state.play.mission).empty())
+  if (computersSeekGoal(state.play.mission, state.play.shuttles))
     return habits;
   habits.push_back(Habit::kResearchesLater);
   habits.push_back(Habit::kResearchesEarlier);
+  constexpr unsigned kLong = 16; // quarters; in shorter games neither has any effect
+  if (state.play.shuttles) {
+    // One Expert against three at Hard in 16 quarters (balance tool, 2026-12-23): it wins 95 % of
+    // the games without a habit and 92-95 % with each of these, but 88 % when it ignores the trend,
+    // 85 % as a Biologist and 68 % when it advertises. There is no station plan to change.
+    habits.erase(habits.begin());
+    return habits;
+  }
   if (state.play.ads)
     habits.push_back(Habit::kAdvertises);
-  constexpr unsigned kLong = 16; // quarters; in shorter games neither has any effect
-  if (lastQuarter >= kLong) {
-    habits.push_back(Habit::kLifeSciences);
-    habits.push_back(Habit::kNoStationPlan);
-    habits.push_back(Habit::kBiologist);
-  }
+  if (lastQuarter >= kLong)
+    habits.insert(habits.end(), {Habit::kLifeSciences, Habit::kNoStationPlan, Habit::kBiologist});
   return habits;
 }
 
@@ -220,17 +226,22 @@ Policy expertPolicy(
   constexpr unsigned kTransportationBase = 8;
   constexpr unsigned kLifeSciences = 4;
   Policy policy;
-  if (state.play.mission == 3) {
+  const bool goal = computersSeekGoal(state.play.mission, state.play.shuttles);
+  if (goal && state.play.mission == 3) {
     policy = parsePolicy(
         "goal=mission,grow=4,plan=1,margin=1.25,patience=0.95,hospital=1,"
         "bias.9=1.3,bias.16=0,bias.18=1.3,bias.20=2,bias.21=1.6");
-  } else if (!missionGoal(state.play.mission).empty()) {
+  } else if (goal) {
     policy = parsePolicy(state.play.mission == 5 ? "goal=mission,grow=7" : "goal=mission,grow=6");
   } else {
     // About a quarter of the mission. Against weaker players one quarter more brings a higher
     // score, but among experts whoever starts later wins, because it has the markets alone.
     policy.researchLast = std::max(static_cast<int>(lastQuarter * 2 + 3) / 9, 1);
-    if (lastQuarter >= 16)
+    // With Shuttles the room on the flights is scarce, not the money: a quarter more of research,
+    // and no module that is only there for the class of its station.
+    if (state.play.shuttles)
+      policy.researchLast = std::max(policy.researchLast + 1, 4);
+    else if (lastQuarter >= 16)
       policy.plan = {0, kTransportationBase};
     if (state.play.mission == 6) { // half of what counts there is Biology
       policy.researchLast = static_cast<int>(lastQuarter * 2 / 5);
@@ -648,38 +659,78 @@ bool Strategist::isHome(const state::GameState &state, const Site &site) const {
       station.station_class != kCargolinerClass;
 }
 
+// Cargo is there to be unloaded: what it supplies does not count. With Shuttles neither does what
+// it takes, because every ton of support costs a ton of cargo: the game asks for it only when a
+// module is activated, and a freighter's are active before the cargo comes.
+Strategist::Totals
+Strategist::supplyOf(const state::GameState &state, std::size_t module, bool cargo) const {
+  const auto &d = state.module_definitions[module];
+  if (!cargo)
+    return {d.life, d.galley_gym, d.power};
+  if (state.play.shuttles)
+    return {};
+  return {std::min<int>(d.life, 0), std::min<int>(d.galley_gym, 0), std::min<int>(d.power, 0)};
+}
+
 // The module with the support it lacks and the connectors it takes, in the order in which
 // they can be placed and activated.
 std::optional<Strategist::Bundle> Strategist::bundleFor(
     const state::GameState &state,
     const Site &site,
     std::size_t module,
-    bool cargo) const {
+    bool cargo,
+    const Stock *stock) const {
   Bundle bundle;
   bundle.layout = site.layout;
   bundle.spare = site.spare;
   const auto &modules = state.module_definitions;
-  const auto use = [&](std::size_t m, int most) {
-    bundle.spare.life += std::min<int>(modules[m].life, most);
-    bundle.spare.gym += std::min<int>(modules[m].galley_gym, most);
-    bundle.spare.power += std::min<int>(modules[m].power, most);
+  Stock left{};
+  if (stock != nullptr)
+    left = *stock;
+  // Whether there is one more of the module; without a stock it is bought.
+  const auto take = [&](std::size_t m) {
+    if (stock == nullptr)
+      return true;
+    if (left[m] == 0)
+      return false;
+    --left[m];
+    return true;
+  };
+  const auto use = [&](std::size_t m, bool aboard) {
+    const auto units = supplyOf(state, m, aboard);
+    bundle.spare.life += units.life;
+    bundle.spare.gym += units.gym;
+    bundle.spare.power += units.power;
     bundle.price += modules[m].purchase_price.ticks();
   };
-  constexpr int kAll = 1000;
-  std::array<int, 3> added{};
-  use(module, cargo ? 0 : kAll);
+  std::array<std::vector<std::size_t>, 3> added; // for life, gym and power
+  if (!take(module))
+    return std::nullopt;
+  use(module, cargo);
   for (;;) {
     const std::size_t kind = bundle.spare.life < 0 ? 0 : bundle.spare.gym < 0 ? 1 : 2;
     if (kind == 2 && bundle.spare.power >= 0)
       break;
-    use(unitModule_[kind], kAll);
-    ++added[kind];
+    std::size_t support = unitModule_[kind];
+    if (!take(support)) {
+      // The cheapest was another one when they were loaded.
+      const auto supplies = [&](std::size_t m) {
+        return kind == 0 ? modules[m].life : kind == 1 ? modules[m].galley_gym : modules[m].power;
+      };
+      support = 2;
+      while (support <= kLastSupport && (supplies(support) <= 0 || !take(support)))
+        ++support;
+      if (support > kLastSupport)
+        return std::nullopt;
+    }
+    use(support, false);
+    added[kind].push_back(support);
   }
   const auto put = [&](std::size_t m) {
     auto spot = bundle.layout.find(shapes_, m);
     while (!spot) {
       const auto connector = bundle.layout.nextConnector(shapes_);
-      if (!connector)
+      if (!connector || !take(kLongConnector))
         return false;
       bundle.layout.add(shapes_, kLongConnector, *connector);
       bundle.steps.push_back({kLongConnector, *connector});
@@ -691,8 +742,8 @@ std::optional<Strategist::Bundle> Strategist::bundleFor(
     return true;
   };
   for (const std::size_t kind : {std::size_t{2}, std::size_t{0}, std::size_t{1}}) {
-    for (int i = 0; i < added[kind]; ++i) {
-      if (!put(unitModule_[kind]))
+    for (const auto support : added[kind]) {
+      if (!put(support))
         return std::nullopt;
     }
   }
@@ -701,26 +752,11 @@ std::optional<Strategist::Bundle> Strategist::bundleFor(
   return bundle;
 }
 
-namespace {
-
-// Whether the shuttles brought enough for all of the modules.
-bool carried(const Board &board, const std::vector<std::size_t> &modules) {
-  int tons = 0;
-  std::uint32_t price = 0;
-  for (const auto m : modules) {
-    tons += board.state().module_definitions[m].mass;
-    price += board.state().module_definitions[m].purchase_price.ticks();
-  }
-  return board.carries(tons, price);
-}
-
-} // namespace
-
 bool Strategist::build(Board &board, Site &site, const Bundle &bundle) {
   std::vector<std::size_t> modules;
   for (const auto &step : bundle.steps)
     modules.push_back(step.module);
-  if (board.state().players[player_].cash.ticks() < bundle.price || !carried(board, modules))
+  if (!board.provide(player_, modules))
     return false;
   for (const auto &step : bundle.steps) {
     const auto use = game::construction::use_kind(step.module) == 2 ? UseState::kCommerce
@@ -736,25 +772,45 @@ bool Strategist::build(Board &board, Site &site, const Bundle &bundle) {
 }
 
 // Command and Logistics on an empty station. The first Life B joins the two connector spines;
-// once a better life module is known none would be bought, so one is placed here, unused.
-std::vector<std::size_t> Strategist::firstModules() const {
+// once a better life module is known none would be bought, so one is placed here, unused. A
+// shuttle does not carry it for nothing: with Shuttles it comes with the power that it needs.
+std::vector<std::size_t> Strategist::firstModules(const Board &board) const {
   std::vector<std::size_t> modules{kCommand, kLogistics};
-  if (unitModule_[0] != 0 && unitModule_[0] != kLifeB)
+  if (board.shuttles())
+    modules.insert(modules.end(), {kStationPower, kLifeB});
+  else if (unitModule_[0] != 0 && unitModule_[0] != kLifeB)
     modules.push_back(kLifeB);
   return modules;
 }
 
 bool Strategist::startStation(Board &board, Site &site) {
-  if (!carried(board, firstModules()))
+  const auto modules = firstModules(board);
+  if (board.shuttles() && !board.provide(player_, modules))
     return false;
-  for (const auto module : firstModules()) {
+  for (const auto module : modules) {
     const auto spot = site.layout.find(shapes_, module);
-    if (!spot || !board.place(player_, site.station, module, *spot, UseState::kInactive))
+    const bool used = board.shuttles() && module != kCommand && module != kLogistics;
+    if (!spot ||
+        !board.place(
+            player_, site.station, module, *spot, used ? UseState::kResearch : UseState::kInactive))
       return false;
     site.layout.add(shapes_, module, *spot);
     ++bought_[module];
+    if (!used)
+      continue;
+    const auto &d = board.state().module_definitions[module];
+    site.spare.life += d.life;
+    site.spare.gym += d.galley_gym;
+    site.spare.power += d.power;
   }
   return true;
+}
+
+void Strategist::addSite(Site site) {
+  if (!policy_.plan.empty() && (opened_ < policy_.plan.size() || policy_.repeatPlan))
+    site.classBits = policy_.plan[std::min(opened_, policy_.plan.size() - 1)];
+  ++opened_;
+  sites_.push_back(std::move(site));
 }
 
 // Backward over the quarters left. In each a module either sells or researches; a tick is
@@ -888,7 +944,8 @@ int Strategist::addTo(Board &board, Site &site, std::size_t module, int count) {
 double Strategist::newStationPrice(const state::GameState &state) const {
   const auto &modules = state.module_definitions;
   return kLicence + modules[kCommand].purchase_price.ticks() +
-      modules[kLogistics].purchase_price.ticks() + modules[kLifeB].purchase_price.ticks();
+      modules[kLogistics].purchase_price.ticks() + modules[kLifeB].purchase_price.ticks() +
+      (state.play.shuttles ? modules[kStationPower].purchase_price.ticks() : 0);
 }
 
 Strategist::Site *Strategist::newSite(Board &board, double more, bool freighter) {
@@ -911,7 +968,8 @@ Strategist::Site *Strategist::newSite(Board &board, double more, bool freighter)
       std::none_of(sites_.begin(), sites_.end(), [](const auto &site) { return site.bound; });
   if (open + waiting + (ship ? 1 : 0) >= kSlots)
     return nullptr;
-  if (board.state().play.station_permits[player_] == 0 || !carried(board, firstModules()) ||
+  if (board.state().play.station_permits[player_] == 0 ||
+      (board.shuttles() && !board.canProvide(player_, firstModules(board))) ||
       owner.cash.ticks() < loans + newStationPrice(board.state()) + more ||
       (loans != 0 && !board.bank(player_, BankOperation::kPayLoan, loans)))
     return nullptr;
@@ -1147,6 +1205,7 @@ void Strategist::recall(const state::GameState &state, const Memory &memory) {
   opening_ = memory.opening;
   nameTargets(state);
   sites_.clear();
+  waiting_.clear();
   opened_ = 0;
   for (std::size_t i = 0; i < state.stations.size(); ++i) {
     const auto &station = state.stations[i];
@@ -1157,6 +1216,7 @@ void Strategist::recall(const state::GameState &state, const Memory &memory) {
       continue;
     Site site;
     site.station = i;
+    const bool ship = state.play.shuttles && hasDrive(station); // see shipCargo()
     for (std::size_t cell = 0; cell < model::Station::kCellCount; ++cell) {
       const std::size_t m = station.module_cells[cell];
       if (m >= kModules)
@@ -1166,28 +1226,28 @@ void Strategist::recall(const state::GameState &state, const Memory &memory) {
           {static_cast<std::uint8_t>(cell),
            static_cast<std::uint8_t>(station.state_cells[cell] & 3U)}};
       site.layout.add(shapes_, m, step.spot);
-      const bool cargo =
-          station.station_class == kCargolinerClass && m >= kFirstCargo && m <= kLastCargo;
+      const bool cargo = (station.station_class == kCargolinerClass || ship) && m >= kFirstCargo &&
+          m <= kLastCargo;
       if (cargo)
         site.cargo.push_back(step);
       if (static_cast<UseState>(station.state_cells[cell] >> 4U) == UseState::kInactive)
         continue; // like the first Life B
-      const auto &d = state.module_definitions[m];
-      const int most = cargo ? 0 : 1000; // see bundleFor()
-      site.spare.life += std::min<int>(d.life, most);
-      site.spare.gym += std::min<int>(d.galley_gym, most);
-      site.spare.power += std::min<int>(d.power, most);
+      const auto units = supplyOf(state, m, cargo);
+      site.spare.life += units.life;
+      site.spare.gym += units.gym;
+      site.spare.power += units.power;
     }
-    if (site.layout.cellsUsed() == 0)
-      continue; // the first station before the first turn
-    if (!site.cargo.empty())
+    if (site.layout.cellsUsed() == 0) {
+      waiting_.push_back(i); // the first station before the first turn, or its modules are coming
+      continue;
+    }
+    if (ship || !site.cargo.empty())
       site.bound = placeOf(station);
-    if (!policy_.plan.empty() && (opened_ < policy_.plan.size() || policy_.repeatPlan))
-      site.classBits = policy_.plan[std::min(opened_, policy_.plan.size() - 1)];
+    if (ship && station.station_class != kCargolinerClass && !site.cargo.empty())
+      site.bound = placeFor(site.cargo.front().module);
+    addSite(site);
     if (station.station_class >= game::constants::kModularClassFlag)
-      site.classBits &= ~static_cast<unsigned>(station.station_class); // complete
-    ++opened_;
-    sites_.push_back(site);
+      sites_.back().classBits &= ~static_cast<unsigned>(station.station_class); // complete
   }
   std::vector<bool> taken(state.stations.size());
   for (auto &target : targets_) {
@@ -1205,22 +1265,304 @@ void Strategist::recall(const state::GameState &state, const Memory &memory) {
 }
 
 void Strategist::playTurn(Board &board, unsigned lastQuarter, model::RandomSource &choice) {
-  if (policy_.forget != 0) {
+  if (policy_.forget != 0 || board.shuttles()) {
     Memory kept;
     kept.opening = opening_;
-    recall(board.state(), policy_.forget == 1 ? memory() : kept);
+    recall(board.state(), policy_.forget == 2 ? kept : memory());
   }
-  board.startTurn(cargo_);
-  act(board, lastQuarter, choice);
-  if (board.rules().shuttles == 0)
+  board.startTurn();
+  if (!board.shuttles()) {
+    act(board, lastQuarter, choice);
     return;
-  if (cargo_.money != 0)
-    reinvested_ = 1 - static_cast<double>(board.cargo().money) / cargo_.money;
-  const auto added = board.scheduleShuttles();
-  const auto &owner = board.state().players[player_];
-  cargo_.tons = static_cast<int>(board.rules().shuttles * (laterTons_[0] + added[0]));
-  cargo_.money = owner.cash.add_held(owner.savings).ticks();
-  laterTons_ = {laterTons_[1] + added[1], added[2]};
+  }
+  if (sites_.empty() && waiting_.empty())
+    throw std::runtime_error("a plan of the computer's was begun on every station of the player");
+  board.openShuttles(player_);
+  takeMoney(board);
+  repayAll(board); // before the loads take the cash
+  receive(board);
+  act(board, lastQuarter, choice);
+  loadShuttles(board, lastQuarter, choice);
+  if (seeking())
+    repayForGoal(board);
+  saveMoney(board);
+}
+
+bool Strategist::seeking() const {
+  return std::any_of(
+      targets_.begin(), targets_.end(), [](const auto &target) { return !target.done; });
+}
+
+void Strategist::takeMoney(Board &board) {
+  const auto &state = board.state();
+  const auto &player = state.players[player_];
+  if (player.savings.ticks() != 0)
+    (void)board.bank(player_, BankOperation::kWithdraw, player.savings.ticks());
+  // The money of the start is spent whole: with Shuttles on it lasts for two quarters, because
+  // nothing is sold before the first modules have come.
+  const unsigned start = state.play.shuttles ? 2 : 1;
+  if (policy_.spend < 1 && state.quarter > start) {
+    const double kept = std::clamp(1 - policy_.spend, 0.0, 1.0) * player.cash.ticks();
+    (void)board.bank(player_, BankOperation::kDeposit, static_cast<std::uint32_t>(kept));
+  }
+}
+
+void Strategist::repayAll(Board &board) {
+  const auto &player = board.state().players[player_];
+  if (policy_.bank && !policy_.borrow)
+    (void)board.bank(
+        player_, BankOperation::kPayLoan, std::min(player.cash.ticks(), player.loans.ticks()));
+}
+
+void Strategist::saveMoney(Board &board) {
+  repayAll(board);
+  if (policy_.bank)
+    (void)board.bank(player_, BankOperation::kDeposit, board.state().players[player_].cash.ticks());
+}
+
+// --- Shuttles ---
+
+void Strategist::startWaiting(Board &board) {
+  // On a board that loads, the last ones are left alone when their modules come in a later quarter.
+  std::size_t later = 0;
+  if (board.loading()) {
+    for (const auto &flight : board.state().vehicles) {
+      if (flight.launch_quarter <= board.state().quarter)
+        continue;
+      for (std::size_t i = 0; i < flight.cargo.size(); ++i)
+        later += flight.cargo_owner[i] == player_ && flight.cargo[i] == kCommand ? 1 : 0;
+    }
+  }
+  while (waiting_.size() > later) {
+    Site site;
+    site.station = waiting_.front();
+    if (!startStation(board, site))
+      return;
+    waiting_.erase(waiting_.begin());
+    addSite(site);
+  }
+}
+
+// The state tells how many modules of each type have come, not what the turn that loaded them
+// meant them for. So their places are found again, in the order that leaves the fewest over; that
+// turn tried the same before it loaded them.
+void Strategist::receive(Board &board) {
+  updateShadowPrices(board);
+  startWaiting(board);
+  if (sites_.empty())
+    return;
+  observe(board.state(), board.state().quarter);
+  if (seeking())
+    supplyGoal(board);
+  const auto &stock = board.state().players[player_].ready_stock;
+  if (std::all_of(stock.begin(), stock.end(), [](auto count) { return count == 0; }))
+    return;
+  std::size_t best = 0;
+  double least = 0;
+  for (std::size_t order = 0; order < kOrders; ++order) {
+    auto state = board.state();
+    auto copy = *this;
+    Board there(state, board.rules(), nullptr);
+    there.startTurn();
+    copy.placeStock(there, order);
+    double left = 0;
+    for (std::size_t m = 0; m < kModules; ++m)
+      left += static_cast<double>(state.players[player_].ready_stock[m]) *
+          state.module_definitions[m].purchase_price.ticks();
+    if (order == 0 || left < least) {
+      least = left;
+      best = order;
+    }
+    if (least == 0)
+      break;
+  }
+  placeStock(board, best);
+  board.finishBuilding(player_);
+}
+
+bool Strategist::placeReady(Board &board, std::size_t module) {
+  const auto &state = board.state();
+  const auto &stock = state.players[player_].ready_stock;
+  if (stock[module] == 0)
+    return false;
+  // Not on a station that waits for the modules of its class, unless there is no other.
+  for (const bool planned : {true, false}) {
+    Site *cheapest = nullptr;
+    std::optional<Bundle> chosen;
+    for (auto &site : sites_) {
+      if (!isHome(state, site) || site.bound || site.full[module] ||
+          (planned && site.classBits != 0 && (classBitOf(module) & site.classBits) == 0))
+        continue;
+      auto bundle = bundleFor(state, site, module, false, &stock);
+      if (bundle && (!chosen || bundle->price < chosen->price)) {
+        cheapest = &site;
+        chosen = std::move(bundle);
+      }
+    }
+    if (cheapest != nullptr)
+      return build(board, *cheapest, *chosen);
+  }
+  return false;
+}
+
+void Strategist::placeStock(Board &board, std::size_t order) {
+  const auto &state = board.state();
+  const auto &modules = state.module_definitions;
+  const auto &stock = state.players[player_].ready_stock;
+  // A class that the modules can complete.
+  for (const unsigned bit : {1U, 16U}) {
+    for (std::size_t m = kFirstCommerce; policy_.labs && m <= kLastCommerce; ++m) {
+      if (stock[m] == 0 || (classBitOf(m) & bit) == 0)
+        continue;
+      Site *site = nearestTo(board, bit, m);
+      const int lacking = site != nullptr ? lackingFor(board, *site, bit, m) : 0;
+      for (int i = 0; i < lacking && lacking <= stock[m] + i; ++i) {
+        const auto bundle = bundleFor(state, *site, m, false, &stock);
+        if (!bundle || !build(board, *site, *bundle))
+          break;
+      }
+    }
+  }
+  const auto need = [&](std::size_t m) {
+    return -modules[m].power - 4 * (modules[m].life + modules[m].galley_gym);
+  };
+  std::vector<std::size_t> types(kHospital - kFirstCommerce + 1);
+  std::iota(types.begin(), types.end(), kFirstCommerce);
+  std::stable_sort(types.begin(), types.end(), [&](std::size_t a, std::size_t b) {
+    switch (order) {
+    case 0:
+      return need(a) > need(b);
+    case 1:
+      return shapes_.of(a, 0).size() > shapes_.of(b, 0).size();
+    case 2:
+      return need(a) < need(b);
+    default:
+      return false;
+    }
+  });
+  for (const auto m : types) {
+    if (m == kHospital && !policy_.hospital)
+      continue;
+    while (placeReady(board, m)) {
+    }
+  }
+  // What was loaded for a module that found support elsewhere is there for the next ones.
+  for (const std::size_t m :
+       {std::size_t{2}, std::size_t{6}, std::size_t{5}, std::size_t{4}, std::size_t{3}}) {
+    while (placeReady(board, m)) {
+    }
+  }
+  for (auto &site : sites_) {
+    if (!isHome(state, site) || site.bound)
+      continue;
+    while (stock[kLongConnector] != 0) {
+      const auto spot = site.layout.nextConnector(shapes_);
+      if (!spot)
+        break;
+      Bundle bundle{{{kLongConnector, *spot}}, 0, site.layout, site.spare};
+      bundle.layout.add(shapes_, kLongConnector, *spot);
+      if (!build(board, site, bundle))
+        break;
+    }
+  }
+}
+
+namespace {
+
+// Plays the commands of a rehearsed turn that must be given before it: loans, new stations and
+// loads.
+void prepare(Board &board, std::size_t player, const std::vector<Command> &commands) {
+  for (const auto &command : commands) {
+    bool done = true;
+    if (const auto *bank = std::get_if<game::Bank>(&command))
+      done = board.bank(player, bank->operation, bank->amount.ticks());
+    else if (const auto *open = std::get_if<game::NewStation>(&command))
+      done =
+          board
+              .openStation(
+                  player,
+                  open->classCode,
+                  {static_cast<std::uint8_t>(open->planet), static_cast<std::uint8_t>(open->body)})
+              .has_value();
+    else if (const auto *load = std::get_if<game::LoadShuttle>(&command))
+      done = board.load(player, load->flight, load->module);
+    if (!done)
+      throw std::runtime_error("a rehearsed turn cannot be prepared");
+  }
+}
+
+} // namespace
+
+void Strategist::loadShuttles(Board &board, unsigned lastQuarter, model::RandomSource &choice) {
+  const auto &state = board.state();
+  // The game and this player's view of it as they will be, as far as its own plans go.
+  auto coming = state;
+  std::optional<Strategist> player(*this);
+  const auto cash = [&] { return static_cast<double>(state.players[player_].cash.ticks()); };
+  double spent = 0;
+  for (int ahead = 1;
+       ahead <= policy_.ahead && state.quarter + ahead <= static_cast<int>(lastQuarter);
+       ++ahead) {
+    settlement::SettlementScratch scratch;
+    StreamRandom none(0);
+    (void)settlement::SettlementService{}.runStep(
+        SettlementStep::kColonySupply, coming, scratch, none); // the freighters fly on
+    ++coming.quarter;
+    std::vector<Command> commands;
+    {
+      auto stage = coming;
+      auto actor = *player;
+      Board there(stage, board.rules(), &commands);
+      there.startTurn();
+      there.unloadShuttles(player_);
+      there.setLoading(true);
+      actor.receive(there);
+      actor.act(there, lastQuarter, choice);
+      opening_ = actor.opening_;
+      if (ahead == 1) {
+        deadline_ = actor.deadline_;
+        progress_ = actor.progress_;
+      }
+    }
+    // Then the quarter as it will really be played: what finds no place is not loaded.
+    for (;;) {
+      auto stage = coming;
+      auto actor = *player;
+      Board there(stage, board.rules(), nullptr);
+      there.startTurn();
+      prepare(there, player_, commands);
+      actor.recall(stage, actor.memory());
+      there.unloadShuttles(player_);
+      actor.receive(there);
+      auto left = stage.players[player_].ready_stock;
+      const auto lost = [&](const Command &command) {
+        const auto *load = std::get_if<game::LoadShuttle>(&command);
+        if (load == nullptr || left[load->module] == 0)
+          return false;
+        --left[load->module];
+        return true;
+      };
+      const auto kept = std::remove_if(commands.rbegin(), commands.rend(), lost);
+      if (kept == commands.rend()) {
+        coming = std::move(stage);
+        player.emplace(std::move(actor));
+        player->opening_ = opening_;
+        break;
+      }
+      commands.erase(commands.begin(), kept.base());
+    }
+    const double before = cash();
+    prepare(board, player_, commands);
+    spent += before - cash();
+    // What the coming turns earn and may open is not counted on.
+    auto &owner = coming.players[player_];
+    owner.cash = state.players[player_].cash;
+    owner.savings = state.players[player_].savings;
+    owner.loans = state.players[player_].loans;
+    coming.play.station_permits[player_] = state.play.station_permits[player_];
+  }
+  if (state.quarter < lastQuarter)
+    reinvested_ = std::clamp(spent / std::max(spent + cash(), 1.0), 0.0, 1.0);
 }
 
 void Strategist::act(Board &board, unsigned lastQuarter, model::RandomSource &choice) {
@@ -1228,6 +1570,11 @@ void Strategist::act(Board &board, unsigned lastQuarter, model::RandomSource &ch
   const auto &player = state.players[player_];
   if (!research_)
     research_.emplace(state, board.rules().fairGoals, policy_.finds);
+  if (board.shuttles() && sites_.empty()) {
+    if (policy_.borrow)
+      borrowAll(board); // for the first shuttles
+    return;
+  }
   if (sites_.empty()) {
     Site site;
     // Throws when a plan of the computer's was begun on every station of the player.
@@ -1239,22 +1586,17 @@ void Strategist::act(Board &board, unsigned lastQuarter, model::RandomSource &ch
     opened_ = 1;
     if (!startStation(board, site)) {
       if (policy_.borrow)
-        borrowAll(board); // for the first shuttles
+        borrowAll(board);
       return;
     }
     sites_.push_back(site);
   }
-  if (player.savings.ticks() != 0)
-    (void)board.bank(player_, BankOperation::kWithdraw, player.savings.ticks());
-  if (policy_.spend < 1 && state.quarter > 1) {
-    const double kept = std::clamp(1 - policy_.spend, 0.0, 1.0) * player.cash.ticks();
-    (void)board.bank(player_, BankOperation::kDeposit, static_cast<std::uint32_t>(kept));
-  }
+  if (!board.shuttles())
+    takeMoney(board);
   const unsigned quartersLeft = lastQuarter >= state.quarter ? lastQuarter - state.quarter + 1 : 1;
   observe(state, state.quarter);
-  const bool seeking = std::any_of(
-      targets_.begin(), targets_.end(), [](const auto &target) { return !target.done; });
-  if (policy_.borrow && !seeking && quartersLeft > 2)
+  const bool goal = seeking();
+  if (policy_.borrow && !goal && quartersLeft > 2)
     borrowAll(board);
   updateShadowPrices(board);
   Market market(board, player_, policy_.trend);
@@ -1272,23 +1614,19 @@ void Strategist::act(Board &board, unsigned lastQuarter, model::RandomSource &ch
     ++counts[policy_.opening[opening_]];
     ++opening_;
   }
-  if (seeking) {
+  if (goal) {
     playGoalTurn(board, market, counts, choice);
   } else {
     const double money = std::max(player.cash.ticks(), 1U);
     const double nextHold = invest(board, market, counts, quartersLeft, 0, {}, choice);
-    if (board.rules().shuttles == 0)
+    if (!board.shuttles())
       reinvested_ = std::clamp(1 - player.cash.ticks() / money, 0.0, 1.0);
     board.finishBuilding(player_);
     assignUses(board, market, nextHold, quartersLeft);
     board.finishBuilding(player_);
   }
-  if (policy_.bank) {
-    const auto spare = player.cash.ticks();
-    const auto repay = policy_.borrow ? 0U : std::min(spare, player.loans.ticks());
-    (void)board.bank(player_, BankOperation::kPayLoan, repay);
-    (void)board.bank(player_, BankOperation::kDeposit, player.cash.ticks());
-  }
+  if (!board.shuttles())
+    saveMoney(board);
 }
 
 void Strategist::borrowAll(Board &board) {
@@ -1312,7 +1650,9 @@ double Strategist::invest(
   double nextHold = 0;
   constexpr int kMostPurchases = 500;
   constexpr std::size_t kAdKind = game::constants::kAdKinds - 1;
-  const bool advertising = policy_.ads && state.play.ads;
+  // With Shuttles a turn can place nothing that it buys, and a rehearsal can do nothing else.
+  const bool buys = !board.shuttles() || board.loading();
+  const bool advertising = policy_.ads && state.play.ads && !board.loading();
   // What an ad in each technology adds to the income, valued at the start of the turn and
   // again for the technology after each ad.
   std::array<double, kTechnologies> adIncome{};
@@ -1414,6 +1754,8 @@ double Strategist::invest(
     hold = appraise(candidates, quartersLeft, terminal);
     if (n == 0)
       nextHold = hold;
+    if (!buys && !advertising)
+      break;
     // A station with a plan takes only the modules that complete it, whatever they are worth.
     unsigned wanted = 0;
     for (auto &site : sites_) {
@@ -1441,12 +1783,18 @@ double Strategist::invest(
     // scarcer of the two decides.
     const double cash = std::max<double>(player.cash.ticks(), 1);
     const double cells = freeCells(state);
-    const bool shipped = board.rules().shuttles != 0;
-    const double money = shipped ? std::clamp<double>(board.cargo().money, 1, cash) : cash;
-    const double tons = std::max(board.cargo().tons, 1);
-    for (auto &c : candidates)
-      c.rank = (c.worth - hold * c.price) /
-          (c.price / money + policy_.space * c.cells / cells + (shipped ? c.tons / tons : 0));
+    // The room on the flights for modules of 1 to 4 tons.
+    std::array<double, 5> tons{};
+    for (std::size_t mass = 1; mass < tons.size() && board.loading(); ++mass)
+      tons[mass] = std::max(board.freeTons(static_cast<int>(mass)), 1);
+    for (auto &c : candidates) {
+      const std::size_t mass = state.module_definitions[c.id < kModules ? c.id : c.module].mass;
+      const double shipped = board.loading() && c.tons > 0
+          ? c.tons / tons[std::clamp<std::size_t>(mass, 1, tons.size() - 1)]
+          : 0;
+      c.rank =
+          (c.worth - hold * c.price) / (c.price / cash + policy_.space * c.cells / cells + shipped);
+    }
     std::sort(candidates.begin(), candidates.end(), [](const auto &a, const auto &b) {
       return a.rank > b.rank;
     });
@@ -1466,6 +1814,9 @@ double Strategist::invest(
     for (const auto &c : candidates) {
       if (!policy_.random && wanted == 0 && c.worth < hold * c.price)
         break;
+      const bool ad = c.id >= kModules && c.id < kFirstClass;
+      if (!buys && !ad)
+        continue;
       if (c.id >= kFirstClass) {
         Site *site = nearestTo(board, static_cast<unsigned>(c.id - kFirstClass), c.module);
         const int added = site == nullptr ? 0 : addTo(board, *site, c.module, c.count);

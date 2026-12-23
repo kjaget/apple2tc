@@ -19,24 +19,139 @@ using game::Command;
 using model::Megacredits;
 using model::Player;
 
-void Board::startTurn(Cargo cargo) {
+void Board::startTurn() {
   catalogue_ = game::commands::catalogueOf(state_);
-  cargo_ = cargo;
 }
 
-std::array<int, 3> Board::scheduleShuttles() {
-  std::array<int, 3> added{};
-  const auto count = [&](int sign) {
-    for (const auto &flight : state_.vehicles) {
-      const unsigned ahead = flight.launch_quarter - state_.quarter - 1U;
-      if (ahead < added.size() && flight.cargo[0] == game::constants::kFreeRecord)
-        added[ahead] += sign * state_.vehicle_definitions[flight.definition.value()].cargo_slots;
-    }
-  };
-  count(-1);
+void Board::openShuttles(std::size_t player) {
   game::activities::scheduleShuttleFlights(state_);
-  count(1);
-  return added;
+  // As the command does it; a computer's type stays.
+  auto &type = state_.players[player].type;
+  if (type == model::PlayerType::kHuman)
+    type = model::PlayerType::kHumanOpenedShuttles;
+  record(game::OpenShuttles{player});
+}
+
+// As settlement/Deliveries.cpp, for one player.
+void Board::unloadShuttles(std::size_t player) {
+  auto &stock = state_.players[player].ready_stock;
+  stock.fill(0);
+  for (const auto &flight : state_.vehicles) {
+    if (flight.launch_quarter != state_.quarter)
+      continue;
+    for (std::size_t i = 0; i < flight.cargo.size(); ++i) {
+      if (flight.cargo_owner[i] == player && flight.cargo[i] < stock.size())
+        ++stock[flight.cargo[i]];
+    }
+  }
+}
+
+int Board::freeTonsOf(const model::VehicleState &flight) const {
+  const auto slots = std::min<std::size_t>(
+      state_.vehicle_definitions[flight.definition.value()].cargo_slots, flight.cargo.size());
+  return static_cast<int>(std::count(
+      flight.cargo.begin(),
+      flight.cargo.begin() + static_cast<std::ptrdiff_t>(slots),
+      game::constants::kFreeRecord));
+}
+
+int Board::freeTons(int mass) const {
+  int tons = 0;
+  for (const auto &flight : state_.vehicles) {
+    const int free = flight.launch_quarter == state_.quarter ? freeTonsOf(flight) : 0;
+    tons += free >= mass ? free / mass * mass : 0;
+  }
+  return tons;
+}
+
+std::optional<std::vector<Board::Berth>> Board::berthsFor(
+    std::size_t player,
+    const std::vector<std::size_t> &modules) const {
+  const auto &owner = state_.players[player];
+  auto stock = owner.ready_stock;
+  std::vector<Berth> berths;
+  std::uint64_t price = 0;
+  for (const auto module : modules) {
+    if (stock[module] != 0) {
+      --stock[module];
+      continue;
+    }
+    price += state_.module_definitions[module].purchase_price.ticks();
+    berths.push_back({0, module});
+  }
+  if (berths.empty())
+    return berths;
+  if (!loading_ || price > owner.cash.ticks())
+    return std::nullopt;
+  // The heaviest first, each on the flight with the least room that takes it.
+  const auto mass = [&](const Berth &berth) {
+    return static_cast<int>(state_.module_definitions[berth.module].mass);
+  };
+  std::stable_sort(berths.begin(), berths.end(), [&](const auto &a, const auto &b) {
+    return mass(a) > mass(b);
+  });
+  std::vector<std::pair<std::size_t, int>> room;
+  for (std::size_t f = 0; f < state_.vehicles.size(); ++f) {
+    if (state_.vehicles[f].launch_quarter == state_.quarter)
+      room.emplace_back(f, freeTonsOf(state_.vehicles[f]));
+  }
+  for (auto &berth : berths) {
+    auto best = room.end();
+    for (auto it = room.begin(); it != room.end(); ++it) {
+      if (it->second >= mass(berth) && (best == room.end() || it->second < best->second))
+        best = it;
+    }
+    if (best == room.end())
+      return std::nullopt;
+    berth.flight = best->first;
+    best->second -= mass(berth);
+  }
+  return berths;
+}
+
+bool Board::canProvide(std::size_t player, const std::vector<std::size_t> &modules) const {
+  if (shuttles())
+    return berthsFor(player, modules).has_value();
+  std::uint64_t price = 0;
+  for (const auto module : modules)
+    price += state_.module_definitions[module].purchase_price.ticks();
+  return price <= state_.players[player].cash.ticks();
+}
+
+bool Board::provide(std::size_t player, const std::vector<std::size_t> &modules) {
+  if (!shuttles())
+    return canProvide(player, modules);
+  const auto berths = berthsFor(player, modules);
+  if (!berths)
+    return false;
+  for (const auto &berth : *berths) {
+    if (!load(player, berth.flight, berth.module))
+      throw std::runtime_error("a shuttle has less room than was counted");
+    ++state_.players[player].ready_stock[berth.module];
+  }
+  return true;
+}
+
+// Game::loadShuttle.
+bool Board::load(std::size_t player, std::size_t flight, std::size_t module) {
+  if (flight >= state_.vehicles.size() || !technologyReached(player, module))
+    return false;
+  auto &owner = state_.players[player];
+  const auto &definition = state_.module_definitions[module];
+  auto &carrier = state_.vehicles[flight];
+  game::activities::LoadMissionCommand request;
+  request.cargo_slots = state_.vehicle_definitions[carrier.definition.value()].cargo_slots;
+  request.module = static_cast<std::uint8_t>(module);
+  request.mass = definition.mass;
+  request.player = static_cast<std::uint8_t>(player);
+  request.cost = definition.purchase_price;
+  const auto result = game::activities::ActivityService{}.load_mission(
+      carrier, game::commands::account(owner), request);
+  if (!result)
+    return false;
+  game::commands::putAccount(owner, result.account);
+  record(game::LoadShuttle{player, flight, module});
+  return true;
 }
 
 void Board::finishBuilding(std::size_t player) {
@@ -62,21 +177,22 @@ bool Board::place(
   if (!technologyReached(player, module) || !(placeOf(target) == Place{}) || target.arrival != 0 ||
       target.station_class == kCargolinerClass)
     return false;
-  auto &owner = state_.players[player];
-  const auto &definition = state_.module_definitions[module];
-  if (!carries(definition.mass, definition.purchase_price.ticks()))
+  if (shuttles() && !provide(player, {module}))
     return false;
+  auto &owner = state_.players[player];
   construction::PlaceModuleCommand request;
   request.row = spot.cell / construction::kGridWidth;
   request.column = spot.cell % construction::kGridWidth;
   request.rotation = static_cast<construction::Rotation>(spot.rotation);
   request.module = static_cast<std::uint8_t>(module);
+  request.use_ready_stock = shuttles();
   const construction::ConstructionService service;
-  const auto placed = service.place(catalogue_, target, {owner.cash, 0}, request);
+  const auto placed =
+      service.place(catalogue_, target, {owner.cash, owner.ready_stock[module]}, request);
   if (!placed)
     return false;
   owner.cash = placed.cash;
-  unloadFrom(definition);
+  owner.ready_stock[module] = placed.ready_stock;
   if (use != construction::UseState::kInactive && construction::use_allowed(module, use))
     (void)service.set_use_state(catalogue_, target, {placed.placed_cell, use, false});
   record(game::PlaceModule{
@@ -101,6 +217,11 @@ bool Board::changeUse(
 
 Place placeOf(const model::Station &station) noexcept {
   return {model::raw(station.planet), station.location};
+}
+
+bool hasDrive(const model::Station &station) noexcept {
+  return std::find(station.module_cells.begin(), station.module_cells.end(), kPropulsionUnit) !=
+      station.module_cells.end();
 }
 
 // $B059 (stations-advanced.md S7): the difference of the orbit numbers, 1 inside one world.
@@ -172,19 +293,22 @@ bool Board::deliver(std::size_t player, std::size_t station, std::size_t module)
     return false;
   auto &owner = state_.players[player];
   const auto &definition = state_.module_definitions[module];
-  if (!carries(definition.mass, definition.purchase_price.ticks()))
+  if (target.complete || !construction::class_accepts_module(target.station_class, module) ||
+      target.delivery_counters[construction::delivery_counter(module)] >= definition.cargo_needed)
+    return false; // before a shuttle is loaded for nothing
+  if (shuttles() && !provide(player, {module}))
     return false;
   const auto result = construction::ConstructionService{}.deliver(
       target,
-      {owner.cash, 0},
+      {owner.cash, owner.ready_stock[module]},
       {static_cast<std::uint8_t>(module),
        definition.cargo_needed,
        definition.purchase_price,
-       false});
+       shuttles()});
   if (!result)
     return false;
   owner.cash = result.cash;
-  unloadFrom(definition);
+  owner.ready_stock[module] = result.ready_stock;
   record(game::Deliver{player, station, module, false});
   return true;
 }

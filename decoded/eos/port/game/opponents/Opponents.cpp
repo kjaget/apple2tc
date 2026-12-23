@@ -381,11 +381,11 @@ void remember(ExpertMemory &saved, const expert::Strategist::Memory &memory) {
   saved.opening = static_cast<std::uint8_t>(memory.opening);
 }
 
-// Whether a computer at this level plays towards the mission's goal as an Expert does: an Expert
-// in every mission, Normal and Hard in those with a goal.
+// Whether a computer at this level takes an Expert's turn: an Expert in every mission, Normal and
+// Hard where computers work towards the mission's goal.
 bool playsAsExpert(const eos::state::GameState &state, ComputerLevel level) {
   return level == ComputerLevel::kExpert ||
-      (level != ComputerLevel::kEasy && !expert::missionGoal(state.play.mission).empty());
+      (level != ComputerLevel::kEasy && computersSeekGoal(state.play.mission, state.play.shuttles));
 }
 
 // Normal and Hard, where they play as an Expert does: the share of their cash for one quarter.
@@ -435,6 +435,11 @@ void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel 
 }
 
 } // namespace
+
+bool computersSeekGoal(std::size_t mission, bool shuttles) {
+  constexpr std::size_t kMarsRescue = 3;
+  return !expert::missionGoal(mission).empty() && !(shuttles && mission == kMarsRescue);
+}
 
 std::uint8_t computerStatusOdds(std::uint8_t quarter) noexcept {
   // Deliberate difference (D6): the table has quarters 0-64 and the port holds the last
@@ -516,8 +521,7 @@ void playComputerLevel(
   const unsigned limit = state.mission.quarter_limit;
   const bool computer = player < state.players.size() &&
       state.players[player].type == eos::model::PlayerType::kComputer;
-  // With Shuttles on nobody plays as an Expert until it plans its loads (P14 T10).
-  if (computer && !state.play.shuttles && playsAsExpert(state, level)) {
+  if (computer && playsAsExpert(state, level)) {
     try {
       playExpert(state, player, level);
       return;

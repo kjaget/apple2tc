@@ -132,12 +132,14 @@ Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `reba
 
 * `computer:easy`, `computer:normal`, `computer:hard`, `computer:expert`: the game's levels. `computer` (the default
   of `p1` to `p3`) is Easy. With `quarters=` the levels take it as the time limit.
-  With `shuttles=1` the Expert plays as Hard. In the missions with a goal and without Shuttles,
-  Normal and Hard play as the Expert does, with half of their money, Normal without loans;
+  In the missions with a goal Normal and Hard play as the Expert does, with half of their money,
+  Normal without loans. In Mars Rescue with `shuttles=1`, where nobody reaches the goal in time,
+  all play as in a mission without one;
 * an improved computer, for trials: `computer+loans+last=5` takes every loan and researches only
   in the last 5 quarters; `+plan` picks the station plan with the best return;
-* `expert`: the best known play for the mission and its length, with one or two habits drawn by
-  chance. `expert+` has none, `expert+3+7` has these two (the names are `HABITS` in `balance.py`);
+* `expert`: the best known play for the mission and its length (for points in Mars Rescue with
+  `shuttles=1`), with one or two habits drawn by chance. `expert+` has none, `expert+3+7` has these
+  two (the names are `HABITS` in `balance.py`);
 * `expert:KEY=VALUE,...`: that player with a changed policy, e.g. `expert:spend=.5,borrow=0`
   (also after `expert+...`);
 * `empty`, `passive` (does nothing), or `investor` (the simulated player as it is);
@@ -150,7 +152,7 @@ Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `reba
 | `open=9+17` | modules to buy first, by number |
 | `unlock=20,from=4` | researches the technology of module 20 early, from quarter 4 on |
 | `ban=22`, `only=26+25`, `bias.17=1.3` | never buys it, buys nothing else, values it 1.3 times |
-| `spend=0.5` | from quarter 2 on uses this share of its cash and leaves the rest in savings until the next quarter (1) |
+| `spend=0.5` | from quarter 2 on (3 with Shuttles) uses this share of its cash and leaves the rest in savings until the next quarter (1) |
 | `borrow=0`, `bank=0`, `labs=0`, `ads=1`, `hospital=1` | no loans, no savings account, no Science Labs for the research, advertises, uses Hospital modules |
 | `pricing=fair`, `trend=0` | takes the fair charge, ignores the trend of the demand |
 | `random=1` | buys a random useful module |
@@ -158,6 +160,7 @@ Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `reba
 | `cash=100` | begins with so many mcr more |
 | `forget=1` | is built again from the state each quarter, with three numbers and the count of its opening purchases kept (2 = with that count only) |
 | `share=0.5` | at least this share of the modules is always in research |
+| `ahead=1` | with Shuttles: loads the flights of so many coming quarters, 1 to 3 (3) |
 | `goal=mission` | works towards the stations that win the mission, or those you list by class code and place: `goal=9+20@2.3` is a Dry Dock and an Ore Mine at the Moon. With it: `grow=6` quarters of growth first, `margin=1.25` times the levels it needs, `horizon`, `slack` |
 | `stations=5`, `space=1`, `patience=1` | most stations, weight of cells against money, trust in future income |
 
@@ -173,7 +176,7 @@ finds a better one, put it there.
 python3 balance.py build && build/balance/eos-balance-sim verify
 ```
 
-`verify` plays 75 games in the simulator and sends every move to the game's own `Controller`. After
+`verify` plays 90 games in the simulator and sends every move to the game's own `Controller`. After
 each quarter both must have the same saved state. If it prints FAIL, the simulator (`Sim.cpp`) no
 longer plays the port's rules and its results mean nothing until it is corrected.
 
@@ -182,17 +185,23 @@ test: its games must give the same checksum as before. The file says how.
 
 ## Shuttles
 
-With `shuttles=1` a module is loaded onto a flight a quarter before it is placed. The simulated
-person first places what it loaded last quarter, then takes its turn without buying any module, and
-at the end loads what a rehearsal of the next turn on a copy of the game would buy
-(`playShuttleTurn` in `Sim.cpp`). Two limits:
+With `shuttles=1` a module is loaded onto a flight a quarter or more before it is placed. The
+simulated player plans its loads by playing ahead (`Strategist::loadShuttles`): it plays its next turn
+on a copy of the game, where it can buy only what the flights of that quarter have room for, and loads
+what that copy bought; then the turns two and three quarters ahead, while it has money left. A turn
+begins with placing what has arrived. The places are found again then, because a saved game holds what
+was loaded but not what for.
 
-* A module that finds no flight, or no place when it arrives, is lost, as in the game.
-* In the missions with a goal it is a weak player: with Shuttles it seldom or never completes the
-  stations away from Low Earth (Mars Rescue and Space Colony). Do not read difficulty from those.
+* A module that finds no place when it arrives is lost, as in the game. The Expert loses about 1 in 200,
+  and 1 in 80 where freighters carry them on (Space Colony).
+* Whoever loads first gets the room, so measure one player against three in all four seats.
+* The goals take longer with Shuttles: with three `computer:hard`, Dry Dock 17 quarters instead of 12,
+  Lunar Base 29 instead of 17, Space Colony 52 instead of 32. In Mars Rescue nobody reaches the goal
+  in 16 quarters.
 
-In a Rebalanced game, the default, the computer players of the game obey the rule too; with
-`rebalanced=0` they ignore it, as in the original.
+In a Rebalanced game, the default, all computer players of the game obey the rule. With `rebalanced=0`
+Easy, Normal and Hard ignore it in their own turns, as in the original; the Expert, and whoever plays as
+it does, obeys it there too.
 
 ## Files
 

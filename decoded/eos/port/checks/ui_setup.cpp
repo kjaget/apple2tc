@@ -348,12 +348,13 @@ void check_player_rows() {
   EOS_REQUIRE(setupStartable(r.ui.setup));
 }
 
-// An Expert computer (P14 T9): the notes about the mission's goal and about Shuttles, and the
-// level reaches the game.
+// An Expert computer (P14 T9, T10): the note about the mission's goal, which with Shuttles on is
+// another one for Mars Rescue only, and the level reaches the game.
 void check_expert_notes() {
+  constexpr std::size_t kMarsRescue = 3;
   const std::string towards = "Normal, Hard and Expert computers work towards this mission's goal.";
-  const std::string noComputer = "Computers do not work towards this mission's goal.";
-  const std::string asHard = "With Shuttles on, Expert plays as Hard.";
+  const std::string notThere =
+      "With Shuttles on, computers do not work towards this mission's goal.";
   Rig r;
   openNewGame(r.ui);
   r.frame();
@@ -364,9 +365,11 @@ void check_expert_notes() {
     for (int i = 0; i < 2; ++i) {
       r.frame(); // the notes are above the box
       const bool shuttles = r.ui.setup.shuttles;
-      EOS_REQUIRE(r.gui.drawn(towards) == (goal && !shuttles));
-      EOS_REQUIRE(r.gui.drawn(noComputer) == (goal && shuttles));
-      EOS_REQUIRE(r.gui.drawn(asHard) == shuttles);
+      const bool out = shuttles && mission == kMarsRescue;
+      EOS_REQUIRE(r.gui.drawn(towards) == (goal && !out));
+      EOS_REQUIRE(r.gui.drawn(notThere) == out);
+      EOS_REQUIRE(!r.gui.drawn("Computers do not work towards this mission's goal."));
+      EOS_REQUIRE(!r.gui.drawn("With Shuttles on, Expert plays as Hard."));
       EOS_REQUIRE(!r.gui.drawn("Without a time limit, Normal and Hard play as Easy."));
       EOS_REQUIRE(r.click("Shuttles"));
       EOS_REQUIRE(r.ui.setup.shuttles != shuttles);

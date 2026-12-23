@@ -36,12 +36,6 @@ double value(const model::Megacredits &money) {
   return static_cast<double>(money.ticks());
 }
 
-// What `cell` of a station holds an active Propulsion Unit.
-bool hasDrive(const model::Station &station) {
-  return std::find(station.module_cells.begin(), station.module_cells.end(), kPropulsionUnit) !=
-      station.module_cells.end();
-}
-
 bool links(const model::Technology &technology, std::size_t module) {
   return std::find(technology.modules.begin(), technology.modules.end(), module) !=
       technology.modules.end();
@@ -144,13 +138,23 @@ void Strategist::observe(const state::GameState &state, unsigned quarter) {
   }
 }
 
-// The cargo each target still lacks beyond what is aboard a freighter.
+// The cargo each target still lacks beyond what is aboard a freighter and, with `loaded`, on the
+// shuttles of later quarters.
 std::vector<std::array<int, kModules>> Strategist::missingCargo(
-    const state::GameState &state) const {
+    const state::GameState &state,
+    bool loaded) const {
   std::array<int, kModules> aboard{};
   for (const auto &site : sites_) {
     for (const auto &step : site.cargo)
       ++aboard[step.module];
+  }
+  for (const auto &flight : state.vehicles) {
+    if (!loaded || !state.play.shuttles || flight.launch_quarter <= state.quarter)
+      continue;
+    for (std::size_t i = 0; i < flight.cargo.size(); ++i) {
+      if (flight.cargo_owner[i] == player_ && flight.cargo[i] < kModules)
+        ++aboard[flight.cargo[i]];
+    }
   }
   std::vector<std::array<int, kModules>> missing(targets_.size());
   for (std::size_t i = 0; i < targets_.size(); ++i) {
@@ -441,16 +445,16 @@ void Strategist::unloadCargo(Board &board) {
           site.cargo.begin(), site.cargo.end(), [&](const auto &step) { return step.module == m; });
       if (first == site.cargo.end() || board.unload(player_, site.station, first->spot.cell) == 0)
         continue;
-      const auto &definition = state.module_definitions[m];
+      const auto units = supplyOf(state, m, true);
       const auto gone =
           std::stable_partition(site.cargo.begin(), site.cargo.end(), [&](const auto &step) {
             return station.module_cells[step.spot.cell] == step.module;
           });
       for (auto step = gone; step != site.cargo.end(); ++step) {
         site.layout.remove(shapes_, step->module, step->spot);
-        site.spare.life -= std::min<int>(definition.life, 0);
-        site.spare.gym -= std::min<int>(definition.galley_gym, 0);
-        site.spare.power -= std::min<int>(definition.power, 0);
+        site.spare.life -= units.life;
+        site.spare.gym -= units.gym;
+        site.spare.power -= units.power;
       }
       site.cargo.erase(gone, site.cargo.end());
       site.full.fill(false);
@@ -458,15 +462,16 @@ void Strategist::unloadCargo(Board &board) {
     if (!site.cargo.empty())
       continue;
     site.bound.reset();
-    const auto missing = missingCargo(state);
+    const auto missing = missingCargo(state, false);
     bool more = false;
     for (std::size_t i = 0; i < targets_.size(); ++i)
       more = more || (!(targets_[i].project.place == Place{}) && total(missing[i]) > 0);
     if (placeOf(station) == Place{} || !more || !board.launch(player_, site.station, Place{}))
       (void)board.setCargoliner(player_, site.station, false);
-    // One freighter stays free for the cargo that is still to come.
+    // One freighter stays free for the cargo that is still to come, with Shuttles all of them.
     if (more && placeOf(station) == Place{} &&
-        std::none_of(sites_.begin(), sites_.end(), [](const auto &other) { return other.bound; }))
+        (board.shuttles() ||
+         std::none_of(sites_.begin(), sites_.end(), [](const auto &other) { return other.bound; })))
       site.bound = Place{};
   }
 }
@@ -567,6 +572,105 @@ void Strategist::loadCargo(Board &board) {
     ship->bound = project.place;
     if (board.setCargoliner(player_, ship->station, true))
       (void)board.launch(player_, ship->station, project.place);
+  }
+}
+
+Place Strategist::placeFor(std::size_t module) const {
+  for (const auto &target : targets_) {
+    if (!(target.project.place == Place{}) &&
+        construction::class_accepts_module(
+            target.project.classCode, static_cast<std::uint8_t>(module)))
+      return target.project.place;
+  }
+  return {};
+}
+
+// The freighter at home that takes the module to the place: one that has cargo for it, an empty
+// one, a station of no class with much room, or on a board that loads a new station.
+Strategist::Site *Strategist::shipFor(Board &board, Place place, std::size_t module) {
+  const auto &state = board.state();
+  constexpr double kMostUsed = 60; // cells of 144; the drive and a full load take the others
+  Site *best = nullptr;
+  Site *spare = nullptr;
+  int ships = 0;
+  for (auto &site : sites_) {
+    const auto &station = state.stations[site.station];
+    const bool ship = hasDrive(station);
+    ships += ship ? 1 : 0;
+    if (!isHome(state, site) || site.full[module])
+      continue;
+    if (ship && site.bound && *site.bound == place)
+      return &site;
+    if (ship && site.cargo.empty() && best == nullptr)
+      best = &site;
+    if (!ship && !site.bound && station.station_class == kModular &&
+        static_cast<double>(site.layout.cellsUsed()) <= kMostUsed &&
+        (spare == nullptr || site.layout.cellsUsed() < spare->layout.cellsUsed()))
+      spare = &site;
+  }
+  int left = 0; // cargo for all places
+  const auto missing = missingCargo(state, false);
+  for (std::size_t i = 0; i < targets_.size(); ++i)
+    left += targets_[i].project.place == Place{} ? 0 : total(missing[i]);
+  constexpr int kMostShips = 3;
+  if (best != nullptr || ships >= std::min(1 + left / static_cast<int>(kFullLoad), kMostShips))
+    return best;
+  if (spare == nullptr && board.loading() && board.canProvide(player_, {kPropulsionUnit}))
+    spare = newSite(board, value(state.module_definitions[kPropulsionUnit].purchase_price), true);
+  if (spare == nullptr)
+    return nullptr;
+  const auto drive = bundleFor(state, *spare, kPropulsionUnit);
+  if (!drive || !build(board, *spare, *drive))
+    return nullptr;
+  spare->bound = Place{};
+  return spare;
+}
+
+// With Shuttles the cargo comes over some quarters, so a freighter gathers it: a station with a
+// Propulsion Unit, which takes nothing else. It leaves with all that its place lacks, or with a
+// good load.
+void Strategist::shipCargo(Board &board) {
+  const auto &state = board.state();
+  if (!board.technologyReached(player_, kPropulsionUnit))
+    return;
+  auto missing = missingCargo(state, board.loading());
+  for (std::size_t i = 0; i < targets_.size(); ++i) {
+    const auto &project = targets_[i].project;
+    if (targets_[i].done || project.place == Place{} || !cargoKnown(board, project))
+      continue;
+    for (std::size_t m = kFirstCargo; m <= kLastCargo; ++m) {
+      while (missing[i][m] > 0 && board.canProvide(player_, {m})) {
+        Site *ship = shipFor(board, project.place, m);
+        if (ship == nullptr)
+          break;
+        const auto bundle = bundleFor(state, *ship, m, true);
+        if (!bundle) {
+          ship->full[m] = true; // the next one
+          continue;
+        }
+        if (!build(board, *ship, *bundle))
+          break;
+        ship->cargo.push_back(bundle->steps.back());
+        ship->bound = project.place;
+        --missing[i][m];
+      }
+    }
+  }
+  board.finishBuilding(player_);
+  constexpr std::size_t kGoodLoad = 20; // modules
+  missing = missingCargo(state, false);
+  for (auto &site : sites_) {
+    if (site.cargo.empty() || !isHome(state, site))
+      continue;
+    const Place place = *site.bound;
+    int lacking = 0;
+    for (std::size_t i = 0; i < targets_.size(); ++i)
+      lacking += targets_[i].project.place == place && cargoKnown(board, targets_[i].project)
+          ? total(missing[i])
+          : 0;
+    if ((lacking == 0 || site.cargo.size() >= kGoodLoad) &&
+        board.setCargoliner(player_, site.station, true))
+      (void)board.launch(player_, site.station, place);
   }
 }
 
@@ -797,7 +901,7 @@ void Strategist::openStations(Board &board) {
   const auto worth = [&] { return value(player.cash) - value(player.loans); };
   const bool rich = worth() > 2 * rest.cost;
   double toLaunch = kNever;
-  if (rest.shipping) {
+  if (rest.shipping && !board.shuttles()) {
     toLaunch = 0;
     if (levelsMissing(state, kPropulsionUnit) > 0 || rest.levels != decltype(rest.levels){})
       toLaunch = std::max(progress_.quarters - rest.shipLead - 1, 1.0);
@@ -806,6 +910,7 @@ void Strategist::openStations(Board &board) {
     reserveShip(board, toLaunch);
   }
   const auto missing = missingCargo(state);
+  const auto ashore = missingCargo(state, false);
   const auto price = [&](std::size_t i) {
     double sum = 0;
     for (std::size_t m = kFirstCargo; m <= kLastCargo; ++m)
@@ -822,6 +927,16 @@ void Strategist::openStations(Board &board) {
   };
   const bool ore =
       coming(kOreMine) && coming(kCatcher) && coming(kMaterialsPlant) && coming(kFabricationPlant);
+  // With Shuttles a freighter brings the cargo of a station in parts.
+  const auto partAboard = [&](std::size_t i) {
+    for (std::size_t m = kFirstCargo; board.shuttles() && m <= kLastCargo; ++m) {
+      if (construction::class_accepts_module(
+              targets_[i].project.classCode, static_cast<std::uint8_t>(m)) &&
+          ashore[i][m] < state.module_definitions[m].cargo_needed)
+        return true;
+    }
+    return false;
+  };
   for (const int stage : {0, 1, 2}) {
     for (std::size_t i = 0; i < targets_.size(); ++i) {
       auto &target = targets_[i];
@@ -831,12 +946,13 @@ void Strategist::openStations(Board &board) {
       const bool away = !(target.project.place == Place{});
       const bool known = cargoKnown(board, target.project);
       if (stage == 0 && code == kDryDockClass) {
-        if (rest.shipping ? toLaunch <= 2 : known)
+        if (rest.shipping && !board.shuttles() ? toLaunch <= 2 : known)
           (void)openTarget(board, target, known ? price(i) - loanLimit : 0);
       } else if (stage == 1 && !away && known) {
         (void)openTarget(board, target, price(i) - loanLimit);
       } else if (
-          stage == 2 && away && (rich || total(missing[i]) == 0 || (code == kColony && ore))) {
+          stage == 2 && away &&
+          (rich || total(missing[i]) == 0 || partAboard(i) || (code == kColony && ore))) {
         (void)openTarget(board, target, 0); // its cargo or its ore is on the way
       }
     }
@@ -849,21 +965,15 @@ void Strategist::openStations(Board &board) {
   }
 }
 
-void Strategist::playGoalTurn(
-    Board &board,
-    Market &market,
-    Market::Counts &counts,
-    model::RandomSource &choice) {
+// The stations of the goal and their cargo.
+void Strategist::supplyGoal(Board &board) {
   const auto &state = board.state();
   const auto &player = state.players[player_];
-  const auto &modules = state.module_definitions;
-  const auto figures = game::finance::lastQuarter(state, player_);
-  const double loanLimit = policy_.borrow ? value(figures.loanLimit) : 0;
   openStations(board);
   unloadCargo(board);
-  auto missing = missingCargo(state);
+  auto missing = missingCargo(state, board.loading());
   const bool poor = value(player.cash) < 2 * outlook(board, triesOf(board)).cost;
-  if (policy_.borrow && poor)
+  if (policy_.borrow && poor && (!board.shuttles() || board.loading()))
     borrowAll(board);
   for (std::size_t i = 0; i < targets_.size(); ++i) {
     const auto &target = targets_[i];
@@ -875,10 +985,28 @@ void Strategist::playGoalTurn(
     }
   }
   observe(state, state.quarter);
-  loadCargo(board);
+  if (board.shuttles())
+    shipCargo(board);
+  else
+    loadCargo(board);
   board.finishBuilding(player_);
+}
 
-  if (state.quarter <= policy_.grow) {
+void Strategist::playGoalTurn(
+    Board &board,
+    Market &market,
+    Market::Counts &counts,
+    model::RandomSource &choice) {
+  const auto &state = board.state();
+  const auto &player = state.players[player_];
+  const auto &modules = state.module_definitions;
+  const auto figures = game::finance::lastQuarter(state, player_);
+  const double loanLimit = policy_.borrow ? value(figures.loanLimit) : 0;
+  const bool buys = !board.shuttles() || board.loading();
+  if (!board.shuttles())
+    supplyGoal(board);
+
+  if (buys && state.quarter <= policy_.grow) {
     // A module that will be needed for research keeps its price.
     const auto rest = outlook(board, triesOf(board));
     std::array<double, kModules> keep{};
@@ -899,7 +1027,7 @@ void Strategist::playGoalTurn(
   }
   const IncomeTable income(market, policy_.pricing);
   auto fleet = fleetOf(board, counts);
-  if (state.quarter > policy_.grow) {
+  if (buys && state.quarter > policy_.grow) {
     for (const auto &target : targets_) {
       if (target.done || target.project.classCode < kModular)
         continue;
@@ -919,13 +1047,19 @@ void Strategist::playGoalTurn(
   }
   assignForGoal(board, market, income, fleet);
   board.finishBuilding(player_);
-  // Loans cost more than savings bring: money that has no use soon pays them.
+  if (!board.shuttles())
+    repayForGoal(board);
+  observe(state, state.quarter);
+}
+
+// Loans cost more than savings bring: money that has no use soon pays them.
+void Strategist::repayForGoal(Board &board) {
+  const auto &player = board.state().players[player_];
   constexpr double kSoon = 5; // quarters
   if (progress_.quarters > kSoon ||
-      value(player.cash) > outlook(board, fleet.tries).cost + value(player.loans))
+      value(player.cash) > outlook(board, triesOf(board)).cost + value(player.loans))
     (void)board.bank(
         player_, BankOperation::kPayLoan, std::min(player.cash.ticks(), player.loans.ticks()));
-  observe(state, state.quarter);
 }
 
 } // namespace eos::game::opponents::expert

@@ -8,6 +8,7 @@
 
 #include "../../data/generated/records.hpp"
 #include "../../game/GameConstants.hpp"
+#include "../../game/opponents/Opponents.hpp"
 #include "../../game/queries/Texts.hpp"
 #include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
@@ -105,13 +106,11 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
     for (std::size_t slot = 0; slot < 4; ++slot)
       drawSlot(ui, slot);
     const std::size_t mission = ui.setup.mission;
-    if (mission == 1 || (mission >= 3 && mission <= 5))
+    if (game::opponents::computersSeekGoal(mission, false)) // it has a goal
       imgui::wrappedText(
-          ui.setup.shuttles
-              ? "Computers do not work towards this mission's goal."
-              : "Normal, Hard and Expert computers work towards this mission's goal.");
-    if (ui.setup.shuttles)
-      imgui::wrappedText("With Shuttles on, Expert plays as Hard.");
+          game::opponents::computersSeekGoal(mission, ui.setup.shuttles)
+              ? "Normal, Hard and Expert computers work towards this mission's goal."
+              : "With Shuttles on, computers do not work towards this mission's goal.");
     ImGui::Spacing();
     ImGui::Separator();
     imgui::heading("Mission");

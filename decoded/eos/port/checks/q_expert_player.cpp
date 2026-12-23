@@ -1,15 +1,21 @@
-// The Expert computer player (P14 T9): it plays by the game's commands and from the state alone,
-// reaches the goals of the missions, and a turn that fails is played as Hard.
+// The Expert computer player (P14 T9, with Shuttles on T10): it plays by the game's commands and
+// from the state alone, reaches the goals of the missions, and a turn that fails is played as Hard.
+// With Shuttles on it places only what they brought, and loads what it will place.
 #include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <iostream>
+#include <numeric>
+#include <vector>
 
 #include "../game/Controller.hpp"
+#include "../game/construction/Construction.hpp"
+#include "../game/events/Events.hpp"
 #include "../game/finance/LastQuarter.hpp"
 #include "../game/opponents/Opponents.hpp"
+#include "../game/settlement/Settlement.hpp"
 #include "Parallel.hpp"
 #include "Require.hpp"
 
@@ -28,8 +34,10 @@ namespace opponents = eos::game::opponents;
 
 constexpr std::size_t kSlot = 1; // the first Expert in every game here
 constexpr std::size_t kMarsRescue = 3;
+constexpr std::size_t kModules = 40;
 constexpr std::uint8_t kSpaceHospital = 8; // station classes
 constexpr std::uint8_t kDryDock = 9;
+constexpr std::uint8_t kLunarSettlement = 0x0A;
 
 class StateRandom final : public eos::model::RandomSource {
 public:
@@ -84,6 +92,14 @@ void levelTurn(GameState &state, ComputerLevel level) {
   opponents::playComputerLevel(state, kSlot, level, rng);
 }
 
+// The quarter end of a state that is not in a controller.
+void settle(GameState &state) {
+  eos::game::settlement::SettlementScratch scratch;
+  EOS_REQUIRE(
+      eos::game::settlement::SettlementService{}.settleQuarter(state, scratch, state.random).ok());
+  eos::game::events::quarterEndTopic(state, state.random);
+}
+
 std::size_t bitsOf(unsigned mask) {
   std::size_t bits = 0;
   for (; mask != 0; mask >>= 1U)
@@ -108,15 +124,52 @@ std::size_t modulesOf(const GameState &state) {
   return count;
 }
 
+using Counts = std::array<int, kModules>;
+
+int totalOf(const Counts &counts) {
+  return std::accumulate(counts.begin(), counts.end(), 0);
+}
+
+// By type: the modules on the player's grids and those delivered to its advanced stations.
+Counts builtOf(const GameState &state) {
+  Counts counts{};
+  for (const auto &station : state.stations) {
+    if (station.owner != kSlot)
+      continue;
+    for (const auto cell : station.module_cells) {
+      if (cell < kModules)
+        ++counts[cell];
+    }
+    for (std::size_t m = 27; m <= 37; ++m) {
+      if (eos::game::construction::class_accepts_module(
+              station.station_class, static_cast<std::uint8_t>(m)))
+        counts[m] += station.delivery_counters[eos::game::construction::delivery_counter(
+            static_cast<std::uint8_t>(m))];
+    }
+  }
+  return counts;
+}
+
+// The player's modules on the shuttles.
+int loadedBy(const GameState &state) {
+  int count = 0;
+  for (const auto &flight : state.vehicles) {
+    for (std::size_t i = 0; i < flight.cargo.size(); ++i)
+      count += flight.cargo_owner[i] == kSlot && flight.cargo[i] < kModules ? 1 : 0;
+  }
+  return count;
+}
+
 // An Expert gets one or two habits, drawn after everything else that New Game draws.
-void habitsAtNewGame() {
+void habitsAtNewGame(bool shuttles) {
   for (const std::size_t mission : {0, 1, 2}) {
     unsigned drawn = 0;
     for (unsigned seed = 1; seed <= 20; ++seed) {
       // Hard draws habits in a mission with a goal (P14 T12), so the game without is Easy's.
-      const auto easy = start(setupOf(mission, seed, {ComputerLevel::kEasy, ComputerLevel::kEasy}));
+      const auto easy =
+          start(setupOf(mission, seed, {ComputerLevel::kEasy, ComputerLevel::kEasy}, shuttles));
       const auto expert =
-          start(setupOf(mission, seed, {ComputerLevel::kExpert, ComputerLevel::kEasy}));
+          start(setupOf(mission, seed, {ComputerLevel::kExpert, ComputerLevel::kEasy}, shuttles));
       auto state = expert.game().state();
       for (std::size_t p = 0; p < state.players.size(); ++p) {
         EOS_REQUIRE(easy.game().state().play.experts[p].habits == 0);
@@ -141,10 +194,18 @@ void habitsAtNewGame() {
 
 // A game that is saved and loaded before every Next Quarter goes on as one that is not.
 void savedGameGoesOn() {
-  static constexpr std::array<std::size_t, 2> missions{2, kMarsRescue};
-  eos::checks::inParallel(missions.size(), [](unsigned index) {
-    const auto setup =
-        setupOf(missions[index], 5, {ComputerLevel::kExpert, ComputerLevel::kExpert});
+  struct Case {
+    std::size_t mission;
+    bool shuttles;
+  };
+  static constexpr std::array cases{
+      Case{2, false}, Case{kMarsRescue, false}, Case{2, true}, Case{1, true}};
+  eos::checks::inParallel(cases.size(), [](unsigned index) {
+    const auto setup = setupOf(
+        cases[index].mission,
+        5,
+        {ComputerLevel::kExpert, ComputerLevel::kExpert},
+        cases[index].shuttles);
     auto kept = start(setup);
     auto loaded = start(setup);
     for (int quarter = 1; quarter <= 12; ++quarter) {
@@ -162,28 +223,45 @@ void savedGameGoesOn() {
 }
 
 // Whole games: no turn fails and every state is valid. In most games of a mission with a goal
-// the Expert builds what it asks for, the Space Hospital at Mars or the Dry Dock; in most of the
-// others it has more points than Easy and Hard.
+// the Expert builds what it asks for, the Space Hospital at Mars, the Dry Dock or the Lunar
+// Settlement; in most of the others it has more points than Easy and Hard.
 void wholeGames() {
-  constexpr unsigned kGames = 20;
   struct Case {
     std::size_t mission;
     unsigned quarters;
     std::uint8_t goal; // station class, 0 for none
+    bool shuttles;
+    unsigned games;
     const char *success;
   };
   // The longest games come first, so that no thread is left alone with them at the end.
   static constexpr std::array cases{
-      Case{1, 40, kDryDock, "builds the Dry Dock"},
-      Case{kMarsRescue, 16, kSpaceHospital, "builds the Hospital"},
-      Case{2, 16, 0, "has more points than Easy and Hard"}};
+      Case{4, 40, kLunarSettlement, true, 6, "builds the Lunar Settlement"},
+      Case{1, 40, kDryDock, true, 10, "builds the Dry Dock"},
+      Case{1, 40, kDryDock, false, 20, "builds the Dry Dock"},
+      Case{kMarsRescue, 16, kSpaceHospital, false, 20, "builds the Hospital"},
+      Case{2, 16, 0, true, 20, "has more points than Easy and Hard"},
+      Case{2, 16, 0, false, 20, "has more points than Easy and Hard"}};
+  struct Job {
+    std::size_t row;
+    unsigned seed;
+  };
+  std::vector<Job> jobs;
+  for (std::size_t i = 0; i < cases.size(); ++i) {
+    for (unsigned seed = 1; seed <= cases[i].games; ++seed)
+      jobs.push_back({i, seed});
+  }
   std::array<std::atomic<unsigned>, cases.size()> reached{};
-  eos::checks::inParallel(cases.size() * kGames, [&](unsigned index) {
-    const auto &[mission, quarters, goal, success] = cases[index / kGames];
-    const unsigned seed = 1 + index % kGames;
+  eos::checks::inParallel(static_cast<unsigned>(jobs.size()), [&](unsigned index) {
+    const auto [row, seed] = jobs[index];
+    const auto &[mission, quarters, goal, shuttles, games, success] = cases[row];
     auto setup = setupOf(
-        mission, seed, {ComputerLevel::kExpert, ComputerLevel::kEasy, ComputerLevel::kHard});
-    if (goal == 0 && seed % 2 == 0) // half of them by the original's rules
+        mission,
+        seed,
+        {ComputerLevel::kExpert, ComputerLevel::kEasy, ComputerLevel::kHard},
+        shuttles);
+    // Half of them by the original's rules; with Shuttles on only an Expert waits for them there.
+    if (goal == 0 && !shuttles && seed % 2 == 0)
       setup.ownTechnologySpread = setup.rebalanced = false;
     auto controller = start(setup);
     const auto &game = controller.game();
@@ -198,19 +276,20 @@ void wholeGames() {
     };
     EOS_REQUIRE(goal != 0 || state.quarter == quarters + 1);
     if (goal != 0 ? hasStation(state, goal) : points(1) > points(2) && points(1) > points(3))
-      ++reached[index / kGames];
+      ++reached[row];
   });
   for (std::size_t i = 0; i < cases.size(); ++i) {
-    std::cout << "mission " << cases[i].mission << ": the Expert " << cases[i].success << " in "
-              << reached[i] << " of " << kGames << " games\n";
-    EOS_REQUIRE(reached[i] > kGames / 2);
+    std::cout << "mission " << cases[i].mission << (cases[i].shuttles ? ", Shuttles" : "")
+              << ": the Expert " << cases[i].success << " in " << reached[i] << " of "
+              << cases[i].games << " games\n";
+    EOS_REQUIRE(reached[i] > cases[i].games / 2);
   }
 }
 
 // It has the money that a person has: no bonus in quarter 1 and no 7 % on its cash. With
 // too little for any module and no loan to be had, it keeps exactly what it has.
-void noGifts() {
-  auto state = start(setupOf(2, 3, {ComputerLevel::kExpert})).game().state();
+void noGifts(bool shuttles) {
+  auto state = start(setupOf(2, 3, {ComputerLevel::kExpert}, shuttles)).game().state();
   auto &expert = state.players[kSlot];
   EOS_REQUIRE(state.quarter == 1);
   constexpr std::uint32_t kPoor = 40;
@@ -224,10 +303,10 @@ void noGifts() {
   levelTurn(state, ComputerLevel::kExpert);
   EOS_REQUIRE(state.play.experts[kSlot].failed_turns == 0);
   EOS_REQUIRE(expert.cash.ticks() + expert.savings.ticks() == kPoor);
-  EOS_REQUIRE(expert.loans == loans && modulesOf(state) == 0);
-  // Easy builds with its bonus.
+  EOS_REQUIRE(expert.loans == loans && modulesOf(state) == 0 && loadedBy(state) == 0);
+  // Easy builds, or loads, with its bonus.
   levelTurn(easy, ComputerLevel::kEasy);
-  EOS_REQUIRE(modulesOf(easy) != 0);
+  EOS_REQUIRE((modulesOf(easy) != 0) == !shuttles && (loadedBy(easy) != 0) == shuttles);
 }
 
 // The turn is Hard's turn of the same state, with one more failed turn noted. Returns the state
@@ -251,10 +330,10 @@ std::size_t firstStation(const GameState &state) {
 
 // A turn that cannot be played leaves nothing behind: Hard plays it from the state as it was,
 // beside the Expert's stations, and the next turn can be the Expert's again.
-void failedTurnIsHard() {
+void failedTurnIsHard(bool shuttles) {
   constexpr std::size_t kCorner = Station::kCellCount - 1;
   constexpr std::uint8_t kFiller = 0x6E; // a cell of the module whose anchor is cell 0
-  auto controller = start(setupOf(2, 4, {ComputerLevel::kExpert}));
+  auto controller = start(setupOf(2, 4, {ComputerLevel::kExpert}, shuttles));
   const auto fresh = controller.game().state();
   for (int quarter = 1; quarter <= 3; ++quarter)
     EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
@@ -272,7 +351,10 @@ void failedTurnIsHard() {
   // Without the damage it plays on.
   state.stations[first].module_cells[kCorner] = Station::kEmptyCell;
   for (int turn = 0; turn < 4; ++turn) {
-    ++state.quarter;
+    if (shuttles)
+      settle(state); // for what the shuttles bring
+    else
+      ++state.quarter;
     levelTurn(state, ComputerLevel::kExpert);
     EOS_REQUIRE(state.play.experts[kSlot].failed_turns == 1);
     EOS_REQUIRE(eos::state::validate(state) == eos::state::StateError::kNone);
@@ -290,29 +372,98 @@ void failedTurnIsHard() {
   (void)failingTurn(failingTurn(planned));
 }
 
-// With Shuttles on it plays as Hard, until it plans its loads (P14 T10).
-void shuttlesAreHard() {
-  auto controller = start(setupOf(2, 6, {ComputerLevel::kExpert}, true));
-  for (int quarter = 1; quarter <= 6; ++quarter) {
-    auto expert = controller.game().state();
-    auto hard = expert;
-    levelTurn(expert, ComputerLevel::kExpert);
-    levelTurn(hard, ComputerLevel::kHard);
-    EOS_REQUIRE(blobOf(expert) == blobOf(hard));
-    EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+// With Shuttles on it does not play as Hard but by the rule for a person: in every turn it places
+// and delivers only what the shuttles brought this quarter, nothing in quarter 1, and it loads for
+// the next quarters. Of what they bring it leaves hardly anything, which would be lost.
+void placesWhatShuttlesBring() {
+  struct Case {
+    std::size_t mission;
+    unsigned quarters;
+    bool rebalanced;
+  };
+  static constexpr std::array cases{
+      Case{4, 26, true},
+      Case{1, 16, true},
+      Case{2, 16, true},
+      Case{2, 16, false},
+      Case{0, 8, true}};
+  constexpr unsigned kGames = 2;
+  std::array<std::atomic<int>, cases.size()> brought{};
+  std::array<std::atomic<int>, cases.size()> lost{};
+  eos::checks::inParallel(cases.size() * kGames, [&](unsigned index) {
+    const auto &[mission, quarters, rebalanced] = cases[index / kGames];
+    auto setup =
+        setupOf(mission, 21 + index % kGames, {ComputerLevel::kExpert, ComputerLevel::kHard}, true);
+    setup.rebalanced = rebalanced;
+    auto controller = start(setup);
+    const auto &game = controller.game();
+    while (game.phase() == eos::game::Phase::kPlayerTurn && game.state().quarter <= quarters) {
+      const auto before = game.state();
+      auto state = before;
+      levelTurn(state, ComputerLevel::kExpert);
+      EOS_REQUIRE(state.play.experts[kSlot].failed_turns == 0);
+      const auto was = builtOf(before);
+      const auto is = builtOf(state);
+      for (std::size_t m = 0; m < kModules; ++m) {
+        const int ready = before.players[kSlot].ready_stock[m];
+        const int left = state.players[kSlot].ready_stock[m];
+        EOS_REQUIRE(is[m] - was[m] == ready - left);
+        brought[index / kGames] += ready;
+        lost[index / kGames] += left;
+      }
+      if (before.quarter == 1)
+        EOS_REQUIRE(totalOf(is) == 0 && loadedBy(state) > 0);
+      if (before.quarter == 2) // the station's first modules
+        EOS_REQUIRE(is[0] == 1 && is[1] == 1);
+      EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+    }
+  });
+  for (std::size_t i = 0; i < cases.size(); ++i) {
+    std::cout << "mission " << cases[i].mission << ", Shuttles"
+              << (cases[i].rebalanced ? "" : ", not Rebalanced") << ": they brought the Expert "
+              << brought[i] << " modules in " << kGames << " games, it lost " << lost[i] << "\n";
+    EOS_REQUIRE(brought[i] > 0 && lost[i] * 50 <= brought[i]);
   }
-  EOS_REQUIRE(controller.game().state().play.experts[kSlot].failed_turns == 0);
+}
+
+// With Shuttles on nobody reaches the goal of Mars Rescue in time, so it plays there for points, as
+// in a mission without a goal: the same turns, and more points than Hard at the end.
+void marsRescueForPoints() {
+  constexpr unsigned kGames = 4;
+  eos::checks::inParallel(kGames, [](unsigned index) {
+    auto controller = start(
+        setupOf(kMarsRescue, 1 + index, {ComputerLevel::kExpert, ComputerLevel::kHard}, true));
+    const auto &game = controller.game();
+    EOS_REQUIRE(game.state().play.experts[kSlot].habits != 0);
+    while (game.phase() == eos::game::Phase::kPlayerTurn) {
+      auto state = game.state();
+      auto points = state;
+      points.play.mission = 2;
+      levelTurn(state, ComputerLevel::kExpert);
+      levelTurn(points, ComputerLevel::kExpert);
+      points.play.mission = kMarsRescue;
+      EOS_REQUIRE(state.play.experts[kSlot].failed_turns == 0);
+      EOS_REQUIRE(blobOf(state) == blobOf(points));
+      EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+    }
+    const auto &players = game.state().players;
+    EOS_REQUIRE(players[kSlot].tech_points > players[kSlot + 1].tech_points);
+    EOS_REQUIRE(!hasStation(game.state(), kSpaceHospital));
+  });
 }
 
 } // namespace
 
 int main() {
-  habitsAtNewGame();
+  for (const bool shuttles : {false, true}) {
+    habitsAtNewGame(shuttles);
+    noGifts(shuttles);
+    failedTurnIsHard(shuttles);
+  }
   savedGameGoesOn();
-  noGifts();
-  failedTurnIsHard();
-  shuttlesAreHard();
+  placesWhatShuttlesBring();
+  marsRescueForPoints();
   wholeGames();
-  std::cout << "q_expert_player: 6 cases passed\n";
+  std::cout << "q_expert_player: 7 cases passed\n";
   return 0;
 }
