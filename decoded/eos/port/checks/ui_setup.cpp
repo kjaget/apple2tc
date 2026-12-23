@@ -348,8 +348,8 @@ void check_player_rows() {
   EOS_REQUIRE(setupStartable(r.ui.setup));
 }
 
-// An Expert computer (P14 T9, T10): the note about the mission's goal, which with Shuttles on is
-// another one for Mars Rescue only, and the level reaches the game.
+// An Expert computer (P14 T9, T10): the note about the mission's goal, which is another one for
+// Mars Rescue only, with Shuttles and Rebalanced both ticked, and the level reaches the game.
 void check_expert_notes() {
   constexpr std::size_t kMarsRescue = 3;
   const std::string towards = "Normal, Hard and Expert computers work towards this mission's goal.";
@@ -362,17 +362,20 @@ void check_expert_notes() {
     const bool goal = mission == 1 || (mission >= 3 && mission <= 5);
     EOS_REQUIRE(r.click(std::string(eos::data::kGameStates[mission].mission.name_text)));
     EOS_REQUIRE(r.ui.setup.mission == mission);
-    for (int i = 0; i < 2; ++i) {
+    // Each box alone, both and neither: one box changes per step, and four steps end as begun.
+    for (int i = 0; i < 4; ++i) {
       r.frame(); // the notes are above the box
       const bool shuttles = r.ui.setup.shuttles;
-      const bool out = shuttles && mission == kMarsRescue;
+      const bool rebalanced = r.ui.setup.rebalanced;
+      const bool out = shuttles && rebalanced && mission == kMarsRescue;
       EOS_REQUIRE(r.gui.drawn(towards) == (goal && !out));
       EOS_REQUIRE(r.gui.drawn(notThere) == out);
       EOS_REQUIRE(!r.gui.drawn("Computers do not work towards this mission's goal."));
       EOS_REQUIRE(!r.gui.drawn("With Shuttles on, Expert plays as Hard."));
       EOS_REQUIRE(!r.gui.drawn("Without a time limit, Normal and Hard play as Easy."));
-      EOS_REQUIRE(r.click("Shuttles"));
-      EOS_REQUIRE(r.ui.setup.shuttles != shuttles);
+      EOS_REQUIRE(
+          r.click(i % 2 == 0 ? "Shuttles" : "Rebalanced modules and Mars Rescue in 16 quarters"));
+      EOS_REQUIRE(r.ui.setup.shuttles != shuttles || r.ui.setup.rebalanced != rebalanced);
     }
   }
   EOS_REQUIRE(r.click("Computer##type2"));

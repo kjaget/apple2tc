@@ -133,8 +133,8 @@ Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `reba
 * `computer:easy`, `computer:normal`, `computer:hard`, `computer:expert`: the game's levels. `computer` (the default
   of `p1` to `p3`) is Easy. With `quarters=` the levels take it as the time limit.
   In the missions with a goal Normal and Hard play as the Expert does, with half of their money,
-  Normal without loans. In Mars Rescue with `shuttles=1`, where nobody reaches the goal in time,
-  all play as in a mission without one;
+  Normal without loans. In Mars Rescue with `shuttles=1` in a Rebalanced game, where nobody
+  reaches the goal in time, all play as in a mission without one;
 * an improved computer, for trials: `computer+loans+last=5` takes every loan and researches only
   in the last 5 quarters; `+plan` picks the station plan with the best return;
 * `expert`: the best known play for the mission and its length (for points in Mars Rescue with
@@ -200,8 +200,8 @@ was loaded but not what for.
   in 16 quarters.
 
 In a Rebalanced game, the default, all computer players of the game obey the rule. With `rebalanced=0`
-Easy, Normal and Hard ignore it in their own turns, as in the original; the Expert, and whoever plays as
-it does, obeys it there too.
+they all ignore it and build at once, as the original's do; the Expert, and whoever plays as it does, takes
+the turn of the same game with `shuttles=0`. The simulated persons (`expert`, a policy) obey it in both.
 
 ## Files
 

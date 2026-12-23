@@ -44,7 +44,8 @@ enum class ComputerLevel : std::uint8_t {
 };
 
 // Whether Normal, Hard and Expert computers work towards the goal of the mission: it has one
-// (expert::missionGoal), and they can reach it in time. With Shuttles on they cannot reach that of
+// (expert::missionGoal), and they can reach it in time. `shuttles` says whether they play by the
+// shuttle rule (a Rebalanced game with Shuttles on); by it they cannot reach that of
 // Mars Rescue: it takes three Experts about 30 quarters, and the mission has 16 (balance tool,
 // 2026-12-23: in none of 100 games at any level, in the other missions in 99 or 100).
 [[nodiscard]] bool computersSeekGoal(std::size_t mission, bool shuttles);
@@ -64,15 +65,16 @@ void startExperts(eos::state::GameState &state, eos::model::RandomSource &rng);
 // quarter-one bonus, no 7 % on its cash and no draw from `rng`, towards the mission's goal where
 // computersSeekGoal, else for points, up to the time limit or, without one, for 100 quarters. It
 // knows the others' modules and charges of the last quarter end. It plays from the state alone, so
-// a loaded game goes on in the same way. With Shuttles on, Rebalanced or not, it looks at the
+// a loaded game goes on in the same way. In a Rebalanced game with Shuttles on it looks at the
 // schedule as a person does (the flights that adds are drawn from state.random), places what they
-// brought and loads for the coming quarters. A turn that fails is played as Hard and counted
+// brought and loads for the coming quarters; in any other game with Shuttles on its turn is that of
+// the game with Shuttles off. A turn that fails is played as Hard and counted
 // (ExpertMemory::failed_turns).
 //
 // Where computersSeekGoal, Normal and Hard play as Expert does, with its habits and memory, but
-// from quarter 2 on, or 3 with Shuttles, with half of their cash, the rest staying in savings
-// (expert::Policy::spend), and Normal without loans. A turn that fails is played as the level's
-// turn above and counted in the same way.
+// from quarter 2 on, or 3 where the shuttle rule binds, with half of their cash, the rest staying
+// in savings (expert::Policy::spend), and Normal without loans. A turn that fails is played as the
+// level's turn above and counted in the same way.
 void playComputerLevel(
     eos::state::GameState &state,
     std::size_t player,

@@ -385,7 +385,15 @@ void remember(ExpertMemory &saved, const expert::Strategist::Memory &memory) {
 // Hard where computers work towards the mission's goal.
 bool playsAsExpert(const eos::state::GameState &state, ComputerLevel level) {
   return level == ComputerLevel::kExpert ||
-      (level != ComputerLevel::kEasy && computersSeekGoal(state.play.mission, state.play.shuttles));
+      (level != ComputerLevel::kEasy && computersSeekGoal(state.play.mission, usesShuttles(state)));
+}
+
+// The game as a computer that takes the Expert's turn plays it: where it does not play by the
+// shuttle rule, it is the game with Shuttles off.
+eos::state::GameState asPlayed(const eos::state::GameState &state) {
+  auto seen = state;
+  seen.play.shuttles = usesShuttles(state);
+  return seen;
 }
 
 // Normal and Hard, where they play as an Expert does: the share of their cash for one quarter.
@@ -394,12 +402,13 @@ constexpr double kLevelSpend = 0.5;
 // The turn of an Expert, and of Normal and Hard in a mission with a goal. The strategist plans it
 // on a copy of the state, where its board notes the commands; then the game's own commands play it
 // on a copy of the game in which the player is on turn. So the game decides what an Expert may do,
-// as it does for a person. Throws, with `state` as it was, when the plan fails or the game refuses
-// a part of it.
+// as it does for a person. Both copies are of the game asPlayed. Throws, with `state` as it was,
+// when the plan fails or the game refuses a part of it.
 void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel level) {
   const auto &saved = state.play.experts[player];
   const auto last = lastQuarterFor(state);
-  auto plan = state;
+  const auto seen = asPlayed(state);
+  auto plan = seen;
   expert::Rules rules;
   rules.together = 2; // the others' figures are those of the last quarter end
   std::vector<Command> commands;
@@ -419,13 +428,14 @@ void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel 
   strategist.playTurn(board, last, none);
 
   Controller controller;
-  controller.game() = Game::turnOf(player, state);
+  controller.game() = Game::turnOf(player, seen);
   for (const auto &command : commands) {
     const auto done = controller.process(command);
     if (!done)
       throw std::runtime_error("the game refused a command of an expert computer: " + done.reason);
   }
   auto after = controller.game().state();
+  after.play.shuttles = state.play.shuttles;
   after.play.kinds[player] = state.play.kinds[player];
   after.players[player].type = state.players[player].type;
   remember(after.play.experts[player], strategist.memory());
@@ -507,7 +517,7 @@ void startExperts(eos::state::GameState &state, eos::model::RandomSource &rng) {
     // A person and an empty slot have level Easy.
     if (!playsAsExpert(state, static_cast<ComputerLevel>(state.play.levels[p])))
       continue;
-    for (const auto habit : expert::drawHabits(state, lastQuarterFor(state), rng))
+    for (const auto habit : expert::drawHabits(asPlayed(state), lastQuarterFor(state), rng))
       memory.habits =
           static_cast<std::uint16_t>(memory.habits | 1U << static_cast<unsigned>(habit));
   }

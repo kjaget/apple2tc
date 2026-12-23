@@ -108,7 +108,7 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
     const std::size_t mission = ui.setup.mission;
     if (game::opponents::computersSeekGoal(mission, false)) // it has a goal
       imgui::wrappedText(
-          game::opponents::computersSeekGoal(mission, ui.setup.shuttles)
+          game::opponents::computersSeekGoal(mission, ui.setup.rebalanced && ui.setup.shuttles)
               ? "Normal, Hard and Expert computers work towards this mission's goal."
               : "With Shuttles on, computers do not work towards this mission's goal.");
     ImGui::Spacing();

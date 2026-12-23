@@ -1,6 +1,7 @@
 // The Expert computer player (P14 T9, with Shuttles on T10): it plays by the game's commands and
 // from the state alone, reaches the goals of the missions, and a turn that fails is played as Hard.
-// With Shuttles on it places only what they brought, and loads what it will place.
+// By the shuttle rule it places only what the shuttles brought, and loads what it will place; in a
+// game with Shuttles on that is not Rebalanced it ignores them.
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -260,8 +261,8 @@ void wholeGames() {
         seed,
         {ComputerLevel::kExpert, ComputerLevel::kEasy, ComputerLevel::kHard},
         shuttles);
-    // Half of them by the original's rules; with Shuttles on only an Expert waits for them there.
-    if (goal == 0 && !shuttles && seed % 2 == 0)
+    // Half of them by the original's rules; with Shuttles on nobody waits for them there.
+    if (goal == 0 && seed % 2 == 0)
       setup.ownTechnologySpread = setup.rebalanced = false;
     auto controller = start(setup);
     const auto &game = controller.game();
@@ -372,30 +373,23 @@ void failedTurnIsHard(bool shuttles) {
   (void)failingTurn(failingTurn(planned));
 }
 
-// With Shuttles on it does not play as Hard but by the rule for a person: in every turn it places
-// and delivers only what the shuttles brought this quarter, nothing in quarter 1, and it loads for
-// the next quarters. Of what they bring it leaves hardly anything, which would be lost.
+// In a Rebalanced game with Shuttles on it does not play as Hard but by the rule for a person: in
+// every turn it places and delivers only what the shuttles brought this quarter, nothing in quarter
+// 1, and it loads for the next quarters. Of what they bring it leaves hardly anything, which would
+// be lost.
 void placesWhatShuttlesBring() {
   struct Case {
     std::size_t mission;
     unsigned quarters;
-    bool rebalanced;
   };
-  static constexpr std::array cases{
-      Case{4, 26, true},
-      Case{1, 16, true},
-      Case{2, 16, true},
-      Case{2, 16, false},
-      Case{0, 8, true}};
+  static constexpr std::array cases{Case{4, 26}, Case{1, 16}, Case{2, 16}, Case{0, 8}};
   constexpr unsigned kGames = 2;
   std::array<std::atomic<int>, cases.size()> brought{};
   std::array<std::atomic<int>, cases.size()> lost{};
   eos::checks::inParallel(cases.size() * kGames, [&](unsigned index) {
-    const auto &[mission, quarters, rebalanced] = cases[index / kGames];
-    auto setup =
-        setupOf(mission, 21 + index % kGames, {ComputerLevel::kExpert, ComputerLevel::kHard}, true);
-    setup.rebalanced = rebalanced;
-    auto controller = start(setup);
+    const auto &[mission, quarters] = cases[index / kGames];
+    auto controller = start(setupOf(
+        mission, 21 + index % kGames, {ComputerLevel::kExpert, ComputerLevel::kHard}, true));
     const auto &game = controller.game();
     while (game.phase() == eos::game::Phase::kPlayerTurn && game.state().quarter <= quarters) {
       const auto before = game.state();
@@ -419,15 +413,72 @@ void placesWhatShuttlesBring() {
     }
   });
   for (std::size_t i = 0; i < cases.size(); ++i) {
-    std::cout << "mission " << cases[i].mission << ", Shuttles"
-              << (cases[i].rebalanced ? "" : ", not Rebalanced") << ": they brought the Expert "
+    std::cout << "mission " << cases[i].mission << ", Shuttles: they brought the Expert "
               << brought[i] << " modules in " << kGames << " games, it lost " << lost[i] << "\n";
     EOS_REQUIRE(brought[i] > 0 && lost[i] * 50 <= brought[i]);
   }
 }
 
-// With Shuttles on nobody reaches the goal of Mars Rescue in time, so it plays there for points, as
-// in a mission without a goal: the same turns, and more points than Hard at the end.
+// In a game with Shuttles on that is not Rebalanced a computer that takes the Expert's turn ignores
+// them (D2): New Game draws the habits of the game with Shuttles off, and every turn gives the
+// state of the same turn with the flag off, but for the flag. A saved and loaded game goes on the
+// same.
+void ignoresShuttlesUnlessRebalanced() {
+  struct Case {
+    std::size_t mission;
+    ComputerLevel level;
+  };
+  static constexpr std::array cases{
+      Case{2, ComputerLevel::kExpert},
+      Case{kMarsRescue, ComputerLevel::kExpert},
+      Case{1, ComputerLevel::kNormal},
+      Case{1, ComputerLevel::kHard},
+      Case{kMarsRescue, ComputerLevel::kNormal},
+      Case{kMarsRescue, ComputerLevel::kHard}};
+  constexpr unsigned kGames = 2;
+  eos::checks::inParallel(cases.size() * kGames, [](unsigned index) {
+    const auto [mission, level] = cases[index / kGames];
+    auto setup = setupOf(mission, 31 + index % kGames, {level, ComputerLevel::kHard}, true);
+    setup.rebalanced = false;
+    auto kept = start(setup);
+    auto loaded = start(setup);
+    setup.shuttles = false;
+    const auto without = start(setup);
+    const auto &game = kept.game();
+    for (std::size_t p = 0; p < game.state().play.experts.size(); ++p)
+      EOS_REQUIRE(
+          game.state().play.experts[p].habits == without.game().state().play.experts[p].habits);
+    EOS_REQUIRE(game.state().play.experts[kSlot].habits != 0);
+    int quarters = 0;
+    while (game.phase() == eos::game::Phase::kPlayerTurn && game.state().quarter <= 40) {
+      auto state = game.state();
+      auto off = state;
+      off.play.shuttles = false;
+      levelTurn(state, level);
+      levelTurn(off, level);
+      off.play.shuttles = true;
+      EOS_REQUIRE(state.play.shuttles);
+      EOS_REQUIRE(blobOf(state) == blobOf(off));
+      EOS_REQUIRE(loadedBy(state) == 0);
+      EOS_REQUIRE(state.play.experts[kSlot].failed_turns == 0);
+
+      Controller fresh;
+      EOS_REQUIRE(static_cast<bool>(fresh.load(loaded.save().blob)));
+      EOS_REQUIRE(fresh.process(Command{NextQuarter{}}));
+      loaded = fresh;
+      EOS_REQUIRE(kept.process(Command{NextQuarter{}}));
+      EOS_REQUIRE(kept.save().blob == loaded.save().blob);
+      EOS_REQUIRE(loadedBy(game.state()) == 0);
+      EOS_REQUIRE(game.state().play.experts[kSlot].failed_turns == 0);
+      ++quarters;
+    }
+    EOS_REQUIRE(quarters >= 8);
+  });
+}
+
+// In a Rebalanced game with Shuttles on nobody reaches the goal of Mars Rescue in time, so it plays
+// there for points, as in a mission without a goal: the same turns, and more points than Hard at
+// the end.
 void marsRescueForPoints() {
   constexpr unsigned kGames = 4;
   eos::checks::inParallel(kGames, [](unsigned index) {
@@ -462,8 +513,9 @@ int main() {
   }
   savedGameGoesOn();
   placesWhatShuttlesBring();
+  ignoresShuttlesUnlessRebalanced();
   marsRescueForPoints();
   wholeGames();
-  std::cout << "q_expert_player: 7 cases passed\n";
+  std::cout << "q_expert_player: 8 cases passed\n";
   return 0;
 }

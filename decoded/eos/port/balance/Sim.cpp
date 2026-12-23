@@ -92,7 +92,8 @@ void withLimit(
   // Whoever plays as an Expert plans without a time limit as in the game.
   const bool asExpert = level == game::opponents::ComputerLevel::kExpert ||
       (level != game::opponents::ComputerLevel::kEasy &&
-       game::opponents::computersSeekGoal(state.play.mission, state.play.shuttles));
+       game::opponents::computersSeekGoal(
+           state.play.mission, state.play.rebalanced && state.play.shuttles));
   if (quarters != 0 && (limit != 0 || !asExpert))
     state.mission.quarter_limit = static_cast<std::uint8_t>(quarters);
   play();
