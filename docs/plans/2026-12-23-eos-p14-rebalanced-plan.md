@@ -688,13 +688,13 @@ Decisions the plan makes; the user may change them before a wave starts:
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 5.
+Updated 2026-12-23, after T10 and T10b (wave 6).
 
 Waves: wave 1 (T1, T2, T3) merged at 6d6a752; wave 2 (T4, T5, T6) at 106c710, follow-up 91a8ffe; wave 3 (T7, T8) at da201b4, follow-ups fadba3b and
 e22b41f; wave 4 (T7b, T9) at 22b4d1c, follow-up c2e8d16, a9a9d21 (the Expert's check on several threads); wave 5 (T12) at 62efc92, follow-up 3b3e6d7 (a
 comment). The suite ended in Success! each time (last at 3b3e6d7), with 8 checks passed, the replay line unchanged and `eos-modern` built.
-Next: wave 6, T10 alone: `ram.sh` (30 or more), then `launch.sh 10`; its facts have what T12 changed. When it is merged and the gate is right, wave 7,
-T11 (add T10's numbers and playtest lines to `facts/t11.extra.md`), then one suite for both. No open question.
+Wave 6 (T10, T10b) is merged at 08d5e2d, its gate is right; its suite runs together with wave 7's.
+Next: wave 7, T11 (`launch.sh 11`, facts written), merge, `suite.sh wave7`, then check section 5 and close. No open question.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -710,7 +710,9 @@ T11 (add T10's numbers and playtest lines to `facts/t11.extra.md`), then one sui
 | T8 | merged | da201b4 | keys `rebalanced=` (1), `shuttles=` (0), players `computer:easy`, `:normal`, `:hard`; `Strategist::setCargo`; `playShuttleTurn` in `balance/Sim.cpp`; Mars Rescue policy in `GOALS` (77.7 % against 76.6 %) |
 | T9 | merged | 22b4d1c, c2e8d16 | `kExpert`, `playExpert`, `startExperts`, `Game::turnOf`, `GameState::ExpertMemory` (3.5); new check `q_expert_player` (27 s in Debug); `computer:expert` in the tool, `withLimit` in `balance/Sim.cpp` |
 | T12 | merged | 62efc92, 3b3e6d7 | `playsAsExpert`, `playExpert(state, player, level)`, `Policy::spend` (key `spend`), `applyPolicy`; the player `expert:KEY=VALUE`; `balance.py levels` prints the missions with a goal; habits also for Normal and Hard there; `q_computer_player` 12 cases |
-| T10, T11 | not started | - | facts in `facts/t10.extra.md`, `t11.extra.md` |
+| T10 | merged | 4ddb236 | with Shuttles the Expert's turn loads up to 3 quarters ahead (`receive`, `loadShuttles`, `shipCargo`, key `ahead`); `computersSeekGoal(mission, shuttles)`; `Rules::shuttles` and `playShuttleTurn` are gone, the tool's persons take the same turn; 90 games in `verify` |
+| T10b | merged | 08d5e2d | a coordinator's mistake put right (D2): in a game that is not Rebalanced a computer on the Expert's turn ignores the shuttles too (`asPlayed`) |
+| T11 | started | - | facts in `facts/t11.extra.md` |
 
 Balance gate after wave 5 (`$WORK/wave5-gate.txt`): `verify` PASS, 75 games, 1615 quarters, 86025 commands (85819 before), 0 refused, 0 failed turns. No
 line of `same.txt` changed (the values in 3.6). The 206 commands come from one of the 25 scenarios of `verify`, mission 3 with Shuttles and a Normal
