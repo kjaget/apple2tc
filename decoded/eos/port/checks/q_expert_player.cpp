@@ -238,8 +238,8 @@ void wholeGames() {
   };
   // The longest games come first, so that no thread is left alone with them at the end.
   static constexpr std::array cases{
-      Case{4, 40, kLunarSettlement, true, 6, "builds the Lunar Settlement"},
-      Case{1, 40, kDryDock, true, 10, "builds the Dry Dock"},
+      Case{4, 40, kLunarSettlement, true, 20, "builds the Lunar Settlement"},
+      Case{1, 40, kDryDock, true, 20, "builds the Dry Dock"},
       Case{1, 40, kDryDock, false, 20, "builds the Dry Dock"},
       Case{kMarsRescue, 16, kSpaceHospital, false, 20, "builds the Hospital"},
       Case{2, 16, 0, true, 20, "has more points than Easy and Hard"},
