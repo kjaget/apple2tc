@@ -154,11 +154,11 @@ The New Game form has these options:
   10100, so a falling technology turns upward again. Off, both are as in the
   original.
 * **Rebalanced rules and modules** (on by default, with a tooltip, independent
-  of the growth box). It gives 19 module types new prices, charges, life, gym,
-  power or technology needs, and Mars Rescue 16 quarters instead of 14, or 32
+  of the growth box). It changes the rules of the next section and the values
+  of 19 module types, and Mars Rescue lasts 16 quarters instead of 14, or 32
   with Shuttles; its briefing then names that end (at 16 quarters "by Spring
-  2000" where the original says "by Fall 1999"). Operating costs do not change.
-  Off, the game plays the original values.
+  2000" where the original says "by Fall 1999"). Off, the game plays the
+  original rules and values.
 * **Difficulty** of the mission: Easy, Normal or Hard, with Normal selected and
   independent of the other choices. A person starts with 400.0, the mission's
   200.0 or 150.0 (Mars Rescue: 2000.0, 1000.0, 1000.0); a computer always with
@@ -172,13 +172,33 @@ The New Game form has these options:
     switches them to research. Hard does the same and borrows as well.
   * In the four missions with a goal (Dry Dock, Mars Rescue, Lunar Base and Space
     Colony) Normal and Hard work towards the goal as the Expert does, with half of
-    their money a quarter. Normal takes no loans. With Shuttles and Rebalanced
-    they also leave cargo space empty: Normal fills at most 85 % of its space on
-    the flights of a quarter, Hard 95 %. A note below the slots says so.
+    their money a quarter. Normal takes no loans and repays a debt before it buys.
+    With Shuttles and Rebalanced they also leave cargo space
+    empty: Normal fills at most 85 % of its space on the flights of a quarter, Hard
+    95 %.
   * Expert plays by the rules for a person.
 
   With a computer in a slot, Shuttles ticked and Rebalanced not, a note says that
   computers ignore the shuttles and build at once, as in the original.
+
+## What "Rebalanced" changes
+
+With the box ticked, each of these holds. Unticked, the game plays the original.
+
+* 19 module types have new prices, charges, life, gym, power or technology
+  needs.
+* Enhancements find as much as Breakthroughs, for the same research goal.
+* Technology levels get harder from D on: from D each level takes 1.10 times the
+  research of the level one letter below it, and Z 99 is the highest level.
+* Upkeep and prices can fall as well as rise. A fall stops at half of the value
+  at New Game.
+* Ads take effect at the end of the quarter. The ad strengths of a module type
+  add up without wrapping at 256, so more advertising never lowers its use.
+* All players move at the same time. Each player has the whole cargo space of a
+  flight, less what outside users take, and the flights of a quarter are made
+  when the quarter begins. Gifts arrive at the start of the next quarter, and
+  each player numbers its probes from 1.
+* Mars Rescue lasts 16 quarters, or 32 with Shuttles (see Difficulty above).
 
 ## The shuttle rule
 
@@ -191,6 +211,19 @@ With Shuttles off, buying places at once.
 
 For computers the rule holds in a Rebalanced game only. In any other game they
 build at once, as in the original, and the Expert ignores the shuttles too.
+
+## The Station panel and the Encyclopedia
+
+The Station panel of an ore station (an Ore Mine, a Catcher, a plant or a Space
+Colony) says what the station does with ore: how much a quarter, or for a Space
+Colony how many quarters are left until it has 40 units. It shows the ore chain
+of the station's planet, the stations of each class there with the ore each
+gives a quarter, and what holds the chain up. Where no Space Colony is being
+built the panel says that the ore is lost. Of two Space Colonies at one planet,
+the second gets all the ore only after the first is complete.
+
+The Encyclopedia has a description and the requirements of every class, and a
+sentence for every activity. These are the original's own texts from the disk.
 
 ## Checks
 
@@ -212,10 +245,11 @@ apple2tc and standalone.
 | `replay` | `eos-settle-replay --vectors checks/vectors` |
 | `ui` | every `eos-ui_*` program |
 
-`queries` runs 28 `eos-q_*` programs and `ui` runs 16 `eos-ui_*` programs
-(`ls checks/q_*.cpp | wc -l`, `ls checks/ui_*.cpp | wc -l`). Since the last phase
-the programs `q_building_rules`, `q_computer_shuttles` and `q_expert_player` and
-`ui_limits` are new. `q_expert_player` runs its games side by side through
+`queries` runs 33 `eos-q_*` programs and `ui` runs 16 `eos-ui_*` programs
+(`ls checks/q_*.cpp | wc -l`, `ls checks/ui_*.cpp | wc -l`). This phase added
+`q_costs`, `q_gifts`, `q_ore_chain`, `q_research_rules` and `q_same_time`; the
+last phase added `q_building_rules`, `q_computer_shuttles`, `q_expert_player` and
+`ui_limits`. `q_expert_player` runs its games side by side through
 `checks/Parallel.hpp`.
 
 Before this phase the port's checks also included a startup check, a

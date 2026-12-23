@@ -114,14 +114,54 @@ and where.
 33. An Expert builds stations of its own layout, not the ones the other computers build, and Next
     Quarter answers within about a second.
 34. Shuttle! (Shuttles and Rebalanced ticked): computer stations are still empty at the end of quarter
-    1 and then grow. New flights keep appearing as each computer takes its own look, and their modules
+    1 and then grow. New flights appear at the start of each quarter, and their modules
     show as cargo ("Filled") on F7 Shuttles; an Expert's on flights up to three quarters ahead.
 35. Lunar Base with Shuttles on: computers gather cargo on a freighter for some quarters and finish
     the Lunar Settlement around quarter 28 to 30.
 36. Shuttle! with Shuttles ticked and Rebalanced unticked: computers at every level build at once from
-    quarter 1 and put nothing on the shuttles, as the original's do, while you wait for your shuttles.
+    quarter 1 and put nothing on the shuttles, as the original's do, while you wait for your
+    shuttles. The note below the slots on New Game says "Computers ignore the shuttles and build
+    at once, as in the original."
 37. Difficulty: below the mission list on New Game, Easy, Normal (selected) and Hard, and a line such as
-    "People start with 150.0, computers with 200.0." (Mars Rescue adds "The mission lasts 14
-    quarters."). The money of quarter 1 is as the line says, the briefing names the real end date of
-    Mars Rescue (Rebalanced with Shuttles on Normal: Spring 2004), Standings shows "Difficulty: ..."
-    under the mission's name, and Restart mission keeps it.
+    "People start with 150.0, computers with 200.0." (Mars Rescue adds "The mission lasts 16
+    quarters." with "Rebalanced rules and modules" ticked, 14 without it). The money of quarter 1
+    is as the line says, the briefing names the real end date of Mars Rescue (Rebalanced with
+    Shuttles on Normal: Spring 2004), Standings shows "Difficulty: ..." under the mission's name,
+    and Restart mission keeps it.
+38. Station panel, ore: select an Ore Mine, a Catcher, a plant or a Space Colony. The Station
+    panel says what the station does with ore, shows the ore chain of that planet, the quarters
+    left to 40 units and what holds the chain up.
+39. Encyclopedia: every class has a description and its requirements, every activity its sentence.
+40. Two Space Colonies at one planet: the panel of the second says "Another Space Colony here gets
+    all the ore until it is complete." A colony that has its ore but not its modules says "Ore 40
+    of 40. It still needs modules."
+41. Research page, from D on: an activity shows "Each level takes 1.10 times the research of a
+    level below D."; at Z 99 it says "This is the highest level. More research brings nothing."
+    Hover over the two goal buttons: Enhancements says "Four chances per module and quarter for 5
+    points each. Science Labs raise them."; Breakthroughs says "One chance per module and quarter
+    for 20 points. Science Labs raise it."
+42. News, over a few quarters: EOS News also reports upkeep or prices going down (for example "EOS
+    Central lowered the operating cost for the ..."). The module list shows the new value, never
+    below half of the first one.
+43. Commerce with Ads on and "Rebalanced rules and modules" ticked: Advertise takes the money and
+    "Ordered this quarter" rises, but % Use moves only after Next Quarter. The page says "Ads take
+    effect when the quarter ends." With the box unticked the ad works at once, and these two lines
+    are missing.
+44. Rebalanced game with Shuttles and two or more people: the flights are listed from the start of
+    each quarter. Each player sees the full free tons of a flight (less the cargo of outside users)
+    and only their own "Your cargo", also after another player has filled the same flight.
+45. Rebalanced game with Shuttles in Lunar Base, against one Normal, one Hard and one Expert
+    computer: the Expert usually wins (about 70 of 100 games, around quarter 30), Hard sometimes
+    (27), Normal hardly ever (6). In Mars Rescue it is 52, 34 and 9 of 100.
+46. Rebalanced game with Shuttles in a mission without a goal: Expert computers switch their
+    modules to research earlier than before, in about the last 4 of 8, 6 of 16 or 9 of 24 quarters,
+    one more or one less with a habit.
+47. Rebalanced game with two people: the Balance Sheet says "A gift arrives at the start of next
+    quarter." Give cash, a module and a technology: your cash and ready stock drop at once, and the
+    other player has all three only after Next Quarter. The page still offers the technology in the
+    same quarter; giving it again does nothing. On the Probes page each player's probes are numbered
+    from 1.
+48. Mars Rescue, Rebalanced, Shuttles on, difficulty Normal, against three computers, doing
+    nothing: in most games one of them has the Space Hospital before quarter 32, usually around
+    quarter 29 or 30. With the difficulty Hard the mission lasts 28 quarters, and in more than half
+    of the games none of them has it in time.
