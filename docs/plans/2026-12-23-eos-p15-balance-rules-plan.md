@@ -1,7 +1,8 @@
 # P15: the balance rules behind "Rebalanced", mission difficulty, the ore chain on screen
 
 Status (2026-12-23): written from the user's decisions of 2026-12-23 and the measurements in `decoded/eos/port/balance/FINDINGS.md`
-section 9, while P14 was running. Not started. It starts when P14 is closed.
+section 9, while P14 was running. Not started. It starts when P14 is closed; the user agreed to that on 2026-12-23, so nobody needs to ask
+again. The phase ends with a review of the open decisions with the user (section 6, T12).
 
 The balance review found that ads and moves favour the last seat, that Breakthroughs always beat Enhancements, that the technology scale
 has no end, that costs only rise, and that ad strengths overflow. This phase changes these rules behind the "Rebalanced" check box, so
@@ -46,7 +47,8 @@ section and the format sections its **Reads:** line names.
 | T8 | Difficulty of the mission on New Game | sonnet | T1 | 3 |
 | T9 | One set of rules for the game, its computers and the tool | sonnet | T3-T8 | 4 |
 | T10 | The finished game measured: levels, seats, difficulty, variety | sonnet | T9 | 5 |
-| T11 | Close: README, PLAYTEST, KB rows, exit counts | haiku | T9 | 5 |
+| T11 | Close: README, PLAYTEST, KB rows, exit counts | haiku | T10 | 6 |
+| T12 | The open decisions measured, for the review with the user | sonnet | T10 | 6 |
 
 Why these models. T0 and T11 run fixed commands and make listed edits: haiku. The formats fix every rule, number and text, so the others
 need judgement only about code and about which old check a rule touches: sonnet. Nothing is open-ended, so there is no opus task.
@@ -70,6 +72,9 @@ For the coordinator:
   `checks/q_save_roundtrip.cpp`, `port-gaps.md`; T6, T7, T8 `state/State.hpp`, `state/serialization.cpp`, `game/Quarter.cpp`,
   `game/Setup.cpp`, `checks/q_save_roundtrip.cpp`, `port-gaps.md`. Keep both sides of a conflict there; any other is a stop. After wave 3
   the end of `Game::nextQuarter` must have the order of section 3.4.
+* **Waves 5 and 6.** Wave 5 changes only documents, so the suite runs once for both, after wave 6. T11 and T12 share no file.
+* **The review.** The table T12 writes goes to the main session with your last report, and from there to the user. Build nothing of it.
+* **Measuring.** Split a measurement into runs of one or two minutes, except where a table needs more games; one simulator at a time.
 * If a result differs from section 3.9 by more than its margin, do not tune a value: write the numbers into Run state as a question.
 * The user may play the game while the phase runs. Commits of another session are legitimate and never rewritten.
 
@@ -575,6 +580,44 @@ counts of the tasks).
 
 **Checks:** all 8 names; `git diff --check`. **Files:** those of the Reads line. **Commit:** `eos port: P15 close (P15 T11)`.
 
+### T12 (sonnet): the open decisions measured
+
+**Reads:** section 3.9; `$PORT/balance/{README,RESUME}.md`; `$PORT/balance/FINDINGS.md`: the top up to "Still open", 6.3, 9.3, 9.10 and
+"After P15" (T10); `$PORT/balance/{balance.py,Sim.hpp,Sim.cpp}`.
+
+At the end of the phase the user wants a recommendation for each decision that is open or that the plan made alone (D1, D5-D9). Measure
+what follows on the finished game. A person is one of the three of 3.9.
+
+1. **A level of the computers between Hard and Expert** (open). Three computers `expert:spend=.75` in the seven games of 3.9, beside Hard
+   and Expert; with `.6` and `.9` also in 8 and 16 quarters, Dry Dock and Lunar Base. Recommend the level if in most of the games at least
+   one person's wins lie between Hard's and Expert's with 10 points or more to each. Name the share of the money that fits best.
+2. **Unpaid loans in the score** (open). `rule.debt_score=10` in 8, 16, 24 and 40 quarters: the wins against Normal, Hard and Expert; the
+   score, the loans at the end and the module types of a good player. Hard takes loans and does not know this rule: say what it loses, and
+   whether it stays between Normal and Expert.
+3. **D1: all rules go with the one check box "Rebalanced".** Each rule off alone: `game.equal_goals`; `game.level_growth` with
+   `game.last_level`; `game.fall_chance`; `game.wide_ad_sum`; `game.same_time`. The wins in 8 and 16 quarters against Normal and Hard; the
+   score and the module types of a good player after 8, 16 and 24 quarters. A box of its own is worth it only for a rule that changes much
+   and that a person may dislike: each box doubles the combinations nobody has measured.
+4. **D5: what is left over after a full level counts for the next one.** A trial key `rule.lose_part=1` in the tool, which clears
+   `Technology::level_part` after each settlement: the levels and the score of a good player after 8, 16, 24 and 40 quarters, with and
+   without it.
+5. **D6: a cost rises or falls in a quarter, never both**, because one draw decides. No measurement: calculate how often one cost would do
+   both with two draws.
+6. **D7: the class and activity texts come from the original's disk. D8: the ore chain is shown with and without "Rebalanced".** No
+   measurement: name the screens the user should look at.
+7. **D9: the difficulty depends neither on "Rebalanced" nor on the computers' levels; its default is Normal.** From T10's table: which
+   pairs of difficulty and level give a good player, and which one with random modules, a chance of 40 to 60 %; whether Normal is the
+   right default.
+8. FINDINGS: a subsection "The open decisions" at the end of "After P15" with, for each of these points, the numbers, a recommendation
+   with its reason, and what it would take to build. "Still open" at the top names each point with its recommendation. RESUME points
+   there. The scenarios go into `scenarios/open.txt`.
+
+Build nothing of it in the game.
+
+**Checks:** `verify`; the lines of `same.txt` unchanged; `clang-format --dry-run -Werror` on `balance/`; `git diff --check`. **Files:**
+`$PORT/balance/{FINDINGS,RESUME,README}.md`, `Sim.hpp`, `Sim.cpp`, `balance.py`, `scenarios/open.txt`. **Commit:**
+`eos port: the open decisions measured (P15 T12)`.
+
 ## 5. Exit criteria
 
 * The 8 checks pass; the replay line is unchanged; the suite ends in `Success!` once per wave; `eos-modern` builds.
@@ -586,24 +629,27 @@ counts of the tasks).
 * The Station panel says what each part of the ore chain makes, what the colony gets and what holds it up; `q_ore_chain` passes.
 * Every class and every activity in the Encyclopedia has its text; no "--" is left on these two pages.
 * `verify` passes with 0 refused commands; `same.txt` names the current checksum.
+* FINDINGS has numbers and a recommendation for each open decision of section 6.
 
 ## 6. Not in this phase
 
 * The network game itself. This phase makes the rules fit it: private copies of the state, all commands played by the host, one
-  settlement.
+  settlement. How players could trade there is in `2026-12-23-eos-network-play-notes.md`; it builds on the gifts of 3.5.
 * Hiding the moves of a second person at the same screen (the user plays alone against computers, or later over a network).
-* Still open, not decided: unpaid loans in the score (FINDINGS 6.3), a level between Hard and Expert (9.10).
 * A simulated person that plays the missions with a goal well with Shuttles on; sound; the UI skin.
 
-Decisions the plan makes; the user may change them before a wave starts:
+Confirmed by the user on 2026-12-23:
 
-* **D1.** All rules go with the one check box "Rebalanced". Each has a field of its own in the state, so a separate box would be a small
-  change.
 * **D2.** Each player has the whole cargo space of every flight. Sharing the space out between the players would make loading depend on
   the others, and one person against three computers would have a quarter of today's space.
 * **D3.** A gift leaves at once and arrives at the start of next quarter.
 * **D4.** Hard also gives people three quarters of the starting money, outside Mars Rescue. As first proposed (14 quarters for Mars
   Rescue, nothing else) it would have changed nothing in six of the seven missions.
+
+Made by the plan and built as they stand. The user looks at them again at the end of the phase, with a recommendation for each (T12):
+
+* **D1.** All rules go with the one check box "Rebalanced". Each has a field of its own in the state, so a separate box would be a small
+  change.
 * **D5.** What is left over after a full level counts for the next one. (The tool's model decided it by chance.)
 * **D6.** A cost rises or falls in a quarter, never both: one draw decides.
 * **D7.** The class texts come from the original's disk, not from the manual, and the 15 missing activity texts come with them.
@@ -611,6 +657,11 @@ Decisions the plan makes; the user may change them before a wave starts:
 * **D9.** The difficulty does not depend on "Rebalanced" or on the computers' levels. The default is Normal, so an unticked game with
   Normal is the original.
 
+Open, not built in this phase, for the same review:
+
+* A fifth level of the computers, between Hard and Expert: it spends three quarters of its money per quarter (FINDINGS 9.10).
+* Unpaid loans in the score: 1 point less per 10 mcr (FINDINGS 6.3).
+
 ## Run state (coordinator)
 
-Not started. P14 must be closed first.
+Not started. P14 must be closed first; then it may start without another question to the user.
