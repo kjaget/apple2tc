@@ -26,13 +26,15 @@ Perhaps first step is to extract original module graphics for reference, then co
 
 ---
 
-# Status: module graphics (updated 2026-12-22)
+# Status: module graphics (updated 2026-12-23)
 
 All 39 modules that can be placed have pictures in the game, in the round 3 style, which is settled.
 The ten stations built from delivered cargo have pictures in the same style (see "Cargo-built
 stations"), after one round of feedback.
-**To resume:** play with them and note what doesn't work (see "To watch while playing"), or start on
-one of the parts listed as not started.
+**To resume:** run the plan P16 (`docs/plans/2026-12-23-eos-p16-art-fixes-twice-plan.md`), which does
+the fixes of "Review of the pictures in the game" (2026-12-23; nothing in it is fixed yet). Or play
+with the pictures and note what doesn't work (see "To watch while playing"), or start on one of the
+parts listed as not started.
 
 ## Images
 
@@ -90,6 +92,13 @@ On the lights, after a playtest (2026-12-22):
 
 * Cyan for Research and green for Commerce are hard to tell apart. Research is now magenta;
   Commerce stays green.
+
+On the review of 2026-12-23 (see "Review of the pictures in the game"):
+
+* The scale target is approximate. This is a game, not hard science fiction: try to be plausible,
+  but a stretch for artistic reasons is not a big deal.
+* Leave the Jupiter Explorer alone: we call it an homage.
+* Colours can be revised in a separate step if needed. First a pass over the overall scale.
 
 ## Round 3 changes
 
@@ -222,6 +231,165 @@ the Jupiter Explorer lies in a cradle.
 To change one: edit its function in `art/stations/render.py`, run
 `python3 art/stations/render.py` and look at `stations.png` and `stages.png`, then run `python3 art/pack_stations.py`
 and rebuild, `eos-modern` included. `frontend/art/StationArt.cpp` draws them.
+
+## Review of the pictures in the game (2026-12-23)
+
+A review of the art the game ships: `module_art.png` (39 modules, every state and rotation) and
+`station_art_25.png` to `_100.png` (ten stations, four stages). By Claude; the two findings marked
+(Kevin) are his. **Nothing here is fixed yet.** The fixes are recommendations. Kevin asked on
+2026-12-23 for all of them to be done twice, by two models, and to compare the results beside
+today's pictures: the plan is `docs/plans/2026-12-23-eos-p16-art-fixes-twice-plan.md`. The scale fix
+goes against the feedback of 2026-12-22 ("much larger"); Kevin took its target as approximate, for a
+first pass (see "Feedback so far"), and decides from that comparison.
+
+What is good and should stay:
+
+* The modules read as one set. Hull, docking port, sun and lights are the same on all 324 sprites,
+  and every rotation is lit from the upper left.
+* The mid-80s NASA feel is there: the Shuttle, the habitat made from an external tank, truss arrays,
+  the dish that beams power to Earth.
+* The three Moon pictures and the Jupiter Explorer are at a believable scale.
+
+### Scale of the cargo-built stations
+
+The module grid is about 10 m per cell: the Shuttle orbiter (37 m) is 3.8 cells long, and Life LH2
+matches the real 8.4 m external tank. A full 12 x 12 station is about 115 m.
+
+The station pictures are drawn smaller than that. Taking the scale tug as the 11 m craft of the
+SpaceTug module (it is 20 to 40 px long) and the decks of windows as 3 to 4 m apart (the rows are
+about 10 px apart), a pixel is 0.3 to 0.5 m and a cell is 20 to 30 m. The sizes below come from that
+and are good to about 50% either way.
+
+| Picture | Reads as | Cargo | Verdict |
+| --- | --- | --- | --- |
+| Settlement, Fuel Depot, Ore Mine | picture 115 m across, domes 15 m | 12, 20, 36 | right |
+| Jupiter Explorer | ship of 75 to 140 m | 15 | right |
+| Catcher | net 250 m, works 70 m | 8 | net fine (it is light); works have too many windows |
+| Space Hospital | rock 200 m, largest sphere 80 m | 12 | too big |
+| Dry Dock | ship of 250 to 300 m in a frame of 350 m | 20 | frame fine (trusses are light); ship too big |
+| Materials Plant | tower 300 m | 32 | too big |
+| Fabrication Plant | sphere 200 to 250 m, about 50 decks | 40 | far too big |
+| Space Colony | 300 m by its tugs and windows, several km by its rivers and towns | 100, and 40 ore | does not agree with itself |
+
+So five of them read as the size of a town, not as a decade after the first modules. Three facts of
+the game speak against that size:
+
+* The Space Hospital can be complete 3.5 years after the first Command module (the Mars mission asks
+  for it by Fall 1999; the game starts in Spring 1996).
+* Life LH2 houses sixteen crew in a tank 29 m long.
+* A cargo module is 2 cells, so forty of them hold about 60,000 cubic metres at most. The
+  Fabrication Plant as drawn encloses several million.
+
+Recommended fix. The shapes can stay: the scale comes from the small things drawn on them. Aim for
+about 12 to 15 m per cell, so that a picture is 150 to 180 m across and the Fabrication Plant's
+sphere is about 100 to 130 m. The numbers are a guide: the pictures should be plausible, and may
+stretch a little where that looks better (Kevin, 2026-12-23).
+
+* In `decked()`, double the size of a window (`hw`, `hh`) and the distance between the rows, and
+  give each hull about half as many rows.
+* Draw `tug()` about twice as big wherever it is used.
+* Take `decked()` off the things nobody lives in: the Catcher's silos and the Materials Plant's
+  three tanks.
+* Dry Dock: put a Jupiter Explorer in the cradle, or a module station with a Propulsion Unit (a
+  Cargoliner), in place of the liner. The game says the Dry Dock builds these two, and the liner is
+  two to three times the Explorer's size.
+* Space Colony: see the next list; the land is what makes it read as kilometres.
+* "Small windows, close hull lines and a tiny ship" in the section above was the way to the present
+  size. If this fix is accepted, change that sentence too.
+
+### Stations: wrong or impossible things
+
+* **Catcher: the net is turned to us and the rest is not (Kevin).** The net is drawn with
+  `slant = .17`, about 10 degrees, so its hoops are ellipses. The neck collar, the works drum, the
+  ore carrier, the mast and the silos are drawn square-on. Fix: keep the slant (side-on, the net
+  loses its open mouth) and give the same slant to everything on the net's axis. A ring of radius r
+  round that axis becomes an ellipse `slant * r` wide: the amber collar, the drum's seams and bands
+  (12 px for the drum, `wr` = 1.12), and the drum's end toward the net shows as a thin ellipse. The
+  hangar window moves with the hull. Upright cylinders (mast, silos) keep their shape; only shift
+  them by `slant` times how far they stand in front of or behind the axis.
+* **Catcher: the right power wing is the same at 50%, 75% and 100% (Kevin).** `step(2 if x0 > 8
+  else 3)` brings the whole right wing at stage 2 and the whole left wing at stage 3. Kevin's two
+  ways to fix it: fill the panels in bit by bit, or show the bare truss at one stage and all panels
+  at the next, both before 100%. Recommended: the second, for both wings. The two cross girders of
+  each wing arrive at 50% with no panels, and all panels are on at 75%. For the first way, give
+  `array()` its number of rows from `by_stage()`, as `depot()` does for its solar field.
+* **Space Colony: the land faces us like a map.** The wheel is seen along its axis. With spin for
+  gravity the ground is the inside of the outer rim, which is edge-on from here, and rivers could
+  not lie on the face we see. The rivers, field patterns and towns also say "kilometres" next to
+  tugs and windows that say 300 m. Fix: keep the view, and make the strip a glazed wall with crops
+  behind it, like the Agriculture Lab's pods: rows under panes, no rivers and no towns. (The other
+  way is to tilt the wheel and show the floor on the far side of the rim; that is a new picture.)
+* **Hangars have floors.** `hangar()` shows a floor in perspective with craft standing on it and
+  lane lines, in the Hospital, the Fabrication Plant, the Colony's hub (which is on the spin axis),
+  the Catcher's works and the Materials Plant. Nothing stands on a floor in free fall. Fix: hold the
+  craft at a docking port or in arms, and drop the lane lines. On the Fabrication Plant, replace
+  the roller door and its hazard stripe by two sliding doors. Low priority: 2001 did the same.
+* **Fuel Depot: fans on the Moon.** The two discs with spokes on the fuel plant in `depot()` read as
+  cooling fans, which do nothing without air. Fix: a radiator in their place, such as the louvres
+  on the Explorer's engine block.
+* **Work lamps in the bare frames read as lit windows.** `bare()` puts a small lamp in some of the
+  missing plates, in the window colour, so a hull with no skin seems lived in (Fabrication Plant
+  and Catcher works at 25%). Fix: fewer of them, on the joints of the frame, and amber.
+* **Fabrication Plant at 25%: three hoops float under the dome,** joined to nothing. This is the
+  same fault as the Catcher's unsupported girders. Fix: tie them to the core with spokes, or leave
+  them out until 50%.
+* **Plating goes on at random.** `bare()` decides each plate with 55% chance and 45% position, so a
+  half-built hull is a checkerboard. Fix: weight `along` much more (about 80%), so that the plates
+  go on in courses with a ragged edge.
+* **Equipment patches are noise at this size.** The `kit()` patches on the Materials Plant's tower
+  and the Fabrication Plant's neck look like a QR code. Fix: a few fittings with a purpose there (a
+  hatch, a radiator, an antenna), or a larger kit cell on a large hull.
+* **Materials Plant tanks: odd shadows.** Under each of the two walkways the tanks carry a dark band
+  with a bright arch cut out of it, and the right third of each tank is a hard-edged dark strip, so
+  they do not read as round. Find what casts these in `materials()` and soften or remove it.
+* **Jupiter Explorer: the engine nozzles nearly vanish** against the background. Fix: the silver of
+  the Propulsion Unit's nozzles. The ship also fills only a quarter of its square; that follows the
+  original, so leave it unless it looks lost in the game.
+
+### Modules
+
+* **Faces.** Logistics and Life A have the glowing porthole (`cupola()`) over a curved row of panes:
+  one eye and a grin. Every sphere made by `node()` has two slanted lit panes that read as eyes,
+  more so in magenta. The Materials Plant cargo module has two round orange pots side by side:
+  goggles. The rule for the stations ("avoid two round things side by side") holds here too. Fix:
+  on `node()`, one straight strip of three panes, or put the panes to one side; on Logistics and
+  Life A, a straight row placed beside the porthole, not under it; in the cargo module, one pot
+  and a ladle, or the pots one above the other.
+* **Dishes read as three-bladed fans.** In `dish()` the three feed struts and their shadows are as
+  bold as blades; the one on Command looks like a desk fan. Fix: struts about half as thick, a much
+  lighter shadow, a small feed horn where they meet, and one or two rings on the bowl.
+* **State lights on things that cannot glow.** The Space Telescope's opening holds a lit magenta or
+  green ball and reads as a weapon; the Weather Center's lens reads as HAL's eye. Fix: keep the
+  opening and the lens dark with a small glint, and show the state in windows on the body, as the
+  other modules do.
+* **Two pictures do not match the game's own text.** The Forestry Lab is "equipment for manned
+  study of Earth's forests" but shows trees growing in a box: draw a sensor that looks down at
+  Earth, with the green band. The Computer Lab is "semiconductor research" but shows computer
+  racks: draw furnaces or sealed process cells.
+* **Some modules are icons, not hardware.** The Computer Lab is a stack of hi-fi units with LED
+  bars, the Chemical Lab three gas bottles in three colours, the Fabrication Plant cargo module a
+  cog, the Mine cargo module a cartoon cone drill. They sit oddly next to Command, the Life modules
+  and the ShuttlePort. Fix when the scale work is done: white tanks with coloured bands for the
+  Chemical Lab, a press or a lathe bed for the cog, a folded digging rig for the drill.
+
+### Other
+
+* **Film likeness.** The Jupiter Explorer is Discovery in all but name (asked for on 2026-12-22):
+  the round head with three pod doors, the spine, one large dish between two small ones, the engine
+  block. Kevin, 2026-12-23: leave it, it is an homage. The Fabrication Plant, with its band, its
+  dish and a town of windows, is close to the Death Star; the scale fix removes most of that.
+* **Colours that can be confused.** The purple Fabrication band is next to magenta Research lights
+  on the Space Alloys Lab and the Fabrication Lab. The Fuel Depot's hub has a green light, and green
+  means Commerce: make it white. Look at the first one while playing, with the list below. Kevin,
+  2026-12-23: colours can be revised in a separate step, after a first pass over the scale.
+* **Small windows (1280x720, cells of 34 px).** The Fabrication Plant and Jupiter Explorer cargo
+  modules turn to mud; the other nine can still be told apart. Fix: one large shape and one colour
+  in each.
+* **Memory.** `loadArt()` decodes all five images at the start: about 145 MB, or 190 MB with
+  mipmaps, while only one station picture is ever on the screen. Fix: load a stage's image when it
+  is first shown, or pack one image for each station.
+* **Old screenshots.** `art/round3/in-game-*.png` still show cyan Research lights. Take them again
+  after the next change to the art.
 
 ## To watch while playing
 
