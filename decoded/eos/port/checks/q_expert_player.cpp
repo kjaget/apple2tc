@@ -11,6 +11,7 @@
 #include <numeric>
 #include <vector>
 
+#include "../data/generated/records.hpp"
 #include "../game/Controller.hpp"
 #include "../game/activities/Activities.hpp"
 #include "../game/activities/ShuttleSchedule.hpp"
@@ -18,6 +19,7 @@
 #include "../game/events/Events.hpp"
 #include "../game/finance/LastQuarter.hpp"
 #include "../game/opponents/Opponents.hpp"
+#include "../game/opponents/expert/Strategist.hpp"
 #include "../game/settlement/Settlement.hpp"
 #include "Parallel.hpp"
 #include "Require.hpp"
@@ -501,6 +503,35 @@ void marsRescueWithShuttles() {
   EOS_REQUIRE(2 * built > kGames);
 }
 
+// Only in Mars Rescue with Shuttles it plans to be ready 8 quarters before the end.
+void readyInTime() {
+  auto state = start(setupOf(kMarsRescue, 1, {ComputerLevel::kExpert}, true)).game().state();
+  const auto slack = [&] {
+    return opponents::expert::expertPolicy(state, state.mission.quarter_limit, {}).slack;
+  };
+  const int usual = opponents::expert::Policy{}.slack;
+  EOS_REQUIRE(slack() == 8 && usual != 8);
+  // A computer in a game with Shuttles that is not Rebalanced is given the state without them
+  // (ignoresShuttlesUnlessRebalanced shows that it plays by it).
+  state.play.rebalanced = false;
+  state.play.shuttles = false;
+  EOS_REQUIRE(slack() == usual);
+  state.play.rebalanced = true; // Shuttles off
+  EOS_REQUIRE(slack() == usual);
+  unsigned others = 0;
+  for (std::size_t mission = 0; mission < eos::data::kGameStates.size(); ++mission) {
+    if (mission == kMarsRescue || !opponents::computersSeekGoal(mission))
+      continue;
+    state.play.mission = static_cast<decltype(state.play.mission)>(mission);
+    for (const bool shuttles : {false, true}) {
+      state.play.shuttles = shuttles;
+      EOS_REQUIRE(slack() == usual);
+    }
+    ++others;
+  }
+  EOS_REQUIRE(others > 0);
+}
+
 } // namespace
 
 int main() {
@@ -518,6 +549,7 @@ int main() {
       savedGameGoesOn,
       marsRescueWithShuttles};
   eos::checks::inParallel(kParts.size(), [&](unsigned part) { kParts[part](); });
-  std::cout << "q_expert_player: 8 cases passed\n";
+  readyInTime();
+  std::cout << "q_expert_player: 9 cases passed\n";
   return 0;
 }

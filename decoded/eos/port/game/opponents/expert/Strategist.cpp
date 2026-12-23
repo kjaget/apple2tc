@@ -232,6 +232,14 @@ Policy expertPolicy(
     policy = parsePolicy(
         "goal=mission,grow=4,plan=1,margin=1.25,patience=0.95,hospital=1,"
         "bias.9=1.3,bias.16=0,bias.18=1.3,bias.20=2,bias.21=1.6");
+    // With Shuttles the last modules of the Space Hospital wait for the flights, and a plan
+    // that is ready in the last quarter often misses it. In 240 games each of three equal
+    // computers (Normal, Hard, Expert) one of them reached the goal in 90, 88 and 83 % of the
+    // games of 32 quarters and in 25, 28 and 21 % of 28; planned to be ready 8 quarters before
+    // the end, in 95, 95 and 92 %, and 59, 45 and 48 %. A computer in a game that is not
+    // Rebalanced is given a state without Shuttles.
+    if (state.play.shuttles)
+      policy.slack = 8;
   } else if (goal) {
     policy = parsePolicy(state.play.mission == 5 ? "goal=mission,grow=7" : "goal=mission,grow=6");
   } else {
