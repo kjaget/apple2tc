@@ -336,6 +336,10 @@ ResearchValue::ResearchValue(const state::GameState &state, bool fairGoals, int 
   probe.stations.clear();
   probe.news.clear();
   probe.players[0].type = model::PlayerType::kHuman;
+  // What is found, as levels of equal cost: harder levels and the end of the scale are counted
+  // where the yield is used (Rules).
+  probe.play.rules.levelGrowth = 0;
+  probe.play.rules.lastLevel = 0;
   constexpr std::uint16_t kEnhancements = 1000;
   constexpr std::uint16_t kBreakthroughs = 250;
   const auto found =
