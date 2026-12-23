@@ -216,7 +216,8 @@ int main() {
         "Cash On Hand",
         "Loan Limit",
         "Loan Room",
-        "Trading"}) {
+        "Trading",
+        "A gift arrives at the start of next quarter."}) {
     EOS_REQUIRE(f.headless.drawn(caption));
   }
 

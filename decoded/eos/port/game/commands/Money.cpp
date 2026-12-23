@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 
 #include "../GameConstants.hpp"
 #include "../finance/LastQuarter.hpp"
@@ -49,6 +51,23 @@ std::string amountReason(const Game &game, const Bank &command) {
     break;
   }
   return {};
+}
+
+// With BalanceRules::sameTime: keeps the gift for the quarter end, after the giver's others.
+void note(GameState &state, const eos::state::Gift &gift) {
+  const auto at = std::upper_bound(
+      state.gifts.begin(), state.gifts.end(), gift, [](const auto &a, const auto &b) {
+        return a.giver < b.giver;
+      });
+  state.gifts.insert(at, gift);
+}
+
+eos::state::Gift giftOf(std::size_t giver, std::size_t recipient, eos::state::Gift::Kind kind) {
+  eos::state::Gift gift;
+  gift.giver = static_cast<std::uint8_t>(giver);
+  gift.recipient = static_cast<std::uint8_t>(recipient);
+  gift.kind = kind;
+  return gift;
 }
 
 // A command's answer as a check's: outside the turn the checks say "Not your turn".
@@ -102,12 +121,20 @@ CommandCheck Game::tradeCash(const TradeCash &command) {
       return refuse(kEnterAmount);
     auto &player = state.players[command.player];
     auto &recipient = state.players[command.recipient];
-    const auto result =
-        finance::GiftService{}.give(account(player), account(recipient), {command.amount});
+    // With sameTime the recipient's cash has no say: it gets the gift at the quarter end.
+    const bool later = state.play.rules.sameTime;
+    const auto result = finance::GiftService{}.give(
+        account(player), later ? finance::BankAccount{} : account(recipient), {command.amount});
     if (!result)
       return command.amount.ticks() > player.cash.ticks() ? refuse(kCashShort) : refused();
     putAccount(player, result.donor);
-    putAccount(recipient, result.recipient);
+    if (!later) {
+      putAccount(recipient, result.recipient);
+      return CommandCheck{};
+    }
+    auto gift = giftOf(command.player, command.recipient, eos::state::Gift::Kind::kCash);
+    gift.amount = command.amount;
+    note(state, gift);
     return CommandCheck{};
   });
 }
@@ -119,12 +146,20 @@ CommandCheck Game::tradeModule(const TradeModule &command) {
       return refused();
     auto &player = state.players[command.player];
     auto &recipient = state.players[command.recipient];
+    const bool later = state.play.rules.sameTime;
     const auto result = finance::GiftService{}.give_module(
-        player.ready_stock[command.module], recipient.ready_stock[command.module]);
+        player.ready_stock[command.module],
+        later ? std::uint16_t{0} : recipient.ready_stock[command.module]);
     if (!result)
       return player.ready_stock[command.module] == 0 ? refuse(kNoneReady) : refused();
     player.ready_stock[command.module] = result.donor_stock;
-    recipient.ready_stock[command.module] = result.recipient_stock;
+    if (!later) {
+      recipient.ready_stock[command.module] = result.recipient_stock;
+      return CommandCheck{};
+    }
+    auto gift = giftOf(command.player, command.recipient, eos::state::Gift::Kind::kModule);
+    gift.item = static_cast<std::uint8_t>(command.module);
+    note(state, gift);
     return CommandCheck{};
   });
 }
@@ -142,6 +177,14 @@ CommandCheck Game::tradeTechnology(const TradeTechnology &command) {
     const auto after = finance::GiftService{}.give_technology(before, offered);
     if (after.letter == before.letter && after.number == before.number)
       return refused();
+    if (state.play.rules.sameTime) {
+      auto gift = giftOf(command.player, command.recipient, eos::state::Gift::Kind::kTechnology);
+      gift.item = static_cast<std::uint8_t>(command.technology);
+      gift.letter = offered.letter;
+      gift.progress = offered.number;
+      note(state, gift);
+      return CommandCheck{};
+    }
     tech.level_letter[command.recipient] = after.letter;
     tech.level_progress[command.recipient] = after.number;
     tech.level_part[command.recipient] = 0;

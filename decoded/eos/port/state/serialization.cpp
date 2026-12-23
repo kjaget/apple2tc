@@ -420,6 +420,16 @@ void write_state(Writer &writer, const GameState &state) {
     writer.u8(probe.world);
     writer.u8(probe.body);
   }
+  writer.u32(static_cast<std::uint32_t>(state.gifts.size()));
+  for (const auto &gift : state.gifts) {
+    writer.u8(gift.giver);
+    writer.u8(gift.recipient);
+    writer.u8(static_cast<std::uint8_t>(gift.kind));
+    writer.u8(gift.item);
+    writer.money(gift.amount);
+    writer.u8(gift.letter);
+    writer.u8(gift.progress);
+  }
   writer.u32(static_cast<std::uint32_t>(state.news.size()));
   for (const auto &news : state.news) {
     writer.u16(news.id.value());
@@ -566,6 +576,19 @@ StateError read_state(Reader &reader, GameState &state) {
     EOS_READ(reader.u8(probe.quarters_to_arrival));
     EOS_READ(reader.u8(probe.world));
     EOS_READ(reader.u8(probe.body));
+  }
+  EOS_READ(reader.count(count));
+  state.gifts.resize(count);
+  for (auto &gift : state.gifts) {
+    std::uint8_t kind{};
+    EOS_READ(reader.u8(gift.giver));
+    EOS_READ(reader.u8(gift.recipient));
+    EOS_READ(reader.u8(kind));
+    gift.kind = static_cast<Gift::Kind>(kind);
+    EOS_READ(reader.u8(gift.item));
+    EOS_READ(reader.money(gift.amount));
+    EOS_READ(reader.u8(gift.letter));
+    EOS_READ(reader.u8(gift.progress));
   }
   EOS_READ(reader.count(count));
   state.news.resize(count);

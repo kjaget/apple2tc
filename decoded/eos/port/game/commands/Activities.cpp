@@ -106,7 +106,8 @@ CommandCheck Game::launchProbe(const LaunchProbe &command) {
         static_cast<std::uint8_t>(command.player),
         static_cast<std::uint8_t>(command.planet),
         static_cast<std::uint8_t>(command.body),
-        activities::probeQuarters(state.planets, command.planet));
+        activities::probeQuarters(state.planets, command.planet),
+        state.play.rules.sameTime);
     if (!result)
       return result.error == activities::ActivityError::kInsufficientCash ? refuse(kNotEnoughCash)
                                                                           : refused();

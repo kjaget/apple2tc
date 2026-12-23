@@ -89,13 +89,17 @@ class ActivityService {
 
   // A probe record is free when no record has its id; the new probe takes the lowest free
   // one. `probes` is unchanged on a refusal.
+  // With ownRange (BalanceRules::sameTime; deliberate difference, user decision, 2026-12-23)
+  // each player has the kProbeCapacity ids from kProbeCapacity * player, and the list is kept
+  // sorted by id.
   [[nodiscard]] ProbeLaunchResult launch_probe(
       std::vector<eos::model::Probe> &probes,
       finance::BankAccount account,
       std::uint8_t player,
       std::uint8_t world,
       std::uint8_t body,
-      std::uint8_t eta) const;
+      std::uint8_t eta,
+      bool ownRange = false) const;
 
   // Loads `mass` tons into free cargo slots of the flight: the module in the first, a
   // continuation ($28) in each further one. With own_space it notes the load instead.

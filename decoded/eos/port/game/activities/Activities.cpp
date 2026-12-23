@@ -84,22 +84,28 @@ ProbeLaunchResult ActivityService::launch_probe(
     std::uint8_t player,
     std::uint8_t world,
     std::uint8_t body,
-    std::uint8_t eta) const {
-  if (probes.size() >= kProbeCapacity) {
+    std::uint8_t eta,
+    bool ownRange) const {
+  // The ids of this launch: all of them, or the player's own range.
+  const std::size_t first = ownRange ? kProbeCapacity * player : 0;
+  const std::size_t ids = ownRange ? kProbeCapacity * constants::kPlayerCount : kProbeCapacity;
+  if (!ownRange && probes.size() >= kProbeCapacity) {
     return {account, 0, ActivityError::kNoFreeRecord};
   }
-  std::bitset<kProbeCapacity> used;
+  std::bitset<kProbeCapacity * constants::kPlayerCount> used;
   for (const auto &probe : probes) {
     const auto index = probe.id.value();
-    if (index >= kProbeCapacity || used[index] || probe.owner.value() >= constants::kPlayerCount) {
+    if (index >= ids || used[index] || probe.owner.value() >= constants::kPlayerCount) {
       return {account, 0, ActivityError::kBadRecord};
     }
     used[index] = true;
   }
-  // Fewer records than the capacity, all ids different: one is free.
-  std::size_t index = 0;
-  while (used[index]) {
+  std::size_t index = first;
+  while (index < first + kProbeCapacity && used[index]) {
     ++index;
+  }
+  if (index == first + kProbeCapacity) {
+    return {account, 0, ActivityError::kNoFreeRecord};
   }
   const finance::FinanceService finance_service;
   const auto payment =
@@ -108,7 +114,12 @@ ProbeLaunchResult ActivityService::launch_probe(
   if (!payment) {
     return {account, 0, ActivityError::kInsufficientCash};
   }
-  probes.push_back(
+  const auto at =
+      !ownRange ? probes.end() : std::find_if(probes.begin(), probes.end(), [&](const auto &probe) {
+        return probe.id.value() > index;
+      });
+  probes.insert(
+      at,
       {eos::model::ProbeId(static_cast<std::uint16_t>(index)),
        eos::model::PlayerId(player),
        eta,

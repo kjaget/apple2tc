@@ -128,6 +128,8 @@ std::string moduleLabel(const game::Game &game, std::size_t module) {
 
 void drawTrading(const game::Game &game, UiState &ui, Intents &out) {
   imgui::text("Trading");
+  if (q::giftsArriveNextQuarter(game))
+    imgui::text("A gift arrives at the start of next quarter.");
   const auto partners = q::tradePartners(game, ui.player);
   if (partners.empty()) {
     imgui::text("No other player to trade with");

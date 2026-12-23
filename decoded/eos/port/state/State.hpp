@@ -35,6 +35,19 @@ struct BalanceRules {
   bool sameTime{}; // all players move at the same time
 };
 
+// With BalanceRules::sameTime: a gift of this quarter, taken from the giver at once and given to
+// the recipient after the settlement (deliberate difference, user decision, 2026-12-23).
+struct Gift {
+  enum class Kind : std::uint8_t { kCash, kModule, kTechnology };
+  std::uint8_t giver{};
+  std::uint8_t recipient{};
+  Kind kind{Kind::kCash};
+  std::uint8_t item{}; // module type or technology; 0 for cash
+  eos::model::Megacredits amount{}; // cash
+  std::uint8_t letter{}; // the giver's technology level at the time of the gift
+  std::uint8_t progress{};
+};
+
 struct GameState {
   // What an Expert computer player keeps from turn to turn (game/opponents/expert/Strategist.hpp:
   // Habit and Strategist::Memory); the rest it finds in the state. The numbers are in
@@ -99,6 +112,7 @@ struct GameState {
   std::vector<eos::model::VehicleState> vehicles;
   std::vector<eos::model::Probe> probes;
   std::vector<eos::model::NewsItem> news;
+  std::vector<Gift> gifts; // sorted by giver, one giver's in the order made
   std::int32_t score{};
   std::uint8_t quarter{};
   eos::model::Random random;

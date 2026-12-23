@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <utility>
 
 #include "Game.hpp"
@@ -14,6 +15,41 @@ namespace eos::game {
 
 using eos::state::GameState;
 
+namespace {
+
+// The gifts of the quarter arrive (BalanceRules::sameTime; none are noted without it). Cash and
+// stock stop at their largest values; a technology level never falls.
+void deliverGifts(GameState &state) {
+  for (const auto &gift : state.gifts) {
+    auto &player = state.players[gift.recipient];
+    switch (gift.kind) {
+    case eos::state::Gift::Kind::kCash:
+      player.cash = player.cash.add_held(gift.amount);
+      break;
+    case eos::state::Gift::Kind::kModule: {
+      auto &stock = player.ready_stock[gift.item];
+      if (stock != std::numeric_limits<std::uint16_t>::max())
+        ++stock;
+      break;
+    }
+    case eos::state::Gift::Kind::kTechnology: {
+      auto &tech = state.technologies[gift.item];
+      const finance::TechnologyLevel before{
+          tech.level_letter[gift.recipient], tech.level_progress[gift.recipient]};
+      if (before.lower_than({gift.letter, gift.progress})) {
+        tech.level_letter[gift.recipient] = gift.letter;
+        tech.level_progress[gift.recipient] = gift.progress;
+        tech.level_part[gift.recipient] = 0;
+      }
+      break;
+    }
+    }
+  }
+  state.gifts.clear();
+}
+
+} // namespace
+
 bool Game::runInitialSettlement() {
   phase_ = Phase::kSettlement;
   return runSettlement();
@@ -26,6 +62,7 @@ bool Game::runSettlement() {
     return false;
   }
   events::quarterEndTopic(state_, rng);
+  deliverGifts(state_); // after the settlement, before the flights of the new quarter
   return true;
 }
 

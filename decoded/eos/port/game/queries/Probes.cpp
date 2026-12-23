@@ -13,7 +13,8 @@ std::vector<ProbeRow> probes(const Game &game) {
   const auto &state = game.state();
   for (const auto &probe : state.probes) {
     ProbeRow row;
-    row.number = probe.id.value() + std::size_t{1};
+    // With sameTime each player's ids start at a multiple of the capacity (Activities.hpp).
+    row.number = probe.id.value() % constants::kProbeCapacity + 1;
     row.owner = probe.owner.value();
     row.planet = probe.world;
     row.body = probe.body;
@@ -24,9 +25,12 @@ std::vector<ProbeRow> probes(const Game &game) {
     row.quartersLeft = probe.quarters_to_arrival;
     rows.push_back(std::move(row));
   }
-  std::sort(rows.begin(), rows.end(), [](const ProbeRow &a, const ProbeRow &b) {
-    return a.number < b.number;
-  });
+  // With sameTime the list is in id order, by player and then by number.
+  if (!state.play.rules.sameTime) {
+    std::sort(rows.begin(), rows.end(), [](const ProbeRow &a, const ProbeRow &b) {
+      return a.number < b.number;
+    });
+  }
   return rows;
 }
 

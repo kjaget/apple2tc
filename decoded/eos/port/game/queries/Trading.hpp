@@ -13,6 +13,9 @@ namespace eos::game::queries {
 // donor (finance.md 4.9; an empty slot takes no trade, setup of P11 T5).
 [[nodiscard]] std::vector<std::size_t> tradePartners(const Game &game, std::size_t player);
 
+// BalanceRules::sameTime: a gift arrives at the start of next quarter, not at once.
+[[nodiscard]] bool giftsArriveNextQuarter(const Game &game);
+
 // Module types with ready stock > 0 (finance.md 4.7: "n Ready on shuttles";
 // the trade is not offered at 0).
 [[nodiscard]] std::vector<std::size_t> tradableModules(const Game &game, std::size_t player);

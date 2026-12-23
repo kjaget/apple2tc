@@ -147,6 +147,17 @@ StateError validate(const GameState &state) noexcept {
       return StateError::kInvalidEncoding;
     }
   }
+  if (state.gifts.size() > kMaxDynamicRecords)
+    return StateError::kCountOutOfBounds;
+  for (const auto &gift : state.gifts) {
+    if (gift.giver >= state.players.size() || gift.recipient >= state.players.size())
+      return StateError::kInvalidPlayerReference;
+    const std::size_t items = gift.kind == Gift::Kind::kModule ? state.module_definitions.size()
+        : gift.kind == Gift::Kind::kTechnology                 ? state.technologies.size()
+                                                               : 1;
+    if (gift.kind > Gift::Kind::kTechnology || gift.item >= items)
+      return StateError::kInvalidEncoding;
+  }
   for (const auto &probe : state.probes) {
     if (probe.owner.value() >= state.players.size()) {
       return StateError::kInvalidPlayerReference;

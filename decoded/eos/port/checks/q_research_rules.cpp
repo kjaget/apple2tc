@@ -203,7 +203,8 @@ void checkSaveAndGift() {
   setup.players[1] = {"Bob", eos::game::PlayerKind::kHuman};
   setup.players[2].kind = eos::game::PlayerKind::kEmpty;
   setup.players[3].kind = eos::game::PlayerKind::kEmpty;
-  setup.rebalanced = true;
+  // Off: the gift arrives at once. With "Rebalanced" it arrives next quarter (q_gifts).
+  setup.rebalanced = false;
   EOS_REQUIRE(controller.process(setup).allowed);
   GameState state;
   EOS_REQUIRE(static_cast<bool>(eos::state::load(state, controller.save().blob)));

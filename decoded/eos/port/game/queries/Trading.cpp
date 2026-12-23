@@ -23,6 +23,10 @@ std::vector<std::size_t> tradePartners(const Game &game, std::size_t player) {
   return result;
 }
 
+bool giftsArriveNextQuarter(const Game &game) {
+  return game.state().play.rules.sameTime;
+}
+
 std::vector<std::size_t> tradableModules(const Game &game, std::size_t player) {
   std::vector<std::size_t> result;
   if (!present(game, player))

@@ -464,7 +464,8 @@ bool Board::launchProbe(std::size_t player, std::size_t planet, std::size_t body
       static_cast<std::uint8_t>(player),
       static_cast<std::uint8_t>(planet),
       static_cast<std::uint8_t>(body),
-      game::activities::probeQuarters(state_.planets, static_cast<std::uint8_t>(planet)));
+      game::activities::probeQuarters(state_.planets, static_cast<std::uint8_t>(planet)),
+      state_.play.rules.sameTime);
   if (!result)
     return false;
   owner.cash = result.account.cash;
