@@ -645,7 +645,10 @@ void receiveOrder(
       continue;
     }
     if (const auto *launch = std::get_if<game::LaunchCargoliner>(&command)) {
-      (void)board.launch(p, index, {launch->planet, launch->body});
+      (void)board.launch(
+          p,
+          index,
+          {static_cast<std::uint8_t>(launch->planet), static_cast<std::uint8_t>(launch->body)});
       continue;
     }
     const std::size_t module = *boughtBy(command);

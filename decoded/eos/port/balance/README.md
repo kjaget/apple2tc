@@ -130,9 +130,9 @@ The words are `mission` (0 Research, 1 Dry Dock, 2 Shuttle!, 3 Mars Rescue, 4 Lu
 Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `rebalanced`, `shuttles`, `ads`, `sponsors`,
 `set=KEY:VALUE` for every other change, and the players `p0` to `p3`. A player is
 
-* `computer:easy`, `computer:normal`, `computer:hard`: the game's levels. `computer` (the default
+* `computer:easy`, `computer:normal`, `computer:hard`, `computer:expert`: the game's levels. `computer` (the default
   of `p1` to `p3`) is Easy. With `quarters=` the levels take it as the time limit.
-  `computer:expert` is not in the tool yet;
+  With `shuttles=1` the Expert plays as Hard;
 * an improved computer, for trials: `computer+loans+last=5` takes every loan and researches only
   in the last 5 quarters; `+plan` picks the station plan with the best return;
 * `expert`: the best known play for the mission and its length, with one or two habits drawn by
@@ -152,7 +152,7 @@ Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `reba
 | `random=1` | buys a random useful module |
 | `finds=1`, `finds=2` | all research looks for Enhancements, or for Breakthroughs (the better one) |
 | `cash=100` | begins with so many mcr more |
-| `forget=1` | is built again from the state each quarter, with three numbers kept (2 = with none) |
+| `forget=1` | is built again from the state each quarter, with three numbers and the count of its opening purchases kept (2 = with that count only) |
 | `share=0.5` | at least this share of the modules is always in research |
 | `goal=mission` | works towards the stations that win the mission, or those you list by class code and place: `goal=9+20@2.3` is a Dry Dock and an Ore Mine at the Moon. With it: `grow=6` quarters of growth first, `margin=1.25` times the levels it needs, `horizon`, `slack` |
 | `stations=5`, `space=1`, `patience=1` | most stations, weight of cells against money, trust in future income |
@@ -169,7 +169,7 @@ finds a better one, put it there.
 python3 balance.py build && build/balance/eos-balance-sim verify
 ```
 
-`verify` plays 30 games in the simulator and sends every move to the game's own `Controller`. After
+`verify` plays 75 games in the simulator and sends every move to the game's own `Controller`. After
 each quarter both must have the same saved state. If it prints FAIL, the simulator (`Sim.cpp`) no
 longer plays the port's rules and its results mean nothing until it is corrected.
 

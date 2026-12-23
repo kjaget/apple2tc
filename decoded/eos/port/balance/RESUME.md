@@ -7,11 +7,11 @@ that day are finished. What the user decided is being built as phase P14 and pla
 **P14 has built:** the delivery, building and shuttle rules for people; the "Rebalanced" option
 (values, 16 quarters for Mars Rescue); the floor of the price spread; the Hospital count of Mars
 Rescue; the limit of the technology scale at letter 255; the Expert's code in
-`game/opponents/expert`; the levels Easy, Normal and Hard; computers that obey the shuttle rule in a
+`game/opponents/expert`; the levels Easy, Normal, Hard and Expert; computers that obey the shuttle rule in a
 Rebalanced game; and this tool, which plays all of it.
 
-**P14 still builds** (the run state at the end of its plan is what counts): the Expert level in the
-game, and Normal and Hard working towards a mission's goal.
+**P14 still builds** (the run state at the end of its plan is what counts): Normal and Hard working
+towards a mission's goal, and Experts with Shuttles on, who until then play as Hard.
 
 **P15 comes next.**
 

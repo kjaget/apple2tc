@@ -66,7 +66,7 @@ GOALS = {
 
 # The levels of the computer players. {}: the quarters of research at the end, see SELL_UNTIL.
 LEVELS = {'Easy': 'computer:easy', 'Normal': 'computer:normal', 'Hard': 'computer:hard',
-          'Expert': 'expert'}
+          'Expert': 'computer:expert'}
 SELL_UNTIL = {8: 2, 16: 5, 24: 7, 40: 14}
 # The habits of the experts, in the order of `Habit` in Strategist.hpp.
 HABITS = ('advertises', 'ignores the trend', 'researches later', 'researches earlier',
