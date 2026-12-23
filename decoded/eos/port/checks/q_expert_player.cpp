@@ -511,11 +511,15 @@ int main() {
     noGifts(shuttles);
     failedTurnIsHard(shuttles);
   }
-  savedGameGoesOn();
-  placesWhatShuttlesBring();
-  ignoresShuttlesUnlessRebalanced();
-  marsRescueForPoints();
-  wholeGames();
+  // The parts that play whole games run side by side too, or each would wait for the longest game
+  // of the one before it.
+  constexpr std::array kParts{
+      wholeGames,
+      placesWhatShuttlesBring,
+      ignoresShuttlesUnlessRebalanced,
+      savedGameGoesOn,
+      marsRescueForPoints};
+  eos::checks::inParallel(kParts.size(), [&](unsigned part) { kParts[part](); });
   std::cout << "q_expert_player: 8 cases passed\n";
   return 0;
 }
