@@ -2,7 +2,20 @@
 
 For the next session. State of 2026-12-23: the review, the tool and the answers to the questions of
 that day are finished. What the user decided is being built as phase P14 and planned as P15.
-`FINDINGS.md` lists all of it at its top.
+`FINDINGS.md` lists all of it at its top; its section 10 says what changed with P14.
+
+**P14 has built:** the delivery, building and shuttle rules for people; the "Rebalanced" option
+(values, 16 quarters for Mars Rescue); the floor of the price spread; the Hospital count of Mars
+Rescue; the limit of the technology scale at letter 255; the Expert's code in
+`game/opponents/expert`; the levels Easy, Normal and Hard; and this tool, which plays all of it.
+
+**P14 still builds** (the run state at the end of its plan is what counts): the Expert level in the
+game, computers that obey the shuttle rule, and Normal and Hard working towards a mission's goal.
+
+**P15 comes next.**
+
+**Still open:** the last table at the top of `FINDINGS.md` (unpaid loans in the score, a fifth level
+between Hard and Expert).
 
 ## What was asked
 
@@ -25,7 +38,7 @@ that day are finished. What the user decided is being built as phase P14 and pla
 | `FINDINGS.md` | The results: "In short", what is decided and open, then the details. Read this first. |
 | `README.md` | How to use the tool: commands, all keys for changes and players |
 | `balance.py`, `*.cpp`, `*.hpp` | The tool. It plays the port's own rules (`eos-port-core`) without a screen. |
-| `proposals/*.txt` | `modules.txt` and `market.txt` are in P14, `questions.txt` is in P15 |
+| `proposals/*.txt` | `questions.txt` is in P15, `rules.txt` is not decided. The module values and the floor are in the game (`state/Rebalanced.cpp`) |
 | `scenarios/*.txt` | The games behind single numbers in `FINDINGS.md`; `same.txt` tests a cleanup of the simulator |
 | `measure-all.sh` | Measures every table of `FINDINGS.md` again, 10 minutes |
 | `../../../../docs/plans/2026-12-23-eos-p14-rebalanced-plan.md` | Phase P14: tasks, rules, and at its end the run state |
@@ -35,13 +48,13 @@ that day are finished. What the user decided is being built as phase P14 and pla
 ```sh
 cd decoded/eos/port/balance
 python3 balance.py build && build/balance/eos-balance-sim verify   # must say PASS
-python3 balance.py compare @proposals/modules.txt                  # about 8 seconds
+python3 balance.py compare rebalanced=0                            # about 8 seconds
 ```
 
 ## Next steps, in this order
 
-1. **P14** builds the decided rules. The eos-coordinator agent runs it; its section "Run state" says
-   which tasks are merged and what comes next.
+1. **P14** finishes the decided rules. The eos-coordinator agent runs it; its section "Run state"
+   says which tasks are merged and what comes next.
 2. **P15** builds the rest of the decisions after it
    (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`). The working models of its rules are in
    `Sim.cpp` (`Experiment`):
@@ -58,8 +71,10 @@ python3 balance.py compare @proposals/modules.txt                  # about 8 sec
   no aim (decided on 2026-12-23).
 * All tables start from New Game's defaults (own price spread). `--base growth=original` measures
   from the original rule instead.
-* The best policies are `GOOD` and `GOALS` in `balance.py`. With `rule.shuttles=1` use `research=5`
+* The best policies are `GOOD` and `GOALS` in `balance.py`. With `shuttles=1` use `research=5`
   without `plan`.
+* With `shuttles=1` the simulated person is weak in the missions with a goal; improving that means
+  planning cargo inside `Strategist`, not in the tool.
 * When a result looks odd, suspect the simulated player before the game. It was the cause five
   times: it valued sales during its research phase, did not know the end of the technology scale,
   hoarded money it could not use, bought the colony's modules 40 quarters too early, and, rebuilt

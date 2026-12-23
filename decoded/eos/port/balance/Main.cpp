@@ -23,6 +23,7 @@
 #include "../game/finance/LastQuarter.hpp"
 #include "../game/opponents/expert/Strategist.hpp"
 #include "../game/scoring/Scoring.hpp"
+#include "../state/Rebalanced.hpp"
 #include "Sim.hpp"
 
 namespace {
@@ -72,15 +73,31 @@ unsigned lastQuarterOf(const Scenario &scenario) {
   if (scenario.quarters != 0)
     return scenario.quarters;
   auto state = state::game_state_from_record(scenario.setup.mission);
+  state.play.mission = static_cast<std::uint8_t>(scenario.setup.mission);
+  if (scenario.setup.rebalanced)
+    state::applyRebalanced(state);
   Experiment experiment;
   for (const auto &change : scenario.changes)
     applyChange(state, experiment, change);
   return state.mission.quarter_limit != 0 ? state.mission.quarter_limit : 40;
 }
 
+// "computer:easy", "computer:normal", "computer:hard": the game's levels.
+game::opponents::ComputerLevel parseLevel(const std::string &player) {
+  using game::opponents::ComputerLevel;
+  const auto name = player.substr(player.find(':') + 1);
+  if (name == "easy")
+    return ComputerLevel::kEasy;
+  if (name == "normal")
+    return ComputerLevel::kNormal;
+  if (name == "hard")
+    return ComputerLevel::kHard;
+  throw std::invalid_argument("the levels are computer:easy, :normal and :hard: " + player);
+}
+
 // "key=value" words. set=KEY:VALUE changes a game value and may repeat; p0-p3 are computer
-// (with improvements to try: ComputerTweaks), empty, passive (a human who does nothing) or a
-// policy (Strategist.hpp).
+// (at a level of the game, or with improvements to try: ComputerTweaks), empty, passive (a
+// human who does nothing) or a policy (Strategist.hpp).
 Scenario parseScenario(const std::string &line) {
   Scenario scenario;
   std::istringstream words(line);
@@ -98,8 +115,7 @@ Scenario parseScenario(const std::string &line) {
   if (scenario.setup.mission >= 7)
     throw std::invalid_argument("missions are 0-6");
   scenario.setup.flags = game::missionRuleDefaults(scenario.setup.mission);
-  // With Shuttles on the game places only what a shuttle brought. The simulated person does not
-  // plan its cargo a quarter ahead, so every mission is played without.
+  // Off in every mission unless the scenario asks: the measurements are about the modules.
   scenario.setup.flags.shuttles = false;
   for (const auto &item : items) {
     const auto &key = item.first;
@@ -120,6 +136,10 @@ Scenario parseScenario(const std::string &line) {
       scenario.setup.flags.ads = value != "0";
     else if (key == "sponsors")
       scenario.setup.flags.sponsors = value != "0";
+    else if (key == "shuttles")
+      scenario.setup.flags.shuttles = value != "0";
+    else if (key == "rebalanced")
+      scenario.setup.rebalanced = value != "0";
     else if (key == "rng")
       scenario.originalRandom = value == "original";
     else if (key == "trace")
@@ -138,6 +158,11 @@ Scenario parseScenario(const std::string &line) {
     auto &player = scenario.players[p];
     if (player.rfind("computer+", 0) == 0) {
       scenario.computers[p] = parseComputer(player);
+      player = "computer";
+    } else if (player.rfind("computer:", 0) == 0) {
+      scenario.computers[p].level = parseLevel(player);
+      scenario.setup.levels[p] = *scenario.computers[p].level;
+      scenario.computers[p].limit = scenario.quarters;
       player = "computer";
     }
     scenario.setup.kinds[p] = player == "computer" ? game::PlayerKind::kComputer
@@ -174,6 +199,9 @@ public:
         policy = expertPolicy(state, last_, habitsOf(player, state, last_, choice_));
         policy.forget = 1; // as in the game, where a saved state is all it has
       }
+      // With Shuttles a turn places what the last one loaded, so it starts from the state.
+      if (setup.flags.shuttles && policy.forget == 0)
+        policy.forget = 1;
       players[p].emplace(policy, p, *shapes_);
       state.players[p].cash = model::Megacredits::from_ticks_unchecked(
           state.players[p].cash.ticks() + static_cast<std::uint32_t>(policy.cash * 10));
@@ -193,8 +221,23 @@ public:
     Board board(state, experiment_, logging_ ? &commands : nullptr);
     choice_.startQuarter(state.quarter);
     for (std::size_t i = 0; i < kPlayers; ++i) {
-      auto &player = players[(i + (experiment_.rotate ? state.quarter - 1U : 0)) % kPlayers];
-      if (player)
+      const std::size_t p = (i + (experiment_.rotate ? state.quarter - 1U : 0)) % kPlayers;
+      auto &player = players[p];
+      if (!player)
+        continue;
+      if (state.play.shuttles)
+        playShuttleTurn(
+            *player,
+            p,
+            orders_[p],
+            state,
+            experiment_,
+            board,
+            logging_ ? &commands : nullptr,
+            last_,
+            choice_,
+            choice_);
+      else
         player->playTurn(board, last_, choice_);
     }
     if (experiment_.together == 1)
@@ -245,6 +288,7 @@ private:
   unsigned last_;
   Computers computers_;
   std::unique_ptr<Shapes> shapes_;
+  std::array<std::vector<game::Command>, kPlayers> orders_; // loaded onto shuttles
 };
 
 constexpr const char *kHeader =
@@ -408,6 +452,16 @@ int verify(unsigned games) {
       "mission=5 quarters=30 p0=share=0.2,hospital=1 p1=pricing=fair p2=empty",
       "mission=6 quarters=40 growth=original p0=ads=1,share=0.1 p1=computer p2=computer"
       " p3=computer",
+      // The game's levels; their time limit is the mission's, so no quarters=.
+      "mission=2 p0=ads=1 p1=computer:easy p2=computer:normal p3=computer:hard",
+      "mission=0 rebalanced=0 p0=research=2 p1=computer:hard p2=computer:normal p3=computer",
+      "mission=2 rebalanced=0 growth=original p0=research=4,plan=0/8 p1=computer",
+      // Shuttles: what a turn places was loaded in the one before.
+      "mission=2 shuttles=1 p0=research=5,plan=0/8 p1=research=3,ads=1 p2=computer:hard",
+      "mission=2 shuttles=1 rebalanced=0 quarters=24 p0=research=8,plan=0/8 p1=random=1"
+      " p2=computer p3=computer",
+      "mission=3 shuttles=1 p0=goal=mission,grow=3,plan=1 p1=goal=mission p2=computer:normal",
+      "mission=5 shuttles=1 quarters=60 p0=goal=mission,grow=8 p1=computer p2=empty p3=empty",
       "mission=1 quarters=30 growth=original p0=goal=mission p1=goal=mission,grow=0 p2=computer"
       " p3=empty",
       "mission=3 growth=original p0=goal=mission p1=goal=mission,grow=2,plan=1"
@@ -432,11 +486,13 @@ int verify(unsigned games) {
       setup.sponsors = scenario.setup.flags.sponsors;
       setup.ads = scenario.setup.flags.ads;
       setup.ownTechnologySpread = scenario.setup.ownSpread;
+      setup.rebalanced = scenario.setup.rebalanced;
       setup.seed = table.state.play.seed;
       for (std::size_t p = 0; p < kPlayers; ++p) {
         const auto kind = scenario.setup.kinds[p];
         setup.players[p].kind = kind;
         setup.players[p].color = static_cast<game::PlayerColor>(p);
+        setup.players[p].level = scenario.setup.levels[p];
         if (kind != game::PlayerKind::kEmpty)
           setup.players[p].name = std::string(1, static_cast<char>('1' + p));
       }
@@ -491,9 +547,16 @@ int tables(std::size_t mission, const std::vector<Change> &changes) {
   if (mission >= 7)
     throw std::invalid_argument("missions are 0-6");
   auto state = state::game_state_from_record(mission);
+  state.play.mission = static_cast<std::uint8_t>(mission);
   Experiment experiment;
-  for (const auto &change : changes)
-    applyChange(state, experiment, change);
+  const bool original =
+      std::find(changes.begin(), changes.end(), Change{"rebalanced", "0"}) != changes.end();
+  if (!original)
+    state::applyRebalanced(state);
+  for (const auto &change : changes) {
+    if (change.first != "rebalanced")
+      applyChange(state, experiment, change);
+  }
   std::cout << "mission\t" << mission << '\t' << nameOf(state.mission.name.bytes.data(), 18) << '\t'
             << static_cast<int>(state.mission.quarter_limit) << '\t' << state.mission.goal_a << '\t'
             << state.mission.goal_b << '\t' << state.players[0].cash.ticks() / 10.0 << '\n';

@@ -1,5 +1,5 @@
 # The rules from the user's questions of 2026-12-23, not decided yet (FINDINGS.md, section 9).
-#   balance.py --base @proposals/modules.txt --base @proposals/market.txt compare @proposals/questions.txt
+#   balance.py compare @proposals/questions.txt
 rule.level_growth=0.1       # from D on, each letter of a technology takes 10 % more finds
 rule.level_cap=2599         # and the scale ends at Z 99
 rule.price_falls=0.05       # upkeep and prices also fall, as often as they rise today,

@@ -23,6 +23,7 @@
 A CHANGE is KEY=VALUE or @FILE with one per line (# starts a comment), for example
   module.solar.cost=50   module.9.power=80   technology.forestry.market=8   mission.cash=300
   rule.ad_cost=2   rule.tries_cap=2   growth=original (the New Game checkbox cleared)
+  rebalanced=0 (the "Rebalanced" box cleared)   shuttles=1 (the Shuttles rule, off by default)
 Everything else is as New Game offers it. README.md lists all keys, the policies and how to read
 the results.
 """
@@ -43,7 +44,7 @@ HERE = Path(__file__).resolve().parent
 SIM = HERE / 'build' / 'balance' / 'eos-balance-sim'
 
 FIRST, LAST = 9, 26  # the module types that sell and research
-SCENARIO_KEYS = ('growth', 'ads', 'sponsors')
+SCENARIO_KEYS = ('growth', 'rebalanced', 'shuttles', 'ads', 'sponsors')
 COMPUTERS = ('computer',) * 3
 
 # The strongest known policy for each length of a score mission: quarters -> (mission, policy).
@@ -56,14 +57,15 @@ GOOD = {
 # The same for the missions won with advanced stations: mission -> (name, quarters, policy).
 GOALS = {
     1: ('Dry Dock', 40, 'goal=mission,grow=6'),
-    3: ('Mars Rescue', 14, 'goal=mission,grow=3,plan=1,margin=1.25,patience=0.95,hospital=1,'
-                           'bias.9=1.3,bias.16=0,bias.18=1.3,bias.20=2,bias.21=1.6'),
+    3: ('Mars Rescue', 16, 'goal=mission,grow=3,plan=1,margin=1.25,patience=0.95,hospital=1,'
+                           'bias.9=1.3,bias.16=0,bias.18=1.3,bias.21=1.6,slack=2,ads=1,'
+                           'bias.26=0.5,bias.17=1.3'),
     4: ('Lunar Base', 40, 'goal=mission,grow=6'),
     5: ('Space Colony', 100, 'goal=mission,grow=7'),
 }
 
 # The levels of the computer players. {}: the quarters of research at the end, see SELL_UNTIL.
-LEVELS = {'Easy': 'computer', 'Normal': 'computer+last={}', 'Hard': 'computer+loans+last={}',
+LEVELS = {'Easy': 'computer:easy', 'Normal': 'computer:normal', 'Hard': 'computer:hard',
           'Expert': 'expert'}
 SELL_UNTIL = {8: 2, 16: 5, 24: 7, 40: 14}
 # The habits of the experts, in the order of `Habit` in Strategist.hpp.
@@ -132,7 +134,8 @@ class Simulator:
         return table
 
     def tables(self, mission, changes):
-        words = [f'{k}={v}' for k, v in (*self.base, *changes) if k not in SCENARIO_KEYS]
+        words = [f'{k}={v}' for k, v in (*self.base, *changes)
+                 if k == 'rebalanced' or k not in SCENARIO_KEYS]
         run = subprocess.run([str(self.path), 'tables', str(mission), *words], text=True,
                              capture_output=True)
         if run.returncode != 0:
@@ -523,7 +526,7 @@ def levels(sim, _options, changes):
     changes = (*changes, TOGETHER)
     lines = [sim.line(f'{q}.{i}.{level}', mission,
                       ('expert' if extra is None else policy + extra,
-                       *(text.format(SELL_UNTIL[q]),) * 3), games, q, changes)
+                       *(text,) * 3), games, q, changes)
              for q, (mission, policy, games) in lengths.items()
              for i, extra in enumerate(people.values()) for level, text in LEVELS.items()]
     results = sim.results(lines)
@@ -543,7 +546,7 @@ def habits(sim, _options, changes):
     """Each habit alone: against three experts without one, and in the missions with a goal."""
     changes = (*changes, TOGETHER)
     lengths = {8: (0, 240), 16: (2, 160), 24: (2, 80)}
-    goals = {m: (name, 16 if m == 3 else q) for m, (name, q, _) in GOALS.items()}
+    goals = {m: (name, q) for m, (name, q, _) in GOALS.items()}
     lines = []
     for i, _ in enumerate(('none', *HABITS)):
         one = f'expert+{i - 1}' if i else 'expert+'

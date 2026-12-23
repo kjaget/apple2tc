@@ -15,9 +15,11 @@
 
 #include "../game/Controller.hpp"
 #include "../game/GameConstants.hpp"
+#include "../game/opponents/Opponents.hpp"
 #include "../game/opponents/expert/Board.hpp"
 #include "../game/opponents/expert/Layout.hpp"
 #include "../game/opponents/expert/Rules.hpp"
+#include "../game/opponents/expert/Strategist.hpp"
 #include "../game/opponents/expert/StreamRandom.hpp"
 #include "../model/RandomSource.hpp"
 #include "../state/State.hpp"
@@ -34,9 +36,6 @@ struct Experiment : game::opponents::expert::Rules {
   int lifeCap{255}; // Life Sciences bonus stops at this ad strength
   double debtScore{}; // score points lost for each 100.0 of loans at the end
   bool rotate{}; // another player moves first in every quarter
-  // Below this demand index a falling technology turns upward again, as the original's brake
-  // turns a rising one downward above 1100.8.
-  double marketFloor{};
   // The chance per quarter that the upkeep of a module type falls, and the same for its price, as
   // each rises today with 5 %. Neither falls below `fallLeast` times its value at New Game.
   double fallChance{};
@@ -57,6 +56,8 @@ struct GameSetup {
   std::array<game::PlayerKind, kPlayers> kinds{};
   game::RuleFlags flags{};
   bool ownSpread{true}; // as the New Game form offers it
+  bool rebalanced{true}; // the same
+  std::array<game::opponents::ComputerLevel, kPlayers> levels{}; // of the computer players
   std::uint16_t portSeed{}; // used with the original generator only
 };
 
@@ -68,13 +69,14 @@ struct GameSetup {
     Experiment &experiment,
     model::RandomSource *rng); // null: the state's own generator, as in the game
 
-// Changes of the computer players to try; the game has none of them. The text form is
-// "computer+loans+last=4+plan+shuttles".
+// A computer player: one of the game's levels ("computer:hard"), or changes to try that the
+// game does not have, as "computer+loans+last=4+plan".
 struct ComputerTweaks {
+  std::optional<game::opponents::ComputerLevel> level; // the game's own turn at this level
+  unsigned limit{}; // the scenario's quarters=, the time limit that a level sees; 0: the state's
   bool loans{}; // takes every loan the bank allows
   int researchLast{-1}; // all modules sell, and research in the last n quarters; -1: as today
   bool plan{}; // builds the station plan that returns most, not a random one
-  bool shuttles{}; // places no more than the shuttles would bring for one more person
 };
 [[nodiscard]] ComputerTweaks parseComputer(const std::string &text);
 using Computers = std::array<ComputerTweaks, kPlayers>;
@@ -87,5 +89,21 @@ void nextQuarter(
     model::RandomSource &rng,
     const Computers &computers = {},
     unsigned lastQuarter = 0);
+
+// The turn of a simulated person in a game with Shuttles, where a module is loaded a quarter
+// before it is placed. `order` holds what was loaded in the last turn: it is placed from the
+// ready stock first. Then the player takes its turn, in which it can buy no module, and loads
+// what a rehearsal of the next turn on a copy of the game would buy; that is the new `order`.
+void playShuttleTurn(
+    game::opponents::expert::Strategist &player,
+    std::size_t p,
+    std::vector<game::Command> &order,
+    state::GameState &state,
+    const Experiment &experiment,
+    Board &board,
+    std::vector<game::Command> *log,
+    unsigned lastQuarter,
+    const StreamRandom &choice,
+    model::RandomSource &turnChoice);
 
 } // namespace eos::balance

@@ -186,6 +186,10 @@ public:
 
   // Plays one turn. `lastQuarter` is the number of the last quarter of the game.
   void playTurn(Board &board, unsigned lastQuarter, model::RandomSource &choice);
+  // With Rules::shuttles: what the next turn may place, instead of what this player expects.
+  void setCargo(Board::Cargo cargo) noexcept {
+    cargo_ = cargo;
+  }
   // Notes which stations of the goal are complete; `quarter` is the one in progress.
   void observe(const state::GameState &state, unsigned quarter);
   // The goal's stations: the quarter in which each was completed, 0 for not yet.

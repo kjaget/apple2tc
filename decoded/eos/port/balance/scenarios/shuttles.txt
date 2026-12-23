@@ -1,43 +1,27 @@
-# The original's Shuttles rule, which the port does not have (FINDINGS.md 6.1): off, on,
-# with improved computer players, and with computer players that obey it too.
+# The Shuttles rule (FINDINGS.md 6.1 and 10): off and on, with today's and with improved
+# computer players. The game's computers do not obey the rule yet.
 #   balance.py play @scenarios/shuttles.txt
 
 $game = mission=2 quarters=16 games=600
 $improved = p1=computer+loans+last=5 p2=computer+loans+last=5 p3=computer+loans+last=5
-$obey = p1=computer+shuttles p2=computer+shuttles p3=computer+shuttles
-$both = p1=computer+shuttles+loans+last=5 p2=computer+shuttles+loans+last=5 p3=computer+shuttles+loans+last=5
 
 # A good player
 name=off.good $game p0=research=4,plan=0/8
-name=rule.good $game set=rule.shuttles:1 p0=research=5
-name=rule.improved.good $game set=rule.shuttles:1 p0=research=5 $improved
-name=obey.good $game set=rule.shuttles:1 p0=research=5 $obey
-name=obey.improved.good $game set=rule.shuttles:1 p0=research=5 $both
+name=rule.good $game shuttles=1 p0=research=5
+name=rule.improved.good $game shuttles=1 p0=research=5 $improved
 
 # ... without loans
 name=off.noloans $game p0=research=4,plan=0/8,borrow=0
-name=rule.noloans $game set=rule.shuttles:1 p0=research=5,borrow=0
-name=rule.improved.noloans $game set=rule.shuttles:1 p0=research=5,borrow=0 $improved
-name=obey.noloans $game set=rule.shuttles:1 p0=research=5,borrow=0 $obey
-name=obey.improved.noloans $game set=rule.shuttles:1 p0=research=5,borrow=0 $both
+name=rule.noloans $game shuttles=1 p0=research=5,borrow=0
+name=rule.improved.noloans $game shuttles=1 p0=research=5,borrow=0 $improved
 
 # A player who buys random useful modules
 name=off.random $game p0=research=4,plan=0/8,random=1
-name=rule.random $game set=rule.shuttles:1 p0=research=5,random=1
-name=rule.improved.random $game set=rule.shuttles:1 p0=research=5,random=1 $improved
-name=obey.random $game set=rule.shuttles:1 p0=research=5,random=1 $obey
-name=obey.improved.random $game set=rule.shuttles:1 p0=research=5,random=1 $both
-
-# More cargo space
-name=rule.x1.5.research4 $game set=rule.shuttles:1.5 p0=research=4
-name=rule.x1.5.research5 $game set=rule.shuttles:1.5 p0=research=5
-name=rule.x2.research4 $game set=rule.shuttles:2 p0=research=4
-name=rule.x2.research5 $game set=rule.shuttles:2 p0=research=5
-name=rule.x3.research4 $game set=rule.shuttles:3 p0=research=4
-name=rule.x3.research5 $game set=rule.shuttles:3 p0=research=5
+name=rule.random $game shuttles=1 p0=research=5,random=1
+name=rule.improved.random $game shuttles=1 p0=research=5,random=1 $improved
 
 # The best quarter for research (5: rule.good), and a Transportation Base
-name=rule.research3 $game set=rule.shuttles:1 p0=research=3
-name=rule.research4 $game set=rule.shuttles:1 p0=research=4
-name=rule.research6 $game set=rule.shuttles:1 p0=research=6
-name=rule.trans $game set=rule.shuttles:1 p0=research=5,plan=0/8
+name=rule.research3 $game shuttles=1 p0=research=3
+name=rule.research4 $game shuttles=1 p0=research=4
+name=rule.research6 $game shuttles=1 p0=research=6
+name=rule.trans $game shuttles=1 p0=research=5,plan=0/8

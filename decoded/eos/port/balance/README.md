@@ -13,8 +13,8 @@ From this directory:
 ```sh
 python3 balance.py build                             # once, and after changes of the port's rules
 python3 balance.py values                            # what each module costs, earns and finds
-python3 balance.py compare module.solar.power=60     # is the game better with this?
-python3 balance.py compare @proposals/modules.txt    # the same for a list of changes
+python3 balance.py compare module.solar.power=45     # is the game better with this?
+python3 balance.py compare @proposals/rules.txt      # the same for a list of changes
 ```
 
 It needs Python 3 and what the port needs to build, without SDL. The build goes to `balance/build`.
@@ -40,8 +40,12 @@ It needs Python 3 and what the port needs to build, without SDL. The build goes 
 | `search 8` (`16`, `24`, or mission `1`, `3`, `4`, `5`) | Is there a stronger policy? Tries variations by chance. | 1-3 min |
 | `play "SCENARIO"`, `play @FILE` | Any games you describe, see below | |
 
-Every command except `play` takes changes: `balance.py modules @proposals/modules.txt` shows what
+Every command except `play` takes changes: `balance.py modules @proposals/rules.txt` shows what
 the modules are worth *with* the proposal.
+
+The tool plays the game as New Game offers it, with "Rebalanced" and the own price spread ticked.
+The values that "Rebalanced" changes are in `../state/Rebalanced.cpp`; a `module.` change replaces
+the rebalanced value. `rebalanced=0` measures the original's values.
 
 `./measure-all.sh OUT_DIR` repeats every table of `FINDINGS.md`, each into a file of its own (10
 minutes, or 45 seconds for a quick look with `--games 0.05` at the end). Two such folders, compared
@@ -51,7 +55,7 @@ Options go before the command:
 
 * `--games 0.2` for a quick look, `--games 4` for half the noise; `--seed 2` for other luck.
 * `--base CHANGE` (may repeat): a change that everything starts from, also the "now" of `compare`.
-  Example: `--base growth=original compare module.solar.power=60`.
+  Example: `--base growth=original compare module.solar.power=45`.
 * `--threads N`, `--sim PATH` (or the variable `EOS_BALANCE_SIM`).
 
 ## Reading `compare`
@@ -91,21 +95,21 @@ mcr. `values` and `eos-balance-sim tables` print today's values.
 | `technology.NAME.weight` | score points per 100 levels |
 | `technology.NAME.demand` | demand index at the start (200 = normal) |
 | `mission.cash`, `.quarters`, `.goal` | money at the start, time limit, mission points to win |
-| `growth=own`, `growth=original` | the checkbox on New Game; `own` is the default |
+| `growth=own`, `growth=original` | the checkbox on New Game; `own` is the default, and with it falling markets have a floor at index 100 |
+| `rebalanced=1` (or 0) | the "Rebalanced" box on New Game; 1 is the default |
+| `shuttles=1` (or 0) | the Shuttles rule; 0 is the default in every mission |
 | `ads=1`, `sponsors=1` (or 0) | the other rules on New Game; default as the mission sets them |
 
 These rules do not exist in the game. They are here to be tried; without them nothing changes.
 
 | Key | Meaning |
 | --- | --- |
-| `rule.shuttles=1` | the original's Shuttles rule: a player places only what a shuttle brought (2 = twice the cargo space) |
 | `rule.rotate=1` | another player begins each quarter |
 | `rule.together=1` | all move at the same time: nobody sees the others' moves of the quarter, and all ads are added up before their limits apply (2 = the moves are only hidden) |
 | `rule.level_cap=2599` | the technology scale ends at this level (2599 = Z 99) |
 | `rule.level_growth=0.1`, `rule.level_free=300` | each letter takes 10 % more finds than the one before, beginning with the letter of that level (300 = D 00, the default) |
 | `rule.fair_goals=1` | modules that look for Enhancements make four rolls, each with the chance of a Breakthrough |
 | `rule.price_falls=0.05`, `rule.price_least=0.5` | chance per quarter that upkeep or price of a type falls, and the least part of its first value |
-| `rule.market_floor=100` | below this index a falling technology turns upward again |
 | `rule.debt_score=10` | score points lost per 100 mcr of loans at the end |
 | `rule.ad_cost=2`, `rule.ad_cap=128`, `rule.ad_decay=0.1` | factor on the price of ads, highest strength, share of the strength lost per quarter |
 | `rule.ad_sum=65535` | largest sum of the ad strengths of a module's technologies (0 = one byte that overflows, as today) |
@@ -123,12 +127,14 @@ python3 balance.py play @scenarios/shuttles.txt
 ```
 
 The words are `mission` (0 Research, 1 Dry Dock, 2 Shuttle!, 3 Mars Rescue, 4 Lunar Base, 5 Space
-Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `ads`, `sponsors`,
+Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `rebalanced`, `shuttles`, `ads`, `sponsors`,
 `set=KEY:VALUE` for every other change, and the players `p0` to `p3`. A player is
 
-* `computer` (the default of `p1` to `p3`), or an improved one: `computer+loans+last=5` takes every
-  loan and researches only in the last 5 quarters; `+plan` picks the station plan with the best
-  return; `+shuttles` obeys `rule.shuttles`;
+* `computer:easy`, `computer:normal`, `computer:hard`: the game's levels. `computer` (the default
+  of `p1` to `p3`) is Easy. With `quarters=` the levels take it as the time limit.
+  `computer:expert` is not in the tool yet;
+* an improved computer, for trials: `computer+loans+last=5` takes every loan and researches only
+  in the last 5 quarters; `+plan` picks the station plan with the best return;
 * `expert`: the best known play for the mission and its length, with one or two habits drawn by
   chance. `expert+` has none, `expert+3+7` has these two (the names are `HABITS` in `balance.py`);
 * `empty`, `passive` (does nothing), or `investor` (the simulated player as it is);
@@ -170,10 +176,18 @@ longer plays the port's rules and its results mean nothing until it is corrected
 After a change of the simulator that should change no result, `scenarios/same.txt` is the sharper
 test: its games must give the same checksum as before. The file says how.
 
-The simulator keeps to the original's rules for delivering and placing, which the port does not
-check today (`FINDINGS.md` 6.1). Adding the first three to the port changes nothing here. With the
-shuttle rule in the port, `verify` will fail in its Shuttle! game until the simulated player plays
-by the rule there too.
+## Shuttles
+
+With `shuttles=1` a module is loaded onto a flight a quarter before it is placed. The simulated
+person first places what it loaded last quarter, then takes its turn without buying any module, and
+at the end loads what a rehearsal of the next turn on a copy of the game would buy
+(`playShuttleTurn` in `Sim.cpp`). Two limits:
+
+* A module that finds no flight, or no place when it arrives, is lost, as in the game.
+* In the missions with a goal it is a weak player: with Shuttles it seldom or never completes the
+  stations away from Low Earth (Mars Rescue and Space Colony). Do not read difficulty from those.
+
+The computer players of the game do not obey the rule yet.
 
 ## Files
 

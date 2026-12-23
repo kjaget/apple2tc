@@ -19,7 +19,7 @@ table() { # FILE COMMAND [CHANGE ...]
   python3 balance.py "${options[@]}" "${@:2}" > "$out/$1.txt"
 }
 
-all=(@proposals/modules.txt @proposals/market.txt @proposals/rules.txt)
+all=(@proposals/rules.txt)
 calm=() # the alternative to a price floor: smaller swings of the six commodities
 for t in resources forestry agriculture biology pharmaceutics medical; do
   calm+=("technology.$t.spread=110")
@@ -28,27 +28,23 @@ done
 for command in values strategies computers missions random market prices sizes modules scale; do
   table "$command" "$command"
 done
-for command in levels habits race; do # with the values and the floor decided on 2026-12-23
-  table "$command" "$command" @proposals/modules.txt @proposals/market.txt
+for command in levels habits race; do
+  table "$command" "$command"
 done
 table market_original market growth=original
-table market_floor market @proposals/market.txt
 table market_calm market "${calm[@]}"
 for file in scenarios/*.txt; do
   table "play_$(basename "$file" .txt)" play "@$file"
 done
-table compare_modules compare @proposals/modules.txt
-table compare_solar60 compare module.solar.power=60
-table compare_floor compare @proposals/market.txt
+table compare_rebalanced --base rebalanced=0 compare rebalanced=1
+table compare_solar60 --base rebalanced=0 compare module.solar.power=60
 table compare_original compare growth=original
 table compare_calm compare "${calm[@]}"
 table compare_cap compare rule.level_cap=2599
 table compare_rotate compare rule.rotate=1
 table compare_all compare "${all[@]}"
-table compare_decided compare @proposals/modules.txt @proposals/market.txt
-table compare_questions --base @proposals/modules.txt --base @proposals/market.txt \
-  compare @proposals/questions.txt
-table modules_proposal modules @proposals/modules.txt
-table modules_solar60 modules module.solar.power=60
+table compare_questions compare @proposals/questions.txt
+table modules_original modules rebalanced=0
+table modules_solar60 modules rebalanced=0 module.solar.power=60
 table modules_cap modules rule.level_cap=2599
 table modules_all modules "${all[@]}"

@@ -52,7 +52,7 @@ quarters; that length stands for long games.
 | The missing delivery, building and shuttle rules | Added, without a switch. The original has them. |
 | How to treat deviations from the original | One "Rebalanced" switch on New Game, on by default, so that the original stays playable |
 | Should computers obey the shuttle rule too? | Yes, with "Rebalanced" |
-| Solar Collector from +100 to +60 power, and the rest of `proposals/modules.txt` | Yes, with "Rebalanced" |
+| Solar Collector from +100 to +60 power, and the rest of the values in `../state/Rebalanced.cpp` | Yes, with "Rebalanced" |
 | Time limit of Mars Rescue | 16 instead of 14 quarters, with "Rebalanced" |
 | A floor for commodity prices | Yes, with the checkbox of the own spread |
 | Stronger computer players | Yes: Easy (today's), Normal, Hard or Expert for each computer on New Game (9.8) |
@@ -80,7 +80,7 @@ rules belong to "Rebalanced", so that an unticked game still plays the original:
 
 ## 1. Modules
 
-`balance.py values`, `modules`, `prices`, `sizes`, `modules @proposals/modules.txt`
+`balance.py values`, `modules`, `prices`, `sizes`; the proposed values are in `../state/Rebalanced.cpp`
 
 A module needs life support, gym and power, so its real price includes the modules that provide
 them. "Pays back" is at demand index 200, near which every game starts. "Without it" is how the
@@ -142,7 +142,7 @@ What it says:
   For Life, where Biology counts a quarter of the technology points and only the Biology Lab finds
   it: unlocked from quarter 8 on, it brings a third more (13,300 points instead of 10,100).
 
-**The proposal** (`proposals/modules.txt`, each line with today's value) weakens the Solar
+**The proposal** (now in the game, `../state/Rebalanced.cpp`, each line with today's value) weakens the Solar
 Collector, makes the weak basic modules cheaper and the favourites slightly dearer, and the locked
 modules earlier and better. Measured with `modules` and `compare`:
 
@@ -240,7 +240,7 @@ more wins in long games and fewer in short ones.
 
 ## 4. Commodity prices: the New Game checkbox
 
-`balance.py market growth=original`, `market`, `market @proposals/market.txt`
+`balance.py market growth=original`, `market` (the floor is now part of the own spread)
 
 Your question was whether the "bug" may have been a deliberate balance fix whose news items were
 never updated. I think it was an accident, for three reasons:
@@ -689,7 +689,7 @@ appendices B and C.
 
 ### 9.8 The four levels of computer players
 
-`balance.py levels`, `habits` and `race`, each with `@proposals/modules.txt @proposals/market.txt`
+`balance.py levels`, `habits` and `race` (with the values of `../state/Rebalanced.cpp`)
 
 Easy plays as today. Normal sells with everything until the last 2 of 8, 5 of 16 or 14 of 40
 quarters and then researches with everything. Hard also takes every loan until three quarters before
@@ -721,8 +721,8 @@ it is not the same opponent every time.
 
 ### 9.9 All together
 
-`balance.py compare @proposals/modules.txt @proposals/market.txt`, and the same two as `--base` with
-`compare @proposals/questions.txt`
+The values of `../state/Rebalanced.cpp` and the price floor are now the default: "P14" is what
+`balance.py` measures, "P14 and P15" is `compare @proposals/questions.txt`.
 
 | | Now | P14 | P14 and P15 |
 | --- | ---: | ---: | ---: |
@@ -794,3 +794,27 @@ Expert:
 | 8 quarters | 81 / 42 / 22 / 6 | 88 / 50 / 25 / 11 | 72 / 21 / 11 / 5 | 37 / 6 / 5 / 1 |
 | 16 quarters | 92 / 72 / 25 / 13 | 98 / 81 / 32 / 13 | 93 / 22 / 4 / 1 | 19 / 2 / 1 / 0 |
 | 40 quarters | 100 / 93 / 87 / 77 | 100 / 83 / 30 / 17 | 93 / 27 / 7 / 3 | 17 / 3 / 3 / 0 |
+
+## 10. After P14
+
+**The tables of sections 1-9 were measured at eea76b5; the game has since gained the rules of
+P14.** The tool now plays them: "Rebalanced" (`../state/Rebalanced.cpp`) and the price floor by
+default, the delivery and building rules, the computer levels, and Shuttles with `shuttles=1`.
+
+`./measure-all.sh OUT --games 0.2` was run once on it. What no longer holds as written:
+
+* **6.1, Shuttles.** The simulated person now loads real flights a quarter ahead. Against computers
+  that ignore the rule, a good player wins 17 % of the games (section 6.1: 35 %), and against three
+  improved ones that ignore it 4 %; those score about 1,300 against its 390. In the missions with a
+  goal the person is weak under the rule (README, "Shuttles").
+* **7 and 9.6, Mars Rescue.** With the new values and 16 quarters it is easier than the trials
+  said: a good player wins 72-78 %, one with random modules 38 % (9.6: 10 %). With 1,500 mcr they
+  win 90 and 73 % (75 and 36 %).
+* **4, smaller spreads.** They no longer spoil Mars Rescue (80 % against 82 %; section 4: 12 %
+  against 42 %). They still halve the scores of 8 quarter games.
+* **1, the opening.** As the proposal predicted, the Solar Collector is no longer the must-buy.
+
+The rest points the same way as before, within the noise of a run with a fifth of the games: the
+computer rules (3), the end of the technology scale (6.5, 9.3), the advantage of the last to move
+(6.2, 9.1), Breakthroughs (9.2), falling prices (9.4), ad strengths (9.5), the random generator (5),
+the pairs of Ore Mine and Catcher (7) and the step from Hard to Expert (9.8).
