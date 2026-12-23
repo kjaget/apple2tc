@@ -48,8 +48,9 @@ section and the format sections its **Reads:** line names.
 | T8 | Difficulty of the mission on New Game, Mars Rescue with Shuttles | sonnet | T1 | 3 |
 | T8b | Computers are ready in time in Mars Rescue with Shuttles; added after wave 3 (Q2) | sonnet | T6, T8 | 4 |
 | T6b | How long Experts research with Shuttles; added after wave 4 | sonnet | T6, T9 | 4 |
+| T6c | Normal and Hard leave cargo space empty, for steps between the levels with Shuttles; added after wave 4 | sonnet | T6b, T8b | 4 |
 | T9 | One set of rules for the game, its computers and the tool | sonnet | T3-T8 | 4 |
-| T10 | The finished game measured: levels, seats, difficulty, variety | sonnet | T9 | 5 |
+| T10 | The finished game measured: levels, seats, difficulty, variety | sonnet | T9, T6c | 5 |
 | T11 | Close: README, PLAYTEST, KB rows, exit counts | haiku | T10 | 6 |
 | T12 | The open decisions measured, for the review with the user | sonnet | T10 | 6 |
 
@@ -356,6 +357,16 @@ P14 gives 96, 93 and 22 % for the good player in 16 quarters against Normal, Har
 | Lunar Base | 98 / 98 / 97 | 91 / 89 / 72 | 82 / 60 / 40 | 34 / 10 / 9 |
 | Space Colony | 93 / 94 / 96 | 86 / 86 / 72 | 82 / 58 / 38 | 22 / 6 / 4 |
 
+The same with Shuttles on, in the missions with a goal, once T6c is built (`balance.py --base shuttles=1 levels`, the same four seeds and
+margins, measured with the tool of T6c's trial):
+
+| | Easy | Normal | Hard | Expert |
+| --- | --- | --- | --- | --- |
+| Dry Dock | 100 / 98 / 100 | 92 / 80 / 87 | 70 / 43 / 54 | 36 / 21 / 32 |
+| Mars Rescue, 32 quarters | 72 / 75 / 76 | 63 / 60 / 50 | 35 / 42 / 24 | 24 / 29 / 16 |
+| Lunar Base | 96 / 92 / 95 | 84 / 68 / 75 | 55 / 31 / 42 | 24 / 17 / 22 |
+| Space Colony | 96 / 98 / 98 | 92 / 85 / 94 | 58 / 44 / 45 | 34 / 22 / 20 |
+
 A good player's score after 8 / 16 / 24 quarters: 222 / 3,079 / 6,228 (± 5 %; 222 is an estimate, 212 · 1.046, since costs can also fall
 in the settlement of New Game: if T10 measures something outside, it looks for the cause and does not move the number); module types in
 use 6.3 / 10.4 / 10.9 (± 0.5; FINDINGS 9.9). Four equal good players who all advertise: each wins 25 % (± 5) in 16 quarters.
@@ -594,6 +605,39 @@ Search For Life (40 quarters) keeps 16 with Shuttles too. A person that research
 no better length: one Expert with 16 wins 48 % against three with 18. Whoever differs from the others has the markets alone, and the
 habits move the length by one quarter only, which is little in 40. T10 puts this into FINDINGS.
 
+### T6c (sonnet): steps between the levels with Shuttles (added after wave 4)
+
+**Reads:** section 3.9 (the second table); `$PORT/game/opponents/Opponents.{hpp,cpp}` (`kLevelSpend`, `playExpert`, the comment on the
+levels); `$PORT/game/opponents/expert/Board.{hpp,cpp}` (Shuttles); `$PORT/game/opponents/expert/Strategist.{hpp,cpp}` (`Policy::spend`,
+`applyPolicy`, `loadShuttles`); `$PORT/checks/q_computer_player.cpp` (`workTowardsTheGoal`); `$PORT/README.md` and
+`$PORT/balance/README.md` (the levels, the policy keys); `$KB/notes/port-gaps.md`, the row on the levels of the computer players.
+
+In the missions with a goal Normal and Hard play as the Expert does with half of its money. With Shuttles on the cargo space limits
+everybody more than the money, so that hardly holds them back: a good player wins 62 / 46 / 24 % in Lunar Base against Normal / Hard /
+Expert (91 / 82 / 34 without Shuttles) and 22 / 27 / 22 % in Mars Rescue. Less money is no way out: with .35, .25 and .15 of it instead of
+half, Normal and Hard stay about equal in Mars Rescue (35 / 37, 43 / 37, 58 / 65 %). A share of the cargo space gives even steps in all
+four missions.
+
+1. A policy key `cargo` (1): with Shuttles on, the player loads at most this share of its space on the flights of a quarter, rounded up to
+   a ton; what it has loaded there already counts. `Board::setCargoShare` sets it on the board that plans the loads, and `berthsFor` and
+   `freeTons` keep to it.
+2. `playExpert`: Normal .85, Hard .95. The Expert, the turn that replaces a failed one, the missions without a goal, games without
+   Shuttles and games that are not Rebalanced do not change.
+3. `q_computer_player`, in the whole games of `workTowardsTheGoal` with Shuttles: after every turn the computer's loads on the flights of
+   each coming quarter are within its share, and in some turns they stop there with space left.
+4. The texts: the comment on the levels in `Opponents.hpp`, both README files (the levels; the key `cargo`), the row in `port-gaps.md`
+   ("user decision, 2026-12-23": steps between the levels in the missions with a goal; the two shares are measured).
+5. Gate: one of three equal computers reaches the goal of Mars Rescue with Shuttles (`mission=3 shuttles=1 p0=passive`, 240 games, seeds 1
+   to 4) with `difficulty=normal` in 80 % or more (Normal) and 88 % or more (Hard), with `easy` in 95 % or more. With `hard` it is no gate
+   for these two any more. The trial had 84 and 93, 98 and 99, 20 and 38 %. The Expert stays as T8b left it. `balance.py --seed 1 levels`
+   is byte for byte `/home/ubuntu/eos/p15-work/wave2/levels.repay.txt`.
+
+**Checks:** all 8 names; replay line unchanged; `verify` (its games in the missions with a goal with Shuttles change: 1894 quarters, 85144
+commands); every checksum of `/home/ubuntu/eos/p15-work/wave4final-gate.txt` as it is there, also that of the whole file (no computer
+works towards a goal with Shuttles in it). **Files:** `Opponents.{hpp,cpp}`, `expert/{Board,Strategist}.{hpp,cpp}`,
+`q_computer_player.cpp`, `$PORT/README.md`, `balance/README.md`, `port-gaps.md`. **Commit:**
+`eos port: Normal and Hard leave cargo space empty (P15 T6c)`.
+
 ### T7 (sonnet): gifts, probes, no seat matters
 
 **Reads:** section 3.4; section 3.5; `$PORT/game/commands/Money.cpp`, `Activities.cpp` (`launchProbe`) and `Common.hpp`;
@@ -664,7 +708,7 @@ quarters (Normal, Hard, Expert) and in 25, 28 and 21 % of 28. A plan that ends 8
    Expert: one of them reaches the goal in 90 % or more with `difficulty=normal`, 45 % or more with `hard`, 95 % or more with `easy`.
    Result: 95 / 95 / 92 %, 59 / 45 / 48 % and 98 / 99 / 98 %. Hard computers had 107 of 240 games with `hard`, one too few; accepted,
    because over seeds 1 to 12 it is 417, 358 and 348 of 720 games (58, 50 and 48 %). From now on the gate for `hard` is 45 % or more over
-   seeds 1 to 12, 720 games.
+   seeds 1 to 12, 720 games. Since T6c all of this holds for the Expert only; T6c has the numbers of Normal and Hard.
 4. Nothing else moves: `balance.py --seed 1 levels` is byte for byte `/home/ubuntu/eos/p15-work/wave2/levels.repay.txt`.
 5. The row "difficulty of the mission; Mars Rescue with Shuttles" of `port-gaps.md` says it.
 
@@ -705,25 +749,28 @@ quarters (Normal, Hard, Expert) and in 25, 28 and 21 % of 28. A plan that ends 8
 
 Measure, with 8G scopes and one simulator at a time:
 
-1. `measure-all.sh` once in full (about 10 minutes) into `$WORK/t10/`.
-2. The levels in all seven games of 3.9, with its four seeds; the difficulty table of 3.6 with the game's own keys; the seats of four equal
-   good players in 8, 16 and 24 quarters, with and without ads, and of four `computer:hard` and four `computer:expert` with Shuttles on; the
-   score of a good player and the module types in use; Mars Rescue and the other missions with a goal; Mars Rescue with Shuttles on in the
-   three difficulties, a good player and one with random modules against three computers of each level (on the code of wave 3 with computers
-   and a person that plan 8 quarters ahead, `$WORK/wave3/mars-person.txt` and `$WORK/mars/after.*.txt`, a good player won 33, 32 and 18 % of
-   32 quarters and 14, 13 and 8 % of 28 against Normal, Hard and Expert), and T8b's gate, with `hard` over seeds 1 to 12. The levels with
-   Shuttles on (`balance.py levels --base shuttles=1`) beside those of P14 in `/home/ubuntu/eos/p14-work/wave6/levels-shuttles.txt`.
-3. A new last section of FINDINGS, "After P15", with these tables beside 3.9 and what changed in the conclusions; the note at the top of
-   FINDINGS says which sections describe which state of the game. The older tables stay as they are. The tables of decisions at the top:
-   P15 is built.
+1. `measure-all.sh` once in full (about 10 minutes, in parts or in the background) into `$WORK/t10/`. T9 changed it and ran only parts of
+   it: repair what fails.
+2. The levels in all seven games of 3.9, with its four seeds; the difficulty table of 3.6 with the game's own keys; the seats of four
+   equal good players in 8, 16 and 24 quarters, with and without ads, and of four `computer:hard` and four `computer:expert` with Shuttles
+   on; the score of a good player and the module types in use; Mars Rescue and the other missions with a goal; Mars Rescue with Shuttles
+   on in the three difficulties, a good player and one with random modules against three computers of each level (with T6c's trial,
+   `$WORK/cargo/persons.*.txt`, 120 games each, a good player won 99 / 82 / 53 / 32 % of 36 quarters, 69 / 65 / 38 / 25 % of 32 and 29 /
+   23 / 19 / 17 % of 28 against Easy / Normal / Hard / Expert), and the gates of T8b for the Expert, with `hard` over seeds 1 to 12, and
+   of T6c for Normal and Hard. The levels with Shuttles on (`balance.py --base shuttles=1 levels`): the missions with a goal beside the
+   second table of 3.9, all seven games beside those of P14 in `/home/ubuntu/eos/p14-work/wave6/levels-shuttles.txt`.
+3. A new last section of FINDINGS, "After P15", with these tables beside 3.9 and what changed in the conclusions (also why Normal and Hard
+   leave cargo space empty, T6c, and that the ore count of an unfinished Space Colony starts again from 0 at 256 as in the original, which
+   no game of 240 reached: highest count 43, `$WORK/ore/README.md`); the note at the top of FINDINGS says which sections describe which
+   state of the game. The older tables stay as they are. The tables of decisions at the top: P15 is built.
 4. RESUME: what P15 built; what is still open (the last table at the top of FINDINGS); the network game as the next use of "all move at
    the same time".
 
 A cell of 3.9 that is more than 10 points off with the four seeds (Space Colony 15) or a seat that wins more than 33 % is a stop: report
 the table, change nothing.
 
-**Checks:** `verify`; `git diff --check`. **Files:** `$PORT/balance/{FINDINGS,RESUME,README}.md`. **Commit:**
-`eos port: the finished rules measured (P15 T10)`.
+**Checks:** `verify`; `git diff --check`. **Files:** `$PORT/balance/{FINDINGS,RESUME,README}.md`; `measure-all.sh` and the files of
+`scenarios/` only for a repair, not `same.txt`. **Commit:** `eos port: the finished rules measured (P15 T10)`.
 
 ### T11 (haiku): close
 
@@ -750,7 +797,8 @@ what follows on the finished game. A person is one of the three of 3.9.
 1. **A level of the computers between Hard and Expert** (open). Three computers `expert:spend=.75` in the seven games of 3.9 with its four
    seeds, beside Hard and Expert; with `.6` and `.9` also in 8 and 16 quarters, Dry Dock and Lunar Base. Recommend the level if in most of
    the games at least one person's wins lie between Hard's and Expert's with 10 points or more to each. Name the share of the money that
-   fits best.
+   fits best. With Shuttles on in the missions with a goal the cargo space counts more than the money (T6c), and Hard already fills 95 %
+   of it: with seeds 1 and 2 say whether `expert:spend=.75` differs from the Expert there at all.
 2. **Unpaid loans in the score** (open). `rule.debt_score=10` in 8, 16, 24 and 40 quarters: the wins against Normal, Hard and Expert; the
    score, the loans at the end and the module types of a good player. Hard takes loans and does not know this rule: say what it loses, and
    whether it stays between Normal and Expert.
@@ -768,7 +816,8 @@ what follows on the finished game. A person is one of the three of 3.9.
    measurement: name the screens the user should look at.
 7. **D9: the difficulty depends neither on "Rebalanced" nor on the computers' levels; its default is Normal.** From T10's table: which
    pairs of difficulty and level give a good player, and which one with random modules, a chance of 40 to 60 %; whether Normal is the
-   right default.
+   right default. With Shuttles on also for the missions with a goal (the second table of 3.9 and T10's three difficulties of Mars
+   Rescue).
 8. FINDINGS: a subsection "The open decisions" at the end of "After P15" with, for each of these points, the numbers, a recommendation
    with its reason, and what it would take to build. "Still open" at the top names each point with its recommendation. RESUME points
    there. The scenarios go into `scenarios/open.txt`.
@@ -787,7 +836,8 @@ Build nothing of it in the game.
   gap of P14 corrected in wave 2. Of 200 games with three Normal computers and the option off, 30 end differently, 3 with another winner.
 * With it on, the seven fields of 3.1 have their values in a new game and after a load, and no rule reads the option itself.
 * The order in which the players move changes nothing: `q_same_time` passes for people and computers, with and without Shuttles.
-* `balance.py levels`, the seats and the scores are those of 3.9 within the margins; the tool has no model of a rule that is in the game.
+* `balance.py levels`, also with Shuttles in the missions with a goal, the seats and the scores are those of 3.9 within the margins; the
+  tool has no model of a rule that is in the game.
 * New Game offers Easy, Normal and Hard for the mission, says what it means, and the game keeps it through a save, a load and a restart.
 * With Rebalanced and Shuttles on, Mars Rescue lasts 36, 32 or 28 quarters and computers reach its goal; New Game says it when computers
   ignore the shuttles.
@@ -837,14 +887,17 @@ Open, not built in this phase, for the same review:
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 4 with T6b.
+Updated 2026-12-23, after wave 4 with T6b; T6c added by the main session.
 
 Waves: T0 done. Wave 1 (T1, T2) merged at 14f6067, wave 2 (T3, T4, T5) at b405048, wave 3 (T6, T7, T8, T2b) at 957be88, wave 4 (T9, T8b)
 at 33aae2f and T6b at ced0719; all five suites `Success!` (`$WORK/wave<k>-suite.log`, `wave4final-suite.log`). On ced0719: `verify` PASS
 with 90 games, 1904 quarters, 85394 commands; lines a-f and h with the rules off = T0's (`$WORK/wave4final-gate.txt`, g and i are new since
 T9); replay line unchanged; `balance.py --seed 1 levels` byte for byte `$WORK/wave2/levels.repay.txt`, so nothing of waves 3 and 4 moved a
 game without Shuttles.
-Next: wave 5: `$WORK/ram.sh`, then `$WORK/launch.sh 10` and T10 (sonnet) alone. No question is open.
+
+
+Next: `$WORK/ram.sh`, then `$WORK/launch.sh 6c` and T6c (sonnet) alone, merge, `$WORK/gate.sh` and the suite; then wave 5, T10 alone. No
+question is open.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -856,6 +909,7 @@ Next: wave 5: `$WORK/ram.sh`, then `$WORK/launch.sh 10` and T10 (sonnet) alone. 
 | T5 | merged | a3c9e54 | lines a-i exactly the tool's models, also after the merge; `settleAds`, `Technology::ads_bought` |
 | T6 | merged | 4f5cc7b, b3df186 | seats 24-29 % each at every level; also changed `balance/Sim.cpp` (3 lines: the tool's own New Game and Next Quarter make the flights); `freeTons`, `cargoOf`, `missionLoad`, `startShuttleQuarter` |
 | T6b | merged | ced0719 | `researchLast` 4 / 6 / 9 of 8 / 16 / 24 quarters with Shuttles, `GOOD_SHUTTLES` in `balance.py`; every number is in its section |
+| T6c | not started | - | tried by the main session: `$WORK/cargo/` (`README.md`, `cargo.patch`, tool `sim-clean`), facts `$WORK/facts/t6c.extra.md` |
 | T7 | merged | 85e9320 | no order of the moves mattered, no extra rule needed; also changed `checks/q_research_rules.cpp` (one case plays with the option off) and one argument in `expert/Board.cpp`; `GameState::gifts`, `q_gifts`, `q_same_time` |
 | T8 | merged | aca279c | money gate 100 / 92.5 / 64.6 % met; Mars Rescue misses its gate after the merge with T6, settled by T8b (section 3.6); also changed the port's `README.md`, `PLAYTEST.md` (items 32, 37), `Encyclopedia.cpp`, `balance.py` (one key); `state/Difficulty.hpp` |
 | T2b | merged | 3507ab7 | `OreColony::station` |
@@ -881,12 +935,12 @@ moves the columns without loans and Normal's by about 1 point against numbers me
 **Seats of four equal good players** in 16 quarters, 2,400 games: with ads 25.3 / 28.3 / 25.8 / 23.3 %, without 26.4 / 26.6 / 25.9 / 25.0 %
 (ties count for each). Inside 25 ± 5, but with ads the last seat was low in all four seeds: T10 measures more games (its facts say how).
 
-**The levels with Shuttles** on ced0719, seed 1, a good player against Normal / Hard / Expert, % (P14's table in brackets; there the person
-sat in the first seat and took the room on the flights): 8 quarters 92 / 83 / 23 (84 / 69 / 25), 16 quarters 96 / 94 / 27 (93 / 84 / 8), 40
-quarters 100 / 100 / 40 (100 / 100 / 10), Dry Dock 81 / 64 / 39 (89 / 71 / 42), Lunar Base 62 / 46 / 24 (88 / 63 / 31), Space Colony 60 /
-44 / 36 (84 / 78 / 62), Mars Rescue in 32 quarters 22 / 27 / 22. P14's person, who researches 4 of 16 quarters, wins only 57 / 44 / 1 there
-now. So two things are for T10 and the review: Lunar Base and Space Colony are harder with Shuttles than without against Normal and Hard
-(3.9: 91 / 82 and 86 / 82), and in Mars Rescue with Shuttles Normal computers are as hard to beat as Experts. Files:
+**The levels with Shuttles** on ced0719, seed 1, a good player against Normal / Hard / Expert, % (P14's table in brackets; there the
+person sat in the first seat and took the room on the flights): 8 quarters 92 / 83 / 23 (84 / 69 / 25), 16 quarters 96 / 94 / 27 (93 / 84
+/ 8), 40 quarters 100 / 100 / 40 (100 / 100 / 10), Dry Dock 81 / 64 / 39 (89 / 71 / 42), Lunar Base 62 / 46 / 24 (88 / 63 / 31), Space
+Colony 60 / 44 / 36 (84 / 78 / 62), Mars Rescue in 32 quarters 22 / 27 / 22. P14's person, who researches 4 of 16 quarters, wins only 57 /
+44 / 1 there now. So Lunar Base and Space Colony were harder with Shuttles than without against Normal and Hard (3.9: 91 / 82 and 86 /
+82), and in Mars Rescue with Shuttles Normal computers were as hard to beat as Experts. T6c settles both. Files:
 `$WORK/wave4/levels-shuttles.{final,p14-persons}.seed1.txt`.
 
 **The playtest lines** of T6 to T9, T2b, T6b and T8b are in `$WORK/facts/t11.extra.md`; those of T1 to T5 are only in the report of the
