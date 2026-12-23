@@ -692,4 +692,23 @@ Open, not built in this phase, for the same review:
 
 ## Run state (coordinator)
 
-Not started. P14 is closed; the phase may start without another question to the user. Next: T0, then wave 1 (T1, T2).
+Updated 2026-12-23, after wave 1.
+
+Waves: T0 done. Wave 1 (T1, T2) merged at 14f6067, suite `Success!` (`$WORK/wave1-suite.log`), lines a-h with the rules off = T0's.
+Next: launch wave 2: T3, T4, T5 (`launch.sh 3 4 5`; the facts are written).
+
+| Task | State | Commit | Facts for later tasks |
+| --- | --- | --- | --- |
+| T0 | done | - | `$WORK/t0/baseline.md`; checksums `t0-gate.txt`, with the tool's models `t0/together-checksums.txt` (line i 194b5788); reference for levels: see below |
+| T1 | merged | 5c9418c | `play.rules`; the expected values are one table, `checks/ExpectedRules.hpp` (new); tool: `toolModels` drops a model whose field is on |
+| T2 | merged | 14f6067 | 49 new text rows (171); `q::oreChain`, `q_ore_chain` |
+| T3, T4, T5 | not started | - | |
+| T6-T12 | not started | - | |
+
+Worktrees and scratch: `../p14-wt/suite` (suite.sh). `$WORK/t0/expert-knows/` (scratch tool, may go after T10).
+
+**The levels table for T9 and T10** is `$WORK/t0/expert-knows/table.txt` (four seeds: 960, 560 and 160 games for 8, 16 and 40 quarters, 480
+for the goals, 240 for Space Colony), not the first table T0 measured. T0's tool played the models of the rules while the game's Experts still
+planned with the old rules, so a good player won 34 % against them in 16 quarters instead of 17 %. With Experts that know the rules, as
+in the finished game, it is 14 %, and 82 of 84 cells are within the margins of 3.9. Outside: 40 quarters, Hard, random modules 86 instead of
+95 %; Space Colony, Hard, without loans 58 instead of 72 %. Both are about two standard errors of the plan's 40 and 60 games.
