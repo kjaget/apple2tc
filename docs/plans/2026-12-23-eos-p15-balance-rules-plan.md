@@ -887,17 +887,17 @@ Open, not built in this phase, for the same review:
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 4 with T6b; T6c added by the main session.
+Updated 2026-12-23, after T6c.
 
 Waves: T0 done. Wave 1 (T1, T2) merged at 14f6067, wave 2 (T3, T4, T5) at b405048, wave 3 (T6, T7, T8, T2b) at 957be88, wave 4 (T9, T8b)
-at 33aae2f and T6b at ced0719; all five suites `Success!` (`$WORK/wave<k>-suite.log`, `wave4final-suite.log`). On ced0719: `verify` PASS
-with 90 games, 1904 quarters, 85394 commands; lines a-f and h with the rules off = T0's (`$WORK/wave4final-gate.txt`, g and i are new since
-T9); replay line unchanged; `balance.py --seed 1 levels` byte for byte `$WORK/wave2/levels.repay.txt`, so nothing of waves 3 and 4 moved a
-game without Shuttles.
+at 33aae2f, T6b at ced0719 and T6c at 840efbf; all six suites `Success!` (`$WORK/wave<k>-suite.log`, `wave4final-suite.log`,
+`t6c-suite.log`). On 840efbf: `verify` PASS with 90 games, 1894 quarters, 85144 commands; lines a-f and h with the rules off = T0's
+(`$WORK/t6c-merged-gate.txt`, g and i are new since T9; against `wave4final-gate.txt` only the verify line differs, as planned); replay line
+unchanged; `balance.py --seed 1 levels` byte for byte `$WORK/wave2/levels.repay.txt`, so nothing after wave 2 moved a game without Shuttles.
 
 
-Next: `$WORK/ram.sh`, then `$WORK/launch.sh 6c` and T6c (sonnet) alone, merge, `$WORK/gate.sh` and the suite; then wave 5, T10 alone. No
-question is open.
+Next: `$WORK/ram.sh`, then wave 5, `$WORK/launch.sh 10` and T10 (sonnet) alone; then its results into the facts of T11 and T12 and wave 6.
+No question is open.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -909,7 +909,7 @@ question is open.
 | T5 | merged | a3c9e54 | lines a-i exactly the tool's models, also after the merge; `settleAds`, `Technology::ads_bought` |
 | T6 | merged | 4f5cc7b, b3df186 | seats 24-29 % each at every level; also changed `balance/Sim.cpp` (3 lines: the tool's own New Game and Next Quarter make the flights); `freeTons`, `cargoOf`, `missionLoad`, `startShuttleQuarter` |
 | T6b | merged | ced0719 | `researchLast` 4 / 6 / 9 of 8 / 16 / 24 quarters with Shuttles, `GOOD_SHUTTLES` in `balance.py`; every number is in its section |
-| T6c | not started | - | tried by the main session: `$WORK/cargo/` (`README.md`, `cargo.patch`, tool `sim-clean`), facts `$WORK/facts/t6c.extra.md` |
+| T6c | merged | 840efbf | plays the same games as the trial's `sim-clean`; one computer of three reaches the goal of Mars Rescue in 84 / 93 / 92 % (Normal / Hard / Expert), 98 / 99 / 98 % with `easy`, 20 / 38 / 48 % with `hard`; no expected value changed; also one sentence in the difficulty row of `port-gaps.md`; the tool of the merged code is `$WORK/t6c/sim-merged` |
 | T7 | merged | 85e9320 | no order of the moves mattered, no extra rule needed; also changed `checks/q_research_rules.cpp` (one case plays with the option off) and one argument in `expert/Board.cpp`; `GameState::gifts`, `q_gifts`, `q_same_time` |
 | T8 | merged | aca279c | money gate 100 / 92.5 / 64.6 % met; Mars Rescue misses its gate after the merge with T6, settled by T8b (section 3.6); also changed the port's `README.md`, `PLAYTEST.md` (items 32, 37), `Encyclopedia.cpp`, `balance.py` (one key); `state/Difficulty.hpp` |
 | T2b | merged | 3507ab7 | `OreColony::station` |
