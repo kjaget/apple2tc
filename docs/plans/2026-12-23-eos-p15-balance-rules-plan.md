@@ -1,8 +1,11 @@
 # P15: the balance rules behind "Rebalanced", mission difficulty, the ore chain on screen
 
-Status (2026-12-23): written from the user's decisions of 2026-12-23 and the measurements in `decoded/eos/port/balance/FINDINGS.md`
-section 9. P14 is closed (code 08d5e2d, documents 8c04bf2), and this plan was corrected to what it left. The user agreed on 2026-12-23
-that the phase starts without another question. It ends with a review of the open decisions with the user (section 6, T12).
+Status (2026-12-23): **closed.** The game's code is that of 840efbf, the measurements and documents end at b5d5a5d; every exit criterion
+is met (Run state). What is left is the review of the open decisions with the user (`balance/FINDINGS.md` 11.6).
+
+Written from the user's decisions of 2026-12-23 and the measurements in `decoded/eos/port/balance/FINDINGS.md` section 9. P14 is closed
+(code 08d5e2d, documents 8c04bf2), and this plan was corrected to what it left. The user agreed on 2026-12-23 that the phase starts without
+another question. It ends with a review of the open decisions with the user (section 6, T12).
 
 The balance review found that ads and moves favour the last seat, that Breakthroughs always beat Enhancements, that the technology scale
 has no end, that costs only rise, and that ad strengths overflow. This phase changes these rules behind the "Rebalanced" check box, so
@@ -832,8 +835,8 @@ Build nothing of it in the game.
 
 * The 8 checks pass; the replay line is unchanged; the suite ends in `Success!` once per wave; `eos-modern` builds.
 * With "Rebalanced" off a game plays as before the phase: the balance gate gives T0's checksums, and `q_*` checks compare draw for draw.
-  One exception (user decision, 2026-12-23): Normal, and the tool's players without loans, repay a debt before they buy in every game, a
-  gap of P14 corrected in wave 2. Of 200 games with three Normal computers and the option off, 30 end differently, 3 with another winner.
+  One exception (user decision, 2026-12-23): where Normal plays as the Expert does (the missions with a goal), it repays a debt before it
+  buys, and so do the tool's players without loans, with and without Shuttles and "Rebalanced"; a gap of P14 corrected in wave 2. Of 200 games with three Normal computers and the option off, 30 end differently, 3 with another winner.
 * With it on, the seven fields of 3.1 have their values in a new game and after a load, and no rule reads the option itself.
 * The order in which the players move changes nothing: `q_same_time` passes for people and computers, with and without Shuttles.
 * `balance.py levels`, also with Shuttles in the missions with a goal, the seats and the scores are those of 3.9 within the margins; the
@@ -887,65 +890,68 @@ Open, not built in this phase, for the same review:
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 5 (T10).
+Updated 2026-12-23, the phase is closed.
 
 Waves: T0 done. Wave 1 (T1, T2) merged at 14f6067, wave 2 (T3, T4, T5) at b405048, wave 3 (T6, T7, T8, T2b) at 957be88, wave 4 (T9, T8b)
-at 33aae2f, T6b at ced0719 and T6c at 840efbf; all six suites `Success!` (`$WORK/wave<k>-suite.log`, `wave4final-suite.log`,
-`t6c-suite.log`). On 840efbf: `verify` PASS with 90 games, 1894 quarters, 85144 commands; lines a-f and h with the rules off = T0's
-(`$WORK/t6c-merged-gate.txt`, g and i are new since T9; against `wave4final-gate.txt` only the verify line differs, as planned); replay line
-unchanged; `balance.py --seed 1 levels` byte for byte `$WORK/wave2/levels.repay.txt`, so nothing after wave 2 moved a game without Shuttles.
+at 33aae2f, T6b at ced0719, T6c at 840efbf, wave 5 (T10) at 9070aa8, wave 6 (T11, T12) at b5d5a5d. All seven suites `Success!`
+(`$WORK/wave1-suite.log` to `wave4-suite.log`, `wave4final-suite.log`, `t6c-suite.log`, `wave6-suite.log`; wave 5 changed documents only).
 
+Next: the main session shows the user the review of the open decisions (`balance/FINDINGS.md` 11.6, short below). Nothing of it is built.
 
-Next: `$WORK/ram.sh`, then wave 6, `$WORK/launch.sh 11 12`: T11 (haiku) and T12 (sonnet) side by side, their facts are complete; merge, gate,
-suite, section 5, then the review for the user. No question is open.
-
-| Task | State | Commit | Facts for later tasks |
+| Task | State | Commit | Facts |
 | --- | --- | --- | --- |
-| T0 | done | - | `$WORK/t0/baseline.md`; checksums `t0-gate.txt`, with the tool's models `t0/together-checksums.txt` |
-| T1 | merged | 5c9418c | `play.rules`; the expected values are one table, `checks/ExpectedRules.hpp`; the tool's `toolModels` drops a model whose field is on |
+| T0 | done | - | `$WORK/t0/baseline.md`; checksums `t0-gate.txt` |
+| T1 | merged | 5c9418c | `play.rules`; the expected values are one table, `checks/ExpectedRules.hpp` |
 | T2 | merged | 14f6067 | 49 new text rows (171); `q::oreChain`, `q_ore_chain` |
-| T3 | merged | 19957f9, be6a30a, 2fe1cac, b405048 | game = the tool's model within 0.2 %; `settlement::levelCost`, `Technology::level_part` |
-| T4 | merged | 5bedc0e | gate missed after 8 quarters, accepted (see T4 step 4); `first_operating_cost`, `first_purchase_price` |
-| T5 | merged | a3c9e54 | lines a-i exactly the tool's models, also after the merge; `settleAds`, `Technology::ads_bought` |
-| T6 | merged | 4f5cc7b, b3df186 | seats 24-29 % each at every level; also changed `balance/Sim.cpp` (3 lines: the tool's own New Game and Next Quarter make the flights); `freeTons`, `cargoOf`, `missionLoad`, `startShuttleQuarter` |
-| T6b | merged | ced0719 | `researchLast` 4 / 6 / 9 of 8 / 16 / 24 quarters with Shuttles, `GOOD_SHUTTLES` in `balance.py`; every number is in its section |
-| T6c | merged | 840efbf | plays the same games as the trial's `sim-clean`; one computer of three reaches the goal of Mars Rescue in 84 / 93 / 92 % (Normal / Hard / Expert), 98 / 99 / 98 % with `easy`, 20 / 38 / 48 % with `hard`; no expected value changed; also one sentence in the difficulty row of `port-gaps.md`; the tool of the merged code is `$WORK/t6c/sim-merged` |
-| T7 | merged | 85e9320 | no order of the moves mattered, no extra rule needed; also changed `checks/q_research_rules.cpp` (one case plays with the option off) and one argument in `expert/Board.cpp`; `GameState::gifts`, `q_gifts`, `q_same_time` |
-| T8 | merged | aca279c | money gate 100 / 92.5 / 64.6 % met; Mars Rescue misses its gate after the merge with T6, settled by T8b (section 3.6); also changed the port's `README.md`, `PLAYTEST.md` (items 32, 37), `Encyclopedia.cpp`, `balance.py` (one key); `state/Difficulty.hpp` |
-| T2b | merged | 3507ab7 | `OreColony::station` |
-| T8b | merged | 33aae2f | one gate number missed by one game of 240, accepted (T8b step 3); `policy.slack` 8 in Mars Rescue with Shuttles |
-| T9 | merged | babf6ff, acf87f6 | levels with four seeds inside every margin (`$WORK/t9/levels-table.txt`); score 223.7 / 3140 / 6267, module types 6.3 / 10.4 / 10.7; `rulesOf` and `toolModels` are gone (3.1); also changed the use sites in `Strategist.{hpp,cpp}` and one line of `Opponents.cpp`; `measure-all.sh` changed and not yet run whole |
-| T10 | merged | 29f1af0, 9070aa8 | FINDINGS section 11; `measure-all.sh` ran whole, no repair; no cell more than 5 points from 3.9, with Shuttles 1 point; seats 23.3 to 28.3 %, with 12,000 more games 25.2 to 26.4: chance; 9070aa8 is the coordinator's corrections (the persons of P14's table, the last seat, and the Experts' research length in 40 quarters, which stays: `$WORK/check/r40.*.txt`); raw output `$WORK/t10/` |
-| T11, T12 | not started | - | their facts are written: `$WORK/facts/{common,t11.extra,t12.extra}.md` |
+| T3 | merged | 19957f9, be6a30a, 2fe1cac, b405048 | game = the tool's model within 0.2 % |
+| T4 | merged | 5bedc0e | gate missed after 8 quarters, accepted (see T4 step 4) |
+| T5 | merged | a3c9e54 | lines a-i exactly the tool's models |
+| T6 | merged | 4f5cc7b, b3df186 | seats 24-29 % each at every level |
+| T6b | merged | ced0719 | Experts research 4 / 6 / 9 of 8 / 16 / 24 quarters with Shuttles |
+| T6c | merged | 840efbf | with Shuttles in the missions with a goal Normal fills 85 % and Hard 95 % of its cargo space; plays the same games as the trial; no expected value changed |
+| T7 | merged | 85e9320 | no order of the moves matters |
+| T8 | merged | aca279c | the difficulty of the mission; Mars Rescue with Shuttles settled by T8b |
+| T2b | merged | 3507ab7 | a Space Colony that waits says so |
+| T8b | merged | 33aae2f | one gate number missed by one game of 240, accepted (T8b step 3) |
+| T9 | merged | babf6ff, acf87f6 | one set of rules for the game and the tool |
+| T10 | merged | 29f1af0, 9070aa8 | FINDINGS section 11; `measure-all.sh` ran whole without a repair |
+| T11 | merged | 4c4cebe, 0770014 | README, PLAYTEST 29 and 34-48, two new rows in `port-gaps.md`; the second commit is the coordinator's corrections |
+| T12 | merged | d3d9ef5, b5d5a5d | FINDINGS 11.6, trial key `rule.lose_part`, `scenarios/open.txt`; the second commit is the coordinator's: the new level with 95 % of the cargo space |
 
-Worktrees and scratch: `../p14-wt/suite` (suite.sh). `$WORK/wave4/sim-final` is the balance tool of ced0719, `sim-merged` there that of
-33aae2f, `wave3/sim-merged` that of 957be88; `sim-t6`, `sim-t7`, `sim-t8` there are the tasks' own. The scripts of the Mars Rescue gate and
-of a person's wins there are `$WORK/wave3/{goal,person}.py`, of the seats `$WORK/wave4/seats.py`, of research lengths
-`$WORK/wave4/research.py`; `$WORK/wave4/balance-p14-persons.py` is the balance tool's script with P14's persons, for the comparison of the
-levels with Shuttles. `$WORK/keep-sides.py` resolves the conflicts of the shared places. `$WORK/t0/expert-knows/` may go after T10.
-Subagents write scratch files only into `$WORK/t<n>/`: in the session's scratchpad two of them ran each other's scripts.
+**Exit criteria**, checked on b5d5a5d (the programs named here also one by one, all exit 0):
 
-**The numbers of 3.9** are since wave 2 those of `$WORK/t0/expert-knows/table.txt`. T0's tool had played the models of the rules while the
-game's Experts still planned with the old rules, so a good player won 34 % against them in 16 quarters; with Experts that know the rules,
-as in the finished game, it is 14 %. The code of b405048 with the four seeds: `$WORK/wave2/levels-table.txt`, no cell more than 8 points
-off; seed 1 is unchanged after wave 3.
+1. 8 checks passed, 0 failed; replay `13 cases, 212 pairs, 210 match, 55 known, 0 skip, 0 mismatch`; suite `Success!`; `eos-modern` builds.
+2. Rules off: every line of `$WORK/wave6-gate.txt` is that of `wave4final-gate.txt`, a-f and h those of T0, also the whole `same.txt`.
+3. `q_setup`, `q_save_roundtrip` pass. Two readers of the option, as planned: `usesShuttles` and `setTimeLimit`.
+4. `q_same_time` passes.
+5. Levels: no cell more than 5 points from 3.9, with Shuttles 1 point; seats 23.3 to 28.3 % (12,000 more games: 25.2 to 26.4); score 224 /
+   3,140 / 6,267; module types 6.3 / 10.4 / 10.7. No model of a rule is left in the tool.
+6. `ui_setup`, `q_save_roundtrip` pass (difficulty on the form, in a save, a load and a restart).
+7. Mars Rescue with Shuttles: one of three computers reaches the goal in 84 / 93 / 92 % of 32 quarters (Normal / Hard / Expert), 98 / 99 /
+   98 % of 36, 20 / 38 / 48 % of 28; `ui_setup` passes (the note on New Game).
+8. `q_ore_chain`, `ui_stations` pass. 9. `ui_encyclopedia` passes: every class and every activity has its text.
+10. `verify`: PASS, 90 games, 1894 quarters, 85144 commands; it says FAIL when a command is refused. `same.txt` names its checksum,
+    b006a88440e1a59a83a257ea85ef2435.
+11. FINDINGS 11.6 has numbers and a recommendation for each open decision of section 6.
 
-**Normal repays before it buys** in every game, also without Shuttles and with "Rebalanced" off (user decision, 2026-12-23; section 5). It
-moves the columns without loans and Normal's by about 1 point against numbers measured before b405048.
+**The review for the user**, recommendations of T12, the coordinator agrees with all:
 
-**Seats of four equal good players** in 16 quarters, 2,400 games: with ads 25.3 / 28.3 / 25.8 / 23.3 %, without 26.4 / 26.6 / 25.9 / 25.0 %
-(ties count for each). Inside 25 ± 5, but with ads the last seat was low in all four seeds: T10 measures more games (its facts say how).
+| Decision | Recommendation | Main number |
+| --- | --- | --- |
+| A computer level between Hard and Expert | Yes: 3/4 of the money, with Shuttles in the missions with a goal also 95 % of the cargo space | a good player wins 73 / 67 / 37 % in 8 / 16 / 40 quarters; Hard 80 / 92 / 99, Expert 38 / 16 / 14 |
+| Unpaid loans in the score, 1 point per 10 mcr | No | a good player with loans ends 40 quarters at -11,421 instead of 2,512; loans raise the score by 62 % in 8 quarters and 0 % in 40 |
+| D1: take "Rebalanced" off New Game | Yes, together with the growth box, after the playtest; a start option for the comparison | three checks set the field and stay, `ui_setup` clicks the boxes and changes |
+| D5: research left over counts | Keep | losing it costs less than 0.1 % of the score |
+| D6: one draw per cost | Keep | with two draws a cost would rise and fall in the same quarter in 0.25 % of the cases |
+| D7, D8: the original's texts; the ore chain always shown | Keep, after a look at the screens | - |
+| D9: the difficulty is independent, default Normal | Keep | with it a player with random modules wins 26 to 71 % against Normal computers, a good one 64 to 97 % |
 
-**The levels with Shuttles** on ced0719, seed 1, a good player against Normal / Hard / Expert, % (P14's table in brackets; there the
-person sat in the first seat and took the room on the flights): 8 quarters 92 / 83 / 23 (84 / 69 / 25), 16 quarters 96 / 94 / 27 (93 / 84
-/ 8), 40 quarters 100 / 100 / 40 (100 / 100 / 10), Dry Dock 81 / 64 / 39 (89 / 71 / 42), Lunar Base 62 / 46 / 24 (88 / 63 / 31), Space
-Colony 60 / 44 / 36 (84 / 78 / 62), Mars Rescue in 32 quarters 22 / 27 / 22. P14's person, who researches 4 of 16 quarters, wins only 57 /
-44 / 1 there now. So Lunar Base and Space Colony were harder with Shuttles than without against Normal and Hard (3.9: 91 / 82 and 86 /
-82), and in Mars Rescue with Shuttles Normal computers were as hard to beat as Experts. T6c settles both. Files:
-`$WORK/wave4/levels-shuttles.{final,p14-persons}.seed1.txt`.
+**Notes for later phases:**
 
-**The playtest lines** of T6 to T9, T2b, T6b and T8b are in `$WORK/facts/t11.extra.md`; those of T1 to T5 are only in the report of the
-session of waves 1 and 2 and must be added there before T11.
-
-**The Expert check** (`q_expert_player`) takes 31 s since it plays 20 games in every row. On the code of wave 2 the Expert reaches its goals
-in 35, 35, 38, 34, 39 and 40 of 40 games (rows in the order of the file): compare with these when a later rule makes it fail.
+* Normal repays a debt before it buys only where it plays as the Expert does, in the missions with a goal. In the missions won by points it
+  plays the original's turn, which never repays: 224 / 2,490 / 9,450 mcr of loans after 8 / 16 / 24 quarters, 42,468 after 40.
+* In 40 quarters without Shuttles a person who researches 12 quarters wins 32 % against three Experts, one with 16 only 16 %. Experts with 12
+  or 14 would still lose 29 % to the best person, so they stay at 16 (`$WORK/check/r40.*.txt`, FINDINGS 11.1).
+* The Expert check (`q_expert_player`) takes 31 s since it plays 20 games in every row.
+* No worktree of this phase is left; `../p14-wt/suite` stays (suite.sh). `$WORK` holds the raw output behind FINDINGS 11: `t10/`, `t12/`,
+  `check/`, `cargo/`, `wave2/`, `wave4/`. `$WORK/t6c/sim-merged` is the balance tool of the game's code.
