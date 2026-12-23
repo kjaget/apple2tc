@@ -183,6 +183,8 @@ For the coordinator:
 * r < 5: it rises, as today. r ≥ 100 − `fallChance`: it falls, upkeep to cost · 10000 / (12000 + `rand(1000)`), price to cost · 10000 /
   (11000 + `rand(1000)`), in 64 bits, rounded down, and never below `leastCost` % of its value at New Game. When the result is not below
   the cost now, nothing changes and there is no news. With `fallChance` 0 the draws are today's.
+* The settlement that New Game runs counts too: a cost can fall there, as it can rise there today, and its first value is the one before
+  that settlement (added on 2026-12-23).
 * `ModuleDefinition::first_operating_cost` and `first_purchase_price` hold the values at New Game. `game_state_from_record` and the end of
   `applyRebalanced` set them; they are not saved, because a load runs both before it reads the saved costs.
 * **News**: types 5 (upkeep) and 6 (price) as today, with the sentence number c = 4 + `rand(4)` for a fall. The original has only rises
@@ -337,7 +339,8 @@ Without the rules of this phase the game of P14 gives 96, 93 and 22 % for the go
 | Lunar Base | 99 / 98 / 98 | 96 / 93 / 71 | 90 / 65 / 40 | 34 / 4 / 9 |
 | Space Colony | 85 / 88 / 97 | 82 / 88 / 77 | 83 / 72 / 43 | 20 / 7 / 3 |
 
-A good player's score after 8 / 16 / 24 quarters: 212 / 3,079 / 6,228 (± 5 %); module types in use 6.3 / 10.4 / 10.9 (± 0.5; FINDINGS
+A good player's score after 8 / 16 / 24 quarters: 222 / 3,079 / 6,228 (± 5 %; 222 is an estimate, 212 · 1.046, since costs can also fall
+in the settlement of New Game: if T10 measures something outside, it looks for the cause and does not move the number); module types in use 6.3 / 10.4 / 10.9 (± 0.5; FINDINGS
 9.9). Four equal good players who all advertise: each wins 25 % (± 5) in 16 quarters.
 
 ## 4. Tasks
@@ -421,7 +424,12 @@ check with its CMake line, `port-gaps.md`; added on 2026-12-23: `checks/data_par
 6. A row in `port-gaps.md` for each of the two rules.
 
 **Checks:** all 8 names; replay line unchanged; `verify`; lines a-h with the rules off (all six words, see your facts) as T0's. **Files:**
-those of the Reads line, `NewGameSetup.cpp` (one line), the checks, `port-gaps.md`. **Commit:**
+those of the Reads line, `NewGameSetup.cpp` (one line), the checks, `port-gaps.md`; added on 2026-12-23:
+`game/opponents/expert/Strategist.cpp` (its probe of the research yield runs the levels step, and `Rules` counts `levelGrowth` and
+`lastLevel` where the yield is used: without the change both count twice; and without Shuttles too a computer that takes no loans repays
+before it buys, a gap of P14 that the merged wave showed), `checks/q_computer_player.cpp` (changed value, reason: that order is now the
+same with and without Shuttles, so the exact debt is too), `checks/q_expert_player.cpp` (20 games in the first two rows instead of 6 and
+10, same threshold: with 6 games it fails by chance about one time in eight at 31 of 40). **Commit:**
 `eos port: equal research goals, harder technology levels (P15 T3)`.
 
 ### T4 (sonnet): costs that also fall
@@ -439,11 +447,15 @@ those of the Reads line, `NewGameSetup.cpp` (one line), the checks, `port-gaps.m
 4. Gate: `balance.py --games 4 --base game.fall_chance=0 compare rule.price_falls=0.05 rule.price_least=0.5` against
    `... compare game.fall_chance=5 game.least_cost=50`: scores within 3 %, module types within 0.3. The share of computers without money
    after 60 quarters (scenario `price.60`) with the game's rule within 8 points of the tool's model.
+   Measured on 2026-12-23: 16 and 24 quarters +1.8 and +1.0 %, module types equal, `price.60` 15.7 against 17.6 %. The score after 8
+   quarters misses its margin: 219.0 against 209.3, +4.6 %. Accepted: the tool's model does not lower costs in the settlement of New
+   Game, the game does (3.3); without those falls the game gives 210.0, +0.3 %.
 5. A row in `port-gaps.md`; `turn.md` 4.3 step 13 stays as it is (the original).
 
 **Checks:** all 8 names; replay line unchanged; `verify`; lines a-h with the rules off as T0's. **Files:** those of the Reads line,
-`NewGameSetup.cpp` (one line), `balance/Sim.cpp`, the checks, `port-gaps.md`. **Commit:**
-`eos port: upkeep and prices can fall too (P15 T4)`.
+`NewGameSetup.cpp` (one line), `balance/Sim.cpp`, the checks, `port-gaps.md`; added on 2026-12-23: `checks/q_setup.cpp` (changed value,
+reason: with "Rebalanced" a price can also have fallen in the settlement of New Game; `first_purchase_price` is compared exactly).
+**Commit:** `eos port: upkeep and prices can fall too (P15 T4)`.
 
 ### T5 (sonnet): ads at the end of the quarter
 
@@ -467,7 +479,9 @@ those of the Reads line, `NewGameSetup.cpp` (one line), the checks, `port-gaps.m
 6. A row in `port-gaps.md` for each of the two rules.
 
 **Checks:** all 8 names; replay line unchanged; `verify`; lines a-h with the rules off as T0's. **Files:** those of the Reads line,
-`NewGameSetup.cpp` (one line), the checks, `port-gaps.md`. **Commit:** `eos port: ads take effect at the end of the quarter (P15 T5)`.
+`NewGameSetup.cpp` (one line), the checks, `port-gaps.md`; added on 2026-12-23: `game/settlement/Settlement.hpp` (declares `settleAds`),
+`checks/q_expert_player.cpp` (one line: its own settlement calls `settleAds` first, as Next Quarter does).
+**Commit:** `eos port: ads take effect at the end of the quarter (P15 T5)`.
 
 ### T6 (sonnet): cargo and flights of each player's own
 
@@ -642,6 +656,8 @@ Build nothing of it in the game.
 
 * The 8 checks pass; the replay line is unchanged; the suite ends in `Success!` once per wave; `eos-modern` builds.
 * With "Rebalanced" off a game plays as before the phase: the balance gate gives T0's checksums, and `q_*` checks compare draw for draw.
+  One exception (user decision, 2026-12-23): Normal, and the tool's players without loans, repay a debt before they buy in every game, a
+  gap of P14 corrected in wave 2. Of 200 games with three Normal computers and the option off, 30 end differently, 3 with another winner.
 * With it on, the seven fields of 3.1 have their values in a new game and after a load, and no rule reads the option itself.
 * The order in which the players move changes nothing: `q_same_time` passes for people and computers, with and without Shuttles.
 * `balance.py levels`, the seats and the scores are those of 3.9 within the margins; the tool has no model of a rule that is in the game.
