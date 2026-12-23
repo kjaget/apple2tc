@@ -5,6 +5,7 @@
 #include <string>
 
 #include "../../data/generated/computer_plans.hpp"
+#include "../activities/ShuttleSchedule.hpp"
 #include "../commands/Common.hpp"
 #include "../finance/LastQuarter.hpp"
 
@@ -67,8 +68,17 @@ std::uint8_t choosePlan(const eos::state::GameState &state, eos::model::RandomSo
                             : eos::data::kComputerPlanOdd[chosen];
 }
 
-// Steps 2 and 3: at most one station is worked on.
-void buildStation(eos::state::GameState &state, std::size_t player, eos::model::RandomSource &rng) {
+// A computer plays by the shuttle rule in a Rebalanced game with Shuttles on. In every other
+// game it ignores the shuttles, as in the original.
+bool usesShuttles(const eos::state::GameState &state) {
+  return state.play.rebalanced && state.play.shuttles;
+}
+
+// Steps 2 and 3a-3d: the station the computer builds, the first one in its slots that is not
+// finished, with its plan. Null when every slot is finished or the station's plan does not
+// exist.
+Station *
+openStation(eos::state::GameState &state, std::size_t player, eos::model::RandomSource &rng) {
   std::size_t slot = 0;
   std::size_t index = state.stations.size();
   for (; slot < kStationsPerPlayer; ++slot) {
@@ -80,7 +90,7 @@ void buildStation(eos::state::GameState &state, std::size_t player, eos::model::
       break;
   }
   if (slot == kStationsPerPlayer)
-    return;
+    return nullptr;
 
   if (index == state.stations.size()) {
     Station record;
@@ -89,24 +99,125 @@ void buildStation(eos::state::GameState &state, std::size_t player, eos::model::
     state.stations.push_back(std::move(record));
   }
   auto &station = state.stations[index];
-  if (station.computer_build_step == 0) {
-    // A new station, or one whose first module was never paid (`$E643-$E6BE`).
+  // A new station, or one whose first module was never paid (`$E643-$E6BE`). By the shuttle
+  // rule a station keeps its plan while its first modules are on the way; the name tells
+  // that it has one.
+  if (station.computer_build_step == 0 && (!usesShuttles(state) || station.name.empty())) {
     station.computer_plan = choosePlan(state, rng);
     station.owner = static_cast<std::uint8_t>(player);
     station.planet = static_cast<eos::model::PlanetId>(kEarth);
     station.name = {'E', ' ', static_cast<char>('1' + player), '0', static_cast<char>('0' + slot)};
   }
-
   if (station.computer_plan >= eos::data::kComputerPlans.size())
-    return; // a loaded state with no such plan
+    return nullptr; // a loaded state with no such plan
+  return &station;
+}
+
+// Puts the next module of the plan on the station; the caller has paid for it.
+void placeNext(Player &owner, Station &station, const eos::data::PlanModule &part) {
+  station.module_cells[part.cell] = part.module;
+  station.state_cells[part.cell] =
+      static_cast<std::uint8_t>((part.module >= kFirstResearchModule ? 0x10U : 0U) | part.rotation);
+  owner.module_count[part.module] = static_cast<std::uint16_t>(owner.module_count[part.module] + 1);
+  station.computer_build_step = static_cast<std::uint8_t>(station.computer_build_step + 2);
+}
+
+// The flight of the quarter with the least free space that still takes `mass` tons.
+eos::model::VehicleState *
+tightestFlight(eos::state::GameState &state, std::uint8_t quarter, std::size_t mass) {
+  eos::model::VehicleState *best = nullptr;
+  std::size_t bestFree = 0;
+  for (auto &flight : state.vehicles) {
+    const std::size_t type = flight.definition.value();
+    if (flight.launch_quarter != quarter || type >= state.vehicle_definitions.size())
+      continue;
+    const std::size_t slots =
+        std::min<std::size_t>(state.vehicle_definitions[type].cargo_slots, flight.cargo.size());
+    const auto free = static_cast<std::size_t>(
+        std::count(flight.cargo.begin(), flight.cargo.begin() + slots, activities::kFreeRecord));
+    if (free >= mass && (best == nullptr || free < bestFree)) {
+      best = &flight;
+      bestFree = free;
+    }
+  }
+  return best;
+}
+
+// The shuttle rule: loads the next modules of the station's plan on the flights of the coming
+// quarter, in order, paying at loading time as a person does (activities.md R8). Stops at the
+// first module that no flight takes or the cash cannot pay. No technology test, as in step 3e.
+void loadPlan(eos::state::GameState &state, std::size_t player, const Station &station) {
+  // Only a look in this quarter makes flights three quarters ahead (activities.md R7, R9).
+  const auto last = static_cast<std::uint8_t>(state.quarter + 3U);
+  if (std::none_of(state.vehicles.begin(), state.vehicles.end(), [last](const auto &flight) {
+        return flight.launch_quarter == last;
+      }))
+    activities::scheduleShuttleFlights(state);
+  const auto next = static_cast<std::uint8_t>(state.quarter + 1U);
   const auto &plan = eos::data::kComputerPlans[station.computer_plan];
+  auto &owner = state.players[player];
+  for (std::size_t entry = station.computer_build_step / 2U; entry < plan.count; ++entry) {
+    const auto module = eos::data::kComputerPlanModules[plan.first + entry].module;
+    const auto &definition = state.module_definitions[module];
+    auto *flight = tightestFlight(state, next, definition.mass);
+    if (flight == nullptr)
+      break;
+    activities::LoadMissionCommand request;
+    request.cargo_slots = state.vehicle_definitions[flight->definition.value()].cargo_slots;
+    request.module = module;
+    request.mass = definition.mass;
+    request.player = static_cast<std::uint8_t>(player);
+    request.cost = definition.purchase_price;
+    const auto result =
+        activities::ActivityService{}.load_mission(*flight, commands::account(owner), request);
+    if (!result)
+      break;
+    commands::putAccount(owner, result.account);
+  }
+}
+
+// The shuttle rule's building step: places what the shuttles brought, going on to the next
+// slot at a plan's end, then loads what comes next. Nothing is paid at placing.
+void buildFromShuttles(
+    eos::state::GameState &state,
+    std::size_t player,
+    eos::model::RandomSource &rng) {
+  while (auto *station = openStation(state, player, rng)) {
+    const auto &plan = eos::data::kComputerPlans[station->computer_plan];
+    auto &owner = state.players[player];
+    bool placed = false;
+    std::size_t entry = station->computer_build_step / 2U;
+    for (; entry < plan.count; ++entry) {
+      const auto &part = eos::data::kComputerPlanModules[plan.first + entry];
+      if (owner.ready_stock[part.module] == 0)
+        break;
+      --owner.ready_stock[part.module];
+      placeNext(owner, *station, part);
+      placed = true;
+    }
+    if (placed)
+      recomputeStationClass(*station);
+    if (entry < plan.count) {
+      loadPlan(state, player, *station);
+      return;
+    }
+    station->computer_build_step = kPlanEnd;
+  }
+}
+
+// Steps 2 and 3: at most one station is worked on.
+void buildStation(eos::state::GameState &state, std::size_t player, eos::model::RandomSource &rng) {
+  auto *station = openStation(state, player, rng);
+  if (station == nullptr)
+    return;
+  const auto &plan = eos::data::kComputerPlans[station->computer_plan];
   auto &owner = state.players[player];
   bool placed = false;
   // Step 3e (`$E6C0-$E73E`): no technology, connection, crew or support test.
-  while (station.computer_build_step != kPlanEnd) {
-    const std::size_t entry = station.computer_build_step / 2U;
+  while (station->computer_build_step != kPlanEnd) {
+    const std::size_t entry = station->computer_build_step / 2U;
     if (entry >= plan.count) {
-      station.computer_build_step = kPlanEnd;
+      station->computer_build_step = kPlanEnd;
       break;
     }
     const auto &part = eos::data::kComputerPlanModules[plan.first + entry];
@@ -114,16 +225,11 @@ void buildStation(eos::state::GameState &state, std::size_t player, eos::model::
     if (negative(rest))
       break;
     setCash(owner, rest);
-    station.module_cells[part.cell] = part.module;
-    station.state_cells[part.cell] = static_cast<std::uint8_t>(
-        (part.module >= kFirstResearchModule ? 0x10U : 0U) | part.rotation);
-    owner.module_count[part.module] =
-        static_cast<std::uint16_t>(owner.module_count[part.module] + 1);
-    station.computer_build_step = static_cast<std::uint8_t>(station.computer_build_step + 2);
+    placeNext(owner, *station, part);
     placed = true;
   }
   if (placed)
-    recomputeStationClass(station);
+    recomputeStationClass(*station);
 }
 
 // Step 4 (`$E761-$E815`): stations in slot order up to the first with step 0, cells from
@@ -276,7 +382,10 @@ void playComputerTurn(
     return;
   if (state.quarter == 1)
     setCash(owner, cashOf(owner) + 500U); // `$E5E8`
-  buildStation(state, player, rng);
+  if (usesShuttles(state))
+    buildFromShuttles(state, player, rng);
+  else
+    buildStation(state, player, rng);
   changeStatus(state, player, rng);
   setCharges(state, player, rng);
   setCash(owner, cashOf(owner) * 107U / 100U); // `$E8D2-$E8F6`

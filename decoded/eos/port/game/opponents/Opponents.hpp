@@ -23,6 +23,11 @@ namespace eos::game::opponents {
 // Two deliberate differences from the original (D6, user decision 2026-12-21), each
 // commented at its rule: a long station is finished, and the status odds hold after
 // quarter 64.
+//
+// One more (user decision, 2026-12-23): in a Rebalanced game with Shuttles on the computer
+// places only modules a shuttle brought this quarter, goes on to the next slot at a plan's
+// end, and loads the next modules of its plan on the flights of the coming quarter, paying
+// then. It schedules those flights (from state.random) if nobody has this quarter.
 void playComputerTurn(
     eos::state::GameState &state,
     std::size_t player,

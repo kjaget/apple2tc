@@ -85,6 +85,10 @@ All arithmetic is unsigned 32-bit integer with truncating division unless said.
 
    The port deliberately differs here (user decision 2026-12-21, D6): only the `$FF` end
    mark finishes a station, so modules 64-68 can be built in later quarters.
+   The computer never looks at the Shuttles rule (static, `$E62D-$E73E`). The port
+   deliberately differs here (user decision, 2026-12-23): in a Rebalanced game with
+   Shuttles on a computer places only ready modules and loads the next ones of its plan a
+   quarter ahead (`port-gaps.md`, "the computer players obey the shuttle rule").
 4. Status change (`$E761-$E815`): for slots 0, 1, .. while step != 0 (at most 32). Load
    the station; for cell = 143 down to 0 with m = grid[cell] in 9..26: r = `rand(100)`;
    v = byte at `$E178 + quarter_no`; "hit" = bit 7 of ((r - v) AND $FF) is set (for
