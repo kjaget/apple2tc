@@ -315,9 +315,6 @@ struct Station {
   std::array<std::uint8_t, 12> pad_body_14{}; // body +$14..+$1F, no reference found
 };
 
-// 20-byte shuttle mission record. Evidence: kb/notes/activities.md section 3 row
-// F450 (shuttle type, flight no., launch quarter, 8 cargo slots, owner) and section
-// 4 (cargo slot F44E+..., owner byte F45C+X = record offset 12 + slot).
 // A module that a player loaded onto a flight when all players move at the same time
 // (state::BalanceRules::sameTime).
 struct CargoLoad {
@@ -328,6 +325,9 @@ struct CargoLoad {
   }
 };
 
+// 20-byte shuttle mission record. Evidence: kb/notes/activities.md section 3 row
+// F450 (shuttle type, flight no., launch quarter, 8 cargo slots, owner) and section
+// 4 (cargo slot F44E+..., owner byte F45C+X = record offset 12 + slot).
 struct VehicleState {
   static constexpr std::size_t kCargoSlots = 8;
 
