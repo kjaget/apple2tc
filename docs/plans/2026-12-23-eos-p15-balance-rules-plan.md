@@ -735,7 +735,9 @@ for the goals, 240 for Space Colony), not the first table T0 measured. T0's tool
 planned with the old rules, so a good player won 34 % against them in 16 quarters instead of 17 %. With Experts that know the rules, as
 in the finished game, it is 14 %, and 82 of 84 cells are within the margins of 3.9. Outside: 40 quarters, Hard, random modules 86 instead of
 95 %; Space Colony, Hard, without loans 58 instead of 72 %. Both are about two standard errors of the plan's 40 and 60 games.
-The code of b405048 with one seed (`$WORK/wave2/levels.repay.txt`): all cells within 8 points of that table (Space Colony 12).
+The code of b405048 with the same four seeds (`$WORK/wave2/levels-table.txt`): no cell differs from that table by more than 8 points.
+Against 3.9 one cell of 84 is outside: Lunar Base, Hard, good player 81 instead of 90 % (82 in that table). One seed is not enough to
+judge a cell: with seed 1 alone Mars Rescue, Easy, random modules was 14 points off, with four seeds 5.
 
 **Normal repays before it buys** in every game, also without Shuttles and with "Rebalanced" off (user decision, 2026-12-23; section 5). It
 moves the columns without loans and Normal's by about 1 point against numbers measured before b405048.
