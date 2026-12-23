@@ -11,6 +11,8 @@ recommendations; the last section says what the user still has to decide.
 * **Phase P15** (`2026-12-23-eos-p15-balance-rules-plan.md`, sections 3.4 and 3.5) makes all players move at the same time. Each player
   can play a quarter on a private copy of the state; the host then plays all commands and settles once. Ads count at the end of the
   quarter. A gift leaves the giver at once and arrives at the start of the next quarter.
+* **The host has to play the computers.** The Expert plans with floating point, so two builds of the program could come to different turns
+  from the same state (P14 T9).
 * **The original's trades are gifts.** The manual (page 7) lets a player give modules, technology or cash to a competitor and says "EOS
   does not police the payment portion of trades. It's up to you to collect your payment." Giving technology copies it: the receiver's
   level rises, at most to the giver's own, and the giver loses nothing. The original's computers never give anything.

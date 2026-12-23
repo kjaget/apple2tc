@@ -110,7 +110,8 @@ For the coordinator:
    `ninja -j6 -C cmake-build-app eos-modern`. The balance tool: `python3 $PORT/balance/balance.py build` (Release, into
    `$PORT/balance/build`). A command that dies with no output has hit the cap: report it, never raise the cap.
 10. Run only the checks your task names: `$PORT/checks/run-checks.sh cmake-build-debug <names>`, the simulator's `verify` and lines of
-    `same.txt` where your task says so, and `git diff --check`. Never run `tests/run-tests.sh`. Do not launch subagents.
+    `same.txt` where your task says so, and `git diff --check`. Never run `tests/run-tests.sh`. Do not launch subagents. A check that
+    plays whole games plays them side by side with `checks/Parallel.hpp` and takes a few seconds.
 11. Port model, not memory image: records use named, typed fields; never add an offset constant into an opaque byte array. Saves may
     change freely: no version bump, no migration.
 12. Stop and report instead of improvising when: evidence is missing or conflicts; a choice is not fixed by your task or a format section;
@@ -475,6 +476,8 @@ those of the Reads line, `NewGameSetup.cpp` (one line), the checks, `port-gaps.m
    without the rule the captured schedule still matches.
 4. Report, for 200 games of `mission=2 quarters=16 shuttles=1`, before and after: the mean tons that a computer of each level loads per
    quarter, and the wins of `p0=research=5` against three computers of one level. The computers must not get weaker by more than 5 points.
+   And the seats of four `computer:hard` there, 400 games: before the rule they win 59, 25, 8 and 9 % (2026-12-23), because the first to
+   load takes the space; with it each wins 25 % (± 5).
 5. A row in `port-gaps.md`; the tooltip line of 3.1 gets its part on the cargo.
 
 **Checks:** all 8 names; replay line unchanged; `verify`; lines a-h with the rules off as T0's. **Files:** those of the Reads line,
@@ -554,8 +557,8 @@ Measure, with 8G scopes and one simulator at a time:
 
 1. `measure-all.sh` once in full (about 10 minutes) into `$WORK/t10/`.
 2. The levels in all seven games of 3.9; the difficulty table of 3.6 with the game's own keys; the seats of four equal good players in 8,
-   16 and 24 quarters, with and without ads; the score of a good player and the module types in use; Mars Rescue and the other missions
-   with a goal.
+   16 and 24 quarters, with and without ads, and of four `computer:hard` with Shuttles on; the score of a good player and the module types
+   in use; Mars Rescue and the other missions with a goal.
 3. A new last section of FINDINGS, "After P15", with these tables beside 3.9 and what changed in the conclusions; the note at the top of
    FINDINGS says which sections describe which state of the game. The older tables stay as they are. The tables of decisions at the top:
    P15 is built.

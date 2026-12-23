@@ -550,6 +550,15 @@ quarter, place what is ready first, then buy with the real rule. The cargo space
 2. Ready stock is not lost more than the odd module: report the mean number of modules lost per game.
 3. Strength: 200 games of `mission=2 quarters=16 shuttles=1`, one Expert against three `computer:hard`, against the tool's own
    `expert+` with shuttles; and the same without Shuttles. Give the win shares; say what the rule costs the Expert.
+4. What is good enough (added after wave 4). The tool's `expert`, which loads as `playShuttleTurn` in `balance/Sim.cpp` does, wins against three
+   `computer:hard`, mean of the four seats, `rule.together:2`, 400 games per seat: mission 2, 16 quarters 84 % with Shuttles (90 % without);
+   mission 0, 8 quarters 65 % (74 %). The game's Expert must come within 8 points of both. If it does not, it goes on playing as Hard with
+   Shuttles on in missions 0, 2 and 6, the note of T9 stays for them, and the report gives the numbers; that is no stop. Always measure in all
+   four seats: with Shuttles on, four `computer:hard` win 59, 25, 8 and 9 %, because the first to load takes the cargo space. That is known and
+   not yours to mend (P15 gives every player the whole space).
+5. In the missions with a goal, make one attempt to plan the cargo of the goal's stations. Report for each mission and level in how many of 100
+   games with Shuttles one of three such computers reaches the goal. Where a level reaches it in less than a quarter of the games, it plays the
+   turn of its level there with Shuttles on, and New Game says for that mission that with Shuttles on computers do not work towards the goal.
 
 **Checks:** all 8 names; `verify` with 0 refusals; the checks of T9 with Shuttles on too. **Files:** those of the Reads line. **Commit:** `eos port:
 Experts plan their shuttle loads (P14 T10)`.
