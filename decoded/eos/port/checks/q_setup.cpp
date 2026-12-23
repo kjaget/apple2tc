@@ -211,10 +211,15 @@ void check_rebalanced() {
         const auto ticks = [](eos::model::Megacredits money) {
           return static_cast<int>(money.ticks());
         };
-        // The initial settlement may already raise a price once, by 10-20 % (step 13).
+        // The initial settlement may already raise a price once, by 10-20 % (step 13); with
+        // "Rebalanced" it may instead lower it, by 10000 / (11000 to 11999), from the value
+        // at New Game.
         const int price = or_record(want.price, ticks(was.purchase_price));
         const int now = ticks(got.purchase_price);
-        EOS_REQUIRE(now == price || (now >= price * 11 / 10 && now < price * 12 / 10));
+        EOS_REQUIRE(ticks(got.first_purchase_price) == price);
+        const bool fell =
+            rebalanced && now >= price * 10000 / 11999 && now <= price * 10000 / 11000;
+        EOS_REQUIRE(now == price || (now >= price * 11 / 10 && now < price * 12 / 10) || fell);
         EOS_REQUIRE(ticks(got.base_charge) == or_record(want.charge, ticks(was.base_charge)));
         EOS_REQUIRE(got.life == or_record(want.life, was.life));
         EOS_REQUIRE(got.galley_gym == or_record(want.gym, was.galley_gym));

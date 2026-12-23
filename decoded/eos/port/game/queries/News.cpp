@@ -39,6 +39,20 @@ constexpr std::size_t kOpenPoints = 0x65; // "("
 constexpr std::size_t kMissionPoints = 0x66; // " mission points)"
 constexpr std::size_t kModuleTo = 0x67; // " module to "
 
+// The port's sentences for a fall of upkeep (type 5) and of price (type 6), c = 4..7: the
+// original has only rises (deliberate difference, user decision, 2026-12-23).
+constexpr std::size_t kFirstFall = 4;
+constexpr std::array<std::string_view, 4> kOpCostFall{
+    "EOS Central lowered the operating cost for the ",
+    "better logistics have lowered the operating cost for the ",
+    "lower supply charges brought down the operating cost for the ",
+    "simpler maintenance reduced the cost of the "};
+constexpr std::array<std::string_view, 4> kCostFall{
+    "EOS Central announced a price cut for the ",
+    "TMasters Inc, builders of station modules, lowered the price for the ",
+    "lower raw material costs from Clipper Mill Alloys reduced the price for the ",
+    "Hopkins Construction announced a price cut for the "};
+
 constexpr std::uint8_t kEmptyQueueType = 0x20; // news.md 4.4
 constexpr std::uint8_t kUnusedItem = 0xFF; // news.md 2.1: byte 0 of an unused item
 constexpr std::size_t kNameRoom = 10; // planet location names, +$40 + 10L
@@ -225,7 +239,10 @@ std::string body(const Game &game, const std::array<std::uint8_t, 7> &item) {
   case 5:
   case 6: {
     const auto &modules = game.state().module_definitions;
-    text += l6((type == 5 ? kOpCostRise : kCostRise) + c);
+    if (c >= kFirstFall && c - kFirstFall < kCostFall.size())
+      text += (type == 5 ? kOpCostFall : kCostFall)[c - kFirstFall];
+    else
+      text += l6((type == 5 ? kOpCostRise : kCostRise) + c);
     text += moduleName(game, b);
     text += l6(kModuleTo);
     if (b < modules.size()) {

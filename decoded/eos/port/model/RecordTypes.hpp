@@ -153,6 +153,10 @@ struct ModuleDefinition {
   // +$2C..+$2F: the connection sides of the 2x2 core tiles (construction.md R2).
   std::array<std::uint8_t, 4> connections{};
   std::array<std::uint8_t, 16> tiles{}; // +$30, the 4x4 tile block, $1E = none
+  // operating_cost and purchase_price as at New Game: a falling cost has its floor by them.
+  // Set by game_state_from_record and applyRebalanced; not saved.
+  Megacredits first_operating_cost{};
+  Megacredits first_purchase_price{};
 };
 
 // Technology record. Evidence: kb/structs.tsv rows of `technology`; kb/notes/activities.md

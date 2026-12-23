@@ -12,7 +12,7 @@
 inline constexpr std::array<eos::state::BalanceRules, 2> kExpectedRules{{
     // equalGoals, levelGrowth, lastLevel, fallChance, leastCost, wideAdSum, sameTime
     {false, 0, 0, 0, 0, false, false},
-    {true, 10, 2599, 0, 0, false, false},
+    {true, 10, 2599, 5, 50, false, false},
 }};
 
 inline void requireRules(const eos::state::BalanceRules &got, bool rebalanced) {

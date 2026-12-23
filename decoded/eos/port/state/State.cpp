@@ -205,6 +205,9 @@ GameState game_state_from_record(std::size_t mission_index) {
         eos::model::Megacredits::from_ticks_unchecked(module.base_charge_ticks),
         module.opaque_2c,
         module.tiles_opaque};
+    auto &definition = state.module_definitions[i];
+    definition.first_operating_cost = definition.operating_cost;
+    definition.first_purchase_price = definition.purchase_price;
   }
   for (std::size_t i = 0; i < state.technologies.size(); ++i) {
     const auto &technology = source.technologies[i];

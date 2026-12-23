@@ -137,6 +137,7 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
           "New values for 19 modules.\n"
           "Enhancements find as much as Breakthroughs.\n"
           "Technology levels get harder from D on and end at Z 99.\n"
+          "Upkeep and prices can fall as well as rise.\n"
           "Mars Rescue lasts 16 quarters.");
   }
   ImGui::EndChild();

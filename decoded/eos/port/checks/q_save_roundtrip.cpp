@@ -92,6 +92,10 @@ void compare(const GameState &a, const GameState &b) {
       differ(prefix + "operating_cost_last");
     if (x.base_charge != y.base_charge)
       differ(prefix + "base_charge");
+    if (x.first_operating_cost != y.first_operating_cost)
+      differ(prefix + "first_operating_cost");
+    if (x.first_purchase_price != y.first_purchase_price)
+      differ(prefix + "first_purchase_price");
   }
   for (std::size_t i = 0; i < a.technologies.size(); ++i) {
     prefix = "technologies[" + std::to_string(i) + "].";

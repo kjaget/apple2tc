@@ -76,6 +76,13 @@ void applyRebalanced(GameState &state) {
   state.play.rules.equalGoals = true;
   state.play.rules.levelGrowth = 10;
   state.play.rules.lastLevel = 2599; // Z 99
+  state.play.rules.fallChance = 5;
+  state.play.rules.leastCost = 50;
+  // Last: the values above are the ones at New Game.
+  for (auto &module : state.module_definitions) {
+    module.first_operating_cost = module.operating_cost;
+    module.first_purchase_price = module.purchase_price;
+  }
 }
 
 } // namespace eos::state

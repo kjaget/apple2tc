@@ -114,9 +114,9 @@ void applyChange(state::GameState &state, Experiment &experiment, const Change &
   if (group == "module") {
     auto &m = state.module_definitions[indexOf(state.module_definitions, name, key)];
     if (field == "cost")
-      m.purchase_price = money(value);
+      m.purchase_price = m.first_purchase_price = money(value);
     else if (field == "op")
-      m.operating_cost = m.operating_cost_last = money(value);
+      m.operating_cost = m.operating_cost_last = m.first_operating_cost = money(value);
     else if (field == "charge")
       m.base_charge = money(value);
     else if (field == "life")
