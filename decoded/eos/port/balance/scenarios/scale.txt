@@ -7,7 +7,9 @@ $short = mission=0 quarters=8 games=600
 $middle = mission=2 quarters=16 games=600
 $long = mission=2 quarters=24 games=300
 $search = mission=6 quarters=40 games=100
-$cap = set=rule.level_cap:2599
+# The game without the harder letters and the end of the scale, and with the end alone.
+$off = set=game.level_growth:0 set=game.last_level:0
+$cap = set=game.level_growth:0 set=game.last_level:2599
 
 # With the end at Z 99
 name=8.cap.research2 $short $cap p0=research=2
@@ -21,12 +23,12 @@ name=40.cap.research6 $search $cap p0=research=6,plan=0/8,unlock=20,from=8
 name=40.cap.research10 $search $cap p0=research=10,plan=0/8,unlock=20,from=8
 name=40.cap.research14 $search $cap p0=research=14,plan=0/8,unlock=20,from=8
 
-# Today: a good player is in timing.txt. A player with random modules, and computers alone.
-name=16.random $middle p0=research=4,plan=0/8,random=1
-name=24.random $long p0=research=8,plan=0/8,random=1
-name=40.random $search p0=research=22,plan=0/8,random=1
+# No end: a good player is in timing.txt. A player with random modules, and computers alone.
+name=16.random $middle $off p0=research=4,plan=0/8,random=1
+name=24.random $long $off p0=research=8,plan=0/8,random=1
+name=40.random $search $off p0=research=22,plan=0/8,random=1
 name=40.cap.random $search $cap p0=research=14,plan=0/8,random=1
-name=40.computers $search p0=computer
+name=40.computers $search $off p0=computer
 name=40.cap.computers $search $cap p0=computer
-name=60.computers mission=6 quarters=60 games=100 p0=computer
-name=100.computers mission=6 quarters=100 games=60 p0=computer
+name=60.computers mission=6 quarters=60 games=100 $off p0=computer
+name=100.computers mission=6 quarters=100 games=60 $off p0=computer

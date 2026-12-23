@@ -85,7 +85,7 @@ HABITS = ('advertises', 'ignores the trend', 'researches later', 'researches ear
 SEARCH = 'research=16,plan=0/8,unlock=20,from=8'  # Search For Life, 40 quarters
 # Nobody sees the others' moves of the quarter: a fair test for equal players, and what an expert
 # in the game should do.
-TOGETHER = ('rule.together', 1)
+TOGETHER = ('game.same_time', 1)
 
 Game = collections.namedtuple('Game', 'score tech mission won money loans assets stations ads'
                               ' counts reached milestones levels lost')
@@ -554,7 +554,7 @@ def levels(sim, _options, changes):
 
 
 def goal_levels(sim, changes):
-    """The same in the missions with a goal. `changes` has rule.together=2 from levels()."""
+    """The same in the missions with a goal. `changes` has TOGETHER from levels()."""
     people = {'good player': '', 'good player without loans': ',borrow=0',
               'random useful modules': ',random=1', 'random, no loans': ',random=1,borrow=0'}
     lines = [sim.line(f'{m}.{i}.{level}', m, (policy + extra + ',forget=1', *(text,) * 3), games,
@@ -619,13 +619,13 @@ def race(sim, _options, changes):
 
 def scale(sim, _options, changes):
     """What a harder technology scale does, each at its best time to research."""
-    end = ('rule.level_cap', Z99)
-    kinds = [('today', ())]
-    kinds += [(f'+{part} % per letter', (('rule.level_growth', part / 100),))
-              for part in (5, 10, 15, 20, 30, 50)]
-    kinds += [('end at Z 99', (end,))]
-    kinds += [(f'+{part} % and the end', (('rule.level_growth', part / 100), end))
-              for part in (5, 10, 20)]
+    def scaled(part, end):
+        return ('game.level_growth', part), ('game.last_level', Z99 if end else 0)
+
+    kinds = [('neither', scaled(0, False))]
+    kinds += [(f'+{part} % per letter', scaled(part, False)) for part in (5, 10, 15, 20, 30, 50)]
+    kinds += [('end at Z 99', scaled(0, True))]
+    kinds += [(f'+{part} % and the end', scaled(part, True)) for part in (5, 10, 20)]
     lengths = {8: (0, (2,), '', 400), 16: (2, (4, 5), ',plan=0/8', 200),
                24: (2, (6, 8, 9), ',plan=0/8', 80),
                40: (6, (10, 14, 18, 22), SEARCH[len('research=16'):], 30)}

@@ -31,19 +31,13 @@ using namespace game::opponents::expert;
 
 // Changes to try that are no value in the game's tables. Every default leaves the rules as
 // they are. Those that the simulated person also plans with are in expert::Rules, which newGame
-// fills from the state (rulesOf) before the rule. keys. A change that the state's own field
-// (play.rules) already makes is not made a second time.
+// fills from the state (rulesOf) before the rule. keys. The rules of the game are fields of the
+// state (play.rules, keys game.) and have no model here.
 struct Experiment : game::opponents::expert::Rules {
   double adDecay{}; // share of the distance to 50 that every ad strength loses each quarter
   int lifeCap{255}; // Life Sciences bonus stops at this ad strength
   double debtScore{}; // score points lost for each 100.0 of loans at the end
   bool rotate{}; // another player moves first in every quarter
-  // The chance per quarter that the upkeep of a module type falls, and the same for its price, as
-  // each rises today with 5 %. Neither falls below `fallLeast` times its value at New Game.
-  double fallChance{};
-  double fallLeast{};
-  // The upkeep and the price of each module type at New Game, for `fallLeast`.
-  std::array<std::pair<std::uint32_t, std::uint32_t>, kModules> firstPrices{};
 };
 
 // One change of a value: "module.shuttleport.cost" "90.0", "technology.7.spread" "100",

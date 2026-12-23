@@ -3,12 +3,13 @@
 #   build/balance/eos-balance-sim play 30 < scenarios/same.txt | md5sum
 # It does not depend on the number of threads. A change of the port's rules or of the simulated
 # player gives another one: then `verify` is the test, and this line gets the new value.
-# md5sum: 616d0de7668634e80332c0bd8519840b
+# md5sum: b006a88440e1a59a83a257ea85ef2435
 name=a mission=0 games=60 p0=research=2
 name=b mission=2 games=60 quarters=16 p0=research=4,plan=0/8 ads=1
 name=c mission=2 games=40 quarters=24 p0=research=8,plan=0/8,ads=1 ads=1
 name=d mission=3 games=40 p0=goal=mission,grow=3,plan=1,margin=1.25
 name=e mission=5 games=6 quarters=100 p0=goal=mission,grow=7
 name=f mission=2 games=40 quarters=16 shuttles=1 p0=research=5 p1=computer+loans+last=5
-name=g mission=2 games=40 quarters=16 set=rule.level_cap:2599 set=rule.rotate:1 p0=research=4,plan=0/8 p1=research=4 p2=research=4,ads=1 ads=1
+name=g mission=2 games=40 quarters=16 set=game.last_level:2599 set=rule.rotate:1 p0=research=4,plan=0/8 p1=research=4 p2=research=4,ads=1 ads=1
 name=h mission=6 games=10 quarters=40 p0=research=22,plan=0/8,unlock=20,from=8 set=rule.debt_score:10
+name=i mission=2 games=60 quarters=16 ads=1 p0=research=4,plan=0/8,ads=1 p1=research=4,plan=0/8,ads=1 p2=research=4,plan=0/8,ads=1 p3=research=4,plan=0/8,ads=1

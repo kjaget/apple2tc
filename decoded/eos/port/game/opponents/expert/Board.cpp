@@ -406,10 +406,6 @@ bool Board::advertise(std::size_t player, std::size_t technology, std::size_t ki
     record(game::Advertise{player, technology, kind});
     return true;
   }
-  if (rules_.together == 1) { // a rule of the tool alone: the board keeps the points
-    ads_[technology][player] += points;
-    return true;
-  }
   const int cap = std::min<int>(game::constants::kAdByteCap, rules_.adCap);
   auto &strengths = state_.technologies[technology].ad_strength;
   for (std::size_t p = 0; p < kPlayers; ++p) {
@@ -419,22 +415,6 @@ bool Board::advertise(std::size_t player, std::size_t technology, std::size_t ki
   }
   record(game::Advertise{player, technology, kind});
   return true;
-}
-
-void Board::settleAds() {
-  const int cap = std::min<int>(game::constants::kAdByteCap, rules_.adCap);
-  for (std::size_t t = 0; t < kTechnologies; ++t) {
-    int all = 0;
-    for (const int points : ads_[t])
-      all += points;
-    for (std::size_t p = 0; p < kPlayers; ++p) {
-      auto &strength = state_.technologies[t].ad_strength[p];
-      const int now = strength;
-      const int next = now + 2 * ads_[t][p] - all; // its own less those of the others
-      strength = static_cast<std::uint8_t>(std::clamp(next, 0, std::max(now, cap)));
-    }
-    ads_[t].fill(0);
-  }
 }
 
 bool Board::bank(std::size_t player, game::finance::BankOperation operation, std::uint32_t ticks) {

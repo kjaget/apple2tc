@@ -78,6 +78,23 @@ double number(const Change &change) {
   return value;
 }
 
+// The game. key of a rule that the tool modelled itself until the game had it, or null.
+const char *gameFieldOf(std::string_view key) {
+  constexpr std::array<std::pair<std::string_view, const char *>, 7> kGone{
+      {{"rule.fair_goals", "game.equal_goals"},
+       {"rule.level_growth", "game.level_growth (percent)"},
+       {"rule.level_cap", "game.last_level"},
+       {"rule.price_falls", "game.fall_chance (percent)"},
+       {"rule.price_least", "game.least_cost (percent)"},
+       {"rule.ad_sum", "game.wide_ad_sum"},
+       {"rule.together", "game.same_time"}}};
+  for (const auto &[gone, field] : kGone) {
+    if (key == gone)
+      return field;
+  }
+  return nullptr;
+}
+
 Megacredits money(double credits) {
   return Megacredits::from_ticks_unchecked(
       static_cast<std::uint32_t>(std::lround(std::max(credits, 0.0) * 10)));
@@ -182,6 +199,8 @@ void applyChange(state::GameState &state, Experiment &experiment, const Change &
       rules.sameTime = upTo(1) != 0;
     else
       throw std::invalid_argument("unknown value: " + key);
+  } else if (const char *const rule = gameFieldOf(key)) {
+    throw std::invalid_argument(key + " is gone, the rule is part of the game: use " + rule);
   } else if (key == "rule.ad_decay") {
     experiment.adDecay = value;
   } else if (key == "rule.ad_cost") {
@@ -192,8 +211,6 @@ void applyChange(state::GameState &state, Experiment &experiment, const Change &
     experiment.lifeCap = whole();
   } else if (key == "rule.tries_cap") {
     experiment.triesCap = whole();
-  } else if (key == "rule.level_cap") {
-    experiment.levelCap = whole();
   } else if (key == "rule.debt_score") {
     experiment.debtScore = value;
   } else if (key == "rule.market_floor") {
@@ -204,20 +221,8 @@ void applyChange(state::GameState &state, Experiment &experiment, const Change &
     experiment.rotate = value != 0;
   } else if (key == "rule.shuttles") {
     throw std::invalid_argument("rule.shuttles is gone: use the scenario key shuttles=1");
-  } else if (key == "rule.level_growth") {
-    experiment.levelGrowth = value;
   } else if (key == "rule.level_free") {
     experiment.levelFree = whole();
-  } else if (key == "rule.price_falls") {
-    experiment.fallChance = value;
-  } else if (key == "rule.price_least") {
-    experiment.fallLeast = value;
-  } else if (key == "rule.ad_sum") {
-    experiment.adSum = whole();
-  } else if (key == "rule.together") {
-    experiment.together = whole();
-  } else if (key == "rule.fair_goals") {
-    experiment.fairGoals = value != 0;
   } else {
     throw std::invalid_argument("unknown value: " + key);
   }
@@ -271,10 +276,6 @@ state::GameState newGame(
   if (!state.play.rules.sameTime)
     experiment.together = 0;
   apply(false);
-  for (std::size_t m = 0; m < kModules; ++m)
-    experiment.firstPrices[m] = {
-        state.module_definitions[m].operating_cost.ticks(),
-        state.module_definitions[m].purchase_price.ticks()};
   state.stations.clear();
   for (std::size_t p = 0; p < kPlayers; ++p)
     state.stations.push_back(
@@ -439,140 +440,44 @@ void playComputer(
 
 namespace {
 
-// The levels before the quarter's research was added.
-using Levels = std::array<std::array<int, kPlayers>, kTechnologies>;
-
-// Makes the levels gained this quarter as dear as the experiment says, takes back every level
-// above the cap and counts the technology points again.
-void limitLevels(
-    state::GameState &state,
-    const Experiment &experiment,
-    const Levels &before,
-    model::RandomSource &rng) {
-  const int cap = experiment.levelCap > 0 ? experiment.levelCap : kLastLevel;
-  for (std::size_t p = 0; p < kPlayers; ++p) {
-    std::uint32_t points = 0;
-    for (std::size_t t = 0; t < kTechnologies; ++t) {
-      auto &technology = state.technologies[t];
-      int level = technologyLevel(state, t, p);
-      if (experiment.levelGrowth > 0 && level > before[t][p]) {
-        const double reached = climb(experiment, before[t][p], level - before[t][p]);
-        // The part of a level that is left over counts by chance.
-        const double part = reached - std::floor(reached);
-        level = static_cast<int>(reached) + (rng.next(10000, "rule:level") < part * 10000 ? 1 : 0);
-      }
-      level = std::min(level, cap);
-      technology.level_letter[p] = static_cast<std::uint8_t>('A' + level / 100);
-      technology.level_progress[p] = static_cast<std::uint8_t>(level % 100);
-      points += static_cast<std::uint32_t>(technologyLevel(state, t, p)) * technology.weight / 100;
-    }
-    if (state.players[p].type != model::PlayerType::kEmpty)
-      state.players[p].tech_points = static_cast<std::uint16_t>(points);
-  }
-}
-
-// Experiment::fairGoals: draws again what the modules with the goal Enhancements found.
-void fairGoals(
-    state::GameState &state,
-    const settlement::SettlementScratch &scratch,
-    model::RandomSource &rng) {
-  for (std::size_t p = 0; p < kPlayers; ++p) {
-    auto &player = state.players[p];
-    for (std::size_t m = kFirstCommerce; m <= kHospital; ++m) {
-      const std::size_t c = m - Player::kFirstCommerceType;
-      if (player.research_goal[c] == 2)
-        continue;
-      const unsigned tries = scratch.research_tries[p] +
-          (m >= 24 && m <= 26 ? scratch.advanced_research_tries[p] : 0U);
-      const auto finds = fairEnhancements(tries);
-      player.enhancements[c] = 0;
-      player.breakthroughs[c] = 0;
-      for (unsigned n = 0; n < player.research_count[c]; ++n) {
-        for (int chance = 0; chance < 4; ++chance)
-          player.enhancements[c] +=
-              rng.next(10000, "rule:enhancement") < finds.first * 2500 ? 1 : 0;
-        player.breakthroughs[c] +=
-            rng.next(10000, "rule:rare-breakthrough") < finds.second * 10000 ? 1 : 0;
-      }
+// Experiment::adCap where ads wait for the quarter end (BalanceRules::sameTime): the game's
+// settleAds raises no strength above it. Without that rule Board::advertise applies the cap.
+void settleAds(state::GameState &state, const Experiment &experiment) {
+  const AdStrengths before = adStrengths(state);
+  settlement::settleAds(state); // as Game::nextQuarter; nothing is noted without the rule
+  if (experiment.adCap >= game::constants::kAdByteCap)
+    return;
+  for (std::size_t t = 0; t < kTechnologies; ++t) {
+    for (std::size_t p = 0; p < kPlayers; ++p) {
+      auto &strength = state.technologies[t].ad_strength[p];
+      const int most = std::max<int>(before[t][p], experiment.adCap);
+      strength = static_cast<std::uint8_t>(std::min<int>(strength, most));
     }
   }
-}
-
-// Experiment::fallChance: the mirror of step 13, by 1 / 1.2 to 1 / 1.3 and 1 / 1.1 to 1 / 1.2.
-void priceFalls(state::GameState &state, const Experiment &experiment, model::RandomSource &rng) {
-  const auto fallen = [&](Megacredits price, std::uint32_t base, std::uint32_t first) {
-    const double factor = 10000.0 / (base + rng.next(1000, "rule:price-factor"));
-    const double least = experiment.fallLeast * first;
-    const double now = price.ticks();
-    return Megacredits::from_ticks_unchecked(
-        static_cast<std::uint32_t>(std::lround(std::min(now, std::max(now * factor, least)))));
-  };
-  const auto chance = static_cast<std::uint32_t>(std::lround(experiment.fallChance * 1000));
-  constexpr std::size_t kPricedModules = 39; // as step 13
-  for (std::size_t m = 0; m < kPricedModules; ++m) {
-    auto &definition = state.module_definitions[m];
-    if (rng.next(1000, "rule:upkeep-falls") < chance)
-      definition.operating_cost =
-          fallen(definition.operating_cost, 12000, experiment.firstPrices[m].first);
-    if (rng.next(1000, "rule:price-falls") < chance)
-      definition.purchase_price =
-          fallen(definition.purchase_price, 11000, experiment.firstPrices[m].second);
-  }
-}
-
-// The experiment without what the game's own rules of this state already do.
-Experiment toolModels(const state::GameState &state, Experiment experiment) {
-  const auto &rules = state.play.rules;
-  if (rules.equalGoals)
-    experiment.fairGoals = false;
-  if (rules.levelGrowth != 0)
-    experiment.levelGrowth = 0;
-  if (rules.lastLevel != 0)
-    experiment.levelCap = 0;
-  if (rules.fallChance != 0)
-    experiment.fallChance = 0;
-  if (rules.wideAdSum)
-    experiment.adSum = 0;
-  return experiment;
 }
 
 } // namespace
 
 void nextQuarter(
     state::GameState &state,
-    const Experiment &asked,
+    const Experiment &experiment,
     model::RandomSource &rng,
     const Computers &computers,
     unsigned lastQuarter) {
   using settlement::SettlementStep;
-  const Experiment experiment = toolModels(state, asked);
   for (std::size_t p = 0; p < kPlayers; ++p)
     playComputer(state, p, computers[p], lastQuarter, rng);
-  settlement::settleAds(state); // as Game::nextQuarter; nothing is noted without the rule
+  settleAds(state, experiment);
   settlement::SettlementScratch scratch;
   settlement::SettlementService service;
   for (std::size_t i = 0; i < settlement::kSettlementStepCount; ++i) {
     const auto step = static_cast<SettlementStep>(i);
     const AdStrengths before = adStrengths(state);
-    Levels levels{};
-    for (std::size_t t = 0; t < kTechnologies; ++t) {
-      for (std::size_t p = 0; p < kPlayers; ++p)
-        levels[t][p] = technologyLevel(state, t, p);
-    }
     if (service.runStep(step, state, scratch, rng) != model::MoneyError::kNone)
       throw std::runtime_error(
           "a debt outgrew the game's money in quarter " + std::to_string(state.quarter) +
           ", where the game refuses Next Quarter");
     // The experiments; none of them does anything at its default.
-    if (step == SettlementStep::kUsePercent && experiment.adSum != 0)
-      usePercentStep(state, experiment);
-    if (step == SettlementStep::kResearchRolls && experiment.fairGoals)
-      fairGoals(state, scratch, rng);
-    if (step == SettlementStep::kPriceRises && experiment.fallChance > 0)
-      priceFalls(state, experiment, rng);
-    if (step == SettlementStep::kTechnologyLevels &&
-        (experiment.levelCap > 0 || experiment.levelGrowth > 0))
-      limitLevels(state, experiment, levels, rng);
     if (step != SettlementStep::kStationBonuses)
       continue;
     for (auto &tries : scratch.research_tries)

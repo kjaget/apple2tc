@@ -434,6 +434,7 @@ Market::Market(const Board &board, std::size_t player, bool trend)
   probe_.players = state.players;
   probe_.technologies = state.technologies;
   probe_.module_definitions = state.module_definitions;
+  probe_.play.rules.wideAdSum = state.play.rules.wideAdSum; // step 7 reads it
   if (rules_.together != 0) { // what the last quarter end left of the others
     for (std::size_t p = 0; p < kPlayers; ++p) {
       if (p == player)
@@ -518,7 +519,7 @@ void Market::run(
   settlement::SettlementScratch scratch;
   StreamRandom rng(0);
   settlement::SettlementService service;
-  usePercentStep(probe_, rules_);
+  (void)service.runStep(SettlementStep::kUsePercent, probe_, scratch, rng);
   (void)service.runStep(SettlementStep::kIncome, probe_, scratch, rng);
   for (std::size_t m = kFirstCommerce; m <= kHospital; ++m) {
     const double income = static_cast<double>(counts[m]) * player.use_percent[entry(m)] *

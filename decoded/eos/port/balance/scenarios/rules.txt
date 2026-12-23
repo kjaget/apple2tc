@@ -23,9 +23,10 @@ name=debt.24.noloans $long set=rule.debt_score:10 p0=research=8,plan=0/8,borrow=
 
 # Four equal players. With ads the last to move wins most; rule.rotate lets another one
 # begin each quarter.
-name=seat.ads $middle ads=1 p0=$good,ads=1 p1=$good,ads=1 p2=$good,ads=1 p3=$good,ads=1
-name=seat.ads.rotate $middle ads=1 set=rule.rotate:1 p0=$good,ads=1 p1=$good,ads=1 p2=$good,ads=1 p3=$good,ads=1
-name=seat.ads.8 $short ads=1 p0=research=2,ads=1 p1=research=2,ads=1 p2=research=2,ads=1 p3=research=2,ads=1
-name=seat.noads $middle p0=$good p1=$good p2=$good p3=$good
-name=seat.noads.rotate $middle set=rule.rotate:1 p0=$good p1=$good p2=$good p3=$good
-name=seat.random $middle p0=$good,random=1 p1=$good,random=1 p2=$good,random=1 p3=$good,random=1
+$apart = set=game.same_time:0
+name=seat.ads $middle $apart ads=1 p0=$good,ads=1 p1=$good,ads=1 p2=$good,ads=1 p3=$good,ads=1
+name=seat.ads.rotate $middle $apart ads=1 set=rule.rotate:1 p0=$good,ads=1 p1=$good,ads=1 p2=$good,ads=1 p3=$good,ads=1
+name=seat.ads.8 $short $apart ads=1 p0=research=2,ads=1 p1=research=2,ads=1 p2=research=2,ads=1 p3=research=2,ads=1
+name=seat.noads $middle $apart p0=$good p1=$good p2=$good p3=$good
+name=seat.noads.rotate $middle $apart set=rule.rotate:1 p0=$good p1=$good p2=$good p3=$good
+name=seat.random $middle $apart p0=$good,random=1 p1=$good,random=1 p2=$good,random=1 p3=$good,random=1

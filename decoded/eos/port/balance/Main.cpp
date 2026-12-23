@@ -250,8 +250,6 @@ public:
         continue;
       player->playTurn(board, last_, choice_);
     }
-    if (experiment_.together == 1 && !state.play.rules.sameTime)
-      board.settleAds();
     std::array<std::array<int, kPlayers>, kTechnologies> before{};
     for (std::size_t t = 0; t < kTechnologies; ++t) {
       for (std::size_t p = 0; p < kPlayers; ++p)
