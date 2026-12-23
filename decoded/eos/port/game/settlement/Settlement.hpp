@@ -22,6 +22,11 @@ inline constexpr std::size_t kColonyModule = 36;
 // A technology's sponsor byte when it has none (turn.md section 3: "100 = none").
 inline constexpr std::uint8_t kNoSponsor = 100;
 
+// The cost of the step up from `level` (100 per letter, 0 = A 00) in thousandths of a
+// research point: 1000 below D 00; from there each letter costs (100 + levelGrowth) / 100
+// times the one before, in integers. Stops at the largest u32.
+[[nodiscard]] std::uint32_t levelCost(const eos::state::BalanceRules &rules, int level) noexcept;
+
 // What lives during one quarter end only ($E05C-$E06F, mission-points.md 3.1).
 struct SettlementScratch {
   std::array<std::uint8_t, 4> research_tries{};

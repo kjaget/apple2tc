@@ -182,6 +182,9 @@ struct Technology {
   std::array<std::uint8_t, 4> level_letter{};
   // The level number of player p (+$34+p): the progress inside the letter.
   std::array<std::uint8_t, 4> level_progress{};
+  // Not in the original's record: the research towards the next level of player p, in
+  // thousandths of a point, where levels get harder (settlement::levelCost).
+  std::array<std::uint32_t, 4> level_part{};
   // +$38+p, the ad byte of op 68 (activities.md R10), not progress.
   std::array<std::uint8_t, 4> ad_strength{};
   // The module types that work for this technology ($3C..$3F, kNoLinkedModule = none).

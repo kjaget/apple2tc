@@ -133,7 +133,11 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
         "Technology growth uses each technology's own spread", ui.setup.ownTechnologySpread);
     imgui::checkbox("Rebalanced rules and modules", ui.setup.rebalanced);
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("New values for 19 modules.\nMars Rescue lasts 16 quarters.");
+      ImGui::SetTooltip(
+          "New values for 19 modules.\n"
+          "Enhancements find as much as Breakthroughs.\n"
+          "Technology levels get harder from D on and end at Z 99.\n"
+          "Mars Rescue lasts 16 quarters.");
   }
   ImGui::EndChild();
 

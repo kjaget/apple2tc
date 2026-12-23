@@ -368,6 +368,24 @@ int main() {
     EOS_REQUIRE(besideSponsored);
   }
 
+  // With "Rebalanced": what a step takes from D on, and the end of the scale.
+  {
+    Fixture f(720);
+    f.frame();
+    const std::string harder = "Each level takes 1.21 times the research of a level below D.";
+    const std::string highest = "This is the highest level. More research brings nothing.";
+    EOS_REQUIRE(!f.headless.drawn(harder) && !f.headless.drawn(highest));
+    f.edit([](auto &state) { state.technologies[0].level_letter[0] = 'E'; });
+    f.frame();
+    EOS_REQUIRE(f.headless.drawn(harder) && !f.headless.drawn(highest));
+    f.edit([](auto &state) {
+      state.technologies[0].level_letter[0] = 'Z';
+      state.technologies[0].level_progress[0] = 99;
+    });
+    f.frame();
+    EOS_REQUIRE(f.headless.drawn(highest) && !f.headless.drawn(harder));
+  }
+
   // Energy Platform: eleven rows.
   {
     Fixture f(720);

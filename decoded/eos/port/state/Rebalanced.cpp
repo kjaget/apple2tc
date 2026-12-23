@@ -73,6 +73,9 @@ void applyRebalanced(GameState &state) {
   }
   if (state.play.mission == kMarsRescue)
     state.mission.quarter_limit = kMarsRescueQuarters;
+  state.play.rules.equalGoals = true;
+  state.play.rules.levelGrowth = 10;
+  state.play.rules.lastLevel = 2599; // Z 99
 }
 
 } // namespace eos::state

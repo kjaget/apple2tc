@@ -144,6 +144,7 @@ CommandCheck Game::tradeTechnology(const TradeTechnology &command) {
       return refused();
     tech.level_letter[command.recipient] = after.letter;
     tech.level_progress[command.recipient] = after.number;
+    tech.level_part[command.recipient] = 0;
     return CommandCheck{};
   });
 }

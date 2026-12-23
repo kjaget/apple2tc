@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <optional>
 #include <string>
 #include <vector>
@@ -37,6 +38,27 @@ void optionalText(const std::optional<std::string> &value) {
     imgui::notPorted("");
 }
 
+// What a goal gives, where Enhancements are found as often as Breakthroughs.
+void goalTooltip(const q::ResearchRow &row, const char *text) {
+  if (row.equalGoals && ImGui::IsItemHovered())
+    ImGui::SetTooltip("%s", text);
+}
+
+// The lines under the level: what the next step takes, or that there is none.
+void drawLevelRule(const q::ActivityInfo &activity) {
+  if (activity.lastLevel) {
+    imgui::wrappedText("This is the highest level. More research brings nothing.");
+  } else if (activity.nextCost != 1000) {
+    char text[96];
+    std::snprintf(
+        text,
+        sizeof text,
+        "Each level takes %.2f times the research of a level below D.",
+        activity.nextCost / 1000.0);
+    imgui::wrappedText(text);
+  }
+}
+
 // The Goal column: a 1-of-2 radio, Enhancements first. A stored goal other than
 // Breakthroughs (2) shows as Enhancements, so exactly one is always selected.
 void drawGoal(std::size_t player, const q::ResearchRow &row, bool playerTurn, Intents &out) {
@@ -46,11 +68,14 @@ void drawGoal(std::size_t player, const q::ResearchRow &row, bool playerTurn, In
           !breakthroughs, playerTurn) &&
       breakthroughs)
     out.list.push_back(setGoal(player, row.id, kGoalEnhancements));
+  goalTooltip(
+      row, "Four chances per module and quarter for 5 points each. Science Labs raise them.");
   ImGui::SameLine(0.0f, 8.0f);
   if (imgui::radio("Breakthroughs##goal" + id + "-" + std::to_string(kGoalBreakthroughs),
           breakthroughs, playerTurn) &&
       !breakthroughs)
     out.list.push_back(setGoal(player, row.id, kGoalBreakthroughs));
+  goalTooltip(row, "One chance per module and quarter for 20 points. Science Labs raise it.");
 }
 
 void drawResearchTable(
@@ -116,6 +141,7 @@ void drawResearch(const game::Game &game, UiState &ui, Intents &out) {
   ImGui::BeginGroup();
   drawActivityDetail(game, ui, activities, [](const q::ActivityInfo &a) {
     imgui::valueRow("Tech Level", levelText(a));
+    drawLevelRule(a);
   });
   ImGui::EndGroup();
 

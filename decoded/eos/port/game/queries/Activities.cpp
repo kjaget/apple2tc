@@ -1,5 +1,6 @@
 #include "Activities.hpp"
 
+#include "../settlement/Settlement.hpp"
 #include "Calendar.hpp"
 
 namespace eos::game::queries {
@@ -29,6 +30,9 @@ std::vector<ActivityInfo> activities(const Game &game, std::size_t player) {
     info.bucket = demandBucket(tech.demand, tech.demand_previous);
     info.levelLetter = static_cast<char>(tech.level_letter[player]);
     info.levelProgress = tech.level_progress[player];
+    const int level = (tech.level_letter[player] - 'A') * 100 + info.levelProgress;
+    info.nextCost = settlement::levelCost(state.play.rules, level);
+    info.lastLevel = state.play.rules.lastLevel != 0 && level >= state.play.rules.lastLevel;
     for (std::size_t i = 0; i < eos::model::Technology::kLinkedModules; ++i) {
       const auto id = tech.modules[i];
       if (id != eos::model::Technology::kNoLinkedModule)

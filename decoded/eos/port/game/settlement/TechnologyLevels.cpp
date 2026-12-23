@@ -1,8 +1,17 @@
 #include "Settlement.hpp"
 
 #include <algorithm>
+#include <limits>
 
 namespace eos::game::settlement {
+
+std::uint32_t levelCost(const eos::state::BalanceRules &rules, int level) noexcept {
+  constexpr std::uint64_t kMost = std::numeric_limits<std::uint32_t>::max();
+  std::uint64_t cost = 1000;
+  for (int letter = 3; letter <= level / 100 && cost < kMost; ++letter)
+    cost = std::min(cost * (100U + rules.levelGrowth) / 100U, kMost);
+  return static_cast<std::uint32_t>(cost);
+}
 
 // Step 10 ($EB64, turn.md 4.3 step 10): per player, each technology's points are 5 per
 // Enhancement and 20 per Breakthrough of its linked module types (up to the first
@@ -10,6 +19,9 @@ namespace eos::game::settlement {
 // and progress = P mod 100; tech points are the sum of ((letter - 'A') * 100 +
 // progress) * weight / 100. Then one news `62 01 t i $64 $64` with t = rand(16) and i =
 // rand(4), the index of the technology's sentence (news.md 2.3 row 4).
+// With BalanceRules::levelGrowth or lastLevel (a deliberate difference of the port) P
+// does not raise the level at once: level_part gains 1000 P and pays levelCost() for each
+// step; at the last level the rest is lost.
 void SettlementService::technologyLevels(
     eos::state::GameState &state,
     SettlementScratch &,
@@ -32,19 +44,35 @@ void SettlementService::technologyLevels(
           points += 5U * player.enhancements[c] + 20U * player.breakthroughs[c];
         }
       }
-      std::uint32_t total = technology.level_progress[p];
-      if (linked != 0)
-        total += (points + linked - 1) / linked;
-      std::uint32_t letter = technology.level_letter[p] + total / 100;
-      std::uint32_t progress = total % 100;
-      // A deliberate difference: the original does not stop the level here ($EC24-$EC57),
-      // and its one-byte letter wraps.
-      if (letter > 0xFF) {
-        letter = 0xFF;
-        progress = 99;
+      const std::uint32_t found = linked != 0 ? (points + linked - 1) / linked : 0;
+      const auto &rules = state.play.rules;
+      // Letter 255, progress 99, the highest level that fits the bytes.
+      constexpr int kTopLevel = (0xFF - 'A') * 100 + 99;
+      if (rules.levelGrowth == 0 && rules.lastLevel == 0) {
+        const std::uint32_t total = technology.level_progress[p] + found;
+        std::uint32_t letter = technology.level_letter[p] + total / 100;
+        std::uint32_t progress = total % 100;
+        // A deliberate difference: the original does not stop the level here ($EC24-$EC57),
+        // and its one-byte letter wraps.
+        if (letter > 0xFF) {
+          letter = 0xFF;
+          progress = 99;
+        }
+        technology.level_letter[p] = static_cast<std::uint8_t>(letter);
+        technology.level_progress[p] = static_cast<std::uint8_t>(progress);
+      } else {
+        int level = (technology.level_letter[p] - 'A') * 100 +
+            static_cast<int>(technology.level_progress[p]);
+        const int last = rules.lastLevel != 0 ? rules.lastLevel : kTopLevel;
+        std::uint64_t part = technology.level_part[p] + std::uint64_t{1000} * found;
+        while (level < last && part >= levelCost(rules, level)) {
+          part -= levelCost(rules, level);
+          ++level;
+        }
+        technology.level_part[p] = level < last ? static_cast<std::uint32_t>(part) : 0;
+        technology.level_letter[p] = static_cast<std::uint8_t>('A' + level / 100);
+        technology.level_progress[p] = static_cast<std::uint8_t>(level % 100);
       }
-      technology.level_letter[p] = static_cast<std::uint8_t>(letter);
-      technology.level_progress[p] = static_cast<std::uint8_t>(progress);
       const std::int32_t level =
           (static_cast<std::int32_t>(technology.level_letter[p]) - 'A') * 100 +
           technology.level_progress[p];

@@ -38,6 +38,10 @@ struct ActivityInfo {
   char levelLetter{};
   // The level number inside the letter (+$34+p).
   std::uint8_t levelProgress{};
+  // The research that the next level step takes, in thousandths of a point (1000 unless
+  // levels get harder), and whether this is the level where the scale ends.
+  std::uint32_t nextCost{1000};
+  bool lastLevel{};
   // The module types of the activity (technology bytes +$3C..+$3F, $64 = none).
   std::vector<std::size_t> modules;
 };

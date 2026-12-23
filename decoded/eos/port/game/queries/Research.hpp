@@ -29,6 +29,8 @@ struct ResearchRow {
   // The research goal of the player for the type: 1 Enhancements, 2 Breakthroughs
   // (activities.md R12, stored at +$1B8 + m - 9).
   std::uint8_t goal{};
+  // Enhancements are found as often as Breakthroughs (state::BalanceRules::equalGoals).
+  bool equalGoals{};
   // The player sponsors a technology linked to the type (op 59, activities.md R13): the
   // settlement refunds the operating cost of the modules in research.
   bool sponsored{};

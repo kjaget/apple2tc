@@ -20,10 +20,11 @@ namespace q = eos::game::queries;
 using eos::model::Megacredits;
 using eos::model::Player;
 
-eos::state::GameState start(app::GameSession &session) {
+eos::state::GameState start(app::GameSession &session, bool rebalanced = true) {
   fe::UiState ui;
   fe::openNewGame(ui);
   ui.setup.seed = 0;
+  ui.setup.rebalanced = rebalanced;
   fe::setMission(ui, 0);
   EOS_REQUIRE(session.apply(fe::setupGameOf(ui.setup)).accepted);
   const auto saved = session.save();
@@ -77,9 +78,10 @@ void checkMoney() {
 
 // One quarter with Breakthroughs in every module type, from the given level of player 0:
 // so many modules research each type that every technology gains more than a letter.
+// Without "Rebalanced": its scale of levels ends at Z 99.
 void checkLevel(unsigned letter, unsigned progress) {
   app::GameSession session;
-  auto state = start(session);
+  auto state = start(session, false);
   auto &player = state.players[0];
   player.research_count.fill(100);
   player.research_goal.fill(2);
