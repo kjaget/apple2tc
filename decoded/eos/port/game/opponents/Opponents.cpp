@@ -381,11 +381,22 @@ void remember(ExpertMemory &saved, const expert::Strategist::Memory &memory) {
   saved.opening = static_cast<std::uint8_t>(memory.opening);
 }
 
-// The turn of an Expert. The strategist plans it on a copy of the state, where its board notes
-// the commands; then the game's own commands play it on a copy of the game in which the player
-// is on turn. So the game decides what an Expert may do, as it does for a person. Throws, with
-// `state` as it was, when the plan fails or the game refuses a part of it.
-void playExpert(eos::state::GameState &state, std::size_t player) {
+// Whether a computer at this level plays towards the mission's goal as an Expert does: an Expert
+// in every mission, Normal and Hard in those with a goal.
+bool playsAsExpert(const eos::state::GameState &state, ComputerLevel level) {
+  return level == ComputerLevel::kExpert ||
+      (level != ComputerLevel::kEasy && !expert::missionGoal(state.play.mission).empty());
+}
+
+// Normal and Hard, where they play as an Expert does: the share of their cash for one quarter.
+constexpr double kLevelSpend = 0.5;
+
+// The turn of an Expert, and of Normal and Hard in a mission with a goal. The strategist plans it
+// on a copy of the state, where its board notes the commands; then the game's own commands play it
+// on a copy of the game in which the player is on turn. So the game decides what an Expert may do,
+// as it does for a person. Throws, with `state` as it was, when the plan fails or the game refuses
+// a part of it.
+void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel level) {
   const auto &saved = state.play.experts[player];
   const auto last = lastQuarterFor(state);
   auto plan = state;
@@ -397,7 +408,12 @@ void playExpert(eos::state::GameState &state, std::size_t player) {
   // of the last quarter end. It stays so until P15 settles how ads work.
   expert::Board board(plan, rules, &commands);
   const expert::Shapes shapes(plan);
-  expert::Strategist strategist(expert::expertPolicy(plan, last, habitsOf(saved)), player, shapes);
+  auto policy = expert::expertPolicy(plan, last, habitsOf(saved));
+  if (level != ComputerLevel::kExpert) {
+    policy.spend = kLevelSpend;
+    policy.borrow = level == ComputerLevel::kHard;
+  }
+  expert::Strategist strategist(policy, player, shapes);
   strategist.recall(plan, memoryOf(saved));
   expert::StreamRandom none(0); // an expert policy makes no choice by chance
   strategist.playTurn(board, last, none);
@@ -407,14 +423,14 @@ void playExpert(eos::state::GameState &state, std::size_t player) {
   for (const auto &command : commands) {
     const auto done = controller.process(command);
     if (!done)
-      throw std::runtime_error("the game refused a command of an Expert: " + done.reason);
+      throw std::runtime_error("the game refused a command of an expert computer: " + done.reason);
   }
   auto after = controller.game().state();
   after.play.kinds[player] = state.play.kinds[player];
   after.players[player].type = state.players[player].type;
   remember(after.play.experts[player], strategist.memory());
   if (eos::state::validate(after) != eos::state::StateError::kNone)
-    throw std::runtime_error("the turn of an Expert left an invalid state");
+    throw std::runtime_error("the turn of an expert computer left an invalid state");
   state = std::move(after);
 }
 
@@ -483,7 +499,8 @@ void startExperts(eos::state::GameState &state, eos::model::RandomSource &rng) {
   for (std::size_t p = 0; p < state.players.size(); ++p) {
     auto &memory = state.play.experts[p];
     memory = {};
-    if (state.play.levels[p] != static_cast<std::uint8_t>(ComputerLevel::kExpert))
+    // A person and an empty slot have level Easy.
+    if (!playsAsExpert(state, static_cast<ComputerLevel>(state.play.levels[p])))
       continue;
     for (const auto habit : expert::drawHabits(state, lastQuarterFor(state), rng))
       memory.habits =
@@ -499,10 +516,10 @@ void playComputerLevel(
   const unsigned limit = state.mission.quarter_limit;
   const bool computer = player < state.players.size() &&
       state.players[player].type == eos::model::PlayerType::kComputer;
-  // With Shuttles on an Expert plays as Hard until it plans its loads (P14 T10).
-  if (level == ComputerLevel::kExpert && computer && !state.play.shuttles) {
+  // With Shuttles on nobody plays as an Expert until it plans its loads (P14 T10).
+  if (computer && !state.play.shuttles && playsAsExpert(state, level)) {
     try {
-      playExpert(state, player);
+      playExpert(state, player, level);
       return;
     } catch (const std::exception &) {
       auto &failed = state.play.experts[player].failed_turns;

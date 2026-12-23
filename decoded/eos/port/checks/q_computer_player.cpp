@@ -1,5 +1,8 @@
 // The computer player's turn (P12 T16; kb/notes/opponents.md section 3): the two deliberate
-// differences from the original (D6) and the anchor-only grid.
+// differences from the original (D6) and the anchor-only grid. And the levels the port adds
+// (P14), with Normal and Hard in the missions with a goal (P14 T12).
+#include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -8,6 +11,7 @@
 #include "../game/Controller.hpp"
 #include "../game/finance/LastQuarter.hpp"
 #include "../game/opponents/Opponents.hpp"
+#include "Parallel.hpp"
 #include "Require.hpp"
 
 namespace {
@@ -210,7 +214,7 @@ void researchAtTheEnd() {
   }
 }
 
-// Without a time limit Normal and Hard give the Easy state.
+// Without a time limit Normal and Hard give the Easy state (here in a mission without a goal).
 void noLimitIsEasy() {
   auto easy = stateOf(start());
   easy.mission.quarter_limit = 0;
@@ -228,6 +232,164 @@ void noLimitIsEasy() {
   }
 }
 
+constexpr std::size_t kDryDockMission = 1;
+constexpr std::size_t kMarsRescue = 3;
+constexpr std::uint8_t kDryDock = 9; // station class
+
+// A person who does nothing and one computer at the level, the options as the New Game form
+// offers them.
+Controller startLevel(std::size_t mission, unsigned seed, ComputerLevel level) {
+  SetupGame setup;
+  setup.mission = mission;
+  setup.seed = static_cast<std::uint16_t>(seed);
+  const auto flags = eos::game::missionRuleDefaults(mission);
+  setup.shuttles = false;
+  setup.sponsors = flags.sponsors;
+  setup.ads = flags.ads;
+  setup.ownTechnologySpread = true;
+  setup.rebalanced = true;
+  setup.players[0] = {"Ann", PlayerKind::kHuman, {}};
+  setup.players[kComputer] = {"Bob", PlayerKind::kComputer, {}, level};
+  setup.players[2] = {"", PlayerKind::kEmpty, {}};
+  setup.players[3] = {"", PlayerKind::kEmpty, {}};
+  Controller controller;
+  EOS_REQUIRE(controller.process(Command{setup}));
+  return controller;
+}
+
+eos::state::Blob blobOf(const eos::state::GameState &state) {
+  const auto saved = eos::state::save(state);
+  EOS_REQUIRE(static_cast<bool>(saved));
+  return saved.blob;
+}
+
+// In a mission with a goal Normal and Hard get one or two habits, as an Expert does; Easy and
+// the other missions get none.
+void habitsInGoalMissions() {
+  for (std::size_t mission = 0; mission < 7; ++mission) {
+    const bool goal = mission == 1 || (mission >= 3 && mission <= 5);
+    for (const auto level : {ComputerLevel::kEasy, ComputerLevel::kNormal, ComputerLevel::kHard}) {
+      const auto state = startLevel(mission, 2, level).game().state();
+      std::size_t habits = 0;
+      for (unsigned mask = state.play.experts[kComputer].habits; mask != 0; mask >>= 1U)
+        habits += mask & 1U;
+      if (goal && level != ComputerLevel::kEasy)
+        EOS_REQUIRE(habits == 1 || habits == 2);
+      else
+        EOS_REQUIRE(habits == 0);
+    }
+  }
+}
+
+// Whole games of 40 quarters in the Dry Dock mission: most build the Dry Dock and no turn fails.
+// Normal owes nothing after any of its turns: it takes no loan, and it repays what the settlement
+// lends it when the operating costs exceed its cash. From quarter 2 on, a turn leaves at least half
+// of the money that the computer had before it in its savings.
+void workTowardsTheGoal() {
+  constexpr unsigned kGames = 10;
+  static constexpr std::array levels{ComputerLevel::kNormal, ComputerLevel::kHard};
+  std::array<std::atomic<unsigned>, levels.size()> built{};
+  eos::checks::inParallel(levels.size() * kGames, [&](unsigned index) {
+    const auto level = levels[index / kGames];
+    auto controller = startLevel(kDryDockMission, 1 + index % kGames, level);
+    const auto &game = controller.game();
+    while (game.phase() == eos::game::Phase::kPlayerTurn && game.state().quarter <= 40) {
+      auto state = game.state();
+      const auto &owner = state.players[kComputer];
+      const std::uint64_t money = std::uint64_t{owner.cash.ticks()} + owner.savings.ticks();
+      levelTurn(state, level);
+      EOS_REQUIRE(state.play.experts[kComputer].failed_turns == 0);
+      if (state.quarter >= 2)
+        EOS_REQUIRE(owner.savings.ticks() >= money / 2);
+      if (level == ComputerLevel::kNormal)
+        EOS_REQUIRE(owner.loans.ticks() == 0);
+      EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
+      EOS_REQUIRE(eos::state::validate(game.state()) == eos::state::StateError::kNone);
+      EOS_REQUIRE(game.state().play.experts[kComputer].failed_turns == 0);
+    }
+    for (const auto &station : game.state().stations) {
+      if (station.owner == kComputer && station.station_class == kDryDock && station.complete) {
+        ++built[index / kGames];
+        break;
+      }
+    }
+  });
+  for (std::size_t i = 0; i < levels.size(); ++i) {
+    std::cout << (levels[i] == ComputerLevel::kNormal ? "Normal" : "Hard")
+              << " builds the Dry Dock in " << built[i] << " of " << kGames << " games\n";
+    EOS_REQUIRE(built[i] > kGames / 2);
+  }
+}
+
+// A game that is saved and loaded before every Next Quarter goes on as one that is not.
+void savedGameGoesOn() {
+  for (const std::size_t mission : {kDryDockMission, kMarsRescue}) {
+    for (const auto level : {ComputerLevel::kNormal, ComputerLevel::kHard}) {
+      auto kept = startLevel(mission, 5, level);
+      auto loaded = kept;
+      for (int quarter = 1; quarter <= 8; ++quarter) {
+        Controller fresh;
+        EOS_REQUIRE(static_cast<bool>(fresh.load(loaded.save().blob)));
+        EOS_REQUIRE(fresh.process(Command{eos::game::NextQuarter{}}));
+        loaded = fresh;
+        EOS_REQUIRE(kept.process(Command{eos::game::NextQuarter{}}));
+        EOS_REQUIRE(kept.save().blob == loaded.save().blob);
+      }
+      EOS_REQUIRE(kept.game().state().play.experts[kComputer].failed_turns == 0);
+    }
+  }
+}
+
+// A turn that cannot be played is the level's own turn, the one of the missions without a goal,
+// and is counted.
+void failedGoalTurn() {
+  constexpr std::size_t kCorner = Station::kCellCount - 1;
+  for (const std::size_t mission : {kDryDockMission, kMarsRescue}) {
+    for (const auto level : {ComputerLevel::kNormal, ComputerLevel::kHard}) {
+      auto controller = startLevel(mission, 4, level);
+      for (int quarter = 1; quarter <= 3; ++quarter)
+        EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
+      auto state = controller.game().state();
+      std::size_t first = 0;
+      while (state.stations.at(first).owner != kComputer)
+        ++first;
+      // A module that reaches beyond the grid.
+      EOS_REQUIRE(state.stations[first].module_cells[kCorner] == Station::kEmptyCell);
+      state.stations[first].module_cells[kCorner] = 0;
+      auto own = state;
+      own.play.mission = 2;
+      levelTurn(state, level);
+      levelTurn(own, level);
+      own.play.mission = static_cast<std::uint8_t>(mission);
+      ++own.play.experts[kComputer].failed_turns;
+      EOS_REQUIRE(blobOf(state) == blobOf(own));
+    }
+  }
+}
+
+// In the missions without a goal Normal stays the Easy turn with the same draws, then the uses:
+// same modules, same cash and same random numbers, and nothing remembered.
+void noGoalAsBefore() {
+  for (const std::size_t mission : {0, 2, 6}) {
+    auto controller = startLevel(mission, 3, ComputerLevel::kNormal);
+    for (int quarter = 1; quarter <= 4; ++quarter) {
+      auto easy = controller.game().state();
+      auto normal = easy;
+      levelTurn(easy, ComputerLevel::kEasy);
+      levelTurn(normal, ComputerLevel::kNormal);
+      EOS_REQUIRE(normal.random.state() == easy.random.state());
+      EOS_REQUIRE(normal.players[kComputer].cash == easy.players[kComputer].cash);
+      EOS_REQUIRE(normal.players[kComputer].savings == easy.players[kComputer].savings);
+      EOS_REQUIRE(normal.stations.size() == easy.stations.size());
+      for (std::size_t i = 0; i < easy.stations.size(); ++i)
+        EOS_REQUIRE(normal.stations[i].module_cells == easy.stations[i].module_cells);
+      EOS_REQUIRE(normal.play.experts[kComputer].expected == 0);
+      EOS_REQUIRE(normal.play.experts[kComputer].habits == 0);
+      EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
+    }
+  }
+}
+
 } // namespace
 
 int main() {
@@ -238,6 +400,11 @@ int main() {
   hardBorrows();
   researchAtTheEnd();
   noLimitIsEasy();
-  std::cout << "q_computer_player: 7 cases passed\n";
+  habitsInGoalMissions();
+  workTowardsTheGoal();
+  savedGameGoesOn();
+  failedGoalTurn();
+  noGoalAsBefore();
+  std::cout << "q_computer_player: 12 cases passed\n";
   return 0;
 }

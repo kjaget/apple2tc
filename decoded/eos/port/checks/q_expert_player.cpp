@@ -113,23 +113,24 @@ void habitsAtNewGame() {
   for (const std::size_t mission : {0, 1, 2}) {
     unsigned drawn = 0;
     for (unsigned seed = 1; seed <= 20; ++seed) {
-      const auto hard = start(setupOf(mission, seed, {ComputerLevel::kHard, ComputerLevel::kEasy}));
+      // Hard draws habits in a mission with a goal (P14 T12), so the game without is Easy's.
+      const auto easy = start(setupOf(mission, seed, {ComputerLevel::kEasy, ComputerLevel::kEasy}));
       const auto expert =
           start(setupOf(mission, seed, {ComputerLevel::kExpert, ComputerLevel::kEasy}));
       auto state = expert.game().state();
       for (std::size_t p = 0; p < state.players.size(); ++p) {
-        EOS_REQUIRE(hard.game().state().play.experts[p].habits == 0);
+        EOS_REQUIRE(easy.game().state().play.experts[p].habits == 0);
         const auto count = bitsOf(state.play.experts[p].habits);
         EOS_REQUIRE(p == kSlot ? count == 1 || count == 2 : count == 0);
       }
       drawn |= state.play.experts[kSlot].habits;
       EOS_REQUIRE(state.play.levels[kSlot] == 3);
       EOS_REQUIRE(expert.game().playerSetups()[kSlot].level == ComputerLevel::kExpert);
-      EOS_REQUIRE(!(state.random.state() == hard.game().state().random.state()));
-      state.play.levels = hard.game().state().play.levels;
-      state.play.experts = hard.game().state().play.experts;
-      state.random = hard.game().state().random;
-      EOS_REQUIRE(blobOf(state) == hard.save().blob);
+      EOS_REQUIRE(!(state.random.state() == easy.game().state().random.state()));
+      state.play.levels = easy.game().state().play.levels;
+      state.play.experts = easy.game().state().play.experts;
+      state.random = easy.game().state().random;
+      EOS_REQUIRE(blobOf(state) == easy.save().blob);
     }
     EOS_REQUIRE(bitsOf(drawn) > 2);
   }

@@ -91,7 +91,11 @@ void withLimit(
     unsigned quarters,
     Play play) {
   const auto limit = state.mission.quarter_limit;
-  if (quarters != 0 && (limit != 0 || level != game::opponents::ComputerLevel::kExpert))
+  // Whoever plays as an Expert plans without a time limit as in the game.
+  const bool asExpert = level == game::opponents::ComputerLevel::kExpert ||
+      (level != game::opponents::ComputerLevel::kEasy && !state.play.shuttles &&
+       !game::opponents::expert::missionGoal(state.play.mission).empty());
+  if (quarters != 0 && (limit != 0 || !asExpert))
     state.mission.quarter_limit = static_cast<std::uint8_t>(quarters);
   play();
   state.mission.quarter_limit = limit;

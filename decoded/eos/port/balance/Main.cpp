@@ -45,7 +45,8 @@ struct Scenario {
 };
 
 // "expert": the best known play with one or two habits drawn by chance. "expert+3+7": with these
-// (Habit), "expert+": with none.
+// (Habit), "expert+": with none. ":KEY=VALUE,..." after any of them changes the policy of the
+// Expert: "expert:spend=.5,borrow=0".
 bool isExpert(const std::string &player) {
   return player.rfind("expert", 0) == 0;
 }
@@ -172,9 +173,14 @@ Scenario parseScenario(const std::string &line) {
     scenario.setup.kinds[p] = player == "computer" ? game::PlayerKind::kComputer
         : player == "empty"                        ? game::PlayerKind::kEmpty
                                                    : game::PlayerKind::kHuman;
-    if (scenario.setup.kinds[p] == game::PlayerKind::kHuman && player != "passive" &&
-        !isExpert(player))
-      (void)parsePolicy(player == "investor" ? "" : player);
+    if (scenario.setup.kinds[p] == game::PlayerKind::kHuman && player != "passive") {
+      // Only to reject an unknown key before any game is played.
+      const auto colon = player.find(':');
+      if (!isExpert(player))
+        (void)parsePolicy(player == "investor" ? "" : player);
+      else if (colon != std::string::npos)
+        (void)parsePolicy(player.substr(colon + 1));
+    }
   }
   return scenario;
 }
@@ -200,7 +206,11 @@ public:
         continue;
       auto policy = parsePolicy(player == "investor" || isExpert(player) ? "" : player);
       if (isExpert(player)) {
-        policy = expertPolicy(state, last_, habitsOf(player, state, last_, choice_));
+        const auto colon = player.find(':');
+        policy =
+            expertPolicy(state, last_, habitsOf(player.substr(0, colon), state, last_, choice_));
+        if (colon != std::string::npos)
+          applyPolicy(policy, player.substr(colon + 1));
         policy.forget = 1; // as in the game, where a saved state is all it has
       }
       // With Shuttles a turn places what the last one loaded, so it starts from the state.

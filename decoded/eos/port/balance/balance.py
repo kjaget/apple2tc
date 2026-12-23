@@ -64,6 +64,16 @@ GOALS = {
     5: ('Space Colony', 100, 'goal=mission,grow=7'),
 }
 
+# The missions with a goal, with three computers that all work towards it:
+# mission -> (quarters, games, the good person's policy). 0 quarters: the mission's own limit.
+GOAL_LEVELS = {
+    1: (100, 120, 'goal=mission,grow=6'),
+    3: (0, 120, 'goal=mission,grow=4,plan=1,margin=1.25,patience=0.95,hospital=1,'
+                'bias.9=1.3,bias.16=0,bias.18=1.3,bias.20=2,bias.21=1.6'),
+    4: (100, 120, 'goal=mission,grow=6'),
+    5: (100, 50, 'goal=mission,grow=7'),
+}
+
 # The levels of the computer players. {}: the quarters of research at the end, see SELL_UNTIL.
 LEVELS = {'Easy': 'computer:easy', 'Normal': 'computer:normal', 'Hard': 'computer:hard',
           'Expert': 'computer:expert'}
@@ -540,6 +550,25 @@ def levels(sim, _options, changes):
                 row += f'{wins(person):8.0f}'
                 best += f'{mean([max(scores(games)) for games in zip(*three)]):8.0f}'
             print(row + '    ' + best)
+    goal_levels(sim, changes)
+
+
+def goal_levels(sim, changes):
+    """The same in the missions with a goal. `changes` has rule.together=2 from levels()."""
+    people = {'good player': '', 'good player without loans': ',borrow=0',
+              'random useful modules': ',random=1', 'random, no loans': ',random=1,borrow=0'}
+    lines = [sim.line(f'{m}.{i}.{level}', m, (policy + extra + ',forget=1', *(text,) * 3), games,
+                      quarters, changes)
+             for m, (quarters, games, policy) in GOAL_LEVELS.items()
+             for i, extra in enumerate(people.values()) for level, text in LEVELS.items()]
+    results = sim.results(lines)
+    print(f'\n{"missions with a goal: wins of the person, %":44}' +
+          ''.join(f'{x:>8}' for x in LEVELS))
+    for m in GOAL_LEVELS:
+        print(GOALS[m][0])
+        for i, name in enumerate(people):
+            print(f'  {name:42}' +
+                  ''.join(f'{wins(results[f"{m}.{i}.{level}"][0]):8.0f}' for level in LEVELS))
 
 
 def habits(sim, _options, changes):

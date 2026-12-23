@@ -343,7 +343,7 @@ void roundTrip(bool rebalanced) {
     GameState state;
     EOS_REQUIRE(static_cast<bool>(eos::state::load(state, controller.save().blob)));
     state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(90000);
-    // What an Expert remembers; at the other levels nothing changes it.
+    // What an Expert remembers, and Normal and Hard in a mission with a goal.
     state.play.experts[2] = {0x0802, 14250000, 3750000, 812500, 1, 2};
     const auto saved = eos::state::save(state);
     EOS_REQUIRE(static_cast<bool>(saved));

@@ -80,6 +80,11 @@ unsigned classBitOf(std::size_t module) {
 
 Policy parsePolicy(const std::string &text) {
   Policy policy;
+  applyPolicy(policy, text);
+  return policy;
+}
+
+void applyPolicy(Policy &policy, const std::string &text) {
   for (const auto &item : split(text, ',')) {
     const auto equals = item.find('=');
     const auto key = item.substr(0, equals);
@@ -99,6 +104,8 @@ Policy parsePolicy(const std::string &text) {
       policy.bank = flag();
     else if (key == "borrow")
       policy.borrow = flag();
+    else if (key == "spend")
+      policy.spend = std::stod(value);
     else if (key == "hospital")
       policy.hospital = flag();
     else if (key == "labs")
@@ -156,7 +163,6 @@ Policy parsePolicy(const std::string &text) {
       throw std::invalid_argument("unknown policy key: " + key);
     }
   }
-  return policy;
 }
 
 // --- The expert ---
@@ -1240,6 +1246,10 @@ void Strategist::act(Board &board, unsigned lastQuarter, model::RandomSource &ch
   }
   if (player.savings.ticks() != 0)
     (void)board.bank(player_, BankOperation::kWithdraw, player.savings.ticks());
+  if (policy_.spend < 1 && state.quarter > 1) {
+    const double kept = std::clamp(1 - policy_.spend, 0.0, 1.0) * player.cash.ticks();
+    (void)board.bank(player_, BankOperation::kDeposit, static_cast<std::uint32_t>(kept));
+  }
   const unsigned quartersLeft = lastQuarter >= state.quarter ? lastQuarter - state.quarter + 1 : 1;
   observe(state, state.quarter);
   const bool seeking = std::any_of(

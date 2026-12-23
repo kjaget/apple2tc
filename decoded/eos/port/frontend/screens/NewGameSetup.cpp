@@ -107,10 +107,9 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
     const std::size_t mission = ui.setup.mission;
     if (mission == 1 || (mission >= 3 && mission <= 5))
       imgui::wrappedText(
-          ui.setup.shuttles ? "Computers do not work towards this mission's goal."
-                            : "Only Expert computers work towards this mission's goal.");
-    if (mission < kMissionCount && eos::data::kGameStates[mission].mission.quarters == 0)
-      imgui::wrappedText("Without a time limit, Normal and Hard play as Easy.");
+          ui.setup.shuttles
+              ? "Computers do not work towards this mission's goal."
+              : "Normal, Hard and Expert computers work towards this mission's goal.");
     if (ui.setup.shuttles)
       imgui::wrappedText("With Shuttles on, Expert plays as Hard.");
     ImGui::Spacing();

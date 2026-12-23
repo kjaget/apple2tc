@@ -74,8 +74,8 @@ struct GameSetup {
 // game does not have, as "computer+loans+last=4+plan".
 struct ComputerTweaks {
   std::optional<game::opponents::ComputerLevel> level; // the game's own turn at this level
-  // The scenario's quarters=, the time limit that a level sees; 0: the state's. An Expert in a
-  // mission without a time limit sees none, as in the game.
+  // The scenario's quarters=, the time limit that a level sees; 0: the state's. Whoever plays as
+  // an Expert in a mission without a time limit sees none, as in the game.
   unsigned limit{};
   bool loans{}; // takes every loan the bank allows
   int researchLast{-1}; // all modules sell, and research in the last n quarters; -1: as today

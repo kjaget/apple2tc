@@ -351,7 +351,7 @@ void check_player_rows() {
 // An Expert computer (P14 T9): the notes about the mission's goal and about Shuttles, and the
 // level reaches the game.
 void check_expert_notes() {
-  const std::string onlyExpert = "Only Expert computers work towards this mission's goal.";
+  const std::string towards = "Normal, Hard and Expert computers work towards this mission's goal.";
   const std::string noComputer = "Computers do not work towards this mission's goal.";
   const std::string asHard = "With Shuttles on, Expert plays as Hard.";
   Rig r;
@@ -364,9 +364,10 @@ void check_expert_notes() {
     for (int i = 0; i < 2; ++i) {
       r.frame(); // the notes are above the box
       const bool shuttles = r.ui.setup.shuttles;
-      EOS_REQUIRE(r.gui.drawn(onlyExpert) == (goal && !shuttles));
+      EOS_REQUIRE(r.gui.drawn(towards) == (goal && !shuttles));
       EOS_REQUIRE(r.gui.drawn(noComputer) == (goal && shuttles));
       EOS_REQUIRE(r.gui.drawn(asHard) == shuttles);
+      EOS_REQUIRE(!r.gui.drawn("Without a time limit, Normal and Hard play as Easy."));
       EOS_REQUIRE(r.click("Shuttles"));
       EOS_REQUIRE(r.ui.setup.shuttles != shuttles);
     }

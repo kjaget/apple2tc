@@ -42,6 +42,9 @@ struct Policy {
   bool ads{};
   bool bank{true}; // keeps spare cash in savings
   bool borrow{true}; // takes the loans the bank allows, repays them to open a station
+  // From quarter 2 on, the share of its cash that it may use in a quarter, once it has taken its
+  // savings out; the rest goes back into savings and stays there until the next quarter.
+  double spend{1.0};
   bool hospital{}; // may put Space Hospital modules on a grid
   bool labs{true}; // completes Science Labs and Construction Bases for the research phase
   bool random{}; // buys a random useful module instead of the best one
@@ -78,6 +81,8 @@ struct Policy {
 };
 // Throws std::invalid_argument for an unknown key.
 [[nodiscard]] Policy parsePolicy(const std::string &text);
+// The same on a policy that exists: only the keys of the text change it.
+void applyPolicy(Policy &policy, const std::string &text);
 
 // What makes one expert computer player different from the next. Each leaves it about as strong.
 enum class Habit : std::uint8_t {

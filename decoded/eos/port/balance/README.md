@@ -30,7 +30,7 @@ It needs Python 3 and what the port needs to build, without SDL. The build goes 
 | `sizes` | The same for the station cells it covers | 20 s |
 | `strategies` | How good are the known strategies, against computers and against good players? | 25 s |
 | `computers` | How much do improvements of the computer players bring? | 7 s |
-| `levels` | How often does a person win against three Easy, Normal, Hard or Expert computers? | 12 s |
+| `levels` | How often does a person win against three Easy, Normal, Hard or Expert computers? Also in the missions with a goal. | 40 s |
 | `habits` | How strong is an expert with each habit, and does it still reach the goals? | 24 s |
 | `race` | When to start researching, depending on when the others do | 14 s |
 | `scale` | What does a technology scale do that gets harder, or ends? | 19 s |
@@ -132,11 +132,14 @@ Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `reba
 
 * `computer:easy`, `computer:normal`, `computer:hard`, `computer:expert`: the game's levels. `computer` (the default
   of `p1` to `p3`) is Easy. With `quarters=` the levels take it as the time limit.
-  With `shuttles=1` the Expert plays as Hard;
+  With `shuttles=1` the Expert plays as Hard. In the missions with a goal and without Shuttles,
+  Normal and Hard play as the Expert does, with half of their money, Normal without loans;
 * an improved computer, for trials: `computer+loans+last=5` takes every loan and researches only
   in the last 5 quarters; `+plan` picks the station plan with the best return;
 * `expert`: the best known play for the mission and its length, with one or two habits drawn by
   chance. `expert+` has none, `expert+3+7` has these two (the names are `HABITS` in `balance.py`);
+* `expert:KEY=VALUE,...`: that player with a changed policy, e.g. `expert:spend=.5,borrow=0`
+  (also after `expert+...`);
 * `empty`, `passive` (does nothing), or `investor` (the simulated player as it is);
 * a policy of the simulated player: `key=value,key=value`.
 
@@ -147,6 +150,7 @@ Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `reba
 | `open=9+17` | modules to buy first, by number |
 | `unlock=20,from=4` | researches the technology of module 20 early, from quarter 4 on |
 | `ban=22`, `only=26+25`, `bias.17=1.3` | never buys it, buys nothing else, values it 1.3 times |
+| `spend=0.5` | from quarter 2 on uses this share of its cash and leaves the rest in savings until the next quarter (1) |
 | `borrow=0`, `bank=0`, `labs=0`, `ads=1`, `hospital=1` | no loans, no savings account, no Science Labs for the research, advertises, uses Hospital modules |
 | `pricing=fair`, `trend=0` | takes the fair charge, ignores the trend of the demand |
 | `random=1` | buys a random useful module |
