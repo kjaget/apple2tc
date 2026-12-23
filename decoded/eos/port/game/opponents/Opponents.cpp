@@ -409,8 +409,7 @@ void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel 
   const auto last = lastQuarterFor(state);
   const auto seen = asPlayed(state);
   auto plan = seen;
-  expert::Rules rules;
-  rules.together = 2; // the others' figures are those of the last quarter end
+  const auto rules = expert::rulesOf(plan);
   std::vector<Command> commands;
   // The ad strengths are an exception: the board takes them as they stand now, with the ads that
   // persons, and computers before this one, bought in this quarter. The state does not hold those

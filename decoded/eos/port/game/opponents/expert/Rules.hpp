@@ -45,6 +45,11 @@ struct Rules {
   bool fairGoals{};
 };
 
+// The rules that the Expert computer player of the game plans with in this state (play.rules).
+// Where all do not move at the same time, `together` is 2: the game's own computers never use
+// what others do in the same quarter.
+[[nodiscard]] Rules rulesOf(const state::GameState &state) noexcept;
+
 // What one more level costs in points at this level, and the level that `points` more reach.
 [[nodiscard]] double levelCost(const Rules &rules, double level) noexcept;
 [[nodiscard]] double climb(const Rules &rules, double level, double points) noexcept;

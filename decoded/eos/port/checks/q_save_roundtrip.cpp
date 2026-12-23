@@ -11,6 +11,7 @@
 #include "../game/queries/Commerce.hpp"
 #include "../game/queries/Research.hpp"
 #include "../state/Rebalanced.hpp"
+#include "ExpectedRules.hpp"
 #include "Require.hpp"
 
 namespace {
@@ -380,6 +381,8 @@ void roundTrip(bool rebalanced) {
   EOS_REQUIRE(static_cast<bool>(loaded.load(saved.blob)));
   compare(controller.game().state(), loaded.game().state());
   compareRows(controller, loaded);
+  requireRules(controller.game().state().play.rules, rebalanced);
+  requireRules(loaded.game().state().play.rules, rebalanced);
   EOS_REQUIRE((loaded.game().state().play.levels == std::array<std::uint8_t, 4>{0, 1, 2, 0}));
   EOS_REQUIRE(loaded.game().playerSetups()[2].level == ComputerLevel::kHard);
 

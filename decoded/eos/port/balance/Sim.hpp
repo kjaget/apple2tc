@@ -30,7 +30,9 @@ namespace eos::balance {
 using namespace game::opponents::expert;
 
 // Changes to try that are no value in the game's tables. Every default leaves the rules as
-// they are. Those that the simulated person also plans with are in expert::Rules.
+// they are. Those that the simulated person also plans with are in expert::Rules, which newGame
+// fills from the state (rulesOf) before the rule. keys. A change that the state's own field
+// (play.rules) already makes is not made a second time.
 struct Experiment : game::opponents::expert::Rules {
   double adDecay{}; // share of the distance to 50 that every ad strength loses each quarter
   int lifeCap{255}; // Life Sciences bonus stops at this ad strength

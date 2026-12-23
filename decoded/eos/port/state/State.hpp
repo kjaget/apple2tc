@@ -22,6 +22,19 @@ enum class StateError {
   kDuplicateId,
 };
 
+// The rules added on purpose that a game plays with (deliberate differences, user decision,
+// 2026-12-23). Every default is the original's rule. A rule reads its field, not
+// PlayMetadata::rebalanced.
+struct BalanceRules {
+  bool equalGoals{}; // Enhancements are found as often as Breakthroughs
+  std::uint8_t levelGrowth{}; // percent that each letter from D on is harder than the one before
+  std::uint16_t lastLevel{}; // the highest technology level, 2599 = Z 99; 0: no end
+  std::uint8_t fallChance{}; // percent per quarter that upkeep or price falls
+  std::uint8_t leastCost{}; // the least percent of the value at New Game that it falls to
+  bool wideAdSum{}; // the ad strengths of a module's technologies add up without overflow
+  bool sameTime{}; // all players move at the same time
+};
+
 struct GameState {
   // What an Expert computer player keeps from turn to turn (game/opponents/expert/Strategist.hpp:
   // Habit and Strategist::Memory); the rest it finds in the state. The numbers are in
@@ -63,6 +76,8 @@ struct GameState {
     bool own_technology_spread{};
     // "Rebalanced" option (P14): the values of state/Rebalanced.cpp replace the record's.
     bool rebalanced{};
+    // The rules that option switches on. Not saved: applyRebalanced sets them again on load.
+    BalanceRules rules{};
     // Station permits ($920C[player]) a player may still spend on new stations.
     // Evidence: kb/notes/turn.md 4.3 steps 1-2 (settlement sets 1, +1 per bit-3
     // station of class >= $20), kb/notes/construction.md R1 (a new station

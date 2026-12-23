@@ -158,6 +158,29 @@ void applyChange(state::GameState &state, Experiment &experiment, const Change &
     state.mission.quarter_limit = static_cast<std::uint8_t>(whole());
   } else if (key == "mission.goal") {
     state.mission.goal_b = static_cast<std::uint16_t>(whole());
+  } else if (group == "game") { // a field of the game's own rules, state::BalanceRules
+    auto &rules = state.play.rules;
+    const auto upTo = [&](int most) {
+      if (value < 0 || value > most || value != whole())
+        throw std::invalid_argument("out of range: " + key + "=" + change.second);
+      return whole();
+    };
+    if (key == "game.equal_goals")
+      rules.equalGoals = upTo(1) != 0;
+    else if (key == "game.level_growth")
+      rules.levelGrowth = static_cast<std::uint8_t>(upTo(0xFF));
+    else if (key == "game.last_level")
+      rules.lastLevel = static_cast<std::uint16_t>(upTo(kLastLevel));
+    else if (key == "game.fall_chance")
+      rules.fallChance = static_cast<std::uint8_t>(upTo(100));
+    else if (key == "game.least_cost")
+      rules.leastCost = static_cast<std::uint8_t>(upTo(100));
+    else if (key == "game.wide_ad_sum")
+      rules.wideAdSum = upTo(1) != 0;
+    else if (key == "game.same_time")
+      rules.sameTime = upTo(1) != 0;
+    else
+      throw std::invalid_argument("unknown value: " + key);
   } else if (key == "rule.ad_decay") {
     experiment.adDecay = value;
   } else if (key == "rule.ad_cost") {
@@ -230,8 +253,19 @@ state::GameState newGame(
     state.play.colors[p] = static_cast<std::uint8_t>(p);
     state.play.levels[p] = static_cast<std::uint8_t>(setup.levels[p]);
   }
-  for (const auto &change : changes)
-    applyChange(state, experiment, change);
+  const auto apply = [&](bool fields) {
+    for (const auto &change : changes) {
+      if ((change.first.rfind("game.", 0) == 0) == fields)
+        applyChange(state, experiment, change);
+    }
+  };
+  apply(true);
+  // The simulated person plans with the state's rules and the rule. keys over them. Without
+  // sameTime it sees what the others do in the quarter.
+  static_cast<Rules &>(experiment) = rulesOf(state);
+  if (!state.play.rules.sameTime)
+    experiment.together = 0;
+  apply(false);
   for (std::size_t m = 0; m < kModules; ++m)
     experiment.firstPrices[m] = {
         state.module_definitions[m].operating_cost.ticks(),
@@ -368,7 +402,7 @@ void playComputer(
     return;
   }
   if (tweaks.loans && state.quarter + 2U < lastQuarter) {
-    const Rules rules; // the board keeps a reference
+    const Rules rules = rulesOf(state); // the board keeps a reference
     Board board(state, rules, nullptr);
     const auto room = game::finance::lastQuarter(state, p).loanRoom.ticks();
     (void)board.bank(p, game::finance::BankOperation::kMakeLoan, room);
@@ -480,15 +514,32 @@ void priceFalls(state::GameState &state, const Experiment &experiment, model::Ra
   }
 }
 
+// The experiment without what the game's own rules of this state already do.
+Experiment toolModels(const state::GameState &state, Experiment experiment) {
+  const auto &rules = state.play.rules;
+  if (rules.equalGoals)
+    experiment.fairGoals = false;
+  if (rules.levelGrowth != 0)
+    experiment.levelGrowth = 0;
+  if (rules.lastLevel != 0)
+    experiment.levelCap = 0;
+  if (rules.fallChance != 0)
+    experiment.fallChance = 0;
+  if (rules.wideAdSum)
+    experiment.adSum = 0;
+  return experiment;
+}
+
 } // namespace
 
 void nextQuarter(
     state::GameState &state,
-    const Experiment &experiment,
+    const Experiment &asked,
     model::RandomSource &rng,
     const Computers &computers,
     unsigned lastQuarter) {
   using settlement::SettlementStep;
+  const Experiment experiment = toolModels(state, asked);
   for (std::size_t p = 0; p < kPlayers; ++p)
     playComputer(state, p, computers[p], lastQuarter, rng);
   settlement::SettlementScratch scratch;

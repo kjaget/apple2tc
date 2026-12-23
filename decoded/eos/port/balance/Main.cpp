@@ -238,7 +238,7 @@ public:
         continue;
       player->playTurn(board, last_, choice_);
     }
-    if (experiment_.together == 1)
+    if (experiment_.together == 1 && !state.play.rules.sameTime)
       board.settleAds();
     std::array<std::array<int, kPlayers>, kTechnologies> before{};
     for (std::size_t t = 0; t < kTechnologies; ++t) {
@@ -627,7 +627,7 @@ int tables(std::size_t mission, const std::vector<Change> &changes) {
     std::cout << '\n';
   }
   // Per module and quarter in research with the better goal and no Science Lab.
-  const ResearchValue research(state);
+  const ResearchValue research(state, rulesOf(state).fairGoals);
   for (std::size_t m = kFirstCommerce; m <= kLastCommerce; ++m) {
     double levels = 0;
     for (std::size_t t = 0; t < kTechnologies; ++t)

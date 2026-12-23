@@ -97,10 +97,16 @@ mcr. `values` and `eos-balance-sim tables` print today's values.
 | `mission.cash`, `.quarters`, `.goal` | money at the start, time limit, mission points to win |
 | `growth=own`, `growth=original` | the checkbox on New Game; `own` is the default, and with it falling markets have a floor at index 100 |
 | `rebalanced=1` (or 0) | the "Rebalanced" box on New Game; 1 is the default |
+| `game.equal_goals=0` (or 1) | the game's own rule fields (`BalanceRules`, `state/State.hpp`), set after what `rebalanced` sets and before the first settlement: Enhancements are found as often as Breakthroughs |
+| `game.level_growth=10`, `game.last_level=2599` | percent that each letter from D on is harder than the one before; the last level (0 = no end) |
+| `game.fall_chance=5`, `game.least_cost=50` | percent chance per quarter that upkeep or price falls, and the least percent of the value at New Game |
+| `game.wide_ad_sum=0` (or 1), `game.same_time=0` (or 1) | the ad strengths of a module's technologies are summed without overflow; all players move at the same time |
 | `shuttles=1` (or 0) | the Shuttles rule; 0 is the default in every mission |
 | `ads=1`, `sponsors=1` (or 0) | the other rules on New Game; default as the mission sets them |
 
-These rules do not exist in the game. They are here to be tried; without them nothing changes.
+These rules are here to be tried; without them nothing changes. The tool starts from the rules of the
+state (the `game.` keys above) and lays these over them. Where the game's own field of a rule is on,
+the tool's model of it does not run.
 
 | Key | Meaning |
 | --- | --- |

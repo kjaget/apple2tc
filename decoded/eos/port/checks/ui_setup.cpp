@@ -373,8 +373,7 @@ void check_expert_notes() {
       EOS_REQUIRE(!r.gui.drawn("Computers do not work towards this mission's goal."));
       EOS_REQUIRE(!r.gui.drawn("With Shuttles on, Expert plays as Hard."));
       EOS_REQUIRE(!r.gui.drawn("Without a time limit, Normal and Hard play as Easy."));
-      EOS_REQUIRE(
-          r.click(i % 2 == 0 ? "Shuttles" : "Rebalanced modules and Mars Rescue in 16 quarters"));
+      EOS_REQUIRE(r.click(i % 2 == 0 ? "Shuttles" : "Rebalanced rules and modules"));
       EOS_REQUIRE(r.ui.setup.shuttles != shuttles || r.ui.setup.rebalanced != rebalanced);
     }
   }

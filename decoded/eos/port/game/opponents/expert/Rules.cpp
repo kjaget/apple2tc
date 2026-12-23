@@ -11,6 +11,17 @@ namespace eos::game::opponents::expert {
 
 namespace settlement = game::settlement;
 
+Rules rulesOf(const state::GameState &state) noexcept {
+  const auto &fields = state.play.rules;
+  Rules rules;
+  rules.fairGoals = fields.equalGoals;
+  rules.levelGrowth = fields.levelGrowth / 100.0;
+  rules.levelCap = fields.lastLevel;
+  rules.adSum = fields.wideAdSum ? 65535 : 0;
+  rules.together = fields.sameTime ? 1 : 2;
+  return rules;
+}
+
 double levelCost(const Rules &rules, double level) noexcept {
   if (rules.levelGrowth <= 0 || level < rules.levelFree)
     return 1;

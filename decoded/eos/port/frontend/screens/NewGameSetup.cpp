@@ -131,9 +131,9 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
     imgui::heading("Changed from the original (untick to play as the original)");
     imgui::checkbox(
         "Technology growth uses each technology's own spread", ui.setup.ownTechnologySpread);
-    imgui::checkbox("Rebalanced modules and Mars Rescue in 16 quarters", ui.setup.rebalanced);
+    imgui::checkbox("Rebalanced rules and modules", ui.setup.rebalanced);
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("New values for some modules; Mars Rescue lasts two quarters longer.");
+      ImGui::SetTooltip("New values for 19 modules.\nMars Rescue lasts 16 quarters.");
   }
   ImGui::EndChild();
 

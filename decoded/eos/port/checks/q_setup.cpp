@@ -5,6 +5,7 @@
 #include "../game/Controller.hpp"
 #include "../game/queries/Texts.hpp"
 #include "../model/PlayerType.hpp"
+#include "ExpectedRules.hpp"
 #include "Require.hpp"
 
 namespace {
@@ -190,6 +191,10 @@ void check_rebalanced() {
       const auto &state = controller.game().state();
       const auto record = eos::state::game_state_from_record(mission);
       EOS_REQUIRE(state.play.rebalanced == rebalanced);
+      requireRules(state.play.rules, rebalanced);
+      Controller loaded;
+      EOS_REQUIRE(static_cast<bool>(loaded.load(controller.save().blob)));
+      requireRules(loaded.game().state().play.rules, rebalanced);
       EOS_REQUIRE(
           state.mission.quarter_limit ==
           (rebalanced && mission == 3 ? 16 : record.mission.quarter_limit));
