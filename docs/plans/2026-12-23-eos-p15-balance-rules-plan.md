@@ -396,7 +396,8 @@ Reads line.
 5. Comments that say these texts are missing go (`grep -rn "not ported" $PORT/frontend $PORT/game`, and `port-gaps.md` if it has a row).
 
 **Checks:** all 8 names; `check-embed.sh`; replay line unchanged. **Files:** those of the Reads line, `$PORT/data/generated/**`, the new
-check with its CMake line, `port-gaps.md`. **Commit:** `eos port: how the ore chain works, class and activity texts (P15 T2)`.
+check with its CMake line, `port-gaps.md`; added on 2026-12-23: `checks/data_parity.cpp`, the exact count of text rows from 122 to 171
+(changed value, reason: step 2 adds 49 rows). **Commit:** `eos port: how the ore chain works, class and activity texts (P15 T2)`.
 
 ### T3 (sonnet): research
 
