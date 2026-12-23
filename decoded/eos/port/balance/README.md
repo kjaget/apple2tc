@@ -212,9 +212,11 @@ was loaded but not what for.
 * A module that finds no place when it arrives is lost, as in the game. The Expert loses about 1 in 200,
   and 1 in 80 where freighters carry them on (Space Colony).
 * Whoever loads first gets the room, so measure one player against three in all four seats.
-* The goals take longer with Shuttles: with three `computer:hard`, Dry Dock 17 quarters instead of 12,
-  Lunar Base 29 instead of 17, Space Colony 52 instead of 32. In Mars Rescue nobody reaches the goal
-  in 16 quarters, so a Rebalanced game gives it 32 with Shuttles (on Normal).
+* The goals take longer with Shuttles. With three `computer:hard` and a player who does nothing, the
+  median of the first quarter in which any of the three reaches the goal is 18 instead of 11 for Dry
+  Dock, 30 instead of 17 for Lunar Base and 53 instead of 31 for Space Colony (60 games each). In Mars
+  Rescue nobody reaches the goal in 16 quarters, so a Rebalanced game gives it 32 with Shuttles (on
+  Normal).
 
 In a Rebalanced game, the default, all computer players of the game obey the rule. With `rebalanced=0`
 they all ignore it and build at once, as the original's do; the Expert, and whoever plays as it does, takes

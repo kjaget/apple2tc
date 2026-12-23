@@ -1,10 +1,10 @@
 # Balance review: where the work stands
 
 For the next session. State of 2026-12-23: the review, the tool and the answers to the questions of
-that day are finished. What the user decided was built as phases P14 and P15; P15 runs since
-2026-12-23 and ends with a review for the user. `FINDINGS.md` lists all of it at its top; its section
-10 says what changed with P14. Its numbers for the rules of P15 were made with the tool's own models,
-which are gone.
+that day are finished. What the user decided was built as phases P14 and P15, and the finished game was
+measured again. P15 ends with a review for the user. `FINDINGS.md` lists all of it at its top; its
+section 10 says what changed with P14 and its section 11 what the finished game does. Sections 1-9 are
+older: their numbers for the rules of P15 were made with the tool's own models, which are gone.
 
 **P14 has built:** the delivery, building and shuttle rules for people; the "Rebalanced" option
 (values, 16 quarters for Mars Rescue); the floor of the price spread; the Hospital count of Mars
@@ -17,11 +17,20 @@ Rebalanced game; and this tool, which plays all of it.
 equal research goals; the harder technology scale and its end at Z 99; upkeep and prices that can
 fall; ads added without overflow; all players move at the same time (ads and gifts at the end of the
 quarter, everybody's own cargo space, probe numbers per player). Also the difficulty of the mission
-and the display of the ore chain. The tool plays these rules and has no model of them any more; the
-`game.` keys switch them (`README.md`).
+and the display of the ore chain. With Shuttles, computers reach the goal of Mars Rescue too (they
+plan to be ready 8 quarters before the end), Experts research longer, and Normal and Hard leave some
+cargo space empty. The game and the tool share one set of rules: the tool has no model of them any
+more; the `game.` keys switch them (`README.md`).
 
 **Still open:** the last table at the top of `FINDINGS.md` (unpaid loans in the score, a fifth level
-between Hard and Expert).
+between Hard and Expert, the research length of Experts in 40 quarters).
+
+**Next use of "all move at the same time": a network game.** Each player works on a copy of the state
+at the start of the quarter and sends its commands, and the host plays them all and settles once. The
+three things that section 9.1 named are settled in a Rebalanced game: everybody has the whole cargo
+space, gifts arrive with the next quarter, and the flights are made once when a quarter begins. Probe
+numbers are per player too, and `eos-q_same_time` checks that the order of the players changes nothing.
+The network part itself is not designed.
 
 ## What was asked
 
@@ -60,8 +69,8 @@ python3 balance.py compare rebalanced=0                            # about 8 sec
 ## Next steps, in this order
 
 1. **P14** is done. Its plan's "Run state" section has the record.
-2. **P15** (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`): its plan's "Run state" section
-   says what is left.
+2. **P15** (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`): built and measured; its plan's
+   "Run state" section says whether the review with the user is done.
 3. **After each step:** `verify`, and `compare` with what is still a proposal.
 
 ## Good to know
@@ -70,12 +79,13 @@ python3 balance.py compare rebalanced=0                            # about 8 sec
   no aim (decided on 2026-12-23).
 * All tables start from New Game's defaults (own price spread). `--base growth=original` measures
   from the original rule instead.
-* The best policies are `GOOD` and `GOALS` in `balance.py`. With `shuttles=1` use `research=5`
-  without `plan`.
+* The best policies are `GOOD` and `GOALS` in `balance.py`; with `shuttles=1`, `GOOD_SHUTTLES`, which
+  the commands use by themselves. For 40 quarters `SEARCH` (research=16) is no longer the best known
+  policy: research=12 is. It was kept so that the tables compare.
 * With `shuttles=1` the simulated person plays the same shuttle turn as the game's Expert
-  (`Strategist::loadShuttles`) and reaches the goals of missions 1, 4 and 5; Mars Rescue is out of its
-  reach in 16 quarters, so a Rebalanced game gives it 32 with Shuttles, and the tool's persons play it
-  so.
+  (`Strategist::loadShuttles`) and reaches the goals of all four missions; Mars Rescue is out of reach
+  in 16 quarters, so a Rebalanced game gives it 32 with Shuttles (on Normal), and the tool's persons
+  play it so.
 * When a result looks odd, suspect the simulated player before the game. It was the cause five
   times: it valued sales during its research phase, did not know the end of the technology scale,
   hoarded money it could not use, bought the colony's modules 40 quarters too early, and, rebuilt

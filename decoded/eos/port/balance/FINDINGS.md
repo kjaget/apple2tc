@@ -5,6 +5,12 @@ port's own rules. `README.md` explains the tool. The command that repeats a tabl
 and the files in `scenarios/` hold the games behind single numbers. The game itself was not changed
 for it. Section 9 answers the questions of 2026-12-23.
 
+**Which state of the game each part describes.** The finished game, with all rules of P14 and P15, is
+in **section 11, "After P15"**: read it first for today's numbers. "In short" and sections 1-9
+describe the game before P14 (their tables were measured at eea76b5), and section 9 tries the rules of
+P15 before they were built. Section 10 describes the game after P14. These older tables stay as they
+were.
+
 Every game starts from what New Game offers, so the checkbox for the own spread is ticked. "Good
 player" is the simulated player of the tool: it asks the game's own rules what each module would
 earn or discover, and buys accordingly. A "point" is a point of the final score. No mission lasts 24
@@ -58,7 +64,8 @@ quarters; that length stands for long games.
 | Stronger computer players | Yes: Easy (today's), Normal, Hard or Expert for each computer on New Game (9.8) |
 | Normal and Hard in the missions with a goal | They work towards the goal as the Expert does, but spend only half of their money per quarter; Normal also takes no loans (9.10) |
 
-**Phase P15** builds these after it (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`). The
+**Phase P15** has built these after it (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`;
+measured in section 11). The
 rules belong to "Rebalanced", so that an unticked game still plays the original:
 
 | Question | Decision |
@@ -77,6 +84,7 @@ rules belong to "Rebalanced", so that an unticked game still plays the original:
 | --- | --- |
 | Count unpaid loans at the end? | Worth a try: 1 point less per 10 mcr (6.3). |
 | A fifth level between Hard and Expert in the missions won by points? | Worth a try: a computer that spends three quarters of its money per quarter (9.10). |
+| Should an Expert of a 40 quarter game without Shuttles research in the last 12 quarters, not 16? | Worth a look: a good player that does so wins 32 % against three Experts instead of 14 % (11.1). Not urgent. |
 
 ## 1. Modules
 
@@ -840,3 +848,198 @@ The rest points the same way as before, within the noise of a run with a fifth o
 computer rules (3), the end of the technology scale (6.5, 9.3), the advantage of the last to move
 (6.2, 9.1), Breakthroughs (9.2), falling prices (9.4), ad strengths (9.5), the random generator (5),
 the pairs of Ore Mine and Catcher (7) and the step from Hard to Expert (9.8).
+
+## 11. After P15
+
+The finished game: code of commit 840efbf, "Rebalanced" on, the difficulty Normal, Shuttles off where
+not said otherwise. `balance.py verify` passes (90 games, 85,144 commands). `./measure-all.sh OUT` ran
+once in full and needed no repair. "Good player / no loans / random" means the good player, the same
+without loans, and one that buys random useful modules.
+
+### 11.1 The levels of the computers
+
+`balance.py --seed 1 levels` to `--seed 4`, the mean of the four. Wins of a person against three
+computers of one level, %, good player / no loans / random. No cell is more than 5 points from the
+numbers the phase had to meet (section 3.9 of its plan).
+
+| | Easy | Normal | Hard | Expert |
+| --- | ---: | ---: | ---: | ---: |
+| 8 quarters | 96 / 76 / 56 | 93 / 68 / 46 | 80 / 46 / 18 | 38 / 6 / 2 |
+| 16 quarters | 100 / 95 / 77 | 98 / 88 / 50 | 92 / 72 / 29 | 16 / 2 / 1 |
+| 40 quarters | 100 / 99 / 98 | 100 / 98 / 90 | 99 / 97 / 88 | 14 / 5 / 0 |
+| Dry Dock | 99 / 96 / 97 | 94 / 88 / 70 | 77 / 56 / 36 | 44 / 19 / 14 |
+| Mars Rescue, 16 quarters | 77 / 76 / 48 | 63 / 62 / 27 | 57 / 55 / 26 | 16 / 14 / 9 |
+| Lunar Base | 97 / 97 / 96 | 91 / 87 / 70 | 81 / 62 / 38 | 33 / 9 / 8 |
+| Space Colony | 94 / 94 / 95 | 84 / 84 / 72 | 84 / 61 / 36 | 26 / 6 / 6 |
+
+The good player of 40 quarters researches in the last 16. That was the best length under the old
+rules. It is not any more: with 12 (`research=12,plan=0/8,unlock=20,from=8`, the same seeds, 120 games
+each) the 40 quarter row is
+
+| | Easy | Normal | Hard | Expert |
+| --- | ---: | ---: | ---: | ---: |
+| 40 quarters, research in the last 12 | 100 / 100 / 98 | 100 / 98 / 95 | 99 / 98 / 88 | 32 / 15 / 0 |
+
+So the Expert column of 40 quarters is lower with 16 than a player who knows this would have it. In 16
+quarters no length wins more than 18 % against three Experts (400 games each, measured earlier in
+P15, Shuttles off), so theirs is right there.
+
+With Shuttles on (`balance.py --base shuttles=1 levels`), in the missions with a goal, the mean of the
+same four seeds:
+
+| | Easy | Normal | Hard | Expert |
+| --- | ---: | ---: | ---: | ---: |
+| Dry Dock | 100 / 99 / 100 | 92 / 80 / 87 | 70 / 43 / 54 | 36 / 21 / 32 |
+| Mars Rescue, 32 quarters | 73 / 75 / 76 | 63 / 61 / 50 | 35 / 42 / 24 | 25 / 29 / 16 |
+| Lunar Base | 97 / 92 / 95 | 85 / 68 / 75 | 55 / 31 / 43 | 24 / 17 / 22 |
+| Space Colony | 97 / 99 / 98 | 93 / 85 / 95 | 58 / 44 / 45 | 34 / 22 / 21 |
+
+All seven games with Shuttles on, beside the same command on the game of P14 (seed 1 of each, one
+seed can be 14 points off):
+
+| Shuttles on | | Easy | Normal | Hard | Expert |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 8 quarters | P14 | 96 / 70 / 85 | 84 / 49 / 64 | 69 / 35 / 43 | 25 / 6 / 8 |
+| | now | 95 / 79 / 89 | 92 / 63 / 75 | 83 / 51 / 63 | 23 / 4 / 10 |
+| 16 quarters | P14 | 99 / 94 / 94 | 93 / 62 / 64 | 84 / 46 / 48 | 8 / 1 / 2 |
+| | now | 100 / 92 / 100 | 96 / 81 / 81 | 94 / 68 / 67 | 27 / 2 / 4 |
+| 40 quarters | P14 | 100 / 100 / 100 | 100 / 93 / 83 | 100 / 87 / 83 | 10 / 0 / 0 |
+| | now | 100 / 100 / 100 | 100 / 100 / 100 | 100 / 97 / 100 | 40 / 20 / 0 |
+| Dry Dock | P14 | 100 / 98 / 99 | 89 / 73 / 72 | 71 / 43 / 51 | 42 / 15 / 28 |
+| | now | 100 / 99 / 100 | 92 / 82 / 83 | 67 / 40 / 52 | 39 / 24 / 32 |
+| Mars Rescue | P14, 16 q. | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| | now, 32 q. | 77 / 76 / 78 | 65 / 57 / 53 | 35 / 31 / 22 | 22 / 32 / 15 |
+| Lunar Base | P14 | 98 / 86 / 98 | 88 / 57 / 69 | 63 / 23 / 44 | 31 / 8 / 20 |
+| | now | 94 / 92 / 94 | 84 / 70 / 72 | 57 / 25 / 39 | 24 / 18 / 15 |
+| Space Colony | P14 | 96 / 98 / 100 | 84 / 82 / 70 | 78 / 54 / 44 | 62 / 20 / 26 |
+| | now | 98 / 98 / 100 | 94 / 82 / 96 | 62 / 38 / 44 | 36 / 26 / 18 |
+
+The persons differ: P14's researched in the last 5 of 16 quarters, today's in the last 4, 6 and 9 of
+8, 16 and 24 (`GOOD_SHUTTLES`). In P14 the person sat in the first seat and took the room on the
+flights first; now everybody has the whole room.
+
+### 11.2 The difficulty of the mission
+
+New Game's Easy, Normal and Hard (`state/Difficulty.hpp`) with the tool's key `difficulty=`. Wins of a
+good player / one with random modules against three computers, %. Seed 1, 480, 280 and 240 games, for
+Space Colony 120. Mars Rescue lasts 18, 16 and 14 quarters.
+
+| Difficulty, computers | 8 quarters | 16 quarters | Dry Dock | Lunar Base | Space Colony | Mars Rescue |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Easy, Easy | 100 / 96 | 100 / 98 | 100 / 100 | 96 / 99 | 92 / 94 | 96 / 94 |
+| Normal, Easy | 96 / 55 | 99 / 78 | 99 / 97 | 96 / 94 | 91 / 96 | 82 / 50 |
+| Hard, Easy | 76 / 26 | 95 / 49 | 93 / 86 | 97 / 82 | 88 / 88 | 50 / 12 |
+| Easy, Normal | 100 / 93 | 100 / 89 | 98 / 95 | 97 / 94 | 85 / 89 | 92 / 78 |
+| Normal, Normal | 94 / 44 | 97 / 49 | 93 / 71 | 89 / 66 | 84 / 71 | 64 / 26 |
+| Hard, Normal | 67 / 19 | 85 / 21 | 78 / 45 | 86 / 38 | 83 / 46 | 35 / 12 |
+| Easy, Hard | 99 / 79 | 99 / 74 | 95 / 82 | 90 / 86 | 83 / 81 | 91 / 82 |
+| Normal, Hard | 84 / 19 | 93 / 29 | 80 / 34 | 80 / 37 | 80 / 38 | 57 / 23 |
+| Hard, Hard | 48 / 5 | 70 / 13 | 42 / 18 | 50 / 12 | 52 / 14 | 30 / 12 |
+| Easy, Expert | 98 / 39 | 88 / 17 | 82 / 60 | 84 / 56 | 72 / 38 | 85 / 50 |
+| Normal, Expert | 41 / 2 | 14 / 1 | 46 / 10 | 35 / 9 | 28 / 2 | 19 / 9 |
+| Hard, Expert | 5 / 0 | 3 / 0 | 18 / 4 | 10 / 2 | 4 / 1 | 10 / 6 |
+
+For a player with random modules Easy, Normal and Hard are clear steps almost everywhere. A good player
+against Easy computers hardly notices them in Lunar Base and Space Colony.
+
+### 11.3 Four equal players
+
+Wins by seat, %, in the order of the moves. A tie counts for each winner, so a row adds up to a little
+more than 100. Good players, seeds 1 to 4, 2,400 games per row:
+
+| | First | Second | Third | Last |
+| --- | ---: | ---: | ---: | ---: |
+| 8 quarters | 26.2 | 26.5 | 25.6 | 26.9 |
+| 8 quarters, all advertise | 26.0 | 26.6 | 25.4 | 27.2 |
+| 16 quarters | 26.4 | 26.6 | 25.9 | 25.0 |
+| 16 quarters, all advertise | 25.3 | 28.3 | 25.8 | 23.3 |
+| 24 quarters | 26.4 | 25.5 | 26.1 | 27.2 |
+| 24 quarters, all advertise | 24.4 | 26.4 | 25.7 | 25.5 |
+| 16 quarters, all advertise, seeds 5 to 24 (12,000 games) | 25.7 | 26.4 | 25.2 | 25.6 |
+
+The row "16 quarters, all advertise" looked uneven (chi-square against equal seats 11.7, where 7.8
+happens by chance in 1 of 20 cases). 12,000 further games do not repeat it (3.5), so it was chance.
+No seat comes near 33 %.
+
+Four equal computers with Shuttles on, 16 quarters of mission 2, seeds 1 to 12, 6,000 games:
+
+| | First | Second | Third | Last |
+| --- | ---: | ---: | ---: | ---: |
+| four Hard computers | 25.3 | 24.5 | 25.5 | 26.0 |
+| four Expert computers | 25.4 | 25.2 | 24.2 | 26.5 |
+
+Before the rule that gives everybody the whole cargo space, four Hard computers won 59, 25, 8 and 9 %
+by seat (section 10).
+
+### 11.4 The good player, and the missions with a goal
+
+| Good player against three Easy computers, 8 / 16 / 24 quarters | Expected | Measured |
+| --- | ---: | ---: |
+| score (`balance.py modules`, 400 games) | 222 / 3,079 / 6,228 (± 5 %) | 224 / 3,140 / 6,267 |
+| module types in use | 6.3 / 10.4 / 10.9 (± 0.5) | 6.3 / 10.4 / 10.7 |
+
+This player spends 0.0 % of its money on four of the eighteen commerce modules: Energy Platform, Deep
+Space Relay, Agriculture Lab and Space Alloys Lab (`modules`).
+
+Without Shuttles (`balance.py missions`, 300 games, three Easy computers): Dry Dock is won in 99 % of
+the games (median quarter 10), Mars Rescue in 83 % of 16 quarters (14), Lunar Base in 100 % (15) and
+Space Colony in 100 % (29).
+
+Mars Rescue with Shuttles on, wins of a person against three computers, good player / random modules,
+%, 120 games each:
+
+| Difficulty | Easy | Normal | Hard | Expert |
+| --- | ---: | ---: | ---: | ---: |
+| Easy, 36 quarters | 99 / 100 | 82 / 54 | 53 / 22 | 32 / 15 |
+| Normal, 32 quarters | 69 / 78 | 65 / 54 | 38 / 22 | 25 / 17 |
+| Hard, 28 quarters | 29 / 26 | 23 / 25 | 19 / 17 | 17 / 12 |
+
+How often one of three equal computers reaches the goal of Mars Rescue with Shuttles on (a person who
+does nothing; 240 games, the Expert on Hard 720):
+
+| Difficulty of the mission | Normal | Hard | Expert |
+| --- | ---: | ---: | ---: |
+| Easy, 36 quarters | 98 % | 99 % | 98 % |
+| Normal, 32 quarters | 84 % | 93 % | 92 % |
+| Hard, 28 quarters | 20 % | 38 % | 48 % |
+
+How much longer the goals take with Shuttles: the median of the first quarter in which any of three
+Hard computers reaches it, without and with Shuttles (60 games each): Dry Dock 11 and 18, Lunar Base 17
+and 30, Space Colony 31 and 53.
+
+The ore count of an unfinished Space Colony starts again from 0 at 256, as in the original. No game of
+240 came near: the highest count was 43. So there is no rule for it.
+
+### 11.5 What changed in the conclusions
+
+* **The last to move has no advantage any more** (11.3). Sections 6.2 and 9.1 are settled. With all
+  rules of P15 off, the last of four good players wins 66 % in 16 quarters, with them 20 %
+  (`compare`, 200 games).
+* **The rules of P15 together** (`compare`, rules off and on): the score of a good player is 12 % higher
+  in 8 quarters and 38 and 67 % lower in 16 and 24. Module types in use rise from 8.0 to 10.4 in 16
+  quarters. A good player now has 2.3 times the score of one with random modules there, instead of 3.5
+  times. Mars Rescue is won in 84 % instead of 81 %, within the noise.
+* **Shuttles changed the most.** Everybody has the whole cargo space, so the first seat no longer takes
+  the room. Persons research longer: 4, 6 and 9 of 8, 16 and 24 quarters, and Experts switch to
+  research in the last three eighths of the game. Mars Rescue can now be won (32 quarters on Normal).
+  The row "Mars Rescue with Shuttles on is out of reach" of section 10 and the numbers of 9.10 are the
+  old state.
+* **Normal and Hard leave cargo space empty** in the missions with a goal, when Shuttles is on: Normal
+  fills at most 85 % of its space, Hard 95 %. Half of the money alone hardly held them back, because
+  there the cargo space limits everybody more than money does. Without this rule a good player won less
+  often against them in Lunar Base and Space Colony than without Shuttles, and in Mars Rescue it made
+  no difference whether the three were Normal, Hard or Expert. A trial with smaller shares of the money
+  instead gave no steps in Mars Rescue.
+* **"When to research?" in long games.** A player who differs from the others has the markets alone.
+  In 40 quarters without Shuttles a good player does better with 12 quarters than the Experts with 16
+  (11.1). In Search For Life with Shuttles, a person who researches in the last 18 quarters wins 45 %
+  against three Experts who research in the last 16 (200 games; 12, 14, 16 and 20 win 10, 18, 18 and
+  36 %). 18 is no better length for the Experts: one Expert with 16 wins 48 % against three with 18. The
+  habits of the Experts move the length by one quarter only. Decided: it stays at 16.
+* **Some habits make an Expert much stronger against three Experts without one** (`habits`). Where
+  25 % is even, in 16 and 24 quarters: advertising wins 68 and 92 %, ignoring the trend 67 and 81 %,
+  researching the Biology Lab early 76 and 99 %.
+* **Unchanged:** loans and research at the end are still what makes a computer strong (with both, one
+  computer wins 64, 87 and 97 % against three of today's in 8, 16 and 24 quarters). The modern random
+  generator still makes no difference. The end of the technology scale with 10 % per letter still does
+  what section 9.3 said.
