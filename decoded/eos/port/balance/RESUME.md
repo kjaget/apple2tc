@@ -1,7 +1,7 @@
 # Balance review: where the work stands
 
 For the next session. State of 2026-12-23: the review, the tool and the answers to the questions of
-that day are finished. What the user decided is being built as phase P14 and planned as P15.
+that day are finished. What the user decided was built as phase P14; the rest is planned as P15.
 `FINDINGS.md` lists all of it at its top; its section 10 says what changed with P14.
 
 **P14 has built:** the delivery, building and shuttle rules for people; the "Rebalanced" option

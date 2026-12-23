@@ -101,8 +101,8 @@ and where.
     technology levels (a price may already be 10-20 % higher at the start). Unticked, it says "by
     Fall 1999" with the original values.
 30. With Shuttles on, nothing can be placed in quarter 1, and the inspector says to load on the
-    Shuttles page. A module loaded this quarter is ready next quarter, places without costing cash,
-    and is gone the quarter after if left unplaced.
+    Shuttles page. A module loaded on a shuttle of the coming quarter is ready then, places without
+    costing cash, and is gone the quarter after if left unplaced.
 31. New Game: a Computer slot offers Easy, Normal, Hard and Expert, with Normal selected. In a mission
     won by points (Research, Shuttle!, Search Life) a Hard computer has loans from the first quarters,
     and Normal and Hard computers switch their modules to research near the end.

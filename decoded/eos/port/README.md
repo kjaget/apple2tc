@@ -146,11 +146,13 @@ gives the system dialog; the game finds it without a restart.
 
 The New Game form has these options:
 
-* **Technology growth**, with its price floor (on by default). It is the
-  technology spread of the original with one addition: at the end of settlement
-  step 5 a technology below 100.0 whose growth factor is below 10100 gets 260
-  added, at most up to 10100, so a falling technology turns upward again. Off, the
-  step is the original's.
+* **Technology growth uses each technology's own spread** (on by default). When the
+  growth of a technology is drawn again, the original draws it with the spread of
+  the technology it loaded before that one; ticked, the port uses the technology's
+  own. With it comes a price floor: at the end of settlement step 5 a technology
+  below 100.0 whose growth factor is below 10100 gets 260 added, at most up to
+  10100, so a falling technology turns upward again. Off, both are as in the
+  original.
 * **Rebalanced modules and Mars Rescue in 16 quarters** (on by default, with a
   tooltip, independent of the growth box). It gives 19 module types new prices,
   charges, life, gym, power or technology needs, and Mars Rescue 16 quarters
@@ -175,8 +177,9 @@ The New Game form has these options:
 ## The shuttle rule
 
 With Shuttles on, a module is placed or delivered only from what a shuttle brought
-this quarter. A module loaded this quarter is ready next quarter, places without
-costing cash, and is gone the quarter after if left unplaced. So nothing can be
+this quarter. A module is paid when it is loaded, is ready in the quarter its
+shuttle flies (one to three quarters later), places without costing cash, and is
+gone the quarter after if left unplaced. So nothing can be
 placed in quarter 1, and buying on the spot is refused ("None ready on shuttles").
 With Shuttles off, buying places at once.
 
