@@ -887,7 +887,7 @@ Open, not built in this phase, for the same review:
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after T6c.
+Updated 2026-12-23, after wave 5 (T10).
 
 Waves: T0 done. Wave 1 (T1, T2) merged at 14f6067, wave 2 (T3, T4, T5) at b405048, wave 3 (T6, T7, T8, T2b) at 957be88, wave 4 (T9, T8b)
 at 33aae2f, T6b at ced0719 and T6c at 840efbf; all six suites `Success!` (`$WORK/wave<k>-suite.log`, `wave4final-suite.log`,
@@ -896,8 +896,8 @@ at 33aae2f, T6b at ced0719 and T6c at 840efbf; all six suites `Success!` (`$WORK
 unchanged; `balance.py --seed 1 levels` byte for byte `$WORK/wave2/levels.repay.txt`, so nothing after wave 2 moved a game without Shuttles.
 
 
-Next: `$WORK/ram.sh`, then wave 5, `$WORK/launch.sh 10` and T10 (sonnet) alone; then its results into the facts of T11 and T12 and wave 6.
-No question is open.
+Next: `$WORK/ram.sh`, then wave 6, `$WORK/launch.sh 11 12`: T11 (haiku) and T12 (sonnet) side by side, their facts are complete; merge, gate,
+suite, section 5, then the review for the user. No question is open.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -915,7 +915,8 @@ No question is open.
 | T2b | merged | 3507ab7 | `OreColony::station` |
 | T8b | merged | 33aae2f | one gate number missed by one game of 240, accepted (T8b step 3); `policy.slack` 8 in Mars Rescue with Shuttles |
 | T9 | merged | babf6ff, acf87f6 | levels with four seeds inside every margin (`$WORK/t9/levels-table.txt`); score 223.7 / 3140 / 6267, module types 6.3 / 10.4 / 10.7; `rulesOf` and `toolModels` are gone (3.1); also changed the use sites in `Strategist.{hpp,cpp}` and one line of `Opponents.cpp`; `measure-all.sh` changed and not yet run whole |
-| T10-T12 | not started | - | their facts are written: `$WORK/facts/{common,t10.extra,t11.extra,t12.extra}.md`; add T10's results to those of T11 and T12 |
+| T10 | merged | 29f1af0, 9070aa8 | FINDINGS section 11; `measure-all.sh` ran whole, no repair; no cell more than 5 points from 3.9, with Shuttles 1 point; seats 23.3 to 28.3 %, with 12,000 more games 25.2 to 26.4: chance; 9070aa8 is the coordinator's corrections (the persons of P14's table, the last seat, and the Experts' research length in 40 quarters, which stays: `$WORK/check/r40.*.txt`); raw output `$WORK/t10/` |
+| T11, T12 | not started | - | their facts are written: `$WORK/facts/{common,t11.extra,t12.extra}.md` |
 
 Worktrees and scratch: `../p14-wt/suite` (suite.sh). `$WORK/wave4/sim-final` is the balance tool of ced0719, `sim-merged` there that of
 33aae2f, `wave3/sim-merged` that of 957be88; `sim-t6`, `sim-t7`, `sim-t8` there are the tasks' own. The scripts of the Mars Rescue gate and
