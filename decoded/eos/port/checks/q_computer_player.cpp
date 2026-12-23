@@ -285,11 +285,11 @@ void habitsInGoalMissions(bool shuttles) {
 }
 
 // Whole games of 40 quarters in the Dry Dock mission: most build the Dry Dock and no turn fails.
-// Normal owes nothing after any of its turns: it takes no loan, and it repays what the settlement
-// lends it when the operating costs exceed its cash. From quarter 2 on, a turn leaves at least half
-// of the money that the computer had before it in its savings.
-// With Shuttles on the money of the start lasts for two quarters, so that is so from quarter 3 on,
-// and the settlement can lend Normal more than the other half repays: that half goes to the loan.
+// Normal takes no loan, and before it buys anything it repays what the settlement lent it when the
+// operating costs exceeded its cash: it owes nothing after any of its turns, unless that is more
+// than the half of its money that it spends, and then the whole half goes to the loan. From quarter
+// 2 on, a turn leaves at least half of the money that the computer had before it in its savings;
+// with Shuttles on, where the money of the start lasts for two quarters, from quarter 3 on.
 void workTowardsTheGoal() {
   constexpr unsigned kGames = 10;
   struct Case {
@@ -317,8 +317,7 @@ void workTowardsTheGoal() {
       if (state.quarter >= (shuttles ? 3 : 2))
         EOS_REQUIRE(owner.savings.ticks() >= half);
       if (level == ComputerLevel::kNormal)
-        EOS_REQUIRE(
-            owner.loans.ticks() == (shuttles && loans > money - half ? loans - (money - half) : 0));
+        EOS_REQUIRE(owner.loans.ticks() == (loans > money - half ? loans - (money - half) : 0));
       EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
       EOS_REQUIRE(eos::state::validate(game.state()) == eos::state::StateError::kNone);
       EOS_REQUIRE(game.state().play.experts[kComputer].failed_turns == 0);

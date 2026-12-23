@@ -1283,7 +1283,7 @@ void Strategist::playTurn(Board &board, unsigned lastQuarter, model::RandomSourc
     throw std::runtime_error("a plan of the computer's was begun on every station of the player");
   board.openShuttles(player_);
   takeMoney(board);
-  repayAll(board); // before the loads take the cash
+  repayAll(board); // before anything is bought
   receive(board);
   act(board, lastQuarter, choice);
   loadShuttles(board, lastQuarter, choice);
@@ -1595,8 +1595,10 @@ void Strategist::act(Board &board, unsigned lastQuarter, model::RandomSource &ch
     }
     sites_.push_back(site);
   }
-  if (!board.shuttles())
+  if (!board.shuttles()) {
     takeMoney(board);
+    repayAll(board); // before anything is bought
+  }
   const unsigned quartersLeft = lastQuarter >= state.quarter ? lastQuarter - state.quarter + 1 : 1;
   observe(state, state.quarter);
   const bool goal = seeking();
