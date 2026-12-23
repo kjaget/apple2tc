@@ -173,9 +173,9 @@ The New Game form has these options:
   * In the four missions with a goal (Dry Dock, Mars Rescue, Lunar Base and Space
     Colony) Normal and Hard work towards the goal as the Expert does, with half of
     their money a quarter. Normal takes no loans and repays a debt before it buys.
-    With Shuttles and Rebalanced they also leave cargo space
-    empty: Normal fills at most 85 % of its space on the flights of a quarter, Hard
-    95 %.
+    With Shuttles and Rebalanced they also leave cargo space empty: Normal fills at
+    most 85 % of its space on the flights of a quarter, Hard 95 %. A note below the
+    slots says that they work towards the goal.
   * Expert plays by the rules for a person.
 
   With a computer in a slot, Shuttles ticked and Rebalanced not, a note says that
@@ -187,7 +187,8 @@ With the box ticked, each of these holds. Unticked, the game plays the original.
 
 * 19 module types have new prices, charges, life, gym, power or technology
   needs.
-* Enhancements find as much as Breakthroughs, for the same research goal.
+* Enhancements find as much as Breakthroughs on average: four chances of 5 points
+  instead of one of 20.
 * Technology levels get harder from D on: from D each level takes 1.10 times the
   research of the level one letter below it, and Z 99 is the highest level.
 * Upkeep and prices can fall as well as rise. A fall stops at half of the value

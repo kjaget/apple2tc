@@ -116,8 +116,9 @@ and where.
 34. Shuttle! (Shuttles and Rebalanced ticked): computer stations are still empty at the end of quarter
     1 and then grow. New flights appear at the start of each quarter, and their modules
     show as cargo ("Filled") on F7 Shuttles; an Expert's on flights up to three quarters ahead.
-35. Lunar Base with Shuttles on: computers gather cargo on a freighter for some quarters and finish
-    the Lunar Settlement around quarter 28 to 30.
+35. Lunar Base with Shuttles on: computers gather cargo on a freighter for some quarters. The first of
+    three Hard or Expert computers finishes the Lunar Settlement around quarter 28 to 32, the first of
+    three Normal ones around quarter 31 to 34.
 36. Shuttle! with Shuttles ticked and Rebalanced unticked: computers at every level build at once from
     quarter 1 and put nothing on the shuttles, as the original's do, while you wait for your
     shuttles. The note below the slots on New Game says "Computers ignore the shuttles and build
