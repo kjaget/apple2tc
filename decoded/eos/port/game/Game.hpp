@@ -402,6 +402,10 @@ class Game {
 
   // A player turn of a human player (the phase the original runs op 40, 6D, 68 in).
   [[nodiscard]] bool isPlayerTurn(std::size_t player) const noexcept;
+  // The game at `state` with the player on turn as a person. An Expert computer player gives its
+  // commands to such a copy (opponents::playComputerLevel): it can do what a person can, and
+  // nothing else.
+  [[nodiscard]] static Game turnOf(std::size_t player, eos::state::GameState state);
   // The lowest free slot (0-31) of the player, or empty when all 32 are used.
   [[nodiscard]] std::optional<std::size_t> nextFreeStationSlot(std::size_t player) const;
   // Station permits ($920C): the stored count (play.station_permits). Settlement

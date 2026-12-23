@@ -141,7 +141,7 @@ void Layout::add(const Shapes &shapes, std::size_t module, Spot spot) {
   for (const auto &cell : shapes.of(module, spot.rotation)) {
     const int r = spot.cell / kSide + cell.row;
     const int c = spot.cell % kSide + cell.column;
-    cells_[static_cast<std::size_t>(r * kSide + c)] =
+    cells_.at(static_cast<std::size_t>(r * kSide + c)) =
         static_cast<std::uint8_t>(kTaken | cell.sides);
     ++used_;
   }

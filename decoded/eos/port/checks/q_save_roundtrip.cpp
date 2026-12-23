@@ -218,6 +218,17 @@ void compare(const GameState &a, const GameState &b) {
     FIELD(id);
     FIELD(opaque);
   }
+  for (std::size_t i = 0; i < a.play.experts.size(); ++i) {
+    prefix = "play.experts[" + std::to_string(i) + "].";
+    const auto &x = a.play.experts[i];
+    const auto &y = b.play.experts[i];
+    FIELD(habits);
+    FIELD(deadline);
+    FIELD(expected);
+    FIELD(reinvested);
+    FIELD(opening);
+    FIELD(failed_turns);
+  }
 #undef FIELD
   prefix.clear();
   SAME(score);
@@ -332,9 +343,12 @@ void roundTrip(bool rebalanced) {
     GameState state;
     EOS_REQUIRE(static_cast<bool>(eos::state::load(state, controller.save().blob)));
     state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(90000);
+    // What an Expert remembers; at the other levels nothing changes it.
+    state.play.experts[2] = {0x0802, 14250000, 3750000, 812500, 1, 2};
     const auto saved = eos::state::save(state);
     EOS_REQUIRE(static_cast<bool>(saved));
     EOS_REQUIRE(static_cast<bool>(controller.load(saved.blob)));
+    compare(state, controller.game().state());
   }
   std::size_t placed = 0;
   for (std::size_t module = 9; module <= 28; ++module)

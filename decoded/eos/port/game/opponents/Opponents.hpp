@@ -40,14 +40,26 @@ enum class ComputerLevel : std::uint8_t {
   kEasy,
   kNormal,
   kHard,
+  kExpert,
 };
 
-// The turn at a level. Easy, any player that is not of type computer, and a mission without a
-// time limit (mission.quarter_limit 0) are playComputerTurn. Otherwise, with L the limit:
+// New Game for the players at level Expert: draws the habits of each, one or two
+// (expert/Strategist.hpp), and clears what it remembers.
+void startExperts(eos::state::GameState &state, eos::model::RandomSource &rng);
+
+// The turn at a level. Easy, any player that is not of type computer, and Normal and Hard in a
+// mission without a time limit (mission.quarter_limit 0) are playComputerTurn. With L the limit,
 // Hard borrows the whole loan room first while quarter + 2 < L. Normal and Hard then take
 // the Easy turn with the same draws, set every module of types 9-26 on their stations to
 // research in the last L * 35 / 100 quarters and to commerce before, and set every research
 // goal to Enhancements below 5 modules in research, else Breakthroughs.
+//
+// Expert plays as a person would (expert/Strategist.hpp), through the game's commands: with no
+// quarter-one bonus, no 7 % on its cash and no draw from `rng`, towards the mission's goal where
+// there is one, up to its time limit or else for 100 quarters. It knows the others' modules and
+// charges of the last quarter end. It plays from the state alone, so a loaded game goes on in
+// the same way.
+// With Shuttles on it plays as Hard, and so does a turn that fails (ExpertMemory::failed_turns).
 void playComputerLevel(
     eos::state::GameState &state,
     std::size_t player,

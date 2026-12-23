@@ -312,6 +312,12 @@ void check_player_rows() {
   EOS_REQUIRE(!r.gui.drawn("Hard##level1") && !r.gui.drawn("Hard##level3"));
   EOS_REQUIRE(r.click("Hard##level2"));
   EOS_REQUIRE(r.ui.setup.players[1].level == game::ComputerLevel::kHard);
+  ImVec2 hardMin, hardMax, expertMin, expertMax;
+  EOS_REQUIRE(r.gui.bounds("Hard##level2", hardMin, hardMax));
+  EOS_REQUIRE(r.gui.bounds("Expert##level2", expertMin, expertMax));
+  EOS_REQUIRE(expertMin.x >= hardMax.x && expertMin.y == hardMin.y);
+  EOS_REQUIRE(r.click("Expert##level2"));
+  EOS_REQUIRE(r.ui.setup.players[1].level == game::ComputerLevel::kExpert);
 
   // Off on slot 2 takes effect and hides its colours, leaving slot 1 as it was.
   EOS_REQUIRE(r.click(type("Off", 2)));
@@ -340,6 +346,36 @@ void check_player_rows() {
   EOS_REQUIRE(!r.gui.click(type("Computer", 3)));
   EOS_REQUIRE(r.ui.setup.players[2].kind == eos::game::PlayerKind::kHuman);
   EOS_REQUIRE(setupStartable(r.ui.setup));
+}
+
+// An Expert computer (P14 T9): the notes about the mission's goal and about Shuttles, and the
+// level reaches the game.
+void check_expert_notes() {
+  const std::string onlyExpert = "Only Expert computers work towards this mission's goal.";
+  const std::string noComputer = "Computers do not work towards this mission's goal.";
+  const std::string asHard = "With Shuttles on, Expert plays as Hard.";
+  Rig r;
+  openNewGame(r.ui);
+  r.frame();
+  for (std::size_t mission = 0; mission < 7; ++mission) {
+    const bool goal = mission == 1 || (mission >= 3 && mission <= 5);
+    EOS_REQUIRE(r.click(std::string(eos::data::kGameStates[mission].mission.name_text)));
+    EOS_REQUIRE(r.ui.setup.mission == mission);
+    for (int i = 0; i < 2; ++i) {
+      r.frame(); // the notes are above the box
+      const bool shuttles = r.ui.setup.shuttles;
+      EOS_REQUIRE(r.gui.drawn(onlyExpert) == (goal && !shuttles));
+      EOS_REQUIRE(r.gui.drawn(noComputer) == (goal && shuttles));
+      EOS_REQUIRE(r.gui.drawn(asHard) == shuttles);
+      EOS_REQUIRE(r.click("Shuttles"));
+      EOS_REQUIRE(r.ui.setup.shuttles != shuttles);
+    }
+  }
+  EOS_REQUIRE(r.click("Computer##type2"));
+  EOS_REQUIRE(r.click("Expert##level2"));
+  EOS_REQUIRE(r.click("Start"));
+  EOS_REQUIRE(r.session.game().playerSetups()[1].level == game::ComputerLevel::kExpert);
+  EOS_REQUIRE(r.session.game().state().play.experts[1].habits != 0);
 }
 
 // The technology growth box (P12 T22): ticked in a new form, a click unticks it, the value
@@ -600,6 +636,7 @@ int main() {
   check_start_and_briefing();
   check_start_disabled();
   check_mission_rules();
+  check_expert_notes();
   check_testing_box();
   return 0;
 }

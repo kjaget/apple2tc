@@ -58,6 +58,7 @@ struct GameSetup {
   bool ownSpread{true}; // as the New Game form offers it
   bool rebalanced{true}; // the same
   std::array<game::opponents::ComputerLevel, kPlayers> levels{}; // of the computer players
+  unsigned quarters{}; // the scenario's quarters=, see ComputerTweaks::limit
   std::uint16_t portSeed{}; // used with the original generator only
 };
 
@@ -73,7 +74,9 @@ struct GameSetup {
 // game does not have, as "computer+loans+last=4+plan".
 struct ComputerTweaks {
   std::optional<game::opponents::ComputerLevel> level; // the game's own turn at this level
-  unsigned limit{}; // the scenario's quarters=, the time limit that a level sees; 0: the state's
+  // The scenario's quarters=, the time limit that a level sees; 0: the state's. An Expert in a
+  // mission without a time limit sees none, as in the game.
+  unsigned limit{};
   bool loans{}; // takes every loan the bank allows
   int researchLast{-1}; // all modules sell, and research in the last n quarters; -1: as today
   bool plan{}; // builds the station plan that returns most, not a random one

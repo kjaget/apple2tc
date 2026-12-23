@@ -214,6 +214,14 @@ void write_play(Writer &writer, const GameState &state) {
   writer.bytes(state.play.kinds);
   writer.bytes(state.play.colors);
   writer.bytes(state.play.levels);
+  for (const auto &expert : state.play.experts) {
+    writer.u16(expert.habits);
+    writer.u32(expert.deadline);
+    writer.u32(expert.expected);
+    writer.u32(expert.reinvested);
+    writer.u8(expert.opening);
+    writer.u16(expert.failed_turns);
+  }
   writer.u8(state.play.ended);
   writer.u8(state.play.winners);
   writer.u8(state.play.shuttles ? 1 : 0);
@@ -421,8 +429,16 @@ StateError read_play(Reader &reader, GameState &state) {
   EOS_READ(reader.bytes(state.play.colors));
   EOS_READ(reader.bytes(state.play.levels));
   for (const auto level : state.play.levels) {
-    if (level > 2)
+    if (level > 3)
       return StateError::kInvalidEncoding;
+  }
+  for (auto &expert : state.play.experts) {
+    EOS_READ(reader.u16(expert.habits));
+    EOS_READ(reader.u32(expert.deadline));
+    EOS_READ(reader.u32(expert.expected));
+    EOS_READ(reader.u32(expert.reinvested));
+    EOS_READ(reader.u8(expert.opening));
+    EOS_READ(reader.u16(expert.failed_turns));
   }
   EOS_READ(reader.u8(state.play.ended));
   EOS_READ(reader.u8(state.play.winners));

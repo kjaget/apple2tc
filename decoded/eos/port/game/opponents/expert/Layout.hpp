@@ -53,6 +53,7 @@ public:
   // The next long connector of a spine; none when both spines are complete or not reached.
   [[nodiscard]] std::optional<Spot> nextConnector(const Shapes &shapes) const;
 
+  // Throws std::out_of_range for a module that reaches beyond the grid (a damaged record).
   void add(const Shapes &shapes, std::size_t module, Spot spot);
   // Frees the cells of a module that was unloaded.
   void remove(const Shapes &shapes, std::size_t module, Spot spot);

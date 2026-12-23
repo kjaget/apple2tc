@@ -82,7 +82,7 @@ unsigned lastQuarterOf(const Scenario &scenario) {
   return state.mission.quarter_limit != 0 ? state.mission.quarter_limit : 40;
 }
 
-// "computer:easy", "computer:normal", "computer:hard": the game's levels.
+// "computer:easy", "computer:normal", "computer:hard", "computer:expert": the game's levels.
 game::opponents::ComputerLevel parseLevel(const std::string &player) {
   using game::opponents::ComputerLevel;
   const auto name = player.substr(player.find(':') + 1);
@@ -92,7 +92,10 @@ game::opponents::ComputerLevel parseLevel(const std::string &player) {
     return ComputerLevel::kNormal;
   if (name == "hard")
     return ComputerLevel::kHard;
-  throw std::invalid_argument("the levels are computer:easy, :normal and :hard: " + player);
+  if (name == "expert")
+    return ComputerLevel::kExpert;
+  throw std::invalid_argument(
+      "the levels are computer:easy, :normal, :hard and :expert: " + player);
 }
 
 // "key=value" words. set=KEY:VALUE changes a game value and may repeat; p0-p3 are computer
@@ -154,6 +157,7 @@ Scenario parseScenario(const std::string &line) {
     else
       throw std::invalid_argument("unknown scenario key: " + key);
   }
+  scenario.setup.quarters = scenario.quarters;
   for (std::size_t p = 0; p < kPlayers; ++p) {
     auto &player = scenario.players[p];
     if (player.rfind("computer+", 0) == 0) {
@@ -291,6 +295,15 @@ private:
   std::array<std::vector<game::Command>, kPlayers> orders_; // loaded onto shuttles
 };
 
+// The turns of the game's Expert computers that failed and were played as Hard; there should be
+// none.
+unsigned failedTurns(const state::GameState &state) {
+  unsigned turns = 0;
+  for (const auto &expert : state.play.experts)
+    turns += expert.failed_turns;
+  return turns;
+}
+
 constexpr const char *kHeader =
     "G\tscenario\tgame\tplayer\tkind\tscore\ttech\tmission\twon\tmoney\tloans\tassets\tstations"
     "\tads\tcounts\treached\tmilestones\tlevels\tlost\n"
@@ -298,7 +311,7 @@ constexpr const char *kHeader =
     "D\tscenario\tgame\tquarter\tdemand\n"
     "T\tscenario\tgame\tquarter\tplayer\tquarters\twealth\tcost\tlevels\n";
 
-std::string playGame(const Scenario &scenario, unsigned game) {
+std::string playGame(const Scenario &scenario, unsigned game, std::atomic<unsigned> &failed) {
   Table table(scenario, game, false);
   const auto &state = table.state;
   std::ostringstream out;
@@ -390,6 +403,7 @@ std::string playGame(const Scenario &scenario, unsigned game) {
       out << (t == 0 ? "" : ",") << technologyLevel(state, t, p);
     out << '\t' << table.lost[p] << '\n';
   }
+  failed += failedTurns(state);
   return out.str();
 }
 
@@ -411,12 +425,13 @@ int play(unsigned threads) {
   }
   std::vector<std::string> results(jobs.size());
   std::atomic<std::size_t> next{0};
+  std::atomic<unsigned> failed{0};
   std::mutex mutex;
   std::string failure;
   const auto work = [&] {
     for (std::size_t j = next++; j < jobs.size(); j = next++) {
       try {
-        results[j] = playGame(scenarios[jobs[j].scenario], jobs[j].game);
+        results[j] = playGame(scenarios[jobs[j].scenario], jobs[j].game, failed);
       } catch (const std::exception &error) {
         const std::lock_guard<std::mutex> lock(mutex);
         failure = scenarios[jobs[j].scenario].name + " game " + std::to_string(jobs[j].game) +
@@ -435,6 +450,8 @@ int play(unsigned threads) {
     std::cerr << failure << '\n';
     return 1;
   }
+  if (failed != 0)
+    std::cerr << failed << " turns of Expert computers failed and were played as Hard\n";
   std::fputs(kHeader, stdout);
   for (const auto &result : results)
     std::fputs(result.c_str(), stdout);
@@ -472,6 +489,19 @@ int verify(unsigned games) {
       " p3=goal=mission,grow=3,plan=1,bias.20=2,bias.16=0",
       "mission=4 quarters=30 p0=goal=mission,grow=6 p1=goal=mission p2=computer",
       "mission=5 quarters=70 growth=original p0=goal=mission,grow=8 p1=computer p2=empty p3=empty",
+      // The game's Experts, who play inside Next Quarter; none of their turns may fail. Where the
+      // mission has no time limit, quarters= only ends the game: they plan for 100, as in the game.
+      "mission=2 p0=ads=1 p1=computer:expert p2=computer:expert p3=computer:hard",
+      "mission=2 rebalanced=0 growth=original p0=passive p1=computer:expert p2=computer:expert"
+      " p3=computer:expert",
+      "mission=3 p0=expert+ p1=computer:expert p2=computer:expert p3=computer",
+      "mission=6 p0=expert+ p1=computer:expert p2=computer:normal p3=empty",
+      "mission=1 quarters=30 p0=passive p1=computer:expert p2=computer:expert p3=computer:expert",
+      "mission=4 quarters=40 growth=original p0=goal=mission p1=computer:expert p2=computer:expert"
+      " p3=empty",
+      "mission=5 quarters=70 p0=passive p1=computer:expert p2=computer p3=empty",
+      // With Shuttles they play as Hard.
+      "mission=2 shuttles=1 p0=research=5,plan=0/8 p1=computer:expert p2=computer:hard",
   };
   unsigned quarters = 0;
   std::size_t commands = 0;
@@ -525,6 +555,11 @@ int verify(unsigned games) {
         if (!controller.process(game::Command{game::NextQuarter{}}) || !same("after the turn, now"))
           return 1;
         ++quarters;
+      }
+      if (failedTurns(table.state) != 0) {
+        std::cerr << "FAIL " << line << " game " << g << ": " << failedTurns(table.state)
+                  << " turns of Expert computers failed\n";
+        return 1;
       }
     }
   }

@@ -2,12 +2,18 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "../../data/generated/computer_plans.hpp"
+#include "../Controller.hpp"
 #include "../activities/ShuttleSchedule.hpp"
 #include "../commands/Common.hpp"
 #include "../finance/LastQuarter.hpp"
+#include "expert/Strategist.hpp"
 
 namespace eos::game::opponents {
 namespace {
@@ -74,9 +80,14 @@ bool usesShuttles(const eos::state::GameState &state) {
   return state.play.rebalanced && state.play.shuttles;
 }
 
+// Whether the station is one of an Expert player: it has a class, but no plan was begun on it.
+bool ofExpert(const Station &station) {
+  return station.computer_build_step == 0 && station.station_class != 0;
+}
+
 // Steps 2 and 3a-3d: the station the computer builds, the first one in its slots that is not
 // finished, with its plan. Null when every slot is finished or the station's plan does not
-// exist.
+// exist. When it plays the failed turn of an Expert, it leaves the Expert's stations alone.
 Station *
 openStation(eos::state::GameState &state, std::size_t player, eos::model::RandomSource &rng) {
   std::size_t slot = 0;
@@ -86,7 +97,8 @@ openStation(eos::state::GameState &state, std::size_t player, eos::model::Random
     // Deliberate difference (D6): a station is finished only at the end mark. The
     // original skips every step byte with bit 7 set (`$E61B` BPL; opponents.md section 3,
     // "Step byte quirk"), so a 69-module station never gets modules 64-68 later.
-    if (index == state.stations.size() || state.stations[index].computer_build_step != kPlanEnd)
+    if (index == state.stations.size() ||
+        (state.stations[index].computer_build_step != kPlanEnd && !ofExpert(state.stations[index])))
       break;
   }
   if (slot == kStationsPerPlayer)
@@ -328,6 +340,84 @@ void setUses(eos::state::GameState &state, std::size_t player, bool research) {
     owner.research_goal[i] = owner.research_count[i] < 5 ? 1 : 2;
 }
 
+using ExpertMemory = eos::state::GameState::ExpertMemory;
+
+// The last quarter that an Expert plans for. Without a time limit 100: measured in the balance
+// tool (2026-12-23), it builds the Dry Dock as with 40, and the Lunar Settlement in more games.
+unsigned lastQuarterFor(const eos::state::GameState &state) {
+  constexpr unsigned kNoLimit = 100;
+  return state.mission.quarter_limit != 0 ? state.mission.quarter_limit : kNoLimit;
+}
+
+std::vector<expert::Habit> habitsOf(const ExpertMemory &saved) {
+  std::vector<expert::Habit> habits;
+  for (std::size_t i = 0; i < expert::kHabits; ++i) {
+    if ((saved.habits & (1U << i)) != 0)
+      habits.push_back(static_cast<expert::Habit>(i));
+  }
+  return habits;
+}
+
+expert::Strategist::Memory memoryOf(const ExpertMemory &saved) {
+  constexpr double kOne = ExpertMemory::kOne;
+  expert::Strategist::Memory memory;
+  if (saved.deadline != 0)
+    memory.deadline = saved.deadline / kOne;
+  memory.expected = saved.expected / kOne;
+  memory.reinvested = saved.reinvested / kOne;
+  memory.opening = saved.opening;
+  return memory;
+}
+
+void remember(ExpertMemory &saved, const expert::Strategist::Memory &memory) {
+  constexpr double kMost = 1000; // no quarter number and no estimate comes near it
+  const auto fixed = [&](double value) {
+    return static_cast<std::uint32_t>(
+        std::lround(std::clamp(value, 0.0, kMost) * ExpertMemory::kOne));
+  };
+  saved.deadline = memory.deadline > kMost ? 0 : fixed(memory.deadline);
+  saved.expected = fixed(memory.expected);
+  saved.reinvested = fixed(memory.reinvested);
+  saved.opening = static_cast<std::uint8_t>(memory.opening);
+}
+
+// The turn of an Expert. The strategist plans it on a copy of the state, where its board notes
+// the commands; then the game's own commands play it on a copy of the game in which the player
+// is on turn. So the game decides what an Expert may do, as it does for a person. Throws, with
+// `state` as it was, when the plan fails or the game refuses a part of it.
+void playExpert(eos::state::GameState &state, std::size_t player) {
+  const auto &saved = state.play.experts[player];
+  const auto last = lastQuarterFor(state);
+  auto plan = state;
+  expert::Rules rules;
+  rules.together = 2; // the others' figures are those of the last quarter end
+  std::vector<Command> commands;
+  // The ad strengths are an exception: the board takes them as they stand now, with the ads that
+  // persons, and computers before this one, bought in this quarter. The state does not hold those
+  // of the last quarter end. It stays so until P15 settles how ads work.
+  expert::Board board(plan, rules, &commands);
+  const expert::Shapes shapes(plan);
+  expert::Strategist strategist(expert::expertPolicy(plan, last, habitsOf(saved)), player, shapes);
+  strategist.recall(plan, memoryOf(saved));
+  expert::StreamRandom none(0); // an expert policy makes no choice by chance
+  strategist.playTurn(board, last, none);
+
+  Controller controller;
+  controller.game() = Game::turnOf(player, state);
+  for (const auto &command : commands) {
+    const auto done = controller.process(command);
+    if (!done)
+      throw std::runtime_error("the game refused a command of an Expert: " + done.reason);
+  }
+  auto after = controller.game().state();
+  after.play.kinds[player] = state.play.kinds[player];
+  after.players[player].type = state.players[player].type;
+  remember(after.play.experts[player], strategist.memory());
+  if (eos::state::validate(after) != eos::state::StateError::kNone)
+    throw std::runtime_error("the turn of an Expert left an invalid state");
+  state = std::move(after);
+}
+
 } // namespace
 
 std::uint8_t computerStatusOdds(std::uint8_t quarter) noexcept {
@@ -389,14 +479,39 @@ void playComputerTurn(
   setCash(owner, cashOf(owner) * 107U / 100U); // `$E8D2-$E8F6`
 }
 
+void startExperts(eos::state::GameState &state, eos::model::RandomSource &rng) {
+  for (std::size_t p = 0; p < state.players.size(); ++p) {
+    auto &memory = state.play.experts[p];
+    memory = {};
+    if (state.play.levels[p] != static_cast<std::uint8_t>(ComputerLevel::kExpert))
+      continue;
+    for (const auto habit : expert::drawHabits(state, lastQuarterFor(state), rng))
+      memory.habits =
+          static_cast<std::uint16_t>(memory.habits | 1U << static_cast<unsigned>(habit));
+  }
+}
+
 void playComputerLevel(
     eos::state::GameState &state,
     std::size_t player,
     ComputerLevel level,
     eos::model::RandomSource &rng) {
   const unsigned limit = state.mission.quarter_limit;
-  if (level == ComputerLevel::kEasy || limit == 0 || player >= state.players.size() ||
-      state.players[player].type != eos::model::PlayerType::kComputer) {
+  const bool computer = player < state.players.size() &&
+      state.players[player].type == eos::model::PlayerType::kComputer;
+  // With Shuttles on an Expert plays as Hard until it plans its loads (P14 T10).
+  if (level == ComputerLevel::kExpert && computer && !state.play.shuttles) {
+    try {
+      playExpert(state, player);
+      return;
+    } catch (const std::exception &) {
+      auto &failed = state.play.experts[player].failed_turns;
+      failed = static_cast<std::uint16_t>(std::min(failed + 1, 0xFFFF));
+    }
+  }
+  if (level == ComputerLevel::kExpert)
+    level = ComputerLevel::kHard;
+  if (level == ComputerLevel::kEasy || limit == 0 || !computer) {
     playComputerTurn(state, player, rng);
     return;
   }

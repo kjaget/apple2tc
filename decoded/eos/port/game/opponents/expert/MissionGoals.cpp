@@ -113,7 +113,7 @@ private:
   std::array<std::array<double, kMost>, kModules> income_{};
 };
 
-void Strategist::observe(const state::GameState &state, unsigned quarter) {
+void Strategist::nameTargets(const state::GameState &state) {
   if (policy_.missionGoal) {
     policy_.goal = missionGoal(state.play.mission);
     policy_.missionGoal = false;
@@ -124,6 +124,10 @@ void Strategist::observe(const state::GameState &state, unsigned quarter) {
       milestones_.push_back({project, 0});
     }
   }
+}
+
+void Strategist::observe(const state::GameState &state, unsigned quarter) {
+  nameTargets(state);
   for (std::size_t i = 0; i < targets_.size(); ++i) {
     auto &target = targets_[i];
     const auto code = target.project.classCode;

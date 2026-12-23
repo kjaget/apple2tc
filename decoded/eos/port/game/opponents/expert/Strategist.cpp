@@ -1138,13 +1138,16 @@ void Strategist::recall(const state::GameState &state, const Memory &memory) {
   progress_ = {};
   progress_.quarters = memory.expected;
   reinvested_ = memory.reinvested;
+  opening_ = memory.opening;
+  nameTargets(state);
   sites_.clear();
   opened_ = 0;
   for (std::size_t i = 0; i < state.stations.size(); ++i) {
     const auto &station = state.stations[i];
     const bool modular = station.station_class == 0 || station.station_class == kCargolinerClass ||
         station.station_class >= game::constants::kModularClassFlag;
-    if (station.owner != player_ || !modular)
+    // A station of the computer's plans comes from a turn that was played for this player.
+    if (station.owner != player_ || !modular || station.computer_build_step != 0)
       continue;
     Site site;
     site.station = i;
@@ -1196,8 +1199,11 @@ void Strategist::recall(const state::GameState &state, const Memory &memory) {
 }
 
 void Strategist::playTurn(Board &board, unsigned lastQuarter, model::RandomSource &choice) {
-  if (policy_.forget != 0)
-    recall(board.state(), policy_.forget == 1 ? memory() : Memory{});
+  if (policy_.forget != 0) {
+    Memory kept;
+    kept.opening = opening_;
+    recall(board.state(), policy_.forget == 1 ? memory() : kept);
+  }
   board.startTurn(cargo_);
   act(board, lastQuarter, choice);
   if (board.rules().shuttles == 0)
@@ -1218,7 +1224,9 @@ void Strategist::act(Board &board, unsigned lastQuarter, model::RandomSource &ch
     research_.emplace(state, board.rules().fairGoals, policy_.finds);
   if (sites_.empty()) {
     Site site;
-    while (state.stations[site.station].owner != player_)
+    // Throws when a plan of the computer's was begun on every station of the player.
+    while (state.stations.at(site.station).owner != player_ ||
+           state.stations[site.station].computer_build_step != 0)
       ++site.station;
     if (!policy_.plan.empty())
       site.classBits = policy_.plan[0];
@@ -1247,11 +1255,12 @@ void Strategist::act(Board &board, unsigned lastQuarter, model::RandomSource &ch
         ++counts[m];
     }
   }
-  while (!policy_.opening.empty() && board.technologyReached(player_, policy_.opening.front())) {
-    if (buyModule(board, policy_.opening.front(), 0) != Purchase::kDone)
+  while (opening_ < policy_.opening.size() &&
+         board.technologyReached(player_, policy_.opening[opening_])) {
+    if (buyModule(board, policy_.opening[opening_], 0) != Purchase::kDone)
       break;
-    ++counts[policy_.opening.front()];
-    policy_.opening.erase(policy_.opening.begin());
+    ++counts[policy_.opening[opening_]];
+    ++opening_;
   }
   if (seeking) {
     playGoalTurn(board, market, counts, choice);

@@ -51,7 +51,8 @@ public:
   [[nodiscard]] const Rules &rules() const noexcept {
     return rules_;
   }
-  // As they were when the board was made, at the start of the quarter.
+  // As they were when the board was made: in the balance tool at the start of the quarter, in
+  // the game at the start of the player's turn.
   [[nodiscard]] const AdStrengths &strengthsAtStart() const noexcept {
     return strengths_;
   }

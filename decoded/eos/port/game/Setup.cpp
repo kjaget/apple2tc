@@ -62,7 +62,7 @@ namespace {
 bool validName(const PlayerSetup &setup) {
   if (setup.name.empty() || setup.name.size() > constants::kPlayerNameLength ||
       static_cast<unsigned>(setup.kind) > 1 || static_cast<unsigned>(setup.color) > 3 ||
-      static_cast<unsigned>(setup.level) > static_cast<unsigned>(ComputerLevel::kHard)) {
+      static_cast<unsigned>(setup.level) > static_cast<unsigned>(ComputerLevel::kExpert)) {
     return false;
   }
   return std::all_of(setup.name.begin(), setup.name.end(), [](char c) {
@@ -197,6 +197,8 @@ CommandCheck Game::setupGame(const SetupGame &command) {
   rerollLocationEntries(state);
   drawGrowthFactors(state);
   const bool settled = candidate.runInitialSettlement();
+  // After every other draw, so a game without an Expert is the same as before there were any.
+  opponents::startExperts(state, state.random);
   if (!settled || eos::state::validate(state) != eos::state::StateError::kNone) {
     return cannot;
   }

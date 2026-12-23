@@ -23,6 +23,19 @@ enum class StateError {
 };
 
 struct GameState {
+  // What an Expert computer player keeps from turn to turn (game/opponents/expert/Strategist.hpp:
+  // Habit and Strategist::Memory); the rest it finds in the state. The numbers are in
+  // millionths, and every turn starts from them, so a loaded game goes on as the saved one.
+  struct ExpertMemory {
+    static constexpr std::uint32_t kOne = 1000000;
+    std::uint16_t habits{}; // bit n: expert::Habit n; drawn at New Game
+    std::uint32_t deadline{}; // number of the quarter of the earliest win expected; 0: none yet
+    std::uint32_t expected{}; // quarters to the win, by the estimate of its last turn
+    std::uint32_t reinvested{kOne}; // share of its money that found a use in its last turn
+    std::uint8_t opening{}; // how many of the modules that a habit buys first it has bought
+    std::uint16_t failed_turns{}; // turns it could not play, which were played as Hard
+  };
+
   // Version 0 denotes a state without playable-session metadata.
   struct PlayMetadata {
     std::uint8_t version{};
@@ -30,9 +43,11 @@ struct GameState {
     std::uint16_t seed{};
     std::array<std::uint8_t, 4> kinds{};
     std::array<std::uint8_t, 4> colors{};
-    // Level of each computer player (game::ComputerLevel: 0 Easy, 1 Normal, 2 Hard);
+    // Level of each computer player (game::ComputerLevel: 0 Easy, 1 Normal, 2 Hard, 3 Expert);
     // 0 for a person or an empty slot.
     std::array<std::uint8_t, 4> levels{};
+    // Used at level 3 only.
+    std::array<ExpertMemory, 4> experts{};
     std::uint8_t ended{};
     std::uint8_t winners{};
     // Rule flags: Shuttles ($16), Sponsors ($19), Ads ($1A). Evidence:

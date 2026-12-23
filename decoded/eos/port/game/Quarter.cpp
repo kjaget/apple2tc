@@ -28,6 +28,15 @@ bool Game::runSettlement() {
   return true;
 }
 
+Game Game::turnOf(std::size_t player, GameState state) {
+  Game game;
+  game.state_ = std::move(state);
+  game.state_.play.kinds[player] = static_cast<std::uint8_t>(PlayerKind::kHuman);
+  game.state_.players[player].type = eos::model::PlayerType::kHuman;
+  game.phase_ = Phase::kPlayerTurn;
+  return game;
+}
+
 CommandCheck Game::nextQuarter() {
   const CommandCheck unavailable{false, "Next Quarter is not available now."};
   if (phase_ != Phase::kPlayerTurn || state_.quarter == 255)

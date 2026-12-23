@@ -51,7 +51,7 @@ struct Policy {
   int maxStations{32};
   double cash{}; // mcr at the start on top of what the mission gives
   // 1: at the start of each turn everything but Strategist::Memory is rebuilt from the state, as
-  // after loading a saved game. 2: the memory is lost too.
+  // after loading a saved game. 2: the memory is lost too, but for Memory::opening.
   int forget{};
   std::vector<std::size_t> opening; // modules to buy first, in this order
   // Modules whose technology is researched early, in this order, from quarter `unlockFrom` on.
@@ -216,12 +216,14 @@ public:
     double deadline{1e9}; // the earliest win that was ever expected, as a quarter number
     double expected{}; // quarters to the win as estimated at the end of the last turn
     double reinvested{1}; // the share of the money that found a use in the last turn
+    std::size_t opening{}; // how many modules of Policy::opening it is done with
   };
   [[nodiscard]] Memory memory() const noexcept {
-    return {deadline_, progress_.quarters, reinvested_};
+    return {deadline_, progress_.quarters, reinvested_, opening_};
   }
   // Takes over from a player that remembered `memory`, or, without it, one that remembers nothing:
-  // finds its stations, what stands on them and which of them the goal needs.
+  // finds its stations, what stands on them and which of them the goal needs. A new object with
+  // the same policy plays on as the old one would have.
   void recall(const state::GameState &state, const Memory &memory);
 
   [[nodiscard]] const std::array<int, kModules> &bought() const noexcept {
@@ -233,6 +235,8 @@ public:
 
 private:
   void act(Board &board, unsigned lastQuarter, model::RandomSource &choice);
+  // Lists the stations of the goal, once per object.
+  void nameTargets(const state::GameState &state);
   struct Totals {
     int life{};
     int gym{};
@@ -425,6 +429,7 @@ private:
   const Shapes &shapes_;
   std::optional<ResearchValue> research_;
   std::vector<Site> sites_;
+  std::size_t opening_{}; // how many modules of Policy::opening are bought
   std::size_t opened_{};
   std::array<int, kModules> bought_{};
   int ads_{};

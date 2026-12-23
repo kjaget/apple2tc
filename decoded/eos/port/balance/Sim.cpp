@@ -83,6 +83,20 @@ Megacredits money(double credits) {
       static_cast<std::uint32_t>(std::lround(std::max(credits, 0.0) * 10)));
 }
 
+// Runs `play`, which reads the time limit of the mission, with the limit that the level sees.
+template <typename Play>
+void withLimit(
+    state::GameState &state,
+    game::opponents::ComputerLevel level,
+    unsigned quarters,
+    Play play) {
+  const auto limit = state.mission.quarter_limit;
+  if (quarters != 0 && (limit != 0 || level != game::opponents::ComputerLevel::kExpert))
+    state.mission.quarter_limit = static_cast<std::uint8_t>(quarters);
+  play();
+  state.mission.quarter_limit = limit;
+}
+
 } // namespace
 
 void applyChange(state::GameState &state, Experiment &experiment, const Change &change) {
@@ -243,6 +257,9 @@ state::GameState newGame(
   settlement::SettlementScratch scratch;
   (void)settlement::SettlementService{}.settleQuarter(state, scratch, source);
   game::events::quarterEndTopic(state, source);
+  withLimit(state, game::opponents::ComputerLevel::kExpert, setup.quarters, [&] {
+    game::opponents::startExperts(state, source);
+  });
   return state;
 }
 
@@ -343,12 +360,9 @@ void playComputer(
   if (player.type != model::PlayerType::kComputer)
     return;
   if (tweaks.level) {
-    // The game's turn reads the time limit of the mission; a scenario may give another one.
-    const auto limit = state.mission.quarter_limit;
-    if (tweaks.limit != 0)
-      state.mission.quarter_limit = static_cast<std::uint8_t>(tweaks.limit);
-    game::opponents::playComputerLevel(state, p, *tweaks.level, rng);
-    state.mission.quarter_limit = limit;
+    withLimit(state, *tweaks.level, tweaks.limit, [&] {
+      game::opponents::playComputerLevel(state, p, *tweaks.level, rng);
+    });
     return;
   }
   if (tweaks.loans && state.quarter + 2U < lastQuarter) {
