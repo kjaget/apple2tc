@@ -52,10 +52,11 @@ The coordinator gives each subagent section 2, its own task section and the form
 | T7 | Computers obey the shuttle rule (Rebalanced and Shuttles on) | sonnet | T4, T5 | 3 |
 | T8 | The balance tool plays the new rules, options and levels | sonnet | T5, T6 | 3 |
 | T9 | Expert computer players in the game | opus | T6, T8 | 4 |
-| T10 | Expert with Shuttles on | opus | T7, T9 | 5 |
-| T11 | Close: README, PLAYTEST, KB rows, tool docs, exit counts | haiku | all | 6 |
+| T12 | Normal and Hard work towards the goal in missions 1, 3, 4 and 5 (added after wave 2) | sonnet | T9 | 5 |
+| T10 | Expert with Shuttles on | opus | T7, T12 | 6 |
+| T11 | Close: README, PLAYTEST, KB rows, tool docs, exit counts | haiku | all | 7 |
 
-Why these models. T0 and T11 run fixed commands and make listed edits: haiku. T1-T8 change
+Why these models. T0 and T11 run fixed commands and make listed edits: haiku. T1-T8 and T12 change
 rules and code inside a frame the format sections fix, but judge which check changes a rule
 calls for: sonnet. T9 and T10 are open-ended: the strategist was written for a tool that
 controls a whole game, and must become a player inside the game that is saved, repeatable and
@@ -81,8 +82,8 @@ For the coordinator:
   after the computers' shuttles (P14 T8)`), saying in Run state which line of the file changed.
 * Files shared inside a wave, different functions or sections: T1, T2, T3 `port-gaps.md` (one row
   each); T5, T6 `CMakeLists.txt` (source lists). Keep both sides of a conflict there; any other is a stop.
-* The user's open questions (section 6) are not part of this phase. If a task's result bears on
-  one of them, put it in Run state; do not build it.
+* The seven changes named in section 6 are phase P15. If a task's result bears on one of them, put it in
+  Run state; do not build it.
 * The user may play the game while the phase runs. Commits of another session are legitimate and
   never rewritten.
 
@@ -179,6 +180,13 @@ Easy turn, byte for byte as the replay tests it; a new function runs a turn at a
 
 The exact reference is `playComputer` in `$PORT/balance/Sim.cpp` with the tweaks `loans` and `researchLast`: the level
 must give the same state as that code, draw for draw.
+
+**In the missions with a goal** (1, 3, 4 and 5: `expert::missionGoal(mission)` is not empty) Normal and Hard play
+instead as the Expert does (3.5; added after wave 2, user's decision of 2026-12-23), with its policy, one or two
+habits and its saved memory, and with two limits. From quarter 2 on, once it has taken its savings out, the
+player puts half of its cash back into savings (`Policy::spend` 0.5) and leaves it there until the next quarter.
+Normal also takes no loans (`Policy::borrow` false). A turn that fails is played as the level's turn above. Until
+T12, and with Shuttles on until T10, they play the turn above in these missions too.
 
 ### 3.4 Rebalanced values
 
@@ -458,7 +466,8 @@ use the shuttles too (P14 T7)`.
 5. New checksum of `same.txt` (in its comment), FINDINGS section 8 or a new section 10: "The tables of sections 1-9 were measured at
    eea76b5; the game has since gained the rules of P14." Rerun `measure-all.sh` with `--games 0.2` once and list
    in the report which of its conclusions changed, if any; do not rewrite the tables.
-6. `RESUME.md` says what is decided and built (P14) and what is still open (the user's questions, section 9).
+6. `RESUME.md` says what P14 has built and what it still builds, that P15 comes next, and what is still open (the last
+   table at the top of `FINDINGS.md`).
 
 **Checks:** `verify` (0 refusals), the checksums of a-h at the end; `clang-format --dry-run -Werror` on `balance/`; all 8 names.
 **Files:** `$PORT/balance/**`. **Commit:** `eos port: the balance tool plays the new rules and levels (P14 T8)`.
@@ -469,11 +478,11 @@ use the shuttles too (P14 T7)`.
 `$PORT/game/opponents/Opponents.cpp`; `$PORT/state/{State.hpp,serialization.cpp}`; `$PORT/frontend/screens/NewGameSetup.cpp`; `$PORT/balance/Sim.cpp`
 (how the tool makes the strategist play) and `balance/Main.cpp` (`verify`); `$PORT/checks/{q_computer_player,q_save_roundtrip}.cpp`.
 
-1. `ComputerLevel::kExpert`, offered on New Game (and T5's note reads "Only Expert computers work towards this mission's goal."); state, turn,
+1. `ComputerLevel::kExpert`, offered on New Game (and T5's note reads "Only Expert computers work towards this mission's goal.", until T12); state, turn,
    horizon and fallback as in 3.5. Where 3.5 leaves a choice open (how a turn runs the commands of a player who is not on turn, how much
    of the memory must be saved), choose, and give the reason in the report.
-2. The strategist reads ad strengths as they stand in the state, not of last quarter's end; leave that and say so in a comment (a
-   decision about moves at the same time will settle it).
+2. The strategist reads ad strengths as they stand in the state, not of last quarter's end; leave that and say so in a comment
+   (P15 settles it).
 3. The time of a turn: report the longest one in a 16-quarter game with three Experts in a Debug build; a person waits for it at Next Quarter. If
    it is above 2 seconds, find the cost and cut it, without a change of play.
 4. The tool gets `computer:expert`, the game's own Expert, and `verify` plays it. The strength: 200 games of `mission=2 quarters=16` with one
@@ -499,7 +508,8 @@ copy with next quarter's cargo space as the only limit on purchases; what that c
 quarter, place what is ready first, then buy with the real rule. The cargo space comes from the flights as scheduled
 (`scheduleShuttleFlights`), not from an average.
 
-1. The Expert with Shuttles on, under the rule of 3.2; no longer Hard, and the note of T9 goes.
+1. The Expert with Shuttles on, under the rule of 3.2; no longer Hard, and the note of T9 goes. The same for Normal and
+   Hard in the missions with a goal (3.3).
 2. Ready stock is not lost more than the odd module: report the mean number of modules lost per game.
 3. Strength: 200 games of `mission=2 quarters=16 shuttles=1`, one Expert against three `computer:hard`, against the tool's own
    `expert+` with shuttles; and the same without Shuttles. Give the win shares; say what the rule costs the Expert.
@@ -507,12 +517,39 @@ quarter, place what is ready first, then buy with the real rule. The cargo space
 **Checks:** all 8 names; `verify` with 0 refusals; the checks of T9 with Shuttles on too. **Files:** those of the Reads line. **Commit:** `eos port:
 Experts plan their shuttle loads (P14 T10)`.
 
+### T12 (sonnet): Normal and Hard work towards the goal
+
+Added after wave 2 (user's decision, 2026-12-23). It runs after T9, whose turn it uses, and before T10, which changes the same files.
+
+**Reads:** section 3.3; section 3.5; `$PORT/game/opponents/Opponents.{hpp,cpp}`; `$PORT/game/opponents/expert/Strategist.{hpp,cpp}` (`Policy`,
+`parsePolicy`, `expertPolicy`, `act`); `$PORT/game/{Quarter,Setup}.cpp`; `$PORT/frontend/screens/NewGameSetup.cpp`; `$PORT/balance/{Main.cpp,balance.py,README.md}`
+and `FINDINGS.md` section 9.10; `/home/ubuntu/eos/p14-work/goal-levels/README.md` and, of `trial-dials.patch` there, the parts `spend` and
+`expert:`; `$PORT/checks/{q_computer_player,q_save_roundtrip,ui_setup}.cpp`.
+
+1. `Policy::spend` (default 1, policy key `spend`): the limit of 3.3. With 1 nothing changes: lines a-h of `same.txt` prove it.
+2. Normal and Hard in the missions with a goal as in 3.3: habits drawn and memory saved as for the Expert, the turn of T9 with the changed
+   policy, the fallback to the level's own turn. In missions 0, 2 and 6 the turn of T5 stays, draw for draw.
+3. New Game, missions 1, 3, 4 and 5: "Normal, Hard and Expert computers work towards this mission's goal." The note "Without a time limit,
+   Normal and Hard play as Easy." goes: every mission without a limit has a goal.
+4. The tool: a player `expert:KEY=VALUE,...` (the Expert with drawn habits and a changed policy); `computer:normal`, `computer:hard` and
+   `computer:expert` play the game's own turn in every mission. `balance.py levels` prints FINDINGS 9.10's first table too (missions 1, 3, 4, 5,
+   people and games as there, `rule.together=2`), `measure-all.sh` runs it. README: the new player and key.
+5. Gate: that table with the game's own levels, beside 9.10's. For Normal and for Hard, the mean difference over the 16 numbers is within
+   5 points; one number more than 20 points off needs its cause.
+6. Checks: in mission 1 a Normal and a Hard computer build the Dry Dock in most of 10 games of 40 quarters, with 0 fallbacks; Normal never
+   has a loan there; after its turn from quarter 2 on a half-spending computer has at least half of its money before the turn in savings;
+   Next Quarter after a save and a load gives the same state; missions 0, 2 and 6 as before the task.
+7. The row on the levels in `port-gaps.md` says what Normal and Hard do in a mission with a goal.
+
+**Checks:** all 8 names; replay line and lines a-h of `same.txt` unchanged; `verify` with 0 refusals. **Files:** those of the Reads line except the
+folder `goal-levels`, `$PORT/balance/measure-all.sh`, `$KB/notes/port-gaps.md`. **Commit:** `eos port: Normal and Hard computers work towards the goal (P14 T12)`.
+
 ### T11 (haiku): close
 
 **Reads:** `$PORT/README.md`; `$PORT/PLAYTEST.md`; `$PORT/balance/{README,RESUME}.md`; `$KB/notes/port-gaps.md`; `$KB/notes/manual-rules.md` rows
 HA24, HA26, HA27; section 3.4; your facts (the playtest lines and counts of the tasks).
 
-1. README: the New Game options (Rebalanced, technology growth with its floor, levels), the shuttle rule, `game/opponents/expert/` in the
+1. README: the New Game options (Rebalanced, technology growth with its floor, levels and what Normal and Hard do in a mission with a goal), the shuttle rule, `game/opponents/expert/` in the
    directory list, the check table and count.
 2. PLAYTEST: one item per playtest line in your facts, in the words of the file; renumber nothing old.
 3. `port-gaps.md` has one row for each deliberate difference of this phase; no row says something the code no longer does
@@ -531,24 +568,17 @@ HA24, HA26, HA27; section 3.4; your facts (the playtest lines and counts of the 
 * With Shuttles on, nothing is placed or delivered that a shuttle did not bring that quarter, by a person or, in a Rebalanced game, by a computer.
 * New Game offers Easy, Normal, Hard and Expert for each computer; the level and the Expert's memory are saved; Next Quarter after a save and a
   load gives the same state.
-* The Expert falls back to Hard in 0 of the checked games.
+* The Expert falls back to Hard in 0 of the checked games, Normal and Hard in the missions with a goal too.
+* In missions 1, 3, 4 and 5 Normal, Hard and Expert computers work towards the goal, as strong as in `$PORT/balance/FINDINGS.md` 9.10 (T12).
 * `verify` passes with 0 refused commands; `same.txt` names the current checksum.
 * A debt or a technology level at its largest value no longer stops Next Quarter or wraps.
 
 ## 6. Not in this phase
 
-Open questions of the user from 2026-12-23, with the measurements in `$PORT/balance/FINDINGS.md` section 9. They wait for the user's
-decision; do not build them:
-
-| Question | Measured |
-| --- | --- |
-| Moves at the same time (nobody sees the others' moves of the quarter, one settlement) | removes the last seat's advantage, if the ads of all players are added up before their limits |
-| Harder technology scale (+10 % per letter from D on) and an end at Z 99 | scores of long games fall, unlocks do not change |
-| Costs that fall as often as they rise | far fewer computers without money in long games |
-| The ad sum in 16 bits | the ads' share of wins falls; the original's overflow was surely not meant |
-| Equal chances for Breakthroughs and Enhancements | today Breakthroughs win from the first Science Lab on |
-| Difficulty levels for a mission (cash, quarters) | Mars Rescue: 14 to 18 quarters or 1,000 to 2,000 mcr move the win share from 41 % to 91 % |
-| Production of the ore chain in the UI | the UI shows counts, not rates or the bottleneck |
+Decided by the user on 2026-12-23, after this phase began, and planned as phase P15
+(`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`; measurements in `$PORT/balance/FINDINGS.md` section 9). Do not build them here:
+moves at the same time, a harder technology scale that ends at Z 99, costs that also fall, the ad sum in 16 bits, equal chances for
+Enhancements and Breakthroughs, a difficulty for the mission, the production of the ore chain on screen.
 
 Also not here: the Expert's look at the current ad strengths (goes with moves at the same time), Experts for missions with a time limit
 beyond their search range, sound, the UI skin.
@@ -561,7 +591,8 @@ Decisions the plan makes; the user may change them before a wave starts:
 * **D3.** The floor goes with the technology growth option, not with Rebalanced (user's words: "tied into the fixed spread checkbox").
 * **D4.** Levels are independent of Rebalanced. A new Computer slot is Normal; `SetupGame` alone means Easy, so the checks and the
   replay play the original's computers.
-* **D5.** In missions without a time limit Normal and Hard are Easy: their only extra is timing against the end.
+* **D5.** Normal and Hard work towards the goal in the four missions with a goal (user's decision, 2026-12-23, T12). They get
+  habits like the Expert there, so that three of them do not play alike; measured with and without, the strength hardly differs.
 
 ## Run state (coordinator)
 
