@@ -1,5 +1,5 @@
 # The Shuttles rule (FINDINGS.md 6.1 and 10): off and on, with today's and with improved
-# computer players. The game's computers do not obey the rule yet.
+# computer players. In a Rebalanced game, the default, the computers obey the rule too.
 #   balance.py play @scenarios/shuttles.txt
 
 $game = mission=2 quarters=16 games=600

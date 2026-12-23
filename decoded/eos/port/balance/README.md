@@ -187,7 +187,8 @@ at the end loads what a rehearsal of the next turn on a copy of the game would b
 * In the missions with a goal it is a weak player: with Shuttles it seldom or never completes the
   stations away from Low Earth (Mars Rescue and Space Colony). Do not read difficulty from those.
 
-The computer players of the game do not obey the rule yet.
+In a Rebalanced game, the default, the computer players of the game obey the rule too; with
+`rebalanced=0` they ignore it, as in the original.
 
 ## Files
 

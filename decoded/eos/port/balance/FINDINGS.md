@@ -805,8 +805,11 @@ default, the delivery and building rules, the computer levels, and Shuttles with
 
 * **6.1, Shuttles.** The simulated person now loads real flights a quarter ahead. Against computers
   that ignore the rule, a good player wins 17 % of the games (section 6.1: 35 %), and against three
-  improved ones that ignore it 4 %; those score about 1,300 against its 390. In the missions with a
-  goal the person is weak under the rule (README, "Shuttles").
+  improved ones that ignore it 4 %; those score about 1,300 against its 390. Measured before the
+  computers of a Rebalanced game obeyed the rule too: since then it wins 100 % against Easy, Normal
+  and Hard alike, which score below 40, because they share one look at the schedule with the person
+  and find little room (600 games each). In the missions with a goal the person is weak under the
+  rule (README, "Shuttles").
 * **7 and 9.6, Mars Rescue.** With the new values and 16 quarters it is easier than the trials
   said: a good player wins 72-78 %, one with random modules 38 % (9.6: 10 %). With 1,500 mcr they
   win 90 and 73 % (75 and 36 %).
