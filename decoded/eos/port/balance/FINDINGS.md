@@ -803,13 +803,32 @@ default, the delivery and building rules, the computer levels, and Shuttles with
 
 `./measure-all.sh OUT --games 0.2` was run once on it. What no longer holds as written:
 
-* **6.1, Shuttles.** The simulated person now loads real flights a quarter ahead. Against computers
-  that ignore the rule, a good player wins 17 % of the games (section 6.1: 35 %), and against three
-  improved ones that ignore it 4 %; those score about 1,300 against its 390. With computers that
-  obey the rule, each looking at the schedule once in its turn, it wins 99, 95 and 91 % against
-  three at Easy, Normal and Hard; without loans 94, 81 and 69 %, and with random modules 90, 66
-  and 50 % (600 games each). In the missions with a goal the person is weak under the
-  rule (README, "Shuttles").
+* **6.1, Shuttles.** The simulated person now takes the same shuttle turn as the game's Expert: it
+  places what the shuttles brought and loads for up to three quarters ahead. One person against
+  three computers of a level, who obey the rule too, `shuttles=1`, 16 quarters of mission 2, 600
+  games each:
+
+  | Wins of the person, % | Easy | Normal | Hard | Expert |
+  | --- | ---: | ---: | ---: | ---: |
+  | good player (`research=5`) | 99 | 97 | 94 | 48 |
+  | without loans | 92 | 74 | 63 | 6 |
+  | random modules | 95 | 79 | 64 | 9 |
+
+  In a game that is not Rebalanced the computers build at once, as the original's do, and the
+  person waits for the shuttles: the good player wins 23, 10, 4 and 0 % there. Whoever loads first
+  takes the room: four equal computers win 59, 25, 8 and 9 % by seat at Hard, 34, 26, 20 and 22 %
+  at Expert.
+* **9.10, the levels in the missions with a goal.** The game's Normal and Hard give the numbers of
+  9.10 within 4.5 and 3.8 points on average (the largest difference is 16). With Shuttles on
+  (`balance.py levels --base shuttles=1`) a good player wins against Easy, Normal, Hard and Expert:
+  Dry Dock 100, 89, 71, 42 %; Lunar Base 98, 88, 63, 31 %; Space Colony 96, 84, 78, 62 %. The goals
+  take longer: three Hard computers have the Dry Dock in quarter 17 instead of 12, the Lunar
+  Settlement in 29 instead of 17, the Space Colony in 52 instead of 32 (medians).
+* **Mars Rescue with Shuttles on is out of reach.** In 16 quarters neither a simulated person nor a
+  computer of any level reaches the goal (0 of 100 games each). With more time a good player alone
+  reaches it in 27, 73 and 85 of 100 games of 28, 32 and 36 quarters, and one of three such players
+  in 67, 95 and 100. Without Shuttles the same player reaches it in 86 of 100 games of 16 quarters.
+  The mission starts with Shuttles off.
 * **7 and 9.6, Mars Rescue.** With the new values and 16 quarters it is easier than the trials
   said: a good player wins 72-78 %, one with random modules 38 % (9.6: 10 %). With 1,500 mcr they
   win 90 and 73 % (75 and 36 %).

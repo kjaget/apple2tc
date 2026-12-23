@@ -7,13 +7,11 @@ that day are finished. What the user decided is being built as phase P14 and pla
 **P14 has built:** the delivery, building and shuttle rules for people; the "Rebalanced" option
 (values, 16 quarters for Mars Rescue); the floor of the price spread; the Hospital count of Mars
 Rescue; the limit of the technology scale at letter 255; the Expert's code in
-`game/opponents/expert`; the levels Easy, Normal, Hard and Expert; computers that obey the shuttle rule in a
+`game/opponents/expert`; the levels Easy, Normal, Hard and Expert, with Normal and Hard working towards
+a mission's goal; Experts that plan their shuttle loads; computers that obey the shuttle rule in a
 Rebalanced game; and this tool, which plays all of it.
 
-**P14 still builds** (the run state at the end of its plan is what counts): Normal and Hard working
-towards a mission's goal, and Experts with Shuttles on, who until then play as Hard.
-
-**P15 comes next.**
+**P14 is closed. P15 comes next.**
 
 **Still open:** the last table at the top of `FINDINGS.md` (unpaid loans in the score, a fifth level
 between Hard and Expert).
@@ -54,8 +52,7 @@ python3 balance.py compare rebalanced=0                            # about 8 sec
 
 ## Next steps, in this order
 
-1. **P14** finishes the decided rules. The eos-coordinator agent runs it; its section "Run state"
-   says which tasks are merged and what comes next.
+1. **P14** is done. Its plan's "Run state" section has the record.
 2. **P15** builds the rest of the decisions after it
    (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`). The working models of its rules are in
    `Sim.cpp` (`Experiment`):
@@ -74,8 +71,9 @@ python3 balance.py compare rebalanced=0                            # about 8 sec
   from the original rule instead.
 * The best policies are `GOOD` and `GOALS` in `balance.py`. With `shuttles=1` use `research=5`
   without `plan`.
-* With `shuttles=1` the simulated person is weak in the missions with a goal; improving that means
-  planning cargo inside `Strategist`, not in the tool.
+* With `shuttles=1` the simulated person plays the same shuttle turn as the game's Expert
+  (`Strategist::loadShuttles`) and reaches the goals of missions 1, 4 and 5; Mars Rescue is out of its
+  reach in 16 quarters.
 * When a result looks odd, suspect the simulated player before the game. It was the cause five
   times: it valued sales during its research phase, did not know the end of the technology scale,
   hoarded money it could not use, bought the colony's modules 40 quarters too early, and, rebuilt

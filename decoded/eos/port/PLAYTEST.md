@@ -88,3 +88,35 @@ and where.
     a bar. The picture is a dim blue plan at first, then shows the station a quarter, half and
     three quarters built, and complete. It has no Shift buttons, takes no module from the
     list, and is counted in Stations by class.
+27. Building rules: a station outside Low Earth Orbit greys Deliver ("Deliver from Low Earth
+    Orbit; ..."), and hovering its grid with a module shows red with "Only stations in Low Earth
+    Orbit can be built up". A Cargoliner in flight greys the use buttons ("Cargoliner in flight").
+    After the 12th Space Hospital module, Commerce shows 24 Hospital modules, 12 in research.
+28. Money and technology limits: a debt or savings at 429,496,729.5 stays there and Next Quarter
+    still works, with 0.0 interest shown for next quarter. A technology past Z reads like "Z+3 45"
+    and stops at "Z+165 99", keeping the level-D colour.
+29. New Game shows a second ticked box, "Rebalanced modules and Mars Rescue in 16 quarters", with a
+    tooltip, independent of the growth box. With it on, Mars Rescue's briefing (setup screen, start
+    message and Encyclopedia) says "by Spring 2000", and the changed modules show their new prices and
+    technology levels (a price may already be 10-20 % higher at the start). Unticked, it says "by
+    Fall 1999" with the original values.
+30. With Shuttles on, nothing can be placed in quarter 1, and the inspector says to load on the
+    Shuttles page. A module loaded this quarter is ready next quarter, places without costing cash,
+    and is gone the quarter after if left unplaced.
+31. New Game: a Computer slot offers Easy, Normal, Hard and Expert, with Normal selected. In a mission
+    won by points (Research, Shuttle!, Search Life) a Hard computer has loans from the first quarters,
+    and Normal and Hard computers switch their modules to research near the end.
+32. New Game in Dry Dock, Mars Rescue, Lunar Base and Space Colony: a note below the slots says "Normal,
+    Hard and Expert computers work towards this mission's goal." With Mars Rescue and both Shuttles and
+    Rebalanced ticked it says "With Shuttles on, computers do not work towards this mission's goal.";
+    untick either box and the first text is back. In these missions computers build the goal's
+    stations: an Expert has its Dry Dock by about quarter 10, with Shuttles on by about quarter 16.
+33. An Expert builds stations of its own layout, not the ones the other computers build, and Next
+    Quarter answers within about a second.
+34. Shuttle! (Shuttles and Rebalanced ticked): computer stations are still empty at the end of quarter
+    1 and then grow. New flights keep appearing as each computer takes its own look, and their modules
+    show as cargo ("Filled") on F7 Shuttles; an Expert's on flights up to three quarters ahead.
+35. Lunar Base with Shuttles on: computers gather cargo on a freighter for some quarters and finish
+    the Lunar Settlement around quarter 28 to 30.
+36. Shuttle! with Shuttles ticked and Rebalanced unticked: computers at every level build at once from
+    quarter 1 and put nothing on the shuttles, as the original's do, while you wait for your shuttles.

@@ -81,6 +81,8 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
   calls; `game/commands/` holds the `Game` command handlers, one file per group;
   `Controller` applies `Command`s. Rule modules: `activities`, `construction`,
   `events`, `finance`, `opponents`, `scoring`, `settlement`.
+* `game/opponents/expert/`: the strategist of the Expert computer player, which plans its turns
+  (also used by `balance/`).
 * `app/`: `GameSession` owns the `game::Controller`, applies intents, and
   provides `save()` (bytes) and `load(blob)`. It does no file I/O.
 * `frontend/`: `UiState`, `Intents`, `Format`, `MoneyEntry` (no ImGui).
@@ -140,6 +142,47 @@ neither (a plain WSL install), the game opens its own prompt instead
 preference folder, `~/.local/share/EOS/eos-modern/`. `sudo apt install zenity`
 gives the system dialog; the game finds it without a restart.
 
+## New Game options
+
+The New Game form has these options:
+
+* **Technology growth**, with its price floor (on by default). It is the
+  technology spread of the original with one addition: at the end of settlement
+  step 5 a technology below 100.0 whose growth factor is below 10100 gets 260
+  added, at most up to 10100, so a falling technology turns upward again. Off, the
+  step is the original's.
+* **Rebalanced modules and Mars Rescue in 16 quarters** (on by default, with a
+  tooltip, independent of the growth box). It gives 19 module types new prices,
+  charges, life, gym, power or technology needs, and Mars Rescue 16 quarters
+  instead of 14; its briefing then says "by Spring 2000" where the original says
+  "by Fall 1999". Operating costs do not change. Off, the game plays the original
+  values.
+* **Shuttles**: the shuttle rule, below.
+* **A level for each computer slot**: Easy, Normal, Hard or Expert, with Normal
+  selected.
+  * Easy is the original's computer.
+  * Normal sells all its modules, and at the end of a mission with a time limit it
+    switches them to research. Hard does the same and borrows as well.
+  * In the four missions with a goal (Dry Dock, Mars Rescue, Lunar Base and Space
+    Colony) Normal and Hard work towards the goal as the Expert does, with half of
+    their money a quarter. Normal takes no loans. A note below the slots says so.
+  * Expert plays by the rules for a person.
+
+  In Mars Rescue, with Shuttles and Rebalanced both ticked, computers do not work
+  towards the goal (the note says so): Normal and Hard keep their turns as in a
+  mission without a goal, and the Expert plays for points.
+
+## The shuttle rule
+
+With Shuttles on, a module is placed or delivered only from what a shuttle brought
+this quarter. A module loaded this quarter is ready next quarter, places without
+costing cash, and is gone the quarter after if left unplaced. So nothing can be
+placed in quarter 1, and buying on the spot is refused ("None ready on shuttles").
+With Shuttles off, buying places at once.
+
+For computers the rule holds in a Rebalanced game only. In any other game they
+build at once, as in the original, and the Expert ignores the shuttles too.
+
 ## Checks
 
 `checks/run-checks.sh <build-dir> [name ...]` runs the named checks, or all
@@ -159,6 +202,12 @@ apple2tc and standalone.
 | `queries` | every `eos-q_*` program |
 | `replay` | `eos-settle-replay --vectors checks/vectors` |
 | `ui` | every `eos-ui_*` program |
+
+`queries` runs 28 `eos-q_*` programs and `ui` runs 16 `eos-ui_*` programs
+(`ls checks/q_*.cpp | wc -l`, `ls checks/ui_*.cpp | wc -l`). Since the last phase
+the programs `q_building_rules`, `q_computer_shuttles` and `q_expert_player` and
+`ui_limits` are new. `q_expert_player` runs its games side by side through
+`checks/Parallel.hpp`.
 
 Before this phase the port's checks also included a startup check, a
 generated-data check (`embed`) and the input gate. They now live on the
