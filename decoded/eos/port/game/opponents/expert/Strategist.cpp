@@ -107,6 +107,8 @@ void applyPolicy(Policy &policy, const std::string &text) {
       policy.borrow = flag();
     else if (key == "spend")
       policy.spend = std::stod(value);
+    else if (key == "cargo")
+      policy.cargo = std::stod(value);
     else if (key == "hospital")
       policy.hospital = flag();
     else if (key == "labs")
@@ -1536,6 +1538,7 @@ void Strategist::loadShuttles(Board &board, unsigned lastQuarter, model::RandomS
       there.startTurn();
       there.unloadShuttles(player_);
       there.setLoading(true);
+      there.setCargoShare(policy_.cargo);
       actor.receive(there);
       actor.act(there, lastQuarter, choice);
       opening_ = actor.opening_;

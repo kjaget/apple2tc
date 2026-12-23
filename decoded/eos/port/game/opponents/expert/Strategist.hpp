@@ -46,6 +46,7 @@ struct Policy {
   // quarter, once it has taken its savings out; the rest goes back into savings and stays there
   // until the next quarter.
   double spend{1.0};
+  double cargo{1.0}; // with Shuttles the share of its cargo space that it fills in a quarter
   bool hospital{}; // may put Space Hospital modules on a grid
   bool labs{true}; // completes Science Labs and Construction Bases for the research phase
   bool random{}; // buys a random useful module instead of the best one

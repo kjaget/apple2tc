@@ -9,6 +9,7 @@
 
 #include "../data/generated/computer_plans.hpp"
 #include "../game/Controller.hpp"
+#include "../game/activities/Activities.hpp"
 #include "../game/finance/LastQuarter.hpp"
 #include "../game/opponents/Opponents.hpp"
 #include "Parallel.hpp"
@@ -283,6 +284,29 @@ void habitsInGoalMissions(bool shuttles) {
   }
 }
 
+// With Shuttles on Normal fills at most 85 % of its cargo space of each coming quarter and Hard
+// 95 %, rounded up to a ton. Whether a turn filled one up to there and left space.
+bool leavesCargoSpace(const eos::state::GameState &state, ComputerLevel level) {
+  const std::size_t percent = level == ComputerLevel::kHard ? 95 : 85;
+  bool limited = false;
+  for (int quarter = state.quarter + 1; quarter <= state.quarter + 3; ++quarter) {
+    std::size_t loaded = 0;
+    std::size_t space = 0;
+    for (const auto &flight : state.vehicles) {
+      if (flight.launch_quarter != quarter)
+        continue;
+      space += eos::game::activities::freeTons(state, flight, kComputer);
+      for (const auto module : eos::game::activities::cargoOf(flight, kComputer))
+        loaded += state.module_definitions[module].mass;
+    }
+    space += loaded;
+    const std::size_t most = (percent * space + 99) / 100;
+    EOS_REQUIRE(loaded <= most);
+    limited = limited || (loaded == most && most < space);
+  }
+  return limited;
+}
+
 // Whole games of 40 quarters in the Dry Dock mission: most build the Dry Dock and no turn fails.
 // Normal takes no loan, and before it buys anything it repays what the settlement lent it when the
 // operating costs exceeded its cash: it owes nothing after any of its turns, unless that is more
@@ -301,6 +325,7 @@ void workTowardsTheGoal() {
       Case{ComputerLevel::kNormal, false},
       Case{ComputerLevel::kHard, false}};
   std::array<std::atomic<unsigned>, cases.size()> built{};
+  std::array<std::atomic<unsigned>, cases.size()> limited{};
   eos::checks::inParallel(cases.size() * kGames, [&](unsigned index) {
     const auto [level, shuttles] = cases[index / kGames];
     auto controller = startLevel(kDryDockMission, 1 + index % kGames, level, shuttles);
@@ -317,6 +342,8 @@ void workTowardsTheGoal() {
         EOS_REQUIRE(owner.savings.ticks() >= half);
       if (level == ComputerLevel::kNormal)
         EOS_REQUIRE(owner.loans.ticks() == (loans > money - half ? loans - (money - half) : 0));
+      if (shuttles && leavesCargoSpace(state, level))
+        ++limited[index / kGames];
       EOS_REQUIRE(controller.process(Command{eos::game::NextQuarter{}}));
       EOS_REQUIRE(eos::state::validate(game.state()) == eos::state::StateError::kNone);
       EOS_REQUIRE(game.state().play.experts[kComputer].failed_turns == 0);
@@ -331,8 +358,12 @@ void workTowardsTheGoal() {
   for (std::size_t i = 0; i < cases.size(); ++i) {
     std::cout << (cases[i].level == ComputerLevel::kNormal ? "Normal" : "Hard")
               << (cases[i].shuttles ? " with Shuttles" : "") << " builds the Dry Dock in "
-              << built[i] << " of " << kGames << " games\n";
+              << built[i] << " of " << kGames << " games";
+    if (cases[i].shuttles)
+      std::cout << ", stops at its share of the cargo space in " << limited[i] << " turns";
+    std::cout << '\n';
     EOS_REQUIRE(built[i] > kGames / 2);
+    EOS_REQUIRE((limited[i] > 0) == cases[i].shuttles);
   }
 }
 

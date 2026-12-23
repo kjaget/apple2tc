@@ -172,7 +172,9 @@ The New Game form has these options:
     switches them to research. Hard does the same and borrows as well.
   * In the four missions with a goal (Dry Dock, Mars Rescue, Lunar Base and Space
     Colony) Normal and Hard work towards the goal as the Expert does, with half of
-    their money a quarter. Normal takes no loans. A note below the slots says so.
+    their money a quarter. Normal takes no loans. With Shuttles and Rebalanced
+    they also leave cargo space empty: Normal fills at most 85 % of its space on
+    the flights of a quarter, Hard 95 %. A note below the slots says so.
   * Expert plays by the rules for a person.
 
   With a computer in a slot, Shuttles ticked and Rebalanced not, a note says that

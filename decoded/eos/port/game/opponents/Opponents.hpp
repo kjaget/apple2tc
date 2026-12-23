@@ -71,8 +71,10 @@ void startExperts(eos::state::GameState &state, eos::model::RandomSource &rng);
 //
 // Where computersSeekGoal, Normal and Hard play as Expert does, with its habits and memory, but
 // from quarter 2 on, or 3 where the shuttle rule binds, with half of their cash, the rest staying
-// in savings (expert::Policy::spend), and Normal without loans. A turn that fails is played as the
-// level's turn above and counted in the same way.
+// in savings (expert::Policy::spend), and Normal without loans. With Shuttles on Normal also fills
+// at most 85 % of its cargo space on the flights of each coming quarter, and Hard 95 %, rounded up
+// to a ton (expert::Policy::cargo): there the space limits a player more than the money does. A
+// turn that fails is played as the level's turn above and counted in the same way.
 void playComputerLevel(
     eos::state::GameState &state,
     std::size_t player,

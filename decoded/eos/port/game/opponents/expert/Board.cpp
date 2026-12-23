@@ -54,7 +54,21 @@ int Board::freeTons(std::size_t player, int mass) const {
         : 0;
     tons += free >= mass ? free / mass * mass : 0;
   }
-  return tons;
+  return std::min(tons, tonsLeft(player));
+}
+
+int Board::tonsLeft(std::size_t player) const {
+  int free = 0;
+  int loaded = 0;
+  for (const auto &flight : state_.vehicles) {
+    if (flight.launch_quarter != state_.quarter)
+      continue;
+    free += static_cast<int>(game::activities::freeTons(state_, flight, player));
+    for (const auto module : game::activities::cargoOf(flight, player))
+      loaded += static_cast<int>(state_.module_definitions[module].mass);
+  }
+  const int most = static_cast<int>(std::ceil(cargoShare_ * (free + loaded) - 1e-9));
+  return std::max(most - loaded, 0);
 }
 
 std::optional<std::vector<Board::Berth>> Board::berthsFor(
@@ -83,6 +97,11 @@ std::optional<std::vector<Board::Berth>> Board::berthsFor(
   std::stable_sort(berths.begin(), berths.end(), [&](const auto &a, const auto &b) {
     return mass(a) > mass(b);
   });
+  int tons = 0;
+  for (const auto &berth : berths)
+    tons += mass(berth);
+  if (tons > tonsLeft(player))
+    return std::nullopt;
   std::vector<std::pair<std::size_t, int>> room;
   for (std::size_t f = 0; f < state_.vehicles.size(); ++f) {
     if (state_.vehicles[f].launch_quarter == state_.quarter)

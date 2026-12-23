@@ -390,8 +390,12 @@ eos::state::GameState asPlayed(const eos::state::GameState &state) {
   return seen;
 }
 
-// Normal and Hard, where they play as an Expert does: the share of their cash for one quarter.
+// Normal and Hard, where they play as an Expert does: the share of their cash for one quarter, and
+// with Shuttles on the share of their cargo space. There the space limits a player more than the
+// money does, so with half of the money alone both were about as hard to beat as an Expert.
 constexpr double kLevelSpend = 0.5;
+constexpr double kNormalCargo = 0.85;
+constexpr double kHardCargo = 0.95;
 
 // The turn of an Expert, and of Normal and Hard in a mission with a goal. The strategist plans it
 // on a copy of the state, where its board notes the commands; then the game's own commands play it
@@ -414,6 +418,7 @@ void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel 
   auto policy = expert::expertPolicy(plan, last, habitsOf(saved));
   if (level != ComputerLevel::kExpert) {
     policy.spend = kLevelSpend;
+    policy.cargo = level == ComputerLevel::kHard ? kHardCargo : kNormalCargo;
     policy.borrow = level == ComputerLevel::kHard;
   }
   expert::Strategist strategist(policy, player, shapes);

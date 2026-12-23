@@ -89,6 +89,11 @@ public:
   // The player's free tons on the flights of the board's quarter that have room for so heavy a
   // module.
   [[nodiscard]] int freeTons(std::size_t player, int mass = 1) const;
+  // The player fills at most this share of its space on the flights of the board's quarter,
+  // rounded up to a ton (Policy::cargo).
+  void setCargoShare(double share) noexcept {
+    cargoShare_ = share;
+  }
 
   // Call after the last placement or use change of a turn: sets the station classes and the
   // module counts, as the game does after every command.
@@ -131,6 +136,8 @@ private:
     std::size_t flight{};
     std::size_t module{};
   };
+  // What the player may still load onto the flights of the board's quarter (setCargoShare).
+  [[nodiscard]] int tonsLeft(std::size_t player) const;
   // Where the modules that are missing in stock could be loaded; none when that is not possible.
   [[nodiscard]] std::optional<std::vector<Berth>> berthsFor(
       std::size_t player,
@@ -146,6 +153,7 @@ private:
   AdStrengths strengths_;
   game::construction::ModuleCatalogue catalogue_{};
   bool loading_{};
+  double cargoShare_{1};
 };
 
 } // namespace eos::game::opponents::expert
