@@ -156,6 +156,9 @@ constexpr std::uint8_t kPropulsionUnit = 38;
 constexpr std::size_t kWorlds = 9;
 constexpr std::size_t kBodySlots = 14;
 
+constexpr const char *kNoTechnologyLevel = "Technology level not reached"; // port text
+constexpr const char *kDeliverFromLowEarth = // port text
+    "Deliver from Low Earth Orbit; elsewhere cargo goes by Cargoliner or Explorer";
 constexpr const char *kAllBuilt = "stations all built in this orbit"; // construction.md section 4
 constexpr const char *kNotOffered = "Not offered for this station"; // port text
 constexpr const char *kNeedsFreeForm = // port text
@@ -164,7 +167,6 @@ constexpr const char *kNeedsFreeForm = // port text
 constexpr const char *kCargoFixed = "Cargo delivered: the class is fixed"; // port text
 constexpr const char *kNeedsLiner = "Needs a Propulsion Unit and a completed Dry Dock"; // port text
 constexpr const char *kNeedsDock = "Needs a completed Dry Dock"; // port text
-constexpr const char *kInFlight = "Cargoliner in flight"; // port text
 constexpr const char *kNoStock = "No ready stock"; // port text
 constexpr const char *kAlreadyThere = "Already there"; // port text
 constexpr const char *kNeedsAdvanced = "Planet is for an advanced station with nothing delivered";
@@ -312,6 +314,16 @@ DeliveryPlan planDelivery(const GameState &state, bool turn, const Deliver &comm
   }
   if (!open) {
     plan.check = refuse(kAllBuilt);
+    return plan;
+  }
+  // Op 37 lists no module without its technology (construction.md R3), and Place Mod, the
+  // direct delivery, is offered in Low Earth only (stations-advanced.md, Tools-menu rows).
+  if (!technologyAvailable(state, command.player, module)) {
+    plan.check = refuse(kNoTechnologyLevel);
+    return plan;
+  }
+  if (!newStationLocationAllowed(eos::model::raw(named.planet), named.location)) {
+    plan.check = refuse(kDeliverFromLowEarth);
     return plan;
   }
   const auto &player = state.players[command.player];
@@ -586,6 +598,9 @@ CommandCheck Game::deliver(const Deliver &command) {
       return refused();
     player.cash = result.cash;
     player.ready_stock[module] = result.ready_stock;
+    // A completed station may count as modules.
+    if (station.complete && !countModules(state))
+      return refused();
     return CommandCheck{};
   });
 }

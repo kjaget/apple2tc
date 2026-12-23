@@ -247,6 +247,13 @@ void drawUseChoices(
   if (!placed || placed->allowedUses.empty() || placed->id >= modules.size())
     return;
   const bool pane = std::string(where) == "pane";
+  // No use changes on a station in flight; the other stations' modules still can.
+  const auto info = q::classInfo(game, ui.station);
+  const bool inFlight =
+      info && info->cargoliner && info->cargoliner->state == q::LinerState::kInFlight;
+  const std::string refusal = inFlight
+      ? game.checkChangeUse({ui.player, ui.station, anchor, placed->use, false}).reason
+      : std::string();
   const std::string &type = modules[placed->id].name;
   struct Scope {
     UseScope scope;
@@ -265,21 +272,26 @@ void drawUseChoices(
       const std::string id =
           "##" + std::string(where) + ":" + std::to_string(static_cast<unsigned>(use));
       bool pressed = false;
+      const bool greyed = inFlight && scope.scope != UseScope::kAllStations;
+      ImGui::BeginDisabled(greyed);
       if (pane) {
         if (scope.scope != UseScope::kModule)
           ImGui::SameLine();
         else
           ImGui::Indent();
-        pressed = imgui::button(scope.shortLabel + id);
-        if (ImGui::IsItemHovered())
-          ImGui::SetTooltip("%s", scope.label.c_str());
+        pressed = imgui::button(scope.shortLabel + id, !greyed);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+          ImGui::SetTooltip("%s", greyed ? refusal.c_str() : scope.label.c_str());
         if (scope.scope == UseScope::kAllStations)
           ImGui::Unindent();
       } else {
         pressed = imgui::selectable(
             scope.label + id, scope.scope == UseScope::kModule && placed->use == use);
+        if (greyed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+          ImGui::SetTooltip("%s", refusal.c_str());
       }
-      if (!pressed)
+      ImGui::EndDisabled();
+      if (!pressed || greyed)
         continue;
       std::vector<StationAnchor> holding;
       if (scope.scope == UseScope::kAllStations) {

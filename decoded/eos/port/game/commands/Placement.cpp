@@ -47,7 +47,33 @@ construction::ModuleCatalogue commands::catalogueOf(const GameState &state) {
 
 namespace {
 
-bool updateCounts(GameState &state) {
+constexpr std::uint8_t kCargolinerClass = 7;
+constexpr std::uint8_t kHospitalClass = 8;
+constexpr std::size_t kHospitalModule = 27;
+
+// Whether modules may be placed on the station: a Free Form or modular station at rest in
+// Low Earth (stations-advanced.md, "Tools-menu station rows" and S8). Texts are port text.
+CommandCheck buildSite(const eos::model::Station &station) {
+  if (station.arrival != 0)
+    return refuse(kInFlight);
+  if (station.station_class == kCargolinerClass)
+    return refuse("No modules can be placed on a Cargoliner");
+  if (construction::built_from_cargo(station.station_class))
+    return refuse(kTakesCargoOnly);
+  if (!newStationLocationAllowed(eos::model::raw(station.planet), station.location))
+    return refuse("Only stations in Low Earth Orbit can be built up");
+  return {};
+}
+
+// Whether the use of the station's modules may change: no grid cell can be selected in
+// flight (stations-advanced.md S8).
+CommandCheck useSite(const eos::model::Station &station) {
+  return station.arrival != 0 ? refuse(kInFlight) : CommandCheck{};
+}
+
+} // namespace
+
+bool commands::countModules(GameState &state) {
   std::array<std::array<std::uint16_t, constants::kModuleTypeCount>, constants::kPlayerCount>
       counts{}, research{};
   // Counted at the anchor cells: a computer station's grid holds nothing else
@@ -69,6 +95,12 @@ bool updateCounts(GameState &state) {
           use == construction::UseState::kResearch)
         ++research[owner][id];
     }
+    // A completed Space Hospital is 24 Hospital modules, 12 of them in research
+    // (op 49 `$E30D-$E336`, construction.md R7).
+    if (saved.station_class == kHospitalClass && saved.complete) {
+      counts[owner][kHospitalModule] += 24;
+      research[owner][kHospitalModule] += 12;
+    }
   }
   for (std::size_t p = 0; p < constants::kPlayerCount; ++p) {
     for (std::size_t m = 0; m < constants::kModuleTypeCount; ++m) {
@@ -82,11 +114,9 @@ bool updateCounts(GameState &state) {
   return true;
 }
 
-} // namespace
-
 bool commands::gridChanged(GameState &state, eos::model::Station &station) {
   opponents::recomputeStationClass(station);
-  return updateCounts(state);
+  return countModules(state);
 }
 
 namespace {
@@ -140,6 +170,8 @@ CommandCheck Game::checkChangeUse(const ChangeUse &action) const {
     return refuse(kNotYourTurn);
   if (!stationOf(state_, action.player, action.station))
     return refuse(kNoStation);
+  if (const auto site = useSite(state_.stations[action.station]); !site)
+    return site;
   const auto modules = catalogueOf(state_);
   auto station = state_.stations[action.station];
   const auto grid = construction::stationGrid(modules, station);
@@ -180,8 +212,8 @@ CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
     return refuse(kNoStation);
   const auto modules = catalogueOf(state_);
   auto station = state_.stations[action.station];
-  if (construction::built_from_cargo(station.station_class))
-    return refuse(kTakesCargoOnly);
+  if (const auto site = buildSite(station); !site)
+    return site;
   if (!construction::stationGrid(modules, station) || action.module >= 40 ||
       static_cast<unsigned>(action.rotation) > 3 || static_cast<unsigned>(action.use) > 2)
     return refuse("This module cannot be placed");
@@ -218,7 +250,7 @@ CommandCheck Game::placeModule(const PlaceModule &command) {
   auto done = commit(command.player, [&](GameState &state) {
     return acceptedIf(editStation(
         state, command.player, command.station, [&](const auto &modules, auto &station) {
-          if (construction::built_from_cargo(station.station_class) || command.module >= 40 ||
+          if (!buildSite(station) || command.module >= 40 ||
               static_cast<unsigned>(command.rotation) > 3 ||
               !technologyAvailable(state, command.player, command.module))
             return false;
@@ -275,7 +307,7 @@ CommandCheck Game::changeUse(const ChangeUse &command) {
   auto done = commit(command.player, [&](GameState &state) {
     return acceptedIf(editStation(
         state, command.player, command.station, [&](const auto &modules, auto &station) {
-          if (command.cell >= 144 || static_cast<unsigned>(command.use) > 2)
+          if (!useSite(station) || command.cell >= 144 || static_cast<unsigned>(command.use) > 2)
             return false;
           const auto result = construction::ConstructionService{}.set_use_state(
               modules, station, {command.cell, command.use, command.allOfType});

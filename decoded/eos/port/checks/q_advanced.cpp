@@ -56,6 +56,8 @@ Controller start() {
   edit(controller, [](auto &state) {
     state.players[0].cash = ticks(100000);
     state.players[0].loans = ticks(0);
+    for (auto &tech : state.technologies)
+      tech.level_letter[0] = 'Z'; // Deliver needs the module's technology
   });
   return controller;
 }
@@ -377,6 +379,8 @@ void check_settlement_chain() {
   EOS_REQUIRE(controller.process(Command{ChooseClass{0, 0, 0x0A}}));
   EOS_REQUIRE(station(controller, 0).location == 3); // The Moon
   refused(controller, Deliver{0, 0, 31, false}, "Bad Cargo for Settlement");
+  // Deliver works in Low Earth only; elsewhere cargo arrives by Cargoliner or Explorer.
+  edit(controller, [](auto &state) { state.stations[0].location = 0; });
   for (int i = 0; i < 4; ++i)
     EOS_REQUIRE(controller.process(Command{Deliver{0, 0, 29, false}}));
   refused(controller, Deliver{0, 0, 29, false}, "stations all built in this orbit"); // cap 4

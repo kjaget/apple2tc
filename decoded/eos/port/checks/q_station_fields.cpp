@@ -106,6 +106,8 @@ Controller script() {
       state.players[p].cash = Megacredits::from_ticks_unchecked(10000000);
       state.players[p].loans = Megacredits::from_ticks_unchecked(0);
       state.play.station_permits[p] = 10;
+      for (auto &tech : state.technologies)
+        tech.level_letter[p] = 'Z'; // Deliver needs the module's technology
     }
   });
   for (std::size_t p = 0; p < 2; ++p) {
@@ -130,8 +132,11 @@ Controller script() {
   deliver(controller, 0, hospital, 27, 3);
   const auto settlement = indexOf(controller, 0, 3);
   EOS_REQUIRE(controller.process(Command{ChooseClass{0, settlement, 0x0A}}));
+  // Deliver works in Low Earth only: deliver there, then back to the Moon.
+  edit(controller, [settlement](auto &state) { state.stations[settlement].location = 0; });
   deliver(controller, 0, settlement, 29, 2);
   deliver(controller, 0, settlement, 30, 5);
+  edit(controller, [settlement](auto &state) { state.stations[settlement].location = 3; });
   const auto colony = indexOf(controller, 0, 4);
   EOS_REQUIRE(controller.process(Command{ChooseClass{0, colony, 0x0E}}));
   EOS_REQUIRE(controller.process(Command{MoveStation{0, colony, firstBody(controller, 3), 3}}));

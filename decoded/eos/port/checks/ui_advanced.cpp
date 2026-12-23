@@ -37,6 +37,8 @@ struct Fixture {
     EOS_REQUIRE(static_cast<bool>(eos::state::load(state, session.save().blob)));
     state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(100000);
     state.players[0].loans = eos::model::Megacredits::from_ticks_unchecked(0);
+    for (auto &tech : state.technologies)
+      tech.level_letter[0] = 'Z'; // Deliver needs the module's technology
     const auto saved = eos::state::save(state);
     EOS_REQUIRE(static_cast<bool>(saved));
     EOS_REQUIRE(session.load(saved.blob).accepted);
@@ -143,8 +145,6 @@ int main() {
     eos::state::GameState state;
     EOS_REQUIRE(static_cast<bool>(eos::state::load(state, f.session.save().blob)));
     state.stations.push_back(eos::game::makeStationRecord(0, 1, 2, 0, 0));
-    for (auto &tech : state.technologies)
-      tech.level_letter[0] = 'Z';
     const auto saved = eos::state::save(state);
     EOS_REQUIRE(static_cast<bool>(saved) && f.session.load(saved.blob).accepted);
   }
