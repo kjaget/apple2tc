@@ -80,10 +80,17 @@ rules belong to "Rebalanced", so that an unticked game still plays the original:
 
 ### Still open
 
+The numbers and what each would take to build are in 11.6.
+
 | Question | My recommendation |
 | --- | --- |
-| Count unpaid loans at the end? | Worth a try: 1 point less per 10 mcr (6.3). |
-| A fifth level between Hard and Expert in the missions won by points? | Worth a try: a computer that spends three quarters of its money per quarter (9.10). |
+| A computer level between Hard and Expert? | Yes: an Expert that spends three quarters of its money per quarter. Without Shuttles it is a clear step; with them only in some missions. |
+| Count unpaid loans in the score (1 point per 10 mcr)? | No. In long games most scores fall to nothing, and the computers do not know the rule. |
+| Keep all new rules under one "Rebalanced" box, and take the box away later? | Yes. Move the comparison with the original to a start option, which also switches the growth box. |
+| Research beyond a full level counts for the next one? | Keep it: losing it changes a score by less than 0.1 %. |
+| One draw per cost, so a cost never rises and falls in one quarter? | Keep it. |
+| Class and activity texts from the original's disk; the ore chain shown with and without "Rebalanced"? | Keep both, after a look at the screens. |
+| Difficulty of the mission: Normal selected on New Game? | Yes, keep Normal. |
 
 ## 1. Modules
 
@@ -1055,3 +1062,208 @@ The ore count of an unfinished Space Colony starts again from 0 at 256, as in th
   and 81 %, researching the Biology Lab early 76 and 99 %. The modern random
   generator still makes no difference. The end of the technology scale with 10 % per letter still does
   what section 9.3 said.
+
+### 11.6 The open decisions
+
+Measured on the game of 11.1 (code of 840efbf). Nothing here is built in the game. "Good / no loans /
+random" means the three persons of 11.1. The numbers of the game's Normal, Hard and Expert computers
+without a new rule are those of 11.1. A wins figure is a mean of seeds 1 to 4: 1,200 games for 8
+quarters, 640 for 16, 120 for 40, 480 for Dry Dock, Mars Rescue and Lunar Base, 200 for Space Colony.
+`scenarios/open.txt` holds single games.
+
+#### A computer level between Hard and Expert
+
+For a player: in the games won by points and in the missions with a goal, Hard is often easy and Expert
+is very hard. The new level would be an Expert that spends only part of its money per quarter.
+
+The computers here are the tool's own Experts with habits (`expert:spend=.75`). Without the limit they
+give the same results as the game's Expert (second column beside the fourth). Shuttles off.
+
+| Good / no loans / random, % | Hard | **three quarters** | Expert (game) | Expert (tool) |
+| --- | ---: | ---: | ---: | ---: |
+| 8 quarters | 80 / 46 / 18 | **73 / 22 / 7** | 38 / 6 / 2 | 39 / 5 / 2 |
+| 16 quarters | 92 / 72 / 29 | **67 / 11 / 3** | 16 / 2 / 1 | 16 / 1 / 1 |
+| 40 quarters | 99 / 97 / 88 | **37 / 7 / 2** | 14 / 5 / 0 | 18 / 2 / 0 |
+| Dry Dock | 77 / 56 / 36 | **56 / 29 / 21** | 44 / 19 / 14 | 41 / 16 / 14 |
+| Mars Rescue, 16 quarters | 57 / 55 / 26 | **34 / 31 / 12** | 16 / 14 / 9 | 13 / 15 / 8 |
+| Lunar Base | 81 / 62 / 38 | **56 / 20 / 14** | 33 / 9 / 8 | 33 / 8 / 8 |
+| Space Colony | 84 / 61 / 36 | **58 / 20 / 10** | 26 / 6 / 6 | 28 / 5 / 4 |
+
+In all seven games at least one person's wins lie between Hard's and Expert's with 10 points or more
+to each. For the good player this holds in six; in 8 quarters it is 7 points under Hard. The 40 quarter
+figure is the least certain one (23 to 47 % by seed).
+
+Other shares of the money, in the four games tried:
+
+| Good / no loans / random, % | 6 tenths | three quarters | 9 tenths |
+| --- | ---: | ---: | ---: |
+| 8 quarters | 85 / 45 / 12 | 73 / 22 / 7 | 56 / 9 / 3 |
+| 16 quarters | 93 / 46 / 10 | 67 / 11 / 3 | 35 / 3 / 1 |
+| Dry Dock | 70 / 42 / 30 | 56 / 29 / 21 | 45 / 19 / 15 |
+| Lunar Base | 69 / 41 / 26 | 56 / 20 / 14 | 41 / 12 / 10 |
+| games with a person between, by 10 points or more | 3 of 4 (not 8 quarters) | 4 of 4 | 2 of 4 (8 and 16 quarters) |
+
+With Shuttles on, in the missions with a goal (480 games, Space Colony 200; Hard and the game's Expert
+from 11.1):
+
+| Good / no loans / random, % | Hard | Expert (game) | Expert (tool) | three quarters |
+| --- | ---: | ---: | ---: | ---: |
+| Dry Dock | 70 / 43 / 54 | 36 / 21 / 32 | 39 / 21 / 32 | 48 / 26 / 38 |
+| Mars Rescue, 32 quarters | 35 / 42 / 24 | 25 / 29 / 16 | 20 / 28 / 16 | 28 / 23 / 18 |
+| Lunar Base | 55 / 31 / 43 | 24 / 17 / 22 | 28 / 16 / 21 | 35 / 16 / 24 |
+| Space Colony | 58 / 44 / 45 | 34 / 22 / 21 | 30 / 16 / 19 | 24 / 14 / 20 |
+
+There it is no clear step. Beside the tool's Expert, the same kind of player, the good player wins 7 to
+9 points more in three missions and 6 fewer in Space Colony, about the size of the noise (6 to 10
+points). Beside the game's Expert the differences are +12, +3, +11 and -10. In Mars Rescue and Space
+Colony no person lies 10 points from both Hard and Expert. The cargo space counts there more than the
+money.
+
+* **Recommendation:** add the level, with three quarters of the money. It fills the large step from
+  Hard to Expert in every game without Shuttles. With Shuttles on in the missions with a goal it is not
+  a reliable step: in Mars Rescue and Space Colony it plays about as the Expert. A separate share of the cargo space would be needed there; no such share
+  was measured for this level.
+* **To build:** a fifth computer level (`ComputerLevel`, saved), played by the Expert's code with
+  `spend` 0.75 (`playExpert` in `game/opponents/Opponents.cpp`), a name and a button for it on New
+  Game, its name in the balance tool, cases in `q_computer_player`, `q_save_roundtrip` and `ui_setup`,
+  a row in the port gaps note.
+
+#### Unpaid loans in the score
+
+For a player: at the end, 1 point comes off for every 10 mcr still owed (`rule.debt_score=10`). The
+simulated players and the computers do not know the rule. They play the same games as without it.
+
+Wins against three computers, good / no loans / random, %, without the rule and with it:
+
+| | Normal | Hard | Expert |
+| --- | ---: | ---: | ---: |
+| 8 quarters, without | 93 / 68 / 46 | 80 / 46 / 18 | 39 / 6 / 2 |
+| 8 quarters, with | 87 / 71 / 28 | 79 / 61 / 19 | 36 / 11 / 2 |
+| 16 quarters, without | 98 / 88 / 51 | 92 / 72 / 29 | 17 / 2 / 1 |
+| 16 quarters, with | 97 / 89 / 43 | 91 / 75 / 25 | 10 / 2 / 0 |
+| 24 quarters, without | 96 / 81 / 37 | 86 / 61 / 21 | 11 / 1 / 0 |
+| 24 quarters, with | 67 / 60 / 14 | 53 / 41 / 6 | 5 / 1 / 0 |
+| 40 quarters, without | 100 / 99 / 91 | 99 / 98 / 87 | 14 / 4 / 0 |
+| 40 quarters, with | 0 / 83 / 0 | 0 / 76 / 0 | 0 / 1 / 0 |
+
+640 games for 24 quarters, 160 for 40. A game in which no score is above 0 has no winner.
+
+A good player against three Easy computers (the other rows of the same runs):
+
+| | 8 quarters | 16 | 24 | 40 |
+| --- | ---: | ---: | ---: | ---: |
+| score without the rule | 209 | 3,022 | 6,284 | 2,512 |
+| score with it | 159 | 2,365 | 3,385 | -11,421 |
+| loans at the end, mcr | 503 | 6,568 | 28,989 | 139,324 |
+| module types in use | 6.4 | 10.3 | 10.8 | 10.2 |
+| the same player without loans: score without / with | 129 / 103 | 2,367 / 1,970 | 5,841 / 4,363 | 2,501 / 2,102 |
+| its loans at the end (debts the game forces) | 264 | 3,976 | 14,780 | 3,989 |
+| its module types | 6.1 | 10.1 | 10.9 | 10.2 |
+
+The module types are the same with and without the rule, because no simulated player changes its play
+for it. The game keeps scores without a sign (`scoring::Score`), so it would show 0 where the table
+shows a negative score.
+
+* **What Hard loses.** The mean score of the three Hard computers falls from 78 to 39 (8 quarters),
+  1,116 to 778 (16), 2,677 to 1,535 (24) and from 1,162 to less than 0 (40). Normal falls about as
+  much, although it takes no loans: the game turns unpaid costs into debts.
+* **Does Hard stay between Normal and Expert?** Yes, in all four lengths, for each person who can win at
+  all.
+* **Borrowing no longer always pays.** In 24 quarters against Easy computers the player without loans
+  scores more (4,363 against 3,385). This differs from 6.3, which was measured on the older game.
+* **Recommendation:** do not count loans at this rate. The technology scale now ends, so long games have
+  scores of a few thousand points and debts of 29,000 to 139,000 mcr. A much lighter rate was not
+  played. By the loans above, 1 point per 100 mcr would still cost the good player 5, 66, 290 and
+  1,390 points, the last more than half of its score.
+* **To build, if wanted:** the score at the quarter end with a floor of 0 (`game/Quarter.cpp`,
+  `scoring::Score`), the figure on Standings, Hard and Expert computers that repay before the end, the
+  persons of the tool likewise, checks, and a row in the port gaps note.
+
+#### All new rules under the one box "Rebalanced"
+
+Decided by the user: all rules go with the one box, and the box goes away later. It stays only to
+compare with the original. No measurement was needed for that. What it takes to remove it from New
+Game:
+
+* **Where the comparison could live:** an option at program start, for example `eos-modern --original`.
+  The program takes no arguments today (`main` in `frontend/host/Main.cpp`). The option would set both
+  fields in the New Game form (`newSetupForm`). The game, its saves and the command `SetupGame` keep the
+  fields. The balance tool already has `rebalanced=0` and `growth=original`.
+* **Checks that start a game with the box unticked through the form:** `ui_shuttles` (its default
+  fixture), `ui_commerce` (the case where an ad works at once), `ui_limits` (the case of the original's
+  level scale). These set the form's field and keep working while the field stays. `ui_setup` clicks
+  both boxes (the notes test and the growth box test) and would have to set the fields instead; its
+  cases about the boxes themselves would change. `ui_research` plays with the box ticked. `q_setup`,
+  `q_research_rules`, `q_advertise` and `q_expert_player` use the command, not the form.
+* **Also:** the heading "Changed from the original" and the tooltip go, and the playtest list's lines
+  about the boxes change.
+* **The other box, "Technology growth uses each technology's own spread":** let it go with it. Unticked
+  is the original's price rule, so it belongs to the comparison and not to the game. On today's game,
+  unticking it lowers the good player's score by 23, 12 and 6 % in 8, 16 and 24 quarters and Mars
+  Rescue's wins from 84 to 75 % (`compare growth=original`). The news can then only call the six
+  commodities "steady", and commodities have no floor (section 4).
+* **Recommendation:** as decided; remove both boxes together and add the start option.
+
+#### Research left over after a full level
+
+For a player: from D on a level costs more research. What is left after the last full level counts for
+the next quarter. The trial key `rule.lose_part=1` throws it away after each settlement. Good player
+against three Easy computers, seeds 1 and 2, 800 games (200 for 40 quarters):
+
+| kept / lost | 8 quarters | 16 | 24 | 40 |
+| --- | ---: | ---: | ---: | ---: |
+| score | 215.7 / 215.7 | 3,090 / 3,088 | 6,244 / 6,239 | 2,512 / 2,511 |
+| mean technology level (300 = D 00) | 68 / 68 | 967 / 967 | 1,953 / 1,952 | 2,419 / 2,419 |
+| highest level | 255 / 255 | 1,734 / 1,733 | 2,545 / 2,545 | 2,599 / 2,599 |
+
+* **Recommendation:** keep the leftover. It costs nothing in play, and throwing it away would surprise
+  a player whose research gives almost a level each quarter. Removing it would be a few lines in the
+  settlement and changes in `q_research_rules`.
+
+#### A cost rises or falls in a quarter, never both
+
+One draw decides for each cost: below 5 of 100 it rises, from 95 it falls. With two draws, one for the
+rise and one for the fall, a cost would do both with 5 % x 5 % = 0.25 % per quarter. A game has 39
+module types with an upkeep and a price, 78 costs. Both would happen about once in 5 quarters somewhere
+(3 times in 16 quarters, 8 times in 40). For the 18 modules that sell and research it is about 1.4 times
+in 16 quarters. The two changes would nearly cancel, and the news would report a rise and a fall of the
+same cost.
+
+* **Recommendation:** keep one draw. Two draws would be a change in `priceRises` and `q_costs`.
+
+#### Texts from the original's disk, and the ore chain on screen
+
+Nothing to measure. To look at:
+
+* **Class and activity texts:** the Encyclopedia, the entries of the station classes ("Class Library"
+  and "Requirements") and of the activities ("... activities involve ...").
+* **Ore chain, with and without "Rebalanced":** F1 Stations, the station panel of an Ore Mine, Catcher,
+  Materials Plant, Fabrication Plant and Space Colony ("Ore chain at ...", "Held up by: ...").
+
+* **Recommendation:** keep both. The texts are the original's own words, and the ore chain panel changes
+  no rule, so it helps in a comparison game too.
+
+#### The difficulty of the mission
+
+It depends neither on "Rebalanced" nor on the computers' levels, and New Game selects Normal. From the
+table of 11.2 (Shuttles off), the pairs "difficulty, computers" that give a chance of 40 to 60 %:
+
+| Pair | Good player, games with 40-60 % | Player with random modules, games with 40-60 % |
+| --- | --- | --- |
+| Normal, Normal | none (64 to 97 %) | 8 and 16 quarters (44, 49); others 26 to 71 |
+| Hard, Normal | none (35 to 86 %) | Dry Dock 45, Space Colony 46; others 12 to 38 |
+| Hard, Hard | 8 quarters 48, Dry Dock 42, Lunar Base 50, Space Colony 52; 16 quarters 70, Mars 30 | none (5 to 18 %) |
+| Normal, Expert | 8 quarters 41, Dry Dock 46; others 14 to 35 | none (1 to 10 %) |
+| Easy, Expert | none (72 to 98 %) | Dry Dock 60, Lunar Base 56, Mars 50; others 17 to 39 |
+| single games | Hard, Easy: Mars 50. Normal, Hard: Mars 57 | Normal, Easy: 8 quarters 55, Mars 50. Hard, Easy: 16 quarters 49 |
+
+With Shuttles on, at the difficulty Normal (second table of 11.1): a good player is in 40 to 60 % only
+against Hard computers, in Lunar Base (55) and Space Colony (58). A player with random modules is there
+in Mars Rescue against Normal computers (50) and in Dry Dock (54), Lunar Base (43) and Space Colony (45)
+against Hard. Across the difficulties of Mars Rescue (11.4), a good player gets 53 % on Easy against
+Hard computers, and a random one 54 % against Normal computers on Easy and on Normal.
+
+* **Recommendation:** keep Normal selected. With the form's own choice of Normal computers, a player
+  who chooses modules badly wins between a quarter and seven tenths of the games, and a player who plays well can turn
+  up both the difficulty and the computers. A real person was not measured. Changing the default would
+  be one line in the form and `ui_setup`.

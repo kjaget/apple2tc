@@ -1,0 +1,31 @@
+# The games behind single numbers in FINDINGS.md 11.6, "The open decisions" (seed 1; the tables
+# there are means of several seeds).
+#   balance.py play @scenarios/open.txt
+
+# A level between Hard and Expert: the good player against three of the tool's Experts that spend
+# three quarters of their money, and against the game's Hard and Expert computers.
+$short = mission=0 quarters=8 games=300
+$middle = mission=2 quarters=16 games=160
+$good8 = p0=research=2
+$good16 = p0=research=4,plan=0/8
+$three = p1=expert:spend=.75 p2=expert:spend=.75 p3=expert:spend=.75
+$hard = p1=computer:hard p2=computer:hard p3=computer:hard
+$expert = p1=computer:expert p2=computer:expert p3=computer:expert
+name=8.spend75 $short $good8 $three
+name=8.hard $short $good8 $hard
+name=8.expert $short $good8 $expert
+name=16.spend75 $middle $good16 $three
+name=16.hard $middle $good16 $hard
+name=16.expert $middle $good16 $expert
+
+# Unpaid loans in the score.
+$long = mission=2 quarters=24 games=160
+$good24 = p0=research=8,plan=0/8
+name=16.debt $middle set=rule.debt_score:10 $good16 $hard
+name=24.debt $long set=rule.debt_score:10 $good24 $hard
+name=24.debt.noloans $long set=rule.debt_score:10 p0=research=8,plan=0/8,borrow=0 $hard
+
+# Research beyond the last full level is lost.
+$easy = p1=computer p2=computer p3=computer
+name=16.keep mission=2 quarters=16 games=400 $good16 $easy
+name=16.lose mission=2 quarters=16 games=400 set=rule.lose_part:1 $good16 $easy

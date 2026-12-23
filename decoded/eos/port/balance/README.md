@@ -124,6 +124,7 @@ or off.
 | Key | Meaning |
 | --- | --- |
 | `rule.rotate=1` | another player begins each quarter |
+| `rule.lose_part=1` | research beyond the last full level is lost after each settlement, so it does not count for the next one |
 | `rule.level_free=300` | the level from which the simulated person counts letters as harder (`game.level_growth`) when it plans; the game's settlement begins at D 00 (300) whatever this says |
 | `rule.debt_score=10` | score points lost per 100 mcr of loans at the end |
 | `rule.ad_cost=2`, `rule.ad_cap=128`, `rule.ad_decay=0.1` | factor on the price of ads, highest strength, share of the strength lost per quarter |

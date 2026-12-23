@@ -217,6 +217,8 @@ void applyChange(state::GameState &state, Experiment &experiment, const Change &
     throw std::invalid_argument(
         "rule.market_floor is gone: the floor is part of the game's technology growth option"
         " (growth=own, the default)");
+  } else if (key == "rule.lose_part") {
+    experiment.losePart = value != 0;
   } else if (key == "rule.rotate") {
     experiment.rotate = value != 0;
   } else if (key == "rule.shuttles") {
@@ -454,6 +456,14 @@ void settleAds(state::GameState &state, const Experiment &experiment) {
   }
 }
 
+// Experiment::losePart: a settlement keeps what is not yet a level in level_part.
+void losePart(state::GameState &state, const Experiment &experiment) {
+  if (!experiment.losePart)
+    return;
+  for (auto &technology : state.technologies)
+    technology.level_part = {};
+}
+
 } // namespace
 
 void nextQuarter(
@@ -492,6 +502,7 @@ void nextQuarter(
       }
     }
   }
+  losePart(state, experiment);
   game::events::quarterEndTopic(state, rng);
   game::activities::startShuttleQuarter(state); // as Game::nextQuarter
 }

@@ -37,6 +37,7 @@ struct Experiment : game::opponents::expert::Rules {
   int lifeCap{255}; // Life Sciences bonus stops at this ad strength
   double debtScore{}; // score points lost for each 100.0 of loans at the end
   bool rotate{}; // another player moves first in every quarter
+  bool losePart{}; // research beyond the last full level is lost after each settlement
 };
 
 // One change of a value: "module.shuttleport.cost" "90.0", "technology.7.spread" "100",

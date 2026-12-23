@@ -22,8 +22,9 @@ plan to be ready 8 quarters before the end), Experts research longer, and Normal
 cargo space empty. The game and the tool share one set of rules: the tool has no model of them any
 more; the `game.` keys switch them (`README.md`).
 
-**Still open:** the last table at the top of `FINDINGS.md` (unpaid loans in the score, a fifth level
-between Hard and Expert).
+**Still open:** the decisions for the user, each with numbers and a recommendation, are in
+`FINDINGS.md` 11.6 ("The open decisions") and in the last table at its top. Nothing of them is built.
+`scenarios/open.txt` holds single games behind 11.6.
 
 **Next use of "all move at the same time": a network game.** Each player works on a copy of the state
 at the start of the quarter and sends its commands, and the host plays them all and settles once. The
