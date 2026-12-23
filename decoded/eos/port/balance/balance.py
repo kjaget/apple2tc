@@ -74,6 +74,14 @@ GOAL_LEVELS = {
     5: (100, 50, 'goal=mission,grow=7'),
 }
 
+# Mars Rescue with Shuttles in a Rebalanced game has its own length, which depends on the
+# difficulty (state/Difficulty.hpp), and there the persons, as the computers, plan to be ready 8
+# quarters before the end. A good person alone then reaches the goal in 75 % of the games of 32
+# quarters, with the default of 1 in 68 %.
+MARS_RESCUE = 3
+MARS_SHUTTLE_QUARTERS = {'easy': 36, 'normal': 32, 'hard': 28}
+MARS_SHUTTLE_SLACK = 'slack=8'
+
 # The levels of the computer players. {}: the quarters of research at the end, see SELL_UNTIL.
 LEVELS = {'Easy': 'computer:easy', 'Normal': 'computer:normal', 'Hard': 'computer:hard',
           'Expert': 'computer:expert'}
@@ -209,6 +217,21 @@ def variety(games, costs):
     return math.exp(-sum(s * math.log(s) for s in shares(games, costs) if s > 0))
 
 
+def goal_case(sim, changes, mission, quarters):
+    """The time limit (0: the mission's own) and the word to add to a person's policy for a
+    mission with a goal under these changes."""
+    words = {key: str(value) for key, value in (*sim.base, *changes)}
+    if (mission != MARS_RESCUE or words.get('shuttles', '0') == '0'
+            or words.get('rebalanced', '1') == '0'):
+        return quarters, ''
+    own = MARS_SHUTTLE_QUARTERS[words.get('difficulty', 'normal')]
+    return (own if quarters else 0), MARS_SHUTTLE_SLACK
+
+
+def with_word(policy, word):
+    return f'{policy},{word}' if word else policy
+
+
 # --- Commands -------------------------------------------------------------------------------
 
 
@@ -285,8 +308,10 @@ def compare(sim, _options, changes):
                   for q, (mission, policy) in GOOD.items() if q != 24]
         lines += [sim.line(f'{tag}.random{q}', mission, (policy + ',random=1', *COMPUTERS), 300, q,
                            set_) for q, (mission, policy) in GOOD.items() if q != 24]
-        lines += [sim.line(f'{tag}.goal{m}', m, (policy, *COMPUTERS), 200, q, set_)
-                  for m, (_, q, policy) in GOALS.items()]
+        for m, (_, q, policy) in GOALS.items():
+            q, word = goal_case(sim, set_, m, q)
+            lines.append(sim.line(f'{tag}.goal{m}', m, (with_word(policy, word), *COMPUTERS), 200,
+                                  q, set_))
     results = sim.results(lines)
     print(f'{"":52}{"now":>10}{"changed":>10}   difference (noise)')
 
@@ -345,13 +370,15 @@ def compare(sim, _options, changes):
         show(f'  wins of the last to move (25 = fair), {q} quarters', 100 * mean(a), 100 * mean(b),
              mean(difference), spread(difference), True, '.0f')
     print('Missions won with advanced stations')
-    for m, (name, limit, _) in GOALS.items():
+    for m, (name, q, _) in GOALS.items():
         a, b = both(f'goal{m}')
+        limits = [goal_case(sim, set_, m, q)[0] for set_ in ((), changes)]
+        limit = ' / '.join(str(n) for n in dict.fromkeys(limits))
         done = [[1.0 if g.reached else 0.0 for g in games] for games in (a, b)]
         difference = [y - x for x, y in zip(*done)]
         show(f'  {name}: reached within {limit} quarters, %', 100 * mean(done[0]),
              100 * mean(done[1]), mean(difference), spread(difference), True, '.0f')
-        when = [[g.reached or limit + 1 for g in games] for games in (a, b)]
+        when = [[g.reached or n + 1 for g in games] for games, n in zip((a, b), limits)]
         difference = [y - x for x, y in zip(*when)]
         show(f'  {name}: quarters', mean(when[0]), mean(when[1]), mean(difference),
              spread(difference), False)
@@ -557,8 +584,9 @@ def goal_levels(sim, changes):
     """The same in the missions with a goal. `changes` has TOGETHER from levels()."""
     people = {'good player': '', 'good player without loans': ',borrow=0',
               'random useful modules': ',random=1', 'random, no loans': ',random=1,borrow=0'}
-    lines = [sim.line(f'{m}.{i}.{level}', m, (policy + extra + ',forget=1', *(text,) * 3), games,
-                      quarters, changes)
+    lines = [sim.line(f'{m}.{i}.{level}', m,
+                      (with_word(policy + extra + ',forget=1', goal_case(sim, changes, m, 0)[1]),
+                       *(text,) * 3), games, quarters, changes)
              for m, (quarters, games, policy) in GOAL_LEVELS.items()
              for i, extra in enumerate(people.values()) for level, text in LEVELS.items()]
     results = sim.results(lines)
@@ -581,8 +609,11 @@ def habits(sim, _options, changes):
         one = f'expert+{i - 1}' if i else 'expert+'
         lines += [sim.line(f'{i}.{q}', mission, (one, *('expert+',) * 3), games, q, changes,
                            'ads=1') for q, (mission, games) in lengths.items()]
-        lines += [sim.line(f'{i}.goal{m}', m, (one, *COMPUTERS), 40 if m == 5 else 100, q, changes)
-                  for m, (_, q) in goals.items()]
+        for m, (_, q) in goals.items():
+            q, word = goal_case(sim, changes, m, q)
+            person = f'{one}:{word}' if word else one
+            lines.append(sim.line(f'{i}.goal{m}', m, (person, *COMPUTERS), 40 if m == 5 else 100, q,
+                                  changes))
     results = sim.results(lines)
     print(f'{"":24}{"wins against three without, %":^36}'
           f'{"goal reached, %, and in which quarter (median)":^72}')
@@ -647,12 +678,14 @@ def scale(sim, _options, changes):
 
 
 def missions(sim, _options, changes):
-    lines = [sim.line(f'goal{m}', m, (policy, *COMPUTERS), 300, q, changes)
-             for m, (_, q, policy) in GOALS.items()]
+    cases = {m: (name, *goal_case(sim, changes, m, q), policy)
+             for m, (name, q, policy) in GOALS.items()}
+    lines = [sim.line(f'goal{m}', m, (with_word(policy, word), *COMPUTERS), 300, q, changes)
+             for m, (_, q, word, policy) in cases.items()]
     results = sim.results(lines)
     print(f'{"":14}{"reached, %":>11}{"quarter: 10 %":>15}{"25 %":>6}{"50 %":>6}{"75 %":>6}'
           f'{"90 %":>6}   stations of the goal (complete in, median quarter)')
-    for m, (name, limit, _) in GOALS.items():
+    for m, (name, limit, _, _) in cases.items():
         games = results[f'goal{m}'][0]
         when = [g.reached or 999 for g in games]
         row = f'{name:14}{100 * mean([w < 999 for w in when]):11.0f}'
@@ -733,6 +766,8 @@ def search(sim, options, changes):
         quarters, goal = length, False
     elif length in GOALS:
         _, quarters, start = GOALS[length]
+        quarters, word = goal_case(sim, changes, length, quarters)
+        start = with_word(start, word)
         mission, goal = length, True
     else:
         sys.exit(f'search needs 8, 16 or 24 quarters, or mission {", ".join(map(str, GOALS))}')

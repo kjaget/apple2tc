@@ -127,8 +127,9 @@ public:
   };
   // The share of what is found in each technology that still counts.
   using Scale = std::array<double, kTechnologies>;
-  // `fairGoals`: see Rules; `only`: Policy::finds.
-  explicit ResearchValue(const state::GameState &state, bool fairGoals = false, int only = 0);
+  // Enhancements are found as the state's rules say (BalanceRules::equalGoals); `only`:
+  // Policy::finds.
+  explicit ResearchValue(const state::GameState &state, int only = 0);
   // The better goal's points.
   [[nodiscard]] double points(std::size_t module, std::size_t tries) const;
   [[nodiscard]] double points(std::size_t module, std::size_t tries, const Scale &scale) const;

@@ -331,14 +331,14 @@ const ResearchValue::Finds &finds(std::size_t tries, std::size_t goal) {
 
 } // namespace
 
-ResearchValue::ResearchValue(const state::GameState &state, bool fairGoals, int only)
-    : fairGoals_(fairGoals), only_(only) {
+ResearchValue::ResearchValue(const state::GameState &state, int only)
+    : fairGoals_(state.play.rules.equalGoals), only_(only) {
   auto probe = state;
   probe.stations.clear();
   probe.news.clear();
   probe.players[0].type = model::PlayerType::kHuman;
   // What is found, as levels of equal cost: harder levels and the end of the scale are counted
-  // where the yield is used (Rules).
+  // where the yield is used (levelCost).
   probe.play.rules.levelGrowth = 0;
   probe.play.rules.lastLevel = 0;
   constexpr std::uint16_t kEnhancements = 1000;
@@ -435,7 +435,7 @@ Market::Market(const Board &board, std::size_t player, bool trend)
   probe_.technologies = state.technologies;
   probe_.module_definitions = state.module_definitions;
   probe_.play.rules.wideAdSum = state.play.rules.wideAdSum; // step 7 reads it
-  if (rules_.together != 0) { // what the last quarter end left of the others
+  if (!rules_.seesOthers) { // what the last quarter end left of the others
     for (std::size_t p = 0; p < kPlayers; ++p) {
       if (p == player)
         continue;
@@ -1010,7 +1010,8 @@ ResearchValue::Scale Strategist::scaleLeft(
     const Tries &tries,
     unsigned quartersLeft) const {
   const auto &rules = board.rules();
-  const double end = rules.levelCap > 0 ? rules.levelCap : kLastLevel;
+  const int cap = board.state().play.rules.lastLevel;
+  const double end = cap > 0 ? cap : kLastLevel;
   // With no fixed research phase nobody knows how long the modules will research.
   const double quarters =
       policy_.researchLast < 0 ? 1 : std::min<double>(quartersLeft, policy_.researchLast);
@@ -1022,8 +1023,10 @@ ResearchValue::Scale Strategist::scaleLeft(
       if (m >= kFirstCommerce && m <= kLastCommerce && counts[m] > 0)
         found += quarters * counts[m] * research_->levels(m, t, tries.of(m));
     }
-    const double level = climb(rules, technologyLevel(board.state(), t, player_), found);
-    scale[t] = std::clamp((end - level) / (kNear * end), 0.0, 1.0) / levelCost(rules, level);
+    const double level =
+        climb(board.state(), rules, technologyLevel(board.state(), t, player_), found);
+    scale[t] = std::clamp((end - level) / (kNear * end), 0.0, 1.0) /
+        levelCost(board.state(), rules, level);
   }
   return scale;
 }
@@ -1034,7 +1037,7 @@ void Strategist::leaveFullTechnologies(
     Market::Counts &selling) const {
   const auto &state = board.state();
   const auto tries = triesOf(board);
-  const int cap = board.rules().levelCap;
+  const int cap = state.play.rules.lastLevel;
   ResearchValue::Scale open;
   for (std::size_t t = 0; t < kTechnologies; ++t)
     open[t] = technologyLevel(state, t, player_) < (cap > 0 ? cap : kLastLevel) ? 1 : 0;
@@ -1042,7 +1045,7 @@ void Strategist::leaveFullTechnologies(
     if (research_->points(m, tries.of(m), open) == 0)
       selling[m] = owned[m];
   }
-  if (cap > 0 || board.rules().levelGrowth > 0)
+  if (cap > 0 || state.play.rules.levelGrowth > 0)
     return; // more levels do no harm, or are out of reach
   constexpr double kMargin = 1.15; // against good luck
   for (std::size_t t = 0; t < kTechnologies; ++t) {
@@ -1575,7 +1578,7 @@ void Strategist::act(Board &board, unsigned lastQuarter, model::RandomSource &ch
   const auto &state = board.state();
   const auto &player = state.players[player_];
   if (!research_)
-    research_.emplace(state, board.rules().fairGoals, policy_.finds);
+    research_.emplace(state, policy_.finds);
   if (board.shuttles() && sites_.empty()) {
     if (policy_.borrow)
       borrowAll(board); // for the first shuttles

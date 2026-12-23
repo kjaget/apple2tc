@@ -403,7 +403,7 @@ void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel 
   const auto last = lastQuarterFor(state);
   const auto seen = asPlayed(state);
   auto plan = seen;
-  const auto rules = expert::rulesOf(plan);
+  const expert::Rules rules; // the board keeps a reference
   std::vector<Command> commands;
   // Without BalanceRules::sameTime the ad strengths are an exception: the board takes them as they
   // stand now, with the ads that persons, and computers before this one, bought in this quarter.

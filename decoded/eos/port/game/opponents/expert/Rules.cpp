@@ -5,25 +5,17 @@
 
 namespace eos::game::opponents::expert {
 
-Rules rulesOf(const state::GameState &state) noexcept {
-  const auto &fields = state.play.rules;
-  Rules rules;
-  rules.fairGoals = fields.equalGoals;
-  rules.levelGrowth = fields.levelGrowth / 100.0;
-  rules.levelCap = fields.lastLevel;
-  rules.together = fields.sameTime ? 1 : 2;
-  return rules;
-}
-
-double levelCost(const Rules &rules, double level) noexcept {
-  if (rules.levelGrowth <= 0 || level < rules.levelFree)
+double levelCost(const state::GameState &state, const Rules &rules, double level) noexcept {
+  const double growth = state.play.rules.levelGrowth / 100.0;
+  if (growth <= 0 || level < rules.levelFree)
     return 1;
-  return std::pow(1 + rules.levelGrowth, std::floor((level - rules.levelFree) / 100) + 1);
+  return std::pow(1 + growth, std::floor((level - rules.levelFree) / 100) + 1);
 }
 
-double climb(const Rules &rules, double level, double points) noexcept {
+double
+climb(const state::GameState &state, const Rules &rules, double level, double points) noexcept {
   while (points > 1e-9) {
-    const double cost = levelCost(rules, level);
+    const double cost = levelCost(state, rules, level);
     // To the next letter, or as far as the points reach.
     const double steps = std::min((std::floor(level / 100) + 1) * 100 - level, points / cost);
     level += steps;

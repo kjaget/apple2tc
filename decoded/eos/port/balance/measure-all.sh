@@ -19,7 +19,13 @@ table() { # FILE COMMAND [CHANGE ...]
   python3 balance.py "${options[@]}" "${@:2}" > "$out/$1.txt"
 }
 
-all=(@proposals/rules.txt)
+# The rules of P15 that are fields of the game (BalanceRules), switched off and on.
+off=()
+on=()
+for rule in equal_goals=1 level_growth=10 last_level=2599 fall_chance=5 wide_ad_sum=1 same_time=1; do
+  off+=(--base "game.${rule%=*}=0")
+  on+=("game.$rule")
+done
 calm=() # the alternative to a price floor: smaller swings of the six commodities
 for t in resources forestry agriculture biology pharmaceutics medical; do
   calm+=("technology.$t.spread=110")
@@ -40,11 +46,9 @@ table compare_rebalanced --base rebalanced=0 compare rebalanced=1
 table compare_solar60 --base rebalanced=0 compare module.solar.power=60
 table compare_original compare growth=original
 table compare_calm compare "${calm[@]}"
-table compare_cap compare rule.level_cap=2599
+table compare_cap --base game.last_level=0 compare game.last_level=2599
 table compare_rotate compare rule.rotate=1
-table compare_all compare "${all[@]}"
-table compare_questions compare @proposals/questions.txt
+table compare_rules "${off[@]}" compare "${on[@]}"
 table modules_original modules rebalanced=0
 table modules_solar60 modules rebalanced=0 module.solar.power=60
-table modules_cap modules rule.level_cap=2599
-table modules_all modules "${all[@]}"
+table modules_no_cap modules game.last_level=0

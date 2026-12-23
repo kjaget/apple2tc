@@ -270,11 +270,9 @@ state::GameState newGame(
     }
   };
   apply(true);
-  // The simulated person plans with the state's rules and the rule. keys over them. Without
-  // sameTime it sees what the others do in the quarter.
-  static_cast<Rules &>(experiment) = rulesOf(state);
-  if (!state.play.rules.sameTime)
-    experiment.together = 0;
+  // With sameTime the simulated person plans from the figures of last quarter, as the game's
+  // computers do; without it, it sees the others' moves as a person at the screen does.
+  experiment.seesOthers = !state.play.rules.sameTime;
   apply(false);
   state.stations.clear();
   for (std::size_t p = 0; p < kPlayers; ++p)
@@ -409,7 +407,7 @@ void playComputer(
     return;
   }
   if (tweaks.loans && state.quarter + 2U < lastQuarter) {
-    const Rules rules = rulesOf(state); // the board keeps a reference
+    const Rules rules; // the board keeps a reference
     Board board(state, rules, nullptr);
     const auto room = game::finance::lastQuarter(state, p).loanRoom.ticks();
     (void)board.bank(p, game::finance::BankOperation::kMakeLoan, room);

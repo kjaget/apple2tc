@@ -2,7 +2,8 @@
 // 2026-12-23): the order of the players does not matter. Four people each make random commands on
 // a private copy of the game; the accepted ones are played on two common games, one in the order
 // of players 0-3 and one in 3-0, and both must be the same after Next Quarter. The same for four
-// computers of each level, called in both orders. Shuttles off.
+// computers of each level, called in both orders. All of it with Shuttles off and on; on, the
+// people and the computers that obey the shuttle rule also load flights.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include "../game/Controller.hpp"
+#include "../game/activities/ShuttleSchedule.hpp"
 #include "../game/events/Events.hpp"
 #include "../game/opponents/Opponents.hpp"
 #include "../game/settlement/Settlement.hpp"
@@ -74,7 +76,8 @@ bool translate(Move &move, const GameState &state) {
       move.command);
 }
 
-Command randomCommand(std::mt19937 &random, const GameState &state, std::size_t player) {
+Command
+randomCommand(std::mt19937 &random, const GameState &state, std::size_t player, bool shuttles) {
   const auto below = [&](std::size_t n) { return static_cast<std::size_t>(random() % n); };
   const auto money = [&](std::size_t n) {
     return eos::model::Megacredits::from_ticks_unchecked(static_cast<std::uint32_t>(below(n) + 1));
@@ -102,6 +105,9 @@ Command randomCommand(std::mt19937 &random, const GameState &state, std::size_t 
       cell = used[below(used.size())];
   }
   const auto use = static_cast<construction::UseState>(below(3));
+  // With Shuttles one command more, and often.
+  if (shuttles && !state.vehicles.empty() && below(4) == 0)
+    return LoadShuttle{player, below(state.vehicles.size()), 9 + below(29)};
   switch (below(19)) {
   case 0:
     return NewStation{player, 2, 0, kClasses[below(kClasses.size())]};
@@ -182,9 +188,10 @@ void edit(Controller &controller, unsigned seed) {
 
 using Counts = std::map<std::size_t, unsigned>; // accepted commands by kind (variant index)
 
-void playPeople(unsigned seed, Counts &counts) {
+void playPeople(unsigned seed, bool shuttles, Counts &counts) {
   SetupGame setup;
   setup.rebalanced = true;
+  setup.shuttles = shuttles;
   setup.sponsors = true;
   setup.ads = true;
   setup.seed = static_cast<std::uint16_t>(seed);
@@ -203,7 +210,7 @@ void playPeople(unsigned seed, Counts &counts) {
     for (std::size_t p = 0; p < kPlayers; ++p) {
       auto copy = forward;
       for (unsigned n = 0; n < kAttempts && moves[p].size() < kCommands; ++n) {
-        Move move{randomCommand(random, copy.game().state(), p)};
+        Move move{randomCommand(random, copy.game().state(), p, shuttles)};
         std::visit(
             [&](const auto &command) {
               if constexpr (NamesStation<std::decay_t<decltype(command)>>::value) {
@@ -239,9 +246,11 @@ void playPeople(unsigned seed, Counts &counts) {
   }
 }
 
-void playComputers(unsigned seed, ComputerLevel level) {
+// Returns the loads that the computers made.
+std::size_t playComputers(unsigned seed, ComputerLevel level, bool shuttles) {
   SetupGame setup;
   setup.rebalanced = true;
+  setup.shuttles = shuttles;
   setup.sponsors = true;
   setup.ads = true;
   setup.seed = static_cast<std::uint16_t>(seed);
@@ -268,6 +277,7 @@ void playComputers(unsigned seed, ComputerLevel level) {
       (void)first[p].draw(100);
   }
   auto second = first;
+  std::size_t loads = 0;
   for (unsigned quarter = 0; quarter < kQuarters; ++quarter) {
     for (std::size_t i = 0; i < kPlayers; ++i) {
       const std::size_t q = kPlayers - 1 - i;
@@ -279,6 +289,8 @@ void playComputers(unsigned seed, ComputerLevel level) {
       std::cerr << "computers: seed " << seed << " level " << static_cast<int>(level) << " quarter "
                 << quarter << " differs after the turns\n";
     EOS_REQUIRE(same);
+    for (const auto &flight : forward.vehicles)
+      loads += flight.loads.size();
     // The rest of Next Quarter.
     for (auto *state : {&forward, &backward}) {
       settlement::settleAds(*state);
@@ -286,27 +298,41 @@ void playComputers(unsigned seed, ComputerLevel level) {
       EOS_REQUIRE(
           settlement::SettlementService{}.settleQuarter(*state, scratch, state->random).ok());
       events::quarterEndTopic(*state, state->random);
+      activities::startShuttleQuarter(*state);
     }
     EOS_REQUIRE(bytesOf(forward) == bytesOf(backward));
   }
+  return loads;
 }
 
 } // namespace
 
 int main() {
-  std::array<Counts, kSeeds> counts;
-  eos::checks::inParallel(kSeeds, [&](unsigned seed) { playPeople(seed, counts[seed]); });
-  Counts all;
-  for (const auto &one : counts) {
-    for (const auto &[kind, n] : one)
-      all[kind] += n;
+  for (const bool shuttles : {false, true}) {
+    std::array<Counts, kSeeds> counts;
+    eos::checks::inParallel(
+        kSeeds, [&](unsigned seed) { playPeople(seed, shuttles, counts[seed]); });
+    Counts all;
+    for (const auto &one : counts) {
+      for (const auto &[kind, n] : one)
+        all[kind] += n;
+    }
+    std::cout << "q_same_time: shuttles " << shuttles << ", accepted commands by kind:";
+    for (const auto &[kind, n] : all)
+      std::cout << ' ' << kind << ':' << n;
+    std::cout << '\n';
+    EOS_REQUIRE((all[Command{LoadShuttle{}}.index()] > 0) == shuttles);
+    std::array<std::size_t, 4 * kSeeds> loads{};
+    eos::checks::inParallel(4 * kSeeds, [&](unsigned i) {
+      loads[i] = playComputers(i / 4, static_cast<ComputerLevel>(i % 4), shuttles);
+    });
+    std::size_t made = 0;
+    for (const auto n : loads)
+      made += n;
+    std::cout << "q_same_time: shuttles " << shuttles << ", loads of the computers: " << made
+              << '\n';
+    EOS_REQUIRE((made > 0) == shuttles);
   }
-  std::cout << "q_same_time: accepted commands by kind:";
-  for (const auto &[kind, n] : all)
-    std::cout << ' ' << kind << ':' << n;
-  std::cout << '\n';
-  eos::checks::inParallel(
-      4 * kSeeds, [&](unsigned i) { playComputers(i / 4, static_cast<ComputerLevel>(i % 4)); });
   std::cout << "q_same_time passed\n";
   return 0;
 }

@@ -14,7 +14,7 @@ From this directory:
 python3 balance.py build                             # once, and after changes of the port's rules
 python3 balance.py values                            # what each module costs, earns and finds
 python3 balance.py compare module.solar.power=45     # is the game better with this?
-python3 balance.py compare @proposals/rules.txt      # the same for a list of changes
+python3 balance.py compare @proposals/rules.txt      # the same for a file of changes
 ```
 
 It needs Python 3 and what the port needs to build, without SDL. The build goes to `balance/build`.
@@ -45,7 +45,19 @@ the modules are worth *with* the proposal.
 
 The tool plays the game as New Game offers it, with "Rebalanced" and the own price spread ticked.
 The values that "Rebalanced" changes are in `../state/Rebalanced.cpp`; a `module.` change replaces
-the rebalanced value. `rebalanced=0` measures the original's values.
+the rebalanced value. `rebalanced=0` measures the original's values and rules.
+
+Since P15 these are rules of the game, on with "Rebalanced", and not proposals of the tool: Enhancements
+are found as often as Breakthroughs, technology levels get harder from D on and end at Z 99, upkeep and
+prices also fall, the ad strengths are added without overflow, and all players move at the same time
+(ads and gifts act at the end of the quarter, everybody has the whole cargo space). The tool has no
+model of its own of them: it plays the game's, and the `game.` keys below switch or set them. To
+measure one, compare the rule off with the rule on:
+`balance.py --base game.equal_goals=0 compare game.equal_goals=1`.
+
+With `shuttles=1` in a Rebalanced game the persons play Mars Rescue as the computers do: the mission
+has its own length there (32 quarters on Normal) instead of 16, and they plan to be ready 8 quarters
+before the end (`slack=8`).
 
 `./measure-all.sh OUT_DIR` repeats every table of `FINDINGS.md`, each into a file of its own (10
 minutes, or 45 seconds for a quick look with `--games 0.05` at the end). Two such folders, compared
@@ -101,26 +113,23 @@ mcr. `values` and `eos-balance-sim tables` print today's values.
 | `game.equal_goals=0` (or 1) | the game's own rule fields (`BalanceRules`, `state/State.hpp`), set after what `rebalanced` sets and before the first settlement: Enhancements are found as often as Breakthroughs |
 | `game.level_growth=10`, `game.last_level=2599` | percent that each letter from D on is harder than the one before; the last level (0 = no end) |
 | `game.fall_chance=5`, `game.least_cost=50` | percent chance per quarter that upkeep or price falls, and the least percent of the value at New Game |
-| `game.wide_ad_sum=0` (or 1), `game.same_time=0` (or 1) | the ad strengths of a module's technologies are summed without overflow; all players move at the same time |
+| `game.wide_ad_sum=0` (or 1), `game.same_time=0` (or 1) | the ad strengths of a module's technologies are summed without overflow; all players move at the same time (without it the simulated person sees the others' moves of the quarter) |
 | `shuttles=1` (or 0) | the Shuttles rule; 0 is the default in every mission |
 | `ads=1`, `sponsors=1` (or 0) | the other rules on New Game; default as the mission sets them |
 
-These rules are here to be tried; without them nothing changes. The tool starts from the rules of the
-state (the `game.` keys above) and lays these over them. Where the game's own field of a rule is on,
-the tool's model of it does not run.
+These changes are here to be tried; without them nothing changes. They work with the game's rules on
+or off.
 
 | Key | Meaning |
 | --- | --- |
 | `rule.rotate=1` | another player begins each quarter |
-| `rule.together=1` | all move at the same time: nobody sees the others' moves of the quarter, and all ads are added up before their limits apply (2 = the moves are only hidden) |
-| `rule.level_cap=2599` | the technology scale ends at this level (2599 = Z 99) |
-| `rule.level_growth=0.1`, `rule.level_free=300` | each letter takes 10 % more finds than the one before, beginning with the letter of that level (300 = D 00, the default) |
-| `rule.fair_goals=1` | modules that look for Enhancements make four rolls, each with the chance of a Breakthrough |
-| `rule.price_falls=0.05`, `rule.price_least=0.5` | chance per quarter that upkeep or price of a type falls, and the least part of its first value |
+| `rule.level_free=300` | the level from which the simulated person counts letters as harder (`game.level_growth`) when it plans; the game's settlement begins at D 00 (300) whatever this says |
 | `rule.debt_score=10` | score points lost per 100 mcr of loans at the end |
 | `rule.ad_cost=2`, `rule.ad_cap=128`, `rule.ad_decay=0.1` | factor on the price of ads, highest strength, share of the strength lost per quarter |
-| `rule.ad_sum=65535` | largest sum of the ad strengths of a module's technologies (0 = one byte that overflows, as today) |
 | `rule.life_cap=128`, `rule.tries_cap=2` | highest strength from Life Sciences stations, most Science Labs that help |
+
+The keys `rule.fair_goals`, `rule.level_growth`, `rule.level_cap`, `rule.price_falls`,
+`rule.price_least`, `rule.ad_sum` and `rule.together` are refused: the message names the `game.` key.
 
 ## Scenarios
 
@@ -216,8 +225,8 @@ the turn of the same game with `shuttles=0`. The simulated persons (`expert`, a 
   (namespace `eos::game::opponents::expert`); the tool has no copy of its own. `Strategist.*` asks
   the game's settlement what a module would earn or find and buys what adds most to the score at
   the end. `MissionGoals.cpp`: how it works towards advanced stations. `Layout.*`: how it packs
-  modules on a station. `Board.*`: a player's moves. `Rules.*`: the rule switches it reads (those
-  of the changes above that it plans with).
+  modules on a station. `Board.*`: a player's moves. `Rules.*`: what it plans with that no
+  state says (those of the changes above that it plans with).
 * `Main.cpp`: the program `eos-balance-sim`. `play` reads scenarios from the standard input and
   prints one row per game and player, tab-separated (`G`, with a header); with `trace=1` also one
   per quarter (`Q`), the demand indices (`D`) and the progress towards a goal (`T`). `tables` prints

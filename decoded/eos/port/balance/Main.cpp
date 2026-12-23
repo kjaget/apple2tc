@@ -641,7 +641,7 @@ int tables(std::size_t mission, const std::vector<Change> &changes) {
     std::cout << '\n';
   }
   // Per module and quarter in research with the better goal and no Science Lab.
-  const ResearchValue research(state, rulesOf(state).fairGoals);
+  const ResearchValue research(state);
   for (std::size_t m = kFirstCommerce; m <= kLastCommerce; ++m) {
     double levels = 0;
     for (std::size_t t = 0; t < kTechnologies; ++t)

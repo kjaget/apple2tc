@@ -1,8 +1,10 @@
 # Balance review: where the work stands
 
 For the next session. State of 2026-12-23: the review, the tool and the answers to the questions of
-that day are finished. What the user decided was built as phase P14; the rest is planned as P15.
-`FINDINGS.md` lists all of it at its top; its section 10 says what changed with P14.
+that day are finished. What the user decided was built as phases P14 and P15; P15 runs since
+2026-12-23 and ends with a review for the user. `FINDINGS.md` lists all of it at its top; its section
+10 says what changed with P14. Its numbers for the rules of P15 were made with the tool's own models,
+which are gone.
 
 **P14 has built:** the delivery, building and shuttle rules for people; the "Rebalanced" option
 (values, 16 quarters for Mars Rescue); the floor of the price spread; the Hospital count of Mars
@@ -11,7 +13,12 @@ Rescue; the limit of the technology scale at letter 255; the Expert's code in
 a mission's goal; Experts that plan their shuttle loads; computers that obey the shuttle rule in a
 Rebalanced game; and this tool, which plays all of it.
 
-**P14 is closed. P15 comes next.**
+**P15 has built**, as rules of the game with "Rebalanced" on (`BalanceRules`, `state/State.hpp`):
+equal research goals; the harder technology scale and its end at Z 99; upkeep and prices that can
+fall; ads added without overflow; all players move at the same time (ads and gifts at the end of the
+quarter, everybody's own cargo space, probe numbers per player). Also the difficulty of the mission
+and the display of the ore chain. The tool plays these rules and has no model of them any more; the
+`game.` keys switch them (`README.md`).
 
 **Still open:** the last table at the top of `FINDINGS.md` (unpaid loans in the score, a fifth level
 between Hard and Expert).
@@ -37,7 +44,7 @@ between Hard and Expert).
 | `FINDINGS.md` | The results: "In short", what is decided and open, then the details. Read this first. |
 | `README.md` | How to use the tool: commands, all keys for changes and players |
 | `balance.py`, `*.cpp`, `*.hpp` | The tool. It plays the port's own rules (`eos-port-core`) without a screen. |
-| `proposals/*.txt` | `questions.txt` is in P15, `rules.txt` is not decided. The module values and the floor are in the game (`state/Rebalanced.cpp`) |
+| `proposals/rules.txt` | A change that is not decided (`rule.rotate`). The module values and the floor are in the game (`state/Rebalanced.cpp`) |
 | `scenarios/*.txt` | The games behind single numbers in `FINDINGS.md`; `same.txt` tests a cleanup of the simulator |
 | `measure-all.sh` | Measures every table of `FINDINGS.md` again, 10 minutes |
 | `../../../../docs/plans/2026-12-23-eos-p14-rebalanced-plan.md` | Phase P14: tasks, rules, and at its end the run state |
@@ -53,14 +60,8 @@ python3 balance.py compare rebalanced=0                            # about 8 sec
 ## Next steps, in this order
 
 1. **P14** is done. Its plan's "Run state" section has the record.
-2. **P15** builds the rest of the decisions after it
-   (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`). The working models of its rules are in
-   `Sim.cpp` (`Experiment`):
-   * all move at the same time, with the ads added up before their limits: `rule.together`,
-     `Board::settleAds`. Until this is in the game the experts there do not advertise;
-   * equal research goals: `rule.fair_goals`; harder scale and its end: `rule.level_growth`,
-     `rule.level_cap`; falling prices: `rule.price_falls`; 16-bit ad strengths: `rule.ad_sum`;
-   * a difficulty for the mission, and the display of the ore chain (9.6 and 9.7), have no code yet.
+2. **P15** (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`): its plan's "Run state" section
+   says what is left.
 3. **After each step:** `verify`, and `compare` with what is still a proposal.
 
 ## Good to know
@@ -73,14 +74,16 @@ python3 balance.py compare rebalanced=0                            # about 8 sec
   without `plan`.
 * With `shuttles=1` the simulated person plays the same shuttle turn as the game's Expert
   (`Strategist::loadShuttles`) and reaches the goals of missions 1, 4 and 5; Mars Rescue is out of its
-  reach in 16 quarters.
+  reach in 16 quarters, so a Rebalanced game gives it 32 with Shuttles, and the tool's persons play it
+  so.
 * When a result looks odd, suspect the simulated player before the game. It was the cause five
   times: it valued sales during its research phase, did not know the end of the technology scale,
   hoarded money it could not use, bought the colony's modules 40 quarters too early, and, rebuilt
   from a saved state, built stations a second time. `trace=1` in a scenario shows every quarter.
 * After a change of the simulated player, all tables in `FINDINGS.md` need new numbers:
   `./measure-all.sh OUT_DIR`, then `diff -r` against a run from before.
-* Among equal players the seat decides unless `rule.together=1` or `rule.rotate=1` is set.
+* Among equal players the seat decides where not all move at the same time (`game.same_time=0`),
+  unless `rule.rotate=1` is set.
 
 ## Open questions
 
