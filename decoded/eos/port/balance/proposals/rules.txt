@@ -1,0 +1,5 @@
+# Two rules that the measurements speak for (FINDINGS.md, sections 6.2 and 6.5).
+#   balance.py compare @proposals/rules.txt
+
+rule.rotate=1           # another player begins each quarter: nobody always moves last
+rule.level_cap=2599     # the technology scale ends at Z 99

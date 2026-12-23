@@ -1,0 +1,75 @@
+# Balance review: where the work stands
+
+For the next session. State of 2026-12-23: the review, the tool and the answers to the questions of
+that day are finished. What the user decided is being built as phase P14; the rest waits for
+decisions. `FINDINGS.md` lists both at its top.
+
+## What was asked
+
+1. Review the balance: module costs, support needs, use against size.
+2. Tools that show whether a change of the values moves the balance the right way, without an AI.
+3. Good strategies for computer players; game-breaking ones with plans to fix them.
+4. The New Game checkbox for commodity prices: is the original "bug" a deliberate balance fix?
+5. Would a modern random generator be better than the Apple II one?
+6. Include the win conditions that need advanced stations.
+7. Include the mission goals and hints of the manual (`eos.pdf` in `~/eos/earth-orbit-stations`,
+   printed pages 11-13, PDF pages 12-14).
+8. On 2026-12-23: moves at the same time, Breakthroughs against Enhancements, a harder technology
+   scale, falling prices, 16-bit ad strengths, mission difficulty, what the game tells about the ore
+   chain (`FINDINGS.md`, section 9).
+
+## What there is
+
+| File | What it is |
+| --- | --- |
+| `FINDINGS.md` | The results: "In short", what is decided and open, then the details. Read this first. |
+| `README.md` | How to use the tool: commands, all keys for changes and players |
+| `balance.py`, `*.cpp`, `*.hpp` | The tool. It plays the port's own rules (`eos-port-core`) without a screen. |
+| `proposals/*.txt` | `modules.txt` and `market.txt` are decided, `questions.txt` is open |
+| `scenarios/*.txt` | The games behind single numbers in `FINDINGS.md`; `same.txt` tests a cleanup of the simulator |
+| `measure-all.sh` | Measures every table of `FINDINGS.md` again, 10 minutes |
+| `../../../../docs/plans/2026-12-23-eos-p14-rebalanced-plan.md` | Phase P14: tasks, rules, and at its end the run state |
+
+## To start again
+
+```sh
+cd decoded/eos/port/balance
+python3 balance.py build && build/balance/eos-balance-sim verify   # must say PASS
+python3 balance.py compare @proposals/modules.txt                  # about 8 seconds
+```
+
+## Next steps, in this order
+
+1. **P14** builds the decided rules. The eos-coordinator agent runs it; its section "Run state" says
+   which tasks are merged and what comes next.
+2. **The user decides** the open questions (second table in `FINDINGS.md`). Nothing of them is in
+   P14. The working models of all of them are in `Sim.cpp` (`Experiment`):
+   * all move at the same time, with the ads added up before their limits: `rule.together`,
+     `Board::settleAds`. Until this is in the game the experts there do not advertise;
+   * equal research goals: `rule.fair_goals`; harder scale and its end: `rule.level_growth`,
+     `rule.level_cap`; falling prices: `rule.price_falls`; 16-bit ad strengths: `rule.ad_sum`;
+   * a difficulty for the mission, and the display of the ore chain (9.6 and 9.7), have no code yet.
+3. **After each step:** `verify`, and `compare` with what is still a proposal.
+
+## Good to know
+
+* Only one person at the screen, or several over a network, matters. Hotseat with several people is
+  no aim (decided on 2026-12-23).
+* All tables start from New Game's defaults (own price spread). `--base growth=original` measures
+  from the original rule instead.
+* The best policies are `GOOD` and `GOALS` in `balance.py`. With `rule.shuttles=1` use `research=5`
+  without `plan`.
+* When a result looks odd, suspect the simulated player before the game. It was the cause five
+  times: it valued sales during its research phase, did not know the end of the technology scale,
+  hoarded money it could not use, bought the colony's modules 40 quarters too early, and, rebuilt
+  from a saved state, built stations a second time. `trace=1` in a scenario shows every quarter.
+* After a change of the simulated player, all tables in `FINDINGS.md` need new numbers:
+  `./measure-all.sh OUT_DIR`, then `diff -r` against a run from before.
+* Among equal players the seat decides unless `rule.together=1` or `rule.rotate=1` is set.
+
+## Open questions
+
+* What the original does with a debt that outgrows its 32 bits was not looked up.
+* Not tested: a Life Sciences Cargoliner that hops between Jupiter's moons, advanced cargo modules
+  as life support, people who trade technology levels, scrapping modules (6.6), a limit on the
+  levels a technology gains per quarter (6.4).

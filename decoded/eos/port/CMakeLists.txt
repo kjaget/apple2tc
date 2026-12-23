@@ -127,3 +127,4 @@ if(EOS_BUILD_APP)
 endif()
 
 add_subdirectory(checks)
+add_subdirectory(balance)

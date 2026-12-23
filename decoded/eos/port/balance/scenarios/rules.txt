@@ -1,0 +1,31 @@
+# Rules that looked suspicious (FINDINGS.md 6.2, 6.3 and 6.8).
+#   balance.py play @scenarios/rules.txt
+
+$short = mission=0 quarters=8 games=600
+$middle = mission=2 quarters=16 games=600
+$long = mission=2 quarters=24 games=300
+$good = research=4,plan=0/8
+
+# A Transportation Base on every station, on none, on the second (the good player).
+name=trans.all.16 $middle p0=$good*
+name=trans.none.16 $middle p0=research=4
+name=good.16 $middle p0=$good
+name=trans.all.24 $long p0=research=8,plan=0/8*
+name=good.24 $long p0=research=8,plan=0/8
+
+# 1 point less for each 10 mcr of loans at the end: with loans, and without any.
+name=debt.8 $short set=rule.debt_score:10 p0=research=2
+name=debt.8.noloans $short set=rule.debt_score:10 p0=research=2,borrow=0
+name=debt.16 $middle set=rule.debt_score:10 p0=$good
+name=debt.16.noloans $middle set=rule.debt_score:10 p0=$good,borrow=0
+name=debt.24 $long set=rule.debt_score:10 p0=research=8,plan=0/8
+name=debt.24.noloans $long set=rule.debt_score:10 p0=research=8,plan=0/8,borrow=0
+
+# Four equal players. With ads the last to move wins most; rule.rotate lets another one
+# begin each quarter.
+name=seat.ads $middle ads=1 p0=$good,ads=1 p1=$good,ads=1 p2=$good,ads=1 p3=$good,ads=1
+name=seat.ads.rotate $middle ads=1 set=rule.rotate:1 p0=$good,ads=1 p1=$good,ads=1 p2=$good,ads=1 p3=$good,ads=1
+name=seat.ads.8 $short ads=1 p0=research=2,ads=1 p1=research=2,ads=1 p2=research=2,ads=1 p3=research=2,ads=1
+name=seat.noads $middle p0=$good p1=$good p2=$good p3=$good
+name=seat.noads.rotate $middle set=rule.rotate:1 p0=$good p1=$good p2=$good p3=$good
+name=seat.random $middle p0=$good,random=1 p1=$good,random=1 p2=$good,random=1 p3=$good,random=1

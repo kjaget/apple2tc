@@ -1,0 +1,44 @@
+# The manual's hints played literally (only the modules it names), with a few cheap earners
+# added, and with free choice (FINDINGS.md 7).
+#   balance.py play @scenarios/missions.txt
+# 9 Solar Collector, 10 Energy Platform, 13 Weather Center, 15 Communications, 17 Resource
+# Platform, 21 Pharmaceutic Lab, 22 ShuttlePort, 25 Fabrication Lab, 26 Building Platform
+
+$dock = mission=1 quarters=40 games=300
+$moon = mission=4 quarters=40 games=300
+$mars = mission=3 quarters=14 games=600
+$crew = goal=mission,grow=3,plan=1,margin=1.25,patience=0.95,hospital=1,bias.9=1.3,bias.16=0,bias.18=1.3,bias.20=2,bias.21=1.6
+
+# Dry Dock
+name=dock.hint $dock p0=goal=mission,grow=6,only=26
+name=dock.free $dock p0=goal=mission,grow=6
+
+# Lunar Base
+name=moon.hint $moon p0=goal=mission,grow=6,only=26+25+9+10+22
+name=moon.hint.earners $moon p0=goal=mission,grow=6,only=26+25+9+10+22+13+17+21
+name=moon.free $moon p0=goal=mission,grow=6
+
+# Mars Rescue
+name=mars.hint $mars p0=goal=mission,grow=3,only=21+26+22+15,margin=1.25
+name=mars.hint.earners $mars p0=goal=mission,grow=3,only=21+26+22+15+9+13+17,margin=1.25
+
+# Space Colony with one to four pairs of Ore Mine and Catcher (goal=mission builds four). The
+# stations by class code: 9 Dry Dock, 8 Hospital, 12 Materials Plant, 13 Fabrication Plant,
+# 20 Ore Mine, 11 Catcher, 14 Space Colony; the places: 2.1 and 2.2 Lagrange, 2.3 the Moon
+$colony = mission=5 quarters=100 games=300
+$first = 9+8+12@2.1+13@2.1
+$pair = +20@2.3+11@2.2
+name=colony.1.pair $colony p0=goal=$first$pair+14@2.1,grow=7
+name=colony.2.pairs $colony p0=goal=$first$pair$pair+14@2.1,grow=7
+name=colony.3.pairs $colony p0=goal=$first$pair$pair$pair+14@2.1,grow=7
+name=colony.4.pairs $colony p0=goal=$first$pair$pair$pair$pair+14@2.1,grow=7
+
+# Mars Rescue with other time limits and with more money at the start
+name=mars.14 $mars p0=$crew
+name=mars.15 mission=3 quarters=15 games=600 p0=$crew
+name=mars.16 mission=3 quarters=16 games=600 p0=$crew
+name=mars.17 mission=3 quarters=17 games=600 p0=$crew
+name=mars.18 mission=3 quarters=18 games=600 p0=$crew
+name=mars.20 mission=3 quarters=20 games=600 p0=$crew
+name=mars.cash1500 $mars set=mission.cash:1500 p0=$crew
+name=mars.cash2000 $mars set=mission.cash:2000 p0=$crew

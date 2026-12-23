@@ -72,8 +72,8 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
 ## Directories
 
 * `CMakeLists.txt`: the `eos_port` project; the `eos-port-core`, `eos-frontend`,
-  `eos-imgui`, `eos-imgui-backends` and `eos-modern` targets; `checks/` is added
-  as a subdirectory.
+  `eos-imgui`, `eos-imgui-backends` and `eos-modern` targets; `checks/` and `balance/`
+  are added as subdirectories.
 * `external/imgui/`: Dear ImGui sources and SDL3/OpenGL3 backends, unmodified.
 * `model/`: value types (`Megacredits`, `Rng`, `PlayerType`, record types).
 * `state/`: the game state (`State`) and its save format (`serialization.cpp`).
@@ -96,6 +96,9 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
   `records.hpp`, `assets.hpp`, `startup_assets.hpp`) and `manifest.tsv`,
   checked in. `data/StartupAssets.hpp` wraps `generated/startup_assets.hpp`.
 * `checks/`: the check programs, `run-checks.sh`, the vectors and the flows.
+* `balance/`: not part of the game. A simulator that plays thousands of games on
+  `eos-port-core`, and `balance.py`, which shows what a change of the game's values does to
+  the balance (`balance/README.md`, results in `balance/FINDINGS.md`).
 
 ## Layer rules
 

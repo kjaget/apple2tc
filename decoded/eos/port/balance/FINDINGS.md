@@ -1,0 +1,723 @@
+# Balance review of EOS
+
+December 2026, on the port at `e7ac157`. The numbers come from thousands of simulated games on the
+port's own rules. `README.md` explains the tool. The command that repeats a table stands next to it,
+and the files in `scenarios/` hold the games behind single numbers. The game itself was not changed
+for it. Section 9 answers the questions of 2026-12-23.
+
+Every game starts from what New Game offers, so the checkbox for the own spread is ticked. "Good
+player" is the simulated player of the tool: it asks the game's own rules what each module would
+earn or discover, and buys accordingly. A "point" is a point of the final score. No mission lasts 24
+quarters; that length stands for long games.
+
+## In short
+
+1. **Rules missing in the port break four missions.** Cargo modules can be delivered without their
+   technology and at any place, so the Dry Dock mission is won in the first turn with the 200.0 mcr
+   of the start. And with Shuttles on, modules can still be bought directly, which the original
+   refuses, so Shuttle! plays like a longer Research. This is the one urgent fix. In the original
+   the computers ignore the shuttle rule, and a good player then wins 35 % of the games instead of
+   99 % (section 6.1).
+2. **Two small rules make the computer players two to three times as strong**: take the bank's
+   loans, and sell everything until about the last 30 % of the mission, then research with
+   everything. A good player then still wins 90-94 % of the games, but an average one only 28-29 %
+   instead of 69-93 % (section 3).
+3. **The technology scale has no end, and that narrows long games to a few modules.** The best plan
+   piles up levels far beyond Z 99, mostly with Resource Platforms and Communications. With an end
+   at Z 99 a player needs all technologies and uses 10 to 11 module types instead of 8. No other
+   single change helps variety as much (section 6.5).
+4. **One number forces the opening.** The Solar Collector's +100 power makes it pay for itself in
+   1.3 quarters; everything else takes 1.8 to 3.9. With +60 the other openings cost 3-24 % of the
+   score instead of 16-43 % (section 1).
+5. **Researching early seldom pays**, because the eight modules it unlocks are hardly better than
+   the basic ones. The exception is the Biology Lab in long games. Otherwise the only good plan is
+   to sell with everything and research at the very end (sections 1 and 2).
+6. **The commodity price "bug" was an accident, but a lucky one.** The intended rule lets commodity
+   markets die in long games, because prices have a ceiling and no floor. The best of both is the
+   intended rule plus a floor (section 4).
+7. **Among four good players the last to move wins half of the games**, because they know what the
+   others did this quarter. If all move at the same time, that is gone (sections 6.2 and 9.1).
+8. **A modern random generator would change nothing** you can notice (section 5).
+9. **Of the missions with advanced stations, only Mars Rescue is out of balance**: about 40 % won in
+   time. The manual's hints are good, but the one for Mars, played literally, almost never wins.
+   Space Colony has no hint, and there the plan decides: a good one wins in quarter 31, an obvious
+   one in quarter 58 or never (section 7).
+
+### Decided on 2026-12-23
+
+Phase P14 builds these (`docs/plans/2026-12-23-eos-p14-rebalanced-plan.md`).
+
+| Question | Decision |
+| --- | --- |
+| The missing delivery, building and shuttle rules | Added, without a switch. The original has them. |
+| How to treat deviations from the original | One "Rebalanced" switch on New Game, on by default, so that the original stays playable |
+| Should computers obey the shuttle rule too? | Yes, with "Rebalanced" |
+| Solar Collector from +100 to +60 power, and the rest of `proposals/modules.txt` | Yes, with "Rebalanced" |
+| Time limit of Mars Rescue | 16 instead of 14 quarters, with "Rebalanced" |
+| A floor for commodity prices | Yes, with the checkbox of the own spread |
+| Stronger computer players | Yes: Easy (today's), Normal, Hard or Expert for each computer on New Game (9.8) |
+
+### Still open
+
+| Question | My recommendation |
+| --- | --- |
+| Shall all players move at the same time? | Yes, and add up their ads before the limits apply (9.1). Then nobody needs to begin in turn. |
+| Make Enhancements as good as Breakthroughs? | Yes: four small chances instead of one large one (9.2). |
+| Make high technology levels harder? | Yes: from D on 10 % more finds per letter, and an end at Z 99 (9.3). |
+| Let prices and upkeep fall too? | Yes: as often as they rise, never below half of their start (9.4). |
+| Add the ad strengths in 16 bits? | Yes (9.5). |
+| A difficulty for the mission? | Yes, separate from the level of the computers: more starting money, and for Mars Rescue another limit (9.6). |
+| Show how the ore chain of Space Colony works? | Yes: what each station makes, and which one holds up the rest (9.7). |
+| Count unpaid loans at the end? | Worth a try: 1 point less per 10 mcr (6.3). |
+
+## 1. Modules
+
+`balance.py values`, `modules`, `prices`, `sizes`, `modules @proposals/modules.txt`
+
+A module needs life support, gym and power, so its real price includes the modules that provide
+them. "Pays back" is at demand index 200, near which every game starts. "Without it" is how the
+score of a good player changes when the type does not exist. "First or early" is the change of the
+score when a basic module is the first purchase (8 quarters), or when the technology of a locked one
+(*in italics*) is researched on purpose (16 quarters). The last column is the same with the proposed
+values.
+
+| Module | Price / with support, mcr | Pays back in, quarters | Earns per 10 cells | Points per 100 mcr | Without it, % (8 / 16 / 24 quarters) | First or early, % | Proposed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Solar Collector | 60 / 31 | 1.3 | 104 | 1.4 | -6 / -9 / -12 | 0 | -3 |
+| ShuttlePort | 77 / 116 | 2.0 | 28 | 0.4 | 0 / -44 / -39 | -30 | -17 |
+| Building Platform | 34 / 47 | 2.3 | 35 | 0.9 | 0 / -1 / -3 | -28 | -8 |
+| Computer Lab | 40 / 61 | 2.7 | 33 | 0.7 | -1 / -3 / -4 | -30 | -6 |
+| Space Telescope | 37 / 58 | 3.1 | 28 | 1.3 | 0 / -1 / -3 | -34 | -9 |
+| Pharmaceutic Lab | 32 / 46 | 3.1 | 38 | 1.6 | -22 / -25 / -18 | -16 | -8 |
+| Chemical Lab | 26 / 40 | 3.2 | 33 | 1.8 | 0 / -1 / -3 | -22 | -2 |
+| Resource Platform | 21 / 28 | 3.9 | 24 | 3.8 | -19 / -14 / -20 | -16 | -5 |
+| Weather Center | 17 / 26 | 3.9 | 31 | 2.9 | -22 / -11 / -9 | -16 | -4 |
+| Communications | 36 / 46 | 3.9 | 21 | 3.9 | 0 / -2 / -12 | -43 | -19 |
+| *SpaceTug* (Transport B00) | 23 / 30 | 1.8 | 54 | 1.5 | 0 / 0 / 0 | -28 | -18 |
+| *Energy Platform* (Energy A50) | 30 / 40 | 2.1 | 33 | 1.1 | 0 / 0 / 0 | -7 | -1 |
+| *Deep Space Relay* (Communications A50) | 40 / 53 | 2.2 | 41 | 0.8 | 0 / 0 / 0 | 0 | 0 |
+| *Forestry Lab* (Forestry A50) | 14 / 19 | 2.4 | 46 | 3.9 | 0 / +1 / 0 | -8 | -1 |
+| *Biology Lab* (Sciences A50) | 36 / 50 | 2.4 | 54 | 3.0 | 0 / 0 / -2 | +2 | +4 |
+| *Space Alloys Lab* (Materials B00) | 44 / 65 | 2.6 | 36 | 0.7 | 0 / 0 / 0 | +2 | +5 |
+| *Fabrication Lab* (Construction B00) | 41 / 62 | 3.0 | 30 | 2.2 | 0 / 0 / 0 | -8 | -5 |
+| *Agriculture Lab* (Agriculture A50) | 56 / 86 | 3.1 | 22 | 0.7 | 0 / 0 / 0 | -18 | -8 |
+
+Differences of about ±2 are noise, up to ±6 in the 8 quarter games.
+
+What it says:
+
+* **The Solar Collector is the must-buy.** Its 100 power replaces about 29 mcr of Station Power, so
+  it really costs half its price. Every other module costs 26-56 % more than its price. With 60
+  power instead of 100 the scores fall by 8-10 %, and the other openings become real choices.
+* **Two kinds of modules, and that works.** Expensive ones earn (ShuttlePort, Building Platform,
+  Computer Lab), cheap ones discover (Communications, Resource, Forestry, Weather). Points per mcr
+  differ by a factor of ten, because they depend on how many technologies a module is linked to, and
+  the prices do not. The manual gives this away on page 13: "modules that affect several activities
+  generate more technology points".
+* **What limits a player changes during the game.** Up to quarter 11 a good player spends all it
+  has. Then station cells and the one permit per quarter become the limit: in quarter 13 a quarter
+  of the income stays unused, and from quarter 17 on more than all of it.
+* **So prices are a strong dial in short games and a weaker one in long games** (`prices`). In 8
+  quarters, 20 % more cost takes Communications from 12 to 1 % of all purchases. After 16 quarters
+  the same step moves most modules by a tenth to a quarter, and only the favourites still react
+  strongly: Communications (17 to 5 %), Resource Platform (27 to 16 %), Solar Collector (12 to 8 %).
+* **Size is a dial of its own, above all for the modules that discover** (`sizes`). After 16
+  quarters, Communications on 8 cells instead of 4 would fall from 17 to 4 % of the purchases, and
+  on 2 cells rise to 42 %. The Resource Platform on 4 cells instead of 2 falls from 27 to 6 %. The
+  14 cells of the ShuttlePort hardly matter: on one cell it would rise from 8 to 10 %.
+* **The market size keeps strong modules in check.** Each type sells the output of 18 to 45 modules
+  of all players together, so nobody can live on one type.
+* **ShuttlePort and Pharmaceutic Lab are hard to do without**: the first is the only early way to a
+  second permit per quarter, the second the only early way into two of the six commodity markets.
+* **The locked modules are hardly worth their research.** Over 16 quarters only Biology and Alloys
+  gain, 2 % each. Over 24 quarters they gain 9 and 7 %, the others nothing. The exception is Search
+  For Life, where Biology counts a quarter of the technology points and only the Biology Lab finds
+  it: unlocked from quarter 8 on, it brings a third more (13,300 points instead of 10,100).
+
+**The proposal** (`proposals/modules.txt`, each line with today's value) weakens the Solar
+Collector, makes the weak basic modules cheaper and the favourites slightly dearer, and the locked
+modules earlier and better. Measured with `modules` and `compare`:
+
+* As a fixed opening most basic modules cost 2-9 % (before: 16-34 %), ShuttlePort 17 % and
+  Communications 19 % (before: 30 and 43 %). Each one is the better opening in 19-40 % of the games
+  (before: 10-29 %).
+* Researched early, the locked modules cost at most 8 % or gain up to 5 %. Only the SpaceTug costs
+  18 % (its technology comes from ShuttlePorts, the modules you least want to take out of commerce).
+* Scores fall by 14, 7 and 5 % after 8, 16 and 24 quarters. The number of types in use does not
+  change; that takes the end of the technology scale (section 6.5).
+* Mars Rescue is won in 50 % of the games instead of 42 % (same sample), Lunar Base one quarter
+  earlier.
+
+## 2. What good play looks like
+
+`balance.py strategies`. Scores against three computer players. The last column is the share of wins
+against three good players in 16 quarters, where 25 % is a draw.
+
+| The good player, but ... | 8 quarters | 16 | 24 | Wins against 3 good |
+| --- | ---: | ---: | ---: | ---: |
+| (nothing changed) | 219 | 5,065 | 18,534 | 25 % |
+| no loans | -35 % | -27 % | -14 % | 4 % |
+| no Science Labs | -43 % | -34 % | -22 % | 1 % |
+| no Transportation Base | 0 % | -27 % | -22 % | 32 % |
+| ignores the trend of the demand | -22 % | -14 % | -5 % | 49 % |
+| charges the fair price, not the best one | -2 % | -4 % | -4 % | 14 % |
+| buys random useful modules | -74 % | -74 % | -51 % | 1 % |
+| advertises | -10 % | -3 % | -3 % | 52 % |
+| Life Sciences on every station but the first | -1 % | -41 % | -37 % | 29 % |
+| Science Labs first on every station | -39 % | -57 % | -51 % | 11 % |
+| half of the modules always in research | -90 % | -98 % | -99 % | 0 % |
+| *a computer player* | 32 | 417 | 1,596 | |
+
+The recipe:
+
+1. Solar Collector first, then what earns best at today's demand, following rising commodities.
+2. Take every loan the bank allows (10 %) and invest it: a module returns 25-50 % per quarter. Repay
+   only to open a station, because that needs zero loans.
+3. From 16 quarters on, three ShuttlePorts on the second station: a second permit per quarter.
+4. No research at all until the last 2 of 8 quarters, 4-5 of 16, 7-9 of 24, about 22 of 40. This
+   answers the manual's "The trick is: when?".
+5. Just before that, complete Science Labs (seven modules of the types Energy Platform to Computer
+   Lab on one station). Each gives every module another research try: 1.7, 2.3, 2.7 times the finds
+   with one, two, three of them.
+
+Among good players other things count. Ads win half of the games there although they cost score,
+because they lower the use rate of the rivals. A player who ignores the trend also wins more often,
+probably because the three others crowd the same rising markets.
+
+`balance.py search 8` (or 16, 24) tries a few hundred variations by chance. The best it found were
+2-3 % better in the typical game, all by fine tuning. So no hidden super-strategy among these
+ingredients.
+
+## 3. Computer players
+
+`balance.py computers`
+
+They pick one of eight fixed station plans at random, never borrow, and go into research by a table
+of quarter numbers that knows nothing about the length of the mission. Each improvement below was
+switched on for one of four computers:
+
+| One improved computer among three of today's | 8 quarters | 16 | 24 | Wins (8 / 16 / 24) |
+| --- | ---: | ---: | ---: | ---: |
+| as today | 33 | 441 | 1,675 | 29 / 27 / 25 % |
+| takes every loan | 48 | 584 | 2,182 | 54 / 52 / 54 % |
+| sells, then researches in the last 2 / 5 / 7 quarters | 40 | 926 | 4,790 | 44 / 69 / 91 % |
+| builds the plan with the best return, not a random one | 30 | 432 | 1,733 | 22 / 30 / 34 % |
+| **loans and research at the end** | **61** | **1,274** | **5,633** | **71 / 84 / 95 %** |
+
+| Wins of a player, % (8 / 16 / 24 quarters) | against three of today's | against three improved ones |
+| --- | ---: | ---: |
+| good player | 98 / 99 / 100 | 90 / 94 / 92 |
+| good player without loans | 90 / 95 / 99 | 60 / 75 / 76 |
+| random useful modules, loans, good timing | 69 / 73 / 93 | 28 / 28 / 29 |
+| random useful modules, no loans | 28 / 45 / 77 | 6 / 12 / 17 |
+
+Plan, in the order of gain for effort:
+
+1. **Two rules in `game/opponents/Opponents.cpp`.** At the start of its turn, except in the last
+   three quarters, a computer takes the loan room the bank shows. In `changeStatus`, instead of the
+   odds table, everything sells until the last 2 of 8, 5 of 16, 7 of 24 or 14-16 of 40 quarters
+   (about 30 % of the mission), then everything researches. `playComputer()` in `Sim.cpp` is a
+   working model of both. It has to be an option, because the replay checks compare the computer
+   turns with the original.
+2. **Difficulty levels.** Easy: today's table. Normal: research at the end. Hard: both rules.
+3. **Expert: the simulated good player.** `Strategist` needs only the game's rules and one to two
+   milliseconds per turn. Section 9.8 has the measurements of all four levels.
+4. **Missions with advanced stations.** Computers never build one, so they cannot win Dry Dock, Mars
+   Rescue, Lunar Base or Space Colony. `Missions.cpp` plays all four, so the expert could. A cheap
+   first step is a computer that works towards the Dry Dock only: Building Platforms, then research
+   (section 7).
+
+Letting them choose the station plan with the best return is not worth the work: it brings a few
+more wins in long games and fewer in short ones.
+
+## 4. Commodity prices: the New Game checkbox
+
+`balance.py market growth=original`, `market`, `market @proposals/market.txt`
+
+Your question was whether the "bug" may have been a deliberate balance fix whose news items were
+never updated. I think it was an accident, for three reasons:
+
+* **The news formula needs the intended rule.** The wording is chosen by twice the drawn number
+  divided by the technology's own spread. With the intended rule all five wordings occur. With the
+  original one the six commodities can only ever get the middle one ("steady"), even though their
+  indices move by 12 % in a normal quarter.
+* **The bound is whatever record was read last**, not a chosen value: 20 during the game, but at New
+  Game the spread of the next technology in the list. So Entertainment, a calm market, starts with a
+  commodity's swing, and Medical, a commodity, with a calm one. Nobody would design that.
+* The spreads in the data (250 for commodities, 20 or 50 for the rest) would have been the simple
+  thing to change.
+
+But your instinct about the balance is right, because the accident plays better in long games:
+
+| Six commodities, median index as a multiple of the start | 8 quarters | 16 | 24 | 40 | Normal change per quarter |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| original rule | 1.2-1.3 | 1.1-1.4 | 1.1-1.4 | 1.1-1.3 | 12 % |
+| own spread | 1.0-1.3 | 0.6-0.7 | 0.5 | **0.4** | 23 % |
+| own spread with a floor at index 100 | 1.4-1.5 | 1.3-1.5 | 1.2-1.4 | 1.3-1.4 | 20 % |
+
+The cause is one-sided: above index 1100.8 the game slows a rising technology down, but nothing
+stops a falling one. The larger the swings, the more markets fall and stay down.
+
+**Recommendation:** keep the own spread, so that the news tells the truth, and add a mirror of the
+ceiling: below index 100 a falling technology turns upward again. Commodities then stay alive, still
+swing (after 40 quarters between 0.4 and 5 times the start in 80 % of the games), and following the
+news is a skill. A good player scores 27, 17 and 11 % more than with the original rule after 8, 16
+and 24 quarters. The alternative without a new rule, smaller spreads of about 110, also keeps the
+markets alive but takes the excitement out of the openings: 8 quarter scores fall by half, and Mars
+Rescue is won in 12 % of the games instead of 42 %.
+
+## 5. The random generator
+
+`balance.py random`
+
+* The original generator is sound: it repeats only after 3.5 million draws, and for the draws the
+  rules make it is as even as a modern one. The scores of whole games with each showed no
+  difference.
+* Its weak side is the start: the 65,536 seeds of New Game lead to only about 18,400 different
+  starts. Enough for people, thin for simulations.
+* Recommendation: keep it. The replay checks against the original depend on it. If you ever change
+  it, the useful step is not a better generator but a separate stream per purpose, so that one more
+  draw in one rule does not change the luck of all others. The simulator does this (`StreamRandom`),
+  which is why its comparisons need so few games.
+
+## 6. Game breakers and what to do about them
+
+### 6.1 Rules missing in the port (urgent)
+
+| Missing test | Effect | The original |
+| --- | --- | --- |
+| `Deliver` does not ask for the module's technology (`planDelivery` in `game/commands/Stations.cpp`) | Dry Dock mission won in turn 1: change the first station to Dry Dock, deliver 20 modules for 200.0, Next Quarter. Settlement at the Moon and Hospital at Mars also complete in turn 1. | lists only modules whose technology is reached (`construction.md` R3) |
+| `Deliver` for cash works at any place | no Cargoliner, Propulsion Unit or Dry Dock needed | offers Place Mod only in Low Earth (`stations-advanced.md` S3, S5) |
+| `PlaceModule` works on a station in flight or at another world, `ChangeUse` in flight | building anywhere | no cell can be selected in flight (S8), Place Mod only in Low Earth |
+| `PlaceModule` and `Deliver` sell for cash while Shuttles is on (`checkPlaceModule` in `game/commands/Placement.cpp`) | flights, cargo space and the trade in spare modules have no purpose; Shuttle! is a longer Research | refuses: with Shuttles on and none ready it shows "0 Ready on shuttles" and offers only another module (`$D8AE-$D8E8`, then `$D902`) |
+
+I sent these commands to `game::Controller` and it accepted them; the station panel offers the same
+deliveries, so no trick is needed. What the original does is taken from the notes, except for the
+last row: that one I read in its code, in images `I0039ceb5` and `I00980901`. It settles the open
+rows HA26 and HA27 of `manual-rules.md`, and the manual agrees (pages 12-13: "Schedule modules on
+shuttles at least one turn in advance", sell surplus modules "for outrageous prices").
+
+The simulator plays by the original's delivery rules, so its results do not depend on the first
+three rows. The shuttle rule is an option (`rule.shuttles=1`), off in all other tables.
+
+Three smaller faults:
+
+* **A completed Space Hospital does nothing.** In the original it counts as 24 Hospital modules,
+  half of them in research (`$E30D-$E336` in image `Ic15f17bb`, `construction.md` R7), and the
+  manual says that it "generates research and revenue" (page 12). In the port one brought no income,
+  no finds and no upkeep, because `updateCounts` in `game/commands/Placement.cpp` counts only what
+  stands on station cells. How good a business it would be is not measured.
+* **A game can get stuck.** Debts grow by 10 % per quarter and computers never repay them. When one
+  passes about 390 million mcr, the interest no longer fits, and the port refuses Next Quarter from
+  then on (`accounts` in `game/settlement/Accounts.cpp`). Space Colony with three computers stopped
+  this way in quarter 151 to 167 in all of 8 games. Fix: hold a debt at the largest amount.
+* **Levels beyond Z 99** show as `[ 02`, `\ 15` and so on, later as unreadable characters
+  (`levelText` in `frontend/screens/ActivityPanel.cpp`). At level 19,100 the technology drops below
+  A00 and unlocks nothing (`game/settlement/TechnologyLevels.cpp`). The original counts on to level
+  25,599 (`$EC24-$EC57`). An end at Z 99 cures both (section 6.5).
+
+**What the shuttle rule will do to the game.** The flights bring one person about 14 tons in quarter
+2, 8 in quarter 3 and 23 in quarter 16. A module with its support takes 1.5 to 8 tons (`values`). So
+a good player places about 50 modules in 16 quarters, and pays for them a quarter ahead, while a
+computer builds whatever it can pay, 100 and more. The score falls from about 5,000 to 470 points.
+
+| Shuttle!, wins of one person against three computers | Good player | Good, no loans | Random modules |
+| --- | ---: | ---: | ---: |
+| the port today, without the rule | 99 % | 95 % | 74 % |
+| the rule as in the original: computers ignore it | 35 % | 22 % | 14 % |
+| computers obey it too | 100 % | 98 % | 94 % |
+| computers obey it and are improved as in section 3 | 98 % | 82 % | 55 % |
+| improved computers that ignore it | 7 % | 4 % | 2 % |
+
+More cargo space helps as well: with computers that ignore the rule, 1.5, 2 and 3 times the tons
+give the good player 68, 83 and 92 %. My advice is computers that obey it, because then one rule
+holds for everybody, and the improved computers make a good harder level. With the rule, mass
+decides: Weather Centers and Communications are two thirds of what a good player places besides
+support, the Transportation Base is a waste (stations are never short), and the best time for
+research is the last 5 or 6 quarters. The option can be switched on in every mission, with the same
+effect.
+
+### 6.2 The last to move wins too often
+
+The players move one after another, and the last one knows what the others did this quarter: which
+markets are full, and whom an ad will hurt before the settlement. Four equal good players, 16
+quarters, wins in the order of their moves:
+
+| | First | Second | Third | Last |
+| --- | ---: | ---: | ---: | ---: |
+| without ads | 8 % | 15 % | 25 % | 52 % |
+| all advertise | 5 % | 12 % | 20 % | 64 % |
+| without ads, another player begins each quarter | 25 % | 24 % | 25 % | 26 % |
+| all advertise, another player begins each quarter | 28 % | 21 % | 26 % | 25 % |
+
+In 8 quarters the last one wins 34-38 %. Players who choose their modules at random have no such
+advantage (22-28 % each). **Fix:** `rule.rotate=1`, another player begins each quarter. Better, now
+that several people at one screen are no aim: all move at the same time (9.1).
+
+### 6.3 Debts cost nothing at the end
+
+Loans do not count in the final score, so everybody should owe as much as possible (a good player
+owes 540, 7,100 and 31,100 mcr after 8, 16 and 24 quarters). **Fix:** 1 point less per 10 mcr of
+unpaid loans (`rule.debt_score=10`). A good player who goes on borrowing to the end then loses 24,
+14 and 17 % of its score. Borrowing still beats not borrowing, by 50, 34 and 9 %, so loans stay
+useful without being free.
+
+### 6.4 Everything into research at the end
+
+Switching a module is free and works at once, and research has no diminishing returns, so all
+research is done in the last quarters. The manual teases it, so I would not forbid it. What helps is
+a reason to research earlier: better unlocked modules (section 1) and an end of the scale (6.5) or a
+harder one (9.3). Not tested: a limit on the levels one technology can gain per quarter, as commerce
+has a market size.
+
+### 6.5 The technology scale has no end
+
+A level is a letter and a number, but nothing stops at Z 99 (level 2,599). A good player passes it
+with 3 technologies in 16 quarters, 8 in 24 and 14 of the 16 in 40; its highest level is typically
+5,200, 18,300 and 19,100. So it never needs a second kind of discovery: more of the same always
+counts, and the cheapest discoverers win.
+
+**Fix:** the scale ends at Z 99, and what a technology finds beyond is lost (`rule.level_cap=2599`).
+Section 9.3 compares this with a scale that gets harder.
+
+| | Today | Scale ends at Z 99 | With all proposals |
+| --- | ---: | ---: | ---: |
+| module types in use after 8 / 16 / 24 quarters | 5.9 / 8.2 / 8.2 | 5.9 / 10.4 / 11.3 | 6.1 / 10.3 / 11.5 |
+| money for Resource Platforms and Communications, 16 / 24 quarters | 45 / 47 % | 29 / 15 % | 31 / 17 % |
+| score of a good player, 16 / 24 quarters | 5,175 / 18,641 | 4,114 / 7,521 | 4,081 / 7,694 |
+
+* Chemical Labs, ShuttlePorts and Building Platforms gain the most, and the locked Biology,
+  Fabrication and Agriculture Labs come into use.
+* 8 quarter games and the missions with advanced stations stay as they are.
+* Search For Life changes most. Today technology brings a good player about 13,300 points, and the
+  whole solar system is worth about 4,700. With the cap technology gives at most 2,599, so the
+  search decides the mission that is named after it.
+* The price: in 40 quarters a good player fills the whole scale with 10 quarters of research, so
+  technology no longer separates good players there. The simulated player does not search, so play
+  this mission yourself before you decide.
+
+`proposals/rules.txt` holds this rule and the one of 6.2. `compare` with all three proposals:
+openings cost 2-20 % instead of 16-43 %, the last to move wins 28 % instead of 55 % (16 quarters),
+Mars Rescue is won in 53 % of the games instead of 42 %, and scores fall by 12 % in 8 quarters.
+
+### 6.6 Long games end in debt
+
+`balance.py play @scenarios/scale.txt`, the lines `40.computers` to `100.computers`
+
+In every quarter each module type has a 5 % chance that its upkeep rises by 20-30 %. It never falls,
+the markets do not grow, and a placed module can never be removed. So the upkeep per commerce
+module, with its support, goes from 6 mcr in quarter 8 to 9 in quarter 40 and 16 in quarter 99, and
+sooner or later it passes the income. Of today's computers 41 % are out of money in quarter 40, 64 %
+in quarter 60 and 72 % in quarter 99. What is missing becomes a loan at 10 %, and nothing stops that
+spiral. It matters in Space Colony, where a person may need 60 quarters and more.
+
+**Fix:** prices and upkeep that also fall (9.4). Not tested: letting a player scrap a module.
+
+### 6.7 The advertising overflow
+
+The strengths of a module's technologies are added in one byte. When the sum passes 255 it starts
+again at 0: at a strength of 128 in both technologies of a two-technology module, or 86 in all
+three, the use rate drops from 100 % to 50 %. This is a trap, not an exploit, and hits exactly those
+who invest most (ads, or many Life Sciences stations). **Fix:** add in 16 bits, or stop at 255; both
+play the same (9.5).
+
+### 6.8 Looked suspicious, but fine
+
+* Hospital modules on an ordinary station: 0 to -1 %.
+* The same class on every station is worse than a mixture: Transportation Base -34 and -43 % (16 and
+  24 quarters), Life Sciences and Science Labs as in section 2.
+* Advanced cargo modules as life support (a Space Colony module gives 25 life, 25 gym and 100 power
+  in 2 cells): too much upkeep to matter before money has no use anyway. Calculated, not played.
+* Trading a technology level costs the giver nothing, so two people can split the technologies and
+  swap levels. That is a deal among people, and part of the fun. Computers do not trade, and the
+  simulator does not play it.
+
+## 7. Missions won with advanced stations, and the manual's hints
+
+`balance.py missions`. A good player against three computers:
+
+| Mission | Won | Quarter of the win (10 / 50 / 90 % of games) | What it takes |
+| --- | ---: | ---: | --- |
+| Dry Dock | 99 % | 9 / 11 / 17 | Construction B50; 450 mcr |
+| Mars Rescue (14 quarters) | 41 % | 13 / - / - | Medical, Transport, Construction B50; launch by quarter 10, about 1,300 mcr until then |
+| Lunar Base | 100 % | 14 / 17 / 22 | Fabrication C00, Energy C00, Transport and Construction B50 |
+| Space Colony | 100 % | 27 / 31 / 40 | technologies up to D00, seven kinds of stations, 40 ore |
+
+* **Dry Dock** is a good short mission. The manual's hint (Building Platforms only, sell, put money
+  aside, then all into research) works: played literally it wins in quarter 13, in 87 % of the
+  games; free play in quarter 11. The manual speaks of 200 credits, but the station licence adds
+  250.
+* **Mars Rescue** is too tight. The hint names the right modules, but played literally it wins 0.2 %
+  of the games, because those modules do not earn enough. With Solar Collectors, Weather Centers and
+  Resource Platforms added it is 20 %, with free choice about 40 %. The hint also leaves out that
+  you need a Communications Base to get the points (page 12 suggests it), and that the flight takes
+  4 quarters. The time limit is a clean dial (600 games each):
+
+  | Quarters | 14 | 15 | 16 | 17 | 18 | 20 |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | Won | 39 % | 54 % | 60 % | 68 % | 72 % | 81 % |
+
+  Starting money is another: 1,500 mcr instead of 1,000 gives 45 %, 2,000 gives 61 %. **I suggest 16
+  quarters**, and the two missing facts in the briefing.
+* **Lunar Base** works well. The hint alone wins 74 % of the games within 40 quarters, typically in
+  quarter 24. With a few cheap earners added (Resource, Weather, Pharmaceutic) it nearly always
+  wins, in quarter 17 like free play. Settlement and Dry Dock make exactly the 250 points of the
+  goal, so the Ore Mine and Fuel Depot the manual advertises for extra points never matter: the
+  mission is over first.
+* **Space Colony** needs nearly everything on the list (820 points exist, 800 are needed), although
+  the manual says the colony alone wins. The manual gives no hint, and here one would help. What
+  works:
+  1. Four pairs of Ore Mine and Catcher on one Materials Plant and one Fabrication Plant. The
+     numbers on page 12 point there: a mine and a catcher move one unit of ore per quarter, a plant
+     processes four.
+  2. Open the colony's station as soon as those stations are on their way. It collects ore while it
+     is still empty. Keep one of the 32 station slots free for it.
+  3. Buy the colony's 100 modules last. Their upkeep is 4,400 mcr per quarter, and a player who buys
+     them first pays it for as long as the ore takes.
+
+  Before the simulated player knew this, it won in quarter 62, and in 18 % of the games it never
+  did, ruined by the upkeep or without a free slot.
+
+  | Pairs of Ore Mine and Catcher | 1 | 2 | 3 | 4 |
+  | --- | ---: | ---: | ---: | ---: |
+  | Median quarter of the win | 58 | 39 | 33 | 31 |
+
+* **Research**: the hint is right, and the answer to "when" is the last 2 of the 8 quarters (226
+  points; 169 with 1, 193 with 3, 141 with 4).
+* **Shuttle!**: the hint (bring up more support modules than you need and sell them to directors who
+  misjudged theirs) cannot work in the port today, because everybody can simply buy them. With the
+  rule it makes sense, but only among several people: computers do not trade. What the rule does to
+  the mission is in section 6.1.
+* **Search For Life** is decided by technology points, about 13,300 for a good player. The whole
+  solar system is worth about 4,700 after New Game has shuffled it (42 places; all probes together
+  283 points for 1,680 mcr). The end of the scale (6.5) turns that around.
+
+## 8. How far to trust this
+
+* `eos-balance-sim verify` replays 30 of its games, 36,400 commands, through the game's own command
+  layer and compares the saved states after each quarter: all equal. Three wrong rules planted on
+  purpose were all found.
+* The results describe one kind of good player. It plans well, but it is a program with rules of
+  thumb. What it calls worthless may be worth something to a cleverer player, and its 40 % for Mars
+  Rescue is a lower bound. Space Colony is a warning: with one better idea its win moved from
+  quarter 62 to 31. Trust large differences and directions, not single percents.
+* **All 16 and 24 quarter games are played as if Shuttles were off**, except in section 6.1. They
+  use the data of the Shuttle! mission, but modules are bought directly. They show how the values
+  balance at that length, not how Shuttle! will play once its rule works.
+* The simulated player is less proven with the shuttle rule. It uses a quarter of its cargo for
+  connectors, and it chooses the modules when they arrive, not when it loads them. A person may get
+  more out of the same tons; the best computer that ignores the rule scores about 600 against its
+  470.
+* It does not trade, launch probes or explorers, or aim ads at a rival.
+* Sponsors are on where the mission has them, but the simulated player does not steer for them.
+
+## 9. The questions of 2026-12-23
+
+The new rules are in the simulator, all off by default; `proposals/questions.txt` holds the
+recommended set. The tables of 9.1, 9.2, 9.4, 9.5 and 9.6 come from `balance.py play
+@scenarios/questions.txt`.
+
+### 9.1 If all players move at the same time, is the advantage of the last one gone?
+
+Yes, but it takes two parts: nobody sees the moves of the others before Next Quarter, and the ads of
+all players are added up before their limits apply.
+
+| Four equal good players, wins in the order of their moves, % | One after another | At the same time |
+| --- | ---: | ---: |
+| 8 quarters | 20 / 22 / 26 / 35 | 25 / 26 / 26 / 27 |
+| 8 quarters, all advertise | 21 / 22 / 25 / 35 | 25 / 27 / 26 / 27 |
+| 16 quarters | 8 / 15 / 25 / 52 | 22 / 28 / 29 / 23 |
+| 16 quarters, all advertise | 5 / 12 / 20 / 65 | 23 / 28 / 27 / 24 |
+| 24 quarters | 12 / 17 / 21 / 50 | 24 / 26 / 22 / 28 |
+| 24 quarters, all advertise | 4 / 6 / 14 / 76 | 24 / 29 / 25 / 25 |
+
+* Hiding the moves alone is enough without ads. With ads the last one still wins 54 %. An ad raises
+  the own strength and lowers that of the others at once, and the strengths stop at 0 and at 200, so
+  the order counts: nobody takes away again what the last one adds.
+* The settlement itself favours no seat.
+* **It matters for one person against computers as well.** A computer that moves after the person
+  must not use what the person did this quarter. The Expert plans from the figures of last quarter;
+  the game keeps them already (`module_count_prev`, `research_count_prev`, `charge_last_quarter`).
+* **It fits a game over the network.** Each player works on a private copy of the state at the start
+  of the quarter and sends the commands when done; the host plays them all and settles once. Three
+  things need a rule there, because players share them during the quarter today: the slots of the
+  shuttle flights, trades (an offer that the other one answers next quarter), and the random numbers
+  that the flight schedule draws when a player looks at it.
+
+### 9.2 Breakthroughs or Enhancements?
+
+This had not been looked at. A module in research looks for one or the other, and every module
+starts with Enhancements. The choice is a trap: as soon as a player has a Science Lab, Breakthroughs
+are far better, and never worse.
+
+| Points per module and quarter, by the number of Science Labs | 0 | 1 | 2 | 3 |
+| --- | ---: | ---: | ---: | ---: |
+| Enhancements | 4.40 | 4.76 | 5.08 | 5.38 |
+| Breakthroughs | 4.40 | 7.52 | 10.02 | 12.01 |
+
+| Score of a good player | 8 quarters | 16 | 24 |
+| --- | ---: | ---: | ---: |
+| all modules look for Enhancements | 116 | 1,921 | 7,057 |
+| all modules look for Breakthroughs | 231 | 5,174 | 18,650 |
+| Enhancements with fair chances (below) | 233 | 5,348 | 19,054 |
+
+The cause: each Science Lab gives one more roll for a Breakthrough, at 20 %. For an Enhancement
+there is one roll at 80 %, and no Science Lab adds another.
+
+**Fix:** a module that looks for Enhancements makes four rolls, each with the chance that a
+Breakthrough would have with the same Science Labs (`rule.fair_goals=1`). Both then bring the same
+on average, and the choice becomes a real one: steady progress, or luck. Without a new rule, a hint
+in the game and Breakthroughs as the default would do.
+
+### 9.3 A technology scale that gets harder
+
+`balance.py scale`
+
+Tested as: up to C 99 nothing changes, because the highest level that unlocks something is D 00.
+From D on, each letter takes X % more finds than the one before.
+
+| Score / module types in use | 8 quarters | 16 | 24 | 40 (Search For Life) |
+| --- | ---: | ---: | ---: | ---: |
+| today | 228 / 5.9 | 5,060 / 8.2 | 18,326 / 8.2 | 12,776 / 10.4 |
+| +5 % per letter | 225 / 6.0 | 3,361 / 9.6 | 7,780 / 9.6 | 4,909 / 8.4 |
+| +10 % | 224 / 6.0 | 2,822 / 10.0 | 5,768 / 9.8 | 3,230 / 8.6 |
+| +20 % | 221 / 5.9 | 2,321 / 10.4 | 4,199 / 10.3 | 2,104 / 8.5 |
+| +50 % | 217 / 5.9 | 1,765 / 10.7 | 2,791 / 10.1 | 1,254 / 8.4 |
+| end at Z 99 | 228 / 5.9 | 4,091 / 10.3 | 7,354 / 11.1 | 2,575 / 11.6 |
+| **+10 % and the end** | 224 / 6.0 | 2,824 / 10.1 | 5,703 / 10.0 | 2,437 / 10.0 |
+
+* **It does what you want.** Short games and the missions with advanced stations stay as they are.
+  At +10 % the highest level after 24 quarters falls from 18,200 to 3,030, and more kinds of modules
+  are worth buying. The letter Z then takes 895 finds instead of 100, all levels up to Z 99 9,050
+  instead of 2,600.
+* **Growth alone does not end the odd letters.** At +10 % a good player still passes Z 99 with 3
+  technologies in 24 quarters and with 10 in 40.
+* **The end alone makes the last mission easy.** After 40 quarters a good player has filled the
+  scale with 10 quarters of research. With +10 % it takes 18, so "when?" stays a question.
+* The price: a good choice of modules counts for less. In 16 quarters a good player has 2.3 times
+  the score of one with random modules, instead of 3.5 times (all rules of
+  `proposals/questions.txt`).
+
+**Recommendation:** +10 % per letter from D on, and the end at Z 99.
+
+### 9.4 Prices that can fall too
+
+Each quarter every module type has a chance of 5 % that its upkeep rises by 20-30 %, and one of 5 %
+that its price rises by 10-20 %. Tested: the same chances that a rise is taken back.
+
+| | Today | Falls as often as it rises | ... but never below the start |
+| --- | ---: | ---: | ---: |
+| computers without money after 40 quarters | 41 % | 16 % | 27 % |
+| after 60 quarters | 64 % | 28 % | 42 % |
+| after 99 quarters | 71 % | 19 % | 35 % |
+| score of a good player, 8 / 16 / 24 quarters | | +6 / +8 / +6 % | +1 / +2 / +1 % |
+
+Variety and the missions with advanced stations do not change. A limit at half of the start plays
+like no limit and keeps the prices from looking odd. **Recommendation:** 5 %, never below half
+(`rule.price_falls=0.05`, `rule.price_least=0.5`).
+
+### 9.5 Ad strengths in 16 bits
+
+You are right that nobody meant this. The strengths of a module's technologies can add up to 600 by
+the game's own limits, and they are stored in one byte.
+
+| Wins against three good players, % | One byte | Stops at 255 | 16 bits |
+| --- | ---: | ---: | ---: |
+| advertises, 16 / 24 quarters | 56 / 76 | 61 / 82 | 61 / 83 |
+| advertises and has many Life Sciences stations, 16 / 24 quarters | 34 / 54 | 53 / 77 | 53 / 79 |
+
+16 bits and a stop at 255 are the same within the noise, and either removes the trap. No further
+limit is needed: each strength ends at 200, and the use rate at 250 %. Ads do not become a must
+either: one player without ads among three who advertise wins 61 and 84 %. **Recommendation:** 16
+bits (`rule.ad_sum=65535`), the simpler rule.
+
+### 9.6 Difficulty by starting money and mission length
+
+Both work, but in different missions.
+
+| Mars Rescue won in time, %: good player / random modules | 1,000 mcr (today) | 1,500 | 2,000 |
+| --- | ---: | ---: | ---: |
+| 14 quarters (the original) | 41 / 1 | 46 / 11 | 63 / 29 |
+| 16 quarters (decided) | 62 / 10 | 75 / 36 | 84 / 61 |
+| 18 quarters | 74 / 25 | 83 / 60 | 91 / 76 |
+
+* **Mars Rescue** is the only mission with a goal and a time limit, so it is the only one where the
+  length is a dial. More money helps an average player more than two more quarters do.
+* **Research and Shuttle!** (most points at the end): the same extra money for all changes little.
+  Extra money for the person alone is strong: a player with random modules wins 29 % against three
+  Hard computers, 59 % with 100 mcr more and 85 % with 200 mcr more (16 quarters: 28, 61 and 78 %).
+* **Dry Dock, Lunar Base and Space Colony** have no limit. More money only saves 1 to 4 quarters.
+
+**Recommendation:** a difficulty of the mission, next to the level of each computer. Normal: as
+decided. Easy: twice the starting money for people, and 18 quarters for Mars Rescue. Hard: the
+original's 14 quarters.
+
+### 9.7 What the game tells about the ore chain of Space Colony
+
+What it shows today:
+
+| Place | Text |
+| --- | --- |
+| Station panel | "Delivered: Ore Mine 3 of 5", "Ore: 12", "Fuel: 4" |
+| Below the picture of the station | "Space Colony 37 of 100, ore 12 of 40" |
+| Encyclopedia, modules | where the station is built ("This station is built at Lagrange 2") |
+| Encyclopedia, classes of stations | name and number, but "Class Library --": the texts were not ported |
+| Briefing | "Use Cargoliners to build Mining Settlements, Catchers, Materials Plants and Fabrication Plants that deliver lunar ore to the colony." |
+
+What it tells nowhere:
+
+* how much each station does per quarter: a mine digs 1 unit, a catcher moves 1, each plant takes up
+  to 4;
+* what "Ore: 12" means: at a mine, a catcher or a plant the units of the last quarter, at the colony
+  the total so far;
+* that the stations work together by planet, not by which one you would connect;
+* which station holds up the others;
+* that the colony collects ore while it is still empty, and that it needs 40 units to open.
+
+The first and the last cost a player the most: with one pair of mine and catcher the mission takes
+58 quarters, with four 31 (section 7). **Recommendation:** a line of production on each of these
+stations, a summary of the chain with its bottleneck, and the class texts from the manual's
+appendices B and C.
+
+### 9.8 The four levels of computer players
+
+`balance.py levels`, `habits` and `race`, each with `@proposals/modules.txt @proposals/market.txt`
+
+Easy plays as today. Normal sells with everything until the last 2 of 8, 5 of 16 or 14 of 40
+quarters and then researches with everything. Hard also takes every loan until three quarters before
+the end. The Expert is the simulated good player with one or two habits drawn at New Game, so that
+it is not the same opponent every time.
+
+| Wins of a person against three computers, % (8 / 16 / 40 quarters) | Easy | Normal | Hard | Expert |
+| --- | ---: | ---: | ---: | ---: |
+| good player | 95 / 100 / 100 | 94 / 96 / 100 | 81 / 93 / 97 | 35 / 24 / 17 |
+| good player without loans | 76 / 94 / 100 | 70 / 85 / 97 | 44 / 74 / 97 | 6 / 2 / 3 |
+| random useful modules | 61 / 76 / 100 | 52 / 47 / 93 | 24 / 26 / 87 | 4 / 1 / 0 |
+| random useful modules, no loans | 32 / 56 / 97 | 22 / 22 / 77 | 6 / 13 / 77 | 1 / 0 / 0 |
+
+* **The step from Hard to Expert is large.** Three Experts are for players who know the game. One
+  Expert among easier computers is the better first choice, so the level belongs to each computer.
+* **An Expert needs no memory.** Rebuilt each quarter from the saved game and three saved numbers,
+  it plays as well as without a break.
+* **Habits instead of switches.** You suggested one or two switches at random. Weak ones would make
+  the Expert easy to beat, so I kept twelve that win 20 % or more against three Experts without one:
+  it ignores the trend, researches a quarter earlier or later, builds Life Sciences on its second
+  station or no planned station at all, prefers Resource Platforms, ShuttlePorts or Communications,
+  and so on. Most even win more often, because the three others all crowd the same markets.
+* **"When?" has no fixed answer among good players.** In 8 quarters it is the last 2. In longer
+  games whoever sells one or two quarters longer than three equal others has the markets alone and
+  usually wins, until only about 3 of 16 or 4 of 24 quarters are left for research.
+* **Of the computers only the Expert can win a mission with advanced stations:** Dry Dock 100 %,
+  Mars Rescue 77 % (16 quarters), Lunar Base 98 %, Space Colony 88 % of the games.
+
+### 9.9 All together
+
+`balance.py compare @proposals/modules.txt @proposals/market.txt`, and the same two as `--base` with
+`compare @proposals/questions.txt`
+
+| | Now | Decided | Decided and open |
+| --- | ---: | ---: | ---: |
+| score of a good player, 8 / 16 / 24 quarters | 228 / 5,175 / 18,641 | 200 / 5,026 / 18,729 | 212 / 3,079 / 6,228 |
+| module types in use | 5.9 / 8.2 / 8.2 | 6.1 / 8.0 / 8.3 | 6.3 / 10.4 / 10.9 |
+| Mars Rescue won in 14 quarters | 42 % | 53 % | 56 % |
+| Lunar Base, quarter of the win (mean) | 17.7 | 16.2 | 15.7 |

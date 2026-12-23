@@ -1,0 +1,14 @@
+# Games of every kind. A change of the simulator that should not change its results (a cleanup, a
+# new rule that is off) must give the same checksum before and after:
+#   build/balance/eos-balance-sim play 30 < scenarios/same.txt | md5sum
+# It does not depend on the number of threads. A change of the port's rules or of the simulated
+# player gives another one: then `verify` is the test, and this line gets the new value.
+# md5sum: e7e89a3a18405b1f4e57586f4efc9580
+name=a mission=0 games=60 p0=research=2
+name=b mission=2 games=60 quarters=16 p0=research=4,plan=0/8 ads=1
+name=c mission=2 games=40 quarters=24 p0=research=8,plan=0/8,ads=1 ads=1
+name=d mission=3 games=40 p0=goal=mission,grow=3,plan=1,margin=1.25
+name=e mission=5 games=6 quarters=100 p0=goal=mission,grow=7
+name=f mission=2 games=40 quarters=16 set=rule.shuttles:1 p0=research=5 p1=computer+shuttles+loans+last=5
+name=g mission=2 games=40 quarters=16 set=rule.level_cap:2599 set=rule.rotate:1 p0=research=4,plan=0/8 p1=research=4 p2=research=4,ads=1 ads=1
+name=h mission=6 games=10 quarters=40 p0=research=22,plan=0/8,unlock=20,from=8 set=rule.market_floor:100 set=rule.debt_score:10

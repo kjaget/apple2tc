@@ -1,0 +1,190 @@
+# Balance tools
+
+`balance.py` plays thousands of games of EOS with simulated players, on the port's own rules, and
+prints what each module, strategy and computer player is worth. To try a change, name it on the
+command line: no game file is edited, and the tables show whether it helps.
+
+`FINDINGS.md` is the review made with it. `RESUME.md` says where the work stands.
+
+## Quick start
+
+From this directory:
+
+```sh
+python3 balance.py build                             # once, and after changes of the port's rules
+python3 balance.py values                            # what each module costs, earns and finds
+python3 balance.py compare module.solar.power=60     # is the game better with this?
+python3 balance.py compare @proposals/modules.txt    # the same for a list of changes
+```
+
+It needs Python 3 and what the port needs to build, without SDL. The build goes to `balance/build`.
+
+## Commands
+
+| Command | What it answers | Time (30 threads) |
+| --- | --- | ---: |
+| `values [--mission N]` | What does a module cost with the support it needs, what does it earn, how much does it find: per money, per cell, per ton of cargo? From the tables, no game is played. | at once |
+| `compare CHANGE ...` | Does the change help? The standard measurements without and with it. | 8 s |
+| `modules` | What is each type worth to a good player: its share of the money, the score without it, with it as the first purchase, and with its technology researched early | 40 s |
+| `prices` | At which price does a type start to be bought, and stop? | 30 s |
+| `sizes` | The same for the station cells it covers | 20 s |
+| `strategies` | How good are the known strategies, against computers and against good players? | 25 s |
+| `computers` | How much do improvements of the computer players bring? | 7 s |
+| `levels` | How often does a person win against three Easy, Normal, Hard or Expert computers? | 12 s |
+| `habits` | How strong is an expert with each habit, and does it still reach the goals? | 24 s |
+| `race` | When to start researching, depending on when the others do | 14 s |
+| `scale` | What does a technology scale do that gets harder, or ends? | 19 s |
+| `missions` | How often and when are the missions with advanced stations won? | 2 s |
+| `market` | How do the demand indices move over 40 quarters? | 1 s |
+| `random` | Does the original random generator play differently from a modern one? | 5 s |
+| `search 8` (`16`, `24`, or mission `1`, `3`, `4`, `5`) | Is there a stronger policy? Tries variations by chance. | 1-3 min |
+| `play "SCENARIO"`, `play @FILE` | Any games you describe, see below | |
+
+Every command except `play` takes changes: `balance.py modules @proposals/modules.txt` shows what
+the modules are worth *with* the proposal.
+
+`./measure-all.sh OUT_DIR` repeats every table of `FINDINGS.md`, each into a file of its own (10
+minutes, or 45 seconds for a quick look with `--games 0.05` at the end). Two such folders, compared
+with `diff -r`, show what a change did.
+
+Options go before the command:
+
+* `--games 0.2` for a quick look, `--games 4` for half the noise; `--seed 2` for other luck.
+* `--base CHANGE` (may repeat): a change that everything starts from, also the "now" of `compare`.
+  Example: `--base growth=original compare module.solar.power=60`.
+* `--threads N`, `--sim PATH` (or the variable `EOS_BALANCE_SIM`).
+
+## Reading `compare`
+
+Both sides play the same games with the same luck, so small differences show. "Within the noise"
+means that no effect is proven; try `--games 4`.
+
+| Line | Better is |
+| --- | --- |
+| score of a good player | neither. It only shows how rich the game has become. |
+| worth of choosing modules well: the good player's score divided by that of a player who buys random useful modules | higher: decisions matter |
+| module types in use | higher: more real choices |
+| the five most bought types | no type far ahead of the others |
+| share of the winner among four good players (0.25 = all equal) | near 0.3: a lead can be caught |
+| wins of the last to move | 25 % |
+| missions: share of games won in time, and in which quarter | as hard as you want the mission |
+
+For a module you change, also look at its row in `modules`. "Bought first" and "researched early"
+near 0 mean that it is as good as the player's own choice; far below 0, nobody should do it.
+
+## Changes
+
+`KEY=VALUE`, or `@FILE` with one per line and `#` for comments. A name is written with letters and
+digits only (`spacealloyslab`), or its beginning when only one name fits, or its number. Money is in
+mcr. `values` and `eos-balance-sim tables` print today's values.
+
+| Key | Meaning |
+| --- | --- |
+| `module.NAME.cost`, `.op`, `.charge` | price, upkeep per quarter, base charge |
+| `module.NAME.life`, `.gym`, `.power` | support; negative = it needs that much |
+| `module.NAME.shape=OTHER` | covers the same cells as module OTHER (1 `weathercenter`, 2 `chemicallab`, 4 `computerlab`, 8 `agriculturelab`, 14 `shuttleport`) |
+| `module.NAME.need` | level its technology must reach: 0 = A00, 150 = B50 |
+| `module.NAME.mass` | tons on a shuttle |
+| `technology.NAME.market` | size of the market: how many customers it has |
+| `technology.NAME.price` | how strongly a high charge drives customers away |
+| `technology.NAME.spread` | how far the demand can move in a quarter |
+| `technology.NAME.weight` | score points per 100 levels |
+| `technology.NAME.demand` | demand index at the start (200 = normal) |
+| `mission.cash`, `.quarters`, `.goal` | money at the start, time limit, mission points to win |
+| `growth=own`, `growth=original` | the checkbox on New Game; `own` is the default |
+| `ads=1`, `sponsors=1` (or 0) | the other rules on New Game; default as the mission sets them |
+
+These rules do not exist in the game. They are here to be tried; without them nothing changes.
+
+| Key | Meaning |
+| --- | --- |
+| `rule.shuttles=1` | the original's Shuttles rule: a player places only what a shuttle brought (2 = twice the cargo space) |
+| `rule.rotate=1` | another player begins each quarter |
+| `rule.together=1` | all move at the same time: nobody sees the others' moves of the quarter, and all ads are added up before their limits apply (2 = the moves are only hidden) |
+| `rule.level_cap=2599` | the technology scale ends at this level (2599 = Z 99) |
+| `rule.level_growth=0.1`, `rule.level_free=300` | each letter takes 10 % more finds than the one before, beginning with the letter of that level (300 = D 00, the default) |
+| `rule.fair_goals=1` | modules that look for Enhancements make four rolls, each with the chance of a Breakthrough |
+| `rule.price_falls=0.05`, `rule.price_least=0.5` | chance per quarter that upkeep or price of a type falls, and the least part of its first value |
+| `rule.market_floor=100` | below this index a falling technology turns upward again |
+| `rule.debt_score=10` | score points lost per 100 mcr of loans at the end |
+| `rule.ad_cost=2`, `rule.ad_cap=128`, `rule.ad_decay=0.1` | factor on the price of ads, highest strength, share of the strength lost per quarter |
+| `rule.ad_sum=65535` | largest sum of the ad strengths of a module's technologies (0 = one byte that overflows, as today) |
+| `rule.life_cap=128`, `rule.tries_cap=2` | highest strength from Life Sciences stations, most Science Labs that help |
+
+## Scenarios
+
+`play` takes `key=value` words, or `@FILE` with one scenario per line. In a file, the line `$NAME =
+TEXT` makes `$NAME` stand for the text in the lines below it. The files in `scenarios/` hold the
+games behind the single numbers in `FINDINGS.md`.
+
+```sh
+python3 balance.py play "mission=2 quarters=16 games=200 p0=research=4,plan=0/8"
+python3 balance.py play @scenarios/shuttles.txt
+```
+
+The words are `mission` (0 Research, 1 Dry Dock, 2 Shuttle!, 3 Mars Rescue, 4 Lunar Base, 5 Space
+Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `ads`, `sponsors`,
+`set=KEY:VALUE` for every other change, and the players `p0` to `p3`. A player is
+
+* `computer` (the default of `p1` to `p3`), or an improved one: `computer+loans+last=5` takes every
+  loan and researches only in the last 5 quarters; `+plan` picks the station plan with the best
+  return; `+shuttles` obeys `rule.shuttles`;
+* `expert`: the best known play for the mission and its length, with one or two habits drawn by
+  chance. `expert+` has none, `expert+3+7` has these two (the names are `HABITS` in `balance.py`);
+* `empty`, `passive` (does nothing), or `investor` (the simulated player as it is);
+* a policy of the simulated player: `key=value,key=value`.
+
+| Policy key | Meaning (default) |
+| --- | --- |
+| `research=N` | sells with everything, then researches with everything in the last N quarters (decides by value) |
+| `plan=0/8` | what to complete first on the 1st, 2nd, ... station: 0 nothing, 1 Science Lab, 2 Communications Base, 4 Life Sciences, 8 Transportation Base, 16 Construction Base, or a sum. A `*` at the end repeats the last one. |
+| `open=9+17` | modules to buy first, by number |
+| `unlock=20,from=4` | researches the technology of module 20 early, from quarter 4 on |
+| `ban=22`, `only=26+25`, `bias.17=1.3` | never buys it, buys nothing else, values it 1.3 times |
+| `borrow=0`, `bank=0`, `labs=0`, `ads=1`, `hospital=1` | no loans, no savings account, no Science Labs for the research, advertises, uses Hospital modules |
+| `pricing=fair`, `trend=0` | takes the fair charge, ignores the trend of the demand |
+| `random=1` | buys a random useful module |
+| `finds=1`, `finds=2` | all research looks for Enhancements, or for Breakthroughs (the better one) |
+| `cash=100` | begins with so many mcr more |
+| `forget=1` | is built again from the state each quarter, with three numbers kept (2 = with none) |
+| `share=0.5` | at least this share of the modules is always in research |
+| `goal=mission` | works towards the stations that win the mission, or those you list by class code and place: `goal=9+20@2.3` is a Dry Dock and an Ore Mine at the Moon. With it: `grow=6` quarters of growth first, `margin=1.25` times the levels it needs, `horizon`, `slack` |
+| `stations=5`, `space=1`, `patience=1` | most stations, weight of cells against money, trust in future income |
+
+In the table that `play` prints, `wins` is the share of games that the player won, `broke` how often
+it ended without money, `goal` how often it reached the mission's goal, and `quarter` when (median).
+
+The best known policy for each length is `GOOD` and `GOALS` at the top of `balance.py`. If `search`
+finds a better one, put it there.
+
+## When the game's rules change
+
+```sh
+python3 balance.py build && build/balance/eos-balance-sim verify
+```
+
+`verify` plays 30 games in the simulator and sends every move to the game's own `Controller`. After
+each quarter both must have the same saved state. If it prints FAIL, the simulator (`Sim.cpp`) no
+longer plays the port's rules and its results mean nothing until it is corrected.
+
+After a change of the simulator that should change no result, `scenarios/same.txt` is the sharper
+test: its games must give the same checksum as before. The file says how.
+
+The simulator keeps to the original's rules for delivering and placing, which the port does not
+check today (`FINDINGS.md` 6.1). Adding the first three to the port changes nothing here. With the
+shuttle rule in the port, `verify` will fail in its Shuttle! game until the simulated player plays
+by the rule there too.
+
+## Files
+
+* `balance.py`: the commands and all statistics.
+* `Sim.*`: a game without a screen: New Game, Next Quarter, a player's moves, the changes above.
+* `Strategist.*`: the simulated player. It asks the game's settlement what a module would earn or
+  find and buys what adds most to the score at the end. `Missions.cpp`: how it works towards
+  advanced stations. `Layout.*`: how it packs modules on a station.
+* `Main.cpp`: the program `eos-balance-sim`. `play` reads scenarios from the standard input and
+  prints one row per game and player, tab-separated (`G`, with a header); with `trace=1` also one
+  per quarter (`Q`), the demand indices (`D`) and the progress towards a goal (`T`). `tables` prints
+  the game's tables, `verify` is described above.
+* `proposals/`: changes worth trying. `scenarios/`: games for `play`. `measure-all.sh`: every table
+  of `FINDINGS.md`.

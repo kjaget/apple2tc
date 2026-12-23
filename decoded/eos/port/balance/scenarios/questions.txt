@@ -1,0 +1,106 @@
+# The games behind FINDINGS.md, section 9. The rest of that section comes from `balance.py scale`,
+# `levels`, `race` and `habits`.
+#   balance.py play @scenarios/questions.txt
+
+$short = mission=0 quarters=8
+$middle = mission=2 quarters=16
+$long = mission=2 quarters=24
+$g8 = research=2
+$g16 = research=4,plan=0/8
+$g24 = research=8,plan=0/8
+$together = set=rule.together:1
+
+# 9.1 Four equal good players who move one after another, and all at the same time.
+name=seat.8 $short games=1200 p0=$g8 p1=$g8 p2=$g8 p3=$g8
+name=seat.8.together $short games=1200 $together p0=$g8 p1=$g8 p2=$g8 p3=$g8
+name=seat.8.ads $short games=1200 ads=1 p0=$g8,ads=1 p1=$g8,ads=1 p2=$g8,ads=1 p3=$g8,ads=1
+name=seat.8.ads.together $short games=1200 ads=1 $together p0=$g8,ads=1 p1=$g8,ads=1 p2=$g8,ads=1 p3=$g8,ads=1
+name=seat.16 $middle games=600 p0=$g16 p1=$g16 p2=$g16 p3=$g16
+name=seat.16.together $middle games=600 $together p0=$g16 p1=$g16 p2=$g16 p3=$g16
+name=seat.16.ads $middle games=600 ads=1 p0=$g16,ads=1 p1=$g16,ads=1 p2=$g16,ads=1 p3=$g16,ads=1
+name=seat.16.ads.hidden $middle games=600 ads=1 set=rule.together:2 p0=$g16,ads=1 p1=$g16,ads=1 p2=$g16,ads=1 p3=$g16,ads=1
+name=seat.16.ads.together $middle games=600 ads=1 $together p0=$g16,ads=1 p1=$g16,ads=1 p2=$g16,ads=1 p3=$g16,ads=1
+name=seat.24 $long games=300 p0=$g24 p1=$g24 p2=$g24 p3=$g24
+name=seat.24.together $long games=300 $together p0=$g24 p1=$g24 p2=$g24 p3=$g24
+name=seat.24.ads $long games=300 ads=1 p0=$g24,ads=1 p1=$g24,ads=1 p2=$g24,ads=1 p3=$g24,ads=1
+name=seat.24.ads.together $long games=300 ads=1 $together p0=$g24,ads=1 p1=$g24,ads=1 p2=$g24,ads=1 p3=$g24,ads=1
+
+# 9.2 All modules look for Enhancements, or all for Breakthroughs; the same with fair chances.
+$fair = set=rule.fair_goals:1
+name=finds.8.best $short games=900 p0=$g8
+name=finds.8.enhancements $short games=900 p0=$g8,finds=1
+name=finds.8.breakthroughs $short games=900 p0=$g8,finds=2
+name=finds.8.fair $short games=900 $fair p0=$g8,finds=1
+name=finds.16.enhancements $middle games=400 p0=$g16,finds=1
+name=finds.16.breakthroughs $middle games=400 p0=$g16,finds=2
+name=finds.16.fair $middle games=400 $fair p0=$g16,finds=1
+name=finds.24.enhancements $long games=200 p0=$g24,finds=1
+name=finds.24.breakthroughs $long games=200 p0=$g24,finds=2
+name=finds.24.fair $long games=200 $fair p0=$g24,finds=1
+
+# 9.4 Prices and upkeep that also fall: the computers in long games ("broke"), a good player.
+$falls = set=rule.price_falls:0.05
+$least = set=rule.price_least:1
+$old = mission=6 p0=computer
+name=price.8.falls $short games=600 $falls p0=$g8
+name=price.8.falls.least $short games=600 $falls $least p0=$g8
+name=price.16.falls $middle games=300 $falls p0=$g16
+name=price.16.falls.least $middle games=300 $falls $least p0=$g16
+name=price.24.falls $long games=120 $falls p0=$g24
+name=price.24.falls.least $long games=120 $falls $least p0=$g24
+name=price.40 $old quarters=40 games=60
+name=price.40.falls $old quarters=40 games=60 $falls
+name=price.40.falls.least $old quarters=40 games=60 $falls $least
+name=price.60 $old quarters=60 games=60
+name=price.60.falls $old quarters=60 games=60 $falls
+name=price.60.falls.least $old quarters=60 games=60 $falls $least
+name=price.99 $old quarters=99 games=40
+name=price.99.falls $old quarters=99 games=40 $falls
+name=price.99.falls.least $old quarters=99 games=40 $falls $least
+
+# 9.5 The sum of the ad strengths: one byte as today, 255 at most, 16 bits. One player who
+# advertises, also with many Life Sciences stations, against three good ones who do not; and one
+# who does not against three who do.
+$three16 = $together ads=1 games=200 p1=$g16 p2=$g16 p3=$g16
+$three24 = $together ads=1 games=100 p1=$g24 p2=$g24 p3=$g24
+name=ad.16.byte $middle $three16 p0=$g16,ads=1
+name=ad.16.cap $middle $three16 set=rule.ad_sum:255 p0=$g16,ads=1
+name=ad.16.wide $middle $three16 set=rule.ad_sum:65535 p0=$g16,ads=1
+name=ad.16.byte.life $middle $three16 p0=research=4,plan=0/4*,ads=1
+name=ad.16.cap.life $middle $three16 set=rule.ad_sum:255 p0=research=4,plan=0/4*,ads=1
+name=ad.16.wide.life $middle $three16 set=rule.ad_sum:65535 p0=research=4,plan=0/4*,ads=1
+name=ad.16.wide.without $middle games=200 ads=1 $together set=rule.ad_sum:65535 p0=$g16 p1=$g16,ads=1 p2=$g16,ads=1 p3=$g16,ads=1
+name=ad.24.byte $long $three24 p0=$g24,ads=1
+name=ad.24.cap $long $three24 set=rule.ad_sum:255 p0=$g24,ads=1
+name=ad.24.wide $long $three24 set=rule.ad_sum:65535 p0=$g24,ads=1
+name=ad.24.byte.life $long $three24 p0=research=8,plan=0/4*,ads=1
+name=ad.24.cap.life $long $three24 set=rule.ad_sum:255 p0=research=8,plan=0/4*,ads=1
+name=ad.24.wide.life $long $three24 set=rule.ad_sum:65535 p0=research=8,plan=0/4*,ads=1
+name=ad.24.wide.without $long games=100 ads=1 $together set=rule.ad_sum:65535 p0=$g24 p1=$g24,ads=1 p2=$g24,ads=1 p3=$g24,ads=1
+
+# 9.6 Difficulty: Mars Rescue with other limits and starting money, for a good player and for one
+# with random modules; and extra money (mcr) for one player of a score mission.
+$crew = goal=mission,grow=3,plan=1,margin=1.25,patience=0.95,hospital=1,bias.9=1.3,bias.16=0,bias.18=1.3,bias.20=2,bias.21=1.6
+$mars = mission=3 games=300
+name=mars.14.1000 $mars quarters=14 p0=$crew
+name=mars.14.2000 $mars quarters=14 set=mission.cash:2000 p0=$crew
+name=mars.16.1000 $mars quarters=16 p0=$crew
+name=mars.16.1500 $mars quarters=16 set=mission.cash:1500 p0=$crew
+name=mars.16.2000 $mars quarters=16 set=mission.cash:2000 p0=$crew
+name=mars.18.1000 $mars quarters=18 p0=$crew
+name=mars.18.2000 $mars quarters=18 set=mission.cash:2000 p0=$crew
+name=mars.14.1000.random $mars quarters=14 p0=$crew,random=1
+name=mars.14.2000.random $mars quarters=14 set=mission.cash:2000 p0=$crew,random=1
+name=mars.16.1000.random $mars quarters=16 p0=$crew,random=1
+name=mars.16.1500.random $mars quarters=16 set=mission.cash:1500 p0=$crew,random=1
+name=mars.16.2000.random $mars quarters=16 set=mission.cash:2000 p0=$crew,random=1
+name=mars.18.1000.random $mars quarters=18 p0=$crew,random=1
+name=mars.18.2000.random $mars quarters=18 set=mission.cash:2000 p0=$crew,random=1
+$hard8 = p1=computer+loans+last=2 p2=computer+loans+last=2 p3=computer+loans+last=2
+$hard16 = p1=computer+loans+last=5 p2=computer+loans+last=5 p3=computer+loans+last=5
+name=cash.8.0 $short games=400 $hard8 p0=$g8,random=1
+name=cash.8.100 $short games=400 $hard8 p0=$g8,random=1,cash=100
+name=cash.8.200 $short games=400 $hard8 p0=$g8,random=1,cash=200
+name=cash.16.0 $middle games=200 $hard16 p0=research=4,random=1
+name=cash.16.100 $middle games=200 $hard16 p0=research=4,random=1,cash=100
+name=cash.16.200 $middle games=200 $hard16 p0=research=4,random=1,cash=200

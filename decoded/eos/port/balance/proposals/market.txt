@@ -1,0 +1,5 @@
+# The growth rule: each technology's own spread, as the news texts expect, with a floor that
+# mirrors the original's ceiling (FINDINGS.md, section 4).
+#   balance.py market @proposals/market.txt
+growth=own
+rule.market_floor=100    # index below which a falling technology turns upward again

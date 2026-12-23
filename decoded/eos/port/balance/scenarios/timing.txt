@@ -1,0 +1,38 @@
+# When to change everything to research: all modules sell until the last N quarters.
+#   balance.py play @scenarios/timing.txt
+# Players p1 to p3 are computers unless a line says otherwise.
+
+$short = mission=0 quarters=8 games=600
+$middle = mission=2 quarters=16 games=600
+$long = mission=2 quarters=24 games=300
+$search = mission=6 quarters=40 games=100
+
+# 8 quarters
+name=8.research1 $short p0=research=1
+name=8.research2 $short p0=research=2
+name=8.research3 $short p0=research=3
+name=8.research4 $short p0=research=4
+
+# 16 quarters
+name=16.research2 $middle p0=research=2,plan=0/8
+name=16.research3 $middle p0=research=3,plan=0/8
+name=16.research4 $middle p0=research=4,plan=0/8
+name=16.research5 $middle p0=research=5,plan=0/8
+name=16.research6 $middle p0=research=6,plan=0/8
+
+# 24 quarters
+name=24.research6 $long p0=research=6,plan=0/8
+name=24.research7 $long p0=research=7,plan=0/8
+name=24.research8 $long p0=research=8,plan=0/8
+name=24.research9 $long p0=research=9,plan=0/8
+name=24.research10 $long p0=research=10,plan=0/8
+
+# 40 quarters: Search For Life, where Biology counts 25 points per 100 levels and only the
+# locked Biology Lab (module 20) finds it. With it unlocked from quarter 8 on, and without.
+name=40.research14 $search p0=research=14,plan=0/8,unlock=20,from=8
+name=40.research18 $search p0=research=18,plan=0/8,unlock=20,from=8
+name=40.research20 $search p0=research=20,plan=0/8,unlock=20,from=8
+name=40.research22 $search p0=research=22,plan=0/8,unlock=20,from=8
+name=40.research24 $search p0=research=24,plan=0/8,unlock=20,from=8
+name=40.research26 $search p0=research=26,plan=0/8,unlock=20,from=8
+name=40.no.unlock $search p0=research=22,plan=0/8
