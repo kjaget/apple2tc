@@ -1,0 +1,563 @@
+# P14: missing rules, the "Rebalanced" option, stronger computer players
+
+Status (2026-12-23): written from the balance review in `decoded/eos/port/balance` (up to
+eea76b5) and the user's decisions of 2026-12-23. Not started.
+
+The review played thousands of games on the port's own rules. It found three rules the port left
+out, module values that make one opening best in 99 % of the games, and computer players that a
+careful person beats every time. This phase adds the missing rules (always on), a "Rebalanced"
+check box on the New Game form (ticked by default) with new module values, and a level for each
+computer player: Easy, Normal, Hard and Expert.
+
+**This plan is for the coordinator and for review. Subagents do not read it.**
+The coordinator gives each subagent section 2, its own task section and the format sections its
+**Reads:** line names.
+
+## 0. What the review found that shapes this phase
+
+* **Missing rules** (`balance/FINDINGS.md` section 6.1, evidence in 3.1-3.3): the port delivers
+  cargo and places modules in ways the original refuses: without the technology, on a station
+  outside Low Earth Orbit, on a Cargoliner in flight. With Shuttles on, it lets a module be
+  bought and placed in the same quarter, so Shuttles make no difference.
+* **Module values.** The Solar Collector (power 100) is the first purchase in 99 % of games.
+  Power 60 and the other values of section 3.4 bring most other openings within 15 % of the best.
+* **Computer players** never research at the end and never borrow. Three small changes make them
+  much stronger; the balance tool measured them as `computer+last=N` and `computer+loans+last=N`.
+  A person playing the known best strategy beats them in 100 % of 16-quarter games today, 96 %
+  against Normal, 93 % against Hard and 24 % against Expert, the tool's strategist.
+* **Trial of the three rules** (in a scratch copy, 2026-12-23): the build and the checks data,
+  model, rules and replay pass with the replay line unchanged. These fail, as they should:
+  the delivery and building rules: `q_advanced` (:87), `q_station_fields` (:79), `ui_advanced` (:116);
+  the shuttle rule: `flow` (`01-place.pkeys`, `05-mission.pkeys`), `playable-rules` (:423),
+  `q_advanced` (:123), `q_refusals`, `q_save_roundtrip` (:325), `q_shift_station` (:65),
+  `q_station_fields` (:69), `ui_playthrough` (:73). No other check failed. A task may change an
+  expected value only in the checks its section names.
+* **Replay.** `13 cases, 212 pairs, 210 match, 55 known, 0 skip, 0 mismatch` stays unchanged
+  through the whole phase: every new rule is either behind an option the replay leaves off, or
+  touches no replayed step. This line is the gate.
+* The balance tool's own check `verify` (30 games, 604 quarters, 36,448 commands today) compares
+  the simulator with the real `Game`; it stays green after every task.
+
+## 1. Tasks at a glance
+
+| Task | What | Model | Needs | Wave |
+| --- | --- | --- | --- | --- |
+| T0 | Baseline: build, 8 checks, replay line, balance tool, counts | haiku | - | 1, alone |
+| T1 | Delivery and building rules; a completed Space Hospital counts as Hospital modules | sonnet | T0 | 1 |
+| T2 | A debt or a technology level at its limit stops there instead of failing or wrapping | sonnet | T0 | 1 |
+| T3 | "Rebalanced" option: module values, Mars Rescue 16 quarters, market floor | sonnet | T0 | 1 |
+| T4 | Shuttles on: modules only from this quarter's shuttle load, with hints on screen | sonnet | T1 | 2 |
+| T5 | Computer levels Easy, Normal, Hard; a level for each computer on New Game | sonnet | T3 | 2 |
+| T6 | Move the strategist into `game/opponents/expert/`, shared with the tool | sonnet | T3 | 2 |
+| T7 | Computers obey the shuttle rule (Rebalanced and Shuttles on) | sonnet | T4, T5 | 3 |
+| T8 | The balance tool plays the new rules, options and levels | sonnet | T5, T6 | 3 |
+| T9 | Expert computer players in the game | opus | T6, T8 | 4 |
+| T10 | Expert with Shuttles on | opus | T7, T9 | 5 |
+| T11 | Close: README, PLAYTEST, KB rows, tool docs, exit counts | haiku | all | 6 |
+
+Why these models. T0 and T11 run fixed commands and make listed edits: haiku. T1-T8 change
+rules and code inside a frame the format sections fix, but judge which check changes a rule
+calls for: sonnet. T9 and T10 are open-ended: the strategist was written for a tool that
+controls a whole game, and must become a player inside the game that is saved, repeatable and
+never breaks a turn; T10 designs a cargo plan a quarter ahead. Nothing but play quality can
+judge the design: opus.
+
+For the coordinator:
+
+* **Memory.** Parallel worktrees have crashed this machine three times; the Windows host's free
+  RAM is the real limit. At most 3 subagents at once. T0 runs alone. Before each batch and each
+  suite run `$WORK/ram.sh`; under 30 (GB), do not start: ask the user. The suite runs alone.
+* Scripts in `$WORK` (copied from P13): `launch.sh <n>..` (worktree, prompt; facts from
+  `facts/common.md` and `facts/t<n>.extra.md`), `merge.sh <n>..` (cherry-pick; stops when a
+  commit touches a file with uncommitted changes in the main tree), `suite.sh <name>` (full build, `run-checks.sh`
+  and the suite in the clean worktree `../p14-wt/suite`).
+* **The balance gate.** After each merged wave, build the tool in the main tree
+  (`$PORT/balance/balance.py build`, in an 8G scope), run `verify`, and run the eight lines of
+  `$PORT/balance/scenarios/same.txt` one at a time through `play 30 | md5sum`. Compare with the
+  table of section 3.6 and explain every changed line by a rule of this phase. A change that no
+  rule explains is a stop.
+* `$PORT/balance/scenarios/same.txt` holds one checksum for the whole file. T8 writes the new
+  one; if T7 merges after T8, recompute it once and commit that one line (`eos port: checksum
+  after the computers' shuttles (P14 T8)`), saying in Run state which line of the file changed.
+* Files shared inside a wave, different functions or sections: T1, T2, T3 `port-gaps.md` (one row
+  each); T5, T6 `CMakeLists.txt` (source lists). Keep both sides of a conflict there; any other is a stop.
+* The user's open questions (section 6) are not part of this phase. If a task's result bears on
+  one of them, put it in Run state; do not build it.
+* The user may play the game while the phase runs. Commits of another session are legitimate and
+  never rewritten.
+
+## 2. Rules (given to every subagent)
+
+1. Work only in your worktree. Stage only the files your task names. Never use `git add -A`,
+   `git add .` or `git commit -a`. Run `git status --short` before committing.
+2. Change files only under `decoded/eos/port/` and `decoded/eos/kb/notes/`. Do not change `tools/`,
+   `tests/`, `lib/` or `include/`. If a general tool lacks something you need, stop and report.
+3. The port stays standalone: no file under `$PORT` may use a path outside `$PORT` at build or
+   check time. KB references in comments are text and allowed. Port code is C++17, `.clang-format`
+   (run `git clang-format` on your staged files only), no `assert(`: checks use `EOS_REQUIRE`.
+4. Layers: `model/`, `state/` and `game/` include nothing of `frontend/`, `app/`, `balance/`, ImGui or SDL
+   and do no file I/O; `app/` includes nothing of `frontend/` or ImGui; only `frontend/host/`
+   includes SDL. `frontend/` holds no game rule. `balance/` may use everything in `game/`.
+5. Python is 3.10 standard library. A script that writes a file writes the same bytes when run twice.
+6. Every EOS fact you write in code, a KB row or a note has evidence (a command, a run with its
+   command line, a KB note and section, or `file:line`) and a confidence (`observed`, `static`,
+   `inferred`, `hypothesis`). A rule this phase adds on purpose is a "deliberate difference (user
+   decision, 2026-12-23)" in `$KB/notes/port-gaps.md`, in the wording of the rows there.
+7. Every check your task names must pass after your change. Never delete or weaken an assertion. An
+   expected value may change only in the checks your task names and for the reason it gives; give one
+   line of reason per changed value. Rewriting a check to call a renamed function is not a changed value.
+8. Read only the files and sections in your **Reads:** line, the files you edit, and what `grep` shows of
+   the uses of a name you change. Never read `docs/plans/`.
+9. Memory: every cmake, ninja, compiler, check and simulator command runs inside
+   `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 <command>`, one at a time.
+   Configure once with `cmake -G Ninja -B cmake-build-debug -DCMAKE_BUILD_TYPE=Debug -DEOS_BUILD_APP=OFF`,
+   then `ninja -j6 -C cmake-build-debug <targets>` with explicit targets only (`ninja -C
+   cmake-build-debug -t targets all | grep -o '^eos-[^:]*'`). Never bare `ninja`. Only when your task
+   says to build the application: `cmake -G Ninja -B cmake-build-app -DCMAKE_BUILD_TYPE=Debug
+   -DFETCHCONTENT_SOURCE_DIR_SDL3=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src` (read-only
+   there), then `ninja -j6 -C cmake-build-app eos-modern`. The balance tool: `$PORT/balance/balance.py build`
+   (Release, into `$PORT/balance/build`). A command that dies with no output has hit the cap: report it, never raise the cap.
+10. Run only the checks your task names: `$PORT/checks/run-checks.sh cmake-build-debug <names>`, the
+    simulator's `verify` and lines of `same.txt` where your task says so, and `git diff --check`. Never run
+    `tests/run-tests.sh`. Do not launch subagents.
+11. Port model, not memory image: records use named, typed fields; never add an offset constant into an
+    opaque byte array. Saves may change freely: no version bump, no migration.
+12. Stop and report instead of improvising when: evidence is missing or conflicts; a choice is not fixed by
+    your task or a format section; you need to edit a file your task does not cover; a named check fails for
+    a reason outside your change; a measured result is not what your task expects.
+13. Paths: `$ROOT` = your worktree root; `$PORT=$ROOT/decoded/eos/port`; `$KB=$ROOT/decoded/eos/kb`;
+    `$WORK=/home/ubuntu/eos/p14-work` (scratch, never committed; use `$WORK/t<n>/`). In your report
+    give the check result lines, the counts asked for, each changed expected value, and a line for the
+    playtest list (`$PORT/PLAYTEST.md`) describing what a person should see.
+
+## 3. Formats
+
+### 3.1 Delivery and building rules
+
+Always on, in every mission, with and without Rebalanced. Low Earth Orbit is planet
+`constants::kNewStationPlanet`, body `constants::kNewStationBody`, where every new station starts.
+
+* **`Deliver`** (from cash or ready stock, `planDelivery` in `game/commands/Stations.cpp`): the player
+  needs the module's technology (the test of `checkPlaceModule`), text "Technology level not reached";
+  the source station must be in Low Earth Orbit, text "Deliver from Low Earth Orbit; elsewhere cargo goes
+  by Cargoliner or Explorer". `DeliverPlaced` is unchanged: a Cargoliner or Explorer at rest delivers anywhere.
+* **`PlaceModule`**: only on a Free Form or modular station in Low Earth Orbit, not on a Cargoliner
+  (class 7), not in flight. Texts: "Only stations in Low Earth Orbit can be built up", "No modules can be
+  placed on a Cargoliner", "Cargoliner in flight" (exists as `kInFlight`).
+* **`ChangeUse`**: refused in flight, text "Cargoliner in flight".
+
+Evidence: `$KB/notes/stations-advanced.md` "Tools-menu station rows" (op 31 slot 9, `$AB2C-$AB88`: Place Mod
+only in Low Earth, never for class 7; an incomplete advanced station's Place Mod is the direct delivery) and
+S8 (in flight no grid cell can be selected); `$KB/notes/construction.md` R3 (the module list needs the
+technology), R7. Each test is one function used by the check command and the command, so a greyed button
+and the refusal say the same.
+
+### 3.2 The shuttle rule
+
+With Shuttles on (`state.play.shuttles`), a module can only be placed or delivered from ready stock: what a
+shuttle brought this quarter (`Player::ready_stock`, filled by `settlement/Deliveries.cpp` from flights loaded a
+quarter earlier, emptied at each quarter end). Refusal when none is ready: `kNoneReady` ("None ready on
+shuttles"). Nothing can be placed in quarter 1 of a new game. A module left unplaced at the quarter end is lost,
+as today. With Shuttles off nothing changes: buying places at once. Original: op 65 and 66 pay at loading time
+(`$KB/notes/activities.md` R7, R8), and the module list shows "0 Ready on shuttles" (`$D8AE-$D8E8`, `$D902`,
+images `I0039ceb5`, `I00980901`).
+
+### 3.3 Levels of the computer players
+
+`PlayerSetup.level` (`ComputerLevel`: `kEasy`, `kNormal`, `kHard`, later `kExpert`; default `kEasy`; ignored for a
+person), saved per player in `PlayMetadata`. Independent of Rebalanced. `playComputerTurn(state, p, rng)` stays the
+Easy turn, byte for byte as the replay tests it; a new function runs a turn at a level:
+
+* L = `state.mission.quarter_limit`. When it is 0 (no time limit), Normal and Hard play as Easy.
+* N = L * 35 / 100 in integer division (8 → 2, 14 → 4, 16 → 5, 40 → 14), and research = L < quarter + N.
+* **Hard**, before the turn, while quarter + 2 < L: borrow the whole loan room (`finance::lastQuarter(state,
+  p).loanRoom`, through the same finance rule as a person's loan).
+* **Normal and Hard**: the Easy turn with the same random draws; then every module of types 9 to 26 on
+  its stations is set to research when `research`, else to commerce, and each station is recounted
+  (`commands::gridChanged`); then every research goal is Enhancement where fewer than 5 of the type are in
+  research, else Breakthrough.
+
+The exact reference is `playComputer` in `$PORT/balance/Sim.cpp` with the tweaks `loans` and `researchLast`: the level
+must give the same state as that code, draw for draw.
+
+### 3.4 Rebalanced values
+
+`$PORT/state/Rebalanced.{hpp,cpp}`: `void applyRebalanced(GameState &)`, called in `game::setupGame` right after the
+record is loaded and in `read_state` (`state/serialization.cpp`) before the saved prices are read, when
+`play.rebalanced`. Only these fields change; everything else of the record stays:
+
+| No. | Module | Changes (`purchase_price`, `base_charge` in mcr; `life`, `galley_gym`, `power`; technology need) |
+| --- | --- | --- |
+| 5 | Life LH2 | need A30 |
+| 9 | Solar Collector | power 60 |
+| 10 | Energy Platform | price 26, charge 26, need A30 |
+| 11 | Chemical Lab | price 22, life -2, gym -2 |
+| 12 | Space Telescope | price 30, life -3, gym -3 |
+| 13 | Weather Center | price 19 |
+| 14 | Computer Lab | price 35, life -3, gym -3 |
+| 15 | Communications | price 38, charge 18 |
+| 16 | Deep Space Relay | price 36, charge 33, need A30 |
+| 17 | Resource Platform | price 22 |
+| 18 | Forestry Lab | charge 11, need A30 |
+| 19 | Agriculture Lab | price 48, charge 44, life -3, gym -3, power -25, need A30 |
+| 20 | Biology Lab | need A30 |
+| 21 | Pharmaceutic Lab | price 34 |
+| 22 | ShuttlePort | price 74 |
+| 23 | SpaceTug | price 20, charge 21, need A50 |
+| 24 | Space Alloys Lab | need A60 |
+| 25 | Fabrication Lab | price 35, charge 33, life -3, gym -3, need A50 |
+| 26 | Building Platform | price 30 |
+
+A need of A30 means `prerequisite_letter` 'A', `prerequisite_number` 30 (the technology stays). Operating costs do
+not change. Mission 3 (Mars Rescue): `mission.quarter_limit` 16 instead of 14; its briefing line then names the new
+end date ("by Spring 2000" instead of "by Fall 1999"), computed with `queries::missionEnd`, not typed in.
+**Floor**, with the technology growth option (`play.own_technology_spread`), not with Rebalanced: at the end of the
+step in `settlement/Technologies.cpp`, for each technology with `demand` < 1000 and `growth_factor` < 10100:
+`growth_factor = min(growth_factor + 260, 10100)`. It mirrors the original's brake above `$2B00` and makes a falling
+technology turn upward again.
+
+### 3.5 Expert players: state, limits, fallback
+
+The strategist (`Strategist`, `Missions`, `Layout`, `Board`, today in `$PORT/balance`) is the only copy of the code,
+in `$PORT/game/opponents/expert/`, namespace `eos::game::opponents::expert`; the balance tool uses it from there. A
+struct `Rules` holds the rule switches it reads (`adCap, adCost, adSum, fairGoals, levelCap, levelGrowth,
+levelFree, shuttles, together, triesCap`); the tool's `Experiment` extends it. In the game:
+
+* Habits are drawn when a game with an Expert starts, after every draw New Game makes today, and are saved per
+  player together with the three memory numbers (deadline, expected, reinvested; fixed-point integers).
+* A turn: rebuild the strategist from the state with `recall`, plan from the figures of the last quarter end
+  (`together = 2`), and play through the game's commands as a person would, on a copy of the game. No quarter-1
+  bonus and no 7 % interest. Horizon: the mission's limit, else 100 quarters (measured 2026-12-23: Dry Dock the same
+  as with 40, Lunar Settlement built in 98 % of games by quarter 49 against 95 % by quarter 37).
+* An exception or an invalid state: that turn is played as Hard on the original state, and counted; the checks require
+  the count to be 0.
+* Next Quarter after a save and a load gives the same state as without them.
+
+### 3.6 The balance gate
+
+`$PORT/balance/build/balance/eos-balance-sim play 30 < FILE | md5sum`, where FILE holds one line of
+`$PORT/balance/scenarios/same.txt`. Left: the port as at eea76b5. Right: with the values of 3.4, the floor
+and 16 quarters for mission 3, as the tool's own rule changes gave them on 2026-12-23.
+
+| Line | At eea76b5 | With the values of 3.4 |
+| --- | --- | --- |
+| a | e58d7fc367289831ad8a95aff5d6f4c0 | 360700b7eed100388a53f1af9ddfea3f |
+| b | a71ff42d5266b9373fa618a9ad0a5d05 | 631bbc75e01bf0401735f86841525aed |
+| c | 0d0101ef073761e47323fa36c86d9ea8 | 1079d241ec1c566ba1da9064906ec848 |
+| d | 0a1556f3c2621b9c02f222603e7d29c2 | 55cc695d3985efe76f7c6684132896de |
+| e | 200711f264683b0cbd104b50dc3a418e | 45cab874f76a914a12be46afd496740b |
+| f | dd1e77f608b0acc39ec5bb71cbce6e1a | a70f03420c251656f66e0d3a0383e9b2 |
+| g | c8621fafd6ce63e4e4b3c3157ce64d39 | 99dc78884a787211435036893aff8336 |
+| h | f17931564061d2c7875728d0a6786376 | d3702193b2249d245e44e5bc78a90630 |
+
+Expected changes by this phase: the Hospital count of T1 can change only line e, the level limit of T2 only line h,
+the delivery and building rules of T1 any line whose simulated player broke them. The tool sets every mission to
+Shuttles off, so T4 changes no line.
+
+## 4. Tasks
+
+### T0 (haiku): baseline
+
+**Reads:** `$PORT/README.md` (the checks); `$PORT/balance/README.md` (commands); section 3.6.
+
+1. In the main tree: configure and build the check targets and `eos-balance-sim` (`balance.py build`), each in an 8G
+   scope. Run the 8 checks, `verify`, and the eight lines of `same.txt` one at a time.
+2. Write `$WORK/t0/baseline.md`: the 8 check lines, the replay line, the `verify` line, the eight checksums beside the
+   left column of 3.6, the number of `*.cpp` and `*.hpp` lines in `game model state app frontend` and in `balance`.
+
+**Checks:** all 8 pass; replay `13 cases, 212 pairs, 210 match, 55 known, 0 skip, 0 mismatch`; the checksums equal
+the left column (stop if not). **Commit:** none.
+
+### T1 (sonnet): delivery and building rules
+
+**Reads:** section 3.1; `$PORT/game/commands/{Stations,Placement}.cpp` and `Common.hpp`; `$PORT/frontend/screens/StationPanel.cpp`
+and `StationBuilder.cpp` (where they grey a button); `$PORT/checks/{q_advanced,q_station_fields,ui_advanced,q_winner}.cpp`;
+`$KB/notes/stations-advanced.md` ("Tools-menu station rows", S8) and `$KB/notes/construction.md` (R3, R7).
+
+1. The rules of 3.1, each test shared by `check...` and the command. The screens grey the button with the same text.
+2. A completed Space Hospital (class 8) counts as 24 Hospital modules (type 27) in `updateCounts`
+   (`Placement.cpp`), 12 of them in research, as op 49 does (`$E30D-$E336`, construction.md R7); recount after
+   `Deliver` and `DeliverPlaced` complete a station. The Station panel shows nothing extra.
+3. Checks: a case in `q_station_fields` or a new `q_building_rules` for each rule of 3.1 (allowed and refused, text)
+   and for the Hospital count. Where an old case breaks a rule, set the technology levels or the place the way
+   `q_winner.cpp` does (save, change the bytes, load), keep the case, and give the reason.
+4. A row in `port-gaps.md` for the rules (evidence as in 3.1).
+
+**Checks:** all 8 names; changed values only in `q_advanced`, `q_station_fields`, `ui_advanced` (reason: the rule);
+`verify`; lines a-h of `same.txt`: the report names each changed line and, for a line other than e, the first command
+of one game that the new rule refuses.
+**Files:** those of the Reads line and the new check with its CMake line. **Commit:** `eos port: delivery and building rules of the
+original (P14 T1)`.
+
+### T2 (sonnet): limits instead of errors
+
+**Reads:** `$PORT/game/settlement/{Accounts,TechnologyLevels}.cpp`; `$PORT/model/Megacredits.hpp`; `$PORT/game/finance/{Finance,LastQuarter}.cpp`;
+`$PORT/frontend/screens/ActivityPanel.cpp` (`levelText`, `levelColour`) and its uses (`grep`); `$PORT/checks/q_finance.cpp`;
+`$KB/notes/turn.md` 4.3 steps 1 and 10.
+
+1. **Money.** `accounts` returns an error when a debt or savings outgrow `Megacredits`, and Next Quarter is then refused
+   for good. Instead the amount is held at the largest value `Megacredits` can hold. The figures of last quarter,
+   the loan limit and the score must still be computed without an error: check every place that adds these amounts, and
+   hold it the same way.
+2. **Levels.** The letter of a technology level is one byte and wraps after 255 (`TechnologyLevels.cpp`). A level that would
+   pass letter 255 is held at letter 255, progress 99. The original does not stop it there (`$EC24-$EC57`); say so
+   where the code is commented.
+3. `levelText` writes a letter past 'Z' as "Z+3 45" (letters past Z, then the progress), never another sign.
+4. Checks: a game with a debt at the largest amount plays four quarters (write the save's bytes as `q_winner.cpp` does); a level at letter 255
+   progress 99 stays there after a quarter with Breakthroughs; `levelText` for 'A', 'Z', '[' and letter 255.
+
+**Checks:** all 8 names, no other changed value; replay line unchanged; `verify`; lines a-h: only h may change (its
+games reach high levels), else stop.
+**Files:** those of the Reads line and the checks they need. **Commit:** `eos port: debts and levels stop at their limit (P14 T2)`.
+
+### T3 (sonnet): the "Rebalanced" option
+
+**Reads:** sections 3.4 and 3.6; `$PORT/state/{State.hpp,State.cpp,serialization.cpp}`; `$PORT/game/Setup.cpp` and `game/Game.hpp`
+(`SetupGame`); `$PORT/game/settlement/Technologies.cpp`; `$PORT/game/queries/{Texts,Calendar}.{hpp,cpp}`; `$PORT/frontend/UiState.cpp`
+(`newSetupForm`, `setupGameOf`) and `screens/NewGameSetup.cpp`; `$PORT/checks/{q_setup,q_save_roundtrip,q_technology_spread}.cpp`;
+`$PORT/balance/Sim.{hpp,cpp}` (`newGame` and the module changes) for step 5 only.
+
+1. `SetupGame.rebalanced` (at the end, default false), `PlayMetadata.rebalanced`, saved after `own_technology_spread`.
+   `applyRebalanced` as in 3.4, with one table in `state/`; `game/` and `frontend/` do not know the values.
+2. New Game form: a second check box "Rebalanced modules and Mars Rescue in 16 quarters" under "Changed from the original",
+   ticked by default, with a tooltip of one line. It is independent of the growth check box.
+3. The floor of 3.4 (growth option only). The replay plays without the option, so its line must not change.
+4. Mars briefing: `missionBriefing` takes the game or the setup form's choice, and its line about the date uses the mission's
+   real end. No other briefing names a changed date (check the texts of all missions).
+5. Gate, in your worktree only and not committed: a scratch build of the balance tool whose `newGame` sets
+   `rebalanced` and makes none of its own module, floor or Mars changes for lines a-h (line h also has
+   `rule.market_floor:100`: drop it, the game does it now). All eight checksums must equal the right column of 3.6.
+   A difference is a wrong value or a wrong place in the setup: find it, do not explain it away.
+6. Checks: `q_setup` (both ways: with the option the 19 modules and the limit have the new values, without it the record's);
+   `q_save_roundtrip` (a rebalanced game saves and loads equal, prices that rose since included);
+   `q_technology_spread` (the floor: below 100.0 a falling technology turns upward; at 100.0 and above nothing changes; without the option
+   nothing changes); the Mars briefing with and without the option.
+7. Rows in `port-gaps.md`: Rebalanced and the floor.
+
+**Checks:** all 8 names; the gate of step 5; replay line unchanged. No other changed value.
+**Files:** those of the Reads line except `balance/`, and `CMakeLists.txt`. **Commit:** `eos port: "Rebalanced" option with new
+module values (P14 T3)`.
+
+### T4 (sonnet): the shuttle rule
+
+**Reads:** section 3.2; `$PORT/game/commands/{Placement,Stations,Activities}.cpp` and `Common.hpp`; `$PORT/game/settlement/Deliveries.cpp`;
+`$PORT/frontend/screens/StationBuilder.cpp` (lines 200-230, 750-790), `StationPanel.cpp` (`drawDeliver`), `Shuttles.cpp`;
+`$PORT/checks/flow/{01-place,05-mission}.pkeys` and `eos_flow_check.cpp` (how a flow sets Shuttles); the failing
+places of `playable_rules_check.cpp`, `q_advanced.cpp`, `q_refusals.cpp`, `q_save_roundtrip.cpp`, `q_shift_station.cpp`,
+`q_station_fields.cpp`, `ui_playthrough.cpp`; `$KB/notes/manual-rules.md` rows HA24, HA26, HA27.
+
+1. The rule of 3.2 in `checkPlaceModule`/`placeModule` and in the delivery test, so that a greyed button and the refusal agree. The
+   Station Builder and the Station panel choose "from ready stock" when Shuttles is on.
+2. Hints: with Shuttles on, the inspector and the Deliver row say where modules come from, in one line: "Load it on the
+   Shuttles page this quarter; it arrives next quarter." The Shuttles page says that what it brings must be placed in
+   the quarter it arrives. No other text changes.
+3. Checks: where a check only needs a module on a station, start its game with Shuttles off (reason: the rule). `ui_playthrough`
+   and `05-mission.pkeys` keep Shuttles on and play it: load, next quarter, place. A new case: a module
+   bought and loaded in one quarter is placed the next and lost if it is not; nothing can be placed in quarter 1.
+4. `manual-rules.md`: HA24, HA26, HA27 get the result for the port and their evidence (the original's side stays as it is
+   known). A row in `port-gaps.md`.
+
+**Checks:** all 8 names; changed values only in the checks of the Reads line, each with its reason; replay line and lines a-h of
+`same.txt` unchanged. **Files:** those of the Reads line. **Commit:** `eos port: with Shuttles on, modules come by shuttle (P14 T4)`.
+
+### T5 (sonnet): levels of the computer players
+
+**Reads:** section 3.3; `$PORT/game/Game.hpp`, `game/Setup.cpp`, `game/Quarter.cpp`; `$PORT/game/opponents/Opponents.{hpp,cpp}`;
+`$PORT/state/{State.hpp,serialization.cpp}` (`PlayMetadata`); `$PORT/game/finance/{Finance,LastQuarter}.hpp`; `$PORT/frontend/UiState.cpp`
+and `screens/NewGameSetup.cpp` (`drawSlot`); `$PORT/checks/{q_setup,q_save_roundtrip,q_computer_player}.cpp`; `$PORT/balance/Sim.cpp`
+(`playComputer`, `Board::bank`) for step 4 only.
+
+1. `ComputerLevel`, `PlayerSetup.level`, `PlayMetadata` per player, saved; a level for a person is ignored and saved as
+   `kEasy`. `nextQuarter` calls the turn at the player's level (3.3).
+2. New Game: a slot that is a Computer shows its level (Easy, Normal, Hard); a new Computer slot is Normal. Below the
+   slots, in missions 1, 3, 4 and 5: "Only Expert computers work towards this mission's goal." (T9 adds Expert; until
+   then "Computers do not work towards this mission's goal."). In missions without a time limit: "Without a time limit,
+   Normal and Hard play as Easy."
+3. The checks call `playComputerTurn` as the replay does; it must not change.
+4. Gate, in your worktree only and not committed: build the balance tool with `playComputer` calling the game's level turn for
+   `computer+last=N` and `computer+loans+last=N`; `play 30 | md5sum` for each of these lines must give the value of
+   the unchanged tool (in brackets, from eea76b5):
+   `name=n8 mission=0 games=60 p0=research=2 p1=computer+last=2 p2=computer+loans+last=2 p3=computer` (4a9a943caddb0879f34d9eb3c1521324),
+   `name=n16 mission=2 games=60 quarters=16 p0=research=4,plan=0/8 p1=computer+loans+last=5 p2=computer+last=5 p3=computer+loans+last=5` (bfcb90bd6bf2f8a50490c4c483d62364),
+   `name=mars mission=3 games=20 p0=goal=mission,grow=3 p1=computer+loans+last=4 p2=computer+last=4 p3=computer+last=4` (1d40f1e22ef781c570d22b1167d8c525),
+   `name=life mission=6 games=20 quarters=40 p0=research=22,plan=0/8 p1=computer+loans+last=14 p2=computer+last=14 p3=computer+loans+last=14` (ab4c6237205c74445afb618770d10ae9).
+5. Checks: the level survives a save; New Game sets Normal for a Computer; a Hard computer takes the loan room before the last
+   three quarters and not after; a game without a limit: Normal and Hard give the Easy state.
+
+**Checks:** all 8 names, no other changed value; replay line unchanged; the gate of step 4 (give the four checksums).
+**Files:** those of the Reads line except `balance/`. **Commit:** `eos port: computer players Easy, Normal and Hard (P14 T5)`.
+
+### T6 (sonnet): one copy of the strategist
+
+**Reads:** `$PORT/balance/README.md` (the players); `$PORT/balance/{Sim,Strategist,Layout}.hpp`; `$PORT/balance/{Main,Missions,Layout,Strategist,Sim}.cpp`;
+`$PORT/balance/CMakeLists.txt`, `$PORT/CMakeLists.txt`; section 3.5 (first paragraph only).
+
+1. Move `Strategist`, `Missions`, `Layout` and the `Board` with the helpers it needs from `Sim` (`technologyLevel`, `placeOf`,
+   `flightQuarters`, `adStrengths`, `levelCost`, `climb`, `fairEnhancements`, `usePercentStep`, the random source for `measureFinds`)
+   into `game/opponents/expert/`, namespace `eos::game::opponents::expert`; the core library builds them. Rename a file that would hide
+   another (the strategist's `Missions` is about its mission goals). No behaviour changes.
+2. The strategist reads its rule switches from `expert::Rules` (the fields of 3.5, with the values of today's rules as defaults); the
+   tool's `Experiment` extends it. `game/` does not include `balance/`. The Board stays the tool's window onto a whole game:
+   T9 decides how the game uses it, so change no more of its interface than the move needs.
+3. Comments say what the code is for in the game ("the Expert computer player") and in the tool ("the simulated person").
+
+**Checks:** all 8 names, no changed value; `verify`; `play 30 < same.txt` gives the checksum the file names today (e7e89a3a18405b1f4e57586f4efc9580);
+`git diff --stat` shows moves (`git diff -M`).
+**Files:** `game/opponents/expert/*`, `balance/*.{hpp,cpp}`, the two CMake files. **Commit:** `eos port: the strategist moves to game/opponents/expert (P14 T6)`.
+
+### T7 (sonnet): computers obey the shuttle rule
+
+**Reads:** section 3.2; `$PORT/game/opponents/Opponents.{hpp,cpp}`; `$PORT/game/activities/ShuttleSchedule.{hpp,cpp}`,
+`game/settlement/Deliveries.cpp`; `$PORT/game/commands/Activities.cpp` (`openShuttles`, `loadShuttle`); `$PORT/checks/q_computer_player.cpp`;
+`$KB/notes/opponents.md` section 3 and `$KB/notes/activities.md` R7-R9.
+
+With Rebalanced and Shuttles on, a computer builds its plan with what the shuttles brought, and loads the next modules
+a quarter ahead. In every other game it ignores the shuttles, as in the original (the replay tests that).
+
+1. Before anything else in its building step, place the next modules of the plan of the station it is building from ready
+   stock, without paying again; at the plan's end go on to the next slot. A station with nothing placed yet and no plan
+   chosen gets its record and plan as today.
+2. Schedule the flights of the coming quarter if nobody has looked at them yet (`scheduleShuttleFlights`, the first look as a
+   person makes it). Then load the next modules of the plan, in order and never past its end, each on the flight launching next
+   quarter with the least free space that still takes it, paying at loading time as a person does; stop at the first
+   module that no flight takes or the cash cannot pay.
+3. The levels of T5 keep their other parts. The random draws of a turn without the rule stay as they are; where the rule
+   needs none, draw none.
+4. Checks (`q_computer_player` or a new `q_computer_shuttles`): with the rule, in 20 games of 16 quarters of mission 2 with
+   three computers, no computer ever places a module that was not ready that quarter, every plan is finished or still
+   growing at the end, and no computer's ready stock is lost for the same reason twice in a row; without Rebalanced
+   the state is byte for byte the one of the old code. Report the mean number of modules a computer placed per quarter
+   with and without the rule.
+5. A row in `port-gaps.md`; the `opponents.md` paragraph on the shuttles, if it has one, gains the port's difference.
+
+**Checks:** all 8 names; replay line unchanged. **Files:** those of the Reads line and the new check. **Commit:** `eos port: with Rebalanced, computers
+use the shuttles too (P14 T7)`.
+
+### T8 (sonnet): the balance tool follows the game
+
+**Reads:** `$PORT/balance/{README,FINDINGS,RESUME}.md`; `$PORT/balance/balance.py`; `$PORT/balance/{Main,Sim}.{cpp,hpp}`; `$PORT/balance/scenarios/*`,
+`proposals/*`; section 3.3; section 3.6.
+
+1. Scenario keys `rebalanced=0|1` (default 1, as the form ticks it) and `shuttles=0|1` (default 0 in every mission; 1 sets the game's flag, and the
+   simulated person plans its cargo a quarter ahead). The tool's own shuttle and floor rules go: `set=rule.shuttles:1` becomes
+   `shuttles=1`, `rule.market_floor` is refused with a message naming the growth option. `proposals/modules.txt` and `market.txt` go; the
+   README and FINDINGS name `state/Rebalanced.cpp` instead. A `module.` change now changes the rebalanced value unless `rebalanced=0`.
+2. Mars Rescue's `GOALS` entry: 16 quarters, with the policy that does best there (`search 3` over the new length; the time limit of
+   a search is 3 minutes).
+3. Players `computer:easy`, `computer:normal`, `computer:hard` (the game's own levels); `computer+...` stays for the
+   tool's trials, `expert+...` stays the simulated person. `computer:expert` is refused until T9.
+4. The simulated person must never issue a refused command: `verify` counts refusals, and the count must be 0. If the new rules
+   of T1 make a policy ask for something refused, teach the policy the rule and give the change of its mean score.
+5. New checksum of `same.txt` (in its comment), FINDINGS section 8 or a new section 10: "The tables of sections 1-9 were measured at
+   eea76b5; the game has since gained the rules of P14." Rerun `measure-all.sh` with `--games 0.2` once and list
+   in the report which of its conclusions changed, if any; do not rewrite the tables.
+6. `RESUME.md` says what is decided and built (P14) and what is still open (the user's questions, section 9).
+
+**Checks:** `verify` (0 refusals), the checksums of a-h at the end; `clang-format --dry-run -Werror` on `balance/`; all 8 names.
+**Files:** `$PORT/balance/**`. **Commit:** `eos port: the balance tool plays the new rules and levels (P14 T8)`.
+
+### T9 (opus): Expert computer players
+
+**Reads:** section 3.5; section 3.3; `$PORT/game/opponents/expert/*.hpp` and what you need of its `.cpp` files; `$PORT/game/{Game.hpp,Quarter.cpp}`;
+`$PORT/game/opponents/Opponents.cpp`; `$PORT/state/{State.hpp,serialization.cpp}`; `$PORT/frontend/screens/NewGameSetup.cpp`; `$PORT/balance/Sim.cpp`
+(how the tool makes the strategist play) and `balance/Main.cpp` (`verify`); `$PORT/checks/{q_computer_player,q_save_roundtrip}.cpp`.
+
+1. `ComputerLevel::kExpert`, offered on New Game (and T5's note reads "Only Expert computers work towards this mission's goal."); state, turn,
+   horizon and fallback as in 3.5. Where 3.5 leaves a choice open (how a turn runs the commands of a player who is not on turn, how much
+   of the memory must be saved), choose, and give the reason in the report.
+2. The strategist reads ad strengths as they stand in the state, not of last quarter's end; leave that and say so in a comment (a
+   decision about moves at the same time will settle it).
+3. The time of a turn: report the longest one in a 16-quarter game with three Experts in a Debug build; a person waits for it at Next Quarter. If
+   it is above 2 seconds, find the cost and cut it, without a change of play.
+4. The tool gets `computer:expert`, the game's own Expert, and `verify` plays it. The strength: 200 games of `mission=2 quarters=16` with one
+   `expert+` against three `computer:expert`, and the reverse; give the win shares by seat. They should be close; a clear
+   difference means the game's player loses something in the move: find it.
+5. Checks: a save and a load before each Next Quarter of a 12-quarter game with two Experts give the same final state; 20 games of
+   mission 2 (16 quarters), 3 and 1 (40 quarters) with an Expert run with 0 fallbacks and `validate` after every quarter; the
+   goal missions: the Expert builds the Hospital (mission 3) and the Dry Dock (mission 1) in most games (give the
+   shares; the tool's `expert+` gives 77 % and 100 %).
+6. With Shuttles on the Expert plays as Hard until T10, with a note on New Game.
+
+**Checks:** all 8 names; replay line unchanged; `verify` with 0 refusals; lines a-h of `same.txt` unchanged. **Files:**
+`game/opponents/**`, `game/{Game.hpp,Quarter.cpp,Setup.cpp}`, `state/{State.hpp,serialization.cpp}`, `frontend/screens/NewGameSetup.cpp`, `frontend/UiState.cpp`,
+`balance/{Main,Sim}.{cpp,hpp}`, the checks. **Commit:** `eos port: Expert computer players (P14 T9)`.
+
+### T10 (opus): Expert with Shuttles on
+
+**Reads:** section 3.5; section 3.2; `$PORT/game/opponents/expert/*`; `$PORT/game/opponents/Opponents.cpp` (T7's loading); `$PORT/game/activities/ShuttleSchedule.hpp`;
+`$PORT/balance/Sim.cpp` (the simulated person's cargo model); the check of T7.
+
+The Expert must decide this quarter what it will place next quarter. Suggested design, yours to change with a reason: play the turn on a
+copy with next quarter's cargo space as the only limit on purchases; what that copy bought is the load list; load it as T7 loads a plan. Next
+quarter, place what is ready first, then buy with the real rule. The cargo space comes from the flights as scheduled
+(`scheduleShuttleFlights`), not from an average.
+
+1. The Expert with Shuttles on, under the rule of 3.2; no longer Hard, and the note of T9 goes.
+2. Ready stock is not lost more than the odd module: report the mean number of modules lost per game.
+3. Strength: 200 games of `mission=2 quarters=16 shuttles=1`, one Expert against three `computer:hard`, against the tool's own
+   `expert+` with shuttles; and the same without Shuttles. Give the win shares; say what the rule costs the Expert.
+
+**Checks:** all 8 names; `verify` with 0 refusals; the checks of T9 with Shuttles on too. **Files:** those of the Reads line. **Commit:** `eos port:
+Experts plan their shuttle loads (P14 T10)`.
+
+### T11 (haiku): close
+
+**Reads:** `$PORT/README.md`; `$PORT/PLAYTEST.md`; `$PORT/balance/{README,RESUME}.md`; `$KB/notes/port-gaps.md`; `$KB/notes/manual-rules.md` rows
+HA24, HA26, HA27; section 3.4; your facts (the playtest lines and counts of the tasks).
+
+1. README: the New Game options (Rebalanced, technology growth with its floor, levels), the shuttle rule, `game/opponents/expert/` in the
+   directory list, the check table and count.
+2. PLAYTEST: one item per playtest line in your facts, in the words of the file; renumber nothing old.
+3. `port-gaps.md` has one row for each deliberate difference of this phase; no row says something the code no longer does
+   (`grep -n "Shuttles\|computer player" $KB/notes/port-gaps.md`).
+4. Run each exit criterion of your facts and give one line per criterion.
+
+**Checks:** all 8 names; `git diff --check`. **Files:** those of the Reads line. **Commit:** `eos port: P14 close (P14 T11)`.
+
+## 5. Exit criteria
+
+* The 8 checks pass; the replay line is unchanged; the suite ends in `Success!` once per wave; `eos-modern` builds.
+* Without the options, a game plays as before the phase except for the rules of 3.1 and 3.2 and the limits of T2: the port's own checks show it, and
+  the balance gate explains every changed line of `same.txt`.
+* With Rebalanced, the 19 modules and Mars Rescue have the values of 3.4 in a new game and after a load; the scratch gate of T3 gave the
+  right column of 3.6.
+* With Shuttles on, nothing is placed or delivered that a shuttle did not bring that quarter, by a person or, in a Rebalanced game, by a computer.
+* New Game offers Easy, Normal, Hard and Expert for each computer; the level and the Expert's memory are saved; Next Quarter after a save and a
+  load gives the same state.
+* The Expert falls back to Hard in 0 of the checked games.
+* `verify` passes with 0 refused commands; `same.txt` names the current checksum.
+* A debt or a technology level at its largest value no longer stops Next Quarter or wraps.
+
+## 6. Not in this phase
+
+Open questions of the user from 2026-12-23, with the measurements in `$PORT/balance/FINDINGS.md` section 9. They wait for the user's
+decision; do not build them:
+
+| Question | Measured |
+| --- | --- |
+| Moves at the same time (nobody sees the others' moves of the quarter, one settlement) | removes the last seat's advantage, if the ads of all players are added up before their limits |
+| Harder technology scale (+10 % per letter from D on) and an end at Z 99 | scores of long games fall, unlocks do not change |
+| Costs that fall as often as they rise | far fewer computers without money in long games |
+| The ad sum in 16 bits | the ads' share of wins falls; the original's overflow was surely not meant |
+| Equal chances for Breakthroughs and Enhancements | today Breakthroughs win from the first Science Lab on |
+| Difficulty levels for a mission (cash, quarters) | Mars Rescue: 14 to 18 quarters or 1,000 to 2,000 mcr move the win share from 41 % to 91 % |
+| Production of the ore chain in the UI | the UI shows counts, not rates or the bottleneck |
+
+Also not here: the Expert's look at the current ad strengths (goes with moves at the same time), Experts for missions with a time limit
+beyond their search range, sound, the UI skin.
+
+Decisions the plan makes; the user may change them before a wave starts:
+
+* **D1.** The delivery and building rules have no switch: they are the original's rules, and a game with them off is a game of the port only.
+* **D2.** The shuttle rule for people is always on when Shuttles is on; for computers only in a Rebalanced game, so that an
+  unticked game plays the original's computers.
+* **D3.** The floor goes with the technology growth option, not with Rebalanced (user's words: "tied into the fixed spread checkbox").
+* **D4.** Levels are independent of Rebalanced. A new Computer slot is Normal; `SetupGame` alone means Easy, so the checks and the
+  replay play the original's computers.
+* **D5.** In missions without a time limit Normal and Hard are Easy: their only extra is timing against the end.
+
+## Run state (coordinator)
+
+Not started. Next: T0, then launch wave 1 (T1, T2, T3).
+
+`$WORK` = `/home/ubuntu/eos/p14-work`, prepared 2026-12-23: `ram.sh`, `launch.sh`, `merge.sh`, `suite.sh`, `facts/common.md`.
