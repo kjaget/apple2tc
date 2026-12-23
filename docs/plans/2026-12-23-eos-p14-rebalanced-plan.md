@@ -72,7 +72,7 @@ For the coordinator:
   commit touches a file with uncommitted changes in the main tree), `suite.sh <name>` (full build, `run-checks.sh`
   and the suite in the clean worktree `../p14-wt/suite`).
 * **The balance gate.** After each merged wave, build the tool in the main tree
-  (`$PORT/balance/balance.py build`, in an 8G scope), run `verify`, and run the eight lines of
+  (`python3 $PORT/balance/balance.py build`, in an 8G scope), run `verify`, and run the eight lines of
   `$PORT/balance/scenarios/same.txt` one at a time through `play 30 | md5sum`. Compare with the
   table of section 3.6 and explain every changed line by a rule of this phase. A change that no
   rule explains is a stop.
@@ -115,7 +115,7 @@ For the coordinator:
    cmake-build-debug -t targets all | grep -o '^eos-[^:]*'`). Never bare `ninja`. Only when your task
    says to build the application: `cmake -G Ninja -B cmake-build-app -DCMAKE_BUILD_TYPE=Debug
    -DFETCHCONTENT_SOURCE_DIR_SDL3=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src` (read-only
-   there), then `ninja -j6 -C cmake-build-app eos-modern`. The balance tool: `$PORT/balance/balance.py build`
+   there), then `ninja -j6 -C cmake-build-app eos-modern`. The balance tool: `python3 $PORT/balance/balance.py build`
    (Release, into `$PORT/balance/build`). A command that dies with no output has hit the cap: report it, never raise the cap.
 10. Run only the checks your task names: `$PORT/checks/run-checks.sh cmake-build-debug <names>`, the
     simulator's `verify` and lines of `same.txt` where your task says so, and `git diff --check`. Never run
@@ -260,7 +260,7 @@ Shuttles off, so T4 changes no line.
 
 **Reads:** `$PORT/README.md` (the checks); `$PORT/balance/README.md` (commands); section 3.6.
 
-1. In the main tree: configure and build the check targets and `eos-balance-sim` (`balance.py build`), each in an 8G
+1. In the main tree: configure and build the check targets and `eos-balance-sim` (`python3 balance.py build`), each in an 8G
    scope. Run the 8 checks, `verify`, and the eight lines of `same.txt` one at a time.
 2. Write `$WORK/t0/baseline.md`: the 8 check lines, the replay line, the `verify` line, the eight checksums beside the
    left column of 3.6, the number of `*.cpp` and `*.hpp` lines in `game model state app frontend` and in `balance`.
@@ -558,6 +558,23 @@ Decisions the plan makes; the user may change them before a wave starts:
 
 ## Run state (coordinator)
 
-Not started. Next: T0, then launch wave 1 (T1, T2, T3).
+Updated 2026-12-23, after T0.
 
-`$WORK` = `/home/ubuntu/eos/p14-work`, prepared 2026-12-23: `ram.sh`, `launch.sh`, `merge.sh`, `suite.sh`, `facts/common.md`.
+Waves: none merged yet.
+Next: wave 1, T1, T2 and T3 at once (their prompts build from this file with `launch.sh 1 2 3`).
+
+| Task | State | Commit | Facts for later tasks |
+| --- | --- | --- | --- |
+| T0 | done, no commit | - | all 8 checks pass; replay line as expected; `verify` 30 games, 604 quarters, 36448 commands; `same.txt` lines a-h equal the left column of 3.6, whole file e7e89a3a18405b1f4e57586f4efc9580 |
+| T1 | not started | - | |
+| T2 | not started | - | |
+| T3 | not started | - | |
+| T4-T11 | not started | - | |
+
+Changed in the plan after the review: `balance.py` is not executable in git, so every call is `python3 .../balance.py build` (rule 9, the
+gate bullet of section 1, T0).
+
+Scratch in `$WORK` = `/home/ubuntu/eos/p14-work`: `ram.sh`, `launch.sh <n>..`, `merge.sh <n>..`, `suite.sh <name>`, `gate.sh <name> [tree]`
+(verify and the eight lines of `same.txt`, one at a time, into `<name>-gate.txt`; build the tool first), `facts/common.md` and
+`facts/t<n>.extra.md` (facts), `t0/baseline.md` (T0's numbers and line counts), `t0/eos-balance-sim-eea76b5` (the balance tool from before the
+phase), `t0/targets.txt` (the check targets of T0). Main tree: `cmake-build-debug` is configured for the checks. No worktrees yet.
