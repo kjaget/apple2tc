@@ -1,18 +1,37 @@
 #include "Commerce.hpp"
 #include "Settlement.hpp"
 
+#include "../GameConstants.hpp"
+
 #include <algorithm>
 
 namespace eos::game::settlement {
+
+void settleAds(eos::state::GameState &state) {
+  for (auto &technology : state.technologies) {
+    int all = 0;
+    for (const int points : technology.ads_bought)
+      all += points;
+    if (all == 0)
+      continue;
+    for (std::size_t p = 0; p < technology.ad_strength.size(); ++p) {
+      // Its own points less those of all others.
+      const int next = technology.ad_strength[p] + 2 * technology.ads_bought[p] - all;
+      technology.ad_strength[p] =
+          static_cast<std::uint8_t>(std::clamp<int>(next, 0, constants::kAdByteCap));
+    }
+    technology.ads_bought.fill(0);
+  }
+}
 
 // Step 7 ($E794, turn.md 4.3 step 7), m = 9..27, each player, empty slots too. Each
 // player's charge is copied to charge_last_quarter ($E7A8 JSR $E679, static). A player
 // with no commerce module of the type gets 1. Over the c linked technologies, value_d *
 // 100 and value_now * 1000 / 2000 are taken per technology, summed and divided by c; the
 // sum of the player's level numbers is one byte, so it wraps at 256, before it is
-// divided by c ($E7C0-$E845, static). Port choices where the KB is silent: the
-// arithmetic is signed 64 bit, and a zero divisor (D, E48) gives slope 0, so the use
-// percent is then 50 + L clamped.
+// divided by c ($E7C0-$E845, static). With BalanceRules::wideAdSum that sum does not wrap. Port
+// choices where the KB is silent: the arithmetic is signed 64 bit, and a zero divisor (D, E48)
+// gives slope 0, so the use percent is then 50 + L clamped.
 void SettlementService::usePercent(
     eos::state::GameState &state,
     SettlementScratch &,
@@ -35,11 +54,13 @@ void SettlementService::usePercent(
         use = 1;
         continue;
       }
-      std::uint8_t sumLevel = 0;
+      unsigned sumLevel = 0;
       for (const auto &technology : state.technologies) {
         if (links(technology, m))
-          sumLevel = static_cast<std::uint8_t>(sumLevel + technology.ad_strength[p]);
+          sumLevel += technology.ad_strength[p];
       }
+      if (!state.play.rules.wideAdSum)
+        sumLevel = static_cast<std::uint8_t>(sumLevel);
       const std::int64_t level = sumLevel / c;
       const std::int64_t demandD = sumDemand / c;
       const std::int64_t value = sumValue / c;

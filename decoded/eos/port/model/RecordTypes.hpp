@@ -191,6 +191,9 @@ struct Technology {
   std::array<std::uint32_t, 4> level_part{};
   // +$38+p, the ad byte of op 68 (activities.md R10), not progress.
   std::array<std::uint8_t, 4> ad_strength{};
+  // With BalanceRules::sameTime: the ad points player p bought this quarter, which the quarter
+  // end adds to the strengths (settlement::settleAds). Not a field of the original's record.
+  std::array<std::uint16_t, 4> ads_bought{};
   // The module types that work for this technology ($3C..$3F, kNoLinkedModule = none).
   std::array<std::uint8_t, kLinkedModules> modules{};
 };

@@ -96,6 +96,7 @@ void levelTurn(GameState &state, ComputerLevel level) {
 // The quarter end of a state that is not in a controller.
 void settle(GameState &state) {
   eos::game::settlement::SettlementScratch scratch;
+  eos::game::settlement::settleAds(state); // as Next Quarter
   EOS_REQUIRE(
       eos::game::settlement::SettlementService{}.settleQuarter(state, scratch, state.random).ok());
   eos::game::events::quarterEndTopic(state, state.random);

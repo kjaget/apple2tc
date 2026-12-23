@@ -411,9 +411,10 @@ void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel 
   auto plan = seen;
   const auto rules = expert::rulesOf(plan);
   std::vector<Command> commands;
-  // The ad strengths are an exception: the board takes them as they stand now, with the ads that
-  // persons, and computers before this one, bought in this quarter. The state does not hold those
-  // of the last quarter end. It stays so until P15 settles how ads work.
+  // Without BalanceRules::sameTime the ad strengths are an exception: the board takes them as they
+  // stand now, with the ads that persons, and computers before this one, bought in this quarter.
+  // The state does not hold those of the last quarter end. With the rule ads wait for the quarter
+  // end, so the strengths are those of the last one.
   expert::Board board(plan, rules, &commands);
   const expert::Shapes shapes(plan);
   auto policy = expert::expertPolicy(plan, last, habitsOf(saved));

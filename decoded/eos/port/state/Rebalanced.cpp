@@ -71,6 +71,8 @@ void applyRebalanced(GameState &state) {
       module.prerequisite_number = *change.need;
     }
   }
+  state.play.rules.wideAdSum = true;
+  state.play.rules.sameTime = true;
   if (state.play.mission == kMarsRescue)
     state.mission.quarter_limit = kMarsRescueQuarters;
   state.play.rules.equalGoals = true;

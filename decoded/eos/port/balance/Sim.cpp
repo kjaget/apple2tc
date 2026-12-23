@@ -542,6 +542,7 @@ void nextQuarter(
   const Experiment experiment = toolModels(state, asked);
   for (std::size_t p = 0; p < kPlayers; ++p)
     playComputer(state, p, computers[p], lastQuarter, rng);
+  settlement::settleAds(state); // as Game::nextQuarter; nothing is noted without the rule
   settlement::SettlementScratch scratch;
   settlement::SettlementService service;
   for (std::size_t i = 0; i < settlement::kSettlementStepCount; ++i) {

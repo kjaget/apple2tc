@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 
 #include "../../model/Megacredits.hpp"
 #include "../Game.hpp"
@@ -20,6 +21,10 @@ struct AdOffers {
   bool enabled{};
   eos::model::Megacredits cash{};
   std::array<AdOffer, 7> offers{};
+  // Ads take effect when the quarter ends, and the points the player ordered in this quarter for
+  // each activity.
+  bool atQuarterEnd{};
+  std::array<std::uint16_t, 16> ordered{};
 };
 
 [[nodiscard]] AdOffers adOffers(const Game &game, std::size_t player);

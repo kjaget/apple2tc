@@ -117,6 +117,7 @@ void compare(const GameState &a, const GameState &b) {
     FIELD(level_letter);
     FIELD(level_progress);
     FIELD(ad_strength);
+    FIELD(ads_bought);
     FIELD(modules);
   }
   for (std::size_t i = 0; i < a.vehicle_definitions.size(); ++i) {

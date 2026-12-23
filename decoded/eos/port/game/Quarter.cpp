@@ -50,6 +50,7 @@ CommandCheck Game::nextQuarter() {
         p,
         static_cast<ComputerLevel>(candidate.state_.play.levels[p]),
         rng);
+  settlement::settleAds(candidate.state_); // of all players, computers too
   candidate.phase_ = Phase::kSettlement;
   if (!candidate.runSettlement())
     return unavailable;

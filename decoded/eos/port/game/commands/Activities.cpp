@@ -77,6 +77,11 @@ CommandCheck Game::advertise(const Advertise &command) {
     if (!remaining)
       return refuse(kNotEnoughCash);
     state.players[command.player].cash = remaining.value;
+    if (state.play.rules.sameTime) { // settlement::settleAds moves the strengths
+      auto &points = state.technologies[command.activity].ads_bought[command.player];
+      points = static_cast<std::uint16_t>(std::min<std::uint32_t>(points + strength, 0xFFFF));
+      return CommandCheck{};
+    }
     auto &bytes = state.technologies[command.activity].ad_strength;
     for (std::size_t q = 0; q < bytes.size(); ++q) {
       const unsigned value = bytes[q];

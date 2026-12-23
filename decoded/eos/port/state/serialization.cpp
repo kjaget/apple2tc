@@ -355,6 +355,8 @@ void write_state(Writer &writer, const GameState &state) {
     for (const auto part : technology.level_part)
       writer.u32(part);
     writer.bytes(technology.ad_strength); // the ad byte of op 68
+    for (const auto points : technology.ads_bought)
+      writer.u16(points);
   }
   // Byte +$0F of the shuttle-type records, which the quarter end's topic news sets
   // (turn.md 4.1 step 2).
@@ -480,6 +482,8 @@ StateError read_state(Reader &reader, GameState &state) {
     for (auto &part : technology.level_part)
       EOS_READ(reader.u32(part));
     EOS_READ(reader.bytes(technology.ad_strength));
+    for (auto &points : technology.ads_bought)
+      EOS_READ(reader.u16(points));
   }
   for (auto &vehicle : state.vehicle_definitions)
     EOS_READ(reader.u8(vehicle.flight_counter));

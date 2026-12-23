@@ -10,6 +10,9 @@ AdOffers adOffers(const Game &game, std::size_t player) {
     return result;
   result.enabled = game.state().play.ads && game.isPlayerTurn(player);
   result.cash = game.state().players[player].cash;
+  result.atQuarterEnd = game.state().play.rules.sameTime;
+  for (std::size_t t = 0; t < result.ordered.size(); ++t)
+    result.ordered[t] = game.state().technologies[t].ads_bought[player];
   for (std::size_t kind = 0; kind < result.offers.size(); ++kind) {
     auto &offer = result.offers[kind];
     offer.kind = kind;

@@ -122,7 +122,8 @@ public:
   void setGoal(std::size_t player, std::size_t module, bool breakthroughs);
   [[nodiscard]] std::uint32_t adPrice(std::size_t kind) const;
   bool advertise(std::size_t player, std::size_t technology, std::size_t kind);
-  // Applies the ads of all players at once; call it after the last turn of the quarter.
+  // With Rules::together and not the state's sameTime: applies the ads of all players at once;
+  // call it after the last turn of the quarter.
   void settleAds();
   bool bank(std::size_t player, game::finance::BankOperation operation, std::uint32_t ticks);
   bool launchProbe(std::size_t player, std::size_t planet, std::size_t body);
@@ -146,7 +147,7 @@ private:
   const Rules &rules_;
   std::vector<game::Command> *log_;
   AdStrengths strengths_;
-  // With Rules::together: the points each player bought this quarter.
+  // With Rules::together and not the state's sameTime: the points each player bought this quarter.
   std::array<std::array<int, kPlayers>, kTechnologies> ads_{};
   game::construction::ModuleCatalogue catalogue_{};
   bool loading_{};

@@ -288,6 +288,11 @@ void drawAdvertising(
   const bool canAdvertise = offers.offers[ui.adKind].affordable;
   if (imgui::button("Advertise", canAdvertise))
     out.list.push_back(advertise(ui.player, ui.activity, ui.adKind));
+  if (offers.atQuarterEnd) { // the first line beside the button: the page has no height to spare
+    ImGui::SameLine();
+    imgui::text("Ordered this quarter: " + std::to_string(offers.ordered[ui.activity]));
+    imgui::text("Ads take effect when the quarter ends.");
+  }
   ImGui::EndChild();
 }
 

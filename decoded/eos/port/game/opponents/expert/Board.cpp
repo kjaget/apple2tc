@@ -412,7 +412,13 @@ bool Board::advertise(std::size_t player, std::size_t technology, std::size_t ki
     return false;
   state_.players[player].cash = rest.value;
   const int points = static_cast<int>(kind) + 1;
-  if (rules_.together == 1) {
+  if (state_.play.rules.sameTime) { // as the command: the quarter end moves the strengths
+    auto &noted = state_.technologies[technology].ads_bought[player];
+    noted = static_cast<std::uint16_t>(std::min(noted + points, 0xFFFF));
+    record(game::Advertise{player, technology, kind});
+    return true;
+  }
+  if (rules_.together == 1) { // a rule of the tool alone: the board keeps the points
     ads_[technology][player] += points;
     return true;
   }

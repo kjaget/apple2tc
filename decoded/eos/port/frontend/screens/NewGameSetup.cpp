@@ -138,6 +138,7 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
           "Enhancements find as much as Breakthroughs.\n"
           "Technology levels get harder from D on and end at Z 99.\n"
           "Upkeep and prices can fall as well as rise.\n"
+          "All players move at the same time: ads take effect at the end of the quarter.\n"
           "Mars Rescue lasts 16 quarters.");
   }
   ImGui::EndChild();

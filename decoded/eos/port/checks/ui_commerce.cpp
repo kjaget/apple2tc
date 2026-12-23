@@ -50,12 +50,13 @@ struct Fixture {
   bool wholeFrame = false; // draw the whole front end, not the Commerce screen alone
 
   // A game from SetupGame: mission 0, slot 1 Human, slot 2 Computer, Ads as given.
-  Fixture(bool ads, int height) : headless(1280, height) {
+  Fixture(bool ads, int height, bool rebalanced = true) : headless(1280, height) {
     fe::openNewGame(ui);
     ui.setup.seed = 0;
     fe::setMission(ui, 0);
     fe::setSlotType(ui.setup, 1, eos::game::PlayerKind::kComputer);
     ui.setup.ads = ads;
+    ui.setup.rebalanced = rebalanced;
     fe::Intents start;
     start.list.push_back(fe::setupGameOf(ui.setup));
     apply(start);
@@ -681,6 +682,33 @@ int main() {
     EOS_REQUIRE(f.click("Advertise"));
     const std::int64_t after = static_cast<std::int64_t>(q::topBar(f.game(), 0).cash.ticks());
     EOS_REQUIRE(cash - after == 500);
+    // The ad waits for the quarter end.
+    {
+      const std::size_t activity = f.ui.activity;
+      const auto strength = [&] {
+        return static_cast<int>(f.game().state().technologies[activity].ad_strength[0]);
+      };
+      const int before = strength();
+      f.frame();
+      EOS_REQUIRE(f.headless.drawn("Ordered this quarter: 5"));
+      for (const char *line :
+           {"Ordered this quarter: 5", "Ads take effect when the quarter ends."}) {
+        ImVec2 lo, hi;
+        EOS_REQUIRE(f.headless.bounds(line, lo, hi));
+        EOS_REQUIRE(lo.x >= 640.0f && hi.x <= 1280.0f);
+        EOS_REQUIRE(hi.y <= 720.0f - eos::imgui::kStatusBarHeight - 8.0f);
+      }
+      fe::Intents next;
+      next.list.push_back(fe::nextQuarter());
+      f.apply(next);
+      // The computer of slot 2 may have advertised too.
+      EOS_REQUIRE(strength() > before && strength() <= before + 5);
+      EOS_REQUIRE(f.game().state().technologies[activity].ads_bought[0] == 0);
+      f.ui.modal = fe::Modal::None;
+      f.ui.tab = fe::Tab::Commerce;
+      f.frames(2);
+      EOS_REQUIRE(f.headless.drawn("Ordered this quarter: 0"));
+    }
 
     // Energy Platform: 11 rows.
     openEnergyPlatform(f);
@@ -733,6 +761,20 @@ int main() {
     EOS_REQUIRE(f.headless.drawn("New in commerce, counted as 0: 1 type"));
     EOS_REQUIRE(f.click(plus(9)));
     EOS_REQUIRE(f.headless.drawn("314.0") && f.headless.drawn("151.5"));
+  }
+
+  // Without "Rebalanced" an ad works at once and the pane says nothing about the quarter end.
+  {
+    Fixture f(true, 720, false);
+    f.edit([](auto &state) {
+      state.players[0].cash = eos::model::Megacredits::from_ticks_unchecked(2000);
+    });
+    const int before = f.game().state().technologies[0].ad_strength[0];
+    EOS_REQUIRE(f.click("Television  50.0 MCr##ad4"));
+    EOS_REQUIRE(f.click("Advertise"));
+    EOS_REQUIRE(f.game().state().technologies[0].ad_strength[0] == before + 5);
+    EOS_REQUIRE(!f.headless.drawn("Ads take effect when the quarter ends."));
+    EOS_REQUIRE(!f.headless.drawn("Ordered this quarter: 0"));
   }
 
   // Ads off: no Advertise panel.

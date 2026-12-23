@@ -102,6 +102,10 @@ struct GrowthDraw {
     std::uint8_t random,
     eos::model::RandomSource &rng);
 
+// BalanceRules::sameTime: moves the ad strengths by the points bought this quarter
+// (Technology::ads_bought) and clears them. Next Quarter calls it before step 1.
+void settleAds(eos::state::GameState &state);
+
 class SettlementService {
  public:
   explicit SettlementService(SettlementObserver *observer = nullptr) noexcept
