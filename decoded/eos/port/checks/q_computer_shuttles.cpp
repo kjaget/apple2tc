@@ -1,5 +1,6 @@
 // Computer players and the shuttle rule of a Rebalanced game (P14 T7): a computer places only
-// what a shuttle brought this quarter and loads the next modules of its plan a quarter ahead.
+// what a shuttle brought this quarter and loads the next modules of its plan a quarter ahead,
+// after its own look at the shuttle schedule (P14 T7b).
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -149,6 +150,7 @@ void play(std::uint16_t seed, bool rule, Totals &totals) {
       for (std::size_t m = 0; m < kModules; ++m)
         before[m] = occupied(state, p, m);
       const auto stock = state.players[p].ready_stock;
+      const auto flights = state.vehicles.size();
       turn(state, p);
       for (std::size_t m = 0; m < kModules; ++m) {
         const auto placed = occupied(state, p, m) - before[m];
@@ -162,8 +164,11 @@ void play(std::uint16_t seed, bool rule, Totals &totals) {
         EOS_REQUIRE(left == 0 || !lostBefore[p][m]);
         lostBefore[p][m] = left != 0;
       }
-      if (rule)
-        requireLoaded(state, p, totals);
+      if (rule) {
+        requireLoaded(state, p, totals); // it loads, so it has looked at the schedule
+        EOS_REQUIRE(
+            state.vehicles.size() > flights || flights >= eos::game::activities::kMissionCapacity);
+      }
     }
     settle(state);
   }

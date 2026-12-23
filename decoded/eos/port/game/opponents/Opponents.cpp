@@ -147,12 +147,10 @@ tightestFlight(eos::state::GameState &state, std::uint8_t quarter, std::size_t m
 // quarter, in order, paying at loading time as a person does (activities.md R8). Stops at the
 // first module that no flight takes or the cash cannot pay. No technology test, as in step 3e.
 void loadPlan(eos::state::GameState &state, std::size_t player, const Station &station) {
-  // Only a look in this quarter makes flights three quarters ahead (activities.md R7, R9).
-  const auto last = static_cast<std::uint8_t>(state.quarter + 3U);
-  if (std::none_of(state.vehicles.begin(), state.vehicles.end(), [last](const auto &flight) {
-        return flight.launch_quarter == last;
-      }))
-    activities::scheduleShuttleFlights(state);
+  // The computer's one look at the schedule in its turn: it adds its own flights, as each
+  // person's first look in a quarter does (activities.md R7). Runs at most once in a turn; a
+  // computer with nothing left to build does not get here and makes no flights.
+  activities::scheduleShuttleFlights(state);
   const auto next = static_cast<std::uint8_t>(state.quarter + 1U);
   const auto &plan = eos::data::kComputerPlans[station.computer_plan];
   auto &owner = state.players[player];

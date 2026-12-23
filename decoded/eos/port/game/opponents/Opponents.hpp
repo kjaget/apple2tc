@@ -27,7 +27,9 @@ namespace eos::game::opponents {
 // One more (user decision, 2026-12-23): in a Rebalanced game with Shuttles on the computer
 // places only modules a shuttle brought this quarter, goes on to the next slot at a plan's
 // end, and loads the next modules of its plan on the flights of the coming quarter, paying
-// then. It schedules those flights (from state.random) if nobody has this quarter.
+// then. A computer that loads looks at the schedule once in its turn, which adds its own
+// flights (from state.random), as each person's first look in a quarter does; one with nothing
+// left to build makes none.
 void playComputerTurn(
     eos::state::GameState &state,
     std::size_t player,
