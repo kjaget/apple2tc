@@ -532,6 +532,40 @@ void readyInTime() {
   EOS_REQUIRE(others > 0);
 }
 
+// With Shuttles it researches in the last three eighths of the game, at least 4 quarters; without
+// them as before. Mission 6 keeps its own length, and the missions with a goal set none.
+void researchLength() {
+  struct Case {
+    unsigned quarters;
+    int with;
+    int without;
+  };
+  static constexpr std::array cases{Case{8, 4, 2}, Case{16, 6, 3}, Case{24, 9, 5}};
+  constexpr std::size_t kSearchForLife = 6;
+  auto state = start(setupOf(2, 1, {ComputerLevel::kExpert}, true)).game().state();
+  const auto length = [&](unsigned quarters) {
+    return opponents::expert::expertPolicy(state, quarters, {}).researchLast;
+  };
+  unsigned goals = 0;
+  for (std::size_t mission = 0; mission < eos::data::kGameStates.size(); ++mission) {
+    state.play.mission = static_cast<decltype(state.play.mission)>(mission);
+    const bool goal = opponents::computersSeekGoal(mission);
+    goals += goal ? 1 : 0;
+    for (const bool shuttles : {false, true}) {
+      state.play.shuttles = shuttles;
+      for (const auto &[quarters, with, without] : cases) {
+        if (goal)
+          EOS_REQUIRE(length(quarters) == -1);
+        else if (mission == kSearchForLife)
+          EOS_REQUIRE(length(quarters) == static_cast<int>(quarters * 2 / 5));
+        else
+          EOS_REQUIRE(length(quarters) == (shuttles ? with : without));
+      }
+    }
+  }
+  EOS_REQUIRE(goals > 0);
+}
+
 } // namespace
 
 int main() {
@@ -550,6 +584,7 @@ int main() {
       marsRescueWithShuttles};
   eos::checks::inParallel(kParts.size(), [&](unsigned part) { kParts[part](); });
   readyInTime();
-  std::cout << "q_expert_player: 9 cases passed\n";
+  researchLength();
+  std::cout << "q_expert_player: 10 cases passed\n";
   return 0;
 }

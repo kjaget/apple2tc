@@ -184,9 +184,10 @@ std::vector<Habit> habitsFor(const state::GameState &state, unsigned lastQuarter
   habits.push_back(Habit::kResearchesEarlier);
   constexpr unsigned kLong = 16; // quarters; in shorter games neither has any effect
   if (state.play.shuttles) {
-    // One Expert against three at Hard in 16 quarters (balance tool, 2026-12-23): it wins 95 % of
-    // the games without a habit and 92-95 % with each of these, but 88 % when it ignores the trend,
-    // 85 % as a Biologist and 68 % when it advertises. There is no station plan to change.
+    // One Expert against three at Hard in 16 quarters (balance tool, 400 games, 2026-12-23): it
+    // wins 94 % of the games without a habit and 92-94 % with each of these, but 88 % when it
+    // researches earlier, 90 % when it ignores the trend, 81 % as a Biologist and 76 % when it
+    // advertises. There is no station plan to change.
     habits.erase(habits.begin());
     return habits;
   }
@@ -246,10 +247,12 @@ Policy expertPolicy(
     // About a quarter of the mission. Against weaker players one quarter more brings a higher
     // score, but among experts whoever starts later wins, because it has the markets alone.
     policy.researchLast = std::max(static_cast<int>(lastQuarter * 2 + 3) / 9, 1);
-    // With Shuttles the room on the flights is scarce, not the money: a quarter more of research,
-    // and no module that is only there for the class of its station.
+    // With Shuttles the room on the flights is scarce, not the money: longer research, and no
+    // module that is only there for the class of its station. With everybody's own cargo space one
+    // player with 6 of 16 quarters won 71 % against three with 4 (400 games), with 7 of 24 90 %
+    // against three with 6 (200), so it is three eighths of the game, at least 4 quarters.
     if (state.play.shuttles)
-      policy.researchLast = std::max(policy.researchLast + 1, 4);
+      policy.researchLast = std::max(static_cast<int>(lastQuarter * 3 / 8), 4);
     else if (lastQuarter >= 16)
       policy.plan = {0, kTransportationBase};
     if (state.play.mission == 6) { // half of what counts there is Biology

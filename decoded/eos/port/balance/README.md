@@ -57,7 +57,8 @@ measure one, compare the rule off with the rule on:
 
 With `shuttles=1` in a Rebalanced game the persons play Mars Rescue as the computers do: the mission
 has its own length there (32 quarters on Normal) instead of 16, and they plan to be ready 8 quarters
-before the end (`slack=8`).
+before the end (`slack=8`). With Shuttles the good player of 8, 16 and 24 quarters is `research=4`, `6`
+and `9` without a station plan (`GOOD_SHUTTLES`).
 
 `./measure-all.sh OUT_DIR` repeats every table of `FINDINGS.md`, each into a file of its own (10
 minutes, or 45 seconds for a quick look with `--games 0.05` at the end). Two such folders, compared
@@ -181,8 +182,8 @@ Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `reba
 In the table that `play` prints, `wins` is the share of games that the player won, `broke` how often
 it ended without money, `goal` how often it reached the mission's goal, and `quarter` when (median).
 
-The best known policy for each length is `GOOD` and `GOALS` at the top of `balance.py`. If `search`
-finds a better one, put it there.
+The best known policy for each length is `GOOD` (`GOOD_SHUTTLES` with Shuttles) and `GOALS` at the
+top of `balance.py`. If `search` finds a better one, put it there.
 
 ## When the game's rules change
 

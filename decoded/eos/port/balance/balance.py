@@ -54,6 +54,9 @@ GOOD = {
     16: (2, 'research=4,plan=0/8'),
     24: (2, 'research=8,plan=0/8'),
 }
+# With Shuttles the room on the flights is scarce, not the money: the good player researches longer
+# and keeps no station plan. quarters -> policy.
+GOOD_SHUTTLES = {8: 'research=4', 16: 'research=6', 24: 'research=9'}
 # The same for the missions won with advanced stations: mission -> (name, quarters, policy).
 GOALS = {
     1: ('Dry Dock', 40, 'goal=mission,grow=6'),
@@ -217,13 +220,25 @@ def variety(games, costs):
     return math.exp(-sum(s * math.log(s) for s in shares(games, costs) if s > 0))
 
 
+def shuttles_rebalanced(sim, changes):
+    """Whether these changes play with Shuttles in a Rebalanced game."""
+    words = {key: str(value) for key, value in (*sim.base, *changes)}
+    return words.get('shuttles', '0') != '0' and words.get('rebalanced', '1') != '0'
+
+
+def good(sim, changes):
+    """GOOD under these changes: with Shuttles the lengths of GOOD_SHUTTLES."""
+    if not shuttles_rebalanced(sim, changes):
+        return GOOD
+    return {q: (mission, GOOD_SHUTTLES[q]) for q, (mission, _) in GOOD.items()}
+
+
 def goal_case(sim, changes, mission, quarters):
     """The time limit (0: the mission's own) and the word to add to a person's policy for a
     mission with a goal under these changes."""
-    words = {key: str(value) for key, value in (*sim.base, *changes)}
-    if (mission != MARS_RESCUE or words.get('shuttles', '0') == '0'
-            or words.get('rebalanced', '1') == '0'):
+    if mission != MARS_RESCUE or not shuttles_rebalanced(sim, changes):
         return quarters, ''
+    words = {key: str(value) for key, value in (*sim.base, *changes)}
     own = MARS_SHUTTLE_QUARTERS[words.get('difficulty', 'normal')]
     return (own if quarters else 0), MARS_SHUTTLE_SLACK
 
@@ -294,7 +309,8 @@ def values(sim, options, changes):
 
 def good_lines(sim, prefix, changes, games=300, policy_extra='', lengths=GOOD):
     return [sim.line(f'{prefix}{q}', mission, (policy + policy_extra, *COMPUTERS), games, q,
-                     changes) for q, (mission, policy) in GOOD.items() if q in lengths]
+                     changes) for q, (mission, policy) in good(sim, changes).items()
+            if q in lengths]
 
 
 def compare(sim, _options, changes):
@@ -305,9 +321,9 @@ def compare(sim, _options, changes):
     for tag, set_ in (('a', ()), ('b', changes)):
         lines += good_lines(sim, f'{tag}.good', set_, 400)
         lines += [sim.line(f'{tag}.equal{q}', mission, (policy,) * 4, 200, q, set_)
-                  for q, (mission, policy) in GOOD.items() if q != 24]
+                  for q, (mission, policy) in good(sim, set_).items() if q != 24]
         lines += [sim.line(f'{tag}.random{q}', mission, (policy + ',random=1', *COMPUTERS), 300, q,
-                           set_) for q, (mission, policy) in GOOD.items() if q != 24]
+                           set_) for q, (mission, policy) in good(sim, set_).items() if q != 24]
         for m, (_, q, policy) in GOALS.items():
             q, word = goal_case(sim, set_, m, q)
             lines.append(sim.line(f'{tag}.goal{m}', m, (with_word(policy, word), *COMPUTERS), 200,
@@ -392,8 +408,8 @@ def modules(sim, _options, changes):
     for m in range(FIRST, LAST + 1):
         lines += good_lines(sim, f'no{m}.', changes, 400, f',ban={m}')
         if m in known:
-            lines.append(sim.line(f'open{m}', 0, (f'{GOOD[8][1]},open={m}', *COMPUTERS), 400, 8,
-                                  changes))
+            one = f'{good(sim, changes)[8][1]},open={m}'
+            lines.append(sim.line(f'open{m}', 0, (one, *COMPUTERS), 400, 8, changes))
         else:
             lines += good_lines(sim, f'early{m}.', changes, 400, f',unlock={m},from=4', (16, 24))
     results = sim.results(lines)
@@ -496,7 +512,7 @@ def strategies(sim, _options, changes):
     allowed = (*changes, ('ads', 1))
     fair = (*allowed, ('rule.rotate', 1))  # among equal players the last to move has an advantage
     for i, extra in enumerate(STRATEGIES.values()):
-        for q, (mission, policy) in GOOD.items():
+        for q, (mission, policy) in good(sim, allowed).items():
             one = policy + extra
             lines.append(sim.line(f'{i}.{q}', mission, (one, *COMPUTERS), 300, q, allowed))
             if q != 24:
@@ -533,7 +549,7 @@ def computers(sim, _options, changes):
     people = [('good player', ''), ('no loans', ',borrow=0'), ('random modules', ',random=1'),
               ('random modules, no loans', ',random=1,borrow=0')]
     lines = []
-    for q, (mission, policy) in GOOD.items():
+    for q, (mission, policy) in good(sim, changes).items():
         for i, (_, text) in enumerate(kinds):
             one = 'computer' + text.format(SELL_UNTIL[q])
             lines.append(sim.line(f'{i}.{q}', mission, (one, *COMPUTERS), 600, q, changes))
@@ -559,8 +575,9 @@ def levels(sim, _options, changes):
     """Three computers of one level against a person who plays better or worse."""
     people = {'good player': '', 'no loans': ',borrow=0', 'random modules': ',random=1',
               'random modules, no loans': ',random=1,borrow=0', 'an expert': None}
-    lengths = {8: (*GOOD[8], 300), 16: (*GOOD[16], 160), 40: (6, SEARCH, 30)}
     changes = (*changes, TOGETHER)
+    people_at = good(sim, changes)
+    lengths = {8: (*people_at[8], 300), 16: (*people_at[16], 160), 40: (6, SEARCH, 30)}
     lines = [sim.line(f'{q}.{i}.{level}', mission,
                       ('expert' if extra is None else policy + extra,
                        *(text,) * 3), games, q, changes)
@@ -743,7 +760,8 @@ def market(sim, _options, changes):
 def random_numbers(sim, _options, changes):
     """Whole games with the game's own generator and with a modern one."""
     lines = [sim.line(f'{rng}.{q}', mission, (policy, *COMPUTERS), 1500, q, changes, f'rng={rng}')
-             for q, (mission, policy) in GOOD.items() if q != 24 for rng in ('original', 'streams')]
+             for q, (mission, policy) in good(sim, changes).items() if q != 24
+             for rng in ('original', 'streams')]
     results = sim.results(lines)
     print(f'{"":32}{"original":>10}{"modern":>10}{"largest gap of the distributions, limit":>42}')
     for q in (8, 16):
@@ -762,7 +780,7 @@ def search(sim, options, changes):
     """Keeps the best policies of each round and tries neighbours of them."""
     length = options.length
     if length in GOOD:
-        mission, start = GOOD[length]
+        mission, start = good(sim, changes)[length]
         quarters, goal = length, False
     elif length in GOALS:
         _, quarters, start = GOALS[length]
