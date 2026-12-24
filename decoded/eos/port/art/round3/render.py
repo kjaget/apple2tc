@@ -177,6 +177,17 @@ def cupola(b, st, cx, cy, r, z):
     b.put(q < 1, z + .01 + r * .4 * h, (dx / r * .8, dy / r * .8, h), a, .1, .9, em)
 
 
+def hatch(b, st, cx, cy, hx, hy, z):
+    """Oblong hatch with a handle. Neither round nor ringed, so it is no second eye beside a porthole."""
+    for g, dz, col in ((0, 0, st.slate), (.020, .010, st.white)):
+        x, y, c = hx - g, hy - g, .030 - g * .5
+        poly(b, [(cx - x + c, cy - y), (cx + x - c, cy - y), (cx + x, cy - y + c), (cx + x, cy + y - c),
+                 (cx + x - c, cy + y), (cx - x + c, cy + y), (cx - x, cy + y - c), (cx - x, cy - y + c)], z + dz, col, bev=.012)
+    box(b, cx - hx * .62, cx - hx * .46, cy - hy * .5, cy + hy * .5, z + .020, st.slate, bev=.004)
+    for y in (cy - hy * .5, cy + hy * .5):                       # hinges
+        box(b, cx + hx * .62, cx + hx * 1.12, y - .014, y + .014, z + .022, st.grey, bev=.005)
+
+
 def lamps(b, st, x0, x1, y0, y1, z, n=1):
     """A flat roof light in the state's colour, in n panes."""
     box(b, x0 - .022, x1 + .022, y0 - .022, y1 + .022, z, st.dark)
@@ -290,8 +301,9 @@ def connector(st):
         for s in sides:
             port(b, st, cx, .5, s, .28)
         ball(b, cx, .5, .27, skin(st, st.white, su=(cx - .15, cx + .15), nv=4, seed=4))
-        disc(b, cx, .5, .13, .272, st.slate)
-        disc(b, cx, .5, .085, .28, rgb('1b3a62'), .35, .9)
+    disc(b, .5, .5, .13, .272, st.slate)                         # one porthole only: two are a pair of eyes
+    disc(b, .5, .5, .085, .28, rgb('1b3a62'), .35, .9)
+    hatch(b, st, 1.5, .5, .13, .095, .272)
     return b
 
 
@@ -316,7 +328,7 @@ def solar(st):
     rev(b, 'x', can(.23, .91, .32, .06), .5,
         skin(st, st.white, su=(.68,), nv=4, bands=[(.33, .42, st.energy)], seed=11,
              patches=[(.68, 1, -1, 1, st.mid), (.45, .68, -.1, .45, st.grey)],
-             wins=[(.51, -.40, .035, .10), (.62, -.40, .035, .10)]))
+             wins=[(x, -.40, .035, .10) for x in (.525, .61, .695, .78)]))
     kit(b, st, 'x', .5, .32, .47, .67, -.03, .18, 12, .6)
     rev(b, 'y', [(.76, .13), (1.3, .13)], .5, plain(st.slate))
     ball(b, .5, 1.0, .20, plain(st.foil, .3, .6), .02)
@@ -463,7 +475,7 @@ def biology(st):
 
 
 def pharma(st):
-    """Vertical tunnel with two centrifuge drums seen end-on."""
+    """Vertical tunnel, with a centrifuge seen end-on and a cabinet where the products separate in a field."""
     b = Buf(2, 1, st.S)
     port(b, st, .5, .5, 'U')
     port(b, st, .5, .5, 'D')
@@ -473,19 +485,27 @@ def pharma(st):
     kit(b, st, 'y', .5, .31, .26, .42, -.13, .13, 47, .6)
     rail(b, st, 'y', .5, .31, .25, .66, .22)
     lamps(b, st, .34, .66, .47, .55, .32, 3)
-    box(b, .74, 1.62, .36, .64, .12, st.slate, bev=.03)
-    for cx, cy, r, c in ((1.17, .645, .29, st.white), (1.61, .36, .29, st.white)):
-        disc(b, cx, cy, r, .22, st.slate, bev=.03)
-        disc(b, cx, cy, r - .045, .26, c, bev=.03)
-        for t in np.arange(16) * np.pi / 8:
-            disc(b, cx + (r - .022) * np.cos(t), cy + (r - .022) * np.sin(t), .009, .235, st.tube, bev=.004)
-        q = np.hypot(b.X - cx, b.Y - cy)
-        for k in range(6):
-            t = k * np.pi / 3 + .3
-            disc(b, cx + .155 * np.cos(t), cy + .155 * np.sin(t), .043, .27, st.dark, bev=.005)
-            disc(b, cx + .155 * np.cos(t), cy + .155 * np.sin(t), .026, .275, st.tube, bev=.005)
-        disc(b, cx, cy, .085, .29, st.dark, bev=.01)
-        disc(b, cx, cy, .062, .30, st.window * .5, bev=.01, em=st.window * st.glow)
+    box(b, .74, 1.70, .36, .64, .12, st.slate, bev=.03)
+    # the centrifuge: a lid with pockets for the samples; its hub is grey, so it is no eye
+    cx, cy, r = 1.19, .5, .335
+    disc(b, cx, cy, r, .22, st.slate, bev=.03)
+    disc(b, cx, cy, r - .045, .26, st.white, bev=.03)
+    for t in np.arange(20) * np.pi / 10:
+        disc(b, cx + (r - .022) * np.cos(t), cy + (r - .022) * np.sin(t), .009, .235, st.tube, bev=.004)
+    for t in np.arange(8) * np.pi / 4 + np.pi / 8:
+        disc(b, cx + .205 * np.cos(t), cy + .205 * np.sin(t), .043, .27, st.dark, bev=.005)
+        disc(b, cx + .205 * np.cos(t), cy + .205 * np.sin(t), .026, .275, st.tube, bev=.005)
+    disc(b, cx, cy, .095, .27, st.mid, bev=.02)
+    disc(b, cx, cy, .05, .285, st.white, bev=.02)
+    # the cabinet: five lanes under glass, each with its bands of product; dull, so they are not lights
+    box(b, 1.57, 1.93, .10, .90, .30, tiles(b, st.white, .12, .75, 49), bev=.03)
+    box(b, 1.61, 1.89, .19, .81, .31, st.dark, bev=.01)
+    g = np.random.default_rng(50)
+    for i in range(5):
+        x = 1.632 + .049 * i
+        box(b, x, x + .036, .21, .79, .315, st.mid * .8, bev=.006, gloss=.8)
+        for y in np.sort(g.uniform(.24, .74, 4)):
+            box(b, x, x + .036, y, y + g.choice([.018, .034]), .318, [rgb('7d6748'), rgb('4a6470'), st.slate][g.integers(3)], bev=.004)
     return b
 
 
@@ -656,14 +676,17 @@ def dome(b, st, cx, cy, r, z, col, seed):
 
 
 def settlement_life(st):
-    """Two surface domes, one for living and one for planting."""
+    """The first settlement: a glazed garden dome and a ribbed hut, joined by a lock."""
     b = carrier(st)
     bed(b, st)
-    box(b, .74, 1.50, .43, .57, .14, st.mid, bev=.03)
-    dome(b, st, .80, .5, .30, .06, rgb('c9a860'), 93)
-    dome(b, st, 1.45, .5, .30, .06, rgb('5a9a58'), 94)
-    box(b, 1.07, 1.18, .38, .62, .22, st.white, bev=.02)
-    lamps(b, st, 1.10, 1.15, .43, .57, .225)
+    dome(b, st, .80, .5, .30, .06, rgb('5a9a58'), 94)
+    rev(b, 'y', can(.19, .81, .27, .04), 1.46, skin(st, rgb('c9b48c'), su=(.36, .64), seed=93), .04)
+    for y in (.215, .305, .395, .485, .575, .755):
+        rev(b, 'y', [(y, .278), (y + .03, .278)], 1.46, plain(rgb('a08c68')), .04)
+    rev(b, 'x', [(1.04, .10), (1.25, .10)], .5, plain(st.slate), .10)
+    for x in (1.105, 1.155):
+        rev(b, 'x', [(x, .118), (x + .022, .118)], .5, plain(st.tube), .10)
+    lamps(b, st, 1.33, 1.59, .635, .70, .325, 4)                 # to one side: on the middle line they are a coat's buttons
     return b
 
 
@@ -870,21 +893,18 @@ def life_a(st):
 
 
 def life_b(st):
-    """The long version: a capsule with two decks of windows."""
+    """The long version: a capsule with its porthole, windows and airlock in one line."""
     b = Buf(2, 1, st.S)
     port(b, st, .5, .5, 'L', .27)
     port(b, st, 1.5, .5, 'R', .27)
     rev(b, 'x', can(.17, 1.83, .38, .22), .5,
         skin(st, st.white, su=(.42, .80, 1.20, 1.58), nv=4, seed=80,
              bands=[(.31, .38, st.core)], patches=[(.80, 1.20, -1, 1, st.mid)],
-             wins=[(x, v, .036, .085) for x in (.52, .61, .70, 1.30, 1.39, 1.48) for v in (-.44, )]
-             + [(x, .44, .036, .07) for x in (.91, 1.0, 1.09)]))
-    cupola(b, st, .60, .5, .135, .375)
-    disc(b, 1.40, .5, .125, .385, st.slate)                     # airlock hatch
-    disc(b, 1.40, .5, .095, .395, st.white, bev=.03)
-    box(b, 1.34, 1.46, .49, .51, .405, st.grey, bev=.006)
-    kit(b, st, 'x', .5, .38, .86, 1.15, -.13, .08, 81, .5)
-    rail(b, st, 'x', .5, .38, .82, 1.18, -.20)
+             wins=[(x, 0, .036, .085) for x in (.86, .955, 1.05, 1.145)]))    # in line with the porthole, as on Life A
+    cupola(b, st, .61, .5, .135, .375)
+    hatch(b, st, 1.42, .5, .16, .105, .385)                      # airlock, its long side in the same line
+    kit(b, st, 'x', .5, .38, .86, 1.15, -.27, -.14, 81, .6)
+    rail(b, st, 'x', .5, .38, .82, 1.18, .20)
     return b
 
 
@@ -1069,7 +1089,7 @@ def relay(st):
     rev(b, 'x', can(.24, 1.80, .30, .06), .47,
         skin(st, st.white, su=(.60, 1.02, 1.42), nv=4, seed=126, bands=[(.30, .38, st.comm)],
              patches=[(1.02, 1.42, -1, 1, st.mid)],
-             wins=[(x, -.40, .036, .10) for x in (.67, .77, .87, 1.52, 1.62)]))
+             wins=[(x, -.40, .036, .10) for x in (.67, .765, .86, .955)]))
     kit(b, st, 'x', .47, .30, 1.06, 1.38, -.15, .10, 127, .55)
     rev(b, 'y', [(.60, .13), (1.05, .09)], 1.0, plain(st.slate), .10)
     rx, ry = .92, .47
@@ -1081,9 +1101,15 @@ def relay(st):
     a[(np.abs(dx) * rx < .022)] = st.tube
     b.put(q < 1, .22 + .16 * q * q, (-.65 * dx, -.65 * dy, np.ones_like(q)), a, .15, .5)
     b.put((q < 1) & (q > .945), np.full_like(q, .39), (dx, dy, np.full_like(q, .8)), st.white)
-    for x, y in ((.45, 1.62), (1.55, 1.62), (1.0, 1.05)):
-        rod(b, x, y, 1.0, 1.43, .012, .46, st.slate)
-    ball(b, 1.0, 1.43, .062, plain(st.comm), .46)
+    # feed on three thin struts that follow the mesh closely, as in dish(): no blades of shadow
+    for x, y in ((.42, 1.66), (1.58, 1.66), (1.0, 1.02)):
+        L = np.hypot(x - 1.0, y - 1.43)
+        c, s = (x - 1.0) / L, (y - 1.43) / L
+        along, off = (b.X - 1.0) * c + (b.Y - 1.43) * s, (b.Y - 1.43) * c - (b.X - 1.0) * s
+        b.put((along > 0) & (along < L) & (np.abs(off) < .007), .24 + .16 * q * q,
+              (-off * s * 90, off * c * 90, np.ones_like(q)), st.slate, .1)
+    disc(b, 1.0, 1.43, .055, .28, st.grey, bev=.025)
+    disc(b, 1.0, 1.43, .027, .29, st.slate, bev=.01)
     return b
 
 

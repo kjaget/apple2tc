@@ -31,10 +31,10 @@ Perhaps first step is to extract original module graphics for reference, then co
 All 39 modules that can be placed have pictures in the game, in the round 3 style, which is settled.
 The ten stations built from delivered cargo have pictures in the same style (see "Cargo-built
 stations"), after one round of feedback.
-The fixes of "Review of the pictures in the game" are in the pictures (see "Round 4 (P16)"). Kevin
-asked for three more changes, and seven modules still have a face or a fan.
-**To resume:** continue the plan P16 (`docs/plans/2026-12-23-eos-p16-art-fixes-twice-plan.md`): T14
-does the last six modules. Or play with the pictures and note what doesn't
+The fixes of "Review of the pictures in the game" are in the pictures (see "Round 4 (P16)"), with the
+three changes Kevin asked for after them and the faces on six more modules.
+**To resume:** see what is left in the plan P16 (`docs/plans/2026-12-23-eos-p16-art-fixes-twice-plan.md`);
+its changes to the modules are done. Or play with the pictures and note what doesn't
 work (see "To watch while playing"), or start on one of the parts listed as not started.
 
 ## Images
@@ -141,6 +141,16 @@ pictures before them. Kevin chose arm a (Opus) for both the modules and the stat
   meridians, so they follow the ball's outline and get narrower and dimmer towards its edge. The other
   modules with `node()` (Space Alloys Lab, Building Platform) keep the straight strip. The Energy
   Platform's two lit strips are one row of windows, low on the drum.
+* Faces on six more modules (T14), named while the first ones were fixed:
+  * Settlement Life: one garden dome and a ribbed hut, joined by a lock, in place of two domes. The hut's
+    row of lights is to one side, or dome, lock and lights make a figure.
+  * Life B: porthole, a row of four windows and an oblong airlock hatch (`hatch()`) in one line, as on Life A.
+  * Deep Space Relay: thin struts that follow the mesh and a small grey feed horn, as in `dish()`; the
+    drum's two lit strips are one row of four.
+  * Long Connector: one porthole; the other ball has an oblong hatch.
+  * Solar Collector: one row of four windows in place of two panes.
+  * Pharmaceutic Lab: one larger centrifuge with a grey hub, and a cabinet where the products separate
+    in five lanes. Only the windows on the tunnel are lit.
 * Stations: drawn at about half the old scale of small things (windows of 4 x 6 px in rows .25 cells
   apart, a tug of 52 px). Hangars hold their craft in arms, with no floor or lane lines. The Catcher
   is seen from one viewpoint. The Space Colony shows floors edge-on behind glass. The Dry Dock
@@ -185,7 +195,7 @@ picture.
 
 The original uses the same crate for all cargo modules, with different letters on it. Here
 `carrier()` draws the shared crate and the load tells them apart: Space Hospital a ward with a blue
-cross, Dry Dock girders and a folded crane, Settlement Life two domes, Settlement Power a reactor
+cross, Dry Dock girders and a folded crane, Settlement Life a dome and a hut, Settlement Power a reactor
 and folded panels, Mine/Ore a tracked digger with a toothed scoop and an ore bin, Mass Driver copper coils on a rail, Catcher a net
 in a hoop, Materials Plant two smelting pots, Fabrication Plant a purple press on four rods, Space Colony
 habitat drums, Jupiter Explorer a gold body with a dish on it and an engine bell.
@@ -302,16 +312,16 @@ the pictures as they were reviewed. The fixes were done twice, by two models, an
 (see "Round 4 (P16)" and "Feedback so far"). The scale fix goes against the feedback of 2026-12-22
 ("much larger"); Kevin took its target as approximate, for a first pass.
 
-**Open until T14**, modules that still show a face or a fan:
+**Fixed (P16)**, modules with a face or a fan that the review did not name (see "Round 4 (P16)"):
 
-| Module | What it reads as |
+| Module | What it read as |
 | --- | --- |
 | Settlement Life (29) | two domes side by side |
 | Life B (04) | a porthole over a row of panes |
 | Deep Space Relay (16) | struts like a three-bladed fan |
 | Long Connector (08) | two round ports side by side |
 | Solar Collector (09) | two lit panes |
-| Energy Platform (10) | two lit strips; *fixed (P16)*, now one row |
+| Energy Platform (10) | two lit strips |
 | Pharmaceutic Lab (21) | two drums with lit centres |
 
 What is good and should stay:
@@ -422,14 +432,14 @@ stretch a little where that looks better (Kevin, 2026-12-23).
 
 ### Modules
 
-* *Fixed (P16)* for the modules named here; see the table above for the others. **Faces.** Logistics and Life A have the glowing porthole (`cupola()`) over a curved row of panes:
+* *Fixed (P16)*, also on the modules in the table above. **Faces.** Logistics and Life A have the glowing porthole (`cupola()`) over a curved row of panes:
   one eye and a grin. Every sphere made by `node()` has two slanted lit panes that read as eyes,
   more so in magenta. The Materials Plant cargo module has two round orange pots side by side:
   goggles. The rule for the stations ("avoid two round things side by side") holds here too. Fix:
   on `node()`, one straight strip of three panes, or put the panes to one side; on Logistics and
   Life A, a straight row placed beside the porthole, not under it; in the cargo module, one pot
   and a ladle, or the pots one above the other.
-* *Fixed (P16)* in `dish()`; the Deep Space Relay is open until T14. **Dishes read as three-bladed fans.** In `dish()` the three feed struts and their shadows are as
+* *Fixed (P16)* in `dish()`, and in the Deep Space Relay, which draws its own struts. **Dishes read as three-bladed fans.** In `dish()` the three feed struts and their shadows are as
   bold as blades; the one on Command looks like a desk fan. Fix: struts about half as thick, a much
   lighter shadow, a small feed horn where they meet, and one or two rings on the bowl.
 * *Fixed (P16).* **State lights on things that cannot glow.** The Space Telescope's opening holds a lit magenta or
