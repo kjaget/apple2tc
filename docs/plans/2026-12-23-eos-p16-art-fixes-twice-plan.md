@@ -1,6 +1,6 @@
 # P16: the art review fixes, done twice (Opus and Fable), for a comparison
 
-Status (2026-12-23): written at Kevin's request after the art review of the same day. Not started. Kevin asked for the fixes to be
+Status (2026-12-23): written at Kevin's request after the art review of the same day. Running, see "Run state". Kevin asked for the fixes to be
 done once by Opus at effort xhigh and once by Fable at effort xhigh, and to compare the two results, for the modules and for the
 cargo-built stations.
 
@@ -426,3 +426,52 @@ PNG files.
   it is more than a copy. If Kevin asks for it in his notes, it is a new task after T13.
 * **A blind comparison, a third model, other efforts.** Not asked for.
 * **UI skin, splash screen, backgrounds, encyclopedia pictures, icons:** still "not started" in `GRAPHICS.md`.
+
+## Run state (coordinator)
+
+Updated 2026-12-23, after wave 2 (T2, T3).
+
+Waves: wave 1: T1, merged into `language_card_banks` at 732d39c (no suite: two Python tools, section 1). Wave 2: T2 and T3, each
+committed on its arm's branch, nothing merged (as planned).
+Next: get Kevin's answer to Q1, act on it, then launch wave 3: T4 (arm a, opus, xhigh) and T5 (arm b, fable, xhigh). Their prompts are
+built: `/home/ubuntu/eos/p16-work/prompts/t4.md`, `t5.md`.
+
+| Task | State | Commit | Facts for later tasks |
+| --- | --- | --- | --- |
+| T0 | done | - | ram.sh printed 35.1, then 33.6 before wave 2 |
+| T1 | merged | 149bf49 on `p16-base`, 732d39c on the working branch | 324 sprites, 40 station pictures; `compare.py` with three equal labels gives only 0.00; `--only modules` also writes `grid.png` |
+| T2 (a) | committed; one check not met, Q1 | 9d174f9 on `p16-a` | 2376 edges, 0 bad; 0 changed cells; 19 modules changed. `cupola()` changed too: seven panes lit alike |
+| T3 (b) | committed; one check not met, Q1 | 398fdf4 on `p16-b` | 2376 edges, 0 bad; 0 changed cells; 15 modules changed. `cupola()` untouched; `skin()` has a new optional argument |
+| T4-T13 | not started | - | |
+
+No task was run twice, none is marked failed. Checked by the coordinator: each commit changes only `art/round3/render.py`, `style()`,
+`LAMP` and `MODULES` are the same as in the base, both cell and port checks rerun.
+
+Worktrees: `/home/ubuntu/eos/p16-wt/base`, `a`, `b`. Scratch: `/home/ubuntu/eos/p16-work` (`$WORK`): `prompt.sh <n> <a|b> <model>`
+builds a prompt, the facts files and prompts of T2-T11 exist (build the prompts again if section 2 or a task changes);
+`changed_defs.py OLD NEW` lists the functions that differ. `suite.sh <name>` runs the suite in `/home/ubuntu/eos/p14-wt/suite`.
+
+### Q1: Some modules outside the review's findings still show a face or a fan. Fix them in this phase?
+What happened: T2 and T3 both fixed all they were told to fix. Their check also asks for "no face left in any module", and that is not
+met in either arm: the review names only `node()`, Logistics, Life A and the Materials Plant, and rule 10 forbids to fix anything else.
+Both arms left the rest alone and reported it. All of it is in today's pictures too.
+
+| Module | Fault | Reported by |
+| --- | --- | --- |
+| Settlement Life (29) | two domes side by side: goggles | both; T2 calls it the clearest |
+| Life B (04) | a porthole over a row of panes, a round hatch beside it | both |
+| Deep Space Relay (16) | its own struts in `relay()`, not `dish()`: still a three-bladed fan | both |
+| Long Connector (08) | two round ports side by side | both; T2 calls it weak |
+| Solar Collector (09), Energy Platform (10) | two lit panes, two lit strips side by side | T3 |
+| Pharmaceutic Lab (21) | two drums with lit centres | T3 |
+
+Evidence: `/home/ubuntu/eos/p16-work/a/t2/sheets/index.html` and `/home/ubuntu/eos/p16-work/b/t3/sheets/index.html` (base beside new;
+`rotations-*.png` show the faces best).
+Options:
+a) A new pair T5a/T5b with the same words for both arms, after T4/T5: Settlement Life, Life B, Deep Space Relay, Long Connector (the four
+   both arms named). One more Opus and one more Fable run at xhigh. No later task changes: the stations do not draw these modules.
+b) The same pair with all seven modules.
+c) Leave them. The check becomes "no face left in the modules the findings name"; T13 writes the rest into `GRAPHICS.md` as open.
+d) Fix them once, by one model, after Kevin has chosen (after T13). Cheapest way to fix them; the comparison does not show them.
+Recommendation: d. The arms can be compared fairly without them, since both left the same faults, and the work is not paid for twice.
+Answer:
