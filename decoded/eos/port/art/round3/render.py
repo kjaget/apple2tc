@@ -383,7 +383,7 @@ def agriculture(st):
 
 # ---------------------------------------------------------------- new modules
 def chemical(st):
-    """Sphere plus an open rack of three reagent tanks."""
+    """Sphere plus an open rack of process plant: a reactor drum, a column under it and a receiver, piped together."""
     b = Buf(2, 1, st.S)
     port(b, st, .5, .5, 'L')
     rev(b, 'x', [(.7, .2), (1.0, .2)], .5, plain(st.slate))
@@ -393,12 +393,21 @@ def chemical(st):
     box(b, .93, 1.90, .78, .88, .16, st.slate, bev=.02)
     box(b, .90, .99, .11, .88, .20, st.white, bev=.02)
     box(b, 1.84, 1.93, .11, .88, .20, st.white, bev=.02)
-    for x, c in ((1.13, rgb('cdb04a')), (1.415, rgb('d8dade')), (1.70, rgb('4a9c94'))):
-        rev(b, 'y', can(.16, .84, .125, .09), x, skin(st, c, nv=2, seed=46, gloss=.7), .10)
-        for y in (.36, .62):
-            rev(b, 'y', [(y, .13), (y + .035, .13)], x, plain(st.slate), .10)
-        rod(b, x, .78, x, .86, .022, .19, st.grey)
-    rod(b, 1.02, .855, 1.82, .855, .014, .19, st.foil)
+    rev(b, 'x', can(1.03, 1.61, .17, .11), .605,                 # reactor drum
+        skin(st, st.white, su=(1.20, 1.45), nv=4, seed=46, gloss=.5, bands=[(1.275, 1.365, rgb('cdb04a'))]), .08)
+    box(b, 1.105, 1.175, .57, .64, .255, st.mid, bev=.014)       # its manway
+    rail(b, st, 'x', .605, .17, 1.42, 1.56, .09, .08)
+    rev(b, 'x', [(1.03, .052), (1.61, .052)], .335, plain(st.tube, .4, .7), .10)   # column, in flanged lengths
+    for x in (1.03, 1.17, 1.31, 1.45, 1.588):
+        rev(b, 'x', [(x, .068), (x + .022, .068)], .335, plain(st.slate), .10)
+    rev(b, 'y', can(.27, .80, .098, .08), 1.735,                 # receiver
+        skin(st, st.white, su=(.42,), nv=2, seed=47, gloss=.5, bands=[(.565, .655, rgb('4a9c94'))]), .10)
+    rod(b, 1.02, .855, 1.82, .855, .014, .19, st.foil)           # header, and the lines down from it
+    for x, y in ((1.14, .64), (1.735, .78)):
+        rod(b, x, y, x, .855, .011, .225, st.foil)
+    for x in (1.30, 1.56):
+        box(b, x, x + .05, .83, .88, .215, st.grey, bev=.008)
+    rod(b, 1.60, .335, 1.70, .335, .018, .135, st.tube)
     lamps(b, st, 1.05, 1.78, .135, .205, .24, 6)
     return b
 
@@ -641,22 +650,32 @@ def settlement_power(st):
 
 
 def mine(st):
-    """Auger and two bins of ore."""
+    """A tracked loader with a toothed bucket, and two bins of ore."""
     b = carrier(st)
     bed(b, st)
-    prof = []                                                    # drill, point to the left
-    for k in range(7):
-        x = .50 + k * .085
-        prof += [(x, .03 + .030 * k), (x + .055, .075 + .032 * k), (x + .060, .03 + .030 * k)]
-    rev(b, 'x', prof, .5, plain(st.tube, .35, .7), .05)
-    rev(b, 'x', can(1.08, 1.20, .24, .03), .5, skin(st, st.amber, seed=96), .05)
-    for y0 in (.19, .515):
-        box(b, 1.24, 1.76, y0, y0 + .295, .20, st.mid, bev=.02)
-        X, Y = b.X, b.Y
-        k = (X > 1.28) & (X < 1.72) & (Y > y0 + .04) & (Y < y0 + .255)
+    X, Y = b.X, b.Y
+    tread = st.dark * (1.7 + 1.5 * (np.mod(X, .052) < .022))[..., None]
+    for y0 in (.205, .695):                                      # tracks
+        box(b, .80, 1.20, y0, y0 + .10, .12, tread, bev=.012)
+    body = st.amber * .92
+    box(b, .84, 1.17, .31, .69, .18, body, bev=.03)
+    box(b, .93, 1.09, .42, .66, .215, body, bev=.02)             # cab
+    lamps(b, st, .975, 1.045, .56, .60, .22)
+    box(b, 1.125, 1.165, .34, .66, .185, tiles(b, st.slate, .032, .6, 96), bev=.008)
+    for y in (.33, .625):                                        # lift arms
+        box(b, .70, .90, y, y + .045, .22, st.slate, bev=.012)
+    rod(b, .79, .35, .79, .65, .016, .19, st.tube)
+    poly(b, [(.54, .20), (.72, .25), (.76, .25), (.76, .75), (.72, .75), (.54, .80)], .16, st.tube, bev=.022,
+         metal=.35, gloss=.6)                                    # bucket, wider at the lip
+    box(b, .585, .72, .275, .725, .165, st.dark * 1.5, bev=.03, metal=.3, gloss=.5)
+    for j in range(5):                                           # its teeth
+        y = .235 + j * .12
+        poly(b, [(.545, y), (.545, y + .05), (.487, y + .025)], .15, st.white, bev=.01, metal=.3, gloss=.6)
+    for x0, x1, y0, y1, ore in ((1.28, 1.72, .23, .445, rgb('8a5a3a')), (1.28, 1.72, .555, .77, rgb('6d7078'))):
+        box(b, x0 - .04, x1 + .04, y0 - .04, y1 + .04, .20, st.mid, bev=.02)
+        k = (X > x0) & (X < x1) & (Y > y0) & (Y < y1)
         z = .10 + .22 * R.noise(X * 17, Y * 17, 97 + y0) + .06 * R.noise(X * 40, Y * 40, 98)
         gy, gx = np.gradient(z)
-        ore = rgb('8a5a3a') if y0 < .5 else rgb('6d7078')
         b.put(k, z + .10, (-gx * b.S * .28, gy * b.S * .28, np.ones_like(X)),
               ore * (.6 + .6 * R.noise(X * 17, Y * 17, 97 + y0))[..., None], .1, .3)
     return b
@@ -734,46 +753,43 @@ def materials(st):
 
 
 def fabrication(st):
-    """Machine shop: a big gear, rollers with sheet stock, and a robot arm."""
+    """Machine shop: one heavy lathe in the plant's purple, with a steel shaft between its centres."""
     b = carrier(st)
     bed(b, st)
-    cx, cy = .78, .5
-    dx, dy = b.X - cx, b.Y - cy
-    q, ang = np.hypot(dx, dy), np.arctan2(dy, dx)
-    tooth = .255 + .022 * np.clip(np.cos(ang * 22) * 3, -1, 1)
-    b.put(q < tooth, np.full_like(q, .18), (dx * (q > tooth - .02) * 4, dy * (q > tooth - .02) * 4, np.ones_like(q)),
-          st.mid, .35, .7)
-    disc(b, cx, cy, .185, .19, st.fabrication, bev=.02)
-    disc(b, cx, cy, .155, .20, st.grey, bev=.02)
-    for t in np.arange(6) * np.pi / 3:
-        disc(b, cx + .115 * np.cos(t), cy + .115 * np.sin(t), .024, .205, st.dark, bev=.005)
-    disc(b, cx, cy, .075, .21, st.slate)
-    disc(b, cx, cy, .035, .23, st.white, bev=.01)
-    for i, y in enumerate((.25, .36, .64, .75)):
-        rev(b, 'x', can(1.14, 1.76, .050, .015), y, plain(st.white if i in (0, 3) else st.mid, .2, .6), .10)
-    box(b, 1.20, 1.70, .27, .73, .13, tiles(b, st.tube, .10, .6, 100), bev=.01, metal=.15)
-    box(b, 1.60, 1.66, .27, .73, .135, st.fabrication, bev=.006)
-    rod(b, 1.20, .5, 1.42, .62, .030, .22, st.amber)
-    rod(b, 1.42, .62, 1.58, .47, .026, .22, st.amber)
-    for x, y in ((1.20, .5), (1.42, .62)):
-        ball(b, x, y, .050, plain(st.slate), .22)
-    ball(b, 1.58, .47, .035, plain(st.window * .5), .22)
+    paint = st.fabrication * .88
+    c = .53                                                      # the line of the centres
+    box(b, .50, 1.74, c - .21, c + .21, .10, paint * .8, bev=.025)             # bed casting
+    box(b, .86, 1.56, c - .04, c + .04, .104, st.dark, bev=.01)
+    for y in (c - .10, c + .10):                                 # ways
+        box(b, .84, 1.72, y - .02, y + .02, .112, st.tube, bev=.008, metal=.4, gloss=.7)
+    box(b, .50, .86, c - .26, c + .26, .27, tiles(b, paint, .19, .8, 100), bev=.04)         # headstock
+    lamps(b, st, .57, .79, c + .16, c + .21, .275, 3)
+    rev(b, 'x', can(.57, .81, .042, .012), .232, plain(st.mid, .2, .5), .17)   # its motor, on the flank
+    box(b, .50, .565, .20, .30, .21, st.slate, bev=.012)
+    rev(b, 'x', [(.86, .135), (.95, .135)], c, plain(st.tube * .8, .4, .7), .14)            # chuck
+    rev(b, 'x', [(.895, .138), (.912, .138)], c, plain(st.dark), .14)
+    rev(b, 'x', [(.95, .065), (1.17, .065), (1.171, .048), (1.40, .048), (1.401, .03), (1.55, .03)], c,
+        plain(st.tube * 1.12, .5, .85), .14)                     # the shaft it is turning
+    box(b, 1.55, 1.74, c - .14, c + .14, .23, paint, bev=.03)    # tailstock
+    rev(b, 'x', [(1.50, .035), (1.56, .035)], c, plain(st.slate), .14)
+    box(b, 1.19, 1.37, c - .23, c + .23, .15, st.slate, bev=.015)               # saddle, cross slide and tool
+    box(b, 1.23, 1.33, c + .07, c + .26, .19, st.mid, bev=.012)
+    box(b, 1.25, 1.31, c + .045, c + .10, .22, st.dark, bev=.006)
     return b
 
 
 def explorer(st):
-    """The probe ship: antenna dish, gold-wrapped body, two tanks and an engine."""
+    """The probe ship: one large antenna dish and one gold-wrapped body, its engine at the far end."""
     b = carrier(st)
     bed(b, st)
-    dish(b, st, .77, .5, .285, .16, st.white)
-    rev(b, 'x', [(1.02, .07), (1.12, .07)], .5, plain(st.slate), .06)
-    box(b, 1.10, 1.36, .30, .70, .24, tiles(b, st.foil, .065, .7, 101), bev=.03, metal=.35, gloss=.7)
-    lamps(b, st, 1.17, 1.29, .46, .54, .245)
-    for y in (.29, .71):
-        rev(b, 'x', can(1.16, 1.56, .085, .06), y, skin(st, st.mid, nv=2, seed=102), .05)
-    rev(b, 'x', [(1.36, .10), (1.46, .10), (1.50, .07), (1.74, .22)], .5, plain(st.dark * 2.2, .3, .6), .05)
-    for y in (.29, .71):
-        rod(b, 1.56, y, 1.72, y, .014, .08, st.white)
+    dish(b, st, .79, .5, .29, .16, st.white)
+    rev(b, 'x', [(1.04, .07), (1.14, .07)], .5, plain(st.slate), .06)
+    c = .045
+    poly(b, [(1.12 + c, .29), (1.57 - c, .29), (1.57, .29 + c), (1.57, .71 - c), (1.57 - c, .71), (1.12 + c, .71),
+             (1.12, .71 - c), (1.12, .29 + c)], .24, tiles(b, st.foil, .08, .72, 101), bev=.035, metal=.35, gloss=.7)
+    lamps(b, st, 1.19, 1.31, .575, .635, .245)
+    box(b, 1.39, 1.50, .345, .445, .25, st.white, bev=.015)
+    rev(b, 'x', [(1.57, .09), (1.60, .09), (1.62, .075), (1.75, .20)], .5, plain(st.mid, .35, .6), .05)
     return b
 
 
@@ -961,7 +977,7 @@ def weather(st):
 
 
 def computer(st):
-    """Trunk with ports on three sides, and racks of machines on the right."""
+    """Trunk with ports on three sides; on the right a bank of furnace tubes for growing crystals, and a sealed cell."""
     b = Buf(2, 2, st.S)
     port(b, st, .5, .5, 'L')
     port(b, st, .5, .5, 'D')
@@ -973,15 +989,24 @@ def computer(st):
     cupola(b, st, .5, 1.29, .13, .335)
     lamps(b, st, .37, .63, .40, .47, .325, 3)
     box(b, .78, .96, .24, 1.80, .14, st.slate, bev=.02)
-    for y0, n in ((.13, 0), (.45, 1), (.77, 2)):                  # cabinets
-        box(b, .92, 1.92, y0, y0 + .27, .26, tiles(b, st.white, .125, .65, 119 + n), bev=.025)
-        lamps(b, st, 1.00, 1.60, y0 + .155, y0 + .205, .265, 8)
-        box(b, 1.00, 1.60, y0 + .06, y0 + .105, .268, st.slate, bev=.008)
-        box(b, 1.68, 1.84, y0 + .06, y0 + .21, .275, st.mid, bev=.015)
-    for y in (1.28, 1.64):                                       # coolant tubes
-        rev(b, 'x', can(.90, 1.92, .135, .06), y, skin(st, st.tube, su=(1.2, 1.6), seed=122), .03)
-        for x in (1.05, 1.38, 1.72):
-            rev(b, 'x', [(x, .142), (x + .035, .142)], y, plain(st.slate), .03)
+    box(b, 1.63, 1.93, .44, 1.84, .10, tiles(b, st.slate, .085, .6, 119), bev=.01)          # loading deck
+    for x in (.93, 1.575):                                       # the plates that carry the tubes
+        box(b, x, x + .065, .44, 1.84, .20, st.mid, bev=.015)
+    wafers = st.tube * (.55 + .6 * (np.mod(b.X, .026) < .013))[..., None]
+    for i, y in enumerate((.62, .96, 1.30, 1.64)):               # furnace tubes, wrapped
+        rev(b, 'x', can(.97, 1.62, .105, .03), y,
+            skin(st, st.foil, su=(1.08, 1.52), nv=2, seed=120 + i, metal=.3, gloss=.6), .14)
+        x = 1.14 + .085 * i                                      # the heater coil, further along on each tube
+        rev(b, 'x', can(x, x + .075, .125, .012), y, plain(rgb('b8693a'), .45, .7), .14)
+        rev(b, 'x', [(1.62, .08), (1.65, .08)], y, plain(st.tube, .3, .6), .14)             # door
+        box(b, 1.65, 1.90, y - .018, y + .018, .15, st.white, bev=.006)                     # paddle
+        x = (1.75, 1.70, 1.76, 1.72)[i]                          # the boat of wafers on it
+        box(b, x - .012, x + .122, y - .07, y + .07, .16, st.slate, bev=.01)
+        box(b, x, x + .11, y - .055, y + .055, .19, wafers, bev=.012, metal=.5, gloss=.85)
+    box(b, 1.885, 1.93, .44, 1.84, .22, st.slate, bev=.012)
+    rev(b, 'x', can(.93, 1.92, .115, .05), .245,                 # sealed cell
+        skin(st, st.white, su=(1.12, 1.56), nv=2, seed=122, flat=[(1.21 + .085 * k, 0, .028, .034) for k in range(4)]), .12)
+    kit(b, st, 'x', .245, .115, 1.62, 1.84, -.05, .05, 123, .7, .12)
     return b
 
 
@@ -1052,30 +1077,28 @@ def resource_platform(st):
 
 
 def forestry(st):
-    """One cell: a glasshouse of young trees."""
+    """One cell: a camera for the forests of the Earth. A foil-wrapped body, and the lens deep inside its sunshade."""
     b = Buf(1, 1, st.S)
     port(b, st, .5, .5, 'L')
     box(b, .25, .93, .10, .90, .20, tiles(b, st.white, .11, .7, 130), bev=.05)
     box(b, .28, .335, .105, .895, .205, st.resource, bev=.008)
     X, Y = b.X, b.Y
-    k = (X > .40) & (X < .89) & (Y > .29) & (Y < .86)
-    box(b, .38, .91, .27, .88, .22, st.slate, bev=.015)
-    a = np.broadcast_to(rgb('3a2f22'), X.shape + (3,)).copy()
-    nx, ny = np.zeros_like(X), np.zeros_like(X)
-    for i in range(3):                                           # crowns
-        for j in range(4):
-            cx, cy = .485 + .16 * i, .365 + .142 * j
-            r = .066 + .014 * float(R.hash2(np.float32(i), np.float32(j), 131))
-            q = np.hypot(X - cx, Y - cy) / r
-            c = q < .85 + .25 * R.noise(X * 45, Y * 45, 132)
-            t = R.noise(X * 45, Y * 45, 133)[..., None]
-            a[c] = (rgb('1f4a28') * (1 - t) + rgb('5f8f48') * t)[c]
-            nx[c], ny[c] = ((X - cx) / r)[c] * .8, ((Y - cy) / r)[c] * .8
-    em = a * (.12 if st.glow else 0)
-    bar = (np.abs(X - .565) < .007) | (np.abs(X - .725) < .007) | (np.abs(Y - .575) < .010)
-    a[bar], em[bar], nx[bar], ny[bar] = st.white, 0, 0, 0
-    b.put(k, np.full_like(X, .225), (nx, ny, np.ones_like(X)), a, .08, .9, em)
-    lamps(b, st, .43, .86, .155, .215, .205, 4)
+    for y0 in (.17, .29, .41):                                   # the state lights, in a corner of the body
+        lamps(b, st, .385, .435, y0, y0 + .085, .205)
+    box(b, .47, .905, .14, .875, .25, tiles(b, st.foil, .08, .72, 131), bev=.04, metal=.35, gloss=.7)
+    cx, cy, hx, hy = .6875, .655, .185, .185                     # sunshade: four walls sloping in to the lens
+    dx, dy = X - cx, Y - cy
+    d = np.maximum(np.abs(dx) / hx, np.abs(dy) / hy)
+    side = np.abs(dx) / hx > np.abs(dy) / hy
+    b.put((d < 1) & (d >= .42), .265 + .12 * (d - .42) / .58,
+          (np.where(side, -np.sign(dx) * 1.1, 0), np.where(side, 0, -np.sign(dy) * 1.1), np.ones_like(X)), st.white * .9)
+    b.put(d < .42, np.full_like(X, .265), (0 * X, 0 * X, np.ones_like(X)), st.dark * .6)
+    disc(b, cx, cy, .068, .27, st.tube, bev=.012, metal=.3, gloss=.6)
+    q = np.hypot(dx, dy) / .05
+    h = np.sqrt(np.maximum(1 - (q * .8) ** 2, .05))
+    b.put(q < 1, .275 + .02 * h, (dx / .05 * .7, dy / .05 * .7, h), rgb('16294a'), .35, .95)
+    box(b, .52, .68, .20, .31, .26, st.white, bev=.012)          # electronics
+    rod(b, .74, .20, .87, .20, .008, .262, st.grey)
     return b
 
 
