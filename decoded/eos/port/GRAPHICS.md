@@ -118,9 +118,9 @@ right side windows was my mistake - should be left side windows, on the round pa
 
 Asked for and **open**:
 
-* Energy Platform, Space Telescope, Chemical Lab, Resource Platform and Agriculture Lab: the windows
-  in the new place of the Opus pictures, on the left side, on the round part of the module, curved
-  to match its surface.
+* **Done** (see "Round 4 (P16)"). Energy Platform, Space Telescope, Chemical Lab, Resource Platform
+  and Agriculture Lab: the windows in the new place of the Opus pictures, on the left side, on the
+  round part of the module, curved to match its surface.
 * Settlement, Fuel Depot and Ore Mine: the cranes (yellow arms) should look as if they come up from
   the surface, not as if they work in a flat plane.
 * Dry Dock: the ship at 75%.
@@ -136,6 +136,11 @@ pictures before them. Kevin chose arm a (Opus) for both the modules and the stat
   sealed chamber with wafers, the Chemical Lab a ribbed reactor, a feed tank, a column and pipes.
   The cargo loads of the Fabrication Plant, Mine/Ore and Jupiter Explorer are new and can be told
   apart at 34 px.
+* The windows on the ball of the Energy Platform, Space Telescope (both balls), Chemical Lab, Resource
+  Platform and Agriculture Lab bend with it: `gore()` lets three panes into the hull between two
+  meridians, so they follow the ball's outline and get narrower and dimmer towards its edge. The other
+  modules with `node()` (Space Alloys Lab, Building Platform) keep the straight strip. The Energy
+  Platform's two lit strips are one row of windows, low on the drum.
 * Stations: drawn at about half the old scale of small things (windows of 4 x 6 px in rows .25 cells
   apart, a tug of 52 px). Hangars hold their craft in arms, with no floor or lane lines. The Catcher
   is seen from one viewpoint. The Space Colony shows floors edge-on behind glass. The Dry Dock
@@ -296,7 +301,7 @@ the pictures as they were reviewed. The fixes were done twice, by two models, an
 | Deep Space Relay (16) | struts like a three-bladed fan |
 | Long Connector (08) | two round ports side by side |
 | Solar Collector (09) | two lit panes |
-| Energy Platform (10) | two lit strips |
+| Energy Platform (10) | two lit strips; *fixed (P16)*, now one row |
 | Pharmaceutic Lab (21) | two drums with lit centres |
 
 What is good and should stay:

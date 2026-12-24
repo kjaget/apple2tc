@@ -224,11 +224,35 @@ def strip(b, st, cx, cy, r, x0, x1, y0, y1, n):
           (0 * dx, 0 * dx, np.ones_like(dx)), a, em=em)         # flat glass, so the sun does not wash the colour out
 
 
-def node(b, st, cx, cy, seed, r=.345, wins=True):
-    """Pressure sphere with a darker belt, used by many modules."""
+def gore(b, st, cx, cy, r, lon, lat, n):
+    """n lit panes let into a ball between two meridians (degrees from its middle, as seen; poles up and down).
+
+    The band bends as the ball's outline does, and narrows and flattens towards the edge."""
+    dx, dy = b.X - cx, b.Y - cy
+    h = np.sqrt(np.maximum(r * r - dx * dx - dy * dy, 1e-4))
+    lo, la = np.arctan2(dx, h), np.arcsin(np.clip(dy / r, -1, 1))
+    (lo0, lo1), (la0, la1) = np.radians(lon), np.radians(lat)
+    # distance from the band's edge along the hull, positive inside
+    ex, ey = np.minimum(lo - lo0, lo1 - lo) * r * np.cos(la), np.minimum(la - la0, la1 - la) * r
+    p = (la1 - la0) / n
+    pane = (ex > 0) & (ey > 0) & ((p / 2 - np.abs(np.mod(la - la0, p) - p / 2)) * r > .010)
+    # the frame is a recess: its walls look inwards, so the side next to the sun is dark and the far side is lit
+    wx = np.where(lo < (lo0 + lo1) / 2, .9, -.9) * (ex < 0)
+    wy = np.where(la < (la0 + la1) / 2, .9, -.9) * (ey < 0)
+    k = np.where((ex > 0) & (ey > 0), .5, 1.) / r           # glass a little flatter than the hull, or the sun washes it out
+    a, em = (np.where(pane[..., None], c, d).astype(F) for c, d in ((st.window * .35, st.dark), (st.window * st.glow, 0.)))
+    em *= (.55 + .45 * h / r)[..., None]                    # a pane turned away shows less of the light behind it
+    b.put((dx * dx + dy * dy < .96 * r * r) & (ex > -.018) & (ey > -.018), h + .004,
+          (dx * k + wx, dy * k + wy, h / r), a, 0., np.where(pane, .1, 0.), em)
+
+
+def node(b, st, cx, cy, seed, r=.345, wins=True, curved=False):
+    """Pressure sphere with a darker belt, used by many modules. curved: its windows follow the ball."""
     ball(b, cx, cy, r, skin(st, st.white, su=(cx - .17, cx + .17), nv=4, seed=seed,
                             patches=[(cx - .17, cx + .17, -1, 1, st.mid)]))
-    if wins:
+    if curved:
+        gore(b, st, cx, cy, r, (-30, -12), (-53, -1), 3)
+    elif wins:
         strip(b, st, cx, cy, r, cx - .135, cx - .055, cy - .255, cy - .01, 3)
     kit(b, st, 'x', cy, r, cx - .13, cx + .13, .03, .17, seed, .55)
 
@@ -316,8 +340,8 @@ def telescope(st):
     port(b, st, .5, .5, 'L')
     port(b, st, 1.5, .5, 'R')
     rev(b, 'x', [(.7, .2), (1.3, .2)], .5, plain(st.slate))
-    node(b, st, .5, .5, 21)
-    node(b, st, 1.5, .5, 22)
+    node(b, st, .5, .5, 21, curved=True)
+    node(b, st, 1.5, .5, 22, curved=True)
     rev(b, 'x', [(.945, .225), (1.055, .225)], .5, plain(st.dark))
     rev(b, 'x', [(.96, .235), (1.04, .235)], .5, plain(st.energy, 0, .4))
     rev(b, 'y', [(.76, .16), (.90, .12), (1.2, .12)], .5, plain(st.slate), .02)
@@ -350,7 +374,7 @@ def agriculture(st):
     b = Buf(4, 2, st.S)
     port(b, st, .5, .5, 'L')
     rev(b, 'y', [(.70, .22), (.80, .17), (1.22, .17)], .5, plain(st.slate))
-    node(b, st, .5, .5, 31)
+    node(b, st, .5, .5, 31, curved=True)
     rev(b, 'y', [(.915, .19), (1.025, .19)], .5, plain(st.dark))
     rev(b, 'y', [(.93, .2), (1.01, .2)], .5, plain(st.resource, 0, .4))
     for x in (.33, .67):
@@ -390,7 +414,7 @@ def chemical(st):
     teal, straw = rgb('4a9c94'), rgb('cdb04a')
     port(b, st, .5, .5, 'L')
     rev(b, 'x', [(.7, .2), (1.0, .2)], .5, plain(st.slate))
-    node(b, st, .5, .5, 41)
+    node(b, st, .5, .5, 41, curved=True)
     rev(b, 'x', [(.80, .215), (.88, .215)], .5, plain(st.energy, 0, .4))
     for x in (1.04, 1.38):
         box(b, x, x + .07, .10, .90, .10, st.slate, bev=.015)
@@ -935,12 +959,10 @@ def energy_platform(st):
     b = Buf(2, 2, st.S)
     port(b, st, .5, .5, 'L')
     rev(b, 'x', [(.7, .22), (1.0, .22)], .5, plain(st.slate))
-    node(b, st, .5, .5, 113)
+    node(b, st, .5, .5, 113, curved=True)
     rev(b, 'x', can(.94, 1.92, .36, .05), .5,
         skin(st, st.white, su=(1.24, 1.58), nv=4, seed=114, bands=[(1.0, 1.08, st.energy)],
-             patches=[(1.24, 1.58, -1, 1, st.mid)]))
-    for y in (.36, .57):
-        lamps(b, st, 1.29, 1.53, y, y + .07, .365, 3)
+             patches=[(1.24, 1.58, -1, 1, st.mid)], wins=[(x, -.40, .036, .085) for x in (1.32, 1.41, 1.50)]))
     kit(b, st, 'x', .5, .36, 1.64, 1.84, -.18, .18, 115, .55)
     rev(b, 'y', [(.78, .10), (1.15, .10)], .5, plain(st.slate), .02)
     panel(b, st, 6 / 64, 70 / 64, 51, 51, (.05, .05))
@@ -1070,7 +1092,7 @@ def resource_platform(st):
     b = Buf(2, 1, st.S)
     port(b, st, .5, .5, 'L')
     rev(b, 'x', [(.7, .2), (1.0, .2)], .5, plain(st.slate))
-    node(b, st, .5, .5, 128)
+    node(b, st, .5, .5, 128, curved=True)
     rev(b, 'x', [(.80, .225), (.87, .225)], .5, plain(st.resource, 0, .4))
     box(b, .91, 1.93, .16, .72, .20, tiles(b, st.white, .128, .65, 129), bev=.03)
     for i, x in enumerate((1.09, 1.42, 1.75)):
