@@ -396,7 +396,8 @@ and, for each chosen arm, the lines of its reports that say which findings were 
 5. `GRAPHICS.md`: the date of the status; in the review section, each finding marked `fixed (P16)` or `open`, and its first paragraph
    brought up to date; a short part "Round 4 (P16)" on what changed and whose arm it came from; Kevin's notes under "Feedback so far";
    the seven modules of T14's table listed as open until T14 (the facts give the table); the text on the cargo loads (drill, gear and
-   robot arm, dish and engine) changed to what the chosen modules show; in "Cargo-built stations" the sentence on small windows changed to the size of section 3.4, if the stations are not `base`.
+   robot arm, dish and engine) and on the stations (roller door, the colony's land of fields and towns, the hangar) changed to what
+   the chosen pictures show; in "Cargo-built stations" the sentence on small windows changed to the size of section 3.4, if the stations are not `base`.
 
 **Checks:** the three result lines of step 3; the `ui` checks pass. **Commit:** the two `render.py`, `frontend/art/*.png` and `*.inc`,
 `art/round3/modules.png`, `art/round3/station-64px.png`, `art/round3/station-44px.png`, `art/stations/stations.png`,
@@ -464,12 +465,12 @@ modules (P16 T14)`. This task stages PNG files.
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 4 (T6, T7).
+Updated 2026-12-23, after wave 5 (T8, T9).
 
 Waves: wave 1: T1, merged into `language_card_banks` at 732d39c (no suite: two Python tools, section 1). Wave 2: T2 and T3, each
 committed on its arm's branch, nothing merged (as planned).
 Wave 3: T4 and T5, committed on their arms.
-Next: wave 5, T8 (arm a, opus, xhigh) and T9 (arm b, fable, xhigh), launched after this commit; then T10/T11, T12, the stop.
+Next: wave 6, T10 (arm a, opus, xhigh) and T11 (arm b, fable, xhigh), launched after this commit; then T12 alone, the stop.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -481,7 +482,9 @@ Next: wave 5, T8 (arm a, opus, xhigh) and T9 (arm b, fable, xhigh), launched aft
 | T5 (b) | committed, all checks met | 59c386c on `p16-b` | the same six modules, no other; no shared part changed. Its own doubt: the Computer Lab's four gold tubes can read as bottles when upright |
 | T6 (a) | committed, all checks met | cc256af on `p16-a` | 40 pictures; tug 52 px in all six (was 19 to 39); rows of windows about halved, none on tanks or silos. Has replaced the Fabrication Plant's great door already (T10 lists it) |
 | T7 (b) | committed, all checks met | ad6330c on `p16-b` | 40 pictures; tug 52 to 53 px; rows of windows about halved, none on tanks or silos. The great door is left for T11. Its own doubt: the Fabrication sphere still reads large |
-| T8-T14 | not started | - | |
+| T8 (a) | committed, all checks met | 3981a8e on `p16-a` | Catcher: wings bare trusses at 50%, all panels from 75%. Colony: rim shows farm decks by the spokes, parks between them. Other 8 stations byte-identical. Seen, left: the carrier's open holds heaped with ore; the dish's shadow on the drum |
+| T9 (b) | committed, all checks met | 1944985 on `p16-b` | Catcher: 3 of 7 panel columns at 50%, all from 75%. Colony: three terraces of crops. Other 8 stations byte-identical |
+| T10-T14 | not started | - | |
 
 No task was run twice, none is marked failed. Checked by the coordinator: each commit changes only `art/round3/render.py`, `style()`,
 `LAMP` and `MODULES` are the same as in the base, both cell and port checks rerun.
