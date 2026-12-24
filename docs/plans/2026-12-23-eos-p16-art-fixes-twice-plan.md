@@ -465,12 +465,12 @@ modules (P16 T14)`. This task stages PNG files.
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 5 (T8, T9).
+Updated 2026-12-23, after wave 6 (T10, T11).
 
 Waves: wave 1: T1, merged into `language_card_banks` at 732d39c (no suite: two Python tools, section 1). Wave 2: T2 and T3, each
 committed on its arm's branch, nothing merged (as planned).
 Wave 3: T4 and T5, committed on their arms.
-Next: wave 6, T10 (arm a, opus, xhigh) and T11 (arm b, fable, xhigh), launched after this commit; then T12 alone, the stop.
+Next: wave 7, T12 alone (sonnet, base worktree), launched after this commit; then the stop: Kevin's choice (section 3.5).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -484,7 +484,9 @@ Next: wave 6, T10 (arm a, opus, xhigh) and T11 (arm b, fable, xhigh), launched a
 | T7 (b) | committed, all checks met | ad6330c on `p16-b` | 40 pictures; tug 52 to 53 px; rows of windows about halved, none on tanks or silos. The great door is left for T11. Its own doubt: the Fabrication sphere still reads large |
 | T8 (a) | committed, all checks met | 3981a8e on `p16-a` | Catcher: wings bare trusses at 50%, all panels from 75%. Colony: rim shows farm decks by the spokes, parks between them. Other 8 stations byte-identical. Seen, left: the carrier's open holds heaped with ore; the dish's shadow on the drum |
 | T9 (b) | committed, all checks met | 1944985 on `p16-b` | Catcher: 3 of 7 panel columns at 50%, all from 75%. Colony: three terraces of crops. Other 8 stations byte-identical |
-| T10-T14 | not started | - | |
+| T10 (a) | committed, all checks met | a20db1e on `p16-a` | Dry Dock holds a part-built Jupiter Explorer, at 100% only, as the base's ship; other 4 stations byte-identical. Seen, left: Materials Plant's melting hall unjoined at 50%; Explorer's stores float beside its cradle |
+| T11 (b) | committed, all checks met | 8523943 on `p16-b` | the same reading of the Dry Dock's ship (100% only). Seen, left: Fuel Depot's empty-pad target can read as a fan; Materials walkways run past unbuilt tanks at 50% |
+| T12-T14 | not started | - | |
 
 No task was run twice, none is marked failed. Checked by the coordinator: each commit changes only `art/round3/render.py`, `style()`,
 `LAMP` and `MODULES` are the same as in the base, both cell and port checks rerun.
