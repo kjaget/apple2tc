@@ -418,6 +418,10 @@ Python 3 with numpy and Pillow, run from this directory:
   pictures from disk 3.
 * `python3 art/check_ports.py RAM art/round3/sprites` checks that docking faces appear only
   where the game has connections. Last run: 324 sprites, 0 bad.
+* `python3 art/check_cells.py BASE_SPRITES SPRITES` checks that no sprite draws on other cells
+  than before: a `BAD` line and exit code 1 for each that does.
+* `python3 art/compare.py --out DIR --label NAME=ARTDIR --label NAME=ARTDIR` (two or three labels)
+  lays sets of pictures side by side, with `diff.tsv` and `index.html`.
 * `python3 art/round1/extract_original.py RAM OUT.png` redraws the original pictures.
 
 `RAM` is a 64 KB memory image of the running game. The one used is
