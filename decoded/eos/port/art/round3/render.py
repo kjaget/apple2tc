@@ -235,20 +235,22 @@ def strip(b, st, cx, cy, r, x0, x1, y0, y1, n):
           (0 * dx, 0 * dx, np.ones_like(dx)), a, em=em)         # flat glass, so the sun does not wash the colour out
 
 
-def gore(b, st, cx, cy, r, lon, lat, n):
-    """n lit panes let into a ball between two meridians (degrees from its middle, as seen; poles up and down).
+def gore(b, st, cx, cy, r, x0, x1, lat, n):
+    """n lit panes let into a ball, one above the other, as cells of the hull's own grid: straight sides,
+    and top and bottom edges that bend exactly as the hull's horizontal seams do (skin()'s lines of v).
 
-    The band bends as the ball's outline does, and narrows and flattens towards the edge."""
+    x0, x1: the sides, from the ball's middle; lat: (bottom, top) as angles round the ball, in degrees."""
     dx, dy = b.X - cx, b.Y - cy
     h = np.sqrt(np.maximum(r * r - dx * dx - dy * dy, 1e-4))
-    lo, la = np.arctan2(dx, h), np.arcsin(np.clip(dy / r, -1, 1))
-    (lo0, lo1), (la0, la1) = np.radians(lon), np.radians(lat)
-    # distance from the band's edge along the hull, positive inside
-    ex, ey = np.minimum(lo - lo0, lo1 - lo) * r * np.cos(la), np.minimum(la - la0, la1 - la) * r
+    rx = np.sqrt(np.maximum(r * r - dx * dx, 1e-4))          # the hull's radius at this x
+    la = np.arcsin(np.clip(dy / rx, -1, 1))
+    la0, la1 = np.radians(lat)
+    # distance from the strip's edge along the hull, positive inside
+    ex, ey = np.minimum(dx - x0, x1 - dx), np.minimum(la - la0, la1 - la) * rx
     p = (la1 - la0) / n
-    pane = (ex > 0) & (ey > 0) & ((p / 2 - np.abs(np.mod(la - la0, p) - p / 2)) * r > .010)
+    pane = (ex > 0) & (ey > 0) & ((p / 2 - np.abs(np.mod(la - la0, p) - p / 2)) * rx > .010)
     # the frame is a recess: its walls look inwards, so the side next to the sun is dark and the far side is lit
-    wx = np.where(lo < (lo0 + lo1) / 2, .9, -.9) * (ex < 0)
+    wx = np.where(dx < (x0 + x1) / 2, .9, -.9) * (ex < 0)
     wy = np.where(la < (la0 + la1) / 2, .9, -.9) * (ey < 0)
     k = np.where((ex > 0) & (ey > 0), .5, 1.) / r           # glass a little flatter than the hull, or the sun washes it out
     a, em = (np.where(pane[..., None], c, d).astype(F) for c, d in ((st.window * .35, st.dark), (st.window * st.glow, 0.)))
@@ -257,14 +259,12 @@ def gore(b, st, cx, cy, r, lon, lat, n):
           (dx * k + wx, dy * k + wy, h / r), a, 0., np.where(pane, .1, 0.), em)
 
 
-def node(b, st, cx, cy, seed, r=.345, wins=True, curved=False):
-    """Pressure sphere with a darker belt, used by many modules. curved: its windows follow the ball."""
+def node(b, st, cx, cy, seed, r=.345, wins=True):
+    """Pressure sphere with a darker belt, used by many modules."""
     ball(b, cx, cy, r, skin(st, st.white, su=(cx - .17, cx + .17), nv=4, seed=seed,
                             patches=[(cx - .17, cx + .17, -1, 1, st.mid)]))
-    if curved:
-        gore(b, st, cx, cy, r, (-30, -12), (-53, -1), 3)
-    elif wins:
-        strip(b, st, cx, cy, r, cx - .135, cx - .055, cy - .255, cy - .01, 3)
+    if wins:
+        gore(b, st, cx, cy, r, -.135, -.055, (-54, -1), 3)
     kit(b, st, 'x', cy, r, cx - .13, cx + .13, .03, .17, seed, .55)
 
 
@@ -352,8 +352,8 @@ def telescope(st):
     port(b, st, .5, .5, 'L')
     port(b, st, 1.5, .5, 'R')
     rev(b, 'x', [(.7, .2), (1.3, .2)], .5, plain(st.slate))
-    node(b, st, .5, .5, 21, curved=True)
-    node(b, st, 1.5, .5, 22, curved=True)
+    node(b, st, .5, .5, 21)
+    node(b, st, 1.5, .5, 22)
     rev(b, 'x', [(.945, .225), (1.055, .225)], .5, plain(st.dark))
     rev(b, 'x', [(.96, .235), (1.04, .235)], .5, plain(st.energy, 0, .4))
     rev(b, 'y', [(.76, .16), (.90, .12), (1.2, .12)], .5, plain(st.slate), .02)
@@ -386,7 +386,7 @@ def agriculture(st):
     b = Buf(4, 2, st.S)
     port(b, st, .5, .5, 'L')
     rev(b, 'y', [(.70, .22), (.80, .17), (1.22, .17)], .5, plain(st.slate))
-    node(b, st, .5, .5, 31, curved=True)
+    node(b, st, .5, .5, 31)
     rev(b, 'y', [(.915, .19), (1.025, .19)], .5, plain(st.dark))
     rev(b, 'y', [(.93, .2), (1.01, .2)], .5, plain(st.resource, 0, .4))
     for x in (.33, .67):
@@ -426,7 +426,7 @@ def chemical(st):
     teal, straw = rgb('4a9c94'), rgb('cdb04a')
     port(b, st, .5, .5, 'L')
     rev(b, 'x', [(.7, .2), (1.0, .2)], .5, plain(st.slate))
-    node(b, st, .5, .5, 41, curved=True)
+    node(b, st, .5, .5, 41)
     rev(b, 'x', [(.80, .215), (.88, .215)], .5, plain(st.energy, 0, .4))
     for x in (1.04, 1.38):
         box(b, x, x + .07, .10, .90, .10, st.slate, bev=.015)
@@ -475,7 +475,7 @@ def biology(st):
 
 
 def pharma(st):
-    """Vertical tunnel, with a centrifuge seen end-on and a cabinet where the products separate in a field."""
+    """Vertical tunnel with two centrifuge drums seen end-on."""
     b = Buf(2, 1, st.S)
     port(b, st, .5, .5, 'U')
     port(b, st, .5, .5, 'D')
@@ -485,27 +485,19 @@ def pharma(st):
     kit(b, st, 'y', .5, .31, .26, .42, -.13, .13, 47, .6)
     rail(b, st, 'y', .5, .31, .25, .66, .22)
     lamps(b, st, .34, .66, .47, .55, .32, 3)
-    box(b, .74, 1.70, .36, .64, .12, st.slate, bev=.03)
-    # the centrifuge: a lid with pockets for the samples; its hub is grey, so it is no eye
-    cx, cy, r = 1.19, .5, .335
-    disc(b, cx, cy, r, .22, st.slate, bev=.03)
-    disc(b, cx, cy, r - .045, .26, st.white, bev=.03)
-    for t in np.arange(20) * np.pi / 10:
-        disc(b, cx + (r - .022) * np.cos(t), cy + (r - .022) * np.sin(t), .009, .235, st.tube, bev=.004)
-    for t in np.arange(8) * np.pi / 4 + np.pi / 8:
-        disc(b, cx + .205 * np.cos(t), cy + .205 * np.sin(t), .043, .27, st.dark, bev=.005)
-        disc(b, cx + .205 * np.cos(t), cy + .205 * np.sin(t), .026, .275, st.tube, bev=.005)
-    disc(b, cx, cy, .095, .27, st.mid, bev=.02)
-    disc(b, cx, cy, .05, .285, st.white, bev=.02)
-    # the cabinet: five lanes under glass, each with its bands of product; dull, so they are not lights
-    box(b, 1.57, 1.93, .10, .90, .30, tiles(b, st.white, .12, .75, 49), bev=.03)
-    box(b, 1.61, 1.89, .19, .81, .31, st.dark, bev=.01)
-    g = np.random.default_rng(50)
-    for i in range(5):
-        x = 1.632 + .049 * i
-        box(b, x, x + .036, .21, .79, .315, st.mid * .8, bev=.006, gloss=.8)
-        for y in np.sort(g.uniform(.24, .74, 4)):
-            box(b, x, x + .036, y, y + g.choice([.018, .034]), .318, [rgb('7d6748'), rgb('4a6470'), st.slate][g.integers(3)], bev=.004)
+    box(b, .74, 1.62, .36, .64, .12, st.slate, bev=.03)
+    for cx, cy, r, c in ((1.17, .645, .29, st.white), (1.61, .36, .29, st.white)):
+        disc(b, cx, cy, r, .22, st.slate, bev=.03)
+        disc(b, cx, cy, r - .045, .26, c, bev=.03)
+        for t in np.arange(16) * np.pi / 8:
+            disc(b, cx + (r - .022) * np.cos(t), cy + (r - .022) * np.sin(t), .009, .235, st.tube, bev=.004)
+        q = np.hypot(b.X - cx, b.Y - cy)
+        for k in range(6):
+            t = k * np.pi / 3 + .3
+            disc(b, cx + .155 * np.cos(t), cy + .155 * np.sin(t), .043, .27, st.dark, bev=.005)
+            disc(b, cx + .155 * np.cos(t), cy + .155 * np.sin(t), .026, .275, st.tube, bev=.005)
+        disc(b, cx, cy, .085, .29, st.dark, bev=.01)
+        disc(b, cx, cy, .062, .30, st.window * .5, bev=.01, em=st.window * st.glow)
     return b
 
 
@@ -979,7 +971,7 @@ def energy_platform(st):
     b = Buf(2, 2, st.S)
     port(b, st, .5, .5, 'L')
     rev(b, 'x', [(.7, .22), (1.0, .22)], .5, plain(st.slate))
-    node(b, st, .5, .5, 113, curved=True)
+    node(b, st, .5, .5, 113)
     rev(b, 'x', can(.94, 1.92, .36, .05), .5,
         skin(st, st.white, su=(1.24, 1.58), nv=4, seed=114, bands=[(1.0, 1.08, st.energy)],
              patches=[(1.24, 1.58, -1, 1, st.mid)], wins=[(x, -.40, .036, .085) for x in (1.32, 1.41, 1.50)]))
@@ -1118,7 +1110,7 @@ def resource_platform(st):
     b = Buf(2, 1, st.S)
     port(b, st, .5, .5, 'L')
     rev(b, 'x', [(.7, .2), (1.0, .2)], .5, plain(st.slate))
-    node(b, st, .5, .5, 128, curved=True)
+    node(b, st, .5, .5, 128)
     rev(b, 'x', [(.80, .225), (.87, .225)], .5, plain(st.resource, 0, .4))
     box(b, .91, 1.93, .16, .72, .20, tiles(b, st.white, .128, .65, 129), bev=.03)
     for i, x in enumerate((1.09, 1.42, 1.75)):

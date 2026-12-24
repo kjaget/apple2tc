@@ -136,12 +136,13 @@ pictures before them. Kevin chose arm a (Opus) for both the modules and the stat
   sealed chamber with wafers, the Chemical Lab a ribbed reactor, a feed tank, a column and pipes.
   The cargo loads of the Fabrication Plant, Mine/Ore and Jupiter Explorer are new and can be told
   apart at 34 px.
-* The windows on the ball of the Energy Platform, Space Telescope (both balls), Chemical Lab, Resource
-  Platform and Agriculture Lab bend with it: `gore()` lets three panes into the hull between two
-  meridians, so they follow the ball's outline and get narrower and dimmer towards its edge. The other
-  modules with `node()` (Space Alloys Lab, Building Platform) keep the straight strip. The Energy
+* The windows on the ball of every module drawn with `node()` (Energy Platform, Space Telescope, Chemical
+  Lab, Resource Platform, Agriculture Lab, Space Alloys Lab, Building Platform) are cells of the hull's own
+  grid: `gore()` gives the three panes straight sides, and edges that bend exactly as the hull's horizontal
+  seams do. (A first version bent the whole strip with the ball's outline; that was too much.) The Energy
   Platform's two lit strips are one row of windows, low on the drum.
-* Faces on six more modules (T14), named while the first ones were fixed:
+* Faces on five more modules (T14), named while the first ones were fixed (Kevin kept the Pharmaceutic
+  Lab's two drums):
   * Settlement Life: one garden dome and a ribbed hut, joined by a lock, in place of two domes. The hut's
     row of lights is to one side, or dome, lock and lights make a figure.
   * Life B: porthole, a row of four windows and an oblong airlock hatch (`hatch()`) in one line, as on Life A.
@@ -149,8 +150,6 @@ pictures before them. Kevin chose arm a (Opus) for both the modules and the stat
     drum's two lit strips are one row of four.
   * Long Connector: one porthole; the other ball has an oblong hatch.
   * Solar Collector: one row of four windows in place of two panes.
-  * Pharmaceutic Lab: one larger centrifuge with a grey hub, and a cabinet where the products separate
-    in five lanes. Only the windows on the tunnel are lit.
 * Stations: drawn at about half the old scale of small things (windows of 4 x 6 px in rows .25 cells
   apart, a tug of 52 px). Hangars hold their craft in arms, with no floor or lane lines. The Catcher
   is seen from one viewpoint. The Space Colony shows floors edge-on behind glass. The Dry Dock
