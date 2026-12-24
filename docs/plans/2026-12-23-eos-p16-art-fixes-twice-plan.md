@@ -53,7 +53,10 @@ P15 use it. Earlier only if Kevin stops the other run for the time.
 | T12 | Both arms rendered, checked, built, and laid beside the base | sonnet | T10, T11 | 7, alone |
 | | **Stop: Kevin compares and chooses (section 3.5)** | | | |
 | T13 | The choice taken into the working branch, GRAPHICS.md | sonnet | Kevin's answer | 8 |
-| T14 | Seven modules the review did not name, fixed once (added after T2/T3, Q1) | the model of the arm chosen for `modules`, xhigh; `base`: opus, xhigh | T13 | 9, alone |
+| T15 | Kevin's window note: five modules (added after Q2) | opus, xhigh | T13 | 9 |
+| T16 | Kevin's crane note on the Moon stations, Dry Dock's ship from 75% (added after Q2) | opus, xhigh | T13 | 9 |
+| T14 | Six modules the review did not name, fixed once (added after T2/T3, Q1) | opus, xhigh | T15 | 10, alone |
+| T17 | Before-and-after sheets of all that came after T13, the built game (added after Q2) | sonnet | T14, T16 | 11, alone |
 
 The odd task of each pair is arm A, the even one arm B.
 
@@ -88,6 +91,10 @@ For the coordinator:
   or run twice, and the answer form of section 3.5.
 * **After T13 and T14:** remove the worktrees. Keep the branches `p16-a` and `p16-b` until Kevin says they can go.
 
+* **T14 to T17, one worktree each** from the working branch's tip: `/home/ubuntu/eos/p16-wt/t<n>`, branch `p16-t<n>`. T15 and T14 change the
+  same `art/round3/render.py`, so T14 starts after T15 is merged. T16 changes only `art/stations/render.py` and packs only the stations'
+  pictures, so it runs beside T15. Both write in `GRAPHICS.md`: keep both parts when merging.
+
 ## 2. Rules (given to every subagent)
 
 1. Work only in your worktree. Stage only the files your task names. Never use `git add -A`, `git add .` or `git commit -a`. Run
@@ -116,9 +123,9 @@ For the coordinator:
    Another agent does the same task in another worktree. Do not look at its work: under `/home/ubuntu/eos/p16-wt/` read only your own
    worktree and `base`; under `/home/ubuntu/eos/p16-work/` only your own directory and `base`; and no other `p16-` branch.
 9. Rendering rewrites pictures that are in git (`art/round3/modules.png`, `art/round3/station-*.png`, `art/stations/stations.png`,
-   `art/stations/stages.png`). Leave them changed in the worktree. Never stage a PNG file, unless you are T13.
+   `art/stations/stages.png`). Leave them changed in the worktree. Never stage a PNG file, unless your task says that it stages PNG files.
 10. The "Fix:" text of a finding is a recommendation. Another way is fine when it removes the finding and the checks pass; say what you
-    did. Fix what your task lists and nothing else. Do not launch subagents. Do not build the program, unless you are T12 or T13.
+    did. Fix what your task lists and nothing else. Do not launch subagents. Do not build the program, unless your task says so.
 11. Stop and report instead of improvising when a named check fails for a reason outside your change, or when you would have to change a
     file rule 2 forbids for more than one finding.
 12. Paths: `$ROOT` = your worktree root; `$PORT` = `$ROOT/decoded/eos/port`; `$WORK` = your scratch directory from the facts (never
@@ -404,11 +411,12 @@ and, for each chosen arm, the lines of its reports that say which findings were 
 `art/stations/stages.png`, `GRAPHICS.md`; `eos art: the review fixes, modules of <arm>, stations of <arm> (P16 T13)`. This task stages
 PNG files.
 
-### T14: Modules the review did not name (added after T2/T3; Kevin's answer d to Q1)
+### T14 (opus): Modules the review did not name (added after T2/T3; Kevin's answer d to Q1)
 
-One model, once, after Kevin has chosen and T13 is merged; not a pair. It runs in a new worktree of the working branch, so that it
-builds on the chosen `art/round3/render.py`. The coordinator takes the model from the table in section 1 and builds the facts file with
-the task number, `$WORK` and Kevin's notes on modules, if any. The base pictures are then those of T13's commit (`$WORK/before`, step 0).
+One model, once, in a new worktree of the working branch, after T13 and T15 are merged. The pictures to compare with are those of the
+branch as you find it (`$WORK/before`, step 0). Energy Platform (10) had a fault of this kind too (two lit strips side by side); T15 has
+redrawn its windows at Kevin's request, so it is not yours: do not change it, nor the windows of Space Telescope, Chemical Lab, Resource
+Platform and Agriculture Lab, which Kevin asked for.
 
 **Reads:** section 3.1; `$PORT/GRAPHICS.md` sections "Round 2 style (still the base)", "Round 3 changes", "Round 4 (P16)", and in "Review
 of the pictures in the game" the findings "Faces" and "Dishes read as three-bladed fans"; in `$PORT/art/round3/render.py`: `style`,
@@ -420,7 +428,7 @@ of the pictures in the game" the findings "Faces" and "Dishes read as three-blad
 | Life B (04) | a porthole over a row of panes, a round hatch beside it | T2, T3 |
 | Deep Space Relay (16) | its own struts in `relay()`, not `dish()`: a three-bladed fan | T2, T3 |
 | Long Connector (08) | two round ports side by side | T2 (weak), T3 |
-| Solar Collector (09), Energy Platform (10) | two lit panes, two lit strips side by side | T3 |
+| Solar Collector (09) | two lit panes side by side | T3 |
 | Pharmaceutic Lab (21) | two drums with lit centres | T3 |
 
 0. Before you change anything: render, and copy `art/round3/sprites` and `art/round3/small` to `$WORK/before/round3/`.
@@ -434,8 +442,117 @@ of the pictures in the game" the findings "Faces" and "Dishes read as three-blad
 **Checks:** `check_ports.py`: `324 sprites, 2376 edges, 0 bad`. `check_cells.py $WORK/before/round3/sprites art/round3/sprites`:
 `324 sprites, 0 changed`. Only sprites of the modules of the table differ (`diff.tsv`). `ui_module_art passed` (the coordinator runs the
 suite after the merge). **Commit:** `art/round3/render.py`, `frontend/art/*.png` and `*.inc` that the pack changed,
-`art/round3/modules.png`, `art/round3/station-64px.png`, `art/round3/station-44px.png`, `GRAPHICS.md`; `eos art: faces on seven more
+`art/round3/modules.png`, `art/round3/station-64px.png`, `art/round3/station-44px.png`, `GRAPHICS.md`; `eos art: faces on six more
 modules (P16 T14)`. This task stages PNG files.
+
+### T15 (opus): Five modules with curved windows at the left side (added after Q2; Kevin's note)
+
+Kevin compared today's pictures (base) with arm A's (made by Opus) and chose arm A. T13 has taken arm A into your branch. His note, as
+he wrote it:
+
+> energy platform, space telescope and chemical lab, resource platform, agriculture lab use opus' right side new window location, but
+> have them curved to match the surface they're on
+
+and his correction of it, later the same day:
+
+> right side windows was my mistake - should be left side windows, on the round part of the module
+
+So: the **left** side, on the round part. The rest of the note stands.
+
+**Reads:** sections 3.1, 3.2, 3.3; `$PORT/GRAPHICS.md` sections "Round 2 style (still the base)", "Round 3 changes", "Round 4 (P16)";
+in `$PORT/art/round3/render.py`: `style`, `skin`, `kit`, `lamps`, `cupola`, and the functions that draw the five modules (find them
+through `MODULES`), with the helpers they call. You may look at the pictures of `base` and at those of arm A
+(`/home/ubuntu/eos/p16-wt/a/decoded/eos/port/art`), not at arm B's.
+
+0. Before you change anything: render, and copy `art/round3/sprites`, `art/round3/small` and `art/round3/station-64px.png` to
+   `$WORK/before/round3/`. These pictures are arm A's.
+1. **Find what the note means, from the pictures.** Make a sheet of base against `before` (`compare.py --out $WORK/note --only modules
+   --label base=$BASE --label opus=$WORK/before`) and look at the five modules the note names: Energy Platform (10), Space Telescope
+   (12), Chemical Lab (11), Resource Platform (17), Agriculture Lab (19). For each: which windows did arm A move or add, where are they
+   in the unturned picture, and what surface are they on (drum, dome, flat wall)? Which are at the left, on the round part? Write this
+   down as a table for your report. **If the note does not fit what you see** (a module without arm A's windows at the left on a round
+   part, two places that could be meant, a name that could be another module), change nothing for that module, do the ones that are
+   clear, and put the question in your report with the paths of the pictures that show it. Do not guess.
+2. In each module that is clear: keep the windows at arm A's place, and draw them curved to follow the surface they are on. On a drum
+   they follow its outline and its foreshortening towards the edge; on a dome, its circle; they take the surface's own shade and lie in
+   it, not on it. Right in all four rotations and all states, and still legible as a window at 34 px. One helper for all, if that is
+   the simplest way.
+3. Energy Platform has another fault, which you treat with the windows: its two lit strips side by side can read as eyes. After your
+   change no pair of lit things on it does.
+4. Render, look as rule 7 says, run `python3 art/compare.py --out $WORK/sheets --only modules --label before=$WORK/before --label
+   new=$PORT/art`, then `python3 art/pack.py`. Make one picture `$WORK/windows.png`: for each of the five modules a row with its name,
+   before and new, at 128 px for each cell enlarged 2x, and the same at 34 px.
+5. `GRAPHICS.md`, "Round 4 (P16)": a line on what was done; mark this request as done where T13 listed it as open.
+
+**Checks:** `check_ports.py`: `324 sprites, 2376 edges, 0 bad`. `check_cells.py $WORK/before/round3/sprites art/round3/sprites`:
+`324 sprites, 0 changed`. Only sprites of the five modules differ (`diff.tsv` of the sheets). **Commit:** `art/round3/render.py`,
+`frontend/art/*.png` and `*.inc` that the pack changed, `art/round3/modules.png`, `art/round3/station-64px.png`,
+`art/round3/station-44px.png`, `GRAPHICS.md`; `eos art: windows that follow the hull on five modules (P16 T15)`. This task stages PNG
+files.
+
+### T16 (opus): Cranes that rise from the Moon, the Dry Dock's ship from 75% (added after Q2; Kevin's notes)
+
+Kevin compared the pictures and chose arm A (made by Opus), which is in your branch. His notes on the stations, as he wrote them:
+
+> for the surface stations (settlement, depot, mine) the cranes (yellow arms) should look like they're coming up from the surface rather
+> than working in a flat 2d plane
+
+> Dry dock ship at 75%
+
+**Reads:** sections 3.1, 3.2, 3.4; `$PORT/GRAPHICS.md` sections "Round 4 (P16)" and "Cargo-built stations"; in
+`$PORT/art/stations/render.py`: `step`, `by_stage`, `crane`, `arm`, `tug`, the functions of the three Moon stations and of the Dry Dock (find them
+through `STATIONS`), and the helpers they call.
+
+0. Before you change anything: render `settlement`, `depot`, `mine`, `drydock` (rule 6) and copy the pictures to
+   `$WORK/before/stations/pictures/`.
+1. **Cranes.** Look at the three Moon stations in all four stages and list every yellow arm. A crane there now lies in the picture's
+   plane. Find out from which side each scene looks at the ground (from above, or at a slant), and draw each crane so that it stands on
+   the ground and rises from it: a foot or a base on the soil, a mast that comes up towards the viewer in the scene's own view, a jib
+   that reaches over the work above it, a hook line down to the load, light on the upper parts, and a shadow on the ground, away from
+   the foot and in the direction of the scene's other shadows, whose length says how high it stands. The jib covers what it passes
+   over. It stays yellow and stays at its work; its place may move a little if the foot would stand in a building. Size as the scene's
+   scale says (section 3.4). If stations in orbit use the same helper, theirs stay unchanged.
+2. **Dry Dock.** The ship, today only at 100%, appears from 75%. Whether it is less far built at 75% is your choice; what is there at
+   75% must still be there at 100%, at the same place. What the dock itself lacks at 75% must not leave the ship floating: something
+   holds it. The dock's 100% picture does not change.
+3. Look as rule 7 says at all four stages of the four stations. `$WORK/art` as in rule 6; `python3 art/compare.py --out $WORK/sheets
+   --only stations --label before=$WORK/before --label new=$WORK/art` (the six other stations show as missing; that is right). Make
+   one picture `$WORK/cranes.png`: each crane before and new, cut out and enlarged 3x, with the station and stage.
+4. The complete render, for the packed pictures: `python3 art/stations/render.py` with no name, in a scope of `MemoryMax=12G` (allowed for
+   this task, once, at the end; the coordinator keeps the memory free for it). The six other stations must be byte-identical to
+   `/home/ubuntu/eos/p16-wt/t13/decoded/eos/port/art/stations/pictures` (you may read that directory). Then `python3
+   art/pack_stations.py`.
+5. `GRAPHICS.md`: in "Round 4 (P16)" a line for each of the two; mark both requests as done where T13 listed them as open; and
+   "Cargo-built stations" where it speaks of cranes or of the ship.
+
+**Checks:** 40 pictures; only `settlement`, `depot`, `mine` and the Dry Dock's 75% picture differ. A second run of one station gives the
+same bytes. **Commit:** `art/stations/render.py`, `frontend/art/*.png` and `*.inc` that the pack changed, `art/stations/stations.png`,
+`art/stations/stages.png`, `GRAPHICS.md`; `eos art: cranes that rise from the Moon, the Dry Dock's ship from 75% (P16 T16)`. This task
+stages PNG files.
+
+### T17 (sonnet): Before-and-after sheets and the built game (added after Q2)
+
+**Reads:** sections 3.1, 3.2, 3.3; `$PORT/README.md` (how to build). You change no file that is in git and commit nothing. You run
+alone, so the station render with no name is allowed, in a scope of `MemoryMax=12G`. The program is yours to build (step 5).
+
+1. Render both sets in your worktree. The before pictures are those of T13's worktree
+   (`/home/ubuntu/eos/p16-wt/t13/decoded/eos/port/art`): that is what Kevin chose (arm A), before his requested changes.
+2. `python3 art/compare.py --out /home/ubuntu/eos/p16-work/final --label before=<T13's art> --label after=$PORT/art`.
+3. In `/home/ubuntu/eos/p16-work/final`, put first in `index.html`, under the heading "Requested changes", three pictures you cut with
+   Pillow from the two art directories, labelled before and after: `windows.png` (the modules T15 changed: unturned at 128 px for each
+   cell enlarged 2x, and at 34 px), `moon.png` (settlement, depot, mine: a row for each stage that differs, 768 px), `drydock.png` (75%
+   and 100%, 768 px); then under "Six more modules (T14)" `faces.png`, the modules T14 changed, as `windows.png`. The facts name the
+   modules. The rest of the page follows as `compare.py` wrote it.
+4. `python3 art/pack.py`, `python3 art/pack_stations.py`: `git status --short` must show no change under `frontend/art/`: the packed
+   pictures in git are those of the code.
+5. The game: configure in an 8G scope `cmake -G Ninja -B cmake-build-app -DCMAKE_BUILD_TYPE=Debug
+   -DFETCHCONTENT_SOURCE_DIR_SDL3=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`, then `ninja -j6 -C cmake-build-app
+   eos-modern <the target of the check ui_module_art>` in an 8G scope, never bare `ninja`. Run the check; copy `eos-modern` to
+   `/home/ubuntu/eos/p16-work/final/eos-modern`.
+6. Look at the four pictures of step 3 and say if one is cut wrongly or shows the wrong module.
+
+**Checks:** `324 sprites, 2376 edges, 0 bad`; `324 sprites, 0 changed` against T13's sprites; `ui_module_art passed`; step 4 shows no
+change; from `diff.tsv` the list of modules and station pictures that differ. **Commit:** none.
 
 ## 5. Exit criteria
 
@@ -445,7 +562,8 @@ modules (P16 T14)`. This task stages PNG files.
 3. `/home/ubuntu/eos/p16-work/compare/` holds the files of section 3.2 for three labels, and the three programs or the reason they are
    missing.
 4. Kevin's answer is in Run state. The working branch holds what it names; the `ui` checks pass and the suite ends in `Success!`.
-5. Every finding of the review in `GRAPHICS.md` is marked fixed or open. T14 is merged, or Kevin has dropped it.
+5. Every finding of the review in `GRAPHICS.md` is marked fixed or open. T14, T15 and T16 are merged, or Kevin has dropped them.
+   `/home/ubuntu/eos/p16-work/final/` holds the sheets and the program of T17.
 6. Outside `decoded/eos/port/art/`, `decoded/eos/port/frontend/art/` (pictures and tables), `GRAPHICS.md` and this plan, nothing
    changed. The worktrees are removed.
 
@@ -465,12 +583,12 @@ modules (P16 T14)`. This task stages PNG files.
 
 ## Run state (coordinator)
 
-Updated 2026-12-24, after wave 7 (T12).
+Updated 2026-12-24, after Kevin's answer to Q2 and his correction of it.
 
 Waves: wave 1: T1, merged into `language_card_banks` at 732d39c (no suite: two Python tools, section 1). Wave 2: T2 and T3, each
 committed on its arm's branch, nothing merged (as planned).
 Wave 3: T4 and T5, committed on their arms.
-Next: Kevin answers Q2; then T13 (sonnet, new worktree of `language_card_banks`, alone), the suite, T14, the suite, close.
+Next: T13 (sonnet, worktree `/home/ubuntu/eos/p16-wt/t13`, alone), the suite; T15 beside T16; T14; the suite; T17; close.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -487,8 +605,10 @@ Next: Kevin answers Q2; then T13 (sonnet, new worktree of `language_card_banks`,
 | T10 (a) | committed, all checks met | a20db1e on `p16-a` | Dry Dock holds a part-built Jupiter Explorer, at 100% only, as the base's ship; other 4 stations byte-identical. Seen, left: Materials Plant's melting hall unjoined at 50%; Explorer's stores float beside its cradle |
 | T11 (b) | committed, all checks met | 8523943 on `p16-b` | the same reading of the Dry Dock's ship (100% only). Seen, left: Fuel Depot's empty-pad target can read as a fan; Materials walkways run past unbuilt tanks at 50% |
 | T12 | done, all checks met, no commit | - | A-opus: 208 of 324 sprites and 40 of 40 station pictures differ from the base; B-fable: 176 and 34. `ui_module_art passed` for base, a and b |
-| T13 | waits for Q2 | - | facts for its prompt are written: `$WORK/facts/t13-a.md`, `t13-b.md` (put Kevin's answer before them) |
-| T14 | waits for T13 | - | |
+| T13 | next | - | facts: `$WORK/facts/t13.md` |
+| T15, T16 | wait for T13 | - | |
+| T14 | waits for T15 | - | |
+| T17 | waits for all | - | |
 
 No task was run twice, none is marked failed. Checked by the coordinator: each commit changes only `art/round3/render.py`, `style()`,
 `LAMP` and `MODULES` are the same as in the base, both cell and port checks rerun.
@@ -503,7 +623,7 @@ Options were a) a pair of tasks for four of them, b) a pair for all seven, c) le
 Answer: "d, and I like the t2 results from opus" (Kevin, 2026-12-23). So: task T14, after T13. The remark on T2 is an early impression
 of arm A, not the choice of section 3.5; both arms run as planned and the choice is still asked for after T12.
 
-### Q2: Which arm's pictures go into the game? (the choice of section 3.5)
+### Q2: Which arm's pictures go into the game? (the choice of section 3.5) (answered)
 What happened: both arms did all five tasks, none was run twice or failed. Faces are left in seven modules in both (T14). In both arms: `324 sprites, 2376 edges, 0 bad`;
 `324 sprites, 0 changed` cells; `ui_module_art passed`.
 Evidence: `/home/ubuntu/eos/p16-work/compare/index.html` (base, A-opus, B-fable side by side: `grid.png`, `stations.png`, 40
@@ -517,4 +637,15 @@ It would be one small task on the chosen `art/stations/render.py`.
 Options: for `modules` and for `stations`, each a, b or base. If they come from different arms, T13 step 4 checks the stations drawn with
 the other arm's parts.
 Recommendation: none; the choice is Kevin's by plan. His early remark (Q1) was in favour of arm A's T2, a part of `modules` only.
-Answer (modules: a | b | base; stations: a | b | base; notes):
+**Answer:** (Kevin, 2026-12-24)
+
+> 1. opus for everything. Requested changes :
+>  - energy platform, space telescope and chemical lab, resource platform, agriculture lab use opus' right side new window location, but have them curved to match the surface they're on
+>  - for the surface stations (settlement, depot, mine) the cranes (yellow arms) should look like they're coming up from the surface rather than working in a flat 2d plane
+>  - Dry dock ship at 75%
+
+Correction by Kevin, the same day, before any task had started:
+
+> right side windows was my mistake - should be left side windows, on the round part of the module
+
+So: modules a, stations a; the changes are tasks T15 (windows, left side) and T16 (cranes, the Dry Dock's ship from 75%).
