@@ -165,18 +165,20 @@ The New Game form has these options:
   the mission's. Mars Rescue lasts 18, 16 or 14 quarters (with Shuttles 36, 32
   or 28); without Rebalanced 18, 14 or 14.
 * **Shuttles**: the shuttle rule, below.
-* **A level for each computer slot**: Easy, Normal, Hard or Expert, with Normal
-  selected.
-  * Easy is the original's computer.
-  * Normal sells all its modules, and at the end of a mission with a time limit it
-    switches them to research. Hard does the same and borrows as well.
+* **A level for each computer slot**: Novice, Average, Skilled, Advanced or
+  Expert, with Average selected.
+  * Novice is the original's computer.
+  * Average sells all its modules, and at the end of a mission with a time limit it
+    switches them to research. Skilled does the same and borrows as well.
+  * Expert plans each turn and plays by the rules for a person.
+  * Advanced plays as the Expert does, with 75 % of its money a quarter.
   * In the four missions with a goal (Dry Dock, Mars Rescue, Lunar Base and Space
-    Colony) Normal and Hard work towards the goal as the Expert does, with half of
-    their money a quarter. Normal takes no loans and repays a debt before it buys.
-    With Shuttles and Rebalanced they also leave cargo space empty: Normal fills at
-    most 85 % of its space on the flights of a quarter, Hard 95 %. A note below the
-    slots says that they work towards the goal.
-  * Expert plays by the rules for a person.
+    Colony) Average and Skilled work towards the goal as the Expert does, with 50 %
+    of their money a quarter. Average takes no loans and repays a debt before it
+    buys. A note below the slots says who works towards the goal.
+  * With Shuttles and Rebalanced, whoever plays as the Expert does with less money
+    also leaves cargo space empty: Average fills at most 85 % of its space on the
+    flights of a quarter, Skilled and Advanced 95 %.
 
   With a computer in a slot, Shuttles ticked and Rebalanced not, a note says that
   computers ignore the shuttles and build at once, as in the original.

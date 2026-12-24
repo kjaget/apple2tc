@@ -2,28 +2,37 @@
 
 For the next session. State of 2026-12-23: the review, the tool and the answers to the questions of
 that day are finished. What the user decided was built as phases P14 and P15, and the finished game was
-measured again. P15 ends with a review for the user. `FINDINGS.md` lists all of it at its top; its
-section 10 says what changed with P14 and its section 11 what the finished game does. Sections 1-9 are
-older: their numbers for the rules of P15 were made with the tool's own models, which are gone.
+measured again. The user has answered the review at the end of P15, and the fifth computer level,
+Advanced, was built after it. `FINDINGS.md` lists all of it at its top; its section 10 says what changed
+with P14 and its section 11 what the finished game does. Sections 1-9 are older: their numbers for the
+rules of P15 were made with the tool's own models, which are gone.
 
 **P14 has built:** the delivery, building and shuttle rules for people; the "Rebalanced" option
 (values, 16 quarters for Mars Rescue); the floor of the price spread; the Hospital count of Mars
 Rescue; the limit of the technology scale at letter 255; the Expert's code in
-`game/opponents/expert`; the levels Easy, Normal, Hard and Expert, with Normal and Hard working towards
-a mission's goal; Experts that plan their shuttle loads; computers that obey the shuttle rule in a
-Rebalanced game; and this tool, which plays all of it.
+`game/opponents/expert`; four computer levels, today called Novice, Average, Skilled and Expert, with
+Average and Skilled working towards a mission's goal; Experts that plan their shuttle loads; computers
+that obey the shuttle rule in a Rebalanced game; and this tool, which plays all of it.
 
 **P15 has built**, as rules of the game with "Rebalanced" on (`BalanceRules`, `state/State.hpp`):
 equal research goals; the harder technology scale and its end at Z 99; upkeep and prices that can
 fall; ads added without overflow; all players move at the same time (ads and gifts at the end of the
 quarter, everybody's own cargo space, probe numbers per player). Also the difficulty of the mission
 and the display of the ore chain. With Shuttles, computers reach the goal of Mars Rescue too (they
-plan to be ready 8 quarters before the end), Experts research longer, and Normal and Hard leave some
-cargo space empty. The game and the tool share one set of rules: the tool has no model of them any
+plan to be ready 8 quarters before the end), Experts research longer, and Average and Skilled leave
+some cargo space empty. The game and the tool share one set of rules: the tool has no model of them any
 more; the `game.` keys switch them (`README.md`).
 
-**Still open:** the decisions for the user, each with numbers and a recommendation, are in
-`FINDINGS.md` 11.6 ("The open decisions") and in the last table at its top. Nothing of them is built.
+**After P15** came the level **Advanced** (the Expert's turn with 75 % of its money per quarter and,
+with Shuttles, 95 % of its cargo space) and the names Novice, Average, Skilled, Advanced and Expert. Easy,
+Normal and Hard now only mean the difficulty of the mission. Older plans use the old names: Easy was
+Novice, Normal was Average, Hard was Skilled.
+
+**Decided, not built yet:** the two boxes on New Game ("Rebalanced rules and modules" and the own price
+spread) go away once the user has tried the new rules (`../PLAYTEST.md`). A start option such as
+`eos-modern --original` then plays the original's rules for comparison. `FINDINGS.md` 11.6 says what
+to change. Do not start this before the user says that the playtest is done. The other questions of the
+review are answered too: those rules stay as they are (last table at the top of `FINDINGS.md`).
 `scenarios/open.txt` holds single games behind 11.6.
 
 **Next use of "all move at the same time": a network game.** Each player works on a copy of the state
@@ -51,7 +60,7 @@ The network part itself is not designed.
 
 | File | What it is |
 | --- | --- |
-| `FINDINGS.md` | The results: "In short", what is decided and open, then the details. Read this first. |
+| `FINDINGS.md` | The results: "In short", what is decided, then the details. Read this first. |
 | `README.md` | How to use the tool: commands, all keys for changes and players |
 | `balance.py`, `*.cpp`, `*.hpp` | The tool. It plays the port's own rules (`eos-port-core`) without a screen. |
 | `proposals/rules.txt` | A change that is not decided (`rule.rotate`). The module values and the floor are in the game (`state/Rebalanced.cpp`) |
@@ -70,9 +79,10 @@ python3 balance.py compare rebalanced=0                            # about 8 sec
 ## Next steps, in this order
 
 1. **P14** is done. Its plan's "Run state" section has the record.
-2. **P15** (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`): built and measured; its plan's
-   "Run state" section says whether the review with the user is done.
-3. **After each step:** `verify`, and `compare` with what is still a proposal.
+2. **P15** (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`) is done, and so is the review with
+   the user.
+3. **The user's playtest** (`../PLAYTEST.md`), and after it the start option in place of the two boxes.
+4. **After each step:** `verify`, and `compare` with what is still a proposal.
 
 ## Good to know
 

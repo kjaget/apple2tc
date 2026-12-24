@@ -56,20 +56,20 @@ the game. A pair that also splits the research between them does no better (16 q
 
 One person against three computers of one level. Wins of the person, %, a good player / one with random useful modules:
 
-| 8 quarters | Normal | Hard | Expert |
+| 8 quarters | Average | Skilled | Expert |
 | --- | ---: | ---: | ---: |
 | nobody trades | 92 / 40 | 80 / 16 | 35 / 2 |
 | all four give each other all technology | 91 / 39 | 79 / 15 | 23 / 2 |
 | the person gets all technology and gives nothing | 99 / 74 | 94 / 46 | 81 / 19 |
 
-| 16 quarters | Normal | Hard | Expert |
+| 16 quarters | Average | Skilled | Expert |
 | --- | ---: | ---: | ---: |
 | nobody trades | 97 / 46 | 93 / 26 | 18 / 0 |
 | all four give each other all technology | 99 / 57 | 96 / 35 | 2 / 0 |
 | the person gets all technology and gives nothing | 100 / 82 | 99 / 72 | 43 / 2 |
 
-A fair exchange changes little against Normal and Hard (in 24 quarters the weaker person even loses by it) and makes the Expert stronger.
-A one-sided exchange makes Normal and Hard weaker than the level below them, and the Expert in 8 quarters about as weak as Hard. So
+A fair exchange changes little against Average and Skilled (in 24 quarters the weaker person even loses by it) and makes the Expert stronger.
+A one-sided exchange makes Average and Skilled weaker than the level below them, and the Expert in 8 quarters about as weak as Skilled. So
 trading with computers has little to give, and every mistake in how a computer judges an offer would become the best move of the game.
 
 If computers shall trade one day, begin with the Expert: it can plan its game with and without an offer, and accept only what helps it

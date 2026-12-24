@@ -93,23 +93,25 @@ and where.
     Orbit can be built up". A Cargoliner in flight greys the use buttons ("Cargoliner in flight").
     After the 12th Space Hospital module, Commerce shows 24 Hospital modules, 12 in research.
 28. Money and technology limits: a debt or savings at 429,496,729.5 stays there and Next Quarter
-    still works, with 0.0 interest shown for next quarter. A technology past Z reads like "Z+3 45"
-    and stops at "Z+165 99", keeping the level-D colour.
-29. New Game shows a second ticked box, "Rebalanced modules and Mars Rescue in 16 quarters", with a
-    tooltip, independent of the growth box. With it on, Mars Rescue's briefing (setup screen, start
-    message and Encyclopedia) says "by Spring 2000", and the changed modules show their new prices and
-    technology levels (a price may already be 10-20 % higher at the start). Unticked, it says "by
-    Fall 1999" with the original values.
+    still works, with 0.0 interest shown for next quarter. With "Rebalanced rules and modules"
+    unticked, a technology past Z reads like "Z+3 45" and stops at "Z+165 99", keeping the level-D
+    colour. Ticked, it ends at Z 99 (item 41).
+29. New Game shows a second ticked box, "Rebalanced rules and modules", with a tooltip, independent of
+    the growth box. With it on, Mars Rescue's briefing (setup screen, start message and Encyclopedia)
+    says "by Spring 2000", and the changed modules show their new prices and technology levels (a price
+    may already be 10-20 % higher at the start). Unticked, it says "by Fall 1999" with the original
+    values.
 30. With Shuttles on, nothing can be placed in quarter 1, and the inspector says to load on the
     Shuttles page. A module loaded on a shuttle of the coming quarter is ready then, places without
     costing cash, and is gone the quarter after if left unplaced.
-31. New Game: a Computer slot offers Easy, Normal, Hard and Expert, with Normal selected. In a mission
-    won by points (Research, Shuttle!, Search Life) a Hard computer has loans from the first quarters,
-    and Normal and Hard computers switch their modules to research near the end.
-32. New Game in Dry Dock, Mars Rescue, Lunar Base and Space Colony: a note below the slots says "Normal,
-    Hard and Expert computers work towards this mission's goal.", whatever the two boxes say. In these
-    missions computers build the goal's stations: an Expert has its Dry Dock by about quarter 10, with
-    Shuttles on by about quarter 16. With a computer in a slot, Shuttles ticked and Rebalanced
+31. New Game: a Computer slot offers Novice, Average, Skilled, Advanced and Expert, all five in one
+    row, with Average selected. In a mission won by points (Research, Shuttle!, Search Life) a Skilled
+    computer has loans from the first quarters, and Average and Skilled computers switch their modules
+    to research near the end.
+32. New Game in Dry Dock, Mars Rescue, Lunar Base and Space Colony: a note below the slots says
+    "Computers from Average to Expert work towards this mission's goal.", whatever the two boxes say. In
+    these missions computers build the goal's stations: an Expert has its Dry Dock by about quarter 10,
+    with Shuttles on by about quarter 16. With a computer in a slot, Shuttles ticked and Rebalanced
     unticked, a second note says "Computers ignore the shuttles and build at once, as in the original."
 33. An Expert builds stations of its own layout, not the ones the other computers build, and Next
     Quarter answers within about a second.
@@ -117,8 +119,8 @@ and where.
     1 and then grow. New flights appear at the start of each quarter, and their modules
     show as cargo ("Filled") on F7 Shuttles; an Expert's on flights up to three quarters ahead.
 35. Lunar Base with Shuttles on: computers gather cargo on a freighter for some quarters. The first of
-    three Hard or Expert computers finishes the Lunar Settlement around quarter 28 to 32, the first of
-    three Normal ones around quarter 31 to 34.
+    three Skilled or Expert computers finishes the Lunar Settlement around quarter 28 to 32, the first of
+    three Average ones around quarter 31 to 34.
 36. Shuttle! with Shuttles ticked and Rebalanced unticked: computers at every level build at once from
     quarter 1 and put nothing on the shuttles, as the original's do, while you wait for your
     shuttles. The note below the slots on New Game says "Computers ignore the shuttles and build
@@ -151,9 +153,9 @@ and where.
 44. Rebalanced game with Shuttles and two or more people: the flights are listed from the start of
     each quarter. Each player sees the full free tons of a flight (less the cargo of outside users)
     and only their own "Your cargo", also after another player has filled the same flight.
-45. Rebalanced game with Shuttles in Lunar Base, against one Normal, one Hard and one Expert
-    computer: the Expert usually wins (about 70 of 100 games, around quarter 30), Hard sometimes
-    (27), Normal hardly ever (6). In Mars Rescue it is 52, 34 and 9 of 100.
+45. Rebalanced game with Shuttles in Lunar Base, against one Average, one Skilled and one Expert
+    computer: the Expert usually wins (about 70 of 100 games, around quarter 30), Skilled sometimes
+    (27), Average hardly ever (6). In Mars Rescue it is 52, 34 and 9 of 100.
 46. Rebalanced game with Shuttles in a mission without a goal: Expert computers switch their
     modules to research earlier than before, in about the last 4 of 8, 6 of 16 or 9 of 24 quarters,
     one more or one less with a habit.
@@ -166,3 +168,7 @@ and where.
     nothing: in most games one of them has the Space Hospital before quarter 32, usually around
     quarter 29 or 30. With the difficulty Hard the mission lasts 28 quarters, and in more than half
     of the games none of them has it in time.
+49. The level Advanced, between Skilled and Expert: play the same mission against three Skilled, then
+    three Advanced, then three Expert computers. Each should feel harder than the one before. Known
+    exceptions with Shuttles on: Advanced plays about as well as Skilled in Mars Rescue and little
+    better in Space Colony, and in Research it is nearly as strong as Expert.

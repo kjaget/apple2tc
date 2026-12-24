@@ -1,7 +1,8 @@
 # P15: the balance rules behind "Rebalanced", mission difficulty, the ore chain on screen
 
 Status (2026-12-23): **closed.** The game's code is that of 840efbf, the measurements and documents end at b5d5a5d; every exit criterion
-is met (Run state). What is left is the review of the open decisions with the user (`balance/FINDINGS.md` 11.6).
+is met (Run state). The user has answered the review of the open decisions: the answers are in Run state, and the fifth computer level
+is built. This plan keeps the old names of the levels: Easy, Normal and Hard are now Novice, Average and Skilled.
 
 Written from the user's decisions of 2026-12-23 and the measurements in `decoded/eos/port/balance/FINDINGS.md` section 9. P14 is closed
 (code 08d5e2d, documents 8c04bf2), and this plan was corrected to what it left. The user agreed on 2026-12-23 that the phase starts without
@@ -896,7 +897,7 @@ Waves: T0 done. Wave 1 (T1, T2) merged at 14f6067, wave 2 (T3, T4, T5) at b40504
 at 33aae2f, T6b at ced0719, T6c at 840efbf, wave 5 (T10) at 9070aa8, wave 6 (T11, T12) at b5d5a5d. All seven suites `Success!`
 (`$WORK/wave1-suite.log` to `wave4-suite.log`, `wave4final-suite.log`, `t6c-suite.log`, `wave6-suite.log`; wave 5 changed documents only).
 
-Next: the main session shows the user the review of the open decisions (`balance/FINDINGS.md` 11.6, short below). Nothing of it is built.
+The review of the open decisions (`balance/FINDINGS.md` 11.6, short below) was shown to the user and answered on 2026-12-23.
 
 | Task | State | Commit | Facts |
 | --- | --- | --- | --- |
@@ -945,6 +946,14 @@ Next: the main session shows the user the review of the open decisions (`balance
 | D6: one draw per cost | Keep | with two draws a cost would rise and fall in the same quarter in 0.25 % of the cases |
 | D7, D8: the original's texts; the ore chain always shown | Keep, after a look at the screens | - |
 | D9: the difficulty is independent, default Normal | Keep | with it a player with random modules wins 26 to 71 % against Normal computers, a good one 64 to 97 % |
+
+**The user's answers** (2026-12-23): all as recommended.
+
+* The new level is built, without a phase of its own. The user did not want the working name "Very Hard" and took these five names:
+  Novice, Average, Skilled, Advanced (the new one), Expert. So Easy, Normal and Hard are only the difficulty of the mission.
+* Loans stay out of the score. D5, D6, D7, D8 and D9 stay as they are.
+* D1: both boxes go, and a start option takes their place, after the user's playtest. **Not built yet**; `balance/FINDINGS.md` 11.6 lists
+  what to change.
 
 **Notes for later phases:**
 

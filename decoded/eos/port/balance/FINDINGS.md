@@ -11,6 +11,11 @@ describe the game before P14 (their tables were measured at eea76b5), and sectio
 P15 before they were built. Section 10 describes the game after P14. These older tables stay as they
 were.
 
+**The names of the computers' levels.** Until 2026-12-23 they were Easy, Normal, Hard and Expert. Now
+they are **Novice, Average, Skilled, Advanced and Expert**; Advanced is new. This document uses the new
+names everywhere, also where it describes the older game, which had no Advanced. Easy, Normal and Hard
+only mean the difficulty of the mission.
+
 Every game starts from what New Game offers, so the checkbox for the own spread is ticked. "Good
 player" is the simulated player of the tool: it asks the game's own rules what each module would
 earn or discover, and buys accordingly. A "point" is a point of the final score. No mission lasts 24
@@ -61,8 +66,8 @@ quarters; that length stands for long games.
 | Solar Collector from +100 to +60 power, and the rest of the values in `../state/Rebalanced.cpp` | Yes, with "Rebalanced" |
 | Time limit of Mars Rescue | 16 instead of 14 quarters, with "Rebalanced" |
 | A floor for commodity prices | Yes, with the checkbox of the own spread |
-| Stronger computer players | Yes: Easy (today's), Normal, Hard or Expert for each computer on New Game (9.8) |
-| Normal and Hard in the missions with a goal | They work towards the goal as the Expert does, but spend only half of their money per quarter; Normal also takes no loans (9.10) |
+| Stronger computer players | Yes: Novice (today's), Average, Skilled or Expert for each computer on New Game (9.8) |
+| Average and Skilled in the missions with a goal | They work towards the goal as the Expert does, but spend only half of their money per quarter; Average also takes no loans (9.10) |
 
 **Phase P15** has built these after it (`docs/plans/2026-12-23-eos-p15-balance-rules-plan.md`;
 measured in section 11). The
@@ -78,19 +83,19 @@ rules belong to "Rebalanced", so that an unticked game still plays the original:
 | A difficulty for the mission? | Yes, separate from the level of the computers and from "Rebalanced" (9.6) |
 | Show how the ore chain of Space Colony works? | Yes: what each station makes, and which one holds up the rest (9.7) |
 
-### Still open
+### Decided after P15
 
-The numbers and what each would take to build are in 11.6.
+You answered the review on 2026-12-23, all as recommended. The numbers behind each answer are in 11.6.
 
-| Question | My recommendation |
+| Question | Decision |
 | --- | --- |
-| A computer level between Hard and Expert? | Yes: an Expert that spends three quarters of its money per quarter and, with Shuttles, fills 95 % of its cargo space. A step in every game but Mars Rescue with Shuttles. |
-| Count unpaid loans in the score (1 point per 10 mcr)? | No. No rate fits every length: borrowing stops paying at 1 point per 3 mcr in 8 quarters, but already at 1 per 10 most scores of 40 quarters fall to nothing. |
-| Keep all new rules under one "Rebalanced" box, and take the box away later? | Yes. Move the comparison with the original to a start option, which also switches the growth box. |
-| Research beyond a full level counts for the next one? | Keep it: losing it changes a score by less than 0.1 %. |
-| One draw per cost, so a cost never rises and falls in one quarter? | Keep it. |
-| Class and activity texts from the original's disk; the ore chain shown with and without "Rebalanced"? | Keep both, after a look at the screens. |
-| Difficulty of the mission: Normal selected on New Game? | Yes, keep Normal. |
+| A computer level between Skilled and Expert? | Yes, and it is built: **Advanced** plays as the Expert does, with 75 % of its money per quarter and, with Shuttles, 95 % of its cargo space (11.1) |
+| Count unpaid loans in the score? | No. No rate fits every length. |
+| When does the "Rebalanced" box go away, and what about the box for the own spread? | Both go after your playtest. A start option then plays the original's rules for comparison. **Not built yet.** |
+| Research beyond a full level counts for the next one? | Yes, as it is |
+| One draw per cost, so a cost never rises and falls in one quarter? | Yes, as it is |
+| Class and activity texts from the original's disk; the ore chain shown with and without "Rebalanced"? | Both stay, unless something looks wrong to you on the screens |
+| The difficulty selected on New Game | Normal, as it is |
 
 ## 1. Modules
 
@@ -241,7 +246,7 @@ Plan, in the order of gain for effort:
    (about 30 % of the mission), then everything researches. `playComputer()` in `Sim.cpp` is a
    working model of both. It has to be an option, because the replay checks compare the computer
    turns with the original.
-2. **Difficulty levels.** Easy: today's table. Normal: research at the end. Hard: both rules.
+2. **Difficulty levels.** Novice: today's table. Average: research at the end. Skilled: both rules.
 3. **Expert: the simulated good player.** `Strategist` needs only the game's rules and one to two
    milliseconds per turn. Section 9.8 has the measurements of all four levels.
 4. **Missions with advanced stations.** Computers never build one, so they cannot win Dry Dock, Mars
@@ -667,7 +672,7 @@ Both work, but in different missions.
   length is a dial. More money helps an average player more than two more quarters do.
 * **Research and Shuttle!** (most points at the end): the same extra money for all changes little.
   Extra money for the person alone is strong: a player with random modules wins 29 % against three
-  Hard computers, 59 % with 100 mcr more and 85 % with 200 mcr more (16 quarters: 28, 61 and 78 %).
+  Skilled computers, 59 % with 100 mcr more and 85 % with 200 mcr more (16 quarters: 28, 61 and 78 %).
 * **Dry Dock, Lunar Base and Space Colony** have no limit. More money only saves 1 to 4 quarters.
 
 **Recommendation:** a difficulty of the mission, next to the level of each computer. Normal: as
@@ -705,19 +710,19 @@ appendices B and C.
 
 `balance.py levels`, `habits` and `race` (with the values of `../state/Rebalanced.cpp`)
 
-Easy plays as today. Normal sells with everything until the last 2 of 8, 5 of 16 or 14 of 40
-quarters and then researches with everything. Hard also takes every loan until three quarters before
+Novice plays as today. Average sells with everything until the last 2 of 8, 5 of 16 or 14 of 40
+quarters and then researches with everything. Skilled also takes every loan until three quarters before
 the end. The Expert is the simulated good player with one or two habits drawn at New Game, so that
 it is not the same opponent every time.
 
-| Wins of a person against three computers, % (8 / 16 / 40 quarters) | Easy | Normal | Hard | Expert |
+| Wins of a person against three computers, % (8 / 16 / 40 quarters) | Novice | Average | Skilled | Expert |
 | --- | ---: | ---: | ---: | ---: |
 | good player | 95 / 100 / 100 | 94 / 96 / 100 | 81 / 93 / 97 | 35 / 24 / 17 |
 | good player without loans | 76 / 94 / 100 | 70 / 85 / 97 | 44 / 74 / 97 | 6 / 2 / 3 |
 | random useful modules | 61 / 76 / 100 | 52 / 47 / 93 | 24 / 26 / 87 | 4 / 1 / 0 |
 | random useful modules, no loans | 32 / 56 / 97 | 22 / 22 / 77 | 6 / 13 / 77 | 1 / 0 / 0 |
 
-* **The step from Hard to Expert is large.** Three Experts are for players who know the game. One
+* **The step from Skilled to Expert is large.** Three Experts are for players who know the game. One
   Expert among easier computers is the better first choice, so the level belongs to each computer.
 * **An Expert needs no memory.** Rebuilt each quarter from the saved game and three saved numbers,
   it plays as well as without a break.
@@ -731,7 +736,7 @@ it is not the same opponent every time.
   usually wins, until only about 3 of 16 or 4 of 24 quarters are left for research.
 * **Of these computers only the Expert can win a mission with advanced stations:** Dry Dock 100 %,
   Mars Rescue 77 % (16 quarters), Lunar Base 98 %, Space Colony 88 % of the games. That would leave
-  only two real levels in four missions, so there Normal and Hard get the goal too (9.10).
+  only two real levels in four missions, so there Average and Skilled get the goal too (9.10).
 
 ### 9.9 All together
 
@@ -745,17 +750,17 @@ The values of `../state/Rebalanced.cpp` and the price floor are now the default:
 | Mars Rescue won in 14 quarters | 42 % | 53 % | 56 % |
 | Lunar Base, quarter of the win (mean) | 17.7 | 16.2 | 15.7 |
 
-### 9.10 Normal and Hard in the missions with a goal
+### 9.10 Average and Skilled in the missions with a goal
 
 The Expert alone would leave only two real levels in Dry Dock, Mars Rescue, Lunar Base and Space
-Colony. **Decided:** there Normal and Hard play as the Expert does, with one or two habits, but from
+Colony. **Decided:** there Average and Skilled play as the Expert does, with one or two habits, but from
 the second quarter on they use only half of their money per quarter and leave the rest in the bank.
-Normal also takes no loans, so Hard differs from Normal as in the other missions.
+Average also takes no loans, so Skilled differs from Average as in the other missions.
 
 Measured with a trial copy of the tool (policy key `spend`), which P14 brings into it: 120 games per
 number, 50 for Space Colony; allow 5 to 10 points either way. Shuttles off.
 
-| Wins of a person against three computers, %: good player / good player without loans / random useful modules / random, no loans | Easy | Normal | Hard | Expert |
+| Wins of a person against three computers, %: good player / good player without loans / random useful modules / random, no loans | Novice | Average | Skilled | Expert |
 | --- | ---: | ---: | ---: | ---: |
 | Dry Dock | 100 / 98 / 98 / 97 | 92 / 80 / 62 / 52 | 74 / 42 / 37 / 20 | 39 / 13 / 12 / 7 |
 | Mars Rescue, 16 quarters | 72 / 72 / 42 / 41 | 60 / 53 / 19 / 15 | 48 / 48 / 19 / 13 | 17 / 11 / 7 / 8 |
@@ -764,20 +769,20 @@ number, 50 for Space Colony; allow 5 to 10 points either way. Shuttles off.
 
 The person's time limit is the first of the three computers to reach the goal:
 
-| Quarter in which it does, median (10-90 % of games) | Normal | Hard | Expert |
+| Quarter in which it does, median (10-90 % of games) | Average | Skilled | Expert |
 | --- | ---: | ---: | ---: |
 | Dry Dock | 14 (10-20) | 12 (10-15) | 10 (9-13) |
 | Lunar Base | 20 (16-25) | 17 (14-22) | 15 (13-20) |
 | Space Colony | 33 (29-46) | 32 (28-37) | 30 (27-43) |
 | Mars Rescue: share of games in which one does | 79 % | 82 % | 87 % |
 
-* **Even steps in all four missions** with one setting. In Mars Rescue Normal and Hard are close,
+* **Even steps in all four missions** with one setting. In Mars Rescue Average and Skilled are close,
   because the 1,000 mcr of the start leave little for loans to add.
-* **The dial is smooth, if a level should move.** Normal with 35 % of its money: a good player wins
-  98 / 63 / 98 / 90 % (Dry Dock, Mars, Lunar, Colony). Hard with 60 %: 68 / 45 / 67 / 62 %.
+* **The dial is smooth, if a level should move.** Average with 35 % of its money: a good player wins
+  98 / 63 / 98 / 90 % (Dry Dock, Mars, Lunar, Colony). Skilled with 60 %: 68 / 45 / 67 / 62 %.
 * **It is no hidden penalty.** The money stays the computer's own, and the person can see it.
 
-Other ways to hold a computer back, one player against three Easy ones, median quarter of the goal
+Other ways to hold a computer back, one player against three Novice ones, median quarter of the goal
 (share of games for Mars Rescue):
 
 | | Dry Dock | Lunar Base | Space Colony | Mars Rescue |
@@ -799,11 +804,11 @@ Other ways to hold a computer back, one player against three Easy ones, median q
 * **A late start is the most predictable** (10-90 %: quarter 17-22 in Dry Dock), but the quarter
   would have to be set for each mission, and Mars Rescue is over before it begins.
 
-**In the missions won by points** the half-spending player is about as strong as Normal and Hard
-there, so those stay as planned. Three quarters of its money would fill the large step from Hard to
-Expert:
+**In the missions won by points** the half-spending player is about as strong as Average and Skilled
+there, so those stay as planned. Three quarters of its money would fill the large step from Skilled to
+Expert (after P15 this became the level Advanced, 11.1):
 
-| Wins of a person against three computers, %: good player / without loans / random modules / random, no loans | Hard | half of its money | three quarters | Expert |
+| Wins of a person against three computers, %: good player / without loans / random modules / random, no loans | Skilled | half of its money | three quarters | Expert |
 | --- | ---: | ---: | ---: | ---: |
 | 8 quarters | 81 / 42 / 22 / 6 | 88 / 50 / 25 / 11 | 72 / 21 / 11 / 5 | 37 / 6 / 5 / 1 |
 | 16 quarters | 92 / 72 / 25 / 13 | 98 / 81 / 32 / 13 | 93 / 22 / 4 / 1 | 19 / 2 / 1 / 0 |
@@ -822,7 +827,7 @@ default, the delivery and building rules, the computer levels, and Shuttles with
   three computers of a level, who obey the rule too, `shuttles=1`, 16 quarters of mission 2, 600
   games each:
 
-  | Wins of the person, % | Easy | Normal | Hard | Expert |
+  | Wins of the person, % | Novice | Average | Skilled | Expert |
   | --- | ---: | ---: | ---: | ---: |
   | good player (`research=5`) | 99 | 97 | 94 | 48 |
   | without loans | 92 | 74 | 63 | 6 |
@@ -830,13 +835,13 @@ default, the delivery and building rules, the computer levels, and Shuttles with
 
   In a game that is not Rebalanced the computers build at once, as the original's do, and the
   person waits for the shuttles: the good player wins 23, 10, 4 and 0 % there. Whoever loads first
-  takes the room: four equal computers win 59, 25, 8 and 9 % by seat at Hard, 34, 26, 20 and 22 %
+  takes the room: four equal computers win 59, 25, 8 and 9 % by seat at Skilled, 34, 26, 20 and 22 %
   at Expert.
-* **9.10, the levels in the missions with a goal.** The game's Normal and Hard give the numbers of
+* **9.10, the levels in the missions with a goal.** The game's Average and Skilled give the numbers of
   9.10 within 4.5 and 3.8 points on average (the largest difference is 16). With Shuttles on
-  (`balance.py levels --base shuttles=1`) a good player wins against Easy, Normal, Hard and Expert:
+  (`balance.py levels --base shuttles=1`) a good player wins against Novice, Average, Skilled and Expert:
   Dry Dock 100, 89, 71, 42 %; Lunar Base 98, 88, 63, 31 %; Space Colony 96, 84, 78, 62 %. The goals
-  take longer: three Hard computers have the Dry Dock in quarter 17 instead of 12, the Lunar
+  take longer: three Skilled computers have the Dry Dock in quarter 17 instead of 12, the Lunar
   Settlement in 29 instead of 17, the Space Colony in 52 instead of 32 (medians).
 * **Mars Rescue with Shuttles on is out of reach.** In 16 quarters neither a simulated person nor a
   computer of any level reaches the goal (0 of 100 games each). With more time a good player alone
@@ -853,7 +858,7 @@ default, the delivery and building rules, the computer levels, and Shuttles with
 The rest points the same way as before, within the noise of a run with a fifth of the games: the
 computer rules (3), the end of the technology scale (6.5, 9.3), the advantage of the last to move
 (6.2, 9.1), Breakthroughs (9.2), falling prices (9.4), ad strengths (9.5), the random generator (5),
-the pairs of Ore Mine and Catcher (7) and the step from Hard to Expert (9.8).
+the pairs of Ore Mine and Catcher (7) and the step from Skilled to Expert (9.8).
 
 ## 11. After P15
 
@@ -862,27 +867,34 @@ not said otherwise. `balance.py verify` passes (90 games, 85,144 commands). `./m
 once in full and needed no repair. "Good player / no loans / random" means the good player, the same
 without loans, and one that buys random useful modules.
 
+The level Advanced was built after these runs (11.6), and its columns were measured with the same games
+and seeds. It changed nothing for the other levels: `levels` with seed 1 gives the same tables as
+before, without and with Shuttles. `verify` passes with it too (99 games, 90,567 commands).
+
 ### 11.1 The levels of the computers
 
 `balance.py --seed 1 levels` to `--seed 4`, the mean of the four. Wins of a person against three
-computers of one level, %, good player / no loans / random. No cell is more than 5 points from the
-numbers the phase had to meet (section 3.9 of its plan).
+computers of one level, %, good player / no loans / random. No cell of the four older levels is more than
+5 points from the numbers the phase had to meet (section 3.9 of its plan).
 
-| | Easy | Normal | Hard | Expert |
-| --- | ---: | ---: | ---: | ---: |
-| 8 quarters | 96 / 76 / 56 | 93 / 68 / 46 | 80 / 46 / 18 | 38 / 6 / 2 |
-| 16 quarters | 100 / 95 / 77 | 98 / 88 / 50 | 92 / 72 / 29 | 16 / 2 / 1 |
-| 40 quarters | 100 / 99 / 98 | 100 / 98 / 90 | 99 / 97 / 88 | 14 / 5 / 0 |
-| Dry Dock | 99 / 96 / 97 | 94 / 88 / 70 | 77 / 56 / 36 | 44 / 19 / 14 |
-| Mars Rescue, 16 quarters | 77 / 76 / 48 | 63 / 62 / 27 | 57 / 55 / 26 | 16 / 14 / 9 |
-| Lunar Base | 97 / 97 / 96 | 91 / 87 / 70 | 81 / 62 / 38 | 33 / 9 / 8 |
-| Space Colony | 94 / 94 / 95 | 84 / 84 / 72 | 84 / 61 / 36 | 26 / 6 / 6 |
+| | Novice | Average | Skilled | Advanced | Expert |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8 quarters | 96 / 76 / 56 | 93 / 68 / 46 | 80 / 46 / 18 | 73 / 21 / 6 | 38 / 6 / 2 |
+| 16 quarters | 100 / 95 / 77 | 98 / 88 / 50 | 92 / 72 / 29 | 67 / 10 / 3 | 16 / 2 / 1 |
+| 40 quarters | 100 / 99 / 98 | 100 / 98 / 90 | 99 / 97 / 88 | 29 / 9 / 1 | 14 / 5 / 0 |
+| Dry Dock | 99 / 96 / 97 | 94 / 88 / 70 | 77 / 56 / 36 | 56 / 29 / 19 | 44 / 19 / 14 |
+| Mars Rescue, 16 quarters | 77 / 76 / 48 | 63 / 62 / 27 | 57 / 55 / 26 | 36 / 32 / 13 | 16 / 14 / 9 |
+| Lunar Base | 97 / 97 / 96 | 91 / 87 / 70 | 81 / 62 / 38 | 59 / 24 / 16 | 33 / 9 / 8 |
+| Space Colony | 94 / 94 / 95 | 84 / 84 / 72 | 84 / 61 / 36 | 52 / 18 / 12 | 26 / 6 / 6 |
+
+Advanced is a step between Skilled and Expert in all seven games: a good player wins 29 to 73 % against
+three of them, 57 to 99 % against Skilled and 14 to 44 % against Expert computers.
 
 The good player of 40 quarters researches in the last 16. That was the best length under the old
 rules. It is not any more: with 12 (`research=12,plan=0/8,unlock=20,from=8`, the same seeds, 120 games
 each) the 40 quarter row is
 
-| | Easy | Normal | Hard | Expert |
+| | Novice | Average | Skilled | Expert |
 | --- | ---: | ---: | ---: | ---: |
 | 40 quarters, research in the last 12 | 100 / 100 / 98 | 100 / 98 / 95 | 99 / 98 / 88 | 32 / 15 / 0 |
 
@@ -904,34 +916,37 @@ With 12 or 14 the best other length would still win 29 % instead of 32 %. So the
 P15, Shuttles off), so theirs is right there.
 
 With Shuttles on (`balance.py --base shuttles=1 levels`), in the missions with a goal, the mean of the
-same four seeds:
+same four seeds (the games won by points are in 11.6):
 
-| | Easy | Normal | Hard | Expert |
-| --- | ---: | ---: | ---: | ---: |
-| Dry Dock | 100 / 99 / 100 | 92 / 80 / 87 | 70 / 43 / 54 | 36 / 21 / 32 |
-| Mars Rescue, 32 quarters | 73 / 75 / 76 | 63 / 61 / 50 | 35 / 42 / 24 | 25 / 29 / 16 |
-| Lunar Base | 97 / 92 / 95 | 85 / 68 / 75 | 55 / 31 / 43 | 24 / 17 / 22 |
-| Space Colony | 97 / 99 / 98 | 93 / 85 / 95 | 58 / 44 / 45 | 34 / 22 / 21 |
+| | Novice | Average | Skilled | Advanced | Expert |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dry Dock | 100 / 99 / 100 | 92 / 80 / 87 | 70 / 43 / 54 | 52 / 30 / 40 | 36 / 21 / 32 |
+| Mars Rescue, 32 quarters | 73 / 75 / 76 | 63 / 61 / 50 | 35 / 42 / 24 | 37 / 40 / 23 | 25 / 29 / 16 |
+| Lunar Base | 97 / 92 / 95 | 85 / 68 / 75 | 55 / 31 / 43 | 43 / 23 / 29 | 24 / 17 / 22 |
+| Space Colony | 97 / 99 / 98 | 93 / 85 / 95 | 58 / 44 / 45 | 53 / 39 / 40 | 34 / 22 / 21 |
 
-All seven games with Shuttles on, beside the same command on the game of P14 (seed 1 of each, one
-seed can be 14 points off):
+Here Advanced is a clear step in Dry Dock and Lunar Base. In Space Colony it is only about 5 points from
+Skilled, and in Mars Rescue it plays as Skilled does.
 
-| Shuttles on | | Easy | Normal | Hard | Expert |
-| --- | --- | ---: | ---: | ---: | ---: |
-| 8 quarters | P14 | 96 / 70 / 85 | 84 / 49 / 64 | 69 / 35 / 43 | 25 / 6 / 8 |
-| | now | 95 / 79 / 89 | 92 / 63 / 75 | 83 / 51 / 63 | 23 / 4 / 10 |
-| 16 quarters | P14 | 99 / 94 / 94 | 93 / 62 / 64 | 84 / 46 / 48 | 8 / 1 / 2 |
-| | now | 100 / 92 / 100 | 96 / 81 / 81 | 94 / 68 / 67 | 27 / 2 / 4 |
-| 40 quarters | P14 | 100 / 100 / 100 | 100 / 93 / 83 | 100 / 87 / 83 | 10 / 0 / 0 |
-| | now | 100 / 100 / 100 | 100 / 100 / 100 | 100 / 97 / 100 | 40 / 20 / 0 |
-| Dry Dock | P14 | 100 / 98 / 99 | 89 / 73 / 72 | 71 / 43 / 51 | 42 / 15 / 28 |
-| | now | 100 / 99 / 100 | 92 / 82 / 83 | 67 / 40 / 52 | 39 / 24 / 32 |
-| Mars Rescue | P14, 16 q. | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| | now, 32 q. | 77 / 76 / 78 | 65 / 57 / 53 | 35 / 31 / 22 | 22 / 32 / 15 |
-| Lunar Base | P14 | 98 / 86 / 98 | 88 / 57 / 69 | 63 / 23 / 44 | 31 / 8 / 20 |
-| | now | 94 / 92 / 94 | 84 / 70 / 72 | 57 / 25 / 39 | 24 / 18 / 15 |
-| Space Colony | P14 | 96 / 98 / 100 | 84 / 82 / 70 | 78 / 54 / 44 | 62 / 20 / 26 |
-| | now | 98 / 98 / 100 | 94 / 82 / 96 | 62 / 38 / 44 | 36 / 26 / 18 |
+All seven games with Shuttles on, beside the same command on the game of P14, which had no Advanced
+(seed 1 of each, one seed can be 14 points off):
+
+| Shuttles on | | Novice | Average | Skilled | Advanced | Expert |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 8 quarters | P14 | 96 / 70 / 85 | 84 / 49 / 64 | 69 / 35 / 43 | - | 25 / 6 / 8 |
+| | now | 95 / 79 / 89 | 92 / 63 / 75 | 83 / 51 / 63 | 34 / 4 / 12 | 23 / 4 / 10 |
+| 16 quarters | P14 | 99 / 94 / 94 | 93 / 62 / 64 | 84 / 46 / 48 | - | 8 / 1 / 2 |
+| | now | 100 / 92 / 100 | 96 / 81 / 81 | 94 / 68 / 67 | 53 / 6 / 8 | 27 / 2 / 4 |
+| 40 quarters | P14 | 100 / 100 / 100 | 100 / 93 / 83 | 100 / 87 / 83 | - | 10 / 0 / 0 |
+| | now | 100 / 100 / 100 | 100 / 100 / 100 | 100 / 97 / 100 | 63 / 43 / 0 | 40 / 20 / 0 |
+| Dry Dock | P14 | 100 / 98 / 99 | 89 / 73 / 72 | 71 / 43 / 51 | - | 42 / 15 / 28 |
+| | now | 100 / 99 / 100 | 92 / 82 / 83 | 67 / 40 / 52 | 44 / 29 / 33 | 39 / 24 / 32 |
+| Mars Rescue | P14, 16 q. | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | - | 0 / 0 / 0 |
+| | now, 32 q. | 77 / 76 / 78 | 65 / 57 / 53 | 35 / 31 / 22 | 38 / 42 / 21 | 22 / 32 / 15 |
+| Lunar Base | P14 | 98 / 86 / 98 | 88 / 57 / 69 | 63 / 23 / 44 | - | 31 / 8 / 20 |
+| | now | 94 / 92 / 94 | 84 / 70 / 72 | 57 / 25 / 39 | 39 / 23 / 25 | 24 / 18 / 15 |
+| Space Colony | P14 | 96 / 98 / 100 | 84 / 82 / 70 | 78 / 54 / 44 | - | 62 / 20 / 26 |
+| | now | 98 / 98 / 100 | 94 / 82 / 96 | 62 / 38 / 44 | 58 / 26 / 40 | 36 / 26 / 18 |
 
 The persons differ in the two short games: P14's researched in the last 2 of 8 and 4 of 16 quarters, as
 without Shuttles, today's in the last 4 and 6 (`GOOD_SHUTTLES`). In P14 the person sat in the first
@@ -945,21 +960,27 @@ Space Colony 120. Mars Rescue lasts 18, 16 and 14 quarters.
 
 | Difficulty, computers | 8 quarters | 16 quarters | Dry Dock | Lunar Base | Space Colony | Mars Rescue |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Easy, Easy | 100 / 96 | 100 / 98 | 100 / 100 | 96 / 99 | 92 / 94 | 96 / 94 |
-| Normal, Easy | 96 / 55 | 99 / 78 | 99 / 97 | 96 / 94 | 91 / 96 | 82 / 50 |
-| Hard, Easy | 76 / 26 | 95 / 49 | 93 / 86 | 97 / 82 | 88 / 88 | 50 / 12 |
-| Easy, Normal | 100 / 93 | 100 / 89 | 98 / 95 | 97 / 94 | 85 / 89 | 92 / 78 |
-| Normal, Normal | 94 / 44 | 97 / 49 | 93 / 71 | 89 / 66 | 84 / 71 | 64 / 26 |
-| Hard, Normal | 67 / 19 | 85 / 21 | 78 / 45 | 86 / 38 | 83 / 46 | 35 / 12 |
-| Easy, Hard | 99 / 79 | 99 / 74 | 95 / 82 | 90 / 86 | 83 / 81 | 91 / 82 |
-| Normal, Hard | 84 / 19 | 93 / 29 | 80 / 34 | 80 / 37 | 80 / 38 | 57 / 23 |
-| Hard, Hard | 48 / 5 | 70 / 13 | 42 / 18 | 50 / 12 | 52 / 14 | 30 / 12 |
+| Easy, Novice | 100 / 96 | 100 / 98 | 100 / 100 | 96 / 99 | 92 / 94 | 96 / 94 |
+| Normal, Novice | 96 / 55 | 99 / 78 | 99 / 97 | 96 / 94 | 91 / 96 | 82 / 50 |
+| Hard, Novice | 76 / 26 | 95 / 49 | 93 / 86 | 97 / 82 | 88 / 88 | 50 / 12 |
+| Easy, Average | 100 / 93 | 100 / 89 | 98 / 95 | 97 / 94 | 85 / 89 | 92 / 78 |
+| Normal, Average | 94 / 44 | 97 / 49 | 93 / 71 | 89 / 66 | 84 / 71 | 64 / 26 |
+| Hard, Average | 67 / 19 | 85 / 21 | 78 / 45 | 86 / 38 | 83 / 46 | 35 / 12 |
+| Easy, Skilled | 99 / 79 | 99 / 74 | 95 / 82 | 90 / 86 | 83 / 81 | 91 / 82 |
+| Normal, Skilled | 84 / 19 | 93 / 29 | 80 / 34 | 80 / 37 | 80 / 38 | 57 / 23 |
+| Hard, Skilled | 48 / 5 | 70 / 13 | 42 / 18 | 50 / 12 | 52 / 14 | 30 / 12 |
+| Easy, Advanced | 99 / 62 | 96 / 38 | 90 / 72 | 88 / 70 | 81 / 58 | 87 / 60 |
+| Normal, Advanced | 75 / 6 | 67 / 1 | 51 / 19 | 62 / 13 | 52 / 11 | 35 / 11 |
+| Hard, Advanced | 19 / 1 | 12 / 0 | 24 / 8 | 22 / 3 | 15 / 2 | 20 / 6 |
 | Easy, Expert | 98 / 39 | 88 / 17 | 82 / 60 | 84 / 56 | 72 / 38 | 85 / 50 |
 | Normal, Expert | 41 / 2 | 14 / 1 | 46 / 10 | 35 / 9 | 28 / 2 | 19 / 9 |
 | Hard, Expert | 5 / 0 | 3 / 0 | 18 / 4 | 10 / 2 | 4 / 1 | 10 / 6 |
 
 For a player with random modules Easy, Normal and Hard are clear steps almost everywhere. A good player
-against Easy computers hardly notices them in Lunar Base and Space Colony.
+against Novice computers hardly notices them in Lunar Base and Space Colony.
+
+At the difficulty Normal, a good player's chance comes nearest to one half against Advanced computers:
+35 to 75 % by game, against 57 to 93 % with Skilled and 14 to 46 % with Expert computers.
 
 ### 11.3 Four equal players
 
@@ -984,15 +1005,15 @@ Four equal computers with Shuttles on, 16 quarters of mission 2, seeds 1 to 12, 
 
 | | First | Second | Third | Last |
 | --- | ---: | ---: | ---: | ---: |
-| four Hard computers | 25.3 | 24.5 | 25.5 | 26.0 |
+| four Skilled computers | 25.3 | 24.5 | 25.5 | 26.0 |
 | four Expert computers | 25.4 | 25.2 | 24.2 | 26.5 |
 
-Before the rule that gives everybody the whole cargo space, four Hard computers won 59, 25, 8 and 9 %
+Before the rule that gives everybody the whole cargo space, four Skilled computers won 59, 25, 8 and 9 %
 by seat (section 10).
 
 ### 11.4 The good player, and the missions with a goal
 
-| Good player against three Easy computers, 8 / 16 / 24 quarters | Expected | Measured |
+| Good player against three Novice computers, 8 / 16 / 24 quarters | Expected | Measured |
 | --- | ---: | ---: |
 | score (`balance.py modules`, 400 games) | 222 / 3,079 / 6,228 (± 5 %) | 224 / 3,140 / 6,267 |
 | module types in use | 6.3 / 10.4 / 10.9 (± 0.5) | 6.3 / 10.4 / 10.7 |
@@ -1000,30 +1021,30 @@ by seat (section 10).
 This player spends 0.0 % of its money on four of the eighteen commerce modules: Energy Platform, Deep
 Space Relay, Agriculture Lab and Space Alloys Lab (`modules`).
 
-Without Shuttles (`balance.py missions`, 300 games, three Easy computers): Dry Dock is won in 99 % of
+Without Shuttles (`balance.py missions`, 300 games, three Novice computers): Dry Dock is won in 99 % of
 the games (median quarter 10), Mars Rescue in 83 % of 16 quarters (14), Lunar Base in 100 % (15) and
 Space Colony in 100 % (29).
 
 Mars Rescue with Shuttles on, wins of a person against three computers, good player / random modules,
 %, 120 games each:
 
-| Difficulty | Easy | Normal | Hard | Expert |
-| --- | ---: | ---: | ---: | ---: |
-| Easy, 36 quarters | 99 / 100 | 82 / 54 | 53 / 22 | 32 / 15 |
-| Normal, 32 quarters | 69 / 78 | 65 / 54 | 38 / 22 | 25 / 17 |
-| Hard, 28 quarters | 29 / 26 | 23 / 25 | 19 / 17 | 17 / 12 |
+| Difficulty | Novice | Average | Skilled | Advanced | Expert |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Easy, 36 quarters | 99 / 100 | 82 / 54 | 53 / 22 | 51 / 17 | 32 / 15 |
+| Normal, 32 quarters | 69 / 78 | 65 / 54 | 38 / 22 | 32 / 20 | 25 / 17 |
+| Hard, 28 quarters | 29 / 26 | 23 / 25 | 19 / 17 | 18 / 14 | 17 / 12 |
 
 How often one of three equal computers reaches the goal of Mars Rescue with Shuttles on (a person who
 does nothing; 240 games, the Expert on Hard 720):
 
-| Difficulty of the mission | Normal | Hard | Expert |
-| --- | ---: | ---: | ---: |
-| Easy, 36 quarters | 98 % | 99 % | 98 % |
-| Normal, 32 quarters | 84 % | 93 % | 92 % |
-| Hard, 28 quarters | 20 % | 38 % | 48 % |
+| Difficulty of the mission | Average | Skilled | Advanced | Expert |
+| --- | ---: | ---: | ---: | ---: |
+| Easy, 36 quarters | 98 % | 99 % | 99 % | 98 % |
+| Normal, 32 quarters | 84 % | 93 % | 90 % | 92 % |
+| Hard, 28 quarters | 20 % | 38 % | 42 % | 48 % |
 
 How much longer the goals take with Shuttles: the median of the first quarter in which any of three
-Hard computers reaches it, without and with Shuttles (60 games each): Dry Dock 11 and 18, Lunar Base 17
+Skilled computers reaches it, without and with Shuttles (60 games each): Dry Dock 11 and 18, Lunar Base 17
 and 30, Space Colony 31 and 53.
 
 The ore count of an unfinished Space Colony starts again from 0 at 256, as in the original. No game of
@@ -1043,11 +1064,11 @@ The ore count of an unfinished Space Colony starts again from 0 at 256, as in th
   research in the last three eighths of the game. Mars Rescue can now be won (32 quarters on Normal).
   The row "Mars Rescue with Shuttles on is out of reach" of section 10 and the numbers of 9.10 are the
   old state.
-* **Normal and Hard leave cargo space empty** in the missions with a goal, when Shuttles is on: Normal
-  fills at most 85 % of its space, Hard 95 %. Half of the money alone hardly held them back, because
+* **Average and Skilled leave cargo space empty** in the missions with a goal, when Shuttles is on: Average
+  fills at most 85 % of its space, Skilled 95 %. Half of the money alone hardly held them back, because
   there the cargo space limits everybody more than money does. Without this rule a good player won less
   often against them in Lunar Base and Space Colony than without Shuttles, and in Mars Rescue it made
-  no difference whether the three were Normal, Hard or Expert. A trial with smaller shares of the money
+  no difference whether the three were Average, Skilled or Expert. A trial with smaller shares of the money
   instead gave no steps in Mars Rescue.
 * **"When to research?" in long games.** A player who differs from the others has the markets alone.
   In 40 quarters without Shuttles a good player does better with 12 quarters than the Experts with 16
@@ -1063,23 +1084,27 @@ The ore count of an unfinished Space Colony starts again from 0 at 256, as in th
   generator still makes no difference. The end of the technology scale with 10 % per letter still does
   what section 9.3 said.
 
-### 11.6 The open decisions
+### 11.6 The decisions after P15
 
-Measured on the game of 11.1 (code of 840efbf). Nothing here is built in the game. "Good / no loans /
-random" means the three persons of 11.1. The numbers of the game's Normal, Hard and Expert computers
+You decided all of these on 2026-12-23 as recommended. The level Advanced is built. The two boxes on New
+Game wait for your playtest. Everything else stays as it is.
+
+The measurements were made before that, on the game of 11.1 (code of 840efbf). "Good / no loans /
+random" means the three persons of 11.1. The numbers of the game's Average, Skilled and Expert computers
 without a new rule are those of 11.1. A wins figure is a mean of seeds 1 to 4: 1,200 games for 8
 quarters, 640 for 16, 120 for 40, 480 for Dry Dock, Mars Rescue and Lunar Base, 200 for Space Colony.
 `scenarios/open.txt` holds single games.
 
-#### A computer level between Hard and Expert
+#### Advanced, the level between Skilled and Expert
 
-For a player: in the games won by points and in the missions with a goal, Hard is often easy and Expert
-is very hard. The new level would be an Expert that spends only part of its money per quarter.
+For a player: in the games won by points and in the missions with a goal, Skilled is often easy and Expert
+is very hard. Advanced is an Expert that spends only 75 % of its money per quarter.
 
-The computers here are the tool's own Experts with habits (`expert:spend=.75`). Without the limit they
-give the same results as the game's Expert, within the noise (the last two columns). Shuttles off.
+The level was tried before it was built. The computers here are the tool's own Experts with habits
+(`expert:spend=.75`). Without the limit they give the same results as the game's Expert, within the noise
+(the last two columns). Shuttles off.
 
-| Good / no loans / random, % | Hard | **three quarters** | Expert (game) | Expert (tool) |
+| Good / no loans / random, % | Skilled | **three quarters** | Expert (game) | Expert (tool) |
 | --- | ---: | ---: | ---: | ---: |
 | 8 quarters | 80 / 46 / 18 | **73 / 22 / 7** | 38 / 6 / 2 | 39 / 5 / 2 |
 | 16 quarters | 92 / 72 / 29 | **67 / 11 / 3** | 16 / 2 / 1 | 16 / 1 / 1 |
@@ -1089,8 +1114,8 @@ give the same results as the game's Expert, within the noise (the last two colum
 | Lunar Base | 81 / 62 / 38 | **56 / 20 / 14** | 33 / 9 / 8 | 33 / 8 / 8 |
 | Space Colony | 84 / 61 / 36 | **58 / 20 / 10** | 26 / 6 / 6 | 28 / 5 / 4 |
 
-In all seven games at least one person's wins lie between Hard's and Expert's with 10 points or more
-to each. For the good player this holds in six; in 8 quarters it is 7 points under Hard. The 40 quarter
+In all seven games at least one person's wins lie between Skilled's and Expert's with 10 points or more
+to each. For the good player this holds in six; in 8 quarters it is 7 points under Skilled. The 40 quarter
 figure is the least certain one (23 to 47 % by seed).
 
 Other shares of the money, in the four games tried:
@@ -1103,10 +1128,10 @@ Other shares of the money, in the four games tried:
 | Lunar Base | 69 / 41 / 26 | 56 / 20 / 14 | 41 / 12 / 10 |
 | games with a person between, by 10 points or more | 3 of 4 (not 8 quarters) | 4 of 4 | 2 of 4 (8 and 16 quarters) |
 
-With Shuttles on, in the missions with a goal (480 games, Space Colony 200; Hard and the game's Expert
+With Shuttles on, in the missions with a goal (480 games, Space Colony 200; Skilled and the game's Expert
 from 11.1):
 
-| Good / no loans / random, % | Hard | Expert (game) | Expert (tool) | three quarters |
+| Good / no loans / random, % | Skilled | Expert (game) | Expert (tool) | three quarters |
 | --- | ---: | ---: | ---: | ---: |
 | Dry Dock | 70 / 43 / 54 | 36 / 21 / 32 | 39 / 21 / 32 | 48 / 26 / 38 |
 | Mars Rescue, 32 quarters | 35 / 42 / 24 | 25 / 29 / 16 | 20 / 28 / 16 | 28 / 23 / 18 |
@@ -1116,11 +1141,11 @@ from 11.1):
 There it is no clear step. Beside the tool's Expert, the same kind of player, the good player wins 7 to
 9 points more in three missions and 6 fewer in Space Colony, about the size of the noise (6 to 10
 points). Beside the game's Expert the differences are +12, +3, +11 and -10. In Mars Rescue and Space
-Colony no person lies 10 points from both Hard and Expert. The cargo space counts there more than the
-money. So the level was tried there with a share of its cargo space too: at most 95 %, which is Hard's
+Colony no person lies 10 points from both Skilled and Expert. The cargo space counts there more than the
+money. So the level was tried there with a share of its cargo space too: at most 95 %, which is Skilled's
 share (`expert:spend=.75,cargo=.95`, the same games and seeds):
 
-| Good / no loans / random, % | Hard | **three quarters, 95 % of the cargo space** | Expert (game) |
+| Good / no loans / random, % | Skilled | **three quarters, 95 % of the cargo space** | Expert (game) |
 | --- | ---: | ---: | ---: |
 | Dry Dock | 70 / 43 / 54 | **52 / 29 / 40** | 36 / 21 / 32 |
 | Mars Rescue, 32 quarters | 35 / 42 / 24 | **37 / 40 / 22** | 25 / 29 / 16 |
@@ -1129,13 +1154,13 @@ share (`expert:spend=.75,cargo=.95`, the same games and seeds):
 
 Now it is a step in three of the four missions: in Dry Dock and Lunar Base the good player lies 14
 points or more from both, in Space Colony the one with random modules 10 and 14. In Mars Rescue it
-plays as Hard does. There Hard and Expert themselves are only 8 to 13 points apart.
+plays as Skilled does. There Skilled and Expert themselves are only 8 to 13 points apart.
 
 With Shuttles on in the games won by points (seeds 1 to 4, 1,200, 640 and 120 games, the persons of
 `balance.py --base shuttles=1 levels`), with three quarters of the money and three shares of the cargo
 space:
 
-| Good / no loans / random, % | Hard | **95 %** | 90 % | 85 % | Expert (game) |
+| Good / no loans / random, % | Skilled | **95 %** | 90 % | 85 % | Expert (game) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 8 quarters | 84 / 51 / 61 | **35 / 6 / 14** | 39 / 8 / 16 | 56 / 19 / 26 | 26 / 3 / 11 |
 | 16 quarters | 94 / 69 / 69 | **50 / 5 / 7** | 64 / 11 / 8 | 85 / 33 / 25 | 26 / 2 / 4 |
@@ -1143,16 +1168,22 @@ space:
 
 So the same 95 % does here too: in 16 and 40 quarters the good player lies 23 points or more from both.
 In 8 quarters the level is close to the Expert, 9 points easier. 85 % would be a better step there, but
-hardly one from Hard in the longer games.
+hardly one from Skilled in the longer games. Against the level as it was built the three persons win
+36 / 5 / 14, 53 / 5 / 7 and 68 / 40 / 1 % in 8, 16 and 40 quarters.
 
-* **Recommendation:** add the level, with three quarters of the money and, with Shuttles on, 95 % of the
-  cargo space, the same in every mission. It fills the large step from Hard to Expert in every game
-  without Shuttles, and with them in the games won by points and in three of the four missions with a
-  goal.
-* **To build:** a fifth computer level (`ComputerLevel`, saved), played by the Expert's code with
-  `spend` 0.75 and `cargo` 0.95 (`playExpert` in `game/opponents/Opponents.cpp`), a name and a button for
-  it on New Game, its name in the balance tool, cases in `q_computer_player`, `q_save_roundtrip` and
-  `ui_setup`, a row in the port gaps note.
+* **Decided:** the level spends 75 % of its money and, with Shuttles on, fills 95 % of its cargo space, the
+  same in every mission. It fills the large step from Skilled to Expert in every game without
+  Shuttles, and with them in the games won by points and in three of the four missions with a goal.
+* **The names:** the working name was "Very Hard", which you did not like. Novice, Average, Skilled,
+  Advanced and Expert describe a player, so nobody can take them for the difficulty of the mission, which
+  stands on the same form.
+* **Built:** `ComputerLevel::kAdvanced` (saved), played by the Expert's code (`playsAsExpert` and `meansOf`
+  in `game/opponents/Opponents.cpp`), five buttons on New Game, `computer:advanced` in this tool, and
+  cases in `q_computer_player`, `q_expert_player`, `q_same_time`, `q_save_roundtrip` and `ui_setup`.
+* **The built level plays as the trial did.** Its numbers (11.1, and above for the games won by points with
+  Shuttles) are within 5 points of the trial's, except in the two games with the fewest runs: 40 quarters
+  (29 instead of 37 %, with Shuttles 68 instead of 60 and 40 instead of 46 %) and Space Colony without
+  Shuttles (52 instead of 58 %). That is within their noise.
 
 #### Unpaid loans in the score
 
@@ -1161,7 +1192,7 @@ simulated players and the computers do not know the rule. They play the same gam
 
 Wins against three computers, good / no loans / random, %, without the rule and with it:
 
-| | Normal | Hard | Expert |
+| | Average | Skilled | Expert |
 | --- | ---: | ---: | ---: |
 | 8 quarters, without | 93 / 68 / 46 | 80 / 46 / 18 | 39 / 6 / 2 |
 | 8 quarters, with | 87 / 71 / 28 | 79 / 61 / 19 | 36 / 11 / 2 |
@@ -1174,7 +1205,7 @@ Wins against three computers, good / no loans / random, %, without the rule and 
 
 640 games for 24 quarters, 160 for 40. A game in which no score is above 0 has no winner.
 
-A good player against three Easy computers (the other rows of the same runs):
+A good player against three Novice computers (the other rows of the same runs):
 
 | | 8 quarters | 16 | 24 | 40 |
 | --- | ---: | ---: | ---: | ---: |
@@ -1190,32 +1221,32 @@ The module types are the same with and without the rule, because no simulated pl
 for it. The game keeps scores without a sign (`scoring::Score`), so it would show 0 where the table
 shows a negative score.
 
-* **What Hard loses.** The mean score of the three Hard computers falls from 78 to 39 (8 quarters),
-  1,116 to 778 (16), 2,677 to 1,535 (24) and from 1,162 to less than 0 (40). Normal falls about as
+* **What Skilled loses.** The mean score of the three Skilled computers falls from 78 to 39 (8 quarters),
+  1,116 to 778 (16), 2,677 to 1,535 (24) and from 1,162 to less than 0 (40). Average falls about as
   much, although it takes no loans: the game turns unpaid costs into debts.
-* **Does Hard stay between Normal and Expert?** Yes, in all four lengths, for each person who can win at
+* **Does Skilled stay between Average and Expert?** Yes, in all four lengths, for each person who can win at
   all.
-* **With the rule borrowing no longer always pays.** In 24 quarters against Easy computers the player
+* **With the rule borrowing no longer always pays.** In 24 quarters against Novice computers the player
   without loans then scores more (4,363 against 3,385). This differs from 6.3, which was measured on the
   older game.
 * **Without the rule loans already matter less in long games.** They raise the good player's score by
   62 % in 8 quarters (129 to 209), 28 % in 16, 8 % in 24 and 0 % in 40.
-* **Recommendation:** do not count loans at this rate. The technology scale now ends, so long games have
-  scores of a few thousand points and debts of 29,000 to 139,000 mcr. A much lighter rate was not
-  played. By the loans above, 1 point per 100 mcr would still cost the good player 5, 66, 290 and
-  1,390 points, the last more than half of its score.
+* **Decided:** loans are not counted. The technology scale now ends, so long games have scores of a few
+  thousand points and debts of 29,000 to 139,000 mcr. A much lighter rate was not played. By the loans
+  above, 1 point per 100 mcr would still cost the good player 5, 66, 290 and 1,390 points, the last more
+  than half of its score.
 * **No rate fits every length.** In the table above, loans add 80, 654, 443 and 11 points for 240,
   2,592, 14,209 and 135,335 mcr of further debts. So borrowing stops paying at 1 point per 3 mcr in 8
   quarters, per 4 in 16, per 32 in 24 and per 12,000 in 40.
-* **To build, if wanted:** the score at the quarter end with a floor of 0 (`game/Quarter.cpp`,
-  `scoring::Score`), the figure on Standings, Hard and Expert computers that repay before the end, the
+* **What it would take:** the score at the quarter end with a floor of 0 (`game/Quarter.cpp`,
+  `scoring::Score`), the figure on Standings, Skilled and Expert computers that repay before the end, the
   persons of the tool likewise, checks, and a row in the port gaps note.
 
 #### All new rules under the one box "Rebalanced"
 
-Decided by the user: all rules go with the one box, and the box goes away later. It stays only to
-compare with the original. No measurement was needed for that. What it takes to remove it from New
-Game:
+**Decided, not built yet.** All new rules go with the one box. After your playtest this box and the one
+for the own spread go away together, and a start option for comparing with the original takes their
+place. Until then the box is the quickest way to compare. What it takes:
 
 * **Where the comparison could live:** an option at program start, for example `eos-modern --original`.
   The program takes no arguments today (`main` in `frontend/host/Main.cpp`). The option would set both
@@ -1229,19 +1260,17 @@ Game:
   `q_research_rules`, `q_advertise` and `q_expert_player` use the command, not the form.
 * **Also:** the heading "Changed from the original" and the tooltip go, and the playtest list's lines
   about the boxes change.
-* **The other box, "Technology growth uses each technology's own spread":** let it go with it. Unticked
-  is the original's price rule, so it belongs to the comparison and not to the game. On today's game,
+* **The other box, "Technology growth uses each technology's own spread",** goes with it. Unticked it is
+  the original's price rule, so it belongs to the comparison and not to the game. On today's game,
   unticking it lowers the good player's score by 23, 12 and 6 % in 8, 16 and 24 quarters and Mars
   Rescue's wins from 84 to 75 % (`compare growth=original`). The news can then only call the six
   commodities "steady", and commodities have no floor (section 4).
-* **Recommendation:** as decided; remove both boxes together and add the start option. When: after the
-  playtest of the new rules, because until then the box is the quickest way to compare.
 
 #### Research left over after a full level
 
 For a player: from D on a level costs more research. What is left after the last full level counts for
 the next quarter. The trial key `rule.lose_part=1` throws it away after each settlement. Good player
-against three Easy computers, seeds 1 and 2, 800 games (200 for 40 quarters):
+against three Novice computers, seeds 1 and 2, 800 games (200 for 40 quarters):
 
 | kept / lost | 8 quarters | 16 | 24 | 40 |
 | --- | ---: | ---: | ---: | ---: |
@@ -1249,7 +1278,7 @@ against three Easy computers, seeds 1 and 2, 800 games (200 for 40 quarters):
 | mean technology level (300 = D 00) | 68 / 68 | 967 / 967 | 1,953 / 1,952 | 2,419 / 2,419 |
 | highest level | 255 / 255 | 1,734 / 1,733 | 2,545 / 2,545 | 2,599 / 2,599 |
 
-* **Recommendation:** keep the leftover. It costs nothing in play, and throwing it away would surprise
+* **Decided:** the leftover stays. It costs nothing in play, and throwing it away would surprise
   a player whose research gives almost a level each quarter. Removing it would be a few lines in the
   settlement and changes in `q_research_rules`.
 
@@ -1262,7 +1291,7 @@ module types with an upkeep and a price, 78 costs. Both would happen about once 
 in 16 quarters. The two changes would nearly cancel, and the news would report a rise and a fall of the
 same cost.
 
-* **Recommendation:** keep one draw. Two draws would be a change in `priceRises` and `q_costs`.
+* **Decided:** it stays one draw. Two draws would be a change in `priceRises` and `q_costs`.
 
 #### Texts from the original's disk, and the ore chain on screen
 
@@ -1273,8 +1302,8 @@ Nothing to measure. To look at:
 * **Ore chain, with and without "Rebalanced":** F1 Stations, the station panel of an Ore Mine, Catcher,
   Materials Plant, Fabrication Plant and Space Colony ("Ore chain at ...", "Held up by: ...").
 
-* **Recommendation:** keep both. The texts are the original's own words, and the ore chain panel changes
-  no rule, so it helps in a comparison game too.
+* **Decided:** both stay, unless something looks wrong to you on these screens. The texts are the
+  original's own words, and the ore chain panel changes no rule, so it helps in a comparison game too.
 
 #### The difficulty of the mission
 
@@ -1283,20 +1312,24 @@ table of 11.2 (Shuttles off), the pairs "difficulty, computers" that give a chan
 
 | Pair | Good player, games with 40-60 % | Player with random modules, games with 40-60 % |
 | --- | --- | --- |
-| Normal, Normal | none (64 to 97 %) | 8 and 16 quarters (44, 49); others 26 to 71 |
-| Hard, Normal | none (35 to 86 %) | Dry Dock 45, Space Colony 46; others 12 to 38 |
-| Hard, Hard | 8 quarters 48, Dry Dock 42, Lunar Base 50, Space Colony 52; 16 quarters 70, Mars 30 | none (5 to 18 %) |
+| Normal, Average | none (64 to 97 %) | 8 and 16 quarters (44, 49); others 26 to 71 |
+| Hard, Average | none (35 to 86 %) | Dry Dock 45, Space Colony 46; others 12 to 38 |
+| Hard, Skilled | 8 quarters 48, Dry Dock 42, Lunar Base 50, Space Colony 52; 16 quarters 70, Mars 30 | none (5 to 18 %) |
+| Normal, Advanced | Dry Dock 51, Space Colony 52; others 35 to 75 | none (1 to 19 %) |
+| Easy, Advanced | none (81 to 99 %) | Space Colony 58, Mars 60; others 38 to 72 |
 | Normal, Expert | 8 quarters 41, Dry Dock 46; others 14 to 35 | none (1 to 10 %) |
 | Easy, Expert | none (72 to 98 %) | Dry Dock 60, Lunar Base 56, Mars 50; others 17 to 39 |
-| single games | Hard, Easy: Mars 50. Normal, Hard: Mars 57 | Normal, Easy: 8 quarters 55, Mars 50. Hard, Easy: 16 quarters 49 |
+| single games | Hard, Novice: Mars 50. Normal, Skilled: Mars 57 | Normal, Novice: 8 quarters 55, Mars 50. Hard, Novice: 16 quarters 49 |
 
-With Shuttles on, at the difficulty Normal (second table of 11.1): a good player is in 40 to 60 % only
-against Hard computers, in Lunar Base (55) and Space Colony (58). A player with random modules is there
-in Mars Rescue against Normal computers (50) and in Dry Dock (54), Lunar Base (43) and Space Colony (45)
-against Hard. Across the difficulties of Mars Rescue (11.4), a good player gets 53 % on Easy against
-Hard computers, and a random one 54 % against Normal computers on Easy and on Normal.
+With Shuttles on, in the missions with a goal at the difficulty Normal (11.1), a good player is in 40 to
+60 % against Skilled computers in Lunar Base (55) and Space Colony (58), and against Advanced ones in Dry
+Dock (52), Lunar Base (43) and Space Colony (53). A player with random modules is there in Mars Rescue
+against Average computers (50), in Dry Dock (54), Lunar Base (43) and Space Colony (45) against Skilled,
+and in Dry Dock and Space Colony (40 each) against Advanced. Across the difficulties of Mars Rescue
+(11.4), a good player gets 53 % on Easy against Skilled and 51 % against Advanced computers, and a random
+one 54 % against Average computers on Easy and on Normal.
 
-* **Recommendation:** keep Normal selected. With the form's own choice of Normal computers, a player
+* **Decided:** Normal stays selected. With the form's own choice of Average computers, a player
   who chooses modules badly wins between a quarter and seven tenths of the games, and a player who
   plays well can turn up both the difficulty and the computers. A real person was not measured.
   Changing the default would be one line in the form and `ui_setup`.

@@ -30,7 +30,7 @@ It needs Python 3 and what the port needs to build, without SDL. The build goes 
 | `sizes` | The same for the station cells it covers | 20 s |
 | `strategies` | How good are the known strategies, against computers and against good players? | 25 s |
 | `computers` | How much do improvements of the computer players bring? | 7 s |
-| `levels` | How often does a person win against three Easy, Normal, Hard or Expert computers? Also in the missions with a goal. | 40 s |
+| `levels` | How often does a person win against three computers of each level, from Novice to Expert? Also in the missions with a goal. | 1-2 min |
 | `habits` | How strong is an expert with each habit, and does it still reach the goals? | 24 s |
 | `race` | When to start researching, depending on when the others do | 14 s |
 | `scale` | What does a technology scale do that gets harder, or ends? | 19 s |
@@ -148,11 +148,12 @@ The words are `mission` (0 Research, 1 Dry Dock, 2 Shuttle!, 3 Mars Rescue, 4 Lu
 Colony, 6 Search For Life), `quarters`, `games`, `seed`, `name`, `growth`, `rebalanced`, `difficulty`, `shuttles`, `ads`, `sponsors`,
 `set=KEY:VALUE` for every other change, and the players `p0` to `p3`. A player is
 
-* `computer:easy`, `computer:normal`, `computer:hard`, `computer:expert`: the game's levels. `computer` (the default
-  of `p1` to `p3`) is Easy. With `quarters=` the levels take it as the time limit.
-  In the missions with a goal Normal and Hard play as the Expert does, with half of their money,
-  Normal without loans. With `shuttles=1` in a Rebalanced game Normal also fills at most 85 % of its
-  cargo space in a quarter and Hard 95 % (`cargo`);
+* `computer:novice`, `computer:average`, `computer:skilled`, `computer:advanced`, `computer:expert`: the
+  game's levels. `computer` (the default of `p1` to `p3`) is Novice. With `quarters=` the levels take it
+  as the time limit. Advanced plays as the Expert does, with 75 % of its money per quarter. In the missions
+  with a goal Average and Skilled do so too, with 50 %, Average without loans. With
+  `shuttles=1` in a Rebalanced game they also leave cargo space empty (`cargo`): Average fills at most
+  85 % of its space in a quarter, Skilled and Advanced 95 %;
 * an improved computer, for trials: `computer+loans+last=5` takes every loan and researches only
   in the last 5 quarters; `+plan` picks the station plan with the best return;
 * `expert`: the best known play for the mission and its length, with one or two habits drawn by chance. `expert+` has none, `expert+3+7` has these
@@ -194,7 +195,7 @@ top of `balance.py`. If `search` finds a better one, put it there.
 python3 balance.py build && build/balance/eos-balance-sim verify
 ```
 
-`verify` plays 90 games in the simulator and sends every move to the game's own `Controller`. After
+`verify` plays 99 games in the simulator and sends every move to the game's own `Controller`. After
 each quarter both must have the same saved state. If it prints FAIL, the simulator (`Sim.cpp`) no
 longer plays the port's rules and its results mean nothing until it is corrected.
 
@@ -215,7 +216,7 @@ was loaded but not what for.
 * In a Rebalanced game everybody has the whole room on the flights, so the seat does not matter. With
   `rebalanced=0` or `game.same_time=0` whoever loads first gets the room: measure one player against
   three in all four seats there.
-* The goals take longer with Shuttles. With three `computer:hard` and a player who does nothing, the
+* The goals take longer with Shuttles. With three `computer:skilled` and a player who does nothing, the
   median of the first quarter in which any of the three reaches the goal is 18 instead of 11 for Dry
   Dock, 30 instead of 17 for Lunar Base and 53 instead of 31 for Space Colony (60 games each). In Mars
   Rescue nobody reaches the goal in 16 quarters, so a Rebalanced game gives it 32 with Shuttles (on
