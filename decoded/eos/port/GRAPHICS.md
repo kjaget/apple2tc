@@ -34,7 +34,7 @@ stations"), after one round of feedback.
 The fixes of "Review of the pictures in the game" are in the pictures (see "Round 4 (P16)"). Kevin
 asked for three more changes, and seven modules still have a face or a fan.
 **To resume:** continue the plan P16 (`docs/plans/2026-12-23-eos-p16-art-fixes-twice-plan.md`): T14
-does the seven modules, T15 and T16 Kevin's changes. Or play with the pictures and note what doesn't
+does the last six modules. Or play with the pictures and note what doesn't
 work (see "To watch while playing"), or start on one of the parts listed as not started.
 
 ## Images
@@ -116,14 +116,14 @@ and his correction, the same day:
 right side windows was my mistake - should be left side windows, on the round part of the module
 ```
 
-Asked for and **open**:
+Asked for, and **done** (see "Round 4 (P16)"):
 
-* **Done** (see "Round 4 (P16)"). Energy Platform, Space Telescope, Chemical Lab, Resource Platform
-  and Agriculture Lab: the windows in the new place of the Opus pictures, on the left side, on the
-  round part of the module, curved to match its surface.
-* Settlement, Fuel Depot and Ore Mine: the cranes (yellow arms) should look as if they come up from
-  the surface, not as if they work in a flat plane.
-* Dry Dock: the ship at 75%.
+* (T15) Energy Platform, Space Telescope, Chemical Lab, Resource Platform and Agriculture Lab: the
+  windows in the new place of the Opus pictures, on the left side, on the round part of the module,
+  curved to match its surface.
+* (T16) Settlement, Fuel Depot and Ore Mine: the cranes (yellow arms) should look as if they come up
+  from the surface, not as if they work in a flat plane.
+* (T16) Dry Dock: the ship at 75%.
 
 ## Round 4 (P16)
 
@@ -145,6 +145,11 @@ pictures before them. Kevin chose arm a (Opus) for both the modules and the stat
   apart, a tug of 52 px). Hangars hold their craft in arms, with no floor or lane lines. The Catcher
   is seen from one viewpoint. The Space Colony shows floors edge-on behind glass. The Dry Dock
   builds a Jupiter Explorer. Work lamps are few and amber, and plating goes on in ragged courses.
+* Cranes on the Moon (Kevin's request): tower cranes that stand on the soil. The mast rises towards
+  the viewer, the jib covers what it passes over, a line goes down to the load, and a long
+  shadow on the ground shows how high it stands. The Ore Mine's digger has a boom that rises and comes down.
+* The Dry Dock's ship is there from 75% (Kevin's request), in the grip of the cranes, its head still a
+  bare frame. The radiators come at 100%.
 * Left as they are: the Catcher's open holds are heaped with ore, and its dish's shadow on the drum
   looks like a bite. The Materials Plant's melting hall is unjoined at 50%. The Explorer's tugs are
   .4 cells long and its stores float beside the cradle. The Hospital has a shadow under its stack.
@@ -225,8 +230,8 @@ dim and blue.
   64 px.
 * Each follows the idea of its original. The Space Hospital is an asteroid with wards sunk into it:
   domes break the surface and a hangar opens on it, with its craft held in arms. The Dry Dock is a cradle of two
-  girders and five bowed ribs; when it is complete, a part-built Jupiter Explorer lies in it (engine
-  block, one engine, half the containers, the head half plated). The Catcher is a
+  girders and five bowed ribs; from 75% a part-built Jupiter Explorer lies in it, held by its cranes (engine
+  block, one engine, half the containers; the head is a bare frame at first and half plated at 100%). The Catcher is a
   vast net, seen a little from the front, with ore flying in and gathering at the neck; the works
   there load a carrier, and a mast holds the power wings and the silos. The Materials
   Plant has a tower, a works drum, three green-banded tanks and a melting hall that eats an asteroid. The Fabrication Plant is a vast sphere
@@ -241,6 +246,11 @@ dim and blue.
   hull lines and a tug of 52 px show that; big portholes and machines make them look small.
   `decked()` adds decks of windows to a hull, `girder()` draws light trusses along any curve, `arm()` a small crane and `tug()`
   a craft for scale.
+* The Moon is seen from straight above. `crane()` (a tower crane) and `digger()` are not drawn in the height
+  field, where a high thing is a wall and its shadow the shadow of a wall. They are beams and slabs in space, and
+  `raised()` draws them over the lit picture as seen from `EYE` cells over its middle: the higher a point, the further
+  out it lies and the larger it looks. So a crane near the middle hardly leans; put its foot where the mast,
+  the jib and the shadow go different ways. `arm()` is for stations in orbit.
 * Fittings on a sphere go through `wrap()`, which lays them along its meridians, so that their sides
   curve with the hull. Avoid two round things side by side over a row of windows: the first drafts of
   the hospital and the Materials Plant looked like faces.

@@ -10,6 +10,7 @@ and the picture is 12 x 12 cells.
 
 Writes pictures/<name>.png (768 x 768, transparent) and stations.png, the sheet to look at.
 """
+import copy
 import importlib.util
 import os
 import sys
@@ -158,7 +159,7 @@ M_dome = M.dome
 
 def canvas():
     b = Buf(N, N, S)
-    b.row0, b.root = 0, b
+    b.row0, b.root, b.tall = 0, b, []
     return b
 
 
@@ -385,17 +386,181 @@ def lattice(b, st, x0, y0, x1, y1, w, z=.10, col=None, bay=.42):
         rod(b, *P(0, d), *P(L, d), .045, z, col)
 
 
-def crane(b, st, pts, z=.40):
-    """A jointed arm, its grab at the last point."""
-    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-        rod(b, x0, y0, x1, y1, .075, z, st.amber)
-    for x, y in pts[:-1]:
-        disc(b, x, y, .15, z + .09, st.slate)
-        disc(b, x, y, .08, z + .11, st.white, bev=.01)
-    x, y = pts[-1]
-    for dx, dy in ((-.17, -.10), (-.02, -.21), (.15, -.10)):
-        rod(b, x, y, x + dx, y + dy, .035, z + .02, st.white)
-    ball(b, x, y, .09, plain(st.slate), z)
+# What stands high over the Moon. The eye is EYE cells over the middle of the picture and looks straight down. For
+# low things that makes no difference, but the top of a crane is seen further from the middle than its foot, and
+# larger. A crane is kept apart from the ground, as beams and slabs in space, and raised() draws it over the lit
+# picture: in the height field it would be a wall, with the shadow of a wall.
+EYE = 10.
+
+
+def seen(p, z0):
+    """Where the point p, over ground at z0, is in the picture, and how much larger things look there."""
+    k = EYE / (EYE - (p[2] - z0))
+    return N / 2 + (p[0] - N / 2) * k, N / 2 + (p[1] - N / 2) * k, k
+
+
+def raised(b, st, img, z0, parts):
+    """Draw parts over img, the lit picture of b, with their shadows on it and on each other. A part is a beam
+    (p, q, radius, colour) or a level slab (centre, along, half length, half width, colour)."""
+    down = lambda x, y, z: (x - R.SUN[0] / R.SUN[2] * z, y - R.SUN[1] / R.SUN[2] * z)      # along the sun's rays to z 0
+    ends = [e for q in parts for e in (q[:2] if len(q) == 4 else [q[0]])]
+    at = np.array([seen(e, z0)[:2] for e in ends] + [down(e[0], e[1], e[2] - z0) for e in ends])
+    (xa, ya), (xb, yb) = at.min(0) - .5, at.max(0) + .5
+    v = win(b, xa, xb, ya, yb)
+    top, left = round(N * S - .5 - v.Y[0, 0] * S), round(v.X[0, 0] * S - .5)
+    to = np.s_[top:top + v.z.shape[0], left:left + v.z.shape[1]]
+    t = Buf.__new__(Buf)
+    t.S, t.X, t.Y = v.S, v.X, v.Y
+    for ch in Buf.CH:
+        setattr(t, ch, np.full_like(getattr(v, ch), R.EMPTY if ch == 'z' else 0))
+
+    def line(X, Y, x0, y0, x1, y1):                               # how far along it, and how far off to each side
+        dx, dy = x1 - x0, y1 - y0
+        q = np.clip(((X - x0) * dx + (Y - y0) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1)
+        return q, X - x0 - q * dx, Y - y0 - q * dy
+
+    for q in parts:
+        if len(q) == 4:
+            p0, p1, r, col = q
+            (x0, y0, k0), (x1, y1, k1) = seen(p0, z0), seen(p1, z0)
+            u, ex, ey = line(t.X, t.Y, x0, y0, x1, y1)
+            rr = r * (k0 + (k1 - k0) * u)
+            # the side of a round beam that faces the eye
+            a = np.subtract(p1, p0) / np.linalg.norm(np.subtract(p1, p0))
+            w = np.array([N / 2 - p0[0], N / 2 - p0[1], EYE])
+            w = w - w @ a * a
+            w /= np.linalg.norm(w)
+            e = np.cross(a, w)
+            m = np.hypot(e[0], e[1]) + 1e-6
+            c = np.clip((ex * e[0] + ey * e[1]) / (m * rr), -1, 1)
+            h = np.sqrt(1 - c * c)
+            t.put(np.hypot(ex, ey) < rr, (p0[2] + (p1[2] - p0[2]) * u + r * h).astype(F), [c * e[i] + h * w[i] for i in range(3)], col, .1, .4)
+        else:
+            p0, a, hl, hw, col = q
+            x0, y0, k = seen(p0, z0)
+            f, g = (t.X - x0) * a[0] + (t.Y - y0) * a[1], (t.Y - y0) * a[0] - (t.X - x0) * a[1]
+            f, g = f / (hl * k), g / (hw * k)
+            rim = [(np.abs(i) > 1 - .02 / d) * np.sign(i) for i, d in ((f, hl), (g, hw))]
+            t.put((np.abs(f) < 1) & (np.abs(g) < 1), np.full_like(t.X, p0[2]),
+                  (rim[0] * a[0] - rim[1] * a[1], rim[0] * a[1] + rim[1] * a[0], np.ones_like(t.X)), col)
+
+    def shadow(z, clear):
+        X, Y = down(t.X, t.Y, z)
+        s = np.zeros_like(z)
+        for q in parts:
+            x0, y0 = down(*q[0])
+            if len(q) == 4:
+                u, ex, ey = line(X, Y, x0, y0, *down(*q[1]))
+                off, h = q[2] * 1.15 - np.hypot(ex, ey), q[0][2] + (q[1][2] - q[0][2]) * u
+            else:
+                _, a, hl, hw, _ = q
+                f, g = (X - x0) * a[0] + (Y - y0) * a[1], (Y - y0) * a[0] - (X - x0) * a[1]
+                off, h = np.minimum(hl - np.abs(f), hw - np.abs(g)), q[0][2]
+            s = np.maximum(s, np.clip(off / .014 + .5, 0, 1) * (h > z + clear))
+        return s[..., None]
+
+    night = copy.copy(st)
+    night.sun = st.sun * 0
+    s = shadow(v.z, .01)
+    img[to] = img[to] * (1 - s) + M.lit(v, night)[0] * s
+    on = t.z > v.z
+    s = shadow(t.z, .07)
+    t.z = np.where(t.z > R.EMPTY + 1, .01 * t.z, t.z)             # flat: its own shadows are done
+    img[to][on] = (M.lit(t, st)[0] * (1 - s) + M.lit(t, night)[0] * s)[on]
+
+
+def crane(b, st, x, y, to, h=1.5, low=.6, load=None):
+    """A tower crane with its foot at x, y: a lattice mast h high, and a jib that holds a load at the place to in the
+    picture, low over the ground. load: half length, half width, colour, angle."""
+    if not SHOWN:
+        return
+    G = float(win(b, x - .25, x + .25, y - .25, y + .25).z.max())  # the soil here
+    for i in (-1, 1):                                              # the foot: two sleepers, a frame and its ballast
+        box(b, x - .25, x + .25, y + i * .16 - .05, y + i * .16 + .05, G + .03, st.slate, bev=.015)
+        box(b, x + i * .16 - .05, x + i * .16 + .05, y - .23, y + .23, G + .07, st.amber, bev=.015)
+        for j in (-1, 1):
+            box(b, x + i * .165 - .065, x + i * .165 + .065, y + j * .165 - .065, y + j * .165 + .065, G + .15, st.mid, bev=.02)
+    parts, top, w = [], G + h, .075
+    beam = lambda p, q, r=.017, col=st.amber: parts.append((tuple(map(float, p)), tuple(map(float, q)), r, col))
+    # the mast
+    side = [(-w, -w), (w, -w), (w, w), (-w, w)]
+    for i, (dx, dy) in enumerate(side):
+        beam((x + dx, y + dy, G + .05), (x + dx, y + dy, top), .019)
+        ex, ey = side[(i + 1) % 4]
+        n = round(h / .19)
+        for j in range(n):
+            za, zb = (G + .05 + (h - .05) * (j + k) / n for k in (0, 1))
+            p, q = ((dx, dy), (ex, ey))[::1 if j % 2 else -1]
+            beam((x + p[0], y + p[1], za), (x + q[0], y + q[1], zb), .009)
+            beam((x + dx, y + dy, zb), (x + ex, y + ey, zb), .009)
+    beam((x, y, top), (x, y, top + .05), .095, st.grey)
+    # the jib, the short arm behind it with its counterweight, and the ties from the peak to both
+    hx, hy = (N / 2 + (c - N / 2) * (EYE - low) / EYE for c in to)
+    R0 = np.hypot(hx - x, hy - y)
+    a = np.array([(hx - x) / R0, (hy - y) / R0])
+    at = lambda s, d, z: (x + a[0] * s - a[1] * d, y + a[1] * s + a[0] * d, top + z)
+    end, back, w = R0 + .16, -.52, .065
+    for d in (-w, w):
+        beam(at(back, d, .07), at(end, d, .07), .018)
+    beam(at(.08, 0, .19), at(end - .10, 0, .19), .015)
+    beam(at(end - .10, 0, .19), at(end, 0, .07), .012)
+    n = round(end / .15)
+    for i in range(n):
+        s0, s1 = end * i / n, end * (i + 1) / n
+        for d in (-w, w):
+            beam(at(s0, d, .07), at((s0 + s1) / 2, 0, .19), .008)
+            beam(at((s0 + s1) / 2, 0, .19), at(s1, d, .07), .008)
+        beam(at(s1, -w, .07), at(s1, w, .07), .009)
+    for s in (back, back / 2):
+        beam(at(s, -w, .07), at(s, w, .07), .010)
+    peak = at(0, 0, .46)
+    for d in (-w, w):
+        for s in (-.05, .05):
+            beam(at(s, d, .07), peak, .012)
+    beam(peak, at(end * .68, 0, .19), .007, st.white)
+    beam(peak, at(back + .05, 0, .10), .007, st.white)
+    parts.append((at(back + .02, 0, .12), a, .10, .105, st.mid))
+    parts.append((at(.11, -w - .055, .02), a, .075, .05, st.white))
+    # the trolley, the line and the load
+    parts.append((at(R0, 0, .05), a, .045, .085, st.slate))
+    z = G + low
+    beam((hx, hy, z + .14), (hx, hy, top + .05), .013, st.white)
+    beam((hx, hy, z + .12), (hx, hy, z + .18), .034, st.amber)
+    if load:
+        hl, hw, col, t = load
+        u = np.array([np.cos(t), np.sin(t)])
+        parts.append(((hx, hy, z), u, hl, hw, col))
+        for s in (-.8, .8):
+            beam((hx + u[0] * hl * s, hy + u[1] * hl * s, z), (hx, hy, z + .14), .009, st.white)
+    b.tall.append((G, parts))
+
+
+def digger(b, st, x, y, elbow, to):
+    """A digger with its boom, which rises to the elbow (x, y, height over the ground), and its stick, which goes
+    down from there to the bucket in the ground at to."""
+    at = lambda x, y: float(b.z[int((N - y) * b.S), int(x * b.S)])
+    z, zt = at(x, y), at(*to)
+    disc(b, x, y, .24, z + .12, st.slate, bev=.03)
+    box(b, x - .18, x + .18, y - .16, y + .16, z + .26, st.amber, bev=.04)
+    if not SHOWN:
+        return
+    parts = []
+    beam = lambda p, q, r, col: parts.append((tuple(map(float, p)), tuple(map(float, q)), r, col))
+    e, tip = np.array([*elbow[:2], z + elbow[2]]), np.array([*to, zt + .16])
+    u = (tip - e)[:2] / np.hypot(*(tip - e)[:2])
+    n = np.array([-u[1], u[0], 0])
+    foot = np.array([x + .06, y + .06, z + .24])
+    for d in (-.040, .040):                                        # the boom is two beams side by side
+        beam(foot + n * d, e + n * d, .036, st.amber)
+    over = e + (e - tip) * .16                                     # the stick, and the rams that move both
+    beam(over, tip, .042, st.amber)
+    beam(foot * .4 + e * .6 + (0, 0, .07), over, .018, st.white)
+    beam(e - n * .07, e + n * .07, .045, st.slate)
+    beam(tip - n * .11, tip + n * .11, .060, st.slate)             # the bucket, open to the digger
+    parts.append(((*(to - u * .06), zt + .15), u, .07, .16, st.slate))
+    for d in (-.13, -.045, .045, .13):
+        beam((*(to - u * .12), zt + .13) + n * d, (*(to - u * .21), zt + .06) + n * d, .017, st.white)
+    b.tall.append((z, parts))
 
 
 def array(b, st, x0, y0, nx, ny, w=35, h=58, gap=2, z=0.):
@@ -682,12 +847,13 @@ def hospital(st):
 
 def drydock(st):
     """The yard: a bowed cradle of five ribs between two long girders, and in it a Jupiter Explorer, its engine
-    block and half of its spine done, its round head half plated."""
+    block and half of its spine done, its round head half plated. The ship is there once all five ribs and the
+    cranes that hold it are, from stage 3: then its block and its head have fewer plates."""
     global STAGE
     b = canvas()
     c, top, bot = 5.85, 9.15, 2.55
     # the ship, a little smaller than in its own picture and between two of its own stages, with the parts it
-    # waits for: an engine and a run of containers held by the cranes, two radiators hung from the girder
+    # waits for: an engine and a run of containers held by the cranes, and at last two radiators hung from the girder
     k, left = .86, .97
     low = c - 6 * k
     ship = lambda x, y: ((x - left) / k, (y - low) / k)            # a place in the yard on the ship's canvas
@@ -697,10 +863,10 @@ def drydock(st):
         step(1)
         ship_engine(q, st, *ship(.98, 4.72))
         ship_load(q, st, *ship(6.55, 6.88), 2)
-        for i, x in enumerate((3.72, 4.82)):
+        for i, x in enumerate((3.72, 4.82)[:2 if stage == 4 else 0]):
             ship_radiator(q, st, *ship(x, 8.26), i)
-    step(4)
-    stage, STAGE = STAGE, 2.9
+    step(3)
+    stage, STAGE = STAGE, by_stage(0, 0, 2.3, 2.9)
     scaled(b, k, left, low, parts)
     STAGE = stage
     step(4)
@@ -774,6 +940,7 @@ def drydock(st):
     step(1, until=4)
     stores(b, st, 7.0, 2.95, .3, 7, 3, 3)
     stores(b, st, 1.6, 2.95, .3, 5, 2, 4)
+    step(1, until=3)                                               # where the ship will lie
     for x, y, f in ((4.4, 5.6, 1), (7.45, 5.75, -1)):
         tug(b, st, x, y, .3, f)
     step(1)
@@ -991,8 +1158,10 @@ def settlement(st):
     stores(b, st, 8.1, 7.6, G - .05, 6, 4, 5, 1.3)
     stores(b, st, 3.0, 6.0, G - .05, by_stage(6, 4, 3, 0), 3, 6, 1.3)
     truck(b, st, 5.2, 5.1, .02, load='c48f3c')
-    truck(b, st, 2.5, 2.8, .02, 'y')
-    crane(b, st, [(5.35, 4.35), (5.0, 3.6), (5.6, 3.0)] if STAGE < 3 else [(2.75, 4.4), (2.45, 3.9), (2.75, 3.5)], 1.0)
+    truck(b, st, 2.5, 1.5, .02, 'y')
+    # one crane, which works on the first dome, then the middle, then the garden
+    crane(b, st, *((3.1, 3.3) if STAGE < 3 else (3.0, 4.5)), by_stage((3.75, 1.75), (4.98, 2.72), (3.75, 3.55), None), 1.35, .80,
+          (.17, .11, by_stage(rgb(HOME), st.white, rgb(GARDEN), None), .5))
     step(1)
     pad(b, st, 10.2, 10.0)
     truck(b, st, 7.6, 5.13, .02)
@@ -1064,8 +1233,8 @@ def depot(st):
     stores(b, st, 5.0, 4.85, G - .05, 6, 3, 7, 1.3)
     stores(b, st, 9.8, 4.75, G - .05, by_stage(6, 6, 3, 0), 3, 8, 1.3)
     truck(b, st, 9.4, 4.42, .02, load='d6d8dc')
-    x, y = at[by_stage(0, 1, 3, 0)]
-    crane(b, st, [(x + 1.15, y - .75), (x + .95, y + .1), (x + .35, y + .35)] if x < 9.9 else [(x - 1.2, y - .8), (x - 1.0, y), (x - .35, y + .35)], 1.2)
+    x, y = at[by_stage(0, 1, 5, 0)]
+    crane(b, st, *((8.95, 9.4) if STAGE < 3 else (9.6, 5.6)), (x + .36, y + .12), 1.8, 1.35, (.18, .13, st.white, .3))
     step(1)
     truck(b, st, 6.2, 4.42, .02)
     truck(b, st, 4.43, 7.5, .02, 'y')
@@ -1114,10 +1283,7 @@ def mine(st):
     for x, y, d, load in ((3.2, 10.75, 'x', '7d5a44'), (6.25, 8.9, 'y', '7d5a44'), (1.75, 7.0, 'y', None), (4.6, 6.05, 'x', None)):
         x, y = px + (x - px) * k, py + (y - py) * k
         truck(b, st, x, y, at(x, y), d, load)
-    zz = at(3.5, 8.0)
-    disc(b, 3.5, 8.0, .24, zz + .12, st.slate, bev=.03)
-    box(b, 3.32, 3.68, 7.84, 8.16, zz + .26, st.amber, bev=.04)
-    crane(b, st, [(3.6, 8.1), (4.15, 8.45), (4.45, 8.05)], zz + .30)
+    digger(b, st, 3.70, 8.14, (4.02, 8.48, .95), np.array([4.38, 8.80]))
     for t in np.arange(5) * 1.257 + .4:                          # lights round the rim
         x, y = px + (pr + .18) * np.cos(t), py + (pr + .18) * np.sin(t)
         step(2)
@@ -1195,7 +1361,7 @@ def mine(st):
     stores(b, st, 9.7, 4.6 if STAGE < 2 else 9.9, G - .05, 4 if STAGE < 2 else 3, 5, 9, 1.3)
     stores(b, st, 7.6, 7.0, G - .05, by_stage(6, 0, 0, 0), 5, 10, 1.3)
     if STAGE > 1:
-        crane(b, st, [(x - 1.0, head + .1), (x - .55, head + .55), (x, head + .1)], .9)
+        crane(b, st, x - .75, head + .9, (x, head + .05), 1.25, .55, (.33, .055, copper, 0.))
     truck(b, st, 5.0, 4.02, .02, load='c48f3c')
     step(1)
     truck(b, st, 7.2, 4.02, .02)
@@ -2100,6 +2266,8 @@ def render(what):
     b = STATIONS[key][2](st)
     step(1)
     img, cov = M.lit(b, st)
+    for z0, parts in b.tall:
+        raised(b, st, img, z0, parts)
     return what, M.scale(img, cov, S, PX)
 
 
