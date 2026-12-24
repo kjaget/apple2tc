@@ -109,7 +109,8 @@ def bare(a, metal, gloss, e, q, w, su, sv, n, upright=False, tag=0.):
 _rev = R.rev
 
 
-def staged_rev(b, axis, prof, c, mat, z0=0.):
+def staged(prof, c, mat):
+    """The material of a round hull as it is at this stage: bare frames where its plates are not on yet."""
     t0, t1, r1 = min(p[0] for p in prof), max(p[0] for p in prof), max(p[1] for p in prof)
     if PLATED < 1 and r1 > .16 and t1 - t0 > .3:
         nu, nv = max(2, round((t1 - t0) / .27)), max(5, round(np.pi * r1 / .27))
@@ -118,7 +119,75 @@ def staged_rev(b, axis, prof, c, mat, z0=0.):
         def mat(u, v, r):
             q, w = (u - t0) / (t1 - t0) * nu, (v + 1) / 2 * nv
             return bare(*inner(u, v, r), q, w, (t1 - t0) / nu, np.pi * r / nv, nu, tag=c * 1.7 + t0)
-    _rev(b, axis, prof, c, mat, z0)
+    return mat
+
+
+def staged_rev(b, axis, prof, c, mat, z0=0.):
+    _rev(b, axis, prof, c, staged(prof, c, mat), z0)
+
+
+def staged_turned(b, prof, c, mat, z0=0., slant=0., part=None, lip=.035):
+    """rev() along x for a hull that is seen a little from its left end, as the Catcher's net is: what
+    stands w nearer to us than the axis is drawn slant * w further right. So a ring round the axis is
+    half an ellipse, slant times as wide as it is high, and the left end shows. The ray of each pixel
+    is walked from the near side to its first point in the solid. part 'mouth': only the left end, as
+    an open one, with its lip and the inside of the hull seen through it; 'skin': all but that end."""
+    if not slant:
+        return staged_rev(b, 'x', prof, c, mat, z0)
+    mat = staged(prof, c, mat)
+    p = np.array(sorted(prof), F)
+    t0, r0, rm = p[0, 0], p[0, 1], p[:, 1].max()
+    X, d = b.X, b.Y - c
+    zm = np.sqrt(np.maximum(rm * rm - d * d, 0))
+    cf = 1 / np.hypot(1, slant)                                    # the turn of the view, for the normals
+    sf = slant * cf
+
+    def solid(z):
+        r = np.interp(X - slant * z, p[:, 0], p[:, 1], left=0, right=0)
+        return r * r - d * d - z * z >= 0
+
+    def walk(za, zb, want, n=160):
+        """The first place from za towards zb where being in the solid is want, found to a hair."""
+        found, lo, hi = np.zeros(d.shape, bool), za.copy(), za.copy()
+        for k in range(n + 1):
+            z = za + (zb - za) * k / n
+            g = solid(z) == want
+            new = g & ~found
+            hi[new] = z[new]
+            lo[~found & ~g] = z[~found & ~g]
+            found |= g
+        for _ in range(12):
+            z = (lo + hi) / 2
+            g = solid(z) == want
+            lo, hi = np.where(g, lo, z), np.where(g, z, hi)
+        return found, hi
+
+    def side(z, inward=False):
+        """Where the ray meets the hull's side at z: along, round, the radius there and the normal."""
+        u = X - slant * z
+        r = np.maximum(np.hypot(d, z), 1e-4)
+        e = .004
+        dr = np.clip((np.interp(u + e, p[:, 0], p[:, 1]) - np.interp(u - e, p[:, 0], p[:, 1])) / (2 * e), -4, 4)
+        k = -1 if inward else 1
+        n = (k * (-dr * cf + z / r * sf), k * d / r, np.maximum(k * (z / r * cf + dr * sf), .02))
+        return u, np.arctan2(d, z) / (np.pi / 2), r, n
+
+    hit, z = walk(zm, -zm, True)
+    end = hit & (X - slant * z < t0 + 2e-4)                        # the ray comes in through the left end
+    if part != 'mouth':
+        u, v, r, n = side(z)
+        b.put(hit & ~end, z0 + z, n, *mat(u, v, r))
+    if part == 'skin':
+        return
+    z = (X - t0) / slant
+    rho = np.maximum(np.hypot(d, z), 1e-4)
+    flat = end if part is None else end & (rho > r0 - lip)
+    b.put(flat, z0 + z, (-cf + 0 * z, 0 * z, sf + 0 * z), *mat(t0 + 0 * z, np.arctan2(d, z) / (np.pi / 2), rho))
+    if part == 'mouth':                                            # the far side of the hull, from inside
+        out, zi = walk(z - .002, -zm, False)
+        u, v, r, n = side(zi, True)
+        dark = np.array([.13, .14, .165], F) * (1 + 1.6 * np.exp((t0 - u) / .035) + .4 * (np.abs(u / .13 - np.round(u / .13)) * .13 < .012))[..., None]
+        b.put(end & ~flat & out, z0 + zi, n, dark.astype(F), .3, .3)
 
 
 _box = R.box
@@ -134,6 +203,9 @@ def staged_box(b, x0, x1, y0, y1, z, col, bev=.012, metal=0., gloss=.3, tilt=(0,
 
 rev = windowed(staged_rev, rev_bounds)
 R.rev = rev                                                      # R.ball draws with it
+turned = windowed(staged_turned, lambda prof, c, mat, z0=0., slant=0., *_, **__: (
+    min(p[0] for p in prof) - slant * max(p[1] for p in prof), max(p[0] for p in prof) + slant * max(p[1] for p in prof),
+    c - max(p[1] for p in prof), c + max(p[1] for p in prof)))
 box = windowed(staged_box, lambda x0, x1, y0, y1, *_, **__: (x0, x1, y0, y1))
 rod = windowed(R.rod, lambda x0, y0, x1, y1, r, *_, **__:
                (min(x0, x1) - r, max(x0, x1) + r, min(y0, y1) - r, max(y0, y1) + r))
@@ -388,8 +460,8 @@ def crane(b, st, pts, z=.40):
 
 
 def array(b, st, x0, y0, nx, ny, w=35, h=58, gap=2, z=0.):
-    """Solar panels, nx by ny."""
-    for i in range(nx):
+    """Solar panels, nx by ny. nx may be the columns that are there, a range."""
+    for i in (range(nx) if isinstance(nx, int) else nx):
         for j in range(ny):
             panel(b, st, x0 + i * (w + gap) / 64, y0 + j * (h + gap) / 64, w, h,
                   (.04 * ((i * 7 + j) % 3 - 1), .05 * (1 if j % 2 else -1)))
@@ -452,12 +524,13 @@ def ground(b, mask, z, alb, gloss=.1):
 
 
 # ---------------------------------------------------------------- the stations
-def hangar(b, st, x0, x1, y0, y1, z, craft=(('port', -1),), s=.85 * TUG, f=.09):
+def hangar(b, st, x0, x1, y0, y1, z, craft=(('port', -1),), s=.85 * TUG, f=.09, lean=0.):
     """A bay sunk into the hull, seen straight in through its mouth. It has no floor, for nothing stands
     in free fall: the four walls are alike, with frames and lamps all round and a lock at the far end,
     and each craft is held, 'port' with its nose at a port on the end wall or 'arms' in two arms.
     craft: (how it is held, the way it faces), from the left; they are the picture's tug, a little
-    smaller for being some way in."""
+    smaller for being some way in. lean: in a hull that is seen a little from its left end, how far
+    to the left of the mouth the far end is seen, in cells."""
     if not SHOWN:
         return
     v = win(b, x0 - f, x1 + f, y0 - f, y1 + f)
@@ -466,13 +539,13 @@ def hangar(b, st, x0, x1, y0, y1, z, craft=(('port', -1),), s=.85 * TUG, f=.09):
     u, w = (v.X - xc) / hw, (v.Y - yc) / hh
     far = .50
     # the walls close in on the far end; u's inset is less, so all four show the same depth in cells
-    iu, iw = 1 - (1 - far) * hh / hw, far
-    tu, tw = (1 - np.abs(u)) / (1 - iu), (1 - np.abs(w)) / (1 - iw)
+    iu, iw, off = 1 - (1 - far) * hh / hw, far, -lean / hw
+    tu, tw = np.minimum((1 + u) / (1 - iu + off), (1 - u) / (1 - iu - off)), (1 - np.abs(w)) / (1 - iw)
     d = np.clip(np.minimum(tu, tw), 0, 1)                 # 0 at the mouth, 1 at the far end
     k = d / (d + (1 - d) * 2.2)                           # even steps in depth
     side, back = tu < tw, np.minimum(tu, tw) >= 1
     # where on its wall: cells from the wall's middle, before the walls close in
-    pos = np.where(side, w * hh / (1 - d * (1 - iw)), u * hw / (1 - d * (1 - iu)))
+    pos = np.where(side, w * hh / (1 - d * (1 - iw)), (u - off * d) * hw / (1 - d * (1 - iu)))
     half = np.where(side, hh, hw)
     a = np.broadcast_to(np.array([.27, .29, .34], F), u.shape + (3,)).copy()
     a[side] *= .86
@@ -485,7 +558,7 @@ def hangar(b, st, x0, x1, y0, y1, z, craft=(('port', -1),), s=.85 * TUG, f=.09):
     e = a * light
     e[(line < .017) & (np.abs(k * 5 - np.floor(k * 5) - .5) < .30)] = st.window * .9
     # the far end: the lock into the station
-    bu, bw = u * hw / (iw * hh), w / iw                   # both in halves of the far wall's height
+    bu, bw = (u - off) * hw / (iw * hh), w / iw           # both in halves of the far wall's height
     e[back] = np.array([.15, .16, .19], F)
     lock = back & (np.abs(bu) < .78) & (np.abs(bw) < .70)
     e[back & (np.abs(bu) < .86) & (np.abs(bw) < .78)] = np.array([.05, .055, .07], F)
@@ -495,15 +568,16 @@ def hangar(b, st, x0, x1, y0, y1, z, craft=(('port', -1),), s=.85 * TUG, f=.09):
     v.put(m, np.full_like(u, z - .45), (0 * u, 0 * u, np.ones_like(u)), a * .03, 0., .1, e.astype(F))
     # the craft, in the bay and so partly in the shadow of its upper and left edge
     inset, zc = .18 * hh, z - .13
+    sl = lean * .18 / (1 - far)                           # how far the walls lean where the craft are
     for i, (hold, face) in enumerate(craft):
         if hold == 'port':                                # its nose in a collar on the end wall
-            wall = x1 - inset if face > 0 else x0 + inset
+            wall = (x1 - inset if face > 0 else x0 + inset) - sl
             x = wall - face * (.09 + .28 * s)
             rod(b, wall + face * .03, yc, x + face * .25 * s, yc, .050 * s, zc - .02, st.slate)
             rod(b, wall - face * .035, yc, wall - face * .075, yc, .068 * s, zc - .02, st.amber)
             tug(b, st, x, yc, zc, face, s)
         else:                                             # held between an arm from the wall over it and one from under it
-            x = x0 + (i + .5) * (x1 - x0) / len(craft)
+            x = x0 + (i + .5) * (x1 - x0) / len(craft) - sl
             tug(b, st, x, yc, zc, face, s)
             for up, at in ((1, .105), (-1, -.115)):
                 gx, gy, wy = x + face * at * s, yc + up * .07 * s, (y1 - inset if up > 0 else y0 + inset)
@@ -1167,7 +1241,8 @@ def mine(st):
 
 def catcher(st):
     """A vast net, seen a little from the front, with ore from the Moon flying into it. Its
-    neck feeds the works, where a carrier loads; a mast holds the power wings and the silos."""
+    neck feeds the works, where a carrier loads; a mast holds the power wings and the silos.
+    The works and the carrier lie on the net's axis and are seen from the same side as the net."""
     b = canvas()
     yc, u0, u1, r0, r1 = 6.0, 1.42, 6.95, 4.85, .52
     hoops = 2.95, 4.45, 5.75
@@ -1331,7 +1406,15 @@ def catcher(st):
     for s in (-1, 1):                                              # stays from the mast, behind it all
         x, y = u0, yc + s * (r0 + deep)
         rod(b, x, y, 9.35, yc + s * 5.28, .011, -.30, st.tube)
-    for draw in (far, ore, near):
+    # Everything on the net's axis is seen as the net is: turned() draws its hulls, and what stands on a
+    # hull w in front of the axis is moved slant * w to the right. The mast, the silos and the wings
+    # stand upright in the plane of the axis, so they keep their places.
+    neck = [(6.72, .60), (6.98, .72), (7.02, .84), (7.12, .84)]
+    collar = plates(st, st.mid, .8, nv=14, seed=91, pitch=.13, bands=[(7.03, 7.10, st.amber)])
+    laid(.03, far)
+    step(1, 3)                                                     # its open end is in the net, the ore before it; laid low,
+    laid(-.10, lambda q: turned(q, neck, yc, collar, .05, slant, 'mouth'), True)    # so that the net on its lip shades nothing
+    for draw in (ore, near):
         laid(.03, draw)
     laid(.14, bands, True)
     step(2)
@@ -1344,12 +1427,14 @@ def catcher(st):
     mx = 9.35
     girder(b, st, [(mx, .75), (mx, 11.35)], .40, .10, .24, .028, st.amber)
 
-    # power wings on the mast
+    # power wings on the mast: at a half the cross girders and the panels next to the mast, at three quarters all
+    step(2)
     for x0 in (6.98, 9.72):
-        step(2 if x0 > 8 else 3)
-        lift(b, x0 - .1, x0 + 2.2, 8.4, 11.2, .30, lambda q: array(q, st, x0, 8.55, 7, 8, 16, 19))
-        for y in (9.20, 10.50):
-            girder(b, st, [(x0 - .05, y), (x0 + 2.05, y)], .09, .38, .12, .012)
+        left = x0 < mx
+        cols = range(7 - by_stage(0, 3, 7, 7), 7) if left else range(by_stage(0, 3, 7, 7))
+        lift(b, x0 - .1, x0 + 2.2, 8.4, 11.2, .30, lambda q: array(q, st, x0, 8.55, cols, 8, 16, 19))
+        for y in (9.20, 10.50):                                    # from the mast's rail to the tip
+            girder(b, st, [(x0 - .05, y), (mx - .20, y)] if left else [(mx + .20, y), (x0 + 2.05, y)], .09, .38, .12, .012)
     step(1)
     # the ends of the mast: nobody lives there, so no windows
     rev(b, 'y', can(11.10, 11.62, .24, .08), mx, plates(st, st.white, .24, su=(11.3,), nv=5, seed=89, pitch=.10), .15)
@@ -1357,15 +1442,16 @@ def catcher(st):
 
     step(1, 3)
     # the works at the neck
-    rev(b, 'x', [(6.72, .60), (6.98, .72), (7.02, .84), (7.16, .84)], yc, plates(st, st.mid, .8, nv=14, seed=91, pitch=.13, bands=[(7.03, 7.10, st.amber)]), .05)
+    turned(b, neck, yc, collar, .05, slant, 'skin')
     wr, wz = 1.12, -.15
     decks = [('long', q, 7.68, 9.50, PITCH) for q in (-.59, -.44, .36, .51)]    # two decks under the bay and two over it
-    rev(b, 'x', can(7.12, 9.92, wr, .24), yc,
-        decked(plates(st, st.white, wr, su=(7.40, 7.64, 9.40), nv=12, seed=92, pitch=.13, bands=[(7.55, 7.61, st.cargo), (9.56, 9.62, st.cargo)],
-                      patches=[(7.64, 9.40, -.37, .30, st.mid)]), st, decks, 93), wz)
+    turned(b, can(7.12, 9.92, wr, .24), yc,
+           decked(plates(st, st.white, wr, su=(7.40, 7.64, 9.40), nv=12, seed=92, pitch=.13, bands=[(7.55, 7.61, st.cargo), (9.56, 9.62, st.cargo)],
+                         patches=[(7.64, 9.40, -.37, .30, st.mid)]), st, decks, 93), wz, slant)
     step(3)
-    hangar(b, st, 7.78, 8.82, yc - .42, yc + .32, wz + wr + .06)
-    fittings(b, st, 'x', yc, wr, 8.98, 9.32, -.42, .30, 95, wz)
+    sx = slant * wr                                                # the bay and the fittings are on the near side of the drum
+    hangar(b, st, 7.78 + sx, 8.82 + sx, yc - .42, yc + .32, wz + wr + .06, lean=slant * .45)
+    fittings(b, st, 'x', yc, wr, 8.98 + sx, 9.32 + sx, -.42, .30, 95, wz)
     for x in (7.85, 8.25, 8.65):
         ball(b, x, yc + 1.02, .15, plates(st, st.white, .15, su=(x,), nv=4, seed=96, pitch=.09), .0)
     step(2)
@@ -1374,14 +1460,17 @@ def catcher(st):
     rod(b, 9.05, yc + 1.5, 8.62, yc + 1.62, .030, .38, st.slate)
 
     step(4)
-    # a carrier with its nose in the loading port, all but two of its holds full
-    rod(b, 9.85, yc, 10.10, yc, .11, .10, st.slate)
-    rev(b, 'x', [(10.02, .12), (10.18, .24), (10.44, .27), (10.50, .22)], yc,
-        decked(plates(st, st.white, .27, su=(10.36,), nv=5, seed=98, pitch=.09), st, [('long', 0., 10.13, 10.43, .10)], 99, lit=1.), .08)
-    box(b, 10.48, 11.62, yc - .30, yc + .30, .12, st.slate, bev=.03)
+    # a carrier with its nose in the loading port, all but two of its holds full. The port is in the far
+    # end of the drum, so the drum's near edge hides the nose; ca is where its cabin starts
+    ca, hs = 10.12, slant * .30                                    # the holds' face is .30 in front of the axis
+    rod(b, 9.85, yc, ca + .08, yc, .11, .10, st.slate)
+    turned(b, [(ca, .12), (ca + .16, .24), (ca + .42, .27), (ca + .48, .22)], yc,
+           decked(plates(st, st.white, .27, su=(ca + .34,), nv=5, seed=98, pitch=.09), st, [('long', 0., ca + .11, ca + .41, .10)], 99, lit=1.), .08, slant)
+    box(b, ca + .46 - hs, ca + .46 + hs, yc - .30, yc + .30, .10, st.slate * 1.25, bev=0., tilt=(-1 / slant, 0))    # its end to the net
+    box(b, ca + .46 + hs, ca + 1.60 + hs, yc - .30, yc + .30, .12, st.slate, bev=.03)
     for i in range(4):
         for j in range(2):
-            xa, ya = 10.52 + .27 * i, yc - .27 + .28 * j
+            xa, ya = ca + .50 + hs + .27 * i, yc - .27 + .28 * j
             box(b, xa, xa + .25, ya, ya + .26, .20, st.white, bev=.02)
             v = win(b, xa + .03, xa + .22, ya + .03, ya + .23)
             heap = R.noise(v.X * 22, v.Y * 22, 97 + i)
@@ -1391,7 +1480,7 @@ def catcher(st):
             else:
                 v.put(m, np.full_like(v.X, .205), (0 * v.X, 0 * v.X, np.ones_like(v.X)), st.dark)
     for s in (-1, 1):
-        rev(b, 'x', [(11.60, .05), (11.80, .11)], yc + s * .16, plain(st.dark * 2.4, .3, .6), .08)
+        rev(b, 'x', [(ca + 1.58, .05), (ca + 1.78, .11)], yc + s * .16, plain(st.dark * 2.4, .3, .6), .08)
 
     step(2)
     # silos along the foot of the mast
@@ -1723,7 +1812,7 @@ def fabrication(st):
 
 
 def colony(st):
-    """The wheel: a rim kilometres round with a land under glass, four spokes and the still hub."""
+    """The wheel: a rim of decks with terraces of crops under its glass, four spokes and the still hub."""
     b = canvas()
     X, Y = b.X, b.Y
     c, R0, r = 6.0, 5.03, .80
@@ -1755,38 +1844,48 @@ def colony(st):
         a[on & (across < .056) & (along < .0435)] = st.dark
         w = on & (across < .045) & (along < .0325)
         a[w], em[w] = st.window * .5, st.window * st.glow
-    # the land: fields along a river, woods, lakes and towns
+    # Under the glass: terraces of crops, seen from the side as the whole wheel is. The ground is the inside
+    # of the outer rim and up is to the hub, so no land can face us here. A terrace is a deck one storey over
+    # the last one, with a bed along its edge: its plants stand toward the hub, the lamps hang under the deck
+    # above, and each has its own row of panes. The crops are the Agriculture Lab's.
     glass = (v < 0) & (v > -.84)
-    wet = R.fbm(ux * 5 + 9, uy * 5 + 9, 140)
-    bank = np.abs(v + .42 - .85 * (wet - .5))
-    fi, fj = np.floor(ang * 208 + .7 * np.floor(v * 13)), np.floor(v * 13)
-    tone = R.hash2(fi, fj, 141)
-    crops = np.array([rgb(k) for k in ('55703f', '6b7a45', '8d8450', '46633f', '7a7348', '5d7a4c')], F)
-    land = crops[np.floor(tone * 5.99).astype(int)] * (.85 + .3 * R.fbm(X * 14, Y * 14, 142))[..., None]
-    lie = R.fbm(X * 1.5, Y * 1.5, 143)
-    woods = lie + .25 * (R.fbm(X * 6, Y * 6, 144) - .5) > .60
-    land[woods] = (rgb('2f4d34') * (.65 + .8 * R.fbm(X * 16, Y * 16, 145))[..., None])[woods]
-    land[(bank < .075)] = rgb('6f7a4c')
-    water = (bank < .042) | (R.fbm(X * 1.9 + 40, Y * 1.9, 146) > .685)
-    land[water] = rgb('2f5876')
-    town = (R.fbm(X * 1.7 + 80, Y * 1.7, 147) > .645) & ~water
-    blocks = R.hash2(np.floor(ang * 900), np.floor(v * 46), 148)
-    land[town] = (np.array([.30, .29, .27], F) * (.35 + .9 * blocks)[..., None] + land * .25)[town]
-    lights = (land * .16) + np.where((town & (blocks > .84))[..., None], st.window * .50, 0)
-    ribs = near(256, .0045) | (np.abs(v + .42) < .006)
+    storey = r * np.sin(.84 * np.pi / 2) / 3                       # .26 cells, 3.5 m: three terraces fill the glass
+    high = np.maximum(R0 - q, 0) / storey
+    tier, f = np.floor(high), high - np.floor(high)                # f: 0 at a terrace's deck, 1 at the deck above
+    sect = np.floor(ang * 64)
+    sown = R.hash2(sect, np.zeros_like(ang), 902) >= by_stage(1, .9, .5, 0)     # the last thing done in a section
+    kind = np.floor(R.hash2(np.floor((sect + tier) / 2), tier, 141) * 3.99).astype(int)    # one crop for two sections
+    crops = np.array([[rgb(k) for k in two] for two in (('4a7a34', '93b858'), ('2f6638', '5f9e58'), ('9c8038', 'd8c06a'), ('4a7a40', 'c07a4a'))], F)
+    one = ang * np.array([520, 340, 1400, 460], F)[kind]           # each plant: bushes, small trees, grain, bushes
+    over, each = 2 * (one - np.floor(one)) - 1, R.hash2(np.floor(one), tier, 142)    # -1 to 1 over a plant; its own number
+    tall = np.array([.36, 0, .44, .42], F)[kind] * (.55 + .25 * each + .35 * (1 - np.abs(over) ** 3))    # round tops
+    tall = np.where(kind == 1, .50 + .10 * each, tall)
+    grown = (f - .17) / tall                                       # 0 at the bed, 1 at the plant's top
+    leaf = np.clip(R.fbm(X * 15, Y * 15, 143) * 1.8 - .4, 0, 1)[..., None] * .85
+    green = (crops[kind, 0] * (1 - leaf) + crops[kind, 1] * leaf) * (.62 + .55 * np.clip(grown, 0, 1))[..., None]
+    trunk = (kind == 1) & (np.abs(over) < .22) & (grown < .5)      # a tree is a crown on a trunk, and the wall shows between two
+    green[trunk] = rgb('5c4a36')
+    plant = sown & (grown > 0) & (grown < 1) & ((kind != 1) | trunk | ((over / .86) ** 2 + ((grown - .66) / .34) ** 2 < 1))
+    lamps = sown & (f > .88) & (f < .96) & (np.abs(ang * 512 - np.round(ang * 512)) > .10)
+    bed = (f > .07) & (f <= .17)
+    inside = np.where(plant[..., None], green, np.array([.045, .056, .072], F)).astype(F)     # the wall behind is dark
+    inside[bed] = (rgb('77664f') * (.45 + .5 * R.fbm(X * 9, Y * 9, 903))[..., None])[bed]
+    inside[lamps] = st.window * .5
+    lights = np.where(plant[..., None], green * .35, st.window * (.006 + .03 * f ** 4)[..., None] * sown[..., None])
+    lights = np.where(lamps[..., None], st.window * .55, lights)
+    ribs = near(256, .0045)
+    bars = (f < .07) & (tier > 0)                                  # the decks' edges, between the rows of panes
     main = near(64, .013)
-    a[glass] = land[glass]
+    a[glass] = inside[glass]
     em[glass] = lights[glass] * bool(st.glow)
-    a[glass & ribs] = (a * .55 + st.white * .30)[glass & ribs]
-    a[glass & main], em[glass & main] = st.white * .9, 0
+    a[glass & ribs], em[glass & ribs] = (a * .55 + st.white * .30)[glass & ribs], em[glass & ribs] * .5
+    a[glass & (bars | main)], em[glass & (bars | main)] = st.white * .9, 0
     a[((v > -.022) & (v < .012)) | ((v > -.87) & (v < -.83))] = st.slate
     clear = glass & ~main
     # the rim is built from the ends of the four spokes: hull, frames, then nothing yet
     p = np.abs((np.floor(ang * 64) + .5) / 16 - np.round((np.floor(ang * 64) + .5) / 16)) * 2
     there, plated = p < by_stage(.45, .80, 2, 2), p < by_stage(0, .42, .80, 2)
     if STAGE < 4:
-        soil = glass & ~main & ~ribs & (R.hash2(np.floor(ang * 64), np.zeros_like(ang), 902) < by_stage(1, .9, .5))
-        a[soil], em[soil] = (rgb('77664f') * (.6 + .7 * R.fbm(X * 9, Y * 9, 903))[..., None])[soil], 0
         a[~plated], em[~plated] = np.array([.020, .026, .042], F), 0
         frame = near(128, .020) | (np.abs((v + 1) * 5 - np.round((v + 1) * 5)) * .25 < .016)
         a[~plated & frame] = rgb('98a0ae')
