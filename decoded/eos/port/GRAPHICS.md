@@ -197,7 +197,7 @@ The original uses the same crate for all cargo modules, with different letters o
 `carrier()` draws the shared crate and the load tells them apart: Space Hospital a ward with a blue
 cross, Dry Dock girders and a folded crane, Settlement Life a dome and a hut, Settlement Power a reactor
 and folded panels, Mine/Ore a tracked digger with a toothed scoop and an ore bin, Mass Driver copper coils on a rail, Catcher a net
-in a hoop, Materials Plant two smelting pots, Fabrication Plant a purple press on four rods, Space Colony
+in a hoop, Materials Plant a furnace, a caster and ingots, Fabrication Plant a purple press on four rods, Space Colony
 habitat drums, Jupiter Explorer a gold body with a dish on it and an engine bell.
 
 ## In the game
