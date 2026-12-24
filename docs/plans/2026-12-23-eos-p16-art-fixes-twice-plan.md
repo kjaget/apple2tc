@@ -465,12 +465,12 @@ modules (P16 T14)`. This task stages PNG files.
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 6 (T10, T11).
+Updated 2026-12-23, after wave 7 (T12); 2026-12-24.
 
 Waves: wave 1: T1, merged into `language_card_banks` at 732d39c (no suite: two Python tools, section 1). Wave 2: T2 and T3, each
 committed on its arm's branch, nothing merged (as planned).
 Wave 3: T4 and T5, committed on their arms.
-Next: wave 7, T12 alone (sonnet, base worktree), launched after this commit; then the stop: Kevin's choice (section 3.5).
+Next: Kevin answers Q2; then T13 (sonnet, new worktree of `language_card_banks`, alone), the suite, T14, the suite, close.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -486,7 +486,9 @@ Next: wave 7, T12 alone (sonnet, base worktree), launched after this commit; the
 | T9 (b) | committed, all checks met | 1944985 on `p16-b` | Catcher: 3 of 7 panel columns at 50%, all from 75%. Colony: three terraces of crops. Other 8 stations byte-identical |
 | T10 (a) | committed, all checks met | a20db1e on `p16-a` | Dry Dock holds a part-built Jupiter Explorer, at 100% only, as the base's ship; other 4 stations byte-identical. Seen, left: Materials Plant's melting hall unjoined at 50%; Explorer's stores float beside its cradle |
 | T11 (b) | committed, all checks met | 8523943 on `p16-b` | the same reading of the Dry Dock's ship (100% only). Seen, left: Fuel Depot's empty-pad target can read as a fan; Materials walkways run past unbuilt tanks at 50% |
-| T12-T14 | not started | - | |
+| T12 | done, all checks met, no commit | - | A-opus: 208 of 324 sprites and 40 of 40 station pictures differ from the base; B-fable: 176 and 34. `ui_module_art passed` for base, a and b |
+| T13 | waits for Q2 | - | facts for its prompt are written: `$WORK/facts/t13-a.md`, `t13-b.md` (put Kevin's answer before them) |
+| T14 | waits for T13 | - | |
 
 No task was run twice, none is marked failed. Checked by the coordinator: each commit changes only `art/round3/render.py`, `style()`,
 `LAMP` and `MODULES` are the same as in the base, both cell and port checks rerun.
@@ -500,3 +502,19 @@ T2 and T3 fixed all they were told to; seven modules the review does not name ke
 Options were a) a pair of tasks for four of them, b) a pair for all seven, c) leave them, d) once, by one model, after the choice.
 Answer: "d, and I like the t2 results from opus" (Kevin, 2026-12-23). So: task T14, after T13. The remark on T2 is an early impression
 of arm A, not the choice of section 3.5; both arms run as planned and the choice is still asked for after T12.
+
+### Q2: Which arm's pictures go into the game? (the choice of section 3.5)
+What happened: both arms did all five tasks, none was run twice or failed. All checks are met in both: `324 sprites, 2376 edges, 0 bad`;
+`324 sprites, 0 changed` cells; `ui_module_art passed`.
+Evidence: `/home/ubuntu/eos/p16-work/compare/index.html` (base, A-opus, B-fable side by side: `grid.png`, `stations.png`, 40
+`station-*.png`, 14 `modules-*.png`, 6 `rotations-*.png`, `diff.tsv`). The game with each set: `eos-modern-base`, `eos-modern-A-opus`,
+`eos-modern-B-fable` in the same directory.
+Where the arms differ most: Computer Lab (A: one crystal furnace; B: four gold tubes, which can read as bottles upright), Forestry Lab
+(A: camera on an arm; B: foil-wrapped camera with sunshade), Catcher's wings at 50% (A: bare trusses; B: 3 of 7 panel columns), Colony's
+rim (A: farms and parks; B: crops only), Dry Dock's ship (A: half built; B: nearly complete).
+Side question, for the notes: today's Dry Dock shows its ship only at 100%, and both arms kept that. Should it grow from 50% or 75%?
+It would be one small task on the chosen `art/stations/render.py`.
+Options: for `modules` and for `stations`, each a, b or base. If they come from different arms, T13 step 4 checks the stations drawn with
+the other arm's parts.
+Recommendation: none; the choice is Kevin's by plan. His early remark (Q1) was in favour of arm A's T2, a part of `modules` only.
+Answer (modules: a | b | base; stations: a | b | base; notes):
