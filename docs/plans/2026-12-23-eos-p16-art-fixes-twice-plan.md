@@ -53,6 +53,7 @@ P15 use it. Earlier only if Kevin stops the other run for the time.
 | T12 | Both arms rendered, checked, built, and laid beside the base | sonnet | T10, T11 | 7, alone |
 | | **Stop: Kevin compares and chooses (section 3.5)** | | | |
 | T13 | The choice taken into the working branch, GRAPHICS.md | sonnet | Kevin's answer | 8 |
+| T14 | Seven modules the review did not name, fixed once (added after T2/T3, Q1) | the model of the arm chosen for `modules`, xhigh; `base`: opus, xhigh | T13 | 9, alone |
 
 The odd task of each pair is arm A, the even one arm B.
 
@@ -82,10 +83,10 @@ For the coordinator:
   what is missing. A stop of one arm never holds the other arm back for more than its own wave.
 * **Memory.** At most 3 subagents at once; this plan never needs more than 2. Run `$WORK/ram.sh` before each wave. T12 runs alone: it
   uses a 12G scope for the full station render.
-* **No suite in waves 1 to 7:** the working branch gets nothing but T1's two Python tools. After T13 run the suite once, as usual.
+* **No suite in waves 1 to 7:** the working branch gets nothing but T1's two Python tools. After T13, and again after T14, run the suite once, as usual.
 * **The stop after T12.** End with the path of `$WORK/compare/index.html`, the two lines of numbers T12 reports, any task marked failed
   or run twice, and the answer form of section 3.5.
-* **After T13:** remove the three worktrees. Keep the branches `p16-a` and `p16-b` until Kevin says they can go.
+* **After T13 and T14:** remove the worktrees. Keep the branches `p16-a` and `p16-b` until Kevin says they can go.
 
 ## 2. Rules (given to every subagent)
 
@@ -394,12 +395,46 @@ and, for each chosen arm, the lines of its reports that say which findings were 
    at each. One that looks wrong is a stop.
 5. `GRAPHICS.md`: the date of the status; in the review section, each finding marked `fixed (P16)` or `open`, and its first paragraph
    brought up to date; a short part "Round 4 (P16)" on what changed and whose arm it came from; Kevin's notes under "Feedback so far";
-   in "Cargo-built stations" the sentence on small windows changed to the size of section 3.4, if the stations are not `base`.
+   the seven modules of T14's table listed as open until T14 (the facts give the table); the text on the cargo loads (drill, gear and
+   robot arm, dish and engine) changed to what the chosen modules show; in "Cargo-built stations" the sentence on small windows changed to the size of section 3.4, if the stations are not `base`.
 
 **Checks:** the three result lines of step 3; the `ui` checks pass. **Commit:** the two `render.py`, `frontend/art/*.png` and `*.inc`,
 `art/round3/modules.png`, `art/round3/station-64px.png`, `art/round3/station-44px.png`, `art/stations/stations.png`,
 `art/stations/stages.png`, `GRAPHICS.md`; `eos art: the review fixes, modules of <arm>, stations of <arm> (P16 T13)`. This task stages
 PNG files.
+
+### T14: Modules the review did not name (added after T2/T3; Kevin's answer d to Q1)
+
+One model, once, after Kevin has chosen and T13 is merged; not a pair. It runs in a new worktree of the working branch, so that it
+builds on the chosen `art/round3/render.py`. The coordinator takes the model from the table in section 1 and builds the facts file with
+the task number, `$WORK` and Kevin's notes on modules, if any. The base pictures are then those of T13's commit (`$WORK/before`, step 0).
+
+**Reads:** section 3.1; `$PORT/GRAPHICS.md` sections "Round 2 style (still the base)", "Round 3 changes", "Round 4 (P16)", and in "Review
+of the pictures in the game" the findings "Faces" and "Dishes read as three-bladed fans"; in `$PORT/art/round3/render.py`: `style`,
+`skin`, `kit`, `lamps`, `cupola`, `dish`, `relay`, and the functions that draw the modules of the table (find them through `MODULES`).
+
+| Module | Fault | Named by |
+| --- | --- | --- |
+| Settlement Life (29) | two domes side by side: goggles | T2 (the clearest), T3 |
+| Life B (04) | a porthole over a row of panes, a round hatch beside it | T2, T3 |
+| Deep Space Relay (16) | its own struts in `relay()`, not `dish()`: a three-bladed fan | T2, T3 |
+| Long Connector (08) | two round ports side by side | T2 (weak), T3 |
+| Solar Collector (09), Energy Platform (10) | two lit panes, two lit strips side by side | T3 |
+| Pharmaceutic Lab (21) | two drums with lit centres | T3 |
+
+0. Before you change anything: render, and copy `art/round3/sprites` and `art/round3/small` to `$WORK/before/round3/`.
+1. Look at each module of the table. If the fault is no longer there, or you do not see it, leave the module and say so.
+2. Fix the rest so that no pair of round or lit things reads as eyes, in any rotation. Use what the chosen modules already do for the
+   same fault. Change `dish()`, `cupola()` and other shared parts only if no other module's picture changes.
+3. Render, look as rule 7 says, and run `python3 art/compare.py --out $WORK/sheets --only modules --label before=$WORK/before --label
+   new=$PORT/art`. Then `python3 art/pack.py`.
+4. `GRAPHICS.md`, "Round 4 (P16)": one line for each module.
+
+**Checks:** `check_ports.py`: `324 sprites, 2376 edges, 0 bad`. `check_cells.py $WORK/before/round3/sprites art/round3/sprites`:
+`324 sprites, 0 changed`. Only sprites of the modules of the table differ (`diff.tsv`). `ui_module_art passed` (the coordinator runs the
+suite after the merge). **Commit:** `art/round3/render.py`, `frontend/art/*.png` and `*.inc` that the pack changed,
+`art/round3/modules.png`, `art/round3/station-64px.png`, `art/round3/station-44px.png`, `GRAPHICS.md`; `eos art: faces on seven more
+modules (P16 T14)`. This task stages PNG files.
 
 ## 5. Exit criteria
 
@@ -409,7 +444,7 @@ PNG files.
 3. `/home/ubuntu/eos/p16-work/compare/` holds the files of section 3.2 for three labels, and the three programs or the reason they are
    missing.
 4. Kevin's answer is in Run state. The working branch holds what it names; the `ui` checks pass and the suite ends in `Success!`.
-5. Every finding of the review in `GRAPHICS.md` is marked fixed or open.
+5. Every finding of the review in `GRAPHICS.md` is marked fixed or open. T14 is merged, or Kevin has dropped it.
 6. Outside `decoded/eos/port/art/`, `decoded/eos/port/frontend/art/` (pictures and tables), `GRAPHICS.md` and this plan, nothing
    changed. The worktrees are removed.
 
@@ -429,49 +464,32 @@ PNG files.
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 2 (T2, T3).
+Updated 2026-12-23, after wave 3 (T4, T5).
 
 Waves: wave 1: T1, merged into `language_card_banks` at 732d39c (no suite: two Python tools, section 1). Wave 2: T2 and T3, each
 committed on its arm's branch, nothing merged (as planned).
-Next: get Kevin's answer to Q1, act on it, then launch wave 3: T4 (arm a, opus, xhigh) and T5 (arm b, fable, xhigh). Their prompts are
-built: `/home/ubuntu/eos/p16-work/prompts/t4.md`, `t5.md`.
+Wave 3: T4 and T5, committed on their arms.
+Next: wave 4, T6 (arm a, opus, xhigh) and T7 (arm b, fable, xhigh), launched after this commit; then T8/T9, T10/T11, T12, the stop.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
 | T0 | done | - | ram.sh printed 35.1, then 33.6 before wave 2 |
 | T1 | merged | 149bf49 on `p16-base`, 732d39c on the working branch | 324 sprites, 40 station pictures; `compare.py` with three equal labels gives only 0.00; `--only modules` also writes `grid.png` |
-| T2 (a) | committed; one check not met, Q1 | 9d174f9 on `p16-a` | 2376 edges, 0 bad; 0 changed cells; 19 modules changed. `cupola()` changed too: seven panes lit alike |
-| T3 (b) | committed; one check not met, Q1 | 398fdf4 on `p16-b` | 2376 edges, 0 bad; 0 changed cells; 15 modules changed. `cupola()` untouched; `skin()` has a new optional argument |
-| T4-T13 | not started | - | |
+| T2 (a) | committed; faces left in seven modules, see T14 | 9d174f9 on `p16-a` | 2376 edges, 0 bad; 0 changed cells; 19 modules changed. `cupola()` changed too: seven panes lit alike |
+| T3 (b) | committed; faces left in seven modules, see T14 | 398fdf4 on `p16-b` | 2376 edges, 0 bad; 0 changed cells; 15 modules changed. `cupola()` untouched; `skin()` has a new optional argument |
+| T4 (a) | committed, all checks met | 9375de5 on `p16-a` | modules 11, 14, 18, 31, 35, 37 differ, no other; new helper `turned()`, no shared part changed |
+| T5 (b) | committed, all checks met | 59c386c on `p16-b` | the same six modules, no other; no shared part changed. Its own doubt: the Computer Lab's four gold tubes can read as bottles when upright |
+| T6-T14 | not started | - | |
 
 No task was run twice, none is marked failed. Checked by the coordinator: each commit changes only `art/round3/render.py`, `style()`,
 `LAMP` and `MODULES` are the same as in the base, both cell and port checks rerun.
 
 Worktrees: `/home/ubuntu/eos/p16-wt/base`, `a`, `b`. Scratch: `/home/ubuntu/eos/p16-work` (`$WORK`): `prompt.sh <n> <a|b> <model>`
 builds a prompt, the facts files and prompts of T2-T11 exist (build the prompts again if section 2 or a task changes);
-`changed_defs.py OLD NEW` lists the functions that differ. `suite.sh <name>` runs the suite in `/home/ubuntu/eos/p14-wt/suite`.
+`changed_defs.py OLD NEW` lists the functions that differ; `check_arm.sh <a|b> <commit before>` runs all the coordinator's checks of an arm. `suite.sh <name>` runs the suite in `/home/ubuntu/eos/p14-wt/suite`.
 
-### Q1: Some modules outside the review's findings still show a face or a fan. Fix them in this phase?
-What happened: T2 and T3 both fixed all they were told to fix. Their check also asks for "no face left in any module", and that is not
-met in either arm: the review names only `node()`, Logistics, Life A and the Materials Plant, and rule 10 forbids to fix anything else.
-Both arms left the rest alone and reported it. All of it is in today's pictures too.
-
-| Module | Fault | Reported by |
-| --- | --- | --- |
-| Settlement Life (29) | two domes side by side: goggles | both; T2 calls it the clearest |
-| Life B (04) | a porthole over a row of panes, a round hatch beside it | both |
-| Deep Space Relay (16) | its own struts in `relay()`, not `dish()`: still a three-bladed fan | both |
-| Long Connector (08) | two round ports side by side | both; T2 calls it weak |
-| Solar Collector (09), Energy Platform (10) | two lit panes, two lit strips side by side | T3 |
-| Pharmaceutic Lab (21) | two drums with lit centres | T3 |
-
-Evidence: `/home/ubuntu/eos/p16-work/a/t2/sheets/index.html` and `/home/ubuntu/eos/p16-work/b/t3/sheets/index.html` (base beside new;
-`rotations-*.png` show the faces best).
-Options:
-a) A new pair T5a/T5b with the same words for both arms, after T4/T5: Settlement Life, Life B, Deep Space Relay, Long Connector (the four
-   both arms named). One more Opus and one more Fable run at xhigh. No later task changes: the stations do not draw these modules.
-b) The same pair with all seven modules.
-c) Leave them. The check becomes "no face left in the modules the findings name"; T13 writes the rest into `GRAPHICS.md` as open.
-d) Fix them once, by one model, after Kevin has chosen (after T13). Cheapest way to fix them; the comparison does not show them.
-Recommendation: d. The arms can be compared fairly without them, since both left the same faults, and the work is not paid for twice.
-Answer:
+### Q1: Some modules outside the review's findings still show a face or a fan. Fix them in this phase? (settled)
+T2 and T3 fixed all they were told to; seven modules the review does not name keep a face or a fan in both arms (table: task T14).
+Options were a) a pair of tasks for four of them, b) a pair for all seven, c) leave them, d) once, by one model, after the choice.
+Answer: "d, and I like the t2 results from opus" (Kevin, 2026-12-23). So: task T14, after T13. The remark on T2 is an early impression
+of arm A, not the choice of section 3.5; both arms run as planned and the choice is still asked for after T12.
