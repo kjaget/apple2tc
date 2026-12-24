@@ -167,17 +167,14 @@ def poly(b, pts, z, col, bev=.03, **k):
 
 
 def cupola(b, st, cx, cy, r, z):
-    disc(b, cx, cy, r, z, st.slate)
+    """Round window: a middle pane and six around it, all lit alike. A bright middle alone looks like an eye."""
     dx, dy = b.X - cx, b.Y - cy
     q = np.hypot(dx, dy) / r
     ang = (np.arctan2(dy, dx) / (2 * np.pi) + .5) * 6
-    pane = (q < .84) & ((np.abs(ang - np.round(ang)) * q * r * 2 * np.pi / 6 > .014) | (q < .30))
-    core = q < .30
-    a = np.broadcast_to(rgb('1b3a62'), dx.shape + (3,)).copy()
-    a[core] = st.window * .5
-    em = np.where(core[..., None], st.window * st.glow, 0).astype(F)
+    pane = (np.abs(ang - np.round(ang)) * q * r * 2 * np.pi / 6 > .014) & (q > .42) & (q < .82) | (q < .30)
+    a, em = (np.where(pane[..., None], c, d).astype(F) for c, d in ((st.window * .5, st.slate), (st.window * st.glow * .75, 0.)))
     h = np.sqrt(np.maximum(1 - (q * .8) ** 2, .05))
-    b.put(pane, z + .01 + r * .4 * h, (dx / r * .8, dy / r * .8, h), a, .35, .95, em)
+    b.put(q < 1, z + .01 + r * .4 * h, (dx / r * .8, dy / r * .8, h), a, .1, .9, em)
 
 
 def lamps(b, st, x0, x1, y0, y1, z, n=1):
@@ -191,24 +188,48 @@ def lamps(b, st, x0, x1, y0, y1, z, n=1):
 
 
 def dish(b, st, cx, cy, r, z, col):
+    """Dish seen from the front: ringed bowl, and a small feed horn on three thin struts.
+
+    The struts follow the bowl closely: the shading takes heights for solid, so a strut drawn at
+    its real height throws a shadow as wide as a fan blade."""
     dx, dy = b.X - cx, b.Y - cy
     q = np.hypot(dx, dy) / r
+    bowl = z + r * (.10 + .25 * q * q)
     a = np.broadcast_to(np.asarray(col, F), dx.shape + (3,)).copy()
-    a[(np.abs(q - .58) * r < st.fine / 2)] *= .6
     t = np.arctan2(dy, dx) * 12 / (2 * np.pi)
-    a[(np.abs(t - np.round(t)) * q * r * np.pi / 6 < st.fine / 2) & (q > .25)] *= .7
-    b.put(q < 1, z + .35 * r * q * q, (-.75 * dx / r, -.75 * dy / r, np.ones_like(dx)), a, .1, .4)
+    a[(np.abs(t - np.round(t)) * q * r * np.pi / 6 < st.fine / 2) & (q > .42)] *= .86
+    for k in (.42, .72):
+        a[np.abs(q - k) * r < max(st.fine, .028 * r) / 2] *= .62
+    b.put(q < 1, bowl, (-1.1 * dx / r, -1.1 * dy / r, np.ones_like(dx)), a, .1, .4)
     b.put((q < 1) & (q > 1 - .028 / r), np.full_like(dx, z + .36 * r), (dx, dy, np.full_like(dx, r)), st.white)
     for t in (.5, 2.6, 4.7):
-        rod(b, cx + .85 * r * np.cos(t), cy + .85 * r * np.sin(t), cx, cy, .010, z + r * .5, st.slate)
-    ball(b, cx, cy, max(r * .17, .03), plain(st.dark), z + r * .5)
+        along, off = dx * np.cos(t) + dy * np.sin(t), dy * np.cos(t) - dx * np.sin(t)
+        b.put((along > 0) & (q < .95) & (np.abs(off) < .005), bowl + .018,
+              (-off * np.sin(t) * 120, off * np.cos(t) * 120, np.ones_like(dx)), st.slate, .1)
+    h = max(.12 * r, .024)
+    disc(b, cx, cy, h, z + .04 + .12 * r, st.grey, bev=h * .5)
+    disc(b, cx, cy, h * .5, z + .05 + .12 * r, st.slate, bev=h * .2)
+
+
+def strip(b, st, cx, cy, r, x0, x1, y0, y1, n):
+    """n lit panes let into a ball, in a row that stays straight (skin() bends its windows into a smile)."""
+    dx, dy = b.X - cx, b.Y - cy
+    h = np.sqrt(np.maximum(r * r - dx * dx - dy * dy, 1e-4))
+    u, u0, u1 = (b.X, x0, x1) if x1 - x0 > y1 - y0 else (b.Y, y0, y1)
+    p = (u1 - u0) / n
+    k = (b.X > x0) & (b.X < x1) & (b.Y > y0) & (b.Y < y1)
+    k &= np.abs(np.mod(u - u0, p) - p / 2) < p / 2 - .009
+    a, em = (np.where(k[..., None], c, d).astype(F) for c, d in ((st.window * .5, st.dark), (st.window * st.glow, 0.)))
+    b.put((b.X > x0 - .012) & (b.X < x1 + .012) & (b.Y > y0 - .02) & (b.Y < y1 + .02), h + .004,
+          (0 * dx, 0 * dx, np.ones_like(dx)), a, em=em)         # flat glass, so the sun does not wash the colour out
 
 
 def node(b, st, cx, cy, seed, r=.345, wins=True):
     """Pressure sphere with a darker belt, used by many modules."""
     ball(b, cx, cy, r, skin(st, st.white, su=(cx - .17, cx + .17), nv=4, seed=seed,
-                            patches=[(cx - .17, cx + .17, -1, 1, st.mid)],
-                            wins=[(cx - .075, -.42, .042, .085), (cx + .075, -.42, .042, .085)] if wins else ()))
+                            patches=[(cx - .17, cx + .17, -1, 1, st.mid)]))
+    if wins:
+        strip(b, st, cx, cy, r, cx - .135, cx - .055, cy - .255, cy - .01, 3)
     kit(b, st, 'x', cy, r, cx - .13, cx + .13, .03, .17, seed, .55)
 
 
@@ -303,7 +324,7 @@ def telescope(st):
     rev(b, 'x', can(.09, .44, .28, .06), 1.5, skin(st, st.slate, su=(.27,), nv=3, seed=20), .1)
     rev(b, 'x', [(.42, .34), (.45, .36), (1.80, .36)], 1.50,
         skin(st, st.white, su=(.94, 1.24), nv=4, metal=.12, gloss=.6, seed=23, bands=[(.50, .60, st.energy)],
-             patches=[(.94, 1.24, -1, 1, st.mid)]), .10)
+             patches=[(.94, 1.24, -1, 1, st.mid)], wins=[(x, -.47, .036, .085) for x in (1.0, 1.09, 1.18)]), .10)
     kit(b, st, 'x', 1.5, .36, .97, 1.22, -.16, .10, 24, .5, .10)
     rail(b, st, 'x', 1.5, .36, .66, 1.34, .21, .10)
     for x in (.70, 1.70):
@@ -316,10 +337,10 @@ def telescope(st):
             b.put(cut, z, (0 * d, d, np.ones_like(d)), col)
             continue
         a = rgb('1b2846') * (.6 + .9 * (np.mod(b.X, .066) < .018))[..., None]
-        q = np.hypot(b.X - 1.52, d)[..., None]                     # lit mirror, fading at the rim
-        g = q < .125
-        b.put(cut, z + .004, (0 * d, -d * 2, np.ones_like(d)), np.where(g, st.window * .22, a), .2, .7,
-              np.where(g, st.window * st.glow * (.12 + .75 * np.exp(-(q / .055) ** 2)), 0))
+        b.put(cut, z + .004, (0 * d, -d * 2, np.ones_like(d)), a, .2, .7)
+        u, v = (b.X - 1.53) / .035, d / .21                      # the mirror, edge on: dark glass, the sun gives the glint
+        h = np.sqrt(np.maximum(1 - u * u - v * v, .02))
+        b.put(cut & (u * u + v * v < 1), z + .008, (u, v, h), rgb('3a4a68'), .5, .9)
     box(b, 1.835, 1.91, 1.16, 1.84, .30, st.mid, bev=.02)
     rod(b, 1.78, 1.5, 1.86, 1.5, .025, .30, st.grey)
     return b
@@ -364,23 +385,29 @@ def agriculture(st):
 
 # ---------------------------------------------------------------- new modules
 def chemical(st):
-    """Sphere plus an open rack of three reagent tanks."""
+    """Sphere, and a plant of the module's own size: a reactor, its feed tank, a tall column and the pipes between."""
     b = Buf(2, 1, st.S)
+    teal, straw = rgb('4a9c94'), rgb('cdb04a')
     port(b, st, .5, .5, 'L')
     rev(b, 'x', [(.7, .2), (1.0, .2)], .5, plain(st.slate))
     node(b, st, .5, .5, 41)
     rev(b, 'x', [(.80, .215), (.88, .215)], .5, plain(st.energy, 0, .4))
-    box(b, .93, 1.90, .11, .24, .16, st.slate, bev=.02)
-    box(b, .93, 1.90, .78, .88, .16, st.slate, bev=.02)
-    box(b, .90, .99, .11, .88, .20, st.white, bev=.02)
-    box(b, 1.84, 1.93, .11, .88, .20, st.white, bev=.02)
-    for x, c in ((1.13, rgb('cdb04a')), (1.415, rgb('d8dade')), (1.70, rgb('4a9c94'))):
-        rev(b, 'y', can(.16, .84, .125, .09), x, skin(st, c, nv=2, seed=46, gloss=.7), .10)
-        for y in (.36, .62):
-            rev(b, 'y', [(y, .13), (y + .035, .13)], x, plain(st.slate), .10)
-        rod(b, x, .78, x, .86, .022, .19, st.grey)
-    rod(b, 1.02, .855, 1.82, .855, .014, .19, st.foil)
-    lamps(b, st, 1.05, 1.78, .135, .205, .24, 6)
+    for x in (1.04, 1.38):
+        box(b, x, x + .07, .10, .90, .10, st.slate, bev=.015)
+    for y in (.36, .62):
+        box(b, 1.42, 1.80, y, y + .07, .08, st.slate, bev=.015)
+    rev(b, 'x', can(.92, 1.54, .29, .10), .635,
+        skin(st, st.white, su=(1.14, 1.44), nv=4, seed=46, bands=[(1.03, 1.10, teal)]), .04)
+    for x in (1.17, 1.24, 1.31, 1.38):
+        rev(b, 'x', [(x - .017, .305), (x + .017, .305)], .635, plain(st.grey), .04)
+    lamps(b, st, 1.14, 1.42, .60, .67, .355, 4)
+    rev(b, 'x', can(.96, 1.54, .125, .07), .205,
+        skin(st, st.white, su=(1.3,), nv=2, seed=47, bands=[(1.10, 1.17, straw)]), .04)
+    rev(b, 'y', can(.07, .93, .135, .07), 1.77, skin(st, st.white, nv=2, seed=48, bands=[(.72, .79, teal)]), .06)
+    for y in (.22, .34, .46, .58):
+        rev(b, 'y', [(y, .15), (y + .03, .15)], 1.77, plain(st.slate), .06)
+    for y in (.205, .52, .75):
+        rod(b, 1.48, y, 1.70, y, .026, .14, st.foil)
     return b
 
 
@@ -509,6 +536,16 @@ def shuttleport(st):
     return b
 
 
+def turned(b, cx, cy, t):
+    """The same buffer with its axes turned by t about cx, cy: what is drawn on it at 0, 0 lies there at an angle."""
+    c, s = np.cos(t), np.sin(t)
+    o = Buf.__new__(Buf)
+    o.__dict__.update(b.__dict__)                                # the same arrays
+    o.X, o.Y = (b.X - cx) * c + (b.Y - cy) * s, (b.Y - cy) * c - (b.X - cx) * s
+    o.put = lambda mask, z, n, *a, **k: b.put(mask, z, (n[0] * c - n[1] * s, n[0] * s + n[1] * c, n[2]), *a, **k)
+    return o
+
+
 def carrier(st):
     """The open frame all cargo modules share. The load goes in x .48-1.76, y .19-.81, below z .40."""
     b = Buf(2, 1, st.S)
@@ -622,24 +659,31 @@ def settlement_power(st):
 
 
 def mine(st):
-    """Auger and two bins of ore."""
+    """A digger folded for the flight, seen from above: scoop, tracks and body; behind it a bin of ore."""
     b = carrier(st)
     bed(b, st)
-    prof = []                                                    # drill, point to the left
-    for k in range(7):
-        x = .50 + k * .085
-        prof += [(x, .03 + .030 * k), (x + .055, .075 + .032 * k), (x + .060, .03 + .030 * k)]
-    rev(b, 'x', prof, .5, plain(st.tube, .35, .7), .05)
-    rev(b, 'x', can(1.08, 1.20, .24, .03), .5, skin(st, st.amber, seed=96), .05)
-    for y0 in (.19, .515):
-        box(b, 1.24, 1.76, y0, y0 + .295, .20, st.mid, bev=.02)
-        X, Y = b.X, b.Y
-        k = (X > 1.28) & (X < 1.72) & (Y > y0 + .04) & (Y < y0 + .255)
-        z = .10 + .22 * R.noise(X * 17, Y * 17, 97 + y0) + .06 * R.noise(X * 40, Y * 40, 98)
-        gy, gx = np.gradient(z)
-        ore = rgb('8a5a3a') if y0 < .5 else rgb('6d7078')
-        b.put(k, z + .10, (-gx * b.S * .28, gy * b.S * .28, np.ones_like(X)),
-              ore * (.6 + .6 * R.noise(X * 17, Y * 17, 97 + y0))[..., None], .1, .3)
+    for y in (.195, .665):                                       # tracks
+        box(b, .70, 1.42, y, y + .14, .16, st.dark, bev=.03)
+        for x in np.arange(.715, 1.40, .069):
+            box(b, x, x + .042, y, y + .14, .17, st.grey, bev=.008)
+    box(b, .74, 1.38, .335, .665, .24, tiles(b, st.amber, .16, .7, 96), bev=.03)
+    for i in range(4):
+        box(b, 1.24 + .033 * i, 1.255 + .033 * i, .40, .60, .245, st.dark, bev=.004)
+    box(b, .93, 1.17, .38, .62, .33, st.white, bev=.03)
+    box(b, .93, .97, .41, .59, .335, rgb('16365c'), bev=.008, gloss=.9)
+    for y in (.29, .66):                                         # lifting arms
+        box(b, .62, 1.10, y, y + .05, .27, st.amber, bev=.012)
+    poly(b, [(.53, .19), (.53, .81), (.69, .77), (.69, .23)], .26, st.tube, bev=.03, metal=.2)
+    box(b, .53, .56, .20, .80, .265, st.grey, bev=.006)
+    for y in np.linspace(.195, .765, 7):
+        box(b, .475, .54, y, y + .04, .27, st.white, bev=.01)
+    X, Y = b.X, b.Y
+    box(b, 1.47, 1.76, .19, .81, .20, st.mid, bev=.02)
+    k = (X > 1.505) & (X < 1.725) & (Y > .225) & (Y < .775)
+    z = .10 + .22 * R.noise(X * 17, Y * 17, 97) + .06 * R.noise(X * 40, Y * 40, 98)
+    gy, gx = np.gradient(z)
+    b.put(k, z + .10, (-gx * b.S * .28, gy * b.S * .28, np.ones_like(X)),
+          rgb('8a5a3a') * (.6 + .6 * R.noise(X * 17, Y * 17, 97))[..., None], .1, .3)
     return b
 
 
@@ -684,21 +728,24 @@ def catcher(st):
 
 
 def materials(st):
-    """Two smelting pots at work, and a stack of ingots."""
+    """A closed smelting furnace with a slot that shows the melt, its caster, and a stack of ingots."""
     b = carrier(st)
     bed(b, st)
     hot = rgb('ff7a1e')
-    for cx in (.72, 1.20):
-        disc(b, cx, .5, .235, .20, st.mid, bev=.04)
-        disc(b, cx, .5, .175, .22, st.dark, bev=.02)
-        q = np.hypot(b.X - cx, b.Y - .5) / .145
-        t = R.fbm(b.X * 11, b.Y * 11, 99)
-        crust = np.clip((t - .42) * 7, 0, 1) * np.clip(1.25 - q, .25, 1)    # cooling skin on the melt
-        glow = hot * (.06 + .75 * crust)[..., None]
-        b.put(q < 1, np.full_like(q, .225), (0 * q, 0 * q, np.ones_like(q)), hot * .12, 0., .3, glow * (1. if st.glow else 0))
-        for s in (-1, 1):
-            box(b, cx - .05, cx + .05, .5 + s * .255 - .035, .5 + s * .255 + .035, .21, st.slate, bev=.012)
-    box(b, .93, .99, .45, .55, .24, st.slate, bev=.01)
+    rev(b, 'x', can(.54, 1.24, .27, .07), .5, skin(st, st.white, su=(.70, 1.08), nv=4, seed=98,
+                                                  patches=[(.70, 1.08, -1, 1, st.mid)]))
+    for x in (.63, 1.13):
+        rev(b, 'x', [(x, .283), (x + .035, .283)], .5, plain(st.slate))
+    box(b, .70, 1.10, .40, .60, .285, st.slate, bev=.02)
+    t = R.fbm(b.X * 11, b.Y * 11, 99)
+    crust = np.clip((t - .38) * 7, 0, 1)                         # cooling skin on the melt
+    box(b, .73, 1.07, .43, .57, .29, hot * .12, bev=.001, em=hot * (.10 + .85 * crust)[..., None] * (1. if st.glow else 0))
+    for x in (.84, .95):
+        box(b, x, x + .02, .43, .57, .295, st.slate, bev=.004)
+    rev(b, 'x', [(1.24, .13), (1.30, .09), (1.38, .09)], .5, plain(st.slate))
+    box(b, 1.36, 1.44, .22, .78, .20, st.mid, bev=.02)           # caster
+    for y in (.27, .73):
+        rod(b, .66, y, 1.40, y, .018, .12, st.foil)
     for i in range(3):
         for j in range(4):
             x0, y0 = 1.49 + .088 * i, .20 + .152 * j
@@ -707,46 +754,39 @@ def materials(st):
 
 
 def fabrication(st):
-    """Machine shop: a big gear, rollers with sheet stock, and a robot arm."""
+    """A forming press on its side: crown, ram, slide and bed on four rods, with a panel between the dies."""
     b = carrier(st)
     bed(b, st)
-    cx, cy = .78, .5
-    dx, dy = b.X - cx, b.Y - cy
-    q, ang = np.hypot(dx, dy), np.arctan2(dy, dx)
-    tooth = .255 + .022 * np.clip(np.cos(ang * 22) * 3, -1, 1)
-    b.put(q < tooth, np.full_like(q, .18), (dx * (q > tooth - .02) * 4, dy * (q > tooth - .02) * 4, np.ones_like(q)),
-          st.mid, .35, .7)
-    disc(b, cx, cy, .185, .19, st.fabrication, bev=.02)
-    disc(b, cx, cy, .155, .20, st.grey, bev=.02)
-    for t in np.arange(6) * np.pi / 3:
-        disc(b, cx + .115 * np.cos(t), cy + .115 * np.sin(t), .024, .205, st.dark, bev=.005)
-    disc(b, cx, cy, .075, .21, st.slate)
-    disc(b, cx, cy, .035, .23, st.white, bev=.01)
-    for i, y in enumerate((.25, .36, .64, .75)):
-        rev(b, 'x', can(1.14, 1.76, .050, .015), y, plain(st.white if i in (0, 3) else st.mid, .2, .6), .10)
-    box(b, 1.20, 1.70, .27, .73, .13, tiles(b, st.tube, .10, .6, 100), bev=.01, metal=.15)
-    box(b, 1.60, 1.66, .27, .73, .135, st.fabrication, bev=.006)
-    rod(b, 1.20, .5, 1.42, .62, .030, .22, st.amber)
-    rod(b, 1.42, .62, 1.58, .47, .026, .22, st.amber)
-    for x, y in ((1.20, .5), (1.42, .62)):
-        ball(b, x, y, .050, plain(st.slate), .22)
-    ball(b, 1.58, .47, .035, plain(st.window * .5), .22)
+    paint = st.fabrication * .68 + st.mid * .12
+    for y in (.255, .745):
+        rev(b, 'x', [(.52, .038), (1.74, .038)], y, plain(st.white, .2, .7), .16)
+    poly(b, [(.50, .33), (.50, .67), (.58, .81), (.80, .81), (.80, .19), (.58, .19)], .28, tiles(b, paint, .155, .75, 100))
+    rev(b, 'x', can(.76, 1.10, .16, .02), .5, plain(st.tube, .35, .75), .12)
+    rev(b, 'x', [(.80, .19), (.85, .19)], .5, plain(st.slate), .12)
+    box(b, 1.05, 1.20, .19, .81, .28, tiles(b, paint, .155, .75, 101), bev=.03)
+    box(b, 1.20, 1.26, .31, .69, .25, st.slate, bev=.015)
+    box(b, 1.44, 1.50, .31, .69, .25, st.slate, bev=.015)
+    box(b, 1.32, 1.37, .22, .78, .27, st.white, bev=.02)
+    box(b, 1.50, 1.76, .19, .81, .28, tiles(b, paint, .155, .75, 102), bev=.03)
+    for y in (.255, .745):
+        for x in (.70, 1.125, 1.62):
+            disc(b, x, y, .032, .29, st.white, bev=.012)
     return b
 
 
 def explorer(st):
-    """The probe ship: antenna dish, gold-wrapped body, two tanks and an engine."""
+    """The probe ship: a body wrapped in gold foil, the big dish folded down on it, and the engine."""
     b = carrier(st)
     bed(b, st)
-    dish(b, st, .77, .5, .285, .16, st.white)
-    rev(b, 'x', [(1.02, .07), (1.12, .07)], .5, plain(st.slate), .06)
-    box(b, 1.10, 1.36, .30, .70, .24, tiles(b, st.foil, .065, .7, 101), bev=.03, metal=.35, gloss=.7)
-    lamps(b, st, 1.17, 1.29, .46, .54, .245)
-    for y in (.29, .71):
-        rev(b, 'x', can(1.16, 1.56, .085, .06), y, skin(st, st.mid, nv=2, seed=102), .05)
-    rev(b, 'x', [(1.36, .10), (1.46, .10), (1.50, .07), (1.74, .22)], .5, plain(st.dark * 2.2, .3, .6), .05)
-    for y in (.29, .71):
-        rod(b, 1.56, y, 1.72, y, .014, .08, st.white)
+    rev(b, 'x', can(.49, 1.36, .30, .04), .5,
+        skin(st, st.foil * 1.15, su=(.60, 1.25), nv=5, seed=101, metal=.25, gloss=.55))
+    for x in (.53, 1.29):
+        rev(b, 'x', [(x, .308), (x + .035, .308)], .5, plain(st.slate))
+    dish(b, st, .93, .5, .275, .30, st.white)
+    rev(b, 'x', [(1.33, .10), (1.42, .10), (1.76, .27)], .5, plain(st.slate * 1.3, .3, .6), .05)
+    for x in (1.52, 1.61, 1.70):
+        r = .10 + (x - 1.42) / .34 * .17
+        rev(b, 'x', [(x, r + .008), (x + .022, r + .020)], .5, plain(st.tube), .05)
     return b
 
 
@@ -766,10 +806,10 @@ def logistics(st):
         box(b, .45, .86, y0 + .085, y0 + .115, .385, st.grey, bev=.008)
     rail(b, st, 'x', .5, .37, .44, .87, .285)
     rail(b, st, 'x', .5, .37, .44, .87, -.285)
-    ball(b, 1.54, .5, .36, skin(st, st.white, su=(1.36, 1.72), nv=4, seed=73, patches=[(1.36, 1.72, -1, 1, st.mid)],
-                                wins=[(x, -.44, .036, .085) for x in (1.45, 1.54, 1.63)]))
+    ball(b, 1.54, .5, .36, skin(st, st.white, su=(1.36, 1.72), nv=4, seed=73, patches=[(1.36, 1.72, -1, 1, st.mid)]))
     kit(b, st, 'x', .5, .36, 1.42, 1.66, .16, .24, 74, .7)
-    cupola(b, st, 1.56, .5, .115, .355)
+    cupola(b, st, 1.45, .5, .115, .345)
+    strip(b, st, 1.54, .5, .36, 1.60, 1.81, .465, .535, 3)       # in line with the porthole: no face in any rotation
     return b
 
 
@@ -798,9 +838,9 @@ def life_a(st):
     port(b, st, .5, .5, 'L', .27)
     port(b, st, .5, .5, 'R', .27)
     ball(b, .5, .5, .365, skin(st, st.white, su=(.40, .68), nv=4, seed=78, bands=[(.28, .34, st.core)],
-                               patches=[(.40, .68, -1, 1, st.mid)],
-                               wins=[(x, -.45, .036, .085) for x in (.45, .54, .63)]))
-    cupola(b, st, .54, .5, .135, .36)
+                               patches=[(.40, .68, -1, 1, st.mid)]))
+    cupola(b, st, .465, .5, .11, .355)
+    strip(b, st, .5, .5, .365, .605, .795, .465, .535, 3)        # in line with the porthole, as on Logistics
     kit(b, st, 'x', .5, .365, .43, .66, .225, .285, 79, .8)
     return b
 
@@ -917,15 +957,18 @@ def weather(st):
     port(b, st, .5, .5, 'L')
     box(b, .26, .93, .14, .80, .24, tiles(b, st.white, .11, .7, 116), bev=.05)
     box(b, .29, .355, .145, .795, .245, st.energy, bev=.008)
-    disc(b, .65, .47, .235, .26, st.slate, bev=.03)
-    disc(b, .65, .47, .190, .29, st.white, bev=.03)
-    disc(b, .65, .47, .150, .295, st.dark, bev=.01)
-    dx, dy = b.X - .65, b.Y - .47
-    q = np.hypot(dx, dy) / .13
+    cx, cy = .69, .56
+    disc(b, cx, cy, .205, .26, st.slate, bev=.03)
+    disc(b, cx, cy, .168, .29, st.white, bev=.03)
+    disc(b, cx, cy, .135, .295, st.dark, bev=.01)
+    dx, dy = b.X - cx, b.Y - cy
+    q = np.hypot(dx, dy) / .118
     h = np.sqrt(np.maximum(1 - (q * .8) ** 2, .05))
-    g = (st.window * .5)[None, None] * np.ones(q.shape + (1,), F)
-    b.put(q < 1, .30 + .05 * h, (dx / .13 * .7, dy / .13 * .7, h), np.where((q < .45)[..., None], g, rgb('1b3a62')), .35, .95,
-          np.where((q < .45)[..., None], st.window * st.glow, 0))
+    b.put(q < 1, .30 + .05 * h, (dx / .118 * .7, dy / .118 * .7, h), rgb('142a4a'), .35, .95)
+    for y in (.185, .265):                                       # state windows in the corner, never in a row under the lens
+        lamps(b, st, .405, .555, y, y + .065, .245, 2)
+    box(b, .66, .87, .19, .29, .27, st.mid, bev=.015)
+    box(b, .69, .84, .215, .265, .275, st.slate, bev=.008)
     rod(b, .60, .78, .60, .88, .025, .20, st.slate)
     box(b, .32, .88, .855, .93, .26, st.mid, bev=.02)
     for x in (.40, .52, .68, .80):
@@ -934,27 +977,44 @@ def weather(st):
 
 
 def computer(st):
-    """Trunk with ports on three sides, and racks of machines on the right."""
+    """Trunk with ports on three sides; on the right a crystal furnace and a sealed chamber of wafers."""
     b = Buf(2, 2, st.S)
     port(b, st, .5, .5, 'L')
     port(b, st, .5, .5, 'D')
     port(b, st, .5, 1.5, 'U')
+    rev(b, 'x', [(.7, .20), (1.0, .20)], .5, plain(st.slate))
+    rev(b, 'x', [(.7, .16), (1.0, .16)], 1.44, plain(st.slate))
     rev(b, 'y', can(.24, 1.76, .32, .06), .5,
         skin(st, st.white, su=(.62, 1.10, 1.50), nv=4, seed=117, bands=[(1.52, 1.60, st.energy)],
              patches=[(.62, 1.10, -1, 1, st.mid)]))
     kit(b, st, 'y', .5, .32, .68, 1.04, -.16, .16, 118, .55)
     cupola(b, st, .5, 1.29, .13, .335)
     lamps(b, st, .37, .63, .40, .47, .325, 3)
-    box(b, .78, .96, .24, 1.80, .14, st.slate, bev=.02)
-    for y0, n in ((.13, 0), (.45, 1), (.77, 2)):                  # cabinets
-        box(b, .92, 1.92, y0, y0 + .27, .26, tiles(b, st.white, .125, .65, 119 + n), bev=.025)
-        lamps(b, st, 1.00, 1.60, y0 + .155, y0 + .205, .265, 8)
-        box(b, 1.00, 1.60, y0 + .06, y0 + .105, .268, st.slate, bev=.008)
-        box(b, 1.68, 1.84, y0 + .06, y0 + .21, .275, st.mid, bev=.015)
-    for y in (1.28, 1.64):                                       # coolant tubes
-        rev(b, 'x', can(.90, 1.92, .135, .06), y, skin(st, st.tube, su=(1.2, 1.6), seed=122), .03)
-        for x in (1.05, 1.38, 1.72):
-            rev(b, 'x', [(x, .142), (x + .035, .142)], y, plain(st.slate), .03)
+    # the chamber: wafers on a plate under glass
+    rev(b, 'x', can(.92, 1.93, .39, .08), .5,
+        skin(st, st.white, su=(1.02, 1.83), nv=4, seed=119, patches=[(1.02, 1.83, -1, 1, st.mid)]))
+    box(b, 1.06, 1.79, .33, .70, .40, st.white, bev=.02)
+    box(b, 1.09, 1.76, .36, .67, .41, st.dark, bev=.01)
+    for i in range(5):
+        for j in range(2):
+            x, y = 1.165 + .13 * i, .445 + .14 * j
+            dx, dy = b.X - x, b.Y - y
+            t = np.clip(.5 + (dx + dy) / .10, 0, 1)[..., None]   # the sheen
+            a = rgb('2a3a78') * (1 - t) + rgb('4c8a9c') * t
+            a[(np.abs(np.mod(dx, .03) - .015) < .003) | (np.abs(np.mod(dy, .03) - .015) < .003)] *= .6
+            b.put((dx * dx + dy * dy < .057 ** 2) & (dy > -.046), np.full_like(dx, .415), (0 * dx, 0 * dx, np.ones_like(dx)), a, .2, .5)
+    lamps(b, st, 1.12, 1.73, .205, .27, .325, 6)
+    # the furnace: a hot chamber with its heater rings, and the long neck the crystal is drawn into
+    rev(b, 'x', can(.90, 1.42, .33, .06), 1.44, skin(st, st.white, nv=4, seed=120), .02)
+    box(b, 1.0, 1.31, 1.20, 1.68, .02, st.dark)
+    for x in np.arange(1.015, 1.31, .068):
+        rev(b, 'x', can(x - .024, x + .024, .345, .012), 1.44, plain(rgb('a8623a'), .4, .7), .02)
+    rev(b, 'x', [(1.40, .26), (1.50, .13), (1.86, .13)], 1.44, skin(st, st.mid, su=(1.62,), nv=3, seed=121), .04)
+    for y in (1.22, 1.66):                                       # guide rods and the head that pulls
+        rod(b, 1.36, y, 1.86, y, .022, .12, st.tube, .3)
+    box(b, 1.82, 1.92, 1.16, 1.72, .24, st.white, bev=.02)
+    box(b, 1.56, 1.76, 1.40, 1.48, .175, st.dark, bev=.01)       # slot to watch the crystal
+    rod(b, 1.60, 1.44, 1.72, 1.44, .022, .165, st.slate, .5)
     return b
 
 
@@ -1025,30 +1085,27 @@ def resource_platform(st):
 
 
 def forestry(st):
-    """One cell: a glasshouse of young trees."""
+    """One cell: a crew cabin, and beside it the big camera that looks down at Earth's forests."""
     b = Buf(1, 1, st.S)
     port(b, st, .5, .5, 'L')
-    box(b, .25, .93, .10, .90, .20, tiles(b, st.white, .11, .7, 130), bev=.05)
-    box(b, .28, .335, .105, .895, .205, st.resource, bev=.008)
-    X, Y = b.X, b.Y
-    k = (X > .40) & (X < .89) & (Y > .29) & (Y < .86)
-    box(b, .38, .91, .27, .88, .22, st.slate, bev=.015)
-    a = np.broadcast_to(rgb('3a2f22'), X.shape + (3,)).copy()
-    nx, ny = np.zeros_like(X), np.zeros_like(X)
-    for i in range(3):                                           # crowns
-        for j in range(4):
-            cx, cy = .485 + .16 * i, .365 + .142 * j
-            r = .066 + .014 * float(R.hash2(np.float32(i), np.float32(j), 131))
-            q = np.hypot(X - cx, Y - cy) / r
-            c = q < .85 + .25 * R.noise(X * 45, Y * 45, 132)
-            t = R.noise(X * 45, Y * 45, 133)[..., None]
-            a[c] = (rgb('1f4a28') * (1 - t) + rgb('5f8f48') * t)[c]
-            nx[c], ny[c] = ((X - cx) / r)[c] * .8, ((Y - cy) / r)[c] * .8
-    em = a * (.12 if st.glow else 0)
-    bar = (np.abs(X - .565) < .007) | (np.abs(X - .725) < .007) | (np.abs(Y - .575) < .010)
-    a[bar], em[bar], nx[bar], ny[bar] = st.white, 0, 0, 0
-    b.put(k, np.full_like(X, .225), (nx, ny, np.ones_like(X)), a, .08, .9, em)
-    lamps(b, st, .43, .86, .155, .215, .205, 4)
+    rev(b, 'x', can(.22, .55, .35, .06), .5,
+        skin(st, st.white, su=(.46,), nv=4, seed=130, bands=[(.275, .355, st.resource)], patches=[(.46, .6, -1, 1, st.mid)]))
+    lamps(b, st, .39, .50, .27, .335, .32, 2)
+    c = turned(b, .665, .55, -.98)                               # x runs along the camera, to the glass
+    rev(c, 'x', can(-.14, .25, .172, .02), 0, skin(st, st.white, su=(.11,), nv=3, seed=132), .20)
+    for x in (-.11, .10):
+        rev(c, 'x', [(x, .184), (x + .035, .184)], 0, plain(st.slate), .20)
+    box(c, -.29, -.12, -.15, .15, .34, tiles(c, st.mid, .10, .7, 133), bev=.03)    # film and electronics
+    box(c, -.25, -.17, -.10, .10, .36, st.grey, bev=.015)
+    q = lambda k: np.hypot((c.X - .25) / (.075 * k), c.Y / (.172 * k))    # the open end, turned a little to us
+    for k, z, col in ((1., .39, st.white), (.88, .395, st.dark)):
+        c.put(q(k) < 1, np.full_like(c.X, z), (.5 + 0 * c.X, 0 * c.X, np.ones_like(c.X)), col)
+    u, v = (c.X - .243) / .046, c.Y / .115
+    h = np.sqrt(np.maximum(1 - .8 * (u * u + v * v), .05))
+    c.put(u * u + v * v < 1, .40 + .02 * h, (u * .7, v * .7, h), rgb('17472f'), .3, .95)
+    box(b, .47, .68, .51, .59, .40, st.slate, bev=.015)          # the arm that holds it
+    disc(b, .67, .55, .062, .41, st.slate)
+    disc(b, .67, .55, .036, .415, st.grey, bev=.015)
     return b
 
 
