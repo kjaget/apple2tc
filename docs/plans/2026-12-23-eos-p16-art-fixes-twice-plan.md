@@ -464,12 +464,12 @@ modules (P16 T14)`. This task stages PNG files.
 
 ## Run state (coordinator)
 
-Updated 2026-12-23, after wave 3 (T4, T5).
+Updated 2026-12-23, after wave 4 (T6, T7).
 
 Waves: wave 1: T1, merged into `language_card_banks` at 732d39c (no suite: two Python tools, section 1). Wave 2: T2 and T3, each
 committed on its arm's branch, nothing merged (as planned).
 Wave 3: T4 and T5, committed on their arms.
-Next: wave 4, T6 (arm a, opus, xhigh) and T7 (arm b, fable, xhigh), launched after this commit; then T8/T9, T10/T11, T12, the stop.
+Next: wave 5, T8 (arm a, opus, xhigh) and T9 (arm b, fable, xhigh), launched after this commit; then T10/T11, T12, the stop.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
@@ -479,7 +479,9 @@ Next: wave 4, T6 (arm a, opus, xhigh) and T7 (arm b, fable, xhigh), launched aft
 | T3 (b) | committed; faces left in seven modules, see T14 | 398fdf4 on `p16-b` | 2376 edges, 0 bad; 0 changed cells; 15 modules changed. `cupola()` untouched; `skin()` has a new optional argument |
 | T4 (a) | committed, all checks met | 9375de5 on `p16-a` | modules 11, 14, 18, 31, 35, 37 differ, no other; new helper `turned()`, no shared part changed |
 | T5 (b) | committed, all checks met | 59c386c on `p16-b` | the same six modules, no other; no shared part changed. Its own doubt: the Computer Lab's four gold tubes can read as bottles when upright |
-| T6-T14 | not started | - | |
+| T6 (a) | committed, all checks met | cc256af on `p16-a` | 40 pictures; tug 52 px in all six (was 19 to 39); rows of windows about halved, none on tanks or silos. Has replaced the Fabrication Plant's great door already (T10 lists it) |
+| T7 (b) | committed, all checks met | ad6330c on `p16-b` | 40 pictures; tug 52 to 53 px; rows of windows about halved, none on tanks or silos. The great door is left for T11. Its own doubt: the Fabrication sphere still reads large |
+| T8-T14 | not started | - | |
 
 No task was run twice, none is marked failed. Checked by the coordinator: each commit changes only `art/round3/render.py`, `style()`,
 `LAMP` and `MODULES` are the same as in the base, both cell and port checks rerun.
