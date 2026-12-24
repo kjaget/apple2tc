@@ -1,6 +1,6 @@
 # P16: the art review fixes, done twice (Opus and Fable), for a comparison
 
-Status (2026-12-23): written at Kevin's request after the art review of the same day. Running, see "Run state". Kevin asked for the fixes to be
+Status (2026-12-23): written at Kevin's request after the art review of the same day. Closed 2026-12-24, one small question open (Q3), see "Run state". Kevin asked for the fixes to be
 done once by Opus at effort xhigh and once by Fable at effort xhigh, and to compare the two results, for the modules and for the
 cargo-built stations.
 
@@ -583,16 +583,18 @@ change; from `diff.tsv` the list of modules and station pictures that differ. **
 
 ## Run state (coordinator)
 
-Updated 2026-12-24, after Kevin's answer to Q2 and his correction of it.
+Updated 2026-12-24, after T17: all tasks done, exit criteria met.
 
-Waves: wave 1: T1, merged into `language_card_banks` at 732d39c (no suite: two Python tools, section 1). Wave 2: T2 and T3, each
-committed on its arm's branch, nothing merged (as planned).
-Wave 3: T4 and T5, committed on their arms.
-Next: T13 (sonnet, worktree `/home/ubuntu/eos/p16-wt/t13`, alone), the suite; T15 beside T16; T14; the suite; T17; close.
+Waves: 1 (T1) merged at 732d39c. 2 to 7 (T2 to T12) on the arms' branches. 8 (T13) merged at 307bd38, suite Success!. 9 (T15, T16) and
+10 (T14) merged, tip 8ce06e3, suite Success! on that tip (port checks 8 passed, 0 failed). 11 (T17) no commit.
+Next: Kevin looks at the result and answers Q3 (small). Nothing else is left to run.
+
+To look at: `/home/ubuntu/eos/p16-work/final/index.html` (before = arm A as chosen, after = with the changes): `windows.png`, `moon.png`,
+`drydock.png`, `faces.png`, then all modules and stations. The game: `/home/ubuntu/eos/p16-work/final/eos-modern`.
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
-| T0 | done | - | ram.sh printed 35.1, then 33.6 before wave 2 |
+| T0 | done | - | |
 | T1 | merged | 149bf49 on `p16-base`, 732d39c on the working branch | 324 sprites, 40 station pictures; `compare.py` with three equal labels gives only 0.00; `--only modules` also writes `grid.png` |
 | T2 (a) | committed; faces left in seven modules, see T14 | 9d174f9 on `p16-a` | 2376 edges, 0 bad; 0 changed cells; 19 modules changed. `cupola()` changed too: seven panes lit alike |
 | T3 (b) | committed; faces left in seven modules, see T14 | 398fdf4 on `p16-b` | 2376 edges, 0 bad; 0 changed cells; 15 modules changed. `cupola()` untouched; `skin()` has a new optional argument |
@@ -605,17 +607,15 @@ Next: T13 (sonnet, worktree `/home/ubuntu/eos/p16-wt/t13`, alone), the suite; T1
 | T10 (a) | committed, all checks met | a20db1e on `p16-a` | Dry Dock holds a part-built Jupiter Explorer, at 100% only, as the base's ship; other 4 stations byte-identical. Seen, left: Materials Plant's melting hall unjoined at 50%; Explorer's stores float beside its cradle |
 | T11 (b) | committed, all checks met | 8523943 on `p16-b` | the same reading of the Dry Dock's ship (100% only). Seen, left: Fuel Depot's empty-pad target can read as a fan; Materials walkways run past unbuilt tanks at 50% |
 | T12 | done, all checks met, no commit | - | A-opus: 208 of 324 sprites and 40 of 40 station pictures differ from the base; B-fable: 176 and 34. `ui_module_art passed` for base, a and b |
-| T13 | next | - | facts: `$WORK/facts/t13.md` |
-| T15, T16 | wait for T13 | - | |
-| T14 | waits for T15 | - | |
-| T17 | waits for all | - | |
+| T13 | merged | 307bd38 | both `render.py` equal to `p16-a`; 324 sprites, 2376 edges, 0 bad; 0 changed cells; `ui` checks pass |
+| T15 | merged | 2b8fe8b | the note (left side, on the ball) fits all five modules; helper `gore()`, `node(curved=True)`; Energy Platform's two lit strips are one row now; only modules 10, 11, 12, 17, 19 differ |
+| T16 | merged | 6b65a81 | Moon scenes look straight down: cranes are drawn as beams in space (`raised()`, `crane()`, `digger()`); 11 station pictures differ; the ship is held by six of the dock's arms at 75%, engine block and head still open there. Depot's 75% crane moved to the lower right tank. The Depot crane's shadow runs over the picture's right edge at 25% and 75% |
+| T14 | merged | 9fc033f, 8ce06e3 | all six modules had the fault, all fixed; Pharmaceutic Lab (one centrifuge, a cabinet) and Settlement Life (a dome and a hut) changed shape, the others only windows, hatches or struts; 52 sprites differ. The coordinator changed one line of `GRAPHICS.md` (Materials Plant's load) |
+| T17 | done, no commit | - | `diff.tsv` names exactly the 11 modules and 11 station pictures above; `ui_module_art passed`; packed pictures equal the code's |
 
-No task was run twice, none is marked failed. Checked by the coordinator: each commit changes only `art/round3/render.py`, `style()`,
-`LAMP` and `MODULES` are the same as in the base, both cell and port checks rerun.
-
-Worktrees: `/home/ubuntu/eos/p16-wt/base`, `a`, `b`. Scratch: `/home/ubuntu/eos/p16-work` (`$WORK`): `prompt.sh <n> <a|b> <model>`
-builds a prompt, the facts files and prompts of T2-T11 exist (build the prompts again if section 2 or a task changes);
-`changed_defs.py OLD NEW` lists the functions that differ; `check_arm.sh <a|b> <commit before>` runs all the coordinator's checks of an arm. `suite.sh <name>` runs the suite in `/home/ubuntu/eos/p14-wt/suite`.
+No task was run twice, none failed. The worktrees under `/home/ubuntu/eos/p16-wt` are removed. The branches `p16-base`, `p16-a` and `p16-b`
+stay until Kevin says they can go. `/home/ubuntu/eos/p16-work` holds the sheets and the scripts. Open in the review (`GRAPHICS.md`),
+as planned: colours that can be confused, memory of the pictures, old screenshots.
 
 ### Q1: Some modules outside the review's findings still show a face or a fan. Fix them in this phase? (settled)
 T2 and T3 fixed all they were told to; seven modules the review does not name keep a face or a fan in both arms (table: task T14).
@@ -649,3 +649,11 @@ Correction by Kevin, the same day, before any task had started:
 > right side windows was my mistake - should be left side windows, on the round part of the module
 
 So: modules a, stations a; the changes are tasks T15 (windows, left side) and T16 (cranes, the Dry Dock's ship from 75%).
+
+### Q3: Should Space Alloys Lab (24) and Building Platform (26) get the curved windows too?
+What happened: Kevin's note names five modules. T15 found the same ball with arm A's same straight strip of three panes on these two as well,
+and left them, since the note does not name them. They now differ from the other five.
+Evidence: `/home/ubuntu/eos/p16-work/final/index.html`, the blocks of modules 24 and 26 beside those of `windows.png`.
+Options: a) curve them too: `curved=True` in one line of each module in `art/round3/render.py`, render, pack; b) leave them.
+Recommendation: a, for one look on all modules with a ball.
+Answer:
