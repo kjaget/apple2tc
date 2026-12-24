@@ -80,6 +80,14 @@ def by_stage(*values):
     return values[STAGE - 1]
 
 
+def at_stage(stage, draw):
+    """Draw as at another stage: the ship in a yard is not as far on as the yard is."""
+    global STAGE
+    was, STAGE = STAGE, stage
+    draw()
+    STAGE = was
+
+
 _put = Buf.put
 Buf.put = lambda self, *a, **k: _put(self, *a, **k) if SHOWN else None      # all drawing ends here
 
@@ -293,8 +301,18 @@ def decked(f, st, rows, seed=0, hw=.0325, hh=.045, lit=.84):
     return g
 
 
-def girder(b, st, pts, w, z, bay=.2, rr=.024, col=None):
-    """A light truss w wide along any line of points; z may be a list, one height for each point."""
+def girder(b, st, pts, w, z, bay=.2, rr=.024, col=None, on=None):
+    """A light truss w wide along any line of points; z may be a list, one height for each point.
+    on(x, y): the height of a hull that the truss runs along. z is then its height over that hull, and
+    every rod is cut into short pieces that follow it: to the shadows a rod is a wall down to the ground,
+    so a truss that stands clear of a round hull throws a band on it that no truss would."""
+    def bar(x0, y0, x1, y1, r, z, col):
+        if on is None:
+            return rod(b, x0, y0, x1, y1, r, z, col)
+        m = max(1, int(np.ceil(np.hypot(x1 - x0, y1 - y0) / .025)))
+        for j in range(m):
+            xa, ya, xb, yb = x0 + (x1 - x0) * j / m, y0 + (y1 - y0) * j / m, x0 + (x1 - x0) * (j + 1) / m, y0 + (y1 - y0) * (j + 1) / m
+            rod(b, xa, ya, xb, yb, r, z + max(on(xa, ya), on(xb, yb)), col)
     p = np.array(pts, float)
     zs = np.broadcast_to(np.asarray(z, float), (len(p),))
     L = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
@@ -305,14 +323,15 @@ def girder(b, st, pts, w, z, bay=.2, rr=.024, col=None):
     m = np.hypot(dx, dy)
     nx, ny = -dy / m * w / 2, dx / m * w / 2
     col = st.white if col is None else col
+    under = (.02, .04) if on is None else (.012, .022)             # the struts and the diagonals lie under the rails
     for i in range(n + 1):
-        rod(b, x[i] - nx[i], y[i] - ny[i], x[i] + nx[i], y[i] + ny[i], rr * .6, h[i] - .02, st.grey)
+        bar(x[i] - nx[i], y[i] - ny[i], x[i] + nx[i], y[i] + ny[i], rr * .6, h[i] - under[0], st.grey)
         if i == n:
             break
         s = 1 if i % 2 else -1
-        rod(b, x[i] + s * nx[i], y[i] + s * ny[i], x[i + 1] - s * nx[i + 1], y[i + 1] - s * ny[i + 1], rr * .55, h[i] - .04, st.mid)
+        bar(x[i] + s * nx[i], y[i] + s * ny[i], x[i + 1] - s * nx[i + 1], y[i + 1] - s * ny[i + 1], rr * .55, h[i] - under[1], st.mid)
         for s in (-1, 1):
-            rod(b, x[i] + s * nx[i], y[i] + s * ny[i], x[i + 1] + s * nx[i + 1], y[i + 1] + s * ny[i + 1], rr, h[i], col)
+            bar(x[i] + s * nx[i], y[i] + s * ny[i], x[i + 1] + s * nx[i + 1], y[i + 1] + s * ny[i + 1], rr, h[i], col)
 
 
 def arm(b, st, pts, z, s=.42):
@@ -430,8 +449,8 @@ def rock(b, cx, cy, r, seed):
     ground(v, q < 1, z.astype(F), alb.astype(F))
 
 
-def lattice(b, st, x0, y0, x1, y1, w, z=.10, col=None, bay=.42):
-    """A girder of two rails, struts and diagonals, w wide, along x or y."""
+def lattice(b, st, x0, y0, x1, y1, w, z=.10, col=None, bay=.42, s=1.):
+    """A girder of two rails, struts and diagonals, w wide, along x or y; its rods are s times as thick."""
     col = st.white if col is None else col
     along = x1 - x0 > y1 - y0
     L = max(x1 - x0, y1 - y0)
@@ -440,10 +459,10 @@ def lattice(b, st, x0, y0, x1, y1, w, z=.10, col=None, bay=.42):
     for i in range(n):
         t0, t1 = i * L / n, (i + 1) * L / n
         d0, d1 = (-w / 2, w / 2) if i % 2 else (w / 2, -w / 2)
-        rod(b, *P(t0, d0), *P(t1, d1), .022, z - .05, st.grey)
-        rod(b, *P(t0, -w / 2), *P(t0, w / 2), .026, z - .02, st.mid)
+        rod(b, *P(t0, d0), *P(t1, d1), .022 * s, z - .05 * s, st.grey)
+        rod(b, *P(t0, -w / 2), *P(t0, w / 2), .026 * s, z - .02 * s, st.mid)
     for d in (-w / 2, w / 2):
-        rod(b, *P(0, d), *P(L, d), .045, z, col)
+        rod(b, *P(0, d), *P(L, d), .045 * s, z, col)
 
 
 def crane(b, st, pts, z=.40):
@@ -646,7 +665,7 @@ def hospital(st):
     for i, (x, y, r, c, rim) in enumerate(domes[1:]):
         step(*built[i + 1])
         n = (11, 9, 9, 9)[i]
-        up = (0, 0, 0, .55)[i]
+        up = (-.27, 0, 0, .55)[i]                                  # the first lies deep: its decks are lower, clear of the rock over it
         wins = [(y + up + dy, v, .038, .052) for dy in (.17, .44) for v in np.linspace(-.42, .42, n)] if n else []
         ball(b, x, y, r, plates(st, st.white, r, su=(y - .55 * r, y + .5 * r), nv=8, seed=24 + i, wins=wins,
                                 bands=[(y + up - .05, y + up + .03, st.cargo)] if n else [],
@@ -671,62 +690,15 @@ def hospital(st):
 
 
 def drydock(st):
-    """The yard: a bowed cradle of five ribs between two long girders, and in it a great ship, plated
-    ahead and bare frames behind."""
+    """The yard: a bowed cradle of five ribs between two long girders, and in it a ship that the game says a
+    Dry Dock builds: a Jupiter Explorer, three quarters built."""
     b = canvas()
-    X, Y = b.X, b.Y
     c, top, bot = 5.85, 9.15, 2.55
-    prof = [(1.50 + 2.9 * (1 - np.cos(t)), 1.02 * np.sin(t) ** .92) for t in np.linspace(.03, np.pi / 2, 28)] \
-        + [(8.0 + 1.7 * t, 1.02 - .27 * t * t) for t in np.linspace(0, 1, 10)]
-    at = lambda x: float(np.interp(x, *zip(*prof)))
-    step(4)
-    # inside the unplated hull: dark, with decks, a spine of tanks and work lamps
-    v = win(b, 5.0, 9.7, c - 1.05, c + 1.05)
-    rr = np.interp(v.X, *zip(*prof))
-    deck = np.abs((v.Y - c) / .24 - np.round((v.Y - c) / .24)) < .10
-    a = np.where(deck[..., None], st.slate, np.array([.018, .024, .040], F))
-    spots = (R.hash2(np.floor(v.X * 9), np.floor((v.Y - c) / .24 + .5), 160) > .72) & (np.abs(v.X * 9 - np.floor(v.X * 9) - .5) < .14) \
-        & (np.abs((v.Y - c) / .24 - np.floor((v.Y - c) / .24) - .70) < .10)
-    v.put((np.abs(v.Y - c) < rr * .95) & (v.X > 5.0), np.full_like(v.X, -.55), (0 * v.X, 0 * v.X, np.ones_like(v.X)), a, 0., .2,
-          np.where(spots[..., None], st.window * .9 * st.glow, 0).astype(F))
-    for i, x in enumerate(np.arange(5.3, 9.3, .68)):
-        rev(b, 'x', can(x, x + .60, .30, .12), c, plates(st, st.white if i % 2 else st.mid, .30, su=(x + .3,), nv=4, seed=161 + i, pitch=.12,
-                                                         bands=[(x + .26, x + .31, st.amber if i % 3 else st.resource)]), -.30)
-    # frames and stringers
-    for x in np.arange(5.05, 9.72, .29):
-        rev(b, 'x', [(x - .020, at(x) - .02), (x + .020, at(x) - .02)], c, plain(st.grey, .2, .5))
-    v = win(b, 5.0, 9.72, c - 1.05, c + 1.05)
-    d = (v.Y - c) / np.maximum(np.interp(v.X, *zip(*prof)) - .04, .01)
-    th = np.arcsin(np.clip(d, -1, 1)) / (np.pi / 2) * 7
-    rq = np.interp(v.X, *zip(*prof)) - .05
-    v.put((np.abs(d) < 1) & (np.abs(th - np.round(th)) * rq * np.pi / 14 < .014), rq * np.sqrt(np.maximum(1 - d * d, 0)),
-          (0 * d, d, np.sqrt(np.maximum(1 - d * d, 0)) + .01), st.mid, .2, .5)
-    # the shell: whole ahead, plates missing towards the stern
-    t = canvas()
-    rows = [('long', p, 2.35, 7.2, .062) for p in (.20, .28, -.24, -.32, -.40)] + [('long', .52, 3.0, 6.2, .062)]
-    rev(t, 'x', prof, c, decked(plates(st, st.white, 1.02, su=(2.4, 3.3, 4.4, 5.5, 6.6), nv=7, seed=170, pitch=.13,
-                                       bands=[(3.42, 3.50, st.cargo)], patches=[(3.55, 4.4, -1, 1, st.mid), (4.4, 7.6, -.07, .09, rgb('4f74ad'))]), st, rows, 171, .017, .024))
-    v, w = win(b, 1.4, 7.9, c - 1.1, c + 1.1), win(t, 1.4, 7.9, c - 1.1, c + 1.1)
-    d = np.arcsin(np.clip((v.Y - c) / np.interp(v.X, *zip(*prof)), -1, 1)) / (np.pi / 2)
-    i, j = np.floor((v.X - 5.05) / .29), np.floor((d + 1) * 7)
-    gone = (i >= 0) & (R.hash2(i, j, 172) < .10 + i * .115)
-    m = (w.z > R.EMPTY + 1) & ~gone & (w.z > v.z)
-    for ch in Buf.CH:
-        getattr(v, ch)[m] = getattr(w, ch)[m]
-    for x, y in ((2.75, .40), (3.95, -.52), (4.75, .58)):         # locks and domes on the finished part
-        z = np.sqrt(at(x) ** 2 - y * y)
-        disc(b, x, c + y, .085, z + .02, st.slate, bev=.02)
-        lamp(b, st, x, c + y, z + .04, .035)
-    # the stern: thrust frame, two engines in place, the third on its way in
-    rev(b, 'x', [(9.62, .78), (9.80, .74)], c, plain(st.slate))
-    def engine(x, y, z):
-        rev(b, 'x', [(x, .10), (x + .14, .15), (x + .22, .08), (x + .62, .25)], y, plain(st.dark * 2.6, .35, .6), z)
-        for q in (.34, .46, .60):
-            k = .08 + (q - .22) / .40 * .17
-            rev(b, 'x', [(x + q, k + .014), (x + q + .025, k + .020)], y, plain(st.grey), z)
-    engine(9.80, c + .42, .1)
-    engine(9.80, c - .42, .1)
-    engine(10.32, c + .02, .5)
+    # The ship is the Explorer's own picture at three quarters, without its cradle, and about as long in metres:
+    # a cell is some 13.5 m here and 10 m there.
+    ship, ox = .80, 1.224
+    if step(4):
+        at_stage(3, lambda: explorer_ship(b, st, c, ship, ox))
     # the long girders, with a tube for the crews inside them
     for s, y in ((1, top), (-1, bot)):
         step(1 if s < 0 else 2)
@@ -761,20 +733,16 @@ def drydock(st):
         lift(b, x0 - .1, x0 + 2.4, 9.85, 11.1, .42, lambda q: array(q, st, x0, 9.98, 8, 3, 16, 20))
         rod(b, 6.0 + s * .3, 10.49, 6.0 + s * 2.95, 10.49, .030, .50, st.foil)
     step(4)
-    # hull rings and plates wait their turn, held off the girders
-    def section(x, y, r0, a0, a1, z=.1):
-        v = win(b, x - r0 - .1, x + r0 + .1, y - r0 - .1, y + r0 + .1)
-        dx, dy = v.X - x, v.Y - y
-        q, t = np.hypot(dx, dy), np.degrees(np.arctan2(dy, dx)) % 360
-        inside = (t > a0) & (t < a1)
-        v.put(inside & (np.abs(q - r0) < .035), np.full_like(q, z + .04), (dx / r0 * (q - r0) * 20, dy / r0 * (q - r0) * 20, np.ones_like(q)), st.white)
-        v.put(inside & (np.abs(q - r0 + .14) < .022), np.full_like(q, z), (0 * q, 0 * q, np.ones_like(q)), st.grey)
-        k = np.abs(t / 9 - np.round(t / 9)) * 9 * np.pi / 180 * q
-        v.put(inside & (q < r0) & (q > r0 - .14) & (k < .010), np.full_like(q, z - .01), (0 * q, 0 * q, np.ones_like(q)), st.mid)
-    section(4.85, 7.15, .92, 28, 152)
-    section(4.85, 6.90, .92, 28, 152, .0)
-    section(7.35, 4.50, .90, 205, 335)
-    section(9.75, 7.05, .74, 20, 160)
+    # what waits its turn, held off the girders: the radiators of the spine's last two stages, three on a rack
+    # and one in a crane, on its way in; and curved plates for the head
+    def radiator(x, y, z, seed):
+        xb, yb = x + 1.1275 * ship, y + .24 * ship
+        box(b, x, xb, y, yb, z, M.tiles(win(b, x, xb, y, yb), rgb('3f74bd'), .12 * ship, .70, seed), bev=.02 * ship, metal=.15)
+    for x in (3.92, 4.46):
+        rod(b, x, 7.40, x, top - .25, .022, .22, st.grey)
+    for i in range(3):
+        radiator(3.76, 7.45 + .27 * i, .30, 220 + i)
+    radiator(ox + ship * 7.3325, 4.76, .40, 223)                   # under the place it goes to
     for i in range(3):                                             # curved plates, seen on the slant
         rev(b, 'x', can(2.05 + .36 * i, 2.36 + .36 * i, .40, .02), 8.05, plates(st, rgb('b4bdcb'), .40, nv=6, seed=200 + i, pitch=.10), -.1)
     step(1)
@@ -785,7 +753,7 @@ def drydock(st):
         rod(b, 5.15, 3.18 + s * .09, 5.30, 3.18 + s * .09, .05, .25, st.dark * 2.6)
     for i in range(6):
         rev(b, 'y', can(2.92, 3.30, .085, .04), 9.05 + .20 * i, plain([st.foil, st.white, st.tube][i % 3], .2, .5), .25)
-    # the ribs bow round the ship
+    # the ribs bow round the far side of the ship: on the near side they would hide a ship as thin as this one, and shade it
     for k, x in enumerate((1.05, 3.45, 6.0, 8.55, 10.95)):
         bow = (k - 2) * .30
         first = (3, 2, 1, 2, 3)[k]
@@ -793,22 +761,24 @@ def drydock(st):
         reach = .15 if STAGE == first < 3 else 1                  # it goes up from the lower girder
         q = np.linspace(-1, reach, 15 if reach == 1 else 9)
         pts = [(x + bow * (1 - t * t), (top + bot) / 2 + t * (top - bot) / 2) for t in q]
-        girder(b, st, pts, .24, [.46 + .82 * np.sqrt(1 - t * t) for t in q], .20, .024)
+        girder(b, st, pts, .24, [.46 - .82 * np.sqrt(1 - t * t) for t in q], .20, .024)
         for y in (top, bot)[reach < 1:]:
             ball(b, x, y, .27, plates(st, st.white, .27, su=(x - .1, x + .1), nv=5, seed=210 + k, pitch=.10), .42)    # a joint: no windows
         for t in (-.62, -.34, .34, .62)[:4 if reach == 1 else 2]:  # floodlights that face the hull
-            lamp(b, st, x + bow * (1 - t * t), (top + bot) / 2 + t * (top - bot) / 2, .60 + .82 * np.sqrt(1 - t * t), .034)
+            lamp(b, st, x + bow * (1 - t * t), (top + bot) / 2 + t * (top - bot) / 2, .60 - .82 * np.sqrt(1 - t * t), .034)
     # cranes at work, some with a welder's spark
     blue = np.array([.55, .80, 1.5], F)
-    for pts, spark in ((((2.35, 8.92), (2.80, 8.20), (2.50, 7.30), (2.95, 6.72)), 0), (((5.30, 8.90), (5.85, 8.25), (5.45, 7.55), (5.70, 6.80)), 1),
-                       (((7.40, 8.90), (6.95, 8.10), (7.45, 7.40), (7.20, 6.72)), 1), (((9.35, 8.90), (8.85, 8.15), (9.20, 7.45), (8.95, 6.70)), 0),
-                       (((2.80, 2.80), (2.35, 3.55), (2.85, 4.20), (2.65, 5.10)), 0), (((6.45, 2.80), (6.95, 3.45), (6.45, 4.15), (6.75, 4.85)), 1),
-                       (((8.00, 2.80), (8.50, 3.50), (8.05, 4.20), (8.35, 4.92)), 1), (((10.30, 2.80), (9.80, 3.60), (10.55, 4.45), (10.42, 5.70)), 0)):
+    # from above they reach the engines' radiator, a radiator of the spine, the spine and the head; from below the
+    # engines' radiator, the spine, the radiator on its way in and the head's plating
+    for pts, spark in ((((2.35, 8.92), (2.80, 8.20), (2.45, 7.40), (2.75, 6.76)), 0), (((5.30, 8.90), (4.85, 8.20), (5.05, 7.40), (4.50, 6.46)), 1),
+                       (((7.40, 8.90), (7.90, 8.15), (7.50, 7.30), (7.30, 6.14)), 1), (((9.35, 8.90), (9.75, 8.10), (9.35, 7.35), (9.55, 6.67)), 0),
+                       (((2.80, 2.80), (2.35, 3.55), (2.95, 4.25), (2.70, 4.95)), 0), (((6.45, 2.80), (6.95, 3.45), (6.45, 4.25), (6.60, 5.56)), 1),
+                       (((8.00, 2.80), (8.50, 3.50), (8.00, 4.20), (7.55, 4.86)), 0), (((10.30, 2.80), (9.80, 3.60), (10.35, 4.40), (9.95, 5.45)), 1)):
         step(3 if pts[0][1] > 5 else 2)
-        spark = spark and STAGE == 4
-        arm(b, st, pts, .95 if spark or pts[0][1] > 5 else .85)
-        if spark:
-            disc(b, *pts[-1], .030, 1.12, blue * .3, em=blue * 1.6 * bool(st.glow), bev=.004)
+        z = .80 if pts[0][0] > 10 else .52                         # just over the girders and what it works on, the last one over the head: an arm is a wall to the shadows
+        arm(b, st, pts, z)
+        if spark and STAGE == 4:
+            disc(b, *pts[-1], .030, z + .17, blue * .3, em=blue * 1.6 * bool(st.glow), bev=.004)
     step(1, until=4)
     stores(b, st, 7.0, 2.95, .3, 7, 3, 3)
     stores(b, st, 1.6, 2.95, .3, 5, 2, 4)
@@ -1081,10 +1051,10 @@ def depot(st):
     box(b, 7.70, 8.80, .72, 3.18, G + .40, M.tiles(win(b, 7.70, 8.80, .72, 3.18), st.mid, .3, .7, 79), bev=.05)
     step(3)
     box(b, 7.70, 8.80, 2.86, 2.98, G + .41, st.cargo, bev=.01)
-    for y in (1.15, 1.85):
-        disc(b, 8.25, y, .28, G + .46, st.slate, bev=.04)
-        for t in np.arange(3) * np.pi / 3:
-            rod(b, 8.25 - .2 * np.cos(t), y - .2 * np.sin(t), 8.25 + .2 * np.cos(t), y + .2 * np.sin(t), .025, G + .47, st.grey)
+    box(b, 7.90, 8.60, .92, 2.16, G + .43, st.dark, bev=.03)       # a radiator on the roof: with no air a fan cools nothing
+    for k in range(10):
+        y = 1.045 + .11 * k
+        box(b, 7.95, 8.55, y - .034, y + .034, G + .455, rgb('4f7fb8'), bev=.008, metal=.2, gloss=.6)
     lamps(b, st, 7.95, 8.55, 2.45, 2.56, G + .42, 4)
     solar_field(b, st, 9.72, .62, 3, by_stage(0, 0, 2, 3))
     # the crew: one dome, a garden and the lock on the road
@@ -1573,16 +1543,19 @@ def materials(st):
         step(4 - (i == 2))
         for y in np.arange(7.15, 10.3, .52):
             rev(b, 'y', [(y, .575), (y + .035, .575)], x, plain(st.grey))
-        for k in (-.035, .035):                                    # a ladder up each
-            rod(b, x + .22 + k, 6.6, x + .22 + k, 10.35, .008, np.sqrt(.56 ** 2 - .05) + .03, st.slate)
+        for k in (.185, .255):                                     # a ladder up each, flat on the wall: a rod that stands off it shades the tank
+            rod(b, x + k, 6.85, x + k, 10.15, .008, np.sqrt(.56 ** 2 - k * k) - .003, st.slate)
         rev(b, 'y', [(5.85, .13), (6.55, .20)], x, plain(st.slate))
         rev(b, 'y', [(10.45, .08), (10.85, .08)], x, plain(st.slate))
         lamp(b, st, x, 10.52, .30, .028)
     step(2)
+    # the walkways keep close to the tanks all the way round: one that stood clear of their sides threw a dark
+    # band on each tank, with an arch cut out of it where the tank came up to the girder
+    wall = lambda x, y: max(np.sqrt(max(.56 ** 2 - (x - c) ** 2, 0)) for c in (2.45, 3.85, 5.25))
     for y in (7.62, 9.02):
-        girder(b, st, [(1.75, y), (6.35, y)], .13, .62, .13, .014)
+        girder(b, st, [(1.75, y), (6.35, y)], .13, .045, .13, .014, on=wall)
         for x in (1.78, 3.15, 4.55, 5.95):
-            lamp(b, st, x, y, .66, .024)
+            lamp(b, st, x, y, wall(x, y) + .09, .024)
     step(4)
     for o, col in ((0, st.foil), (.10, st.white)):
         rod(b, 2.45, 10.85 + o, 6.60 + o, 10.85 + o, .032, .03, col)
@@ -1702,9 +1675,11 @@ def fabrication(st):
         b.z[(b.Y < low) & (np.hypot(b.X - cx, b.Y - cy) < r + .02)] = R.EMPTY
         step(1, 3)
         rev(b, 'y', can(1.7, 8.9, .62, .15), cx, plates(st, st.white, .62, su=np.arange(2.4, 8.8, .8), nv=8, seed=906), -3.)
-        for y in (2.2, 3.4, 4.6):
-            disc_ = [(cx + 1.5 * np.cos(t), y + .28 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 33)]
-            girder(b, st, disc_, .10, -2.2, .16, .016)
+        core = lambda x, y: -3. + np.sqrt(max(.62 ** 2 - (x - cx) ** 2, 0))
+        for y in (2.2, 3.4, 4.6):                                  # the first frames of the decks, edge on as the hull is: each lies on the core and is braced to it
+            girder(b, st, [(cx - 1.5, y), (cx + 1.5, y)], .10, .045, .16, .016, on=core)
+            for s in (-1, 1):
+                rod(b, cx + s * 1.46, y + .04, cx + s * .63, y + .66, .016, -2.97, st.mid)
         step(1)
     top = lambda x, y: -.5 + np.sqrt(r * r - (x - cx) ** 2 - (y - cy) ** 2)
 
@@ -1738,44 +1713,28 @@ def fabrication(st):
     hot = np.array([1.0, .36, .07], F)
 
     def main_door(b):
-        """The great hangar door: curved slats that roll up, a third open, the works lit inside."""
-        x0, x1, y0, y1, f = 2.62, 5.02, 6.84, 8.66, .10
-        X, Y = b.X, b.Y
-        box(b, x0 - f, x1 + f, y0 - f, y1 + f, .07, st.white, bev=.035)
-        cut = (X > x0) & (X < x1) & (Y > y0) & (Y < y1)
-        b.z[cut] = R.EMPTY
-        # inside: a deep hall with a ship on the stocks, lamps along the roof
-        sill = y0 + .62
-        u, t = (X - x0) / (x1 - x0), (Y - y0) / (sill - y0)
-        e = np.array([1.0, .66, .32], F) * (.10 + .42 * np.clip(t, 0, 1) ** 1.5)[..., None]
-        e[np.abs(u * 8 - np.round(u * 8)) < .07] *= .45                       # frames of the hall
-        e[np.abs(t - .80) < .035] *= .35                                       # crane rail
-        for c in (.27, .71):                                                   # cranes and their hooks
-            e[(np.abs(u - c) < .035) & (np.abs(t - .73) < .06)] *= .2
-            e[(np.abs(u - c) < .006) & (t > .52) & (t < .7)] *= .3
-        hull = ((u - .48) / .30) ** 2 + ((t - .33) / .17) ** 2 < 1
-        hull |= (np.abs(u - .24) < .055) & (np.abs(t - .33) < .20)
-        e[hull] = np.array([.42, .50, .62], F) * (.35 + .9 * np.clip((t[hull] - .15) / .4, 0, 1))[..., None]
-        e[hull & (np.abs(t - .36) < .03) & (np.abs(u * 40 - np.floor(u * 40) - .5) < .3) & (u > .3)] = np.array([.02, .03, .05], F)
-        e[t < .07] = np.array([.05, .05, .06], F)
-        b.put(cut & (Y < sill), np.full_like(X, -.16), (0 * X, 0 * X, np.ones_like(X)), np.array([.03, .03, .04], F), 0., .2, e.astype(F))
-        # the slats, blue and pale in turn, each a little proud of the one above
-        n = 7
-        h = (y1 - sill) / n
-        blue, pale = rgb('3f74bd'), rgb('aebfd8')
-        for k in range(n):
-            ya = sill + h * k
-            v = win(b.root, x0, x1, ya + .012, ya + h - .012)
-            box(b, x0, x1, ya + .012, ya + h - .012, .0, M.tiles(v, pale if k % 2 else blue, .30, .74, 150 + k), bev=.022, metal=.1, gloss=.5)
-            box(b, x0, x1, ya - .012, ya + .012, -.05, st.dark, bev=.004)
-        # the bottom edge: a striped beam; warning lamps on the frame
-        v = win(b.root, x0, x1, sill - .07, sill + .03)
-        s = ((v.X + v.Y) * 7) % 1 < .5
-        col = np.where(s[..., None], st.amber, st.dark)
-        box(b, x0, x1, sill - .07, sill + .03, .03, col, bev=.012)
-        for x in np.linspace(x0 + .02, x1 - .02, 13):
-            for y in (y0 - f / 2, y1 + f / 2):
-                disc(b, x, y, .020, .09, st.window * .5, em=st.window * st.glow, bev=.004)
+        """The great door: two leaves that slide apart round the hull, on a rail over the mouth and one under it.
+        Each leaf is one stiff piece and shuts on a seal, as a door must that keeps the air in. They stand half
+        open; between them is the bay, which has no floor, and a craft held in its arms."""
+        x0, x1, y0, y1, f, open_ = 2.62, 5.02, 7.02, 8.50, .09, .50
+        hangar(b.root, st, x0, x1, y0, y1, 0., (('arms', 1),))
+        xm, ya, yb = (x0 + x1) / 2, y0 - f - .05, y1 + f + .05
+        for y in (ya - .03, yb + .03):                             # the rails, as long as the way the leaves go
+            box(b, x0 - f - .05 - (xm - x0), x1 + f + .05 + (x1 - xm), y - .045, y + .045, .09, st.grey, bev=.02)
+        for s in (-1, 1):
+            xa, xb = sorted((xm + s * open_, xm + s * (open_ + xm - x0 + f + .03)))
+            box(b, xa, xb, ya, yb, .13, st.dark, bev=.02)          # the seal shows all round the leaf
+            v = win(b.root, xa + .03, xb - .03, ya + .03, yb - .03)
+            box(b, xa + .03, xb - .03, ya + .03, yb - .03, .14, M.tiles(v, rgb('aebfd8'), .30, .74, 150 + s), bev=.03, metal=.1, gloss=.5)
+            edge = xm + s * open_                                  # the edge that meets the other leaf: the plant's colour and two latches
+            box(b, *sorted((edge + s * .20, edge + s * .32)), ya + .03, yb - .03, .145, st.fabrication, bev=.008)
+            for x in np.linspace(edge + s * .32, edge + s * (xb - xa), 5)[1:-1]:    # stiffeners up each leaf
+                box(b, x - .028, x + .028, ya + .09, yb - .09, .16, st.white, bev=.012)
+            for y in (ya + .30, yb - .30):
+                box(b, *sorted((edge + s * .05, edge + s * .14)), y - .035, y + .035, .17, st.amber, bev=.01)
+            for x in (xa + .16, xb - .16):                         # the trucks it hangs in
+                for y in (ya - .03, yb + .03):
+                    box(b, x - .07, x + .07, y - .06, y + .06, .15, st.slate, bev=.015)
 
     def furnaces(b):
         for x0, x1, y0, y1, k in ((7.35, 9.35, 4.02, 4.40, 133), (7.20, 9.20, 3.40, 3.78, 136)):
@@ -1786,7 +1745,7 @@ def fabrication(st):
             box(b, x - .50, x + .50, y - .085, y + .085, .03, st.grey, bev=.02)
             box(b, x - .46, x + .46, y - .045, y + .045, .04, st.dark, bev=.005)
 
-    for bounds, draw in (((2.4, 5.2, 6.65, 8.88), main_door), ((7.0, 9.55, 3.2, 4.6), furnaces), ((7.6, 9.1, 7.5, 8.2), vents)):
+    for bounds, draw in (((1.15, 6.45, 6.65, 8.88), main_door), ((7.0, 9.55, 3.2, 4.6), furnaces), ((7.6, 9.1, 7.5, 8.2), vents)):
         step(3 if draw is not vents else 4)
         wrap(b, *bounds, cx, cy, r, -.5, draw)
     step(3)
@@ -1973,13 +1932,13 @@ def colony(st):
     return b
 
 
-def explorer(st):
-    """The long ship: engines, a thin spine of four stages, and the crew's quarters far ahead."""
-    b = canvas()
-    y = 6.0
+def explorer_ship(b, st, y, k=1., ox=0.):
+    """The Jupiter Explorer itself, its axis at y: engines, a thin spine of four stages, and the crew's
+    quarters far ahead. The Dry Dock builds one too, at its own scale: k times the size, ox to the right."""
+    P = lambda x: ox + k * x
     # the spine
     x0, x1 = 2.95, 8.75
-    lattice(b, st, x0, y, x1, y, .34, .20, bay=.20)
+    lattice(b, st, P(x0), y, P(x1), y, .34 * k, .20 * k, bay=.20 * k, s=k)
     L = (x1 - .25 - x0) / 4
     for i in range(4):
         a = x0 + .10 + L * i
@@ -1987,72 +1946,79 @@ def explorer(st):
         w = (L - .22) / 5
         step(2 + i // 2)
         for j in range(5):
-            h = (.30, .34, .27, .34, .30)[(j + 2 * i) % 5]
+            h = k * (.30, .34, .27, .34, .30)[(j + 2 * i) % 5]
             xa = a + .06 + w * j
-            box(b, xa + .015, xa + w - .015, y - h, y + h, .40, M.tiles(win(b, xa + .015, xa + w - .015, y - h, y + h), st.white if (i + j) % 3 else st.mid, .13, .72, 141 + i * 5 + j), bev=.05)
-            box(b, xa + .05, xa + w - .05, y - .10, y + .10, .47, st.mid, bev=.03)
+            box(b, P(xa + .015), P(xa + w - .015), y - h, y + h, .40 * k,
+                M.tiles(win(b, P(xa + .015), P(xa + w - .015), y - h, y + h), st.white if (i + j) % 3 else st.mid, .13 * k, .72, 141 + i * 5 + j), bev=.05 * k)
+            box(b, P(xa + .05), P(xa + w - .05), y - .10 * k, y + .10 * k, .47 * k, st.mid, bev=.03 * k)
         step(1)
-        rev(b, 'x', [(a - .05, .36), (a + .05, .36)], y, plain(st.amber, 0, .5), .12)
+        rev(b, 'x', [(P(a - .05), .36 * k), (P(a + .05), .36 * k)], y, plain(st.amber, 0, .5), .12 * k)
         # a radiator each side
         step(3 + i // 2)
         for s in (-1, 1):
-            ya, yb = sorted((y + s * .50, y + s * .74))
-            box(b, a + .12, a + L - .14, ya, yb, .16, M.tiles(win(b, a + .12, a + L - .14, ya, yb), rgb('3f74bd'), .12, .70, 145 + i), bev=.02, metal=.15)
+            ya, yb = sorted((y + k * s * .50, y + k * s * .74))
+            box(b, P(a + .12), P(a + L - .14), ya, yb, .16 * k, M.tiles(win(b, P(a + .12), P(a + L - .14), ya, yb), rgb('3f74bd'), .12 * k, .70, 145 + i), bev=.02 * k, metal=.15)
             for t in (.25, .75):
-                rod(b, a + L * t, y + s * .3, a + L * t, y + s * .55, .025, .20, st.white)
+                rod(b, P(a + L * t), y + k * s * .3, P(a + L * t), y + k * s * .55, .025 * k, .20 * k, st.white)
     step(3)
-    rod(b, x0, y, x1, y, .035, .50, st.foil)
+    rod(b, P(x0), y, P(x1), y, .035 * k, .50 * k, st.foil)
     # engine block, longer than it is wide, with its own radiators
     e0, e1 = 1.05, 2.95
     step(1, 3)
-    box(b, e0 + .12, e1, y - .74, y + .74, .50, M.tiles(win(b, e0 + .12, e1, y - .74, y + .74), st.white, .19, .72, 146), bev=.10)
+    box(b, P(e0 + .12), P(e1), y - .74 * k, y + .74 * k, .50 * k, M.tiles(win(b, P(e0 + .12), P(e1), y - .74 * k, y + .74 * k), st.white, .19 * k, .72, 146), bev=.10 * k)
     step(3)
-    box(b, e0 + .34, e1 - .55, y - .52, y + .52, .52, st.slate, bev=.04)
-    for k in range(9):
-        yy = y - .42 + .105 * k
-        box(b, e0 + .40, e1 - .61, yy - .030, yy + .030, .55, st.tube, bev=.012)
-    box(b, e1 - .34, e1 - .24, y - .70, y + .70, .53, st.shuttle, bev=.02)
-    rev(b, 'x', [(e1 - .05, .52), (e1 + .22, .30)], y, plain(st.slate), .1)
+    box(b, P(e0 + .34), P(e1 - .55), y - .52 * k, y + .52 * k, .52 * k, st.slate, bev=.04 * k)
+    for j in range(9):
+        yy = y + k * (-.42 + .105 * j)
+        box(b, P(e0 + .40), P(e1 - .61), yy - .030 * k, yy + .030 * k, .55 * k, st.tube, bev=.012 * k)
+    box(b, P(e1 - .34), P(e1 - .24), y - .70 * k, y + .70 * k, .53 * k, st.shuttle, bev=.02 * k)
+    rev(b, 'x', [(P(e1 - .05), .52 * k), (P(e1 + .22), .30 * k)], y, plain(st.slate), .1 * k)
     for s in (-1, 1):
-        ya, yb = sorted((y + s * .84, y + s * 1.10))
-        box(b, e0 + .30, e1 - .15, ya, yb, .20, st.white, bev=.02)
-        box(b, e0 + .35, e1 - .20, ya + .05, yb - .05, .21, rgb('3f74bd'), bev=.02, metal=.15)
-        rod(b, e0 + .6, y + s * .7, e0 + .6, y + s * .9, .04, .2, st.slate)
-        rod(b, e1 - .45, y + s * .7, e1 - .45, y + s * .9, .04, .2, st.slate)
+        ya, yb = sorted((y + k * s * .84, y + k * s * 1.10))
+        box(b, P(e0 + .30), P(e1 - .15), ya, yb, .20 * k, st.white, bev=.02 * k)
+        box(b, P(e0 + .35), P(e1 - .20), ya + .05 * k, yb - .05 * k, .21 * k, rgb('3f74bd'), bev=.02 * k, metal=.15)
+        rod(b, P(e0 + .6), y + k * s * .7, P(e0 + .6), y + k * s * .9, .04 * k, .2 * k, st.slate)
+        rod(b, P(e1 - .45), y + k * s * .7, P(e1 - .45), y + k * s * .9, .04 * k, .2 * k, st.slate)
     for s in (-.48, 0, .48):
         step(2 if s == 0 else 3)
-        rev(b, 'x', [(.18, .23), (.80, .10), (.86, .17), (1.25, .17)], y + s, plain(st.dark * 2.4, .3, .6), .05)
+        rev(b, 'x', [(P(.18), .23 * k), (P(.80), .10 * k), (P(.86), .17 * k), (P(1.25), .17 * k)], y + k * s, plain(st.grey, .5, .7), .05 * k)
         for x in (.32, .52):
             rr = .10 + (.80 - x) / .62 * .13
-            rev(b, 'x', [(x, rr + .025), (x + .04, rr + .012)], y + s, plain(st.grey), .05)
+            rev(b, 'x', [(P(x), (rr + .025) * k), (P(x + .04), (rr + .012) * k)], y + k * s, plain(st.white), .05 * k)
     # the quarters: a neck that swells into the round head, with the bridge at the front
     hx, hr = 10.72, 1.04
     q = np.linspace(-1.08, np.pi / 2, 24)
     head = [(8.62, .22), (8.80, .34), (9.60, .40), (9.76, .46)] + [(hx + hr * np.sin(t), hr * np.cos(t)) for t in q]
     step(2, 4)
-    rev(b, 'x', head, y,
-        plates(st, st.white, 1.04, su=(9.30, 9.76, 10.40, 11.0), nv=10, seed=147, bands=[(9.05, 9.15, st.cargo)],
-               patches=[(9.30, 9.76, -1, 1, st.mid)],
-               wins=[(11.27, w, .055, .075) for w in (-.38, -.19, 0, .19, .38)]
-               + [(10.22 + .13 * i, w, .035, .045) for i in range(3) for w in (-.62, .60)]))
+    rev(b, 'x', [(P(x), r * k) for x, r in head], y,
+        plates(st, st.white, 1.04 * k, su=tuple(P(x) for x in (9.30, 9.76, 10.40, 11.0)), nv=10, seed=147, bands=[(P(9.05), P(9.15), st.cargo)],
+               patches=[(P(9.30), P(9.76), -1, 1, st.mid)],
+               wins=[(P(11.27), w, .055 * k, .075 * k) for w in (-.38, -.19, 0, .19, .38)]
+               + [(P(10.22 + .13 * i), w, .035 * k, .045 * k) for i in range(3) for w in (-.62, .60)], pitch=.24 * k, rim=.03 * k))
     step(4)
-    kit(b, st, 'x', y, .40, 9.34, 9.72, -.26, .26, 148, .55)
+    kit(b, st, 'x', y, .40 * k, P(9.34), P(9.72), -.26 * k, .26 * k, 148, .55)
     # three round doors for the work pods
-    for dy in (-.34, 0, .34):
-        zz = np.sqrt(hr ** 2 - dy * dy)
-        disc(b, hx, y + dy, .145, zz + .01, st.slate, bev=.02)
-        disc(b, hx, y + dy, .115, zz + .02, st.mid, bev=.02)
-        box(b, hx - .10, hx + .10, y + dy - .012, y + dy + .012, zz + .03, st.dark, bev=.004)
+    for dy in (-.34 * k, 0, .34 * k):
+        zz = np.sqrt((hr * k) ** 2 - dy * dy)
+        disc(b, P(hx), y + dy, .145 * k, zz + .01 * k, st.slate, bev=.02 * k)
+        disc(b, P(hx), y + dy, .115 * k, zz + .02 * k, st.mid, bev=.02 * k)
+        box(b, P(hx - .10), P(hx + .10), y + dy - .012 * k, y + dy + .012 * k, zz + .03 * k, st.dark, bev=.004 * k)
     step(3)
     # the antennas that talk to Earth, amidships
     mx = x0 + .10 + 2 * L
-    box(b, mx - .13, mx + .13, y - .22, y + .22, .56, st.slate, bev=.04)
-    rod(b, mx, y, mx, y + .95, .05, .60, st.slate)
-    dish(b, st, mx, y + 1.22, .56, .70, st.white)
+    box(b, P(mx - .13), P(mx + .13), y - .22 * k, y + .22 * k, .56 * k, st.slate, bev=.04 * k)
+    rod(b, P(mx), y, P(mx), y + .95 * k, .05 * k, .60 * k, st.slate)
+    dish(b, st, P(mx), y + 1.22 * k, .56 * k, .70 * k, st.white)
     for s in (-1, 1):
-        rod(b, mx, y + .62, mx + s * .62, y + .80, .03, .60, st.white)
-        dish(b, st, mx + s * .72, y + .90, .22, .66, st.white)
-    # the cradle it is put together in
+        rod(b, P(mx), y + .62 * k, P(mx + s * .62), y + .80 * k, .03 * k, .60 * k, st.white)
+        dish(b, st, P(mx + s * .72), y + .90 * k, .22 * k, .66 * k, st.white)
+
+
+def explorer(st):
+    """The long ship, in the cradle it is put together in."""
+    b = canvas()
+    y = 6.0
+    explorer_ship(b, st, y)
     step(1, until=4)
     for s in (-1, 1):
         girder(b, st, [(.5, y + s * 1.95), (11.7, y + s * 1.95)], .26, .30, .22, .024)
