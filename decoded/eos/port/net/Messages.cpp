@@ -3,6 +3,8 @@
 #include <type_traits>
 #include <utility>
 
+#include "wire/Limits.hpp"
+
 namespace eos::net {
 
 namespace {
@@ -128,8 +130,8 @@ std::optional<Message> readMessage(MessageType type, Reader &in) {
     turn.state = in.blob(in.remaining());
     turn.ended = in.boolean();
     const std::size_t count = in.u16();
-    // A move takes at least one byte: a count above the bytes left is malformed.
-    if (count > in.remaining())
+    // A seat has at most this many moves in a quarter, and a move takes at least one byte.
+    if (count > limits::kMovesPerQuarter || count > in.remaining())
       in.fail();
     for (std::size_t i = 0; in.ok() && i < count; ++i) {
       auto move = readMove(in);
