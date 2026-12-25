@@ -544,30 +544,50 @@ No commit. A difference between the systems is a stop: report the quarter and bo
 
 ## Run state (coordinator)
 
-Updated 2026-12-25, wave 3 launched.
+Updated 2026-12-25, after wave 3. Stopped for Q2 (T5 is done, not merged).
 
 Waves: wave 1: T0, T1, merged at 71dea8e, suite Success!. Wave 2: T2, T3, T4, merged at e198086, the check `model` adapted at 2bf401f (user's answer to
-Q1: option a, those three inputs only); suite at 2bf401f: 9 of 9 port checks, Success!; balance gate equal to T0's.
-Next: wave 3 (T5, T6, T7) runs in `../p17-wt/t5` to `t7`; check, `$WORK/merge.sh <n>`, `$WORK/wave.sh wave3`, then wave 4 (T8) and `windows/build.sh`.
-
-Memory, the main session's instruction (not a user decision): `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 30, at most 2; under
-24, nothing new. The user freed RAM for wave 3 on 2026-12-25.
+Q1: option a, those three inputs only); suite at 2bf401f: 9 of 9 port checks, Success!; balance gate equal to T0's. Wave 3: T6 and T7 merged at 58e38b4,
+suite there: 9 of 9 port checks, Success!. T5 waits on its branch `p17-t5`; a trial on top of 58e38b4 merged without conflict, 9 of 9 port checks passed.
+Next: act on Q2's answer. For option a: change 3.6 in this plan as Q2 says, `$WORK/merge.sh 5`, `$WORK/wave.sh wave3b` (9 passed and Success!), then
+wave 4: `$WORK/launch.sh 8` (facts are written), then `windows/build.sh` by the coordinator (first time MSVC sees `net/`).
 
 The user (2026-12-24): go on through all waves without a pause unless their input is needed. After two merged waves the session hands over to a
 fresh coordinator; the milestone after wave 4 is information, not a stop.
+
+Memory, the main session's instruction (not a user decision): `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 30, at most 2; under
+24, nothing new. On 2026-12-25 it said 29.5 idle, so T7 started when T6 and T5 were done (26.5 then).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
 | T0 | done | - | 8 of 8; replay 13 cases, 212 pairs, 210 match, 55 known, 0 mismatch; verify 99 games PASS; checksums in `$WORK/t0-gate.txt` |
 | T1 | merged | 71dea8e | 8 of 8 on Windows, logs equal to Linux; first build 234 s, `eos-modern.exe` 34 MB; no crash guard on Windows; umlaut path compiled, not tried; one warning C4805 in `model/Rng.cpp` |
 | T2 | merged | d20c584 | rule in `queries::technologyGift`; two givers for one receiver: 3 cases with shuttles off, 4 on; PLAYTEST: tooltip and Trading text, empty Technology list after a gift, partner gets D 00 at most, "Gifts of last quarter" for giver and receiver, long lines wrap |
-| T3 | merged | 0e5c0b0 | 13 messages, 20 moves; 982 forms accepted, 9714 refused; 300000 random samples, 41462 accepted, also in ASan; `net/` not yet compiled on Windows |
+| T3 | merged | 0e5c0b0 | 13 messages, 20 moves; 982 forms accepted, 9714 refused; 300000 random samples, 41462 accepted, also in ASan |
 | T4 | merged | e198086, 2bf401f | stand-in turns 242 (shuttles off) and 252 (on), 0 failed; hostile states 600: 512 loaded and played, 88 refused; also in ASan. `standIns` does nothing without Rebalanced. It also fixed `Strategist::receive` using `research_` before it was set. `checks/RandomPlay.hpp` copies `randomCommand` of `q_same_time.cpp` |
-| T5, T6, T7 | running | - | |
+| T5 | done, Q2 open | f3cf4bd on `p17-t5` | `n_session`: 198 quarters, 18090 moves, `refusedAtSettle` 0, `differences` 0; also in ASan. 27 and not 36 quarters where a mission ends before quarter 6. For T9: the start state is in `controller_`, the restart state in `restart_`, each seat's `moves`; `replaceStart(blob)` may become the load; tokens are drawn, not yet honoured; Leave in a game makes the seat away |
+| T6 | merged | 42fc2d1 | 8 connections, 20000 frames each way; `n_socket` 0.7 s, `n_lan` 0.4 s; also in ASan. The 17th connection is closed at once, without a text. Host names in LAN answers are cut to 18 characters; UDP is IPv4 only. Not tried: the Windows half (not compiled), a broadcast to another machine, `[::1]`, a failing name lookup. PLAYTEST: a game appears on a second machine within about 2 s and goes about 6 s after the host quits; the firewall question for TCP and UDP 24642 |
+| T7 | merged | 58e38b4 | `ui_setup`: the title's button width is now that of "Network Game", the widest label. "Players" and the time left are on the tab row (no room above at 1024). The Players modal lists people only. `UI.md` not updated (for T13). PLAYTEST: nothing seen on a real display yet: Network screen, lobby form, lobby, top bar, Players, the question on leaving |
 | T8-T13 | not started | - | |
 
-Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p17-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`),
+Worktrees and scratch: `../p17-wt/t5` (kept for Q2, built in `build-t` and `build-asan`). `$WORK` = `/home/ubuntu/eos/p17-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`),
 `merge.sh <n>...`, `wave.sh <name> [gate]` (suite, and the gate against T0; run it detached, then `wait.sh $WORK/<name>-wave.txt`), `run.sh`, `ram.sh`;
-`dropcache.py /home/ubuntu/eos/{apple2tc,p17-wt,p17-work}` gives the page cache back to Windows (about 2 GB) when `ram.sh` is just under 30.
+`python3 $WORK/dropcache.py /home/ubuntu/eos/{apple2tc,p17-wt,p17-work}` gives the page cache back to Windows (about 2 GB) when `ram.sh` is just under 30.
 `runstate.py <file>` replaces this section. The suite worktree is `/home/ubuntu/eos/p17-wt/suite`, already built (`p14-wt/suite` is not used: left as it
 was). For `windows/build.sh` set `EOS_SDL3_SRC=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`. `check-disks.sh` needs bash.
+
+### Q2: May a guest's program receive one gift of another player, when the screens need it to explain why the guest's own gift did not count?
+What happened: 3.6 says a guest gets only the gift results in which its seat gives or receives. The step T5.6 (`ui_seat_view`) says every screen must show the same
+from this reduced copy as from the full state. Both cannot hold. When two players give the same receiver a technology, only the better one counts, and the Balance
+Sheet of the other giver says "Fabrication to Seat 2: did not count, another gift helped more". `queries::lastGifts` (`game/queries/Trading.cpp:92`) finds that out by reading
+the gift that did count. Without it the guest reads "did not count, it no longer helped", which is wrong. T5 committed an exception: that one gift stays in the copy
+(at most one per receiver and quarter, since a receiver gets one technology a quarter). No screen names its giver, but the data the guest's program holds does.
+Evidence: `net/SeatView.cpp` on branch `p17-t5` (the lambda `shown`); `$WORK/q2/literal-filter.log`: with 3.6 taken literally `ui_seat_view` fails with the two texts above. With the
+exception it passes: 3402 screens equal, 557 gift results of others still hidden.
+Options: a) accept the exception and add it to 3.6. Nothing else changes. Somebody who alters or inspects the program can learn who gave that gift, and its level.
+b) keep 3.6 literal and store the reason ("another gift helped more") with the gift when the quarter is settled. Nothing of other players leaves the host. A small added
+task before T8 changes `state/` (one more field in the save), `game/Quarter.cpp`, `queries::lastGifts` and their checks; about the size of T2's text part.
+c) keep 3.6 literal and show one text for both cases, "did not count": the players are told less than T2 gave them.
+Recommendation: a. Who gave that gift is the only thing exposed, only to somebody who tampers, and section 6 already accepts that a changed program can read what it is sent.
+b is right if gifts between the others shall stay secret even then; it can also be done later without changing messages or screens.
+Answer:
