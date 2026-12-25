@@ -32,6 +32,28 @@ display's refresh rate, because vsync is unavailable under WSL2/WSLg (Mesa's
 d3d12 driver). Set `EOS_FRAME_STATS=1` to print the video driver, the OpenGL
 renderer, and once a second the frame rate, draw size and OpenGL error count.
 
+## Build on Windows
+
+The port also builds with Visual Studio 2022 (the C++ workload) and the Windows
+CMake. From WSL:
+
+```sh
+windows/build.sh               # eos-modern and all checks
+windows/build.sh eos-modern    # or only the targets named
+sh checks/run-checks.sh --windows "$(wslpath -u 'C:\Users\<you>\eos-win')"
+```
+
+The script copies the port and the SDL3 sources to `%USERPROFILE%\eos-win\`
+(`EOS_WIN_DIR` names another folder), since Visual Studio builds poorly on the
+WSL file system, and builds Release x64 in its `build\` folder. It takes the
+SDL3 sources from `EOS_SDL3_SRC`, else from a Linux build of the port
+(`build*/_deps/sdl3-src`), else CMake fetches them. It does not start with less
+than 20 GB of free RAM. The application is `build\Release\eos-modern.exe`, a
+window program without a console; it needs no other file of the folder (the
+pictures are resources inside it).
+
+`run-checks.sh --windows <dir> [name ...]` runs the built checks from WSL.
+
 ### OpenGL under WSL2/WSLg
 
 Under WSL the only hardware OpenGL is Mesa's d3d12 driver, which forwards to

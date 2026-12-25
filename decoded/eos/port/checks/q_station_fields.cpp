@@ -215,7 +215,7 @@ constexpr const char *kHeader =
 
 int main(int argc, char **argv) {
   std::string path = __FILE__;
-  path = path.substr(0, path.find_last_of('/') + 1) + "vectors/station-fields.tsv";
+  path = path.substr(0, path.find_last_of("/\\") + 1) + "vectors/station-fields.tsv";
   const auto controller = script();
   std::vector<std::string> lines{kHeader};
   for (const auto &station : controller.game().state().stations)

@@ -1,16 +1,32 @@
 #!/bin/sh
 # Runs the EOS port checks.
 # Usage: run-checks.sh <build-dir> [name ...]
+#        run-checks.sh --windows <dir> [name ...]
+# With --windows, <dir> is the folder windows/build.sh filled, and the .exe files
+# of <dir>\build\checks\Release run from WSL.
 # With no name, runs every check. Output of each check goes to
 # <build-dir>/eos-check-logs/<name>.log. Exit status 1 if any check failed.
 
+windows=0
+if [ "${1-}" = --windows ]; then
+  windows=1
+  shift
+fi
+
 if [ $# -lt 1 ]; then
-  echo "usage: $0 <build-dir> [name ...]" >&2
+  echo "usage: $0 [--windows] <build-dir> [name ...]" >&2
   exit 2
 fi
 
 build=$1
 shift
+
+# A Windows path (C:\...) is accepted too.
+if [ "$windows" -eq 1 ]; then
+  case $build in
+    ?:*) build=$(wslpath -u "$build") ;;
+  esac
+fi
 
 case $build in
   /*) ;;
@@ -34,20 +50,30 @@ else
   P=$build
 fi
 B=$P/checks
+x=
+vectors=$port/checks/vectors
+if [ "$windows" -eq 1 ]; then
+  win=$build
+  build=$win/build
+  B=$build/checks/Release
+  x=.exe
+  # The copy that was built (windows/build.sh), as a path Windows programs open.
+  vectors=$(wslpath -w "$win/port/checks/vectors") || exit 2
+fi
 logdir=$build/eos-check-logs
 mkdir -p "$logdir" || exit 2
 
 run_check() {
   name=$1
   case $name in
-    data) "$B/eos-data-check" ;;
-    model) "$B/eos-model-check" ;;
-    rules) "$B/eos-rules-check" --vectors "$port/checks/vectors" --filter finance-construction-activities-settlement-opponents-events-scoring ;;
-    flow) "$B/eos-flow-check" ;;
-    playable-rules) "$B/eos-playable-rules-check" ;;
-    replay) "$B/eos-settle-replay" --vectors "$port/checks/vectors" ;;
-    queries) run_group "$B"/eos-q_* ;;
-    ui) run_group "$B"/eos-ui_* ;;
+    data) "$B/eos-data-check$x" ;;
+    model) "$B/eos-model-check$x" ;;
+    rules) "$B/eos-rules-check$x" --vectors "$vectors" --filter finance-construction-activities-settlement-opponents-events-scoring ;;
+    flow) "$B/eos-flow-check$x" ;;
+    playable-rules) "$B/eos-playable-rules-check$x" ;;
+    replay) "$B/eos-settle-replay$x" --vectors "$vectors" ;;
+    queries) run_group "$B"/eos-q_*$x ;;
+    ui) run_group "$B"/eos-ui_*$x ;;
     *) echo "unknown check: $name" >&2; return 2 ;;
   esac
 }

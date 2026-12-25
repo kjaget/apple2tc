@@ -10,6 +10,36 @@ endif()
 # The SDL3 application (T16). Everything else builds without SDL.
 option(EOS_BUILD_APP "Build the SDL3 application" ON)
 
+# The native SDL3 + Dear ImGui application (T16). SDL3 release-3.4.22 comes from
+# the system when version 3.4 or newer is installed, else from a pinned tarball
+# built static.
+if(EOS_BUILD_APP)
+  find_package(SDL3 3.4 CONFIG QUIET)
+  if(SDL3_FOUND)
+    set(EOS_SDL3_TARGET SDL3::SDL3)
+  else()
+    include(FetchContent)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+    set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
+    set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(SDL3
+      URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+      URL_HASH SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427)
+    FetchContent_MakeAvailable(SDL3)
+    set(EOS_SDL3_TARGET SDL3::SDL3)
+  endif()
+endif()
+
+# MSVC, for this port's targets only: the block comes after SDL3, so SDL is built
+# with its own settings.
+if(MSVC)
+  add_compile_options(/utf-8 /permissive- /EHsc /bigobj)
+  add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+
 # Dear ImGui core only; backends are used by the application.
 add_library(eos-imgui STATIC
   external/imgui/imgui.cpp
@@ -72,28 +102,7 @@ file(GLOB EOS_FRONTEND_SOURCES CONFIGURE_DEPENDS
 add_library(eos-frontend STATIC ${EOS_FRONTEND_SOURCES})
 target_link_libraries(eos-frontend PUBLIC eos-imgui eos-port-core)
 
-# The native SDL3 + Dear ImGui application (T16). SDL3 release-3.4.22 comes from
-# the system when version 3.4 or newer is installed, else from a pinned tarball
-# built static.
 if(EOS_BUILD_APP)
-  find_package(SDL3 3.4 CONFIG QUIET)
-  if(SDL3_FOUND)
-    set(EOS_SDL3_TARGET SDL3::SDL3)
-  else()
-    include(FetchContent)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_TESTS OFF CACHE BOOL "" FORCE)
-    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
-    set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
-    set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
-    FetchContent_Declare(SDL3
-      URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
-      URL_HASH SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427)
-    FetchContent_MakeAvailable(SDL3)
-    set(EOS_SDL3_TARGET SDL3::SDL3)
-  endif()
-
   find_package(OpenGL REQUIRED)
 
   # Dear ImGui platform and renderer backends (OpenGL 3.3 core).
@@ -105,32 +114,48 @@ if(EOS_BUILD_APP)
   target_link_libraries(eos-imgui-backends PUBLIC eos-imgui ${EOS_SDL3_TARGET}
     ${CMAKE_DL_LIBS})
 
-  # The module and station pictures, embedded in the program.
+  # The module and station pictures, embedded in the program: as RCDATA resources
+  # with MSVC (the compiler is slow on arrays this large), else as C++ arrays.
   set(EOS_ART_DIR ${CMAKE_CURRENT_SOURCE_DIR}/frontend/art)
-  set(EOS_ART_CPP)
+  set(EOS_ART_SOURCES)
+  set(EOS_ART_PNGS)
+  set(EOS_ART_RC "#pragma code_page(65001)\n")
   foreach(art module_art:kModuleArtPng station_art_25:kStationArt25Png
       station_art_50:kStationArt50Png station_art_75:kStationArt75Png
       station_art_100:kStationArt100Png)
     string(REPLACE ":" ";" art ${art})
     list(GET art 0 file)
     list(GET art 1 name)
-    set(cpp ${CMAKE_CURRENT_BINARY_DIR}/${file}.cpp)
-    add_custom_command(OUTPUT ${cpp}
-      COMMAND ${CMAKE_COMMAND} -DIN=${EOS_ART_DIR}/${file}.png -DOUT=${cpp} -DNAME=${name}
-        -P ${EOS_ART_DIR}/embed.cmake
-      DEPENDS ${EOS_ART_DIR}/${file}.png ${EOS_ART_DIR}/embed.cmake
-      VERBATIM)
-    list(APPEND EOS_ART_CPP ${cpp})
+    if(MSVC)
+      string(APPEND EOS_ART_RC "${name} RCDATA \"${EOS_ART_DIR}/${file}.png\"\n")
+      list(APPEND EOS_ART_PNGS ${EOS_ART_DIR}/${file}.png)
+    else()
+      set(cpp ${CMAKE_CURRENT_BINARY_DIR}/${file}.cpp)
+      add_custom_command(OUTPUT ${cpp}
+        COMMAND ${CMAKE_COMMAND} -DIN=${EOS_ART_DIR}/${file}.png -DOUT=${cpp} -DNAME=${name}
+          -P ${EOS_ART_DIR}/embed.cmake
+        DEPENDS ${EOS_ART_DIR}/${file}.png ${EOS_ART_DIR}/embed.cmake
+        VERBATIM)
+      list(APPEND EOS_ART_SOURCES ${cpp})
+    endif()
   endforeach()
+  if(MSVC)
+    set(rc ${CMAKE_CURRENT_BINARY_DIR}/art.rc)
+    file(CONFIGURE OUTPUT ${rc} CONTENT "${EOS_ART_RC}" @ONLY)
+    set_source_files_properties(${rc} PROPERTIES OBJECT_DEPENDS "${EOS_ART_PNGS}")
+    set(EOS_ART_SOURCES ${rc})
+  endif()
 
   add_executable(eos-modern
-    ${EOS_ART_CPP}
+    ${EOS_ART_SOURCES}
     frontend/host/ArtTexture.cpp
     frontend/host/Main.cpp
     frontend/host/FileDialogs.cpp
     frontend/host/GlDevice.cpp)
   target_link_libraries(eos-modern PRIVATE eos-frontend eos-imgui-backends eos-port-core
     ${EOS_SDL3_TARGET} OpenGL::GL)
+  # A window program on Windows (no console); no effect elsewhere.
+  set_target_properties(eos-modern PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 
 add_subdirectory(checks)

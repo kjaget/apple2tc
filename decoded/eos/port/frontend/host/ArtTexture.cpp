@@ -3,12 +3,17 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 
+#ifdef _MSC_VER
+#include <windows.h>
+#endif
+
 #include <cstddef>
 #include <cstdio>
 
 #include "../art/ModuleArt.hpp"
 #include "../art/StationArt.hpp"
 
+#ifndef _MSC_VER
 // module_art.png and station_art_25.png to _100.png, written by embed.cmake.
 extern const unsigned char kModuleArtPng[];
 extern const std::size_t kModuleArtPngSize;
@@ -20,14 +25,57 @@ extern const unsigned char kStationArt75Png[];
 extern const std::size_t kStationArt75PngSize;
 extern const unsigned char kStationArt100Png[];
 extern const std::size_t kStationArt100PngSize;
+#endif
 
 namespace eos::frontend::host {
 
 namespace {
 
+enum class Art { Module, Station25, Station50, Station75, Station100 };
+
+struct Png {
+  const unsigned char *data;
+  std::size_t size;
+};
+
+// The embedded PNG file: an RCDATA resource with MSVC (art.rc, written by
+// CMakeLists.txt), else an array written by embed.cmake. {nullptr, 0} on failure.
+Png embeddedPng(Art art) {
+#ifdef _MSC_VER
+  const char *const names[] = {
+      "kModuleArtPng",
+      "kStationArt25Png",
+      "kStationArt50Png",
+      "kStationArt75Png",
+      "kStationArt100Png"};
+  const HRSRC resource =
+      FindResourceA(nullptr, names[static_cast<int>(art)], MAKEINTRESOURCEA(10)); // RT_RCDATA
+  const HGLOBAL loaded = resource != nullptr ? LoadResource(nullptr, resource) : nullptr;
+  const void *data = loaded != nullptr ? LockResource(loaded) : nullptr;
+  if (data == nullptr)
+    return {nullptr, 0};
+  return {static_cast<const unsigned char *>(data), SizeofResource(nullptr, resource)};
+#else
+  switch (art) {
+  case Art::Module:
+    return {kModuleArtPng, kModuleArtPngSize};
+  case Art::Station25:
+    return {kStationArt25Png, kStationArt25PngSize};
+  case Art::Station50:
+    return {kStationArt50Png, kStationArt50PngSize};
+  case Art::Station75:
+    return {kStationArt75Png, kStationArt75PngSize};
+  case Art::Station100:
+    return {kStationArt100Png, kStationArt100PngSize};
+  }
+  return {nullptr, 0};
+#endif
+}
+
 // 0 on failure.
-ImTextureID loadTexture(const char *what, const unsigned char *data, std::size_t size) {
-  SDL_Surface *png = SDL_LoadPNG_IO(SDL_IOFromConstMem(data, size), true);
+ImTextureID loadTexture(const char *what, Art art) {
+  const Png file = embeddedPng(art);
+  SDL_Surface *png = SDL_LoadPNG_IO(SDL_IOFromConstMem(file.data, file.size), true);
   SDL_Surface *image = png != nullptr ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : nullptr;
   SDL_DestroySurface(png);
   if (image == nullptr) {
@@ -68,11 +116,11 @@ ImTextureID loadTexture(const char *what, const unsigned char *data, std::size_t
 } // namespace
 
 void loadArt() {
-  setModuleArtTexture(loadTexture("module", kModuleArtPng, kModuleArtPngSize));
-  setStationArtTexture(1, loadTexture("station", kStationArt25Png, kStationArt25PngSize));
-  setStationArtTexture(2, loadTexture("station", kStationArt50Png, kStationArt50PngSize));
-  setStationArtTexture(3, loadTexture("station", kStationArt75Png, kStationArt75PngSize));
-  setStationArtTexture(4, loadTexture("station", kStationArt100Png, kStationArt100PngSize));
+  setModuleArtTexture(loadTexture("module", Art::Module));
+  setStationArtTexture(1, loadTexture("station", Art::Station25));
+  setStationArtTexture(2, loadTexture("station", Art::Station50));
+  setStationArtTexture(3, loadTexture("station", Art::Station75));
+  setStationArtTexture(4, loadTexture("station", Art::Station100));
 }
 
 } // namespace eos::frontend::host

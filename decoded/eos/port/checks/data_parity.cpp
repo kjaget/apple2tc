@@ -255,7 +255,8 @@ std::vector<std::string> split_tabs(const std::string &line) {
 
 // Opens a file under the port directory, found from the path of this source.
 std::ifstream open_port_file(const std::string &from_port) {
-  const std::string here = __FILE__;
+  std::string here = __FILE__;
+  std::replace(here.begin(), here.end(), '\\', '/'); // MSVC gives backslashes
   const std::size_t slash = here.rfind("/checks/");
   if (slash == std::string::npos) {
     return std::ifstream();

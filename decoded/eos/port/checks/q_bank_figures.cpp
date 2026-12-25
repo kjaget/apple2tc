@@ -39,7 +39,7 @@ struct Case {
 
 std::vector<Case> readCases() {
   const std::string source = __FILE__;
-  const auto path = source.substr(0, source.find_last_of('/')) + "/vectors/bank-figures.tsv";
+  const auto path = source.substr(0, source.find_last_of("/\\")) + "/vectors/bank-figures.tsv";
   std::ifstream in(path);
   EOS_REQUIRE(in.good());
   std::string line;

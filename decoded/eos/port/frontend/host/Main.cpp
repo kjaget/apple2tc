@@ -6,6 +6,7 @@
 // ends the program with a message (and a recovery save) instead of a crash
 // (GlDevice.hpp).
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
 #include <SDL3/SDL_opengl.h>
 
 #include <algorithm>
@@ -32,13 +33,15 @@ namespace {
 
 namespace fe = eos::frontend;
 
+// Every path string here is UTF-8, as SDL gives them (also on Windows).
+
 bool saveTo(const eos::app::GameSession &session, fe::UiState &ui, const std::string &path) {
   const auto saved = session.save();
   if (!saved) {
     ui.status = "Save failed: the game could not be encoded";
     return false;
   }
-  std::ofstream file(path, std::ios::binary | std::ios::trunc);
+  std::ofstream file(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc);
   file.write(
       reinterpret_cast<const char *>(saved.blob.data()),
       static_cast<std::streamsize>(saved.blob.size()));
@@ -48,7 +51,7 @@ bool saveTo(const eos::app::GameSession &session, fe::UiState &ui, const std::st
 }
 
 bool loadFrom(eos::app::GameSession &session, fe::UiState &ui, const std::string &path) {
-  std::ifstream file(path, std::ios::binary);
+  std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
   if (!file) {
     ui.status = "Load failed: cannot read " + path;
     return false;
@@ -66,15 +69,15 @@ void promptForFile(fe::UiState &ui, bool saving) {
   namespace fs = std::filesystem;
   std::error_code error;
   char *dir = SDL_GetPrefPath("EOS", "eos-modern");
-  const fs::path folder = dir != nullptr ? fs::path(dir) : fs::current_path(error);
+  const fs::path folder = dir != nullptr ? fs::u8path(dir) : fs::current_path(error);
   SDL_free(dir);
   std::vector<std::string> files;
   for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
     if (it->path().extension() == ".eos")
-      files.push_back(it->path().filename().string());
+      files.push_back(it->path().filename().u8string());
   }
   std::sort(files.begin(), files.end());
-  fe::openFilePrompt(ui, saving, folder.string(), std::move(files));
+  fe::openFilePrompt(ui, saving, folder.u8string(), std::move(files));
 }
 
 // Saves or loads the file chosen in the prompt. A failure keeps the prompt open and says why.
@@ -84,7 +87,8 @@ void takePromptChoice(eos::app::GameSession &session, fe::UiState &ui) {
     return;
   const std::string name = eos::frontend::host::withEosSuffix(*prompt.chosen);
   prompt.chosen.reset();
-  const std::string path = (std::filesystem::path(prompt.folder) / name).string();
+  const std::string path =
+      (std::filesystem::u8path(prompt.folder) / std::filesystem::u8path(name)).u8string();
   if (!(prompt.saving ? saveTo(session, ui, path) : loadFrom(session, ui, path))) {
     prompt.error = ui.status;
     return;
@@ -173,7 +177,7 @@ bool enableVsync() {
 
 } // namespace
 
-int main() {
+int main(int, char **) {
   eos::frontend::host::chooseGlDriver();
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());

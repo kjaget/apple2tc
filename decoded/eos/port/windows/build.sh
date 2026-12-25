@@ -1,0 +1,73 @@
+#!/bin/sh
+# Builds the port with Visual Studio 2022, started from WSL.
+# Usage: windows/build.sh [target ...]     (no target: eos-modern and all checks)
+# Copies the port and the SDL3 sources to %USERPROFILE%\eos-win\ (EOS_WIN_DIR
+# overrides) and builds Release x64 there. EOS_SDL3_SRC names the SDL3 sources;
+# else those of a Linux build of the port (build*/_deps/sdl3-src) are taken, and
+# without them CMake fetches SDL3 itself.
+set -eu
+
+port=$(cd "$(dirname "$0")/.." && pwd)
+
+free=$(powershell.exe -NoProfile -Command \
+  '[math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)' | tr -d '\r')
+echo "host free RAM: $free GB"
+if [ "$free" -lt 20 ]; then
+  echo "build.sh: less than 20 GB free on the host, not building" >&2
+  exit 1
+fi
+
+win=${EOS_WIN_DIR:-}
+if [ -z "$win" ]; then
+  profile=$(cd /mnt/c && cmd.exe /c 'echo %USERPROFILE%' | tr -d '\r')
+  win=$profile\\eos-win
+fi
+case $win in
+  ?:*) win=$(wslpath -u "$win") ;;
+esac
+mkdir -p "$win/port"
+win=$(cd "$win" && pwd)
+
+cmake=$(command -v cmake.exe || echo "/mnt/c/Program Files/CMake/bin/cmake.exe")
+
+rsync -a --delete --exclude='/build*/' --exclude=/balance/build/ --exclude=/art/ \
+  "$port/" "$win/port/"
+
+sdl=${EOS_SDL3_SRC:-}
+if [ -z "$sdl" ]; then
+  for dir in "$port"/build*/_deps/sdl3-src; do
+    if [ -f "$dir/CMakeLists.txt" ]; then
+      sdl=$dir
+      break
+    fi
+  done
+fi
+
+if [ $# -eq 0 ]; then
+  set -- eos-modern eos-data-check eos-model-check eos-rules-check eos-flow-check \
+    eos-playable-rules-check eos-settle-replay
+  for src in "$port"/checks/q_*.cpp "$port"/checks/ui_*.cpp; do
+    name=${src##*/}
+    set -- "$@" "eos-${name%.cpp}"
+  done
+fi
+
+# Windows programs cannot use a WSL current directory.
+cd "$win"
+
+if [ -n "$sdl" ]; then
+  rsync -a --delete "$sdl/" "$win/sdl3-src/"
+  "$cmake" -S "$(wslpath -w "$win/port")" -B "$(wslpath -w "$win")\\build" \
+    -G "Visual Studio 17 2022" -A x64 \
+    "-DFETCHCONTENT_SOURCE_DIR_SDL3:PATH=$(wslpath -w "$win/sdl3-src")"
+else
+  echo "no SDL3 sources found: CMake fetches them"
+  "$cmake" -S "$(wslpath -w "$win/port")" -B "$(wslpath -w "$win")\\build" \
+    -G "Visual Studio 17 2022" -A x64
+fi
+
+start=$(date +%s)
+"$cmake" --build "$(wslpath -w "$win")\\build" --config Release --target "$@" \
+  -- /m:6 /p:CL_MPCount=1
+echo "build time: $(($(date +%s) - start)) s"
+printf 'program: %s\\build\\Release\\eos-modern.exe\n' "$(wslpath -w "$win")"
