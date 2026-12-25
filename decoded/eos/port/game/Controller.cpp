@@ -78,7 +78,7 @@ CommandCheck Controller::runOne(const Command &command) {
         } else if constexpr (std::is_same_v<T, LaunchCargoliner>) {
           return game_.launchCargoliner(value);
         } else {
-          return game_.nextQuarter();
+          return game_.nextQuarter(value);
         }
       },
       command);

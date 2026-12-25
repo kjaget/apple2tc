@@ -25,6 +25,60 @@ std::array<eos::model::Megacredits, 20> decode_money_array(
 }
 
 constexpr std::size_t kMaxDynamicRecords = 4096;
+constexpr std::size_t kStationSlots = 32; // of each player: a station's id is 32 player + slot
+
+// A flight's slots: free, a module or a further ton of it, or an outside user's (owner + $24);
+// the owners are the players, EOS (4), the outside users (5-8) or none.
+bool cargoValid(const eos::model::VehicleState &vehicle) noexcept {
+  constexpr std::uint8_t kFree = 0x64;
+  constexpr std::uint8_t kLastCargo = 0x2C;
+  constexpr std::uint8_t kLastOwner = 8;
+  return std::all_of(
+             vehicle.cargo.begin(),
+             vehicle.cargo.end(),
+             [](auto byte) { return byte == kFree || byte <= kLastCargo; }) &&
+      std::all_of(vehicle.cargo_owner.begin(), vehicle.cargo_owner.end(), [](auto owner) {
+           return owner == kFree || owner <= kLastOwner;
+         });
+}
+
+// A news item: 7 bytes (form, type, b, c, d, e, last; game/events/Events.hpp) with everything in
+// range that queries/News.cpp looks up by. The sentence of a mission-points item (types 3 and 4)
+// is a byte of the planet record, any value.
+bool newsValid(const GameState &state, const eos::model::NewsItem &item, bool first) noexcept {
+  const auto &bytes = item.opaque;
+  if (bytes.size() != 7)
+    return false;
+  const std::size_t form = bytes[0], type = bytes[1], b = bytes[2], c = bytes[3];
+  // The end of the queue, where the sentences stop: nothing else of it is read.
+  if (first ? type >= 0x20 : form == 0xFF)
+    return true;
+  if (form >= 6 || (form >= 2 && (bytes[4] >= 32 || bytes[5] >= 8)) || (form >= 4 && bytes[6] >= 8))
+    return false;
+  switch (type) {
+  case 0: // shuttle
+    return b < state.vehicle_definitions.size() && c < 15;
+  case 1: // technology
+    return b < state.technologies.size() && c < 4;
+  case 2: // sponsor: 16 player + technology
+    return (b >> 4U) < state.players.size() && c < 4;
+  case 3: // mission points: planet and location
+  case 4:
+    return (b >> 4U) < state.planets.size() && (b & 0x0FU) < state.planets[b >> 4U].sites.size();
+  case 5: // operating cost and price
+  case 6:
+    return b < state.module_definitions.size() && c < 8;
+  case 8: // markets
+    return b < state.technologies.size() && c < 5;
+  case 9: // loan
+    return b < state.players.size() && c < 4;
+  case 7: // economy and disasters: nothing queues them and they have no body
+  case 10:
+    return true;
+  default:
+    return false;
+  }
+}
 
 // The player record's bytes +$1A..+$1B7 as the disk holds them, big-endian; offsets are
 // the record offset minus $1A (kb/structs.tsv rows of `player`).
@@ -128,10 +182,12 @@ StateError validate(const GameState &state) noexcept {
     if (station.name.size() > eos::model::Station::kNameMax) {
       return StateError::kInvalidEncoding;
     }
-    if (station.owner >= state.players.size()) {
+    if (station.owner >= state.players.size() ||
+        station.id.value() / kStationSlots != station.owner) {
       return StateError::kInvalidPlayerReference;
     }
-    if (static_cast<std::size_t>(station.planet) >= state.planets.size()) {
+    if (static_cast<std::size_t>(station.planet) >= state.planets.size() ||
+        station.location >= state.planets[static_cast<std::size_t>(station.planet)].sites.size()) {
       return StateError::kInvalidPrerequisite;
     }
   }
@@ -143,7 +199,7 @@ StateError validate(const GameState &state) noexcept {
     if (vehicle.type >= state.vehicle_definitions.size()) {
       return StateError::kInvalidPrerequisite;
     }
-    if (!loadsValid(state, vehicle)) {
+    if (!cargoValid(vehicle) || !loadsValid(state, vehicle)) {
       return StateError::kInvalidEncoding;
     }
   }
@@ -166,6 +222,10 @@ StateError validate(const GameState &state) noexcept {
   for (const auto &gift : state.gift_results) {
     if (const auto error = giftError(gift); error != StateError::kNone)
       return error;
+  }
+  for (const auto &item : state.news) {
+    if (!newsValid(state, item, &item == state.news.data()))
+      return StateError::kInvalidEncoding;
   }
   for (const auto &probe : state.probes) {
     if (probe.owner.value() >= state.players.size()) {

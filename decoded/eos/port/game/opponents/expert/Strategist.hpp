@@ -42,6 +42,9 @@ struct Policy {
   bool ads{};
   bool bank{true}; // keeps spare cash in savings
   bool borrow{true}; // takes the loans the bank allows, repays them to open a station
+  // For the stations of a person, which the layout did not plan: a planned module counts only
+  // when the rules take it there (opponents::playStandIn).
+  bool checkPlaces{};
   // From quarter 2 on, with Shuttles from quarter 3 on, the share of its cash that it may use in a
   // quarter, once it has taken its savings out; the rest goes back into savings and stays there
   // until the next quarter.
@@ -243,6 +246,8 @@ public:
 
 private:
   void act(Board &board, unsigned lastQuarter, model::RandomSource &choice);
+  // Throws when a station of the player has a plan of the computer's.
+  void requireNoPlan(const state::GameState &state) const;
   // Whether a station of the goal is missing.
   [[nodiscard]] bool seeking() const;
   // Lists the stations of the goal, once per object.
@@ -265,6 +270,10 @@ private:
     std::vector<Step> cargo; // aboard, for an advanced station at `bound`
     std::optional<Place> bound; // Low Earth: kept free for cargo
   };
+  // The spare supply of the newest station; with no station that of a new one, which has none.
+  [[nodiscard]] Totals lastSpare() const {
+    return sites_.empty() ? Totals{} : sites_.back().spare;
+  }
   struct Bundle {
     std::vector<Step> steps;
     std::uint32_t price{};
@@ -287,6 +296,9 @@ private:
     double worth{}; // score points over the rest of the game
     double rank{};
   };
+
+  [[nodiscard]] bool
+  placeable(const state::GameState &state, const Site &site, const Bundle &bundle) const;
 
   // What is left of the modules that the shuttles brought.
   using Stock = std::array<std::uint16_t, kModules>;

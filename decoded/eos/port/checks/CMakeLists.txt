@@ -40,6 +40,7 @@ find_package(Threads REQUIRED)
 target_link_libraries(eos-q_computer_player PRIVATE Threads::Threads)
 target_link_libraries(eos-q_expert_player PRIVATE Threads::Threads)
 target_link_libraries(eos-q_same_time PRIVATE Threads::Threads)
+target_link_libraries(eos-q_stand_in PRIVATE Threads::Threads)
 
 # q_session and q_winner drive the front end state (frontend/UiState.cpp);
 # q_money_entry drives frontend/MoneyEntry.cpp.

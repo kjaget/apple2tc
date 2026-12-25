@@ -419,8 +419,13 @@ Means meansOf(ComputerLevel level) {
 // strategist plans it on a copy of the state, where its board notes the commands; then the game's
 // own commands play it on a copy of the game in which the player is on turn. So the game decides
 // what an Expert may do, as it does for a person. Both copies are of the game asPlayed. Throws,
-// with `state` as it was, when the plan fails or the game refuses a part of it.
-void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel level) {
+// with `state` as it was, when the plan fails or the game refuses a part of it. A stand-in builds
+// on the stations of a person (playStandIn).
+void playExpert(
+    eos::state::GameState &state,
+    std::size_t player,
+    ComputerLevel level,
+    bool standIn) {
   const auto &saved = state.play.experts[player];
   const auto last = lastQuarterFor(state);
   const auto seen = asPlayed(state);
@@ -438,6 +443,7 @@ void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel 
   policy.spend = means.spend;
   policy.cargo = means.cargo;
   policy.borrow = means.borrow;
+  policy.checkPlaces = standIn;
   expert::Strategist strategist(policy, player, shapes);
   strategist.recall(plan, memoryOf(saved));
   expert::StreamRandom none(0); // an expert policy makes no choice by chance
@@ -464,6 +470,21 @@ void playExpert(eos::state::GameState &state, std::size_t player, ComputerLevel 
 
 bool computersSeekGoal(std::size_t mission) {
   return !expert::missionGoal(mission).empty();
+}
+
+void playStandIn(eos::state::GameState &state, std::size_t player) {
+  if (player >= state.players.size())
+    return;
+  const auto type = state.players[player].type;
+  if (type != eos::model::PlayerType::kHuman &&
+      type != eos::model::PlayerType::kHumanOpenedShuttles)
+    return;
+  try {
+    playExpert(state, player, ComputerLevel::kAdvanced, true);
+  } catch (const std::exception &) {
+    auto &failed = state.play.experts[player].failed_turns;
+    failed = static_cast<std::uint16_t>(std::min(failed + 1, 0xFFFF));
+  }
 }
 
 std::uint8_t computerStatusOdds(std::uint8_t quarter) noexcept {
@@ -548,7 +569,7 @@ void playComputerLevel(
       state.players[player].type == eos::model::PlayerType::kComputer;
   if (computer && playsAsExpert(state, level)) {
     try {
-      playExpert(state, player, level);
+      playExpert(state, player, level, false);
       return;
     } catch (const std::exception &) {
       auto &failed = state.play.experts[player].failed_turns;

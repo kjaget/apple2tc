@@ -88,6 +88,13 @@ void playComputerLevel(
     ComputerLevel level,
     eos::model::RandomSource &rng);
 
+// A computer takes the turn of a person who is away, after the moves the person made: that of
+// level Advanced, by the rules of a person, so with no quarter-one bonus and no 7 % on the cash.
+// The player stays a person. A turn that fails leaves the state as it was and is counted
+// (ExpertMemory::failed_turns); it is not played at a lower level. Does nothing for a player who
+// is not a person. The caller keeps the memory while the person stays away (Game::nextQuarter).
+void playStandIn(eos::state::GameState &state, std::size_t player);
+
 // The percentage of a quarter for the status changes of the computer's stations.
 [[nodiscard]] std::uint8_t computerStatusOdds(std::uint8_t quarter) noexcept;
 

@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "../../activities/Activities.hpp"
+#include "../../commands/Common.hpp"
 #include "../../finance/LastQuarter.hpp"
 #include "../../settlement/Settlement.hpp"
 #include "../Opponents.hpp"
@@ -49,6 +50,12 @@ std::vector<std::size_t> moduleList(const std::string &text) {
     modules.push_back(id);
   }
   return modules;
+}
+
+// A station whose modules the player places: of no class yet, a Cargoliner or a modular class.
+bool isModular(const model::Station &station) {
+  return station.station_class == 0 || station.station_class == kCargolinerClass ||
+      station.station_class >= game::constants::kModularClassFlag;
 }
 
 std::size_t entry(std::size_t module) {
@@ -622,21 +629,21 @@ std::array<double, 3> supportUnits(
 } // namespace
 
 double Strategist::supportPrice(const state::GameState &state, std::size_t module) const {
-  const auto &spare = sites_.back().spare;
+  const auto spare = lastSpare();
   const auto units =
       supportUnits(state.module_definitions[module], {spare.life, spare.gym, spare.power});
   return units[0] * unitPrice_[0] + units[1] * unitPrice_[1] + units[2] * unitPrice_[2];
 }
 
 double Strategist::supportUpkeep(const state::GameState &state, std::size_t module) const {
-  const auto &spare = sites_.back().spare;
+  const auto spare = lastSpare();
   const auto units =
       supportUnits(state.module_definitions[module], {spare.life, spare.gym, spare.power});
   return units[0] * unitUpkeep_[0] + units[1] * unitUpkeep_[1] + units[2] * unitUpkeep_[2];
 }
 
 double Strategist::cellsOf(const state::GameState &state, std::size_t module) const {
-  const auto &spare = sites_.back().spare;
+  const auto spare = lastSpare();
   const auto units =
       supportUnits(state.module_definitions[module], {spare.life, spare.gym, spare.power});
   constexpr double kWithConnectors = 1.2; // two spines of 12 cells serve 120 others
@@ -648,7 +655,7 @@ double Strategist::cellsOf(const state::GameState &state, std::size_t module) co
 }
 
 double Strategist::tonsOf(const state::GameState &state, std::size_t module) const {
-  const auto &spare = sites_.back().spare;
+  const auto spare = lastSpare();
   const auto units =
       supportUnits(state.module_definitions[module], {spare.life, spare.gym, spare.power});
   const double own = state.module_definitions[module].mass;
@@ -766,9 +773,29 @@ std::optional<Strategist::Bundle> Strategist::bundleFor(
         return std::nullopt;
     }
   }
-  if (!put(module))
+  if (!put(module) || (policy_.checkPlaces && !placeable(state, site, bundle)))
     return std::nullopt;
   return bundle;
+}
+
+// Whether the rules take every module of the bundle where the layout puts it. The layout knows
+// only the stations that it planned itself.
+bool Strategist::placeable(const state::GameState &state, const Site &site, const Bundle &bundle)
+    const {
+  const auto catalogue = game::commands::catalogueOf(state);
+  auto station = state.stations[site.station];
+  const game::construction::ConstructionService service;
+  for (const auto &step : bundle.steps) {
+    game::construction::PlaceModuleCommand request;
+    request.row = step.spot.cell / game::construction::kGridWidth;
+    request.column = step.spot.cell % game::construction::kGridWidth;
+    request.rotation = static_cast<game::construction::Rotation>(step.spot.rotation);
+    request.module = static_cast<std::uint8_t>(step.module);
+    request.use_ready_stock = true; // one in stock: the money is not asked about here
+    if (!service.place(catalogue, station, {{}, 1}, request))
+      return false;
+  }
+  return true;
 }
 
 bool Strategist::build(Board &board, Site &site, const Bundle &bundle) {
@@ -1231,10 +1258,8 @@ void Strategist::recall(const state::GameState &state, const Memory &memory) {
   opened_ = 0;
   for (std::size_t i = 0; i < state.stations.size(); ++i) {
     const auto &station = state.stations[i];
-    const bool modular = station.station_class == 0 || station.station_class == kCargolinerClass ||
-        station.station_class >= game::constants::kModularClassFlag;
     // A station of the computer's plans comes from a turn that was played for this player.
-    if (station.owner != player_ || !modular || station.computer_build_step != 0)
+    if (station.owner != player_ || !isModular(station) || station.computer_build_step != 0)
       continue;
     Site site;
     site.station = i;
@@ -1298,7 +1323,7 @@ void Strategist::playTurn(Board &board, unsigned lastQuarter, model::RandomSourc
     return;
   }
   if (sites_.empty() && waiting_.empty())
-    throw std::runtime_error("a plan of the computer's was begun on every station of the player");
+    requireNoPlan(board.state());
   board.openShuttles(player_);
   takeMoney(board);
   repayAll(board); // before anything is bought
@@ -1308,6 +1333,15 @@ void Strategist::playTurn(Board &board, unsigned lastQuarter, model::RandomSourc
   if (seeking())
     repayForGoal(board);
   saveMoney(board);
+}
+
+// A player with no station to build on plays on, unless one has a plan of the computer's: then
+// the plan goes on in the turn of a lower level.
+void Strategist::requireNoPlan(const state::GameState &state) const {
+  if (std::any_of(state.stations.begin(), state.stations.end(), [&](const auto &station) {
+        return station.owner == player_ && station.computer_build_step != 0;
+      }))
+    throw std::runtime_error("a plan of the computer's was begun on every station of the player");
 }
 
 bool Strategist::seeking() const {
@@ -1370,6 +1404,8 @@ void Strategist::startWaiting(Board &board) {
 // turn tried the same before it loaded them.
 void Strategist::receive(Board &board) {
   updateShadowPrices(board);
+  if (!research_)
+    research_.emplace(board.state(), policy_.finds); // the goal's stations ask it
   startWaiting(board);
   if (sites_.empty())
     return;
@@ -1593,17 +1629,21 @@ void Strategist::act(Board &board, unsigned lastQuarter, model::RandomSource &ch
   const auto &player = state.players[player_];
   if (!research_)
     research_.emplace(state, policy_.finds);
-  if (board.shuttles() && sites_.empty()) {
+  if (board.shuttles() && sites_.empty() && !waiting_.empty()) {
     if (policy_.borrow)
       borrowAll(board); // for the first shuttles
     return;
   }
-  if (sites_.empty()) {
+  // With no station to build on, as for a person whose stations are all of advanced classes, the
+  // turn goes on: it may open one, bank, research and set charges.
+  const auto first = std::find_if(state.stations.begin(), state.stations.end(), [&](const auto &s) {
+    return s.owner == player_ && isModular(s) && s.computer_build_step == 0;
+  });
+  if (!board.shuttles() && sites_.empty() && first == state.stations.end())
+    requireNoPlan(state);
+  if (!board.shuttles() && sites_.empty() && first != state.stations.end()) {
     Site site;
-    // Throws when a plan of the computer's was begun on every station of the player.
-    while (state.stations.at(site.station).owner != player_ ||
-           state.stations[site.station].computer_build_step != 0)
-      ++site.station;
+    site.station = static_cast<std::size_t>(first - state.stations.begin());
     if (!policy_.plan.empty())
       site.classBits = policy_.plan[0];
     opened_ = 1;

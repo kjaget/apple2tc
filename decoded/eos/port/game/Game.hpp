@@ -181,7 +181,13 @@ struct SetResearchGoal {
   std::uint8_t goal{};
 };
 
-struct NextQuarter {};
+// `standIns`: bit p for a person whose turn a computer plays after the moves made so far
+// (opponents::playStandIn). The computer's memory of that player is kept while the bit is set each
+// quarter. Deliberate difference (user decision, 2026-12-24): only in a Rebalanced game; in any
+// other game the bits do nothing.
+struct NextQuarter {
+  std::uint8_t standIns{};
+};
 
 // Opens a new station of the player in the next free slot, at planet and body.
 // Takes the 250.0 licence and one permit. Fails with the game unchanged unless
@@ -361,7 +367,7 @@ class Game {
   [[nodiscard]] CommandCheck loadShuttle(const LoadShuttle &command);
   [[nodiscard]] CommandCheck setCharge(const SetCharge &command);
   [[nodiscard]] CommandCheck setResearchGoal(const SetResearchGoal &command);
-  [[nodiscard]] CommandCheck nextQuarter();
+  [[nodiscard]] CommandCheck nextQuarter(const NextQuarter &command = {});
   [[nodiscard]] CommandCheck newStation(const NewStation &command);
   [[nodiscard]] CommandCheck shiftStation(const ShiftStation &command);
   [[nodiscard]] CommandCheck advertise(const Advertise &command);
