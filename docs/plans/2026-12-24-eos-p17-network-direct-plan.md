@@ -527,9 +527,11 @@ No commit. A difference between the systems is a stop: report the quarter and bo
    Windows firewall's question (allow private networks), what a guest's program is not sent (section 3.6), **that nothing is encrypted: whoever is on the path can read the game and the code**, that everybody
    needs the same build, where `network.cfg`, `seats.cfg` and the autosave are.
 2. `PLAYTEST.md`: the items of the facts file as numbers from 50 on; correct item 47 (the page no longer offers the technology a second time).
+2b. (Added after wave 6.) `UI.md`: one section "Network Game" of at most 40 lines, in the style of its neighbours: the title's button, the Network screen, the host's form, the
+   lobby, "Players" and the time left on the tab row, the Players window with the host's buttons, the question on leaving. Texts and places from `$PORT/frontend/screens/` by `grep`, not from memory.
 3. Run the greps and all 9 checks. Report the numbers for each exit criterion of the facts file.
 
-**Commit:** both files: `eos port: network games documented (P17 T13)`.
+**Commit:** the three files: `eos port: network games documented (P17 T13)`.
 
 ## 5. Exit criteria
 
@@ -565,7 +567,7 @@ No commit. A difference between the systems is a stop: report the quarter and bo
 
 ## Run state (coordinator)
 
-Updated 2026-12-25, after wave 5.
+Updated 2026-12-25, after wave 6.
 
 Waves: wave 1: T0, T1, merged at 71dea8e, suite Success!. Wave 2: T2, T3, T4, merged at e198086, the check `model` adapted at 2bf401f (user's answer to
 Q1: option a, those three inputs only); suite at 2bf401f: 9 of 9 port checks, Success!; balance gate equal to T0's. Wave 3: T6 and T7 merged at 58e38b4,
@@ -573,8 +575,8 @@ T5 at 34fd44e with the user's answer to Q2 (the extra gift without giver and lev
 Wave 4: T8 merged at 7a8f36b, suite: 9 of 9 port checks, Success!. `windows/build.sh` there: 211 s, no error, only the known warning C4805; 9 of 9 checks on
 Windows; bot games of 4 quarters Windows-Windows, WSL host with Windows guest, Windows host with WSL guest: `shared` CRC equal, refused 0, differed 0, no firewall block.
 Wave 5: T9 and T8b merged at a8177f9, suite there: 9 of 9 port checks, Success!.
-Next: wave 6: `$WORK/launch.sh 10 11` (facts are written; both touch `net/HostSession.cpp`, T11 only repairs), merge, `wave.sh wave6`; then wave 7: T12 alone (Windows), then T13,
-whose facts file `$WORK/facts/t13.extra.md` the coordinator writes first (section 1, "Facts for T13").
+Wave 6: T10 and T11 merged at 6cb6595, suite there: 9 of 9 port checks, Success!.
+Next: wave 7: T12 alone (Windows), then T13; its facts are in `$WORK/facts/t13.extra.md`, add T12's numbers to them.
 
 The user (2026-12-24): go on through all waves without a pause unless their input is needed. After two merged waves the session hands over to a
 fresh coordinator; the milestone after wave 4 is information, not a stop.
@@ -595,7 +597,9 @@ Memory, the main session's instruction (not a user decision): `ram.sh` before ea
 | T8 | merged | 7a8f36b | `n_play`: 2 people 80 moves, 3 people 120 moves over 127.0.0.1. `eos-modern` hosted 4 quarters with a bot, by temporary code that is not committed. Not tried: a minimised window, the screens by hand. "It is saved." on leaving is untrue until T10. The host sends no Bye: step 4b of T9, 3b of T10 |
 | T8b | merged | a8177f9 | host with a joiner: longest settlement 119.7 ms; one person, three Experts, Shuttles, 8 quarters: 183.9 ms (debug build); refused 0, differed 0. Not built on Windows yet |
 | T9 | merged | fb962ca, f07e000 | `n_return`: 36 games, 216 quarters equal to those without the loss; stand-in for one and three quarters equal to the offline game; save 55340 bytes, every shortened form refused, 20000 changed: 845 accepted, no fault; also in ASan. The coordinator's f07e000: a saved game starts also with a released seat (3.8 "for a saved game always"; T9 had refused it). A save does not tell the host's end from the person's own. PLAYTEST: rejoin with moves and "ended" kept; the host's four buttons; timer at zero; a save opens a lobby with a new code |
-| T10-T13 | not started | - | facts for T10, T11, T12 are in `$WORK/facts/t<n>.extra.md` |
+| T10 | merged | 2222ac8 | "It is saved." is true now (`n_play`, `resume`: the autosave holds the guest's unfinished moves and is hosted again to the same state); a failed autosave shows in the status line, on closing the window on stderr only. `seats.cfg` lines: `gameid token code host`; join tries the entry with the same code, then those of the same host. Added `TcpListener::streams()`. Two guests of one user on one PC share `seats.cfg`: the second takes the first one's seat |
+| T11 | merged | 6cb6595 | `n_hostile`: 100 changed sessions, 6000 hostile turns, 6000 changed saves, 130 quarters finished by the others, no fault, also in ASan. One repair: a TurnStart with more than 1000 moves is refused. Not limited: reconnecting renews the frame allowance and can keep the 15 guest places busy; a name in the roster may have 255 characters. Inputs: `$WORK/t11/inputs.md` |
+| T12, T13 | not started | - | step 2b of T13 (`UI.md`) was added after wave 6 |
 
 Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p17-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`),
 `merge.sh <n>...`, `wave.sh <name> [gate]` (suite, and the gate against T0; run it detached, then `wait.sh $WORK/<name>-wave.txt`), `run.sh`, `ram.sh`;
