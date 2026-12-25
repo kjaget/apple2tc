@@ -281,3 +281,27 @@ Revise these to be MCr, with appropriate number of digits. Scale "make loan valu
 - **Size & Position:** Centered floating window (`~70%` viewport width, `~75%` viewport height) accessible from any screen or via `[?]` context buttons.
 - **Structure:** Two-column split with a searchable topic tree on the left (**Planets & Orbits**, **40 Station Modules**, **16 Tech Areas**, **16 Commerce Categories**, **Rules**) and formatted descriptions, stat tables, and module port diagrams on the right.
 - Exact contents TBD, based on game tables.
+---
+
+### 2.10 Network Game (`Network`, `Lobby`, Players window)
+Title: a button "Network Game" under "Load Game". The Network screen has "Your name", "Host a new game" and "Host a saved game", then "Join" with "Code", the list "Games on this network" (a button per game, "None found." when empty), "Address" and "Join". Below it "Messages and codes are not encrypted.", "Connecting..." while it connects, and "Rejoin", "Leave" and "Back".
+```text
++---------------------------------------------------------------------------------------------------+
+| NETWORK GAME                                                                                      |
+| Your name [ Orbital Corp        ]                                                                 |
+| [ Host a new game ]  [ Host a saved game ]                                                        |
+| JOIN   Code [ ABC123 ]                                                                            |
+| +---------------------------------------------------------------------------------------------+   |
+| | Ann's game, Mars Rescue, 2 seats open, running                                              |   |
+| +---------------------------------------------------------------------------------------------+   |
+| Address [ 192.168.1.20      ]  [ Join ]                                                           |
+| Messages and codes are not encrypted.                                                             |
+| [ Back ]                                                                                          |
++---------------------------------------------------------------------------------------------------+
+```
+- **Host form:** the New Game form with "Open lobby" for "Start", the Human slots as seats for people, "Network games use the rebalanced rules." in place of the two boxes, and "Turn timer": Off, 2 min, 5 min, 10 min, 15 min, 30 min.
+- **Lobby:** "Lobby", the code in large letters, the address lines, "Seats" ("Slot 2: Ann is here", "open", "Ann is away"). The host has "Release seat" per seat and "Start" (greyed while a seat is open, always for a saved game); all have "Leave".
+- **Top bar in a game:** the player's name instead of the selector, "Players", "End Quarter" for "Next Quarter", "Save Game" for the host only, and "Time left m:ss" when a timer runs.
+- **Players window** (opens after End Quarter): one line per person, "playing", "has ended", "away", "ended by the host" or "a computer stands in". "Take back" for oneself. The host has "End with moves so far", "Computer plays", "Wait for them" and "Release seat" per seat. "Close".
+- A command after End Quarter is refused with "You have ended the quarter. Take it back to change something."
+- **Leaving:** "Title" and closing the window ask "Leave the network game?". For the host the question adds "This ends the game for everybody. It is saved." Standings' "Restart mission" is the host's only.

@@ -107,7 +107,16 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
   (also used by `balance/`).
 * `app/`: `GameSession` owns the `game::Controller`, applies intents, and
   provides `save()` (bytes) and `load(blob)`. It does no file I/O.
-* `frontend/`: `UiState`, `Intents`, `Format`, `MoneyEntry` (no ImGui).
+* `net/`: the network game. `HostSession` and `ClientSession` (with `Session`) run one game
+  over the wire; `Messages`, `Move`, `SeatView` (what a guest is sent), `NetSave` (the
+  autosave's bytes) and `Fingerprint`. It includes only `model/`, `state/`, `game/`, `app/`,
+  `net/` and the standard library, and does no I/O: time and random bytes are passed in.
+* `net/wire/`: frames, limits, links and the in-memory link the checks use. It includes nothing
+  of the game.
+* `net/socket/`: the only code with socket headers: the TCP link and the LAN list (UDP).
+* `frontend/`: `UiState`, `Intents`, `Format`, `MoneyEntry` (no ImGui). `NetView.hpp` is the
+  plain data the network screens show. `frontend/host/NetPlay.*` is the program's network
+  layer: it holds the settings and the autosave files and drives `net/`.
   `frontend/imgui/` holds the headless harness, the widgets, `Layout.*` (the one
   layout of the windows and modals) and `eos_imconfig.h`. `frontend/screens/` holds one `<Name>.{hpp,cpp}` per screen.
   `frontend/art/` holds the pictures of the modules and of the cargo-built stations
@@ -133,6 +142,11 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
    SDL headers.
 4. `frontend/` holds no game rule: every number it shows comes from a
    `game::queries` function, and every change goes through a `game::Command`.
+5. `net/` (without `net/socket/`) includes only `model/`, `state/`, `game/`, `app/`, `net/`
+   and the standard library, and does no I/O: no sockets, files, threads, clocks or random
+   devices. Time and random bytes are passed in.
+6. `net/wire/` includes nothing of the game. Only `net/socket/` includes system socket headers,
+   and `frontend/` outside `frontend/host/` includes nothing of `net/`.
 
 The checks can be verified with these greps, run from this directory. Each
 should print nothing (or, for the last one, only `checks/`):
@@ -148,6 +162,17 @@ Rule 4 is a design rule that the greps cannot check. `checks/` is outside
 rules 1-3: the `checks/ui_*.cpp` programs include `frontend/imgui/Headless.hpp`
 and the frontend headers, because they drive the screens headless. The
 fourth grep lists them.
+
+The network rules (5 and 6) have greps too, from this directory; each should print nothing:
+
+```sh
+grep -rnE '#include *[<"][^>"]*(socket|sys/|winsock|ws2|netinet|arpa/|unistd|netdb|pthread)' net --exclude-dir=socket
+grep -rnE '#include *<(thread|mutex|condition_variable|chrono|random|fstream|filesystem|iostream|cstdio|stdio|ctime|time|atomic|future)>' net --exclude-dir=socket
+grep -rnE '#include *"\.\./' net --exclude-dir=socket | grep -vE '"\.\./(model|state|game|app)/'
+grep -rnE '#include *[<"][^>"]*(frontend/|imgui|SDL)' net
+grep -rnE '#include *"\.\./' net/wire
+grep -rnE '#include *[<"][^>"]*net/' frontend --exclude-dir=host
+```
 
 ## Saves
 
@@ -253,7 +278,7 @@ sentence for every activity. These are the original's own texts from the disk.
 ## Checks
 
 `checks/run-checks.sh <build-dir> [name ...]` runs the named checks, or all
-eight when no name is given, and prints `PASS`/`FAIL` per name and a
+nine when no name is given, and prints `PASS`/`FAIL` per name and a
 `N passed, M failed` line. Each check's output goes to
 `<build-dir>/eos-check-logs/<name>.log`. The `build-dir` is the build folder
 and the script finds the port from its own location, so it works inside
@@ -269,13 +294,14 @@ apple2tc and standalone.
 | `queries` | every `eos-q_*` program |
 | `replay` | `eos-settle-replay --vectors checks/vectors` |
 | `ui` | every `eos-ui_*` program |
+| `net` | every `eos-n_*` program: the network games (`checks/n_*.cpp`) |
 
 `queries` runs 33 `eos-q_*` programs and `ui` runs 16 `eos-ui_*` programs
 (`ls checks/q_*.cpp | wc -l`, `ls checks/ui_*.cpp | wc -l`). This phase added
 `q_costs`, `q_gifts`, `q_ore_chain`, `q_research_rules` and `q_same_time`; the
 last phase added `q_building_rules`, `q_computer_shuttles`, `q_expert_player` and
 `ui_limits`. `q_expert_player` runs its games side by side through
-`checks/Parallel.hpp`.
+`checks/Parallel.hpp`. `net` runs the nine `eos-n_*` programs (`ls checks/n_*.cpp | wc -l`).
 
 Before this phase the port's checks also included a startup check, a
 generated-data check (`embed`) and the input gate. They now live on the
@@ -295,6 +321,65 @@ the input gate live in the knowledge base:
 * `python3 decoded/eos/kb/port-data/gate.py` runs the closed P8/P9 input gate.
 
 A generator run twice changes no tracked file.
+
+## Network games
+
+Up to four people play one game over the network. One program hosts it and
+the others join. The host's program runs the game; each guest's program shows
+only what its own player may see.
+
+**Hosting and joining.** On the title, "Network Game" opens the Network screen.
+Type a name. To host, "Host a new game" opens the New Game form, whose button
+"Open lobby" starts the lobby: the Human slots are seats for people, and a
+network game always uses the rebalanced rules. The turn timer is set there too
+(Off, 2, 5, 10, 15 or 30 minutes). "Host a saved game" opens a saved `.eos` file
+as a lobby. The lobby shows the code in large letters and the addresses the
+host can be reached at. A guest types the code, then either picks the game in
+"Games on this network" or types the host's address under "Address" and presses
+"Join". "Start" begins the game when no seat is open; a saved game can always
+be started.
+
+**Ports and the firewall.** The host listens on TCP port 24642, and the list
+"Games on this network" is found over UDP port 24642. The first time, Windows
+asks whether to allow the program through its firewall: allow it on private
+networks, for TCP and UDP 24642. The program does not limit connections to
+private networks itself; the firewall decides.
+
+**Not encrypted.** Messages and codes are not encrypted. Whoever is on the path
+can read the game and the code.
+
+**What a guest's program is not sent.** A guest's program is not sent the
+random seed, the state of the random generator, the random numbers and factors
+of technology growth, the Expert computers' data, the other players' cargo on
+the flights, or the gifts that do not involve its own seat. A gift to the guest's
+player that did not arrive is replaced, on its Balance Sheet, by a gift of the
+same kind that did arrive at that player, without the giver named.
+
+**Same build.** Everybody needs the same build. A program of another version or
+build is refused with "Everybody needs the same build."
+
+**Files.** The preference folder (`~/.local/share/EOS/eos-modern/` on Linux, under
+`%APPDATA%` on Windows) holds:
+
+* `network.cfg`: the name, the address and the turn timer last used.
+* `seats.cfg`: one line per game, `gameid token code host`, the newest 20.
+* `network-<game id>.eos`: the autosave, written after every settlement and when
+  the host leaves. The host can open it with "Host a saved game".
+
+**Lost connections.** A guest that loses the connection is tried again every 5 s
+for 2 minutes, with "Connection lost. Trying again."; then "Rejoin" is offered.
+A program started again and joined with the same address and code has its seat
+again. A saved game opens a lobby with a NEW code.
+
+**Trying it on one machine.** Several guests for one address on the same
+computer and user share `seats.cfg`, so the second takes the first one's seat.
+For a try-out on one machine use one guest and `eos-net-bot`, the test player in
+`checks/net_bot.cpp` (`eos-net-bot join ADDRESS CODE --quarters Q --seed S`; its
+usage text lists the other options).
+
+**Known limits.** 16 connections, the host's own included. Somebody without the
+code can keep the free places busy. The discovery port 24642 can be held by one
+program per machine. A list entry shows at most 18 characters of the host's name.
 
 ## Playtest
 

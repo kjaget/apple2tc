@@ -161,8 +161,8 @@ and where.
     one more or one less with a habit.
 47. Rebalanced game with two people: the Balance Sheet says "A gift arrives at the start of next
     quarter." Give cash, a module and a technology: your cash and ready stock drop at once, and the
-    other player has all three only after Next Quarter. The page still offers the technology in the
-    same quarter; giving it again does nothing. On the Probes page each player's probes are numbered
+    other player has all three only after Next Quarter. After the gift the page no longer offers that
+    technology in the same quarter. On the Probes page each player's probes are numbered
     from 1.
 48. Mars Rescue, Rebalanced, Shuttles on, difficulty Normal, against three computers, doing
     nothing: in most games one of them has the Space Hospital before quarter 32, usually around
@@ -172,3 +172,29 @@ and where.
     three Advanced, then three Expert computers. Each should feel harder than the one before. Known
     exceptions with Shuttles on: Advanced plays about as well as Skilled in Mars Rescue and little
     better in Space Colony, and in Research it is nearly as strong as Expert.
+50. Windows: `eos-modern.exe` starts, an offline game plays, saves and loads as on Linux; also from a
+    folder with an umlaut in its name (only compiled, never tried).
+51. One machine: host on Windows, join from WSL or with a second window at `127.0.0.1`, code typed.
+    The firewall's question for TCP and UDP 24642: allow private networks.
+52. Two people play four quarters: neither sees the other's moves before the quarter ends; both see
+    the same Standings after it.
+53. Two machines in one LAN: the game is in the list "Games on this network" within about 2 s and goes
+    about 6 s after the host quits; Windows with Linux.
+54. End the quarter, take it back, change something, end it again.
+55. A guest closes the program in the middle of a quarter and joins again with the same address and
+    code: its moves and its "ended" are there. The network cable out for a moment: the screen stays
+    with "Connection lost. Trying again."; after 2 minutes "Rejoin".
+56. A guest is away: the host ends the quarter for it ("End with moves so far"); next time a computer
+    plays for it for two quarters ("Computer plays"), then the person comes back. "Wait for them" and
+    "Release seat" too.
+57. The timer at 2 minutes: "Time left" counts, at zero the quarter ends by itself.
+58. The host saves, everybody quits, the next day the host opens the file ("Host a saved game", or
+    "Load Game" on the title): a lobby with a new code, all have their seats.
+59. Give a technology; two people give the same person one each: the texts on the Balance Sheet of all
+    three. The tooltip and the text on Trading, the empty Technology list after a gift, a partner gets
+    D 00 at most, "Gifts of last quarter" for giver and receiver, long lines wrap.
+60. The host quits ("It is saved."): the guests see "The host has ended the game."; the file
+    `network-<game id>.eos` is in the preference folder and can be hosted.
+61. The look of the new screens on a real display at 1024 and larger, nobody has seen them there:
+    Network screen, the host's form, lobby, "Players" and time on the tab row, the Players window, the
+    question on leaving. A minimised host window: the game goes on for the guests.
