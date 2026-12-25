@@ -25,6 +25,7 @@
 #include "FileDialogs.hpp"
 #include "Frame.hpp"
 #include "GlDevice.hpp"
+#include "NetPlay.hpp"
 #include "backends/imgui_impl_opengl3.h"
 #include "backends/imgui_impl_sdl3.h"
 #include "imgui.h"
@@ -35,8 +36,17 @@ namespace fe = eos::frontend;
 
 // Every path string here is UTF-8, as SDL gives them (also on Windows).
 
-bool saveTo(const eos::app::GameSession &session, fe::UiState &ui, const std::string &path) {
-  const auto saved = session.save();
+using eos::frontend::host::NetPlay;
+
+// The offline game, or in a network game the host's.
+bool saveTo(
+    const eos::app::GameSession &session,
+    const NetPlay &net,
+    fe::UiState &ui,
+    const std::string &path) {
+  if (net.active() && !net.maySave(ui))
+    return false;
+  const auto saved = net.active() ? *net.save() : session.save();
   if (!saved) {
     ui.status = "Save failed: the game could not be encoded";
     return false;
@@ -50,7 +60,15 @@ bool saveTo(const eos::app::GameSession &session, fe::UiState &ui, const std::st
   return static_cast<bool>(file);
 }
 
-bool loadFrom(eos::app::GameSession &session, fe::UiState &ui, const std::string &path) {
+bool loadFrom(
+    eos::app::GameSession &session,
+    const NetPlay &net,
+    fe::UiState &ui,
+    const std::string &path) {
+  if (net.active()) {
+    ui.status = "A game cannot be loaded during a network game.";
+    return false;
+  }
   std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
   if (!file) {
     ui.status = "Load failed: cannot read " + path;
@@ -61,6 +79,14 @@ bool loadFrom(eos::app::GameSession &session, fe::UiState &ui, const std::string
   const auto outcome = session.load(blob);
   fe::afterOutcome(ui, outcome, session.game());
   return outcome.accepted;
+}
+
+// SDL's preference folder, with its separator; empty when there is none.
+std::string prefFolder() {
+  char *dir = SDL_GetPrefPath("EOS", "eos-modern");
+  std::string folder = dir != nullptr ? dir : "";
+  SDL_free(dir);
+  return folder;
 }
 
 // The game's own save and load prompt, when the system's file dialog cannot be shown. The
@@ -81,7 +107,7 @@ void promptForFile(fe::UiState &ui, bool saving) {
 }
 
 // Saves or loads the file chosen in the prompt. A failure keeps the prompt open and says why.
-void takePromptChoice(eos::app::GameSession &session, fe::UiState &ui) {
+void takePromptChoice(eos::app::GameSession &session, const NetPlay &net, fe::UiState &ui) {
   auto &prompt = ui.filePrompt;
   if (!prompt.chosen)
     return;
@@ -89,7 +115,7 @@ void takePromptChoice(eos::app::GameSession &session, fe::UiState &ui) {
   prompt.chosen.reset();
   const std::string path =
       (std::filesystem::u8path(prompt.folder) / std::filesystem::u8path(name)).u8string();
-  if (!(prompt.saving ? saveTo(session, ui, path) : loadFrom(session, ui, path))) {
+  if (!(prompt.saving ? saveTo(session, net, ui, path) : loadFrom(session, net, ui, path))) {
     prompt.error = ui.status;
     return;
   }
@@ -105,19 +131,21 @@ void takePromptChoice(eos::app::GameSession &session, fe::UiState &ui) {
 // Saves a game in progress next to SDL's preference path and exits at once,
 // without touching OpenGL again.
 [[noreturn]] void exitOnDeviceLost(
-    const eos::app::GameSession &session, const fe::UiState &ui, const char *why) {
+    const eos::app::GameSession &session,
+    const NetPlay &net,
+    const fe::UiState &ui,
+    const char *why) {
   std::fprintf(
       stderr,
       "eos-modern: stopping, the GPU device was lost (%s).\n"
       "  Under WSL this is the d3d12 driver timing out: leave EOS_GL unset or set\n"
       "  EOS_GL=software (see README).\n",
       why);
-  if (ui.screen == fe::Screen::Gameplay) {
-    char *dir = SDL_GetPrefPath("EOS", "eos-modern");
-    const std::string path = std::string(dir != nullptr ? dir : "") + "recovery.eos";
-    SDL_free(dir);
+  // A guest of a network game has nothing to save: the host has the game.
+  if (ui.screen == fe::Screen::Gameplay && (!net.active() || net.hosting())) {
+    const std::string path = prefFolder() + "recovery.eos";
     fe::UiState scratch;
-    saveTo(session, scratch, path);
+    saveTo(session, net, scratch, path);
     std::fprintf(stderr, "  %s\n", scratch.status.c_str());
   }
   std::fflush(stderr);
@@ -239,13 +267,16 @@ int main(int, char **) {
   eos::app::GameSession session;
   fe::UiState ui;
   eos::frontend::host::FileDialogs dialogs;
+  eos::frontend::host::NetPlayOptions netOptions;
+  netOptions.folder = prefFolder();
+  NetPlay net(netOptions);
 
   // A fault inside the armed render-and-swap region lands here (GlDevice.hpp).
   eos::frontend::host::installGlFaultGuard();
 #ifdef EOS_GL_FAULT_GUARD
   if (const int sig = sigsetjmp(eos::frontend::host::gGlFaultJump, 1); sig != 0)
     exitOnDeviceLost(
-        session, ui, sig == SIGBUS ? "SIGBUS inside the driver" : "SIGSEGV inside the driver");
+        session, net, ui, sig == SIGBUS ? "SIGBUS inside the driver" : "SIGSEGV inside the driver");
 #endif
 
   bool swapFailureLogged = false;
@@ -268,17 +299,20 @@ int main(int, char **) {
       if (chosen->kind == Kind::Save)
         fe::saveDialogDone(
             ui,
-            saveTo(session, ui, chosen->path) ? fe::SaveDialog::Saved : fe::SaveDialog::Failed);
+            saveTo(session, net, ui, chosen->path) ? fe::SaveDialog::Saved
+                                                   : fe::SaveDialog::Failed);
       else if (chosen->kind == Kind::SaveCancelled)
         fe::saveDialogDone(ui, fe::SaveDialog::Cancelled);
       else if (chosen->kind == Kind::Load)
-        loadFrom(session, ui, chosen->path);
+        loadFrom(session, net, ui, chosen->path);
       else {
         std::fprintf(stderr, "no system file dialog: %s\n", chosen->path.c_str());
         promptForFile(ui, chosen->kind == Kind::SaveFailed);
       }
     }
-    takePromptChoice(session, ui);
+    takePromptChoice(session, net, ui);
+    // Every time round, also while nothing is drawn: the others wait for this program.
+    net.poll(ui, SDL_GetTicks());
 
     // Minimised or hidden: draw nothing, and sleep until an event (or 100 ms,
     // so files chosen in a dialog are still picked up).
@@ -291,7 +325,7 @@ int main(int, char **) {
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     fe::Intents out;
-    eos::frontend::host::drawFrame(session.game(), ui, out);
+    eos::frontend::host::drawFrame(net.playing() ? net.game() : session.game(), ui, out);
     ImGui::Render();
 
     int width = 0;
@@ -309,7 +343,7 @@ int main(int, char **) {
     const unsigned reset = eos::frontend::host::graphicsResetStatus();
     eos::frontend::host::gGlFaultArmed = 0;
     if (reset != 0)
-      exitOnDeviceLost(session, ui, eos::frontend::host::resetStatusName(reset));
+      exitOnDeviceLost(session, net, ui, eos::frontend::host::resetStatusName(reset));
     if (!swapped && !swapFailureLogged) {
       std::fprintf(stderr, "SDL_GL_SwapWindow failed: %s\n", SDL_GetError());
       swapFailureLogged = true;
@@ -333,7 +367,13 @@ int main(int, char **) {
       }
     }
 
-    if (!out.list.empty()) {
+    if (!out.list.empty() && net.active()) {
+      net.apply(ui, out);
+      for (const auto &intent : out.list) {
+        if (std::holds_alternative<fe::SaveRequested>(intent) && net.maySave(ui))
+          dialogs.requestSave(window);
+      }
+    } else if (!out.list.empty()) {
       const auto outcomes = session.apply(out);
       for (std::size_t i = 0; i < out.list.size(); ++i) {
         if (std::holds_alternative<fe::SaveRequested>(out.list[i]))
@@ -345,6 +385,8 @@ int main(int, char **) {
     }
     pacer.wait();
   }
+
+  net.shutdown(ui); // a Leave made by the last frame
 
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplSDL3_Shutdown();

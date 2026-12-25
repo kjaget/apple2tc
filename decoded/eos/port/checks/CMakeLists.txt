@@ -68,3 +68,10 @@ foreach(src ${EOS_N_CHECKS})
   add_executable(eos-${name} ${src})
   target_link_libraries(eos-${name} PRIVATE eos-net eos-net-socket)
 endforeach()
+# n_play drives the program's network layer (frontend/host/NetPlay.cpp, no SDL).
+target_sources(eos-n_play PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../frontend/host/NetPlay.cpp)
+target_link_libraries(eos-n_play PRIVATE eos-frontend)
+
+# eos-net-bot: the other players, for a person who tests alone. Not a check.
+add_executable(eos-net-bot net_bot.cpp)
+target_link_libraries(eos-net-bot PRIVATE eos-net eos-net-socket)

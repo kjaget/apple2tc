@@ -186,9 +186,10 @@ if(EOS_BUILD_APP)
     frontend/host/ArtTexture.cpp
     frontend/host/Main.cpp
     frontend/host/FileDialogs.cpp
-    frontend/host/GlDevice.cpp)
+    frontend/host/GlDevice.cpp
+    frontend/host/NetPlay.cpp)
   target_link_libraries(eos-modern PRIVATE eos-frontend eos-imgui-backends eos-port-core
-    ${EOS_SDL3_TARGET} OpenGL::GL)
+    eos-net eos-net-socket ${EOS_SDL3_TARGET} OpenGL::GL)
   # A window program on Windows (no console); no effect elsewhere.
   set_target_properties(eos-modern PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
