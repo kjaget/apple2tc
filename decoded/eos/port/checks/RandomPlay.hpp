@@ -126,6 +126,8 @@ inline void edit(Controller &controller, unsigned seed) {
   EOS_REQUIRE(static_cast<bool>(controller.load(saved.blob)));
   // Stations that the deliveries need: a Dry Dock and a Space Colony each.
   for (std::size_t p = 0; p < kPlayers; ++p) {
+    if (!controller.game().isPlayerTurn(p))
+      continue; // a computer player takes no commands
     for (const std::uint8_t code : {9, 0x0E})
       EOS_REQUIRE(controller.process(Command{NewStation{p, 2, 0, code}}));
   }
