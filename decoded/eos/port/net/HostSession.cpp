@@ -506,10 +506,6 @@ bool HostSession::start() {
   if (phase_ != RosterPhase::kLobby)
     return false;
   if (loaded_) {
-    for (std::size_t p = 0; p < seats_.size(); ++p) {
-      if (isHuman(p) && !seats_[p].taken)
-        return false;
-    }
     loaded_ = false;
     phase_ = controller_.game().phase() == game::Phase::kMissionEnd ? RosterPhase::kMissionOver
                                                                     : RosterPhase::kPlaying;

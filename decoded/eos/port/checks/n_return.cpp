@@ -547,17 +547,25 @@ net::Bytes saveAndLoad() {
   std::cout << "n_return: a save of " << file.size()
             << " bytes, loaded: the game ends equal to the one that ran through\n";
 
-  // Loaded again: it starts while a kept seat's person is away, not while a seat is open.
+  // Loaded again: a released seat goes to somebody else.
   Table part(*read, 3, 100);
   part.connect(0);
   EOS_REQUIRE(part.host->release(1) && !part.host->release(1));
-  EOS_REQUIRE(!part.host->start());
   auto &stranger = part.connect(1, {}, "Zed");
   EOS_REQUIRE(stranger.status() == Status::kJoined && stranger.seat() == 1);
   EOS_REQUIRE(part.host->roster().seats[1].name == "Person 2");
   EOS_REQUIRE(part.host->start());
   part.pump();
   EOS_REQUIRE(part.progress(2) == Progress::kComputerStands && part.client(1).ended());
+
+  // A saved game starts also with a released seat: a computer plays there until somebody joins.
+  Table few(*read, 3, 100);
+  few.connect(0);
+  EOS_REQUIRE(few.host->release(1) && few.host->start());
+  few.pump();
+  EOS_REQUIRE(few.host->standIn(1) && few.progress(1) == Progress::kComputerStands);
+  auto &late = few.connect(1, {}, "Zed");
+  EOS_REQUIRE(late.status() == Status::kJoined && late.seat() == 1);
   return file;
 }
 

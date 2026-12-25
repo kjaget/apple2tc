@@ -50,7 +50,7 @@ public:
   void tick(std::uint64_t nowMs);
 
   // Starts the game from the lobby. False while a seat is open, or when the game refuses the
-  // setup. A saved game starts when no seat is open, also while a kept seat's person is away.
+  // setup. A saved game always starts: somebody away or a released seat can come later.
   [[nodiscard]] bool start();
   // The mission from its first quarter. False in the lobby.
   [[nodiscard]] bool restart();
