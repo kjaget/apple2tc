@@ -311,7 +311,8 @@ void accessor_round_trip_check() {
   p1.ready_stock[0] = 0xC5CC;
   p1.research_count[0] = 0x777E;
   eos::model::Station station;
-  station.id = eos::model::StationId(0);
+  // The station's id, the cargo and its owner are values that the state's validation accepts (P17 T4).
+  station.id = eos::model::StationId(32);
   station.planet = eos::model::PlanetId::kEarth;
   station.owner = 1;
   station.module_cells[0] = static_cast<std::uint8_t>(0x20 * 13 + 1);
@@ -323,8 +324,8 @@ void accessor_round_trip_check() {
   vehicle.type = 1;
   vehicle.flight_number = 0x31;
   vehicle.launch_quarter = 0x32;
-  vehicle.cargo[0] = 0x34;
-  vehicle.cargo_owner[0] = 0x3C;
+  vehicle.cargo[0] = 0x24;
+  vehicle.cargo_owner[0] = 5;
   original.vehicles.push_back(vehicle);
   eos::model::Probe probe;
   probe.id = eos::model::ProbeId(0);
@@ -368,8 +369,8 @@ void accessor_round_trip_check() {
       "v2 blob station cells");
   const auto &v = state.vehicles.at(0);
   expect(
-      v.type == 1 && v.flight_number == 0x31 && v.launch_quarter == 0x32 && v.cargo[0] == 0x34 &&
-          v.cargo_owner[0] == 0x3C,
+      v.type == 1 && v.flight_number == 0x31 && v.launch_quarter == 0x32 && v.cargo[0] == 0x24 &&
+          v.cargo_owner[0] == 5,
       "v2 blob vehicle record");
   const auto &pr = state.probes.at(0);
   expect(pr.quarters_to_arrival == 5 && pr.world == 6 && pr.body == 7, "v2 blob probe record");
