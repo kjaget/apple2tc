@@ -1,7 +1,7 @@
 #include "SeatView.hpp"
 
 #include <algorithm>
-#include <iterator>
+#include <vector>
 
 #include "../model/Random.hpp"
 
@@ -28,24 +28,29 @@ state::GameState seatView(const state::GameState &state, std::size_t seat) {
             loads.begin(), loads.end(), [seat](const auto &load) { return load.player != seat; }),
         loads.end());
   }
-  // The gifts that the seat gives or receives. One more kind is kept: when a gift of the seat did
-  // not arrive, the screens say whether another gift helped its receiver more
-  // (queries::lastGifts), so the gifts of that kind that did arrive there stay too.
-  const auto shown = [&state, seat](const state::GiftResult &gift) {
-    if (gift.giver == seat || gift.recipient == seat)
-      return true;
-    return gift.arrived &&
-        std::any_of(state.gift_results.begin(), state.gift_results.end(), [&](const auto &own) {
-             return own.giver == seat && !own.arrived && own.kind == gift.kind &&
-                 own.recipient == gift.recipient;
-           });
-  };
+  // The gifts that the seat gives or receives. When a gift of the seat did not arrive, the screens
+  // say whether another gift helped its receiver more (queries::lastGifts). That other gift stays
+  // too, at the end and without its giver (the receiver stands there) and its level.
   view.gift_results.clear();
-  std::copy_if(
-      state.gift_results.begin(),
-      state.gift_results.end(),
-      std::back_inserter(view.gift_results),
-      shown);
+  std::vector<state::GiftResult> others;
+  for (const auto &gift : state.gift_results) {
+    if (gift.giver == seat || gift.recipient == seat) {
+      view.gift_results.push_back(gift);
+      continue;
+    }
+    const bool explains = gift.arrived &&
+        std::any_of(state.gift_results.begin(), state.gift_results.end(), [&](const auto &own) {
+                            return own.giver == seat && !own.arrived && own.kind == gift.kind &&
+                                own.recipient == gift.recipient;
+                          });
+    if (!explains)
+      continue;
+    others.push_back(gift);
+    others.back().giver = gift.recipient;
+    others.back().letter = 0;
+    others.back().progress = 0;
+  }
+  view.gift_results.insert(view.gift_results.end(), others.begin(), others.end());
   return view;
 }
 

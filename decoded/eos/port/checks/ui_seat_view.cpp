@@ -137,7 +137,7 @@ struct Compare {
 
 int main() {
   Compare compare;
-  std::size_t otherLoads = 0, otherGifts = 0;
+  std::size_t otherLoads = 0, otherGifts = 0, blankGifts = 0;
   for (unsigned seed = 0; seed < kSeeds; ++seed) {
     SetupGame setup;
     setup.rebalanced = true;
@@ -172,6 +172,25 @@ int main() {
             otherLoads += load.player != seat;
         }
         otherGifts += state.gift_results.size() - view.gift_results.size();
+        // The seat's own gifts are complete; one of others names neither its giver nor its level.
+        const auto sameGift = [](const auto &x, const auto &y) {
+          return x.giver == y.giver && x.recipient == y.recipient && x.kind == y.kind &&
+              x.item == y.item && x.amount == y.amount && x.letter == y.letter &&
+              x.progress == y.progress && x.arrived == y.arrived;
+        };
+        std::size_t next = 0;
+        for (const auto &gift : state.gift_results) {
+          if (gift.giver != seat && gift.recipient != seat)
+            continue;
+          EOS_REQUIRE(next < view.gift_results.size());
+          EOS_REQUIRE(sameGift(gift, view.gift_results[next++]));
+        }
+        for (; next < view.gift_results.size(); ++next) {
+          const auto &gift = view.gift_results[next];
+          EOS_REQUIRE(gift.arrived && gift.recipient != seat);
+          EOS_REQUIRE(gift.giver == gift.recipient && gift.letter == 0 && gift.progress == 0);
+          ++blankGifts;
+        }
         Controller full, seen;
         const auto a = eos::state::save(state);
         const auto b = eos::state::save(view);
@@ -193,8 +212,9 @@ int main() {
     }
   }
   std::cout << "ui_seat_view: screens compared " << compare.screens << ", loads of others hidden "
-            << otherLoads << ", gift results hidden " << otherGifts << '\n';
-  EOS_REQUIRE(otherLoads > 0 && otherGifts > 0);
+            << otherLoads << ", gift results hidden " << otherGifts << ", without giver and level "
+            << blankGifts << '\n';
+  EOS_REQUIRE(otherLoads > 0 && otherGifts > 0 && blankGifts > 0);
   // The comparison sees a difference that is on screen.
   {
     SetupGame setup;
