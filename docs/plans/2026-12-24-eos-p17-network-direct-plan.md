@@ -508,7 +508,7 @@ LAN list (P17 T6)`.
 
 ### T12 (haiku): Windows and Linux together
 
-**Reads:** `$PORT/README.md` (Build on Windows); `$PORT/windows/build.sh --help`; `$PORT/checks/net_bot.cpp` (its usage text).
+**Reads:** `$PORT/README.md` (Build on Windows); the header comment of `$PORT/windows/build.sh` (it has no `--help`: any argument starts a build); `$PORT/checks/net_bot.cpp` (its usage text).
 
 1. Alone on the machine. `$WORK/ram.sh`, then `windows/build.sh`; `run-checks.sh --windows <dir>`: 9 passed.
 2. The fingerprint is the same in both builds (the bot prints it).
