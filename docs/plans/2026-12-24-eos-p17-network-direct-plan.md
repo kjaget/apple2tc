@@ -543,10 +543,12 @@ No commit. A difference between the systems is a stop: report the quarter and bo
 
 ## Run state (coordinator)
 
-Updated 2026-12-24, after wave 1.
+Updated 2026-12-24, after the merge of wave 2. Stopped for Q1: one of the 9 port checks fails on the branch.
 
-Waves: wave 1: T0, T1, merged at 71dea8e, suite Success! (6 min 49 s).
-Next: launch wave 2: T2, T3, T4 (facts files are written); after the merge run `gate.sh t2t4` and compare with `t0-gate.txt`.
+Waves: wave 1: T0, T1, merged at 71dea8e, suite Success!. Wave 2: T2, T3, T4, merged at e198086; port checks 8 passed, 1 failed (`model`, Q1);
+`tests/run-tests.sh` Success!; balance gate equal to T0's.
+Next: act on Q1's answer (for option a: `git apply $WORK/q1/model-check-trial.diff`, a reason line at the three values, `model` in T4's list of checks,
+commit), rerun `$WORK/wave.sh wave2b` (must end in 9 passed and Success!), then launch wave 3: `$WORK/launch.sh 5 6 7` (facts files are written).
 
 The user (2026-12-24): go on through all waves without a pause unless their input is needed. After two merged waves the session hands over to a
 fresh coordinator; the milestone after wave 4 is information, not a stop.
@@ -555,10 +557,26 @@ fresh coordinator; the milestone after wave 4 is information, not a stop.
 | --- | --- | --- | --- |
 | T0 | done | - | 8 of 8; replay 13 cases, 212 pairs, 210 match, 55 known, 0 mismatch; verify 99 games PASS; checksums in `$WORK/t0-gate.txt` |
 | T1 | merged | 71dea8e | 8 of 8 on Windows, logs equal to Linux; first build 234 s, `eos-modern.exe` 34 MB; no crash guard on Windows; umlaut path compiled, not tried; one warning C4805 in `model/Rng.cpp` |
-| T2-T13 | not started | - | |
+| T2 | merged | d20c584 | rule in `queries::technologyGift`; two givers for one receiver: 3 cases with shuttles off, 4 on; PLAYTEST: tooltip and Trading text, empty Technology list after a gift, partner gets D 00 at most, "Gifts of last quarter" for giver and receiver, long lines wrap |
+| T3 | merged | 0e5c0b0 | 13 messages, 20 moves; 982 forms accepted, 9714 refused; 300000 random samples, 41462 accepted, also in ASan; `net/` not yet compiled on Windows |
+| T4 | merged, Q1 open | e198086 | stand-in turns 242 (shuttles off) and 252 (on), 0 failed; hostile states 600: 512 loaded and played, 88 refused; also in ASan. `standIns` does nothing without Rebalanced. It also fixed `Strategist::receive` using `research_` before it was set. `checks/RandomPlay.hpp` copies `randomCommand` of `q_same_time.cpp` |
+| T5-T13 | not started | - | |
 
 Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p17-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`),
-`merge.sh <n>...`, `suite.sh <name>`, `gate.sh <name> [tree]`, `run.sh`, `ram.sh`; `dropcache.py /home/ubuntu/eos/{apple2tc,p17-wt,p17-work}` gives the page cache
-back to Windows (about 2 GB) when `ram.sh` is just under 30. `runstate.py <file>` replaces this section. The suite worktree is
-`/home/ubuntu/eos/p17-wt/suite`, already built (`p14-wt/suite` is not used: left as it was). For `windows/build.sh` set
-`EOS_SDL3_SRC=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`. Remove task worktrees after merging. `check-disks.sh` needs bash.
+`merge.sh <n>...`, `wave.sh <name> [gate]` (suite, and the gate against T0; run it detached, then `wait.sh $WORK/<name>-wave.txt`), `run.sh`, `ram.sh`;
+`dropcache.py /home/ubuntu/eos/{apple2tc,p17-wt,p17-work}` gives the page cache back to Windows (about 2 GB) when `ram.sh` is just under 30.
+`runstate.py <file>` replaces this section. The suite worktree is `/home/ubuntu/eos/p17-wt/suite`, already built (`p14-wt/suite` is not used: left as it
+was). For `windows/build.sh` set `EOS_SDL3_SRC=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`. `check-disks.sh` needs bash.
+
+### Q1: May the check `model` (`checks/eos_model_check.cpp`) get test values that T4's stricter state check accepts?
+What happened: plan step T4.4 makes `validate` in `state/State.cpp` refuse a station whose id / 32 is not its owner, and flight cargo or cargo owners out of
+range. T4 did that and ran the checks its task names, all passed; `model` is not among them. After the merge `model` fails with 7 FAIL lines and exit 134: its save
+round trip (`accessor_round_trip_check`) uses made-up bytes that no game produces: station id 0 with owner 1, cargo `$34` (the largest valid byte is `$2C`),
+cargo owner `$3C` (the largest is 8). The state is refused on save, so everything after it fails. Rule 7 lets expected values change only in checks the task names.
+Evidence: `$WORK/q1/model-fail.log`; `$WORK/q1/model-check-trial.diff`: with id 32, cargo `$24` and cargo owner 5 the check passes (0 FAIL, exit 0), no
+assertion removed; tried in the suite worktree, not committed. The cargo codes: `kOutsideCargoBase` = `$24` in `game/activities/ShuttleSchedule.cpp:23`. The other 8 checks pass.
+Options: a) allow it: 3 input values and the 2 expected values that repeat them change, with a reason line. Nothing changes for later tasks.
+b) loosen `validate` so that the made-up bytes load again: step T4.4 is then partly undone, and hostile states with such links reach the sessions (T5, T9, T11).
+c) keep `validate` strict only for states from the network or a file, not in `save`: a second code path; a bad state is noticed later.
+Recommendation: a. The check tests that fields survive a save, and does so as well with valid values.
+Answer:
