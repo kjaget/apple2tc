@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the port with Visual Studio 2022, started from WSL.
-# Usage: windows/build.sh [target ...]     (no target: eos-modern and all checks)
+# Usage: windows/build.sh [target ...]     (no target: eos-modern, eos-net-bot and all checks)
 # Copies the port and the SDL3 sources to %USERPROFILE%\eos-win\ (EOS_WIN_DIR
 # overrides) and builds Release x64 there. EOS_SDL3_SRC names the SDL3 sources;
 # else those of a Linux build of the port (build*/_deps/sdl3-src) are taken, and
@@ -44,7 +44,7 @@ if [ -z "$sdl" ]; then
 fi
 
 if [ $# -eq 0 ]; then
-  set -- eos-modern eos-data-check eos-model-check eos-rules-check eos-flow-check \
+  set -- eos-modern eos-net-bot eos-data-check eos-model-check eos-rules-check eos-flow-check \
     eos-playable-rules-check eos-settle-replay
   for src in "$port"/checks/q_*.cpp "$port"/checks/ui_*.cpp "$port"/checks/n_*.cpp; do
     name=${src##*/}

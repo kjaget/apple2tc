@@ -2,10 +2,16 @@
 // trying several programs on one machine.
 //
 //   eos-net-bot host --players N --port P --code CODE --quarters Q --seed S [--slow MS]
+//                    [--shuttles 0|1] [--experts N]
 //   eos-net-bot join ADDRESS CODE --quarters Q --seed S [--slow MS]
 //
+// It first prints its build: the version and the fingerprint in 16 hex digits. --shuttles sets
+// the Shuttle rule (0 by default). --experts N makes the first N computer seats Experts (0 by
+// default, at most 3); people and experts together are at most 4.
+//
 // It makes random moves, ends its quarters and prints one line for each quarter: the CRC of its
-// copy, and the CRC of what every seat sees alike (without gifts and Shuttle loads).
+// copy, and the CRC of what every seat sees alike (without gifts and Shuttle loads). The host
+// also prints the longest single settlement, the host tick in which the quarter changed.
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -46,14 +52,19 @@ struct Options {
   unsigned quarters{4};
   unsigned seed{1};
   unsigned slow{}; // milliseconds between moves
+  bool shuttles{};
+  unsigned experts{}; // the first computer seats after the people
 };
 
 [[noreturn]] void usage() {
   std::fprintf(
       stderr,
       "usage: eos-net-bot host --players N --port P --code CODE --quarters Q --seed S\n"
+      "                        [--shuttles 0|1] [--experts N]\n"
       "       eos-net-bot join ADDRESS CODE --quarters Q --seed S\n"
-      "       --slow MS waits between moves. CODE is 6 of %s.\n",
+      "       --slow MS waits between moves. CODE is 6 of %s.\n"
+      "       --shuttles 0 (default) or 1. --experts 0 (default) to 3: the first N computer\n"
+      "       seats are Experts. People and experts together are at most 4.\n",
       kAlphabet);
   std::exit(2);
 }
@@ -97,10 +108,16 @@ Options parse(int argc, char **argv) {
       options.seed = number(value, 0xFFFF);
     else if (key == "--slow")
       options.slow = number(value, 60000);
+    else if (key == "--shuttles" && options.host)
+      options.shuttles = number(value, 1) == 1;
+    else if (key == "--experts" && options.host)
+      options.experts = number(value, 3);
     else
       usage();
   }
   if (i != words.size() || options.code.size() != 6 || options.players < 1)
+    usage();
+  if (options.players + options.experts > 4)
     usage();
   for (char &c : options.code) {
     if (c >= 'a' && c <= 'z')
@@ -142,6 +159,7 @@ struct Bot {
   std::unique_ptr<net::ClientSession> client;
   std::mt19937 random;
   unsigned printed{};
+  double longestSettleMs{}; // the longest host tick in which the quarter changed
 
   explicit Bot(const Options &chosen) : options(chosen), random(chosen.seed) {
     if (!options.host) {
@@ -155,7 +173,9 @@ struct Bot {
       std::exit(1);
     }
     local = net::MemoryLink::pair();
-    auto setup = netSetup(options.seed, options.players, false);
+    auto setup = netSetup(options.seed, options.players, options.shuttles);
+    for (std::size_t p = options.players; p < options.players + options.experts; ++p)
+      setup.players[p].level = eos::game::ComputerLevel::kExpert;
     setup.players[0].name = "Bot host";
     host = std::make_unique<net::HostSession>(
         setup, chosenCode(options.code), *local.first, std::vector<net::Link *>{listener.get()});
@@ -170,7 +190,13 @@ struct Bot {
     client->tick(now);
     if (!host)
       return;
+    const auto quarter = host->game().state().quarter;
+    const auto began = Clock::now();
     host->tick(now);
+    if (host->game().state().quarter != quarter) {
+      const double ms = std::chrono::duration<double, std::milli>(Clock::now() - began).count();
+      longestSettleMs = std::max(longestSettleMs, ms);
+    }
     client->tick(now);
     if (lan && lan->ok()) {
       const net::Roster roster = host->roster();
@@ -273,6 +299,7 @@ struct Bot {
           "moves refused at settling %zu, copies that differed %zu\n",
           host->refusedAtSettle(),
           host->differences());
+      std::printf("longest settlement %.1f ms\n", longestSettleMs);
       return host->refusedAtSettle() == 0 && host->differences() == 0 ? 0 : 1;
     }
     client->leave();
@@ -285,6 +312,12 @@ struct Bot {
 
 int main(int argc, char **argv) {
   std::setvbuf(stdout, nullptr, _IOLBF, 4096);
-  Bot bot(parse(argc, argv));
+  const Options options = parse(argc, argv);
+  const net::BuildInfo build = net::thisBuild();
+  std::printf("build %s ", build.version.c_str());
+  for (const std::uint8_t byte : build.fingerprint)
+    std::printf("%02x", byte);
+  std::printf("\n");
+  Bot bot(options);
   return bot.run();
 }
