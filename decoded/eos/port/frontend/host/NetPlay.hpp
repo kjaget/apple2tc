@@ -9,11 +9,13 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../app/GameSession.hpp"
 #include "../../net/ClientSession.hpp"
 #include "../../net/HostSession.hpp"
+#include "../../net/NetSave.hpp"
 #include "../../net/socket/LanList.hpp"
 #include "../../net/socket/TcpLink.hpp"
 #include "../../net/wire/MemoryLink.hpp"
@@ -22,7 +24,8 @@
 namespace eos::frontend::host {
 
 struct NetPlayOptions {
-  std::string folder; // UTF-8; network.cfg is kept there. Empty: nothing is kept.
+  // UTF-8; network.cfg, seats.cfg and the autosaves are kept there. Empty: nothing is kept.
+  std::string folder;
   std::uint16_t port{net::kTcpPort}; // a host listens here; 0: any free port
   std::uint16_t lanPort{net::kLanPort}; // the list of games on the local network
   bool loopbackSearch{false}; // search on this machine only (checks)
@@ -43,9 +46,9 @@ public:
   [[nodiscard]] bool active() const noexcept {
     return client_ != nullptr;
   }
-  // There is a network game to draw: game().
+  // There is a network game to draw: game(). Also while a lost connection is tried again.
   [[nodiscard]] bool playing() const noexcept {
-    return client_ && client_->hasTurn();
+    return client_ && (client_->hasTurn() || (retry_ && shown_));
   }
   [[nodiscard]] bool hosting() const noexcept {
     return host_ != nullptr;
@@ -59,8 +62,17 @@ public:
 
   // Only the host saves a network game. Says so in the status line otherwise.
   bool maySave(UiState &ui) const;
-  // The host's game at the start of the quarter; empty for anybody else.
-  [[nodiscard]] std::optional<state::SaveResult> save() const;
+  // The network save (P17 3.10) of the host's game; empty for anybody else.
+  [[nodiscard]] std::optional<net::Bytes> save() const;
+
+  // A file that was chosen to load. A network save, or any file chosen on the Network screen,
+  // is for the network: it opens its lobby or says why not.
+  enum class Opened { kNotNetwork, kLobby, kRefused };
+  Opened openFile(UiState &ui, const net::Bytes &file);
+  // True once after "Host a saved game": the caller asks for the file and calls openFile().
+  [[nodiscard]] bool takeFileRequest() noexcept {
+    return std::exchange(wants_file_, false);
+  }
 
   // Before the program ends: takes what is left of ui.netRequests, leaves and gives the last
   // messages a moment to go out.
@@ -75,9 +87,44 @@ public:
   }
 
 private:
+  // Where a guest joins, kept to try again.
+  struct Dial {
+    std::string address;
+    std::string code;
+    std::string name;
+  };
+  // A line of seats.cfg.
+  struct SeatEntry {
+    net::GameId game{};
+    net::Token token{};
+    std::string code;
+    std::string host; // of the address, without the port
+  };
+  struct Retry {
+    std::uint64_t until{};
+    std::uint64_t next{};
+  };
+
   void take(UiState &ui, std::uint64_t nowMs);
   void openLobby(UiState &ui, const OpenLobby &request);
   void join(UiState &ui, const Join &request);
+  // A new connection to dial_ with the token.
+  void connect(const net::Token &token);
+  void rejoin(UiState &ui);
+  // Listens for a lobby; says why not on the Network screen.
+  [[nodiscard]] bool listen(UiState &ui);
+  void lobbyOpened(UiState &ui, const std::string &name);
+  void startGame(UiState &ui);
+  // Autosaves and says goodbye, as host or guest, and ends.
+  void leave(UiState &ui);
+  void autosave(UiState &ui);
+  // The connection closed: another token, another attempt, or lost().
+  void closed(UiState &ui);
+  void welcomed();
+  // The tokens to try at a lobby, the likeliest first; one empty token when none fits.
+  [[nodiscard]] std::vector<net::Token> tokensFor(const Dial &dial) const;
+  [[nodiscard]] std::vector<SeatEntry> readSeats() const;
+  void pollRetired(std::uint64_t nowMs);
   void search(bool on);
   void tickSessions(std::uint64_t nowMs);
   // Drops the sessions and links and clears ui.net but for the form.
@@ -93,6 +140,7 @@ private:
   struct Retired {
     std::unique_ptr<net::Link> link;
     std::uint64_t until{};
+    const net::TcpListener *listener{}; // `link`, when it is one
   };
 
   NetPlayOptions options_;
@@ -109,6 +157,17 @@ private:
   std::string code_;
   game::Game before_; // the copy as last shown: what a new turn replaces
   game::Game empty_;
+  Dial dial_;
+  std::vector<net::Token> tokens_; // still to try
+  net::Token token_{}; // of the guest's seat
+  std::optional<Retry> retry_;
+  bool welcomed_{false}; // this connection has a seat
+  bool seated_{false}; // a connection to this game had a seat
+  bool shown_{false}; // before_ holds a game
+  bool rejoin_{false}; // the Network screen offers "Rejoin"
+  bool saved_lobby_{false};
+  bool wants_file_{false};
+  std::uint16_t autosaved_quarter_{};
   bool settings_read_{false};
   std::uint64_t now_{};
 };

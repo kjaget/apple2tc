@@ -46,23 +46,29 @@ bool saveTo(
     const std::string &path) {
   if (net.active() && !net.maySave(ui))
     return false;
-  const auto saved = net.active() ? *net.save() : session.save();
-  if (!saved) {
+  eos::state::Blob blob;
+  if (net.active()) {
+    if (auto saved = net.save())
+      blob = std::move(*saved);
+  } else if (auto saved = session.save()) {
+    blob = std::move(saved.blob);
+  }
+  if (blob.empty()) {
     ui.status = "Save failed: the game could not be encoded";
     return false;
   }
   std::ofstream file(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc);
   file.write(
-      reinterpret_cast<const char *>(saved.blob.data()),
-      static_cast<std::streamsize>(saved.blob.size()));
+      reinterpret_cast<const char *>(blob.data()), static_cast<std::streamsize>(blob.size()));
   file.flush();
   ui.status = file ? "Saved " + path : "Save failed: cannot write " + path;
   return static_cast<bool>(file);
 }
 
+// A network save opens its lobby; anything else is an offline game.
 bool loadFrom(
     eos::app::GameSession &session,
-    const NetPlay &net,
+    NetPlay &net,
     fe::UiState &ui,
     const std::string &path) {
   if (net.active()) {
@@ -76,6 +82,9 @@ bool loadFrom(
   }
   const eos::state::Blob blob(
       (std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  const auto opened = net.openFile(ui, blob);
+  if (opened != NetPlay::Opened::kNotNetwork)
+    return opened == NetPlay::Opened::kLobby;
   const auto outcome = session.load(blob);
   fe::afterOutcome(ui, outcome, session.game());
   return outcome.accepted;
@@ -107,7 +116,7 @@ void promptForFile(fe::UiState &ui, bool saving) {
 }
 
 // Saves or loads the file chosen in the prompt. A failure keeps the prompt open and says why.
-void takePromptChoice(eos::app::GameSession &session, const NetPlay &net, fe::UiState &ui) {
+void takePromptChoice(eos::app::GameSession &session, NetPlay &net, fe::UiState &ui) {
   auto &prompt = ui.filePrompt;
   if (!prompt.chosen)
     return;
@@ -313,6 +322,8 @@ int main(int, char **) {
     takePromptChoice(session, net, ui);
     // Every time round, also while nothing is drawn: the others wait for this program.
     net.poll(ui, SDL_GetTicks());
+    if (net.takeFileRequest()) // "Host a saved game"
+      dialogs.requestLoad(window);
 
     // Minimised or hidden: draw nothing, and sleep until an event (or 100 ms,
     // so files chosen in a dialog are still picked up).
@@ -387,6 +398,8 @@ int main(int, char **) {
   }
 
   net.shutdown(ui); // a Leave made by the last frame
+  if (ui.status.rfind("Autosave failed", 0) == 0) // the window is gone by now
+    std::fprintf(stderr, "eos-modern: %s\n", ui.status.c_str());
 
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplSDL3_Shutdown();

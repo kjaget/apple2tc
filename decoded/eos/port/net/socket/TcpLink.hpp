@@ -47,6 +47,10 @@ public:
   [[nodiscard]] std::uint16_t port() const noexcept {
     return port_;
   }
+  // Connections that are open or still send what waits after close().
+  [[nodiscard]] std::size_t streams() const noexcept {
+    return streams_.size();
+  }
 
   void poll(std::vector<LinkEvent> &events) override;
   void send(ConnId id, const Bytes &frame) override;

@@ -1,5 +1,6 @@
 // The program's network layer (P17 T8): two and three NetPlay objects over 127.0.0.1, driven as
-// the screens drive them, from the lobby through 4 quarters, then leaving.
+// the screens drive them, from the lobby through 4 quarters, then leaving; then a game that is
+// saved, resumed and rejoined (P17 T10).
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -7,6 +8,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <random>
 #include <string>
@@ -83,10 +85,13 @@ NetPlayOptions options(const std::string &folder, std::uint16_t lanPort) {
 
 // Every guest's copy is its view of the host's state at the start of the quarter.
 void sameViews(const Table &table) {
-  const auto save = table.players[0]->play->save();
-  EOS_REQUIRE(save && static_cast<bool>(*save));
+  // save() now gives the network save of P17 3.10, whose `start` is the host's full state.
+  const auto bytes = table.players[0]->play->save();
+  EOS_REQUIRE(bytes);
+  const auto save = net::readNetSave(*bytes);
+  EOS_REQUIRE(save);
   eos::state::GameState full;
-  EOS_REQUIRE(static_cast<bool>(eos::state::load(full, save->blob)));
+  EOS_REQUIRE(static_cast<bool>(eos::state::load(full, save->start)));
   for (const auto &player : table.players) {
     EOS_REQUIRE(
         saved(player->play->game().state()) == saved(net::seatView(full, player->ui.net.seat)));
@@ -265,6 +270,244 @@ void play(const std::string &folder, std::size_t people, unsigned seed) {
   std::cout << people << " people: " << quarters << " quarters, " << moves << " moves\n";
 }
 
+net::Bytes bytesOf(const std::string &path) {
+  std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
+  return net::Bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+}
+
+// The one autosave of the folder.
+std::string autosaveIn(const std::string &folder) {
+  std::string found;
+  for (const auto &entry : std::filesystem::directory_iterator(std::filesystem::u8path(folder))) {
+    const std::string name = entry.path().filename().u8string();
+    EOS_REQUIRE(entry.path().extension() != ".tmp" || std::filesystem::is_directory(entry.path()));
+    if (name.rfind("network-", 0) == 0 && entry.path().extension() == ".eos") {
+      EOS_REQUIRE(found.empty() && name.size() == std::string("network-.eos").size() + 16);
+      found = entry.path().u8string();
+    }
+  }
+  return found;
+}
+
+net::NetSave autosaved(const std::string &folder) {
+  const auto save = net::readNetSave(bytesOf(autosaveIn(folder)));
+  EOS_REQUIRE(save);
+  return *save;
+}
+
+// Makes up to `count` accepted moves.
+void makeMoves(Table &table, Player &player, std::mt19937 &random, unsigned count) {
+  unsigned accepted = 0;
+  for (unsigned n = 0; n < kAttempts && accepted < count; ++n) {
+    const auto before = saved(player.play->game().state());
+    player.apply(app::Intent{eos::game::Command{
+        randomCommand(random, player.play->game().state(), player.ui.net.seat, false)}});
+    if (saved(player.play->game().state()) != before)
+      ++accepted;
+    table.step();
+  }
+  EOS_REQUIRE(accepted > 0);
+}
+
+void endQuarter(Player &player) {
+  player.ui.modal = fe::Modal::None;
+  player.apply(app::Intent{eos::game::Command{eos::game::NextQuarter{}}});
+}
+
+bool inGame(const Player &player) {
+  return player.play->playing() && player.ui.screen == fe::Screen::Gameplay;
+}
+
+// A game that survives its programs: the guest's and the host's are made again, a connection is
+// lost, and quitting asks.
+void resume(const std::string &folder, unsigned seed) {
+  std::filesystem::remove_all(folder);
+  const std::string hostFolder = folder + "/host";
+  const std::string guestFolder = folder + "/guest";
+  std::filesystem::create_directories(hostFolder);
+  std::filesystem::create_directories(guestFolder);
+  std::mt19937 random(seed);
+
+  Table table;
+  const auto add = [&](const NetPlayOptions &with) -> Player & {
+    table.players.push_back(std::make_unique<Player>(with));
+    table.step(); // reads the settings
+    return *table.players.back();
+  };
+  const auto join = [&](Player &player, const std::string &address, const std::string &code) {
+    player.ui.screen = fe::Screen::Network;
+    player.ui.net.name = "Bob";
+    player.ui.netRequests.push_back(fe::Join{address, code});
+  };
+  const auto addressOf = [](const Player &host) {
+    return "127.0.0.1:" + std::to_string(host.play->port());
+  };
+
+  add(options(hostFolder, 0));
+  Player *host = table.players[0].get();
+  host->ui.net.name = "Ann";
+  auto setup = netSetup(seed, 2, false);
+  setup.players[0].name = "Ann";
+  host->ui.netRequests.push_back(fe::OpenLobby{setup, 5});
+  table.until([&] { return host->ui.net.phase == fe::NetPhase::Lobby; });
+  EOS_REQUIRE(!host->ui.net.saved && host->ui.net.message.empty());
+  add(options(guestFolder, host->play->lanPort()));
+  Player *guest = table.players[1].get();
+  join(*guest, addressOf(*host), host->ui.net.code);
+  table.until([&] { return host->ui.net.seats[1].presence == fe::NetPresence::Here; });
+  host->ui.netRequests.push_back(fe::StartGame{});
+  table.until([&] { return inGame(*host) && inGame(*guest); });
+  table.until([&] { return guest->ui.net.secondsLeft > 0; }); // the turn timer runs
+  EOS_REQUIRE(autosaveIn(hostFolder).empty()); // nothing has settled
+
+  // What the host decides about the guest's seat.
+  host->ui.netRequests.push_back(fe::EndFor{1});
+  table.until([&] { return guest->ui.net.seats[1].progress == fe::NetProgress::EndedByHost; });
+  host->ui.netRequests.push_back(fe::WaitFor{1});
+  table.until([&] { return guest->ui.net.seats[1].progress == fe::NetProgress::Playing; });
+  host->ui.netRequests.push_back(fe::WaitFor{1});
+  table.step();
+  EOS_REQUIRE(host->ui.status == "That is not possible now.");
+
+  // The autosave follows every settlement.
+  for (std::uint32_t settled = 1; settled <= 2; ++settled) {
+    endQuarter(*host);
+    endQuarter(*guest);
+    table.until([&] {
+      return host->play->game().state().quarter == settled + 1 &&
+          guest->play->game().state().quarter == settled + 1 && !autosaveIn(hostFolder).empty() &&
+          autosaved(hostFolder).quartersSettled == settled;
+    });
+  }
+
+  // The guest's program is closed in the middle of a quarter and started again.
+  makeMoves(table, *guest, random, 5);
+  const auto mine = saved(guest->play->game().state());
+  table.players.pop_back();
+  table.until([&] { return host->ui.net.seats[1].presence == fe::NetPresence::Away; });
+  add(options(guestFolder, host->play->lanPort()));
+  guest = table.players[1].get();
+  EOS_REQUIRE(guest->ui.net.name == "Bob" && guest->ui.net.address == addressOf(*host));
+  join(*guest, addressOf(*host), host->ui.net.code);
+  table.until([&] { return inGame(*guest); });
+  EOS_REQUIRE(guest->ui.net.seat == 1 && saved(guest->play->game().state()) == mine);
+
+  // The connection is lost: the host, after a long stall, drops who it has not heard.
+  table.now += net::limits::kSilentMs + 1;
+  host->play->poll(host->ui, table.now);
+  EOS_REQUIRE(host->play->active() && host->ui.net.seats[1].presence == fe::NetPresence::Away);
+  table.until([&] { return guest->ui.net.message == "Connection lost. Trying again."; });
+  EOS_REQUIRE(inGame(*guest) && guest->ui.status == "Connection lost. Trying again.");
+  EOS_REQUIRE(saved(guest->play->game().state()) == mine);
+  guest->apply(
+      app::Intent{eos::game::Command{eos::game::RenameStation{guest->ui.net.seat, 0, "Gone"}}});
+  EOS_REQUIRE(guest->ui.status == "Connection lost. Trying again.");
+  table.now += 5000; // the next attempt
+  table.until([&] { return guest->ui.status.empty(); });
+  EOS_REQUIRE(inGame(*guest) && guest->ui.net.message.empty() && guest->ui.net.seat == 1);
+  EOS_REQUIRE(saved(guest->play->game().state()) == mine);
+  table.until([&] { return host->ui.net.seats[1].presence == fe::NetPresence::Here; });
+
+  // Saving is the host's: the file is the network save.
+  const auto byHand = host->play->save();
+  EOS_REQUIRE(byHand && net::readNetSave(*byHand) && !guest->play->save());
+
+  // Quitting asks; an autosave that cannot be written says so.
+  const std::string file = autosaveIn(hostFolder);
+  const std::string port = addressOf(*host);
+  fe::requestQuit(host->ui);
+  EOS_REQUIRE(host->ui.modal == fe::Modal::ConfirmLeave && !host->ui.quit);
+  EOS_REQUIRE(host->play->active());
+  fe::closeTopModal(host->ui, host->play->game());
+  host->apply(app::Intent{app::Quit{}});
+  EOS_REQUIRE(host->ui.modal == fe::Modal::ConfirmLeave);
+
+  // The host leaves: the autosave has the quarter as it stands, so "It is saved." is true.
+  fe::leaveNetworkGame(host->ui);
+  EOS_REQUIRE(host->ui.quit);
+  host->play->shutdown(host->ui);
+  const auto kept = autosaved(hostFolder);
+  EOS_REQUIRE(kept.quartersSettled == 2 && !kept.seats[1].moves.empty());
+  table.until([&] { return !guest->play->active(); });
+  EOS_REQUIRE(guest->ui.screen == fe::Screen::Network && !guest->ui.net.canRejoin);
+  EOS_REQUIRE(guest->ui.net.message == "The host has ended the game.");
+  table.players.erase(table.players.begin());
+
+  // The host's program is started again and hosts the file.
+  add(options(hostFolder, 0));
+  host = table.players.back().get();
+  host->ui.screen = fe::Screen::Network;
+  host->ui.netRequests.push_back(fe::HostSaved{});
+  table.step();
+  EOS_REQUIRE(host->play->takeFileRequest() && !host->play->takeFileRequest());
+  EOS_REQUIRE(host->play->openFile(host->ui, {1, 2, 3}) == NetPlay::Opened::kRefused);
+  EOS_REQUIRE(host->ui.net.message == "That is not a saved network game.");
+  EOS_REQUIRE(host->play->openFile(host->ui, {'E', 'O', 'S', 'N', 9}) == NetPlay::Opened::kRefused);
+  EOS_REQUIRE(host->ui.net.message == "That saved network game cannot be read.");
+  host->ui.screen = fe::Screen::Title; // "Load Game"
+  EOS_REQUIRE(host->play->openFile(host->ui, {1, 2, 3}) == NetPlay::Opened::kNotNetwork);
+  EOS_REQUIRE(host->play->openFile(host->ui, bytesOf(file)) == NetPlay::Opened::kLobby);
+  table.until([&] { return host->ui.net.phase == fe::NetPhase::Lobby; });
+  EOS_REQUIRE(host->ui.screen == fe::Screen::Lobby && host->ui.net.saved);
+
+  // The guest has its token for this machine although the code is new; a newer token that
+  // does not fit is tried first.
+  {
+    const std::string seats = guestFolder + "/seats.cfg";
+    const net::Bytes before = bytesOf(seats);
+    std::ofstream out(seats, std::ios::binary | std::ios::trunc);
+    out << "0102030405060708 0102030405060708090a0b0c0d0e0f10 ZZZZZZ 127.0.0.1\nnonsense\n";
+    out.write(reinterpret_cast<const char *>(before.data()), std::streamsize(before.size()));
+  }
+  // Without a token there is no seat: both are taken.
+  add(options("", host->play->lanPort()));
+  join(*table.players.back(), addressOf(*host), host->ui.net.code);
+  table.until([&] { return !table.players.back()->ui.net.message.empty(); });
+  EOS_REQUIRE(table.players.back()->ui.net.message == "No open seat.");
+  table.players.pop_back();
+  join(*guest, addressOf(*host), host->ui.net.code);
+  table.until([&] { return host->ui.net.seats[1].presence == fe::NetPresence::Here; });
+  table.until([&] { return guest->ui.screen == fe::Screen::Lobby; });
+  EOS_REQUIRE(guest->ui.net.seat == 1);
+  host->ui.netRequests.push_back(fe::StartGame{});
+  table.until([&] { return inGame(*host) && inGame(*guest); });
+  EOS_REQUIRE(saved(guest->play->game().state()) == mine);
+  EOS_REQUIRE(host->play->game().state().quarter == 3);
+
+  // A computer stands in, and the seat is waited for again or released.
+  host->ui.netRequests.push_back(fe::StandIn{1});
+  table.until([&] { return guest->ui.net.standIn; });
+  host->ui.netRequests.push_back(fe::WaitFor{1});
+  table.until([&] { return !guest->ui.net.standIn; });
+
+  // An autosave that cannot be written shows in the status line.
+  std::filesystem::create_directories(file + ".tmp");
+  endQuarter(*guest);
+  endQuarter(*host);
+  table.until([&] { return host->ui.status.rfind("Autosave failed", 0) == 0; });
+  std::filesystem::remove_all(file + ".tmp");
+
+  // The host's program is gone without a word: the guest tries for 2 minutes, then "Rejoin".
+  table.until([&] { return guest->play->game().state().quarter == 4; });
+  table.players.erase(table.players.begin() + 1);
+  guest = table.players[0].get();
+  EOS_REQUIRE(inGame(*guest));
+  table.until([&] { return guest->ui.net.message == "Connection lost. Trying again."; });
+  table.now += 121000;
+  table.until([&] { return !guest->play->active(); });
+  EOS_REQUIRE(guest->ui.screen == fe::Screen::Network && guest->ui.net.canRejoin);
+  guest->ui.net.message.clear();
+  guest->ui.netRequests.push_back(fe::Rejoin{});
+  // The attempt fails, and says so: nobody listens there any more.
+  table.until([&] { return !guest->ui.net.message.empty() && !guest->play->active(); });
+  table.step();
+  EOS_REQUIRE(guest->ui.net.canRejoin && guest->ui.screen == fe::Screen::Network);
+
+  table.players.clear();
+  std::filesystem::remove_all(folder);
+  std::cout << "resume: ok\n";
+}
+
 } // namespace
 
 int main(int, char **argv) {
@@ -273,6 +516,7 @@ int main(int, char **argv) {
   const std::string folder = (here / "n_play-settings").u8string();
   play(folder, 2, 3);
   play(folder, 3, 4);
+  resume(folder, 5);
   std::cout << "n_play: ok\n";
   return 0;
 }
