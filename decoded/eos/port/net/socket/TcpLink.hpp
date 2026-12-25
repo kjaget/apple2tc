@@ -1,0 +1,101 @@
+#pragma once
+
+// TCP as a Link (P17 3.3): TcpListener for a host, TcpConnection for a client. poll, send and
+// close never block; the owner calls poll often, also after close, so that what waits goes out.
+
+#include <chrono>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "../wire/Limits.hpp"
+#include "../wire/Link.hpp"
+
+namespace eos::net {
+
+inline constexpr std::uint16_t kTcpPort = 24642;
+inline constexpr std::uint64_t kConnectMs = 10000;
+
+struct Target {
+  std::string host;
+  std::uint16_t port{};
+};
+
+// "name", "name:port", "[ipv6]", "[ipv6]:port" or a bare IPv6 address. No port: defaultPort.
+[[nodiscard]] std::optional<Target> parseTarget(
+    const std::string &text,
+    std::uint16_t defaultPort = kTcpPort);
+
+class TcpStream; // one connected socket (TcpLink.cpp)
+
+// Accepts at most limits::kConnectionsPerHost at a time; one more is closed at once.
+class TcpListener final : public Link {
+public:
+  // Port 0 takes a free port. receiveLimit is the frame limit of what arrives.
+  explicit TcpListener(
+      std::uint16_t port = kTcpPort,
+      std::uint32_t receiveLimit = limits::kClientFrame);
+  ~TcpListener() override;
+
+  [[nodiscard]] bool ok() const noexcept;
+  [[nodiscard]] const std::string &error() const noexcept {
+    return error_;
+  }
+  [[nodiscard]] std::uint16_t port() const noexcept {
+    return port_;
+  }
+
+  void poll(std::vector<LinkEvent> &events) override;
+  void send(ConnId id, const Bytes &frame) override;
+  void close(ConnId id) override;
+
+private:
+  struct Listening;
+  std::unique_ptr<Listening> listening_;
+  std::map<ConnId, std::unique_ptr<TcpStream>> streams_;
+  std::uint32_t receive_limit_;
+  std::uint16_t port_{};
+  ConnId next_{1};
+  std::string error_;
+};
+
+// One connection to a host. It reports kOpened when connected, or kClosed when it cannot be;
+// error() then says why, for the player to read. What is sent before kOpened is dropped.
+class TcpConnection final : public Link {
+public:
+  static constexpr ConnId kConnection = 1;
+
+  explicit TcpConnection(
+      const std::string &target,
+      std::uint32_t receiveLimit = limits::kHostFrame,
+      std::uint64_t timeoutMs = kConnectMs);
+  ~TcpConnection() override;
+
+  [[nodiscard]] const std::string &error() const noexcept {
+    return error_;
+  }
+
+  void poll(std::vector<LinkEvent> &events) override;
+  void send(ConnId id, const Bytes &frame) override;
+  void close(ConnId id) override;
+
+private:
+  enum class State { kLookup, kConnecting, kOpen, kFailed, kDone };
+  struct Attempt;
+
+  void connectNext();
+  void fail(const std::string &text);
+
+  std::unique_ptr<Attempt> attempt_;
+  std::unique_ptr<TcpStream> stream_;
+  State state_{State::kLookup};
+  std::uint32_t receive_limit_;
+  std::chrono::steady_clock::time_point deadline_;
+  std::string name_; // the target as the player wrote it
+  std::string error_;
+};
+
+} // namespace eos::net

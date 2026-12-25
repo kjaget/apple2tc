@@ -108,6 +108,15 @@ file(GLOB EOS_NET_WIRE_SOURCES CONFIGURE_DEPENDS net/wire/*.cpp)
 add_library(eos-net-wire STATIC ${EOS_NET_WIRE_SOURCES})
 target_include_directories(eos-net-wire PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
+# TCP links and the LAN list: they need the wire only. Only net/socket/ includes system headers.
+file(GLOB EOS_NET_SOCKET_SOURCES CONFIGURE_DEPENDS net/socket/*.cpp)
+add_library(eos-net-socket STATIC ${EOS_NET_SOCKET_SOURCES})
+find_package(Threads REQUIRED)
+target_link_libraries(eos-net-socket PUBLIC eos-net-wire Threads::Threads)
+if(WIN32)
+  target_link_libraries(eos-net-socket PUBLIC ws2_32 iphlpapi)
+endif()
+
 # The build fingerprint, written at build time by net/fingerprint.cmake.
 set(EOS_FINGERPRINT_INPUTS)
 foreach(dir model state game app net)
