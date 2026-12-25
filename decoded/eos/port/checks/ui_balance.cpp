@@ -8,6 +8,7 @@
 #include "../frontend/imgui/Headless.hpp"
 #include "../frontend/screens/BalanceSheet.hpp"
 #include "../frontend/screens/TopBar.hpp"
+#include "../game/queries/Calendar.hpp"
 #include "../game/queries/Finance.hpp"
 #include "Require.hpp"
 #include "imgui.h"
@@ -192,10 +193,76 @@ void checkMoneyFieldsReset() {
   requireNewFields(f);
 }
 
+// The gift lines of a Rebalanced game: what the givers and the receiver are told (P17 T2).
+void checkGiftLines() {
+  Fixture f;
+  fe::Intents title;
+  title.list.push_back(fe::BackToTitle{});
+  f.apply(title);
+  fe::openNewGame(f.ui);
+  f.ui.setup.seed = 0;
+  f.ui.setup.rebalanced = true;
+  fe::setSlotType(f.ui.setup, 1, eos::game::PlayerKind::kHuman);
+  fe::setSlotType(f.ui.setup, 2, eos::game::PlayerKind::kHuman);
+  fe::Intents start;
+  start.list.push_back(fe::setupGameOf(f.ui.setup));
+  f.apply(start);
+  EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
+  EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
+
+  // Players 1 and 2 are ahead of player 0 in technology 0, player 1 the most.
+  eos::state::GameState state;
+  EOS_REQUIRE(static_cast<bool>(eos::state::load(state, f.session.save().blob)));
+  auto &tech = state.technologies[0];
+  tech.level_letter = {'A', 'C', 'B', 'A'};
+  tech.level_progress = {0, 40, 0, 0};
+  const auto saved = eos::state::save(state);
+  EOS_REQUIRE(static_cast<bool>(saved));
+  fe::afterOutcome(f.ui, f.session.load(saved.blob), f.game());
+  f.frames(2);
+
+  EOS_REQUIRE(f.click("Balance"));
+  EOS_REQUIRE(f.headless.drawn(
+      "A player receives one technology a quarter, up to D 00. Of several, the one that helps "
+      "most counts."));
+  EOS_REQUIRE(!f.headless.drawn("Gifts of last quarter"));
+
+  fe::Intents gifts;
+  gifts.list.push_back(fe::trade(fe::TradeKind::kTechnology, 1, 0, 0));
+  gifts.list.push_back(fe::trade(fe::TradeKind::kTechnology, 2, 0, 0));
+  gifts.list.push_back(fe::trade(fe::TradeKind::kCash, 1, 0, 100));
+  f.apply(gifts);
+  fe::Intents next;
+  next.list.push_back(eos::game::Command{eos::game::NextQuarter{}});
+  f.apply(next);
+  while (f.ui.modal != fe::Modal::None)
+    EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
+
+  const auto names = f.game().playerSetups();
+  const std::string what = q::nameText(f.game().state().technologies[0].name.bytes);
+  const auto shows = [&](std::size_t player) {
+    f.ui.player = player;
+    f.ui.tab = fe::Tab::Balance;
+    f.frames(3);
+    EOS_REQUIRE(f.headless.drawn("Gifts of last quarter"));
+  };
+  shows(1);
+  EOS_REQUIRE(f.headless.drawn(what + " to " + names[0].name + ": arrived, C 40"));
+  EOS_REQUIRE(f.headless.drawn("Cash to " + names[0].name + ": arrived, 10.0"));
+  shows(2);
+  EOS_REQUIRE(f.headless.drawn(
+      what + " to " + names[0].name + ": did not count, another gift helped more"));
+  shows(0);
+  EOS_REQUIRE(f.headless.drawn(what + " from " + names[1].name + ", to C 40"));
+  EOS_REQUIRE(f.headless.drawn("Cash from " + names[1].name + ", 10.0"));
+  EOS_REQUIRE(!f.headless.drawn(what + " from " + names[2].name + ", to B 00"));
+}
+
 } // namespace
 
 int main() {
   checkMoneyFieldsReset();
+  checkGiftLines();
 
   Fixture f;
   EOS_REQUIRE(f.click("Balance"));

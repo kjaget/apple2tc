@@ -33,6 +33,8 @@ struct BalanceRules {
   std::uint8_t leastCost{}; // the least percent of the value at New Game that it falls to
   bool wideAdSum{}; // the ad strengths of a module's technologies add up without overflow
   bool sameTime{}; // all players move at the same time
+  bool oneTechnologyGift{}; // a player receives one technology a quarter, the most helpful one
+  std::uint16_t giftLevelCap{}; // highest level a gift raises to, 300 = D 00; 0: no cap
 };
 
 // Difficulty of the mission (Difficulty.hpp).
@@ -49,6 +51,12 @@ struct Gift {
   eos::model::Megacredits amount{}; // cash
   std::uint8_t letter{}; // the giver's technology level at the time of the gift
   std::uint8_t progress{};
+};
+
+// A gift of the last quarter end and whether it arrived. A technology that did not arrive helped
+// less than another one, or not at all.
+struct GiftResult : Gift {
+  bool arrived{};
 };
 
 struct GameState {
@@ -118,6 +126,7 @@ struct GameState {
   std::vector<eos::model::Probe> probes;
   std::vector<eos::model::NewsItem> news;
   std::vector<Gift> gifts; // sorted by giver, one giver's in the order made
+  std::vector<GiftResult> gift_results; // of the last quarter end, in the order of gifts
   std::int32_t score{};
   std::uint8_t quarter{};
   eos::model::Random random;

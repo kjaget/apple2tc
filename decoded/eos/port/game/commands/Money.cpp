@@ -5,6 +5,7 @@
 #include "../GameConstants.hpp"
 #include "../finance/LastQuarter.hpp"
 #include "../queries/Finance.hpp"
+#include "../queries/Trading.hpp"
 #include "Common.hpp"
 
 namespace eos::game {
@@ -169,24 +170,32 @@ CommandCheck Game::tradeTechnology(const TradeTechnology &command) {
     if (!recipientOf(state, command.player, command.recipient) ||
         command.technology >= state.technologies.size())
       return refused();
-    auto &tech = state.technologies[command.technology];
-    const finance::TechnologyLevel offered{
-        tech.level_letter[command.player], tech.level_progress[command.player]};
-    const finance::TechnologyLevel before{
-        tech.level_letter[command.recipient], tech.level_progress[command.recipient]};
-    const auto after = finance::GiftService{}.give_technology(before, offered);
-    if (after.letter == before.letter && after.number == before.number)
+    const auto offer =
+        queries::technologyGift(state, command.player, command.recipient, command.technology);
+    using Refusal = queries::TechnologyGift::Refusal;
+    switch (offer.refusal) {
+    case Refusal::kNone:
+      break;
+    case Refusal::kNothingNew:
       return refused();
+    case Refusal::kAlreadyThisQuarter:
+      return refuse("You already give this player a technology this quarter.");
+    case Refusal::kHasLevel:
+      return refuse("They already have this level.");
+    case Refusal::kAtCap:
+      return refuse("Gifts raise a technology to D 00 at most.");
+    }
     if (state.play.rules.sameTime) {
       auto gift = giftOf(command.player, command.recipient, eos::state::Gift::Kind::kTechnology);
       gift.item = static_cast<std::uint8_t>(command.technology);
-      gift.letter = offered.letter;
-      gift.progress = offered.number;
+      gift.letter = offer.level.letter;
+      gift.progress = offer.level.number;
       note(state, gift);
       return CommandCheck{};
     }
-    tech.level_letter[command.recipient] = after.letter;
-    tech.level_progress[command.recipient] = after.number;
+    auto &tech = state.technologies[command.technology];
+    tech.level_letter[command.recipient] = offer.level.letter;
+    tech.level_progress[command.recipient] = offer.level.number;
     tech.level_part[command.recipient] = 0;
     return CommandCheck{};
   });

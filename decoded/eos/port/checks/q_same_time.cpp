@@ -188,7 +188,25 @@ void edit(Controller &controller, unsigned seed) {
 
 using Counts = std::map<std::size_t, unsigned>; // accepted commands by kind (variant index)
 
-void playPeople(unsigned seed, bool shuttles, Counts &counts) {
+// The players that two or more others give a technology this quarter.
+unsigned twoGivers(const GameState &state) {
+  unsigned result = 0;
+  for (std::size_t p = 0; p < kPlayers; ++p) {
+    unsigned givers = 0;
+    int last = -1; // the gifts are sorted by giver
+    for (const auto &gift : state.gifts) {
+      if (gift.kind == eos::state::Gift::Kind::kTechnology && gift.recipient == p &&
+          gift.giver != last) {
+        last = gift.giver;
+        ++givers;
+      }
+    }
+    result += givers >= 2;
+  }
+  return result;
+}
+
+void playPeople(unsigned seed, bool shuttles, Counts &counts, unsigned &shared) {
   SetupGame setup;
   setup.rebalanced = true;
   setup.shuttles = shuttles;
@@ -240,6 +258,7 @@ void playPeople(unsigned seed, bool shuttles, Counts &counts) {
       play(backward, kPlayers - 1 - i);
     }
     EOS_REQUIRE(bytesOf(forward.game().state()) == bytesOf(backward.game().state()));
+    shared += twoGivers(forward.game().state());
     EOS_REQUIRE(forward.process(Command{NextQuarter{}}));
     EOS_REQUIRE(backward.process(Command{NextQuarter{}}));
     EOS_REQUIRE(bytesOf(forward.game().state()) == bytesOf(backward.game().state()));
@@ -310,8 +329,15 @@ std::size_t playComputers(unsigned seed, ComputerLevel level, bool shuttles) {
 int main() {
   for (const bool shuttles : {false, true}) {
     std::array<Counts, kSeeds> counts;
+    std::array<unsigned, kSeeds> shared{};
     eos::checks::inParallel(
-        kSeeds, [&](unsigned seed) { playPeople(seed, shuttles, counts[seed]); });
+        kSeeds, [&](unsigned seed) { playPeople(seed, shuttles, counts[seed], shared[seed]); });
+    unsigned twice = 0;
+    for (const auto n : shared)
+      twice += n;
+    std::cout << "q_same_time: shuttles " << shuttles
+              << ", receivers of technology from two or more givers: " << twice << '\n';
+    EOS_REQUIRE(twice > 0);
     Counts all;
     for (const auto &one : counts) {
       for (const auto &[kind, n] : one)

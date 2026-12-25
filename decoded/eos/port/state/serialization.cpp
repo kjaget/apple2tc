@@ -432,6 +432,17 @@ void write_state(Writer &writer, const GameState &state) {
     writer.u8(gift.letter);
     writer.u8(gift.progress);
   }
+  writer.u32(static_cast<std::uint32_t>(state.gift_results.size()));
+  for (const auto &gift : state.gift_results) {
+    writer.u8(gift.giver);
+    writer.u8(gift.recipient);
+    writer.u8(static_cast<std::uint8_t>(gift.kind));
+    writer.u8(gift.item);
+    writer.money(gift.amount);
+    writer.u8(gift.letter);
+    writer.u8(gift.progress);
+    writer.u8(gift.arrived ? 1 : 0);
+  }
   writer.u32(static_cast<std::uint32_t>(state.news.size()));
   for (const auto &news : state.news) {
     writer.u16(news.id.value());
@@ -597,6 +608,24 @@ StateError read_state(Reader &reader, GameState &state) {
     EOS_READ(reader.money(gift.amount));
     EOS_READ(reader.u8(gift.letter));
     EOS_READ(reader.u8(gift.progress));
+  }
+  EOS_READ(reader.count(count));
+  state.gift_results.resize(count);
+  for (auto &gift : state.gift_results) {
+    std::uint8_t kind{};
+    std::uint8_t arrived{};
+    EOS_READ(reader.u8(gift.giver));
+    EOS_READ(reader.u8(gift.recipient));
+    EOS_READ(reader.u8(kind));
+    gift.kind = static_cast<Gift::Kind>(kind);
+    EOS_READ(reader.u8(gift.item));
+    EOS_READ(reader.money(gift.amount));
+    EOS_READ(reader.u8(gift.letter));
+    EOS_READ(reader.u8(gift.progress));
+    EOS_READ(reader.u8(arrived));
+    if (arrived > 1)
+      return StateError::kInvalidEncoding;
+    gift.arrived = arrived != 0;
   }
   EOS_READ(reader.count(count));
   state.news.resize(count);

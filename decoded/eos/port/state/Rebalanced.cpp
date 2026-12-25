@@ -71,6 +71,8 @@ void applyRebalanced(GameState &state) {
   }
   state.play.rules.wideAdSum = true;
   state.play.rules.sameTime = true;
+  state.play.rules.oneTechnologyGift = true;
+  state.play.rules.giftLevelCap = 300; // D 00
   state.play.rules.equalGoals = true;
   state.play.rules.levelGrowth = 10;
   state.play.rules.lastLevel = 2599; // Z 99

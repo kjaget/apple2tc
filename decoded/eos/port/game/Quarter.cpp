@@ -17,10 +17,48 @@ using eos::state::GameState;
 
 namespace {
 
-// The gifts of the quarter arrive (BalanceRules::sameTime; none are noted without it). Cash and
-// stock stop at their largest values; a technology level never falls.
+// How far a technology gift raises its receiver now, in levels (letter x 100 + number).
+int giftRise(const GameState &state, const eos::state::Gift &gift) {
+  const auto &tech = state.technologies[gift.item];
+  return (gift.letter - tech.level_letter[gift.recipient]) * 100 + gift.progress -
+      tech.level_progress[gift.recipient];
+}
+
+// With BalanceRules::oneTechnologyGift: whether gifts[index] is the one technology its receiver
+// gets. The biggest rise counts; then the lower technology, then the lower seat of the giver.
+bool countingGift(const GameState &state, std::size_t index) {
+  const auto &mine = state.gifts[index];
+  const int rise = giftRise(state, mine);
+  for (std::size_t i = 0; i < state.gifts.size(); ++i) {
+    const auto &other = state.gifts[i];
+    if (i == index || other.kind != mine.kind || other.recipient != mine.recipient)
+      continue;
+    const int theirs = giftRise(state, other);
+    if (theirs > rise ||
+        (theirs == rise &&
+         std::make_pair(other.item, other.giver) < std::make_pair(mine.item, mine.giver)))
+      return false;
+  }
+  return rise > 0;
+}
+
+// The gifts of the quarter arrive (BalanceRules::sameTime; none are noted without it) and
+// gift_results says which did. Cash and stock stop at their largest values; a technology level
+// never falls.
 void deliverGifts(GameState &state) {
-  for (const auto &gift : state.gifts) {
+  state.gift_results.clear();
+  // Chosen before any level changes.
+  for (std::size_t i = 0; i < state.gifts.size(); ++i) {
+    const auto &gift = state.gifts[i];
+    eos::state::GiftResult result{gift, true};
+    if (gift.kind == eos::state::Gift::Kind::kTechnology)
+      result.arrived =
+          state.play.rules.oneTechnologyGift ? countingGift(state, i) : giftRise(state, gift) > 0;
+    state.gift_results.push_back(result);
+  }
+  for (const auto &gift : state.gift_results) {
+    if (!gift.arrived)
+      continue;
     auto &player = state.players[gift.recipient];
     switch (gift.kind) {
     case eos::state::Gift::Kind::kCash:
@@ -34,9 +72,8 @@ void deliverGifts(GameState &state) {
     }
     case eos::state::Gift::Kind::kTechnology: {
       auto &tech = state.technologies[gift.item];
-      const finance::TechnologyLevel before{
-          tech.level_letter[gift.recipient], tech.level_progress[gift.recipient]};
-      if (before.lower_than({gift.letter, gift.progress})) {
+      // Without the one-gift rule an earlier gift may have gone higher.
+      if (giftRise(state, gift) > 0) {
         tech.level_letter[gift.recipient] = gift.letter;
         tech.level_progress[gift.recipient] = gift.progress;
         tech.level_part[gift.recipient] = 0;

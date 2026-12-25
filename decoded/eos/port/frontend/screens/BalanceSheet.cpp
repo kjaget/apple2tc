@@ -14,6 +14,7 @@
 #include "../Format.hpp"
 #include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
+#include "ActivityPanel.hpp"
 #include "imgui.h"
 
 namespace eos::frontend {
@@ -130,6 +131,10 @@ void drawTrading(const game::Game &game, UiState &ui, Intents &out) {
   imgui::text("Trading");
   if (q::giftsArriveNextQuarter(game))
     imgui::text("A gift arrives at the start of next quarter.");
+  if (game.state().play.rules.oneTechnologyGift)
+    imgui::wrappedText(
+        "A player receives one technology a quarter, up to D 00. Of several, the one that helps "
+        "most counts.");
   const auto partners = q::tradePartners(game, ui.player);
   if (partners.empty()) {
     imgui::text("No other player to trade with");
@@ -211,6 +216,48 @@ void drawTrading(const game::Game &game, UiState &ui, Intents &out) {
     out.list.push_back(trade(TradeKind::kTechnology, ui.player, ui.partner, ui.tradeTechnology));
 }
 
+std::string lastGiftLine(const game::Game &game, const q::LastGift &gift) {
+  const auto other = game.playerSetups()[gift.other].name;
+  const bool technology = gift.kind == eos::state::Gift::Kind::kTechnology;
+  std::string what = "Cash";
+  if (technology)
+    what = q::nameText(game.state().technologies[gift.item].name.bytes);
+  else if (gift.kind == eos::state::Gift::Kind::kModule)
+    what = moduleLabel(game, gift.item);
+  const std::string level =
+      technology ? levelText(static_cast<char>(gift.level.letter), gift.level.number) : "";
+
+  if (!gift.given) {
+    std::string line = what + " from " + other;
+    if (technology)
+      line += ", to " + level;
+    else if (gift.kind == eos::state::Gift::Kind::kCash)
+      line += ", " + money(gift.amount);
+    return line;
+  }
+  std::string line = what + " to " + other + ": ";
+  if (gift.outcome == q::LastGift::Outcome::kOtherHelpedMore)
+    return line + "did not count, another gift helped more";
+  if (gift.outcome == q::LastGift::Outcome::kNoLongerHelped)
+    return line + "did not count, it no longer helped";
+  line += "arrived";
+  if (technology)
+    line += ", " + level;
+  else if (gift.kind == eos::state::Gift::Kind::kCash)
+    line += ", " + money(gift.amount);
+  return line;
+}
+
+void drawLastGifts(const game::Game &game, std::size_t player) {
+  const auto gifts = q::lastGifts(game, player);
+  if (gifts.empty())
+    return;
+  ImGui::Separator();
+  imgui::text("Gifts of last quarter");
+  for (const auto &gift : gifts)
+    imgui::wrappedText(lastGiftLine(game, gift));
+}
+
 } // namespace
 
 void drawBalanceSheet(const game::Game &game, UiState &ui, Intents &out) {
@@ -226,6 +273,7 @@ void drawBalanceSheet(const game::Game &game, UiState &ui, Intents &out) {
   ImGui::SameLine();
   ImGui::BeginChild("##balanceright", ImVec2(0.0f, 0.0f));
   drawTrading(game, ui, out);
+  drawLastGifts(game, ui.player);
   ImGui::EndChild();
 
   imgui::endPage();

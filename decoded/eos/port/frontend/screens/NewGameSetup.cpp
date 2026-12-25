@@ -156,6 +156,7 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
           "Upkeep and prices can fall as well as rise.\n"
           "All players move at the same time: ads and gifts take effect at the end of the quarter, "
           "and everybody has the whole cargo space.\n"
+          "A player receives one technology a quarter, up to D 00.\n"
           "Mars Rescue lasts 16 quarters, with Shuttles 32.");
   }
   ImGui::EndChild();

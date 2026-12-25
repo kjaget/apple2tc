@@ -230,6 +230,21 @@ void compare(const GameState &a, const GameState &b) {
     FIELD(letter);
     FIELD(progress);
   }
+  if (a.gift_results.size() != b.gift_results.size())
+    differ("gift_results.size");
+  for (std::size_t i = 0; i < a.gift_results.size() && i < b.gift_results.size(); ++i) {
+    prefix = "gift_results[" + std::to_string(i) + "].";
+    const auto &x = a.gift_results[i];
+    const auto &y = b.gift_results[i];
+    FIELD(giver);
+    FIELD(recipient);
+    FIELD(kind);
+    FIELD(item);
+    FIELD(amount);
+    FIELD(letter);
+    FIELD(progress);
+    FIELD(arrived);
+  }
   if (a.news.size() != b.news.size())
     differ("news.size");
   for (std::size_t i = 0; i < a.news.size() && i < b.news.size(); ++i) {
