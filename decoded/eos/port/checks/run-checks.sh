@@ -37,7 +37,7 @@ esac
 script_dir=$(cd "$(dirname "$0")" && pwd)
 port=$(cd "$script_dir/.." && pwd)
 
-all_names="data model rules flow playable-rules replay queries ui"
+all_names="data model rules flow playable-rules replay queries ui net"
 
 if [ $# -eq 0 ]; then
   set -- $all_names
@@ -74,6 +74,7 @@ run_check() {
     replay) "$B/eos-settle-replay$x" --vectors "$vectors" ;;
     queries) run_group "$B"/eos-q_*$x ;;
     ui) run_group "$B"/eos-ui_*$x ;;
+    net) run_group "$B"/eos-n_*$x ;;
     *) echo "unknown check: $name" >&2; return 2 ;;
   esac
 }

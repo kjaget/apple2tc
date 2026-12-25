@@ -1,11 +1,13 @@
 #include "Title.hpp"
 
+#include "../../app/Version.hpp"
 #include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
 #include "imgui.h"
 
 #include <algorithm>
 #include <initializer_list>
+#include <string>
 
 namespace eos::frontend {
 
@@ -52,7 +54,8 @@ void drawTitle(UiState &ui, Intents &out) {
   ImGui::SetWindowFontScale(2.0f);
   centeredText("Earth Orbit Stations");
   ImGui::SetWindowFontScale(1.0f);
-  centeredText("Version 0.1 (port)");
+  const std::string version = std::string("Version ") + app::kVersion + " (port)";
+  centeredText(version.c_str());
   ImGui::Spacing();
   ImGui::Spacing();
   // One width for the column, the widest label plus padding, centered in the window.

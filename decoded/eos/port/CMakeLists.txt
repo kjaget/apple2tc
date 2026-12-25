@@ -102,6 +102,32 @@ file(GLOB EOS_FRONTEND_SOURCES CONFIGURE_DEPENDS
 add_library(eos-frontend STATIC ${EOS_FRONTEND_SOURCES})
 target_link_libraries(eos-frontend PUBLIC eos-imgui eos-port-core)
 
+# The network (P17 3.1, 3.2, 3.5): the wire, then the messages and moves, which build with the
+# core. net/socket/ (the sockets) has its own target.
+file(GLOB EOS_NET_WIRE_SOURCES CONFIGURE_DEPENDS net/wire/*.cpp)
+add_library(eos-net-wire STATIC ${EOS_NET_WIRE_SOURCES})
+target_include_directories(eos-net-wire PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+# The build fingerprint, written at build time by net/fingerprint.cmake.
+set(EOS_FINGERPRINT_INPUTS)
+foreach(dir model state game app net)
+  file(GLOB_RECURSE EOS_FP_FOUND CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/*.hpp)
+  list(APPEND EOS_FINGERPRINT_INPUTS ${EOS_FP_FOUND})
+endforeach()
+list(FILTER EOS_FINGERPRINT_INPUTS EXCLUDE REGEX "/net/socket/")
+set(EOS_FINGERPRINT_CPP ${CMAKE_CURRENT_BINARY_DIR}/net_fingerprint.cpp)
+add_custom_command(OUTPUT ${EOS_FINGERPRINT_CPP}
+  COMMAND ${CMAKE_COMMAND} -DPORT=${CMAKE_CURRENT_SOURCE_DIR} -DOUT=${EOS_FINGERPRINT_CPP}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/net/fingerprint.cmake
+  DEPENDS ${EOS_FINGERPRINT_INPUTS} ${CMAKE_CURRENT_SOURCE_DIR}/data/generated/manifest.tsv
+    ${CMAKE_CURRENT_SOURCE_DIR}/net/fingerprint.cmake
+  VERBATIM)
+
+file(GLOB EOS_NET_SOURCES CONFIGURE_DEPENDS net/*.cpp)
+add_library(eos-net STATIC ${EOS_NET_SOURCES} ${EOS_FINGERPRINT_CPP})
+target_link_libraries(eos-net PUBLIC eos-port-core eos-net-wire)
+
 if(EOS_BUILD_APP)
   find_package(OpenGL REQUIRED)
 

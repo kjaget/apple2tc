@@ -57,3 +57,11 @@ foreach(src ${EOS_UI_CHECKS})
   add_executable(eos-${name} ${src})
   target_link_libraries(eos-${name} PRIVATE eos-frontend)
 endforeach()
+
+# checks/n_<name>.cpp -> eos-n_<name>: the network checks (group net of run-checks.sh).
+file(GLOB EOS_N_CHECKS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/n_*.cpp)
+foreach(src ${EOS_N_CHECKS})
+  get_filename_component(name ${src} NAME_WE)
+  add_executable(eos-${name} ${src})
+  target_link_libraries(eos-${name} PRIVATE eos-net)
+endforeach()

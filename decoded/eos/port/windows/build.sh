@@ -46,7 +46,7 @@ fi
 if [ $# -eq 0 ]; then
   set -- eos-modern eos-data-check eos-model-check eos-rules-check eos-flow-check \
     eos-playable-rules-check eos-settle-replay
-  for src in "$port"/checks/q_*.cpp "$port"/checks/ui_*.cpp; do
+  for src in "$port"/checks/q_*.cpp "$port"/checks/ui_*.cpp "$port"/checks/n_*.cpp; do
     name=${src##*/}
     set -- "$@" "eos-${name%.cpp}"
   done
