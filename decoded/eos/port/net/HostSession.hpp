@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "../game/Controller.hpp"
+#include "NetSave.hpp"
 #include "Session.hpp"
 #include "wire/Limits.hpp"
 
@@ -36,18 +37,44 @@ public:
       Link &hostLink,
       const std::vector<Link *> &others = {},
       BuildInfo build = thisBuild());
+  // A lobby, with a new code, for a saved game (one that readNetSave accepted). Each seat is
+  // kept for its token until release().
+  HostSession(
+      const NetSave &save,
+      RandomBytes random,
+      Link &hostLink,
+      const std::vector<Link *> &others = {},
+      BuildInfo build = thisBuild());
 
   // Polls the links, answers, and settles the quarter when the last seat ends it.
   void tick(std::uint64_t nowMs);
 
   // Starts the game from the lobby. False while a seat is open, or when the game refuses the
-  // setup.
+  // setup. A saved game starts when no seat is open, also while a kept seat's person is away.
   [[nodiscard]] bool start();
   // The mission from its first quarter. False in the lobby.
   [[nodiscard]] bool restart();
   // Replaces the state at the start of the quarter and starts the turn again. False in the
   // lobby, or when the state does not load.
   [[nodiscard]] bool replaceStart(const state::Blob &start);
+
+  // What the host decides about another player's seat; false when it does not apply.
+  // Ends the seat's quarter with the moves made so far. Holds for this quarter.
+  bool endFor(std::size_t seat);
+  // A computer plays the seat after the moves made so far, until the person returns or takes
+  // it back, or waitFor().
+  bool standIn(std::size_t seat);
+  // Waits for the seat again: undoes standIn() and endFor().
+  bool waitFor(std::size_t seat);
+  // Opens the seat for anybody with the code. Its moves and its name in the game stay.
+  bool release(std::size_t seat);
+
+  // The turn timer in minutes; 0 is off. It starts in full now and with each turn.
+  void setTimer(std::uint8_t minutes);
+  // The game as it stands, at any time of a quarter. Empty in the lobby of a new game.
+  [[nodiscard]] std::optional<NetSave> save() const;
+  // Says goodbye with the text to every guest and closes their links. Nobody gets in after it.
+  void close(const std::string &text);
 
   [[nodiscard]] const std::string &code() const noexcept {
     return code_;
@@ -86,7 +113,11 @@ private:
     bool taken{}; // somebody has this seat
     Token token{};
     std::string name;
-    SeatProgress progress{SeatProgress::kPlaying};
+    SeatProgress end{SeatProgress::kPlaying}; // of this quarter
+    bool standIn{}; // a computer stands in
+    [[nodiscard]] SeatProgress progress() const noexcept {
+      return standIn ? SeatProgress::kComputerStands : end;
+    }
     std::uint32_t epoch{};
     std::uint32_t lastNumber{};
     std::vector<Move> moves; // accepted, this quarter
@@ -112,6 +143,19 @@ private:
   void takeBack(std::size_t seat, const TakeBack &message);
   void checkTimes();
   void settle();
+  // Settles when no seat plays any more; false otherwise.
+  bool settleWhenAllEnded();
+  // After a decision about a seat: settles, or tells the seat and everybody.
+  void decided(std::size_t seat);
+  // A guest's seat that the host can decide about.
+  [[nodiscard]] bool isOther(std::size_t seat) const;
+  [[nodiscard]] std::size_t hostSeat() const;
+  // The seat that a Hello gets: the host's, the one of its token, or an open one.
+  [[nodiscard]] std::optional<std::size_t> seatFor(const Key &key, const Token &token) const;
+  // Takes the seat away from its connection and closes that one with the text.
+  void dismiss(std::size_t seat, const std::string &text);
+  [[nodiscard]] std::uint16_t secondsLeft() const;
+  void checkTimer();
   // Makes the seat's view and copy of the current start state.
   void newQuarter(std::size_t seat);
   void newTurns(TurnWhy why);
@@ -140,6 +184,13 @@ private:
   std::uint64_t now_{};
   std::size_t refused_at_settle_{};
   std::size_t differences_{};
+  std::uint32_t settled_{}; // quarters
+  std::uint8_t timer_minutes_{};
+  bool turn_is_new_{true}; // the timer starts at the next tick
+  std::uint64_t deadline_{};
+  std::uint16_t shown_seconds_{}; // as the last Roster of the timer said
+  bool loaded_{}; // a saved game that has not started
+  bool closed_{};
 };
 
 } // namespace eos::net

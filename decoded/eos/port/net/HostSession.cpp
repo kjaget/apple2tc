@@ -64,6 +64,56 @@ HostSession::HostSession(
     seats_[p].name = setup_.players[p].name;
 }
 
+HostSession::HostSession(
+    const NetSave &save,
+    RandomBytes random,
+    Link &hostLink,
+    const std::vector<Link *> &others,
+    BuildInfo build)
+    : random_(std::move(random)), build_(std::move(build)) {
+  links_.push_back(&hostLink);
+  links_.insert(links_.end(), others.begin(), others.end());
+  code_ = drawCode(random_);
+  game_id_ = save.gameId;
+  timer_minutes_ = save.timerMinutes;
+  settled_ = save.quartersSettled;
+  restart_ = save.restart;
+  loaded_ = true;
+  // readNetSave has checked that both states load and that every move is accepted.
+  if (!controller_.load(save.start))
+    return;
+  const auto &play = controller_.game().state().play;
+  setup_.mission = play.mission;
+  setup_.shuttles = play.shuttles;
+  setup_.sponsors = play.sponsors;
+  setup_.ads = play.ads;
+  setup_.difficulty = play.difficulty;
+  setup_.rebalanced = true;
+  setup_.ownTechnologySpread = true;
+  for (std::size_t p = 0; p < seats_.size(); ++p) {
+    auto &form = setup_.players[p];
+    form.kind = static_cast<game::PlayerKind>(play.kinds[p]);
+    form.level = static_cast<game::ComputerLevel>(play.levels[p]);
+    form.color = static_cast<game::PlayerColor>(play.colors[p]);
+    form.name = save.seats[p].name;
+    Seat &seat = seats_[p];
+    seat.name = form.name;
+    if (!isHuman(p))
+      continue;
+    newQuarter(p);
+    const NetSaveSeat &saved = save.seats[p];
+    seat.token = saved.token;
+    seat.taken = saved.token != Token{};
+    seat.end = saved.ended ? SeatProgress::kEnded : SeatProgress::kPlaying;
+    seat.standIn = saved.standIn;
+    for (const Move &move : saved.moves) {
+      const auto command = commandOf(move, seat.copy.game().state(), p);
+      if (command && seat.copy.process(*command))
+        seat.moves.push_back(move);
+    }
+  }
+}
+
 bool HostSession::isHuman(std::size_t seat) const {
   return setup_.players[seat].kind == game::PlayerKind::kHuman;
 }
@@ -96,7 +146,7 @@ void HostSession::handle(const Key &key, const LinkEvent &event) {
 
 void HostSession::opened(const Key &key, const std::string &peer) {
   forget(key);
-  if (!isHostLink(key) && connections_.size() >= limits::kConnectionsPerHost) {
+  if (!isHostLink(key) && (closed_ || connections_.size() >= limits::kConnectionsPerHost)) {
     links_[key.first]->close(key.second);
     return;
   }
@@ -202,30 +252,69 @@ void HostSession::hello(const Key &key, const Bytes &content) {
     return;
   }
 
-  // The host's player takes the first seat; nobody else does.
-  std::optional<std::size_t> open;
-  bool first = true;
-  for (std::size_t p = 0; p < seats_.size() && !open; ++p) {
-    if (!isHuman(p))
-      continue;
-    if (first == isHostLink(key) && !seats_[p].taken)
-      open = p;
-    first = false;
-  }
-  if (!open || phase_ != RosterPhase::kLobby) {
+  const auto open = seatFor(key, hello.token);
+  if (!open) {
     refuse(key, "No open seat.");
     return;
   }
   Seat &seat = seats_[*open];
+  const bool newLobby = phase_ == RosterPhase::kLobby && !loaded_;
+  const bool back = seat.taken && hello.token != Token{} && seat.token == hello.token;
+  if (seat.connection)
+    dismiss(*open, "Another connection has taken your seat.");
+  if (!back && !(seat.taken && isHostLink(key))) {
+    do {
+      random_(seat.token.data(), seat.token.size());
+    } while (seat.token == Token{});
+  }
   seat.taken = true;
   seat.connection = key;
-  seat.name = hello.name;
-  do {
-    random_(seat.token.data(), seat.token.size());
-  } while (seat.token == Token{});
+  seat.standIn = false; // the person is here
+  if (newLobby)
+    seat.name = hello.name; // in a saved or running game the name in the game stays
   connection.seat = *open;
   send(key, Welcome{static_cast<std::uint8_t>(*open), seat.token, game_id_});
   broadcastRoster();
+  if (phase_ != RosterPhase::kLobby)
+    sendTurn(*open, TurnWhy::kCatchingUp);
+}
+
+std::size_t HostSession::hostSeat() const {
+  std::size_t p = 0;
+  while (p < seats_.size() && !isHuman(p))
+    ++p;
+  return p;
+}
+
+std::optional<std::size_t> HostSession::seatFor(const Key &key, const Token &token) const {
+  // The host's player takes the first seat; nobody else does.
+  const std::size_t host = hostSeat();
+  if (isHostLink(key))
+    return host < seats_.size() ? std::optional<std::size_t>(host) : std::nullopt;
+  // Every seat and every byte is compared, so the time says nothing about a token.
+  std::optional<std::size_t> own;
+  std::optional<std::size_t> open;
+  for (std::size_t p = 0; p < seats_.size(); ++p) {
+    if (p == host || !isHuman(p))
+      continue;
+    unsigned difference = 0;
+    for (std::size_t i = 0; i < token.size(); ++i)
+      difference |= static_cast<unsigned>(token[i] ^ seats_[p].token[i]);
+    if (difference == 0 && seats_[p].taken && token != Token{})
+      own = p;
+    if (!seats_[p].taken && !open)
+      open = p;
+  }
+  return own ? own : open;
+}
+
+void HostSession::dismiss(std::size_t p, const std::string &text) {
+  const Key key = *seats_[p].connection;
+  send(key, Bye{wireText(text)});
+  // Detached first, so that closing it leaves the seat as it is.
+  connections_.at(key).seat.reset();
+  seats_[p].connection.reset();
+  drop(key);
 }
 
 void HostSession::command(std::size_t p, const Command &message) {
@@ -235,7 +324,7 @@ void HostSession::command(std::size_t p, const Command &message) {
     return; // sent before the client saw the new state, or sent twice
   seat.lastNumber = message.number;
   std::string refusal;
-  if (seat.progress != SeatProgress::kPlaying) {
+  if (seat.progress() != SeatProgress::kPlaying) {
     refusal = "You have ended the quarter.";
   } else if (seat.moves.size() >= limits::kMovesPerQuarter) {
     refusal = "Too many moves this quarter.";
@@ -258,7 +347,7 @@ void HostSession::command(std::size_t p, const Command &message) {
 void HostSession::endQuarter(std::size_t p, const EndQuarter &message) {
   Seat &seat = seats_[p];
   if (phase_ != RosterPhase::kPlaying || message.epoch != seat.epoch ||
-      seat.progress != SeatProgress::kPlaying)
+      seat.progress() != SeatProgress::kPlaying)
     return;
   if (message.count != seat.moves.size()) {
     sendTurn(p, TurnWhy::kCatchingUp);
@@ -267,41 +356,173 @@ void HostSession::endQuarter(std::size_t p, const EndQuarter &message) {
   const auto saved = seat.copy.save();
   if (!saved || crc32(saved.blob) != message.crc)
     ++differences_; // the host's copy counts
-  seat.progress = SeatProgress::kEnded;
-  for (std::size_t q = 0; q < seats_.size(); ++q) {
-    if (isHuman(q) && seats_[q].progress == SeatProgress::kPlaying) {
-      broadcastRoster();
-      return;
-    }
-  }
-  settle();
+  seat.end = SeatProgress::kEnded;
+  if (!settleWhenAllEnded())
+    broadcastRoster();
 }
 
 void HostSession::takeBack(std::size_t p, const TakeBack &message) {
   Seat &seat = seats_[p];
   if (phase_ != RosterPhase::kPlaying || message.epoch != seat.epoch ||
-      seat.progress == SeatProgress::kPlaying)
+      seat.progress() == SeatProgress::kPlaying)
     return;
-  seat.progress = SeatProgress::kPlaying;
+  seat.end = SeatProgress::kPlaying;
+  seat.standIn = false;
   broadcastRoster();
 }
 
+bool HostSession::settleWhenAllEnded() {
+  for (std::size_t q = 0; q < seats_.size(); ++q) {
+    if (isHuman(q) && seats_[q].progress() == SeatProgress::kPlaying)
+      return false;
+  }
+  settle();
+  return true;
+}
+
 void HostSession::settle() {
+  game::NextQuarter next;
   for (std::size_t p = 0; p < seats_.size(); ++p) {
     for (const Move &move : seats_[p].moves) {
       const auto command = commandOf(move, controller_.game().state(), p);
       if (!command || !controller_.process(*command))
         ++refused_at_settle_;
     }
+    if (isHuman(p) && seats_[p].standIn)
+      next.standIns = static_cast<std::uint8_t>(next.standIns | (1U << p));
   }
-  if (!controller_.process(game::Command{game::NextQuarter{}}))
+  if (!controller_.process(game::Command{next}))
     ++refused_at_settle_;
+  ++settled_;
   newTurns(TurnWhy::kNextQuarter);
+}
+
+bool HostSession::isOther(std::size_t seat) const {
+  return seat < seats_.size() && isHuman(seat) && seat != hostSeat();
+}
+
+void HostSession::decided(std::size_t p) {
+  if (settleWhenAllEnded())
+    return;
+  // A new epoch: what was on the way is not counted, and the seat learns whether it has ended.
+  sendTurn(p, TurnWhy::kCatchingUp);
+  broadcastRoster();
+}
+
+bool HostSession::endFor(std::size_t seat) {
+  if (phase_ != RosterPhase::kPlaying || !isOther(seat) ||
+      seats_[seat].progress() != SeatProgress::kPlaying)
+    return false;
+  seats_[seat].end = SeatProgress::kEndedByHost;
+  decided(seat);
+  return true;
+}
+
+bool HostSession::standIn(std::size_t seat) {
+  if (phase_ != RosterPhase::kPlaying || !isOther(seat) || seats_[seat].standIn)
+    return false;
+  seats_[seat].standIn = true;
+  decided(seat);
+  return true;
+}
+
+bool HostSession::waitFor(std::size_t p) {
+  if (phase_ != RosterPhase::kPlaying || !isOther(p))
+    return false;
+  Seat &seat = seats_[p];
+  if (!seat.standIn && seat.end != SeatProgress::kEndedByHost)
+    return false;
+  seat.standIn = false;
+  if (seat.end == SeatProgress::kEndedByHost)
+    seat.end = SeatProgress::kPlaying; // an end of the person's own stays
+  decided(p);
+  return true;
+}
+
+bool HostSession::release(std::size_t p) {
+  if (!isOther(p) || !seats_[p].taken)
+    return false;
+  if (seats_[p].connection)
+    dismiss(p, "The host has released your seat.");
+  Seat &seat = seats_[p];
+  seat.taken = false;
+  seat.token = {};
+  if (phase_ == RosterPhase::kLobby && !loaded_)
+    seat.name = setup_.players[p].name;
+  broadcastRoster();
+  return true;
+}
+
+void HostSession::setTimer(std::uint8_t minutes) {
+  timer_minutes_ = minutes;
+  turn_is_new_ = true;
+  broadcastRoster();
+}
+
+std::optional<NetSave> HostSession::save() const {
+  if (phase_ == RosterPhase::kLobby && !loaded_)
+    return std::nullopt;
+  const auto start = controller_.save();
+  if (!start)
+    return std::nullopt;
+  NetSave save;
+  save.gameId = game_id_;
+  save.timerMinutes = timer_minutes_;
+  save.quartersSettled = settled_;
+  save.start = start.blob;
+  save.restart = restart_;
+  for (std::size_t p = 0; p < seats_.size(); ++p) {
+    if (!isHuman(p))
+      continue;
+    const Seat &seat = seats_[p];
+    save.seats[p] = {
+        seat.token,
+        wireText(seat.name),
+        seat.end != SeatProgress::kPlaying,
+        seat.standIn,
+        seat.moves};
+  }
+  return save;
+}
+
+void HostSession::close(const std::string &text) {
+  closed_ = true;
+  for (auto it = connections_.begin(); it != connections_.end();) {
+    const Key key = it->first;
+    if (isHostLink(key)) {
+      ++it;
+      continue;
+    }
+    send(key, Bye{wireText(text)});
+    links_[key.first]->close(key.second);
+    if (it->second.seat)
+      seats_[*it->second.seat].connection.reset();
+    it = connections_.erase(it);
+  }
+  broadcastRoster(); // to the host's player
 }
 
 bool HostSession::start() {
   if (phase_ != RosterPhase::kLobby)
     return false;
+  if (loaded_) {
+    for (std::size_t p = 0; p < seats_.size(); ++p) {
+      if (isHuman(p) && !seats_[p].taken)
+        return false;
+    }
+    loaded_ = false;
+    phase_ = controller_.game().phase() == game::Phase::kMissionEnd ? RosterPhase::kMissionOver
+                                                                    : RosterPhase::kPlaying;
+    turn_is_new_ = true;
+    if (phase_ == RosterPhase::kPlaying && settleWhenAllEnded())
+      return true;
+    broadcastRoster();
+    for (std::size_t p = 0; p < seats_.size(); ++p) {
+      if (isHuman(p))
+        sendTurn(p, TurnWhy::kCatchingUp);
+    }
+    return true;
+  }
   game::SetupGame setup = setup_;
   for (std::size_t p = 0; p < seats_.size(); ++p) {
     if (!isHuman(p))
@@ -318,6 +539,7 @@ bool HostSession::start() {
     return false;
   controller_ = std::move(controller);
   restart_ = saved.blob;
+  settled_ = 0;
   newTurns(TurnWhy::kNewGame);
   return true;
 }
@@ -325,6 +547,7 @@ bool HostSession::start() {
 bool HostSession::restart() {
   if (phase_ == RosterPhase::kLobby || !controller_.load(restart_))
     return false;
+  settled_ = 0;
   newTurns(TurnWhy::kRestart);
   return true;
 }
@@ -338,7 +561,7 @@ bool HostSession::replaceStart(const state::Blob &start) {
 
 void HostSession::newQuarter(std::size_t p) {
   Seat &seat = seats_[p];
-  seat.progress = SeatProgress::kPlaying;
+  seat.end = SeatProgress::kPlaying; // a stand-in stays
   seat.moves.clear();
   const auto saved = state::save(seatView(controller_.game().state(), p));
   seat.view = saved.blob;
@@ -350,6 +573,7 @@ void HostSession::newQuarter(std::size_t p) {
 void HostSession::newTurns(TurnWhy why) {
   phase_ = controller_.game().phase() == game::Phase::kMissionEnd ? RosterPhase::kMissionOver
                                                                   : RosterPhase::kPlaying;
+  turn_is_new_ = true;
   for (std::size_t p = 0; p < seats_.size(); ++p) {
     if (isHuman(p))
       newQuarter(p);
@@ -369,7 +593,7 @@ void HostSession::sendTurn(std::size_t p, TurnWhy why) {
     return;
   send(
       *seat.connection,
-      TurnStart{seat.epoch, why, seat.view, seat.progress != SeatProgress::kPlaying, seat.moves});
+      TurnStart{seat.epoch, why, seat.view, seat.progress() != SeatProgress::kPlaying, seat.moves});
 }
 
 Roster HostSession::roster() const {
@@ -388,9 +612,9 @@ Roster HostSession::roster() const {
         : seat.connection                                    ? Presence::kHere
         : seat.taken                                         ? Presence::kAway
                                                              : Presence::kOpen;
-    info.progress = seat.progress;
+    info.progress = seat.progress();
   }
-  roster.secondsLeft = kNoTimer;
+  roster.secondsLeft = secondsLeft();
   roster.mission = static_cast<std::uint8_t>(setup_.mission);
   roster.difficulty = setup_.difficulty;
   roster.rules = ruleBits(setup_);
@@ -429,7 +653,7 @@ void HostSession::forget(const Key &key) {
     return;
   Seat &seat = seats_[*taken];
   seat.connection.reset();
-  if (phase_ == RosterPhase::kLobby) {
+  if (phase_ == RosterPhase::kLobby && !loaded_) {
     seat.taken = false;
     seat.token = {};
     seat.name = setup_.players[*taken].name;
@@ -454,6 +678,7 @@ void HostSession::checkTimes() {
   }
   for (const Key &key : late)
     drop(key);
+  checkTimer();
   for (auto it = wrong_codes_.begin(); it != wrong_codes_.end();) {
     auto &times = it->second.times;
     times.erase(
@@ -466,6 +691,34 @@ void HostSession::checkTimes() {
       it = wrong_codes_.erase(it);
     else
       ++it;
+  }
+}
+
+std::uint16_t HostSession::secondsLeft() const {
+  if (timer_minutes_ == 0 || phase_ != RosterPhase::kPlaying)
+    return kNoTimer;
+  if (turn_is_new_)
+    return static_cast<std::uint16_t>(timer_minutes_ * 60U);
+  const std::uint64_t left = now_ < deadline_ ? deadline_ - now_ : 0;
+  return static_cast<std::uint16_t>((left + 999) / 1000);
+}
+
+void HostSession::checkTimer() {
+  if (timer_minutes_ == 0 || phase_ != RosterPhase::kPlaying)
+    return;
+  if (turn_is_new_) {
+    turn_is_new_ = false;
+    deadline_ = now_ + timer_minutes_ * std::uint64_t{60000};
+    shown_seconds_ = secondsLeft();
+  } else if (now_ >= deadline_) {
+    for (std::size_t p = 0; p < seats_.size(); ++p) {
+      if (isHuman(p) && seats_[p].progress() == SeatProgress::kPlaying)
+        seats_[p].end = SeatProgress::kEndedByHost;
+    }
+    settle();
+  } else if (secondsLeft() != shown_seconds_) {
+    shown_seconds_ = secondsLeft();
+    broadcastRoster();
   }
 }
 
