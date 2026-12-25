@@ -43,6 +43,7 @@ the screens stays visible as of the start of the quarter; joining needs a code; 
 | T6 | TCP links and the LAN list | sonnet | T3 | 3 |
 | T7 | Screens: network menu, lobby, players, top bar | sonnet | T0 | 3 |
 | T8 | The program plays over the network; a test player | sonnet | T5, T6, T7 | 4 |
+| T8b | (added after wave 4) The test player shows and offers what T12 needs | haiku | T8 | 5 |
 | T9 | Rejoin, missing players, timer, network save | sonnet | T8 | 5 |
 | T10 | The program resumes, rejoins and autosaves | sonnet | T9 | 6 |
 | T11 | Hostile peers against the sessions and the sockets | sonnet | T9 | 6 |
@@ -446,6 +447,21 @@ LAN list (P17 T6)`.
 
 **Checks:** all 9; the application builds, and `eos-modern` hosts while a bot joins (`timeout 60`, a log is enough). **Commit:** those files: `eos port: network games over TCP (P17 T8)`.
 
+### T8b (haiku): the test player for T12
+
+(Added after wave 4. MSVC took all of `net/` as it was, so no repair task was needed.)
+
+**Reads:** `$PORT/checks/net_bot.cpp`; `$PORT/checks/NetGame.hpp`; `$PORT/windows/build.sh`; `$PORT/net/HostSession.hpp`.
+
+1. `eos-net-bot` prints first, as host and as joiner, `build <version> <fingerprint in 16 hex digits>`.
+2. For the host: `--shuttles` (0 or 1, default 0, as today) and `--experts N` (0 to 3, default 0): the slots after the people are computers already (`netSetup`); the first N of them get the
+   level Expert. People and experts together at most 4, else the usage text. The usage text and the comment at the top name both.
+3. The host prints at its end `longest settlement <n> ms`: the longest single `HostSession::tick` in which the quarter changed, by `steady_clock`.
+4. `windows/build.sh` without a target also builds `eos-net-bot`; its comment says so.
+5. By hand with free ports: host with two people and a joiner as before; host with one person, `--experts 3 --shuttles 1`, 8 quarters, alone. Both exit 0, refused 0, differed 0. Give the output.
+
+**Checks:** `net`; `sh -n windows/build.sh`. Do not build on Windows. **Commit:** `checks/net_bot.cpp`, `windows/build.sh`: `eos port: the test player shows its build and plays with computers (P17 T8b)`.
+
 ### T9 (sonnet): coming back, missing players, saving
 
 **Reads:** sections 3.5, 3.7, 3.10; `$PORT/net/`; `$PORT/checks/n_session.cpp`; `$PORT/checks/n_rules_of_play.cpp`.
@@ -456,6 +472,7 @@ LAN list (P17 T6)`.
    back or the host waits again. A released seat is open for anybody with the code, with its moves of this quarter and its name in the game.
 3. **Timer**: 0 is off; at its end every seat that still plays is ended with its moves so far. It starts with each turn and in full after a load.
 4. **Save**: `NetSave` (3.10), read as hostile; `HostSession::save()` at any time of a quarter, a constructor from it that opens a lobby with a new code.
+4b. (Added after wave 4.) **Goodbye**: `HostSession::close(text)` sends Bye with the text to every guest, then closes their links (3.5). A check: the guest's `closedText()` is that text.
 5. `n_return`: a connection lost before, between and after moves and after EndQuarter, back in the same and in a later quarter: the game ends equal to the one without the loss. A stand-in for
    one quarter and for three, then the person again. Timer with a made-up clock. Save after some moves, load, everybody returns, the game ends equal to the one that ran through. Release. A
    second connection with the same token. Changed and shortened save files (as `n_malformed`, 20000 cases).
@@ -470,6 +487,8 @@ LAN list (P17 T6)`.
 2. Autosave of the host after every settlement and when it leaves: `network-<game id>.eos` in the preference folder, first to a temporary name, then renamed. A failure shows in the status line.
 3. The guest keeps its token per game id in `seats.cfg` (the newest 20) and uses it by itself. A lost connection: the screens stay, "Connection lost. Trying again.", a new attempt every 5 s for 2
    minutes, then the button "Rejoin". The program started again and joined with the address and code has its seat again.
+3b. (Added after wave 4.) A leaving host calls `HostSession::close("The host has ended the game.")` after its autosave and keeps polling its links until the Bye is out, at most 2 s; then
+   the window may close. The question on leaving says "It is saved.": it must be true then.
 4. Extend `n_play`: the guest's object is destroyed and made again in the middle of a quarter; the host's is destroyed after the autosave and hosts the file again; quitting asks as in 3.8.
 
 **Checks:** all 9; the application builds. **Commit:** those files: `eos port: network games resume (P17 T10)`.
@@ -494,9 +513,9 @@ LAN list (P17 T6)`.
 1. Alone on the machine. `$WORK/ram.sh`, then `windows/build.sh`; `run-checks.sh --windows <dir>`: 9 passed.
 2. The fingerprint is the same in both builds (the bot prints it).
 3. A game of 8 quarters: the bot of WSL hosts, two bots of Windows join at `127.0.0.1` (WSL forwards it) and one of WSL. Then the other way round, the Windows bot as host, joined from WSL at the
-   address of `ip route show default`; if the firewall blocks it, report that, change nothing, and play this game with Windows bots only. Compare the CRC lines of all players per quarter: no
-   difference, `differences 0`, `refused 0`.
-4. The same with Shuttles, three Expert computers and one person. Report the longest time of a settlement.
+   address of `ip route show default`; if the firewall blocks it, report that, change nothing, and play this game with Windows bots only. Compare the `shared` CRC of all players per quarter (`copy` differs by
+   seat: gifts and Shuttle loads): no difference, `differences 0`, `refused 0`.
+4. The same with one person, `--experts 3 --shuttles 1`. Report the longest time of a settlement.
 
 No commit. A difference between the systems is a stop: report the quarter and both lines.
 
@@ -546,12 +565,14 @@ No commit. A difference between the systems is a stop: report the quarter and bo
 
 ## Run state (coordinator)
 
-Updated 2026-12-25, after wave 3 was complete (T5 merged, Q2 settled).
+Updated 2026-12-25, after wave 4.
 
 Waves: wave 1: T0, T1, merged at 71dea8e, suite Success!. Wave 2: T2, T3, T4, merged at e198086, the check `model` adapted at 2bf401f (user's answer to
 Q1: option a, those three inputs only); suite at 2bf401f: 9 of 9 port checks, Success!; balance gate equal to T0's. Wave 3: T6 and T7 merged at 58e38b4,
 T5 at 34fd44e with the user's answer to Q2 (the extra gift without giver and level, see 3.6); suite at 34fd44e: 9 of 9 port checks, Success!.
-Next: wave 4: `$WORK/launch.sh 8` (facts are written), then `windows/build.sh` by the coordinator (first time MSVC sees `net/`).
+Wave 4: T8 merged at 7a8f36b, suite: 9 of 9 port checks, Success!. `windows/build.sh` there: 211 s, no error, only the known warning C4805; 9 of 9 checks on
+Windows; bot games of 4 quarters Windows-Windows, WSL host with Windows guest, Windows host with WSL guest: `shared` CRC equal, refused 0, differed 0, no firewall block.
+Next: wave 5: T9 and T8b together (`$WORK/launch.sh 9 8b`), merge, `wave.sh wave5`; then a fresh coordinator starts wave 6 (T10, T11).
 
 The user (2026-12-24): go on through all waves without a pause unless their input is needed. After two merged waves the session hands over to a
 fresh coordinator; the milestone after wave 4 is information, not a stop.
@@ -569,10 +590,11 @@ Memory, the main session's instruction (not a user decision): `ram.sh` before ea
 | T5 | merged | 70589d7, 34fd44e | `ui_seat_view`: 3402 screens equal, 557 gift results hidden, 2 without giver and level. `n_session`: 198 quarters, 18090 moves, `refusedAtSettle` 0, `differences` 0; also in ASan. 27 and not 36 quarters where a mission ends before quarter 6. For T9: the start state is in `controller_`, the restart state in `restart_`, each seat's `moves`; `replaceStart(blob)` may become the load; tokens are drawn, not yet honoured; Leave in a game makes the seat away |
 | T6 | merged | 42fc2d1 | 8 connections, 20000 frames each way; `n_socket` 0.7 s, `n_lan` 0.4 s; also in ASan. The 17th connection is closed at once, without a text. Host names in LAN answers are cut to 18 characters; UDP is IPv4 only. Not tried: the Windows half (not compiled), a broadcast to another machine, `[::1]`, a failing name lookup. PLAYTEST: a game appears on a second machine within about 2 s and goes about 6 s after the host quits; the firewall question for TCP and UDP 24642 |
 | T7 | merged | 58e38b4 | `ui_setup`: the title's button width is now that of "Network Game", the widest label. "Players" and the time left are on the tab row (no room above at 1024). The Players modal lists people only. `UI.md` not updated (for T13). PLAYTEST: nothing seen on a real display yet: Network screen, lobby form, lobby, top bar, Players, the question on leaving |
-| T8-T13 | not started | - | |
+| T8 | merged | 7a8f36b | `n_play`: 2 people 80 moves, 3 people 120 moves over 127.0.0.1. `eos-modern` hosted 4 quarters with a bot, by temporary code that is not committed. Not tried: a minimised window, the screens by hand. "It is saved." on leaving is untrue until T10. The host sends no Bye: step 4b of T9, 3b of T10 |
+| T8b, T9-T13 | not started | - | facts for T9, T10, T11 are in `$WORK/facts/t<n>.extra.md` |
 
 Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p17-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`),
 `merge.sh <n>...`, `wave.sh <name> [gate]` (suite, and the gate against T0; run it detached, then `wait.sh $WORK/<name>-wave.txt`), `run.sh`, `ram.sh`;
 `python3 $WORK/dropcache.py /home/ubuntu/eos/{apple2tc,p17-wt,p17-work}` gives the page cache back to Windows (about 2 GB) when `ram.sh` is just under 30.
 `runstate.py <file>` replaces this section. The suite worktree is `/home/ubuntu/eos/p17-wt/suite`, already built (`p14-wt/suite` is not used: left as it
-was). For `windows/build.sh` set `EOS_SDL3_SRC=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`. `check-disks.sh` needs bash.
+was). The Windows copy and build: `/mnt/c/Users/kjage/eos-win`. For `windows/build.sh` set `EOS_SDL3_SRC=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`. `check-disks.sh` needs bash.
