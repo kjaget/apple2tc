@@ -543,4 +543,22 @@ No commit. A difference between the systems is a stop: report the quarter and bo
 
 ## Run state (coordinator)
 
-Not started.
+Updated 2026-12-24, after wave 1.
+
+Waves: wave 1: T0, T1, merged at 71dea8e, suite Success! (6 min 49 s).
+Next: launch wave 2: T2, T3, T4 (facts files are written); after the merge run `gate.sh t2t4` and compare with `t0-gate.txt`.
+
+The user (2026-12-24): go on through all waves without a pause unless their input is needed. After two merged waves the session hands over to a
+fresh coordinator; the milestone after wave 4 is information, not a stop.
+
+| Task | State | Commit | Facts for later tasks |
+| --- | --- | --- | --- |
+| T0 | done | - | 8 of 8; replay 13 cases, 212 pairs, 210 match, 55 known, 0 mismatch; verify 99 games PASS; checksums in `$WORK/t0-gate.txt` |
+| T1 | merged | 71dea8e | 8 of 8 on Windows, logs equal to Linux; first build 234 s, `eos-modern.exe` 34 MB; no crash guard on Windows; umlaut path compiled, not tried; one warning C4805 in `model/Rng.cpp` |
+| T2-T13 | not started | - | |
+
+Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p17-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`),
+`merge.sh <n>...`, `suite.sh <name>`, `gate.sh <name> [tree]`, `run.sh`, `ram.sh`; `dropcache.py /home/ubuntu/eos/{apple2tc,p17-wt,p17-work}` gives the page cache
+back to Windows (about 2 GB) when `ram.sh` is just under 30. `runstate.py <file>` replaces this section. The suite worktree is
+`/home/ubuntu/eos/p17-wt/suite`, already built (`p14-wt/suite` is not used: left as it was). For `windows/build.sh` set
+`EOS_SDL3_SRC=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`. Remove task worktrees after merging. `check-disks.sh` needs bash.
