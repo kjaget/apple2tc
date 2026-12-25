@@ -169,27 +169,39 @@ void drawRanking(const game::Game &game) {
 }
 
 // The result of a finished mission: who won and by how much, the ranking, and the ways on.
-void drawMissionResult(const game::Game &game, Intents &out) {
+void drawMissionResult(const game::Game &game, UiState &ui, Intents &out) {
   imgui::heading("Mission result");
   drawMission(game);
   ImGui::Spacing();
   imgui::heading(missionResultText(q::ranking(game), q::missionGoal(game)));
   drawRanking(game);
   ImGui::Spacing();
-  if (imgui::button("Restart mission"))
-    out.list.push_back(RestartMission{});
-  ImGui::SameLine();
-  if (imgui::button("Title"))
-    out.list.push_back(BackToTitle{});
+  // In a network game only the host restarts, and leaving asks first.
+  const bool network = ui.net.phase != NetPhase::Off;
+  if (!network || ui.net.host) {
+    if (imgui::button("Restart mission"))
+      out.list.push_back(RestartMission{});
+    ImGui::SameLine();
+  }
+  if (imgui::button("Title")) {
+    if (network)
+      confirmLeave(ui, false);
+    else
+      out.list.push_back(BackToTitle{});
+  }
 }
 
 // The F6 page: part 1 the activity levels, part 2 the mission and the ranking. After the
 // mission's end the result comes first.
-void drawPage(const game::Game &game, const std::vector<q::Standing> &rows, Intents &out) {
+void drawPage(
+    const game::Game &game,
+    UiState &ui,
+    const std::vector<q::Standing> &rows,
+    Intents &out) {
   imgui::beginPage("##standings");
   const bool ended = game.phase() == game::Phase::kMissionEnd;
   if (ended) {
-    drawMissionResult(game, out);
+    drawMissionResult(game, ui, out);
     ImGui::Separator();
   }
 
@@ -292,7 +304,7 @@ std::string missionResultText(const std::vector<q::Ranked> &ranking, const q::Mi
 
 void drawStandings(const game::Game &game, UiState &ui, Intents &out) {
   if (ui.tab == Tab::Standings)
-    drawPage(game, q::standings(game), out);
+    drawPage(game, ui, q::standings(game), out);
   // The News modal opens from the top bar on any tab, so it is drawn here always.
   drawNewsModal(game, ui);
 }

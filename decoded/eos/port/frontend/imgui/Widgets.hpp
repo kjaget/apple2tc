@@ -79,6 +79,13 @@ void errorText(const std::string &label);
 // edited counts as 0). Returns true when seed changed.
 bool seedInput(const std::string &label, std::uint16_t &seed);
 
+// What a text field of the network screens takes: printable ASCII; capital letters and
+// digits; printable ASCII without blanks.
+enum class TextKind { kName, kCode, kAddress };
+// A text field of at most `max` characters that only takes what its kind allows; a typed
+// letter of a code becomes a capital. Returns true when value changed.
+bool textField(const std::string &label, std::string &value, std::size_t max, TextKind kind);
+
 // Helpers shared with tests.
 // The value of a string of digits, at most 65535; 0 when empty.
 std::uint16_t parseSeed(const std::string &text);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -86,6 +87,34 @@ void drawSlot(UiState &ui, std::size_t slot) {
   ImGui::PopID();
 }
 
+// The two rules changed from the original; a lobby form does not show them.
+void drawChangedRules(UiState &ui) {
+  imgui::heading("Changed from the original (untick to play as the original)");
+  imgui::checkbox(
+      "Technology growth uses each technology's own spread", ui.setup.ownTechnologySpread);
+  imgui::checkbox("Rebalanced rules and modules", ui.setup.rebalanced);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip(
+        "New values for 19 modules.\n"
+        "Enhancements find as much as Breakthroughs.\n"
+        "Technology levels get harder from D on and end at Z 99.\n"
+        "Upkeep and prices can fall as well as rise.\n"
+        "All players move at the same time: ads and gifts take effect at the end of the quarter, "
+        "and everybody has the whole cargo space.\n"
+        "A player receives one technology a quarter, up to D 00.\n"
+        "Mars Rescue lasts 16 quarters, with Shuttles 32.");
+}
+
+void drawTurnTimer(UiState &ui) {
+  imgui::text("Turn timer");
+  for (const int minutes : {0, 2, 5, 10, 15, 30}) {
+    ImGui::SameLine();
+    const std::string label = minutes == 0 ? std::string("Off") : std::to_string(minutes) + " min";
+    if (imgui::radio(label + "##timer", ui.net.timerMinutes == minutes, true))
+      ui.net.timerMinutes = minutes;
+  }
+}
+
 } // namespace
 
 void drawNewGameSetup(UiState &ui, Intents &out) {
@@ -144,20 +173,12 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
     imgui::seedInput("Seed", ui.setup.seed);
     ImGui::Spacing();
     ImGui::Separator();
-    imgui::heading("Changed from the original (untick to play as the original)");
-    imgui::checkbox(
-        "Technology growth uses each technology's own spread", ui.setup.ownTechnologySpread);
-    imgui::checkbox("Rebalanced rules and modules", ui.setup.rebalanced);
-    if (ImGui::IsItemHovered())
-      ImGui::SetTooltip(
-          "New values for 19 modules.\n"
-          "Enhancements find as much as Breakthroughs.\n"
-          "Technology levels get harder from D on and end at Z 99.\n"
-          "Upkeep and prices can fall as well as rise.\n"
-          "All players move at the same time: ads and gifts take effect at the end of the quarter, "
-          "and everybody has the whole cargo space.\n"
-          "A player receives one technology a quarter, up to D 00.\n"
-          "Mars Rescue lasts 16 quarters, with Shuttles 32.");
+    if (ui.lobbyForm) {
+      imgui::wrappedText("Network games use the rebalanced rules.");
+      drawTurnTimer(ui);
+    } else {
+      drawChangedRules(ui);
+    }
   }
   ImGui::EndChild();
 
@@ -180,11 +201,15 @@ void drawNewGameSetup(UiState &ui, Intents &out) {
 
   ImGui::Separator();
   if (imgui::button("Back"))
-    ui.screen = Screen::Title;
+    ui.screen = ui.lobbyForm ? Screen::Network : Screen::Title;
   ImGui::SameLine();
   const bool startable = setupStartable(ui.setup);
-  if (imgui::button("Start", startable))
+  if (ui.lobbyForm) {
+    if (imgui::button("Open lobby", startable))
+      ui.netRequests.push_back(OpenLobby{setupGameOf(ui.setup), ui.net.timerMinutes});
+  } else if (imgui::button("Start", startable)) {
     out.list.push_back(setupGameOf(ui.setup));
+  }
   if (!startable)
     imgui::text("At least one player must be Human.");
   imgui::endPage();

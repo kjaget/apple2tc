@@ -79,7 +79,8 @@ void check_title_and_options() {
 
   // The buttons share one width (widest label plus padding) and are centered.
   {
-    const float expect = ImGui::CalcTextSize("Load Game").x + ImGui::GetStyle().FramePadding.x * 2;
+    const float expect =
+        ImGui::CalcTextSize("Network Game").x + ImGui::GetStyle().FramePadding.x * 2;
     ImVec2 lo, hi;
     for (const char *label : {"New Game", "Load Game", "Options", "Quit"}) {
       EOS_REQUIRE(r.gui.bounds(label, lo, hi));

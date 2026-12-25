@@ -59,13 +59,16 @@ void drawTitle(UiState &ui, Intents &out) {
   ImGui::Spacing();
   ImGui::Spacing();
   // One width for the column, the widest label plus padding, centered in the window.
-  const float width = columnWidth({"New Game", "Load Game", "Options", "Quit"});
+  const float width = columnWidth({"New Game", "Load Game", "Network Game", "Options", "Quit"});
   centerNext(width);
   if (imgui::button("New Game", true, width))
     openNewGame(ui);
   centerNext(width);
   if (imgui::button("Load Game", true, width))
     out.list.push_back(LoadRequested{});
+  centerNext(width);
+  if (imgui::button("Network Game", true, width))
+    openNetwork(ui);
   centerNext(width);
   if (imgui::button("Options", true, width))
     openOptions(ui);

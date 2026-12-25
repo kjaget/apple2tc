@@ -9,6 +9,7 @@
 #include "../Format.hpp"
 #include "../imgui/Layout.hpp"
 #include "../imgui/Widgets.hpp"
+#include "Players.hpp"
 #include "imgui.h"
 
 namespace eos::frontend {
@@ -55,7 +56,8 @@ void drawConfirmQuarterModal(UiState &ui, Intents &out) {
     return;
   imgui::text("End this quarter?");
   if (imgui::button("Yes")) {
-    ui.modal = Modal::None;
+    // In a network game the Players modal shows who is still playing.
+    ui.modal = ui.net.phase == NetPhase::Off ? Modal::None : Modal::Players;
     out.list.push_back(nextQuarter());
   }
   ImGui::SameLine();
@@ -81,6 +83,28 @@ void drawConfirmQuitModal(const game::Game &game, UiState &ui, Intents &out) {
   if (imgui::button("Cancel"))
     closeTopModal(ui, game);
   imgui::endModal();
+}
+
+// Modal ConfirmLeave: a network game's Title button and quit request. Esc is Cancel.
+void drawConfirmLeaveModal(const game::Game &game, UiState &ui) {
+  if (!imgui::beginModal(
+          "Confirm##confirmLeave", ImVec2(470.0f, 0.0f), ui.modal == Modal::ConfirmLeave))
+    return;
+  imgui::text("Leave the network game?");
+  if (ui.net.host)
+    imgui::text("This ends the game for everybody. It is saved.");
+  if (imgui::button("Leave"))
+    leaveNetworkGame(ui);
+  ImGui::SameLine();
+  if (imgui::button("Cancel"))
+    closeTopModal(ui, game);
+  imgui::endModal();
+}
+
+std::string timeLeft(int seconds) {
+  const int rest = seconds % 60;
+  return "Time left " + std::to_string(seconds / 60) + (rest < 10 ? ":0" : ":") +
+      std::to_string(rest);
 }
 
 void drawPlayerSelector(const game::Game &game, UiState &ui, const q::TopBar &bar) {
@@ -112,6 +136,9 @@ void drawPlayerSelector(const game::Game &game, UiState &ui, const q::TopBar &ba
 
 void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
   const ImGuiIO &io = ImGui::GetIO();
+  const bool network = ui.net.phase != NetPhase::Off;
+  if (network)
+    ui.player = ui.net.seat < 4 ? ui.net.seat : 0; // no other seat is played here
   const auto bar = q::topBar(game, ui.player);
   if (ui.tab == Tab::Shuttles && !bar.rules.shuttles)
     ui.tab = Tab::Stations;
@@ -133,7 +160,12 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
           ? "Quarter " + std::to_string(bar.quarter)
           : "Quarter " + std::to_string(bar.quarter) + " of " + std::to_string(bar.quarterLimit));
   ImGui::SameLine(0.0f, 24.0f);
-  drawPlayerSelector(game, ui, bar);
+  if (network) {
+    const auto &setups = game.playerSetups();
+    imgui::text(ui.player < setups.size() ? setups[ui.player].name : std::string());
+  } else {
+    drawPlayerSelector(game, ui, bar);
+  }
   ImGui::SameLine(0.0f, 24.0f);
   if (imgui::button("News")) { // the View menu's EOS News (69 00): from item 1
     ui.modal = Modal::News;
@@ -142,12 +174,16 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
   ImGui::SameLine();
   if (imgui::button("Encyclopedia"))
     ui.modal = Modal::Encyclopedia;
-  ImGui::SameLine();
-  if (imgui::button("Save Game"))
-    out.list.push_back(SaveRequested{});
+  if (!network || ui.net.host) {
+    ImGui::SameLine();
+    if (imgui::button("Save Game"))
+      out.list.push_back(SaveRequested{});
+  }
   ImGui::SameLine();
   // The button asks first; only Yes in the confirmation ends the turn.
-  if (imgui::button("Next Quarter", bar.phase == game::Phase::kPlayerTurn))
+  const bool mayEnd = bar.phase == game::Phase::kPlayerTurn &&
+      (!network || (ui.net.phase == NetPhase::Playing && !ui.net.ended && !ui.net.standIn));
+  if (imgui::button(network ? "End Quarter" : "Next Quarter", mayEnd))
     ui.modal = Modal::ConfirmQuarter;
 
   for (const auto &entry : kTabs) {
@@ -165,6 +201,16 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("F%d", static_cast<int>(entry.tab) + 1);
   }
+  // On the tab row, which has the room at 1024 pixels.
+  if (network) {
+    ImGui::SameLine(0.0f, 24.0f);
+    if (imgui::button("Players"))
+      ui.modal = Modal::Players;
+    if (ui.net.secondsLeft >= 0) {
+      ImGui::SameLine(0.0f, 24.0f);
+      imgui::text(timeLeft(ui.net.secondsLeft));
+    }
+  }
   ImGui::End();
 
   ImGui::SetNextWindowPos(ImVec2(0.0f, io.DisplaySize.y - imgui::kStatusBarHeight));
@@ -175,6 +221,8 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
 
   drawConfirmQuarterModal(ui, out);
   drawConfirmQuitModal(game, ui, out);
+  drawConfirmLeaveModal(game, ui);
+  drawPlayersModal(ui);
 }
 
 } // namespace eos::frontend

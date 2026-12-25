@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
+#include <vector>
 
 #include "imgui_internal.h"
 
@@ -314,7 +315,40 @@ int seedCallback(ImGuiInputTextCallbackData *data) {
   return 0;
 }
 
+int textCallback(ImGuiInputTextCallbackData *data) {
+  const auto kind = *static_cast<const TextKind *>(data->UserData);
+  ImWchar c = data->EventChar;
+  if (c < ' ' || c > '~')
+    return 1;
+  if (kind == TextKind::kAddress)
+    return c == ' ' ? 1 : 0;
+  if (kind == TextKind::kCode) {
+    if (c >= 'a' && c <= 'z')
+      c = static_cast<ImWchar>(c - 'a' + 'A');
+    data->EventChar = c;
+    return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ? 0 : 1;
+  }
+  return 0;
+}
+
 } // namespace
+
+bool textField(const std::string &label, std::string &value, std::size_t max, TextKind kind) {
+  std::vector<char> buf(max + 1, 0);
+  value.copy(buf.data(), max);
+  ImGui::SetNextItemWidth(220.0f);
+  const bool changed = ImGui::InputText(
+      label.c_str(),
+      buf.data(),
+      buf.size(),
+      ImGuiInputTextFlags_CallbackCharFilter | ImGuiInputTextFlags_AutoSelectAll,
+      textCallback,
+      &kind);
+  recordLastItem(label, true);
+  if (changed)
+    value = buf.data();
+  return changed;
+}
 
 bool seedInput(const std::string &label, std::uint16_t &seed) {
   char buf[12];

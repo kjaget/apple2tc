@@ -5,6 +5,7 @@
 
 #include "../game/GameConstants.hpp"
 #include "../game/queries/News.hpp"
+#include "../game/queries/Stations.hpp"
 
 namespace eos::frontend {
 
@@ -26,6 +27,19 @@ void enterGameplay(UiState &ui, const game::Game &game, Modal modal) {
   ui.deliverModule.reset();
   ui.partner = 0;
   resetMoneyEntries(ui);
+}
+
+// The station record `index` of `before` in `after`, found by its id.
+std::optional<std::size_t>
+sameStation(const game::Game &before, const game::Game &after, std::size_t index) {
+  const auto &old = before.state().stations;
+  if (index >= old.size())
+    return std::nullopt;
+  const auto &stations = after.state().stations;
+  for (std::size_t s = 0; s < stations.size(); ++s)
+    if (stations[s].id == old[index].id)
+      return s;
+  return std::nullopt;
 }
 
 std::string joinStatus(const std::vector<std::string> &reasons) {
@@ -112,6 +126,97 @@ game::SetupGame setupGameOf(const game::SetupGame &form) {
   return setup;
 }
 
+std::string sanitizeCode(const std::string &code) {
+  std::string out;
+  for (char c : code) {
+    if (c >= 'a' && c <= 'z')
+      c = static_cast<char>(c - 'a' + 'A');
+    if (((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) && out.size() < kNetCodeLength)
+      out.push_back(c);
+  }
+  return out;
+}
+
+void openLobbyForm(UiState &ui) {
+  openNewGame(ui);
+  ui.lobbyForm = true;
+  ui.setup.players[0].name = sanitizeName(ui.net.name);
+}
+
+void openNetwork(UiState &ui) {
+  ui.screen = Screen::Network;
+  ui.modal = Modal::None;
+  ui.lobbyForm = false;
+  ui.status.clear();
+  ui.netRequests.push_back(Search{true});
+}
+
+void confirmLeave(UiState &ui, bool quit) {
+  if (ui.modal != Modal::ConfirmLeave) {
+    ui.modalBeforeQuit = ui.modal;
+    ui.modal = Modal::ConfirmLeave;
+    ui.quitAfterLeave = false;
+  }
+  ui.quitAfterLeave = ui.quitAfterLeave || quit;
+}
+
+void leaveNetworkGame(UiState &ui) {
+  ui.netRequests.push_back(Leave{});
+  ui.modal = Modal::None;
+  ui.modalBeforeQuit = Modal::None;
+  if (ui.quitAfterLeave)
+    ui.quit = true;
+  else
+    ui.screen = Screen::Title;
+  ui.quitAfterLeave = false;
+}
+
+void afterTurnStart(
+    UiState &ui,
+    TurnStartWhy why,
+    const game::Game &before,
+    const game::Game &after) {
+  const std::size_t seat = ui.net.seat < 4 ? ui.net.seat : 0;
+  const bool inGame = ui.screen == Screen::Gameplay;
+  const bool fresh = why == TurnStartWhy::NewGame || why == TurnStartWhy::Restart || !inGame;
+  const auto owned = game::queries::stations(after, seat);
+  std::size_t station = owned.empty() ? 0 : owned.front().index;
+  if (fresh) {
+    enterGameplay(ui, after, Modal::None);
+  } else {
+    if (const auto same = sameStation(before, after, ui.station))
+      station = *same;
+    if (const auto same = sameStation(before, after, ui.renameStation))
+      ui.renameStation = *same;
+    else
+      ui.renameStation = station;
+  }
+  ui.player = seat;
+  ui.station = station;
+  ui.useMenuCell.reset();
+  ui.stationsBeforeLaunch.reset();
+  if (ui.cell >= 144)
+    ui.cell = 0;
+  if (ui.flight >= after.state().vehicles.size())
+    ui.flight = 0;
+  if (ui.partner >= 4)
+    ui.partner = 0;
+  if (ui.activity >= 16)
+    ui.activity = 0;
+  if (ui.tab == Tab::Shuttles && !shuttlesTabShown(after))
+    ui.tab = Tab::Stations;
+
+  if (why == TurnStartWhy::NewGame || why == TurnStartWhy::Restart) {
+    ui.modal = Modal::Briefing;
+  } else if (why == TurnStartWhy::NextQuarter) {
+    const bool ended = after.phase() == game::Phase::kMissionEnd;
+    ui.modal = ended ? Modal::None : Modal::News;
+    ui.newsItem = 0;
+    if (ended)
+      ui.tab = Tab::Standings;
+  }
+}
+
 void setMission(UiState &ui, std::size_t mission) {
   setMission(ui.setup, mission);
 }
@@ -144,9 +249,10 @@ void closeBriefing(UiState &ui, const game::Game &game) {
 bool closeTopModal(UiState &ui, const game::Game &game) {
   if (ui.modal == Modal::None)
     return false;
-  if (ui.modal == Modal::ConfirmQuit) {
+  if (ui.modal == Modal::ConfirmQuit || ui.modal == Modal::ConfirmLeave) {
     ui.modal = ui.modalBeforeQuit;
     ui.modalBeforeQuit = Modal::None;
+    ui.quitAfterLeave = false;
     return true;
   }
   if (ui.modal == Modal::FilePrompt) {
@@ -164,6 +270,10 @@ bool closeTopModal(UiState &ui, const game::Game &game) {
 void requestQuit(UiState &ui) {
   if (ui.screen != Screen::Gameplay) {
     ui.quit = true;
+    return;
+  }
+  if (ui.net.phase != NetPhase::Off) {
+    confirmLeave(ui, true);
     return;
   }
   if (ui.quitAfterSave || ui.modal == Modal::ConfirmQuit)
@@ -276,6 +386,7 @@ void openNewGame(UiState &ui) {
   setMission(ui, 0);
   ui.setup.seed = hostSeed();
   ui.screen = Screen::NewGameSetup;
+  ui.lobbyForm = false;
   ui.status.clear();
 }
 

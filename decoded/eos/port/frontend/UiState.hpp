@@ -14,12 +14,13 @@
 #include "../game/queries/TopBar.hpp"
 #include "Intents.hpp"
 #include "MoneyEntry.hpp"
+#include "NetView.hpp"
 
 // All widget state of the front end lives here, so checks set it directly.
 // No ImGui. The functions are in UiState.cpp.
 namespace eos::frontend {
 
-enum class Screen { Title, NewGameSetup, Gameplay };
+enum class Screen { Title, NewGameSetup, Gameplay, Network, Lobby };
 
 // F1-F7 in this order.
 enum class Tab { Stations, Balance, Commerce, Research, Probes, Standings, Shuttles };
@@ -34,7 +35,9 @@ enum class Modal {
   Encyclopedia,
   ConfirmQuarter, // "End this quarter?": Yes ends the turn, Cancel keeps it
   ConfirmQuit, // "Quit Earth Orbit Stations?": Save and Quit, Quit without saving, Cancel
-  FilePrompt // the game's own save and load prompt, when the system has no file dialog
+  FilePrompt, // the game's own save and load prompt, when the system has no file dialog
+  Players, // a network game: who has ended the quarter
+  ConfirmLeave // "Leave the network game?": Leave, Cancel
 };
 
 // The New Game form is the game::SetupGame that Start sends (P11 3.6); an Off
@@ -154,6 +157,12 @@ struct UiState {
   Modal modalBeforeQuit{Modal::None};
   bool quitAfterSave{false}; // Save and Quit chosen; the save dialog is open
   FilePromptState filePrompt;
+
+  // Network games (P17 3.8).
+  NetView net;
+  std::vector<NetRequest> netRequests; // NetPlay empties it each frame
+  bool lobbyForm{false}; // the New Game form is for a lobby
+  bool quitAfterLeave{false}; // ConfirmLeave was opened by a quit request
 };
 
 void setMission(UiState &ui, std::size_t mission);
@@ -161,6 +170,29 @@ void setMission(UiState &ui, std::size_t mission);
 // Puts the money and price fields back to new ones, so no typed or bad text reaches another
 // game or player.
 void resetMoneyEntries(UiState &ui);
+
+// A join code as typed: capital letters and digits, at most 6.
+[[nodiscard]] std::string sanitizeCode(const std::string &code);
+
+// Network -> "Host a new game": the New Game form for a lobby, the first slot under one's name.
+void openLobbyForm(UiState &ui);
+
+// Title -> "Network Game": the Network screen; asks for the search of games.
+void openNetwork(UiState &ui);
+
+// Asks "Leave the network game?"; `quit` when the window is to close after Leave.
+void confirmLeave(UiState &ui, bool quit);
+// "Leave" in that modal.
+void leaveNetworkGame(UiState &ui);
+
+// A network turn has started: `before` is the game shown until now, `after` the new one.
+// New game and restart open the briefing, next quarter the News (Standings at the mission's
+// end), catching up nothing. The selected station is kept by its id.
+void afterTurnStart(
+    UiState &ui,
+    TurnStartWhy why,
+    const game::Game &before,
+    const game::Game &after);
 
 // The Shuttles tab exists only when the game's Shuttles rule is on (D12).
 [[nodiscard]] bool shuttlesTabShown(const game::Game &game);

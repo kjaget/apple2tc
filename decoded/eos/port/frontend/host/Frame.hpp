@@ -10,6 +10,7 @@
 #include "../screens/Commerce.hpp"
 #include "../screens/Encyclopedia.hpp"
 #include "../screens/FilePrompt.hpp"
+#include "../screens/Network.hpp"
 #include "../screens/NewGameSetup.hpp"
 #include "../screens/Probes.hpp"
 #include "../screens/Research.hpp"
@@ -35,6 +36,12 @@ inline void drawFrame(const game::Game &game, UiState &ui, Intents &out) {
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput)
       closeTopModal(ui, game);
     drawNewGameSetup(ui, out);
+    break;
+  case Screen::Network:
+    drawNetwork(ui);
+    break;
+  case Screen::Lobby:
+    drawLobby(ui);
     break;
   case Screen::Gameplay:
     drawTopBar(game, ui, out);
