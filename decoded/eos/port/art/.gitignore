@@ -3,3 +3,6 @@ sprites/
 small/
 __pycache__/
 pictures/
+# Fetched and written by geodata/fetch.py
+geodata/*
+!geodata/fetch.py

@@ -1,0 +1,10 @@
+// Written by art/backdrops/globes.py: file, turn on its ring, size and room of the picture in px
+{"mercury", 64.0f, 28.0f, 36.0f},
+{"venus", 25.0f, 46.0f, 60.0f},
+{"earth", 50.0f, 60.0f, 76.0f},
+{"mars", 38.0f, 40.0f, 52.0f},
+{"jupiter", 67.0f, 116.0f, 132.0f},
+{"saturn", 13.5f, 84.0f, 208.0f},
+{"uranus", 49.0f, 60.0f, 72.0f},
+{"neptune", 31.0f, 58.0f, 70.0f},
+{"pluto", 45.0f, 22.0f, 30.0f},
