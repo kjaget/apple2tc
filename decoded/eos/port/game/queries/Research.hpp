@@ -39,4 +39,15 @@ struct ResearchRow {
 // Exactly one row per id of commerceModuleTypes, in that order.
 [[nodiscard]] std::vector<ResearchRow> researchRows(const Game &game, std::size_t player);
 
+// All rows together.
+struct ResearchTotals {
+  std::size_t count{}; // modules in research
+  eos::model::Megacredits cost{}; // of those that no sponsor pays for
+  eos::model::Megacredits sponsored{}; // what the sponsors pay
+  // Found at the last quarter end.
+  std::uint32_t enhancements{};
+  std::uint32_t breakthroughs{};
+};
+[[nodiscard]] ResearchTotals researchTotals(const std::vector<ResearchRow> &rows);
+
 } // namespace eos::game::queries

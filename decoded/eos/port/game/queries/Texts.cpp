@@ -115,6 +115,25 @@ std::string difficultyLine(
   return line;
 }
 
+MissionFacts missionFacts(
+    std::size_t mission,
+    state::MissionDifficulty difficulty,
+    bool rebalanced,
+    bool shuttles) {
+  MissionFacts facts;
+  if (mission >= eos::data::kGameStates.size())
+    return facts;
+  const auto state = optionsState(mission, rebalanced, difficulty, shuttles);
+  facts.name = std::string(eos::data::kGameStates[mission].mission.name_text);
+  facts.quarters = state.mission.quarter_limit;
+  facts.end = missionEnd(state.mission);
+  facts.techGoal = state.mission.goal_a;
+  facts.missionGoal = state.mission.goal_b;
+  facts.computers = state.players[0].cash;
+  facts.people = eos::state::personStartMoney(mission, difficulty, facts.computers);
+  return facts;
+}
+
 std::vector<std::string_view> briefingLetter() {
   return lines("briefing-letter");
 }

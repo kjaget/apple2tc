@@ -132,6 +132,7 @@ std::optional<ClassInfo> classInfo(const Game &game, std::size_t index) {
   if (code == 0x0B || code == 0x0C || code == 0x0D || code == 0x0E || code == 0x14)
     info.ore = station.ore_units;
 
+  info.typeNeeded = opponents::kClassWeightNeeded;
   if (code >= constants::kModularClassFlag) {
     const auto weights = opponents::classGroupWeights(station);
     for (std::size_t i = 0; i < weights.size(); ++i) {

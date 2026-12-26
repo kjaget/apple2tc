@@ -38,6 +38,8 @@ LastQuarterFigures lastQuarter(const eos::state::GameState &state, std::size_t p
   std::int64_t expected = 0;
   std::int64_t actual = 0;
   std::int64_t expenses = 0;
+  std::int64_t commerce = 0;
+  std::int64_t labs = 0;
   for (std::size_t m = kFirstFigureModule; m <= kLastFigureModule; ++m) {
     const std::int64_t owned = record.module_count_prev[m];
     const std::int64_t research =
@@ -52,6 +54,9 @@ LastQuarterFigures lastQuarter(const eos::state::GameState &state, std::size_t p
     result.modules[m - kFirstFigureModule] = {expect, receive, totalOp, receive - totalOp};
     expected += expect.ticks();
     actual += receive.ticks();
+    commerce += totalOp.ticks();
+    if (!isSponsored(state, player, m))
+      labs += research * state.module_definitions[m].operating_cost_last.ticks();
   }
   const auto types = std::min(record.module_count_prev.size(), state.module_definitions.size());
   for (std::size_t m = 0; m < types; ++m) {
@@ -65,6 +70,9 @@ LastQuarterFigures lastQuarter(const eos::state::GameState &state, std::size_t p
   result.expected = money(expected);
   result.actual = money(actual);
   result.expenses = MegacreditDelta::from_ticks(expenses);
+  result.commerceCost = MegacreditDelta::from_ticks(commerce);
+  result.researchCost = MegacreditDelta::from_ticks(labs);
+  result.stationCost = MegacreditDelta::from_ticks(expenses - commerce - labs);
   result.profit = MegacreditDelta::from_ticks(actual - expenses);
   result.thisQuarterCash =
       money(static_cast<std::int64_t>(record.last_quarter_cash.ticks()) + result.profit.ticks());

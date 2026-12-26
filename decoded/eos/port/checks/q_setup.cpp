@@ -5,6 +5,7 @@
 #include <string>
 
 #include "../game/Controller.hpp"
+#include "../game/queries/Standings.hpp"
 #include "../game/queries/Texts.hpp"
 #include "../model/PlayerType.hpp"
 #include "ExpectedRules.hpp"
@@ -288,6 +289,16 @@ void check_difficulty() {
             EOS_REQUIRE(state.players[2].cash.ticks() == state.players[0].cash.ticks());
             EOS_REQUIRE(state.players[1].cash.ticks() == missionMoney);
             EOS_REQUIRE(state.mission.quarter_limit == limit);
+            // What New Game says of it before it starts.
+            const auto facts = q::missionFacts(mission, want.difficulty, rebalanced, shuttles);
+            const auto goal = q::missionGoal(controller.game());
+            EOS_REQUIRE(facts.name == goal.name && facts.quarters == limit);
+            EOS_REQUIRE(
+                facts.end.has_value() == goal.endDate.has_value() &&
+                (!facts.end || facts.end->quarter == goal.endDate->quarter));
+            EOS_REQUIRE(facts.techGoal == goal.techGoal && facts.missionGoal == goal.missionGoal);
+            EOS_REQUIRE(
+                facts.people == state.players[0].cash && facts.computers == state.players[1].cash);
           };
           Controller controller;
           EOS_REQUIRE(controller.process(Command{setup}));

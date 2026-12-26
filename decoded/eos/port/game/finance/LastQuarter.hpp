@@ -35,6 +35,9 @@ struct LastQuarterFigures {
   // Every module of last quarter at last quarter's cost, less the sponsored modules in
   // research then (not now, as in the original's $D0E8; see above).
   eos::model::MegacreditDelta expenses{};
+  // The three parts of the expenses: the modules in commerce (the sum of totalOp), those in
+  // research that no sponsor paid for, and the rest, which keeps the stations running.
+  eos::model::MegacreditDelta commerceCost{}, researchCost{}, stationCost{};
   eos::model::MegacreditDelta profit{}; // actual - expenses ($D0EC)
   eos::model::Megacredits thisQuarterCash{}; // last quarter cash + profit, at least 0
   eos::model::Megacredits loanLimit{}; // loan_limit_for(profit) ($D0F4)

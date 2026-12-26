@@ -88,6 +88,7 @@ struct ClassInfo {
   // Plant, Space Colony, Ore Mine). The quarter's end sets it (settlement/ColonySupply.cpp).
   std::optional<std::uint8_t> ore;
   std::vector<TypeProgress> types; // a modular station: the types it has modules for
+  unsigned typeNeeded{}; // so many active modules of one kind make a type
   std::vector<ClassChoice> classChoices; // all 18 entries of the class list, in item order
   std::vector<DeliverableModule> deliverable; // empty unless the class is an advanced one
   std::optional<CargolinerInfo> cargoliner; // a Cargoliner or a complete Jupiter Explorer

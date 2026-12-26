@@ -42,6 +42,11 @@ struct ActivityInfo {
   // levels get harder), and whether this is the level where the scale ends.
   std::uint32_t nextCost{1000};
   bool lastLevel{};
+  // The points the research of the last quarter end found (settlement::pointsFound); a level
+  // step costs `nextCost` of them.
+  std::uint32_t found{};
+  // The player has the sponsor of this technology (op 59, activities.md R13).
+  bool sponsored{};
   // The module types of the activity (technology bytes +$3C..+$3F, $64 = none).
   std::vector<std::size_t> modules;
 };

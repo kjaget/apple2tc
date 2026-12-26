@@ -33,6 +33,8 @@ std::vector<ActivityInfo> activities(const Game &game, std::size_t player) {
     const int level = (tech.level_letter[player] - 'A') * 100 + info.levelProgress;
     info.nextCost = settlement::levelCost(state.play.rules, level);
     info.lastLevel = state.play.rules.lastLevel != 0 && level >= state.play.rules.lastLevel;
+    info.found = settlement::pointsFound(state.players[player], tech);
+    info.sponsored = tech.sponsor == player;
     for (std::size_t i = 0; i < eos::model::Technology::kLinkedModules; ++i) {
       const auto id = tech.modules[i];
       if (id != eos::model::Technology::kNoLinkedModule)

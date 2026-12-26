@@ -34,6 +34,11 @@ NewStationOffer newStationOffer(const Game &game, std::size_t player, std::uint8
     const auto rule = construction::completion_rule(code);
     type.cargo = rule.total;
     type.ore = rule.ore;
+    for (std::uint8_t module = 27; module <= 37; ++module) {
+      if (construction::class_accepts_module(code, module) &&
+          module < state.module_definitions.size())
+        type.parts.push_back({module, state.module_definitions[module].cargo_needed});
+    }
     if (offer.canOpen)
       type.reason = game.checkNewStation({player, type.planet, type.body, code}).reason;
     type.allowed = type.reason.empty();

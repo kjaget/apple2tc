@@ -265,6 +265,79 @@ std::string body(const Game &game, const std::array<std::uint8_t, 7> &item) {
   return text;
 }
 
+NewsSubject subjectOf(const Game &game, const std::array<std::uint8_t, 7> &item) {
+  using Kind = NewsSubject::Kind;
+  using Shuttle = NewsSubject::Shuttle;
+  const auto &state = game.state();
+  const std::uint8_t b = item[2], c = item[3], d = item[4], e = item[5];
+  NewsSubject subject;
+  switch (item[1]) {
+  case 0:
+    subject.kind = Kind::kShuttle;
+    if (b < state.vehicle_definitions.size())
+      subject.name = tidyNewsLine(pascal(state.vehicle_definitions[b].name.bytes));
+    // The sentences in their order: three landings in California, three in Florida, two missions,
+    // two with modules, and the new shuttles.
+    subject.shuttle = c < 3 ? Shuttle::kDesert
+        : c < 6             ? Shuttle::kFlorida
+        : c < 8             ? Shuttle::kMission
+        : c < 10            ? Shuttle::kDeployed
+                            : Shuttle::kNew;
+    break;
+  case 1:
+    subject.kind = Kind::kTechnology;
+    subject.activity = b & 15U;
+    break;
+  case 2:
+    subject.kind = Kind::kSponsor;
+    subject.activity = b & 15U;
+    subject.player = b >> 4U;
+    subject.name = std::string(tables().company[b & 15U]);
+    break;
+  case 3:
+    subject.kind = Kind::kStation;
+    for (const auto &station : state.stations) {
+      if (station.id.value() != d)
+        continue;
+      subject.player = station.owner;
+      subject.stationClass = station.station_class;
+    }
+    subject.name = stationName(game, d);
+    break;
+  case 4:
+    subject.kind = Kind::kProbe;
+    subject.player = d;
+    break;
+  case 5:
+  case 6:
+    subject.kind = item[1] == 5 ? Kind::kUpkeep : Kind::kPrice;
+    subject.module = b;
+    subject.name = moduleName(game, b);
+    subject.trend = c >= kFirstFall ? -1 : 1;
+    if (b < state.module_definitions.size())
+      subject.price = item[1] == 5 ? state.module_definitions[b].operating_cost
+                                   : state.module_definitions[b].purchase_price;
+    break;
+  case 8:
+    subject.kind = Kind::kMarket;
+    subject.activity = b & 15U;
+    subject.trend = std::min<int>(c, 4) - 2;
+    break;
+  case 9:
+    subject.kind = Kind::kLoan;
+    subject.player = b;
+    break;
+  default:
+    break;
+  }
+  if (subject.kind == Kind::kStation || subject.kind == Kind::kProbe) {
+    subject.planet = b >> 4U;
+    subject.body = b & 15U;
+    subject.points = e;
+  }
+  return subject;
+}
+
 std::string seasonYear(std::uint8_t quarter) {
   // print_quarter: list 0 item $50 + (q AND 3) and 1996 + (q >> 2). dateOf(q) gives the same
   // season name (season:1..4 are list 0 items $51-$53 and $50).
@@ -331,6 +404,41 @@ std::vector<std::string> newsSentence(const Game &game, const std::array<std::ui
   return lines;
 }
 
+std::vector<Discovery> discoveries(const Game &game, std::size_t player) {
+  std::vector<Discovery> found;
+  if (player >= 4)
+    return found;
+  // The player's bits of a claimed byte (mission-points.md M2).
+  const unsigned own = 0x03U << (2U * player);
+  const auto &planets = game.state().planets;
+  for (std::size_t p = 0; p < planets.size(); ++p) {
+    for (std::size_t b = 0; b < planets[p].sites.size(); ++b) {
+      const auto place = locationName(game, static_cast<std::uint8_t>((p << 4U) | b));
+      // A place without a name has no entries: other text lies there (mission-points.md M7).
+      if (tidyNewsLine(place).empty())
+        continue;
+      const auto &site = planets[p].sites[b];
+      const auto add =
+          [&](std::uint8_t type, std::uint8_t points, std::uint8_t claimed, bool probe) {
+            if (type == 0 || (claimed & own) == 0)
+              return;
+            const auto sentence = type < tables().mission.size()
+                ? std::string(tables().mission[type])
+                : std::string{};
+            // Some sentences end in a tab, which has no glyph (news.md 3.3).
+            std::string text;
+            for (const char ch : sentence + place + ".")
+              text += ch == '\t' ? ' ' : ch;
+            found.push_back({p, b, probe, tidyNewsLine(text), points});
+          };
+      add(site.probe_type, site.probe_points, site.probe_claimed, true);
+      for (const auto &entry : site.stations)
+        add(entry.type, entry.points, entry.claimed, false);
+    }
+  }
+  return found;
+}
+
 std::vector<NewsPage> newsPages(const Game &game) {
   std::vector<NewsPage> pages;
   const auto &state = game.state();
@@ -350,6 +458,7 @@ std::vector<NewsPage> newsPages(const Game &game) {
         std::string(type < kTypes ? l6(tables().from[type]) : std::string_view{});
     page.topic = std::string(l6(kTopicLabel)) + std::string(l6(kFirstTopic + type));
     page.lines = newsSentence(game, bytes);
+    page.subject = subjectOf(game, bytes);
     pages.push_back(std::move(page));
   }
   return pages;

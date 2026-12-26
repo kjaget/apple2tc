@@ -221,6 +221,12 @@ void check_advanced() {
   for (const auto &type : offer.types) {
     EOS_REQUIRE(type.allowed == (type.code != 0x0F) && type.allowed == type.reason.empty());
     EOS_REQUIRE((type.cargo != 0) == (type.code != 0) && type.planet == 2);
+    unsigned parts = 0; // what its cargo is
+    for (const auto &part : type.parts) {
+      EOS_REQUIRE(part.count != 0 && part.module >= 27 && part.module <= 37);
+      parts += part.count;
+    }
+    EOS_REQUIRE(parts == type.cargo && (type.ore != 0) == (type.code == 0x0E));
     if (type.code == 0x0B)
       EOS_REQUIRE(type.body == 2 && type.cargo == 8); // the Catcher at Lagrange 2
     if (type.code == 0x0F)

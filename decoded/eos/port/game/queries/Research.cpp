@@ -1,5 +1,7 @@
 #include "Research.hpp"
 
+#include <algorithm>
+
 #include "../finance/LastQuarter.hpp"
 #include "Commerce.hpp"
 #include "Modules.hpp"
@@ -27,6 +29,23 @@ std::vector<ResearchRow> researchRows(const Game &game, std::size_t player) {
     rows.push_back(std::move(row));
   }
   return rows;
+}
+
+ResearchTotals researchTotals(const std::vector<ResearchRow> &rows) {
+  ResearchTotals all;
+  std::uint64_t cost = 0, sponsored = 0;
+  for (const auto &row : rows) {
+    all.count += row.count;
+    (row.sponsored ? sponsored : cost) += row.totalOp.ticks();
+    all.enhancements += row.enhancements.value_or(0);
+    all.breakthroughs += row.breakthroughs.value_or(0);
+  }
+  constexpr std::uint64_t kMost = eos::model::Megacredits::max().ticks();
+  all.cost = eos::model::Megacredits::from_ticks_unchecked(
+      static_cast<std::uint32_t>(std::min(cost, kMost)));
+  all.sponsored = eos::model::Megacredits::from_ticks_unchecked(
+      static_cast<std::uint32_t>(std::min(sponsored, kMost)));
+  return all;
 }
 
 } // namespace eos::game::queries

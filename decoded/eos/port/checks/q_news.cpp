@@ -482,6 +482,90 @@ void check_sentences() {
   EOS_REQUIRE(q::newsPages(controller.game()).empty());
 }
 
+// What the items are about, for the pictures beside their words.
+void check_subjects() {
+  Controller controller;
+  EOS_REQUIRE(controller.process(Command{setup()}));
+  using Subject = q::NewsSubject;
+  using Kind = Subject::Kind;
+  const auto of = [&](const Bytes &bytes) {
+    edit(controller, [&](eos::state::GameState &state) {
+      state.quarter = 2;
+      state.module_definitions[26].operating_cost =
+          eos::model::Megacredits::from_ticks_unchecked(30);
+      state.module_definitions[26].purchase_price =
+          eos::model::Megacredits::from_ticks_unchecked(340);
+      eos::model::NewsItem item;
+      item.id = eos::model::NewsId(0);
+      item.opaque.assign(bytes.begin(), bytes.end());
+      state.news.assign(1, item);
+    });
+    const auto pages = q::newsPages(controller.game());
+    EOS_REQUIRE(pages.size() == 1);
+    // A name is the one that the words have.
+    if (const auto &name = pages[0].subject.name; !name.empty())
+      EOS_REQUIRE(joined(pages[0].lines).find(name) != std::string::npos);
+    return pages[0].subject;
+  };
+  // The shuttles, by sentence: where one landed, what it did.
+  constexpr std::array<Subject::Shuttle, 12> kShuttle{
+      Subject::Shuttle::kDesert,
+      Subject::Shuttle::kDesert,
+      Subject::Shuttle::kDesert,
+      Subject::Shuttle::kFlorida,
+      Subject::Shuttle::kFlorida,
+      Subject::Shuttle::kFlorida,
+      Subject::Shuttle::kMission,
+      Subject::Shuttle::kMission,
+      Subject::Shuttle::kDeployed,
+      Subject::Shuttle::kDeployed,
+      Subject::Shuttle::kNew,
+      Subject::Shuttle::kNew};
+  for (std::uint8_t c = 0; c < kShuttle.size(); ++c) {
+    const auto subject = of({0, 0, 1, c, 0, 0, 0});
+    EOS_REQUIRE(
+        subject.kind == Kind::kShuttle && !subject.name.empty() && subject.shuttle == kShuttle[c]);
+  }
+  auto subject = of({0, 1, 3, 3, 0, 0, 0});
+  EOS_REQUIRE(subject.kind == Kind::kTechnology && subject.activity == 3 && !subject.player);
+  subject = of({0, 2, 0x13, 1, 0, 0, 0});
+  EOS_REQUIRE(
+      subject.kind == Kind::kSponsor && subject.activity == 3 && subject.player == 1U &&
+      !subject.name.empty());
+  // A station is known by its id: type 3 holds it in d; a probe has its owner there.
+  const auto &station = controller.game().state().stations.front();
+  subject = of({0, 3, 0x24, 7, static_cast<std::uint8_t>(station.id.value()), 25, 0});
+  EOS_REQUIRE(
+      subject.kind == Kind::kStation && subject.planet == 2 && subject.body == 4 &&
+      subject.points == 25);
+  EOS_REQUIRE(subject.player == std::size_t{station.owner} && !subject.name.empty());
+  subject = of({0, 4, 0x31, 7, 1, 10, 0});
+  EOS_REQUIRE(
+      subject.kind == Kind::kProbe && subject.planet == 3 && subject.body == 1 &&
+      subject.points == 10 && subject.player == 1U);
+  // Upkeep and price: from sentence 4 on they fall.
+  for (std::uint8_t c = 0; c < 8; ++c) {
+    subject = of({0, 5, 26, c, 0, 0, 0});
+    EOS_REQUIRE(
+        subject.kind == Kind::kUpkeep && subject.module == 26 && subject.price.ticks() == 30 &&
+        subject.trend == (c < 4 ? 1 : -1));
+    subject = of({0, 6, 26, c, 0, 0, 0});
+    EOS_REQUIRE(
+        subject.kind == Kind::kPrice && subject.price.ticks() == 340 &&
+        subject.trend == (c < 4 ? 1 : -1));
+  }
+  // The markets from the worst to the best, and the emergency loan.
+  for (std::uint8_t c = 0; c < 5; ++c) {
+    subject = of({0, 8, 9, c, 0, 0, 0});
+    EOS_REQUIRE(subject.kind == Kind::kMarket && subject.activity == 9 && subject.trend == c - 2);
+  }
+  subject = of({0, 9, 1, 0, 0, 0, 0});
+  EOS_REQUIRE(subject.kind == Kind::kLoan && subject.player == 1U);
+  EOS_REQUIRE(
+      of({0, 7, 0, 0, 0, 0, 0}).kind == Kind::kOther &&
+      of({0, 10, 0, 0, 0, 0, 0}).kind == Kind::kOther);
+}
+
 // Every template with every field value: no double space, no space at either end of a line
 // and none before "." or ")". tidyNewsLine changes spaces only.
 void check_spacing() {
@@ -529,6 +613,7 @@ int main() {
   check_settlement_order();
   check_sentences();
   check_spacing();
+  check_subjects();
   std::cout << "news checks passed\n";
   return 0;
 }

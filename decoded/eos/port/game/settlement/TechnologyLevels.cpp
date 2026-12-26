@@ -13,6 +13,23 @@ std::uint32_t levelCost(const eos::state::BalanceRules &rules, int level) noexce
   return static_cast<std::uint32_t>(cost);
 }
 
+std::uint32_t pointsFound(
+    const eos::model::Player &player,
+    const eos::model::Technology &technology) noexcept {
+  std::uint32_t points = 0;
+  std::uint32_t linked = 0;
+  for (const auto m : technology.modules) {
+    if (m == eos::model::Technology::kNoLinkedModule)
+      break;
+    ++linked;
+    if (eos::model::Player::has_commerce_tables(m)) {
+      const std::size_t c = m - eos::model::Player::kFirstCommerceType;
+      points += 5U * player.enhancements[c] + 20U * player.breakthroughs[c];
+    }
+  }
+  return linked != 0 ? (points + linked - 1) / linked : 0;
+}
+
 // Step 10 ($EB64, turn.md 4.3 step 10): per player, each technology's points are 5 per
 // Enhancement and 20 per Breakthrough of its linked module types (up to the first
 // kNoLinkedModule); P = ceil(points / linked) + progress; the letter rises by P / 100
@@ -33,18 +50,7 @@ void SettlementService::technologyLevels(
       continue;
     std::uint32_t tech = 0;
     for (auto &technology : state.technologies) {
-      std::uint32_t points = 0;
-      std::uint32_t linked = 0;
-      for (const auto m : technology.modules) {
-        if (m == eos::model::Technology::kNoLinkedModule)
-          break;
-        ++linked;
-        if (eos::model::Player::has_commerce_tables(m)) {
-          const std::size_t c = m - eos::model::Player::kFirstCommerceType;
-          points += 5U * player.enhancements[c] + 20U * player.breakthroughs[c];
-        }
-      }
-      const std::uint32_t found = linked != 0 ? (points + linked - 1) / linked : 0;
+      const std::uint32_t found = pointsFound(player, technology);
       const auto &rules = state.play.rules;
       // Letter 255, progress 99, the highest level that fits the bytes.
       constexpr int kTopLevel = (0xFF - 'A') * 100 + 99;

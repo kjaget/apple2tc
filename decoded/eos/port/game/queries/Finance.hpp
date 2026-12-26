@@ -28,6 +28,15 @@ inline constexpr std::size_t kIncomeRows = 10;
     const Game &game,
     std::size_t player);
 
+// Where last quarter's operating expenses went; the parts add up to the row
+// operating-expenses.
+struct Expenses {
+  eos::model::MegacreditDelta commerce{}; // the modules in commerce
+  eos::model::MegacreditDelta research{}; // the modules in research, but for the sponsored
+  eos::model::MegacreditDelta stations{}; // all others: what keeps the stations running
+};
+[[nodiscard]] Expenses expenses(const Game &game, std::size_t player);
+
 struct Bank {
   eos::model::Megacredits cash{};
   eos::model::Megacredits savings{};

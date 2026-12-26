@@ -175,7 +175,7 @@ void check_types_from_modules() {
   fill(0x20, 5, 0);
   auto info = queries::classInfo(controller.game(), 0);
   EOS_REQUIRE(info && info->types.size() == 1 && info->types[0].name == "Science Lab");
-  EOS_REQUIRE(info->types[0].have == 5 && info->types[0].needed == 7);
+  EOS_REQUIRE(info->types[0].have == 5 && info->types[0].needed == 7 && info->typeNeeded == 7);
   // Two types: choosing one keeps both.
   fill(0x23, 7, 8);
   info = queries::classInfo(controller.game(), 0);

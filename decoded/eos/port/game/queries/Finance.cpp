@@ -45,6 +45,11 @@ Bank bank(const Game &game, std::size_t player) {
   return result;
 }
 
+Expenses expenses(const Game &game, std::size_t player) {
+  const auto figures = finance::lastQuarter(game.state(), player);
+  return {figures.commerceCost, figures.researchCost, figures.stationCost};
+}
+
 std::array<IncomeRow, kIncomeRows> incomeStatement(const Game &game, std::size_t player) {
   std::array<IncomeRow, kIncomeRows> rows{{
       {"last-quarter-cash", std::nullopt},

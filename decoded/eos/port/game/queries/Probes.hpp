@@ -38,6 +38,17 @@ struct LaunchTarget {
 // ETA: activities::probeQuarters.
 [[nodiscard]] std::vector<LaunchTarget> launchTargets(const Game &game);
 
+// What the Communications Bases of a player let in at the end of the quarter (turn.md 4.3 step 2,
+// mission-points.md 3.2): so many reports of probes, and none from the outer planets without a
+// base at Jupiter or beyond. Probes at the Earth's own places need no base.
+struct ProbeReports {
+  unsigned aQuarter{};
+  bool outerPlanets{};
+};
+[[nodiscard]] ProbeReports probeReports(const Game &game, std::size_t player);
+[[nodiscard]] bool needsBase(std::size_t planet); // a report from there does
+[[nodiscard]] bool isOuterPlanet(std::size_t planet);
+
 // 40.0 (activities.md section 1, observed).
 [[nodiscard]] eos::model::Megacredits probePrice();
 

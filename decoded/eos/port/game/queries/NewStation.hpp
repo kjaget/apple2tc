@@ -19,6 +19,12 @@ struct StationLocation {
   std::string reason; // empty when allowed
 };
 
+// A cargo module and how many of them a type takes.
+struct StationPart {
+  std::size_t module{};
+  std::uint8_t count{};
+};
+
 // Free Form (code 0) or one of the ten advanced classes.
 struct StationType {
   std::uint8_t code{};
@@ -29,6 +35,7 @@ struct StationType {
   std::size_t body{};
   std::uint16_t cargo{}; // the cargo modules that complete it, and the ore
   std::uint8_t ore{};
+  std::vector<StationPart> parts; // which they are, `cargo` together
 };
 
 struct NewStationOffer {

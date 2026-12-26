@@ -7,7 +7,9 @@
 #include <string_view>
 #include <vector>
 
+#include "../../model/Megacredits.hpp"
 #include "../../state/State.hpp"
+#include "Calendar.hpp"
 
 // Game texts from data/generated/texts.hpp as lines. A text that is not in the data
 // gives no lines.
@@ -33,6 +35,25 @@ namespace eos::game::queries {
 // What the difficulty changes, for New Game (port text): the money at the start and, in Mars
 // Rescue, the time limit. Empty for a mission index outside the mission records.
 [[nodiscard]] std::string difficultyLine(
+    std::size_t mission,
+    state::MissionDifficulty difficulty,
+    bool rebalanced,
+    bool shuttles);
+
+// What a mission will be with the options of New Game, before it starts.
+struct MissionFacts {
+  std::string name;
+  std::uint8_t quarters{}; // 0: no limit
+  std::optional<Date> end;
+  // As in MissionGoal (Standings.hpp); 0: none.
+  std::uint16_t techGoal{};
+  std::uint16_t missionGoal{};
+  model::Megacredits people{}; // the money at the start
+  model::Megacredits computers{};
+};
+
+// All empty for a mission index outside the mission records.
+[[nodiscard]] MissionFacts missionFacts(
     std::size_t mission,
     state::MissionDifficulty difficulty,
     bool rebalanced,

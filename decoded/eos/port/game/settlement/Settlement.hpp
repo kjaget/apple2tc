@@ -27,6 +27,13 @@ inline constexpr std::uint8_t kNoSponsor = 100;
 // times the one before, in integers. Stops at the largest u32.
 [[nodiscard]] std::uint32_t levelCost(const eos::state::BalanceRules &rules, int level) noexcept;
 
+// The points the player's finds of the last quarter end give a technology: 5 per Enhancement
+// and 20 per Breakthrough of its linked module types, divided by the number of types, rounded
+// up (step 10).
+[[nodiscard]] std::uint32_t pointsFound(
+    const eos::model::Player &player,
+    const eos::model::Technology &technology) noexcept;
+
 // What lives during one quarter end only ($E05C-$E06F, mission-points.md 3.1).
 struct SettlementScratch {
   std::array<std::uint8_t, 4> research_tries{};

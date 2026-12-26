@@ -49,6 +49,25 @@ std::vector<LaunchTarget> launchTargets(const Game &game) {
   return targets;
 }
 
+ProbeReports probeReports(const Game &game, std::size_t player) {
+  ProbeReports reports;
+  for (const auto &station : game.state().stations) {
+    if (station.owner != player || station.station_class < 0x20 ||
+        (station.station_class & 0x02) == 0)
+      continue;
+    reports.aQuarter += 7;
+    reports.outerPlanets = reports.outerPlanets || eos::model::raw(station.planet) >= 4;
+  }
+  return reports;
+}
+
+bool needsBase(std::size_t planet) {
+  return planet != 2;
+}
+bool isOuterPlanet(std::size_t planet) {
+  return planet >= 5;
+}
+
 eos::model::Megacredits probePrice() {
   return eos::model::Megacredits::from_ticks_unchecked(constants::kProbePriceTicks);
 }

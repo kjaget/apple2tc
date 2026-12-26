@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,6 +27,36 @@ struct NewsLabels {
 
 [[nodiscard]] NewsLabels newsLabels();
 
+// What an item is about, for a picture beside its words. Only what goes with the kind is set.
+struct NewsSubject {
+  enum class Kind {
+    kShuttle,
+    kTechnology,
+    kSponsor,
+    kStation,
+    kProbe,
+    kUpkeep,
+    kPrice,
+    kMarket,
+    kLoan,
+    kOther
+  };
+  // What a shuttle did: it landed in the desert or in Florida, did its mission, brought modules
+  // up, or is a new one.
+  enum class Shuttle { kDesert, kFlorida, kMission, kDeployed, kNew };
+  Kind kind{Kind::kOther};
+  std::string name; // of the shuttle, the station, the company or the module
+  Shuttle shuttle{Shuttle::kMission};
+  std::size_t activity{}; // technology, sponsor, market
+  std::size_t module{}; // upkeep, price
+  std::optional<std::size_t> player; // whose sponsor, probe, station or loan it is
+  std::size_t planet{}, body{}; // probe, station
+  std::uint8_t stationClass{};
+  unsigned points{}; // probe, station
+  int trend{}; // market: from -2, the worst, to 2; upkeep and price: 1 dearer, -1 cheaper
+  model::Megacredits price{}; // upkeep and price: what it is now
+};
+
 // One item of the queue as op 69 draws it (news.md 3.1-3.3).
 struct NewsPage {
   std::size_t number{}; // 1-based, as in the header
@@ -38,6 +69,7 @@ struct NewsPage {
   // after " has reported.". Tabs (no glyph, no width in the EOS font) are dropped.
   std::vector<std::string> lines;
   std::array<std::uint8_t, 7> bytes{};
+  NewsSubject subject;
 };
 
 // A line of a sentence as the port shows it: a run of spaces is one space, none at either
@@ -50,6 +82,18 @@ struct NewsPage {
 [[nodiscard]] std::vector<std::string> newsSentence(
     const Game &game,
     const std::array<std::uint8_t, 7> &item);
+
+// What a probe or a station of a player has found and been paid for, in the words of its news item.
+struct Discovery {
+  std::size_t planet{};
+  std::size_t body{};
+  bool probe{}; // else a station
+  std::string text; // "Io has ..." with its full stop, without the points
+  unsigned points{};
+};
+
+// The player's own finds, by planet and body. What is still to be found is nobody's to see.
+[[nodiscard]] std::vector<Discovery> discoveries(const Game &game, std::size_t player);
 
 // Every item of the last quarter end's queue, in queue order. Empty before the first
 // settlement (news.md 4.4: a type >= $20 in item 1 is an empty queue).
