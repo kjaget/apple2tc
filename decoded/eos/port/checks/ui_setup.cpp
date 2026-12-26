@@ -1,526 +1,522 @@
-// Title, New Game Setup, Briefing and Options screens (P11 T8).
+// The title, the New Game form, the briefing and the news that follow (P11 T8).
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <iterator>
 #include <string>
-#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
 
-#include "imgui.h"
-#include "imgui_internal.h"
-
-#include "../app/GameSession.hpp"
 #include "../data/generated/records.hpp"
-#include "../frontend/UiState.hpp"
-#include "../frontend/host/Frame.hpp"
-#include "../frontend/imgui/Headless.hpp"
-#include "../frontend/screens/NewGameSetup.hpp"
-#include "../frontend/screens/Title.hpp"
+#include "../frontend/imgui/Widgets.hpp"
+#include "../game/GameConstants.hpp"
 #include "../game/queries/News.hpp"
 #include "../game/queries/Texts.hpp"
-#include "../state/State.hpp"
-#include "Require.hpp"
+#include "UiFixture.hpp"
 
 namespace {
 
-using namespace eos::frontend;
+namespace fe = eos::frontend;
 namespace app = eos::app;
 namespace game = eos::game;
+namespace q = eos::game::queries;
+using eos::checks::Setting;
+using eos::checks::UiFixture;
+using game::ComputerLevel;
+using game::MissionDifficulty;
+using game::PlayerColor;
+using game::PlayerKind;
 
-struct Rig {
-  eos::imgui::Headless gui;
-  app::GameSession session;
-  UiState ui;
-  std::vector<Intent> emitted; // every intent a screen emitted, in order
+constexpr std::size_t kMissions = 7;
+const char *const kTypes[] = {"Human", "Computer", "Off"};
+const char *const kColours[] = {"Amber", "Green", "Violet", "Cyan"};
+const char *const kLevels[] = {"Novice", "Average", "Skilled", "Advanced", "Expert"};
+const std::string kGrowth = "Technology growth uses each technology's own spread";
+const std::string kRebalanced = "Rebalanced rules and modules";
 
-  void frame() {
-    Intents out;
-    gui.frame([&] {
-      switch (ui.screen) {
-      case Screen::Title:
-        drawTitle(ui, out);
-        break;
-      case Screen::NewGameSetup:
-        drawNewGameSetup(ui, out);
-        break;
-      case Screen::Gameplay:
-        drawBriefingModal(session.game(), ui);
-        break;
-      }
-    });
-    for (const auto &intent : out.list)
-      emitted.push_back(intent);
-    if (!out.list.empty())
-      afterOutcomes(ui, session.apply(out), session.game());
-  }
-
-  // Draws a frame, queues a click and runs the three frames it needs.
-  bool click(const std::string &label) {
-    frame();
-    if (!gui.click(label))
-      return false;
-    for (int i = 0; i < 3; ++i)
-      frame();
-    return true;
-  }
-};
+std::string missionName(std::size_t mission) {
+  return std::string(eos::data::kGameStates[mission].mission.name_text);
+}
+std::string type(const char *name, int slot) {
+  return std::string(name) + "##type" + std::to_string(slot);
+}
+std::string colour(const char *name, int slot) {
+  return std::string(name) + "##colour" + std::to_string(slot);
+}
+std::string level(const char *name, int slot) {
+  return std::string(name) + "##level" + std::to_string(slot);
+}
 
 template <class T>
-std::size_t count(const std::vector<Intent> &list) {
-  std::size_t n = 0;
-  for (const auto &intent : list)
-    n += std::holds_alternative<T>(intent) ? 1 : 0;
-  return n;
+std::size_t count(const UiFixture &f) {
+  return static_cast<std::size_t>(std::count_if(f.sent.begin(), f.sent.end(), [](const auto &one) {
+    return std::holds_alternative<T>(one.intent);
+  }));
 }
 
-void check_title_and_options() {
-  Rig r;
-  r.frame();
-  for (const char *label : {"Earth Orbit Stations", "New Game", "Load Game", "Options", "Quit"})
-    EOS_REQUIRE(r.gui.drawn(label));
-
-  // The buttons share one width (widest label plus padding) and are centered.
-  {
-    const float expect =
-        ImGui::CalcTextSize("Network Game").x + ImGui::GetStyle().FramePadding.x * 2;
-    ImVec2 lo, hi;
-    for (const char *label : {"New Game", "Load Game", "Options", "Quit"}) {
-      EOS_REQUIRE(r.gui.bounds(label, lo, hi));
-      EOS_REQUIRE(std::fabs((hi.x - lo.x) - expect) < 1.0f);
-      EOS_REQUIRE(std::fabs((lo.x + hi.x) * 0.5f - 640.0f) < 1.0f);
-    }
-  }
-
-  // Options opens the placeholder modal and Close closes it.
-  EOS_REQUIRE(r.click("Options"));
-  EOS_REQUIRE(r.ui.modal == Modal::Options);
-  r.frame();
-  EOS_REQUIRE(r.gui.drawn("Close"));
-  {
-    ImVec2 lo, hi;
-    EOS_REQUIRE(r.gui.bounds("Close", lo, hi));
-    EOS_REQUIRE(std::fabs((lo.x + hi.x) * 0.5f - 640.0f) < 1.0f);
-  }
-  EOS_REQUIRE(r.click("Close"));
-  EOS_REQUIRE(r.ui.modal == Modal::None);
-
-  // Load Game emits LoadRequested; the host handles it.
-  EOS_REQUIRE(r.click("Load Game"));
-  EOS_REQUIRE(count<LoadRequested>(r.emitted) == 1);
-  EOS_REQUIRE(r.ui.screen == Screen::Title);
-
-  // Quit emits Quit.
-  EOS_REQUIRE(r.click("Quit"));
-  EOS_REQUIRE(count<Quit>(r.emitted) == 1);
+struct Rect {
+  ImVec2 lo, hi;
+};
+Rect at(const UiFixture &f, const std::string &label) {
+  Rect r;
+  EOS_REQUIRE(f.headless.bounds(label, r.lo, r.hi));
+  return r;
 }
 
-void check_start_and_briefing() {
-  Rig r;
-  r.frame();
-  EOS_REQUIRE(r.click("New Game"));
-  EOS_REQUIRE(r.ui.screen == Screen::NewGameSetup);
-  r.ui.setup.seed = 0;
-  r.frame();
-  for (std::size_t m = 0; m < 7; ++m)
-    EOS_REQUIRE(r.gui.drawn(std::string(eos::data::kGameStates[m].mission.name_text)));
-  EOS_REQUIRE(r.gui.drawn("Research") && r.gui.drawn("Dry Dock") && r.gui.drawn("Shuttle!"));
-
-  // The section headings are headings, not choices: no clickable item has their label, and
-  // "Mission" lines up with "Players" (no indent).
-  {
-    ImVec2 players_lo, players_hi, mission_lo, mission_hi;
-    EOS_REQUIRE(r.gui.drawn("Mission") && !r.gui.click("Mission"));
-    EOS_REQUIRE(!r.gui.click("Players"));
-    EOS_REQUIRE(r.gui.bounds("Players", players_lo, players_hi));
-    EOS_REQUIRE(r.gui.bounds("Mission", mission_lo, mission_hi));
-    EOS_REQUIRE(std::fabs(mission_lo.x - players_lo.x) < 1.0f);
-  }
-
-  // The mission list sits inside the window's content region (padding from the left edge)
-  // and lines up with the other left-pane headings.
-  {
-    const float padding = ImGui::GetStyle().WindowPadding.x;
-    ImVec2 players_lo, players_hi, lo, hi;
-    EOS_REQUIRE(r.gui.bounds("Players", players_lo, players_hi));
-    EOS_REQUIRE(players_lo.x >= padding);
-    for (std::size_t m = 0; m < 7; ++m) {
-      EOS_REQUIRE(r.gui.bounds(std::string(eos::data::kGameStates[m].mission.name_text), lo, hi));
-      EOS_REQUIRE(lo.x >= padding);
-      // A selectable reaches half the item spacing left of its text.
-      EOS_REQUIRE(std::fabs(lo.x - players_lo.x) <= ImGui::GetStyle().ItemSpacing.x * 0.5f + 1.0f);
-      EOS_REQUIRE(hi.x <= 640.0f); // inside the left pane
-    }
-  }
-
-  // The "You have started..." text and the empty summary lines are gone.
-  for (const auto &line : game::queries::missionProfile(r.ui.setup.mission))
-    EOS_REQUIRE(!r.gui.drawn(line));
-  EOS_REQUIRE(!r.gui.drawn("You have started the Research Mission."));
-
-  // The right pane shows the highlighted mission's briefing, right of the left pane, and
-  // follows the selection.
-  for (std::size_t m : {std::size_t(0), std::size_t(2), std::size_t(5)}) {
-    r.ui.setup.mission = m;
-    r.frame();
-    const std::string name(eos::data::kGameStates[m].mission.name_text);
-    EOS_REQUIRE(r.gui.drawn("Briefing: " + name));
-    const auto briefing = game::queries::missionBriefing(m);
-    EOS_REQUIRE(!briefing.empty());
-    ImVec2 lo, hi;
-    for (const auto line : briefing) {
-      EOS_REQUIRE(r.gui.drawn(std::string(line)));
-      EOS_REQUIRE(r.gui.bounds(std::string(line), lo, hi));
-      EOS_REQUIRE(lo.x >= 640.0f);
-    }
-  }
-  r.ui.setup.mission = 0;
-  r.frame();
-  EOS_REQUIRE(r.gui.drawn("Start"));
-
-  setSlotType(r.ui.setup, 1, eos::game::PlayerKind::kComputer);
-  EOS_REQUIRE(r.ui.setup.players[1].name == "Apple 2");
-  r.frame();
-  EOS_REQUIRE(r.click("Start"));
-  EOS_REQUIRE(count<game::SetupGame>(r.emitted) == 1);
-  EOS_REQUIRE(r.ui.screen == Screen::Gameplay);
-  EOS_REQUIRE(r.ui.modal == Modal::Briefing);
-  // The computer starts at Average; the person's level is saved as Novice.
-  EOS_REQUIRE(r.session.game().playerSetups()[1].level == game::ComputerLevel::kAverage);
-  EOS_REQUIRE(r.session.game().playerSetups()[0].level == game::ComputerLevel::kNovice);
-  for (int i = 0; i < 3; ++i) // auto-resize settles over a frame or two
-    r.frame();
-  const auto letter = game::queries::briefingLetter();
-  EOS_REQUIRE(!letter.empty());
-  EOS_REQUIRE(r.gui.drawn(std::string(letter.front())));
-  EOS_REQUIRE(r.gui.drawn("Begin"));
-
-  // The modal is no wider than its widest text line plus window padding, or
-  // than its title and Begin button need, and it is centred on the display.
-  ImGuiWindow *modal = ImGui::FindWindowByName("Message from EOS Central");
-  EOS_REQUIRE(modal != nullptr);
-  const ImGuiStyle &style = ImGui::GetStyle();
-  float widest = 0.0f;
-  const auto measure = [&widest](std::string_view line) {
-    widest = std::max(widest, ImGui::CalcTextSize(line.data(), line.data() + line.size()).x);
-  };
-  for (const auto line : letter)
-    measure(line);
-  for (const auto line : game::queries::missionBriefing(r.session.game().mission()))
-    measure(line);
-  const float chrome = std::max(ImGui::CalcTextSize("Message from EOS Central").x,
-                                ImGui::CalcTextSize("Begin").x) +
-                       style.FramePadding.x * 2.0f;
-  const float pad = style.WindowPadding.x * 2.0f;
-  EOS_REQUIRE(std::fabs(modal->SizeFull.x - (std::max(widest, chrome) + pad)) < 1.0f);
-  // Height fits the content: the Begin button's bottom plus the bottom padding.
-  ImVec2 beginMin;
-  ImVec2 beginMax;
-  EOS_REQUIRE(r.gui.bounds("Begin", beginMin, beginMax));
-  EOS_REQUIRE(std::fabs((modal->Pos.y + modal->SizeFull.y) - (beginMax.y + style.WindowPadding.y)) <
-              2.0f);
-  const float displayHeight = ImGui::GetIO().DisplaySize.y;
-  EOS_REQUIRE(modal->SizeFull.y < displayHeight * 0.9f + 1.0f);
-  EOS_REQUIRE(std::fabs(modal->Pos.y + modal->SizeFull.y * 0.5f - displayHeight * 0.5f) < 1.0f);
-  const float displayWidth = ImGui::GetIO().DisplaySize.x;
-  EOS_REQUIRE(std::fabs(modal->Pos.x + modal->SizeFull.x * 0.5f - displayWidth * 0.5f) < 1.0f);
-  ImVec2 textMin;
-  ImVec2 textMax;
-  EOS_REQUIRE(r.gui.bounds(std::string(letter.front()), textMin, textMax));
-  EOS_REQUIRE(textMax.x <= modal->Pos.x + modal->SizeFull.x);
-
-  EOS_REQUIRE(r.click("Begin"));
-  EOS_REQUIRE(r.ui.modal == Modal::News);
+// The form as New Game on the title opens it, but for the seed.
+void openForm(UiFixture &f) {
+  EOS_REQUIRE(f.click("New Game") && f.ui.screen == fe::Screen::NewGameSetup);
+  f.ui.setup.seed = 0;
+  f.frames(2);
 }
 
-void check_start_disabled() {
-  Rig r;
-  openNewGame(r.ui);
-  setSlotType(r.ui.setup, 0, eos::game::PlayerKind::kEmpty);
-  r.frame();
-  EOS_REQUIRE(r.gui.drawn("Start"));
-  EOS_REQUIRE(!r.gui.click("Start"));
-  EOS_REQUIRE(!setupStartable(r.ui.setup));
-  // A computer-only table is not startable either.
-  setSlotType(r.ui.setup, 1, eos::game::PlayerKind::kComputer);
-  r.frame();
-  EOS_REQUIRE(!r.gui.click("Start"));
-  for (int i = 0; i < 4; ++i)
-    r.frame();
-  EOS_REQUIRE(count<game::SetupGame>(r.emitted) == 0);
-  EOS_REQUIRE(r.ui.screen == Screen::NewGameSetup);
+// A new game with its briefing still open.
+void newGame(UiFixture &f) {
+  openForm(f);
+  EOS_REQUIRE(f.click("Start"));
+  EOS_REQUIRE(f.ui.screen == fe::Screen::Gameplay && f.ui.modal == fe::Modal::Briefing);
 }
 
-void check_mission_rules() {
-  Rig r;
-  openNewGame(r.ui);
-  r.ui.setup.seed = 0;
-  r.frame();
-  EOS_REQUIRE(r.click("Shuttle!"));
-  EOS_REQUIRE(r.ui.setup.mission == 2);
-  EOS_REQUIRE(r.ui.setup.shuttles && r.ui.setup.sponsors && r.ui.setup.ads);
-  EOS_REQUIRE(r.click("Research"));
-  EOS_REQUIRE(r.ui.setup.mission == 0);
-  EOS_REQUIRE(!r.ui.setup.shuttles && !r.ui.setup.sponsors && !r.ui.setup.ads);
-
-  // A box the player ticks reaches SetupGame, and the game keeps it.
-  EOS_REQUIRE(r.click("Shuttles"));
-  EOS_REQUIRE(r.ui.setup.shuttles && !r.ui.setup.ads);
-  EOS_REQUIRE(r.click("Start"));
-  EOS_REQUIRE(count<game::SetupGame>(r.emitted) == 1);
-  const auto &sent = std::get<game::SetupGame>(r.emitted.back());
-  EOS_REQUIRE(sent.mission == 0 && sent.shuttles && !sent.sponsors && !sent.ads);
-  EOS_REQUIRE(r.session.game().ruleFlags().shuttles);
-}
-
-void check_player_rows() {
-  Rig r;
-  openNewGame(r.ui);
-  r.frame();
-  const auto type = [](const char *n, int slot) { return std::string(n) + "##type" + std::to_string(slot); };
-  const auto colour = [](const char *n, int slot) {
-    return std::string(n) + "##colour" + std::to_string(slot);
-  };
-  const char *types[3] = {"Human", "Computer", "Off"};
-  const char *colours[4] = {"Amber", "Green", "Violet", "Cyan"};
-
-  // Every option of every row exists, and the options of one row do not overlap.
-  for (int slot = 1; slot <= 4; ++slot) {
-    ImVec2 lo, hi, prev_lo, prev_hi;
-    for (int t = 0; t < 3; ++t) {
-      EOS_REQUIRE(r.gui.bounds(type(types[t], slot), lo, hi));
-      if (t != 0)
-        EOS_REQUIRE(lo.x >= prev_hi.x);
-      prev_lo = lo;
-      prev_hi = hi;
-    }
+void checkTitle(const Setting &setting) {
+  UiFixture f(setting);
+  EOS_REQUIRE(f.drawn(eos::skin::kName.text));
+  // The keys share one width and one edge, stand one below the other and are all on the screen.
+  Rect before{};
+  for (const char *label : {"New Game", "Load Game", "Network Game", "Options", "Quit"}) {
+    EOS_REQUIRE(f.enabled(label));
+    const Rect key = at(f, label);
+    EOS_REQUIRE(
+        key.lo.x >= 0 && key.hi.x <= static_cast<float>(setting.width) &&
+        key.hi.y <= static_cast<float>(setting.height));
+    EOS_REQUIRE(key.lo.y > before.hi.y);
+    if (before.hi.x > 0)
+      EOS_REQUIRE(
+          std::fabs(key.lo.x - before.lo.x) < 1.0f && std::fabs(key.hi.x - before.hi.x) < 1.0f);
+    before = key;
   }
-  // Slot 1 is Human with name and colours; slots 2-4 are Off with neither.
-  EOS_REQUIRE(r.gui.drawn(colour("Cyan", 1)) && r.gui.drawn("##name") == false);
-  EOS_REQUIRE(!r.gui.drawn(colour("Green", 2)));
 
-  // Turning slot 2 to Computer shows its colours; slots 1, 3 and 4 do not change.
-  EOS_REQUIRE(r.click(type("Computer", 2)));
-  EOS_REQUIRE(r.ui.setup.players[1].kind == eos::game::PlayerKind::kComputer);
-  EOS_REQUIRE(r.ui.setup.players[0].kind == eos::game::PlayerKind::kHuman);
+  EOS_REQUIRE(f.click("Options") && f.ui.modal == fe::Modal::Options && f.enabled("Close"));
+  // A dialog stands in the middle, and what is behind it cannot be pressed.
+  EOS_REQUIRE(!f.click("Options") || f.ui.modal == fe::Modal::Options);
+  EOS_REQUIRE(f.click("Close") && f.ui.modal == fe::Modal::None);
+
+  // The program does what Load Game and Quit ask for.
   EOS_REQUIRE(
-      r.ui.setup.players[2].kind == eos::game::PlayerKind::kEmpty &&
-      r.ui.setup.players[3].kind == eos::game::PlayerKind::kEmpty);
-  for (const char *c : colours)
-    EOS_REQUIRE(r.gui.drawn(colour(c, 2)));
-  EOS_REQUIRE(!r.gui.drawn(colour("Amber", 3)));
-
-  // A Computer slot shows its level and starts at Average; other slots show none.
-  EOS_REQUIRE(r.ui.setup.players[1].level == game::ComputerLevel::kAverage);
-  EOS_REQUIRE(!r.gui.drawn("Skilled##level1") && !r.gui.drawn("Skilled##level3"));
-  // The five levels stand in one row, from the weakest to the strongest, within the left pane.
-  const std::pair<const char *, game::ComputerLevel> levels[] = {
-      {"Novice##level2", game::ComputerLevel::kNovice},
-      {"Average##level2", game::ComputerLevel::kAverage},
-      {"Skilled##level2", game::ComputerLevel::kSkilled},
-      {"Advanced##level2", game::ComputerLevel::kAdvanced},
-      {"Expert##level2", game::ComputerLevel::kExpert}};
-  ImVec2 before, end;
-  for (const auto &[button, level] : levels) {
-    EOS_REQUIRE(r.click(button));
-    EOS_REQUIRE(r.ui.setup.players[1].level == level);
-    ImVec2 min, max;
-    EOS_REQUIRE(r.gui.bounds(button, min, max));
-    if (level != game::ComputerLevel::kNovice)
-      EOS_REQUIRE(min.x >= end.x && min.y == before.y);
-    before = min;
-    end = max;
-  }
-  EOS_REQUIRE(end.x < 640.0f);
-
-  // Off on slot 2 takes effect and hides its colours, leaving slot 1 as it was.
-  EOS_REQUIRE(r.click(type("Off", 2)));
-  EOS_REQUIRE(r.ui.setup.players[1].kind == eos::game::PlayerKind::kEmpty);
-  EOS_REQUIRE(r.ui.setup.players[0].kind == eos::game::PlayerKind::kHuman);
-  for (const char *c : colours) {
-    EOS_REQUIRE(!r.gui.drawn(colour(c, 2)));
-    EOS_REQUIRE(r.gui.drawn(colour(c, 1)));
-  }
-
-  // Colour: exactly one per row; a click changes only its own row.
-  EOS_REQUIRE(r.click(type("Human", 3)));
-  const auto before1 = r.ui.setup.players[0].color;
-  EOS_REQUIRE(r.click(colour("Cyan", 3)));
-  EOS_REQUIRE(r.ui.setup.players[2].color == game::PlayerColor::kCyan);
-  EOS_REQUIRE(r.ui.setup.players[0].color == before1);
-  EOS_REQUIRE(r.click(colour("Green", 3)));
-  EOS_REQUIRE(r.ui.setup.players[2].color == game::PlayerColor::kGreen);
-  EOS_REQUIRE(r.ui.setup.players[0].color == before1);
-
-  // Slot 1 is now one of two Humans, so it may be turned Off; the last Human may not.
-  EOS_REQUIRE(r.click(type("Off", 1)));
-  EOS_REQUIRE(r.ui.setup.players[0].kind == eos::game::PlayerKind::kEmpty);
-  r.frame();
-  EOS_REQUIRE(!r.gui.click(type("Off", 3)));
-  EOS_REQUIRE(!r.gui.click(type("Computer", 3)));
-  EOS_REQUIRE(r.ui.setup.players[2].kind == eos::game::PlayerKind::kHuman);
-  EOS_REQUIRE(setupStartable(r.ui.setup));
+      f.click("Load Game") && count<fe::LoadRequested>(f) == 1 && f.ui.screen == fe::Screen::Title);
+  EOS_REQUIRE(f.click("Quit") && count<fe::Quit>(f) == 1 && f.sent.size() == 2);
 }
 
-// The notes below the slots (P14 T9, T10; P15, user decision, 2026-12-23): the mission's goal where
-// it has one, in all four combinations of Shuttles and Rebalanced, and with a computer in a slot,
-// Shuttles ticked and Rebalanced not, that computers ignore the shuttles. The level reaches the
+// The missions, and the briefing of the chosen one.
+void checkMissions(const Setting &setting) {
+  UiFixture f(setting);
+  openForm(f);
+  for (const char *heading : {"MISSION", "DIFFICULTY", "RULES", "PLAYERS"})
+    EOS_REQUIRE(f.drawn(heading) && !f.enabled(heading));
+  EOS_REQUIRE(
+      missionName(0) == "Research" && missionName(1) == "Dry Dock" && missionName(2) == "Shuttle!");
+  // One below the other, between their heading and the next one, and left of the players.
+  float edge = at(f, "MISSION").hi.y;
+  for (std::size_t m = 0; m < kMissions; ++m) {
+    EOS_REQUIRE(f.enabled(missionName(m)));
+    const Rect row = at(f, missionName(m));
+    EOS_REQUIRE(row.lo.y >= edge && row.lo.x >= 0 && row.hi.x < at(f, "PLAYERS").lo.x);
+    EOS_REQUIRE(row.lo.x == at(f, missionName(0)).lo.x && row.hi.x == at(f, missionName(0)).hi.x);
+    edge = row.hi.y;
+  }
+  EOS_REQUIRE(edge < at(f, "DIFFICULTY").lo.y);
+
+  for (const std::size_t m :
+       {std::size_t{1},
+        std::size_t{2},
+        std::size_t{3},
+        std::size_t{4},
+        std::size_t{5},
+        std::size_t{6},
+        std::size_t{0}}) {
+    EOS_REQUIRE(f.click(missionName(m)) && f.ui.setup.mission == m);
+    const auto &form = f.ui.setup;
+    // The briefing stands between the two sides.
+    const auto lines = q::missionBriefing(m, form.rebalanced, form.difficulty, form.shuttles);
+    EOS_REQUIRE(!lines.empty());
+    for (const auto &line : lines) {
+      EOS_REQUIRE(f.drawn(line));
+      EOS_REQUIRE(
+          at(f, line).lo.x >= at(f, missionName(m)).hi.x &&
+          at(f, line).hi.x <= at(f, "PLAYERS").lo.x);
+    }
+    for (std::size_t other = 0; other < kMissions; ++other) {
+      if (other != m)
+        EOS_REQUIRE(!f.drawn(
+            q::missionBriefing(other, form.rebalanced, form.difficulty, form.shuttles).front()));
+    }
+    // What it takes, and how long.
+    const auto facts = q::missionFacts(m, form.difficulty, form.rebalanced, form.shuttles);
+    const unsigned goal = facts.missionGoal != 0 ? facts.missionGoal : facts.techGoal;
+    EOS_REQUIRE(
+        f.drawn("GOAL") && f.drawn(goal != 0 ? std::to_string(goal) + " points" : "Most points"));
+    EOS_REQUIRE(
+        f.drawn("LENGTH") &&
+        f.drawn(facts.quarters != 0 ? std::to_string(facts.quarters) + " quarters" : "No limit"));
+    EOS_REQUIRE(f.drawn("ENDS") && f.drawn(facts.people.format()));
+    // The original's summary of the finished form is not repeated here.
+    EOS_REQUIRE(!f.drawn("You have started the " + missionName(m) + " Mission."));
+    for (const auto &line : q::missionProfile(m))
+      EOS_REQUIRE(!f.drawn(line));
+  }
+}
+
+// Start, and the letter with the mission after it.
+void checkStart(const Setting &setting) {
+  UiFixture f(setting);
+  openForm(f);
+  EOS_REQUIRE(
+      f.enabled("Start") && f.click(type("Computer", 2)) &&
+      f.ui.setup.players[1].name == "Apple 2");
+  EOS_REQUIRE(
+      f.click("Start") && count<game::SetupGame>(f) == 1 && f.sent.size() == 1 &&
+      f.sent.back().accepted);
+  EOS_REQUIRE(f.ui.screen == fe::Screen::Gameplay && f.ui.modal == fe::Modal::Briefing);
+  // The computer starts at Average; the person's level is saved as Novice.
+  EOS_REQUIRE(f.game().playerSetups()[1].level == ComputerLevel::kAverage);
+  EOS_REQUIRE(f.game().playerSetups()[0].level == ComputerLevel::kNovice);
+
+  // The letter: the game's lines run together to paragraphs, each of them whole, then who writes.
+  const auto letter = q::briefingLetter();
+  EOS_REQUIRE(letter.size() > 2);
+  std::vector<std::string> paragraphs(1);
+  for (std::size_t i = 0; i + 2 < letter.size(); ++i) {
+    std::string line(letter[i]);
+    while (!line.empty() && line.back() == ' ')
+      line.pop_back();
+    paragraphs.back() += (paragraphs.back().empty() ? "" : " ") + line;
+    if (!line.empty() && line.back() == '.')
+      paragraphs.emplace_back();
+  }
+  if (paragraphs.back().empty())
+    paragraphs.pop_back();
+  EOS_REQUIRE(paragraphs.size() > 1 && f.drawn("MESSAGE FROM EOS CENTRAL"));
+  float edge = at(f, "EARTH ORBIT STATIONS").hi.y;
+  paragraphs.emplace_back(letter[letter.size() - 2]);
+  paragraphs.emplace_back(letter.back());
+  for (const auto &paragraph : paragraphs) {
+    EOS_REQUIRE(f.drawn(paragraph) && at(f, paragraph).lo.y >= edge);
+    edge = at(f, paragraph).hi.y;
+  }
+  EOS_REQUIRE(edge < static_cast<float>(setting.height));
+  // The mission beside it, down to the key.
+  const auto &play = f.game().state().play;
+  EOS_REQUIRE(f.enabled("Begin"));
+  edge = 0;
+  for (const auto &line : q::missionBriefing(0, play.rebalanced, play.difficulty, play.shuttles)) {
+    EOS_REQUIRE(
+        f.drawn(line) && at(f, line).lo.y >= edge &&
+        at(f, line).lo.x > at(f, paragraphs.front()).hi.x);
+    edge = at(f, line).hi.y;
+  }
+  EOS_REQUIRE(edge < at(f, "Begin").lo.y);
+  EOS_REQUIRE(f.click("Begin") && f.ui.modal == fe::Modal::News);
+}
+
+// Start needs a person, and a name for everybody.
+void checkStartOff(const Setting &setting) {
+  UiFixture f(setting);
+  openForm(f);
+  EOS_REQUIRE(!f.drawn("At least one player must be Human."));
+  fe::setSlotType(f.ui.setup, 0, PlayerKind::kEmpty);
+  f.frames(2);
+  EOS_REQUIRE(f.drawn("Start") && !f.enabled("Start") && !fe::setupStartable(f.ui.setup));
+  EOS_REQUIRE(f.drawn("At least one player must be Human."));
+  // Only computers cannot begin either.
+  EOS_REQUIRE(f.click(type("Computer", 2)) && f.drawn("Start") && !f.enabled("Start"));
+  EOS_REQUIRE(f.drawn("At least one player must be Human."));
+  EOS_REQUIRE(
+      f.click(type("Human", 1)) && f.enabled("Start") &&
+      !f.drawn("At least one player must be Human."));
+  f.ui.setup.players[0].name.clear();
+  f.frames(2);
+  EOS_REQUIRE(!f.enabled("Start") && f.drawn("Every player needs a name."));
+
+  // The name that is typed is the player's, cut where the game has no more room.
+  const Rect kind = at(f, type("Human", 1)), dot = at(f, colour("Amber", 1));
+  f.clickAt(ImVec2(kind.lo.x, (dot.lo.y + dot.hi.y) * 0.5f));
+  f.type("Ada of the Orbit Works");
+  EOS_REQUIRE(
+      f.ui.setup.players[0].name ==
+      std::string("Ada of the Orbit Works").substr(0, game::constants::kPlayerNameLength));
+  EOS_REQUIRE(f.enabled("Start") && !f.drawn("Every player needs a name.") && f.sent.empty());
+  EOS_REQUIRE(f.click("Start") && f.game().playerSetups()[0].name == f.ui.setup.players[0].name);
+}
+
+// A mission brings its own rules, and a rule that is changed is in the game.
+void checkRules(const Setting &setting) {
+  UiFixture f(setting);
+  openForm(f);
+  const auto &form = f.ui.setup;
+  EOS_REQUIRE(
+      f.click("Shuttle!") && form.mission == 2 && form.shuttles && form.sponsors && form.ads);
+  EOS_REQUIRE(
+      f.click("Research") && form.mission == 0 && !form.shuttles && !form.sponsors && !form.ads);
+  EOS_REQUIRE(f.click("Shuttles") && form.shuttles && !form.sponsors && !form.ads);
+  EOS_REQUIRE(f.click("Start") && count<game::SetupGame>(f) == 1);
+  const auto &sent = std::get<game::SetupGame>(f.sent.back().intent);
+  EOS_REQUIRE(sent.mission == 0 && sent.shuttles && !sent.sponsors && !sent.ads);
+  EOS_REQUIRE(f.game().ruleFlags().shuttles);
+}
+
+// The four places at the table.
+void checkPlayers(const Setting &setting) {
+  UiFixture f(setting);
+  openForm(f);
+  const auto &players = f.ui.setup.players;
+  // The kinds of each stand side by side, and the places one below the other.
+  float edge = at(f, "PLAYERS").hi.y;
+  for (int slot = 1; slot <= 4; ++slot) {
+    float x = 0;
+    for (const char *name : kTypes) {
+      const Rect key = at(f, type(name, slot));
+      EOS_REQUIRE(key.lo.x >= x && key.lo.y >= edge);
+      x = key.hi.x;
+    }
+    edge = at(f, type("Off", slot)).hi.y;
+  }
+  // Slot 1 is Human, with colours; the others are Off, without.
+  EOS_REQUIRE(players[0].kind == PlayerKind::kHuman && f.enabled(colour("Cyan", 1)));
+  EOS_REQUIRE(
+      !f.drawn(colour("Green", 2)) && !f.enabled(type("Off", 1)) &&
+      !f.enabled(type("Computer", 1)));
+
+  // A computer in slot 2 changes no other slot.
+  EOS_REQUIRE(f.click(type("Computer", 2)) && players[1].kind == PlayerKind::kComputer);
+  EOS_REQUIRE(
+      players[0].kind == PlayerKind::kHuman && players[2].kind == PlayerKind::kEmpty &&
+      players[3].kind == PlayerKind::kEmpty);
+  for (const char *name : kColours)
+    EOS_REQUIRE(f.enabled(colour(name, 2)) && !f.drawn(colour(name, 3)));
+
+  // It has a level, at first Average; nobody else has one. The five stand in one row, from the
+  // weakest to the strongest, on the screen.
+  EOS_REQUIRE(players[1].level == ComputerLevel::kAverage);
+  EOS_REQUIRE(!f.drawn(level("Skilled", 1)) && !f.drawn(level("Skilled", 3)));
+  Rect before{};
+  for (std::size_t l = 0; l < std::size(kLevels); ++l) {
+    EOS_REQUIRE(f.click(level(kLevels[l], 2)) && players[1].level == static_cast<ComputerLevel>(l));
+    const Rect key = at(f, level(kLevels[l], 2));
+    if (l != 0)
+      EOS_REQUIRE(key.lo.x >= before.hi.x && key.hi.y == before.hi.y);
+    before = key;
+  }
+  EOS_REQUIRE(before.hi.x <= static_cast<float>(setting.width));
+  // Back over the ones below it as well.
+  EOS_REQUIRE(f.click(level("Novice", 2)) && players[1].level == ComputerLevel::kNovice);
+
+  EOS_REQUIRE(
+      f.click(type("Off", 2)) && players[1].kind == PlayerKind::kEmpty &&
+      players[0].kind == PlayerKind::kHuman);
+  for (const char *name : kColours)
+    EOS_REQUIRE(!f.drawn(colour(name, 2)) && f.enabled(colour(name, 1)));
+  EOS_REQUIRE(!f.drawn(level("Novice", 2)));
+
+  // A colour is that of its own place only.
+  EOS_REQUIRE(f.click(type("Human", 3)));
+  const auto first = players[0].color;
+  for (std::size_t k = 0; k < std::size(kColours); ++k)
+    EOS_REQUIRE(
+        f.click(colour(kColours[k], 3)) && players[2].color == static_cast<PlayerColor>(k) &&
+        players[0].color == first);
+
+  // Now slot 1 is one of two and can leave; the last person cannot.
+  EOS_REQUIRE(f.click(type("Off", 1)) && players[0].kind == PlayerKind::kEmpty);
+  EOS_REQUIRE(
+      !f.enabled(type("Off", 3)) && !f.enabled(type("Computer", 3)) && f.enabled(type("Human", 3)));
+  EOS_REQUIRE(
+      players[2].kind == PlayerKind::kHuman && fe::setupStartable(f.ui.setup) &&
+      f.enabled("Start"));
+}
+
+// The notes below the briefing (P14 T9, T10; P15, user decision, 2026-12-23): the mission's goal
+// where it has one, in all four combinations of Shuttles and Rebalanced; and with a computer in a
+// slot, Shuttles on and Rebalanced off, that computers ignore the shuttles. The level reaches the
 // game.
-void check_expert_notes() {
+void checkNotes(const Setting &setting) {
   const std::string towards = "Computers from Average to Expert work towards this mission's goal.";
   const std::string ignore = "Computers ignore the shuttles and build at once, as in the original.";
-  Rig r;
-  openNewGame(r.ui);
-  r.frame();
+  UiFixture f(setting);
+  openForm(f);
+  const auto &form = f.ui.setup;
   for (const bool computer : {false, true}) {
     if (computer)
-      EOS_REQUIRE(r.click("Computer##type2"));
-    for (std::size_t mission = 0; mission < 7; ++mission) {
+      EOS_REQUIRE(f.click(type("Computer", 2)));
+    for (std::size_t mission = 0; mission < kMissions; ++mission) {
       const bool goal = mission == 1 || (mission >= 3 && mission <= 5);
-      EOS_REQUIRE(r.click(std::string(eos::data::kGameStates[mission].mission.name_text)));
-      EOS_REQUIRE(r.ui.setup.mission == mission);
-      // Each box alone, both and neither: one box changes per step, and four steps end as begun.
+      EOS_REQUIRE(f.click(missionName(mission)) && form.mission == mission);
+      // Each rule alone, both and neither: one changes per step, and four steps end as begun.
       for (int i = 0; i < 4; ++i) {
-        r.frame(); // the notes are above the box
-        const bool shuttles = r.ui.setup.shuttles;
-        const bool rebalanced = r.ui.setup.rebalanced;
-        EOS_REQUIRE(r.gui.drawn(towards) == goal);
-        EOS_REQUIRE(r.gui.drawn(ignore) == (computer && shuttles && !rebalanced));
+        const bool shuttles = form.shuttles, rebalanced = form.rebalanced;
+        EOS_REQUIRE(f.drawn(towards) == goal);
+        EOS_REQUIRE(f.drawn(ignore) == (computer && shuttles && !rebalanced));
         EOS_REQUIRE(
-            !r.gui.drawn("With Shuttles on, computers do not work towards this mission's goal."));
-        EOS_REQUIRE(!r.gui.drawn("Computers do not work towards this mission's goal."));
-        EOS_REQUIRE(r.click(i % 2 == 0 ? "Shuttles" : "Rebalanced rules and modules"));
-        EOS_REQUIRE(r.ui.setup.shuttles != shuttles || r.ui.setup.rebalanced != rebalanced);
+            !f.drawn("With Shuttles on, computers do not work towards this mission's goal."));
+        EOS_REQUIRE(!f.drawn("Computers do not work towards this mission's goal."));
+        EOS_REQUIRE(f.click(i % 2 == 0 ? "Shuttles" : kRebalanced));
+        EOS_REQUIRE(
+            (form.shuttles != shuttles) == (i % 2 == 0) &&
+            (form.rebalanced != rebalanced) == (i % 2 == 1));
       }
     }
   }
-  EOS_REQUIRE(r.click("Expert##level2"));
-  EOS_REQUIRE(r.click("Start"));
-  EOS_REQUIRE(r.session.game().playerSetups()[1].level == game::ComputerLevel::kExpert);
-  EOS_REQUIRE(r.session.game().state().play.experts[1].habits != 0);
+  EOS_REQUIRE(f.click(level("Expert", 2)) && f.click("Start"));
+  EOS_REQUIRE(
+      f.game().playerSetups()[1].level == ComputerLevel::kExpert &&
+      f.game().state().play.experts[1].habits != 0);
 }
 
-// The difficulty (P15 T8): Normal in a new form, a button picks another, the line below says what
-// it changes, choosing a mission keeps it, and it reaches the game.
-void check_difficulty() {
+// The difficulty (P15 T8): Normal in a new form; the line below says what it changes; another
+// mission keeps it; it is in the game.
+void checkDifficulty(const Setting &setting) {
   struct Case {
-    const char *button;
-    game::MissionDifficulty difficulty;
-    const char *research;
-    const char *marsRescue;
+    const char *key;
+    MissionDifficulty difficulty;
+    const char *research, *marsRescue;
   };
   const Case cases[] = {
       {"Easy##difficulty",
-       game::MissionDifficulty::kEasy,
+       MissionDifficulty::kEasy,
        "People start with 400.0, computers with 200.0.",
        "People start with 2000.0, computers with 1000.0. The mission lasts 18 quarters."},
       {"Normal##difficulty",
-       game::MissionDifficulty::kNormal,
+       MissionDifficulty::kNormal,
        "Everybody starts with 200.0.",
        "Everybody starts with 1000.0. The mission lasts 16 quarters."},
       {"Hard##difficulty",
-       game::MissionDifficulty::kHard,
+       MissionDifficulty::kHard,
        "People start with 150.0, computers with 200.0.",
        "Everybody starts with 1000.0. The mission lasts 14 quarters."}};
-  EOS_REQUIRE(newSetupForm().difficulty == game::MissionDifficulty::kNormal);
+  EOS_REQUIRE(fe::newSetupForm().difficulty == MissionDifficulty::kNormal);
   for (const auto &c : cases) {
-    Rig r;
-    openNewGame(r.ui);
-    r.ui.setup.seed = 0;
-    r.frame();
-    EOS_REQUIRE(r.click("Hard##difficulty")); // so that Normal is a change too
-    EOS_REQUIRE(r.click(c.button));
-    EOS_REQUIRE(r.ui.setup.difficulty == c.difficulty);
-    EOS_REQUIRE(r.gui.drawn(c.research));
-    EOS_REQUIRE(r.click("Mars Rescue"));
-    EOS_REQUIRE(r.ui.setup.difficulty == c.difficulty);
-    EOS_REQUIRE(r.gui.drawn(c.marsRescue));
-    EOS_REQUIRE(r.click("Start"));
-    EOS_REQUIRE(r.session.game().state().play.difficulty == c.difficulty);
+    UiFixture f(setting);
+    openForm(f);
+    EOS_REQUIRE(f.click("Hard##difficulty")); // so that Normal is a change too
+    EOS_REQUIRE(f.click(c.key) && f.ui.setup.difficulty == c.difficulty && f.drawn(c.research));
+    EOS_REQUIRE(
+        f.click("Mars Rescue") && f.ui.setup.difficulty == c.difficulty && f.drawn(c.marsRescue));
+    EOS_REQUIRE(f.click("Start") && f.game().state().play.difficulty == c.difficulty);
   }
 }
 
-// The technology growth box (P12 T22): ticked in a new form, a click unticks it, the value
-// reaches SetupGame and the game, and choosing a mission keeps it.
-void check_testing_box() {
-  const std::string label = "Technology growth uses each technology's own spread";
-  EOS_REQUIRE(newSetupForm().ownTechnologySpread);
-  EOS_REQUIRE(setupGameOf(newSetupForm()).ownTechnologySpread);
-  Rig r;
-  openNewGame(r.ui);
-  r.ui.setup.seed = 0;
-  r.frame();
-  EOS_REQUIRE(r.gui.drawn("Changed from the original (untick to play as the original)"));
-  EOS_REQUIRE(r.click(label));
-  EOS_REQUIRE(!r.ui.setup.ownTechnologySpread);
-  EOS_REQUIRE(r.click("Shuttle!"));
-  EOS_REQUIRE(r.ui.setup.mission == 2 && !r.ui.setup.ownTechnologySpread);
-  EOS_REQUIRE(r.click("Research"));
-  EOS_REQUIRE(r.ui.setup.mission == 0 && !r.ui.setup.ownTechnologySpread);
-  EOS_REQUIRE(r.click("Start"));
-  EOS_REQUIRE(count<game::SetupGame>(r.emitted) == 1);
-  EOS_REQUIRE(!std::get<game::SetupGame>(r.emitted.back()).ownTechnologySpread);
-  EOS_REQUIRE(!r.session.game().state().play.own_technology_spread);
+// The two changes from the original: on in a new form (P12 T22), another mission keeps them, and
+// they are in the game.
+void checkChanges(const Setting &setting) {
+  const auto fresh = fe::newSetupForm();
+  EOS_REQUIRE(fresh.ownTechnologySpread && fe::setupGameOf(fresh).ownTechnologySpread);
+  EOS_REQUIRE(fresh.rebalanced && fe::setupGameOf(fresh).rebalanced);
+  UiFixture f(setting);
+  openForm(f);
+  const auto &form = f.ui.setup;
+  EOS_REQUIRE(
+      f.drawn("CHANGED FROM THE ORIGINAL") && f.drawn("Switch off to play as the original.") &&
+      f.drawn("Own growth for each technology"));
+  EOS_REQUIRE(f.click(kGrowth) && !form.ownTechnologySpread && form.rebalanced);
+  EOS_REQUIRE(f.click("Shuttle!") && form.mission == 2 && !form.ownTechnologySpread);
+  EOS_REQUIRE(f.click("Research") && form.mission == 0 && !form.ownTechnologySpread);
+  EOS_REQUIRE(f.click(kRebalanced) && !form.rebalanced && !form.ownTechnologySpread);
+  f.pointAt(kRebalanced); // what it changes is in its tip
+  f.frames(3);
+  EOS_REQUIRE(f.tip());
+  EOS_REQUIRE(f.click("Start") && count<game::SetupGame>(f) == 1);
+  const auto &sent = std::get<game::SetupGame>(f.sent.back().intent);
+  EOS_REQUIRE(!sent.ownTechnologySpread && !sent.rebalanced);
+  EOS_REQUIRE(!f.game().state().play.own_technology_spread && !f.game().state().play.rebalanced);
 }
 
-// Clicks the seed field and types; AutoSelectAll makes the text replace the old value.
-void typeSeed(Rig &r, const char *text) {
-  EOS_REQUIRE(r.click("Seed"));
-  ImGui::GetIO().AddInputCharactersUTF8(text);
-  for (int i = 0; i < 3; ++i)
-    r.frame();
+// All of the form at once: what is pressed there is in the game that begins.
+void checkWholeForm(const Setting &setting) {
+  UiFixture f(setting);
+  openForm(f);
+  const auto &form = f.ui.setup;
+  EOS_REQUIRE(
+      f.click("Easy##difficulty") && f.click(type("Computer", 2)) && f.click(type("Computer", 4)));
+  EOS_REQUIRE(f.click(level("Novice", 2)) && f.click(level("Advanced", 4)));
+  const bool violet = form.players[0].color == PlayerColor::kViolet;
+  EOS_REQUIRE(f.click(colour(violet ? "Cyan" : "Violet", 1)));
+  for (const std::string &rule :
+       {std::string("Shuttles"), std::string("Sponsors"), std::string("Ads"), kGrowth, kRebalanced})
+    EOS_REQUIRE(f.click(rule));
+  EOS_REQUIRE(
+      form.shuttles && form.sponsors && form.ads && !form.ownTechnologySpread && !form.rebalanced);
+  EOS_REQUIRE(f.click("Ads") && !form.ads); // off again
+  EOS_REQUIRE(f.click("##newSeed") && form.seed != 0);
+  const auto seed = form.seed;
+
+  EOS_REQUIRE(f.click("Start") && f.ui.modal == fe::Modal::Briefing);
+  const auto &play = f.game().state().play;
+  EOS_REQUIRE(
+      f.game().mission() == 0 && play.difficulty == MissionDifficulty::kEasy && play.seed == seed);
+  EOS_REQUIRE(
+      play.shuttles && play.sponsors && !play.ads && !play.own_technology_spread &&
+      !play.rebalanced);
+  const auto &setups = f.game().playerSetups();
+  EOS_REQUIRE(
+      setups[0].kind == PlayerKind::kHuman &&
+      setups[0].color == (violet ? PlayerColor::kCyan : PlayerColor::kViolet));
+  EOS_REQUIRE(setups[1].kind == PlayerKind::kComputer && setups[1].level == ComputerLevel::kNovice);
+  EOS_REQUIRE(setups[2].kind == PlayerKind::kEmpty);
+  EOS_REQUIRE(
+      setups[3].kind == PlayerKind::kComputer && setups[3].level == ComputerLevel::kAdvanced);
 }
 
-void check_seed_field() {
-  // Each opening from the Title draws a new seed (all 8 equal has probability 2^-112).
-  Rig r;
+// A press into the field marks what is there, so that the text takes its place.
+void typeSeed(UiFixture &f, const char *characters) {
+  EOS_REQUIRE(f.click("Seed"));
+  ImGui::GetIO().AddInputCharactersUTF8(characters);
+  f.frames(3);
+}
+
+void checkSeedField(const Setting &setting) {
+  // Each opening from the title draws a new seed (all 8 equal has the probability 2^-112).
+  UiFixture f(setting);
   bool differ = false;
-  r.frame();
-  EOS_REQUIRE(r.click("New Game"));
-  const auto first = r.ui.setup.seed;
+  EOS_REQUIRE(f.click("New Game"));
+  const auto &form = f.ui.setup;
+  const auto first = form.seed;
   for (int i = 0; i < 7; ++i) {
-    EOS_REQUIRE(r.click("Back"));
-    EOS_REQUIRE(r.click("New Game"));
-    differ = differ || r.ui.setup.seed != first;
+    EOS_REQUIRE(f.click("Back") && f.ui.screen == fe::Screen::Title && f.click("New Game"));
+    differ = differ || form.seed != first;
   }
-  EOS_REQUIRE(differ);
-  EOS_REQUIRE(newSetupForm().seed == 0);
+  EOS_REQUIRE(differ && fe::newSetupForm().seed == 0);
 
   // The field takes digits only and stops at 65535.
-  r.frame();
-  EOS_REQUIRE(r.gui.drawn("Seed"));
-  typeSeed(r, "1234");
-  EOS_REQUIRE(r.ui.setup.seed == 1234);
-  EOS_REQUIRE(r.click("Research")); // leaves the field
-  typeSeed(r, "-4x2");
-  EOS_REQUIRE(r.ui.setup.seed == 42);
-  EOS_REQUIRE(r.click("Research"));
-  typeSeed(r, "65535");
-  EOS_REQUIRE(r.ui.setup.seed == 65535);
-  EOS_REQUIRE(r.click("Research"));
-  typeSeed(r, "70000");
-  EOS_REQUIRE(r.ui.setup.seed == 65535);
-  EOS_REQUIRE(r.click("Research"));
-  typeSeed(r, "99999999999999");
-  EOS_REQUIRE(r.ui.setup.seed == 65535);
+  const std::pair<const char *, std::uint16_t> cases[] = {
+      {"1234", 1234},
+      {"-4x2", 42},
+      {"65535", 65535},
+      {"70000", 65535},
+      {"99999999999999", 65535},
+      {"4711", 4711}};
+  for (const auto &[characters, seed] : cases) {
+    typeSeed(f, characters);
+    EOS_REQUIRE(form.seed == seed);
+    if (seed != 4711)
+      EOS_REQUIRE(f.click("Research") && form.seed == seed); // leaves the field
+  }
   EOS_REQUIRE(eos::imgui::parseSeed("") == 0 && eos::imgui::parseSeed("65536") == 65535);
-  EOS_REQUIRE(r.click("Research"));
-  typeSeed(r, "4711");
 
   // The form's seed is the game's.
-  EOS_REQUIRE(r.click("Start"));
-  EOS_REQUIRE(r.ui.screen == Screen::Gameplay);
-  EOS_REQUIRE(r.session.game().rngSeed() == 4711);
-  EOS_REQUIRE(r.session.game().state().play.seed == 4711);
+  EOS_REQUIRE(f.click("Start") && f.ui.screen == fe::Screen::Gameplay);
+  EOS_REQUIRE(f.game().rngSeed() == 4711 && f.game().state().play.seed == 4711);
 }
 
 // The same seed gives the same whole game, another seed other dice; save, load and
 // Restart keep the seed and the state.
-void check_seed_game() {
+void checkSeedGame() {
   const auto start = [](app::GameSession &session, std::uint16_t seed) {
-    UiState ui;
-    openNewGame(ui);
+    fe::UiState ui;
+    fe::openNewGame(ui);
     ui.setup.seed = seed;
-    setSlotType(ui.setup, 1, eos::game::PlayerKind::kComputer);
-    Intents out;
-    out.list.push_back(setupGameOf(ui.setup));
+    fe::setSlotType(ui.setup, 1, PlayerKind::kComputer);
+    fe::Intents out;
+    out.list.push_back(fe::setupGameOf(ui.setup));
     const auto outcomes = session.apply(out);
     EOS_REQUIRE(outcomes.size() == 1 && outcomes[0].accepted);
   };
@@ -541,162 +537,101 @@ void check_seed_game() {
   EOS_REQUIRE(loaded.game().rngSeed() == 4711);
   EOS_REQUIRE(loaded.save().blob == initial.blob);
 
-  EOS_REQUIRE(a.apply(app::Intent{nextQuarter()}).accepted);
+  EOS_REQUIRE(a.apply(app::Intent{fe::nextQuarter()}).accepted);
   EOS_REQUIRE(a.save().blob != initial.blob);
   EOS_REQUIRE(a.apply(app::Intent{app::RestartMission{}}).accepted);
   EOS_REQUIRE(a.game().rngSeed() == 4711);
   EOS_REQUIRE(a.save().blob == initial.blob);
 }
 
-} // namespace
-
-// The whole front end, so that the News modal is drawn and Esc is the real key.
-struct App {
-  eos::imgui::Headless gui{1280, 720};
-  app::GameSession session;
-  UiState ui;
-
-  void frames(int n) {
-    for (int i = 0; i < n; ++i) {
-      Intents out;
-      gui.frame([&] { host::drawFrame(session.game(), ui, out); });
-      if (!out.list.empty())
-        afterOutcomes(ui, session.apply(out), session.game());
-    }
-  }
-
-  bool click(const std::string &label) {
-    frames(1);
-    if (!gui.click(label))
-      return false;
-    frames(4);
-    return true;
-  }
-
-  void esc() {
-    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
-    frames(1);
-    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
-    frames(3);
-  }
-
-  void newGame() {
-    openNewGame(ui);
-    ui.setup.seed = 0;
-    frames(2);
-    EOS_REQUIRE(click("Start"));
-    EOS_REQUIRE(ui.screen == Screen::Gameplay && ui.modal == Modal::Briefing);
-    frames(2);
-  }
-
-  // The News modal is open at item 1 and drawn.
-  void requireNews() {
-    frames(2);
-    EOS_REQUIRE(ui.modal == Modal::News && ui.newsItem == 0);
-    const auto pages = game::queries::newsPages(session.game());
-    EOS_REQUIRE(!pages.empty());
-    EOS_REQUIRE(gui.drawn(pages.front().quarter) && gui.drawn(pages.front().topic));
-    EOS_REQUIRE(!gui.drawn("Begin"));
-  }
-
-  void requireNoModal() {
-    frames(3);
-    EOS_REQUIRE(ui.modal == Modal::None);
-    EOS_REQUIRE(!gui.drawn("Exit News") && !gui.drawn("Begin"));
-  }
-};
-
-// Closing the mission briefing opens the first settlement's news (kb/notes/news.md 4.1).
-void check_news_after_briefing() {
+// Closing the briefing opens the first settlement's news (kb/notes/news.md 4.1), at their first
+// item whatever was read before.
+void checkNewsAfterBriefing(const Setting &setting) {
+  const auto nothingOpen = [](UiFixture &f) {
+    f.frames(3);
+    return f.ui.modal == fe::Modal::None && !f.drawn("Exit News") && !f.drawn("Begin");
+  };
+  const auto news = [](UiFixture &f) { return f.newsShown(0) && !f.drawn("Begin"); };
   { // a new game: Begin; then a restart
-    App a;
-    a.newGame();
-    a.ui.newsItem = 3;
-    EOS_REQUIRE(a.click("Begin"));
-    a.requireNews();
-    EOS_REQUIRE(a.click("Exit News"));
-    a.requireNoModal();
-
-    Intents restart;
-    restart.list.push_back(RestartMission{});
-    afterOutcomes(a.ui, a.session.apply(restart), a.session.game());
-    a.frames(2);
-    EOS_REQUIRE(a.ui.modal == Modal::Briefing);
-    a.ui.newsItem = 3;
-    EOS_REQUIRE(a.click("Begin"));
-    a.requireNews();
+    UiFixture f(setting);
+    newGame(f);
+    f.ui.newsItem = 3;
+    EOS_REQUIRE(f.click("Begin") && news(f));
+    EOS_REQUIRE(f.click("Exit News") && nothingOpen(f));
+    f.send(fe::RestartMission{});
+    f.frames(6);
+    EOS_REQUIRE(f.ui.modal == fe::Modal::Briefing);
+    f.ui.newsItem = 3;
+    EOS_REQUIRE(f.click("Begin") && news(f));
   }
   { // a new game: Esc
-    App a;
-    a.newGame();
-    a.ui.newsItem = 3;
-    a.esc();
-    a.requireNews();
-    a.esc();
-    a.requireNoModal();
+    UiFixture f(setting);
+    newGame(f);
+    f.ui.newsItem = 3;
+    f.key(ImGuiKey_Escape);
+    f.frames(3);
+    EOS_REQUIRE(news(f));
+    f.key(ImGuiKey_Escape);
+    EOS_REQUIRE(nothingOpen(f));
   }
   { // a load has no briefing and no news
-    App a;
-    a.newGame();
-    afterOutcome(a.ui, a.session.load(a.session.save().blob), a.session.game());
-    a.requireNoModal();
+    UiFixture f(setting);
+    newGame(f);
+    fe::afterOutcome(f.ui, f.session.load(f.session.save().blob), f.game());
+    EOS_REQUIRE(nothingOpen(f));
   }
-  { // an empty news queue: nothing opens
-    App a;
-    a.newGame();
-    eos::state::GameState state;
-    EOS_REQUIRE(static_cast<bool>(eos::state::load(state, a.session.save().blob)));
-    state.news.clear();
-    const auto saved = eos::state::save(state);
-    EOS_REQUIRE(static_cast<bool>(saved));
-    EOS_REQUIRE(a.session.load(saved.blob).accepted);
-    EOS_REQUIRE(game::queries::newsPages(a.session.game()).empty());
-    a.ui.modal = Modal::Briefing;
-    a.frames(2);
-    EOS_REQUIRE(a.click("Begin"));
-    a.requireNoModal();
-    a.ui.modal = Modal::Briefing;
-    a.frames(2);
-    a.esc();
-    a.requireNoModal();
+  { // no news: nothing opens
+    UiFixture f(setting);
+    newGame(f);
+    f.edit([](eos::state::GameState &state) { state.news.clear(); });
+    EOS_REQUIRE(q::newsPages(f.game()).empty() && f.ui.modal == fe::Modal::Briefing);
+    EOS_REQUIRE(f.click("Begin") && nothingOpen(f));
+    f.ui.modal = fe::Modal::Briefing;
+    f.frames(6);
+    EOS_REQUIRE(f.drawn("Begin"));
+    f.key(ImGuiKey_Escape);
+    EOS_REQUIRE(nothingOpen(f));
   }
   { // Quit and then Cancel goes back to the briefing, and closing it opens the news
-    App a;
-    a.newGame();
-    requestQuit(a.ui);
-    a.frames(2);
-    EOS_REQUIRE(a.ui.modal == Modal::ConfirmQuit);
-    EOS_REQUIRE(a.click("Cancel"));
-    EOS_REQUIRE(a.ui.modal == Modal::Briefing);
-    a.frames(2);
-    EOS_REQUIRE(a.click("Begin"));
-    a.requireNews();
+    UiFixture f(setting);
+    newGame(f);
+    fe::requestQuit(f.ui);
+    f.frames(6);
+    EOS_REQUIRE(f.ui.modal == fe::Modal::ConfirmQuit);
+    EOS_REQUIRE(f.click("Cancel") && f.ui.modal == fe::Modal::Briefing);
+    EOS_REQUIRE(f.click("Begin") && news(f));
   }
   { // the Encyclopedia's briefing page opens no news
-    App a;
-    a.newGame();
-    EOS_REQUIRE(a.click("Begin"));
-    EOS_REQUIRE(a.click("Exit News"));
-    EOS_REQUIRE(a.click("Encyclopedia"));
-    a.frames(2);
-    EOS_REQUIRE(a.click("Missions"));
-    EOS_REQUIRE(a.gui.drawn("Briefing"));
-    a.esc();
-    a.requireNoModal();
+    UiFixture f(setting);
+    newGame(f);
+    EOS_REQUIRE(
+        f.click("Begin") && f.click("Exit News") && f.click("Encyclopedia") && f.click("Missions"));
+    const auto &play = f.game().state().play;
+    EOS_REQUIRE(
+        f.drawn(q::missionBriefing(0, play.rebalanced, play.difficulty, play.shuttles).front()));
+    f.key(ImGuiKey_Escape);
+    EOS_REQUIRE(nothingOpen(f));
   }
 }
 
+} // namespace
+
 int main() {
-  check_news_after_briefing();
-  check_seed_field();
-  check_seed_game();
-  check_player_rows();
-  check_title_and_options();
-  check_start_and_briefing();
-  check_start_disabled();
-  check_mission_rules();
-  check_expert_notes();
-  check_difficulty();
-  check_testing_box();
+  checkSeedGame();
+  eos::checks::inEverySetting([](const Setting &setting) {
+    checkTitle(setting);
+    checkMissions(setting);
+    checkStart(setting);
+    checkStartOff(setting);
+    checkRules(setting);
+    checkPlayers(setting);
+    checkNotes(setting);
+    checkDifficulty(setting);
+    checkChanges(setting);
+    checkWholeForm(setting);
+    checkSeedField(setting);
+    checkNewsAfterBriefing(setting);
+  });
+  std::cout << "ui_setup passed\n";
   return 0;
 }

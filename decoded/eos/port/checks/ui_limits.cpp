@@ -1,12 +1,14 @@
 // The limits of money and technology levels: debts and savings stop at Megacredits::max(),
 // a level at letter 255 progress 99, and the text of a letter past 'Z'.
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 
 #include "../app/GameSession.hpp"
+#include "../frontend/Format.hpp"
 #include "../frontend/Intents.hpp"
 #include "../frontend/UiState.hpp"
-#include "../frontend/screens/ActivityPanel.hpp"
+#include "../frontend/screens/Parts.hpp"
 #include "../game/queries/Finance.hpp"
 #include "../game/queries/Standings.hpp"
 #include "../state/State.hpp"
@@ -104,7 +106,7 @@ void checkText() {
   EOS_REQUIRE(fe::levelText('Z', 99) == "Z 99");
   EOS_REQUIRE(fe::levelText('[', 45) == "Z+1 45");
   EOS_REQUIRE(fe::levelText(static_cast<char>(0xFF), 99) == "Z+165 99");
-  EOS_REQUIRE(fe::levelColour(static_cast<char>(0xFF)) == fe::levelColour('D'));
+  EOS_REQUIRE(fe::levelLight(static_cast<char>(0xFF)) == fe::levelLight('D'));
 }
 
 } // namespace

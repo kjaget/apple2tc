@@ -1,15 +1,18 @@
-// Top bar, tab bar and the bottom status line (P11 T9, 3.6 "Top bar").
+// The bar at the head of the game with the pages, the date and the money, and the foot (P11
+// T9, 3.6).
 #include "TopBar.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 
-#include "../../app/GameSession.hpp"
 #include "../../game/queries/Stations.hpp"
 #include "../../game/queries/TopBar.hpp"
 #include "../Format.hpp"
-#include "../imgui/Layout.hpp"
-#include "../imgui/Widgets.hpp"
+#include "../skin/Shell.hpp"
+#include "Parts.hpp"
 #include "Players.hpp"
+#include "Questions.hpp"
 #include "imgui.h"
 
 namespace eos::frontend {
@@ -17,20 +20,7 @@ namespace eos::frontend {
 namespace {
 
 namespace q = eos::game::queries;
-
-struct TabEntry {
-  Tab tab;
-  const char *name;
-};
-
-constexpr TabEntry kTabs[] = {
-    {Tab::Stations, "Stations"},
-    {Tab::Balance, "Balance"},
-    {Tab::Commerce, "Commerce"},
-    {Tab::Research, "Research"},
-    {Tab::Probes, "Probes"},
-    {Tab::Standings, "Standings"},
-    {Tab::Shuttles, "Shuttles"}};
+using namespace skin;
 
 // F1-F7 select tabs, Esc closes the top modal (3.5 keys).
 void handleKeys(const game::Game &game, UiState &ui) {
@@ -48,94 +38,273 @@ void handleKeys(const game::Game &game, UiState &ui) {
   }
 }
 
-// Modal ConfirmQuarter: "End this quarter?" with Yes (ends the turn) and Cancel. Esc
-// closes it as Cancel. Every route to Next Quarter goes through here.
-void drawConfirmQuarterModal(UiState &ui, Intents &out) {
-  if (!imgui::beginModal(
-          "Confirm##confirmQuarter", ImVec2(300.0f, 110.0f), ui.modal == Modal::ConfirmQuarter))
-    return;
-  imgui::text("End this quarter?");
-  if (imgui::button("Yes")) {
-    // In a network game the Players modal shows who is still playing.
-    ui.modal = ui.net.phase == NetPhase::Off ? Modal::None : Modal::Players;
-    out.list.push_back(nextQuarter());
+void showPlayer(const game::Game &game, UiState &ui, std::size_t player) {
+  ui.player = player;
+  const auto owned = q::stations(game, player);
+  ui.station = owned.empty() ? 0 : owned.front().index;
+  ui.cell = UiState::kNoCell;
+  ui.module.reset();
+  ui.tradeModule.reset();
+  ui.loadModule.reset();
+  resetMoneyEntries(ui);
+}
+
+// One's own quarter can be ended, in a network game only by whom it is played.
+bool mayEndQuarter(const UiState &ui, const q::TopBar &bar) {
+  return bar.phase == game::Phase::kPlayerTurn &&
+      (ui.net.phase == NetPhase::Off ||
+       (ui.net.phase == NetPhase::Playing && !ui.net.ended && !ui.net.standIn));
+}
+
+// Returns where the last tab ends.
+float drawTabs(const q::TopBar &bar, UiState &ui, float left, float wide) {
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  const auto &c = colours();
+  float x = left;
+  for (const auto &entry : kTabs) {
+    if (entry.tab == Tab::Shuttles && !bar.rules.shuttles)
+      continue;
+    const bool active = ui.tab == entry.tab;
+    const ImVec2 lo(x, px(8)), hi(x + wide, px(kTopHeight - 9));
+    const auto state = hit(entry.name, lo, hi);
+    if (state.pressed)
+      ui.tab = entry.tab;
+    const float mid = (lo.x + hi.x) * 0.5f;
+    piece(draw, active ? Piece::kTabOn : state.hovered ? Piece::kTabHot : Piece::kTab, lo, hi);
+    const ImU32 ink = active ? c.tabOn : c.tab;
+    icon(draw, entry.icon, ImVec2(mid, lo.y + px(21)), 25, ink);
+    text(draw, Face::kHead, 23, ImVec2(mid, lo.y + px(49)), ink, entry.code, 0.5f, 1.5f);
+    if (state.hovered)
+      ImGui::SetTooltip("%s  F%d", entry.name, static_cast<int>(entry.tab) + 1);
+    x += wide + px(6);
   }
-  ImGui::SameLine();
-  if (imgui::button("Cancel"))
-    ui.modal = Modal::None;
-  imgui::endModal();
+  return x - px(6);
 }
 
-// Modal ConfirmQuit: a quit request during a game (window close, Alt+F4). Esc is Cancel.
-void drawConfirmQuitModal(const game::Game &game, UiState &ui, Intents &out) {
-  if (!imgui::beginModal(
-          "Confirm##confirmQuit", ImVec2(470.0f, 110.0f), ui.modal == Modal::ConfirmQuit))
-    return;
-  imgui::text("Quit Earth Orbit Stations?");
-  if (imgui::button("Save and Quit")) {
-    beginSaveAndQuit(ui);
-    out.list.push_back(SaveRequested{});
+// In a network game the chip of one's own name opens the list of the players, and under the name
+// is the time that is left.
+void drawSeat(UiState &ui, const std::string &name, ImU32 light, float left, float right) {
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  const bool timed = ui.net.secondsLeft >= 0;
+  const int seconds = std::max(0, ui.net.secondsLeft), rest = seconds % 60;
+  const std::string clock =
+      std::to_string(seconds / 60) + (rest < 10 ? ":0" : ":") + std::to_string(rest);
+  const float need =
+      std::max(width(Face::kBold, 20, name) + px(50), px(118) + (timed ? px(52) : 0.0f));
+  const ImVec2 lo(right - std::clamp(need, px(96), std::max(px(96), right - left)), px(10)),
+      hi(right, px(kTopHeight - 11));
+  const auto state = hit("Players", lo, hi);
+  piece(
+      draw,
+      state.held          ? Piece::kButtonDown
+          : state.hovered ? Piece::kButtonHot
+                          : Piece::kButton,
+      lo,
+      hi);
+  const ImU32 ink = colours().button;
+  const float one = lo.y + px(20), two = lo.y + px(44);
+  lamp(draw, ImVec2(lo.x + px(18), one), 15, light);
+  fitText(draw, Face::kBold, 20, ImVec2(lo.x + px(34), one), ink, name, hi.x - lo.x - px(42));
+  text(draw, Face::kBody, 18, ImVec2(lo.x + px(12), two), ink, "Players");
+  if (timed) {
+    const bool soon = seconds < 60;
+    text(
+        draw,
+        Face::kFigures,
+        19,
+        ImVec2(hi.x - px(12), two),
+        soon && std::fmod(ImGui::GetTime(), 1.0) < 0.5 ? fade(ink, 0.35f) : ink,
+        clock,
+        1);
   }
-  ImGui::SameLine();
-  if (imgui::button("Quit without saving"))
-    quitWithoutSaving(ui);
-  ImGui::SameLine();
-  if (imgui::button("Cancel"))
-    closeTopModal(ui, game);
-  imgui::endModal();
+  if (state.pressed)
+    ui.modal = Modal::Players;
+  if (state.hovered)
+    ImGui::SetTooltip("%s", timed ? (name + "\nTime left " + clock).c_str() : name.c_str());
 }
 
-// Modal ConfirmLeave: a network game's Title button and quit request. Esc is Cancel.
-void drawConfirmLeaveModal(const game::Game &game, UiState &ui) {
-  if (!imgui::beginModal(
-          "Confirm##confirmLeave", ImVec2(470.0f, 0.0f), ui.modal == Modal::ConfirmLeave))
-    return;
-  imgui::text("Leave the network game?");
-  if (ui.net.host)
-    imgui::text("This ends the game for everybody. It is saved.");
-  if (imgui::button("Leave"))
-    leaveNetworkGame(ui);
-  ImGui::SameLine();
-  if (imgui::button("Cancel"))
-    closeTopModal(ui, game);
-  imgui::endModal();
-}
-
-std::string timeLeft(int seconds) {
-  const int rest = seconds % 60;
-  return "Time left " + std::to_string(seconds / 60) + (rest < 10 ? ":0" : ":") +
-      std::to_string(rest);
-}
-
-void drawPlayerSelector(const game::Game &game, UiState &ui, const q::TopBar &bar) {
+// Who is playing: a press opens the choice when several people play at this computer.
+void drawPlayerChip(
+    const game::Game &game,
+    UiState &ui,
+    const q::TopBar &bar,
+    float left,
+    float right) {
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  const auto &c = colours();
   const auto &setups = game.playerSetups();
-  const std::string current = ui.player < setups.size() ? setups[ui.player].name : std::string();
-  ImGui::SetNextItemWidth(160.0f);
-  if (ImGui::BeginCombo("##player", current.c_str())) {
-    for (const auto player : bar.humanPlayers) {
-      const bool selected = player == ui.player;
-      if (ImGui::Selectable(
-              (setups[player].name + "##player" + std::to_string(player)).c_str(), selected) &&
-          !selected) {
-        ui.player = player;
-        const auto owned = q::stations(game, player);
-        ui.station = owned.empty() ? 0 : owned.front().index;
-        ui.cell = 0;
-        ui.module.reset();
-        ui.tradeModule.reset();
-        ui.loadModule.reset();
-        ui.deliverModule.reset();
-        resetMoneyEntries(ui);
-      }
+  const std::string &name = setups[ui.player].name;
+  // A name of several words goes on two lines when it is too long for one.
+  const float full = width(Face::kBold, 21, name), room = std::max(px(28), right - left);
+  const bool two = full * 0.85f + px(42) > room && name.find(' ') != std::string::npos;
+  const float wide = std::clamp(full + px(42), px(28), room), edge = px(two ? 12 : 22);
+  const ImVec2 lo(right - wide, edge), hi(right, px(kTopHeight) - edge);
+  const auto state = hit("##playerchip", lo, hi, bar.humanPlayers.size() > 1);
+  if (state.hovered)
+    piece(draw, Piece::kSeg, lo, hi);
+  lamp(
+      draw, ImVec2(lo.x + px(14), (lo.y + hi.y) * 0.5f), 17, playerColour(setups[ui.player].color));
+  if (two)
+    wrapped(
+        draw,
+        Face::kBold,
+        20,
+        ImVec2(lo.x + px(32), (lo.y + hi.y) * 0.5f - px(12)),
+        c.ink,
+        name,
+        wide - px(36),
+        px(24),
+        0,
+        2);
+  else if (wide > px(80))
+    fitText(
+        draw,
+        Face::kBold,
+        21,
+        ImVec2(lo.x + px(32), (lo.y + hi.y) * 0.5f),
+        c.ink,
+        name,
+        wide - px(36));
+  else if (state.hovered)
+    ImGui::SetTooltip("%s", name.c_str());
+  if (state.pressed)
+    ImGui::OpenPopup("##playerchoice");
+  constexpr float kRow = 46;
+  Box body;
+  if (!beginSmall(
+          "##playerchoice",
+          "Who plays",
+          Icon::kCrew,
+          320,
+          50 + 14 + static_cast<float>(bar.humanPlayers.size()) * kRow,
+          body))
+    return;
+  draw = ImGui::GetWindowDrawList();
+  float y = body.lo.y;
+  for (const auto player : bar.humanPlayers) {
+    const ImVec2 a(body.lo.x, y), b(body.hi.x, y + px(kRow - 6));
+    const bool chosen = player == ui.player;
+    const auto row = hit(setups[player].name + "##player" + std::to_string(player), a, b);
+    piece(draw, chosen ? Piece::kTileOn : row.hovered ? Piece::kTileHot : Piece::kTile, a, b);
+    lamp(draw, ImVec2(a.x + px(20), (a.y + b.y) * 0.5f), 17, playerColour(setups[player].color));
+    fitText(
+        draw,
+        Face::kBold,
+        20,
+        ImVec2(a.x + px(38), (a.y + b.y) * 0.5f),
+        chosen ? c.accent : c.glass,
+        setups[player].name,
+        b.x - a.x - px(50));
+    if (row.pressed) {
+      showPlayer(game, ui, player);
+      ImGui::CloseCurrentPopup();
     }
-    ImGui::EndCombo();
+    y += px(kRow);
   }
+  endSmall();
+}
+
+void drawBar(const game::Game &game, UiState &ui, const q::TopBar &bar, bool network) {
+  const ImVec2 size = ImGui::GetIO().DisplaySize;
+  beginFixed("##topbar", {ImVec2(0, 0), ImVec2(size.x, px(kTopHeight))});
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  draw->PushClipRectFullScreen();
+  piece(draw, Piece::kBar, ImVec2(-px(8), 0), ImVec2(size.x + px(8), px(kTopHeight)));
+  const float mark = drawMark(draw);
+  const bool narrow = size.x < px(1800);
+  const float tabs = drawTabs(bar, ui, narrow ? mark + px(24) : px(160), px(narrow ? 72 : 88));
+
+  const float a = px(10), b = px(kTopHeight - 11);
+  float right = size.x - px(14);
+  const float next = px(narrow ? 214 : 240), cash = px(narrow ? 212 : 236),
+              when = px(narrow ? 262 : 292);
+  if (primary(
+          network ? "End Quarter" : "Next Quarter",
+          ImVec2(right - next, a),
+          ImVec2(right, b),
+          mayEndQuarter(ui, bar),
+          Icon::kNext))
+    ui.modal = Modal::ConfirmQuarter; // asks first; only Yes there ends the turn
+  right -= next + px(12);
+  cashDisplay(
+      draw,
+      ImVec2(right - cash, a),
+      ImVec2(right, b),
+      money(bar.cash),
+      delta(bar.cashDelta),
+      bar.cashDelta.ticks() < 0);
+  right -= cash + px(10);
+  // The settlement has already stepped the quarter past the last one played.
+  const bool ended = bar.phase == game::Phase::kMissionEnd;
+  dateDisplay(
+      draw,
+      ImVec2(right - when, a),
+      ImVec2(right, b),
+      date(bar.date),
+      ended ? bar.quarter - 1U : bar.quarter,
+      bar.quarterLimit,
+      ended);
+  right -= when + px(14);
+
+  const auto &setups = game.playerSetups();
+  if (ui.player < setups.size()) {
+    if (network)
+      drawSeat(
+          ui, setups[ui.player].name, playerColour(setups[ui.player].color), tabs + px(12), right);
+    else
+      drawPlayerChip(game, ui, bar, tabs + px(12), right);
+  }
+  draw->PopClipRect();
+  ImGui::End();
+}
+
+// The foot: what the game last said, and the things needed now and then.
+void drawFoot(UiState &ui, Intents &out, bool network) {
+  const ImVec2 size = ImGui::GetIO().DisplaySize;
+  const auto &c = colours();
+  const float top = size.y - px(kFootHeight), mid = top + px(kFootHeight) * 0.5f;
+  beginFixed("##statusbar", {ImVec2(0, top), size});
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  draw->PushClipRectFullScreen();
+  piece(draw, Piece::kFoot, ImVec2(-px(8), top), ImVec2(size.x + px(8), size.y));
+  float x = size.x - px(12);
+  const auto foot = [&](const char *label, Icon mark, float wide) {
+    x -= px(wide);
+    const bool pressed =
+        button(label, ImVec2(x, top + px(5)), ImVec2(x + px(wide), size.y - px(4)), true, mark, 18);
+    x -= px(8);
+    return pressed;
+  };
+  if ((!network || ui.net.host) && foot("Save Game", Icon::kSave, 154))
+    out.list.push_back(SaveRequested{});
+  if (foot("Encyclopedia", Icon::kBook, 182))
+    ui.modal = Modal::Encyclopedia;
+  if (foot("News", Icon::kNews, 104)) { // the View menu's EOS News (69 00): from item 1
+    ui.modal = Modal::News;
+    ui.newsItem = 0;
+  }
+  if (foot("Options", Icon::kGear, 126))
+    openOptions(ui);
+  const std::string hint = skinKeys(true);
+  text(draw, Face::kBody, 17, ImVec2(x - px(12), mid), c.dim, hint, 1);
+  if (!ui.status.empty()) {
+    icon(draw, Icon::kAlert, ImVec2(px(26), mid), 20, c.warn);
+    fitText(
+        draw,
+        Face::kBody,
+        20,
+        ImVec2(px(46), mid),
+        c.ink,
+        ui.status,
+        x - px(74) - width(Face::kBody, 17, hint));
+  }
+  draw->PopClipRect();
+  ImGui::End();
 }
 
 } // namespace
 
 void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
-  const ImGuiIO &io = ImGui::GetIO();
   const bool network = ui.net.phase != NetPhase::Off;
   if (network)
     ui.player = ui.net.seat < 4 ? ui.net.seat : 0; // no other seat is played here
@@ -143,86 +312,12 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
   if (ui.tab == Tab::Shuttles && !bar.rules.shuttles)
     ui.tab = Tab::Stations;
   handleKeys(game, ui);
-
-  ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, imgui::kTopBarHeight));
-  ImGui::Begin("##topbar", nullptr, imgui::kFixedWindowFlags);
-
-  imgui::text("Cash " + money(bar.cash) + " mcr (" + delta(bar.cashDelta) + ")");
-  ImGui::SameLine(0.0f, 24.0f);
-  imgui::text("It is now " + date(bar.date));
-  ImGui::SameLine(0.0f, 24.0f);
-  // The settlement has already stepped the quarter past the last one played.
-  imgui::text(
-      bar.phase == game::Phase::kMissionEnd
-          ? "Mission ended after " + std::to_string(bar.quarter - 1) + " quarters"
-          : bar.quarterLimit == 0
-          ? "Quarter " + std::to_string(bar.quarter)
-          : "Quarter " + std::to_string(bar.quarter) + " of " + std::to_string(bar.quarterLimit));
-  ImGui::SameLine(0.0f, 24.0f);
-  if (network) {
-    const auto &setups = game.playerSetups();
-    imgui::text(ui.player < setups.size() ? setups[ui.player].name : std::string());
-  } else {
-    drawPlayerSelector(game, ui, bar);
-  }
-  ImGui::SameLine(0.0f, 24.0f);
-  if (imgui::button("News")) { // the View menu's EOS News (69 00): from item 1
-    ui.modal = Modal::News;
-    ui.newsItem = 0;
-  }
-  ImGui::SameLine();
-  if (imgui::button("Encyclopedia"))
-    ui.modal = Modal::Encyclopedia;
-  if (!network || ui.net.host) {
-    ImGui::SameLine();
-    if (imgui::button("Save Game"))
-      out.list.push_back(SaveRequested{});
-  }
-  ImGui::SameLine();
-  // The button asks first; only Yes in the confirmation ends the turn.
-  const bool mayEnd = bar.phase == game::Phase::kPlayerTurn &&
-      (!network || (ui.net.phase == NetPhase::Playing && !ui.net.ended && !ui.net.standIn));
-  if (imgui::button(network ? "End Quarter" : "Next Quarter", mayEnd))
-    ui.modal = Modal::ConfirmQuarter;
-
-  for (const auto &entry : kTabs) {
-    if (entry.tab == Tab::Shuttles && !bar.rules.shuttles)
-      continue;
-    if (entry.tab != Tab::Stations)
-      ImGui::SameLine();
-    const bool active = ui.tab == entry.tab;
-    if (active)
-      ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    if (imgui::button(entry.name))
-      ui.tab = entry.tab;
-    if (active)
-      ImGui::PopStyleColor();
-    if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("F%d", static_cast<int>(entry.tab) + 1);
-  }
-  // On the tab row, which has the room at 1024 pixels.
-  if (network) {
-    ImGui::SameLine(0.0f, 24.0f);
-    if (imgui::button("Players"))
-      ui.modal = Modal::Players;
-    if (ui.net.secondsLeft >= 0) {
-      ImGui::SameLine(0.0f, 24.0f);
-      imgui::text(timeLeft(ui.net.secondsLeft));
-    }
-  }
-  ImGui::End();
-
-  ImGui::SetNextWindowPos(ImVec2(0.0f, io.DisplaySize.y - imgui::kStatusBarHeight));
-  ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, imgui::kStatusBarHeight));
-  ImGui::Begin("##statusbar", nullptr, imgui::kFixedWindowFlags);
-  imgui::text(ui.status.empty() ? std::string(" ") : ui.status);
-  ImGui::End();
-
-  drawConfirmQuarterModal(ui, out);
-  drawConfirmQuitModal(game, ui, out);
-  drawConfirmLeaveModal(game, ui);
-  drawPlayersModal(ui);
+  drawBar(game, ui, bar, network);
+  drawFoot(ui, out, network);
+  drawEndQuarter(game, ui, out, bar);
+  drawConfirmQuit(game, ui, out, bar);
+  drawConfirmLeave(game, ui);
+  drawPlayersModal(game, ui);
 }
 
 } // namespace eos::frontend

@@ -7,11 +7,14 @@
 #include "../Intents.hpp"
 #include "../UiState.hpp"
 #include "../screens/BalanceSheet.hpp"
+#include "../screens/Briefing.hpp"
 #include "../screens/Commerce.hpp"
 #include "../screens/Encyclopedia.hpp"
 #include "../screens/FilePrompt.hpp"
 #include "../screens/Network.hpp"
 #include "../screens/NewGameSetup.hpp"
+#include "../screens/News.hpp"
+#include "../screens/Options.hpp"
 #include "../screens/Probes.hpp"
 #include "../screens/Research.hpp"
 #include "../screens/Shuttles.hpp"
@@ -19,18 +22,34 @@
 #include "../screens/StationBuilder.hpp"
 #include "../screens/Title.hpp"
 #include "../screens/TopBar.hpp"
+#include "../skin/Shell.hpp"
+#include "../skin/Skin.hpp"
 #include "imgui.h"
 
 namespace eos::frontend::host {
 
-// Call between NewFrame and Render. Intents go to `out`; the caller applies them.
+// The keys that change how everything looks, on every screen: F8 the view, F10 the look and F11 the
+// size of the text, which a small window leaves no choice of.
+inline void takeLookKeys() {
+  if (ImGui::IsKeyPressed(ImGuiKey_F8, false))
+    skin::nextView();
+  if (ImGui::IsKeyPressed(ImGuiKey_F10, false))
+    skin::nextLook();
+  if (ImGui::IsKeyPressed(ImGuiKey_F11, false) && !skin::smallWindow())
+    skin::setLargeText(!skin::largeChosen());
+}
+
+// Call between NewFrame, with skin::beginFrame() before it, and Render. Intents go to `out`; the
+// caller applies them.
 inline void drawFrame(const game::Game &game, UiState &ui, Intents &out) {
+  takeLookKeys();
   switch (ui.screen) {
   case Screen::Title:
     // The top bar handles Esc during gameplay (3.5); the other screens do it here.
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput)
       closeTopModal(ui, game);
     drawTitle(ui, out);
+    drawOptionsModal(ui);
     break;
   case Screen::NewGameSetup:
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput)
@@ -65,13 +84,13 @@ inline void drawFrame(const game::Game &game, UiState &ui, Intents &out) {
       drawShuttles(game, ui, out);
       break;
     case Tab::Standings:
+      drawStandings(game, ui, out);
       break;
     }
-    // Draws its body on the Standings tab only, but its News
-    // modal on every tab (T14), so it is called every frame.
-    drawStandings(game, ui, out);
+    drawNewsModal(game, ui);
     drawEncyclopedia(game, ui);
     drawBriefingModal(game, ui);
+    drawOptionsModal(ui);
     break;
   }
   drawFilePrompt(ui);

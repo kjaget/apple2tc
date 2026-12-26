@@ -1,5 +1,7 @@
 // Front-end state, intents and GameSession (P11 T6). No ImGui.
 #include <cstddef>
+#include <variant>
+#include <vector>
 
 #include "../app/GameSession.hpp"
 #include "../frontend/Format.hpp"
@@ -185,6 +187,13 @@ void check_list_continues_after_refusal() {
   const auto refused = session.apply(change);
   EOS_REQUIRE(!refused[0].accepted);
   EOS_REQUIRE(refused[0].reason.rfind("Not changed on E ", 0) == 0);
+
+  // All that was refused is told.
+  add(change, bankCommand(ui.player, Op::kWithdraw, 1000000));
+  const auto both = session.apply(change);
+  EOS_REQUIRE(both.size() == 2 && !both[0].accepted && !both[1].accepted);
+  afterOutcomes(ui, both, session.game());
+  EOS_REQUIRE(ui.status == both[0].reason + "; " + both[1].reason);
 }
 
 void check_tabs_and_title() {
@@ -200,8 +209,128 @@ void check_tabs_and_title() {
 
   Intents back;
   back.list.push_back(app::BackToTitle{});
+  ui2.modal = Modal::Options;
   afterOutcomes(ui2, shuttle.apply(back), shuttle.game());
-  EOS_REQUIRE(ui2.screen == Screen::Title);
+  EOS_REQUIRE(ui2.screen == Screen::Title && ui2.modal == Modal::None && !ui2.quit);
+  afterOutcome(ui2, shuttle.apply(app::Intent{app::Quit{}}), shuttle.game());
+  EOS_REQUIRE(ui2.quit);
+}
+
+// The next game begins clean: nothing that was chosen or typed in the last one is left.
+void check_next_game_is_clean() {
+  app::GameSession session;
+  UiState ui;
+  openNewGame(ui);
+  setSlotType(ui.setup, 0, eos::game::PlayerKind::kComputer);
+  setSlotType(ui.setup, 1, eos::game::PlayerKind::kHuman);
+  EOS_REQUIRE(session.apply(app::Intent{setupGameOf(ui.setup)}).accepted);
+  const auto play = [&] {
+    ui.tab = Tab::Research;
+    ui.modal = Modal::Encyclopedia;
+    ui.player = 3;
+    ui.station = 5;
+    ui.cell = 60;
+    ui.module = ui.tradeModule = ui.loadModule = 9;
+    ui.tradeTechnology = 3;
+    ui.partner = 3;
+    for (auto *entry : {&ui.deposit, &ui.withdraw, &ui.pay, &ui.borrow, &ui.tradeCash})
+      entry->type("12");
+    ui.price[2].type("12");
+  };
+  const auto clean = [&] {
+    bool typed = ui.price[2].edited();
+    for (const auto *entry : {&ui.deposit, &ui.withdraw, &ui.pay, &ui.borrow, &ui.tradeCash})
+      typed = typed || entry->edited();
+    // The first human is shown.
+    return !typed && ui.screen == Screen::Gameplay && ui.tab == Tab::Stations && ui.player == 1 &&
+        ui.station == 0 && ui.cell == UiState::kNoCell && !ui.module && !ui.tradeModule &&
+        !ui.loadModule && ui.tradeTechnology == 0 && ui.partner == 0;
+  };
+  play();
+  EOS_REQUIRE(!clean());
+  afterOutcome(ui, session.load(session.save().blob), session.game());
+  EOS_REQUIRE(clean() && ui.modal == Modal::None);
+  play();
+  afterOutcome(ui, session.apply(app::Intent{app::RestartMission{}}), session.game());
+  EOS_REQUIRE(clean() && ui.modal == Modal::Briefing);
+
+  // So does the form of a new game, and the Network screen.
+  openLobbyForm(ui);
+  setMission(ui, 2);
+  setSlotType(ui.setup, 1, eos::game::PlayerKind::kHuman);
+  ui.status = "old";
+  EOS_REQUIRE(ui.lobbyForm);
+  openNewGame(ui);
+  EOS_REQUIRE(ui.screen == Screen::NewGameSetup && !ui.lobbyForm && ui.status.empty());
+  EOS_REQUIRE(ui.setup.mission == 0 && !ui.setup.shuttles);
+  EOS_REQUIRE(ui.setup.players[1].kind == eos::game::PlayerKind::kEmpty);
+  ui.lobbyForm = true;
+  ui.modal = Modal::Options;
+  ui.status = "old";
+  openNetwork(ui);
+  EOS_REQUIRE(ui.screen == Screen::Network && ui.modal == Modal::None);
+  EOS_REQUIRE(!ui.lobbyForm && ui.status.empty() && ui.netRequests.size() == 1);
+  EOS_REQUIRE(std::get<Search>(ui.netRequests.front()).on);
+}
+
+// The questions before a game is left. Whatever the answer is, nothing of the question is left.
+void check_ways_out() {
+  app::GameSession session;
+  UiState ui;
+  start(session, ui);
+  const auto idle = [&] {
+    return ui.modalBeforeQuit == Modal::None && !ui.quitAfterLeave && !ui.quitAfterSave;
+  };
+  const auto ask = [&](Modal question) {
+    ui.modal = Modal::News;
+    ui.quit = false;
+    requestQuit(ui);
+    EOS_REQUIRE(ui.modal == question && ui.modalBeforeQuit == Modal::News && !ui.quit);
+  };
+  ask(Modal::ConfirmQuit);
+  EOS_REQUIRE(closeTopModal(ui, session.game()) && ui.modal == Modal::News && idle());
+  ask(Modal::ConfirmQuit);
+  quitWithoutSaving(ui);
+  EOS_REQUIRE(ui.quit && ui.modal == Modal::None && idle());
+  ask(Modal::ConfirmQuit);
+  beginSaveAndQuit(ui);
+  EOS_REQUIRE(ui.quitAfterSave && ui.modal == Modal::None && ui.modalBeforeQuit == Modal::None);
+
+  // The game's own prompt for the file: it begins with a name to save under, and without what was
+  // wrong or chosen the last time. Esc cancels the quit too, and the bar at the foot says so.
+  ui.filePrompt.error = "old";
+  ui.filePrompt.chosen = "old.eos";
+  openFilePrompt(ui, true, "/saves", {"a.eos"});
+  EOS_REQUIRE(ui.modal == Modal::FilePrompt && ui.filePrompt.name == "game.eos");
+  EOS_REQUIRE(ui.filePrompt.error.empty() && ui.filePrompt.focus && !ui.filePrompt.chosen);
+  ui.filePrompt.chosen = "a.eos";
+  EOS_REQUIRE(closeTopModal(ui, session.game()) && ui.modal == Modal::None && idle());
+  EOS_REQUIRE(!ui.quit && !ui.filePrompt.chosen);
+  EOS_REQUIRE(ui.status == "Quit cancelled: the game was not saved");
+  ui.filePrompt = {};
+  openFilePrompt(ui, false, "/saves", {"a.eos"});
+  EOS_REQUIRE(!ui.filePrompt.saving && ui.filePrompt.name.empty()); // none to load under
+  ui.status.clear();
+  EOS_REQUIRE(closeTopModal(ui, session.game()) && ui.status.empty());
+
+  // A network game. Asked again while the question is open, it still knows what was open and that
+  // the window is to close.
+  ui.net.phase = NetPhase::Playing;
+  ask(Modal::ConfirmLeave);
+  confirmLeave(ui, false);
+  EOS_REQUIRE(ui.quitAfterLeave && ui.modalBeforeQuit == Modal::News);
+  EOS_REQUIRE(closeTopModal(ui, session.game()) && ui.modal == Modal::News && idle());
+  ask(Modal::ConfirmLeave);
+  EOS_REQUIRE(ui.netRequests.empty());
+  leaveNetworkGame(ui);
+  EOS_REQUIRE(ui.quit && ui.modal == Modal::None && idle() && ui.netRequests.size() == 1);
+  EOS_REQUIRE(std::holds_alternative<Leave>(ui.netRequests.front()));
+  // Without a quit it is the way to the title screen.
+  ui.quit = false;
+  ui.quitAfterLeave = true; // of a question that is long gone
+  confirmLeave(ui, false);
+  leaveNetworkGame(ui);
+  EOS_REQUIRE(!ui.quit && ui.screen == Screen::Title && ui.modal == Modal::None && idle());
 }
 
 } // namespace
@@ -212,5 +341,7 @@ int main() {
   check_helpers();
   check_list_continues_after_refusal();
   check_tabs_and_title();
+  check_next_game_is_clean();
+  check_ways_out();
   return 0;
 }

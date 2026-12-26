@@ -1,83 +1,88 @@
 #include "Title.hpp"
 
-#include "../../app/Version.hpp"
-#include "../imgui/Layout.hpp"
-#include "../imgui/Widgets.hpp"
-#include "imgui.h"
-
-#include <algorithm>
-#include <initializer_list>
+#include <iterator>
 #include <string>
+
+#include "../../app/Version.hpp"
+#include "../imgui/Widgets.hpp"
+#include "../skin/Scene.hpp"
+#include "../skin/Skin.hpp"
+#include "imgui.h"
 
 namespace eos::frontend {
 
-namespace {
-
-// Width of the widest label plus frame padding: one width for a whole button column.
-float columnWidth(std::initializer_list<const char *> labels) {
-  float widest = 0.0f;
-  for (const char *label : labels)
-    widest = std::max(widest, ImGui::CalcTextSize(label).x);
-  return widest + ImGui::GetStyle().FramePadding.x * 2.0f;
-}
-
-// Moves the cursor so an item of this width is centered in the window's content area.
-void centerNext(float width) {
-  const float avail = ImGui::GetContentRegionAvail().x;
-  ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (avail - width) * 0.5f));
-}
-
-void centeredText(const char *label) {
-  centerNext(ImGui::CalcTextSize(label).x);
-  imgui::text(label);
-}
-
-} // namespace
-
-void drawOptionsModal(UiState &ui) {
-  if (!imgui::beginModal(
-          "Options - Placeholder", ImVec2(360.0f, 140.0f), ui.modal == Modal::Options))
-    return;
-  centeredText("There are no options yet.");
-  const float width = columnWidth({"Close"});
-  centerNext(width);
-  if (imgui::button("Close", true, width))
-    ui.modal = Modal::None;
-  imgui::endModal();
-}
-
 void drawTitle(UiState &ui, Intents &out) {
-  const ImVec2 display = ImGui::GetIO().DisplaySize;
-  imgui::beginFullWindow("Title");
-  ImGui::SetCursorPosY(display.y * 0.25f);
-  ImGui::BeginGroup();
-  ImGui::SetWindowFontScale(2.0f);
-  centeredText("Earth Orbit Stations");
-  ImGui::SetWindowFontScale(1.0f);
-  const std::string version = std::string("Version ") + app::kVersion + " (port)";
-  centeredText(version.c_str());
-  ImGui::Spacing();
-  ImGui::Spacing();
-  // One width for the column, the widest label plus padding, centered in the window.
-  const float width = columnWidth({"New Game", "Load Game", "Network Game", "Options", "Quit"});
-  centerNext(width);
-  if (imgui::button("New Game", true, width))
+  using namespace skin;
+  const ImVec2 size = ImGui::GetIO().DisplaySize;
+  drawPlace(ImGui::GetBackgroundDrawList(), Place::kTitle, ImVec2(0, 0), size, 0.6f);
+  beginFixed("##title", {ImVec2(0, 0), size});
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+
+  const float left = px(104), top = px(64), unit = kName.unit * scale();
+  const float rim = 4.5f * unit; // around the letters in their picture
+  const ImVec2 nameLo(left - rim, top),
+      nameHi(nameLo.x + kName.wide * unit, top + kName.high * unit);
+  picture(draw, textures().name, nameLo, nameHi);
+  imgui::record(kName.text, nameLo, nameHi, false);
+
+  struct Entry {
+    const char *label;
+    Icon icon;
+  };
+  constexpr Entry kEntries[] = {
+      {"New Game", Icon::kShuttle},
+      {"Load Game", Icon::kFolder},
+      {"Network Game", Icon::kDish},
+      {"Options", Icon::kGear},
+      {"Quit", Icon::kExit}};
+  constexpr auto kCount = static_cast<float>(std::size(kEntries));
+  const float keys = px(60), gap = px(10), wide = px(310);
+  const ImVec2 lo(left + px(10), nameHi.y + px(58));
+  if (look() != Look::kMissionControl) // whose keys stand on the picture
+    panel(
+        draw,
+        ImVec2(lo.x - px(22), lo.y - px(20)),
+        ImVec2(lo.x + wide + px(22), lo.y + kCount * keys + (kCount - 1) * gap + px(20)));
+  int chosen = -1;
+  for (std::size_t i = 0; i < std::size(kEntries); ++i) {
+    const ImVec2 a(lo.x, lo.y + static_cast<float>(i) * (keys + gap)), b(lo.x + wide, a.y + keys);
+    if (i == 0 ? primary(kEntries[i].label, a, b, true, kEntries[i].icon)
+               : button(kEntries[i].label, a, b, true, kEntries[i].icon, 22))
+      chosen = static_cast<int>(i);
+  }
+  switch (chosen) {
+  case 0:
     openNewGame(ui);
-  centerNext(width);
-  if (imgui::button("Load Game", true, width))
+    break;
+  case 1:
     out.list.push_back(LoadRequested{});
-  centerNext(width);
-  if (imgui::button("Network Game", true, width))
+    break;
+  case 2:
     openNetwork(ui);
-  centerNext(width);
-  if (imgui::button("Options", true, width))
+    break;
+  case 3:
     openOptions(ui);
-  centerNext(width);
-  if (imgui::button("Quit", true, width))
+    break;
+  case 4:
     out.list.push_back(Quit{});
-  ImGui::EndGroup();
-  imgui::endPage();
-  drawOptionsModal(ui);
+    break;
+  default:
+    break;
+  }
+  // Darker along the lower edge, where the land is light.
+  const ImU32 none = IM_COL32(2, 5, 12, 0), dark = IM_COL32(2, 5, 12, 215);
+  draw->AddRectFilledMultiColor(ImVec2(0, size.y - px(84)), size, none, none, dark, dark);
+  const std::string version =
+      std::string("Version ") + app::kVersion + " (port)     " + skinKeys(false);
+  text(
+      draw,
+      Face::kBody,
+      20,
+      ImVec2(size.x - px(24), size.y - px(26)),
+      IM_COL32(236, 240, 248, 235),
+      version,
+      1);
+  ImGui::End();
 }
 
 } // namespace eos::frontend

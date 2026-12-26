@@ -52,14 +52,20 @@ target_link_libraries(eos-q_money_entry PRIVATE eos-frontend)
 target_sources(eos-q_shuttle_schedule PRIVATE replay/OriginalState.cpp)
 target_include_directories(eos-q_shuttle_schedule PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
+# Games after some play and the list of all pages, for checks and for eos-shot.
+add_library(eos-demo STATIC demo/DemoGame.cpp demo/Pages.cpp)
+target_link_libraries(eos-demo PUBLIC eos-frontend)
+
 file(GLOB EOS_UI_CHECKS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ui_*.cpp)
 foreach(src ${EOS_UI_CHECKS})
   get_filename_component(name ${src} NAME_WE)
   add_executable(eos-${name} ${src})
-  target_link_libraries(eos-${name} PRIVATE eos-frontend)
+  target_link_libraries(eos-${name} PRIVATE eos-frontend eos-demo)
 endforeach()
 # ui_seat_view draws what net/SeatView gives a client.
 target_link_libraries(eos-ui_seat_view PRIVATE eos-net)
+# ui_settings reads and writes the settings as the program does (frontend/host/Settings.cpp, no SDL).
+target_sources(eos-ui_settings PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../frontend/host/Settings.cpp)
 
 # checks/n_<name>.cpp -> eos-n_<name>: the network checks (group net of run-checks.sh).
 file(GLOB EOS_N_CHECKS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/n_*.cpp)

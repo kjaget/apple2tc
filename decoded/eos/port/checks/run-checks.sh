@@ -59,6 +59,8 @@ if [ "$windows" -eq 1 ]; then
   x=.exe
   # The copy that was built (windows/build.sh), as a path Windows programs open.
   vectors=$(wslpath -w "$win/port/checks/vectors") || exit 2
+  # Hands the look over to them (run_looks).
+  export WSLENV="${WSLENV:+$WSLENV:}EOS_CHECK_LOOK"
 fi
 logdir=$build/eos-check-logs
 mkdir -p "$logdir" || exit 2
@@ -73,7 +75,7 @@ run_check() {
     playable-rules) "$B/eos-playable-rules-check$x" ;;
     replay) "$B/eos-settle-replay$x" --vectors "$vectors" ;;
     queries) run_group "$B"/eos-q_*$x ;;
-    ui) run_group "$B"/eos-ui_*$x ;;
+    ui) run_looks "$B"/eos-ui_*$x ;;
     net) run_group "$B"/eos-n_*$x ;;
     *) echo "unknown check: $name" >&2; return 2 ;;
   esac
@@ -93,6 +95,39 @@ run_group() {
     echo "none: no checks found"
     return 1
   fi
+  return $rc
+}
+
+# Runs every executable named once in each look of the front end (EOS_CHECK_LOOK, read in
+# frontend/imgui/Headless.cpp), all at the same time: each is one thread and some 20 MB.
+run_looks() {
+  looks="Mission-Control Flight-Deck"
+  pids=
+  for exe in "$@"; do
+    [ -x "$exe" ] || continue
+    for look in $looks; do
+      EOS_CHECK_LOOK=$(echo "$look" | tr - ' ') "$exe" > "$logdir/$(basename "$exe")-$look.log" 2>&1 &
+      pids="$pids $!"
+    done
+  done
+  if [ -z "$pids" ]; then
+    echo "none: no checks found"
+    return 1
+  fi
+  rc=0
+  for exe in "$@"; do
+    [ -x "$exe" ] || continue
+    for look in $looks; do
+      pids=${pids# }
+      pid=${pids%% *}
+      pids=${pids#"$pid"}
+      result=passed
+      wait "$pid" || { result="FAILED (exit $?)"; rc=1; }
+      echo "== $(basename "$exe"), $look: $result"
+      cat "$logdir/$(basename "$exe")-$look.log"
+      rm -f "$logdir/$(basename "$exe")-$look.log"
+    done
+  done
   return $rc
 }
 

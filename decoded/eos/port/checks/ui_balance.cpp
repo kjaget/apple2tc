@@ -1,242 +1,289 @@
-// Balance sheet screen, headless (P11 T10): the Deposit and Make Loan clicks change the bank.
+// The Balance page (P11 T10): the figures of last quarter, the bank, what is given to other
+// players, and what is told of the gifts (P17 T2).
+#include <cstddef>
 #include <cstdint>
+#include <iostream>
+#include <optional>
 #include <string>
+#include <variant>
+#include <vector>
 
-#include "../app/GameSession.hpp"
-#include "../frontend/Intents.hpp"
-#include "../frontend/UiState.hpp"
-#include "../frontend/imgui/Headless.hpp"
-#include "../frontend/screens/BalanceSheet.hpp"
-#include "../frontend/screens/TopBar.hpp"
+#include "../frontend/Format.hpp"
+#include "../frontend/screens/MoneyFlow.hpp"
 #include "../game/queries/Calendar.hpp"
 #include "../game/queries/Finance.hpp"
-#include "Require.hpp"
-#include "imgui.h"
-#include "imgui_internal.h"
+#include "../game/queries/Trading.hpp"
+#include "UiFixture.hpp"
 
 namespace {
 
-namespace fe = eos::frontend;
-namespace q = eos::game::queries;
+using namespace eos::checks;
 using Op = eos::game::finance::BankOperation;
 
-struct Fixture {
-  eos::app::GameSession session;
-  fe::UiState ui;
-  eos::imgui::Headless headless;
+const std::string kForm = "Use one decimal place, like 12.5";
+const std::string kNextQuarter = "A gift arrives at the start of next quarter.";
 
-  // Mission 0, slot 1 Human, slot 2 Computer, rule flags off.
-  Fixture() {
-    fe::openNewGame(ui);
-    ui.setup.seed = 0;
-    fe::setMission(ui, 0);
-    fe::setSlotType(ui.setup, 1, eos::game::PlayerKind::kComputer);
-    fe::Intents start;
-    start.list.push_back(fe::setupGameOf(ui.setup));
-    apply(start);
-    EOS_REQUIRE(ui.screen == fe::Screen::Gameplay && ui.modal == fe::Modal::Briefing);
-    EOS_REQUIRE(fe::closeTopModal(ui, game()));
-    EOS_REQUIRE(fe::closeTopModal(ui, game()));
-    frames(2);
+// The ten figures of the original's income statement, and which modules earned them.
+void checkFigures(const Setting &setting) {
+  UiFixture f(setting);
+  f.start();
+  EOS_REQUIRE(f.click("Balance") && f.ui.tab == fe::Tab::Balance);
+  EOS_REQUIRE(f.drawn("FIRST QUARTER") && f.drawn("NOTHING EARNED YET") && f.drawn(kNextQuarter));
+  EOS_REQUIRE(f.drawn("No module was in commerce last quarter."));
+
+  f.start(Demo::kYear);
+  EOS_REQUIRE(f.click("Balance") && !f.drawn("NOTHING EARNED YET"));
+  std::vector<std::int64_t> ticks;
+  for (const auto &row : q::incomeStatement(f.game(), 0)) {
+    EOS_REQUIRE(row.value.has_value());
+    ticks.push_back(row.value->ticks());
   }
+  const auto shown = [&](std::size_t row) { return f.drawn(fe::ticksText(ticks[row])); };
+  for (const char *caption :
+       {"LAST QUARTER",
+        "AT FULL USE",
+        "EARNED",
+        "USED",
+        "QUARTER BEGAN",
+        "CASH NOW",
+        "Cash",
+        "Savings",
+        "Can be borrowed",
+        "Within reach"})
+    EOS_REQUIRE(f.drawn(caption));
+  EOS_REQUIRE(
+      shown(0) && shown(1) && shown(2) && shown(5) && shown(6) && shown(7) && shown(8) && shown(9));
+  EOS_REQUIRE(ticks[4] != 0 && f.drawn(ticks[4] < 0 ? "LOSS" : "PROFIT"));
+  EOS_REQUIRE(f.drawn(fe::delta(eos::model::MegacreditDelta::from_ticks(ticks[4]))));
+  EOS_REQUIRE(
+      f.drawn(fe::ticksText(ticks[2]) + " earned, " + fe::ticksText(ticks[3]) + " to operate"));
 
-  const eos::game::Game &game() const {
-    return session.game();
+  // The first of the modules that earned; the others scroll.
+  const auto books = fe::booksOf(f.game(), 0);
+  EOS_REQUIRE(!books.earners.empty() && f.drawn(books.earners.front().name + "##earner"));
+}
+
+void checkBank(const Setting &setting) {
+  UiFixture f(setting);
+  f.start();
+  EOS_REQUIRE(f.click("Balance"));
+
+  // 50% and Deposit: savings grow by the amount, cash falls by it. The tank shows it before.
+  const auto before = q::bank(f.game(), 0);
+  EOS_REQUIRE(!f.enabled("Withdraw") && !f.enabled("Max##withdraw")); // no savings yet
+  EOS_REQUIRE(!f.drawn("WILL BE LEFT") && f.click("50%##deposit"));
+  const auto deposit = fe::bankPreset(Op::kDeposit, 50, before).ticks();
+  EOS_REQUIRE(deposit != 0 && f.ui.deposit.amount().ticks() == deposit && f.drawn("WILL BE LEFT"));
+  EOS_REQUIRE(f.click("Deposit"));
+  auto now = q::bank(f.game(), 0);
+  EOS_REQUIRE(
+      now.savings.ticks() == before.savings.ticks() + deposit &&
+      now.cash.ticks() + deposit == before.cash.ticks());
+  // The field is 0.0 again, so a second press does nothing.
+  EOS_REQUIRE(f.ui.deposit.text() == "0.0" && !f.enabled("Deposit") && !f.drawn("WILL BE LEFT"));
+  EOS_REQUIRE(f.click("Max##withdraw") && f.drawn("WILL BE THERE") && f.click("Withdraw"));
+  now = q::bank(f.game(), 0);
+  EOS_REQUIRE(now.savings.ticks() == 0 && now.cash.ticks() == before.cash.ticks());
+
+  // A typed amount counts without Enter.
+  EOS_REQUIRE(!f.enabled("Pay Loan") && now.loanRoom.ticks() >= 125);
+  EOS_REQUIRE(f.click("Amount##makeloan"));
+  f.type("12.5");
+  EOS_REQUIRE(f.ui.borrow.amount().ticks() == 125 && f.click("Make Loan"));
+  now = q::bank(f.game(), 0);
+  EOS_REQUIRE(now.loans.ticks() == 125 && now.cash.ticks() == before.cash.ticks() + 125);
+  EOS_REQUIRE(f.ui.borrow.text() == "0.0" && !f.enabled("Make Loan"));
+  EOS_REQUIRE(f.click("Max##payloan") && f.click("Pay Loan"));
+  now = q::bank(f.game(), 0);
+  EOS_REQUIRE(now.loans.ticks() == 0 && now.cash.ticks() == before.cash.ticks());
+
+  // A bad amount: the outline and the message at once, a key that is off, nothing sent.
+  const auto untouched = q::bank(f.game(), 0);
+  EOS_REQUIRE(!f.drawn("Amount##deposit##bad") && f.click("Amount##deposit"));
+  f.type("12.55");
+  EOS_REQUIRE(f.drawn("Amount##deposit##bad") && f.drawn(kForm) && !f.enabled("Deposit"));
+  EOS_REQUIRE(q::bank(f.game(), 0).savings == untouched.savings);
+  // The text stays when the field loses focus.
+  EOS_REQUIRE(f.click("Amount##withdraw") && f.ui.deposit.text() == "12.55" && f.drawn(kForm));
+  // One digit less: the key sends the corrected amount.
+  EOS_REQUIRE(f.click("Amount##deposit"));
+  f.key(ImGuiKey_End); // the focus selected the whole text
+  f.key(ImGuiKey_Backspace);
+  EOS_REQUIRE(f.ui.deposit.text() == "12.5" && !f.drawn("Amount##deposit##bad") && !f.drawn(kForm));
+  EOS_REQUIRE(
+      f.click("Deposit") &&
+      q::bank(f.game(), 0).savings.ticks() == untouched.savings.ticks() + 125);
+
+  // Too much: the game's reason. Esc gives the last good text again (not the one that the field had
+  // at focus), and only that.
+  EOS_REQUIRE(f.click("Amount##withdraw"));
+  f.type("999999");
+  EOS_REQUIRE(f.drawn("The amount is more than your savings.") && !f.enabled("Withdraw"));
+  f.key(ImGuiKey_Escape);
+  EOS_REQUIRE(f.click("Amount##withdraw"));
+  f.type("3.55");
+  EOS_REQUIRE(f.drawn("Amount##withdraw##bad"));
+  f.key(ImGuiKey_Escape);
+  EOS_REQUIRE(
+      f.ui.withdraw.text() == "3.5" && f.ui.tab == fe::Tab::Balance &&
+      !f.drawn("Amount##withdraw##bad"));
+
+  // Max leaves no cash; the field is 0.0 and not red.
+  EOS_REQUIRE(
+      f.click("Max##deposit") && f.click("Deposit") && q::bank(f.game(), 0).cash.ticks() == 0);
+  EOS_REQUIRE(!f.drawn("Amount##deposit##bad") && !f.enabled("Deposit"));
+}
+
+// Cash, a module and a technology for another player.
+void checkTrade(const Setting &setting) {
+  UiFixture f(setting);
+  f.start();
+  f.edit([](auto &state) {
+    state.technologies[0].level_progress[0] = 40;
+    state.technologies[3].level_progress[0] = 20;
+    state.players[0].ready_stock[9] = 1;
+    state.players[0].ready_stock[14] = 1;
+  });
+  EOS_REQUIRE(f.click("Balance"));
+  const auto before = q::bank(f.game(), 0);
+  EOS_REQUIRE(f.click("Amount##tradecash"));
+  f.type("12.55");
+  EOS_REQUIRE(f.drawn("Amount##tradecash##bad") && !f.enabled("Trade Cash"));
+  f.key(ImGuiKey_Backspace);
+  EOS_REQUIRE(f.ui.tradeCash.amount().ticks() == 125 && f.click("Trade Cash"));
+  EOS_REQUIRE(q::bank(f.game(), 0).cash.ticks() + 125 == before.cash.ticks());
+  EOS_REQUIRE(f.ui.tradeCash.text() == "0.0" && !f.enabled("Trade Cash"));
+  EOS_REQUIRE(f.click("Amount##tradecash"));
+  f.type("999999");
+  EOS_REQUIRE(f.drawn("The amount is more than your cash on hand.") && !f.enabled("Trade Cash"));
+
+  EOS_REQUIRE(f.click("Module##trade") && f.ui.tradeKind == 1);
+  EOS_REQUIRE(
+      !f.drawn("Trade Cash") && f.drawn("Trade Module") &&
+      !f.enabled("Trade Module")); // none chosen
+  EOS_REQUIRE(q::tradableModules(f.game(), 0).size() == 2);
+  EOS_REQUIRE(
+      f.click("Solar Collector##trademodule9") &&
+      f.ui.tradeModule == std::optional<std::size_t>(9));
+  EOS_REQUIRE(
+      f.click("Trade Module") && q::tradableModules(f.game(), 0) == std::vector<std::size_t>{14});
+  EOS_REQUIRE(!f.drawn("Solar Collector##trademodule9") && !f.enabled("Trade Module"));
+
+  EOS_REQUIRE(f.click("Technology##trade") && f.ui.tradeKind == 2);
+  const auto technologies = q::tradableTechnologies(f.game(), 0, 1);
+  EOS_REQUIRE(technologies.size() == 2 && technologies[1].technology == 3);
+  EOS_REQUIRE(f.click(technologies[1].name + "##tradetech3") && f.ui.tradeTechnology == 3);
+  EOS_REQUIRE(f.enabled("Trade Technology"));
+  f.ui.tradeTechnology = 7; // not one of them
+  f.frames(2);
+  EOS_REQUIRE(f.drawn("Trade Technology") && !f.enabled("Trade Technology"));
+  EOS_REQUIRE(f.click(technologies[1].name + "##tradetech3"));
+  const auto was = f.session.save().blob;
+  EOS_REQUIRE(f.click("Trade Technology") && f.session.save().blob != was);
+  EOS_REQUIRE(f.click("Cash##trade") && f.drawn("Trade Cash"));
+}
+
+// Of several players the one that is pressed gets it.
+void checkPartners(const Setting &setting) {
+  UiFixture f(setting);
+  f.start(Demo::kYear);
+  EOS_REQUIRE(f.click("Balance"));
+  const auto &setups = f.game().playerSetups();
+  EOS_REQUIRE(!f.drawn(setups[0].name + "##partner0") && f.ui.partner == 1);
+  for (const std::size_t to : {std::size_t{3}, std::size_t{2}, std::size_t{1}}) {
+    EOS_REQUIRE(f.click(setups[to].name + "##partner" + std::to_string(to)) && f.ui.partner == to);
+    EOS_REQUIRE(f.click("Amount##tradecash"));
+    f.type("1.5");
+    f.sent.clear();
+    EOS_REQUIRE(f.click("Trade Cash") && f.sent.size() == 1 && f.sent.front().accepted);
+    const auto &gift =
+        std::get<eos::game::TradeCash>(std::get<eos::game::Command>(f.sent.front().intent));
+    EOS_REQUIRE(gift.player == 0 && gift.recipient == to);
   }
+}
 
-  void apply(const fe::Intents &intents) {
-    if (intents.list.empty())
-      return;
-    fe::afterOutcomes(ui, session.apply(intents), session.game());
-  }
-
-  // One frame of the top bar and the Balance sheet; its intents are applied.
-  void frame() {
-    fe::Intents out;
-    headless.frame([&] {
-      fe::drawTopBar(game(), ui, out);
-      if (ui.tab == fe::Tab::Balance)
-        fe::drawBalanceSheet(game(), ui, out);
-    });
-    apply(out);
-  }
-
-  void frames(int count) {
-    for (int i = 0; i < count; ++i)
-      frame();
-  }
-
-  // A click needs three frames before the widget reports pressed (T1).
-  bool click(const std::string &label) {
-    if (!headless.click(label))
-      return false;
-    frames(4);
-    return true;
-  }
-
-  void press(ImGuiKey key) {
-    ImGui::GetIO().AddKeyEvent(key, true);
-    frames(1);
-    ImGui::GetIO().AddKeyEvent(key, false);
-    frames(2);
-  }
-
-  // Types into the focused field one character at a time; no Enter.
-  void type(const std::string &characters) {
-    for (const char c : characters) {
-      const char one[2] = {c, '\0'};
-      ImGui::GetIO().AddInputCharactersUTF8(one);
-      frames(2);
-    }
-  }
-};
-
-// A bad amount in a bank field and in Trade Cash, typed on the Balance tab.
-void typeBadAmounts(Fixture &f) {
+// A bad amount in a field of the bank and in Trade Cash.
+void typeBadAmounts(UiFixture &f) {
   EOS_REQUIRE(f.click("Amount##deposit"));
   f.type("12.55");
   EOS_REQUIRE(f.click("Amount##tradecash"));
   f.type("1.55");
-  EOS_REQUIRE(f.headless.drawn("Amount##deposit##bad"));
-  EOS_REQUIRE(f.headless.drawn("Amount##tradecash##bad"));
+  EOS_REQUIRE(f.drawn("Amount##deposit##bad") && f.drawn("Amount##tradecash##bad"));
 }
 
-void requireNewFields(Fixture &f) {
+void requireNewFields(UiFixture &f) {
   EOS_REQUIRE(f.click("Balance"));
   for (const auto *entry :
        {&f.ui.deposit, &f.ui.withdraw, &f.ui.pay, &f.ui.borrow, &f.ui.tradeCash})
     EOS_REQUIRE(entry->text() == "0.0");
   for (const char *field : {"deposit", "withdraw", "payloan", "makeloan", "tradecash"})
-    EOS_REQUIRE(!f.headless.drawn("Amount##" + std::string(field) + "##bad"));
-  EOS_REQUIRE(!f.headless.drawn("Use one decimal place, like 12.5"));
+    EOS_REQUIRE(
+        f.drawn("Amount##" + std::string(field)) &&
+        !f.drawn("Amount##" + std::string(field) + "##bad"));
+  EOS_REQUIRE(!f.drawn(kForm));
 }
 
-// Clicks a point of the display with the mouse.
-void clickAt(Fixture &f, ImVec2 at) {
-  ImGui::GetIO().AddMousePosEvent(at.x, at.y);
-  f.frames(2);
-  ImGui::GetIO().AddMouseButtonEvent(0, true);
-  f.frames(2);
-  ImGui::GetIO().AddMouseButtonEvent(0, false);
-  f.frames(3);
-}
-
-// Picks entry `row` (0-based) of the top bar's player list. A combo is not recorded, so it
-// is found by its place: 24 pixels left of the News button.
-void choosePlayer(Fixture &f, int row) {
-  ImVec2 newsMin;
-  ImVec2 newsMax;
-  EOS_REQUIRE(f.headless.bounds("News", newsMin, newsMax));
-  clickAt(f, ImVec2(newsMin.x - 24.0f - 40.0f, (newsMin.y + newsMax.y) * 0.5f));
-  const auto &popups = ImGui::GetCurrentContext()->OpenPopupStack;
-  EOS_REQUIRE(popups.Size == 1 && popups[0].Window != nullptr);
-  const ImGuiWindow *list = popups[0].Window;
-  clickAt(
-      f,
-      ImVec2(
-          list->Pos.x + list->Size.x * 0.5f,
-          list->Pos.y + ImGui::GetStyle().WindowPadding.y +
-              static_cast<float>(row) * ImGui::GetTextLineHeightWithSpacing() +
-              ImGui::GetTextLineHeight() * 0.5f));
-}
-
-// The money fields are new after a new game, a load, a restart and a change of player, and
-// keep their text over a change of tab.
-void checkMoneyFieldsReset() {
-  Fixture f;
-  // Back to the Title and New Game again, with two Human players.
+// The money fields are new after a new game, a load, a restart and a change of player, and keep
+// their text over a change of tab.
+void checkFieldsReset(const Setting &setting) {
+  UiFixture f(setting);
   const auto start = [&] {
-    fe::Intents title;
-    title.list.push_back(fe::BackToTitle{});
-    f.apply(title);
-    fe::openNewGame(f.ui);
-    f.ui.setup.seed = 0;
-    fe::setSlotType(f.ui.setup, 1, eos::game::PlayerKind::kHuman);
-    fe::Intents in;
-    in.list.push_back(fe::setupGameOf(f.ui.setup));
-    f.apply(in);
-    EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
-    EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
-    f.frames(2);
+    f.start([](fe::UiState &ui) { fe::setSlotType(ui.setup, 1, eos::game::PlayerKind::kHuman); });
   };
   start();
   EOS_REQUIRE(f.click("Balance"));
-
   typeBadAmounts(f);
-  EOS_REQUIRE(f.click("Stations"));
-  EOS_REQUIRE(f.click("Balance"));
+  EOS_REQUIRE(f.click("Stations") && f.click("Balance"));
   EOS_REQUIRE(f.ui.deposit.text() == "12.55" && f.ui.tradeCash.text() == "1.55");
-  EOS_REQUIRE(f.headless.drawn("Amount##deposit##bad"));
-  EOS_REQUIRE(f.headless.drawn("Amount##tradecash##bad"));
+  EOS_REQUIRE(f.drawn("Amount##deposit##bad") && f.drawn("Amount##tradecash##bad"));
 
-  start(); // new game
+  start();
   requireNewFields(f);
-
   typeBadAmounts(f);
-  fe::afterOutcome(f.ui, f.session.load(f.session.save().blob), f.game());
-  f.frames(2);
+  f.load(f.session.save().blob);
   requireNewFields(f);
-
   typeBadAmounts(f);
-  fe::Intents restart;
-  restart.list.push_back(fe::RestartMission{});
-  f.apply(restart);
-  EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
-  EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
-  f.frames(2);
+  f.send(fe::RestartMission{});
+  f.closeDialogs();
   requireNewFields(f);
-
   typeBadAmounts(f);
-  EOS_REQUIRE(f.ui.player == 0);
-  choosePlayer(f, 1);
-  EOS_REQUIRE(f.ui.player == 1);
+  const std::string second = f.game().playerSetups()[1].name;
+  EOS_REQUIRE(
+      f.ui.player == 0 && f.click("##playerchip") && f.click(second + "##player1") &&
+      f.ui.player == 1);
   requireNewFields(f);
 }
 
-// The gift lines of a Rebalanced game: what the givers and the receiver are told (P17 T2).
-void checkGiftLines() {
-  Fixture f;
-  fe::Intents title;
-  title.list.push_back(fe::BackToTitle{});
-  f.apply(title);
-  fe::openNewGame(f.ui);
-  f.ui.setup.seed = 0;
-  f.ui.setup.rebalanced = true;
-  fe::setSlotType(f.ui.setup, 1, eos::game::PlayerKind::kHuman);
-  fe::setSlotType(f.ui.setup, 2, eos::game::PlayerKind::kHuman);
-  fe::Intents start;
-  start.list.push_back(fe::setupGameOf(f.ui.setup));
-  f.apply(start);
-  EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
-  EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
-
+// The gift lines of a Rebalanced game: what the givers and the receiver are told.
+void checkGiftLines(const Setting &setting) {
+  UiFixture f(setting);
+  f.start([](fe::UiState &ui) {
+    ui.setup.rebalanced = true;
+    fe::setSlotType(ui.setup, 1, eos::game::PlayerKind::kHuman);
+    fe::setSlotType(ui.setup, 2, eos::game::PlayerKind::kHuman);
+  });
   // Players 1 and 2 are ahead of player 0 in technology 0, player 1 the most.
-  eos::state::GameState state;
-  EOS_REQUIRE(static_cast<bool>(eos::state::load(state, f.session.save().blob)));
-  auto &tech = state.technologies[0];
-  tech.level_letter = {'A', 'C', 'B', 'A'};
-  tech.level_progress = {0, 40, 0, 0};
-  const auto saved = eos::state::save(state);
-  EOS_REQUIRE(static_cast<bool>(saved));
-  fe::afterOutcome(f.ui, f.session.load(saved.blob), f.game());
-  f.frames(2);
+  f.edit([](auto &state) {
+    state.technologies[0].level_letter = {'A', 'C', 'B', 'A'};
+    state.technologies[0].level_progress = {0, 40, 0, 0};
+  });
+  EOS_REQUIRE(f.click("Balance") && f.drawn(kNextQuarter) && !f.drawn("GIFTS OF LAST QUARTER"));
+  // The rule is told where a technology is chosen, or by the tip of the key when there is no room.
+  const std::string rule =
+      "A player receives one technology a quarter, up to D 00.\nOf several, the one that helps most counts.";
+  EOS_REQUIRE(!f.drawn(rule) && f.click("Technology##trade") && !f.tip());
+  if (!f.drawn(rule)) {
+    EOS_REQUIRE(setting.height < 1080);
+    f.pointAt("Trade Technology");
+    EOS_REQUIRE(f.tip());
+  }
+  EOS_REQUIRE(f.click("Cash##trade"));
 
-  EOS_REQUIRE(f.click("Balance"));
-  EOS_REQUIRE(f.headless.drawn(
-      "A player receives one technology a quarter, up to D 00. Of several, the one that helps "
-      "most counts."));
-  EOS_REQUIRE(!f.headless.drawn("Gifts of last quarter"));
-
-  fe::Intents gifts;
-  gifts.list.push_back(fe::trade(fe::TradeKind::kTechnology, 1, 0, 0));
-  gifts.list.push_back(fe::trade(fe::TradeKind::kTechnology, 2, 0, 0));
-  gifts.list.push_back(fe::trade(fe::TradeKind::kCash, 1, 0, 100));
-  f.apply(gifts);
-  fe::Intents next;
-  next.list.push_back(eos::game::Command{eos::game::NextQuarter{}});
-  f.apply(next);
-  while (f.ui.modal != fe::Modal::None)
-    EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
+  f.send(fe::trade(fe::TradeKind::kTechnology, 1, 0, 0));
+  f.send(fe::trade(fe::TradeKind::kTechnology, 2, 0, 0));
+  f.send(fe::trade(fe::TradeKind::kCash, 1, 0, 100));
+  f.send(fe::nextQuarter());
+  f.closeDialogs();
 
   const auto names = f.game().playerSetups();
   const std::string what = q::nameText(f.game().state().technologies[0].name.bytes);
@@ -244,134 +291,34 @@ void checkGiftLines() {
     f.ui.player = player;
     f.ui.tab = fe::Tab::Balance;
     f.frames(3);
-    EOS_REQUIRE(f.headless.drawn("Gifts of last quarter"));
+    EOS_REQUIRE(f.drawn("GIFTS OF LAST QUARTER"));
   };
   shows(1);
-  EOS_REQUIRE(f.headless.drawn(what + " to " + names[0].name + ": arrived, C 40"));
-  EOS_REQUIRE(f.headless.drawn("Cash to " + names[0].name + ": arrived, 10.0"));
+  EOS_REQUIRE(f.drawn(what + " to " + names[0].name + ": arrived, C 40"));
+  EOS_REQUIRE(f.drawn("Cash to " + names[0].name + ": arrived, 10.0"));
   shows(2);
-  EOS_REQUIRE(f.headless.drawn(
-      what + " to " + names[0].name + ": did not count, another gift helped more"));
+  EOS_REQUIRE(f.drawn(what + " to " + names[0].name + ": did not count, another gift helped more"));
   shows(0);
-  EOS_REQUIRE(f.headless.drawn(what + " from " + names[1].name + ", to C 40"));
-  EOS_REQUIRE(f.headless.drawn("Cash from " + names[1].name + ", 10.0"));
-  EOS_REQUIRE(!f.headless.drawn(what + " from " + names[2].name + ", to B 00"));
+  // Whatever is chosen to be given now.
+  for (const char *kind : {"Module##trade", "Technology##trade", "Cash##trade"}) {
+    EOS_REQUIRE(f.click(kind));
+    EOS_REQUIRE(f.drawn(what + " from " + names[1].name + ", to C 40"));
+    EOS_REQUIRE(f.drawn("Cash from " + names[1].name + ", 10.0"));
+    EOS_REQUIRE(!f.drawn(what + " from " + names[2].name + ", to B 00"));
+  }
 }
 
 } // namespace
 
 int main() {
-  checkMoneyFieldsReset();
-  checkGiftLines();
-
-  Fixture f;
-  EOS_REQUIRE(f.click("Balance"));
-  EOS_REQUIRE(f.ui.tab == fe::Tab::Balance);
-
-  // Every Income Summary caption, the bank rows and the trading rows are drawn.
-  for (const char *caption :
-       {"Last Quarter Cash",
-        "Expected Earnings",
-        "Actual Earnings",
-        "Operating Expenses",
-        "Profit / Loss",
-        "This Quarter Cash",
-        "Cash Now",
-        "Savings",
-        "Cash to Loan",
-        "Total Cash Available",
-        "Cash On Hand",
-        "Loan Limit",
-        "Loan Room",
-        "Trading",
-        "A gift arrives at the start of next quarter."}) {
-    EOS_REQUIRE(f.headless.drawn(caption));
-  }
-
-  // 50% deposit, then Deposit: savings grow by the amount, cash falls by it.
-  const auto before = q::bank(f.game(), 0);
-  EOS_REQUIRE(f.click("50%##deposit"));
-  const auto deposit = fe::bankPreset(Op::kDeposit, 50, before).ticks();
-  EOS_REQUIRE(f.ui.deposit.amount().ticks() == deposit);
-  EOS_REQUIRE(f.click("Deposit"));
-  const auto afterDeposit = q::bank(f.game(), 0);
-  EOS_REQUIRE(afterDeposit.savings.ticks() == before.savings.ticks() + deposit);
-  EOS_REQUIRE(afterDeposit.cash.ticks() + deposit == before.cash.ticks());
-  // The field is 0.0 again, so a second press does nothing.
-  EOS_REQUIRE(f.ui.deposit.text() == "0.0" && !f.headless.click("Deposit"));
-
-  // Borrow 10.0 (100 ticks), then Make Loan: loans grow by 10.0.
-  EOS_REQUIRE(afterDeposit.loanRoom.ticks() >= 100);
-  f.ui.borrow.preset(eos::model::Megacredits::from_ticks_unchecked(100));
-  f.frames(1);
-  EOS_REQUIRE(f.click("Make Loan"));
-  const auto afterLoan = q::bank(f.game(), 0);
-  EOS_REQUIRE(afterLoan.loans.ticks() == afterDeposit.loans.ticks() + 100);
-
-  // A typed amount counts without Enter: 12.5 (125 ticks), then the button.
-  EOS_REQUIRE(afterLoan.loanRoom.ticks() >= 125);
-  EOS_REQUIRE(f.click("Amount##makeloan"));
-  f.type("12.5");
-  EOS_REQUIRE(f.ui.borrow.amount().ticks() == 125);
-  EOS_REQUIRE(f.click("Make Loan"));
-  const auto typedLoan = q::bank(f.game(), 0);
-  EOS_REQUIRE(typedLoan.loans.ticks() == afterLoan.loans.ticks() + 125);
-  EOS_REQUIRE(f.ui.borrow.text() == "0.0" && !f.headless.click("Make Loan"));
-
-  EOS_REQUIRE(typedLoan.cash.ticks() >= 125);
-  EOS_REQUIRE(f.click("Amount##tradecash"));
-  f.type("12.5");
-  EOS_REQUIRE(f.ui.tradeCash.amount().ticks() == 125);
-  EOS_REQUIRE(f.click("Trade Cash"));
-  EOS_REQUIRE(q::bank(f.game(), 0).cash.ticks() + 125 == typedLoan.cash.ticks());
-  EOS_REQUIRE(f.ui.tradeCash.text() == "0.0" && !f.headless.click("Trade Cash"));
-
-  // A bad amount: the outline and the message at once, a disabled button, no intent.
-  const auto untouched = q::bank(f.game(), 0);
-  const std::string form = "Use one decimal place, like 12.5";
-  EOS_REQUIRE(!f.headless.drawn("Amount##deposit##bad"));
-  EOS_REQUIRE(f.click("Amount##deposit"));
-  f.type("12.55");
-  EOS_REQUIRE(f.headless.drawn("Amount##deposit##bad") && f.headless.drawn(form));
-  EOS_REQUIRE(!f.headless.click("Deposit"));
-  EOS_REQUIRE(q::bank(f.game(), 0).savings == untouched.savings);
-  // The text stays when the field loses focus.
-  EOS_REQUIRE(f.click("Amount##withdraw"));
-  EOS_REQUIRE(f.ui.deposit.text() == "12.55" && f.headless.drawn(form));
-  // One digit less: the button sends the corrected amount.
-  EOS_REQUIRE(f.click("Amount##deposit"));
-  f.press(ImGuiKey_End); // the focus selected the whole text
-  f.press(ImGuiKey_Backspace);
-  EOS_REQUIRE(f.ui.deposit.text() == "12.5");
-  EOS_REQUIRE(!f.headless.drawn("Amount##deposit##bad") && !f.headless.drawn(form));
-  EOS_REQUIRE(f.click("Deposit"));
-  EOS_REQUIRE(q::bank(f.game(), 0).savings.ticks() == untouched.savings.ticks() + 125);
-
-  // Over the limit: the game's reason.
-  EOS_REQUIRE(f.click("Amount##withdraw"));
-  f.type("999999");
-  EOS_REQUIRE(f.headless.drawn("The amount is more than your savings."));
-  EOS_REQUIRE(!f.headless.click("Withdraw"));
-  // Esc gives the last good text again (not the one the field had at focus), and only that.
-  f.press(ImGuiKey_Escape);
-  EOS_REQUIRE(f.click("Amount##withdraw"));
-  f.type("3.55");
-  EOS_REQUIRE(f.headless.drawn("Amount##withdraw##bad"));
-  f.press(ImGuiKey_Escape);
-  EOS_REQUIRE(f.ui.withdraw.text() == "3.5" && f.ui.tab == fe::Tab::Balance);
-  EOS_REQUIRE(!f.headless.drawn("Amount##withdraw##bad"));
-
-  // Trade Cash over the limit.
-  EOS_REQUIRE(f.click("Amount##tradecash"));
-  f.type("999999");
-  EOS_REQUIRE(f.headless.drawn("The amount is more than your cash on hand."));
-  EOS_REQUIRE(!f.headless.click("Trade Cash"));
-
-  // Deposit of Max leaves no cash; the field is 0.0 and not red.
-  EOS_REQUIRE(f.click("Max##deposit"));
-  EOS_REQUIRE(f.click("Deposit"));
-  EOS_REQUIRE(q::bank(f.game(), 0).cash.ticks() == 0);
-  EOS_REQUIRE(!f.headless.drawn("Amount##deposit##bad"));
-  EOS_REQUIRE(!f.headless.click("Deposit"));
+  inEverySetting([](const Setting &setting) {
+    checkFigures(setting);
+    checkBank(setting);
+    checkTrade(setting);
+    checkPartners(setting);
+    checkFieldsReset(setting);
+    checkGiftLines(setting);
+  });
+  std::cout << "ui_balance passed\n";
   return 0;
 }

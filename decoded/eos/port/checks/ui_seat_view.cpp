@@ -1,20 +1,18 @@
 // What a client gets (P17 3.6) shows on screen as the whole state does (P17 T5): for 4 seeds with
 // Shuttles, every tab draws the same texts from the full state and from the seat's view, also
 // after the seat's own moves. The drawn triangles are compared, so every text counts.
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <iostream>
 #include <random>
 #include <set>
 #include <string>
-#include <vector>
 
 #include "../app/GameSession.hpp"
 #include "../frontend/UiState.hpp"
 #include "../frontend/host/Frame.hpp"
 #include "../frontend/imgui/Headless.hpp"
+#include "../frontend/skin/Skin.hpp"
 #include "../game/queries/Shuttles.hpp"
 #include "../net/SeatView.hpp"
 #include "RandomPlay.hpp"
@@ -56,7 +54,7 @@ struct Screen : eos::imgui::Headless {
     for (const ImDrawList *list : data->CmdLists) {
       vertices += static_cast<std::size_t>(list->VtxBuffer.Size);
       const auto *bytes = reinterpret_cast<const unsigned char *>(list->VtxBuffer.Data);
-      for (std::size_t i = 0; i < list->VtxBuffer.size_in_bytes(); ++i)
+      for (std::size_t i = 0; i < static_cast<std::size_t>(list->VtxBuffer.size_in_bytes()); ++i)
         picture = (picture ^ bytes[i]) * 0x100000001B3ULL;
     }
   }
@@ -124,11 +122,25 @@ struct Compare {
     for (const fe::Modal modal :
          {fe::Modal::News,
           fe::Modal::NewStation,
-          fe::Modal::LaunchProbe,
           fe::Modal::Encyclopedia,
+          fe::Modal::ConfirmQuarter,
           fe::Modal::Briefing}) {
       ui.modal = modal;
       one(a, b, ui);
+    }
+    // The dialogs of a station: its type and place, its cargo, its flight.
+    ui.tab = fe::Tab::Stations;
+    std::size_t own = 0;
+    for (std::size_t i = 0; i < stations.size() && own < 2; ++i) {
+      if (stations[i].owner != seat)
+        continue;
+      ++own;
+      ui.station = i;
+      for (const fe::Modal modal :
+           {fe::Modal::ChangeStation, fe::Modal::StationType, fe::Modal::Flight}) {
+        ui.modal = modal;
+        one(a, b, ui);
+      }
     }
   }
 };
@@ -136,6 +148,7 @@ struct Compare {
 } // namespace
 
 int main() {
+  eos::skin::setStill(true); // lamps and streams move with the time
   Compare compare;
   std::size_t otherLoads = 0, otherGifts = 0, blankGifts = 0;
   for (unsigned seed = 0; seed < kSeeds; ++seed) {

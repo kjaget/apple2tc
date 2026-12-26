@@ -1,5 +1,6 @@
 #include "UiState.hpp"
 
+#include <algorithm>
 #include <random>
 #include <utility>
 
@@ -19,12 +20,11 @@ void enterGameplay(UiState &ui, const game::Game &game, Modal modal) {
   ui.modal = modal;
   ui.player = humans.empty() ? 0 : humans.front();
   ui.station = 0;
-  ui.cell = 0;
+  ui.cell = UiState::kNoCell;
   ui.module.reset();
   ui.tradeModule.reset();
   ui.tradeTechnology = 0;
   ui.loadModule.reset();
-  ui.deliverModule.reset();
   ui.partner = 0;
   resetMoneyEntries(ui);
 }
@@ -195,8 +195,7 @@ void afterTurnStart(
   ui.station = station;
   ui.useMenuCell.reset();
   ui.stationsBeforeLaunch.reset();
-  if (ui.cell >= 144)
-    ui.cell = 0;
+  ui.cell = std::min(ui.cell, UiState::kNoCell);
   if (ui.flight >= after.state().vehicles.size())
     ui.flight = 0;
   if (ui.partner >= 4)
@@ -304,11 +303,17 @@ void saveDialogDone(UiState &ui, SaveDialog result) {
     ui.status = "Quit cancelled: the game was not saved";
 }
 
-void openFilePrompt(UiState &ui, bool saving, std::string folder, std::vector<std::string> files) {
+void openFilePrompt(
+    UiState &ui,
+    bool saving,
+    std::string folder,
+    std::vector<std::string> files,
+    std::vector<SavedGame> games) {
   auto &prompt = ui.filePrompt;
   prompt.saving = saving;
   prompt.folder = std::move(folder);
   prompt.files = std::move(files);
+  prompt.games = std::move(games);
   if (prompt.name.empty() && saving)
     prompt.name = "game.eos";
   prompt.error.clear();

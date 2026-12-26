@@ -11,6 +11,7 @@
 #include "../game/Game.hpp"
 #include "../game/GameConstants.hpp"
 #include "../game/construction/Construction.hpp"
+#include "../game/queries/Modules.hpp"
 #include "../game/queries/TopBar.hpp"
 #include "Intents.hpp"
 #include "MoneyEntry.hpp"
@@ -30,14 +31,16 @@ enum class Modal {
   Options,
   Briefing,
   NewStation,
-  LaunchProbe,
   News,
   Encyclopedia,
   ConfirmQuarter, // "End this quarter?": Yes ends the turn, Cancel keeps it
-  ConfirmQuit, // "Quit Earth Orbit Stations?": Save and Quit, Quit without saving, Cancel
+  ConfirmQuit, // "Quit the game?": Save and Quit, Quit without saving, Cancel
   FilePrompt, // the game's own save and load prompt, when the system has no file dialog
   Players, // a network game: who has ended the quarter
-  ConfirmLeave // "Leave the network game?": Leave, Cancel
+  ConfirmLeave, // "Leave the network game?": Leave, Cancel
+  ChangeStation, // another type or place for a station with nothing delivered
+  StationType, // what the modules of a station can make it
+  Flight // where a Cargoliner or an Explorer goes
 };
 
 // The New Game form is the game::SetupGame that Start sends (P11 3.6); an Off
@@ -73,11 +76,31 @@ public:
   PriceEntry() noexcept : MoneyEntry(Kind::kPrice) {}
 };
 
+// What a saved game is, for the list in the prompt.
+struct SavedGame {
+  struct Who {
+    std::string name;
+    game::PlayerColor colour{game::PlayerColor::kAmber};
+    bool computer{false};
+  };
+  bool readable{false};
+  bool network{false}; // of a network game
+  std::size_t mission{0};
+  std::string missionName;
+  std::string date; // of its quarter: "Spring 1997"
+  unsigned quarter{0};
+  unsigned limit{0}; // the quarters of the mission; 0: no end
+  bool ended{false}; // the mission has ended
+  std::vector<Who> players;
+  std::string written; // when, "26 Dec 2026, 14:05"
+};
+
 // Modal::FilePrompt. The host fills it (openFilePrompt) and does the file I/O.
 struct FilePromptState {
   bool saving{false};
   std::string folder;
   std::vector<std::string> files; // the saved games in the folder, by name
+  std::vector<SavedGame> games; // what each of them is; empty when the host does not say
   std::string name; // the field; kept for the next prompt
   std::string error; // why the last choice failed
   bool focus{false}; // put the keyboard in the field
@@ -93,7 +116,9 @@ struct UiState {
 
   // Selections.
   std::size_t station{0}; // an index into game.state().stations
-  std::size_t cell{0}; // 0-143
+  // The chosen module of the station, by the cell that it is anchored in (0-143), or none.
+  static constexpr std::size_t kNoCell = 144;
+  std::size_t cell{kNoCell};
   std::optional<std::size_t> module; // Station Builder: palette module or placed module's type
   game::construction::Rotation rotation{game::construction::Rotation::kZero};
   // The use a module is placed with (Station Builder "Place as"): one pick for the support
@@ -103,6 +128,19 @@ struct UiState {
   game::construction::UseState placeUse{game::construction::UseState::kCommerce};
   // The anchor cell the right-click use menu is open for.
   std::optional<std::size_t> useMenuCell;
+  std::optional<game::queries::ModuleGroup> moduleGroup; // the group the list of modules shows; all
+  UseScope useScope{UseScope::kModule}; // what the switch in the inspector changes
+  std::optional<std::size_t> stationListed; // the one the list has scrolled to
+  // The grid of the Stations page is hidden while nobody uses it (screens/StationGrid.cpp).
+  struct GridRest {
+    float mouseX{-1.0f}, mouseY{-1.0f}; // where the mouse was when it last moved
+    double used{0.0}; // when the grid was last used, s
+    float shown{1.0f}; // how much of it is to be seen, 0 to 1
+    int frame{-2}; // the last one that drew it
+    bool resting{false};
+    bool woken{false}; // the last click only brought it back
+  };
+  GridRest gridRest;
   std::size_t activity{0};
   // The Commerce and Research cross-highlight: a clicked activity marks the module types
   // that feed it, a clicked module type marks the activities it feeds. None when clear.
@@ -115,8 +153,8 @@ struct UiState {
   // Research's.
   std::optional<std::size_t> tradeModule; // Balance Sheet, Trade Module
   std::size_t tradeTechnology{0}; // Balance Sheet, Trade Technology
+  std::size_t tradeKind{0}; // what is given: cash, a module, a technology (TradeKind)
   std::optional<std::size_t> loadModule; // Shuttles, Load Module
-  std::optional<std::size_t> deliverModule; // station panel, Deliver
   std::size_t adKind{0};
   std::size_t newStationPlanet{2}; // Earth (D14)
   std::size_t newStationBody{0}; // Low Earth
@@ -125,21 +163,21 @@ struct UiState {
   std::optional<std::size_t> stationsBeforeLaunch;
   std::size_t probePlanet{0};
   std::size_t probeBody{0};
-  // The station panel's own selections: a Cargoliner destination and a Move target
-  // (P11 T15 step 4), so they never change the probe or new-station selection.
+  // The flight plan's own selection, so that it never changes that of the probes or of New Station.
   std::size_t cargoPlanet{0};
   std::size_t cargoBody{0};
-  std::size_t movePlanet{2}; // Earth, as newStationPlanet
-  std::size_t moveLocation{0}; // Low Earth, as newStationBody
-  // The Rename station popup of the station list: the station and the text being edited.
+  // The name dialog of the station list: the station and the text being edited.
   std::size_t renameStation{0};
   std::string renameText;
   bool renameFocus{false};
   std::size_t encyclopediaTopic{0};
   std::size_t encyclopediaEntry{0};
   std::string encyclopediaSearch; // ImGuiTextFilter text over a topic's entry names
+  std::size_t encyclopediaPlace{
+      0}; // of a world: the place shown, by its number in the list of them
   // The EOS News item shown (0-based); News opens at the first (op 69, news.md 4.1).
   std::size_t newsItem{0};
+  double quarterAsked{0.0}; // when Modal::ConfirmQuarter came up, s: the pages report from then on
 
   // Money fields: the four bank rows and Trade Cash.
   MoneyEntry deposit;
@@ -231,7 +269,12 @@ enum class SaveDialog { Saved, Failed, Cancelled };
 void saveDialogDone(UiState &ui, SaveDialog result);
 
 // Opens the FilePrompt modal, for a save or a load.
-void openFilePrompt(UiState &ui, bool saving, std::string folder, std::vector<std::string> files);
+void openFilePrompt(
+    UiState &ui,
+    bool saving,
+    std::string folder,
+    std::vector<std::string> files,
+    std::vector<SavedGame> games = {});
 
 // Cancel and Esc in the prompt; a pending Save and Quit is cancelled too.
 void cancelFilePrompt(UiState &ui);

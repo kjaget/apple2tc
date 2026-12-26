@@ -7,79 +7,59 @@
 #include <windows.h>
 #endif
 
-#include <cstddef>
 #include <cstdio>
+#include <iterator>
+#include <string>
 
 #include "../art/ModuleArt.hpp"
 #include "../art/StationArt.hpp"
-
-#ifndef _MSC_VER
-// module_art.png and station_art_25.png to _100.png, written by embed.cmake.
-extern const unsigned char kModuleArtPng[];
-extern const std::size_t kModuleArtPngSize;
-extern const unsigned char kStationArt25Png[];
-extern const std::size_t kStationArt25PngSize;
-extern const unsigned char kStationArt50Png[];
-extern const std::size_t kStationArt50PngSize;
-extern const unsigned char kStationArt75Png[];
-extern const std::size_t kStationArt75PngSize;
-extern const unsigned char kStationArt100Png[];
-extern const std::size_t kStationArt100PngSize;
-#endif
+#include "../skin/Skin.hpp"
 
 namespace eos::frontend::host {
 
+#ifndef _MSC_VER
+extern const Picture kPictures[]; // the last one has no path
+#endif
+
 namespace {
 
-enum class Art { Module, Station25, Station50, Station75, Station100 };
-
-struct Png {
-  const unsigned char *data;
-  std::size_t size;
-};
-
-// The embedded PNG file: an RCDATA resource with MSVC (art.rc, written by
-// CMakeLists.txt), else an array written by embed.cmake. {nullptr, 0} on failure.
-Png embeddedPng(Art art) {
+// {nullptr, nullptr, 0} when there is no such picture.
+Picture embedded(const std::string &path) {
 #ifdef _MSC_VER
-  const char *const names[] = {
-      "kModuleArtPng",
-      "kStationArt25Png",
-      "kStationArt50Png",
-      "kStationArt75Png",
-      "kStationArt100Png"};
-  const HRSRC resource =
-      FindResourceA(nullptr, names[static_cast<int>(art)], MAKEINTRESOURCEA(10)); // RT_RCDATA
+  std::string name = path; // as MAKE_C_IDENTIFIER of CMake has it
+  for (char &c : name) {
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')))
+      c = '_';
+  }
+  const HRSRC resource = FindResourceA(nullptr, name.c_str(), MAKEINTRESOURCEA(10)); // RT_RCDATA
   const HGLOBAL loaded = resource != nullptr ? LoadResource(nullptr, resource) : nullptr;
   const void *data = loaded != nullptr ? LockResource(loaded) : nullptr;
-  if (data == nullptr)
-    return {nullptr, 0};
-  return {static_cast<const unsigned char *>(data), SizeofResource(nullptr, resource)};
+  if (data != nullptr)
+    return {
+        path.c_str(), static_cast<const unsigned char *>(data), SizeofResource(nullptr, resource)};
 #else
-  switch (art) {
-  case Art::Module:
-    return {kModuleArtPng, kModuleArtPngSize};
-  case Art::Station25:
-    return {kStationArt25Png, kStationArt25PngSize};
-  case Art::Station50:
-    return {kStationArt50Png, kStationArt50PngSize};
-  case Art::Station75:
-    return {kStationArt75Png, kStationArt75PngSize};
-  case Art::Station100:
-    return {kStationArt100Png, kStationArt100PngSize};
+  for (const Picture *picture = kPictures; picture->path != nullptr; ++picture) {
+    if (path == picture->path)
+      return *picture;
   }
-  return {nullptr, 0};
 #endif
+  return {nullptr, nullptr, 0};
 }
 
+// How a picture is made smaller. The modules and stations have 8 px of border round each part of
+// their sheets, enough for two levels of half the size; the grain of the panels keeps its size.
+enum class Shrink { kSheet, kSmooth, kNone };
+
 // 0 on failure.
-ImTextureID loadTexture(const char *what, Art art) {
-  const Png file = embeddedPng(art);
-  SDL_Surface *png = SDL_LoadPNG_IO(SDL_IOFromConstMem(file.data, file.size), true);
+ImTextureID loadTexture(const std::string &path, Shrink shrink) {
+  const Picture file = embedded(path);
+  SDL_Surface *png = file.data != nullptr
+      ? SDL_LoadPNG_IO(SDL_IOFromConstMem(file.data, file.size), true)
+      : nullptr;
   SDL_Surface *image = png != nullptr ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : nullptr;
   SDL_DestroySurface(png);
   if (image == nullptr) {
-    std::fprintf(stderr, "%s pictures are off: %s\n", what, SDL_GetError());
+    std::fprintf(stderr, "no picture %s: %s\n", path.c_str(), SDL_GetError());
     return 0;
   }
   GLuint texture = 0;
@@ -92,35 +72,94 @@ ImTextureID loadTexture(const char *what, Art art) {
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
   SDL_DestroySurface(image);
   if (error != GL_NO_ERROR) {
-    std::fprintf(stderr, "%s pictures are off: OpenGL error 0x%x\n", what, error);
+    std::fprintf(stderr, "no picture %s: OpenGL error 0x%x\n", path.c_str(), error);
     glDeleteTextures(1, &texture);
     return 0;
   }
-  // Half-size images for small cells. The pictures have 8 px of border, enough for two levels.
   using GenerateMipmap = void(APIENTRY *)(GLenum);
   const auto generate = reinterpret_cast<GenerateMipmap>(SDL_GL_GetProcAddress("glGenerateMipmap"));
-  if (generate != nullptr) {
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 2);
+  GLint smaller = GL_LINEAR;
+  if (generate != nullptr && shrink != Shrink::kNone) {
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, shrink == Shrink::kSheet ? 2 : 3);
     generate(GL_TEXTURE_2D);
+    smaller = shrink == Shrink::kSheet ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR;
   }
-  glTexParameteri(
-      GL_TEXTURE_2D,
-      GL_TEXTURE_MIN_FILTER,
-      generate != nullptr ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, smaller);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   return static_cast<ImTextureID>(texture);
 }
 
+ImTextureID load(const std::string &name, Shrink shrink = Shrink::kSmooth) {
+  return loadTexture("skin/data/" + name + ".png", shrink);
+}
+
+ImTextureID loadPlace(skin::Place place) {
+  constexpr const char *kPlaces[] = {
+      "title",
+      "low-earth",
+      "moon",
+      "mars",
+      "jupiter",
+      "saturn",
+      "lagrange",
+      "space",
+      "ascent",
+      "desert",
+      "cape",
+      "pad",
+      "mercury",
+      "venus",
+      "uranus",
+      "neptune",
+      "pluto"};
+  static_assert(std::size(kPlaces) == static_cast<std::size_t>(skin::Place::kCount));
+  return load(std::string("places/") + kPlaces[static_cast<std::size_t>(place)]);
+}
+
+void loadLooks() {
+  auto &t = skin::textures();
+  constexpr const char *kLookFiles[] = {"flightdeck", "missioncontrol"};
+  static_assert(std::size(kLookFiles) == skin::kLooks);
+  for (std::size_t i = 0; i < skin::kLooks; ++i) {
+    const std::string name = kLookFiles[i];
+    t.pieces[i] = load(name);
+    t.grain[i] = load(name + "_grain", Shrink::kNone);
+    t.page[i] = load(name + "_page");
+  }
+  t.place = loadPlace;
+  t.name = load("name");
+  t.mark = load("mark");
+  t.icons = load("icons");
+  for (std::size_t i = 0; i < skin::kWorldCount; ++i) {
+    t.globes[i] = load(std::string("globes/") + skin::kWorlds[i].file);
+    t.worlds[i] = load(std::string("worlds/") + skin::kWorlds[i].file);
+  }
+  t.sun = load("sun");
+  t.moons = load("moons");
+  t.vehicles = {load("vehicles/orbiter"), load("vehicles/lifter")};
+  t.cargo = load("cargo");
+  t.stack = load("vehicles/stack");
+  t.tank = load("vehicles/tank");
+  t.probe = load("vehicles/probe");
+  t.relay = load("vehicles/relay");
+  t.glider = load("vehicles/glider");
+  for (std::size_t i = 0; i < t.flames.size(); ++i)
+    t.flames[i] = load("vehicles/flame" + std::to_string(i));
+  for (std::size_t i = 0; i < t.patches.size(); ++i)
+    t.patches[i] = load("patches/" + std::to_string(i));
+}
+
 } // namespace
 
 void loadArt() {
-  setModuleArtTexture(loadTexture("module", Art::Module));
-  setStationArtTexture(1, loadTexture("station", Art::Station25));
-  setStationArtTexture(2, loadTexture("station", Art::Station50));
-  setStationArtTexture(3, loadTexture("station", Art::Station75));
-  setStationArtTexture(4, loadTexture("station", Art::Station100));
+  setModuleArtTexture(loadTexture("art/module_art.png", Shrink::kSheet));
+  for (int quarter = 1; quarter <= 4; ++quarter)
+    setStationArtTexture(
+        quarter,
+        loadTexture("art/station_art_" + std::to_string(25 * quarter) + ".png", Shrink::kSheet));
+  loadLooks();
 }
 
 } // namespace eos::frontend::host

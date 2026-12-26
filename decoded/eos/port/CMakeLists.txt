@@ -94,11 +94,28 @@ add_library(eos-port-core STATIC
 
 target_include_directories(eos-port-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
+# Appends to the list `out` a source file with `file` as the C++ array `name`.
+set(EOS_EMBED ${CMAKE_CURRENT_SOURCE_DIR}/frontend/art/embed.cmake)
+function(eos_embed name file out)
+  set(cpp ${CMAKE_CURRENT_BINARY_DIR}/embedded/${name}.cpp)
+  add_custom_command(OUTPUT ${cpp}
+    COMMAND ${CMAKE_COMMAND} -DIN=${file} -DOUT=${cpp} -DNAME=${name} -P ${EOS_EMBED}
+    DEPENDS ${file} ${EOS_EMBED}
+    VERBATIM)
+  set(${out} ${${out}} ${cpp} PARENT_SCOPE)
+endfunction()
+
 file(GLOB EOS_FRONTEND_SOURCES CONFIGURE_DEPENDS
   frontend/*.cpp
   frontend/art/*.cpp
   frontend/imgui/*.cpp
-  frontend/screens/*.cpp)
+  frontend/screens/*.cpp
+  frontend/skin/*.cpp)
+# The fonts are here and not in the program: the checks measure the texts with them.
+set(EOS_FONT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/frontend/skin/data/fonts)
+eos_embed(kChakraPetchMedium ${EOS_FONT_DIR}/ChakraPetch-Medium.ttf EOS_FRONTEND_SOURCES)
+eos_embed(kChakraPetchSemiBold ${EOS_FONT_DIR}/ChakraPetch-SemiBold.ttf EOS_FRONTEND_SOURCES)
+eos_embed(kSegmentDisplay ${EOS_FONT_DIR}/DSEG14Classic-Bold.ttf EOS_FRONTEND_SOURCES)
 add_library(eos-frontend STATIC ${EOS_FRONTEND_SOURCES})
 target_link_libraries(eos-frontend PUBLIC eos-imgui eos-port-core)
 
@@ -149,49 +166,61 @@ if(EOS_BUILD_APP)
   target_link_libraries(eos-imgui-backends PUBLIC eos-imgui ${EOS_SDL3_TARGET}
     ${CMAKE_DL_LIBS})
 
-  # The module and station pictures, embedded in the program: as RCDATA resources
-  # with MSVC (the compiler is slow on arrays this large), else as C++ arrays.
-  set(EOS_ART_DIR ${CMAKE_CURRENT_SOURCE_DIR}/frontend/art)
-  set(EOS_ART_SOURCES)
-  set(EOS_ART_PNGS)
-  set(EOS_ART_RC "#pragma code_page(65001)\n")
-  foreach(art module_art:kModuleArtPng station_art_25:kStationArt25Png
-      station_art_50:kStationArt50Png station_art_75:kStationArt75Png
-      station_art_100:kStationArt100Png)
-    string(REPLACE ":" ";" art ${art})
-    list(GET art 0 file)
-    list(GET art 1 name)
-    if(MSVC)
-      string(APPEND EOS_ART_RC "${name} RCDATA \"${EOS_ART_DIR}/${file}.png\"\n")
-      list(APPEND EOS_ART_PNGS ${EOS_ART_DIR}/${file}.png)
-    else()
-      set(cpp ${CMAKE_CURRENT_BINARY_DIR}/${file}.cpp)
-      add_custom_command(OUTPUT ${cpp}
-        COMMAND ${CMAKE_COMMAND} -DIN=${EOS_ART_DIR}/${file}.png -DOUT=${cpp} -DNAME=${name}
-          -P ${EOS_ART_DIR}/embed.cmake
-        DEPENDS ${EOS_ART_DIR}/${file}.png ${EOS_ART_DIR}/embed.cmake
-        VERBATIM)
-      list(APPEND EOS_ART_SOURCES ${cpp})
-    endif()
-  endforeach()
+  # The pictures of frontend/art and frontend/skin/data, embedded in the program: as RCDATA
+  # resources with MSVC (the compiler is slow on arrays this large), else as C++ arrays with a
+  # table of them. frontend/host/ArtTexture.cpp finds each by its path below frontend/.
+  set(EOS_FRONTEND_DIR ${CMAKE_CURRENT_SOURCE_DIR}/frontend)
+  file(GLOB_RECURSE EOS_PICTURES CONFIGURE_DEPENDS RELATIVE ${EOS_FRONTEND_DIR}
+    ${EOS_FRONTEND_DIR}/art/*.png ${EOS_FRONTEND_DIR}/skin/data/*.png)
   if(MSVC)
-    set(rc ${CMAKE_CURRENT_BINARY_DIR}/art.rc)
-    file(CONFIGURE OUTPUT ${rc} CONTENT "${EOS_ART_RC}" @ONLY)
-    set_source_files_properties(${rc} PROPERTIES OBJECT_DEPENDS "${EOS_ART_PNGS}")
-    set(EOS_ART_SOURCES ${rc})
+    set(rc "#pragma code_page(65001)\n")
+    foreach(picture ${EOS_PICTURES})
+      string(MAKE_C_IDENTIFIER ${picture} name)
+      string(APPEND rc "${name} RCDATA \"${EOS_FRONTEND_DIR}/${picture}\"\n")
+    endforeach()
+    set(EOS_PICTURE_SOURCES ${CMAKE_CURRENT_BINARY_DIR}/pictures.rc)
+    file(CONFIGURE OUTPUT ${EOS_PICTURE_SOURCES} CONTENT "${rc}" @ONLY)
+    list(TRANSFORM EOS_PICTURES PREPEND ${EOS_FRONTEND_DIR}/ OUTPUT_VARIABLE files)
+    set_source_files_properties(${EOS_PICTURE_SOURCES} PROPERTIES OBJECT_DEPENDS "${files}")
+  else()
+    set(EOS_PICTURE_SOURCES ${CMAKE_CURRENT_BINARY_DIR}/pictures.cpp)
+    set(arrays "")
+    set(table "")
+    foreach(picture ${EOS_PICTURES})
+      string(MAKE_C_IDENTIFIER ${picture} name)
+      eos_embed(${name} ${EOS_FRONTEND_DIR}/${picture} EOS_PICTURE_SOURCES)
+      string(APPEND arrays "extern const unsigned char ${name}[];\n")
+      string(APPEND arrays "extern const std::size_t ${name}Size;\n")
+      string(APPEND table "    {\"${picture}\", ${name}, ${name}Size},\n")
+    endforeach()
+    file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/pictures.cpp @ONLY CONTENT
+      "#include \"frontend/host/ArtTexture.hpp\"\n${arrays}namespace eos::frontend::host {
+extern const Picture kPictures[] = {\n${table}    {nullptr, nullptr, 0}};\n}\n")
   endif()
 
   add_executable(eos-modern
-    ${EOS_ART_SOURCES}
+    ${EOS_PICTURE_SOURCES}
     frontend/host/ArtTexture.cpp
     frontend/host/Main.cpp
     frontend/host/FileDialogs.cpp
     frontend/host/GlDevice.cpp
-    frontend/host/NetPlay.cpp)
+    frontend/host/NetPlay.cpp
+    frontend/host/SavedGames.cpp
+    frontend/host/Settings.cpp)
   target_link_libraries(eos-modern PRIVATE eos-frontend eos-imgui-backends eos-port-core
     eos-net eos-net-socket ${EOS_SDL3_TARGET} OpenGL::GL)
   # A window program on Windows (no console); no effect elsewhere.
   set_target_properties(eos-modern PROPERTIES WIN32_EXECUTABLE TRUE)
+
+  # Pictures of the pages without a window, in both looks: eos-shot FOLDER [PAGE...].
+  add_executable(eos-shot EXCLUDE_FROM_ALL
+    ${EOS_PICTURE_SOURCES}
+    frontend/host/ArtTexture.cpp
+    frontend/host/GlDevice.cpp
+    frontend/host/Shot.cpp)
+  target_link_libraries(eos-shot PRIVATE eos-demo eos-frontend eos-imgui-backends eos-port-core
+    ${EOS_SDL3_TARGET} OpenGL::GL)
+  add_dependencies(eos-shot eos-modern) # which writes the sources of the pictures
 endif()
 
 add_subdirectory(checks)

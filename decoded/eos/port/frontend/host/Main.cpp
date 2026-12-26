@@ -11,21 +11,24 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
 #include <system_error>
-#include <vector>
+#include <utility>
+#include <variant>
 
 #include "../../app/GameSession.hpp"
 #include "../UiState.hpp"
+#include "../skin/Skin.hpp"
 #include "ArtTexture.hpp"
 #include "FileDialogs.hpp"
 #include "Frame.hpp"
 #include "GlDevice.hpp"
 #include "NetPlay.hpp"
+#include "SavedGames.hpp"
+#include "Settings.hpp"
 #include "backends/imgui_impl_opengl3.h"
 #include "backends/imgui_impl_sdl3.h"
 #include "imgui.h"
@@ -106,13 +109,8 @@ void promptForFile(fe::UiState &ui, bool saving) {
   char *dir = SDL_GetPrefPath("EOS", "eos-modern");
   const fs::path folder = dir != nullptr ? fs::u8path(dir) : fs::current_path(error);
   SDL_free(dir);
-  std::vector<std::string> files;
-  for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
-    if (it->path().extension() == ".eos")
-      files.push_back(it->path().filename().u8string());
-  }
-  std::sort(files.begin(), files.end());
-  fe::openFilePrompt(ui, saving, folder.u8string(), std::move(files));
+  auto saves = eos::frontend::host::savedGames(folder.u8string());
+  fe::openFilePrompt(ui, saving, folder.u8string(), std::move(saves.files), std::move(saves.games));
 }
 
 // Saves or loads the file chosen in the prompt. A failure keeps the prompt open and says why.
@@ -212,6 +210,21 @@ bool enableVsync() {
   return false;
 }
 
+// Most of the screen, in the 16 to 9 the pages are drawn for.
+SDL_Window *createWindow() {
+  float part = 0.0f; // of 1920 x 1080
+  SDL_Rect desk{};
+  if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &desk))
+    part = 0.88f *
+        std::min(static_cast<float>(desk.w) / 1920.0f, static_cast<float>(desk.h) / 1080.0f);
+  part = std::clamp(part, 1280.0f / 1920.0f, 2.0f);
+  return SDL_CreateWindow(
+      eos::skin::kName.text,
+      static_cast<int>(1920.0f * part),
+      static_cast<int>(1080.0f * part),
+      SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+}
+
 } // namespace
 
 int main(int, char **) {
@@ -225,11 +238,7 @@ int main(int, char **) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
-  SDL_Window *window = SDL_CreateWindow(
-      "Earth Orbit Stations",
-      1280,
-      720,
-      SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+  SDL_Window *window = createWindow();
   if (window == nullptr) {
     std::fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
     SDL_Quit();
@@ -268,16 +277,19 @@ int main(int, char **) {
   ImGuiIO &io = ImGui::GetIO();
   io.IniFilename = nullptr;
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-  ImGui::StyleColorsDark();
   ImGui_ImplSDL3_InitForOpenGL(window, gl);
   ImGui_ImplOpenGL3_Init("#version 330 core");
   eos::frontend::host::loadArt();
+  eos::skin::loadFonts();
+  const std::string folder = prefFolder();
+  eos::frontend::host::Settings settings(folder.empty() ? folder : folder + "settings.cfg");
+  eos::skin::applyStyle();
 
   eos::app::GameSession session;
   fe::UiState ui;
   eos::frontend::host::FileDialogs dialogs;
   eos::frontend::host::NetPlayOptions netOptions;
-  netOptions.folder = prefFolder();
+  netOptions.folder = folder;
   NetPlay net(netOptions);
 
   // A fault inside the armed render-and-swap region lands here (GlDevice.hpp).
@@ -334,10 +346,12 @@ int main(int, char **) {
 
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
+    eos::skin::beginFrame();
     ImGui::NewFrame();
     fe::Intents out;
     eos::frontend::host::drawFrame(net.playing() ? net.game() : session.game(), ui, out);
     ImGui::Render();
+    settings.keep();
 
     int width = 0;
     int height = 0;

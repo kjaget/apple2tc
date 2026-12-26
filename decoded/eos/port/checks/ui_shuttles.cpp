@@ -1,196 +1,184 @@
-// The Shuttles tab sends OpenShuttles once per player and quarter, however it comes up
-// (P12 T23; activities.md R7).
+// The Shuttles page: it sends OpenShuttles once per player and quarter, however it comes up (P12
+// T23; activities.md R7); loading a module on a flight (P11 T13), and what waits to be placed.
+#include <algorithm>
 #include <cstddef>
+#include <iostream>
+#include <optional>
 #include <string>
 #include <variant>
-#include <vector>
 
-#include "../app/GameSession.hpp"
-#include "../frontend/Intents.hpp"
-#include "../frontend/UiState.hpp"
-#include "../frontend/imgui/Headless.hpp"
-#include "../frontend/screens/BalanceSheet.hpp"
-#include "../frontend/screens/Shuttles.hpp"
-#include "../frontend/screens/TopBar.hpp"
+#include "../game/queries/Finance.hpp"
 #include "../game/queries/Shuttles.hpp"
-#include "Require.hpp"
-#include "imgui.h"
+#include "UiFixture.hpp"
 
 namespace {
 
-namespace fe = eos::frontend;
-namespace q = eos::game::queries;
+using namespace eos::checks;
 
-struct Fixture {
-  eos::app::GameSession session;
-  fe::UiState ui;
-  eos::imgui::Headless headless;
-  std::size_t sent = 0; // OpenShuttles intents
-  std::size_t accepted = 0;
-
-  // Mission 0 with the Shuttles rule on, slots 1 and 3 Human, slot 2 Computer.
-  explicit Fixture(bool rebalanced = false) {
-    fe::openNewGame(ui);
-    // The original's rule: the first look makes flights.
+// Mission 0 with the Shuttles rule on, slots 1 and 3 Human, slot 2 Computer. In the original's
+// rules the first look makes the flights.
+void startWithShuttles(UiFixture &f, bool rebalanced) {
+  f.start([&](fe::UiState &ui) {
     ui.setup.rebalanced = rebalanced;
-    ui.setup.seed = 0;
-    fe::setMission(ui, 0);
     ui.setup.shuttles = true;
-    fe::setSlotType(ui.setup, 1, eos::game::PlayerKind::kComputer);
     fe::setSlotType(ui.setup, 2, eos::game::PlayerKind::kHuman);
-    fe::Intents start;
-    start.list.push_back(fe::setupGameOf(ui.setup));
-    apply(start);
-    EOS_REQUIRE(ui.screen == fe::Screen::Gameplay && ui.modal == fe::Modal::Briefing);
-    EOS_REQUIRE(fe::closeTopModal(ui, game()));
-    EOS_REQUIRE(fe::closeTopModal(ui, game()));
-    frames(2);
-  }
+  });
+  EOS_REQUIRE(f.game().ruleFlags().shuttles);
+}
 
-  const eos::game::Game &game() const {
-    return session.game();
-  }
+std::size_t flightCount(const UiFixture &f) {
+  return f.game().state().vehicles.size();
+}
 
-  std::size_t flightCount() const {
-    return game().state().vehicles.size();
+// `sends` OpenShuttles commands up to now, all accepted.
+bool opened(const UiFixture &f, std::size_t sends) {
+  std::size_t sent = 0, accepted = 0;
+  for (const auto &one : f.sent) {
+    const auto *command = std::get_if<eos::game::Command>(&one.intent);
+    if (command == nullptr || !std::holds_alternative<eos::game::OpenShuttles>(*command))
+      continue;
+    ++sent;
+    accepted += one.accepted ? 1 : 0;
   }
+  return sent == sends && accepted == sends;
+}
 
-  void apply(const fe::Intents &intents) {
-    if (intents.list.empty())
-      return;
-    const auto outcomes = session.apply(intents);
-    for (std::size_t i = 0; i < intents.list.size(); ++i) {
-      const auto *command = std::get_if<eos::game::Command>(&intents.list[i]);
-      if (command != nullptr && std::holds_alternative<eos::game::OpenShuttles>(*command)) {
-        ++sent;
-        accepted += outcomes[i].accepted ? 1 : 0;
-      }
-    }
-    fe::afterOutcomes(ui, outcomes, session.game());
-  }
+// The tab by click: once; redrawing, leaving and reopening send nothing more.
+void checkOpenedOnce(const Setting &setting) {
+  UiFixture f(setting);
+  startWithShuttles(f, false);
+  EOS_REQUIRE(flightCount(f) == 0 && opened(f, 0));
+  EOS_REQUIRE(f.click("Shuttles") && f.ui.tab == fe::Tab::Shuttles);
+  f.frames(20);
+  EOS_REQUIRE(opened(f, 1) && flightCount(f) == 8);
+  EOS_REQUIRE(f.click("Probes") && f.click("Shuttles"));
+  f.frames(20);
+  EOS_REQUIRE(opened(f, 1) && flightCount(f) == 8);
 
-  void frames(int count) {
-    for (int i = 0; i < count; ++i) {
-      fe::Intents out;
-      headless.frame([&] {
-        fe::drawTopBar(game(), ui, out);
-        if (ui.tab == fe::Tab::Shuttles)
-          fe::drawShuttles(game(), ui, out);
-        if (ui.tab == fe::Tab::Balance)
-          fe::drawBalanceSheet(game(), ui, out);
-      });
-      apply(out);
-    }
-  }
+  // Another human player with the tab left open.
+  f.ui.player = 2;
+  f.frames(20);
+  EOS_REQUIRE(opened(f, 2) && flightCount(f) > 8);
+  std::size_t count = flightCount(f);
+  f.ui.player = 0;
+  f.frames(20);
+  EOS_REQUIRE(opened(f, 2) && flightCount(f) == count);
 
-  // A click needs three frames before the widget reports pressed (T1).
-  void click(const std::string &label) {
-    EOS_REQUIRE(headless.click(label));
-    frames(20);
-  }
+  // Left open over Next Quarter: nothing under the news, once after they are closed.
+  EOS_REQUIRE(f.click("Next Quarter") && f.click("Yes"));
+  EOS_REQUIRE(f.ui.modal == fe::Modal::News && f.ui.tab == fe::Tab::Shuttles);
+  count = flightCount(f); // the quarter end removes the flights that left
+  f.frames(20);
+  EOS_REQUIRE(opened(f, 2) && flightCount(f) == count);
+  EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
+  f.frames(20);
+  EOS_REQUIRE(opened(f, 3) && flightCount(f) > count);
+}
 
-  void key(ImGuiKey key) {
-    ImGui::GetIO().AddKeyEvent(key, true);
-    frames(1);
-    ImGui::GetIO().AddKeyEvent(key, false);
-    frames(20);
-  }
+// Rebalanced: the flights are there since the quarter began, and a look only marks itself.
+void checkRebalanced(const Setting &setting) {
+  UiFixture f(setting);
+  startWithShuttles(f, true);
+  EOS_REQUIRE(flightCount(f) == 8 && opened(f, 0));
+  auto before = f.game().state();
+  EOS_REQUIRE(f.click("Shuttles"));
+  f.frames(20);
+  EOS_REQUIRE(opened(f, 1) && flightCount(f) == 8);
+  before.players[0].type = eos::model::PlayerType::kHumanOpenedShuttles;
+  const auto expected = eos::state::save(before);
+  const auto saved = f.session.save();
+  EOS_REQUIRE(static_cast<bool>(expected) && static_cast<bool>(saved));
+  EOS_REQUIRE(saved.blob == expected.blob);
+}
 
-  // One more accepted command and new flights since `count`.
-  void openedOnce(std::size_t sends, std::size_t &count) {
-    EOS_REQUIRE(sent == sends && accepted == sends);
-    EOS_REQUIRE(flightCount() > count);
-    count = flightCount();
-  }
+// The module chosen on the Stations page stays chosen while Balance and Shuttles are drawn.
+void checkModuleStays(const Setting &setting) {
+  UiFixture f(setting);
+  startWithShuttles(f, false);
+  f.ui.module = 0;
+  EOS_REQUIRE(f.click("Balance") && f.ui.tab == fe::Tab::Balance && f.ui.module == 0);
+  EOS_REQUIRE(f.click("Shuttles") && f.ui.tab == fe::Tab::Shuttles && f.ui.module == 0);
+}
 
-  void nothingNew(std::size_t sends, std::size_t count) {
-    EOS_REQUIRE(sent == sends && accepted == sends);
-    EOS_REQUIRE(flightCount() == count);
-  }
-};
+// The tab by F7, and after loading a save.
+void checkKeyAndLoad(const Setting &setting) {
+  UiFixture f(setting);
+  startWithShuttles(f, false);
+  const auto toShuttles = [&] {
+    f.key(ImGuiKey_F7);
+    f.frames(20);
+    return f.ui.tab == fe::Tab::Shuttles;
+  };
+  std::size_t count = flightCount(f);
+  const auto unopened = f.session.save();
+  EOS_REQUIRE(static_cast<bool>(unopened));
+  EOS_REQUIRE(toShuttles() && opened(f, 1) && flightCount(f) > count);
+  count = flightCount(f);
+  f.key(ImGuiKey_F5);
+  EOS_REQUIRE(
+      f.ui.tab == fe::Tab::Probes && toShuttles() && opened(f, 1) && flightCount(f) == count);
+
+  const auto now = f.session.save();
+  EOS_REQUIRE(static_cast<bool>(now));
+  f.load(now.blob);
+  EOS_REQUIRE(toShuttles() && opened(f, 1) && flightCount(f) == count);
+  f.load(unopened.blob);
+  count = flightCount(f);
+  EOS_REQUIRE(toShuttles() && opened(f, 2) && flightCount(f) > count);
+}
+
+// A module goes on a flight, by the key or by a press on the free place, for its price.
+void checkLoad(const Setting &setting) {
+  UiFixture f(setting);
+  startWithShuttles(f, true);
+  EOS_REQUIRE(f.click("Shuttles"));
+  const auto flights = q::flights(f.game(), 0);
+  EOS_REQUIRE(!flights.empty() && f.drawn("FLIGHTS (" + std::to_string(flights.size()) + ")"));
+  const auto free = std::find_if(flights.begin(), flights.end(), [](const auto &flight) {
+    return flight.index != 0 && flight.loadable && flight.freeTons >= 2;
+  });
+  EOS_REQUIRE(free != flights.end());
+  const auto at = static_cast<std::size_t>(free - flights.begin());
+  EOS_REQUIRE(f.click(
+      free->vehicleName + " " + std::to_string(free->flight) + "##flight" + std::to_string(at)));
+  EOS_REQUIRE(
+      f.ui.flight == at && f.drawn("Load Module") &&
+      !f.enabled("Load Module")); // no module is chosen
+  const auto own = [&] { return q::flights(f.game(), 0)[at].ownCargo; };
+  const auto cash = q::bank(f.game(), 0).cash.ticks();
+  EOS_REQUIRE(
+      own() == 0 && f.click("Station Power##send") &&
+      f.ui.loadModule == std::optional<std::size_t>(2));
+  EOS_REQUIRE(f.click("Load Module") && own() == 1);
+  const auto price = cash - q::bank(f.game(), 0).cash.ticks();
+  EOS_REQUIRE(price != 0);
+  EOS_REQUIRE(
+      f.click("Load here##bay") && own() == 2 &&
+      q::bank(f.game(), 0).cash.ticks() + 2 * price == cash);
+  // Until it is full.
+  while (q::flights(f.game(), 0)[at].freeTons != 0)
+    EOS_REQUIRE(f.click("Load Module"));
+  EOS_REQUIRE(
+      !f.enabled("Load Module") && !f.enabled("Load here##bay") && f.drawn("This flight is full."));
+
+  // What has arrived waits to be placed on the Stations page.
+  EOS_REQUIRE(!f.drawn("Solar Collector##ready"));
+  f.edit([](auto &state) { state.players[0].ready_stock[9] = 2; });
+  EOS_REQUIRE(f.drawn("Place these this quarter, or they are lost."));
+  EOS_REQUIRE(f.click("Solar Collector##ready"));
+  EOS_REQUIRE(f.ui.tab == fe::Tab::Stations && f.ui.module == std::optional<std::size_t>(9));
+}
 
 } // namespace
 
 int main() {
-  // The tab by click: once; redrawing, leaving and reopening send nothing more.
-  {
-    Fixture f;
-    std::size_t count = f.flightCount();
-    EOS_REQUIRE(count == 0 && f.sent == 0);
-    f.click("Shuttles");
-    f.openedOnce(1, count);
-    EOS_REQUIRE(count == 8);
-    f.click("Probes");
-    f.click("Shuttles");
-    f.nothingNew(1, count);
-
-    // Another human player with the tab left open.
-    f.ui.player = 2;
-    f.frames(20);
-    f.openedOnce(2, count);
-    f.ui.player = 0;
-    f.frames(20);
-    f.nothingNew(2, count);
-
-    // Left open over Next Quarter: nothing under the News modal, once after it closes.
-    f.click("Next Quarter");
-    f.click("Yes");
-    EOS_REQUIRE(f.ui.modal == fe::Modal::News && f.ui.tab == fe::Tab::Shuttles);
-    count = f.flightCount(); // the quarter end removes the flights that left
-    f.nothingNew(2, count);
-    EOS_REQUIRE(fe::closeTopModal(f.ui, f.game()));
-    f.frames(20);
-    f.openedOnce(3, count);
-  }
-
-  // Rebalanced: the flights are there since the quarter began, and a look only marks itself.
-  {
-    Fixture f(true);
-    const std::size_t count = f.flightCount();
-    EOS_REQUIRE(count == 8 && f.sent == 0);
-    auto before = f.game().state();
-    f.click("Shuttles");
-    f.nothingNew(1, count);
-    before.players[0].type = eos::model::PlayerType::kHumanOpenedShuttles;
-    const auto expected = eos::state::save(before);
-    const auto saved = f.session.save();
-    EOS_REQUIRE(static_cast<bool>(expected) && static_cast<bool>(saved));
-    EOS_REQUIRE(saved.blob == expected.blob);
-  }
-
-  // The Station Builder's module stays chosen while Balance and Shuttles are drawn.
-  {
-    Fixture f;
-    f.ui.module = 0;
-    f.click("Balance");
-    EOS_REQUIRE(f.ui.tab == fe::Tab::Balance && f.ui.module == 0);
-    f.click("Shuttles");
-    EOS_REQUIRE(f.ui.tab == fe::Tab::Shuttles && f.ui.module == 0);
-  }
-
-  // The tab by F7, and after loading a save.
-  {
-    Fixture f;
-    std::size_t count = f.flightCount();
-    const auto unopened = f.session.save();
-    EOS_REQUIRE(static_cast<bool>(unopened));
-    f.key(ImGuiKey_F7);
-    EOS_REQUIRE(f.ui.tab == fe::Tab::Shuttles);
-    f.openedOnce(1, count);
-    f.key(ImGuiKey_F5);
-    f.key(ImGuiKey_F7);
-    f.nothingNew(1, count);
-
-    const auto opened = f.session.save();
-    EOS_REQUIRE(static_cast<bool>(opened));
-    fe::afterOutcome(f.ui, f.session.load(opened.blob), f.session.game());
-    f.key(ImGuiKey_F7);
-    f.nothingNew(1, count);
-
-    fe::afterOutcome(f.ui, f.session.load(unopened.blob), f.session.game());
-    count = f.flightCount();
-    f.key(ImGuiKey_F7);
-    f.openedOnce(2, count);
-  }
+  inEverySetting([](const Setting &setting) {
+    checkOpenedOnce(setting);
+    checkRebalanced(setting);
+    checkModuleStays(setting);
+    checkKeyAndLoad(setting);
+    checkLoad(setting);
+  });
+  std::cout << "ui_shuttles passed\n";
   return 0;
 }

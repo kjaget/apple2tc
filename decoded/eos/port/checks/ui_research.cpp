@@ -1,27 +1,21 @@
-// Checks the Research screen (P11 T12, 3.6 "F4 Research"), headless.
+// The Research page (P11 T12): the labs with their goals and finds, the sixteen technologies, and
+// what is told of the chosen one.
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
+#include <iostream>
 #include <string>
 #include <vector>
 
-#include "../app/GameSession.hpp"
-#include "../frontend/Intents.hpp"
-#include "../frontend/UiState.hpp"
-#include "../frontend/imgui/Headless.hpp"
-#include "../frontend/screens/Research.hpp"
-#include "../frontend/screens/ActivityFocus.hpp"
+#include "../frontend/Format.hpp"
 #include "../game/queries/Activities.hpp"
-#include "../game/queries/Modules.hpp"
 #include "../game/queries/Research.hpp"
-#include "Require.hpp"
+#include "../game/queries/Texts.hpp"
+#include "UiFixture.hpp"
 
 namespace {
 
-namespace fe = eos::frontend;
-namespace q = eos::game::queries;
+using namespace eos::checks;
 
 // The ten commerce types at the start of a game (q_stations.cpp).
 const std::vector<std::string> kStartNames = {
@@ -37,364 +31,198 @@ const std::vector<std::string> kStartNames = {
     "Building Platform",
 };
 
-struct Fixture {
-  eos::app::GameSession session;
-  fe::UiState ui;
-  eos::imgui::Headless headless;
+void startOnPage(UiFixture &f) {
+  f.start();
+  EOS_REQUIRE(f.click("Research") && f.ui.tab == fe::Tab::Research);
+}
 
-  // A game from SetupGame: mission 0, slot 1 Human, slot 2 Computer, rule flags off.
-  explicit Fixture(int height) : headless(1280, height) {
-    fe::openNewGame(ui);
-    ui.setup.seed = 0;
-    fe::setMission(ui, 0);
-    fe::setSlotType(ui.setup, 1, eos::game::PlayerKind::kComputer);
-    fe::Intents start;
-    start.list.push_back(fe::setupGameOf(ui.setup));
-    apply(start);
-    EOS_REQUIRE(ui.screen == fe::Screen::Gameplay && ui.modal == fe::Modal::Briefing);
-    EOS_REQUIRE(fe::closeTopModal(ui, game()));
-    EOS_REQUIRE(fe::closeTopModal(ui, game()));
-    ui.tab = fe::Tab::Research;
-    frames(2);
+q::ResearchRow rowOf(const UiFixture &f, std::size_t id) {
+  for (const auto &row : q::researchRows(f.game(), 0)) {
+    if (row.id == id)
+      return row;
   }
+  EOS_REQUIRE(false);
+  return {};
+}
 
-  const eos::game::Game &game() const {
-    return session.game();
-  }
+// A row for each type that is open, and the goal of each.
+void checkLabs(const Setting &setting) {
+  UiFixture f(setting);
+  startOnPage(f);
+  EOS_REQUIRE(q::researchRows(f.game(), 0).size() == 10);
+  // The heading is the sum of the modules in research.
+  EOS_REQUIRE(f.drawn("MODULES IN RESEARCH: 0") && f.drawn("NO LAB IS AT WORK"));
+  for (const auto &name : kStartNames)
+    EOS_REQUIRE(f.drawn(name));
+  EOS_REQUIRE(!f.enabled("Energy Platform"));
 
-  void apply(const fe::Intents &intents) {
-    if (intents.list.empty())
-      return;
-    fe::afterOutcomes(ui, session.apply(intents), session.game());
-  }
+  EOS_REQUIRE(rowOf(f, 9).goal == 1 && f.click("Breakthroughs##goal9-1") && rowOf(f, 9).goal == 2);
+  EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None); // the key is not the card under it
+  EOS_REQUIRE(f.click("Enhancements##goal9-0") && rowOf(f, 9).goal == 1);
+  f.sent.clear(); // a press on the goal that is chosen sends nothing
+  EOS_REQUIRE(f.click("Enhancements##goal9-0") && rowOf(f, 9).goal == 1 && f.sent.empty());
 
-  // One frame of the Research screen; its intents are applied.
-  void frame() {
-    fe::Intents out;
-    headless.frame([&] { fe::drawResearch(game(), ui, out); });
-    apply(out);
-  }
-
-  void frames(int count) {
-    for (int i = 0; i < count; ++i)
-      frame();
-  }
-
-  // A click needs three frames before the widget reports pressed (T1).
-  bool click(const std::string &label) {
-    if (!headless.click(label))
-      return false;
-    frames(4);
-    return true;
-  }
-
-  // A press on empty space of the window: no widget is under (x, y).
-  void clickEmpty(float x, float y) {
-    ImGuiIO &io = ImGui::GetIO();
-    io.AddMousePosEvent(x, y);
-    frames(3);
-    io.AddMouseButtonEvent(0, true);
-    frame();
-    io.AddMouseButtonEvent(0, false);
-    frames(2);
-  }
-
-  // Changes the state and reloads it, as ui_commerce.cpp does.
-  template <typename Change>
-  void edit(Change change) {
-    eos::state::GameState state;
-    EOS_REQUIRE(static_cast<bool>(eos::state::load(state, session.save().blob)));
-    change(state);
-    const auto saved = eos::state::save(state);
-    EOS_REQUIRE(static_cast<bool>(saved));
-    EOS_REQUIRE(session.load(saved.blob).accepted);
-    frames(2);
-  }
-};
-
-// Player 0's Energy number at 50 opens the Energy Platform (10), as in ui_commerce.cpp.
-void openEnergyPlatform(Fixture &f) {
+  // Player 0's Energy number at 50 opens the Energy Platform (10), as in ui_commerce.cpp.
   f.edit([](auto &state) { state.technologies[0].level_progress[0] = 50; });
+  EOS_REQUIRE(q::researchRows(f.game(), 0).size() == 11 && f.enabled("Energy Platform"));
+  for (const auto &name : kStartNames)
+    EOS_REQUIRE(f.drawn(name));
+
+  // After the mission there is nothing more to choose.
+  f.start(Demo::kWon);
+  EOS_REQUIRE(f.click("Research") && f.game().phase() == eos::game::Phase::kMissionEnd);
+  EOS_REQUIRE(
+      f.drawn("Breakthroughs##goal9-1") && !f.enabled("Breakthroughs##goal9-1") &&
+      !f.enabled("Enhancements##goal9-0"));
 }
 
-const q::ResearchRow *findRow(const std::vector<q::ResearchRow> &rows, const std::string &name) {
-  for (const auto &row : rows) {
-    if (row.name == name)
-      return &row;
-  }
-  return nullptr;
+// Last quarter's Enhancements and Breakthroughs, each with its own number (player record +$156+2m
+// and +$17E+2m), in the row of the module and in this order; the modules at work and their cost.
+void checkFinds(const Setting &setting) {
+  UiFixture f(setting);
+  startOnPage(f);
+  f.edit([](auto &state) {
+    state.players[0].enhancements[0] = 37;
+    state.players[0].breakthroughs[0] = 59;
+    state.players[0].research_count[0] = 4;
+    state.players[0].research_count[3] = 2;
+  });
+  const auto lab = rowOf(f, 9);
+  EOS_REQUIRE(lab.enhancements == 37 && lab.breakthroughs == 59 && lab.count == 4);
+  EOS_REQUIRE(f.drawn("MODULES IN RESEARCH: 6") && !f.drawn("NO LAB IS AT WORK"));
+  const auto items = f.items();
+  const auto card = std::find_if(items.begin(), items.end(), [](const auto &item) {
+    return item.label == "Solar Collector" && item.clickable;
+  });
+  EOS_REQUIRE(card != items.end());
+  // Where the text is in the row, or a place left of everything when it is not.
+  const auto within = [&](const std::string &value) {
+    for (const auto &item : items) {
+      if (item.label == value && item.lo.x >= card->lo.x && item.hi.x <= card->hi.x &&
+          item.lo.y >= card->lo.y && item.hi.y <= card->hi.y)
+        return item.lo.x;
+    }
+    std::cerr << "not in the row: " << value << '\n';
+    EOS_REQUIRE(false);
+    return 0.0f;
+  };
+  EOS_REQUIRE(within("37") < within("59") && within("x4") > within("59"));
+  EOS_REQUIRE(within(fe::money(lab.totalOp)) > within("59"));
 }
 
-// Passes every record on and counts those with one label.
-struct CountingRecorder : eos::imgui::Recorder {
-  eos::imgui::Recorder *next{};
-  std::string label;
-  int count{};
+// SPONSORED stands at the labs that a sponsor of the player pays for; another player's sponsor does
+// not count.
+void checkSponsors(const Setting &setting) {
+  UiFixture f(setting);
+  startOnPage(f);
+  const auto sponsored = [&](int player) {
+    f.edit([&](auto &state) {
+      state.players[0].research_count[0] = 1;
+      if (player >= 0)
+        state.technologies[0].sponsor = static_cast<std::uint8_t>(player);
+    });
+    return f.drawn("SPONSORED");
+  };
+  EOS_REQUIRE(!sponsored(-1) && f.drawn(fe::money(rowOf(f, 9).totalOp)));
+  EOS_REQUIRE(!sponsored(1) && !rowOf(f, 9).sponsored);
+  EOS_REQUIRE(sponsored(0) && rowOf(f, 9).sponsored);
+  const float name = f.middleOf("Solar Collector").y, note = f.middleOf("SPONSORED").y;
+  EOS_REQUIRE(note > name - 60.0f && note < name + 60.0f);
+}
 
-  void record(const std::string &name, ImVec2 min, ImVec2 max, bool clickable) override {
-    count += name == label ? 1 : 0;
-    next->record(name, min, max, clickable);
+// A press on a technology chooses it and marks what belongs to it, as on the Commerce page.
+void checkMarks(const Setting &setting) {
+  UiFixture f(setting);
+  startOnPage(f);
+  const auto activities = q::activities(f.game(), 0);
+  EOS_REQUIRE(activities.size() == 16);
+  for (const std::size_t i : {std::size_t{1}, std::size_t{15}, std::size_t{0}}) {
+    const auto &a = activities[i];
+    EOS_REQUIRE(
+        f.click(a.name + "##technology") && f.ui.activity == i &&
+        f.ui.focus == fe::UiState::Focus::Activity);
+    EOS_REQUIRE(f.drawn(a.name + "##markedActivity"));
+    for (const auto &row : q::researchRows(f.game(), 0))
+      EOS_REQUIRE(
+          f.drawn(row.name + "##markedModule") ==
+          (std::find(a.modules.begin(), a.modules.end(), row.id) != a.modules.end()));
+    EOS_REQUIRE(
+        f.click(a.name + "##technology") && f.ui.focus == fe::UiState::Focus::None &&
+        f.ui.activity == i);
   }
-};
+  EOS_REQUIRE(
+      f.click("Solar Collector") && f.ui.focus == fe::UiState::Focus::Module &&
+      f.ui.focusIndex == 9);
+  const auto fed = q::activitiesOfModule(f.game(), 9);
+  EOS_REQUIRE(!fed.empty() && f.drawn("Solar Collector##markedModule"));
+  for (const auto &a : activities)
+    EOS_REQUIRE(
+        f.drawn(a.name + "##markedActivity") ==
+        (std::find(fed.begin(), fed.end(), a.index) != fed.end()));
+  // A press on nothing: the middle of the view.
+  const ImVec2 size = ImGui::GetIO().DisplaySize;
+  f.clickAt(ImVec2(size.x * 0.45f, size.y * 0.42f));
+  EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None && !f.drawn("Solar Collector##markedModule"));
 
-// The column names stand left to right in this order, none is cut (a money column also
-// holds "+1,234.5"), and columns first..last lie under the one "Last quarter".
-void checkHeaders(
-    const eos::imgui::Headless &headless,
-    const std::vector<std::pair<std::string, bool>> &columns,
-    std::size_t first,
-    std::size_t last) {
-  float right = 0.0f;
-  std::vector<std::pair<float, float>> spans;
-  for (const auto &[name, money] : columns) {
-    ImVec2 lo;
-    ImVec2 hi;
-    EOS_REQUIRE(headless.bounds(name + "##header", lo, hi));
-    EOS_REQUIRE(lo.x > right);
-    right = hi.x;
-    float need = ImGui::CalcTextSize(name.c_str()).x;
-    if (money)
-      need = std::max(need, ImGui::CalcTextSize("+1,234.5").x);
-    EOS_REQUIRE(hi.x - lo.x >= need);
-    spans.emplace_back(lo.x, hi.x);
+  // The same with a lab that is at work.
+  f.start(Demo::kYear);
+  EOS_REQUIRE(f.click("Research"));
+  const auto rows = q::researchRows(f.game(), 0);
+  const auto lab =
+      std::find_if(rows.begin(), rows.end(), [](const auto &row) { return row.count != 0; });
+  EOS_REQUIRE(lab != rows.end() && f.click(lab->name) && f.drawn(lab->name + "##markedModule"));
+  EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Module && f.ui.focusIndex == lab->id);
+}
+
+// The chosen technology: its level and what the encyclopedia says, never cut; what a step takes
+// from D on (Rebalanced), and the end of the scale.
+void checkTechnologies(const Setting &setting) {
+  UiFixture f(setting);
+  startOnPage(f);
+  for (const auto &a : q::activities(f.game(), 0)) {
+    f.ui.activity = a.index;
+    f.frames(2);
+    const std::string level = std::string(1, a.levelLetter) + (a.levelProgress < 10 ? " 0" : " ") +
+        std::to_string(a.levelProgress);
+    EOS_REQUIRE(
+        f.drawn(level + "##level" + std::to_string(a.index)) && f.drawn(eos::skin::upper(a.name)));
+    std::string said;
+    for (const auto line : q::libraryText("activity", a.index))
+      said += (said.empty() ? "" : " ") + std::string(line);
+    EOS_REQUIRE(!said.empty());
+    for (const auto &item : f.items()) {
+      if (item.label.size() > 5 && item.label.compare(item.label.size() - 5, 5, "##cut") == 0) {
+        std::cerr << a.name << ": " << item.label << '\n';
+        EOS_REQUIRE(false);
+      }
+    }
   }
-  ImVec2 lo;
-  ImVec2 hi;
-  EOS_REQUIRE(headless.bounds("Last quarter", lo, hi));
-  EOS_REQUIRE(lo.x >= spans[first].first && hi.x <= spans[last].second);
-  ImVec2 nameLo;
-  ImVec2 nameHi;
-  EOS_REQUIRE(headless.bounds(columns[first].first + "##header", nameLo, nameHi));
-  EOS_REQUIRE(hi.y <= nameLo.y + 1.0f);
+
+  f.ui.activity = 0;
+  f.frames(2);
+  const std::string harder = "Each level takes 1.21 times the research of a level below D.";
+  const std::string highest = "This is the highest level. More research brings nothing.";
+  EOS_REQUIRE(!f.drawn(harder) && !f.drawn(highest));
+  f.edit([](auto &state) { state.technologies[0].level_letter[0] = 'E'; });
+  EOS_REQUIRE(f.drawn(harder) && !f.drawn(highest) && f.drawn("E 00##level0"));
+  f.edit([](auto &state) {
+    state.technologies[0].level_letter[0] = 'Z';
+    state.technologies[0].level_progress[0] = 99;
+    state.technologies[0].sponsor = 0;
+  });
+  EOS_REQUIRE(f.drawn(highest) && !f.drawn(harder) && f.drawn("Z 99##level0"));
 }
 
 } // namespace
 
 int main() {
-  // Start: the ten rows, no Energy Platform, no module in research.
-  {
-    Fixture f(720);
-    EOS_REQUIRE(q::researchRows(f.game(), 0).size() == 10);
-    f.frame();
-    // The heading is the sum of the modules in research (none at the start).
-    EOS_REQUIRE(f.headless.drawn("Modules in Research: 0"));
-    for (const auto &name : kStartNames)
-      EOS_REQUIRE(f.headless.drawn(name));
-    EOS_REQUIRE(!f.headless.drawn("Energy Platform"));
-
-    {
-      CountingRecorder counter;
-      counter.next = &f.headless;
-      counter.label = "Last quarter";
-      fe::Intents none;
-      f.headless.frame([&] {
-        eos::imgui::setRecorder(&counter);
-        fe::drawResearch(f.game(), f.ui, none);
-      });
-      EOS_REQUIRE(counter.count == 1);
-      checkHeaders(
-          f.headless,
-          {{"Module", false},
-           {"In Research", false},
-           {"To Operate", true},
-           {"Total Op", true},
-           {"Enhancements", false},
-           {"Breakthroughs", false},
-           {"Goal", false},
-           {"Sponsored", false}},
-          4,
-          5);
-      ImVec2 lo, hi, blo, bhi;
-      EOS_REQUIRE(f.headless.bounds("Goal##header", lo, hi));
-      EOS_REQUIRE(f.headless.bounds("Breakthroughs##goal9-1", blo, bhi));
-      EOS_REQUIRE(bhi.x <= hi.x);
-      ImVec2 mlo, mhi;
-      EOS_REQUIRE(f.headless.bounds("Module##header", mlo, mhi));
-      EOS_REQUIRE(f.headless.bounds("Sponsored##header", lo, hi));
-      EOS_REQUIRE(hi.x - mlo.x <= 960.0f);
-    }
-
-    // Goal radios with the full words: Breakthroughs on Solar Collector (9) changes the
-    // stored goal from 1 to 2, Enhancements changes it back.
-    const auto before = q::researchRows(f.game(), 0);
-    const auto *solar = findRow(before, "Solar Collector");
-    EOS_REQUIRE(solar != nullptr && solar->goal == 1);
-    EOS_REQUIRE(f.headless.drawn("Enhancements##goal9-0"));
-    EOS_REQUIRE(f.click("Breakthroughs##goal9-1"));
-    const auto after = q::researchRows(f.game(), 0);
-    const auto *solarAfter = findRow(after, "Solar Collector");
-    EOS_REQUIRE(solarAfter != nullptr && solarAfter->goal == 2);
-    EOS_REQUIRE(f.click("Enhancements##goal9-0"));
-    EOS_REQUIRE(findRow(q::researchRows(f.game(), 0), "Solar Collector")->goal == 1);
-    // Pressing the selected radio leaves the goal alone.
-    EOS_REQUIRE(f.click("Enhancements##goal9-0"));
-    EOS_REQUIRE(findRow(q::researchRows(f.game(), 0), "Solar Collector")->goal == 1);
-
-    // The Module column is as wide as the longest module name.
-    float widest = 0.0f;
-    for (const auto &row : after)
-      widest = std::max(widest, ImGui::CalcTextSize(row.name.c_str()).x);
-    const auto tiles = q::activities(f.game(), 0);
-    for (const auto &name : kStartNames) {
-      // An activity tile of the same name ("Communications") owns that record.
-      bool isTile = false;
-      for (const auto &t : tiles)
-        isTile = isTile || t.name == name;
-      if (isTile)
-        continue;
-      ImVec2 lo;
-      ImVec2 hi;
-      EOS_REQUIRE(f.headless.bounds(name, lo, hi));
-      EOS_REQUIRE(hi.x - lo.x >= widest);
-    }
-
-    // The activity grid: a tile selects its activity; the detail shows its name.
-    const auto activities = q::activities(f.game(), 0);
-    EOS_REQUIRE(activities.size() == 16);
-    const std::string tile = activities[1].name;
-    EOS_REQUIRE(f.click(tile));
-    EOS_REQUIRE(f.ui.activity == 1);
-    EOS_REQUIRE(f.headless.drawn(tile));
-
-    // Tile text: "<letter> <two digits>", centred within two pixels in every tile.
-    for (std::size_t i = 0; i < activities.size(); ++i) {
-      const auto &a = activities[i];
-      const std::string value = std::string(1, a.levelLetter) + " " +
-          (a.levelProgress < 10 ? "0" : "") + std::to_string(a.levelProgress);
-      ImVec2 tlo, thi, vlo, vhi;
-      EOS_REQUIRE(f.headless.bounds(a.name, tlo, thi));
-      EOS_REQUIRE(f.headless.bounds(value + "##value" + std::to_string(i), vlo, vhi));
-      EOS_REQUIRE(std::abs((vlo.x + vhi.x) - (tlo.x + thi.x)) <= 4.0f);
-    }
-
-    // Cross-highlight, as in ui_commerce.cpp.
-    {
-      const auto marked = eos::frontend::makeActivityFocus(f.game(), f.ui, activities);
-      EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Activity);
-      EOS_REQUIRE(marked.modules == activities[1].modules && !marked.modules.empty());
-    }
-    // The marked modules' whole rows are highlighted (every column); others are not.
-    {
-      const auto marked = eos::frontend::makeActivityFocus(f.game(), f.ui, activities);
-      std::size_t rowsMarked = 0;
-      for (const auto &row : q::researchRows(f.game(), 0)) {
-        if (!marked.hasModule(row.id)) {
-          EOS_REQUIRE(!f.headless.drawn(row.name + "##markedRow"));
-          continue;
-        }
-        ++rowsMarked;
-        ImVec2 rlo, rhi, nlo, nhi;
-        EOS_REQUIRE(f.headless.bounds(row.name + "##markedRow", rlo, rhi));
-        EOS_REQUIRE(f.headless.bounds(row.name, nlo, nhi));
-        EOS_REQUIRE(rlo.x <= nlo.x && rhi.x - rlo.x >= 900.0f);
-        EOS_REQUIRE(rlo.y <= nlo.y && rhi.y >= nhi.y);
-      }
-      EOS_REQUIRE(rowsMarked > 0);
-    }
-    EOS_REQUIRE(f.click(tile));
-    EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None);
-    EOS_REQUIRE(f.click("Solar Collector"));
-    {
-      const auto marked = eos::frontend::makeActivityFocus(f.game(), f.ui, activities);
-      EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Module);
-      EOS_REQUIRE(marked.activities == q::activitiesOfModule(f.game(), 9));
-      EOS_REQUIRE(!marked.activities.empty());
-    }
-    f.clickEmpty(1270.0f, 400.0f);
-    EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None);
-  }
-
-  // Last quarter's Enhancements and Breakthroughs are two columns with their own numbers
-  // (player record +$156+2m and +$17E+2m): 37 and 59 for the Solar Collector are drawn in
-  // one row, Breakthroughs right of Enhancements.
-  {
-    Fixture f(720);
-    f.edit([](auto &state) {
-      state.players[0].enhancements[0] = 37;
-      state.players[0].breakthroughs[0] = 59;
-    });
-    const auto rows = q::researchRows(f.game(), 0);
-    const auto *solar = findRow(rows, "Solar Collector");
-    EOS_REQUIRE(solar != nullptr && solar->enhancements == std::optional<std::uint16_t>(37) &&
-                solar->breakthroughs == std::optional<std::uint16_t>(59));
-    f.frame();
-    ImVec2 enhMin, enhMax, brkMin, brkMax, nameMin, nameMax;
-    EOS_REQUIRE(f.headless.bounds("37", enhMin, enhMax));
-    EOS_REQUIRE(f.headless.bounds("59", brkMin, brkMax));
-    EOS_REQUIRE(f.headless.bounds("Solar Collector", nameMin, nameMax));
-    // Same row: the module name is a selectable whose rect starts a little above its
-    // text, so compare against its vertical extent rather than its top.
-    EOS_REQUIRE(enhMin.y >= nameMin.y && enhMin.y < nameMax.y);
-    EOS_REQUIRE(brkMin.y >= nameMin.y && brkMin.y < nameMax.y);
-    EOS_REQUIRE(brkMin.x > enhMax.x && enhMin.x > nameMax.x);
-  }
-
-  // The modules of every activity stand one per line, inside the display.
-  {
-    Fixture f(720);
-    for (const auto &a : q::activities(f.game(), 0)) {
-      f.ui.activity = a.index;
-      f.frames(2);
-      float above = 0.0f;
-      for (const auto id : a.modules) {
-        ImVec2 lo, hi;
-        EOS_REQUIRE(f.headless.bounds("- " + q::moduleName(f.game(), id), lo, hi));
-        EOS_REQUIRE(lo.y >= above && hi.x <= 1280.0f);
-        above = hi.y;
-      }
-    }
-  }
-
-  // Sponsored: "No" in every row at the start; "Yes" once the player sponsors a technology
-  // linked to the type; another player's sponsor does not count.
-  {
-    Fixture f(720);
-    f.frame();
-    EOS_REQUIRE(f.headless.drawn("No") && !f.headless.drawn("Yes"));
-    f.edit([](auto &state) { state.technologies[0].sponsor = 1; });
-    f.frame();
-    EOS_REQUIRE(!f.headless.drawn("Yes"));
-    f.edit([](auto &state) { state.technologies[0].sponsor = 0; });
-    f.frame();
-    EOS_REQUIRE(f.headless.drawn("Yes") && f.headless.drawn("No"));
-    ImVec2 yesMin, yesMax, nameMin, nameMax;
-    EOS_REQUIRE(f.headless.bounds("Yes", yesMin, yesMax));
-    bool besideSponsored = false;
-    for (const auto &row : q::researchRows(f.game(), 0)) {
-      EOS_REQUIRE(f.headless.bounds(row.name, nameMin, nameMax));
-      if (yesMin.y >= nameMin.y && yesMin.y < nameMax.y)
-        besideSponsored = row.sponsored;
-    }
-    EOS_REQUIRE(besideSponsored);
-  }
-
-  // With "Rebalanced": what a step takes from D on, and the end of the scale.
-  {
-    Fixture f(720);
-    f.frame();
-    const std::string harder = "Each level takes 1.21 times the research of a level below D.";
-    const std::string highest = "This is the highest level. More research brings nothing.";
-    EOS_REQUIRE(!f.headless.drawn(harder) && !f.headless.drawn(highest));
-    f.edit([](auto &state) { state.technologies[0].level_letter[0] = 'E'; });
-    f.frame();
-    EOS_REQUIRE(f.headless.drawn(harder) && !f.headless.drawn(highest));
-    f.edit([](auto &state) {
-      state.technologies[0].level_letter[0] = 'Z';
-      state.technologies[0].level_progress[0] = 99;
-    });
-    f.frame();
-    EOS_REQUIRE(f.headless.drawn(highest) && !f.headless.drawn(harder));
-  }
-
-  // Energy Platform: eleven rows.
-  {
-    Fixture f(720);
-    openEnergyPlatform(f);
-    EOS_REQUIRE(q::researchRows(f.game(), 0).size() == 11);
-    f.frame();
-    EOS_REQUIRE(f.headless.drawn("Energy Platform"));
-    for (const auto &name : kStartNames)
-      EOS_REQUIRE(f.headless.drawn(name));
-  }
+  inEverySetting([](const Setting &setting) {
+    checkLabs(setting);
+    checkFinds(setting);
+    checkSponsors(setting);
+    checkMarks(setting);
+    checkTechnologies(setting);
+  });
+  std::cout << "ui_research passed\n";
   return 0;
 }

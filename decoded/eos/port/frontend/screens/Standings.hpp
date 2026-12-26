@@ -10,7 +10,7 @@
 
 namespace eos::frontend {
 
-// The Standings page, which shows the result once the mission has ended, and the News modal.
+// The Standings page, a race to orbit; it shows the result once the mission has ended.
 void drawStandings(const game::Game &game, UiState &ui, Intents &out);
 
 // The result of a finished mission in one line: the winner and the margin over the next

@@ -1,5 +1,4 @@
-// Checks the Standings screen, the result it shows after a mission, and the News modal (P11
-// T14, 3.6 "F6 Standings"), headless.
+// The Standings page with the result after a mission, and the News (P11 T14).
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -7,91 +6,18 @@
 #include <string>
 #include <vector>
 
-#include "../app/GameSession.hpp"
 #include "../frontend/Format.hpp"
-#include "../frontend/Intents.hpp"
-#include "../frontend/UiState.hpp"
-#include "../frontend/imgui/Headless.hpp"
 #include "../frontend/screens/Standings.hpp"
 #include "../game/queries/Activities.hpp"
 #include "../game/queries/News.hpp"
 #include "../game/queries/Standings.hpp"
+#include "../game/queries/Texts.hpp"
 #include "../game/queries/TopBar.hpp"
-#include "../state/State.hpp"
-#include "Require.hpp"
+#include "UiFixture.hpp"
 
 namespace {
 
-namespace fe = eos::frontend;
-namespace q = eos::game::queries;
-
-struct Fixture {
-  eos::app::GameSession session;
-  fe::UiState ui;
-  eos::imgui::Headless headless;
-
-  // A game from SetupGame: the mission, slot 1 Human, slot 2 Computer, rule flags off.
-  explicit Fixture(std::size_t mission) : headless(1280, 720) {
-    fe::openNewGame(ui);
-    ui.setup.seed = 0;
-    fe::setMission(ui, mission);
-    fe::setSlotType(ui.setup, 1, eos::game::PlayerKind::kComputer);
-    fe::Intents start;
-    start.list.push_back(fe::setupGameOf(ui.setup));
-    apply(start);
-    EOS_REQUIRE(ui.screen == fe::Screen::Gameplay && ui.modal == fe::Modal::Briefing);
-    EOS_REQUIRE(fe::closeTopModal(ui, game()));
-    EOS_REQUIRE(fe::closeTopModal(ui, game()));
-    ui.tab = fe::Tab::Standings;
-    frames(2);
-  }
-
-  const eos::game::Game &game() const {
-    return session.game();
-  }
-
-  void apply(const fe::Intents &intents) {
-    if (intents.list.empty())
-      return;
-    fe::afterOutcomes(ui, session.apply(intents), session.game());
-  }
-
-  // One frame of the Standings screen and its modals; its intents are applied.
-  void frame() {
-    fe::Intents out;
-    headless.frame([&] { fe::drawStandings(game(), ui, out); });
-    apply(out);
-  }
-
-  void frames(int count) {
-    for (int i = 0; i < count; ++i)
-      frame();
-  }
-
-  // A click needs three frames before the widget reports pressed (T1).
-  bool click(const std::string &label) {
-    if (!headless.click(label))
-      return false;
-    frames(4);
-    return true;
-  }
-
-  // The intent the top bar's Next Quarter confirmation sends on Yes (ui_stations checks
-  // the button and the confirmation).
-  void nextQuarter() {
-    fe::Intents in;
-    in.list.push_back(fe::nextQuarter());
-    apply(in);
-    frames(2);
-  }
-};
-
-// Next Quarter until the mission ends; the Research mission has a quarter limit of at most 12.
-void playToMissionEnd(Fixture &f) {
-  for (int i = 0; i < 12 && f.game().phase() != eos::game::Phase::kMissionEnd; ++i)
-    f.nextQuarter();
-  EOS_REQUIRE(f.game().phase() == eos::game::Phase::kMissionEnd);
-}
+using namespace eos::checks;
 
 // A game of mission 1 (Dry Dock, goal Mission >= 200) with a player for each score, ranked
 // after the quarter that ends the mission.
@@ -147,144 +73,200 @@ void checkResultTexts() {
   is({{0, 0}, {0, 0}}, "No Winner: nobody has any points");
 }
 
+void open(UiFixture &f) {
+  EOS_REQUIRE(f.click("Standings") && f.ui.tab == fe::Tab::Standings);
+}
+
+// The page: the players, the mission, sixteen technologies with everybody's level.
+void checkPage(const Setting &setting) {
+  UiFixture f(setting);
+  f.start();
+  open(f);
+  EOS_REQUIRE(f.drawn("STANDINGS") && !f.drawn("MISSION RESULT") && !f.drawn("Restart mission"));
+  const auto players = q::standings(f.game());
+  EOS_REQUIRE(players.size() == 2 && players[0].name == "Player 1" && players[1].name == "Apple 2");
+  for (std::size_t p = 0; p < players.size(); ++p) {
+    EOS_REQUIRE(f.drawn(players[p].name + "##race"));
+    EOS_REQUIRE(
+        f.drawn(std::to_string(players[p].total) + "##total" + std::to_string(players[p].player)));
+    const auto activities = q::activities(f.game(), players[p].player);
+    EOS_REQUIRE(activities.size() == 16);
+    for (std::size_t a = 0; a < activities.size(); ++a) {
+      const auto &level = activities[a];
+      EOS_REQUIRE(f.drawn(level.name + "##ranks"));
+      EOS_REQUIRE(f.drawn(
+          std::string(1, level.levelLetter) + (level.levelProgress < 10 ? " 0" : " ") +
+          std::to_string(level.levelProgress) + "##level" + std::to_string(p) + "." +
+          std::to_string(a)));
+    }
+  }
+  const auto goal = q::missionGoal(f.game());
+  EOS_REQUIRE(
+      f.drawn(goal.name) && f.drawn("DIFFICULTY") && f.drawn("Normal") && f.drawn("QUARTERS LEFT"));
+
+  // A press on a technology goes to where it is researched.
+  const auto activities = q::activities(f.game(), 0);
+  for (const std::size_t a : {std::size_t{0}, std::size_t{15}}) {
+    EOS_REQUIRE(f.click(activities[a].name + "##ranks"));
+    EOS_REQUIRE(
+        f.ui.tab == fe::Tab::Research && f.ui.activity == a &&
+        f.ui.focus == fe::UiState::Focus::Activity);
+    open(f);
+  }
+}
+
+// What the mission asks for, and how hard it is.
+void checkGoals(const Setting &setting) {
+  for (const auto difficulty :
+       {eos::game::MissionDifficulty::kEasy,
+        eos::game::MissionDifficulty::kNormal,
+        eos::game::MissionDifficulty::kHard}) {
+    for (std::size_t mission = 0; mission < 7; ++mission) {
+      UiFixture f(setting);
+      f.start([&](fe::UiState &ui) {
+        fe::setMission(ui, mission);
+        ui.setup.difficulty = difficulty;
+      });
+      open(f);
+      const auto goal = q::missionGoal(f.game());
+      EOS_REQUIRE(f.drawn(goal.name) && f.drawn(std::string(q::difficultyName(difficulty))));
+      const std::string points = goal.missionGoal != 0 ? std::to_string(goal.missionGoal)
+          : goal.techGoal != 0                         ? std::to_string(goal.techGoal)
+                                                       : "None";
+      EOS_REQUIRE(f.drawn("GOAL") && f.drawn(points));
+      EOS_REQUIRE(f.drawn("0 of " + points) == (points != "None"));
+    }
+  }
+}
+
+// After a year: places, totals and how far behind.
+void checkYear(const Setting &setting) {
+  UiFixture f(setting);
+  f.start(Demo::kYear);
+  open(f);
+  const auto ranking = q::ranking(f.game());
+  EOS_REQUIRE(ranking.size() == 4 && ranking.front().place == 1);
+  for (const auto &entry : ranking) {
+    const auto &row = entry.standing;
+    EOS_REQUIRE(
+        f.drawn(row.name + "##race") && f.drawn("Tech " + std::to_string(row.tech)) &&
+        f.drawn("Mission " + std::to_string(row.mission)));
+    EOS_REQUIRE(f.drawn(std::to_string(row.total) + "##total" + std::to_string(row.player)));
+    if (entry.gap < 0)
+      EOS_REQUIRE(
+          f.drawn(std::to_string(-entry.gap) + " behind##gap" + std::to_string(row.player)));
+  }
+}
+
+// To the end of the Research mission, which has at most 12 quarters.
+void playToMissionEnd(UiFixture &f) {
+  for (int i = 0; i < 12 && f.game().phase() != eos::game::Phase::kMissionEnd; ++i)
+    f.send(fe::nextQuarter());
+  EOS_REQUIRE(f.game().phase() == eos::game::Phase::kMissionEnd);
+  f.frames(3);
+}
+
+// The mission end: the result on the Standings page with no dialog over it, the other pages still
+// open; then Restart mission starts the briefing.
+void checkEnd(const Setting &setting) {
+  UiFixture f(setting);
+  f.start();
+  playToMissionEnd(f);
+  EOS_REQUIRE(f.ui.modal == fe::Modal::None && f.ui.tab == fe::Tab::Standings);
+  EOS_REQUIRE(f.drawn("MISSION RESULT") && f.drawn("Next Quarter") && !f.enabled("Next Quarter"));
+  const auto result = fe::missionResultText(q::ranking(f.game()), q::missionGoal(f.game()));
+  EOS_REQUIRE(f.drawn(result));
+  bool anyWinner = false;
+  for (const auto &row : q::standings(f.game()))
+    anyWinner = anyWinner || row.winner;
+  EOS_REQUIRE(f.drawn("VICTORY!") == anyWinner);
+  EOS_REQUIRE(result.rfind(anyWinner ? "VICTORY! " : "No Winner: ", 0) == 0);
+  EOS_REQUIRE(f.click("Commerce") && f.ui.modal == fe::Modal::None && !f.drawn("Restart mission"));
+  open(f);
+  EOS_REQUIRE(f.drawn("Title") && f.click("Restart mission") && f.ui.modal == fe::Modal::Briefing);
+  EOS_REQUIRE(
+      f.game().phase() != eos::game::Phase::kMissionEnd && q::topBar(f.game(), 0).quarter == 1);
+  f.closeDialogs();
+
+  // A finished game opens on its result when it is loaded.
+  playToMissionEnd(f);
+  f.ui.tab = fe::Tab::Stations;
+  f.load(f.session.save().blob);
+  EOS_REQUIRE(
+      f.ui.modal == fe::Modal::None && f.ui.tab == fe::Tab::Standings && f.drawn("MISSION RESULT"));
+
+  // Somebody else's network game: it is not restarted from here, and leaving asks first.
+  f.ui.net.phase = fe::NetPhase::Playing;
+  f.frames(3);
+  EOS_REQUIRE(!f.drawn("Restart mission") && f.click("Title"));
+  EOS_REQUIRE(f.ui.modal == fe::Modal::ConfirmLeave && f.ui.screen == fe::Screen::Gameplay);
+  EOS_REQUIRE(f.click("Cancel") && f.ui.modal == fe::Modal::None);
+  f.ui.net.host = true;
+  f.frames(3);
+  EOS_REQUIRE(f.drawn("Restart mission"));
+  f.ui.net = {};
+  f.frames(3);
+  // Title leaves the game for the title screen.
+  EOS_REQUIRE(f.click("Title") && f.ui.screen == fe::Screen::Title);
+}
+
+// EOS News (kb/notes/news.md 4): Next Quarter opens it at item 1 over any page, with the disk's
+// labels, the quarter, where it comes from, the topic and the sentences; Next and Previous stop at
+// the ends; a press on a headline goes to it; Exit News closes.
+void checkNews(const Setting &setting) {
+  UiFixture f(setting);
+  f.start();
+  EOS_REQUIRE(f.click("Next Quarter") && f.click("Yes"));
+  EOS_REQUIRE(f.ui.modal == fe::Modal::News && f.ui.newsItem == 0 && f.ui.tab == fe::Tab::Stations);
+  const auto labels = q::newsLabels();
+  EOS_REQUIRE(
+      labels.via == "Via Satellite" && labels.next == "Next" && labels.previous == "Previous" &&
+      labels.exit == "Exit News");
+  const auto pages = q::newsPages(f.game());
+  EOS_REQUIRE(pages.size() >= 5);
+  const auto shown = [&](std::size_t i) { return f.newsShown(i) && f.drawn("SUMMER 1996"); };
+  // Quarter 2 after the first Next Quarter.
+  EOS_REQUIRE(pages[0].quarter == "Summer 1996 - 1" && f.drawn("VIA SATELLITE") && shown(0));
+  EOS_REQUIRE(f.drawn(labels.previous) && !f.enabled(labels.previous));
+  EOS_REQUIRE(f.click(labels.next) && shown(1) && f.click(labels.previous) && shown(0));
+  for (std::size_t i = 1; i < pages.size(); ++i)
+    EOS_REQUIRE(f.click(labels.next) && shown(i));
+  EOS_REQUIRE(f.drawn(labels.next) && !f.enabled(labels.next));
+  f.key(ImGuiKey_RightArrow);
+  EOS_REQUIRE(shown(pages.size() - 1));
+  f.key(ImGuiKey_LeftArrow);
+  EOS_REQUIRE(shown(pages.size() - 2) && !f.drawn("Restart mission"));
+  EOS_REQUIRE(!ImGui::GetIO().NavVisible); // they do not move ImGui's cursor
+
+  // The list of all headlines at the side.
+  const auto items = f.items();
+  for (std::size_t i = 0; i < pages.size(); ++i) {
+    const std::string end = "##headline" + std::to_string(i + 1);
+    const auto row = std::find_if(items.begin(), items.end(), [&](const auto &item) {
+      return item.label.size() > end.size() &&
+          item.label.compare(item.label.size() - end.size(), end.size(), end) == 0;
+    });
+    EOS_REQUIRE(row != items.end() && row->clickable && f.click(row->label) && shown(i));
+  }
+  EOS_REQUIRE(f.click(labels.exit) && f.ui.modal == fe::Modal::None);
+  // It can be read again, from the first item.
+  EOS_REQUIRE(f.ui.newsItem != 0 && f.click("News") && f.ui.modal == fe::Modal::News && shown(0));
+  f.ui.newsItem = 3;
+  f.frames(2);
+  EOS_REQUIRE(shown(3));
+}
+
 } // namespace
 
 int main() {
   checkResultTexts();
-
-  // The page: 16 activity rows, both players, the mission; no modal before the end.
-  {
-    Fixture f(0);
-    const auto activities = q::activities(f.game(), 0);
-    EOS_REQUIRE(activities.size() == 16);
-    f.frame();
-    for (const auto &activity : activities)
-      EOS_REQUIRE(f.headless.drawn(activity.name));
-    EOS_REQUIRE(q::standings(f.game()).size() == 2);
-    EOS_REQUIRE(f.headless.drawn("Player 1") && f.headless.drawn("Apple 2"));
-    const auto goal = q::missionGoal(f.game());
-    EOS_REQUIRE(f.headless.drawn(goal.name));
-    if (goal.techGoal != 0 && goal.missionGoal != 0) {
-      EOS_REQUIRE(f.headless.drawn(
-          "Goal: Tech >= " + std::to_string(goal.techGoal) +
-          " and Mission >= " + std::to_string(goal.missionGoal)));
-    }
-    EOS_REQUIRE(f.headless.drawn("Legend: A-D, E+ as D"));
-    EOS_REQUIRE(f.headless.drawn("Difficulty: Normal"));
-    EOS_REQUIRE(!f.headless.drawn("Restart mission"));
-    EOS_REQUIRE(f.ui.modal == fe::Modal::None);
-  }
-
-  // The Mission part names the difficulty of the game.
-  {
-    Fixture f(0);
-    fe::openNewGame(f.ui);
-    f.ui.setup.difficulty = eos::game::MissionDifficulty::kHard;
-    eos::app::GameSession session;
-    EOS_REQUIRE(session.apply(fe::setupGameOf(f.ui.setup)).accepted);
-    fe::UiState ui;
-    ui.tab = fe::Tab::Standings;
-    fe::Intents out;
-    f.headless.frame([&] { fe::drawStandings(session.game(), ui, out); });
-    EOS_REQUIRE(f.headless.drawn("Difficulty: Hard"));
-  }
-
-  // The mission end: the result on the Standings page with no modal over it, the other tabs
-  // still open; then Restart mission starts the briefing.
-  {
-    Fixture f(0);
-    playToMissionEnd(f);
-    EOS_REQUIRE(f.ui.modal == fe::Modal::None && f.ui.tab == fe::Tab::Standings);
-    f.frame();
-    EOS_REQUIRE(f.headless.drawn("Mission result"));
-    const auto result = fe::missionResultText(q::ranking(f.game()), q::missionGoal(f.game()));
-    EOS_REQUIRE(f.headless.drawn(result));
-    EOS_REQUIRE(f.headless.drawn("Legend: A-D, E+ as D"));
-    f.ui.tab = fe::Tab::Commerce;
-    f.frames(2);
-    EOS_REQUIRE(f.ui.modal == fe::Modal::None && !f.headless.drawn("Restart mission"));
-    f.ui.tab = fe::Tab::Standings;
-    f.frame();
-    EOS_REQUIRE(f.headless.drawn("Restart mission"));
-    EOS_REQUIRE(f.headless.drawn("Title"));
-    bool anyWinner = false;
-    for (const auto &row : q::standings(f.game()))
-      anyWinner = anyWinner || row.winner;
-    EOS_REQUIRE(f.headless.drawn("VICTORY!") == anyWinner);
-    EOS_REQUIRE(result.rfind(anyWinner ? "VICTORY! " : "No Winner: ", 0) == 0);
-    EOS_REQUIRE(f.click("Restart mission"));
-    EOS_REQUIRE(f.ui.modal == fe::Modal::Briefing);
-    EOS_REQUIRE(f.game().phase() != eos::game::Phase::kMissionEnd);
-  }
-
-  // A loaded finished game opens on its result.
-  {
-    Fixture f(0);
-    playToMissionEnd(f);
-    f.ui.tab = fe::Tab::Stations;
-    fe::afterOutcome(f.ui, f.session.load(f.session.save().blob), f.game());
-    EOS_REQUIRE(f.ui.modal == fe::Modal::None && f.ui.tab == fe::Tab::Standings);
-    f.frame();
-    EOS_REQUIRE(f.headless.drawn("Mission result"));
-  }
-
-  // The mission end: Title leaves the game for the title screen.
-  {
-    Fixture f(0);
-    playToMissionEnd(f);
-    f.frame();
-    EOS_REQUIRE(f.click("Title"));
-    EOS_REQUIRE(f.ui.screen == fe::Screen::Title);
-  }
-
-  // EOS News (kb/notes/news.md 4): Next Quarter opens it at item 1 over any tab with the
-  // disk's labels, the quarter and item number, From, Topic and the sentence; Next and
-  // Previous stop at the ends, greyed; Exit News closes it.
-  {
-    Fixture f(0);
-    f.ui.tab = fe::Tab::Stations;
-    f.nextQuarter();
-    EOS_REQUIRE(f.ui.modal == fe::Modal::News && f.ui.newsItem == 0);
-    const auto labels = q::newsLabels();
-    EOS_REQUIRE(labels.title == "EOS NEWS" && labels.via == "Via Satellite");
-    EOS_REQUIRE(
-        labels.next == "Next" && labels.previous == "Previous" && labels.exit == "Exit News");
-    const auto pages = q::newsPages(f.game());
-    EOS_REQUIRE(pages.size() >= 5);
-    const auto shown = [&](std::size_t i) {
-      const auto &page = pages[i];
-      bool all = f.headless.drawn(page.quarter) && f.headless.drawn(page.from) &&
-          f.headless.drawn(page.topic);
-      for (const auto &line : page.lines)
-        all = all && f.headless.drawn(line);
-      return all;
-    };
-    f.frame();
-    for (const auto &label : {labels.title, labels.via, labels.next, labels.previous, labels.exit})
-      EOS_REQUIRE(f.headless.drawn(label));
-    // Quarter 2 after the first Next Quarter: "Summer 1996 - 1".
-    EOS_REQUIRE(pages[0].quarter == "Summer 1996 - 1");
-    EOS_REQUIRE(shown(0));
-    EOS_REQUIRE(!f.headless.click(labels.previous));
-    EOS_REQUIRE(f.click(labels.next));
-    EOS_REQUIRE(f.ui.newsItem == 1 && shown(1));
-    EOS_REQUIRE(f.click(labels.previous));
-    EOS_REQUIRE(f.ui.newsItem == 0 && shown(0));
-    EOS_REQUIRE(!f.headless.click(labels.previous));
-    for (std::size_t i = 1; i < pages.size(); ++i)
-      EOS_REQUIRE(f.click(labels.next));
-    EOS_REQUIRE(f.ui.newsItem == pages.size() - 1 && shown(pages.size() - 1));
-    EOS_REQUIRE(!f.headless.click(labels.next));
-    EOS_REQUIRE(f.click(labels.previous));
-    EOS_REQUIRE(f.ui.newsItem == pages.size() - 2);
-    EOS_REQUIRE(!f.headless.drawn("Restart mission"));
-    EOS_REQUIRE(f.click(labels.exit));
-    EOS_REQUIRE(f.ui.modal == fe::Modal::None);
-    // The page shown is ui.newsItem.
-    f.ui.newsItem = 3;
-    f.ui.modal = fe::Modal::News;
-    f.frame();
-    EOS_REQUIRE(f.headless.drawn(pages[3].quarter));
-  }
+  inEverySetting([](const Setting &setting) {
+    checkPage(setting);
+    checkGoals(setting);
+    checkYear(setting);
+    checkEnd(setting);
+    checkNews(setting);
+  });
+  std::cout << "ui_standings passed\n";
   return 0;
 }

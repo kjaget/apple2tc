@@ -1,25 +1,24 @@
-// Commerce screen (P11 T11, 3.6 "F3 Commerce"). Every number comes from
-// game::queries; every change is an Intents helper.
+// The Commerce page (P11 T11, 3.6): prices with keys, use as bars, the market as a board of tiles.
+// Every number comes from game::queries; every change is an Intents helper.
 #include "Commerce.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
-#include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "../../game/queries/Activities.hpp"
 #include "../../game/queries/Advertising.hpp"
 #include "../../game/queries/Commerce.hpp"
+#include "../../game/queries/Modules.hpp"
 #include "../../game/queries/TopBar.hpp"
 #include "../Format.hpp"
-#include "../Intents.hpp"
-#include "../imgui/Layout.hpp"
-#include "../imgui/Widgets.hpp"
-#include "ActivityPanel.hpp"
+#include "../skin/Scene.hpp"
+#include "ActivityFocus.hpp"
+#include "Parts.hpp"
 #include "imgui.h"
 
 namespace eos::frontend {
@@ -27,6 +26,7 @@ namespace eos::frontend {
 namespace {
 
 namespace q = eos::game::queries;
+using namespace skin;
 
 // The step buttons of the Price column. One tick is 0.1 mcr, so 1.0 mcr is 10 ticks.
 struct ChargeStep {
@@ -40,12 +40,6 @@ constexpr ChargeStep kChargeSteps[] = {
     {"+0.1", true, 1},
     {"+1.0", true, 10},
 };
-
-// Wider than the shared width: the table shows this quarter and last quarter.
-constexpr float kCommerceTableWidth = 1048.0f;
-constexpr float kPaneGap = 12.0f;
-// Behind last quarter's cells.
-constexpr ImU32 kLastQuarterFill = IM_COL32(120, 150, 200, 36);
 
 // Design text: the game's strings are Pamphlet, NwsPapr, Magazine, Radio,
 // Televsn, Holovsn, Orbital (P11 3.6).
@@ -71,229 +65,543 @@ std::string tenthsText(std::int64_t value, bool withSign) {
   return sign + std::to_string(magnitude / 10) + "." + std::to_string(magnitude % 10);
 }
 
-// P11 3.6: Up over 10% green, Up or Even teal, Down amber, Down over 10% red.
-ImU32 bucketColour(q::DemandBucket bucket) {
+ImU32 bucketLight(q::DemandBucket bucket) {
   switch (bucket) {
   case q::DemandBucket::kUpOver10:
-    return IM_COL32(40, 140, 60, 255);
+    return IM_COL32(92, 226, 118, 255);
   case q::DemandBucket::kUpOrEven:
-    return IM_COL32(30, 120, 120, 255);
+    return IM_COL32(84, 206, 214, 255);
   case q::DemandBucket::kDown:
-    return IM_COL32(180, 130, 30, 255);
+    return IM_COL32(255, 184, 72, 255);
   case q::DemandBucket::kDownOver10:
-    return IM_COL32(160, 50, 50, 255);
+    return IM_COL32(255, 98, 82, 255);
   }
-  return IM_COL32(80, 80, 80, 255);
+  return IM_COL32(150, 150, 150, 255);
 }
 
-// An optional figure: its money text, or the not-ported "--".
-void optionalMoney(const std::optional<eos::model::Megacredits> &value) {
-  if (value)
-    ImGui::TextUnformatted(money(*value).c_str());
-  else
-    imgui::notPorted("");
-}
+// The widths of the price keys and of the field between them.
+constexpr float kPriceKey = 47.0f, kPriceField = 96.0f, kPriceGap = 4.0f;
+constexpr float kPriceWide = 4 * kPriceKey + kPriceField + 4 * kPriceGap;
 
-// The Price column: a field for the charge and four steps for one module type. Labels carry
-// the module id (and the step) so each widget is unique to the headless harness. A typed
-// price is sent once the field has lost the input (Enter, or a click anywhere else); a click
-// on a step button takes the input first, so the step counts from the typed price.
-void drawPrice(UiState &ui, const q::CommerceRow &row, bool playerTurn, Intents &out) {
+// One price: the figure in its field between two steps down and two steps up. A typed price is
+// sent once the field has lost the input (Enter, or a click anywhere else); a click on a step takes
+// the input first, so the step counts from the typed price. Returns what is wrong with the typed
+// price, or nothing.
+std::string drawPrice(
+    UiState &ui,
+    const q::CommerceRow &row,
+    bool playerTurn,
+    Intents &out,
+    float left,
+    float middle) {
   auto &entry = ui.price[row.id - eos::model::Player::kFirstCommerceType];
   if (!playerTurn)
     entry = PriceEntry();
   entry.show(row.charge);
-
   const std::string label = "Price##" + std::to_string(row.id);
-  const ImVec2 at = ImGui::GetCursorScreenPos();
-  ImGui::PushID(static_cast<int>(row.id));
-  ImGui::BeginDisabled(!playerTurn);
-  // The column header names the field, so no label is drawn beside it.
-  imgui::moneyInput(label, entry, false);
-  ImGui::EndDisabled();
+  const float key = px(kPriceKey), high = px(34), gap = px(kPriceGap), field = px(kPriceField);
+  // Off while the field holds a text that is not a price: no step works on a price the field does
+  // not show.
+  const bool stepsOn = playerTurn && (!entry.edited() || entry.judge(game::CommandCheck{}).valid);
+  float x = left;
+  for (std::size_t i = 0; i < std::size(kChargeSteps); ++i) {
+    const auto &s = kChargeSteps[i];
+    if (i == 2) {
+      ImGui::PushID(static_cast<int>(row.id));
+      moneyField(label, entry, x, middle, field, playerTurn, [&] {
+        return entry.judge(game::CommandCheck{}).red;
+      });
+      ImGui::PopID();
+      x += field + gap;
+    }
+    const std::string step = std::string(s.caption) + "##charge" + std::to_string(row.id) +
+        (s.increase ? "+" : "-") + std::to_string(s.ticks);
+    if (button(
+            step,
+            ImVec2(x, middle - high * 0.5f),
+            ImVec2(x + key, middle + high * 0.5f),
+            stepsOn,
+            Icon::kNone,
+            18))
+      out.list.push_back(setCharge(ui.player, row.id, s.increase, s.ticks));
+    x += key + gap;
+  }
   const auto view = entry.judge(game::CommandCheck{});
-  if (view.red)
-    imgui::markBadField(label, at);
   if (view.valid && entry.edited() && !entry.active()) {
     if (const auto command = chargeTo(ui.player, row.id, row.charge, entry.amount()))
       out.list.push_back(*command);
     entry.sent();
   }
-
-  // Off while the field holds a text that is not a price: no step works on a price the
-  // field does not show.
-  const bool stepsOn = playerTurn && (!entry.edited() || view.valid);
-  for (const auto &s : kChargeSteps) {
-    ImGui::SameLine(0.0f, 4.0f);
-    const std::string step = std::string(s.caption) + "##charge" + std::to_string(row.id) +
-        (s.increase ? "+" : "-") + std::to_string(s.ticks);
-    if (imgui::button(step, stepsOn))
-      out.list.push_back(setCharge(ui.player, row.id, s.increase, s.ticks));
-  }
-  if (view.red) {
-    ImGui::PushTextWrapPos(0.0f);
-    imgui::errorText(view.message);
-    ImGui::PopTextWrapPos();
-  }
-  ImGui::PopID();
+  return view.red ? view.message : std::string();
 }
 
-void drawCommerceTable(
+// Where the columns of the table end, in px from its left side. What there is no room for in a
+// narrow window goes first: the bar beside the percentage, then what the row cost to run.
+struct Columns {
+  float picture = 54, name = 194, count = 44, price = 0, operate = 0, expected = 0, line = 0,
+        countLast = 0, charged = 0, barFrom = 0, use = 0, received = 0, total = 0, profit = 0,
+        end = 0;
+  bool bar = true, totalOp = true;
+};
+Columns columnsFor(float room) {
+  const auto lay = [](bool bar, bool totalOp, float name) {
+    Columns c;
+    c.bar = bar;
+    c.totalOp = totalOp;
+    c.name = name;
+    float x = c.picture + 8 + c.name;
+    x = c.count = x + 48;
+    c.price = x + 18;
+    x = c.price + kPriceWide;
+    x = c.operate = x + 82;
+    x = c.expected = x + 96;
+    c.line = x + 16;
+    x = c.countLast = c.line + 48;
+    x = c.charged = x + 86;
+    c.barFrom = x + 18;
+    x = c.use = bar ? c.barFrom + 96 + 58 : x + 74;
+    x = c.received = x + 92;
+    x = c.total = totalOp ? x + 82 : x;
+    x = c.profit = x + 92;
+    c.end = x + 8;
+    return c;
+  };
+  for (const auto &[bar, totalOp, name] :
+       {std::tuple(true, true, 194.0f),
+        std::tuple(true, true, 170.0f),
+        std::tuple(false, true, 180.0f),
+        std::tuple(false, false, 180.0f)}) {
+    const auto c = lay(bar, totalOp, name);
+    if (c.end <= room)
+      return c;
+  }
+  return lay(false, false, std::max(110.0f, 180.0f - (lay(false, false, 180.0f).end - room)));
+}
+
+void drawTable(
     UiState &ui,
     Intents &out,
     const std::vector<q::CommerceRow> &rows,
     bool playerTurn,
-    const ActivityFocus &focus) {
-  // An edited field can carry a message, which makes its row taller than the others; the
-  // table's clipper assumes rows of one height.
-  bool allRows = false;
-  for (const auto &entry : ui.price)
-    allRows = allRows || entry.edited();
-  // The two blocks of the original's screen of one module (op 50, $D4DC-$D58D): in commerce,
-  // to operate and the charge now, and "Last Quarter" with its own count and charge, Expect
-  // (the income at 100% use), Receive, Total Op and Profit. Expected of this quarter is the
-  // port's: the same product with the values now.
-  constexpr int kColumns = 12;
-  constexpr int kFirstLast = 5; // the first column of last quarter
-  const auto setupColumns = [] {
-    figureColumn("Modules");
-    ImGui::TableSetupColumn("Price", ImGuiTableColumnFlags_WidthFixed, 250.0f);
-    figureColumn("To Operate", true);
-    figureColumn("Expected", true);
-    figureColumn("Modules##last");
-    figureColumn("Charged", true);
-    figureColumn("Expected##last", true);
-    figureColumn("% Use");
-    figureColumn("Received", true);
-    figureColumn("Total Op", true);
-    figureColumn("Profit", true);
+    const ActivityFocus &focus,
+    const Box &box) {
+  std::size_t count = 0;
+  for (const auto &row : rows)
+    count += row.count;
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  const float top =
+      panel(draw, box.lo, box.hi, "Modules in Commerce: " + std::to_string(count), Icon::kCommerce);
+  const auto &c = colours();
+  const Box area{ImVec2(box.lo.x + px(12), top), ImVec2(box.hi.x - px(12), box.hi.y - px(12))};
+  if (look() == Look::kFlightDeck)
+    piece(draw, Piece::kInset, area.lo, area.hi);
+  const float x0 = area.lo.x + px(6), bar_ = ImGui::GetStyle().ScrollbarSize + px(4);
+  const Columns at = columnsFor((area.w() - px(12) - bar_) / scale());
+  // The two halves of the table, and what each column says on two lines.
+  const float hy = area.lo.y + px(16), l1 = area.lo.y + px(39), l2 = area.lo.y + px(58);
+  const auto group = [&](const char *name, float a, float b, ImU32 colour) {
+    const float w = width(Face::kBold, 18, name, 1.5f), mid = x0 + px((a + b) * 0.5f);
+    text(draw, Face::kBold, 18, ImVec2(mid, hy), colour, name, 0.5f, 1.5f);
+    draw->AddRectFilled(
+        ImVec2(x0 + px(a), hy), ImVec2(mid - w * 0.5f - px(10), hy + 1), fade(colour, 0.5f));
+    draw->AddRectFilled(
+        ImVec2(mid + w * 0.5f + px(10), hy), ImVec2(x0 + px(b), hy + 1), fade(colour, 0.5f));
   };
-  const auto drawCells = [&](const q::CommerceRow &row) {
-    ImGui::TableSetColumnIndex(1);
-    ImGui::TextUnformatted(std::to_string(row.count).c_str());
-    ImGui::TableSetColumnIndex(2);
-    drawPrice(ui, row, playerTurn, out);
-    ImGui::TableSetColumnIndex(3);
-    ImGui::TextUnformatted(money(row.opCostEach).c_str());
-    ImGui::TableSetColumnIndex(4);
-    ImGui::TextUnformatted(money(row.expectNow).c_str());
-    for (int column = kFirstLast; column < kColumns; ++column) {
-      ImGui::TableSetColumnIndex(column);
-      ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, kLastQuarterFill);
-    }
-    ImGui::TableSetColumnIndex(5);
-    ImGui::TextUnformatted(std::to_string(row.countLast).c_str());
-    ImGui::TableSetColumnIndex(6);
-    ImGui::TextUnformatted(money(row.chargedLast).c_str());
-    ImGui::TableSetColumnIndex(7);
-    optionalMoney(row.expect);
-    ImGui::TableSetColumnIndex(8);
-    if (row.usePercent)
-      ImGui::TextUnformatted((std::to_string(*row.usePercent) + "%").c_str());
-    else
-      imgui::notPorted("");
-    ImGui::TableSetColumnIndex(9);
-    optionalMoney(row.receive);
-    ImGui::TableSetColumnIndex(10);
-    ImGui::TextUnformatted(money(row.totalOp).c_str());
-    ImGui::TableSetColumnIndex(11);
-    if (row.profit)
-      ImGui::TextUnformatted(delta(*row.profit).c_str());
-    else
-      imgui::notPorted("");
+  group("THIS QUARTER", at.picture + at.name - 8, at.expected, c.accent);
+  group("LAST QUARTER", at.line + 14, at.profit, c.glassDim);
+  const auto caption = [&](float right, const char *one, const char *two, float align = 1.0f) {
+    if (*one != 0)
+      text(
+          draw,
+          Face::kBold,
+          16.5f,
+          ImVec2(x0 + px(right), *two != 0 ? l1 : l2),
+          c.glassDim,
+          one,
+          align);
+    text(draw, Face::kBold, 16.5f, ImVec2(x0 + px(right), l2), c.glassDim, two, align);
   };
-  drawModuleTable(
-      "##commerceTable",
-      kColumns,
-      ui,
-      rows,
-      focus,
-      setupColumns,
-      drawCells,
-      {{"This quarter", 1, kFirstLast - 1}, {"Last quarter's results", kFirstLast, kColumns - 1}},
-      allRows,
-      kCommerceTableWidth);
-}
+  caption(at.picture + 8, "MODULE", "", 0);
+  caption(at.count, "NO.", "");
+  caption(at.price + kPriceWide * 0.5f, "PRICE", "", 0.5f);
+  caption(at.operate, "TO", "OPERATE");
+  caption(at.expected, "EXPECTED", "");
+  caption(at.countLast, "NO.", "");
+  caption(at.charged, "CHARGED", "");
+  caption(at.use, "USE", "");
+  caption(at.received, "RECEIVED", "");
+  if (at.totalOp)
+    caption(at.total, "TOTAL", "OP");
+  caption(at.profit, "PROFIT", "");
 
-// The detail of the selected activity.
-void drawCommerceDetail(
-    const game::Game &game, UiState &ui, const std::vector<q::ActivityInfo> &activities) {
-  drawActivityDetail(game, ui, activities, [](const q::ActivityInfo &a) {
-    imgui::valueRow("Demand", tenthsText(static_cast<std::int64_t>(a.demand), false));
-    imgui::valueRow("Index", tenthsText(a.change, true));
-  });
-}
-
-// The Projected pane, between the activity detail and Advertising: the expenses and the total
-// income of the coming quarter end, at full use and at last quarter's use.
-void drawProjection(const game::Game &game, std::size_t player) {
-  const auto figures = q::projection(game, player);
-  const std::string expenses = figures.expenses.format();
-  const auto net = [&](eos::model::Megacredits income) {
-    return delta(eos::model::MegacreditDelta::from_ticks(
-        static_cast<std::int64_t>(income.ticks()) - figures.expenses.ticks()));
-  };
-  const std::array<std::array<std::string, 3>, 4> cells{{
-      {"", "100% use", "Last use"},
-      {"Income", money(figures.incomeAtFullUse), money(figures.incomeAtLastUse)},
-      {"Expenses", expenses, expenses},
-      {"Net", net(figures.incomeAtFullUse), net(figures.incomeAtLastUse)},
-  }};
-  ImGui::BeginChild(
-      "##projection", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-  imgui::heading("Projected This Quarter");
-  ImGui::Separator();
-  if (ImGui::BeginTable("##projected", 3, ImGuiTableFlags_NoSavedSettings)) {
-    for (const auto &line : cells) {
-      ImGui::TableNextRow();
-      for (const auto &cell : line) {
-        ImGui::TableNextColumn();
-        imgui::text(cell);
-      }
+  const float rowH = px(48);
+  ImGui::SetCursorScreenPos(ImVec2(area.lo.x + px(2), area.lo.y + px(72)));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::BeginChild("##commerceTable", ImVec2(area.w() - px(4), area.h() - px(76)));
+  ImGui::PopStyleVar();
+  draw = ImGui::GetWindowDrawList();
+  const ImVec2 origin = ImGui::GetCursorScreenPos();
+  const float wide = ImGui::GetWindowWidth() - ImGui::GetStyle().ScrollbarSize - px(2);
+  float y = origin.y;
+  bool odd = false;
+  for (const auto &row : rows) {
+    const float mid = y + rowH * 0.5f - 1;
+    const ImVec2 lo(origin.x, y), hi(origin.x + wide, y + rowH - px(2));
+    const auto state = hit(row.name, lo, ImVec2(x0 + px(at.count - 44), hi.y));
+    if (state.pressed)
+      clickModule(ui, row.id);
+    const bool marked = focus.hasModule(row.id);
+    if (marked || state.hovered)
+      draw->AddRectFilled(lo, hi, fade(c.accent, marked ? 0.22f : 0.10f), px(3));
+    else if (odd)
+      draw->AddRectFilled(lo, hi, IM_COL32(140, 190, 230, 14), px(3));
+    if (marked) {
+      draw->AddRectFilled(lo, ImVec2(lo.x + px(4), hi.y), c.accent);
+      imgui::record(row.name + "##markedModule", lo, hi, false);
     }
-    ImGui::EndTable();
+    odd = !odd;
+    const bool used = row.count != 0 || row.countLast != 0;
+    modulePicture(
+        draw,
+        row.id,
+        {ImVec2(x0 + px(4), y + px(3)), ImVec2(x0 + px(at.picture), y + rowH - px(5))},
+        used ? 1.0f : 0.45f);
+    fitText(
+        draw,
+        Face::kBold,
+        20,
+        ImVec2(x0 + px(at.picture + 8), mid),
+        used ? c.glass : c.glassDim,
+        row.name,
+        px(at.name));
+    const auto figureAt =
+        [&](float right, const std::string &value, ImU32 colour, float size = 21) {
+          text(draw, Face::kFigures, size, ImVec2(x0 + px(right), mid), colour, value, 1);
+        };
+    const ImU32 now = row.count != 0 ? c.glass : fade(c.glassDim, 0.7f),
+                then = row.countLast != 0 ? c.glass : fade(c.glassDim, 0.7f);
+    figureAt(at.count, std::to_string(row.count), row.count != 0 ? c.accent : now, 24);
+    const auto wrong = drawPrice(ui, row, playerTurn, out, x0 + px(at.price), mid);
+    if (wrong.empty()) {
+      figureAt(at.operate, money(row.opCostEach), now);
+      figureAt(at.expected, money(row.expectNow), row.count != 0 ? c.goodGlass : now);
+    } else { // the reason stands where the figures would, on two lines if it is long
+      const float from = x0 + px(at.price + kPriceWide + 10),
+                  room = px(at.line) - px(at.price + kPriceWide + 18);
+      const bool one = wrapped(nullptr, Face::kBody, 17, ImVec2(), 0, wrong, room, 0) == 1;
+      wrapped(
+          draw,
+          Face::kBody,
+          17,
+          ImVec2(from, mid - px(one ? 0 : 10)),
+          c.badGlass,
+          wrong,
+          room,
+          px(20),
+          0,
+          2);
+    }
+    draw->AddRectFilled(
+        ImVec2(x0 + px(at.line), y + px(6)),
+        ImVec2(x0 + px(at.line) + 1, hi.y - px(4)),
+        fade(c.glassDim, 0.4f));
+    figureAt(at.countLast, std::to_string(row.countLast), then);
+    figureAt(at.charged, money(row.chargedLast), then);
+    const int use = row.countLast != 0 && row.usePercent ? *row.usePercent : 0;
+    if (row.countLast != 0) {
+      const ImU32 tint = use >= 85 ? IM_COL32(94, 222, 118, 255)
+          : use >= 50              ? IM_COL32(255, 184, 72, 255)
+                                   : IM_COL32(255, 98, 82, 255);
+      if (at.bar)
+        bar(draw,
+            ImVec2(x0 + px(at.barFrom), mid - px(7)),
+            ImVec2(x0 + px(at.barFrom + 90), mid + px(7)),
+            static_cast<float>(use) / 100.0f,
+            tint);
+      figureAt(at.use, std::to_string(use) + "%", at.bar ? then : tint);
+      figureAt(at.received, row.receive ? money(*row.receive) : "--", then);
+      if (at.totalOp)
+        figureAt(at.total, money(row.totalOp), then);
+      if (row.profit)
+        figureAt(at.profit, delta(*row.profit), row.profit->ticks() < 0 ? c.badGlass : c.goodGlass);
+    } else {
+      for (const float right : {at.use, at.received, at.total, at.profit})
+        figureAt(right, "-", then);
+    }
+    y += rowH;
   }
-  imgui::wrappedText("Last use: each type at last quarter's % Use.");
-  if (figures.typesWithoutUse != 0)
-    imgui::wrappedText(
-        "New in commerce, counted as 0: " + std::to_string(figures.typesWithoutUse) +
-        (figures.typesWithoutUse == 1 ? " type" : " types"));
+  ImGui::SetCursorScreenPos(origin);
+  ImGui::Dummy(ImVec2(wide, y - origin.y));
   ImGui::EndChild();
 }
 
-// The Advertising pane, right of the activity grid; nothing when Ads are off. The ad is for
-// the selected activity.
+// Returns where the panel ends.
+float drawProjection(const game::Game &game, std::size_t player, const Box &box) {
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  const auto &c = colours();
+  const auto figures = q::projection(game, player);
+  const bool news = figures.typesWithoutUse != 0;
+  const float end = box.lo.y + px(48 + 2 * 104 + (news ? 30 : 6));
+  const float top = panel(draw, box.lo, ImVec2(box.hi.x, end), "This quarter", Icon::kCoin);
+  struct Case {
+    const char *name;
+    eos::model::Megacredits income;
+  };
+  const Case cases[] = {
+      {"AT 100% USE", figures.incomeAtFullUse}, {"AT LAST USE", figures.incomeAtLastUse}};
+  const auto expenses = std::max<std::int64_t>(0, figures.expenses.ticks());
+  const float most = static_cast<float>(std::max<std::int64_t>(
+      {1, expenses, static_cast<std::int64_t>(figures.incomeAtFullUse.ticks())}));
+  const float left = box.lo.x + px(14), right = box.hi.x - px(14);
+  float y = top;
+  for (const auto &line : cases) {
+    const auto net = static_cast<std::int64_t>(line.income.ticks()) - figures.expenses.ticks();
+    const Box glass{ImVec2(left, y), ImVec2(right, y + px(97))};
+    piece(draw, Piece::kInset, glass.lo, glass.hi);
+    text(draw, Face::kBold, 18, ImVec2(glass.lo.x + px(14), y + px(21)), c.glassDim, line.name);
+    text(
+        draw,
+        Face::kReadout,
+        28,
+        ImVec2(glass.hi.x - px(14), y + px(22)),
+        net < 0 ? c.badGlass : c.goodGlass,
+        delta(eos::model::MegacreditDelta::from_ticks(net)),
+        1);
+    const auto row =
+        [&](const char *name, std::int64_t ticks, const std::string &value, ImU32 tint, float at) {
+          text(draw, Face::kBold, 17, ImVec2(glass.lo.x + px(14), y + px(at)), c.glassDim, name);
+          bar(draw,
+              ImVec2(glass.lo.x + px(94), y + px(at - 7)),
+              ImVec2(glass.hi.x - px(98), y + px(at + 7)),
+              static_cast<float>(ticks) / most,
+              tint);
+          text(
+              draw, Face::kFigures, 20, ImVec2(glass.hi.x - px(14), y + px(at)), c.glass, value, 1);
+        };
+    row("INCOME", line.income.ticks(), money(line.income), IM_COL32(94, 222, 118, 255), 52);
+    row("COSTS", expenses, figures.expenses.format(), IM_COL32(255, 128, 72, 255), 78);
+    y += px(104);
+  }
+  if (news)
+    fitText(
+        draw,
+        Face::kBody,
+        18,
+        ImVec2(left + px(2), y + px(8)),
+        c.dim,
+        "New in commerce, counted as 0: " + std::to_string(figures.typesWithoutUse) +
+            (figures.typesWithoutUse == 1 ? " type" : " types"),
+        right - left);
+  return end;
+}
+
+void drawActivity(
+    const game::Game &game,
+    const UiState &ui,
+    const std::vector<q::ActivityInfo> &activities,
+    const Box &box) {
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  const auto &c = colours();
+  if (ui.activity >= activities.size()) {
+    panel(draw, box.lo, box.hi);
+    return;
+  }
+  const auto &a = activities[ui.activity];
+  const float top = panel(draw, box.lo, box.hi, a.name);
+  const float left = box.lo.x + px(14), right = box.hi.x - px(14);
+  const ImU32 light = bucketLight(a.bucket);
+  const float line = top + px(27);
+  piece(draw, Piece::kInset, ImVec2(left, top), ImVec2(right, top + px(54)));
+  text(draw, Face::kBold, 18, ImVec2(left + px(14), line), c.glassDim, "DEMAND");
+  const std::string change = tenthsText(a.change, true);
+  const float changeWide = width(Face::kReadout, 24, change);
+  text(draw, Face::kReadout, 24, ImVec2(right - px(14), line), light, change, 1);
+  icon(
+      draw,
+      Icon::kArrow,
+      ImVec2(right - px(30) - changeWide, line),
+      20,
+      light,
+      a.change < 0 ? 2 : 0);
+  text(
+      draw,
+      Face::kReadout,
+      28,
+      ImVec2(right - px(60) - changeWide, line),
+      c.glass,
+      tenthsText(static_cast<std::int64_t>(a.demand), false),
+      1);
+  // Which modules serve it, as large as the room below allows.
+  float y = top + px(62);
+  const float room = box.hi.y - px(12) - y;
+  if (room < px(56))
+    return;
+  const float each = (right - left - px(6) * 2) / 3;
+  const bool named = room >= px(96);
+  for (std::size_t i = 0; i < a.modules.size() && i < 3; ++i) {
+    const ImVec2 lo(left + static_cast<float>(i) * (each + px(6)), y),
+        hi(lo.x + each, y + std::min(room, px(150)));
+    piece(draw, Piece::kTile, lo, hi);
+    modulePicture(
+        draw,
+        a.modules[i],
+        {ImVec2(lo.x + px(8), lo.y + px(7)), ImVec2(hi.x - px(8), hi.y - px(named ? 34 : 7))});
+    if (named)
+      fitText(
+          draw,
+          Face::kBody,
+          18,
+          ImVec2((lo.x + hi.x) * 0.5f, hi.y - px(18)),
+          c.glass,
+          q::moduleName(game, a.modules[i]),
+          each - px(8),
+          0.5f);
+  }
+}
+
+void drawMarket(
+    UiState &ui,
+    const std::vector<q::ActivityInfo> &activities,
+    const ActivityFocus &focus,
+    const Box &box) {
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  const auto &c = colours();
+  const float top = panel(draw, box.lo, box.hi, "Market demand", Icon::kStandings);
+  const float gap = px(6), left = box.lo.x + px(14);
+  const float w = (box.w() - px(28) - 3 * gap) / 4, h = (box.hi.y - px(14) - top - 3 * gap) / 4;
+  for (std::size_t i = 0; i < activities.size() && i < 16; ++i) {
+    const auto &a = activities[i];
+    const ImVec2 lo(
+        left + static_cast<float>(i % 4) * (w + gap), top + static_cast<float>(i / 4) * (h + gap)),
+        hi(lo.x + w, lo.y + h);
+    const auto state = hit(a.name + "##market", lo, hi);
+    if (state.pressed)
+      clickActivity(ui, i);
+    const bool chosen = i == ui.activity;
+    const ImU32 light = bucketLight(a.bucket);
+    piece(draw, chosen ? Piece::kTileOn : state.hovered ? Piece::kTileHot : Piece::kTile, lo, hi);
+    draw->AddRectFilledMultiColor(
+        ImVec2(lo.x + px(3), lo.y + px(3)),
+        ImVec2(hi.x - px(3), hi.y - px(3)),
+        fade(light, 0.0f),
+        fade(light, 0.26f),
+        fade(light, 0.26f),
+        fade(light, 0.0f));
+    if (focus.hasActivity(i)) {
+      draw->AddRect(
+          ImVec2(lo.x + px(2), lo.y + px(2)),
+          ImVec2(hi.x - px(2), hi.y - px(2)),
+          IM_COL32(255, 230, 90, 255),
+          px(3),
+          0,
+          px(2));
+      imgui::record(a.name + "##markedActivity", lo, hi, false);
+    }
+    draw->AddRectFilled(
+        ImVec2(lo.x + px(3), lo.y + px(6)), ImVec2(lo.x + px(7), hi.y - px(6)), light);
+    const float mid = (lo.y + hi.y) * 0.5f;
+    const std::string demand = tenthsText(static_cast<std::int64_t>(a.demand), false);
+    text(draw, Face::kFigures, 26, ImVec2(hi.x - px(34), mid), c.glass, demand, 1);
+    const float room = w - px(60) - width(Face::kFigures, 26, demand);
+    fitText(draw, Face::kBold, 19, ImVec2(lo.x + px(16), mid - px(12)), c.glass, a.name, room);
+    text(
+        draw,
+        Face::kFigures,
+        19,
+        ImVec2(lo.x + px(16), mid + px(13)),
+        light,
+        tenthsText(a.change, true));
+    const bool strong =
+        a.bucket == q::DemandBucket::kUpOver10 || a.bucket == q::DemandBucket::kDownOver10;
+    const int turn = a.change < 0 ? 2 : 0;
+    icon(draw, Icon::kArrow, ImVec2(hi.x - px(19), mid - (strong ? px(7) : 0)), 16, light, turn);
+    if (strong)
+      icon(draw, Icon::kArrow, ImVec2(hi.x - px(19), mid + px(7)), 16, light, turn);
+  }
+}
+
 void drawAdvertising(
     const game::Game &game,
     UiState &ui,
     Intents &out,
-    const std::vector<q::ActivityInfo> &activities) {
+    const std::vector<q::ActivityInfo> &activities,
+    const Box &box) {
   const auto offers = q::adOffers(game, ui.player);
-  if (!offers.enabled || ui.activity >= activities.size())
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  const auto &c = colours();
+  const float top = panel(draw, box.lo, box.hi, "Advertising", Icon::kAds);
+  const float left = box.lo.x + px(14), right = box.hi.x - px(14);
+  if (!offers.enabled || ui.activity >= activities.size()) {
+    fitText(
+        draw,
+        Face::kBody,
+        20,
+        ImVec2(left + px(2), top + px(16)),
+        c.dim,
+        "There is no advertising in this game.",
+        right - left);
     return;
-  ImGui::BeginChild("##advertising", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-  imgui::heading("Advertising");
-  ImGui::Separator();
-  imgui::text("Activity: " + activities[ui.activity].name);
-  imgui::text("Type of Ad");
+  }
+  const float low = px(offers.atQuarterEnd ? 88 : 58), gap = px(6);
+  const float w = (right - left - 3 * gap) / 4,
+              h = std::min(px(76), (box.hi.y - px(14) - low - top - 2 * gap) / 2);
   for (std::size_t kind = 0; kind < offers.offers.size(); ++kind) {
     const auto &offer = offers.offers[kind];
-    const std::string label =
-        std::string(kAdNames[kind]) + "  " + money(offer.price) + " MCr##ad" + std::to_string(kind);
-    ImGui::BeginDisabled(!offer.affordable);
-    if (imgui::selectable(label, ui.adKind == kind))
+    const ImVec2 lo(
+        left + static_cast<float>(kind % 4) * (w + gap),
+        top + static_cast<float>(kind / 4) * (h + gap)),
+        hi(lo.x + w, lo.y + h);
+    const auto state =
+        hit(std::string(kAdNames[kind]) + "##ad" + std::to_string(kind), lo, hi, offer.affordable);
+    if (state.pressed)
       ui.adKind = kind;
-    ImGui::EndDisabled();
+    const bool chosen = ui.adKind == kind;
+    piece(draw, chosen ? Piece::kTileOn : state.hovered ? Piece::kTileHot : Piece::kTile, lo, hi);
+    const float fadeBy = offer.affordable ? 1.0f : 0.45f;
+    fitText(
+        draw,
+        Face::kBold,
+        19,
+        ImVec2(lo.x + px(12), lo.y + h * 0.31f),
+        fade(c.glass, fadeBy),
+        kAdNames[kind],
+        w - px(20));
+    text(
+        draw,
+        Face::kFigures,
+        20,
+        ImVec2(lo.x + px(12), lo.y + h * 0.69f),
+        fade(c.money, fadeBy),
+        money(offer.price));
+    // How loud it is.
+    for (std::size_t k = 0; k < 7; ++k) {
+      const float x = hi.x - px(12) - static_cast<float>(7 - k) * px(6),
+                  tall = px(5 + 2.8f * static_cast<float>(k));
+      draw->AddRectFilled(
+          ImVec2(x, hi.y - px(11) - tall),
+          ImVec2(x + px(4), hi.y - px(11)),
+          k <= kind ? fade(c.accent, fadeBy) : fade(c.glassDim, 0.25f));
+    }
   }
-  const bool canAdvertise = offers.offers[ui.adKind].affordable;
-  if (imgui::button("Advertise", canAdvertise))
+  const float y = top + 2 * (h + gap) + px(2);
+  const bool can = offers.offers[ui.adKind].affordable;
+  if (primary(
+          "Advertise " + activities[ui.activity].name + "##advertise",
+          ImVec2(left, y),
+          ImVec2(right, y + px(50)),
+          can,
+          Icon::kAds))
     out.list.push_back(advertise(ui.player, ui.activity, ui.adKind));
-  if (offers.atQuarterEnd) { // the first line beside the button: the page has no height to spare
-    ImGui::SameLine();
-    imgui::text("Ordered this quarter: " + std::to_string(offers.ordered[ui.activity]));
-    imgui::text("Ads take effect when the quarter ends.");
-  }
-  ImGui::EndChild();
+  if (offers.atQuarterEnd)
+    fitText(
+        draw,
+        Face::kBody,
+        18,
+        ImVec2(left + px(2), y + px(69)),
+        c.dim,
+        "Works when the quarter ends. Ordered so far: " +
+            std::to_string(offers.ordered[ui.activity]),
+        right - left);
 }
 
 } // namespace
@@ -302,42 +610,29 @@ void drawCommerce(const game::Game &game, UiState &ui, Intents &out) {
   const auto rows = q::commerceRows(game, ui.player);
   const auto activities = q::activities(game, ui.player);
   const bool playerTurn = q::topBar(game, ui.player).phase == game::Phase::kPlayerTurn;
-
-  imgui::beginPage("##commerce");
-
-  std::size_t inCommerce = 0;
-  for (const auto &row : rows)
-    inCommerce += row.count;
   const ActivityFocus focus = makeActivityFocus(game, ui, activities);
-  imgui::text(modulesInHeading("Commerce", inCommerce));
-  ImGui::BeginGroup();
-  drawCommerceTable(ui, out, rows, playerTurn, focus);
-  ImGui::EndGroup();
-  ImGui::SameLine(0.0f, kPaneGap);
-  ImGui::BeginGroup();
-  // Room for the longest detail (four lines and four modules), so the pane under it does not
-  // move with the activity.
-  const float paneY = ImGui::GetCursorPosY() + 8.0f * ImGui::GetTextLineHeightWithSpacing();
-  drawCommerceDetail(game, ui, activities);
-  ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), paneY));
-  drawProjection(game, ui.player);
-  ImGui::EndGroup();
-
-  // The bottom of the page: the activities on the left half, Advertising on the right.
-  ImGui::Separator();
-  const float half = ImGui::GetContentRegionAvail().x * 0.5f;
-  ImGui::BeginGroup();
-  imgui::text("Activities");
-  drawActivityGrid(ui, activities, focus, [](const q::ActivityInfo &a, imgui::MatrixCell &cell) {
-    cell.value =
-        tenthsText(static_cast<std::int64_t>(a.demand), false) + "  " + tenthsText(a.change, true);
-    cell.colour = bucketColour(a.bucket);
-  });
-  ImGui::EndGroup();
-  ImGui::SameLine(half);
-  drawAdvertising(game, ui, out, activities);
+  const ImVec2 size = ImGui::GetIO().DisplaySize;
+  const float top = px(kTopHeight), bottom = size.y - px(kFootHeight), edge = px(12), gap = px(10);
+  if (view() ==
+      View::kWhole) // behind the panels as on the other pages, though little of it is seen
+    drawPlace(ImGui::GetBackgroundDrawList(), chosenPlace(game, ui), ImVec2(0, 0), size);
+  else
+    page();
+  beginFixed("##commerce", {ImVec2(0, top), ImVec2(size.x, bottom)});
+  const bool narrow = size.x < px(1800);
+  const float low = bottom - edge - px(narrow ? 300 : 330),
+              side = size.x - edge - px(narrow ? 372 : 424);
+  drawTable(
+      ui, out, rows, playerTurn, focus, {ImVec2(edge, top + edge), ImVec2(side - gap, low - gap)});
+  const float next =
+      drawProjection(game, ui.player, {ImVec2(side, top + edge), ImVec2(size.x - edge, 0)}) + gap;
+  drawActivity(game, ui, activities, {ImVec2(side, next), ImVec2(size.x - edge, low - gap)});
+  const float ads = size.x - edge - px(narrow ? 560 : 640);
+  drawMarket(ui, activities, focus, {ImVec2(edge, low), ImVec2(ads - gap, bottom - edge)});
+  drawAdvertising(
+      game, ui, out, activities, {ImVec2(ads, low), ImVec2(size.x - edge, bottom - edge)});
   clearFocusOnEmptyClick(ui);
-  imgui::endPage();
+  ImGui::End();
 }
 
 } // namespace eos::frontend

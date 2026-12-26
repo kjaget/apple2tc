@@ -1,7 +1,9 @@
 // A state from a file or a connection is hostile. Field bytes of saved games are changed at
 // random (the lengths stay). A load that is refused leaves the game as it was; a state that loads
-// is drawn on every tab for every player, takes random commands and one quarter, and is drawn
-// again, with no crash and no exception.
+// is drawn on every tab for every player and in every dialog about it, takes random commands and
+// one quarter, and is drawn again with things chosen that may be gone, with no crash and no
+// exception.
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -11,6 +13,7 @@
 #include "../frontend/host/Frame.hpp"
 #include "../frontend/imgui/Headless.hpp"
 #include "../game/Controller.hpp"
+#include "../game/GameConstants.hpp"
 #include "RandomPlay.hpp"
 #include "Require.hpp"
 
@@ -23,6 +26,7 @@ using eos::checks::kPlayers;
 constexpr unsigned kBases = 4;
 constexpr unsigned kCases = 600;
 constexpr unsigned kCommands = 10;
+constexpr std::size_t kModules = 40;
 
 Controller start(unsigned seed) {
   SetupGame setup;
@@ -55,8 +59,38 @@ std::vector<std::size_t> fieldBytes(const eos::state::Blob &blob) {
   return bytes;
 }
 
-void draw(eos::imgui::Headless &gui, const Game &game) {
-  fe::UiState ui;
+// What was chosen while another state was shown: here it may name nothing.
+void choose(fe::UiState &ui, std::mt19937 &random) {
+  const auto below = [&](std::size_t count) { return static_cast<std::size_t>(random() % count); };
+  ui.cell = below(fe::UiState::kNoCell + 1);
+  ui.module = below(kModules);
+  ui.tradeModule = below(kModules);
+  ui.loadModule = below(kModules);
+  ui.useMenuCell = below(144);
+  ui.activity = below(constants::kTechnologyCount);
+  ui.focus = static_cast<fe::UiState::Focus>(below(3));
+  ui.focusIndex =
+      below(ui.focus == fe::UiState::Focus::Module ? kModules : constants::kTechnologyCount);
+  ui.adKind = below(constants::kAdKinds);
+  ui.flight = below(20);
+  ui.partner = below(kPlayers);
+  ui.tradeKind = below(3);
+  ui.tradeTechnology = below(constants::kTechnologyCount);
+  ui.newStationPlanet = below(constants::kPlanetCount);
+  ui.newStationBody = below(8);
+  ui.newStationClass = static_cast<std::uint8_t>(below(21));
+  ui.probePlanet = below(constants::kPlanetCount);
+  ui.probeBody = below(8);
+  ui.cargoPlanet = below(constants::kPlanetCount);
+  ui.cargoBody = below(8);
+  ui.renameStation = below(20);
+  ui.encyclopediaTopic = below(5);
+  ui.encyclopediaEntry = below(kModules);
+  ui.encyclopediaPlace = below(8);
+  ui.newsItem = below(20);
+}
+
+void draw(eos::imgui::Headless &gui, const Game &game, fe::UiState ui) {
   ui.screen = fe::Screen::Gameplay;
   const auto frame = [&] {
     fe::Intents out;
@@ -87,9 +121,24 @@ void draw(eos::imgui::Headless &gui, const Game &game) {
   ui.station = 0;
   ui.tab = fe::Tab::Stations;
   for (const auto modal :
-       {fe::Modal::News, fe::Modal::Briefing, fe::Modal::NewStation, fe::Modal::LaunchProbe}) {
+       {fe::Modal::News,
+        fe::Modal::Briefing,
+        fe::Modal::Encyclopedia,
+        fe::Modal::ConfirmQuarter,
+        fe::Modal::ConfirmQuit,
+        fe::Modal::NewStation}) {
     ui.modal = modal;
     frame();
+    frame(); // a dialog is seen from its second frame on
+  }
+  for (const auto modal : {fe::Modal::ChangeStation, fe::Modal::StationType, fe::Modal::Flight}) {
+    for (std::size_t station = 0; station < std::min(game.state().stations.size(), kMostStations);
+         ++station) {
+      ui.station = station;
+      ui.modal = modal;
+      frame();
+      frame();
+    }
   }
 }
 
@@ -129,11 +178,13 @@ int main() {
     }
     ++loaded;
     std::cerr << "case " << i << '\n'; // the last one named is the one that failed
-    draw(gui, game.game());
+    draw(gui, game.game(), {});
     for (std::size_t p = 0; p < kPlayers; ++p)
       eos::checks::randomPlay(game, random, p, kCommands);
     quarters += game.process(Command{NextQuarter{}}) ? 1U : 0U;
-    draw(gui, game.game());
+    fe::UiState ui;
+    choose(ui, random);
+    draw(gui, game.game(), ui);
   }
   std::cout << "ui_hostile_state: " << kCases << " cases, loaded " << loaded << ", refused "
             << kCases - loaded << ", quarters played " << quarters << '\n';

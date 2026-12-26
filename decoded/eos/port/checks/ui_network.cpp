@@ -1,94 +1,73 @@
-// The screens of a network game (P17 T7), from made-up NetViews: what host and guest see and
-// which request each button makes, at 1280 x 720 and 1024 x 640.
+// The pages of a network game (P17 T7), from made-up NetViews: what host and guest see and which
+// request each key makes. Also in a window of 1024 x 640.
 #include <algorithm>
+#include <iostream>
 #include <string>
 #include <utility>
 #include <variant>
-#include <vector>
 
-#include "imgui.h"
-
-#include "../app/GameSession.hpp"
 #include "../data/generated/records.hpp"
-#include "../frontend/UiState.hpp"
-#include "../frontend/host/Frame.hpp"
-#include "../frontend/imgui/Headless.hpp"
-#include "../state/State.hpp"
-#include "Require.hpp"
+#include "UiFixture.hpp"
 
 namespace {
 
-using namespace eos::frontend;
+namespace fe = eos::frontend;
 namespace app = eos::app;
 namespace game = eos::game;
+using eos::checks::Setting;
+using fe::NetPhase;
+using fe::NetPresence;
+using fe::NetProgress;
+using fe::NetSeat;
+using fe::NetView;
 
-struct Rig {
-  eos::imgui::Headless gui;
-  int width, height;
-  app::GameSession session;
-  UiState ui;
-  std::vector<Intent> emitted; // the screens' intents; none is applied here
+struct NetFixture : eos::checks::UiFixture {
+  Setting setting;
 
-  Rig(int w, int h) : gui(w, h), width(w), height(h) {}
-
-  void frames(int n) {
-    for (int i = 0; i < n; ++i) {
-      Intents out;
-      gui.frame([&] { host::drawFrame(session.game(), ui, out); });
-      for (const auto &intent : out.list)
-        emitted.push_back(intent);
-    }
+  explicit NetFixture(const Setting &how) : UiFixture(how), setting(how) {
+    applies = false; // the network game does what the pages ask for
   }
-  bool drawn(const std::string &label) {
-    frames(2);
-    return gui.drawn(label);
-  }
-  // Drawn, and all of it on the display.
+
+  // Drawn as it is now, and all of it on the screen.
   bool shown(const std::string &label) {
     frames(2);
     ImVec2 lo, hi;
-    return gui.bounds(label, lo, hi) && lo.x >= 0.0f && lo.y >= 0.0f &&
-        hi.x <= static_cast<float>(width) && hi.y <= static_cast<float>(height);
+    return headless.bounds(label, lo, hi) && lo.x >= 0.0f && lo.y >= 0.0f &&
+        hi.x <= static_cast<float>(setting.width) && hi.y <= static_cast<float>(setting.height);
   }
-  bool click(const std::string &label) {
-    if (!shown(label) || !gui.click(label))
-      return false;
-    frames(4);
-    return true;
-  }
-  // A button that is there and greyed.
-  bool greyed(const std::string &label) {
-    return shown(label) && !gui.click(label);
-  }
-  // Clicks a text field and types; AutoSelectAll makes the text replace the old one.
-  void type(const std::string &field, const char *text) {
-    EOS_REQUIRE(click(field));
-    ImGui::GetIO().AddInputCharactersUTF8(text);
-    frames(4);
-    ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
-    frames(1);
-    ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+  bool absent(const std::string &label) {
     frames(2);
+    return !drawn(label);
   }
-  // The one request made since the last call.
+  bool press(const std::string &label) {
+    return shown(label) && click(label);
+  }
+  // A key that is there and cannot be pressed.
+  bool greyed(const std::string &label) {
+    return shown(label) && !enabled(label);
+  }
+  // Presses a field and types; the press marks what is there, so that the text takes its place.
+  void fill(const std::string &field, const char *characters) {
+    EOS_REQUIRE(press(field));
+    ImGui::GetIO().AddInputCharactersUTF8(characters);
+    frames(4);
+    key(ImGuiKey_Enter);
+  }
+  // The one request that was made since the last call.
   template <class T>
   T request() {
-    EOS_REQUIRE(ui.netRequests.size() == 1);
-    EOS_REQUIRE(std::holds_alternative<T>(ui.netRequests.front()));
+    EOS_REQUIRE(ui.netRequests.size() == 1 && std::holds_alternative<T>(ui.netRequests.front()));
     const T value = std::get<T>(ui.netRequests.front());
     ui.netRequests.clear();
     return value;
   }
+  // A game of Ann and Bob.
   void startGame() {
-    openNewGame(ui);
-    ui.setup.seed = 0;
-    ui.setup.players[0].name = "Ann";
-    setSlotType(ui.setup, 1, game::PlayerKind::kHuman);
-    ui.setup.players[1].name = "Bob";
-    Intents out;
-    out.list.push_back(setupGameOf(ui.setup));
-    afterOutcomes(ui, session.apply(out), session.game());
-    ui.modal = Modal::None;
+    start([](fe::UiState &state) {
+      state.setup.players[0].name = "Ann";
+      fe::setSlotType(state.setup, 1, game::PlayerKind::kHuman);
+      state.setup.players[1].name = "Bob";
+    });
   }
 };
 
@@ -97,111 +76,130 @@ person(const char *name, NetPresence presence, NetProgress progress = NetProgres
   return NetSeat{game::PlayerKind::kHuman, name, presence, progress};
 }
 
-void check_network_screen(int w, int h) {
-  Rig r(w, h);
-  EOS_REQUIRE(r.click("Network Game"));
-  EOS_REQUIRE(r.ui.screen == Screen::Network);
-  EOS_REQUIRE(r.request<Search>().on);
+void checkNetworkPage(const Setting &setting) {
+  NetFixture f(setting);
+  EOS_REQUIRE(
+      f.press("Network Game") && f.ui.screen == fe::Screen::Network && f.request<fe::Search>().on);
   for (const char *label :
-       {"Your name",
-        "Join",
-        "Games on this network",
-        "None found.",
+       {"YOUR NAME",
+        "Your name",
+        "HOST",
+        "JOIN",
         "Code",
+        "GAMES ON THIS NETWORK",
+        "None found.",
+        "ADDRESS",
         "Address",
         "Messages and codes are not encrypted.",
         "Back"})
-    EOS_REQUIRE(r.shown(label));
-  EOS_REQUIRE(r.greyed("Host a new game") && r.greyed("Host a saved game"));
-  EOS_REQUIRE(!r.drawn("Rejoin") && !r.drawn("Leave"));
+    EOS_REQUIRE(f.shown(label));
+  EOS_REQUIRE(
+      f.greyed("Host a new game") && f.greyed("Host a saved game") &&
+      f.shown("Type your name to begin."));
+  EOS_REQUIRE(f.absent("Rejoin") && f.absent("Leave"));
 
   // The fields take only what the messages allow.
-  r.type("Your name", "Ann\xc3\xa9 has a very long name");
-  EOS_REQUIRE(r.ui.net.name == "Ann has a very lon" && r.ui.net.name.size() == 18);
-  r.type("Your name", "Ann");
-  EOS_REQUIRE(r.ui.net.name == "Ann");
-  r.type("Code", "ab -c2#34xyz");
-  EOS_REQUIRE(r.ui.net.joinCode == "ABC234");
-  EOS_REQUIRE(sanitizeCode("k7 m-9pqr") == "K7M9PQ");
+  f.fill("Your name", "Ann\xc3\xa9 has a very long name");
+  EOS_REQUIRE(f.ui.net.name == "Ann has a very lon" && f.ui.net.name.size() == 18);
+  f.fill("Your name", "Ann");
+  EOS_REQUIRE(
+      f.ui.net.name == "Ann" && f.shown("Host a game, or type the code of one to join it."));
+  f.fill("Code", "ab -c2#34xyz");
+  EOS_REQUIRE(f.ui.net.joinCode == "ABC234" && fe::sanitizeCode("k7 m-9pqr") == "K7M9PQ");
+  EOS_REQUIRE(f.shown("Type the address of the host and press Join.") && f.greyed("Join"));
 
-  EOS_REQUIRE(r.click("Host a saved game"));
-  r.request<HostSaved>();
+  EOS_REQUIRE(f.press("Host a saved game"));
+  f.request<fe::HostSaved>();
 
-  r.type("Address", "192.168.1.20 ");
-  EOS_REQUIRE(r.ui.net.address == "192.168.1.20");
-  r.ui.net.lanGames = {
-      {"Cleo##x", "192.168.1.30", 0, 2, false}, {"Dan", "192.168.1.31", 200, 0, true}};
-  const std::string mission(eos::data::kGameStates[0].mission.name_text);
-  const std::string cleo = "Cleo  x (192.168.1.30), " + mission + ", open seats: 2##lan0";
-  const std::string dan = "Dan (192.168.1.31), open seats: 0, running##lan1";
-  EOS_REQUIRE(r.click(cleo));
-  const auto join = r.request<Join>();
+  f.fill("Address", "192.168.1.20 ");
+  EOS_REQUIRE(f.ui.net.address == "192.168.1.20");
+  // Games that were found. What they are called comes from the network, and so does their mission.
+  f.ui.net.lanGames = {
+      {"Cleo##x", "192.168.1.30", 0, 2, false},
+      {"Dan", "192.168.1.31", 200, 0, true},
+      {"Eve", "192.168.1.32", 3, 1, false}};
+  const std::string cleo = "Cleo  x, 2 seats open##lan0", dan = "Dan, running##lan1",
+                    eve = "Eve, 1 seat open##lan2";
+  EOS_REQUIRE(f.shown("Pick a game in the list, or type its address.") && f.absent("None found."));
+  EOS_REQUIRE(f.shown(cleo) && f.shown(std::string(eos::data::kGameStates[0].mission.name_text)));
+  f.pointAt(cleo); // its address
+  f.frames(3);
+  EOS_REQUIRE(f.tip() && f.press(cleo));
+  const auto join = f.request<fe::Join>();
   EOS_REQUIRE(join.address == "192.168.1.30" && join.code == "ABC234");
-  EOS_REQUIRE(r.click(dan));
-  EOS_REQUIRE(r.request<Join>().address == "192.168.1.31");
+  EOS_REQUIRE(f.press(dan) && f.request<fe::Join>().address == "192.168.1.31");
+  ImVec2 lo, hi; // the list scrolls where it has no room for all of them
+  f.pointAt(cleo);
+  for (int i = 0; i < 20 && !f.enabled(eve); ++i) {
+    ImGui::GetIO().AddMouseWheelEvent(0, -1);
+    f.frames(3);
+  }
+  EOS_REQUIRE(
+      f.headless.bounds(eve, lo, hi) && f.click(eve) &&
+      f.request<fe::Join>().address == "192.168.1.32");
+  f.ui.net.lanGames.pop_back();
 
-  // "Join" is both the heading and the button: the button is the clickable one.
-  EOS_REQUIRE(r.click("Join"));
-  const auto direct = r.request<Join>();
+  EOS_REQUIRE(f.press("Join"));
+  const auto direct = f.request<fe::Join>();
   EOS_REQUIRE(direct.address == "192.168.1.20" && direct.code == "ABC234");
-  r.ui.net.joinCode = "ABC";
-  EOS_REQUIRE(r.greyed("Join") && r.greyed(cleo));
+  f.ui.net.joinCode = "ABC";
+  EOS_REQUIRE(f.greyed("Join") && f.greyed(cleo));
 
-  r.ui.net.message = "The code is wrong.";
-  r.ui.net.canRejoin = true;
-  EOS_REQUIRE(r.shown("The code is wrong."));
-  EOS_REQUIRE(r.click("Rejoin"));
-  r.request<Rejoin>();
-  r.ui.net.phase = NetPhase::Connecting;
-  EOS_REQUIRE(r.shown("Connecting...") && r.greyed("Back") && r.greyed("Host a new game"));
-  EOS_REQUIRE(r.click("Leave"));
-  r.request<Leave>();
-  r.ui.net.phase = NetPhase::Off;
-  EOS_REQUIRE(r.click("Back"));
-  EOS_REQUIRE(!r.request<Search>().on && r.ui.screen == Screen::Title);
+  f.ui.net.message = "The code is wrong.";
+  f.ui.net.canRejoin = true;
+  EOS_REQUIRE(f.shown("The code is wrong.") && f.press("Rejoin"));
+  f.request<fe::Rejoin>();
+  f.ui.net.message.clear();
+  f.ui.net.phase = NetPhase::Connecting;
+  EOS_REQUIRE(
+      f.shown("Connecting...") && f.greyed("Back") && f.greyed("Host a new game") &&
+      f.greyed("Rejoin") && f.greyed("Join"));
+  EOS_REQUIRE(f.press("Leave"));
+  f.request<fe::Leave>();
+  f.ui.net.phase = NetPhase::Off;
+  EOS_REQUIRE(f.press("Back") && !f.request<fe::Search>().on && f.ui.screen == fe::Screen::Title);
 }
 
-void check_lobby_form(int w, int h) {
-  Rig r(w, h);
-  openNetwork(r.ui);
-  r.ui.netRequests.clear();
-  r.ui.net.name = "Ann";
-  EOS_REQUIRE(r.click("Host a new game"));
-  EOS_REQUIRE(r.ui.screen == Screen::NewGameSetup && r.ui.lobbyForm && r.ui.netRequests.empty());
-  EOS_REQUIRE(r.ui.setup.players[0].name == "Ann");
-  EOS_REQUIRE(r.shown("Open lobby") && !r.drawn("Start"));
-  EOS_REQUIRE(r.drawn("Network games use the rebalanced rules."));
-  EOS_REQUIRE(!r.drawn("Rebalanced rules and modules"));
-  EOS_REQUIRE(!r.drawn("Technology growth uses each technology's own spread"));
-  EOS_REQUIRE(r.drawn("Turn timer") && r.ui.net.timerMinutes == 0);
-  for (const char *label :
-       {"Off##timer",
-        "2 min##timer",
-        "5 min##timer",
-        "10 min##timer",
-        "15 min##timer",
-        "30 min##timer"})
-    EOS_REQUIRE(r.drawn(label));
-  r.ui.net.timerMinutes = 15;
-  r.ui.setup.seed = 7;
-  setSlotType(r.ui.setup, 1, game::PlayerKind::kHuman);
-  EOS_REQUIRE(r.click("Open lobby"));
-  const auto open = r.request<OpenLobby>();
-  EOS_REQUIRE(open.timerMinutes == 15 && open.setup.seed == 7);
-  EOS_REQUIRE(open.setup.players[0].name == "Ann");
-  EOS_REQUIRE(open.setup.players[1].kind == game::PlayerKind::kHuman);
-  EOS_REQUIRE(r.emitted.empty());
-  EOS_REQUIRE(r.click("Back"));
-  EOS_REQUIRE(r.ui.screen == Screen::Network);
-  openNewGame(r.ui);
-  EOS_REQUIRE(!r.ui.lobbyForm && r.shown("Start") && !r.drawn("Turn timer"));
+// "Host a new game": the New Game form for a lobby.
+void checkLobbyForm(const Setting &setting) {
+  NetFixture f(setting);
+  fe::openNetwork(f.ui);
+  f.ui.netRequests.clear();
+  f.ui.net.name = "Ann";
+  EOS_REQUIRE(f.press("Host a new game"));
+  EOS_REQUIRE(
+      f.ui.screen == fe::Screen::NewGameSetup && f.ui.lobbyForm && f.ui.netRequests.empty() &&
+      f.ui.setup.players[0].name == "Ann");
+  EOS_REQUIRE(f.shown("Open lobby") && f.absent("Start"));
+  EOS_REQUIRE(
+      f.shown("Network games use the rebalanced rules.") &&
+      f.absent("Rebalanced rules and modules"));
+  EOS_REQUIRE(f.absent("Technology growth uses each technology's own spread"));
+  EOS_REQUIRE(f.shown("TURN TIMER") && f.ui.net.timerMinutes == 0);
+  for (const auto &[label, minutes] :
+       {std::pair("2 min##timer", 2),
+        std::pair("5 min##timer", 5),
+        std::pair("10 min##timer", 10),
+        std::pair("30 min##timer", 30),
+        std::pair("Off##timer", 0),
+        std::pair("15 min##timer", 15)})
+    EOS_REQUIRE(f.press(label) && f.ui.net.timerMinutes == minutes);
+  f.ui.setup.seed = 7;
+  EOS_REQUIRE(f.press("Human##type2") && f.press("Open lobby"));
+  const auto open = f.request<fe::OpenLobby>();
+  EOS_REQUIRE(
+      open.timerMinutes == 15 && open.setup.seed == 7 && open.setup.players[0].name == "Ann");
+  EOS_REQUIRE(open.setup.players[1].kind == game::PlayerKind::kHuman && f.sent.empty());
+  EOS_REQUIRE(f.press("Back") && f.ui.screen == fe::Screen::Network);
+  fe::openNewGame(f.ui);
+  EOS_REQUIRE(!f.ui.lobbyForm && f.shown("Start") && f.absent("TURN TIMER"));
 }
 
-void check_lobby(int w, int h) {
+void checkLobby(const Setting &setting) {
   for (const bool host : {true, false}) {
-    Rig r(w, h);
-    r.ui.screen = Screen::Lobby;
-    NetView &net = r.ui.net;
+    NetFixture f(setting);
+    f.ui.screen = fe::Screen::Lobby;
+    NetView &net = f.ui.net;
     net.phase = NetPhase::Lobby;
     net.host = host;
     net.seat = host ? 0 : 1;
@@ -212,162 +210,190 @@ void check_lobby(int w, int h) {
     net.seats[2] = person("Player 3", NetPresence::Open);
     net.seats[3] = NetSeat{game::PlayerKind::kComputer, "Apple 4", NetPresence::Open, {}};
     for (const char *label :
-         {"K7M9PQ",
+         {"CODE OF THIS GAME",
+          "K7M9PQ",
           "On this network: 192.168.1.20, port 24642",
-          "Slot 1: Ann is here",
-          "Slot 2: Bob is here",
-          "Slot 3: open",
-          "Slot 4: Apple 4 (computer)",
+          "Seat 3: Open, waits for a player",
+          "Seat 4: Apple 4, computer",
           "Leave"})
-      EOS_REQUIRE(r.shown(label));
-    EOS_REQUIRE(!r.drawn("Release seat##1") && !r.drawn("Release seat##3"));
-    EOS_REQUIRE(r.drawn("Release seat##2") == host);
-    EOS_REQUIRE(r.drawn("Start") == host);
+      EOS_REQUIRE(f.shown(label));
+    EOS_REQUIRE(f.shown(host ? "Seat 1: Ann, that is you" : "Seat 1: Ann, is here"));
+    EOS_REQUIRE(f.shown(host ? "Seat 2: Bob, is here" : "Seat 2: Bob, that is you"));
+    EOS_REQUIRE(
+        f.absent("Release seat##1") && f.absent("Release seat##3") && f.absent("Release seat##4"));
+    EOS_REQUIRE(f.shown("Release seat##2") == host && f.shown("Start") == host);
+
+    // The code goes to the clipboard, and the key says so for a while.
+    ImGui::SetClipboardText("");
+    EOS_REQUIRE(
+        f.press("Copy##code") && std::string(ImGui::GetClipboardText()) == "K7M9PQ" &&
+        f.shown("Copied##code"));
+    f.frames(130);
+    EOS_REQUIRE(f.shown("Copy##code"));
+
     if (host) {
-      EOS_REQUIRE(r.greyed("Start"));
-      EOS_REQUIRE(r.click("Release seat##2"));
-      EOS_REQUIRE(r.request<Release>().seat == 1);
+      EOS_REQUIRE(f.greyed("Start") && f.shown("One seat is still open."));
+      EOS_REQUIRE(f.press("Release seat##2") && f.request<fe::Release>().seat == 1);
       net.saved = true; // a saved game starts with seats open
-      EOS_REQUIRE(r.click("Start"));
-      r.request<StartGame>();
+      EOS_REQUIRE(f.press("Start"));
+      f.request<fe::StartGame>();
       net.saved = false;
       net.seats[2] = person("Cleo", NetPresence::Here);
-      EOS_REQUIRE(r.click("Start"));
-      r.request<StartGame>();
+      EOS_REQUIRE(f.shown("Everybody is here. Start when you are ready.") && f.press("Start"));
+      f.request<fe::StartGame>();
+      net.seats[1].presence = NetPresence::Away;
+      EOS_REQUIRE(f.shown("Seat 2: Bob, is away"));
+    } else {
+      EOS_REQUIRE(f.shown("The host starts the game when everybody is here."));
     }
-    EOS_REQUIRE(r.click("Leave"));
-    r.request<Leave>();
-    EOS_REQUIRE(r.ui.screen == Screen::Title);
+    net.message = "Bob has left.";
+    EOS_REQUIRE(f.shown("Bob has left."));
+    EOS_REQUIRE(f.press("Leave"));
+    f.request<fe::Leave>();
+    EOS_REQUIRE(f.ui.screen == fe::Screen::Title);
   }
 }
 
-void check_top_bar(int w, int h) {
-  { // a local game is as before
-    Rig r(w, h);
-    r.startGame();
-    EOS_REQUIRE(r.shown("Next Quarter") && r.shown("Save Game"));
-    EOS_REQUIRE(!r.drawn("Players") && !r.drawn("End Quarter") && !r.drawn("Ann"));
-    r.ui.player = 1;
-    r.frames(2);
-    EOS_REQUIRE(r.ui.player == 1);
+// The bar and the foot of the game.
+void checkBar(const Setting &setting) {
+  { // a local game is as before, and its people take turns at the same screen
+    NetFixture f(setting);
+    f.startGame();
+    EOS_REQUIRE(
+        f.shown("Next Quarter") && f.shown("Save Game") && f.absent("Players") &&
+        f.absent("End Quarter"));
+    EOS_REQUIRE(f.press("##playerchip") && f.press("Bob##player1") && f.ui.player == 1);
+    f.frames(2);
+    EOS_REQUIRE(f.ui.player == 1);
   }
   for (const bool host : {true, false}) {
-    Rig r(w, h);
-    r.startGame();
-    NetView &net = r.ui.net;
+    NetFixture f(setting);
+    f.startGame();
+    NetView &net = f.ui.net;
     net.phase = NetPhase::Playing;
     net.host = host;
     net.seat = host ? 0 : 1;
     net.seats[0] = person("Ann", NetPresence::Here);
     net.seats[1] = person("Bob", NetPresence::Here);
     net.secondsLeft = 245;
-    const char *own = host ? "Ann" : "Bob";
-    r.ui.player = host ? 1 : 0; // the other seat cannot be played
+    f.ui.player = host ? 1 : 0; // the other seat cannot be played
     for (const char *label :
-         {own, "End Quarter", "Players", "News", "Encyclopedia", "Time left 4:05"})
-      EOS_REQUIRE(r.shown(label));
-    EOS_REQUIRE(r.ui.player == net.seat);
-    EOS_REQUIRE(!r.drawn("Next Quarter"));
-    EOS_REQUIRE(r.drawn("Save Game") == host);
-    if (host)
-      EOS_REQUIRE(r.shown("Save Game"));
+         {host ? "Ann" : "Bob", "End Quarter", "Players", "News", "Encyclopedia", "4:05"})
+      EOS_REQUIRE(f.shown(label));
+    EOS_REQUIRE(f.ui.player == net.seat && f.absent("##playerchip") && f.absent("Next Quarter"));
+    EOS_REQUIRE(f.shown("Save Game") == host);
+    f.pointAt("Players"); // whose seat it is, and the time
+    f.frames(3);
+    EOS_REQUIRE(f.tip());
+    net.secondsLeft = -1;
+    EOS_REQUIRE(f.absent("4:05"));
 
-    EOS_REQUIRE(r.click("End Quarter"));
-    EOS_REQUIRE(r.ui.modal == Modal::ConfirmQuarter && r.shown("End this quarter?"));
-    EOS_REQUIRE(r.emitted.empty());
-    EOS_REQUIRE(r.click("Yes"));
-    EOS_REQUIRE(r.emitted.size() == 1 && std::holds_alternative<game::Command>(r.emitted[0]));
-    EOS_REQUIRE(r.ui.modal == Modal::Players && r.shown("Close"));
-    EOS_REQUIRE(r.ui.netRequests.empty());
-    EOS_REQUIRE(r.click("Close"));
-    EOS_REQUIRE(r.ui.modal == Modal::None);
+    EOS_REQUIRE(
+        f.press("End Quarter") && f.ui.modal == fe::Modal::ConfirmQuarter &&
+        f.shown("End this quarter?") && f.sent.empty());
+    EOS_REQUIRE(f.press("Cancel") && f.ui.modal == fe::Modal::None && f.sent.empty());
+    EOS_REQUIRE(f.press("End Quarter") && f.press("Yes"));
+    EOS_REQUIRE(f.sent.size() == 1 && std::holds_alternative<game::Command>(f.sent.front().intent));
+    EOS_REQUIRE(f.ui.modal == fe::Modal::Players && f.ui.netRequests.empty());
+    EOS_REQUIRE(f.press("Close") && f.ui.modal == fe::Modal::None);
     net.ended = true;
-    EOS_REQUIRE(r.greyed("End Quarter"));
-    EOS_REQUIRE(r.click("Players"));
-    EOS_REQUIRE(r.click("Take back"));
-    r.request<TakeBack>();
+    EOS_REQUIRE(f.greyed("End Quarter") && f.press("Players") && f.press("Take back"));
+    f.request<fe::TakeBack>();
     net.ended = false;
     net.standIn = true;
-    EOS_REQUIRE(r.click("Take back"));
-    r.request<TakeBack>();
+    EOS_REQUIRE(f.press("Take back"));
+    f.request<fe::TakeBack>();
+    EOS_REQUIRE(f.press("Close") && f.greyed("End Quarter"));
     net.standIn = false;
-    EOS_REQUIRE(!r.drawn("Take back"));
+    EOS_REQUIRE(f.press("Players") && f.absent("Take back"));
   }
 }
 
-void check_players(int w, int h) {
+void checkPlayers(const Setting &setting) {
   const std::pair<NetSeat, const char *> states[] = {
       {person("Bob", NetPresence::Here), "Bob: playing"},
       {person("Bob", NetPresence::Here, NetProgress::Ended), "Bob: has ended"},
       {person("Bob", NetPresence::Away), "Bob: away"},
       {person("Bob", NetPresence::Here, NetProgress::EndedByHost), "Bob: ended by the host"},
       {person("Bob", NetPresence::Away, NetProgress::ComputerStands), "Bob: a computer stands in"}};
+  constexpr const char *kKeys[] = {
+      "End with moves so far", "Computer plays", "Wait for them", "Release seat"};
   for (const bool host : {true, false}) {
-    Rig r(w, h);
-    r.startGame();
-    r.ui.net.phase = NetPhase::Playing;
-    r.ui.net.host = host;
-    r.ui.net.seat = host ? 0 : 1;
-    r.ui.modal = Modal::Players;
-    r.ui.net.seats[host ? 0 : 1] = person("Me", NetPresence::Here);
+    NetFixture f(setting);
+    f.startGame();
+    NetView &net = f.ui.net;
+    net.phase = NetPhase::Playing;
+    net.host = host;
+    net.seat = host ? 0 : 1;
+    f.ui.modal = fe::Modal::Players;
+    f.frames(6);
+    const std::size_t own = host ? 0 : 1, other = host ? 1 : 0;
+    net.seats[own] = person("Me", NetPresence::Here);
     for (const auto &[seat, text] : states) {
-      r.ui.net.seats[host ? 1 : 0] = seat;
-      EOS_REQUIRE(r.shown(text) && r.shown("Me: playing") && r.shown("Close"));
-      const std::string tag = host ? "##2" : "##1";
-      for (const char *button :
-           {"End with moves so far", "Computer plays", "Wait for them", "Release seat"})
-        EOS_REQUIRE(r.drawn(button + tag) == host);
-      EOS_REQUIRE(!r.drawn("End with moves so far##1") || !host);
+      net.seats[other] = seat;
+      f.frames(6);
+      EOS_REQUIRE(f.shown(text) && f.shown("Me: playing") && f.shown("Close"));
+      EOS_REQUIRE(f.shown(
+          seat.progress == NetProgress::Playing ? "0 of 2 are ready." : "1 of 2 is ready."));
+      for (const std::string key : kKeys) {
+        EOS_REQUIRE(f.shown(key + "##" + std::to_string(other + 1)) == host);
+        EOS_REQUIRE(f.absent(key + "##" + std::to_string(own + 1)));
+      }
     }
+    net.seats[own].progress = NetProgress::Ended;
+    EOS_REQUIRE(f.shown("Everybody is ready."));
     if (!host)
       continue;
-    r.ui.net.seats[1] = person("Bob", NetPresence::Here);
-    EOS_REQUIRE(r.greyed("Wait for them##2"));
-    EOS_REQUIRE(r.click("End with moves so far##2"));
-    EOS_REQUIRE(r.request<EndFor>().seat == 1);
-    EOS_REQUIRE(r.click("Computer plays##2"));
-    EOS_REQUIRE(r.request<StandIn>().seat == 1);
-    EOS_REQUIRE(r.click("Release seat##2"));
-    EOS_REQUIRE(r.request<Release>().seat == 1);
-    r.ui.net.seats[1].progress = NetProgress::EndedByHost;
-    EOS_REQUIRE(r.greyed("End with moves so far##2"));
-    EOS_REQUIRE(r.click("Wait for them##2"));
-    EOS_REQUIRE(r.request<WaitFor>().seat == 1);
-    EOS_REQUIRE(r.emitted.empty());
+    net.seats[1] = person("Bob", NetPresence::Here);
+    EOS_REQUIRE(f.greyed("Wait for them##2"));
+    EOS_REQUIRE(f.press("End with moves so far##2") && f.request<fe::EndFor>().seat == 1);
+    EOS_REQUIRE(f.press("Computer plays##2") && f.request<fe::StandIn>().seat == 1);
+    EOS_REQUIRE(f.press("Release seat##2") && f.request<fe::Release>().seat == 1);
+    net.seats[1].progress = NetProgress::EndedByHost;
+    EOS_REQUIRE(f.greyed("End with moves so far##2"));
+    EOS_REQUIRE(f.press("Wait for them##2") && f.request<fe::WaitFor>().seat == 1);
+    net.seats[1].progress = NetProgress::ComputerStands;
+    EOS_REQUIRE(f.greyed("Computer plays##2"));
+    net.seats[1].presence = NetPresence::Open;
+    EOS_REQUIRE(f.greyed("Release seat##2") && f.sent.empty());
   }
 }
 
-void check_leave(int w, int h) {
+// Leaving after the mission, and by closing the window: both ask first.
+void checkLeave(const Setting &setting) {
   for (const bool host : {true, false}) {
-    Rig r(w, h);
-    r.startGame();
-    for (int q = 0; q < 200 && r.session.game().phase() != game::Phase::kMissionEnd; ++q)
-      EOS_REQUIRE(r.session.apply(nextQuarter()).accepted);
-    EOS_REQUIRE(r.session.game().phase() == game::Phase::kMissionEnd);
-    r.ui.net.phase = NetPhase::Playing;
-    r.ui.net.host = host;
-    r.ui.net.seat = host ? 0 : 1;
-    r.ui.tab = Tab::Standings;
-    EOS_REQUIRE(r.drawn("Restart mission") == host);
-    const std::string warning = "This ends the game for everybody. It is saved.";
+    NetFixture f(setting);
+    f.startGame();
+    for (int quarter = 0; quarter < 200 && f.game().phase() != game::Phase::kMissionEnd; ++quarter)
+      EOS_REQUIRE(f.session.apply(fe::nextQuarter()).accepted);
+    EOS_REQUIRE(f.game().phase() == game::Phase::kMissionEnd);
+    f.ui.net.phase = NetPhase::Playing;
+    f.ui.net.host = host;
+    f.ui.net.seat = host ? 0 : 1;
+    f.ui.tab = fe::Tab::Standings;
+    EOS_REQUIRE(f.shown("Restart mission") == host);
 
-    EOS_REQUIRE(r.click("Title"));
-    EOS_REQUIRE(r.ui.modal == Modal::ConfirmLeave && r.shown("Leave the network game?"));
-    EOS_REQUIRE(r.drawn(warning) == host);
-    EOS_REQUIRE(r.emitted.empty());
-    EOS_REQUIRE(r.click("Cancel"));
-    EOS_REQUIRE(r.ui.modal == Modal::None && r.ui.netRequests.empty());
-    EOS_REQUIRE(r.click("Title"));
-    EOS_REQUIRE(r.click("Leave"));
-    r.request<Leave>();
-    EOS_REQUIRE(r.ui.screen == Screen::Title && !r.ui.quit);
+    EOS_REQUIRE(
+        f.press("Title") && f.ui.modal == fe::Modal::ConfirmLeave &&
+        f.shown("Leave the network game?"));
+    EOS_REQUIRE(f.shown("This ends the game for everybody. It is saved.") == host);
+    EOS_REQUIRE(
+        f.shown(
+            "The others play on. Join again with the same address and code, and you have your seat back.") ==
+        !host);
+    EOS_REQUIRE(
+        f.sent.empty() && f.press("Cancel") && f.ui.modal == fe::Modal::None &&
+        f.ui.netRequests.empty());
+    EOS_REQUIRE(f.press("Title") && f.press("Leave"));
+    f.request<fe::Leave>();
+    EOS_REQUIRE(f.ui.screen == fe::Screen::Title && !f.ui.quit);
 
-    r.ui.screen = Screen::Gameplay; // closing the window asks the same
-    requestQuit(r.ui);
-    EOS_REQUIRE(r.ui.modal == Modal::ConfirmLeave && !r.ui.quit);
-    EOS_REQUIRE(r.click("Leave"));
-    r.request<Leave>();
-    EOS_REQUIRE(r.ui.quit);
+    f.ui.screen = fe::Screen::Gameplay; // closing the window asks the same
+    fe::requestQuit(f.ui);
+    f.frames(6);
+    EOS_REQUIRE(f.ui.modal == fe::Modal::ConfirmLeave && !f.ui.quit && f.press("Leave"));
+    f.request<fe::Leave>();
+    EOS_REQUIRE(f.ui.quit);
   }
 }
 
@@ -381,62 +407,82 @@ void reverseStations(app::GameSession &session) {
   EOS_REQUIRE(session.load(saved.blob).accepted);
 }
 
-void check_turn_start() {
-  Rig r(1280, 720);
-  r.startGame();
+void checkTurnStart() {
+  NetFixture f(Setting{});
+  f.startGame();
   app::GameSession after;
-  EOS_REQUIRE(after.load(r.session.save().blob).accepted);
+  EOS_REQUIRE(after.load(f.session.save().blob).accepted);
   reverseStations(after);
-  const auto &old = r.session.game().state().stations;
+  const auto &old = f.game().state().stations;
   const auto &now = after.game().state().stations;
-  EOS_REQUIRE(old.size() >= 2 && now.size() == old.size());
-  EOS_REQUIRE(!(old[0].id == now[0].id));
+  EOS_REQUIRE(old.size() >= 2 && now.size() == old.size() && !(old[0].id == now[0].id));
 
-  r.ui.net.seat = 1;
-  for (const auto why : {TurnStartWhy::NextQuarter, TurnStartWhy::CatchingUp}) {
-    r.ui.station = 0;
-    r.ui.renameStation = 0;
-    r.ui.cell = 500;
-    r.ui.flight = 99;
-    r.ui.partner = 9;
-    r.ui.tab = Tab::Commerce;
-    r.ui.modal = Modal::None;
-    afterTurnStart(r.ui, why, r.session.game(), after.game());
-    EOS_REQUIRE(now[r.ui.station].id == old[0].id && now[r.ui.renameStation].id == old[0].id);
-    EOS_REQUIRE(r.ui.player == 1 && r.ui.cell < 144 && r.ui.flight == 0 && r.ui.partner < 4);
-    EOS_REQUIRE(r.ui.tab == Tab::Commerce);
-    EOS_REQUIRE(r.ui.modal == (why == TurnStartWhy::NextQuarter ? Modal::News : Modal::None));
+  f.ui.net.seat = 1;
+  for (const auto why : {fe::TurnStartWhy::NextQuarter, fe::TurnStartWhy::CatchingUp}) {
+    f.ui.station = 0;
+    f.ui.renameStation = 0;
+    f.ui.useMenuCell = 7;
+    f.ui.stationsBeforeLaunch = 1;
+    f.ui.cell = 500;
+    f.ui.flight = 99;
+    f.ui.partner = 9;
+    f.ui.activity = 77;
+    f.ui.newsItem = 9;
+    f.ui.tab = fe::Tab::Commerce;
+    f.ui.modal = fe::Modal::None;
+    fe::afterTurnStart(f.ui, why, f.game(), after.game());
+    EOS_REQUIRE(now[f.ui.station].id == old[0].id && now[f.ui.renameStation].id == old[0].id);
+    EOS_REQUIRE(
+        f.ui.player == 1 && f.ui.cell == fe::UiState::kNoCell && f.ui.flight == 0 &&
+        f.ui.partner < 4);
+    EOS_REQUIRE(!f.ui.useMenuCell && !f.ui.stationsBeforeLaunch && f.ui.activity == 0);
+    EOS_REQUIRE(f.ui.newsItem == (why == fe::TurnStartWhy::NextQuarter ? 0 : 9));
+    EOS_REQUIRE(f.ui.tab == fe::Tab::Commerce);
+    EOS_REQUIRE(
+        f.ui.modal == (why == fe::TurnStartWhy::NextQuarter ? fe::Modal::News : fe::Modal::None));
   }
-  for (const auto why : {TurnStartWhy::NewGame, TurnStartWhy::Restart}) {
-    r.ui.screen = Screen::Lobby;
-    afterTurnStart(r.ui, why, r.session.game(), after.game());
-    EOS_REQUIRE(r.ui.screen == Screen::Gameplay && r.ui.modal == Modal::Briefing);
-    EOS_REQUIRE(r.ui.player == 1 && now[r.ui.station].owner == 1);
-    EOS_REQUIRE(r.ui.tab == Tab::Stations);
+  // What is no longer there: the station whose name was being changed, and the page of a rule.
+  f.ui.modal = fe::Modal::None;
+  f.ui.renameStation = 99;
+  f.ui.tab = fe::Tab::Shuttles;
+  EOS_REQUIRE(!fe::shuttlesTabShown(after.game()));
+  fe::afterTurnStart(f.ui, fe::TurnStartWhy::CatchingUp, f.game(), after.game());
+  EOS_REQUIRE(f.ui.renameStation == f.ui.station && f.ui.tab == fe::Tab::Stations);
+  for (const auto why : {fe::TurnStartWhy::NewGame, fe::TurnStartWhy::Restart}) {
+    f.ui.screen = fe::Screen::Lobby;
+    fe::afterTurnStart(f.ui, why, f.game(), after.game());
+    EOS_REQUIRE(f.ui.screen == fe::Screen::Gameplay && f.ui.modal == fe::Modal::Briefing);
+    EOS_REQUIRE(f.ui.player == 1 && now[f.ui.station].owner == 1 && f.ui.tab == fe::Tab::Stations);
   }
   // Rejoining: into the game, nothing opens.
-  r.ui.screen = Screen::Network;
-  afterTurnStart(r.ui, TurnStartWhy::CatchingUp, r.session.game(), after.game());
-  EOS_REQUIRE(r.ui.screen == Screen::Gameplay && r.ui.modal == Modal::None);
+  f.ui.screen = fe::Screen::Network;
+  fe::afterTurnStart(f.ui, fe::TurnStartWhy::CatchingUp, f.game(), after.game());
+  EOS_REQUIRE(f.ui.screen == fe::Screen::Gameplay && f.ui.modal == fe::Modal::None);
 
   // The mission's end shows Standings.
-  for (int q = 0; q < 200 && after.game().phase() != game::Phase::kMissionEnd; ++q)
-    EOS_REQUIRE(after.apply(nextQuarter()).accepted);
-  afterTurnStart(r.ui, TurnStartWhy::NextQuarter, r.session.game(), after.game());
-  EOS_REQUIRE(r.ui.tab == Tab::Standings && r.ui.modal == Modal::None);
+  for (int quarter = 0; quarter < 200 && after.game().phase() != game::Phase::kMissionEnd;
+       ++quarter)
+    EOS_REQUIRE(after.apply(fe::nextQuarter()).accepted);
+  fe::afterTurnStart(f.ui, fe::TurnStartWhy::NextQuarter, f.game(), after.game());
+  EOS_REQUIRE(f.ui.tab == fe::Tab::Standings && f.ui.modal == fe::Modal::None);
+}
+
+void checkAll(const Setting &setting) {
+  checkNetworkPage(setting);
+  checkLobbyForm(setting);
+  checkLobby(setting);
+  checkBar(setting);
+  checkPlayers(setting);
+  checkLeave(setting);
 }
 
 } // namespace
 
 int main() {
-  for (const auto &[w, h] : {std::pair<int, int>{1280, 720}, {1024, 640}}) {
-    check_network_screen(w, h);
-    check_lobby_form(w, h);
-    check_lobby(w, h);
-    check_top_bar(w, h);
-    check_players(w, h);
-    check_leave(w, h);
-  }
-  check_turn_start();
+  checkTurnStart();
+  eos::checks::inEverySetting(checkAll);
+  std::cout << "Open, 1024 x 640" << std::endl;
+  checkAll(Setting{eos::skin::View::kOpen, 1024, 640});
+  std::cout << "ui_network passed\n";
   return 0;
 }

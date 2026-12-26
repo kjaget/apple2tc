@@ -5,11 +5,8 @@
 
 namespace eos::frontend {
 
-// The Title screen (P11 3.6): New Game, Load Game, Options, Quit.
+// The title: the Earth, the letters of the name, and New Game, Load Game, Network Game, Options
+// and Quit.
 void drawTitle(UiState &ui, Intents &out);
-
-// The Options modal "Options - Placeholder" with Close; drawn when ui.modal is
-// Options (Title calls it).
-void drawOptionsModal(UiState &ui);
 
 } // namespace eos::frontend
