@@ -3,6 +3,12 @@
 **Target Resolution:** Variable desktop windowing (1920×1080 baseline, playable down to 1280×720)  
 **Tech Stack:** C++17/20, CMake, SDL2, OpenGL 3, Dear ImGui  
 
+> **Status (2026-12-26).** This is the first specification, kept as it was written. It says what each
+> page is for; the wireframes no longer show how the pages look. The program uses SDL3, and there is a
+> seventh page, Shuttles (F7). `README.md`, "Looks, view and keys", describes the two looks and the
+> keys, `GRAPHICS.md` how the pages are drawn and what was decided, and `eos-shot` writes pictures of
+> all of them.
+
 ## 0. Overall goal
 Remove use of a2io layer.  Use tech stack described above to redo existing screens, key IO and so on into the screen definitions 
 listed below. Screens 

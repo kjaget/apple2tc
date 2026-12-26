@@ -26,6 +26,75 @@ Perhaps first step is to extract original module graphics for reference, then co
 
 ---
 
+# Status: the looks of the pages (2026-12-26)
+
+Every page and dialog is drawn new, in two looks the player can choose (Options, or F10): Mission
+Control (blue) and Flight Deck (grey). The title shows the Earth from a low orbit, and behind the
+grid of a station is the planet or moon it orbits. The code that drew the old pages is gone; it is in
+git before the commit "eos port: two looks for the screens".
+
+**To look at everything:** `build/eos-shot FOLDER` writes pictures of 152 pages, each in both looks
+(`README.md`, "Looks, view and keys"). `PLAYTEST.md` says what to try by hand.
+
+## Decided (Kevin)
+
+* Blue and grey both stay, for the player to choose. The white look is out.
+* The font is Chakra Petch, in the text size of round 2.
+* The menu keeps the codes of three letters: STN FIN COM RES PRB RNK SHU.
+* F8: Open (the page beside the picture) is what a new player sees; Whole screen stays an option.
+* The backdrops are pixel pictures of moderate resolution, not photographs.
+* The grid hides when nobody has used it for a time, so that the station stands alone over its
+  planet.
+* Hardware must be possible. The first solid rocket boosters went through the wings of the orbiter.
+* The game will not be called EOS or Space Program Manager. "Dual Keel" on the title is a stand-in
+  until there is a name, and there is no tag line until Kevin has one.
+
+## How it is made
+
+* Sizes in the code are pixels at 1920 x 1080; `skin::px` scales them to the window.
+* The pages draw only with `frontend/skin/`: panels, keys, tiles, meters and texts in the look that
+  is on. The colours are in `kColours` in `Skin.cpp`, and the same ones in `art/skin/pieces.py`, which
+  draws the frames and keys. Change both.
+* A backdrop has 960 x 540 dots of 2 x 2 px in 96 colours. It is loaded when it is first shown.
+* A new page also goes into `checks/demo/Pages.cpp`: then `ui_layout` checks its texts in ten window
+  sizes and `eos-shot` takes its picture.
+* The name is in one place, `art/skin/name.py`: change `TEXT`, `ROWS` and `MARK` there, run
+  `python3 art/skin/name.py frontend/skin/data`, and rebuild. The title of the window comes from it
+  too. A letter that is not in `LETTERS` yet has to be drawn there.
+
+`art/draw-looks.sh [OUTDIR]` draws all of it again in about three and a half minutes, the same files
+byte for byte. Without OUTDIR it writes into `frontend/skin/data/`, which the program is built from.
+Each script can also run alone (`python3 art/backdrops/render.py OUTDIR moon`); its first lines say
+how.
+
+| Script in `art/` | Draws | Seconds |
+| --- | --- | --- |
+| `skin/pieces.py` | frames, keys, lamps and meters of both looks | 2 |
+| `skin/name.py` | the name on the title and the mark in the bar | 1 |
+| `skin/marks.py` | the icons, the metal and the map of the world behind the pages | 2 |
+| `skin/cargo.py` | the modules in the bay of a shuttle, from `art/round3/sprites` | 2 |
+| `skin/patches.py` | the patches of the seven missions | 3 |
+| `vehicles/render.py` | shuttle, heavy lifter, probe and relay | 60 |
+| `backdrops/ground.py` | the desert, the Cape and the launch pad, for the News | 37 |
+| `backdrops/moons.py` | the moons, for the Encyclopedia | 41 |
+| `backdrops/globes.py` | the Sun and the planets of the Probes page | 19 |
+| `backdrops/render.py` | the title and what the stations orbit | 44 |
+
+The Earth is drawn from real coasts and heights. `art/geodata/fetch.py` fetches them once (about 65 MB,
+not in git); `draw-looks.sh` does it when they are missing.
+
+## Open
+
+* The name and the tag line. The game's own texts still say "EOS Central", and the letter at the start
+  "Earth Orbit Stations".
+* So far the pages have run without a window only: on Linux with software OpenGL, and on Windows in
+  the checks, which use no OpenGL. They have not been seen on a display with a graphics card.
+* Under WSL the pages use 5 to 9 CPU cores, because OpenGL is computed there (`README.md`, "OpenGL
+  under WSL2/WSLg").
+* There is no sound.
+
+---
+
 # Status: module graphics (updated 2026-12-24)
 
 All 39 modules that can be placed have pictures in the game, in the round 3 style, which is settled.
@@ -35,7 +104,7 @@ The fixes of "Review of the pictures in the game" are in the pictures (see "Roun
 three changes Kevin asked for after them and the faces on six more modules.
 **To resume:** see what is left in the plan P16 (`docs/plans/2026-12-23-eos-p16-art-fixes-twice-plan.md`);
 its changes to the modules are done. Or play with the pictures and note what doesn't
-work (see "To watch while playing"), or start on one of the parts listed as not started.
+work (see "To watch while playing").
 
 ## Images
 
@@ -206,10 +275,10 @@ habitat drums, Jupiter Explorer a gold body with a dish on it and an engine bell
   group colours for the list headings (keep them equal to the bands in `style()`).
 * The preview under the pointer is tinted green where the module can be placed and red where it
   can't, with the reason in a tooltip (`Game::checkPlaceModule`, the same rule as the placement).
-* The station grid, the preview under the pointer and the inspector use the pictures. If the image
-  fails to load, all modules show plain cells.
-* Cells are 18-64 px: 64 px at 1920x1080, about 34 px at 1280x720, where the pictures are scaled
-  down.
+* Every page that shows a module uses the pictures. If the image fails to load, the grid shows plain
+  cells.
+* Cells are 64 px at 1920x1080 and larger in a larger window. They are 42 px at 1280x720 and 30 px at
+  1024x768, where the pictures are scaled down.
 
 ### Changing or adding a module
 
@@ -468,9 +537,11 @@ stretch a little where that looks better (Kevin, 2026-12-23).
 * *Fixed (P16).* **Small windows (1280x720, cells of 34 px).** The Fabrication Plant and Jupiter Explorer cargo
   modules turn to mud; the other nine can still be told apart. Fix: one large shape and one colour
   in each.
-* *Open.* **Memory.** `loadArt()` decodes all five images at the start: about 145 MB, or 190 MB with
-  mipmaps, while only one station picture is ever on the screen. Fix: load a stage's image when it
-  is first shown, or pack one image for each station.
+* *Open.* **Memory.** `loadArt()` decodes the modules and the four sheets of the cargo-built stations at
+  the start, about 40 MB for each sheet with mipmaps, while only one station picture is ever on the
+  screen. The looks of the pages add their own pictures; of those, the backdrops are loaded when they
+  are first shown. The program uses about 400 MB in all with software OpenGL (2026-12-26). Fix: load a
+  stage's image when it is first shown, or pack one image for each station.
 * *Open.* **Old screenshots.** `art/round3/in-game-*.png` still show cyan Research lights. Take them again
   after the next change to the art.
 
@@ -481,12 +552,13 @@ stretch a little where that looks better (Kevin, 2026-12-23).
 * The Energy group also has the Chemical Lab, Space Telescope, Weather Center and Computer Lab,
   so its band covers very different modules.
 
-Not started: UI skin, splash screen, backgrounds (the Earth and stars in the mock-ups are only
-placeholders), encyclopedia pictures, tech and commerce icons.
+The parts listed here as not started (the skin, the title, the backgrounds, the pictures of the
+Encyclopedia, the icons of the activities) are done: see "Status: the looks of the pages".
 
 ## Tools
 
-Python 3 with numpy and Pillow, run from this directory:
+Python 3 with numpy and Pillow, run from this directory. The pictures of the looks have a script of
+their own, `art/draw-looks.sh` (see "How it is made" at the top).
 
 * `python3 art/round3/render.py` redraws round 3 in about 20 seconds. Each module is a small
   function; colours are in `style()` and `LAMP`, the mock-up layout in `STATION`. It uses

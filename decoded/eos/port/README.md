@@ -50,7 +50,7 @@ SDL3 sources from `EOS_SDL3_SRC`, else from a Linux build of the port
 (`build*/_deps/sdl3-src`), else CMake fetches them. It does not start with less
 than 20 GB of free RAM. The application is `build\Release\eos-modern.exe`, a
 window program without a console; it needs no other file of the folder (the
-pictures are resources inside it).
+pictures and fonts are inside it).
 
 `run-checks.sh --windows <dir> [name ...]` runs the built checks from WSL.
 
@@ -73,9 +73,11 @@ the application can only avoid.
 
 So under WSL the application uses Mesa's software rasterizer (llvmpipe): it
 sets `GALLIUM_DRIVER=llvmpipe` before OpenGL is loaded and prints a line
-saying so. llvmpipe keeps 60 frames/s on every screen, at about one CPU core;
-a 240-second played session on it had no fault. `EOS_GL` overrides the choice
-on any system:
+saying so. llvmpipe keeps 60 frames/s on every page at 1920 x 1080 (1 to 13 ms
+a frame on the development machine), but the pages of the two looks are
+pictures over pictures, so it uses 5 to 9 CPU cores for that. On a system with
+a working GPU driver, such as the Windows build, the GPU does this. `EOS_GL`
+overrides the choice on any system:
 
 * `EOS_GL=gpu`: the default (hardware) driver, also under WSL;
 * `EOS_GL=software`: llvmpipe everywhere.
@@ -94,8 +96,8 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
 ## Directories
 
 * `CMakeLists.txt`: the `eos_port` project; the `eos-port-core`, `eos-frontend`,
-  `eos-imgui`, `eos-imgui-backends` and `eos-modern` targets; `checks/` and `balance/`
-  are added as subdirectories.
+  `eos-imgui`, `eos-imgui-backends`, `eos-modern` and `eos-shot` targets; `checks/` and
+  `balance/` are added as subdirectories.
 * `external/imgui/`: Dear ImGui sources and SDL3/OpenGL3 backends, unmodified.
 * `model/`: value types (`Megacredits`, `Rng`, `PlayerType`, record types).
 * `state/`: the game state (`State`) and its save format (`serialization.cpp`).
@@ -117,14 +119,23 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
 * `frontend/`: `UiState`, `Intents`, `Format`, `MoneyEntry` (no ImGui). `NetView.hpp` is the
   plain data the network screens show. `frontend/host/NetPlay.*` is the program's network
   layer: it holds the settings and the autosave files and drives `net/`.
-  `frontend/imgui/` holds the headless harness, the widgets, `Layout.*` (the one
-  layout of the windows and modals) and `eos_imconfig.h`. `frontend/screens/` holds one `<Name>.{hpp,cpp}` per screen.
-  `frontend/art/` holds the pictures of the modules and of the cargo-built stations
-  (`module_art.png`, `station_art_25.png` to `station_art_100.png`, embedded in `eos-modern` at build time) and
-  `ModuleArt.*` and `StationArt.*`, which find and draw them; `art/pack.py` and
-  `art/pack_stations.py` write the images and their `.inc` tables (see `GRAPHICS.md`).
-  `frontend/host/` holds `ArtTexture.*`, `Main.cpp`, `FileDialogs.*`, `GlDevice.*` and `Frame.hpp`, the only
-  SDL users.
+  * `frontend/skin/`: what every page is drawn with. `Skin.*` has the looks: colours, sizes,
+    texts, buttons and other pieces; `Scene.*` the view of a planet and the panels round it;
+    `Shell.*` the bar, the foot and the dialogs; `Flow.*` and `Stage.*` the moving parts;
+    `Fonts.cpp` the fonts. `skin/data/` holds their pictures, `.inc` tables and fonts. No page
+    uses ImGui's own windows, buttons and tables.
+  * `frontend/screens/`: the pages and dialogs. `Parts.hpp` has what several of them share.
+  * `frontend/art/`: the pictures of the modules and of the cargo-built stations
+    (`module_art.png`, `station_art_25.png` to `station_art_100.png`) and `ModuleArt.*` and
+    `StationArt.*`, which find and draw them.
+  * `frontend/imgui/`: the headless harness, the money field, the recorder that tells the checks
+    what was drawn where, and `eos_imconfig.h`.
+  * `frontend/host/`: the program itself. `Main.cpp`, `Frame.hpp` (which page is drawn),
+    `ArtTexture.*`, `FileDialogs.*`, `GlDevice.*`, `NetPlay.*`, `SavedGames.*` (what the list of
+    saved games says), `Settings.*` (`settings.cfg`) and `Shot.cpp` (`eos-shot`). Only this folder
+    uses SDL.
+* `art/`: the scripts that draw all pictures, and pictures to look at. The build does not need it.
+  `GRAPHICS.md` says what is where.
 * `data/generated/`: deterministic embedded game data (`texts.hpp`,
   `records.hpp`, `assets.hpp`, `startup_assets.hpp`) and `manifest.tsv`,
   checked in. `data/StartupAssets.hpp` wraps `generated/startup_assets.hpp`.
@@ -132,6 +143,46 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
 * `balance/`: not part of the game. A simulator that plays thousands of games on
   `eos-port-core`, and `balance.py`, which shows what a change of the game's values does to
   the balance (`balance/README.md`, results in `balance/FINDINGS.md`).
+
+Dear ImGui is under the MIT licence. The fonts, Chakra Petch and DSEG14 Classic, are under the SIL
+Open Font License 1.1; the texts are beside them in `frontend/skin/data/fonts/`. The Earth is drawn
+from Natural Earth's coasts, NASA's Blue Marble and the heights of Terrain Tiles;
+`art/geodata/fetch.py` names the sources. That data is neither in git nor in the program.
+
+## Looks, view and keys
+
+The pages have two looks, Mission Control (blue) and Flight Deck (grey). "Options" and three keys
+change how everything looks, on every screen. The choice is kept in `settings.cfg` in the
+preference folder (`~/.local/share/EOS/eos-modern/` on Linux, under `%APPDATA%` on Windows).
+
+| Key | |
+| --- | --- |
+| F1 to F7 | the pages: Stations, Balance, Commerce, Research, Probes, Standings, Shuttles (with the Shuttles rule only) |
+| F8 | the view. Open: the page stands on panels round the view of a planet. Whole screen: the planet fills the screen and the panels lie over it. The title has one view only. |
+| F10 | the look: Mission Control or Flight Deck |
+| F11 | the size of the text: Normal or Large. A window narrower than 1536 or lower than 864 always has the large text. |
+| Esc | closes a dialog |
+| Enter | "Yes" to "End this quarter?" |
+| R, right click | on the grid of a station: turns the module that is being placed. On a placed module the right click opens the menu of its use. |
+| arrow keys | on the grid: shift the station; in the News and the Encyclopedia: the next item |
+| Tab, arrow keys, Space, Enter | go to any button and press it, without the mouse |
+
+The grid of a station fades out when the mouse has not moved over the page for 5 seconds (15 while
+a module is being placed) and comes back with the next movement. A click on the bare picture only
+brings it back.
+
+`eos-shot` writes pictures of the pages, each in both looks, without a window:
+
+```sh
+ninja -C build eos-shot
+build/eos-shot FOLDER [--size 1920x1080] [--whole] [--large] [PAGE...]
+```
+
+`PAGE` is a page or the beginning of its name, such as `balance` or `news-3`; a name that does not
+exist lists all 152. Without a display, set `SDL_VIDEO_DRIVER=offscreen`.
+
+The name on the title screen, "Dual Keel", is a stand-in. `art/skin/name.py` has it in one place and
+writes the letters and the text the program uses.
 
 ## Layer rules
 
@@ -160,8 +211,8 @@ grep -rlE '#include *[<"][^>"]*imgui' --exclude-dir=external --exclude-dir=front
 
 Rule 4 is a design rule that the greps cannot check. `checks/` is outside
 rules 1-3: the `checks/ui_*.cpp` programs include `frontend/imgui/Headless.hpp`
-and the frontend headers, because they drive the screens headless. The
-fourth grep lists them.
+and the frontend headers, because they drive the screens headless
+(`checks/UiFixture.hpp`). The fourth grep lists them.
 
 The network rules (5 and 6) have greps too, from this directory; each should print nothing:
 
@@ -193,15 +244,15 @@ gives the system dialog; the game finds it without a restart.
 
 The New Game form has these options:
 
-* **Technology growth uses each technology's own spread** (on by default). When the
-  growth of a technology is drawn again, the original draws it with the spread of
-  the technology it loaded before that one; ticked, the port uses the technology's
-  own. With it comes a price floor: at the end of settlement step 5 a technology
-  below 100.0 whose growth factor is below 10100 gets 260 added, at most up to
-  10100, so a falling technology turns upward again. Off, both are as in the
-  original.
+* **Own growth for each technology** (on by default). When the growth of a
+  technology is drawn again, the original draws it with the spread of the
+  technology it loaded before that one, which during a game is always Energy. On,
+  the port uses the technology's own. With it comes a price floor: at the end of
+  settlement step 5 a technology below 100.0 whose growth factor is below 10100
+  gets 260 added, at most up to 10100, so a falling technology turns upward
+  again. Off, both are as in the original.
 * **Rebalanced rules and modules** (on by default, with a tooltip, independent
-  of the growth box). It changes the rules of the next section and the values
+  of the growth switch). It changes the rules of the next section and the values
   of 19 module types, and Mars Rescue lasts 16 quarters instead of 14, or 32
   with Shuttles; its briefing then names that end (at 16 quarters "by Spring
   2000" where the original says "by Fall 1999"). Off, the game plays the
@@ -222,17 +273,17 @@ The New Game form has these options:
   * In the four missions with a goal (Dry Dock, Mars Rescue, Lunar Base and Space
     Colony) Average and Skilled work towards the goal as the Expert does, with 50 %
     of their money a quarter. Average takes no loans and repays a debt before it
-    buys. A note below the slots says who works towards the goal.
+    buys. A note under the briefing says who works towards the goal.
   * With Shuttles and Rebalanced, whoever plays as the Expert does with less money
     also leaves cargo space empty: Average fills at most 85 % of its space on the
     flights of a quarter, Skilled and Advanced 95 %.
 
-  With a computer in a slot, Shuttles ticked and Rebalanced not, a note says that
+  With a computer in a slot, Shuttles on and Rebalanced off, a note there says that
   computers ignore the shuttles and build at once, as in the original.
 
 ## What "Rebalanced" changes
 
-With the box ticked, each of these holds. Unticked, the game plays the original.
+Switched on, each of these holds. Switched off, the game plays the original.
 
 * 19 module types have new prices, charges, life, gym, power or technology
   needs.
@@ -262,14 +313,14 @@ With Shuttles off, buying places at once.
 For computers the rule holds in a Rebalanced game only. In any other game they
 build at once, as in the original, and the Expert ignores the shuttles too.
 
-## The Station panel and the Encyclopedia
+## Ore stations and the Encyclopedia
 
-The Station panel of an ore station (an Ore Mine, a Catcher, a plant or a Space
+The Stations page of an ore station (an Ore Mine, a Catcher, a plant or a Space
 Colony) says what the station does with ore: how much a quarter, or for a Space
 Colony how many quarters are left until it has 40 units. It shows the ore chain
 of the station's planet, the stations of each class there with the ore each
 gives a quarter, and what holds the chain up. Where no Space Colony is being
-built the panel says that the ore is lost. Of two Space Colonies at one planet,
+built it says that the ore is lost. Of two Space Colonies at one planet,
 the second gets all the ore only after the first is complete.
 
 The Encyclopedia has a description and the requirements of every class, and a
@@ -293,19 +344,21 @@ apple2tc and standalone.
 | `playable-rules` | `eos-playable-rules-check` |
 | `queries` | every `eos-q_*` program |
 | `replay` | `eos-settle-replay --vectors checks/vectors` |
-| `ui` | every `eos-ui_*` program |
+| `ui` | every `eos-ui_*` program, in each of the two looks |
 | `net` | every `eos-n_*` program: the network games (`checks/n_*.cpp`) |
 
-`queries` runs 33 `eos-q_*` programs and `ui` runs 16 `eos-ui_*` programs
-(`ls checks/q_*.cpp | wc -l`, `ls checks/ui_*.cpp | wc -l`). This phase added
-`q_costs`, `q_gifts`, `q_ore_chain`, `q_research_rules` and `q_same_time`; the
-last phase added `q_building_rules`, `q_computer_shuttles`, `q_expert_player` and
-`ui_limits`. `q_expert_player` runs its games side by side through
-`checks/Parallel.hpp`. `net` runs the nine `eos-n_*` programs (`ls checks/n_*.cpp | wc -l`).
+There are 36 `eos-q_*`, 24 `eos-ui_*` and 9 `eos-n_*` programs (`ls checks/q_*.cpp | wc -l` and
+so on). `q_expert_player` runs its games side by side through `checks/Parallel.hpp`.
 
-Before this phase the port's checks also included a startup check, a
-generated-data check (`embed`) and the input gate. They now live on the
-knowledge-base side: see the next section.
+The `ui` programs draw the pages without a window and press what they find there by its label.
+Most do so in both views, in a large and in a small window. One takes its look from
+`EOS_CHECK_LOOK` ("Mission Control" or "Flight Deck"), which `run-checks.sh` sets. `ui_layout`
+draws the 152 pages of `checks/demo/Pages.cpp` and fails when a text is cut off, leaves the window
+or lies on another one. `checks/demo/DemoGame.cpp` makes the games they show; `eos-shot` takes its
+pictures of the same pages.
+
+The generated-data check (`embed`) and the input gate live on the knowledge-base side: see the
+next section.
 
 ## Generated data and the KB side
 
@@ -358,8 +411,7 @@ same kind that did arrive at that player, without the giver named.
 **Same build.** Everybody needs the same build. A program of another version or
 build is refused with "Everybody needs the same build."
 
-**Files.** The preference folder (`~/.local/share/EOS/eos-modern/` on Linux, under
-`%APPDATA%` on Windows) holds:
+**Files.** The preference folder (see "Looks, view and keys") holds:
 
 * `network.cfg`: the name, the address and the turn timer last used.
 * `seats.cfg`: one line per game, `gameid token code host`, the newest 20.
