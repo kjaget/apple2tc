@@ -233,6 +233,9 @@ void check_next_game_is_clean() {
     ui.module = ui.tradeModule = ui.loadModule = 9;
     ui.tradeTechnology = 3;
     ui.partner = 3;
+    ui.activity = ui.focusIndex = 7;
+    ui.focus = UiState::Focus::Module;
+    ui.flight = 2;
     for (auto *entry : {&ui.deposit, &ui.withdraw, &ui.pay, &ui.borrow, &ui.tradeCash})
       entry->type("12");
     ui.price[2].type("12");
@@ -244,7 +247,8 @@ void check_next_game_is_clean() {
     // The first human is shown.
     return !typed && ui.screen == Screen::Gameplay && ui.tab == Tab::Stations && ui.player == 1 &&
         ui.station == 0 && ui.cell == UiState::kNoCell && !ui.module && !ui.tradeModule &&
-        !ui.loadModule && ui.tradeTechnology == 0 && ui.partner == 0;
+        !ui.loadModule && ui.tradeTechnology == 0 && ui.partner == 0 && ui.activity == 0 &&
+        ui.focus == UiState::Focus::None && ui.flight == 0;
   };
   play();
   EOS_REQUIRE(!clean());

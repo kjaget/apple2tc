@@ -26,6 +26,9 @@ void enterGameplay(UiState &ui, const game::Game &game, Modal modal) {
   ui.tradeTechnology = 0;
   ui.loadModule.reset();
   ui.partner = 0;
+  ui.activity = 0;
+  ui.focus = UiState::Focus::None;
+  ui.flight = 0;
   resetMoneyEntries(ui);
 }
 
