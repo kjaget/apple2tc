@@ -40,7 +40,10 @@ struct ListenOptions {
   std::size_t outbound{limits::kOutboundBytes}; // waiting for each new connection
 };
 
-// Accepts at most ListenOptions::connections at a time; one more is closed at once.
+// Accepts at most ListenOptions::connections at a time; one more is closed at once. A connection
+// closed by close() no longer counts, but is kept until what waits is sent and the other side has
+// ended it, 10 s at most. At most twice ListenOptions::connections are kept in all: at that bound a
+// new connection takes the place of the one that has been closing the longest.
 class TcpListener final : public Link {
 public:
   // Port 0 takes a free port. receiveLimit is the frame limit of what arrives.
@@ -70,6 +73,9 @@ public:
 
 private:
   struct Listening;
+  // Removes the stream that has been closing the longest; false when none is closing.
+  bool dropLongestClosing();
+
   std::unique_ptr<Listening> listening_;
   std::map<ConnId, std::unique_ptr<TcpStream>> streams_;
   std::uint32_t receive_limit_;

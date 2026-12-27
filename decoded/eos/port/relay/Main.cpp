@@ -42,6 +42,11 @@ constexpr std::size_t kKeyMax = 64;
 constexpr char kAlphabet[] = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 constexpr unsigned kAlphabetSize = sizeof kAlphabet - 1;
 constexpr std::size_t kNewKeyLength = 32;
+// Connections the listener takes above the relay's own limit. With all of the relay's taken, the
+// newcomers have to reach the core, which gives them the place of one that has said nothing or
+// tells them that it is full. Many can come between two turns of the loop, and twice the whole
+// number is kept while closed connections are still being closed.
+constexpr std::size_t kSpareConnections = 200;
 constexpr std::size_t kRefusalLinesPerSecond = 20;
 constexpr std::uint64_t kHourMs = 60u * 60u * 1000u;
 constexpr std::uint64_t kLoopSleepMs = 5;
@@ -421,8 +426,7 @@ int run(const Options &options) {
   listen.address = options.bind;
   listen.port = options.port;
   listen.receiveLimit = limits.guestFrame;
-  listen.connections =
-      limits.connections + 16; // so that the core gets the new ones when all are taken
+  listen.connections = limits.connections + kSpareConnections;
   listen.outbound = limits.guestOutbound;
   TcpListener listener(listen);
   if (!listener.ok()) {

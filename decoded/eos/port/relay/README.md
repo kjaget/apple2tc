@@ -202,6 +202,9 @@ The relay is built to hold little for anybody who is not in a game:
 - At most 500 connections at a time, and at most 16 from one address. When all 500 are taken,
   a new one takes the place of the oldest connection that has not yet said what it wants.
   Nobody in a game is disconnected for a newcomer.
+- A connection that the relay has closed and that the other side leaves open is kept for up to
+  10 seconds. When there are many of these, the one closed first is given up for a newcomer, so
+  connections left open keep nobody out.
 - A wrong code from one address: after 20 in a minute, that address is refused for a minute.
   A wrong key: after 5 in a minute, that address is refused for 10 minutes.
 - A connection that is silent for 45 seconds is closed. The relay sends each host a ping every

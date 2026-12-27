@@ -196,11 +196,12 @@ grep -q "game 1 opened: address 127.0.0.1, key line 1" "$work/relay.log" \
 grep -q "refused, address 127.0.0.1: Wrong relay key." "$work/relay.log" \
   || fail "the log must give the refusal and its reason"
 
-# 7. The service gives the relay the files it may hold: its connections, 16 more that are told it
-# is full, as many again that are still being closed, and a few of its own.
+# 7. The service gives the relay the files it may hold: its connections, 200 more that are told it
+# is full, as many again that are still being closed, and 16 to spare for its own (standard input
+# and output, the listening socket, the key file, a connection just accepted).
 service=$(dirname "$0")/../relay/owi-relay.service
 files=$(sed -n 's/^LimitNOFILE=\([0-9]*\)$/\1/p' "$service")
-[ -n "$files" ] && [ "$files" -ge $((2 * (500 + 16) + 16)) ] \
+[ -n "$files" ] && [ "$files" -ge $((2 * (500 + 200) + 16)) ] \
   || fail "the service must allow the open files of 500 connections"
 
 echo "relay_program: key file errors, --new-key, host and guest, SIGHUP, SIGTERM, log: ok"

@@ -1,6 +1,7 @@
 // TCP links over 127.0.0.1 (P17 T6): 8 connections, 20000 frames of random sizes each way
 // (std::mt19937, fixed seeds), a reader that stops, a peer that closes in a frame, frames
-// outside the limit, nobody listening, a full send queue, close() with data waiting.
+// outside the limit, nobody listening, a full send queue, close() with data waiting, closed
+// connections that the other side leaves open.
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -493,6 +494,206 @@ void testListenOptions() {
   std::printf("listen options and source addresses: followed\n");
 }
 
+// A peer that does nothing by itself: it never reads and never ends the connection.
+struct Silent {
+  sock::Socket socket;
+  ConnId hostId{};
+  bool gone{}; // a send failed: the listener no longer has its end
+};
+
+Silent connectSilent(TcpListener &host) {
+  Silent peer;
+  const sock::Connect started =
+      sock::connectTcp(sock::ipv4Address(0x7F000001U, host.port()), peer.socket);
+  EOS_REQUIRE(started == sock::Connect::kPending || started == sock::Connect::kDone);
+  until(
+      [&] { return peer.hostId != 0 && sock::connectResult(peer.socket) == sock::Connect::kDone; },
+      [&] {
+        std::vector<LinkEvent> events;
+        host.poll(events);
+        for (const LinkEvent &event : events) {
+          EOS_REQUIRE(event.kind == Kind::kOpened);
+          peer.hostId = event.id;
+        }
+      });
+  return peer;
+}
+
+// Polls the listener for a while; nothing must be reported.
+void quiet(TcpListener &host, int ms) {
+  const auto end = Clock::now() + std::chrono::milliseconds(ms);
+  until(
+      [&] { return Clock::now() >= end; },
+      [&] {
+        std::vector<LinkEvent> events;
+        host.poll(events);
+        EOS_REQUIRE(events.empty());
+      });
+}
+
+// The client's frame reaches the host and the host's reaches the client.
+void bothWays(TcpListener &host, Client &client) {
+  const Bytes up = eos::net::encodeFrame(2, Bytes{1, 2, 3});
+  const Bytes down = eos::net::encodeFrame(4, Bytes{5, 6});
+  client.link->send(TcpConnection::kConnection, up);
+  host.send(client.hostId, down);
+  bool gotUp = false;
+  bool gotDown = false;
+  until(
+      [&] { return gotUp && gotDown; },
+      [&] {
+        std::vector<LinkEvent> events;
+        host.poll(events);
+        for (const LinkEvent &event : events) {
+          EOS_REQUIRE(event.kind == Kind::kFrame && event.id == client.hostId && event.frame == up);
+          gotUp = true;
+        }
+        events.clear();
+        client.link->poll(events);
+        for (const LinkEvent &event : events) {
+          EOS_REQUIRE(event.kind == Kind::kFrame && event.frame == down);
+          gotDown = true;
+        }
+      });
+}
+
+// The next connection is closed at once, and the listener keeps as many streams as before.
+void refusedAtOnce(TcpListener &host) {
+  const std::size_t streams = host.streams();
+  TcpConnection extra(local(host.port()));
+  bool closed = false;
+  until(
+      [&] { return closed; },
+      [&] {
+        std::vector<LinkEvent> events;
+        host.poll(events);
+        EOS_REQUIRE(events.empty());
+        extra.poll(events);
+        for (const LinkEvent &event : events)
+          closed = closed || event.kind == Kind::kClosed;
+      });
+  EOS_REQUIRE(host.streams() == streams);
+}
+
+eos::net::ListenOptions fewConnections(std::size_t connections) {
+  eos::net::ListenOptions options;
+  options.port = 0;
+  options.connections = connections;
+  return options;
+}
+
+// Closed connections that the other side leaves open fill the bound. A new one is still taken,
+// and the one given up is the one closed first.
+void testClosingBound() {
+  constexpr std::size_t kConnections = 4;
+  TcpListener host(fewConnections(kConnections));
+  std::vector<Silent> peers;
+  for (std::size_t i = 0; i < kConnections; ++i)
+    peers.push_back(connectSilent(host));
+  // Not the order of opening: the third goes first.
+  constexpr std::size_t kFirstClosed = 2;
+  for (const std::size_t i : {kFirstClosed, std::size_t{0}, std::size_t{3}, std::size_t{1}}) {
+    host.close(peers[i].hostId);
+    quiet(host, 2); // no two closed at the same instant
+  }
+  for (std::size_t i = 0; i < kConnections; ++i) {
+    peers.push_back(connectSilent(host));
+    host.close(peers.back().hostId);
+    quiet(host, 2);
+  }
+  EOS_REQUIRE(host.streams() == 2 * kConnections);
+  std::vector<Client> clients = connectClients(host, 1);
+  EOS_REQUIRE(host.streams() == 2 * kConnections);
+  bothWays(host, clients[0]);
+  // A send fails only to a peer whose other end is gone altogether, not merely shut down.
+  const auto probe = [&] {
+    for (Silent &peer : peers) {
+      const std::uint8_t byte = 0;
+      std::size_t done = 0;
+      if (!peer.gone && sock::sendSome(peer.socket, &byte, 1, done) == sock::Io::kClosed)
+        peer.gone = true;
+    }
+    quiet(host, 10);
+  };
+  until([&] { return peers[kFirstClosed].gone; }, probe);
+  for (int i = 0; i < 20; ++i)
+    probe();
+  for (std::size_t i = 0; i < peers.size(); ++i)
+    EOS_REQUIRE(peers[i].gone == (i == kFirstClosed));
+  std::printf("bound of closing connections: the one closed first made room\n");
+}
+
+// Open connections are never given up for a new one.
+void testOpenAreKept() {
+  constexpr std::size_t kConnections = 6;
+  TcpListener host(fewConnections(kConnections));
+  std::vector<Client> clients = connectClients(host, 3); // older than all that follow
+  std::vector<Silent> peers;
+  for (std::size_t i = 0; i < 8 * kConnections; ++i) {
+    peers.push_back(connectSilent(host));
+    host.close(peers.back().hostId);
+    EOS_REQUIRE(host.streams() <= 2 * kConnections);
+  }
+  quiet(host, 20);
+  for (Client &client : clients)
+    bothWays(host, client);
+  for (Client &client : connectClients(host, kConnections - clients.size()))
+    clients.push_back(std::move(client));
+  EOS_REQUIRE(host.streams() == 2 * kConnections);
+  refusedAtOnce(host);
+  for (Client &client : clients)
+    bothWays(host, client);
+  std::printf("open connections: kept, and one more than all of them closed at once\n");
+}
+
+// Below the bound a closed connection still delivers its last frame.
+void testLastFrameBelowBound() {
+  constexpr std::size_t kConnections = 4;
+  TcpListener host(fewConnections(kConnections));
+  std::vector<Client> clients = connectClients(host, 1);
+  // What it sends is never given to the listener's owner: no poll of the listener before close().
+  clients[0].link->send(TcpConnection::kConnection, eos::net::encodeFrame(2, Bytes(100, 2)));
+  std::vector<LinkEvent> events;
+  clients[0].link->poll(events);
+  EOS_REQUIRE(events.empty());
+  const Bytes last = eos::net::encodeFrame(7, Bytes(eos::net::limits::kHostFrame - 1, 0x5A));
+  for (int i = 0; i < 4; ++i)
+    host.send(clients[0].hostId, last);
+  host.close(clients[0].hostId); // closed the longest of all
+  // Others closing beside it, and a new one: one below the bound.
+  std::vector<Silent> peers;
+  for (std::size_t i = 0; i < 2 * kConnections - 3; ++i) {
+    peers.push_back(connectSilent(host));
+    host.close(peers.back().hostId);
+  }
+  peers.push_back(connectSilent(host));
+  const std::size_t kept = host.streams(); // looked at when the frames are read
+  quiet(host, 100);
+  std::size_t frames = 0;
+  bool closed = false;
+  until(
+      [&] { return closed; },
+      [&] {
+        std::vector<LinkEvent> mine;
+        clients[0].link->poll(mine);
+        for (const LinkEvent &event : mine) {
+          if (event.kind == Kind::kFrame) {
+            EOS_REQUIRE(!closed && event.frame == last);
+            ++frames;
+          } else {
+            EOS_REQUIRE(event.kind == Kind::kClosed);
+            closed = true;
+          }
+        }
+        std::vector<LinkEvent> theirs;
+        host.poll(theirs);
+        EOS_REQUIRE(theirs.empty());
+      });
+  EOS_REQUIRE(frames == 4);
+  EOS_REQUIRE(kept == 2 * kConnections - 1);
+  std::printf("below the bound: the last frames arrive whole\n");
+}
+
 } // namespace
 
 int main() {
@@ -506,6 +707,9 @@ int main() {
   testNobody();
   testFullQueue();
   testConnectionLimit();
+  testClosingBound();
+  testOpenAreKept();
+  testLastFrameBelowBound();
   std::printf("n_socket: ok\n");
   return 0;
 }

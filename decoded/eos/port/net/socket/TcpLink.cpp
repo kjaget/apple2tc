@@ -55,6 +55,10 @@ public:
   [[nodiscard]] bool closing() const noexcept {
     return closing_;
   }
+  // Only for a closing stream: the earlier close(), the earlier the deadline.
+  [[nodiscard]] Clock::time_point drainDeadline() const noexcept {
+    return drain_deadline_;
+  }
 
   void queue(const Bytes &frame) {
     if (closing_ || broken_ || write_failed_)
@@ -267,8 +271,10 @@ void TcpListener::poll(std::vector<LinkEvent> &events) {
     sock::Socket socket = sock::acceptTcp(listening_->socket, peer);
     if (!socket.valid())
       break;
-    if (open >= connections_ || streams_.size() >= 2 * connections_)
+    if (open >= connections_)
       continue; // the socket closes here
+    if (streams_.size() >= 2 * connections_ && !dropLongestClosing())
+      continue;
     const ConnId id = next_++;
     auto stream = std::make_unique<TcpStream>(
         std::move(socket), receive_limit_, sock::hostText(peer), outbound_);
@@ -276,6 +282,21 @@ void TcpListener::poll(std::vector<LinkEvent> &events) {
     streams_.emplace(id, std::move(stream));
     ++open;
   }
+}
+
+bool TcpListener::dropLongestClosing() {
+  auto longest = streams_.end();
+  // In the order of the ids, so of two closed at the same instant the smaller id goes.
+  for (auto it = streams_.begin(); it != streams_.end(); ++it) {
+    if (it->second->closing() &&
+        (longest == streams_.end() ||
+         it->second->drainDeadline() < longest->second->drainDeadline()))
+      longest = it;
+  }
+  if (longest == streams_.end())
+    return false;
+  streams_.erase(longest);
+  return true;
 }
 
 void TcpListener::send(ConnId id, const Bytes &frame) {
