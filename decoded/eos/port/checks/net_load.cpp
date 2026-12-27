@@ -1,7 +1,7 @@
 // The relay under load: a check program that is run by hand against a running eos-relay.
 //
 //   owi-net-load --relay ADDRESS --key KEY [--games N] [--seconds S] [--quarter-ms MS]
-//                [--wrong-codes N] [--silent N] [--largest]
+//                [--wrong-codes N] [--silent N] [--largest] [--newcomers N] [--hold N]
 //
 // Each of the N games is a host and 3 guests with the links of net/RelayLink.hpp. The frames
 // have the sizes of real play and are not the game's: once a quarter the host sends 80 KB to
@@ -13,10 +13,17 @@
 //
 // Beside the games, or alone with --games 0: --wrong-codes keeps N connections that join with a
 // wrong code, --silent keeps N connections that say nothing, and --largest is a host with the
-// key that sends the largest frames without pause, with a guest that never reads.
+// key that sends the largest frames without pause, with a guest that never reads. --hold makes N
+// connections a second that say nothing and leave their end open for 12 s, also after the relay
+// has closed its own.
+//
+// --newcomers is N players who again and again open a game with the key, let a guest join it, end
+// the guest's connection and join again, end the host's connection and open the game again with
+// the same code. For each of these four steps it counts how often the player got in, how often at
+// the first try, what the relay said instead, and the longest time it took.
 //
 // Each game connects from an address of its own (127.1.x.y), since the relay takes 16 connections
-// from one address; the others connect from 127.2.0.x to 127.4.0.x. So the relay has to be on
+// from one address; the others connect from 127.2.0.x to 127.6.0.x. So the relay has to be on
 // this machine.
 #include <algorithm>
 #include <array>
@@ -26,8 +33,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <thread>
@@ -53,6 +62,9 @@ constexpr unsigned kMovesPerQuarter = 40;
 constexpr std::uint8_t kType = 10; // any type that is not one of the relay's
 constexpr std::size_t kHeader = 13; // number, time, guest
 constexpr std::uint64_t kDrainMs = 5000;
+constexpr std::uint64_t kHoldMs = 12000;
+constexpr std::uint64_t kStepPauseMs = 200; // between a newcomer's steps, and between tries
+constexpr std::uint64_t kAnswerMs = 10000;
 
 struct Options {
   std::string relay;
@@ -63,13 +75,16 @@ struct Options {
   std::size_t wrongCodes{};
   std::size_t silent{};
   bool largest{};
+  std::size_t newcomers{};
+  std::size_t hold{}; // a second
 };
 
 [[noreturn]] void usage() {
   std::fprintf(
       stderr,
       "usage: owi-net-load --relay 127.0.0.1:PORT --key KEY [--games N] [--seconds S]\n"
-      "                    [--quarter-ms MS] [--wrong-codes N] [--silent N] [--largest]\n");
+      "                    [--quarter-ms MS] [--wrong-codes N] [--silent N] [--largest]\n"
+      "                    [--newcomers N] [--hold N]\n");
   std::exit(2);
 }
 
@@ -107,6 +122,10 @@ Options parse(int argc, char **argv) {
       options.wrongCodes = static_cast<std::size_t>(number(value, 2000));
     else if (key == "--silent")
       options.silent = static_cast<std::size_t>(number(value, 2000));
+    else if (key == "--newcomers")
+      options.newcomers = static_cast<std::size_t>(number(value, 200));
+    else if (key == "--hold")
+      options.hold = static_cast<std::size_t>(number(value, 2000));
     else
       usage();
   }
@@ -457,6 +476,190 @@ void tickStrangers(
   }
 }
 
+// The connections of --hold: opened, then neither read nor closed until their time is over.
+struct Held {
+  struct One {
+    std::unique_ptr<net::TcpConnection> link;
+    std::uint64_t until{};
+    bool open{};
+  };
+  std::deque<One> all; // the oldest first
+  std::uint64_t made{};
+};
+
+void tickHeld(const Options &options, Held &held, std::uint64_t start, std::uint64_t now) {
+  while (held.made < (now - start) * options.hold / 1000) {
+    const std::string from = addressOf(5, held.made++ % 200);
+    held.all.push_back({connectFrom(options, from, net::limits::kHostFrame), now + kHoldMs, false});
+  }
+  while (!held.all.empty() && now >= held.all.front().until)
+    held.all.pop_front();
+  std::vector<net::LinkEvent> events;
+  for (Held::One &one : held.all) {
+    if (one.open)
+      continue;
+    events.clear();
+    one.link->poll(events);
+    for (const net::LinkEvent &event : events)
+      one.open = one.open || event.kind == net::LinkEvent::Kind::kOpened;
+  }
+}
+
+// The four steps of a newcomer, in their order.
+enum Step : std::size_t { kOpenGame, kJoin, kJoinAgain, kOpenAgain, kSteps };
+constexpr const char *kStepNames[kSteps] = {
+    "open a game",
+    "join it",
+    "join it again",
+    "open it again"};
+
+struct StepCount {
+  std::uint64_t in{};
+  std::uint64_t first{}; // at the first try
+  std::uint64_t longestMs{};
+  std::map<std::string, std::uint64_t> refused; // by the relay's text
+};
+
+struct Newcomer {
+  std::unique_ptr<net::TcpConnection> host;
+  std::unique_ptr<net::TcpConnection> guest;
+  std::size_t step{kOpenGame};
+  std::uint64_t since{}; // the first try of this step; 0: none yet
+  std::uint64_t tried{}; // the last one
+  std::uint64_t next{}; // nothing before this time
+  std::uint64_t tries{};
+};
+
+struct Newcomers {
+  std::vector<Newcomer> all;
+  std::array<StepCount, kSteps> steps;
+  std::uint64_t lost{}; // games that ended while their host wanted a guest in them
+};
+
+// The relay's answer in what a connection has to report: "" for ready, else the text of the
+// refusal or what happened instead; nothing when there is no answer yet. Sends message when the
+// connection opens.
+std::optional<std::string>
+answerOf(net::TcpConnection &link, const net::RelayMessage &message, bool &ended) {
+  std::vector<net::LinkEvent> events;
+  link.poll(events);
+  std::optional<std::string> answer;
+  for (const net::LinkEvent &event : events) {
+    if (event.kind == net::LinkEvent::Kind::kOpened) {
+      link.send(event.id, net::relayFrame(message));
+    } else if (event.kind == net::LinkEvent::Kind::kClosed) {
+      ended = true;
+      if (!answer)
+        answer = "(closed without a text)";
+    } else if (!answer) {
+      const auto frame = net::unframe(event.frame, net::limits::kHostFrame);
+      if (frame && frame->type == static_cast<std::uint8_t>(net::RelayType::kReady))
+        answer = std::string();
+      else if (const std::string text = textOfRefusal(event.frame); !text.empty())
+        answer = text;
+    }
+  }
+  return answer;
+}
+
+// Reads a connection that is in a game; it is let go when it has ended.
+void drain(std::unique_ptr<net::TcpConnection> &link) {
+  if (!link)
+    return;
+  std::vector<net::LinkEvent> events;
+  link->poll(events);
+  for (const net::LinkEvent &event : events) {
+    if (event.kind == net::LinkEvent::Kind::kClosed) {
+      link.reset();
+      return;
+    }
+  }
+}
+
+void tickNewcomer(const Options &options, Newcomers &newcomers, std::size_t i, std::uint64_t now) {
+  Newcomer &one = newcomers.all[i];
+  const bool joining = one.step == kJoin || one.step == kJoinAgain;
+  std::unique_ptr<net::TcpConnection> &link = joining ? one.guest : one.host;
+  drain(joining ? one.host : one.guest);
+  if (joining && !one.host) {
+    ++newcomers.lost;
+    one = Newcomer{};
+    one.next = now + kStepPauseMs;
+    return;
+  }
+  if (now < one.next)
+    return;
+  // No code of the games or the strangers is like this.
+  const std::string code = "NWC" + codeOf(i).substr(0, 3);
+  if (!link) {
+    link = connectFrom(options, addressOf(6, i), net::limits::kHostFrame);
+    if (one.tries++ == 0)
+      one.since = now;
+    one.tried = now;
+  }
+  const net::RelayMessage message = joining
+      ? net::RelayMessage{net::RelayJoin{net::kRelayProtocol, code}}
+      : net::RelayMessage{net::RelayHost{net::kRelayProtocol, options.key, code}};
+  bool ended = false;
+  std::optional<std::string> answer = answerOf(*link, message, ended);
+  if (!answer && now - one.tried > kAnswerMs)
+    answer = "(no answer in 10 s)";
+  if (!answer)
+    return;
+  StepCount &count = newcomers.steps[one.step];
+  one.next = now + kStepPauseMs;
+  if (!answer->empty() || ended) {
+    ++count.refused[answer->empty() ? "(closed after ready)" : *answer];
+    link.reset();
+    return;
+  }
+  ++count.in;
+  count.first += one.tries == 1 ? 1 : 0;
+  count.longestMs = std::max(count.longestMs, now - one.since);
+  switch (one.step) {
+  case kOpenGame:
+    one.guest.reset(); // what is left of the last round
+    break;
+  case kJoin:
+    one.guest.reset(); // the guest goes, and comes back
+    break;
+  default:
+    one.host.reset(); // the host goes, and the guest with it
+    break;
+  }
+  one.step = (one.step + 1) % kSteps;
+  one.since = 0;
+  one.tries = 0;
+}
+
+void printNewcomers(const Newcomers &newcomers, std::uint64_t now) {
+  std::printf("newcomers: %zu\n", newcomers.all.size());
+  for (std::size_t s = 0; s < kSteps; ++s) {
+    const StepCount &count = newcomers.steps[s];
+    std::uint64_t waiting = 0;
+    std::uint64_t longest = 0; // of those who are not in yet
+    for (const Newcomer &one : newcomers.all) {
+      if (one.step == s && one.since != 0) {
+        ++waiting;
+        longest = std::max(longest, now - one.since);
+      }
+    }
+    std::printf(
+        "  %s: in %llu times, %llu at the first try, longest %llu ms;"
+        " %llu not in at the end, for up to %llu ms\n",
+        kStepNames[s],
+        static_cast<unsigned long long>(count.in),
+        static_cast<unsigned long long>(count.first),
+        static_cast<unsigned long long>(count.longestMs),
+        static_cast<unsigned long long>(waiting),
+        static_cast<unsigned long long>(longest));
+    for (const auto &[text, times] : count.refused)
+      std::printf("    %llu x %s\n", static_cast<unsigned long long>(times), text.c_str());
+  }
+  if (newcomers.lost > 0)
+    std::printf("  games lost: %llu\n", static_cast<unsigned long long>(newcomers.lost));
+}
+
 std::uint64_t delayAt(const Totals &totals, double share) {
   std::uint64_t left = static_cast<std::uint64_t>(static_cast<double>(totals.received) * share);
   for (std::size_t ms = 0; ms < totals.delays.size(); ++ms) {
@@ -481,6 +684,9 @@ int run(const Options &options) {
   strangers.wrong.resize(options.wrongCodes);
   strangers.silent.resize(options.silent);
   std::mt19937 random(2);
+  Held held;
+  Newcomers newcomers;
+  newcomers.all.resize(options.newcomers);
 
   const std::uint64_t start = nowMs();
   const std::uint64_t end = start + options.seconds * 1000;
@@ -494,6 +700,9 @@ int run(const Options &options) {
         tickTable(options, tables[g], totals, now, sending);
     }
     tickStrangers(options, strangers, now, random);
+    tickHeld(options, held, start, now);
+    for (std::size_t i = 0; i < newcomers.all.size(); ++i)
+      tickNewcomer(options, newcomers, i, now);
     if (now >= report) {
       report += 60000;
       std::printf(
@@ -546,6 +755,10 @@ int run(const Options &options) {
         static_cast<unsigned long long>(strangers.largest),
         static_cast<unsigned long long>(strangers.games));
   }
+  if (options.hold > 0)
+    std::printf("held connections made: %llu\n", static_cast<unsigned long long>(held.made));
+  if (options.newcomers > 0)
+    printNewcomers(newcomers, nowMs());
   return open == options.games && lost == 0 && totals.bad == 0 && totals.ended == 0 ? 0 : 1;
 }
 

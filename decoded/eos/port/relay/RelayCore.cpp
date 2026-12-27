@@ -226,8 +226,22 @@ void RelayCore::opened(const net::LinkEvent &event) {
   std::size_t same = 0;
   for (const auto &entry : connections_)
     same += entry.second.from == connection.from ? 1 : 0;
-  const bool full =
-      connections_.size() >= limits_.connections || same >= limits_.connectionsPerAddress;
+  bool full = same >= limits_.connectionsPerAddress;
+  // With every place taken, the oldest connection that has not yet sent its first message makes
+  // room, so that strangers who say nothing do not keep players out.
+  if (!full && connections_.size() >= limits_.connections) {
+    auto oldest = connections_.end();
+    for (auto it = connections_.begin(); it != connections_.end(); ++it) {
+      // The map is in the order of the ids: of two as old, the smaller id stays the oldest.
+      if (it->second.role == Role::kNew &&
+          (oldest == connections_.end() || it->second.opened < oldest->second.opened))
+        oldest = it;
+    }
+    if (oldest == connections_.end())
+      full = true; // every connection belongs to a game
+    else
+      refuse(oldest->first, kFull);
+  }
   const auto added = connections_.emplace(event.id, std::move(connection)).first;
   if (full) {
     refuse(event.id, kFull);

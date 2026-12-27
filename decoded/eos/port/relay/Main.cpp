@@ -421,7 +421,8 @@ int run(const Options &options) {
   listen.address = options.bind;
   listen.port = options.port;
   listen.receiveLimit = limits.guestFrame;
-  listen.connections = limits.connections + 16; // so that the core can answer "The relay is full."
+  listen.connections =
+      limits.connections + 16; // so that the core gets the new ones when all are taken
   listen.outbound = limits.guestOutbound;
   TcpListener listener(listen);
   if (!listener.ok()) {

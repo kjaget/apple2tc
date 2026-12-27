@@ -392,7 +392,11 @@ void testCounts() {
     for (Peer &peer : peers)
       EOS_REQUIRE(peer.open());
     Peer more = w.connect();
-    EOS_REQUIRE(answer(more) == "The relay is full.");
+    EOS_REQUIRE(more.open() && more.frames.empty());
+    EOS_REQUIRE(answer(peers[0]) == "The relay is full.");
+    EOS_REQUIRE(w.relay.connections() == 500);
+    for (std::size_t i = 1; i < peers.size(); ++i)
+      EOS_REQUIRE(peers[i].open() && peers[i].frames.empty());
   }
   EOS_REQUIRE(eos::relay::countedAddress("::1") == eos::relay::countedAddress("::2"));
   EOS_REQUIRE(
@@ -457,6 +461,127 @@ void testWrongAttempts() {
     EOS_REQUIRE(hostAnswer(w, kKey, "ABCDEF", "2001:db8:0:6::1").empty());
   }
   std::printf("wrong codes and wrong keys: at each limit and one above\n");
+}
+
+// Strangers that say nothing take every place that is free.
+void fill(World &w, std::vector<Peer> &strangers, std::size_t most) {
+  while (w.relay.connections() < most)
+    strangers.push_back(w.connect());
+  EOS_REQUIRE(w.relay.connections() == most);
+}
+
+// The strangers that were told the relay is full and closed; the others were told nothing.
+std::size_t sentAway(std::vector<Peer> &strangers) {
+  std::size_t gone = 0;
+  for (Peer &peer : strangers) {
+    if (peer.open()) {
+      EOS_REQUIRE(peer.frames.empty());
+    } else {
+      EOS_REQUIRE(answer(peer) == "The relay is full.");
+      ++gone;
+      peer.frames.clear();
+    }
+  }
+  return gone;
+}
+
+void testFull() {
+  const std::string full = "The relay is full.";
+  {
+    // Full of silent strangers, hosts and guests get in, also those who come back.
+    RelayLimits limits;
+    limits.connections = 8;
+    World w(limits);
+    std::vector<Peer> strangers;
+    fill(w, strangers, 8);
+    Peer host = hostPeer(w, "ABCDEF");
+    fill(w, strangers, 8);
+    Guest guest = guestOf(w, host, "ABCDEF");
+    passes(w, host, guest);
+    guest.peer.link->close(kOne);
+    w.tick();
+    EOS_REQUIRE(host.news().size() == 1); // GuestClosed
+    fill(w, strangers, 8);
+    Guest back = guestOf(w, host, "ABCDEF");
+    passes(w, host, back);
+    host.link->close(kOne);
+    w.tick();
+    EOS_REQUIRE(!back.peer.open() && w.relay.games() == 0);
+    fill(w, strangers, 8);
+    Peer again = hostPeer(w, "ABCDEF");
+    EOS_REQUIRE(w.relay.connections() == 8 && w.relay.games() == 1 && again.open());
+    // One made room for each of the four.
+    std::size_t gone = 0;
+    for (Peer &peer : strangers)
+      gone += peer.open() ? 0 : 1;
+    EOS_REQUIRE(gone == 4);
+  }
+  // Every connection belongs to a game; then with one stranger among them.
+  for (const std::size_t silent : {std::size_t{0}, std::size_t{1}}) {
+    RelayLimits limits;
+    limits.connections = 4 + silent;
+    World w(limits);
+    Peer first = hostPeer(w, "AAAAAA");
+    Guest one = guestOf(w, first, "AAAAAA");
+    Peer second = hostPeer(w, "BBBBBB");
+    Guest two = guestOf(w, second, "BBBBBB");
+    std::vector<Peer> strangers;
+    w.tick(1);
+    fill(w, strangers, limits.connections);
+    w.tick(1);
+    Peer more = w.connect();
+    if (silent == 0) {
+      EOS_REQUIRE(answer(more) == full);
+    } else {
+      EOS_REQUIRE(more.open() && more.frames.empty() && sentAway(strangers) == 1);
+    }
+    EOS_REQUIRE(w.relay.connections() == limits.connections && w.relay.games() == 2);
+    passes(w, first, one);
+    passes(w, second, two);
+  }
+  {
+    // Over the limit of its address: refused, and nobody makes room for it.
+    RelayLimits limits;
+    limits.connections = 4;
+    limits.connectionsPerAddress = 2;
+    World w(limits);
+    std::vector<Peer> strangers;
+    for (const char *from : {"192.0.2.1", "192.0.2.1", "192.0.2.2", "192.0.2.2"})
+      strangers.push_back(w.connect(from));
+    Peer more = w.connect("192.0.2.1");
+    EOS_REQUIRE(answer(more) == full);
+    EOS_REQUIRE(sentAway(strangers) == 0 && w.relay.connections() == 4);
+  }
+  {
+    // Oldest first; one that hosts or joins meanwhile is left out.
+    RelayLimits limits;
+    limits.connections = 4;
+    World w(limits);
+    std::vector<Peer> peers;
+    for (int i = 0; i < 4; ++i) {
+      w.tick(10);
+      peers.push_back(w.connect());
+    }
+    peers[0].send(net::RelayHost{net::kRelayProtocol, kKey, "ABCDEF"});
+    w.tick();
+    EOS_REQUIRE(answer(peers[0]).empty());
+    peers[2].send(net::RelayJoin{net::kRelayProtocol, "ABCDEF"});
+    w.tick();
+    EOS_REQUIRE(answer(peers[2]).empty());
+    const auto next = [&w, &peers] {
+      w.tick(10);
+      peers.push_back(w.connect());
+      EOS_REQUIRE(w.relay.connections() == 4);
+    };
+    next();
+    EOS_REQUIRE(answer(peers[1]) == full && peers[3].open() && peers[4].open());
+    next();
+    EOS_REQUIRE(answer(peers[3]) == full && peers[4].open() && peers[5].open());
+    next();
+    EOS_REQUIRE(answer(peers[4]) == full && peers[5].open() && peers[6].open());
+    EOS_REQUIRE(peers[0].open() && peers[2].open());
+  }
+  std::printf("a full relay: the oldest silent connection makes room, no game's ever does\n");
 }
 
 // Sends count frames at once; true when the connection is still open after them.
@@ -820,6 +945,7 @@ void testRandom(bool fromHost) {
 int main() {
   testTwoGames();
   testCounts();
+  testFull();
   testWrongAttempts();
   testRates();
   testWaiting();

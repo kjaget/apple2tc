@@ -199,7 +199,9 @@ The relay is built to hold little for anybody who is not in a game:
   same time.
 - At most 50 games are open at once (`--max-games` in the command line changes this).
 - A game has at most 8 guests, and a game ends after 24 hours.
-- At most 500 connections at a time, and at most 16 from one address.
+- At most 500 connections at a time, and at most 16 from one address. When all 500 are taken,
+  a new one takes the place of the oldest connection that has not yet said what it wants.
+  Nobody in a game is disconnected for a newcomer.
 - A wrong code from one address: after 20 in a minute, that address is refused for a minute.
   A wrong key: after 5 in a minute, that address is refused for 10 minutes.
 - A connection that is silent for 45 seconds is closed. The relay sends each host a ping every

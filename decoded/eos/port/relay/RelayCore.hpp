@@ -9,7 +9,8 @@
 //   ListenOptions options;                      // net/socket/TcpLink.hpp
 //   options.receiveLimit = limits.guestFrame;   // a stranger cannot make the relay hold much
 //   options.outbound = limits.guestOutbound;
-//   options.connections = limits.connections + 16; // so that the core can answer "full"
+//   options.connections = limits.connections + 16; // so that the core gets the new ones also when
+//                                                  // all are taken
 //   TcpListener listener(options);              // check ok() and error()
 //   RelayCore relay(listener, keys, limits);    // the listener outlives the core
 //   loop: relay.tick(nowMs);                    // a clock that never goes back; often, every few
@@ -35,6 +36,8 @@ struct RelayLimits {
   std::uint64_t firstMessageMs = 5000;
   std::size_t games = 50;
   std::size_t guestsPerGame = 8;
+  // With all of these taken, a new connection takes the place of the oldest one that has not sent
+  // its first message; it is refused when every one belongs to a game.
   std::size_t connections = 500;
   std::size_t connectionsPerAddress = 16;
   std::uint32_t wrongCodes = 20; // from one address within the window ...
