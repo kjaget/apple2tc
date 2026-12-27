@@ -148,10 +148,11 @@ def dots(rows):
     inside = (d < 9.5).astype(np.float32)[..., None]
     cover = mean(inside)
     rgb = style.palette(mean(rgb * inside) / np.maximum(cover, 1e-4), 28, .06)
-    out = mean(np.exp(-(np.maximum(d, 9.5) - 9.5) / 2.2)[..., None] * .8)  # the shadow around them
-    step = np.tile(style.BAYER, (h // fine // 4 + 1, w // fine // 4 + 1))[:h // fine, :w // fine, None]
-    a = np.where(cover > 0, np.maximum(cover, out), out + step * .5 > .5)
-    c = np.where(cover > 0, rgb, .01)
+    # The shadow around them darkens the dots of the picture behind, which stay to be seen: a dither of
+    # black dots would stand out where that picture is light. It is gone at the edge of this one.
+    shadow = mean(.9 * np.clip(1 - (d - 9.5) / 2.5, 0, 1)[..., None])
+    a = cover + (1 - cover) * shadow
+    c = (cover * rgb + (1 - cover) * shadow * .01) / np.maximum(a, 1e-4)
     return style.big(np.dstack([c, a]))
 
 
