@@ -52,6 +52,9 @@ public:
   // Starts the game from the lobby. False while a seat is open, or when the game refuses the
   // setup. A saved game always starts: somebody away or a released seat can come later.
   [[nodiscard]] bool start();
+  // Draws another code, for a relay where this one is in use. False outside the lobby, or once a
+  // guest has joined.
+  [[nodiscard]] bool newCode();
   // The mission from its first quarter. False in the lobby.
   [[nodiscard]] bool restart();
   // The mission goes on after its end (Game::playOn). False when it has not ended.
@@ -194,6 +197,7 @@ private:
   std::uint16_t shown_seconds_{}; // as the last Roster of the timer said
   bool loaded_{}; // a saved game that has not started
   bool closed_{};
+  bool guest_joined_{}; // a guest has had a seat, so the code is known to them
 };
 
 } // namespace eos::net

@@ -275,6 +275,7 @@ void HostSession::hello(const Key &key, const Bytes &content) {
   }
   seat.taken = true;
   seat.connection = key;
+  guest_joined_ = guest_joined_ || !isHostLink(key);
   seat.standIn = false; // the person is here
   if (newLobby)
     seat.name = hello.name; // in a saved or running game the name in the game stays
@@ -552,6 +553,16 @@ bool HostSession::start() {
   restart_ = saved.blob;
   settled_ = 0;
   newTurns(TurnWhy::kNewGame);
+  return true;
+}
+
+bool HostSession::newCode() {
+  if (phase_ != RosterPhase::kLobby || guest_joined_ || closed_)
+    return false;
+  const std::string old = code_;
+  do {
+    code_ = drawCode(random_);
+  } while (code_ == old);
   return true;
 }
 
