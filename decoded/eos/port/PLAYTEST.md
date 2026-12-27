@@ -8,7 +8,7 @@ pages on 2026-12-26; 62 to 69 are new.
 ## Results of 2026-12-27
 
 Tried: items 1 to 10 and 18. All of them are good except for what is listed here. Not tried yet: the
-Shuttles page (F7 in item 3), items 11 to 17, and 19 to 69.
+Shuttles page (F7 in item 3), items 11 to 17, and 19 to 79.
 
 All of it is changed now. Please look at these again; the items below say what to expect:
 
@@ -280,3 +280,13 @@ into a new station, which places Command, Logistics and the other first modules 
     and nothing in the hardware is impossible.
 69. The program on the Windows graphics card for an hour: no stutter, memory use stays about the
     same.
+70. Follow `relay/README.md` on a public machine: `journalctl -u owi-relay` shows the line that says the relay started and listens on port 24643, and `systemctl status owi-relay` shows it running.
+71. The Network screen: "Also through a relay" shows "Relay" and "Relay key", the key as dots. Type, select and scroll in a long key: the dots follow the cursor. With a key kept from last time the box starts ticked.
+72. Host with the relay's name and key: the lobby's lines say "Relay <name>: connecting", then "open", with the same code as on the local network. A friend elsewhere picks "Relay" under "Join" and joins with the code and no key. Play four quarters.
+73. One guest on the local network and one through the relay in the same game: both see the same quarter and the same moves.
+74. A wrong key: the lobby says "Relay <name>: Wrong relay key." and stays open on the local network. A wrong code: "No game with this code."
+75. `sudo systemctl restart owi-relay` in the middle of a quarter: the guests see "Connection lost. Trying again.", both sides come back by themselves within about 20 s, and no move is lost. A player on the local network notices nothing.
+76. A guest pulls the network cable for a minute and plugs it in again: the game goes on for that guest without a restart of the program.
+77. The host quits; the next day the saved game is hosted again over the relay with a new code, and the guests have their seats by their names.
+78. Take a key out of `/etc/owi-relay/keys` and run `sudo systemctl reload owi-relay`: hosting with that key is refused, and a game that runs goes on.
+79. (Optional, one Windows PC, no public machine.) In a console: `owi-relay.exe --new-key`, put the key into a text file, then `owi-relay.exe --keys FILE --bind 127.0.0.1`: it says that it listens on port 24643. Start `owi.exe` twice. Host in one with the relay 127.0.0.1 and the key; join in the other with "Relay", 127.0.0.1 and the code. The console names each game and guest, never the key or the code. End the relay with Ctrl+C.

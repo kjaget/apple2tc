@@ -52,6 +52,7 @@ than 20 GB of free RAM. The application is `build\Release\owi.exe`, a
 window program without a console; it needs no other file of the folder (the
 pictures and fonts are inside it).
 
+`windows/build.sh` builds `owi-relay` too, by default (`--help` lists the options).
 `run-checks.sh --windows <dir> [name ...]` runs the built checks from WSL.
 
 ### OpenGL under WSL2/WSLg
@@ -117,8 +118,8 @@ of everyday builds, and links the C++ runtime statically.
 ## Directories
 
 * `CMakeLists.txt`: the `eos_port` project; the `owi-port-core`, `owi-frontend`,
-  `owi-imgui`, `owi-imgui-backends`, `owi` and `owi-shot` targets; `checks/` and
-  `balance/` are added as subdirectories.
+  `owi-imgui`, `owi-imgui-backends`, `owi`, `owi-shot`, `owi-relay-core` and `owi-relay`
+  targets; `checks/` and `balance/` are added as subdirectories.
 * `external/imgui/`: Dear ImGui sources and SDL3/OpenGL3 backends, unmodified.
 * `model/`: value types (`Megacredits`, `Rng`, `PlayerType`, record types).
 * `state/`: the game state (`State`) and its save format (`serialization.cpp`).
@@ -137,6 +138,10 @@ of everyday builds, and links the C++ runtime statically.
 * `net/wire/`: frames, limits, links and the in-memory link the checks use. It includes nothing
   of the game.
 * `net/socket/`: the only code with socket headers: the TCP link and the LAN list (UDP).
+* `relay/`: `owi-relay`, the program that passes the messages of a network game between
+  its host and its guests (see "Through a relay" and `relay/README.md`, the guide for the
+  person who runs one). It includes `net/wire/`, `net/socket/` and the standard library, never
+  the game, ImGui or SDL.
 * `frontend/`: `UiState`, `Intents`, `Format`, `MoneyEntry` (no ImGui). `NetView.hpp` is the
   plain data the network screens show. `frontend/host/NetPlay.*` is the program's network
   layer: it holds the settings and the autosave files and drives `net/`.
@@ -226,6 +231,9 @@ computer players, companies, people and shuttles.
    devices. Time and random bytes are passed in.
 6. `net/wire/` includes nothing of the game. Only `net/socket/` includes system socket headers,
    and `frontend/` outside `frontend/host/` includes nothing of `net/`.
+7. `relay/` includes only `net/wire/`, `net/socket/` and the standard library, never the
+   game, ImGui or SDL. Its one program file, `relay/Main.cpp`, also includes the POSIX
+   headers for signals and file modes.
 
 The checks can be verified with these greps, run from this directory. Each
 should print nothing (or, for the last one, only `checks/`):
@@ -242,7 +250,8 @@ rules 1-3: the `checks/ui_*.cpp` programs include `frontend/imgui/Headless.hpp`
 and the frontend headers, because they drive the screens headless
 (`checks/UiFixture.hpp`). The fourth grep lists them.
 
-The network rules (5 and 6) have greps too, from this directory; each should print nothing:
+The network rules (5 and 6) and the relay rule (7) have greps too, from this directory; each
+should print nothing:
 
 ```sh
 grep -rnE '#include *[<"][^>"]*(socket|sys/|winsock|ws2|netinet|arpa/|unistd|netdb|pthread)' net --exclude-dir=socket
@@ -251,6 +260,8 @@ grep -rnE '#include *"\.\./' net --exclude-dir=socket | grep -vE '"\.\./(model|s
 grep -rnE '#include *[<"][^>"]*(frontend/|imgui|SDL)' net
 grep -rnE '#include *"\.\./' net/wire
 grep -rnE '#include *[<"][^>"]*net/' frontend --exclude-dir=host
+grep -rnE '#include *"' relay | grep -vE '#include *"(\.\./net/(wire|socket)/|RelayCore\.hpp")'
+grep -rnE '#include *[<"][^>"]*(SDL|imgui|frontend/|model/|state/|game/|app/)' relay
 ```
 
 ## Saves
@@ -373,7 +384,7 @@ apple2tc and standalone.
 | `queries` | every `owi-q_*` program |
 | `replay` | `owi-settle-replay --vectors checks/vectors` |
 | `ui` | every `owi-ui_*` program, in each of the two looks |
-| `net` | every `owi-n_*` program: the network games (`checks/n_*.cpp`) |
+| `net` | every `owi-n_*` program: the network games (`checks/n_*.cpp`), then `checks/relay_program.sh`: the program `owi-relay` as a whole (left out with `--windows`) |
 
 There are 37 `owi-q_*`, 24 `owi-ui_*` and 12 `owi-n_*` programs (`ls checks/q_*.cpp | wc -l` and
 so on). `q_expert_player` runs its games side by side through `checks/Parallel.hpp`.
@@ -428,7 +439,8 @@ local network and on the relay, with one code, and says whether the relay is
 open. A guest picks "Relay" under "Join", gives the relay's name and the code,
 and needs no key. Messages, code and key are not encrypted, and the relay can
 read them. A guest who loses the connection tries again for 2 minutes, every
-10 seconds through a relay and every 5 seconds otherwise.
+10 seconds through a relay and every 5 seconds otherwise. Whoever runs a relay finds how to
+set it up, keep its keys and read its log in `relay/README.md`, with its limits.
 
 **Ports and the firewall.** The host listens on TCP port 24642, and the list
 "Games on this network" is found over UDP port 24642. The first time, Windows

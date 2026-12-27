@@ -616,9 +616,12 @@ runs out if the host has set one. If somebody drops out, they can join again wit
 The host can finish the quarter without them or let a computer take the seat. The host can also save, and
 host the saved game again another evening. When the host leaves, the game is over for everybody.
 
-The game uses port 24642. If a firewall asks, allow the game on private networks. To play across
-the internet, the host's router has to forward this port. The connection is not encrypted, so choose a code
-that you don't use for anything else.
+The game uses port 24642. If a firewall asks, allow the game on private networks. Across the internet,
+the host's router must forward this port. Nothing is encrypted: anyone on the path can read the game and the code.
+
+A relay passes the game on when the guests cannot reach the host. The host enters the relay's name and a
+key from its owner, ticks *Also through a relay* and opens the lobby. The guests choose *Join*, then *Relay*,
+and enter the name and the code. The relay's owner can read the game.
 
 == Keys
 
