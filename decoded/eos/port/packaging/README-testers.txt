@@ -29,7 +29,8 @@ NETWORK GAMES
 The host uses port 24642 (TCP for the game, UDP to be found on the local
 network). If a firewall asks, allow the program on private networks. Different
 releases can often play together; if not, the game says who needs an update.
-A relay can carry a game when the host cannot be reached; whoever runs the relay can read the game.
+A relay can carry a game when the host cannot be reached; whoever runs the
+relay can read the game.
 
 
 FILES
