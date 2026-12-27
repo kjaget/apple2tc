@@ -117,7 +117,7 @@ Winter 1998 is the last turn you get.
 // The picture and what its numbers mean always stay on one page.
 #block(breakable: false)[
 #let spots = ((1, 39, 4.6), (2, 63, 8.7), (3, 92.5, 8.7), (4, 13, 33.5), (5, 28.6, 26.5),
-  (6, 80, 11.4), (7, 80, 50.5), (8, 81, 94.6))
+  (6, 80, 11.4), (7, 80, 50.5), (8, 78.6, 94.6))
 #figure(box(clip: false, {
   box(radius: 4pt, clip: true, stroke: 0.8pt + navy, image("pictures/screen.jpg", width: 6.5in))
   for (n, x, y) in spots {
@@ -134,7 +134,7 @@ Winter 1998 is the last turn you get.
   badge(3), [Ends your turn.],
   badge(7), [Details of the module you have chosen.],
   badge(4), [Your stations, with the life support, galley and power each has in use.],
-  badge(8), [Options, the news, the Encyclopedia and saving.],
+  badge(8), [Options, the news, the Encyclopedia, saving, and the way back to the main menu.],
 )
 ]
 
@@ -170,7 +170,8 @@ the station can pay for it.
 Here is a checklist for your first few quarters. Before long you will have your own.
 
 + Read the news. It tells you which markets are up or down and which modules have changed in price.
-+ Open the *Finance* page. See what you earned, what you paid and what you owe.
++ Open the *Finance* page. See what you earned, what you paid and what you owe. A double click on a
+  module there takes you to its price.
 + Open the *Commerce* page and look at the market. Demand decides what your next module should be.
 + Look at the use of each module you already have in commerce. If it was 100%, you can probably ask for
   more. If it was well below, ask for less.
@@ -180,6 +181,10 @@ Here is a checklist for your first few quarters. Before long you will have your 
 + Launch any probes.
 + Put spare cash in savings, or pay back a loan.
 + Press *Next Quarter*, read the report and say yes.
+
+You don't have to finish a game in one evening. *Save Game* at the foot of the screen writes it to a file, and
+*Load Game* on the title screen opens it again. *Main Menu* leaves the game. It asks first, and it offers to
+save the game for you.
 
 // ------------------------------------------------------------------------------ example
 == An example: the first two quarters
@@ -609,7 +614,7 @@ the same network, or type your address, and enter the code.
 Everybody plays at the same time. The quarter ends when all have pressed Next Quarter, or when the timer
 runs out if the host has set one. If somebody drops out, they can join again with the same name and code.
 The host can finish the quarter without them or let a computer take the seat. The host can also save, and
-host the saved game again another evening.
+host the saved game again another evening. When the host leaves, the game is over for everybody.
 
 The game uses port 24642. If a firewall asks, allow the game on private networks. To play across
 the internet, the host's router has to forward this port. The connection is not encrypted, so choose a code

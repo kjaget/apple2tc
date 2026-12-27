@@ -5,6 +5,28 @@ item is one thing to try by hand; note what differs from the expected result
 and where. Items 1 to 61 keep their old numbers and were fitted to the new
 pages on 2026-12-26; 62 to 69 are new.
 
+## Results of 2026-12-27
+
+Tried: items 1 to 10 and 18. All of them are good except for what is listed here. Not tried yet: the
+Shuttles page (F7 in item 3), items 11 to 17, and 19 to 69.
+
+All of it is changed now. Please look at these again; the items below say what to expect:
+
+| | Where | Found | Now |
+| --- | --- | --- | --- |
+| A | Any page | A game could not be left for the main menu. | "Main Menu" at the right end of the foot (4). It offers to save first. |
+| B | Network game, host (60) | Leaving asked only "Leave the network game?". There was no choice of the file to save to. | "Save and Leave" asks for the file, as Save Game does. |
+| C | Title (1) | "INC." had a black checkerboard round it. Against the sky it could not be seen, but "INC." stands on the Earth. | The shadow of the letters only darkens the picture behind them. |
+| D | Balance (8) | The streams from the modules were too wide. They overlapped even with a modest income. | They keep clear of each other, and a small income has narrow streams. |
+| E | Balance (8) | A double click on a module did nothing. | It opens Commerce with that module marked, so that its price, and with it its use, is quickly changed. |
+| F | Research (10), Commerce (9) | An activity stayed highlighted when a module was pressed after it. | Only what was pressed last is highlighted. |
+| G | Stations (7) | "It does not fit on the grid" | "Does not fit on the grid" |
+
+Idea, not decided yet: station templates. A partly built station is saved as a template and loaded
+into a new station, which places Command, Logistics and the other first modules by itself.
+
+## What to try
+
 1. Window opens: `owi` shows a window with the title screen: the Earth from a low orbit, the
    name, and New Game, Load Game, Network Game, Options and Quit.
 2. Mouse: clicks and wheel scrolling work on the title screen and on every page below.
@@ -12,8 +34,9 @@ pages on 2026-12-26; 62 to 69 are new.
    FIN COM RES PRB RNK SHU); the full name shows when the mouse is over one. SHU is there only with
    the Shuttles rule.
 4. Title: New Game, Load Game, Network Game and Options open and close again (Back, Close or Esc).
-   Quit leaves at once from the title. During a game, closing the window first asks "Quit the
-   game?".
+   Quit leaves at once from the title. During a game, "Main Menu" at the right end of the foot asks
+   "Leave this game?" and then shows the title, and closing the window asks "Quit the game?". Both
+   offer to save first. If the file dialog is canceled, the game goes on.
 5. New Game: missions with their patches at the left, the briefing with goal, length and end in the
    middle, players and rules at the right. Start begins a game with the chosen mission, players and
    rules.
@@ -39,32 +62,34 @@ pages on 2026-12-26; 62 to 69 are new.
    your own level too.
 8. F2 Balance: last quarter's income by module at the left, in the middle the flow of the money from
    the modules into the tank of cash and out to the costs, at the right the bank and the trade. The
-   page updates after a turn. A bad amount in a money field (two decimals, a minus sign, more than
-   the limit) gets a red outline and a red message above it, and its button is greyed; the text
-   stays until you change it, and Esc brings back the last good amount. After an action its field is
-   0.0 again.
+   streams from the modules grow with the income and never cover each other. A double click on a
+   module opens Commerce with that module marked. The page updates after a turn. A bad amount in a
+   money field (two decimals, a minus sign, more than the limit) gets a red outline and a red
+   message above it, and its button is greyed; the text stays until you change it, and Esc brings
+   back the last good amount. After an action its field is 0.0 again.
 9. F3 Commerce: the table has two groups, "This quarter" (No., Price, To operate, and Expected =
    modules x price at 100% use) and "Last quarter" (No., Charged, Use, Received, Total op, Profit).
    "This quarter" at the right sets all costs against the income at 100% use and at last quarter's
    use, and follows a change of price or of a module's use at once. Below it are the demand and the
-   modules of the activity that is chosen in "Market demand". With Ads on, Advertising lists the ads
-   for that activity, and "Advertise ..." updates the screen and the cash. A price typed in the
-   Price column applies on Enter or on a click elsewhere; the four buttons beside it step it; a bad
-   price is red.
+   modules of the activity that is chosen in "Market demand". Only what was pressed last, an
+   activity or a module, is highlighted. With Ads on, Advertising lists the ads for that activity,
+   and "Advertise ..." updates the screen and the cash. A price typed in the Price column applies on
+   Enter or on a click elsewhere; the four buttons beside it step it; a bad price is red.
 10. F4 Research: your labs at the left, each with Enhancements or Breakthroughs, the 16 technologies
     at the right with your level, the marks of the other players and the module that opens next.
-    Lines run from a lab to the technologies it works on. Pressing either one lights its own lines;
-    above them are the technology's text, the levels of all players, and the Tech points your level
-    is worth, with how many each letter brings (20 in Research, 2 to 25 in Search Life).
+    Lines run from a lab to the technologies it works on. Pressing either one lights its own lines
+    and takes the highlight from the one before; above them are the technology's text, the levels of
+    all players, and the Tech points your level is worth, with how many each letter brings (20 in
+    Research, 2 to 25 in Search Life).
 11. F5 Probes: a press on a world on the map, or on a place at the right, chooses the destination;
     the page shows the quarters until the probe is there, the cost and the cash after it, and
     "Launch Probe" launches it. Your own probes are listed at the left, with the way they have gone.
 12. F6 Standings: the mission and the ranking at the left, a shuttle for each player that is higher
     the more points it has, the technologies of all players at the right. When a mission ends the
-    game goes to this page, which then has the result at the top: the winner and the margin, Play on,
-    Restart mission and Title; the ranking says how far each player is behind the first. The other
-    pages can still be opened. "Play on" goes back to the Stations page with the news of the quarter;
-    the game then has no end, and the result does not come again.
+    game goes to this page, which then has the result at the top: the winner and the margin, Play
+    on, Restart mission and Main Menu; the ranking says how far each player is behind the first. The
+    other pages can still be opened. "Play on" goes back to the Stations page with the news of the
+    quarter; the game then has no end, and the result does not come again.
 13. F7 Shuttles: the flights by quarter at the left, with "Ready on shuttles" below them; the cargo
     bay of the chosen flight in the middle, with your modules at their places; "Modules to send" at
     the right. A chosen module shows dimly where it would go in the bay; "Load Module", or a press
@@ -227,7 +252,9 @@ pages on 2026-12-26; 62 to 69 are new.
     all three. The sentence on technologies (below the list, or as the hint of "Trade Technology"
     where there is little room), the empty list after a gift, a partner gets D 00 at most, "Gifts of
     last quarter" for giver and receiver.
-60. The host quits ("It is saved."): the guests see "The host has ended the game."; the file
+60. The host leaves, with "Main Menu" or by closing the window: "This ends the game for everybody."
+    "Save and Leave" asks for a file first, and the game ends only when it is written; "Leave" ends
+    it at once. The guests see "The host has ended the game." Either way the file
     `network-<game id>.eos` is in the preference folder and can be hosted.
 61. The network screens on a real display at 1024 and larger: Network Game, the host's form, the
     lobby, the own name and the time in the bar, the Players window, the question on leaving. A
