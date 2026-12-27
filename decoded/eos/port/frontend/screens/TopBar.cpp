@@ -275,8 +275,12 @@ void drawFoot(UiState &ui, Intents &out, bool network) {
     x -= px(8);
     return pressed;
   };
-  if ((!network || ui.net.host) && foot("Save Game", Icon::kSave, 154))
+  if (foot("Main Menu##foot", Icon::kExit, 164))
+    requestMainMenu(ui);
+  if ((!network || ui.net.host) && foot("Save Game", Icon::kSave, 154)) {
+    forgetLeave(ui); // an ordinary save, also while an earlier save and go is not finished
     out.list.push_back(SaveRequested{});
+  }
   if (foot("Encyclopedia", Icon::kBook, 182))
     ui.modal = Modal::Encyclopedia;
   if (foot("News", Icon::kNews, 104)) { // the View menu's EOS News (69 00): from item 1
@@ -285,8 +289,13 @@ void drawFoot(UiState &ui, Intents &out, bool network) {
   }
   if (foot("Options", Icon::kGear, 126))
     openOptions(ui);
+  // The hint of the keys gives way to what the game last said.
   const std::string hint = skinKeys(true);
-  text(draw, Face::kBody, 17, ImVec2(x - px(12), mid), c.dim, hint, 1);
+  const float hintWide = width(Face::kBody, 17, hint);
+  const float said = ui.status.empty() ? 0.0f : width(Face::kBody, 20, ui.status);
+  const bool hinted = hintWide + px(24) <= x && (said == 0.0f || said <= x - px(74) - hintWide);
+  if (hinted)
+    text(draw, Face::kBody, 17, ImVec2(x - px(12), mid), c.dim, hint, 1);
   if (!ui.status.empty()) {
     icon(draw, Icon::kAlert, ImVec2(px(26), mid), 20, c.warn);
     fitText(
@@ -296,7 +305,7 @@ void drawFoot(UiState &ui, Intents &out, bool network) {
         ImVec2(px(46), mid),
         c.ink,
         ui.status,
-        x - px(74) - width(Face::kBody, 17, hint));
+        x - px(58) - (hinted ? hintWide + px(16) : 0.0f));
   }
   draw->PopClipRect();
   ImGui::End();
@@ -316,8 +325,12 @@ void drawTopBar(const game::Game &game, UiState &ui, Intents &out) {
   drawFoot(ui, out, network);
   drawEndQuarter(game, ui, out, bar);
   drawConfirmQuit(game, ui, out, bar);
-  drawConfirmLeave(game, ui);
+  drawConfirmLeave(game, ui, out);
   drawPlayersModal(game, ui);
+  if (ui.titleDue) {
+    ui.titleDue = false;
+    out.list.push_back(BackToTitle{});
+  }
 }
 
 } // namespace eos::frontend

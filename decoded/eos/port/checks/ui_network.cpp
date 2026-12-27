@@ -426,7 +426,8 @@ void checkPlayers(const Setting &setting) {
   }
 }
 
-// Leaving after the mission, and by closing the window: both ask first.
+// Leaving after the mission, from the foot and by closing the window: all ask first. The host can
+// save to a file of its own on the way.
 void checkLeave(const Setting &setting) {
   for (const bool host : {true, false}) {
     NetFixture f(setting);
@@ -441,9 +442,13 @@ void checkLeave(const Setting &setting) {
     EOS_REQUIRE(f.shown("Restart mission") == host);
 
     EOS_REQUIRE(
-        f.press("Title") && f.ui.modal == fe::Modal::ConfirmLeave &&
+        f.press("Main Menu##result") && f.ui.modal == fe::Modal::ConfirmLeave &&
         f.shown("Leave the network game?"));
-    EOS_REQUIRE(f.shown("This ends the game for everybody. It is saved.") == host);
+    EOS_REQUIRE(f.shown("This ends the game for everybody.") == host);
+    EOS_REQUIRE(
+        f.shown("It is saved by itself. Save and Leave also saves it to a file you choose.") ==
+        host);
+    EOS_REQUIRE(f.shown("Save and Leave") == host && f.shown("Leave") && f.shown("Cancel"));
     EOS_REQUIRE(
         f.shown(
             "The others play on. Join again with the same address and code, and you have your seat back.") ==
@@ -451,7 +456,28 @@ void checkLeave(const Setting &setting) {
     EOS_REQUIRE(
         f.sent.empty() && f.press("Cancel") && f.ui.modal == fe::Modal::None &&
         f.ui.netRequests.empty());
-    EOS_REQUIRE(f.press("Title") && f.press("Leave"));
+    if (host) {
+      // Nobody is sent away before the file is written, and a cancelled file sends nobody away.
+      for (const auto result : {fe::SaveDialog::Cancelled, fe::SaveDialog::Saved}) {
+        const auto asked = f.sent.size();
+        EOS_REQUIRE(f.press("Main Menu##foot") && f.press("Save and Leave"));
+        EOS_REQUIRE(
+            f.sent.size() == asked + 1 &&
+            std::holds_alternative<fe::SaveRequested>(f.sent.back().intent));
+        EOS_REQUIRE(
+            f.ui.leaveAfterSave && f.ui.modal == fe::Modal::None && f.ui.netRequests.empty() &&
+            f.ui.screen == fe::Screen::Gameplay);
+        fe::saveDialogDone(f.ui, result);
+        EOS_REQUIRE(!f.ui.leaveAfterSave);
+        if (result == fe::SaveDialog::Cancelled)
+          EOS_REQUIRE(f.ui.netRequests.empty() && f.ui.screen == fe::Screen::Gameplay);
+      }
+      f.request<fe::Leave>();
+      EOS_REQUIRE(f.ui.screen == fe::Screen::Title && !f.ui.quit);
+      f.ui.screen = fe::Screen::Gameplay;
+      f.frames(6);
+    }
+    EOS_REQUIRE(f.press("Main Menu##foot") && f.press("Leave"));
     f.request<fe::Leave>();
     EOS_REQUIRE(f.ui.screen == fe::Screen::Title && !f.ui.quit);
 

@@ -1,8 +1,8 @@
-// The end of a quarter and of the program. End this quarter: each page reports, a press on a report
-// goes to its page, Enter ends the quarter. Quit: any request to leave during a game opens
-// ConfirmQuit; Cancel and Esc keep playing; Quit without saving quits; Save and Quit quits only
-// after a saved file, and a cancelled or failed save returns to the game. On the title screen a
-// request quits at once. The host's part in saving is answered here by hand.
+// The end of a quarter, of a game and of the program. End this quarter: each page reports, a press
+// on a report goes to its page, Enter ends the quarter. Leaving: closing the window and "Main Menu"
+// open ConfirmQuit during a game; Cancel and Esc keep playing; without saving leaves; save and go
+// leaves only after a saved file, and a cancelled or failed save returns to the game. On the title
+// screen a request to quit quits at once. The host's part in saving is answered here by hand.
 #include <algorithm>
 #include <cstddef>
 #include <iostream>
@@ -88,12 +88,146 @@ std::size_t saveRequests(const UiFixture &f) {
   }));
 }
 
-void openQuit(UiFixture &f) {
-  fe::requestQuit(f.ui);
-  EOS_REQUIRE(f.ui.modal == fe::Modal::ConfirmQuit);
+// Where the leaving leads, and how the question for it reads.
+struct Way {
+  fe::LeaveTo to;
+  const char *question, *save, *without;
+};
+constexpr Way kQuitting{
+    fe::LeaveTo::Program,
+    "Quit the game?",
+    "Save and Quit",
+    "Quit without saving"};
+constexpr Way kToTitle{
+    fe::LeaveTo::Title,
+    "Leave this game?",
+    "Save and Leave",
+    "Leave without saving"};
+
+void ask(UiFixture &f, const Way &way) {
+  if (way.to == fe::LeaveTo::Program)
+    fe::requestQuit(f.ui);
+  else
+    fe::requestMainMenu(f.ui);
+}
+
+void openQuestion(UiFixture &f, const Way &way) {
+  ask(f, way);
+  EOS_REQUIRE(f.ui.modal == fe::Modal::ConfirmQuit && f.ui.leaveTo == way.to);
   f.frames(4);
-  EOS_REQUIRE(f.drawn("Quit the game?") && f.drawn("Save and Quit"));
-  EOS_REQUIRE(f.drawn("Quit without saving") && f.drawn("Cancel") && !f.ui.quit);
+  EOS_REQUIRE(f.drawn(way.question) && f.drawn(way.save));
+  EOS_REQUIRE(f.drawn(way.without) && f.drawn("Cancel") && !f.ui.quit);
+}
+
+// In the game, which is as it was.
+bool playing(const UiFixture &f) {
+  return !f.ui.quit && !f.ui.leaveAfterSave && f.ui.screen == fe::Screen::Gameplay &&
+      !f.game().state().stations.empty();
+}
+
+// Gone where the way leads; on the title screen nothing of the game is left.
+bool gone(const UiFixture &f, const Way &way) {
+  if (f.ui.leaveAfterSave || f.ui.titleDue)
+    return false;
+  if (way.to == fe::LeaveTo::Program)
+    return f.ui.quit;
+  return !f.ui.quit && f.ui.screen == fe::Screen::Title && f.ui.modal == fe::Modal::None &&
+      f.game().state().stations.empty() && f.drawn("New Game");
+}
+
+void checkLeaving(const Setting &setting, const Way &way) {
+  // Cancel keeps playing, and so does Esc; a dialog that was open comes back.
+  {
+    UiFixture f(setting);
+    f.start();
+    openQuestion(f, way);
+    EOS_REQUIRE(f.click("Cancel") && f.ui.modal == fe::Modal::None && playing(f));
+    EOS_REQUIRE(f.click("Encyclopedia") && f.ui.modal == fe::Modal::Encyclopedia);
+    openQuestion(f, way);
+    EOS_REQUIRE(f.click("Cancel") && f.ui.modal == fe::Modal::Encyclopedia && playing(f));
+    f.ui.modal = fe::Modal::News;
+    openQuestion(f, way);
+    f.key(ImGuiKey_Escape);
+    EOS_REQUIRE(f.ui.modal == fe::Modal::News && playing(f));
+    f.closeDialogs();
+    // A second request while it asks changes nothing.
+    openQuestion(f, way);
+    ask(f, way);
+    EOS_REQUIRE(f.ui.modal == fe::Modal::ConfirmQuit && f.ui.leaveTo == way.to && !f.ui.quit);
+    EOS_REQUIRE(f.click(way.without) && saveRequests(f) == 0);
+    f.frames(2);
+    EOS_REQUIRE(gone(f, way));
+  }
+
+  // Save and go asks for the file, and goes only once it is saved.
+  {
+    UiFixture f(setting);
+    f.start();
+    openQuestion(f, way);
+    EOS_REQUIRE(f.click(way.save));
+    EOS_REQUIRE(
+        saveRequests(f) == 1 && f.ui.leaveAfterSave && !f.ui.quit && !f.ui.titleDue &&
+        f.ui.screen == fe::Screen::Gameplay && !f.game().state().stations.empty() &&
+        f.ui.modal == fe::Modal::None);
+    fe::saveDialogDone(f.ui, fe::SaveDialog::Saved);
+    f.frames(2);
+    EOS_REQUIRE(gone(f, way));
+  }
+
+  // Cancelled: back in the game, and a later save does not leave it.
+  {
+    UiFixture f(setting);
+    f.start();
+    openQuestion(f, way);
+    EOS_REQUIRE(f.click(way.save));
+    fe::saveDialogDone(f.ui, fe::SaveDialog::Cancelled);
+    EOS_REQUIRE(playing(f) && f.ui.modal == fe::Modal::None);
+    EOS_REQUIRE(f.ui.status == "Leaving canceled: the game was not saved");
+    fe::saveDialogDone(f.ui, fe::SaveDialog::Saved); // an ordinary Save Game
+    f.frames(2);
+    EOS_REQUIRE(playing(f));
+  }
+
+  // So it is when the game's own prompt is left with Esc.
+  {
+    UiFixture f(setting);
+    f.start();
+    openQuestion(f, way);
+    EOS_REQUIRE(f.click(way.save));
+    fe::openFilePrompt(f.ui, true, "/saves", {});
+    f.frames(6);
+    f.key(ImGuiKey_Escape);
+    EOS_REQUIRE(playing(f) && f.ui.modal == fe::Modal::None);
+  }
+
+  // A save and go that was never answered is dropped by "Save Game".
+  {
+    UiFixture f(setting);
+    f.start();
+    openQuestion(f, way);
+    EOS_REQUIRE(f.click(way.save));
+    EOS_REQUIRE(f.click("Save Game") && saveRequests(f) == 2 && !f.ui.leaveAfterSave);
+    fe::saveDialogDone(f.ui, fe::SaveDialog::Saved);
+    f.frames(2);
+    EOS_REQUIRE(playing(f));
+  }
+
+  // The write failed: back in the game. While the file is asked for, a request to leave or to
+  // quit does nothing.
+  {
+    UiFixture f(setting);
+    f.start();
+    openQuestion(f, way);
+    EOS_REQUIRE(f.click(way.save));
+    fe::saveDialogDone(f.ui, fe::SaveDialog::Failed);
+    EOS_REQUIRE(playing(f));
+    openQuestion(f, way);
+    EOS_REQUIRE(f.click(way.save));
+    fe::requestQuit(f.ui);
+    fe::requestMainMenu(f.ui);
+    EOS_REQUIRE(f.click("Main Menu##foot"));
+    EOS_REQUIRE(f.ui.modal == fe::Modal::None && f.ui.leaveTo == way.to && !f.ui.quit);
+  }
 }
 
 void checkQuit(const Setting &setting) {
@@ -104,65 +238,18 @@ void checkQuit(const Setting &setting) {
     EOS_REQUIRE(f.ui.quit && f.ui.modal == fe::Modal::None);
   }
 
-  // Cancel keeps playing, and so does Esc; a dialog that was open comes back.
-  {
-    UiFixture f(setting);
-    f.start();
-    openQuit(f);
-    EOS_REQUIRE(f.click("Cancel") && f.ui.modal == fe::Modal::None && !f.ui.quit);
-    EOS_REQUIRE(f.click("Encyclopedia") && f.ui.modal == fe::Modal::Encyclopedia);
-    openQuit(f);
-    EOS_REQUIRE(f.click("Cancel") && f.ui.modal == fe::Modal::Encyclopedia && !f.ui.quit);
-    f.ui.modal = fe::Modal::News;
-    openQuit(f);
-    f.key(ImGuiKey_Escape);
-    EOS_REQUIRE(f.ui.modal == fe::Modal::News && !f.ui.quit);
-    f.closeDialogs();
-    // A second request while it asks changes nothing.
-    openQuit(f);
-    fe::requestQuit(f.ui);
-    EOS_REQUIRE(f.ui.modal == fe::Modal::ConfirmQuit && !f.ui.quit);
-    EOS_REQUIRE(f.click("Quit without saving") && f.ui.quit && saveRequests(f) == 0);
-  }
+  checkLeaving(setting, kQuitting);
+  checkLeaving(setting, kToTitle);
 
-  // Save and Quit asks for the file, and quits only once it is saved.
-  {
-    UiFixture f(setting);
-    f.start();
-    openQuit(f);
-    EOS_REQUIRE(f.click("Save and Quit"));
-    EOS_REQUIRE(
-        saveRequests(f) == 1 && f.ui.quitAfterSave && !f.ui.quit && f.ui.modal == fe::Modal::None);
-    fe::saveDialogDone(f.ui, fe::SaveDialog::Saved);
-    EOS_REQUIRE(f.ui.quit && !f.ui.quitAfterSave);
-  }
-
-  // Cancelled: back in the game, and a later save does not quit.
-  {
-    UiFixture f(setting);
-    f.start();
-    openQuit(f);
-    EOS_REQUIRE(f.click("Save and Quit"));
-    fe::saveDialogDone(f.ui, fe::SaveDialog::Cancelled);
-    EOS_REQUIRE(!f.ui.quit && !f.ui.quitAfterSave && f.ui.modal == fe::Modal::None);
-    fe::saveDialogDone(f.ui, fe::SaveDialog::Saved); // an ordinary Save Game
-    EOS_REQUIRE(!f.ui.quit);
-    f.frames(2);
-  }
-
-  // The write failed: back in the game. A request to quit while the file is asked for is ignored.
-  {
-    UiFixture f(setting);
-    f.start();
-    openQuit(f);
-    EOS_REQUIRE(f.click("Save and Quit"));
-    fe::saveDialogDone(f.ui, fe::SaveDialog::Failed);
-    EOS_REQUIRE(!f.ui.quit && !f.ui.quitAfterSave);
-    openQuit(f);
-    EOS_REQUIRE(f.click("Save and Quit"));
-    fe::requestQuit(f.ui);
-    EOS_REQUIRE(f.ui.modal == fe::Modal::None && !f.ui.quit);
-  }
+  // The key in the foot asks about the title screen. Closing the window then turns the question
+  // into the one about quitting.
+  UiFixture f(setting);
+  f.start();
+  EOS_REQUIRE(f.click("Main Menu##foot") && f.ui.modal == fe::Modal::ConfirmQuit);
+  EOS_REQUIRE(f.drawn(kToTitle.question) && !f.drawn(kQuitting.question));
+  openQuestion(f, kQuitting);
+  EOS_REQUIRE(!f.drawn(kToTitle.question));
+  EOS_REQUIRE(f.click(kQuitting.without) && f.ui.quit);
 }
 
 } // namespace

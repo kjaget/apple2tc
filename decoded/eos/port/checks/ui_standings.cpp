@@ -183,7 +183,9 @@ void checkEnd(const Setting &setting) {
   EOS_REQUIRE(result.rfind(anyWinner ? "VICTORY! " : "No Winner: ", 0) == 0);
   EOS_REQUIRE(f.click("Commerce") && f.ui.modal == fe::Modal::None && !f.drawn("Restart mission"));
   open(f);
-  EOS_REQUIRE(f.drawn("Title") && f.click("Restart mission") && f.ui.modal == fe::Modal::Briefing);
+  EOS_REQUIRE(
+      f.drawn("Main Menu##result") && f.click("Restart mission") &&
+      f.ui.modal == fe::Modal::Briefing);
   EOS_REQUIRE(
       f.game().phase() != eos::game::Phase::kMissionEnd && q::topBar(f.game(), 0).quarter == 1);
   f.closeDialogs();
@@ -214,7 +216,7 @@ void checkEnd(const Setting &setting) {
   // Somebody else's network game: it is not restarted from here, and leaving asks first.
   f.ui.net.phase = fe::NetPhase::Playing;
   f.frames(3);
-  EOS_REQUIRE(!f.drawn("Restart mission") && !f.drawn("Play on") && f.click("Title"));
+  EOS_REQUIRE(!f.drawn("Restart mission") && !f.drawn("Play on") && f.click("Main Menu##result"));
   EOS_REQUIRE(f.ui.modal == fe::Modal::ConfirmLeave && f.ui.screen == fe::Screen::Gameplay);
   EOS_REQUIRE(f.click("Cancel") && f.ui.modal == fe::Modal::None);
   f.ui.net.host = true;
@@ -222,8 +224,10 @@ void checkEnd(const Setting &setting) {
   EOS_REQUIRE(f.drawn("Restart mission") && f.drawn("Play on"));
   f.ui.net = {};
   f.frames(3);
-  // Title leaves the game for the title screen.
-  EOS_REQUIRE(f.click("Title") && f.ui.screen == fe::Screen::Title);
+  // Main Menu asks, and then leaves the game for the title screen.
+  EOS_REQUIRE(f.click("Main Menu##result") && f.ui.modal == fe::Modal::ConfirmQuit);
+  EOS_REQUIRE(f.drawn("Leave this game?") && f.ui.screen == fe::Screen::Gameplay);
+  EOS_REQUIRE(f.click("Leave without saving") && f.ui.screen == fe::Screen::Title && !f.ui.quit);
 }
 
 // EOS News (kb/notes/news.md 4): Next Quarter opens it at item 1 over any page, with the disk's

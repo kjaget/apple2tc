@@ -279,7 +279,7 @@ void check_ways_out() {
   UiState ui;
   start(session, ui);
   const auto idle = [&] {
-    return ui.modalBeforeQuit == Modal::None && !ui.quitAfterLeave && !ui.quitAfterSave;
+    return ui.modalBeforeQuit == Modal::None && ui.leaveTo == LeaveTo::Title && !ui.leaveAfterSave;
   };
   const auto ask = [&](Modal question) {
     ui.modal = Modal::News;
@@ -290,11 +290,11 @@ void check_ways_out() {
   ask(Modal::ConfirmQuit);
   EOS_REQUIRE(closeTopModal(ui, session.game()) && ui.modal == Modal::News && idle());
   ask(Modal::ConfirmQuit);
-  quitWithoutSaving(ui);
-  EOS_REQUIRE(ui.quit && ui.modal == Modal::None && idle());
+  leaveWithoutSaving(ui);
+  EOS_REQUIRE(ui.quit && !ui.titleDue && ui.modal == Modal::None && idle());
   ask(Modal::ConfirmQuit);
-  beginSaveAndQuit(ui);
-  EOS_REQUIRE(ui.quitAfterSave && ui.modal == Modal::None && ui.modalBeforeQuit == Modal::None);
+  beginSaveAndLeave(ui);
+  EOS_REQUIRE(ui.leaveAfterSave && ui.modal == Modal::None && ui.modalBeforeQuit == Modal::None);
 
   // The game's own prompt for the file: it begins with a name to save under, and without what was
   // wrong or chosen the last time. Esc cancels the quit too, and the bar at the foot says so.
@@ -306,19 +306,43 @@ void check_ways_out() {
   ui.filePrompt.chosen = "a.eos";
   EOS_REQUIRE(closeTopModal(ui, session.game()) && ui.modal == Modal::None && idle());
   EOS_REQUIRE(!ui.quit && !ui.filePrompt.chosen);
-  EOS_REQUIRE(ui.status == "Quit canceled: the game was not saved");
+  EOS_REQUIRE(ui.status == "Leaving canceled: the game was not saved");
   ui.filePrompt = {};
   openFilePrompt(ui, false, "/saves", {"a.eos"});
   EOS_REQUIRE(!ui.filePrompt.saving && ui.filePrompt.name.empty()); // none to load under
   ui.status.clear();
   EOS_REQUIRE(closeTopModal(ui, session.game()) && ui.status.empty());
 
+  // The way to the title screen: the question becomes the one about quitting when the window is
+  // closed, and never the other way round. The screens are told to empty the session.
+  ui.quit = false;
+  ui.modal = Modal::News;
+  requestMainMenu(ui);
+  EOS_REQUIRE(ui.modal == Modal::ConfirmQuit && ui.leaveTo == LeaveTo::Title);
+  requestQuit(ui);
+  requestMainMenu(ui);
+  EOS_REQUIRE(ui.leaveTo == LeaveTo::Program && ui.modalBeforeQuit == Modal::News);
+  EOS_REQUIRE(closeTopModal(ui, session.game()) && ui.modal == Modal::News && idle());
+  requestMainMenu(ui);
+  leaveWithoutSaving(ui);
+  EOS_REQUIRE(ui.titleDue && !ui.quit && ui.modal == Modal::None && idle());
+  ui.titleDue = false;
+  requestMainMenu(ui);
+  beginSaveAndLeave(ui);
+  requestQuit(ui); // while the file is asked for, nothing is done
+  requestMainMenu(ui);
+  EOS_REQUIRE(ui.modal == Modal::None && ui.leaveTo == LeaveTo::Title && !ui.quit);
+  saveDialogDone(ui, SaveDialog::Failed);
+  EOS_REQUIRE(!ui.titleDue && !ui.quit && idle());
+  saveDialogDone(ui, SaveDialog::Saved); // an ordinary save
+  EOS_REQUIRE(!ui.titleDue && !ui.quit);
+
   // A network game. Asked again while the question is open, it still knows what was open and that
   // the window is to close.
   ui.net.phase = NetPhase::Playing;
   ask(Modal::ConfirmLeave);
-  confirmLeave(ui, false);
-  EOS_REQUIRE(ui.quitAfterLeave && ui.modalBeforeQuit == Modal::News);
+  confirmLeave(ui, LeaveTo::Title);
+  EOS_REQUIRE(ui.leaveTo == LeaveTo::Program && ui.modalBeforeQuit == Modal::News);
   EOS_REQUIRE(closeTopModal(ui, session.game()) && ui.modal == Modal::News && idle());
   ask(Modal::ConfirmLeave);
   EOS_REQUIRE(ui.netRequests.empty());
@@ -327,10 +351,22 @@ void check_ways_out() {
   EOS_REQUIRE(std::holds_alternative<Leave>(ui.netRequests.front()));
   // Without a quit it is the way to the title screen.
   ui.quit = false;
-  ui.quitAfterLeave = true; // of a question that is long gone
-  confirmLeave(ui, false);
+  ui.leaveTo = LeaveTo::Program; // of a question that is long gone
+  confirmLeave(ui, LeaveTo::Title);
   leaveNetworkGame(ui);
   EOS_REQUIRE(!ui.quit && ui.screen == Screen::Title && ui.modal == Modal::None && idle());
+
+  // A new quarter leaves the host's prompt for the file open.
+  ui.screen = Screen::Gameplay;
+  confirmLeave(ui, LeaveTo::Title);
+  beginSaveAndLeave(ui);
+  openFilePrompt(ui, true, "/saves", {});
+  afterTurnStart(ui, TurnStartWhy::NextQuarter, session.game(), session.game());
+  EOS_REQUIRE(ui.modal == Modal::FilePrompt && ui.leaveAfterSave);
+  confirmLeave(ui, LeaveTo::Program);
+  EOS_REQUIRE(ui.modal == Modal::FilePrompt && ui.leaveTo == LeaveTo::Title);
+  forgetLeave(ui);
+  EOS_REQUIRE(!ui.leaveAfterSave);
 }
 
 } // namespace

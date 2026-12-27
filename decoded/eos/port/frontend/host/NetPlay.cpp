@@ -821,7 +821,7 @@ void NetPlay::lost(UiState &ui, std::string text) {
   if (away) {
     ui.modal = Modal::None;
     ui.modalBeforeQuit = Modal::None;
-    ui.quitAfterLeave = false;
+    forgetLeave(ui);
     ui.status.clear();
     ui.screen = Screen::Network;
   }
@@ -855,9 +855,9 @@ void NetPlay::apply(UiState &ui, const app::Intents &intents) {
       else if (!host_->playOn())
         ui.status = "The mission has not ended.";
     } else if (std::holds_alternative<app::BackToTitle>(intent)) {
-      confirmLeave(ui, false);
+      confirmLeave(ui, LeaveTo::Title);
     } else if (std::holds_alternative<app::Quit>(intent)) {
-      confirmLeave(ui, true);
+      confirmLeave(ui, LeaveTo::Program);
     } else if (std::holds_alternative<app::LoadRequested>(intent)) {
       ui.status = "A game cannot be loaded during a network game.";
     }

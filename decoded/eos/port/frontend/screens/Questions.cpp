@@ -345,8 +345,15 @@ float questionPart(
 
 void drawConfirmQuit(const game::Game &game, UiState &ui, Intents &out, const q::TopBar &bar) {
   Box body;
+  const bool quit = ui.leaveTo == LeaveTo::Program;
   if (!beginDialog(
-          "##confirmQuit", "Quit", Icon::kExit, 780, 312, ui.modal == Modal::ConfirmQuit, body))
+          "##confirmQuit",
+          quit ? "Quit" : "Main Menu",
+          Icon::kExit,
+          780,
+          312,
+          ui.modal == Modal::ConfirmQuit,
+          body))
     return;
   ImDrawList *draw = ImGui::GetWindowDrawList();
   const float keys = questionPart(
@@ -354,22 +361,27 @@ void drawConfirmQuit(const game::Game &game, UiState &ui, Intents &out, const q:
       body,
       Icon::kExit,
       kBreakLight,
-      "Quit the game?",
+      quit ? "Quit the game?" : "Leave this game?",
       {date(bar.date) + ", quarter " + std::to_string(bar.quarter) +
            (bar.quarterLimit != 0 ? " of " + std::to_string(bar.quarterLimit) : "") + ".",
        "What is not saved is lost."});
   const float gap = px(12), save = px(250), without = px(286);
-  if (primary("Save and Quit", ImVec2(body.hi.x - save, keys), body.hi, true, Icon::kSave)) {
-    beginSaveAndQuit(ui);
+  if (primary(
+          quit ? "Save and Quit" : "Save and Leave",
+          ImVec2(body.hi.x - save, keys),
+          body.hi,
+          true,
+          Icon::kSave)) {
+    beginSaveAndLeave(ui);
     out.list.push_back(SaveRequested{});
   }
   if (button(
-          "Quit without saving",
+          quit ? "Quit without saving" : "Leave without saving",
           ImVec2(body.hi.x - save - gap - without, keys),
           ImVec2(body.hi.x - save - gap, body.hi.y),
           true,
           Icon::kExit))
-    quitWithoutSaving(ui);
+    leaveWithoutSaving(ui);
   if (button(
           "Cancel",
           ImVec2(body.lo.x, keys),
@@ -380,7 +392,7 @@ void drawConfirmQuit(const game::Game &game, UiState &ui, Intents &out, const q:
   endDialog();
 }
 
-void drawConfirmLeave(const game::Game &game, UiState &ui) {
+void drawConfirmLeave(const game::Game &game, UiState &ui, Intents &out) {
   Box body;
   if (!beginDialog(
           "##confirmLeave",
@@ -392,10 +404,12 @@ void drawConfirmLeave(const game::Game &game, UiState &ui) {
           body))
     return;
   ImDrawList *draw = ImGui::GetWindowDrawList();
-  const std::vector<std::string> notes = ui.net.host
-      ? std::vector<std::string>{"This ends the game for everybody. It is saved."}
-      : std::vector<std::string>{
-            "The others play on. Join again with the same address and code, and you have your seat back."};
+  std::vector<std::string> notes{
+      "The others play on. Join again with the same address and code, and you have your seat back."};
+  if (ui.net.host)
+    notes = {
+        "This ends the game for everybody.",
+        "It is saved by itself. Save and Leave also saves it to a file you choose."};
   const float keys = questionPart(
       draw,
       body,
@@ -403,16 +417,39 @@ void drawConfirmLeave(const game::Game &game, UiState &ui) {
       ui.net.host ? kSpendLight : kBreakLight,
       "Leave the network game?",
       notes);
-  const float wide = px(214), other = px(180);
-  if (primary("Leave", ImVec2(body.hi.x - wide, keys), body.hi, true, Icon::kExit))
-    leaveNetworkGame(ui);
-  if (button(
-          "Cancel",
-          ImVec2(body.hi.x - wide - px(12) - other, keys),
-          ImVec2(body.hi.x - wide - px(12), body.hi.y),
-          true,
-          Icon::kCross))
-    closeTopModal(ui, game);
+  const float gap = px(12), other = px(180);
+  if (ui.net.host) {
+    const float save = px(250);
+    if (primary("Save and Leave", ImVec2(body.hi.x - save, keys), body.hi, true, Icon::kSave)) {
+      beginSaveAndLeave(ui);
+      out.list.push_back(SaveRequested{});
+    }
+    if (button(
+            "Leave",
+            ImVec2(body.hi.x - save - gap - other, keys),
+            ImVec2(body.hi.x - save - gap, body.hi.y),
+            true,
+            Icon::kExit))
+      leaveNetworkGame(ui);
+    if (button(
+            "Cancel",
+            ImVec2(body.lo.x, keys),
+            ImVec2(body.lo.x + other, body.hi.y),
+            true,
+            Icon::kCross))
+      closeTopModal(ui, game);
+  } else {
+    const float wide = px(214);
+    if (primary("Leave", ImVec2(body.hi.x - wide, keys), body.hi, true, Icon::kExit))
+      leaveNetworkGame(ui);
+    if (button(
+            "Cancel",
+            ImVec2(body.hi.x - wide - gap - other, keys),
+            ImVec2(body.hi.x - wide - gap, body.hi.y),
+            true,
+            Icon::kCross))
+      closeTopModal(ui, game);
+  }
   endDialog();
 }
 

@@ -668,12 +668,13 @@ void ranksHead(
         out.list.push_back(RestartMission{});
       y += high + gap;
     }
-    if (button("Title", ImVec2(right - wide, y), ImVec2(right, y + high), true, Icon::kExit)) {
-      if (network)
-        confirmLeave(ui, false);
-      else
-        out.list.push_back(BackToTitle{});
-    }
+    if (button(
+            "Main Menu##result",
+            ImVec2(right - wide, y),
+            ImVec2(right, y + high),
+            true,
+            Icon::kExit))
+      requestMainMenu(ui);
     room -= wide + px(20);
     text(draw, Face::kHead, 30, ImVec2(x, box.lo.y + px(26)), ink, "MISSION RESULT");
     const std::string result = missionResultText(ranking, goal);

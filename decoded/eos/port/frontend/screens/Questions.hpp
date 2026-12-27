@@ -24,6 +24,6 @@ void drawConfirmQuit(
     Intents &out,
     const game::queries::TopBar &bar);
 // Whether to leave a network game (Modal::ConfirmLeave).
-void drawConfirmLeave(const game::Game &game, UiState &ui);
+void drawConfirmLeave(const game::Game &game, UiState &ui, Intents &out);
 
 } // namespace eos::frontend

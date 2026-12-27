@@ -727,6 +727,76 @@ void relayed(const std::string &folder, unsigned seed) {
   std::cout << "relay: ok\n";
 }
 
+// The host saves to a file of its own on the way out. Nobody is sent away before the file is
+// written, and the file can be hosted again.
+void saveAndLeave(const std::string &folder, unsigned seed) {
+  std::filesystem::remove_all(folder);
+  const std::string hostFolder = folder + "/host";
+  std::filesystem::create_directories(hostFolder);
+  const std::string chosen = folder + "/mine.eos";
+
+  Table table;
+  table.players.push_back(std::make_unique<Player>(options(hostFolder, 0)));
+  Player &host = *table.players[0];
+  table.step();
+  host.ui.net.name = "Ann";
+  auto setup = netSetup(seed, 2, false);
+  setup.players[0].name = "Ann";
+  host.ui.netRequests.push_back(fe::OpenLobby{setup, 0});
+  table.until([&] { return host.ui.net.phase == fe::NetPhase::Lobby; });
+  table.players.push_back(std::make_unique<Player>(options("", host.play->lanPort())));
+  Player &guest = *table.players[1];
+  guest.ui.screen = fe::Screen::Network;
+  guest.ui.net.name = "Bob";
+  guest.ui.netRequests.push_back(
+      fe::Join{"127.0.0.1:" + std::to_string(host.play->port()), host.ui.net.code});
+  table.until([&] { return host.ui.net.seats[1].presence == fe::NetPresence::Here; });
+  host.ui.netRequests.push_back(fe::StartGame{});
+  table.until([&] { return inGame(host) && inGame(guest); });
+
+  // Cancelled: the guest is still there.
+  fe::requestMainMenu(host.ui);
+  EOS_REQUIRE(host.ui.modal == fe::Modal::ConfirmLeave);
+  fe::beginSaveAndLeave(host.ui);
+  fe::saveDialogDone(host.ui, fe::SaveDialog::Cancelled);
+  for (int i = 0; i < 50; ++i)
+    table.step();
+  EOS_REQUIRE(
+      inGame(host) && inGame(guest) && host.ui.net.seats[1].presence == fe::NetPresence::Here);
+
+  // The game goes on while the file is chosen, and a new quarter leaves the prompt open.
+  host.ui.modal = fe::Modal::None;
+  fe::requestQuit(host.ui);
+  fe::beginSaveAndLeave(host.ui);
+  fe::openFilePrompt(host.ui, true, folder, {});
+  host.apply(app::Intent{eos::game::Command{eos::game::NextQuarter{}}});
+  endQuarter(guest);
+  table.until([&] {
+    return host.play->game().state().quarter == 2 && guest.play->game().state().quarter == 2;
+  });
+  EOS_REQUIRE(host.ui.modal == fe::Modal::FilePrompt && host.ui.leaveAfterSave && !host.ui.quit);
+
+  const auto bytes = host.play->save();
+  EOS_REQUIRE(host.play->maySave(host.ui) && bytes);
+  std::ofstream(chosen, std::ios::binary)
+      .write(reinterpret_cast<const char *>(bytes->data()), std::streamsize(bytes->size()));
+  host.ui.modal = fe::Modal::None;
+  fe::saveDialogDone(host.ui, fe::SaveDialog::Saved);
+  EOS_REQUIRE(host.ui.quit);
+  host.play->shutdown(host.ui);
+  table.until([&] { return !guest.play->active(); });
+  EOS_REQUIRE(guest.ui.net.message == "The host has ended the game.");
+  EOS_REQUIRE(net::readNetSave(bytesOf(chosen)) && !autosaveIn(hostFolder).empty());
+
+  table.players.clear();
+  Player again(options(hostFolder, 0));
+  again.play->poll(again.ui, 1);
+  again.ui.screen = fe::Screen::Network;
+  EOS_REQUIRE(again.play->openFile(again.ui, bytesOf(chosen)) == NetPlay::Opened::kLobby);
+  std::filesystem::remove_all(folder);
+  std::cout << "save and leave: ok\n";
+}
+
 } // namespace
 
 int main(int, char **argv) {
@@ -737,6 +807,7 @@ int main(int, char **argv) {
   play(folder, 3, 4);
   resume(folder, 5);
   relayed(folder, 6);
+  saveAndLeave(folder, 7);
   std::cout << "n_play: ok\n";
   return 0;
 }

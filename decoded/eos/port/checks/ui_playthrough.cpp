@@ -124,7 +124,8 @@ void checkSession(const Setting &setting) {
   }
   EOS_REQUIRE(f.game().phase() == game::Phase::kMissionEnd && quarters > 4);
   EOS_REQUIRE(f.ui.modal == fe::Modal::None && f.ui.tab == fe::Tab::Standings);
-  EOS_REQUIRE(f.enabled("Restart mission") && f.enabled("Title") && !f.enabled("Next Quarter"));
+  EOS_REQUIRE(
+      f.enabled("Restart mission") && f.enabled("Main Menu##result") && !f.enabled("Next Quarter"));
 
   // Again from the beginning, and back to the title.
   EOS_REQUIRE(f.click("Restart mission") && f.game().phase() != game::Phase::kMissionEnd);

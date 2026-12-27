@@ -53,6 +53,12 @@ Set dialog(Modal modal, Set more = {}) {
   };
 }
 
+// The question that closing the window opens.
+Set quitQuestion() {
+  return dialog(
+      Modal::ConfirmQuit, [](const Game &, UiState &ui) { ui.leaveTo = fe::LeaveTo::Program; });
+}
+
 // The n-th station of the player and, when there is one, the module on a cell of it.
 Set station(std::size_t n, int cell = -1) {
   return [=](const Game &game, UiState &ui) {
@@ -312,7 +318,7 @@ public:
     add("online-leave", online(true, 272, "peex", dialog(Modal::ConfirmLeave)));
     add("online-leave-guest", online(false, -1, "ppex", dialog(Modal::ConfirmLeave)));
     add("online-quarter", online(true, 272, "peex", dialog(Modal::ConfirmQuarter)));
-    add("online-quit", online(false, -1, "ppex", dialog(Modal::ConfirmQuit)));
+    add("online-quit", online(false, -1, "ppex", quitQuestion()));
   }
 
   void stations() {
@@ -465,7 +471,8 @@ public:
     add("briefing", dialog(Modal::Briefing));
     add("briefing-goal", dialog(Modal::Briefing), Demo::kRace);
     add("quarter", dialog(Modal::ConfirmQuarter));
-    add("quit", dialog(Modal::ConfirmQuit));
+    add("quit", quitQuestion());
+    add("leave", dialog(Modal::ConfirmQuit));
     add("save", prompt(true, "search-life"));
     add("save-new", prompt(true, "probes"));
   }

@@ -58,14 +58,14 @@ void checkSave(const Setting &setting) {
     f.key(ImGuiKey_Escape);
     EOS_REQUIRE(f.ui.modal == fe::Modal::None && !f.ui.filePrompt.chosen);
   }
-  // Cancel ends a pending Save and Quit.
+  // Cancel ends a pending save and go.
   {
     UiFixture f(setting);
     f.start();
-    fe::beginSaveAndQuit(f.ui);
+    fe::beginSaveAndLeave(f.ui);
     open(f, true, {});
     EOS_REQUIRE(f.drawn("No saved games here") && f.click("Cancel##filePrompt"));
-    EOS_REQUIRE(f.ui.modal == fe::Modal::None && !f.ui.quitAfterSave && !f.ui.quit);
+    EOS_REQUIRE(f.ui.modal == fe::Modal::None && !f.ui.leaveAfterSave && !f.ui.quit);
   }
 }
 

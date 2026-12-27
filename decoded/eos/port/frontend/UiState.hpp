@@ -34,10 +34,10 @@ enum class Modal {
   News,
   Encyclopedia,
   ConfirmQuarter, // "End this quarter?": Yes ends the turn, Cancel keeps it
-  ConfirmQuit, // "Quit the game?": Save and Quit, Quit without saving, Cancel
+  ConfirmQuit, // "Quit the game?" or "Leave this game?": save and go, go without saving, Cancel
   FilePrompt, // the game's own save and load prompt, when the system has no file dialog
   Players, // a network game: who has ended the quarter
-  ConfirmLeave, // "Leave the network game?": Leave, Cancel
+  ConfirmLeave, // "Leave the network game?": Leave, Cancel; the host also Save and Leave
   ChangeStation, // another type or place for a station with nothing delivered
   StationType, // what the modules of a station can make it
   Flight // where a Cargoliner or an Explorer goes
@@ -106,6 +106,9 @@ struct FilePromptState {
   bool focus{false}; // put the keyboard in the field
   std::optional<std::string> chosen; // the name to save or load; the host takes it
 };
+
+// Where leaving a game leads: to the title screen, or out of the program.
+enum class LeaveTo { Title, Program };
 
 struct UiState {
   Screen screen{Screen::Title};
@@ -191,16 +194,18 @@ struct UiState {
   std::string status; // the bottom bar
   bool gridFocused{false};
   bool quit{false}; // set by the Quit intent; the host closes the window
-  // Quit confirmation (requestQuit). Cancel and Esc bring back the modal that was open.
+  // Leaving a game (requestQuit, requestMainMenu). Cancel and Esc bring back the modal that was
+  // open. forgetLeave puts the next three back.
   Modal modalBeforeQuit{Modal::None};
-  bool quitAfterSave{false}; // Save and Quit chosen; the save dialog is open
+  LeaveTo leaveTo{LeaveTo::Title}; // of the question, and of a save that is waited for
+  bool leaveAfterSave{false}; // save and go chosen; the file is being asked for
+  bool titleDue{false}; // the offline game is left: the screens send BackToTitle
   FilePromptState filePrompt;
 
   // Network games (P17 3.8).
   NetView net;
   std::vector<NetRequest> netRequests; // NetPlay empties it each frame
   bool lobbyForm{false}; // the New Game form is for a lobby
-  bool quitAfterLeave{false}; // ConfirmLeave was opened by a quit request
 };
 
 void setMission(UiState &ui, std::size_t mission);
@@ -218,8 +223,9 @@ void openLobbyForm(UiState &ui);
 // Title -> "Network Game": the Network screen; asks for the search of games.
 void openNetwork(UiState &ui);
 
-// Asks "Leave the network game?"; `quit` when the window is to close after Leave.
-void confirmLeave(UiState &ui, bool quit);
+// Asks "Leave the network game?"; asked again, LeaveTo::Program wins. Does nothing while the file
+// of a Save and Leave is asked for.
+void confirmLeave(UiState &ui, LeaveTo to);
 // "Leave" in that modal.
 void leaveNetworkGame(UiState &ui);
 
@@ -249,23 +255,30 @@ void closeBriefing(UiState &ui, const game::Game &game);
 bool closeTopModal(UiState &ui, const game::Game &game);
 
 // Any exit path (window close, SDL quit, Alt+F4) calls this. With a game in progress (the
-// Gameplay screen) it opens the ConfirmQuit modal; on the Title and New Game screens there
-// is nothing to lose, so it quits at once. While a Save and Quit dialog is open it does
-// nothing, and an open ConfirmQuit stays as it is.
+// Gameplay screen) it opens ConfirmQuit, in a network game ConfirmLeave; on the Title and New
+// Game screens there is nothing to lose, so it quits at once. An open question about the title
+// screen becomes the one about quitting. While the file of a save and go is asked for, it does
+// nothing.
 void requestQuit(UiState &ui);
 
-// "Save and Quit" was pressed in the ConfirmQuit modal: the host opens the save dialog
-// (the caller pushes SaveRequested) and the quit waits for saveDialogDone.
-void beginSaveAndQuit(UiState &ui);
+// "Main Menu" in a game: the same question, on the way to the title screen.
+void requestMainMenu(UiState &ui);
 
-// "Quit without saving".
-void quitWithoutSaving(UiState &ui);
+// "Save and Quit" or "Save and Leave" was pressed: the host opens the save dialog (the caller
+// pushes SaveRequested) and the leaving waits for saveDialogDone.
+void beginSaveAndLeave(UiState &ui);
+
+// "Quit without saving" or "Leave without saving", offline.
+void leaveWithoutSaving(UiState &ui);
+
+// A pending question or save and go is dropped.
+void forgetLeave(UiState &ui);
 
 // How a save dialog ended.
 enum class SaveDialog { Saved, Failed, Cancelled };
 
-// The host calls this when a save dialog ends. A pending Save and Quit quits only after
-// Saved; a cancelled dialog or a failed write returns to the game.
+// The host calls this when a save dialog ends. A pending save and go goes only after Saved; a
+// cancelled dialog or a failed write returns to the game.
 void saveDialogDone(UiState &ui, SaveDialog result);
 
 // Opens the FilePrompt modal, for a save or a load.
@@ -276,7 +289,7 @@ void openFilePrompt(
     std::vector<std::string> files,
     std::vector<SavedGame> games = {});
 
-// Cancel and Esc in the prompt; a pending Save and Quit is cancelled too.
+// Cancel and Esc in the prompt; a pending save and go is cancelled too.
 void cancelFilePrompt(UiState &ui);
 
 // The transition table of P11 3.5. `game` is the game after the intent.

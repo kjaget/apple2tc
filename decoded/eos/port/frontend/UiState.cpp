@@ -49,6 +49,32 @@ sameStation(const game::Game &before, const game::Game &after, std::size_t index
   return std::nullopt;
 }
 
+// Opens `question`, which remembers what was open. Asked again, quitting wins.
+void askToLeave(UiState &ui, Modal question, LeaveTo to) {
+  if (ui.leaveAfterSave)
+    return;
+  if (ui.modal != question) {
+    ui.modalBeforeQuit = ui.modal;
+    ui.modal = question;
+    ui.leaveTo = to;
+  } else if (to == LeaveTo::Program) {
+    ui.leaveTo = to;
+  }
+}
+
+// The game is left. The session is the screens' to empty, so the title screen waits for them.
+void goWhereAsked(UiState &ui) {
+  if (ui.net.phase != NetPhase::Off) {
+    leaveNetworkGame(ui);
+    return;
+  }
+  if (ui.leaveTo == LeaveTo::Program)
+    ui.quit = true;
+  else
+    ui.titleDue = true;
+  forgetLeave(ui);
+}
+
 std::string joinStatus(const std::vector<std::string> &reasons) {
   std::string text;
   for (const auto &reason : reasons) {
@@ -158,24 +184,19 @@ void openNetwork(UiState &ui) {
   ui.netRequests.push_back(Search{true});
 }
 
-void confirmLeave(UiState &ui, bool quit) {
-  if (ui.modal != Modal::ConfirmLeave) {
-    ui.modalBeforeQuit = ui.modal;
-    ui.modal = Modal::ConfirmLeave;
-    ui.quitAfterLeave = false;
-  }
-  ui.quitAfterLeave = ui.quitAfterLeave || quit;
+void confirmLeave(UiState &ui, LeaveTo to) {
+  askToLeave(ui, Modal::ConfirmLeave, to);
 }
 
 void leaveNetworkGame(UiState &ui) {
   ui.netRequests.push_back(Leave{});
   ui.modal = Modal::None;
   ui.modalBeforeQuit = Modal::None;
-  if (ui.quitAfterLeave)
+  if (ui.leaveTo == LeaveTo::Program)
     ui.quit = true;
   else
     ui.screen = Screen::Title;
-  ui.quitAfterLeave = false;
+  forgetLeave(ui);
 }
 
 void afterTurnStart(
@@ -185,6 +206,8 @@ void afterTurnStart(
     const game::Game &after) {
   const std::size_t seat = ui.net.seat < 4 ? ui.net.seat : 0;
   const bool inGame = ui.screen == Screen::Gameplay;
+  // Who is choosing a file to save to goes on with that; the News can be opened afterwards.
+  const bool choosing = inGame && ui.modal == Modal::FilePrompt && ui.filePrompt.saving;
   const bool fresh = why == TurnStartWhy::NewGame || why == TurnStartWhy::Restart || !inGame;
   const auto owned = game::queries::stations(after, seat);
   std::size_t station = owned.empty() ? 0 : owned.front().index;
@@ -225,6 +248,8 @@ void afterTurnStart(
       after.phase() == game::Phase::kPlayerTurn) {
     enterPlayedOn(ui);
   }
+  if (choosing)
+    ui.modal = Modal::FilePrompt;
 }
 
 void setMission(UiState &ui, std::size_t mission) {
@@ -262,7 +287,7 @@ bool closeTopModal(UiState &ui, const game::Game &game) {
   if (ui.modal == Modal::ConfirmQuit || ui.modal == Modal::ConfirmLeave) {
     ui.modal = ui.modalBeforeQuit;
     ui.modalBeforeQuit = Modal::None;
-    ui.quitAfterLeave = false;
+    forgetLeave(ui);
     return true;
   }
   if (ui.modal == Modal::FilePrompt) {
@@ -282,36 +307,44 @@ void requestQuit(UiState &ui) {
     ui.quit = true;
     return;
   }
-  if (ui.net.phase != NetPhase::Off) {
-    confirmLeave(ui, true);
-    return;
-  }
-  if (ui.quitAfterSave || ui.modal == Modal::ConfirmQuit)
-    return;
-  ui.modalBeforeQuit = ui.modal;
-  ui.modal = Modal::ConfirmQuit;
+  askToLeave(
+      ui,
+      ui.net.phase == NetPhase::Off ? Modal::ConfirmQuit : Modal::ConfirmLeave,
+      LeaveTo::Program);
 }
 
-void beginSaveAndQuit(UiState &ui) {
-  ui.modal = Modal::None;
-  ui.modalBeforeQuit = Modal::None;
-  ui.quitAfterSave = true;
+void requestMainMenu(UiState &ui) {
+  askToLeave(
+      ui, ui.net.phase == NetPhase::Off ? Modal::ConfirmQuit : Modal::ConfirmLeave, LeaveTo::Title);
 }
 
-void quitWithoutSaving(UiState &ui) {
+void beginSaveAndLeave(UiState &ui) {
   ui.modal = Modal::None;
   ui.modalBeforeQuit = Modal::None;
-  ui.quit = true;
+  ui.leaveAfterSave = true;
+}
+
+void leaveWithoutSaving(UiState &ui) {
+  ui.modal = Modal::None;
+  ui.modalBeforeQuit = Modal::None;
+  goWhereAsked(ui);
+}
+
+void forgetLeave(UiState &ui) {
+  ui.leaveTo = LeaveTo::Title;
+  ui.leaveAfterSave = false;
 }
 
 void saveDialogDone(UiState &ui, SaveDialog result) {
-  if (!ui.quitAfterSave)
+  if (!ui.leaveAfterSave)
     return;
-  ui.quitAfterSave = false;
-  if (result == SaveDialog::Saved)
-    ui.quit = true;
-  else if (result == SaveDialog::Cancelled)
-    ui.status = "Quit canceled: the game was not saved";
+  if (result == SaveDialog::Saved) {
+    goWhereAsked(ui);
+    return;
+  }
+  forgetLeave(ui);
+  if (result == SaveDialog::Cancelled)
+    ui.status = "Leaving canceled: the game was not saved";
 }
 
 void openFilePrompt(
