@@ -225,6 +225,38 @@ float words(
   return static_cast<float>(wrapped(draw, Face::kBody, size, at, colour, line, room, step)) * step;
 }
 
+constexpr const char *kRelayPlain =
+    "Messages, code and key are not encrypted. The relay can read them.";
+
+// A field of the relay with its caption at the left, `top` the height of its upper edge.
+void relayField(
+    std::string &value,
+    const char *caption,
+    const char *label,
+    std::size_t most,
+    bool secret,
+    float left,
+    float top,
+    float wide) {
+  const float named = px(108), mid = top + px(20);
+  fitText(
+      ImGui::GetWindowDrawList(),
+      Face::kBody,
+      18,
+      ImVec2(left + px(2), mid),
+      colours().ink,
+      caption,
+      named - px(8));
+  netField(
+      label,
+      value,
+      most,
+      secret ? imgui::TextKind::kKey : imgui::TextKind::kAddress,
+      left + named,
+      mid,
+      wide - named);
+}
+
 // The console at the left: one's name, and what it takes to host.
 void hostConsole(UiState &ui, const Scene &scene, bool named) {
   NetView &net = ui.net;
@@ -253,9 +285,10 @@ void hostConsole(UiState &ui, const Scene &scene, bool named) {
       net.name.empty() ? "The others need a name for you." : "This is how the others see you.",
       room);
 
+  const float relayHigh = net.viaRelay ? px(48 + 46 + 46 + 50) : px(48);
   const Box host{
       ImVec2(who.lo.x, who.hi.y + scene.gap),
-      ImVec2(who.hi.x, who.hi.y + scene.gap + px(48 + 60 + 62 + 54 + 62 + 6))};
+      ImVec2(who.hi.x, who.hi.y + scene.gap + px(48 + 60 + 62 + 54 + 62 + 6) + relayHigh)};
   y = scenePart(scene, host, "Host", Icon::kDish);
   if (primary("Host a new game", ImVec2(left, y), ImVec2(right, y + px(60)), named, Icon::kPlus))
     openLobbyForm(ui);
@@ -276,9 +309,26 @@ void hostConsole(UiState &ui, const Scene &scene, bool named) {
       c.dim,
       "Goes on with a network game that was saved.",
       room);
+  y += px(54 + 62);
+  toggle(
+      "Also through a relay",
+      "Also through a relay",
+      {},
+      ImVec2(left, y),
+      ImVec2(right, y + px(40)),
+      net.viaRelay);
+  if (net.viaRelay) {
+    y += px(48);
+    relayField(net.relay, "Relay", "Relay##host", kNetAddressMax, false, left, y, room);
+    y += px(46);
+    relayField(net.relayKey, "Relay key", "Relay key##host", kNetKeyMax, true, left, y, room);
+    words(draw, 17, ImVec2(left + px(2), y + px(40 + 14)), c.dim, kRelayPlain, room);
+  }
 
   // What will happen, in three steps, as far as there is room for them.
   const Box how{ImVec2(host.lo.x, host.hi.y + scene.gap), scene.left.hi};
+  if (how.h() < px(100))
+    return; // no room: the relay's fields say themselves what is not encrypted
   y = scenePart(scene, how, "How it works", Icon::kBook) + px(6);
   constexpr const char *kSteps[] = {
       "The host opens a lobby and gives the others its code.",
@@ -406,7 +456,7 @@ std::optional<std::size_t> joinConsole(UiState &ui, const Scene &scene, bool nam
       c.dim,
       "The host has it in the lobby and under Players.");
 
-  const Box address{ImVec2(code.lo.x, scene.right.hi.y - px(48 + 48 + 34)), scene.right.hi};
+  const Box address{ImVec2(code.lo.x, scene.right.hi.y - px(48 + 44 + 48 + 50)), scene.right.hi};
   const Box games{
       ImVec2(code.lo.x, code.hi.y + scene.gap), ImVec2(code.hi.x, address.lo.y - scene.gap)};
   y = scenePart(scene, games, "Games on this network", Icon::kOrbit);
@@ -456,11 +506,28 @@ std::optional<std::size_t> joinConsole(UiState &ui, const Scene &scene, bool nam
     ImGui::EndChild();
   }
 
-  y = scenePart(scene, address, "Address", Icon::kFind);
+  y = scenePart(
+      scene,
+      address,
+      net.joinRelay ? "Relay" : "Address",
+      net.joinRelay ? Icon::kDish : Icon::kFind);
+  const float half = std::round(room * 0.5f);
+  if (segment(
+          "Address##way",
+          ImVec2(left, y),
+          ImVec2(left + half, y + px(36)),
+          !net.joinRelay,
+          c.accent))
+    net.joinRelay = false;
+  if (segment(
+          "Relay##way", ImVec2(left + half, y), ImVec2(right, y + px(36)), net.joinRelay, c.accent))
+    net.joinRelay = true;
+  y += px(44);
   const float key = px(112);
+  std::string &target = net.joinRelay ? net.relay : net.address;
   netField(
-      "Address",
-      net.address,
+      net.joinRelay ? "Relay##join" : "Address",
+      target,
       kNetAddressMax,
       imgui::TextKind::kAddress,
       left,
@@ -470,17 +537,17 @@ std::optional<std::size_t> joinConsole(UiState &ui, const Scene &scene, bool nam
           "Join",
           ImVec2(right - key, y),
           ImVec2(right, y + px(40)),
-          coded && !net.address.empty(),
+          coded && !target.empty(),
           Icon::kNext,
           19))
-    ui.netRequests.push_back(Join{net.address, net.joinCode});
-  text(
+    ui.netRequests.push_back(Join{target, net.joinCode, net.joinRelay});
+  words(
       draw,
-      Face::kBody,
-      18,
-      ImVec2(left + px(2), y + px(58)),
+      net.joinRelay ? 17 : 18,
+      ImVec2(left + px(2), y + px(54)),
       c.dim,
-      "For a game that is not in the list.");
+      net.joinRelay ? kRelayPlain : "For a game that is not in the list.",
+      room);
   return over;
 }
 
@@ -546,12 +613,14 @@ void networkState(UiState &ui, const Scene &scene, bool idle, bool coded) {
   const auto &c = colours();
   ImDrawList *draw = ImGui::GetWindowDrawList();
   const bool connecting = net.phase == NetPhase::Connecting;
-  std::string line = !net.message.empty() ? net.message
-      : connecting                        ? std::string()
-      : net.name.empty()                  ? "Type your name to begin."
-      : !coded                            ? "Host a game, or type the code of one to join it."
-      : net.lanGames.empty()              ? "Type the address of the host and press Join."
-                                          : "Pick a game in the list, or type its address.";
+  std::string line = !net.message.empty()  ? net.message
+      : connecting                         ? std::string()
+      : net.name.empty()                   ? "Type your name to begin."
+      : !coded                             ? "Host a game, or type the code of one to join it."
+      : net.joinRelay && net.relay.empty() ? "Type the relay's name and press Join."
+      : net.joinRelay                      ? "Press Join to reach the game through the relay."
+      : net.lanGames.empty()               ? "Type the address of the host and press Join."
+                                           : "Pick a game in the list, or type its address.";
   const bool alert = !net.message.empty(), leave = !idle, rejoin = net.canRejoin;
   const float keys = (leave ? px(150 + 10) : 0.0f) + (rejoin ? px(170 + 10) : 0.0f), side = px(20),
               in = px(22);

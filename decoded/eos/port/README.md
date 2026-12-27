@@ -201,7 +201,7 @@ build/owi-shot FOLDER [--size 1920x1080] [--whole] [--large] [PAGE...]
 ```
 
 `PAGE` is a page or the beginning of its name, such as `balance` or `news-3`; a name that does not
-exist lists all 153. Without a display, set `SDL_VIDEO_DRIVER=offscreen`.
+exist lists all 155. Without a display, set `SDL_VIDEO_DRIVER=offscreen`.
 
 The name, "Orbital Works, Inc.", and its tag line are there until better ones come up.
 `art/skin/name.py` has them in one place and writes the letters and the texts the program uses.
@@ -377,7 +377,7 @@ so on). `q_expert_player` runs its games side by side through `checks/Parallel.h
 The `ui` programs draw the pages without a window and press what they find there by its label.
 Most do so in both views, in a large and in a small window. One takes its look from
 `EOS_CHECK_LOOK` ("Mission Control" or "Flight Deck"), which `run-checks.sh` sets. `ui_layout`
-draws the 153 pages of `checks/demo/Pages.cpp` and fails when a text is cut off, leaves the window
+draws the 155 pages of `checks/demo/Pages.cpp` and fails when a text is cut off, leaves the window
 or lies on another one. `checks/demo/DemoGame.cpp` makes the games they show; `owi-shot` takes its
 pictures of the same pages.
 
@@ -416,6 +416,16 @@ host can be reached at. A guest types the code, then either picks the game in
 "Join". "Start" begins the game when no seat is open; a saved game can always
 be started.
 
+**Through a relay.** For players who cannot reach the host, a relay
+(`eos-relay`) passes the messages on. To host, tick "Also through a relay" on
+the Network screen and give the relay's name (`name` or `name:port`, port 24643
+if none is given) and a key that the relay knows. The lobby is then open on the
+local network and on the relay, with one code, and says whether the relay is
+open. A guest picks "Relay" under "Join", gives the relay's name and the code,
+and needs no key. Messages, code and key are not encrypted, and the relay can
+read them. A guest who loses the connection tries again for 2 minutes, every
+10 seconds through a relay and every 5 seconds otherwise.
+
 **Ports and the firewall.** The host listens on TCP port 24642, and the list
 "Games on this network" is found over UDP port 24642. The first time, Windows
 asks whether to allow the program through its firewall: allow it on private
@@ -443,7 +453,9 @@ have gone up; then raise it and run `owi-n_compatible --record`.
 
 **Files.** The preference folder (see "Looks, view and keys") holds:
 
-* `network.cfg`: the name, the address and the turn timer last used.
+* `network.cfg`: the name, the address and the turn timer last used, and the
+  relay's name and key, in plain text. With a key in it the relay box starts
+  ticked.
 * `seats.cfg`: one line per game, `gameid token code host`, the newest 20.
 * `network-<game id>.eos`: the autosave, written after every settlement and when
   the host leaves. The host can open it with "Host a saved game".

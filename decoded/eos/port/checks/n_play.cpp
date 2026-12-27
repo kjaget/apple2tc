@@ -17,6 +17,8 @@
 
 #include "../frontend/host/NetPlay.hpp"
 #include "../net/SeatView.hpp"
+#include "../net/socket/TcpLink.hpp"
+#include "../relay/RelayCore.hpp"
 #include "NetGame.hpp"
 #include "RandomPlay.hpp"
 #include "Require.hpp"
@@ -47,12 +49,47 @@ struct Player {
   }
 };
 
+constexpr const char *kKey = "0123456789ABCDEFGHJKMNPQRSTUVWXY";
+
+// A relay on 127.0.0.1, run by the table it is given to.
+struct Relay {
+  std::unique_ptr<net::TcpListener> listener;
+  std::unique_ptr<eos::relay::RelayCore> core;
+  std::uint16_t port{};
+
+  void start() {
+    const eos::relay::RelayLimits limits;
+    net::ListenOptions options;
+    options.address = "127.0.0.1";
+    options.port = port; // 0 the first time, then the same again
+    options.receiveLimit = limits.guestFrame;
+    options.outbound = limits.guestOutbound;
+    listener = std::make_unique<net::TcpListener>(options);
+    EOS_REQUIRE(listener->ok());
+    port = listener->port();
+    core =
+        std::make_unique<eos::relay::RelayCore>(*listener, std::vector<std::string>{kKey}, limits);
+  }
+  void stop() {
+    core.reset();
+    listener.reset();
+  }
+  std::string name() const {
+    return "127.0.0.1:" + std::to_string(port);
+  }
+};
+
 struct Table {
   std::vector<std::unique_ptr<Player>> players;
   std::uint64_t now{1000};
+  Relay *relay{}; // ticked with the players, when there is one
 
   void step() {
     ++now;
+    if (relay && relay->core) {
+      relay->core->tick(now);
+      (void)relay->core->takeEvents();
+    }
     for (auto &player : players)
       player->play->poll(player->ui, now);
     std::this_thread::sleep_for(std::chrono::microseconds(200));
@@ -525,6 +562,147 @@ void resume(const std::string &folder, unsigned seed) {
   std::cout << "resume: ok\n";
 }
 
+// One guest comes directly and one through a relay, which is ended and started again.
+void relayed(const std::string &folder, unsigned seed) {
+  std::filesystem::remove_all(folder);
+  std::vector<std::string> folders;
+  for (const char *name : {"host", "direct", "relayed"}) {
+    folders.push_back(folder + "/" + name);
+    std::filesystem::create_directories(folders.back());
+  }
+  std::ofstream(folders[0] + "/network.cfg", std::ios::binary) << "relaykey=" << kKey << "\n";
+  std::mt19937 random(seed);
+
+  Relay relay;
+  relay.start();
+  Table table;
+  table.relay = &relay;
+  const auto add = [&](const NetPlayOptions &with) -> Player & {
+    table.players.push_back(std::make_unique<Player>(with));
+    table.step(); // reads the settings
+    return *table.players.back();
+  };
+
+  Player &host = add(options(folders[0], 0));
+  // A key in the settings ticks the box.
+  EOS_REQUIRE(host.ui.net.viaRelay && host.ui.net.relayKey == kKey);
+  host.ui.net.name = "Ann";
+  host.ui.net.relay = relay.name();
+  auto setup = netSetup(seed, 3, false);
+  setup.players[0].name = "Ann";
+  host.ui.netRequests.push_back(fe::OpenLobby{setup, 0});
+  const std::string line = "Relay " + relay.name() + ": ";
+  const auto relayLine = [&](const std::string &state) {
+    return !host.ui.net.reach.empty() && host.ui.net.reach.back() == line + state;
+  };
+  table.until([&] { return host.ui.net.phase == fe::NetPhase::Lobby && relayLine("open"); });
+  const std::string code = host.ui.net.code;
+
+  const auto join = [&](Player &player,
+                        const char *name,
+                        const std::string &address,
+                        const std::string &with,
+                        bool through) {
+    player.ui.screen = fe::Screen::Network;
+    player.ui.net.name = name;
+    player.ui.netRequests.push_back(fe::Join{address, with, through});
+  };
+  Player &direct = add(options(folders[1], host.play->lanPort()));
+  join(direct, "Bob", "127.0.0.1:" + std::to_string(host.play->port()), code, false);
+  table.until([&] { return direct.ui.screen == fe::Screen::Lobby; });
+  Player &through = add(options(folders[2], host.play->lanPort()));
+  std::string wrong = code;
+  wrong[0] = wrong[0] == 'A' ? 'B' : 'A';
+  join(through, "Cyd", relay.name(), wrong, true);
+  table.until([&] { return !through.ui.net.message.empty(); });
+  EOS_REQUIRE(through.ui.net.message == "No game with this code." && !through.play->active());
+  join(through, "Cyd", relay.name(), code, true);
+  table.until([&] { return through.ui.screen == fe::Screen::Lobby; });
+  EOS_REQUIRE(through.ui.net.seat == 2 && through.ui.net.relay == relay.name());
+  table.until([&] { return host.ui.net.seats[2].presence == fe::NetPresence::Here; });
+
+  host.ui.netRequests.push_back(fe::StartGame{});
+  table.until([&] { return inGame(host) && inGame(direct) && inGame(through); });
+  sameViews(table);
+
+  for (unsigned n = 0; n < kQuarters; ++n) {
+    const auto quarter = host.play->game().state().quarter;
+    makeMoves(table, through, random, 5);
+    makeMoves(table, direct, random, 5);
+    makeMoves(table, host, random, 5);
+    if (n == 1) {
+      const auto mine = saved(through.play->game().state());
+      relay.stop();
+      table.until([&] {
+        return through.ui.net.message == "Connection lost. Trying again." &&
+            host.ui.net.seats[2].presence == fe::NetPresence::Away && !relayLine("open");
+      });
+      EOS_REQUIRE(inGame(through) && inGame(host) && inGame(direct));
+      relay.start();
+      table.now += 5000; // the host's next attempt
+      table.until([&] { return relayLine("open"); });
+      table.now += 10000; // the guest's
+      table.until([&] { return through.ui.status.empty(); });
+      table.until([&] { return host.ui.net.seats[2].presence == fe::NetPresence::Here; });
+      EOS_REQUIRE(through.ui.net.seat == 2 && saved(through.play->game().state()) == mine);
+      EOS_REQUIRE(direct.ui.net.message.empty());
+    }
+    endQuarter(through);
+    endQuarter(direct);
+    table.until([&] {
+      return host.ui.net.seats[1].progress == fe::NetProgress::Ended &&
+          host.ui.net.seats[2].progress == fe::NetProgress::Ended;
+    });
+    endQuarter(host);
+    table.until([&] {
+      return table.all([&](const Player &player) {
+        return player.play->game().state().quarter == quarter + 1 && !player.ui.net.ended;
+      });
+    });
+    sameViews(table);
+  }
+
+  // The settings keep the relay.
+  const net::Bytes kept = bytesOf(folders[2] + "/network.cfg");
+  EOS_REQUIRE(
+      std::string(kept.begin(), kept.end()).find("relay=" + relay.name() + "\n") !=
+      std::string::npos);
+
+  // The seat is had again by the token, even under another name.
+  const auto mine = saved(through.play->game().state());
+  fe::leaveNetworkGame(through.ui);
+  table.until([&] { return host.ui.net.seats[2].presence == fe::NetPresence::Away; });
+  join(through, "Dee", relay.name(), code, true);
+  table.until([&] { return inGame(through); });
+  EOS_REQUIRE(through.ui.net.seat == 2 && saved(through.play->game().state()) == mine);
+  // From another machine by the code and the name in the game.
+  const std::string inTheGame = host.ui.net.seats[2].name;
+  fe::leaveNetworkGame(through.ui);
+  table.until([&] { return host.ui.net.seats[2].presence == fe::NetPresence::Away; });
+  Player &elsewhere = add(options("", host.play->lanPort()));
+  join(elsewhere, inTheGame.c_str(), relay.name(), code, true);
+  table.until([&] { return inGame(elsewhere); });
+  EOS_REQUIRE(elsewhere.ui.net.seat == 2 && saved(elsewhere.play->game().state()) == mine);
+
+  // The host leaves: the goodbye goes out through the relay too.
+  fe::leaveNetworkGame(host.ui);
+  table.until([&] { return !elsewhere.play->active() && !direct.play->active(); });
+  EOS_REQUIRE(elsewhere.ui.net.message == "The host has ended the game.");
+  table.until([&] { return relay.core->games() == 0; });
+
+  // A wrong key is told in the lobby, and the game is open without the relay.
+  host.ui.screen = fe::Screen::Network;
+  host.ui.net.relayKey = "ZZZZZZZZZZZZZZZZZZZZ";
+  host.ui.netRequests.push_back(fe::OpenLobby{setup, 0});
+  table.until([&] { return relayLine("Wrong relay key."); });
+  EOS_REQUIRE(host.ui.net.phase == fe::NetPhase::Lobby);
+
+  table.players.clear();
+  relay.stop();
+  std::filesystem::remove_all(folder);
+  std::cout << "relay: ok\n";
+}
+
 } // namespace
 
 int main(int, char **argv) {
@@ -534,6 +712,7 @@ int main(int, char **argv) {
   play(folder, 2, 3);
   play(folder, 3, 4);
   resume(folder, 5);
+  relayed(folder, 6);
   std::cout << "n_play: ok\n";
   return 0;
 }

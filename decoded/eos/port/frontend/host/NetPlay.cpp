@@ -35,6 +35,9 @@ constexpr const char *kFullHelpText =
     "releases a seat under Players.";
 constexpr const char *kHostLeftText = "The host has ended the game.";
 constexpr std::uint64_t kRetryEveryMs = 5000;
+// Through a relay every attempt while the host is away counts as a wrong code there.
+constexpr std::uint64_t kRelayRetryEveryMs = 10000;
+constexpr std::uint16_t kRelayPort = 24643;
 constexpr std::uint64_t kRetryForMs = 120000;
 constexpr std::uint64_t kByeMs = 2000; // a leaving host waits this long for its Bye to go out
 constexpr std::size_t kSeatsKept = 20;
@@ -53,6 +56,36 @@ std::string cleanAddress(const std::string &text) {
       out.push_back(c);
   }
   return out;
+}
+
+// A key is printable ASCII without spaces.
+std::string cleanKey(const std::string &text) {
+  std::string out;
+  for (const char c : text) {
+    if (c > 0x20 && c <= 0x7E && out.size() < kNetKeyMax)
+      out.push_back(c);
+  }
+  return out;
+}
+
+// Opens a connection to the relay `name` for one of the relay links.
+net::OpenRelay relayDialer(const std::string &name, std::uint32_t receiveLimit) {
+  return [name, receiveLimit]() -> net::RelayDial {
+    const auto target = net::parseTarget(name, kRelayPort);
+    if (!target)
+      return {nullptr, [] { return std::string("That is not a relay's name."); }};
+    // TcpConnection has another default port, so the port is written into the address.
+    const bool six = target->host.find(':') != std::string::npos;
+    const std::string address =
+        (six ? "[" + target->host + "]" : target->host) + ":" + std::to_string(target->port);
+    auto tcp = std::make_unique<net::TcpConnection>(address, receiveLimit);
+    auto *raw = tcp.get();
+    return {std::move(tcp), [raw] { return raw->error(); }};
+  };
+}
+
+std::uint64_t retryEvery(bool relay) {
+  return relay ? kRelayRetryEveryMs : kRetryEveryMs;
 }
 
 std::filesystem::path settingsPath(const std::string &folder) {
@@ -343,8 +376,7 @@ void NetPlay::openLobby(UiState &ui, const OpenLobby &request) {
 
   if (!listen(ui))
     return;
-  host_ = std::make_unique<net::HostSession>(
-      setup, randomBytes, *local_.first, std::vector<net::Link *>{listener_.get()});
+  host_ = std::make_unique<net::HostSession>(setup, randomBytes, *local_.first, waysIn(ui.net));
   int timer = 0;
   for (const int minutes : kTimerChoices) {
     if (request.timerMinutes == minutes)
@@ -374,12 +406,12 @@ NetPlay::Opened NetPlay::openFile(UiState &ui, const net::Bytes &file) {
     ui.status = ui.net.message;
     return Opened::kRefused;
   }
-  host_ = std::make_unique<net::HostSession>(
-      *save, randomBytes, *local_.first, std::vector<net::Link *>{listener_.get()});
+  host_ = std::make_unique<net::HostSession>(*save, randomBytes, *local_.first, waysIn(ui.net));
   saved_lobby_ = true;
   const std::string name = sanitizeName(ui.net.name);
   ui.status.clear();
   lobbyOpened(ui, name.empty() ? "Host" : name);
+  writeSettings(ui.net);
   return Opened::kLobby;
 }
 
@@ -403,10 +435,26 @@ bool NetPlay::listen(UiState &ui) {
   return true;
 }
 
+std::vector<net::Link *> NetPlay::waysIn(const NetView &view) {
+  std::vector<net::Link *> links{listener_.get()};
+  relay_name_ = cleanAddress(view.relay);
+  if (view.viaRelay && !relay_name_.empty()) {
+    // The code follows when the session has drawn it.
+    relay_host_ = std::make_unique<net::RelayHostLink>(
+        relayDialer(relay_name_, net::kRelayToHostFrame), cleanKey(view.relayKey), std::string());
+    links.push_back(relay_host_.get());
+  }
+  return links;
+}
+
 void NetPlay::lobbyOpened(UiState &ui, const std::string &name) {
   code_ = host_->code();
+  if (relay_host_)
+    relay_host_->setCode(code_);
   client_ = std::make_unique<net::ClientSession>(*local_.second, code_, name);
   reach_ = reachLines(listener_->port());
+  if (ui.net.viaRelay && !relay_host_)
+    reach_.push_back("Relay: none is named, so this game is not on one.");
   lan_host_ = std::make_unique<net::LanHost>(options_.lanPort);
   if (!lan_host_->ok()) {
     lan_host_.reset();
@@ -426,9 +474,10 @@ void NetPlay::join(UiState &ui, const Join &request) {
   const std::string name = sanitizeName(ui.net.name);
   if (name.empty() || request.address.empty())
     return;
-  ui.net.address = cleanAddress(request.address);
+  const std::string address = cleanAddress(request.address);
+  (request.relay ? ui.net.relay : ui.net.address) = address;
   code_ = sanitizeCode(request.code);
-  dial_ = {ui.net.address, code_, name};
+  dial_ = {address, code_, name, request.relay};
   tokens_ = tokensFor(dial_);
   const net::Token first = tokens_.front();
   tokens_.erase(tokens_.begin());
@@ -448,10 +497,23 @@ void NetPlay::connect(const net::Token &token) {
     connection_->close(net::TcpConnection::kConnection);
     retired_.push_back({std::move(connection_), now_ + kRetireMs});
   }
+  if (relay_guest_) {
+    relay_guest_->close(net::RelayGuestLink::kConnection);
+    retired_.push_back({std::move(relay_guest_), now_ + kRetireMs});
+  }
   welcomed_ = false;
-  connection_ = std::make_unique<net::TcpConnection>(dial_.address);
-  client_ = std::make_unique<net::ClientSession>(
-      *connection_, dial_.code, dial_.name, net::thisBuild(), token);
+  net::Link *link = nullptr;
+  if (dial_.relay) {
+    relay_guest_ = std::make_unique<net::RelayGuestLink>(
+        relayDialer(dial_.address, net::limits::kHostFrame), dial_.code);
+    relay_guest_->setTime(now_);
+    link = relay_guest_.get();
+  } else {
+    connection_ = std::make_unique<net::TcpConnection>(dial_.address);
+    link = connection_.get();
+  }
+  client_ =
+      std::make_unique<net::ClientSession>(*link, dial_.code, dial_.name, net::thisBuild(), token);
 }
 
 void NetPlay::rejoin(UiState &ui) {
@@ -467,7 +529,8 @@ void NetPlay::rejoin(UiState &ui) {
 
 std::vector<net::Token> NetPlay::tokensFor(const Dial &dial) const {
   const auto entries = readSeats();
-  const std::string host = hostOf(dial.address);
+  // Behind a relay the machine of the host is not known: only the code tells which game it is.
+  const std::string host = dial.relay ? std::string() : hostOf(dial.address);
   std::vector<net::Token> tokens;
   // The same lobby first, then what this machine has hosted before, newest first: a saved game
   // has a new code.
@@ -537,7 +600,8 @@ void NetPlay::welcomed() {
           entries.end(),
           [&game](const SeatEntry &entry) { return entry.game == game; }),
       entries.end());
-  entries.insert(entries.begin(), {game, token_, dial_.code, hostOf(dial_.address)});
+  const std::string host = dial_.relay ? std::string() : hostOf(dial_.address);
+  entries.insert(entries.begin(), {game, token_, dial_.code, host});
   if (entries.size() > kSeatsKept)
     entries.resize(kSeatsKept);
   std::string text;
@@ -552,6 +616,10 @@ void NetPlay::welcomed() {
 void NetPlay::tickSessions(std::uint64_t nowMs) {
   if (!client_)
     return;
+  if (relay_host_)
+    relay_host_->setTime(nowMs);
+  if (relay_guest_)
+    relay_guest_->setTime(nowMs);
   // The host first: after a long stall its Ping reaches its own player before that one looks
   // at the clock. Twice, so that the host's player gets its answer at once.
   for (int i = 0; host_ && i < 2; ++i) {
@@ -560,6 +628,11 @@ void NetPlay::tickSessions(std::uint64_t nowMs) {
   }
   if (!host_)
     client_->tick(nowMs);
+  // Another host of the relay has this code: the lobby gets a new one, if nobody has joined.
+  if (relay_host_ && relay_host_->takeCodeInUse() && host_->newCode()) {
+    code_ = host_->code();
+    relay_host_->setCode(code_);
+  }
 }
 
 void NetPlay::closed(UiState &ui) {
@@ -573,7 +646,7 @@ void NetPlay::closed(UiState &ui) {
   }
   if (!host_ && silent && (retry_ || seated_)) {
     if (!retry_) {
-      retry_ = Retry{now_ + kRetryForMs, now_ + kRetryEveryMs};
+      retry_ = Retry{now_ + kRetryForMs, now_ + retryEvery(dial_.relay)};
       ui.status = kRetryText;
     }
     return;
@@ -582,6 +655,10 @@ void NetPlay::closed(UiState &ui) {
     text = kFullHelpText;
   if (!client_->hasTurn() && connection_ && !connection_->error().empty())
     text = connection_->error();
+  // What the relay or the way to it said, such as that no game has this code.
+  if (!client_->hasTurn() && silent && relay_guest_ && !relay_guest_->text().empty() &&
+      relay_guest_->state() == net::RelayGuestLink::State::kClosed)
+    text = relay_guest_->text();
   if (host_ && client_->hasTurn())
     autosave(ui);
   // "Rejoin" stays while the host cannot be reached.
@@ -600,7 +677,7 @@ void NetPlay::follow(UiState &ui) {
     closed(ui); // may have ended the game: then there is no client_
     if (retry_ && client_->status() == net::ClientSession::Status::kClosed &&
         now_ >= retry_->next) {
-      retry_->next = now_ + kRetryEveryMs;
+      retry_->next = now_ + retryEvery(dial_.relay);
       connect(token_);
     }
     if (retry_) {
@@ -656,6 +733,8 @@ void NetPlay::fill(UiState &ui) const {
   view.host = host_ != nullptr;
   view.code = code_;
   view.reach = reach_;
+  if (relay_host_)
+    view.reach.push_back("Relay " + relay_name_ + ": " + relay_host_->text());
   view.phase = client_->hasTurn() ? NetPhase::Playing : NetPhase::Connecting;
   if (!roster)
     return;
@@ -694,6 +773,14 @@ void NetPlay::end(UiState &ui) {
   client_.reset();
   host_.reset(); // before the links it uses
   lan_host_.reset();
+  if (relay_host_) {
+    relay_host_->stop(); // after the goodbye, which is waiting
+    retired_.push_back({std::move(relay_host_), now_ + kByeMs});
+  }
+  if (relay_guest_) {
+    relay_guest_->close(net::RelayGuestLink::kConnection);
+    retired_.push_back({std::move(relay_guest_), now_ + kRetireMs});
+  }
   if (listener_) {
     // Polled until the goodbye is out.
     const net::TcpListener *listener = listener_.get();
@@ -720,6 +807,10 @@ void NetPlay::end(UiState &ui) {
   fresh.joinCode = ui.net.joinCode;
   fresh.timerMinutes = ui.net.timerMinutes;
   fresh.message = ui.net.message;
+  fresh.relay = ui.net.relay;
+  fresh.relayKey = ui.net.relayKey;
+  fresh.viaRelay = ui.net.viaRelay;
+  fresh.joinRelay = ui.net.joinRelay;
   ui.net = std::move(fresh);
 }
 
@@ -838,6 +929,10 @@ void NetPlay::readSettings(NetView &view) {
       view.name = sanitizeName(value);
     } else if (key == "address") {
       view.address = cleanAddress(value);
+    } else if (key == "relay") {
+      view.relay = cleanAddress(value);
+    } else if (key == "relaykey") {
+      view.relayKey = cleanKey(value);
     } else if (key == "timer") {
       for (const int minutes : kTimerChoices) {
         if (value == std::to_string(minutes))
@@ -845,6 +940,7 @@ void NetPlay::readSettings(NetView &view) {
       }
     }
   }
+  view.viaRelay = !view.relayKey.empty();
 }
 
 void NetPlay::writeSettings(const NetView &view) {
@@ -853,7 +949,8 @@ void NetPlay::writeSettings(const NetView &view) {
   // A file that cannot be written only means that the fields start empty next time.
   std::ofstream file(settingsPath(options_.folder), std::ios::binary | std::ios::trunc);
   file << "name=" << sanitizeName(view.name) << "\naddress=" << cleanAddress(view.address)
-       << "\ntimer=" << view.timerMinutes << "\n";
+       << "\ntimer=" << view.timerMinutes << "\nrelay=" << cleanAddress(view.relay)
+       << "\nrelaykey=" << cleanKey(view.relayKey) << "\n";
 }
 
 } // namespace eos::frontend::host

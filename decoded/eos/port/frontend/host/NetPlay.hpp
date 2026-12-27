@@ -16,6 +16,7 @@
 #include "../../net/ClientSession.hpp"
 #include "../../net/HostSession.hpp"
 #include "../../net/NetSave.hpp"
+#include "../../net/RelayLink.hpp"
 #include "../../net/socket/LanList.hpp"
 #include "../../net/socket/TcpLink.hpp"
 #include "../../net/wire/MemoryLink.hpp"
@@ -92,6 +93,7 @@ private:
     std::string address;
     std::string code;
     std::string name;
+    bool relay{false}; // `address` is the relay's
   };
   // A line of seats.cfg.
   struct SeatEntry {
@@ -113,6 +115,8 @@ private:
   void rejoin(UiState &ui);
   // Listens for a lobby; says why not on the Network screen.
   [[nodiscard]] bool listen(UiState &ui);
+  // The links by which guests come in: the listener, and the relay when it is asked for.
+  [[nodiscard]] std::vector<net::Link *> waysIn(const NetView &net);
   void lobbyOpened(UiState &ui, const std::string &name);
   void startGame(UiState &ui);
   // Autosaves and says goodbye, as host or guest, and ends.
@@ -144,16 +148,20 @@ private:
   };
 
   NetPlayOptions options_;
-  // A host has all of these; a guest only connection_ and client_.
+  // A host has all of these but the last two; a guest only client_ and one of those two.
+  // relay_host_ is there only for a lobby that is open on a relay.
   std::unique_ptr<net::TcpListener> listener_;
   net::MemoryLink::Pair local_;
   std::unique_ptr<net::HostSession> host_;
   std::unique_ptr<net::LanHost> lan_host_;
+  std::unique_ptr<net::RelayHostLink> relay_host_;
   std::unique_ptr<net::TcpConnection> connection_;
+  std::unique_ptr<net::RelayGuestLink> relay_guest_;
   std::unique_ptr<net::ClientSession> client_;
   std::unique_ptr<net::LanSearch> search_;
   std::vector<Retired> retired_; // closed links that may still have data to send
   std::vector<std::string> reach_;
+  std::string relay_name_; // of relay_host_, as it was typed
   std::string code_;
   game::Game before_; // the copy as last shown: what a new turn replaces
   game::Game empty_;

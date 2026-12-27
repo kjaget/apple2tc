@@ -56,10 +56,16 @@ struct NetView {
   std::string address;
   std::string joinCode;
   int timerMinutes{0}; // 0: off
+  // The relay, "name" or "name:port", for hosting and joining, and the key that hosting needs.
+  std::string relay;
+  std::string relayKey;
+  bool viaRelay{false}; // a lobby is opened on the relay too
+  bool joinRelay{false}; // "Join" goes through the relay, not to an address
 };
 
 inline constexpr std::size_t kNetCodeLength = 6;
 inline constexpr std::size_t kNetAddressMax = 64;
+inline constexpr std::size_t kNetKeyMax = 64;
 
 struct OpenLobby {
   game::SetupGame setup;
@@ -70,8 +76,9 @@ struct Search {
   bool on{};
 };
 struct Join {
-  std::string address;
+  std::string address; // of the host, or of the relay
   std::string code;
+  bool relay{false};
 };
 struct StartGame {};
 struct TakeBack {};

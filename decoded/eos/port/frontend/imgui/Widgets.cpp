@@ -2,8 +2,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <stdexcept>
 #include <vector>
+
+#include "imgui.h"
+#include "imgui_internal.h"
 
 namespace eos::imgui {
 
@@ -90,7 +94,7 @@ int textCallback(ImGuiInputTextCallbackData *data) {
   ImWchar c = data->EventChar;
   if (c < ' ' || c > '~')
     return 1;
-  if (kind == TextKind::kAddress)
+  if (kind == TextKind::kAddress || kind == TextKind::kKey)
     return c == ' ' ? 1 : 0;
   if (kind == TextKind::kCode) {
     if (c >= 'a' && c <= 'z')
@@ -99,6 +103,24 @@ int textCallback(ImGuiInputTextCallbackData *data) {
     return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ? 0 : 1;
   }
   return 0;
+}
+
+// A dot for each character of the field that was just drawn.
+void keyDots(std::size_t count, ImU32 colour) {
+  const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+  const float step = ImGui::CalcTextSize("*").x, pad = ImGui::GetStyle().FramePadding.x;
+  const ImGuiInputTextState *state =
+      ImGui::IsItemActive() ? ImGui::GetInputTextState(ImGui::GetItemID()) : nullptr;
+  const float left = lo.x + pad - (state != nullptr ? state->Scroll.x : 0.0f);
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  draw->PushClipRect(lo, hi, true);
+  for (std::size_t i = 0; i < count; ++i)
+    draw->AddCircleFilled(
+        ImVec2(left + (static_cast<float>(i) + 0.5f) * step, (lo.y + hi.y) * 0.5f),
+        step * 0.34f,
+        colour,
+        12);
+  draw->PopClipRect();
 }
 
 } // namespace
@@ -112,13 +134,21 @@ bool textField(
   std::vector<char> buf(max + 1, 0);
   value.copy(buf.data(), max);
   ImGui::SetNextItemWidth(width);
-  const bool changed = ImGui::InputText(
-      ("##" + label).c_str(),
-      buf.data(),
-      buf.size(),
-      ImGuiInputTextFlags_CallbackCharFilter | ImGuiInputTextFlags_AutoSelectAll,
-      textCallback,
-      &kind);
+  // A key: ImGui keeps it from being copied; its stars are not drawn, dots are, at their places.
+  const bool secret = kind == TextKind::kKey;
+  const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+  ImGuiInputTextFlags flags =
+      ImGuiInputTextFlags_CallbackCharFilter | ImGuiInputTextFlags_AutoSelectAll;
+  if (secret) {
+    flags |= ImGuiInputTextFlags_Password;
+    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(0, 0, 0, 0));
+  }
+  const bool changed =
+      ImGui::InputText(("##" + label).c_str(), buf.data(), buf.size(), flags, textCallback, &kind);
+  if (secret) {
+    ImGui::PopStyleColor();
+    keyDots(std::strlen(buf.data()), ink);
+  }
   recordField(label);
   if (changed)
     value = buf.data();

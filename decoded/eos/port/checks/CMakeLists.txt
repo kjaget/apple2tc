@@ -83,7 +83,7 @@ target_compile_definitions(owi-n_compatible PRIVATE
   EOS_VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/vectors")
 # n_play drives the program's network layer (frontend/host/NetPlay.cpp, no SDL).
 target_sources(owi-n_play PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../frontend/host/NetPlay.cpp)
-target_link_libraries(owi-n_play PRIVATE owi-frontend)
+target_link_libraries(owi-n_play PRIVATE owi-frontend eos-relay-core)
 
 # owi-net-bot: the other players, for a person who tests alone. Not a check.
 add_executable(owi-net-bot net_bot.cpp)

@@ -279,6 +279,11 @@ public:
           net.canRejoin = true;
         }));
     add("network-wide", before(off, false, wideNames));
+    add("network-relay", before(off, false, [](fe::NetView &net) {
+          net.viaRelay = net.joinRelay = true;
+          net.relay = "relay.example.org";
+          net.relayKey = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        }));
     add("lobby", before(lobby, true));
     add("lobby-full", before(lobby, true, [](fe::NetView &net) {
           for (auto &seat : net.seats)
@@ -291,6 +296,9 @@ public:
     add("lobby-saved", before(lobby, true, [](fe::NetView &net) { net.saved = true; }));
     add("lobby-guest", before(lobby, false));
     add("lobby-wide", before(lobby, true, wideNames));
+    add("lobby-relay", before(lobby, true, [](fe::NetView &net) {
+          net.reach.push_back("Relay relay.example.org: open");
+        }));
     add("online", online(true, 272, "peex"));
     add("online-ended", online(false, 20, "peex"));
     add("online-players", online(true, 272, "peex", dialog(Modal::Players)));

@@ -36,9 +36,10 @@ bool seedInput(const std::string &label, std::uint16_t &seed, float width);
 
 // What a text field of the network screens takes: printable ASCII; capital letters and
 // digits; printable ASCII without blanks.
-enum class TextKind { kName, kCode, kAddress };
+enum class TextKind { kName, kCode, kAddress, kKey };
 // A text field of at most `max` characters that only takes what its kind allows; a typed
-// letter of a code becomes a capital. Returns true when value changed.
+// letter of a code becomes a capital, and a key is shown as dots. Returns true when value
+// changed.
 bool textField(
     const std::string &label,
     std::string &value,

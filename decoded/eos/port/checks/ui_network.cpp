@@ -166,6 +166,57 @@ void checkNetworkPage(const Setting &setting) {
   EOS_REQUIRE(f.press("Back") && !f.request<fe::Search>().on && f.ui.screen == fe::Screen::Title);
 }
 
+// The relay's fields: the host's box with name and key, and the guest's choice and name.
+void checkRelay(const Setting &setting) {
+  constexpr const char *kPlain =
+      "Messages, code and key are not encrypted. The relay can read them.";
+  NetFixture f(setting);
+  fe::openNetwork(f.ui);
+  f.ui.netRequests.clear();
+  f.ui.net.name = "Ann";
+  EOS_REQUIRE(f.shown("Also through a relay") && f.shown("Address##way") && f.shown("Relay##way"));
+  EOS_REQUIRE(f.absent("Relay##host") && f.absent("Relay key##host") && f.absent("Relay##join"));
+  EOS_REQUIRE(f.absent(kPlain));
+
+  // Hosting: the box, the relay's name and the key.
+  EOS_REQUIRE(f.press("Also through a relay") && f.ui.net.viaRelay);
+  f.fill("Relay##host", "relay.example.org:100 ");
+  EOS_REQUIRE(f.ui.net.relay == "relay.example.org:100");
+  f.fill("Relay key##host", "ABCD EFGH JKLM NPQR STUV");
+  EOS_REQUIRE(f.ui.net.relayKey == "ABCDEFGHJKLMNPQRSTUV");
+  EOS_REQUIRE(f.shown("Relay key##host") && f.shown("Host a new game") && f.ui.netRequests.empty());
+  EOS_REQUIRE(f.press("Host a saved game"));
+  f.request<fe::HostSaved>();
+
+  // Joining: by address as before, or by the relay's name, which is the same setting.
+  f.fill("Code", "ABC234");
+  EOS_REQUIRE(f.press("Relay##way") && f.ui.net.joinRelay);
+  EOS_REQUIRE(f.shown("Relay##join") && f.absent("Address") && f.shown("RELAY"));
+  EOS_REQUIRE(f.shown("Join") && f.press("Join"));
+  const auto through = f.request<fe::Join>();
+  EOS_REQUIRE(through.relay && through.address == "relay.example.org:100");
+  EOS_REQUIRE(through.code == "ABC234");
+  f.ui.net.relay.clear();
+  EOS_REQUIRE(f.greyed("Join") && f.shown("Type the relay's name and press Join."));
+  EOS_REQUIRE(f.press("Address##way") && !f.ui.net.joinRelay && f.shown("Address"));
+  f.fill("Address", "192.168.1.20");
+  EOS_REQUIRE(f.press("Join") && !f.request<fe::Join>().relay);
+
+  EOS_REQUIRE(f.press("Also through a relay") && !f.ui.net.viaRelay);
+  EOS_REQUIRE(f.absent("Relay##host") && f.absent("Relay key##host"));
+
+  // The lobby shows what the host layer says of the relay, and never the key.
+  for (const char *state : {"connecting", "open", "Wrong relay key."}) {
+    f.ui.screen = fe::Screen::Lobby;
+    f.ui.net.phase = NetPhase::Lobby;
+    f.ui.net.host = true;
+    f.ui.net.code = "K7M9PQ";
+    const std::string line = std::string("Relay relay.example.org: ") + state;
+    f.ui.net.reach = {"On this network: 192.168.1.20, port 24642", line};
+    EOS_REQUIRE(f.shown("K7M9PQ") && f.absent("Relay key##host"));
+  }
+}
+
 // "Host a new game": the New Game form for a lobby.
 void checkLobbyForm(const Setting &setting) {
   NetFixture f(setting);
@@ -491,6 +542,7 @@ void checkTurnStart() {
 
 void checkAll(const Setting &setting) {
   checkNetworkPage(setting);
+  checkRelay(setting);
   checkLobbyForm(setting);
   checkLobby(setting);
   checkBar(setting);
