@@ -109,7 +109,7 @@ const char *resetStatusName(unsigned status) {
   case 0x8255:
     return "unknown cause";
   default:
-    return "unrecognised";
+    return "unrecognized";
   }
 }
 

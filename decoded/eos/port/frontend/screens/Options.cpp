@@ -138,7 +138,7 @@ void drawOptionsModal(UiState &ui) {
     setLook(Look::kMissionControl);
   if (pictureChoice(
           "Flight Deck##look",
-          "Grey",
+          "Gray",
           Look::kFlightDeck,
           view(),
           look == Look::kFlightDeck,

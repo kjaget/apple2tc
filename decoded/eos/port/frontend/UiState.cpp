@@ -300,7 +300,7 @@ void saveDialogDone(UiState &ui, SaveDialog result) {
   if (result == SaveDialog::Saved)
     ui.quit = true;
   else if (result == SaveDialog::Cancelled)
-    ui.status = "Quit cancelled: the game was not saved";
+    ui.status = "Quit canceled: the game was not saved";
 }
 
 void openFilePrompt(

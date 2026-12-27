@@ -19,6 +19,7 @@
 #include "../../game/queries/Stations.hpp"
 #include "../Format.hpp"
 #include "../skin/Shell.hpp"
+#include "Exhibit.hpp"
 #include "Parts.hpp"
 #include "StationCargo.hpp"
 #include "StationDialogs.hpp"
@@ -165,6 +166,10 @@ void drawCard(const game::Game &game, UiState &ui, const q::StationInfo &info, f
   const float typeWide = width(Face::kBold, 17, type);
   text(
       draw, Face::kBold, 17, ImVec2(right, lo.y + px(25)), chosen ? c.accent : c.glassDim, type, 1);
+  if (state.hovered &&
+      ImGui::IsMouseHoveringRect(
+          ImVec2(right - typeWide - px(6), lo.y + px(10)), ImVec2(right + px(6), lo.y + px(40))))
+    typeTip(info.classCode);
   fitText(
       draw,
       Face::kHead,
@@ -390,6 +395,10 @@ void drawHead(
         type.needed == 0 ? 0.0f : static_cast<float>(type.have) / static_cast<float>(type.needed),
         type.have >= type.needed ? c.goodGlass : c.accent);
     text(draw, Face::kFigures, 19, ImVec2(at + label + px(78) + digits, y), ink, figure(type), 1);
+    if (type.code != 0 && ImGui::IsWindowHovered() &&
+        ImGui::IsMouseHoveringRect(
+            ImVec2(at, y - px(13)), ImVec2(at + label + px(78) + digits, y + px(13))))
+      typeTip(type.code);
   }
   fitText(draw, Face::kHead, 30, ImVec2(x, first), ink, name, right - x - px(12), 0, 1);
   fitText(draw, Face::kBody, 19, ImVec2(x, second), dim, line, right - x - px(12));

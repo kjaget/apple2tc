@@ -2,7 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
+#include <vector>
 
+#include "../../game/GameConstants.hpp"
+#include "../../game/queries/Stations.hpp"
+#include "../../game/queries/Texts.hpp"
 #include "../art/StationArt.hpp"
 #include "../skin/Stage.hpp"
 #include "Missions.hpp"
@@ -215,6 +220,34 @@ void partTile(
       name,
       box.w() - px(16),
       counted ? 0.0f : 0.5f);
+}
+
+void typeTip(std::uint8_t code, const std::string &refused) {
+  namespace q = game::queries;
+  constexpr auto kModular = game::constants::kModularClassFlag;
+  std::vector<std::uint8_t> codes;
+  if (code < kModular) {
+    if (code != 0) // a Free Form station is no type yet
+      codes.push_back(code);
+  } else {
+    for (unsigned bit = 1; bit < kModular; bit <<= 1U) {
+      if ((code & bit) != 0)
+        codes.push_back(static_cast<std::uint8_t>(kModular | bit));
+    }
+  }
+  std::string tip;
+  for (const auto one : codes) {
+    const auto entry = q::classLibraryEntry(one);
+    const auto words = entry ? q::libraryText("class", *entry) : std::vector<std::string_view>{};
+    if (words.size() < 2)
+      continue;
+    tip += (tip.empty() ? "" : "\n\n") + q::stationClassName(one) + "\n" + std::string(words[0]) +
+        ".\nNeeds: " + std::string(words[1]) + ".";
+  }
+  if (!refused.empty())
+    tip += (tip.empty() ? "" : "\n\n") + refused;
+  if (!tip.empty())
+    ImGui::SetTooltip("%s", tip.c_str());
 }
 
 void technologyPicture(

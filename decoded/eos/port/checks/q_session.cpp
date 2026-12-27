@@ -306,7 +306,7 @@ void check_ways_out() {
   ui.filePrompt.chosen = "a.eos";
   EOS_REQUIRE(closeTopModal(ui, session.game()) && ui.modal == Modal::None && idle());
   EOS_REQUIRE(!ui.quit && !ui.filePrompt.chosen);
-  EOS_REQUIRE(ui.status == "Quit cancelled: the game was not saved");
+  EOS_REQUIRE(ui.status == "Quit canceled: the game was not saved");
   ui.filePrompt = {};
   openFilePrompt(ui, false, "/saves", {"a.eos"});
   EOS_REQUIRE(!ui.filePrompt.saving && ui.filePrompt.name.empty()); // none to load under

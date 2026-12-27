@@ -33,6 +33,10 @@ bool onGround(std::uint8_t code);
 // The sign of a type, for the ones that are built from modules.
 skin::Icon typeIcon(std::uint8_t code);
 ImU32 typeLight(std::uint8_t code);
+// The tip of a type at the mouse: what such a station does and what it needs, by its class byte. A
+// station that is of several types has a part for each. Below that stands `refused`, why the type
+// cannot be had now. Without anything to say there is no tip.
+void typeTip(std::uint8_t code, const std::string &refused = {});
 
 // So many of a module, with its picture; without one it is ore.
 void partTile(

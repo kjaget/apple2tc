@@ -396,6 +396,11 @@ void checkNewStation(const Setting &setting) {
   EOS_REQUIRE(
       f.click("New Station") && f.ui.modal == fe::Modal::NewStation &&
       f.drawn("It begins with an empty grid."));
+  // The cards tell what a type does and needs, except for the one that is nothing yet.
+  f.pointAt("Dry Dock##type9");
+  EOS_REQUIRE(f.tip());
+  f.pointAt("Free Form##stationtype");
+  EOS_REQUIRE(!f.tip());
   // Modules can be placed at the Earth only, so far. A press on another world does nothing.
   EOS_REQUIRE(
       f.enabled("Earth##newworld") && f.drawn("Low Earth##newplace##on") &&
@@ -417,6 +422,20 @@ void checkNewStation(const Setting &setting) {
   EOS_REQUIRE(!offer.canOpen && !offer.reason.empty() && f.drawn(offer.reason));
   f.key(ImGuiKey_Escape);
   EOS_REQUIRE(f.ui.modal == fe::Modal::None && q::stations(f.game(), 0).size() == before + 1);
+}
+
+// The type on a station's card, and the types above the grid, tell what they are.
+void checkTypeTips(const Setting &setting) {
+  UiFixture f(setting);
+  f.start(eos::checks::Demo::kYear);
+  f.pointAt("COMMUNICATIONS BASE"); // of the card of Listener
+  EOS_REQUIRE(f.tip());
+  f.pointAt("Listener");
+  EOS_REQUIRE(!f.tip());
+  if (f.drawn("Life Science")) { // where there is room for it
+    f.pointAt("Life Science");
+    EOS_REQUIRE(f.tip());
+  }
 }
 
 // What the card of a station of the player who is shown is called.
@@ -612,6 +631,7 @@ int main() {
     checkNeeds(setting);
     checkScopes(setting);
     checkNewStation(setting);
+    checkTypeTips(setting);
     checkCards(setting);
     checkList(setting);
     checkBar(setting);

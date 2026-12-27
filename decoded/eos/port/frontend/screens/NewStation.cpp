@@ -49,8 +49,8 @@ void typeCard(UiState &ui, const q::StationType &type, const Box &box) {
           type.allowed);
   if (state.pressed && !on)
     chooseType(ui, type);
-  if (!type.allowed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip("%s", type.reason.c_str());
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+    typeTip(type.code, type.allowed ? std::string() : type.reason);
   ImDrawList *draw = ImGui::GetWindowDrawList();
   piece(draw, on ? Piece::kCardOn : Piece::kCard, box.lo, box.hi);
   const float in = px(8), names = px(48);
@@ -218,13 +218,8 @@ void stationPreview(
           kind.words.second,
           wide,
           0.5f);
-      if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(one.lo, one.hi)) {
-        const auto line = q::classLibraryEntry(kind.code);
-        const auto words = line ? q::libraryText("class", *line) : std::vector<std::string_view>{};
-        if (words.size() >= 2)
-          ImGui::SetTooltip(
-              "%s", (std::string(words[0]) + "\nIt takes " + std::string(words[1])).c_str());
-      }
+      if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(one.lo, one.hi))
+        typeTip(kind.code);
     }
     return;
   }
@@ -446,7 +441,7 @@ void drawNewStationModal(const game::Game &game, UiState &ui, Intents &out) {
     const float x = left + static_cast<float>(i) * (wide + gap);
     figure(draw, {ImVec2(x, second + px(10)), ImVec2(x + wide, third)}, caption, value, light);
   };
-  show(0, "LICENCE", money(offer.licence), c.money);
+  show(0, "LICENSE", money(offer.licence), c.money);
   show(1, "CASH AFTER IT", rest ? money(rest.value) : "Not enough", rest ? c.glass : c.badGlass);
   show(
       2,

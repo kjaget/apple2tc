@@ -136,11 +136,10 @@ std::optional<ClassInfo> classInfo(const Game &game, std::size_t index) {
   if (code >= constants::kModularClassFlag) {
     const auto weights = opponents::classGroupWeights(station);
     for (std::size_t i = 0; i < weights.size(); ++i) {
+      const auto type = static_cast<std::uint8_t>(constants::kModularClassFlag | 1U << i);
       if (weights[i] != 0)
         info.types.push_back(
-            {stationClassName(static_cast<std::uint8_t>(constants::kModularClassFlag | 1U << i)),
-             weights[i],
-             opponents::kClassWeightNeeded});
+            {stationClassName(type), weights[i], opponents::kClassWeightNeeded, type});
     }
   }
 

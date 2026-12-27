@@ -170,9 +170,8 @@ void drawStationTypeModal(const game::Game &game, UiState &ui, Intents &out) {
         one.lo,
         one.hi,
         false);
-    if (library.size() > 1 && ImGui::IsWindowHovered() &&
-        ImGui::IsMouseHoveringRect(one.lo, one.hi))
-      ImGui::SetTooltip("%s", ("It takes " + std::string(library[1])).c_str());
+    if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(one.lo, one.hi))
+      typeTip(kCodes[i]);
   }
 
   // The ship.

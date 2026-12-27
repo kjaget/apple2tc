@@ -27,6 +27,7 @@ struct TypeProgress {
   std::string name;
   unsigned have{};
   unsigned needed{};
+  std::uint8_t code{}; // the class byte of the type
 };
 
 // One delivery counter ($F290 + k) of the station and the module that feeds it. `needed`
