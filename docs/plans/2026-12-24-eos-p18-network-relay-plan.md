@@ -346,7 +346,7 @@ file, whose only complaint may be the missing program; `git grep -i 'eos[-_ ]rel
 
 ## Run state (coordinator)
 
-Updated 2026-12-27, after wave 7 (T5c, T5d, and the playtest branch `pt-all`).
+Updated 2026-12-27: all tasks are merged and the phase is closed. Q3 below is open; it asks for one more small task, before the relay goes onto a public machine.
 
 Waves: wave 1: T0 at b2799bf: suite Success!, 9 of 9 port checks, gate checksums in `$WORK/t0-gate.txt` (verify PASS, 99 games). Wave 2: T1, T2 merged at d4c80b3: suite Success!, 9 of 9, gate equal to T0's.
 Wave 3: T3, T4 merged at 6447e21, the relay's manual corrected at 6ce0b30: suite Success!, 9 of 9, gate equal to T0's.
@@ -356,7 +356,15 @@ Waves 5 to 7: `pt-all` (9bb7654) went into `eos_port` as a fast-forward on the u
 Answers of the user (2026-12-27): "yes, rename to owi-relay and add the full relay fix" (T5c, T5d); "yes, merge the playtest fixes" (`pt-all`).
 The Windows program for the user's next playtest: `%USERPROFILE%\eos-win\build\Release\owi.exe`, built from b7055c2 (md5 183eae3a7b7d212113456bfc6c84c34f), with `owi-relay.exe` beside it.
 
-Next: T6 (running, branch `p18-t6`). Check it, `merge.sh 6`, `wave.sh wave8 gate`, read the criteria of section 5 against its report, close the phase. T6 changes documents only, so the Windows program stays valid. Q3 below does not block.
+Wave 8: T6 merged at 3141c5e, its playtest items wrapped at a0eadfc: suite Success!, 9 of 9, gate equal to T0's. Only documents changed since b7055c2, so the Windows program and its 9 checks stay valid.
+
+Next: the user's answer to Q3. With b: write T5e into section 4 (sonnet: `net/socket/TcpLink.cpp`, `n_socket`, `relay/Main.cpp`, the service file's comment; measure with `$WORK/t5e/one.sh` and T5c's `--hold 200`), `launch.sh 5e`,
+`merge.sh 5e`, `wave.sh wave9 gate`, then `$WORK/win7/build-and-check.sh` (it replaces the user's `owi.exe`; it stops when that runs). With a: write "left as it is" here and in `relay/README.md`, section 9. The user's own steps are items 70 to 79 of `PLAYTEST.md`.
+
+The criteria of section 5, all met: 9 of 9 on Linux (a0eadfc) and on Windows (b7055c2); `net` with the sanitizers (T5c's code, before the renaming); `n_relay` 2 x 100000 changed frames; `n_relay_link` 67 quarters equal to the offline game and
+`n_play` with a direct and a relay guest; 50 games for 300 s at ten times the traffic during three attacks, 1388178 frames, none lost, 26 MB; players get in during that flood within 0.43 s (T5c); neither key nor code in the log
+(`relay_program.sh`); `owi-relay` without SDL and OpenGL; every line of 3.3 has a case in `n_relay` (`testCounts`, `testFull`, `testWrongAttempts`, `testRates`, `testWaiting`, `testTimes`).
+Never tried: a real public machine, a real systemd, Ctrl+C of `owi-relay.exe`, one relay with players on really different networks: items 70 to 79.
 
 What T0 changed in this plan: names (`owi-*`), 3.6 (what the links need so that the limits of 3.3 can be kept), the IPv6 rule in 3.3, rule 12, step 0 of T1, step 3 of T6. b1f66f6 (join a running game, other versions)
 needs nothing more: the relay passes the game's frames unread. After wave 2: the relay box stands on the Network screen, guests of a relay try again every 10 s, one text of 3.2, step 0 of T3. After wave 3: T5b split from T5,
@@ -382,7 +390,7 @@ Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 3
 | T5b | merged | 7c022d6, 1cf987a | 9 of 9 on Windows, one known warning; bots of WSL and Windows, 8 quarters through a relay in WSL, hosted on either side: all checksums equal, no copy differs; `eos-relay.exe` with a Windows host and guest, 2 quarters. `owi.exe` compiled, not started. Not tried: Ctrl+C of `eos-relay.exe`, `windows/build.sh` after 1cf987a (its copy step alone was tried) |
 | T5c | merged | 5a837fd | `net` in Debug and with the sanitizers. T5's flood beside 50 games, 60 s each: "The relay is full." among the answered wrong codes 85 % before, 0 of 34275 now; players who come and go: 31 games opened, 29 guests back in, up to 21 s of waiting before, 263 and 260, up to 0.43 s now; 318677 frames of the games, none lost; 10.0 % of a core (8.4 % before), 26 MB, 536 open files. `owi-net-load --newcomers N`, `--hold N`. What is left: Q3 |
 | T5d | merged | b7055c2 | the old name is nowhere under `decoded/eos/port`; `systemd-analyze verify` complains only about the missing program; `NAMES.md` has a row |
-| T6 | running | - | facts: `$WORK/facts/t6.extra.md` |
+| T6 | merged | 3141c5e, a0eadfc | `README.md`, `UI.md` 2.10, `PLAYTEST.md` 70 to 79, the manual (still 25 pages), the testers' text |
 
 Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p18-work`: `launch.sh <n>...` (worktree and prompt; `TREE=<worktree>` for another working branch, also for `merge.sh` and `runstate.py`; facts = `facts/common.md` + `facts/t<n>.extra.md`), `merge.sh <n>...`,
 `wave.sh <name> [gate] [branch]` (build, then port checks, suite and gate side by side in `/home/ubuntu/eos/p18-wt/suite`; 5 minutes, ends with WAVEDONE in `$WORK/<name>-wave.txt`), `scope.sh <GB> <name> <command>` (own scope, says time and peak), `gate.sh`, `run.sh`, `ram.sh`, `runstate.py <file>`
