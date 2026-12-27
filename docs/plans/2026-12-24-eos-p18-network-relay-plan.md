@@ -32,7 +32,7 @@ Why these models. T1 and T2 are small but must be right with strangers on the li
 command line, T0 and T6 run fixed commands: haiku. No opus: nothing here is open.
 
 For the coordinator: scripts, memory rules, suite and balance gate as in section 1 of the P17 plan, with `$WORK` = `/home/ubuntu/eos/p18-work`. At most 3 subagents; a
-Visual Studio build never beside another build. T0 compares every name of section 3 with the code P17 left; a name that differs is corrected here before wave 2. Shared in
+Visual Studio build never beside another build. T0 compared section 3 with the code at b2799bf (2026-12-27) and corrected it: the targets are `owi-*` now; 3.6, the IPv6 rule in 3.3, rule 12 and the steps marked "added by T0" are new. Shared in
 wave 2: `$PORT/CMakeLists.txt`. Into the facts of T6 go the items of section 7 and
 the criteria of section 5 with their numbers. After wave 5 the user puts the relay on a machine (section 7).
 
@@ -56,11 +56,13 @@ the criteria of section 5 with their numbers. After wave 5 the user puts the rel
    `ASAN_OPTIONS=detect_leaks=0`. The application, only when your task builds it: `-B $PORT/build-app -DEOS_BUILD_APP=ON
    -DFETCHCONTENT_SOURCE_DIR_SDL3=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`. Only T5 builds on Windows. Do not commit build folders.
 9. Run only the checks your task names: `$PORT/checks/run-checks.sh $PORT/build-t <names>` and `git diff --check`. Never `tests/run-tests.sh`. Do not launch
-   subagents. Checks connect only to 127.0.0.1.
+   subagents. Checks connect only to 127.0.0.0/8.
 10. Stop and report instead of improvising when a choice is not fixed by your task or a format, a file outside your task must change, a named check fails for a
     reason outside your change, or a result is not what the task expects.
 11. Paths: `$ROOT` = your worktree; `$PORT=$ROOT/decoded/eos/port`; scratch only in `/home/ubuntu/eos/p18-work/t<n>/` (`$WORK/t<n>`). Report: check lines, numbers asked
     for, and what a person should see for `PLAYTEST.md`.
+12. (Added by T0.) Programs of different builds play together while `kProtocol` in `net/Messages.hpp` is the same: do not change that number, the game's messages or its moves; `n_compatible`
+    must pass as it is. Texts for players and readers: American spelling, no em dashes. No name, address or other detail of a person in code, texts or logs.
 
 ## 3. Formats
 
@@ -68,13 +70,14 @@ the criteria of section 5 with their numbers. After wave 5 the user puts the rel
 
 | Place | Target | Holds |
 | --- | --- | --- |
-| `net/wire/RelayMessages.{hpp,cpp}` | `eos-net-wire` | the messages of 3.2 |
-| `net/RelayLink.{hpp,cpp}` | `eos-net` | `RelayHostLink`, `RelayGuestLink`: a `Link` each, made from an inner `Link` |
-| `relay/RelayCore.{hpp,cpp}` | `eos-relay-core` (wire only) | games, limits; works on `Link`s, time passed in |
-| `relay/Main.cpp` | `eos-relay` (core, socket) | command line, key file, log, signals |
+| `net/wire/RelayMessages.{hpp,cpp}` | `owi-net-wire` | the messages of 3.2 |
+| `net/RelayLink.{hpp,cpp}` | `owi-net` | `RelayHostLink`, `RelayGuestLink`: a `Link` each, made from an inner `Link` |
+| `relay/RelayCore.{hpp,cpp}` | `eos-relay-core` (links `owi-net-wire` only) | games, limits; works on `Link`s, time passed in |
+| `relay/Main.cpp` | `eos-relay` (links `eos-relay-core`, `owi-net-socket`) | command line, key file, log, signals |
 | `relay/README.md`, `relay/eos-relay.service` | - | how to run it |
-| `checks/n_relay*.cpp` | `eos-n_relay*` | in the group `net` |
+| `checks/n_relay*.cpp` | `owi-n_relay*` (made by the glob in `checks/CMakeLists.txt`) | in the group `net` |
 
+The game's own program and targets are called `owi` and `owi-*` since 0ee74fe; the relay keeps the name decided here.
 `eos-relay` builds with `-DEOS_BUILD_APP=OFF` and needs neither SDL nor OpenGL, on Linux and Windows.
 
 ### 3.2 Relay messages
@@ -93,7 +96,7 @@ Frames, integers and `text` as in the game's own messages (u32 length, u8 type, 
 | 70 GuestFrame | both, on the host's side | guest (u16), one whole frame of the game (blob, with its own length and type) |
 
 After RelayReady a guest and the relay exchange the game's own frames without a wrapping; the relay wraps them for the host. Ping and Pong (types 5 and 6 of the game's
-messages) on the host's own connection are answered by the relay; a guest's are frames of the game and go through. A guest number is not used twice in a game.
+messages, content u32) on the host's own connection are between the relay and the host's link, each answers the other's Ping with a Pong; a guest's are frames of the game and go through. A guest number is not used twice in a game.
 
 Texts of refusals: "Wrong relay key.", "No game with this code.", "This code is in use." (the host draws another by itself, at most 5 times), "The relay is full.", "Too many attempts. Wait
 a minute.", "This relay has another version."
@@ -105,7 +108,7 @@ a minute.", "This relay has another version."
 | first message within | 5 s |
 | open games | 50 (`--max-games`) |
 | guests in a game | 8 connections |
-| connections in all / from one address | 500 / 16 |
+| connections in all / from one address | 500 / 16; an IPv6 address counts by its first 64 bits, here and in the two lines below |
 | wrong codes from one address | 20 in 60 s, then refused for 60 s |
 | wrong keys from one address | 5 in 60 s, then refused for 10 minutes |
 | from a guest | 50 frames and 16 KB a second, saved up at most 200 frames and 64 KB |
@@ -118,7 +121,7 @@ Who breaks a limit is closed; the rest of the game goes on. When the host's conn
 
 ### 3.4 The program `eos-relay`
 
-`eos-relay --keys FILE [--port 24643] [--bind ADDRESS] [--max-games 50]`, and `--new-key`, which prints a key of 32 characters of the code's alphabet and ends. The key file has one key a
+`eos-relay --keys FILE [--port 24643] [--bind ADDRESS] [--max-games 50]` (port 0: a free one; the log's start line names the port), and `--new-key`, which prints a key of 32 characters of the code's alphabet and ends. The key file has one key a
 line, 16 to 64 characters; `#` starts a comment; an empty or missing file, or one that others can read (Linux: mode bits 077), is an error at the start. `SIGHUP` reads it again; running games go
 on. `SIGTERM` and `SIGINT` close all with a text and end with status 0. The log goes to the standard output, a line per event with the UTC time: start, game opened and closed (number, address,
 number of the key's line, duration, bytes), guest in and out, refusals with their reason, and once an hour the counts. At most 20 lines a second from refusals. Never a key, a code or a
@@ -130,12 +133,28 @@ AF_INET6`, `MemoryMax=256M`, `Restart=on-failure`. Not `LoadCredential`: it copi
 
 ### 3.5 The relay in the program
 
-* `network.cfg` gets `relay=` (name or name:port, default port 24643) and `relaykey=`. It is plain text, and the screen says so.
+* `network.cfg` (now `name=`, `address=`, `timer=`) gets `relay=` (name or name:port, default port 24643) and `relaykey=`. It is plain text, and the screen says so.
 * **Hosting.** The form gets a box "Also through a relay" with "Relay" and "Relay key". The lobby is open on the LAN and on the relay at once, with **one code**. The lines of `reach` tell the relay's
   state: "Relay relay.example.org: open", "... connecting", "... Wrong relay key." A lost connection to the relay is tried again every 5 s with the same code; the game goes on.
 * **Joining.** Under "Join" a choice "Address" or "Relay"; for the relay its name and the code. No key.
-* Everything after that is as over a direct connection, also coming back with the token. A guest of the relay loses its connection when the host's to the relay ends, and tries again as usual.
+* Everything after that is as over a direct connection, also coming back with the token, or from another machine with the code and the name. A guest of the relay loses its connection when the host's to the relay ends, and tries again as usual.
 * Beside the relay's fields: "Messages, code and key are not encrypted. The relay can read them."
+
+### 3.6 What `net/` gets for the relay (added by T0)
+
+P17's links hold one fixed limit for all connections and have no clock. The relay needs (T1 makes 1 to 4, T2 makes 5 and 6):
+
+1. `Link::setLimits(ConnId, std::uint32_t receiveFrame, std::size_t outbound)`: virtual, does nothing by default. `MemoryLink` and `TcpListener` follow it: from then on a frame with
+   a larger `n`, or more than `outbound` bytes waiting, closes that connection. `FrameSplitter` gets a changeable limit for it. A new connection starts with the listener's own limits.
+2. `TcpListener` gets a second constructor with `ListenOptions`: address to listen on (empty: every address), port, receive limit, connections at a time, outbound bytes. The first
+   constructor and what it does stay as they are (16 connections, 2 MB). The relay listens with a receive limit of 1024 and 1 MB outbound; only an accepted host gets 262144 + 16 and 4 MB,
+   so that a stranger cannot make it hold much.
+3. `TcpConnection` can be given the address it connects from (`sock::connectTcp` binds it first), so that a check on one machine looks like many: 127.0.1.1, 127.0.1.2 and so on.
+4. `TokenBucket::take` can take several tokens at once (bytes).
+5. `RelayHostLink` and `RelayGuestLink` get the time by `setTime(nowMs)`, called by the owner before the session's tick. What opens the inner `Link` also gives a function for that link's error text
+   (`TcpConnection::error()` is not part of `Link`). Both have a text for the player. No answer from the relay within 10 s closes the attempt; 45 s without a frame from the relay is a loss for the
+   host's link. Its `ConnId`s are never used twice, also after the relay was lost and the guests' numbers begin again; at a loss every guest is reported closed.
+6. `HostSession::newCode()`: draws another code in the lobby while no guest has joined; false otherwise. `RelayHostLink` takes the new code and opens again at once. The program joins the two (T4).
 
 ## 4. Tasks
 
@@ -143,30 +162,32 @@ AF_INET6`, `MemoryMax=256M`, `Restart=on-failure`. Not `LoadCredential`: it copi
 
 **Reads:** sections 3.1, 3.2, 3.5; `$PORT/README.md` (Checks, Network games).
 
-1. Build all `eos-*` targets; run all 9 checks; keep the lines in `$WORK/t0/checks.txt`. The balance gate's checksums into `$WORK/t0-gate.txt`.
+1. Build all `owi-*` targets; run all 9 checks; keep the lines in `$WORK/t0/checks.txt`. The balance gate's checksums into `$WORK/t0-gate.txt`.
 2. List the public names of `net/wire/*.hpp`, `net/socket/*.hpp` and `frontend/host/NetPlay.hpp` (one line each) in `$WORK/t0/names.txt`, and which names of section 3 already exist there or
    differ. Nothing is committed.
 
 ### T1 (sonnet): the relay's core
 
-**Reads:** sections 3.1, 3.2, 3.3; `$PORT/net/wire/`; `$PORT/checks/n_malformed.cpp`.
+**Reads:** sections 3.1, 3.2, 3.3, 3.6; `$PORT/net/wire/`; `$PORT/net/socket/{TcpLink,Socket}.{hpp,cpp}`; `$PORT/checks/n_malformed.cpp`; `$PORT/checks/n_socket.cpp`.
 
+0. (Added by T0.) Items 1 to 4 of 3.6, with cases in `n_socket` (both links' limits changed on an open connection, 17 and more connections with `ListenOptions`, an address to
+   listen on, two addresses to connect from).
 1. `RelayMessages`, with the property of `n_malformed`: what is accepted encodes to the same bytes. Add its samples to that check.
 2. `RelayCore`: `RelayCore(keys, limits)`, `tick(nowMs)` over a listening `Link`, `setKeys`, `closeAll(text)`, and a list of events for the log (no key, no code in them).
 3. `n_relay`, in memory with a made-up clock: two games side by side, three guests each, frames whole and in order both ways, none to the wrong game; every line of 3.3 at its value and one above; a
    slow guest is closed and the others go on; the host leaves; a code twice; a key removed while its game runs; random bytes and recorded sessions with random changes (100000 frames, fixed seeds)
    on the host's and the guest's side.
 
-**Checks:** `net` in both builds. **Commit:** `net/wire/`, `relay/RelayCore.*`, CMake files, checks: `eos port: the relay's core (P18 T1)`.
+**Checks:** `net` in both builds. **Commit:** `net/wire/`, `net/socket/`, `relay/RelayCore.*`, CMake files, checks: `eos port: the relay's core (P18 T1)`.
 
 ### T2 (sonnet): the links to a relay
 
-**Reads:** sections 3.1, 3.2, 3.5; `$PORT/net/wire/`; `$PORT/net/HostSession.hpp`; `$PORT/net/ClientSession.hpp`; `$PORT/checks/n_session.cpp`. If `RelayMessages` is not in your branch, write it by 3.2; T1's
+**Reads:** sections 3.1, 3.2, 3.5, 3.6; `$PORT/net/wire/`; `$PORT/net/HostSession.hpp`; `$PORT/net/ClientSession.hpp`; `$PORT/checks/n_session.cpp`. If `RelayMessages` is not in your branch, write it by 3.2; T1's
 version wins at the merge.
 
 1. `RelayHostLink`: made from a function that opens an inner `Link`, the key and the code; each GuestOpened is a `kOpened` with its address, each GuestFrame a `kFrame`; `close(id)` sends GuestClosed;
-   a state with its text for the lobby; opens again every 5 s after a loss, not after "Wrong relay key.". For "This code is in use." it reports it, and the session draws a new code while no
-   guest has joined.
+   a state with its text for the lobby; opens again every 5 s after a loss, not after "Wrong relay key.". For "This code is in use." it reports it and takes a new code (3.6, items 5 and 6); without a new
+   one it tries the same code again every 5 s.
 2. `RelayGuestLink`: RelayJoin first; `kOpened` only after RelayReady; then frames as they are.
 3. `n_relay_link`: a scripted relay in memory: whole games of three through both links and a game with one direct and two relay guests, equal to the offline game as in `n_session`; the relay disappears and comes
    back; each refusal; a relay that sends wrong guest numbers, frames before RelayReady and frames above the limit.
@@ -175,7 +196,7 @@ version wins at the merge.
 
 ### T3 (haiku): the program eos-relay
 
-**Reads:** sections 3.1, 3.3, 3.4; `$PORT/relay/RelayCore.hpp`; `$PORT/net/socket/*.hpp`; `$PORT/CMakeLists.txt`.
+**Reads:** sections 3.1, 3.3, 3.4, 3.6; `$PORT/relay/RelayCore.hpp`; `$PORT/net/socket/*.hpp`; `$PORT/CMakeLists.txt`.
 
 1. `relay/Main.cpp` and the service file of 3.4.
 2. `relay/README.md`, for a person who has a rented Linux machine: build there (`cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DEOS_BUILD_APP=OFF`, `cmake --build build --target eos-relay -j2`) or copy the program;
@@ -188,7 +209,7 @@ version wins at the merge.
 
 ### T4 (sonnet): the relay in the program
 
-**Reads:** sections 3.4, 3.5; `$PORT/frontend/NetView.hpp`; `$PORT/frontend/host/NetPlay.{hpp,cpp}`; the screens of the network menu and the lobby in `$PORT/frontend/screens/`; `$PORT/net/RelayLink.hpp`; `$PORT/checks/ui_network.cpp`;
+**Reads:** sections 3.4, 3.5, 3.6; `$PORT/frontend/NetView.hpp`; `$PORT/frontend/host/NetPlay.{hpp,cpp}`; the screens of the network menu and the lobby in `$PORT/frontend/screens/`; `$PORT/net/RelayLink.hpp`; `$PORT/checks/ui_network.cpp`;
 `$PORT/checks/n_play.cpp`.
 
 1. The fields, texts and settings of 3.5. The key is shown as dots.
@@ -199,16 +220,17 @@ version wins at the merge.
 
 ### T5 (sonnet): everything together
 
-**Reads:** sections 3.3, 3.4; `$PORT/relay/README.md`; `$PORT/checks/net_bot.cpp`; `$PORT/windows/build.sh --help`.
+**Reads:** sections 3.3, 3.4, 3.6; `$PORT/relay/README.md`; `$PORT/checks/net_bot.cpp`; `$PORT/windows/build.sh --help`.
 
-1. `eos-net-bot` gets `--relay ADDRESS` and, for the host, `--key KEY`; add `eos-net-load` (a check program, not in a group): N games of a host and 3 guests that send frames of the sizes of real play.
+1. `owi-net-bot` gets `--relay ADDRESS` and, for the host, `--key KEY`; add `owi-net-load` (a check program, not in a group): N games of a host and 3 guests that send frames of the sizes of real play,
+   each game from its own address (3.6, item 3), since one address may have 16 connections only.
 2. With the program `eos-relay` on 127.0.0.1: 50 games for 5 minutes at ten times the traffic of a real game. Report the processor time and the largest memory (the service's limit is 256 MB); no frame lost. Beside them: a flood
    of wrong codes, 600 connections that say nothing, a host that sends the largest frames without pause. The 50 games go on.
 3. Alone on the machine: `windows/build.sh` (all checks, `eos-relay` too), 9 of 9 with the note of T3. Bots of WSL and of Windows play 8 quarters through a relay in WSL: equal CRC lines, `differences 0`.
 4. Kill the relay in a quarter and start it again: the same game goes on without a move lost.
 5. Repair what this finds, each with a case in a check.
 
-**Checks:** `net` in both builds. **Commit:** the bot, the load program, repairs: `eos port: the relay under load (P18 T5)`.
+**Checks:** `net` in both builds. **Commit:** the bot, the load program, `windows/build.sh` (its default targets), repairs: `eos port: the relay under load (P18 T5)`.
 
 ### T6 (haiku): close
 
@@ -216,9 +238,11 @@ version wins at the merge.
 
 1. `README.md`: `relay/` in the directories, layer rules and greps; "Network games": the way through a relay and what it can read; a pointer to `relay/README.md`.
 2. `PLAYTEST.md`: the items of section 7 as given in the facts file, with the next free numbers.
-3. All 9 checks; the numbers of section 5 into the report.
+3. (Added by T0.) `UI.md` 2.10: the relay's fields and lines. The player manual (written after this plan): `manual/manual.typ`, "Over a network": how a guest and a host use a relay, in a few
+   sentences and without the words of a programmer; set it again with the target `owi-manual` and look at the page. `packaging/README-testers.txt`: one sentence.
+4. All 9 checks; the numbers of section 5 into the report.
 
-**Commit:** both files: `eos port: the relay documented (P18 T6)`.
+**Commit:** those files: `eos port: the relay documented (P18 T6)`.
 
 ## 5. Exit criteria
 
@@ -247,4 +271,29 @@ version wins at the merge.
 
 ## Run state (coordinator)
 
-Not started.
+Updated 2026-12-27, after T0 (wave 2 launched).
+
+Waves: wave 1: T0 done at b2799bf: suite Success!, 9 of 9 port checks, gate checksums in `$WORK/t0-gate.txt` (verify PASS, 99 games).
+Next: when T1 and T2 report, check, `merge.sh 1 2`, `wave.sh wave2 gate`, then wave 3 (T3, T4).
+
+What T0 changed in this plan: names (`owi-*`), 3.6 (what the links need so that the limits of 3.3 can be kept), the IPv6 rule in 3.3, rule 12, step 0 of T1, step 3 of T6. b1f66f6 (join a running game, other versions)
+needs nothing more: the relay passes the game's frames unread.
+
+Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 30, at most 2; under 24, nothing new.
+`python3 $WORK/dropcache.py /home/ubuntu/eos/{apple2tc,p18-wt,p18-work}` gives the page cache back (3 GB on 2026-12-27).
+
+| Task | State | Commit | Facts for later tasks |
+| --- | --- | --- | --- |
+| T0 | done | - | the balance tool is `owi-balance-sim`; `gate.sh` stops when it is missing |
+| T1 | running | - | |
+| T2 | running | - | |
+| T3 to T6 | not started | - | |
+
+Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p18-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`), `merge.sh <n>...`,
+`wave.sh <name> [gate]` (suite in `/home/ubuntu/eos/p18-wt/suite`, and the gate against T0; ends with WAVEDONE in `$WORK/<name>-wave.txt`), `gate.sh`, `run.sh`, `ram.sh`, `runstate.py <file>` (replaces this section).
+
+### Q1 (does not block): the relay's name
+What happened: since 0ee74fe the game's program and targets are `owi`; this plan, written before, calls the relay `eos-relay` (program, systemd service, system user, `/etc/eos-relay/keys`, target `eos-relay-core`).
+Options: a) keep `eos-relay`; b) `owi-relay` everywhere, a search and replace over `relay/`, the CMake files and the documents, with one run of the checks; best before the user installs it on a machine.
+Recommendation: b, because the person who installs it sees the name in the service, the folder and the log, and `NAMES.md` lists the program's name as `owi`.
+Answer:
