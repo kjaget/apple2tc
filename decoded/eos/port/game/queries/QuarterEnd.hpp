@@ -9,7 +9,8 @@ namespace eos::game::queries {
 
 // What a player should know before the quarter ends: what is at work, what comes in with the next
 // quarter, and what is lost with this one. Facts of the state as it is; nothing is guessed but
-// `income`, which is that of last quarter's use (ThisQuarterFigures::incomeAtLastUse).
+// `income`, which is that of last quarter's use, and an estimate for the types that are new in
+// commerce (ThisQuarterFigures::incomeLikely).
 struct QuarterEnd {
   bool last{}; // the mission ends with this quarter
   // The stations: those with a module or built from cargo, their modules at work, and those that
@@ -23,6 +24,7 @@ struct QuarterEnd {
   eos::model::MegacreditDelta expenses{};
   eos::model::Megacredits loan{};
   std::size_t selling{}; // modules in commerce
+  std::size_t newTypes{}; // the types in commerce whose income is an estimate
   std::size_t labs{}; // modules in research
   // Probes under way, and those of them that arrive with the next quarter.
   std::size_t probes{};

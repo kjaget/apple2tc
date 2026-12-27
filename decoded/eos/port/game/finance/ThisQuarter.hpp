@@ -12,7 +12,8 @@
 //
 // Expenses are exact: they are the settlement's upkeep (settlement/Upkeep.cpp). Income is not
 // known, since the use percent depends on the other players' charges and on the demand drawn
-// at the quarter end; it is given for full use and for last quarter's use.
+// at the quarter end; it is given for full use, for last quarter's use, and with an estimate for
+// the types that had no use then.
 namespace eos::game::finance {
 
 struct ThisQuarterFigures {
@@ -24,6 +25,10 @@ struct ThisQuarterFigures {
   // has no use percent and adds nothing.
   eos::model::Megacredits incomeAtLastUse{};
   std::size_t typesWithoutUse{}; // the types in commerce now that add nothing for that reason
+  // As incomeAtLastUse, but a type without a use percent counts with the one the settlement would
+  // give it for today's charge, demand and ads, next to what the others had in commerce last
+  // quarter. The demand and the ads still move before it does, so this is an estimate.
+  eos::model::Megacredits incomeLikely{};
   // Every module that is not Inactive at its cost now, less the refund for sponsored research.
   eos::model::MegacreditDelta expenses{};
 };

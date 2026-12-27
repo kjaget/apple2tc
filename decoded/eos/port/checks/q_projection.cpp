@@ -1,6 +1,8 @@
 // The projection of the coming quarter end (game/finance/ThisQuarter.hpp) against the
 // settlement itself: the expenses, and the expected income of each module type.
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -89,9 +91,58 @@ void settleAndCompare(Controller &controller) {
       cash + last.actual.ticks() - projected.expenses.ticks());
 }
 
+// The first quarter of a type in commerce has no use percent to go by: how near the estimate comes
+// to what then comes in, over many games.
+void checkEstimate() {
+  constexpr unsigned kGames = 60;
+  double off = 0, worst = 0;
+  std::int64_t said = 0, came = 0, full = 0;
+  for (unsigned seed = 1; seed <= kGames; ++seed) {
+    Controller controller;
+    eos::game::SetupGame setup;
+    setup.mission = 0;
+    setup.seed = seed;
+    setup.players[0].name = "Ann";
+    setup.players[0].kind = PlayerKind::kHuman;
+    for (std::size_t p = 1; p < 4; ++p)
+      setup.players[p].kind = PlayerKind::kEmpty;
+    EOS_REQUIRE(controller.process(Command{setup}));
+    edit(controller, [](auto &state) {
+      state.players[0].cash = Megacredits::from_ticks_unchecked(200000);
+    });
+    for (const auto &step : kStation) {
+      EOS_REQUIRE(controller.process(Command{PlaceModule{
+          0,
+          0,
+          step.cell / 12,
+          step.cell % 12,
+          step.module,
+          static_cast<eos::game::construction::Rotation>(step.rotation),
+          step.use,
+          false}}));
+    }
+    const auto projected = q::projection(controller.game(), 0);
+    EOS_REQUIRE(projected.incomeLikely.ticks() <= projected.incomeAtFullUse.ticks());
+    EOS_REQUIRE(controller.process(Command{NextQuarter{}}));
+    const auto actual = finance::lastQuarter(controller.game().state(), 0).actual;
+    const double miss = std::abs(
+        static_cast<double>(projected.incomeLikely.ticks()) - static_cast<double>(actual.ticks()));
+    const double part = miss / static_cast<double>(projected.incomeAtFullUse.ticks());
+    off += part / kGames;
+    worst = std::max(worst, part);
+    said += projected.incomeLikely.ticks();
+    came += actual.ticks();
+    full += projected.incomeAtFullUse.ticks();
+  }
+  std::cout << "estimate: said " << said << ", came " << came << ", at full use " << full
+            << "; off by " << 100 * off << " % of full use, at most " << 100 * worst << " %\n";
+  EOS_REQUIRE(off < 0.10);
+}
+
 } // namespace
 
 int main() {
+  checkEstimate();
   Controller controller;
   eos::game::SetupGame setup;
   setup.mission = 0;
@@ -150,6 +201,7 @@ int main() {
   projected = q::projection(game, 0);
   EOS_REQUIRE(projected.typesWithoutUse == 0);
   EOS_REQUIRE(projected.incomeAtLastUse.ticks() == row.expectNow.ticks() * *row.usePercent / 100);
+  EOS_REQUIRE(projected.incomeLikely == projected.incomeAtLastUse);
   settleAndCompare(controller);
 
   // A sponsor pays for the module in research.

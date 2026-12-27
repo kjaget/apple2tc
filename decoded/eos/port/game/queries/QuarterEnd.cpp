@@ -35,7 +35,8 @@ QuarterEnd quarterEnd(const Game &game, std::size_t player) {
 
   const auto figures = finance::thisQuarter(state, player);
   end.cash = record.cash;
-  end.income = figures.incomeAtLastUse;
+  end.income = figures.incomeLikely;
+  end.newTypes = figures.typesWithoutUse;
   end.expenses = figures.expenses;
   const std::int64_t rest =
       static_cast<std::int64_t>(end.cash.ticks()) + end.income.ticks() - end.expenses.ticks();

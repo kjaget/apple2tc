@@ -106,6 +106,23 @@ void check_loan() {
   EOS_REQUIRE(controller.game().state().players[0].cash.ticks() == 0);
 }
 
+// Modules that are new in commerce count with an estimate, not as nothing.
+void check_new_types() {
+  Controller controller = newGame(true, false);
+  GameState state;
+  EOS_REQUIRE(static_cast<bool>(eos::state::load(state, controller.save().blob)));
+  auto &player = state.players[0];
+  player.cash = {};
+  player.module_count[13] = 2;
+  player.charge[13 - eos::model::Player::kFirstCommerceType] =
+      state.module_definitions[13].base_charge;
+  EOS_REQUIRE(static_cast<bool>(controller.load(eos::state::save(state).blob)));
+  const auto end = q::quarterEnd(controller.game(), 0);
+  EOS_REQUIRE(end.selling == 2 && end.newTypes == 1 && end.income.ticks() > 0);
+  const auto rest = end.expenses.ticks() - static_cast<std::int64_t>(end.income.ticks());
+  EOS_REQUIRE(end.loan.ticks() == (rest > 0 ? rest : 0));
+}
+
 void check_last() {
   Controller controller = newGame(true, false);
   while (!q::quarterEnd(controller.game(), 0).last) {
@@ -123,6 +140,7 @@ int main() {
   check_random_play(true);
   check_random_play(false);
   check_loan();
+  check_new_types();
   check_last();
   EOS_REQUIRE(eos::game::queries::quarterEnd(newGame(true, false).game(), 7).stations == 0);
   return 0;

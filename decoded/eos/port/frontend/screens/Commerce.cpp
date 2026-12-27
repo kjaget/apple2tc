@@ -348,7 +348,8 @@ float drawProjection(const game::Game &game, std::size_t player, const Box &box)
     eos::model::Megacredits income;
   };
   const Case cases[] = {
-      {"AT 100% USE", figures.incomeAtFullUse}, {"AT LAST USE", figures.incomeAtLastUse}};
+      {"AT 100% USE", figures.incomeAtFullUse},
+      {news ? "LIKELY" : "AT LAST USE", figures.incomeLikely}};
   const auto expenses = std::max<std::int64_t>(0, figures.expenses.ticks());
   const float most = static_cast<float>(std::max<std::int64_t>(
       {1, expenses, static_cast<std::int64_t>(figures.incomeAtFullUse.ticks())}));
@@ -389,7 +390,7 @@ float drawProjection(const game::Game &game, std::size_t player, const Box &box)
         18,
         ImVec2(left + px(2), y + px(8)),
         c.dim,
-        "New in commerce, counted as 0: " + std::to_string(figures.typesWithoutUse) +
+        "New in commerce, use estimated: " + std::to_string(figures.typesWithoutUse) +
             (figures.typesWithoutUse == 1 ? " type" : " types"),
         right - left);
   return end;

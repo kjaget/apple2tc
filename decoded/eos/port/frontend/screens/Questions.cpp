@@ -87,7 +87,7 @@ reports(const game::Game &game, const UiState &ui, const q::QuarterEnd &end, boo
     case Tab::Balance:
       report.hold = end.loan.ticks() != 0;
       report.words = end.loan.ticks() != 0
-          ? "About " + money(end.loan) + " short of the costs. That becomes a loan."
+          ? "About " + money(end.loan) + " short of the costs. That would become a loan."
           : end.expenses.ticks() <= 0
           ? std::string("Nothing to pay")
           : end.expenses.format() + " to pay, " + money(end.cash) + " in cash";
@@ -95,7 +95,9 @@ reports(const game::Game &game, const UiState &ui, const q::QuarterEnd &end, boo
     case Tab::Commerce:
       report.words = end.selling == 0 ? std::string("No module sells anything")
                                       : several(end.selling, "module sells", "modules sell") +
-              ", about " + money(end.income) + " comes in";
+              ", about " + money(end.income) + " comes in" +
+              (end.newTypes == 0 ? std::string()
+                                 : ", " + several(end.newTypes, "new type") + " estimated");
       break;
     case Tab::Research:
       report.words =

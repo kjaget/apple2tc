@@ -460,14 +460,18 @@ void checkProjection(const Setting &setting) {
   const auto figures = q::projection(f.game(), 0);
   EOS_REQUIRE(figures.incomeAtFullUse.ticks() == 3110);
   EOS_REQUIRE(figures.incomeAtLastUse.ticks() == 1500 && figures.typesWithoutUse == 1);
+  EOS_REQUIRE(f.drawn("AT 100% USE") && f.drawn("LIKELY") && f.drawn("INCOME") && f.drawn("COSTS"));
   EOS_REQUIRE(
-      f.drawn("AT 100% USE") && f.drawn("AT LAST USE") && f.drawn("INCOME") && f.drawn("COSTS"));
-  EOS_REQUIRE(f.drawn("311.0") && f.drawn("150.0") && f.drawn(figures.expenses.format()));
-  for (const std::int64_t income : {3110, 1500})
+      f.drawn("311.0") && f.drawn(fe::money(figures.incomeLikely)) &&
+      f.drawn(figures.expenses.format()));
+  EOS_REQUIRE(figures.incomeLikely.ticks() > 1500 && figures.incomeLikely.ticks() <= 1610);
+  for (const std::int64_t income : {std::int64_t{3110}, std::int64_t{figures.incomeLikely.ticks()}})
     EOS_REQUIRE(f.drawn(
         fe::delta(eos::model::MegacreditDelta::from_ticks(income - figures.expenses.ticks()))));
-  EOS_REQUIRE(f.drawn("New in commerce, counted as 0: 1 type"));
-  EOS_REQUIRE(f.click(plus(9)) && f.drawn("314.0") && f.drawn("151.5"));
+  EOS_REQUIRE(f.drawn("New in commerce, use estimated: 1 type"));
+  EOS_REQUIRE(
+      f.click(plus(9)) && f.drawn("314.0") &&
+      f.drawn(fe::money(q::projection(f.game(), 0).incomeLikely)));
 }
 
 void checkAdvertising(const Setting &setting) {

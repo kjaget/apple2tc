@@ -1,8 +1,11 @@
 #include "ThisQuarter.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <limits>
+
+#include "../settlement/Commerce.hpp"
 
 namespace eos::game::finance {
 namespace {
@@ -17,6 +20,27 @@ Megacredits money(std::int64_t ticks) {
       static_cast<std::uint32_t>(std::clamp<std::int64_t>(ticks, 0, kMax)));
 }
 
+// The use percent a type may get that the player had not in commerce last quarter.
+std::int64_t likelyUse(
+    const eos::state::GameState &state,
+    std::size_t player,
+    std::size_t m,
+    std::int64_t count) {
+  const std::size_t c = m - Player::kFirstCommerceType;
+  std::array<std::int64_t, 4> counts{};
+  std::array<std::uint8_t, 4> uses{};
+  for (std::size_t p = 0; p < counts.size(); ++p) {
+    const auto &other = state.players[p];
+    counts[p] = std::max(0, other.module_count_prev[m] - other.research_count_prev[c]);
+    uses[p] = other.use_percent[c];
+  }
+  counts[player] = count;
+  uses[player] = settlement::usePercentOf(state, player, m);
+  if (!settlement::shareDemand(state, m, counts, uses))
+    return 0;
+  return std::min<std::int64_t>(uses[player], 100);
+}
+
 } // namespace
 
 ThisQuarterFigures thisQuarter(const eos::state::GameState &state, std::size_t player) {
@@ -26,6 +50,7 @@ ThisQuarterFigures thisQuarter(const eos::state::GameState &state, std::size_t p
   const auto &record = state.players[player];
   std::int64_t full = 0;
   std::int64_t atLastUse = 0;
+  std::int64_t estimated = 0;
   for (std::size_t m = kFirstFigureModule; m <= kLastFigureModule; ++m) {
     const std::size_t c = m - Player::kFirstCommerceType;
     const std::int64_t count = record.module_count[m] - record.research_count[c];
@@ -34,10 +59,12 @@ ThisQuarterFigures thisQuarter(const eos::state::GameState &state, std::size_t p
     const std::int64_t expect = count * record.charge[c].ticks();
     result.expect[m - kFirstFigureModule] = money(expect);
     full += expect;
-    if (record.module_count_prev[m] > record.research_count_prev[c])
+    if (record.module_count_prev[m] > record.research_count_prev[c]) {
       atLastUse += expect * record.use_percent[c] / 100;
-    else
+    } else {
       ++result.typesWithoutUse;
+      estimated += expect * likelyUse(state, player, m, count) / 100;
+    }
   }
   std::int64_t expenses = 0;
   const auto types = std::min(record.module_count.size(), state.module_definitions.size());
@@ -53,6 +80,7 @@ ThisQuarterFigures thisQuarter(const eos::state::GameState &state, std::size_t p
   }
   result.incomeAtFullUse = money(full);
   result.incomeAtLastUse = money(atLastUse);
+  result.incomeLikely = money(atLastUse + estimated);
   result.expenses = MegacreditDelta::from_ticks(expenses);
   return result;
 }
