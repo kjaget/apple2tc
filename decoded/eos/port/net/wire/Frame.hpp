@@ -34,6 +34,10 @@ public:
   bool add(const Bytes &data, std::vector<Frame> &frames) {
     return add(data.data(), data.size(), frames);
   }
+  // The limit of the frames split from now on.
+  void setLimit(std::uint32_t limit) noexcept {
+    limit_ = limit;
+  }
   [[nodiscard]] bool failed() const noexcept {
     return failed_;
   }

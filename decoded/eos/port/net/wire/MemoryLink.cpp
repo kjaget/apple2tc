@@ -17,6 +17,8 @@ struct MemoryLink::Shared {
   std::array<std::vector<LinkEvent>, 2> inbox;
   std::array<std::size_t, 2> waiting{}; // bytes of frames in the inbox, not yet polled
   std::array<bool, 2> open{true, true};
+  // Of what side s sends and its peer has not polled.
+  std::array<std::size_t, 2> outbound{limits::kOutboundBytes, limits::kOutboundBytes};
 
   void push(int side, LinkEvent::Kind kind, Bytes frame) {
     LinkEvent event;
@@ -63,7 +65,7 @@ void MemoryLink::send(ConnId id, const Bytes &frame) {
   const int peer = 1 - side_;
   if (id != kConnection || !s.open[side_] || !s.open[peer])
     return;
-  if (s.waiting[peer] + frame.size() > limits::kOutboundBytes) {
+  if (s.waiting[peer] + frame.size() > s.outbound[side_]) {
     s.breakBoth();
     return;
   }
@@ -86,6 +88,13 @@ void MemoryLink::close(ConnId id) {
     s.push(peer, LinkEvent::Kind::kClosed, {});
     s.open[peer] = false;
   }
+}
+
+void MemoryLink::setLimits(ConnId id, std::uint32_t receiveFrame, std::size_t outbound) {
+  if (id != kConnection)
+    return;
+  shared_->splitters[side_].setLimit(receiveFrame);
+  shared_->outbound[side_] = outbound;
 }
 
 } // namespace eos::net

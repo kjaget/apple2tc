@@ -158,6 +158,10 @@ file(GLOB EOS_NET_SOURCES CONFIGURE_DEPENDS net/*.cpp)
 add_library(owi-net STATIC ${EOS_NET_SOURCES} ${EOS_FINGERPRINT_CPP})
 target_link_libraries(owi-net PUBLIC owi-port-core owi-net-wire)
 
+# The relay server's games and limits. It needs the wire only.
+add_library(eos-relay-core STATIC relay/RelayCore.cpp)
+target_link_libraries(eos-relay-core PUBLIC owi-net-wire)
+
 if(EOS_BUILD_APP)
   find_package(OpenGL REQUIRED)
 

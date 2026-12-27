@@ -23,11 +23,12 @@ void TokenBucket::refill(std::uint64_t nowMs) {
   last_ms_ = nowMs;
 }
 
-bool TokenBucket::take(std::uint64_t nowMs) {
+bool TokenBucket::take(std::uint64_t nowMs, std::uint64_t count) {
   refill(nowMs);
-  if (milli_ < kMilli)
+  // Divided, so that no count overflows.
+  if (count > milli_ / kMilli)
     return false;
-  milli_ -= kMilli;
+  milli_ -= count * kMilli;
   return true;
 }
 

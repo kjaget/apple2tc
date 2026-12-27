@@ -275,6 +275,36 @@ Socket listenTcp(std::uint16_t port, std::string &error) {
   return socket;
 }
 
+Socket listenTcp(const std::string &address, std::uint16_t port, std::string &error) {
+  if (address.empty())
+    return listenTcp(port, error);
+  error.clear();
+  const std::vector<Address> found = lookup(address, port);
+  if (found.empty()) {
+    error = "\"" + address + "\" is not an address.";
+    return {};
+  }
+  const sockaddr_storage storage = load(found.front());
+  Socket socket = openSocket(storage.ss_family, SOCK_STREAM, IPPROTO_TCP);
+  if (!socket.valid()) {
+    error = "The network cannot be used.";
+    return {};
+  }
+  // "::" takes IPv4 too, where the system can.
+  if (storage.ss_family == AF_INET6)
+    setOption(native(socket), IPPROTO_IPV6, IPV6_V6ONLY, 0);
+  claimPort(native(socket), true);
+  if (bind(
+          native(socket),
+          reinterpret_cast<const sockaddr *>(&storage),
+          static_cast<Length>(found.front().length)) != 0 ||
+      listen(native(socket), SOMAXCONN) != 0 || !setNonBlocking(native(socket))) {
+    error = bindError(port, lastError());
+    return {};
+  }
+  return socket;
+}
+
 std::uint16_t localPort(const Socket &socket) {
   sockaddr_storage storage{};
   Length length = static_cast<Length>(sizeof(storage));
@@ -320,7 +350,7 @@ std::vector<Address> lookup(const std::string &host, std::uint16_t port) {
   return addresses;
 }
 
-Connect connectTcp(const Address &to, Socket &socket) {
+Connect connectTcp(const Address &to, Socket &socket, const std::vector<Address> &from) {
   if (!startup())
     return Connect::kFailed;
   const sockaddr_storage storage = load(to);
@@ -328,6 +358,21 @@ Connect connectTcp(const Address &to, Socket &socket) {
   if (!made.valid() || !setNonBlocking(native(made)))
     return Connect::kFailed;
   setOption(native(made), IPPROTO_TCP, TCP_NODELAY, 1);
+  if (!from.empty()) {
+    bool bound = false;
+    for (const Address &source : from) {
+      const sockaddr_storage mine = load(source);
+      if (mine.ss_family != storage.ss_family)
+        continue;
+      bound = bind(
+                  native(made),
+                  reinterpret_cast<const sockaddr *>(&mine),
+                  static_cast<Length>(source.length)) == 0;
+      break;
+    }
+    if (!bound)
+      return Connect::kFailed;
+  }
   if (connect(
           native(made),
           reinterpret_cast<const sockaddr *>(&storage),

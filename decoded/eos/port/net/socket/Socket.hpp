@@ -72,6 +72,8 @@ enum class Io { kOk, kWouldBlock, kClosed };
 // Listens on every address: IPv6 and IPv4 on one socket where the system can, else IPv4.
 // Port 0 takes a free port. On failure the socket is not valid and error says why.
 [[nodiscard]] Socket listenTcp(std::uint16_t port, std::string &error);
+// The same on one address of this machine (looked up, which may block); empty: every address.
+[[nodiscard]] Socket listenTcp(const std::string &address, std::uint16_t port, std::string &error);
 [[nodiscard]] std::uint16_t localPort(const Socket &socket);
 // The next waiting connection, non-blocking and without delay; not valid when there is none.
 [[nodiscard]] Socket acceptTcp(const Socket &listener, Address &peer);
@@ -80,8 +82,10 @@ enum class Io { kOk, kWouldBlock, kClosed };
 [[nodiscard]] std::vector<Address> lookup(const std::string &host, std::uint16_t port);
 
 enum class Connect { kPending, kDone, kRefused, kUnreachable, kTimedOut, kFailed };
-// Starts to connect. kPending or kDone leave a valid socket in socket.
-[[nodiscard]] Connect connectTcp(const Address &to, Socket &socket);
+// Starts to connect. kPending or kDone leave a valid socket in socket. When from is not empty,
+// it connects from the first address of from that is of the family of to (kFailed with none).
+[[nodiscard]] Connect
+connectTcp(const Address &to, Socket &socket, const std::vector<Address> &from = {});
 // How a pending connect ended, or kPending.
 [[nodiscard]] Connect connectResult(const Socket &socket);
 

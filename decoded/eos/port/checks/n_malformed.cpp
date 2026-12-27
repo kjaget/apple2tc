@@ -16,6 +16,7 @@
 #include "../net/wire/Frame.hpp"
 #include "../net/wire/Limits.hpp"
 #include "../net/wire/MemoryLink.hpp"
+#include "../net/wire/RelayMessages.hpp"
 #include "NetSamples.hpp"
 #include "Require.hpp"
 
@@ -29,6 +30,7 @@ struct Sample {
   std::uint8_t type; // for a message; for a move, the move code is not a frame type
   bool isMove;
   Bytes content;
+  bool isRelay{}; // a message of the relay
 };
 
 struct Tally {
@@ -44,7 +46,8 @@ void mix(Tally &tally, const Bytes &content) {
   }
 }
 
-// A message, or a move, given its bytes: accepted only when it encodes back to the same bytes.
+// A message, a relay message or a move, given its bytes: accepted only when it encodes back to the
+// same bytes.
 void check(const Sample &sample, Tally &tally) {
   if (sample.isMove) {
     eos::net::Reader in(sample.content);
@@ -56,6 +59,14 @@ void check(const Sample &sample, Tally &tally) {
     eos::net::Writer out;
     eos::net::writeMove(out, *move);
     EOS_REQUIRE(out.bytes() == sample.content);
+  } else if (sample.isRelay) {
+    const auto message = eos::net::decodeRelay(sample.type, sample.content);
+    if (!message) {
+      ++tally.rejected;
+      return;
+    }
+    EOS_REQUIRE(static_cast<std::uint8_t>(eos::net::typeOf(*message)) == sample.type);
+    EOS_REQUIRE(eos::net::encodeRelay(*message) == sample.content);
   } else {
     const auto message = eos::net::decode(sample.type, sample.content);
     if (!message) {
@@ -81,6 +92,25 @@ std::vector<Sample> samples() {
     eos::net::Writer writer;
     eos::net::writeMove(writer, move);
     out.push_back({0, true, writer.take()});
+  }
+  const std::string key = "0123456789abcdef";
+  const eos::net::RelayMessage relayed[] = {
+      eos::net::RelayHost{eos::net::kRelayProtocol, key, "ABCDEF"},
+      eos::net::RelayJoin{eos::net::kRelayProtocol, "ABCDEF"},
+      eos::net::RelayReady{},
+      eos::net::RelayPing{12345},
+      eos::net::RelayPong{12345},
+      eos::net::RelayRefused{"No game with this code."},
+      eos::net::GuestOpened{3, "192.0.2.7"},
+      eos::net::GuestClosed{3},
+      eos::net::GuestFrame{3, eos::net::encodeFrame(2, Bytes{1, 2, 3, 4})},
+  };
+  for (const eos::net::RelayMessage &message : relayed) {
+    out.push_back(
+        {static_cast<std::uint8_t>(eos::net::typeOf(message)),
+         false,
+         eos::net::encodeRelay(message),
+         true});
   }
   return out;
 }

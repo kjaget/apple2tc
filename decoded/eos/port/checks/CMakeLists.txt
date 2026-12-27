@@ -74,6 +74,9 @@ foreach(src ${EOS_N_CHECKS})
   get_filename_component(name ${src} NAME_WE)
   add_executable(owi-${name} ${src})
   target_link_libraries(owi-${name} PRIVATE owi-net owi-net-socket)
+  if(name MATCHES "^n_relay")
+    target_link_libraries(owi-${name} PRIVATE eos-relay-core)
+  endif()
 endforeach()
 # n_compatible replays what the first build of the protocol number recorded.
 target_compile_definitions(owi-n_compatible PRIVATE

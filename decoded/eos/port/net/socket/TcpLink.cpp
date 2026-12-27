@@ -34,8 +34,20 @@ LinkEvent makeEvent(LinkEvent::Kind kind, ConnId id, const std::string &peer, By
 
 class TcpStream {
 public:
-  TcpStream(sock::Socket socket, std::uint32_t receiveLimit, std::string peer)
-      : socket_(std::move(socket)), splitter_(receiveLimit), peer_(std::move(peer)) {}
+  TcpStream(
+      sock::Socket socket,
+      std::uint32_t receiveLimit,
+      std::string peer,
+      std::size_t outbound = limits::kOutboundBytes)
+      : socket_(std::move(socket)),
+        splitter_(receiveLimit),
+        peer_(std::move(peer)),
+        outbound_(outbound) {}
+
+  void setLimits(std::uint32_t receiveFrame, std::size_t outbound) {
+    splitter_.setLimit(receiveFrame);
+    outbound_ = outbound;
+  }
 
   [[nodiscard]] const std::string &peer() const noexcept {
     return peer_;
@@ -47,7 +59,7 @@ public:
   void queue(const Bytes &frame) {
     if (closing_ || broken_ || write_failed_)
       return;
-    if (out_.size() - sent_ + frame.size() > limits::kOutboundBytes) {
+    if (out_.size() - sent_ + frame.size() > outbound_) {
       // A full queue ends the connection; the next poll reports it.
       broken_ = true;
       socket_.close();
@@ -156,6 +168,7 @@ private:
   sock::Socket socket_;
   FrameSplitter splitter_;
   std::string peer_;
+  std::size_t outbound_; // at most this many bytes wait
   Bytes out_; // out_[sent_..] waits to be sent
   std::size_t sent_{};
   Clock::time_point drain_deadline_{};
@@ -219,8 +232,14 @@ struct TcpListener::Listening {
 };
 
 TcpListener::TcpListener(std::uint16_t port, std::uint32_t receiveLimit)
-    : listening_(std::make_unique<Listening>()), receive_limit_(receiveLimit) {
-  listening_->socket = sock::listenTcp(port, error_);
+    : TcpListener(ListenOptions{{}, port, receiveLimit}) {}
+
+TcpListener::TcpListener(const ListenOptions &options)
+    : listening_(std::make_unique<Listening>()),
+      receive_limit_(options.receiveLimit),
+      connections_(options.connections),
+      outbound_(options.outbound) {
+  listening_->socket = sock::listenTcp(options.address, options.port, error_);
   port_ = sock::localPort(listening_->socket);
 }
 
@@ -243,16 +262,16 @@ void TcpListener::poll(std::vector<LinkEvent> &events) {
   for (const auto &entry : streams_)
     open += entry.second->closing() ? 0 : 1;
   // Bounded, so that a stream of connections does not hold the poll.
-  for (std::size_t i = 0; i < 2 * limits::kConnectionsPerHost; ++i) {
+  for (std::size_t i = 0; i < 2 * connections_; ++i) {
     sock::Address peer;
     sock::Socket socket = sock::acceptTcp(listening_->socket, peer);
     if (!socket.valid())
       break;
-    if (open >= limits::kConnectionsPerHost || streams_.size() >= 2 * limits::kConnectionsPerHost)
+    if (open >= connections_ || streams_.size() >= 2 * connections_)
       continue; // the socket closes here
     const ConnId id = next_++;
-    auto stream =
-        std::make_unique<TcpStream>(std::move(socket), receive_limit_, sock::hostText(peer));
+    auto stream = std::make_unique<TcpStream>(
+        std::move(socket), receive_limit_, sock::hostText(peer), outbound_);
     events.push_back(makeEvent(LinkEvent::Kind::kOpened, id, stream->peer()));
     streams_.emplace(id, std::move(stream));
     ++open;
@@ -271,12 +290,19 @@ void TcpListener::close(ConnId id) {
     it->second->close();
 }
 
+void TcpListener::setLimits(ConnId id, std::uint32_t receiveFrame, std::size_t outbound) {
+  const auto it = streams_.find(id);
+  if (it != streams_.end())
+    it->second->setLimits(receiveFrame, outbound);
+}
+
 namespace {
 
 // Shared with the lookup thread, which may outlive the connection.
 struct Lookup {
   std::atomic<bool> done{false};
   std::vector<sock::Address> addresses; // written before done
+  std::vector<sock::Address> from; // written before done
 };
 
 } // namespace
@@ -293,7 +319,8 @@ struct TcpConnection::Attempt {
 TcpConnection::TcpConnection(
     const std::string &target,
     std::uint32_t receiveLimit,
-    std::uint64_t timeoutMs)
+    std::uint64_t timeoutMs,
+    const std::string &from)
     : attempt_(std::make_unique<Attempt>()),
       receive_limit_(receiveLimit),
       deadline_(Clock::now() + std::chrono::milliseconds(timeoutMs)),
@@ -306,8 +333,14 @@ TcpConnection::TcpConnection(
   sock::startup();
   attempt_->lookup = std::make_shared<Lookup>();
   try {
-    std::thread([lookup = attempt_->lookup, host = parsed->host, port = parsed->port] {
+    std::thread([lookup = attempt_->lookup, host = parsed->host, port = parsed->port, from] {
       lookup->addresses = sock::lookup(host, port);
+      if (!from.empty()) {
+        lookup->from = sock::lookup(from, 0);
+        // An address that cannot be connected from must not be replaced by another.
+        if (lookup->from.empty())
+          lookup->addresses.clear();
+      }
       lookup->done.store(true, std::memory_order_release);
     }).detach();
   } catch (const std::system_error &) {
@@ -333,7 +366,7 @@ void TcpConnection::connectNext() {
     // Each address left gets an equal share of the time left.
     const auto left = deadline_ - Clock::now();
     a.deadline = Clock::now() + left / static_cast<int>(addresses.size() - a.next + 1);
-    const sock::Connect result = sock::connectTcp(to, a.socket);
+    const sock::Connect result = sock::connectTcp(to, a.socket, a.lookup->from);
     if (result == sock::Connect::kPending || result == sock::Connect::kDone) {
       state_ = State::kConnecting;
       return;

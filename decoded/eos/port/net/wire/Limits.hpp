@@ -23,14 +23,14 @@ inline constexpr std::uint64_t kPingMs = 5000;
 inline constexpr std::uint64_t kSilentMs = 45000; // a peer silent this long is closed
 } // namespace limits
 
-// Takes one token at a time. It starts full, gains `perSecond` tokens a second up to `capacity`.
-// A time that goes back gains nothing.
+// Takes one token or several (bytes). It starts full, gains `perSecond` tokens a second up to
+// `capacity`. A time that goes back gains nothing.
 class TokenBucket {
 public:
   TokenBucket(std::uint32_t perSecond, std::uint32_t capacity, std::uint64_t nowMs);
 
-  // True when a token was taken at nowMs.
-  [[nodiscard]] bool take(std::uint64_t nowMs);
+  // True when count tokens were taken at nowMs; else none is taken.
+  [[nodiscard]] bool take(std::uint64_t nowMs, std::uint64_t count = 1);
 
 private:
   void refill(std::uint64_t nowMs);

@@ -16,6 +16,7 @@
 #include "../net/socket/Socket.hpp"
 #include "../net/socket/TcpLink.hpp"
 #include "../net/wire/Frame.hpp"
+#include "../net/wire/MemoryLink.hpp"
 #include "Require.hpp"
 
 namespace {
@@ -362,9 +363,142 @@ void testConnectionLimit() {
   std::printf("connection %zu: closed at once\n", eos::net::limits::kConnectionsPerHost + 1);
 }
 
+// MemoryLink: an end's limits change on an open connection.
+void testMemoryLimits() {
+  using eos::net::MemoryLink;
+  constexpr ConnId kOne = MemoryLink::kConnection;
+  const auto drain = [](MemoryLink &link) {
+    std::vector<LinkEvent> events;
+    link.poll(events);
+    return events;
+  };
+  const Bytes large = eos::net::encodeFrame(1, Bytes(1999, 1)); // n = 2000
+  {
+    auto ends = MemoryLink::pair();
+    drain(*ends.first);
+    drain(*ends.second);
+    ends.first->setLimits(kOne, 2000, 100000);
+    ends.second->send(kOne, large);
+    auto events = drain(*ends.first);
+    EOS_REQUIRE(events.size() == 1 && events[0].frame == large);
+    ends.second->send(kOne, eos::net::encodeFrame(1, Bytes(2000, 1)));
+    events = drain(*ends.first);
+    EOS_REQUIRE(events.size() == 1 && events[0].kind == Kind::kClosed);
+  }
+  {
+    auto ends = MemoryLink::pair();
+    drain(*ends.first);
+    drain(*ends.second);
+    ends.first->setLimits(kOne, 1024, 2 * large.size());
+    ends.first->send(kOne, large);
+    ends.first->send(kOne, large);
+    EOS_REQUIRE(drain(*ends.second).size() == 2);
+    ends.first->send(kOne, large);
+    ends.first->send(kOne, large);
+    ends.first->send(kOne, eos::net::encodeFrame(1, Bytes{}));
+    const auto events = drain(*ends.second);
+    EOS_REQUIRE(events.size() == 3 && events.back().kind == Kind::kClosed);
+    const auto mine = drain(*ends.first);
+    EOS_REQUIRE(mine.size() == 1 && mine[0].kind == Kind::kClosed);
+  }
+  std::printf("memory link limits changed: followed\n");
+}
+
+// Sends the frame from the client; true when the host gets it, false when it closes instead.
+bool arrives(TcpListener &host, Client &client, const Bytes &frame) {
+  client.link->send(TcpConnection::kConnection, frame);
+  bool done = false;
+  bool whole = false;
+  until(
+      [&] { return done; },
+      [&] {
+        std::vector<LinkEvent> events;
+        client.link->poll(events);
+        events.clear();
+        host.poll(events);
+        for (const LinkEvent &event : events) {
+          EOS_REQUIRE(event.id == client.hostId);
+          whole = event.kind == Kind::kFrame && event.frame == frame;
+          EOS_REQUIRE(whole || event.kind == Kind::kClosed);
+          done = true;
+        }
+      });
+  return whole;
+}
+
+// TcpListener: the limits of one open connection change, the others keep theirs.
+void testTcpLimits() {
+  TcpListener host(0);
+  std::vector<Client> clients = connectClients(host, 3);
+  host.setLimits(clients[0].hostId, 2000, eos::net::limits::kOutboundBytes);
+  EOS_REQUIRE(arrives(host, clients[0], eos::net::encodeFrame(1, Bytes(1999, 1))));
+  EOS_REQUIRE(!arrives(host, clients[0], eos::net::encodeFrame(1, Bytes(2000, 1))));
+  EOS_REQUIRE(!arrives(host, clients[1], eos::net::encodeFrame(1, Bytes(1999, 1))));
+  // A frame larger than the outbound limit closes the connection.
+  host.setLimits(clients[2].hostId, 1024, 1000);
+  host.send(clients[2].hostId, eos::net::encodeFrame(1, Bytes(1000, 1)));
+  bool closed = false;
+  until(
+      [&] { return closed; },
+      [&] {
+        std::vector<LinkEvent> events;
+        host.poll(events);
+        for (const LinkEvent &event : events) {
+          EOS_REQUIRE(event.kind == Kind::kClosed && event.id == clients[2].hostId);
+          closed = true;
+        }
+      });
+  std::printf("TCP limits changed on open connections: followed\n");
+}
+
+// ListenOptions: one address to listen on, more connections than a game's host takes, its own
+// limits for new connections; connections from two addresses of this machine.
+void testListenOptions() {
+  eos::net::ListenOptions options;
+  options.address = "127.0.0.1";
+  options.port = 0;
+  options.receiveLimit = 3000;
+  options.connections = 20;
+  TcpListener host(options);
+  EOS_REQUIRE(host.ok() && host.port() != 0);
+  std::vector<Client> clients = connectClients(host, 17);
+  EOS_REQUIRE(arrives(host, clients[16], eos::net::encodeFrame(1, Bytes(2999, 1))));
+  for (const char *from : {"127.0.1.1", "127.0.1.2"}) {
+    TcpConnection link(local(host.port()), eos::net::limits::kHostFrame, 10000, from);
+    std::string seen;
+    bool open = false;
+    until(
+        [&] { return open && !seen.empty(); },
+        [&] {
+          std::vector<LinkEvent> events;
+          link.poll(events);
+          for (const LinkEvent &event : events) {
+            EOS_REQUIRE(event.kind == Kind::kOpened);
+            open = true;
+          }
+          events.clear();
+          host.poll(events);
+          for (const LinkEvent &event : events) {
+            if (event.kind == Kind::kOpened)
+              seen = event.peer;
+          }
+        });
+    EOS_REQUIRE(seen == from);
+  }
+  eos::net::ListenOptions bad;
+  bad.address = "no address";
+  bad.port = 0;
+  TcpListener refused(bad);
+  EOS_REQUIRE(!refused.ok() && !refused.error().empty());
+  std::printf("listen options and source addresses: followed\n");
+}
+
 } // namespace
 
 int main() {
+  testMemoryLimits();
+  testTcpLimits();
+  testListenOptions();
   testTargets();
   testTraffic();
   testStoppedReaderAndClose();

@@ -29,6 +29,8 @@ public:
   void poll(std::vector<LinkEvent> &events) override;
   void send(ConnId id, const Bytes &frame) override;
   void close(ConnId id) override;
+  // The limits of this end: what it receives and what waits for its peer.
+  void setLimits(ConnId id, std::uint32_t receiveFrame, std::size_t outbound) override;
 
   static constexpr ConnId kConnection = 1;
 

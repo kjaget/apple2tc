@@ -31,13 +31,24 @@ struct Target {
 
 class TcpStream; // one connected socket (TcpLink.cpp)
 
-// Accepts at most limits::kConnectionsPerHost at a time; one more is closed at once.
+// How a listener listens, when the defaults of a game's host do not do.
+struct ListenOptions {
+  std::string address; // an address of this machine to listen on; empty: every address
+  std::uint16_t port{kTcpPort}; // 0 takes a free port
+  std::uint32_t receiveLimit{limits::kClientFrame}; // of each new connection
+  std::size_t connections{limits::kConnectionsPerHost}; // at a time
+  std::size_t outbound{limits::kOutboundBytes}; // waiting for each new connection
+};
+
+// Accepts at most ListenOptions::connections at a time; one more is closed at once.
 class TcpListener final : public Link {
 public:
   // Port 0 takes a free port. receiveLimit is the frame limit of what arrives.
   explicit TcpListener(
       std::uint16_t port = kTcpPort,
       std::uint32_t receiveLimit = limits::kClientFrame);
+  // An address is looked up here, which may block: give a numeric one.
+  explicit TcpListener(const ListenOptions &options);
   ~TcpListener() override;
 
   [[nodiscard]] bool ok() const noexcept;
@@ -55,12 +66,15 @@ public:
   void poll(std::vector<LinkEvent> &events) override;
   void send(ConnId id, const Bytes &frame) override;
   void close(ConnId id) override;
+  void setLimits(ConnId id, std::uint32_t receiveFrame, std::size_t outbound) override;
 
 private:
   struct Listening;
   std::unique_ptr<Listening> listening_;
   std::map<ConnId, std::unique_ptr<TcpStream>> streams_;
   std::uint32_t receive_limit_;
+  std::size_t connections_;
+  std::size_t outbound_;
   std::uint16_t port_{};
   ConnId next_{1};
   std::string error_;
@@ -72,10 +86,12 @@ class TcpConnection final : public Link {
 public:
   static constexpr ConnId kConnection = 1;
 
+  // from: the address of this machine to connect from, numeric; empty: the system chooses.
   explicit TcpConnection(
       const std::string &target,
       std::uint32_t receiveLimit = limits::kHostFrame,
-      std::uint64_t timeoutMs = kConnectMs);
+      std::uint64_t timeoutMs = kConnectMs,
+      const std::string &from = {});
   ~TcpConnection() override;
 
   [[nodiscard]] const std::string &error() const noexcept {
