@@ -174,6 +174,41 @@ void checkMarks(const Setting &setting) {
   EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Module && f.ui.focusIndex == lab->id);
 }
 
+// Only what was pressed last is highlighted: a marked module takes that from the technology, which
+// the head of the page still names.
+void checkChosen(const Setting &setting) {
+  UiFixture f(setting);
+  startOnPage(f);
+  const auto activities = q::activities(f.game(), 0);
+  const auto chosen = [&] {
+    std::vector<std::size_t> out;
+    for (const auto &a : activities) {
+      if (f.drawn(a.name + "##chosenActivity"))
+        out.push_back(a.index);
+    }
+    return out;
+  };
+  const std::vector<std::size_t> none, second{1};
+  const std::string row = activities[1].name + "##technology";
+
+  // A technology, then a module.
+  EOS_REQUIRE(f.click(row) && chosen() == second);
+  EOS_REQUIRE(f.click("Solar Collector") && f.ui.focus == fe::UiState::Focus::Module);
+  EOS_REQUIRE(chosen() == none && f.ui.activity == 1);
+  // The mark cleared, by the module again or by a press on nothing: the row is chosen again.
+  EOS_REQUIRE(f.click("Solar Collector") && f.ui.focus == fe::UiState::Focus::None);
+  EOS_REQUIRE(chosen() == second);
+  EOS_REQUIRE(f.click("Solar Collector") && chosen() == none);
+  const ImVec2 size = ImGui::GetIO().DisplaySize;
+  f.clickAt(ImVec2(size.x * 0.45f, size.y * 0.42f));
+  EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None && chosen() == second);
+
+  // A module, then a technology.
+  EOS_REQUIRE(f.click("Solar Collector") && chosen() == none);
+  EOS_REQUIRE(f.click(row) && f.ui.focus == fe::UiState::Focus::Activity && chosen() == second);
+  EOS_REQUIRE(f.click(row) && f.ui.focus == fe::UiState::Focus::None && chosen() == second);
+}
+
 // The chosen technology: its level and what the encyclopedia says, never cut; what a step takes
 // from D on (Rebalanced), and the end of the scale.
 void checkTechnologies(const Setting &setting) {
@@ -226,6 +261,7 @@ int main() {
     checkFinds(setting);
     checkSponsors(setting);
     checkMarks(setting);
+    checkChosen(setting);
     checkTechnologies(setting);
   });
   std::cout << "ui_research passed\n";

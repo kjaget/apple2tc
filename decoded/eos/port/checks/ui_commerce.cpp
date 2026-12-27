@@ -515,6 +515,47 @@ void checkMarket(const Setting &setting) {
   EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None);
 }
 
+// Only what was pressed last is highlighted: a marked module takes that from the activity, which
+// the page still names.
+void checkChosen(const Setting &setting) {
+  UiFixture f(setting);
+  startOnPage(f, true);
+  const auto activities = q::activities(f.game(), 0);
+  const auto chosen = [&] {
+    std::vector<std::size_t> out;
+    for (const auto &a : activities) {
+      if (f.drawn(a.name + "##chosenActivity"))
+        out.push_back(a.index);
+    }
+    return out;
+  };
+  const std::vector<std::size_t> none, second{1};
+  const std::string advertise = "Advertise " + activities[1].name + "##advertise";
+  const auto pressModule = [&] {
+    scrollToTop(f);
+    EOS_REQUIRE(f.click("Solar Collector"));
+  };
+
+  // An activity, then a module.
+  EOS_REQUIRE(f.click(activities[1].name + "##market") && chosen() == second);
+  pressModule();
+  EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Module && chosen() == none);
+  EOS_REQUIRE(f.ui.activity == 1 && f.drawn(advertise));
+  // The mark cleared, by the module again or by a press on nothing: the tile is chosen again.
+  pressModule();
+  EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::None && chosen() == second);
+  pressModule();
+  pressNothing(f);
+  EOS_REQUIRE(chosen() == second);
+
+  // A module, then an activity.
+  pressModule();
+  EOS_REQUIRE(chosen() == none);
+  EOS_REQUIRE(f.click(activities[1].name + "##market") && chosen() == second);
+  EOS_REQUIRE(f.ui.focus == fe::UiState::Focus::Activity);
+  EOS_REQUIRE(f.click(activities[1].name + "##market") && chosen() == second);
+}
+
 // What the quarter will bring, at full use and at the last one.
 void checkProjection(const Setting &setting) {
   UiFixture f(setting);
@@ -621,6 +662,7 @@ int main() {
     checkNotPlayersTurn(setting);
     checkTable(setting);
     checkMarket(setting);
+    checkChosen(setting);
     checkProjection(setting);
     checkAdvertising(setting);
   });

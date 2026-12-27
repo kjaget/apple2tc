@@ -502,7 +502,9 @@ void drawMarket(
     const auto state = hit(a.name + "##market", lo, hi);
     if (state.pressed)
       clickActivity(ui, i);
-    const bool chosen = i == ui.activity;
+    const bool chosen = activityChosen(ui, i);
+    if (chosen)
+      imgui::record(a.name + "##chosenActivity", lo, hi, false);
     const ImU32 light = bucketLight(a.bucket);
     piece(draw, chosen ? Piece::kTileOn : state.hovered ? Piece::kTileHot : Piece::kTile, lo, hi);
     draw->AddRectFilledMultiColor(

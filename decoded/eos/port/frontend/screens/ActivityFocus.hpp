@@ -63,6 +63,12 @@ inline void clickModule(UiState &ui, std::size_t id) {
   }
 }
 
+// Whether the tile of this activity is drawn as chosen. What was pressed last is highlighted, so a
+// marked module type takes that from the activity, which the pages still name.
+inline bool activityChosen(const UiState &ui, std::size_t index) {
+  return ui.activity == index && ui.focus != UiState::Focus::Module;
+}
+
 // Call last in the window: a press on empty window space clears the highlight.
 inline void clearFocusOnEmptyClick(UiState &ui) {
   if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsMouseClicked(0) && !ImGui::IsAnyItemHovered())

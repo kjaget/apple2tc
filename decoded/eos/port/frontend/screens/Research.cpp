@@ -589,7 +589,9 @@ std::vector<Port> drawTechnologies(
       clickActivity(ui, a.index);
     if (state.hovered)
       hover.activity = a.index;
-    const bool chosen = ui.activity == a.index;
+    const bool chosen = activityChosen(ui, a.index);
+    if (chosen)
+      imgui::record(a.name + "##chosenActivity", row.lo, row.hi, false);
     piece(
         draw,
         chosen              ? Piece::kTileOn
