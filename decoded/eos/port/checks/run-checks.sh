@@ -79,9 +79,9 @@ run_check() {
     net)
       rc=0
       run_group "$B"/owi-n_*$x || rc=1
-      # The program eos-relay, as a whole (not under Windows: its build is checked on Linux).
+      # The program owi-relay, as a whole (not under Windows: its build is checked on Linux).
       if [ "$windows" -eq 1 ]; then
-        echo "relay_program: left out with --windows (eos-relay is checked on Linux)"
+        echo "relay_program: left out with --windows (owi-relay is checked on Linux)"
       else
         bash "$port/checks/relay_program.sh" "$P" || rc=1
       fi

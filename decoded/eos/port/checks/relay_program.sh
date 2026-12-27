@@ -1,19 +1,19 @@
 #!/bin/bash
-# Checks the program eos-relay (relay/Main.cpp) as a whole, on 127.0.0.1 with a free port:
+# Checks the program owi-relay (relay/Main.cpp) as a whole, on 127.0.0.1 with a free port:
 # the key file's errors, --new-key, a host and a guest, SIGHUP, SIGTERM, and that the log holds
 # neither a key nor a code; and the open files the service file allows. Called by the net group of run-checks.sh.
-# Usage: relay_program.sh BUILD   (BUILD holds eos-relay, or the build tree that does)
+# Usage: relay_program.sh BUILD   (BUILD holds owi-relay, or the build tree that does)
 # Every process it starts is ended by its id, also when the check fails.
 
 set -u
 
 build=${1:?usage: relay_program.sh BUILD}
-if [ -x "$build/eos-relay" ]; then
-  exe=$build/eos-relay
-elif [ -x "$build/decoded/eos/port/eos-relay" ]; then
-  exe=$build/decoded/eos/port/eos-relay
+if [ -x "$build/owi-relay" ]; then
+  exe=$build/owi-relay
+elif [ -x "$build/decoded/eos/port/owi-relay" ]; then
+  exe=$build/decoded/eos/port/owi-relay
 else
-  echo "relay_program: eos-relay is not built in $build" >&2
+  echo "relay_program: owi-relay is not built in $build" >&2
   exit 1
 fi
 
@@ -185,7 +185,7 @@ wait "$relay_pid"
 status=$?
 relay_pid=
 [ "$status" -eq 0 ] || fail "SIGTERM must end the relay with status 0, got $status"
-grep -q "eos-relay stopped" "$work/relay.log" || fail "the log must say that the relay stopped"
+grep -q "owi-relay stopped" "$work/relay.log" || fail "the log must say that the relay stopped"
 
 # 6. The log holds neither a key nor a code.
 for secret in "$key_one" "$key_two" "QWERTY" "ZZZZZZ" "not-the-relay-key"; do
@@ -198,7 +198,7 @@ grep -q "refused, address 127.0.0.1: Wrong relay key." "$work/relay.log" \
 
 # 7. The service gives the relay the files it may hold: its connections, 16 more that are told it
 # is full, as many again that are still being closed, and a few of its own.
-service=$(dirname "$0")/../relay/eos-relay.service
+service=$(dirname "$0")/../relay/owi-relay.service
 files=$(sed -n 's/^LimitNOFILE=\([0-9]*\)$/\1/p' "$service")
 [ -n "$files" ] && [ "$files" -ge $((2 * (500 + 16) + 16)) ] \
   || fail "the service must allow the open files of 500 connections"

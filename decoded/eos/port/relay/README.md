@@ -31,30 +31,30 @@ Get the source. It is the folder `decoded/eos/port` of the game's repository:
 Configure and build only the relay (about a minute; no game files are built):
 
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DEOS_BUILD_APP=OFF
-    cmake --build build --target eos-relay -j2
+    cmake --build build --target owi-relay -j2
 
-The program is now `build/eos-relay`. Install it where the service looks for it:
+The program is now `build/owi-relay`. Install it where the service looks for it:
 
-    sudo install -m 755 build/eos-relay /usr/local/bin/eos-relay
+    sudo install -m 755 build/owi-relay /usr/local/bin/owi-relay
 
 **Copy a built program.** If the program was built on another machine of the same kind
 (Linux, 64-bit), copy it to the server and run the last command above with that file.
 
 Check that it runs and names its options:
 
-    /usr/local/bin/eos-relay --help
+    /usr/local/bin/owi-relay --help
 
-You should see two lines that begin with `usage: eos-relay`.
+You should see two lines that begin with `usage: owi-relay`.
 
 ## 2. Make the user and the key file
 
 The relay runs as its own user, with no login. Create it once:
 
-    sudo useradd --system --no-create-home --shell /usr/sbin/nologin eos-relay
+    sudo useradd --system --no-create-home --shell /usr/sbin/nologin owi-relay
 
 A key is the password that a host must show to open a game. Make one with:
 
-    /usr/local/bin/eos-relay --new-key
+    /usr/local/bin/owi-relay --new-key
 
 It prints 32 letters and digits, for example `6NA8DVFR4MYN6P5X46E8ND48PHR7AEP2`. Keep one key
 for each host you trust, and give it to that person by a private message.
@@ -62,43 +62,43 @@ for each host you trust, and give it to that person by a private message.
 The keys go into a file, one key a line. A `#` starts a comment, and empty lines are
 allowed. Make the folder and the file:
 
-    sudo mkdir -p /etc/eos-relay
-    sudo nano /etc/eos-relay/keys
+    sudo mkdir -p /etc/owi-relay
+    sudo nano /etc/owi-relay/keys
 
 Type one key a line, save and leave the editor (in `nano`: Ctrl+O, Enter, Ctrl+X). Then give
 the file to the relay user, and make it readable by that user only:
 
-    sudo chown eos-relay:eos-relay /etc/eos-relay/keys
-    sudo chmod 600 /etc/eos-relay/keys
+    sudo chown owi-relay:owi-relay /etc/owi-relay/keys
+    sudo chmod 600 /etc/owi-relay/keys
 
 The file must have mode 600. If others can read it, or the file is empty, or a line is not
 16 to 64 characters, the relay does not start and says why.
 
 Check the mode:
 
-    ls -l /etc/eos-relay/keys
+    ls -l /etc/owi-relay/keys
 
-You should see `-rw-------` and `eos-relay eos-relay` in the line.
+You should see `-rw-------` and `owi-relay owi-relay` in the line.
 
 ## 3. Install the service
 
 The service starts the relay when the server starts, and starts it again if it stops with an
-error. Copy the service file from the port's folder `relay/` (the file `eos-relay.service`):
+error. Copy the service file from the port's folder `relay/` (the file `owi-relay.service`):
 
-    sudo install -m 644 relay/eos-relay.service /etc/systemd/system/eos-relay.service
+    sudo install -m 644 relay/owi-relay.service /etc/systemd/system/owi-relay.service
     sudo systemctl daemon-reload
-    sudo systemctl enable --now eos-relay
+    sudo systemctl enable --now owi-relay
 
 Check that it runs:
 
-    systemctl status eos-relay
+    systemctl status owi-relay
 
 You should see `Active: active (running)` in green, and a line that says the relay is
 listening on port 24643.
 
 If it does not start, look at the log of the service:
 
-    journalctl -u eos-relay -n 50 --no-pager
+    journalctl -u owi-relay -n 50 --no-pager
 
 Common causes:
 
@@ -107,8 +107,8 @@ Common causes:
 - `others or the group can read it`: run the `chmod 600` command of section 2 again.
 - `cannot listen on port 24643`: another program uses the port. Find it with
   `sudo ss -ltnp | grep 24643`.
-- `status=203/EXEC` in the status: the program is not at `/usr/local/bin/eos-relay`, or it
-  cannot run here. Check with `ls -l /usr/local/bin/eos-relay`, and build it again on this
+- `status=203/EXEC` in the status: the program is not at `/usr/local/bin/owi-relay`, or it
+  cannot run here. Check with `ls -l /usr/local/bin/owi-relay`, and build it again on this
   kind of server (section 1).
 
 ## 4. Open the port in the firewall
@@ -130,11 +130,11 @@ show that the relay works):
 The relay writes one line for each event, with the time in UTC. To see the newest lines as they
 come:
 
-    journalctl -u eos-relay -f
+    journalctl -u owi-relay -f
 
 Press Ctrl+C to stop following. The lines are:
 
-- `eos-relay started: ... listening on port 24643 ...`: the relay runs.
+- `owi-relay started: ... listening on port 24643 ...`: the relay runs.
 - `game 1 opened: address ..., key line 2`: a host opened a game. The key line is the line of
   the key file that the host used. No key and no code is ever written to the log.
 - `guest 1 in: game 1, address ...`: a guest joined game 1.
@@ -149,17 +149,17 @@ Press Ctrl+C to stop following. The lines are:
 - `keys not read again, the keys in force stay: ...`: the new key file has a fault, so the
   old keys still work. Fix the file, then reload (section 6).
 
-To read the log of earlier hours, use `journalctl -u eos-relay --since "2 hours ago"`.
+To read the log of earlier hours, use `journalctl -u owi-relay --since "2 hours ago"`.
 
 ## 6. Give a key, take a key away, reload
 
-To give a key, add a line with the key to `/etc/eos-relay/keys`, as in section 2. Then reload
+To give a key, add a line with the key to `/etc/owi-relay/keys`, as in section 2. Then reload
 the relay. A reload reads the key file again, and the games that are open go on:
 
-    sudo nano /etc/eos-relay/keys
-    sudo chown eos-relay:eos-relay /etc/eos-relay/keys
-    sudo chmod 600 /etc/eos-relay/keys
-    sudo systemctl reload eos-relay
+    sudo nano /etc/owi-relay/keys
+    sudo chown owi-relay:owi-relay /etc/owi-relay/keys
+    sudo chmod 600 /etc/owi-relay/keys
+    sudo systemctl reload owi-relay
 
 Check the log for `keys read again: N keys`, with the number of keys you expect.
 
@@ -174,9 +174,9 @@ of the relay is then needed. Get the new source, build, install and restart:
 
     cd eos/decoded/eos/port
     git pull
-    cmake --build build --target eos-relay -j2
-    sudo install -m 755 build/eos-relay /usr/local/bin/eos-relay
-    sudo systemctl restart eos-relay
+    cmake --build build --target owi-relay -j2
+    sudo install -m 755 build/owi-relay /usr/local/bin/owi-relay
+    sudo systemctl restart owi-relay
 
 A restart ends every connection, but no game: the programs of the players connect again by
 themselves, the host after about 5 seconds and the guests within about 20, and the quarter goes
@@ -185,11 +185,11 @@ longer, the guest presses "Rejoin". A reload ends no connection.
 
 ## 8. Stop the relay
 
-    sudo systemctl stop eos-relay
+    sudo systemctl stop owi-relay
 
 The relay tells everybody still connected that it stops, and waits a few seconds for that to
-go out. To start it again, use `sudo systemctl start eos-relay`. To stop it from starting when
-the server starts, use `sudo systemctl disable eos-relay`.
+go out. To start it again, use `sudo systemctl start owi-relay`. To stop it from starting when
+the server starts, use `sudo systemctl disable owi-relay`.
 
 ## 9. Limits
 

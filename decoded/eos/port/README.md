@@ -421,7 +421,7 @@ host can be reached at. A guest types the code, then either picks the game in
 be started.
 
 **Through a relay.** For players who cannot reach the host, a relay
-(`eos-relay`) passes the messages on. To host, tick "Also through a relay" on
+(`owi-relay`) passes the messages on. To host, tick "Also through a relay" on
 the Network screen and give the relay's name (`name` or `name:port`, port 24643
 if none is given) and a key that the relay knows. The lobby is then open on the
 local network and on the relay, with one code, and says whether the relay is

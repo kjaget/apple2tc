@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the port with Visual Studio 2022, started from WSL.
-# Usage: windows/build.sh [target ...]     (no target: owi, owi-net-bot, eos-relay and all checks)
+# Usage: windows/build.sh [target ...]     (no target: owi, owi-net-bot, owi-relay and all checks)
 #        windows/build.sh -h | --help      (prints this text)
 # Copies the port and the SDL3 sources to %USERPROFILE%\eos-win\ (EOS_WIN_DIR
 # overrides) and builds Release x64 there. EOS_SDL3_SRC names the SDL3 sources;
@@ -63,7 +63,7 @@ if [ -z "$sdl" ]; then
 fi
 
 if [ $# -eq 0 ]; then
-  set -- owi owi-net-bot eos-relay owi-data-check owi-model-check owi-rules-check owi-flow-check \
+  set -- owi owi-net-bot owi-relay owi-data-check owi-model-check owi-rules-check owi-flow-check \
     owi-playable-rules-check owi-settle-replay
   for src in "$port"/checks/q_*.cpp "$port"/checks/ui_*.cpp "$port"/checks/n_*.cpp; do
     name=${src##*/}

@@ -1,4 +1,4 @@
-// The relay under load: a check program that is run by hand against a running eos-relay.
+// The relay under load: a check program that is run by hand against a running owi-relay.
 //
 //   owi-net-load --relay ADDRESS --key KEY [--games N] [--seconds S] [--quarter-ms MS]
 //                [--wrong-codes N] [--silent N] [--largest] [--newcomers N] [--hold N]

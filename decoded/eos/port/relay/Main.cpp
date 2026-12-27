@@ -1,4 +1,4 @@
-// eos-relay: the relay server of network play. It passes the frames of a game between its host
+// owi-relay: the relay server of network play. It passes the frames of a game between its host
 // and its guests and keeps nothing but its log; relay/README.md says how to run it. The games and
 // limits are in RelayCore.hpp; this file has the command line, the key file, the log and the
 // signals, and the sockets of net/socket/. It never includes the game.
@@ -304,8 +304,8 @@ struct Options {
 void usage(std::FILE *to) {
   std::fprintf(
       to,
-      "usage: eos-relay --keys FILE [--port N] [--bind ADDRESS] [--max-games N]\n"
-      "       eos-relay --new-key\n");
+      "usage: owi-relay --keys FILE [--port N] [--bind ADDRESS] [--max-games N]\n"
+      "       owi-relay --new-key\n");
 }
 
 // A decimal number of at most six digits and no more than max.
@@ -409,7 +409,7 @@ int run(const Options &options) {
   std::string why;
   KeySet keys;
   if (!readKeys(options.keys, keys, why)) {
-    std::fprintf(stderr, "eos-relay: the key file %s: %s\n", options.keys.c_str(), why.c_str());
+    std::fprintf(stderr, "owi-relay: the key file %s: %s\n", options.keys.c_str(), why.c_str());
     return 1;
   }
 
@@ -428,7 +428,7 @@ int run(const Options &options) {
   if (!listener.ok()) {
     std::fprintf(
         stderr,
-        "eos-relay: cannot listen on port %u: %s\n",
+        "owi-relay: cannot listen on port %u: %s\n",
         options.port,
         listener.error().c_str());
     return 1;
@@ -438,7 +438,7 @@ int run(const Options &options) {
   RelayCore core(listener, keys.keys, limits);
   Log log(keys, steadyMs());
   log.line(
-      "eos-relay started: listening on port " + std::to_string(listener.port()) + ", protocol 1, " +
+      "owi-relay started: listening on port " + std::to_string(listener.port()) + ", protocol 1, " +
       std::to_string(keys.keys.size()) + " keys from " + options.keys + ", up to " +
       std::to_string(options.maxGames) + " games");
 
@@ -473,7 +473,7 @@ int run(const Options &options) {
     listener.poll(ignored);
     sleepMs(kLoopSleepMs);
   }
-  log.line("eos-relay stopped");
+  log.line("owi-relay stopped");
   return 0;
 }
 
@@ -484,7 +484,7 @@ int main(int argc, char **argv) {
   std::string error;
   if (!parse(argc, argv, options, error)) {
     if (!error.empty())
-      std::fprintf(stderr, "eos-relay: %s\n", error.c_str());
+      std::fprintf(stderr, "owi-relay: %s\n", error.c_str());
     usage(stderr);
     return 2;
   }

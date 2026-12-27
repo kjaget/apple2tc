@@ -26,6 +26,7 @@ built.
 | Name and tag line | "Orbital Works, Inc.", "Vertical Integration in the Space Age"; may change | `art/skin/name.py` |
 | Mark in the top bar | "OW" | the same |
 | Program | `owi` | `CMakeLists.txt`, `windows/build.sh`, `packaging/` |
+| Relay program, its service, user and folder | `owi-relay` | `relay/`, `CMakeLists.txt`, `windows/build.sh` |
 | Settings folder | `OWI/owi`; another name loses the settings and the seats of network games unless they are moved | `frontend/host/Main.cpp` |
 | Saved games | `*.eos`, `network-<id>.eos`, `recovery.eos` | `frontend/host/`, `frontend/screens/FilePrompt.cpp` |
 | Text for testers | says "Earth Orbit Stations" | `packaging/README-testers.txt` |
