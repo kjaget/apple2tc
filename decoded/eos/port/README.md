@@ -181,8 +181,10 @@ build/eos-shot FOLDER [--size 1920x1080] [--whole] [--large] [PAGE...]
 `PAGE` is a page or the beginning of its name, such as `balance` or `news-3`; a name that does not
 exist lists all 153. Without a display, set `SDL_VIDEO_DRIVER=offscreen`.
 
-The name on the title screen, "Dual Keel", is a stand-in. `art/skin/name.py` has it in one place and
-writes the letters and the text the program uses.
+The name, "Orbital Works, Inc.", and its tag line are there until better ones come up.
+`art/skin/name.py` has them in one place and writes the letters and the texts the program uses.
+`NAMES.md` collects what still has to be decided: EOS in the briefing and the news, the names of the
+computer players, companies, people and shuttles.
 
 ## Layer rules
 

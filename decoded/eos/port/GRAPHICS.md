@@ -46,8 +46,8 @@ git before the commit "eos port: two looks for the screens".
 * The grid hides when nobody has used it for a time, so that the station stands alone over its
   planet.
 * Hardware must be possible. The first solid rocket boosters went through the wings of the orbiter.
-* The game will not be called EOS or Space Program Manager. "Dual Keel" on the title is a stand-in
-  until there is a name, and there is no tag line until Kevin has one.
+* The game will not be called EOS or Space Program Manager. It is "Orbital Works, Inc." with the
+  tag line "Vertical Integration in the Space Age" until a better idea comes (2026-12-27).
 
 ## How it is made
 
