@@ -17,7 +17,7 @@ constexpr const char *kWrongKey = "Wrong relay key.";
 constexpr const char *kNoGame = "No game with this code.";
 constexpr const char *kCodeInUse = "This code is in use.";
 constexpr const char *kFull = "The relay is full.";
-constexpr const char *kTooMany = "Too many attempts. Wait a minute.";
+constexpr const char *kTooMany = "Too many attempts. Try again later.";
 constexpr const char *kVersion = "This relay has another version.";
 
 // Addresses remembered for wrong codes or keys; with more, one is forgotten.
@@ -148,6 +148,7 @@ void RelayCore::closeAll(const std::string &text) {
     event.connection = entry.second.host;
     event.address = connections_[entry.second.host].address;
     event.game = entry.first;
+    event.bytes = entry.second.bytes;
     event.text = text;
     events_.push_back(std::move(event));
   }
@@ -204,6 +205,7 @@ void RelayCore::drop(ConnId id, const std::string &why, bool tellHost) {
   }
   const std::map<std::uint16_t, ConnId> guests = std::move(game->second.guests);
   log(RelayEvent::Kind::kGameClosed, id, connection, why);
+  events_.back().bytes = game->second.bytes;
   games_.erase(game); // first, so that no guest's end writes to the host
   for (const auto &guest : guests)
     drop(guest.second, "The host left.");
@@ -256,11 +258,12 @@ void RelayCore::received(ConnId id, const net::Bytes &frame) {
     drop(id, "Sent too much.");
     return;
   }
+  Game &game = games_.at(connection.game);
+  game.bytes += frame.size();
   if (connection.role == Role::kHost) {
     fromHost(id, parsed->type, parsed->content);
     return;
   }
-  const Game &game = games_.at(connection.game);
   send(game.host, net::GuestFrame{connection.guest, frame});
 }
 
@@ -291,8 +294,13 @@ void RelayCore::host(ConnId id, const net::RelayHost &message) {
     return;
   }
   bool known = false;
-  for (const std::string &key : keys_)
-    known = sameSecret(key, message.key) || known; // every key is compared
+  std::size_t keyIndex = 0;
+  for (std::size_t i = 0; i < keys_.size(); ++i) {
+    const bool same = sameSecret(keys_[i], message.key); // every key is compared
+    if (same && !known)
+      keyIndex = i;
+    known = same || known;
+  }
   if (!known) {
     countWrong(
         wrong_keys_,
@@ -327,6 +335,7 @@ void RelayCore::host(ConnId id, const net::RelayHost &message) {
   connection.bytes = net::TokenBucket(limits_.hostBytesPerSecond, limits_.hostByteBurst, now_);
   link_.setLimits(id, limits_.hostFrame, limits_.hostOutbound);
   log(RelayEvent::Kind::kGameOpened, id, connection, {});
+  events_.back().key = keyIndex;
   send(id, net::RelayReady{});
 }
 

@@ -76,7 +76,16 @@ run_check() {
     replay) "$B/owi-settle-replay$x" --vectors "$vectors" ;;
     queries) run_group "$B"/owi-q_*$x ;;
     ui) run_looks "$B"/owi-ui_*$x ;;
-    net) run_group "$B"/owi-n_*$x ;;
+    net)
+      rc=0
+      run_group "$B"/owi-n_*$x || rc=1
+      # The program eos-relay, as a whole (not under Windows: its build is checked on Linux).
+      if [ "$windows" -eq 1 ]; then
+        echo "relay_program: left out with --windows (eos-relay is checked on Linux)"
+      else
+        bash "$port/checks/relay_program.sh" "$P" || rc=1
+      fi
+      return $rc ;;
     *) echo "unknown check: $name" >&2; return 2 ;;
   esac
 }

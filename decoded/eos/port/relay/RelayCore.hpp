@@ -78,6 +78,9 @@ struct RelayEvent {
   std::string address; // without the port
   std::uint32_t game{}; // from 1, never used twice by one RelayCore; 0: none
   std::uint16_t guest{}; // the number the host knows the guest by; 0: none
+  std::size_t key{}; // kGameOpened: the index of the key in the list given to the core
+  // kGameClosed: the bytes of the frames taken in for the game, from the host and its guests
+  std::uint64_t bytes{};
   std::string text;
 };
 
@@ -126,6 +129,7 @@ private:
     std::uint64_t opened{};
     std::uint64_t pinged{};
     std::uint32_t nextGuest{1};
+    std::uint64_t bytes{};
     std::map<std::uint16_t, net::ConnId> guests;
   };
 

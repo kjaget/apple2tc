@@ -162,6 +162,10 @@ target_link_libraries(owi-net PUBLIC owi-port-core owi-net-wire)
 add_library(eos-relay-core STATIC relay/RelayCore.cpp)
 target_link_libraries(eos-relay-core PUBLIC owi-net-wire)
 
+# The relay program (P18): it needs the core and the sockets, never SDL, OpenGL or the game.
+add_executable(eos-relay relay/Main.cpp)
+target_link_libraries(eos-relay PRIVATE eos-relay-core owi-net-socket)
+
 if(EOS_BUILD_APP)
   find_package(OpenGL REQUIRED)
 

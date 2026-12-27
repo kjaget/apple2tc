@@ -1,0 +1,23 @@
+# The relay of network play as a systemd service. Install it as relay/README.md says.
+# The keys are read at the start and again on "systemctl reload eos-relay" (SIGHUP). Do not
+# use LoadCredential: it copies the key file at the start, so a reload would not see a change.
+
+[Unit]
+Description=EOS network play relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=eos-relay
+ExecStart=/usr/local/bin/eos-relay --keys /etc/eos-relay/keys --port 24643
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

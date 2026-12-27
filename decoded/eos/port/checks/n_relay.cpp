@@ -403,7 +403,7 @@ void testCounts() {
 }
 
 void testWrongAttempts() {
-  const std::string tooMany = "Too many attempts. Wait a minute.";
+  const std::string tooMany = "Too many attempts. Try again later.";
   {
     World w;
     Peer host = hostPeer(w, "ABCDEF");
@@ -687,6 +687,36 @@ void testGames() {
   std::printf("a code twice, a key removed, another version, the host leaves, all closed\n");
 }
 
+// The fields the log needs: the index of the key a game was opened with, and the bytes of the
+// frames a game took in, from its host and its guests.
+void testEventFields() {
+  World w;
+  Peer host = ask(w, net::RelayHost{net::kRelayProtocol, kOtherKey, "QWERTY"}, {});
+  EOS_REQUIRE(answer(host).empty());
+  Guest guest = guestOf(w, host, "QWERTY");
+  passes(w, host, guest);
+  const std::size_t wrapped =
+      net::relayFrame(net::GuestFrame{guest.number, gameFrame(50, 4)}).size();
+  const std::size_t sent = gameFrame(40, 3).size() + wrapped;
+
+  host.link->close(kOne);
+  w.tick();
+  bool opened = false;
+  bool closed = false;
+  for (const RelayEvent &event : w.log) {
+    if (event.kind == RelayEvent::Kind::kGameOpened && event.connection == host.id) {
+      EOS_REQUIRE(event.key == 1); // kOtherKey is the second key
+      opened = true;
+    }
+    if (event.kind == RelayEvent::Kind::kGameClosed && event.connection == host.id) {
+      EOS_REQUIRE(event.bytes == sent);
+      closed = true;
+    }
+  }
+  EOS_REQUIRE(opened && closed);
+  std::printf("the key index of a game, and the bytes it took in\n");
+}
+
 // Changes a recorded frame at random, or makes random bytes.
 Bytes mangle(std::mt19937 &rng, const std::vector<Bytes> &recorded) {
   if (rng() % 10 == 0) {
@@ -795,6 +825,7 @@ int main() {
   testWaiting();
   testTimes();
   testGames();
+  testEventFields();
   testRandom(true);
   testRandom(false);
   std::printf("n_relay: ok\n");

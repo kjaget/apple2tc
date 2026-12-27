@@ -53,7 +53,7 @@ inline constexpr const char *kRelayWrongKey = "Wrong relay key.";
 inline constexpr const char *kRelayNoGame = "No game with this code.";
 inline constexpr const char *kRelayCodeInUse = "This code is in use.";
 inline constexpr const char *kRelayFull = "The relay is full.";
-inline constexpr const char *kRelayTooMany = "Too many attempts. Wait a minute.";
+inline constexpr const char *kRelayTooMany = "Too many attempts. Try again later.";
 inline constexpr const char *kRelayOtherVersion = "This relay has another version.";
 
 // One attempt to reach the relay.
