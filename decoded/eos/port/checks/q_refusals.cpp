@@ -203,7 +203,7 @@ void check_placement() {
       "Couldn't find that station in orbit");
   bad(put(99, 4, 4), "This module cannot be placed", "This module cannot be placed");
   bad(put(5, 4, 4), "Technology level not reached", "Technology level not reached");
-  bad(put(0, 11, 11), "It does not fit on the grid", "It does not fit on the grid");
+  bad(put(0, 11, 11), "Does not fit on the grid", "Does not fit on the grid");
   bad(put(0, 4, 4, UseState::kInactive, 0, true),
       "None ready on shuttles",
       "None ready on shuttles");

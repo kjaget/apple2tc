@@ -233,7 +233,7 @@ CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
   case ConstructionError::kNone:
     return {};
   case ConstructionError::kOutsideGrid:
-    return refuse("It does not fit on the grid");
+    return refuse("Does not fit on the grid");
   case ConstructionError::kOccupied:
     return refuse("Another module is in the way");
   case ConstructionError::kBadConnection:
