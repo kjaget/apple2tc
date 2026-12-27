@@ -54,6 +54,8 @@ public:
   [[nodiscard]] bool start();
   // The mission from its first quarter. False in the lobby.
   [[nodiscard]] bool restart();
+  // The mission goes on after its end (Game::playOn). False when it has not ended.
+  [[nodiscard]] bool playOn();
   // Replaces the state at the start of the quarter and starts the turn again. False in the
   // lobby, or when the state does not load.
   [[nodiscard]] bool replaceStart(const state::Blob &start);

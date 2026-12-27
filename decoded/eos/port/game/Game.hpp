@@ -368,6 +368,10 @@ class Game {
   [[nodiscard]] CommandCheck setCharge(const SetCharge &command);
   [[nodiscard]] CommandCheck setResearchGoal(const SetResearchGoal &command);
   [[nodiscard]] CommandCheck nextQuarter(const NextQuarter &command = {});
+  // After the end of the mission the turn goes on, as after the original's "Leave WhoWin"
+  // (scenes-start.md section 2, 61: `3A 00`). Its result comes once: later quarters end as any
+  // other (state::playedOn). False when the mission has not ended.
+  [[nodiscard]] bool playOn();
   [[nodiscard]] CommandCheck newStation(const NewStation &command);
   [[nodiscard]] CommandCheck shiftStation(const ShiftStation &command);
   [[nodiscard]] CommandCheck advertise(const Advertise &command);

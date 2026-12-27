@@ -34,6 +34,12 @@ inline constexpr std::uint8_t kNoSponsor = 100;
     const eos::model::Player &player,
     const eos::model::Technology &technology) noexcept;
 
+// The Tech points the player's level in a technology is worth: `weight` for each letter from
+// A 00 on, rounded down (step 10; op 53 prints it, services.md 4.6).
+[[nodiscard]] std::uint32_t techPoints(
+    const eos::model::Technology &technology,
+    std::size_t player) noexcept;
+
 // What lives during one quarter end only ($E05C-$E06F, mission-points.md 3.1).
 struct SettlementScratch {
   std::array<std::uint8_t, 4> research_tries{};

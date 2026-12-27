@@ -476,6 +476,17 @@ void checkTurnStart() {
     EOS_REQUIRE(after.apply(fe::nextQuarter()).accepted);
   fe::afterTurnStart(f.ui, fe::TurnStartWhy::NextQuarter, f.game(), after.game());
   EOS_REQUIRE(f.ui.tab == fe::Tab::Standings && f.ui.modal == fe::Modal::None);
+
+  // The host plays on: the turn begins with the news. Later turns are caught up with as before.
+  app::GameSession on;
+  EOS_REQUIRE(on.load(after.save().blob).accepted);
+  EOS_REQUIRE(on.apply(app::Intent{app::PlayOn{}}).accepted);
+  fe::afterTurnStart(f.ui, fe::TurnStartWhy::CatchingUp, after.game(), on.game());
+  EOS_REQUIRE(f.ui.tab == fe::Tab::Stations && f.ui.modal == fe::Modal::News);
+  f.ui.tab = fe::Tab::Commerce;
+  f.ui.modal = fe::Modal::None;
+  fe::afterTurnStart(f.ui, fe::TurnStartWhy::CatchingUp, on.game(), on.game());
+  EOS_REQUIRE(f.ui.tab == fe::Tab::Commerce && f.ui.modal == fe::Modal::None);
 }
 
 void checkAll(const Setting &setting) {

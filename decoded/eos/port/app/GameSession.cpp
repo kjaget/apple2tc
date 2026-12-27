@@ -48,6 +48,10 @@ Outcome GameSession::apply(const Intent &intent) {
           if (controller_.restart())
             return {true, {}, IntentKind::kRestart};
           return {false, "There is no mission start to return to.", IntentKind::kRestart};
+        } else if constexpr (std::is_same_v<T, PlayOn>) {
+          if (controller_.playOn())
+            return {true, {}, IntentKind::kPlayOn};
+          return {false, "The mission has not ended.", IntentKind::kPlayOn};
         } else if constexpr (std::is_same_v<T, BackToTitle>) {
           controller_ = game::Controller{};
           return {true, {}, IntentKind::kTitle};

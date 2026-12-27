@@ -321,10 +321,10 @@ from the index arithmetic; their meaning (connection bits) is a guess.
 
 `Tech Points = ((letter - 'A') x 100 + number) x weight / 100` with letter =
 `$F430+p`, number = `$F434+p` (p = `$05`) and weight = `$F42C` of the
-technology record (the weights add up to 100, `structs.tsv` technology
-weight). This confirms that `level_letter` (+$30) and the number field at +$34
-(`pad_34` in the structs) are per player, and that +$34 is not padding. Not
-tied to a manual id.
+technology record: the "Tech Points per Level" of op 73, with values of its
+own in each mission (`structs.tsv` technology weight). This confirms that
+`level_letter` (+$30) and the number field at +$34 (`pad_34` in the structs) are
+per player, and that +$34 is not padding. Not tied to a manual id.
 
 ### 4.7 Other
 

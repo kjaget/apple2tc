@@ -19,6 +19,7 @@ using eos::app::BackToTitle;
 using eos::app::Intent;
 using eos::app::Intents;
 using eos::app::LoadRequested;
+using eos::app::PlayOn;
 using eos::app::Quit;
 using eos::app::RestartMission;
 using eos::app::SaveRequested;

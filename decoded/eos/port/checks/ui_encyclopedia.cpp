@@ -168,6 +168,9 @@ void checkWords(const Setting &setting) {
     EOS_REQUIRE(
         lines.size() == 1 &&
         f.drawn(activities[i].name + " activities involve " + std::string(lines[0]) + "."));
+    EOS_REQUIRE(
+        f.drawn("TECH POINTS PER LETTER") &&
+        f.drawn(std::to_string(activities[i].pointsPerLetter)));
   }
   show(f, 3, 10);
   EOS_REQUIRE(f.drawn(

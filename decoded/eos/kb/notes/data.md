@@ -127,16 +127,16 @@ one level per player (hypothesis); `3C-3F`: four small numbers that look like
 links to other technologies (`64` for none) (hypothesis). The module field
 `tech_index` selects a technology by its position here (measured, 21 modules).
 
-**The byte at `$2C`.** The program writes this byte of each technology record.
-On disk it is `20` (all 16, Research and Shuttle!), `5` (Dry Dock, Mars Rescue,
-Lunar Base, Space Colony) or `2` (Search Life); in memory, in 58 of the 378
-images, it is the fixed table `2,10,5,2,10,2,5,5,5,25,5,5,10,2,2,5` whichever
-mission was loaded (measured, d2 `T02-T05` against the images). The 16 values
-add up to exactly 100, so the byte is probably a **percentage share or weight of
-each technology** (inferred; the sum is measured, the meaning is a guess). It is
-not the module bytes at `2C`, which never change in any image (measured). The P2
-note called it a status field; "a per-technology weight written after loading"
-fits better because the disk value is only a placeholder.
+**The byte at `$2C`.** The Tech Points a full letter of the technology's level is
+worth ("Tech Points per Level" in the Activity Library, op 73; `services.md` 4.6).
+Each mission has its own values on the disk, and the program does not change
+them: `20` in all 16 (Research and Shuttle!), `5` (Dry Dock, Mars Rescue, Lunar
+Base), `2` (Space Colony), and `2,10,5,2,10,2,5,5,5,25,5,5,10,2,2,5` (Search
+Life). Measured: in the saved states of the seven missions at the Players screen
+(`x/states` 2-8) all 16 values equal the mission's d2 record. An earlier version
+of this note took the values of Search Life, which are in 58 of the 378 images
+and add up to 100, for a table that the program writes in every mission. The
+module records have other bytes at `2C`, which never change in any image (measured).
 
 **Shuttles (16 bytes)**: a length-prefixed name in 14 bytes and a 16-bit number:
 `0264`, `0296`, `0250`, `0287`, `0278`, `0250`, `0232`, `0232` for the first
@@ -170,7 +170,6 @@ mission in quarters (inferred from three missions). `18` differs per mission
 
 * Technology bytes `1A-1B` (32 per record) differ between the disk and every
   image I compared: the program rewrites them.
-* The technology `$2C` byte, above.
 * Mission byte `31` in d3 (`01` on disk, `00` in memory), and in d2 record 6 24 planet
   bytes differ between the disk and its best image (`I2a3cfbf8`).
 * Between missions: in d2 records 5 and 6 (Space Colony, Search Life) module 27
@@ -760,10 +759,9 @@ shuttles and the four players (`New Player`, cash 200.0) is identical.
 | `1A-1B` of each technology record (`221A`, `225A`, ..., `25DA`) | 32 | `0000` | `2604` to `283D` (9,732 to 10,301) | technology number near 10,000 | a random draw: another run of the same routine has other values (4.3) |
 | `3C00-3FFF` | 1,024 | the mission text, `*`-delimited, then `FF` | all `00` | the tail of the record | the routine first fills `$7C00-$8FFF` with zero (`$6B09-$6B1D`), then writes; the text is not copied |
 
-Technology `$2C` bytes are the same in d3 and in d2 record 0 (`14` in all 16),
-and not the table `2,10,5,...` that the program has in RAM; the other fields
-that a running game would change (cash, the four player names, module state,
-`quarters` at `39`) are the same as in d2.
+Technology `$2C` bytes are the same in d3 and in d2 record 0 (`14` in all 16);
+the other fields that a running game would change (cash, the four player names,
+module state, `quarters` at `39`) are the same as in d2.
 
 The other d3 tracks (measured, sector by sector against all three disks):
 

@@ -45,6 +45,10 @@ struct ActivityInfo {
   // The points the research of the last quarter end found (settlement::pointsFound); a level
   // step costs `nextCost` of them.
   std::uint32_t found{};
+  // The Tech points a full letter brings ("Tech Points per Level" of the original's Activity
+  // Library), and those the player's level is worth now (settlement::techPoints).
+  std::uint32_t pointsPerLetter{};
+  std::uint32_t points{};
   // The player has the sponsor of this technology (op 59, activities.md R13).
   bool sponsored{};
   // The module types of the activity (technology bytes +$3C..+$3F, $64 = none).

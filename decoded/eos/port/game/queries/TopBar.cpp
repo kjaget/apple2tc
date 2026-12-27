@@ -12,7 +12,7 @@ TopBar topBar(const Game &game, std::size_t player) {
   }
   bar.quarter = state.quarter;
   bar.date = dateOf(state.quarter);
-  bar.quarterLimit = state.mission.quarter_limit;
+  bar.quarterLimit = eos::state::playedOn(state) ? 0 : state.mission.quarter_limit;
   bar.phase = game.phase();
   const auto &setups = game.playerSetups();
   for (std::size_t p = 0; p < setups.size(); ++p) {

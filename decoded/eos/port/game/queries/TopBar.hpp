@@ -16,7 +16,7 @@ struct TopBar {
   eos::model::MegacreditDelta cashDelta{};
   Date date;
   std::uint8_t quarter{};
-  // mission.quarter_limit; 0 means the mission has no limit.
+  // mission.quarter_limit; 0 means the mission has no limit, or is played on after it.
   std::uint8_t quarterLimit{};
   Phase phase{Phase::kTitle};
   // Players of kind Human, in slot order.

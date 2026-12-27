@@ -54,15 +54,17 @@ pages on 2026-12-26; 62 to 69 are new.
 10. F4 Research: your labs at the left, each with Enhancements or Breakthroughs, the 16 technologies
     at the right with your level, the marks of the other players and the module that opens next.
     Lines run from a lab to the technologies it works on. Pressing either one lights its own lines;
-    above them are the technology's text and the levels of all players.
+    above them are the technology's text, the levels of all players, and the Tech points your level
+    is worth, with how many each letter brings (20 in Research, 2 to 25 in Search Life).
 11. F5 Probes: a press on a world on the map, or on a place at the right, chooses the destination;
     the page shows the quarters until the probe is there, the cost and the cash after it, and
     "Launch Probe" launches it. Your own probes are listed at the left, with the way they have gone.
 12. F6 Standings: the mission and the ranking at the left, a shuttle for each player that is higher
     the more points it has, the technologies of all players at the right. When a mission ends the
-    game goes to this page, which then has the result at the top: the winner and the margin, Restart
-    mission and Title; the ranking says how far each player is behind the first. The other pages can
-    still be opened.
+    game goes to this page, which then has the result at the top: the winner and the margin, Play on,
+    Restart mission and Title; the ranking says how far each player is behind the first. The other
+    pages can still be opened. "Play on" goes back to the Stations page with the news of the quarter;
+    the game then has no end, and the result does not come again.
 13. F7 Shuttles: the flights by quarter at the left, with "Ready on shuttles" below them; the cargo
     bay of the chosen flight in the middle, with your modules at their places; "Modules to send" at
     the right. A chosen module shows dimly where it would go in the bay; "Load Module", or a press

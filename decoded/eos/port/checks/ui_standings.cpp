@@ -195,15 +195,31 @@ void checkEnd(const Setting &setting) {
   EOS_REQUIRE(
       f.ui.modal == fe::Modal::None && f.ui.tab == fe::Tab::Standings && f.drawn("MISSION RESULT"));
 
+  // Play on: the turn begins with the news on the Stations page, and the result does not come
+  // again.
+  const auto finished = f.session.save().blob;
+  EOS_REQUIRE(f.enabled("Play on") && f.click("Play on"));
+  EOS_REQUIRE(f.game().phase() == eos::game::Phase::kPlayerTurn);
+  EOS_REQUIRE(f.ui.tab == fe::Tab::Stations && f.newsShown(0));
+  f.closeDialogs();
+  EOS_REQUIRE(f.enabled("Next Quarter"));
+  open(f);
+  EOS_REQUIRE(f.drawn("STANDINGS") && !f.drawn("MISSION RESULT") && !f.drawn("Play on"));
+  f.send(fe::nextQuarter());
+  f.frames(6);
+  EOS_REQUIRE(f.game().phase() == eos::game::Phase::kPlayerTurn && f.newsShown(0));
+  f.closeDialogs();
+  f.load(finished);
+
   // Somebody else's network game: it is not restarted from here, and leaving asks first.
   f.ui.net.phase = fe::NetPhase::Playing;
   f.frames(3);
-  EOS_REQUIRE(!f.drawn("Restart mission") && f.click("Title"));
+  EOS_REQUIRE(!f.drawn("Restart mission") && !f.drawn("Play on") && f.click("Title"));
   EOS_REQUIRE(f.ui.modal == fe::Modal::ConfirmLeave && f.ui.screen == fe::Screen::Gameplay);
   EOS_REQUIRE(f.click("Cancel") && f.ui.modal == fe::Modal::None);
   f.ui.net.host = true;
   f.frames(3);
-  EOS_REQUIRE(f.drawn("Restart mission"));
+  EOS_REQUIRE(f.drawn("Restart mission") && f.drawn("Play on"));
   f.ui.net = {};
   f.frames(3);
   // Title leaves the game for the title screen.

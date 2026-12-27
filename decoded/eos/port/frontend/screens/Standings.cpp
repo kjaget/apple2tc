@@ -369,9 +369,10 @@ void ranksMission(
       draw,
       part(2),
       "QUARTERS LEFT",
-      ended            ? "0"
-          : limit == 0 ? "No limit"
-                       : std::to_string(left3),
+      ended              ? "0"
+          : limit != 0   ? std::to_string(left3)
+          : goal.endDate ? "0" // played on after it
+                         : "No limit",
       !ended && limit != 0 && left3 <= 4 ? c.money : c.glass);
 }
 
@@ -639,19 +640,34 @@ void ranksHead(
   const float x = box.lo.x + px(18), right = box.hi.x - px(18);
   float room = right - x;
   if (ended) {
-    // In a network game only the host restarts, and leaving asks first.
-    const bool network = ui.net.phase != NetPhase::Off, restart = !network || ui.net.host;
-    const float wide = px(208), high = px(42);
-    float y = box.lo.y + px(restart ? 13 : 38);
-    if (restart &&
-        button(
-            "Restart mission",
-            ImVec2(right - wide, y),
-            ImVec2(right, y + high),
-            true,
-            Icon::kRotate))
-      out.list.push_back(RestartMission{});
-    y += restart ? high + px(8) : 0.0f;
+    // In a network game only the host restarts or plays on, and leaving asks first.
+    const bool network = ui.net.phase != NetPhase::Off, host = !network || ui.net.host;
+    // Play on is a key as high as the two others; in a narrow view the three are in one column.
+    const bool column = host && room < px(800);
+    const float wide = px(208), high = px(column ? 31 : 42), gap = px(column ? 5 : 8);
+    float y = box.lo.y + px(!host ? 38 : column ? 8 : 13);
+    if (host) {
+      const float edge = column ? right : right - wide - gap, key = column ? wide : px(170);
+      if (primary(
+              "Play on",
+              ImVec2(edge - key, y),
+              ImVec2(edge, y + (column ? high : 2 * high + gap)),
+              true,
+              Icon::kNext))
+        out.list.push_back(PlayOn{});
+      if (column)
+        y += high + gap;
+      else
+        room -= key + gap;
+      if (button(
+              "Restart mission",
+              ImVec2(right - wide, y),
+              ImVec2(right, y + high),
+              true,
+              Icon::kRotate))
+        out.list.push_back(RestartMission{});
+      y += high + gap;
+    }
     if (button("Title", ImVec2(right - wide, y), ImVec2(right, y + high), true, Icon::kExit)) {
       if (network)
         confirmLeave(ui, false);

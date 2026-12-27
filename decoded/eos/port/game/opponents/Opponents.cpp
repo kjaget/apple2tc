@@ -336,11 +336,18 @@ void setUses(eos::state::GameState &state, std::size_t player, bool research) {
 
 using ExpertMemory = eos::state::GameState::ExpertMemory;
 
+// The time limit the computers play to, 0 for none: a mission that is played on after its end has
+// none left.
+unsigned limitOf(const eos::state::GameState &state) {
+  return eos::state::playedOn(state) ? 0 : state.mission.quarter_limit;
+}
+
 // The last quarter that an Expert plans for. Without a time limit 100: measured in the balance
 // tool (2026-12-23), it builds the Dry Dock as with 40, and the Lunar Settlement in more games.
 unsigned lastQuarterFor(const eos::state::GameState &state) {
   constexpr unsigned kNoLimit = 100;
-  return state.mission.quarter_limit != 0 ? state.mission.quarter_limit : kNoLimit;
+  const unsigned limit = limitOf(state);
+  return limit != 0 ? limit : kNoLimit;
 }
 
 std::vector<expert::Habit> habitsOf(const ExpertMemory &saved) {
@@ -564,7 +571,7 @@ void playComputerLevel(
     std::size_t player,
     ComputerLevel level,
     eos::model::RandomSource &rng) {
-  const unsigned limit = state.mission.quarter_limit;
+  const unsigned limit = limitOf(state);
   const bool computer = player < state.players.size() &&
       state.players[player].type == eos::model::PlayerType::kComputer;
   if (computer && playsAsExpert(state, level)) {

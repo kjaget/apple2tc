@@ -31,6 +31,10 @@ bool Controller::restart() {
   return !restart_checkpoint_.empty() && game_.restore(restart_checkpoint_);
 }
 
+bool Controller::playOn() {
+  return game_.playOn();
+}
+
 CommandCheck Controller::runOne(const Command &command) {
   return std::visit(
       [this](const auto &value) -> CommandCheck {

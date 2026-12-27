@@ -14,6 +14,7 @@ namespace eos::app {
 struct SaveRequested {};
 struct LoadRequested {};
 struct RestartMission {};
+struct PlayOn {}; // after the end of the mission
 struct BackToTitle {};
 struct Quit {};
 
@@ -25,6 +26,7 @@ using Intent = std::variant<
     SaveRequested,
     LoadRequested,
     RestartMission,
+    PlayOn,
     BackToTitle,
     Quit>;
 
@@ -40,6 +42,7 @@ enum class IntentKind {
   kLoad, // a finished load (GameSession::load)
   kLoadRequested, // the host has yet to choose the file
   kRestart,
+  kPlayOn,
   kTitle,
   kQuit,
 };

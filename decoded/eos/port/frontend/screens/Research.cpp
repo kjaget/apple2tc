@@ -454,6 +454,12 @@ struct Scale {
   }
 };
 
+// What the player's level counts for the score, and what a letter does.
+std::string worthText(const q::ActivityInfo &a) {
+  return std::to_string(a.points) + " Tech points, " + std::to_string(a.pointsPerLetter) +
+      " per letter";
+}
+
 // The way from A 00 on: ten lamps a letter. Above it the levels that open a module, below it
 // where the other players are.
 void drawTrack(
@@ -660,6 +666,7 @@ std::vector<Port> drawTechnologies(
                  : type->count != 0 ? " x" + std::to_string(type->count)
                                     : "");
       }
+      tip += "\n" + worthText(a);
       if (next != opens.end())
         tip += "\nIt opens " + next->name + " at " +
             levelText(
@@ -734,6 +741,13 @@ void drawTechnologyHead(
       ImVec2(x + width(Face::kHead, 30, name) + px(16), box.lo.y + px(26)),
       levelLight(a.levelLetter),
       levelText(a));
+  const float worthAt = x + width(Face::kHead, 30, name) + width(Face::kFigures, 28, levelText(a)) +
+      px(32),
+              worthRoom = x + room - worthAt;
+  std::string worth = worthText(a);
+  if (width(Face::kBody, 18, worth) > worthRoom)
+    worth = std::to_string(a.points) + " Tech points";
+  fitText(draw, Face::kBody, 18, ImVec2(worthAt, box.lo.y + px(28)), dim, worth, worthRoom);
   // The sentence of the encyclopedia.
   std::string about;
   for (const auto line : q::libraryText("activity", a.index))

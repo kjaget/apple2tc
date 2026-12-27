@@ -186,6 +186,11 @@ void checkTechnologies(const Setting &setting) {
         std::to_string(a.levelProgress);
     EOS_REQUIRE(
         f.drawn(level + "##level" + std::to_string(a.index)) && f.drawn(eos::skin::upper(a.name)));
+    // What the level counts for the score; the short form where there is little room.
+    const std::string worth = std::to_string(a.points) + " Tech points";
+    EOS_REQUIRE(
+        f.drawn(worth) ||
+        f.drawn(worth + ", " + std::to_string(a.pointsPerLetter) + " per letter"));
     std::string said;
     for (const auto line : q::libraryText("activity", a.index))
       said += (said.empty() ? "" : " ") + std::string(line);

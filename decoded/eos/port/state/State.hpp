@@ -133,6 +133,13 @@ struct GameState {
   PlayMetadata play;
 };
 
+// Whether the mission has ended and is being played on (game::Game::playOn): its time limit is
+// over or, without one, somebody has reached the goal.
+[[nodiscard]] inline bool playedOn(const GameState &state) noexcept {
+  const unsigned limit = state.mission.quarter_limit;
+  return state.play.ended == 0 && (limit != 0 ? state.quarter > limit : state.play.winners != 0);
+}
+
 [[nodiscard]] StateError validate(const GameState &state) noexcept;
 [[nodiscard]] GameState game_state_from_record(std::size_t mission_index);
 

@@ -227,6 +227,12 @@ void play(const std::string &folder, std::size_t people, unsigned seed) {
   Player &guest = *table.players[1];
   guest.apply(app::Intent{app::RestartMission{}});
   EOS_REQUIRE(guest.ui.status == "Only the host can restart the mission.");
+  guest.apply(app::Intent{app::PlayOn{}});
+  EOS_REQUIRE(guest.ui.status == "Only the host can play on.");
+  if (host.play->game().phase() == eos::game::Phase::kPlayerTurn) {
+    host.apply(app::Intent{app::PlayOn{}});
+    EOS_REQUIRE(host.ui.status == "The mission has not ended.");
+  }
   guest.apply(app::Intent{app::BackToTitle{}});
   EOS_REQUIRE(guest.ui.modal == fe::Modal::ConfirmLeave && guest.play->active());
   host.apply(app::Intent{app::RestartMission{}});

@@ -35,10 +35,11 @@ foreach(src ${EOS_Q_CHECKS})
   target_link_libraries(owi-${name} PRIVATE owi-port-core)
 endforeach()
 
-# q_computer_player and q_expert_player play their games on several threads (Parallel.hpp).
+# q_computer_player, q_expert_player and others play their games on several threads (Parallel.hpp).
 find_package(Threads REQUIRED)
 target_link_libraries(owi-q_computer_player PRIVATE Threads::Threads)
 target_link_libraries(owi-q_expert_player PRIVATE Threads::Threads)
+target_link_libraries(owi-q_play_on PRIVATE Threads::Threads)
 target_link_libraries(owi-q_same_time PRIVATE Threads::Threads)
 target_link_libraries(owi-q_stand_in PRIVATE Threads::Threads)
 

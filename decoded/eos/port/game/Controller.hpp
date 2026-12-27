@@ -39,12 +39,14 @@ class Controller {
   [[nodiscard]] state::SaveResult save() const;
   [[nodiscard]] state::LoadResult load(const state::Blob &checkpoint);
   [[nodiscard]] bool restart();
+  // Game::playOn. Restart still goes back to the start of the mission.
+  [[nodiscard]] bool playOn();
 
- private:
-   [[nodiscard]] CommandCheck runOne(const Command &command);
+private:
+  [[nodiscard]] CommandCheck runOne(const Command &command);
 
-   Game game_;
-   state::Blob restart_checkpoint_;
+  Game game_;
+  state::Blob restart_checkpoint_;
 };
 
 }  // namespace eos::game

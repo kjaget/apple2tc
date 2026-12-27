@@ -563,6 +563,13 @@ bool HostSession::restart() {
   return true;
 }
 
+bool HostSession::playOn() {
+  if (phase_ != RosterPhase::kMissionOver || !controller_.playOn())
+    return false;
+  newTurns(TurnWhy::kCatchingUp); // clients of every version know it
+  return true;
+}
+
 bool HostSession::replaceStart(const state::Blob &start) {
   if (phase_ == RosterPhase::kLobby || !controller_.load(start))
     return false;

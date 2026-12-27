@@ -304,13 +304,40 @@ void takeBack() {
   EOS_REQUIRE(table->host->game().state().quarter == quarter);
   EOS_REQUIRE(hasView(*table, first) && hasView(*table, second));
 
+  // The mission ends, and the host plays on: everybody is on turn again in the same quarter.
+  EOS_REQUIRE(!table->host->playOn());
+  GameState last = table->host->game().state();
+  last.quarter = last.mission.quarter_limit != 0 ? last.mission.quarter_limit : last.quarter;
+  last.players[0].tech_points = last.players[0].mission_points = 60000;
+  EOS_REQUIRE(table->host->replaceStart(saved(last)));
+  table->pump();
+  EOS_REQUIRE(first.endQuarter() && second.endQuarter());
+  table->pump();
+  EOS_REQUIRE(table->host->roster().phase == net::RosterPhase::kMissionOver);
+  EOS_REQUIRE(first.takeTurnStart() == net::TurnWhy::kNextQuarter);
+  EOS_REQUIRE(first.game().phase() == eos::game::Phase::kMissionEnd);
+  EOS_REQUIRE(!first.apply(deposit(0, 10)).accepted);
+  const auto after = table->host->game().state().quarter;
+  EOS_REQUIRE(table->host->playOn() && !table->host->playOn());
+  table->pump();
+  EOS_REQUIRE(table->host->roster().phase == net::RosterPhase::kPlaying);
+  EOS_REQUIRE(first.takeTurnStart() == net::TurnWhy::kCatchingUp && !first.ended());
+  EOS_REQUIRE(first.game().phase() == eos::game::Phase::kPlayerTurn);
+  EOS_REQUIRE(hasView(*table, first) && hasView(*table, second));
+  EOS_REQUIRE(first.apply(deposit(0, 10)).accepted);
+  EOS_REQUIRE(first.endQuarter() && second.endQuarter());
+  table->pump();
+  EOS_REQUIRE(table->host->game().state().quarter == after + 1);
+  EOS_REQUIRE(table->host->roster().phase == net::RosterPhase::kPlaying);
+  EOS_REQUIRE(hasView(*table, first) && hasView(*table, second));
+
   // A client that leaves a game is away, and the game waits.
   second.leave();
   table->pump();
   EOS_REQUIRE(table->host->roster().seats[1].presence == net::Presence::kAway);
   EOS_REQUIRE(first.endQuarter());
   table->pump();
-  EOS_REQUIRE(table->host->game().state().quarter == quarter);
+  EOS_REQUIRE(table->host->game().state().quarter == after + 1);
 }
 
 void abuse() {

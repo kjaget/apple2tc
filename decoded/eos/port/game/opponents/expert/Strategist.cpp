@@ -237,7 +237,8 @@ Policy expertPolicy(
   constexpr unsigned kTransportationBase = 8;
   constexpr unsigned kLifeSciences = 4;
   Policy policy;
-  const bool goal = computersSeekGoal(state.play.mission);
+  // Once the mission is over there are only points left to play for.
+  const bool goal = computersSeekGoal(state.play.mission) && !state::playedOn(state);
   if (goal && state.play.mission == 3) {
     policy = parsePolicy(
         "goal=mission,grow=4,plan=1,margin=1.25,patience=0.95,hospital=1,"

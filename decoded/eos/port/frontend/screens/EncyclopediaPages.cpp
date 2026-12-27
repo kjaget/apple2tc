@@ -668,21 +668,22 @@ void activityPage(
   piece(draw, Piece::kWindow, view.lo, view.hi);
 
   y = view.hi.y + gap + px(4);
-  const float wide = (box.w() - 3 * gap) / 4;
+  const float wide = (box.w() - 4 * gap) / 5;
   const auto show = [&](int i, const char *caption, const std::string &value, ImU32 light) {
     const float x = box.lo.x + static_cast<float>(i) * (wide + gap);
     figure(draw, {ImVec2(x, y), ImVec2(x + wide, y + tall)}, caption, value, light);
   };
   show(0, "YOUR LEVEL", levelText(activity), levelLight(activity.levelLetter));
+  show(1, "TECH POINTS PER LETTER", std::to_string(activity.pointsPerLetter), c.glass);
   show(
-      1,
+      2,
       "DEMAND",
       std::to_string(activity.demand / 10) + "." + std::to_string(activity.demand % 10),
       c.glass);
   const bool up = activity.change >= 0;
   const auto moved = static_cast<std::uint64_t>(up ? activity.change : -activity.change);
   show(
-      2,
+      3,
       "SINCE LAST QUARTER",
       (activity.change == 0 ? ""
            : up             ? "+"
@@ -692,7 +693,7 @@ void activityPage(
           : up             ? c.goodGlass
                            : c.badGlass);
   show(
-      3,
+      4,
       "SPONSOR",
       activity.sponsored ? "Yours" : "None",
       activity.sponsored ? c.goodGlass : c.glassDim);

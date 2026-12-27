@@ -30,6 +30,13 @@ std::uint32_t pointsFound(
   return linked != 0 ? (points + linked - 1) / linked : 0;
 }
 
+std::uint32_t techPoints(const eos::model::Technology &technology, std::size_t player) noexcept {
+  const std::int32_t level =
+      (static_cast<std::int32_t>(technology.level_letter[player]) - 'A') * 100 +
+      technology.level_progress[player];
+  return level > 0 ? static_cast<std::uint32_t>(level) * technology.weight / 100 : 0;
+}
+
 // Step 10 ($EB64, turn.md 4.3 step 10): per player, each technology's points are 5 per
 // Enhancement and 20 per Breakthrough of its linked module types (up to the first
 // kNoLinkedModule); P = ceil(points / linked) + progress; the letter rises by P / 100
@@ -79,11 +86,7 @@ void SettlementService::technologyLevels(
         technology.level_letter[p] = static_cast<std::uint8_t>('A' + level / 100);
         technology.level_progress[p] = static_cast<std::uint8_t>(level % 100);
       }
-      const std::int32_t level =
-          (static_cast<std::int32_t>(technology.level_letter[p]) - 'A') * 100 +
-          technology.level_progress[p];
-      if (level > 0)
-        tech += static_cast<std::uint32_t>(level) * technology.weight / 100;
+      tech += techPoints(technology, p);
     }
     player.tech_points = static_cast<std::uint16_t>(std::min<std::uint32_t>(tech, 0xFFFF));
   }

@@ -18,7 +18,7 @@ QuarterEnd quarterEnd(const Game &game, std::size_t player) {
   if (player >= state.players.size())
     return end;
   const auto &record = state.players[player];
-  end.last = state.mission.quarter_limit != 0 && state.quarter >= state.mission.quarter_limit;
+  end.last = state.mission.quarter_limit != 0 && state.quarter == state.mission.quarter_limit;
 
   for (const auto &row : stationsByClass(game, player))
     end.stations += row.count;

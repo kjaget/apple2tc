@@ -112,10 +112,19 @@ Game Game::turnOf(std::size_t player, GameState state) {
   return game;
 }
 
+bool Game::playOn() {
+  if (phase_ != Phase::kMissionEnd)
+    return false;
+  state_.play.ended = 0;
+  phase_ = Phase::kPlayerTurn;
+  return true;
+}
+
 CommandCheck Game::nextQuarter(const NextQuarter &command) {
   const CommandCheck unavailable{false, "Next Quarter is not available now."};
   if (phase_ != Phase::kPlayerTurn || state_.quarter == 255)
     return unavailable;
+  const bool over = eos::state::playedOn(state_);
   Game candidate = *this;
   candidate.phase_ = Phase::kComputerTurn;
   auto &rng = candidate.state_.random;
@@ -152,11 +161,13 @@ CommandCheck Game::nextQuarter(const NextQuarter &command) {
   auto winner = scoring.find_winner(scores, goal);
   if (best == 0)
     winner.bits = 0;
-  candidate.state_.play.winners = winner.bits;
+  // Played on, a mission without a time limit is known by its winners (state::playedOn).
+  if (!over || winner.has_winner())
+    candidate.state_.play.winners = winner.bits;
   candidate.state_.score = static_cast<std::int32_t>(best);
   const auto result =
       scoring.mission_end(static_cast<std::uint8_t>(candidate.state_.quarter - 1), goal, winner);
-  candidate.state_.play.ended = result != scoring::MissionEnd::kContinue;
+  candidate.state_.play.ended = !over && result != scoring::MissionEnd::kContinue;
   candidate.phase_ = candidate.state_.play.ended ? Phase::kMissionEnd : Phase::kPlayerTurn;
   if (eos::state::validate(candidate.state_) != eos::state::StateError::kNone)
     return unavailable;

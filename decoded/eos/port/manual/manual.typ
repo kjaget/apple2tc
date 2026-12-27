@@ -393,8 +393,10 @@ Levels are written as a letter and a number. You start at A 00. After A 99 comes
 alphabet to Z 99. From D onward each letter is a tenth harder than the one before.
 
 Levels do two things. They open new modules: the Energy Platform needs Energy A 30, and the parts of a
-Space Colony need Construction D 00. They also count for your score, at 2 *technology points* for each full letter
-in each field.
+Space Colony need Construction D 00. They also count for your score: every full letter brings *technology
+points*. How many depends on the mission. It is 20 in Research and Shuttle!, 5 in Dry Dock, Mars Rescue and Lunar Base,
+and 2 in Space Colony. In Search Life it depends on the field, from 2 for Energy to 25 for Biology. The Encyclopedia has
+the number for each field, and the Research page shows what your level is worth.
 
 == Sponsors
 
@@ -729,7 +731,8 @@ Built from cargo. Any of them can be built at other places too; the ones here ar
 
 All missions begin in Spring 1996. Your score is your *technology points* plus your *mission points*. A mission with a
 goal ends at once when somebody reaches the goal's mission points. The others go to the highest score
-when time is up. The hints are there to get you started.
+when time is up. If you would rather not leave your stations behind, press Play on below the result, and the game goes on
+for as long as you like. The hints are there to get you started.
 
 #let mission(n, name, facts, body, tip) = block(breakable: false, above: 1.5em, below: 1.5em,
   grid(columns: (1.05in, 1fr), column-gutter: 16pt, align: (center + top, left),

@@ -29,6 +29,13 @@ void enterGameplay(UiState &ui, const game::Game &game, Modal modal) {
   resetMoneyEntries(ui);
 }
 
+// The turn after the end of the mission. The result was shown in place of the news.
+void enterPlayedOn(UiState &ui) {
+  ui.tab = Tab::Stations;
+  ui.modal = Modal::News;
+  ui.newsItem = 0;
+}
+
 // The station record `index` of `before` in `after`, found by its id.
 std::optional<std::size_t>
 sameStation(const game::Game &before, const game::Game &after, std::size_t index) {
@@ -213,6 +220,10 @@ void afterTurnStart(
     ui.newsItem = 0;
     if (ended)
       ui.tab = Tab::Standings;
+  } else if (
+      !fresh && before.phase() == game::Phase::kMissionEnd &&
+      after.phase() == game::Phase::kPlayerTurn) {
+    enterPlayedOn(ui);
   }
 }
 
@@ -347,6 +358,9 @@ void afterOutcome(UiState &ui, const app::Outcome &outcome, const game::Game &ga
     break;
   case IntentKind::kRestart:
     enterGameplay(ui, game, Modal::Briefing);
+    break;
+  case IntentKind::kPlayOn:
+    enterPlayedOn(ui);
     break;
   case IntentKind::kNextQuarter:
     // 69 02 after Next Quarter (kb/notes/news.md 4.1): the news from item 1. A finished

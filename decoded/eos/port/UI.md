@@ -310,4 +310,4 @@ Title: a button "Network Game" under "Load Game". The Network screen has "Your n
 - **Top bar in a game:** the player's name instead of the selector, "Players", "End Quarter" for "Next Quarter", "Save Game" for the host only, and "Time left m:ss" when a timer runs.
 - **Players window** (opens after End Quarter): one line per person, "playing", "has ended", "away", "ended by the host" or "a computer stands in". "Take back" for oneself. The host has "End with moves so far", "Computer plays", "Wait for them" and "Release seat" per seat. "Close".
 - A command after End Quarter is refused with "You have ended the quarter. Take it back to change something."
-- **Leaving:** "Title" and closing the window ask "Leave the network game?". For the host the question adds "This ends the game for everybody. It is saved." Standings' "Restart mission" is the host's only.
+- **Leaving:** "Title" and closing the window ask "Leave the network game?". For the host the question adds "This ends the game for everybody. It is saved." Standings' "Restart mission" and "Play on" are the host's only.

@@ -758,6 +758,11 @@ void NetPlay::apply(UiState &ui, const app::Intents &intents) {
         ui.status = "Only the host can restart the mission.";
       else if (!host_->restart())
         ui.status = "The mission could not be restarted.";
+    } else if (std::holds_alternative<app::PlayOn>(intent)) {
+      if (!host_)
+        ui.status = "Only the host can play on.";
+      else if (!host_->playOn())
+        ui.status = "The mission has not ended.";
     } else if (std::holds_alternative<app::BackToTitle>(intent)) {
       confirmLeave(ui, false);
     } else if (std::holds_alternative<app::Quit>(intent)) {

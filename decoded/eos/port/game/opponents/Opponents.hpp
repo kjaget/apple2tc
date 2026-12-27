@@ -55,7 +55,8 @@ enum class ComputerLevel : std::uint8_t {
 void startExperts(eos::state::GameState &state, eos::model::RandomSource &rng);
 
 // The turn at a level. Novice and any player that is not of type computer are playComputerTurn, and
-// so are Average and Skilled without a time limit (mission.quarter_limit 0). With L the limit,
+// so are Average and Skilled without a time limit (mission.quarter_limit 0, and any mission that is
+// played on after its end, where Expert plays for points). With L the limit,
 // Skilled borrows the whole loan room first while quarter + 2 < L. Average and Skilled then take
 // the Novice turn with the same draws, set every module of types 9-26 on their stations to
 // research in the last L * 35 / 100 quarters and to commerce before, and set every research
