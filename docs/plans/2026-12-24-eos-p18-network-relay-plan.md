@@ -27,15 +27,20 @@ game, the code and the relay key.** Putting the relay on a public machine is the
 | T4 | The relay in the program: settings, lobby, joining | sonnet | T2 | 3 |
 | T5 | Everything together: load, bad peers, restarts | sonnet | T3, T4 | 4 |
 | T5b | (split from T5 after wave 3) Windows, and games between Windows and WSL through a relay | sonnet | T5 | 4, after T5, alone on the machine |
-| T6 | Close: README, PLAYTEST, exit counts | haiku | T5b | 5 |
+| T5c | (added after the review of 2026-12-27) A full relay lets players in during a flood | sonnet | T5b | 5 |
+| T5d | (added after the review of 2026-12-27) The relay is called `owi-relay` | haiku | T5c | 6, after T5c |
+| T6 | Close: README, PLAYTEST, exit counts | haiku | T5d | 7 |
 
 Why these models. T1 and T2 are small but must be right with strangers on the line, and T5 judges what a failure means: sonnet. T3 joins finished parts by a fixed
-command line, T0 and T6 run fixed commands: haiku. No opus: nothing here is open.
+command line, T0, T5d and T6 run fixed commands: haiku. No opus: nothing here is open.
 
 For the coordinator: scripts, memory rules, suite and balance gate as in section 1 of the P17 plan, with `$WORK` = `/home/ubuntu/eos/p18-work`. At most 3 subagents; a
 Visual Studio build never beside another build. T0 compared section 3 with the code at b2799bf (2026-12-27) and corrected it: the targets are `owi-*` now; 3.6, the IPv6 rule in 3.3, rule 12 and the steps marked "added by T0" are new. Shared in
 wave 2: `$PORT/CMakeLists.txt`. Into the facts of T6 go the items of section 7 and
-the criteria of section 5 with their numbers. After wave 5 the user puts the relay on a machine (section 7).
+the criteria of section 5 with their numbers. After T6 the user puts the relay on a machine (section 7).
+
+The name: the relay was called `eos-relay` until T5d. The user decided on 2026-12-27 that it is `owi-relay`, like the game's program; it was installed nowhere, so the old name has no alias. T3, T5, T5b and T5c
+were written and done under the old name.
 
 ## 2. Rules (given to every subagent)
 
@@ -73,13 +78,12 @@ the criteria of section 5 with their numbers. After wave 5 the user puts the rel
 | --- | --- | --- |
 | `net/wire/RelayMessages.{hpp,cpp}` | `owi-net-wire` | the messages of 3.2 |
 | `net/RelayLink.{hpp,cpp}` | `owi-net` | `RelayHostLink`, `RelayGuestLink`: a `Link` each, made from an inner `Link` |
-| `relay/RelayCore.{hpp,cpp}` | `eos-relay-core` (links `owi-net-wire` only) | games, limits; works on `Link`s, time passed in |
-| `relay/Main.cpp` | `eos-relay` (links `eos-relay-core`, `owi-net-socket`) | command line, key file, log, signals |
-| `relay/README.md`, `relay/eos-relay.service` | - | how to run it |
+| `relay/RelayCore.{hpp,cpp}` | `owi-relay-core` (links `owi-net-wire` only) | games, limits; works on `Link`s, time passed in |
+| `relay/Main.cpp` | `owi-relay` (links `owi-relay-core`, `owi-net-socket`) | command line, key file, log, signals |
+| `relay/README.md`, `relay/owi-relay.service` | - | how to run it |
 | `checks/n_relay*.cpp` | `owi-n_relay*` (made by the glob in `checks/CMakeLists.txt`) | in the group `net` |
 
-The game's own program and targets are called `owi` and `owi-*` since 0ee74fe; the relay keeps the name decided here.
-`eos-relay` builds with `-DEOS_BUILD_APP=OFF` and needs neither SDL nor OpenGL, on Linux and Windows.
+`owi-relay` builds with `-DEOS_BUILD_APP=OFF` and needs neither SDL nor OpenGL, on Linux and Windows.
 
 ### 3.2 Relay messages
 
@@ -109,7 +113,7 @@ again later." (changed after wave 2: a wrong key is refused for 10 minutes, not 
 | first message within | 5 s |
 | open games | 50 (`--max-games`) |
 | guests in a game | 8 connections |
-| connections in all / from one address | 500 / 16; an IPv6 address counts by its first 64 bits, here and in the two lines below |
+| connections in all / from one address | 500 / 16; an IPv6 address counts by its first 64 bits, here and in the two lines below. When all 500 are taken, a new one takes the place of the oldest that has not yet sent its first message (T5c) |
 | wrong codes from one address | 20 in 60 s, then refused for 60 s |
 | wrong keys from one address | 5 in 60 s, then refused for 10 minutes |
 | from a guest | 50 frames and 16 KB a second, saved up at most 200 frames and 64 KB |
@@ -120,15 +124,15 @@ again later." (changed after wave 2: a wrong key is refused for 10 minutes, not 
 
 Who breaks a limit is closed; the rest of the game goes on. When the host's connection ends, its guests are closed. The relay stores nothing but its log.
 
-### 3.4 The program `eos-relay`
+### 3.4 The program `owi-relay`
 
-`eos-relay --keys FILE [--port 24643] [--bind ADDRESS] [--max-games 50]` (port 0: a free one; the log's start line names the port), and `--new-key`, which prints a key of 32 characters of the code's alphabet and ends. The key file has one key a
+`owi-relay --keys FILE [--port 24643] [--bind ADDRESS] [--max-games 50]` (port 0: a free one; the log's start line names the port), and `--new-key`, which prints a key of 32 characters of the code's alphabet and ends. The key file has one key a
 line, 16 to 64 characters; `#` starts a comment; an empty or missing file, or one that others can read (Linux: mode bits 077), is an error at the start. `SIGHUP` reads it again; running games go
 on. `SIGTERM` and `SIGINT` close all with a text and end with status 0. The log goes to the standard output, a line per event with the UTC time: start, game opened and closed (number, address,
 number of the key's line, duration, bytes), guest in and out, refusals with their reason, and once an hour the counts. At most 20 lines a second from refusals. Never a key, a code or a
 player's name.
 
-`eos-relay.service`: systemd, `User=eos-relay` (a system user without a login), the keys in `/etc/eos-relay/keys`, owned by it with mode 0600,
+`owi-relay.service`: systemd, `User=owi-relay` (a system user without a login), the keys in `/etc/owi-relay/keys`, owned by it with mode 0600,
 `ExecReload=/bin/kill -HUP $MAINPID`, `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `RestrictAddressFamilies=AF_INET
 AF_INET6`, `MemoryMax=256M`, `Restart=on-failure`. Not `LoadCredential`: it copies the file at the start, so a reload would not see a changed key.
 
@@ -258,6 +262,50 @@ version wins at the merge.
 
 **Checks:** as above. **Commit:** `windows/build.sh`, repairs: `eos port: the relay on Windows (P18 T5b)`.
 
+### T5c (sonnet): a full relay lets players in
+
+(Added after the review of 2026-12-27; the user chose this.)
+
+**Reads:** sections 3.2, 3.3, 3.6; `$PORT/relay/RelayCore.{hpp,cpp}`; `$PORT/checks/n_relay.cpp`; `$PORT/checks/net_load.cpp`; `$PORT/net/socket/TcpLink.{hpp,cpp}` (read it, do not change it).
+
+T5 found: strangers from about 19 addresses can hold all 500 connections, and then everybody else reads "The relay is full.", also hosts, guests and players who come back.
+
+1. `RelayCore::opened`: when `limits_.connections` are taken, close the oldest connection whose role is still `kNew` and take the new one, instead of refusing the new one. Oldest: the smallest `opened`, then the smallest
+   id. The closed one gets the text "The relay is full." (`refuse`). The limit for each address comes first and stays as it is: a connection over it is refused, and nobody is closed for it. A connection
+   that belongs to a game is never closed for this; when every connection belongs to a game, the new one is refused with the same text. No new message, text, limit or option. Correct the comments that say otherwise
+   (`RelayCore.hpp`, `Main.cpp`, the service file) and the line about 500 connections in `relay/README.md`, section 9.
+2. `n_relay`, with small limits where that is clearer:
+   a) 500 silent connections: the 501st stays, the first one reads the text and is closed, 500 are left. This replaces the old case in which the 501st was refused; no other assertion changes.
+   b) The relay is full of silent strangers: a new host opens a game, a guest joins it, the guest's connection ends and it joins again, the host's connection ends and it opens a game with the same code again. The strangers fill up every free place before each step.
+   c) Every connection belongs to a game: the new one reads the text, nobody is closed, a frame still goes both ways in each game. With one stranger among them, younger than all others, it is the stranger who goes.
+   d) A connection over the limit of its address is refused in a full relay, and nobody is closed for it.
+   e) The order: strangers of different age go oldest first; one that hosts or joins meanwhile is left out.
+3. `owi-net-load`: `--newcomers N`: N players, each from an address of its own, who again and again open a game with the key, let a guest join it, end the guest's connection and join again, end the host's connection
+   and open the game again with the same code. For each of the four steps: how often, how often at the first try, the texts of refusals, the longest time until in. `--hold N`: N new connections a second that say
+   nothing and leave their end open for 12 s, also after the relay has closed its own.
+4. Measure with a release build, 60 s each, nothing else running, `--max-games 60`: 50 games with `--wrong-codes 100 --silent 600 --largest --newcomers 4` against the relay of T5 (the facts name the program) and against the new one. The
+   share of "The relay is full." among the answered wrong codes (T5: 91 %), the four steps, the frames of the 50 games (none lost), processor time, memory, open files. Then `--hold 40` and `--hold 200` with
+   `--newcomers 4` and no games, against both. `TcpListener` keeps a closed connection up to 10 s while the other side leaves it open, and takes at most twice its connections in all: `--hold 200` probably shuts the newcomers out
+   again. Do not repair that: report the numbers, and what the smallest repair would be.
+
+**Checks:** `net` in Debug and with the sanitizers; `relay_program.sh` is part of it. **Commit:** `relay/`, `checks/n_relay.cpp`, `checks/net_load.cpp`: `eos port: a full relay lets players in (P18 T5c)`.
+
+### T5d (haiku): the relay's name
+
+(Added after the review of 2026-12-27; the user chose this.)
+
+**Reads:** sections 3.1, 3.4.
+
+1. `git mv relay/eos-relay.service relay/owi-relay.service`; then `eos-relay` becomes `owi-relay` in every file under `$PORT` (`git grep -l eos-relay -- $PORT`): the program, the target `owi-relay-core`, the service, its user and group,
+   `/etc/owi-relay/keys`, `/usr/local/bin/owi-relay`, the usage and log texts, the checks, `windows/build.sh`, the manual, `README.md`. The service's `Description=` becomes "owi-relay, the relay of network play". No alias for the
+   old name. Nothing else that begins with `eos` changes (`eos::`, `EOS_`, `*.eos`, the folder `decoded/eos`, the clone's folder `eos` in the manual).
+2. Wrap again what the new name pushes over the width of its file (both names have nine letters, so probably nothing). Read the changed lines of `relay/README.md` once: every command must still fit the service file.
+3. `NAMES.md`, the table "The game itself": a line under "Program": "Relay program, its service, user and folder | `owi-relay` | `relay/`, `CMakeLists.txt`, `windows/build.sh`".
+4. In `README.md` change only the line with the name; `PLAYTEST.md`, `UI.md` and `manual/` have no such line and stay as they are.
+
+**Checks:** a new build folder, so that nothing old is left in it: configure, then `owi-relay`, `owi-relay-core`, `owi-net-bot`, `owi-net-load`, `owi-n_relay`, `owi-n_relay_link`, `owi-n_play` build; `net`; `systemd-analyze verify` of the service
+file, whose only complaint may be the missing program; `git grep -i 'eos[-_ ]relay' -- $PORT` finds nothing. **Commit:** the changed files: `eos port: the relay is called owi-relay (P18 T5d)`.
+
 ### T6 (haiku): close
 
 **Reads:** `$PORT/README.md`; `$PORT/relay/README.md`; `$PORT/PLAYTEST.md` (the network items); the reports in the facts.
@@ -275,8 +323,9 @@ version wins at the merge.
 * 9 of 9 checks on Linux and Windows; `net` also with the sanitizers; `n_relay` 100000 changed frames without a fault.
 * A game over the relay ends equal to the same game offline; mixed direct and relay guests too.
 * 50 games at ten times the real traffic under 256 MB, no frame lost, while the attacks of T5 run.
+* (Added with T5c.) During a flood from strangers a new host, a new guest and a returning player get in.
 * Neither a key nor a code in the log (searched by the check).
-* `eos-relay` builds without SDL and OpenGL; every line of 3.3 has a case in `n_relay`.
+* `owi-relay` builds without SDL and OpenGL; every line of 3.3 has a case in `n_relay`.
 
 ## 6. Not in this phase
 
@@ -291,20 +340,24 @@ version wins at the merge.
 1. Follow `relay/README.md` on a public machine; the log says that it started.
 2. Host with the relay's name and key; a friend elsewhere joins with the code and no key. Play four quarters.
 3. One guest in the LAN and one through the relay in the same game. 4. A wrong key and a wrong code: clear texts.
-5. `systemctl restart eos-relay` in the middle of a quarter: both sides come back by themselves and no move is lost.
+5. `systemctl restart owi-relay` in the middle of a quarter: both sides come back by themselves and no move is lost.
 6. A guest pulls the network cable for a minute. 7. The host quits; the next day the saved game is hosted again over the relay with a new code.
-8. Take a key out of the file, `systemctl reload eos-relay`: hosting with it is refused.
+8. Take a key out of the file, `systemctl reload owi-relay`: hosting with it is refused.
 
 ## Run state (coordinator)
 
-Updated 2026-12-27, after wave 4 (T5, T5b).
+Updated 2026-12-27, after the user's answers to Q1 (rename) and Q2 (the full relay).
 
 Waves: wave 1: T0 at b2799bf: suite Success!, 9 of 9 port checks, gate checksums in `$WORK/t0-gate.txt` (verify PASS, 99 games). Wave 2: T1, T2 merged at d4c80b3: suite Success!, 9 of 9, gate equal to T0's.
 Wave 3: T3, T4 merged at 6447e21, the relay's manual corrected at 6ce0b30: suite Success!, 9 of 9, gate equal to T0's.
 Wave 4: T5 merged at 6e4181e, T5b at 7c022d6 with a repair of `windows/build.sh` at 1cf987a: suite Success!, 9 of 9, gate equal to T0's after each (the last at 1cf987a); 9 of 9 on Windows (before the repair at 1cf987a).
-Next: T6 (haiku), the last task. It waits only until the changes of `PLAYTEST.md` in the main tree are committed (they come with `pt-all`, see below). Then: `ram.sh`; `git grep -c 'Results of 2026-12-27' HEAD -- decoded/eos/port/PLAYTEST.md`
-must find the section; compare the numbers in `$WORK/facts/t6.extra.md` (pages, programs, next free PLAYTEST number 70) with the merged tip; `launch.sh 6`; check; `merge.sh 6`; `wave.sh wave5 gate`; read the criteria of section 5
-against its report; close the phase. If Q1 is answered with b, do the renaming before T6 (and in its facts).
+Answers of the user (2026-12-27): "yes, rename to owi-relay and add the full relay fix": T5c and T5d, folded into the sections above.
+**The branch `p18-next`** (worktree `/home/ubuntu/eos/p18-wt/next`, from 34e6f91) holds this plan and the merged results until `pt-all` (9bb7654) is merged into `eos_port` or the user says no. Until then nothing is committed on
+`eos_port` and nothing changes in the main tree: `pt-all` is to be merged as a fast-forward of what was tested. `launch.sh`, `merge.sh` and `runstate.py` take `TREE=/home/ubuntu/eos/p18-wt/next`; `wave.sh` takes the branch as its third argument.
+
+Next: T5c (running), then T5d. Then, once the main session says that `pt-all` is merged (or refused): rebase `p18-next` onto `eos_port`, fast-forward `eos_port` to it, `wave.sh wave7 gate` on that tip, the Windows build from it with the 9 Windows
+checks (it replaces the `owi.exe` of the user's next playtest; if that program runs, do not stop it, tell the user), then T6: `git grep -c 'Results of 2026-12-27' HEAD -- decoded/eos/port/PLAYTEST.md` must find the section; compare the
+numbers in `$WORK/facts/t6.extra.md` (pages, programs, next free PLAYTEST number 70) with the merged tip; `launch.sh 6`; check; `merge.sh 6`; `wave.sh wave8 gate`; read the criteria of section 5 against its report; close the phase.
 
 What T0 changed in this plan: names (`owi-*`), 3.6 (what the links need so that the limits of 3.3 can be kept), the IPv6 rule in 3.3, rule 12, step 0 of T1, step 3 of T6. b1f66f6 (join a running game, other versions)
 needs nothing more: the relay passes the game's frames unread. After wave 2: the relay box stands on the Network screen, guests of a relay try again every 10 s, one text of 3.2, step 0 of T3. After wave 3: T5b split from T5,
@@ -332,24 +385,10 @@ Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 3
 | T4 | merged | 6447e21 | `n_play` "relay": one direct and one relay guest, 4 quarters against a real `RelayCore`, the relay ended and started in quarter 2, a wrong code and key, coming back by token and by name. Pictures in `$WORK/t4/`. No check reaches "This code is in use." in `NetPlay`, or Rejoin after 2 minutes through a relay |
 | T5 | merged | 6e4181e | 50 games for 300 s at ten times the traffic (a 3 s quarter instead of 30 s; 80 KB to each guest) beside 100 wrong-code connections, 600 silent ones and a host of largest frames: 1388178 frames, none lost; relay 9.1 % of a core, 26 MB peak, 538 open files; idle 0.2 %, 3 MB. Relay killed at three points of a game of bots: no move refused, no copy differs. `LimitNOFILE=4096` in the service. `owi-net-bot --relay --key`, `owi-net-load` |
 | T5b | merged | 7c022d6, 1cf987a | 9 of 9 on Windows, one known warning; bots of WSL and Windows, 8 quarters through a relay in WSL, hosted on either side: all checksums equal, no copy differs; `eos-relay.exe` with a Windows host and guest, 2 quarters. `owi.exe` compiled, not started. Not tried: Ctrl+C of `eos-relay.exe`, `windows/build.sh` after 1cf987a (its copy step alone was tried) |
+| T5c | running | - | base for the comparison: `$WORK/t5/build-rel/eos-relay`, `$WORK/t5/measure.sh` |
+| T5d | not started | - | |
 | T6 | waits for `PLAYTEST.md` | - | facts written: `$WORK/facts/t6.extra.md` |
 
 Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p18-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`), `merge.sh <n>...`,
 `wave.sh <name> [gate] [branch]` (build, then port checks, suite and gate side by side in `/home/ubuntu/eos/p18-wt/suite`; 5 minutes, ends with WAVEDONE in `$WORK/<name>-wave.txt`), `scope.sh <GB> <name> <command>` (own scope, says time and peak), `gate.sh`, `run.sh`, `ram.sh`, `runstate.py <file>`
 (replaces this section; its last text is `$WORK/rs.md`).
-
-### Q1 (does not block): the relay's name
-What happened: since 0ee74fe the game's program and targets are `owi`; this plan, written before, calls the relay `eos-relay`: the program, the systemd service, the system user, `/etc/eos-relay/keys`, the target `eos-relay-core`.
-Evidence: `decoded/eos/port/relay/`, `decoded/eos/port/NAMES.md` ("Program | `owi`").
-Options: a) keep `eos-relay`; b) `owi-relay` everywhere, a search and replace over `relay/`, the CMake files, `checks/relay_program.sh` and the documents, with one run of the checks; best before T6 and before the user installs it.
-Recommendation: b, because the person who installs it sees the name in the service, the folder and the log.
-Answer:
-
-### Q2 (does not block): strangers can fill the relay
-What happened: T5's load test ran 50 games beside 600 silent connections and a flood of wrong codes from 80 addresses. The running games lost nothing, but of 62218 answered attempts 56932 (91 %) read "The relay is full.": the strangers held the
-rest of the 500 connections of 3.3 (each up to 5 s without a first message, 16 for each address). While such a flood lasts, new hosts and guests, and players who come back after a lost connection, are likely refused too.
-Evidence: `$WORK/t5/measure.log` ("full, 300 s"), section 3.3, `decoded/eos/port/relay/RelayCore.cpp`. It takes about 19 addresses beside 50 full games; one or two addresses cannot do it.
-Options: a) leave it: the relay is for friends, and a flood is unlikely; b) when all 500 are taken, the relay closes the oldest connection that has not yet said who it is, instead of refusing the new one: a player's first message
-follows at once, so players get in during a flood; a small change in `RelayCore` with a case in `n_relay`, no change for players or messages; c) keep places aside for hosts: more limits to explain, and guests still wait.
-Recommendation: b, as a small task after T6 or later; it changes nothing the user tests.
-Answer:
