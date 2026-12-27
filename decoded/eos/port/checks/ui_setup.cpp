@@ -81,7 +81,7 @@ void newGame(UiFixture &f) {
 
 void checkTitle(const Setting &setting) {
   UiFixture f(setting);
-  EOS_REQUIRE(f.drawn(eos::skin::kName.text));
+  EOS_REQUIRE(f.drawn(eos::skin::kName.text) && f.drawn(eos::skin::kName.tag));
   // The keys share one width and one edge, stand one below the other and are all on the screen.
   Rect before{};
   for (const char *label : {"New Game", "Load Game", "Network Game", "Options", "Quit"}) {

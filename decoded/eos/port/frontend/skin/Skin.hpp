@@ -112,6 +112,7 @@ struct Name {
   float wide, high; // of the title, in units of the letters
   float unit; // px
   float mark; // how wide the mark of the bar is, which is 132 high
+  const char *tag; // the line under the title
 };
 inline constexpr Name kName =
 #include "data/name.inc"

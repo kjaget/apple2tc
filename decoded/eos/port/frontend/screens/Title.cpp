@@ -26,6 +26,15 @@ void drawTitle(UiState &ui, Intents &out) {
       nameHi(nameLo.x + kName.wide * unit, top + kName.high * unit);
   picture(draw, textures().name, nameLo, nameHi);
   imgui::record(kName.text, nameLo, nameHi, false);
+  text(
+      draw,
+      Face::kHead,
+      34,
+      ImVec2(left + px(10), nameHi.y + px(22)),
+      IM_COL32(250, 236, 200, 255),
+      kName.tag,
+      0,
+      1.5f);
 
   struct Entry {
     const char *label;
@@ -39,7 +48,7 @@ void drawTitle(UiState &ui, Intents &out) {
       {"Quit", Icon::kExit}};
   constexpr auto kCount = static_cast<float>(std::size(kEntries));
   const float keys = px(60), gap = px(10), wide = px(310);
-  const ImVec2 lo(left + px(10), nameHi.y + px(58));
+  const ImVec2 lo(left + px(10), nameHi.y + px(78));
   if (look() != Look::kMissionControl) // whose keys stand on the picture
     panel(
         draw,

@@ -7,7 +7,7 @@ namespace eos::frontend::host {
 namespace {
 
 const SDL_DialogFileFilter kFilters[] = {
-    {"Earth Orbit Stations saved game (*.eos)", "eos"},
+    {"Saved game (*.eos)", "eos"},
 };
 
 void onSave(void *userdata, const char *const *filelist, int) {

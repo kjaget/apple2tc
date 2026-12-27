@@ -10,7 +10,7 @@ namespace {
 const char *loadErrorText(state::StateError error) {
   switch (error) {
   case state::StateError::kInvalidMagic:
-    return "Not an Earth Orbit Stations saved game.";
+    return "That is not a saved game of this program.";
   case state::StateError::kIncompatibleMajorVersion:
     return "This saved game has a different version.";
   case state::StateError::kTruncated:

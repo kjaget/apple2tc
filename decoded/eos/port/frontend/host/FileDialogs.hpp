@@ -14,7 +14,7 @@ struct SDL_Window;
 // file I/O.
 namespace eos::frontend::host {
 
-// "Earth Orbit Stations saved game (*.eos)" files end in ".eos".
+// "Saved game (*.eos)" files end in ".eos".
 [[nodiscard]] std::string withEosSuffix(const std::string &path);
 
 struct ChosenFile {
