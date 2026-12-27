@@ -1,7 +1,7 @@
 #!/bin/bash
 # Checks the program eos-relay (relay/Main.cpp) as a whole, on 127.0.0.1 with a free port:
 # the key file's errors, --new-key, a host and a guest, SIGHUP, SIGTERM, and that the log holds
-# neither a key nor a code. Called by the net group of run-checks.sh.
+# neither a key nor a code; and the open files the service file allows. Called by the net group of run-checks.sh.
 # Usage: relay_program.sh BUILD   (BUILD holds eos-relay, or the build tree that does)
 # Every process it starts is ended by its id, also when the check fails.
 
@@ -195,5 +195,12 @@ grep -q "game 1 opened: address 127.0.0.1, key line 1" "$work/relay.log" \
   || fail "the log must name the game, its address and the key's line"
 grep -q "refused, address 127.0.0.1: Wrong relay key." "$work/relay.log" \
   || fail "the log must give the refusal and its reason"
+
+# 7. The service gives the relay the files it may hold: its connections, 16 more that are told it
+# is full, as many again that are still being closed, and a few of its own.
+service=$(dirname "$0")/../relay/eos-relay.service
+files=$(sed -n 's/^LimitNOFILE=\([0-9]*\)$/\1/p' "$service")
+[ -n "$files" ] && [ "$files" -ge $((2 * (500 + 16) + 16)) ] \
+  || fail "the service must allow the open files of 500 connections"
 
 echo "relay_program: key file errors, --new-key, host and guest, SIGHUP, SIGTERM, log: ok"

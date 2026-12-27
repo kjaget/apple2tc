@@ -170,16 +170,20 @@ void checkNetworkPage(const Setting &setting) {
 void checkRelay(const Setting &setting) {
   constexpr const char *kPlain =
       "Messages, code and key are not encrypted. The relay can read them.";
+  constexpr const char *kKept = "The key is kept in a file as plain text.";
+  constexpr const char *kOld = "Messages and codes are not encrypted.";
   NetFixture f(setting);
   fe::openNetwork(f.ui);
   f.ui.netRequests.clear();
   f.ui.net.name = "Ann";
   EOS_REQUIRE(f.shown("Also through a relay") && f.shown("Address##way") && f.shown("Relay##way"));
   EOS_REQUIRE(f.absent("Relay##host") && f.absent("Relay key##host") && f.absent("Relay##join"));
-  EOS_REQUIRE(f.absent(kPlain));
+  EOS_REQUIRE(f.absent(kPlain) && f.absent(kKept) && f.shown(kOld));
 
   // Hosting: the box, the relay's name and the key.
   EOS_REQUIRE(f.press("Also through a relay") && f.ui.net.viaRelay);
+  // The box's own words say what is not encrypted, so the old line goes.
+  EOS_REQUIRE(f.shown(kPlain) && f.shown(kKept) && f.absent(kOld));
   f.fill("Relay##host", "relay.example.org:100 ");
   EOS_REQUIRE(f.ui.net.relay == "relay.example.org:100");
   f.fill("Relay key##host", "ABCD EFGH JKLM NPQR STUV");
@@ -204,6 +208,7 @@ void checkRelay(const Setting &setting) {
 
   EOS_REQUIRE(f.press("Also through a relay") && !f.ui.net.viaRelay);
   EOS_REQUIRE(f.absent("Relay##host") && f.absent("Relay key##host"));
+  EOS_REQUIRE(f.absent(kKept) && f.shown(kOld));
 
   // The lobby shows what the host layer says of the relay, and never the key.
   for (const char *state : {"connecting", "open", "Wrong relay key."}) {

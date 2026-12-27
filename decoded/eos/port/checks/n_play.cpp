@@ -690,6 +690,30 @@ void relayed(const std::string &folder, unsigned seed) {
   EOS_REQUIRE(elsewhere.ui.net.message == "The host has ended the game.");
   table.until([&] { return relay.core->games() == 0; });
 
+  // The next day: the saved game is hosted again, by a new program with a new code. Behind a
+  // relay a guest keeps no token for a new code, so it has its seat by its name.
+  {
+    Player &again = add(options(folders[0], 0));
+    EOS_REQUIRE(again.ui.net.viaRelay && again.ui.net.relay == relay.name());
+    again.ui.screen = fe::Screen::Network;
+    EOS_REQUIRE(
+        again.play->openFile(again.ui, bytesOf(autosaveIn(folders[0]))) == NetPlay::Opened::kLobby);
+    table.until([&] {
+      return again.ui.net.phase == fe::NetPhase::Lobby && !again.ui.net.reach.empty() &&
+          again.ui.net.reach.back() == line + "open";
+    });
+    EOS_REQUIRE(again.ui.net.saved && again.ui.net.code != code);
+    Player &back = add(options(folders[2], again.play->lanPort()));
+    join(back, inTheGame.c_str(), relay.name(), again.ui.net.code, true);
+    table.until([&] { return back.ui.screen == fe::Screen::Lobby; });
+    EOS_REQUIRE(back.ui.net.seat == 2);
+    again.ui.netRequests.push_back(fe::StartGame{});
+    table.until([&] { return inGame(again) && inGame(back); });
+    EOS_REQUIRE(saved(back.play->game().state()) == mine);
+    fe::leaveNetworkGame(again.ui);
+    table.until([&] { return !back.play->active() && relay.core->games() == 0; });
+  }
+
   // A wrong key is told in the lobby, and the game is open without the relay.
   host.ui.screen = fe::Screen::Network;
   host.ui.net.relayKey = "ZZZZZZZZZZZZZZZZZZZZ";

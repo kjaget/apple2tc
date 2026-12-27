@@ -88,3 +88,7 @@ target_link_libraries(owi-n_play PRIVATE owi-frontend eos-relay-core)
 # owi-net-bot: the other players, for a person who tests alone. Not a check.
 add_executable(owi-net-bot net_bot.cpp)
 target_link_libraries(owi-net-bot PRIVATE owi-net owi-net-socket)
+
+# owi-net-load: the relay under load, against a running eos-relay. Not a check of a group.
+add_executable(owi-net-load net_load.cpp)
+target_link_libraries(owi-net-load PRIVATE owi-net owi-net-socket)

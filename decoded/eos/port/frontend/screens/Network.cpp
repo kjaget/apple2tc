@@ -227,6 +227,7 @@ float words(
 
 constexpr const char *kRelayPlain =
     "Messages, code and key are not encrypted. The relay can read them.";
+constexpr const char *kKeyKept = "The key is kept in a file as plain text.";
 
 // A field of the relay with its caption at the left, `top` the height of its upper edge.
 void relayField(
@@ -285,7 +286,7 @@ void hostConsole(UiState &ui, const Scene &scene, bool named) {
       net.name.empty() ? "The others need a name for you." : "This is how the others see you.",
       room);
 
-  const float relayHigh = net.viaRelay ? px(48 + 46 + 46 + 50) : px(48);
+  const float relayHigh = net.viaRelay ? px(48 + 46 + 46 + 72) : px(48);
   const Box host{
       ImVec2(who.lo.x, who.hi.y + scene.gap),
       ImVec2(who.hi.x, who.hi.y + scene.gap + px(48 + 60 + 62 + 54 + 62 + 6) + relayHigh)};
@@ -322,7 +323,9 @@ void hostConsole(UiState &ui, const Scene &scene, bool named) {
     relayField(net.relay, "Relay", "Relay##host", kNetAddressMax, false, left, y, room);
     y += px(46);
     relayField(net.relayKey, "Relay key", "Relay key##host", kNetKeyMax, true, left, y, room);
-    words(draw, 17, ImVec2(left + px(2), y + px(40 + 14)), c.dim, kRelayPlain, room);
+    float under = y + px(40 + 14);
+    under += words(draw, 17, ImVec2(left + px(2), under), c.dim, kRelayPlain, room);
+    words(draw, 17, ImVec2(left + px(2), under), c.dim, kKeyKept, room);
   }
 
   // What will happen, in three steps, as far as there is room for them.
@@ -334,7 +337,7 @@ void hostConsole(UiState &ui, const Scene &scene, bool named) {
       "The host opens a lobby and gives the others its code.",
       "The others type the code, then pick the game or type its address.",
       "All play at the same time. The quarter ends when everybody has ended it."};
-  const float floor = how.hi.y - px(46);
+  const float floor = how.hi.y - (net.viaRelay ? px(8) : px(46));
   for (int i = 0; i < 3; ++i) {
     const float high = static_cast<float>(wrapped(
                            nullptr, Face::kBody, 19, ImVec2(), 0, kSteps[i], room - px(44), 0)) *
@@ -367,6 +370,8 @@ void hostConsole(UiState &ui, const Scene &scene, bool named) {
         px(24));
     y += std::max(high, px(30)) + px(14);
   }
+  if (net.viaRelay)
+    return; // the relay's fields say what is not encrypted
   icon(draw, Icon::kAlert, ImVec2(left + px(12), how.hi.y - px(26)), 20, c.dim);
   fitText(
       draw,

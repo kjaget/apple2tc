@@ -4,6 +4,12 @@
 //   owi-net-bot host --players N --port P --code CODE --quarters Q --seed S [--slow MS]
 //                    [--shuttles 0|1] [--experts N]
 //   owi-net-bot join ADDRESS CODE --quarters Q --seed S [--slow MS]
+//   owi-net-bot host ... --relay ADDRESS --key KEY
+//   owi-net-bot join CODE --relay ADDRESS --quarters Q --seed S [--slow MS]
+//
+// With --relay the host opens its game on that relay as well (port 24643 when the address has
+// none), and a guest joins through it. A guest that loses the relay tries again every 5 s for 2
+// minutes and says whether its copy came back as it was.
 //
 // It first prints its build: the version and the fingerprint in 16 hex digits. --shuttles sets
 // the Shuttle rule (0 by default). --experts N makes the first N computer seats Experts (0 by
@@ -25,6 +31,7 @@
 #include <thread>
 #include <vector>
 
+#include "../net/RelayLink.hpp"
 #include "../net/SeatView.hpp"
 #include "../net/socket/LanList.hpp"
 #include "../net/socket/TcpLink.hpp"
@@ -42,11 +49,16 @@ using Clock = std::chrono::steady_clock;
 constexpr char kAlphabet[] = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 constexpr unsigned kMoves = 8; // accepted, at most, in a quarter
 constexpr unsigned kAttempts = 400;
+constexpr std::uint16_t kRelayPort = 24643;
+constexpr std::uint64_t kRetryEveryMs = 5000;
+constexpr std::uint64_t kRetryForMs = 120000;
 
 struct Options {
   bool host{};
   std::string address;
   std::string code;
+  std::string relay; // empty: no relay
+  std::string key; // the host's relay key
   std::size_t players{2};
   std::uint16_t port{net::kTcpPort};
   unsigned quarters{4};
@@ -62,6 +74,8 @@ struct Options {
       "usage: owi-net-bot host --players N --port P --code CODE --quarters Q --seed S\n"
       "                        [--shuttles 0|1] [--experts N]\n"
       "       owi-net-bot join ADDRESS CODE --quarters Q --seed S\n"
+      "       owi-net-bot join CODE --relay ADDRESS --quarters Q --seed S\n"
+      "       The host takes --relay ADDRESS --key KEY to open the game on a relay too.\n"
       "       --slow MS waits between moves. CODE is 6 of %s.\n"
       "       --shuttles 0 (default) or 1. --experts 0 (default) to 3: the first N computer\n"
       "       seats are Experts. People and experts together are at most 4.\n",
@@ -86,6 +100,9 @@ Options parse(int argc, char **argv) {
   std::size_t i = 1;
   if (words[0] == "host") {
     options.host = true;
+  } else if (words[0] == "join" && words.size() >= 3 && words[2].rfind("--", 0) == 0) {
+    options.code = words[1]; // through a relay: there is no address of the host
+    i = 2;
   } else if (words[0] == "join" && words.size() >= 3) {
     options.address = words[1];
     options.code = words[2];
@@ -102,6 +119,10 @@ Options parse(int argc, char **argv) {
       options.port = static_cast<std::uint16_t>(number(value, 0xFFFF));
     else if (key == "--code" && options.host)
       options.code = value;
+    else if (key == "--relay")
+      options.relay = value;
+    else if (key == "--key" && options.host)
+      options.key = value;
     else if (key == "--quarters")
       options.quarters = number(value, 1000);
     else if (key == "--seed")
@@ -118,6 +139,9 @@ Options parse(int argc, char **argv) {
   if (i != words.size() || options.code.size() != 6 || options.players < 1)
     usage();
   if (options.players + options.experts > 4)
+    usage();
+  if (options.host ? options.relay.empty() != options.key.empty()
+                   : options.address.empty() == options.relay.empty())
     usage();
   for (char &c : options.code) {
     if (c >= 'a' && c <= 'z')
@@ -149,10 +173,28 @@ net::RandomBytes chosenCode(const std::string &code) {
   };
 }
 
+// A new connection to the relay, as the program makes it.
+net::OpenRelay relayDialer(const std::string &name, std::uint32_t receiveLimit) {
+  return [name, receiveLimit]() -> net::RelayDial {
+    const auto target = net::parseTarget(name, kRelayPort);
+    if (!target)
+      return {nullptr, [] { return std::string("That is not a relay's name."); }};
+    const bool six = target->host.find(':') != std::string::npos;
+    auto tcp = std::make_unique<net::TcpConnection>(
+        (six ? "[" + target->host + "]" : target->host) + ":" + std::to_string(target->port),
+        receiveLimit);
+    auto *raw = tcp.get();
+    return {std::move(tcp), [raw] { return raw->error(); }};
+  };
+}
+
 struct Bot {
   Options options;
   std::unique_ptr<net::TcpListener> listener;
   net::MemoryLink::Pair local;
+  std::unique_ptr<net::RelayHostLink> relayHost; // before the session that uses it
+  std::unique_ptr<net::RelayGuestLink> relayGuest;
+  std::string relayText;
   std::unique_ptr<net::HostSession> host;
   std::unique_ptr<net::LanHost> lan;
   std::unique_ptr<net::TcpConnection> connection;
@@ -160,11 +202,16 @@ struct Bot {
   std::mt19937 random;
   unsigned printed{};
   double longestSettleMs{}; // the longest host tick in which the quarter changed
+  // A guest of a relay that has lost it: its copy then, and when to try next and to give up.
+  std::optional<eos::state::Blob> before;
+  unsigned beforeQuarter{};
+  std::uint64_t nextTry{};
+  std::uint64_t giveUp{};
+  net::Token token{};
 
   explicit Bot(const Options &chosen) : options(chosen), random(chosen.seed) {
     if (!options.host) {
-      connection = std::make_unique<net::TcpConnection>(options.address);
-      client = std::make_unique<net::ClientSession>(*connection, options.code, "Bot");
+      connect({});
       return;
     }
     listener = std::make_unique<net::TcpListener>(options.port);
@@ -177,16 +224,44 @@ struct Bot {
     for (std::size_t p = options.players; p < options.players + options.experts; ++p)
       setup.players[p].level = eos::game::ComputerLevel::kExpert;
     setup.players[0].name = "Bot host";
-    host = std::make_unique<net::HostSession>(
-        setup, chosenCode(options.code), *local.first, std::vector<net::Link *>{listener.get()});
+    std::vector<net::Link *> links{listener.get()};
+    if (!options.relay.empty()) {
+      relayHost = std::make_unique<net::RelayHostLink>(
+          relayDialer(options.relay, net::kRelayToHostFrame), options.key, std::string());
+      links.push_back(relayHost.get());
+    }
+    host = std::make_unique<net::HostSession>(setup, chosenCode(options.code), *local.first, links);
     EOS_REQUIRE(host->code() == options.code);
+    if (relayHost)
+      relayHost->setCode(options.code);
     client = std::make_unique<net::ClientSession>(*local.second, options.code, "Bot host");
     lan = std::make_unique<net::LanHost>();
     std::printf("hosting on port %u, code %s\n", listener->port(), options.code.c_str());
   }
 
+  // A guest's connection, direct or through the relay.
+  void connect(const net::Token &token) {
+    client.reset(); // before the link it uses
+    net::Link *link = nullptr;
+    if (options.relay.empty()) {
+      connection = std::make_unique<net::TcpConnection>(options.address);
+      link = connection.get();
+    } else {
+      relayGuest = std::make_unique<net::RelayGuestLink>(
+          relayDialer(options.relay, net::limits::kHostFrame), options.code);
+      relayGuest->setTime(nowMs());
+      link = relayGuest.get();
+    }
+    client =
+        std::make_unique<net::ClientSession>(*link, options.code, "Bot", net::thisBuild(), token);
+  }
+
   void tick() {
     const std::uint64_t now = nowMs();
+    if (relayHost)
+      relayHost->setTime(now);
+    if (relayGuest)
+      relayGuest->setTime(now);
     client->tick(now);
     if (!host)
       return;
@@ -198,6 +273,16 @@ struct Bot {
       longestSettleMs = std::max(longestSettleMs, ms);
     }
     client->tick(now);
+    if (relayHost) {
+      if (relayHost->takeCodeInUse() && host->newCode()) {
+        relayHost->setCode(host->code());
+        std::printf("the relay has this code already, the new one is %s\n", host->code().c_str());
+      }
+      if (relayHost->text() != relayText) {
+        relayText = relayHost->text();
+        std::printf("relay: %s\n", relayText.c_str());
+      }
+    }
     if (lan && lan->ok()) {
       const net::Roster roster = host->roster();
       net::LanInfo info;
@@ -240,7 +325,9 @@ struct Bot {
   void playQuarter() {
     const unsigned wanted = random() % (kMoves + 1);
     unsigned accepted = 0;
-    for (unsigned n = 0; n < kAttempts && accepted < wanted && !client->ended(); ++n) {
+    for (unsigned n = 0; n < kAttempts && accepted < wanted && !client->ended() &&
+         client->status() == net::ClientSession::Status::kJoined;
+         ++n) {
       const auto &state = client->game().state();
       if (!client->apply(randomCommand(random, state, client->seat(), state.play.shuttles))
                .accepted)
@@ -263,11 +350,37 @@ struct Bot {
     return false;
   }
 
+  // A guest of a relay that lost its connection: true while it goes on trying.
+  bool tryAgain() {
+    const std::string &text = client->closedText();
+    const bool lost =
+        text == "The connection to the host is lost." || text == "The host does not answer.";
+    if (host || options.relay.empty() || !lost || (!before && !client->hasTurn()))
+      return false;
+    const std::uint64_t now = nowMs();
+    if (!before) {
+      before = eos::checks::saved(client->game().state());
+      beforeQuarter = client->game().state().quarter;
+      nextTry = now + kRetryEveryMs;
+      giveUp = now + kRetryForMs;
+      token = client->token();
+      std::printf("connection lost, trying again\n");
+    } else if (now >= giveUp) {
+      return false;
+    } else if (now >= nextTry) {
+      nextTry = now + kRetryEveryMs;
+      connect(token);
+    }
+    return true;
+  }
+
   int run() {
     bool finished = false;
     while (!finished) {
       wait(5);
       if (client->status() == net::ClientSession::Status::kClosed) {
+        if (tryAgain())
+          continue;
         std::string text = client->closedText();
         if (connection && !client->hasTurn() && !connection->error().empty())
           text = connection->error();
@@ -283,6 +396,19 @@ struct Bot {
         std::printf("refused: %s\n", refusal->c_str());
       if (!why)
         continue;
+      if (before) {
+        if (client->game().state().quarter != beforeQuarter)
+          std::printf("back: the quarter was settled meanwhile\n");
+        else if (eos::checks::saved(client->game().state()) == *before)
+          std::printf("back: the copy is as it was\n");
+        else
+          std::printf("back: the copy is DIFFERENT\n");
+        before.reset();
+        // A settlement that was missed while away is counted.
+        const unsigned settled = client->game().state().quarter - 1U;
+        if (settled > printed)
+          print(printed = settled);
+      }
       if (*why == net::TurnWhy::kNextQuarter)
         print(++printed);
       finished =
@@ -300,6 +426,11 @@ struct Bot {
           host->refusedAtSettle(),
           host->differences());
       std::printf("longest settlement %.1f ms\n", longestSettleMs);
+      if (relayHost) {
+        host->close("The host has ended the game.");
+        relayHost->stop();
+        wait(500);
+      }
       return host->refusedAtSettle() == 0 && host->differences() == 0 ? 0 : 1;
     }
     client->leave();

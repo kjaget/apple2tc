@@ -18,6 +18,9 @@ ProtectHome=yes
 PrivateTmp=yes
 RestrictAddressFamilies=AF_INET AF_INET6
 MemoryMax=256M
+# 500 connections and 16 to say "full" to, and as many again that are still being closed: more
+# than the 1024 open files a service gets otherwise.
+LimitNOFILE=4096
 
 [Install]
 WantedBy=multi-user.target
