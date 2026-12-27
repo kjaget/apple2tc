@@ -1,17 +1,19 @@
-# The release archives. Each holds the program, the tester README and the licenses.
+# The release archives. Each holds the program, the manual, the tester README and the licenses.
 #
 #   ninja -C <build> owi-release           Linux tar.gz, built in the container of
 #                                          packaging/Dockerfile
 #   ninja -C <build> owi-release-windows   Windows zip, built with Visual Studio
 #                                          from WSL (windows/build.sh)
 #
-# Both archives go to build-dist/.
+# Both archives go to build-dist/. The manual is set anew first (manual/manual.cmake), so that
+# it cannot be older than its sources or the game's data.
 
 file(STRINGS app/Version.hpp version_line REGEX "kVersion *=")
 string(REGEX REPLACE ".*\"(.*)\".*" "\\1" EOS_VERSION "${version_line}")
 
 install(TARGETS owi RUNTIME DESTINATION .)
 install(FILES packaging/README-testers.txt DESTINATION . RENAME README.txt)
+install(FILES manual/manual.pdf DESTINATION .)
 install(FILES external/imgui/LICENSE.txt DESTINATION licenses RENAME DearImGui.txt)
 install(FILES ${EOS_FONT_DIR}/ChakraPetch-OFL.txt ${EOS_FONT_DIR}/DSEG-LICENSE.txt
   DESTINATION licenses)
@@ -34,6 +36,8 @@ set(CPACK_PACKAGE_FILE_NAME owi-${EOS_VERSION}-${platform})
 include(CPack)
 
 if(CMAKE_HOST_UNIX)
+  include(manual/manual.cmake)
+
   set(dist ${CMAKE_CURRENT_SOURCE_DIR}/build-dist)
   set(image owi-release:22.04)
   execute_process(COMMAND id -u OUTPUT_VARIABLE uid OUTPUT_STRIP_TRAILING_WHITESPACE)
@@ -55,4 +59,7 @@ cp /dist/linux/package/*.tar.gz /dist/"
     COMMAND ${CMAKE_COMMAND} -E env EOS_PACKAGE_DIR=${dist}
       sh ${CMAKE_CURRENT_SOURCE_DIR}/windows/build.sh owi
     USES_TERMINAL VERBATIM)
+
+  add_dependencies(owi-release owi-manual)
+  add_dependencies(owi-release-windows owi-manual)
 endif()

@@ -3,6 +3,12 @@ Orbital Works, Inc.: test release
 The version is shown on the title screen. Please include it in every report.
 
 
+THE MANUAL
+
+manual.pdf explains the game, with an example of the first turns. Read chapter 1
+before your first game.
+
+
 RUNNING
 
 Windows (64-bit): unzip the whole folder, then run owi.exe.

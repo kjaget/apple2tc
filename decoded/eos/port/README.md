@@ -103,8 +103,10 @@ ninja -C build owi-release-windows   # Windows zip, built with Visual Studio
 ```
 
 Both archives go to `build-dist/`, named after `app/Version.hpp`, and hold the
-program, `packaging/README-testers.txt` and the licenses. They build the working
-tree as it is, uncommitted changes included, so commit first.
+program, the manual, `packaging/README-testers.txt` and the licenses. They build the
+working tree as it is, uncommitted changes included, so commit first. Both set the
+manual anew before anything else (`owi-manual`, see `manual/README.md`), so the PDF in
+an archive always fits its sources and the game's data.
 
 The Linux build runs in the Ubuntu 22.04 container of `packaging/Dockerfile`, so
 upgrading the build machine does not raise what a tester needs (glibc 2.35).
@@ -159,6 +161,7 @@ of everyday builds, and links the C++ runtime statically.
   `records.hpp`, `assets.hpp`, `startup_assets.hpp`) and `manifest.tsv`,
   checked in. `data/StartupAssets.hpp` wraps `generated/startup_assets.hpp`.
 * `checks/`: the check programs, `run-checks.sh`, the vectors and the flows.
+* `manual/`: the game manual, `manual.pdf`, and what it is made from (`manual/README.md`).
 * `balance/`: not part of the game. A simulator that plays thousands of games on
   `owi-port-core`, and `balance.py`, which shows what a change of the game's values does to
   the balance (`balance/README.md`, results in `balance/FINDINGS.md`).
