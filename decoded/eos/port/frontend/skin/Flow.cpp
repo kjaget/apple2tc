@@ -28,6 +28,37 @@ ImVec2 across(const Line &line, std::size_t i) {
   return ImVec2(-(b.y - a.y) / d, (b.x - a.x) / d);
 }
 
+// The colour of a stream `t` of the way from `first` to `last`, with the light of a wave that runs
+// `way` px along.
+ImU32 shade(ImU32 first, ImU32 last, float t, float running, float way) {
+  ImVec4 colour =
+      ImLerp(ImGui::ColorConvertU32ToFloat4(first), ImGui::ColorConvertU32ToFloat4(last), t);
+  if (running > 0.0f) {
+    const float phase = static_cast<float>(ImGui::GetTime()) * px(70), wave = px(150);
+    const float crest =
+        std::pow(std::max(0.0f, std::cos((way - phase) / wave * 2 * IM_PI)), 3.0f) * running;
+    colour = ImVec4(
+        ImLerp(colour.x, 1.0f, crest * 0.7f),
+        ImLerp(colour.y, 1.0f, crest * 0.7f),
+        ImLerp(colour.z, 1.0f, crest * 0.7f),
+        std::min(1.0f, colour.w * (1.0f + crest)));
+  }
+  return ImGui::ColorConvertFloat4ToU32(colour);
+}
+
+// The triangles between the corners of a band, four at each of `n` points, from `base` on.
+void joinStrips(ImDrawList *draw, int n, ImDrawIdx base) {
+  for (int i = 0; i + 1 < n; ++i) {
+    for (int strip = 0; strip < 3; ++strip) {
+      const auto a = static_cast<ImDrawIdx>(base + i * 4 + strip),
+                 b = static_cast<ImDrawIdx>(a + 1), c = static_cast<ImDrawIdx>(a + 4),
+                 d = static_cast<ImDrawIdx>(a + 5);
+      for (const ImDrawIdx index : {a, b, d, a, d, c})
+        draw->PrimWriteIdx(index);
+    }
+  }
+}
+
 Line curve(ImVec2 a, ImVec2 u, ImVec2 v, ImVec2 b) {
   Line line;
   constexpr int kSteps = 36;
@@ -113,7 +144,6 @@ void stream(
   const auto at = lengths(line);
   const float all = std::max(1.0f, at.back());
   const ImVec2 white = draw->_Data->TexUvWhitePixel;
-  const float phase = static_cast<float>(ImGui::GetTime()) * px(70), wave = px(150);
   // Four corners at each point: the band, and a pixel at each side where it fades out.
   draw->PrimReserve((n - 1) * 18, n * 4);
   const auto base = static_cast<ImDrawIdx>(draw->_VtxCurrentIdx);
@@ -122,19 +152,8 @@ void stream(
     const float t = at[k] / all;
     const ImVec2 side = across(line, k);
     const float half = std::max(0.35f, ImLerp(from, to, t) * 0.5f);
-    ImVec4 colour =
-        ImLerp(ImGui::ColorConvertU32ToFloat4(first), ImGui::ColorConvertU32ToFloat4(last), t);
-    if (running > 0.0f) {
-      const float crest =
-          std::pow(std::max(0.0f, std::cos((at[k] + start - phase) / wave * 2 * IM_PI)), 3.0f) *
-          running;
-      colour = ImVec4(
-          ImLerp(colour.x, 1.0f, crest * 0.7f),
-          ImLerp(colour.y, 1.0f, crest * 0.7f),
-          ImLerp(colour.z, 1.0f, crest * 0.7f),
-          std::min(1.0f, colour.w * (1.0f + crest)));
-    }
-    const ImU32 full = ImGui::ColorConvertFloat4ToU32(colour), none = full & ~IM_COL32_A_MASK;
+    const ImU32 full = shade(first, last, t, running, at[k] + start),
+                none = full & ~IM_COL32_A_MASK;
     const ImVec2 &p = line[k];
     draw->PrimWriteVtx(
         ImVec2(p.x + side.x * (half + 0.5f), p.y + side.y * (half + 0.5f)), white, none);
@@ -145,15 +164,47 @@ void stream(
     draw->PrimWriteVtx(
         ImVec2(p.x - side.x * (half + 0.5f), p.y - side.y * (half + 0.5f)), white, none);
   }
-  for (int i = 0; i + 1 < n; ++i) {
-    for (int strip = 0; strip < 3; ++strip) {
-      const auto a = static_cast<ImDrawIdx>(base + i * 4 + strip),
-                 b = static_cast<ImDrawIdx>(a + 1), c = static_cast<ImDrawIdx>(a + 4),
-                 d = static_cast<ImDrawIdx>(a + 5);
-      for (const ImDrawIdx index : {a, b, d, a, d, c})
-        draw->PrimWriteIdx(index);
-    }
+  joinStrips(draw, n, base);
+}
+
+void ribbon(
+    ImDrawList *draw,
+    const Line &upper,
+    const Line &lower,
+    ImU32 first,
+    ImU32 last,
+    float running,
+    float start) {
+  const auto n = static_cast<int>(std::min(upper.size(), lower.size()));
+  if (n < 2)
+    return;
+  Line middle;
+  for (std::size_t i = 0; i < static_cast<std::size_t>(n); ++i)
+    middle.push_back(ImVec2(upper[i].x, (upper[i].y + lower[i].y) * 0.5f));
+  const auto at = lengths(middle);
+  const float all = std::max(1.0f, at.back());
+  const ImVec2 white = draw->_Data->TexUvWhitePixel;
+  // Half of the pixel in which an edge fades out: measured up and down it is longer where the edge
+  // is steep.
+  const auto soft = [n](const Line &edge, std::size_t i) {
+    const ImVec2 a = edge[i == 0 ? 0 : i - 1],
+                 b = edge[std::min(i + 1, static_cast<std::size_t>(n) - 1)];
+    const float slope = (b.y - a.y) / std::max(0.001f, b.x - a.x);
+    return 0.5f * std::sqrt(1.0f + slope * slope);
+  };
+  draw->PrimReserve((n - 1) * 18, n * 4);
+  const auto base = static_cast<ImDrawIdx>(draw->_VtxCurrentIdx);
+  for (std::size_t k = 0; k < static_cast<std::size_t>(n); ++k) {
+    const ImU32 full = shade(first, last, at[k] / all, running, at[k] + start),
+                none = full & ~IM_COL32_A_MASK;
+    const float x = upper[k].x, top = upper[k].y, bottom = std::max(lower[k].y, top),
+                up = soft(upper, k), down = soft(lower, k), mid = (top + bottom) * 0.5f;
+    draw->PrimWriteVtx(ImVec2(x, top - up), white, none);
+    draw->PrimWriteVtx(ImVec2(x, std::min(top + up, mid)), white, full);
+    draw->PrimWriteVtx(ImVec2(x, std::max(bottom - down, mid)), white, full);
+    draw->PrimWriteVtx(ImVec2(x, bottom + down), white, none);
   }
+  joinStrips(draw, n, base);
 }
 
 void beam(

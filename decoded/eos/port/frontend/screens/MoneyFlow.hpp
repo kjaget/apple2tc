@@ -9,6 +9,7 @@
 
 #include "../../game/queries/Commerce.hpp"
 #include "../../game/queries/Finance.hpp"
+#include "../skin/Flow.hpp"
 #include "../skin/Scene.hpp"
 #include "imgui.h"
 
@@ -61,11 +62,42 @@ struct Books {
 [[nodiscard]] Books booksOf(const game::Game &game, std::size_t player);
 [[nodiscard]] std::string ticksText(std::int64_t ticks);
 
-// Where the stream of an earner leaves the console, and whether its row is seen there.
+// The rows of the list of earners: how high each is when `count` of them share a list `list` high,
+// and what is between two.
+[[nodiscard]] float earnerRowHigh(std::size_t count, float list);
+[[nodiscard]] float earnerRowGap();
+
+// Where the stream of an earner leaves the console, how high its row is, and whether the row is
+// seen there.
 struct Spring {
   float y;
+  float high;
   bool seen;
 };
+// Of the row from `top` in a list that is seen from `listTop` to `listBottom`.
+[[nodiscard]] Spring springOf(float top, float high, float listTop, float listBottom);
+
+// The width of the trunk, and with it of all streams, in a view `view` wide when the largest of the
+// sums in the books is `most` ticks: small sums give narrow streams.
+[[nodiscard]] float trunkWidth(std::int64_t most, float view);
+[[nodiscard]] std::int64_t largestSum(const Books &books);
+
+// The band of an earner, measured straight up and down: from `top` to `bottom` at the console and
+// from `inTop` to `inBottom` in the trunk.
+struct Band {
+  std::size_t row;
+  float top, bottom, inTop, inBottom;
+  bool seen;
+};
+// The bands of the earners that received something, in the order of the rows. In the trunk, which
+// begins at `trunkTop`, they lie side by side; `perTick` is its px for each tick.
+[[nodiscard]] std::vector<Band>
+earnerBands(const Books &books, const std::vector<Spring> &springs, float perTick, float trunkTop);
+// One edge of a band: a soft S from the console at `from` to the trunk at `meet`, and level on to
+// `end`. All edges have their points at the same places from left to right, so that one which is
+// above another at both ends is above it all the way.
+[[nodiscard]] skin::Line
+bandEdge(float from, float meet, float end, float atConsole, float inTrunk);
 
 // What is about to be moved by the amounts in the fields: into the tank, or out of it.
 struct Moves {

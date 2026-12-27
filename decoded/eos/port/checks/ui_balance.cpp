@@ -1,9 +1,12 @@
 // The Balance page (P11 T10): the figures of last quarter, the bank, what is given to other
 // players, and what is told of the gifts (P17 T2).
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <optional>
+#include <random>
 #include <string>
 #include <variant>
 #include <vector>
@@ -61,6 +64,109 @@ void checkFigures(const Setting &setting) {
   // The first of the modules that earned; the others scroll.
   const auto books = fe::booksOf(f.game(), 0);
   EOS_REQUIRE(!books.earners.empty() && f.drawn(books.earners.front().name + "##earner"));
+}
+
+// The bands of the earners, in a list `list` high whose first row stands `scrolled` above its top:
+// no two of those in view meet at any point, and none is higher than its row at the console. A band
+// of a row that is scrolled away does not cover one in view.
+void requireClearBands(const fe::Books &books, float list, float view, float scrolled) {
+  const float listTop = 200, listBottom = listTop + list,
+              high = fe::earnerRowHigh(books.earners.size(), list), gap = fe::earnerRowGap();
+  std::vector<fe::Spring> springs;
+  for (std::size_t i = 0; i < books.earners.size(); ++i)
+    springs.push_back(fe::springOf(
+        std::round(listTop - scrolled + static_cast<float>(i) * (high + gap)),
+        high,
+        listTop,
+        listBottom));
+  const auto most = fe::largestSum(books);
+  const float broad = fe::trunkWidth(most, view);
+  const auto bands =
+      fe::earnerBands(books, springs, broad / static_cast<float>(most), listTop + list * 0.6f);
+
+  std::size_t earned = 0;
+  for (const auto &row : books.earners)
+    earned += row.receive && row.receive->ticks() > 0 ? 1U : 0U;
+  EOS_REQUIRE(bands.size() == earned);
+
+  std::vector<eos::skin::Line> upper, lower;
+  for (const auto &band : bands) {
+    EOS_REQUIRE(band.bottom > band.top && band.inBottom >= band.inTop);
+    EOS_REQUIRE(band.bottom - band.top < springs[band.row].high);
+    upper.push_back(fe::bandEdge(400, 560, 620, band.top, band.inTop));
+    lower.push_back(fe::bandEdge(400, 560, 620, band.bottom, band.inBottom));
+  }
+  for (std::size_t i = 0; i < bands.size(); ++i)
+    for (std::size_t j = i + 1; j < bands.size(); ++j) {
+      if (!bands[i].seen && !bands[j].seen)
+        continue;
+      EOS_REQUIRE(lower[i].size() == upper[j].size());
+      for (std::size_t p = 0; p < lower[i].size(); ++p) {
+        EOS_REQUIRE(lower[i][p].x == upper[j][p].x);
+        EOS_REQUIRE(lower[i][p].y <= upper[j][p].y + 0.01f);
+      }
+    }
+  // At the console, those in view are clear of each other and keep the proportions of the money.
+  const fe::Band *before = nullptr;
+  float least = 1e9f, largest = 0;
+  for (const auto &band : bands) {
+    if (!band.seen)
+      continue;
+    EOS_REQUIRE(!before || band.top - before->bottom > 1.0f);
+    before = &band;
+    const float per =
+        (band.bottom - band.top) / static_cast<float>(books.earners[band.row].receive->ticks());
+    if (band.bottom - band.top > eos::skin::px(4)) {
+      least = std::min(least, per);
+      largest = std::max(largest, per);
+    }
+  }
+  EOS_REQUIRE(largest == 0 || largest <= least * 1.01f);
+}
+
+// The streams from the modules: of the demo games and of books that are made up.
+void checkStreams(const Setting &setting) {
+  UiFixture f(setting);
+  // About the list of earners and the view between the consoles, in px of 1920 x 1080.
+  const bool small = setting.height < 1080;
+  const float list = small ? 780.0f : 820.0f, view = small ? 920.0f : 960.0f;
+  const auto at = [&](const fe::Books &books, float scrolled) {
+    requireClearBands(books, eos::skin::px(list), eos::skin::px(view), eos::skin::px(scrolled));
+  };
+  for (const Demo demo : {Demo::kYear, Demo::kFull, Demo::kLoss, Demo::kRich}) {
+    f.start(demo);
+    const auto books = fe::booksOf(f.game(), 0);
+    EOS_REQUIRE(!books.earners.empty());
+    for (const float scrolled : {0.0f, 31.0f, 240.0f})
+      at(books, scrolled);
+  }
+
+  std::mt19937 random(20261);
+  const auto below = [&](std::uint32_t n) { return static_cast<std::uint32_t>(random() % n); };
+  for (std::size_t round = 0; round < 400; ++round) {
+    fe::Books books;
+    const std::size_t count = round < 20 ? 1 : 1 + below(20);
+    const std::uint32_t scale = round % 2 ? 2000 : 200000;
+    std::int64_t all = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+      std::uint32_t ticks = below(scale);
+      if (round % 5 == 1)
+        ticks = scale; // all the same
+      if (round % 5 == 2)
+        ticks = i == count / 2 ? scale * 40 : 1 + below(3); // one earns nearly everything
+      q::CommerceRow row{};
+      row.receive = eos::model::Megacredits::from_ticks_unchecked(ticks);
+      books.earners.push_back(row);
+      all += ticks;
+    }
+    books.income[2] = all;
+    books.income[3] = below(scale);
+    books.income[4] = books.income[2] - books.income[3];
+    at(books, round % 3 ? 0.0f : static_cast<float>(below(600)));
+  }
+  // The trunk grows with the money.
+  EOS_REQUIRE(fe::trunkWidth(100, eos::skin::px(960)) < fe::trunkWidth(5000, eos::skin::px(960)));
+  EOS_REQUIRE(fe::trunkWidth(5000, eos::skin::px(960)) < fe::trunkWidth(20000, eos::skin::px(960)));
 }
 
 void checkBank(const Setting &setting) {
@@ -313,6 +419,7 @@ void checkGiftLines(const Setting &setting) {
 int main() {
   inEverySetting([](const Setting &setting) {
     checkFigures(setting);
+    checkStreams(setting);
     checkBank(setting);
     checkTrade(setting);
     checkPartners(setting);

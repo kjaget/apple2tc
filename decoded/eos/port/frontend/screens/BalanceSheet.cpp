@@ -77,7 +77,7 @@ drawEarners(const Books &books, const Scene &scene, std::optional<std::size_t> &
   const auto &c = colours();
   const auto count = static_cast<float>(books.earners.size());
   Box box = scene.left;
-  const float gap = px(5);
+  const float gap = earnerRowGap();
   if (!scene.consoles) // a panel is no longer than what is in it
     box.hi.y =
         std::min(box.hi.y, box.lo.y + px(48 + 74 + 14) + std::max(px(64), count * (px(60) + gap)));
@@ -114,7 +114,7 @@ drawEarners(const Books &books, const Scene &scene, std::optional<std::size_t> &
         right - left - px(8));
     return springs;
   }
-  const float high = std::clamp((list.h() - (count - 1) * gap) / count, px(50), px(60));
+  const float high = earnerRowHigh(books.earners.size(), list.h());
   beginRegion("##earners", list);
   draw = ImGui::GetWindowDrawList();
   const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -175,10 +175,7 @@ drawEarners(const Books &books, const Scene &scene, std::optional<std::size_t> &
           use,
           money(row.totalOp).c_str(),
           row.profit ? delta(*row.profit).c_str() : "--");
-    const float mid = (lo.y + hi.y) * 0.5f;
-    springs.push_back(
-        {std::clamp(mid, list.lo.y + px(4), list.hi.y - px(4)),
-         mid > list.lo.y && mid < list.hi.y});
+    springs.push_back(springOf(lo.y, hi.y - lo.y, list.lo.y, list.hi.y));
   }
   ImGui::SetCursorScreenPos(origin);
   ImGui::Dummy(ImVec2(wide, count * (high + gap) - gap));

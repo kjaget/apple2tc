@@ -34,6 +34,16 @@ void stream(
     ImU32 last,
     float running = 0.0f,
     float start = 0.0f);
+// A band between two edges, measured straight up and down: their points stand above each other. It
+// has colours and waves as a stream has.
+void ribbon(
+    ImDrawList *draw,
+    const Line &upper,
+    const Line &lower,
+    ImU32 first,
+    ImU32 last,
+    float running = 0.0f,
+    float start = 0.0f);
 // A thin beam with a glow round it. Lights of the colours `pulses` run along it.
 void beam(
     ImDrawList *draw,
