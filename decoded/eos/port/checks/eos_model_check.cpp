@@ -391,6 +391,6 @@ int main() {
     std::cerr << failures << " checks failed\n";
     return EXIT_FAILURE;
   }
-  std::cout << "eos-model-check: all checks passed\n";
+  std::cout << "owi-model-check: all checks passed\n";
   return EXIT_SUCCESS;
 }

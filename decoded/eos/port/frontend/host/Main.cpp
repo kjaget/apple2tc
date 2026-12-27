@@ -95,7 +95,7 @@ bool loadFrom(
 
 // SDL's preference folder, with its separator; empty when there is none.
 std::string prefFolder() {
-  char *dir = SDL_GetPrefPath("EOS", "eos-modern");
+  char *dir = SDL_GetPrefPath("OWI", "owi");
   std::string folder = dir != nullptr ? dir : "";
   SDL_free(dir);
   return folder;
@@ -106,7 +106,7 @@ std::string prefFolder() {
 void promptForFile(fe::UiState &ui, bool saving) {
   namespace fs = std::filesystem;
   std::error_code error;
-  char *dir = SDL_GetPrefPath("EOS", "eos-modern");
+  char *dir = SDL_GetPrefPath("OWI", "owi");
   const fs::path folder = dir != nullptr ? fs::u8path(dir) : fs::current_path(error);
   SDL_free(dir);
   auto saves = eos::frontend::host::savedGames(folder.u8string());
@@ -144,7 +144,7 @@ void takePromptChoice(eos::app::GameSession &session, NetPlay &net, fe::UiState 
     const char *why) {
   std::fprintf(
       stderr,
-      "eos-modern: stopping, the GPU device was lost (%s).\n"
+      "owi: stopping, the GPU device was lost (%s).\n"
       "  Under WSL this is the d3d12 driver timing out: leave EOS_GL unset or set\n"
       "  EOS_GL=software (see README).\n",
       why);
@@ -413,7 +413,7 @@ int main(int, char **) {
 
   net.shutdown(ui); // a Leave made by the last frame
   if (ui.status.rfind("Autosave failed", 0) == 0) // the window is gone by now
-    std::fprintf(stderr, "eos-modern: %s\n", ui.status.c_str());
+    std::fprintf(stderr, "owi: %s\n", ui.status.c_str());
 
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplSDL3_Shutdown();

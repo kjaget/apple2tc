@@ -5,7 +5,7 @@
 
 Renders every module in art/round3/render.py at 64 px per cell, in each state and rotation,
 and writes frontend/art/module_art.png (one image) and frontend/art/ModuleArtTable.inc (where
-each sprite is). The build embeds the image in eos-modern. A module that is not in the
+each sprite is). The build embeds the image in owi. A module that is not in the
 renderer's MODULES has no sprite, and the game draws its plain coloured cells instead.
 """
 import importlib.util

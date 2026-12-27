@@ -1,10 +1,12 @@
 #!/bin/sh
 # Builds the port with Visual Studio 2022, started from WSL.
-# Usage: windows/build.sh [target ...]     (no target: eos-modern, eos-net-bot and all checks)
+# Usage: windows/build.sh [target ...]     (no target: owi, owi-net-bot and all checks)
 # Copies the port and the SDL3 sources to %USERPROFILE%\eos-win\ (EOS_WIN_DIR
 # overrides) and builds Release x64 there. EOS_SDL3_SRC names the SDL3 sources;
 # else those of a Linux build of the port (build*/_deps/sdl3-src) are taken, and
-# without them CMake fetches SDL3 itself.
+# without them CMake fetches SDL3 itself. EOS_PACKAGE_DIR names a folder for the
+# release zip (packaging/release.cmake); owi must be among the targets, and
+# the default folder is then eos-win-release.
 set -eu
 
 port=$(cd "$(dirname "$0")/.." && pwd)
@@ -20,7 +22,7 @@ fi
 win=${EOS_WIN_DIR:-}
 if [ -z "$win" ]; then
   profile=$(cd /mnt/c && cmd.exe /c 'echo %USERPROFILE%' | tr -d '\r')
-  win=$profile\\eos-win
+  win=$profile\\eos-win${EOS_PACKAGE_DIR:+-release}
 fi
 case $win in
   ?:*) win=$(wslpath -u "$win") ;;
@@ -44,11 +46,11 @@ if [ -z "$sdl" ]; then
 fi
 
 if [ $# -eq 0 ]; then
-  set -- eos-modern eos-net-bot eos-data-check eos-model-check eos-rules-check eos-flow-check \
-    eos-playable-rules-check eos-settle-replay
+  set -- owi owi-net-bot owi-data-check owi-model-check owi-rules-check owi-flow-check \
+    owi-playable-rules-check owi-settle-replay
   for src in "$port"/checks/q_*.cpp "$port"/checks/ui_*.cpp "$port"/checks/n_*.cpp; do
     name=${src##*/}
-    set -- "$@" "eos-${name%.cpp}"
+    set -- "$@" "owi-${name%.cpp}"
   done
 fi
 
@@ -70,4 +72,14 @@ start=$(date +%s)
 "$cmake" --build "$(wslpath -w "$win")\\build" --config Release --target "$@" \
   -- /m:6 /p:CL_MPCount=1
 echo "build time: $(($(date +%s) - start)) s"
-printf 'program: %s\\build\\Release\\eos-modern.exe\n' "$(wslpath -w "$win")"
+printf 'program: %s\\build\\Release\\owi.exe\n' "$(wslpath -w "$win")"
+
+# EOS_PACKAGE_DIR: put the release zip of owi there.
+if [ -n "${EOS_PACKAGE_DIR:-}" ]; then
+  cpack=$(dirname "$(command -v "$cmake")")/cpack.exe
+  rm -rf "$win/package"
+  "$cpack" --config "$(wslpath -w "$win")\\build\\CPackConfig.cmake" -C Release \
+    -B "$(wslpath -w "$win")\\package"
+  mkdir -p "$EOS_PACKAGE_DIR"
+  cp "$win"/package/*.zip "$EOS_PACKAGE_DIR/"
+fi

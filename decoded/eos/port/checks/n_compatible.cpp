@@ -3,7 +3,7 @@
 // checks/vectors/protocol.bin was written by the first build of the number: one of each message,
 // and turns of a guest, each a state, the moves tried on it with what the game said to them, and
 // the checksum of the state after them. A build that gives anything else cannot sit at one table
-// with that one: raise kProtocol, and record the file again with `eos-n_compatible --record`.
+// with that one: raise kProtocol, and record the file again with `owi-n_compatible --record`.
 // What only the host works out (the settlement, prices, computer players), what the screens show
 // and all texts may change without that.
 #include <cstdint>
@@ -121,7 +121,7 @@ void compare() {
   const Bytes data{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
   net::Reader in(data);
   if (in.u16() != net::kProtocol) {
-    std::cerr << "kProtocol is new: record its moves with eos-n_compatible --record\n";
+    std::cerr << "kProtocol is new: record its moves with owi-n_compatible --record\n";
     EOS_REQUIRE(!"protocol.bin is of another protocol number");
   }
   const auto messages = net_samples::sampleMessages(net_samples::sampleMoves());

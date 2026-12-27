@@ -93,7 +93,7 @@ near 0 mean that it is as good as the player's own choice; far below 0, nobody s
 
 `KEY=VALUE`, or `@FILE` with one per line and `#` for comments. A name is written with letters and
 digits only (`spacealloyslab`), or its beginning when only one name fits, or its number. Money is in
-mcr. `values` and `eos-balance-sim tables` print today's values.
+mcr. `values` and `owi-balance-sim tables` print today's values.
 
 | Key | Meaning |
 | --- | --- |
@@ -192,7 +192,7 @@ top of `balance.py`. If `search` finds a better one, put it there.
 ## When the game's rules change
 
 ```sh
-python3 balance.py build && build/balance/eos-balance-sim verify
+python3 balance.py build && build/balance/owi-balance-sim verify
 ```
 
 `verify` plays 99 games in the simulator and sends every move to the game's own `Controller`. After
@@ -236,7 +236,7 @@ the turn of the same game with `shuttles=0`. The simulated persons (`expert`, a 
   the end. `MissionGoals.cpp`: how it works towards advanced stations. `Layout.*`: how it packs
   modules on a station. `Board.*`: a player's moves. `Rules.*`: what it plans with that no
   state says (those of the changes above that it plans with).
-* `Main.cpp`: the program `eos-balance-sim`. `play` reads scenarios from the standard input and
+* `Main.cpp`: the program `owi-balance-sim`. `play` reads scenarios from the standard input and
   prints one row per game and player, tab-separated (`G`, with a header); with `trace=1` also one
   per quarter (`Q`), the demand indices (`D`) and the progress towards a goal (`T`). `tables` prints
   the game's tables, `verify` is described above.

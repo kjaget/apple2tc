@@ -30,7 +30,7 @@ Novice, Normal was Average, Hard was Skilled.
 
 **Decided, not built yet:** the two boxes on New Game ("Rebalanced rules and modules" and the own price
 spread) go away once the user has tried the new rules (`../PLAYTEST.md`). A start option such as
-`eos-modern --original` then plays the original's rules for comparison. `FINDINGS.md` 11.6 says what
+`owi --original` then plays the original's rules for comparison. `FINDINGS.md` 11.6 says what
 to change. Do not start this before the user says that the playtest is done. The other questions of the
 review are answered too: those rules stay as they are (last table at the top of `FINDINGS.md`).
 `scenarios/open.txt` holds single games behind 11.6.
@@ -39,7 +39,7 @@ review are answered too: those rules stay as they are (last table at the top of 
 at the start of the quarter and sends its commands, and the host plays them all and settles once. The
 three things that section 9.1 named are settled in a Rebalanced game: everybody has the whole cargo
 space, gifts arrive with the next quarter, and the flights are made once when a quarter begins. Probe
-numbers are per player too, and `eos-q_same_time` checks that the order of the players changes nothing.
+numbers are per player too, and `owi-q_same_time` checks that the order of the players changes nothing.
 The network part itself is not designed.
 
 ## What was asked
@@ -62,7 +62,7 @@ The network part itself is not designed.
 | --- | --- |
 | `FINDINGS.md` | The results: "In short", what is decided, then the details. Read this first. |
 | `README.md` | How to use the tool: commands, all keys for changes and players |
-| `balance.py`, `*.cpp`, `*.hpp` | The tool. It plays the port's own rules (`eos-port-core`) without a screen. |
+| `balance.py`, `*.cpp`, `*.hpp` | The tool. It plays the port's own rules (`owi-port-core`) without a screen. |
 | `proposals/rules.txt` | A change that is not decided (`rule.rotate`). The module values and the floor are in the game (`state/Rebalanced.cpp`) |
 | `scenarios/*.txt` | The games behind single numbers in `FINDINGS.md`; `same.txt` tests a cleanup of the simulator |
 | `measure-all.sh` | Measures every table of `FINDINGS.md` again, 10 minutes |
@@ -72,7 +72,7 @@ The network part itself is not designed.
 
 ```sh
 cd decoded/eos/port/balance
-python3 balance.py build && build/balance/eos-balance-sim verify   # must say PASS
+python3 balance.py build && build/balance/owi-balance-sim verify   # must say PASS
 python3 balance.py compare rebalanced=0                            # about 8 seconds
 ```
 

@@ -521,7 +521,7 @@ play the same (9.5).
 
 ## 8. How far to trust this
 
-* `eos-balance-sim verify` replays 30 of its games, 36,400 commands, through the game's own command
+* `owi-balance-sim verify` replays 30 of its games, 36,400 commands, through the game's own command
   layer and compares the saved states after each quarter: all equal. Three wrong rules planted on
   purpose were all found.
 * The results describe one kind of good player. It plans well, but it is a program with rules of
@@ -1248,7 +1248,7 @@ shows a negative score.
 for the own spread go away together, and a start option for comparing with the original takes their
 place. Until then the box is the quickest way to compare. What it takes:
 
-* **Where the comparison could live:** an option at program start, for example `eos-modern --original`.
+* **Where the comparison could live:** an option at program start, for example `owi --original`.
   The program takes no arguments today (`main` in `frontend/host/Main.cpp`). The option would set both
   fields in the New Game form (`newSetupForm`). The game, its saves and the command `SetupGame` keep the
   fields. The balance tool already has `rebalanced=0` and `growth=original`.

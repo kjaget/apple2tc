@@ -1,9 +1,9 @@
-// eos-balance-sim: plays many games of EOS without a screen, for balance measurements.
+// owi-balance-sim: plays many games of EOS without a screen, for balance measurements.
 //
-//   eos-balance-sim play [threads] < scenarios   one line per scenario, TSV out
-//   eos-balance-sim tables [mission] [KEY=VALUE ...]
+//   owi-balance-sim play [threads] < scenarios   one line per scenario, TSV out
+//   owi-balance-sim tables [mission] [KEY=VALUE ...]
 //                                                the values of the game's tables as TSV
-//   eos-balance-sim verify [games]               replays simulated games through the game's own
+//   owi-balance-sim verify [games]               replays simulated games through the game's own
 //                                                command layer and compares the states
 //
 // balance.py is the front end; see README.md.
@@ -688,7 +688,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   std::cerr
-      << "usage: eos-balance-sim play [threads] < scenarios | tables [mission] [KEY=VALUE ...] |"
+      << "usage: owi-balance-sim play [threads] < scenarios | tables [mission] [KEY=VALUE ...] |"
          " verify [games]\n";
   return 2;
 }

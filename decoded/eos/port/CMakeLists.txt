@@ -7,6 +7,10 @@ if(NOT DEFINED CMAKE_CXX_STANDARD)
   set(CMAKE_CXX_EXTENSIONS OFF)
 endif()
 
+# The C++ runtime is linked into the Windows programs, SDL3 included, so that they
+# run without the Visual C++ redistributable.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # The SDL3 application (T16). Everything else builds without SDL.
 option(EOS_BUILD_APP "Build the SDL3 application" ON)
 
@@ -41,16 +45,16 @@ if(MSVC)
 endif()
 
 # Dear ImGui core only; backends are used by the application.
-add_library(eos-imgui STATIC
+add_library(owi-imgui STATIC
   external/imgui/imgui.cpp
   external/imgui/imgui_draw.cpp
   external/imgui/imgui_tables.cpp
   external/imgui/imgui_widgets.cpp
 )
-target_include_directories(eos-imgui PUBLIC
+target_include_directories(owi-imgui PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui
   ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(eos-imgui PUBLIC
+target_compile_definitions(owi-imgui PUBLIC
   IMGUI_USER_CONFIG=\"frontend/imgui/eos_imconfig.h\")
 
 # Everything that does not depend on the SDL host: model, state, rules and the
@@ -60,7 +64,7 @@ file(GLOB EOS_CORE_GLOB_SOURCES CONFIGURE_DEPENDS
   game/settlement/*.cpp
   app/GameSession.cpp)
 
-add_library(eos-port-core STATIC
+add_library(owi-port-core STATIC
   ${EOS_CORE_GLOB_SOURCES}
   model/Megacredits.cpp
   model/Rng.cpp
@@ -92,7 +96,7 @@ add_library(eos-port-core STATIC
   game/scoring/Scoring.cpp
 )
 
-target_include_directories(eos-port-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(owi-port-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 # Appends to the list `out` a source file with `file` as the C++ array `name`.
 set(EOS_EMBED ${CMAKE_CURRENT_SOURCE_DIR}/frontend/art/embed.cmake)
@@ -116,22 +120,22 @@ set(EOS_FONT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/frontend/skin/data/fonts)
 eos_embed(kChakraPetchMedium ${EOS_FONT_DIR}/ChakraPetch-Medium.ttf EOS_FRONTEND_SOURCES)
 eos_embed(kChakraPetchSemiBold ${EOS_FONT_DIR}/ChakraPetch-SemiBold.ttf EOS_FRONTEND_SOURCES)
 eos_embed(kSegmentDisplay ${EOS_FONT_DIR}/DSEG14Classic-Bold.ttf EOS_FRONTEND_SOURCES)
-add_library(eos-frontend STATIC ${EOS_FRONTEND_SOURCES})
-target_link_libraries(eos-frontend PUBLIC eos-imgui eos-port-core)
+add_library(owi-frontend STATIC ${EOS_FRONTEND_SOURCES})
+target_link_libraries(owi-frontend PUBLIC owi-imgui owi-port-core)
 
 # The network (P17 3.1, 3.2, 3.5): the wire, then the messages and moves, which build with the
 # core. net/socket/ (the sockets) has its own target.
 file(GLOB EOS_NET_WIRE_SOURCES CONFIGURE_DEPENDS net/wire/*.cpp)
-add_library(eos-net-wire STATIC ${EOS_NET_WIRE_SOURCES})
-target_include_directories(eos-net-wire PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+add_library(owi-net-wire STATIC ${EOS_NET_WIRE_SOURCES})
+target_include_directories(owi-net-wire PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 # TCP links and the LAN list: they need the wire only. Only net/socket/ includes system headers.
 file(GLOB EOS_NET_SOCKET_SOURCES CONFIGURE_DEPENDS net/socket/*.cpp)
-add_library(eos-net-socket STATIC ${EOS_NET_SOCKET_SOURCES})
+add_library(owi-net-socket STATIC ${EOS_NET_SOCKET_SOURCES})
 find_package(Threads REQUIRED)
-target_link_libraries(eos-net-socket PUBLIC eos-net-wire Threads::Threads)
+target_link_libraries(owi-net-socket PUBLIC owi-net-wire Threads::Threads)
 if(WIN32)
-  target_link_libraries(eos-net-socket PUBLIC ws2_32 iphlpapi)
+  target_link_libraries(owi-net-socket PUBLIC ws2_32 iphlpapi)
 endif()
 
 # The build fingerprint, written at build time by net/fingerprint.cmake.
@@ -151,19 +155,19 @@ add_custom_command(OUTPUT ${EOS_FINGERPRINT_CPP}
   VERBATIM)
 
 file(GLOB EOS_NET_SOURCES CONFIGURE_DEPENDS net/*.cpp)
-add_library(eos-net STATIC ${EOS_NET_SOURCES} ${EOS_FINGERPRINT_CPP})
-target_link_libraries(eos-net PUBLIC eos-port-core eos-net-wire)
+add_library(owi-net STATIC ${EOS_NET_SOURCES} ${EOS_FINGERPRINT_CPP})
+target_link_libraries(owi-net PUBLIC owi-port-core owi-net-wire)
 
 if(EOS_BUILD_APP)
   find_package(OpenGL REQUIRED)
 
   # Dear ImGui platform and renderer backends (OpenGL 3.3 core).
-  add_library(eos-imgui-backends STATIC
+  add_library(owi-imgui-backends STATIC
     external/imgui/backends/imgui_impl_sdl3.cpp
     external/imgui/backends/imgui_impl_opengl3.cpp)
-  target_include_directories(eos-imgui-backends PUBLIC
+  target_include_directories(owi-imgui-backends PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/backends)
-  target_link_libraries(eos-imgui-backends PUBLIC eos-imgui ${EOS_SDL3_TARGET}
+  target_link_libraries(owi-imgui-backends PUBLIC owi-imgui ${EOS_SDL3_TARGET}
     ${CMAKE_DL_LIBS})
 
   # The pictures of frontend/art and frontend/skin/data, embedded in the program: as RCDATA
@@ -198,7 +202,7 @@ if(EOS_BUILD_APP)
 extern const Picture kPictures[] = {\n${table}    {nullptr, nullptr, 0}};\n}\n")
   endif()
 
-  add_executable(eos-modern
+  add_executable(owi
     ${EOS_PICTURE_SOURCES}
     frontend/host/ArtTexture.cpp
     frontend/host/Main.cpp
@@ -207,21 +211,26 @@ extern const Picture kPictures[] = {\n${table}    {nullptr, nullptr, 0}};\n}\n")
     frontend/host/NetPlay.cpp
     frontend/host/SavedGames.cpp
     frontend/host/Settings.cpp)
-  target_link_libraries(eos-modern PRIVATE eos-frontend eos-imgui-backends eos-port-core
-    eos-net eos-net-socket ${EOS_SDL3_TARGET} OpenGL::GL)
+  target_link_libraries(owi PRIVATE owi-frontend owi-imgui-backends owi-port-core
+    owi-net owi-net-socket ${EOS_SDL3_TARGET} OpenGL::GL)
   # A window program on Windows (no console); no effect elsewhere.
-  set_target_properties(eos-modern PROPERTIES WIN32_EXECUTABLE TRUE)
+  set_target_properties(owi PROPERTIES WIN32_EXECUTABLE TRUE)
 
-  # Pictures of the pages without a window, in both looks: eos-shot FOLDER [PAGE...].
-  add_executable(eos-shot EXCLUDE_FROM_ALL
+  # Pictures of the pages without a window, in both looks: owi-shot FOLDER [PAGE...].
+  add_executable(owi-shot EXCLUDE_FROM_ALL
     ${EOS_PICTURE_SOURCES}
     frontend/host/ArtTexture.cpp
     frontend/host/GlDevice.cpp
     frontend/host/Shot.cpp)
-  target_link_libraries(eos-shot PRIVATE eos-demo eos-frontend eos-imgui-backends eos-port-core
+  target_link_libraries(owi-shot PRIVATE owi-demo owi-frontend owi-imgui-backends owi-port-core
     ${EOS_SDL3_TARGET} OpenGL::GL)
-  add_dependencies(eos-shot eos-modern) # which writes the sources of the pictures
+  add_dependencies(owi-shot owi) # which writes the sources of the pictures
 endif()
 
 add_subdirectory(checks)
 add_subdirectory(balance)
+
+# The release archives, and the targets that build them.
+if(EOS_BUILD_APP AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  include(packaging/release.cmake)
+endif()

@@ -618,4 +618,4 @@ Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p17-work`: `launch.sh <n>...`
 `merge.sh <n>...`, `wave.sh <name> [gate]` (suite, and the gate against T0; run it detached, then `wait.sh $WORK/<name>-wave.txt`), `run.sh`, `ram.sh`;
 `python3 $WORK/dropcache.py /home/ubuntu/eos/{apple2tc,p17-wt,p17-work}` gives the page cache back to Windows (about 2 GB) when `ram.sh` is just under 30.
 `runstate.py <file>` replaces this section. The suite worktree is `/home/ubuntu/eos/p17-wt/suite`, already built (`p14-wt/suite` is not used: left as it
-was). The Windows copy and build: `/mnt/c/Users/kjage/eos-win`. For `windows/build.sh` set `EOS_SDL3_SRC=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`. `check-disks.sh` needs bash.
+was). The Windows copy and build: `%USERPROFILE%\eos-win`. For `windows/build.sh` set `EOS_SDL3_SRC=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`. `check-disks.sh` needs bash.

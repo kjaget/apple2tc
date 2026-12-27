@@ -68,15 +68,15 @@ mkdir -p "$logdir" || exit 2
 run_check() {
   name=$1
   case $name in
-    data) "$B/eos-data-check$x" ;;
-    model) "$B/eos-model-check$x" ;;
-    rules) "$B/eos-rules-check$x" --vectors "$vectors" --filter finance-construction-activities-settlement-opponents-events-scoring ;;
-    flow) "$B/eos-flow-check$x" ;;
-    playable-rules) "$B/eos-playable-rules-check$x" ;;
-    replay) "$B/eos-settle-replay$x" --vectors "$vectors" ;;
-    queries) run_group "$B"/eos-q_*$x ;;
-    ui) run_looks "$B"/eos-ui_*$x ;;
-    net) run_group "$B"/eos-n_*$x ;;
+    data) "$B/owi-data-check$x" ;;
+    model) "$B/owi-model-check$x" ;;
+    rules) "$B/owi-rules-check$x" --vectors "$vectors" --filter finance-construction-activities-settlement-opponents-events-scoring ;;
+    flow) "$B/owi-flow-check$x" ;;
+    playable-rules) "$B/owi-playable-rules-check$x" ;;
+    replay) "$B/owi-settle-replay$x" --vectors "$vectors" ;;
+    queries) run_group "$B"/owi-q_*$x ;;
+    ui) run_looks "$B"/owi-ui_*$x ;;
+    net) run_group "$B"/owi-n_*$x ;;
     *) echo "unknown check: $name" >&2; return 2 ;;
   esac
 }

@@ -5,7 +5,7 @@
     python3 art/pack_stations.py      needs numpy and Pillow
 
 Writes one image for each stage of building, frontend/art/station_art_25.png, _50, _75 and _100,
-and frontend/art/StationArtTable.inc (where each picture is). The build embeds them in eos-modern.
+and frontend/art/StationArtTable.inc (where each picture is). The build embeds them in owi.
 """
 import importlib.util
 import sys

@@ -3,7 +3,7 @@
 #include "../../app/GameSession.hpp"
 
 // Games as they are after some play, for the checks of the pages (ui_layout) and for pictures of
-// them (eos-shot). They are built with the game's own commands, and with edits where play would
+// them (owi-shot). They are built with the game's own commands, and with edits where play would
 // take too long. A step that the game refuses ends the program.
 namespace eos::checks {
 

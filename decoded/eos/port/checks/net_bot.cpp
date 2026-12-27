@@ -1,9 +1,9 @@
 // A player of a network game without a window (P17 T8), for a person who tests alone and for
 // trying several programs on one machine.
 //
-//   eos-net-bot host --players N --port P --code CODE --quarters Q --seed S [--slow MS]
+//   owi-net-bot host --players N --port P --code CODE --quarters Q --seed S [--slow MS]
 //                    [--shuttles 0|1] [--experts N]
-//   eos-net-bot join ADDRESS CODE --quarters Q --seed S [--slow MS]
+//   owi-net-bot join ADDRESS CODE --quarters Q --seed S [--slow MS]
 //
 // It first prints its build: the version and the fingerprint in 16 hex digits. --shuttles sets
 // the Shuttle rule (0 by default). --experts N makes the first N computer seats Experts (0 by
@@ -59,9 +59,9 @@ struct Options {
 [[noreturn]] void usage() {
   std::fprintf(
       stderr,
-      "usage: eos-net-bot host --players N --port P --code CODE --quarters Q --seed S\n"
+      "usage: owi-net-bot host --players N --port P --code CODE --quarters Q --seed S\n"
       "                        [--shuttles 0|1] [--experts N]\n"
-      "       eos-net-bot join ADDRESS CODE --quarters Q --seed S\n"
+      "       owi-net-bot join ADDRESS CODE --quarters Q --seed S\n"
       "       --slow MS waits between moves. CODE is 6 of %s.\n"
       "       --shuttles 0 (default) or 1. --experts 0 (default) to 3: the first N computer\n"
       "       seats are Experts. People and experts together are at most 4.\n",

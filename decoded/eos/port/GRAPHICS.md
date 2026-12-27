@@ -33,7 +33,7 @@ Control (blue) and Flight Deck (grey). The title shows the Earth from a low orbi
 grid of a station is the planet or moon it orbits. The code that drew the old pages is gone; it is in
 git before the commit "eos port: two looks for the screens".
 
-**To look at everything:** `build/eos-shot FOLDER` writes pictures of 153 pages, each in both looks
+**To look at everything:** `build/owi-shot FOLDER` writes pictures of 153 pages, each in both looks
 (`README.md`, "Looks, view and keys"). `PLAYTEST.md` says what to try by hand.
 
 ## Decided (Kevin)
@@ -57,7 +57,7 @@ git before the commit "eos port: two looks for the screens".
   draws the frames and keys. Change both.
 * A backdrop has 960 x 540 dots of 2 x 2 px in 96 colours. It is loaded when it is first shown.
 * A new page also goes into `checks/demo/Pages.cpp`: then `ui_layout` checks its texts in ten window
-  sizes and `eos-shot` takes its picture.
+  sizes and `owi-shot` takes its picture.
 * The name is in one place, `art/skin/name.py`: change `TEXT`, `ROWS` and `MARK` there, run
   `python3 art/skin/name.py frontend/skin/data`, and rebuild. The title of the window comes from it
   too. A letter that is not in `LETTERS` yet has to be drawn there.
@@ -271,7 +271,7 @@ habitat drums, Jupiter Explorer a gold body with a dish on it and an engine bell
 ## In the game
 
 * `frontend/art/module_art.png` holds every state and rotation at 64 px per cell. The build embeds
-  it in `eos-modern`; `frontend/art/ModuleArt.cpp` finds and draws the sprites, and also holds the
+  it in `owi`; `frontend/art/ModuleArt.cpp` finds and draws the sprites, and also holds the
   group colours for the list headings (keep them equal to the bands in `style()`).
 * The preview under the pointer is tinted green where the module can be placed and red where it
   can't, with the reason in a tooltip (`Game::checkPlaceModule`, the same rule as the placement).
@@ -284,9 +284,9 @@ habitat drums, Jupiter Explorer a gold body with a dish on it and an engine bell
 
 1. In `art/round3/render.py`, edit its function, or write one and add it to `MODULES`.
 2. Run `python3 art/round3/render.py` and look at `modules.png`, then run `art/check_ports.py`.
-3. Run `python3 art/pack.py` and rebuild, `eos-modern` included: it holds the image, and an old
+3. Run `python3 art/pack.py` and rebuild, `owi` included: it holds the image, and an old
    one with the new table shows scrambled pictures. No C++ change is needed.
-4. Run the `ui` checks: `eos-ui_module_art` compares each picture with the module's footprint.
+4. Run the `ui` checks: `owi-ui_module_art` compares each picture with the module's footprint.
 
 ## Cargo-built stations
 
@@ -369,7 +369,7 @@ the Jupiter Explorer lies in a cradle.
 
 To change one: edit its function in `art/stations/render.py`, run
 `python3 art/stations/render.py` and look at `stations.png` and `stages.png`, then run `python3 art/pack_stations.py`
-and rebuild, `eos-modern` included. `frontend/art/StationArt.cpp` draws them.
+and rebuild, `owi` included. `frontend/art/StationArt.cpp` draws them.
 
 ## Review of the pictures in the game (2026-12-23)
 

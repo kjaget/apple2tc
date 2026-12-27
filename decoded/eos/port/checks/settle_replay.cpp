@@ -2,7 +2,7 @@
 // points the earlier one is imported, the port's code for what lies between runs, and the
 // result is compared with the later one, byte by byte.
 //
-// eos-settle-replay --vectors DIR [--case C] [--verbose]
+// owi-settle-replay --vectors DIR [--case C] [--verbose]
 
 #include <algorithm>
 #include <array>

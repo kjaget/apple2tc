@@ -4,18 +4,18 @@ This directory contains a work-in-progress decompilation in `eos.c`.
 
 ## Build
 
-From the repository root, configure a Ninja build directory (once) and build
-the modern port and its focused checks:
+The modern C++17 port is in `port/`, and its program is `owi` ("Orbital Works,
+Inc."). [port/README.md](port/README.md) holds the build, run and check
+instructions. From the repository root:
 
 ```shell
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
-ninja -C build eos-modern eos-modern-run eos-data-check eos-vector-check eos-model-check eos-rules-check eos-flow-check eos-host-check
+ninja -j6 -C build owi
 ```
 
-The modern executable starts the host adapter; it does not require disk
-arguments. It also keeps `eos` and `eos-irc1` available as differential
-oracles. The build needs CMake, Ninja, a C11/C++17 compiler and the platform
-dependencies listed in the [project README](../../README.md#building).
+The `eos` and `eos-irc1` targets are differential oracles. The build needs CMake,
+Ninja, a C11/C++17 compiler and the platform dependencies listed in the
+[project README](../../README.md#building).
 
 ## Verification: oracle regeneration
 
@@ -105,20 +105,15 @@ startup.
 
 ## Run
 
-Build and launch the self-contained modern version from the repository root:
+Build and launch the modern port from the repository root:
 
 ```shell
-cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
-ninja -C build eos-modern eos-modern-run eos-playthrough-check eos-visual-state-check
-build/decoded/eos/port/eos-modern-run
+ninja -j6 -C build owi
+build/decoded/eos/port/owi
 ```
 
-The modern target does not need disk or image arguments. Use `C` for color or
-`B` for monochrome at the display question; use `I/J/K/M` to move and Return to
-select. Escape backs out where supported. The host save slot is stored under
-`EOS_SAVE_DIR` when set, otherwise `${XDG_DATA_HOME}/eos`, otherwise
-`~/.local/share/eos`. The legacy `eos` and `eos-run` targets are differential
-oracles only.
+It needs no disk or image arguments. The legacy `eos` and `eos-run` targets are
+differential oracles only.
 
 Regenerate the embedded modern-port data with:
 
@@ -126,16 +121,11 @@ Regenerate the embedded modern-port data with:
 python3 decoded/eos/kb/port-data/embed_data.py
 ```
 
-Then run the focused checks:
+Then build and run the checks:
 
 ```shell
-build/decoded/eos/port/checks/eos-data-check
-build/decoded/eos/port/checks/eos-vector-check --check decoded/eos/port/checks/vectors
-build/decoded/eos/port/checks/eos-model-check
-build/decoded/eos/port/checks/eos-rules-check --filter finance
-build/decoded/eos/port/checks/eos-rules-check --filter construction
-build/decoded/eos/port/checks/eos-flow-check decoded/eos/port/checks/flows
-python3 decoded/eos/kb/port-data/gate.py
+ninja -j6 -C build owi $(ninja -C build -t targets all | grep -E '^owi[-_][A-Za-z0-9_-]+: phony' | cut -d: -f1)
+sh decoded/eos/port/checks/run-checks.sh build
 ```
 
 ### Full Set of Earth Orbit Station Game Modes

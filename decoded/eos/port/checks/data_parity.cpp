@@ -19,7 +19,7 @@
 namespace {
 
 [[noreturn]] void fail(const char* message) {
-  std::cerr << "eos-data-check: " << message << '\n';
+  std::cerr << "owi-data-check: " << message << '\n';
   std::exit(1);
 }
 
@@ -440,7 +440,7 @@ int main() {
   const std::uint64_t archive = semantic_checkpoint(kGameStates[0]);
   const std::uint64_t mission = semantic_checkpoint(kGameStates[7]);
   expect(archive == mission, "mission semantic checkpoint mismatch");
-  std::cout << "eos-data-check planets=9 modules=40 technologies=16 vehicles=32 players=4 "
+  std::cout << "owi-data-check planets=9 modules=40 technologies=16 vehicles=32 players=4 "
             << "round_trip_bytes=" << round_trip_bytes
             << " semantic_checkpoint=" << archive << '\n';
   return 0;

@@ -14,7 +14,7 @@
 namespace eos::frontend::host {
 
 // Under WSL2/WSLg the only hardware OpenGL is Mesa's d3d12 driver, and there
-// eos-modern ends in a GPU timeout after seconds to minutes (see README). So
+// owi ends in a GPU timeout after seconds to minutes (see README). So
 // before SDL loads OpenGL this picks Mesa's software rasterizer (llvmpipe) when
 // running under WSL, unless EOS_GL says otherwise:
 //   EOS_GL=gpu       use the default (hardware) driver everywhere

@@ -9,7 +9,7 @@
 #include "DemoGame.hpp"
 
 // The pages and dialogs of the front end, each in the states that change how it looks: ui_layout
-// goes through them, and eos-shot takes their pictures.
+// goes through them, and owi-shot takes their pictures.
 namespace eos::checks {
 
 // What is pressed to open a pop-up: a thing on the page by its label, with the left button or the

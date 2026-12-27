@@ -41,7 +41,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SIM = HERE / 'build' / 'balance' / 'eos-balance-sim'
+SIM = HERE / 'build' / 'balance' / 'owi-balance-sim'
 
 FIRST, LAST = 9, 26  # the module types that sell and research
 SCENARIO_KEYS = ('growth', 'rebalanced', 'difficulty', 'shuttles', 'ads', 'sponsors')
@@ -914,7 +914,7 @@ def build():
     for command in (
             ['cmake', '-G', 'Ninja', '-S', str(port), '-B', str(HERE / 'build'),
              '-DCMAKE_BUILD_TYPE=Release', '-DEOS_BUILD_APP=OFF'],
-            ['ninja', '-C', str(HERE / 'build'), '-j6', 'eos-balance-sim']):
+            ['ninja', '-C', str(HERE / 'build'), '-j6', 'owi-balance-sim']):
         if subprocess.run(command).returncode != 0:
             sys.exit(1)
 

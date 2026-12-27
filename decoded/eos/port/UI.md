@@ -6,7 +6,7 @@
 > **Status (2026-12-26).** This is the first specification, kept as it was written. It says what each
 > page is for; the wireframes no longer show how the pages look. The program uses SDL3, and there is a
 > seventh page, Shuttles (F7). `README.md`, "Looks, view and keys", describes the two looks and the
-> keys, `GRAPHICS.md` how the pages are drawn and what was decided, and `eos-shot` writes pictures of
+> keys, `GRAPHICS.md` how the pages are drawn and what was decided, and `owi-shot` writes pictures of
 > all of them.
 
 ## 0. Overall goal

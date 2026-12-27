@@ -1,6 +1,6 @@
 # Games of every kind. A change of the simulator that should not change its results (a cleanup, a
 # new rule that is off) must give the same checksum before and after:
-#   build/balance/eos-balance-sim play 30 < scenarios/same.txt | md5sum
+#   build/balance/owi-balance-sim play 30 < scenarios/same.txt | md5sum
 # It does not depend on the number of threads. A change of the port's rules or of the simulated
 # player gives another one: then `verify` is the test, and this line gets the new value.
 # md5sum: b006a88440e1a59a83a257ea85ef2435

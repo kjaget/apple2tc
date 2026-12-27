@@ -20,12 +20,12 @@ From this directory (or pass `-S` with its path):
 
 ```sh
 cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Debug
-ninja -j6 -C build $(ninja -C build -t targets all | grep -E '^eos[-_][A-Za-z0-9_-]+: phony' | cut -d: -f1) eos-modern
+ninja -j6 -C build $(ninja -C build -t targets all | grep -E '^owi[-_][A-Za-z0-9_-]+: phony' | cut -d: -f1) owi
 ```
 
 Build explicit targets, as above. A bare `ninja` builds everything at once,
 which is slow and can exhaust memory on a small machine. The application is
-`build/eos-modern`. Its first build compiles SDL3 (about 470 steps).
+`build/owi`. Its first build compiles SDL3 (about 470 steps).
 
 The application asks for vsync and also caps its own frame rate at the
 display's refresh rate, because vsync is unavailable under WSL2/WSLg (Mesa's
@@ -38,8 +38,8 @@ The port also builds with Visual Studio 2022 (the C++ workload) and the Windows
 CMake. From WSL:
 
 ```sh
-windows/build.sh               # eos-modern and all checks
-windows/build.sh eos-modern    # or only the targets named
+windows/build.sh               # owi and all checks
+windows/build.sh owi    # or only the targets named
 sh checks/run-checks.sh --windows "$(wslpath -u 'C:\Users\<you>\eos-win')"
 ```
 
@@ -48,7 +48,7 @@ The script copies the port and the SDL3 sources to `%USERPROFILE%\eos-win\`
 WSL file system, and builds Release x64 in its `build\` folder. It takes the
 SDL3 sources from `EOS_SDL3_SRC`, else from a Linux build of the port
 (`build*/_deps/sdl3-src`), else CMake fetches them. It does not start with less
-than 20 GB of free RAM. The application is `build\Release\eos-modern.exe`, a
+than 20 GB of free RAM. The application is `build\Release\owi.exe`, a
 window program without a console; it needs no other file of the folder (the
 pictures and fonts are inside it).
 
@@ -58,7 +58,7 @@ pictures and fonts are inside it).
 
 Under WSL the only hardware OpenGL is Mesa's d3d12 driver, which forwards to
 the Windows GPU driver. On the development machine (Mesa 23.2.1, AMD Radeon)
-eos-modern on that driver ends in a GPU timeout ("D3D12: Removing Device.",
+owi on that driver ends in a GPU timeout ("D3D12: Removing Device.",
 the AMD bug report tool reports a driver timeout, Windows logs a
 `LiveKernelEvent 141`) within seconds of reaching the gameplay screens, at a
 capped 60 frames/s and a few thousand vertices; the Title screen alone lasted
@@ -90,13 +90,32 @@ If the GPU device is lost anyway, the d3d12 driver crashes inside
 `SDL_GL_SwapWindow` (SIGSEGV in `swrast_dri.so`). The application traps a
 fault there (and a device reset the context reports, on drivers that report
 one), prints why it stopped, writes a game in progress to `recovery.eos` in
-SDL's preference folder (`~/.local/share/EOS/eos-modern/` on Linux) and exits
+SDL's preference folder (`~/.local/share/OWI/owi/` on Linux) and exits
 with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
+
+## Release builds
+
+From a build folder of the port, in WSL:
+
+```sh
+ninja -C build owi-release           # Linux tar.gz, built in Docker
+ninja -C build owi-release-windows   # Windows zip, built with Visual Studio
+```
+
+Both archives go to `build-dist/`, named after `app/Version.hpp`, and hold the
+program, `packaging/README-testers.txt` and the licenses. They build the working
+tree as it is, uncommitted changes included, so commit first.
+
+The Linux build runs in the Ubuntu 22.04 container of `packaging/Dockerfile`, so
+upgrading the build machine does not raise what a tester needs (glibc 2.35).
+The Windows build uses `%USERPROFILE%\eos-win-release\`, apart from the folder
+of everyday builds, and links the C++ runtime statically.
+`packaging/release.cmake` holds both targets.
 
 ## Directories
 
-* `CMakeLists.txt`: the `eos_port` project; the `eos-port-core`, `eos-frontend`,
-  `eos-imgui`, `eos-imgui-backends`, `eos-modern` and `eos-shot` targets; `checks/` and
+* `CMakeLists.txt`: the `eos_port` project; the `owi-port-core`, `owi-frontend`,
+  `owi-imgui`, `owi-imgui-backends`, `owi` and `owi-shot` targets; `checks/` and
   `balance/` are added as subdirectories.
 * `external/imgui/`: Dear ImGui sources and SDL3/OpenGL3 backends, unmodified.
 * `model/`: value types (`Megacredits`, `Rng`, `PlayerType`, record types).
@@ -132,7 +151,7 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
     what was drawn where, and `eos_imconfig.h`.
   * `frontend/host/`: the program itself. `Main.cpp`, `Frame.hpp` (which page is drawn),
     `ArtTexture.*`, `FileDialogs.*`, `GlDevice.*`, `NetPlay.*`, `SavedGames.*` (what the list of
-    saved games says), `Settings.*` (`settings.cfg`) and `Shot.cpp` (`eos-shot`). Only this folder
+    saved games says), `Settings.*` (`settings.cfg`) and `Shot.cpp` (`owi-shot`). Only this folder
     uses SDL.
 * `art/`: the scripts that draw all pictures, and pictures to look at. The build does not need it.
   `GRAPHICS.md` says what is where.
@@ -141,7 +160,7 @@ with status 3 instead of dumping core. `frontend/host/GlDevice.*` holds this.
   checked in. `data/StartupAssets.hpp` wraps `generated/startup_assets.hpp`.
 * `checks/`: the check programs, `run-checks.sh`, the vectors and the flows.
 * `balance/`: not part of the game. A simulator that plays thousands of games on
-  `eos-port-core`, and `balance.py`, which shows what a change of the game's values does to
+  `owi-port-core`, and `balance.py`, which shows what a change of the game's values does to
   the balance (`balance/README.md`, results in `balance/FINDINGS.md`).
 
 Dear ImGui is under the MIT licence. The fonts, Chakra Petch and DSEG14 Classic, are under the SIL
@@ -153,7 +172,7 @@ from Natural Earth's coasts, NASA's Blue Marble and the heights of Terrain Tiles
 
 The pages have two looks, Mission Control (blue) and Flight Deck (grey). "Options" and three keys
 change how everything looks, on every screen. The choice is kept in `settings.cfg` in the
-preference folder (`~/.local/share/EOS/eos-modern/` on Linux, under `%APPDATA%` on Windows).
+preference folder (`~/.local/share/OWI/owi/` on Linux, under `%APPDATA%` on Windows).
 
 | Key | |
 | --- | --- |
@@ -171,11 +190,11 @@ The grid of a station fades out when the mouse has not moved over the page for 5
 a module is being placed) and comes back with the next movement. A click on the bare picture only
 brings it back.
 
-`eos-shot` writes pictures of the pages, each in both looks, without a window:
+`owi-shot` writes pictures of the pages, each in both looks, without a window:
 
 ```sh
-ninja -C build eos-shot
-build/eos-shot FOLDER [--size 1920x1080] [--whole] [--large] [PAGE...]
+ninja -C build owi-shot
+build/owi-shot FOLDER [--size 1920x1080] [--whole] [--large] [PAGE...]
 ```
 
 `PAGE` is a page or the beginning of its name, such as `balance` or `news-3`; a name that does not
@@ -239,7 +258,7 @@ is whatever the file dialog chooses.
 On Linux SDL shows the file dialog through a desktop portal or `zenity`. With
 neither (a plain WSL install), the game opens its own prompt instead
 (`frontend/screens/FilePrompt.cpp`), which saves to and loads from SDL's
-preference folder, `~/.local/share/EOS/eos-modern/`. `sudo apt install zenity`
+preference folder, `~/.local/share/OWI/owi/`. `sudo apt install zenity`
 gives the system dialog; the game finds it without a restart.
 
 ## New Game options
@@ -339,24 +358,24 @@ apple2tc and standalone.
 
 | Name | Runs |
 | --- | --- |
-| `data` | `eos-data-check`: embedded data against `manifest.tsv` |
-| `model` | `eos-model-check` |
-| `rules` | `eos-rules-check --vectors checks/vectors --filter ...` (core vectors) |
-| `flow` | `eos-flow-check`: the `checks/flows` scripts |
-| `playable-rules` | `eos-playable-rules-check` |
-| `queries` | every `eos-q_*` program |
-| `replay` | `eos-settle-replay --vectors checks/vectors` |
-| `ui` | every `eos-ui_*` program, in each of the two looks |
-| `net` | every `eos-n_*` program: the network games (`checks/n_*.cpp`) |
+| `data` | `owi-data-check`: embedded data against `manifest.tsv` |
+| `model` | `owi-model-check` |
+| `rules` | `owi-rules-check --vectors checks/vectors --filter ...` (core vectors) |
+| `flow` | `owi-flow-check`: the `checks/flows` scripts |
+| `playable-rules` | `owi-playable-rules-check` |
+| `queries` | every `owi-q_*` program |
+| `replay` | `owi-settle-replay --vectors checks/vectors` |
+| `ui` | every `owi-ui_*` program, in each of the two looks |
+| `net` | every `owi-n_*` program: the network games (`checks/n_*.cpp`) |
 
-There are 36 `eos-q_*`, 24 `eos-ui_*` and 9 `eos-n_*` programs (`ls checks/q_*.cpp | wc -l` and
+There are 36 `owi-q_*`, 24 `owi-ui_*` and 9 `owi-n_*` programs (`ls checks/q_*.cpp | wc -l` and
 so on). `q_expert_player` runs its games side by side through `checks/Parallel.hpp`.
 
 The `ui` programs draw the pages without a window and press what they find there by its label.
 Most do so in both views, in a large and in a small window. One takes its look from
 `EOS_CHECK_LOOK` ("Mission Control" or "Flight Deck"), which `run-checks.sh` sets. `ui_layout`
 draws the 153 pages of `checks/demo/Pages.cpp` and fails when a text is cut off, leaves the window
-or lies on another one. `checks/demo/DemoGame.cpp` makes the games they show; `eos-shot` takes its
+or lies on another one. `checks/demo/DemoGame.cpp` makes the games they show; `owi-shot` takes its
 pictures of the same pages.
 
 The generated-data check (`embed`) and the input gate live on the knowledge-base side: see the
@@ -417,7 +436,7 @@ change; new screens, texts, prices, settlement rules and computer players do not
 need that, for the host works them out. Otherwise the list and the answer to
 "Join" say whose game needs an update. The check `n_compatible` replays moves
 that the first build of the number recorded, and fails when the number should
-have gone up; then raise it and run `eos-n_compatible --record`.
+have gone up; then raise it and run `owi-n_compatible --record`.
 
 **Files.** The preference folder (see "Looks, view and keys") holds:
 
@@ -436,8 +455,8 @@ under "Players" in the top bar. For somebody with another name the host presses
 
 **Trying it on one machine.** Several guests for one address on the same
 computer and user share `seats.cfg`, so the second takes the first one's seat.
-For a try-out on one machine use one guest and `eos-net-bot`, the test player in
-`checks/net_bot.cpp` (`eos-net-bot join ADDRESS CODE --quarters Q --seed S`; its
+For a try-out on one machine use one guest and `owi-net-bot`, the test player in
+`checks/net_bot.cpp` (`owi-net-bot join ADDRESS CODE --quarters Q --seed S`; its
 usage text lists the other options).
 
 **Known limits.** 16 connections, the host's own included. Somebody without the

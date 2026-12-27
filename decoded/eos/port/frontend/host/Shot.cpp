@@ -1,5 +1,5 @@
 // Pictures of the pages and dialogs in both looks, to see all of them after a change:
-//   eos-shot FOLDER [--size 1920x1080] [--whole] [--large] [PAGE...]
+//   owi-shot FOLDER [--size 1920x1080] [--whole] [--large] [PAGE...]
 // PAGE is a name of checks/demo/Pages.cpp or the beginning of one; without any it takes all.
 // --whole is the other view of F8, --large the larger text of F11. No window is shown.
 #include <SDL3/SDL.h>
@@ -115,7 +115,7 @@ private:
   void press(const eos::checks::Press &press) {
     const auto thing = things_.middles.find(press.label);
     if (thing == things_.middles.end()) {
-      std::fprintf(stderr, "eos-shot: there is no \"%s\" to press\n", press.label.c_str());
+      std::fprintf(stderr, "owi-shot: there is no \"%s\" to press\n", press.label.c_str());
       return;
     }
     ImGuiIO &io = ImGui::GetIO();
@@ -185,7 +185,7 @@ int takeAll(const Wanted &wanted, const std::vector<const Page *> &chosen) {
       const std::string file =
           wanted.folder + "/" + fileWord(skin::lookName(look)) + "-" + page->name + ".png";
       if (!shown.keep(file)) {
-        std::fprintf(stderr, "eos-shot: %s: %s\n", file.c_str(), SDL_GetError());
+        std::fprintf(stderr, "owi-shot: %s: %s\n", file.c_str(), SDL_GetError());
         return 1;
       }
       ++taken;
@@ -200,12 +200,12 @@ int takeAll(const Wanted &wanted, const std::vector<const Page *> &chosen) {
 int main(int argc, char **argv) {
   Wanted wanted;
   if (!readArguments(argc, argv, wanted)) {
-    std::fprintf(stderr, "eos-shot FOLDER [--size 1920x1080] [--whole] [--large] [PAGE...]\n");
+    std::fprintf(stderr, "owi-shot FOLDER [--size 1920x1080] [--whole] [--large] [PAGE...]\n");
     return 2;
   }
   const auto chosen = choose(wanted.names);
   if (chosen.empty()) {
-    std::fprintf(stderr, "eos-shot: no page has that name. There are:\n");
+    std::fprintf(stderr, "owi-shot: no page has that name. There are:\n");
     for (const auto &page : eos::checks::pages())
       std::fprintf(stderr, "  %s\n", page.name.c_str());
     return 2;
@@ -215,17 +215,17 @@ int main(int argc, char **argv) {
 
   fe::host::chooseGlDriver();
   if (!SDL_Init(SDL_INIT_VIDEO)) {
-    std::fprintf(stderr, "eos-shot: SDL_Init failed: %s\n", SDL_GetError());
+    std::fprintf(stderr, "owi-shot: SDL_Init failed: %s\n", SDL_GetError());
     return 1;
   }
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
   SDL_Window *window = SDL_CreateWindow(
-      "eos-shot", wanted.width, wanted.height, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+      "owi-shot", wanted.width, wanted.height, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
   SDL_GLContext gl = window != nullptr ? fe::host::createGlContext(window) : nullptr;
   if (gl == nullptr) {
-    std::fprintf(stderr, "eos-shot: no OpenGL 3.3: %s\n", SDL_GetError());
+    std::fprintf(stderr, "owi-shot: no OpenGL 3.3: %s\n", SDL_GetError());
     SDL_Quit();
     return 1;
   }

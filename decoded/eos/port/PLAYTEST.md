@@ -1,11 +1,11 @@
 # EOS modern port: playtest list
 
-Run the application with `build/eos-modern` (Debug or Release build). Each
+Run the application with `build/owi` (Debug or Release build). Each
 item is one thing to try by hand; note what differs from the expected result
 and where. Items 1 to 61 keep their old numbers and were fitted to the new
 pages on 2026-12-26; 62 to 69 are new.
 
-1. Window opens: `eos-modern` shows a window with the title screen: the Earth from a low orbit, the
+1. Window opens: `owi` shows a window with the title screen: the Earth from a low orbit, the
    name, and New Game, Load Game, Network Game, Options and Quit.
 2. Mouse: clicks and wheel scrolling work on the title screen and on every page below.
 3. F-keys: F1 to F7 switch to the pages below, in order. The keys in the bar have three letters (STN
@@ -200,7 +200,7 @@ pages on 2026-12-26; 62 to 69 are new.
     three Advanced, then three Expert computers. Each should feel harder than the one before. Known
     exceptions with Shuttles on: Advanced plays about as well as Skilled in Mars Rescue and little
     better in Space Colony, and in Research it is nearly as strong as Expert.
-50. Windows: `eos-modern.exe` starts, an offline game plays, saves and loads as on Linux; also from a
+50. Windows: `owi.exe` starts, an offline game plays, saves and loads as on Linux; also from a
     folder with an umlaut in its name (only compiled, never tried).
 51. One machine: host on Windows, join from WSL or with a second window at `127.0.0.1`, code typed.
     The firewall's question for TCP and UDP 24642: allow private networks.
