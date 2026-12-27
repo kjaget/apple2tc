@@ -346,18 +346,17 @@ file, whose only complaint may be the missing program; `git grep -i 'eos[-_ ]rel
 
 ## Run state (coordinator)
 
-Updated 2026-12-27, after the user's answers to Q1 (rename) and Q2 (the full relay).
+Updated 2026-12-27, after wave 7 (T5c, T5d, and the playtest branch `pt-all`).
 
 Waves: wave 1: T0 at b2799bf: suite Success!, 9 of 9 port checks, gate checksums in `$WORK/t0-gate.txt` (verify PASS, 99 games). Wave 2: T1, T2 merged at d4c80b3: suite Success!, 9 of 9, gate equal to T0's.
 Wave 3: T3, T4 merged at 6447e21, the relay's manual corrected at 6ce0b30: suite Success!, 9 of 9, gate equal to T0's.
 Wave 4: T5 merged at 6e4181e, T5b at 7c022d6 with a repair of `windows/build.sh` at 1cf987a: suite Success!, 9 of 9, gate equal to T0's after each (the last at 1cf987a); 9 of 9 on Windows (before the repair at 1cf987a).
-Answers of the user (2026-12-27): "yes, rename to owi-relay and add the full relay fix": T5c and T5d, folded into the sections above.
-**The branch `p18-next`** (worktree `/home/ubuntu/eos/p18-wt/next`, from 34e6f91) holds this plan and the merged results until `pt-all` (9bb7654) is merged into `eos_port` or the user says no. Until then nothing is committed on
-`eos_port` and nothing changes in the main tree: `pt-all` is to be merged as a fast-forward of what was tested. `launch.sh`, `merge.sh` and `runstate.py` take `TREE=/home/ubuntu/eos/p18-wt/next`; `wave.sh` takes the branch as its third argument.
+Waves 5 to 7: `pt-all` (9bb7654) went into `eos_port` as a fast-forward on the user's yes; T5c (5a837fd) and T5d (b7055c2) were rebased onto it. At b7055c2: suite Success!, 9 of 9 on Linux, gate equal to T0's
+(so `pt-all` and P18 pass together); the Windows build from b7055c2, 139 s, 9 of 9 checks.
+Answers of the user (2026-12-27): "yes, rename to owi-relay and add the full relay fix" (T5c, T5d); "yes, merge the playtest fixes" (`pt-all`).
+The Windows program for the user's next playtest: `%USERPROFILE%\eos-win\build\Release\owi.exe`, built from b7055c2 (md5 183eae3a7b7d212113456bfc6c84c34f), with `owi-relay.exe` beside it.
 
-Next: T5c (running), then T5d. Then, once the main session says that `pt-all` is merged (or refused): rebase `p18-next` onto `eos_port`, fast-forward `eos_port` to it, `wave.sh wave7 gate` on that tip, the Windows build from it with the 9 Windows
-checks (it replaces the `owi.exe` of the user's next playtest; if that program runs, do not stop it, tell the user), then T6: `git grep -c 'Results of 2026-12-27' HEAD -- decoded/eos/port/PLAYTEST.md` must find the section; compare the
-numbers in `$WORK/facts/t6.extra.md` (pages, programs, next free PLAYTEST number 70) with the merged tip; `launch.sh 6`; check; `merge.sh 6`; `wave.sh wave8 gate`; read the criteria of section 5 against its report; close the phase.
+Next: T6 (running, branch `p18-t6`). Check it, `merge.sh 6`, `wave.sh wave8 gate`, read the criteria of section 5 against its report, close the phase. T6 changes documents only, so the Windows program stays valid. Q3 below does not block.
 
 What T0 changed in this plan: names (`owi-*`), 3.6 (what the links need so that the limits of 3.3 can be kept), the IPv6 rule in 3.3, rule 12, step 0 of T1, step 3 of T6. b1f66f6 (join a running game, other versions)
 needs nothing more: the relay passes the game's frames unread. After wave 2: the relay box stands on the Network screen, guests of a relay try again every 10 s, one text of 3.2, step 0 of T3. After wave 3: T5b split from T5,
@@ -367,11 +366,7 @@ The user (2026-12-27): go on through all waves without a pause. A merged wave or
 a fresh coordinator at once. A real question (a failed check, an open design choice, a rule that blocks a correct result) still goes to the user, after the other tasks of the wave that do not depend on it.
 Unchanged: the memory limits, local commits only, no push, no public deployment.
 
-**The playtest session** has finished its subagents and large builds; its result is the branch `pt-all`. It asks the user whether to merge it into `eos_port`: do not merge it here, leave its worktrees (`/home/ubuntu/eos/pt-wt/*`) alone. Tried at
-1cf987a in a scratch worktree and aborted: `pt-all` (751d167) merges without a conflict (`n_play.cpp` and `ui_network.cpp` merge by themselves); not built or checked together. After the merge the suite must run on the new tip: `wave.sh ptmerge gate`.
-`PLAYTEST.md` has that session's uncommitted lines in the main tree: do not commit, stash or overwrite them.
-The user's program `%USERPROFILE%\eos-win\build\Release\owi.exe` is still the one of 11:38 (md5 e7cbbddad130b1066e422b5b8d32e08b): the Windows program for the next playtest must be built after the merge, from the merged tip, with `windows/build.sh`
-of 1cf987a or later (an older one can leave files of another branch uncompiled).
+**The playtest session** keeps the branches `pt-*` and the worktrees `/home/ubuntu/eos/pt-wt/*`: leave them alone.
 
 Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 30, at most 2; under 24, nothing new. WSL gives memory back slowly: 23 to 32 within minutes on 2026-12-27.
 `python3 $WORK/dropcache.py /home/ubuntu/eos/{apple2tc,p18-wt,p18-work}` gives the page cache back (3 GB on 2026-12-27).
@@ -385,10 +380,21 @@ Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 3
 | T4 | merged | 6447e21 | `n_play` "relay": one direct and one relay guest, 4 quarters against a real `RelayCore`, the relay ended and started in quarter 2, a wrong code and key, coming back by token and by name. Pictures in `$WORK/t4/`. No check reaches "This code is in use." in `NetPlay`, or Rejoin after 2 minutes through a relay |
 | T5 | merged | 6e4181e | 50 games for 300 s at ten times the traffic (a 3 s quarter instead of 30 s; 80 KB to each guest) beside 100 wrong-code connections, 600 silent ones and a host of largest frames: 1388178 frames, none lost; relay 9.1 % of a core, 26 MB peak, 538 open files; idle 0.2 %, 3 MB. Relay killed at three points of a game of bots: no move refused, no copy differs. `LimitNOFILE=4096` in the service. `owi-net-bot --relay --key`, `owi-net-load` |
 | T5b | merged | 7c022d6, 1cf987a | 9 of 9 on Windows, one known warning; bots of WSL and Windows, 8 quarters through a relay in WSL, hosted on either side: all checksums equal, no copy differs; `eos-relay.exe` with a Windows host and guest, 2 quarters. `owi.exe` compiled, not started. Not tried: Ctrl+C of `eos-relay.exe`, `windows/build.sh` after 1cf987a (its copy step alone was tried) |
-| T5c | running | - | base for the comparison: `$WORK/t5/build-rel/eos-relay`, `$WORK/t5/measure.sh` |
-| T5d | not started | - | |
-| T6 | waits for `PLAYTEST.md` | - | facts written: `$WORK/facts/t6.extra.md` |
+| T5c | merged | 5a837fd | `net` in Debug and with the sanitizers. T5's flood beside 50 games, 60 s each: "The relay is full." among the answered wrong codes 85 % before, 0 of 34275 now; players who come and go: 31 games opened, 29 guests back in, up to 21 s of waiting before, 263 and 260, up to 0.43 s now; 318677 frames of the games, none lost; 10.0 % of a core (8.4 % before), 26 MB, 536 open files. `owi-net-load --newcomers N`, `--hold N`. What is left: Q3 |
+| T5d | merged | b7055c2 | the old name is nowhere under `decoded/eos/port`; `systemd-analyze verify` complains only about the missing program; `NAMES.md` has a row |
+| T6 | running | - | facts: `$WORK/facts/t6.extra.md` |
 
-Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p18-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`), `merge.sh <n>...`,
+Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p18-work`: `launch.sh <n>...` (worktree and prompt; `TREE=<worktree>` for another working branch, also for `merge.sh` and `runstate.py`; facts = `facts/common.md` + `facts/t<n>.extra.md`), `merge.sh <n>...`,
 `wave.sh <name> [gate] [branch]` (build, then port checks, suite and gate side by side in `/home/ubuntu/eos/p18-wt/suite`; 5 minutes, ends with WAVEDONE in `$WORK/<name>-wave.txt`), `scope.sh <GB> <name> <command>` (own scope, says time and peak), `gate.sh`, `run.sh`, `ram.sh`, `runstate.py <file>`
-(replaces this section; its last text is `$WORK/rs.md`).
+(replaces this section; its last text is `$WORK/rs.md`), `win7/build-and-check.sh` (Windows build and checks of a worktree). `t5c/bin/` holds T5c's release programs under the old name, `t5/build-rel/` T5's.
+
+### Q3 (does not block): connections that their other side leaves open
+What happened: T5c lets players in when the relay is full. Another way to keep them waiting is left, and it is older than T5c: `TcpListener` keeps a connection that the relay has closed for up to 10 s while the other side leaves its end open, and
+holds at most 2 x 516 connections in all; above that a new one is closed at once, without a text. Measured with 4 players who come and go and try again at once: 40 such connections a second change nothing; 200 a second from 40 addresses: 7.9 s of
+waiting at most (10.2 s with T5's relay); 150 a second from one single address: 3.5 s at most (4.0 s with T5's relay). So one address is enough, which T5's report denied. The real program tries again only every 5 to 10 s, so its players would wait longer.
+Not measured: running games during this. Beside it, in T5's flood 80 of about 1120 attempts of the players still end without a text, because only 16 connections above the 500 are taken in between two looks of the relay; with 200 instead of 16 it was 11.
+Evidence: `$WORK/t5c/measure-4096.log`, `$WORK/t5c/measure-spare.log`, `$WORK/t5e/one.log` (`one.sh`), `decoded/eos/port/net/socket/TcpLink.cpp` (`kDrainTime`, `TcpListener::poll`), `relay/Main.cpp` (`limits.connections + 16`).
+Options: a) leave it: the relay is for friends, and running games are not cut off; b) a small task T5e: at its bound the listener gives up the oldest connection that is already closing (about ten lines in `net/socket/TcpLink.cpp`, a case in `n_socket`)
+and `Main.cpp` takes 200 instead of 16; the listener is also part of the game's program, so the Windows build and its checks run once more; c) only the 200 in `Main.cpp`: it helps against T5's flood, hardly against this one.
+Recommendation: b, before the relay is put on a public machine; it changes nothing the user sees or tests.
+Answer:
