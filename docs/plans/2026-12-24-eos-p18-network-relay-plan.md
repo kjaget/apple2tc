@@ -232,7 +232,7 @@ version wins at the merge.
 
 ### T5 (sonnet): everything together
 
-**Reads:** sections 3.3, 3.4, 3.6; `$PORT/relay/README.md`; `$PORT/checks/net_bot.cpp`; `$PORT/windows/build.sh --help`.
+**Reads:** sections 3.3, 3.4, 3.6; `$PORT/relay/README.md`; `$PORT/checks/net_bot.cpp`; `$PORT/windows/build.sh` (read it, do not run it).
 
 0. (Added after wave 3.) The Network screen: under the host's "Relay key", say also that the key is kept in a file as plain text (3.5); while the relay's box is ticked, leave out the old line "Messages and codes
    are not encrypted." at the bottom of the same column. Pictures of the page in both looks at 1024 by 768 (`owi-shot`, page "network-relay" of `checks/demo/Pages.cpp`) into `$WORK/t5/`; look at them; `ui` passes.
@@ -250,7 +250,7 @@ version wins at the merge.
 
 **Reads:** sections 3.1, 3.4; `$PORT/windows/build.sh`; `$PORT/checks/net_bot.cpp` (its usage text).
 
-1. `windows/build.sh`: `eos-relay` among its default targets. Run it, alone on the machine: no error, no new warning. MSVC has never seen `relay/`, `net/RelayLink.*`, the new part of `net/socket/`, the new checks.
+1. `windows/build.sh`: `eos-relay` among its default targets. (Added after T5.) `--help` prints its usage and does nothing else; another unknown option is an error, before anything is copied. Run it, alone on the machine: no error, no new warning. MSVC has never seen `relay/`, `net/RelayLink.*`, the new part of `net/socket/`, the new checks.
 2. All 9 checks on Windows (`checks/run-checks.sh --windows`), 9 of 9 with the note about `relay_program.sh`.
 3. Bots of WSL and of Windows play 8 quarters through `eos-relay` in WSL, once hosted in WSL and once on Windows: the CRC lines of what all see alike equal, `differences 0`. Then `eos-relay.exe` on Windows with a
    host and a guest, 2 quarters; it stops by itself or by its process id, and opens no window.
@@ -297,12 +297,13 @@ version wins at the merge.
 
 ## Run state (coordinator)
 
-Updated 2026-12-27, after wave 3.
+Updated 2026-12-27, after T5 (wave 4, first part).
 
 Waves: wave 1: T0 at b2799bf: suite Success!, 9 of 9 port checks, gate checksums in `$WORK/t0-gate.txt` (verify PASS, 99 games). Wave 2: T1, T2 merged at d4c80b3: suite Success!, 9 of 9, gate equal to T0's.
 Wave 3: T3, T4 merged at 6447e21, the relay's manual corrected at 6ce0b30: suite Success!, 9 of 9, gate equal to T0's.
-Next: wave 4: `ram.sh`; when it allows, `launch.sh 5` (sonnet); check, `merge.sh 5`, `wave.sh wave4 gate`. Then T5b (sonnet), alone on the machine: `launch.sh 5b`, `merge.sh 5b`. Then T6 (haiku). The facts of all three are
-written (`$WORK/facts/t5.extra.md`, `t5b.extra.md`, `t6.extra.md`); add T5's and T5b's numbers and the criteria of section 5 to T6's.
+Wave 4, first part: T5 merged at 6e4181e: suite Success!, 9 of 9, gate equal to T0's.
+Next: T5b (sonnet), alone on the machine (no build of the other session; `ram.sh` 24 or more): `launch.sh 5b`, check, `merge.sh 5b`, `wave.sh wave4b gate`. If the branch `pt-all` is not merged into `eos_port` by then, it builds in its own
+folder (`EOS_WIN_DIR=%USERPROFILE%\\eos-win-p18`), so that the user's program in `eos-win` stays. Then T6 (haiku), whose facts are written (`$WORK/facts/t6.extra.md`): add T5's and T5b's numbers and the criteria of section 5.
 
 What T0 changed in this plan: names (`owi-*`), 3.6 (what the links need so that the limits of 3.3 can be kept), the IPv6 rule in 3.3, rule 12, step 0 of T1, step 3 of T6. b1f66f6 (join a running game, other versions)
 needs nothing more: the relay passes the game's frames unread. After wave 2: the relay box stands on the Network screen, guests of a relay try again every 10 s, one text of 3.2, step 0 of T3. After wave 3: T5b split from T5,
@@ -312,12 +313,11 @@ The user (2026-12-27): go on through all waves without a pause. A merged wave or
 a fresh coordinator at once. A real question (a failed check, an open design choice, a rule that blocks a correct result) still goes to the user, after the other tasks of the wave that do not depend on it.
 Unchanged: the memory limits, local commits only, no push, no public deployment.
 
-**Beside this phase another session makes playtest fixes to the port** (told by the main session on 2026-12-27; it says when that session is done). Until then: at most 2 subagents of our own; do not touch its worktrees
-`/home/ubuntu/eos/pt-wt/*` (branches `pt-*`, scratch `/home/ubuntu/eos/pt-work`); it rebases onto `eos_port` now that T4 is merged.
-`PLAYTEST.md` has its uncommitted lines in the main tree: do not commit, stash or overwrite them; if they are still uncommitted when T6 is ready to merge, return to the main session. T5 may run beside it when `ram.sh`
-allows (its load test measures processor time and memory of the relay alone); T5b starts only when no build of that session runs; if only that holds T5b up, write Run state and return.
+**The playtest session** has finished its subagents and large builds; its result is the branch `pt-all`. It asks the user whether to merge it into `eos_port`: do not merge it here, leave its worktrees (`/home/ubuntu/eos/pt-wt/*`) alone. If
+`eos_port` has moved, rebase or cherry-pick a task onto the new tip and run the suite there. `PLAYTEST.md` has that session's uncommitted lines in the main tree: do not commit, stash or overwrite them; T6 merges only after they are
+committed; if only that holds T6 up, write Run state and return to the main session.
 
-Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 30, at most 2; under 24, nothing new. It said 21.2 after wave 3, with the other session at work: WSL gives memory back slowly.
+Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 30, at most 2; under 24, nothing new. WSL gives memory back slowly: 23 to 32 within minutes on 2026-12-27.
 `python3 $WORK/dropcache.py /home/ubuntu/eos/{apple2tc,p18-wt,p18-work}` gives the page cache back (3 GB on 2026-12-27).
 
 | Task | State | Commit | Facts for later tasks |
@@ -327,12 +327,12 @@ Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 3
 | T2 | merged | d4c80b3 | `n_relay_link`: 67 quarters, 7110 moves equal to the offline game, also in ASan but for a small last repair. The host's link to the relay holds at most 2 MB (three guests need under 1 MB) |
 | T3 | merged | 6d02711, 6ce0b30 | `eos-relay` 221 KB (release), no SDL or OpenGL; `relay_program.sh` in the group `net`. The coordinator followed the manual's build steps in a clean Debian 12 container: builds, runs as its user, `systemd-analyze verify` finds no fault. Not tried: a real systemd, ASan, Windows |
 | T4 | merged | 6447e21 | `n_play` "relay": one direct and one relay guest, 4 quarters against a real `RelayCore`, the relay ended and started in quarter 2, a wrong code and key, coming back by token and by name. Pictures in `$WORK/t4/`. No check reaches "This code is in use." in `NetPlay`, or Rejoin after 2 minutes through a relay |
-| T5 | not started | - | |
+| T5 | merged | 6e4181e | 50 games for 300 s at ten times the traffic (a 3 s quarter instead of 30 s; 80 KB to each guest) beside 100 wrong-code connections, 600 silent ones and a host of largest frames: 1388178 frames, none lost; relay 9.1 % of a core, 26 MB peak, 538 open files; idle 0.2 %, 3 MB. Relay killed at three points of a game of bots: no move refused, no copy differs. `LimitNOFILE=4096` in the service. `owi-net-bot --relay --key`, `owi-net-load` |
 | T5b | not started | - | first Windows build of `relay/` and of the new part of `Socket.cpp` |
 | T6 | not started | - | PLAYTEST items begin at number 70 |
 
 Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p18-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`), `merge.sh <n>...`,
-`wave.sh <name> [gate]` (suite in `/home/ubuntu/eos/p18-wt/suite`, and the gate against T0; about 10 minutes, ends with WAVEDONE in `$WORK/<name>-wave.txt`), `gate.sh`, `run.sh`, `ram.sh`, `runstate.py <file>`
+`wave.sh <name> [gate] [branch]` (build, then port checks, suite and gate side by side in `/home/ubuntu/eos/p18-wt/suite`; 5 minutes, ends with WAVEDONE in `$WORK/<name>-wave.txt`), `scope.sh <GB> <name> <command>` (own scope, says time and peak), `gate.sh`, `run.sh`, `ram.sh`, `runstate.py <file>`
 (replaces this section; its last text is `$WORK/rs.md`).
 
 ### Q1 (does not block): the relay's name
@@ -340,4 +340,13 @@ What happened: since 0ee74fe the game's program and targets are `owi`; this plan
 Evidence: `decoded/eos/port/relay/`, `decoded/eos/port/NAMES.md` ("Program | `owi`").
 Options: a) keep `eos-relay`; b) `owi-relay` everywhere, a search and replace over `relay/`, the CMake files, `checks/relay_program.sh` and the documents, with one run of the checks; best before T6 and before the user installs it.
 Recommendation: b, because the person who installs it sees the name in the service, the folder and the log.
+Answer:
+
+### Q2 (does not block): strangers can fill the relay
+What happened: T5's load test ran 50 games beside 600 silent connections and a flood of wrong codes from 80 addresses. The running games lost nothing, but of 62218 answered attempts 56932 (91 %) read "The relay is full.": the strangers held the
+rest of the 500 connections of 3.3 (each up to 5 s without a first message, 16 for each address). While such a flood lasts, new hosts and guests, and players who come back after a lost connection, are likely refused too.
+Evidence: `$WORK/t5/measure.log` ("full, 300 s"), section 3.3, `decoded/eos/port/relay/RelayCore.cpp`. It takes about 19 addresses beside 50 full games; one or two addresses cannot do it.
+Options: a) leave it: the relay is for friends, and a flood is unlikely; b) when all 500 are taken, the relay closes the oldest connection that has not yet said who it is, instead of refusing the new one: a player's first message
+follows at once, so players get in during a flood; a small change in `RelayCore` with a case in `n_relay`, no change for players or messages; c) keep places aside for hosts: more limits to explain, and guests still wait.
+Recommendation: b, as a small task after T6 or later; it changes nothing the user tests.
 Answer:
