@@ -297,13 +297,14 @@ version wins at the merge.
 
 ## Run state (coordinator)
 
-Updated 2026-12-27, after T5 (wave 4, first part).
+Updated 2026-12-27, after wave 4 (T5, T5b).
 
 Waves: wave 1: T0 at b2799bf: suite Success!, 9 of 9 port checks, gate checksums in `$WORK/t0-gate.txt` (verify PASS, 99 games). Wave 2: T1, T2 merged at d4c80b3: suite Success!, 9 of 9, gate equal to T0's.
 Wave 3: T3, T4 merged at 6447e21, the relay's manual corrected at 6ce0b30: suite Success!, 9 of 9, gate equal to T0's.
-Wave 4, first part: T5 merged at 6e4181e: suite Success!, 9 of 9, gate equal to T0's.
-Next: T5b (sonnet), alone on the machine (no build of the other session; `ram.sh` 24 or more): `launch.sh 5b`, check, `merge.sh 5b`, `wave.sh wave4b gate`. If the branch `pt-all` is not merged into `eos_port` by then, it builds in its own
-folder (`EOS_WIN_DIR=%USERPROFILE%\\eos-win-p18`), so that the user's program in `eos-win` stays. Then T6 (haiku), whose facts are written (`$WORK/facts/t6.extra.md`): add T5's and T5b's numbers and the criteria of section 5.
+Wave 4: T5 merged at 6e4181e, T5b at 7c022d6 with a repair of `windows/build.sh` at 1cf987a: suite Success!, 9 of 9, gate equal to T0's after each (the last at 1cf987a); 9 of 9 on Windows (before the repair at 1cf987a).
+Next: T6 (haiku), the last task. It waits only until the changes of `PLAYTEST.md` in the main tree are committed (they come with `pt-all`, see below). Then: `ram.sh`; `git grep -c 'Results of 2026-12-27' HEAD -- decoded/eos/port/PLAYTEST.md`
+must find the section; compare the numbers in `$WORK/facts/t6.extra.md` (pages, programs, next free PLAYTEST number 70) with the merged tip; `launch.sh 6`; check; `merge.sh 6`; `wave.sh wave5 gate`; read the criteria of section 5
+against its report; close the phase. If Q1 is answered with b, do the renaming before T6 (and in its facts).
 
 What T0 changed in this plan: names (`owi-*`), 3.6 (what the links need so that the limits of 3.3 can be kept), the IPv6 rule in 3.3, rule 12, step 0 of T1, step 3 of T6. b1f66f6 (join a running game, other versions)
 needs nothing more: the relay passes the game's frames unread. After wave 2: the relay box stands on the Network screen, guests of a relay try again every 10 s, one text of 3.2, step 0 of T3. After wave 3: T5b split from T5,
@@ -313,9 +314,11 @@ The user (2026-12-27): go on through all waves without a pause. A merged wave or
 a fresh coordinator at once. A real question (a failed check, an open design choice, a rule that blocks a correct result) still goes to the user, after the other tasks of the wave that do not depend on it.
 Unchanged: the memory limits, local commits only, no push, no public deployment.
 
-**The playtest session** has finished its subagents and large builds; its result is the branch `pt-all`. It asks the user whether to merge it into `eos_port`: do not merge it here, leave its worktrees (`/home/ubuntu/eos/pt-wt/*`) alone. If
-`eos_port` has moved, rebase or cherry-pick a task onto the new tip and run the suite there. `PLAYTEST.md` has that session's uncommitted lines in the main tree: do not commit, stash or overwrite them; T6 merges only after they are
-committed; if only that holds T6 up, write Run state and return to the main session.
+**The playtest session** has finished its subagents and large builds; its result is the branch `pt-all`. It asks the user whether to merge it into `eos_port`: do not merge it here, leave its worktrees (`/home/ubuntu/eos/pt-wt/*`) alone. Tried at
+1cf987a in a scratch worktree and aborted: `pt-all` (751d167) merges without a conflict (`n_play.cpp` and `ui_network.cpp` merge by themselves); not built or checked together. After the merge the suite must run on the new tip: `wave.sh ptmerge gate`.
+`PLAYTEST.md` has that session's uncommitted lines in the main tree: do not commit, stash or overwrite them.
+The user's program `%USERPROFILE%\eos-win\build\Release\owi.exe` is still the one of 11:38 (md5 e7cbbddad130b1066e422b5b8d32e08b): the Windows program for the next playtest must be built after the merge, from the merged tip, with `windows/build.sh`
+of 1cf987a or later (an older one can leave files of another branch uncompiled).
 
 Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 30, at most 2; under 24, nothing new. WSL gives memory back slowly: 23 to 32 within minutes on 2026-12-27.
 `python3 $WORK/dropcache.py /home/ubuntu/eos/{apple2tc,p18-wt,p18-work}` gives the page cache back (3 GB on 2026-12-27).
@@ -328,8 +331,8 @@ Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 3
 | T3 | merged | 6d02711, 6ce0b30 | `eos-relay` 221 KB (release), no SDL or OpenGL; `relay_program.sh` in the group `net`. The coordinator followed the manual's build steps in a clean Debian 12 container: builds, runs as its user, `systemd-analyze verify` finds no fault. Not tried: a real systemd, ASan, Windows |
 | T4 | merged | 6447e21 | `n_play` "relay": one direct and one relay guest, 4 quarters against a real `RelayCore`, the relay ended and started in quarter 2, a wrong code and key, coming back by token and by name. Pictures in `$WORK/t4/`. No check reaches "This code is in use." in `NetPlay`, or Rejoin after 2 minutes through a relay |
 | T5 | merged | 6e4181e | 50 games for 300 s at ten times the traffic (a 3 s quarter instead of 30 s; 80 KB to each guest) beside 100 wrong-code connections, 600 silent ones and a host of largest frames: 1388178 frames, none lost; relay 9.1 % of a core, 26 MB peak, 538 open files; idle 0.2 %, 3 MB. Relay killed at three points of a game of bots: no move refused, no copy differs. `LimitNOFILE=4096` in the service. `owi-net-bot --relay --key`, `owi-net-load` |
-| T5b | not started | - | first Windows build of `relay/` and of the new part of `Socket.cpp` |
-| T6 | not started | - | PLAYTEST items begin at number 70 |
+| T5b | merged | 7c022d6, 1cf987a | 9 of 9 on Windows, one known warning; bots of WSL and Windows, 8 quarters through a relay in WSL, hosted on either side: all checksums equal, no copy differs; `eos-relay.exe` with a Windows host and guest, 2 quarters. `owi.exe` compiled, not started. Not tried: Ctrl+C of `eos-relay.exe`, `windows/build.sh` after 1cf987a (its copy step alone was tried) |
+| T6 | waits for `PLAYTEST.md` | - | facts written: `$WORK/facts/t6.extra.md` |
 
 Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p18-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`), `merge.sh <n>...`,
 `wave.sh <name> [gate] [branch]` (build, then port checks, suite and gate side by side in `/home/ubuntu/eos/p18-wt/suite`; 5 minutes, ends with WAVEDONE in `$WORK/<name>-wave.txt`), `scope.sh <GB> <name> <command>` (own scope, says time and peak), `gate.sh`, `run.sh`, `ram.sh`, `runstate.py <file>`
