@@ -25,8 +25,9 @@ game, the code and the relay key.** Putting the relay on a public machine is the
 | T2 | The links of host and guest to a relay | sonnet | T0 | 2 |
 | T3 | The program `eos-relay`, its service file and its manual | haiku | T1 | 3 |
 | T4 | The relay in the program: settings, lobby, joining | sonnet | T2 | 3 |
-| T5 | Everything together: load, bad peers, restarts, Windows | sonnet | T3, T4 | 4 |
-| T6 | Close: README, PLAYTEST, exit counts | haiku | T5 | 5 |
+| T5 | Everything together: load, bad peers, restarts | sonnet | T3, T4 | 4 |
+| T5b | (split from T5 after wave 3) Windows, and games between Windows and WSL through a relay | sonnet | T5 | 4, after T5, alone on the machine |
+| T6 | Close: README, PLAYTEST, exit counts | haiku | T5b | 5 |
 
 Why these models. T1 and T2 are small but must be right with strangers on the line, and T5 judges what a failure means: sonnet. T3 joins finished parts by a fixed
 command line, T0 and T6 run fixed commands: haiku. No opus: nothing here is open.
@@ -54,7 +55,7 @@ the criteria of section 5 with their numbers. After wave 5 the user puts the rel
    at a time. Configure once: `cmake -G Ninja -S $PORT -B $PORT/build-t -DCMAKE_BUILD_TYPE=Debug -DEOS_BUILD_APP=OFF`, then `ninja -j6 -C
    $PORT/build-t <targets>`, never bare `ninja`. With sanitizers: `build-asan`, `-DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -O1"`,
    `ASAN_OPTIONS=detect_leaks=0`. The application, only when your task builds it: `-B $PORT/build-app -DEOS_BUILD_APP=ON
-   -DFETCHCONTENT_SOURCE_DIR_SDL3=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`. Only T5 builds on Windows. Do not commit build folders.
+   -DFETCHCONTENT_SOURCE_DIR_SDL3=/home/ubuntu/eos/apple2tc/decoded/eos/port/build/_deps/sdl3-src`. Only T5b builds on Windows. Do not commit build folders.
 9. Run only the checks your task names: `$PORT/checks/run-checks.sh $PORT/build-t <names>` and `git diff --check`. Never `tests/run-tests.sh`. Do not launch
    subagents. Checks connect only to 127.0.0.0/8.
 10. Stop and report instead of improvising when a choice is not fixed by your task or a format, a file outside your task must change, a named check fails for a
@@ -138,7 +139,9 @@ AF_INET6`, `MemoryMax=256M`, `Restart=on-failure`. Not `LoadCredential`: it copi
   form, because a saved game is hosted without that form). It starts ticked when `network.cfg` holds a key. The lobby is open on the LAN and on the relay at once, with **one code**. The lines of `reach` tell the relay's
   state: "Relay relay.example.org: open", "... connecting", "... Wrong relay key." A lost connection to the relay is tried again every 5 s with the same code; the game goes on.
 * **Joining.** Under "Join" a choice "Address" or "Relay"; for the relay its name and the code. No key. The relay's name is one setting, shown at both places.
-* Everything after that is as over a direct connection, also coming back with the token, or from another machine with the code and the name. A guest of the relay loses its connection when the host's to the relay ends, and tries
+* Everything after that is as over a direct connection, also coming back with the token, or from another machine with the code and the name. (After
+  wave 3: a guest of a relay sends only the tokens saved under the same code, since the relay's name does not say who hosts, and a stranger's host should not see the tokens of other games. For a saved
+  game with a new code the seat comes back by the name.) A guest of the relay loses its connection when the host's to the relay ends, and tries
   again for 2 minutes as usual, but every 10 s and not every 5 (added after wave 2): each attempt while the host is away is a wrong code for the relay, and three guests behind one address must stay under 20 a
   minute. "No game with this code." ends a first attempt to join with that text, and does not end the attempts after a loss.
 * Beside the relay's fields: "Messages, code and key are not encrypted. The relay can read them."
@@ -231,15 +234,29 @@ version wins at the merge.
 
 **Reads:** sections 3.3, 3.4, 3.6; `$PORT/relay/README.md`; `$PORT/checks/net_bot.cpp`; `$PORT/windows/build.sh --help`.
 
+0. (Added after wave 3.) The Network screen: under the host's "Relay key", say also that the key is kept in a file as plain text (3.5); while the relay's box is ticked, leave out the old line "Messages and codes
+   are not encrypted." at the bottom of the same column. Pictures of the page in both looks at 1024 by 768 (`owi-shot`, page "network-relay" of `checks/demo/Pages.cpp`) into `$WORK/t5/`; look at them; `ui` passes.
 1. `owi-net-bot` gets `--relay ADDRESS` and, for the host, `--key KEY`; add `owi-net-load` (a check program, not in a group): N games of a host and 3 guests that send frames of the sizes of real play,
    each game from its own address (3.6, item 3), since one address may have 16 connections only.
 2. With the program `eos-relay` on 127.0.0.1: 50 games for 5 minutes at ten times the traffic of a real game. Report the processor time and the largest memory (the service's limit is 256 MB); no frame lost. Beside them: a flood
    of wrong codes, 600 connections that say nothing, a host that sends the largest frames without pause. The 50 games go on.
-3. Alone on the machine: `windows/build.sh` (all checks, `eos-relay` too), 9 of 9 with the note of T3. Bots of WSL and of Windows play 8 quarters through a relay in WSL: equal CRC lines, `differences 0`.
-4. Kill the relay in a quarter and start it again: the same game goes on without a move lost.
-5. Repair what this finds, each with a case in a check.
+3. Kill the relay in a quarter and start it again: the same game goes on without a move lost. Then: a game through the relay is saved and hosted again the next day (a new `NetPlay`, a new code), and the guest,
+   through the relay, has its seat by its name (`n_play`).
+4. Repair what this finds, each with a case in a check.
 
-**Checks:** `net` in both builds. **Commit:** the bot, the load program, `windows/build.sh` (its default targets), repairs: `eos port: the relay under load (P18 T5)`.
+**Checks:** `net` in both builds, `ui`. **Commit:** the bot, the load program, `frontend/screens/Network.cpp` with its check, repairs: `eos port: the relay under load (P18 T5)`.
+
+### T5b (sonnet): Windows
+
+**Reads:** sections 3.1, 3.4; `$PORT/windows/build.sh`; `$PORT/checks/net_bot.cpp` (its usage text).
+
+1. `windows/build.sh`: `eos-relay` among its default targets. Run it, alone on the machine: no error, no new warning. MSVC has never seen `relay/`, `net/RelayLink.*`, the new part of `net/socket/`, the new checks.
+2. All 9 checks on Windows (`checks/run-checks.sh --windows`), 9 of 9 with the note about `relay_program.sh`.
+3. Bots of WSL and of Windows play 8 quarters through `eos-relay` in WSL, once hosted in WSL and once on Windows: the CRC lines of what all see alike equal, `differences 0`. Then `eos-relay.exe` on Windows with a
+   host and a guest, 2 quarters; it stops by itself or by its process id, and opens no window.
+4. Repair what this finds, each with a case in a check; `net` on Linux again after a repair.
+
+**Checks:** as above. **Commit:** `windows/build.sh`, repairs: `eos port: the relay on Windows (P18 T5b)`.
 
 ### T6 (haiku): close
 
@@ -280,25 +297,27 @@ version wins at the merge.
 
 ## Run state (coordinator)
 
-Updated 2026-12-27, wave 2 merged, wave 3 launched.
+Updated 2026-12-27, after wave 3.
 
-Waves: wave 1: T0 done at b2799bf: suite Success!, 9 of 9 port checks, gate checksums in `$WORK/t0-gate.txt` (verify PASS, 99 games).
-Wave 2: T1, T2 merged at d4c80b3: suite Success!, 9 of 9 port checks, gate equal to T0's.
-Next: when T3 and T4 report, check, `merge.sh 3 4`, `wave.sh wave3`, then hand over; then wave 4 (T5, alone on the machine).
+Waves: wave 1: T0 at b2799bf: suite Success!, 9 of 9 port checks, gate checksums in `$WORK/t0-gate.txt` (verify PASS, 99 games). Wave 2: T1, T2 merged at d4c80b3: suite Success!, 9 of 9, gate equal to T0's.
+Wave 3: T3, T4 merged at 6447e21, the relay's manual corrected at 6ce0b30: suite Success!, 9 of 9, gate equal to T0's.
+Next: wave 4: `ram.sh`; when it allows, `launch.sh 5` (sonnet); check, `merge.sh 5`, `wave.sh wave4 gate`. Then T5b (sonnet), alone on the machine: `launch.sh 5b`, `merge.sh 5b`. Then T6 (haiku). The facts of all three are
+written (`$WORK/facts/t5.extra.md`, `t5b.extra.md`, `t6.extra.md`); add T5's and T5b's numbers and the criteria of section 5 to T6's.
 
 What T0 changed in this plan: names (`owi-*`), 3.6 (what the links need so that the limits of 3.3 can be kept), the IPv6 rule in 3.3, rule 12, step 0 of T1, step 3 of T6. b1f66f6 (join a running game, other versions)
-needs nothing more: the relay passes the game's frames unread.
+needs nothing more: the relay passes the game's frames unread. After wave 2: the relay box stands on the Network screen, guests of a relay try again every 10 s, one text of 3.2, step 0 of T3. After wave 3: T5b split from T5,
+step 0 of T5, tokens through a relay (3.5).
 
 The user (2026-12-27): go on through all waves without a pause. A merged wave or a milestone is no reason to stop; after two merged waves a session still writes Run state and hands over, and the main session starts
 a fresh coordinator at once. A real question (a failed check, an open design choice, a rule that blocks a correct result) still goes to the user, after the other tasks of the wave that do not depend on it.
 Unchanged: the memory limits, local commits only, no push, no public deployment.
 
 **Beside this phase another session makes playtest fixes to the port** (told by the main session on 2026-12-27; it says when that session is done). Until then: at most 2 subagents of our own; do not touch its worktrees
-`/home/ubuntu/eos/pt-wt/{leave,pages,title}` (branches `pt-*`, scratch `/home/ubuntu/eos/pt-work`); it rebases onto `eos_port` after T4 is merged (shared: `n_play`, `ui_network`, `demo/Pages.cpp`, perhaps `NetPlay.cpp`).
-`PLAYTEST.md` has its uncommitted lines in the main tree: do not commit, stash or overwrite them; if they are still uncommitted when T6 is ready to merge, return to the main session. T5 starts only when no build
-of that session runs; if only that holds T5 up, write Run state and return.
+`/home/ubuntu/eos/pt-wt/*` (branches `pt-*`, scratch `/home/ubuntu/eos/pt-work`); it rebases onto `eos_port` now that T4 is merged.
+`PLAYTEST.md` has its uncommitted lines in the main tree: do not commit, stash or overwrite them; if they are still uncommitted when T6 is ready to merge, return to the main session. T5 may run beside it when `ram.sh`
+allows (its load test measures processor time and memory of the relay alone); T5b starts only when no build of that session runs; if only that holds T5b up, write Run state and return.
 
-Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 30, at most 2; under 24, nothing new.
+Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 30, at most 2; under 24, nothing new. It said 21.2 after wave 3, with the other session at work: WSL gives memory back slowly.
 `python3 $WORK/dropcache.py /home/ubuntu/eos/{apple2tc,p18-wt,p18-work}` gives the page cache back (3 GB on 2026-12-27).
 
 | Task | State | Commit | Facts for later tasks |
@@ -306,16 +325,19 @@ Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 3
 | T0 | done | - | the balance tool is `owi-balance-sim`; `gate.sh` stops when it is missing |
 | T1 | merged | 8fdec07 | `n_relay`: 5938 frames in order, 2 x 100000 changed frames, also in ASan. A removed key does not end its game; the 9th guest and the 17th connection read "The relay is full."; ends by age, silence or rate have no text; at most 65536 addresses remembered |
 | T2 | merged | d4c80b3 | `n_relay_link`: 67 quarters, 7110 moves equal to the offline game, also in ASan but for a small last repair. The host's link to the relay holds at most 2 MB (three guests need under 1 MB) |
-| T3 | running | - | |
-| T4 | running | - | |
-| T5 | not started | - | first Windows build of `relay/` and of the new part of `Socket.cpp`; run the new binding code there |
+| T3 | merged | 6d02711, 6ce0b30 | `eos-relay` 221 KB (release), no SDL or OpenGL; `relay_program.sh` in the group `net`. The coordinator followed the manual's build steps in a clean Debian 12 container: builds, runs as its user, `systemd-analyze verify` finds no fault. Not tried: a real systemd, ASan, Windows |
+| T4 | merged | 6447e21 | `n_play` "relay": one direct and one relay guest, 4 quarters against a real `RelayCore`, the relay ended and started in quarter 2, a wrong code and key, coming back by token and by name. Pictures in `$WORK/t4/`. No check reaches "This code is in use." in `NetPlay`, or Rejoin after 2 minutes through a relay |
+| T5 | not started | - | |
+| T5b | not started | - | first Windows build of `relay/` and of the new part of `Socket.cpp` |
 | T6 | not started | - | PLAYTEST items begin at number 70 |
 
 Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p18-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`), `merge.sh <n>...`,
-`wave.sh <name> [gate]` (suite in `/home/ubuntu/eos/p18-wt/suite`, and the gate against T0; ends with WAVEDONE in `$WORK/<name>-wave.txt`), `gate.sh`, `run.sh`, `ram.sh`, `runstate.py <file>` (replaces this section).
+`wave.sh <name> [gate]` (suite in `/home/ubuntu/eos/p18-wt/suite`, and the gate against T0; about 10 minutes, ends with WAVEDONE in `$WORK/<name>-wave.txt`), `gate.sh`, `run.sh`, `ram.sh`, `runstate.py <file>`
+(replaces this section; its last text is `$WORK/rs.md`).
 
 ### Q1 (does not block): the relay's name
-What happened: since 0ee74fe the game's program and targets are `owi`; this plan, written before, calls the relay `eos-relay` (program, systemd service, system user, `/etc/eos-relay/keys`, target `eos-relay-core`).
-Options: a) keep `eos-relay`; b) `owi-relay` everywhere, a search and replace over `relay/`, the CMake files and the documents, with one run of the checks; best before the user installs it on a machine.
-Recommendation: b, because the person who installs it sees the name in the service, the folder and the log, and `NAMES.md` lists the program's name as `owi`.
+What happened: since 0ee74fe the game's program and targets are `owi`; this plan, written before, calls the relay `eos-relay`: the program, the systemd service, the system user, `/etc/eos-relay/keys`, the target `eos-relay-core`.
+Evidence: `decoded/eos/port/relay/`, `decoded/eos/port/NAMES.md` ("Program | `owi`").
+Options: a) keep `eos-relay`; b) `owi-relay` everywhere, a search and replace over `relay/`, the CMake files, `checks/relay_program.sh` and the documents, with one run of the checks; best before T6 and before the user installs it.
+Recommendation: b, because the person who installs it sees the name in the service, the folder and the log.
 Answer:
