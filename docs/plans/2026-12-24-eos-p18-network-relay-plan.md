@@ -98,8 +98,8 @@ Frames, integers and `text` as in the game's own messages (u32 length, u8 type, 
 After RelayReady a guest and the relay exchange the game's own frames without a wrapping; the relay wraps them for the host. Ping and Pong (types 5 and 6 of the game's
 messages, content u32) on the host's own connection are between the relay and the host's link, each answers the other's Ping with a Pong; a guest's are frames of the game and go through. A guest number is not used twice in a game.
 
-Texts of refusals: "Wrong relay key.", "No game with this code.", "This code is in use." (the host draws another by itself, at most 5 times), "The relay is full.", "Too many attempts. Wait
-a minute.", "This relay has another version."
+Texts of refusals: "Wrong relay key.", "No game with this code.", "This code is in use." (the host draws another by itself, at most 5 times), "The relay is full.", "Too many attempts. Try
+again later." (changed after wave 2: a wrong key is refused for 10 minutes, not one), "This relay has another version."
 
 ### 3.3 Limits of the relay
 
@@ -134,10 +134,13 @@ AF_INET6`, `MemoryMax=256M`, `Restart=on-failure`. Not `LoadCredential`: it copi
 ### 3.5 The relay in the program
 
 * `network.cfg` (now `name=`, `address=`, `timer=`) gets `relay=` (name or name:port, default port 24643) and `relaykey=`. It is plain text, and the screen says so.
-* **Hosting.** The form gets a box "Also through a relay" with "Relay" and "Relay key". The lobby is open on the LAN and on the relay at once, with **one code**. The lines of `reach` tell the relay's
+* **Hosting.** The Network screen gets, at "Host a new game" and "Host a saved game", a box "Also through a relay" with "Relay" and "Relay key" (settled after wave 2: there and not on the New Game
+  form, because a saved game is hosted without that form). It starts ticked when `network.cfg` holds a key. The lobby is open on the LAN and on the relay at once, with **one code**. The lines of `reach` tell the relay's
   state: "Relay relay.example.org: open", "... connecting", "... Wrong relay key." A lost connection to the relay is tried again every 5 s with the same code; the game goes on.
-* **Joining.** Under "Join" a choice "Address" or "Relay"; for the relay its name and the code. No key.
-* Everything after that is as over a direct connection, also coming back with the token, or from another machine with the code and the name. A guest of the relay loses its connection when the host's to the relay ends, and tries again as usual.
+* **Joining.** Under "Join" a choice "Address" or "Relay"; for the relay its name and the code. No key. The relay's name is one setting, shown at both places.
+* Everything after that is as over a direct connection, also coming back with the token, or from another machine with the code and the name. A guest of the relay loses its connection when the host's to the relay ends, and tries
+  again for 2 minutes as usual, but every 10 s and not every 5 (added after wave 2): each attempt while the host is away is a wrong code for the relay, and three guests behind one address must stay under 20 a
+  minute. "No game with this code." ends a first attempt to join with that text, and does not end the attempts after a loss.
 * Beside the relay's fields: "Messages, code and key are not encrypted. The relay can read them."
 
 ### 3.6 What `net/` gets for the relay (added by T0)
@@ -196,23 +199,29 @@ version wins at the merge.
 
 ### T3 (haiku): the program eos-relay
 
-**Reads:** sections 3.1, 3.3, 3.4, 3.6; `$PORT/relay/RelayCore.hpp`; `$PORT/net/socket/*.hpp`; `$PORT/CMakeLists.txt`.
+**Reads:** sections 3.1, 3.2, 3.3, 3.4, 3.6; `$PORT/relay/RelayCore.{hpp,cpp}`; `$PORT/checks/n_relay.cpp`; `$PORT/net/socket/*.hpp`; `$PORT/CMakeLists.txt`.
 
-1. `relay/Main.cpp` and the service file of 3.4.
+0. (Added after wave 2.) `RelayEvent` has no key and no bytes, which the log of 3.4 needs: add `key` (index in the list given to the core, for `kGameOpened`) and `bytes` (all frames of the game taken in from
+   the host and its guests, for `kGameClosed`), with cases in `n_relay`. Change the text "Too many attempts. Wait a minute." of the relay to that of 3.2 (`relay/`, `net/RelayLink.hpp`, `n_relay*`; not the
+   host's own "Too many wrong codes. Wait a minute.").
+1. `relay/Main.cpp` and the service file of 3.4. Details: the time given to the core is `steady_clock` in ms; between ticks it sleeps 5 ms; every log line is flushed at once. `kConnected` is not logged; a `kClosed`
+   without a game counts as a refusal for the 20 lines a second, and lines left out are counted in a later line. A key file that is wrong at `SIGHUP` leaves the old keys in force and gives a line. Lines of the
+   key file: spaces and a carriage return at the ends are taken off; the log's key number is the line's number in the file. A wrong command line ends with status 2, any other failure at the start with 1.
 2. `relay/README.md`, for a person who has a rented Linux machine: build there (`cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DEOS_BUILD_APP=OFF`, `cmake --build build --target eos-relay -j2`) or copy the program;
    `eos-relay --new-key`; the key file and its mode; installing the service; opening TCP 24643 in the firewall; how to read the log; how to give and take away a key; updating; what the relay
    can see, and that nothing is encrypted.
 3. `checks/relay_program.sh BUILD`, called by the group `net`: starts it on 127.0.0.1 with a free port, tests the key file's errors, `--new-key`, `SIGHUP`, `SIGTERM` (status 0), and that the log holds neither key nor
    code. Always ends the processes it started, by their ids. `run-checks.sh --windows` leaves it out and says so.
 
-**Checks:** `net`. `ldd` of `eos-relay` names no SDL and no OpenGL. **Commit:** `relay/`, the check, CMake files, `run-checks.sh`: `eos port: the relay program (P18 T3)`.
+**Checks:** `net`. `ldd` of `eos-relay` names no SDL and no OpenGL. **Commit:** `relay/`, `net/RelayLink.hpp` (the text), the checks, CMake files, `run-checks.sh`: `eos port: the relay program (P18 T3)`.
 
 ### T4 (sonnet): the relay in the program
 
 **Reads:** sections 3.4, 3.5, 3.6; `$PORT/frontend/NetView.hpp`; `$PORT/frontend/host/NetPlay.{hpp,cpp}`; the screens of the network menu and the lobby in `$PORT/frontend/screens/`; `$PORT/net/RelayLink.hpp`; `$PORT/checks/ui_network.cpp`;
-`$PORT/checks/n_play.cpp`.
+`$PORT/checks/n_play.cpp`; `$PORT/README.md` (Network games).
 
-1. The fields, texts and settings of 3.5. The key is shown as dots.
+1. The fields, texts and settings of 3.5. The key is shown as dots. It must look right in both looks and at 1024 by 768: pictures with `owi-shot` (its pages are in `checks/demo/Pages.cpp`; add the relay's
+   fields to the network pages there) into `$WORK/t4/`, and look at them.
 2. `NetPlay` opens the relay link beside the TCP listener and gives both to the session. "Rejoin" and the attempts after a loss use the way the guest came in.
 3. `ui_network`: the new fields and lines, host and guest. `n_play`: with a `RelayCore` on 127.0.0.1: one direct and one relay guest, 4 quarters, the relay ended and started again in a quarter.
 
@@ -278,6 +287,10 @@ Next: when T1 and T2 report, check, `merge.sh 1 2`, `wave.sh wave2 gate`, then w
 
 What T0 changed in this plan: names (`owi-*`), 3.6 (what the links need so that the limits of 3.3 can be kept), the IPv6 rule in 3.3, rule 12, step 0 of T1, step 3 of T6. b1f66f6 (join a running game, other versions)
 needs nothing more: the relay passes the game's frames unread.
+
+The user (2026-12-27): go on through all waves without a pause. A merged wave or a milestone is no reason to stop; after two merged waves a session still writes Run state and hands over, and the main session starts
+a fresh coordinator at once. A real question (a failed check, an open design choice, a rule that blocks a correct result) still goes to the user, after the other tasks of the wave that do not depend on it.
+Unchanged: the memory limits, local commits only, no push, no public deployment.
 
 Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 30, at most 2; under 24, nothing new.
 `python3 $WORK/dropcache.py /home/ubuntu/eos/{apple2tc,p18-wt,p18-work}` gives the page cache back (3 GB on 2026-12-27).
