@@ -29,6 +29,7 @@ game, the code and the relay key.** Putting the relay on a public machine is the
 | T5b | (split from T5 after wave 3) Windows, and games between Windows and WSL through a relay | sonnet | T5 | 4, after T5, alone on the machine |
 | T5c | (added after the review of 2026-12-27) A full relay lets players in during a flood | sonnet | T5b | 5 |
 | T5d | (added after the review of 2026-12-27) The relay is called `owi-relay` | haiku | T5c | 6, after T5c |
+| T5e | (added after the phase was closed; Q3, answered 2026-12-27) Connections that their other side leaves open keep nobody out | sonnet | T6 | 9 |
 | T6 | Close: README, PLAYTEST, exit counts | haiku | T5d | 7 |
 
 Why these models. T1 and T2 are small but must be right with strangers on the line, and T5 judges what a failure means: sonnet. T3 joins finished parts by a fixed
@@ -157,7 +158,8 @@ P17's links hold one fixed limit for all connections and have no clock. The rela
 1. `Link::setLimits(ConnId, std::uint32_t receiveFrame, std::size_t outbound)`: virtual, does nothing by default. `MemoryLink` and `TcpListener` follow it: from then on a frame with
    a larger `n`, or more than `outbound` bytes waiting, closes that connection. `FrameSplitter` gets a changeable limit for it. A new connection starts with the listener's own limits.
 2. `TcpListener` gets a second constructor with `ListenOptions`: address to listen on (empty: every address), port, receive limit, connections at a time, outbound bytes. The first
-   constructor and what it does stay as they are (16 connections, 2 MB). The relay listens with a receive limit of 1024 and 1 MB outbound; only an accepted host gets 262144 + 16 and 4 MB,
+   constructor and what it does stay as they are (16 connections, 2 MB). A listener holds at most twice its connections in all, counting those it has closed and whose other side has not ended yet (10 s at
+   most); at that bound the oldest of these makes room for a new connection (T5e). The relay listens with a receive limit of 1024 and 1 MB outbound; only an accepted host gets 262144 + 16 and 4 MB,
    so that a stranger cannot make it hold much.
 3. `TcpConnection` can be given the address it connects from (`sock::connectTcp` binds it first), so that a check on one machine looks like many: 127.0.1.1, 127.0.1.2 and so on.
 4. `TokenBucket::take` can take several tokens at once (bytes).
@@ -305,6 +307,43 @@ T5 found: strangers from about 19 addresses can hold all 500 connections, and th
 
 **Checks:** a new build folder, so that nothing old is left in it: configure, then `owi-relay`, `owi-relay-core`, `owi-net-bot`, `owi-net-load`, `owi-n_relay`, `owi-n_relay_link`, `owi-n_play` build; `net`; `systemd-analyze verify` of the service
 file, whose only complaint may be the missing program; `git grep -i 'eos[-_ ]relay' -- $PORT` finds nothing. **Commit:** the changed files: `eos port: the relay is called owi-relay (P18 T5d)`.
+
+### T5e (sonnet): connections that the other side leaves open keep nobody out
+
+(Added after the phase was closed; the user chose this on 2026-12-27.)
+
+**Reads:** sections 3.3, 3.6; `$PORT/net/socket/TcpLink.{hpp,cpp}`; `$PORT/checks/n_socket.cpp`; `$PORT/relay/Main.cpp` (`run`); `$PORT/checks/net_load.cpp` (its first comment); the scripts the facts name.
+
+`TcpListener` keeps a connection that its owner has closed for up to 10 s (`kDrainTime`) while the other side leaves its end open, and holds at most `2 * connections_` streams in all; above that a new connection is closed at
+once, without a text. So somebody who opens connections and never ends them keeps players out: measured, up to 8 s with 200 a second from 40 addresses and up to 3.5 s with 150 a second from a single one.
+
+0. Before any change: a release build (`-B $PORT/build-rel -DCMAKE_BUILD_TYPE=Release -DEOS_BUILD_APP=OFF`, targets `owi-relay` and `owi-net-load`); copy both programs to `$WORK/t5e/bin/before/`. This `owi-net-load` is the load for all runs.
+1. `TcpListener::poll`: when a new connection may be taken (`open < connections_`) but `streams_` is at its bound, remove the stream that has been closing the longest (the earliest `close()`, then the smallest id) and take the new one.
+   Only a stream whose owner has called `close()` is ever removed for this, never one that is open. When `connections_` streams are open, the new one is closed at once as before, and nothing is removed for it. No new option, no other
+   bound, `kDrainTime` stays. The listener is also the one of the game's own program: everything else about it stays as it is. Correct its comments in `TcpLink.hpp`.
+2. `relay/Main.cpp`: 200 connections above the relay's 500 instead of 16, as a named constant, with a comment that says what they are for. The comments and numbers that name the 16 follow: `RelayCore.hpp`, `owi-relay.service`,
+   `checks/relay_program.sh` (its count for `LimitNOFILE` must be what the new program can really hold: say in the report how many files that is, and whether 4096 fits). `git grep` for others.
+3. `n_socket`, new cases with a small `ListenOptions::connections`; the existing cases stay as they are:
+   a) The bound: connections that the listener has closed and whose other side reads nothing and ends nothing fill it up; the next new connection is taken, a frame goes both ways, `streams()` stays at the bound, and the one that went is
+      the one closed first (let the order of closing differ from the order of opening), not another.
+   b) Connections in use are never given up: some open ones, all older than those that are closing; many more come and are closed, several times the bound; after that each open one still sends and receives, and nobody was reported closed.
+      Then all places are open ones: a new connection is closed at once, no closing one is removed for it, and each open one still works.
+   c) Below the bound a text on its way arrives: a connection that gets a last frame and is closed, with other closing ones beside it up to one below the bound, reads this frame in full and then the end, also when it reads only later
+      and when it had sent something that the listener never read.
+   Show once, by changing the code for the try, that a) fails with the old listener, that b) fails when the oldest stream of all is taken, and that c) fails when a stream goes at `close()`; put the code back.
+4. `relay/README.md`, section 9: one short point about this for the person who runs the relay, in the words of its neighbors. Any other text that states the old number or the old behavior: `git grep` over `$PORT`; `README.md`,
+   `PLAYTEST.md`, `UI.md` and `manual/` probably have none.
+5. Measure, release builds, nothing else running, about 60 s a run, the relay with `--max-games 60` and 4096 open files, always `--newcomers 4`, each run with the program from step 0 and with the new one:
+   * without games: `--hold 40`; `--hold 200`; one address with 150 a second (`one-address.py`);
+   * with `--games 50` beside it: no flood; the same three; one address with 1000 a second.
+   * the new program alone: T5's flood, `--wrong-codes 100 --silent 600 --largest`, beside 50 games.
+   For each: for each of the four steps how often in, at the first try, closed without a text, the longest wait; with games: frames sent, lost, the longest delay (and the 99 % one), games that ended; the relay's processor time, largest
+   memory, most open files. One script does all runs and prints one line for each. A result that cannot be explained is run once more.
+6. One run without games of the new program with one address and 150 a second and only 1024 open files, which a start by hand has: report what happens; repair nothing.
+7. If a single address can still keep players waiting for more than about a second in any run, or running games lose frames or wait, report the numbers and what the smallest repair would be. Do not make it.
+
+**Checks:** `net` in Debug and with the sanitizers (`n_socket` 20 times in each, for its timing); `git diff --check`. **Commit:** `net/socket/TcpLink.{hpp,cpp}`, `checks/n_socket.cpp`, `checks/relay_program.sh`, `relay/`: `eos port:
+connections left open keep nobody out (P18 T5e)`.
 
 ### T6 (haiku): close
 
