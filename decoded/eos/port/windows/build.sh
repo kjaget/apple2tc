@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the port with Visual Studio 2022, started from WSL.
-# Usage: windows/build.sh [target ...]     (no target: owi, owi-net-bot and all checks)
+# Usage: windows/build.sh [target ...]     (no target: owi, owi-net-bot, eos-relay and all checks)
+#        windows/build.sh -h | --help      (prints this text)
 # Copies the port and the SDL3 sources to %USERPROFILE%\eos-win\ (EOS_WIN_DIR
 # overrides) and builds Release x64 there. EOS_SDL3_SRC names the SDL3 sources;
 # else those of a Linux build of the port (build*/_deps/sdl3-src) are taken, and
@@ -8,6 +9,20 @@
 # release zip (packaging/release.cmake); owi must be among the targets, and
 # the default folder is then eos-win-release.
 set -eu
+
+# Options are looked at before anything is measured or copied.
+for arg in "$@"; do
+  case $arg in
+    -h | --help)
+      sed -n '2,/^set /s/^# \{0,1\}//p' "$0"
+      exit 0
+      ;;
+    -*)
+      echo "build.sh: unknown option $arg (--help prints the usage)" >&2
+      exit 2
+      ;;
+  esac
+done
 
 port=$(cd "$(dirname "$0")/.." && pwd)
 
@@ -46,7 +61,7 @@ if [ -z "$sdl" ]; then
 fi
 
 if [ $# -eq 0 ]; then
-  set -- owi owi-net-bot owi-data-check owi-model-check owi-rules-check owi-flow-check \
+  set -- owi owi-net-bot eos-relay owi-data-check owi-model-check owi-rules-check owi-flow-check \
     owi-playable-rules-check owi-settle-replay
   for src in "$port"/checks/q_*.cpp "$port"/checks/ui_*.cpp "$port"/checks/n_*.cpp; do
     name=${src##*/}
