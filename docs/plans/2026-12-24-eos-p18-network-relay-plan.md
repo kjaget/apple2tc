@@ -280,10 +280,11 @@ version wins at the merge.
 
 ## Run state (coordinator)
 
-Updated 2026-12-27, after T0 (wave 2 launched).
+Updated 2026-12-27, wave 2 merged, wave 3 launched.
 
 Waves: wave 1: T0 done at b2799bf: suite Success!, 9 of 9 port checks, gate checksums in `$WORK/t0-gate.txt` (verify PASS, 99 games).
-Next: when T1 and T2 report, check, `merge.sh 1 2`, `wave.sh wave2 gate`, then wave 3 (T3, T4).
+Wave 2: T1, T2 merged at d4c80b3: suite Success!, 9 of 9 port checks, gate equal to T0's.
+Next: when T3 and T4 report, check, `merge.sh 3 4`, `wave.sh wave3`, then hand over; then wave 4 (T5, alone on the machine).
 
 What T0 changed in this plan: names (`owi-*`), 3.6 (what the links need so that the limits of 3.3 can be kept), the IPv6 rule in 3.3, rule 12, step 0 of T1, step 3 of T6. b1f66f6 (join a running game, other versions)
 needs nothing more: the relay passes the game's frames unread.
@@ -292,15 +293,23 @@ The user (2026-12-27): go on through all waves without a pause. A merged wave or
 a fresh coordinator at once. A real question (a failed check, an open design choice, a rule that blocks a correct result) still goes to the user, after the other tasks of the wave that do not depend on it.
 Unchanged: the memory limits, local commits only, no push, no public deployment.
 
+**Beside this phase another session makes playtest fixes to the port** (told by the main session on 2026-12-27; it says when that session is done). Until then: at most 2 subagents of our own; do not touch its worktrees
+`/home/ubuntu/eos/pt-wt/{leave,pages,title}` (branches `pt-*`, scratch `/home/ubuntu/eos/pt-work`); it rebases onto `eos_port` after T4 is merged (shared: `n_play`, `ui_network`, `demo/Pages.cpp`, perhaps `NetPlay.cpp`).
+`PLAYTEST.md` has its uncommitted lines in the main tree: do not commit, stash or overwrite them; if they are still uncommitted when T6 is ready to merge, return to the main session. T5 starts only when no build
+of that session runs; if only that holds T5 up, write Run state and return.
+
 Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 30, at most 2; under 24, nothing new.
 `python3 $WORK/dropcache.py /home/ubuntu/eos/{apple2tc,p18-wt,p18-work}` gives the page cache back (3 GB on 2026-12-27).
 
 | Task | State | Commit | Facts for later tasks |
 | --- | --- | --- | --- |
 | T0 | done | - | the balance tool is `owi-balance-sim`; `gate.sh` stops when it is missing |
-| T1 | running | - | |
-| T2 | running | - | |
-| T3 to T6 | not started | - | |
+| T1 | merged | 8fdec07 | `n_relay`: 5938 frames in order, 2 x 100000 changed frames, also in ASan. A removed key does not end its game; the 9th guest and the 17th connection read "The relay is full."; ends by age, silence or rate have no text; at most 65536 addresses remembered |
+| T2 | merged | d4c80b3 | `n_relay_link`: 67 quarters, 7110 moves equal to the offline game, also in ASan but for a small last repair. The host's link to the relay holds at most 2 MB (three guests need under 1 MB) |
+| T3 | running | - | |
+| T4 | running | - | |
+| T5 | not started | - | first Windows build of `relay/` and of the new part of `Socket.cpp`; run the new binding code there |
+| T6 | not started | - | PLAYTEST items begin at number 70 |
 
 Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p18-work`: `launch.sh <n>...` (worktree and prompt; facts = `facts/common.md` + `facts/t<n>.extra.md`), `merge.sh <n>...`,
 `wave.sh <name> [gate]` (suite in `/home/ubuntu/eos/p18-wt/suite`, and the gate against T0; ends with WAVEDONE in `$WORK/<name>-wave.txt`), `gate.sh`, `run.sh`, `ram.sh`, `runstate.py <file>` (replaces this section).
