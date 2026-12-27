@@ -1,5 +1,6 @@
 #include "Title.hpp"
 
+#include <cmath>
 #include <iterator>
 #include <string>
 
@@ -20,7 +21,8 @@ void drawTitle(UiState &ui, Intents &out) {
 
   const float left = px(104), top = px(64), unit = kName.unit * scale();
   const float rim = 4.5f * unit; // around the letters in their picture
-  const ImVec2 nameLo(left - rim, top),
+  // On whole pixels: the letters are of the same dots as the picture behind them.
+  const ImVec2 nameLo(std::round((left - rim) * 0.5f) * 2.0f, std::round(top)),
       nameHi(nameLo.x + kName.wide * unit, top + kName.high * unit);
   picture(draw, textures().name, nameLo, nameHi);
   imgui::record(kName.text, nameLo, nameHi, false);

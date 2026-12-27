@@ -5,12 +5,19 @@ python3 name.py OUTDIR        writes OUTDIR/name.png, mark.png and name.inc
 
 The name is a stand-in until one is chosen. To change it: TEXT, ROWS and MARK below, and in LETTERS
 the letters that are not there yet.
+
+The title is made of the same dots as the picture behind it (backdrops/style.py): 2 x 2 px each at
+1920 x 1080, in a small palette with an ordered dither. The mark of the bar is smooth.
 """
 import math
+import os
 import sys
 
 import numpy as np
 from PIL import Image
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'backdrops'))
+import style
 
 T, B, M = 20., 112., 66.  # top, bottom and middle of the tracks in a row that is 132 high
 GAP, ROW = 36., 126.
@@ -36,6 +43,7 @@ TEXT = 'Dual Keel'
 ROWS = ['DUAL', 'KEEL']  # of the title
 MARK = 'DK'
 UNIT = 1.28  # px a unit of the letters, at 1920 x 1080
+DOTS = UNIT / 2  # a unit
 
 
 def seg(px, py, ax, ay, bx, by):
@@ -65,8 +73,11 @@ def track(px, py, pts, r):
     return d
 
 
-def letters(rows, k):
-    """The distance to the tracks of some rows of text, k texels a unit."""
+def letters(rows, k, grid=None):
+    """The distance to the tracks of some rows of text, k texels a unit. With `grid`, in dots a
+    unit, the points of the tracks are moved to the middle of a dot."""
+    def at(v, o):
+        return v if grid is None else (round((v + o) * grid - .5) + .5) / grid - o
     wide = max(sum(LETTERS[c][0] for c in row) + GAP * (len(row) - 1) for row in rows) + 40
     high = 132 + ROW * (len(rows) - 1)
     w, h = round(wide * k), round(high * k)
@@ -80,6 +91,7 @@ def letters(rows, k):
             y, x = np.mgrid[top:end, a:b]
             x, y = (x + .5) / k - x0, (y + .5) / k - ROW * i
             for points, r in tracks:
+                points = [(at(u, x0), at(v, ROW * i)) for u, v in points]
                 d[top:end, a:b] = np.minimum(d[top:end, a:b], track(x, y, points, r))
             x0 += width + GAP
     return d, wide, high
@@ -89,28 +101,36 @@ def on(d, k):
     return np.clip(.5 - d * k, 0, 1)
 
 
-def striped(d, k):
-    """A dark body with a white outline and three stripes: orange, amber, cream."""
-    rgba = np.zeros(d.shape + (4,), np.float32)
-
-    def over(c, a):
-        a = np.clip(a, 0, 1)[..., None]
-        rgba[..., :3] = np.asarray(c, np.float32) * a + rgba[..., :3] * (1 - a)
-        rgba[..., 3:] = a + rgba[..., 3:] * (1 - a)
-    over((.01, .02, .05), np.exp(-(np.maximum(d - 15.5, 0) / 3.2) ** 1.3) * .75)
-    over((.02, .04, .09), on(d - 15.5, k) * .94)
-    over((.98, .97, .93), on(np.abs(d - 13.9) - 1.6, k))
-    over((.91, .31, .13), on(np.abs(d - 8.0) - 1.75, k))
-    over((.97, .62, .16), on(np.abs(d - 3.7) - 1.3, k))
-    over((.99, .90, .66), on(d - 1.05, k))
-    c = rgba[..., :3] / np.maximum(rgba[..., 3:], 1e-4)
-    return Image.fromarray((np.dstack([np.clip(c, 0, 1), rgba[..., 3]]) * 255 + .5).astype(np.uint8))
+def dots(rows):
+    """The letters of the title in the finish of the backdrops. The tracks lie on the middle of a
+    dot and the stripes are whole dots wide, so that every straight stroke is even."""
+    fine = 4  # and then averaged, for the curves
+    d, _, _ = letters(rows, DOTS * fine, DOTS)
+    h, w = d.shape[0] // fine * fine, d.shape[1] // fine * fine
+    d = d[:h, :w] * DOTS  # in dots
+    rgb = np.empty((h, w, 3), np.float32)
+    rgb[:] = (.02, .04, .09)
+    for a, b, c in ((7.5, 9.5, (.98, .97, .93)), (4.5, 6.5, (.93, .32, .13)),
+                    (1.5, 3.5, (.98, .63, .16)), (-1, .5, (.99, .90, .66))):
+        rgb[(d >= a) & (d < b)] = c
+    shade = 1.03 - .17 * ((np.arange(h) / fine / DOTS - T + 16) % ROW / (B - T + 32)).clip(0, 1)
+    rgb *= shade[:, None, None]  # the light comes from above, as dithered as the sky
+    mean = lambda v: v.reshape(h // fine, fine, w // fine, fine, -1).mean((1, 3))
+    inside = (d < 9.5).astype(np.float32)[..., None]
+    cover = mean(inside)
+    rgb = style.palette(mean(rgb * inside) / np.maximum(cover, 1e-4), 28, .06)
+    out = mean(np.exp(-(np.maximum(d, 9.5) - 9.5) / 2.2)[..., None] * .8)  # the shadow around them
+    step = np.tile(style.BAYER, (h // fine // 4 + 1, w // fine // 4 + 1))[:h // fine, :w // fine, None]
+    a = np.where(cover > 0, np.maximum(cover, out), out + step * .5 > .5)
+    c = np.where(cover > 0, rgb, .01)
+    return style.big(np.dstack([c, a]))
 
 
 if __name__ == '__main__':
     out = sys.argv[1]
-    d, wide, high = letters(ROWS, 3.)
-    striped(d, 3.).save(f'{out}/name.png', optimize=True)
+    title = dots(ROWS)
+    Image.fromarray((np.clip(title, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{out}/name.png', optimize=True)
+    high, wide = (n / UNIT for n in title.shape[:2])
     # The mark, one colour: a solid track with a slit.
     d, mark, _ = letters([MARK], 1.)
     a = np.maximum(on(d - 13.5, 1.) - on(np.abs(d - 5.) - 1.6, 1.), 0)
@@ -119,4 +139,4 @@ if __name__ == '__main__':
     with open(f'{out}/name.inc', 'w') as f:
         f.write('// Written by art/skin/name.py: the name, the size of the title in units of its letters, px a\n'
                 '// unit, and how wide the mark is.\n')
-        f.write(f'{{"{TEXT}", {wide:.0f}, {high:.0f}, {UNIT}f, {mark:.0f}}}\n')
+        f.write(f'{{"{TEXT}", {wide:.4f}f, {high:.4f}f, {UNIT}f, {mark:.0f}}}\n')
