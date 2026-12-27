@@ -47,8 +47,10 @@ win=$(cd "$win" && pwd)
 
 cmake=$(command -v cmake.exe || echo "/mnt/c/Program Files/CMake/bin/cmake.exe")
 
-rsync -a --delete --exclude='/build*/' --exclude=/balance/build/ --exclude=/art/ \
-  "$port/" "$win/port/"
+# A file that differs gets the time of the copy, not its own: else a file from another branch that is
+# older than the last build would not be compiled again. A file that is the same stays untouched.
+rsync -a --no-times --checksum --delete --exclude='/build*/' --exclude=/balance/build/ \
+  --exclude=/art/ "$port/" "$win/port/"
 
 sdl=${EOS_SDL3_SRC:-}
 if [ -z "$sdl" ]; then
