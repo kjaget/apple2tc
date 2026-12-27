@@ -21,7 +21,7 @@ Either build it on the server, or copy a built program there.
 **Build it on the server.** Install the tools first:
 
     sudo apt update
-    sudo apt install -y cmake g++ git
+    sudo apt install -y cmake g++ make git
 
 Get the source. It is the folder `decoded/eos/port` of the game's repository:
 
@@ -178,7 +178,10 @@ of the relay is then needed. Get the new source, build, install and restart:
     sudo install -m 755 build/eos-relay /usr/local/bin/eos-relay
     sudo systemctl restart eos-relay
 
-A restart closes all open games; their players must open them again. A reload does not.
+A restart ends every connection, but no game: the programs of the players connect again by
+themselves, the host after about 5 seconds and the guests within about 20, and the quarter goes
+on with every move that was made. A guest's program tries for 2 minutes; if the relay is away for
+longer, the guest presses "Rejoin". A reload ends no connection.
 
 ## 8. Stop the relay
 
@@ -203,4 +206,5 @@ The relay is built to hold little for anybody who is not in a game:
   5 seconds.
 - A connection that sends too much is closed. The rest of the game goes on.
 
-The relay stores nothing but its log. Restart it and it starts with no games.
+The relay stores nothing but its log. After a restart it knows no games until their hosts have
+connected again.
