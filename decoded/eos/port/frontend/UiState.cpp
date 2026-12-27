@@ -195,10 +195,9 @@ void leaveNetworkGame(UiState &ui) {
   ui.netRequests.push_back(Leave{});
   ui.modal = Modal::None;
   ui.modalBeforeQuit = Modal::None;
+  ui.screen = Screen::Title; // also when the program ends: there is no game left to draw
   if (ui.leaveTo == LeaveTo::Program)
     ui.quit = true;
-  else
-    ui.screen = Screen::Title;
   forgetLeave(ui);
 }
 

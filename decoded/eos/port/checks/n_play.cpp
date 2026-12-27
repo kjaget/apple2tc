@@ -782,7 +782,7 @@ void saveAndLeave(const std::string &folder, unsigned seed) {
       .write(reinterpret_cast<const char *>(bytes->data()), std::streamsize(bytes->size()));
   host.ui.modal = fe::Modal::None;
   fe::saveDialogDone(host.ui, fe::SaveDialog::Saved);
-  EOS_REQUIRE(host.ui.quit);
+  EOS_REQUIRE(host.ui.quit && host.ui.screen == fe::Screen::Title);
   host.play->shutdown(host.ui);
   table.until([&] { return !guest.play->active(); });
   EOS_REQUIRE(guest.ui.net.message == "The host has ended the game.");

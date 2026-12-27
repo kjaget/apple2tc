@@ -332,6 +332,8 @@ int main(int, char **) {
       }
     }
     takePromptChoice(session, net, ui);
+    if (ui.quit) // the last picture stays until the window closes
+      break;
     // Every time round, also while nothing is drawn: the others wait for this program.
     net.poll(ui, SDL_GetTicks());
     if (net.takeFileRequest()) // "Host a saved game"
