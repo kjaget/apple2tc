@@ -86,17 +86,20 @@ void refusals() {
     return refused.front().text;
   };
   EOS_REQUIRE(ask([](net::Hello &h) { h.code = "AAAAAA"; }) == "Wrong code.");
-  EOS_REQUIRE(
-      ask([](net::Hello &h) { h.header.protocol = 2; }) ==
-      "This game runs version 0.2 (build 01020304), you have version 0.2 (build 01020304). "
-      "Everybody needs the same build.");
+  EOS_REQUIRE(ask([](net::Hello &h) {
+                h.header.protocol = net::kProtocol - 1;
+              }) == "Your game is too old for this host. Update it to version 0.2 to join.");
   EOS_REQUIRE(
       ask([](net::Hello &h) {
-        h.header.version = "0.1";
-        h.header.fingerprint = {0x5e, 0x6f, 0x7a, 0x8b};
-      }) ==
-      "This game runs version 0.2 (build 01020304), you have version 0.1 (build 5e6f7a8b). "
-      "Everybody needs the same build.");
+        h.header.protocol = net::kProtocol + 1;
+        h.header.version = "9.9";
+      }) == "The host's game is too old for yours. The host needs to update it to version 9.9.");
+  // Another build with the same protocol gets as far as the code.
+  EOS_REQUIRE(ask([](net::Hello &h) {
+                h.header.version = "0.1";
+                h.header.fingerprint = {0x5e, 0x6f, 0x7a, 0x8b};
+                h.code = "AAAAAA";
+              }) == "Wrong code.");
 
   // No open seat: one seat, which is the host player's.
   auto full = lobby(1);

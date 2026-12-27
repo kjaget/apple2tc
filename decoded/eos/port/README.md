@@ -179,7 +179,7 @@ build/eos-shot FOLDER [--size 1920x1080] [--whole] [--large] [PAGE...]
 ```
 
 `PAGE` is a page or the beginning of its name, such as `balance` or `news-3`; a name that does not
-exist lists all 152. Without a display, set `SDL_VIDEO_DRIVER=offscreen`.
+exist lists all 153. Without a display, set `SDL_VIDEO_DRIVER=offscreen`.
 
 The name on the title screen, "Dual Keel", is a stand-in. `art/skin/name.py` has it in one place and
 writes the letters and the text the program uses.
@@ -353,7 +353,7 @@ so on). `q_expert_player` runs its games side by side through `checks/Parallel.h
 The `ui` programs draw the pages without a window and press what they find there by its label.
 Most do so in both views, in a large and in a small window. One takes its look from
 `EOS_CHECK_LOOK` ("Mission Control" or "Flight Deck"), which `run-checks.sh` sets. `ui_layout`
-draws the 152 pages of `checks/demo/Pages.cpp` and fails when a text is cut off, leaves the window
+draws the 153 pages of `checks/demo/Pages.cpp` and fails when a text is cut off, leaves the window
 or lies on another one. `checks/demo/DemoGame.cpp` makes the games they show; `eos-shot` takes its
 pictures of the same pages.
 
@@ -408,8 +408,14 @@ the flights, or the gifts that do not involve its own seat. A gift to the guest'
 player that did not arrive is replaced, on its Balance Sheet, by a gift of the
 same kind that did arrive at that player, without the giver named.
 
-**Same build.** Everybody needs the same build. A program of another version or
-build is refused with "Everybody needs the same build."
+**Versions.** Programs of different versions play together as long as their
+protocol number is the same (`kProtocol` in `net/Messages.hpp`). It goes up only
+when the messages, the form of a saved state or the effect of a player's move
+change; new screens, texts, prices, settlement rules and computer players do not
+need that, for the host works them out. Otherwise the list and the answer to
+"Join" say whose game needs an update. The check `n_compatible` replays moves
+that the first build of the number recorded, and fails when the number should
+have gone up; then raise it and run `eos-n_compatible --record`.
 
 **Files.** The preference folder (see "Looks, view and keys") holds:
 
@@ -421,7 +427,10 @@ build is refused with "Everybody needs the same build."
 **Lost connections.** A guest that loses the connection is tried again every 5 s
 for 2 minutes, with "Connection lost. Trying again."; then "Rejoin" is offered.
 A program started again and joined with the same address and code has its seat
-again. A saved game opens a lobby with a NEW code.
+again. At another machine, the code and the name the player has in the game give
+the seat back while nobody plays there. The code is shown during the game too,
+under "Players" in the top bar. For somebody with another name the host presses
+"Release seat" there first. A saved game opens a lobby with a NEW code.
 
 **Trying it on one machine.** Several guests for one address on the same
 computer and user share `seats.cfg`, so the second takes the first one's seat.

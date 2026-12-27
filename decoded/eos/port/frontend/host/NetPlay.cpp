@@ -30,6 +30,9 @@ constexpr const char *kNotNowText = "That is not possible now.";
 constexpr const char *kLostText = "The connection to the host is lost.";
 constexpr const char *kSilentText = "The host does not answer.";
 constexpr const char *kFullText = "No open seat.";
+constexpr const char *kFullHelpText =
+    "No open seat. To come back to your own, use the name you had in the game. Or the host "
+    "releases a seat under Players.";
 constexpr const char *kHostLeftText = "The host has ended the game.";
 constexpr std::uint64_t kRetryEveryMs = 5000;
 constexpr std::uint64_t kRetryForMs = 120000;
@@ -199,6 +202,9 @@ void NetPlay::poll(UiState &ui, std::uint64_t nowMs) {
       entry.mission = found.info.mission;
       entry.openSeats = found.info.openSeats;
       entry.running = found.info.phase != static_cast<std::uint8_t>(net::RosterPhase::kLobby);
+      entry.update = found.info.protocol > net::kProtocol ? NetLanGame::Update::Ours
+          : found.info.protocol < net::kProtocol          ? NetLanGame::Update::Theirs
+                                                          : NetLanGame::Update::None;
       ui.net.lanGames.push_back(std::move(entry));
     }
   }
@@ -572,6 +578,8 @@ void NetPlay::closed(UiState &ui) {
     }
     return;
   }
+  if (!welcomed_ && text == kFullText)
+    text = kFullHelpText;
   if (!client_->hasTurn() && connection_ && !connection_->error().empty())
     text = connection_->error();
   if (host_ && client_->hasTurn())

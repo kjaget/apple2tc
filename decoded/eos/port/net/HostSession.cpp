@@ -29,20 +29,18 @@ std::string drawCode(const RandomBytes &random) {
   return code;
 }
 
-std::string buildName(const BuildInfo &build) {
-  constexpr char kHex[] = "0123456789abcdef";
-  std::string version = build.version.substr(0, 32);
-  std::string hex;
-  for (std::size_t i = 0; i < 4; ++i) {
-    hex.push_back(kHex[build.fingerprint[i] >> 4U]);
-    hex.push_back(kHex[build.fingerprint[i] & 0x0FU]);
-  }
-  return "version " + version + " (build " + hex + ")";
-}
-
 std::uint8_t ruleBits(const game::SetupGame &setup) {
   return static_cast<std::uint8_t>(
       (setup.shuttles ? 1U : 0U) | (setup.sponsors ? 2U : 0U) | (setup.ads ? 4U : 0U));
+}
+
+// Names that people type: capital and small letters are the same.
+bool sameName(const std::string &a, const std::string &b) {
+  return !a.empty() && a.size() == b.size() &&
+      std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
+        return std::toupper(static_cast<unsigned char>(x)) ==
+            std::toupper(static_cast<unsigned char>(y));
+      });
 }
 
 } // namespace
@@ -211,13 +209,21 @@ void HostSession::hello(const Key &key, const Bytes &content) {
     drop(key);
     return;
   }
-  if (header->magic != kMagic || header->protocol != kProtocol ||
-      header->version != build_.version || header->fingerprint != build_.fingerprint) {
+  if (header->magic != kMagic) {
+    drop(key);
+    return;
+  }
+  if (header->protocol < kProtocol) {
     refuse(
         key,
-        "This game runs " + buildName(build_) + ", you have " +
-            buildName({header->version, header->fingerprint}) +
-            ". Everybody needs the same build.");
+        "Your game is too old for this host. Update it to version " + build_.version + " to join.");
+    return;
+  }
+  if (header->protocol > kProtocol) {
+    refuse(
+        key,
+        "The host's game is too old for yours. The host needs to update it to version " +
+            header->version.substr(0, 32) + ".");
     return;
   }
   const auto message = decode(static_cast<std::uint8_t>(MessageType::kHello), content);
@@ -252,7 +258,7 @@ void HostSession::hello(const Key &key, const Bytes &content) {
     return;
   }
 
-  const auto open = seatFor(key, hello.token);
+  const auto open = seatFor(key, hello);
   if (!open) {
     refuse(key, "No open seat.");
     return;
@@ -286,7 +292,8 @@ std::size_t HostSession::hostSeat() const {
   return p;
 }
 
-std::optional<std::size_t> HostSession::seatFor(const Key &key, const Token &token) const {
+std::optional<std::size_t> HostSession::seatFor(const Key &key, const Hello &hello) const {
+  const Token &token = hello.token;
   // The host's player takes the first seat; nobody else does.
   const std::size_t host = hostSeat();
   if (isHostLink(key))
@@ -294,6 +301,10 @@ std::optional<std::size_t> HostSession::seatFor(const Key &key, const Token &tok
   // Every seat and every byte is compared, so the time says nothing about a token.
   std::optional<std::size_t> own;
   std::optional<std::size_t> open;
+  // A person who comes back with another program has no token there: the code and the name in the
+  // game give a seat nobody is connected to, where only one such seat has the name.
+  std::optional<std::size_t> named;
+  std::size_t names = 0;
   for (std::size_t p = 0; p < seats_.size(); ++p) {
     if (p == host || !isHuman(p))
       continue;
@@ -302,10 +313,14 @@ std::optional<std::size_t> HostSession::seatFor(const Key &key, const Token &tok
       difference |= static_cast<unsigned>(token[i] ^ seats_[p].token[i]);
     if (difference == 0 && seats_[p].taken && token != Token{})
       own = p;
+    if (seats_[p].taken && !seats_[p].connection && sameName(seats_[p].name, hello.name)) {
+      named = p;
+      ++names;
+    }
     if (!seats_[p].taken && !open)
       open = p;
   }
-  return own ? own : open;
+  return own ? own : names == 1 ? named : open;
 }
 
 void HostSession::dismiss(std::size_t p, const std::string &text) {

@@ -74,6 +74,9 @@ foreach(src ${EOS_N_CHECKS})
   add_executable(eos-${name} ${src})
   target_link_libraries(eos-${name} PRIVATE eos-net eos-net-socket)
 endforeach()
+# n_compatible replays what the first build of the protocol number recorded.
+target_compile_definitions(eos-n_compatible PRIVATE
+  EOS_VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/vectors")
 # n_play drives the program's network layer (frontend/host/NetPlay.cpp, no SDL).
 target_sources(eos-n_play PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../frontend/host/NetPlay.cpp)
 target_link_libraries(eos-n_play PRIVATE eos-frontend)

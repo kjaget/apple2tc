@@ -138,6 +138,12 @@ void checkNetworkPage(const Setting &setting) {
       f.headless.bounds(eve, lo, hi) && f.click(eve) &&
       f.request<fe::Join>().address == "192.168.1.32");
   f.ui.net.lanGames.pop_back();
+  f.ui.net.lanGames[1].openSeats = 1;
+  EOS_REQUIRE(f.shown("Dan, running, 1 seat open##lan1"));
+  f.ui.net.lanGames[1].update = fe::NetLanGame::Update::Ours;
+  EOS_REQUIRE(f.shown("Dan, your game needs an update##lan1"));
+  f.ui.net.lanGames[1].update = fe::NetLanGame::Update::Theirs;
+  EOS_REQUIRE(f.shown("Dan, the host needs an update##lan1"));
 
   EOS_REQUIRE(f.press("Join"));
   const auto direct = f.request<fe::Join>();
@@ -342,6 +348,11 @@ void checkPlayers(const Setting &setting) {
     }
     net.seats[own].progress = NetProgress::Ended;
     EOS_REQUIRE(f.shown("Everybody is ready."));
+    EOS_REQUIRE(f.absent("Copy##code"));
+    net.code = "K7M9PQ"; // who comes later needs it
+    f.frames(6);
+    EOS_REQUIRE(f.shown("K7M9PQ") && f.press("Copy##code"));
+    EOS_REQUIRE(std::string(ImGui::GetClipboardText()) == "K7M9PQ");
     if (!host)
       continue;
     net.seats[1] = person("Bob", NetPresence::Here);

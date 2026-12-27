@@ -265,6 +265,11 @@ public:
           for (std::size_t i = 0; i < 6; ++i)
             net.lanGames.push_back(net.lanGames[i]);
         }));
+    add("network-other-versions", before(off, false, [](fe::NetView &net) {
+          net.lanGames[0].update = fe::NetLanGame::Update::Ours;
+          net.lanGames[1].update = fe::NetLanGame::Update::Theirs;
+          net.lanGames[2].running = true;
+        }));
     add("network-no-name", before(off, false, [](fe::NetView &net) { net.name.clear(); }));
     add("network-no-code", before(off, false, [](fe::NetView &net) { net.joinCode.clear(); }));
     add("network-connecting",

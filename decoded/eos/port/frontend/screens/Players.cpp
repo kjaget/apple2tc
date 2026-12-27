@@ -164,6 +164,38 @@ void seatConsole(UiState &ui, std::size_t s, ImU32 colour, const Box &box, float
     ui.netRequests.push_back(Release{id});
 }
 
+// The code of the game with a key that copies it, and for the host where the game can be reached.
+void codeStrip(const NetView &net, const Box &box) {
+  using namespace skin;
+  const auto &c = colours();
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  piece(draw, Piece::kInset, box.lo, box.hi);
+  const float mid = box.mid().y, copy = box.hi.x - px(10 + 120);
+  float x = box.lo.x + px(16);
+  text(draw, Face::kBold, 17, ImVec2(x, mid), c.glassDim, "CODE", 0, 1.5f);
+  x += width(Face::kBold, 17, "CODE", 1.5f) + px(14);
+  // Not in the letters of the readouts: it is read out and typed somewhere else.
+  text(draw, Face::kHead, 28, ImVec2(x, mid), c.glass, net.code, 0, 3.0f);
+  const float wide = width(Face::kHead, 28, net.code, 3.0f);
+  imgui::record(net.code, ImVec2(x, box.lo.y), ImVec2(x + wide, box.hi.y), false);
+  x += wide + px(20);
+  const std::string note =
+      net.reach.empty() ? "To join this game, or to come back to it." : net.reach.front();
+  fitText(draw, Face::kBody, 18, ImVec2(x, mid), c.glassDim, note, copy - px(12) - x);
+  float &copied = *ImGui::GetStateStorage()->GetFloatRef(ImGui::GetID("##copied"), -10.0f);
+  const bool fresh = static_cast<float>(ImGui::GetTime()) - copied < 2.0f;
+  if (button(
+          fresh ? "Copied##code" : "Copy##code",
+          ImVec2(copy, box.lo.y + px(10)),
+          ImVec2(box.hi.x - px(10), box.hi.y - px(10)),
+          true,
+          fresh ? Icon::kCheck : Icon::kNone,
+          18)) {
+    ImGui::SetClipboardText(net.code.c_str());
+    copied = static_cast<float>(ImGui::GetTime());
+  }
+}
+
 } // namespace
 
 void drawPlayersModal(const game::Game &game, UiState &ui) {
@@ -184,6 +216,8 @@ void drawPlayersModal(const game::Game &game, UiState &ui) {
               keys = net.host    ? 4 * 47 + 8
       : net.ended || net.standIn ? 72
                                  : 14;
+  // The code, for somebody who comes later or comes back.
+  const float code = net.code.empty() ? 0 : 60 + 14;
   const float count = static_cast<float>(std::max<std::size_t>(shown.size(), 2));
   Box body;
   if (!beginDialog(
@@ -191,7 +225,7 @@ void drawPlayersModal(const game::Game &game, UiState &ui) {
           "Players",
           Icon::kCrew,
           count * card + (count - 1) * gap + 44,
-          34 + 24 + 232 + keys + 16 + 54 + 22,
+          34 + 24 + 232 + keys + 16 + code + 54 + 22,
           ui.modal == Modal::Players,
           body))
     return;
@@ -206,10 +240,12 @@ void drawPlayersModal(const game::Game &game, UiState &ui) {
         ui,
         s,
         playerColour(s < setups.size() ? setups[s].color : game::PlayerColor::kAmber),
-        {ImVec2(x, body.lo.y), ImVec2(x + wide, top - px(16))},
+        {ImVec2(x, body.lo.y), ImVec2(x + wide, top - px(16 + code))},
         px(keys));
     x += wide + px(gap);
   }
+  if (code > 0)
+    codeStrip(net, {ImVec2(body.lo.x, top - px(code)), ImVec2(body.hi.x, top - px(14))});
   // How many are ready, and the time that is left.
   const std::string words = ready == people ? "Everybody is ready."
                                             : std::to_string(ready) + " of " +

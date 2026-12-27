@@ -7,7 +7,8 @@
 //   answer:   "EOSL", u8 2, nonce, protocol (u16), fingerprint (8), TCP port (u16), mission,
 //             open seats, phase (u8 each), host's name (text)
 //
-// An answer is never longer than its question.
+// An answer is never longer than its question. Its form up to the protocol never changes, so that
+// a program can tell that a host is older or newer.
 
 #include <array>
 #include <cstddef>

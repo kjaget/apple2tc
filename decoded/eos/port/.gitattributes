@@ -1,4 +1,5 @@
 # The same bytes on Linux and Windows: the build fingerprint hashes the sources.
 * text=auto eol=lf
 *.png binary
+*.bin binary
 *.ttf binary

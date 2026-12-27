@@ -212,6 +212,8 @@ pages on 2026-12-26; 62 to 69 are new.
 55. A guest closes the program in the middle of a quarter and joins again with the same address and
     code: its moves and its "ended" are there. The network cable out for a moment: the screen stays
     with "Connection lost. Trying again."; after 2 minutes "Rejoin".
+    Then quit at one machine and join at another one (Windows and Linux) with the code
+    from "Players" and the same name: the same seat. With another name: "No open seat."
 56. A guest is away: the host ends the quarter for it ("End with moves so far"); next time a computer
     plays for it for two quarters ("Computer plays"), then the person comes back. "Wait for them" and
     "Release seat" too.

@@ -2,8 +2,8 @@
 
 namespace eos::app {
 
-// The version of the port. The network Hello sends it: two builds with other versions do not
-// play together (P17 3.5).
-inline constexpr const char *kVersion = "0.2";
+// The version of the port. The network Hello sends it, for the text that says who needs an
+// update; who may play together is net::kProtocol.
+inline constexpr const char *kVersion = "0.3";
 
 } // namespace eos::app

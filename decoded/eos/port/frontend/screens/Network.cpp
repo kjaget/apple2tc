@@ -333,9 +333,15 @@ bool lanCard(UiState &ui, std::size_t i, bool coded, const Box &box) {
   const NetLanGame &game = ui.net.lanGames[i];
   const auto &c = colours();
   ImDrawList *draw = ImGui::GetWindowDrawList();
-  const std::string seats = game.running ? "running"
-      : game.openSeats == 1              ? "1 seat open"
-                                         : std::to_string(game.openSeats) + " seats open";
+  const std::string open =
+      game.openSeats == 1 ? "1 seat open" : std::to_string(game.openSeats) + " seats open";
+  // A running game without an open seat can still have one's own.
+  using Update = NetLanGame::Update;
+  const std::string seats = game.update == Update::Ours ? "your game needs an update"
+      : game.update == Update::Theirs                   ? "the host needs an update"
+      : !game.running                                   ? open
+      : game.openSeats != 0                             ? "running, " + open
+                                                        : "running";
   std::string label = sanitizeName(game.name) + ", " + seats; // the name comes from the network
   std::replace(label.begin(), label.end(), '#', ' '); // for ImGui it would begin an id
   const auto state = hit(label + "##lan" + std::to_string(i), box.lo, box.hi, coded);
@@ -348,7 +354,10 @@ bool lanCard(UiState &ui, std::size_t i, bool coded, const Box &box) {
         draw, game.mission, ImVec2(box.lo.x + px(12) + patch * 0.5f, mid), patch / scale());
   else
     icon(draw, Icon::kGlobe, ImVec2(box.lo.x + px(12) + patch * 0.5f, mid), 34, c.glassDim);
-  const ImU32 light = game.running ? kOpen : game.openSeats != 0 ? kHere : c.glassDim;
+  const ImU32 light = game.update != Update::None ? kAway
+      : game.running                              ? kOpen
+      : game.openSeats != 0                       ? kHere
+                                                  : c.glassDim;
   const float wide = width(Face::kBold, 18, seats);
   text(draw, Face::kBold, 18, ImVec2(right, mid + px(14)), light, seats, 1);
   fitText(
@@ -367,8 +376,12 @@ bool lanCard(UiState &ui, std::size_t i, bool coded, const Box &box) {
   if (over)
     ImGui::SetTooltip(
         "%s",
-        coded ? sanitizeName(game.address).c_str()
-              : (sanitizeName(game.address) + "\nType its code first").c_str());
+        (sanitizeName(game.address) +
+         (game.update == Update::Ours         ? "\nIt is of a newer version than yours"
+              : game.update == Update::Theirs ? "\nIt is of an older version than yours"
+                                              : "") +
+         (coded ? "" : "\nType its code first"))
+            .c_str());
   return over;
 }
 
@@ -391,7 +404,7 @@ std::optional<std::size_t> joinConsole(UiState &ui, const Scene &scene, bool nam
       18,
       ImVec2(left + px(2), y + px(76 + 18)),
       c.dim,
-      "The code of the game, from its host.");
+      "The host has it in the lobby and under Players.");
 
   const Box address{ImVec2(code.lo.x, scene.right.hi.y - px(48 + 48 + 34)), scene.right.hi};
   const Box games{

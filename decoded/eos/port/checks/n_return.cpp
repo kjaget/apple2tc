@@ -586,6 +586,15 @@ void seats() {
   EOS_REQUIRE(saved(newer.game().state()) == copy);
   EOS_REQUIRE(table.host->roster().seats[1].presence == net::Presence::kHere);
 
+  // Another program has no token: the name in the game gives the seat, only while nobody is there.
+  EOS_REQUIRE(table.connect(3, {}, "Person 2").closedText() == kNoSeat);
+  table.lose(1);
+  EOS_REQUIRE(table.connect(3, {}, "Zed").closedText() == kNoSeat);
+  auto &elsewhere = table.connect(1, {}, "person 2");
+  EOS_REQUIRE(elsewhere.status() == Status::kJoined && elsewhere.seat() == 1);
+  EOS_REQUIRE(elsewhere.token() != token && saved(elsewhere.game().state()) == copy);
+  EOS_REQUIRE(table.host->roster().seats[1].name == "Person 2");
+
   // Release: open for anybody with the code, with the moves and the name in the game.
   EOS_REQUIRE(!table.host->release(0) && !table.host->release(3));
   EOS_REQUIRE(table.host->release(1));

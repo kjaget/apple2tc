@@ -334,9 +334,12 @@ void resume(const std::string &folder, unsigned seed) {
     table.step(); // reads the settings
     return *table.players.back();
   };
-  const auto join = [&](Player &player, const std::string &address, const std::string &code) {
+  const auto join = [&](Player &player,
+                        const std::string &address,
+                        const std::string &code,
+                        const char *name = "Bob") {
     player.ui.screen = fe::Screen::Network;
-    player.ui.net.name = "Bob";
+    player.ui.net.name = name;
     player.ui.netRequests.push_back(fe::Join{address, code});
   };
   const auto addressOf = [](const Player &host) {
@@ -459,11 +462,19 @@ void resume(const std::string &folder, unsigned seed) {
     out << "0102030405060708 0102030405060708090a0b0c0d0e0f10 ZZZZZZ 127.0.0.1\nnonsense\n";
     out.write(reinterpret_cast<const char *>(before.data()), std::streamsize(before.size()));
   }
-  // Without a token there is no seat: both are taken.
+  // Without a token there is no seat for another name: both are taken.
   add(options("", host->play->lanPort()));
-  join(*table.players.back(), addressOf(*host), host->ui.net.code);
+  join(*table.players.back(), addressOf(*host), host->ui.net.code, "Eve");
   table.until([&] { return !table.players.back()->ui.net.message.empty(); });
-  EOS_REQUIRE(table.players.back()->ui.net.message == "No open seat.");
+  EOS_REQUIRE(table.players.back()->ui.net.message.rfind("No open seat. ", 0) == 0);
+  // The same person at another machine has the seat by name, and then at the first one again,
+  // whose token is an old one now.
+  table.players.back()->ui.net.message.clear();
+  join(*table.players.back(), addressOf(*host), host->ui.net.code);
+  table.until([&] { return table.players.back()->ui.screen == fe::Screen::Lobby; });
+  EOS_REQUIRE(table.players.back()->ui.net.seat == 1);
+  table.players.back()->ui.netRequests.push_back(fe::Leave{});
+  table.until([&] { return host->ui.net.seats[1].presence == fe::NetPresence::Away; });
   table.players.pop_back();
   join(*guest, addressOf(*host), host->ui.net.code);
   table.until([&] { return host->ui.net.seats[1].presence == fe::NetPresence::Here; });

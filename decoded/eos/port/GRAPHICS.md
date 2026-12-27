@@ -33,7 +33,7 @@ Control (blue) and Flight Deck (grey). The title shows the Earth from a low orbi
 grid of a station is the planet or moon it orbits. The code that drew the old pages is gone; it is in
 git before the commit "eos port: two looks for the screens".
 
-**To look at everything:** `build/eos-shot FOLDER` writes pictures of 152 pages, each in both looks
+**To look at everything:** `build/eos-shot FOLDER` writes pictures of 153 pages, each in both looks
 (`README.md`, "Looks, view and keys"). `PLAYTEST.md` says what to try by hand.
 
 ## Decided (Kevin)

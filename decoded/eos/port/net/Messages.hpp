@@ -1,6 +1,6 @@
 #pragma once
 
-// The messages of protocol 1 (P17 3.5): one struct per message, encode and decode. Every field
+// The messages of a network game (P17 3.5): one struct per message, encode and decode. Every field
 // that a decoder reads is checked against its bound before use; a message with bytes left over
 // is malformed.
 
@@ -19,7 +19,11 @@
 
 namespace eos::net {
 
-inline constexpr std::uint16_t kProtocol = 1;
+// Programs with the same number play together, whatever else differs between them: the host settles
+// and its copy counts, so a guest needs only the same messages, the same form of a saved state and
+// the same effect of a move. Raise it when one of these changes, and only then; n_compatible fails
+// when that was forgotten. 1 asked for the same build, up to version 0.2.
+inline constexpr std::uint16_t kProtocol = 2;
 inline constexpr std::array<std::uint8_t, 4> kMagic = {'E', 'O', 'S', 'N'};
 
 enum class MessageType : std::uint8_t {
@@ -42,7 +46,7 @@ using Token = std::array<std::uint8_t, 16>;
 using GameId = std::array<std::uint8_t, 8>;
 
 // The first four fields of Hello. They never change in any version: a host reads them, and
-// answers a different version without reading on.
+// answers a different protocol without reading on. The fingerprint only tells builds apart.
 struct HelloHeader {
   std::array<std::uint8_t, 4> magic{};
   std::uint16_t protocol{};

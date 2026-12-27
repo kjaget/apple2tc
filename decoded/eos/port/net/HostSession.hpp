@@ -91,7 +91,8 @@ public:
   [[nodiscard]] std::size_t refusedAtSettle() const noexcept {
     return refused_at_settle_;
   }
-  // Ends of a quarter at which a client's copy differed from the host's. Always 0.
+  // Ends of a quarter at which a client's copy differed from the host's. 0
+  // when both are of one build.
   [[nodiscard]] std::size_t differences() const noexcept {
     return differences_;
   }
@@ -151,7 +152,7 @@ private:
   [[nodiscard]] bool isOther(std::size_t seat) const;
   [[nodiscard]] std::size_t hostSeat() const;
   // The seat that a Hello gets: the host's, the one of its token, or an open one.
-  [[nodiscard]] std::optional<std::size_t> seatFor(const Key &key, const Token &token) const;
+  [[nodiscard]] std::optional<std::size_t> seatFor(const Key &key, const Hello &hello) const;
   // Takes the seat away from its connection and closes that one with the text.
   void dismiss(std::size_t seat, const std::string &text);
   [[nodiscard]] std::uint16_t secondsLeft() const;

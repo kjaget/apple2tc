@@ -32,6 +32,8 @@ struct NetLanGame {
   std::uint8_t mission{};
   std::uint8_t openSeats{};
   bool running{};
+  // Who needs an update before the two play together: nobody, this program, or the host's.
+  enum class Update { None, Ours, Theirs } update{Update::None};
 };
 
 struct NetView {

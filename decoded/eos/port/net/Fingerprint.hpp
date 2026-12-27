@@ -1,8 +1,8 @@
 #pragma once
 
 // The build's fingerprint: the first 8 bytes of one SHA-256 over the sources
-// (net/fingerprint.cmake). Two builds with the same fingerprint have the same rules and the same
-// messages.
+// (net/fingerprint.cmake). It tells two builds of one
+// version apart; who may play together is kProtocol (Messages.hpp).
 
 #include <array>
 #include <cstdint>
