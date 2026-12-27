@@ -244,13 +244,35 @@ void drawTable(
   const float wide = ImGui::GetWindowWidth() - ImGui::GetStyle().ScrollbarSize - px(2);
   float y = origin.y;
   bool odd = false;
+  // A mark that is new, or that the page is opened with: go to the first row that has it, if none
+  // is seen. A press in the table marks a row that is seen.
+  const auto markNow = [&] {
+    if (ui.focus == UiState::Focus::None)
+      return -1;
+    return static_cast<int>(ui.focusIndex) * 2 + (ui.focus == UiState::Focus::Module ? 1 : 0);
+  };
+  int &shown = *ImGui::GetStateStorage()->GetIntRef(ImGui::GetID("##shown"), -1);
+  const int wanted = markNow();
+  bool seek = wanted >= 0 && (wanted != shown || ImGui::IsWindowAppearing());
+  shown = wanted;
+  const float seenFrom = ImGui::GetWindowPos().y, seenTo = seenFrom + ImGui::GetWindowHeight();
+  float first = -1.0f;
+  bool seen = false;
   for (const auto &row : rows) {
     const float mid = y + rowH * 0.5f - 1;
     const ImVec2 lo(origin.x, y), hi(origin.x + wide, y + rowH - px(2));
     const auto state = hit(row.name, lo, ImVec2(x0 + px(at.count - 44), hi.y));
-    if (state.pressed)
+    if (state.pressed) {
       clickModule(ui, row.id);
+      shown = markNow();
+      seek = false;
+    }
     const bool marked = focus.hasModule(row.id);
+    if (marked) {
+      if (first < 0.0f)
+        first = mid - seenFrom;
+      seen = seen || (lo.y >= seenFrom && hi.y <= seenTo);
+    }
     if (marked || state.hovered)
       draw->AddRectFilled(lo, hi, fade(c.accent, marked ? 0.22f : 0.10f), px(3));
     else if (odd)
@@ -332,6 +354,8 @@ void drawTable(
   }
   ImGui::SetCursorScreenPos(origin);
   ImGui::Dummy(ImVec2(wide, y - origin.y));
+  if (seek && !seen && first >= 0.0f)
+    ImGui::SetScrollFromPosY(first, 0.5f);
   ImGui::EndChild();
 }
 

@@ -169,6 +169,45 @@ void checkStreams(const Setting &setting) {
   EOS_REQUIRE(fe::trunkWidth(5000, eos::skin::px(960)) < fe::trunkWidth(20000, eos::skin::px(960)));
 }
 
+// A module of last quarter is opened in Commerce by a double click, or from the keyboard.
+void checkEarnerRows(const Setting &setting) {
+  UiFixture f(setting);
+  const auto open = [&] {
+    f.start(Demo::kYear);
+    f.ui.focus = fe::UiState::Focus::None;
+    EOS_REQUIRE(f.click("Balance"));
+    return fe::booksOf(f.game(), 0).earners;
+  };
+  const auto marked = [&](std::size_t id) {
+    return f.ui.tab == fe::Tab::Commerce && f.ui.focus == fe::UiState::Focus::Module &&
+        f.ui.focusIndex == id;
+  };
+  auto earners = open();
+  EOS_REQUIRE(earners.size() > 1);
+  const std::string row = earners[0].name + "##earner";
+  EOS_REQUIRE(f.click(row));
+  f.frames(40);
+  EOS_REQUIRE(f.ui.tab == fe::Tab::Balance && f.ui.focus == fe::UiState::Focus::None);
+  EOS_REQUIRE(f.tip());
+
+  f.pointAt(row);
+  for (const bool down : {true, false, true, false}) {
+    ImGui::GetIO().AddMouseButtonEvent(0, down);
+    f.frames(2);
+  }
+  f.frames(4);
+  EOS_REQUIRE(marked(earners[0].id) && f.drawn(earners[0].name + "##markedModule"));
+
+  for (const ImGuiKey key : {ImGuiKey_Enter, ImGuiKey_Space}) {
+    earners = open();
+    EOS_REQUIRE(f.click(row));
+    f.key(ImGuiKey_DownArrow); // to the next row
+    EOS_REQUIRE(f.ui.tab == fe::Tab::Balance);
+    f.key(key);
+    EOS_REQUIRE(marked(earners[1].id));
+  }
+}
+
 void checkBank(const Setting &setting) {
   UiFixture f(setting);
   f.start();
@@ -420,6 +459,7 @@ int main() {
   inEverySetting([](const Setting &setting) {
     checkFigures(setting);
     checkStreams(setting);
+    checkEarnerRows(setting);
     checkBank(setting);
     checkTrade(setting);
     checkPartners(setting);

@@ -72,8 +72,11 @@ std::string lastGiftLine(const game::Game &game, const q::LastGift &gift) {
 }
 
 // ---- at the left: what each type of module earned
-std::vector<Spring>
-drawEarners(const Books &books, const Scene &scene, std::optional<std::size_t> &hover) {
+std::vector<Spring> drawEarners(
+    UiState &ui,
+    const Books &books,
+    const Scene &scene,
+    std::optional<std::size_t> &hover) {
   const auto &c = colours();
   const auto count = static_cast<float>(books.earners.size());
   Box box = scene.left;
@@ -127,6 +130,14 @@ drawEarners(const Books &books, const Scene &scene, std::optional<std::size_t> &
     const auto state = hit(row.name + "##earner", lo, hi);
     if (state.hovered)
       hover = i;
+    // Its price is set in Commerce. A press by the mouse is told when the button comes up, one by
+    // the keyboard without it.
+    if ((state.hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) ||
+        (state.pressed && !ImGui::IsMouseReleased(ImGuiMouseButton_Left))) {
+      ui.tab = Tab::Commerce;
+      ui.focus = UiState::Focus::Module;
+      ui.focusIndex = row.id;
+    }
     piece(draw, state.hovered ? Piece::kTileHot : Piece::kTile, lo, hi);
     modulePicture(
         draw, row.id, {ImVec2(lo.x + px(8), lo.y + px(5)), ImVec2(lo.x + px(70), hi.y - px(5))});
@@ -169,7 +180,8 @@ drawEarners(const Books &books, const Scene &scene, std::optional<std::size_t> &
         std::to_string(use) + "%");
     if (state.hovered)
       ImGui::SetTooltip(
-          "%s of %s received (%d%% used)\n%s to operate, %s profit",
+          "%s of %s received (%d%% used)\n%s to operate, %s profit\n"
+          "Double click: its price in Commerce",
           value.c_str(),
           money(row.expect.value_or(Megacredits{})).c_str(),
           use,
@@ -783,7 +795,7 @@ void drawBalanceSheet(const game::Game &game, UiState &ui, Intents &out) {
   draw->ChannelsSplit(2);
   draw->ChannelsSetCurrent(1);
   sceneSides(page);
-  const auto springs = drawEarners(books, page, hover);
+  const auto springs = drawEarners(ui, books, page, hover);
   const auto moves = drawBank(game, ui, out, books, page);
   draw->ChannelsSetCurrent(0);
   drawMoneyFlow(draw, books, springs, moves, hover, page);

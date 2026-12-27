@@ -277,6 +277,75 @@ void checkScrolling(const Setting &setting) {
   EOS_REQUIRE((steps(f) == Steps{{9, 20}}) && commerceCharge(f, 9) == 50);
 }
 
+// The wheel over the table, wherever it has been scrolled to.
+void scrollToTop(UiFixture &f) {
+  const ImVec2 caption = f.middleOf("MODULE");
+  f.pointAt(ImVec2(caption.x, caption.y + 120));
+  for (int i = 0; i < 40; ++i) {
+    ImGui::GetIO().AddMouseWheelEvent(0.0f, 1.0f);
+    f.frame();
+  }
+}
+
+// A mark brings its row into view: of the last type, which the small window does not show at first
+// (the large one shows all). A press on a row in view does not move the table.
+void checkMarkedRow(const Setting &setting) {
+  UiFixture f(setting);
+  f.start(Demo::kFull);
+  EOS_REQUIRE(f.click("Commerce"));
+  const auto rows = q::commerceRows(f.game(), 0);
+  const auto &last = rows.back();
+  if (setting.height == 1080 && f.enabled(last.name))
+    return;
+  EOS_REQUIRE(!f.enabled(last.name) && f.enabled(rows.front().name));
+
+  // As the Balance page opens it.
+  EOS_REQUIRE(f.click("Balance"));
+  f.ui.tab = fe::Tab::Commerce;
+  f.ui.focus = fe::UiState::Focus::Module;
+  f.ui.focusIndex = last.id;
+  f.frames(6);
+  EOS_REQUIRE(f.enabled(last.name) && f.drawn(last.name + "##markedModule"));
+  EOS_REQUIRE(!f.enabled(rows.front().name));
+
+  // The row above it is in view; a press on it moves nothing, nor does a second one.
+  const auto &above = rows[rows.size() - 2];
+  const float at = f.middleOf(above.name).y;
+  for (int press = 0; press < 2; ++press) {
+    EOS_REQUIRE(f.click(above.name) && f.middleOf(above.name).y == at);
+    f.frames(40);
+  }
+
+  // And back to it when the page is opened again, scrolled away.
+  f.ui.focus = fe::UiState::Focus::Module;
+  f.ui.focusIndex = last.id;
+  f.frames(6);
+  scrollToTop(f);
+  EOS_REQUIRE(!f.enabled(last.name));
+  EOS_REQUIRE(f.click("Balance") && f.click("Commerce") && f.enabled(last.name));
+
+  // An activity: the first of its modules, when none is in view.
+  const auto activities = q::activities(f.game(), 0);
+  std::size_t tried = 0;
+  for (std::size_t i = 0; i < activities.size(); ++i) {
+    const auto &a = activities[i];
+    f.ui.focus = fe::UiState::Focus::None;
+    f.frames(2);
+    scrollToTop(f);
+    std::vector<std::string> names;
+    for (const auto &row : rows) {
+      if (std::find(a.modules.begin(), a.modules.end(), row.id) != a.modules.end())
+        names.push_back(row.name);
+    }
+    const auto inView = [&](const std::string &name) { return f.enabled(name); };
+    if (names.empty() || std::any_of(names.begin(), names.end(), inView))
+      continue;
+    ++tried;
+    EOS_REQUIRE(f.click(a.name + "##market") && f.enabled(names.front()));
+  }
+  EOS_REQUIRE(tried > 0);
+}
+
 // After the mission's end it is not the player's turn: field and keys do nothing.
 void checkNotPlayersTurn(const Setting &setting) {
   UiFixture f(setting);
@@ -429,6 +498,7 @@ void checkMarket(const Setting &setting) {
   }
 
   // A module marks the activities that it serves (Solar Collector, 9).
+  scrollToTop(f); // the activities moved the table to their modules
   EOS_REQUIRE(
       f.click("Solar Collector") && f.ui.focus == fe::UiState::Focus::Module &&
       f.drawn("Solar Collector##markedModule"));
@@ -547,6 +617,7 @@ int main() {
   inEverySetting([](const Setting &setting) {
     checkPriceField(setting);
     checkScrolling(setting);
+    checkMarkedRow(setting);
     checkNotPlayersTurn(setting);
     checkTable(setting);
     checkMarket(setting);
