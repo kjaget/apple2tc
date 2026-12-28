@@ -46,6 +46,9 @@ struct ListenOptions {
 // new connection takes the place of the one that has been closing the longest.
 class TcpListener final : public Link {
 public:
+  // The streams kept in all, for each of ListenOptions::connections.
+  static constexpr std::size_t kStreamsPerConnection = 2;
+
   // Port 0 takes a free port. receiveLimit is the frame limit of what arrives.
   explicit TcpListener(
       std::uint16_t port = kTcpPort,

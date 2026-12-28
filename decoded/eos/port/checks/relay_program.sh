@@ -1,7 +1,8 @@
 #!/bin/bash
 # Checks the program owi-relay (relay/Main.cpp) as a whole, on 127.0.0.1 with a free port:
 # the key file's errors, --new-key, a host and a guest, SIGHUP, SIGTERM, and that the log holds
-# neither a key nor a code; and the open files the service file allows. Called by the net group of run-checks.sh.
+# neither a key nor a code; the limit of open files the relay gives itself; and the open files the
+# service file allows. Called by the net group of run-checks.sh.
 # Usage: relay_program.sh BUILD   (BUILD holds owi-relay, or the build tree that does)
 # Every process it starts is ended by its id, also when the check fails.
 
@@ -196,12 +197,98 @@ grep -q "game 1 opened: address 127.0.0.1, key line 1" "$work/relay.log" \
 grep -q "refused, address 127.0.0.1: Wrong relay key." "$work/relay.log" \
   || fail "the log must give the refusal and its reason"
 
-# 7. The service gives the relay the files it may hold: its connections, 200 more that are told it
-# is full, as many again that are still being closed, and 16 to spare for its own (standard input
-# and output, the listening socket, the key file, a connection just accepted).
+# 7. The relay raises its own limit of open files to what it may hold: its connections, 200 more
+# that are told it is full, as many again that are still being closed, and 16 to spare for its own
+# (standard input and output, the listening socket, the key file, a connection just accepted).
+wanted=$((2 * (500 + 200) + 16))
+
+# Starts the relay with a soft limit and, when given, a hard limit of open files, and waits for its
+# port. Sets relay_pid and port; the log is $work/limit.log.
+start_limited() {
+  local soft=$1 hard=${2:-}
+  : > "$work/limit.log"
+  (
+    ulimit -Sn "$soft" || exit 1
+    if [ -n "$hard" ]; then ulimit -Hn "$hard" || exit 1; fi
+    exec "$exe" --keys "$work/keys.txt" --port 0 --bind 127.0.0.1
+  ) > "$work/limit.log" 2>&1 &
+  relay_pid=$!
+  port=
+  for _ in $(seq 1 100); do
+    port=$(port_of_log "$work/limit.log")
+    [ -n "$port" ] && break
+    sleep 0.05
+  done
+  [ -n "$port" ] || fail "the relay did not start with the limits $soft ${hard:-(the own hard limit)}"
+}
+# The soft and the hard limit of open files of the running relay.
+limits_of_relay() {
+  awk '/^Max open files/ { print $4, $5 }' "/proc/$relay_pid/limits"
+}
+stop_limited() {
+  kill -TERM "$relay_pid"
+  wait "$relay_pid"
+  local status=$?
+  relay_pid=
+  [ "$status" -eq 0 ] || fail "SIGTERM must end the relay with status 0, got $status"
+}
+# Whether the own hard limit is at least a number.
+hard_allows() {
+  local hard
+  hard=$(ulimit -Hn)
+  [ "$hard" = unlimited ] || [ "$hard" -ge "$1" ]
+}
+own_hard=$(awk '/^Max open files/ { print $5 }' /proc/self/limits)
+
+# a) A shell's usual soft limit of 1024: raised to the wanted number, without a line.
+if hard_allows "$wanted"; then
+  start_limited 1024
+  got=$(limits_of_relay)
+  [ "$got" = "$wanted $own_hard" ] \
+    || fail "a soft limit of 1024 must be raised to $wanted with the hard limit $own_hard, got $got"
+  stop_limited
+  sed -n 2p "$work/limit.log" | grep -q "owi-relay stopped" \
+    || fail "a limit that is enough must give no line about the files"
+else
+  echo "relay_program: the hard limit of open files is below $wanted, the raise to it is left out"
+fi
+
+# b) A hard limit of 1024: raised to that, the relay runs and says once what it lacks.
+start_limited 512 1024
+got=$(limits_of_relay)
+[ "$got" = "1024 1024" ] || fail "a hard limit of 1024 must give a soft limit of 1024, got $got"
+exec 4<>"/dev/tcp/127.0.0.1/$port" || fail "cannot connect to the relay with 1024 files"
+send_join "ZZZZZZ"
+answer=$(reply_of 4)
+exec 4>&-
+case $answer in
+  *$(printf '%s' 'No game with this code.' | od -An -tx1 | tr -d ' \n')*) ;;
+  *) fail "with 1024 files a wrong code must be refused with its text" ;;
+esac
+stop_limited
+line="the relay may open 1024 files and wants $wanted:"
+sed -n 2p "$work/limit.log" | grep -q "$line" \
+  || fail "too few files must give a line after the start line, with 1024 and $wanted"
+[ "$(grep -c "files and wants" "$work/limit.log")" -eq 1 ] \
+  || fail "the line about the files must be written once"
+
+# c) A soft limit above the wanted number stays as it is.
+if hard_allows $((wanted + 1)); then
+  start_limited $((wanted + 1))
+  got=$(limits_of_relay)
+  [ "$got" = "$((wanted + 1)) $own_hard" ] \
+    || fail "a soft limit of $((wanted + 1)) must stay, got $got"
+  stop_limited
+  sed -n 2p "$work/limit.log" | grep -q "owi-relay stopped" \
+    || fail "a limit that is high enough must give no line about the files"
+else
+  echo "relay_program: the hard limit of open files is not above $wanted, a higher soft limit is left out"
+fi
+
+# 8. The service allows the relay as many.
 service=$(dirname "$0")/../relay/owi-relay.service
 files=$(sed -n 's/^LimitNOFILE=\([0-9]*\)$/\1/p' "$service")
-[ -n "$files" ] && [ "$files" -ge $((2 * (500 + 200) + 16)) ] \
+[ -n "$files" ] && [ "$files" -ge "$wanted" ] \
   || fail "the service must allow the open files of 500 connections"
 
-echo "relay_program: key file errors, --new-key, host and guest, SIGHUP, SIGTERM, log: ok"
+echo "relay_program: key file errors, --new-key, host and guest, SIGHUP, SIGTERM, log, open files: ok"

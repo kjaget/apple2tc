@@ -266,14 +266,14 @@ void TcpListener::poll(std::vector<LinkEvent> &events) {
   for (const auto &entry : streams_)
     open += entry.second->closing() ? 0 : 1;
   // Bounded, so that a stream of connections does not hold the poll.
-  for (std::size_t i = 0; i < 2 * connections_; ++i) {
+  for (std::size_t i = 0; i < kStreamsPerConnection * connections_; ++i) {
     sock::Address peer;
     sock::Socket socket = sock::acceptTcp(listening_->socket, peer);
     if (!socket.valid())
       break;
     if (open >= connections_)
       continue; // the socket closes here
-    if (streams_.size() >= 2 * connections_ && !dropLongestClosing())
+    if (streams_.size() >= kStreamsPerConnection * connections_ && !dropLongestClosing())
       continue;
     const ConnId id = next_++;
     auto stream = std::make_unique<TcpStream>(

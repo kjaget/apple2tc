@@ -89,6 +89,10 @@ error. Copy the service file from the port's folder `relay/` (the file `owi-rela
     sudo systemctl daemon-reload
     sudo systemctl enable --now owi-relay
 
+If you start the relay by hand instead, it raises its own limit of open files to the 1416 it may
+need, as far as the hard limit of your shell (`ulimit -Hn`) allows. When that is too low, a line
+of the log says so (section 5); the service file allows enough.
+
 Check that it runs:
 
     systemctl status owi-relay
@@ -135,6 +139,9 @@ come:
 Press Ctrl+C to stop following. The lines are:
 
 - `owi-relay started: ... listening on port 24643 ...`: the relay runs.
+- `the relay may open 1024 files and wants 1416: ...`: written right after the start when the
+  system allows too few open files. The relay runs, but with many connections at once players may
+  have to wait (section 3).
 - `game 1 opened: address ..., key line 2`: a host opened a game. The key line is the line of
   the key file that the host used. No key and no code is ever written to the log.
 - `guest 1 in: game 1, address ...`: a guest joined game 1.

@@ -3,6 +3,7 @@
 // limits are in RelayCore.hpp; this file has the command line, the key file, the log and the
 // signals, and the sockets of net/socket/. It never includes the game.
 
+#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <cstdint>
@@ -18,6 +19,7 @@
 
 #ifndef _WIN32
 #include <signal.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #endif
 
@@ -47,6 +49,11 @@ constexpr std::size_t kNewKeyLength = 32;
 // tells them that it is full. Many can come between two turns of the loop, and twice the whole
 // number is kept while closed connections are still being closed.
 constexpr std::size_t kSpareConnections = 200;
+#ifndef _WIN32
+// Open files the relay needs besides its connections: standard input and output, the listening
+// socket, the key file, a connection just accepted, and some to spare.
+constexpr std::size_t kOwnFiles = 16;
+#endif
 constexpr std::size_t kRefusalLinesPerSecond = 20;
 constexpr std::uint64_t kHourMs = 60u * 60u * 1000u;
 constexpr std::uint64_t kLoopSleepMs = 5;
@@ -409,6 +416,32 @@ std::string newKey() {
   return key;
 }
 
+#ifndef _WIN32
+// Raises the soft limit of open files to wanted, as far as the hard limit allows, which needs no
+// rights. A limit that is high enough stays as it is. Returns nothing when the relay may open
+// wanted files, and otherwise the line for the log.
+std::string raiseFileLimit(std::size_t wanted) {
+  const std::string advice =
+      ": with many connections it can run out of files and keep players waiting. Start it as a "
+      "service with LimitNOFILE, or have the administrator raise the hard limit (ulimit -Hn).";
+  struct rlimit limit {};
+  if (getrlimit(RLIMIT_NOFILE, &limit) != 0)
+    return "cannot read the limit of open files, the relay wants " + std::to_string(wanted) +
+        advice;
+  const auto want = static_cast<rlim_t>(wanted);
+  if (limit.rlim_cur >= want)
+    return {};
+  struct rlimit raised = limit;
+  raised.rlim_cur = std::min(want, limit.rlim_max);
+  if (setrlimit(RLIMIT_NOFILE, &raised) == 0)
+    limit = raised;
+  if (limit.rlim_cur >= want)
+    return {};
+  return "the relay may open " + std::to_string(limit.rlim_cur) + " files and wants " +
+      std::to_string(wanted) + advice;
+}
+#endif
+
 // The relay itself: 0 when it was stopped by a signal, 1 when it could not start.
 int run(const Options &options) {
   std::string why;
@@ -428,6 +461,11 @@ int run(const Options &options) {
   listen.receiveLimit = limits.guestFrame;
   listen.connections = limits.connections + kSpareConnections;
   listen.outbound = limits.guestOutbound;
+#ifndef _WIN32
+  // Before the listener is made, so that it never runs with the lower limit.
+  const std::string fileLimit =
+      raiseFileLimit(TcpListener::kStreamsPerConnection * listen.connections + kOwnFiles);
+#endif
   TcpListener listener(listen);
   if (!listener.ok()) {
     std::fprintf(
@@ -445,6 +483,10 @@ int run(const Options &options) {
       "owi-relay started: listening on port " + std::to_string(listener.port()) + ", protocol 1, " +
       std::to_string(keys.keys.size()) + " keys from " + options.keys + ", up to " +
       std::to_string(options.maxGames) + " games");
+#ifndef _WIN32
+  if (!fileLimit.empty())
+    log.line(fileLimit);
+#endif
 
   while (gStop == 0) {
     if (gReload != 0) {
