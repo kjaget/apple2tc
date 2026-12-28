@@ -9,6 +9,7 @@
 #include "../GameConstants.hpp"
 #include "../commands/Common.hpp"
 #include "Modules.hpp"
+#include "Stations.hpp"
 
 namespace eos::game::queries {
 namespace {
@@ -32,8 +33,20 @@ bool standsThere(const Station &station, const BlueprintModule &module) {
       (station.state_cells[module.cell] & 0x0fU) == static_cast<unsigned>(module.rotation);
 }
 
-// How many cells the blueprint is moved, so that it covers as many as it can of its own modules
-// that the station has: 0 when it has none of them.
+// How many cells the blueprint is moved, so that its middle is on the cell or as near to it as the
+// grid allows: 0 when the grid is too small for it.
+int shiftTo(const BlueprintExtent &extent, std::size_t cell) {
+  if (extent.rows() > kSide || extent.columns() > kSide)
+    return 0;
+  const auto along = [](int first, int count, std::size_t middle) {
+    return std::clamp(static_cast<int>(middle) - (count - 1) / 2, 0, kSide - count) - first;
+  };
+  return along(extent.top, extent.rows(), cell / kSide) * kSide +
+      along(extent.left, extent.columns(), cell % kSide);
+}
+
+// The same, so that it covers as many as it can of its own modules that the station has: 0 when it
+// has none of them.
 int shiftFor(const Station &station, const Blueprint &blueprint) {
   int top = kSide, left = kSide, foot = 0, right = 0; // how far it can go
   for (const auto &module : blueprint) {
@@ -228,6 +241,25 @@ CommandCheck checkBlueprint(const Game &game, const Blueprint &blueprint) {
       : commands::refuse("Its modules are not all docked to each other");
 }
 
+BlueprintExtent extentOf(const Game &game, const Blueprint &blueprint) {
+  BlueprintExtent extent;
+  const auto cover = [&](int row, int column) {
+    if (extent.rows() == 0)
+      extent = {row, row, column, column};
+    extent.top = std::min(extent.top, row);
+    extent.foot = std::max(extent.foot, row);
+    extent.left = std::min(extent.left, column);
+    extent.right = std::max(extent.right, column);
+  };
+  for (const auto &module : blueprint) {
+    const int row = module.cell / kSide, column = module.cell % kSide;
+    cover(row, column);
+    for (const auto &part : moduleFootprint(game, module.module, module.rotation))
+      cover(row + part.row, column + part.column);
+  }
+  return extent;
+}
+
 BlueprintTotals blueprintTotals(const Game &game, std::size_t player, const Blueprint &blueprint) {
   BlueprintTotals totals;
   const auto &state = game.state();
@@ -259,7 +291,8 @@ BlueprintPlan planBlueprint(
     const Game &game,
     std::size_t player,
     std::size_t station,
-    const Blueprint &blueprint) {
+    const Blueprint &blueprint,
+    std::optional<std::size_t> cell) {
   using Part = BlueprintPlan::Part;
   BlueprintPlan plan;
   const auto refused = [&](CommandCheck why) {
@@ -272,7 +305,7 @@ BlueprintPlan planBlueprint(
   if (player >= state.players.size() || !commands::stationOf(state, player, station))
     return refused(commands::refuse(commands::kNoStation));
   const auto &record = state.stations[station];
-  const int shift = shiftFor(record, blueprint);
+  const int shift = cell ? shiftTo(extentOf(game, blueprint), *cell) : shiftFor(record, blueprint);
   Supply supply;
   supply.ready = state.players[player].ready_stock;
   supply.onlyReady = state.play.shuttles;
@@ -303,8 +336,11 @@ BlueprintPlan planBlueprint(
   for (const auto *module : left) { // it waits only when nothing but time is missing
     Site trial = site;
     const auto error = trial.place(module->at);
-    if (error != ConstructionError::kNone && !(more && error == ConstructionError::kBadConnection))
+    if (error != ConstructionError::kNone &&
+        !(more && error == ConstructionError::kBadConnection)) {
+      plan.elsewhere = true;
       return refused(commands::placeRefusal(error));
+    }
     plan.modules[static_cast<std::size_t>(module - plan.modules.data())].part = Part::kWaiting;
   }
   plan.placed = plan.places.size();

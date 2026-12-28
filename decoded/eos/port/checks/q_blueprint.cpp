@@ -1,14 +1,17 @@
 // The plan of a station template (game/queries/Blueprint.hpp): what it says of a station is what
 // the game then does. The stations of the demo games are built again from their own blueprints, for
-// the exact price, from shuttles as they arrive, and over a part that stands there already; and
-// random ones, whole and damaged, are carried out command by command.
+// the exact price, at every place of the grid, from shuttles as they arrive, and over a part that
+// stands there already; and random ones, whole and damaged, are carried out command by command.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <initializer_list>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <random>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -136,7 +139,10 @@ std::uint32_t priceOf(const Table &table, const q::Blueprint &blueprint) {
 bool refusedFor(const q::BlueprintPlan &plan, const std::string &reason) {
   if (plan.check.reason != reason)
     std::cerr << "refused: " << plan.check.reason << "\n not: " << reason << '\n';
-  return !plan.check && plan.check.reason == reason && plan.places.empty() && plan.switches.empty();
+  const bool forThePlace = reason == "Another module is in the way" ||
+      reason == "No docking port meets the station" || reason == "Does not fit on the grid";
+  return !plan.check && plan.check.reason == reason && plan.elsewhere == forThePlace &&
+      plan.places.empty() && plan.switches.empty();
 }
 
 struct Sample {
@@ -197,6 +203,66 @@ void checkAgain(Demo demo) {
       EOS_REQUIRE(refusedFor(again, "All its modules are here already"));
       EOS_REQUIRE(again.there == blueprint.size() && again.toPay.ticks() == 0);
     }
+  }
+}
+
+// The rows and columns that a blueprint covers, by the footprints of its modules.
+struct Area {
+  int top{12}, foot{-1}, left{12}, right{-1};
+};
+Area areaOf(const Table &table, const q::Blueprint &blueprint) {
+  Area area;
+  for (const auto &module : blueprint) {
+    for (const auto &part : q::moduleFootprint(table.game(), module.module, module.rotation)) {
+      const int row = module.cell / 12 + part.row, column = module.cell % 12 + part.column;
+      area.top = std::min(area.top, row);
+      area.foot = std::max(area.foot, row);
+      area.left = std::min(area.left, column);
+      area.right = std::max(area.right, column);
+    }
+  }
+  return area;
+}
+
+// With its middle on a place of the grid: all of it is on the grid, its modules as they are to each
+// other, and nowhere else would its middle be nearer. Every place that it can have can be chosen.
+void checkPlaces() {
+  const Table table(Demo::kFull);
+  for (const auto &[station, blueprint] : samples(table)) {
+    Table empty = table;
+    empty.edit([at = station](GameState &state) { clear(state, at, false, kMuch); });
+    const Area area = areaOf(table, blueprint);
+    const auto extent = q::extentOf(table.game(), blueprint);
+    EOS_REQUIRE(extent.top == area.top && extent.foot == area.foot);
+    EOS_REQUIRE(extent.left == area.left && extent.right == area.right);
+    const auto nearest = [](int first, int last, int moved, int middle) {
+      const auto far = [&](int by) { return std::abs(first + last + 2 * (by - middle)); };
+      for (int by = -first; last + by < 12; ++by) {
+        if (far(by) < far(moved))
+          return false;
+      }
+      return first + moved >= 0 && last + moved < 12;
+    };
+    std::set<int> places;
+    for (int cell = 0; cell < 144; ++cell) {
+      const auto plan =
+          q::planBlueprint(empty.game(), kOwn, station, blueprint, static_cast<std::size_t>(cell));
+      EOS_REQUIRE(plan.check && !plan.elsewhere && plan.placed == blueprint.size());
+      const int from = blueprint.front().cell, to = plan.modules.front().at.cell;
+      EOS_REQUIRE(nearest(area.top, area.foot, to / 12 - from / 12, cell / 12));
+      EOS_REQUIRE(nearest(area.left, area.right, to % 12 - from % 12, cell % 12));
+      const auto want = moved(blueprint, to - from);
+      for (std::size_t i = 0; i < want.size(); ++i)
+        EOS_REQUIRE(same(plan.modules[i].at, want[i]));
+      if (places.insert(to - from).second && places.size() % 4 == 1) {
+        Table fresh = empty;
+        carryOut(fresh, plan);
+        EOS_REQUIRE(stands(fresh, station, want));
+      }
+    }
+    EOS_REQUIRE(
+        places.size() ==
+        static_cast<std::size_t>((12 - area.foot + area.top) * (12 - area.right + area.left)));
   }
 }
 
@@ -288,16 +354,7 @@ void checkMoved(std::mt19937 &random) {
   Table table(Demo::kFull);
   std::size_t elsewhere = 0, switched = 0;
   for (const auto &[station, blueprint] : samples(table)) {
-    int top = 12, left = 12, foot = 0, right = 0;
-    for (const auto &module : blueprint) {
-      for (const auto &part : q::moduleFootprint(table.game(), module.module, module.rotation)) {
-        const int row = module.cell / 12 + part.row, column = module.cell % 12 + part.column;
-        top = std::min(top, row);
-        foot = std::max(foot, row);
-        left = std::min(left, column);
-        right = std::max(right, column);
-      }
-    }
+    const auto [top, foot, left, right] = areaOf(table, blueprint);
     for (int rows = -top; foot + rows < 12; ++rows) {
       for (int columns = -left; right + columns < 12; ++columns) {
         const int shift = 12 * rows + columns;
@@ -324,6 +381,14 @@ void checkMoved(std::mt19937 &random) {
         EOS_REQUIRE(plan.check && plan.there == standing);
         EOS_REQUIRE(plan.placed == blueprint.size() - standing && plan.off == 0);
         EOS_REQUIRE(kMuch - cash + plan.toPay.ticks() == priceOf(table, blueprint));
+        // The same with its middle on the right place.
+        const auto by = q::planBlueprint(
+            fresh.game(),
+            kOwn,
+            station,
+            blueprint,
+            static_cast<std::size_t>(12 * ((top + foot) / 2) + (left + right) / 2 + shift));
+        EOS_REQUIRE(by.check && by.there == standing && by.toPay == plan.toPay);
         elsewhere += shift != 0 ? 1 : 0;
         switched += plan.switches.size();
         carryOut(fresh, plan);
@@ -478,6 +543,17 @@ void checkOdd() {
   EOS_REQUIRE(refusedFor(at(twice), "Another module is in the way"));
   EOS_REQUIRE(refusedFor(at(outside), "Does not fit on the grid"));
   EOS_REQUIRE(!at({}).check && at({}).places.empty());
+  // One that is too wide for the grid fits nowhere, and a small one can be moved back onto it.
+  const auto on = [&](const q::Blueprint &odd, std::size_t cell) {
+    return q::planBlueprint(fresh.game(), kOwn, station, odd, cell);
+  };
+  const q::Blueprint edge = {{0, 143, Rotation::kZero, UseState::kResearch}};
+  EOS_REQUIRE(refusedFor(at(edge), "Does not fit on the grid"));
+  EOS_REQUIRE(refusedFor(
+      on({edge[0], {1, 132, Rotation::kZero, UseState::kResearch}}, 0),
+      "Does not fit on the grid"));
+  for (const std::size_t cell : {0U, 77U, 143U})
+    EOS_REQUIRE(on(edge, cell).check && !on({}, cell).check);
 }
 
 // ---- random ones
@@ -557,7 +633,8 @@ void checkRandom(
 
   const auto before = q::blueprintOf(fresh.game(), station);
   const std::uint32_t cash = fresh.cash();
-  const auto plan = q::planBlueprint(fresh.game(), kOwn, station, blueprint);
+  const auto cell = below(3) == 0 ? std::optional(below(144)) : std::nullopt;
+  const auto plan = q::planBlueprint(fresh.game(), kOwn, station, blueprint, cell);
   EOS_REQUIRE(plan.modules.size() == blueprint.size());
   const auto standsAt = [&](const q::Blueprint &there, const q::BlueprintModule &module) {
     return std::find_if(
@@ -642,6 +719,7 @@ void checkRandom(
 int main() {
   for (const Demo demo : {Demo::kYear, Demo::kFull, Demo::kOriginal, Demo::kWide})
     checkAgain(demo);
+  checkPlaces();
   std::mt19937 random(12);
   checkReady(random);
   checkShuttles(random);

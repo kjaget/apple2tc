@@ -135,7 +135,7 @@ Set templates(std::size_t n, std::string chosen = {}) {
   return both(station(n), [=](const Game &, UiState &ui) {
     ui.stationSide = UiState::StationSide::Templates;
     ui.templates = keptTemplates();
-    ui.chosenTemplate = chosen;
+    ui.chosenTemplate = ui.templateSought = chosen;
   });
 }
 

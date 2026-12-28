@@ -14,8 +14,9 @@
 // The grid of a station that is built from modules, 12 x 12 places, with the station on it.
 namespace eos::frontend {
 
-// `plan`: how the chosen template goes on the station, to be shown on it; nullptr when none is
-// chosen. `box`: the part of the page's view that is free for the grid.
+// `plan`: how the chosen template goes on the station with its key; nullptr when none is chosen.
+// It is shown there, and where the mouse is while that is over the grid. `box`: the part of the
+// page's view that is free for the grid.
 void drawStationGrid(
     const game::Game &game,
     UiState &ui,

@@ -31,6 +31,20 @@ inline constexpr std::size_t kBlueprintModules = 100;
 // text.
 [[nodiscard]] CommandCheck checkBlueprint(const Game &game, const Blueprint &blueprint);
 
+// The rows and columns that it covers, from the first to the last. In a damaged one they can lie
+// outside the grid.
+struct BlueprintExtent {
+  int top{}, foot{-1}, left{}, right{-1};
+
+  int rows() const {
+    return foot - top + 1;
+  }
+  int columns() const {
+    return right - left + 1;
+  }
+};
+[[nodiscard]] BlueprintExtent extentOf(const Game &game, const Blueprint &blueprint);
+
 struct BlueprintTotals {
   eos::model::Megacredits price{};
   std::size_t tons{};
@@ -46,11 +60,12 @@ struct BlueprintTotals {
 [[nodiscard]] BlueprintTotals
 blueprintTotals(const Game &game, std::size_t player, const Blueprint &blueprint);
 
-// How a blueprint goes on a station of the player now. It goes where it was saved, or over the
-// modules of it that the station already has. It is all or nothing: refused when a module does not
-// fit, or when all of them together cost more than the cash. Only with Shuttles on, where a module
-// is paid for when it is loaded and what arrived is lost unless it is placed, the modules that are
-// ready are placed without the others, which can follow.
+// How a blueprint goes on a station of the player now. Its middle goes on `cell`, or as near to it
+// as the grid allows. Without a cell it goes where it was saved, or over the modules of it that the
+// station already has. It is all or nothing: refused when a module does not fit, or when all of
+// them together cost more than the cash. Only with Shuttles on, where a module is paid for when it
+// is loaded and what arrived is lost unless it is placed, the modules that are ready are placed
+// without the others, which can follow.
 struct BlueprintPlan {
   enum class Part : std::uint8_t {
     kThere, // stands there already
@@ -64,6 +79,7 @@ struct BlueprintPlan {
 
   CommandCheck check;
   std::optional<std::size_t> locked; // it is refused for the technology of this module type
+  bool elsewhere{}; // it is refused for the place alone: another one may do
   std::vector<Module> modules; // as in the blueprint
   eos::model::Megacredits toPay{}; // for those that are bought now
   std::size_t there{}, placed{}, waiting{};
@@ -76,6 +92,7 @@ struct BlueprintPlan {
     const Game &game,
     std::size_t player,
     std::size_t station,
-    const Blueprint &blueprint);
+    const Blueprint &blueprint,
+    std::optional<std::size_t> cell = std::nullopt);
 
 } // namespace eos::game::queries

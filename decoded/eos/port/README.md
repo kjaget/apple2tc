@@ -222,12 +222,13 @@ computer players, companies, people and shuttles.
 ## Station templates
 
 The Stations page has two tabs at the right, "Modules" and "Templates". "Save This Station" keeps
-the modules of a station with their places, turns and uses under a name. A press on a template shows
-it on the grid of the station that is selected, and "Place Template" or a press on it there places
-it: where it was saved, or over those of its modules that the station already has, which are not
-paid again. It is all or nothing, and it is refused when the cash is not enough for all of it. Only
-with the Shuttles rule it can come in parts: the modules that are ready are placed, and the rest
-when they have arrived.
+the modules of a station with their places, turns and uses under a name. A press on a template
+chooses it, and a press on the grid of the station that is selected places it there: its middle goes
+where the mouse is, or as near to it as the grid allows. "Place Template" puts it where it was
+saved, or over those of its modules that the station already has. Modules that stand there already
+are not paid again. It is all or nothing, and it is refused when the cash is not enough for all of
+it. Only with the Shuttles rule it can come in parts: the modules that are ready are placed, and the
+rest when they have arrived.
 
 The templates belong to the person at the computer, not to a game. They are kept in `templates.cfg`
 beside `settings.cfg`, at most 50 of them with at most 100 modules each. There are none to begin

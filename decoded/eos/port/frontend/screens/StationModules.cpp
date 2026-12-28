@@ -243,7 +243,7 @@ void drawInspector(
         20,
         ImVec2(mid, y + px(14)),
         c.dim,
-        templates ? "Choose a template to see it on the grid."
+        templates ? "Choose a template, then a place on the grid."
                   : "Choose a module, then a place on the grid.",
         box.w() - 2 * in,
         0.5f);

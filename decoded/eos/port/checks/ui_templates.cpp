@@ -1,6 +1,6 @@
 // The station templates of the Stations page: a station is kept under a name, seen on another one
-// and placed there with one press, all of it or nothing; the list belongs to no game and is kept in
-// a file from one run to the next (frontend/host/TemplateFile.cpp, no SDL).
+// where the mouse is, and placed there with one press, all of it or nothing; the list belongs to no
+// game and is kept in a file from one run to the next (frontend/host/TemplateFile.cpp, no SDL).
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -9,7 +9,9 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -17,6 +19,7 @@
 #include "../frontend/Templates.hpp"
 #include "../frontend/host/TemplateFile.hpp"
 #include "../game/queries/Blueprint.hpp"
+#include "../game/queries/Modules.hpp"
 #include "../game/queries/Stations.hpp"
 #include "UiFixture.hpp"
 
@@ -91,10 +94,11 @@ void keep(UiFixture &f, const std::string &name) {
   f.type(name);
   f.key(ImGuiKey_Enter);
   EOS_REQUIRE(!f.drawn("OK##keeptemplate") && fe::templateNamed(f.ui.templates, name) != nullptr);
-  EOS_REQUIRE(f.ui.chosenTemplate == name && f.drawn("All its modules are here already"));
+  // It is not chosen, for it would go with the mouse over the station that it came from.
+  EOS_REQUIRE(f.ui.chosenTemplate != name);
 }
 
-// The cells that the modules of the template would cover on an empty station.
+// The cells that the modules cover.
 std::vector<std::size_t> covered(const UiFixture &f, const q::Blueprint &blueprint) {
   std::vector<std::size_t> cells;
   for (const auto &module : blueprint) {
@@ -102,6 +106,39 @@ std::vector<std::size_t> covered(const UiFixture &f, const q::Blueprint &bluepri
       cells.push_back(static_cast<std::size_t>(module.cell + 12 * part.row + part.column));
   }
   return cells;
+}
+
+// The blueprint with its middle on the cell, as far as the grid allows; q_blueprint checks that.
+q::Blueprint on(const UiFixture &f, const q::Blueprint &blueprint, std::size_t cell) {
+  q::Blueprint there;
+  for (const auto &module :
+       q::planBlueprint(f.game(), f.ui.player, f.ui.station, blueprint, cell).modules)
+    there.push_back(module.at);
+  return there;
+}
+
+// Whether a template is seen in this tint over just the cells of these modules, and nothing in the
+// other one.
+bool seen(const UiFixture &f, ImU32 tint, const q::Blueprint &blueprint) {
+  const auto tints = drawnIn(tint, 4);
+  const auto cells = covered(f, blueprint);
+  return tints.size() == cells.size() &&
+      drawnIn(tint == kAllowed ? kRefused : kAllowed, 4).empty() &&
+      std::all_of(cells.begin(), cells.end(), [&](const auto at) {
+           const ImVec2 mid = f.middleOf(cell(at));
+           return std::count_if(tints.begin(), tints.end(), [&](const auto &corners) {
+                    return corners[0].x < mid.x && corners[0].y < mid.y && corners[2].x > mid.x &&
+                        corners[2].y > mid.y;
+                  }) == 1;
+         });
+}
+bool noneSeen() {
+  return drawnIn(kAllowed, 4).empty() && drawnIn(kRefused, 4).empty();
+}
+
+// A place beside the grid, where the mouse keeps it awake.
+ImVec2 beside(const Setting &setting) {
+  return ImVec2(4, static_cast<float>(setting.height) * 0.5f);
 }
 
 // The two tabs. One that is chosen shows its own list, and what was chosen on the other one is
@@ -184,58 +221,101 @@ void checkKeep(const Setting &setting) {
   EOS_REQUIRE(f.click("OK##keeptemplate") && f.ui.templates.size() == fe::kTemplates);
   EOS_REQUIRE(fe::templateNamed(f.ui.templates, "No. 7")->blueprint.size() == 6);
   EOS_REQUIRE(f.enabled(row(7, "No. 7")) && !f.enabled(row(49, "No. 49"))); // the list went there
-  f.ui.chosenTemplate = "No. 49";
+  f.ui.templateSought = "No. 49";
   f.frames(3);
   EOS_REQUIRE(f.enabled(row(49, "No. 49")) && !f.enabled(row(7, "No. 7")));
 }
 
-// The chosen template is seen on the grid over just the cells that it covers, and is placed as it
-// was kept, with the key or a press on the grid, for the sum of its prices.
-void checkPlace(const Setting &setting, bool byGrid) {
+// The chosen template is seen where it was kept and, with the mouse over the grid, there. It is
+// placed as it is seen, with the key or a press on the grid, for the sum of its prices.
+void checkPlace(const Setting &setting, std::optional<std::size_t> place) {
   UiFixture f(setting);
   f.start();
   f.edit(makeRich);
   build(f, 0);
   keep(f, "Basic");
   const auto kept = f.ui.templates[0].blueprint;
-  const auto cells = covered(f, kept);
   const std::uint32_t price = q::blueprintTotals(f.game(), 0, kept).price.ticks();
-  fe::clearStationChoice(f.ui);
   const std::size_t station = launch(f);
   EOS_REQUIRE(q::blueprintOf(f.game(), station).empty() && !f.drawn(kPlace));
-  const ImVec2 away(4, static_cast<float>(setting.height) * 0.5f);
-  f.pointAt(away); // so that the grid is awake
-  EOS_REQUIRE(drawnIn(kAllowed, 4).empty());
-  EOS_REQUIRE(f.click(row(0, "Basic")) && f.ui.chosenTemplate == "Basic");
-  EOS_REQUIRE(f.enabled(kPlace) && f.drawn("Placing it buys the modules"));
-  const auto tints = drawnIn(kAllowed, 4);
-  EOS_REQUIRE(tints.size() == cells.size() && drawnIn(kRefused, 4).empty());
-  for (const auto at : cells) {
-    const ImVec2 mid = f.middleOf(cell(at));
-    EOS_REQUIRE(std::count_if(tints.begin(), tints.end(), [&](const auto &tint) {
-                  return tint[0].x < mid.x && tint[0].y < mid.y && tint[2].x > mid.x &&
-                      tint[2].y > mid.y;
-                }) == 1);
+  EOS_REQUIRE(f.drawn("Choose a template, then a place on the grid."));
+  f.pointAt(beside(setting));
+  EOS_REQUIRE(noneSeen() && f.click(row(0, "Basic")) && f.ui.chosenTemplate == "Basic");
+  EOS_REQUIRE(f.enabled(kPlace) && seen(f, kAllowed, kept));
+  EOS_REQUIRE(f.drawn("Press a place on the grid, or place it where it is shown"));
+  std::vector<std::size_t> anchors;
+  for (const std::size_t at : {0U, 11U, 40U, 66U, 101U, 132U, 143U}) {
+    f.pointAt(cell(at));
+    const auto there = on(f, kept, at);
+    EOS_REQUIRE(seen(f, kAllowed, there) && !f.tip() && f.enabled(kPlace));
+    anchors.push_back(there.front().cell);
   }
+  EOS_REQUIRE(std::set<std::size_t>(anchors.begin(), anchors.end()).size() > 4);
+  f.pointAt(beside(setting));
+  EOS_REQUIRE(seen(f, kAllowed, kept));
+
   const std::uint32_t cash = cashOf(f);
+  const auto wanted = place ? on(f, kept, *place) : kept;
   f.sent.clear();
-  if (byGrid) {
-    EOS_REQUIRE(f.click(cell(143)) && f.sent.empty() && f.ui.status.empty()); // beside it
-    EOS_REQUIRE(f.click(cell(cells.back())));
-  } else {
-    EOS_REQUIRE(f.click(kPlace));
-  }
+  EOS_REQUIRE(f.click(place ? cell(*place) : kPlace));
   EOS_REQUIRE(f.sent.size() == kModules && std::all_of(f.sent.begin(), f.sent.end(), [](auto &one) {
                 return one.accepted;
               }));
-  EOS_REQUIRE(same(q::blueprintOf(f.game(), station), kept) && cash - cashOf(f) == price);
-  // It stays chosen, and has nothing more to do here.
-  EOS_REQUIRE(f.ui.status.empty() && f.ui.chosenTemplate == "Basic" && !f.enabled(kPlace));
-  EOS_REQUIRE(f.drawn("All its modules are here already") && drawnIn(kAllowed, 4).empty());
-  EOS_REQUIRE(drawnIn(kRefused, 4).empty());
-  // A press on a module that stands there is about that one.
-  EOS_REQUIRE(f.click(cell(52)) && f.ui.chosenTemplate.empty() && f.ui.module == 0U);
-  EOS_REQUIRE(f.drawn("COMMAND") && !f.drawn(kPlace));
+  EOS_REQUIRE(cash - cashOf(f) == price && f.ui.status.empty());
+  EOS_REQUIRE(same(q::blueprintOf(f.game(), station), wanted));
+  // It is chosen no more, so that it does not go with the mouse over what stands there now.
+  EOS_REQUIRE(f.ui.chosenTemplate.empty() && !f.drawn(kPlace) && noneSeen());
+  EOS_REQUIRE(f.click(row(0, "Basic")) && !f.enabled(kPlace));
+  EOS_REQUIRE(f.drawn("All its modules are here already") && noneSeen());
+}
+
+// Where it does not fit it is seen in red, and a press says why. Over a module that is in its way
+// it is not seen, and a press chooses that module. Over its own modules it fits.
+void checkInTheWay(const Setting &setting) {
+  UiFixture f(setting);
+  f.start();
+  f.edit(makeRich);
+  build(f, 0);
+  keep(f, "Basic");
+  const auto kept = f.ui.templates[0].blueprint;
+  EOS_REQUIRE(f.click(row(0, "Basic")));
+  f.sent.clear();
+  const auto plan = q::planBlueprint(f.game(), 0, 0, kept, 100);
+  EOS_REQUIRE(!plan.check && plan.elsewhere);
+  f.pointAt(cell(100));
+  EOS_REQUIRE(seen(f, kRefused, on(f, kept, 100)) && f.tip());
+  EOS_REQUIRE(f.click(cell(100)) && f.ui.status == plan.check.reason && f.sent.empty());
+  EOS_REQUIRE(f.ui.chosenTemplate == "Basic");
+  f.pointAt(cell(53)); // the Command module
+  EOS_REQUIRE(noneSeen() && f.tip());
+  EOS_REQUIRE(f.click(cell(53)) && f.ui.chosenTemplate.empty() && f.ui.module == 0U);
+  EOS_REQUIRE(f.drawn("COMMAND") && !f.drawn(kPlace) && f.sent.empty());
+
+  // Two modules side by side, and the first of them stands on another station already.
+  q::Blueprint pair;
+  std::copy_if(kept.begin(), kept.end(), std::back_inserter(pair), [](const auto &module) {
+    return module.module < 2;
+  });
+  fe::changeTemplates(f.ui, fe::KeepTemplate{{"Pair", pair}});
+  const std::size_t station = launch(f);
+  f.send(fe::place(0, station, 8, 2, 0, Rotation::kZero, false));
+  const std::uint32_t cash = cashOf(f);
+  EOS_REQUIRE(f.click(row(1, "Pair")) && f.drawn("1 module is here already"));
+  f.pointAt(cell(102)); // too far to the right
+  EOS_REQUIRE(drawnIn(kRefused, 4).size() == 4);
+  f.pointAt(cell(99)); // the Command module there
+  EOS_REQUIRE(seen(f, kAllowed, {on(f, pair, 99).back()}) && !f.tip());
+  EOS_REQUIRE(f.click(cell(99)) && q::blueprintOf(f.game(), station).size() == 2);
+  EOS_REQUIRE(same(q::blueprintOf(f.game(), station), on(f, pair, 99)));
+  EOS_REQUIRE(cash - cashOf(f) == q::catalogue(f.game(), 0)[1].price.ticks());
+
+  // A place where it does not fit is not the last word on the page either.
+  const q::Blueprint loose = {{7, 0, Rotation::kZero, UseState::kResearch}};
+  fe::changeTemplates(f.ui, fe::KeepTemplate{{"Loose", loose}});
+  f.ui.templateSought = "Loose";
+  f.frames(3);
+  EOS_REQUIRE(f.click(row(2, "Loose")) && !f.enabled(kPlace));
+  EOS_REQUIRE(f.drawn("No docking port meets the station. Try another place on the grid"));
 }
 
 // All or nothing: a tenth less than it costs, and nothing of it is placed.
@@ -259,7 +339,8 @@ void checkMoney(const Setting &setting) {
   EOS_REQUIRE(f.click(cell(52)) && f.sent.empty() && f.ui.status == reason);
   EOS_REQUIRE(q::blueprintOf(f.game(), station).empty() && cashOf(f) == price.ticks() - 1);
   setCash(f, price.ticks());
-  EOS_REQUIRE(f.enabled(kPlace) && f.click(kPlace) && cashOf(f) == 0);
+  EOS_REQUIRE(f.ui.chosenTemplate == "Basic" && f.enabled(kPlace));
+  EOS_REQUIRE(f.click(kPlace) && cashOf(f) == 0);
   EOS_REQUIRE(same(q::blueprintOf(f.game(), station), kept));
 }
 
@@ -295,7 +376,7 @@ void checkParts(const Setting &setting) {
   EOS_REQUIRE(drawnIn(kAllowed, 4).size() == 4); // two modules of two cells
   const std::uint32_t cash = cashOf(f);
   EOS_REQUIRE(f.click(kPlace) && q::blueprintOf(f.game(), third).size() == 2);
-  EOS_REQUIRE(f.drawn("None ready on shuttles") && f.ui.status.empty());
+  EOS_REQUIRE(f.ui.status.empty() && f.click(row(0, "Basic")) && !f.enabled(kPlace));
   f.edit([&](GameState &state) {
     for (const auto &module : kept)
       state.players[0].ready_stock[module.module] = module.module > 1 ? 1 : 0;
@@ -611,8 +692,9 @@ int main() {
   inEverySetting([](const Setting &setting) {
     checkTabs(setting);
     checkKeep(setting);
-    checkPlace(setting, true);
-    checkPlace(setting, false);
+    checkPlace(setting, std::nullopt);
+    checkPlace(setting, 101);
+    checkInTheWay(setting);
     checkMoney(setting);
     checkParts(setting);
     checkChanges(setting);

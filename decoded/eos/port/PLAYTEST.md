@@ -312,11 +312,18 @@ built as well: item 80.
     list with a picture, its name, its cost and the number of its modules.
 
     Go to an empty station and choose the template. It shows on the grid, green when it can be
-    placed. "Place Template", or a press on the green, buys all its modules and switches them as they
-    were. When the cash is not enough for all of it, or something is in the way, nothing is placed
-    and nothing is paid: it is red on the grid, and the text above the button says why. In the list
-    the cost is red when you cannot pay it. On a station that has some of the modules already, only
-    the others are bought.
+    placed. Move the mouse over the grid: the template goes with it, and at the edge it stays inside
+    the grid. A press buys all its modules at that place and switches them as they were. "Place
+    Template" does the same at the place where the template was saved.
+
+    When the cash is not enough for all of it, or something is in the way, nothing is placed and
+    nothing is paid: it is red on the grid, and a text at the mouse and above the button says why. In
+    the list the cost is red when you cannot pay it.
+
+    On a station with other modules the template has to dock to them, as a single module does. When
+    the mouse is on a module that is in the way, the template is not drawn, and a press chooses that
+    module. On a station that has some of the template's modules already, "Place Template" puts it
+    over them, and only the others are bought.
 
     The first station of a new game is empty, so the quickest way to try this is to save a template
     for less than 200.0, go to the main menu and start another game: the template is there. It is

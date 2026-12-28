@@ -335,16 +335,6 @@ void drawPlan(
   }
 }
 
-// Whether a module that is still to be placed would stand on the cell.
-bool planCovers(const game::Game &game, const q::BlueprintPlan &plan, std::size_t cell) {
-  return std::any_of(plan.modules.begin(), plan.modules.end(), [&](const auto &module) {
-    if (module.part == q::BlueprintPlan::Part::kThere)
-      return false;
-    const auto cells = cellsOf(game, module.at);
-    return std::find(cells.begin(), cells.end(), cell) != cells.end();
-  });
-}
-
 void drawGrid(
     const game::Game &game,
     UiState &ui,
@@ -386,6 +376,14 @@ void drawGrid(
     mark(ImVec2(x + mid, at.y - px(14)), std::to_string(i + 1));
     mark(ImVec2(at.x - px(15), y + mid), std::string(1, static_cast<char>('A' + i)));
   }
+  // How the chosen template goes on a place. A press places it there, or chooses the module that is
+  // in its way.
+  const auto *chosen = plan != nullptr ? templateNamed(ui.templates, ui.chosenTemplate) : nullptr;
+  const auto planAt = [&](std::size_t place) {
+    return chosen != nullptr
+        ? std::optional(q::planBlueprint(game, ui.player, ui.station, chosen->blueprint, place))
+        : std::nullopt;
+  };
   std::array<Box, 144> rects{};
   std::optional<std::size_t> hoveredCell;
   bool openUseMenu = false;
@@ -408,14 +406,15 @@ void drawGrid(
         turnModule(ui);
       }
     } else if (state.pressed) {
-      if (here.module && here.anchor) {
+      const auto there = woken ? std::nullopt : planAt(i);
+      if (there && (there->check || !here.module)) {
+        placeTemplate(ui, out, *there);
+      } else if (here.module && here.anchor) {
         clearStationChoice(ui);
         ui.cell = *here.anchor;
         ui.module = *here.module;
-      } else if (!woken && plan == nullptr) {
+      } else if (!woken) {
         placeAt(game, ui, out, modules, i);
-      } else if (!woken && planCovers(game, *plan, i)) {
-        placeTemplate(ui, out, *plan);
       }
     }
   }
@@ -428,9 +427,14 @@ void drawGrid(
     };
   };
   drawModules(draw, game, cells, at, cell);
-  if (plan != nullptr && show > 0.0f)
-    drawPlan(draw, game, *plan, at, cell, show);
-  if (hoveredCell && cells[*hoveredCell].module && cells[*hoveredCell].anchor) {
+  // The template is seen where the mouse is, if a press there is about it, and without the mouse
+  // where its key places it.
+  const auto there = hoveredCell ? planAt(*hoveredCell) : std::nullopt;
+  const bool free = hoveredCell && !cells[*hoveredCell].module, fitsThere = there && there->check;
+  const auto *shown = !hoveredCell ? plan : there && (free || fitsThere) ? &*there : nullptr;
+  if (shown != nullptr && show > 0.0f)
+    drawPlan(draw, game, *shown, at, cell, show);
+  if (hoveredCell && !fitsThere && cells[*hoveredCell].module && cells[*hoveredCell].anchor) {
     const auto &here = cells[*hoveredCell];
     if (*here.anchor != ui.cell)
       outlineModule(draw, cells, rects, *here.anchor, fade(IM_COL32_WHITE, 0.55f * show), px(2));
@@ -469,10 +473,10 @@ void drawGrid(
         draw->AddRectFilled(rect.lo, rect.hi, check.allowed ? kAllowedTint : kRefusedTint);
       }
     }
-  } else if (hoveredCell && !cells[*hoveredCell].module) {
+  } else if (free) {
     draw->AddRectFilled(rects[*hoveredCell].lo, rects[*hoveredCell].hi, fade(light, 0.10f));
-    if (plan != nullptr && !plan->check && planCovers(game, *plan, *hoveredCell))
-      ImGui::SetTooltip("%s", plan->check.reason.c_str());
+    if (there && !there->check)
+      ImGui::SetTooltip("%s", there->check.reason.c_str());
   }
   if (openUseMenu)
     ImGui::OpenPopup("##usemenu");
@@ -630,26 +634,20 @@ void drawBlueprint(
     const q::Blueprint &blueprint,
     const Box &box,
     float most) {
-  int top = 12, left = 12, foot = 0, right = 0; // the cells that are used
-  for (const auto &module : blueprint) {
-    for (const auto cell : cellsOf(game, module)) {
-      top = std::min(top, static_cast<int>(cell / 12));
-      foot = std::max(foot, static_cast<int>(cell / 12) + 1);
-      left = std::min(left, static_cast<int>(cell % 12));
-      right = std::max(right, static_cast<int>(cell % 12) + 1);
-    }
-  }
-  if (foot <= top || right <= left)
+  if (blueprint.empty())
     return;
+  const auto extent = q::extentOf(game, blueprint);
   const float cell = std::max(
       1.0f,
       std::floor(std::min(
-          {box.w() / static_cast<float>(right - left),
-           box.h() / static_cast<float>(foot - top),
+          {box.w() / static_cast<float>(extent.columns()),
+           box.h() / static_cast<float>(extent.rows()),
            px(most)})));
   const ImVec2 mid = box.mid(),
-               at(std::round(mid.x - static_cast<float>(left + right) * 0.5f * cell),
-                  std::round(mid.y - static_cast<float>(top + foot) * 0.5f * cell));
+               at(std::round(
+                      mid.x - static_cast<float>(extent.left + extent.right + 1) * 0.5f * cell),
+                  std::round(
+                      mid.y - static_cast<float>(extent.top + extent.foot + 1) * 0.5f * cell));
   for (const auto &module : blueprint)
     drawModule(draw, game, module, at, cell);
 }
@@ -689,8 +687,8 @@ void drawStationGrid(
         [static_cast<std::size_t>((mouse.y - at.y) / cell) * 12 +
          static_cast<std::size_t>((mouse.x - at.x) / cell)];
   }();
-  const auto [show, woken] =
-      gridShow(ui, page.page, (ui.module || plan != nullptr) && under != nullptr && !under->module);
+  const auto [show, woken] = gridShow(
+      ui, page.page, under != nullptr && (plan != nullptr || (ui.module && !under->module)));
   drawGrid(game, ui, out, cells, modules, plan, at, cell, show, woken);
   drawShiftKeys(
       game,

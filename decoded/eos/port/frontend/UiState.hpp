@@ -142,7 +142,7 @@ struct UiState {
   std::vector<StationTemplate> templates;
   std::vector<TemplateChange> templateChanges;
   std::string chosenTemplate; // by its name; empty: none
-  std::string templateListed; // the one the list has scrolled to
+  std::string templateSought; // the one that the list is to scroll to, once
   std::string templateText; // the field of the dialogs for a name
   bool templateFocus{false};
   std::optional<std::size_t> stationListed; // the one the list has scrolled to

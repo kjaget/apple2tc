@@ -65,8 +65,8 @@ void drawRow(
     ui.chosenTemplate = one.name;
   }
   const bool chosen = ui.chosenTemplate == one.name;
-  if (chosen && ui.templateListed != one.name) { // chosen, by whatever way
-    ui.templateListed = one.name;
+  if (ui.templateSought == one.name) {
+    ui.templateSought.clear();
     ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
   }
   if (!ImGui::IsRectVisible(lo, hi)) // most of a long list
@@ -135,9 +135,7 @@ void drawKeep(const game::Game &game, UiState &ui, const Box &box) {
       there || !full};
   if (askName(dialog, ui.templateText, ui.templateFocus) && !name.empty()) {
     changeTemplates(ui, KeepTemplate{{name, blueprint}});
-    clearStationChoice(ui); // it is chosen now, and the list goes to it
-    ui.chosenTemplate = name;
-    ui.templateListed.clear();
+    ui.templateSought = name;
   }
 }
 
@@ -194,7 +192,7 @@ Note noteOf(
   if (plan.there == plan.modules.size() && plan.places.empty() && plan.switches.empty())
     return {plan.check.reason, false};
   if (!plan.check)
-    return {plan.check.reason, true};
+    return {plan.check.reason + (plan.elsewhere ? ". Try another place on the grid" : ""), true};
   std::string text;
   const auto add = [&](const std::string &part) { text += (text.empty() ? "" : ". ") + part; };
   if (plan.there != 0)
@@ -206,7 +204,7 @@ Note noteOf(
     add(counted(plan.off, "module") + (plan.off == 1 ? " stays" : " stay") + " switched off");
   if (text.empty())
     text = game.ruleFlags().shuttles ? "All its modules are ready on shuttles"
-                                     : "Placing it buys the modules";
+                                     : "Press a place on the grid, or place it where it is shown";
   return {text, false};
 }
 
@@ -221,6 +219,7 @@ void placeTemplate(UiState &ui, Intents &out, const q::BlueprintPlan &plan) {
     add(out, Intent{game::Command{command}});
   for (const auto &command : plan.switches)
     add(out, Intent{game::Command{command}});
+  ui.chosenTemplate.clear(); // it would be in the way of what comes next
 }
 
 void drawTemplateList(

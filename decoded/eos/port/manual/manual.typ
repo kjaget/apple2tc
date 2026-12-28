@@ -467,10 +467,10 @@ advanced types and have it assembled from cargo.
 
 Most stations begin with the same few modules, and a *template* saves you from placing them again. Select a
 station you like, open the *Templates* tab next to the modules and press *Save This Station*. Then select the
-new station, choose the template from the list and press *Place Template*. All its modules are bought at once and
-set to work as you saved them. If you can't pay for the whole, or something stands in the way, nothing is
-placed. With Shuttles you place what has arrived and come back for the rest. Your templates are kept for the
-games you play later.
+new station, choose the template from the list and press the place on the grid where it should go. *Place Template*
+puts it where it was on the old station. All its modules are bought at once and set to work as you saved them. If
+you can't pay for the whole, or something stands in the way, nothing is placed. With Shuttles you place what has
+arrived and come back for the rest. Your templates are kept for the games you play later.
 
 == Specialized stations
 

@@ -30,7 +30,8 @@ void drawTemplateInspector(
     const skin::Scene &scene,
     const skin::Box &box);
 
-// Places what the plan says, or puts into the status line why it cannot be.
+// Places what the plan says, and the template is chosen no more; or puts into the status line why
+// it cannot be.
 void placeTemplate(UiState &ui, Intents &out, const game::queries::BlueprintPlan &plan);
 
 } // namespace eos::frontend
