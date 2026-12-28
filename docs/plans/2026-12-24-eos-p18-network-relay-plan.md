@@ -419,7 +419,7 @@ own limit of open files (P18 T5f)`.
 
 ## Run state (coordinator)
 
-Updated 2026-12-28, after wave 10: T5f (the answer to Q4) is merged and the phase is closed again. No question is open. Left: the Windows build, which waits for the user's playtest.
+Updated 2026-12-28, after the Windows build from 0cd3d9b: the phase is closed, no task and no question is open. Left: the user's own steps, items 70 to 79 of `PLAYTEST.md`.
 
 Waves: wave 1: T0 at b2799bf: suite Success!, 9 of 9 port checks, gate checksums in `$WORK/t0-gate.txt` (verify PASS, 99 games). Wave 2: T1, T2 merged at d4c80b3: suite Success!, 9 of 9, gate equal to T0's.
 Wave 3: T3, T4 merged at 6447e21, the relay's manual corrected at 6ce0b30: suite Success!, 9 of 9, gate equal to T0's.
@@ -427,7 +427,7 @@ Wave 4: T5 merged at 6e4181e, T5b at 7c022d6 with a repair of `windows/build.sh`
 Waves 5 to 7: `pt-all` (9bb7654) went into `eos_port` as a fast-forward on the user's yes; T5c (5a837fd) and T5d (b7055c2) were rebased onto it. At b7055c2: suite Success!, 9 of 9 on Linux, gate equal to T0's
 (so `pt-all` and P18 pass together); the Windows build from b7055c2, 139 s, 9 of 9 checks.
 Answers of the user (2026-12-28): "yes, have the relay raise its own limit" (Q4, option b: T5f). (2026-12-27): "yes, make the connection fix now" (Q3, option b: T5e), "yes, rename to owi-relay and add the full relay fix" (T5c, T5d); "yes, merge the playtest fixes" (`pt-all`).
-The Windows program of the user's playtest: `%USERPROFILE%\eos-win\build\Release\owi.exe`, built from b7055c2 (md5 183eae3a7b7d212113456bfc6c84c34f), with `owi-relay.exe` beside it: before T5e. Nothing in `eos-win` changes until the main session says that the user has finished.
+The Windows program: `%USERPROFILE%\eos-win\build\Release\owi.exe`, built from 0cd3d9b after the user's playtest (md5 a3ad4716b7324048f2ecb381e3b0620c), with `owi-relay.exe` beside it. The playtest had the one from b7055c2.
 
 Wave 8: T6 merged at 3141c5e, its playtest items wrapped at a0eadfc: suite Success!, 9 of 9, gate equal to T0's. Only documents changed since b7055c2, so the Windows program and its 9 checks stay valid.
 
@@ -436,11 +436,14 @@ because `owi-n_socket.exe` and `owi-n_play.exe` listen on every address, and Win
 
 Wave 10: T5f merged at a4d72eb: suite Success!, 9 of 9, gate equal to T0's. MSVC compiled the relay, `owi-net-load`, `owi-net-bot` and all `n_*` in a folder of its own (191 s beside the user's game, the one known warning, folder removed); nothing was run there, for the reason of wave 9.
 
-Next: when the main session says that the user has finished playing: `git -C /home/ubuntu/eos/p18-wt/suite checkout -q --detach eos_port && /home/ubuntu/eos/p18-work/win7/build-and-check.sh; cat /home/ubuntu/eos/p18-work/win7/result.txt`
-(about 3 minutes for the build and the 9 checks; `ram.sh` first; it replaces `owi.exe` and `owi-relay.exe`, and stops when a program of the port runs). The new cases of `n_socket` (T5e) run on Windows for the first time then. Until then Windows has the relay and the
-listener without T5e (T5f changes nothing on Windows); both play together with the new ones (no message changed, `n_compatible` passes). The user's own steps are items 70 to 79 of `PLAYTEST.md`.
+After the playtest (2026-12-28): `pt-templates` (f29d949, 0cd3d9b: the station templates, nothing in `net/` or `relay/`) went into `eos_port` as a fast-forward on the user's yes: 9 of 9 on Linux; suite and gate were not run again.
+Then, on the user's "yes, rebuild the Linux and Windows programs", the Windows build from 0cd3d9b: 162 s, no warning in what was compiled anew, 9 of 9 checks in 75 s. The new cases of `n_socket` (T5e) ran on Windows for the first time and pass.
+`owi.exe` was not started.
 
-The criteria of section 5, all met: 9 of 9 on Linux (a4d72eb) and on Windows (b7055c2); `net` with the sanitizers (T5f, a4d72eb); `n_relay` 2 x 100000 changed frames; `n_relay_link` 67 quarters equal to the offline game and
+To build Windows again: `/home/ubuntu/eos/p18-work/win7/build-and-check.sh /home/ubuntu/eos/apple2tc; cat /home/ubuntu/eos/p18-work/win7/result.txt` (it builds what is checked out in the tree that it names, else in `p18-wt/suite`; about 5 minutes with
+the 9 checks; `ram.sh` first; it replaces `owi.exe` and `owi-relay.exe`, and stops when a program of the port runs).
+
+The criteria of section 5, all met: 9 of 9 on Linux (a4d72eb) and on Windows (0cd3d9b, with all of P18); `net` with the sanitizers (T5f, a4d72eb); `n_relay` 2 x 100000 changed frames; `n_relay_link` 67 quarters equal to the offline game and
 `n_play` with a direct and a relay guest; 50 games for 300 s at ten times the traffic during three attacks, 1388178 frames, none lost, 26 MB; players get in during that flood within 0.43 s (T5c); neither key nor code in the log
 (`relay_program.sh`); `owi-relay` without SDL and OpenGL; every line of 3.3 has a case in `n_relay` (`testCounts`, `testFull`, `testWrongAttempts`, `testRates`, `testWaiting`, `testTimes`).
 Never tried: a real public machine, a real systemd, Ctrl+C of `owi-relay.exe`, one relay with players on really different networks: items 70 to 79.
