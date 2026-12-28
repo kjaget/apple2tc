@@ -30,6 +30,7 @@ game, the code and the relay key.** Putting the relay on a public machine is the
 | T5c | (added after the review of 2026-12-27) A full relay lets players in during a flood | sonnet | T5b | 5 |
 | T5d | (added after the review of 2026-12-27) The relay is called `owi-relay` | haiku | T5c | 6, after T5c |
 | T5e | (added after the phase was closed; Q3, answered 2026-12-27) Connections that their other side leaves open keep nobody out | sonnet | T6 | 9 |
+| T5f | (added after the phase was closed; Q4, answered 2026-12-28) The relay raises its own limit of open files | sonnet | T5e | 10 |
 | T6 | Close: README, PLAYTEST, exit counts | haiku | T5d | 7 |
 
 Why these models. T1 and T2 are small but must be right with strangers on the line, and T5 judges what a failure means: sonnet. T3 joins finished parts by a fixed
@@ -132,6 +133,9 @@ line, 16 to 64 characters; `#` starts a comment; an empty or missing file, or on
 on. `SIGTERM` and `SIGINT` close all with a text and end with status 0. The log goes to the standard output, a line per event with the UTC time: start, game opened and closed (number, address,
 number of the key's line, duration, bytes), guest in and out, refusals with their reason, and once an hour the counts. At most 20 lines a second from refusals. Never a key, a code or a
 player's name.
+
+(Added with T5f.) At the start, except on Windows, it raises its own soft limit of open files to what its connections can need: every stream the listener may keep, twice (500 + 200), and 16 of its own, so 1416. It goes as far
+as the hard limit allows, needs no rights for it and never lowers a limit that is higher. When it may open fewer, it starts anyway, and one line of the log says how many it may open, how many it wants and what to do.
 
 `owi-relay.service`: systemd, `User=owi-relay` (a system user without a login), the keys in `/etc/owi-relay/keys`, owned by it with mode 0600,
 `ExecReload=/bin/kill -HUP $MAINPID`, `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `RestrictAddressFamilies=AF_INET
@@ -345,6 +349,36 @@ once, without a text. So somebody who opens connections and never ends them keep
 **Checks:** `net` in Debug and with the sanitizers (`n_socket` 20 times in each, for its timing); `git diff --check`. **Commit:** `net/socket/TcpLink.{hpp,cpp}`, `checks/n_socket.cpp`, `checks/relay_program.sh`, `relay/`: `eos port:
 connections left open keep nobody out (P18 T5e)`.
 
+### T5f (sonnet): the relay raises its own limit of open files
+
+(Added after the phase was closed; the user chose this on 2026-12-28.)
+
+**Reads:** sections 3.3, 3.4; `$PORT/relay/Main.cpp` (its first 60 lines, `run`); `$PORT/net/socket/TcpLink.{hpp,cpp}` (`TcpListener`); `$PORT/checks/relay_program.sh`; `$PORT/relay/README.md`; `$PORT/relay/owi-relay.service`.
+
+A program started by hand in a Linux shell usually has a soft limit of 1024 open files and a much higher hard limit. The relay needs up to 1416: at about 1000 connections it runs out of files, before the bound at which its listener gives
+up the longest closing one for a newcomer. Measured with 1024 files: one address that opens 150 connections a second and leaves them open lets a player wait up to 5.2 s. Every program may raise its soft limit up to the hard one itself.
+
+0. Before any change: a release build (`-B $PORT/build-rel -DCMAKE_BUILD_TYPE=Release -DEOS_BUILD_APP=OFF`, target `owi-relay`); copy it to `$WORK/t5f/bin/before/`.
+1. `net/socket/TcpLink.{hpp,cpp}`: the 2 of "twice `connections`" becomes a named public constant of `TcpListener`, used by `poll` (both places) and by the relay. Nothing else changes there, and no behavior.
+2. `relay/Main.cpp`: in `run`, before the listener is made, raise the soft limit of open files (`getrlimit`, `setrlimit`, `RLIMIT_NOFILE`) to that constant times `listen.connections`, plus 16 for its own (a named constant: standard input and
+   output, the listening socket, the key file, a connection just accepted). As far as the hard limit allows; the hard limit itself is never changed; a soft limit that is high enough stays as it is (also an unlimited one). All of it
+   under the file's `#ifndef _WIN32`; Windows has no such limit. No option. When fewer files are allowed than wanted, or a call fails, the relay starts anyway and writes one line right after the line "owi-relay started", which says how many files it may
+   open, how many it wants, what can happen, and what to do (start it as a service with `LimitNOFILE`, or have the administrator raise the hard limit, `ulimit -Hn`). When the limit is enough: no line.
+3. `checks/relay_program.sh`: a new part, with a helper to start the relay with given limits and wait for its port. The wanted number is a single variable, also for the service's `LimitNOFILE` in part 7 (that assertion stays as strong as it is).
+   a) soft 1024 and the shell's own hard limit: `/proc/<pid>/limits` shows the wanted number as the soft limit and the hard limit unchanged; no line about the files. If the machine's own hard limit is below the wanted number, the script says in one
+      line that this case is left out, and goes on; the same for c).
+   b) a hard limit of 1024 (soft 512): the soft limit is 1024 now, the relay runs, answers a guest with a wrong code, writes the line once, with 1024 and the wanted number in it, and ends with status 0 at SIGTERM.
+   c) a soft limit above the wanted number stays exactly as it was, and there is no line.
+   Every process it starts ends with the script, also when it fails. Show once, by changing the code for the try, that a) fails without the raise, b) without the line, and c) when the limit is always set to the wanted number; put the code back.
+4. `relay/README.md`: the new line in the list of section 5, in the form of its neighbors, and one or two sentences where they help somebody who starts the relay by hand. `relay/owi-relay.service` keeps `LimitNOFILE=4096`; its comment stays true.
+   `git grep` over `$PORT` for other text that this changes; probably there is none.
+5. Measure, release builds, nothing else running, about 75 s a run, without games: one address with 150 connections a second, `--newcomers 4`, the relay started with a soft limit of 1024 and a hard limit of 524288 (what a shell on Debian and Ubuntu gives):
+   the program from step 0, then the new one. For each of the four steps: how often in, at the first try, closed without a text, the longest wait; the relay's processor time, largest memory, most open files, and its log lines at the start.
+   Expected: before about as in the facts; after: every attempt in at the first try, within 0.1 s, up to about 1405 files. If the new program still keeps players waiting, stop and report.
+
+**Checks:** `net` in Debug and with the sanitizers; `relay_program.sh` 10 times in each; `git diff --check`. **Commit:** `net/socket/TcpLink.{hpp,cpp}`, `relay/Main.cpp`, `relay/README.md`, `checks/relay_program.sh`: `eos port: the relay raises its
+own limit of open files (P18 T5f)`.
+
 ### T6 (haiku): close
 
 **Reads:** `$PORT/README.md`; `$PORT/relay/README.md`; `$PORT/PLAYTEST.md` (the network items); the reports in the facts.
@@ -385,7 +419,7 @@ connections left open keep nobody out (P18 T5e)`.
 
 ## Run state (coordinator)
 
-Updated 2026-12-27, after wave 9: T5e (the answer to Q3) is merged and the phase is closed again. Left: the Windows build, which waits for the user's playtest, and Q4, which does not block.
+Updated 2026-12-28, after wave 9: T5e (the answer to Q3) is merged and the phase is closed again. Open again for T5f (the user's answer to Q4: the relay raises its own limit of open files), wave 10. Left besides: the Windows build, which waits for the user's playtest.
 
 Waves: wave 1: T0 at b2799bf: suite Success!, 9 of 9 port checks, gate checksums in `$WORK/t0-gate.txt` (verify PASS, 99 games). Wave 2: T1, T2 merged at d4c80b3: suite Success!, 9 of 9, gate equal to T0's.
 Wave 3: T3, T4 merged at 6447e21, the relay's manual corrected at 6ce0b30: suite Success!, 9 of 9, gate equal to T0's.
@@ -432,18 +466,9 @@ Memory: `ram.sh` before each batch, idle: 30 or more, up to 3 subagents; 24 to 3
 | T5c | merged | 5a837fd | `net` in Debug and with the sanitizers. T5's flood beside 50 games, 60 s each: "The relay is full." among the answered wrong codes 85 % before, 0 of 34275 now; players who come and go: 31 games opened, 29 guests back in, up to 21 s of waiting before, 263 and 260, up to 0.43 s now; 318677 frames of the games, none lost; 10.0 % of a core (8.4 % before), 26 MB, 536 open files. `owi-net-load --newcomers N`, `--hold N`. What was left: T5e |
 | T5d | merged | b7055c2 | the old name is nowhere under `decoded/eos/port`; `systemd-analyze verify` complains only about the missing program; `NAMES.md` has a row |
 | T6 | merged | 3141c5e, a0eadfc | `README.md`, `UI.md` 2.10, `PLAYTEST.md` 70 to 79, the manual (still 25 pages), the testers' text |
-| T5e | merged | 1bfd4eb | the longest wait of 4 players who come and go, before and after, without games: 40 connections a second left open: 15 and 40 ms; 200 a second from 40 addresses: 7.5 s and 17 ms; 150 a second from one address: 4.2 s and 15 ms. Beside 50 games: 33 and 15 ms, 7.6 s and 16 ms, 6.0 s and 15 ms; one address with 1000 a second: 9.5 s and 15 ms. After it every attempt was in at the first try. The games never suffered, also not before: no frame lost in 13 runs of 62 to 75 s, all within 13 ms. The relay: at most 13.7 % of a core, 26 MB, 1405 open files (1400 connections and its own; the service allows 4096). T5's flood: 4 of about 1030 attempts closed without a text (8 in a second run), as 700 strangers and the players came at the same moment; 0 with the players 5 s later. Not tried: more than 1000 a second, more than about 45 addresses. What is left: Q4 |
+| T5e | merged | 1bfd4eb | the longest wait of 4 players who come and go, before and after, without games: 40 connections a second left open: 15 and 40 ms; 200 a second from 40 addresses: 7.5 s and 17 ms; 150 a second from one address: 4.2 s and 15 ms. Beside 50 games: 33 and 15 ms, 7.6 s and 16 ms, 6.0 s and 15 ms; one address with 1000 a second: 9.5 s and 15 ms. After it every attempt was in at the first try. The games never suffered, also not before: no frame lost in 13 runs of 62 to 75 s, all within 13 ms. The relay: at most 13.7 % of a core, 26 MB, 1405 open files (1400 connections and its own; the service allows 4096). T5's flood: 4 of about 1030 attempts closed without a text (8 in a second run), as 700 strangers and the players came at the same moment; 0 with the players 5 s later. Not tried: more than 1000 a second, more than about 45 addresses. With 1024 open files (a start by hand on Linux) one address with 150 a second still let players wait 5.2 s: T5f |
+| T5f | running | - | the user's answer to Q4: "yes, have the relay raise its own limit" |
 
 Worktrees and scratch: `$WORK` = `/home/ubuntu/eos/p18-work`: `launch.sh <n>...` (worktree and prompt; `TREE=<worktree>` for another working branch, also for `merge.sh` and `runstate.py`; facts = `facts/common.md` + `facts/t<n>.extra.md`), `merge.sh <n>...`,
 `wave.sh <name> [gate] [branch]` (build, then port checks, suite and gate side by side in `/home/ubuntu/eos/p18-wt/suite`; 5 minutes, ends with WAVEDONE in `$WORK/<name>-wave.txt`), `scope.sh <GB> <name> <command>` (own scope, says time and peak), `gate.sh`, `run.sh`, `ram.sh`, `runstate.py <file>`
 (replaces this section; its last text is `$WORK/rs.md`), `win7/build-and-check.sh` (Windows build and checks of a worktree). `t5e/bin/` holds the release programs before and after T5e, `t5e/all.py` makes its measurements (`t5e/all.log`, `t5e/later.log`); `win9/proof.sh` compiles with MSVC in a folder of its own (`eos-win-t5e`; remove it afterwards).
-
-### Q4 (does not block): a relay started by hand with 1024 open files
-What happened: T5e measured the new relay also with 1024 open files, which a program started by hand in a Linux shell usually gets. It then runs out of files at about 1000 connections, before the bound of 1400 at which the oldest closing one makes room, so the
-flood still works: one address with 150 connections a second that it leaves open lets a player wait up to 5.2 s, and 8 to 12 of each step got in during 55 s instead of about 260. The relay itself went on. Not measured with running games; those that ran in the other
-floods lost nothing. This is not new: T5c's relay with 1024 files let players wait 6.9 s at 200 a second (`$WORK/t5c/new-hold200`). The service of `relay/README.md`, the only way the manual describes, allows 4096 and is not affected; `owi-relay.exe` on Windows was not measured.
-Evidence: `$WORK/t5e/all.log`, line `after-g0-one150-1024`; `decoded/eos/port/relay/Main.cpp` (`kSpareConnections`); `relay/owi-relay.service` (`LimitNOFILE`).
-Options: a) leave it, the service is the documented way; b) the relay raises its own limit at the start to what it needs and logs a line when it may not (about ten lines in `relay/Main.cpp`, Linux only, a case in `relay_program.sh`); c) one sentence in
-`relay/README.md`: `ulimit -n 4096` before a start by hand.
-Recommendation: b, with the next change of the relay; it is no reason to wait with the public machine as long as the service is used.
-Answer:
