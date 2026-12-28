@@ -337,6 +337,46 @@ void ground(ImDrawList *draw, ImVec2 lo, ImVec2 hi) {
   }
 }
 
+namespace {
+
+constexpr float kHeadingHeight = 48.0f; // with the air below it
+
+// The plate of a heading on the Mission Control look; returns how wide it is, with `draw` nullptr
+// without drawing it.
+float headPlate(
+    ImDrawList *draw,
+    ImVec2 at,
+    const std::string &name,
+    Icon mark,
+    ImU32 ink,
+    ImU32 tint = IM_COL32_WHITE) {
+  const float w = width(Face::kHead, 20, name, 1.5f) + px(mark == Icon::kNone ? 36 : 66);
+  if (draw == nullptr)
+    return w;
+  piece(
+      draw,
+      Piece::kHead,
+      ImVec2(at.x + px(1), at.y + px(1)),
+      ImVec2(at.x + w, at.y + px(36)),
+      tint);
+  float x = at.x + px(14);
+  if (mark != Icon::kNone) {
+    icon(draw, mark, ImVec2(x + px(10), at.y + px(19)), 21, ink);
+    x += px(30);
+  }
+  text(draw, Face::kHead, 20, ImVec2(x, at.y + px(19)), ink, name, 0, 1.5f);
+  return w;
+}
+
+// Ticks along the rest of the edge, as on a scale.
+void headTicks(ImDrawList *draw, float from, float to, float y) {
+  for (float t = from + px(14); t < to - px(20); t += px(12))
+    draw->AddRectFilled(
+        ImVec2(t, y + px(4)), ImVec2(t + 1, y + px(9)), fade(colours().accent, 0.40f));
+}
+
+} // namespace
+
 float heading(ImDrawList *draw, ImVec2 lo, ImVec2 hi, const std::string &title, Icon mark) {
   if (title.empty())
     return lo.y + px(14);
@@ -368,24 +408,65 @@ float heading(ImDrawList *draw, ImVec2 lo, ImVec2 hi, const std::string &title, 
       draw->AddRectFilled(ImVec2(x0 + w + px(12), y), ImVec2(b, y + t), line);
       draw->AddRectFilled(ImVec2(b - t, y), ImVec2(b, y + px(8)), line);
     }
-    return lo.y + px(48);
+    break;
   }
-  default: {
-    const float w = width(Face::kHead, 20, name, 1.5f) + px(mark == Icon::kNone ? 36 : 66);
-    piece(draw, Piece::kHead, ImVec2(lo.x + px(1), lo.y + px(1)), ImVec2(lo.x + w, lo.y + px(36)));
-    float x = lo.x + px(14);
-    if (mark != Icon::kNone) {
-      icon(draw, mark, ImVec2(x + px(10), lo.y + px(19)), 21, c.head);
-      x += px(30);
+  default:
+    headTicks(draw, lo.x + headPlate(draw, lo, name, mark, c.head), hi.x, lo.y);
+    break;
+  }
+  return lo.y + px(kHeadingHeight);
+}
+
+float headings(
+    ImDrawList *draw,
+    ImVec2 lo,
+    ImVec2 hi,
+    std::initializer_list<Heading> tabs,
+    std::size_t &chosen) {
+  const auto &c = colours();
+  const bool plates = g.look != Look::kFlightDeck;
+  const std::size_t shown = chosen;
+  std::size_t i = 0;
+  float x = lo.x;
+  const float gap = px(6), in = px(14),
+              wide = (hi.x - lo.x - 2 * in - gap * static_cast<float>(tabs.size() - 1)) /
+      static_cast<float>(tabs.size());
+  for (const auto &tab : tabs) {
+    const std::string name = upper(tab.title), label = std::string(tab.title) + "##heading";
+    const bool lit = i == shown;
+    // Plates side by side as wide as their names, or keys over the whole width.
+    const ImVec2 a = plates ? ImVec2(x, lo.y) : ImVec2(x + in, lo.y + px(9)),
+                 b = plates ? ImVec2(x + headPlate(nullptr, lo, name, tab.icon, 0), lo.y + px(36))
+                            : ImVec2(a.x + wide, lo.y + px(41));
+    const auto state = hit(label, a, b);
+    if (lit)
+      imgui::record(label + "##on", a, b, false);
+    if (state.pressed)
+      chosen = i;
+    if (plates) {
+      const float strength = lit ? 1.0f : state.hovered ? 0.75f : 0.42f;
+      headPlate(
+          draw,
+          a,
+          name,
+          tab.icon,
+          fade(c.head, lit ? 1.0f : 0.72f),
+          fade(IM_COL32_WHITE, strength));
+      x = b.x + px(3);
+    } else {
+      piece(draw, lit ? Piece::kTabOn : state.hovered ? Piece::kTabHot : Piece::kTab, a, b);
+      const ImU32 ink = lit ? c.tabOn : c.tab;
+      const float w = width(Face::kHead, 20, name, 1.2f) + px(30), y = (a.y + b.y) * 0.5f,
+                  from = (a.x + b.x - w) * 0.5f;
+      icon(draw, tab.icon, ImVec2(from + px(10), y), 21, ink);
+      text(draw, Face::kHead, 20, ImVec2(from + px(30), y), ink, name, 0, 1.2f);
+      x += wide + gap;
     }
-    text(draw, Face::kHead, 20, ImVec2(x, lo.y + px(19)), c.head, name, 0, 1.5f);
-    // Ticks along the rest of the edge, as on a scale.
-    for (float t = lo.x + w + px(14); t < hi.x - px(20); t += px(12))
-      draw->AddRectFilled(
-          ImVec2(t, lo.y + px(4)), ImVec2(t + 1, lo.y + px(9)), fade(c.accent, 0.40f));
-    return lo.y + px(48);
+    ++i;
   }
-  }
+  if (plates)
+    headTicks(draw, x, hi.x, lo.y);
+  return lo.y + px(kHeadingHeight);
 }
 
 void icon(ImDrawList *draw, Icon which, ImVec2 middle, float size, ImU32 colour, int turns) {

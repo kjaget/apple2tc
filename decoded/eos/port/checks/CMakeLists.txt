@@ -67,6 +67,11 @@ endforeach()
 target_link_libraries(owi-ui_seat_view PRIVATE owi-net)
 # ui_settings reads and writes the settings as the program does (frontend/host/Settings.cpp, no SDL).
 target_sources(owi-ui_settings PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../frontend/host/Settings.cpp)
+# ui_templates does the same with the file of the station templates (TemplateFile.cpp, no SDL), and
+# q_blueprint builds the stations of the demo games again.
+target_sources(owi-ui_templates PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/../frontend/host/TemplateFile.cpp)
+target_link_libraries(owi-q_blueprint PRIVATE owi-demo)
 
 # checks/n_<name>.cpp -> owi-n_<name>: the network checks (group net of run-checks.sh).
 file(GLOB EOS_N_CHECKS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/n_*.cpp)

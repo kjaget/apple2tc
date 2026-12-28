@@ -3,7 +3,8 @@
 Run the application with `build/owi` (Debug or Release build). Each
 item is one thing to try by hand; note what differs from the expected result
 and where. Items 1 to 61 keep their old numbers and were fitted to the new
-pages on 2026-12-26; 62 to 69 are new. Items 70 to 79, the relay, came on 2026-12-27.
+pages on 2026-12-26; 62 to 69 are new. Items 70 to 79, the relay, came on 2026-12-27, and item 80,
+the station templates, on 2026-12-28.
 
 ## Results of 2026-12-27
 
@@ -22,8 +23,8 @@ All of it is changed now. Please look at these again; the items below say what t
 | F | Research (10), Commerce (9) | An activity stayed highlighted when a module was pressed after it. | Only what was pressed last is highlighted. |
 | G | Stations (7) | "It does not fit on the grid" | "Does not fit on the grid" |
 
-Idea, not decided yet: station templates. A partly built station is saved as a template and loaded
-into a new station, which places Command, Logistics and the other first modules by itself.
+The idea of station templates, a partly built station that is saved and loaded into a new one, is
+built as well: item 80.
 
 ## What to try
 
@@ -306,3 +307,20 @@ into a new station, which places Command, Logistics and the other first modules 
     on port 24643. Start `owi.exe` twice. Host in one with the relay 127.0.0.1 and the key; join in
     the other with "Relay", 127.0.0.1 and the code. The console names each game and guest, never the
     key or the code. End the relay with Ctrl+C.
+80. Station templates: on F1 Stations the tab "Templates", beside "Modules" at the right, opens a
+    list that is empty at first. Build a small station and press "Save This Station": it is in the
+    list with a picture, its name, its cost and the number of its modules.
+
+    Go to an empty station and choose the template. It shows on the grid, green when it can be
+    placed. "Place Template", or a press on the green, buys all its modules and switches them as they
+    were. When the cash is not enough for all of it, or something is in the way, nothing is placed
+    and nothing is paid: it is red on the grid, and the text above the button says why. In the list
+    the cost is red when you cannot pay it. On a station that has some of the modules already, only
+    the others are bought.
+
+    The first station of a new game is empty, so the quickest way to try this is to save a template
+    for less than 200.0, go to the main menu and start another game: the template is there. It is
+    also there after the program was closed. "Rename" and "Delete" change the list.
+
+    With Shuttles on, "3 of 9 ready" stands in place of the number of modules. Those that are ready
+    are placed, and the rest in the quarters in which they arrive.

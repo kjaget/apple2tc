@@ -1,12 +1,10 @@
 #include "Settings.hpp"
 
-#include <filesystem>
-#include <fstream>
 #include <sstream>
-#include <system_error>
 #include <utility>
 
 #include "../skin/Skin.hpp"
+#include "KeptFile.hpp"
 
 namespace eos::frontend::host {
 
@@ -23,11 +21,7 @@ std::string current() {
 } // namespace
 
 Settings::Settings(std::string path) : path_(std::move(path)) {
-  std::ifstream file(std::filesystem::u8path(path_), std::ios::binary);
-  std::string text(kMostBytes, '\0');
-  file.read(text.data(), static_cast<std::streamsize>(text.size()));
-  text.resize(static_cast<std::size_t>(file.gcount()));
-  std::istringstream lines(text);
+  std::istringstream lines(readKept(path_, kMostBytes).value_or(std::string()));
   for (std::string line; std::getline(lines, line);) {
     if (!line.empty() && line.back() == '\r')
       line.pop_back();
@@ -50,19 +44,8 @@ void Settings::keep() {
   const std::string text = current();
   if (path_.empty() || text == written_)
     return;
-  written_ = text; // a file that cannot be written is not tried again until the next change
-  const auto path = std::filesystem::u8path(path_);
-  auto temporary = path;
-  temporary += ".tmp";
-  std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-  file << text;
-  file.close();
-  // Renamed, so that the file is always whole.
-  std::error_code error;
-  if (file)
-    std::filesystem::rename(temporary, path, error);
-  else
-    std::filesystem::remove(temporary, error);
+  written_ = text;
+  (void)writeKept(path_, text); // when it fails, it is not tried again until the next change
 }
 
 } // namespace eos::frontend::host

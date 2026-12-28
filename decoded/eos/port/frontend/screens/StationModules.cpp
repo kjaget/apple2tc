@@ -11,6 +11,7 @@
 #include "../art/ModuleArt.hpp"
 #include "Parts.hpp"
 #include "StationGrid.hpp"
+#include "StationTemplates.hpp"
 #include "imgui.h"
 
 namespace eos::frontend {
@@ -231,6 +232,7 @@ void drawInspector(
   const auto &c = colours();
   const float in = px(14);
   if (!ui.module || *ui.module >= modules.size()) {
+    const bool templates = ui.stationSide == UiState::StationSide::Templates;
     const float top = scenePart(scene, box, "Inspector");
     ImDrawList *draw = ImGui::GetWindowDrawList();
     const float mid = (box.lo.x + box.hi.x) * 0.5f, y = (top + box.hi.y) * 0.5f;
@@ -241,7 +243,8 @@ void drawInspector(
         20,
         ImVec2(mid, y + px(14)),
         c.dim,
-        "Choose a module, then a place on the grid.",
+        templates ? "Choose a template to see it on the grid."
+                  : "Choose a module, then a place on the grid.",
         box.w() - 2 * in,
         0.5f);
     fitText(
@@ -256,15 +259,25 @@ void drawInspector(
     return;
   }
   const auto &info = modules[*ui.module];
-  const float top = scenePart(scene, box, info.name);
+  const auto space = inspectorHead(
+      scene,
+      box,
+      {info.name,
+       info.crew,
+       info.life,
+       info.galleyGym,
+       info.power,
+       info.tons,
+       {{{"BUY", money(info.price), c.money},
+         {"TO OPERATE", money(info.opCost), c.glass},
+         {"BASE CHARGE", money(info.baseCharge), c.goodGlass}}}});
   ImDrawList *draw = ImGui::GetWindowDrawList();
-  const float left = box.lo.x + in, right = box.hi.x - in;
+  const Box &view = space.bay;
+  const float left = space.left, right = space.right;
+  float y = space.y;
   const bool placedHere = ui.cell < cells.size() && cells[ui.cell].module &&
       cells[ui.cell].anchor == ui.cell && *cells[ui.cell].module == info.id;
-  // The picture in its bay, the group's colour above it.
-  const float bay = px(158);
-  const Box view{ImVec2(left, top), ImVec2(left + bay, top + bay)};
-  piece(draw, Piece::kInset, view.lo, view.hi);
+  // The group's colour above the picture.
   draw->AddRectFilled(
       ImVec2(view.lo.x + px(4), view.lo.y + px(4)),
       ImVec2(view.hi.x - px(4), view.lo.y + px(9)),
@@ -278,48 +291,6 @@ void drawInspector(
       {ImVec2(view.lo.x + px(12), view.lo.y + px(17)),
        ImVec2(view.hi.x - px(12), view.hi.y - px(12))},
       1.0f);
-  // What it needs and gives.
-  struct Stat {
-    const char *name;
-    Icon icon;
-    int value;
-    bool sign;
-  };
-  const Stat stats[] = {
-      {"Crew", Icon::kCrew, info.crew, false},
-      {"Life Support", Icon::kLife, info.life, true},
-      {"Galley & Gym", Icon::kGalley, info.galleyGym, true},
-      {"Power", Icon::kPower, info.power, true},
-      {"Tons", Icon::kTons, info.tons, false}};
-  float y = view.lo.y + px(15);
-  const float sx = view.hi.x + px(18);
-  for (const auto &stat : stats) {
-    icon(draw, stat.icon, ImVec2(sx + px(10), y), 21, c.dim);
-    text(draw, Face::kBody, 20, ImVec2(sx + px(32), y), c.ink, stat.name);
-    text(
-        draw,
-        Face::kFigures,
-        22,
-        ImVec2(right - px(4), y),
-        stat.sign && stat.value > 0       ? c.good
-            : stat.sign && stat.value < 0 ? c.bad
-                                          : c.ink,
-        (stat.sign && stat.value > 0 ? "+" : "") + std::to_string(stat.value),
-        1);
-    y += px(32);
-  }
-  // Money.
-  y = view.hi.y + px(10);
-  const float third = (right - left - 2 * px(8)) / 3;
-  const auto part = [&](int i) {
-    return Box{
-        ImVec2(left + static_cast<float>(i) * (third + px(8)), y),
-        ImVec2(left + static_cast<float>(i) * (third + px(8)) + third, y + px(58))};
-  };
-  figure(draw, part(0), "BUY", money(info.price), c.money);
-  figure(draw, part(1), "TO OPERATE", money(info.opCost), c.glass);
-  figure(draw, part(2), "BASE CHARGE", money(info.baseCharge), c.goodGlass);
-  y += px(76);
   const auto note = [&](const std::string &label, ImU32 colour) {
     fitText(draw, Face::kBody, 19, ImVec2(left + px(2), y), colour, label, right - left);
     y += px(26);
@@ -422,19 +393,80 @@ void drawInspector(
 
 } // namespace
 
+InspectorSpace inspectorHead(const Scene &scene, const Box &box, const Inspected &what) {
+  const auto &c = colours();
+  const float in = px(14), left = box.lo.x + in, right = box.hi.x - in,
+              top = scenePart(scene, box, what.title), bay = px(158);
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  const Box view{ImVec2(left, top), ImVec2(left + bay, top + bay)};
+  piece(draw, Piece::kInset, view.lo, view.hi);
+  struct Stat {
+    const char *name;
+    Icon icon;
+    int value;
+    bool sign;
+  };
+  const Stat stats[] = {
+      {"Crew", Icon::kCrew, what.crew, false},
+      {"Life Support", Icon::kLife, what.life, true},
+      {"Galley & Gym", Icon::kGalley, what.galleyGym, true},
+      {"Power", Icon::kPower, what.power, true},
+      {"Tons", Icon::kTons, what.tons, false}};
+  float y = view.lo.y + px(15);
+  const float sx = view.hi.x + px(18);
+  for (const auto &stat : stats) {
+    icon(draw, stat.icon, ImVec2(sx + px(10), y), 21, c.dim);
+    text(draw, Face::kBody, 20, ImVec2(sx + px(32), y), c.ink, stat.name);
+    text(
+        draw,
+        Face::kFigures,
+        22,
+        ImVec2(right - px(4), y),
+        stat.sign && stat.value > 0       ? c.good
+            : stat.sign && stat.value < 0 ? c.bad
+                                          : c.ink,
+        (stat.sign && stat.value > 0 ? "+" : "") + std::to_string(stat.value),
+        1);
+    y += px(32);
+  }
+  y = view.hi.y + px(10);
+  const float third = (right - left - 2 * px(8)) / 3;
+  float x = left;
+  for (const auto &one : what.figures) {
+    figure(draw, {ImVec2(x, y), ImVec2(x + third, y + px(58))}, one.caption, one.value, one.colour);
+    x += third + px(8);
+  }
+  return {view, left, right, y + px(76)};
+}
+
 void drawModuleSide(
     const game::Game &game,
     UiState &ui,
     Intents &out,
     const std::vector<q::GridCell> &cells,
     const std::vector<q::ModuleInfo> &modules,
+    const q::BlueprintPlan *plan,
     const Scene &page) {
+  using Side = UiState::StationSide;
   const Box &right = page.right;
   const float split = right.hi.y - std::max(px(420), right.h() * 0.46f);
-  const Box bin{right.lo, ImVec2(right.hi.x, split - page.gap * 0.5f)};
-  drawPalette(modules, ui, bin, scenePart(page, bin, "Modules", Icon::kCommerce));
-  drawInspector(
-      game, ui, out, cells, modules, page, {ImVec2(right.lo.x, split + page.gap * 0.5f), right.hi});
+  const Box bin{right.lo, ImVec2(right.hi.x, split - page.gap * 0.5f)},
+      rest{ImVec2(right.lo.x, split + page.gap * 0.5f), right.hi};
+  auto tab = static_cast<std::size_t>(ui.stationSide);
+  const float top =
+      scenePart(page, bin, {{"Modules", Icon::kCommerce}, {"Templates", Icon::kStation}}, tab);
+  if (ui.stationSide == Side::Templates)
+    drawTemplateList(game, ui, modules, bin, top);
+  else
+    drawPalette(modules, ui, bin, top);
+  if (plan != nullptr)
+    drawTemplateInspector(game, ui, out, *plan, modules, page, rest);
+  else
+    drawInspector(game, ui, out, cells, modules, page, rest);
+  if (static_cast<Side>(tab) != ui.stationSide) { // from the next frame on
+    ui.stationSide = static_cast<Side>(tab);
+    clearStationChoice(ui);
+  }
 }
 
 } // namespace eos::frontend

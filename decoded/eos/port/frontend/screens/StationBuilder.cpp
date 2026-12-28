@@ -3,7 +3,6 @@
 #include "StationBuilder.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <numeric>
@@ -15,11 +14,13 @@
 #include "../../game/GameConstants.hpp"
 #include "../../game/construction/Construction.hpp"
 #include "../../game/queries/Advanced.hpp"
+#include "../../game/queries/Blueprint.hpp"
 #include "../../game/queries/Modules.hpp"
 #include "../../game/queries/Stations.hpp"
 #include "../Format.hpp"
 #include "../skin/Shell.hpp"
 #include "Exhibit.hpp"
+#include "NameDialog.hpp"
 #include "Parts.hpp"
 #include "StationCargo.hpp"
 #include "StationDialogs.hpp"
@@ -57,56 +58,10 @@ std::string whereText(const q::StationInfo &info) {
 constexpr const char *kRename = "##rename";
 
 void drawRename(UiState &ui, Intents &out) {
-  Box body;
-  if (!beginSmall(kRename, "Station name", Icon::kPencil, 420, 172, body))
-    return;
-  const auto &c = colours();
-  ImDrawList *draw = ImGui::GetWindowDrawList();
-  std::array<char, model::Station::kNameMax + 1> buffer{};
-  ui.renameText.copy(buffer.data(), model::Station::kNameMax);
-  const float count = px(58), keys = px(46), gap = px(8);
-  bool entered = false;
-  {
-    const FieldRim rim;
-    ImGui::SetCursorScreenPos(body.lo);
-    ImGui::SetNextItemWidth(body.w() - count);
-    if (ui.renameFocus) {
-      ImGui::SetKeyboardFocusHere();
-      ui.renameFocus = false;
-    }
-    entered = ImGui::InputText(
-        "##renamefield",
-        buffer.data(),
-        buffer.size(),
-        ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
-  }
-  ui.renameText = buffer.data();
-  text(
-      draw,
-      Face::kFigures,
-      19,
-      ImVec2(body.hi.x - px(2), body.lo.y + ImGui::GetFrameHeight() * 0.5f),
-      ui.renameText.empty() ? c.warn : c.dim,
-      std::to_string(ui.renameText.size()) + "/" + std::to_string(model::Station::kNameMax),
-      1);
-  const float mid = std::round(body.mid().x), top = body.hi.y - keys;
-  const bool ok = button(
-      "OK##rename",
-      ImVec2(body.lo.x, top),
-      ImVec2(mid - gap * 0.5f, body.hi.y),
-      !ui.renameText.empty(),
-      Icon::kCheck);
-  const bool cancel =
-      button("Cancel##rename", ImVec2(mid + gap * 0.5f, top), body.hi, true, Icon::kCross);
-  // Esc keeps the name. The popup is closed here rather than left to keyboard navigation, which an
-  // application may leave off.
-  if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || cancel) {
-    ImGui::CloseCurrentPopup();
-  } else if (entered || ok) {
+  const NameDialog dialog{
+      kRename, "Station name", Icon::kPencil, model::Station::kNameMax, {}, true};
+  if (askName(dialog, ui.renameText, ui.renameFocus))
     out.list.push_back(renameStation(ui.player, ui.renameStation, ui.renameText));
-    ImGui::CloseCurrentPopup();
-  }
-  endSmall();
 }
 
 constexpr float kCardHeight = 164.0f;
@@ -142,8 +97,7 @@ void drawCard(const game::Game &game, UiState &ui, const q::StationInfo &info, f
       hit(name + "  " + info.className + "###station:" + std::to_string(info.index), lo, hi);
   if (state.pressed && info.index != ui.station) {
     ui.station = info.index;
-    ui.cell = UiState::kNoCell;
-    ui.module.reset();
+    clearStationChoice(ui);
   }
   if (info.index == ui.station && ui.stationListed != ui.station) { // chosen, by whatever way
     ui.stationListed = ui.station;
@@ -412,14 +366,13 @@ void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
     if (game.state().stations.size() > *ui.stationsBeforeLaunch) {
       ui.station = game.state().stations.size() - 1;
       ui.cell = UiState::kNoCell;
-      ui.module.reset();
+      ui.module.reset(); // a template that is chosen may be meant for the new one
     }
     ui.stationsBeforeLaunch.reset();
   }
   if (!list.empty() && findStation(list, ui.station) == nullptr) {
     ui.station = list.front().index;
-    ui.cell = UiState::kNoCell;
-    ui.module.reset();
+    clearStationChoice(ui);
   }
   const auto modules = q::catalogue(game, ui.player);
   const auto cells = list.empty() ? std::vector<q::GridCell>() : q::grid(game, ui.station);
@@ -433,12 +386,16 @@ void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
   const Box scene{ImVec2(page.view.lo.x, page.head.hi.y + page.gap), page.view.hi};
   ImDrawList *draw = ImGui::GetWindowDrawList();
   const bool ofCargo = info && info->build;
+  const auto *chosen = ofCargo ? nullptr : templateNamed(ui.templates, ui.chosenTemplate);
+  const auto plan = chosen != nullptr
+      ? std::optional(q::planBlueprint(game, ui.player, ui.station, chosen->blueprint))
+      : std::nullopt;
   if (ofCargo)
     drawCargoPicture(draw, *info, scene);
   if (station != nullptr && !page.consoles && look() == Look::kMissionControl)
     piece(draw, Piece::kWindow, scene.lo, scene.hi);
   if (!ofCargo && cells.size() == 144)
-    drawStationGrid(game, ui, out, cells, modules, page, scene);
+    drawStationGrid(game, ui, out, cells, modules, plan ? &*plan : nullptr, page, scene);
   sceneSides(page);
   if (station)
     drawHead(game, ui, *station, info, page);
@@ -456,7 +413,7 @@ void drawStationBuilder(const game::Game &game, UiState &ui, Intents &out) {
   if (ofCargo)
     drawCargoSide(game, ui, out, *info, modules, page);
   else
-    drawModuleSide(game, ui, out, cells, modules, page);
+    drawModuleSide(game, ui, out, cells, modules, plan ? &*plan : nullptr, page);
   endScene();
 
   drawNewStationModal(game, ui, out);

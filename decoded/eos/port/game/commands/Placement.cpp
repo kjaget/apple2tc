@@ -51,9 +51,11 @@ constexpr std::uint8_t kCargolinerClass = 7;
 constexpr std::uint8_t kHospitalClass = 8;
 constexpr std::size_t kHospitalModule = 27;
 
-// Whether modules may be placed on the station: a Free Form or modular station at rest in
-// Low Earth (stations-advanced.md, "Tools-menu station rows" and S8). Texts are port text.
-CommandCheck buildSite(const eos::model::Station &station) {
+} // namespace
+
+// A Free Form or modular station at rest in Low Earth (stations-advanced.md, "Tools-menu station
+// rows" and S8). Texts are port text.
+CommandCheck commands::buildSite(const eos::model::Station &station) {
   if (station.arrival != 0)
     return refuse(kInFlight);
   if (station.station_class == kCargolinerClass)
@@ -64,6 +66,29 @@ CommandCheck buildSite(const eos::model::Station &station) {
     return refuse("Only stations in Low Earth Orbit can be built up");
   return {};
 }
+
+// All texts are port text.
+CommandCheck commands::placeRefusal(construction::ConstructionError error) {
+  using construction::ConstructionError;
+  switch (error) {
+  case ConstructionError::kNone:
+    return {};
+  case ConstructionError::kOutsideGrid:
+    return refuse("Does not fit on the grid");
+  case ConstructionError::kOccupied:
+    return refuse("Another module is in the way");
+  case ConstructionError::kBadConnection:
+    return refuse("No docking port meets the station");
+  case ConstructionError::kInsufficientCash:
+    return refuse(kNotEnoughCash);
+  case ConstructionError::kInsufficientStock:
+    return refuse(kNoneReady);
+  default:
+    return refuse(kCannotBePlaced);
+  }
+}
+
+namespace {
 
 // Whether the use of the station's modules may change: no grid cell can be selected in
 // flight (stations-advanced.md S8).
@@ -205,7 +230,6 @@ CommandCheck Game::checkChangeUse(const ChangeUse &action) const {
 
 // The conditions of placeModule, in its order. All texts are port text.
 CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
-  using construction::ConstructionError;
   if (!isPlayerTurn(action.player))
     return refuse(kNotYourTurn);
   if (!stationOf(state_, action.player, action.station))
@@ -216,9 +240,9 @@ CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
     return site;
   if (!construction::stationGrid(modules, station) || action.module >= 40 ||
       static_cast<unsigned>(action.rotation) > 3 || static_cast<unsigned>(action.use) > 2)
-    return refuse("This module cannot be placed");
+    return refuse(kCannotBePlaced);
   if (!technologyAvailable(state_, action.player, action.module))
-    return refuse("Technology level not reached");
+    return refuse(kTechnologyMissing);
   construction::PlaceModuleCommand command;
   command.row = action.row;
   command.column = action.column;
@@ -229,22 +253,7 @@ CommandCheck Game::checkPlaceModule(const PlaceModule &action) const {
   const auto &player = state_.players[action.player];
   const auto result = construction::ConstructionService{}.place(
       modules, station, {player.cash, player.ready_stock[action.module]}, command);
-  switch (result.error) {
-  case ConstructionError::kNone:
-    return {};
-  case ConstructionError::kOutsideGrid:
-    return refuse("Does not fit on the grid");
-  case ConstructionError::kOccupied:
-    return refuse("Another module is in the way");
-  case ConstructionError::kBadConnection:
-    return refuse("No docking port meets the station");
-  case ConstructionError::kInsufficientCash:
-    return refuse(kNotEnoughCash);
-  case ConstructionError::kInsufficientStock:
-    return refuse(kNoneReady);
-  default:
-    return refuse("This module cannot be placed");
-  }
+  return placeRefusal(result.error);
 }
 
 CommandCheck Game::placeModule(const PlaceModule &command) {

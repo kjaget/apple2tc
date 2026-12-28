@@ -20,8 +20,8 @@ void enterGameplay(UiState &ui, const game::Game &game, Modal modal) {
   ui.modal = modal;
   ui.player = humans.empty() ? 0 : humans.front();
   ui.station = 0;
-  ui.cell = UiState::kNoCell;
-  ui.module.reset();
+  clearStationChoice(ui);
+  ui.stationSide = UiState::StationSide::Modules;
   ui.tradeModule.reset();
   ui.tradeTechnology = 0;
   ui.loadModule.reset();
@@ -78,9 +78,13 @@ void goWhereAsked(UiState &ui) {
   forgetLeave(ui);
 }
 
+// Each reason once: a template is many commands, and what stops one of them often stops all.
 std::string joinStatus(const std::vector<std::string> &reasons) {
   std::string text;
-  for (const auto &reason : reasons) {
+  for (auto one = reasons.begin(); one != reasons.end(); ++one) {
+    const std::string &reason = *one;
+    if (std::find(reasons.begin(), one, reason) != one)
+      continue;
     if (!text.empty())
       text += "; ";
     text += reason;
@@ -256,6 +260,21 @@ void afterTurnStart(
 
 void setMission(UiState &ui, std::size_t mission) {
   setMission(ui.setup, mission);
+}
+
+void clearStationChoice(UiState &ui) {
+  ui.cell = UiState::kNoCell;
+  ui.module.reset();
+  ui.chosenTemplate.clear();
+}
+
+void changeTemplates(UiState &ui, TemplateChange change) {
+  const auto *rename = std::get_if<RenameTemplate>(&change);
+  if (rename != nullptr && ui.chosenTemplate == rename->from &&
+      templateNamed(ui.templates, rename->to) == nullptr)
+    ui.chosenTemplate = rename->to;
+  applyChange(ui.templates, change);
+  ui.templateChanges.push_back(std::move(change));
 }
 
 void resetMoneyEntries(UiState &ui) {

@@ -117,7 +117,7 @@ Winter 1998 is the last turn you get.
 // The picture and what its numbers mean always stay on one page.
 #block(breakable: false)[
 #let spots = ((1, 39, 4.6), (2, 63, 8.7), (3, 92.5, 8.7), (4, 13, 33.5), (5, 28.6, 26.5),
-  (6, 80, 11.4), (7, 80, 50.5), (8, 78.6, 94.6))
+  (6, 80, 20.8), (7, 80, 50.5), (8, 78.6, 94.6))
 #figure(box(clip: false, {
   box(radius: 4pt, clip: true, stroke: 0.8pt + navy, image("pictures/screen.jpg", width: 6.5in))
   for (n, x, y) in spots {
@@ -130,7 +130,8 @@ Winter 1998 is the last turn you get.
     appears when they are in use.],
   badge(5), [The station you are working on, on its grid of 12 by 12.],
   badge(2), [The quarter, how many remain, and your cash.],
-  badge(6), [The modules you can buy. A padlock means you lack the technology.],
+  badge(6), [The modules you can buy. A padlock means you lack the technology. Templates are explained in
+    Chapter 3.],
   badge(3), [Ends your turn.],
   badge(7), [Details of the module you have chosen.],
   badge(4), [Your stations, with the life support, galley and power each has in use.],
@@ -463,6 +464,13 @@ stations in all.
 
 A new station starts empty. You can build it up from modules like the first one, or choose one of the
 advanced types and have it assembled from cargo.
+
+Most stations begin with the same few modules, and a *template* saves you from placing them again. Select a
+station you like, open the *Templates* tab next to the modules and press *Save This Station*. Then select the
+new station, choose the template from the list and press *Place Template*. All its modules are bought at once and
+set to work as you saved them. If you can't pay for the whole, or something stands in the way, nothing is
+placed. With Shuttles you place what has arrived and come back for the rest. Your templates are kept for the
+games you play later.
 
 == Specialized stations
 

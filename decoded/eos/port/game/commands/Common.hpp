@@ -30,6 +30,8 @@ inline CommandCheck acceptedIf(bool ok) {
 
 inline constexpr const char *kNotEnoughCash = "Not enough cash"; // port text
 inline constexpr const char *kNoneReady = "None ready on shuttles"; // port text
+inline constexpr const char *kTechnologyMissing = "Technology level not reached"; // port text
+inline constexpr const char *kCannotBePlaced = "This module cannot be placed"; // port text
 inline constexpr const char *kTakesCargoOnly = // port text
     "This station takes only delivered cargo";
 inline constexpr const char *kInFlight = "Cargoliner in flight"; // port text
@@ -63,5 +65,11 @@ inline void putAccount(eos::model::Player &p, const finance::BankAccount &value)
 
 [[nodiscard]] bool
 technologyAvailable(const eos::state::GameState &state, std::size_t player, std::size_t module);
+
+// Whether modules may be placed on the station.
+[[nodiscard]] CommandCheck buildSite(const eos::model::Station &station);
+
+// Why the construction service refused to place a module; allowed for kNone.
+[[nodiscard]] CommandCheck placeRefusal(construction::ConstructionError error);
 
 } // namespace eos::game::commands

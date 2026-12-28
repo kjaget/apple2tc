@@ -29,6 +29,7 @@
 #include "NetPlay.hpp"
 #include "SavedGames.hpp"
 #include "Settings.hpp"
+#include "TemplateFile.hpp"
 #include "backends/imgui_impl_opengl3.h"
 #include "backends/imgui_impl_sdl3.h"
 #include "imgui.h"
@@ -283,6 +284,7 @@ int main(int, char **) {
   eos::skin::loadFonts();
   const std::string folder = prefFolder();
   eos::frontend::host::Settings settings(folder.empty() ? folder : folder + "settings.cfg");
+  eos::frontend::host::TemplateFile templates(folder.empty() ? folder : folder + "templates.cfg");
   eos::skin::applyStyle();
 
   eos::app::GameSession session;
@@ -354,6 +356,7 @@ int main(int, char **) {
     eos::frontend::host::drawFrame(net.playing() ? net.game() : session.game(), ui, out);
     ImGui::Render();
     settings.keep();
+    templates.keep(ui);
 
     int width = 0;
     int height = 0;

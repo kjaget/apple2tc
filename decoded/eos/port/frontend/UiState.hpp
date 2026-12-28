@@ -16,6 +16,7 @@
 #include "Intents.hpp"
 #include "MoneyEntry.hpp"
 #include "NetView.hpp"
+#include "Templates.hpp"
 
 // All widget state of the front end lives here, so checks set it directly.
 // No ImGui. The functions are in UiState.cpp.
@@ -133,6 +134,17 @@ struct UiState {
   std::optional<std::size_t> useMenuCell;
   std::optional<game::queries::ModuleGroup> moduleGroup; // the group the list of modules shows; all
   UseScope useScope{UseScope::kModule}; // what the switch in the inspector changes
+  // The tabs at the right of the Stations page.
+  enum class StationSide { Modules, Templates };
+  StationSide stationSide{StationSide::Modules};
+  // The station templates in the order in which they were kept, and what was done to them for the
+  // host to keep it (changeTemplates). The host empties `templateChanges` each frame.
+  std::vector<StationTemplate> templates;
+  std::vector<TemplateChange> templateChanges;
+  std::string chosenTemplate; // by its name; empty: none
+  std::string templateListed; // the one the list has scrolled to
+  std::string templateText; // the field of the dialogs for a name
+  bool templateFocus{false};
   std::optional<std::size_t> stationListed; // the one the list has scrolled to
   // The grid of the Stations page is hidden while nobody uses it (screens/StationGrid.cpp).
   struct GridRest {
@@ -209,6 +221,13 @@ struct UiState {
 };
 
 void setMission(UiState &ui, std::size_t mission);
+
+// Nothing is chosen on the Stations page any more: no module, no place and no template.
+void clearStationChoice(UiState &ui);
+
+// Changes the list of templates, here and by the host in its file. The chosen one stays chosen
+// under its new name.
+void changeTemplates(UiState &ui, TemplateChange change);
 
 // Puts the money and price fields back to new ones, so no typed or bad text reaches another
 // game or player.

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 
 #include "imgui.h"
@@ -256,6 +257,18 @@ float heading(
     ImVec2 hi,
     const std::string &title,
     Icon icon = Icon::kNone);
+// The heading of a box that shows one of several things: a tab for each, and `chosen` is the one
+// whose tab is lit. A press on another tab changes it. Returns the same as heading().
+struct Heading {
+  const char *title; // and its label, "<title>##heading"
+  Icon icon;
+};
+float headings(
+    ImDrawList *draw,
+    ImVec2 lo,
+    ImVec2 hi,
+    std::initializer_list<Heading> tabs,
+    std::size_t &chosen);
 void icon(
     ImDrawList *draw,
     Icon icon,

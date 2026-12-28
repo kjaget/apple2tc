@@ -45,6 +45,24 @@ void inEverySetting(Check check) {
   }
 }
 
+// The shapes of `corners` corners that the last frame drew in just this colour.
+inline std::vector<std::vector<ImVec2>> drawnIn(ImU32 colour, std::size_t corners) {
+  std::vector<std::vector<ImVec2>> shapes;
+  const ImDrawData *data = ImGui::GetDrawData();
+  EOS_REQUIRE(data != nullptr);
+  for (int list = 0; list < data->CmdListsCount; ++list) {
+    std::vector<ImVec2> points;
+    for (const auto &vertex : data->CmdLists[list]->VtxBuffer) {
+      if (vertex.col == colour)
+        points.push_back(vertex.pos);
+    }
+    EOS_REQUIRE(points.size() % corners == 0);
+    for (auto at = points.begin(); at != points.end(); at += static_cast<std::ptrdiff_t>(corners))
+      shapes.emplace_back(at, at + static_cast<std::ptrdiff_t>(corners));
+  }
+  return shapes;
+}
+
 class UiFixture {
 public:
   struct Sent {

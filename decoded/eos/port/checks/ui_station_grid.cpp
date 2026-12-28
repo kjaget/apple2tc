@@ -45,24 +45,6 @@ Rect cellRect(const UiFixture &f, std::size_t cell) {
   return rect;
 }
 
-// The shapes of `corners` corners that the last frame drew in just this colour.
-std::vector<std::vector<ImVec2>> drawnIn(ImU32 colour, std::size_t corners) {
-  std::vector<std::vector<ImVec2>> shapes;
-  const ImDrawData *data = ImGui::GetDrawData();
-  EOS_REQUIRE(data != nullptr);
-  for (int list = 0; list < data->CmdListsCount; ++list) {
-    std::vector<ImVec2> points;
-    for (const auto &vertex : data->CmdLists[list]->VtxBuffer) {
-      if (vertex.col == colour)
-        points.push_back(vertex.pos);
-    }
-    EOS_REQUIRE(points.size() % corners == 0);
-    for (auto at = points.begin(); at != points.end(); at += static_cast<std::ptrdiff_t>(corners))
-      shapes.emplace_back(at, at + static_cast<std::ptrdiff_t>(corners));
-  }
-  return shapes;
-}
-
 // A module without a picture shows one small triangle for each of its connection points, in the
 // cell that it leaves from, its tip on that cell's edge, pointing out. (No picture is loaded here.)
 void checkConnectionPoints(const Setting &setting) {

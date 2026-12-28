@@ -73,11 +73,13 @@ void sceneSides(const Scene &s) {
       ImVec2(s.right.hi.x + far, s.right.hi.y + far));
 }
 
-float scenePart(const Scene &s, const Box &part, const std::string &title, Icon icon) {
-  ImDrawList *draw = ImGui::GetWindowDrawList();
-  if (!s.consoles)
-    return panel(draw, part.lo, part.hi, title, icon);
-  if (part.lo.y > s.page.lo.y + 1) { // a groove to the part above
+namespace {
+
+// A panel, or on a console the groove to the part above.
+void partGround(ImDrawList *draw, const Scene &s, const Box &part) {
+  if (!s.consoles) {
+    ground(draw, part.lo, part.hi);
+  } else if (part.lo.y > s.page.lo.y + 1) {
     const bool lines = look() == Look::kMissionControl;
     const float a = part.lo.x + (part.lo.x > 0 ? px(3) : 0.0f),
                 b = part.hi.x - (part.lo.x > 0 ? 0.0f : px(3)), y = part.lo.y;
@@ -88,7 +90,24 @@ float scenePart(const Scene &s, const Box &part, const std::string &title, Icon 
     if (!lines)
       draw->AddRectFilled(ImVec2(a, y), ImVec2(b, y + 1), IM_COL32(255, 255, 255, 40));
   }
+}
+
+} // namespace
+
+float scenePart(const Scene &s, const Box &part, const std::string &title, Icon icon) {
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  partGround(draw, s, part);
   return heading(draw, part.lo, part.hi, title, icon);
+}
+
+float scenePart(
+    const Scene &s,
+    const Box &part,
+    std::initializer_list<Heading> tabs,
+    std::size_t &chosen) {
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  partGround(draw, s, part);
+  return headings(draw, part.lo, part.hi, tabs, chosen);
 }
 
 void sceneHead(const Scene &s) {

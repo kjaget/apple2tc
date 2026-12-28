@@ -142,9 +142,10 @@ of everyday builds, and links the C++ runtime statically.
   its host and its guests (see "Through a relay" and `relay/README.md`, the guide for the
   person who runs one). It includes `net/wire/`, `net/socket/` and the standard library, never
   the game, ImGui or SDL.
-* `frontend/`: `UiState`, `Intents`, `Format`, `MoneyEntry` (no ImGui). `NetView.hpp` is the
-  plain data the network screens show. `frontend/host/NetPlay.*` is the program's network
-  layer: it holds the settings and the autosave files and drives `net/`.
+* `frontend/`: `UiState`, `Intents`, `Format`, `MoneyEntry` and `Templates`, the list of station
+  templates (no ImGui). `NetView.hpp` is the plain data the network screens show.
+  `frontend/host/NetPlay.*` is the program's network layer: it holds the settings and the autosave
+  files and drives `net/`.
   * `frontend/skin/`: what every page is drawn with. `Skin.*` has the looks: colours, sizes,
     texts, buttons and other pieces; `Scene.*` the view of a planet and the panels round it;
     `Shell.*` the bar, the foot and the dialogs; `Flow.*` and `Stage.*` the moving parts;
@@ -158,8 +159,9 @@ of everyday builds, and links the C++ runtime statically.
     what was drawn where, and `eos_imconfig.h`.
   * `frontend/host/`: the program itself. `Main.cpp`, `Frame.hpp` (which page is drawn),
     `ArtTexture.*`, `FileDialogs.*`, `GlDevice.*`, `NetPlay.*`, `SavedGames.*` (what the list of
-    saved games says), `Settings.*` (`settings.cfg`) and `Shot.cpp` (`owi-shot`). Only this folder
-    uses SDL.
+    saved games says), `Settings.*` (`settings.cfg`), `TemplateFile.*` (`templates.cfg`),
+    `KeptFile.hpp`, which reads and writes both of them, and `Shot.cpp` (`owi-shot`). Only this
+    folder uses SDL.
 * `art/`: the scripts that draw all pictures, and pictures to look at. The build does not need it.
   `GRAPHICS.md` says what is where.
 * `data/generated/`: deterministic embedded game data (`texts.hpp`,
@@ -210,12 +212,27 @@ build/owi-shot FOLDER [--size 1920x1080] [--whole] [--large] [PAGE...]
 ```
 
 `PAGE` is a page or the beginning of its name, such as `balance` or `news-3`; a name that does not
-exist lists all 156. Without a display, set `SDL_VIDEO_DRIVER=offscreen`.
+exist lists all 168. Without a display, set `SDL_VIDEO_DRIVER=offscreen`.
 
 The name, "Orbital Works, Inc.", and its tag line are there until better ones come up.
 `art/skin/name.py` has them in one place and writes the letters and the texts the program uses.
 `NAMES.md` collects what still has to be decided: EOS in the briefing and the news, the names of the
 computer players, companies, people and shuttles.
+
+## Station templates
+
+The Stations page has two tabs at the right, "Modules" and "Templates". "Save This Station" keeps
+the modules of a station with their places, turns and uses under a name. A press on a template shows
+it on the grid of the station that is selected, and "Place Template" or a press on it there places
+it: where it was saved, or over those of its modules that the station already has, which are not
+paid again. It is all or nothing, and it is refused when the cash is not enough for all of it. Only
+with the Shuttles rule it can come in parts: the modules that are ready are placed, and the rest
+when they have arrived.
+
+The templates belong to the person at the computer, not to a game. They are kept in `templates.cfg`
+beside `settings.cfg`, at most 50 of them with at most 100 modules each. There are none to begin
+with. No saved game holds them and none is sent in a network game: a template is placed by the same
+commands as single modules (`game/queries/Blueprint.*` works them out).
 
 ## Layer rules
 
@@ -386,13 +403,13 @@ apple2tc and standalone.
 | `ui` | every `owi-ui_*` program, in each of the two looks |
 | `net` | every `owi-n_*` program: the network games (`checks/n_*.cpp`), then `checks/relay_program.sh`: the program `owi-relay` as a whole (left out with `--windows`) |
 
-There are 37 `owi-q_*`, 24 `owi-ui_*` and 12 `owi-n_*` programs (`ls checks/q_*.cpp | wc -l` and
+There are 38 `owi-q_*`, 25 `owi-ui_*` and 12 `owi-n_*` programs (`ls checks/q_*.cpp | wc -l` and
 so on). `q_expert_player` runs its games side by side through `checks/Parallel.hpp`.
 
 The `ui` programs draw the pages without a window and press what they find there by its label.
 Most do so in both views, in a large and in a small window. One takes its look from
 `EOS_CHECK_LOOK` ("Mission Control" or "Flight Deck"), which `run-checks.sh` sets. `ui_layout`
-draws the 156 pages of `checks/demo/Pages.cpp` and fails when a text is cut off, leaves the window
+draws the 168 pages of `checks/demo/Pages.cpp` and fails when a text is cut off, leaves the window
 or lies on another one. `checks/demo/DemoGame.cpp` makes the games they show; `owi-shot` takes its
 pictures of the same pages.
 

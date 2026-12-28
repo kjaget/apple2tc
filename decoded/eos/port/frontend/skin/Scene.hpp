@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <initializer_list>
 #include <string>
 
 #include "Skin.hpp"
@@ -55,6 +57,12 @@ float scenePart(
     const Box &part,
     const std::string &title,
     Icon icon = Icon::kNone);
+// The same with tabs in place of the heading (headings()).
+float scenePart(
+    const Scene &scene,
+    const Box &part,
+    std::initializer_list<Heading> tabs,
+    std::size_t &chosen);
 // The plate of the head, where the view has one.
 void sceneHead(const Scene &scene);
 void endScene();

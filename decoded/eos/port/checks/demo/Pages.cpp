@@ -1,5 +1,6 @@
 #include "Pages.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -10,6 +11,7 @@
 #include "../../frontend/screens/ActivityFocus.hpp"
 #include "../../game/GameConstants.hpp"
 #include "../../game/queries/Advanced.hpp"
+#include "../../game/queries/Blueprint.hpp"
 #include "../../game/queries/Modules.hpp"
 #include "../../game/queries/Stations.hpp"
 #include "../../game/queries/Texts.hpp"
@@ -76,6 +78,65 @@ Set both(Set first, Set second) {
     first(game, ui);
     second(game, ui);
   };
+}
+
+// The modules of the blueprint that are docked to its Command module by others for which `wanted`
+// is true too.
+q::Blueprint
+docked(const Game &game, q::Blueprint rest, const std::function<bool(std::size_t)> &wanted) {
+  std::stable_partition(
+      rest.begin(), rest.end(), [](const auto &module) { return module.module == 0; });
+  q::Blueprint part;
+  for (std::size_t before = rest.size() + 1; rest.size() < before;) {
+    before = rest.size();
+    rest.erase(
+        std::remove_if(
+            rest.begin(),
+            rest.end(),
+            [&](const auto &module) {
+              if (!wanted(module.module))
+                return false;
+              part.push_back(module);
+              if (q::checkBlueprint(game, part))
+                return true;
+              part.pop_back();
+              return false;
+            }),
+        rest.end());
+  }
+  return part;
+}
+
+// What a player may have kept: the stations of a demo game, and of the first one also what can be
+// built in the first quarter, and the support modules in its middle alone.
+const std::vector<fe::StationTemplate> &keptTemplates() {
+  static const auto list = [] {
+    const auto year = demoGame(Demo::kYear), first = demoGame(Demo::kFirst);
+    std::vector<fe::StationTemplate> made;
+    for (const auto &info : q::stations(year.game(), kOwn))
+      made.push_back(
+          {app::stationLabel(year.game(), info.index), q::blueprintOf(year.game(), info.index)});
+    const auto whole = made.front().blueprint;
+    const auto available = [&](std::size_t module) {
+      return q::moduleAvailable(first.game(), kOwn, module);
+    };
+    const auto core = [&](std::size_t module) { return module < 9 && available(module); };
+    made.insert(
+        made.begin(),
+        {{"Basic", docked(first.game(), whole, core)},
+         {"First year", docked(first.game(), whole, available)}});
+    return made;
+  }();
+  return list;
+}
+
+// The templates, on the n-th station of the player; `chosen` is the name of one of them.
+Set templates(std::size_t n, std::string chosen = {}) {
+  return both(station(n), [=](const Game &, UiState &ui) {
+    ui.stationSide = UiState::StationSide::Templates;
+    ui.templates = keptTemplates();
+    ui.chosenTemplate = chosen;
+  });
 }
 
 // ---- the form of a new game. Of the seats h is a person, c a computer and o nobody.
@@ -347,6 +408,35 @@ public:
     add("new-station-colony", launch(14, 2, 1));
   }
 
+  void stationTemplates() {
+    const auto pressed = [](const std::string &key) {
+      return std::vector<Press>{{key + "##template"}};
+    };
+    add("templates", templates(0), Demo::kFirst);
+    add("templates-none",
+        both(templates(0), [](const Game &, UiState &ui) { ui.templates.clear(); }),
+        Demo::kFirst);
+    add("templates-chosen", templates(0, "Basic"), Demo::kFirst);
+    add("templates-too-dear", templates(0, "First year"), Demo::kFirst);
+    add("templates-locked", templates(0, "Listener"), Demo::kFirst);
+    add("templates-in-the-way", templates(0, "Luna Gate"), Demo::kFull);
+    add("templates-here", templates(0, "Freedom"), Demo::kFull);
+    add("templates-shuttles", templates(14, "Freedom"), Demo::kCargo);
+    add("templates-save", templates(0), Demo::kYear, pressed("Save This Station"));
+    add("templates-rename", templates(0, "Basic"), Demo::kYear, pressed("Rename"));
+    add("templates-delete", templates(0, "Basic"), Demo::kYear, pressed("Delete"));
+    add("templates-wide",
+        both(
+            templates(0, kWidest),
+            [](const Game &, UiState &ui) {
+              for (int i = 0; ui.templates.size() < fe::kTemplates; ++i)
+                ui.templates.push_back(ui.templates[static_cast<std::size_t>(i)]);
+              for (std::size_t i = 0; i < ui.templates.size(); ++i)
+                ui.templates[i].name = i == 20 ? kWidest : std::string(16, 'W') + std::to_string(i);
+            }),
+        Demo::kWide);
+  }
+
   // The stations that are built from cargo, and those that travel.
   void cargo() {
     constexpr const char *kNames[] = {
@@ -510,6 +600,7 @@ std::vector<Page> makePages() {
   make.beforeTheGame();
   make.network();
   make.stations();
+  make.stationTemplates();
   make.cargo();
   make.money();
   make.space();

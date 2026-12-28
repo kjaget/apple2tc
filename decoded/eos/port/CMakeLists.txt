@@ -218,7 +218,8 @@ extern const Picture kPictures[] = {\n${table}    {nullptr, nullptr, 0}};\n}\n")
     frontend/host/GlDevice.cpp
     frontend/host/NetPlay.cpp
     frontend/host/SavedGames.cpp
-    frontend/host/Settings.cpp)
+    frontend/host/Settings.cpp
+    frontend/host/TemplateFile.cpp)
   target_link_libraries(owi PRIVATE owi-frontend owi-imgui-backends owi-port-core
     owi-net owi-net-socket ${EOS_SDL3_TARGET} OpenGL::GL)
   # A window program on Windows (no console); no effect elsewhere.

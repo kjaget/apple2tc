@@ -42,8 +42,7 @@ void showPlayer(const game::Game &game, UiState &ui, std::size_t player) {
   ui.player = player;
   const auto owned = q::stations(game, player);
   ui.station = owned.empty() ? 0 : owned.front().index;
-  ui.cell = UiState::kNoCell;
-  ui.module.reset();
+  clearStationChoice(ui);
   ui.tradeModule.reset();
   ui.loadModule.reset();
   resetMoneyEntries(ui);

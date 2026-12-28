@@ -14,6 +14,7 @@
 #include "../../game/queries/Advanced.hpp"
 #include "../art/ModuleArt.hpp"
 #include "../skin/Shell.hpp"
+#include "StationTemplates.hpp"
 #include "imgui.h"
 
 namespace eos::frontend {
@@ -27,13 +28,11 @@ using game::construction::Rotation;
 using game::construction::UseState;
 
 // Cell colours: Research, Commerce, Support, Inactive, and a module with no use choice.
-ImU32 cellColour(const q::GridCell &cell) {
-  if (!cell.module)
-    return IM_COL32(24, 28, 36, 255);
-  const auto uses = q::allowedUses(*cell.module);
+ImU32 cellColour(std::size_t module, UseState use) {
+  const auto uses = q::allowedUses(module);
   if (uses.empty())
     return IM_COL32(70, 78, 92, 255);
-  switch (cell.use) {
+  switch (use) {
   case UseState::kResearch:
     if (uses.size() == 2) // Support
       return IM_COL32(120, 110, 70, 255);
@@ -176,6 +175,49 @@ bool onGrid(std::size_t from, const game::construction::FootprintCell &part) {
   return row >= 0 && column >= 0 && row < 12 && column < 12;
 }
 
+// The parts of the module that are on the grid.
+std::vector<game::construction::FootprintCell> partsOf(
+    const game::Game &game,
+    const q::BlueprintModule &module) {
+  auto parts = q::moduleFootprint(game, module.module, module.rotation);
+  parts.erase(
+      std::remove_if(
+          parts.begin(), parts.end(), [&](const auto &part) { return !onGrid(module.cell, part); }),
+      parts.end());
+  return parts;
+}
+
+std::vector<std::size_t> cellsOf(const game::Game &game, const q::BlueprintModule &module) {
+  std::vector<std::size_t> cells;
+  for (const auto &part : partsOf(game, module))
+    cells.push_back(static_cast<std::size_t>(module.cell + 12 * part.row + part.column));
+  return cells;
+}
+
+// One module on a grid whose upper left corner is `at`.
+void drawModule(
+    ImDrawList *draw,
+    const game::Game &game,
+    const q::BlueprintModule &module,
+    ImVec2 at,
+    float cell,
+    float alpha = 1.0f) {
+  const auto parts = partsOf(game, module);
+  const auto rectOf = [&](const auto &part) {
+    const ImVec2 lo(
+        at.x + static_cast<float>(module.cell % 12 + part.column) * cell,
+        at.y + static_cast<float>(module.cell / 12 + part.row) * cell);
+    return CellRect{lo, ImVec2(lo.x + cell, lo.y + cell)};
+  };
+  if (drawPicture(draw, module.module, module.use, module.rotation, parts, alpha, rectOf))
+    return;
+  for (const auto &part : parts) {
+    const auto rect = rectOf(part);
+    draw->AddRectFilled(rect.lo, rect.hi, fade(cellColour(module.module, module.use), alpha));
+    drawConnectionPoints(draw, rect.lo, rect.hi, part.sides, fade(kPointColour, alpha));
+  }
+}
+
 void shiftOnce(
     const game::Game &game,
     UiState &ui,
@@ -264,12 +306,52 @@ void drawUseMenu(
   endSmall();
 }
 
+// The modules of the plan that do not stand there yet, as they would stand: those that are placed
+// now in the tint of the answer, and those that cannot be here yet fainter.
+void drawPlan(
+    ImDrawList *draw,
+    const game::Game &game,
+    const q::BlueprintPlan &plan,
+    ImVec2 at,
+    float cell,
+    float show) {
+  using Part = q::BlueprintPlan::Part;
+  for (const auto &module : plan.modules) {
+    if (module.part == Part::kThere)
+      continue;
+    const bool now = module.part == Part::kPlaced;
+    drawModule(draw, game, module.at, at, cell, (now ? 0.75f : 0.35f) * show);
+    if (!now)
+      continue;
+    for (const auto covered : cellsOf(game, module.at)) {
+      const ImVec2 lo(
+          at.x + static_cast<float>(covered % 12) * cell,
+          at.y + static_cast<float>(covered / 12) * cell);
+      draw->AddRectFilled(
+          lo,
+          ImVec2(lo.x + cell, lo.y + cell),
+          fade(plan.check ? kAllowedTint : kRefusedTint, show));
+    }
+  }
+}
+
+// Whether a module that is still to be placed would stand on the cell.
+bool planCovers(const game::Game &game, const q::BlueprintPlan &plan, std::size_t cell) {
+  return std::any_of(plan.modules.begin(), plan.modules.end(), [&](const auto &module) {
+    if (module.part == q::BlueprintPlan::Part::kThere)
+      return false;
+    const auto cells = cellsOf(game, module.at);
+    return std::find(cells.begin(), cells.end(), cell) != cells.end();
+  });
+}
+
 void drawGrid(
     const game::Game &game,
     UiState &ui,
     Intents &out,
     const std::vector<q::GridCell> &cells,
     const std::vector<q::ModuleInfo> &modules,
+    const q::BlueprintPlan *plan,
     ImVec2 at,
     float cell,
     float show,
@@ -317,6 +399,7 @@ void drawGrid(
       hoveredCell = i;
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
       if (here.module && here.anchor && !q::allowedUses(*here.module).empty()) {
+        clearStationChoice(ui);
         ui.cell = *here.anchor;
         ui.module = *here.module;
         ui.useMenuCell = *here.anchor;
@@ -326,10 +409,13 @@ void drawGrid(
       }
     } else if (state.pressed) {
       if (here.module && here.anchor) {
+        clearStationChoice(ui);
         ui.cell = *here.anchor;
         ui.module = *here.module;
-      } else if (!woken) {
+      } else if (!woken && plan == nullptr) {
         placeAt(game, ui, out, modules, i);
+      } else if (!woken && planCovers(game, *plan, i)) {
+        placeTemplate(ui, out, *plan);
       }
     }
   }
@@ -342,6 +428,8 @@ void drawGrid(
     };
   };
   drawModules(draw, game, cells, at, cell);
+  if (plan != nullptr && show > 0.0f)
+    drawPlan(draw, game, *plan, at, cell, show);
   if (hoveredCell && cells[*hoveredCell].module && cells[*hoveredCell].anchor) {
     const auto &here = cells[*hoveredCell];
     if (*here.anchor != ui.cell)
@@ -383,6 +471,8 @@ void drawGrid(
     }
   } else if (hoveredCell && !cells[*hoveredCell].module) {
     draw->AddRectFilled(rects[*hoveredCell].lo, rects[*hoveredCell].hi, fade(light, 0.10f));
+    if (plan != nullptr && !plan->check && planCovers(game, *plan, *hoveredCell))
+      ImGui::SetTooltip("%s", plan->check.reason.c_str());
   }
   if (openUseMenu)
     ImGui::OpenPopup("##usemenu");
@@ -524,27 +614,44 @@ void drawModules(
     float cell) {
   for (std::size_t i = 0; i < cells.size(); ++i) {
     const auto &here = cells[i];
-    if (!here.module || !here.rotation || here.anchor != i)
-      continue;
-    auto parts = q::moduleFootprint(game, *here.module, *here.rotation);
-    parts.erase(
-        std::remove_if(
-            parts.begin(), parts.end(), [&](const auto &part) { return !onGrid(i, part); }),
-        parts.end());
-    const auto rectOf = [&](const auto &part) {
-      const ImVec2 lo(
-          at.x + static_cast<float>(static_cast<int>(i % 12) + part.column) * cell,
-          at.y + static_cast<float>(static_cast<int>(i / 12) + part.row) * cell);
-      return CellRect{lo, ImVec2(lo.x + cell, lo.y + cell)};
-    };
-    if (drawPicture(draw, *here.module, here.use, *here.rotation, parts, 1.0f, rectOf))
-      continue;
-    for (const auto &part : parts) {
-      const auto rect = rectOf(part);
-      draw->AddRectFilled(rect.lo, rect.hi, cellColour(here));
-      drawConnectionPoints(draw, rect.lo, rect.hi, part.sides, kPointColour);
+    if (here.module && here.rotation && here.anchor == i)
+      drawModule(
+          draw,
+          game,
+          {*here.module, static_cast<std::uint8_t>(i), *here.rotation, here.use},
+          at,
+          cell);
+  }
+}
+
+void drawBlueprint(
+    ImDrawList *draw,
+    const game::Game &game,
+    const q::Blueprint &blueprint,
+    const Box &box,
+    float most) {
+  int top = 12, left = 12, foot = 0, right = 0; // the cells that are used
+  for (const auto &module : blueprint) {
+    for (const auto cell : cellsOf(game, module)) {
+      top = std::min(top, static_cast<int>(cell / 12));
+      foot = std::max(foot, static_cast<int>(cell / 12) + 1);
+      left = std::min(left, static_cast<int>(cell % 12));
+      right = std::max(right, static_cast<int>(cell % 12) + 1);
     }
   }
+  if (foot <= top || right <= left)
+    return;
+  const float cell = std::max(
+      1.0f,
+      std::floor(std::min(
+          {box.w() / static_cast<float>(right - left),
+           box.h() / static_cast<float>(foot - top),
+           px(most)})));
+  const ImVec2 mid = box.mid(),
+               at(std::round(mid.x - static_cast<float>(left + right) * 0.5f * cell),
+                  std::round(mid.y - static_cast<float>(top + foot) * 0.5f * cell));
+  for (const auto &module : blueprint)
+    drawModule(draw, game, module, at, cell);
 }
 
 void drawStationGrid(
@@ -553,6 +660,7 @@ void drawStationGrid(
     Intents &out,
     const std::vector<q::GridCell> &cells,
     const std::vector<q::ModuleInfo> &modules,
+    const q::BlueprintPlan *plan,
     const Scene &page,
     const Box &scene) {
   const ImVec2 mouse = ImGui::GetMousePos();
@@ -582,8 +690,8 @@ void drawStationGrid(
          static_cast<std::size_t>((mouse.x - at.x) / cell)];
   }();
   const auto [show, woken] =
-      gridShow(ui, page.page, ui.module && under != nullptr && !under->module);
-  drawGrid(game, ui, out, cells, modules, at, cell, show, woken);
+      gridShow(ui, page.page, (ui.module || plan != nullptr) && under != nullptr && !under->module);
+  drawGrid(game, ui, out, cells, modules, plan, at, cell, show, woken);
   drawShiftKeys(
       game,
       ui,
